@@ -12,7 +12,7 @@ export const bloom = {
     { petals: 8, shape: 'round', tone: '#F3D9A4', deep: '#DDBB78', heart: c.clay },
   ],
   stem: c.leaf, stemQuiet: '#BFD0B4', sepal: '#6E9A76', leafTones: ['#5F8C6C', '#94B58F', '#7BA57F'], vein: '#DCE6D3',
-  bud: '#A9C19E', budNow: c.clay, halo: c.butter, edge: c.page, veinWidth: 1.4, stemWidth: 3, haloFaint: 0.9,
+  bud: '#A9C19E', budNow: c.clay, halo: c.butter, edge: c.page, veinWidth: 1.4, stemWidth: 3, glowMs: 1000,
 } as const;
 export type Species = (typeof bloom.species)[number];
 

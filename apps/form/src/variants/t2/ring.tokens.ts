@@ -4,10 +4,10 @@ import { c } from './tokens';
 /** The ring: one arc per set, a larger bead where each movement begins. */
 export const ring = {
   arc: 10, arcShort: 9, glow: 24, glowOpacity: 0.2, gap: 5,
-  bead: 40, beadShort: 36, beadNow: 50, beadNowShort: 46, target: 48, beadFigure: 34, beadFigureNow: 42,
-  todo: c.lift3, now: '#7E9742', done: c.lime, off: c.lift2,
+  bead: 44, beadShort: 40, beadNow: 54, beadNowShort: 48, target: 48,
+  todo: c.lift3, now: '#7E9742', done: c.lime,
   cometArc: 78, cometSteps: 9, cometWidth: 14, comet: c.limeLight,
-  countArc: 6, count: c.aqua, countOff: c.aquaWash,
+  countArc: 6, count: c.aqua,
   dimmed: 0.42, pausedDim: 0.62,
   floor: c.lime,
 } as const;

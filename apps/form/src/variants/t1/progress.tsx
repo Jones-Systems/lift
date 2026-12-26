@@ -48,7 +48,7 @@ export function Progress() {
       {metric === 'kg' ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={progress.filters} accessibilityRole="radiogroup" accessibilityLabel="Which part of the body">
           {FILTERS.filter((f) => f !== 'Core').map((f) => (
-            <Pressable key={f} testID={`t1-filter-${f}`} accessibilityRole="radio" accessibilityState={{ checked: f === filter }} accessibilityLabel={f === 'All' ? 'Everything' : f} onPress={() => act({ type: 'filter', filter: f })} style={[progress.filter, f === filter && progress.filterOn]}>
+            <Pressable key={f} testID={`t1-filter-${f}`} accessibilityRole="radio" aria-checked={f === filter} accessibilityLabel={f === 'All' ? 'Everything' : f} onPress={() => act({ type: 'filter', filter: f })} style={[progress.filter, f === filter && progress.filterOn]}>
               <Txt kind="strong" tone={f === filter ? c.onGreen : c.ink}>{f === 'All' ? 'Everything' : f}</Txt>
             </Pressable>
           ))}
@@ -83,7 +83,7 @@ export function Word({ label, on, onPress, testID }: { label: string; on: boolea
   useEffect(() => { p.value = reduceMotion || !on ? Number(on) : withTiming(1, glide(420, drawEase)); }, [on, reduceMotion, p]);
   const line = useAnimatedProps(() => ({ strokeDashoffset: STROKE * (1 - p.value) }));
   return (
-    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={onPress} style={progress.word}>
+    <Pressable testID={testID} accessibilityRole="radio" aria-checked={on} accessibilityLabel={label} onPress={onPress} style={progress.word}>
       <Txt kind="heading" tone={on ? c.ink : c.soft}>{label}</Txt>
       {on ? <View pointerEvents="none" style={progress.underline}><Svg width="100%" height="8" viewBox="0 0 120 8" preserveAspectRatio="none"><AnimatedPath animatedProps={line} d="M2 5C30 1 62 7 118 3" stroke={c.clay} strokeWidth={3} strokeLinecap="round" fill="none" strokeDasharray={[STROKE, STROKE]} /></Svg></View> : null}
     </Pressable>

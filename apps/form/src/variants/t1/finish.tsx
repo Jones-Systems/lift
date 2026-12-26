@@ -36,7 +36,7 @@ export function goodWord(entry: Entry, history: readonly Entry[]): string {
 export function Finish({ entry }: { entry: Entry }) {
   const { state, act, reduceMotion } = useApp();
   const { width, height, top, bottom, short, large } = useDevice();
-  const art = large ? 300 : height - top - (short ? fin.belowShort : fin.below) - bottom;
+  const art = large ? 250 : height - top - (short ? fin.belowShort : fin.below) - bottom;
   const ask = entry.sets === 1 ? 'and it counts.' : 'beautifully done.';
   const big = short ? fin.numberShort : fin.number;
   const items: SprigItem[] = entry.moves.map((m, i) => ({ key: `${m.move}-${i}`, sets: m.sets.map(() => true) }));
@@ -51,12 +51,12 @@ export function Finish({ entry }: { entry: Entry }) {
           </View>
           <View style={s.sums} accessible accessibilityLabel={`${entry.kg ? `${whole(entry.kg)} kilograms lifted, ` : ''}${entry.minutes} minutes, ${entry.sets} sets`}>
             {entry.kg ? <Sum to={entry.kg} unit="kg lifted" size={big} /> : null}
-            <Sum to={entry.minutes} unit="minutes" size={entry.kg ? big * 0.72 : big} spaced={entry.kg > 0} />
+            <Sum to={entry.minutes} unit="minutes" size={entry.kg ? big * 0.72 : big} />
           </View>
           <SetLine order={5}><Txt kind="aside" tone={c.soft}>{goodWord(entry, state.history)}</Txt></SetLine>
         </View>
       </ScrollView>
-      {reduceMotion ? null : <Petals width={width} height={height - top} />}
+      {reduceMotion ? null : <Petals width={width} height={art} top={top} />}
       <View style={[s.foot, large && s.footLarge, { paddingBottom: bottom + (short ? 6 : 8) }]}>
         <Primary label="See it in your history" testID="t1-finish-history" onPress={() => act({ type: 'close-finish', to: 'history' })} style={s.main} />
         <Quiet label="Done" testID="t1-finish-done" onPress={() => act({ type: 'close-finish', to: 'today' })} />
@@ -66,13 +66,13 @@ export function Finish({ entry }: { entry: Entry }) {
 }
 
 /** A number that counts up to what you really did, set beside its word. */
-function Sum({ to, unit, size, spaced }: { to: number; unit: string; size: number; spaced?: boolean }) {
+function Sum({ to, unit, size }: { to: number; unit: string; size: number }) {
   const { reduceMotion } = useApp();
   const { textScale } = useDevice();
   const [shown, setShown] = useState(reduceMotion ? to : 0);
   useEffect(() => {
     if (reduceMotion) { setShown(to); return undefined; }
-    const begin = Date.now() + 500;
+    const begin = Date.now() + fin.countAt;
     const timer = setInterval(() => {
       const t = Math.min(1, Math.max(0, (Date.now() - begin) / fin.count));
       setShown(Math.round(to * (1 - (1 - t) ** 3)));
@@ -82,10 +82,10 @@ function Sum({ to, unit, size, spaced }: { to: number; unit: string; size: numbe
   }, [to, reduceMotion]);
   const scaled = size * Math.min(1.2, textScale);
   return (
-    <>
-      <Txt kind="figure" style={[s.num, spaced && s.spaced, { fontSize: scaled, lineHeight: scaled * 1.08 }]}>{whole(shown)}</Txt>
+    <View style={s.sum}>
+      <Txt kind="figure" style={[s.num, { fontSize: scaled, lineHeight: scaled * 1.08 }]}>{whole(shown)}</Txt>
       <Txt kind="lead" tone={c.soft}>{unit}</Txt>
-    </>
+    </View>
   );
 }
 
@@ -130,25 +130,29 @@ function Rise({ from, children }: { from: number; children: ReactNode }) {
 /* ---------------- petals, once ---------------- */
 
 const COUNT = 18;
-function Petals({ width, height }: { width: number; height: number }) {
+/** They shake loose from the flowers and settle on the hill, so they never cross the words or the clock. */
+function Petals({ width, height, top }: { width: number; height: number; top: number }) {
   const p = useSharedValue(0);
   const [gone, setGone] = useState(false);
   useEffect(() => {
-    p.value = withDelay(700, withTiming(1, { duration: fin.drift, easing: Easing.linear, reduceMotion: ReduceMotion.Never }));
+    p.value = withDelay(1100, withTiming(1, { duration: fin.drift, easing: Easing.linear, reduceMotion: ReduceMotion.Never }));
     const timer = setTimeout(() => setGone(true), fin.drift + 900);
     return () => { clearTimeout(timer); cancelAnimation(p); };
   }, [p]);
   if (gone) return null;
-  return <View {...hidden} style={s.cover}>{Array.from({ length: COUNT }, (_, i) => <Petal key={i} p={p} i={i} width={width} height={height} />)}</View>;
+  return <View {...hidden} style={[s.sky, { top, height }]}>{Array.from({ length: COUNT }, (_, i) => <Petal key={i} p={p} i={i} width={width} height={height} />)}</View>;
 }
 function Petal({ p, i, width, height }: { p: SharedValue<number>; i: number; width: number; height: number }) {
-  const start = ((i * 7) % COUNT) / COUNT * 0.34;
-  const x = ((i * 61) % 100) / 100 * (width + 40) - 20;
+  const start = ((i * 7) % COUNT) / COUNT * 0.36;
+  // Along the arch: high in the middle, lower at the sides.
+  const share = ((i * 61) % 100) / 100;
+  const x = width * (0.07 + 0.82 * share);
+  const y = height * (0.09 + 1.5 * (share - 0.5) ** 2);
   const wander = 18 + ((i * 13) % 5) * 9;
   const size = 12 + (i % 4) * 3;
   const fall = useAnimatedStyle(() => {
     const t = Math.min(1, Math.max(0, (p.value - start) / 0.64));
-    return { opacity: t > 0.86 ? (1 - t) / 0.14 : 1, transform: [{ translateY: -30 + t * (height * 0.9) }, { translateX: Math.sin(t * 6 + i) * wander }, { rotate: `${t * 300 * (i % 2 ? 1 : -1) + i * 40}deg` }, { scaleX: 0.55 + 0.45 * Math.cos(t * 11 + i) }] };
+    return { opacity: t === 0 ? 0 : t > 0.86 ? (1 - t) / 0.14 : 1, transform: [{ translateY: y + t * (height * 0.86 - y) }, { translateX: Math.sin(t * 6 + i) * wander }, { rotate: `${t * 300 * (i % 2 ? 1 : -1) + i * 40}deg` }, { scale: Math.min(1, t * 9) }, { scaleX: 0.55 + 0.45 * Math.cos(t * 11 + i) }] };
   });
   return <Reanimated.View style={[s.free, { left: x, top: 0 }, fall]}><Svg width={size} height={size * 1.3} viewBox="0 0 24 32"><Path d="M12 32 C2 25 -1 10 6 3 C10 -0.500 15 0 18.500 3.500 C25 11 22 25 12 32 Z" fill={fin.petals[i % fin.petals.length]} /></Svg></Reanimated.View>;
 }

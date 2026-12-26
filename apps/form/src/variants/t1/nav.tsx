@@ -25,7 +25,7 @@ export function TabBar() {
       {TABS.map((tab) => {
         const on = tab.id === current;
         return (
-          <Pressable key={tab.id} testID={`t1-tab-${tab.id}`} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: on }} onPress={() => act({ type: 'go', to: tab.id })} style={shell.tab}>
+          <Pressable key={tab.id} testID={`t1-tab-${tab.id}`} accessibilityRole="tab" accessibilityLabel={tab.label} aria-selected={on} onPress={() => act({ type: 'go', to: tab.id })} style={shell.tab}>
             {on ? <Sprout /> : null}
             <Icon name={tab.icon} size={24} color={on ? c.green : c.soft} />
             <Txt kind="tab" tone={on ? c.green : c.soft}>{tab.label}</Txt>

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Reanimated, {
-  cancelAnimation, Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming, type SharedValue,
+  cancelAnimation, Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useApp } from '../lab/app';
@@ -38,16 +38,21 @@ const PETAL = {
 export function Bloom({ index, size, open, delay = 0, from }: { index: number; size: number; open: number; delay?: number; /** Where to begin on arrival; by default it is already there. */ from?: number }) {
   const { reduceMotion } = useApp();
   const kind = speciesOf(index);
-  const p = useSharedValue(reduceMotion ? open : from ?? open);
+  // Below 0 the flower is still on its way out of the stem.
+  const t = useSharedValue(reduceMotion ? open : from ?? open);
+  const p = useDerivedValue(() => Math.max(0, t.value));
+  const budding = useAnimatedStyle(() => ({ transform: [{ scale: t.value < 0 ? 1 + t.value / BUDDING : 1 }] }));
   useEffect(() => {
-    p.value = reduceMotion ? open : withDelay(delay, withTiming(open, glide(motion.grow)));
-    return () => cancelAnimation(p);
-  }, [open, delay, reduceMotion, p]);
+    t.value = reduceMotion ? open : withDelay(delay, withTiming(open, glide(motion.grow * (from === undefined ? 1 : 1.3))));
+    return () => cancelAnimation(t);
+    // `from` only matters on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, delay, reduceMotion, t]);
   const heart = useAnimatedStyle(() => ({ transform: [{ scale: Math.max(0, p.value * 1.15 - 0.15) }] }));
   const sepal = useAnimatedStyle(() => ({ transform: [{ translateY: size * 0.16 * (1 - p.value) }, { scale: 1 - p.value * 0.75 }] }));
   const heartSize = size * 0.3;
   return (
-    <View {...hidden} style={{ width: size, height: size }}>
+    <Reanimated.View {...hidden} style={[{ width: size, height: size }, budding]}>
       {Array.from({ length: kind.petals }, (_, i) => <Petal key={i} p={p} i={i} kind={kind} size={size} />)}
       <Reanimated.View style={[s.free, { left: size * 0.36, top: size * 0.44, width: size * 0.28, height: size * 0.28 }, sepal]}>
         <Svg width={size * 0.28} height={size * 0.28} viewBox="0 0 20 20"><Path d="M10 20 C1 18 -1 8 1 0 C5 3 7 5 8 8 C8.500 4 9 2 10 0 C11 2 11.500 4 12 8 C13 5 15 3 19 0 C21 8 19 18 10 20 Z" fill={bloom.sepal} /></Svg>
@@ -55,10 +60,11 @@ export function Bloom({ index, size, open, delay = 0, from }: { index: number; s
       <Reanimated.View style={[s.free, { left: (size - heartSize) / 2, top: (size - heartSize) / 2 }, heart]}>
         <Svg width={heartSize} height={heartSize} viewBox="0 0 20 20"><Path d="M10 1 C15 0.500 19.500 5 19 10.500 C18.500 16 15 19.500 9.500 19 C4 18.500 0.500 15 1 9.500 C1.500 4 5 1.500 10 1 Z" fill={kind.heart} /><Circle cx={7} cy={8} r={1.4} fill={kind.deep} /><Circle cx={12.500} cy={7} r={1.2} fill={kind.deep} /><Circle cx={11} cy={12.500} r={1.5} fill={kind.deep} /></Svg>
       </Reanimated.View>
-    </View>
+    </Reanimated.View>
   );
 }
-function Petal({ p, i, kind, size }: { p: SharedValue<number>; i: number; kind: Species; size: number }) {
+const BUDDING = 0.3;
+function Petal({ p, i, kind, size }: { p: Readonly<SharedValue<number>>; i: number; kind: Species; size: number }) {
   const { w, d } = PETAL[kind.shape];
   const width = size * w;
   const height = size * 0.5;
@@ -100,10 +106,19 @@ export function SetLeaf({ x, y, turn, size, bud, tone, open, now = false, delay 
     return { transform: [{ rotate: `${turn * (0.25 + 0.75 * t)}deg` }, { scaleX: 0.12 + 0.88 * Math.max(0, t * 1.4 - 0.4) }, { scaleY: Math.min(1, t * 1.6) }] };
   });
   const closed = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn + (sway.value - 0.5) * 2 * sprigSize.sway * near.value}deg` }, { scale: (1 - p.value) * (1 + near.value * 0.45) }] }));
+  // Pollen light, once, when this set is logged in front of you.
+  const was = useRef(open);
+  const glow = useSharedValue(1);
+  useEffect(() => {
+    if (open && !was.current && !reduceMotion) { glow.value = 0; glow.value = withTiming(1, glide(bloom.glowMs)); }
+    was.current = open;
+  }, [open, reduceMotion, glow]);
+  const lit = useAnimatedStyle(() => ({ opacity: glow.value === 1 ? 0 : 1 - glow.value * glow.value, transform: [{ scale: 0.4 + glow.value * 1.9 }] }));
   const lw = size * 0.72;
   const bw = bud * 0.72;
   return (
     <>
+      <Reanimated.View style={[s.free, { left: x - size / 2, top: y - size / 2 + (Math.abs(turn) > 90 ? size * 0.4 : -size * 0.4), width: size, height: size }, lit]}><Svg width={size} height={size} viewBox="0 0 20 20"><Circle cx={10} cy={10} r={10} fill={bloom.halo} /></Svg></Reanimated.View>
       <Reanimated.View style={[s.free, FOOT, { left: x - bw / 2, top: y - bud, width: bw, height: bud }, closed]}>
         <Svg width={bw} height={bud} viewBox="0 0 24 32" preserveAspectRatio="none"><Path d={BUD} fill={now ? bloom.budNow : bloom.bud} /></Svg>
       </Reanimated.View>
@@ -232,7 +247,6 @@ export function SprigArch({ items, width, height, big, delay = 0 }: { items: rea
     };
     return { points: Array.from({ length: 91 }, (_, i) => { const q = at((i / 90) * total); return [q.x, q.y] as const; }), along: (t: number) => at(t * total) };
   }, [width, height, margin, radius, top]);
-  const count = items.reduce((k, it) => k + it.sets.length, 0);
   // Each exercise takes room for its flower and a little for each set.
   const weight = (it: SprigItem) => 1.5 + it.sets.length;
   const whole = items.reduce((k, it) => k + weight(it), 0);
@@ -257,7 +271,7 @@ export function SprigArch({ items, width, height, big, delay = 0 }: { items: rea
               return <SetLeaf key={j} x={q.x} y={q.y} turn={q.angle + 90 + (n % 2 ? 52 : -52)} size={leafSize} bud={0} tone={leafTone(n)} open from={0} delay={delay + t * motion.grow * 1.1 + 120} />;
             })}
             <View style={[s.free, { left: flower.x - big / 2, top: flower.y - big / 2, transform: [{ rotate: `${flower.angle}deg` }] }]}>
-              <Bloom index={i} size={big} open={1} from={0} delay={delay + share * motion.grow * 1.1 + 420 + (count > 14 ? 0 : i * 40)} />
+              <Bloom index={i} size={big} open={1} from={-BUDDING} delay={delay + share * motion.grow * 1.1 + 200} />
             </View>
           </View>
         );

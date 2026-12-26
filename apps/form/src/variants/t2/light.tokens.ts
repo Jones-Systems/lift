@@ -5,7 +5,7 @@ import { c, sp } from './tokens';
 export const lamp = {
   arc: 13, arcThin: 5, glow: 26, glowOpacity: 0.16, mark: 7.5, unlit: '#4C5A33', unlitMark: '#7F9A48', dim: '#3B443A',
   orbitMs: 19000, sweepMs: 1150, breathMs: 5200, burstMs: 900,
-  week: { size: 48, today: 52, sag: 24, sagShort: 16, line: 4 },
+  week: { size: 48, sag: 24, sagShort: 16, line: 4 },
 } as const;
 
 export const light = StyleSheet.create({

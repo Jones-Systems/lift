@@ -2,15 +2,15 @@ import { StyleSheet } from 'react-native';
 import { c, sp } from './tokens';
 
 export const dial = {
-  tall: 138, short: 112, ticks: 36, step: 24, tick: '#5A645B', tickMajor: '#8F998C', tickWidth: 2.6, reach: 7, reachMajor: 11,
-  face: '#262B27', faceTop: '#38403A', reps: c.lime, kg: c.peach, light: 5,
+  tall: 150, short: 114, reachOut: 40, ticks: 36, step: 24, tick: '#5A645B', tickMajor: '#8F998C', tickWidth: 2.6, reach: 7, reachMajor: 11,
+  face: '#262B27', faceTop: '#38403A', reps: c.lime, kg: c.peach, light: 6, lightGlow: 11, lightAt: 11, lightRoom: 24,
 } as const;
 
 /** The line-up: a stretch of a very large ring, cropped by the edge of the screen. */
-export const lineup = { path: '#3D4A2B', pathWidth: 26, dot: c.lime, dotSize: 5, bulge: 46, light: c.lime } as const;
+export const lineup = { pathWidth: 26, bulge: 46, bulgeShort: 28, pitchMax: 136, spotMax: 104, spotNarrow: 72, narrow: 380, light: c.lime, passMs: 2700 } as const;
 
 /** Heights the live screen sets aside, so the ring can take everything that is left. */
-export const room = { pausedRing: 168, pausedX: 58, pausedY: 86, top: 52, title: 62, stepper: 50, tuck: 16, foot: 72, gaps: 18, gapsShort: 6, ringMin: 216, ringMax: 336, side: 14 } as const;
+export const room = { pausedRing: 316, pausedRingShort: 172, pausedX: 64, pausedY: 142, pausedYShort: 92, ringLarge: 264, top: 52, title: 62, stepper: 50, tuck: 16, foot: 72, gaps: 18, gapsShort: 6, ringMin: 216, ringMax: 336, side: 14 } as const;
 
 export const w = StyleSheet.create({
   screen: { flex: 1 },
@@ -28,7 +28,7 @@ export const w = StyleSheet.create({
   mover: { flexDirection: 'row', alignItems: 'center', gap: sp.m, paddingRight: sp.m },
   moverLarge: { flexDirection: 'row', alignItems: 'center', gap: sp.m, paddingHorizontal: sp.gutter, paddingVertical: sp.s, minHeight: 72 },
   spot: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#2B3329' },
-  spotLit: { backgroundColor: '#3B4A25', boxShadow: '0 0 34px rgba(210,252,104,0.22)' },
+  spotLight: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: '#465A29', boxShadow: '0 0 36px rgba(210,252,104,0.38)' },
   moverText: { flexShrink: 1, flexGrow: 1 },
   readyFoot: { paddingHorizontal: sp.gutter, gap: 2 },
   links: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: sp.l },
@@ -52,14 +52,16 @@ export const w = StyleSheet.create({
   dialUnit: { marginTop: -5 },
   dialBtnAt: { position: 'absolute', bottom: -4 },
   dialBtn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: c.lift3, borderWidth: 3, borderColor: c.night },
+  dialBtnShort: { width: 48, height: 48, borderRadius: 24 },
   dialRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp.s, minHeight: 64 },
   dialRowBtn: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: c.lift3 },
-  dialRowText: { flexShrink: 1, alignItems: 'center' },
+  dialRowText: { flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'center', columnGap: sp.s },
   foot: { paddingHorizontal: sp.gutter, paddingTop: sp.s },
   spacer: { flexGrow: 1 },
   over: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 5 },
   hold: { minHeight: 52 },
-  doneText: { paddingHorizontal: sp.xl, alignItems: 'center', gap: sp.xs },
+  doneText: { paddingHorizontal: sp.xl, alignItems: 'center' },
+  doneCount: { flexDirection: 'row', alignItems: 'baseline', gap: sp.s, flexWrap: 'wrap', justifyContent: 'center' },
   large: { paddingBottom: sp.xl },
   /* how to do it */
   how: { paddingHorizontal: sp.gutter, gap: sp.m },

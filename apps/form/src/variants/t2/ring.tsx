@@ -97,7 +97,7 @@ export function Beads({ plan, items, current, isDone, short, weightOf, onPick, l
         const art = (
           <>
             <Bead size={size} fill={now ? beadFill.now : done ? beadFill.done : beadFill.todo} now={now}>
-              <View aria-hidden><Figure move={items[item].move} size={size * 0.86} mode="still" weight={weightOf(item)} /></View>
+              <View aria-hidden><Figure move={items[item].move} size={size * 0.72} fit mode="still" weight={weightOf(item)} /></View>
             </Bead>
             {done ? <View style={s.tick}><Icon name="check" size={12} color={c.onLime} /></View> : null}
           </>
@@ -168,7 +168,7 @@ export function Drifter({ size, radius, reduceMotion, color = ring.done, seconds
 }
 
 /** The pool of light the figure stands in, and a softer one behind it. During a rest it is what swells into the breathing pool. */
-export const FloorLight = memo(function FloorLight({ size, color = ring.floor, id }: { size: number; color?: string; id: string }) {
+export const FloorLight = memo(function FloorLight({ size, color = ring.floor, id, raised = 0 }: { size: number; color?: string; id: string; raised?: number }) {
   return (
     <Svg pointerEvents="none" aria-hidden width={size} height={size} style={s.layer}>
       <Defs>
@@ -176,7 +176,7 @@ export const FloorLight = memo(function FloorLight({ size, color = ring.floor, i
         <RadialGradient id={`${id}b`} cx="50%" cy="50%" r="50%"><Stop offset={0} stopColor={color} stopOpacity={0.55} /><Stop offset={0.55} stopColor={color} stopOpacity={0.18} /><Stop offset={1} stopColor={color} stopOpacity={0} /></RadialGradient>
       </Defs>
       <Circle cx={size / 2} cy={size / 2} r={size * 0.36} fill={`url(#${id}a)`} />
-      <Ellipse cx={size / 2} cy={size * 0.775} rx={size * 0.29} ry={size * 0.055} fill={`url(#${id}b)`} />
+      <Ellipse cx={size / 2} cy={size * 0.805 - raised} rx={size * 0.29} ry={size * 0.055} fill={`url(#${id}b)`} />
     </Svg>
   );
 });

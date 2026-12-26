@@ -95,7 +95,7 @@ function Lane({ entry, share, open, onToggle }: { entry: Entry; share: number; o
   return (
     <View ref={ref} style={history.lane}>
       <Reanimated.View pointerEvents="none" style={[history.light, large && history.lightLarge, { width: long, backgroundColor: laneTone[known] }, reach]} />
-      <Pressable testID={`t2-entry-${entry.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${dayLabel(entry.ago)}. ${entry.title}, ${line}`} onPress={onToggle} style={history.press}>
+      <Pressable testID={`t2-entry-${entry.id}`} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${dayLabel(entry.ago)}. ${entry.title}, ${line}`} onPress={onToggle} style={history.press}>
         <View style={[history.date, large && history.dateLarge]}>
           <Txt kind="number" tone={laneInk[known]}>{dayOfMonth(entry.ago)}</Txt>
           <Txt kind="tab" tone={c.soft}>{entry.ago === 0 ? 'Today' : weekdayOf(entry.ago)}</Txt>

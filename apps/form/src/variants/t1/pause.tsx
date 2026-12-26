@@ -31,6 +31,9 @@ export function Paused({ session }: { session: Session }) {
   const scroller = useRef<ScrollView | null>(null);
   const boxY = useRef(0);
   const ask = (text: string) => { if (!text.trim() || state.asking) return; act({ type: 'ask', text }); setSaid(''); };
+  // The page itself says what changed, so no second message needs to cover the links below.
+  const [first] = useState(it.key);
+  const swapped = it.key !== first;
   const plate = short ? pauseArt.plateShort : pauseArt.plate;
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[s.page, { marginTop: -top, paddingTop: top }]} testID="t1-paused">
@@ -39,7 +42,7 @@ export function Paused({ session }: { session: Session }) {
         <View style={s.head}>
           <View style={s.headWords}>
             <SetLine><Txt kind={short ? 'title' : 'cover'} accessibilityRole="header">Take your time.</Txt></SetLine>
-            <SetLine order={1}><Txt kind="aside" tone={c.soft}>{`The clock is resting too, at ${clock(elapsedSeconds(session, session.pausedAt ?? 0))}.`}</Txt></SetLine>
+            <SetLine key={it.key} order={1}><Txt kind="aside" tone={c.soft} accessibilityLiveRegion="polite">{swapped ? `${m.name} it is. Carry on when you like.` : `The clock is resting too, at ${clock(elapsedSeconds(session, session.pausedAt ?? 0))}.`}</Txt></SetLine>
           </View>
           {large ? null : (
             <Lay order={1} tilt={5}><Plate key={it.key} tone={wk.plates[(at.item + 1) % wk.plates.length]} cut="egg" style={[s.plate, { width: plate, height: plate }]}><Posed move={it.move} width={plate * 0.82} height={plate * 0.76} weight={session.draft.kg > 0} /></Plate></Lay>
@@ -136,7 +139,7 @@ function SwapSheet() {
   return (
     <View style={s.sheet}>
       <Txt kind="lead" tone={c.soft}>{`Instead of the ${from.name.toLowerCase()}, for the same part of you:`}</Txt>
-      {from.swaps.map((id, i) => <Choice key={id} index={i} move={id} line={`${setText(id, movement(id).start)}. ${movement(id).why}`} loop={i < 2} onPress={() => { act({ type: 'swap', item, move: id }); closeSheet(); }} testID={`t1-swap-${id}`} />)}
+      {from.swaps.map((id, i) => <Choice key={id} index={i} move={id} line={`${setText(id, movement(id).start)}. ${movement(id).why}`} loop={i < 2} onPress={() => { act({ type: 'swap', item, move: id }); act({ type: 'dismiss-notice' }); closeSheet(); }} testID={`t1-swap-${id}`} />)}
     </View>
   );
 }

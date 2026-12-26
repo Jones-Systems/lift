@@ -39,8 +39,8 @@ function Contents() {
   const { workout } = state;
   const minutes = minutesFor(workout.items);
   const roomy = !short && workout.items.length <= 5;
-  const row = roomy ? wk.row1Tall : wk.row1;
-  const plate = roomy ? wk.plateTall : wk.plate;
+  const row = roomy ? wk.row1Tall : short ? wk.row1Short : wk.row1;
+  const plate = roomy ? wk.plateTall : short ? wk.plateShort : wk.plate;
   const start = `Start ${workout.title.charAt(0).toLowerCase()}${workout.title.slice(1)}`;
   return (
     <View style={s.fill}>
@@ -55,7 +55,7 @@ function Contents() {
             const say = itemSummary(it);
             return (
               <Lay key={it.key} order={1 + i} tilt={i % 2 ? 1.6 : -1.6}>
-                <View accessible accessibilityLabel={`${movement(it.move).name}, ${say.sets} of ${say.reps}, ${say.weight}`} style={[s.move, { minHeight: row, marginLeft: swing(i) }]}>
+                <View accessible accessibilityLabel={`${movement(it.move).name}, ${say.sets} of ${say.reps}, ${say.weight}`} style={[s.move, short && s.moveShort, { minHeight: row, marginLeft: swing(i) }]}>
                   <View {...hidden} style={{ transform: [{ rotate: `${wk.tilts[i % wk.tilts.length]}deg` }] }}>
                     <Plate tone={wk.plates[i % wk.plates.length]} cut={i % 2 ? 'egg' : 'round'} flip={i % 3 === 1} style={[s.plate, { width: plate + 8, height: plate }]}>
                       <Posed move={it.move} width={plate - 8} height={plate - 14} weight={it.sets.some((set) => set.kg > 0)} />
@@ -71,7 +71,7 @@ function Contents() {
           })}
         </View>
         <View style={s.links}>
-          <LinkBtn label="Change the workout" testID="t1-workout-change" onPress={() => act({ type: 'go', to: 'plan' })} />
+          <LinkBtn label="Change workout" testID="t1-workout-change" onPress={() => act({ type: 'go', to: 'plan' })} />
           {workout.items.length > 3 ? <LinkBtn label="Short on time?" icon="clock" testID="t1-workout-short" hint="Makes today about 20 minutes" onPress={() => act({ type: 'offer', id: 'shorten', now: Date.now() })} /> : null}
         </View>
       </RevealScroll>
@@ -93,7 +93,7 @@ function Trail({ count, row }: { count: number; row: number }) {
 const stageHeight = (d: Device) => d.height - d.top - wk.topLine - (d.short ? sprigSize.short : sprigSize.tall).height;
 /** The arch takes whatever height the words and controls below it do not need. */
 function archRect(d: Device): Rect4 {
-  const below = wk.nav + (d.short ? wk.rowShort : wk.row) * 2 + wk.button + d.bottom + 16 + (d.short ? 22 : 40);
+  const below = wk.nav + (d.short ? wk.rowShort : wk.row) * 2 + wk.button + d.bottom + 8 + (d.short ? 24 : 22);
   const width = d.short ? wk.arch.short : wk.arch.width;
   return { left: -wk.arch.bleed, top: wk.arch.top, width, height: Math.round(Math.min(wk.arch.max, Math.max(wk.arch.min, stageHeight(d) - below))) };
 }
@@ -109,7 +109,12 @@ function Training({ session }: { session: Session }) {
   const [arrived] = useState(resting);
   const [scene, setScene] = useState(resting);
   const [covered, setCovered] = useState(resting);
-  if (resting && !scene) setScene(true);
+  // The tap is answered first (ink, leaf, nod); the view is built in the next frame.
+  useEffect(() => {
+    if (!resting) return undefined;
+    const frame = requestAnimationFrame(() => setScene(true));
+    return () => cancelAnimationFrame(frame);
+  }, [resting]);
   const from = archRect(device);
   const pick = (item: number) => {
     const first = session.items[item].sets.findIndex((_, set) => !isLogged(session, { item, set }));
@@ -127,7 +132,7 @@ function Training({ session }: { session: Session }) {
       <SprigBar session={session} onPick={pick} />
       <View style={s.stage}>
         <View style={s.fill} aria-hidden={resting} pointerEvents={resting ? 'none' : 'auto'} accessibilityElementsHidden={resting} importantForAccessibility={resting ? 'no-hide-descendants' : 'auto'}>
-          {done ? <EverySet session={session} /> : <Page session={page.current} inked={resting && !arrived ? session.beat : 0} asleep={covered} arch={from} />}
+          {done ? <EverySet session={session} /> : <Page session={page.current} inked={resting && !arrived ? session.beat : 0} asleep={covered && resting} arch={from} />}
         </View>
         {scene ? (
           <RestScene session={session} open={resting} arrive={!arrived} from={from} width={device.width} height={stageHeight(device)}
@@ -175,7 +180,7 @@ function Page({ session, inked, asleep, arch }: { session: Session; inked: numbe
       {large ? null : <Band from={arch.top + arch.height} tone={wk.bands[at.item % wk.bands.length]} />}
       <ScrollView style={s.fill} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.grow}>
         {large ? (
-          <View style={s.spreadLarge}><HowWords move={it.move} /><Arch session={session} arch={{ ...arch, left: 0 }} asleep={asleep} nod={inked} /></View>
+          <View style={s.spreadLarge}><HowWords move={it.move} beside={<Arch session={session} arch={wk.archLarge} asleep={asleep} nod={inked} />} /></View>
         ) : (
           <View style={[s.spread, { height: arch.height + arch.top }]}>
             <View style={{ marginLeft: arch.left, marginTop: arch.top }}><Arch session={session} arch={arch} asleep={asleep} nod={inked} /></View>
@@ -185,7 +190,7 @@ function Page({ session, inked, asleep, arch }: { session: Session; inked: numbe
         <View style={s.band}>
         <View style={s.nav}>
           <RoundBtn icon="chevron-left" label="The set before" testID="t1-set-back" disabled={!neighbour(session, -1)} style={s.navBtn} onPress={() => act({ type: 'browse', by: -1 })} />
-          <Txt kind="heading" center accessibilityLiveRegion="polite" testID="t1-set-line">{`Set ${at.set + 1} of ${it.sets.length}${fixing ? ', written' : ''}`}</Txt>
+          <Txt kind="heading" center accessibilityLiveRegion="polite" testID="t1-set-line">{`Set ${at.set + 1} of ${it.sets.length}${fixing ? ', logged' : ''}`}</Txt>
           <RoundBtn icon="chevron-right" label="The set after" testID="t1-set-forward" disabled={!neighbour(session, 1)} style={s.navBtn} onPress={() => act({ type: 'browse', by: 1 })} />
         </View>
         <Sentence key={`${it.key}-${at.set}`} move={it.move} draft={draft} inked={inked > 0} />
@@ -198,6 +203,8 @@ function Page({ session, inked, asleep, arch }: { session: Session; inked: numbe
   );
 }
 
+/** Lying movements leave more sky, so a cloud keeps them company. */
+const LOW: readonly MoveId[] = ['press', 'bridge', 'deadbug', 'plank', 'pushup'];
 const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'] as const;
 /** The ground the window stands on: one sheet of tinted paper with a hill cut into its top edge. */
 function Band({ from, tone }: { from: number; tone: string }) {
@@ -205,7 +212,7 @@ function Band({ from, tone }: { from: number; tone: string }) {
   const y = wk.band;
   return (
     <View {...hidden} style={[s.bandEdge, { top: from - y }]}>
-      <Svg width={width} height={height}><Path d={`M0 ${y - 3} C${width * 0.4} ${y - 3} ${width * 0.52} ${y - 4} ${width * 0.66} ${y * 0.42} C${width * 0.78} ${y * 0.1} ${width * 0.9} ${y * 0.24} ${width} ${y * 0.02} V${height} H0 Z`} fill={tone} /></Svg>
+      <Svg width={width} height={height}><Path d={`M0 ${y + 1} C${width * 0.4} ${y + 1} ${width * 0.52} ${y + 1} ${width * 0.66} ${y * 0.42} C${width * 0.78} ${y * 0.1} ${width * 0.9} ${y * 0.24} ${width} ${y * 0.02} V${height} H0 Z`} fill={tone} /></Svg>
     </View>
   );
 }
@@ -213,25 +220,27 @@ function Band({ from, tone }: { from: number; tone: string }) {
 function Arch({ session, arch, asleep, nod }: { session: Session; arch: Rect4; asleep: boolean; nod: number }) {
   const { at, items, draft } = session;
   const { move, key } = items[at.item];
-  const inner = arch.width - 10;
+  const inner = arch.width + arch.left - 12;
   return (
-    <ArchWindow width={arch.width} height={arch.height} sky={wk.skies[at.item % wk.skies.length]} sun={sunFor(session)}>
-      <View style={s.stand}>
-        <Nod value={nod}><Lay key={key} tilt={-3}><Posed move={move} width={inner} height={Math.min(arch.height * 0.78, 212)} mode={asleep ? 'still' : 'loop'} weight={draft.kg > 0} /></Lay></Nod>
+    <ArchWindow width={arch.width} height={arch.height} sky={wk.skies[at.item % wk.skies.length]} sun={sunFor(session)} cloud={LOW.includes(move)}>
+      <View style={[s.stand, { left: 6 - arch.left }]}>
+        <Nod value={nod}><Lay key={key} tilt={-3}><Posed move={move} width={move === 'wallpush' ? inner - wk.wall : inner} height={Math.min(arch.height * 0.78, 238)} mode={asleep ? 'still' : 'loop'} weight={draft.kg > 0} /></Lay></Nod>
       </View>
     </ArchWindow>
   );
 }
 
-function HowWords({ move }: { move: MoveId }) {
+/** "Push-up" stays one word when a line breaks. */
+const keepHyphens = (name: string) => name.replace(/-(?=up)/g, '\u2011');
+function HowWords({ move, beside }: { move: MoveId; /** At the largest text sizes the picture moves in beside the link. */ beside?: ReactNode }) {
   const { openSheet } = useApp();
   const { short } = useDevice();
   const m = movement(move);
   return (
     <>
-      <SetLine><Txt kind={short ? 'heading' : 'title'} accessibilityRole="header">{m.name}</Txt></SetLine>
-      <SetLine order={1}><Txt kind="lead" tone={c.greenDeep} testID="t1-cue">{m.cue}</Txt></SetLine>
-      <LinkBtn label="How to do it" testID="t1-how" onPress={() => openSheet({ title: m.name, body: <HowTo move={move} /> })} />
+      <SetLine><Txt kind={short ? 'heading' : 'title'} accessibilityRole="header" accessibilityLabel={m.name}>{keepHyphens(m.name)}</Txt></SetLine>
+      <SetLine order={1}><Txt kind={short || beside ? 'lead' : 'heading'} tone={c.greenDeep} style={s.cue} testID="t1-cue">{m.cue}</Txt></SetLine>
+      <View style={beside ? s.beside : null}>{beside}<LinkBtn label="How to do it" testID="t1-how" style={s.howLink} onPress={() => openSheet({ title: m.name, body: <HowTo move={move} /> })} /></View>
     </>
   );
 }
@@ -312,17 +321,17 @@ function Nudger({ icon, label, onNudge, disabled, testID }: { icon: 'plus' | 'mi
 /** A ribbon of values in place of the line, so nothing on the page moves while you choose. */
 function Dial({ field, move, value, onDone }: { field: Field; move: MoveId; value: number; onDone: () => void }) {
   const { act } = useApp();
-  const { short } = useDevice();
+  const { short, width } = useDevice();
+  const ribbon = useRef<ScrollView | null>(null);
   const values = useMemo(() => {
     const base = field === 'kg' ? [...wk.kgs] : movement(move).timed ? Array.from({ length: wk.secondsMost / 5 }, (_, i) => (i + 1) * 5) : Array.from({ length: wk.repsMost }, (_, i) => i + 1);
     return base.includes(value as never) ? base : [...base, value].sort((a, b) => a - b);
   }, [field, move, value]);
-  const index = values.indexOf(value as never);
-  const lead = field === 'kg' ? 100 : 0;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={[s.dial, short && { height: wk.rowShort }]} contentOffset={{ x: Math.max(0, lead + (index - 2.5) * wk.dial), y: 0 }} testID={`t1-dial-${field}`}>
+    <ScrollView ref={ribbon} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={[s.dial, short && { height: wk.rowShort }]} contentContainerStyle={s.dialInner} testID={`t1-dial-${field}`}>
       {values.map((v) => (
         <Pressable key={v} testID={`t1-dial-${field}-${v}`} accessibilityRole="button" accessibilityState={{ selected: v === value }} accessibilityLabel={field === 'kg' ? (v ? `${v} kilograms` : 'Bodyweight') : `${v}`}
+          onLayout={v === value ? ({ nativeEvent: { layout } }) => ribbon.current?.scrollTo({ x: Math.max(0, layout.x + layout.width / 2 - width / 2), animated: false }) : undefined}
           onPress={() => { act({ type: 'set-draft', draft: { [field]: v } }); onDone(); }} style={[s.dialCell, v === value && s.dialOn]}>
           <Txt kind={v === 0 ? 'lead' : 'title'} tone={v === value ? c.ink : c.soft}>{v === 0 ? 'bodyweight' : v}</Txt>
         </Pressable>
@@ -356,7 +365,7 @@ function EverySet({ session }: { session: Session }) {
   // This button stands where Log stood: a double tap on Log must not also finish the workout.
   const [since] = useState(() => Date.now());
   const sets = loggedCount(session);
-  const wide = Math.min(width * 0.62, short ? 190 : 248);
+  const wide = Math.min(width * 0.7, short ? 196 : 276);
   return (
     <View style={s.fill}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.grow}>

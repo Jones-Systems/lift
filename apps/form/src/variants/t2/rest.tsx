@@ -10,8 +10,8 @@ import { useApp } from '../lab/app';
 import { movement } from '../lab/data';
 import { useDevice } from '../lab/device';
 import { clock, isLogged, REST_STEP, restLeft, setText, type Session } from '../lab/model';
-import { useNow } from '../lab/useLab';
-import { Figure } from './figure';
+import { useNow, type Act } from '../lab/useLab';
+import { Figure, raisedBy } from './figure';
 import { Give, Primary, Roll, spring, Swing, Txt } from './kit';
 import { arcPath, FloorLight, onRing, type RingPlan } from './ring';
 import { ring, ringStyles } from './ring.tokens';
@@ -167,7 +167,7 @@ export function CountArc({ plan, session, mood }: { plan: RingPlan; session: Ses
 }
 
 /** Time left, large, rolling. Only this re-renders each second. */
-export function RestClock({ session, mood, wide }: { session: Session; mood: SharedValue<number>; wide: boolean }) {
+export function RestClock({ session, mood, wide, words }: { session: Session; mood: SharedValue<number>; wide: boolean; words: boolean }) {
   const now = useNow(session.pausedAt === null);
   const left = restLeft(session, now);
   const minutes = Math.floor(left / 60);
@@ -175,7 +175,7 @@ export function RestClock({ session, mood, wide }: { session: Session; mood: Sha
   return (
     <Reanimated.View pointerEvents="none" style={[ringStyles.fill, style]}>
       <Roll value={clock(left)} kind={wide ? 'mega' : 'huge'} label={`${minutes ? `${minutes} minute${minutes === 1 ? '' : 's'} ` : ''}${left % 60} seconds of rest left`} />
-      <Txt kind="strong" tone={c.aqua} style={rest.under}>of rest left</Txt>
+      {words ? <Txt kind="strong" tone={c.aqua} style={rest.under}>of rest left</Txt> : null}
     </Reanimated.View>
   );
 }
@@ -202,7 +202,7 @@ function Turn({ words }: { words: string }) {
   const { reduceMotion } = useApp();
   const p = useSharedValue(1);
   useEffect(() => { if (!reduceMotion) { p.value = 0; p.value = withSpring(1, spring('float')); } }, [words, reduceMotion, p]);
-  const style = useAnimatedStyle(() => ({ opacity: 0.35 + Math.min(1, p.value) * 0.65, transform: [{ translateY: (1 - p.value) * 12 }] }));
+  const style = useAnimatedStyle(() => ({ opacity: 0.35 + Math.min(1, p.value) * 0.65, transform: [{ translateX: (1 - p.value) * -22 }] }));
   return <Reanimated.View style={style}><Txt kind="number" tone={c.aqua} accessibilityRole="header">{words}</Txt></Reanimated.View>;
 }
 function RestLine({ session }: { session: Session }) {
@@ -214,38 +214,55 @@ function RestLine({ session }: { session: Session }) {
 /** What comes next, with its figure. A set that is already logged can be put right from here. */
 export function RestPanel({ session, figureSize }: { session: Session; figureSize: number }) {
   const { act } = useApp();
-  const { large } = useDevice();
+  const { large, short } = useDevice();
   const { at, items } = session;
   const item = items[at.item];
   const m = movement(item.move);
   const logged = isLogged(session, at);
-  const name = item.sets.length > 1 ? `${m.name}, set ${at.set + 1} of ${item.sets.length}` : m.name;
+  const raised = raisedBy(item.move, figureSize);
+  // A small phone has no height to spare, so the button takes the figure's place beside the words.
+  const beside = short && logged && !large;
+  const fix = logged ? <Give label="Fix this set" testID="t2-fix" onPress={() => act({ type: 'goto', at })} style={rest.fix}><Txt kind="strong">Fix this set</Txt></Give> : null;
   return (
     <Swing key={`${at.item}:${at.set}`} from="right" style={large ? rest.panelLarge : rest.panel}>
-      {large ? null : (
+      {large || beside ? null : (
         <View style={[rest.lamp, { width: figureSize, height: figureSize }]}>
-          <FloorLight size={figureSize} color={c.aqua} id="t2next" />
-          <Figure move={item.move} size={figureSize * 0.94} weight={session.draft.kg > 0} trail={false} />
+          <FloorLight size={figureSize} color={c.aqua} id="t2next" raised={raised - figureSize * 0.11} />
+          <View style={{ transform: [{ translateY: -raised }] }}><Figure move={item.move} size={figureSize * 0.94} weight={session.draft.kg > 0} trail={false} /></View>
         </View>
       )}
       <View style={rest.words}>
-        <Txt kind="small" tone={c.soft}>{logged ? 'Already logged' : 'Coming up'}</Txt>
-        <Txt kind="heading">{name}</Txt>
+        <Txt kind="small" tone={c.soft}>{logged ? 'Already logged' : 'Next up'}</Txt>
+        <Txt kind="heading">{m.name}</Txt>
         <Txt>{setText(item.move, session.draft)}</Txt>
-        {logged ? <Give label="Fix this set" testID="t2-fix" onPress={() => act({ type: 'goto', at })} style={rest.fix}><Txt kind="strong">Fix this set</Txt></Give> : null}
+        {beside ? null : fix}
       </View>
+      {beside ? fix : null}
     </Swing>
   );
 }
 
+const add = (act: Act, seconds: number) => act({ type: 'rest-add', seconds, now: Date.now() });
+function Less() {
+  const { act } = useApp();
+  return <Give label={`${REST_STEP} seconds less rest`} testID="t2-rest-less" onPress={() => add(act, -REST_STEP)} style={rest.nudge}><Txt kind="strong" tone={c.aqua}>−{REST_STEP}</Txt></Give>;
+}
+function More() {
+  const { act } = useApp();
+  return <Give label={`${REST_STEP} seconds more rest`} testID="t2-rest-more" onPress={() => add(act, REST_STEP)} style={rest.nudge}><Txt kind="strong" tone={c.aqua}>+{REST_STEP}</Txt></Give>;
+}
+/** With larger text the two nudges move up into the page, so the main button keeps its full width. */
+export function RestNudges() {
+  return <View style={rest.nudges}><Less /><Txt tone={c.soft}>seconds</Txt><More /></View>;
+}
 export function RestControls() {
   const { act } = useApp();
-  const add = (seconds: number) => act({ type: 'rest-add', seconds, now: Date.now() });
+  const { large } = useDevice();
   return (
     <View style={rest.controls}>
-      <Give label={`${REST_STEP} seconds less rest`} testID="t2-rest-less" onPress={() => add(-REST_STEP)} style={rest.nudge}><Txt kind="strong" tone={c.aqua}>−{REST_STEP}</Txt></Give>
+      {large ? null : <Less />}
       <View style={rest.ready}><Primary label="I’m ready" testID="t2-ready" onPress={() => act({ type: 'rest-end' })} /></View>
-      <Give label={`${REST_STEP} seconds more rest`} testID="t2-rest-more" onPress={() => add(REST_STEP)} style={rest.nudge}><Txt kind="strong" tone={c.aqua}>+{REST_STEP}</Txt></Give>
+      {large ? null : <More />}
     </View>
   );
 }

@@ -20,10 +20,17 @@ const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
+/** A timed animation can report a moment before it began on a busy first frame, which an easing curve turns into a leap. */
+function unit(v: number): number {
+  'worklet';
+  return Math.min(1, Math.max(0, v));
+}
+
 /* ---------------- geometry ---------------- */
 
 /** A point on a circle. 0 degrees is the top, and angles run clockwise like a clock. */
 export function polar(cx: number, cy: number, r: number, deg: number): { x: number; y: number } {
+  'worklet';
   const a = ((deg - 90) * Math.PI) / 180;
   return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
 }
@@ -108,12 +115,13 @@ export function Orbiter({ size, r, tone = c.limeLight, dot = 4.5, periodMs = lam
   const mid = size / 2;
   const tail = back ? [[2, 9], [9, 17], [17, 27]] : [[-9, -2], [-17, -9], [-27, -17]];
   return (
-    <Reanimated.View pointerEvents="none" aria-hidden style={[light.fill, { width: size, height: size }, spin]}>
+    // Clipped to a circle, so the turning square behind it never counts as overflow.
+    <View pointerEvents="none" aria-hidden style={[light.fill, light.hide, { width: size, height: size, borderRadius: mid }]}><Reanimated.View style={spin}>
       <Svg width={size} height={size}>
         {tail.map(([a, b], i) => <Path key={a} d={arcPath(mid, mid, r, a, b)} stroke={tone} strokeOpacity={0.4 - i * 0.13} strokeWidth={dot * (1 - i * 0.22)} fill="none" />)}
         <Circle cx={mid} cy={mid - r} r={dot} fill={tone} />
       </Svg>
-    </Reanimated.View>
+    </Reanimated.View></View>
   );
 }
 
@@ -157,7 +165,7 @@ export function Dial({ size, sets, lit, current, tone = c.lime, unlit = lamp.unl
   }, [shown, reduceMotion, turnKey, turn, sweep]);
   const swing = useAnimatedStyle(() => ({ transform: [{ rotate: `${(1 - turn.value) * -100 * spin}deg` }, { scale: 0.9 + turn.value * 0.1 }] }));
   const around = 2 * Math.PI * r;
-  const flash = useAnimatedProps(() => ({ strokeDashoffset: around * 0.16 - around * 1.16 * sweep.value * spin, strokeOpacity: sweep.value >= 1 ? 0 : 0.9 * (1 - sweep.value ** 4) }));
+  const flash = useAnimatedProps(() => ({ strokeDashoffset: around * 0.16 - around * 1.16 * unit(sweep.value) * spin, strokeOpacity: sweep.value >= 1 ? 0 : 0.9 * (1 - unit(sweep.value) ** 4) }));
 
   return (
     <View ref={ref} style={[{ width: size, height: size }, light.centre]}>
@@ -223,10 +231,10 @@ function Spark({ i, p, size, tone }: { i: number; p: SharedValue<number>; size: 
   const a = (i / SPARKS.length) * 2 * Math.PI + 0.35;
   const far = size * (i % 2 ? 0.5 : 0.36);
   const dot = 7 + (i % 3) * 3;
-  const fly = useAnimatedStyle(() => ({
-    opacity: p.value >= 1 ? 0 : 1 - p.value ** 3,
-    transform: [{ translateX: Math.cos(a) * far * p.value }, { translateY: Math.sin(a) * far * p.value + 14 * p.value * p.value }, { scale: 1.1 - p.value * 0.8 }],
-  }));
+  const fly = useAnimatedStyle(() => {
+    const v = unit(p.value);
+    return { opacity: v >= 1 ? 0 : 1 - v ** 3, transform: [{ translateX: Math.cos(a) * far * v }, { translateY: Math.sin(a) * far * v + 14 * v * v }, { scale: 1.2 - v * 0.7 }] };
+  });
   return <Reanimated.View style={[light.spark, { width: dot, height: dot, backgroundColor: tone }, fly]} />;
 }
 
@@ -237,14 +245,14 @@ const dayWords = (day: Day, doneToday: boolean): string => {
   return `${day.long}, October ${day.date}, ${what}`;
 };
 /** The seven days as an arc of light: done days lit, today glowing, a ring that glides to the day you choose. */
-export function WeekArc({ width, day, doneToday, onPick, flip }: { width: number; day: DayId; doneToday: boolean; onPick: (day: DayId) => void; flip?: boolean }) {
+export function WeekArc({ width, day, doneToday, onPick }: { width: number; day: DayId; doneToday: boolean; onPick: (day: DayId) => void }) {
   const { reduceMotion } = useApp();
   const { short, large } = useDevice();
   const size = lamp.week.size;
   const sag = short ? lamp.week.sagShort : lamp.week.sag;
   const pad = 4;
   const step = (width - pad * 2 - size) / (WEEK.length - 1);
-  const at = (i: number) => { const t = i / (WEEK.length - 1) * 2 - 1; const drop = (1 - Math.sqrt(1 - 0.72 * t * t)) / (1 - Math.sqrt(0.28)); return { x: pad + size / 2 + i * step, y: size / 2 + pad + (flip ? 1 - drop : drop) * sag }; };
+  const at = (i: number) => { const t = i / (WEEK.length - 1) * 2 - 1; const drop = (1 - Math.sqrt(1 - 0.72 * t * t)) / (1 - Math.sqrt(0.28)); return { x: pad + size / 2 + i * step, y: size / 2 + pad + drop * sag }; };
   const chosen = WEEK.findIndex((d) => d.id === day);
   const slide = useSharedValue(chosen);
   useEffect(() => { slide.value = reduceMotion ? chosen : withSpring(chosen, spring('swing')); }, [chosen, reduceMotion, slide]);
@@ -259,7 +267,7 @@ export function WeekArc({ width, day, doneToday, onPick, flip }: { width: number
   });
   const p = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { p.value = reduceMotion ? 1 : withSpring(1, spring('float')); }, [reduceMotion, p]);
-  if (large) return <WeekLane day={day} doneToday={doneToday} onPick={onPick} />;
+  if (large) return <WeekLane width={width} day={day} doneToday={doneToday} onPick={onPick} />;
   const line = (from: number, to: number) => points.slice(from, to + 1).map((q, i) => `${i ? 'L' : 'M'}${r1(q.x)} ${r1(q.y)}`).join('');
   const todayAt = WEEK.findIndex((d) => d.kind === 'today');
   return (
@@ -296,9 +304,9 @@ function DayMark({ day, at, order, p, chosen, doneToday, onPick }: { day: Day; a
   );
 }
 /** The same week for the largest text: a sideways lane of capsules, nothing dropped but the arc. */
-function WeekLane({ day, doneToday, onPick }: { day: DayId; doneToday: boolean; onPick: (day: DayId) => void }) {
+function WeekLane({ width, day, doneToday, onPick }: { width: number; day: DayId; doneToday: boolean; onPick: (day: DayId) => void }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel="This week" contentContainerStyle={light.dayLane} contentOffset={{ x: 150, y: 0 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel="This week" style={{ width }} contentContainerStyle={light.dayLane} contentOffset={{ x: 150, y: 0 }}>
       {WEEK.map((d) => {
         const { fill, tone } = markFill(d);
         return (
@@ -331,7 +339,7 @@ export function Beads({ size, r, from, to, total, lit, tone = c.lime, unlit = la
   );
 }
 function Bead({ d, i, p, tone, stroke }: { d: string; i: number; p: SharedValue<number>; tone: string; stroke: number }) {
-  const on = useAnimatedProps(() => { const v = Math.min(1, Math.max(0, p.value - i)); return { strokeOpacity: v, strokeWidth: stroke * (1 + Math.sin(v * Math.PI) * 0.7) }; });
+  const on = useAnimatedProps(() => { const v = unit(p.value - i); return { strokeOpacity: v, strokeWidth: stroke * (1 + Math.sin(v * Math.PI) * 0.7) }; });
   return <AnimatedPath d={d} stroke={tone} strokeLinecap="round" fill="none" animatedProps={on} />;
 }
 
@@ -341,6 +349,6 @@ export function Hop({ beat, children, style }: { beat: number; children: ReactNo
   const y = useSharedValue(0);
   const [first] = useState(beat);
   useEffect(() => { if (beat !== first && !reduceMotion) y.value = withSequence(withTiming(1, { duration: 130, ...NEVER }), withSpring(0, { stiffness: 260, damping: 9, mass: 0.9, ...NEVER })); }, [beat, first, reduceMotion, y]);
-  const hop = useAnimatedStyle(() => ({ transform: [{ translateY: y.value * -16 }, { scale: 1 + y.value * 0.14 }] }));
+  const hop = useAnimatedStyle(() => { const v = Math.min(1, Math.max(-0.6, y.value)); return { transform: [{ translateY: v * -14 }, { scale: 1 + v * 0.14 }] }; });
   return <Reanimated.View style={[style, hop]}>{children}</Reanimated.View>;
 }

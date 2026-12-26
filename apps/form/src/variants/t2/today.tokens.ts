@@ -1,18 +1,21 @@
 import { StyleSheet } from 'react-native';
 import { c, sp } from './tokens';
 
-export const room = { dockGap: 10, dock: 66, side: 14, dialMin: 168, figureInDial: 0.68, figureLift: 0.13, figureShort: 0.64, liftShort: 0.17, dialLarge: 0.5, dialNotch: 58, pool: 1.32, sat: [92, 94, 74], satShort: [76, 88, 60], satLive: [94, 84], satLiveShort: [84, 80] } as const;
+export const room = { dockGap: 10, dock: 66, side: 14, dialMin: 168, figureInDial: 0.68, figureLift: 0.13, figureShort: 0.64, liftShort: 0.17, dialLarge: 0.5, moon: 66, moonAt: 51, moonAtShort: 64, moonEdge: 8, pool: 1.32, sat: [92, 94, 74], satShort: [76, 88, 60], satLive: [94, 84], satLiveShort: [84, 80] } as const;
 
 export const day = StyleSheet.create({
   stage: { paddingTop: sp.xs },
   hello: { paddingHorizontal: sp.gutter },
   week: { alignItems: 'center', marginTop: 6 },
   middle: { flexGrow: 1, justifyContent: 'center', marginTop: -12 },
+  soFar: { paddingHorizontal: sp.gutter, paddingBottom: sp.m },
   middleFlow: { paddingTop: sp.m },
   dialRow: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
   poolIn: { position: 'absolute' },
   sat: { position: 'absolute', borderRadius: 60, alignItems: 'center', justifyContent: 'center', backgroundColor: c.lift },
-  satPeach: { backgroundColor: c.peachWash }, satAqua: { backgroundColor: c.aquaWash }, satLime: { backgroundColor: c.limeWash },
+  moonPress: { width: 66, height: 66, borderRadius: 33, alignItems: 'center', justifyContent: 'center' },
+  moonWords: { lineHeight: 17 },
+  satPeach: { backgroundColor: c.peachWash }, satLime: { backgroundColor: c.limeWash },
   words: { paddingHorizontal: sp.gutter, alignItems: 'center' },
   wordsBig: { paddingHorizontal: sp.gutter, gap: sp.xs },
   start: { paddingHorizontal: room.side, marginTop: sp.m },
@@ -28,7 +31,7 @@ export const day = StyleSheet.create({
   faceYou: { backgroundColor: c.limeWash },
   faceSent: { backgroundColor: c.lilac },
   personWords: { flex: 1 },
-  cheer: { backgroundColor: c.lift2, width: 52, height: 52, borderRadius: 26 },
+  cheer: { width: 52, height: 52, borderRadius: 26 },
   totalFlow: { paddingHorizontal: sp.gutter, paddingTop: sp.s },
 
   snacks: { marginTop: 46 },

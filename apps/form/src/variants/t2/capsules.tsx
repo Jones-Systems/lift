@@ -53,7 +53,7 @@ export function Capsules({ points, metric, life, selected, onSelect }: { points:
       <GestureDetector gesture={scrub}>
         <View style={[progress.hit, { left: 0, width }]}>
           {points.map((p, i) => (
-            <Pressable key={p.key} testID={`t2-point-${i}`} accessibilityRole="button" accessibilityState={{ selected: i === selected }} onPress={() => onSelect(i)}
+            <Pressable key={p.key} testID={`t2-point-${i}`} accessibilityRole="button" aria-selected={i === selected} onPress={() => onSelect(i)}
               accessibilityLabel={`${p.long}, ${metric === 'kg' ? `${Math.round(p.value)} kilograms` : `${p.value} minutes${p.snack ? `, ${p.snack} of them snacks` : ''}`}`}
               style={[progress.hit, { left: bars.side + step * i, width: step }]} />
           ))}

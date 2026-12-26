@@ -1,7 +1,7 @@
 // Rest: the arch window opens until you are standing in the view. The sun crosses the sky in exactly the time that is left,
 // the hills breathe slowly with you, and whatever you touch answers: a flower on the hill, a bird from the sky.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, View, type GestureResponderEvent } from 'react-native';
+import { Pressable, ScrollView, View, type GestureResponderEvent } from 'react-native';
 import Reanimated, {
   cancelAnimation, Easing, interpolate, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue,
 } from 'react-native-reanimated';
@@ -12,7 +12,7 @@ import { useDevice } from '../lab/device';
 import { clock, isLogged, neighbour, restLeft, setText, type Session } from '../lab/model';
 import { useNow } from '../lab/useLab';
 import { Cloud, Drift, Posed, Sun } from './art';
-import { drawEase, glide, LinkBtn, Primary, RoundBtn, SetLine, Txt } from './kit';
+import { glide, LinkBtn, Primary, RoundBtn, SetLine, Txt } from './kit';
 import { rest as s, scene } from './rest.tokens';
 import { Bloom, SetLeaf } from './sprig';
 import { bloom } from './sprig.tokens';
@@ -36,8 +36,8 @@ export function RestScene({ session, open, arrive, from, width, height, onGone, 
     const opened = (finished?: boolean) => { 'worklet'; if (finished) runOnJS(onOpened)(); };
     const gone = (finished?: boolean) => { 'worklet'; if (finished) runOnJS(onGone)(); };
     if (reduceMotion) { p.value = open ? 1 : 0; if (open) onOpened(); else onGone(); return; }
-    if (open) p.value = p.value === 1 ? 1 : withDelay(arrive ? scene.wait : 0, withTiming(1, glide(scene.open, drawEase), opened));
-    else p.value = withTiming(0, glide(scene.close, drawEase), gone);
+    if (open) p.value = p.value === 1 ? 1 : withDelay(arrive ? scene.wait : 0, withTiming(1, glide(scene.open), opened));
+    else p.value = withTiming(0, glide(scene.close), gone);
     // Runs when `open` flips; the rest is read at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -49,10 +49,12 @@ export function RestScene({ session, open, arrive, from, width, height, onGone, 
       borderTopLeftRadius: radius, borderTopRightRadius: radius, opacity: Math.min(1, t * 9),
     };
   }, [from.left, from.top, from.width, from.height, width, height]);
-  const held = useAnimatedStyle(() => ({ transform: [{ translateX: -from.left * (1 - p.value) }, { translateY: -from.top * (1 - p.value) }] }), [from.left, from.top]);
+  // The whole view starts small enough to fit the window and grows with it, so nothing in it is ever cut in half.
+  const small = Math.max(from.width / width, from.height / height);
+  const held = useAnimatedStyle(() => ({ transform: [{ scale: small + (1 - small) * p.value }] }), [small]);
   return (
     <Reanimated.View testID="t1-rest" pointerEvents={open ? 'auto' : 'none'} aria-hidden={!open} style={[s.window, frame]}>
-      <Reanimated.View style={[s.free, { width, height }, held]}><Landscape session={kept.current} live={open} width={width} height={height} /></Reanimated.View>
+      <Reanimated.View style={[s.view, { width, height }, held]}><Landscape session={kept.current} live={open} width={width} height={height} /></Reanimated.View>
     </Reanimated.View>
   );
 }
@@ -74,10 +76,15 @@ function Landscape({ session, live, width, height }: { session: Session; live: b
     return () => cancelAnimation(breath);
   }, [reduceMotion, live, breath]);
   const touch = (event: GestureResponderEvent) => {
-    const { locationX: x, locationY: y } = event.nativeEvent;
+    // On the web a press carries the browser's own offsets instead of a location.
+    const spot = event.nativeEvent as { locationX?: number; locationY?: number; offsetX?: number; offsetY?: number };
+    const x = spot.locationX ?? spot.offsetX ?? width / 2;
+    const y = spot.locationY ?? spot.offsetY ?? height * 0.9;
     count.current += 1;
     const kind = y > near - 14 ? 'flower' : 'bird';
-    setGrown((list) => [...list, { id: count.current, kind, x, y } as const].slice(-scene.most));
+    // On the side with the words, flowers take the top of the hill so that none grows behind a line of type.
+    const ground = kind === 'flower' && x < width * 0.58 ? Math.min(y, near + 34) : y;
+    setGrown((list) => [...list, { id: count.current, kind, x, y: ground } as const].slice(-scene.most));
   };
   const planted = grown.some((g) => g.kind === 'flower');
   const { rest } = session;
@@ -98,15 +105,27 @@ function Landscape({ session, live, width, height }: { session: Session; live: b
         {grown.map((g) => (g.kind === 'flower' ? <Planted key={g.id} g={g} /> : <Bird key={g.id} g={g} width={width} />))}
       </View>
 
-      <View pointerEvents="none" style={s.words}>
-        {session.last ? <Inked session={session} live={live} /> : <View style={s.inked} />}
-        {rest ? <TimeLeft session={session} live={live} /> : null}
-        {large ? null : <BreathWords breath={breath} />}
-      </View>
+      {large ? (
+        // At the largest text sizes the words scroll between the clock and the controls, so nothing can overlap.
+        <View pointerEvents="box-none" style={s.stack}>
+          {rest ? <TimeLeft session={session} live={live} /> : null}
+          <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}>
+            <Next session={session} figure={0} />
+            <View style={s.words}><Inked session={session} live={live} /></View>
+          </ScrollView>
+        </View>
+      ) : (
+        <View pointerEvents="none" style={[s.words, !short && s.wordsTall]}>
+          {session.last ? <Inked session={session} live={live} /> : <View style={s.inked} />}
+          {rest ? <TimeLeft session={session} live={live} /> : null}
+          <BreathWords breath={breath} />
+        </View>
+      )}
 
-      <View pointerEvents="box-none" style={[s.foot, { paddingBottom: bottom + footRoom }]}>
+      <View pointerEvents="box-none" style={[large ? null : s.foot, { paddingBottom: bottom + footRoom }]}>
         {planted || short || large ? null : <Txt kind="small" tone={c.greenDeep} style={s.hint}>Touch the hill, and something grows.</Txt>}
-        <Next session={session} live={live} figure={short ? 122 : 158} />
+        {large ? null : <Next session={session} figure={short ? 122 : 158} />}
+        <Steps session={session} />
         <View style={[s.controls, large && s.controlsLarge]}>
           {large ? <Ready /> : null}
           <Nudge label="−15 s" say="15 seconds less" testID="t1-rest-less" onPress={() => act({ type: 'rest-add', seconds: -15, now: Date.now() })} />
@@ -139,9 +158,9 @@ function Inked({ session, live }: { session: Session; live: boolean }) {
   const done = session.logged[`${last.item}:${last.set}`];
   const { move } = session.items[last.item];
   return (
-    <SetLine key={session.beat} order={live ? 5 : 0}>
+    <SetLine key={session.beat} order={live ? 3 : 0}>
       <View style={s.inked}>
-        <View style={s.leaf}><SetLeaf x={10} y={24} turn={24} size={22} bud={0} tone={bloom.stem} open from={0} delay={900} /></View>
+        <View style={s.leaf}><SetLeaf x={10} y={24} turn={24} size={22} bud={0} tone={bloom.stem} open from={0} delay={600} /></View>
         <Txt kind="aside" tone={c.greenDeep}>{done ? `Written down: ${setText(move, done)}.` : 'Written down.'}</Txt>
       </View>
     </SetLine>
@@ -174,27 +193,33 @@ function BreathWords({ breath }: { breath: SharedValue<number> }) {
 const italic = { fontFamily: 'Newsreader400Italic' as string };
 
 /** What is in front of you next. Step back and forth through every set; a finished one can be put right. */
-function Next({ session, live, figure }: { session: Session; live: boolean; figure: number }) {
-  const { act } = useApp();
-  const { large } = useDevice();
+function Next({ session, figure }: { session: Session; figure: number }) {
   const { at, items } = session;
   const it = items[at.item];
   const m = movement(it.move);
   const done = isLogged(session, at);
   const spec = session.logged[`${at.item}:${at.set}`] ?? it.sets[at.set];
   return (
-    <View pointerEvents="box-none" style={s.next}>
+    <View pointerEvents="none" style={s.next}>
       <View style={s.nextWords}>
-        <View style={s.steps}>
-          <RoundBtn icon="chevron-left" label="The set before" testID="t1-rest-back" disabled={!neighbour(session, -1)} style={s.stepBtn} onPress={() => act({ type: 'browse', by: -1 })} />
-          <Txt kind="strong" tone={c.greenDeep} style={s.stepText}>{`Set ${at.set + 1} of ${it.sets.length}`}</Txt>
-          <RoundBtn icon="chevron-right" label="The set after" testID="t1-rest-forward" disabled={!neighbour(session, 1)} style={s.stepBtn} onPress={() => act({ type: 'browse', by: 1 })} />
-        </View>
         <Turned id={`${it.key}`}><Txt kind="heading" accessibilityRole="header">{m.name}</Txt></Turned>
-        <Turned id={`${it.key}-${at.set}-${done}`}><Txt kind="body" tone={c.soft}>{done ? `You did ${setText(it.move, spec)}` : `Next: ${setText(it.move, spec)}`}</Txt></Turned>
-        {done ? <LinkBtn label="Fix this set" icon="pencil" testID="t1-rest-fix" onPress={() => act({ type: 'goto', at })} /> : null}
+        <Turned id={`${it.key}-${at.set}-${done}`}><Txt kind="body">{done ? `You did ${setText(it.move, spec)}` : `Next: ${setText(it.move, spec)}`}</Txt></Turned>
       </View>
-      {large ? null : <View pointerEvents="none" style={s.figure}><Posed key={it.key} move={it.move} width={figure} height={figure * 0.86} mode={live ? 'loop' : 'still'} weight={spec.kg > 0} /></View>}
+      {!figure ? null : <View pointerEvents="none" style={s.figure}><Posed key={it.key} move={it.move} width={figure} height={figure * 0.86} mode="loop" weight={spec.kg > 0} /></View>}
+    </View>
+  );
+}
+function Steps({ session }: { session: Session }) {
+  const { act } = useApp();
+  const { large } = useDevice();
+  const { at, items } = session;
+  const it = items[at.item];
+  return (
+    <View pointerEvents="box-none" style={[s.steps, large && s.stepsLarge]}>
+      <RoundBtn icon="chevron-left" label="The set before" testID="t1-rest-back" disabled={!neighbour(session, -1)} style={s.stepBtn} onPress={() => act({ type: 'browse', by: -1 })} />
+      <Txt kind="strong" tone={c.greenDeep} style={s.stepText}>{`Set ${at.set + 1} of ${it.sets.length}`}</Txt>
+      <RoundBtn icon="chevron-right" label="The set after" testID="t1-rest-forward" disabled={!neighbour(session, 1)} style={s.stepBtn} onPress={() => act({ type: 'browse', by: 1 })} />
+      {isLogged(session, at) ? <LinkBtn label="Fix this set" icon="pencil" testID="t1-rest-fix" style={s.fix} onPress={() => act({ type: 'goto', at })} /> : null}
     </View>
   );
 }
@@ -247,20 +272,20 @@ function SunAndDusk({ session, breath, width, horizon, short }: { session: Sessi
 }
 
 function Hills({ breath, width, height, near }: { breath: SharedValue<number>; width: number; height: number; near: number }) {
-  const { short } = useDevice();
+  const { short, large } = useDevice();
   const farAt = short ? near - height * 0.13 : height * scene.farAt;
   const midAt = short ? near - height * 0.075 : height * scene.midAt;
   return (
     <>
-      <Layer breath={breath} rise={3}><Svg width={width} height={height}><Path d={hill(width, height, [farAt + 26, farAt - 8, farAt + 14, farAt - 20, farAt + 10])} fill={scene.far} /></Svg></Layer>
+      <Layer breath={breath} rise={3}><Svg width={width} height={height} style={s.free}><Path d={hill(width, height, [farAt + 26, farAt - 8, farAt + 14, farAt - 20, farAt + 10])} fill={scene.far} /></Svg></Layer>
       <Layer breath={breath} rise={6}>
-        <Svg width={width} height={height}>
-          <Path d={hill(width, height, [midAt - 6, midAt + 18, midAt - 4, midAt + 22, midAt + 4])} fill={scene.mid} />
-          {[0.1, 0.16, 0.9].map((x, i) => <Path key={x} transform={`translate(${width * x} ${midAt + 8 + i * 3}) scale(${0.8 - i * 0.12})`} d="M0 6 L0 -6 M0 -42 C-11 -24 -13 -8 0 -6 C13 -8 11 -24 0 -42 Z" fill={i % 2 ? scene.pine : scene.pineDeep} stroke={scene.pineDeep} strokeWidth={2} />)}
+        <Svg width={width} height={height + 40} style={s.free}>
+          <Path d={hill(width, height + 40, [midAt - 6, midAt + 18, midAt - 4, midAt + 22, midAt + 4])} fill={scene.mid} />
+          {(large ? [] : [0.55, 0.61, 0.93]).map((x, i) => <Path key={x} transform={`translate(${width * x} ${midAt + 8 + i * 3}) scale(${0.8 - i * 0.12})`} d="M0 6 L0 -6 M0 -42 C-11 -24 -13 -8 0 -6 C13 -8 11 -24 0 -42 Z" fill={i % 2 ? scene.pine : scene.pineDeep} stroke={scene.pineDeep} strokeWidth={2} />)}
         </Svg>
       </Layer>
       <Layer breath={breath} rise={9}>
-        <Svg width={width} height={height + 40}><Path d={hill(width, height + 40, [near + 14, near - 6, near + 4, near + 10, near - 12])} fill={scene.near} /><Path d={hill(width, height + 40, [near + 120, near + 92, near + 108, near + 96, near + 70])} fill={scene.nearLight} /></Svg>
+        <Svg width={width} height={height + 40} style={s.free}><Path d={hill(width, height + 40, [near + 14, near - 6, near + 4, near + 10, near - 12])} fill={scene.near} /><Path d={hill(width, height + 40, [near + 120, near + 92, near + 108, near + 96, near + 70])} fill={scene.nearLight} /></Svg>
       </Layer>
     </>
   );

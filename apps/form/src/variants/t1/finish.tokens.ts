@@ -3,7 +3,7 @@ import { c, sp } from './tokens';
 
 export const fin = {
   sky: '#FCEFD3', hillBack: '#CFDFCB', hill: c.sage, sheetTone: '#FFFDF7', petals: ['#C4694A', '#F0C063', '#E3A088', '#94B58F', '#7F9FB4', '#FFFDF7'],
-  drift: 4200, count: 1300, press: 1000, pressAt: 1500, sun: 0.62, figure: 0.66, below: 316, belowShort: 262, number: 50, numberShort: 42,
+  drift: 4000, count: 1100, countAt: 120, press: 1000, pressAt: 1500, sun: 0.62, figure: 0.66, below: 316, belowShort: 262, number: 50, numberShort: 42,
 } as const;
 
 export const finish = StyleSheet.create({
@@ -14,10 +14,11 @@ export const finish = StyleSheet.create({
   scroll: { flexGrow: 1 },
   art: { alignItems: 'center', overflow: 'hidden' },
   sprig: { position: 'absolute', top: 6, alignSelf: 'center' },
+  sky: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
   words: { flex: 1, paddingHorizontal: sp.gutter, justifyContent: 'space-evenly', gap: sp.xs },
-  sums: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 7 },
+  sums: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 17 },
+  sum: { flexDirection: 'row', alignItems: 'baseline', columnGap: 7 },
   num: { fontVariant: ['tabular-nums'] },
-  spaced: { marginLeft: 12 },
   foot: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: sp.gutter, paddingTop: sp.s },
   footLarge: { flexDirection: 'column', alignItems: 'stretch' },
   main: { flexGrow: 1, flexShrink: 1, paddingHorizontal: 18 },

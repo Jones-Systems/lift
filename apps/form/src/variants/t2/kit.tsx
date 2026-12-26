@@ -1,5 +1,5 @@
 // Performance Lab's hand: Lexend, round controls that give under the thumb, numbers that roll, and arrivals with momentum.
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Pressable, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon, type IconName } from '../../features/shared/icons';
@@ -37,16 +37,23 @@ export function Roll({ value, kind = 'number', tone = c.ink, label }: { value: s
     </View>
   );
 }
-const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+/** The last 0 lets 9 roll on to 0, so a clock ticking from 1:00 to 0:59 moves one step and never flashes a wrong time. */
+const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0] as const;
 function RollDigit({ digit, kind, tone, order }: { digit: number; kind: Kind; tone: string; order: number }) {
   const { reduceMotion } = useApp();
   const height = useTypeOf(kind).lineHeight as number;
+  // `turns` counts on past 9 and below 0, always the short way round.
+  const turns = useRef(digit);
   const at = useSharedValue(digit);
-  useEffect(() => { at.value = reduceMotion ? digit : withDelay(order * 25, withSpring(digit, spring('swing'))); }, [digit, reduceMotion, order, at]);
-  const strip = useAnimatedStyle(() => ({ transform: [{ translateY: -at.value * height }] }));
+  useEffect(() => {
+    const step = (((digit - turns.current) % 10) + 15) % 10 - 5;
+    turns.current += step;
+    at.value = reduceMotion ? turns.current : withDelay(order * 25, withSpring(turns.current, spring('swing')));
+  }, [digit, reduceMotion, order, at]);
+  const strip = useAnimatedStyle(() => ({ transform: [{ translateY: -(((at.value % 10) + 10) % 10) * height }] }));
   return (
     <View aria-hidden style={[kit.rollDigit, { height }]}>
-      <Reanimated.View style={strip}>{DIGITS.map((n) => <Txt key={n} kind={kind} tone={tone} center style={{ height }}>{n}</Txt>)}</Reanimated.View>
+      <Reanimated.View style={strip}>{DIGITS.map((n, i) => <Txt key={i} kind={kind} tone={tone} center style={{ height }}>{n}</Txt>)}</Reanimated.View>
     </View>
   );
 }
@@ -59,7 +66,7 @@ export function Give({ label, hint, onPress, disabled, style, testID, children, 
   const squash = useAnimatedStyle(() => ({ transform: [{ scale: 1 - down.value * 0.045 }] }));
   return (
     <Reanimated.View style={[squash, disabled && kit.disabled]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled, selected }} testID={testID} disabled={disabled} onPress={onPress}
+      <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} aria-disabled={disabled} aria-selected={selected} testID={testID} disabled={disabled} onPress={onPress}
         onPressIn={() => { if (!reduceMotion) down.value = withTiming(1, { duration: move.press, reduceMotion: ReduceMotion.Never }); }}
         onPressOut={() => { down.value = reduceMotion ? 0 : withSpring(0, spring('snap')); }} style={style}>
         {children}

@@ -3,8 +3,8 @@ import { c, sp } from './tokens';
 
 /** Where the lead story's paper layers sit, for a tall and a small phone. */
 export const stage = {
-  tall: { arch: { width: 232, height: 258 }, figure: { width: 178, height: 196 }, small: 58, crest: 328, foot: 432, text: 172, button: 402 },
-  short: { arch: { width: 178, height: 192 }, figure: { width: 138, height: 148 }, small: 46, crest: 240, foot: 332, text: 172, button: 304 },
+  tall: { arch: { width: 232, height: 258 }, figure: { width: 178, height: 196 }, small: 58, crest: 320, foot: 412, text: 172, button: 380 },
+  short: { arch: { width: 178, height: 184 }, figure: { width: 134, height: 142 }, small: 44, crest: 228, foot: 322, text: 172, button: 294 },
   /** The largest text settings: words first, the picture after them, no labels on the hill. */
   large: { arch: { width: 232, height: 190 }, figure: { width: 160, height: 150 }, small: 54, crest: 250, foot: 300, text: 0, button: 278 },
   orchard: [
@@ -12,22 +12,22 @@ export const stage = {
     { at: 0.48, size: 48, turn: 6, tone: c.leaf }, { at: 0.86, size: 52, turn: -6, tone: c.leaf }, { at: 0.93, size: 36, turn: 16, tone: c.leafLight },
   ],
   bleed: 14, rise: 16, backDrop: 22, pop: 0.62,
-  branch: { height: 104, leaf: 29 },
-  portrait: 66,
+  hedge: { height: 84, wall: 56, leaf: 25, face: 50, left: 16, step: 37, stepNarrow: 32, narrowBelow: 375 },
+  portrait: 66, hand: 26, over: 60,
   snack: { figure: { width: 118, height: 92 } },
   next: { arch: { width: 156, height: 176 }, figure: { width: 124, height: 124 } },
   sheet: { arch: { width: 208, height: 212 }, figure: { width: 168, height: 156 } },
-  hello: 260,
+  hello: 210,
 } as const;
 
 export const today = StyleSheet.create({
   masthead: { paddingHorizontal: sp.gutter, paddingTop: 4, paddingBottom: 8 },
-  mastheadShort: { paddingHorizontal: sp.gutter, paddingBottom: 2 },
+  mastheadShort: { paddingHorizontal: sp.gutter },
   aside: { paddingLeft: 76, marginTop: -2 },
-  asideShort: { paddingLeft: 46, marginTop: -2 },
+  asideShort: { paddingLeft: 46, marginTop: -4 },
   asideLarge: { paddingLeft: 0 },
   story: { marginTop: 10 },
-  storyShort: { marginTop: 4 },
+  storyShort: { marginTop: 1 },
   free: { position: 'absolute' },
   storyText: { paddingLeft: sp.gutter, paddingTop: 10, gap: 8 },
   storyTextLarge: { paddingHorizontal: sp.gutter, paddingTop: 10, paddingBottom: 14, gap: 10 },
@@ -45,14 +45,19 @@ export const today = StyleSheet.create({
   largeButton: { paddingHorizontal: sp.gutter, paddingBottom: 18 },
   largeList: { paddingHorizontal: sp.gutter, paddingTop: 8 },
 
-  movers: { backgroundColor: c.blush, paddingTop: 12, paddingBottom: 10 },
-  moversWrap: { marginTop: 40 },
-  moversHead: { paddingHorizontal: sp.gutter, gap: 6 },
-  branch: { marginTop: 2, marginBottom: 4 },
+  movers: { backgroundColor: c.blush, paddingTop: 2, paddingBottom: 10 },
+  moversWrap: { marginTop: 8 },
+  moversWrapShort: { marginTop: 0 },
+  hedgeText: { position: 'absolute', left: 190, right: 8, top: 0 },
+  hedgeTextNarrow: { left: 172, right: 4, top: 3 },
+  moversHead: { paddingHorizontal: sp.gutter, paddingTop: 6, paddingBottom: 10, gap: 2 },
   person: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, paddingRight: sp.gutter },
   personIn: { paddingLeft: sp.gutter },
   personOut: { paddingLeft: 44 },
   personLarge: { flexWrap: 'wrap', paddingLeft: sp.gutter },
+  portrait: { width: 66, height: 66 },
+  waveMask: { position: 'absolute', left: 44, top: -16, width: 40, height: 74, overflow: 'hidden', alignItems: 'center' },
+  hand: { marginTop: 8 },
   personText: { flex: 1, gap: 1, minWidth: 130 },
   personName: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   leaves: { flexDirection: 'row', height: 20 },
@@ -60,7 +65,7 @@ export const today = StyleSheet.create({
   cheer: { minHeight: 52, minWidth: 96, paddingHorizontal: 18, borderRadius: 26, backgroundColor: c.page, alignItems: 'center', justifyContent: 'center' },
   cheerPressed: { backgroundColor: c.butter },
   cheered: { backgroundColor: c.butter },
-  tossFrom: { position: 'absolute', left: 36, top: 14 },
+  tossFrom: { position: 'absolute', left: 36, top: 12 },
 
   snacks: { paddingTop: 40, gap: 6 },
   snacksHead: { paddingHorizontal: sp.gutter, gap: 4 },

@@ -89,7 +89,7 @@ export function Slider<T extends string>({ label, options, value, onPick, testID
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[progress.slider, wide && progress.sliderWide]}>
       <Reanimated.View pointerEvents="none" style={[progress.thumb, { left: 0 }, slide]} />
       {options.map((o) => (
-        <Pressable key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: o.id === value }} accessibilityLabel={o.label} onLayout={measure(o.id)} onPress={() => onPick(o.id)} style={[progress.option, width < bars.narrow && progress.optionNarrow, wide && progress.optionWide]}>
+        <Pressable key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="radio" aria-checked={o.id === value} accessibilityLabel={o.label} onLayout={measure(o.id)} onPress={() => onPick(o.id)} style={[progress.option, width < bars.narrow && progress.optionNarrow, wide && progress.optionWide]}>
           <Txt kind="choice" tone={o.id === value ? c.onLime : c.soft} numberOfLines={1}>{o.label}</Txt>
         </Pressable>
       ))}

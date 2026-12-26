@@ -7,20 +7,26 @@ import { Icon } from '../../features/shared/icons';
 import { useApp } from '../lab/app';
 import { AREAS, FULL_BODY, MOVE_IDS, movement, UPCOMING, WEEK, type MoveId, type PlanItem, type SetSpec, type Workout } from '../lab/data';
 import { useDevice } from '../lab/device';
-import { isLogged, itemSummary, kgStep, minutesFor, repStep, setCount, setId, setText, weightText, type Session } from '../lab/model';
+import { isLogged, itemSummary, kgStep, loggedCount, minutesFor, repStep, setCount, setId, setText, weightText, type Session } from '../lab/model';
 import { RevealScroll, useReveal } from '../lab/reveal';
 import { Figure } from './figure';
-import { Give, Primary, Quiet, Roll, RoundBtn, spring, Swing, Txt } from './kit';
+import { Give, Quiet, Roll, RoundBtn, spring, Swing, Txt } from './kit';
 import { Breath, MiniRing, Pool, WeekArc } from './light';
 import { light } from './light.tokens';
 import { dateTint, path, plan as s } from './plan.tokens';
-import { dockRoom } from './shell.tokens';
+import { dock, dockRoom } from './shell.tokens';
 import { c } from './tokens';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** Keeps a number with its word when a line wraps. */
-const tight = (text: string) => text.replace(/ /g, '\u00a0');
+/** Keeps a number with its word, and a range in one piece, when a line wraps. */
+const tight = (text: string) => text.replace(/ /g, '\u00a0').replace(/–/g, '\u2060–\u2060');
 const factsOf = (items: readonly PlanItem[]) => [`${minutesFor(items)} minutes`, count(items.length, 'movement'), count(setCount(items), 'set')].map(tight).join(', ');
+/** The short form, saying so when a movement starts with bodyweight and then adds a little. */
+const sumOf = (it: PlanItem) => {
+  const sum = itemSummary(it);
+  const kg = it.sets.map((set) => set.kg);
+  return Math.max(...kg) > 0 && Math.min(...kg) === 0 ? { ...sum, weight: `Bodyweight, then ${weightText(it.move, Math.max(...kg))}` } : sum;
+};
 const sameItems = (a: readonly PlanItem[], b: readonly PlanItem[]) => JSON.stringify(a.map((it) => [it.move, it.sets])) === JSON.stringify(b.map((it) => [it.move, it.sets]));
 
 export function Plan() {
@@ -45,11 +51,14 @@ export function Plan() {
 
       {day.workout === null ? <RestDay long={day.long} /> : (
         <>
-          <Swing key={day.id} from="right" style={s.title}>
+          <Swing key={day.id} from="left" order={1} style={s.title}>
             <Txt kind="smallStrong" tone={c.lime}>{when}</Txt>
-            <Txt kind="title" accessibilityRole="header">{title}</Txt>
+            <View style={s.titleTop}>
+              <Txt kind="title" accessibilityRole="header" style={s.facts}>{title}</Txt>
+              {isToday && !edit ? <RoundBtn testID="t2-plan-go" icon="play" fill={c.lime} tone={c.onLime} label={live ? 'Carry on with your workout' : 'Go to today’s workout'} style={large ? undefined : s.go} onPress={() => act({ type: 'go', to: 'workout' })} /> : null}
+            </View>
             <View style={large ? s.titleFlow : s.titleRow}>
-              <Txt kind="small" tone={c.soft} style={s.facts}>{factsOf(items)}</Txt>
+              <Txt kind="small" tone={c.soft} style={s.facts}>{live ? `${loggedCount(live)} of ${setCount(items)} sets done` : factsOf(items)}</Txt>
               {isToday ? (
                 <Quiet testID={edit ? 't2-edit-done' : 't2-edit'} icon={edit ? 'check' : 'pencil'} label={edit ? 'Done' : 'Edit workout'} tone={edit ? c.onLime : c.ink} style={edit ? s.editing : undefined}
                   onPress={() => { setEditing(!edit); if (!edit) setOpen(open ?? firstOpen(items, live)); }} />
@@ -64,15 +73,12 @@ export function Plan() {
                 allDone={day.kind === 'done'} onToggle={() => setOpen(open === i ? null : i)} onMoved={(to) => setOpen(to)} />
             ))}
           </View>
-          {edit ? <AddMovement disabled={live !== null} at={items.length} onAdded={setOpen} /> : isToday && !edit ? (
-            <Swing from="below" style={s.end}>
-              <Primary testID="t2-plan-go" icon="play" label={live ? 'Carry on' : 'Go to today’s workout'} onPress={() => act({ type: 'go', to: 'workout' })} />
-            </Swing>
-          ) : null}
+          {edit ? <AddMovement disabled={live !== null} at={items.length} onAdded={setOpen} /> : null}
         </>
       )}
 
-      <View style={s.ahead}>
+      {/* Starts just past the dock, so the fold falls between the path and what comes after it. */}
+      <View style={{ marginTop: day.workout === null || edit ? 0 : dock.above - dock.lift + Math.max(bottom, dock.lift) }}>
         <Swing from="left" style={s.aheadHead}><Txt kind="title" accessibilityRole="header">Coming up</Txt></Swing>
         {UPCOMING.map((entry, i) => <Ahead key={entry.id} entry={entry} index={i} />)}
       </View>
@@ -106,7 +112,7 @@ function Stop({ item, index, before, after, count: total, open, editing, readOnl
   const { reduceMotion } = useApp();
   const { short, large } = useDevice();
   const m = movement(item.move);
-  const sum = itemSummary(item);
+  const sum = sumOf(item);
   const done = allDone ? item.sets.length : session ? item.sets.filter((_, set) => isLogged(session, { item: index, set })).length : 0;
   const wave = short ? path.waveShort : path.wave;
   const x = (i: number) => 16 + (large ? 0 : wave[((i % wave.length) + wave.length) % wave.length]) + path.node / 2;
@@ -116,12 +122,14 @@ function Stop({ item, index, before, after, count: total, open, editing, readOnl
   useEffect(() => { p.value = reduceMotion ? (open ? 1 : 0) : withSpring(open ? 1 : 0, spring('swing')); }, [open, reduceMotion, p]);
   const room = x(index) + path.node / 2 + 14;
   const node = useAnimatedStyle(() => ({ width: Math.max(0, path.node * (1 - p.value)), marginLeft: Math.max(0, x0 + (1 - p.value) * (room - path.node - 14 - x0)), opacity: Math.max(0, 1 - p.value * 1.6), transform: [{ scale: 1 - p.value * 0.5 }] }));
+  // The name grows by scale, so it never re-wraps on the way.
+  const name = useAnimatedStyle(() => ({ transform: [{ scale: 1 + (large ? 0 : 0.24) * p.value }, { translateY: large ? 0 : -3 * p.value }] }));
   const said = `${sum.sets}, ${sum.reps}, ${sum.weight}`;
   return (
     <View>
       <View style={s.row}>
         {large ? null : <PathLine x={x} index={index} before={before} after={after} open={open} lit={allDone || (session !== null && done === item.sets.length)} />}
-        <Swing from={index % 2 ? 'right' : 'left'} order={Math.min(index, 5)}>
+        <Swing from={index % 2 ? 'below' : 'left'} order={Math.min(index, 5)}>
           <Pressable testID={`t2-stop-${index}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${m.name}. ${said}${done ? `. ${done} done` : ''}${here ? '. You are here' : ''}`} accessibilityHint={open ? 'Closes it' : editing ? 'Opens it to change' : 'Opens how to do it and every set'}
             onPress={onToggle} style={[s.rowPress, { minHeight: path.row }]}>
             <Reanimated.View style={[s.node, { height: path.node }, node]}>
@@ -131,9 +139,9 @@ function Stop({ item, index, before, after, count: total, open, editing, readOnl
               </View>
             </Reanimated.View>
             <View style={s.rowWords}>
-              <Txt kind={open ? 'heading' : 'strong'}>{m.name}</Txt>
-              <View style={s.sums}><Txt kind="small" tone={c.soft}>{sum.sets} · {sum.reps}</Txt><Txt kind="small" tone={sum.weight === 'Bodyweight' ? c.soft : c.peach}>{sum.weight}</Txt></View>
-              {here ? <Txt kind="smallStrong" tone={c.lime}>You are here</Txt> : null}
+              <Reanimated.View style={[s.nameGrow, name]}><Txt kind="strong">{m.name}</Txt></Reanimated.View>
+              <Txt kind="small" tone={c.soft}>{tight(sum.sets)} · {tight(sum.reps)}</Txt>
+              <Txt kind="small" tone={sum.weight === 'Bodyweight' ? c.soft : c.peach}>{tight(sum.weight).replace(',\u00a0', ', ')}{here ? <Txt kind="smallStrong" tone={c.lime}>{`   ${tight('You are here')}`}</Txt> : null}</Txt>
             </View>
             <View style={[s.chevron, open && s.chevronOpen]}><Icon name={open ? 'chevron-up' : editing ? 'pencil' : 'chevron-down'} size={20} color={open ? c.ink : c.soft} /></View>
           </Pressable>
@@ -210,13 +218,13 @@ function LookBody({ item, index, readOnly, session, allDone }: { item: PlanItem;
   const figure = (
     <Grow style={[s.stageFigure, { width: size, height: size }, beside && { marginLeft: -path.pull }]}>
       <View style={[s.stageDisc, { width: size, height: size }]}><Pool size={size} tone={c.lime} strength={0.3} /></View>
-      <Figure move={item.move} size={size * 0.86} weight={item.sets.some((set) => set.kg > 0)} />
+      <View style={beside && s.figureIn}><Figure move={item.move} size={size * 0.82} weight={item.sets.some((set) => set.kg > 0)} /></View>
     </Grow>
   );
   return (
     <View style={s.body}>
       {beside ? <View style={s.stage}>{figure}<View style={s.steps}>{steps}</View></View> : <View style={s.stageFlow}>{figure}<View style={s.stepsFlow}>{steps}</View></View>}
-      <View style={s.why}><Icon name="sparkles" size={20} color={c.lime} /><Txt kind="strong" tone={c.soft} style={s.whyText}>{m.why}</Txt></View>
+      <View style={s.why}><View style={s.whyIcon}><Icon name="sparkles" size={20} color={c.lime} /></View><Txt kind="strong" tone={c.soft} style={s.whyText}>{m.why}</Txt></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.lanePad}>
         {item.sets.map((set, i) => {
           const logged = session?.logged[setId({ item: index, set: i })];
@@ -298,7 +306,7 @@ function Tools({ session }: { session: Session | null }) {
   const heavy = (session?.items ?? state.workout.items).some((it, item) => it.sets.some((set, i) => set.kg > 1 && !(session && isLogged(session, { item, set: i }))));
   const items = session?.items ?? state.workout.items;
   return (
-    <Swing from="right">
+    <Swing from="left">
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.toolLane}>
         <Quiet testID="t2-undo" icon="undo-2" label="Undo" disabled={session !== null || state.before === null} onPress={() => act({ type: 'undo-edit' })} />
         <Quiet testID="t2-shorten" icon="timer" label={session ? 'Make it shorter' : 'Make it 20 minutes'} disabled={session ? items.length <= 3 : minutesFor(items) <= 20} onPress={() => act({ type: 'offer', id: 'shorten', now: Date.now() })} />
@@ -343,7 +351,7 @@ function SetEditor({ item, index, n, set, logged }: { item: PlanItem; index: num
   const change = (patch: Partial<SetSpec>) => act({ type: 'edit-set', item: index, set: n, patch });
   const unit = m.timed ? 'seconds' : 'reps';
   return (
-    <Swing from="right" order={n} style={[s.editor, logged && s.editorDone, large ? undefined : { width: path.editor }]}>
+    <Swing from={large ? 'left' : 'right'} order={n} style={[s.editor, logged && s.editorDone, large ? undefined : { width: path.editor }]}>
       <Txt kind="smallStrong" tone={logged ? c.lime : c.soft} style={s.setName}>{logged ? `Set ${n + 1}, done` : `Set ${n + 1}`}</Txt>
       <Stepper value={String(shown.reps)} unit={unit} tone={c.ink} less={`Fewer ${unit} in set ${n + 1}`} more={`More ${unit} in set ${n + 1}`} testID={`t2-set-${n}-reps`} fixed={!!logged} atLow={shown.reps <= 1}
         onStep={(by) => change({ reps: repStep(item.move, set.reps, by) })} />
@@ -400,7 +408,7 @@ export function Ahead({ entry, index }: { entry: { id: string; when: string; wor
   const facts = [`${minutesFor(workout.items)} minutes`, count(workout.items.length, 'movement')].map(tight).join(', ');
   return (
     <View>
-      <Swing from={index % 2 ? 'right' : 'left'} order={index}>
+      <Swing from={index % 2 ? 'below' : 'left'} order={index}>
         <Pressable testID={`t2-ahead-${entry.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${entry.when}. ${workout.title}, ${facts}`} accessibilityHint={open ? 'Closes it' : 'Shows what is in it'} onPress={() => setOpen(!open)} style={large ? s.aheadFlow : [s.aheadRow, { marginLeft: path.aheadShift[index % 3] * (short ? 0.4 : 1) }]}>
           <View style={[large ? s.dateFlow : s.date, dateTint[index % dateTint.length]]}>
             <Txt kind="smallStrong" tone={c.soft}>{large ? weekday : weekday.slice(0, 3)}</Txt>
@@ -418,7 +426,7 @@ export function Ahead({ entry, index }: { entry: { id: string; when: string; wor
         <Txt tone={c.soft} style={s.note}>{workout.note}</Txt>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.swapLane, s.airAbove]}>
           {workout.items.map((it, i) => {
-            const sum = itemSummary(it);
+            const sum = sumOf(it);
             return (
               <Swing key={it.key} from="right" order={i} style={s.pick}>
                 <View style={[s.pickDisc, { width: path.pick, height: path.pick }]}><Pool size={path.pick * 1.2} tone={c.lime} strength={0.26} style={{ position: 'absolute' }} /><Figure move={it.move} size={path.pickFigure} mode="still" weight={it.sets.some((set) => set.kg > 0)} /></View>

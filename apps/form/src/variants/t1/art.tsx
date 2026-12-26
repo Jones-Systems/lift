@@ -21,7 +21,8 @@ const quiet = { pointerEvents: 'none', 'aria-hidden': true, accessibilityElement
 
 /* ---------------- words ---------------- */
 
-const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'] as const;
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+  'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'] as const;
 /** Small counts read as words, the way a magazine sets them. */
 export const inWords = (n: number): string => WORDS[n] ?? String(n);
 export const plural = (n: number, one: string, many = `${one}s`): string => `${inWords(n)} ${n === 1 ? one : many}`;
@@ -34,7 +35,7 @@ const CUTS = {
   round: 'M50 1.500 C77 0 98 20 98.500 49 C99.500 78 79 98 51 98.500 C22 99.500 2 79 1.500 51 C0.500 23 22 2.500 50 1.500 Z',
   egg: 'M46 2 C74 -1 97 24 98 53 C99 81 77 99 49 98 C20 97.500 1 76 2 50 C3 26 20 5 46 2 Z',
   slab: 'M12 5 C36 1 66 3.500 87 2 C97 3 99 14 98 30 C100 52 97 72 98.500 86 C97 97 88 98.500 74 97 C50 99.500 28 97 12 98.500 C3 97 1 88 2 74 C0 50 2.500 30 1.500 16 C2 9 5 6 12 5 Z',
-  leafy: 'M16 9 C34 -2 72 0 88 14 C101 28 99 62 93 80 C84 99 48 101 24 95 C4 89 -1 66 2 42 C3 26 6 15 16 9 Z',
+  leafy: 'M16 9 C34 -2 72 0 88 14 C100 30 100 68 97 85 C90 100 46 101 20 96 C3 90 -1 66 2 42 C3 26 6 15 16 9 Z',
 } as const;
 export type Cut = keyof typeof CUTS;
 /** The paper itself: put it first inside any View and it fills that View. */
@@ -174,10 +175,12 @@ export function Drift({ children, style }: { children: ReactNode; style?: StyleP
 
 /** A crest is a height for each point across the page, so figures can stand exactly on the hill that is drawn. */
 export type Crest = (t: number) => number;
-export function Hill({ width, height, crest, tone, foot }: { width: number; height: number; crest: Crest; tone: string; foot?: Crest }) {
-  const steps = 36;
-  const along = (f: Crest, back = false) => Array.from({ length: steps + 1 }, (_, i) => { const t = (back ? steps - i : i) / steps; return `L${(t * width).toFixed(1)} ${f(t).toFixed(1)}`; }).join(' ');
-  return <Svg {...quiet} width={width} height={height} style={s.free}><Path d={`${along(crest).replace('L', 'M')} ${along(foot ?? (() => height), true)} Z`} fill={tone} /></Svg>;
+/** `over` runs the paper past both page edges, so it can slide into place without showing where it was cut. */
+export function Hill({ width, height, crest, tone, foot, over = 0 }: { width: number; height: number; crest: Crest; tone: string; foot?: Crest; over?: number }) {
+  const steps = 40;
+  const across = width + over * 2;
+  const along = (f: Crest, back = false) => Array.from({ length: steps + 1 }, (_, i) => { const x = ((back ? steps - i : i) / steps) * across; return `L${x.toFixed(1)} ${f((x - over) / width).toFixed(1)}`; }).join(' ');
+  return <Svg {...quiet} width={across} height={height} style={[s.free, { left: -over }]}><Path d={`${along(crest).replace('L', 'M')} ${along(foot ?? (() => height), true)} Z`} fill={tone} /></Svg>;
 }
 
 /* ---------------- leaves ---------------- */
@@ -265,16 +268,28 @@ const FACES = {
 export type FaceId = keyof typeof FACES;
 /** The colour that stands for a person: their shirt here and their leaves on the shared branch. */
 export const faceTone = (id: string): string => FACES[(id in FACES ? id : 'you') as FaceId].shirt;
-export function Portrait({ id, size }: { id: string; size: number }) {
+/** `bare` leaves out the plate, for someone looking over a hedge. */
+export function Portrait({ id, size, bare = false }: { id: string; size: number; bare?: boolean }) {
   const face = FACES[(id in FACES ? id : 'you') as FaceId];
   return (
     <Svg {...quiet} width={size} height={size} viewBox="0 0 100 100">
-      <Path d={CUTS.egg} fill={face.plate} />
+      {bare ? null : <Path d={CUTS.egg} fill={face.plate} />}
       <Path d="M14 90 C20 70 38 68 52 68 C68 68 82 72 87 88 C70 102 30 102 14 90 Z" fill={face.shirt} />
       <Path d="M43 56 L59 56 L60 71 C55 78 47 78 42 71 Z" fill={face.skin} />
       <Path d="M32 42 C31 26 42 20 52 20 C64 20 71 28 70 43 C70 58 62 66 51 66 C40 66 33 57 32 42 Z" fill={face.skin} />
       <Path d={face.cut} fill={face.hair} />
       <Path d="M45 54 C49 58 54 58 58 53" stroke={c.page} strokeWidth={2.4} strokeLinecap="round" fill="none" />
+    </Svg>
+  );
+}
+
+/** The hand that comes up beside a portrait when someone waves back. It keeps to the person's own skin and sleeve. */
+export function WavingHand({ id, size }: { id: string; size: number }) {
+  const face = FACES[(id in FACES ? id : 'you') as FaceId];
+  return (
+    <Svg {...quiet} width={size} height={size * 1.6} viewBox="0 0 50 80">
+      <Path d="M17 80 C16 66 17 56 19 46 L33 46 C35 57 35 68 34 80 Z" fill={face.shirt} />
+      <Path d="M18 50 C9 42 7 34 5 27 C5 22 10 22 12 27 L15 33 L12 12 C12 6 18 6 19 12 L21 26 L22 7 C23 1 29 1 29 7 L29 26 L33 11 C35 6 40 8 39 13 L36 32 C36 40 35 45 33 50 Z" fill={face.skin} />
     </Svg>
   );
 }
@@ -345,7 +360,7 @@ function DayCell({ day, width, on, done, onPress }: { day: Day; width: number; o
   const today = day.kind === 'today';
   const line = done ? 'Done' : today ? 'Today' : day.workout ? day.workout.title : 'Rest day';
   return (
-    <Pressable testID={`t1-day-${day.id}`} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${day.long}, October ${day.date}. ${line}`} onPress={onPress} style={[s.day, { width }]}>
+    <Pressable testID={`t1-day-${day.id}`} accessibilityRole="button" aria-selected={on} accessibilityLabel={`${day.long}, October ${day.date}. ${line}`} onPress={onPress} style={[s.day, { width }]}>
       <Txt kind={on ? 'smallStrong' : 'small'} tone={on ? c.ink : c.soft} numberOfLines={1}>{day.short}</Txt>
       <View style={[s.dayNumber, large && s.dayNumberLarge]}>
         {today ? <View style={s.free}><Sun size={art.week.sun * (large ? 1.35 : 1)} glow={false} /></View> : null}

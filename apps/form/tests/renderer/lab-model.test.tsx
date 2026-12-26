@@ -3,7 +3,8 @@ import { FULL_BODY, MOVEMENTS, replyFor, SNACKS, UPCOMING } from '../../src/vari
 import {
   elapsedSeconds, initialState, isLogged, itemSummary, loggedCount, positions, reducer, restLeft, setCount, weightText, type Action, type State,
 } from '../../src/variants/lab/model';
-import { byMonth, HISTORY, series, totalsOf } from '../../src/variants/lab/progress';
+import { byMonth, gains, HISTORY, inWords, series, snackEntry, totalsOf, workoutEntry } from '../../src/variants/lab/progress';
+import { themeApp } from '../../src/variants/lab/themeApp';
 import { movementClips } from '../../src/features/shared/figure/exercises';
 
 const T = 1_800_000_000_000;
@@ -169,5 +170,33 @@ describe('progress', () => {
     const months = byMonth(HISTORY);
     expect(months[0].month).toBe('October 2026');
     expect(months.reduce((n, m) => n + m.entries.length, 0)).toBe(HISTORY.length);
+  });
+
+  test('comparisons stay true to the number', () => {
+    expect(inWords(1472)).toBe('about seven pianos');
+    expect(inWords(2400)).toBe('about two small cars');
+    expect(inWords(19_128)).toBe('about four elephants');
+    expect(inWords(10)).toBe('about a bicycle');
+  });
+
+  test('getting stronger only claims weights that really went up', () => {
+    const at = (id: string, ago: number, kg: number) => workoutEntry(id, 'Test', ago, 10, [{ move: 'squat', sets: [{ reps: 5, kg }] }, { move: 'calf', sets: [{ reps: 5, kg: 0 }] }]);
+    expect(gains([at('new', 1, 12), at('old', 40, 8), snackEntry('s', 'Walk', 2, 2)])).toEqual([{ move: 'squat', from: 8, to: 12 }]);
+    expect(gains([at('new', 1, 8), at('old', 40, 12)])).toEqual([]);
+  });
+
+  test('the address that shows one entry opens a workout with sets in it', () => {
+    const s = initialState('progress', 'entry', T);
+    expect(s.screen).toBe('history');
+    expect(s.history.find((e) => e.id === s.entry)?.moves.length).toBeGreaterThan(0);
+  });
+});
+
+describe('which themes have their own app', () => {
+  test('only 01 and 02, and they are two different ones', () => {
+    expect(themeApp('01')).not.toBeNull();
+    expect(themeApp('02')).not.toBeNull();
+    expect(themeApp('01')).not.toBe(themeApp('02'));
+    for (const id of ['core', '03', '04', '05', '06', '07', '08', '09', '10']) expect(themeApp(id)).toBeNull();
   });
 });

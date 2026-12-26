@@ -115,13 +115,18 @@ function useIds(): Ids {
   return useMemo(() => ({ torso: `t2t${base}`, leg: `t2l${base}`, arm: `t2a${base}` }), [base]);
 }
 
+/** Movements done lying down or on the hands. Their floor sits higher, so the figure keeps to the wide part of a circle. */
+const LOW: ReadonlySet<MoveId> = new Set<MoveId>(['press', 'bridge', 'deadbug', 'plank', 'pushup']);
+export const raisedBy = (move: MoveId, size: number): number => (LOW.has(move) ? size * figure.lowRise : 0);
+
 /* ---------------- drawings ---------------- */
 
 /** The weight goes in the hand: behind the fingers for a bar, in front of the body and under the near arm at the chest. */
 const weightAt = (hold: Hold, index: number): 'end' | 'bar' | null => (hold === 'ends' && (index === HAND || index === HAND_FAR) ? 'end' : hold === 'bar' && index === HAND ? 'bar' : null);
 const upright = (move: MoveId, weight: boolean): Hold => (weight ? HOLD[move] ?? null : null);
 
-export type FigureProps = { move: MoveId; size: number; mode?: FigureMode; weight?: boolean; trail?: boolean };
+/** `fit` closes in on a still figure so it fills its frame: for marks and other small places. */
+export type FigureProps = { move: MoveId; size: number; mode?: FigureMode; weight?: boolean; trail?: boolean; fit?: boolean };
 /** Still figures are one light drawing, so a screen can carry a whole line-up of them. */
 export function Figure(props: FigureProps) {
   const label = `${movement(props.move).name}, shown by a ${props.mode === 'still' ? 'still' : 'moving'} figure`;
@@ -132,7 +137,19 @@ export function Figure(props: FigureProps) {
   );
 }
 
-const Still = memo(function Still({ move, size, weight = false }: FigureProps) {
+/** The furthest points of each part, enough to frame a pose. */
+const EDGES = [[HEAD, 0, -36], [HEAD, 16, -14], [HEAD, -14, -20], [HAND, 0, 14], [HAND_FAR, 0, 14], [11, 25, 6], [11, -9, 6], [14, 25, 6], [14, -9, 6], [PELVIS, -14, 0], [PELVIS, 13, 0], [10, 7, 0], [4, 0, 0]] as const;
+function frame(solved: readonly number[], hold: Hold): string {
+  const points = EDGES.map(([part, x, y]) => contactPoint(solved, part, [x, y]));
+  const extra = hold ? 9 : 2;
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  const x0 = Math.min(...xs) - extra, x1 = Math.max(...xs) + extra, y0 = Math.min(...ys) - extra, y1 = Math.max(...ys) + 2;
+  const side = Math.max(x1 - x0, y1 - y0);
+  return `${(x0 + x1 - side) / 2} ${(y0 + y1 - side) / 2} ${side} ${side}`;
+}
+
+const Still = memo(function Still({ move, size, weight = false, fit = false }: FigureProps) {
   const hold = upright(move, weight);
   const solved = useMemo(() => {
     const clip = clipOf(move);
@@ -140,7 +157,7 @@ const Still = memo(function Still({ move, size, weight = false }: FigureProps) {
   }, [move, hold]);
   // Weights overhead reach past the usual box.
   const room = move === 'overhead' ? 16 : 0;
-  return <Svg pointerEvents="none" width={size} height={size} viewBox={`${-room / 2} ${-room} ${RIG_BOX.width + room} ${RIG_BOX.height + room}`}><Body solved={solved} hold={hold} /></Svg>;
+  return <Svg pointerEvents="none" width={size} height={size} viewBox={fit ? frame(solved, hold) : `${-room / 2} ${-room} ${RIG_BOX.width + room} ${RIG_BOX.height + room}`}><Body solved={solved} hold={hold} /></Svg>;
 });
 
 /** The whole figure at one moment, inside someone else's Svg. */

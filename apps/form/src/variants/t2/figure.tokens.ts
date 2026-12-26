@@ -13,6 +13,7 @@ export const figure = {
   /** Total joint travel, in rig units, at which an exposure is fully lit. Standing still leaves no smear. */
   litAt: 90,
   iron: c.peach, ironShade: '#D98C63', ironCore: '#6E4530', bar: '#E9EEE2',
+  lowRise: 0.2,
   /** Below this size a trail would only be noise. */
   trailFrom: 96,
   /** After-images of a finished set, in steps to either side, farthest first. */

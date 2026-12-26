@@ -75,7 +75,7 @@ function Slip({ entry, open, onToggle }: { entry: Entry; open: boolean; onToggle
   const line = `${hoursText(entry.minutes)}, ${entry.kg > 0 ? `${whole(entry.kg)} kg` : 'bodyweight'}`;
   return (
     <View style={[history.slipWrap, { backgroundColor: tone }]}>
-      <Pressable testID={`t1-entry-${entry.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${dayLabel(entry.ago)}. ${entry.title}, ${line}`} onPress={onToggle} style={history.slip}>
+      <Pressable testID={`t1-entry-${entry.id}`} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${dayLabel(entry.ago)}. ${entry.title}, ${line}`} onPress={onToggle} style={history.slip}>
         <View style={[history.date, large && history.dateLarge]}>
           <Txt kind="title">{dayOfMonth(entry.ago)}</Txt>
           <Txt kind="small" tone={c.greenDeep}>{entry.ago === 0 ? 'Today' : weekdayOf(entry.ago)}</Txt>

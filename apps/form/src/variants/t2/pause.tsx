@@ -1,6 +1,6 @@
 // Pause: the lights go down, the ring waits in the corner, and there is someone to talk to. Carrying on is always the
 // easiest thing to do; leaving is possible, never pushed.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { Icon, type IconName } from '../../features/shared/icons';
@@ -15,7 +15,7 @@ import { c, font, type } from './tokens';
 
 export function Pause({ session }: { session: Session }) {
   const { state, act, openSheet } = useApp();
-  const { bottom, large } = useDevice();
+  const { bottom, large, short } = useDevice();
   // Only what is said during this pause belongs here; the rest of the conversation is in Coach.
   const [since] = useState(state.chat.length);
   const said = state.chat.slice(since);
@@ -27,16 +27,21 @@ export function Pause({ session }: { session: Session }) {
   const move = session.items[here].move;
   const begun = session.items[here].sets.some((_, set) => isLogged(session, { item: here, set }));
 
+  const page = useRef<ScrollView | null>(null);
+  const boxAt = useRef(0);
+  // Once the keyboard has taken its room, the box and what it answers are brought into what is left.
+  const clearKeyboard = () => { setTimeout(() => page.current?.scrollTo({ y: Math.max(0, boxAt.current - pauseColors.clearOf), animated: true }), pauseColors.keyboardMs); };
+
   const leave = () => {
     if (sets === 0) { act({ type: 'leave' }); return; }
     openSheet({ title: 'Leave without saving?', body: <LeaveSheet sets={sets} />, testID: 't2-leave-sheet' });
   };
   return (
     <KeyboardAvoidingView behavior="padding" style={pause.fill}>
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={pause.fill} contentContainerStyle={pause.body}>
-        <Swing from="left" style={large ? pause.headLarge : pause.head}>
+      <ScrollView ref={page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={pause.fill} contentContainerStyle={short ? pause.bodyShort : pause.body}>
+        <Swing from="left" style={large ? pause.headLarge : short ? pause.headShort : [pause.head, mine && pause.headTalking]}>
           <Txt kind="title" accessibilityRole="header">Take your time.</Txt>
-          <Txt tone={c.soft}>Everything is holding still at {clock(elapsedSeconds(session, session.pausedAt ?? 0))}.</Txt>
+          <Txt tone={c.soft}>Holding still at {clock(elapsedSeconds(session, session.pausedAt ?? 0))}.</Txt>
         </Swing>
         {mine ? (
           <View style={pause.talk} accessibilityLiveRegion="polite">
@@ -55,6 +60,7 @@ export function Pause({ session }: { session: Session }) {
           </View>
         ) : (
           <View style={pause.openers}>
+            <Txt kind="heading">What would help?</Txt>
             {PAUSE_OPENERS.map((opener, i) => (
               <Swing key={opener.id} order={i + 1} from={i % 2 ? 'left' : 'right'} style={!large && i % 2 ? pause.openerSecond : undefined}>
                 <Give label={opener.label} testID={`t2-ask-${opener.id}`} onPress={() => act({ type: 'ask', text: opener.label })} style={pause.opener}><Txt kind="strong" tone={c.aqua}>{opener.label}</Txt></Give>
@@ -62,6 +68,8 @@ export function Pause({ session }: { session: Session }) {
             ))}
           </View>
         )}
+        <View onLayout={(event) => { boxAt.current = event.nativeEvent.layout.y; }}><Ask onFocus={clearKeyboard} /></View>
+        {short || mine ? <View style={pause.room} /> : null}
         <Swing from="below" order={2} style={large ? pause.othersLarge : pause.others}>
           <Other icon="repeat" label="Swap this movement" testID="t2-swap" onPress={() => openSheet({ title: begun ? 'This one is under way' : `Instead of ${movement(move).name.toLowerCase()}`, body: <SwapSheet item={here} />, testID: 't2-swap-sheet' })} />
           {sets > 0 ? <Other icon="flag" label="Finish early and save" testID="t2-finish-early" onPress={() => act({ type: 'finish', now: Date.now() })} /> : null}
@@ -69,7 +77,6 @@ export function Pause({ session }: { session: Session }) {
         </Swing>
       </ScrollView>
       <View style={[pause.foot, { paddingBottom: bottom + 6 }]}>
-        <Ask />
         <Primary label="Carry on" icon="play" testID="t2-resume" onPress={resume} />
       </View>
     </KeyboardAvoidingView>
@@ -86,16 +93,16 @@ function Other({ icon, label, onPress, testID }: { icon: IconName; label: string
   );
 }
 
-/** Always a box to write in, always above the keyboard. */
-function Ask() {
+/** Always a box to write in. */
+function Ask({ onFocus }: { onFocus: () => void }) {
   const { state, act } = useApp();
-  const { textScale } = useDevice();
+  const { textScale, large } = useDevice();
   const [text, setText_] = useState('');
   const ready = text.trim().length > 0 && !state.asking;
   const send = () => { if (!ready) return; act({ type: 'ask', text }); setText_(''); };
   return (
     <View style={pause.field}>
-      <TextInput value={text} onChangeText={setText_} onSubmitEditing={send} returnKeyType="send" maxLength={MESSAGE_LIMIT} placeholder="Tell the coach anything" placeholderTextColor={pauseColors.placeholder}
+      <TextInput value={text} onChangeText={setText_} onSubmitEditing={send} onFocus={onFocus} returnKeyType="send" maxLength={MESSAGE_LIMIT} placeholder={large ? 'Tell the coach' : 'Tell the coach anything'} placeholderTextColor={pauseColors.placeholder}
         selectionColor={pauseColors.cursor} accessibilityLabel="Message to the coach" testID="t2-ask-box" style={[pause.input, { fontFamily: font.regular, fontSize: type.body.fontSize * Math.min(textScale, 1.6) }]} />
       <Pressable accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !ready }} disabled={!ready} testID="t2-ask-send" onPress={send} style={[pause.send, ready && pause.sendOn]}>
         <Icon name="send" size={20} color={ready ? c.night : c.soft} />

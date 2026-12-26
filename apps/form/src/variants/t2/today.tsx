@@ -1,15 +1,16 @@
 // Today: the week is the outer orbit, today's plan is the instrument inside it, and people orbit below.
-import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ScrollView, View, type LayoutChangeEvent } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import { Icon } from '../../features/shared/icons';
 import { useApp } from '../lab/app';
 import { GROUP, movement, SNACKS, UPCOMING, WEEK, type DayId, type Member, type MoveId, type PlanItem } from '../lab/data';
 import { useDevice } from '../lab/device';
-import { clock, elapsedSeconds, isLogged, loggedCount, minutesFor, restLeft, setCount, setText, type Session } from '../lab/model';
+import { clock, elapsedSeconds, isLogged, loggedCount, minutesFor, restLeft, setCount, setText, type Session, type State } from '../lab/model';
 import { RevealScroll } from '../lab/reveal';
 import { useNow } from '../lab/useLab';
 import { Figure } from './figure';
-import { Give, Primary, Roll, RoundBtn, Swing, Txt } from './kit';
+import { Give, Primary, Roll, RoundBtn, spring, Swing, Txt } from './kit';
 import { Beads, Breath, Burst, Dial, Hop, MiniRing, Orbiter, polar, Pool, WeekArc } from './light';
 import { lamp, light } from './light.tokens';
 import { Ahead } from './plan';
@@ -29,7 +30,9 @@ export function Today() {
   const { width, height, top, bottom, short, large } = useDevice();
   const [spin, setSpin] = useState<1 | -1>(1);
   const { session } = state;
-  const saved = state.history.find((entry) => entry.kind === 'workout' && entry.ago === 0) ?? null;
+  const saved = savedToday(state);
+  const scroll = useRef<ScrollView | null>(null);
+  const groupAt = useRef(0);
   const finished = saved !== null && session === null;
   const chosen = WEEK.find((d) => d.id === state.day) ?? WEEK[2];
   const isToday = chosen.kind === 'today';
@@ -39,12 +42,12 @@ export function Today() {
   };
 
   const moonSize = short ? room.satShort : room.sat;
-  const planMoons = (items: readonly PlanItem[], minutes: number, counted?: number): Moon[] => {
-    const sets = counted ?? setCount(items);
+  const planMoons = (items: readonly PlanItem[], minutes: number): Moon[] => {
+    const sets = setCount(items);
     return [
-      { key: 'a', value: String(minutes), word: 'minutes', say: `${minutes} minutes`, size: moonSize[0], tint: s.satLime },
-      { key: 'b', value: String(items.length), word: 'movements', say: `${items.length} movements`, size: moonSize[1], tint: s.sat },
-      { key: 'c', value: String(sets), word: sets === 1 ? 'set' : 'sets', say: `${sets} sets`, size: moonSize[2], tint: s.satPeach },
+      { key: 'a', value: String(minutes), word: minutes === 1 ? 'minute' : 'minutes', say: minutes === 1 ? '1 minute' : `${minutes} minutes`, size: moonSize[0], tint: s.satLime },
+      { key: 'b', value: String(items.length), word: items.length === 1 ? 'movement' : 'movements', say: items.length === 1 ? '1 movement' : `${items.length} movements`, size: moonSize[1], tint: s.sat },
+      { key: 'c', value: String(sets), word: sets === 1 ? 'set' : 'sets', say: sets === 1 ? '1 set' : `${sets} sets`, size: moonSize[2], tint: s.satPeach },
     ];
   };
   const read = (): Reading => {
@@ -54,19 +57,21 @@ export function Today() {
     }
     const workout = isToday ? state.workout : chosen.workout;
     if (!workout) return { kind: 'rest', title: chosen.long, line: 'Rest day', move: 'calf', weight: false, items: [], moons: [] };
-    const first = workout.items[0];
     const kind = (isToday && finished) || chosen.kind === 'done' ? 'done' : 'plan';
-    const minutes = kind === 'done' ? (isToday && saved ? saved.minutes : 31) : minutesFor(workout.items);
+    // A finished workout shows what was really recorded, not what was planned.
+    const items: readonly PlanItem[] = isToday && finished && saved ? saved.moves.map((m, i) => ({ key: `${m.move}-${i}`, ...m })) : workout.items;
+    const first = items[0];
+    const minutes = kind === 'done' ? (isToday && saved ? saved.minutes : 31) : minutesFor(items);
     return {
-      kind, title: workout.title, move: first.move, weight: first.sets[0].kg > 0, items: workout.items,
+      kind, title: workout.title, move: first.move, weight: first.sets[0].kg > 0, items,
       line: isToday ? (kind === 'done' ? 'Done for today' : 'Today') : kind === 'done' ? `${chosen.long}, all done` : `${chosen.long}, coming up`,
-      moons: planMoons(workout.items, minutes, isToday && kind === 'done' && saved ? saved.sets : undefined),
+      moons: planMoons(items, minutes),
     };
   };
   const reading = read();
   const stage = height - top - room.dock - Math.max(bottom, dock.lift) - room.dockGap;
 
-  const instrument = <Instrument reading={reading} session={reading.kind === 'live' ? session : null} spin={spin} turnKey={`${state.day}-${reading.kind}`} room={stage} />;
+  const instrument = <Instrument reading={reading} session={reading.kind === 'live' ? session : null} spin={spin} turnKey={`${state.day}-${reading.kind}`} room={stage} onGroup={() => scroll.current?.scrollTo({ y: groupAt.current, animated: !reduceMotion })} />;
   const start = (
     <Swing from="below" order={2} style={s.start}>
       {session ? <Primary testID="t2-carry-on" icon={large ? undefined : 'play'} label={session.pausedAt !== null ? 'Back to your workout' : 'Carry on'} onPress={() => act({ type: 'go', to: 'workout' })} />
@@ -74,17 +79,17 @@ export function Today() {
           : <Primary testID="t2-start" icon={large ? undefined : 'play'} label="Start today’s workout" hint="Shows what is in it first" onPress={() => act({ type: 'go', to: 'workout' })} />}
     </Swing>
   );
-  const hello = session ? 'Going well, Alex.' : finished ? 'You did it, Alex.' : large ? 'Hi Alex.' : 'Hi Alex. Let’s move.';
+  const hello = session ? (large ? 'Going well.' : 'Going well, Alex.') : finished ? 'You did it, Alex.' : large ? 'Hi Alex.' : 'Hi Alex. Let’s move.';
 
   return (
-    <RevealScroll reduceMotion={reduceMotion} testID="t2-today" contentContainerStyle={{ paddingBottom: dockRoom + bottom + tail }}>
+    <RevealScroll scrollRef={scroll} reduceMotion={reduceMotion} testID="t2-today" contentContainerStyle={{ paddingBottom: dockRoom + bottom + tail }}>
       <View style={[s.stage, { minHeight: stage }]}>
         <Swing from="left" style={s.hello}><Txt kind="title" accessibilityRole="header">{hello}</Txt></Swing>
         <View style={s.week}><WeekArc width={large ? width : width - 12} day={state.day} doneToday={saved !== null} onPick={pick} /></View>
-        {large ? <><Words reading={reading} session={reading.kind === 'live' ? session : null} spin={spin} turnKey={state.day} />{start}<View style={s.middleFlow}>{instrument}</View></>
+        {large ? <><Words reading={reading} session={reading.kind === 'live' ? session : null} spin={spin} turnKey={state.day} />{start}<View style={s.middleFlow}>{reading.kind === 'live' && session ? <SoFar session={session} /> : null}{reading.kind === 'rest' ? null : instrument}</View></>
           : <><View style={s.middle}>{instrument}<Words reading={reading} session={reading.kind === 'live' ? session : null} spin={spin} turnKey={state.day} /></View>{start}</>}
       </View>
-      <Group extra={saved ? 1 : 0} />
+      <Group onPlace={(y) => { groupAt.current = y; }} />
       <Snacks />
       <View style={s.next}>
         <Swing from="left" style={s.nextHead}><Txt kind="heading" accessibilityRole="header">Next up</Txt></Swing>
@@ -97,7 +102,7 @@ const tail = 24;
 
 /* ---------------- the instrument ---------------- */
 
-function Instrument({ reading, session, spin, turnKey, room: stage }: { reading: Reading; session: Session | null; spin: 1 | -1; turnKey: string; room: number }) {
+function Instrument({ reading, session, spin, turnKey, room: stage, onGroup }: { reading: Reading; session: Session | null; spin: 1 | -1; turnKey: string; room: number; onGroup: () => void }) {
   const { width, large, short } = useDevice();
   // What the greeting, the week, the words and the button need; the dial gets everything that is left.
   const used = (short ? 270 : 286) + (session ? 24 : 0);
@@ -113,16 +118,17 @@ function Instrument({ reading, session, spin, turnKey, room: stage }: { reading:
   const notchAt = 194;
   // The moons sit on the ring's own orbit, in the opening it leaves for them, reading left to right.
   let at = notchAt + notch / 2 - toDeg(gap + lamp.arc / 2);
-  const seats = sizes.map((d) => { const seat = polar(mid, mid, r, at - toDeg(d / 2)); at -= toDeg(d + gap); return { x: seat.x - d / 2, y: seat.y - d / 2, d }; });
+  const seats = sizes.map((d) => { const angle = at - toDeg(d / 2); const seat = polar(mid, mid, r, angle); at -= toDeg(d + gap); return { x: seat.x - d / 2, y: seat.y - d / 2, d, angle, mid, r }; });
   const lit = session ? (item: number, set: number) => isLogged(session, { item, set }) : () => kind === 'done';
   const figure = size * (short ? room.figureShort : room.figureInDial);
   const lift = size * (large ? 0 : short ? room.liftShort : room.figureLift);
   const resting = session?.phase === 'rest';
+  const glow = Math.min(width, size * room.pool);
 
   return (
     <View>
       <View style={[s.dialRow, { width: size, height: size + (large ? 0 : overhang) }]}>
-        <Breath size={size * room.pool} tone={kind === 'rest' || resting ? c.aqua : c.lime} strength={kind === 'rest' ? 0.42 : 0.24} style={[s.poolIn, { top: -(size * (room.pool - 1)) / 2 }]} />
+        <Breath size={glow} tone={kind === 'rest' || resting ? c.aqua : c.lime} strength={kind === 'rest' ? 0.42 : 0.24} style={[s.poolIn, { top: (size - glow) / 2 }]} />
         <Dial size={size} sets={kind === 'rest' ? [] : items.map((it) => it.sets.length)} lit={lit} current={session && session.phase !== 'done' ? session.at : null} tone={resting ? c.aqua : c.lime} notch={notch} notchAt={notchAt} turnKey={turnKey} spin={spin}
           unlit={kind === 'rest' ? c.aqua : lamp.unlit}>
           {kind === 'rest' ? <RestDay spin={spin} turnKey={turnKey} /> : (
@@ -135,13 +141,12 @@ function Instrument({ reading, session, spin, turnKey, room: stage }: { reading:
           <View style={light.fill} pointerEvents="box-none">
             {session ? <LiveMoons session={session} seats={seats} />
               : moons.map((m, i) => (
-                <View key={m.key} accessible accessibilityLabel={m.say} style={[s.sat, m.tint, { left: seats[i].x, top: seats[i].y, width: m.size, height: m.size }]}>
-                  <Swing from={i === 0 ? 'left' : i === 1 ? 'below' : 'right'} order={i + 2} style={light.centre}>
-                    <Roll value={m.value} kind={i === 0 ? 'number' : 'heading'} label={m.say} />
-                    <Txt kind="small" tone={c.soft}>{m.word}</Txt>
-                  </Swing>
-                </View>
+                <Moon key={m.key} seat={seats[i]} order={i} tint={m.tint} label={m.say}>
+                  <Roll value={m.value} kind={i === 0 ? 'number' : 'heading'} label={m.say} />
+                  <Txt kind="small" tone={c.soft}>{m.word}</Txt>
+                </Moon>
               ))}
+            <GroupMoon size={size} r={r} onPress={onGroup} />
           </View>
         )}
       </View>
@@ -150,6 +155,39 @@ function Instrument({ reading, session, spin, turnKey, room: stage }: { reading:
 }
 const overhang = 34;
 
+type Seat = { x: number; y: number; d: number; angle: number; mid: number; r: number };
+/** A small moon that rolls along the dial's own orbit into its seat, the lower ones from either side. */
+function Moon({ seat, order, tint, label, sweep = order < 2 ? 85 : -85, children }: { seat: Seat; order: number; tint: object; label?: string; sweep?: number; children: ReactNode }) {
+  const { reduceMotion } = useApp();
+  const p = useSharedValue(reduceMotion ? 1 : 0);
+  useEffect(() => { p.value = reduceMotion ? 1 : withDelay(order * 70, withSpring(1, spring('swing'))); }, [order, reduceMotion, p]);
+  const { x, y, d, angle, mid, r } = seat;
+  const roll = useAnimatedStyle(() => { const at = polar(mid, mid, r, angle + (1 - p.value) * sweep); return { transform: [{ translateX: at.x - d / 2 - x }, { translateY: at.y - d / 2 - y }] }; });
+  return <Reanimated.View accessible={label !== undefined} accessibilityLabel={label} style={[s.sat, tint, { left: x, top: y, width: d, height: d }, roll]}>{children}</Reanimated.View>;
+}
+/** The group keeps you company on the first screen: a lilac moon outside the dial that leads down to everyone. */
+function GroupMoon({ size, r, onPress }: { size: number; r: number; onPress: () => void }) {
+  const { short, width } = useDevice();
+  const total = useGroupTotal();
+  const d = room.moon;
+  const mid = size / 2;
+  const out = r + d / 2 + lamp.arc / 2 + 5;
+  // A narrow screen lifts the moon round the dial, so its words never touch the edge.
+  const widest = Math.asin(Math.min(1, (width / 2 - d / 2 - room.moonEdge) / out)) * (180 / Math.PI);
+  const angle = Math.min(short ? room.moonAtShort : room.moonAt, widest);
+  const at = polar(mid, mid, out, angle);
+  return (
+    <Moon seat={{ x: at.x - d / 2, y: at.y - d / 2, d, angle, mid, r: out }} order={3} tint={s.sat} sweep={34}>
+      <MiniRing size={d} total={GROUP.goal} done={total} tone={c.lilac} unlit={c.lift3} stroke={4} />
+      <Give testID="t2-group-moon" label={`${GROUP.name}, ${total} of ${GROUP.goal} workouts this week`} hint="Goes to your group" onPress={onPress} style={s.moonPress}>
+        <Icon name="users-round" size={20} color={c.lilac} />
+        <Txt kind="smallStrong" style={s.moonWords}>{total} of {GROUP.goal}</Txt>
+      </Give>
+    </Moon>
+  );
+}
+
+const REST_WORDS = 'Nothing planned. A two-minute snack is there if you fancy one.';
 /** What the instrument is pointing at, in words. */
 function Words({ reading, session, spin, turnKey }: { reading: Reading; session: Session | null; spin: 1 | -1; turnKey: string }) {
   const { large } = useDevice();
@@ -158,9 +196,10 @@ function Words({ reading, session, spin, turnKey }: { reading: Reading; session:
     <Swing key={`${turnKey}-${reading.title}`} from={spin === 1 ? 'right' : 'left'} order={1} style={large ? s.wordsBig : s.words}>
       {session ? <LiveWords session={session} /> : (
         <>
-          <Txt kind="smallStrong" tone={kind === 'rest' ? c.aqua : c.lime} center={!large}>{reading.line}</Txt>
+          {large && reading.line === 'Today' ? null : <Txt kind="smallStrong" tone={kind === 'rest' ? c.aqua : c.lime} center={!large}>{reading.line}</Txt>}
           <Txt kind="title" center={!large} accessibilityRole="header">{reading.title}</Txt>
-          {large && moons.length > 0 ? <Txt tone={c.soft}>{moons.map((m) => m.say).join(', ')}.</Txt> : null}
+          {large && moons.length > 0 ? <Txt tone={c.soft}>{moons.map((m) => m.say.replace(' ', '\u00a0')).join(', ')}.</Txt> : null}
+          {large && kind === 'rest' ? <Txt tone={c.soft}>{REST_WORDS}</Txt> : null}
         </>
       )}
     </Swing>
@@ -171,28 +210,27 @@ function RestDay({ spin, turnKey }: { spin: 1 | -1; turnKey: string }) {
   return (
     <Swing key={turnKey} from={spin === 1 ? 'right' : 'left'} style={s.restWords}>
       <Icon name="heart" size={34} color={c.aqua} />
-      <Txt kind="heading" center>Resting is part of it.</Txt>
-      <Txt center tone={c.soft}>Nothing planned. A two-minute snack is there if you fancy one.</Txt>
+      <Txt kind="heading" center>Rest is part of it.</Txt>
+      <Txt center tone={c.soft}>{REST_WORDS}</Txt>
     </Swing>
   );
 }
 
-function LiveMoons({ session, seats }: { session: Session; seats: readonly { x: number; y: number; d: number }[] }) {
+function LiveMoons({ session, seats }: { session: Session; seats: readonly Seat[] }) {
   const now = useNow(session.pausedAt === null, 1000);
   const time = clock(elapsedSeconds(session, now));
   const done = loggedCount(session);
   const total = setCount(session.items);
-  const place = (i: number) => ({ left: seats[i].x, top: seats[i].y, width: seats[i].d, height: seats[i].d });
   return (
     <>
-      <View style={[s.sat, s.satLime, place(0)]}>
+      <Moon seat={seats[0]} order={0} tint={s.satLime}>
         <Roll value={time} kind="number" label={`${time} so far`} />
         <Txt kind="small" tone={c.soft}>{session.pausedAt !== null ? 'paused' : 'so far'}</Txt>
-      </View>
-      <View style={[s.sat, s.satPeach, place(1)]}>
+      </Moon>
+      <Moon seat={seats[1]} order={2} tint={s.satPeach}>
         <Roll value={String(done)} kind="heading" label={`${done} of ${total} sets done`} />
         <Txt kind="small" tone={c.soft} aria-hidden>of {total} sets</Txt>
-      </View>
+      </Moon>
     </>
   );
 }
@@ -205,22 +243,35 @@ function LiveWords({ session }: { session: Session }) {
   if (session.phase === 'done') return <><Txt kind="smallStrong" tone={c.lime} center={!large}>Every set done</Txt><Txt kind="title" center={!large} accessibilityRole="header">Ready to finish</Txt></>;
   return (
     <>
-      <Txt kind="smallStrong" tone={resting ? c.aqua : c.lime} center={!large}>{resting ? `Resting, ${restLeft(session, now)} seconds left. Next:` : session.title}</Txt>
+      {large && !resting ? null : <Txt kind="smallStrong" tone={resting ? c.aqua : c.lime} center={!large}>{resting ? `Resting, ${restLeft(session, now)} seconds left. Next:` : session.title}</Txt>}
       <Txt kind={name.length > 21 ? 'heading' : 'title'} center={!large} accessibilityRole="header">{name}</Txt>
       <Txt kind="strong" center={!large}>Set {session.at.set + 1} of {it.sets.length}<Txt tone={c.soft}>{`  ${setText(it.move, session.draft)}`}</Txt></Txt>
     </>
   );
 }
 
+/** The moons' words, for text too large to fit a moon. */
+function SoFar({ session }: { session: Session }) {
+  const now = useNow(session.pausedAt === null, 1000);
+  return <Txt tone={c.soft} style={s.soFar}>{clock(elapsedSeconds(session, now))} so far, {loggedCount(session)} of {setCount(session.items)} sets done.</Txt>;
+}
+
 /* ---------------- the group ---------------- */
 
 const ROW = 80;
 /** Everyone's light on one orbit round the shared goal. Nobody is in front: each ring is that person's own week. */
-function Group({ extra }: { extra: number }) {
+const savedToday = (state: State) => state.history.find((entry) => entry.kind === 'workout' && entry.ago === 0) ?? null;
+/** The group's week, counting a workout you saved today. */
+function useGroupTotal(): number {
+  const { state } = useApp();
+  return GROUP.members.reduce((sum, m) => sum + m.done, savedToday(state) ? 1 : 0);
+}
+function Group({ onPlace }: { onPlace: (y: number) => void }) {
   const { width, bottom, large } = useDevice();
   const { state } = useApp();
-  const people = GROUP.members.map((m) => (m.you ? { ...m, done: m.done + extra } : m));
-  const total = people.reduce((sum, m) => sum + m.done, 0);
+  const total = useGroupTotal();
+  const people = GROUP.members.map((m) => (m.you && savedToday(state) ? { ...m, done: m.done + 1 } : m));
+  const place = (event: LayoutChangeEvent) => onPlace(event.nativeEvent.layout.y);
   const say = `${total} of ${GROUP.goal} workouts this week`;
   const left = GROUP.goal - total;
   const cheers = state.cheered.length;
@@ -229,7 +280,7 @@ function Group({ extra }: { extra: number }) {
   const below = { marginTop: room.dock + Math.max(bottom, dock.lift) + 6 };
   if (large) {
     return (
-      <View style={below}>
+      <View style={below} onLayout={place}>
         <View style={s.totalFlow}><Txt kind="title" accessibilityRole="header">{GROUP.name}</Txt><Txt kind="heading" tone={c.lilac}>{say}</Txt>{words}</View>
         {people.map((m) => <View key={m.id} style={s.personFlow}><Person member={m} /></View>)}
       </View>
@@ -242,9 +293,9 @@ function Group({ extra }: { extra: number }) {
   const size = R * 2 + 60;
   const mid = size / 2;
   return (
-    <View style={below}>
+    <View style={below} onLayout={place}>
       <Pool size={R * 3.6} tone={c.lilac} strength={0.3} style={[light.fill, { left: cx - R * 1.8, top: cy + 76 - R * 1.8 }]} />
-      <Swing from="right" style={s.groupHead}>
+      <Swing from="below" style={s.groupHead}>
         <Txt kind="title" accessibilityRole="header">{GROUP.name}</Txt>
         {words}
       </Swing>
@@ -261,7 +312,7 @@ function Group({ extra }: { extra: number }) {
         {people.map((m, i) => {
           const y = cy + (i - (people.length - 1) / 2) * ROW;
           const x = cx + Math.sqrt(Math.max(0, R * R - (y - cy) ** 2));
-          return <Swing key={m.id} from={i % 2 ? 'right' : 'below'} order={i} style={[s.person, { left: x - 29, top: y - 32, width: width - x + 29 - 14 }]}><Person member={m} /></Swing>;
+          return <Swing key={m.id} from="left" order={i} style={[s.person, { left: x - 29, top: y - 32, width: width - x + 29 - 14 }]}><Person member={m} /></Swing>;
         })}
       </View>
     </View>
@@ -279,7 +330,7 @@ function Person({ member }: { member: Member }) {
         <View style={[s.faceBack]} />
         <MiniRing size={faceSize} total={member.goal} done={member.done} tone={member.you ? c.lime : c.lilac} unlit={lamp.dim} />
         <View aria-hidden style={[s.faceIn, member.you && s.faceYou, sent && s.faceSent]}><Txt kind="strong" tone={sent ? c.night : member.you ? c.lime : c.ink}>{member.name[0]}</Txt></View>
-        <Burst beat={beat} size={130} tones={[c.lilac, c.limeLight, c.peach]} />
+        <Burst beat={beat} size={210} tones={[c.lilac, c.limeLight, c.peach]} />
       </Hop>
       <View style={s.personWords} accessible accessibilityLabel={`${member.name}, ${member.done} of ${member.goal} workouts. ${line}`}>
         <Txt kind="strong">{member.name}<Txt kind="small" tone={c.soft}>{`  ${member.done} of ${member.goal}`}</Txt></Txt>

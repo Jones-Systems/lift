@@ -2,7 +2,7 @@
 // sentences: pick a set, then say how many and how heavy.
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
-import Reanimated, { LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Icon } from '../../features/shared/icons';
 import { useApp } from '../lab/app';
 import { FULL_BODY, MOVE_IDS, movement, UPCOMING, WEEK, type Day, type MoveId, type PlanItem, type SetSpec } from '../lab/data';
@@ -13,7 +13,7 @@ import { ArchWindow, BandEdge, Paper, plural, Posed, TeaCup, Unfold, Unfurl, Wee
 import { ease, glide, Lay, LinkBtn, Primary, Quiet, RoundBtn, SetLine, Txt } from './kit';
 import { plan as s, planSize } from './plan.tokens';
 import { Steps } from './today';
-import { c, move as motion } from './tokens';
+import { c } from './tokens';
 
 const ORDINALS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'] as const;
 const sentence = (items: readonly PlanItem[]) => `${minutesFor(items)} minutes, ${plural(items.length, 'movement')}, ${plural(setCount(items), 'set')}.`;
@@ -44,18 +44,17 @@ export function Plan() {
   };
   // A movement that was just added opens, ready to be set.
   const keys = items.map((it) => rootKey(it.key)).join(' ');
-  const known = useRef(keys);
+  const adding = useRef(false);
   useEffect(() => {
-    const before = known.current.split(' ');
-    const added = keys.split(' ').find((key) => !before.includes(key));
-    known.current = keys;
-    if (editing && added) setOpen(added);
-  }, [keys, editing]);
+    if (!adding.current) return;
+    adding.current = false;
+    setOpen(keys.split(' ').pop() ?? null);
+  }, [keys]);
   return (
     <View style={s.screen}>
       <RevealScroll reduceMotion={reduceMotion} testID="t1-plan">
         <Heading key={isToday && editing ? 'edit' : 'week'} small={isToday && editing} title={isToday && editing ? 'Make it yours' : 'Your week'}
-          aside={isToday && editing ? `${live ? live.title : state.workout.title}, just for today` : doneToday ? 'two done, one more on Friday' : 'one done, one today, one on Friday'} />
+          aside={isToday && editing ? 'just for today' : doneToday ? 'two done, one to go' : 'one done, two to go'} />
         {isToday && editing ? null : <Week picked={state.day} doneToday={doneToday} onPick={(id) => act({ type: 'day', day: id })} />}
         {isToday ? (
           <View style={editing ? undefined : s.body}>
@@ -76,14 +75,12 @@ export function Plan() {
             ) : null}
             {editing ? <Shortcuts items={items} live={live !== null} edit={edit} /> : null}
             {items.map((it, i) => (
-              <Reanimated.View key={rootKey(it.key)} layout={reduceMotion ? undefined : LinearTransition.duration(motion.rise).reduceMotion(ReduceMotion.Never)}>
-                <Row item={it} index={i} count={items.length} live={live} open={open === rootKey(it.key)} editing={editing} edit={edit} onToggle={() => setOpen(open === rootKey(it.key) ? null : rootKey(it.key))} />
-              </Reanimated.View>
+              <Row key={rootKey(it.key)} item={it} index={i} count={items.length} live={live} open={open === rootKey(it.key)} editing={editing} edit={edit} onToggle={() => setOpen(open === rootKey(it.key) ? null : rootKey(it.key))} />
             ))}
             <View style={s.after}>
-              {editing && !live ? <Quiet testID="t1-add-movement" label="Add a movement" icon="plus" onPress={() => openSheet({ title: 'Add a movement', testID: 't1-add-sheet', body: <Gallery /> })} /> : null}
+              {editing && !live ? <Quiet testID="t1-add-movement" label="Add a movement" icon="plus" onPress={() => openSheet({ title: 'Add a movement', testID: 't1-add-sheet', body: <Gallery onAdd={() => { adding.current = true; }} /> })} /> : null}
               {editing && live ? <Txt kind="body" tone={c.soft}>Moving, adding and removing movements can wait until this workout is done.</Txt> : null}
-              {editing ? null : <Primary testID="t1-plan-start" label={live ? 'Carry on' : 'Start today’s workout'} hint={live ? undefined : 'Shows what is in it first'} onPress={() => act({ type: 'go', to: 'workout' })} />}
+              {editing ? null : <Primary testID="t1-plan-start" label={live ? 'Carry on' : doneToday ? 'Do it once more' : 'Start today’s workout'} hint={live ? undefined : 'Shows what is in it first'} onPress={() => act({ type: 'go', to: 'workout' })} />}
             </View>
           </View>
         ) : <OtherDay key={day.id} day={day} />}
@@ -133,11 +130,11 @@ function EditBar({ items, canUndo, live, onUndo, onDone }: { items: readonly Pla
     </View>
   );
 }
-function Gallery() {
+function Gallery({ onAdd }: { onAdd: () => void }) {
   const { state, act, closeSheet } = useApp();
   const { large } = useDevice();
   const here = new Set(state.workout.items.map((it) => it.move));
-  const add = (move: MoveId) => { act({ type: 'add-item', move }); act({ type: 'dismiss-notice' }); closeSheet(); };
+  const add = (move: MoveId) => { onAdd(); act({ type: 'add-item', move }); act({ type: 'dismiss-notice' }); closeSheet(); };
   return <View style={s.gallery}>{MOVE_IDS.filter((id) => !here.has(id)).map((id, i) => <MovePlate key={id} move={id} i={i} label={`Add ${movement(id).name}`} testID={`t1-add-${id}`} onPress={() => add(id)} style={[s.galleryItem, large && s.galleryItemLarge]} />)}</View>;
 }
 const PLATES: readonly { tone: string; cut: Cut }[] = [{ tone: c.butter, cut: 'slab' }, { tone: c.sky, cut: 'leafy' }, { tone: c.blush, cut: 'slab' }, { tone: c.sage, cut: 'leafy' }];
@@ -161,28 +158,43 @@ const THUMBS: readonly { tone: string; cut: Cut }[] = [{ tone: c.butter, cut: 'e
 function Row(props: RowProps) {
   const { item, index, live, open, editing, onToggle } = props;
   const { reduceMotion } = useApp();
+  const { large } = useDevice();
   const m = movement(item.move);
   const { sets, reps, weight } = itemSummary(item);
   const done = live !== null && item.sets.every((_, set) => isLogged(live, { item: index, set }));
   const turn = useSharedValue(open ? 1 : 0);
   useEffect(() => { turn.value = reduceMotion ? (open ? 1 : 0) : withTiming(open ? 1 : 0, glide(420, ease)); }, [open, reduceMotion, turn]);
   const point = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }));
-  const { tone, cut } = THUMBS[index % THUMBS.length];
+  // The first movement leads the page, or the one you are on while a workout runs; the rest step in and out around it.
+  const lead = index === (live ? live.at.item : 0) && !open && !editing;
+  const { tone, cut } = THUMBS[MOVE_IDS.indexOf(item.move) % THUMBS.length];
+  // A movement that changes places slides in from the side, so two lines of words never cross.
+  const was = useRef(index);
+  const shift = useSharedValue(0);
+  useEffect(() => {
+    const from = was.current;
+    was.current = index;
+    if (from === index || reduceMotion) return;
+    shift.value = Math.sign(from - index) * planSize.shift;
+    shift.value = withTiming(0, glide(planSize.shiftMs));
+  }, [index, reduceMotion, shift]);
+  const placed = useAnimatedStyle(() => ({ transform: [{ translateX: shift.value }] }));
   return (
-    <View testID={`t1-row-${index}`}>
+    <Reanimated.View testID={`t1-row-${index}`} style={placed}>
       <Lay order={index} tilt={index % 2 ? 1 : -1}>
-        <Pressable testID={`t1-open-${index}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${m.name}. ${sets}, ${reps}, ${weight}${done ? '. Done' : ''}`} accessibilityHint={open ? 'Closes it' : editing ? 'Opens it to change' : 'Shows how to do it'}
-          onPress={onToggle} style={({ pressed }) => [s.row, pressed && s.rowPressed]}>
-          <View aria-hidden style={s.thumb}><Paper tone={tone} cut={cut} flip={index === 2} /><Posed move={item.move} {...planSize.thumb} weight={item.sets[0].kg > 0} /></View>
+        <Pressable testID={`t1-open-${index}`} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${m.name}. ${sets}, ${reps}, ${weight}${done ? '. Done' : ''}`} accessibilityHint={open ? 'Closes it' : editing ? 'Opens it to change' : 'Shows how to do it'}
+          onPress={onToggle} style={({ pressed }) => [s.row, lead ? s.rowLead : index % 2 ? s.rowIn : null, pressed && s.rowPressed]}>
+          <View aria-hidden style={[s.thumb, lead ? s.thumbLead : index % 2 ? s.thumbWide : null]}><Paper tone={tone} cut={cut} /><Posed move={item.move} {...(lead ? planSize.thumbLead : planSize.thumb)} weight={item.sets[0].kg > 0} /></View>
           <View style={s.rowText}>
-            <Txt kind="lead">{m.name}</Txt>
+            {lead && !large ? <Txt kind="aside" tone={c.clayInk}>{live ? 'You’re here' : 'First up'}</Txt> : null}
+            <Txt kind={lead ? 'heading' : 'lead'}>{m.name}</Txt>
             <Txt kind="small" tone={c.soft}>{done ? 'Done for today' : `${sets} · ${reps} · ${weight.toLowerCase() === 'bodyweight' ? 'bodyweight' : weight}`}</Txt>
           </View>
           <Reanimated.View style={[s.chevron, point]}><Icon name="chevron-down" size={22} color={c.green} /></Reanimated.View>
         </Pressable>
       </Lay>
       <Unfold open={open}>{editing ? <EditItem {...props} /> : <ReadItem {...props} />}</Unfold>
-    </View>
+    </Reanimated.View>
   );
 }
 
@@ -239,7 +251,7 @@ function Sets({ item, index, live, picked, onPick, onAdd }: SetsProps) {
           </>
         );
         return onPick
-          ? <Pressable key={set} testID={`t1-set-${set}`} disabled={Boolean(did)} accessibilityRole="button" accessibilityState={{ selected: on, disabled: Boolean(did) }} accessibilityLabel={words} onPress={() => onPick(set)} style={[s.set, on && s.setPicked]}>{body}</Pressable>
+          ? <Pressable key={set} testID={`t1-set-${set}`} disabled={Boolean(did)} accessibilityRole="button" aria-selected={on} aria-disabled={Boolean(did)} accessibilityLabel={words} onPress={() => onPick(set)} style={[s.set, on && s.setPicked]}>{body}</Pressable>
           : <View key={set} accessible accessibilityLabel={words} style={s.set}>{body}</View>;
       })}
       {onAdd && item.sets.length < 6 ? <Pressable testID="t1-add-set" accessibilityRole="button" accessibilityLabel="Add a set" onPress={onAdd} style={({ pressed }) => [s.addSet, pressed && s.rowPressed]}><Paper tone={c.sage} cut="round" /><Icon name="plus" size={24} color={c.greenDeep} /></Pressable> : null}
@@ -359,7 +371,7 @@ function Upcoming() {
           return (
             <View key={id}>
               <Lay order={i} tilt={i % 2 ? -1 : 1}>
-                <Pressable testID={`t1-upcoming-${id}`} accessibilityRole="button" accessibilityState={{ expanded: open === id }} accessibilityLabel={`${when}: ${workout.title}. ${workout.note} ${sentence(workout.items)}`} onPress={() => setOpen(open === id ? null : id)} style={({ pressed }) => [s.come, pressed && s.rowPressed]}>
+                <Pressable testID={`t1-upcoming-${id}`} accessibilityRole="button" aria-expanded={open === id} accessibilityLabel={`${when}: ${workout.title}. ${workout.note} ${sentence(workout.items)}`} onPress={() => setOpen(open === id ? null : id)} style={({ pressed }) => [s.come, pressed && s.rowPressed]}>
                   <View style={s.comeDate}><Txt kind="figure" tone={c.green}>{date.split(' ')[1]}</Txt></View>
                   <View style={s.comeText}>
                     <Txt kind="aside" tone={c.clayInk}>{weekday}</Txt>

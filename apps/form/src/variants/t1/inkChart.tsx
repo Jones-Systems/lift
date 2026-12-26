@@ -117,7 +117,7 @@ export function InkChart({ points, range, metric, selected, onSelect }: { points
       <GestureDetector gesture={scrub}>
         <View style={[progress.mark, { width, height }]}>
           {points.map((p, i) => (
-            <Pressable key={p.key} testID={`t1-point-${i}`} accessibilityRole="button" accessibilityState={{ selected: i === selected }} onPress={() => onSelect(i)}
+            <Pressable key={p.key} testID={`t1-point-${i}`} accessibilityRole="button" aria-selected={i === selected} onPress={() => onSelect(i)}
               accessibilityLabel={`${p.long}, ${metric === 'kg' ? `${Math.round(p.value)} kilograms` : `${p.value} minutes${p.snack ? `, ${p.snack} of them snacks` : ''}`}`}
               style={[progress.column, { left: spots[i].x - step / 2, width: step }]} />
           ))}

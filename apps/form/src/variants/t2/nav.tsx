@@ -40,7 +40,7 @@ export function TabBar() {
           const on = tab.id === current;
           const tone = on ? c.onLime : c.soft;
           return (
-            <Pressable key={tab.id} testID={`t2-tab-${tab.id}`} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: on }} onPress={() => act({ type: 'go', to: tab.id })} style={[shell.tab, { width: size }]}>
+            <Pressable key={tab.id} testID={`t2-tab-${tab.id}`} accessibilityRole="tab" accessibilityLabel={tab.label} aria-selected={on} onPress={() => act({ type: 'go', to: tab.id })} style={[shell.tab, { width: size }]}>
               <Icon name={tab.icon} size={23} color={tone} />
               <Txt kind="tab" tone={tone}>{tab.label}</Txt>
             </Pressable>

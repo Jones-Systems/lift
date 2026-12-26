@@ -8,7 +8,7 @@ import { useApp } from '../lab/app';
 import { movement, type MoveId } from '../lab/data';
 import { RIG_BOX, RIG_PAINT_ORDER, RIG_PARTS, stillPose, useFigure, type FigureMode } from '../lab/figure';
 import type { CompiledClip } from '../../features/shared/figure/clip';
-import { BELL, CUTS, figure, HEAD, SCENERY } from './figure.tokens';
+import { BELL, BUN_UP, CUTS, figure, HEAD, SCENERY } from './figure.tokens';
 import { glide } from './kit';
 
 const PELVIS = 0;
@@ -20,6 +20,7 @@ const FAR = { arm: 6, forearm: 7, hand: 8 } as const;
 /** Where a weight is held. Movements that never use one are left out, so none is ever drawn floating. */
 type Hold = 'chest' | 'both' | 'near' | 'hips';
 const HOLD: Partial<Record<MoveId, Hold>> = { squat: 'chest', press: 'both', row: 'near', hinge: 'both', calf: 'both', split: 'both', bridge: 'hips', overhead: 'both', curl: 'both' };
+const ON_BACK: readonly MoveId[] = ['press', 'bridge', 'deadbug'];
 const ON_MAT: readonly MoveId[] = ['press', 'bridge', 'deadbug', 'plank', 'pushup'];
 
 /** Re-hangs one arm from its shoulder. Angles are absolute screen degrees. */
@@ -72,7 +73,7 @@ export function Figure({ move, size, mode = 'loop', weight = false }: { move: Mo
     <View accessible accessibilityRole="image" accessibilityLabel={`${movement(move).name}, shown by a ${mode === 'loop' ? 'moving ' : ''}paper figure`} style={{ width: size, height: size }}>
       {wall !== null || ON_MAT.includes(move) ? (
         <Svg width={size} height={size} viewBox={`0 0 ${RIG_BOX.width} ${RIG_BOX.height}`}>
-          {wall !== null ? <><Rect x={wall} y={SCENERY.wallTop} width={SCENERY.wallDepth} height={240} rx={5} fill={figure.wall} /><Rect x={wall} y={SCENERY.wallTop} width={4} height={240} rx={2} fill={figure.wallEdge} /></> : null}
+          {wall !== null ? <><Rect x={wall} y={SCENERY.wallTop} width={SCENERY.wallDepth} height={SCENERY.wallTall} rx={3} fill={figure.wall} /><Rect x={wall} y={SCENERY.wallTop} width={4} height={SCENERY.wallTall} rx={2} fill={figure.wallEdge} /></> : null}
           {ON_MAT.includes(move) && !cheering ? <Path d={matUnder(clip)} fill={figure.mat} /> : null}
         </Svg>
       ) : null}
@@ -80,7 +81,7 @@ export function Figure({ move, size, mode = 'loop', weight = false }: { move: Mo
         <View key={index} pointerEvents="none" style={cover}>
           {hold === 'chest' && index === NEAR.arm ? <HeldBell scale={scale} posed={posed} at="chest" /> : null}
           {hold === 'hips' && index === 9 ? <HeldBell scale={scale} posed={posed} at="hips" /> : null}
-          <Piece index={index} scale={scale} posed={posed} bell={(hold === 'both' && (index === NEAR.hand || index === FAR.hand)) || (hold === 'near' && index === NEAR.hand)} />
+          <Piece index={index} tucked={!cheering && ON_BACK.includes(move)} scale={scale} posed={posed} bell={(hold === 'both' && (index === NEAR.hand || index === FAR.hand)) || (hold === 'near' && index === NEAR.hand)} />
         </View>
       ))}
     </View>
@@ -127,7 +128,7 @@ function HeldBell({ scale, posed, at }: { scale: number; posed: Readonly<SharedV
   );
 }
 
-function Piece({ index, scale, posed, bell }: { index: number; scale: number; posed: Readonly<SharedValue<number[]>>; bell: boolean }) {
+function Piece({ index, scale, posed, bell, tucked }: { index: number; tucked: boolean; scale: number; posed: Readonly<SharedValue<number[]>>; bell: boolean }) {
   const part = RIG_PARTS[index];
   const cut = CUTS[index];
   const { reach } = cut;
@@ -145,21 +146,24 @@ function Piece({ index, scale, posed, bell }: { index: number; scale: number; po
         <Path d={cut.d} fill={fill} stroke={figure.edge} strokeWidth={figure.edgeWidth} strokeLinejoin="round" />
         {cut.seam ? <Path d={cut.seam} fill="none" stroke={far ? figure.farSeam : figure.seam} strokeWidth={1.6} strokeLinecap="round" /> : null}
         {cut.cuff ? <Path d={cut.cuff} fill={part.tone === 'shoe' ? figure.sole : far ? figure.farCuff : figure.cuff} /> : null}
-        {index === HEAD_PART ? <Face /> : null}
+        {index === HEAD_PART ? <Face tucked={tucked} /> : null}
       </Svg>
     </Reanimated.View>
   );
 }
 
 /** Looking where it is going, and quietly pleased about it. */
-function Face() {
+function Face({ tucked }: { tucked: boolean }) {
   return (
     <>
       <Circle cx={8.5} cy={-67.5} r={3.3} fill={figure.cheek} />
-      <Path d={HEAD.bun} fill={figure.hair} stroke={figure.edge} strokeWidth={1} />
+      <G x={tucked ? BUN_UP.x : 0} y={tucked ? BUN_UP.y : 0}>
+        <Path d={HEAD.bun} fill={figure.hair} stroke={figure.edge} strokeWidth={1} />
+        <Path d={HEAD.shine} fill="none" stroke={figure.hairLight} strokeWidth={1.3} strokeLinecap="round" />
+        <Path d={HEAD.band} fill="none" stroke={figure.band} strokeWidth={2.2} strokeLinecap="round" />
+      </G>
       <Path d={HEAD.hair} fill={figure.hair} />
       <Path d={HEAD.curl} fill="none" stroke={figure.hairLight} strokeWidth={1.3} strokeLinecap="round" />
-      <Path d={HEAD.band} fill="none" stroke={figure.band} strokeWidth={2.2} strokeLinecap="round" />
       <Path d={HEAD.ear} fill={figure.tone.skin} />
       <Circle cx={10.8} cy={-73.5} r={1.5} fill={figure.face} />
       <Path d={HEAD.smile} fill="none" stroke={figure.face} strokeWidth={1.3} strokeLinecap="round" />
