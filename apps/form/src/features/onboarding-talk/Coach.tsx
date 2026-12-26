@@ -3,13 +3,13 @@
 // UI thread. React renders again only when a prop changes. Purely visual, so assistive tech skips all of it.
 import { memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { ClipPath, Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Reanimated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import {
-  BRANCH, coachArt, coachMotion as motion, ELBOW, EYES, floorArt, framing, KNUCKLES, LAUGH, MOUTHS, MUG, MUG_FOOT, NECK, POSES, ROOM_DEPTH, SHELF_CLEAR, SHELF_TOP, SILL, SILL_MUG, speech, STAND_DROP, standing, TALL, WRIST,
+  BRANCH, coachArt, coachInk, coachMotion as motion, EYES, floorArt, framing, GLAD, leaving, MOUTHS, MUG, NECK, POSES, ROOM_DEPTH, SHELF_CLEAR, SHELF_TOP, speech, STAND_DROP,
   type CoachArt, type Layer,
 } from './coachtokens';
 import { CoachMove } from './Moves';
@@ -28,9 +28,9 @@ export type CoachSceneProps = {
   nodKey: number;
   /** Where the coach looks: -1..1 on each axis (y 1 = down at the table), or null for straight at you. */
   gaze: { x: number; y: number } | null;
-  /** Greets with a wave when true (the welcome). */
+  /** The welcome: the coach looks up from the mug, gives a small nod and a quiet smile. */
   waving: boolean;
-  /** The coach gets up and leaves, and the table gives way to open floor with a rug; false brings them back to sit. */
+  /** The coach starts to get up and the shot dissolves to the same room with open floor and a rug; false brings them back to the table. */
   away?: boolean;
   look: 'standard' | 'clear'; reduceMotion: boolean;
 };
@@ -39,7 +39,7 @@ const NEVER = ReduceMotion.Never;
 const ease = Easing.bezier(0.22, 0.8, 0.3, 1);
 const swing = Easing.inOut(Easing.sin);
 const go = (to: number, duration: number, easing: NonNullable<Parameters<typeof withTiming>[1]>['easing'] = ease) => withTiming(to, { duration, easing, reduceMotion: NEVER });
-const SHUT = EYES.indexOf('shut'); const DOWN = EYES.indexOf('down'); const HAPPY = EYES.indexOf(LAUGH.eye); const LAUGHING = MOUTHS.indexOf(LAUGH.mouth);
+const SHUT = EYES.indexOf('shut'); const DOWN = EYES.indexOf('down'); const PARTED = MOUTHS.indexOf(GLAD.mouth);
 
 type Style = ComponentProps<typeof Reanimated.View>['style'];
 
@@ -51,15 +51,16 @@ const Art = memo(function Art({ layer, u, ox = 0, oy = 0 }: { layer: Layer; u: n
       <Svg width={w * u} height={h * u} viewBox={`${x} ${y} ${w} ${h}`}>
         {layer.grads ? (
           <Defs>
-            {layer.grads.map((g) => (
-              <LinearGradient key={g.id} id={g.id} gradientUnits="userSpaceOnUse" x1={g.from[0]} y1={g.from[1]} x2={g.to[0]} y2={g.to[1]}>
-                {g.stops.map(([at, color, alpha]) => <Stop key={at} offset={at} stopColor={color} stopOpacity={alpha} />)}
-              </LinearGradient>
-            ))}
+            {layer.grads.map((g) => {
+              const stops = g.stops.map(([at, color, alpha]) => <Stop key={at} offset={at} stopColor={color} stopOpacity={alpha} />);
+              return g.soft ? <RadialGradient key={g.id} id={g.id} cx="50%" cy="50%" rx="50%" ry="50%" fx="50%" fy="50%">{stops}</RadialGradient>
+                : <LinearGradient key={g.id} id={g.id} gradientUnits="userSpaceOnUse" x1={g.from[0]} y1={g.from[1]} x2={g.to[0]} y2={g.to[1]}>{stops}</LinearGradient>;
+            })}
+            {layer.clips?.map((k) => <ClipPath key={k.id} id={k.id}><Path d={k.d} /></ClipPath>)}
           </Defs>
         ) : null}
         {layer.shapes.map((s, i) => (
-          <Path key={i} d={s.d} fill={s.fill ?? 'none'} fillRule={s.rule ?? 'nonzero'} stroke={s.stroke} strokeWidth={s.w} strokeLinecap="round" strokeLinejoin="round" opacity={s.o ?? 1} />
+          <Path key={i} d={s.d} fill={s.fill ?? 'none'} fillRule={s.rule ?? 'nonzero'} stroke={s.stroke} strokeWidth={s.w} strokeLinecap="round" strokeLinejoin="round" opacity={s.o ?? 1} clipPath={s.clip ? `url(#${s.clip})` : undefined} />
         ))}
       </Svg>
     </View>
@@ -94,8 +95,8 @@ function useSwap(target: SharedValue<number>, start: number, quick: number, redu
 }
 
 export const CoachScene = memo(function CoachScene(props: CoachSceneProps) {
-  const { width, height, horizon, waving, away = false, look, reduceMotion } = props;
-  const art = coachArt(look); const p = talkPalette[look];
+  const { width, height, horizon, away = false, look, reduceMotion } = props;
+  const art = coachArt(look); const p = talkPalette[look]; const ink = coachInk[look];
   // Drawings are made at the size of the closest shot, so the camera only ever makes them smaller and they stay sharp.
   const u = framing(height * talkLayout.horizon.welcome, width).scale;
   const edge = useSharedValue(horizon); const cut = useSharedValue(1);
@@ -106,29 +107,22 @@ export const CoachScene = memo(function CoachScene(props: CoachSceneProps) {
     if (reduceMotion) { edge.value = horizon; cut.value = 0; cut.value = go(1, motion.calm * 2); }
     else edge.value = withSpring(horizon, { ...talkMotion.camera, reduceMotion: NEVER });
   }, [horizon, reduceMotion, edge, cut]);
-  const hello = useSharedValue(waving ? 1 : 0); const greeted = useRef(waving);
-  useEffect(() => {
-    if (greeted.current === waving) return;
-    greeted.current = waving;
-    hello.value = reduceMotion ? (waving ? 1 : 0) : withSpring(waving ? 1 : 0, { ...talkMotion.camera, reduceMotion: NEVER });
-  }, [waving, reduceMotion, hello]);
-  const shot = useDerivedValue(() => framing(edge.value, width, hello.value));
-  // One clock for getting up and sitting down. A change of mind turns it round from wherever it is.
+  const shot = useDerivedValue(() => framing(edge.value, width));
+  // One clock for leaving the table and coming back. A change of mind turns it round from wherever it is.
   const gone = useSharedValue(away ? 1 : 0); const wasAway = useRef(away);
   useEffect(() => {
     if (wasAway.current === away) return;
     wasAway.current = away;
     const to = away ? 1 : 0;
     if (reduceMotion) { gone.value = to; cut.value = 0; cut.value = go(1, motion.calm * 2); }
-    else gone.value = go(to, motion.stand * Math.max(0.25, Math.abs(to - gone.value)), Easing.linear);
+    else gone.value = go(to, motion.leave * Math.max(0.25, Math.abs(to - gone.value)), Easing.linear);
   }, [away, reduceMotion, gone, cut]);
-  const rising = useDerivedValue(() => standing(gone.value));
-  const floor = useAnimatedStyle(() => ({ opacity: gone.value > 0.28 ? cut.value : 0, transform: [{ translateY: edge.value + (1 - rising.value.floor) * STAND_DROP }] }));
-  const sill = useAnimatedStyle(() => ({ opacity: rising.value.sill }));
+  const exit = useDerivedValue(() => leaving(gone.value));
+  const floor = useAnimatedStyle(() => ({ opacity: exit.value.floor * cut.value, transform: [{ translateY: edge.value }] }));
   const world = useAnimatedStyle(() => ({ transform: [{ translateX: width / 2 + shot.value.x }, { translateY: edge.value }, { scale: shot.value.scale / u }] }));
-  // With reduced motion the shot changes by fading the coach and table in as one, over a table that never fades.
-  const seen = useAnimatedStyle(() => ({ opacity: gone.value < 0.999 ? cut.value : 0 }));
-  const room = useAnimatedStyle(() => ({ opacity: cut.value, transform: [{ translateX: width / 2 + shot.value.x * ROOM_DEPTH * (1 - rising.value.out) }, { translateY: edge.value }, { scale: (shot.value.scale / u) ** ROOM_DEPTH }] }));
+  // The coach and the table fade as one picture. With reduced motion a new shot fades in over a table that never does.
+  const seen = useAnimatedStyle(() => ({ opacity: exit.value.coach * cut.value }));
+  const room = useAnimatedStyle(() => ({ opacity: cut.value, transform: [{ translateX: width / 2 + shot.value.x * ROOM_DEPTH * (1 - exit.value.room) }, { translateY: edge.value }, { scale: (shot.value.scale / u) ** ROOM_DEPTH }] }));
   const shelf = useAnimatedStyle(() => {
     const top = edge.value - SHELF_TOP * u * (shot.value.scale / u) ** ROOM_DEPTH;
     return { opacity: Math.max(0, Math.min(1, (top - SHELF_CLEAR) / 8 + 1)) };
@@ -143,22 +137,17 @@ export const CoachScene = memo(function CoachScene(props: CoachSceneProps) {
   const sway = useAnimatedStyle(() => ({ transform: [{ rotate: `${(air.value - 0.5) * 2 * motion.swayTurn}deg` }] }));
   const [bx, by] = BRANCH;
   const ground = useMemo(() => floorArt(look, width), [look, width]);
-  const small = { u: u * SILL_MUG, ox: MUG_FOOT[0], oy: MUG_FOOT[1] };
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
-      style={[styles.scene, { width, height, backgroundColor: p.wallLow }]}>
+      style={[styles.scene, { width, height, backgroundColor: ink.wallLow }]}>
       <Svg width={width} height={height} style={styles.fill}>
-        <Defs><LinearGradient id="talkWall" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={p.wallTop} /><Stop offset="0.62" stopColor={p.wallLow} /></LinearGradient></Defs>
+        <Defs><LinearGradient id="talkWall" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={ink.wallTop} /><Stop offset="0.62" stopColor={ink.wallLow} /></LinearGradient></Defs>
         <Rect width={width} height={height} fill="url(#talkWall)" />
       </Svg>
       <Joint style={room}>
         <Art layer={art.layers.room} u={u} />
         {look === 'clear' ? null : <Joint x={bx * u} y={by * u} style={sway}><Art layer={art.layers.leaves} u={u} ox={bx} oy={by} /></Joint>}
         <Joint style={shelf}><Art layer={art.layers.shelf} u={u} /></Joint>
-        <Joint x={SILL[0] * u} y={SILL[1] * u} style={sill}>
-          <Art layer={art.layers.mug} {...small} />
-          <Steam layer={art.layers.steamA} {...small} still={reduceMotion} start={0} /><Steam layer={art.layers.steamB} {...small} still={reduceMotion} start={0.5} />
-        </Joint>
       </Joint>
       {reduceMotion ? <Joint style={world}><Table layer={art.layers.table} u={u} color={p.table} /></Joint> : null}
       <Joint style={floor}>
@@ -166,7 +155,7 @@ export const CoachScene = memo(function CoachScene(props: CoachSceneProps) {
         <View style={{ position: 'absolute', top: ground.box[1] + ground.box[3] - 1, width, height, backgroundColor: p.table }} />
       </Joint>
       <Joint style={world}>
-        <Joint style={seen}><Coach {...props} art={art} u={u} shot={shot} rising={rising} /></Joint>
+        <Joint style={seen}><Coach {...props} art={art} u={u} shot={shot} exit={exit} /></Joint>
       </Joint>
     </View>
   );
@@ -183,9 +172,9 @@ function Table({ layer, u, color }: { layer: Layer; u: number; color: string }) 
 }
 
 type Shot = SharedValue<{ scale: number; rise: number; x: number }>;
-type Rising = SharedValue<ReturnType<typeof standing>>;
+type Exit = SharedValue<ReturnType<typeof leaving>>;
 
-function Coach({ width, mood, speakKey, speakMs, nodKey, gaze, waving, look, reduceMotion, art, u, shot, rising }: CoachSceneProps & { art: CoachArt; u: number; shot: Shot; rising: Rising }) {
+function Coach({ mood, speakKey, speakMs, nodKey, gaze, waving, look, reduceMotion, art, u, shot, exit }: CoachSceneProps & { art: CoachArt; u: number; shot: Shot; exit: Exit }) {
   const pose = POSES[mood]; const p = talkPalette[look];
   const still = reduceMotion;
   const L = art.layers;
@@ -201,14 +190,14 @@ function Coach({ width, mood, speakKey, speakMs, nodKey, gaze, waving, look, red
     tilt.value = still ? 0 : go(pose.tilt, motion.head); lean.value = still ? 0 : go(pose.lean, motion.head);
   }, [pose, still, browL, browLTurn, browR, browRTurn, tilt, lean]);
 
-  // Delight starts as a laugh that passes in a moment and leaves a warm smile behind.
-  const laugh = useSharedValue(0); const felt = useRef(mood);
+  // Good news parts the lips once; it never stays, and never carries into a change of mood.
+  const glad = useSharedValue(0); const felt = useRef(mood);
   useEffect(() => {
     if (felt.current === mood) return;
     felt.current = mood;
-    cancelAnimation(laugh); laugh.value = 0;
-    if (mood === 'delighted' && !still) laugh.value = withSequence(withTiming(1, { duration: 0, reduceMotion: NEVER }), withDelay(LAUGH.ms, withTiming(0, { duration: 0, reduceMotion: NEVER })));
-  }, [mood, still, laugh]);
+    cancelAnimation(glad); glad.value = 0;
+    if (mood === 'delighted' && !still) glad.value = withSequence(withTiming(1, { duration: 0, reduceMotion: NEVER }), withDelay(GLAD.ms, withTiming(0, { duration: 0, reduceMotion: NEVER })));
+  }, [mood, still, glad]);
 
   /* gaze: eyes first, then a little of the head */
   const gx = Math.max(-1, Math.min(1, (gaze?.x ?? 0) + pose.gx)); const gy = Math.max(-1, Math.min(1, (gaze?.y ?? 0) + pose.gy));
@@ -218,6 +207,14 @@ function Coach({ width, mood, speakKey, speakMs, nodKey, gaze, waving, look, red
     eyeX.value = go(gx, ms); eyeY.value = go(gy, ms);
     turnX.value = still ? 0 : withDelay(motion.headDelay, go(gx, motion.head)); turnY.value = still ? 0 : withDelay(motion.headDelay, go(gy, motion.head));
   }, [gx, gy, still, eyeX, eyeY, turnX, turnY]);
+
+  /* the greeting: from the mug up to you, then a small nod */
+  const mug = useSharedValue(waving && !still ? 1 : 0); const nod = useSharedValue(0);
+  useEffect(() => {
+    if (!waving || still) { mug.value = still ? 0 : go(0, motion.head); return; }
+    mug.value = withSequence(go(1, motion.eyes), withDelay(motion.greetWait, go(0, motion.greetUp, swing)));
+    nod.value = withDelay(motion.greetWait + motion.greetUp, withSequence(go(motion.nodDeep, motion.nodDown, swing), go(0, motion.nodUp, swing)));
+  }, [waving, still, mug, nod]);
 
   /* blinks */
   const lid = useSharedValue(0);
@@ -235,7 +232,7 @@ function Coach({ width, mood, speakKey, speakMs, nodKey, gaze, waving, look, red
     timer = setTimeout(blink, 900 + Math.random() * 1500);
     return () => clearTimeout(timer);
   }, [still, lid]);
-  const eyeTarget = useDerivedValue(() => (lid.value > 0.5 ? SHUT : laugh.value > 0.5 ? HAPPY : restEye.value));
+  const eyeTarget = useDerivedValue(() => (lid.value > 0.5 ? SHUT : mug.value > 0.4 ? DOWN : restEye.value));
   const eyeSwap = useSwap(eyeTarget, rest, motion.blinkDown, still);
 
   /* speech */
@@ -255,7 +252,7 @@ function Coach({ width, mood, speakKey, speakMs, nodKey, gaze, waving, look, red
   }, [speakKey, still, clock, beats]);
   const mouthTarget = useDerivedValue(() => {
     const t = clock.value; const { at, shape } = beats.value;
-    if (t < 0 || at.length === 0 || t < at[0] || t > at[at.length - 1] + 90) return laugh.value > 0.5 ? LAUGHING : restMouth.value;
+    if (t < 0 || at.length === 0 || t < at[0] || t > at[at.length - 1] + 90) return glad.value > 0.5 ? PARTED : restMouth.value;
     let i = at.length - 1;
     while (i > 0 && at[i] > t) i -= 1;
     return shape[i];
@@ -264,11 +261,11 @@ function Coach({ width, mood, speakKey, speakMs, nodKey, gaze, waving, look, red
   const talking = useDerivedValue(() => (clock.value >= 0 ? Math.sin(clock.value / 210) * 0.6 + Math.sin(clock.value / 87) * 0.4 : 0));
 
   /* nod */
-  const nod = useSharedValue(0); const nodded = useRef(nodKey);
+  const nodded = useRef(nodKey);
   useEffect(() => {
     if (nodded.current === nodKey) return;
     nodded.current = nodKey;
-    if (!still) nod.value = withSequence(go(1, motion.nodDown, swing), go(-0.25, motion.nodUp, swing), go(0, motion.nodSettle, swing));
+    if (!still) nod.value = withSequence(go(motion.nodDeep, motion.nodDown, swing), go(0, motion.nodUp, swing));
   }, [nodKey, still, nod]);
 
   /* breath */
@@ -279,105 +276,57 @@ function Coach({ width, mood, speakKey, speakMs, nodKey, gaze, waving, look, red
     return () => cancelAnimation(breath);
   }, [still, breath]);
 
-  /* the wave: elbow on the table, three waves, then the hand comes down to rest */
-  const arm = useSharedValue(waving ? 1 : 0); const hand = useSharedValue(0);
-  useEffect(() => {
-    if (still) { arm.value = waving ? 1 : 0; hand.value = 0; return; }
-    if (!waving) { hand.value = go(0, 160); arm.value = go(0, motion.armDown, swing); return; }
-    const s = motion.waveSwing; const half = motion.waveHalf;
-    hand.value = withDelay(motion.waveIn, withSequence(go(-s, half, swing), go(s * 0.5, half, swing), go(-s, half, swing), go(s * 0.5, half, swing), go(-s * 0.8, half, swing), go(0, half, swing)));
-    arm.value = withSequence(go(1, motion.waveIn, swing), withDelay(half * 6 + motion.waveWait, go(0, motion.armDown, swing)));
-  }, [waving, still, arm, hand]);
-
-  /* getting up: the whole coach rises and steps out to the right; hands stay planted until the arms are nearly straight */
-  const body = useAnimatedStyle(() => {
-    const { up, out } = rising.value; const span = (width / 2 - shot.value.x) / shot.value.scale + motion.standClear;
-    return { transform: [{ translateX: out * span * u }, { translateY: -up * u }, { rotate: `${out * motion.standTurn}deg` }] };
-  });
-  const armL = useAnimatedStyle(() => ({ transform: [{ rotate: `${rising.value.armL}deg` }] }));
-  const armR = useAnimatedStyle(() => ({ transform: [{ rotate: `${-rising.value.armR}deg` }] }));
-  const fingers = useAnimatedStyle(() => ({ transform: [{ scaleX: 1 - rising.value.grip * motion.gripOpen }] }));
-  const contact = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - rising.value.up / 60) }));
-  const table = useAnimatedStyle(() => ({ opacity: Math.min(1, (1 - rising.value.table) * 12), transform: [{ translateY: rising.value.table * motion.tableFall * u }] }));
-  const cup = useAnimatedStyle(() => ({ opacity: rising.value.cup, transform: [{ translateX: rising.value.grip * motion.mugAside * u }, { translateY: rising.value.grip * 3 * u }] }));
-
-  // Sitting back or up at the table, the coach straightens to full height while rising.
-  const height = useDerivedValue(() => shot.value.rise + (TALL - shot.value.rise) * rising.value.tall);
-  const torso = useAnimatedStyle(() => ({ transform: [{ translateY: (-height.value + rising.value.lean * motion.leanDip * 0.5) * u }, { scaleX: 1 + rising.value.lean * motion.leanNear }, { scaleY: (1 + breath.value * motion.breathSwell) * (1 + rising.value.lean * motion.leanNear) }] }));
-  // Eyes and then the head go where the coach is going.
-  const heading = useDerivedValue(() => turnX.value + rising.value.glance * 1.3);
+  // Leaving starts as a person does: straightening up, hands still on the table.
+  const sits = useDerivedValue(() => shot.value.rise + exit.value.up * motion.leaveUp);
+  const torso = useAnimatedStyle(() => ({ transform: [{ translateY: (-sits.value - motion.shoulders) * u }, { scaleY: 1 + breath.value * motion.breathSwell }] }));
+  const heading = useDerivedValue(() => turnX.value - mug.value * 0.7);
+  const nodding = useDerivedValue(() => nod.value + mug.value * 0.8);
   const head = useAnimatedStyle(() => ({
     transform: [
-      { translateX: (heading.value * 5 + talking.value * 0.5) * u },
-      { translateY: (-height.value - breath.value * motion.breathLift + lean.value + rising.value.lean * motion.leanDip + turnY.value * 4 + nod.value * 9 + talking.value) * u },
-      { rotate: `${tilt.value + heading.value * 1.6 + talking.value * 0.7}deg` }, { scale: 1 + lean.value * 0.003 + rising.value.lean * motion.leanNear * 1.4 },
+      { translateX: (heading.value * 4 + talking.value * 0.3) * u },
+      { translateY: (-sits.value - breath.value * motion.breathLift + lean.value + turnY.value * 3 + nodding.value * 7 + talking.value * 0.6) * u },
+      { rotate: `${tilt.value + heading.value * 1.4 + talking.value * 0.4}deg` }, { scale: 1 + lean.value * 0.003 },
     ],
   }));
-  const face = useAnimatedStyle(() => ({ transform: [{ translateX: heading.value * 5 * u }, { translateY: (turnY.value * 4 + nod.value * 6) * u }] }));
-  const noseMove = useAnimatedStyle(() => ({ transform: [{ translateX: heading.value * 7.5 * u }, { translateY: (turnY.value * 5 + nod.value * 8) * u }] }));
-  const hairFront = useAnimatedStyle(() => ({ transform: [{ translateX: heading.value * 2 * u }, { translateY: (turnY.value * 1.5 + nod.value * 3) * u }] }));
-  const hairBack = useAnimatedStyle(() => ({ transform: [{ translateX: heading.value * -3 * u }, { translateY: (turnY.value * -1.5 - nod.value * 2) * u }] }));
-  const jaw = useAnimatedStyle(() => ({ transform: [{ translateY: (clock.value >= 0 ? 1 + talking.value * 2 : 0) * u }] }));
-  const iris = useAnimatedStyle(() => ({ transform: [{ translateX: Math.min(1, eyeX.value + rising.value.glance * 0.9) * 7 * u }, { translateY: eyeY.value * 4.6 * u }] }));
+  const face = useAnimatedStyle(() => ({ transform: [{ translateX: heading.value * 3.6 * u }, { translateY: (turnY.value * 3 + nodding.value * 4.4) * u }] }));
+  const noseMove = useAnimatedStyle(() => ({ transform: [{ translateX: heading.value * 5.4 * u }, { translateY: (turnY.value * 4 + nodding.value * 6) * u }] }));
+  const hairFront = useAnimatedStyle(() => ({ transform: [{ translateX: heading.value * 1.4 * u }, { translateY: (turnY.value + nodding.value * 2) * u }] }));
+  const hairBack = useAnimatedStyle(() => ({ transform: [{ translateX: heading.value * -2 * u }, { translateY: (-turnY.value - nodding.value * 1.4) * u }] }));
+  const jaw = useAnimatedStyle(() => ({ transform: [{ translateY: (clock.value >= 0 ? 0.6 + talking.value : 0) * u }] }));
+  const iris = useAnimatedStyle(() => ({ transform: [{ translateX: Math.max(-1, eyeX.value - mug.value * 0.7) * 4 * u }, { translateY: Math.min(1, eyeY.value + mug.value) * 2.6 * u }] }));
   const leftBrow = useAnimatedStyle(() => ({ transform: [{ translateY: browL.value * u }, { rotate: `${browLTurn.value}deg` }] }));
   const rightBrow = useAnimatedStyle(() => ({ transform: [{ translateY: browR.value * u }, { rotate: `${browRTurn.value}deg` }] }));
-  // The hand comes up and goes down in front of the shoulder, towards you: the forearm shortens as it falls and only
-  // turns in once it is low, so it never crosses the face.
-  const raised = useAnimatedStyle(() => {
-    const down = 1 - arm.value;
-    return {
-      opacity: Math.max(0, Math.min(1, (arm.value - 0.08) / 0.14)),
-      transform: [{ rotate: `${down * down * motion.armFlat + (hand.value / motion.waveSwing) * motion.waveArm}deg` }, { scaleY: 1 - down * motion.armShort }],
-    };
-  });
-  const wrist = useAnimatedStyle(() => ({ transform: [{ rotate: `${hand.value}deg` }] }));
-  const resting = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (0.24 - arm.value) / 0.14)) }));
-
-  const [nx, ny] = NECK; const [ex, ey] = ELBOW; const [wx, wy] = WRIST;
-  const at = { u, ox: nx, oy: ny }; const brow = { x: 36, y: -280 };
+  const [nx, ny] = NECK;
+  const at = { u, ox: nx, oy: ny }; const brow = { x: 32, y: -290 };
   return (
     <>
-      <Joint style={body}>
-        <Joint style={torso}><Art layer={L.lower} u={u} /><Art layer={L.torso} u={u} /></Joint>
-        <Joint x={nx * u} y={ny * u} style={head}>
-          <Joint style={hairBack}><Art layer={L.hairBack} {...at} /></Joint>
-          <Joint style={jaw}><Art layer={L.jaw} {...at} /></Joint>
-          <Art layer={L.head} {...at} />
-          <Joint style={face}>
-            <Art layer={L.eyeball} {...at} />
-            <Joint style={iris}><Art layer={L.iris} {...at} /></Joint>
-            {art.eyes.map((layer, i) => <Swap key={i} index={i} {...eyeSwap}><Art layer={layer} {...at} /></Swap>)}
-            <Joint x={(-brow.x - nx) * u} y={(brow.y - ny) * u} style={leftBrow}><Art layer={L.browLeft} u={u} ox={-brow.x} oy={brow.y} /></Joint>
-            <Joint x={(brow.x - nx) * u} y={(brow.y - ny) * u} style={rightBrow}><Art layer={L.browRight} u={u} ox={brow.x} oy={brow.y} /></Joint>
-            {art.mouths.map((layer, i) => <Swap key={i} index={i} {...mouthSwap}><Art layer={layer} {...at} /></Swap>)}
-          </Joint>
-          <Joint style={noseMove}><Art layer={L.nose} {...at} /></Joint>
-          <Joint style={hairFront}><Art layer={L.hairFront} {...at} /></Joint>
+      <Joint style={torso}><Art layer={L.torso} u={u} /></Joint>
+      <Joint x={nx * u} y={ny * u} style={head}>
+        <Joint style={hairBack}><Art layer={L.hairBack} {...at} /></Joint>
+        <Joint style={jaw}><Art layer={L.jaw} {...at} /></Joint>
+        <Art layer={L.head} {...at} />
+        <Joint style={face}>
+          <Art layer={L.eyeball} {...at} />
+          <Joint style={iris}><Art layer={L.iris} {...at} /></Joint>
+          {art.eyes.map((layer, i) => <Swap key={i} index={i} {...eyeSwap}><Art layer={layer} {...at} /></Swap>)}
+          {art.mouths.map((layer, i) => <Swap key={i} index={i} {...mouthSwap}><Art layer={layer} {...at} /></Swap>)}
+          <Art layer={L.faceShade} {...at} />
+          <Joint x={(-brow.x - nx) * u} y={(brow.y - ny) * u} style={leftBrow}><Art layer={L.browLeft} u={u} ox={-brow.x} oy={brow.y} /></Joint>
+          <Joint x={(brow.x - nx) * u} y={(brow.y - ny) * u} style={rightBrow}><Art layer={L.browRight} u={u} ox={brow.x} oy={brow.y} /></Joint>
         </Joint>
+        <Art layer={L.headShade} {...at} />
+        <Joint style={noseMove}><Art layer={L.nose} {...at} /></Joint>
+        <Joint style={hairFront}><Art layer={L.hairFront} {...at} /></Joint>
       </Joint>
-      <Joint style={table}>
-        <Table layer={L.table} u={u} color={p.table} />
-        <Joint style={contact}><Art layer={L.contactLeft} u={u} /><Joint style={resting}><Art layer={L.contactRight} u={u} /></Joint></Joint>
-      </Joint>
-      <Joint style={body}><Joint x={-ex * u} y={ey * u} style={armL}><Art layer={L.armLeft} u={u} ox={-ex} oy={ey} /></Joint></Joint>
-      <Joint style={table}><Joint style={cup}><Art layer={L.mug} u={u} /></Joint></Joint>
-      <Joint style={body}>
-        <Joint x={-ex * u} y={ey * u} style={armL}>
-          <Joint x={(KNUCKLES[0] + ex) * u} y={(KNUCKLES[1] - ey) * u} style={fingers}><Art layer={L.grip} u={u} ox={KNUCKLES[0]} oy={KNUCKLES[1]} /></Joint>
-        </Joint>
-        <Joint style={resting}><Joint x={ex * u} y={ey * u} style={armR}><Art layer={L.armRight} u={u} ox={ex} oy={ey} /></Joint></Joint>
-        <Joint x={ex * u} y={ey * u} style={raised}>
-          <Joint x={(wx - ex) * u} y={(wy - ey) * u} style={wrist}><Art layer={L.hand} u={u} ox={wx} oy={wy} /></Joint>
-          <Art layer={L.forearm} u={u} ox={ex} oy={ey} />
-        </Joint>
-      </Joint>
-      <Joint style={table}><Joint style={cup}><Steam layer={L.steamA} u={u} still={still} start={0} /><Steam layer={L.steamB} u={u} still={still} start={0.5} /></Joint></Joint>
+      <Table layer={L.table} u={u} color={p.table} />
+      <Art layer={L.armLeft} u={u} /><Art layer={L.armRight} u={u} />
+      <Steam layer={L.steamA} u={u} still={still} start={0} /><Steam layer={L.steamB} u={u} still={still} start={0.5} />
     </>
   );
 }
 
 /** One wisp above the mug: rises a little, widens and thins out. */
-function Steam({ layer, u, ox, oy, still, start }: { layer: Layer; u: number; ox?: number; oy?: number; still: boolean; start: number }) {
+function Steam({ layer, u, still, start }: { layer: Layer; u: number; still: boolean; start: number }) {
   const t = useSharedValue(0);
   useEffect(() => {
     if (still) { t.value = 0; return undefined; }
@@ -388,7 +337,7 @@ function Steam({ layer, u, ox, oy, still, start }: { layer: Layer; u: number; ox
     const v = still ? 0.4 : (t.value + start) % 1;
     return { opacity: Math.sin(Math.PI * v) * motion.steamShow, transform: [{ translateX: Math.sin(v * Math.PI * 2) * 2 * u }, { translateY: (8 - v * motion.steamRise) * u }] };
   });
-  return <Joint style={style}><Art layer={layer} u={u} ox={ox} oy={oy} /></Joint>;
+  return <Joint style={style}><Art layer={layer} u={u} /></Joint>;
 }
 
 /** A mug of tea that empties as the talk goes on; `level` 1 full to 0 empty. */
@@ -469,7 +418,7 @@ export function CoachLab() {
   }
   const buttons: [string, () => void][] = [
     ...(Object.keys(POSES) as CoachMood[]).map((mood): [string, () => void] => [mood, () => setSet({ ...set, mood })]),
-    ...([0.6, 0.46, 0.3, 0.24, 0.2] as const).map((h): [string, () => void] => [String(h), () => setSet({ ...set, h })]),
+    ...([0.6, 0.46, 0.3, 0.24, 0.17] as const).map((h): [string, () => void] => [String(h), () => setSet({ ...set, h })]),
     ['speak', () => setSet({ ...set, speak: set.speak + 1 })], ['nod', () => setSet({ ...set, nod: set.nod + 1 })], ['wave', () => setSet({ ...set, wave: !set.wave })],
     ['left', () => setSet({ ...set, gaze: { x: -1, y: 0.3 } })], ['down', () => setSet({ ...set, gaze: { x: 0.2, y: 1 } })], ['you', () => setSet({ ...set, gaze: null })],
     ['away', () => setSet({ ...set, away: !set.away })], ['clear', () => setSet({ ...set, look: set.look === 'clear' ? 'standard' : 'clear' })],

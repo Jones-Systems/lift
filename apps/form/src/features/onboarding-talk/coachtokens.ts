@@ -4,9 +4,9 @@
 import { talkPalette, type Look } from './tokens';
 
 export type Pt = readonly [number, number];
-export type Shape = Readonly<{ d: string; fill?: string; stroke?: string; w?: number; o?: number; rule?: 'evenodd' }>;
-export type Grad = Readonly<{ id: string; from: Pt; to: Pt; stops: readonly (readonly [number, string, number])[] }>;
-export type Layer = Readonly<{ box: readonly [number, number, number, number]; shapes: readonly Shape[]; grads?: readonly Grad[] }>;
+export type Shape = Readonly<{ d: string; fill?: string; stroke?: string; w?: number; o?: number; rule?: 'evenodd'; /** Keeps soft tone inside an outline. */ clip?: string }>;
+export type Grad = Readonly<{ id: string; from: Pt; to: Pt; stops: readonly (readonly [number, string, number])[]; /** Round, fitted to its shape, instead of along a line. */ soft?: boolean }>;
+export type Layer = Readonly<{ box: readonly [number, number, number, number]; shapes: readonly Shape[]; grads?: readonly Grad[]; clips?: readonly Readonly<{ id: string; d: string }>[] }>;
 
 /* ---------------- drawing helpers ---------------- */
 
@@ -74,8 +74,6 @@ export function oval(cx: number, cy: number, rx: number, ry: number, deg = 0): s
   return `M${n(cx - x)} ${n(cy - y)}A${n(rx)} ${n(ry)} ${deg} 1 1 ${n(cx + x)} ${n(cy + y)}A${n(rx)} ${n(ry)} ${deg} 1 1 ${n(cx - x)} ${n(cy - y)}Z`;
 }
 const flip = (pts: readonly Pt[]): Pt[] => pts.map(([x, y]) => [-x, y]);
-/** Part of a circle, from one angle to another (degrees, clockwise from the right). */
-const arc = (x: number, y: number, r: number, a: number, b: number): Pt[] => Array.from({ length: 6 }, (_, i): Pt => { const g = ((a + ((b - a) * i) / 5) * Math.PI) / 180; return [x + Math.cos(g) * r, y + Math.sin(g) * r]; });
 function blend(a: string, b: string, t: number): string {
   const u = Math.max(0, Math.min(1, t));
   const v = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
@@ -86,34 +84,37 @@ const move = (pts: readonly Pt[], dx: number, dy: number): Pt[] => pts.map(([x, 
 /* ---------------- colour ---------------- */
 
 const standardInk = {
-  skin: '#A8643D', skinLight: '#C4824F', skinGlow: '#DC9C66', skinShade: '#8A4B31', skinDeep: '#6B3527', line: '#4E241D',
-  palm: '#BE7E56', palmShade: '#9C5D3C', palmLine: '#87492F', blush: '#C65A43', nail: '#E3AE8C',
-  hair: '#C4C7D1', hairLight: '#EEF0F2', hairShade: '#989DAF', hairDeep: '#6F7389', brow: '#5D5A60',
-  white: '#FFF9F0', iris: '#4A2417', pupil: '#1F0F10', lip: '#934436', lipLight: '#B5604B', mouth: '#4C161B', tongue: '#C0594F', teeth: '#FFFAF2',
-  shirt: '#1F6F66', shirtLight: '#3C9486', shirtShade: '#165750', shirtDeep: '#0E403C', gold: '#F6BB3F', goldShade: '#C98A2B',
-  mug: '#FFFBF0', mugShade: '#E6D9BD', mugBand: '#4D7892', tea: '#B9541C',
-  window: '#DDF3F5', windowDeep: '#BDE6EC', frame: '#FFFEFA', frameShade: '#EBCF9B', light: '#FFFBEA', leaf: '#559789', leafLight: '#A5D8CB', leafDeep: '#2F7263', leafShadow: '#9CCFC4', pot: '#F4A270', potShade: '#D9824E',
-  shelf: '#E0A558', shelfShade: '#B97F3B', iron: '#315977', ironLight: '#4D7892', ironDeep: '#24465B',
+  skin: '#A06A48', skinLight: '#C48F68', skinShade: '#7F4F37', skinDeep: '#5A3324', line: '#33201A', nail: '#C79A7C',
+  white: '#EFE6DA', iris: '#4A2C20', pupil: '#1C100C', brow: '#5F5853', lip: '#854839', lipLight: '#9E5E4B', mouth: '#45201C', teeth: '#F1E9DD',
+  hair: '#B3B6BB', hairLight: '#E2E3E3', hairShade: '#858A93', hairDeep: '#5C616B', gold: '#C6A05A',
+  shirt: '#235F5A', shirtLight: '#3E7B74', shirtShade: '#184A46', shirtDeep: '#0D322F',
+  mug: '#F5F0E5', mugShade: '#CBC1AD', tea: '#7E4522',
+  wallTop: '#FBF4E4', wallLow: '#EFDDBB', light: '#FFFBF0', window: '#E4EEEC', windowDeep: '#CADDDC', far: '#A5C0B5', frame: '#FCF9F2', frameShade: '#D8CAAE',
+  leaf: '#6A8E81', leafLight: '#93B1A4', leafDeep: '#456C5F', stem: '#6C7B62', leafShadow: '#A9B79F', vase: '#5B7383', vaseShade: '#3E5361',
+  rug: '#E3D8C1', rugShade: '#CFC2A6', wood: '#BC9A70', woodShade: '#957652', bookA: '#41606F', bookB: '#8AA699', bookC: '#EDE3CF', bookD: '#2C4F49', bookE: '#C39468',
 };
 export type CoachInk = typeof standardInk;
-const clearInk: CoachInk = { ...standardInk, line: '#33120F', brow: '#37353B', skinDeep: '#5A291E', lip: '#7F3128', hairShade: '#7F859B', hairDeep: '#50546A' };
+const clearInk: CoachInk = { ...standardInk, line: '#24140F', skinDeep: '#4A281B', brow: '#3F3A37', lip: '#6F3528', hairShade: '#6F7580', hairDeep: '#474C56', wallTop: '#FCF8EE', wallLow: '#F4E9D2' };
 export const coachInk: Readonly<Record<Look, CoachInk>> = { standard: standardInk, clear: clearInk };
 
 /* ---------------- the drawing ---------------- */
 
-export const MOUTHS = ['smile', 'keen', 'soft', 'beam', 'grin', 'aside', 'ah', 'ee', 'oh', 'mm'] as const;
+export const MOUTHS = ['smile', 'keen', 'soft', 'pleased', 'open', 'aside', 'ah', 'ee', 'oh', 'mm'] as const;
 export type Mouth = (typeof MOUTHS)[number];
-export const EYES = ['open', 'soft', 'down', 'happy', 'shut'] as const;
+export const EYES = ['open', 'soft', 'down', 'creased', 'shut'] as const;
 export type Eye = (typeof EYES)[number];
 
-const FACE: Pt[] = [[0, -345], [44, -335], [69, -302], [74, -260], [71, -222], [59, -186], [35, -161], [0, -152], [-35, -161], [-59, -186], [-71, -222], [-74, -260], [-69, -302], [-44, -335]];
-const EYE_X = 32; const EYE_Y = -249;
+/** Half of the face, from the middle of the forehead round the cheekbone and jaw to the chin. */
+const SIDE: Pt[] = [[30, -347], [48, -334], [57, -309], [60, -284], [60.4, -262], [57.4, -238], [50.4, -215], [40.6, -195], [27.6, -178.6], [13.4, -169.4]];
+const FACE: Pt[] = [[0, -351], ...SIDE, [0, -165.6], ...flip(SIDE).reverse()];
+const EYE_X = 28.5; const EYE_Y = -271; const LIPS_Y = -206.5;
 
 /** The opening between the lids: five points along the top from the inner corner, then three back along the bottom. */
 function eyeHole(state: Eye): Pt[] | null {
-  if (state === 'open') return [[-18, 4], [-10, -6.5], [1, -10.5], [12, -7], [19, 0.5], [11, 7.6], [0, 9.6], [-11, 8]];
-  if (state === 'soft') return [[-18, 3.6], [-10, -5], [1, -8.6], [12, -5.6], [19, 0.6], [11, 5.4], [0, 6.8], [-11, 6]];
-  if (state === 'down') return [[-18, 4.6], [-10, 0.8], [1, -0.8], [12, 0.6], [19, 3], [11, 7.6], [0, 9.2], [-11, 8.2]];
+  if (state === 'open') return [[-13.4, 2.6], [-7.6, -3.4], [0.4, -5.8], [8.2, -4], [14, 0], [8.4, 4.2], [0, 5.4], [-8, 4.6]];
+  if (state === 'soft') return [[-13.4, 2.6], [-7.6, -2.8], [0.4, -4.9], [8.2, -3.3], [14, 0.4], [8.4, 3.9], [0, 4.9], [-8, 4.3]];
+  if (state === 'creased') return [[-13.4, 2.4], [-7.6, -2.2], [0.4, -4.2], [8.2, -2.8], [14, 0.6], [8.2, 2.6], [0, 3], [-8, 3]];
+  if (state === 'down') return [[-13, 3], [-7.4, 1], [0.4, 0.2], [8, 0.8], [13.2, 2.2], [8, 4.4], [0, 5.2], [-8, 4.7]];
   return null;
 }
 /** Points are for the eye on the right of the picture, inner corner first; the other is its mirror. */
@@ -121,297 +122,295 @@ function eyes(state: Eye, c: CoachInk): Shape[] {
   const out: Shape[] = [];
   for (const side of [-1, 1] as const) {
     const put = (pts: readonly Pt[]): Pt[] => pts.map(([x, y]) => [side * (EYE_X + x), EYE_Y + y]);
-    const skin: Pt[] = [[-26, 3], [-15, -14], [4, -18], [20, -11], [23, 1], [14, 12], [0, 14.5], [-14, 12.5]];
+    const patch: Pt[] = [[-18, 2.6], [-11, -9], [2, -11.4], [13, -8.4], [18.4, 0.4], [11.4, 8.4], [0, 10], [-11, 8.4]];
     const hole = eyeHole(state);
-    const lash: Pt[] = hole ? [hole[0], hole[1], hole[2], hole[3], hole[4]] : state === 'happy' ? [[-18, 3.5], [-9, -6.2], [2, -9.4], [13, -5.4], [20, 3.5]] : [[-18, 2.6], [-9, 6.6], [2, 7.8], [12, 5.6], [20, 0]];
-    const crease: Pt[] = state === 'open' ? [[-17, -5], [-8, -14], [3, -17], [14, -13], [22, -4]] : state === 'happy' ? [[-16, -5], [-7, -13], [3, -15.5], [14, -11.5], [22, -3]] : [[-17, -4.5], [-8, -13], [3, -15.6], [14, -12], [22, -3.6]];
-    out.push({ d: curve(put(skin)) + (hole ? curve(put(hole)) : ''), fill: c.skin, rule: 'evenodd' });
-    out.push({ d: curve(put([...crease, ...[...lash].reverse()])), fill: c.skinShade, o: 0.62 });
-    out.push({ d: stroke(put(crease), 1.7, 0, 0), fill: c.skinDeep, o: 0.8 });
-    out.push({ d: stroke(put([...lash, [lash[4][0] + 3.4, lash[4][1] - (state === 'shut' ? 3 : 2.4)]]), state === 'happy' ? 5.4 : 4.6, 0.25, 0.1), fill: c.line });
-    if (hole) out.push({ d: stroke(put([[-13, hole[7][1] + 1], [0, hole[6][1] + 0.9], [14, hole[5][1] - 0.2]]), 1.5), fill: c.skinDeep, o: 0.75 });
-    // The soft fold under a smiling eye, and laughter lines at its outer corner.
-    const under = state === 'open' || state === 'down' ? 17.5 : state === 'shut' ? 16.5 : 14.5;
-    out.push({ d: stroke(put([[-15, under - 3], [-2, under], [12, under - 3.4]]), 1.8), fill: c.skinShade });
-    if (state === 'soft' || state === 'happy' || state === 'shut') {
-      for (const line of [[[25.5, -4], [30, -7.6], [34, -9]], [[27, 1], [32, 0.4], [36.5, 1.4]], [[25.5, 6], [30, 8.6], [33.5, 12]]] as const) out.push({ d: stroke(put(line), 1.7, 0.4, 0), fill: c.skinDeep, o: 0.75 });
-    }
+    const lash: Pt[] = hole ? [hole[0], hole[1], hole[2], hole[3], hole[4]] : [[-13, 2.6], [-6.6, 4.6], [1, 5.2], [8, 4], [13.6, 1]];
+    const crease: Pt[] = state === 'open' ? [[-12.4, -4], [-5.6, -8.8], [2, -10.2], [9.6, -8], [16, -3]] : [[-12.4, -3.4], [-5.6, -8], [2, -9.4], [9.6, -7.2], [16, -2.2]];
+    out.push({ d: curve(put(patch)) + (hole ? curve(put(hole)) : ''), fill: c.skin, rule: 'evenodd' });
+    // the weight of the upper lid, its crease, the lash line and the quiet lower lid
+    out.push({ d: curve(put([...crease, ...[...lash].reverse()])), fill: c.skinShade, o: 0.5 });
+    out.push({ d: stroke(put(crease), 1.3, 0, 0), fill: c.skinDeep, o: 0.75 });
+    out.push({ d: stroke(put([...lash, [lash[4][0] + 2.8, lash[4][1] + (state === 'shut' ? -1.4 : -1.2)]]), 2.9, 0.3, 0.1), fill: c.line });
+    if (hole) out.push({ d: stroke(put([[-11.4, 3.6], [-7, hole[7][1] + 0.3], [0, hole[6][1] + 0.4], [7.6, hole[5][1] + 0.2], [13, 1.4]]), 1, 0, 0.4), fill: c.skinDeep, o: 0.7 });
+    out.push({ d: stroke(put([[-13, 7.4], [-4, 11.4], [7, 10.4]]), 1.3), fill: c.skinDeep, o: 0.26 });
+    if (state !== 'open') for (const line of [[[17.6, -2.6], [21, -4.6], [24, -5.6]], [[18.4, 1.4], [22, 1.6], [25, 2.6]], [[17, 5], [20.4, 7], [22.6, 9.2]]] as const) out.push({ d: stroke(put(line), 1.1, 0.4, 0), fill: c.skinDeep, o: state === 'creased' ? 0.4 : 0.24 });
   }
   return out;
 }
 
 function mouth(kind: Mouth, c: CoachInk): Shape[] {
-  const m = (pts: readonly Pt[]) => move(pts, 0, -190);
-  /** Smile folds from beside the nose. */
-  const fold = (x: number, y: number, o: number): Shape[] => ([-1, 1] as const).map((s): Shape => (
-    { d: stroke(m([[s * 23, -28], [s * (x - 1), -19], [s * (x + 2.5), -9], [s * (x + 0.5), y]]), 2.8, 0.1, 0), fill: s < 0 ? c.skinShade : c.skinDeep, o }));
-  const chin = (y: number): Shape => ({ d: stroke(m([[-13, y], [0, y + 2.4], [13, y]]), 3.4), fill: c.skinShade, o: 0.9 });
-  const open = (w: number, top: number, drop: number, corner: number, teeth: number, tongue: boolean, full = 0): Shape[] => [
-    { d: curve(m([[-w - 2.5, corner - 0.6], [-w * 0.5, top - 5], [-5, top - 7.6], [0, top - 5.8], [5, top - 7.6], [w * 0.5, top - 5], [w + 2.5, corner - 0.6], [w * 0.84, drop * (0.22 + full * 0.3) + 3.6], [w * 0.5, drop * (0.74 + full * 0.16) + 5.4], [0, drop + 7], [-w * 0.5, drop * (0.74 + full * 0.16) + 5.4], [-w * 0.84, drop * (0.22 + full * 0.3) + 3.6]])), fill: c.lip },
-    { d: curve(m([[-w * 0.52, drop * (0.74 + full * 0.16) + 2.6], [0, drop + 2.4], [w * 0.52, drop * (0.74 + full * 0.16) + 2.6], [w * 0.3, drop * 0.9 + 4.6], [0, drop + 5.6], [-w * 0.3, drop * 0.9 + 4.6]])), fill: c.lipLight },
-    { d: curve(m([[-w, corner], [-w * 0.5, top], [0, top + 1.4], [w * 0.5, top], [w, corner], [w * 0.8, drop * (0.2 + full * 0.3)], [w * 0.46, drop * (0.76 + full * 0.16)], [0, drop + 0.6], [-w * 0.46, drop * (0.76 + full * 0.16)], [-w * 0.8, drop * (0.2 + full * 0.3)]])), fill: c.mouth },
-    ...(tongue ? [{ d: oval(0, -190 + drop - 2.8, w * 0.4, 4.2), fill: c.tongue }] : []),
-    ...(teeth > 0 ? [{ d: curve(m([[-w + 2.6, corner + 0.6], [-w * 0.5, top + 0.4], [0, top + 1.6], [w * 0.5, top + 0.4], [w - 2.6, corner + 0.6], [w * 0.74, corner + (top + teeth - corner) * 0.62], [w * 0.4, top + teeth * 0.94], [0, top + teeth + 2], [-w * 0.4, top + teeth * 0.94], [-w * 0.74, corner + (top + teeth - corner) * 0.62]])), fill: c.teeth }] : []),
-  ];
-  const closed = (w: number, up: number, low: number, line: Pt[]): Shape[] => [
-    { d: curve(m([[-w, line[0][1]], [-w * 0.45, line[1][1] - up + 1], [-4.5, line[2][1] - up - 0.6], [0, line[2][1] - up + 0.8], [4.5, line[2][1] - up - 0.6], [w * 0.45, line[3][1] - up + 1], [w, line[4][1]], [w * 0.5, line[3][1] + low * 0.8], [0, line[2][1] + low], [-w * 0.5, line[1][1] + low * 0.8]])), fill: c.lip },
-    { d: curve(m([[-w * 0.5, line[1][1] + 2.6], [0, line[2][1] + 2.8], [w * 0.5, line[3][1] + 2.6], [w * 0.36, line[3][1] + low * 0.72], [0, line[2][1] + low - 1.4], [-w * 0.36, line[1][1] + low * 0.72]])), fill: c.lipLight },
-    { d: stroke(m(line), 3, 0.35, 0.35), fill: c.mouth },
-  ];
+  const m = (pts: readonly Pt[]) => move(pts, 0, LIPS_Y);
+  /** The fold from beside the nose, deeper as the mouth widens. */
+  const fold = (x: number, o: number): Shape[] => ([-1, 1] as const).map((s): Shape => ({ d: stroke(m([[s * 16.6, -21], [s * (x - 5), -14.6], [s * x, -6], [s * (x - 0.4), 2]]), 1.6, 0, 0), fill: c.skinDeep, o: o * (s < 0 ? 0.7 : 0.9) }));
+  const corner = (w: number, lift: number): Shape[] => ([-1, 1] as const).map((s): Shape => ({ d: stroke(m([[s * (w - 1.4), -lift + 0.3], [s * (w + 1.6), -lift - 1.2], [s * (w + 3), -lift - 0.4]]), 1.8, 0.5, 0), fill: c.skinDeep, o: 0.6 }));
+  /** `w` half width, `lift` how far the corners rise, `gap` how far the lips part, `teeth` how much shows. */
+  const lips = (w: number, lift: number, gap = 0, teeth = 0, up = 5.4, low = 7.2, f = 27, fo = 0.4): Shape[] => {
+    const top: Pt[] = [[-w, -lift], [-w * 0.52, -lift * 0.2 - 0.2], [0, 0.2], [w * 0.52, -lift * 0.2 - 0.2], [w, -lift]];
+    const bed: Pt[] = [[w * 0.55, gap * 0.78 - lift * 0.18], [0, gap + 0.2], [-w * 0.55, gap * 0.78 - lift * 0.18]];
+    return [
+      ...fold(f, fo), ...corner(w, lift),
+      { d: curve(m([[-w * 0.9, -lift * 0.86 + 0.6], ...[...bed].reverse(), [w * 0.9, -lift * 0.86 + 0.6], [w * 0.5, gap + low * 0.76 - lift * 0.1], [0, gap + low], [-w * 0.5, gap + low * 0.76 - lift * 0.1]])), fill: c.lipLight },
+      { d: curve(m([[-w, -lift], [-w * 0.5, -up * 0.76 - lift * 0.24], [-4, -up], [0, -up + 1.3], [4, -up], [w * 0.5, -up * 0.76 - lift * 0.24], [w, -lift], ...[...top].reverse().slice(1, 4)])), fill: c.lip },
+      ...(gap > 0 ? [{ d: curve(m([...top, ...bed])), fill: c.mouth }] : []),
+      ...(teeth > 0 ? [{ d: curve(m([[-w * 0.74, -lift * 0.5 + 0.2], [-w * 0.4, 0], [0, 0.6], [w * 0.4, 0], [w * 0.74, -lift * 0.5 + 0.2], [w * 0.4, teeth * 0.86], [0, teeth + 0.4], [-w * 0.4, teeth * 0.86]])), fill: c.teeth }] : []),
+      { d: stroke(m(top), gap > 0 ? 1.2 : 1.7, 0.4, 0.4), fill: c.mouth, o: 0.9 },
+      { d: stroke(m([[-w * 0.4, gap + low * 0.42], [-1, gap + low * 0.5], [w * 0.24, gap + low * 0.42]]), 1.7), fill: c.skinLight, o: 0.35 },
+    ];
+  };
   switch (kind) {
-    case 'smile': return [...fold(37, -2, 0.8), ...open(27, 0, 11, -7, 7, false), chin(24.5)];
-    // Listening: lips just parted in a pleased, interested smile. Caring: closed, corners well up.
-    case 'keen': return [...fold(36, -4, 0.7), ...open(25, -1, 7, -8, 6, false), chin(20.5)];
-    case 'soft': return [...fold(36, -5, 0.7), ...closed(28.5, 5.2, 9.6, [[-29.5, -9.6], [-14, -2], [0, 0.4], [14, -2], [29.5, -9.6]]), chin(18.5)];
-    // A pleased smile that can be held; the laugh above it only passes through.
-    case 'beam': return [...fold(39.5, -4, 0.85), ...open(30, -1.6, 12.4, -10, 8.6, false), chin(26)];
-    case 'grin': return [...fold(40, -4, 0.95), ...open(31, -3, 16, -11, 9.4, true), chin(29)];
-    case 'aside': return [...fold(33, -4, 0.5), ...closed(24, 5, 8.4, [[-20, 0.4], [-8, 0.8], [4, 0], [16, -3], [28, -9]]), chin(17)];
-    case 'ah': return [...fold(36, 0, 0.65), ...open(21.5, -1, 9.6, -4.4, 5.4, false, 0.7), chin(23)];
-    case 'ee': return [...fold(37, -1, 0.7), ...open(25.5, -0.6, 6.6, -6, 6, false), chin(20)];
-    case 'oh': return [...fold(34, 0, 0.55),
-      { d: curve(m([[-18.6, -3.2], [-10, -6.4], [-3.6, -8], [0, -7], [3.6, -8], [10, -6.4], [18.6, -3.2], [11.4, 5.8], [0, 8.8], [-11.4, 5.8]])), fill: c.lip }, { d: curve(m([[-8, 5], [0, 5.8], [8, 5], [5.2, 7.2], [0, 8], [-5.2, 7.2]])), fill: c.lipLight },
-      { d: curve(m([[-12.4, -2.4], [-6, -3.8], [0, -3.4], [6, -3.8], [12.4, -2.4], [6.8, 2.8], [0, 4], [-6.8, 2.8]])), fill: c.mouth }, chin(19)];
-    case 'mm': return [...fold(34, -2, 0.6), ...closed(25, 3.6, 6.6, [[-26, -5.6], [-12, -0.4], [0, 0.8], [12, -0.4], [26, -5.6]]), chin(16)];
+    case 'smile': return lips(22, 4.4, 0, 0, 5.6, 7.8, 27.5, 0.36);
+    case 'keen': return lips(21, 3, 0, 0, 5.6, 8, 27, 0.28);
+    case 'soft': return lips(21, 2.8, 0, 0, 5.6, 8, 27, 0.3);
+    case 'pleased': return lips(24.4, 6.4, 0, 0, 5, 7.2, 30.5, 0.52);
+    // Lips part for a moment and close again.
+    case 'open': return lips(24.4, 6.2, 3.8, 2.9, 4.8, 6.6, 30.5, 0.52);
+    case 'aside': return lips(19, 1.4, 0, 0, 5.2, 7.2, 26, 0.26);
+    case 'ah': return lips(19.6, 2.6, 5.2, 1.8, 5.2, 7, 27, 0.3);
+    case 'ee': return lips(21.4, 3.6, 3.2, 2.2, 5, 6.8, 27.5, 0.34);
+    case 'oh': return lips(15.4, 1, 3.8, 0, 5.6, 7.4, 25.5, 0.24);
+    case 'mm': return lips(20.6, 3, 0, 0, 4.2, 6.2, 27, 0.3);
   }
 }
 
-/** Many rounds as one shape, so their edges never show. */
-const cloud = (rounds: readonly (readonly [number, number, number])[]) => rounds.map(([x, y, r]) => oval(x, y, r, r * 0.95)).join('');
-
-/** Loose silver curls: one scalloped mass, shaded on the right and under the brow line, lit on the left, then drawn coils. */
-function curls(c: CoachInk): { back: Shape[]; front: Shape[] } {
-  const coil = (x: number, y: number, r: number, from: number, to: number, w: number, fill: string, o = 1): Shape => ({ d: stroke(arc(x, y, r, from, to), w, 0.05, 0.05), fill, o });
-  const back: Shape[] = [
-    { d: `${curve([[-78, -262], [-88, -320], [-60, -366], [0, -388], [62, -372], [90, -320], [78, -262], [40, -300], [-40, -300]])}${cloud([
-      [-84, -276, 13], [-90, -296, 15], [-93, -320, 17], [-84, -345, 20], [-66, -366, 21], [-42, -380, 22], [-14, -390, 23], [16, -392, 23], [44, -384, 22], [68, -368, 21], [86, -346, 20], [94, -320, 17], [91, -296, 15], [85, -276, 13],
-    ])}`, fill: c.hair },
-    { d: cloud([[85, -276, 13], [91, -296, 15], [94, -320, 17], [86, -346, 20], [68, -367, 19], [76, -330, 20], [50, -374, 12], [62, -345, 18]]), fill: c.hairShade },
-  ];
-  const front: Shape[] = [
-    { d: `${curve([[-76, -300], [-60, -340], [0, -372], [60, -344], [76, -300], [50, -322], [0, -332], [-50, -318]])}${cloud([
-      [-76, -290, 11], [-70, -307, 14], [-55, -320, 14], [-38, -329, 14], [-19, -334, 14], [1, -334, 14], [21, -333, 14], [40, -327, 14], [57, -317, 14], [70, -303, 13], [77, -287, 10], [-70, -330, 17], [70, -326, 17],
-    ])}`, fill: c.hair },
-    { d: cloud([[77, -287, 10], [70, -303, 13], [57, -317, 14], [72, -324, 16], [58, -335, 14], [40, -327, 13], [82, -340, 14], [66, -352, 13]]), fill: c.hairShade },
-    { d: cloud([[-86, -334, 11], [-76, -350, 13], [-60, -366, 13], [-42, -378, 13], [-20, -387, 11], [-66, -342, 13], [-48, -357, 13], [-28, -371, 12], [-82, -315, 9], [-3, -385, 9], [-52, -340, 9], [-34, -352, 8], [-70, -324, 8], [-13, -374, 8]]), fill: c.hairLight },
-    ...([
-      // lit edges
-      [-76, -341, 14, 172, 312, 4, '#FFFFFF', 1], [-50, -368, 13, 176, 306, 4, '#FFFFFF', 1], [-20, -385, 12, 184, 312, 3.4, '#FFFFFF', 1], [-82, -314, 9, 160, 280, 3, '#FFFFFF', 0.9], [14, -388, 13, 196, 322, 3, c.hairLight, 1], [44, -378, 12, 204, 330, 2.6, c.hairLight, 0.8],
-      // drawn coils: each turned a little differently, in the tone below the one it sits on
-      [-64, -340, 10, -70, 130, 2.8, c.hairShade, 1], [-38, -358, 11, -40, 190, 2.8, c.hairShade, 1], [-84, -324, 8, -80, 110, 2.4, c.hairShade, 1], [-12, -368, 11, -70, 150, 2.8, c.hairShade, 1], [16, -364, 11, 20, 235, 2.8, c.hairShade, 1], [-24, -348, 9, 60, 260, 2.6, c.hairShade, 0.9],
-      [-52, -323, 9, -30, 170, 2.6, c.hairShade, 1], [-27, -332, 8, -60, 150, 2.4, c.hairShade, 1], [2, -345, 10, -20, 200, 2.6, c.hairShade, 1], [27, -340, 9, 40, 250, 2.6, c.hairDeep, 0.6], [-72, -298, 8, -50, 150, 2.4, c.hairShade, 1], [-88, -298, 7, -70, 120, 2.2, c.hairShade, 1], [10, -330, 7, -40, 140, 2.2, c.hairShade, 0.9],
-      [44, -360, 11, -10, 210, 2.8, c.hairDeep, 0.65], [70, -346, 10, 30, 240, 2.8, c.hairDeep, 0.7], [50, -334, 9, -40, 180, 2.6, c.hairDeep, 0.7], [84, -326, 9, 20, 220, 2.6, c.hairDeep, 0.7], [68, -314, 8, -50, 160, 2.4, c.hairDeep, 0.7], [82, -296, 8, 10, 210, 2.4, c.hairDeep, 0.7], [66, -366, 9, -30, 170, 2.4, c.hairDeep, 0.65], [92, -308, 6, 30, 210, 2.2, c.hairDeep, 0.6],
-      [58, -352, 9, 196, 320, 2.2, c.hair, 0.9], [76, -334, 9, 200, 330, 2.2, c.hair, 0.9], [60, -322, 8, 190, 310, 2, c.hair, 0.9], [80, -308, 7, 200, 320, 2, c.hair, 0.8],
-    ] as const).map(([x, y, r, from, to, w, fill, o]) => coil(x, y, r, from, to, w, fill, o)),
-  ];
-  return { back, front };
+/** Close-cropped silver curls: an outline just off the skull with a fine broken edge, and small drawn coils over it. */
+function curls(c: CoachInk): { back: Shape[]; front: Shape[]; outline: string } {
+  let r = 41; const next = () => { r = (r * 48271) % 2147483647; return r / 2147483647; };
+  const outer: Pt[] = [[-60, -262], [-66, -282], [-70.5, -308], [-68.5, -336], [-57, -360], [-34, -377], [0, -383], [34, -377], [57, -360], [68.5, -336], [70.5, -308], [66, -282], [60, -262]];
+  const line: Pt[] = [[-58.6, -264], [-57.4, -286], [-54, -305], [-44.5, -321], [-27, -331], [0, -334], [27, -331], [44.5, -321], [54, -305], [57.4, -286], [58.6, -264]];
+  const broken = (pts: readonly Pt[], steps: number, lo: number, hi: number) => sample(pts, steps).map(({ p, m }, i): Pt => { const k = i % 2 ? hi * (0.55 + next() * 0.45) : lo * next(); return [p[0] - m[0] * k, p[1] - m[1] * k]; });
+  const edge = broken(outer, 5, 0.9, 2.7); const rim = broken(line, 4, 0.8, 2.2);
+  const mark = (x: number, y: number, size: number, from: number, sweep: number) => {
+    const a = (from * Math.PI) / 180; const b = ((from + sweep) * Math.PI) / 180;
+    return `M${n(x + Math.cos(a) * size)} ${n(y + Math.sin(a) * size)}A${n(size)} ${n(size)} 0 ${sweep > 180 ? 1 : 0} 1 ${n(x + Math.cos(b) * size)} ${n(y + Math.sin(b) * size)}`;
+  };
+  let deep = ''; let mid = ''; let lit = '';
+  const out = sample(outer, 8); const inn = sample(line, 8);
+  for (let i = 0; i < 34; i += 1) for (let k = 0; k < 7; k += 1) {
+    const t = (i + 0.5 + (k % 2) * 0.5 + (next() - 0.5) * 0.7) / 34.5; const v = (k + 0.5 + (next() - 0.5) * 0.7) / 7;
+    const a = out[Math.min(out.length - 1, Math.round(t * (out.length - 1)))].p; const b = inn[Math.min(inn.length - 1, Math.round(t * (inn.length - 1)))].p;
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 11 && k % 3) continue;
+    const x = b[0] + (a[0] - b[0]) * (0.06 + v * 0.88); const y = b[1] + (a[1] - b[1]) * (0.06 + v * 0.88);
+    const size = 2 + next() * 2.3; const from = next() * 360; const sweep = 95 + next() * 130;
+    const light = -x * 0.012 - (y + 335) * 0.012 + (next() - 0.5) * 1.1;
+    if (light > 0.45) lit += mark(x, y, size, from, sweep); else if (light < -0.4) deep += mark(x, y, size, from, sweep); else mid += mark(x, y, size, from, sweep);
+  }
+  const outline = curve([...edge, ...rim.reverse()], true, 0.8);
+  return {
+    outline,
+    back: [{ d: curve(edge, true, 0.8), fill: 'url(#talkHair)' }],
+    front: [
+      { d: outline, fill: 'url(#talkHair)' },
+      ...inside('talkHairLine', soft(50, -326, 38, 52, 'hairDeep', 0.42), soft(-26, -360, 44, 22, 'hairLight', 0.7), soft(0, -334, 60, 9, 'hairDeep', 0.3)),
+      { d: deep, stroke: c.hairDeep, w: 1.15, o: 0.55 }, { d: mid, stroke: c.hairShade, w: 1.15, o: 0.7 }, { d: lit, stroke: c.hairLight, w: 1.15, o: 0.85 },
+    ],
+  };
 }
 
-/** A leaf from its stem, `deg` clockwise from straight up. */
-function leaf(x: number, y: number, len: number, wide: number, deg: number): { d: string; rib: string } {
+/* Soft tone: a round that fades to nothing, so light and shade have no hard edge. */
+const TONES = ['skinLight', 'skinShade', 'skinDeep', 'hairLight', 'hairDeep', 'shirtLight', 'shirtDeep', 'light', 'woodShade'] as const;
+type SoftTone = (typeof TONES)[number];
+const soft = (x: number, y: number, rx: number, ry: number, tone: SoftTone, o: number): Shape => ({ d: oval(x, y, rx, ry), fill: `url(#talkSoft-${tone})`, o });
+
+/** The same shapes, kept inside a named outline. */
+const inside = (clip: string, ...shapes: Shape[]): Shape[] => shapes.map((s) => ({ ...s, clip }));
+
+/** A slender leaf from its stem, `deg` clockwise from straight up. */
+function leaf(x: number, y: number, len: number, wide: number, deg: number): string {
   const g = (deg * Math.PI) / 180;
   const at = (a: number, b: number): Pt => [x + Math.cos(g) * a + Math.sin(g) * b, y + Math.sin(g) * a - Math.cos(g) * b];
-  return { d: curve([at(0, 0), at(-wide * 0.42, len * 0.3), at(-wide * 0.4, len * 0.62), at(0, len), at(wide * 0.4, len * 0.62), at(wide * 0.42, len * 0.3)], true, 0.95), rib: stroke([at(0, 0), at(wide * 0.04, len * 0.5), at(0, len * 0.9)], 1.8, 0.6, 0) };
+  return curve([at(0, 0), at(-wide * 0.44, len * 0.34), at(-wide * 0.36, len * 0.68), at(0, len), at(wide * 0.36, len * 0.68), at(wide * 0.44, len * 0.34)], true, 0.95);
+}
+/** An olive stem with leaves in pairs, getting smaller towards the tip. */
+function sprig(pts: readonly Pt[], pairs: number, len: number): { stem: string; near: string; far: string } {
+  const s = sample(pts, 12); let near = ''; let far = '';
+  for (let i = 0; i <= pairs; i += 1) {
+    const t = 0.24 + (0.76 * i) / pairs; const { p, m } = s[Math.min(s.length - 1, Math.round(t * (s.length - 1)))];
+    const size = len * (1.1 - t * 0.42); const along = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
+    if (i === pairs) near += leaf(p[0], p[1], size, size * 0.25, along);
+    else { near += leaf(p[0], p[1], size, size * 0.25, along - 38 - (i % 2) * 9); far += leaf(p[0], p[1], size * 0.94, size * 0.24, along + 40 + (i % 3) * 6); }
+  }
+  return { stem: stroke(pts, 2, 1, 0.3), near, far };
 }
 
 function build(look: Look) {
   const c = coachInk[look]; const p = talkPalette[look]; const quiet = look === 'clear';
   const hair = curls(c);
-  const headBox = [-125, -425, 250, 300] as const;
-  const faceBox = [-90, -300, 180, 165] as const;
+  const headBox = [-90, -400, 180, 250] as const;
+  const faceBox = [-75, -310, 150, 150] as const;
+  const skinArm = 'url(#talkArm)'; const cloth = 'url(#talkCloth)';
+  const neck = curve([[-31, -215], [-29.6, -174], [-32, -150], [-52, -131], [-48, -100], [0, -72], [48, -100], [52, -131], [32, -150], [29.6, -174], [31, -215]]);
+  const top = curve([[-50, -139], [-64, -126], [-94, -112], [-130, -97], [-160, -73], [-180, -36], [-192, 14], [-200, 54], [-204, 110], [204, 110], [200, 54], [192, 14], [180, -36], [160, -73], [130, -97], [94, -112], [64, -126], [50, -139], [45, -116], [27, -95], [0, -86], [-27, -95], [-45, -116]]);
+  const sleeveShape: Pt[] = [[200, -9], [195, -27], [182, -43], [164, -54], [147, -52], [136, -46], [131, -24], [135, 1], [147, 9], [166, 13], [184, 13], [197, 6]];
+  const clips: Record<string, string> = { talkSleeveL: curve(flip(sleeveShape)), talkSleeveR: curve(sleeveShape), talkNeck: neck, talkTop: top, talkFace: curve(FACE), talkHairLine: hair.outline };
   const torso: Shape[] = [
-    // the back of the collar, then the neck, then the body, so the neck sits inside the shirt
-    { d: curve([[-54, -146], [0, -158], [54, -146], [56, -120], [0, -110], [-56, -120]]), fill: c.shirtDeep },
-    { d: curve([[-45, -214], [-43, -160], [-47, -140], [-62, -120], [-30, -84], [30, -84], [62, -120], [47, -140], [43, -160], [45, -214]]), fill: c.skin },
-    { d: curve([[-45, -214], [-43, -164], [-32, -150], [-8, -142], [14, -130], [34, -108], [52, -104], [62, -120], [47, -140], [43, -160], [45, -214]]), fill: c.skinDeep, o: 0.72 },
-    { d: stroke([[-30, -116], [-16, -108], [-5, -106]], 2.6), fill: c.skinShade }, { d: stroke([[34, -116], [18, -108], [6, -106]], 2.6), fill: c.skinDeep },
-    { d: stroke([[-26, -148], [-21, -132], [-9, -114]], 2.4), fill: c.skinShade },
-    { d: curve([[-55, -134], [-64, -126], [-104, -114], [-150, -100], [-186, -74], [-206, -34], [-213, 16], [-212, 54], [-200, 78], [-176, 84], [-156, 77], [-138, 72], [-126, 92], [-122, 112], [0, 116], [122, 112], [126, 92], [138, 72], [156, 77], [176, 84], [200, 78], [212, 54], [213, 16], [206, -34], [186, -74], [150, -100], [104, -114], [64, -126], [55, -134], [44, -110], [0, -88], [-44, -110]]), fill: c.shirt },
-    { d: curve([[60, -130], [104, -114], [150, -100], [186, -74], [206, -34], [213, 16], [212, 54], [200, 78], [176, 84], [156, 77], [138, 72], [128, 80], [122, 74], [128, 40], [132, -10], [118, -52], [84, -82], [44, -92], [30, -96], [44, -110]]), fill: c.shirtShade },
-    { d: curve([[-66, -126], [-104, -114], [-150, -100], [-186, -74], [-206, -34], [-213, 6], [-203, -20], [-186, -52], [-158, -76], [-110, -94]]), fill: c.shirtLight },
-    // raglan seams and the pull of the cloth at the arms
-    { d: stroke([[-58, -118], [-96, -84], [-128, -36], [-142, 10]], 2.6, 0.5, 0), fill: c.shirtShade }, { d: stroke([[58, -118], [96, -84], [128, -36], [142, 10]], 2.6, 0.5, 0), fill: c.shirtDeep },
-    { d: stroke([[-142, 4], [-149, 40], [-150, 80]], 6, 0, 0.6), fill: c.shirtDeep }, { d: stroke([[142, 4], [149, 40], [150, 80]], 6, 0, 0.6), fill: c.shirtDeep },
-    { d: stroke([[-140, 6], [-122, 12], [-98, 8]], 4), fill: c.shirtShade }, { d: stroke([[-146, 16], [-124, 30], [-100, 32]], 4), fill: c.shirtShade },
-    { d: stroke([[140, 6], [120, 13], [98, 8]], 4), fill: c.shirtDeep }, { d: stroke([[-146, 8], [-166, -8], [-190, -14]], 4), fill: c.shirtShade }, { d: stroke([[146, 8], [168, -8], [192, -12]], 4), fill: c.shirtDeep },
-    { d: stroke([[-52, 14], [-20, 24], [24, 20]], 3.4), fill: c.shirtShade },
-    // ribbed collar
-    { d: limb([[-51, -140], [-43, -116], [-24, -98], [0, -92], [24, -98], [43, -116], [51, -140]], [13, 15, 15, 15, 15, 15, 13]), fill: c.shirtLight },
-    { d: curve([[58, -140], [51, -113], [30, -92], [4, -84], [6, -99], [24, -105], [38, -119], [45, -140]]), fill: c.shirt },
-    ...[-1, 1].flatMap((d) => ([[48.6, -130], [44.6, -118], [38, -108.6], [29, -101], [18, -95.6], [6, -92.6]] as const).map(([x, y]): Shape => {
-      const g = Math.atan2(y + 142, x); const [i, j] = [Math.cos(g) * 5, Math.sin(g) * 5];
-      return { d: stroke([[d * (x - i), y - j], [d * x, y], [d * (x + i), y + j]], 1.8, 0.4, 0.4), fill: d < 0 ? c.shirt : c.shirtShade, o: 0.7 };
-    })),
+    { d: curve([[-46, -140], [0, -150], [46, -140], [50, -116], [0, -98], [-50, -116]]), fill: c.shirtDeep },
+    { d: neck, fill: c.skin },
+    // the jaw's shadow, the two cords of the neck, the notch and the collarbones
+    ...inside('talkNeck',
+      { d: curve([[-40, -206], [-34, -174], [-20, -160], [2, -149], [24, -141], [40, -144], [44, -206]]), fill: c.skinDeep, o: 0.3 }, { d: curve([[-40, -206], [-32, -181], [-13, -168], [12, -157], [30, -152], [40, -160], [44, -206]]), fill: c.skinDeep, o: 0.3 },
+      soft(32, -132, 26, 46, 'skinDeep', 0.6), soft(-20, -134, 18, 28, 'skinLight', 0.42), soft(0, -101, 8, 7, 'skinDeep', 0.42),
+      { d: stroke([[-25, -164], [-19, -134], [-7, -106]], 2.2), fill: c.skinDeep, o: 0.24 }, { d: stroke([[25, -162], [19, -132], [7, -106]], 2.2), fill: c.skinDeep, o: 0.3 },
+      { d: stroke([[-45, -117], [-28, -110], [-9, -104]], 1.8), fill: c.skinDeep, o: 0.26 }, { d: stroke([[45, -117], [28, -110], [9, -104]], 1.8), fill: c.skinDeep, o: 0.32 }, { d: stroke([[-44, -120.6], [-28, -114], [-12, -108.6]], 2), fill: c.skinLight, o: 0.4 }),
+    // the top: plain fine knit with an open neckline
+    { d: top, fill: cloth },
+    ...inside('talkTop',
+      soft(-130, -84, 62, 34, 'shirtLight', 0.75), soft(-60, -56, 60, 48, 'shirtLight', 0.3), soft(150, -20, 62, 96, 'shirtDeep', 0.55), soft(40, -108, 44, 22, 'shirtDeep', 0.6),
+      // the sleeves against the body, and a few quiet folds
+      soft(-142, 32, 26, 66, 'shirtDeep', 0.62), soft(140, 32, 26, 66, 'shirtDeep', 0.75), soft(-58, 20, 60, 17, 'shirtDeep', 0.36), soft(60, 20, 58, 17, 'shirtDeep', 0.44),
+      { d: stroke([[-122, -24], [-133, 6], [-140, 46], [-143, 100]], 2.6, 0, 0.6), fill: c.shirtDeep, o: 0.75 }, { d: stroke([[122, -24], [133, 6], [140, 46], [143, 100]], 2.6, 0, 0.6), fill: c.shirtDeep, o: 0.8 },
+      { d: stroke([[-128, -8], [-108, 2], [-84, 1]], 3), fill: c.shirtDeep, o: 0.4 }, { d: stroke([[-136, 12], [-114, 26], [-90, 29]], 2.6), fill: c.shirtDeep, o: 0.32 }, { d: stroke([[128, -8], [110, 2], [88, 1]], 3), fill: c.shirtDeep, o: 0.5 }),
+    { d: limb([[-49, -138], [-44.6, -115], [-26.6, -94], [0, -85], [26.6, -94], [44.6, -115], [49, -138]], [4.2, 4.6, 4.6, 4.6, 4.6, 4.6, 4.2]), fill: c.shirt }, { d: stroke([[-52, -137], [-47.4, -113.6], [-28, -91.6], [0, -82.2], [28, -91.6], [47.4, -113.6], [52, -137]], 1.1, 1, 1), fill: c.shirtDeep, o: 0.55 },
   ];
-  // Hidden behind the table until the coach stands: the hem of the sweatshirt and denim trousers.
-  const lower: Shape[] = [
-    { d: curve([[-138, 40], [138, 40], [144, 120], [142, 168], [0, 178], [-142, 168], [-144, 120]], true, 0.7), fill: c.shirt },
-    { d: curve([[126, 30], [138, 40], [144, 120], [142, 168], [106, 174], [112, 120]], true, 0.7), fill: c.shirtShade },
-    { d: 'M-140 168C-60 180 60 180 140 168L146 440H6L0 262L-6 440H-146Z', fill: c.iron }, { d: 'M96 173L140 168L146 440H92C104 340 108 250 96 173Z', fill: c.ironDeep }, { d: stroke([[0, 196], [2, 232], [0, 268]], 3), fill: c.ironDeep },
-    { d: limb([[-141, 164], [-70, 173], [0, 176], [70, 173], [141, 164]], [17, 18, 18, 18, 17]), fill: c.shirtLight }, { d: stroke([[-140, 154], [-70, 163], [0, 166], [70, 163], [140, 154]], 2.4), fill: c.shirtDeep, o: 0.7 },
-    { d: stroke([[-120, 96], [-70, 116], [-10, 120]], 4), fill: c.shirtShade }, { d: stroke([[116, 104], [74, 122], [30, 124]], 4), fill: c.shirtDeep },
-  ];
-  const hoop = (x: number, fill: string): Shape => ({ d: `${oval(x, -212, 8.4, 9.4)}${oval(x, -212.6, 5, 6)}`, fill, rule: 'evenodd' });
   const head: Shape[] = [
-    { d: oval(-76, -245, 11, 21, -8), fill: c.skin }, { d: oval(76, -245, 11, 21, 8), fill: c.skinShade },
-    { d: stroke([[-79, -260], [-83.5, -246], [-77, -233]], 3), fill: c.skinDeep }, { d: stroke([[79, -260], [83.5, -246], [77, -233]], 3), fill: c.skinDeep },
-    hoop(-79, c.gold), hoop(79, c.goldShade),
+    { d: oval(-61, -259, 7, 17, -7), fill: c.skin }, { d: oval(61, -259, 7, 17, 7), fill: c.skinShade },
+    { d: stroke([[-63.4, -271], [-65.6, -259], [-62, -248]], 1.8), fill: c.skinDeep, o: 0.7 }, { d: stroke([[63.4, -271], [65.6, -259], [62, -248]], 1.8), fill: c.skinDeep, o: 0.8 },
+    { d: oval(-62.6, -240.4, 2.3, 2.3), fill: c.gold }, { d: oval(62.6, -240.4, 2.3, 2.3), fill: c.gold, o: 0.8 },
     { d: curve(FACE), fill: c.skin },
-    { d: curve([[-68, -302], [-46, -334], [-14, -326], [-12, -306], [-26, -292], [-50, -288], [-70, -278]]), fill: c.skinLight },
-    { d: curve([[-73, -256], [-64, -243], [-48, -237], [-36, -226], [-36, -212], [-46, -203], [-58, -202], [-67, -214], [-72, -234]]), fill: c.skinLight, o: 0.8 },
-    { d: curve([[50, -332], [69, -302], [74, -260], [71, -222], [59, -186], [35, -161], [4, -152], [26, -170], [42, -190], [50, -208], [62, -224], [64, -244], [60, -262], [58, -290]]), fill: c.skinShade },
-    ...[19, 16, 13, 10, 7].flatMap((r): Shape[] => [{ d: oval(-48, -215, r, r * 0.68, 12), fill: c.blush, o: 0.075 }, { d: oval(48, -214, r, r * 0.68, -12), fill: c.blush, o: 0.075 }]),
-    { d: stroke([[-30, -304], [-6, -307], [20, -303]], 1.7), fill: c.skinShade, o: 0.6 }, { d: stroke([[-22, -295], [2, -297.5], [24, -294]], 1.7), fill: c.skinShade, o: 0.6 },
-    { d: stroke([[-68, -204], [-56, -184], [-34, -164], [-10, -155.5]], 3), fill: c.skinGlow, o: 0.9 },
-    { d: curve([[-11, -163], [0, -165], [10, -162], [4, -157], [-6, -157]]), fill: c.skinLight, o: 0.8 },
   ];
+  // Light from the window side; laid over the lids and lips too, so the whole face turns away from it together.
+  const headShade: Shape[] = inside('talkFace',
+    { d: curve(FACE), fill: 'url(#talkTurn)' }, soft(0, -333, 62, 20, 'skinDeep', 0.44), soft(-18, -307, 36, 18, 'skinLight', 0.5),
+    { d: stroke([[-24, -308], [-3, -310.4], [20, -307.8]], 1.1), fill: c.skinDeep, o: 0.16 },
+    soft(-40, -186, 24, 18, 'skinLight', 0.34),
+  );
+  const faceShade: Shape[] = inside('talkFace',
+    soft(-28, -282, 20, 8, 'skinDeep', 0.28), soft(28, -282, 20, 8, 'skinDeep', 0.34), soft(-12, -276, 6, 12, 'skinDeep', 0.32), soft(12, -276, 6, 12, 'skinDeep', 0.4),
+    soft(-35, -247, 19, 11, 'skinLight', 0.72), soft(35, -247, 17, 10, 'skinLight', 0.4),
+    soft(-42, -219, 13, 24, 'skinDeep', 0.17), soft(41, -219, 14, 25, 'skinDeep', 0.24),
+    soft(0, -190.6, 13, 4.4, 'skinDeep', 0.4), soft(-2, -178, 12, 6, 'skinLight', 0.4), soft(0, -218.6, 4.6, 5, 'skinDeep', 0.16),
+  );
   const nose: Shape[] = [
-    { d: curve([[6, -264], [7.5, -244], [10, -230], [18.5, -220], [17.5, -211], [8, -206.5], [-3, -206.5], [3, -213], [5, -224], [2.5, -240]]), fill: c.skinShade },
-    { d: curve([[-2, -262], [1, -244], [2, -230], [3, -221], [-1, -215], [-8, -216], [-9, -222], [-5, -232], [-5, -248]]), fill: c.skinLight },
-    { d: curve([[-1, -224], [0, -220], [-3, -217.6], [-6.4, -219.4], [-5, -223.6]]), fill: c.skinGlow },
-    { d: stroke([[-14, -224], [-18.6, -216.5], [-15, -210], [-9.5, -209.6]], 2.4, 0, 0.5), fill: c.skinDeep }, { d: stroke([[9.5, -209.6], [15, -210], [18.6, -216.5], [14.5, -224]], 2.4, 0.5), fill: c.skinDeep },
-    { d: stroke([[-10.5, -209.4], [-6.5, -211.2], [-2.6, -208.2]], 3), fill: c.line }, { d: stroke([[10.5, -209.4], [6.5, -211.2], [2.6, -208.2]], 3), fill: c.line },
+    { d: curve([[7, -282], [6.2, -264], [6.8, -249], [10.6, -239], [13, -232], [9, -228], [2.6, -227.4], [4.6, -235], [3, -250], [3.8, -268]]), fill: c.skinDeep, o: 0.22 },
+    soft(-1.4, -258, 4.4, 24, 'skinLight', 0.55), soft(-1.4, -236, 5.6, 5, 'skinLight', 0.7),
+    { d: curve([[-8.4, -229], [-4, -230.6], [0, -229.2], [4, -230.6], [8.4, -229], [4.2, -226.8], [0, -225.8], [-4.2, -226.8]]), fill: c.skinDeep, o: 0.42 },
+    { d: stroke([[-10.4, -237.4], [-13, -232.8], [-11, -228.8], [-8, -228.6]], 1.3, 0, 0.5), fill: c.skinDeep, o: 0.55 }, { d: stroke([[10.4, -237.4], [13, -232.8], [11, -228.8], [8, -228.6]], 1.3, 0, 0.5), fill: c.skinDeep, o: 0.7 },
+    { d: stroke([[-7.6, -229], [-5, -230.2], [-2.4, -228.6]], 1.7), fill: c.line, o: 0.8 }, { d: stroke([[7.6, -229], [5, -230.2], [2.4, -228.6]], 1.7), fill: c.line, o: 0.8 },
   ];
-  const brow: Pt[] = [[13, -272], [15, -279.5], [30, -286], [45, -285.5], [57, -278], [62, -270], [50, -276.5], [38, -279], [26, -277]];
-  const hairs: Pt[][] = [[[16, -274], [20, -280], [27, -283]], [[24, -278], [30, -282.5], [38, -283.6]], [[34, -280], [42, -283.4], [50, -281]], [[45, -280], [52, -279.6], [58, -274.6]]];
+  const brow: Pt[] = [[13.4, -288], [14.4, -291.4], [26, -296.6], [37, -297.4], [46, -292.4], [51.6, -285.4], [43, -291], [35, -293], [24, -292]];
   const table: Shape[] = [
     { d: 'M-760 60L-760 44C-520 14 -240 0 0 0C240 0 520 14 760 44L760 60Z', fill: p.table },
-    { d: 'M-760 44C-520 14 -240 0 0 0C240 0 520 14 760 44L760 47.4C520 17.4 240 3.4 0 3.4C-240 3.4 -520 17.4 -760 47.4Z', fill: p.tableEdge, o: quiet ? 0.9 : 0.6 },
+    { d: 'M-760 44C-520 14 -240 0 0 0C240 0 520 14 760 44L760 46.6C520 16.6 240 2.6 0 2.6C-240 2.6 -520 16.6 -760 46.6Z', fill: quiet ? p.tableEdge : c.frameShade, o: 0.9 },
   ];
-  /** Rolled sleeve at the elbow, resting on the table. */
+  /** Sleeve pushed up the forearm, resting on the table, with a plain narrow hem. */
   const sleeve = (s: 1 | -1): Shape[] => {
-    const q = (pts: readonly Pt[]): Pt[] => (s === -1 ? pts.slice() : flip(pts));
+    const q = (pts: readonly Pt[]): Pt[] => (s === 1 ? pts.slice() : flip(pts));
     return [
-      { d: curve(q([[-210, -14], [-202, -36], [-188, -54], [-170, -58], [-155, -50], [-150, -20], [-157, 8], [-184, 16], [-207, 9]])), fill: s === -1 ? c.shirt : c.shirtShade },
-      ...(s === -1 ? [{ d: curve([[-210, -14], [-202, -36], [-188, -53], [-180, -52], [-193, -34], [-199, -12], [-198, 10], [-207, 8]]), fill: c.shirtLight }] : []),
-      { d: stroke(q([[-196, -40], [-186, -28], [-177, -10]]), 4), fill: s === -1 ? c.shirtShade : c.shirtDeep }, { d: stroke(q([[-198, 6], [-184, -2], [-176, 2]]), 3.4), fill: s === -1 ? c.shirtShade : c.shirtDeep },
-      { d: curve(q([[-170, -58], [-156, -58], [-145, -50], [-141, -24], [-146, 2], [-156, 11], [-168, 9], [-163, -20]])), fill: s === -1 ? c.shirtLight : c.shirt },
-      { d: stroke(q([[-158, -56], [-151, -28], [-155, 8]]), 2.4), fill: s === -1 ? c.shirt : c.shirtShade },
+      { d: curve(q(sleeveShape)), fill: s === -1 ? c.shirt : c.shirtShade },
+      ...inside(s === -1 ? 'talkSleeveL' : 'talkSleeveR', soft(s * 164, -42, 34, 16, 'shirtLight', s === -1 ? 0.6 : 0.3), soft(s * 168, 12, 44, 18, 'shirtDeep', 0.6)),
+      { d: stroke(q([[188, -30], [178, -22], [170, -7]]), 2.6), fill: c.shirtDeep, o: 0.5 }, { d: stroke(q([[164, -49], [158, -36], [158, -20]]), 2.4), fill: c.shirtDeep, o: 0.4 }, { d: stroke(q([[190, 3], [174, -4], [158, 2]]), 2.6), fill: c.shirtDeep, o: 0.4 },
+      { d: limb(q([[138, -46], [133.4, -24], [137, 0]]), [4.4, 4.6, 4.4]), fill: s === -1 ? c.shirtLight : c.shirt }, { d: stroke(q([[142, -47], [137.4, -24], [141, 2]]), 1.1, 0.6, 0.6), fill: c.shirtDeep, o: 0.6 },
     ];
   };
-  const nail = (x: number, y: number, deg: number, o = 1): Shape => ({ d: oval(x, y, 3.8, 3, deg), fill: c.nail, o: 0.75 * o });
-  const contact = (s: 1 | -1): Shape => ({ d: curve([[214, 10], [150, 4], [60, 6], [6, 12], [14, 21], [90, 24], [190, 23]].map(([x, y]): Pt => [x * s, y])), fill: p.tableEdge, o: quiet ? 0.2 : 0.42 });
-  /** A finger drawn over the one before it, with a thin dark edge where they meet. */
+  const nail = (x: number, y: number, deg: number, o = 1): Shape => ({ d: oval(x, y, 3.2, 1.9, deg), fill: c.nail, o: 0.5 * o });
+  const contact = (s: 1 | -1): Shape => soft(s * 112, 14, 116, 13, 'woodShade', quiet ? 0.36 : 0.44);
+  /** A finger drawn over the one before it, with a fine dark edge where they meet. */
   const finger = (pts: readonly Pt[], w: readonly number[], dx: number, dy: number): Shape[] => [
-    { d: limb(move(pts.slice(1), dx, dy), w.slice(1).map((v) => v + 0.6)), fill: c.skinDeep, o: 0.85 }, { d: limb(pts, w), fill: c.skin },
+    { d: limb(move(pts.slice(1), dx, dy), w.slice(1).map((v) => v + 0.3)), fill: c.skinDeep, o: 0.72 }, { d: limb(pts, w), fill: c.skin },
   ];
+  /** The lit upper side of a finger. */
+  const along = (pts: readonly Pt[], w: number): Shape => ({ d: stroke(pts.map(([x, y]): Pt => [x + 1, y - w]), 2, 0.2, 0), fill: c.skinLight, o: 0.6 });
   const armLeft: Shape[] = [
-    { d: limb([[-168, -21], [-146, -23], [-112, -21]], [56, 53, 39]), fill: c.skin }, { d: stroke([[-152, 3], [-130, 1], [-104, -4]], 9), fill: c.skinShade }, { d: stroke([[-148, -46], [-128, -45], [-108, -38]], 4), fill: c.skinLight },
+    contact(-1),
+    { d: limb([[-158, -22], [-138, -24], [-112, -24]], [46, 47, 38]), fill: skinArm },
     ...sleeve(-1),
     // the mug sits in the hand: palm behind it, fingers round the front
-    { d: curve([[-122, -40], [-104, -55], [-86, -56], [-72, -40], [-74, -8], [-96, 3], [-122, -2]]), fill: c.skin },
+    { d: curve([[-126, -42], [-110, -52], [-94, -57], [-82, -50], [-82, -6], [-96, 3], [-112, 0], [-126, -6]]), fill: skinArm },
+    { d: 'M-39 -61C-22 -65 -13.6 -56 -14.6 -44C-15.6 -31 -26 -24.6 -41 -22.6', stroke: c.mugShade, w: 6 }, { d: 'M-39 -62.6C-23 -66 -14.6 -58 -15 -47', stroke: c.mug, w: 1.6, o: 0.8 },
+    { d: 'M-93 -76C-93 -42 -91.4 -12 -88.4 2.6Q-87 8.6 -80.6 8.6H-49.4Q-43 8.6 -41.6 2.6C-38.6 -12 -37 -42 -37 -76Z', fill: 'url(#talkMug)' },
+    { d: oval(-65, -76, 28, 4.8), fill: c.mugShade }, { d: oval(-65, -75.4, 25.6, 3.7), fill: c.tea }, { d: stroke([[-86, -76.6], [-70, -78.2], [-48, -77.4]], 1.4), fill: c.light, o: 0.35 },
+    ...([[-46, 12.8, -46], [-33, 13, -41], [-20.4, 12.4, -43], [-9, 11, -53]] as const).flatMap(([y, w, tip], i): Shape[] => {
+      const line: Pt[] = [[-107, y + 5], [-93, y - 1], [-71, y - 2.6], [tip, y + 0.8]];
+      return [...finger(line, [w + 2, w + 1, w - 0.6, w - 4], 0.5, i === 0 ? 1 : -1.3), along(line.slice(1), w * 0.32), nail(tip - 1.4, y, 4, i === 3 ? 0.7 : 1)];
+    }),
+    soft(-104, -20, 16, 30, 'skinDeep', 0.25),
+    ...([-47, -34, -21] as const).map((y): Shape => ({ d: stroke([[-99, y - 1], [-96, y + 2], [-96.4, y + 5]], 1.3), fill: c.skinDeep, o: 0.35 })),
   ];
-  const mug: Shape[] = [
-    { d: 'M-40 -62C-24 -66 -14 -60 -14 -46C-14 -32 -24 -26 -41 -23L-41 -31C-28 -34 -22 -38 -22 -47C-22 -55 -29 -58 -40 -54Z', fill: c.mugShade },
-    { d: 'M-92 -75C-91.4 -44 -89.6 -14 -86 3Q-84 8.4 -77 8.6H-51Q-44 8.4 -42 3C-38.4 -14 -36.6 -44 -36 -75Z', fill: c.mug },
-    { d: 'M-51 -75H-36C-36.6 -44 -38.4 -14 -42 3Q-44 8.4 -51 8.6H-57C-52 -8 -49 -34 -51 -75Z', fill: c.mugShade, o: 0.75 },
-    { d: 'M-91.6 -66C-76 -62.6 -52 -62.6 -36.4 -66L-36.8 -57.6C-52 -54.2 -76 -54.2 -91.2 -57.6Z', fill: c.mugBand },
-    { d: oval(-64, -75, 28, 5.4), fill: c.mugShade }, { d: oval(-64, -74.2, 24.4, 3.9), fill: c.tea }, { d: stroke([[-82, -74], [-68, -72.6], [-52, -73.4]], 1.8), fill: MUG.teaTop, o: 0.9 },
-  ];
-  const grip: Shape[] = [
-    ...([[-43, 14, -45], [-29.6, 14.6, -40], [-15.8, 14, -42], [-3.2, 12, -50]] as const).flatMap(([y, w, tip], i): Shape[] => [
-      ...finger([[-104, y + 3], [-90, y - 1], [-70, y - 2], [tip, y + 1]], [w + 3, w + 2.4, w, w - 2], 0.6, i === 0 ? 1.2 : -1.6),
-      { d: stroke([[-96, y - w / 2 + 3], [-84, y - w / 2 + 1.6], [-68, y - w / 2 + 1]], 2.6), fill: c.skinLight }, nail(tip - 0.6, y - 0.2, 0, i === 3 ? 0.8 : 1),
-    ]),
-    { d: stroke([[-120, -38], [-106, -50], [-90, -52]], 3.4), fill: c.skinLight },
-  ];
+  const fingers: Pt[][] = [[[72, -32], [50, -32.6], [27, -22], [6, -8]], [[70, -24], [46, -24.6], [19, -13], [-4, 0]], [[70, -15], [48, -15.4], [23, -5], [2, 6]], [[76, -6], [57, -5.4], [36, 2.6], [19, 11]]];
   const armRight: Shape[] = [
-    { d: limb([[168, -21], [142, -23], [100, -20]], [56, 53, 39]), fill: c.skin }, { d: stroke([[158, 1], [128, 1], [92, -1]], 12), fill: c.skinShade }, { d: stroke([[146, -46], [124, -45], [102, -38]], 3.4), fill: c.skinLight },
+    contact(1),
+    { d: limb([[158, -22], [138, -24], [112, -23]], [46, 47, 38]), fill: skinArm }, soft(140, -4, 40, 12, 'skinDeep', 0.35),
     ...sleeve(1),
-    { d: limb([[92, -31], [74, -38], [55, -33]], [18, 15, 11]), fill: c.skinShade },
-    { d: curve([[114, -40], [94, -44], [73, -39], [58, -28], [56, -8], [72, 5], [92, 6], [114, -1]]), fill: c.skin },
-    ...finger([[80, -28], [60, -29], [38, -22], [22, -10]], [17, 16, 14, 11.6], -0.6, -1.6),
-    ...finger([[80, -17], [58, -18], [32, -11], [13, 0]], [17, 16, 14.4, 11.8], -0.8, -1.8),
-    ...finger([[82, -6], [62, -7], [38, 0], [21, 8]], [16, 15.4, 13.8, 11.2], -0.8, -1.8),
-    ...finger([[86, 0], [70, 1], [52, 6], [39, 11]], [13, 13, 11.6, 9.6], -0.8, -1.7),
-    nail(22, -10.8, -38), nail(13, -0.8, -36), nail(21, 7.2, -30), nail(39, 10.4, -26, 0.9),
-    { d: stroke([[106, -40], [88, -42], [68, -35.6], [50, -31]], 3.2), fill: c.skinLight }, { d: stroke([[70, -23.6], [54, -23], [40, -18]], 2.2), fill: c.skinLight, o: 0.8 }, { d: stroke([[72, -11.6], [58, -11.6], [44, -7.6]], 2.2), fill: c.skinLight, o: 0.7 },
-  ];
-  // Raised for the wave: forearm from the elbow, and the open hand that turns at the wrist.
-  const forearm: Shape[] = [
-    { d: curve([[150, 14], [184, 6], [226, 14], [214, 23], [170, 23]]), fill: p.tableEdge, o: quiet ? 0.2 : 0.42 },
-    { d: limb([[190, -30], [188, -96], [181, -172]], [60, 54, 35]), fill: c.palm }, { d: stroke([[212, -70], [206, -120], [194, -168]], 13), fill: c.palmShade }, { d: stroke([[163, -70], [164, -120], [166, -164]], 3.4), fill: c.skinGlow, o: 0.8 },
-    { d: curve([[156, 6], [154, -40], [160, -68], [190, -78], [220, -68], [226, -40], [222, 6], [206, 17], [172, 17]]), fill: c.shirtShade },
-    { d: stroke([[166, -10], [186, -20], [206, -40]], 4), fill: c.shirtDeep }, { d: stroke([[172, 8], [188, 0], [204, 2]], 3.4), fill: c.shirtDeep },
-    { d: curve([[153, -58], [158, -76], [190, -86], [222, -76], [228, -58], [220, -48], [190, -55], [160, -48]]), fill: c.shirt }, { d: stroke([[158, -62], [190, -71], [222, -62]], 2.4), fill: c.shirtShade },
-  ];
-  const hand: Shape[] = [
-    { d: limb([[164, -188], [148, -208], [135, -236]], [28, 20, 13]), fill: c.palm },
-    { d: limb([[163, -236], [158, -268], [155, -296]], [18.5, 16.5, 13]), fill: c.palm }, { d: limb([[179, -240], [179, -276], [178, -308]], [18.5, 17, 13.4]), fill: c.palm },
-    { d: limb([[195, -238], [198, -272], [201, -300]], [18, 16.4, 13]), fill: c.palm }, { d: limb([[208, -230], [215, -256], [221, -278]], [16.5, 14.6, 11.6]), fill: c.palm },
-    { d: curve([[165, -166], [153, -194], [154, -228], [166, -244], [190, -247], [213, -236], [217, -208], [203, -176], [186, -160]]), fill: c.palm },
-    { d: curve([[217, -236], [218, -206], [203, -172], [186, -164], [200, -188], [208, -212]]), fill: c.palmShade, o: 0.85 },
-    { d: curve([[160, -204], [168, -210], [176, -198], [176, -182], [168, -172], [160, -184]]), fill: c.skinGlow, o: 0.35 },
-    { d: stroke([[164, -224], [182, -217], [207, -225]], 2.4), fill: c.palmLine }, { d: stroke([[163, -211], [182, -207], [199, -193]], 2.4), fill: c.palmLine }, { d: stroke([[166, -222], [177, -206], [176, -182]], 2.4), fill: c.palmLine },
-    ...([[[172, -238], [169, -252]], [[187, -240], [188, -254]], [[202, -236], [205, -249]]] as const).map((l): Shape => ({ d: stroke(l, 2, 0.6, 0), fill: c.palmLine })),
-    ...([[156.6, -268, 4], [179, -276, 0], [198, -272, -6], [214.6, -254, -14]] as const).map(([x, y, g]): Shape => { const q = (g * Math.PI) / 180; return { d: stroke([[x - 5.6 * Math.cos(q), y + 5.6 * Math.sin(q)], [x, y + 1.4], [x + 5.6 * Math.cos(q), y - 5.6 * Math.sin(q)]], 1.7), fill: c.palmLine, o: 0.7 }; }),
-    { d: stroke([[158, -240], [153, -270], [149.6, -294]], 2.4), fill: c.skinGlow, o: 0.8 }, { d: stroke([[146, -196], [136, -214], [129.4, -234]], 2.4), fill: c.skinGlow, o: 0.8 },
+    { d: limb([[98, -34], [76, -41], [54, -37]], [16, 12, 8.6]), fill: c.skinShade },
+    { d: curve([[128, -41], [108, -43.4], [86, -43], [68, -38], [56, -28], [55, -12], [68, 0], [88, 4], [110, 1.4], [128, -5]]), fill: skinArm },
+    ...fingers.flatMap((f, i): Shape[] => [...finger(f, i === 3 ? [12, 11, 9.6, 7] : [14, 12.8, 11, 8], -0.5, -1.4), along(f.slice(0, 3), i === 3 ? 3.4 : 4)]),
+    nail(9, -9.4, -36), nail(-0.6, -1.6, -34), nail(5.4, 4.6, -30), nail(22, 9.6, -28, 0.9),
+    ...([[64, -35], [62, -26], [63, -16.6]] as const).map(([x, y]): Shape => ({ d: stroke([[x - 3, y], [x, y + 2], [x + 3.4, y + 1.4]], 1.3), fill: c.skinDeep, o: 0.35 })),
+    { d: stroke([[104, -37], [86, -36], [72, -33]], 1.6), fill: c.skinDeep, o: 0.18 }, { d: stroke([[104, -28], [86, -27], [72, -25]], 1.6), fill: c.skinDeep, o: 0.16 },
+    { d: stroke([[122, -40], [102, -41.6], [80, -40]], 2.6), fill: c.skinLight, o: 0.55 },
   ];
   /* the room */
-  const pane = (x: number, w: number): Shape[] => [{ d: `M${x} -650H${x + w}V-186H${x}Z`, fill: 'url(#talkPane)' }];
-  const potted = [[-214, -212, 74, 34, -58], [-204, -214, 92, 38, -28], [-196, -214, 104, 40, 0], [-188, -214, 90, 38, 30], [-180, -212, 70, 32, 60], [-202, -210, 58, 30, -80], [-188, -210, 56, 30, 82]] as const;
+  const patch = (x: number, y: number, w: number, h: number): Shape[] => [14, 7, 0, -7, -14].map((e): Shape => ({ d: `M${x - e} ${y - e}L${x + w + e} ${y + w * 0.28 - e}L${x + w + h * 0.33 + e} ${y + w * 0.28 + h + e}L${x + h * 0.33 - e} ${y + h + e}Z`, fill: 'url(#talkSun)', o: quiet ? 0.12 : 0.2 }));
+  const stems = [
+    sprig([[-198, -206], [-206, -250], [-222, -290], [-246, -322]], 6, 27), sprig([[-196, -206], [-197, -258], [-192, -306], [-198, -352]], 8, 27), sprig([[-194, -206], [-182, -246], [-164, -282], [-150, -300]], 6, 26),
+    sprig([[-198, -206], [-216, -232], [-238, -250], [-262, -254]], 5, 24),
+  ];
   const room: Shape[] = [
-    ...(quiet ? [] : [{ d: 'M-128 -560L420 -420L420 -40L-128 -190Z', fill: 'url(#talkBeam)' }]),
-    ...([[14, -560, 116, 158], [146, -523, 116, 158], [66, -384, 116, 158], [198, -347, 116, 158]] as const).map(([x, y, w, h]): Shape => ({ d: `M${x} ${y}L${x + w} ${y + w * 0.28}L${x + w + h * 0.33} ${y + w * 0.28 + h}L${x + h * 0.33} ${y + h}Z`, fill: c.light, o: quiet ? 0.6 : 0.85 })),
-    // window: aqua morning outside, cream frame, sill
-    { d: 'M-352 -660H-122V-170H-352Z', fill: c.frame },
-    ...pane(-338, 94), ...pane(-230, 94),
+    ...patch(18, -566, 112, 156), ...patch(148, -530, 112, 156), ...patch(70, -392, 112, 156), ...patch(200, -355, 112, 156),
+    // window: a pale morning outside, thin frame, plain sill
+    { d: 'M-352 -660H-124V-172H-352Z', fill: c.frame },
+    { d: 'M-345 -660H-241V-180H-345ZM-235 -660H-131V-180H-235Z', fill: 'url(#talkPane)' },
     ...(quiet ? [] : [
-      { d: 'M-338 -186V-236C-318 -262 -300 -254 -290 -246C-276 -268 -254 -262 -244 -250V-186Z', fill: c.leafLight, o: 0.8 }, { d: 'M-230 -186V-262C-214 -280 -196 -276 -188 -262C-172 -290 -146 -286 -136 -268V-186Z', fill: c.leafLight, o: 0.8 },
-      { d: 'M-338 -186V-214C-322 -226 -300 -222 -288 -212C-274 -226 -256 -222 -244 -214V-186Z', fill: c.leaf, o: 0.45 }, { d: 'M-230 -186V-222C-212 -238 -192 -230 -182 -220C-168 -238 -148 -234 -136 -222V-186Z', fill: c.leaf, o: 0.45 },
-      { d: 'M-214 -650L-176 -650L-230 -470L-230 -596Z', fill: c.frame, o: 0.5 },
+      { d: 'M-345 -180V-244C-322 -262 -300 -260 -284 -250C-268 -266 -252 -262 -241 -256V-180ZM-235 -180V-258C-216 -274 -196 -270 -184 -260C-168 -280 -148 -280 -131 -268V-180Z', fill: 'url(#talkFar)' },
+      { d: 'M-345 -180V-214C-320 -224 -298 -220 -284 -212C-268 -222 -252 -220 -241 -214V-180ZM-235 -180V-220C-212 -232 -192 -226 -180 -218C-164 -232 -146 -230 -131 -220V-180Z', fill: c.far, o: 0.4 },
     ]),
-    { d: 'M-136 -650H-130V-186H-136Z', fill: c.frameShade, o: 0.5 }, { d: 'M-244 -650H-240V-186H-244Z', fill: c.frameShade, o: 0.5 },
-    { d: 'M-338 -190H-244V-186H-338ZM-230 -190H-136V-186H-230Z', fill: c.frameShade, o: 0.5 },
-    { d: 'M-364 -176C-300 -178 -180 -178 -112 -176L-114 -162C-190 -160 -300 -160 -362 -162Z', fill: c.frame }, { d: 'M-362 -162C-300 -160 -190 -160 -114 -162L-116 -154C-190 -152 -300 -152 -360 -154Z', fill: c.frameShade },
+    { d: 'M-131 -660H-128.6V-180H-131ZM-241 -660H-239V-180H-241Z', fill: c.frameShade, o: 0.6 },
+    { d: 'M-362 -176H-114V-167H-362Z', fill: c.frame }, { d: 'M-362 -167H-114V-164.6H-362Z', fill: c.frameShade }, { d: 'M-356 -164.6H-120V-156H-352Z', fill: c.frameShade, o: 0.28 },
     ...(quiet ? [] : [
-      ...potted.flatMap(([x, y, l, w, g], i): Shape[] => { const q = leaf(x, y, l, w, g); return [{ d: q.d, fill: i % 3 === 0 ? c.leafDeep : i % 3 === 1 ? c.leaf : blend(c.leaf, c.leafLight, 0.45) }, { d: q.rib, fill: i % 3 === 0 ? c.leaf : c.leafDeep, o: 0.7 }]; }),
-      { d: curve([[-220, -216], [-172, -216], [-176, -186], [-180, -176], [-212, -176], [-216, -186]], true, 0.6), fill: c.pot }, { d: curve([[-190, -216], [-172, -216], [-176, -186], [-180, -176], [-192, -176], [-187, -192]], true, 0.6), fill: c.potShade }, { d: limb([[-220, -215], [-196, -214], [-172, -215]], [9, 9, 9]), fill: c.pot },
+      ...stems.flatMap((s): Shape[] => [{ d: s.far, fill: c.leafDeep, o: 0.9 }, { d: s.stem, fill: c.stem }, { d: s.near, fill: c.leaf }]), { d: stems[1].near, fill: c.leafLight, o: 0.45 },
+      { d: curve([[-203, -216], [-189, -216], [-188.6, -206], [-181, -192], [-183, -178], [-187, -176], [-205, -176], [-209, -178], [-211, -192], [-203.4, -206]], true, 0.8), fill: 'url(#talkVase)' }, { d: oval(-196, -216, 7, 1.7), fill: c.vaseShade },
     ]),
   ];
-  const branch = [[250, -470, 60, 30, 200], [216, -452, 62, 30, 232], [236, -430, 58, 28, 170], [192, -420, 60, 30, 246], [214, -398, 60, 28, 186], [170, -384, 58, 28, 252], [188, -362, 56, 28, 196], [150, -346, 50, 24, 246], [160, -326, 50, 24, 208], [274, -452, 56, 28, 160], [292, -340, 54, 28, 210], [262, -322, 54, 28, 246], [274, -296, 52, 26, 192], [240, -292, 46, 24, 236]] as const;
-  const leaves: Shape[] = [
-    { d: stroke([[300, -510], [230, -440], [176, -370], [150, -316]], 4, 1, 0.2), fill: c.leafShadow, o: 0.42 }, { d: stroke([[330, -390], [280, -330], [236, -270]], 4, 1, 0.2), fill: c.leafShadow, o: 0.42 },
-    { d: branch.map(([x, y, l, w, g]) => leaf(x, y, l, w, g).d).join(''), fill: c.leafShadow, o: 0.42 },
-  ];
+  const shade = [sprig([[330, -520], [276, -470], [226, -412], [184, -344]], 10, 50), sprig([[352, -420], [306, -372], [262, -330], [226, -280]], 8, 46)];
+  const leaves: Shape[] = [{ d: shade.map((s) => s.stem + s.near + s.far).join(''), fill: c.leafShadow, o: 0.3 }];
+  const books = [[66, 12, 50, 'bookD'], [79, 9, 44, 'bookC'], [89, 14, 54, 'bookA'], [104, 10, 47, 'bookB'], [115, 11, 51, 'bookE'], [127, 8, 42, 'bookC']] as const;
   const shelf: Shape[] = [
-    { d: 'M60 -342H420V-326H66Z', fill: c.shelfShade, o: 0.22 },
-    { d: 'M52 -356H420V-344H52Z', fill: c.shelf }, { d: 'M52 -346H420V-342H52Z', fill: c.shelfShade },
-    { d: limb([[142, -394], [140, -409], [147, -419], [160, -419], [167, -409], [165, -394]], [7.6, 8, 8, 8, 8, 7.6]), fill: c.ironDeep },
-    { d: curve([[135, -356], [127, -372], [132, -390], [145, -400], [162, -400], [175, -390], [180, -372], [172, -356]], true, 0.9), fill: c.iron }, { d: curve([[169, -395], [175, -390], [180, -372], [172, -356], [157, -356], [167, -368], [170, -382]]), fill: c.ironDeep }, { d: stroke([[134.6, -377], [138, -388], [147, -394]], 3.6), fill: c.ironLight },
+    { d: 'M56 -349H420V-330H64Z', fill: c.woodShade, o: 0.1 },
+    ...books.flatMap(([x, w, h, tone]): Shape[] => [{ d: `M${x} -356V${-356 - h}Q${x} ${-357.4 - h} ${x + 1.4} ${-357.4 - h}H${x + w - 1.4}Q${x + w} ${-357.4 - h} ${x + w} ${-356 - h}V-356Z`, fill: c[tone] }, { d: `M${x + w - 2.6} -356V${-357 - h}H${x + w}V-356Z`, fill: c.line, o: 0.12 }, { d: `M${x + 2} ${-346 - h}H${x + w - 2}V${-344.6 - h}H${x + 2}ZM${x + 2} -366H${x + w - 2}V-364.6H${x + 2}Z`, fill: tone === 'bookC' ? c.woodShade : c.light, o: 0.45 }]),
+    { d: curve([[168, -386], [186, -386], [190, -376], [186, -362], [180, -356], [174, -356], [168, -362], [164, -376]], true, 0.8), fill: c.mugShade }, { d: oval(177, -386.4, 9, 2), fill: c.woodShade, o: 0.6 },
+    { d: 'M52 -356H420V-350.4H52Z', fill: c.wood }, { d: 'M52 -350.4H420V-348.4H52Z', fill: c.woodShade },
   ];
-  const steam: Grad[] = [{ id: 'talkSteam', from: [0, -84], to: [0, -138], stops: [[0, '#FFFFFF', 0.35], [0.4, '#FFFFFF', 1], [1, '#FFFFFF', 0]] }];
+  const grads: Record<string, Grad> = Object.fromEntries(([
+    { id: 'talkHair', from: [-62, -372], to: [70, -290], stops: [[0, blend(c.hair, c.hairLight, 0.45), 1], [0.5, c.hair, 1], [1, c.hairShade, 1]] },
+    { id: 'talkTurn', from: [-14, -266], to: [66, -250], stops: [[0, c.skinDeep, 0], [0.45, c.skinDeep, 0.12], [1, c.skinDeep, 0.62]] },
+    { id: 'talkArm', from: [0, -52], to: [0, 8], stops: [[0, blend(c.skin, c.skinLight, 0.5), 1], [0.4, c.skin, 1], [1, c.skinShade, 1]] },
+    { id: 'talkCloth', from: [-206, -60], to: [206, 20], stops: [[0, blend(c.shirt, c.shirtLight, 0.6), 1], [0.35, c.shirt, 1], [0.62, c.shirt, 1], [1, c.shirtShade, 1]] },
+    { id: 'talkMug', from: [-93, 0], to: [-37, 0], stops: [[0, blend(c.mug, c.mugShade, 0.3), 1], [0.3, c.mug, 1], [1, c.mugShade, 1]] },
+    { id: 'talkSun', from: [60, -540], to: [260, -210], stops: [[0, c.light, 1], [1, c.light, 0.5]] },
+    { id: 'talkPane', from: [0, -600], to: [0, -190], stops: [[0, c.window, 1], [1, c.windowDeep, 1]] },
+    { id: 'talkFar', from: [0, -280], to: [0, -190], stops: [[0, c.far, 0.35], [1, c.far, 0.6]] },
+    { id: 'talkVase', from: [-211, 0], to: [-181, 0], stops: [[0, blend(c.vase, c.light, 0.2), 1], [0.5, c.vase, 1], [1, c.vaseShade, 1]] },
+    { id: 'talkSteam', from: [0, -84], to: [0, -138], stops: [[0, '#FFFFFF', 0.35], [0.4, '#FFFFFF', 1], [1, '#FFFFFF', 0]] },
+    ...TONES.map((tone): Grad => ({ id: `talkSoft-${tone}`, from: [0, 0], to: [0, 0], soft: true, stops: [[0, c[tone], 1], [0.35, c[tone], 0.7], [0.7, c[tone], 0.22], [1, c[tone], 0]] })),
+  ] satisfies Grad[]).map((g) => [g.id, g]));
+  /** A layer carries only the gradients its shapes use. */
+  const layer = (box: Layer['box'], shapes: readonly Shape[]): Layer => ({
+    box, shapes, clips: [...new Set(shapes.flatMap((s) => s.clip ?? []))].map((id) => ({ id, d: clips[id] })),
+    grads: [...new Set(shapes.flatMap((s) => /^url\(#(.+)\)$/.exec(s.fill ?? '')?.[1] ?? []))].map((id) => grads[id]),
+  });
   const layers = {
-    room: { box: [-380, -660, 820, 640], shapes: room, grads: [
-      { id: 'talkPane', from: [0, -560], to: [0, -186], stops: [[0, c.window, 1], [1, c.windowDeep, 1]] },
-      { id: 'talkBeam', from: [-120, -400], to: [380, -250], stops: [[0, c.light, 0.6], [1, c.light, 0]] },
-    ] },
-    leaves: { box: [90, -520, 260, 290], shapes: leaves },
-    steamA: { box: [-90, -145, 60, 80], shapes: [{ d: stroke([[-70, -82], [-78, -97], [-66, -114], [-73, -138]], 9, 0.15, 0), fill: 'url(#talkSteam)' }], grads: steam },
-    steamB: { box: [-90, -145, 60, 80], shapes: [{ d: stroke([[-56, -82], [-50, -93], [-57, -104], [-52, -117]], 6.5, 0.15, 0), fill: 'url(#talkSteam)' }], grads: steam },
-    shelf: { box: [50, -430, 380, 110], shapes: shelf },
-    torso: { box: [-250, -230, 500, 330], shapes: torso },
-    hairBack: { box: headBox, shapes: hair.back },
-    jaw: { box: [-70, -230, 140, 90], shapes: [{ d: curve(FACE.map(([x, y]): Pt => [x * 0.96, Math.max(y, -228)])), fill: c.skin }] },
-    head: { box: headBox, shapes: head },
-    eyeball: { box: faceBox, shapes: ([-1, 1] as const).map((s): Shape => ({ d: oval(s * EYE_X, EYE_Y + 0.5, 21, 12), fill: c.white })) },
-    iris: { box: faceBox, shapes: ([-1, 1] as const).flatMap((s): Shape[] => [{ d: oval(s * EYE_X, EYE_Y - 0.6, 9, 9.2), fill: c.iris }, { d: oval(s * EYE_X, EYE_Y - 0.6, 4.8, 4.9), fill: c.pupil }, { d: oval(s * EYE_X - 3.2, EYE_Y - 4, 2.7, 2.7), fill: c.white }]) },
-    browLeft: { box: faceBox, shapes: [{ d: curve(flip(brow)), fill: c.brow }, ...hairs.map((h): Shape => ({ d: stroke(flip(h), 1.7), fill: c.hairShade, o: 0.75 }))] },
-    browRight: { box: faceBox, shapes: [{ d: curve(brow), fill: c.brow }, ...hairs.map((h): Shape => ({ d: stroke(h, 1.7), fill: c.hairShade, o: 0.5 }))] },
-    nose: { box: faceBox, shapes: nose },
-    hairFront: { box: headBox, shapes: hair.front },
-    table: { box: [-760, -4, 1520, 64], shapes: table },
-    lower: { box: [-160, 30, 320, 410], shapes: lower },
-    contactLeft: { box: [-250, -10, 270, 50], shapes: [contact(-1)] }, contactRight: { box: [-10, -10, 260, 50], shapes: [contact(1)] },
-    armLeft: { box: [-250, -90, 270, 130], shapes: armLeft }, mug: { box: [-100, -84, 100, 100], shapes: mug }, grip: { box: [-130, -70, 100, 90], shapes: grip },
-    armRight: { box: [-10, -90, 260, 130], shapes: armRight },
-    forearm: { box: [140, -200, 100, 230], shapes: forearm },
-    hand: { box: [115, -325, 120, 175], shapes: hand },
+    room: layer([-380, -660, 820, 640], room),
+    leaves: layer([90, -540, 290, 320], leaves),
+    steamA: layer([-90, -145, 60, 80], [{ d: stroke([[-70, -82], [-76, -97], [-67, -114], [-73, -138]], 6, 0.15, 0), fill: 'url(#talkSteam)' }]),
+    steamB: layer([-90, -145, 60, 80], [{ d: stroke([[-56, -82], [-51, -93], [-57, -106], [-52, -122]], 4.4, 0.15, 0), fill: 'url(#talkSteam)' }]),
+    shelf: layer([50, -430, 380, 110], shelf),
+    torso: layer([-250, -230, 500, 330], torso),
+    hairBack: layer(headBox, hair.back),
+    jaw: layer([-70, -245, 140, 90], [{ d: curve(FACE.map(([x, y]): Pt => [x * 0.96, Math.max(y, -240)])), fill: c.skin }]),
+    head: layer(headBox, head), headShade: layer(headBox, headShade), faceShade: layer(faceBox, faceShade),
+    eyeball: layer(faceBox, ([-1, 1] as const).flatMap((s): Shape[] => [{ d: oval(s * EYE_X, EYE_Y + 0.4, 14.6, 7), fill: c.white }, soft(s * EYE_X, EYE_Y - 5.4, 16, 5.4, 'skinDeep', 0.55)])),
+    iris: layer(faceBox, ([-1, 1] as const).flatMap((s): Shape[] => [{ d: oval(s * EYE_X, EYE_Y - 0.2, 5.5, 5.6), fill: c.iris }, { d: oval(s * EYE_X, EYE_Y - 0.2, 2.7, 2.7), fill: c.pupil }, { d: oval(s * EYE_X - 1.8, EYE_Y - 2, 1.1, 1.1), fill: c.white, o: 0.8 }])),
+    browLeft: layer(faceBox, [{ d: curve(flip(brow)), fill: c.brow, o: 0.82 }, { d: stroke([[-19, -292.4], [-31, -295.4], [-43, -293]], 1.1), fill: c.hair, o: 0.4 }]),
+    browRight: layer(faceBox, [{ d: curve(brow), fill: c.brow, o: 0.86 }, { d: stroke([[19, -292.4], [31, -295.4], [43, -293]], 1.1), fill: c.hair, o: 0.28 }]),
+    nose: layer(faceBox, nose),
+    hairFront: layer(headBox, hair.front),
+    table: layer([-760, -4, 1520, 64], table),
+    armLeft: layer([-250, -90, 270, 130], armLeft),
+    armRight: layer([-20, -90, 270, 130], armRight),
   } satisfies Record<string, Layer>;
   return {
     layers: layers as Record<keyof typeof layers, Layer>,
-    eyes: EYES.map((e): Layer => ({ box: faceBox, shapes: eyes(e, c) })),
-    mouths: MOUTHS.map((k): Layer => ({ box: faceBox, shapes: mouth(k, c) })),
+    eyes: EYES.map((e): Layer => layer(faceBox, eyes(e, c))),
+    mouths: MOUTHS.map((k): Layer => layer(faceBox, mouth(k, c))),
   };
 }
 export type CoachArt = ReturnType<typeof build>;
@@ -420,43 +419,38 @@ export function coachArt(look: Look): CoachArt { return (made[look] ??= build(lo
 
 /* ---------------- how the coach looks in each mood ---------------- */
 
-/** A laugh passes over the delighted face for a moment, then settles into the smile in its pose. */
-export const LAUGH = { eye: 'happy', mouth: 'grin', ms: 620 } as const satisfies { eye: Eye; mouth: Mouth; ms: number };
+/** Good news parts the lips once, briefly; the quiet smile in the pose stays. */
+export const GLAD = { mouth: 'open', ms: 520 } as const satisfies { mouth: Mouth; ms: number };
 /** Brow and head offsets are world units and degrees; `gx`/`gy` add to where the eyes point. */
 export type Pose = Readonly<{ eye: Eye; mouth: Mouth; browL: number; browLTurn: number; browR: number; browRTurn: number; tilt: number; lean: number; gx: number; gy: number }>;
 export const POSES = {
-  warm: { eye: 'soft', mouth: 'smile', browL: 0, browLTurn: 0, browR: 0, browRTurn: 0, tilt: -1.5, lean: 0, gx: 0, gy: 0 },
-  listening: { eye: 'open', mouth: 'keen', browL: -5, browLTurn: 0, browR: -5, browRTurn: 0, tilt: 5, lean: 7, gx: 0, gy: 0 },
-  thinking: { eye: 'open', mouth: 'aside', browL: 1, browLTurn: 4, browR: -7, browRTurn: 3, tilt: -4, lean: -2, gx: 0.8, gy: -0.75 },
-  delighted: { eye: 'soft', mouth: 'beam', browL: -4, browLTurn: -1, browR: -4, browRTurn: 1, tilt: 2, lean: 2, gx: 0, gy: 0 },
-  caring: { eye: 'soft', mouth: 'soft', browL: -2, browLTurn: -9, browR: -2, browRTurn: 9, tilt: 6, lean: 5, gx: 0, gy: 0 },
-  settled: { eye: 'soft', mouth: 'soft', browL: 1, browLTurn: 0, browR: 1, browRTurn: 0, tilt: 0, lean: 0, gx: 0, gy: 0 },
+  warm: { eye: 'soft', mouth: 'smile', browL: 0, browLTurn: 0, browR: 0, browRTurn: 0, tilt: -1, lean: 0, gx: 0, gy: 0 },
+  listening: { eye: 'open', mouth: 'keen', browL: -1.6, browLTurn: 0, browR: -1.6, browRTurn: 0, tilt: 3, lean: 5, gx: 0, gy: 0 },
+  thinking: { eye: 'open', mouth: 'aside', browL: 0.6, browLTurn: 2, browR: -2, browRTurn: 1.5, tilt: -2.6, lean: -1, gx: 0.7, gy: -0.5 },
+  delighted: { eye: 'creased', mouth: 'pleased', browL: -1.2, browLTurn: -1, browR: -1.2, browRTurn: 1, tilt: 1.2, lean: 2, gx: 0, gy: 0 },
+  caring: { eye: 'soft', mouth: 'soft', browL: -0.8, browLTurn: -5, browR: -0.8, browRTurn: 5, tilt: 3.4, lean: 4, gx: 0, gy: 0 },
+  settled: { eye: 'soft', mouth: 'soft', browL: 0.4, browLTurn: 0, browR: 0.4, browRTurn: 0, tilt: 0, lean: 0, gx: 0, gy: 0 },
 } as const satisfies Record<string, Pose>;
 
 /* ---------------- camera ---------------- */
 
+/** Top of the coach's hair, sitting level. */
+export const CROWN = 386;
 /**
  * How the shot is framed for a table edge at `horizon`: scale, how far the coach sits up, and the sideways offset.
- * `hello` 1 makes room for the raised hand: the coach sits further left, so hand, face and top-right control stay apart.
+ * The whole head always shows. In low shots it sits between the controls at the top left and the top right; as the
+ * shot gets taller it comes to the middle and stays below them.
  */
-export function framing(horizon: number, width: number, hello = 0): { scale: number; rise: number; x: number } {
+export function framing(horizon: number, width: number): { scale: number; rise: number; x: number } {
   'worklet';
-  const a = Math.max(0.36, Math.min(1.4, horizon / Math.max(1, width)));
-  const at = [0.43, 0.65, 1.07, 1.3];
-  const seen = [310, 354, 500, 552]; const up = [-50, -32, 40, 56]; // In the talk the coach sits a little right of centre, more so on narrow phones, to clear the controls at top left.
-  const right = 0.058 + Math.max(0, Math.min(1, (390 - width) / 70)) * 0.05; const side = [right, right, -0.02, -0.062];
-  let i = 0;
-  while (i < at.length - 2 && a > at[i + 1]) i += 1;
-  const u = Math.max(0, Math.min(1, (a - at[i]) / (at[i + 1] - at[i])));
-  const mix = (v: number[]) => v[i] + (v[i + 1] - v[i]) * u;
-  const scale = horizon / mix(seen);
-  return { scale, rise: mix(up), x: (mix(side) * (1 - hello) + mix([-0.105, -0.105, -0.075, -0.062]) * hello) * width };
+  const a = Math.max(0, Math.min(1, (horizon / Math.max(1, width) - 0.42) / 0.8));
+  const t = a * a * (3 - 2 * a);
+  const rise = -36 + 74 * a; const above = Math.max(9, horizon * 0.07) * (1 - t) + 88 * t;
+  return { scale: (horizon - above) / (CROWN + rise), rise, x: 43 * (1 - t) };
 }
 export const NECK: Pt = [0, -165];
-export const ELBOW: Pt = [190, -14];
-export const WRIST: Pt = [180, -172];
 /** Where the branch outside hangs from: its shadow turns about this point. */
-export const BRANCH: Pt = [320, -520];
+export const BRANCH: Pt = [340, -520];
 /** Top of what stands on the shelf, and how far below the top of the screen it must be for the shelf to show at all. */
 export const SHELF_TOP = 414; export const SHELF_CLEAR = 70;
 /** How much nearer the coach moves than the room when the camera travels. */
@@ -466,8 +460,6 @@ export const ROOM_DEPTH = 0.8;
 
 /** How far below the horizon the feet of someone standing on the rug belong, in points. */
 export const STAND_DROP = 26;
-/** The knuckles, where the fingers open from as they leave the mug; the foot of the mug; and where it waits on the window sill. */
-export const KNUCKLES: Pt = [-108, -20]; export const MUG_FOOT: Pt = [-64, 8.6]; export const SILL: Pt = [-139, -171]; export const SILL_MUG = 0.5;
 
 /** The floor as the table leaves: skirting board, warm light along the wall and a round rug. In points, from the horizon. */
 export function floorArt(look: Look, width: number): Layer {
@@ -481,46 +473,38 @@ export function floorArt(look: Look, width: number): Layer {
       { d: `M0 0H${width}V${90 - SKIRT}H0Z`, fill: p.table }, { d: `M0 0H${width}V44H0Z`, fill: 'url(#talkFloor)' },
       { d: `M0 ${-SKIRT}H${width}V0H0Z`, fill: c.frame }, { d: `M0 ${-SKIRT}H${width}V${1.6 - SKIRT}H0Z`, fill: c.light }, { d: `M0 ${4.4 - SKIRT}H${width}V${5.8 - SKIRT}H0Z`, fill: c.frameShade, o: 0.8 }, { d: `M0 -1H${width}V0.8H0Z`, fill: p.tableEdge, o: look === 'clear' ? 0.9 : 0.75 },
       { d: oval(mid, y + 3.4, rx * 1.01, ry * 1.02), fill: p.tableEdge, o: 0.45 },
-      ring(1, c.leaf), ring(0.955, c.leafLight), ring(0.8, c.frame, 0.9), ring(0.765, c.leafLight), ring(0.5, c.leaf, 0.22),
+      ring(1, c.leaf), ring(0.965, c.rug), ring(0.88, c.leaf, 0.7), ring(0.865, c.rug), ring(0.62, c.rugShade, 0.35),
     ],
   };
 }
 export const SKIRT = 15;
-/** How far the elbows lift before the hands leave the table, and how high the coach sits in the body once standing tall. */
-export const PLANTED = 66; export const TALL = 68;
 
 /**
- * Standing up, as shares of one clock from 0 (seated) to 1 (gone): fingers leave the mug, weight comes forward over the
- * hands, the hands push, the body rises and steps out to the side, and the table is left behind. Run back, the coach sits.
+ * Leaving the table, as shares of one clock from 0 (seated) to 1 (gone): the coach begins to rise, hands still on the
+ * table, and that picture dissolves into the same room with open floor. Run back, the coach is sitting down again.
  */
-export function standing(t: number): { grip: number; lean: number; up: number; tall: number; armL: number; armR: number; out: number; glance: number; floor: number; table: number; cup: number; sill: number } {
+export function leaving(t: number): { up: number; floor: number; coach: number; room: number } {
   'worklet';
   const part = (a: number, b: number) => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
-  const up = part(0.13, 0.84) * 280;
-  // Each hand stays where it is on the table while its elbow lifts; past `PLANTED` it leaves and the arm hangs.
-  const swing = (reach: number) => { const from = (Math.asin(Math.min(up, PLANTED) / reach) * 180) / Math.PI; return from + (84 - from) * Math.max(0, Math.min(1, (up - PLANTED) / 140)); };
-  const step = Math.max(0, Math.min(1, (t - 0.42) / 0.5));
-  return {
-    grip: part(0, 0.13), lean: part(0, 0.22) * (1 - part(0.28, 0.66)), up, tall: part(0.2, 0.6), armL: swing(90), armR: swing(118),
-    out: step ** 1.7, glance: part(0.16, 0.44), floor: part(0.3, 0.62), table: part(0.5, 1), cup: 1 - part(0.62, 0.84), sill: part(0.84, 1),
-  };
+  return { up: part(0, 0.9), floor: part(0, 0.36), coach: 1 - part(0.2, 0.74), room: part(0, 1) };
 }
 
 /* ---------------- timing ---------------- */
 
 export const coachMotion = {
-  pose: 300, eyes: 130, headDelay: 80, head: 460, lip: 55, blinkDown: 45, blinkHold: 85, blinkMin: 2300, blinkSpread: 3400,
-  nodDown: 150, nodUp: 170, nodSettle: 190, breath: 2400, breathLift: 1.8, breathSwell: 0.008,
-  waveIn: 380, waveWait: 260, waveHalf: 250, waveSwing: 12, waveArm: 4, armDown: 520, armFlat: -58, armShort: 0.7,
-  stand: 600, standClear: 240, standTurn: 3, leanDip: 15, leanNear: 0.035, gripOpen: 0.6, mugAside: 10, tableFall: 116,
-  steam: 4600, steamRise: 16, steamShow: 0.5, sway: 5200, swayTurn: 1.5, calm: 120,
+  pose: 420, eyes: 170, headDelay: 90, head: 640, lip: 60, blinkDown: 50, blinkHold: 90, blinkMin: 2800, blinkSpread: 3800,
+  nodDown: 240, nodUp: 420, nodDeep: 0.7, breath: 3000, breathLift: 1.5, breathSwell: 0.006,
+  /** The greeting: looking at the mug, then up at you, then a small nod. */
+  greetWait: 420, greetUp: 640,
+  leave: 460, leaveUp: 34,
+  steam: 5200, steamRise: 14, steamShow: 0.3, shoulders: 7, sway: 6400, swayTurn: 0.9, calm: 120,
 } as const;
 
 /** Mouth shapes for a line of `ms`: short irregular beats with a breath now and then, ending on the smile. */
 export function speech(ms: number, seed: number): { at: number[]; shape: number[] } {
   let r = (Math.abs(seed) % 2147483646) + 1;
   const next = () => { r = (r * 48271) % 2147483647; return r / 2147483647; };
-  const open: Mouth[] = ['ah', 'ee', 'oh', 'ee', 'ah', 'soft'];
+  const open: Mouth[] = ['ah', 'ee', 'oh', 'ee', 'mm', 'soft'];
   const at: number[] = []; const shape: number[] = [];
   let t = 40; let last = -1; let beats = 0;
   while (t < ms - 110) {
