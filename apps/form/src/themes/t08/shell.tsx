@@ -14,8 +14,8 @@ import { smooth, jitter } from './paths';
 import { c, layer, size, sp, time, type PaintName } from './tokens';
 
 export type ScreenProps = { app: FormApp };
-type Shell = { /** Room for the status bar and for what sits under the page. */ top: number; bottom: number; /** Scroll places by page name. */ places: Map<string, number> };
-export const ShellContext = createContext<Shell>({ top: 0, bottom: 0, places: new Map() });
+type Shell = { /** Room for the status bar and for what sits under the page. */ top: number; bottom: number; /** Scroll places by page name. */ places: Map<string, number>; /** Height of a page's own footer, so a message can sit above it. */ setFoot: (height: number) => void };
+export const ShellContext = createContext<Shell>({ top: 0, bottom: 0, places: new Map(), setFoot: () => undefined });
 export const useShell = () => useContext(ShellContext);
 
 /** Faint dots across the whole page. */
@@ -46,7 +46,8 @@ export type PageProps = {
 };
 /** Every screen's outermost part. */
 export function Page({ name, children, footer, scroll = true, padded = true, followEnd, style }: PageProps) {
-  const { top, bottom, places } = useShell();
+  const { top, bottom, places, setFoot } = useShell();
+  useEffect(() => () => setFoot(0), [setFoot]);
   const { reduceMotion } = useMotion();
   const view = useRef<ScrollView | null>(null);
   const place = useRef(places.get(name) ?? 0);
@@ -65,7 +66,7 @@ export function Page({ name, children, footer, scroll = true, padded = true, fol
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
       {body}
-      {footer ? <View style={[styles.footer, { paddingBottom: bottom }]}>{footer}</View> : null}
+      {footer ? <View onLayout={(event) => setFoot(event.nativeEvent.layout.height - bottom)} style={[styles.footer, { paddingBottom: bottom }]}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
 }
@@ -125,7 +126,9 @@ export function Settle({ id, children }: { id: string; children: ReactNode }) {
 
 /* ---------------- notice ---------------- */
 
-export function Notice({ app, bottom }: { app: FormApp; bottom: number }) {
+/** Above the tabs and any footer, or, in a workout, under its header: never over the button in use. */
+export function Notice({ app, place }: { app: FormApp; place: { top?: number; bottom?: number } }) {
+  const from = place.top === undefined ? 1 : -1;
   const { notice } = app.state;
   const { act } = app;
   const { reduceMotion } = useMotion();
@@ -140,9 +143,9 @@ export function Notice({ app, bottom }: { app: FormApp; bottom: number }) {
     const timer = setTimeout(() => act({ type: 'dismiss-notice' }), undo ? time.noticeUndo : time.notice);
     return () => clearTimeout(timer);
   }, [id, text, undo, act, reduceMotion, slid]);
-  const slip = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - slid.value) * 90 }, { rotate: `${(1 - slid.value) * 5}deg` }] }));
+  const slip = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - slid.value) * 90 * from }, { rotate: `${(1 - slid.value) * 5}deg` }] }));
   return (
-    <View pointerEvents="box-none" accessibilityLiveRegion="polite" style={[styles.notice, { bottom: bottom + sp[10] }]}>
+    <View pointerEvents="box-none" accessibilityLiveRegion="polite" style={[styles.notice, place]}>
       {notice ? (
         <Reanimated.View style={slip}>
           <PaperCard seed={notice.id + 3} tilt={-0.7} tone="sky" style={styles.slip}>

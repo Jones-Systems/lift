@@ -48,7 +48,9 @@ export function compare(entries: readonly HistoryEntry[], metric: Metric, range:
   const start = like[0].toUpperCase() + like.slice(1);
   if (range === 'lifetime') {
     const count = entries.filter((entry) => entry.kind === 'workout').length;
-    const first = dateOf(entries.reduce((min, entry) => Math.min(min, entry.day), 0));
+    // Snacks and some movements came later than the first workout, so each has its own beginning.
+    const matching = entries.filter((entry) => filter === 'all' || (filter === 'snacks' ? entry.kind === 'snack' : entry.items.some((item) => item.exerciseId === filter)));
+    const first = dateOf(matching.reduce((min, entry) => Math.min(min, entry.day), 0));
     return { thing, text: `${start}, and all of it since ${first.month} ${first.year}.${filter === 'all' ? ` ${counted(count, 'workout', true)} so far.` : ''}` };
   }
   // The same number of days, one stretch earlier, so an unfinished week is never set against a whole one.

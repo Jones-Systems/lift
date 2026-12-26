@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { useThemeText } from '../core/useFormApp';
 import { blot, c, layer, paint, PaperCard, PencilCircle, Reveal, size, sp, Tap, Txt, Underline, type PaintName } from './kit';
 
 export type Choice = {
@@ -17,6 +18,8 @@ export type Choice = {
 export function Sentence({ parts, tone = 'plum' }: { parts: readonly (string | Choice)[]; tone?: PaintName }) {
   const [open, setOpen] = useState<string | null>(null);
   const { width, height } = useWindowDimensions();
+  // At large text the heading size is capped, so a choice of two words keeps to one line.
+  const role = useThemeText().large ? 'heading' : 'lead';
   const close = () => setOpen(null);
   // On the web, Escape closes the slip and the keyboard goes back to the word it came from.
   useEffect(() => {
@@ -32,7 +35,7 @@ export function Sentence({ parts, tone = 'plum' }: { parts: readonly (string | C
       {choice ? <Pressable accessible={false} tabIndex={-1} aria-hidden onPress={close} style={[styles.behind, { width, height }]} /> : null}
       <View style={styles.words}>
         {parts.map((part) => {
-          if (typeof part === 'string') return <Txt key={part} role="lead">{part}</Txt>;
+          if (typeof part === 'string') return <Txt key={part} role={role}>{part}</Txt>;
           const picked = part.options.find((option) => option.id === part.value) ?? part.options[0];
           const word = picked.word ?? picked.label;
           const here = open === part.key;
@@ -40,7 +43,7 @@ export function Sentence({ parts, tone = 'plum' }: { parts: readonly (string | C
             <Tap key={part.key} accessibilityLabel={`${part.title}: ${word}`} accessibilityHint="Opens the choices" accessibilityState={{ expanded: here }}
               onPress={() => setOpen(here ? null : part.key)} style={styles.word}>
               <Underline key={word} color={paint[tone].deep} seed={part.key.length + word.length} width={2.4} double={here} style={styles.inked}>
-                <Txt role="lead" color={paint[tone].deep}>{word}</Txt>
+                <Txt role={role} color={paint[tone].deep}>{word}</Txt>
               </Underline>
               <Svg width={11} height={10} viewBox="0 0 12 10"><Path d={here ? 'M1.5 7.6C3.4 5.8 4.8 4 6 2C7.4 4 8.8 5.8 10.6 7.4' : 'M1.5 2.4C3.4 4.2 4.8 6 6 8C7.4 6 8.8 4.2 10.6 2.6'} fill="none" stroke={paint[tone].deep} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /></Svg>
             </Tap>

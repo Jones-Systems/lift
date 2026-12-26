@@ -18,9 +18,10 @@ const PAST_NUMBER = 104;
 
 export function MovementStrokes({ list, metric, chosen, onChoose }: { list: readonly Movement[]; metric: Metric; chosen: string; onChoose: (id: ExerciseId) => void }) {
   const [box, measure] = useBox();
+  const { large } = useThemeText();
   const most = list[0]?.value ?? 1;
   return (
-    <View onLayout={measure} style={styles.list}>
+    <View onLayout={measure} style={[styles.list, large ? styles.apart : null]}>
       {box.w ? list.map((one, i) => <Pulled key={one.id} one={one} index={i} metric={metric} here={chosen === one.id} length={Math.max(sp[52], (box.w - FIGURE - sp[6]) * (one.value / most))} onPress={() => onChoose(one.id)} />) : null}
     </View>
   );
@@ -78,8 +79,10 @@ function Pull({ w, seed, tone }: { w: number; seed: number; tone: PaintName }) {
 
 const styles = StyleSheet.create({
   list: { gap: sp[6] },
+  /** Wrapped names need more air, so each one clearly belongs to the stroke below it. */
+  apart: { gap: sp[24] },
   row: { justifyContent: 'flex-end', minHeight: sp[64] },
-  above: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: sp[10], paddingLeft: sp[2] },
+  above: { zIndex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: sp[10], paddingLeft: sp[2] },
   name: { alignSelf: 'flex-start', flexShrink: 1 },
   track: { justifyContent: 'flex-end' },
   clip: { overflow: 'hidden', position: 'absolute', left: 0, bottom: 0 },

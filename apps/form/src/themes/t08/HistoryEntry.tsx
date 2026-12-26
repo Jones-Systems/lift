@@ -9,6 +9,11 @@ import { useThemeText } from '../core/useFormApp';
 import { areaColor, areaPaint, blot, c, Doodle, jitter, paint, PaperCard, Reveal, Sketch, smooth, sp, Stamp, Tap, Txt, Underline, useGrow, type DoodleName, type PaintName } from './kit';
 
 const WEATHER: Readonly<Record<Feeling, { icon: DoodleName; tint: PaintName }>> = { light: { icon: 'cloud', tint: 'sky' }, good: { icon: 'sun', tint: 'honey' }, tough: { icon: 'rain', tint: 'sky' } };
+/** `2 sets of 8 × 6 kg each`, or every set in turn when they differ. */
+function setsText(id: ExerciseId, sets: HistoryEntry['items'][number]['sets']): string {
+  const texts = sets.map((set) => setText(id, set));
+  return texts.length > 1 && new Set(texts).size === 1 ? `${texts.length} sets of ${texts[0]}` : texts.join(', ');
+}
 const minutesText = (minutes: number) => `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 
 export function WorkoutLine({ entry, open, fresh, only, onToggle }: {
@@ -35,7 +40,7 @@ export function WorkoutLine({ entry, open, fresh, only, onToggle }: {
             <Txt role="small" color={c.inkSoft}>{line}</Txt>
             <Strokes entry={entry} only={only} />
           </View>
-          {found ? <Txt role="smallStrong" color={areaColor(found.exerciseId).deep}>{found.sets.map((set) => setText(found.exerciseId, set)).join(', ')}</Txt> : null}
+          {found ? <Txt role="smallStrong" color={areaColor(found.exerciseId).deep}>{setsText(found.exerciseId, found.sets)}</Txt> : null}
           {fresh ? <Txt role="handSmall" color={paint.honey.deep}>Just written</Txt> : null}
         </View>
         {weather ? <Stamp on fresh={fresh} tilt={0} ring={paint.honey.mid} delay={220} style={styles.weather}><Doodle name={weather.icon} size={(fresh ? 40 : 30) * grow} weight={0.85} tint={weather.tint} /></Stamp> : null}

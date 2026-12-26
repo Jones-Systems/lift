@@ -21,8 +21,9 @@ export default function TrainingJournal(props: VariantProps) {
   const [tabs, setTabs] = useState<number>(size.nav);
   // A workout under way has the whole page to itself; its own back button returns to the notebook.
   const alone = state.tab === 'workout' && state.session !== null;
+  const [foot, setFoot] = useState(0);
   const bottom = alone ? chrome.bottom : tabs;
-  const shell = useMemo(() => ({ top: chrome.top, bottom, places }), [chrome.top, bottom, places]);
+  const shell = useMemo(() => ({ top: chrome.top, bottom, places, setFoot }), [chrome.top, bottom, places]);
   const name = state.tab === 'progress' && state.launch === 'history' ? 'history' : state.tab;
   const Screen = name === 'history' ? History : { today: Today, plan: Plan, workout: Workout, coach: Coach, progress: Progress }[state.tab];
   const saved = state.freshEntryId;
@@ -36,7 +37,7 @@ export default function TrainingJournal(props: VariantProps) {
           <Settle id={name}><Screen app={app} /></Settle>
           <View pointerEvents="none" style={[styles.edge, { minHeight: chrome.top }]} />
           {alone ? null : <TabRow tab={state.tab} inset={chrome.bottom} live={state.session !== null && state.session.phase !== 'finished'} onLayout={setTabs} onChange={(to) => act({ type: 'tab', to })} />}
-          <Notice app={app} bottom={bottom} />
+          <Notice app={app} place={alone ? { top: chrome.top + sp[56] } : { bottom: bottom + foot + sp[10] }} />
           <SheetHost />
           <StatusBar chrome={chrome} />
         </View>

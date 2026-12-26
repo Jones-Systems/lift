@@ -214,8 +214,8 @@ export function barText(value: number): string {
 /** A friendly size for a weight, for the finish moment and lifetime totals. */
 export function weightLike(kg: number): string {
   const things: [number, string][] = [
-    [60000, 'a loaded passenger jet'], [12000, 'a city bus'], [5000, 'an elephant'], [2200, 'a delivery van'], [1200, 'a small car'], [700, 'a dairy cow'],
-    [450, 'a grand piano'], [250, 'an upright piano'], [120, 'a giant panda'], [60, 'a big dog'], [0, 'a full suitcase'],
+    [60000, 'a loaded passenger jet'], [12000, 'a city bus'], [7000, 'three delivery vans'], [4400, 'two delivery vans'], [2200, 'a delivery van'], [1200, 'a small car'],
+    [850, 'two grand pianos'], [450, 'a grand piano'], [200, 'an upright piano'], [100, 'a full-size fridge'], [60, 'a washing machine'], [0, 'a full suitcase'],
   ];
   return (things.find(([from]) => kg >= from) ?? things[things.length - 1])[1];
 }
