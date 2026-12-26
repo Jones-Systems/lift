@@ -1,0 +1,36 @@
+import { StyleSheet } from 'react-native';
+import { c, sp } from './tokens';
+
+export const pause = StyleSheet.create({
+  fill: { flex: 1 },
+  grow: { flexGrow: 1 },
+  page: { flex: 1, backgroundColor: '#FBEFDF' },
+  low: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  head: { flexDirection: 'row', alignItems: 'center', paddingLeft: sp.gutter, paddingRight: 10, paddingTop: 10, gap: 6 },
+  headWords: { flex: 1, gap: 4 },
+  plate: { alignItems: 'center', justifyContent: 'center' },
+  coach: { paddingHorizontal: sp.gutter, paddingTop: sp.s, gap: 9 },
+  openers: { gap: 8 },
+  opener: { minHeight: 50, borderRadius: 25, alignSelf: 'flex-start', paddingHorizontal: 20, justifyContent: 'center', backgroundColor: c.page },
+  openerSecond: { marginLeft: 22 },
+  openerPressed: { backgroundColor: c.butter },
+  box: { flexDirection: 'row', alignItems: 'flex-end', minHeight: 56, borderRadius: 28, backgroundColor: c.page, paddingLeft: 20, paddingRight: 4, paddingVertical: 4 },
+  input: { flex: 1, minHeight: 48, maxHeight: 110, paddingTop: 12, paddingBottom: 12, outlineStyle: 'solid', outlineWidth: 0 },
+  boxOn: { boxShadow: `0 0 0 2.5px ${c.leaf}` },
+  send: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: c.green },
+  sendOff: { backgroundColor: c.sage },
+  mine: { alignSelf: 'flex-end', maxWidth: '86%' },
+  reply: { paddingVertical: 18, paddingHorizontal: 22, gap: 12 },
+  others: { paddingHorizontal: sp.gutter, paddingTop: sp.xs },
+  other: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  otherWords: { flexShrink: 1 },
+  pressed: { opacity: 0.6 },
+  foot: { paddingHorizontal: sp.gutter, paddingTop: sp.s },
+  sheet: { paddingHorizontal: sp.gutter, gap: sp.m },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 104 },
+  choiceArt: { alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 12 },
+  choiceWords: { flex: 1, gap: 2 },
+  wait: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  dots: { flexDirection: 'row', width: 60, height: 26 },
+});
+export const pauseArt = { plate: 150, plateShort: 96, choice: 96, hill: 260, hillTone: '#F3DDC1', hillFar: '#F7E6CF' } as const;

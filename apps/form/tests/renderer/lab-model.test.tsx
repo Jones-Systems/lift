@@ -1,0 +1,173 @@
+import { describe, expect, test } from '@jest/globals';
+import { FULL_BODY, MOVEMENTS, replyFor, SNACKS, UPCOMING } from '../../src/variants/lab/data';
+import {
+  elapsedSeconds, initialState, isLogged, itemSummary, loggedCount, positions, reducer, restLeft, setCount, weightText, type Action, type State,
+} from '../../src/variants/lab/model';
+import { byMonth, HISTORY, series, totalsOf } from '../../src/variants/lab/progress';
+import { movementClips } from '../../src/features/shared/figure/exercises';
+
+const T = 1_800_000_000_000;
+const run = (state: State, ...actions: Action[]) => actions.reduce(reducer, state);
+const started = () => run(initialState('today', undefined, T), { type: 'start', now: T });
+const logAll = (state: State) => {
+  let s = state;
+  while (s.session && s.session.phase !== 'done') s = run(s, { type: 'rest-end' }, { type: 'log', now: T });
+  return s;
+};
+
+describe('starting', () => {
+  test('viewing Workout never starts one, from a tab or from an address', () => {
+    expect(run(initialState('today', undefined, T), { type: 'go', to: 'workout' }).session).toBeNull();
+    expect(initialState('workout', undefined, T).session).toBeNull();
+    expect(initialState('workout', 'nonsense', T).session).toBeNull();
+  });
+
+  test('starting twice keeps the workout already under way', () => {
+    const s = run(started(), { type: 'log', now: T });
+    expect(run(s, { type: 'start', now: T + 9000 }).session).toBe(s.session);
+  });
+});
+
+describe('a workout', () => {
+  test('a logged set moves to the next one and starts a rest; the rest running out records nothing', () => {
+    const s = run(started(), { type: 'log', now: T });
+    expect(s.session?.phase).toBe('rest');
+    expect(s.session?.at).toEqual({ item: 0, set: 1 });
+    expect(s.session?.beat).toBe(1);
+    expect(restLeft(s.session!, T)).toBe(60);
+    const after = run(s, { type: 'rest-end' });
+    expect(after.session?.phase).toBe('work');
+    expect(loggedCount(after.session!)).toBe(1);
+  });
+
+  test('a second tap while resting records nothing', () => {
+    const s = run(started(), { type: 'log', now: T });
+    expect(run(s, { type: 'log', now: T })).toBe(s);
+  });
+
+  test('people can step back and forth, and correcting a set keeps the count and starts no new rest', () => {
+    const s = run(started(), { type: 'log', now: T }, { type: 'browse', by: -1 });
+    expect(s.session?.phase).toBe('rest');
+    expect(isLogged(s.session!, s.session!.at)).toBe(true);
+    const fixed = run(s, { type: 'goto', at: { item: 0, set: 0 } }, { type: 'set-draft', draft: { reps: 7 } }, { type: 'log', now: T + 120_000 });
+    expect(fixed.session?.logged['0:0']).toEqual({ reps: 7, kg: 12 });
+    expect(loggedCount(fixed.session!)).toBe(1);
+    expect(fixed.session?.phase).toBe('work');
+    expect(run(started(), { type: 'browse', by: -1 }).session?.at).toEqual({ item: 0, set: 0 });
+  });
+
+  test('pausing stops the clock and the rest', () => {
+    const paused = run(started(), { type: 'log', now: T + 10_000 }, { type: 'pause', now: T + 20_000 });
+    expect(elapsedSeconds(paused.session!, T + 500_000)).toBe(20);
+    expect(restLeft(paused.session!, T + 500_000)).toBe(50);
+    const back = run(paused, { type: 'resume', now: T + 500_000 });
+    expect(elapsedSeconds(back.session!, T + 500_000)).toBe(20);
+    expect(restLeft(back.session!, T + 501_000)).toBe(49);
+  });
+
+  test('a skipped set is offered again before the workout is done', () => {
+    let s = run(started(), { type: 'goto', at: { item: 4, set: 0 } }, { type: 'log', now: T });
+    expect(s.session?.at).toEqual({ item: 0, set: 0 });
+    s = logAll(s);
+    expect(loggedCount(s.session!)).toBe(setCount(FULL_BODY.items));
+  });
+
+  test('finishing celebrates, saves one entry that opens in History, and adds up truthfully', () => {
+    const s = run(logAll(started()), { type: 'finish', now: T + 34 * 60_000 });
+    expect(s.session).toBeNull();
+    expect(s.finished).toMatchObject({ minutes: 34, sets: 11, title: 'Full-body strength' });
+    expect(s.finished?.kg).toBe(10 * 12 * 2 + 8 * 14 + (10 * 8 * 2 + 8 * 10) * 2 + 12 * 10 * 2 + 10 * 12 + 10 * 14 * 2);
+    expect(s.history).toHaveLength(HISTORY.length + 1);
+    const opened = run(s, { type: 'close-finish', to: 'history' });
+    expect(opened).toMatchObject({ screen: 'history', entry: s.finished?.id, finished: null });
+  });
+
+  test('finishing with nothing logged saves nothing', () => {
+    const s = run(started(), { type: 'finish', now: T });
+    expect(s).toMatchObject({ session: null, finished: null });
+    expect(s.history).toHaveLength(HISTORY.length);
+  });
+});
+
+describe('changing a workout', () => {
+  test('swap, sets and order change today’s plan and can be undone', () => {
+    const plan = initialState('plan', undefined, T);
+    const s = run(plan, { type: 'swap', item: 1, move: 'wallpush' });
+    expect(s.workout.items[1].move).toBe('wallpush');
+    expect(run(s, { type: 'undo-edit' }).workout).toEqual(plan.workout);
+    expect(run(plan, { type: 'edit-set', item: 0, set: 2, patch: { kg: 16 } }).workout.items[0].sets.map((x) => x.kg)).toEqual([12, 12, 16]);
+    expect(run(plan, { type: 'move-item', item: 0, by: 1 }).workout.items[0].move).toBe('press');
+    expect(run(plan, { type: 'move-item', item: 0, by: -1 })).toBe(plan);
+  });
+
+  test('a recorded set is never changed by an edit, a lighter day or a shorter one', () => {
+    const s = run(started(), { type: 'log', now: T }, { type: 'offer', id: 'lighter', now: T }, { type: 'offer', id: 'shorten', now: T });
+    expect(s.session?.logged['0:0']).toEqual({ reps: 10, kg: 12 });
+    expect(s.session?.items[0].sets[0].kg).toBe(12);
+    expect(s.session?.items[0].sets[1].kg).toBeLessThan(12);
+    expect(s.session?.items).toHaveLength(3);
+    expect(run(s, { type: 'swap', item: 0, move: 'bridge' })).toBe(s);
+  });
+
+  test('shortening keeps every movement already begun, and can finish the workout', () => {
+    const skipped = run(started(), { type: 'goto', at: { item: 4, set: 0 } }, { type: 'log', now: T }, { type: 'offer', id: 'shorten', now: T });
+    expect(skipped.session?.items).toHaveLength(5);
+    let s = started();
+    for (let i = 0; i < 9; i += 1) s = run(s, { type: 'rest-end' }, { type: 'log', now: T });
+    s = run(s, { type: 'offer', id: 'shorten', now: T });
+    expect(s.session).toMatchObject({ phase: 'done', rest: null });
+    expect(run(s, { type: 'add-set', item: 0 }).session?.phase).toBe('work');
+  });
+});
+
+describe('words', () => {
+  test('no weight is always said as bodyweight', () => {
+    expect(weightText('calf', 0)).toBe('Bodyweight');
+    expect(weightText('press', 8)).toBe('8 kg each');
+    expect(itemSummary(FULL_BODY.items[4]).weight).toBe('Bodyweight');
+    expect(itemSummary(FULL_BODY.items[0])).toEqual({ sets: '3 sets', reps: '8–10 reps', weight: '12–14 kg' });
+  });
+
+  test('every movement the app can show has a clip that really shows it', () => {
+    for (const m of Object.values(MOVEMENTS)) {
+      expect(movementClips[m.clip]).toBeDefined();
+      for (const other of m.swaps) expect(MOVEMENTS[other]).toBeDefined();
+    }
+    for (const { workout } of UPCOMING) expect(positions(workout.items).length).toBeGreaterThan(0);
+  });
+
+  test('the coach answers worrying words with care first', () => {
+    expect(replyFor('My chest feels tight').text).toMatch(/get medical help now/);
+    expect(replyFor('I’m not feeling well').offer?.id).toBe('breather');
+    expect(replyFor('This isn’t working for me').offer?.id).toBe('swap');
+    expect(replyFor('purple').offer).toBeDefined();
+  });
+});
+
+describe('progress', () => {
+  test('charts add up to the entries behind them', () => {
+    const all = totalsOf(HISTORY);
+    expect(series(HISTORY, 'life', 'kg', 'All').at(-1)?.value).toBe(all.kg);
+    expect(series(HISTORY, 'life', 'min', 'All').at(-1)).toMatchObject({ value: all.minutes, snack: all.snackMinutes });
+    const life = series(HISTORY, 'life', 'kg', 'All').map((p) => p.value);
+    expect([...life].sort((a, b) => a - b)).toEqual(life);
+    const weeks = series(HISTORY, 'week', 'kg', 'All');
+    expect(weeks).toHaveLength(8);
+    expect(weeks.at(-1)).toMatchObject({ current: true, long: 'This week, so far' });
+    const byArea = (['Legs', 'Push', 'Pull', 'Core'] as const).reduce((n, area) => n + (series(HISTORY, 'week', 'kg', area).at(-1)?.value ?? 0), 0);
+    expect(byArea).toBe(weeks.at(-1)?.value);
+  });
+
+  test('a snack adds minutes and never weight', () => {
+    const before = initialState('today', undefined, T);
+    const s = run(before, { type: 'snack', id: SNACKS[0].id });
+    expect(totalsOf(s.history).minutes - totalsOf(before.history).minutes).toBe(SNACKS[0].minutes);
+    expect(totalsOf(s.history).kg).toBe(totalsOf(before.history).kg);
+  });
+
+  test('History groups by month, newest first, and loses nothing', () => {
+    const months = byMonth(HISTORY);
+    expect(months[0].month).toBe('October 2026');
+    expect(months.reduce((n, m) => n + m.entries.length, 0)).toBe(HISTORY.length);
+  });
+});

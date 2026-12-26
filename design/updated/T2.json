@@ -1,0 +1,73 @@
+{
+  "code": "T2",
+  "title": "Performance Lab",
+  "state": "draft",
+  "summary": "A warm studio at night where the figure leaves a trail of light and every set you log lights another piece of the ring.",
+  "changes": [
+    "Every screen is rebuilt around one round instrument, with new type, softer colour and light that follows what you do.",
+    "Opening Workout names the workout and lists what is in it. Nothing starts until you press Start.",
+    "While you train, the figure moves inside a ring of your sets, with its cue, a timer and large round controls in view.",
+    "Rest is a pool of light whose pulse slows down with you, and finishing closes the ring and celebrates.",
+    "Plan items open to show the figure, the steps, every set and swaps, and Edit workout edits the workout itself.",
+    "Progress has bars you can slide across by week, month and lifetime, with filters and snack minutes, and past workouts have their own History screen."
+  ],
+  "build": "cd apps/form && npm ci && npm run web  (Node 24; writes the static site to apps/form/dist, served from any folder)",
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&direction=a&screen=today&theme=02"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&direction=a&screen=plan&theme=02"
+    },
+    {
+      "title": "Plan, a movement open",
+      "path": "?gallery=1&direction=a&screen=plan&state=open&theme=02"
+    },
+    {
+      "title": "Edit workout",
+      "path": "?gallery=1&direction=a&screen=plan&state=edit&theme=02"
+    },
+    {
+      "title": "Workout, before you start",
+      "path": "?gallery=1&direction=a&screen=workout&theme=02"
+    },
+    {
+      "title": "In a workout",
+      "path": "?gallery=1&direction=a&screen=workout&state=active&theme=02"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&direction=a&screen=workout&state=resting&theme=02"
+    },
+    {
+      "title": "Paused, with help",
+      "path": "?gallery=1&direction=a&screen=workout&state=paused&theme=02"
+    },
+    {
+      "title": "Finish",
+      "path": "?gallery=1&direction=a&screen=workout&state=finish&theme=02"
+    },
+    {
+      "title": "Today, during a workout",
+      "path": "?gallery=1&direction=a&screen=today&state=active&theme=02"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&direction=a&screen=progress&theme=02"
+    },
+    {
+      "title": "History",
+      "path": "?gallery=1&direction=a&screen=progress&state=history&theme=02"
+    },
+    {
+      "title": "A past workout",
+      "path": "?gallery=1&direction=a&screen=progress&state=entry&theme=02"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&direction=a&screen=coach&theme=02"
+    }
+  ]
+}

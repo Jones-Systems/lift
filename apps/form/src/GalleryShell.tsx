@@ -8,6 +8,7 @@ import VariantA from './variants/a';
 import { TextScaleOverride } from './variants/a/theme';
 import VariantB from './variants/b';
 import VariantC from './variants/c';
+import { themeApp } from './variants/lab/themeApp';
 
 const VARIANTS: Record<DirectionId, ComponentType<VariantProps>> = { a: VariantA, b: VariantB, c: VariantC };
 const DIRECTIONS: readonly DirectionId[] = ['a', 'b', 'c'];
@@ -155,7 +156,8 @@ function GalleryShellContent() {
   if (!route) return <View style={styles.fill} />;
   if (route.page !== undefined) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
   if (!route.direction) return <Hub onOpen={open} />;
-  const Variant = VARIANTS[route.direction];
+  // Quiet Editorial and Performance Lab are whole designs of their own; every other theme restyles Open Mat.
+  const Variant = (route.direction === 'a' && !route.showcase ? themeApp() : null) ?? VARIANTS[route.direction];
   const scale = webTextScale();
   const screen = (
     <Variant
