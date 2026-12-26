@@ -71,7 +71,7 @@ test('Expo can load the sibling store policy and still resolve an internal Relea
   const fixture = path.join(scratch(t), 'apps/form');
   for (const file of ['app.json', 'app.config.ts', 'package.json', 'scripts/ship-config.cjs',
     'modules/form-google-sign-in/app.plugin.js', 'modules/form-facebook-sign-in/app.plugin.js',
-    'modules/form-facebook-sign-in/package.json', 'plugins/withLocalNotificationsOnly.js']) {
+    'modules/form-facebook-sign-in/package.json', 'plugins/withLocalNotificationsOnly.js', 'plugins/withIOSWebRTC.js']) {
     mkdirSync(path.dirname(path.join(fixture, file)), { recursive: true });
     copyFileSync(path.join(app, file), path.join(fixture, file));
   }

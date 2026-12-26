@@ -7,27 +7,46 @@ before connecting. Keep the safety text visible until the person dismisses it.
 After local speech completes they can explicitly resume with a new question.
 Destroy the host on navigation or account change. No screen is installed.
 
-## Native qualification still required
+Live needs [Expo's default streaming fetch](https://docs.expo.dev/versions/v57.0.0/sdk/expo/#expofetch-api) for bounded replies. Leave `EXPO_PUBLIC_USE_RN_FETCH` unset.
 
-The candidate is [react-native-webrtc 155.0.2](https://github.com/react-native-webrtc/react-native-webrtc/releases/tag/155.0.2)
-(MIT, maintained, unified plan, iOS and Android). The
-[Expo plugin matrix](https://github.com/expo/config-plugins/tree/main/packages/react-native-webrtc)
-stops at SDK 56 with WebRTC 124.0.7. A broad peer range does not prove support
-for this app's Expo 57, React Native 0.86.3 and New Architecture. No native
-dependency or permission changes ship here.
+## iOS binding (disabled)
 
-On both platforms verify native builds, microphone permission, route changes,
-speaker and Bluetooth playback, physical interruptions and lock/background.
-Bind the native peer factory and lease to the same audio session. Guarantee
-synchronous local silence including queued samples, microphone disablement,
-remote speech activity independent of mic noise, and interruption callbacks.
-The separate on-device speech channel must read the exact server text, report
-completion or failure, and survive WebRTC teardown. Measure whether old advice
-can leak on resume and whether model speech precedes a safety match.
+After microphone permission, pass the result of `createIOSLiveMedia()` from
+`ios-media.ts` as the live native driver only in an authorized iOS composition.
+It uses [react-native-webrtc 155.0.2](https://github.com/react-native-webrtc/react-native-webrtc/releases/tag/155.0.2)
+(MIT, unified plan) and the existing FormVoice lease and interruption observers.
+The [plugin table](https://github.com/expo/config-plugins/tree/main/packages/react-native-webrtc)
+stops at SDK 56 with 124.0.7. Test this pair on each Expo/RN upgrade.
+The plugin keeps existing iOS permissions. Android autolinking is excluded.
+There is no Android binding. No screen or background mode is added.
+
+The app silences remote tracks for interruption. For safety and lost control it
+also disables the microphone and shuts down WebRTC's audio unit. Route changes,
+backgrounding and calls invalidate the lease. Local speech uses an independent
+AVSpeechSynthesizer. A completion callback does not prove acoustic output.
+Check speaker and Bluetooth routes, physical calls, echo, stale samples on
+resume, noise, audio levels and warning audibility on a real phone before use.
+Review the existing dictation-only microphone explanation before activation.
+
+## Local simulator probe
+
+Build the API and install locked app dependencies. Extract the exact-head
+unsigned simulator artifact. From `apps/form`, run
+`node tests/live-loopback/bundle.mjs INPUT.app NEW.app`. Only a fresh copy
+of a simulator binary gets the separate JS entry and a different identifier.
+Install that copy on a disposable simulator and launch
+`org.example.form.voiceprobe`. Allow the test microphone prompt. Use a quiet
+test environment. The two local peers have no ICE servers. Do not use personal
+speech. The probe plays the shared fixed safety message aloud.
+
+Inspect `Documents/local-voice-probe.json` for bridgeless mode, two complete
+rounds of signaling, data and track checks, speech start and finish, lease
+release and the final `passed` marker. A partial receipt is inconclusive.
+No SDP, microphone samples or transcript are written. No runtime option
+loads the probe from the shipping entry point.
 
 See the [server guide](../../../../../services/api/live-voice.md) for the
 control protocol, remaining risks, real-key checks and shutdown sequence.
-
 
 ## Supervision
 

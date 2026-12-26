@@ -37,6 +37,7 @@
       "./modules/form-facebook-sign-in/app.plugin.js",
       "expo-notifications",
       "./plugins/withLocalNotificationsOnly",
+      "./plugins/withIOSWebRTC",
       [
         "expo-build-properties",
         {

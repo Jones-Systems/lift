@@ -25,6 +25,8 @@ public final class FormVoiceModule: Module, @unchecked Sendable {
   private var audioActive = false
   private var previousSettings: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
   private var observers: [NSObjectProtocol] = []
+  private let live = LiveAudio()
+  private lazy var safety = SafetySpeech()
 
   public func definition() -> ModuleDefinition {
     Name("FormVoice")
@@ -51,6 +53,16 @@ public final class FormVoiceModule: Module, @unchecked Sendable {
     AsyncFunction("openLease") { (id: String, fence: [String: Any]) in
       try self.openLease(id, fence: fence)
     }.runOnQueue(.main)
+    AsyncFunction("openLiveLease") { (id: String, fence: [String: Any]) in
+      try self.openLease(id, fence: fence)
+      self.live.open(id)
+    }.runOnQueue(.main)
+    Function("setLiveAudio") { (id: String, enabled: Bool) in
+      try self.live.set(id, enabled: enabled)
+    }
+    AsyncFunction("speakSafety") { (text: String, promise: Promise) in
+      self.safety.speak(text, promise: promise)
+    }.runOnQueue(.main)
     AsyncFunction("startCapture") { (id: String, limits: [String: Any]) in
       try self.startCapture(id, limits: VoiceCaptureLimits(limits))
     }.runOnQueue(.main)
@@ -75,6 +87,7 @@ public final class FormVoiceModule: Module, @unchecked Sendable {
     }.runOnQueue(.main)
     AsyncFunction("release") { (id: String) in
       guard try self.cleanupLease(id) else { return }
+      self.live.invalidate(id)
       self.invalidated = true
       self.stopCapture(discard: true)
       self.stopPlayback()
@@ -283,6 +296,7 @@ public final class FormVoiceModule: Module, @unchecked Sendable {
 
   private func invalidate(_ reason: String, emit: Bool = true) {
     guard let id = leaseID else { return }
+    live.invalidate(id)
     invalidated = true
     stopCapture(discard: true)
     stopPlayback()
