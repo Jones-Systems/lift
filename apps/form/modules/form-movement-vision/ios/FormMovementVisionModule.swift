@@ -12,7 +12,7 @@ public final class FormMovementVisionModule: Module {
     Name("FormMovementVision")
 
     Events("onAnalysisProgress", "onLiveFrameSummary", "onLiveRepCompleted", "onLiveSessionFinished",
-      "onLivePlateAnchored")
+      "onLivePlateAnchored", "onPreviewPose", "onPosePreviewEnded")
 
     OnCreate {
       let emit = self.makeEmitter()
@@ -29,6 +29,7 @@ public final class FormMovementVisionModule: Module {
         "videoPicker": true,
         "liveTracking": live.available,
         "liveUnavailableReason": live.available ? NSNull() : live.reason,
+        "posePreview": live.available,
         "simulator": LiveMovementEngine.isSimulator,
         "cameraPermission": LiveMovementEngine.cameraPermission(),
         "thermalState": LiveFrameGovernor.name(ProcessInfo.processInfo.thermalState),
@@ -78,6 +79,35 @@ public final class FormMovementVisionModule: Module {
     Function("disposeClip") { (clipId: String) -> Bool in
       MovementClipStore.validId(clipId) && self.clips.dispose(clipId: clipId)
     }
+
+    Function("newPosePreviewId") { UUID().uuidString.lowercased() }
+
+    AsyncFunction("startPosePreview") { (sessionId: String, options: [String: Any], promise: Promise) in
+      do {
+        guard UUID(uuidString: sessionId) != nil else {
+          throw MovementVisionFailure("invalid_argument", "The preview session ID is invalid.")
+        }
+        _ = try MovementArguments.exercise(options)
+        guard let view = options["requiredView"] as? String, ["side", "front", "oblique"].contains(view) else {
+          throw MovementVisionFailure("invalid_argument", "The requested camera view is invalid.")
+        }
+        guard MainActor.assumeIsolated({ UIApplication.shared.applicationState == .active }) else {
+          throw MovementVisionFailure("session_ended", "Camera preview requires an active app.")
+        }
+        self.live.startPosePreview(sessionId: sessionId, emit: self.makeEmitter()) { Self.settle(promise, $0) }
+      } catch {
+        promise.reject(Self.exception(error))
+      }
+    }.runOnQueue(.main)
+
+    // A wake event carries only the ID. Read the newest sample when JavaScript can receive it.
+    Function("takePosePreview") { (sessionId: String) -> [String: Any]? in
+      self.live.takePosePreview(sessionId: sessionId)
+    }
+
+    AsyncFunction("stopPosePreview") { (sessionId: String, promise: Promise) in
+      self.live.stopPosePreview(sessionId: sessionId) { promise.resolve(nil) }
+    }.runOnQueue(.main)
 
     AsyncFunction("startLiveSession") { (options: [String: Any], promise: Promise) in
       do {
