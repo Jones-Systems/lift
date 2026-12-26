@@ -389,7 +389,7 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
         request('/v1/promo-redemptions', second, 'POST', { code: 'ONE-ZERO' }, 'race-two'),
       ]); assert.deepEqual(race.map(x => x.status).sort(), [201, 422]);
       const capabilities = (await request('/v1/capabilities')).body;
-      for (const provider of ['google', 'apple', 'phone']) assert.equal(capabilities.authentication[provider].status, 'unconfigured');
+      for (const provider of ['google', 'apple', 'facebook', 'phone']) assert.equal(capabilities.authentication[provider].status, 'unconfigured');
       assert.equal((await request('/v1/purchases/apple/verify', first, 'POST', { transactionId: '10001', productId: 'form.plus.month', jwsRepresentation: 'opaque.payload.signature', idempotencyKey: 'storekit-delivery:10001' })).status, 501);
       assert.equal((await request('/v1/transcriptions', first, 'POST', {})).status, 501);
       assert.ok((await request('/v1/entitlements', first)).body.grants.every((grant: any) => grant.environment === 'zero_charge'));

@@ -1,3 +1,4 @@
+import { CUSTOM_EXERCISE_REF_ID } from '../custom-exercises/schemas.js';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { DomainError, notFound, revision } from '../errors.js';
@@ -186,7 +187,7 @@ export class ActivityService {
     if (ref.source === 'personal') {
       this.aggregate('activity_exercises', accountId, ref.id);
       if (!this.deps.db.prepare('SELECT 1 FROM activity_exercise_revisions WHERE account_id=? AND exercise_id=? AND revision=?').get(accountId, ref.id, ref.revision)) notFound();
-    } else if (!this.deps.db.prepare('SELECT 1 FROM exercises WHERE id=?').get(ref.id)) notFound();
+    } else if (ref.id === CUSTOM_EXERCISE_REF_ID || !this.deps.db.prepare('SELECT 1 FROM exercises WHERE id=?').get(ref.id)) notFound();
   }
   private resolveExercise(accountId: string, ref: s.ExerciseRef): s.ExerciseSnapshot {
     this.authorizeRef(accountId, ref);
@@ -209,7 +210,7 @@ export class ActivityService {
   }
   catalog(context: AccountContext) {
     return this.read(context, () => {
-      const global = (this.deps.db.prepare('SELECT id FROM exercises WHERE retired=0 ORDER BY id').all() as { id: string }[])
+      const global = (this.deps.db.prepare('SELECT id FROM exercises WHERE retired=0 AND id<>? ORDER BY id').all(CUSTOM_EXERCISE_REF_ID) as { id: string }[])
         .map(x => this.resolveExercise(context.accountId, { source: 'global', id: x.id }));
       const personal = (this.deps.db.prepare('SELECT id,revision FROM activity_exercises WHERE account_id=? AND retired=0 ORDER BY id')
         .all(context.accountId) as { id: string; revision: number }[]).map(x => this.resolveExercise(context.accountId, { source: 'personal', id: x.id, revision: x.revision }));
