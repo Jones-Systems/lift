@@ -3,7 +3,7 @@
    --l and --r say how far back its left and right crease sits (0 near, 1 far), and everything
    about the fold (outline, shade, the lean of the words) follows from those two numbers. */
 @property --deep{syntax:'<number>';inherits:true;initial-value:1}
-.g-strip{--rise:12px;--fall:20px;--tall:236px;margin-top:22px;font-size:16px}
+.g-strip{--lifted:translateY(-9px);--rise:12px;--fall:20px;--tall:236px;margin-top:22px;font-size:16px}
 .gs-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .g-strip svg{overflow:visible;max-width:none}
 .g-strip p{margin:0}
@@ -54,9 +54,16 @@
 .gs-face::before,.gs-face::after{content:"";position:absolute;inset:0}
 .gs-face::before{background:linear-gradient(90deg,rgb(255 255 255/.45),rgb(255 255 255/.05) 80%)}
 .gs-face::after{background:linear-gradient(90deg,var(--s),color-mix(in srgb,var(--s) 55%,var(--c)));opacity:calc(.42 + (var(--l) - var(--r))*.5 + var(--dim,0))}
-.gs-cast{position:absolute;left:0;right:0;transform-origin:0 50%;bottom:calc(var(--fall)*-1 + 2px);height:34px;background:linear-gradient(rgb(40 58 120/.26),rgb(40 58 120/0));clip-path:polygon(0 calc(12px - var(--l)*12px),100% calc(12px - var(--r)*12px),100% 100%,0 100%)}
+.gs-cast{position:absolute;left:-.3px;right:-.3px;transform-origin:0 50%;bottom:calc(var(--fall)*-1 + 2px);height:34px;background:linear-gradient(rgb(40 58 120/.26),rgb(40 58 120/0));clip-path:polygon(0 calc(12px - var(--l)*12px),100% calc(12px - var(--r)*12px),100% 100%,0 100%)}
 
 .is-folding :is(.gs-face,.gs-ink){will-change:transform}
+
+/* A panel lifts off the table while its figure shows the movement. */
+.gs-fold.is-up{z-index:2}
+.gs-fold.is-up .gs-panel{transform:var(--lifted)}
+.gs-panel:active{transform:scale(.985)}
+@media(hover:hover){.gs-fold:hover{z-index:2}.gs-fold:hover .gs-panel{transform:var(--lifted)}}
+.gs-fold:has(:focus-visible){z-index:3}.gs-panel:focus-visible{outline-offset:3px;border-radius:3px}
 
 /* What is printed on it. */
 .gs-ink{transform-origin:0 50%;transform:skewY(atan2(calc((var(--l) - var(--r))*4px),100cqw));padding:137px 6px 0 13px}
@@ -71,7 +78,7 @@
 @container(max-width:150px){.gs-name{font-size:18px}.gs-detail{font-size:14px}.gs-move{top:36px;right:auto;left:auto;right:-2px;width:96px;height:96px}.gs-new{left:auto;right:10px;top:18px}}
 @container(max-width:125px){.gs-min b{font-size:31px}.gs-ink{padding-left:11px}.gs-min{left:11px}}
 @container(max-width:100px){.gs-ink{padding:137px 3px 0 8px}.gs-min{left:8px}.gs-name{font-size:16.5px;letter-spacing:-.035em}.gs-detail{font-size:13.5px}.gs-move{right:0;top:51px;width:min(82px,100cqw);height:82px}}
-@container(max-width:84px){.gs-ink{padding-right:0}.gs-detail{font-size:13px;letter-spacing:-.02em}}
+@container(max-width:84px){.gs-ink{padding-left:6px;padding-right:0}.gs-min{left:6px}.gs-name{font-size:15.5px;letter-spacing:-.045em}.gs-detail{font-size:13px;letter-spacing:-.02em}}
 @container(max-width:68px){.gs-ink{padding-left:5px}.gs-min{left:5px}.gs-detail{font-size:13px}}
 
 /* Room that is not used today. */
@@ -106,6 +113,7 @@
 .gs-pen-layer path{stroke-dasharray:1.02}
 
 .gs-under{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 40px;margin-top:26px;font-size:15px;color:var(--g-soft-ink)}
+.g-strip .gs-fig{max-width:none}
 .gs-fig{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
 .gs-fig-a{display:inline-flex;align-items:center;gap:10px}
 .gs-tiny{width:123px;height:24px}.gs-tiny path{fill:var(--c)}.gs-tiny path:nth-child(odd){filter:brightness(.93)}
@@ -114,7 +122,7 @@
 
 /* Narrower than a desk: the same plan hangs down the page, ten pixels to the minute, with the notes beside it. */
 @media(max-width:1100px){
-  .g-strip{--rise:6px;--fall:11px;--tall:560px;--paper:min(47%,440px)}
+  .g-strip{--lifted:translateX(8px);--rise:6px;--fall:11px;--tall:560px;--paper:min(47%,440px)}
   .gs-ask-back{margin-left:0}
   .gs-stage{padding-top:52px}
   .gs-measure{width:auto}.gs-measure svg{display:none}
@@ -127,7 +135,7 @@
     clip-path:polygon(calc(var(--rise)*var(--left)) 0,calc(100% - var(--fall)*var(--left)) 0,calc(100% - var(--fall)*var(--right)) 100%,calc(var(--rise)*var(--right)) 100%)}
   .gs-face::before{background:linear-gradient(rgb(255 255 255/.45),rgb(255 255 255/.05) 80%)}
   .gs-face::after{background:linear-gradient(var(--s),color-mix(in srgb,var(--s) 55%,var(--c)))}
-  .gs-ink{transform-origin:50% 0;transform:none;padding:0 20px;display:grid;grid-template-columns:auto auto 1fr;align-content:center;justify-items:start;column-gap:.35em}
+  .gs-ink{transform-origin:50% 0;transform:none;padding:0 20px;display:grid;grid-template-columns:auto auto 1fr;align-content:center;align-items:baseline;justify-items:start;column-gap:.35em}
   .gs-name{grid-column:1/-1}
   .gs-min{position:static;font-size:15px}.gs-min b{font-size:inherit;letter-spacing:0}.gs-min::after{content:","}
   .gs-detail{margin:0;line-height:1;grid-column:2/-1}
@@ -147,6 +155,7 @@
   .gs-note-kept{top:12%}.gs-note-trimmed{top:45%}.gs-note-why{top:73%}
   [data-fold="20"] .gs-note-kept{top:7%}[data-fold="20"] .gs-note-trimmed{top:38%}[data-fold="20"] .gs-note-why{top:70%}
 }
+@media(max-width:760px){.gs-ink{padding-right:92px}[data-part=warmup] .gs-detail,[data-part=cooldown] .gs-detail{display:none}[data-part=warmup] .gs-min::after,[data-part=cooldown] .gs-min::after{content:none}}
 @media(max-width:640px){
   .g-strip{--rise:4px;--fall:8px;--tall:500px;--paper:59%;margin-top:16px}
   .gs-ask{gap:9px 8px;font-size:18px}
@@ -160,7 +169,6 @@
   .gs-fold:first-child .gs-panel::before,.gs-fold:last-child .gs-panel::before{content:"";position:absolute;inset:-14px 0 0}.gs-fold:last-child .gs-panel::before{inset:0 0 -14px}
   .gs-name{font-size:17px}
   .gs-min,.gs-detail{font-size:13.5px;margin-top:4px}.gs-detail{line-height:1.12}
-  [data-part=warmup] .gs-detail,[data-part=cooldown] .gs-detail{display:none}[data-part=warmup] .gs-min::after,[data-part=cooldown] .gs-min::after{content:none}
   .gs-move{right:5px}
   .gs-new,.g-strip .gs-new{right:60px;top:3px;font-size:17px}
   @container(max-height:76px){.gs-name{font-size:16.5px}}

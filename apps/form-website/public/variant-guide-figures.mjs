@@ -151,7 +151,7 @@ const stride = ({half = 15, climb = 0, x = 56, y = FLOOR, tall = 45.6, tilt = 4,
   const swing = turn => { const r = turn * 28 * RAD; return [sin(r) * arm + 1, cos(r) * (arm + .5 - max(0, turn) * 4)]; }, wave = cos(2 * PI * u);
   return {h: [x, y - tall - (climb ? .8 : 1.8) * sin(2 * PI * u) ** 2], l: tilt, c: 0, t: 1, f: step(u), g: step(u + .5), a: swing(-wave), b: swing(wave), u, ...arms?.(wave, swing)};
 };
-const passing = ({u}) => {
+export const passing = ({u}) => {
   let d = '';
   for (let i = -1; i < 4; i++) for (const [s, e] of [[0, .56], [.7, .8]]) {
     const from = max(8, (i + s - u) * 50), to = min(112, (i + e - u) * 50);

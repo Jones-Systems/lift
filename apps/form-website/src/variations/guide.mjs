@@ -2,6 +2,7 @@ import {variationPage} from '../variation-kit.mjs';
 import {pen} from '../../public/variant-guide-pen.mjs';
 import {strip} from './guide-strip.mjs';
 import {demo} from './guide-demo.mjs';
+import {bodyParts} from './guide-body.mjs';
 import {week} from './guide-week.mjs';
 import * as pages from './guide-pages.mjs';
 
@@ -14,6 +15,7 @@ export function renderVariant({articles}) {
       ${strip()}
     </section>
     <section class="g-band g-band-sun" data-arrive aria-labelledby="guide-inside-title"><div class="g-band-in"><h2 id="guide-inside-title">Have a go. ${pen.underline('Log a set.')}</h2>${demo()}</div></section>
+    ${bodyParts()}
     ${week()}
     ${pages.pick?.() ?? ''}
     <section id="guide-reading" class="g-reading" aria-labelledby="guide-reading-title">
@@ -26,7 +28,7 @@ export function renderVariant({articles}) {
 
 const footer = `<footer class="g-footer"><div class="g-footer-in"><div class="g-footer-brand"><a class="v-logo" href="${base}">form<span class="v-logo-dot" aria-hidden="true"></span></a><p>A considered approach to strength and movement. In development: sign-up and payment are not open yet.</p></div><nav aria-label="Footer navigation"><a href="${base}journal/">Read the journal</a><a href="${base}use-cases/">Explore use cases</a><a href="${base}privacy/">Privacy and choices</a><a href="${base}account/">Accounts</a><a href="/variations/">Compare all six designs</a><a href="/original/">Original website</a></nav><p class="g-footer-small">The examples use made-up data. No clinical outcomes or personal advice are promised.</p></div></footer>`;
 
-const assets = ['strip', 'demo', 'body', 'week', 'pages'].map(part => `<link rel="stylesheet" href="/assets/variant-guide-${part}.css">`).join('')
+const assets = '<link rel="preload" href="/assets/ShantellSans-500.ttf" as="font" type="font/ttf" crossorigin>' + ['strip', 'demo', 'body', 'week', 'pages'].map(part => `<link rel="stylesheet" href="/assets/variant-guide-${part}.css">`).join('')
   + ['pen', 'figures', 'strip', 'demo', 'body', 'pages', 'path'].map(part => `<link rel="modulepreload" href="/assets/variant-guide-${part}.mjs">`).join('');
 
 /** Gives every page of this direction its own chrome and parts, and swaps in the inner pages it writes itself. */

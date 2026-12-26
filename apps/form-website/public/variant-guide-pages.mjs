@@ -35,19 +35,20 @@ function picker(root) {
   section.addEventListener('change', event => {
     const next = takes.get(event.target.value);
     if (!next || next === shown) return;
-    const before = new Map([...shown.querySelectorAll('.gp-fold li')].map(part => [part.dataset.part, part.offsetTop]));
+    const height = part => part.offsetTop + part.parentNode.offsetTop;
+    const before = new Map([...shown.querySelectorAll('.gp-fold li')].map(part => [part.dataset.part, height(part)]));
     shown = next;
     if (calm() || !next.animate) return;
     for (const running of section.getAnimations({subtree: true})) if (running.id === 'pick') running.cancel();
     const move = (node, frames, options) => node?.animate(frames, {id: 'pick', fill: 'backwards', easing: 'cubic-bezier(.3,1.35,.5,1)', ...options});
     next.querySelectorAll('.gp-fold li').forEach((part, index) => {
-      const from = (before.get(part.dataset.part) ?? part.offsetTop) - part.offsetTop, still = getComputedStyle(part).transform;
+      const from = (before.get(part.dataset.part) ?? height(part)) - height(part), still = getComputedStyle(part).transform;
       move(part, [{transform: `translateY(${from}px) rotateX(${index % 2 ? -58 : 58}deg)`}, {transform: still === 'none' ? 'none' : still}], {duration: 620, delay: index * 22});
     });
     move(next.querySelector('.gp-care'), [{transform: 'translateY(-54px) rotate(-11deg)'}, {transform: 'rotate(-2deg)'}], {duration: 560, delay: 60});
-    move(next.querySelector('.gp-paperclip'), [{transform: 'translateY(-44px) rotate(15deg)'}, {transform: 'none'}], {duration: 340, delay: 420});
+    move(next.querySelector('.gp-paperclip'), [{transform: 'translateY(-22px) rotate(15deg)'}, {transform: 'none'}], {duration: 340, delay: 420});
     next.querySelectorAll('.gp-take-notes dl > div').forEach((note, index) => {
-      move(note.querySelector('dd'), [{transform: 'rotate(-5deg) translateX(-14px)'}, {transform: 'none'}], {duration: 420, delay: 90 + index * 110});
+      move(note.querySelector('dd span'), [{transform: 'rotate(-4deg)'}, {transform: 'none'}], {duration: 420, delay: 90 + index * 110});
       note.querySelectorAll('.gp-point path').forEach((stroke, order) => move(stroke, [{strokeDashoffset: 1.01}, {strokeDashoffset: 0}], {duration: 300, delay: 180 + index * 110 + order * 190, easing: 'ease-out'}));
     });
   });

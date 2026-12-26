@@ -27,7 +27,7 @@ const stops = [
 /** One example week, strung along a single pen line that is drawn as you scroll. */
 export const week = () => `<section id="guide-practice" class="g-week" aria-labelledby="guide-practice-title">
   <div class="g-week-intro"><h2 id="guide-practice-title">The plan meets ${pen.underline('the person.')}</h2><p>Some days you have a full hour. Some days, a small window. Here is one made-up week, with sample screens to show how Form is meant to keep up.</p></div>
-  <div class="g-week-walk" data-path><svg class="g-week-line" aria-hidden="true" focusable="false"><path/></svg>
+  <div class="g-week-walk" data-path><svg class="g-week-line" aria-hidden="true" focusable="false"></svg>
     <ol class="g-week-days">${stops.map(stop => `<li><div class="g-week-words"><p class="g-week-day">${stop.day}</p><h3>${stop.title}</h3><p>${stop.text}</p><p class="g-hand">${stop.note}</p></div>${stop.screen}</li>`).join('')}</ol>
   </div>
 </section>`;

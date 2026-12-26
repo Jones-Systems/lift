@@ -2,12 +2,12 @@
 // a highlighter marks the body parts it works, and the notes around it keep pointing at them.
 // The server draws the same picture through picture(), so the page is complete without this script.
 import {calm} from './variant-guide-pen.mjs';
-import {add, at, EAR, HAIR, HEAD, ink, limb, loop, mix, pick, quad, smooth, solve, stamp, unit} from './variant-guide-figures.mjs';
+import {add, at, EAR, HAIR, HEAD, ink, limb, loop, mix, passing, pick, quad, smooth, solve, stamp, unit} from './variant-guide-figures.mjs';
 
 /** The body parts, in the words used on the page, and the movements that work them. */
 export const PARTS = {
   shoulders: ['shoulders', 'push', 'carry'], back: ['upper back', 'pull'], chest: ['chest', 'push'], arms: ['arms', 'pull', 'push'],
-  middle: ['middle', 'carry'], grip: ['grip', 'carry'], thighs: ['thighs and hips', 'squat']
+  middle: ['middle', 'carry'], grip: ['grip', 'carry'], thighs: ['thighs and\u00a0hips', 'squat']
 };
 const standing = {h: [58, 62.6], l: 1, c: 0, t: 2, a: [46, 67.5], b: [84, 25], f: [52, 110, 0], g: [63, 110, 0], turn: 0};
 const wave = {time: 1.7, pose: u => ({...standing, b: [84 + 5 * Math.sin(u * 4 * Math.PI) * Math.sin(u * Math.PI), 25 + Math.abs(Math.sin(u * 4 * Math.PI)) * 1.2], t: 2 - 4 * Math.sin(u * Math.PI)})};
@@ -35,7 +35,7 @@ const cuff = (a, b, top, hem) => {
 };
 
 /** The large drawing: path data for every layer, and where each note should point. */
-export function person(p, bench = false, step = null) {
+export function person(p, step = null) {
   const sk = solve({fixed: true}, p), {side, shoulder, legs, arms, feet, face, neck} = sk, hand = arms[0].end, {t} = p;
   const tube = (l, bow) => { const line = limb(l, bow); return [ink(line.slice(0, 12)), ink(line.slice(10))]; };
   const [leg, farLeg] = legs.map(l => tube(l, 1)), [arm, farArm] = arms.map(l => tube(l, -.6)), armLine = limb(arms[0], -.6);
@@ -44,11 +44,11 @@ export function person(p, bench = false, step = null) {
   const thigh = unit(legs[0].from, legs[0].joint), knee = legs[0].joint, elbow = arms[0].joint;
   const marks = {
     thighs: ink([add(legs[0].from, thigh, -5), mix(legs[0].from, knee, .4), mix(legs[0].from, knee, .92)]),
-    back: ink(quad(side(.5, -4.2), side(.86, -5.6), side(.98, -1), 8)), chest: ink(quad(side(.96, 2), side(.8, 5.4), side(.42, 3.8), 8)),
+    back: ink(quad(side(.5, -4.2), side(.86, -5.6), side(.98, -1), 8)), chest: ink(quad(side(.96, 2), side(.8, 5.4), side(.34, 3.8), 8)),
     middle: ink([side(.06, .2), side(.4, .2)]), shoulders: ink([add(shoulder, unit(shoulder, elbow), -3.4), mix(shoulder, elbow, .34)]),
     arms: ink(armLine.slice(5, 21)), grip: ink([add(hand, [-3.2, .6]), add(hand, [3.2, -.4])])
   };
-  const tips = {thighs: mix(legs[0].from, knee, .5), back: side(.72, -7), chest: side(.68, 7), middle: side(.24, 6), shoulders: add(shoulder, [0, -2]), arms: elbow, grip: hand};
+  const tips = {thighs: add(mix(legs[0].from, knee, .5), [thigh[1], -thigh[0]], 5.6), back: side(.72, -7), chest: side(.68, 7), middle: side(.24, 6), shoulders: add(shoulder, [0, -2]), arms: elbow, grip: hand};
   const hatch = ({from, joint}, a, b, w, count) => Array.from({length: count}, (_, i) => { const u = unit(from, joint), n = [u[1], -u[0]], m = mix(from, joint, a + (b - a) * i / (count - 1)); return `M${at(add(m, n, -w))}L${at(add(add(m, n, -w * .25), u, 2.4))}`; }).join('');
   return {
     sk, tips, marks,
@@ -83,33 +83,110 @@ const LAYERS = [
 
 // ---- Notes ---------------------------------------------------------------------------------------
 // Two layouts share the figure's own units: beside it on a wide page, around it on a phone.
-const FRAMES = {wide: [-52, -8, 220, 130], narrow: [-22, -26, 164, 152]};
+const FRAMES = {wide: [-66, -7, 220, 132], narrow: [-27, -27, 168, 155]};
 // Where each note stands for each movement: [x, y, which side of the figure it is on, how much the arrow bows].
 const NOTES = {
   wide: {
-    all: {shoulders: [22, 26, 'l', .2], back: [18, 44, 'l', .15], arms: [14, 62, 'l', -.1], grip: [14, 82, 'l', -.2], chest: [98, 46, 'r', -.15], middle: [96, 62, 'r', -.1], thighs: [92, 82, 'r', .15]},
-    squat: {shoulders: [30, 42, 'l', .2], back: [20, 60, 'l', .1], middle: [14, 77, 'l', .1], thighs: [14, 97, 'l', -.2], chest: [96, 44, 'r', .2], grip: [102, 66, 'r', .1], arms: [100, 88, 'r', 0]},
-    pull: {back: [40, 28, 'l', .25], thighs: [14, 72, 'l', .1], middle: [18, 48, 'l', .15], shoulders: [62, 14, 'u', .1], arms: [104, 62, 'r', .1], grip: [106, 78, 'r', .15], chest: [108, 46, 'r', .2]},
-    push: {grip: [14, 62, 'l', .2], arms: [66, 62, 'r', -.2], shoulders: [6, 82, 'l', .2], chest: [74, 76, 'r', -.2], middle: [84, 62, 'r', .1], back: [40, 119, 'd', .1], thighs: [104, 80, 'r', .1]},
-    carry: {shoulders: [22, 26, 'l', .2], back: [18, 44, 'l', .15], arms: [14, 62, 'l', -.1], grip: [14, 82, 'l', -.2], chest: [98, 38, 'r', .1], middle: [98, 54, 'r', .1], thighs: [96, 82, 'r', .15]}
+    all: {shoulders: [22, 28, 'l', .2], back: [16, 46, 'l', .15], arms: [12, 64, 'l', -.1], grip: [14, 98, 'l', -.25], chest: [98, 48, 'r', -.15], middle: [96, 64, 'r', -.1], thighs: [92, 84, 'r', .15]},
+    squat: {thighs: [10, 99, 'l', -.2, [-6, 11]], shoulders: [30, 42, 'l', .2], back: [20, 60, 'l', .1], middle: [12, 77, 'l', .1], chest: [94, 42, 'r', .15, [5, -7]], grip: [100, 62, 'r', .1, [9, 0]], arms: [96, 90, 'r', .12, [5, 1]]},
+    pull: {back: [32, 25, 'l', .25], arms: [22, 41, 'l', .15], shoulders: [68, 8, 'u', .06, [0, -3]], middle: [14, 57, 'l', .1, [-5, -8]], thighs: [8, 76, 'l', .1, [-10, 0]], chest: [104, 66, 'r', .15, [8, -3]], grip: [61, 82, 'd', 0, [0, 3]]},
+    push: {shoulders: [0, 72, 'l', .2, [0, -4]], arms: [66, 38, 'r', -.2, [4, -2]], chest: [82, 56, 'r', -.2, [6, -1]], grip: [14, 44, 'l', .25, [-3, -3]], middle: [80, 120, 'd', .1, [0, 13]], back: [38, 120, 'd', .1], thighs: [96, 73, 'r', -.12, [6, -4]]},
+    carry: {shoulders: [22, 28, 'l', .2], grip: [12, 90, 'l', -.2, [-1, 3]], middle: [98, 57, 'r', .1], back: [16, 46, 'l', .15], arms: [12, 64, 'l', -.1], chest: [98, 41, 'r', .1], thighs: [94, 84, 'r', .15]}
   },
-  narrow: {}
+  narrow: {
+    all: {shoulders: [33, 20, 'l', .2], back: [30, 38, 'l', .15], arms: [27, 57, 'l', -.1], grip: [22, 94, 'l', -.25], chest: [94, 47, 'r', -.15], middle: [92, 63, 'r', -.1], thighs: [86, 84, 'r', .15]},
+    squat: {thighs: [31, 99, 'l', -.2, [-6, 11]], shoulders: [33, 40, 'l', .2], back: [30, 58, 'l', .1], middle: [24, 76, 'l', .1], chest: [90, 40, 'r', .15, [5, -7]], grip: [98, 60, 'r', .1, [9, 0]], arms: [92, 92, 'r', .12, [5, 1]]},
+    pull: {back: [38, 21, 'l', .25], arms: [32, 37, 'l', .15], shoulders: [71, 11, 'u', .06, [0, -3]], middle: [25, 53, 'l', .1, [-5, -8]], thighs: [26, 72, 'l', .1, [-10, 0]], chest: [100, 66, 'r', .15, [8, -3]], grip: [61, 82, 'd', 0, [0, 3]]},
+    push: {shoulders: [5, 62, 'u', -.1, [-3, -5]], arms: [66, 30, 'r', -.2, [4, -2]], chest: [80, 48, 'r', -.2, [6, -1]], grip: [30, 38, 'u', .1, [-1, -6]], middle: [84, 121, 'd', .1, [0, 13]], back: [34, 121, 'd', .1], thighs: [117, 71, 'u', .1, [7, -5]]},
+    carry: {shoulders: [33, 20, 'l', .2], grip: [20, 94, 'l', -.2, [-1, 3]], middle: [95, 58, 'r', .1], back: [30, 38, 'l', .15], arms: [27, 57, 'l', -.1], chest: [95, 41, 'r', .1], thighs: [92, 86, 'r', .15]}
+  }
 };
-NOTES.narrow = NOTES.wide;
 const SIDES = {l: [-100, 2, 0], r: [0, -2, 0], u: [-50, 0, 4], d: [-50, 0, -4]};
-const pointer = ([x, y, side, bow], tip) => {
-  const [, dx, dy] = SIDES[side], from = [x + dx, y + dy], reach = unit(from, tip), end = add(tip, reach, -1.4), length = Math.hypot(end[0] - from[0], end[1] - from[1]);
-  const middle = add(mix(from, end, .5), [reach[1], -reach[0]], bow * length), u = unit(middle, end), n = [u[1], -u[0]];
+const WAYS = Object.keys(FRAMES), NAMES = Object.keys(PARTS);
+/** Where a note stands, as plain numbers, so it can glide from one place to the next: x, y, shift, arrow start, bow, and a nudge for its tip. */
+const spotOf = (layout, move, part) => { const [x, y, side, bow, [ox, oy] = [0, 0]] = NOTES[layout][move][part]; return [x, y, ...SIDES[side], bow, ox, oy]; };
+const pointer = ([x, y, , dx, dy, bow, ox, oy], joint) => {
+  const tip = add(joint, [ox, oy]), from = [x + dx, y + dy], way = unit(from, tip), end = add(tip, way, -1.4), length = Math.hypot(end[0] - from[0], end[1] - from[1]);
+  const middle = add(mix(from, end, .5), [way[1], -way[0]], bow * length), u = unit(middle, end), n = [u[1], -u[0]];
   return `M${at(from)}Q${at(middle)} ${at(end)}M${at(add(add(end, u, -3.4), n, 2.2))}L${at(end)}L${at(add(add(end, u, -3.4), n, -2.2))}`;
 };
-const place = ([x, y, side], [left, top, width, height]) => [(x - left) / width * 100, (y - top) / height * 100, SIDES[side][0]];
+const place = ([x, y, shift], [left, top, width, height]) => [`${((x - left) / width * 100).toFixed(2)}%`, `${((y - top) / height * 100).toFixed(2)}%`, `${shift.toFixed(1)}%`];
 /** The arrows of one layout, as markup. */
-export const arrows = (move, layout, tips = person(moment(move, 0)).tips) => `<svg class="gb-arrows gb-${layout}" viewBox="${FRAMES[layout].join(' ')}" aria-hidden="true" focusable="false">${Object.keys(PARTS).map(part => `<path data-arrow="${part}" pathLength="1" d="${pointer(NOTES[layout][move][part], tips[part])}"/>`).join('')}</svg>`;
+export const arrows = (move, layout) => { const {tips} = person(moment(move, 0)); return `<svg class="gb-arrows gb-${layout}" viewBox="${FRAMES[layout].join(' ')}" aria-hidden="true" focusable="false">${NAMES.map(part => `<path data-arrow="${part}" pathLength="1" d="${pointer(spotOf(layout, move, part), tips[part])}"/>`).join('')}</svg>`; };
 /** Where a note starts out, as custom properties for both layouts. */
-export const spot = (move, part) => ['wide', 'narrow'].map((layout, i) => { const [x, y, shift] = place(NOTES[layout][move][part], FRAMES[layout]), k = 'wn'[i]; return `--${k}x:${x.toFixed(1)}%;--${k}y:${y.toFixed(1)}%;--${k}s:${shift}%`; }).join(';');
+export const spot = (move, part) => WAYS.map(layout => place(spotOf(layout, move, part), FRAMES[layout]).map((value, i) => `--${layout}-${'xys'[i]}:${value}`).join(';')).join(';');
 
 const inkOf = drawing => LAYERS.map(([key, look]) => look.startsWith('mark') ? drawing.marks[key] : drawing.d[key]);
 
 /** The whole drawing as markup. */
 export const picture = move => `<svg class="gb-person" viewBox="0 0 120 120" aria-hidden="true" focusable="false">${inkOf(person(moment(move, 0))).map((d, i) => { const [key, look, width] = LAYERS[i]; return `<path class="${look.split(' ').map(x => `gb-${x}`).join(' ')}"${look.startsWith('mark') ? ` data-mark="${key}" pathLength="1"` : ''}${width ? ` stroke-width="${width}"` : ''} d="${d}"/>`; }).join('')}</svg>`;
-export function start() {}
+
+export const SAYS = {
+  all: ['All four at once', 'each colour is one movement'], squat: ['Goblet squat', 'works your thighs and hips'], pull: ['One-arm row', 'works your upper back and arms'],
+  push: ['Floor press', 'works your chest, shoulders and arms'], carry: ['Suitcase carry', 'works your grip, shoulders and middle']
+};
+export function start(root = document) {
+  const body = root.querySelector('[data-body]');
+  if (!body) return;
+  const stage = body.querySelector('.gb-stage'), tabs = [...body.querySelectorAll('[data-move]')], now = body.querySelector('[data-now]');
+  const strokes = [...body.querySelectorAll('.gb-person path')], notes = NAMES.map(part => body.querySelector(`[data-note=${part}]`));
+  const lines = Object.fromEntries(WAYS.map(layout => [layout, NAMES.map(part => body.querySelector(`.gb-${layout} [data-arrow=${part}]`))]));
+  const phone = matchMedia('(max-width:900px)');
+  const spots = move => Object.fromEntries(WAYS.map(layout => [layout, NAMES.map(part => spotOf(layout, move, part))]));
+  let move = 'all', pose = moment('all', 0), stands = spots('all'), frame = 0, since = 0, tour = [];
+
+  const show = (next, where, ways = [phone.matches ? 'narrow' : 'wide'], step = null) => {
+    const drawing = person(pose = next, step);
+    stands = where;
+    inkOf(drawing).forEach((d, i) => { if (strokes[i].getAttribute('d') !== d) strokes[i].setAttribute('d', d); });
+    for (const layout of ways) NAMES.forEach((part, i) => {
+      const spot = where[layout][i];
+      lines[layout][i].setAttribute('d', pointer(spot, drawing.tips[part]));
+      place(spot, FRAMES[layout]).forEach((value, j) => notes[i].style.setProperty(`--${layout}-${'xys'[j]}`, value));
+    });
+  };
+  const draw = (element, delay) => element.animate([{strokeDashoffset: 1.05}, {strokeDashoffset: 0}], {duration: 460, delay, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'backwards'});
+
+  function go(next, again = false) {
+    if (next === move && !again) return;
+    const from = pose, before = stands, target = moment(next, 0), after = spots(next), {kind, walks} = MOVES[next], moving = next !== move, glide = moving ? 420 : 0;
+    cancelAnimationFrame(frame); move = next; body.dataset.show = next; [...now.children].forEach((line, i) => { line.textContent = SAYS[next][i]; });
+    for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.move === next));
+    if (calm()) return show(target, after, WAYS);
+    NAMES.filter(part => next === 'all' || PARTS[part].includes(next)).forEach((part, i) => {
+      for (const mark of body.querySelectorAll(`[data-mark=${part}]`)) draw(mark, 60 + i * 80);
+      for (const layout of WAYS) if (moving) draw(lines[layout][NAMES.indexOf(part)], 240 + i * 90);
+    });
+    if (moving) now.animate([{clipPath: 'inset(-10% 72% -10% 0)'}, {clipPath: 'inset(-10% -4% -10% 0)'}], {duration: 380, easing: 'cubic-bezier(.4,.1,.3,1)'});
+    let began;
+    const tick = time => {
+      began ??= time;
+      const t = time - began, u = (t - glide) / (kind.time * 1000);
+      if (u >= 1 || !body.isConnected) return show(target, after, WAYS);
+      if (u < 0) {
+        const k = smooth(t / glide);
+        show(Object.fromEntries(Object.keys(target).map(key => [key, mix(from[key], target[key], k)])), Object.fromEntries(WAYS.map(layout => [layout, mix(before[layout], after[layout], k)])));
+      } else show(moment(next, u), after, undefined, walks ? passing({u}) : null);
+      frame = requestAnimationFrame(tick);
+    };
+    since = performance.now(); frame = requestAnimationFrame(tick);
+  }
+
+  // A visitor's own choice ends the walk-through for good.
+  const chosen = next => { settle(); now.setAttribute('aria-live', 'polite'); if (next !== move || performance.now() - since > 400) go(next, true); };
+  const settle = () => { tour.forEach(clearTimeout); tour = []; watcher.disconnect(); };
+  const watcher = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) { if (tour.length) settle(); return; }
+    if (tour.length || calm()) return;
+    go('all', true);
+    ['squat', 'pull', 'push', 'carry', 'all'].forEach((next, i) => tour.push(setTimeout(() => { go(next); if (next === 'all') settle(); }, 2300 + i * 2700)));
+  }, {threshold: .6});
+  watcher.observe(stage);
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => chosen(tab.dataset.move));
+    if (!tab.classList.contains('gb-tab')) continue;
+    tab.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') chosen(tab.dataset.move); });
+    tab.addEventListener('focus', () => { if (tab.matches(':focus-visible')) chosen(tab.dataset.move); });
+  }
+  body.addEventListener('pointerdown', settle);
+}

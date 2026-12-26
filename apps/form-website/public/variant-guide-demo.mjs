@@ -46,6 +46,15 @@ export const gates = () => `<svg class="demo-gates" viewBox="0 0 262 74" aria-hi
 /** Everything a movement's panel holds beside the words and the button. */
 export const dressing = move => `<div class="demo-art" aria-hidden="true">${figure(move.art, {equipment: 'dumbbells'})}</div>${strokes()}${mark('ring', 'demo-ring')}`;
 
+/** One day of the plan as a folded strip: a face for each movement, as long as the session. */
+const place = (length, count, index) => index < count
+  ? {x: index * length / count * 400, scale: length / count * 4}
+  : {x: length * 400, scale: 0};
+const resting = ({x, scale}) => `translateX(${x}%) scaleX(${scale})`;
+const timeAt = length => `calc((100% - 84px) * ${length})`;
+const faces = (length, count) => `<div class="demo-strip" aria-hidden="true">${MOVES.map((item, i) => `<i data-tone="${item.tone}" style="transform:${resting(place(length, count, i))}"></i>`).join('')}</div>`;
+export const planRow = (day, minutes = 30, count = 4) => `<div class="demo-plan-row"><strong>${day}</strong><span>${count} sample movements</span><div class="demo-track">${faces(minutes / LONGEST, count)}<b class="demo-time" style="left:${timeAt(minutes / LONGEST)}">${minutes} min</b></div></div>`;
+
 const fragment = (document, html) => { const template = document.createElement('template'); template.innerHTML = html; return template.content; };
 const spring = 'cubic-bezier(.3,1.5,.5,1)', out = 'cubic-bezier(.2,.75,.25,1)';
 
@@ -160,12 +169,9 @@ export function start(document) {
     setTimeout(() => holder.remove(), 1350);
   }
 
-  /* The plan. One strip a day: a face for each movement, as long as the session. */
-  const strips = new Map(DAYS.map(day => [day, fragment(document, `<div class="demo-strip" aria-hidden="true">${MOVES.map(item => `<i data-tone="${item.tone}"></i>`).join('')}</div>`).firstChild]));
+  /* The plan. Each day's strip folds to the length that was picked. */
+  const strips = new Map(DAYS.map(day => [day, fragment(document, faces(30 / LONGEST, 4)).firstChild]));
   let drawn = null;
-  const place = (length, count, index) => index < count
-    ? {x: index * length / count * 400, scale: length / count * 4}
-    : {x: length * 400, scale: 0};
   function lay() {
     const minutes = Number(one('[data-demo-duration]').textContent), count = Number(one('[data-demo-movements]').textContent), length = minutes / LONGEST;
     const rows = [...plan.children];
@@ -174,12 +180,12 @@ export function start(document) {
       if (!strip) return;
       const time = document.createElement('b'); time.className = 'demo-time'; time.textContent = `${minutes} min`;
       const track = document.createElement('div'); track.className = 'demo-track';
-      time.style.left = `calc((100% - 84px) * ${length})`;
+      time.style.left = timeAt(length);
       words.textContent = `${count} sample movements`;
       row.append(track); track.append(strip, time);
       [...strip.children].forEach((face, i) => {
-        const to = place(length, count, i), rest = `translateX(${to.x}%) scaleX(${to.scale})`;
-        face.style.transform = rest;
+        const to = place(length, count, i);
+        face.style.transform = resting(to);
         if (!drawn || drawn.length === length) return;
         const from = place(drawn.length, drawn.count, i), lean = (i % 2 ? 9 : -9);
         move(face, [
@@ -198,9 +204,7 @@ export function start(document) {
   }
 
   /* Questions and answers. The written select stays the source; three paper slips drive it. */
-  const select = one('[data-demo-question]'), slips = one('[data-demo-slips]'), answer = one('.demo-answer'), asked = document.createElement('h4');
-  asked.textContent = select.selectedOptions[0].textContent;
-  answer.prepend(asked);
+  const select = one('[data-demo-question]'), slips = one('[data-demo-slips]'), answer = one('.demo-answer'), asked = one('.demo-asked');
   select.closest('label').hidden = true;
   slips.append(...[...select.options].map(option => {
     const label = document.createElement('label'), input = document.createElement('input'), words = document.createElement('span');
@@ -224,7 +228,12 @@ export function start(document) {
   /* Tabs. The page folds in from the side you are heading for. */
   const tabs = all('[data-demo-tab]'), current = () => tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true');
   let open = current();
-  new MutationObserver(() => { const now = current(); if (now !== open) { panel.dataset.turn = now > open ? 'on' : 'back'; open = now; } }).observe(one('.demo-tabs'), {subtree: true, attributeFilter: ['aria-selected']});
+  new MutationObserver(() => {
+    const now = current();
+    if (now === open) return;
+    panel.dataset.turn = now > open ? 'on' : 'back'; open = now;
+    move(one('.demo-view:not([hidden]) .demo-page'), [{opacity: 1}, {opacity: 0}], {duration: 340, easing: 'ease-out', pseudoElement: '::after'}); // the shade in the fold
+  }).observe(one('.demo-tabs'), {subtree: true, attributeFilter: ['aria-selected']});
   one('[data-demo-reset]').addEventListener('click', () => { const home = one(`[data-demo-tab="${root.dataset.open}"]`); if (home.getAttribute('aria-selected') !== 'true') home.click(); });
 
   new MutationObserver(dress).observe(list, {childList: true});

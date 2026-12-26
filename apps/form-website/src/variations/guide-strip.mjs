@@ -9,5 +9,5 @@ import {ask, stage, caption} from '../../public/variant-guide-strip.mjs';
 export const strip = (session = buildSession(BASE)) => `<div class="g-strip" ${kit.scope()}>
   <div class="gs-ask">${ask(session)}<div class="gs-ask-back">${kit.undo()}</div></div>
   ${stage(session)}
-  <div class="gs-under">${caption(session)}<div class="gs-under-live">${kit.status()}${kit.reset({label: 'Back to the plan as written'})}</div></div>
+  <div class="gs-under">${caption(session)}<div class="gs-under-live">${kit.status('Change the time or equipment, or tap a panel to see the movement. Nothing is saved or sent.')}${kit.reset({label: 'Back to the plan as written'})}</div></div>
 </div>`;

@@ -109,10 +109,9 @@ function liveStrip(root) {
   const stageBox = root.querySelector('.gs-stage'), plan = root.querySelector('.gs-plan'), list = root.querySelector('.gs-folds');
   const noteBox = root.querySelector('.gs-notes'), layer = root.querySelector('.gs-pen-layer'), measure = root.querySelector('.gs-measure');
   const count = root.querySelector('[data-count]'), today = root.querySelector('[data-today]'), card = root.querySelector('.gs-slip');
+  if (!plan || !list || !layer || !measure || !card) return;
   const lineOfMeasure = measure.querySelector('.gs-measure-line'), endOfMeasure = measure.querySelector('.gs-measure-end:not(.gs-measure-start)'), total = measure.querySelector('.gs-total');
-  if (!plan || !list || !layer) return;
-
-  let trial = 0;
+  let trial = 0, hello = 0;
   const read = () => buildSession({mode: 'strength', minutes: trial || root.dataset.minutes, equipment: root.dataset.equipment});
   let session = read(), upright = false, unit = 1;
   const folds = slots(session).map((slot, index) => {
@@ -150,7 +149,7 @@ function liveStrip(root) {
       for (const shape of [face, cast]) { shape.style.setProperty('--l', edges[fold.index].toFixed(3)); shape.style.setProperty('--r', edges[fold.index + 1].toFixed(3)); }
       face.style.setProperty('--dim', Math.max(0, fold.bend.x * .45).toFixed(3));
       face.style.transform = cast.style.transform = squeeze(ratio.toFixed(4));
-      const lean = fold.away = fold.spin.x - fold.goal, showsOld = old && Math.abs(lean) > 90;
+      const lean = fold.spin.x - fold.goal, showsOld = old && Math.abs(lean) > 90;
       ink.style.transform = ratio < .998 ? `${squeeze(Math.max(.02, ratio).toFixed(4))}` : '';
       if (old) {
         const angle = showsOld ? lean + (lean < 0 ? 180 : -180) : lean, lift = Math.sin(Math.abs(angle) * Math.PI / 180);
@@ -237,20 +236,22 @@ function liveStrip(root) {
     const swaps = before.equipment !== next.equipment, resized = before.minutes !== next.minutes;
     const back = root.querySelector('[data-undo]') === document.activeElement || root.querySelector('[data-reset]') === document.activeElement;
     const arrivals = planned.filter((slot, index) => !slot.minutes !== !folds[index].slot.minutes).map(slot => slot.id);
+    const greet = [];
     const from = Math.max(0, planned.findIndex(slot => slot.id === arrivals[0]));
     planned.forEach((slot, index) => {
       const fold = folds[index], {el, ink} = fold, was = fold.slot;
       if (!slot.minutes && was.minutes) { for (const node of [ink, fold.face, fold.cast]) node.style[upright ? 'height' : 'width'] = `${was.minutes * unit}px`; el.classList.add('is-leaving'); }
       else if (slot.minutes) {
         for (const node of [ink, fold.face, fold.cast]) node.style.width = node.style.height = '';
-        el.classList.remove('is-leaving'); el.hidden = false; fold.room = slot.minutes;
+        el.classList.remove('is-leaving'); if (el.hidden || !was.minutes) greet.push(fold);
+        el.hidden = false; fold.room = slot.minutes;
         const words = inside(slot, next.equipment);
         if (words !== fold.words) {
           if (!still && swaps && was.name !== slot.name && was.minutes) {
             // Mid-flip with the old side still up: keep turning and only change what is on the back.
             if (!fold.old || Math.abs(fold.spin.x - fold.goal) <= 90) {
               fold.old?.remove(); fold.old = ink.cloneNode(true); fold.old.classList.add('gs-old'); fold.old.setAttribute('aria-hidden', 'true');
-              ink.after(fold.old); fold.goal += back ? -180 : 180; fold.spinDue = now + index * 45;
+              greet.push(fold); ink.after(fold.old); fold.goal += back ? -180 : 180; fold.spinDue = now + index * 45;
             }
           }
           stopMove(fold); ink.innerHTML = words; fold.words = words;
@@ -266,17 +267,20 @@ function liveStrip(root) {
     if (!trial) today.textContent = root.dataset.minutes;
     paper.aim = next.minutes === 20 ? 1 : 0;
     if (paper.aim) { card.querySelector('.gs-slip-figure').outerHTML = figure('carry', {equipment: next.equipment, className: 'gs-slip-figure'}); if (card.hidden) { card.hidden = false; paper.due = now + 110; } }
-    writeNotes(swaps, still);
+    writeNotes(still);
     if (still) { cancelAnimationFrame(frame); frame = 0; rest(); mark(false); return; }
     list.classList.add('is-folding');
     if (resized) { plan.dataset.was = before.minutes; writeRoom(); }
     draw();
     if (!frame) { last = now; frame = requestAnimationFrame(tick); }
     mark(true, 260);
+    // Whoever is new to the plan shows their movement once, when the paper has come to rest.
+    clearTimeout(hello);
+    if (!trial && greet.length) hello = setTimeout(() => greet.forEach((fold, index) => setTimeout(() => { if (session === next) move(fold); }, index * 110)), 640);
   }
 
   /* The pen. Old marks lift off the page, new ones are drawn towards the real panels. */
-  function writeNotes(swaps, still) {
+  function writeNotes(still) {
     for (const part of notes(session)) {
       const el = noteBox.querySelector(`[data-note="${part.key}"]`), html = noteInside(part);
       if (el.dataset.html === html) continue;
@@ -369,12 +373,15 @@ function liveStrip(root) {
 
   /* A panel lifts and shows one repetition. */
   function stopMove(fold) { fold.stop?.(); fold.stop = null; }
+  function move(fold) {
+    const drawing = fold.ink.querySelector('.gs-move');
+    if (drawing) { stopMove(fold); fold.stop = playFigure(drawing, {reps: 1}); }
+  }
   function show(fold) {
     const now = performance.now();
     if (fold.busyUntil > now) return;
-    fold.busyUntil = now + 900; stopMove(fold);
-    const drawing = fold.ink.querySelector('.gs-move');
-    if (drawing) fold.stop = playFigure(drawing, {reps: 1});
+    fold.busyUntil = now + 900; move(fold);
+    fold.el.classList.add('is-up'); setTimeout(() => fold.el.classList.remove('is-up'), 620);
   }
   for (const fold of folds) {
     fold.words = inside(fold.slot, session.equipment);

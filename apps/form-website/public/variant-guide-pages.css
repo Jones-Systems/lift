@@ -78,16 +78,18 @@
 .gp-hush{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* How it works: a tall leaflet beside the sample it opens */
-.gp-how-top{margin-top:4px;padding-block:calc(var(--z) + 34px) calc(var(--z) + 44px)}
-.gp-how-top h1{font-size:clamp(42px,6.7vw,96px)}
-.gp-how-top p{font-size:20px;line-height:1.45;max-width:62ch;margin-top:22px}
+.gp-how-top{margin-top:4px;padding-block:calc(var(--z) + 26px) calc(var(--z) + 34px)}
+.gp-how-top .g-band-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,304px);gap:18px 44px;align-items:center}
+.gp-how-top h1{font-size:clamp(42px,5.3vw,80px);max-width:none}
+.gp-how-top p{font-size:18px;line-height:1.42}
 .gp-how-top .pen-mark path{stroke:var(--g-sun)}
-.gp-how{margin-top:calc(var(--z)*-1);padding-block:calc(var(--z) + 40px) calc(var(--z) + 64px)}
-.gp-how-head{display:flex;flex-wrap:wrap;gap:12px 60px;align-items:end;justify-content:space-between;margin-bottom:34px}
+.gp-how{margin-top:calc(var(--z)*-1);padding-block:calc(var(--z) + 34px) calc(var(--z) + 64px)}
+.gp-how-head{display:flex;flex-wrap:wrap;gap:12px 60px;align-items:end;justify-content:space-between;margin-bottom:28px}
 .gp-how-head h2{font-size:clamp(30px,3.5vw,48px)}
-.gp-how-head p{font-size:18px;max-width:40ch}
+.gp-how-head p{font-size:18px;max-width:35ch}
 .gp-how-pair{display:grid;grid-template-columns:388px minmax(0,1fr);gap:46px;align-items:start}
 .gp-how .demo-tabs{display:none}
+.gp-how .g-demo{margin-top:0}
 .gp-leaflet{list-style:none;margin:0;padding:0;perspective:1500px}
 .gp-leaflet li{--slide:0px;position:relative;animation:gp-unfold-down 1s linear backwards}
 .gp-leaflet li,.gp-leaflet li::after{--up:polygon(0 0,100% 0,calc(100% - 13px) 100%,13px 100%);--down:polygon(13px 0,calc(100% - 13px) 0,100% 100%,0 100%)}
@@ -135,13 +137,15 @@
   88%{transform:translateX(calc(var(--k)*.2%)) rotateY(calc(var(--s)*-3.5deg))}
   100%{transform:none}
 }
+/* Faces differ in height here, so each one is drawn up by the height of those above it. */
+.gp-leaflet li:nth-child(2){--above:128px}.gp-leaflet li:nth-child(3){--above:262px}.gp-leaflet li:nth-child(4){--above:388px}.gp-leaflet li:nth-child(5){--above:543px}
 @keyframes gp-unfold-down{
-  0%{transform:translateY(calc(var(--n)*-35.7% - 17.8%)) rotateX(calc(var(--s)*50deg))}
-  20%{transform:translateY(calc(var(--n)*-19.1% - 9.5%)) rotateX(calc(var(--s)*36deg))}
-  40%{transform:translateY(calc(var(--n)*-7.3% - 3.6%)) rotateX(calc(var(--s)*22deg))}
-  60%{transform:translateY(calc(var(--n)*-1.5% - .7%)) rotateX(calc(var(--s)*10deg))}
+  0%{transform:translateY(calc(var(--above,0px)*-.357 - 17.8%)) rotateX(calc(var(--s)*50deg))}
+  20%{transform:translateY(calc(var(--above,0px)*-.191 - 9.5%)) rotateX(calc(var(--s)*36deg))}
+  40%{transform:translateY(calc(var(--above,0px)*-.073 - 3.6%)) rotateX(calc(var(--s)*22deg))}
+  60%{transform:translateY(calc(var(--above,0px)*-.015 - .7%)) rotateX(calc(var(--s)*10deg))}
   76%{transform:translateY(0) rotateX(0)}
-  88%{transform:translateY(calc(var(--n)*-.2%)) rotateX(calc(var(--s)*-3deg))}
+  88%{transform:translateY(calc(var(--above,0px)*-.002)) rotateX(calc(var(--s)*-3deg))}
   100%{transform:none}
 }
 @media(hover:hover){.gp-leaflet a:hover{transform:translateX(12px)}.gp-leaflet a:hover .gp-live{transform:scale(1.05) rotate(-1.5deg)}}
@@ -151,7 +155,7 @@
 .gp-pick{background:var(--g-lilac);padding-block:calc(var(--z) + 58px)}
 .gp-pick>.g-band-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);gap:40px 64px;align-items:center}
 .gp-voices{border:0;margin:38px 0 0;padding:0;min-width:0;display:grid;gap:16px;justify-items:start}
-.gp-voice{--turn:-1.4deg;position:relative;display:flex;align-items:center;gap:16px;min-height:78px;padding:18px 24px 20px 28px;font:500 24px/1.22 var(--g-hand);color:var(--g-pen);cursor:pointer;transform:rotate(var(--turn));transition:transform .4s var(--g-spring)}
+.gp-voice{--turn:-1.4deg;position:relative;display:flex;align-items:center;gap:16px;min-height:74px;padding:18px 22px 20px 26px;font:500 clamp(20px,1.75vw,24px)/1.22 var(--g-hand);color:var(--g-pen);cursor:pointer;transform:rotate(var(--turn));transition:transform .4s var(--g-spring)}
 .gp-voice:nth-of-type(2){--turn:1deg}.gp-voice:nth-of-type(3){--turn:-.7deg}
 .gp-voice::before,.gp-voice::after{content:"";position:absolute;inset:0;z-index:-1;background:var(--g-paper);clip-path:polygon(0 5px,calc(100% - 24px) 0,100% 20px,99% 97%,1% 100%);transition:background-color .2s}
 .gp-voice::after{z-index:-2;background:rgb(60 30 120/.2);transform:translate(5px,9px);transition:transform .3s var(--g-out)}
@@ -161,11 +165,11 @@
 .gp-voice input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .gp-voice .gp-tick{width:36px;height:32px}
 .gp-voice .gp-tick path{stroke-dashoffset:1.01;transition:none}
-.gp-voice:has(:checked){transform:translateX(34px) rotate(0)}
+.gp-voice:has(:checked){transform:translateX(18px) rotate(0)}
 .gp-voice:has(:checked)::before{background:var(--g-sun)}
 .gp-voice:has(:checked) .gp-tick path{stroke-dashoffset:0;transition:stroke-dashoffset .35s ease-out .05s}
 .gp-voice:has(:focus-visible){outline:3px solid var(--g-pen);outline-offset:5px;border-radius:6px}
-@media(hover:hover){.gp-voice:not(:has(:checked)):hover{transform:translateX(12px) rotate(0)}}
+@media(hover:hover){.gp-voice:not(:has(:checked)):hover{transform:translateX(9px) rotate(0)}}
 .gp-takes{display:grid;min-width:0}
 /* Every take shares one cell, so choosing never moves the page. */
 .gp-take{grid-area:1/1;min-width:0;display:grid;grid-template-columns:302px minmax(0,1fr);gap:20px;align-items:start}
@@ -195,7 +199,7 @@
 .gp-saved{display:grid;place-items:center;height:150px;margin:12px 6px 0!important;border:2px dashed rgb(35 68 196/.5);border-radius:6px 20px 8px 14px;font-size:21px;transform:rotate(1deg)}
 .gp-fold-shut li{height:15px;padding:0}.gp-fold-shut .gp-part{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .gp-fold-shut{margin-top:20px}
-.gp-care{position:relative;isolation:isolate;margin:4px -8px 0;padding:24px 20px 28px 22px;transform:rotate(-2deg);font-size:19px}
+.gp-care{position:relative;z-index:1;isolation:isolate;margin:4px -8px 0;padding:24px 20px 28px 22px;transform:rotate(-2deg);font-size:19px}
 .gp-care::before,.gp-care::after{content:"";position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--g-sun) 38%,#fff);clip-path:polygon(0 1%,88% 0,100% 11%,98% 100%,1% 98%)}
 .gp-care::after{z-index:-2;background:rgb(48 74 176/.24);transform:translate(4px,8px)}
 .gp-care .gp-paperclip{right:26px;top:-26px;width:28px;height:70px}
@@ -206,7 +210,8 @@
 .gp-take-notes dl>div{position:relative;padding-left:62px}
 .gp-take-notes dl>div:nth-child(2){margin-left:18px}
 .gp-take-notes dt{display:inline-block;padding:5px 14px 7px;font-weight:600;font-size:17px;line-height:1.2;background:var(--g-paper);clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,4px 100%)}
-.gp-take-notes dd{margin:7px 0 0;font-size:21px;line-height:1.24;transform-origin:0 0}
+.gp-take-notes dd{color:#1b359e;margin:7px 0 0;font-size:21px;line-height:1.24}
+.gp-take-notes dd span{display:block;transform-origin:0 0}
 .gp-point{position:absolute;left:-10px;top:-2px;width:64px;height:auto}
 .gp-take-more{align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;margin:14px 0 0 62px;font-size:17px;color:var(--g-ink);text-decoration-thickness:1.5px}
 .gp-takes[data-arrive=wait] .gp-fold li{transform:rotateX(calc(var(--s)*52deg));transition:none}
@@ -405,7 +410,7 @@
 .gp-article>p:last-child{margin-top:30px;font-size:18px;padding-bottom:64px}
 .gp-article>p:last-child a{display:inline-flex;min-height:44px;align-items:center}
 .gp-margin{position:absolute;left:322px;top:0;pointer-events:none}
-.gp-margin>.gp-line{position:absolute;left:0;top:0;overflow:visible}
+.gp-margin>.gp-line{max-width:none;position:absolute;left:0;top:0;overflow:visible}
 .gp-line path{fill:none;stroke:var(--g-pen);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
 .gp-margin .gp-pen{position:absolute;left:0;top:-11px;width:186px;height:22px;transform-origin:1% 50%;will-change:transform}
 .gp-margin-note{position:absolute;left:740px;width:146px;font-size:20px;line-height:1.2;transform:rotate(-3deg)}
@@ -478,13 +483,13 @@
   .gp-article h1{max-width:min(15.5ch,calc(100% - 400px))}
   .gp-margin{left:28px}.gp-margin-note{display:none}
   .gp-leaflet a{padding-inline:18px}
-  .gp-leaf-art{transform:scale(.86)}
   .gp-desk,.gp-wall{grid-template-columns:repeat(2,minmax(0,1fr))}
   :is(.gp-desk,.gp-wall) .gp-note:nth-child(n){grid-area:auto;margin:0}
   :is(.gp-desk,.gp-wall) .gp-note:first-child,.gp-wall .gp-note:nth-child(4),.gp-wall .gp-note:nth-child(7){grid-column:1/-1}
   .gp-desk-pen{display:none}
 }
 @media(max-width:1180px){
+  .gp-how-top .g-band-in{grid-template-columns:minmax(0,1fr)}.gp-how-top h1{font-size:clamp(42px,7.6vw,84px)}.gp-how-top p{max-width:56ch}
   /* No room beside the sample: the leaflet lies flat on top of it and the open part spells itself out below. */
   .gp-how-pair{grid-template-columns:minmax(0,1fr);gap:10px}
   .gp-leaflet{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1.08fr)) minmax(0,.84fr);padding-bottom:58px;perspective:1100px}
@@ -552,7 +557,7 @@
   .gp-part b{display:inline;margin-left:5px;font-size:21px;line-height:.7}
   .gp-fold li.gp-tucked{height:13px}.gp-fold-shut li{height:10px}.gp-fold-shut{margin-top:14px}
   .gp-saved{height:88px;font-size:17px;margin:9px 4px 0!important}
-  .gp-care{margin-inline:0;padding:18px 12px 18px 14px}.gp-care b{font-size:16px}.gp-care ul{font-size:16px;gap:9px;margin-top:10px}.gp-care li{padding-bottom:12px}.gp-care .gp-paperclip{right:10px;top:-24px;width:22px;height:56px}
+  .gp-care{margin-inline:0;padding:18px 12px 18px 14px}.gp-care b{font-size:16px}.gp-care ul{font-size:16px;gap:9px;margin-top:10px}.gp-care li{padding-bottom:12px}.gp-care .gp-paperclip{right:6px;top:-39px;width:22px;height:56px}
   .gp-take-notes{padding-block:26px 0}
   .gp-take-notes dl{gap:15px}.gp-take-notes dl>div{padding-left:0}.gp-take-notes dl>div:nth-child(2){margin-left:0}
   .gp-take-notes dt{font-size:16px;padding:3px 11px 5px}.gp-take-notes dd{font-size:17px;line-height:1.2;margin-top:4px}
@@ -570,7 +575,7 @@
   .gp-cases{gap:60px;padding-bottom:76px}
   .gp-case p{font-size:18px}
   .gp-strip-art{height:190px;margin-block:4px 8px}
-  .gp-strip-art>span{padding:0 0 22px 8px}.gp-strip-art b{font-size:16px;white-space:nowrap}
+  .gp-strip-art>span{padding:0 0 22px 8px}.gp-strip-art b{font-size:15px;letter-spacing:-.02em;white-space:nowrap}
   .gp-strip-note{left:auto;right:4%;top:100%;display:flex;flex-direction:row-reverse;align-items:start;gap:6px}
   .gp-strip-note .gp-doodle{width:48px;rotate:42deg;margin-top:-10px}.gp-strip-note .g-hand{width:auto;margin:16px 0 0;font-size:19px}
   .gp-case-everyday-strength .gp-strip-art,.gp-top-everyday-strength .gp-strip-art{margin-bottom:46px}
@@ -598,7 +603,7 @@
   .gp-article section{margin-top:46px}
   .gp-article nav~section:nth-last-of-type(1){padding:28px 22px 28px 24px}
   .gp-article details{padding:4px 22px}
-  .gp-margin{left:-24px}
+  .gp-margin{left:-29px}
   .gp-margin .gp-pen{width:120px;height:14px;top:-7px}
   .gp-next{padding-block:44px 76px}.gp-next h2{margin-bottom:30px}
   .gp-account,.gp-privacy{gap:44px;padding-block:24px 72px}
@@ -614,5 +619,12 @@
   .gp-choices li::before{clip-path:polygon(0 4%,4% 0,8% 4%,12% 0,16% 4%,20% 0,24% 4%,28% 0,32% 4%,36% 0,40% 4%,44% 0,48% 4%,52% 0,56% 4%,60% 0,64% 4%,68% 0,72% 4%,76% 0,80% 4%,84% 0,88% 4%,92% 0,96% 4%,100% 0,100% 100%,0 100%)}
   .gp-choices ul[data-arrive=wait] li:nth-child(1){transform:translateY(20px)}.gp-choices ul[data-arrive=wait] li:nth-child(3){transform:translateY(-20px)}
   .gp-choices-end{margin-top:40px}
+}
+@media(max-width:360px){
+  .gp-leaflet{margin-inline:-14px}
+  .gp-leaflet h3{font-size:14px;letter-spacing:-.045em}
+  .gp-mini i{width:11px}.gp-lineup i{width:12px}
+  .gp-sets .gp-doodle,.gp-bars{width:46px}
+  .gp-leaf-coach .gp-live{margin-inline:-3px}.gp-why{padding:3px 5px 5px}
 }
 @media(prefers-reduced-motion:reduce){.gp-note>a:hover,.gp-note>a:focus-visible{transform:none}}

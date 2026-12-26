@@ -16,6 +16,7 @@
 .variant-guide h3{font-size:clamp(23px,2.1vw,29px);line-height:1.1;letter-spacing:-.03em}
 .variant-guide p{text-wrap:pretty}
 .guide-page p{margin:0}
+.variant-guide main{overflow-x:clip}
 .variant-guide .v-container{width:var(--g-wide)}
 .variant-guide .v-header{min-height:84px;flex-wrap:nowrap}
 .variant-guide .v-header nav{order:0;width:auto;gap:clamp(18px,3vw,36px);border:0;padding:0}
@@ -27,8 +28,8 @@
 .pen{position:relative;display:inline-block;white-space:nowrap}
 .pen-text{position:relative}
 .pen-mark{position:absolute;overflow:visible;pointer-events:none;max-width:none}
-.pen-mark path{fill:none;stroke:var(--g-pen);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:0;transition:stroke-dashoffset .8s cubic-bezier(.5,.1,.3,1) .12s}
-[data-arrive=wait]>.pen-mark path{stroke-dashoffset:1.02;transition:none}
+.pen-mark path{fill:none;stroke:var(--g-pen);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 2;stroke-dashoffset:0;transition:stroke-dashoffset .8s cubic-bezier(.5,.1,.3,1) .12s}
+[data-arrive=wait]>.pen-mark path{stroke-dashoffset:1.05;transition:none}
 .pen-circle{left:-7%;top:-6%;width:114%;height:122%}
 .pen-underline{left:-1%;top:88%;width:102%;height:.24em}
 .pen-swipe{left:-3%;top:18%;width:106%;height:.95em}
