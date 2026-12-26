@@ -48,13 +48,23 @@ name: 06-settings
 - assertVisible:
     id: a-unit-load-${E2E_EXPECTED_LOAD_UNIT}
     text: "radio button, checked"
+# Fast flicks can move Privacy from the bottom edge behind the status bar,
+# then offscreen on the way back. Drag slowly in both directions because
+# iOS still reports the covered row as visible and UP checks its top clearance.
 - scrollUntilVisible:
     element:
       id: a-row-privacy
     direction: DOWN
-    speed: 85
+    speed: 10
     timeout: 20000
     centerElement: false
+- scrollUntilVisible:
+    element:
+      id: a-row-privacy
+    direction: UP
+    speed: 10
+    timeout: 20000
+    centerElement: true
 - tapOn:
     id: a-row-privacy
 - extendedWaitUntil:
