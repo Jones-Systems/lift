@@ -65,16 +65,34 @@ name: 01-account-first-plan
           timeout: 10000
 - tapOn:
     id: a-name-field-input
+# The sheet can interrupt focus or even consume a successful inputText.
+- runFlow:
+    when:
+      visible: "Save Password.*"
+    commands:
+      - runFlow: helpers/dismiss-password.yaml
+      - tapOn:
+          id: a-name-field-input
 - inputText: "${E2E_NAME}"
+- runFlow: helpers/restore-signup-name.yaml
 - tapOn:
     id: a-email-title
+- runFlow: helpers/restore-signup-name.yaml
+- assertVisible:
+    id: a-name-field-input
+    text: "${E2E_NAME}"
+- runFlow: helpers/restore-signup-name.yaml
 - tapOn:
     id: a-email-submit
+    retryTapIfNoChange: false
 - runFlow: helpers/password-prompt.yaml
 - extendedWaitUntil:
     visible:
       id: screen-onboarding-name
     timeout: 30000
+- assertVisible:
+    id: a-name-field-input
+    text: "${E2E_NAME}"
 - takeScreenshot: 01-auth-create
 - tapOn:
     id: a-name-field-input

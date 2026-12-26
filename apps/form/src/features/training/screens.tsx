@@ -10,7 +10,7 @@ import { ReportBlock, type ReportData } from './ReportBlock';
 import { WorkoutSchedule } from './Schedule';
 import type { PlansUnread } from '../contract';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
-import { FormCheckEntry } from '../movement/FormCheckEntry';
+import { FormCheckEntry, SessionCheckNotice } from '../movement/FormCheckEntry';
 import { MovementCapabilitiesSection } from '../movement/MovementCapabilitiesSection';
 import { mapExerciseKind } from '../movement/exerciseMapping';
 import type { MovementPorts } from '../movement/ports';
@@ -18,13 +18,14 @@ import { useSessionAssessments } from '../movement/useSessionAssessments';
 import { useAnnounce } from '../shared/announce';
 import { L, t } from '../shared/tokens';
 import {
-  AccountRow, Art, ChoiceRow, Choices, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Spinner, StatusLine,
+  AccountRow, Art, ChoiceRow, Choices, Gutter, MetaLine, Nav, Notice, OutlineAction, Panel, PlainAction, PrimaryAction, Screen, Section, Spinner, StatusLine,
   Subtitle, Title, Txt, Wordmark, useUiCustomization,
 } from '../shared/ui';
 import { PC, trendsErrorCopy } from '../progress/copy';
 import { TC, trainingErrorCopy } from './copy';
 import type { Waiting } from './leaving';
 import type { ShortSession } from './shortSession';
+import { useFirstWorkoutScan, type ScanCandidate, type ScanOffer } from './firstWorkoutScan';
 import {
   loadLabel, orderedOccurrences, plural, repsRange, sessionDate, sessionMinutes, sessionTotals,
   setsOf, startedTime, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
@@ -125,8 +126,21 @@ function ordered(blocks: UiBlock[], render: (block: UiBlock) => ReactNode) {
 
 type Entry = { label: string; onPress: () => void; testID: string; shortcut?: string };
 
+function FirstWorkoutScan({ start, dismiss }: ScanOffer) {
+  return <Section tight>
+    <Panel testID="a-first-workout-scan">
+      <Txt role="sectionTitle" accessibilityRole="header">Before your first workout</Txt>
+      <Txt>Take a Body Scan to estimate your arm span and leg length. It takes about a minute, and your photos are never saved.</Txt>
+      <OutlineAction testID="a-start-body-scan" label="Start Body Scan" onPress={start} wrapLabel />
+      <PlainAction captureId="a-skip-body-scan" label="Not now" chevron={null} placement="centered" onPress={dismiss} />
+    </Panel>
+  </Section>;
+}
+
 export function TodayScreen({ name, appMode, activePlan, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
-  entries, exercises, short, onShorten, onRestore, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
+  entries, scan, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
+  scan?: ScanCandidate;
+  newerPlans?: number;
   resources?: FormResources; reportData?: ReportData; onOpenSession?(id: string): void; onOpenHistory?(): void;
   onCoach?(): void; onWorkout?(): void; onCalendar?(): void; onExercises?(): void;
   name: string; appMode: AppMode; activePlan: Plan | null; plansUnread?: PlansUnread; active: WorkoutSession | null; resumeFailed?: ResumeFailure | null;
@@ -141,6 +155,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
   exercises: Record<string, Exercise>; short: ShortSession | null; onShorten: (() => void) | null; onRestore: (() => void) | null;
 }) {
   useClock();
+  const { offer: scanOffer, onTouchStart } = useFirstWorkoutScan(scan);
   const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const thisWeek = weeksOf(trends)?.at(-1);
   const { config, theme } = useUiCustomization();
@@ -189,6 +204,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
                 <SessionSummary title={activePlan.name} meta={short
                   ? [TC.shortMinutes(short.minutes), TC.shortCount(short.items.length, activePlan.items.length)]
                   : [`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />
+                {newerPlans ? <Txt role="meta" tone="secondary">{TC.newerPlans(newerPlans)}</Txt> : null}
                 {block === firstCard
                   ? <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
                   : <PrimaryAction label="Start" captureId="a-today-secondary" onPress={onStart} />}
@@ -234,7 +250,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
     }
   }
   return (
-    <Screen testID="screen-today" footer={resumeBar} nav={(
+    <Screen testID="screen-today" onTouchStart={onTouchStart} footer={resumeBar} nav={(
       <Nav leading={<Wordmark />} trailing={(
         <View style={s.navTrail}>
           <Txt role="meta" tone="secondary" style={s.navDate}>{today}</Txt>
@@ -249,7 +265,9 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
         {waiting ? <MetaLine items={waitingLines(waiting)} /> : null}
         <WaitingNotices waiting={waiting} others={othersWaiting} onCheck={onCheck} />
       </Section> : null}
-      {ordered(blocks, render)}
+      {!firstCard && scanOffer ? <FirstWorkoutScan {...scanOffer} /> : null}
+      {ordered(blocks, block => block === firstCard && scanOffer
+        ? <><FirstWorkoutScan {...scanOffer} />{render(block)}</> : render(block))}
       {config && !firstCard && !active && onWorkout && !config.navigation.items.some(x => x.destination === 'workouts')
         ? <Section><PlainAction label="Open workout" onPress={onWorkout} /></Section> : null}
     </Screen>
@@ -258,8 +276,9 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
 
 /* ---------------- Workout start (tab root) ---------------- */
 
-export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, found = null, selectedId, start, onSelect, onStart, onRetryStart, onResume,
-  onOpenPlans, onRetryLoad, short, shortExpired, onRestore }: {
+export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, found = null, choosing = false, selectedId, start, onSelect, onStart, onRetryStart, onResume,
+  onOpenPlans, onRetryLoad, short, shortExpired, onRestore, newerPlans = 0 }: {
+  newerPlans?: number;
   appMode: AppMode; plans: Plan[]; plansUnread?: PlansUnread; exercises: Record<string, Exercise>; active: Remote<WorkoutSession | null>; selectedId: string | null;
   resumeFailed?: ResumeFailure | null;
   /** As on Today. */
@@ -268,6 +287,7 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
   onCheck?: (id: string) => void;
   /** The workout the server answered a start with instead of creating one. */
   found?: string | null;
+  choosing?: boolean;
   start: PendingCommand<{ planId: string; expectedPlanRevision: number; itemIds?: readonly string[] }> | null;
   short: ShortSession | null; shortExpired: boolean; onRestore: (() => void) | null;
   onSelect: (planId: string) => void; onStart: (plan: Plan, itemIds?: readonly string[]) => void; onRetryStart: () => void;
@@ -275,7 +295,7 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
 }) {
   useClock();
   const advanced = appMode === 'advanced';
-  const selected = plans.find((p) => p.id === selectedId) ?? plans[0] ?? null;
+  const selected = selectedId === null ? plans[0] : plans.find((p) => p.id === selectedId);
   const shortened = short && short.planId === selected?.id ? short : null;
   // Start sends exactly the movements listed here.
   const begin = () => { if (selected) onStart(selected, shortened?.items.map((item) => item.id)); };
@@ -309,6 +329,8 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
         </Section>
       ) : (
         <Section>
+          {newerPlans ? <Txt role="meta" tone="secondary">{TC.newerPlans(newerPlans)}</Txt> : null}
+          {!selected ? <Notice kind="info" text={TC.choosePlan} announce /> : null}
           <Choices>
             {plans.map((p) => (
               <ChoiceRow key={p.id} title={p.name} detail={meta(p).join(' · ')} selected={selected?.id === p.id}
@@ -328,14 +350,14 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
           {startState?.status === 'unknown' ? (
             <Notice kind="warning" text={TC.writeUnknown} announce action={{ label: TC.tryAgain, onPress: onRetryStart }} />
           ) : null}
-          {startState?.status === 'failed' || startState?.status === 'conflict' ? (
+          {selected && selected.id === start?.payload.planId && (startState?.status === 'failed' || startState?.status === 'conflict') ? (
             <Notice kind="error" text={start?.payload.itemIds && startState.error.code === 'invalid_request' ? TC.shortRefused : trainingErrorCopy(startState.error, true)} announce />
           ) : null}
           {shortExpired ? <Notice kind="info" text={TC.shortExpired} announce /> : null}
           {selected ? (resume
-            ? <PlainAction label={`Start ${selected.name}`} captureId="a-start" disabled={startState?.status === 'pending' || startState?.status === 'unknown'} onPress={begin} />
+            ? <PlainAction label={`Start ${selected.name}`} captureId="a-start" disabled={choosing || startState?.status === 'pending' || startState?.status === 'unknown'} onPress={begin} />
             : <PrimaryAction label="Start" captureId="a-start" loading={startState?.status === 'pending'}
-              disabled={startState?.status === 'unknown'} onPress={begin} />) : null}
+              disabled={choosing || startState?.status === 'unknown'} onPress={begin} />) : null}
           {resume ? <Txt role="meta" tone="secondary">{TC.resumeFootnote}</Txt> : null}
         </Section>
       )}
@@ -513,6 +535,7 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
     <Screen testID="screen-session" nav={nav}>
       <Gutter>
         <Title text={x.planSnapshot.name} testID="a-session-title" />
+        {movement ? <SessionCheckNotice session={x} assessments={formChecks} /> : null}
         <MetaLine items={[sessionDate(x.startedAt), ...(minutes ? [`${minutes} min`] : []), x.status === 'completed' ? 'Completed' : TC.notFinished]} />
       </Gutter>
       {x.status === 'active' ? (
@@ -542,7 +565,7 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
           return (
             <View key={o.id} style={s.movement}>
               <Txt role="bodyStrong">{name}</Txt>
-              <TargetTable target={o.target} unit={loadUnit}
+              <TargetTable target={o.target} unit={loadUnit} loadLabel={exercises[o.exerciseId]?.loadLabel}
                 rows={sets.map((set) => ({ n: set.setNumber, set, status: rowStatus(set, null, false), current: false }))} />
               {formCheck}
             </View>

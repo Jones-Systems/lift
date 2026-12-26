@@ -1,4 +1,5 @@
 import { ApiError } from '../api/transport';
+import type { PlusPreview } from '../api/domain';
 import type { FeatureSlotContext } from '../features/contract';
 import type { MembershipPorts, MembershipSession } from '../membership/types';
 import { isStoreKitAccountBinding, StoreKitDeliveryCoordinator } from '../native/storeKitDelivery';
@@ -12,6 +13,7 @@ export type MembershipSessionOptions = {
   allowedProductIds?: readonly string[];
   configured?: boolean;
   promos?: boolean;
+  preview?: PlusPreview;
   newIdempotencyKey?: () => string;
   openManageSubscriptions?: () => Promise<void>;
 };
@@ -105,6 +107,9 @@ export function createMembershipSession(ctx: FeatureSlotContext, options: Member
   const ports = {
     captureSession: () => current() && isStoreKitAccountBinding(account) ? session : null,
     configuration: () => ({ purchases: current() && configured ? 'configured' : 'unavailable', promos: current() && promos }),
+    ...(!configured && options.preview?.accountId === account.accountId ? { preview: {
+      skipped: options.preview.skipped, skip: (key: string) => resources.skipPlusPayment(account.accountId, key),
+    } } : {}),
     native: {
       async products() { return requireNative().products([...productIds]); },
       async purchase(productId: string, appAccountToken: string, expected?: StoreKitPurchaseOffer): Promise<StoreKitPurchaseResult> {

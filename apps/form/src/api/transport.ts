@@ -1,5 +1,8 @@
 import type { ManualRetentionAttemptAuthority } from '../body/manualRetentionContract';
 
+// Metro and the standalone CommonJS transport both resolve literal requires synchronously.
+declare function require(name: './abort'): typeof import('./abort');
+
 export type ManualMeasurementAttemptContext = Readonly<{ manualRetention: ManualRetentionAttemptAuthority | null }>;
 export type FormRequestAttemptContext = ManualMeasurementAttemptContext & Readonly<{ assertCurrent(): void }>;
 
@@ -73,6 +76,16 @@ function isGoogleNonce(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
 }
 
+function isDevelopmentOrigin(baseURL: string, hostname: string): boolean {
+  // URL parsing can rewrite shorthand or zero-padded addresses before validation.
+  const host = /^http:\/\/([^/:]+)(?::\d+)?\/?$/i.exec(baseURL)?.[1].toLowerCase();
+  if (!host || host !== hostname) return false;
+  if (host === 'localhost' || host === '127.0.0.1' || /\.ts\.net$/.test(host)) return true;
+  const octets = host.split('.');
+  return octets.length === 4 && octets[0] === '100' && Number(octets[1]) >= 64 && Number(octets[1]) <= 127 &&
+    octets.every(part => /^(?:0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
+}
+
 export type SessionLifetimeEvidence = Readonly<{ kind: 'session_unavailable' }>;
 export type RawExchangeLimits = Readonly<{ maxEnvelopeBytes: number; deadlineMs: number }>;
 
@@ -138,9 +151,7 @@ export class FormTransport {
     if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
       throw new Error('Form API configuration must be an exact origin.');
     }
-    const privateHost = url.hostname === 'localhost' || url.hostname === '127.0.0.1' ||
-      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(url.hostname) || /\.ts\.net$/.test(url.hostname);
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && privateHost)) {
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isDevelopmentOrigin(baseURL, url.hostname))) {
       throw new Error('Form requires HTTPS or its private Tailscale development endpoint.');
     }
   }
@@ -162,6 +173,7 @@ export class FormTransport {
     if (!Number.isSafeInteger(limits.maxEnvelopeBytes) || limits.maxEnvelopeBytes <= 0 || limits.maxEnvelopeBytes > 100_000_000 ||
       !Number.isSafeInteger(limits.deadlineMs) || limits.deadlineMs <= 0 || limits.deadlineMs > 2_147_483_647)
       throw new ApiError(400, 'invalid_transport_limits', 'Explicit transport limits are required.');
+    const { throwIfAborted } = require('./abort');
     const bound = limits.maxEnvelopeBytes, deadline = limits.deadlineMs;
     if (body !== undefined && new TextEncoder().encode(body).byteLength > bound)
       throw new ApiError(413, 'wire_size', 'The encoded turn exceeds its transport bound.');
@@ -171,7 +183,7 @@ export class FormTransport {
     let dispatched = false;
     const current = () => {
       if (this.token !== token || session !== this.sessionGeneration || auth !== this.authGeneration) throw this.changed(dispatched);
-      signal.throwIfAborted(); controller.signal.throwIfAborted();
+      throwIfAborted(signal); throwIfAborted(controller.signal);
     };
     const abort = () => controller.abort();
     const subscription = this.subscribeAuthChanges(abort);

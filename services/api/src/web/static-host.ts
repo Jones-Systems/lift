@@ -14,7 +14,7 @@ export function mountLiveWebHost<E extends Env>(app: Hono<E>, config: WebRootCon
     return new Response(asset.body, { headers: {
       'Content-Security-Policy': policy,
       'Permissions-Policy': `camera=(), microphone=(${microphone}), geolocation=()`,
-      'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+      'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin',
       'Content-Type': asset.body.type, 'Content-Length': String(asset.body.size),
       'Cache-Control': asset.immutable ? 'public, max-age=31536000, immutable' : 'no-store',
     } });

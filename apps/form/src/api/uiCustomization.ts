@@ -32,7 +32,11 @@ export type NavigationItem = { destination: DestinationId; label: string | null;
 function validLabel(value: unknown): value is string {
   if (typeof value !== 'string' || !value || value !== value.trim() || /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(value)
     || /\p{Cf}/u.test(value.replaceAll('\u200d', ''))) return false;
-  return typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter('en').segment(value)].length <= 10 : [...value].length <= 10;
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    return [...new Intl.Segmenter('en').segment(value)].length <= 10;
+  }
+  const { countGraphemes } = require('unicode-segmenter/grapheme') as typeof import('unicode-segmenter/grapheme');
+  return countGraphemes(value) <= 10;
 }
 
 function navigation(value: unknown) {
@@ -124,31 +128,41 @@ export type UiCustomizationConfig = {
   schema: typeof uiConfigSchemaId; navigation: { items: NavigationItem[] }; home: Layout; plans: Layout; reports: Layout;
   workouts: Layout & { session: { showRestTimer: boolean; showCues: boolean } }; coach: Coach; theme: Theme;
 };
-export type UiCustomization = { revision: number; derived: boolean; updatedAt: string | null; config: UiCustomizationConfig };
+export type UiCustomization = { config: UiCustomizationConfig } & (
+  { revision: 0; derived: true; updatedAt: null } | { revision: number; derived: false; updatedAt: string }
+);
+
+function invalid(): never { throw new Error('invalid_ui_customization'); }
 
 export function decodeUiCustomization(value: unknown, mode: AppMode = 'basic'): UiCustomization {
   const config = defaultUiConfig(mode);
-  const fallback = { revision: 0, derived: true, updatedAt: null, config };
-  if (!exact(value, 'revision', 'derived', 'updatedAt', 'config')) return fallback;
+  if (!exact(value, 'revision', 'derived', 'updatedAt', 'config')) invalid();
   const { revision, derived, updatedAt, config: raw } = value;
-  if (!count(revision, Number.MAX_SAFE_INTEGER) || derived !== false || !timestamp(updatedAt)
-    || !record(raw) || raw.schema !== uiConfigSchemaId || Object.keys(raw).some(k => !Object.hasOwn(config, k))
-    || new TextEncoder().encode(JSON.stringify(raw)).length > 16 * 1024) return fallback;
+  const metadata = revision === 0 && derived === true && updatedAt === null ? { revision, derived, updatedAt } as const
+    : count(revision, Number.MAX_SAFE_INTEGER) && derived === false && timestamp(updatedAt) ? { revision, derived, updatedAt } as const
+    : invalid();
+  if (!exact(raw, ...Object.keys(config)) || raw.schema !== uiConfigSchemaId
+    || new TextEncoder().encode(JSON.stringify(raw)).length > 16 * 1024) invalid();
 
-  config.navigation = navigation(raw.navigation) ?? config.navigation;
+  // Saved sections recover independently. Only an intact derived response may clear a saved layout.
+  function fallback<T>(section: T) { return metadata.derived ? invalid() : section; }
+  config.navigation = navigation(raw.navigation) ?? fallback(config.navigation);
   for (const page of ['home', 'reports', 'plans'] as const) {
     const section = raw[page];
-    if (exact(section, 'blocks')) config[page].blocks = blocks(section.blocks, page) ?? config[page].blocks;
+    const list = exact(section, 'blocks') ? blocks(section.blocks, page) : null;
+    config[page].blocks = list ?? fallback(config[page].blocks);
   }
   const workouts = raw.workouts;
+  let workoutLayout: UiCustomizationConfig['workouts'] | null = null;
   if (exact(workouts, 'blocks', 'session') && exact(workouts.session, 'showRestTimer', 'showCues')) {
     const list = blocks(workouts.blocks, 'workouts');
     const { showRestTimer, showCues } = workouts.session;
     if (list && typeof showRestTimer === 'boolean' && typeof showCues === 'boolean') {
-      config.workouts = { blocks: list, session: { showRestTimer, showCues } };
+      workoutLayout = { blocks: list, session: { showRestTimer, showCues } };
     }
   }
-  if (validCoach(raw.coach)) config.coach = raw.coach;
-  if (validTheme(raw.theme)) config.theme = raw.theme;
-  return { revision, derived, updatedAt, config };
+  config.workouts = workoutLayout ?? fallback(config.workouts);
+  config.coach = validCoach(raw.coach) ? raw.coach : fallback(config.coach);
+  config.theme = validTheme(raw.theme) ? raw.theme : fallback(config.theme);
+  return { ...metadata, config };
 }

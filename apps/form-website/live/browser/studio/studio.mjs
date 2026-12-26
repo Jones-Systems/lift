@@ -387,6 +387,7 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
         render();
       }
     } else if (event.key === 'Escape') {
+      if (cancelDrag()) { event.preventDefault(); return; }
       if (ui.panel) { const panel = ui.panel; ui.panel = null; render(); find(`[data-act="${panel}"]`).focus(); }
       else if (model.flow.mode === 'try_flow') {
         if (model.flow.tourStep) model.tour(null); else model.back();
@@ -411,6 +412,7 @@ function installDrag(scopes, owner, reorder, live, signal) {
     drag.destination?.removeAttribute('data-drop');
     drag = null;
     live.textContent = 'Move canceled.';
+    return true;
   }
   function valid() {
     if (!drag) return false;
@@ -446,12 +448,11 @@ function installDrag(scopes, owner, reorder, live, signal) {
   }
   function keydown(event) {
     const handle = event.target.closest('[data-act="grip"]');
-    if (!handle || ![' ', 'ArrowDown', 'ArrowUp', 'Escape'].includes(event.key)) return;
+    if (!handle || ![' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
     if (drag && drag.handle !== handle) clear();
     if (!drag && event.key !== ' ') return;
     event.preventDefault();
-    if (event.key === 'Escape') clear();
-    else if (event.key === ' ') { if (drag) drop(); else pick(handle); }
+    if (event.key === ' ') { if (drag) drop(); else pick(handle); }
     else mark(drag.list[Number(drag.destination.dataset.index) + (event.key === 'ArrowDown' ? 1 : -1)]);
   }
   for (const scope of scopes) {

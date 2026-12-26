@@ -90,8 +90,16 @@ export function history(db: Sqlite, accountId: string, limit: number, before?: s
     AND seq<coalesce((SELECT seq FROM coach_turns WHERE account_id=? AND turn_id=?),?)
     ORDER BY seq DESC LIMIT ?`).all(accountId, accountId, before ?? null, before ? 0 : Number.MAX_SAFE_INTEGER, limit + 1) as { data: string }[] : [];
   const items = rows.slice(0, limit).map(readTurn);
-  return { items, nextBefore: rows.length > limit ? items.at(-1)!.turnId : null,
-    changes: tables.includes('coach_plan_edits') ? db.prepare(changes + ' ORDER BY e.seq DESC LIMIT ?').all(accountId, limit).map(readChange) : [] };
+  const page: CoachChange[] = [];
+  if (tables.includes('coach_plan_edits')) {
+    const ids = items.flatMap(turn => turn.proposal ? [turn.proposal.proposalId] : []);
+    if (ids.length) page.push(...db.prepare(changes + ' AND e.proposal_id IN (SELECT value FROM json_each(?)) ORDER BY e.seq DESC')
+      .all(accountId, JSON.stringify(ids)).map(readChange));
+    // Direct edits have no turn. Keep the most recent ones on the first page only.
+    if (!before && page.length < limit) page.push(...db.prepare(changes + ' AND e.proposal_id IS NULL ORDER BY e.seq DESC LIMIT ?')
+      .all(accountId, limit - page.length).map(readChange));
+  }
+  return { items, nextBefore: rows.length > limit ? items.at(-1)!.turnId : null, changes: page };
 }
 
 const category = 'coach';

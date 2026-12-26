@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { ApiError, commandKey } from '../../api/client';
-import type { Account, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan } from '../../api/domain';
+import type { Account, Capabilities, Entitlements, Exercise, Plan, PlusPreview, Preferences, Profile, SourcePlan, StoredPlan } from '../../api/domain';
 import { decodePlan } from '../../api/trainingCodec';
 import type { AccountSettings } from '../../api/settings';
 import type { AuthAttemptGuard } from '../../api/transport';
@@ -30,7 +30,7 @@ import { parseInjury } from '../onboarding/model';
 import { OnboardingFlow } from '../onboarding/OnboardingFlow';
 import { PlanEditScreen, PlansScreen } from '../plans/PlansScreens';
 import { asApiError, guardedSave, suppliedMatches } from '../shared/commands';
-import { COPY, errorCopy } from '../shared/copy';
+import { COPY, errorCopy, newerItemsCopy } from '../shared/copy';
 import { t } from '../shared/tokens';
 import {
   AccountRow, Gutter, HiddenScreens, Nav, Notice, Screen, Section, Spinner, Subtitle, Title, UiCustomizationProvider, Wordmark,
@@ -41,9 +41,11 @@ type Route =
   | { name: 'calendar' }
   | { name: 'account' }
   | { name: 'plans'; back: string }
-  | { name: 'plan-edit'; planId: string | null; verifiedPlan?: Plan }
+  | { name: 'plan-edit'; planId: null }
+  | { name: 'plan-edit'; planId: string; openedPlan: Plan }
   | { name: 'source-plan-detail'; context: SourcePlanDetailSlotContext; render: NonNullable<FormAccountAppProps['renderSourcePlanDetail']> }
   | { name: 'cues-index'; back: string }
+  | { name: 'week' }
   | { name: 'cues'; exerciseId: string; back: string }
   | { name: 'baseline' }
   | { name: 'access'; back: string }
@@ -51,24 +53,28 @@ type Route =
   | { name: 'account-security'; admission: ReturnType<typeof captureAccountSecuritySession>; context: AccountSecuritySlotContext;
       render: NonNullable<FormAccountAppProps['renderAccountSecurity']> }
   | { name: 'membership' | 'health'; context: FeatureSlotContext; render: NonNullable<FormAccountAppProps['renderMembership']> }
-  | { name: 'body' }
+  | { name: 'body'; entry?: 'scan' }
   | { name: 'community' }
   | { name: 'activity' }
   | { name: 'context-confirmation' }
   | { name: 'feature-requests' };
 
+type PlanPage = { items: StoredPlan[]; newer?: string[] };
 type Data = {
   account: Account | null;
+  plusPreview: PlusPreview | null;
   entitlements: Entitlements | null;
   settings: AccountSettings | null;
   plans: StoredPlan[];
+  /** IDs still unavailable because only a newer app can show them. */
+  newerPlans: readonly string[];
   exercises: Exercise[];
   plansError: string | null;
   /** The account's whole list has been read at least once. */
   plansRead: boolean;
 };
 const EMPTY: Data = {
-  account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null, plansRead: false,
+  account: null, plusPreview: null, entitlements: null, settings: null, plans: [], newerPlans: [], exercises: [], plansError: null, plansRead: false,
 };
 
 /** The session an async operation started in. accountId is null before the account is known. */
@@ -99,6 +105,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const [fatal, setFatal] = useState<string | null>(null);
   const latest = useRef(data);
   latest.current = data;
+  const previewConfirmations = useRef(0);
 
   /* ---------------- session epoch and actor guard ---------------- */
 
@@ -141,15 +148,16 @@ export function FormAccountApp(props: FormAccountAppProps) {
   if (editPort.current.callback !== props.openEdit) {
     editPort.current = { callback: props.openEdit, generation: editPort.current.generation + 1 };
   }
-  const accountRenderers = useRef({ security: props.renderAccountSecurity, membership: props.renderMembership, health: props.renderHealth,
+  const renderMembership = data.plusPreview ? props.renderPlusPreview : props.renderMembership;
+  const accountRenderers = useRef({ security: props.renderAccountSecurity, membership: renderMembership, health: props.renderHealth,
     generations: { security: 0, membership: 0, health: 0 } });
   if (accountRenderers.current.security !== props.renderAccountSecurity ||
-    accountRenderers.current.membership !== props.renderMembership || accountRenderers.current.health !== props.renderHealth) {
+    accountRenderers.current.membership !== renderMembership || accountRenderers.current.health !== props.renderHealth) {
     const previous = accountRenderers.current;
-    accountRenderers.current = { security: props.renderAccountSecurity, membership: props.renderMembership, health: props.renderHealth,
+    accountRenderers.current = { security: props.renderAccountSecurity, membership: renderMembership, health: props.renderHealth,
       generations: {
         security: previous.generations.security + Number(previous.security !== props.renderAccountSecurity),
-        membership: previous.generations.membership + Number(previous.membership !== props.renderMembership),
+        membership: previous.generations.membership + Number(previous.membership !== renderMembership),
         health: previous.generations.health + Number(previous.health !== props.renderHealth),
       } };
   }
@@ -395,38 +403,80 @@ export function FormAccountApp(props: FormAccountAppProps) {
     } catch { if (isCurrent(who)) setCapabilities(null); }
   }, [resources, actor, isCurrent]);
 
-  /** Refreshes in the order they started, and the last one whose plans are shown: a late answer never replaces newer plans. */
-  const planReads = useRef({ started: 0, shown: 0 });
+  /** A save supersedes a refresh's status, but only replaces its own plan. */
+  const planReads = useRef({ started: 0, shown: 0, listShown: 0, catalogShown: 0, savedAt: new Map<string, number>() });
+  const markPlanSaved = (id: string) => {
+    const reads = planReads.current;
+    reads.shown = ++reads.started;
+    reads.savedAt.set(id, reads.shown);
+  };
+  const beginPlanRead = useCallback((who: Actor, current: () => boolean, fromEditor = false) => {
+    const read = ++planReads.current.started;
+    const publish = (page: PlanPage) => {
+      if (!current()) return false;
+      const reads = planReads.current;
+      const fresh = read > reads.shown, latestList = read > reads.listShown;
+      if (fresh) reads.shown = read;
+      if (latestList) reads.listShown = read;
+      const savedSince = new Set<string>();
+      for (const [id, saved] of reads.savedAt) {
+        if (saved > read) savedSince.add(id);
+        else reads.savedAt.delete(id);
+      }
+      commitFor(who, d => {
+        if (!current()) return d;
+        const updated = withPlanList(d, page, latestList, savedSince);
+        return fresh && fromEditor ? { ...updated, plansError: null } : updated;
+      });
+      return fresh;
+    };
+    return { read, publish };
+  }, [commitFor]);
   const loadPlans = useCallback(async (who: Actor) => {
     if (!isCurrent(who) || !who.accountId) return;
-    const read = ++planReads.current.started;
     const auth = resources.api.captureAuthContext();
     const current = () => currentResources.current === resources && auth.isCurrent() && isCurrent(who) && latest.current.account?.accountId === who.accountId;
+    const { read, publish } = beginPlanRead(who, current);
     const scoped = resources.boundTo(current);
     let readingExercises = false;
     try {
       if (!current()) return;
       const training = await scoped.sourceTraining();
       if (!current()) return;
-      const plans = await training.plans();
-      if (!current()) return;
+      const plans = await training.plans(who.accountId);
+      // The list alone decides which plans can still be edited, even if the exercise catalog is unavailable.
+      if (!publish(plans)) return;
       readingExercises = true;
       const exercises = await scoped.exercises();
-      if (!current() || read <= planReads.current.shown) return;
-      planReads.current.shown = read;
-      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), exercises: exercises.items, plansError: null, plansRead: true } : d);
+      if (!current() || read <= planReads.current.catalogShown) return;
+      planReads.current.catalogShown = read;
+      commitFor(who, (d) => current() ? { ...d, exercises: exercises.items,
+        plansError: read === planReads.current.shown ? null : d.plansError } : d);
       setFailedExerciseRead(failed => current() && read > failed ? 0 : failed);
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.status === 401) { signedOut(COPY.signedOut); return; }
-      if (read > planReads.current.shown) {
-        commitFor(who, (d) => current() ? { ...d, plansError: errorCopy(error) } : d);
-        if (readingExercises) setFailedExerciseRead(failed => current() ? Math.max(failed, read) : failed);
+      if (read >= planReads.current.shown) commitFor(who, (d) => current() ? { ...d, plansError: errorCopy(error) } : d);
+      if (readingExercises && read > planReads.current.catalogShown) {
+        setFailedExerciseRead(failed => current() ? Math.max(failed, read) : failed);
       }
     }
-  }, [resources, commitFor, isCurrent, signedOut]);
+  }, [resources, commitFor, isCurrent, signedOut, beginPlanRead]);
 
   const makesFirstPlan = !!props.firstPlan;
+  const probePreview = !!props.renderPlusPreview;
+  const readPreview = useCallback(async (accountId: string) => {
+    if (!probePreview) return null;
+    // This optional endpoint may be absent on older servers.
+    const guard = resources.api.captureAuthContext();
+    try { return await resources.plusPreview(accountId); }
+    catch (error) {
+      if (error instanceof ApiError && error.status >= 500 && guard.isCurrent()) {
+        return resources.plusPreview(accountId).catch(() => null);
+      }
+      return null;
+    }
+  }, [probePreview, resources]);
   /** Starts a new session epoch: anything still in flight from before belongs to an earlier session. */
   const loadAccount = useCallback(async () => {
     if (!mounted.current) return;
@@ -444,12 +494,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
     try {
       const [account, entitlements] = await Promise.all([resources.account(), resources.entitlements()]);
       if (!auth.isCurrent() || !isCurrent({ epoch, accountId: account.accountId })) return;
-      const settings = await resources.settings().catch(error => {
+      const settingsRead = resources.settings().catch(error => {
         // A 401 invalidates the transport guard before the account has been installed.
         // Let the current load attempt use its signed-out path instead of abandoning the spinner.
         if (error instanceof ApiError && error.status === 401) throw error;
         return null;
       });
+      const [settings, plusPreview] = await Promise.all([settingsRead, readPreview(account.accountId)]);
       const who: Actor = { epoch, accountId: account.accountId };
       if (!auth.isCurrent() || !isCurrent(who)) return;
       if (entitlements.accountId !== account.accountId || (settings && settings.accountId !== account.accountId)) {
@@ -458,10 +509,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
         return;
       }
       accountAuth.current = { resources, guard: auth };
-      setData({ ...EMPTY, account, entitlements, settings });
-      latest.current = { ...EMPTY, account, entitlements, settings };
+      latest.current = { ...EMPTY, account, entitlements, settings, plusPreview };
+      setData(latest.current);
       setNotice(null);
-      // Existing accounts with completed onboarding go straight home; no onboarding or purchase step repeats.
+      // Completed onboarding doesn't repeat. A server that gates plans can offer Skip before setup.
       // Only a first plan that is still missing is asked for again, and only by an app that gets it from the server.
       setPhase(account.onboarding.status === 'completed' && (makesFirstPlan || !account.firstPlanPending) ? 'ready' : 'onboarding');
       void loadPlans(who);
@@ -474,7 +525,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     } finally {
       if (loadingAccount.current === loading) loadingAccount.current = null;
     }
-  }, [resources, loadPlans, isCurrent, signedOut, transitionRoutes, expireVoiceScope, makesFirstPlan]);
+  }, [resources, loadPlans, isCurrent, signedOut, transitionRoutes, expireVoiceScope, makesFirstPlan, readPreview]);
 
   const restore = useCallback(async () => {
     if (!mounted.current) return;
@@ -502,13 +553,19 @@ export function FormAccountApp(props: FormAccountAppProps) {
     const who = actor();
     if (!who.accountId || !accountSession?.isCurrentSession()) return;
     const scoped = accountSession.resources, read = ++planReads.current.started;
+    const before = previewConfirmations.current;
     try {
       const [account, entitlements] = await Promise.all([scoped.account(), scoped.entitlements()]);
       if (!accountSession.isCurrentSession()) return;
-      const settings = await scoped.settings().catch(() => null);
+      const [settings, recoveredPreview] = await Promise.all([
+        scoped.settings().catch(() => null),
+        probePreview && !latest.current.plusPreview ? scoped.plusPreview(who.accountId).catch(() => null) : null,
+      ]);
       if (!accountSession.isCurrentSession() || account.accountId !== who.accountId || entitlements.accountId !== who.accountId) return;
       commitFor(who, (d) => ({
-        ...d, account, entitlements, settings: settings && settings.accountId === who.accountId ? settings : d.settings,
+        ...d, account, plusPreview: d.plusPreview ?? recoveredPreview, settings: settings && settings.accountId === who.accountId ? settings : d.settings,
+        // A setup refresh can finish after a newer membership confirmation.
+        entitlements: before === previewConfirmations.current ? entitlements : d.entitlements,
       }));
       await loadPlans(who);
     } catch (error) {
@@ -517,7 +574,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       // The plans were not read again either, so Plans offers Try again.
       if (read > planReads.current.shown) commitFor(who, (d) => ({ ...d, plansError: errorCopy(error) }));
     }
-  }, [accountSession, actor, commitFor, loadPlans, unauthenticatedFor]);
+  }, [accountSession, actor, commitFor, loadPlans, probePreview, unauthenticatedFor]);
 
   /* ---------------- account writes (revision-guarded) ---------------- */
 
@@ -610,6 +667,16 @@ export function FormAccountApp(props: FormAccountAppProps) {
     };
   }, [props.onSessionAction, actor, settle, signedOut, isCurrent, notifyVoiceExit, runAuthTransition, authTransitionCurrent]);
 
+  const offeredPreview = useRef<string | null>(null);
+  useEffect(() => {
+    if (phase !== 'ready' || !accountSession?.isCurrentSession() || !data.plusPreview || data.plusPreview.skipped ||
+      offeredPreview.current === accountSession.sessionGeneration || !renderMembership) return;
+    if (routes.length === 1 && routes[0].name === 'home' && activeRoutes.current === routes) {
+      openAccountFeature('membership', renderMembership, 'Today');
+      if (activeRoutes.current.at(-1)?.name === 'membership') offeredPreview.current = accountSession.sessionGeneration;
+    }
+  }, [phase, accountSession, data.plusPreview, renderMembership, routes]);
+
   /* ---------------- render by phase ---------------- */
 
   if (phase === 'restoring' || phase === 'loading') {
@@ -671,7 +738,28 @@ export function FormAccountApp(props: FormAccountAppProps) {
   /** Late child results for another account (or an earlier session) are dropped. */
   const commitAccount = (next: Account) => { if (currentView() && next.accountId === who.accountId) commitFor(who, (d) => ({ ...d, account: next })); };
 
+  const acceptAccess = (entitlements: Entitlements) => {
+    if (!currentView() || entitlements.accountId !== who.accountId) return;
+    if (data.plusPreview) previewConfirmations.current++;
+    commitFor(who, d => ({ ...d, entitlements, plusPreview: d.plusPreview && !d.plusPreview.skipped
+      ? { ...d.plusPreview, skipped: true } : d.plusPreview }));
+    // A plan list requested before Skip may have received a subscription-required response.
+    if (data.plusPreview && !data.plansRead) void loadPlans(who);
+  };
   if (phase === 'onboarding') {
+    const preview = data.plusPreview;
+    if (preview?.requiresPlus && !preview.skipped && !data.entitlements?.active.includes('form_plus') &&
+      props.wrapMembership && props.renderPlusPreview) {
+      const ctx: FeatureSlotContext = {
+        account, appMode, resources: scopedResources, sessionGeneration: accountSession.sessionGeneration,
+        isCurrentSession: currentView, backLabel: 'Setup',
+        close() {
+          if (currentView()) commitFor(who, d => d.plusPreview === preview
+            ? { ...d, plusPreview: { accountId: preview.accountId, skipped: false } } : d);
+        },
+      };
+      return props.wrapMembership(ctx, acceptAccess, props.renderPlusPreview(ctx), preview);
+    }
     return (
       <OnboardingFlow resources={scopedResources} account={account} speech={speech} firstPlan={props.firstPlan}
         firstPlanCommand={makesFirstPlan ? undefined : scopedResources.createFirstPlan} isCurrentSession={currentView}
@@ -687,8 +775,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
           if (!currentView()) return;
           if (plan) {
             // Shown until a newer list replaces it: the refresh below can fail, and an earlier one can still answer without it.
-            planReads.current.shown = planReads.current.started;
-            commitFor(who, (d) => ({ ...d, plans: sortPlans([plan, ...d.plans.filter((p) => p.id !== plan.id)]), plansError: null }));
+            markPlanSaved(plan.id);
+            commitFor(who, d => withSavedPlan(d, plan));
           }
           setPhase('ready');
           transitionRoutes([{ name: 'home' }], currentView);
@@ -745,12 +833,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const route = routes[routes.length - 1];
   // Legacy screens receive a narrowed view; the single cache retains every decoded source plan unchanged.
   const availablePlans = data.plans.filter(plan => !plan.archived);
+  const newerPlans = data.newerPlans.length;
   const legacyPlans = availablePlans.filter(isLegacyPlan);
   const activePlan = legacyPlans[0] ?? null; // DGR-006: most recently updated non-archived legacy plan
   const openLegacyPlan = (planId: string) => {
     if (!currentView()) return;
     const plan = latest.current.plans.find(item => item.id === planId);
-    if (plan && !plan.archived && isLegacyPlan(plan)) push({ name: 'plan-edit', planId });
+    if (plan && !plan.archived && isLegacyPlan(plan)) push({ name: 'plan-edit', planId, openedPlan: plan });
   };
 
   const sessionKey = accountSession.sessionGeneration;
@@ -764,7 +853,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
     account, appMode, resources: scopedResources, plans: legacyPlans, activePlan, exercises: data.exercises, entitlements: data.entitlements,
     exerciseCatalogFailed: failedExerciseRead > 0,
     sessionGeneration: sessionKey, voiceScope: voiceScope ?? undefined, isCurrentSession: currentView,
-    ...(data.plansRead ? {} : { plansUnread: { error: data.plansError, retry: () => { if (currentView()) void loadPlans(who); } } }),
+    newerPlans,
+    // An account whose every plan is newer than this app has plans, so Today asks for the update and not for a first plan.
+    ...(data.plansRead && (availablePlans.length || !newerPlans) ? {} : { plansUnread: { retry: () => { if (currentView()) void loadPlans(who); },
+      error: data.plansError ?? (data.plansRead ? newerItemsCopy(newerPlans) : null) } }),
     storedPlans: data.plans, renderSourceTraining: props.renderSourceTraining, registerSourceTraining,
     // DGR-001 (v2 superseded): the Today avatar and the former Account entry open Settings directly.
     openAccount: () => push({ name: 'settings' }),
@@ -776,11 +868,11 @@ export function FormAccountApp(props: FormAccountAppProps) {
           binding.sessionGeneration === sessionKey && currentView() },
       adoptAndOpen(plan) {
         if (!currentView() || contextNavigationBlocked()) return false;
-        const adopt = (d: Data): Data => ({ ...d, plans: sortPlans([plan, ...d.plans.filter(item => item.id !== plan.id)]), plansError: null });
-        latest.current = adopt(latest.current);
-        commitFor(who, d => currentView() ? adopt(d) : d);
+        markPlanSaved(plan.id);
+        latest.current = withSavedPlan(latest.current, plan);
+        commitFor(who, d => currentView() ? withSavedPlan(d, plan) : d);
         // Carry the verified plan on this route so React scheduling cannot expose create mode before the cache commit.
-        push({ name: 'plan-edit', planId: plan.id, verifiedPlan: plan });
+        push({ name: 'plan-edit', planId: plan.id, openedPlan: plan });
         return currentView();
       },
       ...(renderSourcePlanDetail ? { adoptSourceAndOpen: (plan: SourcePlan) => {
@@ -805,9 +897,9 @@ export function FormAccountApp(props: FormAccountAppProps) {
           } } : {}),
           close() { if (originalCurrent()) pop(); },
         });
-        const adopt = (d: Data): Data => ({ ...d, plans: sortPlans([plan, ...d.plans.filter(item => item.id !== plan.id)]), plansError: null });
-        latest.current = adopt(latest.current);
-        commitFor(who, d => originalCurrent() ? adopt(d) : d);
+        markPlanSaved(plan.id);
+        latest.current = withSavedPlan(latest.current, plan);
+        commitFor(who, d => originalCurrent() ? withSavedPlan(d, plan) : d);
         // Carry the verified frozen snapshot before React commits the same plan to the full cache.
         push({ name: 'source-plan-detail', context, render });
         return originalCurrent();
@@ -820,6 +912,9 @@ export function FormAccountApp(props: FormAccountAppProps) {
     cueEdits,
     openSettings: () => push({ name: 'settings' }),
     ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
+    ...(props.renderBody && props.offerBodyScan && route.name === 'home' ? { openBodyScan: () => {
+      if (activeRoutes.current.at(-1) === route) push({ name: 'body', entry: 'scan' });
+    } } : {}),
     ...(props.renderCommunity ? { openCommunity: () => push({ name: 'community' }) } : {}),
     ...(props.renderActivity ? { openActivity: () => push({ name: 'activity' }) } : {}),
     reload: scopedReload,
@@ -837,6 +932,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     close: pop,
     reload: scopedReload,
     openCuesIndex: () => push({ name: 'cues-index', back: 'Settings' }),
+    openWeek: () => push({ name: 'week' }),
     openBaseline: () => push({ name: 'baseline' }),
     ...(openSystemSettings ? { openSystemSettings: () => { if (currentView()) openSystemSettings(); } } : {}),
     ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
@@ -860,7 +956,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     destination = { name, context, render };
     push(destination);
   };
-  if (props.renderMembership) settingsCtx.openMembership = () => openAccountFeature('membership', props.renderMembership);
+  if (renderMembership) settingsCtx.openMembership = () => openAccountFeature('membership', renderMembership);
   if (props.renderHealth) settingsCtx.openHealth = () => openAccountFeature('health', props.renderHealth);
   const securityRenderer = props.renderAccountSecurity;
   if (securityRenderer) settingsCtx.openAccountSecurity = () => {
@@ -883,13 +979,15 @@ export function FormAccountApp(props: FormAccountAppProps) {
       if (!refresh && currentView()) { pop(); return true; }
       const acquired = await admission.reacquire();
       if (handedOff || !acquired || !acquired.isCurrent() || !physicalCurrent()) return false;
+      const plusPreview = await readPreview(acquired.account.accountId);
+      if (handedOff || !acquired.isCurrent() || !physicalCurrent()) return false;
       handedOff = true;
       expireVoiceScope('account_changed');
       admission.dispose(); securityAdmission.current = null;
       epochRef.current += 1;
       const epoch = epochRef.current;
       accountAuth.current = { resources, guard: acquired.auth };
-      latest.current = { ...EMPTY, account: acquired.account, entitlements: acquired.entitlements, settings: acquired.settings };
+      latest.current = { ...EMPTY, account: acquired.account, entitlements: acquired.entitlements, settings: acquired.settings, plusPreview };
       setData(latest.current); transitionRoutes([{ name: 'home' }, { name: 'settings' }]); setPhase('ready');
       void loadPlans({ epoch, accountId: account.accountId });
       return true;
@@ -910,6 +1008,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       openAccess: guardedNavigation(settingsCtx.openAccess), openPlans: guardedNavigation(settingsCtx.openPlans),
       openAccount: guardedNavigation(settingsCtx.openAccount),
       ...(settingsCtx.openCuesIndex ? { openCuesIndex: guardedNavigation(settingsCtx.openCuesIndex) } : {}),
+      ...(settingsCtx.openWeek ? { openWeek: guardedNavigation(settingsCtx.openWeek) } : {}),
       ...(settingsCtx.openBaseline ? { openBaseline: guardedNavigation(settingsCtx.openBaseline) } : {}),
       ...(settingsCtx.openSystemSettings ? { openSystemSettings: () => { if (current() && currentView()) settingsCtx.openSystemSettings?.(); } } : {}),
       ...(settingsCtx.openBody ? { openBody: guardedNavigation(settingsCtx.openBody) } : {}),
@@ -926,9 +1025,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
     push(destination);
   };
 
-  // A host port keeps priority; otherwise Form access offers memberships whenever the membership screen is switched on.
-  const openMemberships = props.onMemberships ? () => { if (currentView()) props.onMemberships?.(); }
-    : props.renderMembership ? () => openAccountFeature('membership', props.renderMembership, 'Form access') : undefined;
+  // The host's ordinary purchase entry is independent of preview approval.
+  const openMemberships = props.onMemberships && !data.plusPreview ? () => { if (currentView()) props.onMemberships?.(); }
+    : renderMembership ? () => openAccountFeature('membership', renderMembership, 'Form access') : undefined;
+  const beforePreview = previewConfirmations.current;
 
   // The home slot stays mounted under pushed screens so a workout's queued or unresolved commands survive navigation.
   // Its key is the session, so a new sign-in (even of the same account) starts with empty account-scoped state.
@@ -948,7 +1048,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     case 'account':
       screen = (
         <AccountScreen account={account} settings={data.settings} capabilities={capabilities} entitlements={data.entitlements}
-          planCount={availablePlans.length} hasBodySeam={!!props.renderBody} onBack={pop}
+          planCount={availablePlans.length + newerPlans} hasBodySeam={!!props.renderBody} onBack={pop}
           onRow={(row: AccountRowId) => push(row === 'plans' ? { name: 'plans', back: 'Account' }
             : row === 'cues' ? { name: 'cues-index', back: 'Account' } : row === 'access' ? { name: 'access', back: 'Account' }
               : row === 'settings' ? { name: 'settings' } : { name: 'body' })}
@@ -957,33 +1057,37 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'plans':
       screen = (
-        <PlansScreen plans={legacyPlans} activePlanId={activePlan?.id ?? null} backLabel={route.back} onBack={pop}
+        <PlansScreen plans={legacyPlans} newer={newerPlans} activePlanId={activePlan?.id ?? null} backLabel={route.back} onBack={pop}
           onOpen={openLegacyPlan} onCreate={() => push({ name: 'plan-edit', planId: null })}
           error={data.plansError} onRetry={() => { if (currentView()) void loadPlans(who); }} />
       );
       break;
     case 'plan-edit': {
-      const cached = data.plans.find(p => p.id === route.planId);
-      if (cached && (cached.archived || !isLegacyPlan(cached))) break;
-      const selected = route.verifiedPlan ?? cached;
-      if (route.planId !== null && (!selected || selected.archived || !isLegacyPlan(selected))) break;
-      const editable = selected && isLegacyPlan(selected) ? selected : null;
+      // The route owns the draft's starting point. A late list can revoke saving, never unmount the draft.
+      const editable = route.planId === null ? null : route.openedPlan;
+      const unavailable = route.planId === null || legacyPlans.some(p => p.id === route.planId) ? undefined
+        : data.newerPlans.includes(route.planId) ? 'newer' : 'missing';
       screen = (
-        <PlanEditScreen key={route.planId ?? 'new'} resources={scopedResources} plan={editable}
+        <PlanEditScreen key={route.planId ?? 'new'} resources={scopedResources} plan={editable} unavailable={unavailable}
+          accountId={account.accountId} beginPlanRead={() => beginPlanRead(who, currentView, true).publish}
           exercises={data.exercises} appMode={appMode} loadUnit={account.preferences.loadUnit}
           defaultMinutes={account.preferences.sessionMinutes} onUnauthenticated={unauthenticated}
           onBack={(outdated) => { pop(); if (outdated) void loadPlans(who); }}
-          onSaved={bind(who, (plan: Plan) => {
-            if (!currentView()) return;
+          onSaved={(plan: Plan) => {
+            if (!isCurrent(who) || !currentView()) return false;
             let decoded: StoredPlan;
-            try { decoded = decodePlan(plan); } catch { return; }
-            if (!isLegacyPlan(decoded) || decoded.archived || (route.planId !== null && decoded.id !== route.planId)) return;
-            const existing = latest.current.plans.find(item => item.id === decoded.id);
-            if (existing && !isLegacyPlan(existing)) return;
-            commitFor(who, (d) => currentView()
-              ? { ...d, plans: sortPlans([decoded, ...d.plans.filter(p => p.id !== decoded.id)]) } : d);
+            try { decoded = decodePlan(plan); } catch { return false; }
+            if (!isLegacyPlan(decoded) || decoded.archived || (route.planId !== null && decoded.id !== route.planId)) return false;
+            const canAccept = (d: Data) => {
+              const existing = d.plans.find(p => p.id === decoded.id);
+              return !d.newerPlans.includes(decoded.id) && (existing ? isLegacyPlan(existing) && !existing.archived : route.planId === null);
+            };
+            if (!canAccept(latest.current)) return false;
+            markPlanSaved(decoded.id);
+            commitFor(who, d => currentView() && canAccept(d) ? withSavedPlan(d, decoded, d.plansError) : d);
             pop();
-          })} />
+            return true;
+          }} />
       );
       break;
     }
@@ -1000,6 +1104,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
       screen = <CuesIndex plans={legacyPlans} exercises={data.exercises} backLabel={route.back} onBack={pop}
         onOpen={(exerciseId) => push({ name: 'cues', exerciseId, back: 'Cues' })} />;
       break;
+    case 'week': {
+      const { YourWeekSlot } = require('../schedule/YourWeekScreen') as typeof import('../schedule/YourWeekScreen');
+      screen = <YourWeekSlot resources={scopedResources} accountId={account.accountId} backLabel="Settings"
+        onBack={pop} onUnauthenticated={unauthenticated} />;
+      break;
+    }
     case 'cues':
       screen = (
         <CuesScreen key={route.exerciseId} resources={scopedResources} exerciseId={route.exerciseId} backLabel={route.back} appMode={appMode}
@@ -1016,8 +1126,11 @@ export function FormAccountApp(props: FormAccountAppProps) {
     case 'access':
       screen = (
         <AccessScreen resources={scopedResources} entitlements={data.entitlements} backLabel={route.back} onBack={pop}
-          onUnauthenticated={unauthenticated} onMemberships={openMemberships}
-          onChanged={(entitlements) => { if (currentView() && entitlements.accountId === who.accountId) commitFor(who, (d) => ({ ...d, entitlements })); }} />
+          onUnauthenticated={unauthenticated} onMemberships={openMemberships} plusPreview={!!data.plusPreview}
+          onChanged={entitlements => {
+            if (!currentView() || entitlements.accountId !== who.accountId || beforePreview !== previewConfirmations.current) return;
+            commitFor(who, d => ({ ...d, entitlements }));
+          }} />
       );
       break;
     case 'settings':
@@ -1042,7 +1155,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     }
     case 'body':
-      screen = props.renderBody ? props.renderBody(featureCtx) : null;
+      screen = props.renderBody ? props.renderBody(featureCtx, route.entry) : null;
       break;
     case 'community':
       screen = props.renderCommunity ? props.renderCommunity(featureCtx) : null;
@@ -1069,11 +1182,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       </View>
     </UiCustomizationProvider>
   );
-  if (!props.wrapMembership || !props.renderMembership) return content;
-  return props.wrapMembership(featureCtx, entitlements => {
-    if (!currentView() || entitlements.accountId !== who.accountId) return;
-    commitFor(who, d => ({ ...d, entitlements }));
-  }, content);
+  if (!props.wrapMembership || !renderMembership) return content;
+  return props.wrapMembership(featureCtx, acceptAccess, content, data.plusPreview);
 }
 
 function isLegacyPlan(plan: StoredPlan): plan is Plan {
@@ -1082,6 +1192,32 @@ function isLegacyPlan(plan: StoredPlan): plan is Plan {
 
 function sortPlans(plans: StoredPlan[]): StoredPlan[] {
   return [...plans].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+function withPlanList(data: Data, page: PlanPage, latestList: boolean, savedSince: ReadonlySet<string>): Data {
+  // Only the latest list can clear a restriction or remove a missing plan. Even an older one can reveal an incompatible ID.
+  const newer = new Set(latestList ? page.newer : [...data.newerPlans, ...(page.newer ?? [])]);
+  const current = new Map(data.plans.map(plan => [plan.id, plan]));
+  const plans = new Map<string, StoredPlan>();
+  for (const plan of page.items) {
+    const prior = current.get(plan.id);
+    if (!latestList && !prior) continue;
+    const staleEdit = (!latestList || savedSince.has(plan.id)) && !plan.archived && isLegacyPlan(plan);
+    const keepPrior = prior && (prior.revision > plan.revision || (staleEdit && prior.revision === plan.revision));
+    plans.set(plan.id, keepPrior ? prior : plan);
+  }
+  // A plan added or replaced after this request started was not part of its snapshot.
+  for (const plan of data.plans) {
+    if (!plans.has(plan.id) && (!latestList || savedSince.has(plan.id))) plans.set(plan.id, plan);
+  }
+  for (const id of newer) plans.delete(id);
+  return { ...data, plans: sortPlans([...plans.values()]), newerPlans: [...newer], plansRead: true };
+}
+
+function withSavedPlan(data: Data, plan: StoredPlan, plansError: string | null = null): Data {
+  if (data.plans.some(p => p.id === plan.id && p.revision > plan.revision)) return data;
+  return { ...data, plans: sortPlans([plan, ...data.plans.filter(p => p.id !== plan.id)]),
+    newerPlans: data.newerPlans.filter(id => id !== plan.id), plansError };
 }
 
 /** DGR-016: the Cues movement list; v1 does not draw one. Movements from the account's plans come first. */

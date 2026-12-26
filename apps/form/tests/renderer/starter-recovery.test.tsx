@@ -19,15 +19,15 @@ const instant = '2026-01-02T12:00:00Z';
 const confirmation = { profileRevision: 3, preferencesRevision: 5 };
 const starter: FirstPlanReceipt = {
   plan: {
-    id: 'synthetic-plan', name: 'Standing calf raise practice', minutes: 10, revision: 0,
+    id: 'synthetic-plan', name: 'Bodyweight starter', minutes: 10, revision: 0,
     archived: false, createdAt: instant, updatedAt: instant,
     items: [{ id: 'starter-calf-raise', exerciseId: 'calf-raise', setTarget: 1, repMin: 8, repMax: 12, targetKg: 0 }],
   },
   provenance: {
     schema: 'form.first-plan-provenance/v1', contextKey: 'synthetic-context', ...confirmation,
-    selectedCandidateId: 'starter-bodyweight-1x1',
+    selectedCandidateId: 'starter-bodyweight-1',
     sources: [{ id: 'form-generic-starter', revision: '1' }, { id: 'form-seed:calf-raise', revision: 'synthetic' }],
-    candidates: [{ id: 'starter-bodyweight-1x1', status: 'eligible', gapCodes: [] }],
+    candidates: [{ id: 'starter-bodyweight-1', status: 'eligible', gapCodes: [] }],
   },
 };
 function json(body: unknown, status = 200) {
@@ -102,7 +102,8 @@ afterEach(async () => { await cleanup(); });
 test('a confirmed starter uses the saved plan and only leaves once on an explicit tap', async () => {
   const f = await mount(() => json(starter, 201));
   expect(await screen.findByText(starter.plan.name)).toBeTruthy();
-  expect(screen.getByText(/editable defaults/)).toBeTruthy();
+  expect(screen.getByText(/about 2 good reps left/)).toBeTruthy();
+  expect(screen.queryByText(/Find your weight/)).toBeNull();
   expect(screen.queryByText(manual)).toBeNull();
   expect(f.onDone).not.toHaveBeenCalled();
   await press('Go to Today');
@@ -113,7 +114,7 @@ test('a confirmed starter uses the saved plan and only leaves once on an explici
   expect(f.generator).not.toHaveBeenCalled();
   expect(f.calls.map(call => call.path)).toEqual(['POST /v1/me/onboarding/complete', 'GET /v1/me', 'POST /v1/plans/first']);
   expect(f.calls[0].body).toEqual({ expectedRevision: 6 });
-  expect(f.calls[2].body).toEqual(confirmation);
+  expect(f.calls[2].body).toEqual({ ...confirmation, workouts: 'rotation-v1' });
   expect(f.calls[2].key).toBeTruthy();
   expect(f.calls[2].key).not.toEqual(f.calls[0].key);
 });
@@ -287,7 +288,7 @@ test('details changed on another device are shown before a plan is built from th
   await press('Build my plan');
   expect(await screen.findByText(starter.plan.name)).toBeTruthy();
   const last = f.calls.at(-1)!;
-  expect(last.body).toEqual({ ...confirmation, profileRevision: 9 });
+  expect(last.body).toEqual({ ...confirmation, profileRevision: 9, workouts: 'rotation-v1' });
   expect(last.key).not.toBe(sent[0]!.key);
   expect(f.onAccount).toHaveBeenCalledWith(expect.objectContaining({ profile: expect.objectContaining({ name: 'Alex' }) }));
 });
@@ -337,7 +338,7 @@ async function setup(replies: Record<string, Reply[]> = {}, step: Account['onboa
     if (path === 'GET /v1/plans') return json({ items: built.map(() => starter.plan) });
     if (path === 'POST /v1/plans/first') {
       const asked = { profileRevision: profile.revision, preferencesRevision: preferences.revision };
-      if (JSON.stringify(changes) !== JSON.stringify(asked)) return failure(409, 'first_plan_confirmation_stale', true);
+      if (JSON.stringify(changes) !== JSON.stringify({ ...asked, workouts: 'rotation-v1' })) return failure(409, 'first_plan_confirmation_stale', true);
       built.push(preferences);
       return json({ ...starter, provenance: { ...starter.provenance, ...asked } }, 201);
     }

@@ -2,11 +2,11 @@
 // Both modes log sets as confirmed. Required-constraint cues and unknown/conflict notices look the same in both modes.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { AppMode, Cue, CuePreferences, Exercise, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
+import type { AppMode, Cue, CuePreferences, Exercise, History, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { SetChips, type ChipState } from '../../variants/a/components';
 import { useTextScale, usePrefs } from '../../variants/a/theme';
-import { FormCheckEntry } from '../movement/FormCheckEntry';
+import { FormCheckEntry, SessionCheckNotice } from '../movement/FormCheckEntry';
 import { mapExerciseKind } from '../movement/exerciseMapping';
 import type { MovementPorts } from '../movement/ports';
 import { useSessionAssessments } from '../movement/useSessionAssessments';
@@ -16,13 +16,15 @@ import { Icon } from '../shared/icons';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import {
-  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt, useScreenTitle, useUiCustomization,
+  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt, useScreenTitle, useShowWorkoutCues,
 } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
 import {
   displayLoad, formatNumber, kgFromDisplay, keptCues, loadLabel, loadStep, nextSetNumber, orderedOccurrences, plannedSets, plural,
   repsRange, sessionTotals, setsOf, starredCues, toServerError, type Remote,
 } from './model';
+import { loadKind, startGuide, targetLoad } from '../shared/copy';
+import { liftRecords, lightestKg, nextLine, nextTarget, stepKg } from './progression';
 import { rowStatus, SetLogRow, TargetTable, type TargetRow } from './parts';
 import type { SetCommand, useWorkout } from './useWorkout';
 import { useWorkoutSpeech } from './workoutSpeech';
@@ -31,7 +33,7 @@ type Workout = ReturnType<typeof useWorkout>;
 type LoadUnit = Preferences['loadUnit'];
 type Draft = { occurrenceId: string; reps: number; weightKg: number };
 
-export function WorkoutScreen({ resources, appMode, workout, exercises, exerciseCatalogFailed, loadUnit, stats, onLeave, onOpenCues, cueEdits = 0, movement = null }: {
+export function WorkoutScreen({ resources, appMode, workout, exercises, exerciseCatalogFailed, loadUnit, stats, history = null, onLeave, onOpenCues, cueEdits = 0, movement = null }: {
   resources: FormResources;
   appMode: AppMode;
   workout: Workout;
@@ -39,6 +41,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
   exerciseCatalogFailed?: boolean;
   loadUnit: LoadUnit;
   stats: Stats | null;
+  /** Loaded finished workouts, newest first; null while unknown, when nothing is said about last time. */
+  history?: History | null;
   onLeave: () => void;
   onOpenCues: (exerciseId: string) => void;
   /** Changes when cues were edited elsewhere, so this screen reads them again. */
@@ -63,8 +67,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
   // The set on the screen can be logged once. Every drawing shows what is next, so it starts over.
   const tapped = useRef(false);
   useLayoutEffect(() => { tapped.current = false; });
-  const showCues = useUiCustomization().config?.workouts.session.showCues ?? true;
-  const cues = useCues(resources, showCues && occurrence ? occurrence.exerciseId : null, cueEdits);
+  const showCues = useShowWorkoutCues();
+  const cues = useCues(resources, occurrence?.exerciseId ?? null, cueEdits);
   const { required, unavailable } = useRequiredConstraints(occurrences, exercises, occurrence?.exerciseId, exerciseCatalogFailed, cues);
   const voidAvailable = typeof resources.voidSet === 'function';
   const formChecks = useSessionAssessments(movement?.assessments ?? null, movement ? session.id : null);
@@ -99,13 +103,21 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
   const loggedCount = doneCount + queuedSets.length;
   const reachedTarget = loggedCount >= target.setTarget;
   const last = confirmed.at(-1);
-  // Prefill from the last logged set of this occurrence, otherwise the snapshot target.
+  // With no weight set on the plan, last time's result fills in the weight; the person can always change it.
+  const kind = loadKind(exercise?.loadLabel);
+  const records = history && exercise && active && target.targetKg === 0
+    ? liftRecords(history.items.filter((x) => x.id !== session.id), occurrence.exerciseId) : [];
+  const suggested = records.length ? nextTarget(target, kind, records, Date.now(), stepKg(exercise?.loadLabel, loadUnit), lightestKg(exercise?.loadLabel, loadUnit)) : null;
+  const suggestion = suggested && nextLine(suggested, kind, target, records.at(-1)!, (kg) => loadLabel(kg, loadUnit));
+  // Prefill from the last logged set of this occurrence, otherwise the suggestion or the snapshot target.
   const lastLogged = queuedSets.at(-1) ?? last;
-  const baseReps = lastLogged?.reps ?? target.repMax;
-  const baseKg = lastLogged?.weightKg ?? target.targetKg;
+  const baseReps = lastLogged?.reps ?? suggested?.aim ?? target.repMax;
+  const baseKg = lastLogged?.weightKg ?? suggested?.weightKg ?? target.targetKg;
   const entered = draft?.occurrenceId === occurrence.id ? draft : null;
   const current = entered ?? { occurrenceId: occurrence.id, reps: baseReps, weightKg: baseKg };
   const next = occurrences[index + 1];
+  // An unset weight must be chosen, or the first set would be saved as 0 kg.
+  const needsWeight = !!exercise && kind === 'weight' && target.targetKg === 0 && !last && current.weightKg === 0;
 
   const unknownNotice = notice?.kind === 'warning' ? notice : null;
 
@@ -124,7 +136,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
     if (!active) return null;
     if (reachedTarget && next) return { label: `Next: ${exercises[next.exerciseId]?.name ?? 'Movement'}`, onPress: () => focus(next.id) };
     if (reachedTarget) return { label: 'Finish workout', onPress: () => setFinishOpen(true) };
-    return { label: TC.confirm, onPress: logSet, disabled: finishUnresolved };
+    return { label: TC.confirm, onPress: logSet, disabled: finishUnresolved || needsWeight };
   })();
 
   const stepReps = (d: -1 | 1) => setDraft({ ...current, reps: Math.min(100, Math.max(0, current.reps + d)) });
@@ -135,12 +147,13 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
 
   const best = advanced ? stats?.byExercise.find((b) => b.exerciseId === occurrence.exerciseId) : undefined;
   const totals = sessionTotals(session);
-  const kept = cues.status === 'ready' ? keptCues(cues.value) : [];
-  const starred = cues.status === 'ready' ? starredCues(cues.value) : [];
+  const personalCues = showCues && cues.status === 'ready' ? cues.value : null;
+  const kept = personalCues ? keptCues(personalCues) : [];
+  const starred = personalCues ? starredCues(personalCues) : [];
   // Without a star the first kept cue stands in, and the person is invited to choose.
   const shownCues = starred.length ? starred : kept.slice(0, 1);
   const otherCues = kept.filter((text) => !shownCues.includes(text));
-  const chooseCue = cues.status === 'ready' && !!cues.value.primary && !starred.length && kept.length > 0;
+  const chooseCue = !!personalCues?.primary && !starred.length && kept.length > 0;
 
   // With every planned set logged, only numbers the person entered are a set that is not logged.
   const fields = finishUnresolved ? (entered || !reachedTarget) && (
@@ -209,6 +222,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
       )}>
         <Gutter>
           <Txt role="bodyStrong">{session.planSnapshot.name}</Txt>
+          {movement ? <SessionCheckNotice session={session} assessments={formChecks} /> : null}
           <Txt role="meta" tone="secondary">{`Movement ${index + 1} of ${occurrences.length}`}</Txt>
           <ExerciseTitle text={exerciseName} />
         </Gutter>
@@ -227,13 +241,16 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
             </View>
           ) : null}
           <Txt role="bodyStrong" testID="a-workout-target">
-            {`${plural(target.setTarget, 'set', 'sets')} · ${repsRange(target.repMin, target.repMax)} · ${loadLabel(target.targetKg, loadUnit)}`}
+            {`${plural(target.setTarget, 'set', 'sets')} · ${repsRange(target.repMin, target.repMax)} · ${targetLoad(target.targetKg, loadUnit, exercise?.loadLabel)}`}
           </Txt>
+          {suggestion ? <Txt role="body" testID="a-workout-next">{suggestion}</Txt> : null}
+          {target.targetKg === 0 && doneCount === 0 && (!suggested || suggested.action === 'find_weight')
+            ? <Txt role="body" testID="a-workout-start-guide">{startGuide(kind, target.repMin, target.repMax)}</Txt> : null}
           {advanced && best && best.maxWeightKg > 0 ? (
             <Txt role="meta" tone="secondary">{`Best confirmed: ${loadLabel(best.maxWeightKg, loadUnit)}`}</Txt>
           ) : null}
           {advanced
-            ? <TargetTable target={target} rows={tableRows} unit={loadUnit}
+            ? <TargetTable target={target} rows={tableRows} unit={loadUnit} loadLabel={exercise?.loadLabel}
               onPress={writable ? (row) => row.set && !commandFor(row.set.id) && setEditing(row.set) : undefined}
               onRetry={(row) => {
                 const c = row.set ? commandFor(row.set.id) : queuedAdds.find((q) => q.payload.kind === 'add' && q.payload.set.setNumber === row.n);

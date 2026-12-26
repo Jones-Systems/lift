@@ -4,6 +4,7 @@ import { useAnnounce } from '../shared/announce';
 import { Gutter, Nav, Notice, OutlineAction, Panel, PrimaryAction, Screen, Section, Stack, Title, Txt } from '../shared/ui';
 import { loadLabel, plural, repsRange } from '../training/model';
 import { WarningChoices } from './CheckIn';
+import { targetLoad } from '../shared/copy';
 import { sameMovement } from './replies';
 import type { Warning } from './safety';
 import { efforts } from './updates';
@@ -14,14 +15,14 @@ type Unit = Preferences['loadUnit'];
 const nav = <Nav leading={<Txt role="bodyStrong">Coach</Txt>} />;
 const undoLabel = 'Recheck and undo if possible';
 
-function targets(item: PlanItem, unit: Unit) {
+function targets(item: PlanItem, unit: Unit, label: string | undefined) {
   const kg = `${item.targetKg} kg`;
-  const load = unit === 'lb' ? `about ${loadLabel(item.targetKg, unit)} (${kg})` : kg;
+  const load = item.targetKg === 0 ? targetLoad(0, unit, label) : unit === 'lb' ? `about ${loadLabel(item.targetKg, unit)} (${kg})` : kg;
   return `${plural(item.setTarget, 'set', 'sets')} · ${repsRange(item.repMin, item.repMax)} · ${load}`;
 }
 
-function Movements({ plan, next, names, unit }: {
-  plan: Plan; next: AdaptiveOption['plan']; names: ReadonlyMap<string, string>; unit: Unit;
+function Movements({ plan, next, names, loads, unit }: {
+  plan: Plan; next: AdaptiveOption['plan']; names: ReadonlyMap<string, string>; loads: ReadonlyMap<string, string | undefined>; unit: Unit;
 }) {
   const index = (items: PlanItem[]) => new Map(items.map((item, i) => [item.id, { item, position: i + 1 }]));
   const before = index(plan.items), after = index(next.items);
@@ -40,11 +41,11 @@ function Movements({ plan, next, names, unit }: {
             <Txt role="bodyStrong">{label}</Txt>
             {from && <Stack gap="s4">
               <Txt>{`${label === 'Unchanged' ? 'Both plans' : 'Current'} · ${describe(from)}`}</Txt>
-              <Txt>{targets(from.item, unit)}</Txt>
+              <Txt>{targets(from.item, unit, loads.get(from.item.exerciseId))}</Txt>
             </Stack>}
             {to && label !== 'Unchanged' && <Stack gap="s4">
               <Txt>{`New · ${describe(to)}`}</Txt>
-              <Txt>{targets(to.item, unit)}</Txt>
+              <Txt>{targets(to.item, unit, loads.get(to.item.exerciseId))}</Txt>
             </Stack>}
           </Panel>
         );
@@ -53,8 +54,8 @@ function Movements({ plan, next, names, unit }: {
   );
 }
 
-export function ReviewChanges({ plan, option, limitations, unit, names, onApply, onKeep, onWarning }: WarningHandler & {
-  plan: Plan; option: AdaptiveOption; limitations: string[]; unit: Unit; names: ReadonlyMap<string, string>;
+export function ReviewChanges({ plan, option, limitations, unit, names, loads, onApply, onKeep, onWarning }: WarningHandler & {
+  plan: Plan; option: AdaptiveOption; limitations: string[]; unit: Unit; names: ReadonlyMap<string, string>; loads: ReadonlyMap<string, string | undefined>;
   onApply(): void; onKeep(): void;
 }) {
   return (
@@ -70,7 +71,7 @@ export function ReviewChanges({ plan, option, limitations, unit, names, onApply,
           <Txt>{`Planned effort · ${efforts[option.effort]}`}</Txt>
         </Panel>
       </Section>
-      <Movements plan={plan} next={option.plan} names={names} unit={unit} />
+      <Movements plan={plan} next={option.plan} names={names} loads={loads} unit={unit} />
       <Section>
         <Txt accessibilityRole="header" role="sectionTitle">Why this option?</Txt>
         {option.reasons.map((reason, i) => <Txt key={i}>{reason}</Txt>)}

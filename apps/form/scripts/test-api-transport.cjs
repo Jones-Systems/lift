@@ -240,6 +240,18 @@ test('secure storage failure revokes newly issued session', async () => {
   assert.equal(calls[1].url, base + '/api/auth/sign-out'); assert.equal(calls[1].init.headers.Authorization, 'Bearer signed');
 });
 
+test('HTTP transport accepts only explicit development hosts and canonical shared addresses', () => {
+  const transport = host => new FormTransport(`http://${host}:8080/`, storage());
+  for (const host of ['localhost', '127.0.0.1', ['example', 'ts', 'net'].join('.'),
+    [100, 64, 0, 0].join('.'), [100, 127, 255, 255].join('.')]) {
+    assert.doesNotThrow(() => transport(host));
+  }
+  for (const host of ['100.64.example.com', '100.63.255.255', '100.128.0.0', '100.64.999.1',
+    '100.64.1.256', '100.64.01.2', '100.64.1', [100, 64, 1, 2, 'example.com'].join('.')]) {
+    assert.throws(() => transport(host));
+  }
+});
+
 test('configuration rejects public HTTP, credentials, paths and redirect-style API paths', async () => {
   for (const invalid of ['http://public.example', 'https://user:pass@example.com', base + '/prefix', base + '?token=x']) {
     assert.throws(() => new FormTransport(invalid, storage()));

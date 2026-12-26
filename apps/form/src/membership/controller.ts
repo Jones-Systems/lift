@@ -25,6 +25,7 @@ function validGrant(grant: EntitlementGrant, purchases: Entitlements['purchases'
       typeof grant.sourceId === 'string' && /^\d{1,64}$/.test(grant.sourceId);
   }
   if (Object.keys(grant).length !== 7) return false;
+  if (grant.source === 'preview') return grant.environment === 'zero_charge' && grant.active && grant.expiresAt === null;
   if (grant.source === 'stripe') {
     // The web ledger emits only active grants with a SHA-256 ID and a complete UTC access period.
     return purchases?.status === 'configured_unverified' && grant.environment === 'test' && grant.active &&
@@ -74,6 +75,8 @@ export class MembershipController {
   private eligibleIds: ReadonlySet<string> = new Set();
   private readonly deliveries = new Map<string, MembershipRecovery['deliveries'][number]>();
   private promo: MembershipRecovery['promo'] = null;
+  private previewKey: string | null = null;
+  private previewSubmitted = false;
   private deliveryFailure: string | null = null;
   private readonly store?: MembershipStore;
   private observing = false;
@@ -292,6 +295,39 @@ export class MembershipController {
     finally { this.end(); }
   }
 
+  async skipPayment(isPresented: () => boolean): Promise<Entitlements | null> {
+    const preview = this.ports.preview;
+    if (!preview || this.store || this.configured() || !isPresented()) return null;
+    const session = this.begin();
+    if (!session) return null;
+    const current = () => this.current() && session.isCurrent() && isPresented();
+    try {
+      this.publish('verifying');
+      if (!preview.skipped && !this.previewSubmitted) {
+        // A lost POST reuses its key. Once confirmed, retry only the entitlement read.
+        this.previewKey ??= this.ports.newIdempotencyKey();
+        if (!current()) return null;
+        await preview.skip(this.previewKey);
+        if (!current()) return null;
+        this.previewSubmitted = true;
+      }
+      if (!current()) return null;
+      await this.read(session, isPresented);
+      if (!current()) return null;
+      if (!this.entitlements?.grants.some(grant => grant.source === 'preview' && grant.active)) {
+        throw new Error('preview_missing');
+      }
+      this.settle();
+      return copyEntitlements(this.entitlements);
+    } catch {
+      if (current()) this.publish('failed', 'preview_unconfirmed');
+      return null;
+    } finally {
+      if (this.current() && !isPresented()) this.publish('unavailable');
+      this.end();
+    }
+  }
+
   async redeem(code: string): Promise<void> {
     if (!code.trim() || !this.ports.configuration().promos || this.unresolved()) return;
     const session = this.begin();
@@ -400,11 +436,11 @@ export class MembershipController {
     for (const listener of this.listeners) listener();
   }
 
-  private async read(session: MembershipSession): Promise<void> {
+  private async read(session: MembershipSession, isPresented: () => boolean = () => true): Promise<void> {
     if (!session.isCurrent()) return;
     this.entitlements = null;
     const result = await session.readEntitlements();
-    if (!session.isCurrent()) return;
+    if (!session.isCurrent() || !isPresented()) return;
     if (result.accountId !== session.account.accountId || typeof result.appAccountToken !== 'string' ||
       result.appAccountToken.toLowerCase() !== session.account.appAccountToken.toLowerCase()) {
       throw new Error('entitlement_account_mismatch');

@@ -66,7 +66,7 @@ function mentions(db: Sqlite, ...needles: string[]): Record<string, unknown[]> {
   return found;
 }
 
-async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?: boolean; healthExport?: boolean; server?: Partial<ServerConfig> } = {}) {
+async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?: boolean; healthExport?: boolean; communityDeletion?: boolean; server?: Partial<ServerConfig> } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'form-account-deletion-')); chmodSync(root, 0o700);
   let dbPath = join(root, 'data', 'main.sqlite'); const ledgerPath = join(root, 'ledger', 'closed-accounts.sqlite');
   mkdirSync(join(root, 'data'), { mode: 0o700 });
@@ -80,7 +80,8 @@ async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?
     const composed = deletion ? openAccountDeletion({ ledgerPath, ...deletion }, dbPath) : undefined;
     closeLedger = composed?.close;
     backend = await createServer({ dbPath, baseURL: base, secret, registration: { mode: 'allowlist', emails: [first.email, second.email] }, starterFirstPlan: true,
-      ...composed?.server, ...(composed && !options.ownReport ? { accountDeletion: { ...composed.server.accountDeletion, report: event => events.push(event) } } : {}), ...options.server,
+      ...composed?.server, ...(composed && !options.ownReport ? { accountDeletion: { ...composed.server.accountDeletion,
+        ...(options.communityDeletion ? { community: true } : {}), report: event => events.push(event) } } : {}), ...options.server,
       ...(composed && options.healthExport ? { lifecycle: { ...composed.server.lifecycle!, createAdapters: healthExport } } : {}) });
     return backend;
   };
@@ -152,6 +153,11 @@ test('with the setting on, an account deletes itself completely and leaves every
   const f = await fixture(t);
   const one = await f.join(first), two = await f.join(second);
   await f.fill(one, first.email); await f.fill(two, second.email);
+  const beforeReview = tables(f.db);
+  const filmed = await f.ok(f.request('/v1/movement-assessments?include=review', one.token, 'POST',
+    { ...formCheck, captureProtocol: { ...formCheck.captureProtocol, aspectRatio: 1.7778 } }, 'filmed-check'));
+  assert.deepEqual(tables(f.db), beforeReview, 'the previous API refuses all account deletions if it finds any new table');
+  assert.equal(f.db.prepare("SELECT json_extract(review_json, '$.aspectRatio') FROM movement_assessments WHERE id=?").pluck().get(filmed.id), 1.7778);
   for (const { token } of [one, two]) {
     const { items: [plan] } = await f.ok(f.request('/v1/plans', token));
     const { proposal } = await f.ok(f.request('/v1/coach/turn', token, 'POST', { planId: plan.id, message: 'Shorten today to 20 minutes' }));
@@ -170,7 +176,8 @@ test('with the setting on, an account deletes itself completely and leaves every
   assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_export', password })).status, 501);
   assert.equal((await f.request('/v1/me/account-export', one.token, 'POST', { grant: 'g'.repeat(43) })).status, 501);
   assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_delete', password: 'wrong-password-1' })).status, 403);
-  for (const table of ['plans', 'workout_sessions', 'performed_sets', 'coach_turns', 'coach_plan_edits', 'body_scan_results', 'movement_assessments', 'transcription_attempts', 'session', 'user'])
+  for (const table of ['plans', 'workout_sessions', 'performed_sets', 'coach_turns', 'coach_plan_edits', 'body_scan_results',
+    'movement_assessments', 'transcription_attempts', 'session', 'user'])
     assert.ok(mentions(f.db, one.accountId, one.authUserId)[table], `seeded ${table}`);
 
   const others = () => mentions(f.db, two.accountId, two.authUserId, second.email);
@@ -181,6 +188,7 @@ test('with the setting on, an account deletes itself completely and leaves every
   assert.equal(confirmed.value.phase, 'complete'); assert.equal(confirmed.value.complete, true); assert.equal(confirmed.value.localPurged, true);
   assert.deepEqual(others(), before);
   assertErased(f, one);
+  assert.equal(f.db.prepare('SELECT review_json FROM movement_assessments WHERE id=?').get(filmed.id), undefined);
   assert.deepEqual(Object.fromEntries(confirmed.value.steps.map((step: { category: string; status: string }) => [step.category, step.status])), {
     activity: 'complete', auth_identity: 'complete', backups: 'retained', bodyScans: 'complete', bugIntake: 'complete', coach: 'complete', community: 'not_applicable',
     form_training_history: 'complete', movementAssessments: 'complete', phone_challenges: 'complete', providers: 'not_applicable', purchase_proofs: 'not_applicable', usage_limits: 'complete' });
@@ -204,6 +212,21 @@ test('with the setting on, an account deletes itself completely and leaves every
   const again = await f.join(first);
   assert.notEqual(again.accountId, one.accountId);
   assert.deepEqual((await f.ok(f.request('/v1/plans', again.token))).items, []);
+});
+
+test('a saved review stays out of staged export and does not block another account from deleting itself', async t => {
+  const f = await fixture(t, { server: { publicStagedLifecycleEnabled: true } });
+  const one = await f.join(first), two = await f.join(second);
+  const review = await f.ok(f.request('/v1/movement-assessments?include=review', one.token, 'POST',
+    { ...formCheck, exerciseKind: 'bench_press', reps: [{ ...rep(1), bottomElbowAngleDeg: 95 }, rep(2)] }, 'press'));
+  const { grant } = await f.ok(f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_export', password }));
+  const file = await f.ok(f.request('/v1/me/account-export', one.token, 'POST', { grant }));
+  assert.ok(file.manifest.omissions.some((entry: { category: string }) => entry.category === 'movementAssessments'));
+  assert.doesNotMatch(JSON.stringify(file), /bottomElbowAngleDeg|review_json/);
+  assert.equal((await f.erase(two)).confirmed.value.complete, true);
+  assert.deepEqual(await f.ok(f.request(`/v1/movement-assessments/${review.id}?include=review`, one.token)), review);
+  assert.equal((await f.erase(one)).confirmed.value.complete, true);
+  assertErased(f, one);
 });
 
 const crashes = [
@@ -263,6 +286,93 @@ function seedCommunity(db: Sqlite, owner: Person, member: Person) {
   }
 }
 const community = (db: Sqlite) => Object.fromEntries(tables(db).filter(name => name.startsWith('community_')).map(name => [name, db.prepare(`SELECT * FROM ${name} ORDER BY rowid`).all()]));
+
+test('Plus preview requires an eligible signed-in account and an explicit Skip, even on replay after restart', async t => {
+  const server: Partial<ServerConfig> = {};
+  const f = await fixture(t, { server }), one = await f.join(first), two = await f.join(second);
+  const path = '/v1/me/plus-preview', { accountId, token } = one;
+  const status = (person: Person) => f.ok(f.request(path, person.token));
+  const skip = (person: Person, key = 'skip') => f.request(path, person.token, 'POST', { accountId: person.accountId }, key);
+  const entitlements = (person: Person) => f.ok(f.request('/v1/entitlements', person.token));
+  const off = { accountId, eligible: false, skipped: false }, ready = { ...off, eligible: true }, accepted = { ...ready, skipped: true };
+  assert.equal((await f.request(path)).status, 401);
+  assert.equal((await f.request(path, undefined, 'POST', { accountId }, 'skip')).status, 401);
+  assert.deepEqual(await status(one), off);
+  assert.equal((await skip(one)).status, 403);
+  server.plusPreviewAccountIds = [accountId];
+  await f.start();
+  assert.deepEqual(await status(one), ready);
+  assert.deepEqual(await status(two), { ...off, accountId: two.accountId });
+  assert.equal((await skip(two)).status, 403);
+  assert.equal((await f.request(path, two.token, 'POST', { accountId }, 'skip')).status, 403);
+  assert.equal((await f.request(path, token, 'POST', { accountId: two.accountId }, 'skip')).status, 403);
+  for (const invalid of [{}, { accountId, skipped: true }, { accountId, code: 'SYNTHETIC' }, { accountId: first.email }])
+    assert.equal((await f.request(path, token, 'POST', invalid, 'skip')).status, 422);
+  assert.equal((await f.send(path, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'idempotency-key': 'skip' },
+    body: `{"accountId":"${two.accountId}","accountId":"${accountId}"}` })).status, 400);
+  assert.equal((await f.request(path, token, 'POST', { accountId })).value.error.code, 'idempotency_key_required');
+  assert.deepEqual((await entitlements(one)).grants, []);
+  const initial = await skip(one);
+  assert.equal(initial.status, 200);
+  assert.deepEqual(initial.value, accepted);
+  assert.deepEqual(await status(one), accepted);
+  const { grants, active } = await entitlements(one);
+  assert.deepEqual(active, ['form_plus']);
+  const [{ id, grantedAt }] = grants;
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  assert.equal(new Date(grantedAt).toISOString(), grantedAt);
+  assert.deepEqual(grants, [{ id, grantedAt, entitlement: 'form_plus', active: true, source: 'preview', environment: 'zero_charge', expiresAt: null }]);
+  assert.deepEqual((await entitlements(two)).active, []);
+  for (const table of ['promos', 'entitlement_grants', 'apple_purchase_transactions', 'apple_purchase_grants'])
+    assert.equal(f.db.prepare(`SELECT count(*) FROM ${table}`).pluck().get(), 0, table);
+  assert.throws(() => f.server.domain.patchDocument(accountId, 'plus-preview', { expectedRevision: 0 }), { code: 'plus_preview_command_required' });
+  await f.start();
+  assert.deepEqual(await status(one), accepted);
+  assert.deepEqual(await f.ok(skip(one)), accepted);
+  assert.deepEqual(await f.ok(skip(one, 'other-device')), accepted);
+  assert.deepEqual((await entitlements(one)).grants, grants);
+  assert.equal((await f.request(path, token, 'POST', { accountId: two.accountId }, 'skip')).status, 403);
+  delete server.plusPreviewAccountIds;
+  await f.start();
+  assert.deepEqual(await status(one), off);
+  assert.equal((await skip(one)).status, 403);
+  assert.deepEqual((await entitlements(one)).active, []);
+  assert.deepEqual((await entitlements(one)).grants, []);
+  server.plusPreviewAccountIds = [accountId];
+  await f.start();
+  assert.deepEqual((await entitlements(one)).grants, grants);
+});
+
+test('Plus preview keeps other grants intact and follows the account through export and deletion', async t => {
+  const server: Partial<ServerConfig> = { publicStagedLifecycleEnabled: true,
+    promos: [{ code: 'SYNTHETIC', entitlement: 'form_plus', days: 7, maxRedemptions: 1, expiresAt: '2099-01-01T00:00:00Z' }] };
+  const f = await fixture(t, { server }), one = await f.join(first), two = await f.join(second);
+  const { accountId, token } = one, path = '/v1/me/plus-preview';
+  const { grant: promo } = await f.ok(f.request('/v1/promo-redemptions', token, 'POST', { code: 'SYNTHETIC' }, 'promo'));
+  server.plusPreviewAccountIds = [accountId, two.accountId];
+  await f.start();
+  const accepted = await f.ok(f.request(path, token, 'POST', { accountId }, 'skip'));
+  const { grants, active } = f.server.domain.entitlements(accountId);
+  assert.deepEqual(active, ['form_plus']);
+  assert.deepEqual(grants[0], { ...promo, active: true });
+  const { id, grantedAt } = grants[1]!;
+  server.plusPreviewAccountIds = [two.accountId];
+  await f.start();
+  assert.deepEqual(f.server.domain.entitlements(accountId).grants, [{ ...promo, active: true }]);
+  assert.deepEqual(await f.ok(f.request(path, two.token)), { accountId: two.accountId, eligible: true, skipped: false });
+  assert.deepEqual(await f.ok(f.request(path, two.token, 'POST', { accountId: two.accountId }, 'skip')), { ...accepted, accountId: two.accountId });
+  const { grant } = await f.ok(f.request('/v1/me/account-action-grants', token, 'POST', { purpose: 'account_export', password }));
+  const file = await f.ok(f.request('/v1/me/account-export', token, 'POST', { grant }));
+  assert.ok(!JSON.stringify(file).includes(two.accountId));
+  const records: { category: string; value: { kind?: string; operation?: string; data?: unknown; result?: unknown } }[] = file.records;
+  for (const category of ['documents', 'documentRevisions'])
+    assert.deepEqual(records.filter(r => r.category === category && r.value.kind === 'plus-preview').map(r => r.value.data), [{ id, grantedAt }]);
+  assert.deepEqual(records.find(r => r.category === 'operationHistory' && r.value.operation === 'plus-preview.skip')?.value.result, accepted);
+  assert.equal((await f.erase(one)).confirmed.value.complete, true);
+  assertErased(f, one);
+  assert.deepEqual(mentions(f.db, id), {});
+  assert.deepEqual(f.server.domain.entitlements(two.accountId).active, ['form_plus']);
+});
 
 test('a Community hold prevents deletion but still allows a fresh password export', async t => {
   const f = await fixture(t, { server: { publicStagedLifecycleEnabled: true } });
@@ -1344,4 +1454,141 @@ test('the startup setting is strict, stays apart from the database and refuses r
   rmSync(witnessPath(join(root, 'data', 'main.sqlite')));
   assert.equal((await setUp({ FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'file', 'inner', 'closed.sqlite') }) }, '--first-time')).stderr, 'Account deletion was not set up: ENOTDIR\n');
   assert.match((await setUp({ FORM_ACCOUNT_DELETION: '{}' })).stderr, /^Account deletion was not set up: FORM_ACCOUNT_DELETION must be a JSON object with ledgerPath/);
+});
+
+async function communityDeletionFixture(t: TestContext, enabled = true) {
+  const f = await fixture(t, { communityDeletion: enabled, server: {
+    publicStagedLifecycleEnabled: true,
+    sourceRequestFactories: { mode: 'source-only', communityModules: 'b2-b4-b5', assertCommunityRateLimit: () => {},
+      communityExtension: { textModeration: { policyVersion: 'community-v1', checkText: () => 'allowed' } } },
+  } });
+  const owner = await f.join(first), member = await f.join(second);
+  for (const person of [owner, member]) f.db.prepare("UPDATE documents SET data=json_set(data,'$.age',30) WHERE account_id=? AND kind='profile'").run(person.accountId);
+  const post = (person: Person, path: string, body: unknown, key: string = randomUUID()) =>
+    f.request('/v1/community' + path, person.token, 'POST', body, key);
+  const group = await f.ok(post(owner, '/groups', { name: 'Test group', alias: 'Owner', membershipDisclosureAccepted: true }));
+  const path = '/groups/' + group.id;
+  const invite = await f.ok(post(owner, path + '/invitations', {}));
+  const joined = await f.ok(post(member, '/invitations/join', { token: invite.token, alias: 'Member', membershipDisclosureAccepted: true }));
+  const pending = await f.ok(post(owner, path + '/invitations', {}));
+  const now = Date.now(), expiry = new Date(now + 30 * 86400000).toISOString();
+  for (const [person, text] of [[owner, 'Owner post'], [member, 'Member post']] as const) {
+    const id = randomUUID();
+    f.db.prepare("INSERT INTO community_posts VALUES(?,?,1,?,1,1,'win',NULL,?,'published','community-v1',?,?)")
+      .run(id, group.id, person.accountId, text, new Date(now).toISOString(), expiry);
+    f.db.prepare("INSERT INTO community_reactions VALUES(?,?,1,'cheer',1,1,?)").run(id, person.accountId, new Date(now).toISOString());
+    if (person === owner) f.db.prepare("INSERT INTO community_reactions VALUES(?,?,1,'thanks',1,1,?)").run(id, member.accountId, new Date(now).toISOString());
+  }
+  const offer = () => post(owner, path + '/ownership-offer', { memberId: joined.memberId, expectedRevision: group.revision }, 'offer');
+  const accept = (person: Person, expectedRevision: number) => post(person, path + '/ownership-offer/accept', { expectedRevision }, 'accept');
+  const erase = async () => {
+    const result = await f.erase(owner);
+    assert.equal(result.confirmed.value.complete, true, JSON.stringify([result.confirmed.value, f.events]));
+    assert.equal((await result.status()).complete, true);
+    assert.equal((await f.request('/v1/me', owner.token)).status, 401);
+    assert.deepEqual(Object.keys(mentions(f.db, owner.accountId, owner.authUserId)).filter(name => name.startsWith('community_')), []);
+    assert.deepEqual(f.db.pragma('foreign_key_check'), []);
+    assert.deepEqual(f.db.prepare('SELECT text,expires_at FROM community_posts').all(), [{ text: 'Member post', expires_at: expiry }]);
+    assert.deepEqual(f.db.prepare('SELECT account_id,reaction,active FROM community_reactions ORDER BY reaction').all(),
+      [{ account_id: member.accountId, reaction: 'cheer', active: 1 }, { account_id: member.accountId, reaction: 'thanks', active: 1 }]);
+    assert.equal(f.db.prepare('SELECT account_id FROM community_share_settings').pluck().get(), member.accountId);
+    assert.equal(f.db.prepare('SELECT 1 FROM community_invitations WHERE id=?').get(pending.id), undefined);
+  };
+  return { f, owner, member, path, group, offer, accept, erase, post, pending };
+}
+
+test('Community deletion keeps an owner-managed group open only after the chosen member accepts', async t => {
+  const { f, owner, member, path, offer, accept, erase, post } = await communityDeletionFixture(t);
+  const offered = await f.ok(offer());
+  assert.deepEqual(await f.ok(offer()), offered);
+  assert.equal((await f.ok(f.request('/v1/community' + path, owner.token))).role, 'owner');
+  assert.equal((await accept(owner, offered.revision)).status, 404);
+  await f.start();
+  assert.deepEqual(await f.ok(f.request('/v1/community' + path + '/ownership-offer', member.token)), offered);
+  assert.equal((await f.ok(accept(member, offered.revision))).role, 'owner');
+  assert.equal((await f.ok(accept(member, offered.revision))).role, 'owner');
+  assert.equal((await f.ok(f.request('/v1/community' + path, owner.token))).role, 'member');
+  await erase();
+  const current = await f.ok(f.request('/v1/community' + path, member.token));
+  assert.equal(current.role, 'owner');
+  assert.equal(current.members.length, 1);
+  assert.equal((await post(member, path + '/invitations', {})).status, 201);
+  assert.equal((await f.ok(f.request('/v1/community' + path + '/posts', member.token))).posts[0].text, 'Member post');
+});
+
+test('Community deletion never waits for an unanswered offer and rejects late acceptance', async t => {
+  const { f, member, offer, accept, erase } = await communityDeletionFixture(t);
+  const offered = await f.ok(offer());
+  await erase();
+  assert.equal(f.db.prepare('SELECT state FROM community_groups').pluck().get(), 'closed');
+  assert.equal((await accept(member, offered.revision)).status, 404);
+});
+
+test('Community deletion without an offer closes the group and the surviving author can still read and export', async t => {
+  const { f, member, path, post, pending, erase } = await communityDeletionFixture(t);
+  await erase();
+  await f.start();
+  assert.equal((await post(member, path + '/invitations', {})).status, 404);
+  assert.equal((await post(member, '/invitations/join', { token: pending.token, alias: 'Member', membershipDisclosureAccepted: true })).status, 404);
+  assert.equal((await post(member, path + '/posts', { kind: 'win', text: 'New win', policyVersion: 'community-v1', audiencePreviewAccepted: true })).status, 404);
+  assert.equal((await f.ok(f.request('/v1/community' + path + '/posts', member.token))).posts[0].text, 'Member post');
+  const { grant } = await f.ok(f.request('/v1/me/account-action-grants', member.token, 'POST', { purpose: 'account_export', password }));
+  const file = await f.ok(f.request('/v1/me/account-export', member.token, 'POST', { grant }));
+  assert.match(JSON.stringify(file), /Member post/);
+  assert.doesNotMatch(JSON.stringify(file), /Owner post/);
+});
+
+test('Community deletion leaves a matched group open without appointing a new manager', async t => {
+  const { f, member, path, group, erase } = await communityDeletionFixture(t);
+  f.db.prepare("INSERT INTO community_group_policy VALUES(?,'matched','accountability',12,1,'community-v1',NULL)").run(group.id);
+  await erase();
+  assert.equal((await f.ok(f.request('/v1/community' + path, member.token))).role, 'member');
+  assert.equal((await f.ok(f.request('/v1/community' + path + '/policy', member.token))).kind, 'matched');
+});
+
+test('Community deletion closes the owned group despite 1,001 historical memberships', async t => {
+  const { f, owner, member, group, path, post } = await communityDeletionFixture(t);
+  const at = new Date().toISOString();
+  const closed = f.db.prepare("INSERT INTO community_groups VALUES(?,'History',?,'closed',2,1,?,?)");
+  const left = f.db.prepare("INSERT INTO community_members VALUES(?,?,?,'','member','left',2,2,?,?)");
+  f.db.transaction(() => {
+    for (let i = 0; i < 1001; i++) {
+      const id = randomUUID();
+      closed.run(id, member.accountId, at, at);
+      left.run(id, owner.accountId, randomUUID(), at, at);
+    }
+  }).immediate();
+  assert.equal((await f.ok(f.request('/v1/me/settings', owner.token))).capabilities.accountDeletion.supported, true);
+  const { status } = await f.erase(owner);
+  assert.equal((await f.request('/v1/me', owner.token)).status, 401);
+  assert.deepEqual(f.db.prepare('SELECT state,owner_account_id FROM community_groups WHERE id=?').get(group.id),
+    { state: 'closed', owner_account_id: '' });
+  assert.equal((await post(member, path + '/posts', { kind: 'win', text: 'New', policyVersion: 'community-v1', audiencePreviewAccepted: true })).status, 404);
+  assert.equal((await status()).complete, true);
+  assert.equal(f.db.prepare('SELECT 1 FROM community_members WHERE account_id=?').get(owner.accountId), undefined);
+  assert.equal(f.db.prepare('SELECT count(*) FROM community_groups WHERE owner_account_id=?').pluck().get(member.accountId), 1001);
+});
+
+test('Community deletion routes stay off with the ordinary account deletion setting', async t => {
+  const { f, owner, offer } = await communityDeletionFixture(t, false);
+  assert.equal((await offer()).status, 404);
+  assert.equal((await f.ok(f.request('/v1/me/settings', owner.token))).capabilities.accountDeletion.reason, 'communityHeld');
+});
+
+test('Community deletion retries an interrupted purge without losing the surviving author’s data', async t => {
+  const { f, owner, member, path, offer } = await communityDeletionFixture(t);
+  await f.ok(offer());
+  f.db.exec("CREATE TEMP TRIGGER interrupt_community BEFORE DELETE ON community_members BEGIN SELECT RAISE(ABORT,'interrupted'); END");
+  const { status } = await f.erase(owner);
+  const waiting = await status();
+  assert.equal(waiting.complete, false);
+  assert.equal(waiting.disabled, true);
+  assert.deepEqual(f.db.prepare('SELECT state,text FROM community_posts WHERE author_account_id=?').get(owner.accountId), { state: 'hidden', text: null });
+  const read = async () => (await f.ok(f.request('/v1/community' + path + '/posts', member.token))).posts;
+  const posts = await read();
+  assert.equal(posts[0].text, 'Member post');
+  await f.start();
+  assert.equal((await status()).complete, true);
+  assert.deepEqual(await read(), posts);
+  assert.deepEqual(Object.keys(mentions(f.db, owner.accountId)).filter(name => name.startsWith('community_')), []);
 });

@@ -17,6 +17,42 @@ import { ApiError } from '../../src/api/transport';
 import type { HomeSlotContext } from '../../src/features/contract';
 import App from '../../App';
 import { activityPresentation } from '../../src/activity/presentation/presentation';
+import { GroupActivitySummary } from '../../src/community/sharing/GroupActivitySummary';
+
+test('group Activity counts contributors per total and keeps missing and behind members visible', async () => {
+  const ready = ['Ash', 'Birch', 'Cedar', 'Elm'].map((alias, i) => ({ memberId: alias, alias, days: [
+    { localDate: '2026-10-02', workout: 'recorded' as const, ...(i === 0 ? { exerciseCount: 3 } : {}) },
+    { localDate: '2026-10-03', workout: 'not_recorded' as const },
+  ] }));
+  const member = { memberId: 'Oak', alias: 'Oak' };
+  const mounted = await render(<GroupActivitySummary summary={{ status: 'ready', error: null, data: {
+    summaryStatus: 'available', members: [...ready, { ...member, activityStatus: 'not_set_up', days: [] }],
+  } }} />);
+  expect(screen.getByText('Activity not set up')).toBeTruthy();
+  expect(screen.getByText('4 workout days · 4 of 5 members')).toBeTruthy();
+  expect(screen.getByText('3 exercises · 1 of 5 members')).toBeTruthy();
+  await mounted.rerender(<GroupActivitySummary summary={{ status: 'ready', error: null, data: {
+    summaryStatus: 'available', members: [...ready, { ...member, activityStatus: 'behind', projectionThroughDate: '2026-10-02',
+      days: [{ localDate: '2026-10-02', workout: 'recorded', exerciseCount: 10 }, { localDate: '2026-10-03', workout: 'unknown' }] }],
+  } }} />);
+  expect(screen.getByText('Not up to date yet')).toBeTruthy();
+  expect(screen.getByText('Through 2026-10-02')).toBeTruthy();
+  expect(screen.getByText('4 workout days · 4 of 5 members')).toBeTruthy();
+  expect(screen.getByText('3 exercises · 1 of 5 members')).toBeTruthy();
+  await mounted.rerender(<GroupActivitySummary summary={{ status: 'ready', error: null, data: {
+    summaryStatus: 'available', members: [{ ...member, days: [{ localDate: '2026-10-03', workout: 'unknown' }] }],
+  } }} />);
+  expect(screen.getByText('No totals to show yet.')).toBeTruthy();
+  expect(screen.queryByText('Activity not set up')).toBeNull();
+  await mounted.rerender(<GroupActivitySummary summary={{ status: 'ready', error: null, data: {
+    summaryStatus: 'available', members: [{ ...member, days: [{ localDate: '2026-10-03', workout: 'not_recorded' }] },
+      { memberId: 'Ash', alias: 'Ash', days: [] }],
+  } }} />);
+  expect(screen.getByText('0 workout days · 1 of 2 members')).toBeTruthy();
+  await mounted.rerender(<GroupActivitySummary summary={{ status: 'ready', error: null, data: { summaryStatus: 'unavailable', members: [] } }} />);
+  expect(screen.getByText('Group activity is unavailable.')).toBeTruthy();
+  expect(screen.queryByText('Oak')).toBeNull();
+});
 
 // Only the App switch tests render these; the screen tests never do.
 const mockRuntime = jest.fn((_props: object) => null), mockHome = jest.fn((_props: object) => null);

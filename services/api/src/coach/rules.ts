@@ -33,6 +33,11 @@ function describe(plan: SavedPlan, context: CoachContext, sessionId?: string) {
   const lb = context.preferences.loadUnit === 'lb';
   const target = (item: PlanItem) => {
     const name = context.exerciseName(item.exerciseId, sessionId);
+    if (item.targetKg === 0 && item.id.startsWith('starter-')) {
+      const label = context.catalog.find(exercise => exercise.id === item.exerciseId)?.loadLabel ?? '';
+      const guide = /^Bodyweight/i.test(label) ? 'body weight' : /^Band/i.test(label) ? 'choose your band' : 'choose your weight';
+      return `${name} (${item.setTarget} × ${item.repMin}–${item.repMax}, ${guide})`;
+    }
     const load = lb ? number(item.targetKg / kilogramsPerPound) : item.targetKg;
     return `${name} (${item.setTarget} × ${item.repMin}–${item.repMax} at ${load} ${lb ? 'lb' : 'kg'})`;
   };

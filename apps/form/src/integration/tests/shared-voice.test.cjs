@@ -5,6 +5,8 @@ const path = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('./fixtures/transpile-cache.cjs');
 const root = path.resolve(__dirname, '../..');
+// React Native's setUpXHR installs this controller. Node's extra methods mask device failures.
+const { AbortController: NativeAbortController } = require('abort-controller/dist/abort-controller');
 const modules = new Map();
 const transpileCache = new Map();
 class FormNativeError extends Error {
@@ -25,10 +27,10 @@ function load(file, driverOverride, cache = modules) {
     });
     transpileCache.set(file, code);
   }
-  new Function('require', 'module', 'exports', code)(name => {
+  new Function('require', 'module', 'exports', 'AbortController', code)(name => {
     assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
-    return load(path.resolve(path.dirname(file), name + '.ts'), driverOverride, cache);
-  }, module, module.exports);
+    return load(path.resolve(path.dirname(file), name.endsWith('.ts') ? name : name + '.ts'), driverOverride, cache);
+  }, module, module.exports, NativeAbortController);
   return module.exports;
 }
 const { createSharedVoice, captureSharedVoiceScope } = load('integration/sharedVoice.ts');
@@ -58,6 +60,16 @@ function fixture(t, standard, create = createSharedVoice, voiceOptions = {}) {
   t.after(async () => { await voice.dispose().catch(() => {}); });
   return { native, voice, calls, emit, account: scope() };
 }
+
+test('dictation can start, cancel and reacquire the microphone on React Native', async t => {
+  assert.equal(typeof new NativeAbortController().signal.throwIfAborted, 'undefined');
+  const s = fixture(t), speech = s.voice.speech(s.account.capture());
+  for (let round = 0; round < 2; round++) {
+    await speech.start('en-US');
+    await speech.cancel();
+  }
+  assert.deepEqual(s.calls.map(([name]) => name).filter(name => name !== 'availability'), ['start', 'cancel', 'start', 'cancel']);
+});
 
 test('shell and Activity adapters exclude each other until authoritative cleanup', async t => {
   const s = fixture(t), captured = s.account.capture();

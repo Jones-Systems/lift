@@ -1,3 +1,4 @@
+import { throwIfAborted } from '../../api/abort.ts';
 import type { MicLease, MicOwner, VoiceFence } from '../contracts';
 import type { NativeBinding } from '../../native/runtime';
 import type { FormVoiceNative, VoiceAvailability, VoiceNativeInvalidation, VoiceNativeLimits, VoiceProviderBounds } from './contracts';
@@ -154,17 +155,17 @@ export function createFormVoiceDriver(options: Readonly<{
     async acquire(input): Promise<MicLease> {
       const fence = Object.freeze({ ...input.fence });
       const signal = input.signal;
-      signal.throwIfAborted();
+      throwIfAborted(signal);
       options.assertCurrent(fence);
       if (input.mode !== 'standard') throw fail('voice_mode_unsupported');
       if (active) throw fail('voice_native_busy');
       const status = await availability();
-      signal.throwIfAborted(); options.assertCurrent(fence);
+      throwIfAborted(signal); options.assertCurrent(fence);
       if (!status.available || !native) throw fail(`voice_${status.reason}`);
       if (active) throw fail('voice_native_busy');
       const id = options.newLeaseId();
       if (!id || id.length > 128 || id === lastLeaseId) throw fail('voice_lease_id_invalid');
-      signal.throwIfAborted(); options.assertCurrent(fence);
+      throwIfAborted(signal); options.assertCurrent(fence);
       lastLeaseId = id;
       let resolveOpen!: () => void, rejectOpen!: (error: unknown) => void;
       const record: LeaseRecord = {

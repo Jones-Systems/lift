@@ -74,7 +74,7 @@ function propose(request: AdaptiveRequest, snapshot: AdaptiveSnapshot): Adaptive
     `preferences:${preferences.revision}`, constraints.preflight.source.id, ...constraints.facts.map(fact => fact.id),
     ...constraints.rules.map(rule => rule.id), constraints.baseline.source.id);
   const result = matchCatalog(catalog, constraints,
-    { goal, minutes, equipment, avoid: facts.avoidExercises ?? [], effort, effortReason,
+    { goal, minutes, equipment, avoid: facts.avoidExercises ?? [], effort, effortReason, current: plan,
       allowLighter: !facts.effort && effort === 'steady' }, evidenceIds);
   if (result.status !== 'ranked') return result;
   const [recommended, ...alternatives] = result.options.slice(0, 3);

@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import type { History, Preferences, StatsSeries, Trends } from '../../api/domain';
+import type { Exercise, History, Preferences, StatsSeries, Trends } from '../../api/domain';
 import type { SettingsFor } from '../../api/uiCustomization';
 import { PeriodBars } from '../progress/charts';
 import { bars, civilDateIn, periodStart } from '../progress/model';
@@ -8,7 +8,7 @@ import { t } from '../shared/tokens';
 import { loadLabel, plural, type Remote } from './model';
 
 export type ReportData = {
-  months: Remote<Trends>; history: Remote<History>; loadUnit: Preferences['loadUnit'];
+  months: Remote<Trends>; history: Remote<History>; loadUnit: Preferences['loadUnit']; exercises: Record<string, Exercise>;
   onLoadMore(): void; onRetry(): void;
 };
 type Report = SettingsFor<'report'>;
@@ -80,7 +80,8 @@ export function ReportBlock({ settings, weeks, data }: {
     workouts_completed: total('completedSessions'), confirmed_sets: total('confirmedSets'), repetitions: total('repetitions'),
     volume: volume === null ? null : loadLabel(volume, loadUnit),
     estimated_strength: best.length ? loadLabel(Math.max(...best), loadUnit) : null,
-    personal_records: records.hasMore && recordCount === records.items.length ? `${recordCount}+` : recordCount,
+    personal_records: records.newer ? 'Update the app to see the total'
+      : records.hasMore && recordCount === records.items.length ? `${recordCount}+` : recordCount,
     movement_balance: `${groups.items.filter(g => g.status === 'within').length} of ${groups.items.length} groups in range`,
     streak: plural(series.streak.weeks, 'week', 'weeks'),
   };
@@ -94,6 +95,9 @@ export function ReportBlock({ settings, weeks, data }: {
         backgroundColor: theme.surface, borderRadius: theme.radius.card, padding: t.space.s16 * theme.spacing,
       } : undefined}>
         <Txt role={viewMode === 'compact' ? 'body' : 'bodyStrong'}>{`${metrics[type]} · ${values[type] ?? 'Unavailable'}`}</Txt>
+        {type === 'estimated_strength' && exercise ? <Txt role="meta" tone="secondary">
+          {`${data.exercises[exercise.exerciseId]?.name ?? 'Movement name unavailable'} · Up to 12 most recent sessions`}
+        </Txt> : null}
         {viewMode === 'chart' && metric ? <PeriodBars summary={metrics[type]}
           bars={bars({ ...series, items, bucket: rolling ? 'week' : series.bucket }, metric, loadUnit)} /> : null}
       </View>;

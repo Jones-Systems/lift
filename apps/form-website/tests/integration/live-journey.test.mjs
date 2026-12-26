@@ -8,7 +8,7 @@ import { createServer } from '../../../../services/api/src/server.ts';
 import { parseWebRootConfiguration } from '../../../../services/api/src/web/index.ts';
 import { buildLiveSite } from '../../live/build.mjs';
 import { navigation } from '../../live/browser/app-shell.mjs';
-import { redeem } from '../../live/browser/auth-billing.mjs';
+import { hasFormPlus, redeem } from '../../live/browser/auth-billing.mjs';
 import { computePlanDiff } from '../../live/browser/coach/index.mjs';
 import { createSession } from '../../live/browser/session.mjs';
 import { StudioModel } from '../../live/browser/studio/model.mjs';
@@ -66,6 +66,9 @@ async function checkHost(server) {
     assert.ok(page.headers.get('permissions-policy').split(', ').includes('microphone=(' + mic + ')'));
   }
   assert.equal((await visit('/live-manifest.json')).status, 404);
+  for (const path of ['/blog/', '/blog/compose/', '/blog/before-your-first-strength-plan/', '/login/',
+    '/signup/', '/pricing/', '/account/', '/privacy/', '/terms/', '/health']) assert.equal((await visit(path)).status, 200, path);
+  assert.equal((await visit('/v1/plans')).status, 401);
 }
 
 async function train({ api, command }) {
@@ -164,6 +167,23 @@ test('live site serves public pages and persists a cookie-authenticated training
     assert.equal(await session.refresh(), null);
     await session.email(credentials);
     assert.equal((await session.refresh()).accountId, member.accountId);
+    assert.equal((await api.get('/v1/me/settings')).accountId, member.accountId);
+    const locked = await api.get('/v1/entitlements');
+    assert.deepEqual(locked.active, []);
+    assert.equal(hasFormPlus(locked, member.accountId), false);
+    for (const path of ['/v1/plans', '/v1/plans/example', '/v1/workout-sessions/active', '/v1/history',
+      '/v1/exercises', '/v1/me/custom-exercises', '/v1/stats', trendsPath('UTC', 'weekly'), '/v1/schedule',
+      '/v1/coach/history', '/v1/me/ui-customization']) {
+      await assert.rejects(api.get(path), { status: 402, code: 'subscription_required' }, path);
+    }
+    for (const path of ['/v1/coach/turn', '/v1/plans', '/v1/workout-sessions', '/v1/me/custom-exercises',
+      '/v1/me/ui-customization/reset', '/v1/transcriptions'])
+      await assert.rejects(api.post(path, {}), { status: 402, code: 'subscription_required' }, path);
+    const membership = await redeem(api, promo.code);
+    assert.equal(membership.accountId, member.accountId);
+    assert.deepEqual(membership.active, ['form_plus']);
+    assert.equal(membership.grants[0].source, 'promo');
+    assert.equal(hasFormPlus(membership, member.accountId), true);
     const { plan, exercise } = await train(client);
     const restored = await coach(api, plan);
 
@@ -180,11 +200,6 @@ test('live site serves public pages and persists a cookie-authenticated training
     assert.equal(saved.config.theme.preset, 'citrus');
     assert.equal(visibleBlocks(saved.config)[0].type, 'workout');
     assert.deepEqual(await api.get(path), saved);
-    assert.deepEqual((await api.get('/v1/entitlements')).active, []);
-    const membership = await redeem(api, promo.code);
-    assert.equal(membership.accountId, member.accountId);
-    assert.deepEqual(membership.active, ['form_plus']);
-    assert.equal(membership.grants[0].source, 'promo');
     await session.signOut();
     await server.close();
     server = await createServer(config);

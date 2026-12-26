@@ -103,6 +103,8 @@ name: 06-settings
     id: a-unit-load-${E2E_EXPECTED_LOAD_UNIT}
     text: "radio button, checked"
 - takeScreenshot: 06-settings
+# iOS can still report Back at y=28, under the clock. Finish the last
+# fraction of the scroll and wait for the bounce before the only tap.
 - scrollUntilVisible:
     element:
       id: a-back
@@ -110,8 +112,15 @@ name: 06-settings
     speed: 85
     timeout: 20000
     centerElement: false
+- swipe:
+    direction: DOWN
+    duration: 600
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: a-back
+    text: "Back to Today"
+    retryTapIfNoChange: false
 - extendedWaitUntil:
     visible:
       id: screen-today

@@ -100,10 +100,10 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Body Scan: consent
 
 - Map id: `photo.consent`
-- How you get there: Body assessment overview > Body Scan
+- How you get there: Body assessment overview > Body Scan; Today > Before your first workout > Start Body Scan
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx), [body/GuidedPhotoSession.tsx](../src/body/GuidedPhotoSession.tsx)
-- States: default; height filled in from the profile; retake, with the choices and height kept
+- States: default; height filled in from the profile; retake, with the choices and height kept; Back or Cancel returns to the entry point
 - Test ids: `photo-consent` `photo-choice-photos` `photo-choice-derived` `photo-height-unit` `photo-height` `photo-height-clear`
 
 ## Body Scan: camera permission

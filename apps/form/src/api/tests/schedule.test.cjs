@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 
 function compile(file, dependencies) {
   const module = { exports: {} };
@@ -17,9 +18,10 @@ function compile(file, dependencies) {
 }
 const transport = compile('transport.ts', {});
 const { ApiError, FormTransport } = transport;
-const codec = compile('schedule.ts', { './transport': transport });
+const replyRule = compile('replyFields.ts', {});
+const codec = compile('schedule.ts', { './transport': transport, './replyFields': replyRule });
 const { FormResources } = compile('resources.ts', { './client': { ApiError, formApi: null }, './firstPlan': {}, './schedule': codec,
-  './trainingCodec': compile('trainingCodec.ts', { './transport': transport, './replyFields': compile('replyFields.ts') }) });
+  './trainingCodec': compile('trainingCodec.ts', { './transport': transport, './replyFields': replyRule }) });
 
 const day = (date, extra = {}) => ({ date, planId: 'plan-a', planName: 'Upper', status: 'planned', ...extra });
 const schedule = () => ({
@@ -33,11 +35,12 @@ const schedule = () => ({
 const timeChange = (extra = {}) => ({ id: 'change-t', createdAt: '2027-03-03T08:02:00.000Z', kind: 'time', fromDate: '2027-03-05', time: { kind: 'evening' }, ...extra });
 const invalidResponse = error => error instanceof ApiError && error.status === 502 && error.code === 'invalid_response';
 
-test('the schedule decoder accepts the server shape exactly and rejects drift', () => {
+test('the schedule decoder accepts the server shape and rejects drift', () => {
   assert.deepEqual(codec.decodeSchedule(schedule()), schedule());
   const mutate = edit => { const value = schedule(); edit(value); return value; };
   for (const value of [
-    mutate(value => { value.extra = true; }),
+    mutate(value => { value.accountId = 'someone'; }),
+    mutate(value => { value.days[0].weekday = 1; }),
     mutate(value => { delete value.today; }),
     mutate(value => { value.days[0].status = 'missed'; }),
     mutate(value => { value.days[0].time = { kind: 'exact', at: '25:00' }; }),
@@ -65,7 +68,6 @@ test('the schedule decoder accepts a time change and a move that carries a time,
   assert.deepEqual(codec.decodeScheduleChange({ id: 'm', createdAt: 'x', kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04', time: { kind: 'exact', at: '06:05' } }),
     { id: 'm', createdAt: 'x', kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04', time: { kind: 'exact', at: '06:05' } });
   for (const bad of [
-    { ...timeChange(), extra: true },
     { ...timeChange(), toDate: '2027-03-06' },
     { ...timeChange(), days: 1 },
     { ...timeChange(), onConflict: 'swap' },
@@ -89,6 +91,19 @@ test('documents stored before the time kind existed decode unchanged and gain no
   for (const change of decoded.changes) assert.equal(Object.hasOwn(change, 'time'), false);
 });
 
+test('what a newer server adds to a schedule is left out, and a reply that confirms a change stays exact', () => {
+  assert.deepEqual(codec.decodeSchedule(newerReply(schedule())), schedule());
+  const change = timeChange(), receipts = [[codec.decodeScheduleTemplateReceipt, { revision: 3, zone: 'UTC', template: schedule().template }],
+    [codec.decodeScheduleChangeReceipt, { revision: 3, change }], [codec.decodeScheduleUndoReceipt, { revision: 3, removed: change }]];
+  for (const [decode, reply] of receipts) {
+    assert.deepEqual(decode(reply), reply);
+    assert.throws(() => decode({ ...reply, addedLater: 1 }), invalidResponse);
+  }
+  assert.throws(() => codec.decodeScheduleTemplateReceipt({ revision: 3, zone: 'UTC', template: [{ weekday: 1, planId: 'plan-a', addedLater: 1 }] }), invalidResponse);
+  assert.throws(() => codec.decodeScheduleChangeReceipt({ revision: 3, change: timeChange({ time: { kind: 'evening', addedLater: 1 } }) }), invalidResponse);
+  assert.throws(() => codec.decodeScheduleUndoReceipt({ revision: 3, removed: timeChange({ addedLater: 1 }) }), invalidResponse);
+});
+
 function fixture(replies) {
   let generation = 1;
   const calls = [];
@@ -110,8 +125,8 @@ test('schedule resources send revisions, zone and keys and decode each receipt',
   assert.deepEqual(f.calls, [
     { path: '/v1/schedule?from=2027-03-01&to=2027-03-14&zone=Europe%2FLondon', method: 'GET', body: undefined, key: undefined },
     { path: '/v1/schedule/template', method: 'PUT', body: { expectedRevision: 2, zone: 'Europe/London', template: [] }, key: undefined },
-    { path: '/v1/schedule/changes', method: 'POST', body: { kind: 'skip', fromDate: '2027-03-05', expectedRevision: 3, zone: 'Europe/London' }, key: 'skip-key' },
-    { path: '/v1/schedule/changes/change-3?expectedRevision=4', method: 'DELETE', body: undefined, key: 'undo-key' },
+    { path: '/v1/schedule/changes?include=sessions', method: 'POST', body: { kind: 'skip', fromDate: '2027-03-05', expectedRevision: 3, zone: 'Europe/London' }, key: 'skip-key' },
+    { path: '/v1/schedule/changes/change-3?expectedRevision=4&include=sessions', method: 'DELETE', body: undefined, key: 'undo-key' },
   ]);
 });
 
@@ -145,9 +160,9 @@ test('a one-day time change and a move with a time are sent with the revision an
   assert.deepEqual((await f.resources.changeSchedule({ revision: 3, zone: 'UTC' }, { kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', time: { kind: 'evening' } }, 'move-key')).change, move);
   assert.deepEqual((await f.resources.undoScheduleChange({ revision: 4 }, 'change-t', 'undo-time')).removed, time);
   assert.deepEqual(f.calls, [
-    { path: '/v1/schedule/changes', method: 'POST', body: { kind: 'time', fromDate: '2027-03-05', time: { kind: 'exact', at: '18:30' }, expectedRevision: 2, zone: 'UTC' }, key: 'time-key' },
-    { path: '/v1/schedule/changes', method: 'POST', body: { kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', time: { kind: 'evening' }, expectedRevision: 3, zone: 'UTC' }, key: 'move-key' },
-    { path: '/v1/schedule/changes/change-t?expectedRevision=4', method: 'DELETE', body: undefined, key: 'undo-time' },
+    { path: '/v1/schedule/changes?include=sessions', method: 'POST', body: { kind: 'time', fromDate: '2027-03-05', time: { kind: 'exact', at: '18:30' }, expectedRevision: 2, zone: 'UTC' }, key: 'time-key' },
+    { path: '/v1/schedule/changes?include=sessions', method: 'POST', body: { kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', time: { kind: 'evening' }, expectedRevision: 3, zone: 'UTC' }, key: 'move-key' },
+    { path: '/v1/schedule/changes/change-t?expectedRevision=4&include=sessions', method: 'DELETE', body: undefined, key: 'undo-time' },
   ]);
 });
 

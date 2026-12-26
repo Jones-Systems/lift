@@ -28,7 +28,7 @@ function readerFixture(afterEvidence?: () => void) {
   });
   return { ...f, service, viewer, subject, reader, revoke() { allowed = false; } };
 }
-test('Community rejects subject midnight during projection and a stable retry closes the same rest day', t => {
+test('Community marks the projected rest day behind at subject midnight and a fresh read closes it', t => {
   let advance = false;
   const f = readerFixture(() => { if (advance) f.setNow('2026-10-03T04:00:00Z'); });
   t.after(() => f.db.close());
@@ -46,7 +46,33 @@ test('Community rejects subject midnight during projection and a stable retry cl
   if (after.status !== 'available') assert.fail('missing closed rest-day projection');
   assert.equal(after.days[0]?.localDate, '2026-10-02');
   assert.equal(after.days[0]?.planAdherence, 'met');
-  assert.deepEqual(crossing, { status: 'unavailable' });
+  assert.deepEqual(crossing, { status: 'behind', projectionThroughDate: '2026-10-02', days: before.days });
+});
+test('Community refuses a projection from a future local day', t => {
+  const f = readerFixture(() => f.setNow('2026-10-03T03:59:59Z')); t.after(() => f.db.close());
+  f.service.createCalendar(f.subject, 'calendar', { timeZone: 'America/New_York', confirmed: true });
+  f.setNow('2026-10-03T04:00:00Z');
+  assert.deepEqual(f.reader.readDays({ subjectAccountId: f.subject.accountId, from: '2026-10-02', to: '2026-10-02',
+    fields: ['workout'] }), { status: 'unavailable' });
+});
+test('a projection already behind at read time cannot report later entries or totals', t => {
+  const f = readerFixture(); t.after(() => f.db.close());
+  f.service.createCalendar(f.subject, 'calendar', { timeZone: 'America/New_York', confirmed: true });
+  f.service.createEntry(f.subject, 'entry', entryInput('today'));
+  const project = f.service.projection.bind(f.service);
+  f.service.projection = (...args) => {
+    const value = project(...args);
+    return { ...value, replay: { ...value.replay, throughDate: '2026-09-30' } };
+  };
+  const result = f.reader.readDays({ subjectAccountId: f.subject.accountId, from: '2026-10-01', to: '2026-10-01',
+    fields: ['workout', 'exerciseSnack', 'planAdherence', 'exerciseCount', 'workoutMinutes', 'streakDays'] });
+  if (result.status !== 'behind') assert.fail('expected the last projected date');
+  assert.equal(result.projectionThroughDate, '2026-09-30');
+  const day = result.days[0]!;
+  assert.equal(day.workout, 'unknown');
+  assert.equal(day.exerciseSnack, 'unknown');
+  assert.equal(day.planAdherence, 'unknown');
+  for (const field of ['exerciseCount', 'workoutMinutes', 'streakDays']) assert.equal(Object.hasOwn(day, field), false);
 });
 test('Community preserves available projection within the same subject day including across UTC midnight', t => {
   for (const [name, before, after] of [
@@ -84,10 +110,11 @@ test('Community exact masks, actual not_met on protected day, known rest and no 
   for (const forbidden of ['Global press', 'global-press', 'snapshot', 'allowance', 'protectedMiss', 'form-A', 'session-A', 'load', 'items']) assert.equal(serialized.includes(forbidden), false);
   assert.equal((f.db.prepare('SELECT total_changes() AS n').get() as { n: number }).n, before);
 });
-test('requested base verdicts present unknown, unavailable context/calendar/subject and revoked viewer fail closed', t => {
+test('authorized missing calendar is distinct from unavailable context, subject or revoked viewer', t => {
   const f = readerFixture(); t.after(() => f.db.close());
   const request: CommunityReadInput = { subjectAccountId: f.subject.accountId, from: '2026-09-30', to: '2026-10-01', fields: ['workout', 'exerciseSnack', 'planAdherence', 'streakDays'] };
-  assert.deepEqual(f.reader.readDays(request), { status: 'unavailable' });
+  assert.deepEqual(f.reader.readDays(request), { status: 'not_set_up', days: [] });
+  assert.deepEqual(f.reader.readDays({ ...request, subjectAccountId: f.contexts.C.accountId }), { status: 'unavailable' });
   f.service.createCalendar(f.subject, 'calendar', { timeZone: 'America/New_York', confirmed: true });
   const value = f.reader.readDays(request); assert.equal(value.status, 'available');
   if (value.status === 'available') {

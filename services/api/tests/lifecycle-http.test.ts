@@ -33,7 +33,7 @@ async function fixture(run: (request: (path: string, token?: string, method?: st
     finally { provision.close(); }
     chmodSync(authorityPath, 0o600); ledger = new ExistingSuppressionLedger(authorityPath, 'synthetic-handler-authority', 0);
     const base = 'http://127.0.0.1:47831';
-    backend = await createServer({ publicStagedLifecycleEnabled:true, dbPath: join(root, 'app.sqlite'), baseURL: base, secret,
+    backend = await createServer({ publicStagedLifecycleEnabled:true, requireFormPlus: true, dbPath: join(root, 'app.sqlite'), baseURL: base, secret,
       registration: { mode: 'allowlist', emails: ['one@synthetic.invalid', 'two@synthetic.invalid'] },
       moduleMigrations: { activity: activityMigration, community: communityMigration },
       lifecycle: { ledger, createAdapters: (db, lifecycle) => [emptyAdapter('activity'), emptyAdapter('community'), healthExport(db, lifecycle)] } });
@@ -64,6 +64,7 @@ test('staged lifecycle handlers use maintained password verification and separat
   const token = first.headers.get('set-auth-token')!, otherToken = second.headers.get('set-auth-token')!;
   assert.ok(token); assert.ok(otherToken);
   const own = await request('/v1/me', token); await request('/v1/me', otherToken);
+  assert.equal((await request('/v1/plans', token)).status, 402);
   assert.equal(own.value.preferences.mascot, 'scholarly'); assert.equal(own.value.preferences.animationStyle, 'short');
   assert.equal((await request('/v1/me/settings', token)).value.capabilities.accountDeletion.supported, false);
   assert.equal((await request('/v1/me/settings', token)).value.stagedAccountLifecycle.export, true);

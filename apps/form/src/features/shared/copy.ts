@@ -8,6 +8,8 @@ export const COPY = {
   invalidCredentials: 'That email and password don’t match an account. Check both and try again.',
   registrationUnavailable: 'This email isn’t on the invite list. Check it, or ask for an invite.',
   stale: 'This changed on another device. We’ve loaded the latest, so check it and save again.',
+  newerItem: 'Update the app to see this',
+  newerItems: 'Update the app to see newer items',
   starHelp: 'Star up to two to see them while you train. The first one you star is the largest.',
   starLimit: 'You can star two cues. Unstar one first.',
   starUnavailable: 'Starring isn’t available right now.',
@@ -24,6 +26,9 @@ export const COPY = {
   appleUnavailable: 'Apple sign-in isn’t available on this device. Use your email instead.',
   appleInvalid: 'We couldn’t confirm your Apple sign-in. Try again, or use your email.',
 } as const;
+
+/** In place of items in a list that only a newer version of the app can show. */
+export const newerItemsCopy = (count: number) => count === 1 ? COPY.newerItem : COPY.newerItems;
 
 /** "This iPhone can't turn speech into text on the device for <locale> right now…" */
 export const speechUnavailableCopy = (localeName: string) =>
@@ -67,6 +72,29 @@ export function loadText(kg: number, unit: 'kg' | 'lb'): string {
   if (kg === 0) return 'body weight';
   if (unit === 'lb') return `${Math.round(kg * 2.20462 * 2) / 2} lb`;
   return `${kg} kg`;
+}
+
+type LoadKind = 'weight' | 'band' | 'body';
+
+/** How an exercise is loaded, from its catalog load label. */
+export const loadKind = (label: string | undefined): LoadKind =>
+  !label || /^Bodyweight/i.test(label) ? 'body' : /^Band/i.test(label) ? 'band' : 'weight';
+
+/** A zero target means no weight has been chosen; only a body-weight movement reads "body weight". */
+export function targetLoad(kg: number, unit: 'kg' | 'lb', label: string | undefined): string {
+  if (kg !== 0) return loadText(kg, unit);
+  return { weight: 'choose your weight', band: 'choose your band', body: 'body weight' }[loadKind(label)];
+}
+
+/** How to find a starting weight, how hard to work and when to move on. General fitness defaults, not clinical advice. */
+export function startGuide(kind: LoadKind, low = 8, high = 12): string {
+  const rest = kind === 'weight' && high <= 10 ? '2 to 3 minutes' : '1 to 2 minutes';
+  const effort = `Finish each set with about 2 good reps left, and rest ${rest}. When every set reaches ${high} reps in two workouts in a row,`;
+  if (kind === 'body') return `${effort} move more slowly or pause at the hardest point. If that goes badly, go back a step.`;
+  const [thing, light, up, down] = kind === 'band'
+    ? ['band', 'start with a light one', 'use a stronger band or shorten it', 'go lighter'] : ['weight', 'start light', 'go up a small step', 'go down'];
+  return `Find your ${thing}: ${light} and do ${low} reps. If more than 3 further clean reps feel possible, ${up}. If 1 more would be a struggle, ${down}. `
+    + `${effort} use ${kind === 'band' ? 'a stronger band' : 'the next weight up'} and start again at ${low}. If that goes badly, go back down.`;
 }
 
 export function shortDate(iso: string): string {
