@@ -1,0 +1,21 @@
+{
+  "code": "S5",
+  "title": "Second Wind",
+  "state": "draft",
+  "summary": "A warm website for people coming back to strength, where one breeze moves through the whole page.",
+  "changes": [
+    "The page now opens in a sunlit room. The line under the headline becomes a breeze that lifts the curtain.",
+    "The rest of the page is being rebuilt around the same breeze. This is an early draft."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/s5 (output folder: apps/form-website/build/s5)",
+  "screens": [
+    {"title": "Home", "path": "variations/second-wind/"},
+    {"title": "How it works", "path": "variations/second-wind/how-it-works/"},
+    {"title": "Use cases", "path": "variations/second-wind/use-cases/"},
+    {"title": "After a long break", "path": "variations/second-wind/use-cases/everyday-strength/"},
+    {"title": "Journal", "path": "variations/second-wind/journal/"},
+    {"title": "A journal article", "path": "variations/second-wind/journal/before-your-first-strength-plan/"},
+    {"title": "Privacy", "path": "variations/second-wind/privacy/"},
+    {"title": "Account", "path": "variations/second-wind/account/"}
+  ]
+}
