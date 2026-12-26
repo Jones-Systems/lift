@@ -3,7 +3,7 @@
    --l and --r say how far back its left and right crease sits (0 near, 1 far), and everything
    about the fold (outline, shade, the lean of the words) follows from those two numbers. */
 @property --deep{syntax:'<number>';inherits:true;initial-value:1}
-.g-strip{--lifted:translateY(-9px);--rise:12px;--fall:20px;--tall:236px;--ground:128px;margin-top:22px;font-size:16px}
+.g-strip{--lifted:translateY(-9px);--rise:12px;--fall:20px;--tall:236px;--ground:125px;margin-top:22px;font-size:16px}
 .gs-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .g-strip svg{overflow:visible;max-width:none}
 .g-strip p{margin:0}
@@ -74,9 +74,11 @@
 .gs-detail{display:block;margin-top:5px;font-size:15.5px;line-height:1.22;text-wrap:balance}
 .gs-move{--wide:min(var(--ground) - 4px,100cqw - 40px);position:absolute;right:4px;top:calc(var(--ground) - var(--wide));width:var(--wide);height:var(--wide);color:var(--g-pen)}
 .gs-new{position:absolute;left:14px;top:74px;font-size:20px;transform:rotate(-2deg)}
+/* The pen presses a little harder on coloured paper, so its words stay easy to read. */
+.gs-fold .g-hand{color:color-mix(in srgb,var(--g-pen) 72%,#000)}
 .gs-still{display:block;margin-top:7px;font-size:20px;line-height:1.1;white-space:nowrap}
 @container(max-width:150px){.gs-ink{padding-left:11px;padding-right:3px}.gs-min{left:11px}.gs-name{font-size:18px}.gs-detail{font-size:15px}.gs-move{--wide:min(var(--ground) - 4px,100cqw - 33px);right:1px}.gs-new{left:11px}}
-@container(max-width:138px){.gs-ink{padding-right:6px}.gs-name{font-size:17.5px;letter-spacing:-.035em}}
+@container(max-width:138px){.gs-ink{padding-right:6px}.gs-detail{margin-top:4px;line-height:1.16}.gs-name{font-size:17.5px;letter-spacing:-.035em}}
 @container(max-width:112px){.gs-ink{padding-left:9px}.gs-min{left:9px}.gs-name{font-size:17px;letter-spacing:-.035em}}
 
 /* Room that is not used today. */
@@ -120,12 +122,13 @@
 
 /* A short window: everything a little closer, so the three notes are on the first screen. */
 @media(min-width:1101px) and (max-height:760px){
-  .g-strip{--tall:196px;--ground:94px;margin-top:12px}
+  .g-strip{--tall:204px;--ground:93px;margin-top:12px}
   .gs-stage{padding-top:42px}.gs-measure{top:5px}
   .gs-min{top:14px}.gs-min b{font-size:31px}
   .gs-ink{padding-top:calc(var(--ground) + 6px)}
   .gs-detail{margin-top:3px;line-height:1.16}
   .gs-new{top:62px}
+  .gs-still{margin-top:3px;font-size:19px}
   .gs-notes{padding-top:54px}
   .g-strip .gs-slip{height:138px;margin-top:-69px}.gs-slip-figure{width:74px;height:74px}
 }
@@ -206,7 +209,8 @@
   .gs-notes{min-height:540px;margin-right:-12px}
 }
 @media(max-width:350px){
-  .gs-notes{min-height:564px}.gs-name{font-size:16px}
+  .gs-stage{column-gap:7.5%}.gs-notes{min-height:582px}.gs-note h3{font-size:22px}.gs-name{font-size:16px}
+  .g-strip .gs-slip{width:160px;margin-left:-84px}.gs-slip-figure{width:62px;height:62px}
   .gs-ink:has(.gs-reps) .gs-min{display:none}.gs-ink:has(.gs-reps) .gs-detail{grid-column:1/-1}
 }
 
