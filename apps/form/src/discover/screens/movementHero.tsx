@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { MovementItem } from '../contract';
@@ -12,10 +12,7 @@ import { isLow } from './libraryLayout';
 import { cutSheet, Strip } from './libraryPaper';
 import { m, size } from './movement.tokens';
 import type { Rect } from './movementArrive';
-import { useTurn } from './movementTurn';
-
-/** Remembered while the app is open: once someone has turned a figure, they know. */
-let knowsTurning = false;
+import type { useTurn } from './movementTurn';
 
 function ToolStrip({ label, icon, onPress, on, flip, testID, hint }: { label: string; icon?: Glyph; onPress(): void; on?: boolean; flip?: boolean; testID?: string; hint?: string }) {
   const skin = useSkin();
@@ -29,17 +26,15 @@ function ToolStrip({ label, icon, onPress, on, flip, testID, hint }: { label: st
  * The big moving person. They grow out of the piece that was tapped, wherever on the phone that was, and can be
  * turned by dragging. A finger moving up or down still scrolls the page.
  */
-export function Hero({ item, w, h, top, arrive, playing, setPlaying, warm, setWarm, phase, setPhase }: {
-  item: MovementItem; w: number; h: number; top: number; arrive: { from: Rect; n: number } | null;
+export function Hero({ item, w, h, top, turning, hint, arrive, playing, setPlaying, warm, setWarm, phase, setPhase }: {
+  item: MovementItem; w: number; h: number; top: number; turning: ReturnType<typeof useTurn>; /** Show that it can be turned. */ hint: boolean; arrive: { from: Rect; n: number } | null;
   playing: boolean; setPlaying(on: boolean): void; warm: boolean; setWarm(on: boolean): void; phase: number; setPhase(phase: number): void;
 }) {
   const skin = useSkin();
   const calm = useCalm();
   const paper = skin.papers[item.family];
   const beat = useRef(new Animated.Value(0)).current;
-  const [hint, setHint] = useState(!knowsTurning);
-  const learnt = () => { if (!knowsTurning) { knowsTurning = true; setHint(false); } };
-  const { turn, handlers, nudge } = useTurn(0, learnt);
+  const { turn, handlers, nudge } = turning;
   const grow = useRef(new Animated.Value(arrive && !calm ? 1 : 0)).current;
   // While arriving, the person passes in front of everything on the page.
   const [rising, setRising] = useState(false);
@@ -55,8 +50,6 @@ export function Hero({ item, w, h, top, arrive, playing, setPlaying, warm, setWa
     return () => settle.stop();
   }, [arrive, calm, grow]);
 
-  // Shown for a few seconds on the first movement someone opens, then never again.
-  useEffect(() => { if (!hint) return; const wait = setTimeout(learnt, 7000); return () => { knowsTurning = true; clearTimeout(wait); }; }, [hint]);
   const from = arrive?.from ?? { x: 0, y: 0, w, h };
   // The feet stay clear of the note that overlaps the bottom edge.
   const small = from.w / w, tall = h - size.tuck / 2;
@@ -76,11 +69,6 @@ export function Hero({ item, w, h, top, arrive, playing, setPlaying, warm, setWa
         </Pressable>
       </View>
     </Animated.View>
-    <View style={[m.side, { top: top + 52 }]}>
-      <Tap label="Turn" hint="Shows the movement from another side" onPress={() => { learnt(); nudge(); }} testID="turn">
-        <View style={m.round}><Cutout flat shape="dot" color={skin.page} style={m.fit} /><Icon name="turn" color={skin.ink} size={size.icon} /></View>
-      </Tap>
-    </View>
     {hint && <View pointerEvents="none" style={[m.hint, { top: top + 56 }]}><View style={m.hintPaper}><Strip color={skin.ink} /><Icon name="turn" color={skin.onAction} size={size.small} /><Words as="small" color={skin.onAction}>Drag to turn</Words></View></View>}
     <View pointerEvents="box-none" style={[m.tools, { bottom: size.tuck + 10 }]}>
       {calm ? <View style={m.toolSide}>

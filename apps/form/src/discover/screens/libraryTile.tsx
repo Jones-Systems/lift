@@ -8,7 +8,7 @@ import { familyShape } from '../paper/shapes';
 import { useCalm, useSkin, Words } from '../theme';
 import { l, size } from './library.tokens';
 import { Heart } from './libraryHeart';
-import { levelName, needIcon, needs, type Placed } from './libraryLayout';
+import { levelName, needIcon, needs, whole, type Placed } from './libraryLayout';
 
 /** When the list changes, a piece already on the page slides from its old place to its new one. */
 function useShuffle(x: number, y: number) {
@@ -47,7 +47,7 @@ export const Tile = memo(function Tile({ spot, order, playing, fresh, open, hear
         <View style={low ? l.personLow : l.person}><Mover item={item} playing={playing} beat={beat} label="" /></View>
       </View>
       <View style={low ? l.wordsLow : l.words} onLayout={({ nativeEvent: { layout } }) => measured(item.id, layout.height)}>
-        <Words as="label">{item.name}</Words>
+        <Words as="label">{whole(item.name)}</Words>
         <View style={l.need}>
           <Icon name={needIcon(item)} color={skin.soft} size={size.needIcon} />
           <Words as="small" soft>{needs(item)}</Words>

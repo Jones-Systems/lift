@@ -24,9 +24,10 @@ export const m = StyleSheet.create({
   pan: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, touchAction: 'pan-y' } as object,
   bar: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: size.edge - 6, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 5, zIndex: 7 },
   barPaper: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  barShade: { top: 4, right: 0, bottom: -4, left: 0 },
+  /* The shared top-cut sheet, turned over so its cut edge hangs down. */
+  barShade: { top: 4, right: 0, bottom: -4, left: 0, transform: [{ scaleY: -1 }] },
+  barSheet: { top: 0, right: 0, bottom: 0, left: 0, transform: [{ scaleY: -1 }] },
   round: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  side: { position: 'absolute', right: size.edge - 6, zIndex: 4 },
   tools: { position: 'absolute', left: size.edge - 8, right: size.edge - 8, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 6, zIndex: 4 },
   toolSide: { flexDirection: 'row', gap: 6 },
   tool: { minHeight: 46, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 7 },
@@ -58,7 +59,7 @@ export const m = StyleSheet.create({
   alone: { flex: 1 }, roomy: { paddingVertical: 13 }, aloneUp: { paddingLeft: 34 }, aloneDown: { paddingRight: 34 },
   stepPerson: { width: 72, height: size.person, marginTop: -28, marginLeft: -7 },
   stepPersonLow: { width: 78, height: size.person, marginTop: -28, marginLeft: -5 },
-  stepWords: { flex: 1, minWidth: 0 },
+  stepWords: { flex: 1, minWidth: 0, paddingLeft: 3 },
   way: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   /* below the first screen */
   block: { paddingHorizontal: size.edge + 2, paddingTop: 34, gap: 14 },

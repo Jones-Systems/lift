@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ask } from '../ask/Ask';
@@ -16,12 +16,13 @@ import { familyShape } from '../paper/shapes';
 import { Torn } from '../paper/Torn';
 import { useCalm, useSkin, useTextScale, Words } from '../theme';
 import { Heart } from './libraryHeart';
-import { isLow, levelName, needIcon, needs } from './libraryLayout';
+import { isLow, levelName, needIcon, needs, whole } from './libraryLayout';
 import { Strip } from './libraryPaper';
 import { m, size } from './movement.tokens';
 import { arriveAt, leaveFrom, page, type Rect } from './movementArrive';
 import { Hero } from './movementHero';
 import { CueNote } from './movementNote';
+import { useTurn } from './movementTurn';
 import { Neighbour, pathOf, Staircase, WhatChanges, type Step } from './movementPath';
 
 const usual = (item: MovementItem) => {
@@ -30,6 +31,9 @@ const usual = (item: MovementItem) => {
 };
 /** A question someone starting out might have, and one about fitting it into a week. */
 const reading = ['before-your-first-strength-plan', 'a-movement-week-that-fits'].flatMap(slug => articles.find(a => a.slug === slug) ?? []);
+
+/** Remembered while the app is open: once someone has seen that a figure turns, they know. */
+let knowsTurning = false;
 
 export function MovementScreen({ id }: { id: string }) {
   const nav = useNav();
@@ -55,6 +59,12 @@ function Page({ item }: { item: MovementItem }) {
   const root = useRef<View>(null);
   const scroller = useRef<ScrollView>(null);
   const active = nav.route.screen === 'movement' && nav.route.id === item.id;
+
+  const [hint, setHint] = useState(!knowsTurning);
+  const learnt = useCallback(() => { knowsTurning = true; setHint(false); }, []);
+  const turning = useTurn(0, learnt);
+  // Shown for a few seconds on the first movement someone opens, then never again.
+  useEffect(() => { if (!hint) return; const wait = setTimeout(learnt, 7000); return () => { knowsTurning = true; clearTimeout(wait); }; }, [hint, learnt]);
 
   // Someone tapped a piece to get here, from the library or from a step: grow out of that piece.
   const [arrival, setArrival] = useState(() => { const from = arriveAt(item.id); return from ? { ...from, n: 1 } : null; });
@@ -97,7 +107,7 @@ function Page({ item }: { item: MovementItem }) {
   const pictures = [0, stillPhase[item.id] ?? 0.5, 0.75];
   return <View ref={root} collapsable={false} style={[m.fill, { backgroundColor: skin.page }]} onLayout={({ nativeEvent: { layout } }) => { if (layout.width && (layout.width !== box.w || layout.height !== box.h)) { Object.assign(page, { w: layout.width, h: layout.height }); setBox({ ...page }); } }}>
     {box.w > 0 && <Animated.ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={m.scroll}>
-      <Hero item={item} w={box.w} h={heroH} top={top} arrive={arrive} playing={live && moving} setPlaying={setMoving} warm={warm} setWarm={setWarm} phase={phase} setPhase={setPhase} />
+      <Hero item={item} w={box.w} h={heroH} top={top} turning={turning} hint={hint} arrive={arrive} playing={live && moving} setPlaying={setMoving} warm={warm} setWarm={setWarm} phase={phase} setPhase={setPhase} />
       <CueNote item={item} muscles={warm} />
       <View style={m.about}>
         <Words as={short ? 'title' : 'display'}>{item.name}</Words>
@@ -147,11 +157,14 @@ function Page({ item }: { item: MovementItem }) {
     </Animated.ScrollView>}
     <View pointerEvents={past ? 'auto' : 'box-none'} style={[m.bar, { paddingTop: top }]} onLayout={({ nativeEvent: { layout } }) => setBarH(layout.height)}>
       <Animated.View pointerEvents="none" style={[m.barPaper, { transform: [{ translateY: scrollY.interpolate({ inputRange: [edge - size.slide, edge], outputRange: [-barH - size.slide, 0], extrapolate: 'clamp' }) }] }]}>
-        <Torn edge="hem" color={skin.shade} style={m.barShade} />
-        <Torn edge="hem" color={skin.page} style={m.fit} />
+        <Torn edge="crest" color={skin.shade} style={m.barShade} />
+        <Torn edge="crest" color={skin.page} style={m.barSheet} />
       </Animated.View>
       <Round label="Back" icon="back" color={past ? skin.quiet : skin.page} onPress={nav.back} />
-      {past ? <Words as="label" bold center style={m.fill}>{item.name}</Words> : <View pointerEvents="box-none" style={m.fill}>{!large && level}</View>}
+      {past ? <Words as="label" bold center style={m.fill}>{whole(item.name)}</Words> : <>
+        <View pointerEvents="box-none" style={m.fill}>{!large && level}</View>
+        <Round label="Turn" hint="Shows the movement from another side" icon="turn" size={size.icon} color={skin.page} onPress={() => { learnt(); turning.nudge(); }} />
+      </>}
       <Heart item={item} />
     </View>
     <View pointerEvents="box-none" style={[m.foot, { paddingBottom: Math.max(insets.bottom, 14) }]}>

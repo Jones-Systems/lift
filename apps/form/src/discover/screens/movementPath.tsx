@@ -8,7 +8,7 @@ import { Icon } from '../paper/Icon';
 import { native, Pinned, Tap } from '../paper/motion';
 import { familyShape } from '../paper/shapes';
 import { useCalm, useSkin, useTextScale, Words } from '../theme';
-import { isLow } from './libraryLayout';
+import { isLow, whole } from './libraryLayout';
 import { Strip } from './libraryPaper';
 import { m, size } from './movement.tokens';
 
@@ -62,7 +62,7 @@ export function Neighbour({ item, way, how, landed, playing, go }: { item: Movem
           <Mover item={item} playing={playing} label="" /></Animated.View>
         <View style={!large && m.stepWords}>
           <View style={m.way}><Icon name={way === 'easier' ? 'down' : 'up'} color={paper.deep} size={16} weight={3} /><Words as="small" bold color={paper.deep}>{label}</Words></View>
-          <Words as={how ? 'label' : 'small'} bold>{item.name}</Words>
+          <Words as={how ? 'label' : 'small'} bold>{whole(item.name)}</Words>
           {how && <Words as="small">{how}</Words>}
         </View>
       </View>
@@ -75,14 +75,17 @@ export function Staircase({ path, here, playing, go }: { path: MovementItem[]; h
   const skin = useSkin();
   const at = path.indexOf(here);
   const spots = useRef<Record<string, View | null>>({});
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={m.stairs}>{path.map((item, i) => {
+  // Open on the step someone is standing on, with the one below it in view.
+  const row = useRef<ScrollView>(null);
+  const show = () => row.current?.scrollTo({ x: Math.max(0, at - 1) * (size.stair + 14), animated: false });
+  return <ScrollView ref={row} onContentSizeChange={show} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={m.stairs}>{path.map((item, i) => {
     const paper = skin.papers[item.family], now = i === at;
     const step = <>
       <View ref={node => { spots.current[item.id] = node; }} collapsable={false} style={m.stairPerson}><Mover item={item} playing={playing} label="" /></View>
       <View style={[m.stairPaper, { minHeight: size.stair * 0.7 + i * size.rise }]}>
         <Strip shadow color={now ? paper.sheet : paper.pale} flip={i % 2 === 1} />
         <Words as="small" bold center color={paper.deep}>{now ? 'You’re here' : i < at ? 'Easier' : 'Harder'}</Words>
-        <Words as="label" center>{item.name}</Words>
+        <Words as="label" center>{whole(item.name)}</Words>
       </View>
     </>;
     return <Pinned key={item.id} delay={i * 70} tilt={i % 2 ? 4 : -4} style={m.stair}>

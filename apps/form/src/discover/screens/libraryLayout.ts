@@ -86,5 +86,8 @@ export type Group = keyof typeof groups;
 export const groupNames = Object.keys(groups) as Group[];
 export const worksGroup = (item: MovementItem, group: Group) => (groups[group].muscles as readonly Muscle[]).some(m => item.main.includes(m));
 
+/** A name that never breaks inside "push-up". For showing, not for speaking. */
+export const whole = (name: string) => name.replace(/-/g, '\u2060-\u2060');
+
 /** "a, b and c" */
 export const listed = (words: string[]) => words.length < 2 ? words.join('') : words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1];
