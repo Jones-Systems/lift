@@ -23,21 +23,21 @@ export function FinishScreen({ record }: { record: HistoryRecord }) {
   const sets = recordSets(record);
   const kg = Math.round(recordKg(record));
   const reps = record.items.reduce((sum, item) => sum + item.sets.reduce((all, set) => all + set.reps, 0), 0);
-  const sky = large ? height * 0.36 : top + (compact ? 176 : 330) - (scale - 1) * 160;
+  const sky = large ? height * 0.36 : top + (compact ? 160 : 330) - (scale - 1) * 160;
   const big = kg > 0 ? { value: number(kg), unit: 'kg lifted' } : { value: number(reps), unit: 'reps' };
   return (
     <View style={[ws.screen, ws.finish]} testID="t09-finish-screen">
       <ScrollView style={k.fill} showsVerticalScrollIndicator={false} contentContainerStyle={ws.finishScroll}>
         <Party width={width} height={sky} />
         <View style={[k.gutter, ws.finishWords]}>
-          <Closer from={0.7}><Txt role="hero" heading align="center" live>You did it!</Txt></Closer>
-          <Txt role="strong" align="center">{`${record.title}, done and saved.`}</Txt>
+          <Closer from={0.7} lift={0}><Txt role="hero" heading align="center" live>You did it!</Txt></Closer>
+          <Txt role="strong" align="center">{`${record.title} is saved.`}</Txt>
           <View style={[ws.statRow, large && ws.statWrap]}>
-            <Stat value={String(record.minutes)} unit={record.minutes === 1 ? 'minute' : 'minutes'} order={1} size={compact ? 84 : 100} tone={c.blueWash} role="title" />
-            <Stat value={big.value} unit={big.unit} order={3} size={compact ? 112 : 146} tone={c.sun} role={compact || kg > 9999 ? 'hero' : 'number'} />
-            <Stat value={String(sets)} unit={sets === 1 ? 'set' : 'sets'} order={2} size={compact ? 84 : 100} tone={c.leafWash} role="title" />
+            <Stat value={String(record.minutes)} unit={record.minutes === 1 ? 'minute' : 'minutes'} order={1} size={compact ? 84 : 92} tone={c.blueWash} role="title" />
+            <Stat value={big.value} unit={big.unit} order={3} size={compact ? 112 : 156} tone={c.sun} role={compact || kg > 9999 ? 'hero' : 'number'} />
+            <Stat value={String(sets)} unit={sets === 1 ? 'set' : 'sets'} order={2} size={compact ? 84 : 92} tone={c.leafWash} role="title" />
           </View>
-          <Txt align="center">{kg > 0 ? `${picture(kg)}. Be proud of that.` : 'Little boosts add up. Nicely done.'}</Txt>
+          <Txt align="center">{kg > 0 ? `${picture(kg)}!` : 'Little boosts add up. Nicely done.'}</Txt>
         </View>
       </ScrollView>
       <View style={[ws.finishFoot, { paddingBottom: bottom + (compact ? sp.s4 : sp.s8) }]}>
@@ -52,13 +52,13 @@ export function FinishScreen({ record }: { record: HistoryRecord }) {
 
 function Stat({ value, unit, order, size, tone, role }: { value: string; unit: string; order: number; size: number; tone: string; role: Role09 }) {
   const { of, scale } = useScale09();
-  const near = useCloser(true, 260 + order * 170);
+  const near = useCloser(true, order * 130);
   const move = useAnimatedStyle(() => ({ transform: [{ scale: near.value }] }));
   const box = size * Math.max(1, Math.min(of(role), scale));
   return (
     <View accessible accessibilityLabel={`${value} ${unit}`} style={[ws.stat, { width: box, height: box }]}>
       <Reanimated.View style={[ws.cover, { borderRadius: box / 2, backgroundColor: tone }, move]} />
-      <Rolling value={value} role={role} delay={300 + order * 170} />
+      <Rolling value={value} role={role} delay={60 + order * 130} />
       <Txt role="label" align="center">{unit}</Txt>
     </View>
   );
@@ -134,7 +134,7 @@ function Party({ width, height }: { width: number; height: number }) {
   const disc = useAnimatedStyle(() => ({ transform: [{ scale: 0.3 + near.value * 0.7 }] }));
   const rays = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value * 75}deg` }, { scale: 0.4 + near.value * 0.6 }] }));
   return (
-    <View pointerEvents="none" style={{ width, height }}>
+    <View pointerEvents="none" style={[ws.party, { width, height }]}>
       <Reanimated.View style={[k.absolute, { left: middle.x - sun, top: middle.y - sun, width: sun * 2, height: sun * 2 }, rays]}><Rays long /></Reanimated.View>
       <Reanimated.View style={[k.absolute, { left: middle.x - sun / 2, top: middle.y - sun / 2, width: sun, height: sun, borderRadius: sun, backgroundColor: c.sun }, disc]} />
       <Svg width={width} height={height + w.hill} viewBox={`0 0 ${width} ${height + w.hill}`} style={k.absolute}>
@@ -180,17 +180,17 @@ function Cheerer({ size }: { size: number }) {
   const jump = useAnimatedStyle(() => ({ transform: [{ translateY: -hop.value * size * 0.13 }] }));
   return (
     <Reanimated.View accessible accessibilityRole="image" accessibilityLabel="A friend jumping with both arms in the air" style={[{ width: size, height: size }, jump]}>
-      <Arm parts={ARMS[1]} size={size} arms={arms} wave={wave} way={-1} />
+      <Arm parts={ARMS[1]} size={size} arms={arms} wave={wave} way={-1} open={-50} />
       <Svg width={size} height={size} viewBox={viewBox} style={k.absolute}>{REST.map((index) => <JoyPart key={index} index={index} />)}</Svg>
-      <Arm parts={ARMS[0]} size={size} arms={arms} wave={wave} way={1} />
+      <Arm parts={ARMS[0]} size={size} arms={arms} wave={wave} way={1} open={6} />
     </Reanimated.View>
   );
 }
-function Arm({ parts, size, arms, wave, way }: { parts: readonly [number, number, number]; size: number; arms: SharedValue<number>; wave: SharedValue<number>; way: 1 | -1 }) {
+function Arm({ parts, size, arms, wave, way, open }: { parts: readonly [number, number, number]; size: number; arms: SharedValue<number>; wave: SharedValue<number>; way: 1 | -1; open: number }) {
   const unit = size / JOY_BOX.size;
   // The arm turns about its shoulder, so the picture is moved to put the shoulder in its middle first.
   const x = (JOY[parts[0] * 3] - JOY_BOX.x) * unit - size / 2;
   const y = (JOY[parts[0] * 3 + 1] - JOY_BOX.y) * unit - size / 2;
-  const move = useAnimatedStyle(() => ({ transform: [{ translateX: x }, { translateY: y }, { rotate: `${(1 - arms.value) * 135 + wave.value * 11 * way}deg` }, { translateX: -x }, { translateY: -y }] }));
+  const move = useAnimatedStyle(() => ({ transform: [{ translateX: x }, { translateY: y }, { rotate: `${(1 - arms.value) * 135 + arms.value * open + wave.value * 12 * way}deg` }, { translateX: -x }, { translateY: -y }] }));
   return <Reanimated.View style={[ws.cover, move]}><Svg width={size} height={size} viewBox={viewBox}>{parts.map((index) => <JoyPart key={index} index={index} />)}</Svg></Reanimated.View>;
 }

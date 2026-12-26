@@ -66,6 +66,7 @@ function DayWorkout({ workout, when, isToday, onEdit, scrollTo }: {
 }) {
   const { state, act } = useDemo();
   const { narrow, reduce, top } = useStage();
+  const { scale } = useScale09();
   const [openKey, setOpenKey] = useState<string | null>(null);
   const rows = useRef<Record<string, View | null>>({});
   const lead = EXERCISES[workout.items[0].exerciseId];
@@ -90,16 +91,18 @@ function DayWorkout({ workout, when, isToday, onEdit, scrollTo }: {
             <Txt role="title" heading>{workout.name}</Txt>
             <Txt>{`${plural(workout.minutes, 'minute')},\n${plural(workout.items.length, 'move')}, ${plural(workoutSets(workout), 'set')}`}</Txt>
           </View>
-          <View style={[p.dayFigure, { width: size, height: size }]}>
-            <View style={[p.daySun, { width: sun, height: sun, backgroundColor: tone.shape }]} />
-            <Pose exerciseId={lead.id} size={size} />
-          </View>
+          {scale >= planSize.largeFrom ? null : (
+            <View style={[p.dayFigure, { width: size, height: size }]}>
+              <View style={[p.daySun, { width: sun, height: sun, backgroundColor: tone.shape }]} />
+              <Pose exerciseId={lead.id} size={size} />
+            </View>
+          )}
         </View>
       </Closer>
       <View style={p.dayButtons}>
         {running ? <Btn small label="Keep going" icon="play" onPress={() => act({ type: 'tab', to: 'workout' })} testID="t09-plan-start" />
           : <Btn small tone={isToday ? 'blue' : 'ink'} label={isToday ? 'Start' : 'Start early'} icon="play" onPress={() => act({ type: 'choose', workoutId: workout.id })} hint="Shows what is in it first" testID="t09-plan-start" />}
-        <Btn small tone="white" label="Edit workout" icon="pencil" onPress={onEdit} testID="t09-edit" />
+        <Btn small tone="white" label="Edit workout" icon={narrow ? undefined : 'pencil'} onPress={onEdit} testID="t09-edit" />
       </View>
       <View style={p.rows}>
         {workout.items.map((entry, index) => (
@@ -113,23 +116,26 @@ function DayWorkout({ workout, when, isToday, onEdit, scrollTo }: {
 }
 function MoveRow({ entry, index, workoutId, open, onToggle }: { entry: PlanItem; index: number; workoutId: string; open: boolean; onToggle: () => void }) {
   const { narrow } = useStage();
+  const { scale } = useScale09();
   const exercise = EXERCISES[entry.exerciseId];
   const tone = areaTone[exercise.area];
   // Rows sway along a soft curve, like beads on a string, instead of standing in a hard column.
   const sway = narrow ? planSize.swaySmall : planSize.sway;
   const shift = Math.round((sway / 2) * (1 + Math.sin(index * 1.25 - 1.57)));
   if (open) return <OpenMove entry={entry} workoutId={workoutId} onClose={onToggle} />;
-  const [sets, reps, weight] = itemText(entry).split(' · ');
+  const large = scale >= planSize.largeFrom;
+  // A range such as 8–10 stays on one line.
+  const [sets, reps, weight] = itemText(entry).replace(/–/g, '\u2060–\u2060').split(' · ');
   return (
     <Closer from={0.9} lift={18} delay={index * 60} style={{ marginLeft: shift, marginRight: sway - shift }}>
-      <Press onPress={onToggle} expanded={false} label={`${exercise.name}. ${sets}, ${reps}, ${weight}`} hint="Shows how to do it and every set" testID={`t09-row-${index}`} style={[p.row, { backgroundColor: tone.wash }]}>
+      <Press onPress={onToggle} expanded={false} label={`${exercise.name}. ${sets}, ${reps}, ${weight}`} hint="Shows how to do it and every set" testID={`t09-row-${index}`} style={[p.row, large && p.rowStack, { backgroundColor: tone.wash }]}>
         <View style={[p.rowDisc, { width: planSize.disc, height: planSize.disc, borderRadius: planSize.disc / 2, backgroundColor: tone.shape }]}><Pose exerciseId={exercise.id} size={planSize.disc - 2} /></View>
-        <View style={k.fill}>
+        <View style={large ? undefined : k.fill}>
           <Txt role="strong">{exercise.name}</Txt>
           <Txt role="label" color={tone.deep}>{`${sets}, ${reps}`}</Txt>
           <Txt role="label" color={tone.deep}>{weight}</Txt>
         </View>
-        <View style={p.rowArrow}><Icon name="chevron-down" size={size09.iconSmall} color={c.ink} /></View>
+        <View style={[p.rowArrow, large && p.rowArrowStack]}><Icon name="chevron-down" size={size09.iconSmall} color={c.ink} /></View>
       </Press>
     </Closer>
   );
@@ -139,8 +145,11 @@ function MoveRow({ entry, index, workoutId, open, onToggle }: { entry: PlanItem;
 function OpenMove({ entry, workoutId, onClose }: { entry: PlanItem; workoutId: string; onClose: () => void }) {
   const { width, compact } = useStage();
   const swap = useSwapSheet(workoutId);
+  const { scale } = useScale09();
   const exercise = EXERCISES[entry.exerciseId];
   const tone = areaTone[exercise.area];
+  const markSize = planSize.stepDisc * Math.min(1.5, scale);
+  const mark = { width: markSize, height: markSize, borderRadius: markSize / 2 };
   return (
     <Closer from={0.93} lift={0}>
       <View style={[p.open, { backgroundColor: c.white }]}>
@@ -155,12 +164,12 @@ function OpenMove({ entry, workoutId, onClose }: { entry: PlanItem; workoutId: s
         <View style={p.steps}>
           {exercise.steps.map((step, index) => (
             <View key={step} style={p.step}>
-              <View style={[p.stepDisc, { backgroundColor: tone.shape }]}><Txt role="strong">{index + 1}</Txt></View>
+              <View style={[p.stepDisc, mark, { backgroundColor: tone.shape }]}><Txt role="strong">{index + 1}</Txt></View>
               <View style={k.fill}><Txt>{step}</Txt></View>
             </View>
           ))}
           <View style={p.step}>
-            <View style={[p.stepDisc, { backgroundColor: tone.wash }]}><Icon name="target" size={size09.iconSmall} color={tone.deep} /></View>
+            <View style={[p.stepDisc, mark, { backgroundColor: tone.wash }]}><Icon name="target" size={size09.iconSmall} color={tone.deep} /></View>
             <View style={k.fill}><Txt><Txt role="strong">Feel it here: </Txt>{exercise.feel.toLowerCase()}</Txt></View>
           </View>
         </View>
@@ -188,7 +197,7 @@ function SetToken({ entry, set, index }: { entry: PlanItem; set: SetPlan; index:
   const exercise = EXERCISES[entry.exerciseId];
   const tone = areaTone[exercise.area];
   const grow = Math.min(1.7, scale);
-  const disc = planSize.tokenDisc * Math.min(1.4, grow) * heft(entry, set);
+  const disc = planSize.tokenDisc * grow * heft(entry, set);
   return (
     <Closer from={0.5} lift={0} delay={160 + index * 90}>
       <View accessible accessibilityLabel={`Set ${index + 1}: ${setText(exercise, set)}`} style={[p.token, { minWidth: planSize.token * grow }]}>
@@ -222,6 +231,7 @@ type Moved = { key: string; delta: -1 | 1; other: string; serial: number } | nul
 function EditWorkout({ workout, onDone }: { workout: Workout; onDone: () => void }) {
   const { act } = useDemo();
   const { top } = useStage();
+  const { scale } = useScale09();
   const { openSheet, closeSheet } = useSheet();
   const scroller = useRef<ScrollView>(null);
   const heights = useRef<Record<string, number>>({});
@@ -250,8 +260,8 @@ function EditWorkout({ workout, onDone }: { workout: Workout; onDone: () => void
     <View style={k.fill}>
       <View style={[p.bar, { paddingTop: top }]}>
         <View style={k.fill}>
-          <Txt role="label">Editing your workout</Txt>
-          <Txt role="heading" heading lines={2}>{workout.name}</Txt>
+          {scale >= planSize.largeFrom ? <Txt role="title" heading label={`Editing ${workout.name}`}>Editing</Txt>
+            : <><Txt role="label">Editing your workout</Txt><Txt role="heading" heading>{workout.name}</Txt></>}
         </View>
         <Btn small tone="leaf" icon="check" label="Done" onPress={onDone} testID="t09-edit-done" />
       </View>
@@ -326,6 +336,7 @@ function EditMove({ entry, index, count, workoutId, open, onToggle, onMove }: {
 function SetEditor({ entry, workoutId, only }: { entry: PlanItem; workoutId: string; only: boolean }) {
   const { act } = useDemo();
   const swap = useSwapSheet(workoutId);
+  const { scale } = useScale09();
   const [picked, setPicked] = useState(0);
   const at = Math.min(picked, entry.sets.length - 1);
   const set = entry.sets[at];
@@ -346,7 +357,7 @@ function SetEditor({ entry, workoutId, only }: { entry: PlanItem; workoutId: str
             less="One kilogram lighter" more="One kilogram heavier" low={set.kg <= 0} onStep={(way) => change('kg', way)} testID="t09-kg" />
         )}
       </View>
-      <View style={p.actions}>
+      <View style={[p.actions, scale >= planSize.largeFrom && p.actionsStack]}>
         <Action icon="minus" label={`Remove set ${at + 1}`} disabled={entry.sets.length === 1} onPress={() => act({ type: 'remove-set', workoutId, key: entry.key, index: at })} testID="t09-remove-set" />
         <Action icon="repeat" label="Swap this move" onPress={() => swap(entry)} testID="t09-edit-swap" />
         <Action icon="trash-2" label="Remove this move" disabled={only} onPress={() => act({ type: 'remove', workoutId, key: entry.key })} testID="t09-remove-move" />
@@ -358,7 +369,7 @@ function EditToken({ entry, set, index, on, onPress }: { entry: PlanItem; set: S
   const { scale } = useScale09();
   const exercise = EXERCISES[entry.exerciseId];
   const tone = areaTone[exercise.area];
-  const size = planSize.editToken * Math.min(1.5, scale);
+  const size = planSize.editToken * Math.min(1.9, scale);
   const near = useCloser(on);
   const swell = useAnimatedStyle(() => ({ transform: [{ scale: 0.86 + near.value * 0.14 }] }));
   return (
@@ -377,7 +388,7 @@ function EditToken({ entry, set, index, on, onPress }: { entry: PlanItem; set: S
 }
 function AddToken({ onPress }: { onPress: () => void }) {
   const { scale } = useScale09();
-  const size = planSize.editToken * Math.min(1.5, scale);
+  const size = planSize.editToken * Math.min(1.9, scale);
   return (
     <Press onPress={onPress} label="Add a set" testID="t09-add-set" style={p.token}>
       <Txt role="label" style={{ lineHeight: 25 * scale }}>Add</Txt>
@@ -404,10 +415,11 @@ function Dial({ value, unit, spoken, tint, less, more, low, onStep, testID }: {
 /** A round button with its words beneath. */
 function Action({ icon, label, disabled, onPress, testID }: { icon: IconName; label: string; disabled?: boolean; onPress: () => void; testID: string }) {
   const { scale } = useScale09();
+  const stacked = scale >= planSize.largeFrom;
   return (
-    <Press onPress={onPress} label={label} disabled={disabled} testID={testID} style={[p.action, { width: 104 * Math.min(1.5, scale), opacity: disabled ? 0.45 : 1 }]}>
+    <Press onPress={onPress} label={label} disabled={disabled} testID={testID} style={[p.action, stacked && p.actionStack, { opacity: disabled ? 0.45 : 1 }]}>
       <View style={[k.round, { backgroundColor: c.white }]}><Icon name={icon} size={size09.icon} color={c.ink} /></View>
-      <Txt role="label" align="center">{label}</Txt>
+      <Txt role="label" align={stacked ? 'left' : 'center'} style={p.actionWords}>{label}</Txt>
     </Press>
   );
 }
@@ -546,8 +558,8 @@ function ComingUp({ currentId, onPick }: { currentId: string | null; onPick: (wo
           const tone = areaTone[EXERCISES[lead].area];
           return (
             <Closer key={next.workoutId} from={0.78} lift={30} delay={index * 110} style={{ width: wide }}>
-              <Press onPress={() => onPick(next.workoutId)} label={`${next.when}, ${workout.name}, ${plural(workout.minutes, 'minute')}, ${plural(workout.items.length, 'move')}`} hint="Shows its moves" testID={`t09-next-${next.workoutId}`} style={[p.next, { backgroundColor: tone.wash }]}>
-                <Scene exerciseId={lead} width={wide} height={planSize.nextFigure} radius={46} playing={false} sunX={0.56} />
+              <Press onPress={() => onPick(next.workoutId)} label={`${next.when}, ${workout.name}, ${plural(workout.minutes, 'minute')}, ${plural(workout.items.length, 'move')}`} hint="Shows its moves" testID={`t09-next-${next.workoutId}`} style={p.next}>
+                <Scene exerciseId={lead} width={wide} height={planSize.nextFigure} playing={false} sunX={0.56} />
                 <View style={p.nextWords}>
                   <Txt role="heading">{workout.name}</Txt>
                   <Txt role="label" color={tone.deep}>{`${plural(workout.minutes, 'minute')}, ${plural(workout.items.length, 'move')}`}</Txt>

@@ -84,7 +84,7 @@ function AllDone({ session, layout }: { session: Session; layout: Layout }) {
     <>
       <View style={{ height: layout.restCrest - layout.sceneTop }} pointerEvents="none" />
       <View style={[k.fill, k.gutter, ws.allDone]}>
-        <Closer from={0.9}><Txt role="hero" heading align="center" live>Every set is done!</Txt></Closer>
+        <Closer from={0.8} lift={0}><Txt role="hero" heading align="center" live>Every set is done!</Txt></Closer>
         <Txt align="center">{`All ${total} of them. Finish to save your workout, or step back to change a set.`}</Txt>
       </View>
       <View style={{ paddingTop: sp.s8 }}>

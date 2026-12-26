@@ -79,7 +79,7 @@ export function SetBody({ session, turned, onTurned, onLog, onBar }: { session: 
         {words}
         <View style={compact ? w.stageCompact : w.stage} onLayout={(event) => setRoom(Math.floor(Math.min(event.nativeEvent.layout.height, width - 40)))}>
           {figure(Math.max(live.minFigure, room))}
-          <View style={w.corner}><Btn small tone="veil" icon="list" label="How to" onPress={howTo} testID="t10-how" /></View>
+          <View style={exercise.clip.prop ? w.cornerLeft : w.corner}><Btn small tone="veil" icon="list" label="How to" onPress={howTo} testID="t10-how" /></View>
           {turned ? null : <View style={w.hint} pointerEvents="none">{hint}</View>}
         </View>
         <View style={[w.dials, compact && w.dialsCompact, { marginTop: compact ? live.gapCompact : live.gap }]}>

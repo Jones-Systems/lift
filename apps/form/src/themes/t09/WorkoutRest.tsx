@@ -53,8 +53,8 @@ export function RestScreen({ session, layout, stage, ready, breath, phase }: {
         <View pointerEvents="none" style={[k.absolute, { left: x + figure.left, top: feet - layout.sceneTop + figure.top }]}>
           <Approach beat={next.id} height={figure.size} from={0.7}><Figure exerciseId={next.id} size={figure.size} /></Approach>
         </View>
-        <View pointerEvents="none" style={[ws.restWords, { bottom: layout.compact || layout.flow ? -sp.s16 : -sp.s12, width: layout.width * 0.62 }]}>
-          {ready ? <Closer from={0.8}><Txt role="hero" heading live>All rested</Txt><Txt role="strong">Go when you like. No rush.</Txt></Closer> : <Clock session={session}><Breath breath={breath} phase={phase} /></Clock>}
+        <View pointerEvents="none" style={[ws.restWords, { bottom: layout.compact || layout.flow ? -sp.s4 : -sp.s12, width: layout.width * 0.62 }]}>
+          {ready ? <Closer from={0.8} lift={0}><Txt role="hero" heading live>All rested</Txt><Txt role="strong">Go when you like. No rush.</Txt></Closer> : <Clock session={session}><Breath breath={breath} phase={phase} /></Clock>}
         </View>
       </View>
       {layout.flow

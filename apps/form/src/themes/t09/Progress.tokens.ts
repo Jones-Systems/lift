@@ -17,6 +17,7 @@ export const ps = StyleSheet.create({
   snackSize: { width: 18, height: 18 },
   weekday: { marginBottom: -4 },
   hillSun: { position: 'absolute', width: 150, height: 150, borderRadius: 75, backgroundColor: c.sun, right: -52 },
+  hillSunSmall: { right: -78 },
   range: { flexDirection: 'row', marginHorizontal: size09.gutter, backgroundColor: c.blueDeep, borderRadius: round09.pill, padding: sp.s4, minHeight: 60 },
   rangeThumb: { position: 'absolute', top: sp.s4, bottom: sp.s4, left: sp.s4, borderRadius: round09.pill, backgroundColor: c.white },
   rangeItem: { minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s4 },

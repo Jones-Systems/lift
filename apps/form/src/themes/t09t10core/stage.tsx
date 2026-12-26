@@ -64,7 +64,7 @@ export function useArrived(share = 0.25): [ref: (node: View | null) => void, arr
     observer.current = null;
     if (!node || Platform.OS !== 'web' || typeof IntersectionObserver === 'undefined') return;
     observer.current = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
+      if (!entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= share - 0.01)) return;
       setArrived(true);
       observer.current?.disconnect();
     }, { threshold: share });

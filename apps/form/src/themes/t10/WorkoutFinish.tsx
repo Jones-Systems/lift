@@ -2,7 +2,7 @@
 // while your arms go up and an aurora opens behind. It plays once and is then still; touch the sky to see it again.
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Stop, Svg } from 'react-native-svg';
+import { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 import Reanimated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { number, picture } from '../t09t10core/charts';
 import type { Point } from '../t09t10core/curve';
@@ -12,7 +12,7 @@ import { plural, useDemo } from '../t09t10core/store';
 import { Btn, Halo, Txt, useScale10, useSvgId } from './kit';
 import { areaLight, g, k } from './kit.tokens';
 import { live } from './Workout.tokens';
-import { beat, cheer, curtains, f, ft } from './WorkoutFinish.tokens';
+import { beat, cheer, curtains, f, ft, rays } from './WorkoutFinish.tokens';
 
 const APath = Reanimated.createAnimatedComponent(Path);
 const ACircle = Reanimated.createAnimatedComponent(Circle);
@@ -25,16 +25,17 @@ export function FinishBody({ record }: { record: HistoryRecord }) {
   const stage = large ? ft.stageLarge : Math.round(height * (compact ? ft.stageCompact : ft.stage));
   const sets = recordSets(record);
   const kg = recordKg(record);
-  const week = state.history.filter((item) => !item.snack && item.date >= WEEK[0].id).length;
+  const week = state.history.filter((item) => item.date >= WEEK[0].id).length;
   const goal = GROUP.people[0].goal;
   const warm = record.snack ? 'Small and mighty. It all counts.'
-    : week >= goal ? `That’s ${week} of ${goal} this week. Your week is complete.` : `That’s ${plural(week, 'workout')} this week. Lovely going.`;
+    : week >= goal ? `${week} of ${goal} this week. Your week is complete.` : `${week} of ${goal} this week. Lovely going.`;
   const reps = record.items.reduce((sum, item) => sum + item.sets.reduce((total, set) => total + set.reps, 0), 0);
   const body = (
     <>
       <View style={f.words}>
+        <Txt role="strong" color={g.mint}>{record.title}, done</Txt>
         <Txt role={compact ? 'title' : 'hero'} heading live>You lit up the sky</Txt>
-        <Txt>{record.title}, done. {warm}</Txt>
+        <Txt>{warm}</Txt>
       </View>
       <View style={large ? f.statsLarge : f.stats}>
         <Stat to={record.minutes} unit={record.minutes === 1 ? 'minute' : 'minutes'} color={g.mint} />
@@ -44,13 +45,14 @@ export function FinishBody({ record }: { record: HistoryRecord }) {
       {kg ? <Txt color={g.gold}>{picture(kg)}!</Txt> : null}
     </>
   );
+  const home = <Btn small tone="clear" label="Back to today" onPress={() => act({ type: 'leave-finish', to: 'today' })} testID="t10-back-today" />;
   const foot = (
     <View style={[k.gutter, f.foot, { paddingBottom: bottom + (compact ? 2 : 6) }]}>
       <Btn label="See it in your history" iconEnd="arrow-right" onPress={() => act({ type: 'leave-finish', to: 'record' })} testID="t10-see-history" style={{ minHeight: compact ? live.logCompact : live.log }} />
-      <Btn small tone="clear" label="Back to today" onPress={() => act({ type: 'leave-finish', to: 'today' })} testID="t10-back-today" />
+      {large ? null : home}
     </View>
   );
-  if (large) return <View style={k.fill}><ScrollView style={k.fill} showsVerticalScrollIndicator={false}><Sky record={record} height={stage} top={top} /><View style={[k.gutter, f.bodyLarge]}>{body}</View></ScrollView>{foot}</View>;
+  if (large) return <View style={k.fill}><ScrollView style={k.fill} showsVerticalScrollIndicator={false}><Sky record={record} height={stage} top={top} /><View style={[k.gutter, f.bodyLarge]}>{body}{home}</View></ScrollView>{foot}</View>;
   return <View style={k.fill}><Sky record={record} height={stage} top={top} /><View style={[k.fill, k.gutter, f.body]}>{body}</View>{foot}</View>;
 }
 
@@ -58,14 +60,14 @@ export function FinishBody({ record }: { record: HistoryRecord }) {
 function Stat({ to, unit, color }: { to: number; unit: string; color: string }) {
   const { reduce, compact } = useStage();
   const { of } = useScale10();
-  const [step, setStep] = useState(reduce ? ft.count : 0);
+  const [step, setStep] = useState(0);
   useEffect(() => {
     if (reduce) return undefined;
     let at = 0;
     const timer = setInterval(() => { at += 1; setStep(at); if (at >= ft.count) clearInterval(timer); }, ft.countEvery);
     return () => clearInterval(timer);
   }, [reduce]);
-  const share = 1 - (1 - step / ft.count) ** 3;
+  const share = reduce ? 1 : 1 - (1 - step / ft.count) ** 3;
   const size = (compact ? ft.statNumberCompact : ft.statNumber) * of('number');
   return (
     <View style={f.stat} accessible accessibilityLabel={`${number(to)} ${unit}`}>
@@ -94,7 +96,7 @@ function constellation(record: HistoryRecord, width: number, height: number, top
       const angle = (turn * Math.PI) / 180;
       const reach = wave[order % wave.length];
       const to: Point = [center[0] + Math.cos(angle) * wide * reach, center[1] + Math.sin(angle) * tall * reach];
-      stars.push({ to, color, from: [(width * (order + 0.5)) / total, height * 1.12], delay: total > 1 ? (order / (total - 1)) * 0.1 : 0 });
+      stars.push({ to, color, from: [(width * (order + 0.5)) / total, height * 1.02], delay: total > 1 ? (order / (total - 1)) * 0.1 : 0 });
       turn += slot;
       order += 1;
       return to;
@@ -108,23 +110,26 @@ function constellation(record: HistoryRecord, width: number, height: number, top
 
 function Sky({ record, height, top }: { record: HistoryRecord; height: number; top: number }) {
   const { width, reduce, compact } = useStage();
-  const t = useSharedValue(reduce ? 1 : 0);
+  const t = useSharedValue(0);
   const person = Math.round(height * ft.person);
-  const center = useMemo((): Point => [width / 2, height - person * 0.62], [width, height, person]);
+  const center = useMemo((): Point => [width / 2, height - person * 0.68], [width, height, person]);
   const { stars, links } = useMemo(() => constellation(record, width, height, compact ? 6 : top - 14, center), [record, width, height, top, compact, center]);
-  const play = (from: number) => {
+  const again = () => {
     if (reduce) return;
-    t.value = from;
-    t.value = withTiming(1, { duration: beat.ms * (1 - from), easing: Easing.linear });
+    t.value = 0;
+    t.value = withTiming(1, { duration: beat.ms, easing: Easing.linear });
   };
-  useEffect(() => { play(0); /* once, on arrival */ }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    t.value = 0;
+    t.value = reduce ? 1 : withTiming(1, { duration: beat.ms, easing: Easing.linear });
+  }, [reduce, t]);
   const flash = useAnimatedStyle(() => {
     const u = Math.min(1, Math.max(0, (t.value - beat.gather + 0.05) / 0.32));
     return { opacity: u > 0 && u < 1 ? Math.sin(Math.min(1, u * 1.25) * Math.PI) : 0, transform: [{ scale: 0.25 + u * 1.3 }] };
   });
   const big = width * 1.3;
   return (
-    <Pressable onPress={() => play(0)} accessibilityRole="button" accessibilityLabel={`Your workout as ${plural(stars.length, 'star')}, one for every set`} accessibilityHint="Touch to watch it again" style={[f.stage, k.clip, { height }]} testID="t10-sky">
+    <Pressable onPress={again} accessibilityRole="button" accessibilityLabel={`Your workout as ${plural(stars.length, 'star')}, one for every set`} accessibilityHint="Touch to watch it again" style={[f.stage, { height }]} testID="t10-sky">
       {curtains.map((curtain, index) => <Curtain key={curtain.color} index={index} t={t} width={width} height={height} />)}
       <View pointerEvents="none" style={k.cover}>
         <Svg width={width} height={height}>
@@ -132,53 +137,66 @@ function Sky({ record, height, top }: { record: HistoryRecord; height: number; t
         </Svg>
       </View>
       <Reanimated.View pointerEvents="none" style={[k.absolute, { left: center[0] - big / 2, top: center[1] - big / 2 }, flash]}><Halo size={big} color={g.white} opacity={0.95} /></Reanimated.View>
-      <View pointerEvents="none" style={[f.person, { left: width / 2 - person / 2, top: height - person }]}><Cheer size={person} t={t} /></View>
+      <View pointerEvents="none" style={[f.person, { left: width / 2 - person / 2, top: height - person * ft.tall }]}><Cheer size={person} t={t} /></View>
       {stars.map((star, index) => <StarLight key={index} star={star} index={index} center={center} width={width} t={t} />)}
     </Pressable>
   );
 }
 
+type Route = { to: Point; center: Point; reach: number; start: number; delay: number; settled: number };
+/** Where a light is at time `t`, and how big: up and round into the middle, out with the burst, then one glint on landing. */
+function lightAt(t: number, path: Route): [x: number, y: number, scale: number] {
+  'worklet';
+  const { to, center, reach, start, delay, settled } = path;
+  if (t < beat.burst) {
+    const raw = Math.min(1, Math.max(0, (t - delay) / (beat.gather - 0.09)));
+    const u = raw * raw * (3 - 2 * raw);
+    const far = reach * (1 - u) + 6 * u;
+    const angle = start + u * ft.turns * 2 * Math.PI;
+    return [center[0] + Math.cos(angle) * far * (1 - 0.2 * u), center[1] + Math.sin(angle) * far * (1 - 0.35 * Math.sin(u * Math.PI)), 0.7 + u * 0.4];
+  }
+  const land = beat.land + delay;
+  if (t < land) {
+    const out = 1 - (1 - Math.min(1, (t - beat.burst) / (land - beat.burst))) ** 3;
+    return [center[0] + (to[0] - center[0]) * out, center[1] + (to[1] - center[1]) * out - Math.sin(out * Math.PI) * 26, 1.1 + (settled - 1.1) * out];
+  }
+  return [to[0], to[1], settled + Math.sin(Math.min(1, (t - land) / 0.14) * Math.PI) * 0.7];
+}
+
 function StarLight({ star, index, center, width, t }: { star: Star; index: number; center: Point; width: number; t: SharedValue<number> }) {
   const { from, to, color, delay } = star;
-  const reach = Math.hypot(from[0] - center[0], from[1] - center[1]);
-  const start = Math.atan2(from[1] - center[1], from[0] - center[0]);
-  const settled = 0.72 + (index % 3) * 0.2;
+  const path = useMemo((): Route => ({
+    to, center, delay, settled: 0.72 + (index % 3) * 0.2,
+    reach: Math.hypot(from[0] - center[0], from[1] - center[1]), start: Math.atan2(from[1] - center[1], from[0] - center[0]),
+  }), [from, to, center, delay, index]);
+  const edge = width + 20;
   const style = useAnimatedStyle(() => {
-    let x = to[0];
-    let y = to[1];
-    let scale = settled;
-    if (t.value < beat.burst) {
-      // Up from below and round into the middle, faster as they close in.
-      const raw = Math.min(1, Math.max(0, (t.value - delay) / (beat.gather - 0.1)));
-      const u = raw * raw * (3 - 2 * raw);
-      const far = reach * (1 - u) + 6 * u;
-      const angle = start + u * ft.turns * 2 * Math.PI;
-      x = center[0] + Math.cos(angle) * far * (1 - 0.2 * u);
-      y = center[1] + Math.sin(angle) * far * (1 - 0.35 * Math.sin(u * Math.PI));
-      scale = 0.7 + u * 0.4;
-    } else if (t.value < beat.land + delay) {
-      const u = Math.min(1, (t.value - beat.burst) / (beat.land + delay - beat.burst));
-      const out = 1 - (1 - u) ** 3;
-      x = center[0] + (to[0] - center[0]) * out;
-      y = center[1] + (to[1] - center[1]) * out - Math.sin(out * Math.PI) * 26;
-      scale = 1.1 + (settled - 1.1) * out;
-    } else {
-      // One soft glint on landing.
-      const u = Math.min(1, (t.value - beat.land - delay) / 0.14);
-      scale = settled + Math.sin(u * Math.PI) * 0.7;
-    }
-    return { transform: [{ translateX: Math.max(-20, Math.min(width + 20, x)) - ft.star / 2 }, { translateY: y - ft.star / 2 }, { scale }] };
+    const [x, y, scale] = lightAt(t.value, path);
+    return { transform: [{ translateX: Math.max(-20, Math.min(edge, x)) - ft.star / 2 }, { translateY: y - ft.star / 2 }, { scale }] };
   });
   return (
-    <Reanimated.View pointerEvents="none" style={[f.star, { width: ft.star, height: ft.star }, style]}>
-      <Svg width={ft.star} height={ft.star} viewBox="0 0 34 34">
-        <Circle cx={17} cy={17} r={16} fill={color} fillOpacity={0.12} />
-        <Circle cx={17} cy={17} r={10} fill={color} fillOpacity={0.28} />
-        <Path d="M17 4 Q18 16 30 17 Q18 18 17 30 Q16 18 4 17 Q16 16 17 4 Z" fill={color} />
-        <Circle cx={17} cy={17} r={3.6} fill={g.white} />
-      </Svg>
-    </Reanimated.View>
+    <>
+      <Spark path={path} color={color} lag={0.012} edge={edge} t={t} />
+      <Spark path={path} color={color} lag={0.024} edge={edge} t={t} />
+      <Reanimated.View pointerEvents="none" style={[f.star, { width: ft.star, height: ft.star }, style]}>
+        <Svg width={ft.star} height={ft.star} viewBox="0 0 34 34">
+          <Circle cx={17} cy={17} r={16} fill={color} fillOpacity={0.12} />
+          <Circle cx={17} cy={17} r={10} fill={color} fillOpacity={0.28} />
+          <Path d="M17 4 Q18 16 30 17 Q18 18 17 30 Q16 18 4 17 Q16 16 17 4 Z" fill={color} />
+          <Circle cx={17} cy={17} r={3.6} fill={g.white} />
+        </Svg>
+      </Reanimated.View>
+    </>
   );
+}
+/** A bead of light left behind a moving star, gone once it lands. */
+function Spark({ path, color, lag, edge, t }: { path: Route; color: string; lag: number; edge: number; t: SharedValue<number> }) {
+  const style = useAnimatedStyle(() => {
+    const [x, y] = lightAt(Math.max(0, t.value - lag), path);
+    const moving = t.value > 0.02 && t.value < beat.land + path.delay ? 1 : 0;
+    return { opacity: moving * (0.75 - lag * 18), transform: [{ translateX: Math.max(-20, Math.min(edge, x)) - ft.spark / 2 }, { translateY: y - ft.spark / 2 }, { scale: 1.1 - lag * 22 }] };
+  });
+  return <Reanimated.View pointerEvents="none" style={[f.spark, { backgroundColor: color }, style]} />;
 }
 function Link({ d, length, color, t, start }: { d: string; length: number; color: string; t: SharedValue<number>; start: number }) {
   const line = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - Math.min(1, Math.max(0, (t.value - start) / 0.2))) }));
@@ -191,21 +209,27 @@ function Link({ d, length, color, t, start }: { d: string; length: number; color
   );
 }
 
-/** One curtain of the aurora: it opens upward with the burst and then hangs still. */
+/** One curtain of the aurora, folded from soft upright rays. It opens with the burst and then hangs still. */
 function Curtain({ index, t, width, height }: { index: number; t: SharedValue<number>; width: number; height: number }) {
-  const { color, left, width: wide, top, tilt, strength } = curtains[index];
+  const { color, left, width: wide, top, tall, sway, phase, folds, strength } = curtains[index];
   const id = useSvgId();
   const style = useAnimatedStyle(() => {
-    const u = Math.min(1, Math.max(0, (t.value - beat.burst - index * 0.05) / 0.42));
+    const u = Math.min(1, Math.max(0, (t.value - beat.burst - index * 0.05) / 0.45));
     const open = 1 - (1 - u) ** 3;
-    return { opacity: 0.2 + open * 0.8, transform: [{ translateX: (1 - open) * (index % 2 ? 60 : -60) }, { rotate: `${tilt}deg` }, { scaleY: 0.45 + open * 0.55 }] };
+    return { opacity: 0.16 + open * 0.84, transform: [{ translateX: (1 - open) * (index % 2 ? 70 : -70) }, { scaleY: 0.5 + open * 0.5 }] };
+  });
+  const folded = Array.from({ length: rays }, (_, ray) => {
+    const u = ray / (rays - 1);
+    const hem = Math.sin(u * Math.PI * 2 * folds + phase) * sway + Math.sin(u * 17 + phase * 3) * sway * 0.22;
+    // Bright where the cloth folds toward you, and nothing at all at either end.
+    const light = Math.sin(u * Math.PI) ** 0.9 * (0.62 + 0.38 * Math.sin(u * Math.PI * 2 * folds * 1.7 + phase * 2) ** 2);
+    return { x: u * 96, y: (hem + sway) * 100, light };
   });
   return (
-    <Reanimated.View pointerEvents="none" style={[k.absolute, { left: left * width, top: top * height, width: wide * width, height: height * 0.92 }, style]}>
+    <Reanimated.View pointerEvents="none" style={[k.absolute, { left: left * width, top: top * height, width: wide * width, height: tall * height }, style]}>
       <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <Defs><LinearGradient id={id} x1="0" x2="0" y1="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0} /><Stop offset="0.62" stopColor={color} stopOpacity={strength} /><Stop offset="0.8" stopColor={color} stopOpacity={strength * 0.5} /><Stop offset="1" stopColor={color} stopOpacity={0} /></LinearGradient></Defs>
-        <Path d="M0 30 C12 6 22 20 34 12 C48 2 60 26 74 14 C84 6 92 16 100 4 L100 74 C90 92 80 70 68 84 C56 98 44 74 32 88 C20 100 10 80 0 94 Z" fill={`url(#${id})`} />
-        <Path d="M10 40 C22 22 30 34 44 24 C58 16 66 36 86 22 L84 66 C70 82 58 62 46 76 C34 88 22 66 12 80 Z" fill={`url(#${id})`} />
+        <Defs><LinearGradient id={id} x1="0" x2="0" y1="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={0} /><Stop offset="0.7" stopColor={color} stopOpacity={strength} /><Stop offset="0.84" stopColor={color} stopOpacity={strength * 0.7} /><Stop offset="1" stopColor={color} stopOpacity={0} /></LinearGradient></Defs>
+        {folded.map((ray) => <Rect key={ray.x} x={ray.x} y={ray.y} width={100 / rays + 2.4} height={100 - sway * 200} fill={`url(#${id})`} opacity={ray.light * 0.62} />)}
       </Svg>
     </Reanimated.View>
   );
@@ -236,7 +260,7 @@ function Cheer({ size, t }: { size: number; t: SharedValue<number> }) {
   const legs = 'M92 124 L87 154 L84 186 L76 190 M108 124 L113 154 L116 186 L124 190';
   const torso = 'M83 78 L117 78 L109 120 L91 120 Z';
   return (
-    <Svg width={size} height={size} viewBox="0 0 200 200">
+    <Svg width={size} height={size * ft.tall} viewBox={`0 0 200 ${200 * ft.tall}`}>
       <Defs><RadialGradient id={id} cx="0.5" cy="0.5" r="0.5"><Stop offset="0" stopColor={g.gold} stopOpacity={0.75} /><Stop offset="1" stopColor={g.gold} stopOpacity={0} /></RadialGradient></Defs>
       <G transform="translate(0 144) scale(1 0.24)"><ACircle cx={100} cy={192} fill={`url(#${id})`} animatedProps={ground} /></G>
       <Ellipse cx={100} cy={190} rx={62} ry={11} fill="none" stroke={g.gold} strokeOpacity={0.4} strokeWidth={1.4} />

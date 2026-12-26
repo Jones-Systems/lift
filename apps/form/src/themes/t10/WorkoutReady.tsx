@@ -19,16 +19,16 @@ const facts = (workout: Workout) => `${plural(workout.minutes, 'minute')} · ${p
 export function ReadyBody() {
   const { state, act } = useDemo();
   const { openSheet } = useSheet();
-  const { top, bottom, width, height, compact, narrow } = useStage();
-  const { large } = useScale10();
+  const { top, bottom, height, compact, narrow } = useStage();
+  const { large, scale } = useScale10();
   const workout = state.workouts[state.chosenId];
   const [headHeight, setHeadHeight] = useState(compact ? 128 : 130);
   const dock = size10.dock + bottom;
   const foot = dock + 14 + rd.start;
-  const orb = compact ? rd.orbCompact : rd.orb;
   // Rows spread out when there is room, so five moves fill the sky and two still feel at home.
   const room = height - top - headHeight - foot - 34;
-  const row = Math.max(compact ? rd.rowCompact : rd.row, Math.min(rd.rowMax, room / workout.items.length));
+  const row = Math.max((compact ? rd.rowCompact : rd.row) * scale, Math.min(rd.rowMax, room / workout.items.length));
+  const orb = Math.min(rd.orbMax, Math.max(compact ? rd.orbCompact : rd.orb, row * rd.orbShare));
   return (
     <View style={k.fill}>
       <ScrollView style={k.fill} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top + 6, paddingBottom: foot + 22 }}>
@@ -41,7 +41,7 @@ export function ReadyBody() {
           </View>
         </View>
         {large ? <View style={k.gutter}>{workout.items.map((entry) => <Move key={entry.key} entry={entry} orb={orb} shift={0} delay={0} />)}</View>
-          : <Winding key={workout.id} items={workout.items} row={row} orb={orb} width={width} />}
+          : <Winding key={workout.id} items={workout.items} row={row} orb={orb} tail={Math.max(rd.tail, room - row * workout.items.length + rd.tail)} />}
       </ScrollView>
       <Shade height={foot + rd.fade / 2} />
       <View style={[d.foot, { bottom: dock + 14 }]}>
@@ -52,40 +52,44 @@ export function ReadyBody() {
 }
 
 /** The thread winds past every move and on down to the Start button; each orb lights as the light reaches it. */
-function Winding({ items, row, orb, width }: { items: readonly PlanItem[]; row: number; orb: number; width: number }) {
+function Winding({ items, row, orb, tail }: { items: readonly PlanItem[]; row: number; orb: number; tail: number }) {
   const lit = useLight(true, 1500);
-  const shift = (index: number) => rd.wind[index % rd.wind.length];
+  const { width, narrow } = useStage();
+  const sway = narrow ? 0.5 : 1;
+  const shift = (index: number) => rd.wind[index % rd.wind.length] * sway;
   const height = row * items.length;
   const curve = useMemo(() => {
-    const points: Point[] = items.map((_, index) => [size10.gutter + orb / 2 + rd.wind[index % rd.wind.length], row * (index + 0.5)]);
-    return smooth([[width * 0.42, -row * 0.12], ...points, [width * 0.5, height + rd.tail]], 0.9);
-  }, [items, row, orb, width, height]);
+    const points: Point[] = items.map((_, index) => [size10.gutter + orb / 2 + rd.wind[index % rd.wind.length] * sway, row * (index + 0.5)]);
+    return smooth([...points, [width * 0.5, height + tail]], 0.9);
+  }, [items, row, orb, width, height, tail, sway]);
   return (
     <View>
-      <View pointerEvents="none" style={k.absolute}><Svg width={width} height={height + rd.tail}><Thread curve={curve} lit={lit} width={rd.thread} /></Svg></View>
+      <View pointerEvents="none" style={k.absolute}><Svg width={width} height={height + tail}><Thread curve={curve} lit={lit} width={rd.thread} /></Svg></View>
       <View style={k.gutter}>
-        {items.map((entry, index) => <View key={entry.key} style={{ height: row, justifyContent: 'center' }}><Move entry={entry} orb={orb} shift={shift(index)} delay={260 + (index * 900) / items.length} /></View>)}
+        {items.map((entry, index) => <View key={entry.key} style={{ height: row, justifyContent: 'center' }}><Move entry={entry} orb={orb} playing={items.length <= rd.few} shift={shift(index)} delay={260 + (index * 900) / items.length} /></View>)}
       </View>
     </View>
   );
 }
 
-function Move({ entry, orb, shift, delay }: { entry: PlanItem; orb: number; shift: number; delay: number }) {
+function Move({ entry, orb, shift, delay, playing = false }: { entry: PlanItem; orb: number; shift: number; delay: number; playing?: boolean }) {
   const { openSheet } = useSheet();
+  const { narrow } = useStage();
+  const { large } = useScale10();
   const exercise = EXERCISES[entry.exerciseId];
   const light = useLight(true, 700, delay);
   const glow = useAnimatedStyle(() => ({ opacity: 0.35 + light.value * 0.65, transform: [{ scale: 0.7 + light.value * 0.3 }] }));
   const color = areaLight[exercise.area];
   return (
-    <Press onPress={() => openSheet({ title: exercise.name, body: <HowTo exerciseId={exercise.id} sets={entry.sets} /> })} label={`${exercise.name}, ${itemText(entry)}. See how to do it`} radius={44} ring={color}
+    <Press onPress={() => openSheet({ title: exercise.name, body: <HowTo exerciseId={exercise.id} sets={entry.sets} /> })} label={`${exercise.name}, ${itemText(entry)}. See how to do it`} radius={75} ring={color}
       style={[d.row, { marginLeft: shift }]} testID={`t10-move-${entry.key}`}>
       <View style={[d.orb, { width: orb, height: orb }]}>
         <Reanimated.View pointerEvents="none" style={[d.glow, { left: -orb * 0.3, top: -orb * 0.3 }, glow]}><Halo size={orb * 1.6} color={color} opacity={0.85} /></Reanimated.View>
         <View pointerEvents="none" style={[k.cover, { borderRadius: orb / 2, backgroundColor: fade.to, opacity: 0.42 }]} />
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Figure exerciseId={exercise.id} size={orb * rd.figure} playing={false} turnable={false} /></View>
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Figure exerciseId={exercise.id} size={orb * rd.figure} playing={playing} turnable={false} /></View>
       </View>
       <View style={k.fill}>
-        <Txt role="heading">{exercise.name}</Txt>
+        <Txt role={narrow && !large ? 'strong' : 'heading'}>{exercise.name}</Txt>
         <Txt role="label" color={g.soft}>{itemText(entry)}</Txt>
       </View>
     </Press>

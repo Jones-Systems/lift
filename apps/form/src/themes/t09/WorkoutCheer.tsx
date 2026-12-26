@@ -7,7 +7,7 @@ import { EXERCISES } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
 import { logKey, sessionCounts, type Session } from '../t09t10core/store';
 import { Icon, Txt } from './kit';
-import { c } from './kit.tokens';
+import { c, sp } from './kit.tokens';
 import type { Layout } from './WorkoutFit';
 import { LAND_MS, roadFor } from './WorkoutRail';
 import { w, ws } from './Workout.tokens';
@@ -43,9 +43,11 @@ export function Cheer({ session, layout }: { session: Session; layout: Layout })
 
 const BEAMS = Array.from({ length: 12 }, (_, index) => index * 30);
 function Burst({ moment, layout }: { moment: Moment; layout: Layout }) {
-  const { width, height } = layout;
+  const { width, height, compact } = layout;
   const from = height - layout.actionBottom - layout.actionHeight / 2;
-  const mid = height * 0.47;
+  // High in the sky, so the time and the next move below stay readable while it plays.
+  const peak = compact ? 0.72 : 1;
+  const mid = layout.sceneTop + (w.cheer / 2) * peak + (compact ? 0 : sp.s28);
   const x = useSharedValue(width / 2);
   const y = useSharedValue(from);
   const scale = useSharedValue(0.25);
@@ -57,10 +59,10 @@ function Burst({ moment, layout }: { moment: Moment; layout: Layout }) {
     const hold = LAND_MS - jump.duration - fly.duration;
     y.value = withSequence(withTiming(mid, jump), withDelay(hold, withTiming(moment.y, fly)));
     x.value = withDelay(jump.duration + hold, withTiming(moment.x, fly));
-    scale.value = withSequence(withTiming(1, jump), withDelay(hold, withTiming(w.step / w.cheer, fly)));
+    scale.value = withSequence(withTiming(peak, jump), withDelay(hold, withTiming(w.step / w.cheer, fly)));
     burst.value = withDelay(150, withTiming(1, { duration: 460, easing: Easing.out(Easing.cubic) }));
     words.value = withSequence(withDelay(90, withTiming(1, { duration: 260, easing: Easing.out(Easing.back(1.8)) })), withDelay(hold - 60, withTiming(0, { duration: 140 })));
-  }, [moment, mid, x, y, scale, burst, words]);
+  }, [moment, mid, peak, x, y, scale, burst, words]);
   const disc = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }, { scale: scale.value }] }));
   const text = useAnimatedStyle(() => ({ transform: [{ translateY: mid + w.cheer * 0.62 }, { scale: words.value }] }));
   return (
@@ -69,7 +71,7 @@ function Burst({ moment, layout }: { moment: Moment; layout: Layout }) {
         {BEAMS.map((turn) => <Beam key={turn} turn={turn} burst={burst} />)}
         <View style={ws.cheerDisc}><Icon name="check" size={w.cheer * 0.62} color={c.white} /></View>
       </Reanimated.View>
-      <Reanimated.View style={[ws.cheerWords, text]}><View style={ws.cheerPill}><Txt role="title" align="center">{moment.words}</Txt></View></Reanimated.View>
+      {compact ? null : <Reanimated.View style={[ws.cheerWords, text]}><View style={ws.cheerPill}><Txt role="title" align="center">{moment.words}</Txt></View></Reanimated.View>}
     </View>
   );
 }

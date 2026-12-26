@@ -7,7 +7,7 @@ import { clampAngles, RIG_PAINT_ORDER, RIG_PARTS, solveRig } from '../../feature
 import { EXERCISES, type Exercise } from '../t09t10core/data';
 import { clipFrame, useStage } from '../t09t10core/stage';
 import { Closer, Icon, Press, Scene, Txt, useScale09 } from './kit';
-import { areaTone, c, k, size09 } from './kit.tokens';
+import { c, k, size09 } from './kit.tokens';
 import { figureTone, HAIR, swapSize, w } from './Swap.tokens';
 
 /* ---------------- a still figure ---------------- */
@@ -55,11 +55,11 @@ function StillDumbbell({ solved, part }: { solved: readonly number[]; part: 5 | 
 
 /* ---------------- swapping ---------------- */
 
-const AREA_WORDS = { Legs: 'your legs', Push: 'your pushing muscles', Pull: 'your pulling muscles', Core: 'your middle' } as const;
+const AREA_WORDS = { Legs: 'your legs', Push: 'your chest and shoulders', Pull: 'your back and arms', Core: 'your core' } as const;
 /** Why this stand-in is a good one, in a few plain words. */
 function reason(from: Exercise, to: Exercise): string {
   const place = to.feel === from.feel ? 'You feel it in the same place.' : to.area === from.area ? `Still works ${AREA_WORDS[to.area]}.` : `Something different, for ${AREA_WORDS[to.area]}.`;
-  const kit = to.load === 'none' ? (from.load === 'none' ? 'No weights either.' : 'No weights needed.') : from.load === 'none' ? 'Adds a dumbbell.' : 'Uses your dumbbells.';
+  const kit = to.load === 'none' ? 'No weights needed.' : from.load === 'none' ? 'Adds a dumbbell.' : 'Uses your dumbbells.';
   return `${place} ${kit}`;
 }
 
@@ -75,21 +75,21 @@ export function SwapList({ exerciseId, onPick }: { exerciseId: string; onPick: (
   return (
     <View style={w.list}>
       <Closer from={0.86}>
-        <Press onPress={() => onPick(best.id)} label={`${best.name}. Best match. ${reason(from, best)}`} hint="Swaps it in" testID={`t09-swap-${best.id}`} style={[w.best, { backgroundColor: areaTone[best.area].wash }]}>
-          <Scene exerciseId={best.id} width={inner} height={swapSize.best} radius={swapSize.bestRadius} sunX={0.5} />
+        <Press onPress={() => onPick(best.id)} label={`${best.name}. Best match. ${reason(from, best)}`} hint="Swaps it in" testID={`t09-swap-${best.id}`} style={w.best}>
+          <Scene exerciseId={best.id} width={inner} height={swapSize.best} />
           <View style={w.words}>
             <Txt role="title">{best.name}</Txt>
             <Txt>{reason(from, best)}</Txt>
             <PickMark />
           </View>
-          <View style={w.bestTag}><Icon name="star" size={size09.iconSmall} color={c.sun} /><Txt role="label" color={c.white}>Best match</Txt></View>
         </Press>
+        <View pointerEvents="none" style={w.bestTag}><Icon name="star" size={size09.iconSmall} color={c.sun} /><Txt role="label" color={c.white}>Best match</Txt></View>
       </Closer>
       <View style={sideBySide ? w.others : w.stack}>
         {others.map((to, index) => (
           <Closer key={to.id} delay={120 + index * 90} from={0.84} style={{ width: otherWidth }}>
-            <Press onPress={() => onPick(to.id)} label={`${to.name}. ${reason(from, to)}`} hint="Swaps it in" testID={`t09-swap-${to.id}`} style={[w.other, { backgroundColor: areaTone[to.area].wash }]}>
-              <Scene exerciseId={to.id} width={otherWidth} height={swapSize.other} radius={swapSize.otherRadius} />
+            <Press onPress={() => onPick(to.id)} label={`${to.name}. ${reason(from, to)}`} hint="Swaps it in" testID={`t09-swap-${to.id}`} style={w.other}>
+              <Scene exerciseId={to.id} width={otherWidth} height={swapSize.other} />
               <View style={w.otherWords}>
                 <Txt role="heading">{to.name}</Txt>
                 <Txt role="label">{reason(from, to)}</Txt>

@@ -268,6 +268,9 @@ export function Sheet09({ title, open, onClose, onGone, children }: SheetFramePr
 }
 export function Notice09({ bottom }: { bottom: number }) {
   const { state, act } = useDemo();
+  const { top } = useStage();
+  // Over the coach it sits at the top, so the text box stays free.
+  const place = state.tab === 'coach' ? { top: top + 4 } : { bottom: bottom + 92 };
   const { notice } = state;
   useEffect(() => {
     if (!notice) return undefined;
@@ -276,7 +279,7 @@ export function Notice09({ bottom }: { bottom: number }) {
   }, [notice, act]);
   if (!notice) return null;
   return (
-    <Closer key={notice.id} style={[k.absolute, { left: 0, right: 0, bottom: bottom + 78 }]}>
+    <Closer key={notice.id} style={[k.absolute, { left: 0, right: 0 }, place]}>
       <View style={k.notice} accessibilityLiveRegion="polite">
         <View style={k.fill}><Txt role="strong" color={c.white}>{notice.text}</Txt></View>
         {notice.undo ? <Btn small tone="sun" label="Undo" icon="undo-2" onPress={() => act({ type: 'undo' })} /> : <RoundBtn icon="x" label="Dismiss" tint={c.ink} ink={c.white} onPress={() => act({ type: 'dismiss-notice' })} />}

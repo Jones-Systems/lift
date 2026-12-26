@@ -5,8 +5,8 @@ import { c, round09, size09, sp } from './kit.tokens';
 export const w = {
   bar: 56, railTall: 76, railCompact: 60, mark: 64, markCompact: 56, markSlot: 70, stepSlot: 56, step: 42, trail: 9,
   action: 66, side: 58, sideCompact: 54, stepTall: 66, stepCompact: 60, stepBtn: 56, stepLip: 4, bodyweight: 52,
-  row: 60, sunBase: 100, restSun: 96, restSunCompact: 64, stop: 78, stopCompact: 68, stopSlot: 90, stopSlotCompact: 80,
-  cheer: 150, beam: 9, dot: 9, pill: 40, minScene: 270, minSceneCompact: 205, restInfo: 196, restInfoCompact: 122, hill: 130, off: 0.42,
+  row: 60, sunBase: 100, restSun: 96, restSunCompact: 64, stop: 78, stopCompact: 68, stopSlot: 86, stopSlotCompact: 80,
+  cheer: 150, beam: 9, dot: 9, pill: 40, minScene: 270, minSceneCompact: 205, restInfo: 158, restInfoCompact: 130, hill: 130, off: 0.42,
 } as const;
 
 /** Rest runs from a clear blue morning to golden light, so the sky itself says how far along it is. */
@@ -16,6 +16,8 @@ export const lipTone = {
   sun: { face: c.sunWash, lip: '#EFC24D' }, blue: { face: c.blueWash, lip: '#9DB8F2' }, chosen: { face: c.sun, lip: c.sunDeep }, go: { face: c.blue, lip: c.blueDeep },
 } as const;
 export type LipTone = keyof typeof lipTone;
+/** The sun behind a set takes the colour of the movement, light enough for words to cross it. */
+export const setSun = { Legs: c.sun, Push: '#8FB4FF', Pull: '#7FDBA6', Core: '#FFA791' } as const;
 /** Cut-paper colours for the finish. */
 export const confettiInk = [c.sun, c.blue, '#FF9A80', '#6FD39A', c.coral, '#7FA9FF', c.white] as const;
 
@@ -80,8 +82,6 @@ export const ws = StyleSheet.create({
   cheerPill: { backgroundColor: c.white, borderRadius: round09.pill, paddingHorizontal: sp.s28, paddingVertical: sp.s8, boxShadow: '0 8px 22px rgba(17,35,60,0.22)' },
 
   dawn: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: c.blueWash, overflow: 'hidden' },
-  factsRow: { flexDirection: 'row', alignItems: 'center', gap: sp.s8 },
-  edit: { minHeight: size09.target, flexDirection: 'row', alignItems: 'center', gap: sp.s6, paddingHorizontal: sp.s12 },
   readyHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp.s12, paddingHorizontal: size09.gutter },
   choices: { gap: sp.s10, paddingHorizontal: size09.gutter, paddingVertical: sp.s4 },
   choice: { minHeight: 62, paddingHorizontal: sp.s20, paddingVertical: sp.s6, alignItems: 'flex-start', justifyContent: 'center' },
@@ -90,7 +90,7 @@ export const ws = StyleSheet.create({
   fact: { flexDirection: 'row', alignItems: 'center', gap: sp.s6 },
   stop: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingRight: size09.gutter },
   stopDisc: { alignItems: 'center', justifyContent: 'flex-end' },
-  startBar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: size09.gutter, paddingBottom: sp.s10 },
+  startBar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: sp.s28 },
 
   sheetStep: { flexDirection: 'row', alignItems: 'center', gap: sp.s16, paddingVertical: sp.s8 },
   sheetNumber: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
@@ -100,15 +100,18 @@ export const ws = StyleSheet.create({
   paused: { backgroundColor: c.white },
   napSky: { backgroundColor: c.sky },
   pauseBody: { gap: sp.s12, paddingTop: sp.s10 },
+  pauseSlim: { gap: sp.s6, paddingTop: 0 },
   sheetBody: { gap: sp.s12 },
   pauseBlobs: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s12 },
-  pauseBlob: { flexGrow: 1, minHeight: 112, padding: sp.s16, alignItems: 'flex-start', justifyContent: 'space-between', gap: sp.s8 },
+  pauseBlob: { flexGrow: 1, padding: sp.s16, alignItems: 'flex-start', justifyContent: 'space-between', gap: sp.s8 },
+  pauseLine: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, minHeight: size09.target, paddingHorizontal: sp.s8, paddingVertical: sp.s4 },
   pauseIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.white },
   textButton: { minHeight: size09.target, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s16 },
   underline: { textDecorationLine: 'underline' },
 
-  finish: { backgroundColor: c.sunWash },
-  finishScroll: { flexGrow: 1, backgroundColor: c.white },
+  finish: { backgroundColor: c.white },
+  finishScroll: { flexGrow: 1 },
+  party: { backgroundColor: c.sky, overflow: 'hidden' },
   finishWords: { gap: sp.s6 },
   statWrap: { flexWrap: 'wrap' },
   paper: { position: 'absolute', left: 0, top: 0 },

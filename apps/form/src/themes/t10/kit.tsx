@@ -365,6 +365,9 @@ export function Sheet10({ title, open, onClose, onGone, children }: SheetFramePr
 }
 export function Notice10({ bottom }: { bottom: number }) {
   const { state, act } = useDemo();
+  const { top } = useStage();
+  // Over the coach it sits at the top, so the text box stays free.
+  const place = state.tab === 'coach' ? { top: top + 4 } : { bottom: bottom + size10.dock + 20 };
   const { notice } = state;
   useEffect(() => {
     if (!notice) return undefined;
@@ -373,7 +376,7 @@ export function Notice10({ bottom }: { bottom: number }) {
   }, [notice, act]);
   if (!notice) return null;
   return (
-    <View key={notice.id} style={[k.absolute, { left: 0, right: 0, bottom: bottom + size10.dock + 20 }]}>
+    <View key={notice.id} style={[k.absolute, { left: 0, right: 0 }, place]}>
       <Beam radius={32} color={g.mint} strength={0.4}>
         <View style={k.notice} accessibilityLiveRegion="polite">
           <View style={k.fill}><Txt role="strong">{notice.text}</Txt></View>

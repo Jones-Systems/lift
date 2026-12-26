@@ -18,7 +18,7 @@ const PEBBLE: Record<Range, number> = { week: 5, month: 15, lifetime: 60 };
 
 export function ProgressScreen() {
   const { state, act } = useDemo();
-  const { top } = useStage();
+  const { top, compact: small } = useStage();
   const [range, setRange] = useState<Range>('month');
   const [area, setArea] = useState<Area | null>(null);
   const lifted = useMemo(() => buckets(state.history, range, area), [state.history, range, area]);
@@ -29,7 +29,7 @@ export function ProgressScreen() {
     <View style={k.fill}>
     <ScrollView style={k.fill} contentContainerStyle={ps.content} showsVerticalScrollIndicator={false} onScroll={onScroll} scrollEventThrottle={32}>
       <View style={[ps.hill, { paddingTop: top + 8 }]}>
-        <View style={ps.hillClip} pointerEvents="none"><View style={[ps.hillSun, { top: top - 46 }]} /></View>
+        <View style={ps.hillClip} pointerEvents="none"><View style={[ps.hillSun, { top: top - 46 }, small && ps.hillSunSmall]} /></View>
         <View style={ps.head}>
           <View style={k.fill}><Txt role="title" heading color={c.white}>Look how strong</Txt></View>
           <AaButton />

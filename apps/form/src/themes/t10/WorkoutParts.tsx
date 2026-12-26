@@ -1,11 +1,12 @@
 // Pieces every part of the workout shares: the pinned bar with one big action between back and forward, and the three steps.
 import type { ReactNode } from 'react';
 import { ScrollView, Text, View, type TextStyle } from 'react-native';
+import { Circle, Defs, RadialGradient, Stop, Svg } from 'react-native-svg';
 import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { EXERCISES, type SetPlan } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
 import { mmss, sessionSteps, setText, type Session } from '../t09t10core/store';
-import { Btn, Figure, Halo, Icon, RoundBtn, Txt, useBreath, useScale10, type IconName, type Tone10 } from './kit';
+import { Btn, Figure, Halo, Icon, RoundBtn, Txt, useBreath, useScale10, useSvgId, type IconName, type Tone10 } from './kit';
 import { g, k, size10 } from './kit.tokens';
 import { live, tint, w } from './Workout.tokens';
 
@@ -43,6 +44,22 @@ function Glow() {
   return <Reanimated.View pointerEvents="none" style={[w.logGlow, style]} />;
 }
 
+/** A ball of light: white where it is hottest, its own colour at the rim. Holds an icon or a number. */
+export function Ball({ size, color, children }: { size: number; color: string; children?: ReactNode }) {
+  const id = useSvgId();
+  return (
+    <View style={[w.moon, { width: size, height: size, borderRadius: size / 2, boxShadow: `0 0 ${Math.round(size * 0.5)}px ${color}59` }]}>
+      <View pointerEvents="none" style={k.cover}>
+        <Svg width={size} height={size} viewBox="0 0 100 100">
+          <Defs><RadialGradient id={id} cx="0.38" cy="0.32" r="0.72"><Stop offset="0" stopColor={g.white} /><Stop offset="0.5" stopColor={color} /><Stop offset="1" stopColor={color} stopOpacity={0.84} /></RadialGradient></Defs>
+          <Circle cx={50} cy={50} r={50} fill={`url(#${id})`} />
+        </Svg>
+      </View>
+      <View>{children}</View>
+    </View>
+  );
+}
+
 /** "9:04" with digits that hold still as they change and a colon that sits close. */
 export function Clock({ seconds, size, color = g.ink }: { seconds: number; size?: number; color?: string }) {
   const [minutes, rest] = mmss(seconds).split(':');
@@ -64,7 +81,7 @@ export function Room({ children, scroll }: { children: ReactNode; scroll: boolea
 export function HowTo({ exerciseId, sets }: { exerciseId: string; sets?: readonly SetPlan[] }) {
   const exercise = EXERCISES[exerciseId];
   const { of } = useScale10();
-  const orb = w.stepOrb.width * Math.min(1.5, of('strong'));
+  const orb = live.stepOrb * Math.min(1.5, of('strong'));
   return (
     <View style={w.steps}>
       <View style={w.sheetFigure}>
@@ -74,7 +91,7 @@ export function HowTo({ exerciseId, sets }: { exerciseId: string; sets?: readonl
       </View>
       {exercise.steps.map((step, index) => (
         <View key={step} style={w.step}>
-          <View style={[w.stepOrb, { width: orb, height: orb, borderRadius: orb / 2 }]}><Txt role="strong" color={tint.onMint}>{index + 1}</Txt></View>
+          <Ball size={orb} color={g.mint}><Txt role="strong" color={tint.onMint}>{index + 1}</Txt></Ball>
           <View style={k.fill}><Txt>{step}</Txt></View>
         </View>
       ))}

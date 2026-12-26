@@ -3,7 +3,7 @@
 // Below: the group as a constellation that fills a moon, two tiny workouts, and the next nights with a workout in them.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop, LinearGradient } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Mask, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Reanimated, { Easing, useAnimatedProps, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { smooth, type Curve, type Point } from '../t09t10core/curve';
 import { EXERCISES, GROUP, TODAY_ID, UPCOMING, WEEK, type Day, type HistoryRecord, type PlanItem } from '../t09t10core/data';
@@ -46,15 +46,23 @@ export function useTopFade() {
   const shown = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, y.value / 28)) }));
   return { onScroll, shown };
 }
-export function TopFade({ shown, extra = 0 }: { shown: ReturnType<typeof useTopFade>['shown']; extra?: number }) {
+/** It is painted with the same evening light the sky has there, so only the words fade, never the sky. `lean` is the sky's lean for this tab. */
+export function TopFade({ shown, lean, extra = 0 }: { shown: ReturnType<typeof useTopFade>['shown']; lean: number; extra?: number }) {
   const { top, width } = useStage();
   const id = useSvgId();
   const height = top + extra + fade.below;
+  const big = Math.max(width, fade.leastSky) * fade.sky;
+  const cx = width / 2 + (lean - 0.5) * width * 0.9;
+  const cy = Math.sin(lean * 3) * 30 - big * 0.02;
   return (
     <Reanimated.View pointerEvents="none" style={[st.topFade, { height }, shown]}>
       <Svg width={width} height={height}>
-        <Defs><LinearGradient id={id} x1="0" x2="0" y1="0" y2="1"><Stop offset="0" stopColor={g.night} stopOpacity={1} /><Stop offset="0.62" stopColor={g.night} stopOpacity={0.94} /><Stop offset="1" stopColor={g.night} stopOpacity={0} /></LinearGradient></Defs>
-        <Rect width={width} height={height} fill={`url(#${id})`} />
+        <Defs>
+          <LinearGradient id={`${id}a`} x1="0" x2="0" y1="0" y2="1"><Stop offset="0" stopColor={g.white} /><Stop offset={(height - fade.below * 1.4) / height} stopColor={g.white} /><Stop offset="1" stopColor={g.white} stopOpacity={0} /></LinearGradient>
+          <RadialGradient id={`${id}b`} cx={cx} cy={cy} r={big / 2} gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={g.violetDeep} stopOpacity={0.62} /><Stop offset="0.45" stopColor={g.violetDeep} stopOpacity={0.22} /><Stop offset="1" stopColor={g.violetDeep} stopOpacity={0} /></RadialGradient>
+          <Mask id={`${id}m`}><Rect width={width} height={height} fill={`url(#${id}a)`} /></Mask>
+        </Defs>
+        <G mask={`url(#${id}m)`}><Rect width={width} height={height} fill={g.night} /><Rect width={width} height={height} fill={`url(#${id}b)`} /></G>
       </Svg>
     </Reanimated.View>
   );
@@ -145,7 +153,7 @@ function DayLight({ day, done, y, share, lit, chosen }: { day: Day; done: boolea
       <Svg width={44} height={44} viewBox="-22 -22 44 44">
         <Defs><RadialGradient id={id} cx="-5" cy="-6" r="26" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={g.white} /><Stop offset="0.6" stopColor={g.mint} /><Stop offset="1" stopColor={tints.moonEdge} /></RadialGradient></Defs>
         {glows ? <Circle r={r} fill={today ? `url(#${id})` : g.mint} /> : day.kind === 'planned' ? <Circle r={r} fill={g.dusk} stroke={g.violet} strokeWidth={2.4} /> : <Circle r={r} fill={g.soft} />}
-        {today && !done ? <G2 /> : null}
+        {today && !done ? <Seas /> : null}
         {done ? <Path d={today ? 'M-6.5 0.5 L-2 5 L7 -4.5' : 'M-4.4 0.3 L-1.4 3.4 L4.6 -3'} stroke={g.dark} strokeWidth={today ? 3 : 2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" /> : null}
         {chosen && !today ? <Circle r={r + 5} fill="none" stroke={g.white} strokeWidth={1.6} strokeOpacity={0.9} /> : null}
       </Svg>
@@ -153,7 +161,7 @@ function DayLight({ day, done, y, share, lit, chosen }: { day: Day; done: boolea
   );
 }
 /** Two soft seas on today's moon. */
-const G2 = () => <><Circle cx={4.5} cy={3} r={4.6} fill={tints.moonShade} opacity={0.55} /><Circle cx={-6} cy={6.5} r={2.6} fill={tints.moonShade} opacity={0.5} /></>;
+const Seas = () => <><Circle cx={4.5} cy={3} r={4.6} fill={tints.moonShade} opacity={0.55} /><Circle cx={-6} cy={6.5} r={2.6} fill={tints.moonShade} opacity={0.5} /></>;
 
 /** A ball of light with an edge you can see. `full` is bright enough for dark words; otherwise it is a dim glass bead for light ones. */
 export function Ball({ size, color, full = true, children }: { size: number; color: string; full?: boolean; children?: ReactNode }) {
@@ -164,7 +172,7 @@ export function Ball({ size, color, full = true, children }: { size: number; col
         <Defs><RadialGradient id={id} cx="38" cy="32" r="72" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={full ? g.white : tints.glassLight} /><Stop offset="0.5" stopColor={full ? color : tints.glass} /><Stop offset="1" stopColor={full ? color : tints.glassEdge} /></RadialGradient></Defs>
         <Circle cx={50} cy={50} r={49} fill={`url(#${id})`} />
       </Svg>
-      {children}
+      <View>{children}</View>
     </View>
   );
 }
@@ -587,7 +595,7 @@ export function TodayScreen() {
         <Snacks />
         <Next />
       </Reanimated.ScrollView>
-      <TopFade shown={shown} />
+      <TopFade shown={shown} lean={0} />
     </View>
   );
 }

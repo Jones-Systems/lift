@@ -11,7 +11,7 @@ import { useStage } from '../t09t10core/stage';
 import { useCloser } from './kit';
 import { areaTone, c, k, spring09 } from './kit.tokens';
 import type { RestStage, Spot } from './WorkoutFit';
-import { restSky, w, ws } from './Workout.tokens';
+import { restSky, setSun, w, ws } from './Workout.tokens';
 
 const RAYS = Array.from({ length: 12 }, (_, index) => index * 30);
 export function Rays({ color = c.sun, long = false }: { color?: string; long?: boolean }) {
@@ -73,7 +73,7 @@ export function Sky({ mode, area, sun, crest, crestX, rest, progress, breath, re
   const wobble = useSharedValue(0);
   const [touched, setTouched] = useState(0);
   const [awake, setAwake] = useState(false);
-  const face = useCloser(resting, 200);
+  const face = useCloser(mode !== 'set', 200);
 
   useEffect(() => { blend.value = reduce ? (resting ? 1 : 0) : withSpring(resting ? 1 : 0, spring09.settle); }, [resting, reduce, blend]);
   useEffect(() => { plain.value = reduce ? (mode === 'set' ? 0 : 1) : withTiming(mode === 'set' ? 0 : 1, { duration: 260 }); }, [mode, reduce, plain]);
@@ -113,7 +113,7 @@ export function Sky({ mode, area, sun, crest, crestX, rest, progress, breath, re
   const tint = useAnimatedStyle(() => ({ opacity: 1 - plain.value }));
   const halo = useAnimatedStyle(() => ({ opacity: Math.max(0, blend.value), transform: [{ scale: 0.86 + breath.value * 0.4 }] }));
   const rays = useAnimatedStyle(() => ({ opacity: beams.value > 0.05 ? 1 : 0, transform: [{ rotate: `${turn.value}deg` }, { scale: 0.62 + beams.value * 0.38 }] }));
-  const smile = useAnimatedStyle(() => ({ transform: [{ scale: face.value }] }));
+  const smile = useAnimatedStyle(() => ({ opacity: plain.value, transform: [{ scale: face.value }] }));
   const blue = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, blend.value)) }));
   const gold = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, blend.value)) * Math.max(0, Math.min(1, (progress.value - 0.35) / 0.6)) }));
   const hill = useAnimatedStyle(() => ({ transform: [{ translateY: ground.value }] }));
@@ -122,21 +122,21 @@ export function Sky({ mode, area, sun, crest, crestX, rest, progress, breath, re
     <View style={[ws.cover, { backgroundColor: mode === 'done' ? c.sunWash : tone.wash }]} pointerEvents="box-none">
       <Reanimated.View pointerEvents="none" style={[ws.cover, { backgroundColor: restSky.blue }, blue]} />
       <Reanimated.View pointerEvents="none" style={[ws.cover, { backgroundColor: restSky.gold }, gold]} />
-      <Cloud x={width * 0.6} y={from.y - 6} size={76} drift={22} blend={blend} moving={resting && !reduce} />
-      <Cloud x={width * 0.04} y={from.y + rest.d * 0.62} size={58} drift={-14} blend={blend} moving={resting && !reduce} />
+      <Cloud x={width * 0.72} y={from.y - rest.d * 0.62} size={rest.d * 0.86} drift={18} blend={blend} moving={resting && !reduce} />
+      <Cloud x={width * 0.4} y={from.y + rest.d * 0.3} size={rest.d * 0.6} drift={-16} blend={blend} moving={resting && !reduce} />
       {DOTS.map((at) => <Dot key={at} at={at} x={along(rest, at, 'x')} y={along(rest, at, 'y')} progress={progress} blend={blend} />)}
       <Reanimated.View pointerEvents="box-none" style={[ws.sunBox, place]}>
         <Reanimated.View pointerEvents="none" style={[ws.sunHalo, halo]} />
         <Reanimated.View pointerEvents="none" style={[ws.sunBeams, rays]}><Rays color={bright && resting ? c.sunDeep : c.sun} long /></Reanimated.View>
         <Pressable disabled={!resting} onPress={() => setTouched((count) => count + 1)} accessibilityRole="button" accessibilityLabel="The sun. Touch it to make it beam" accessible={resting} focusable={resting}
           aria-hidden={!resting} testID="t09-sun" style={ws.sunDisc}>
-          <Reanimated.View pointerEvents="none" style={[ws.sunDisc, { backgroundColor: tone.shape }, tint]} />
-          <Reanimated.View pointerEvents="none" style={[k.cover, smile]}><SunFace awake={awake || ready} /></Reanimated.View>
+          <Reanimated.View pointerEvents="none" style={[ws.sunDisc, { backgroundColor: setSun[area] }, tint]} />
+          <Reanimated.View pointerEvents="none" style={[k.cover, smile]}><SunFace awake={awake || bright} /></Reanimated.View>
         </Pressable>
       </Reanimated.View>
       <Reanimated.View pointerEvents="none" style={[ws.cover, hill]}>
-        <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={k.absolute}>
-          <Ellipse cx={width - crestX} cy={w.hill * 0.92} rx={width * 0.86} ry={w.hill} fill={resting ? restSky.far : tone.shape} opacity={resting ? 1 : 0.45} />
+        <Svg width={width} height={height + w.hill} viewBox={`0 ${-w.hill} ${width} ${height + w.hill}`} style={[k.absolute, { top: -w.hill }]}>
+          <Ellipse cx={width - crestX} cy={w.hill * 0.86} rx={width * 0.7} ry={w.hill} fill={resting ? restSky.far : tone.shape} opacity={resting ? 1 : 0.45} />
           <Ellipse cx={crestX} cy={w.hill} rx={width * 1.02} ry={w.hill} fill={restSky.near} />
           <Rect y={w.hill} width={width} height={height} fill={restSky.near} />
         </Svg>

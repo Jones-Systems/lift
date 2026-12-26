@@ -9,11 +9,11 @@ import { useStage } from '../t09t10core/stage';
 import { elapsedSeconds, mmss, plural, sessionCounts, setText, useDemo, type Session } from '../t09t10core/store';
 import { CoachPanel } from './Coach';
 import { Btn, Closer, Icon, Press, Txt, useCloser, useScale09, type IconName } from './kit';
-import { c, k, round09, size09, sp } from './kit.tokens';
+import { c, k, round09, size09, sp, type09 } from './kit.tokens';
 import { SwapList } from './Swap';
 import { ActionRow, MainBtn, Push } from './WorkoutParts';
 import { SunFace } from './WorkoutSky';
-import { w, ws, type LipTone } from './Workout.tokens';
+import { restSky, w, ws, type LipTone } from './Workout.tokens';
 
 export function PauseScreen({ session }: { session: Session }) {
   const { act } = useDemo();
@@ -22,26 +22,27 @@ export function PauseScreen({ session }: { session: Session }) {
   const { large } = useScale09();
   const { done, total } = sessionCounts(session);
   const seconds = elapsedSeconds(session, 0);
-  const sky = compact ? height * 0.2 : height * 0.27;
+  const slim = compact && !large;
+  const sky = slim ? size09.big * 1.5 : height * 0.3;
   const resume = () => act({ type: 'resume', now: Date.now() });
   const finish = () => act({ type: 'finish', now: Date.now() });
-  const blob = large || width < 300 ? '100%' : (width - size09.gutter * 2 - sp.s12) / 2;
+  const blob = large || slim ? '100%' : (width - size09.gutter * 2 - sp.s12) / 2;
   return (
     <View style={[ws.screen, ws.paused]} testID="t09-paused">
       <ScrollView style={k.fill} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: sp.s16 }}>
         <NapSky width={width} height={top + sky} />
-        <View style={[k.gutter, { paddingTop: top + sp.s8, minHeight: top + sky }]}>
+        <View style={[k.gutter, { paddingTop: top + (slim ? 0 : sp.s8), minHeight: top + sky }]}>
           <Txt role="hero" heading live>Paused</Txt>
           <Txt role="strong" label={`Your clock is stopped at ${plural(Math.floor(seconds / 60), 'minute')}`}>{`Clock stopped at ${mmss(seconds)}`}</Txt>
           <Txt role="strong">{`${done} of ${plural(total, 'set')} safe`}</Txt>
         </View>
-        <View style={[k.gutter, ws.pauseBody]}>
-          <Txt role="heading" heading>Take your time. Need a hand?</Txt>
-          <View style={ws.pauseBlobs}>
-            <Blob width={blob} order={0} tone="coral" icon="heart" label={PAUSE_OPENERS[0].label} onPress={() => openSheet({ title: 'Let’s look after you', body: <Unwell /> })} testID="t09-unwell" />
-            <Blob width={blob} order={1} tone="sun" icon="repeat" label={PAUSE_OPENERS[1].label} onPress={() => openSheet({ title: 'Let’s make it fit you', body: <NotWorking /> })} testID="t09-notworking" />
-            <Blob width={blob} order={2} tone="blue" icon="message-circle" label="Ask the coach" onPress={() => openSheet({ title: 'Your coach', body: <CoachPanel openers={PAUSE_OPENERS} /> })} testID="t09-coach" />
-            {done > 0 ? <Blob width={blob} order={3} tone="leaf" icon="flag" label="Finish here and save" onPress={finish} testID="t09-finish-here" /> : null}
+        <View style={[k.gutter, ws.pauseBody, slim && ws.pauseSlim]}>
+          <Txt role="heading" heading>{slim ? 'Need a hand?' : 'Take your time. Need a hand?'}</Txt>
+          <View style={[ws.pauseBlobs, slim && ws.pauseSlim]}>
+            <Blob slim={slim} width={blob} order={0} tone="coral" icon="heart" label={PAUSE_OPENERS[0].label} onPress={() => openSheet({ title: 'Let’s look after you', body: <Unwell /> })} testID="t09-unwell" />
+            <Blob slim={slim} width={blob} order={1} tone="sun" icon="repeat" label={PAUSE_OPENERS[1].label} onPress={() => openSheet({ title: 'Let’s make it fit you', body: <NotWorking /> })} testID="t09-notworking" />
+            <Blob slim={slim} width={blob} order={2} tone="blue" icon="message-circle" label="Ask the coach" onPress={() => openSheet({ title: 'Your coach', body: <CoachPanel openers={PAUSE_OPENERS} /> })} testID="t09-coach" />
+            {done > 0 ? <Blob slim={slim} width={blob} order={3} tone="leaf" icon="flag" label="Finish here and save" onPress={finish} testID="t09-finish-here" /> : null}
           </View>
           <View style={k.center}>
             <Press onPress={() => openSheet({ title: 'Leave without saving?', body: <Leave done={done} /> })} label="Leave without saving" testID="t09-leave" style={ws.textButton}><Txt role="strong" style={ws.underline}>Leave without saving</Txt></Press>
@@ -53,10 +54,13 @@ export function PauseScreen({ session }: { session: Session }) {
   );
 }
 
-function Blob({ width, order, tone, icon, label, onPress, testID }: { width: number | '100%'; order: number; tone: LipTone; icon: IconName; label: string; onPress: () => void; testID: string }) {
+function Blob({ slim, width, order, tone, icon, label, onPress, testID }: { slim: boolean; width: number | '100%'; order: number; tone: LipTone; icon: IconName; label: string; onPress: () => void; testID: string }) {
+  const { of } = useScale09();
+  // Two lines of words under the icon, so neighbours stand level.
+  const tall = sp.s40 + sp.s8 + sp.s32 + type09.strong.lineHeight * 2 * of('strong');
   return (
     <Closer delay={order * 70} from={0.86} lift={sp.s16} style={{ width }}>
-      <Push tone={tone} radius={round09.pebble} onPress={onPress} label={label} face={ws.pauseBlob} testID={testID}>
+      <Push tone={tone} radius={round09.pebble} onPress={onPress} label={label} face={slim ? ws.pauseLine : [ws.pauseBlob, { minHeight: tall }]} testID={testID}>
         <View style={ws.pauseIcon}><Icon name={icon} size={size09.iconSmall} color={c.ink} /></View>
         <Txt role="strong">{label}</Txt>
       </Push>
@@ -73,14 +77,14 @@ function NapSky({ width, height }: { width: number; height: number }) {
     if (!reduce) nap.value = withRepeat(withTiming(1, { duration: 3200, easing: Easing.inOut(Easing.sin) }), -1, true);
     return () => cancelAnimation(nap);
   }, [reduce, nap]);
-  const size = height * (compact ? 0.86 : 0.66);
+  const size = height * (compact ? 0.8 : 0.66);
   const move = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - near.value) * -height * 0.3 + nap.value * sp.s6 }, { scale: 1 + nap.value * 0.03 }] }));
   return (
     <View pointerEvents="none" style={[ws.dawn, ws.napSky, { height }]}>
-      <Reanimated.View style={[k.absolute, { left: width * 0.72 - size / 2, top: height - size * 0.86, width: size, height: size, borderRadius: size / 2, backgroundColor: c.sun }, move]}><SunFace awake={false} /></Reanimated.View>
+      <Reanimated.View style={[k.absolute, { left: width * (compact ? 0.82 : 0.72) - size / 2, top: height - size * 0.98, width: size, height: size, borderRadius: size / 2, backgroundColor: c.sun }, move]}><SunFace awake={false} /></Reanimated.View>
       <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={k.absolute}>
-        <Ellipse cx={width * 0.2} cy={height + w.hill * 0.72} rx={width * 0.8} ry={w.hill} fill={c.sunWash} opacity={0.7} />
-        <Ellipse cx={width * 0.74} cy={height + w.hill * 0.8} rx={width * 1.1} ry={w.hill} fill={c.white} />
+        <Ellipse cx={width * 0.2} cy={height + w.hill * 0.56} rx={width * 0.8} ry={w.hill} fill={restSky.far} />
+        <Ellipse cx={width * 0.74} cy={height + w.hill * 0.72} rx={width * 1.1} ry={w.hill} fill={c.white} />
       </Svg>
     </View>
   );

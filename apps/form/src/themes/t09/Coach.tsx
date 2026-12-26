@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'rea
 import { OPENERS, type Opener } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
 import { useDemo, type Chat } from '../t09t10core/store';
-import { AaButton, Btn, Closer, Figure, Press, RoundBtn, Txt, useScale09 } from './kit';
+import { AaButton, Btn, Closer, Figure, Press, RoundBtn, Tick, Txt, useScale09 } from './kit';
 import { c, k, type09, sp } from './kit.tokens';
 import { cs } from './Coach.tokens';
 
@@ -59,7 +59,7 @@ function Bubble({ message }: { message: Chat }) {
         <Txt color={you ? c.white : c.ink}>{message.text}</Txt>
         {offer && !busy ? (
           <View style={{ marginTop: sp.s12 }}>
-            {offer === 'short' ? <Btn small tone="sun" disabled={done} label={done ? 'Done, 20 minutes' : 'Make today 20 minutes'} onPress={() => act({ type: 'shorten' })} />
+            {done ? <View style={[k.row, { gap: sp.s8 }]}><Tick size={28} /><Txt role="strong">Today is 20 minutes</Txt></View> : offer === 'short' ? <Btn small tone="sun" label="Make today 20 minutes" onPress={() => act({ type: 'shorten' })} />
               : offer === 'snack' ? <Btn small tone="sun" label="Show me the boost" onPress={() => act({ type: 'choose', workoutId: 'snack-legs' })} />
                 : offer === 'gentle' ? <Btn small tone="sun" label="Swap in a glute bridge" onPress={() => {
                   const squat = state.workouts.full.items.find((item) => item.exerciseId === 'goblet-squat');

@@ -9,7 +9,7 @@ import Reanimated, {
 import { EXERCISES } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
 import { mmss, restLeft, setText, useDemo, useNow, type Session } from '../t09t10core/store';
-import { Clock, neighbours, Room, setName, StepBar } from './WorkoutParts';
+import { Ball, Clock, neighbours, Room, setName, StepBar } from './WorkoutParts';
 import { ease, Figure, Halo, Icon, Press, Txt, useLight, useScale10, useSvgId } from './kit';
 import { areaLight, g, k, size10 } from './kit.tokens';
 import { tint } from './Workout.tokens';
@@ -48,7 +48,7 @@ export function RestBody({ session }: { session: Session }) {
       <Room scroll={large}>
         {last && did ? (
           <Press onPress={toLast} label={`Set ${last.set + 1} logged: ${setText(did, last)}. Change it`} style={[large ? r.didLarge : r.did]} radius={26} testID="t10-change-last">
-            {large ? null : <View style={[r.tick, { backgroundColor: areaLight[did.area] }]}><Icon name="check" size={size10.iconSmall} color={tint.onMint} /></View>}
+            {large ? null : <Ball size={rt.tick} color={areaLight[did.area]}><Icon name="check" size={size10.iconSmall} color={tint.onMint} /></Ball>}
             <View style={large ? null : k.fill}>
               <Txt role="strong">Set {last.set + 1} logged</Txt>
               <Txt role="label" color={g.soft}>{compact ? '' : `${did.short} · `}{setText(did, last)}</Txt>

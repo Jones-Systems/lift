@@ -15,7 +15,7 @@ export const dt = {
 /** The pulse that flies from the button to a set's bead. */
 export const flight = { ms: 820, streak: 130, arrive: 560, ring: 30, after: 620 } as const;
 export const live = {
-  bar: 52, gap: 10, gapCompact: 5, stepButton: 56, log: 66, logCompact: 60, howLarge: 230, minFigure: 120, glowOpacity: 0.34, sheetFigure: 250,
+  bar: 52, gap: 10, gapCompact: 5, stepButton: 56, log: 66, logCompact: 60, howLarge: 230, minFigure: 120, glowOpacity: 0.34, sheetFigure: 250, stepOrb: 44,
 } as const;
 export const tint = { onMint: g.dark, bead: '#8C97C2', orbOff: '#2A3260', core: '#FFFFFF', mint: '#A5F4EC2E', violet: '#BFB1FF33', side: '#FFFFFF12' } as const;
 
@@ -31,6 +31,7 @@ export const w = StyleSheet.create({
   stageCompact: { flex: 1, alignItems: 'flex-start', justifyContent: 'flex-end', paddingLeft: sp.s16 },
   behind: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   corner: { position: 'absolute', right: 0, top: sp.s6 },
+  cornerLeft: { position: 'absolute', left: 0, top: sp.s6 },
   hint: { position: 'absolute', right: 0, bottom: 0, minHeight: size10.target, flexDirection: 'row', alignItems: 'center', gap: sp.s6 },
   hintSide: { flexDirection: 'row', alignItems: 'center', gap: sp.s6 },
   dials: { flexDirection: 'row', justifyContent: 'space-between' },
@@ -45,7 +46,6 @@ export const w = StyleSheet.create({
   logBtn: { paddingHorizontal: sp.s16 },
   steps: { gap: sp.s20, paddingTop: sp.s8 },
   step: { flexDirection: 'row', alignItems: 'center', gap: sp.s16 },
-  stepOrb: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: g.mint, boxShadow: glow.mintSoft },
   sets: { gap: sp.s8 },
   setRow: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, minHeight: 32 },
   setDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: g.mint, boxShadow: glow.mint },

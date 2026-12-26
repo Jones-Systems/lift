@@ -7,7 +7,7 @@ export const planSize = {
   disc: 84, discEdit: 72, sway: 14, swaySmall: 6, scene: 216, sceneCompact: 168, rowGap: 10, pad: 16,
   token: 100, tokenGap: 6, tokenDisc: 96, tokenLeast: 0.84, tokenGround: 0.5, editToken: 74, editGround: 0.46,
   next: 226, nextFigure: 176, restFace: 170, restFaceSmall: 128, scenery: 236, scenerySmall: 180,
-  library: 118, largeFrom: 1.4, openAt: 86, columns: 14,
+  library: 118, largeFrom: 1.4, openAt: 86, columns: 14, stepDisc: 36,
 } as const;
 
 const pill = { flexDirection: 'row', alignItems: 'center', borderRadius: round09.pill } as const;
@@ -23,6 +23,8 @@ export const p = StyleSheet.create({
   /* rows */
   rows: { paddingHorizontal: planSize.side, paddingTop: sp.s24, gap: planSize.rowGap },
   row: { flexDirection: 'row', alignItems: 'center', gap: sp.s10, borderRadius: 44, paddingRight: sp.s10, minHeight: planSize.disc },
+  rowStack: { flexDirection: 'column', alignItems: 'flex-start', padding: sp.s20, gap: sp.s8 },
+  rowArrowStack: { position: 'absolute', right: sp.s20, top: sp.s20 },
   rowDisc: { alignItems: 'center', justifyContent: 'flex-end' },
   rowArrow: { width: 32, height: 32, borderRadius: 16, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
   /* an open row */
@@ -31,7 +33,7 @@ export const p = StyleSheet.create({
   cue: { paddingHorizontal: sp.s20, paddingTop: sp.s4 },
   steps: { paddingHorizontal: sp.s20, paddingTop: sp.s12, gap: sp.s10 },
   step: { flexDirection: 'row', alignItems: 'center', gap: sp.s12 },
-  stepDisc: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  stepDisc: { alignItems: 'center', justifyContent: 'center' },
   sets: { alignItems: 'flex-end', gap: planSize.tokenGap, paddingHorizontal: planSize.pad, paddingTop: sp.s16, paddingBottom: sp.s4, flexGrow: 1, justifyContent: 'center' },
   token: { alignItems: 'center', gap: sp.s4 },
   tokenDisc: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
@@ -39,7 +41,7 @@ export const p = StyleSheet.create({
   tokenChip: { ...pill, paddingHorizontal: sp.s10, paddingVertical: sp.s2, marginTop: -sp.s16 },
   tokenRing: { position: 'absolute', borderWidth: 4, borderColor: c.ink },
   tokenAdd: { alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderStyle: 'dashed', borderColor: c.ink },
-  swap: { alignSelf: 'center', marginTop: sp.s16 },
+  swap: { alignSelf: 'center', marginTop: sp.s16, maxWidth: '92%' },
   /* editing */
   bar: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingHorizontal: sp.s20, paddingBottom: sp.s12, backgroundColor: c.sun, borderBottomLeftRadius: 36, borderBottomRightRadius: 36 },
   editHead: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, paddingRight: sp.s8, minHeight: 84 },
@@ -51,6 +53,9 @@ export const p = StyleSheet.create({
   dialValue: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'center', columnGap: sp.s6 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', paddingTop: sp.s16, paddingHorizontal: sp.s8, rowGap: sp.s12 },
   action: { alignItems: 'center', gap: sp.s4, width: 104 },
+  actionStack: { flexDirection: 'row', width: '100%', gap: sp.s12, paddingHorizontal: sp.s8 },
+  actionsStack: { flexDirection: 'column', alignItems: 'stretch' },
+  actionWords: { flexShrink: 1 },
   editFoot: { alignItems: 'center', gap: sp.s16, paddingTop: sp.s24, paddingHorizontal: sp.s20 },
   /* rest and finished days */
   scenery: { marginHorizontal: planSize.side, marginTop: sp.s12, borderRadius: 48, overflow: 'hidden', alignItems: 'center' },
@@ -65,7 +70,7 @@ export const p = StyleSheet.create({
   /* coming up */
   sectionHead: { paddingHorizontal: sp.s20, paddingTop: sp.s32 },
   nextRow: { gap: sp.s12, paddingHorizontal: planSize.side, paddingTop: sp.s16, paddingBottom: sp.s8, alignItems: 'flex-start' },
-  next: { borderRadius: 46, paddingBottom: sp.s20 },
+  next: { borderRadius: 46, paddingBottom: sp.s20, backgroundColor: c.white, overflow: 'hidden' },
   nextWords: { paddingHorizontal: sp.s20, paddingTop: sp.s8, gap: sp.s2 },
   nextWhen: { position: 'absolute', left: sp.s12, top: sp.s12, backgroundColor: c.white, borderRadius: 999, paddingHorizontal: sp.s16, paddingVertical: sp.s8 },
   /* the library */

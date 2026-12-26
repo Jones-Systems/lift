@@ -102,6 +102,7 @@ function Mark({ exerciseId, place, size, height, now, done, total, label, onPres
   const hop = useSharedValue(0);
   const count = useRef(done);
   const all = done === total;
+  const [was] = useState(all);
   useEffect(() => {
     if (done > count.current && !reduce) hop.value = withDelay(LAND_MS, withSequence(withTiming(-9, { duration: 120 }), withSpring(0, spring09.closer)));
     count.current = done;
@@ -115,11 +116,19 @@ function Mark({ exerciseId, place, size, height, now, done, total, label, onPres
         <View style={[ws.railFace, { width: size, height: size, borderRadius: size / 2, backgroundColor: areaTone[EXERCISES[exerciseId].area].shape, borderWidth: sp.s2, borderColor: c.white }]}>
           <StillFigure exerciseId={exerciseId} size={size * 0.76} />
         </View>
-        <View style={k.absolute}><Tick size={size} on={all} delay={reduce ? 0 : LAND_MS + 160} /></View>
+        <View style={k.absolute}><Tick size={size} on={all} delay={reduce || was ? 0 : LAND_MS + 160} /></View>
         <Reanimated.View style={[ws.railRing, { width: size + sp.s4, height: size + sp.s4, borderRadius: size }, ring]} />
       </Reanimated.View>
     </Pressable>
   );
+}
+
+/** The tick that flew here: already full size when it touches down, it squashes the step a little and settles. */
+function Landing({ size, on }: { size: number; on: boolean }) {
+  const near = useSharedValue(0);
+  useEffect(() => { near.value = on ? withDelay(LAND_MS - 40, withSequence(withTiming(1.35, { duration: 1 }), withSpring(1, spring09.closer))) : withTiming(0, { duration: 90 }); }, [on, near]);
+  const move = useAnimatedStyle(() => ({ transform: [{ scale: near.value }] }));
+  return <Reanimated.View style={move}><Tick size={size} /></Reanimated.View>;
 }
 
 function Step({ place, height, near, now, done, onPress }: { place: Place; height: number; near: boolean; now: boolean; done: boolean; onPress: () => void }) {
@@ -136,7 +145,7 @@ function Step({ place, height, near, now, done, onPress }: { place: Place; heigh
         <View style={[ws.railFace, { width: size, height: size, borderRadius: size / 2, backgroundColor: now ? c.blue : c.white }]}>
           {near ? <Txt role="strong" color={now ? c.white : c.ink} style={{ fontSize: sp.s20, lineHeight: sp.s24 }}>{place.set + 1}</Txt> : null}
         </View>
-        <View style={k.absolute}><Tick size={size} on={done} delay={done && !was && !reduce ? LAND_MS : 0} /></View>
+        <View style={k.absolute}>{was || reduce ? <Tick size={size} on={done} /> : <Landing size={size} on={done} />}</View>
         {now && done ? <View style={[ws.railRing, { width: size + sp.s6, height: size + sp.s6, borderRadius: size }]} /> : null}
       </Reanimated.View>
     </Pressable>

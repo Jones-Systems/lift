@@ -100,7 +100,7 @@ export function restStage(exerciseId: string, layout: Layout): RestStage {
   const d = small ? w.restSunCompact : w.restSun;
   return {
     figure, x, feet, crest: restCrest, d,
-    from: { x: width * 0.15, y: sceneTop + sky * (small ? 0.24 : 0.34), d }, over: { x: width * 0.52, y: sceneTop - sky * (small ? 0.02 : 0.08), d },
+    from: { x: width * 0.15, y: sceneTop + sky * (small ? 0.2 : 0.34), d }, over: { x: width * 0.52, y: sceneTop - sky * (small ? 0.02 : 0.08), d },
     to: { x, y: feet - Math.max(figure.height * 0.72, d * 0.8), d },
   };
 }

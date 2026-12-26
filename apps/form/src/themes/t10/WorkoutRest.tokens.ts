@@ -1,16 +1,15 @@
 // The rest scene: a low warm sun that breathes, a ring of light that empties, and a heartbeat that calms.
 import { StyleSheet } from 'react-native';
-import { g, glow, sp } from './kit.tokens';
+import { g, sp } from './kit.tokens';
 
 export const rt = {
-  orb: 244, orbCompact: 168, digits: 0.32, ring: 1.17, ringWidth: 5, head: 7, breathe: 4000, small: 0.9, big: 1.02, next: 112, nextCompact: 78, heart: 56, beat: 1700, large: 240,
+  orb: 244, orbCompact: 168, digits: 0.32, ring: 1.17, ringWidth: 5, head: 7, breathe: 4000, small: 0.9, big: 1.02, next: 112, nextCompact: 78, heart: 56, tick: 36, beat: 1700, large: 240,
 } as const;
 export const warm = { core: '#FFF1E0', mid: g.ember, rim: '#F27F8E', dark: '#3A1206', ring: '#FFE2C4', track: '#FFFFFF1F', ready: g.mint, readyDark: g.dark } as const;
 
 export const r = StyleSheet.create({
   did: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, minHeight: 52, borderRadius: 26 },
   didLarge: { gap: sp.s4, paddingVertical: sp.s8 },
-  tick: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', boxShadow: glow.mintSoft },
   scene: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   orb: { alignItems: 'center', justifyContent: 'center' },
   layer: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },

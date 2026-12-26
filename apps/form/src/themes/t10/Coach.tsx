@@ -5,7 +5,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withTiming 
 import { OPENERS, type Opener } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
 import { useDemo, type Chat } from '../t09t10core/store';
-import { Beam, Btn, ease, Halo, Press, RoundBtn, Txt, useBreath, useScale10 } from './kit';
+import { Beam, Btn, ease, Halo, Icon, Press, RoundBtn, Txt, useBreath, useScale10 } from './kit';
 import { g, k, size10, type10, sp } from './kit.tokens';
 import { coach10, cs } from './Coach.tokens';
 
@@ -19,7 +19,7 @@ export function CoachScreen() {
   return (
     <KeyboardAvoidingView style={k.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView ref={scroller} style={k.fill} contentContainerStyle={[cs.thread, { paddingTop: top + (compact ? 0 : 12) }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <CoachLight size={compact ? coach10.orbCompact : coach10.orb} beat={count} />
+        <CoachLight size={compact || !fresh ? coach10.orbCompact : coach10.orb} beat={count} />
         {fresh ? <Txt role={compact ? 'title' : 'hero'} heading align="center">What would help today?</Txt> : <Thread />}
         {fresh ? <View style={{ gap: sp.s10 }}><Openers openers={OPENERS} inline center /></View> : null}
       </ScrollView>
@@ -72,7 +72,7 @@ function Message({ message }: { message: Chat }) {
       <Txt role="heading" style={{ fontFamily: type10.body.fontFamily }}>{message.text}</Txt>
       {offer && !state.session ? (
         <View style={{ marginTop: sp.s12, alignItems: 'flex-start' }}>
-          {offer === 'short' ? <Btn small tone="violet" disabled={done} label={done ? 'Done, 20 minutes' : 'Make today 20 minutes'} onPress={() => act({ type: 'shorten' })} />
+          {done ? <View style={[k.row, { gap: sp.s8 }]}><Icon name="check" size={size10.icon} color={g.mint} /><Txt role="strong" color={g.mint}>Today is 20 minutes</Txt></View> : offer === 'short' ? <Btn small tone="violet" label="Make today 20 minutes" onPress={() => act({ type: 'shorten' })} />
             : offer === 'snack' ? <Btn small tone="violet" label="Show me the boost" onPress={() => act({ type: 'choose', workoutId: 'snack-legs' })} />
               : offer === 'gentle' ? <Btn small tone="violet" label="Swap in a glute bridge" onPress={() => {
                 const squat = state.workouts.full.items.find((item) => item.exerciseId === 'goblet-squat');

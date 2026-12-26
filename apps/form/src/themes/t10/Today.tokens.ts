@@ -17,7 +17,7 @@ export const start = { width: 236, height: 68, heightCompact: 60, halo: 430, fla
 export const sky = { height: 292, over: 40, heading: 104, star: 88, starTop: 34, moon: 40, moonHalo: 190, spark: 7, sparkStep: 4.5, haloBase: 48, haloStep: 26, thread: 2, rowLarge: 96 } as const;
 export const snack = { orb: 104, ball: 72, halo: 190, overlap: -12 } as const;
 export const next = { light: 58, ball: 46, halo: 124, step: 30 } as const;
-export const fade = { below: 22 } as const;
+export const fade = { below: 22, sky: 1.7, leastSky: 360 } as const;
 export const tints = { moonEdge: '#8FE3DD', moonShade: '#C9D4F5', night: '#232B55', glassLight: '#6272B4', glass: '#37427C', glassEdge: '#28315F' } as const;
 
 export const st = StyleSheet.create({

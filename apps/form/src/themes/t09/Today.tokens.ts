@@ -16,8 +16,8 @@ export const posterSize = {
   side: 10, radius: 46, minStage: 118, minStageCompact: 98, maxStage: 268, mark: 56, markSmall: 48, markGap: 4, markArc: 7, ringOut: 3, tickOut: -4, figureX: 0.6, sunShare: 0.9, badge: 88, badgeSmall: 78,
   hill: 1.5, overlap: 38, peek: 34, beamCount: 16, textRegular: 92, textCompact: 74, fixed: 92, pip: 7, pipSmall: 5, pipGap: 3, pipSide: 1, liveMark: 46, liveMarkLeast: 34, trailSide: 8,
 } as const;
-export const groupSize = { sun: 148, sunSmall: 128, litBeam: 38, dimBeam: 20, beamWide: 13, beamGap: 11, face: 62, faceCell: 70, cap: 46, arc: 16, faceInset: 8 } as const;
-export const biteSize = { drop: 34, badge: 62, gap: 14 } as const;
+export const groupSize = { sun: 148, sunSmall: 128, litBeam: 38, dimBeam: 20, beamWide: 13, beamGap: 11, face: 62, faceCell: 70, faceLarge: 88, large: 1.25, twoAcross: 2.1, sunGrow: 1.25, cap: 46, arc: 16, faceInset: 8 } as const;
+export const biteSize = { drop: 34, badge: 62, gap: 14, next: 116, nextNarrow: 96 } as const;
 export const choiceSize = { big: 92, small: 80 } as const;
 
 const pill = { flexDirection: 'row', alignItems: 'center', borderRadius: round09.pill } as const;
@@ -56,22 +56,26 @@ export const s = StyleSheet.create({
   beamLit: { backgroundColor: c.sun },
   groupSun: { backgroundColor: c.sun, alignItems: 'center', justifyContent: 'center', position: 'absolute' },
   people: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: -sp.s8 },
+  peopleRows: { marginTop: sp.s8, rowGap: sp.s8 },
   person: { alignItems: 'center', gap: sp.s2 },
   personTick: { position: 'absolute', right: 0, bottom: 0, borderRadius: 13, borderWidth: 2, borderColor: c.blue },
   bubble: { alignSelf: 'stretch', backgroundColor: c.white, borderRadius: 34, paddingVertical: sp.s16, paddingHorizontal: sp.s20, marginTop: sp.s16, gap: sp.s4 },
   bubbleTip: { position: 'absolute', top: -9, width: 26, height: 26, borderRadius: 6, backgroundColor: c.white, marginLeft: -13 },
   bubbleFoot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp.s12, marginTop: sp.s8 },
+  bubbleFootStack: { flexDirection: 'column', alignItems: 'flex-start' },
   heart: { position: 'absolute' },
   /* snacks */
   bites: { flexDirection: 'row', justifyContent: 'center', gap: 14, paddingTop: sp.s16, paddingHorizontal: sp.s16 },
   bitesStack: { flexDirection: 'column', alignItems: 'center', gap: sp.s28 },
   bite: { alignItems: 'center', gap: sp.s8 },
-  biteBadge: { position: 'absolute', right: -4, bottom: 2, width: 62, height: 62, borderRadius: 31, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
+  biteLeft: { left: -4 },
+  biteRight: { right: -4 },
+  biteBadge: { position: 'absolute', bottom: 2, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
   sectionHead: { paddingHorizontal: sp.s20, gap: sp.s2 },
   /* next */
   next: { marginHorizontal: sp.s16, marginTop: sp.s12, flexDirection: 'row', alignItems: 'center', gap: sp.s12, borderRadius: 999, paddingRight: sp.s20 },
   nextStack: { borderRadius: 44, flexDirection: 'column', alignItems: 'flex-start', padding: sp.s20 },
-  nextDisc: { width: 116, height: 116, borderRadius: 58, alignItems: 'center', justifyContent: 'flex-end' },
+  nextDisc: { alignItems: 'center', justifyContent: 'flex-end' },
   space: { height: sp.s28 },
 });
 

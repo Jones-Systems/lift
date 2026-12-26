@@ -129,8 +129,10 @@ function useStageHeight(marks: boolean): number {
   const words = compact ? posterSize.textCompact : posterSize.textRegular;
   const around = 66 + week.disc + week.arc + 24 + posterSize.fixed + (marks ? posterSize.mark + 24 : 0) + posterSize.peek;
   const least = compact ? posterSize.minStageCompact : posterSize.minStage;
-  const free = height - top - bottom - (compact ? size09.tabCompact : size09.tab) - around - words;
-  return Math.round(Math.min(posterSize.maxStage, Math.max(least * Math.min(scale, 1.4), free)));
+  // Larger words take their room from the picture first, so Start stays close.
+  const grown = (66 + 24 + words + 24) * (Math.min(scale, 1.5) - 1);
+  const free = height - top - bottom - (compact ? size09.tabCompact : size09.tab) - around - words - grown;
+  return Math.round(Math.min(posterSize.maxStage, Math.max(least * Math.min(scale, 1.2), free)));
 }
 
 /** Sky, hill, words, a figure on its stage, a row of marks, and one big button over the lower edge. */
@@ -208,6 +210,7 @@ function MinutesBadge({ value, unit, top }: { value: string | number; unit: stri
 function PlanPoster({ workout }: { workout: Workout }) {
   const { act } = useDemo();
   const { compact, narrow } = useStage();
+  const { scale } = useScale09();
   const stage = useStageHeight(true);
   const [picked, setPicked] = useState<string | null>(null);
   const shown = workout.items.find((entry) => entry.key === picked) ?? workout.items[0];
@@ -215,11 +218,11 @@ function PlanPoster({ workout }: { workout: Workout }) {
   return (
     <Poster area={exercise.area} replay={shown.exerciseId} stage={stage}
       words={<>
-        <Txt role={narrow ? 'title' : 'hero'} heading>{workout.name}</Txt>
+        <Txt role={narrow || scale > 1.1 ? 'title' : 'hero'} heading>{workout.name}</Txt>
         <Txt role="strong">{`${plural(workout.items.length, 'move')}, ${plural(workoutSets(workout), 'set')}`}</Txt>
       </>}
       figure={<StepUp key={shown.exerciseId} size={stage}><Figure exerciseId={shown.exerciseId} size={stage} /></StepUp>}
-      badge={<MinutesBadge value={workout.minutes} unit="minutes" top={stage * 0.1} />}
+      badge={<MinutesBadge value={workout.minutes} unit={scale >= 1.4 ? 'min' : 'minutes'} top={stage * 0.1} />}
       foot={<>
         <View style={s.caption}><Txt role="strong" align="center" live>{exercise.name}</Txt></View>
         <MoveMarks items={workout.items} shownKey={shown.key} onPick={setPicked} size={compact ? posterSize.markSmall : posterSize.mark} />
@@ -268,27 +271,33 @@ export function MoveDisc({ exerciseId, size, on = true, tick }: { exerciseId: st
 
 function LivePoster({ session }: { session: Session }) {
   const { act } = useDemo();
-  const { compact, narrow } = useStage();
-  const stage = Math.max(compact ? posterSize.minStageCompact - 20 : posterSize.minStage, useStageHeight(true) - 22);
+  const { compact } = useStage();
+  const { scale } = useScale09();
+  const stage = Math.max(compact ? posterSize.minStageCompact : posterSize.minStage, useStageHeight(true) - 22);
   const now = useNow(session.pausedAt === null, 5000);
   const entry = session.items[session.ex];
   const exercise = EXERCISES[entry.exerciseId];
   const { done, total } = sessionCounts(session);
   const minutes = Math.max(1, Math.floor(elapsedSeconds(session, now) / 60));
+  const target = `${repsText(exercise, session.draft.reps)}, ${kgText(exercise, session.draft.kg)}`;
   const status = session.phase === 'done' ? 'Every set is in' : session.pausedAt !== null ? 'Paused' : session.phase === 'rest' ? 'Having a rest' : 'Under way now';
   return (
     <Poster area={exercise.area} replay={entry.exerciseId} stage={stage}
-      words={<>
+      words={compact ? <>
+        <Txt role="heading" heading>{exercise.name}</Txt>
+        <Bump beat={session.beat}><Txt role="title" live>{`Set ${session.set + 1} of ${entry.sets.length}`}</Txt></Bump>
+        <Txt role="strong">{session.phase === 'active' && session.pausedAt === null ? target : status}</Txt>
+      </> : <>
         <View style={s.posterPill}><View style={s.liveDot} /><Txt role="label" color={c.white}>{status}</Txt></View>
-        <Txt role={narrow || exercise.name.length > 17 ? 'title' : 'hero'} heading>{exercise.name}</Txt>
+        <Txt role={exercise.name.length > 17 || scale > 1.1 ? 'title' : 'hero'} heading>{exercise.name}</Txt>
         <Bump beat={session.beat}><Txt role="heading" live>{`Set ${session.set + 1} of ${entry.sets.length}`}</Txt></Bump>
-        <Txt role="strong">{`${repsText(exercise, session.draft.reps)}, ${kgText(exercise, session.draft.kg)}`}</Txt>
+        <Txt role="strong">{target}</Txt>
       </>}
       figure={<StepUp key={entry.exerciseId} size={stage}><Figure exerciseId={entry.exerciseId} size={stage} /></StepUp>}
-      badge={<MinutesBadge value={minutes} unit="min so far" top={stage * 0.2} />}
+      badge={<MinutesBadge value={minutes} unit={compact || scale >= 1.4 ? 'min' : 'min so far'} top={compact ? 0 : stage * 0.2} />}
       foot={<>
         <SessionTrail session={session} />
-        <View style={s.caption}><Txt role="strong" align="center">{`${done} of ${total} sets done`}</Txt></View>
+        {compact ? null : <View style={s.caption}><Txt role="strong" align="center">{`${done} of ${total} sets done`}</Txt></View>}
       </>}
       button={<Btn label={session.phase === 'done' ? 'Finish up' : 'Keep going'} icon="play" onPress={() => act({ type: 'tab', to: 'workout' })} testID="t09-keep-going" />} />
   );
@@ -414,11 +423,11 @@ function GroupSun({ done }: { done: boolean }) {
   const chosen = members.find((person) => person.id === who) ?? members[0];
   // One beam per workout, kept together by person, so choosing a face brings that person's beams forward.
   const beams = [...members.flatMap((person) => Array.from({ length: person.done }, () => person.id)), ...Array.from({ length: Math.max(0, GROUP.goal - total) }, () => '')];
-  const sun = narrow ? groupSize.sunSmall : groupSize.sun;
+  const sun = (narrow ? groupSize.sunSmall : groupSize.sun) * Math.min(groupSize.sunGrow, scale);
   const reach = sun / 2 + groupSize.beamGap + groupSize.litBeam + 8;
   const inner = width - size09.gutter * 2;
-  const cell = scale < 1.25 ? Math.min(groupSize.faceCell, inner / 5) : groupSize.faceCell * Math.min(1.7, scale * 0.94);
-  const oneRow = cell * 5 <= inner + 1;
+  const oneRow = scale < groupSize.large;
+  const cell = oneRow ? Math.min(groupSize.faceCell, inner / 5) : Math.floor(inner / (scale < groupSize.twoAcross ? 3 : 2));
   const beat = cheers[chosen.id] ?? 0;
   const first = chosen.id === 'you';
   return (
@@ -426,21 +435,21 @@ function GroupSun({ done }: { done: boolean }) {
       <Curve width={width} edge="top" />
       <View style={s.groupBody}>
         <Txt role="title" heading color={c.white} align="center">{GROUP.name}</Txt>
-        <Txt color={c.white} align="center">{`Every workout adds a beam. ${GROUP.goal - total > 0 ? `${GROUP.goal - total} to go!` : 'The sun is full!'}`}</Txt>
+        <Txt color={c.white} align="center">{`Every workout adds a beam.${narrow ? '\n' : ' '}${GROUP.goal - total > 0 ? `${GROUP.goal - total} to go!` : 'The sun is full!'}`}</Txt>
         <View accessible accessibilityRole="image" accessibilityLabel={`${total} of ${GROUP.goal} workouts done together this week`} style={{ width: reach * 2, height: reach * 2 }}>
           {beams.map((owner, index) => <GroupBeam key={index} index={index} count={beams.length} lit={!!owner} near={owner === who} go={arrived} sun={sun} reach={reach} />)}
           <Bump beat={beat ? `${who}${beat}` : ''} style={[k.absolute, { left: reach - sun / 2, top: reach - sun / 2 }]}>
             <View style={[s.groupSun, { width: sun, height: sun, borderRadius: sun / 2 }]}>
               <Txt role="number">{total}</Txt>
-              <Txt role="label" align="center" style={{ maxWidth: sun * 0.86 }}>{`of ${GROUP.goal} done`}</Txt>
+              <Txt role="label" align="center" style={{ maxWidth: sun * 0.86 }}>{oneRow ? `of ${GROUP.goal} done` : `of ${GROUP.goal}`}</Txt>
             </View>
           </Bump>
         </View>
-        <View style={s.people}>
+        <View style={[s.people, !oneRow && s.peopleRows]}>
           {members.map((person, index) => (
             <View key={person.id} style={{ width: cell, marginTop: oneRow ? groupSize.arc * (1 - ((index - 2) / 2) ** 2) : 0 }}>
               <Press onPress={() => setWho(person.id)} selected={person.id === who} label={`${person.name}, ${person.done} of ${person.goal} workouts`} testID={`t09-person-${person.id}`} style={s.person}>
-                <Person id={person.id} done={person.done} goal={person.goal} on={person.id === who} beat={cheers[person.id] ?? 0} size={Math.min(cell, groupSize.faceCell) - 4} />
+                <Person id={person.id} done={person.done} goal={person.goal} on={person.id === who} beat={cheers[person.id] ?? 0} size={(oneRow ? cell : groupSize.faceLarge) - 4} />
                 <Txt role="label" lines={1} color={c.white}>{person.name}</Txt>
               </Press>
             </View>
@@ -450,7 +459,7 @@ function GroupSun({ done }: { done: boolean }) {
           {oneRow ? <BubbleTip x={inner / 2 + (members.indexOf(chosen) - 2) * cell} /> : null}
           <Txt role="heading" live>{chosen.note}</Txt>
           <Txt>{`${first ? 'You have' : `${chosen.name} has`} done ${chosen.done} of ${plural(chosen.goal, 'workout')} this week.`}</Txt>
-          <View style={s.bubbleFoot}>
+          <View style={[s.bubbleFoot, !oneRow && s.bubbleFootStack]}>
             {first ? <Btn small tone="sun" label={done ? 'See your week' : 'Go to today’s workout'} onPress={() => act(done ? { type: 'tab', to: 'progress' } : { type: 'choose', workoutId: 'full' })} />
               : <Btn small tone="sun" icon="heart" label={beat ? 'Cheer again' : `Cheer for ${chosen.name}`} onPress={() => setCheers((old) => ({ ...old, [chosen.id]: (old[chosen.id] ?? 0) + 1 }))} testID="t09-cheer" />}
             {beat && !first ? <Txt role="strong" live color={c.leafDeep}>{`${chosen.name} will feel that!`}</Txt> : null}
@@ -562,6 +571,7 @@ function Snacks() {
   const { scale } = useScale09();
   const stacked = scale >= 1.4;
   const size = stacked ? Math.min(230, width - 80) : (width - 32 - biteSize.gap) / 2;
+  const badge = biteSize.badge * Math.min(1.5, scale);
   return (
     <View>
       <View style={s.space} />
@@ -570,11 +580,11 @@ function Snacks() {
         {(['snack-legs', 'snack-wall'] as const).map((id, index) => {
           const snack = state.workouts[id];
           return (
-            <Closer key={id} from={0.6} lift={40} delay={index * 130} style={{ width: size, marginTop: stacked ? 0 : index * biteSize.drop }}>
+            <Closer key={id} from={0.6} lift={40} delay={index * 130} style={{ width: stacked ? width - size09.gutter * 2 : size, marginTop: stacked ? 0 : index * biteSize.drop }}>
               <Press onPress={() => act({ type: 'choose', workoutId: id })} label={`${snack.name}, ${plural(snack.minutes, 'minute')}. ${snack.note}`} hint="Shows what is in it first" testID={`t09-${id}`} style={s.bite}>
                 <View>
                   <Scene exerciseId={snack.items[0].exerciseId} width={size} height={size} radius={size / 2} />
-                  <View style={s.biteBadge}><Txt role="heading" color={c.sun} style={{ lineHeight: biteSize.badge * 0.4 }}>{snack.minutes}</Txt><Txt role="tab" color={c.white} style={{ lineHeight: biteSize.badge * 0.28 }}>min</Txt></View>
+                  <View style={[s.biteBadge, index ? s.biteRight : s.biteLeft, { width: badge, height: badge, borderRadius: badge / 2 }]}><Txt role="heading" color={c.sun} style={{ lineHeight: badge * 0.4 }}>{snack.minutes}</Txt><Txt role="tab" color={c.white} style={{ lineHeight: badge * 0.28 }}>min</Txt></View>
                 </View>
                 <Txt role="heading" align="center">{snack.name}</Txt>
               </Press>
@@ -588,12 +598,14 @@ function Snacks() {
 
 function NextUp() {
   const { state, act } = useDemo();
+  const { narrow } = useStage();
   const { scale } = useScale09();
   const [next] = UPCOMING;
   const workout = state.workouts[next.workoutId];
   const lead = EXERCISES[workout.items[0].exerciseId];
   const tone = areaTone[lead.area];
   const large = scale >= 1.4;
+  const disc = narrow ? biteSize.nextNarrow : biteSize.next;
   return (
     <View>
       <View style={s.space} />
@@ -601,15 +613,15 @@ function NextUp() {
       <Closer from={0.86}>
         <Press onPress={() => { act({ type: 'day', id: workout.dayId }); act({ type: 'tab', to: 'plan' }); }} label={`${next.when}: ${workout.name}, ${plural(workout.minutes, 'minute')}`} hint="Opens it in your plan" testID="t09-next"
           style={[s.next, large && s.nextStack, { backgroundColor: tone.wash }]}>
-          <View style={[s.nextDisc, { backgroundColor: tone.shape }]}>
-            <Pose exerciseId={lead.id} size={112} />
+          <View style={[s.nextDisc, { width: disc, height: disc, borderRadius: disc / 2, backgroundColor: tone.shape }]}>
+            <Pose exerciseId={lead.id} size={disc - 4} />
           </View>
           <View style={large ? undefined : k.fill}>
-            <Txt role="label" color={tone.deep}>{`${next.when}, October ${next.date}`}</Txt>
+            <Txt role="label" color={tone.deep}>{`${next.when}, Oct ${next.date}`}</Txt>
             <Txt role="heading">{workout.name}</Txt>
-            <Txt>{`${plural(workout.minutes, 'minute')}, ${plural(workout.items.length, 'move')}`}</Txt>
+            <Txt>{narrow ? plural(workout.minutes, 'minute') : `${plural(workout.minutes, 'minute')}, ${plural(workout.items.length, 'move')}`}</Txt>
           </View>
-          <Icon name="chevron-right" size={size09.icon} color={c.ink} />
+          {narrow || large ? null : <Icon name="chevron-right" size={size09.icon} color={c.ink} />}
         </Press>
       </Closer>
     </View>

@@ -23,7 +23,13 @@ export function ProgressScreen() {
   const { top, bottom } = useStage();
   const [range, setRange] = useState<Range>('month');
   const [area, setArea] = useState<Area | null>(null);
-  const lifted = useMemo(() => buckets(state.history, range, area).filter((item) => !item.future), [state.history, range, area]);
+  // The week is drawn as a running total, so a rest day holds the line up instead of dropping it to nothing.
+  const lifted = useMemo(() => {
+    const list = buckets(state.history, range, area).filter((item) => !item.future);
+    let sum = 0;
+    if (range !== 'week' || !list.length) return list;
+    return [{ ...list[0], id: 'start', label: 'Start', long: 'the start of the week', kg: 0, current: false }, ...list.map((item) => ({ ...item, kg: (sum += item.kg) }))];
+  }, [state.history, range, area]);
   const spent = useMemo(() => buckets(state.history, range), [state.history, range]);
   return (
     <ScrollView style={k.fill} contentContainerStyle={{ paddingTop: top + 8, paddingBottom: size10.dock + bottom + 32 }} showsVerticalScrollIndicator={false}>
@@ -74,14 +80,14 @@ function Ribbon({ list, range, color }: { list: readonly Bucket[]; range: Range;
   const top = chart10.padTop * of('label');
   const points = useMemo(() => list.map((item, index) => [chart10.padX + step * index, top + (1 - item.kg / most) * (plot - top - 16)] as const), [list, step, plot, most, top]);
   const curve = useMemo(() => smooth(points, 0.8, true), [points]);
-  const sum = totals(list).kg;
+  const sum = range === 'week' ? list[list.length - 1]?.kg ?? 0 : totals(list).kg;
   const bucket = list.find((item) => item.id === chosen);
   const under = useAnimatedProps(() => ({ opacity: Math.max(0, lit.value * 1.6 - 0.6) }));
   const last = points[points.length - 1];
   return (
     <View ref={ref}>
       <View style={ps.headline}>
-        <Txt role="heading" heading color={g.soft}>{bucket ? bucket.long : SPAN[range]}</Txt>
+        <Txt role="heading" heading color={g.soft}>{bucket ? (range === 'week' ? `By ${bucket.long}` : bucket.long) : range === 'week' ? 'This week, adding up' : SPAN[range]}</Txt>
         <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${number(bucket ? bucket.kg : sum)} kilograms lifted`}>
           <Txt role="number">{number(bucket ? bucket.kg : sum)}<Txt role="heading" color={g.soft}> kg lifted</Txt></Txt>
         </View>
@@ -111,7 +117,7 @@ function Ribbon({ list, range, color }: { list: readonly Bucket[]; range: Range;
       <View style={{ height: 24 * of('tab') }} aria-hidden>
         {list.map((item, index) => (
           <View key={item.id} style={[ps.valueLabel, { left: points[index][0] - chart10.label / 2, width: chart10.label }]}>
-            <Txt role="label" color={item.current ? g.ink : g.soft} lines={1} style={{ fontSize: Math.min(type10.label.fontSize * of('tab'), (step / Math.max(3, item.label.length)) * 1.75) }}>{item.label}</Txt>
+            <Txt role="label" color={item.current ? g.ink : g.soft} lines={1} style={{ fontSize: Math.min(type10.label.fontSize * of('tab'), (step / Math.max(3, item.label.length)) * 1.75) }}>{item.current && range !== 'week' ? 'Now' : item.label}</Txt>
           </View>
         ))}
       </View>
@@ -132,7 +138,7 @@ function ValueLabel({ lit, share, y, strong, text }: { lit: SharedValue<number>;
 function Orbit({ list, range }: { list: readonly Bucket[]; range: Range }) {
   const { width, compact: small } = useStage();
   const { of, large } = useScale10();
-  const [ref, arrived] = useArrived(0.35);
+  const [ref, arrived] = useArrived(0.8);
   const lit = useLight(arrived, 1300);
   const size = Math.min(width, chart10.orbitMost);
   const middle = size / 2;
@@ -142,9 +148,9 @@ function Orbit({ list, range }: { list: readonly Bucket[]; range: Range }) {
   const sum = totals(list);
   const count = list.length;
   return (
-    <View ref={ref} style={ps.minutes}>
+    <View style={ps.minutes}>
       <Txt role="title" heading align="center">Time you gave yourself</Txt>
-      <View style={{ width: size, height: size }}>
+      <View ref={ref} style={{ width: size, height: size }}>
         <Halo size={inner * 4} color={g.violetDeep} opacity={0.7} style={[k.absolute, { left: middle - inner * 2, top: middle - inner * 2 }]} />
         <Svg width={size} height={size} style={k.absolute} aria-hidden>
           <Circle cx={middle} cy={middle} r={inner} fill="none" stroke={g.faint} strokeOpacity={0.6} strokeWidth={2} />
