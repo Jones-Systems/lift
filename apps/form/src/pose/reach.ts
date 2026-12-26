@@ -1,29 +1,56 @@
 // Side-view observations. A heel leaving the floor and the load slowing then
 // gaining speed are separate events. Neither identifies why it happened.
-import { barCoverage, smoothBarTrack } from './barPath';
-import { angleAboveLevel, angleAt, angleFromVertical, clamp, distance, median, seen, smooth, weakest } from './geometry';
+import { barCoverage, metresPerFrameHeight, smoothBarTrack } from './barPath';
+import { angleAboveLevel, angleAt, angleFromVertical, distance, median, seen, smooth, weakest } from './geometry';
 import { barTrackFromPose, checkClipSetup, findReps, nearSideOfClip, type LiftSetInput } from './liftReview';
 import {
   BAR_COVERAGE_GATE, BAR_MAX_GAP_S, MIN_CLIP_SECONDS, REACH as R, REP_FRAME_COVERAGE_GATE,
-  REP_MIN_TRAVEL_SHARE_OF_TORSO, REP_START_WINDOW_S, SIDE_MAX_SHOULDER_TO_TORSO, STICKING_REPORT_MIN_SLOWDOWN,
+  REP_MIN_TRAVEL_SHARE_OF_TORSO, SIDE_MAX_SHOULDER_TO_TORSO,
 } from './thresholds';
-import type { Joint, PoseFrame, Rep, SmoothedBarPoint, WithheldReason } from './types';
+import type { BarTrackPoint, Joint, Landmark, PoseFrame, Rep, SmoothedBarPoint, WithheldReason } from './types';
 
-/** Angles and estimated one-standard-deviation errors are in degrees. */
-export type Shown = { atLeast?: number; heelsRoseAt?: number; error: number };
-export type Have = Partial<Record<'ankle' | 'hip', Shown>>;
-/** Fraction of upward travel from the bottom, fraction of earlier speed lost, and contributing reps. */
-export type Slowest = { at: number; slowdown: number; reps: number };
-/** A smooth ascent has a null slowest and slowestReason. Angles can be usable without the bar. */
+// Uncalibrated development diagnostics only. No display, save or demand adapter.
+export type ReachBarSample =
+  | { source: 'tracked' | 'interpolated'; point: BarTrackPoint }
+  | { source: 'occluded'; t: number };
+export type ReachInput = Pick<LiftSetInput, 'exercise' | 'frames' | 'protocol' | 'calibration'> & {
+  /** One sample per frame on the pose clock. Do not pass a compacted path. */
+  bar?: readonly ReachBarSample[];
+  singleSubject: boolean | null;
+  levelCamera: boolean | null;
+  /** Hypothetical per-landmark displacement radius in frame heights for sensitivity testing. */
+  pointError: number;
+};
+type Reason = WithheldReason | 'identity_uncertain' | 'uncertain_contact' | 'ambiguous' | 'unsupported';
+type Withheld = { status: 'withheld'; reason: Reason };
+type Angle<M extends string> = Withheld | {
+  status: 'experimental';
+  metric: M;
+  // Bounds describe perturbation of observed points, not calibrated film error.
+  sensitivity: { degrees: number; low: number; high: number };
+};
+type Side = 'left' | 'right';
+export type ReachRep = {
+  rep: number;
+  side: Side;
+  knee: Angle<'kneeInteriorDeg'>;
+  trunkThigh: Angle<'trunkThighBendDeg'>;
+  trunkLean: Angle<'trunkLeanDeg'>;
+  thigh: Angle<'thighAboveLevelDeg'>;
+  heel: Withheld;
+  flatFootShin: Withheld;
+  midfoot: Withheld;
+};
 export type Reach = {
-  have: Have;
-  abstained: WithheldReason | null;
-  slowest: Slowest | null;
-  slowestReason: WithheldReason | null;
+  version: 2;
+  reps: ReachRep[];
+  abstained: Reason | null;
+  speed: Withheld | { status: 'experimental'; result: 'smooth' };
+  slowest: Withheld;
 };
 export type Ways = { deeper: 'yes' | 'no' | 'cannot tell'; by?: number };
 
-type Side = 'left' | 'right';
+const withheld = (reason: Reason): Withheld => ({ status: 'withheld', reason });
 
 // Landmarks can disappear at different instants. Bridge a short hole only between
 // two observations of the same joint above the provider gate. Never extend an end.
@@ -45,30 +72,6 @@ function trace(frames: readonly PoseFrame[], key: Joint) {
   return points;
 }
 
-function legs(frames: readonly PoseFrame[], side: Side) {
-  const shoulders = trace(frames, `${side}Shoulder`); const hips = trace(frames, `${side}Hip`);
-  const knees = trace(frames, `${side}Knee`); const ankles = trace(frames, `${side}Ankle`);
-  const other = trace(frames, side === 'left' ? 'rightAnkle' : 'leftAnkle');
-  return frames.map((frame, i) => {
-    const ankle = ankles[i]; const knee = knees[i]; const hip = hips[i]; const shoulder = shoulders[i];
-    if (!knee || !ankle) return null;
-    const heel = seen(frame, `${side}Heel`); const toe = seen(frame, `${side}Toe`);
-    const shoe = heel && toe ? angleAboveLevel(toe, heel) : undefined;
-    const shin = distance(knee, ankle);
-    if (!(shin > 0)) return null;
-    return {
-      t: frame.t, shin,
-      height: hip ? ankle.y - hip.y : Number.NaN,
-      // When the shoe is visible, measure relative to its support.
-      ankle: angleFromVertical(ankle, knee) - (shoe ?? 0),
-      hip: hip && shoulder ? 180 - angleAt(shoulder, hip, knee) : Number.NaN,
-      ankleY: ankle.y, seenAnkle: !!seen(frame, `${side}Ankle`), otherY: other[i]?.y ?? Number.NaN,
-      foot: shoe === undefined ? Number.NaN : -shoe,
-    };
-  });
-}
-type Sample = NonNullable<ReturnType<typeof legs>[number]>;
-
 function spread(xs: number[]): number {
   const mid = median(xs);
   return 1.4826 * median(xs.map(x => Math.abs(x - mid)));
@@ -79,138 +82,95 @@ function windowSize(times: number[]): number {
   return Math.max(R.minSamples, Math.round(R.smoothingS / step));
 }
 
-type RollSample = {
-  lean: number; lift: number; descending: boolean; bottom: boolean; seconds: number;
-};
+// If each endpoint moves by <= r, the segment can move by <= 2r.
+// The tangent to that disk gives the largest change of direction.
+type Reading = { value: number; error: number };
+function angles(frame: PoseFrame, side: Side, radius: number) {
+  const shoulder = seen(frame, `${side}Shoulder`); const hip = seen(frame, `${side}Hip`);
+  const knee = seen(frame, `${side}Knee`); const ankle = seen(frame, `${side}Ankle`);
+  const error = (length: number) => length >= R.minSegment && length > 2 * radius
+    ? Math.asin(2 * radius / length) * 180 / Math.PI : Number.NaN;
+  const thigh = hip && knee ? error(distance(hip, knee)) : Number.NaN;
+  const trunk = hip && shoulder ? error(distance(hip, shoulder)) : Number.NaN;
+  return {
+    knee: hip && knee && ankle && { value: angleAt(hip, knee, ankle), error: thigh + error(distance(knee, ankle)) },
+    bend: shoulder && hip && knee && { value: 180 - angleAt(shoulder, hip, knee), error: trunk + thigh },
+    lean: shoulder && hip && { value: angleFromVertical(hip, shoulder), error: trunk },
+    thigh: hip && knee && { value: angleAboveLevel(knee, hip), error: thigh },
+  };
+}
 
-function bendInRep(rows: (Sample | null)[], frames: readonly PoseFrame[], rep: Rep, reps: Rep[]) {
-  const previous = reps[rep.index - 1]; const next = reps[rep.index + 1];
-  // Noisy speed peaks can truncate either end. Include the standing stretch
-  // between turns. Stop at the final lockout to exclude a cut-off descent.
-  const from = previous ? (previous.turnT + rep.turnT) / 2 : frames[0]!.t;
-  const to = next ? (next.turnT + rep.turnT) / 2 : rep.endT + REP_START_WINDOW_S;
-  const near = rows.filter((_, i) => frames[i]!.t >= from && frames[i]!.t <= to);
-  const points = near.filter((s): s is Sample => s !== null);
-  if (points.length < R.minSamples || points.length < REP_FRAME_COVERAGE_GATE * near.length) return null;
-  const times = points.map(p => p.t);
-  const width = windowSize(times);
-  const heights = smooth(points.map(p => p.height), width);
-  const valid = heights.filter(Number.isFinite).sort((a, b) => a - b);
-  const edge = Math.max(1, Math.floor(valid.length * R.plateauShare));
-  const lowest = median(valid.slice(0, edge)); const travel = median(valid.slice(-edge)) - lowest;
-  if (!(travel > 0)) return null;
-  const depth = heights.map(h => 1 - (h - lowest) / travel);
-  const standing = (side: Sample[]) => {
-    const high = median(side.map(p => p.height).filter(Number.isFinite).sort((a, b) => b - a).slice(0, edge));
-    return side.filter(p => p.height >= high - R.topShare * travel);
-  };
-  const before = standing(points.filter(p => p.t < rep.turnT));
-  const after = standing(points.filter(p => p.t > rep.turnT));
-  const top = before.concat(after);
-  if (!top.length) return null;
+function estimate<M extends string>(metric: M, readings: (Reading | null)[], take: (values: number[]) => number): Angle<M> {
+  const valid = readings.filter((p): p is Reading => !!p && Number.isFinite(p.value) && Number.isFinite(p.error));
+  if (valid.length < R.minSamples || valid.length < REP_FRAME_COVERAGE_GATE * readings.length) return withheld('joints_not_seen');
+  const value = take(valid.map(p => p.value));
+  const signed = metric === 'thighAboveLevelDeg';
+  const low = Math.max(signed ? -90 : 0, take(valid.map(p => p.value - p.error)));
+  const high = Math.min(signed ? 90 : 180, take(valid.map(p => p.value + p.error)));
+  return { status: 'experimental', metric, sensitivity: { degrees: value, low, high } };
+}
 
-  // A heel relative to a planted toe cancels camera motion. With Vision interpolate
-  // each ankle's standing level independently to remove slow camera drift.
-  const hasFoot = points.filter(p => Number.isFinite(p.foot)).length >= REP_FRAME_COVERAGE_GATE * points.length;
-  const start = median(before.map(p => p.t)); const end = median(after.map(p => p.t));
-  const shin = median(points.map(p => p.shin));
-  const liftFrom = (key: 'ankleY' | 'otherY' | 'foot') => {
-    const base = median(before.map(p => p[key])); const change = median(after.map(p => p[key])) - base;
-    return points.map(p => {
-      const u = clamp((p.t - start) / (end - start), 0, 1);
-      return (base + change * u - p[key]) * (key === 'foot' ? R.pivotPerDegree : 1 / shin);
-    });
-  };
-  const rise = liftFrom(hasFoot ? 'foot' : 'ankleY');
-  const other = liftFrom('otherY');
-  const lifted = smooth(rise.map((v, i) => !hasFoot && Number.isFinite(other[i]) ? (v + other[i]!) / 2 : v), width);
-  const filtered = (key: 'ankle' | 'hip') => {
-    const values = points.map(p => p[key]);
-    return smooth(values.map((v, i) => {
-      if (!Number.isFinite(v) || i === 0 || i === values.length - 1) return v;
-      return median([values[i - 1]!, v, values[i + 1]!]);
-    }), width).map((v, i) => Number.isFinite(values[i]) ? v : Number.NaN);
-  };
-  const angles = filtered('ankle'); const hips = filtered('hip');
-  const lean = hasFoot ? angles.map((a, i) => a + lifted[i]! / R.pivotPerDegree) : angles;
-  const stance = hasFoot ? 0 : median(top.map(p => p.ankle));
-  const samples: RollSample[] = [];
-  if (before.length && after.length && rep.start === 'top') {
-    const step = median(times.slice(1).map((t, i) => t - times[i]!));
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i]!;
-      if (!p.seenAnkle || !Number.isFinite(rise[i]) || !Number.isFinite(depth[i])) continue;
-      const lift = lifted[i]!;
-      samples.push({
-        lean: lean[i]!, lift, seconds: step,
-        descending: p.t < rep.turnT && depth[i]! < R.bottomShare && depth[i]! > R.topShare,
-        bottom: depth[i]! >= R.bottomShare,
-      });
+// A pull starts at maximum bend. Include the setup up to departure, but
+// never borrow points across adjacent repetitions. Require a local run of
+// observed angles, not simultaneous visibility of the entire leg throughout.
+function pullBend(frames: readonly PoseFrame[], rows: ReturnType<typeof angles>[]) {
+  const readings = rows.map(p => p.bend);
+  const radius = R.smoothingS;
+  const peaks: Reading[] = [];
+  for (const [i, frame] of frames.entries()) {
+    const point = readings[i];
+    if (!point || !Number.isFinite(point.error)) continue;
+    const local: Reading[] = [];
+    for (let j = i; j >= 0 && frame.t - frames[j]!.t <= radius; j--) {
+      const p = readings[j];
+      if (p && Number.isFinite(p.error)) local.unshift(p);
     }
-  }
-  return { stance, angles, lean, hips, samples };
-}
-
-type Bend = NonNullable<ReturnType<typeof bendInRep>>;
-
-// After the foot pivots, each extra radian of shin lean lifts the ankle by
-// roughly its distance to the ball of the foot. Fit one onset across the set.
-function rollInSet(bends: Bend[]) {
-  const samples = bends.flatMap(b => b.samples);
-  if (!samples.length) return;
-  let slope = R.pivotPerDegree;
-  const stance = median(bends.map(b => b.stance));
-  let corner = 0; let best = 0;
-  const peak = samples.reduce((max, s) => Math.max(max, s.lean), stance);
-  // Two independent stretches at the minimum rise give the lever prior its weight.
-  const prior = 2 * (R.riseShin / R.pivotPerDegree) ** 2;
-  for (let angle = stance; angle < peak; angle += R.fitStepDeg) {
-    let xx = 0; let xy = 0;
-    for (const s of samples) {
-      if (s.lean <= angle) continue;
-      const x = s.lean - angle;
-      // Count stretches of correlated shake instead of individual frames.
-      xx += x * x * s.seconds / R.shakeS;
-      xy += x * s.lift * s.seconds / R.shakeS;
+    for (let j = i + 1; j < frames.length && frames[j]!.t - frame.t <= radius; j++) {
+      const p = readings[j];
+      if (p && Number.isFinite(p.error)) local.push(p);
     }
-    // Constrain the slope towards the expected lever. A visible roll can
-    // refine it, but small movements cannot identify a lever on their own.
-    const fit = clamp((xy + prior * R.pivotPerDegree) / (xx + prior), R.pivotPerDegree / 2, R.pivotPerDegree * 2);
-    // Reduction in squared residual relative to a flat foot, less the slope penalty.
-    const gain = fit * (2 * xy - fit * xx) - prior * (fit - R.pivotPerDegree) ** 2;
-    if (gain > best) { best = gain; corner = angle; slope = fit; }
+    if (local.length < R.minSamples) continue;
+    const robust = local.map((p, j) => j === 0 || j === local.length - 1 ? p.value
+      : median([local[j - 1]!.value, p.value, local[j + 1]!.value]));
+    peaks.push({ value: robust.reduce((sum, x) => sum + x, 0) / robust.length, error: Math.max(...local.map(p => p.error)) });
   }
-  if (!best) return;
-  const noise = spread(samples.map(s => s.lift - slope * Math.max(0, s.lean - corner)));
-  const levels = bends.map(b => median(b.samples.filter(s => s.bottom).map(s => s.lift)));
-  // Several frames in the pause or on the way up cannot establish a roll
-  // during descent. The bottom must also agree across observable reps.
-  const onDescent = bends.some((b, i) => levels[i]! > R.flatShin
-    && b.samples.filter(s => s.descending && s.lean > corner && s.lift > R.flatShin).length >= R.minSamples);
-  const bottom = median(levels);
-  const raised = levels.filter(v => v > R.flatShin).length;
-  const rose = onDescent && raised >= Math.min(levels.filter(Number.isFinite).length, R.minRiseReps)
-    && bottom >= R.riseShin && Math.sqrt(best) > R.riseNoise * Math.max(R.shakeShin, noise);
-  // An ambiguous roll cannot justify a heel event. Still allow for it when
-  // estimating the least bend shown, within the uncertainty of the ankle point.
-  let bound = Infinity;
-  if (rose) bound = corner;
-  else if (bends.length >= R.minRiseReps && bottom > R.flatShin) {
-    const typical = median(bends.map(b => peakAngle(b.angles)));
-    bound = bottom > R.shakeShin ? corner + R.flatShin / slope
-      : Math.max(corner, typical - (bottom - R.flatShin) / R.pivotPerDegree);
-  }
-  return { corner, rose, bound };
+  return estimate('trunkThighBendDeg', peaks, xs => Math.max(...xs));
 }
 
-function peakAngle(values: number[]): number {
-  const usable = values.filter(Number.isFinite);
-  return usable.length >= R.minSamples ? Math.max(...usable) : Number.NaN;
-}
-
-function shown(values: number[], margin: number, error: number): Shown {
-  const scatter = spread(values);
-  return { atLeast: Math.max(0, median(values) - margin), error: Math.hypot(error, scatter) };
+function observeRep(input: ReachInput, side: Side, rep: Rep, previous?: Rep): ReachRep {
+  const squat = input.exercise === 'squat' || input.exercise === 'hack_squat';
+  const hinge = input.exercise === 'deadlift' || input.exercise === 'rdl';
+  const pull = input.exercise === 'deadlift';
+  const start = pull ? previous?.endT ?? input.frames[0]!.t : rep.startT;
+  const frames = input.frames.filter(f => f.t >= start && f.t <= rep.endT);
+  const rows = frames.map(f => angles(f, side, input.pointError));
+  const turn = frames.findIndex(f => f.t === rep.turnT);
+  const bottom = rows.filter((_, i) => Math.abs(frames[i]!.t - rep.turnT) <= R.smoothingS / 2);
+  const atBottom = (key: 'lean' | 'thigh') => {
+    const point = rows[turn]?.[key];
+    return point && Number.isFinite(point.error) ? bottom.map(row => row[key]) : [];
+  };
+  const aligned = squat && input.levelCamera === true;
+  // A long hole over the turn loses the extremum, even on an otherwise
+  // well tracked rep. A brief swap during a visible pause need not.
+  const peak = (key: 'knee' | 'bend') => {
+    if (squat && !bottom.some(row => Number.isFinite(row[key]?.error))) return [];
+    return rows.map(p => p[key]);
+  };
+  const noVertical = withheld(squat ? 'camera_angle' : 'unsupported');
+  const visible = frames.length > 0 && frames.every(f => seen(f, `${side}Heel`) && seen(f, `${side}Toe`));
+  // Even complete foot landmarks cannot establish support, toe contact or
+  // a noise floor for separation. Neither a positive nor a negative is safe.
+  const contact = withheld(!visible ? 'joints_not_seen' : input.protocol?.heels === 'raised' ? 'unsupported' : 'uncertain_contact');
+  return {
+    rep: rep.index, side,
+    knee: squat ? estimate('kneeInteriorDeg', peak('knee'), xs => Math.min(...xs)) : withheld('unsupported'),
+    trunkThigh: pull ? pullBend(frames, rows)
+      : squat || hinge ? estimate('trunkThighBendDeg', peak('bend'), xs => Math.max(...xs)) : withheld('unsupported'),
+    trunkLean: aligned ? estimate('trunkLeanDeg', atBottom('lean'), median) : noVertical,
+    thigh: aligned ? estimate('thighAboveLevelDeg', atBottom('thigh'), median) : noVertical,
+    heel: contact, flatFootShin: contact, midfoot: withheld(!visible ? 'joints_not_seen' : 'not_calibrated'),
+  };
 }
 
 // How far the speed departs from the line between its neighbours, a fixed time
@@ -222,54 +182,59 @@ function speedJitter(speed: number[], step: number): number {
   return 1.4826 * median(bends) * Math.min(1, (R.jitterS / (lag * step)) ** 2);
 }
 
-// A real dip needs a peak on both sides. Compare speeds in frame heights per second,
-// then divide by the peak and by the distance travelled. Neither ratio needs a plate.
-type Dip = { at: number; slowdown: number; prominence: number };
-function dipInRep(track: readonly SmoothedBarPoint[], rep: Rep): Dip | null | undefined {
-  const { startT, endT } = rep.phases.concentric;
-  const up = track.filter(p => p.t >= startT && p.t <= endT);
-  if (up.length < R.minUpSamples || barCoverage(up) < BAR_COVERAGE_GATE
-    || up.some((p, i) => p.status === 'gap' || (i > 0 && p.t - up[i - 1]!.t > BAR_MAX_GAP_S))) return undefined;
-  const bottom = up[0]!.y; const travel = bottom - up[up.length - 1]!.y;
-  if (!(travel > 0)) return undefined;
-  const raw = up.map(p => -p.vy);
-  const speed = smooth(raw, windowSize(up.map(p => p.t)));
-  const jitter = speedJitter(raw, (up[up.length - 1]!.t - up[0]!.t) / (up.length - 1));
-  const later = speed.slice();
-  for (let i = later.length - 2; i >= 0; i--) later[i] = Math.max(later[i]!, later[i + 1]!);
-  let peak = 0; let best: Dip | null = null; let height = 0;
-  for (let i = 0; i < up.length; i++) {
-    const at = (bottom - up[i]!.y) / travel;
-    const v = Math.max(0, speed[i]!);
-    peak = Math.max(peak, v);
-    if (!(peak > 0 && at > R.dipEdge && at < 1 - R.dipEdge)) continue;
-    const slowdown = (peak - v) / peak;
-    const recovery = (later[i]! - v) / peak;
-    const score = Math.min(slowdown, recovery);
-    if (score >= R.recovery && score > (best?.prominence ?? 0)) {
-      best = { at, slowdown, prominence: score }; height = score * peak;
-    }
+// Slope of a local Gaussian-weighted line in frame heights/second. Center
+// in time so a partial window at either end still preserves constant speed.
+function velocity(up: readonly SmoothedBarPoint[], index: number) {
+  const t = up[index]!.t;
+  let start = index;
+  while (start > 0 && t - up[start - 1]!.t <= 3 * R.velocitySigmaS) start--;
+  let weight = 0; let time = 0; let height = 0; let square = 0; let product = 0;
+  for (let j = start; j < up.length; j++) {
+    const dt = up[j]!.t - t;
+    if (dt > 3 * R.velocitySigmaS) break;
+    const p = up[j]!;
+    const w = Math.exp(-0.5 * (dt / R.velocitySigmaS) ** 2);
+    weight += w; time += w * dt; height += w * p.y;
+    square += w * dt * dt; product += w * dt * p.y;
   }
-  if (!best || height >= R.dipNoise * jitter) return best;
-  // Within the track's own shake. One big enough to report leaves the pull unread
-  // instead of smooth. A smaller one would not be reported on its own either way.
-  return best.prominence < STICKING_REPORT_MIN_SLOWDOWN ? null : undefined;
+  return (time * height - weight * product) / (weight * square - time * time);
 }
 
-function slowestIn(track: readonly SmoothedBarPoint[], reps: Rep[]): Pick<Reach, 'slowest' | 'slowestReason'> {
-  const reads = reps.map(rep => dipInRep(track, rep));
-  const dips = reads.filter(d => d != null);
-  const none = { slowest: null, slowestReason: null };
-  if (!dips.length) return { ...none, slowestReason: reads.every(d => d === undefined) ? 'bar_not_seen' : null };
-  // A majority at one height outweighs a deeper dip elsewhere. Never average
-  // conflicting groups into a third location that none of the reps showed.
-  dips.sort((a, b) => a.at - b.at);
-  const groups = dips.map((d, i) => dips.slice(i).filter(p => p.at - d.at <= R.dipWindow));
-  const same = groups.reduce((a, b) => a.length >= b.length ? a : b);
-  if (same.length * 2 <= dips.length) return { ...none, slowestReason: 'too_few_reps' };
-  if (same.length === 1 && same[0]!.prominence < STICKING_REPORT_MIN_SLOWDOWN) return none;
-  const slowest = { at: median(same.map(d => d.at)), slowdown: median(same.map(d => d.slowdown)), reps: same.length };
-  return { slowest, slowestReason: null };
+// A track can help segment a rep without qualifying its speed. Never let
+// interpolation, an occlusion or a fallback to pose count as a direct fix.
+function ascent(track: readonly SmoothedBarPoint[], samples: readonly ReachBarSample[], rep: Rep): Reach['speed'] {
+  const { startT, endT } = rep.phases.concentric;
+  const up = track.filter(p => p.t >= startT && p.t <= endT);
+  const fixes = samples.filter(p => {
+    const t = p.source === 'occluded' ? p.t : p.point.t;
+    return t >= startT && t <= endT;
+  });
+  if (up.length < R.minUpSamples || up.length !== fixes.length
+    || fixes.some(p => p.source === 'occluded')
+    || up.filter((p, i) => p.status === 'measured' && fixes[i]!.source === 'tracked').length < R.directShare * up.length
+    || up.some((p, i) => p.status === 'gap' || (i > 0 && p.t - up[i - 1]!.t > BAR_MAX_GAP_S))) return withheld('bar_not_seen');
+  const bottom = up[0]!.y; const travel = bottom - up[up.length - 1]!.y;
+  if (!(travel > 0)) return withheld('ambiguous');
+  const raw = up.map(p => -p.vy);
+  const speed = up.map((_, i) => velocity(up, i));
+  const jitter = speedJitter(raw, (up[up.length - 1]!.t - up[0]!.t) / (up.length - 1));
+  const peak = Math.max(...speed);
+  if (!(peak > 0) || R.dipNoise * jitter >= peak) return withheld('ambiguous');
+  const later = speed.slice();
+  for (let i = later.length - 2; i >= 0; i--) later[i] = Math.max(later[i]!, later[i + 1]!);
+  let prior = 0; let interior = 0;
+  for (let i = 2; i < up.length - 2; i++) {
+    prior = Math.max(prior, speed[i - 2]!);
+    const at = (bottom - up[i]!.y) / travel;
+    if (at <= R.dipEdge || at >= 1 - R.dipEdge) continue;
+    interior++;
+    const v = speed[i]!;
+    // Both small recovered drops and real dips preclude smooth. No location
+    // leaves this reader, even on a clean track with an obvious dip.
+    if (v < R.stopShare * peak || (prior > 0 && prior - v >= R.recovery * prior
+      && later[i + 2]! - v >= R.recovery * prior)) return withheld('ambiguous');
+  }
+  return interior >= R.minSamples ? { status: 'experimental', result: 'smooth' } : withheld('bar_not_seen');
 }
 
 // A shoulder moving across the body can look like a front view. Confirm the
@@ -332,60 +297,67 @@ function resolvedSegment(frames: readonly PoseFrame[], side: Side, press: boolea
   return sizes.length >= R.minSamples && size >= R.minSegment && spread(sizes) <= R.segmentVariation * size;
 }
 
-function validTimes(frames: readonly PoseFrame[]) {
-  return frames.every((f, i) => Number.isFinite(f.t) && (!i || f.t > frames[i - 1]!.t));
+function validPoint(p: Landmark) {
+  return [p.x, p.y, p.confidence].every(v => Number.isFinite(v) && v >= 0 && v <= 1);
 }
 
-export function readReach(input: LiftSetInput): Reach {
-  const { exercise, frames } = input;
-  const withhold = (abstained: WithheldReason) => ({ abstained, have: {}, slowest: null, slowestReason: abstained });
-  if (!validTimes(frames)) return withhold('setup');
+function validFrames(frames: readonly PoseFrame[]) {
+  return frames.every((f, i) => Number.isFinite(f.t) && f.t >= 0 && (!i || f.t > frames[i - 1]!.t)
+    && f.aspectRatio === frames[0]!.aspectRatio && f.aspectRatio > 0 && Number.isFinite(f.aspectRatio)
+    && Object.values(f.joints).every(p => p && validPoint(p)));
+}
+
+function timingBar({ frames, bar }: ReachInput): BarTrackPoint[] {
+  if (!bar || bar.length !== frames.length) return [];
+  const points: BarTrackPoint[] = [];
+  for (const [i, sample] of bar.entries()) {
+    const t = frames[i]!.t;
+    if (sample.source === 'occluded') {
+      if (sample.t !== t) return [];
+      points.push({ t, x: 0, y: 0, confidence: 0 });
+    } else {
+      if ((sample.source !== 'tracked' && sample.source !== 'interpolated')
+        || !sample.point || sample.point.t !== t || !validPoint(sample.point)) return [];
+      points.push(sample.source === 'tracked' ? sample.point : { ...sample.point, confidence: 0 });
+    }
+  }
+  return points;
+}
+
+export function readReach(input: ReachInput): Reach {
+  const { exercise, frames, calibration } = input;
+  const slowest = withheld('not_calibrated');
+  const refuse = (abstained: Reason): Reach => ({ version: 2, abstained, reps: [], speed: withheld(abstained), slowest });
+  if (input.singleSubject !== true) return refuse('identity_uncertain');
+  if (input.protocol?.view !== 'side') return refuse('camera_angle');
+  if (!validFrames(frames) || !Number.isFinite(input.pointError) || input.pointError <= 0
+    || (calibration?.calibrated && metresPerFrameHeight(calibration) === null)) return refuse('setup');
   const issues = checkClipSetup(frames, exercise);
-  if (input.protocol?.view && input.protocol.view !== 'side') return withhold('camera_angle');
-  if (issues.includes('too_short') || issues.includes('body_cut_off') || issues.includes('frame_shape_unknown')) return withhold('setup');
+  if (issues.includes('too_short') || issues.includes('body_cut_off') || issues.includes('frame_shape_unknown')) return refuse('setup');
 
   const side = nearSideOfClip(frames, exercise);
-  const { path: bar, tracker } = repPath(input, side);
-  const reps = findReps(frames, exercise, { bar });
-  if (!reps?.length) return withhold(!reps || issues.includes('hard_to_see') ? 'joints_not_seen' : 'no_reps');
-  const speed = tracker ? slowestIn(bar, reps) : { slowest: null, slowestReason: 'bar_not_seen' as const };
-  // A load track can show a change of speed even when the angle cannot be read.
-  if (issues.includes('not_side_on') && !hipsSideOn(frames, side)) return { ...withhold('camera_angle'), ...speed };
+  const { path, tracker } = repPath({ exercise, frames, bar: timingBar(input) }, side);
+  const reps = findReps(frames, exercise, { bar: path });
+  if (!reps?.length) return refuse(!reps || issues.includes('hard_to_see') ? 'joints_not_seen' : 'no_reps');
+  if ((exercise === 'squat' || exercise === 'hack_squat') && reps.some(rep => rep.start !== 'top')) return refuse('no_reps');
+  const reads = tracker && input.bar ? reps.map(rep => ascent(path, input.bar!, rep)) : [withheld('bar_not_seen')];
+  // One unreadable ascent must not turn into a smooth set.
+  const speed = reads.find(r => r.status === 'withheld') ?? reads[0]!;
+  if (issues.includes('not_side_on') && !hipsSideOn(frames, side)) return { ...refuse('camera_angle'), speed };
   const press = exercise === 'bench_press' || exercise === 'overhead_press';
-  if (issues.includes('too_far') && !resolvedSegment(frames, side, press)) return { ...withhold('setup'), ...speed };
-  const have: Have = {};
-  if (press) return { have, ...speed, abstained: speed.slowestReason };
-
-  const squat = exercise === 'squat' || exercise === 'hack_squat';
-  const rows = legs(frames, side);
-  const bends = reps.map(rep => bendInRep(rows, frames, rep, reps)).filter(b => b !== null);
-  if (!bends.length) return { ...withhold('joints_not_seen'), ...speed };
-  const readAnkle = squat && input.protocol?.heels !== 'raised';
-  const roll = readAnkle ? rollInSet(bends) : undefined;
-  const hips = bends.map(b => peakAngle(b.hips.filter((_, i) =>
-    !roll?.rose || b.lean[i]! <= roll.corner))).filter(Number.isFinite);
-  if (hips.length) have.hip = shown(hips, R.hipMarginDeg, R.hipErrorDeg);
-  if (readAnkle) {
-    // Attenuate the standing correction near upright, where lean loses its sign.
-    const stance = median(bends.map(b => b.stance));
-    const offset = (stance - R.standingShinDeg) * R.stanceDiscount * Math.min(1, 2 * stance / R.standingShinDeg);
-    const peaks = bends.map(b => peakAngle(b.angles));
-    const shownBends = peaks.map(a => Math.min(a, roll?.bound ?? Infinity));
-    // Between-rep disagreement limits how precisely a set can establish a lower bound.
-    const uncertainty = spread(peaks) / Math.sqrt(peaks.length);
-    have.ankle = shown(shownBends, Math.hypot(R.ankleMarginDeg, uncertainty) + offset, R.ankleErrorDeg);
-    if (roll?.rose) have.ankle.heelsRoseAt = Math.max(0, roll.corner - offset);
-  }
-  return { have, ...speed, abstained: have.ankle || have.hip ? null : 'joints_not_seen' };
+  if (issues.includes('too_far') && !resolvedSegment(frames, side, press)) return { ...refuse('setup'), speed };
+  const observations = reps.map((rep, i) => observeRep(input, side, rep, reps[i - 1]));
+  const anyAngle = observations.some(r => [r.knee, r.trunkThigh, r.trunkLean, r.thigh].some(a => a.status === 'experimental'));
+  const abstained = anyAngle || speed.status === 'experimental' ? null : press ? speed.reason : 'joints_not_seen';
+  return { version: 2, reps: observations, abstained, speed, slowest };
 }
 
 // Only the hip and a reference for scale are needed for depth. A cropped
 // head, an untracked bar or a failed ascent need not hide the descent.
 function squatDepth(input: LiftSetInput) {
   const { frames } = input;
-  if ((input.protocol?.view && input.protocol.view !== 'side') || !validTimes(frames)
-    || frames.length < R.minSamples || frames[frames.length - 1]!.t - frames[0]!.t < MIN_CLIP_SECONDS
-    || frames.some(f => !(f.aspectRatio > 0 && Number.isFinite(f.aspectRatio)))) return;
+  if ((input.protocol?.view && input.protocol.view !== 'side') || !validFrames(frames)
+    || frames.length < R.minSamples || frames[frames.length - 1]!.t - frames[0]!.t < MIN_CLIP_SECONDS) return;
   const quality = (side: Side) => frames.reduce((sum, f) =>
     sum + weakest(f, [`${side}Hip`, `${side}Knee`, `${side}Ankle`]), 0);
   const side = quality('left') >= quality('right') ? 'left' : 'right';

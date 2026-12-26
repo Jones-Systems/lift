@@ -193,19 +193,10 @@ export const RULES = Object.freeze({
 export const REACH = Object.freeze({
   minSegment: 0.06, segmentVariation: 0.1,
   smoothingS: 0.14, plateauShare: 0.08, topShare: 0.1, bottomShare: 0.94, minSamples: 3,
-  // Approximate ankle-to-ball distance of one third of a shin, per degree of rotation.
-  // Count half-second stretches of correlated ankle shake, as seen on tracked clips.
-  pivotPerDegree: Math.PI / (180 * 3), fitStepDeg: 0.25, shakeS: 0.5,
-  // About 7–8 mm of vertical ankle shake per 40 cm shin on tracked clips.
-  riseShin: 0.03, flatShin: 0.01, shakeShin: 0.02, riseNoise: 2.5, minRiseReps: 2,
-  // Six lifters in the open squat marker data (doi:10.5281/zenodo.18377667)
-  // stood with about 8° shin lean, with roughly 2° variation. Correct only
-  // part of the offset because a person's own stance also varies.
-  standingShinDeg: 8, stanceDiscount: 0.73,
-  ankleMarginDeg: 0.5, hipMarginDeg: 2, ankleErrorDeg: 5, hipErrorDeg: 10,
+  shakeS: 0.5,
   // Comparing two views, leave room between a match and a clear gain.
   matchLeg: 0.018, gainLeg: 0.04, depthNoise: 1.65,
-  // Speed is smoothed over smoothingS, whatever the frame rate. A dip must stand this
-  // many times above the shake between frames. Heights are fractions of travel.
-  jitterS: 1 / 30, dipNoise: 3.5, dipEdge: 0.08, recovery: 0.1, dipWindow: 0.08, minUpSamples: 9,
+  // Speed uses a fixed time scale. Recovery is a share of earlier speed,
+  // and the edge exclusion is a fraction of total upward travel.
+  velocitySigmaS: 0.06, jitterS: 1 / 30, dipNoise: 3.5, dipEdge: 0.08, recovery: 0.1, directShare: 0.9, stopShare: 0.05, minUpSamples: 9,
 });
