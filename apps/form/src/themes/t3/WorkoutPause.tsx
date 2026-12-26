@@ -73,9 +73,10 @@ function Cup({ dim }: { dim: number }) {
 }
 function Steam({ dim, left, wait }: { dim: number; left: number; wait: number }) {
   const { reduceMotion } = useDemo();
-  const t = useSharedValue(reduceMotion ? 0.5 : 0);
+  const t = useSharedValue(0.5);
   useEffect(() => {
-    if (reduceMotion) return undefined;
+    if (reduceMotion) { t.value = 0.5; return undefined; }
+    t.value = 0;
     t.value = withDelay(wait, withRepeat(withTiming(1, { duration: 3600, easing: Easing.linear }), -1, false));
     return () => cancelAnimation(t);
   }, [t, wait, reduceMotion]);

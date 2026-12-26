@@ -13,16 +13,16 @@ import { useSheet, useTopInset } from './stage';
 import { c, motion, size, sp, type } from './tokens';
 import { sitClip, stretchClip, walkClip } from './WorkoutPoses';
 import { EndSheet, StopSheet } from './WorkoutSheets';
-import { placeOf, Ripples, StopLine, TrailStrip, useTrail } from './WorkoutTrail';
+import { placeOf, Ripples, TrailStrip, useTrail } from './WorkoutTrail';
 import { Birds, Clearing, DaySky, Land, LAND, Mist, Passing, useDay, type Weather } from './WorkoutWorld';
 
-/** The space this screen really has, and how far the sky reaches up behind the status bar. */
+/** The space this screen really has, how far the sky reaches up behind the status bar, and whether big text needs the page to scroll. */
 export function useOutdoors() {
   const room = useRoom();
   const insets = useSafeAreaInsets();
   const top = useTopInset();
   const bottom = Platform.OS === 'web' ? (room.tall ? size.bottomTall : size.bottomShort) : insets.bottom;
-  return { ...room, top, body: room.height - top - size.tabBar - bottom };
+  return { ...room, large: room.fontScale > 1.25, top, body: room.height - top - size.tabBar - bottom };
 }
 
 const LINES = ['Strong and steady.', 'Good footing.', 'That’s the way.', 'Lovely work.', 'You made that look easy.', 'One more step up the hill.', 'Smooth as you like.', 'Well walked.'];
@@ -49,8 +49,9 @@ export function WorkoutLive() {
   const map = useTrail(workout, out.width, strip);
   const [measured, setMeasured] = useState(out.body);
   const body = out.large ? out.body : measured;
-  const panel = weather === 'mist' ? (out.compact ? 356 : 384) : weather === 'rest' ? strip + (out.compact ? 156 : 172) : strip + (out.compact ? 212 : 266);
-  const scene = body - panel;
+  const grown = Math.max(0, out.fontScale - 1) * 170;
+  const panel = grown + (weather === 'mist' ? (out.compact ? 336 : 346) : weather === 'rest' ? strip + (out.compact ? 156 : 168) : strip + (out.compact ? 212 : 266));
+  const scene = out.large ? body * 0.6 : body - panel;
   const ground = useSharedValue(scene);
   useEffect(() => { ground.value = reduceMotion ? scene : withTiming(scene, { duration: motion.rise + 120, easing: breeze }); }, [scene, reduceMotion, ground]);
   const lifted = useAnimatedStyle(() => ({ transform: [{ translateY: ground.value }] }));
@@ -59,49 +60,53 @@ export function WorkoutLive() {
   const [opened] = useState(session.beat);
   const fresh = session.beat > opened;
   const printX = lastPrint(session, workout, map);
-  const figure = Math.min(out.compact ? 218 : 268, out.width * 0.68);
-  const words = weather === 'mist' ? <PausedWords session={session} /> : weather === 'rest' ? <RestWords session={session} workout={workout} /> : <SetWords session={session} workout={workout} roomy={!out.compact && !out.large} />;
-  const controls = weather === 'mist' ? <PausedPanel session={session} workout={workout} compact={out.compact} /> : weather === 'rest' ? <RestPanel session={session} workout={workout} /> : null;
+  const figure = Math.min(out.compact ? (out.large ? 170 : 218) : out.large ? 220 : 268, out.width * 0.68);
+  const at = { session, workout };
   const land = (
     <Land width={out.width} day={day} stops={workout.items.length} reach={out.compact ? 0.5 : 0.8} weather={weather}>
       <Clearing width={out.width} height={out.compact ? 190 : 270} here={weather === 'rest'} />
+      {fresh ? <Birds key={session.beat} x={out.width * 0.5} y={LAND - 110} to={[out.width * 0.5, -230]} /> : null}
       <View style={[s.walker, weather === 'mist' && s.sitting, { width: figure, height: figure }]}><Walker weather={weather} exercise={exerciseOf(row.exerciseId)} size={figure} item={session.item} /></View>
       {weather === 'mist' ? <Mist width={out.width} height={LAND - 60} /> : null}
-      {fresh ? <Birds key={session.beat} x={out.width * 0.52} y={LAND - 70} /> : null}
     </Land>
   );
   const trail = weather === 'mist' ? <Crest width={out.width} /> : <TrailStrip session={session} workout={workout} map={map} room={out.width} scroll={scroll} />;
+  const main = weather === 'mist' ? <KeepGoing /> : weather === 'rest' ? <RestWays /> : <LogSign {...at} />;
 
+  // Big text: the page scrolls under one pinned sign, with the walker straight below the name and the words on the ground.
   if (out.large) {
     return (
       <View testID="t4-workout" style={s.fill}>
-        <DaySky width={out.width} height={out.body} top={out.top} ground={ground} day={day} />
+        <DaySky width={out.width} height={body} top={out.top} ground={ground} day={day} />
         <ScrollView style={s.fill} contentContainerStyle={s.grow} showsVerticalScrollIndicator={false}>
-          <View style={s.wordsLarge}>{words}</View>
-          <View style={[s.landLarge, { height: figure }]}><View style={s.landIn}>{land}</View></View>
+          <View style={s.wordsLarge}>{weather === 'mist' ? <PausedWords session={session} /> : weather === 'rest' ? <RestWords {...at} /> : <SetName {...at} />}</View>
+          <View style={[s.landLarge, { height: figure + sp[56] }]}><View style={s.landIn}>{land}</View></View>
           {trail}
-          <View style={s.groundLarge}>{weather === 'walk' ? <SetPanel session={session} workout={workout} stacked wide /> : controls}</View>
+          <View style={s.groundLarge}>{weather === 'mist' ? <Help {...at} /> : weather === 'rest' ? <RestNext {...at} /> : <><SetCue {...at} ink={c.onForest} /><SetPanel {...at} stacked wide /></>}</View>
         </ScrollView>
-        {weather === 'walk' ? <View style={s.footLarge}><LogSign session={session} workout={workout} /></View> : null}
+        <View style={s.footLarge}>{main}</View>
       </View>
     );
   }
   return (
     <View testID="t4-workout" style={s.fill} onLayout={(event) => setMeasured(event.nativeEvent.layout.height)}>
       <DaySky width={out.width} height={body} top={out.top} ground={ground} day={day} />
-      {weather === 'rest' ? <Passing width={out.width} y={sp[64]} /> : null}
+      {weather === 'rest' ? <Passing width={out.width} y={sp[72] * 2} /> : null}
       <Reanimated.View style={[s.ground, { height: body + sp[24] }, lifted]}>
         <View pointerEvents="none" style={s.land}>{land}</View>
         {trail}
-        <View style={[s.panel, { minHeight: panel }]}>
-          {weather === 'walk' ? <><SetPanel session={session} workout={workout} stacked={!out.compact} /><LogSign session={session} workout={workout} /></> : controls}
+        <View style={[s.panel, weather === 'mist' && s.panelMist, { minHeight: panel }]}>
+          {weather === 'mist' ? <>{main}<Help {...at} /></> : weather === 'rest' ? <><RestNext {...at} />{main}</> : <><SetPanel {...at} stacked={!out.compact} />{main}</>}
         </View>
         {fresh && printX !== null && weather !== 'mist' ? <Ripples key={session.beat} x={printX} y={map.top} scroll={scroll} /> : null}
       </Reanimated.View>
-      <View pointerEvents="box-none" style={s.words}>{words}</View>
+      <View pointerEvents="box-none" style={s.words}>
+        {weather === 'mist' ? <PausedWords session={session} /> : weather === 'rest' ? <RestWords {...at} /> : <><SetName {...at} /><SetCue {...at} roomy={!out.compact} /></>}
+      </View>
     </View>
   );
 }
+type At = { session: Session; workout: Workout };
 function lastPrint(session: Session, workout: Workout, map: ReturnType<typeof useTrail>): number | null {
   const item = workout.items.findIndex((row) => row.sets.some((_, i) => setKey(row, i) === session.lastLogged));
   if (item < 0) return null;
@@ -142,43 +147,46 @@ function Bench({ size: dim }: { size: number }) {
 function Elapsed({ session }: { session: Session }) {
   const now = useNow(session.pausedAt === null, 500);
   const seconds = elapsedSeconds(session, now);
-  return <Txt role="number" accessibilityLabel={`${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds so far`}>{clock(seconds)}</Txt>;
+  return <Txt role="number" numberOfLines={1} accessibilityLabel={`${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds so far`}>{clock(seconds)}</Txt>;
 }
 function SkyRow({ session }: { session: Session }) {
   const { state, act } = useDemo();
   const { open } = useSheet();
+  const { large } = useOutdoors();
   const { sets, ofSets } = sessionTotals(state);
   const finish = () => { if (sets === ofSets) act({ type: 'finish', now: Date.now() }); else open(sets ? 'Finish here?' : 'Leave this workout?', <EndSheet />); };
   return (
     <View style={s.sky}>
       <RoundButton icon="pause" label="Pause" color={c.day} onPress={() => act({ type: 'pause', now: Date.now() })} />
       <View style={s.fill}><Elapsed session={session} /></View>
-      <SignButton small tone="clear" label="Finish" onPress={finish} />
+      {large ? <RoundButton icon="flag" label="Finish" color={c.day} onPress={finish} /> : <SignButton small tone="clear" label="Finish" onPress={finish} />}
     </View>
   );
 }
 
-function SetWords({ session, workout, roomy }: { session: Session; workout: Workout; roomy: boolean }) {
+function SetName({ session, workout }: At) {
+  const over = !nextOpen(workout, session.done, session);
+  const { large } = useOutdoors();
+  return <><SkyRow session={session} /><Txt role="title" accessibilityRole="header" style={large ? null : s.column}>{over ? 'You’re at the top.' : exerciseOf(workout.items[session.item].exerciseId).name}</Txt></>;
+}
+/** The one-line cue. With room, the three steps unfold here beside the walker; otherwise they open over the page. */
+function SetCue({ session, workout, roomy, ink = c.ink }: At & { roomy?: boolean; ink?: string }) {
   const { open } = useSheet();
   const row = workout.items[session.item];
   const exercise = exerciseOf(row.exerciseId);
   const [steps, setSteps] = useState<string | null>(null);
   const shown = roomy && steps === row.uid;
-  const over = !nextOpen(workout, session.done, session);
+  if (!nextOpen(workout, session.done, session)) return <Txt color={ink} style={s.column}>Every set walked. Take in the view.</Txt>;
   const how = () => { if (roomy) setSteps(shown ? null : row.uid); else open(exercise.name, <StopSheet workoutId={workout.id} uid={row.uid} />); };
   return (
-    <>
-      <SkyRow session={session} />
-      <Press onPress={how} expanded={roomy ? shown : undefined} label={`${over ? 'Every set is done. ' : ''}${exercise.name}. ${exercise.cue} ${shown ? 'Hide the steps' : 'Show how to do it'}`} style={s.column}>
-        <Txt role="title">{over ? 'You’re at the top.' : exercise.name}</Txt>
-        {shown ? exercise.steps.map((step, i) => <View key={step} style={s.step}><Txt role="heading" color={c.clay}>{i + 1}</Txt><Txt role="note" style={s.fill}>{step}</Txt></View>) : <Txt>{over ? 'Every set walked. Take in the view.' : exercise.cue}</Txt>}
-        {over ? null : <View style={s.how}><Txt role="strong" style={s.link}>{shown ? 'Fewer words' : 'How to'}</Txt><Icon name={shown ? 'chevron-up' : 'chevron-down'} size={20} color={c.ink} /></View>}
-      </Press>
-    </>
+    <Press onPress={how} expanded={roomy ? !!shown : undefined} label={`${exercise.cue} ${shown ? 'Hide the steps' : 'Show how to do it'}`} style={ink === c.ink ? s.column : null}>
+      {shown ? exercise.steps.map((step, i) => <View key={step} style={s.step}><Txt role="heading" color={c.clay}>{i + 1}</Txt><Txt role="note" style={s.fill}>{step}</Txt></View>) : <Txt color={ink}>{exercise.cue}</Txt>}
+      <View style={s.how}><Txt role="strong" color={ink} style={s.link}>{shown ? 'Fewer words' : 'How to'}</Txt><Icon name={shown ? 'chevron-up' : 'chevron-down'} size={20} color={ink} /></View>
+    </Press>
   );
 }
 
-function SetPanel({ session, workout, stacked, wide }: { session: Session; workout: Workout; stacked?: boolean; wide?: boolean }) {
+function SetPanel({ session, workout, stacked, wide }: At & { stacked?: boolean; wide?: boolean }) {
   const { act } = useDemo();
   const { open } = useSheet();
   const row = workout.items[session.item];
@@ -251,7 +259,7 @@ function Stepper({ value, unit, name, none, stacked, onChange }: { value: number
   );
 }
 
-function LogSign({ session, workout }: { session: Session; workout: Workout }) {
+function LogSign({ session, workout }: At) {
   const { act } = useDemo();
   const logged = session.done[setKey(workout.items[session.item], session.set)];
   const next = nextOpen(workout, session.done, session);
@@ -262,7 +270,7 @@ function LogSign({ session, workout }: { session: Session; workout: Workout }) {
 
 /* ---------------- resting ---------------- */
 
-function RestWords({ session, workout }: { session: Session; workout: Workout }) {
+function RestWords({ session, workout }: At) {
   const { tall, fontScale } = useRoom();
   const now = useNow(true, 250);
   const left = restLeft(session, now);
@@ -280,7 +288,8 @@ function RestWords({ session, workout }: { session: Session; workout: Workout })
     </>
   );
 }
-function RestPanel({ session, workout }: { session: Session; workout: Workout }) {
+/** What is coming, with a step back to the set just done and a step on to the next. */
+function RestNext({ session, workout }: At) {
   const { act } = useDemo();
   const { compact } = useRoom();
   const row = workout.items[session.item];
@@ -288,15 +297,19 @@ function RestPanel({ session, workout }: { session: Session; workout: Workout })
   const set = row.sets[session.set];
   const lastAt = workout.items.flatMap((item, i) => item.sets.map((_, n) => ({ item: i, set: n, key: setKey(item, n) }))).find((at) => at.key === session.lastLogged);
   return (
-    <View style={s.rest}>
-      <View style={s.next}>
-        <RoundButton icon="chevron-left" label="Back to the set you just did" color={c.forest} ink={c.onForest} disabled={!lastAt} onPress={() => lastAt && act({ type: 'goto', item: lastAt.item, set: lastAt.set })} />
-        <View style={s.fill}><StopLine index={compact ? undefined : session.item} title={`Next: ${exercise.name}`} line={`Set ${session.set + 1} of ${row.sets.length}. ${repsText(exercise, set.reps)}, ${loadText(exercise, set.kg).replace('B', 'b')}`} /></View>
-      </View>
-      <View style={s.pair}>
-        <Press label="15 more seconds" onPress={() => act({ type: 'rest-more', seconds: 15 })}><View style={s.more}><Txt role="button" color={c.onForest}>+15 sec</Txt></View></Press>
-        <SignButton label="I’m ready" style={s.fill} onPress={() => act({ type: 'rest-end' })} />
-      </View>
+    <View style={s.next}>
+      <RoundButton icon="chevron-left" label="Back to the set you just did" color={c.forest} ink={c.onForest} disabled={!lastAt} onPress={() => lastAt && act({ type: 'goto', item: lastAt.item, set: lastAt.set })} />
+      <View style={s.fill}><Txt role={compact ? 'noteStrong' : 'strong'} color={c.onForest} center>Next: {exercise.name}</Txt><Txt role="note" color={c.onForestSoft} center>Set {session.set + 1} of {row.sets.length}. {repsText(exercise, set.reps)}, {loadText(exercise, set.kg).replace('B', 'b')}</Txt></View>
+      <RoundButton icon="chevron-right" label="On to the next set" color={c.forest} ink={c.onForest} onPress={() => act({ type: 'rest-end' })} />
+    </View>
+  );
+}
+function RestWays() {
+  const { act } = useDemo();
+  return (
+    <View style={s.pair}>
+      <Press label="15 more seconds" onPress={() => act({ type: 'rest-more', seconds: 15 })}><View style={s.more}><Txt role="button" color={c.onForest}>+15 sec</Txt></View></Press>
+      <SignButton label="I’m ready" style={s.ready} onPress={() => act({ type: 'rest-end' })} />
     </View>
   );
 }
@@ -317,15 +330,18 @@ function PausedWords({ session }: { session: Session }) {
     </View>
   );
 }
-function PausedPanel({ session, workout, compact }: { session: Session; workout: Workout; compact: boolean }) {
+function KeepGoing() {
+  const { act } = useDemo();
+  return <SignButton label="Keep going" onPress={() => act({ type: 'resume', now: Date.now() })} />;
+}
+function Help({ session, workout }: At) {
   const { state, act, go } = useDemo();
   const { open } = useSheet();
   const { sets } = sessionTotals(state);
   const name = exerciseOf(workout.items[session.item].exerciseId).name.toLowerCase();
   const ask = (text: string) => { act({ type: 'ask', text, from: 'workout' }); go('coach'); };
   return (
-    <View style={[s.paused, compact && s.pausedTight]}>
-      <SignButton label="Keep going" onPress={() => act({ type: 'resume', now: Date.now() })} />
+    <>
       <View style={s.post}>
         <View pointerEvents="none" style={s.pole} />
         <Arm label="I’m not feeling well" icon="heart" onPress={() => ask('I’m not feeling well')} />
@@ -335,7 +351,7 @@ function PausedPanel({ session, workout, compact }: { session: Session; workout:
       <Press label={sets ? 'Finish here. What you’ve done is kept' : 'Leave this workout'} onPress={() => open(sets ? 'Finish here?' : 'Leave this workout?', <EndSheet />)}>
         <View style={s.end}><Txt role="strong" color={c.onForest} style={s.link}>{sets ? 'Finish here' : 'Leave this workout'}</Txt><Txt role="note" color={c.onForestSoft} center>{sets ? 'What you’ve done is kept' : 'Nothing is logged yet'}</Txt></View>
       </Press>
-    </View>
+    </>
   );
 }
 /** One arm of the signpost, pointing left or right. */
@@ -353,24 +369,24 @@ function Arm({ label, icon, left, onPress }: { label: string; icon: IconName; le
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, grow: { flexGrow: 1 },
-  ground: { position: 'absolute', left: 0, right: 0, top: 0 }, land: { position: 'absolute', left: 0, bottom: '100%', marginBottom: -sp[56] }, panel: { backgroundColor: c.pine, paddingHorizontal: size.gutter, marginTop: -size.hair },
-  walker: { position: 'absolute', right: -sp[8], bottom: sp[32] }, sitting: { right: -sp[28] },
+  ground: { position: 'absolute', left: 0, right: 0, top: 0 }, land: { position: 'absolute', left: 0, bottom: '100%', marginBottom: -sp[56] }, panel: { backgroundColor: c.pine, paddingHorizontal: size.gutter, marginTop: -size.hair, gap: sp[10] }, panelMist: { paddingTop: sp[6] },
+  walker: { position: 'absolute', right: -sp[8], bottom: sp[48] }, sitting: { right: -sp[28] },
   words: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: size.gutter }, wordsLarge: { paddingHorizontal: size.gutter },
-  landLarge: { overflow: 'hidden' }, landIn: { position: 'absolute', left: 0, bottom: 0 }, groundLarge: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingBottom: sp[24], flexGrow: 1, marginTop: -size.hair },
-  footLarge: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingTop: sp[8], paddingBottom: sp[24], marginBottom: -sp[10] },
+  landLarge: { overflow: 'hidden', marginBottom: -sp[56] }, landIn: { position: 'absolute', left: 0, bottom: 0 }, groundLarge: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingBottom: sp[24], flexGrow: 1, marginTop: -size.hair, gap: sp[14] },
+  footLarge: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingTop: sp[8], paddingBottom: sp[14] },
   sky: { flexDirection: 'row', alignItems: 'center', gap: sp[12], minHeight: size.button },
-  column: { width: '56%' }, step: { flexDirection: 'row', gap: sp[8], marginTop: sp[6] }, how: { flexDirection: 'row', alignItems: 'center', gap: sp[4], minHeight: sp[32] }, link: { textDecorationLine: 'underline' },
-  set: { gap: sp[8], paddingBottom: sp[14] }, setHead: { flexDirection: 'row', alignItems: 'center', gap: sp[6] }, setName: { minWidth: sp[72] + sp[24] },
+  column: { width: size.words }, step: { flexDirection: 'row', gap: sp[8], marginTop: sp[6] }, how: { flexDirection: 'row', alignItems: 'center', gap: sp[4], minHeight: sp[32] }, link: { textDecorationLine: 'underline' },
+  set: { gap: sp[8], paddingBottom: sp[4] }, setHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp[6] }, setName: { minWidth: sp[72] + sp[24] },
   swap: { flexDirection: 'row', alignItems: 'center', gap: sp[8], minHeight: size.touch, paddingHorizontal: sp[12] },
   numbers: { flexDirection: 'row', gap: sp[10], alignItems: 'center' }, numbersWide: { flexDirection: 'column', alignItems: 'stretch', gap: sp[20] }, body: { flex: 1, minHeight: size.button, justifyContent: 'center' },
   stepTall: { flex: 1, alignItems: 'center', gap: sp[4] }, stepFlat: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: size.button },
   value: { flexDirection: 'row', alignItems: 'baseline', gap: sp[6], minHeight: size.button }, valueFlat: { alignItems: 'center', flexShrink: 1 }, none: { lineHeight: type.figure.lineHeight },
   stones: { flexDirection: 'row', gap: sp[8] }, stone: { alignItems: 'center', justifyContent: 'center' },
   logged: { flexDirection: 'row', alignItems: 'center', gap: sp[8], minHeight: size.button }, loggedTall: { minHeight: size.button + sp[56] },
-  rest: { gap: sp[14] }, next: { flexDirection: 'row', alignItems: 'center', gap: sp[12], minHeight: size.button }, pair: { flexDirection: 'row', alignItems: 'center', gap: sp[12] },
+  next: { flexDirection: 'row', alignItems: 'center', gap: sp[4], minHeight: size.button }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp[12] }, ready: { flexGrow: 1, flexShrink: 1 },
   more: { minHeight: size.button, justifyContent: 'center', paddingHorizontal: sp[12] }, 
-  pausedColumn: { paddingTop: sp[16] }, paused: { gap: sp[14], paddingTop: sp[12] }, pausedTight: { gap: sp[8], paddingTop: sp[4] },
-  post: { gap: sp[4] }, pole: { position: 'absolute', left: '50%', top: -sp[14], bottom: -sp[6], width: sp[12], marginLeft: -sp[6], borderRadius: size.crest, backgroundColor: c.bark },
+  pausedColumn: { paddingTop: sp[16] },
+  post: { gap: sp[4] }, pole: { position: 'absolute', left: size.half, top: -sp[14], bottom: -sp[6], width: sp[12], marginLeft: -sp[6], borderRadius: size.crest, backgroundColor: c.bark },
   armRight: { alignSelf: 'flex-end' }, armLeft: { alignSelf: 'flex-start' }, arm: { minHeight: size.touch + sp[4], flexDirection: 'row', alignItems: 'center', gap: sp[10], paddingLeft: sp[20], paddingRight: sp[40] }, armIn: { paddingLeft: sp[40], paddingRight: sp[20] },
   end: { minHeight: size.touch, alignItems: 'center', justifyContent: 'center' },
 });

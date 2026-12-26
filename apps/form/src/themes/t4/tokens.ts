@@ -26,7 +26,7 @@ export type Role = keyof typeof type;
 export const growth: Partial<Record<Role, number>> = { hero: 1.4, title: 1.5, heading: 1.65, figure: 1.3, number: 1.45, tab: 1.15 };
 
 export const sp = { 2: 2, 4: 4, 6: 6, 8: 8, 10: 10, 12: 12, 14: 14, 16: 16, 18: 18, 20: 20, 24: 24, 28: 28, 32: 32, 40: 40, 48: 48, 56: 56, 64: 64, 72: 72 } as const;
-export const size = { gutter: 20, touch: 48, button: 60, tabBar: 78, round: 999, hair: 1, line: 2, topTall: 58, topShort: 12, bottomTall: 28, bottomShort: 8, sheetMax: '90%', crest: 22, dim: 0.45, sun: 38, scene: 300, restClock: 92 } as const;
+export const size = { gutter: 20, touch: 48, button: 60, tabBar: 78, round: 999, hair: 1, line: 2, topTall: 58, topShort: 12, bottomTall: 28, bottomShort: 8, sheetMax: '90%', crest: 22, dim: 0.45, sun: 38, scene: 300, restClock: 92, words: '56%', half: '50%', said: '86%' } as const;
 
 /** T4 moves like weather and walking: slow, level, no bounce. Things come up over the ridge, or draw themselves along a trail. */
 export const motion = { rise: 620, drift: 900, trail: 1100, stagger: 90, travel: 40, step: 260, curve: [0.16, 0.84, 0.3, 1] } as const;

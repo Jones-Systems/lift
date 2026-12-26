@@ -142,17 +142,17 @@ function Portrait({ dim, waves }: { dim: number; waves?: boolean }) {
     wave.value = withDelay(350, withRepeat(withSequence(withTiming(1, { duration: 210 }), withTiming(-0.4, { duration: 210 })), 3, false, () => { wave.value = withSpring(0, motion.lay); }));
     return () => cancelAnimation(wave);
   }, [waves, reduceMotion, wave]);
-  const waving = useAnimatedStyle(() => ({ transform: [{ translateY: dim * 0.4 }, { rotate: `${8 + wave.value * 17}deg` }, { translateY: -dim * 0.4 }] }), [dim]);
+  const waving = useAnimatedStyle(() => ({ transform: [{ translateY: dim * 0.25 }, { rotate: `${8 + wave.value * 17}deg` }, { translateY: -dim * 0.25 }] }), [dim]);
   return (
     <View aria-hidden style={{ width: dim, height: dim }}>
       <Svg width={dim} height={dim} viewBox="0 0 100 100" style={StyleSheet.absoluteFill}>
         <Path d={pebblePath(100, 100, 3, 0.06, 8)} fill={c.bluePale} />
-        {waves ? <Path d="M66 100 C70 88 80 84 90 86 L98 74 L100 100 Z" fill={c.leafDeep} /> : null}
+        {waves ? <Path d="M72 84 Q82 92 90.5 87" stroke={c.leafDeep} strokeWidth={17} strokeLinecap="round" fill="none" /> : null}
       </Svg>
       {waves ? (
         <Reanimated.View style={[{ position: 'absolute', left: dim * 0.72, top: dim * 0.36, width: dim * 0.36, height: dim * 0.5 }, waving]}>
-          <Svg width={dim * 0.36} height={dim * 0.5} viewBox="0 0 36 50">
-            <Path d="M10 50 L13 26 L24 26 L27 50 Z" fill={c.leafDeep} />
+          <Svg width={dim * 0.36} height={dim * 0.5} viewBox="0 0 36 50" style={s.spill}>
+            <Path d="M10 50 L12 26 C16 24 21 24 25 26 L27 50 A8.5 8.5 0 0 1 10 50 Z" fill={c.leafDeep} />
             <Path d="M13 28 C9 22 8 18 5 15 C3 12 6 10 9 13 L12 16 L11 5 C11 2 15 2 15 5 L16 12 L17 3 C18 0 21 1 21 4 L21 13 L24 6 C25 3 29 4 28 7 L25 20 C25 24 25 26 24 28 Z" fill={c.skin} />
           </Svg>
         </Reanimated.View>
@@ -177,6 +177,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   talk: { paddingHorizontal: size.gutter, paddingTop: sp[8], paddingBottom: sp[16], gap: sp[14], flexGrow: 1 },
   welcome: { flexGrow: 1, minHeight: sp[72] * 4 },
+  spill: { overflow: 'visible' },
   bubble: { zIndex: 1, marginRight: sp[24] },
   bubblePaper: { paddingHorizontal: sp[24], paddingVertical: sp[20] },
   big: { alignSelf: 'center', marginTop: -sp[14], marginBottom: -sp[24] },

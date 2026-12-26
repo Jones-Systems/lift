@@ -7,7 +7,7 @@ import { useDemo, useRoom } from '../t3t4-core/app';
 import { smooth } from '../t3t4-core/draw';
 import { DAYS, exerciseOf, isSaved, itemSummary, plural, TODAY, todayWorkout, totalSets, weekdayOf, type State, type Workout } from '../t3t4-core/model';
 import { Bloom, flowerOf } from './flowers';
-import { Button, Lay, Paper, pebblePath, Press, Txt } from './kit';
+import { Button, Lay, pebblePath, Press, Txt } from './kit';
 import { Page, useSheet } from './stage';
 import { c, gouache, size, sp } from './tokens';
 import { FittedFigure, REST_CLIPS } from './WorkoutFigure';
@@ -82,7 +82,7 @@ function Bunch({ workout, vase }: { workout: Workout; vase: boolean }) {
         return (
           <View key={row.uid} onLayout={place(row.uid)} style={large ? null : s.grow}>
             <Press tip={1.2} label={`${exercise.name}. ${sum.sets}, ${sum.reps}, ${sum.load}. See how to do it`} style={s.fill} onPress={() => open(exercise.name, <HowTo workoutId={workout.id} index={i} />)}>
-              <Lay order={i} turn={8} from={sp[18]} style={[s.row, { paddingLeft: lean }]}>
+              <Lay order={i} turn={4.5} from={sp[18]} style={[s.row, { paddingLeft: lean }]}>
                 <Bloom index={flowerOf(row.exerciseId)} size={dim} sets={row.sets.map(() => false)} outlined />
                 <View style={[s.fill, { marginLeft: (LEAN[1] - lean) * 0.5 }]}>
                   <Txt role={compact ? 'strong' : 'heading'} style={compact ? undefined : s.name}>{exercise.name}</Txt>

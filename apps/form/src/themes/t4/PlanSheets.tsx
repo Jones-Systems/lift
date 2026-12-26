@@ -84,7 +84,7 @@ export function EditSheet({ workoutId }: { workoutId: string }) {
         );
         return (
           <View key={row.uid} style={[s.editRow, big && s.editTall]}>
-            <View style={[s.name, big && s.nameTall]}><Landmark index={i} size={48} /><View style={s.fill}><Txt role="strong">{exercise.name}</Txt><Txt role="note" color={c.soft}>{words.sets}</Txt></View></View>
+            <View style={[s.name, !big && s.fill]}><Landmark index={i} size={48} /><View style={s.fill}><Txt role="strong">{exercise.name}</Txt><Txt role="note" color={c.soft}>{words.sets}</Txt></View></View>
             <View style={s.moves}>
               <RoundButton icon="chevron-up" label={`Move ${exercise.name} earlier`} disabled={i === 0} onPress={() => act({ type: 'move-item', workoutId, uid: row.uid, direction: -1 })} />
               <RoundButton icon="chevron-down" label={`Move ${exercise.name} later`} disabled={i === workout.items.length - 1} onPress={() => act({ type: 'move-item', workoutId, uid: row.uid, direction: 1 })} />
@@ -104,6 +104,6 @@ const s = StyleSheet.create({
   option: { width: sp[72] * 2 + sp[18], alignItems: 'center', paddingTop: sp[14], paddingBottom: sp[14], paddingHorizontal: sp[10] }, optionTall: { width: sp[72] * 3 },
   blaze: { width: sp[40], height: sp[6], borderRadius: size.round, marginTop: sp[6], backgroundColor: c.clear }, blazeOn: { backgroundColor: c.clay },
   areas: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -sp[12] }, addRow: { flexDirection: 'row', alignItems: 'center', gap: sp[12], minHeight: size.button },
-  editRow: { flexDirection: 'row', alignItems: 'center', gap: sp[8] }, editTall: { flexDirection: 'column', alignItems: 'stretch' }, name: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: sp[12] }, nameTall: { flex: 0 }, moves: { flexDirection: 'row', gap: sp[6] },
+  editRow: { flexDirection: 'row', alignItems: 'center', gap: sp[8] }, editTall: { flexDirection: 'column', alignItems: 'stretch' }, name: { flexDirection: 'row', alignItems: 'center', gap: sp[12] }, moves: { flexDirection: 'row', gap: sp[6] },
   ask: { paddingHorizontal: sp[18], paddingTop: sp[24], paddingBottom: sp[16], gap: sp[10] }, actions: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[10] },
 });

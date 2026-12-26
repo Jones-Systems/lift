@@ -75,8 +75,8 @@ export function RestView({ session }: { session: Session }) {
               <FittedFigure exercise={nextExercise} state="still" width={sp[72]} height={compact ? sp[48] : sp[64]} mat={nextPaint.petal} />
               <View style={s.fill}>
                 {compact ? null : <Txt role="note" color={nextPaint.ink}>{session.item === from ? 'Same again' : 'Next flower'}, set {session.set + 1} of {next.sets.length}</Txt>}
-                <Txt role="strong">{compact ? `Next: ${nextExercise.name}` : nextExercise.name}</Txt>
-                <Txt role="note">{repsText(nextExercise, nextSet.reps)}, {loadText(nextExercise, nextSet.kg).replace('Bodyweight', 'bodyweight')}</Txt>
+                <Txt role="strong">{nextExercise.name}</Txt>
+                <Txt role="note">{compact ? 'Next: ' : ''}{repsText(nextExercise, nextSet.reps)}, {loadText(nextExercise, nextSet.kg).replace('Bodyweight', 'bodyweight')}</Txt>
               </View>
             </Paper>
           </Press>

@@ -44,7 +44,7 @@ export function TodayAhead() {
 const s = StyleSheet.create({
   section: { marginTop: -sp[20], marginBottom: -sp[48], paddingTop: sp[40], paddingBottom: sp[56], paddingHorizontal: size.gutter },
   title: { paddingBottom: sp[12] },
-  post: { gap: sp[12], paddingBottom: sp[24], paddingTop: sp[10] }, pole: { position: 'absolute', left: '46%', top: 0, bottom: 0, width: sp[14], backgroundColor: c.boot, borderTopLeftRadius: sp[6], borderTopRightRadius: sp[6] },
+  post: { gap: sp[12], paddingBottom: sp[24], paddingTop: sp[10] }, pole: { position: 'absolute', left: size.scene / 2, top: 0, bottom: 0, width: sp[14], backgroundColor: c.boot, borderTopLeftRadius: sp[6], borderTopRightRadius: sp[6] },
   plank: { minHeight: size.button, justifyContent: 'center', paddingVertical: sp[10] }, plankRight: { marginRight: sp[24] }, plankLeft: { marginLeft: sp[24] },
   textRight: { paddingLeft: sp[20], paddingRight: sp[40] }, textLeft: { paddingLeft: sp[40], paddingRight: sp[20] },
   all: { alignSelf: 'flex-start' },

@@ -2,7 +2,7 @@
 // sign. Once today's workout is saved it says so and shows the next one.
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
 import { useDemo } from '../t3t4-core/app';
 import type { P } from '../t3t4-core/draw';
 import { exerciseOf, grouped, isSaved, itemSummary, plural, TODAY, todayWorkout, totalSets, weekdayOf, workoutOn, DAYS, type PlanItem, type Workout } from '../t3t4-core/model';
@@ -27,7 +27,7 @@ export function WorkoutTrailhead() {
   return (
     <View testID="t4-workout" style={s.fill}>
       <StatusBand color={c.lakePale} />
-      <View pointerEvents="none" style={s.scene}><Scene width={out.width} height={out.body} seed={9} sun={0.82} mood="day" /></View>
+      <View pointerEvents="none" style={s.scene}><Scene width={out.width} height={out.body} seed={9} sun={0.82} mood="day" pines={false} /></View>
       <ScrollView style={s.fill} contentContainerStyle={[s.page, out.compact && s.pageTight]} showsVerticalScrollIndicator={false}>
         {walk ? (
           <Press onPress={() => go('history', walk.id)} label={`Today’s workout is done. ${walk.sets} sets, ${walk.minutes} minutes. See it in your history`} style={s.saved}>
@@ -65,7 +65,8 @@ function Board({ workout, above, compact, onEdit }: { workout: Workout; above: s
           <Svg width={box.w} height={box.h} style={s.over}>
             <Path d={art.posts} stroke={c.bark} strokeWidth={14} strokeLinecap="round" />
             <Path d={art.paper} fill={c.day} />
-            {art.rings.map((d, i) => <Path key={i} d={d} stroke={c.sage} strokeWidth={1.6} fill="none" opacity={0.7} />)}
+            <Defs><ClipPath id="wkmap"><Path d={art.paper} /></ClipPath></Defs>
+            <G clipPath="url(#wkmap)">{art.rings.map((d, i) => <Path key={i} d={d} stroke={c.sage} strokeWidth={1.6} fill="none" opacity={0.7} />)}</G>
             <Path d={art.plank} fill={c.bark} /><Path d={art.grain} stroke={c.ochreDeep} strokeWidth={1.6} strokeLinecap="round" fill="none" opacity={0.35} />
             <Path d={art.roof} fill={c.pine} /><Path d={art.tiles} stroke={c.fern} strokeWidth={2.4} strokeLinecap="round" fill="none" />
           </Svg>

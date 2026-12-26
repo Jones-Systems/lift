@@ -19,11 +19,11 @@ export function Today() {
   const [chosen, setChosen] = useState(TODAY_ID);
   const saved = isSaved(state);
   const live = !!state.session && state.session.phase !== 'finished';
-  const sky = fontScale > 1.4 ? 220 : compact ? 118 : 196;
+  const sky = fontScale > 1.4 ? 220 : compact ? (live ? 106 : 118) : 196;
   return (
     <Page id="today" color={c.day} flush skyTop={saved ? c.clayPale : c.dawn} sky={<Scene width={width} height={sky / 0.84} seed={3} mood={saved ? 'dusk' : 'dawn'} sun={saved ? 0.9 : 0.8} />}>
       <View style={[s.greeting, { minHeight: sky }]}>
-        <Txt role="hero" accessibilityRole="header">{saved ? 'Lovely work, Alex.' : live ? 'On your way, Alex.' : 'Hello, Alex.'}</Txt>
+        <Txt role="hero" accessibilityRole="header">{saved ? 'Lovely work, Alex.' : live ? 'On your way.' : 'Hello, Alex.'}</Txt>
         <Txt role="noteStrong">{`${weekdayOf(TODAY)}, ${monthOf(TODAY)} ${dateOf(TODAY)}`}</Txt>
       </View>
       <TodayWeek chosen={chosen} onChoose={(day) => setChosen(day.id)} />

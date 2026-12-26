@@ -44,7 +44,7 @@ export function ProgressChart({ strips, color, extraColor, selected, onSelect, s
         <View style={[s.slot, { height: tall + HEADROOM, marginTop: -HEADROOM }]}>
           {one.planned ? <><Txt role="tab" color={c.soft}>{grouped(one.planned)}</Txt><CutLine width={stripWidth(col, i)} height={(one.planned / most) * room} seed={i} /></> : null}
           {one.treat && !one.value ? <View style={s.treat}><Fruit entry={one.treat} size={TREAT} /></View> : null}
-          {one.value > 0 ? <PaperStrip index={i} width={stripWidth(col, i)} tall={tall} height={Math.max(6, (one.value / most) * room)} base={one.extra ? Math.max(0, ((one.value - one.extra) / most) * room) : null}
+          {one.value > 0 ? <PaperStrip index={i} wait={i * (wide ? 45 : 20)} width={stripWidth(col, i)} tall={tall} height={Math.max(6, (one.value / most) * room)} base={one.extra ? Math.max(0, ((one.value - one.extra) / most) * room) : null}
             color={color} extraColor={extraColor} on={i === selected} label={one.shown} show={wide || i === selected || one.current || one.value === most} best={one.value === most && done > 2} /> : null}
         </View>
         <View style={s.under}>
@@ -60,7 +60,7 @@ export function ProgressChart({ strips, color, extraColor, selected, onSelect, s
   return (
     <View style={s.chart}>
       <View pointerEvents="none" style={[s.table, { top: tall - 6 }]}><Svg width={screen} height={TABLE}><Path d={cloth} fill={c.cream} /><Path d={cloth} fill="none" stroke={c.scrap} strokeWidth={2} /></Svg></View>
-      {wide ? <View accessibilityLabel={summary} style={s.columns}>{columns}</View> : (
+      {wide ? <View role="group" accessibilityLabel={summary} style={s.columns}>{columns}</View> : (
         <GestureDetector gesture={drag}>
           <View accessible accessibilityRole="adjustable" accessibilityLabel={summary} accessibilityValue={{ text: strips[selected]?.spoken }} aria-valuetext={strips[selected]?.spoken} tabIndex={0}
             accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(event) => step(event.nativeEvent.actionName === 'increment' ? 1 : -1)}
@@ -100,14 +100,14 @@ function brushPath(w: number, tall: number, seed: number) {
   const at = () => w * (0.3 + next() * 0.3);
   return `M${w * 0.08} 18 L${at()} 16 C${at()} ${tall * 0.12} ${at()} ${tall * 0.2} ${at()} ${tall * 0.32} S${at()} ${tall * 0.55} ${at()} ${tall * 0.7} L${at()} ${tall} L${w * 0.05} ${tall} Z`;
 }
-type PaperStripProps = { index: number; width: number; tall: number; height: number; base: number | null; color: Paint; extraColor: Paint; on: boolean; label: string; show: boolean; best: boolean };
-function PaperStrip({ index, width, tall, height, base, color, extraColor, on, label, show, best }: PaperStripProps) {
+type PaperStripProps = { index: number; wait: number; width: number; tall: number; height: number; base: number | null; color: Paint; extraColor: Paint; on: boolean; label: string; show: boolean; best: boolean };
+function PaperStrip({ index, wait, width, tall, height, base, color, extraColor, on, label, show, best }: PaperStripProps) {
   const { reduceMotion } = useDemo();
   const up = useSharedValue(reduceMotion ? height : 0);
   const low = useSharedValue(reduceMotion ? base ?? 0 : 0);
   const pick = useSharedValue(on ? 1 : 0);
-  useEffect(() => { up.value = reduceMotion ? height : withDelay(index * 45, withSpring(height, motion.lay)); }, [height, index, reduceMotion, up]);
-  useEffect(() => { low.value = reduceMotion ? base ?? 0 : withDelay(index * 45 + 70, withSpring(base ?? 0, motion.lay)); }, [base, index, reduceMotion, low]);
+  useEffect(() => { up.value = reduceMotion ? height : withDelay(wait, withSpring(height, motion.lay)); }, [height, wait, reduceMotion, up]);
+  useEffect(() => { low.value = reduceMotion ? base ?? 0 : withDelay(wait + 70, withSpring(base ?? 0, motion.lay)); }, [base, wait, reduceMotion, low]);
   useEffect(() => { pick.value = reduceMotion ? (on ? 1 : 0) : withTiming(on ? 1 : 0, { duration: 160 }); }, [on, pick, reduceMotion]);
   const shade = (paint: Paint) => (on ? paint.strong : paint.soft);
   const lean = index % 2 ? 1.1 : -1;

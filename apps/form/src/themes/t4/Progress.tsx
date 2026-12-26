@@ -48,7 +48,8 @@ export function Progress() {
   const entries = state.history.filter((entry) => entry.ms >= from && entry.ms < to);
   const planned = ridge[chosen].planned;
   const unit = weight ? 'kg' : 'minutes';
-  const what = weight && area !== 'all' ? `${AREA_LABEL[area].toLowerCase()} weight` : 'weight';
+  // Core work is bodyweight here, so it has no kilograms to filter by.
+  const lifted = AREAS.filter((one) => state.history.some((entry) => entry.byArea[one] > 0));
   const did = [point.workouts ? plural(point.workouts, 'workout') : '', point.snacks ? plural(point.snacks, 'exercise snack') : ''].filter(Boolean).join(' and ');
   const story = did ? `${did}, ${plural(point.minutes, 'minute')}${point.kg ? `, ${grouped(point.kg)} kg${area !== 'all' && weight ? ` for ${AREA_LABEL[area].toLowerCase()}` : ''}` : ''}.`
     : planned ? `${workoutOn(state, DAYS[chosen].id)?.title} is planned${point.current ? ' for today' : ''}: ${grouped(planned)} ${unit}.` : point.future ? 'A rest day, still ahead.' : 'A quiet stretch. Valleys are part of the range.';
@@ -64,11 +65,11 @@ export function Progress() {
     )}>
       <View style={s.top}>
         <View accessibilityRole="tablist" style={s.choices}>{RANGES.map((one) => <Choice key={one.id} label={one.label} selected={one.id === range} onPress={() => { setRange(one.id); setPicked(null); }} />)}</View>
-        <SignButton small tone="clear" label="History" onPress={() => go('history')} />
+        <SignButton small tone="clear" label="History" onPress={() => go('history')} style={fontScale > 1.4 && s.log} />
       </View>
       <View accessible accessibilityRole="header" accessibilityLabel={`${grouped(weight ? totals.kg : totals.minutes)} ${unit} ${SPAN[range]}`} style={s.total}>
         <Txt role="figure">{grouped(weight ? totals.kg : totals.minutes)}<Txt role="title">{weight ? ' kg' : ' min'}</Txt></Txt>
-        <Txt>{weight ? `${what === 'weight' ? 'lifted' : `of ${what}`} ${SPAN[range]}` : `on your feet ${SPAN[range]}`}</Txt>
+        <Txt>{weight ? `${area === 'all' ? 'lifted' : `for ${AREA_LABEL[area].toLowerCase()}`} ${SPAN[range]}` : `on the move ${SPAN[range]}`}</Txt>
       </View>
       <View accessibilityRole="tablist" style={[s.choices, s.metric]}><Choice label="Weight" selected={weight} onPress={() => setMetric('kg')} /><Choice label="Minutes" selected={!weight} onPress={() => setMetric('minutes')} /></View>
       <View>
@@ -82,11 +83,12 @@ export function Progress() {
           <Txt role="heading" color={c.onForest}>{point.long}</Txt>
           <Txt color={c.onForestSoft}>{story}</Txt>
           {ridge[chosen].value === best && ridge.filter((p) => p.value > 0).length > 1 ? <Txt role="noteStrong" color={c.sun}>{`Your highest peak ${SPAN[range]}`}</Txt> : null}
-          {entries.length ? <SignButton small label={range === 'week' && entries.length === 1 ? 'Open this entry' : 'See these entries'} onPress={() => go('history', (entries.find((entry) => entry.kind === 'workout') ?? entries[0]).id)} style={s.open} /> : null}
+          {entries.length ? <SignButton small label={range === 'week' && entries.length === 1 ? 'Open this entry' : 'See these entries'} onPress={() => go('history', (entries.find((entry) => entry.kind === 'workout') ?? entries[0]).id)} style={s.open} />
+            : point.current && planned ? <SignButton small label="See today’s workout" hint="Shows what is in it. Nothing starts yet." onPress={() => go('workout')} style={s.open} /> : null}
         </View>
         {weight ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={s.areas} contentContainerStyle={s.areasRow}>
-            {(['all', ...AREAS] as AreaFilter[]).map((id) => <Choice key={id} label={id === 'all' ? 'All weight' : AREA_LABEL[id]} selected={id === area} onPress={() => setArea(id)} ink={c.onForest} blaze={c.ochre} />)}
+            {(['all', ...lifted] as AreaFilter[]).map((id) => <Choice key={id} label={id === 'all' ? 'All weight' : AREA_LABEL[id]} selected={id === area} onPress={() => setArea(id)} ink={c.onForest} blaze={c.ochre} />)}
           </ScrollView>
         ) : (
           <View style={s.legend}><View style={s.key}><View style={[s.dot, s.dotWork]} /><Txt role="note" color={c.onForest}>Workouts</Txt></View><View style={s.key}><View style={[s.dot, s.dotSnack]} /><Txt role="note" color={c.onForest}>Exercise snacks</Txt></View></View>
@@ -98,8 +100,8 @@ export function Progress() {
 }
 
 const s = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', paddingLeft: sp[8], paddingRight: size.gutter, paddingTop: sp[4] }, choices: { flexDirection: 'row', flexWrap: 'wrap' },
-  total: { paddingHorizontal: size.gutter, paddingTop: sp[6] }, metric: { paddingLeft: sp[8], zIndex: 1 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', paddingLeft: sp[8], paddingRight: size.gutter, paddingTop: sp[4] }, choices: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1 },
+  total: { paddingHorizontal: size.gutter, paddingTop: sp[6] }, log: { marginLeft: sp[12] }, metric: { paddingLeft: sp[8], zIndex: 1 },
   earth: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: c.forest },
   ground: { backgroundColor: c.forest, paddingBottom: sp[40], gap: sp[10] }, story: { paddingHorizontal: size.gutter, paddingTop: sp[6], gap: sp[2] }, open: { alignSelf: 'flex-start', paddingTop: sp[8] },
   areas: { flexGrow: 0 }, areasRow: { paddingHorizontal: sp[8] },

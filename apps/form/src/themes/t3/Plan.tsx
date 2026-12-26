@@ -81,17 +81,18 @@ function DayWorkout({ day, workout }: { day: Day; workout: Workout }) {
 
 function RestDay({ day, onNext }: { day: Day; onNext: (id: string) => void }) {
   const { state } = useDemo();
-  const { compact, width } = useRoom();
+  const { compact, width, fontScale } = useRoom();
+  const big = fontScale > 1.4;
   const next = DAYS.find((one) => one.ms > Math.max(day.ms, TODAY - 1) && workoutOn(state, one.id));
   const art = compact ? 200 : 240;
   return (
     <View style={s.rest}>
       <Lay turn={-3} style={s.cloth}><Paper color={c.bluePale} seed={17} r={44} wander={7} style={s.fill} /></Lay>
       <Lay turn={5} style={s.cup}><TodayTea width={art} height={art * 1.25} /></Lay>
-      <View style={[s.restWords, { minHeight: art * 1.3 }]}>
+      <View style={[s.restWords, big ? { paddingBottom: art * 1.15 } : { minHeight: art * 1.3 }]}>
         <Txt role="aside" color={c.soft}>{dayLine(day)}</Txt>
         <Txt role="hero" accessibilityRole="header">{day.past ? 'You rested' : 'Rest and grow'}</Txt>
-        <Txt role="body" style={{ maxWidth: width * 0.42 }}>{day.past ? 'Resting is part of getting stronger.' : 'Put the kettle on. A stretch is lovely, and so is nothing at all.'}</Txt>
+        <Txt role="body" style={big ? undefined : { maxWidth: width * 0.42 }}>{day.past ? 'Resting is part of getting stronger.' : 'Put the kettle on. A stretch is lovely, and so is nothing at all.'}</Txt>
       </View>
       {next ? <Button label={`See ${next.id === TODAY_ID ? 'today' : next.weekday}’s workout`} tone="paper" onPress={() => onNext(next.id)} /> : null}
     </View>

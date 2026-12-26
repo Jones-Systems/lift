@@ -4,16 +4,21 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Reanimated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
-import { useDemo } from '../t3t4-core/app';
+import { useDemo, useRoom } from '../t3t4-core/app';
 import { rng } from '../t3t4-core/draw';
-import { restLeft, type Session, type Workout } from '../t3t4-core/model';
+import { nextOpen, restLeft, type Session, type Workout } from '../t3t4-core/model';
 import { breeze, pinePath, ridgePath } from './kit';
 import { LANDMARKS } from './land';
 import { c, size } from './tokens';
 
 export type Weather = 'walk' | 'rest' | 'mist';
-/** How far along the walk (item, set) is, counted in exercises: 1.5 is halfway through the second. */
-export const walkedTo = (workout: Workout, item: number, set: number): number => item + (set / Math.max(1, workout.items[item]?.sets.length ?? 1)) * 0.9;
+/** Screen widths from one place to the next. */
+const PITCH = 1.5;
+/** How far along the walk the session is, counted in places. The first set stands beside the place; later ones leave it behind, clear of the walker and, on a small phone, of the words. */
+function walkedTo(session: Session, workout: Workout, compact: boolean): number {
+  if (!nextOpen(workout, session.done, session)) return workout.items.length;
+  return session.item + (session.set === 0 ? 0 : (compact ? 1.14 : 0.66 + Math.min(2, session.set - 1) * 0.14) / PITCH);
+}
 
 /* ---------------- the day ---------------- */
 
@@ -21,7 +26,8 @@ export type DayDrivers = { /** Exercises walked. */ walk: SharedValue<number>; /
 /** Moves the land and the sun. Everything in the sky follows these three numbers. */
 export function useDay(session: Session, workout: Workout): DayDrivers {
   const { reduceMotion } = useDemo();
-  const target = walkedTo(workout, session.item, session.set);
+  const { compact } = useRoom();
+  const target = walkedTo(session, workout, compact);
   const live = session.phase === 'resting';
   const walk = useSharedValue(target);
   const rest = useSharedValue(0);
@@ -86,17 +92,17 @@ function Veil({ id, width, height, high, low }: { id: string; width: number; hei
 
 /** How tall the land is drawn, and how much of it is grass in front of the walker. */
 export const LAND = 300;
-const FLOOR = 38;
+const FLOOR = 52;
 /** `stops` places in a row; `reach` scales them so they stay below the words. */
 export function Land({ width, day, stops, reach, weather, children }: { width: number; day: DayDrivers; stops: number; reach: number; weather: Weather; children?: ReactNode }) {
   const { walk, count } = day;
   const far = useAnimatedStyle(() => ({ transform: [{ translateX: -(walk.value / count) * width * 0.5 }] }), [count, width]);
   const mid = useAnimatedStyle(() => ({ transform: [{ translateX: -(walk.value / count) * width * 1.3 }] }), [count, width]);
-  const near = useAnimatedStyle(() => ({ transform: [{ translateX: -walk.value * width }] }), [width]);
+  const near = useAnimatedStyle(() => ({ transform: [{ translateX: -walk.value * width * PITCH }] }), [width]);
   return (
     <View pointerEvents="none" style={{ width, height: LAND }}>
-      <Reanimated.View style={[s.layer, far]}><Svg width={width * 1.5} height={LAND}><Path d={ridgePath(5, width * 1.5, 96, 200, 5, 0.55)} fill={c.sage} transform={`translate(0 ${LAND - 176})`} opacity={0.8} /></Svg></Reanimated.View>
-      <Reanimated.View style={[s.layer, mid]}><Svg width={width * 2.3} height={LAND}><Path d={ridgePath(12, width * 2.3, 62, 200, 7, 0.9)} fill={c.sage} transform={`translate(0 ${LAND - 122})`} /></Svg></Reanimated.View>
+      <Reanimated.View style={[s.layer, far]}><Svg width={width * 1.5} height={LAND}><Path d={ridgePath(5, width * 1.5, 96, 200, 5, 0.55)} fill={c.sage} transform={`translate(0 ${LAND - 190})`} opacity={0.8} /></Svg></Reanimated.View>
+      <Reanimated.View style={[s.layer, mid]}><Svg width={width * 2.3} height={LAND}><Path d={ridgePath(12, width * 2.3, 62, 200, 7, 0.9)} fill={c.sage} transform={`translate(0 ${LAND - 136})`} /></Svg></Reanimated.View>
       <Water width={width} moving={weather !== 'walk'} />
       <Reanimated.View style={[s.layer, near]}>
         {Array.from({ length: stops + 1 }, (_, i) => <Place key={i} index={i} last={i === stops} width={width} reach={reach} />)}
@@ -111,16 +117,17 @@ function rolling(width: number, y: number, amp: number): string {
   return `M-1 ${y} C${q * 0.5} ${y - amp} ${q * 1.5} ${y - amp} ${q * 2} ${y} C${q * 2.5} ${y + amp} ${q * 3.5} ${y + amp} ${width + 1} ${y} L${width + 1} ${LAND} L-1 ${LAND} Z`;
 }
 function Place({ index, last, width, reach }: { index: number; last: boolean; width: number; reach: number }) {
-  const small = useMemo(() => { const next = rng(index * 17 + 5); return Array.from({ length: 4 }, (_, i) => ({ x: (0.1 + i * 0.24 + next() * 0.1) * width, h: 20 + next() * 22, up: next() > 0.45 })); }, [index, width]);
+  const wide = width * PITCH;
+  const small = useMemo(() => { const next = rng(index * 17 + 5); return Array.from({ length: 5 }, (_, i) => ({ x: (0.06 + i * 0.2 + next() * 0.08) * wide, h: 20 + next() * 22 })); }, [index, wide]);
   const line = LAND - FLOOR - 16;
   return (
-    <View style={{ position: 'absolute', left: index * width, top: 0, width, height: LAND }}>
-      <Svg width={width} height={LAND} style={s.over}>
-        <Path d={rolling(width, line, 7)} fill={c.moss} />
+    <View style={{ position: 'absolute', left: index * wide, top: 0, width: wide, height: LAND }}>
+      <Svg width={wide} height={LAND} style={s.over}>
+        <Path d={rolling(wide, line, 7)} fill={c.moss} />
         {small.map((tree, i) => <Path key={i} d={pinePath(tree.x, line + 4, tree.h * Math.min(1, reach + 0.25))} fill={c.fern} opacity={0.75} />)}
         <G transform={`translate(${width * 0.9} ${line + 6}) scale(${reach})`}>{last ? <Summit /> : <Scenery kind={index % LANDMARKS.length} />}</G>
-        <Path d={`M-1 ${LAND - FLOOR + 6} Q${width / 2} ${LAND - FLOOR - 4} ${width + 1} ${LAND - FLOOR + 6} L${width + 1} ${LAND} L-1 ${LAND} Z`} fill={c.fern} opacity={0.5} />
-        {small.map((tuft, i) => <Path key={`g${i}`} d={`M${tuft.x + 30} ${LAND - 10} l-4 -9 M${tuft.x + 32} ${LAND - 10} l0 -12 M${tuft.x + 34} ${LAND - 10} l5 -8`} stroke={c.forest} strokeWidth={1.8} strokeLinecap="round" opacity={0.6} />)}
+        <Path d={`M-1 ${LAND - FLOOR + 6} Q${wide / 2} ${LAND - FLOOR - 4} ${wide + 1} ${LAND - FLOOR + 6} L${wide + 1} ${LAND} L-1 ${LAND} Z`} fill={c.fern} opacity={0.5} />
+        {small.map((tuft, i) => <Path key={`g${i}`} d={`M${tuft.x + 30} ${LAND - 26} l-4 -9 M${tuft.x + 32} ${LAND - 26} l0 -12 M${tuft.x + 34} ${LAND - 26} l5 -8`} stroke={c.forest} strokeWidth={1.8} strokeLinecap="round" opacity={0.6} />)}
       </Svg>
     </View>
   );
@@ -128,11 +135,11 @@ function Place({ index, last, width, reach }: { index: number; last: boolean; wi
 /** The place itself, drawn around x = 0 and standing on y = 0. The same eight places as the small round landmarks. */
 function Scenery({ kind }: { kind: number }) {
   switch (kind) {
-    case 0: return <><Path d={pinePath(-66, 2, 84)} fill={c.fern} /><Path d={pinePath(-26, 0, 122)} fill={c.forest} /><Path d={pinePath(14, 4, 96)} fill={c.pine} /><Path d={pinePath(52, 2, 112)} fill={c.fern} /><Path d={pinePath(84, 5, 74)} fill={c.forest} /></>;
+    case 0: return <><Path d={pinePath(-66, 2, 74)} fill={c.fern} /><Path d={pinePath(-26, 0, 102)} fill={c.forest} /><Path d={pinePath(14, 4, 84)} fill={c.pine} /><Path d={pinePath(52, 2, 94)} fill={c.fern} /><Path d={pinePath(84, 5, 66)} fill={c.forest} /></>;
     case 1: return <><Path d="M-40 -4 C6 -2 -46 10 -6 18 C40 26 -14 34 -34 44 L46 44 C70 30 78 22 34 14 C6 8 44 2 30 -4 Z" fill={c.lakePale} /><Path d="M-70 8 Q0 -54 70 8" stroke={c.bark} strokeWidth={9} fill="none" strokeLinecap="round" /><Path d="M-70 -14 Q0 -78 70 -14 M-46 -30 L-46 -8 M-16 -44 L-16 -18 M16 -44 L16 -18 M46 -30 L46 -8" stroke={c.bark} strokeWidth={4.5} fill="none" strokeLinecap="round" /></>;
     case 2: return <><Path d="M-74 6 C-82 -34 -52 -72 -14 -70 C22 -70 44 -40 40 6 Z" fill={c.stone} /><Path d="M14 6 C10 -26 32 -46 56 -42 C80 -38 90 -16 84 6 Z" fill={c.soft} /><Path d="M-58 -30 C-46 -52 -28 -60 -10 -58" stroke={c.dayDeep} strokeWidth={5} strokeLinecap="round" fill="none" opacity={0.7} /><Path d="M-34 -70 Q-16 -82 2 -70 Z M-28 -80 Q-16 -90 -6 -80 Z M-23 -88 Q-16 -96 -10 -88 Z" fill={c.soft} /></>;
-    case 3: return <><Path d={pinePath(-70, 4, 106)} fill={c.forest} /><Path d="M-46 6 L-46 -40 L52 -40 L52 6 Z" fill={c.bark} /><Path d="M-60 -36 L3 -86 L66 -36 Z" fill={c.pine} /><Path d="M26 -90 L40 -90 L40 -56 L26 -66 Z" fill={c.soft} /><Rect x={-32} y={-28} width={22} height={20} rx={2} fill={c.sun} /><Rect x={12} y={-30} width={22} height={36} rx={2} fill={c.ochreDeep} /><Path d="M33 -98 C24 -108 44 -114 34 -126" stroke={c.day} strokeWidth={7} strokeLinecap="round" fill="none" opacity={0.8} /></>;
-    case 4: return <><Path d="M-76 6 L-30 -62 L-8 -44 L22 -72 L78 6 Z" fill={c.soft} /><Path d="M4 -58 L-4 -118 M42 -52 L48 -118 M0 -88 L46 -60 M44 -88 L2 -60" stroke={c.bark} strokeWidth={5} strokeLinecap="round" /><Path d="M-14 -118 L58 -118 L58 -138 L-14 -138 Z" fill={c.bark} /><Path d="M-22 -136 L22 -158 L66 -136 Z" fill={c.pine} /><Rect x={6} y={-134} width={30} height={12} fill={c.sun} /></>;
+    case 3: return <G transform="scale(0.86)"><Path d={pinePath(-70, 4, 106)} fill={c.forest} /><Path d="M-46 6 L-46 -40 L52 -40 L52 6 Z" fill={c.bark} /><Path d="M-60 -36 L3 -86 L66 -36 Z" fill={c.pine} /><Path d="M26 -90 L40 -90 L40 -56 L26 -66 Z" fill={c.soft} /><Rect x={-32} y={-28} width={22} height={20} rx={2} fill={c.sun} /><Rect x={12} y={-30} width={22} height={36} rx={2} fill={c.ochreDeep} /><Path d="M33 -98 C24 -108 44 -114 34 -126" stroke={c.day} strokeWidth={7} strokeLinecap="round" fill="none" opacity={0.8} /></G>;
+    case 4: return <G transform="scale(0.7)"><Path d="M-76 6 L-30 -62 L-8 -44 L22 -72 L78 6 Z" fill={c.soft} /><Path d="M4 -58 L-4 -118 M42 -52 L48 -118 M0 -88 L46 -60 M44 -88 L2 -60" stroke={c.bark} strokeWidth={5} strokeLinecap="round" /><Path d="M-14 -118 L58 -118 L58 -138 L-14 -138 Z" fill={c.bark} /><Path d="M-22 -136 L22 -158 L66 -136 Z" fill={c.pine} /><Rect x={6} y={-134} width={30} height={12} fill={c.sun} /></G>;
     case 5: return <><Path d="M-84 4 L-84 -36 M-36 4 L-36 -40 M12 4 L12 -36 M60 4 L60 -40 M-92 -26 L70 -30 M-92 -12 L70 -14" stroke={c.bark} strokeWidth={6} strokeLinecap="round" /><Path d="M-60 6 Q-64 -30 -54 -54 M-20 6 Q-16 -28 -24 -60 M34 6 Q30 -26 40 -58 M80 6 Q84 -20 76 -46" stroke={c.fern} strokeWidth={4} fill="none" strokeLinecap="round" /><Path d="M-54 -54 q-7 -10 2 -20 q8 10 -2 20 Z M-24 -60 q-7 -10 0 -20 q9 10 0 20 Z M40 -58 q-6 -10 3 -20 q7 10 -3 20 Z M76 -46 q-7 -10 0 -18 q8 9 0 18 Z" fill={c.ochreDeep} /></>;
     case 6: return <><Ellipse cx={0} cy={6} rx={96} ry={15} fill={c.lakePale} /><Path d={pinePath(-78, -2, 78)} fill={c.forest} /><Path d={pinePath(84, 0, 94)} fill={c.fern} /><Path d="M-34 -2 C-22 10 24 10 38 -2 C28 -1 -24 -1 -34 -2 Z" fill={c.clay} /><Path d="M-12 14 L30 14 M-44 10 L-26 10" stroke={c.day} strokeWidth={3} strokeLinecap="round" /></>;
     default: return <><Path d="M-90 6 L-50 -58 L-30 -36 L6 -96 L34 -52 L48 -64 L92 6 Z" fill={c.soft} /><Path d="M6 -96 L22 -71 L10 -64 L-2 -72 L-9 -71 Z" fill={c.day} /></>;
@@ -186,13 +193,13 @@ export function Clearing({ width, height, here }: { width: number; height: numbe
 const TREE = 110;
 
 const FLOCK = [[0, 0, 1], [26, 14, 0.8], [-20, 22, 0.9], [48, 34, 0.7], [8, 44, 0.75]] as const;
-/** Birds leave the ground near (x, y) and climb away to the right. Give it a new `key` for every flight. */
-export function Birds({ x, y, count = 5 }: { x: number; y: number; count?: number }) {
+/** Birds leave the ground at (x, y) and climb away by `to`, clear of any words. Give it a new `key` for every flight. */
+export function Birds({ x, y, to }: { x: number; y: number; to: readonly [number, number] }) {
   const { reduceMotion } = useDemo();
   const up = useSharedValue(0);
   useEffect(() => { if (!reduceMotion) up.value = withTiming(1, { duration: 2600, easing: Easing.out(Easing.quad) }); }, [reduceMotion, up]);
   if (reduceMotion) return null;
-  return <View pointerEvents="none" style={{ position: 'absolute', left: x, top: y }}>{FLOCK.slice(0, count).map(([dx, dy, scale], i) => <Bird key={i} flight={up} from={[dx, dy]} to={[dx * 3.4 - 120 + i * 40, -250 - dy * 1.6]} scale={scale} beats={13 + i * 2} />)}</View>;
+  return <View pointerEvents="none" style={{ position: 'absolute', left: x, top: y }}>{FLOCK.map(([dx, dy, scale], i) => <Bird key={i} flight={up} from={[dx, dy]} to={[to[0] + dx * 1.5, to[1] - dy * 1.4]} scale={scale} beats={13 + i * 2} />)}</View>;
 }
 function Bird({ flight, from, to, scale, beats }: { flight: SharedValue<number>; from: readonly [number, number]; to: readonly [number, number]; scale: number; beats: number }) {
   const [x0, y0] = from; const [x1, y1] = to;
@@ -203,7 +210,7 @@ function Bird({ flight, from, to, scale, beats }: { flight: SharedValue<number>;
   return <Reanimated.View style={[s.bird, moved]}><Svg width={30} height={20} viewBox="-15 -12 30 20"><Path d={WINGS} stroke={c.pine} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg></Reanimated.View>;
 }
 const WINGS = 'M-13 -6 Q-6 -10 0 0 Q6 -10 13 -6';
-/** Two birds crossing high up, now and then, while there is time to look. */
+/** Two birds glide in from the right, turn over the hills and leave again, now and then, while there is time to look. */
 export function Passing({ width, y }: { width: number; y: number }) {
   const { reduceMotion } = useDemo();
   const over = useSharedValue(0);
@@ -212,7 +219,7 @@ export function Passing({ width, y }: { width: number; y: number }) {
     over.value = withDelay(5200, withRepeat(withSequence(withTiming(1, { duration: 11000, easing: Easing.linear }), withTiming(0, { duration: 0 }), withDelay(9000, withTiming(0, { duration: 0 }))), -1, false));
     return () => cancelAnimation(over);
   }, [reduceMotion, over]);
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: width + 30 - over.value * (width + 90) }, { translateY: Math.sin(over.value * 9) * 8 }] }), [width]);
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: width + 24 - Math.sin(over.value * Math.PI) * width * 0.42 }, { translateY: -over.value * 70 }, { scaleX: over.value < 0.5 ? 1 : -1 }] }), [width]);
   return <Reanimated.View pointerEvents="none" style={[s.passing, { top: y }, moved]}><Svg width={60} height={34} viewBox="-15 -12 60 34"><Path d={`${WINGS} M22 10 Q27 6 32 14 Q37 6 42 10`} stroke={c.soft} strokeWidth={2.4} strokeLinecap="round" fill="none" /></Svg></Reanimated.View>;
 }
 

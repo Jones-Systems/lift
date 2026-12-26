@@ -6,7 +6,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withSpring,
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { doneCount, exerciseOf, loadText, nextOpen, repsText, sessionWorkout, setKey, stepFrom, totalSets, type Session } from '../t3t4-core/model';
 import { flowerOf, PETALS } from './flowers';
-import { Button, Icon, Lay, pebblePath, Press, RoundButton, Txt } from './kit';
+import { Button, Icon, Lay, Paper, pebblePath, RoundButton, Txt } from './kit';
 import { Page, useSheet } from './stage';
 import { c, gouache, motion, size, sp } from './tokens';
 import { FittedFigure, lowMovement } from './WorkoutFigure';
@@ -62,7 +62,7 @@ export function SetView({ session, onFinish }: { session: Session; onFinish: () 
           <View style={s.logged}>
             <Icon name="circle-check" size={sp[28]} color={paint.ink} />
             <View style={s.fill}>
-              {all ? <Txt role="heading" accessibilityLiveRegion="polite">Every flower is open!</Txt> : null}
+              {all ? <Txt role="heading" accessibilityLiveRegion="polite">All in bloom!</Txt> : null}
               <Txt role={all ? 'note' : 'strong'} color={all ? c.soft : c.ink}>{repsText(exercise, logged.reps)}, {exercise.timed ? 'held' : loadText(exercise, logged.kg).replace('Bodyweight', 'bodyweight')}</Txt>
             </View>
             <Button small tone="quiet" label="Change it" hint="Takes this set back so you can log it again" onPress={() => act({ type: 'unlog', key })} />
@@ -70,7 +70,7 @@ export function SetView({ session, onFinish }: { session: Session; onFinish: () 
         ) : (
           <View style={[s.sentence, large && s.sentenceLarge]}>
             <Dial value={planned.reps} step={exercise.timed ? 5 : 1} least={1} unit={exercise.timed ? 'seconds' : 'reps'} ink={paint.ink} pale={paint.pale} small={compact} onChange={(reps) => change({ reps })} />
-            {large ? null : <Txt role="aside" color={c.soft} style={s.at}>{planned.kg > 0 || exercise.kg > 0 ? 'at' : ''}</Txt>}
+            {large ? null : <Txt role="aside" color={c.soft} style={[s.at, { marginHorizontal: compact ? sp[6] : sp[12] }]}>{planned.kg > 0 || exercise.kg > 0 ? 'at' : ''}</Txt>}
             {planned.kg > 0 || exercise.kg > 0 ? <Dial value={planned.kg} step={1} least={1} unit={exercise.each ? 'kg each' : 'kg'} ink={paint.ink} pale={paint.pale} small={compact} onChange={(kg) => change({ kg })} />
               : <Txt role="aside" color={paint.ink} style={s.body1}>Bodyweight</Txt>}
           </View>
@@ -99,7 +99,7 @@ function Stage({ index, set, tall, onHow, onSwap }: { index: number; set: number
       </View>
       <View pointerEvents="none" aria-hidden style={[s.ghost, low ? { left: width * 0.12 } : { right: -sp[64] }]}><Cutout index={flower} petals={row.sets.length * 2} size={large ? width : tall * 0.86} /></View>
       <View style={[s.words, { width: words }]}>
-        {large ? null : <Txt role="noteStrong" color={paint.ink}>Set {set + 1} of {row.sets.length}</Txt>}
+        {large ? null : <Paper color={paint.ink} seed={set + 51} r={16} wander={2} lift={false} style={s.tag}><Txt role="strong" color={c.onDark}>Set {set + 1} of {row.sets.length}</Txt></Paper>}
         <Txt role="title" accessibilityRole="header">{exercise.name}</Txt>
         {large ? null : <Txt role="aside" style={s.cue}>{exercise.cue}</Txt>}
       </View>
@@ -137,12 +137,12 @@ function Dial({ value, step, least, unit, ink, pale, small, onChange }: { value:
   const word = unit.split(' ')[0];
   return (
     <View style={s.dial} accessibilityLabel={`${value} ${unit}`}>
-      <RoundButton icon="minus" label={`Less: ${value - step < least ? least : value - step} ${word}`} color={pale} ink={ink} seed={17} dim={size.touch + sp[2]} disabled={value <= least} onPress={() => onChange(Math.max(least, value - step))} />
+      <RoundButton icon="minus" label={`Less: ${value - step < least ? least : value - step} ${word}`} color={pale} ink={ink} seed={17} disabled={value <= least} onPress={() => onChange(Math.max(least, value - step))} />
       <View style={s.value}>
-        <Reanimated.View style={moved}><Txt role={small || String(value).length > 2 ? 'hero' : 'figure'} color={ink} center>{value}</Txt></Reanimated.View>
+        <Reanimated.View style={moved}><Txt role={String(value).length > 2 ? 'number' : small ? 'hero' : 'figure'} color={ink} center>{value}</Txt></Reanimated.View>
         <Txt role="note" color={c.soft} center style={s.unit}>{unit}</Txt>
       </View>
-      <RoundButton icon="plus" label={`More: ${value + step} ${word}`} color={pale} ink={ink} seed={18} dim={size.touch + sp[2]} onPress={() => onChange(value + step)} />
+      <RoundButton icon="plus" label={`More: ${value + step} ${word}`} color={pale} ink={ink} seed={18} onPress={() => onChange(value + step)} />
     </View>
   );
 }
@@ -155,7 +155,8 @@ const s = StyleSheet.create({
   stageStack: { paddingBottom: sp[16], gap: sp[8] },
   wall: { position: 'absolute', top: 0, bottom: 0 },
   ghost: { position: 'absolute', top: sp[10] },
-  words: { paddingTop: sp[14], gap: sp[2] },
+  words: { paddingTop: sp[10], gap: sp[2] },
+  tag: { alignSelf: 'flex-start', marginLeft: -sp[6], marginBottom: sp[4], paddingHorizontal: sp[14], paddingVertical: sp[4] },
   cue: { marginTop: sp[4] },
   art: { position: 'absolute', right: -sp[8], bottom: sp[4] },
   artLow: { right: 0, left: sp[8], bottom: sp[56] },
@@ -165,7 +166,7 @@ const s = StyleSheet.create({
   tagsSide: { position: 'absolute', right: -sp[8], bottom: sp[2], alignItems: 'flex-end', gap: sp[6] },
   tagsStack: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[8] },
   sentence: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 0 },
-  sentenceLarge: { flexDirection: 'column', gap: sp[16] },
+  sentenceLarge: { flexDirection: 'column', alignItems: 'stretch', gap: sp[16], paddingHorizontal: sp[32] },
   at: { marginTop: -sp[16] },
   body1: { flex: 1, textAlign: 'center' },
   logged: { flexDirection: 'row', alignItems: 'center', gap: sp[10], minHeight: sp[72] },

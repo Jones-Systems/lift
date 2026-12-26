@@ -90,10 +90,10 @@ export function Progress() {
           <Key color={c.terracotta} label={`Workouts, ${grouped(totals.minutes - totals.snackMinutes)} min`} /><Key color={c.blue} label={`Exercise snacks, ${grouped(totals.snackMinutes)} min`} />
         </View>
       )}
-      <StillLife key={`${range}-still`} range={range} totals={totals} snacks={snacks} width={width - sp[2]} />
+      <StillLife key={`${range}-still`} range={range} totals={totals} snacks={snacks} waiting={range === 'week' ? strips.filter((one) => one.planned).length : 0} width={width - sp[2]} />
       <View style={s.gallery}>
         <Txt role="title" accessibilityRole="header">Your gallery</Txt>
-        <Txt role="body">Every workout becomes a small picture. You’ve made {state.history.filter((entry) => entry.kind === 'workout').length} so far.</Txt>
+        <Txt role="body">Every workout you finish becomes a small picture.</Txt>
         <View style={s.fan}>
           {state.history.filter((entry) => entry.kind === 'workout').slice(0, 3).map((entry, i) => (
             <View key={entry.id} style={[i ? s.pile : undefined, { transform: [{ rotate: `${(i - 1) * 6 - 1}deg` }, { translateY: i === 1 ? -sp[8] : sp[4] }] }]}>
@@ -107,19 +107,15 @@ export function Progress() {
   );
 }
 
-const madeOf = (point: Point) => {
-  const parts = [point.workouts ? plural(point.workouts, 'workout') : '', point.snacks ? plural(point.snacks, 'exercise snack') : ''].filter(Boolean);
-  return parts.length ? parts.join(' and ') : 'A rest';
-};
+const madeOf = (point: Point) => [point.workouts ? plural(point.workouts, 'workout') : '', point.snacks ? plural(point.snacks, 'snack') : ''].filter(Boolean).join(', ') || 'A rest';
 /** What the chosen strip is made of. The arrows reach every strip, however slim. */
 function Story({ point, metric, area, best, range, planned, first, last, onStep }: { point: Point; metric: Metric; area: AreaFilter; best: boolean; range: Range; planned: number; first: boolean; last: boolean; onStep: (by: number) => void }) {
   const { fontScale } = useRoom();
   const value = metric === 'kg' ? point.kg : point.minutes;
-  const time = metric === 'kg' && point.minutes ? `, ${point.minutes} minutes` : '';
-  const line = value > 0
-    ? `${amount(metric, value)}${AREA_WORD[area]}. ${madeOf(point)}${time}.${best && range !== 'week' ? ' Your biggest yet.' : ''}`
-    : point.minutes > 0 ? `${madeOf(point)}${time}${area === 'all' ? ', no weights needed' : ''}.`
-    : planned > 0 ? `${amount(metric, planned)} planned. The dotted strip is yours to fill.` : point.future ? 'Nothing planned. Enjoy it.' : 'A rest. It counts too.';
+  const made = metric === 'kg' && point.minutes ? `${madeOf(point)}, ${point.minutes} min` : madeOf(point);
+  const line = value > 0 ? `${amount(metric, value)}${AREA_WORD[area]}${best && range !== 'week' ? ', your biggest yet' : ''}\n${made}`
+    : point.minutes > 0 ? `${made}\n${area === 'all' ? 'No weights needed' : 'Nothing for this part of you'}`
+      : planned > 0 ? `${amount(metric, planned)} planned\nThe dotted strip is yours to fill` : point.future ? 'Nothing planned\nEnjoy it' : 'A rest\nIt counts too';
   const words = <View style={fontScale > 1.4 ? s.wide : s.grow} accessibilityLiveRegion="polite"><Txt role="strong">{point.long}</Txt><Txt role="note" color={c.ink}>{line}</Txt></View>;
   return (
     <Paper color={c.paper} seed={27} r={24} style={s.story}>

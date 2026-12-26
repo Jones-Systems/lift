@@ -7,7 +7,7 @@ import Reanimated, { Easing, interpolate, useAnimatedStyle, useSharedValue, with
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { smooth, type P } from '../t3t4-core/draw';
 import { doneSetsOf, exerciseOf, setKey, type Session, type Workout } from '../t3t4-core/model';
-import { breeze, contourPaths, Press, Txt } from './kit';
+import { breeze, contourPaths, Press } from './kit';
 import { DrawnPath, Footprint, Landmark, LANDMARKS } from './land';
 import { c, motion, size, sp } from './tokens';
 
@@ -119,15 +119,9 @@ function Ripple({ order }: { order: number }) {
 
 /** The kind of place an exercise happens at, in words. */
 export const placeOf = (index: number): string => LANDMARKS[index % LANDMARKS.length];
-/** A stop in two lines, beside its landmark when there is room for one. */
-export function StopLine({ index, title, line, ink = c.onForest, soft = c.onForestSoft }: { index?: number; title: string; line: string; ink?: string; soft?: string }) {
-  return <View style={s.line}>{index === undefined ? null : <Landmark index={index} size={48} />}<View style={s.fill}><Txt role="strong" color={ink}>{title}</Txt><Txt role="note" color={soft}>{line}</Txt></View></View>;
-}
 
 const s = StyleSheet.create({
-  fill: { flex: 1 },
   stop: { position: 'absolute', top: 0 }, stopIn: { alignItems: 'center' }, ring: { borderRadius: size.round, borderWidth: sp[4], borderColor: c.clear }, ringOn: { borderColor: c.ochre },
   print: { position: 'absolute', top: 0 }, printIn: { alignItems: 'center' }, pin: { position: 'absolute', left: 0 },
   ripples: { position: 'absolute', left: 0, top: 0 }, ripple: { position: 'absolute', left: -RIPPLE / 2, top: -RIPPLE / 2 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: sp[12] },
 });

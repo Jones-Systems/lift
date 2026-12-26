@@ -16,7 +16,9 @@ const ART = 268;
 const FIGURE = 60;
 /** The three shoulders of the hill: where they are across, and how high. One workout is the first, three is the top. */
 const LEDGES = [{ y: 218, spots: [0.13, 0.33, 0.02] }, { y: 168, spots: [0.53, 0.68, 0.43] }, { y: 118, spots: [0.78, 0.64, 0.92] }] as const;
-const POLE = { top: 22, foot: 118 };
+/** The flagpole on the summit, from its foot to its tip. */
+const POLE_FOOT = 118;
+const POLE_TIP = 22;
 
 export function TodayGroup() {
   const { state, act, reduceMotion } = useDemo();
@@ -30,7 +32,7 @@ export function TodayGroup() {
   const hill = useMemo<P[]>(() => [[-12, 226], [width * 0.18, 218], [width * 0.38, 217], [width * 0.49, 170], [width * 0.63, 168], [width * 0.73, 121], [width * 0.86, 117], [width + 12, 124]], [width]);
   const hoist = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { if (seen) hoist.value = reduceMotion ? 1 : withDelay(300, withTiming(1, { duration: 1600, easing: breeze })); }, [seen, hoist, reduceMotion]);
-  const rise = Math.min(1, together / GROUP.goal) * (POLE.foot - POLE.top - 24);
+  const rise = Math.min(1, together / GROUP.goal) * (POLE_FOOT - POLE_TIP - 24);
   const flag = useAnimatedStyle(() => ({ transform: [{ translateY: -rise * hoist.value }] }), [rise]);
   const taken = [0, 0, 0];
   const standing = people.map((friend) => { const ledge = Math.min(3, Math.max(1, friend.done)) - 1; const spot = LEDGES[ledge].spots[taken[ledge]++ % 3]; return { friend, x: spot * width, y: LEDGES[ledge].y }; });
@@ -41,12 +43,12 @@ export function TodayGroup() {
       <View ref={ref} style={{ height: ART }}>
         <Svg width={width} height={ART} style={StyleSheet.absoluteFill}>
           <Path d={`M0 190 C${width * 0.2} 130 ${width * 0.34} 160 ${width * 0.5} 120 C${width * 0.66} 84 ${width * 0.8} 70 ${width} 96 L${width} ${ART} L0 ${ART} Z`} fill={c.mist} />
-          <Path d={`M${width * 0.95} ${POLE.foot + 4} L${width * 0.95} ${POLE.top}`} stroke={c.bark} strokeWidth={4} strokeLinecap="round" />
+          <Path d={`M${width * 0.95} ${POLE_FOOT + 4} L${width * 0.95} ${POLE_TIP}`} stroke={c.bark} strokeWidth={4} strokeLinecap="round" />
           <Path d={`${smooth(hill, false)} L${width} ${ART} L0 ${ART} Z`} fill={c.moss} />
           <Path d={pinePath(width * 0.45, 214, 30)} fill={c.forest} /><Path d={pinePath(width * 0.89, 128, 24)} fill={c.fern} />
           <Path d={smooth([[-10, 262], [width * 0.24, 236], [width * 0.44, 236], [width * 0.56, 190], [width * 0.74, 182], [width * 0.84, 134], [width * 0.95, 122]], false)} stroke={c.day} strokeWidth={5} strokeDasharray="1 11" strokeLinecap="round" fill="none" />
         </Svg>
-        <Reanimated.View pointerEvents="none" style={[s.flag, { left: width * 0.95 - 34, top: POLE.foot - 24 }, flag]}><Svg width={34} height={24}><Path d="M34 1 L3 11 L34 22 Z" fill={c.clay} /></Svg></Reanimated.View>
+        <Reanimated.View pointerEvents="none" style={[s.flag, { left: width * 0.95 - 34, top: POLE_FOOT - 24 }, flag]}><Svg width={34} height={24}><Path d="M34 1 L3 11 L34 22 Z" fill={c.clay} /></Svg></Reanimated.View>
         <View style={[s.head, { maxWidth: width * (large ? 0.86 : 0.5) }]}>
           <Txt role="heading" accessibilityRole="header">{GROUP.name}</Txt>
           <Txt role="number" accessibilityLabel={`${together} of ${GROUP.goal} workouts together this week`}>{`${together} of ${GROUP.goal}`}</Txt>
@@ -73,11 +75,12 @@ function Climber({ friend, x, y, waved, plain, onWave }: { friend: Friend; x: nu
   const hello = useSharedValue(waved ? 1 : 0);
   useEffect(() => { if (waved) hello.value = reduceMotion ? 1 : withDelay(260, withTiming(1, { duration: motion.step, easing: breeze })); }, [waved, hello, reduceMotion]);
   const bubble = useAnimatedStyle(() => ({ opacity: hello.value, transform: [{ translateY: (1 - hello.value) * 12 }] }));
+  const faces = !friend.you && x > 200;
   const body = (
     <View style={s.climber}>
       {plain ? null : <Txt role="noteStrong" numberOfLines={1}>{friend.name}</Txt>}
-      <Hiker height={FIGURE} look={LOOKS[friend.id]} waves={waves} flip={!friend.you && x > 200} />
-      {plain || friend.you ? null : <Reanimated.View pointerEvents="none" style={[s.hello, bubble]}><Txt role="tab">Hi!</Txt></Reanimated.View>}
+      <Hiker height={FIGURE} look={LOOKS[friend.id]} waves={waves} flip={faces} />
+      {plain || friend.you ? null : <Reanimated.View pointerEvents="none" style={[s.hello, faces ? s.helloLeft : s.helloRight, bubble]}><Txt role="tab">Hi!</Txt></Reanimated.View>}
     </View>
   );
   const place = [s.stand, { left: x - 38, top: y - FIGURE - (plain ? 0 : 20) }];
@@ -89,6 +92,6 @@ const s = StyleSheet.create({
   section: { marginTop: -sp[32], paddingTop: sp[28] },
   head: { paddingLeft: size.gutter }, flag: { position: 'absolute' },
   stand: { position: 'absolute', width: sp[72] + sp[4] }, climber: { alignItems: 'center' },
-  hello: { position: 'absolute', right: -sp[2], top: sp[14], backgroundColor: c.glow, borderRadius: size.round, paddingHorizontal: sp[8], paddingVertical: sp[4] },
+  helloLeft: { left: -sp[18] }, helloRight: { right: -sp[18] }, hello: { position: 'absolute', top: sp[10], backgroundColor: c.glow, borderRadius: size.round, paddingHorizontal: sp[8], paddingVertical: sp[4] },
   foot: { backgroundColor: c.forest, paddingHorizontal: size.gutter, paddingTop: sp[16], paddingBottom: sp[40], gap: sp[16] }, row: { gap: sp[8], alignItems: 'flex-start' },
 });

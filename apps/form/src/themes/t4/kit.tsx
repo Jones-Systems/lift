@@ -139,6 +139,6 @@ const s = StyleSheet.create({
   sign: { minHeight: size.button, paddingLeft: sp[24], paddingRight: sp[32], paddingVertical: sp[12], flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp[10] },
   signSmall: { minHeight: size.touch, paddingLeft: sp[18], paddingRight: sp[28], paddingVertical: sp[10], flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp[8] },
   round: { borderRadius: size.round, alignItems: 'center', justifyContent: 'center' },
-  choice: { minHeight: size.touch, paddingHorizontal: sp[12], alignItems: 'center', justifyContent: 'center' },
+  choice: { minHeight: size.touch, paddingHorizontal: sp[12], paddingVertical: sp[12], alignItems: 'center', justifyContent: 'center' },
   blaze: { position: 'absolute', left: sp[12], right: sp[12], bottom: sp[6], height: sp[6], borderRadius: size.round },
 });

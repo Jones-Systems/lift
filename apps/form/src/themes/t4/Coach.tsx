@@ -19,30 +19,34 @@ export function Coach() {
   const { state, act, reduceMotion } = useDemo();
   const out = useOutdoors();
   const view = useRef<ScrollView>(null);
+  const asked = useRef(0);
   const talking = state.chat.length > 0;
   const live = !!state.session && state.session.phase !== 'finished';
   const say = (text: string) => act({ type: 'ask', text, from: live ? 'workout' : 'coach' });
-  const scene = talking ? (out.compact ? 84 : 124) : out.compact ? (live ? 128 : 172) : live ? 200 : 236;
+  const scene = talking ? (out.compact ? 84 : 136) : out.compact ? (live ? 138 : 190) : live ? 230 : 284;
+  // Bring your last message to the top (on a small phone, the answer), so a long answer is read from its first word.
+  const toLatest = () => { if (talking) view.current?.scrollTo({ y: Math.max(0, asked.current + sp[6]), animated: !reduceMotion }); };
   const openers = COACH_OPENERS.filter((opener) => !state.chat.some((entry) => entry.text === opener));
+  const chips = talking && openers.length ? (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={[s.more, (out.compact || out.large) && s.moreAfter]} keyboardShouldPersistTaps="handled">
+      {openers.map((opener) => <Press key={opener} label={opener} onPress={() => say(opener)}><View style={s.chip}><Txt role="noteStrong">{opener}</Txt></View></Press>)}
+    </ScrollView>
+  ) : null;
   return (
     <View testID="t4-coach" style={s.fill}>
       <StatusBand color={c.lakePale} />
       {out.large ? null : <WalkTogether width={out.width} height={scene} top={out.top} steps={state.chat.length} />}
       <ScrollView ref={view} style={[s.fill, out.large ? null : { marginTop: talking ? scene : 0 }]} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-        onContentSizeChange={() => { if (talking) view.current?.scrollToEnd({ animated: !reduceMotion }); }}>
-        {talking ? <><Bubble who="coach" seed={1}>{COACH_HELLO}</Bubble>{state.chat.map((entry, i) => <Said key={entry.id} entry={entry} last={i === state.chat.length - 1} live={live} />)}</> : (
+        onContentSizeChange={toLatest}>
+        {talking ? <><Bubble who="coach" seed={1}>{COACH_HELLO}</Bubble>{state.chat.map((entry, i) => <View key={entry.id} onLayout={(event) => { if (i === state.chat.length - (out.compact ? 1 : 2)) { asked.current = event.nativeEvent.layout.y; toLatest(); } }}><Said entry={entry} last={i === state.chat.length - 1} live={live} /></View>)}{out.compact || out.large ? chips : null}</> : (
           <>
-            <View style={[s.hello, out.large ? null : { height: scene, width: '56%' }]}><Txt role={out.compact && live ? 'strong' : 'heading'} accessibilityRole="header">{COACH_HELLO}</Txt></View>
+            <View style={[s.hello, out.large ? null : [s.helloBeside, { height: scene }]]}><Txt role={out.compact && live ? 'strong' : 'heading'} accessibilityRole="header">{COACH_HELLO}</Txt></View>
             <View style={[s.openers, out.compact && s.openersTight]}>{COACH_OPENERS.map((opener, i) => <Rise key={opener} order={i} style={[s.opener, { marginRight: (i % 2) * sp[28] }]}><Press label={opener} onPress={() => say(opener)}><Bubble who="you" seed={i + 3} quiet><Txt role="strong">{opener}</Txt></Bubble></Press></Rise>)}</View>
           </>
         )}
       </ScrollView>
       <Hill color={c.mist} seed={11} crest={14} flush style={s.foot}>
-        {talking && openers.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.more} keyboardShouldPersistTaps="handled">
-            {openers.map((opener) => <Press key={opener} label={opener} onPress={() => say(opener)}><View style={s.chip}><Txt role="noteStrong">{opener}</Txt></View></Press>)}
-          </ScrollView>
-        ) : null}
+        {out.compact || out.large ? null : chips}
         <Box onSay={say} />
       </Hill>
     </View>
@@ -122,12 +126,12 @@ function stonePath(w: number, h: number, seed: number, who: 'coach' | 'you'): st
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, page: { flexGrow: 1, paddingHorizontal: size.gutter, paddingBottom: sp[24] }, hello: { paddingTop: sp[12] },
-  openers: { gap: sp[10], paddingTop: sp[18], flexGrow: 1, justifyContent: 'center' }, openersTight: { gap: sp[6], paddingTop: sp[8] }, opener: { alignSelf: 'flex-end' },
-  bubble: { maxWidth: '88%', paddingHorizontal: sp[18], paddingVertical: sp[14], minHeight: size.touch, justifyContent: 'center' }, theirs: { alignSelf: 'flex-start', marginTop: sp[10] }, yours: { alignSelf: 'flex-end', maxWidth: '100%' },
-  mine: { marginTop: sp[18], alignSelf: 'flex-end', maxWidth: '84%' }, steps: { flexDirection: 'row-reverse', alignSelf: 'center', gap: sp[14], marginTop: sp[8] },
+  fill: { flex: 1 }, page: { flexGrow: 1, paddingHorizontal: size.gutter, paddingBottom: sp[24] }, hello: { paddingTop: sp[12] }, helloBeside: { width: size.words },
+  openers: { gap: sp[10], paddingTop: sp[8] }, openersTight: { gap: sp[4], paddingTop: 0 }, opener: { alignSelf: 'flex-end' },
+  bubble: { maxWidth: size.said, paddingHorizontal: sp[18], paddingVertical: sp[14], minHeight: size.touch, justifyContent: 'center' }, theirs: { alignSelf: 'flex-start', marginTop: sp[10] }, yours: { alignSelf: 'flex-end', maxWidth: '100%' },
+  mine: { marginTop: sp[18], alignSelf: 'flex-end', maxWidth: size.said }, steps: { flexDirection: 'row-reverse', alignSelf: 'center', gap: sp[14], marginTop: sp[8] },
   ways: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[10], marginTop: sp[14] },
-  foot: { paddingHorizontal: size.gutter, paddingTop: sp[20], paddingBottom: sp[24], marginBottom: -sp[14], gap: sp[10] }, bleed: { marginHorizontal: -size.gutter, flexGrow: 0 }, more: { paddingHorizontal: size.gutter, gap: sp[10] },
+  foot: { paddingHorizontal: size.gutter, paddingTop: sp[20], paddingBottom: sp[24], marginBottom: -sp[14], gap: sp[10] }, bleed: { marginHorizontal: -size.gutter, flexGrow: 0 }, more: { paddingHorizontal: size.gutter, gap: sp[10] }, moreAfter: { paddingTop: sp[14] },
   chip: { minHeight: size.touch, justifyContent: 'center', paddingHorizontal: sp[16], borderRadius: size.crest, backgroundColor: c.sage },
   box: { flexDirection: 'row', alignItems: 'center', gap: sp[8], borderRadius: size.button, backgroundColor: c.day, paddingLeft: sp[20], paddingRight: sp[4], borderWidth: size.line, borderColor: c.sage, minHeight: size.touch + sp[10] }, boxOn: { borderColor: c.forest },
   input: { flex: 1, minHeight: size.touch, color: c.ink, fontFamily: type.body.fontFamily, minWidth: 0 },

@@ -32,7 +32,7 @@ export function PlanRow({ workout, item, index, open, editing, locked, onToggle,
   const words = (
     <View style={s.words}>
       <Txt role="strong">{exercise.name}</Txt>
-      <Txt role="note" color={c.ink}>{sum.sets}, {sum.reps}, {sum.load.toLowerCase()}</Txt>
+      <Txt role="note" color={c.ink}>{editing ? sum.sets : `${sum.sets}, ${sum.reps}, ${sum.load.toLowerCase()}`}</Txt>
     </View>
   );
   const head = <View style={s.head}><Reanimated.View style={[s.flower, flower]}><Bloom index={kind} sets={sets} size={FLOWER} outlined /></Reanimated.View>{words}</View>;

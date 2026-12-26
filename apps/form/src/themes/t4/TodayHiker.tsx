@@ -24,12 +24,12 @@ export function Hiker({ height, look = LOOKS.you, stride, waves = 0, flip }: { h
     if (!waves) return undefined;
     if (reduceMotion) { arm.value = 1; return undefined; }
     const sway = { duration: 260, easing: Easing.inOut(Easing.sin) };
-    arm.value = withSequence(withTiming(1, { duration: 420, easing: breeze }), withRepeat(withSequence(withTiming(0.72, sway), withTiming(1, sway)), 3, false), withDelay(500, withTiming(0, { duration: 700, easing: breeze })));
+    arm.value = withSequence(withTiming(1, { duration: 420, easing: breeze }), withRepeat(withSequence(withTiming(0.68, sway), withTiming(1, sway)), 3, false), withDelay(500, withTiming(0, { duration: 700, easing: breeze })));
     return () => cancelAnimation(arm);
   }, [waves, arm, reduceMotion]);
   const near = useAnimatedStyle(() => ({ transform: [{ rotate: `${(stride?.value ?? 0) * 24}deg` }] }), [stride]);
   const far = useAnimatedStyle(() => ({ transform: [{ rotate: `${(stride?.value ?? 0) * -24}deg` }] }), [stride]);
-  const lift = useAnimatedStyle(() => ({ transform: [{ rotate: `${arm.value * -148}deg` }] }));
+  const lift = useAnimatedStyle(() => ({ transform: [{ rotate: `${arm.value * -102}deg` }] }));
   const layer = [StyleSheet.absoluteFill];
   return (
     <View pointerEvents="none" style={[{ width, height }, flip && s.flip]}>

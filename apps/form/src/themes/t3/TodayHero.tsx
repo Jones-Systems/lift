@@ -9,6 +9,8 @@ import { Button, Lay, Paper, Txt } from './kit';
 import { TodayTea } from './TodayTea';
 import { c, size, sp } from './tokens';
 
+/** The picture is described once in words, so its name tags stay out of a screen reader's way. */
+const HIDDEN = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants', 'aria-hidden': true } as const;
 type SceneProps = { kicker: string; title: string; meta: ReactNode; color: string; back: string; art: (width: number, height: number) => ReactNode; exercise?: Exercise; actions: ReactNode; spoken: string };
 /** Title, art and the way in share one space: the bunch stands taller than its paper and leans over the edge of it. */
 function Scene({ kicker, title, meta, color, back, art, exercise, actions, spoken }: SceneProps) {
@@ -30,11 +32,11 @@ function Scene({ kicker, title, meta, color, back, art, exercise, actions, spoke
       <Lay turn={5} style={[s.back, { width: wide, height: tall * 0.8 }]}><Paper color={back} seed={14} pebble lift={false} style={s.fill} /></Lay>
       <Lay turn={-3} style={s.sheet}><Paper color={color} seed={6} r={38} wander={5} style={s.fill} /></Lay>
       {big ? (
-        <>{words}<View style={s.stack}>{art(wide, tall * 0.8)}</View></>
+        <>{words}<View {...HIDDEN} style={s.stack}>{art(wide, tall * 0.8)}</View></>
       ) : (
         <View style={{ minHeight: tall + sp[56] }}>
           {words}
-          <View style={s.art}>{art(wide, tall)}</View>
+          <View {...HIDDEN} style={s.art}>{art(wide, tall)}</View>
           {exercise ? <View style={s.person}><Performer exercise={exercise} size={person} /></View> : null}
         </View>
       )}

@@ -29,7 +29,7 @@ const draw: DrawPart = (part) => {
   }
 };
 
-/** You and the coach on the same path. Every new message (`steps`) walks you both a little further on. */
+/** You and the coach on the same path. Every new message (`steps`) walks you both a little further on, then the coach turns to you. */
 export function WalkTogether({ width, height, top, steps }: { width: number; height: number; top: number; steps: number }) {
   const { reduceMotion } = useDemo();
   const [walking, setWalking] = useState(!reduceMotion);
@@ -46,7 +46,7 @@ export function WalkTogether({ width, height, top, steps }: { width: number; hei
   const far = useAnimatedStyle(() => ({ transform: [{ translateX: -((along.value * 16) % width) }] }), [width]);
   const near = useAnimatedStyle(() => ({ transform: [{ translateX: -((along.value * 64) % width) }] }), [width]);
   const h = height + top;
-  const dim = Math.min(height * 0.86, 176);
+  const dim = Math.min(height * 0.8, 186);
   const clip = walking ? walkClip : stretchClip;
   const key = walking ? 'walk' : 'stand';
   return (
@@ -56,12 +56,13 @@ export function WalkTogether({ width, height, top, steps }: { width: number; hei
         <Rect width={width} height={h} fill="url(#coachsky)" />
       </Svg>
       <Reanimated.View style={[s.layer, far]}>{[0, 1].map((i) => <View key={i} style={{ position: 'absolute', left: i * width, top: 0 }}><Svg width={width + 1} height={h}><Path d={seamless(width, h - height * 0.62, height * 0.2, h)} fill={c.sage} /></Svg></View>)}</Reanimated.View>
-      <Reanimated.View style={[s.layer, near]}>{[0, 1].map((i) => <View key={i} style={{ position: 'absolute', left: i * width, top: 0 }}><Svg width={width + 1} height={h}>{[0.08, 0.17, 0.52, 0.6, 0.86].map((x, n) => <Path key={x} d={pinePath(width * x, h - height * 0.17, height * (0.2 + (n % 3) * 0.08))} fill={n % 2 ? c.fern : c.moss} />)}<Path d={seamless(width, h - height * 0.2, 7, h)} fill={c.moss} /></Svg></View>)}</Reanimated.View>
-      <View style={[s.pair, { right: dim * 0.42, bottom: height * 0.03 }]}><TrailFigure key={key} clip={clip} size={dim * 0.94} /></View>
-      <View style={[s.pair, { right: -dim * 0.1, bottom: 0 }]}>
+      <Reanimated.View style={[s.layer, near]}>{[0, 1].map((i) => <View key={i} style={{ position: 'absolute', left: i * width, top: 0 }}><Svg width={width + 1} height={h}>{[0.05, 0.14, 0.5, 0.57, 0.9].map((x, n) => <Path key={x} d={pinePath(width * x, h - height * 0.22, height * (0.13 + (n % 3) * 0.05))} fill={n % 2 ? c.fern : c.moss} />)}<Path d={seamless(width, h - height * 0.25, 7, h)} fill={c.moss} /></Svg></View>)}</Reanimated.View>
+      <View style={[s.pair, { right: dim * 0.34, bottom: CREST - dim * 0.02 }]}><TrailFigure key={key} clip={clip} size={dim * 0.94} /></View>
+      <View style={[s.pair, { right: -dim * (walking ? 0.1 : 0.22), bottom: CREST - dim * 0.04 }, !walking && s.facing]}>
         <Svg width={dim} height={dim} viewBox="0 0 240 240" style={StyleSheet.absoluteFill}><Ellipse cx={104} cy={226} rx={70} ry={6} fill={c.shade} /></Svg>
         <RigFigure key={key} clip={clip} state="demo" size={dim} draw={draw} reduceMotion={reduceMotion} />
       </View>
+      <View style={s.near}><Svg width={width} height={CREST}><Path d={`M0 16 C${width * 0.16} 2 ${width * 0.34} 4 ${width * 0.5} 13 C${width * 0.68} 23 ${width * 0.86} 12 ${width} 5 L${width} ${CREST} L0 ${CREST} Z`} fill={c.day} /></Svg></View>
     </View>
   );
 }
@@ -70,4 +71,5 @@ function seamless(w: number, y: number, amp: number, floor: number): string {
   return `M0 ${y} C${w * 0.1} ${y - amp} ${w * 0.18} ${y - amp} ${w * 0.28} ${y - amp * 0.2} C${w * 0.4} ${y + amp * 0.7} ${w * 0.5} ${y - amp * 1.4} ${w * 0.64} ${y - amp * 0.9} C${w * 0.78} ${y - amp * 0.3} ${w * 0.9} ${y + amp} ${w + 1} ${y} L${w + 1} ${floor} L0 ${floor} Z`;
 }
 
-const s = StyleSheet.create({ layer: { position: 'absolute', left: 0, top: 0 }, pair: { position: 'absolute' } });
+const CREST = 24;
+const s = StyleSheet.create({ layer: { position: 'absolute', left: 0, top: 0 }, pair: { position: 'absolute' }, facing: { transform: [{ scaleX: -1 }] }, near: { position: 'absolute', left: 0, bottom: 0 } });

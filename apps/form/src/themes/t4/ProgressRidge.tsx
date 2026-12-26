@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import Reanimated, { cancelAnimation, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { rng } from '../t3t4-core/draw';
 import { breeze, pinePath, Press, Txt } from './kit';
@@ -24,8 +24,15 @@ function flank(height: number, at: number, rock: number): number {
   const d = at / REACH;
   return height * Math.pow(1 - d, 1.32) * (1 + rock * d * (1 - d) * 1.2);
 }
-type Land = 'range' | 'shade' | 'snow';
-/** One path for the whole range at the given heights: its filled outline, its shaded sides, or its snowy tops. */
+/** How far mountain `i` of `n` has come up when the whole range is `time` of the way through. */
+function risen(time: number, i: number, n: number): number {
+  'worklet';
+  const own = Math.min(1, Math.max(0, time * 1.7 - (0.7 * i) / Math.max(1, n - 1)));
+  return 1 - Math.pow(1 - own, 3);
+}
+type Land = 'range' | 'shade' | 'snow' | 'mist';
+/** One path for the whole range at the given heights: its outline, its shaded sides or its snowy tops. `mist` is the outline
+ * of separate mountains, with nothing along the ground between them. */
 function landPath(heights: readonly number[], cell: number, side: number, ground: number, rocks: readonly number[], what: Land, open: boolean): string {
   'worklet';
   const n = heights.length;
@@ -34,11 +41,15 @@ function landPath(heights: readonly number[], cell: number, side: number, ground
   const left = (i: number, k: number) => flank(heights[i] ?? 0, k, rock(i, k));
   const right = (i: number, k: number) => flank(heights[i] ?? 0, k, rock(i, k + 11));
   let d = '';
-  if (what === 'range') {
+  if (what === 'range' || what === 'mist') {
+    let low = true;
     for (let i = -1; i < n; i += 1) for (let k = 0; k < STEPS; k += 1) {
       const y = Math.max(i >= 0 ? right(i, k) : 0, i + 1 < n ? left(i + 1, STEPS - k) : 0);
-      d += `${d ? 'L' : 'M'}${r(side + cell * (i + 0.5 + k / STEPS))} ${r(ground - y)}`;
+      const flat = what === 'mist' && low && y <= 0;
+      low = y <= 0;
+      d += `${d && !flat ? 'L' : 'M'}${r(side + cell * (i + 0.5 + k / STEPS))} ${r(ground - y)}`;
     }
+    if (what === 'mist') return d;
     d += `L${r(side * 2 + cell * (n + 0.5))} ${ground}`;
     return open ? d : `${d} Z`;
   }
@@ -81,7 +92,7 @@ export function ProgressRidge({ points, height, chosen, onChoose, format, speak,
   const { reduceMotion } = useDemo();
   const { width, fontScale } = useRoom();
   const n = points.length;
-  const cell = Math.max((width - SIDE * 2) / n, 48 * Math.min(fontScale, 2));
+  const cell = Math.max((width - SIDE * 2) / n, (n > 7 ? 56 : 44) * Math.min(fontScale, 2));
   const side = SIDE;
   const total = cell * n + side * 2;
   const foot = size.touch * Math.min(fontScale, 1.6) - sp[8];
@@ -101,14 +112,13 @@ export function ProgressRidge({ points, height, chosen, onChoose, format, speak,
   const grow = useSharedValue(reduceMotion ? 1 : 0);
   const draw = useSharedValue(reduceMotion ? 1 : 0);
   const now = useDerivedValue(() => to.value.map((v, i) => (from.value[i] ?? 0) + (v - (from.value[i] ?? 0)) * mix.value));
-  const crest = useDerivedValue(() => now.value.slice(0, n), [n]);
-  const back = useDerivedValue(() => now.value.slice(0, n).map((v) => v * grow.value), [n]);
-  const front = useDerivedValue(() => now.value.slice(n).map((v) => v * grow.value), [n]);
-  // The skyline is drawn first, left to right; then the land fills up to it from the ground.
+  const back = useDerivedValue(() => now.value.slice(0, n).map((v, i) => v * risen(grow.value, i, n)), [n]);
+  const front = useDerivedValue(() => now.value.slice(n).map((v, i) => v * risen(grow.value, i, n)), [n]);
+  // The skyline draws itself from left to right while the land comes up under it, one mountain after the next.
   useEffect(() => {
     if (reduceMotion) { grow.value = 1; draw.value = 1; return undefined; }
-    draw.value = withTiming(1, { duration: motion.trail, easing: breeze });
-    grow.value = withDelay(280, withTiming(1, { duration: motion.trail, easing: breeze }));
+    draw.value = withTiming(1, { duration: motion.trail, easing: Easing.linear });
+    grow.value = withTiming(1, { duration: motion.trail * 1.3, easing: Easing.linear });
     return () => { cancelAnimation(draw); cancelAnimation(grow); };
   }, [draw, grow, reduceMotion]);
   // A new filter moves the same mountains to their new heights.
@@ -122,7 +132,7 @@ export function ProgressRidge({ points, height, chosen, onChoose, format, speak,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature, reduceMotion]);
   const line = useMemo(() => ({ draw, length: Math.ceil(total + tall * n * 2.4) }), [draw, total, tall, n]);
-  const mist = useMemo(() => landPath(points.map((p) => (p.planned / most) * tall), cell, side, ground, rocks, 'range', false), [points, most, tall, cell, side, ground, rocks]);
+  const mist = useMemo(() => landPath(points.map((p) => (p.planned / most) * tall), cell, side, ground, rocks, 'mist', true), [points, most, tall, cell, side, ground, rocks]);
   const scroll = useRef<ScrollView | null>(null);
   const wide = total > width + 1;
   return (
@@ -134,10 +144,10 @@ export function ProgressRidge({ points, height, chosen, onChoose, format, speak,
           <Range heights={back} cell={cell} side={side} ground={ground} rocks={rocks} what="range" fill={colors.back} />
           <Range heights={back} cell={cell} side={side} ground={ground} rocks={rocks} what="shade" fill={colors.shade} />
           <Range heights={back} cell={cell} side={side} ground={ground} rocks={rocks} what="snow" fill={c.day} />
-          <Range heights={crest} cell={cell} side={side} ground={ground} rocks={rocks} what="range" line={line} />
+          <Range heights={back} cell={cell} side={side} ground={ground} rocks={rocks} what="range" line={line} />
           <Range heights={front} cell={cell} side={side} ground={ground} rocks={rocks} what="range" fill={colors.front} />
         </Svg>
-        {points.map((p, i) => (p.planned > 0 && !p.value ? <View key={p.key} pointerEvents="none" style={[s.over, { left: side + cell * i - 4, width: cell + 8, top: ground - (p.planned / most) * tall - 20 }]}><Txt role="tab" color={c.soft} center>planned</Txt></View> : null))}
+        {points.map((p, i) => (p.planned > 0 && !p.value ? <View key={p.key} pointerEvents="none" style={[s.over, { left: side + cell * i - sp[18], width: cell + sp[18] * 2, top: ground - (p.planned / most) * tall - 20 }]}><Txt role="tab" color={c.soft} center numberOfLines={1}>planned</Txt></View> : null))}
         {points.map((p, i) => <Summit key={p.key} index={i} heights={back} left={side + cell * i} width={cell} ground={ground} text={p.value > 0 ? format(p.value) : ''} chosen={i === chosen} />)}
         {points.map((p, i) => (p.current && !p.value ? <View key={p.key} pointerEvents="none" style={[s.over, { left: side + cell * (i + 0.5) - 15, top: ground - 44 }]}><Hiker height={46} /></View> : null))}
         <View style={[s.columns, { left: side }]}>
@@ -161,7 +171,7 @@ function Summit({ index, heights, left, width, ground, text, chosen }: { index: 
   const flag = useAnimatedStyle(() => ({ opacity: plant.value, transform: [{ translateY: (1 - plant.value) * 16 }] }));
   return (
     <Reanimated.View pointerEvents="none" style={[s.summit, { left: left - sp[10], width: width + sp[20], top: ground - sp[72] - sp[14] }, ride]}>
-      {chosen ? <Reanimated.View style={[s.sign, flag]}><Svg width={26} height={text ? 24 : 48}><Path d={`M5 ${text ? 24 : 48} L5 3`} stroke={c.pine} strokeWidth={3} strokeLinecap="round" /><Path d="M5 3 L24 9 L5 16 Z" fill={c.clay} /></Svg></Reanimated.View> : null}
+      {chosen ? <Reanimated.View style={[s.sign, !text && s.beside, flag]}><Svg width={26} height={text ? 24 : 48}><Path d={`M5 ${text ? 24 : 48} L5 3`} stroke={c.pine} strokeWidth={3} strokeLinecap="round" /><Path d="M5 3 L24 9 L5 16 Z" fill={c.clay} /></Svg></Reanimated.View> : null}
       {text ? <View style={[s.number, chosen && s.numberOn]}><Txt role="noteStrong" center numberOfLines={1}>{text}</Txt></View> : null}
     </Reanimated.View>
   );
@@ -170,6 +180,6 @@ function Summit({ index, heights, left, width, ground, text, chosen }: { index: 
 const s = StyleSheet.create({
   scroll: { flexGrow: 0 }, over: { position: 'absolute' },
   summit: { position: 'absolute', height: sp[72] + sp[14], alignItems: 'center', justifyContent: 'flex-end', paddingBottom: sp[4] },
-  sign: { marginBottom: -size.hair, marginLeft: sp[20] }, number: { paddingHorizontal: sp[6], borderRadius: sp[6] }, numberOn: { backgroundColor: c.ochre },
+  beside: { marginLeft: sp[56] }, sign: { marginBottom: -size.hair, marginLeft: sp[20] }, number: { paddingHorizontal: sp[6], borderRadius: sp[6] }, numberOn: { backgroundColor: c.ochre },
   columns: { position: 'absolute', top: 0, flexDirection: 'row' }, label: { justifyContent: 'center' },
 });

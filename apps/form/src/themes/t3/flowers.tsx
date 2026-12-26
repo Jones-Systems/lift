@@ -98,7 +98,7 @@ export function Bouquet({ items, session, width, height, full, currentItem = nul
         <Path d={`M${l + v.w * 0.12} ${top + v.h * 0.5} q${v.w * 0.19} ${-v.h * 0.12} ${v.w * 0.38} 0 t${v.w * 0.38} 0`} stroke={c.paper} strokeWidth={4} strokeLinecap="round" fill="none" opacity={0.85} />
       </Svg>
       {tags ? stems.map(({ row, x, y, dim }, i) => (
-        <View key={row.uid} style={{ position: 'absolute', left: x - width / 2, top: y + dim * 0.44, width, alignItems: 'center' }}>
+        <View key={row.uid} style={{ position: 'absolute', left: x - width / 2 - (i === 1 ? dim * 0.18 : 0), top: y + dim * 0.44, width, alignItems: 'center' }}>
           <Paper seed={i + 2} r={12} wander={1} style={tagStyle.tag}><Txt role="tab">{exerciseOf(row.exerciseId).short}</Txt></Paper>
         </View>
       )) : null}

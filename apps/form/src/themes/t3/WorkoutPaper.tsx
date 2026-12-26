@@ -73,7 +73,7 @@ export function Offcuts({ x, y, colors, seed, reach = 130, count = 14 }: { x: nu
 export function Confetti({ width, height, count = 26 }: { width: number; height: number; count?: number }) {
   const flecks = useMemo(() => {
     const next = rng(83);
-    return Array.from({ length: count }, (_, i): Fleck => ({ x: ((i + next()) / count) * width, y: -30, dx: (next() - 0.5) * 70, dy: 0, spin: (next() - 0.5) * 900, size: 1 + next() * 0.9, late: next() * 0.45, color: PAINTS[i % PAINTS.length], cut: CUTS[i % CUTS.length] }));
+    return Array.from({ length: count }, (_, i): Fleck => ({ x: ((i + next()) / count) * width, y: 0, dx: (next() - 0.5) * 70, dy: 0, spin: (next() - 0.5) * 900, size: 1 + next() * 0.9, late: next() * 0.45, color: PAINTS[i % PAINTS.length], cut: CUTS[i % CUTS.length] }));
   }, [width, count]);
   return <Flecks flecks={flecks} ms={4200} fall={height + 60} />;
 }

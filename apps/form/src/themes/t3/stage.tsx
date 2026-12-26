@@ -1,5 +1,5 @@
 // The studio's page, sheet and tab strip. Screens import `Page` and `useSheet`; App.tsx mounts the rest.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -11,19 +11,28 @@ import { c, motion, size, sp } from './tokens';
 
 /* ---------------- page ---------------- */
 
+/** The page's scroll view and where it is, so something opened inside can be brought into view on a phone too. */
+type Scroller = { list: RefObject<ScrollView | null>; frame: RefObject<View | null>; y: RefObject<number> };
+const ScrollerContext = createContext<Scroller | null>(null);
+export const useScroller = () => useContext(ScrollerContext);
+
 /** One scrolling screen. `backdrop` sits behind the content and scrolls with it; `footer` stays above the tab strip. */
 export function Page({ id, children, backdrop, footer }: { id: string; children: ReactNode; backdrop?: ReactNode; footer?: ReactNode }) {
   const hub = useRevealHub();
+  const list = useRef<ScrollView>(null); const frame = useRef<View>(null); const y = useRef(0);
+  const scroller = useMemo(() => ({ list, frame, y }), []);
   return (
-    <View testID={`t3-${id}`} style={s.fill}>
+    <ScrollerContext.Provider value={scroller}>
+    <View testID={`t3-${id}`} ref={frame} collapsable={false} style={s.fill}>
       <RevealArea hub={hub}>
-        <ScrollView style={s.fill} contentContainerStyle={s.page} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={hub.notify}>
+        <ScrollView ref={list} style={s.fill} contentContainerStyle={s.page} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(event) => { y.current = event.nativeEvent.contentOffset.y; hub.notify(); }}>
           {backdrop ? <View pointerEvents="none" style={s.backdrop}>{backdrop}</View> : null}
           {children}
         </ScrollView>
       </RevealArea>
       {footer ? <View style={s.footer}>{footer}</View> : null}
     </View>
+    </ScrollerContext.Provider>
   );
 }
 

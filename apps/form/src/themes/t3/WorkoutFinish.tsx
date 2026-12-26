@@ -26,6 +26,7 @@ export function FinishView({ session }: { session: Session }) {
   const today = <Button label="Today" tone="quiet" hint="Back to Today" onPress={() => leave(() => go('today'))} />;
   return (
     <View style={s.fill}>
+      <Confetti width={width} height={height * 0.68} />
       <Page id="workout-finished" footer={large ? history : <View style={s.ends}><View style={s.fill}>{history}</View>{today}</View>}>
         <View style={[s.body, large && s.bodyLarge]}>
           <Lay turn={-2.5} style={s.head}>
@@ -49,7 +50,6 @@ export function FinishView({ session }: { session: Session }) {
           {large ? today : null}
         </View>
       </Page>
-      <Confetti width={width} height={height * 0.68} />
     </View>
   );
 }
@@ -92,7 +92,7 @@ function Arranged({ items, session, width, height }: { items: readonly PlanItem[
     </View>
   );
 }
-/** One flower on its stem, dropped in from above and settling into the vase. */
+/** One flower on its stem: it waits above the page, drops past the heading and settles into the vase. */
 function Stem({ order, place, mouth, width, height, children }: { order: number; place: (typeof PLACES)[number]; mouth: { x: number; y: number }; width: number; height: number; children: React.ReactElement<{ size: number }> }) {
   const { reduceMotion } = useDemo();
   const [px, py, , side] = place;
@@ -100,7 +100,7 @@ function Stem({ order, place, mouth, width, height, children }: { order: number;
   const dim = children.props.size;
   const down = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { down.value = reduceMotion ? 1 : withDelay(120 + order * 170, withSpring(1, motion.lay)); }, [down, order, reduceMotion]);
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - down.value) * -height * 0.62 }, { translateX: (1 - down.value) * side * width * 0.5 }, { rotate: `${(1 - down.value) * side * 60}deg` }] }), [height, width, side]);
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateY: (down.value - 1) * (height + 130) }, { translateX: (1 - down.value) * side * width * 0.4 }, { rotate: `${(1 - down.value) * side * 44}deg` }] }), [height, width, side]);
   return (
     <Reanimated.View style={[StyleSheet.absoluteFill, moved]}>
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>

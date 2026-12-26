@@ -19,11 +19,14 @@ export const walkClip = clip('t4-walk', 'Walking', 'sacrum', [98, 130], [], [
   { id: 'near-passing', holdMs: 0, toNextMs: 260, ease: 'linear', angles: { pelvis: 3, spine: 3, neck: -5, hipNear: 18, kneeNear: 56, ankleNear: 2, hipFar: 3, kneeFar: 5, ankleFar: 4, shoulderNear: 2, elbowNear: 24, shoulderFar: 2, elbowFar: 24 } },
 ]);
 
-/** A slow breath: arms float up and open overhead, then settle on the hips. */
+/** Resting on your feet: a breath, a long reach overhead, hands on hips, then a loose lean to shake the arms out. */
 export const stretchClip = clip('t4-stretch', 'Stretching', 'nearAnkle', [112, 220], FEET, [
-  { id: 'easy', holdMs: 900, toNextMs: 1900, ease: 'inOut', angles: { spine: 1, neck: 2, shoulderNear: 6, elbowNear: 8, shoulderFar: -2, elbowFar: 8 } },
-  { id: 'reach', holdMs: 1100, toNextMs: 1900, ease: 'inOut', angles: { spine: -7, neck: -14, shoulderNear: 172, elbowNear: 10, shoulderFar: 164, elbowFar: 14 } },
-  { id: 'hips', holdMs: 1500, toNextMs: 1300, ease: 'inOut', angles: { spine: 2, neck: 4, shoulderNear: -26, elbowNear: 74, wristNear: 30, shoulderFar: -18, elbowFar: 70, wristFar: 30 } },
+  { id: 'arrive', holdMs: 0, toNextMs: 900, ease: 'inOut', angles: { spine: 2, neck: 6, shoulderNear: 6, elbowNear: 12, shoulderFar: -2, elbowFar: 12 } },
+  { id: 'breathe', holdMs: 120, toNextMs: 1500, ease: 'inOut', angles: { spine: -5, neck: -16, shoulderNear: -14, elbowNear: 16, shoulderFar: -18, elbowFar: 14 } },
+  { id: 'reach', holdMs: 900, toNextMs: 1500, ease: 'inOut', angles: { spine: -7, neck: -14, shoulderNear: 172, elbowNear: 10, shoulderFar: 164, elbowFar: 14 } },
+  { id: 'hips', holdMs: 900, toNextMs: 1000, ease: 'inOut', angles: { spine: 1, neck: -4, shoulderNear: -26, elbowNear: 74, wristNear: 30, shoulderFar: -18, elbowFar: 70, wristFar: 30 } },
+  { id: 'shake', holdMs: 0, toNextMs: 420, ease: 'inOut', angles: { spine: 10, neck: 10, shoulderNear: 30, elbowNear: 6, wristNear: -30, shoulderFar: 6, elbowFar: 34, wristFar: 30 } },
+  { id: 'shake-back', holdMs: 0, toNextMs: 800, ease: 'inOut', angles: { spine: 9, neck: 8, shoulderNear: 4, elbowNear: 34, wristNear: 30, shoulderFar: 28, elbowFar: 6, wristFar: -30 } },
 ]);
 
 /** Sitting back with hands on knees. The seat is at 190 of the rig's 240 units. */

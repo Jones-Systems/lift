@@ -1,4 +1,4 @@
-// Time on your feet, told as one trail: as long as the minutes, workouts first, then the exercise snacks found on the way.
+// Time on the move, told as one trail: as long as the minutes, workouts first, then the exercise snacks found on the way.
 import { StyleSheet, View, ScrollView } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useDemo, useRoom } from '../t3t4-core/app';
@@ -17,7 +17,7 @@ const stretch = (from: number, to: number, w: number): P[] => Array.from({ lengt
 
 export function ProgressTime({ range, points, span }: { range: Range; points: readonly Point[]; span: string }) {
   const { state, go } = useDemo();
-  const { width } = useRoom();
+  const { width, fontScale } = useRoom();
   const { ref, seen } = useSeen(0.5);
   const totals = totalsOf(points);
   const work = totals.minutes - totals.snackMinutes;
@@ -30,19 +30,19 @@ export function ProgressTime({ range, points, span }: { range: Range; points: re
   return (
     <>
       <Hill color={c.day} seed={33} crest={24} flush style={s.time}>
-        <Txt role="heading" accessibilityRole="header" style={s.pad}>Time on your feet</Txt>
+        <Txt role="heading" accessibilityRole="header" style={s.pad}>Time on the move</Txt>
+        <Txt role="number" style={[s.pad, fontScale <= 1.4 && s.sum]}>{grouped(totals.minutes)}<Txt role="strong"> minutes</Txt></Txt>
         <View ref={ref} accessible accessibilityLabel={`${plural(totals.minutes, 'minute')} ${span}: ${work} in workouts and ${totals.snackMinutes} in exercise snacks`} style={s.trail}>
           <Svg width={width} height={104} key={`${range}${seen}`}>
             <Path d={`M0 104 L0 84 Q${width * 0.3} 74 ${width * 0.55} 66 Q${width * 0.8} 62 ${width} 38 L${width} 104 Z`} fill={c.sage} />
             {seen ? <><DrawnPath points={stretch(0, split || 0.001, width)} color={c.fern} width={13} />{totals.snackMinutes ? <DrawnPath points={stretch(Math.min(split + 0.03, 1), 1, width)} color={c.ochre} width={13} delay={700} /> : null}</> : null}
           </Svg>
-          <View style={[s.walker, { left: ex + 2, top: ey - 50 }]}><Hiker height={52} /></View>
-          <View style={[s.pad, s.sum]}><Txt role="number">{grouped(totals.minutes)}<Txt role="strong"> minutes</Txt></Txt></View>
+          <View style={[s.walker, { left: ex - 14, top: ey - 48 }]}><Hiker height={52} /></View>
         </View>
         <View style={s.base}>
         <View style={[s.pad, s.split]}>
-          <View style={s.part}><Footprint size={26} color={c.fern} /><Txt>{`${grouped(work)} in ${plural(totals.workouts, 'workout')}`}</Txt></View>
-          <View style={s.part}><Acorn size={26} /><Txt style={s.fill}>{`${grouped(totals.snackMinutes)} in ${plural(totals.snacks, 'exercise snack')}${snacks.length === 1 ? `: ${snacks[0].title.toLowerCase()}` : ''}`}</Txt></View>
+          <View style={s.part}><Footprint size={26} color={c.fern} /><Txt>{`${grouped(work)} minutes in ${plural(totals.workouts, 'workout')}`}</Txt></View>
+          <View style={s.part}><Acorn size={26} /><Txt style={s.fill}>{`${grouped(totals.snackMinutes)} minutes in ${plural(totals.snacks, 'exercise snack')}${snacks.length === 1 ? `: ${snacks[0].title.toLowerCase()}` : ''}`}</Txt></View>
         </View>
         {snacks.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.snacks}>
@@ -68,8 +68,8 @@ export function ProgressTime({ range, points, span }: { range: Range; points: re
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, pad: { paddingHorizontal: size.gutter }, time: { marginTop: -sp[24], paddingTop: sp[40] },
-  trail: { height: sp[72] + sp[32] }, base: { backgroundColor: c.sage, paddingTop: sp[6], paddingBottom: sp[56], marginBottom: -sp[24], gap: sp[14] }, walker: { position: 'absolute' }, sum: { position: 'absolute', left: 0, top: 0 },
+  trail: { height: sp[72] + sp[32] }, base: { backgroundColor: c.sage, paddingTop: sp[6], paddingBottom: sp[64], gap: sp[14] }, walker: { position: 'absolute' }, sum: { marginBottom: -sp[32] },
   split: { gap: sp[6] }, part: { flexDirection: 'row', alignItems: 'center', gap: sp[8] },
   snacks: { paddingHorizontal: size.gutter, gap: sp[8], paddingTop: sp[8] }, low: { paddingTop: sp[14] }, snack: { width: sp[72] + sp[40], alignItems: 'center', gap: sp[2], paddingVertical: sp[6] },
-  log: { marginTop: 0, marginBottom: -sp[48], paddingHorizontal: size.gutter, paddingTop: sp[40], paddingBottom: sp[64], gap: sp[6] }, go: { paddingTop: sp[12] },
+  log: { marginTop: -sp[32], marginBottom: -sp[48], paddingHorizontal: size.gutter, paddingTop: sp[40], paddingBottom: sp[64], gap: sp[6] }, go: { paddingTop: sp[12] },
 });

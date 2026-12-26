@@ -22,7 +22,7 @@ export function WorkoutSummit() {
   const totals = sessionTotals(state);
   const entry = state.history.find((row) => row.id === session.savedId);
   const minutes = entry?.minutes ?? 1;
-  const panel = out.compact ? 236 : 272;
+  const panel = out.compact ? 224 : 240;
   const scene = out.large ? 420 : out.body - panel;
   const early = totals.sets < totals.ofSets;
   const leave = (to: () => void) => { to(); act({ type: 'leave' }); };
@@ -84,7 +84,7 @@ function Viewpoint({ width: w, height: h, exercises }: { width: number; height: 
   const peak: P = [w * 0.7, h * 0.665];
   const walker = Math.min(h * 0.47, 222);
   const trail = useMemo((): P[] => [[-12, h * 0.95], [w * 0.16, h * 0.93], [w * 0.46, h * 0.945], [w * 0.78, h * 0.925], [w * 0.86, h * 0.875], [w * 0.6, h * 0.845], [w * 0.34, h * 0.83], [w * 0.3, h * 0.785], [w * 0.5, h * 0.745], [w * 0.62, h * 0.69]], [w, h]);
-  const stops = Array.from({ length: Math.min(exercises, 6) }, (_, i) => { const at = 1 + (i * (trail.length - 3)) / Math.max(1, Math.min(exercises, 6) - 1); const lo = Math.floor(at); const k = at - lo; const a = trail[lo]; const b = trail[Math.min(trail.length - 1, lo + 1)]; return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k }; });
+  const stops = useMemo(() => along(trail, Math.min(exercises, 7)), [trail, exercises]);
   const rise = useSharedValue(reduceMotion ? 1 : 0);
   const flag = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => {
@@ -114,19 +114,33 @@ function Viewpoint({ width: w, height: h, exercises }: { width: number; height: 
           <DrawnPath points={trail} color={c.dayDeep} width={13} delay={650} />
         </Svg>
         {stops.map((stop, i) => <Opening key={i} order={i + 4} from={26} still><View style={{ position: 'absolute', left: stop.x - MARK / 2, top: stop.y - MARK * 0.9 }}><Landmark index={i} size={MARK} /></View></Opening>)}
-        <View style={{ position: 'absolute', left: pole[0] - 4, top: pole[1] - 104, height: 106, width: 48, overflow: 'hidden' }}>
-          <Svg width={48} height={106} style={StyleSheet.absoluteFill}><Path d="M4 3 L4 106" stroke={c.bark} strokeWidth={5} strokeLinecap="round" /></Svg>
-          <Reanimated.View style={hoist}><Svg width={48} height={36}><Path d="M6 4 C18 0 26 10 44 6 L38 17 L44 28 C28 32 18 22 6 27 Z" fill={c.clay} /></Svg></Reanimated.View>
+        <View style={{ position: 'absolute', left: pole[0] - 4, top: pole[1] - POLE + 2, height: POLE, width: FLAG, overflow: 'hidden' }}>
+          <Svg width={FLAG} height={POLE} style={StyleSheet.absoluteFill}><Path d={`M4 3 L4 ${POLE}`} stroke={c.bark} strokeWidth={5} strokeLinecap="round" /></Svg>
+          <Reanimated.View style={hoist}><Svg width={FLAG} height={36}><Path d="M6 4 C18 0 26 10 44 6 L38 17 L44 28 C28 32 18 22 6 27 Z" fill={c.clay} /></Svg></Reanimated.View>
         </View>
         <View style={{ position: 'absolute', left: peak[0] - walker * 0.52, top: peak[1] - walker * 0.935 }}><TrailFigure state="celebrate" size={walker} /></View>
       </Opening>
-      <Birds x={w * 0.34} y={h * 0.62} />
+      <Birds x={w * 0.42} y={h * 0.6} to={[w * 0.5, -h * 0.5]} />
       <View style={s.crest}><Svg width={w} height={26}><Path d={`M0 12 C${w * 0.2} 2 ${w * 0.4} 6 ${w * 0.56} 14 C${w * 0.72} 22 ${w * 0.88} 8 ${w} 5 L${w} 27 L0 27 Z`} fill={c.pine} /></Svg></View>
     </View>
   );
 }
+/** `count` places spaced evenly by distance along the trail, short of both ends. */
+function along(trail: readonly P[], count: number): { x: number; y: number }[] {
+  const legs = trail.slice(1).map((to, i) => Math.hypot(to[0] - trail[i][0], to[1] - trail[i][1]));
+  const total = legs.reduce((sum, leg) => sum + leg, 0);
+  return Array.from({ length: count }, (_, i) => {
+    let left = total * (0.12 + (0.76 * i) / Math.max(1, count - 1));
+    let leg = 0;
+    while (leg < legs.length - 1 && left > legs[leg]) { left -= legs[leg]; leg += 1; }
+    const k = left / legs[leg]; const [a, b] = [trail[leg], trail[leg + 1]];
+    return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k };
+  });
+}
 const RAY = 330;
-const MARK = 38;
+const MARK = 36;
+const POLE = 106;
+const FLAG = 48;
 /** One layer of the view. Nearer layers come up later and from a little further down. */
 function Opening({ order, from, still, children }: { order: number; from: number; still?: boolean; children: ReactNode }) {
   const { reduceMotion } = useDemo();
@@ -141,7 +155,7 @@ function Sky({ id, w, h, high, low }: { id: string; w: number; h: number; high: 
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, grow: { flexGrow: 1 }, over: { position: 'absolute', left: 0, right: 0, top: 0 }, sky: { backgroundColor: c.lakePale, zIndex: 1 },
-  words: { paddingHorizontal: size.gutter, paddingTop: sp[10], gap: sp[4] }, line: { width: '62%' },
+  words: { paddingHorizontal: size.gutter, paddingTop: sp[10], gap: sp[4] }, line: { width: size.words, minWidth: sp[72] * 3 },
   ground: { backgroundColor: c.pine, paddingHorizontal: size.gutter, gap: sp[14], marginTop: -size.hair, marginBottom: -sp[14] }, foot: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingBottom: sp[14], marginBottom: -sp[14] },
   numbers: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', columnGap: sp[24], rowGap: sp[8] }, big: { flexGrow: 1 }, small: { flexDirection: 'row', alignItems: 'baseline', gap: sp[6] }, pair: { gap: sp[2] },
   ways: { gap: sp[6] }, today: { minHeight: size.touch, alignItems: 'center', justifyContent: 'center' }, crest: { position: 'absolute', left: 0, bottom: 0 },

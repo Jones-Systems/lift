@@ -38,7 +38,8 @@ export function PlanRoute({ day, workout, scroller }: { day: Day; workout: Worko
   const points = useMemo<P[]>(() => {
     if (!end || !workout.items.every((row) => places[row.uid]?.head)) return [];
     const xOf = (i: number) => { const inset = size.gutter + SWAY[i % 8] + GIRTH[i % 8] / 2; return i % 2 ? width - inset : inset; };
-    const line: P[] = [[width * 0.62, -30]];
+    const start = places[workout.items[0].uid];
+    const line: P[] = [[width * 0.62, -30], [xOf(0) + 40, start.y + start.head / 2 - 52]];
     workout.items.forEach((row, i) => {
       const at = places[row.uid];
       const across = i + 1 < workout.items.length ? xOf(i + 1) : width * 0.42;
@@ -46,6 +47,7 @@ export function PlanRoute({ day, workout, scroller }: { day: Day; workout: Worko
       const lean = Math.sign(across - xOf(i)) * 30;
       line.push([xOf(i), at.y + at.head / 2]);
       if (row.uid === openUid) line.push([xOf(i), at.y + at.head], [across, foot - 24]);
+      else if (i + 1 === workout.items.length) line.push([(xOf(i) + across) / 2, foot]);
       else line.push([xOf(i) + lean, foot - 9], [(xOf(i) + across) / 2, foot], [across - lean, foot + 9]);
     });
     line.push([width * 0.5, end + 60]);
@@ -94,7 +96,7 @@ export function PlanRoute({ day, workout, scroller }: { day: Day; workout: Worko
           <Svg pointerEvents="none" width={width} height={24} style={s.brow}><Path d={`M0 0 L${width} 0 L${width} 9 C${width * 0.82} 24 ${width * 0.66} 4 ${width * 0.48} 12 C${width * 0.3} 20 ${width * 0.16} 6 0 16 Z`} fill={c.mist} /></Svg>
           <View accessible style={s.top}>
             <Txt role="heading">{walked ? 'You made it here' : 'The viewpoint'}</Txt>
-            <Txt role="note">{`${plural(totalSets(workout), 'set')}${totalKg(workout) ? ` and ${grouped(totalKg(workout))} kg` : ''} along the way`}</Txt>
+            <Txt role="note" style={s.textRight}>{`${plural(totalSets(workout), 'set')}${totalKg(workout) ? ` and ${grouped(totalKg(workout))} kg` : ''} along the way`}</Txt>
           </View>
         </Scene>
       </View>

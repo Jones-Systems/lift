@@ -102,6 +102,6 @@ const s = StyleSheet.create({
   ground: { marginTop: -sp[20] }, inner: { paddingHorizontal: size.gutter, paddingTop: sp[28], paddingBottom: sp[56], gap: sp[8] }, innerCompact: { paddingTop: sp[24], gap: sp[4] },
   trail: { flexDirection: 'row' }, line: { position: 'absolute', left: 0, top: sp[6] }, open: { overflow: 'visible' }, stop: { alignItems: 'center' },
   hiker: { position: 'absolute', top: -sp[8] },
-  steps: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: sp[10] }, prints: { flexDirection: 'row' }, all: { marginLeft: 'auto' },
+  steps: { paddingBottom: sp[8], flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: sp[10] }, prints: { flexDirection: 'row' }, all: { marginLeft: 'auto' },
   posted: { paddingBottom: sp[18] }, post: { position: 'absolute', top: sp[10], bottom: 0, width: sp[10], backgroundColor: c.bark }, postLeft: { left: sp[32] }, postRight: { right: sp[56] },
 });

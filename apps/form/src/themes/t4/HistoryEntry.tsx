@@ -9,7 +9,7 @@ import { AREA_LABEL, AREAS, exerciseOf, grouped, plural, shortDate, weekdayOf, m
 import { breeze, Hill, Icon, Press, Txt } from './kit';
 import { Landmark } from './land';
 import { Acorn } from './ProgressMarks';
-import { c, motion, sp } from './tokens';
+import { c, motion, size, sp } from './tokens';
 
 export type Season = { ground: string; land: string; shade: string; name: string };
 
@@ -17,7 +17,7 @@ export function HistoryEntry({ entry, opened, season, top, onPress }: { entry: E
   const { fontScale } = useRoom();
   const big = fontScale > 1.4;
   const snack = entry.kind === 'snack';
-  const facts = `${shortDate(entry.ms)}, ${entry.minutes} min`;
+  const facts = `${shortDate(entry.ms)}, ${entry.minutes} min${big && !snack ? `, ${grouped(entry.kg)} kg` : ''}`;
   return (
     <View>
       <Press expanded={opened} label={`${entry.title}, ${snack ? 'exercise snack, ' : ''}${weekdayOf(entry.ms)}, ${monthOf(entry.ms)} ${dateOf(entry.ms)}, ${plural(entry.minutes, 'minute')}${entry.kg ? `, ${grouped(entry.kg)} kg` : ''}`} onPress={onPress}>
@@ -27,10 +27,10 @@ export function HistoryEntry({ entry, opened, season, top, onPress }: { entry: E
             <Txt role={snack ? 'body' : 'strong'}>{entry.title}</Txt>
             <Txt role="note" color={c.soft}>{facts}</Txt>
           </View>
-          {snack ? null : (
+          {snack || big ? null : (
             <View style={s.side}>
               <Txt role="noteStrong">{`${grouped(entry.kg)} kg`}</Txt>
-              {big ? null : <Mountain height={Math.max(6, (entry.kg / top) * 46)} season={season} />}
+              <Mountain height={Math.max(6, (entry.kg / top) * 46)} season={season} />
             </View>
           )}
           <Icon name={opened ? 'chevron-up' : 'chevron-down'} size={20} color={c.ink} />
@@ -76,9 +76,10 @@ export function EntryDetail({ entry, season }: { entry: Entry; season: Season })
   const ride = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 60 }] }));
   const land = rangeOf(entry, wide, VIEW - 40);
   const lifted = AREAS.filter((area) => entry.byArea[area] > 0);
+  const pictured = entry.kg > 0 && fontScale <= 1.4;
   return (
-    <Hill color={season.ground} seed={dateOf(entry.ms) + 5} crest={16} style={s.detail}>
-      {entry.kg > 0 && fontScale <= 1.4 ? (
+    <Hill color={season.ground} seed={dateOf(entry.ms) + 5} crest={16} style={[s.detail, !pictured && s.plain]}>
+      {pictured ? (
         <View accessible accessibilityLabel={lifted.map((area) => `${AREA_LABEL[area]} ${grouped(entry.byArea[area])} kg`).join(', ')} style={s.view}>
           <Reanimated.View style={[s.land, grow]}><Svg width={wide} height={VIEW - 40}><Path d={land.d} fill={season.land} /></Svg></Reanimated.View>
           {AREAS.map((area, i) => entry.byArea[area] > 0 ? (
@@ -87,8 +88,8 @@ export function EntryDetail({ entry, season }: { entry: Entry; season: Season })
         </View>
       ) : null}
       <View style={[s.ground, { backgroundColor: season.shade }]}>
-        {entry.kg > 0 && fontScale <= 1.4 ? <View style={s.areas}>{AREAS.map((area) => <Txt key={area} role="note" color={c.onForest} center style={s.area}>{AREA_LABEL[area]}</Txt>)}</View> : null}
-        {fontScale > 1.4 && entry.kg > 0 ? <Txt color={c.onForest}>{lifted.map((area) => `${AREA_LABEL[area]} ${grouped(entry.byArea[area])} kg`).join(', ')}</Txt> : null}
+        {pictured ? <View style={s.areas}>{AREAS.map((area) => <Txt key={area} role="note" color={c.onForest} center style={s.area}>{AREA_LABEL[area]}</Txt>)}</View> : null}
+        {!pictured && entry.kg > 0 ? <Txt color={c.onForest}>{lifted.map((area) => `${AREA_LABEL[area]} ${grouped(entry.byArea[area])} kg`).join(', ')}</Txt> : null}
         <Txt role="strong" color={c.onForest}>{`${plural(entry.sets, 'set')} in ${plural(entry.minutes, 'minute')}`}</Txt>
         {entry.exerciseIds.map((id, i) => <View key={id} style={s.exercise}><Landmark index={i} size={34} done /><Txt color={c.onForest} style={s.words}>{exerciseOf(id).name}</Txt></View>)}
       </View>
@@ -100,7 +101,7 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: sp[10], minHeight: sp[72], paddingHorizontal: sp[20], paddingVertical: sp[8] },
   snack: { flexDirection: 'row', alignItems: 'center', gap: sp[10], minHeight: sp[56], paddingHorizontal: sp[20], paddingVertical: sp[4] }, acorn: { width: sp[28] },
   words: { flex: 1 }, side: { alignItems: 'center' },
-  detail: { marginHorizontal: sp[10], marginBottom: sp[16] }, view: { height: VIEW }, land: { position: 'absolute', left: 0, bottom: 0, transformOrigin: 'bottom' }, peak: { position: 'absolute' },
-  ground: { paddingHorizontal: sp[18], paddingTop: sp[10], paddingBottom: sp[20], gap: sp[8] }, areas: { flexDirection: 'row', marginHorizontal: -sp[18] }, area: { flex: 1 },
+  plain: { paddingTop: sp[24] }, detail: { marginHorizontal: sp[10], marginBottom: sp[16] }, view: { height: VIEW }, land: { position: 'absolute', left: 0, bottom: 0, transformOrigin: 'bottom' }, peak: { position: 'absolute' },
+  ground: { borderBottomLeftRadius: size.crest, borderBottomRightRadius: size.crest, paddingHorizontal: sp[18], paddingTop: sp[10], paddingBottom: sp[20], gap: sp[8] }, areas: { flexDirection: 'row', marginHorizontal: -sp[18] }, area: { flex: 1 },
   exercise: { flexDirection: 'row', alignItems: 'center', gap: sp[10] },
 });
