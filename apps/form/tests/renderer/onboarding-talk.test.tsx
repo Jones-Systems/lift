@@ -116,6 +116,23 @@ describe('the talk', () => {
     expect(screen.getByTestId('talk-turn-age')).toBeTruthy();
   });
 
+  test('a sore spot mentioned early is followed up, and getting worse always reaches the check-up advice', async () => {
+    await render(<OnboardingTalk initialScreen="goal" />);
+    await fireEvent.changeText(screen.getByTestId('talk-input'), 'I want to get stronger, my knees are bad and getting worse');
+    await tap('talk-send');
+    expect(screen.getByText(/should be checked by a clinician before you train it/)).toBeTruthy();
+    await tap('talk-pause-on');
+    expect(screen.getByTestId('talk-turn-look')).toBeTruthy();
+  });
+
+  test('a sore spot said without more detail asks whether it is new or worse', async () => {
+    await render(<OnboardingTalk initialScreen="place" />);
+    await fireEvent.changeText(screen.getByTestId('talk-input'), 'at home with dumbbells, my knees ache');
+    await tap('talk-send');
+    expect(screen.getByTestId('talk-check-no')).toBeTruthy();
+    expect(screen.getByTestId('talk-check-yes')).toBeTruthy();
+  });
+
   test('sensitive questions can be skipped, and the workout is confirmed by name before anything starts', async () => {
     await render(<OnboardingTalk initialScreen="age" />);
     await tap('talk-skip');

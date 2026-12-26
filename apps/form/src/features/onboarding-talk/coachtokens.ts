@@ -89,11 +89,11 @@ const standardInk = {
   skin: '#A8643D', skinLight: '#C4824F', skinGlow: '#DC9C66', skinShade: '#8A4B31', skinDeep: '#6B3527', line: '#4E241D',
   palm: '#BE7E56', palmShade: '#9C5D3C', palmLine: '#87492F', blush: '#C65A43', nail: '#E3AE8C',
   hair: '#C4C7D1', hairLight: '#EEF0F2', hairShade: '#989DAF', hairDeep: '#6F7389', brow: '#5D5A60',
-  white: '#FFF9F0', whiteShade: '#E6D6CB', iris: '#4A2417', pupil: '#1F0F10', lip: '#934436', lipLight: '#B5604B', mouth: '#4C161B', tongue: '#C0594F', teeth: '#FFFAF2',
+  white: '#FFF9F0', iris: '#4A2417', pupil: '#1F0F10', lip: '#934436', lipLight: '#B5604B', mouth: '#4C161B', tongue: '#C0594F', teeth: '#FFFAF2',
   shirt: '#1F6F66', shirtLight: '#3C9486', shirtShade: '#165750', shirtDeep: '#0E403C', gold: '#F6BB3F', goldShade: '#C98A2B',
-  mug: '#FFFBF0', mugShade: '#E6D9BD', mugBand: '#4D7892', tea: '#B9541C', shadow: '#D9B071',
+  mug: '#FFFBF0', mugShade: '#E6D9BD', mugBand: '#4D7892', tea: '#B9541C',
   window: '#DDF3F5', windowDeep: '#BDE6EC', frame: '#FFFEFA', frameShade: '#EBCF9B', light: '#FFFBEA', leaf: '#559789', leafLight: '#A5D8CB', leafDeep: '#2F7263', leafShadow: '#9CCFC4', pot: '#F4A270', potShade: '#D9824E',
-  shelf: '#E0A558', shelfShade: '#B97F3B', iron: '#315977', ironLight: '#4D7892', ironDeep: '#24465B', book1: '#F6BB3F', book2: '#FFFEFA', book3: '#559789',
+  shelf: '#E0A558', shelfShade: '#B97F3B', iron: '#315977', ironLight: '#4D7892', ironDeep: '#24465B',
 };
 export type CoachInk = typeof standardInk;
 const clearInk: CoachInk = { ...standardInk, line: '#33120F', brow: '#37353B', skinDeep: '#5A291E', lip: '#7F3128', hairShade: '#7F859B', hairDeep: '#50546A' };
@@ -345,7 +345,6 @@ function build(look: Look) {
     { d: 'M-352 -660H-122V-170H-352Z', fill: c.frame },
     ...pane(-338, 94), ...pane(-230, 94),
     ...(quiet ? [] : [
-      { d: `${cloud([[-330, -214, 30], [-300, -226, 34], [-262, -212, 30]])}`, fill: c.leafLight, o: 0.0 },
       { d: 'M-338 -186V-236C-318 -262 -300 -254 -290 -246C-276 -268 -254 -262 -244 -250V-186Z', fill: c.leafLight, o: 0.8 }, { d: 'M-230 -186V-262C-214 -280 -196 -276 -188 -262C-172 -290 -146 -286 -136 -268V-186Z', fill: c.leafLight, o: 0.8 },
       { d: 'M-338 -186V-214C-322 -226 -300 -222 -288 -212C-274 -226 -256 -222 -244 -214V-186Z', fill: c.leaf, o: 0.45 }, { d: 'M-230 -186V-222C-212 -238 -192 -230 -182 -220C-168 -238 -148 -234 -136 -222V-186Z', fill: c.leaf, o: 0.45 },
       { d: 'M-214 -650L-176 -650L-230 -470L-230 -596Z', fill: c.frame, o: 0.5 },
@@ -420,8 +419,11 @@ export const POSES = {
 
 /* ---------------- camera ---------------- */
 
-/** How the shot is framed for a table edge at `horizon`: scale, how far the coach sits up, and the sideways offset. */
-export function framing(horizon: number, width: number): { scale: number; rise: number; x: number } {
+/**
+ * How the shot is framed for a table edge at `horizon`: scale, how far the coach sits up, and the sideways offset.
+ * `hello` 1 makes room for the raised hand: the coach sits further left, so hand, face and top-right control stay apart.
+ */
+export function framing(horizon: number, width: number, hello = 0): { scale: number; rise: number; x: number } {
   'worklet';
   const a = Math.max(0.36, Math.min(1.4, horizon / Math.max(1, width)));
   const at = [0.43, 0.65, 1.07, 1.3];
@@ -432,7 +434,7 @@ export function framing(horizon: number, width: number): { scale: number; rise: 
   const u = Math.max(0, Math.min(1, (a - at[i]) / (at[i + 1] - at[i])));
   const mix = (v: number[]) => v[i] + (v[i + 1] - v[i]) * u;
   const scale = horizon / mix(seen);
-  return { scale, rise: mix(up), x: mix(side) * width };
+  return { scale, rise: mix(up), x: (mix(side) * (1 - hello) + mix([-0.105, -0.105, -0.075, -0.062]) * hello) * width };
 }
 export const NECK: Pt = [0, -165];
 export const ELBOW: Pt = [190, -14];
@@ -447,7 +449,7 @@ export const ROOM_DEPTH = 0.8;
 /* ---------------- timing ---------------- */
 
 export const coachMotion = {
-  pose: 300, eyes: 130, headDelay: 80, head: 460, face: 90, lip: 55, blinkDown: 45, blinkHold: 85, blinkMin: 2300, blinkSpread: 3400,
+  pose: 300, eyes: 130, headDelay: 80, head: 460, lip: 55, blinkDown: 45, blinkHold: 85, blinkMin: 2300, blinkSpread: 3400,
   nodDown: 150, nodUp: 170, nodSettle: 190, breath: 2400, breathLift: 1.8, breathSwell: 0.008,
   waveIn: 380, waveWait: 260, waveHalf: 250, waveSwing: 12, waveArm: 4, armDown: 520, armFlat: -58, armShort: 0.7,
   steam: 4600, steamRise: 16, steamShow: 0.5, sway: 5200, swayTurn: 1.5, calm: 120,
@@ -473,6 +475,6 @@ export function speech(ms: number, seed: number): { at: number[]; shape: number[
 /* ---------------- the glass mug ---------------- */
 
 export const MUG = {
-  view: 48, body: { x: 6, y: 7, w: 28, h: 35, r: 8 }, wall: 2.6, tea: '#B9541C', teaTop: '#E58A3C', teaClear: '#8E3A0E',
+  view: 48, body: { x: 5, y: 6, w: 29, h: 37, r: 9 }, wall: 2.4, gap: 4.6, glass: '#E9F6F5', rim: '#D3ECEE', tea: '#C0601F', teaTop: '#EE9A45', teaClear: '#8E3A0E',
   wave: 28, settle: 900, pour: 620,
 } as const;

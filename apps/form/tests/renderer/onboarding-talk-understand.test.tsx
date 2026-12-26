@@ -91,7 +91,7 @@ describe('what each question hears', () => {
     ['At home with just my body', { place: 'home', gear: ['none'] }], ['at home, nothing at all', { place: 'home', gear: ['none'] }], ['none', { gear: ['none'] }], ['just me', { gear: ['none'] }], ['no', { gear: ['none'] }, { place: 'home' }],
     ['weights and resistance bands', { gear: ['dumbbells', 'bands'] }], ['just a kitchen chair', { gear: ['chair'] }], ['nothing but a chair', { gear: ['chair'] }], ['no dumbbells', { gear: ['bands'] }, { place: 'home', gear: ['dumbbells', 'bands'] }], ['no dumbbells', {}],
     ['No dumbbells but I have bands', { gear: ['bands'] }], ['Not the gym, at home', { place: 'home' }], ['The gym, no wait, at home', { place: 'home' }], ['I hate gyms, so the back garden', { place: 'outdoors' }],
-    ['I used to go to the gym, now at home', { place: 'home' }], ['a kettle bell and a bench in the basement', { gear: ['kettlebell', 'bench'], place: 'home' }], ['at home and a chair', { place: 'home', gear: ['dumbbells', 'chair'] }, { gear: ['dumbbells'] }],
+    ['I used to go to the gym, now at home', { place: 'home', experience: 'returning' }], ['a kettle bell and a bench in the basement', { gear: ['kettlebell', 'bench'], place: 'home' }], ['at home and a chair', { place: 'home', gear: ['dumbbells', 'chair'] }, { gear: ['dumbbells'] }],
     ['everything', { gear: ['chair', 'dumbbells', 'bands', 'kettlebell', 'bench'] }, { place: 'home' }], ['I have a home gym', { place: 'home' }], ['actually make it 20', { minutes: 20 }, { minutes: 30 }],
   ]);
   table('care', [
@@ -99,7 +99,7 @@ describe('what each question hears', () => {
     ['arthritis in my hands', { care: some(['wrists']) }], ['a bit wobbly', { care: some(['balance']) }], ['knees, back and neck', { care: some(['knees', 'back', 'neck']) }], ['I have a heart condition', { care: some(['other']) }], ['just arthritis', { care: some(['other']) }],
     ['no', { care: NONE }], ['Nothing really', { care: NONE }], ['nope, all good', { care: NONE }], ['No, my knees are fine', { care: NONE }], ['no back pain or knee problems', { care: NONE }],
     ['My knees are fine but my back is bad', { care: some(['back']) }], ['my knees are fine and my back is bad', { care: some(['back']) }], ['Nothing except my knees', { care: some(['knees']) }], ['No, my knees hurt', { care: some(['knees']) }],
-    ['my knees aren’t great', { care: some(['knees']) }], ['My knee is a bit wobbly', { care: some(['knees']) }], ['get back to it', {}],
+    ['my knees aren’t great', { care: some(['knees']) }], ['My knee is a bit wobbly', { care: some(['knees']) }], ['get back to it', { experience: 'returning' }],
     ['skip', { care: { state: 'skipped', areas: [], worsening: null } }], ['I’d rather not say', { care: { state: 'skipped', areas: [], worsening: null } }], ['none of your business', { care: { state: 'skipped', areas: [], worsening: null } }],
     ['My shoulder is sore and it’s getting worse', { care: some(['shoulders'], 'yes') }], ['An old back injury, it’s not getting worse', { care: some(['back'], 'no') }],
   ]);
@@ -119,15 +119,15 @@ describe('what each question hears', () => {
 });
 
 describe('things said to the coach and not to the plan', () => {
-  test.each([
+  test.each<[TurnId, string, 'clear' | 'standard' | null]>([
     ['goal', 'can you make it bigger', 'clear'], ['days', 'I can’t read this', 'clear'], ['look', 'bigger please', 'clear'], ['look', 'this is fine', 'standard'], ['look', 'yes', 'standard'], ['look', 'no', 'clear'], ['look', 'not really', 'clear'],
     ['look', 'no need to make it bigger', 'standard'], ['look', 'I can read it fine', 'standard'], ['goal', 'bigger arms', null], ['minutes', 'I can’t see myself doing an hour', null],
-  ] as const)('look, on %s: %s', (turn, text, look) => expect(understand(text, turn, EMPTY).look).toBe(look));
+  ])('look, on %s: %s', (turn, text, look) => expect(understand(text, turn, EMPTY).look).toBe(look));
 
-  test.each([
+  test.each<[TurnId, string, boolean]>([
     ['goal', 'skip', true], ['days', 'not sure', true], ['minutes', 'pass', true], ['experience', 'I’d rather not say', true], ['place', 'I don’t know', true], ['care', 'not sure', true], ['minutes', 'not sure, maybe 20', false], ['days', 'skip Mondays', false], ['goal', 'stairs', false],
     ['days', 'I don’t mind', false],
-  ] as const)('skip, on %s: %s', (turn, text, skip) => expect(understand(text, turn, EMPTY).skip).toBe(skip));
+  ])('skip, on %s: %s', (turn, text, skip) => expect(understand(text, turn, EMPTY).skip).toBe(skip));
 
   test('a skip is never read as "none"', () => {
     for (const text of ['skip', 'pass', 'rather not say', 'not sure', 'no comment', 'no, I’d rather not say', 'I don’t want to say', 'none of your business', 'next']) {
@@ -137,9 +137,9 @@ describe('things said to the coach and not to the plan', () => {
     }
   });
 
-  test.each([
+  test.each<[string, boolean]>([
     ['why do you ask?', true], ['Why?', true], ['what for?', true], ['why do you need my age?', true], ['that’s why I want to get stronger', false], ['not sure why', false], ['why not', false], ['my knees', false],
-  ] as const)('asks why: %s', (text, why) => {
+  ])('asks why: %s', (text, why) => {
     const heard = understand(text, 'age', EMPTY);
     expect(heard.asksWhy).toBe(why);
     if (why) expect(heard.patch).toEqual({});

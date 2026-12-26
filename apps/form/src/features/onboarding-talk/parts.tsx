@@ -98,7 +98,6 @@ export function Answer({ label, onPress, on, tint, index = 0, testID, multi, rou
   const arrive = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { arrive.value = reduceMotion ? 1 : withDelay(index * M.chipStep, withSpring(1, M.land)); }, [arrive, index, reduceMotion]);
   const style = useAnimatedStyle(() => ({
-    opacity: 0.4 + 0.6 * Math.min(1, arrive.value),
     transform: [{ translateY: (1 - arrive.value) * 16 }, { rotate: `${(1 - arrive.value) * (index % 2 ? 2 : -2)}deg` }],
   }));
   return (

@@ -3,7 +3,7 @@
 // UI thread. React renders again only when a prop changes. Purely visual, so assistive tech skips all of it.
 import { memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Reanimated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
   type SharedValue,
@@ -87,7 +87,7 @@ function useSwap(target: SharedValue<number>, start: number, quick: number, redu
 }
 
 export const CoachScene = memo(function CoachScene(props: CoachSceneProps) {
-  const { width, height, horizon, look, reduceMotion } = props;
+  const { width, height, horizon, waving, look, reduceMotion } = props;
   const art = coachArt(look); const p = talkPalette[look];
   // Drawings are made at the size of the closest shot, so the camera only ever makes them smaller and they stay sharp.
   const u = framing(height * talkLayout.horizon.welcome, width).scale;
@@ -99,8 +99,16 @@ export const CoachScene = memo(function CoachScene(props: CoachSceneProps) {
     if (reduceMotion) { edge.value = horizon; cut.value = 0; cut.value = go(1, motion.calm * 2); }
     else edge.value = withSpring(horizon, { ...talkMotion.camera, reduceMotion: NEVER });
   }, [horizon, reduceMotion, edge, cut]);
-  const shot = useDerivedValue(() => framing(edge.value, width));
+  const hello = useSharedValue(waving ? 1 : 0); const greeted = useRef(waving);
+  useEffect(() => {
+    if (greeted.current === waving) return;
+    greeted.current = waving;
+    hello.value = reduceMotion ? (waving ? 1 : 0) : withSpring(waving ? 1 : 0, { ...talkMotion.camera, reduceMotion: NEVER });
+  }, [waving, reduceMotion, hello]);
+  const shot = useDerivedValue(() => framing(edge.value, width, hello.value));
   const world = useAnimatedStyle(() => ({ transform: [{ translateX: width / 2 + shot.value.x }, { translateY: edge.value }, { scale: shot.value.scale / u }] }));
+  // With reduced motion the shot changes by fading the coach and table in as one, over a table that never fades.
+  const seen = useAnimatedStyle(() => ({ opacity: cut.value }));
   const room = useAnimatedStyle(() => ({ opacity: cut.value, transform: [{ translateX: width / 2 + shot.value.x * ROOM_DEPTH }, { translateY: edge.value }, { scale: (shot.value.scale / u) ** ROOM_DEPTH }] }));
   const shelf = useAnimatedStyle(() => {
     const top = edge.value - SHELF_TOP * u * (shot.value.scale / u) ** ROOM_DEPTH;
@@ -127,16 +135,27 @@ export const CoachScene = memo(function CoachScene(props: CoachSceneProps) {
         {look === 'clear' ? null : <Joint x={bx * u} y={by * u} style={sway}><Art layer={art.layers.leaves} u={u} ox={bx} oy={by} /></Joint>}
         <Joint style={shelf}><Art layer={art.layers.shelf} u={u} /></Joint>
       </Joint>
+      {reduceMotion ? <Joint style={world}><Table layer={art.layers.table} u={u} color={p.table} /></Joint> : null}
       <Joint style={world}>
-        <Coach {...props} art={art} u={u} shot={shot} cut={cut} />
+        <Joint style={seen}><Coach {...props} art={art} u={u} shot={shot} /></Joint>
       </Joint>
     </View>
   );
 });
 
+/** The far edge of the table, and plain table from there to well past the bottom of any screen. */
+function Table({ layer, u, color }: { layer: Layer; u: number; color: string }) {
+  return (
+    <>
+      <Art layer={layer} u={u} />
+      <View style={{ position: 'absolute', left: layer.box[0] * u, top: 56 * u, width: layer.box[2] * u, height: 4000 * u, backgroundColor: color }} />
+    </>
+  );
+}
+
 type Shot = SharedValue<{ scale: number; rise: number; x: number }>;
 
-function Coach({ mood, speakKey, speakMs, nodKey, gaze, waving, look, reduceMotion, art, u, shot, cut }: CoachSceneProps & { art: CoachArt; u: number; shot: Shot; cut: SharedValue<number> }) {
+function Coach({ mood, speakKey, speakMs, nodKey, gaze, waving, look, reduceMotion, art, u, shot }: CoachSceneProps & { art: CoachArt; u: number; shot: Shot }) {
   const pose = POSES[mood]; const p = talkPalette[look];
   const still = reduceMotion;
   const L = art.layers;
@@ -231,9 +250,8 @@ function Coach({ mood, speakKey, speakMs, nodKey, gaze, waving, look, reduceMoti
     arm.value = withSequence(go(1, motion.waveIn, swing), withDelay(half * 6 + motion.waveWait, go(0, motion.armDown, swing)));
   }, [waving, still, arm, hand]);
 
-  const torso = useAnimatedStyle(() => ({ opacity: cut.value, transform: [{ translateY: -shot.value.rise * u }, { scaleY: 1 + breath.value * motion.breathSwell }] }));
+  const torso = useAnimatedStyle(() => ({ transform: [{ translateY: -shot.value.rise * u }, { scaleY: 1 + breath.value * motion.breathSwell }] }));
   const head = useAnimatedStyle(() => ({
-    opacity: cut.value,
     transform: [
       { translateX: (turnX.value * 5 + talking.value * 0.5) * u },
       { translateY: (-shot.value.rise - breath.value * motion.breathLift + lean.value + turnY.value * 4 + nod.value * 9 + talking.value) * u },
@@ -248,18 +266,17 @@ function Coach({ mood, speakKey, speakMs, nodKey, gaze, waving, look, reduceMoti
   const iris = useAnimatedStyle(() => ({ transform: [{ translateX: eyeX.value * 7 * u }, { translateY: eyeY.value * 4.6 * u }] }));
   const leftBrow = useAnimatedStyle(() => ({ transform: [{ translateY: browL.value * u }, { rotate: `${browLTurn.value}deg` }] }));
   const rightBrow = useAnimatedStyle(() => ({ transform: [{ translateY: browR.value * u }, { rotate: `${browRTurn.value}deg` }] }));
-  const arms = useAnimatedStyle(() => ({ opacity: cut.value }));
   // The hand comes up and goes down in front of the shoulder, towards you: the forearm shortens as it falls and only
   // turns in once it is low, so it never crosses the face.
   const raised = useAnimatedStyle(() => {
     const down = 1 - arm.value;
     return {
-      opacity: Math.max(0, Math.min(1, (arm.value - 0.08) / 0.14)) * cut.value,
+      opacity: Math.max(0, Math.min(1, (arm.value - 0.08) / 0.14)),
       transform: [{ rotate: `${down * down * motion.armFlat + (hand.value / motion.waveSwing) * motion.waveArm}deg` }, { scaleY: 1 - down * motion.armShort }],
     };
   });
   const wrist = useAnimatedStyle(() => ({ transform: [{ rotate: `${hand.value}deg` }] }));
-  const resting = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (0.24 - arm.value) / 0.14)) * cut.value }));
+  const resting = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (0.24 - arm.value) / 0.14)) }));
 
   const [nx, ny] = NECK; const [ex, ey] = ELBOW; const [wx, wy] = WRIST;
   const at = { u, ox: nx, oy: ny }; const brow = { x: 36, y: -280 };
@@ -281,9 +298,8 @@ function Coach({ mood, speakKey, speakMs, nodKey, gaze, waving, look, reduceMoti
         <Joint style={noseMove}><Art layer={L.nose} {...at} /></Joint>
         <Joint style={hairFront}><Art layer={L.hairFront} {...at} /></Joint>
       </Joint>
-      <Art layer={L.table} u={u} />
-      <View style={{ position: 'absolute', left: L.table.box[0] * u, top: 56 * u, width: L.table.box[2] * u, height: 4000 * u, backgroundColor: p.table }} />
-      <Joint style={arms}><Art layer={L.armLeft} u={u} /></Joint>
+      <Table layer={L.table} u={u} color={p.table} />
+      <Art layer={L.armLeft} u={u} />
       <Joint style={resting}><Art layer={L.armRight} u={u} /></Joint>
       <Joint x={ex * u} y={ey * u} style={raised}>
         <Joint x={(wx - ex) * u} y={(wy - ey) * u} style={wrist}><Art layer={L.hand} u={u} ox={wx} oy={wy} /></Joint>
@@ -312,7 +328,7 @@ function Steam({ layer, u, still, start }: { layer: Layer; u: number; still: boo
 /** A mug of tea that empties as the talk goes on; `level` 1 full to 0 empty. */
 export const TeaMug = memo(function TeaMug({ size, level, look, reduceMotion }: { size: number; level: number; look: 'standard' | 'clear'; reduceMotion: boolean }) {
   const p = talkPalette[look]; const k = size / MUG.view;
-  const { x, y, w, h, r } = MUG.body; const inner = { w: w - MUG.wall * 2, h: h - MUG.wall - 3 };
+  const { x, y, w, h, r } = MUG.body; const inner = { w: w - MUG.wall * 2, h: h - MUG.wall - MUG.gap };
   const to = Math.max(0, Math.min(1, level));
   const fill = useSharedValue(to); const roll = useSharedValue(0); const slosh = useSharedValue(0); const seen = useRef(to);
   useEffect(() => {
@@ -327,13 +343,15 @@ export const TeaMug = memo(function TeaMug({ size, level, look, reduceMotion }: 
     transform: [{ translateX: -roll.value * MUG.wave * k }, { translateY: ((1 - fill.value) * inner.h + (fill.value < 0.01 ? 4 : 0)) * k }, { rotate: `${slosh.value * 2.5}deg` }],
   }));
   const W = MUG.wave; const strip = W * 3;
-  const top = `M0 2${[0, 1, 2].map((i) => `C${i * W + W * 0.25} ${0.4} ${i * W + W * 0.25} ${0.4} ${i * W + W * 0.5} 2C${i * W + W * 0.75} 3.6 ${i * W + W * 0.75} 3.6 ${i * W + W} 2`).join('')}`;
+  const top = `M0 2${[0, 1, 2].map((i) => `C${i * W + W * 0.18} 0.7 ${i * W + W * 0.32} 0.7 ${i * W + W * 0.5} 2C${i * W + W * 0.68} 3.3 ${i * W + W * 0.82} 3.3 ${i * W + W} 2`).join('')}`;
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={{ width: size, height: size }}>
       <Svg width={size} height={size} viewBox={`0 0 ${MUG.view} ${MUG.view}`} style={styles.fill}>
-        <Path d={`M${x} ${y}H${x + w}V${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}H${x + r}Q${x} ${y + h} ${x} ${y + h - r}Z`} fill={p.paper} opacity={0.8} />
+        <Path d={`M${x + w - 1} ${y + 9}C${x + w + 12} ${y + 6} ${x + w + 12} ${y + 27} ${x + w - 1} ${y + 24}`} fill="none" stroke={p.soft} strokeWidth={3.4} strokeLinecap="round" />
+        <Path d={`M${x} ${y}H${x + w}V${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}H${x + r}Q${x} ${y + h} ${x} ${y + h - r}Z`} fill={MUG.glass} />
+        <Ellipse cx={x + w / 2} cy={y} rx={w / 2} ry={3} fill={MUG.rim} />
       </Svg>
-      <View style={[styles.cup, { left: (x + MUG.wall) * k, top: (y + 3) * k, width: inner.w * k, height: inner.h * k, borderBottomLeftRadius: (r - 2) * k, borderBottomRightRadius: (r - 2) * k }]}>
+      <View style={[styles.cup, { left: (x + MUG.wall) * k, top: (y + MUG.gap) * k, width: inner.w * k, height: inner.h * k, borderBottomLeftRadius: (r - 2) * k, borderBottomRightRadius: (r - 2) * k }]}>
         <Reanimated.View style={[{ position: 'absolute', left: -W * 0.2 * k, top: 0, width: strip * k, height: (inner.h + 10) * k }, tea]}>
           <Svg width={strip * k} height={(inner.h + 10) * k} viewBox={`0 0 ${strip} ${inner.h + 10}`}>
             <Path d={`${top}V${inner.h + 10}H0Z`} fill={look === 'clear' ? MUG.teaClear : MUG.tea} />
@@ -342,9 +360,9 @@ export const TeaMug = memo(function TeaMug({ size, level, look, reduceMotion }: 
         </Reanimated.View>
       </View>
       <Svg width={size} height={size} viewBox={`0 0 ${MUG.view} ${MUG.view}`} style={styles.fill}>
-        <Path d={`M${x + w} ${y + 8}C${x + w + 11} ${y + 6} ${x + w + 11} ${y + 25} ${x + w} ${y + 23}`} fill="none" stroke={p.ink} strokeWidth={2.6} strokeLinecap="round" opacity={0.75} />
-        <Path d={`M${x} ${y}V${y + h - r}Q${x} ${y + h} ${x + r} ${y + h}H${x + w - r}Q${x + w} ${y + h} ${x + w} ${y + h - r}V${y}`} fill="none" stroke={p.ink} strokeWidth={2.4} strokeLinecap="round" opacity={0.75} />
-        <Path d={`M${x + 6.4} ${y + 6}V${y + 23}`} stroke={p.paper} strokeWidth={2.4} strokeLinecap="round" opacity={0.7} />
+        <Path d={`M${x} ${y}V${y + h - r}Q${x} ${y + h} ${x + r} ${y + h}H${x + w - r}Q${x + w} ${y + h} ${x + w} ${y + h - r}V${y}`} fill="none" stroke={p.soft} strokeWidth={2.2} strokeLinecap="round" />
+        <Ellipse cx={x + w / 2} cy={y} rx={w / 2} ry={3} fill="none" stroke={p.soft} strokeWidth={1.8} />
+        <Path d={`M${x + 6.6} ${y + 9}V${y + 24}M${x + 6.6} ${y + 28.5}V${y + 29}`} stroke={p.paper} strokeWidth={2.4} strokeLinecap="round" opacity={0.75} />
       </Svg>
     </View>
   );

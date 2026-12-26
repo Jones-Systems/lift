@@ -154,13 +154,10 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   /* ---------------- moving through the talk ---------------- */
 
   const go = (next: Place) => { setTrail((t) => [...t, at]); setAt(next); setListening(false); setDraft(''); };
-  const nextTurn = (a: Answers, after: TurnId | null, chosen: boolean): Place => {
-    const from = after ? TURNS.indexOf(after) + 1 : 0;
-    const order = [...TURNS.slice(from), ...TURNS.slice(0, from)];
-    const next = order.find((t) => !turnAnswered(t, a, chosen ? 'chosen' : null));
-    if (!next) return { screen: 'recap', step: 'main' };
-    if (next === 'place' && a.place) return { screen: 'place', step: 'gear' };
-    return { screen: next, step: 'main' };
+  /** The first thing still unknown. Anything already said, in whatever order, is never asked again. */
+  const nextTurn = (a: Answers, chosen: boolean): Place => {
+    const next = TURNS.find((t) => !turnAnswered(t, a, chosen ? 'chosen' : null));
+    return next ? nextStep(next, a) : { screen: 'recap', step: 'main' };
   };
   const acknowledge = (from: { x: number; y: number }) => {
     setNod((n) => n + 1);
@@ -177,12 +174,15 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     setAnswers(next);
     acknowledge({ x: 0, y: 1 });
     if (options.stay) return;
+    // Something new, severe or getting worse comes first, however and whenever it was said.
+    const { worsening } = next.care;
+    if ((worsening === 'yes' || worsening === 'unsure') && worsening !== answers.care.worsening) { go({ screen: 'care', step: 'pause' }); return; }
     if (fixing) {
       if (turn && !turnAnswered(turn, next, 'chosen')) { setAt(nextStep(turn, next)); return; }
       setAt(fixing.back); setFixing(null); setListening(false); setDraft('');
       return;
     }
-    go(turn && !turnAnswered(turn, next, chosen ? 'chosen' : null) ? nextStep(turn, next) : nextTurn(next, turn, chosen));
+    go(turn && !turnAnswered(turn, next, chosen ? 'chosen' : null) ? nextStep(turn, next) : nextTurn(next, chosen));
   };
   const nextStep = (t: TurnId, a: Answers): Place => (t === 'place' && a.place ? { screen: 'place', step: 'gear' } : t === 'care' && a.care.areas.length ? { screen: 'care', step: 'check' } : { screen: t, step: 'main' });
 
@@ -247,7 +247,11 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   }, [horizon, slide, reduceMotion]);
   const contentStyle = useAnimatedStyle(() => ({ transform: [{ translateY: slide.value }] }));
 
-  const question = turn ? (fixing ? fixLine(fixing.slot) : stepLine(turn, step, answers)) : '';
+  // Asked once, on arrival: the coach never rewords a question while someone is still answering it.
+  const asked = useRef({ key: '', text: '' });
+  const askKey = `${screen}-${step}-${fixing?.slot ?? ''}-${trail.length}`;
+  if (asked.current.key !== askKey) asked.current = { key: askKey, text: turn ? (fixing ? fixLine(fixing.slot) : stepLine(turn, step, answers)) : '' };
+  const question = asked.current.text;
   const mood: CoachMood = listening ? 'listening' : step === 'pause' ? 'caring' : glad ? 'delighted' : turn === 'care' ? 'caring' : screen === 'plan' || screen === 'done' ? 'delighted' : draft ? 'listening' : 'warm';
   const answered = TURNS.filter((t) => turnAnswered(t, answers, lookChosen ? 'chosen' : null)).length;
   const activeSlot: SlotId | null = !turn || turn === 'look' ? null : fixing ? fixing.slot : step === 'gear' ? 'gear' : SLOT_OF[turn] ?? null;
@@ -263,7 +267,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
       onLook={(next, from) => { setLook(next); setLookChosen(true); settle(answers, [], from, { chosen: true }); }}
       onAnswer={(next, slots, from, stay) => settle(next, slots, from, { stay })}
       onOn={(from) => { if (turn && !turnAnswered(turn, answers, 'chosen')) { go(nextStep(turn, answers)); return; } settle(answers, [], from); }}
-      onSkip={skip} onPause={() => go({ screen: 'care', step: 'pause' })} onUrgent={() => setPanel('urgent')} />
+      onSkip={skip} onUrgent={() => setPanel('urgent')} />
   ) : null;
 
   return (
@@ -353,7 +357,6 @@ const AFTER = { recap: 0.24, plan: L.horizon.plan, start: 0.3, save: 0.46, done:
 
 function stepLine(turn: TurnId, step: Step, a: Answers): string {
   if (step === 'gear') return a.place === 'home' ? 'Nice. What have you got at home?' : 'What could you bring along?';
-  if (step === 'check') return 'Is any of it new, severe or getting worse?';
   if (step === 'pause') return 'Let’s get that checked first.';
   return ask(turn, a);
 }
@@ -414,10 +417,10 @@ type OptionsProps = {
   turn: TurnId; step: Step; answers: Answers; fixing: boolean; look: Look;
   onLook: (look: Look, from: View | null) => void;
   onAnswer: (next: Answers, slots: readonly SlotId[], from: View | null, stay?: boolean) => void;
-  onOn: (from: View | null) => void; onSkip: (from: View | null) => void; onPause: () => void; onUrgent: () => void;
+  onOn: (from: View | null) => void; onSkip: (from: View | null) => void; onUrgent: () => void;
 };
 
-function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, onOn, onSkip, onPause, onUrgent }: OptionsProps) {
+function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, onOn, onSkip, onUrgent }: OptionsProps) {
   const { c } = useTalk();
   const doneRef = useRef<View>(null);
   const done = (label: string, ready: boolean, testID = 'talk-done') => ready ? <View ref={doneRef} collapsable={false}><Btn label={label} onPress={() => onOn(doneRef.current)} testID={testID} /></View> : null;
@@ -489,9 +492,7 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
       }
       if (step === 'check') {
         const say = (worsening: Care['worsening'], from: View | null) => {
-          if (worsening === 'no') { setCare({ ...a.care, worsening }, [], from); return; }
-          setCare({ ...a.care, worsening }, [], from, true);
-          onPause();
+          setCare({ ...a.care, worsening }, [], from);
         };
         return (
           <View style={s.answers}>
