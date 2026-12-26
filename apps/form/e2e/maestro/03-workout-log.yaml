@@ -25,18 +25,27 @@ name: 03-workout-log
     visible:
       id: screen-workout
     timeout: 30000
+# iOS can expose a clipped control behind the fixed tabs. Use the Today tab
+# as the lower edge of the workout for both scrolling and tapping.
 - scrollUntilVisible:
     element:
       id: a-workout-primary
+      above:
+        text: "Today"
     direction: DOWN
     speed: 85
     timeout: 20000
     centerElement: false
 - tapOn:
     id: a-workout-primary
+    text: "Confirm set"
+    above:
+      text: "Today"
 - scrollUntilVisible:
     element:
       id: a-setlog-1
+      above:
+        text: "Today"
     direction: DOWN
     speed: 85
     timeout: 20000
@@ -45,15 +54,22 @@ name: 03-workout-log
 - scrollUntilVisible:
     element:
       id: a-workout-primary
+      above:
+        text: "Today"
     direction: UP
     speed: 85
     timeout: 20000
     centerElement: false
 - tapOn:
     id: a-workout-primary
+    text: "Confirm set"
+    above:
+      text: "Today"
 - scrollUntilVisible:
     element:
       id: a-setlog-2
+      above:
+        text: "Today"
     direction: DOWN
     speed: 85
     timeout: 20000
@@ -61,6 +77,8 @@ name: 03-workout-log
 - assertVisible: "Set 2.*12 reps.*Saved"
 - tapOn:
     id: a-setlog-1
+    above:
+      text: "Today"
 - extendedWaitUntil:
     visible:
       id: a-edit-set
@@ -75,6 +93,8 @@ name: 03-workout-log
 - assertVisible: "Set 1.*13 reps.*Saved"
 - tapOn:
     id: a-setlog-2
+    above:
+      text: "Today"
 - extendedWaitUntil:
     visible:
       id: a-edit-set
