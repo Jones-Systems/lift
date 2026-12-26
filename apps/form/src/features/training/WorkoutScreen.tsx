@@ -6,7 +6,7 @@ import type { AppMode, Cue, CuePreferences, Exercise, PerformedSet, Preferences,
 import type { FormResources } from '../../api/resources';
 import { SetChips, type ChipState } from '../../variants/a/components';
 import { useTextScale, usePrefs } from '../../variants/a/theme';
-import { FormCheckEntry } from '../movement/FormCheckEntry';
+import { FormCheckEntry, SessionCheckNotice } from '../movement/FormCheckEntry';
 import { mapExerciseKind } from '../movement/exerciseMapping';
 import type { MovementPorts } from '../movement/ports';
 import { useSessionAssessments } from '../movement/useSessionAssessments';
@@ -212,6 +212,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
       )}>
         <Gutter>
           <Txt role="bodyStrong">{session.planSnapshot.name}</Txt>
+          {movement ? <SessionCheckNotice session={session} assessments={formChecks} /> : null}
           <Txt role="meta" tone="secondary">{`Movement ${index + 1} of ${occurrences.length}`}</Txt>
           <ExerciseTitle text={exerciseName} />
         </Gutter>

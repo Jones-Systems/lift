@@ -126,5 +126,6 @@ export const MC = {
   checksCount: (n: number) => (n === 1 ? '1 form check' : `${n} form checks`),
   windowTruncated: 'Showing your most recent form checks.',
   formCheckBadge: (score: number, reps: number) => `Form ${score} · ${reps === 1 ? '1 rep' : `${reps} reps`}`,
+  checkConflict: 'Conflicting form checks can’t be deleted. Refresh the list to check again.',
   sessionAssessmentsFailed: 'Couldn’t load saved form checks for this workout.',
 } as const;

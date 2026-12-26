@@ -7,6 +7,7 @@ import { FormResources } from '../../../src/api/resources';
 import { createSourceTrainingResources } from '../../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../../src/api/transport';
 import { FoundationProvider } from '../../../src/features/shared/foundation';
+import { HiddenScreens } from '../../../src/features/shared/screenFocus';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
 
 const at = '2026-01-02T12:00:00.000Z';
@@ -41,6 +42,8 @@ export function server(older: readonly WorkoutSession[] = []) {
     writes: 0,
     /** Changes arrive, but their answers do not. */
     losing: false,
+    /** New sets that the server never takes, by key. */
+    refusing: (_key: string) => false,
     get open() { return sessions.get('open')!; },
     /** What another phone does to the open workout. */
     other(patch: Partial<WorkoutSession>) { sessions.set('open', { ...state.open, ...patch, revision: state.open.revision + 1 }); },
@@ -69,6 +72,8 @@ export function server(older: readonly WorkoutSession[] = []) {
     if (!old && !body.next && body.expectedRevision !== session.revision) return refuse('stale_revision');
     if (!old && session.status !== 'active') return refuse('session_completed');
     if (rest === 'complete') { sessions.set(session.id, { ...session, status: 'completed', completedAt: at, revision }); return read(`/v1/workout-sessions/${session.id}`); }
+    if (!old && state.refusing(key)) return { status: 422, body: { error: { code: 'invalid_set', message: 'That set can’t be saved.' } } };
+    if (!old && session.sets.length >= 100) return refuse('set_limit_reached');
     const { next: _, expectedRevision: __, ...fields } = body;
     const set = old ? { ...old, ...fields, ...(voids ? { status: 'voided' as const } : {}), revision: old.revision + 1 }
       : { ...savedSet(session.sets.length + 1), ...fields, id: key } as PerformedSet;
@@ -98,8 +103,8 @@ export const press = async (name: string | RegExp) => { await fireEvent.press(sc
 export const tap = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); await settle(); };
 export const tab = async (name: string) => { await fireEvent.press(screen.getByRole('tab', { name })); await settle(); };
 
-/** A fresh app process. */
-export async function openApp(backend: ReturnType<typeof server>, appMode: 'basic' | 'advanced' = 'basic', adaptiveCoach = false) {
+/** A fresh app process. `signOut` ends the account's session before the screens have gone, as the shell does. */
+export async function openApp(backend: ReturnType<typeof server>, appMode: 'basic' | 'advanced' = 'basic', adaptiveCoach = false, accountId = 'account-1') {
   await cleanup();
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
   const auth = api.captureAuthContext(), resources = new FormResources(api);
@@ -107,12 +112,16 @@ export async function openApp(backend: ReturnType<typeof server>, appMode: 'basi
   resources.sourceTraining = async () => createSourceTrainingResources(api.request.bind(api), () => {
     if (!auth.isCurrent()) throw new Error('Expired synthetic session');
   });
-  await render(<TrainingSlot account={account} resources={resources} appMode={appMode} adaptiveCoach={adaptiveCoach} sessionGeneration="first"
-    isCurrentSession={auth.isCurrent} plans={[plan]} storedPlans={[plan]} activePlan={plan}
+  let signedIn = true;
+  const training = <TrainingSlot account={{ ...account, accountId }} resources={resources} appMode={appMode} adaptiveCoach={adaptiveCoach} sessionGeneration="first"
+    isCurrentSession={() => signedIn && auth.isCurrent()} plans={[plan]} storedPlans={[plan]} activePlan={plan}
     exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
     entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}
-    savedFirstPlanDestination={() => null} reload={async () => {}} />, {
+    savedFirstPlanDestination={() => null} reload={async () => {}} />;
+  const home = (covered: boolean) => <HiddenScreens hidden={covered}>{training}</HiddenScreens>;
+  const app = await render(home(false), {
     wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider>,
   });
   await settle();
+  return { signOut() { signedIn = false; }, async cover(covered: boolean) { await app.rerender(home(covered)); await settle(); } };
 }

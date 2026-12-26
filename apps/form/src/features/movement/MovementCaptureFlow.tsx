@@ -151,7 +151,8 @@ export type MovementCaptureFlowProps = {
   target: FormCheckTarget;
   ports: MovementPorts;
   onClose: () => void;
-  onSaved?: (record: MovementAssessmentRecord) => void;
+  /** A null receipt means the server returned a disputed ID. Refresh without adding a badge. */
+  onSaved?: (record: MovementAssessmentRecord | null) => void;
   onDeleted?: (id: string) => void;
   /** The starting check only counts the requested live set. No library, recording or saved review. */
   onLiveCountReview?: (review: MovementReview) => void;
@@ -398,7 +399,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCo
   if (step.name === 'review') {
     content = (
       <MovementReviewView review={step.review} store={ports.assessments} onRetake={retake}
-        onSaved={record => onSaved?.(record)} onDeleted={id => onDeleted?.(id)} />
+        onSaved={onSaved} onConflict={() => onSaved?.(null)} onDeleted={onDeleted} />
     );
   } else if (step.name === 'analyzing') {
     content = (

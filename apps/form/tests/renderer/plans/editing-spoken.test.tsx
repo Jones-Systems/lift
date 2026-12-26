@@ -22,7 +22,7 @@ test('saving is spoken once, and the rows it blocks are spoken as unavailable', 
   const resources = { api: { captureAuthContext: () => ({ isCurrent: () => true }) },
     editPlan: () => new Promise<Plan>(resolve => { saved = resolve; }) } as unknown as FormResources;
   await render(<PlanEditScreen resources={resources} plan={plan} exercises={exercises} appMode="basic" loadUnit="kg" defaultMinutes={30}
-    onBack={() => {}} onSaved={() => {}} onUnauthenticated={() => {}} />);
+    onBack={() => {}} onSaved={() => true} onUnauthenticated={() => {}} />);
   await press('a-plan-move-2'); await press('a-move-remove');
   expect(said).toEqual([]);
   await press('a-plan-done');
