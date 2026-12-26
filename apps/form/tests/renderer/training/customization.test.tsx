@@ -15,6 +15,7 @@ import { UiCustomizationProvider, useUiCustomization } from '../../../src/featur
 import { themePresets } from '../../../src/features/shared/customization/tokens';
 import { FoundationProvider } from '../../../src/features/shared/foundation';
 import { t } from '../../../src/features/shared/tokens';
+import { FormAccountApp } from '../../../src/features/shell/FormAccountApp';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
 import { ready } from '../../../src/features/training/model';
 import { pendingSetStore } from '../../../src/features/training/pendingSets';
@@ -81,14 +82,16 @@ const exercise: Exercise = {
   cues: [{ id: 'steady', text: 'Steady tempo', required: false }, { id: 'brace', text: 'Brace first', required: false }],
 };
 
+const cues: FormResources['cues'] = async exerciseId => ({
+  exerciseId, revision: 1, requiredConstraints: exercise.requiredConstraints, availableCues: exercise.cues,
+  kept: ['steady', 'brace'], order: ['steady', 'brace'], primary: ['brace'], rejected: [], replacementRequested: [],
+});
+
 async function open(config: UiCustomizationConfig | null, storedPlans: StoredPlan[] = [plan], appMode: AppMode = 'basic', catalog = [exercise]) {
   const backend = server();
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
   const resources = new FormResources(api);
-  resources.cues = async exerciseId => ({
-    exerciseId, revision: 1, requiredConstraints: exercise.requiredConstraints, availableCues: exercise.cues,
-    kept: ['steady', 'brace'], order: ['steady', 'brace'], primary: ['brace'], rejected: [], replacementRequested: [],
-  });
+  resources.cues = cues;
   resources.sourceTraining = async () => createSourceTrainingResources(api.request.bind(api), () => undefined);
   resources.trends = async args => currentTrends(args.bucket === 'month' ? 'month' : 'week');
   const schedule = jest.fn<FormResources['schedule']>(async from => ({
@@ -144,6 +147,63 @@ test.each(['basic', 'advanced'] as const)('%s workout keeps required constraints
 
 const unavailable = 'Current safety constraints are unavailable for this movement.';
 for (const mode of ['basic', 'advanced'] as const) {
+  test.each([true, false])(`${mode} keeps late constraints and the newer Plans retry warning with Show cues %s`, async showCues => {
+    const config = defaultUiConfig(mode);
+    config.workouts.session.showCues = showCues;
+    const backend = server(), baseURL = 'https://form.renderer.invalid';
+    const api = new FormTransport(baseURL, {
+      async load() { return JSON.stringify({ version: 1, baseURL, token: 'synthetic' }); }, async save() {}, async clear() {},
+    }, async (url, init) => {
+      const json = (value: unknown) => {
+        const text = JSON.stringify(value), response = new Response(text);
+        response.json = async () => JSON.parse(text);
+        return response;
+      };
+      switch (new URL(String(url)).pathname) {
+        case '/v1/me': return json({ ...account, preferences: { ...account.preferences, appMode: mode } });
+        case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [] });
+        case '/v1/me/settings': return json({ accountId: account.accountId });
+        case '/v1/capabilities': return json({});
+        case '/v1/plans': return json({ items: [plan] });
+        default: return backend.fetcher(url, init);
+      }
+    });
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const late = { ...exercise, requiredConstraints: [{ id: 'pause', text: 'Pause at the top', required: true }] };
+    const exercises = jest.fn<FormResources['exercises']>()
+      .mockResolvedValueOnce({ items: [exercise] })
+      .mockRejectedValueOnce(new Error('Refresh failed'))
+      .mockImplementationOnce(async () => { await held; return { items: [late] }; })
+      .mockRejectedValueOnce(new Error('Newer retry failed'));
+    const resources = new FormResources(api), bind = resources.boundTo.bind(resources);
+    resources.boundTo = current => Object.assign(bind(current), {
+      sourceTraining: async () => createSourceTrainingResources(api.request.bind(api), () => undefined),
+      uiCustomization: async () => saved(config), exercises, cues,
+    });
+    let reload!: () => Promise<void>;
+    await render(<FoundationProvider reduceMotion>
+      <FormAccountApp appMode={mode} resources={resources} renderSettings={() => null}
+        renderHome={ctx => { reload = ctx.reload; return <TrainingSlot {...ctx} />; }} />
+    </FoundationProvider>);
+    await settle();
+    await act(async () => { await reload(); });
+    await tab('Plan');
+    await press('Try again');
+    await press('Try again');
+    expect(exercises).toHaveBeenCalledTimes(4);
+    await tap('a-back');
+    await press('Resume workout');
+    expect(screen.getByText(unavailable)).toBeVisible();
+    expect(screen.queryByText('Pause at the top')).toBeNull();
+    expect(!!screen.queryByText('Brace first')).toBe(showCues);
+    await act(async () => { release(); });
+    await settle();
+    expect(screen.getByText(unavailable)).toBeVisible();
+    expect(screen.getByText('Comfortable range')).toBeVisible();
+    expect(screen.getByText('Pause at the top')).toBeVisible();
+  });
+
   test.each([true, false])(`${mode} warns through set confirmation without a catalog entry when Show cues is %s`, async showCues => {
     const config = defaultUiConfig(mode);
     config.workouts.session.showCues = showCues;

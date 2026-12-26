@@ -2,7 +2,7 @@
 // Both modes log sets as confirmed. Required-constraint cues and unknown/conflict notices look the same in both modes.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { AppMode, CuePreferences, Exercise, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
+import type { AppMode, Cue, CuePreferences, Exercise, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { SetChips, type ChipState } from '../../variants/a/components';
 import { useTextScale, usePrefs } from '../../variants/a/theme';
@@ -343,6 +343,13 @@ function firstOpen(session: WorkoutSession): string | null {
   return open?.id ?? null;
 }
 
+function mergeConstraints(cached: Cue[] = [], catalog: Cue[] = [], fromCues: Cue[] = []) {
+  const byId = new Map(cached.map(c => [c.id, c]));
+  for (const c of catalog) byId.set(c.id, c);
+  for (const c of fromCues) if (!byId.has(c.id)) byId.set(c.id, c);
+  return [...byId.values()];
+}
+
 /** Keep this workout's known constraints through partial reads. Only a current catalog can clear them. */
 function useRequiredConstraints(occurrences: WorkoutSession['occurrences'], exercises: Record<string, Exercise>,
   exerciseId: string | undefined, catalogFailed: boolean | undefined, cues: Remote<CuePreferences>) {
@@ -350,15 +357,13 @@ function useRequiredConstraints(occurrences: WorkoutSession['occurrences'], exer
   const catalog = exerciseId ? exercises[exerciseId]?.requiredConstraints : undefined;
   const unavailable = catalogFailed || !catalog;
   const cached = exerciseId ? known.current.get(exerciseId) : undefined;
-  let required = unavailable ? cached ?? catalog : catalog;
-  if (unavailable && cues.status === 'ready' && cues.value.exerciseId === exerciseId) {
-    const extra = cues.value.requiredConstraints?.filter(c => !required?.some(saved => saved.id === c.id));
-    if (extra?.length) required = [...(required ?? []), ...extra];
-  }
+  const fromCues = cues.status === 'ready' && cues.value.exerciseId === exerciseId ? cues.value.requiredConstraints : undefined;
+  const required = unavailable ? mergeConstraints(cached, catalog, fromCues) : catalog;
   useLayoutEffect(() => {
     for (const item of occurrences) {
       const constraints = exercises[item.exerciseId]?.requiredConstraints;
-      if (constraints && (!catalogFailed || !known.current.has(item.exerciseId))) known.current.set(item.exerciseId, constraints);
+      if (constraints) known.current.set(item.exerciseId, catalogFailed
+        ? mergeConstraints(known.current.get(item.exerciseId), constraints) : constraints);
     }
   }, [occurrences, exercises, catalogFailed]);
   useLayoutEffect(() => {

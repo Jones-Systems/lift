@@ -60,14 +60,12 @@ type Data = {
   settings: AccountSettings | null;
   plans: StoredPlan[];
   exercises: Exercise[];
-  /** A late success may supply cached exercises, but only a newer read clears a failed refresh. */
-  failedExerciseRead: number;
   plansError: string | null;
   /** The account's whole list has been read at least once. */
   plansRead: boolean;
 };
 const EMPTY: Data = {
-  account: null, entitlements: null, settings: null, plans: [], exercises: [], failedExerciseRead: 0, plansError: null, plansRead: false,
+  account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null, plansRead: false,
 };
 
 /** The session an async operation started in. accountId is null before the account is known. */
@@ -86,6 +84,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const [phase, setPhase] = useState<SessionPhase>('restoring');
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [data, setData] = useState<Data>(EMPTY);
+  /** A late success may supply cached exercises, but only a newer read clears a failed refresh. */
+  const [failedExerciseRead, setFailedExerciseRead] = useState(0);
   const [cueEdits, setCueEdits] = useState(0);
   const [routes, setRoutes] = useState<Route[]>([{ name: 'home' }]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -257,6 +257,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     epochRef.current += 1;
     latest.current = EMPTY;
     setData(EMPTY);
+    setFailedExerciseRead(0);
     transitionRoutes([{ name: 'home' }]);
     setClosureStatus(null);
     recoveryKey.current = null;
@@ -410,13 +411,15 @@ export function FormAccountApp(props: FormAccountAppProps) {
       const exercises = await scoped.exercises();
       if (!current() || read <= planReads.current.shown) return;
       planReads.current.shown = read;
-      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), exercises: exercises.items, plansError: null, plansRead: true,
-        failedExerciseRead: d.failedExerciseRead > read ? d.failedExerciseRead : 0 } : d);
+      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), exercises: exercises.items, plansError: null, plansRead: true } : d);
+      setFailedExerciseRead(failed => current() && read > failed ? 0 : failed);
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.status === 401) { signedOut(COPY.signedOut); return; }
-      if (read > planReads.current.shown) commitFor(who, (d) => current() ? { ...d, plansError: errorCopy(error),
-        failedExerciseRead: readingExercises ? Math.max(d.failedExerciseRead, read) : d.failedExerciseRead } : d);
+      if (read > planReads.current.shown) {
+        commitFor(who, (d) => current() ? { ...d, plansError: errorCopy(error) } : d);
+        if (readingExercises) setFailedExerciseRead(failed => current() ? Math.max(failed, read) : failed);
+      }
     }
   }, [resources, commitFor, isCurrent, signedOut]);
 
@@ -429,6 +432,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     const epoch = epochRef.current;
     latest.current = EMPTY;
     setData(EMPTY);
+    setFailedExerciseRead(0);
     transitionRoutes([{ name: 'home' }]);
     setPhase('loading'); setFatal(null);
     const auth = resources.api.captureAuthContext();
@@ -755,7 +759,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const renderSourcePlanDetail = props.renderSourcePlanDetail;
   const homeCtx: HomeSlotContext = {
     account, appMode, resources: scopedResources, plans: legacyPlans, activePlan, exercises: data.exercises, entitlements: data.entitlements,
-    exerciseCatalogFailed: data.failedExerciseRead > 0,
+    exerciseCatalogFailed: failedExerciseRead > 0,
     sessionGeneration: sessionKey, voiceScope: voiceScope ?? undefined, isCurrentSession: currentView,
     ...(data.plansRead ? {} : { plansUnread: { error: data.plansError, retry: () => { if (currentView()) void loadPlans(who); } } }),
     storedPlans: data.plans, renderSourceTraining: props.renderSourceTraining, registerSourceTraining,
