@@ -73,4 +73,4 @@ export const SpadeArt = () => <>
 </>;
 
 export const PuddleArt = ({ big }: { big: boolean }) => { const w = big ? 34 : 24; return <><Path d={str(blob(0, 0, w, 5.4))} fill={tones.puddle} /><Path d={str(blob(-w * 0.2, -1.2, w * 0.45, 1.7))} fill={tones.puddleLight} /></>; };
-export const DewArt = ({ r }: { r: number }) => <><Circle r={r} fill={tones.dewShade} /><Circle cx={-r * 0.1} cy={-r * 0.12} r={r * 0.82} fill={tones.dew} /><Circle cx={-r * 0.3} cy={-r * 0.36} r={r * 0.24} fill={tones.daisy} /></>;
+export const DewArt = ({ r }: { r: number }) => <><Circle r={r} fill={tones.dewShade} /><Circle cx={r * 0.14} cy={r * 0.16} r={r * 0.68} fill={tones.puddle} /><Circle cx={-r * 0.3} cy={-r * 0.34} r={r * 0.36} fill={tones.daisy} /></>;

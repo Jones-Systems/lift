@@ -33,11 +33,13 @@ export const Hills = memo(function Hills({ width, range, clear }: { width: numbe
   const at = (line: readonly number[]) => (x: number) => -heightAt(line, x / w);
   let art;
   if (range === 0) {
-    const y = at(farLine);
+    const y = at(farLine), near = at(midLine);
     art = <>
       <Path d={hill(w, farLine, floor)} fill={p.hillFar} />
       {clear ? null : <>
         <Path d={str(...hedge(w * 0.03, w * 0.2, x => y(x) + 20, 8), ...hedge(w * 0.6, w * 0.84, x => y(x) + 17, 7), ...tree(w * 0.28, y(w * 0.28) + 5, 11), ...tree(w * 0.325, y(w * 0.325) + 6, 8), ...tree(w * 0.53, y(w * 0.53) + 5, 9), ...tree(w * 0.93, y(w * 0.93) + 5, 11))} fill={p.hillMid} opacity={0.75} />
+        {/* The trees by the right edge belong to the middle hill, but stand here so they never hide the setting's door. */}
+        <Path d={str(...tree(w * 0.93, near(w * 0.93) + 5, 13), ...tree(w * 0.985, near(w * 0.985) + 5, 19))} fill={p.hillNear} opacity={0.85} />
         <Path d={`M${w * 0.36} ${y(w * 0.36) + 18}Q${w * 0.45} ${y(w * 0.45) + 24} ${w * 0.56} ${y(w * 0.56) + 40}M${w * 0.35} ${y(w * 0.35) + 32}Q${w * 0.44} ${y(w * 0.44) + 40} ${w * 0.55} ${y(w * 0.55) + 58}`} stroke={p.hillMid} strokeWidth={2.4} strokeLinecap="round" strokeDasharray="1 7" fill="none" />
       </>}
     </>;
@@ -47,7 +49,7 @@ export const Hills = memo(function Hills({ width, range, clear }: { width: numbe
       <Path d={hill(w, midLine, floor)} fill={p.hillMid} />
       {clear ? null : <>
         <Path d={`M${w * 0.49} ${y(w * 0.49) + 1}C${w * 0.53} -58 ${w * 0.42} -52 ${w * 0.45} -40C${w * 0.48} -28 ${w * 0.62} -28 ${w * 0.6} 20L${w * 0.44} 20C${w * 0.5} -20 ${w * 0.36} -28 ${w * 0.4} -42C${w * 0.42} -52 ${w * 0.5} -56 ${w * 0.478} ${y(w * 0.478) + 1}Z`} fill={tones.path} />
-        <Path d={str(...tree(w * 0.1, y(w * 0.1) + 4, 15), ...tree(w * 0.155, y(w * 0.155) + 5, 11), ...tree(w * 0.79, y(w * 0.79) + 4, 14), ...tree(w * 0.85, y(w * 0.85) + 5, 18), ...hedge(w * 0.6, w * 0.74, x => y(x) + 6, 8))} fill={p.hillNear} opacity={0.85} />
+        <Path d={str(...tree(w * 0.015, y(w * 0.015) + 4, 17), ...tree(w * 0.07, y(w * 0.07) + 5, 11), ...hedge(w * 0.57, w * 0.68, x => y(x) + 6, 7))} fill={p.hillNear} opacity={0.85} />
       </>}
     </>;
   } else {
@@ -59,6 +61,12 @@ export const Hills = memo(function Hills({ width, range, clear }: { width: numbe
     </>;
   }
   return <Svg style={box(0, -top)} width={w} height={top + floor} viewBox={`0 ${-top} ${w} ${top + floor}`}>{art}</Svg>;
+});
+
+/** The same hill in evening blue, laid over it when the fireflies are out. */
+export const HillShade = memo(function HillShade({ width, range }: { width: number; range: 0 | 1 | 2 }) {
+  const top = [hillTop.far, hillTop.mid, hillTop.near][range]!, floor = scene.spare;
+  return <Svg style={box(0, -top)} width={width} height={top + floor} viewBox={`0 ${-top} ${width} ${top + floor}`}><Path d={hill(width, [farLine, midLine, nearLine][range]!, floor)} fill={tones.dusk} /></Svg>;
 });
 
 /** The turf in front of the stems, 16 above the soil line to 14 below it. */
@@ -91,7 +99,7 @@ export const Earth = memo(function Earth({ width, depth, clear }: { width: numbe
       <Path d={`${seam(24, 2, 3)}L${w} 0L0 0Z`} fill={p.pebble} opacity={0.42} />
       {[112, 238, 392, 566, 760, 980].filter(y => y < depth - 20).map((y, i) => <Path key={y} d={seam(y, i * 6 + 9, 8)} stroke={i % 2 ? p.pebble : p.earthLight} strokeWidth={i % 2 ? 4 : 11} strokeLinecap="round" fill="none" opacity={0.4} />)}
       {pebbles.map(({ x, y, r, tilt }, i) => <Ellipse key={i} cx={x} cy={y} rx={r * 1.25} ry={r} rotation={tilt} originX={x} originY={y} fill={i % 3 ? p.pebble : p.earthLight} opacity={0.36} />)}
-      {([[0.09, 66, 24], [0.93, 58, -30], [0.6, 92, 12]] as const).map(([t, y, rot], i) => <G key={i} transform={`translate(${t * w} ${y}) rotate(${rot})`} opacity={0.5}><Path d={str(petal(15, 10, 0.4, 0.1, 0.5))} fill={p.root} /><Path d="M-1.4 -3Q-2.6 -7 -0.8 -11" stroke={p.earthLight} strokeWidth={1.4} strokeLinecap="round" fill="none" /></G>)}
+      {([[0.09, 66, 24], [0.93, 58, -30], [0.6, 92, 12]] as const).map(([t, y, rot], i) => <G key={i} transform={`translate(${t * w} ${y}) rotate(${rot})`} opacity={0.4}><Path d={str(petal(15, 10, 0.4, 0.1, 0.5))} fill={p.root} /><Path d="M-1.4 -3Q-2.6 -7 -0.8 -11" stroke={p.earthLight} strokeWidth={1.4} strokeLinecap="round" fill="none" /></G>)}
     </>}
   </Svg>;
 });

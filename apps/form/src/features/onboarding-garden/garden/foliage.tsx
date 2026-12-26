@@ -2,11 +2,9 @@
 import type { ReactElement } from 'react';
 import { Circle, G, Path } from 'react-native-svg';
 import type { FlowerKind, GardenPalette } from '../tokens';
-import { blob, petal, place, str, type Shape } from './geom';
+import { blob, halfOf, petal, place, str, type Shape } from './geom';
 import { tones } from './scenetokens';
 
-/** The upper half of a petal() shape, for the lighter side of a folded leaf. */
-const half = (s: Shape, back = 0): Shape => [s[0]!, s[1]!, s[2]!, ['L', 0, back], ['Z']];
 const side = (s: Shape) => place(s, { rot: 90 });
 
 type LeafCut = Readonly<{ body: string; light: string; vein: string; tall: number }>;
@@ -19,11 +17,11 @@ const lobes = [[14, 30], [32, 36], [52, 32]].flatMap(([y, l]) => [-1, 1].map(d =
 const lead = place(petal(62, 38, 0.48, 0.05, 0.3), { y: -38 }), pair = [-56, 56].map(rot => place(petal(42, 26, 0.5, 0.05, 0.3), { rot, y: -34 }));
 /** 100 units long, growing to the right from its base at the origin. */
 export const leafCuts: Readonly<Record<FlowerKind, LeafCut>> = {
-  sunflower: cut([heart, stalk], [half(heart, -12)], [vein(86), [['M', 0, -36], ['L', -20, -54]], [['M', 0, -36], ['L', 20, -54]]], 74),
-  bellflower: cut([oval], [half(oval)], [vein(84)], 40),
-  poppy: cut([blade, ...lobes], [half(blade), ...lobes.filter((_, i) => i % 2 === 0)], [vein(84)], 76),
-  dahlia: cut([lead, ...pair, stalk], [half(lead, -38), pair[0]!], [vein(88)], 80),
-  tulip: cut([strap], [half(strap)], [vein(80)], 34),
+  sunflower: cut([heart, stalk], [halfOf(heart, -12)], [vein(86), [['M', 0, -36], ['L', -20, -54]], [['M', 0, -36], ['L', 20, -54]]], 74),
+  bellflower: cut([oval], [halfOf(oval)], [vein(84)], 40),
+  poppy: cut([blade, ...lobes], [halfOf(blade), ...lobes.filter((_, i) => i % 2 === 0)], [vein(84)], 76),
+  dahlia: cut([lead, ...pair, stalk], [halfOf(lead, -38), pair[0]!], [vein(88)], 80),
+  tulip: cut([strap], [halfOf(strap)], [vein(80)], 34),
 };
 
 export function LeafArt({ kind, palette, fine }: { kind: FlowerKind; palette: GardenPalette; fine: boolean }): ReactElement {

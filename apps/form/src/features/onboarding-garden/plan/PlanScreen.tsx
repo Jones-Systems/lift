@@ -1,7 +1,6 @@
 // The plan: the person's whole garden in full light, what it means, and the first week growing from it.
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Icon } from '../../shared/icons';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { FlowerMark } from '../garden/FlowerMark';
 import { plotX } from '../garden/types';
 import { buildWeek, DAY_NAMES, DAY_SHORT, needsCheck, type Workout } from '../model';
@@ -13,15 +12,15 @@ import { GardenKey } from './GardenKey';
 import { LookAhead } from './LookAhead';
 import { corners } from './parts';
 import { plan as P } from './plantokens';
-import { WorkoutSlip } from './WorkoutSlip';
-import { dayOf, firstWithMoves, flowerOf, movements, shortReason } from './words';
+import { Packets, WorkoutSlip } from './WorkoutSlip';
+import { firstWithMoves, flowerOf, shortReason } from './words';
 
 /* ---------------- on the picture ---------------- */
 
 /** Every flower can be tapped to open its workout below. The sign explains the rest of the garden. */
 function Over(props: StepProps) {
   const { answers, session, updateSession, breeze, size, go } = props;
-  const { color, clear } = useGardenUi();
+  const { color, clear, large } = useGardenUi();
   const [key, setKey] = useState(false);
   const cell = plotX(1, size.width) - plotX(0, size.width);
   const week = buildWeek(answers);
@@ -48,13 +47,13 @@ function Over(props: StepProps) {
       })}
       <Pressable testID="garden-key-open" accessibilityRole="button" accessibilityLabel="What’s what in your garden" accessibilityHint="Opens a key to every part of the picture"
         onPress={() => setKey(true)}
-        style={beside ? [s.sign, { left: plotX(gap.start, size.width) - cell / 2, width: cell * gap.length }] : s.signUp}>
+        style={beside ? [s.sign, gap.start + gap.length === 7 ? { right: P.sign.side } : { left: Math.max(P.sign.side, plotX(gap.start, size.width) - cell / 2) }] : s.signUp}>
         {({ pressed }) => (
           <View style={[s.signBoard, { transform: [{ rotate: `${P.sign.tilt}deg` }, { translateY: pressed ? L.press.sink : 0 }] }]}>
             <View style={[s.signFace, corners([16, 10, 18, 12]), { backgroundColor: color.paper, borderColor: clear ? color.ink : color.seedEdge }]}>
               <Txt role="label" align="center">What’s what?</Txt>
             </View>
-            {beside ? <View style={[s.signPost, { backgroundColor: color.ink }]} /> : null}
+            {beside ? <View style={[s.signPost, (clear || large) && s.signTall, { backgroundColor: color.ink }]} /> : null}
           </View>
         )}
       </Pressable>
@@ -77,21 +76,33 @@ function widestGap(days: readonly boolean[]): { start: number; length: number } 
 /* ---------------- in the earth ---------------- */
 
 function Earth(props: StepProps) {
-  const { answers, session, update, size } = props;
+  const { answers, session, update, updateSession, breeze, size } = props;
+  const { clear, large } = useGardenUi();
   const week = buildWeek(answers);
   const first = firstWithMoves(answers);
   const index = Math.min(session.workout, week.length - 1);
   const workout = week[index];
-  const eyebrow = index === (first?.index ?? 0) ? `Your first workout · ${dayOf(workout)}` : dayOf(workout);
+  // On a short phone the goal alone says why; the rest is one tap away behind the question mark.
+  const short = size.height < L.window.mediumFrom;
+  if (!workout) return null;
   return (
     <View style={s.stack}>
-      <LookAhead {...props} />
-      <Txt role="small" tone="earth" testID="garden-reason">{shortReason(answers)}</Txt>
       {first ? (
-        <WorkoutSlip key={workout.day} workout={workout} eyebrow={eyebrow} answers={answers} flower={flowerOf(answers, index)} small={size.width < 375}
-          onSwap={(id, option) => update({ swaps: { ...answers.swaps, [id]: option } })} />
+        <>
+          <LookAhead {...props} />
+          <View style={s.reason}>
+            {short || large ? null : <FlowerMark kind={flowerOf(answers, 0)} size={P.mark.big} clear={clear} />}
+            <Txt role="small" tone="earth" style={s.fill} testID="garden-reason">{shortReason(answers, short ? 1 : 2)}</Txt>
+          </View>
+        </>
+      ) : null}
+      {first ? (
+        <View>
+          <Packets week={week} chosen={index} first={first.index} answers={answers} width={Math.min(size.width, L.maxWidth)} onChoose={(i) => { updateSession({ workout: i }); breeze(); }} />
+          <WorkoutSlip key={workout.day} workout={workout} index={index} answers={answers} width={Math.min(size.width, L.maxWidth)}
+            onSwap={(id, option) => update({ swaps: { ...answers.swaps, [id]: option } })} />
+        </View>
       ) : <AllResting workout={workout} {...props} />}
-      {week.length > 1 && first ? <Packets week={week} chosen={index} {...props} /> : null}
     </View>
   );
 }
@@ -105,37 +116,6 @@ function AllResting({ workout, answers, go }: StepProps & { workout: Workout }) 
       <Txt>{`Every movement we’d pick asks something of the places you told us about, so there’s no workout to start yet. That’s all right. Your answers and your garden will keep.`}</Txt>
       <Txt role="small" tone="soft">{`${workout.resting.length} movements are waiting. Once a clinician has had a look, change this answer and they come back.`}</Txt>
       {needsCheck(answers) ? <QuietButton on="paper" label="Change this answer" onPress={() => go('care-check')} testID="garden-change-care" /> : null}
-    </View>
-  );
-}
-
-/** The other workouts of the week, like seed packets fanned out on the ground. */
-function Packets({ week, chosen, answers, updateSession, breeze }: StepProps & { week: readonly Workout[]; chosen: number }) {
-  const { color, clear } = useGardenUi();
-  return (
-    <View style={s.packets}>
-      <Txt role="heading" tone="earth" accessibilityRole="header">Also growing this week</Txt>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.fan} contentContainerStyle={s.fanInner} accessibilityRole="radiogroup">
-        {week.map((workout, i) => {
-          const on = i === chosen;
-          return (
-            <Pressable key={workout.day} testID={`garden-packet-${i}`} accessibilityRole="radio" accessibilityState={{ checked: on }}
-              accessibilityLabel={`${dayOf(workout)}: ${workout.name}, ${movements(workout.moves.length)}`} onPress={() => { updateSession({ workout: i }); breeze(); }}
-              style={({ pressed }) => [s.packet, corners(P.packet.corners[i % P.packet.corners.length]), {
-                backgroundColor: on ? color.chosen : color.paper, borderColor: on ? color.chosenEdge : clear ? color.ink : color.seedEdge, borderWidth: on ? P.strong : P.hair,
-                transform: [{ rotate: `${P.packet.tilts[i % P.packet.tilts.length]}deg` }, { translateY: pressed ? L.press.sink : 0 }],
-              }]}>
-              <FlowerMark kind={flowerOf(answers, i)} size={P.packet.flower} clear={clear} />
-              <View>
-                <Txt role="label" tone="soft">{dayOf(workout)}</Txt>
-                <Txt role="strong">{workout.name}</Txt>
-                <Txt role="small" tone="soft">{workout.moves.length ? movements(workout.moves.length) : 'Resting'}</Txt>
-              </View>
-              {on ? <Icon name="chevron-up" size="inline" color={color.ink} /> : null}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
     </View>
   );
 }
@@ -168,11 +148,9 @@ const s = StyleSheet.create({
   signBoard: { alignItems: 'center' },
   signFace: { paddingHorizontal: P.sign.padX, paddingVertical: P.sign.padY, borderWidth: P.sign.edge },
   signPost: { width: P.sign.postW, height: P.sign.postH },
+  signTall: { height: P.sign.postTall },
   allResting: { padding: P.slip.pad, gap: space.s12 },
-  packets: { gap: space.s10, marginTop: space.s8 },
-  fan: { marginHorizontal: -L.gutter },
-  fanInner: { paddingHorizontal: L.gutter, paddingVertical: space.s6, gap: space.s6, alignItems: 'stretch' },
-  packet: { minWidth: P.packet.width, padding: P.packet.pad, gap: space.s8, alignItems: 'flex-start' },
+  reason: { flexDirection: 'row', alignItems: 'center', gap: space.s10 },
   foot: { flexDirection: 'row', gap: space.s10, alignItems: 'center' },
   footStack: { gap: space.s10 },
 });

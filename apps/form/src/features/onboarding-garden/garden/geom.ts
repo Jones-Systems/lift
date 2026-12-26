@@ -39,16 +39,27 @@ export function noise(i: number): number {
 
 /** A petal or leaf growing up from the origin. `belly` 0..1 is where it is widest; `tip` 0 pointed .. 1 round. */
 export function petal(len: number, w: number, belly = 0.6, tip = 0.3, base = 0.12): Shape {
-  const h = w / 2, b = belly * len;
+  const h = w / 2, b = belly * len, rise = len - b, point = Math.max(0, 0.3 - tip);
+  const up = -b - rise * (0.2 + tip * 0.52), cx = h * (tip + point * 0.7), cy = -len + rise * point * 0.9;
   return [
     ['M', -h * base, 0],
     ['C', -h * (0.55 + base), -b * 0.45, -h * 1.02, -b * 0.7, -h, -b],
-    ['C', -h * 0.98, -b - (len - b) * (0.35 + tip * 0.3), -h * tip, -len, 0, -len],
-    ['C', h * tip, -len, h * 0.98, -b - (len - b) * (0.35 + tip * 0.3), h, -b],
+    ['C', -h * 0.98, up, -cx, cy, 0, -len],
+    ['C', cx, cy, h * 0.98, up, h, -b],
     ['C', h * 1.02, -b * 0.7, h * (0.55 + base), -b * 0.45, h * base, 0],
     ['Z'],
   ];
 }
+/** The left half of a petal(), for the lighter side of a fold. `back` is where its base sits. */
+export const halfOf = (s: Shape, back = 0): Shape => [s[0]!, s[1]!, s[2]!, ['L', 0, back], ['Z']];
+
+/** A broad papery petal with a ruffled edge. */
+export const fan = (w: number, l: number): Shape => [
+  ['M', 0, 0], ['C', -w * 0.3, -l * 0.06, -w * 0.62, -l * 0.5, -w * 0.52, -l * 0.84],
+  ['Q', -w * 0.44, -l * 1.03, -w * 0.25, -l * 0.95], ['Q', -w * 0.1, -l * 1.08, w * 0.04, -l * 0.97],
+  ['Q', w * 0.18, -l * 1.08, w * 0.3, -l * 0.95], ['Q', w * 0.47, -l * 1.0, w * 0.52, -l * 0.8],
+  ['C', w * 0.62, -l * 0.48, w * 0.3, -l * 0.06, 0, 0], ['Z'],
+];
 
 export function blob(cx: number, cy: number, rx: number, ry: number): Shape {
   const k = 0.5523;

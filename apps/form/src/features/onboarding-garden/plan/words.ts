@@ -11,17 +11,27 @@ const range = (values: readonly string[]): string => {
   return `${Math.min(...numbers)} to ${Math.max(...numbers)} ${parts[0]?.[2] ?? ''}`.trim();
 };
 
+/** Keeps "push-up" whole when a line is too narrow for the full name. */
+export const whole = (name: string): string => name.replace(/-/g, '\u2060-\u2060');
+
+/** Keeps a number and its unit on one line. */
+const together = (words: string): string => words.replace(/ /g, '\u00A0');
+
 /** "3 sets · 8 to 10 reps · Bodyweight" */
 export function setsLine(move: Move): string {
   const count = move.sets.length;
-  return `${count} ${count === 1 ? 'set' : 'sets'} · ${range(move.sets.map((set) => set.reps))} · ${range(move.sets.map((set) => set.load))}`;
+  return [`${count} ${count === 1 ? 'set' : 'sets'}`, range(move.sets.map((set) => set.reps)), range(move.sets.map((set) => set.load))].map(together).join(' · ');
 }
+
+/** "3 sets of 8 to 10 reps", for places where the load has its own line. */
+export const setsOf = (move: Move): string => `${move.sets.length} ${move.sets.length === 1 ? 'set' : 'sets'} of ${range(move.sets.map((set) => set.reps))}`;
+export const loadOf = (move: Move): string => range(move.sets.map((set) => set.load));
 
 export const isLoaded = (move: Move): boolean => move.sets.some((set) => set.load !== 'Bodyweight' && set.load !== 'Light band');
 
-/** The first two sentences: what the plan is made of, and how it begins. */
-export function shortReason(answers: Answers): string {
-  return (planReason(answers).match(/[^.]+\./g) ?? []).slice(0, 2).join('').trim();
+/** The first sentences of the reason: what the plan is made of, then how it begins. */
+export function shortReason(answers: Answers, sentences: number): string {
+  return (planReason(answers).match(/[^.]+\./g) ?? []).slice(0, sentences).join('').trim();
 }
 
 export function movements(count: number): string {

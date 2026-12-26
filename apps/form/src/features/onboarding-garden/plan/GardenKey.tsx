@@ -1,9 +1,9 @@
 // What's what: every part of the picture, what it means in the plan, and a way back to the answer that grew it.
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { FlowerMark, PartMark, type Part } from '../garden/FlowerMark';
 import { careList, dayCount, daysSentence, EXPERIENCES, GOALS, KITS, movesPerSession, needsCheck, PLACES, warmUpMinutes, type Answers, type Step } from '../model';
-import { space, type FlowerKind } from '../tokens';
-import { QuietButton, Sheet, Txt, useGardenUi } from '../ui';
+import { layout as L, space, type FlowerKind } from '../tokens';
+import { Sheet, Txt, useGardenUi } from '../ui';
 import { plan as P } from './plantokens';
 import { movements } from './words';
 
@@ -34,7 +34,7 @@ export function gardenKey(answers: Answers): Entry[] {
 }
 
 export function GardenKey({ visible, onClose, answers, go }: { visible: boolean; onClose: () => void; answers: Answers; go: (step: Step) => void }) {
-  const { clear, large } = useGardenUi();
+  const { clear, color, large } = useGardenUi();
   return (
     <Sheet visible={visible} title="What’s what in your garden" onClose={onClose} testID="garden-key">
       <Txt tone="soft">Everything here came from an answer. Change any of them and the rest stays.</Txt>
@@ -47,7 +47,10 @@ export function GardenKey({ visible, onClose, answers, go }: { visible: boolean;
               <Txt role="small" tone="soft">{entry.detail}</Txt>
             </View>
           </View>
-          <QuietButton on="paper" plain label="Change" hint={`Goes back to the question behind ${entry.title}`} onPress={() => { onClose(); go(entry.step); }} testID={`garden-change-${entry.id}`} style={s.change} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Change: ${entry.title}`} accessibilityHint="Goes back to that question" onPress={() => { onClose(); go(entry.step); }} testID={`garden-change-${entry.id}`}
+            style={({ pressed }) => [s.change, pressed && { backgroundColor: color.paperDeep }]}>
+            <Txt role="label" style={s.underline}>Change</Txt>
+          </Pressable>
         </View>
       ))}
     </Sheet>
@@ -59,5 +62,6 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s4 },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: P.key.rowGap },
-  change: { paddingHorizontal: space.s8 },
+  change: { minHeight: L.target, justifyContent: 'center', paddingHorizontal: space.s8, marginRight: -space.s8, borderRadius: L.chip.radius },
+  underline: { textDecorationLine: 'underline' },
 });

@@ -44,8 +44,8 @@ function drawPart(part: Part, palette: GardenPalette, fine: boolean) {
     case 'fireflies': return <><Path d={str(blob(50, 50, 42, 42))} fill={tones.dusk} />{([[34, 40, 9], [62, 32, 6.5], [56, 64, 10], [30, 66, 5.5], [73, 53, 5]] as const).map(([x, y, r], i) => <G key={i}><Circle cx={x} cy={y} r={r * 1.7} fill={tones.glowHalo} opacity={0.35} /><Circle cx={x} cy={y} r={r * 0.8} fill={tones.glow} /></G>)}</>;
     case 'sun': return <><G transform="translate(50 50)"><Path d={rays} fill={palette.flower.sunflower[1]} /></G><Circle cx={50} cy={50} r={24} fill={palette.sun} /></>;
     case 'seed': return <><Path d={str(place(petal(74, 50, 0.4, 0.05, 0.5), { x: 34, y: 86, rot: 24 }))} fill={tones.seedCoat} /><Path d={str(place(petal(56, 15, 0.45, 0.05, 0.4), { x: 36, y: 78, rot: 20 }))} fill={tones.seedLight} /></>;
-    case 'sprout': return <><G transform="translate(50 84) scale(1.5)"><MoundArt palette={palette} /></G><G transform="translate(50 74) scale(2)"><SproutArt palette={palette} /></G></>;
-    case 'clover': return <G transform="translate(50 86) scale(2.1)"><CloverArt seed={2} palette={palette} fine={fine} /></G>;
+    case 'sprout': return <><G transform="translate(50 88) scale(1.35)"><MoundArt palette={palette} /></G><G transform="translate(50 79) scale(1.72)"><SproutArt palette={palette} /></G></>;
+    case 'clover': return <G transform="translate(50 82) scale(1.68)"><CloverArt seed={2} palette={palette} fine={fine} /></G>;
   }
 }
 

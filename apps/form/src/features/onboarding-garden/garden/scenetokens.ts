@@ -10,6 +10,7 @@ export const petalShade: Readonly<Record<FlowerKind, string>> = {
   sunflower: '#D97F1E', bellflower: '#234A62', poppy: '#97301F', dahlia: '#C25A40', tulip: '#6A2A20',
 };
 export const tones = {
+  evening: ['#C2DEE3', '#F9EDD3', '#FFDCA0'],
   seedDot: '#94743A', pod: '#DCEBB4', podDeep: '#94A95A', stamen: '#FFD879',
   budGreen: '#5FA45F', budDeep: '#357A4F',
   wall: '#FFFAEE', wallShade: '#F3E4CB', roof: '#D9704A', roofDeep: '#B4553A', lit: '#FFCE5B', frame: '#7A4B33', door: '#0B6957', chimney: '#C78E6C',
@@ -32,15 +33,19 @@ export const tones = {
 export const scene = {
   /** A flower head's width in points when the window is tall, and the smallest it may become. */
   head: 62, headMin: 47, headShare: 0.255,
+  /** The window height at which objects are drawn at their natural size, and how far they follow it. */
+  fullWindow: 236, sizeMin: 0.62, sizeMax: 1.12,
   /** Share of the window each step of experience fills. */
   reach: [0.62, 0.62, 0.8, 1],
   stemWidth: 4.6,
   /** Distance the land keeps below the frame so a moving ground line never shows an edge. */
   spare: 60,
-  haze: 250,
+  haze: 190, dusk: 0.42,
+  /** Clear air between the words above the window and the sun's disc, and the tallest welcome flower. */
+  sunGap: 12, wordGap: 20,
   cloudDrift: 26, cloudTime: 46000,
   restBreeze: 9000, restAmount: 0.3,
   breezeSpan: 3200, breezeDelay: 620, lean: 7,
-  tuck: 340,
-  burst: 1500, wash: 3400,
+  tuck: 340, bedTuck: 460, change: 190,
+  burst: 1700,
 } as const;

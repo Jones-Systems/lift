@@ -15,13 +15,14 @@ import { gust, patter, type Wind } from './wind';
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 const never = { reduceMotion: ReduceMotion.Never } as const;
 const DRAWN = 200;
+const dewSize = 4.4;
 const MAX_LEAVES = 7;
 
 /** Heads differ in size and in how much of the height they take. */
 const headScale: Readonly<Record<FlowerKind, number>> = { sunflower: 1.2, bellflower: 0.92, poppy: 1.12, dahlia: 1.08, tulip: 0.98 };
 const leafScale: Readonly<Record<FlowerKind, number>> = { sunflower: 0.62, bellflower: 0.62, poppy: 0.68, dahlia: 0.68, tulip: 0.92 };
 
-export type PlantLook = Readonly<{ kind: FlowerKind; index: number; reach: number; head: number; roots: 1 | 2 | 3; leaves: number; bloom: number; canes: number; dew: number; clear: boolean; reduceMotion: boolean; across: number; wind: Wind; startDelay: number }>;
+export type PlantLook = Readonly<{ kind: FlowerKind; index: number; reach: number; head: number; roots: 1 | 2 | 3; leaves: number; bloom: number; canes: number; caneSide: 1 | -1; dew: number; clear: boolean; reduceMotion: boolean; across: number; wind: Wind; startDelay: number }>;
 
 const curveOf = (index: number): Curve => ({ a: noise(index * 3 + 1) * 10, b: noise(index * 3 + 2) * 11, tip: noise(index * 3 + 5) * 9 });
 /** Where leaf `i` of `count` sits on the stem. Tulip leaves start near the ground. */
@@ -31,17 +32,17 @@ function nodeOf(kind: FlowerKind, i: number, count: number): number {
 }
 const go = (still: boolean, to: number, spring: { damping: number; stiffness: number; mass: number }, delay = 0) => (still ? to : delay ? withDelay(delay, withSpring(to, { ...spring, ...never })) : withSpring(to, { ...spring, ...never }));
 
-type Stem = Readonly<{ grow: SharedValue<number>; tall: SharedValue<number>; curve: Curve }>;
+type Stem = Readonly<{ grow: SharedValue<number>; tall: SharedValue<number>; worn: SharedValue<number>; curve: Curve }>;
 
 const Leaf = memo(function Leaf({ kind, i, count, length, stem, across, wind, clear, reduceMotion, startDelay, seedLeaf, dew, late }: { kind: FlowerKind; i: number; count: number; length: number; stem: Stem; across: number; wind: Wind; clear: boolean; reduceMotion: boolean; startDelay: number; seedLeaf?: boolean; dew?: boolean; late?: number }) {
-  const { grow, tall, curve } = stem, side = i % 2 ? 1 : -1, here = i < count, target = seedLeaf ? 0.16 : nodeOf(kind, Math.min(i, count - 1), count);
+  const { grow, tall, worn, curve } = stem, side = i % 2 ? 1 : -1, here = i < count, target = seedLeaf ? 0.16 : nodeOf(kind, Math.min(i, count - 1), count);
   const node = useSharedValue(target), out = useSharedValue(reduceMotion && here ? 1 : 0), size = useSharedValue(length), drawn = 44;
   useEffect(() => { node.value = go(reduceMotion, target, motion.settle); }, [target, reduceMotion, node]);
   useEffect(() => { size.value = go(reduceMotion, length, motion.settle); }, [length, reduceMotion, size]);
   useEffect(() => { out.value = go(reduceMotion, here ? 1 : 0, motion.leaf, here ? startDelay + (startDelay ? 0 : 0) : 0); }, [here, reduceMotion, startDelay, out]);
   const rest = kind === 'tulip' && !seedLeaf ? -(count <= 1 ? 62 : 38 + (40 * i) / (count - 1)) : -30 - noise(i * 5 + count) * 9 + (i === 0 ? 8 : 0);
   const unfold = useAnimatedStyle(() => {
-    const fold = out.value * clamp((grow.value - node.value + 0.04) / 0.16, 0, 1), k = (Math.max(0.001, fold) * size.value) / drawn;
+    const fold = out.value * worn.value * clamp((grow.value - node.value + 0.04) / 0.16, 0, 1), k = (Math.max(0.001, fold) * size.value) / drawn;
     const blown = gust(wind, across, 0.1 + i * 0.02) * 9, drip = patter(wind, ((i * 37) % 10) / 10) * 16;
     return { transform: [
       { translateX: curveX(curve, node.value) }, { translateY: -tall.value * curveY(node.value) },
@@ -62,14 +63,14 @@ const Roots = memo(function Roots({ set, shown, seed, clear, reduceMotion }: { s
   return <Animated.View style={[point(0, 0), spread]}><Svg style={box(-50, -6)} width={100} height={30} viewBox="-50 -6 100 30"><RootArt set={set} palette={palettes[clear ? 'clear' : 'standard']} /></Svg></Animated.View>;
 });
 
-const Cane = memo(function Cane({ n, tall, reduceMotion }: { n: number; tall: number; reduceMotion: boolean }) {
-  const side = n % 2 ? -1 : 1, off = 14, up = useSharedValue(reduceMotion ? 1 : 0);
+const Cane = memo(function Cane({ side, tall, reduceMotion }: { side: 1 | -1; tall: number; reduceMotion: boolean }) {
+  const off = 14, up = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { up.value = go(reduceMotion, 1, motion.leaf); }, [reduceMotion, up]);
   const rise = useAnimatedStyle(() => ({ transform: [{ translateX: side * off }, { rotate: `${side * 1.6}deg` }, { scaleY: Math.max(0.001, up.value) }] }), [side]);
   return <Animated.View style={[point(0, 0), rise]}><Svg style={box(-6, -tall - 6)} width={12} height={tall + 14} viewBox={`-6 ${-tall - 6} 12 ${tall + 14}`}><CaneArt tall={tall} /></Svg></Animated.View>;
 });
-const Tie = memo(function Tie({ n, tall, curve, clear, reduceMotion }: { n: number; tall: number; curve: Curve; clear: boolean; reduceMotion: boolean }) {
-  const side = n % 2 ? -1 : 1, at = n ? 0.36 : 0.6, stemX = curveX(curve, at), caneX = side * (14 + tall * at * 0.028), v = useSharedValue(reduceMotion ? 1 : 0);
+const Tie = memo(function Tie({ n, side, tall, curve, clear, reduceMotion }: { n: number; side: 1 | -1; tall: number; curve: Curve; clear: boolean; reduceMotion: boolean }) {
+  const at = n ? 0.36 : 0.6, stemX = curveX(curve, at), caneX = side * (14 + tall * at * 0.028), v = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { v.value = go(reduceMotion, 1, { damping: 8, stiffness: 160, mass: 0.6 }, 320); }, [reduceMotion, v]);
   const knot = useAnimatedStyle(() => ({ transform: [{ translateX: (stemX + caneX) / 2 }, { translateY: -tall * at }, { scale: Math.max(0.001, v.value) * (clear ? 1.15 : 1) }] }), [stemX, caneX, tall, at, clear]);
   return <Animated.View style={[point(0, 0), knot]}><Svg style={box(-22, -12)} width={44} height={32} viewBox="-22 -12 44 32"><TieArt half={Math.abs(caneX - stemX) / 2} /></Svg></Animated.View>;
@@ -80,16 +81,25 @@ const Bead = memo(function Bead({ x, late, reduceMotion }: { x: number; late: nu
   const v = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { v.value = go(reduceMotion, 1, { damping: 7, stiffness: 190, mass: 0.5 }, late); }, [late, reduceMotion, v]);
   const land = useAnimatedStyle(() => ({ transform: [{ scale: Math.max(0.001, v.value) }] }), [v]);
-  return <Animated.View style={[point(x, -1), land]}><Svg style={box(-7, -7)} width={14} height={14} viewBox="-7 -7 14 14"><DewArt r={5} /></Svg></Animated.View>;
+  return <Animated.View style={[point(x, -1), land]}><Svg style={box(-7, -7)} width={14} height={14} viewBox="-7 -7 14 14"><DewArt r={dewSize} /></Svg></Animated.View>;
 });
 
 /** The plant and its roots, standing with its foot at the parent's origin. `alive` false tucks it back down. */
-export const Plant = memo(function Plant({ alive, kind, index, reach, head, roots, leaves, bloom, canes, dew, clear, reduceMotion, across, wind, startDelay }: PlantLook & { alive: boolean }) {
+export const Plant = memo(function Plant({ alive, kind: wanted, index, reach, head, roots, leaves, bloom, canes, caneSide, dew, clear, reduceMotion, across, wind, startDelay }: PlantLook & { alive: boolean }) {
+  // When the goal behind this spot changes, the head and leaves fold to the stem, change, and open again.
+  const [kind, setKind] = useState(wanted), worn = useSharedValue(1);
+  if (reduceMotion && kind !== wanted) setKind(wanted);
+  useEffect(() => {
+    if (kind === wanted) { worn.value = go(reduceMotion, 1, motion.petal); return undefined; }
+    worn.value = withTiming(0, { duration: scene.change, easing: Easing.in(Easing.quad), ...never });
+    const timer = setTimeout(() => setKind(wanted), scene.change);
+    return () => clearTimeout(timer);
+  }, [kind, wanted, reduceMotion, worn]);
   const palette = palettes[clear ? 'clear' : 'standard'], curve = useMemo(() => curveOf(index), [index]);
   const wide = head * headScale[kind], spec = heads[kind], drawnWide = scene.head * headScale[kind];
   const stemTall = Math.max(22, reach - (spec.above * wide) / 100);
   const grow = useSharedValue(reduceMotion && alive ? 1 : 0), tall = useSharedValue(stemTall), open = useSharedValue(reduceMotion ? bloom : 0), size = useSharedValue(wide / drawnWide);
-  const stem = useMemo<Stem>(() => ({ grow, tall, curve }), [grow, tall, curve]);
+  const stem = useMemo<Stem>(() => ({ grow, tall, worn, curve }), [grow, tall, worn, curve]);
   const [born] = useState(startDelay);
 
   useEffect(() => {
@@ -111,7 +121,7 @@ export const Plant = memo(function Plant({ alive, kind, index, reach, head, root
     return { transform: [
       { translateX: curveX(curve, g) }, { translateY: -tall.value * curveY(g) },
       { rotate: `${tipTurn(curve, tall.value) * 0.5 + nod + blown * scene.lean * 1.5}deg` },
-      { scale: Math.max(0.001, size.value * (0.34 * ease(g * 6) + 0.66 * ease((g - 0.5) * 2))) },
+      { scale: Math.max(0.001, size.value * (0.2 + 0.8 * worn.value) * (0.34 * ease(g * 6) + 0.66 * ease((g - 0.5) * 2))) },
     ] };
   }, [curve, nod, across, wind]);
 
@@ -122,12 +132,12 @@ export const Plant = memo(function Plant({ alive, kind, index, reach, head, root
     {([0, 1, 2] as const).map(set => <Roots key={set} set={set} shown={alive && roots > set} seed={index} clear={clear} reduceMotion={reduceMotion} />)}
     <Animated.View style={[point(0, 0), sway]}>
       {[0, 1].map(i => <Leaf key={`s${i}`} seedLeaf kind={kind} i={i} count={leaves === 0 ? 2 : 0} length={24} stem={stem} across={across} wind={wind} clear={clear} reduceMotion={reduceMotion} startDelay={0} dew={dew > 0} late={700 + i * 120} />)}
-      {[...Array(most)].map((_, i) => <Leaf key={i} kind={kind} i={i} count={leaves} length={length * (1 - (i / Math.max(6, most)) * 0.26)} stem={stem} across={across} wind={wind} clear={clear} reduceMotion={reduceMotion} startDelay={i * motion.leafStep} dew={dew > 1 || (dew === 1 && i % 2 === index % 2)} late={620 + i * 90 + index * 50} />)}
-      {[...Array(canes)].map((_, n) => <Cane key={n} n={n} tall={Math.round(stemTall * (n ? 0.66 : 0.92))} reduceMotion={reduceMotion} />)}
+      {[...Array(most)].map((_, i) => <Leaf key={i} kind={kind} i={i} count={leaves} length={length * (1 - (i / Math.max(6, most)) * 0.26)} stem={stem} across={across} wind={wind} clear={clear} reduceMotion={reduceMotion} startDelay={i * motion.leafStep} dew={dew > 0 && i % (dew > 1 ? 2 : 3) === index % 2} late={620 + i * 90 + index * 50} />)}
+      {[...Array(canes)].map((_, n) => <Cane key={n} side={n ? (caneSide === 1 ? -1 : 1) : caneSide} tall={Math.round(stemTall * (n ? 0.66 : 0.92))} reduceMotion={reduceMotion} />)}
       <Animated.View style={[point(0, 0), stretch]}><Svg style={box(-20, -DRAWN - 4)} width={40} height={DRAWN + 12} viewBox={`-20 ${-DRAWN - 4} 40 ${DRAWN + 12}`}>
         <G><AnimatedPath animatedProps={draw} d={`M0 5L0 0C${curve.a} ${-DRAWN * 0.33} ${curve.b} ${-DRAWN * 0.67} ${curve.tip} ${-DRAWN}`} stroke={palette.stem} strokeWidth={scene.stemWidth} strokeDasharray={[DRAWN * 1.12, DRAWN * 1.12]} fill="none" /></G>
       </Svg></Animated.View>
-      {[...Array(canes)].map((_, n) => <Tie key={n} n={n} tall={Math.round(stemTall * 0.92)} curve={curve} clear={clear} reduceMotion={reduceMotion} />)}
+      {[...Array(canes)].map((_, n) => <Tie key={n} n={n} side={n ? (caneSide === 1 ? -1 : 1) : caneSide} tall={Math.round(stemTall * 0.92)} curve={curve} clear={clear} reduceMotion={reduceMotion} />)}
       <Animated.View style={[point(0, 0), carry]}><HeadLive kind={kind} size={drawnWide} open={open} clear={clear} /></Animated.View>
     </Animated.View>
   </>;

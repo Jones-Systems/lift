@@ -2,7 +2,7 @@
 // were done. It answers while you drag, and every stop can also be tapped or stepped through with a screen reader.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
-import Reanimated, { ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Reanimated, { ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { FlowerMark, PartMark } from '../garden/FlowerMark';
 import type { StepProps } from '../steps/types';
@@ -39,6 +39,12 @@ export function LookAhead({ answers, session, updateSession, breeze }: StepProps
   act.current = { settle, choose };
   useEffect(() => { if (!live.current.dragging) act.current.settle(week); }, [week]);
 
+  // One small rock of the sun, so it looks like something you can move. A touch always wins over it.
+  useEffect(() => {
+    if (reduceMotion || live.current.week !== 0) return;
+    at.value = withDelay(M.hint.wait, withSequence(withTiming(M.hint.reach, { duration: M.hint.out, reduceMotion: ReduceMotion.Never }), withSpring(0, { ...M.nod, reduceMotion: ReduceMotion.Never })));
+  }, [at, reduceMotion]);
+
   const pan = useMemo(() => {
     const place = (dx: number) => Math.max(0, Math.min(WEEKS.length - 1, live.current.start + (live.current.cell ? dx / live.current.cell : 0)));
     const drop = (dx: number) => {
@@ -60,7 +66,6 @@ export function LookAhead({ answers, session, updateSession, breeze }: StepProps
   const line = useMemo(() => stem(edge, cell), [edge, cell]);
   const grown = useAnimatedProps(() => ({ strokeDashoffset: line.length * (1 - at.value / (WEEKS.length - 1)) }), [line]);
   const rolling = useAnimatedStyle(() => ({ transform: [{ translateX: edge + at.value * cell - P.ahead.sun / 2 }, { rotate: `${at.value * 115}deg` }] }), [cell, edge]);
-  const kind = flowerOf(answers, 0);
   return (
     <View style={s.root}>
       <Txt role="small" tone="earth" align="center" accessibilityLiveRegion="polite" testID="garden-ahead-words">{aheadWords(answers, week)}</Txt>
@@ -76,8 +81,8 @@ export function LookAhead({ answers, session, updateSession, breeze }: StepProps
             </Svg>
           ) : null}
           {width ? WEEKS.map((stop) => (
-            <View key={stop} style={[s.stop, { left: edge + stop * cell - P.ahead.stop / 2 }]}>
-              <FlowerMark kind={kind} size={P.ahead.stop} open={OPEN[stop]} clear={clear} />
+            <View key={stop} style={[s.over, { left: edge + stop * cell - P.ahead.stops[stop] / 2, top: (P.ahead.row - P.ahead.stops[stop]) / 2 }]}>
+              <FlowerMark kind={flowerOf(answers, stop)} size={P.ahead.stops[stop]} open={OPEN[stop]} clear={clear} />
             </View>
           )) : null}
           {width ? <Reanimated.View style={[s.over, rolling]}><PartMark part="sun" size={P.ahead.sun} clear={clear} /></Reanimated.View> : null}
@@ -86,7 +91,7 @@ export function LookAhead({ answers, session, updateSession, breeze }: StepProps
           {WEEKS.map((stop) => (
             <Pressable key={stop} testID={`garden-week-${stop}`} accessibilityRole="button" accessibilityState={{ selected: stop === week }} accessibilityLabel={`${LABELS[stop]}. ${aheadWords(answers, stop)}`}
               onPress={() => choose(stop)} style={s.column}>
-              <Txt role={stop === week ? 'label' : 'small'} tone="earth" align="center">{large && stop ? String(stop) : LABELS[stop]}</Txt>
+              <Txt role={stop === week ? 'label' : 'small'} tone="earth" align="center">{large ? (stop ? String(stop) : 'Now') : LABELS[stop]}</Txt>
             </Pressable>
           ))}
         </View>
@@ -114,7 +119,6 @@ const s = StyleSheet.create({
   root: { gap: space.s2 },
   over: { position: 'absolute', left: 0, top: 0 },
   track: { height: P.ahead.row },
-  stop: { position: 'absolute', top: (P.ahead.row - P.ahead.stop) / 2 },
   // The columns reach up over the track, so each stop is one tall target.
   columns: { flexDirection: 'row', marginTop: -P.ahead.row, marginHorizontal: -space.s6 },
   column: { flex: 1, paddingTop: P.ahead.row },

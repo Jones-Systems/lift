@@ -17,7 +17,7 @@ const HAND_NEAR = 5;
 const HAND_FAR = 8;
 const FEET = ['nearToe', 'nearHeel', 'farToe', 'farHeel'] as const;
 /** Everything the rig draws for a stepping figure sits above its mat, so the mat can be left out. */
-const ABOVE_MAT = 218;
+const ABOVE_MAT = 216.6;
 const CENTRE = 112;
 /** Where the band is tied, in rig units. */
 const TIE = [214, 84] as const;
@@ -127,8 +127,8 @@ function Scene({ prop, size, tones }: { prop: Prop; size: number; tones: Tones }
       ) : null}
       {prop === 'worktop' ? (
         <>
-          <Path d="M156 118 L161 228 M206 118 L202 228" stroke={tones.woodDeep} strokeWidth={6} strokeLinecap="round" />
-          <Path d="M142 108 C160 105 200 105 217 108 C221 112 220 118 215 119 L145 119 C139 118 138 111 142 108 Z" fill={tones.wood} />
+          <Path d="M156 114 L161 228 M206 114 L202 228" stroke={tones.woodDeep} strokeWidth={6} strokeLinecap="round" />
+          <Path d="M142 104 C160 101 200 101 217 104 C221 108 220 114 215 115 L145 115 C139 114 138 107 142 104 Z" fill={tones.wood} />
         </>
       ) : null}
       {prop === 'post' ? (

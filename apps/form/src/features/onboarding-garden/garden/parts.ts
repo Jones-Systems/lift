@@ -1,6 +1,7 @@
 // Placement helpers. Moving parts are views without a size: they turn and grow about their own origin, and what they
 // draw hangs off them. That gives every stem, leaf and petal the right hinge without transform origins.
 import type { ViewStyle } from 'react-native';
+import { scene } from './scenetokens';
 
 export const point = (left: number, top: number): ViewStyle => ({ position: 'absolute', left, top, width: 0, height: 0, overflow: 'visible' });
 export const box = (left: number, top: number): ViewStyle => ({ position: 'absolute', left, top });
@@ -25,3 +26,6 @@ export function tipTurn(c: Curve, tall: number): number {
 }
 export const clamp = (v: number, lo: number, hi: number) => { 'worklet'; return Math.min(hi, Math.max(lo, v)); };
 export const ease = (v: number) => { 'worklet'; const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); };
+
+/** Size of everything standing on the plot for a given window, so objects shrink and grow with the glide itself. */
+export const zoomOf = (win: number) => { 'worklet'; return clamp(win / scene.fullWindow, scene.sizeMin, scene.sizeMax); };

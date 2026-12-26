@@ -442,7 +442,7 @@ const LIGHT: Readonly<Record<Step, number>> = {
   plan: 1, 'first-workout': 1, 'first-set': 1, save: 1,
 };
 /** Where the first one, two or three flowers stand before the week has been chosen: in the middle, then either side. */
-const FIRST_SPOTS = [2, 4, 0] as const;
+const FIRST_SPOTS = [0, 2, 4] as const;
 const CLOSED = 0.4;
 
 export function gardenFor(answers: Answers, step: Step, options: { bloomed?: readonly number[]; fullness?: number } = {}): GardenState {

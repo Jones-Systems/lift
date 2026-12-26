@@ -5,7 +5,7 @@ import { memo, type ReactElement } from 'react';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { palettes, type FlowerKind, type GardenPalette } from '../tokens';
-import { blob, petal, place, ring, str, type Shape } from './geom';
+import { blob, fan, petal, place, ring, str, type Shape } from './geom';
 import { box, point } from './parts';
 import { petalLight, petalShade, tones } from './scenetokens';
 
@@ -23,12 +23,6 @@ export type HeadSpec = Readonly<{
   layers: readonly Layer[];
 }>;
 
-const fan = (w: number, l: number): Shape => [
-  ['M', 0, 0], ['C', -w * 0.3, -l * 0.06, -w * 0.62, -l * 0.5, -w * 0.52, -l * 0.84],
-  ['Q', -w * 0.44, -l * 1.03, -w * 0.25, -l * 0.95], ['Q', -w * 0.1, -l * 1.08, w * 0.04, -l * 0.97],
-  ['Q', w * 0.18, -l * 1.08, w * 0.3, -l * 0.95], ['Q', w * 0.47, -l * 1.0, w * 0.52, -l * 0.8],
-  ['C', w * 0.62, -l * 0.48, w * 0.3, -l * 0.06, 0, 0], ['Z'],
-];
 const line = (x0: number, y0: number, cx: number, cy: number, x1: number, y1: number): Shape => [['M', x0, y0], ['Q', cx, cy, x1, y1]];
 
 function bud(id: string, len: number, w: number, tint: 'main' | 'deep'): Layer {
@@ -156,15 +150,15 @@ function bells(id: string, pivot: readonly [number, number], hung: readonly Hung
     </>,
   };
 }
-const bellTip = str(place(petal(12, 9, 0.5, 0.2), { x: 0, y: -92 }), place(petal(10, 8, 0.5, 0.2), { x: -4, y: -86, rot: -48 }), place(petal(10, 8, 0.5, 0.2), { x: 4, y: -84, rot: 48 }));
+const bellTip = str(place(petal(12, 9, 0.5, 0.2), { x: 0, y: -92 }), place(petal(10, 8, 0.5, 0.2), { x: -0.6, y: -87, rot: -46 }), place(petal(10, 8, 0.5, 0.2), { x: 0.6, y: -84, rot: 46 }));
 const bellSpine = 'M-4.2 3C-3.4 -30 -1.6 -62 -1.3 -95L1.3 -95C2.6 -62 4.6 -30 4.2 3Z';
 const bellflower: HeadSpec = {
   box: [-46, -106, 92, 134], above: 104, nod: 2,
   layers: [
     { id: 'spine', pivot: [0, 0], poses: [[0, 1, 0.9], [0, 1, 1], [0, 1, 1]], draw: ink => <><Path d={bellSpine} fill={ink.stem} /><Path d={bellTip} fill={ink.deep} /></> },
-    bells('up', [0, -74], [[-10, -74, 30, 0.6], [10, -80, -30, 0.54]], [[0, 0.5, 0.5], [0, 0.66, 0.66], [0, 1, 1]]),
-    bells('mid', [0, -48], [[-13, -47, 26, 0.84], [13, -57, -27, 0.78]], [[0, 0.36, 0.36], [0, 0.72, 0.72], [0, 1, 1]]),
-    bells('low', [0, -20], [[-16, -15, 22, 1], [16, -28, -23, 0.96]], [[0, 0.28, 0.28], [0, 0.98, 0.98], [0, 1.02, 1.02]]),
+    bells('up', [0, -74], [[-10, -74, 30, 0.6], [10, -80, -30, 0.54]], [[0, 0.3, 0.42], [0, 0.66, 0.66], [0, 1, 1]]),
+    bells('mid', [0, -48], [[-13, -47, 26, 0.84], [13, -57, -27, 0.78]], [[0, 0.22, 0.36], [0, 0.72, 0.72], [0, 1, 1]]),
+    bells('low', [0, -20], [[-16, -15, 22, 1], [16, -28, -23, 0.96]], [[0, 0.18, 0.32], [0, 0.98, 0.98], [0, 1.02, 1.02]]),
   ],
 };
 
