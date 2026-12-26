@@ -18,6 +18,8 @@ export type SceneName =
 export type StageProps = {
   scene: SceneName; company: 'friend' | 'group' | 'solo' | null; friend?: PersonId;
   ground: number; width: number; height: number; nod: number; calm?: boolean;
+  /** Nobody's hair or raised hand goes above this y: the title sits there. */
+  clear?: number;
 };
 
 const cast: readonly PersonId[] = ['coral', 'sky', 'fern', 'marigold', 'plum'];

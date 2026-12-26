@@ -2,13 +2,14 @@
 import { thread } from '../tokens';
 
 export const hue = {
-  ink: '#34193A', cream: '#FFF4E0', shade: '#EAD3BB', shadow: '#34193A',
-  coral: thread.coral, coralDark: '#BE3F28', coralLight: '#F48A6F',
-  sky: thread.sky, skyDark: '#226791', skyLight: '#8CC5E4',
-  fern: thread.fern, fernDark: '#2C6D4A', fernLight: '#8CCBA5',
-  marigold: thread.marigold, marigoldDark: '#CB8210', marigoldLight: '#FFD27A',
-  plum: thread.plum, plumDark: '#653571', plumLight: '#C79BD1',
-  wood: '#C98A55', woodDark: '#A06737', woodLight: '#E3B283',
-  steel: '#8C8296', steelDark: '#5F5569', steelLight: '#C7C0CE',
-  skin: '#F6C9A8', skinShade: '#E3A683', skinDeep: '#8A5335', skinDeepShade: '#6E4027', paper: '#FFFDF8',
+  ink: '#193D38', cream: '#FFF6DF', shade: '#EBDCBB', shadow: '#193D38', paper: '#FFFDF6',
+  ember: thread.coral, emberDark: '#C4592F', emberLight: '#F7A47C',
+  denim: thread.sky, denimDark: '#315977', denimLight: '#8FBCCB', mist: '#CFE8EA',
+  fern: thread.fern, fernDark: '#2A6146', fernLight: '#9CC9A2',
+  sun: thread.marigold, sunDark: '#D39420', sunLight: '#FFDF94',
+  brick: thread.plum, brickDark: '#7F3827', brickLight: '#CF826A',
+  wood: '#CF9A5F', woodDark: '#A9733C', woodLight: '#EBC592',
+  iron: '#24473F', steel: '#8FA5A2', steelDark: '#56706C', steelLight: '#CBD8D5',
+  skin: '#F5C49C', skinShade: '#E2A47C', skinDeep: '#8A5B41', skinDeepShade: '#6B4230', blush: '#EA7B55',
+  hair: '#F1F0EA', hairShade: '#C4C5BA', brown: '#5B3B28',
 } as const;

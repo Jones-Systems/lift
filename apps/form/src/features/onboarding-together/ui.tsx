@@ -19,10 +19,11 @@ export function Hand({ index = 0, children, style }: { index?: number; children:
   const { still } = useLook();
   const from = useContext(DirectionContext);
   const x = useSharedValue(still ? 0 : 1);
-  const show = useSharedValue(0);
+  // Readable from its very first frame: it slides into place, it never waits to be seen.
+  const show = useSharedValue<number>(G.hand.seen);
   useEffect(() => {
     const wait = still ? 0 : Math.min(index, 7) * motion.step;
-    show.value = withDelay(wait, withTiming(1, { duration: motion.calm }));
+    show.value = withTiming(1, { duration: motion.calm });
     x.value = withDelay(wait, withSpring(0, motion.hand));
   }, [index, still, show, x]);
   const moved = useAnimatedStyle(() => ({
@@ -144,6 +145,9 @@ export function Chip({ label, picked, onPress, multi = true, testID, grow }: { l
 }
 
 /* ---------------- headings and explanations ---------------- */
+
+/** Brings a view that has just opened up under the page edge. */
+export const RevealContext = createContext<(view: View | null) => void>(() => undefined);
 
 export const InfoContext = createContext<(id: InfoId) => void>(() => undefined);
 

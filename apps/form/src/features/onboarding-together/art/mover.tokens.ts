@@ -6,7 +6,7 @@ export const moverRatio = box.h / box.w;
 
 /** Segment lengths between joints, in figure units. */
 export const bone = {
-  waist: 20, chest: 30, neck: 35, skull: 8, upper: 27, fore: 22, palm: 7, thigh: 41, shin: 39,
+  waist: 20, chest: 28.6, neck: 36.4, skull: 7.4, upper: 27, fore: 22, palm: 7, thigh: 41, shin: 39,
   /** Ball of the foot from the ankle: forward and down. */
   toe: 14, ankle: 8,
 } as const;
@@ -25,7 +25,7 @@ export type Wardrobe = Readonly<{
 /** Skin, hair and tops match the same people in the cast. */
 export const wardrobe = {
   coral: {
-    skin: '#F5C49C', skinFar: '#DD9D74', skinShade: '#E2A47C', blush: '#EA7B55', hair: '#E2E1DA', hairShade: '#B3B4A8', hairLight: '#FAF9F3',
+    skin: '#F5C49C', skinFar: '#DD9D74', skinShade: '#E2A47C', blush: '#EA7B55', hair: '#EBEAE3', hairShade: '#BDBEB2', hairLight: '#FCFBF6',
     feature: '#3B2A20', lip: '#A8432F',
     top: thread.coral, topFar: '#C4592F', topFarShade: '#A84A26', topShade: '#CD5F33', topLight: '#F4946A', under: '#F4946A',
     legs: '#3C6A87', legsFar: '#2A4D66', legsShade: '#315977', legsLight: '#5B8AA6',
@@ -44,7 +44,7 @@ export const wardrobe = {
 export type MoverPerson = keyof typeof wardrobe;
 
 export const scene = {
-  ground: '#B98A3C', groundFade: 0.17, shadow: '#193D38', shadowFade: 0.18,
+  ground: '#B98A3C', groundFade: 0.17, shadow: '#7A5A22', shadowFade: 0.26,
   mat: '#A9CC9C', matSide: '#7FAE78',
   wood: '#CF9A5F', woodDark: '#AC773F', woodDeep: '#8A5D30', woodLight: '#E8BE8A', cushion: '#5E9C74', cushionLight: '#84B98F',
   wall: '#FFE2B8', wallEdge: '#F1C68F', cabinet: '#E3EFE0', cabinetShade: '#C7DDC2', cabinetLine: '#9DBF9B', fruit: '#EC8758', fruitTwo: '#F6B638', bowl: '#467C9B',
@@ -55,6 +55,8 @@ export const scene = {
 } as const;
 
 export const ghostFade = 0.22;
+/** Below this width the still picture leaves its arrow out. */
+export const arrowFrom = 84;
 /** Ground covered in one walking loop, and the marks that show it going by. */
 export const walk = { travel: 84, marks: 4, from: 34, span: 172 } as const;
 /** How far the weight plates rise in a machine for each unit the hands travel. */

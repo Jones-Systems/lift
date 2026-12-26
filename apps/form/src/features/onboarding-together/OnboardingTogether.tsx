@@ -16,8 +16,8 @@ import {
 import { CompanyStep, InviteStep, KeepStep, NoteStep, SharingStep } from './screens/company';
 import { ArriveStep, DoorStep, PlanStep, StartSheet, type Arrival } from './screens/plan';
 import { CareCheckStep, CarePauseStep, CareStep, ExperienceStep, FeelStep, GoalStep, LookStep, PlaceStep, WeekStep } from './screens/questions';
-import { bandGeo, geo, motion, shellGeo as G, sp, type LookName } from './tokens';
-import { Btn, DirectionContext, InfoContext, InfoSheet, RoundBtn, Sheet } from './ui';
+import { bandGeo, easyScale, geo, motion, shellGeo as G, sp, type, type LookName } from './tokens';
+import { Btn, DirectionContext, InfoContext, InfoSheet, RevealContext, RoundBtn, Sheet } from './ui';
 
 /** `state` in the gallery address: a step, optionally with company and look, such as `plan`, `plan-group` or `week-easy`. */
 export function readState(state: string | undefined): { step: StepId; answers: Answers } {
@@ -51,13 +51,17 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
   const [nod, setNod] = useState(0);
   const [info, setInfo] = useState<InfoId | null>(null);
   const [urgent, setUrgent] = useState(false);
+  const [signIn, setSignIn] = useState(false);
   const [starting, setStarting] = useState(false);
   const [missing, setMissing] = useState(false);
   const [arrival, setArrival] = useState<Arrival>({ kind: 'saved', when: 'your next day', nudge: false });
   const [box, setBox] = useState({ width: look.width, height: look.height });
   const [foot, setFoot] = useState<number>(G.welcomeFoot);
+  const [words, setWords] = useState<number | undefined>(undefined);
   const today = useMemo(() => todayIndex(new Date()), []);
   const scroll = useRef<ScrollView | null>(null);
+  const offset = useRef(0);
+  const groundRef = useRef(0);
 
   const path = pathFor(answers);
   const at = Math.max(0, path.indexOf(step));
@@ -67,8 +71,15 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
     setDirection(to >= at ? 1 : -1);
     setMissing(false);
     setStep(next);
+    offset.current = 0;
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [path, at]);
+  const reveal = useCallback((view: View | null) => {
+    // One frame later, so the opened row has its new height.
+    requestAnimationFrame(() => view?.measureInWindow((_x, y) => {
+      scroll.current?.scrollTo({ y: Math.max(0, offset.current + y - groundRef.current - G.contentTop), animated: !still });
+    }));
+  }, [still]);
   const set = useCallback((patch: Partial<Answers>) => {
     setAnswers((a) => answer(a, patch));
     setMissing(false);
@@ -83,8 +94,9 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
 
   const cover = step === 'welcome';
   const top = insets.top;
-  const share = step === 'company' ? (look.short ? G.companyShort : G.companyStage) : step === 'arrive' && arrival.kind !== 'started' ? G.arriveStage : look.short ? geo.stage.short : geo.stage.tall;
+  const share = step === 'company' ? (look.short ? G.companyShort : easy ? G.companyEasy : G.companyStage) : step === 'arrive' && arrival.kind !== 'started' ? G.arriveStage : look.short ? geo.stage.short : geo.stage.tall;
   const ground = cover ? box.height - foot : Math.round(Math.max(G.minStage + top, box.height * (large ? geo.stage.large : share)));
+  groundRef.current = ground;
   const line = useSharedValue(ground);
   useEffect(() => { line.value = still ? withTiming(ground, { duration: motion.calm }) : withSpring(ground, motion.sheet); }, [ground, still, line]);
   const page = useAnimatedStyle(() => ({ transform: [{ translateY: line.value }] }));
@@ -137,7 +149,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
       <InfoContext.Provider value={setInfo}>
         <View testID="onboarding-together" style={[s.root, { backgroundColor: c.cloth }]} onLayout={onLayout}>
           <Stage scene={SCENE[step] ?? (step as SceneName)} company={cover || step === 'company' && !answers.company ? null : answers.company} friend={relationOf(answers).person}
-            ground={ground} width={w} height={box.height} nod={nod} calm={easy} />
+            ground={ground} width={w} height={box.height} nod={nod} calm={easy} clear={cover ? words : undefined} />
 
           <Reanimated.View style={[s.page, { height: box.height * (1 + G.lift) }, page]} pointerEvents="none">
             <Svg width={w} height={geo.bow + 1}><Path d={`M0 ${geo.bow} Q ${w / 2} ${-geo.bow} ${w} ${geo.bow} V${geo.bow + 1} H0Z`} fill={c.cloth} /></Svg>
@@ -146,18 +158,18 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
           </Reanimated.View>
 
           {cover ? (
-            <Cover top={top + G.welcomeTop} short={look.short} />
+            <Cover top={top + G.welcomeTop} onBottom={setWords} />
           ) : (
             <ScrollView ref={scroll} key={step} testID={`together-step-${step}`} style={[s.scroll, { marginTop: ground + G.contentTop }]} contentContainerStyle={[s.content, ownActions && { paddingBottom: insets.bottom + sp.s24 }]}
-              keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              {body()}
+              keyboardShouldPersistTaps="handled" onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} showsVerticalScrollIndicator={false}>
+              <RevealContext.Provider value={reveal}>{body()}</RevealContext.Provider>
             </ScrollView>
           )}
 
           {cover ? (
             <View style={[s.coverFoot, { paddingBottom: insets.bottom + sp.s16 }]} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>
               <Btn label="Let’s begin" onPress={() => go(1)} testID="together-begin-flow" />
-              <Btn kind="plain" label="I already have an account" onPress={() => { setAnswers((a) => ({ ...sampleAnswers('friend'), look: a.look })); setDirection(1); setStep('keep'); }} testID="together-sign-in" />
+              <Btn kind="plain" label="I already have an account" onPress={() => setSignIn(true)} testID="together-sign-in" />
             </View>
           ) : ownActions ? null : (
             <View style={[s.foot, { paddingBottom: insets.bottom + sp.s14, backgroundColor: c.cloth }]}>
@@ -186,6 +198,9 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
             {RED_FLAGS.map((flag) => <View key={flag} style={s.flag}><View style={[s.flagDot, { backgroundColor: c.action }]} /><Txt style={s.fill}>{flag}</Txt></View>)}
             <Txt t="small" tone="soft">form can’t assess symptoms. If you’re unsure, contact a clinician.</Txt>
           </Sheet>
+          <Sheet visible={signIn} title="Welcome back" onClose={() => setSignIn(false)} testID="together-sign-in-sheet">
+            <Txt center>Signing in would open here, and take you straight to your plan. This is a preview, so there’s no account to open.</Txt>
+          </Sheet>
           <InfoSheet id={info} onClose={() => setInfo(null)} />
         </View>
       </InfoContext.Provider>
@@ -193,10 +208,13 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
   );
 }
 
-function Cover({ top, short }: { top: number; short: boolean }) {
+function Cover({ top, onBottom }: { top: number; onBottom: (y: number) => void }) {
+  const { width, scale, short } = useLook();
+  // The title keeps its two short lines on narrow phones and in the larger look by fitting the width first.
+  const fit = Math.min(1, width / G.heroFit / Math.min(scale('hero'), easyScale));
   return (
-    <View style={[s.cover, { paddingTop: top }]} pointerEvents="none" testID="together-step-welcome">
-      <Txt t="hero" center accessibilityRole="header">{'Come as you are.\nBring who you like.'}</Txt>
+    <View style={[s.cover, { paddingTop: top }]} pointerEvents="none" testID="together-step-welcome" onLayout={(e) => onBottom(Math.round(e.nativeEvent.layout.height))}>
+      <Txt t="hero" center accessibilityRole="header" style={{ fontSize: type.hero.fontSize * scale('hero') * fit, lineHeight: type.hero.lineHeight * scale('hero') * fit }}>{'Come as you are.\nBring who you like.'}</Txt>
       <Txt t={short ? 'body' : 'strong'} center>A strength plan that’s all yours, shared with someone or kept just for you.</Txt>
     </View>
   );
@@ -216,7 +234,7 @@ const s = StyleSheet.create({
   change: { minHeight: sp.s24, justifyContent: 'center' },
   header: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: sp.s12, paddingTop: sp.s8 },
   headerGap: { width: geo.target },
-  pill: { minHeight: G.pill, borderRadius: G.pill, paddingHorizontal: sp.s16, justifyContent: 'center' },
+  pill: { flexShrink: 1, minHeight: G.pill, borderRadius: G.pill, paddingHorizontal: sp.s16, justifyContent: 'center' },
   name: { paddingLeft: sp.s12, justifyContent: 'center' },
   flag: { flexDirection: 'row', gap: sp.s10, alignItems: 'flex-start' },
   flagDot: { width: sp.s8, height: sp.s8, borderRadius: sp.s8, marginTop: sp.s8 },

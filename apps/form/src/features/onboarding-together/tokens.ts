@@ -136,7 +136,7 @@ export const motion = {
 
 /** Geometry of the shared pieces in ui.tsx. */
 export const uiGeo = {
-  hand: { travel: 34, turn: 1.6 },
+  hand: { travel: 34, turn: 1.6, seen: 0.45 },
   knot: { squeeze: 0.955, ms: 70, turn: -40 },
   press: 0.965,
   mark: 28,
@@ -164,8 +164,8 @@ export const bandGeo = {
 
 /** Steps about company. */
 export const companyGeo = {
-  door: 102, doorShort: 74, doorGap: 10, doorArch: 50, doorBase: 18, doorFace: 90, doorFaceShort: 64,
-  tile: 72, view: 104, viewFace: 72, viewTurn: '-1.2deg',
+  tinyBelow: 600, door: 102, doorShort: 78, doorTiny: 62, doorGap: 10, doorArch: 50, doorBase: 18, doorFace: 90, doorFaceShort: 66, doorFaceTiny: 52,
+  tile: 72, view: 96, viewFace: 72, viewTurn: '-1.2deg',
   noteWidth: '46%', note: 104, noteTurn: [-2, 1.6, 1.4, -1.8], noteColor: ['#FFE9A6', '#DCEBD3', '#FFDDCB', '#DDF3F5'],
   letterArt: 74, letterPad: 76,
 } as const;
@@ -180,11 +180,11 @@ export const questionGeo = {
 
 /** The plan and the door. */
 export const planGeo = {
-  row: 72, thumb: 54, thumbBox: 58, figure: 220, cueDelay: 60, peek: 88, peekBox: 100, noteTurn: '-1.4deg',
+  row: 72, thumb: 54, thumbBox: 58, figure: 220, cueDelay: 60, peek: 88, peekBox: 100, peekLarge: 160, noteTurn: '-1.4deg',
 } as const;
 
 /** The page, header and footer of the flow. */
 export const shellGeo = {
-  welcomeFoot: 196, welcomeTop: 72, arriveStage: 0.5, companyStage: 0.35, companyShort: 0.27, minStage: 92, contentTop: 34, lift: 0.2,
+  welcomeFoot: 196, welcomeTop: 72, arriveStage: 0.5, companyStage: 0.35, companyShort: 0.27, companyEasy: 0.29, heroFit: 390, minStage: 92, contentTop: 34, lift: 0.2,
   footShadow: '0 -14px 18px -6px', pill: 34,
 } as const;

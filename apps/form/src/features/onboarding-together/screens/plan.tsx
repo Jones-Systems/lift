@@ -1,13 +1,13 @@
 // The heart of it: the first plan with its reasons, every movement openable and swappable, then a door into the
 // first workout that only opens when asked, after naming the workout and listing what is in it.
-import { useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Mover } from '../art/Mover';
 import { useLook, Txt } from '../look';
 import { buildWorkout, needsCheck, noteText, reasons, upcoming, type Answers, type PlannedMove } from '../model';
 import { geo, planGeo as G, round, sp, stroke } from '../tokens';
-import { Btn, Choice, Hand, Heading, InfoDot, Pop, Sheet, SubHeading } from '../ui';
+import { Btn, Choice, Hand, Heading, InfoDot, Pop, RevealContext, Sheet, SubHeading } from '../ui';
 import type { StepProps } from './company';
 
 /* ---------------- the plan ---------------- */
@@ -58,9 +58,12 @@ export function PlanStep({ a, set, today }: StepProps & { today: number }) {
 
 function MoveRow({ move, open, onToggle, onSwap }: { move: PlannedMove; open: boolean; onToggle: () => void; onSwap?: () => void }) {
   const { c, large } = useLook();
+  const reveal = useContext(RevealContext);
+  const row = useRef<View | null>(null);
+  const toggle = () => { onToggle(); if (!open) reveal(row.current); };
   return (
-    <View style={[s.row, { backgroundColor: open ? c.raised : c.clear, borderColor: open ? c.line : c.clear }]}>
-      <Pressable testID={`together-move-${move.slot}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}, ${move.short}`} onPress={onToggle}
+    <View ref={row} collapsable={false} style={[s.row, { backgroundColor: open ? c.raised : c.clear, borderColor: open ? c.line : c.clear }]}>
+      <Pressable testID={`together-move-${move.slot}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}, ${move.short}`} onPress={toggle}
         style={({ pressed }) => [s.rowHead, { backgroundColor: pressed ? c.sunken : c.clear }]}>
         {open ? null : <View style={[s.thumb, { backgroundColor: c.sunken }]}><Mover figure={move.id} size={G.thumb} playing={false} /></View>}
         <View style={s.fill}>
@@ -102,7 +105,7 @@ function MoveRow({ move, open, onToggle, onSwap }: { move: PlannedMove; open: bo
 export type Arrival = { kind: 'started' } | { kind: 'saved'; when: string; nudge: boolean } | { kind: 'later' };
 
 export function DoorStep({ a, today, onArrive, onStart }: { a: Answers; today: number; onArrive: (arrival: Arrival) => void; onStart: () => void }) {
-  const { c } = useLook();
+  const { c, large } = useLook();
   const w = buildWorkout(a);
   const [nudge, setNudge] = useState(false);
   const day = upcoming(a.days, today, 2).find((n) => n.when !== 'Today')?.when ?? 'your next day';
@@ -114,7 +117,7 @@ export function DoorStep({ a, today, onArrive, onStart }: { a: Answers; today: n
         <Hand index={1}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.railOut} contentContainerStyle={s.rail}>
             {w.moves.map((m) => (
-              <View key={m.slot} style={s.peek} accessible accessibilityLabel={m.name}>
+              <View key={m.slot} style={[s.peek, large && s.peekLarge]} accessible accessibilityLabel={m.name}>
                 <View style={[s.peekArt, { backgroundColor: c.sunken }]}><Mover figure={m.id} size={G.peek} playing={false} /></View>
                 <Txt t="label" center>{m.name}</Txt>
               </View>
@@ -218,6 +221,7 @@ const s = StyleSheet.create({
   rail: { gap: sp.s10, paddingHorizontal: geo.gutter },
   railOut: { marginHorizontal: -geo.gutter },
   peek: { width: G.peekBox, gap: sp.s4, alignItems: 'center' },
+  peekLarge: { width: G.peekLarge },
   peekArt: { width: G.peekBox, height: G.peekBox, borderRadius: round.card, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   actions: { gap: sp.s10 },
   listed: { flexDirection: 'row', gap: sp.s12, alignItems: 'center' },

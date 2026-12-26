@@ -103,9 +103,9 @@ const sitUp: Pose = { root: [129.5, standHip], lean: 0, head: 0, near: flat(130)
 const gobletUp: Pose = { root: [117, standHip], lean: 1, near: flat(118), far: flat(121), nearHand: [138, 119, -150], farHand: [139, 119, -150] };
 const gobletDown: Pose = { root: [91, 49], lean: 29, bend: -5, head: 6, near: flat(118), far: flat(121), nearHand: [137, 84, -140], farHand: [138, 84, -140] };
 
-const wallHands = { nearHand: [170, 132, -176] as Hand, farHand: [170, 136, -176] as Hand };
-const wallOut: Pose = { ...wallHands, near: flat(97), far: flat(100), root: plank(flat(97), 13), lean: 13, head: 8 };
-const wallIn: Pose = { ...wallOut, root: plank(flat(97), 22), lean: 22, head: 16 };
+const wallHands = { nearHand: [176, 129, -176] as Hand, farHand: [176, 133, -176] as Hand };
+const wallOut: Pose = { ...wallHands, near: flat(97), far: flat(100), root: plank(flat(97), 14), lean: 14, head: 9 };
+const wallIn: Pose = { ...wallOut, root: plank(flat(97), 23), lean: 23, head: 17 };
 
 const counterHands = { nearHand: [170, 91, -92] as Hand, farHand: [172, 91, -92] as Hand };
 const counterFoot = (pitch: number): { near: Foot; far: Foot } => ({ near: [72, 0, pitch], far: [75, 0, pitch] });
@@ -124,7 +124,7 @@ const seat = { near: flat(134), far: flat(138) };
 const chestIn: Pose = { root: [97, 57], lean: -6, head: 0, ...seat, nearHand: [122, 98], farHand: [124, 98], blade: -3 };
 const chestOut: Pose = { ...chestIn, nearHand: [147, 101], farHand: [149, 101], blade: 2 };
 
-const rowBase = { root: [86, 80] as const, lean: 72, bend: -3, head: 58, near: flat(80), far: flat(108), farHand: [155, 50, -90] as Hand };
+const rowBase = { root: [86, 80] as const, lean: 72, bend: -3, head: 58, near: flat(80), far: flat(108), farHand: [154.6, 50, -90] as Hand };
 const rowDown: Pose = { ...rowBase, nearHand: [136, 44], blade: 4 };
 const rowUp: Pose = { ...rowBase, nearHand: [109, 75], blade: -4 };
 
@@ -145,7 +145,7 @@ const deadUp: Pose = { root: [115.5, standHip], lean: 0, head: 0, ...hingeFeet, 
 const deadMid: Pose = { root: [102, 84.5], lean: 33, bend: -2, head: 24, ...hingeFeet, nearHand: [130, 72], farHand: [134, 73] };
 const deadDown: Pose = { root: [90, 77], lean: 66, bend: -4, head: 54, ...hingeFeet, nearHand: [132, 46], farHand: [136, 47] };
 
-const bridgeLegs = { near: flat(168), far: flat(171), nearHand: [137, 5, -88] as Hand, farHand: [140, 5, -88] as Hand };
+const bridgeLegs = { near: flat(168), far: flat(171), nearHand: [140, 6, -88] as Hand, farHand: [141, 6, -88] as Hand };
 const bridgeDown: Pose = { root: [86, 15], lean: -91, head: -90, ...bridgeLegs };
 const bridgeUp: Pose = { root: [86, 15], lean: -119, bend: 9, head: -90, ...bridgeLegs };
 
@@ -159,15 +159,15 @@ const liftLow: Pose = { ...tall, nearHand: [119, 84], farHand: beside };
 const liftHigh: Pose = { ...tall, near: foot(149, 55, 8), nearHand: [119, 84], farHand: beside };
 
 const heels = (pitch: number): Pose => ({
-  root: plank([121, 0, pitch], 0), lean: 0, head: 0, near: [121, 0, pitch], far: [124, 0, pitch], nearHand: [142, 102, -84], farHand: [145, 102, -84],
+  root: plank([121, 0, pitch], 1.5 + pitch * 0.08), lean: 1.5 + pitch * 0.08, head: 0, near: [121, 0, pitch], far: [124, 0, pitch], nearHand: [142, 102, -84], farHand: [145, 102, -84],
 });
 
-const fours = { root: [98, 49] as const, lean: 86, bend: -2, head: 76 };
+const fours = { root: [98, 49] as const, lean: 86, bend: -2, head: 90 };
 const kneeN = foot(60, 8, 172), kneeF = foot(63, 8, 172);
 const palmN = [151, 5, -88] as Hand, palmF = [154, 5, -88] as Hand;
 const dogRest: Pose = { ...fours, near: kneeN, far: kneeF, nearHand: palmN, farHand: palmF };
-const dogOne: Pose = { ...fours, near: kneeN, far: foot(20, 56, 118), nearHand: [200, 68, -96], farHand: palmF };
-const dogTwo: Pose = { ...fours, near: foot(20, 56, 118), far: kneeF, nearHand: palmN, farHand: [201, 68, -96] };
+const dogOne: Pose = { ...fours, near: kneeN, far: foot(20, 56, 118), nearHand: [200, 66, -96], blade: 1, farHand: palmF };
+const dogTwo: Pose = { ...fours, near: foot(20, 56, 118), far: kneeF, nearHand: palmN, farHand: [200, 66, -96], blade: 1 };
 
 /** Eight moments of one foot in a walk: down on the heel, back with the floor, up on the ball, then through. */
 const tread: readonly Foot[] = [
@@ -201,6 +201,15 @@ export const moverClips: Readonly<Record<MoveFigure, Clip>> = {
   'knee-lift': clip({ figure: 'knee-lift', still: 1, other: 0, keys: [[1.2, liftLow], [0.8, liftHigh], [1.2, liftHigh], [0.5, liftLow]] }),
 };
 export const moveFigures = Object.keys(moverClips) as MoveFigure[];
+
+// ---- Three quiet poses for the small pictures about getting down to the floor. ----
+
+const onMat: Pose = { root: [92, 17], lean: -14, bend: 4, head: 2, near: flat(150), far: foot(163, 11, -62), nearHand: [127, 50], farHand: [66, 8] };
+const oneKnee: Pose = { root: [94, 50], lean: 9, head: 4, near: foot(56, 9, 172), far: flat(126), nearHand: [146, 99, -82], farHand: [118, 62, -60] };
+const beChair: Pose = { ...tall, nearHand: [146, 101, -80], farHand: [128, 84, -20] };
+const picture = (pose: Pose, nearFlat: boolean): readonly number[] =>
+  solvePose({ ...moverClips['knee-lift'], nearFlat, farFlat: nearFlat }, pack(pose));
+export const quietPoses = { mat: () => picture(onMat, false), knee: () => picture(oneKnee, true), stand: () => picture(beChair, true) } as const;
 
 // ---- Sampling and solving. Worklets, so the UI thread can run them on every frame. ----
 
@@ -291,7 +300,7 @@ export function solvePose(c: Clip, v: readonly number[]): number[] {
     ln[0], ln[1], ln[2], ln[3], ln[4], ln[5], ln[6], ln[7], ln[8],
     an[0], an[1], an[2], an[3], an[4], an[5], an[6], an[7], an[8],
     an[9], an[10], an[11], af[9], af[10], af[11],
-    wx + 21 * sc - 15 * cc, wy - 21 * cc - 15 * sc, chest,
+    wx + 17 * sc - 13 * cc, wy - 17 * cc - 13 * sc, chest,
     (hx + kx) / 2, g, 0,
   ];
 }

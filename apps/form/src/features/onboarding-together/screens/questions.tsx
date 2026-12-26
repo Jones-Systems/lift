@@ -41,7 +41,7 @@ export function ExperienceStep({ a, set }: StepProps) {
   const first = useMemo(() => buildWorkout({ ...a, kit: a.kit.length ? a.kit : ['dumbbells'] }).moves[0], [a]);
   return (
     <>
-      <Heading title="Where are you starting?" info="experience" />
+      <Heading title="New to this?" info="experience" />
       <View style={s.list} accessibilityRole="radiogroup">
         {EXPERIENCE_LIST.map((e, i) => (
           <Hand key={e.value} index={i + 1}>
@@ -81,7 +81,7 @@ export function WeekStep({ a, set }: StepProps) {
   const bead = Math.min(G.dayMax, (width - geo.gutter * 2) / 7 - G.dayGap);
   return (
     <>
-      <Heading title="Which days feel good?" info="week" />
+      <Heading title="Pick your days" info="week" />
       <Hand index={1}>
         <View style={large ? s.wrap : s.days}>
           {large ? null : <View style={[s.dayThread, { backgroundColor: c.threadOff }]} />}
@@ -108,7 +108,7 @@ export function WeekStep({ a, set }: StepProps) {
         <SubHeading title="How long each time?" />
         <View style={[s.trio, large && s.column]} accessibilityRole="radiogroup">
           {MINUTE_LIST.map((m) => (
-            <Oval key={m.id} title={`${m.id} min`} detail={`${m.moves} movements`} picked={a.minutes === m.id} onPress={() => set({ minutes: m.id })} testID={`together-minutes-${m.id}`} />
+            <Oval key={m.id} title={`${m.id} min`} detail={`${m.moves} moves`} picked={a.minutes === m.id} onPress={() => set({ minutes: m.id })} testID={`together-minutes-${m.id}`} />
           ))}
         </View>
       </Hand>
@@ -184,7 +184,7 @@ export function PlaceStep({ a, set }: StepProps) {
 export function CareStep({ a, set }: StepProps) {
   return (
     <>
-      <Heading title="Anything to go easy on?" info="care" lead="Old injuries or sore spots. Skip it if you’d rather not say." />
+      <Heading title="Any sore spots?" info="care" lead="Old injuries, aches or wobbles. Skip it if you’d rather not say." />
       <Hand index={1}>
         <Choice title="Nothing right now" picked={a.careNone} onPress={() => set({ careNone: !a.careNone, care: [] })} testID="together-care-none" />
       </Hand>
@@ -322,8 +322,8 @@ const s = StyleSheet.create({
   unitPair: { flexDirection: 'row', borderRadius: round.full, padding: sp.s2 },
   unit: { minWidth: geo.target, minHeight: geo.target - sp.s4, borderRadius: round.full, borderWidth: stroke.line, alignItems: 'center', justifyContent: 'center' },
   looks: { flexDirection: 'row', gap: sp.s12 },
-  sample: { borderRadius: round.card, borderWidth: stroke.pick, minHeight: G.sample, paddingBottom: sp.s14, paddingHorizontal: sp.s8, alignItems: 'center', gap: sp.s4, justifyContent: 'flex-end' },
-  sampleSky: { position: 'absolute', left: 0, right: 0, top: 0, height: G.sampleSky, borderTopLeftRadius: round.card - stroke.pick, borderTopRightRadius: round.card - stroke.pick, alignItems: 'center', justifyContent: 'flex-end' },
+  sample: { borderRadius: round.card, borderWidth: stroke.pick, minHeight: G.sample, paddingBottom: sp.s14, paddingHorizontal: sp.s8, alignItems: 'center', gap: sp.s4 },
+  sampleSky: { alignSelf: 'stretch', marginHorizontal: -sp.s8, marginBottom: sp.s8, height: G.sampleSky, borderTopLeftRadius: round.card - stroke.pick, borderTopRightRadius: round.card - stroke.pick, alignItems: 'center', justifyContent: 'flex-end' },
   sampleBtn: { borderRadius: round.full, paddingHorizontal: sp.s24, paddingVertical: sp.s8, marginTop: sp.s6 },
   sampleTitle: { paddingTop: sp.s8 },
 });

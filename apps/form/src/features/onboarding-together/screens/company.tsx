@@ -22,10 +22,10 @@ export function CompanyStep({ a, set }: StepProps) {
   if (large) {
     return (
       <>
-        <Heading title="Who’s coming along?" info="company" />
+        <Heading title="Who’s coming?" info="company" />
         <View accessibilityRole="radiogroup" style={s.stack}>
           {COMPANY.map((o, i) => (
-            <Hand key={o.id} index={i + 1}><Choice title={o.title} detail={o.line} picked={a.company === o.id} onPress={() => set({ company: o.id })} testID={`together-company-${o.id}`} /></Hand>
+            <Hand key={o.id} index={i + 1}><Choice title={o.title} detail={o.brief} picked={a.company === o.id} onPress={() => set({ company: o.id })} testID={`together-company-${o.id}`} /></Hand>
           ))}
         </View>
       </>
@@ -33,7 +33,7 @@ export function CompanyStep({ a, set }: StepProps) {
   }
   return (
     <>
-      <Heading title="Who’s coming along?" info="company" />
+      <Heading title="Who’s coming?" info="company" />
       <View accessibilityRole="radiogroup" style={s.doors}>
         {COMPANY.map((o, i) => <CompanyDoor key={o.id} index={i + 1} id={o.id} picked={a.company === o.id} onPress={() => set({ company: o.id })} />)}
       </View>
@@ -43,18 +43,20 @@ export function CompanyStep({ a, set }: StepProps) {
 
 /** The faces lean in from one side, then the other, so three equal choices never read as a ranked list. */
 function CompanyDoor({ id, picked, onPress, index }: { id: Company; picked: boolean; onPress: () => void; index: number }) {
-  const { c, short } = useLook();
+  const { c, short, easy, height } = useLook();
+  const tiny = height < G.tinyBelow;
+  const small = short || easy;
   const o = COMPANY.find((x) => x.id === id)!;
   const flip = index % 2 === 0;
   return (
     <Hand index={index}>
       <Knot on={picked}>
         <Pressable testID={`together-company-${id}`} accessibilityRole="radio" accessibilityState={{ checked: picked }} accessibilityLabel={`${o.title}. ${o.line}`} onPress={onPress}
-          style={({ pressed }) => [s.door, flip ? s.doorRight : s.doorLeft, { minHeight: short ? G.doorShort : G.door, backgroundColor: picked ? c.pick : pressed ? c.sunken : c.raised, borderColor: picked ? c.action : c.line }]}>
-          <View style={s.doorFaces}><Faces ids={o.faces} size={short ? G.doorFaceShort : G.doorFace} /></View>
+          style={({ pressed }) => [s.door, flip ? s.doorRight : s.doorLeft, { minHeight: tiny ? G.doorTiny : short ? G.doorShort : G.door, backgroundColor: picked ? c.pick : pressed ? c.sunken : c.raised, borderColor: picked ? c.action : c.line }]}>
+          <View style={s.doorFaces}><Faces ids={o.faces} size={tiny ? G.doorFaceTiny : small ? G.doorFaceShort : G.doorFace} /></View>
           <View style={s.doorWords}>
-            <Txt t="heading" tone={picked ? 'pickInk' : 'ink'} style={flip ? s.end : undefined}>{o.title}</Txt>
-            <Txt t="small" tone={picked ? 'pickInk' : 'soft'} style={flip ? s.end : undefined}>{o.brief}</Txt>
+            <Txt t={small ? 'strong' : 'heading'} tone={picked ? 'pickInk' : 'ink'} style={flip ? s.end : undefined}>{o.title}</Txt>
+            {tiny ? null : <Txt t="small" tone={picked ? 'pickInk' : 'soft'} style={flip ? s.end : undefined}>{o.brief}</Txt>}
           </View>
         </Pressable>
         {picked ? <Pop style={[s.doorMark, flip && s.doorMarkLeft]}><TiedMark /></Pop> : null}
@@ -69,7 +71,7 @@ export function SharingStep({ a, set }: StepProps) {
   const group = a.company === 'group';
   return (
     <>
-      <Heading title="What would they see?" info="sharing" />
+      <Heading title="What they’d see" info="sharing" />
       {group ? (
         <Hand index={1} style={s.pair}>
           {GROUPS.map((g) => (
@@ -123,12 +125,11 @@ export function TheirView({ a }: { a: Answers }) {
     <View testID="together-their-view" accessibilityLiveRegion="polite" style={[s.view, { backgroundColor: c.raised, borderColor: c.line }]}>
       <View style={s.viewFace}><Faces ids={['coral']} size={G.viewFace} /></View>
       <View style={s.fill}>
-        <Txt t="label" tone="soft">{`${who} would see`}</Txt>
-        <Txt t="heading">You</Txt>
+        <Txt t="strong">{`${who} would see`}</Txt>
         {any ? (
           <View style={s.patches}>
             {seen.map((x) => <Pop key={x.id}><View style={[s.patch, { backgroundColor: c.goodWash }]}><Txt t="label" tone="good">{x.text}</Txt></View></Pop>)}
-            {a.share.cheers ? <Pop><View style={[s.patch, s.cheer, { backgroundColor: c.careWash }]}><Icon name="heart" size="inline" color={c.care} /><Txt t="label" tone="care">Send a cheer</Txt></View></Pop> : null}
+            {a.share.cheers ? <Pop><View style={[s.patch, s.cheer, { backgroundColor: c.careWash }]}><Icon name="heart" size="inline" color={c.care} /><Txt t="label" tone="care">Cheer</Txt></View></Pop> : null}
           </View>
         ) : <Txt t="small" tone="soft">Only the name you choose. Nothing else.</Txt>}
       </View>

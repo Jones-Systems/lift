@@ -130,7 +130,7 @@ export const SKIPPABLE: ReadonlySet<StepId> = new Set<StepId>(['note', 'care', '
 export const COMPANY: readonly { id: Company; title: string; brief: string; line: string; faces: readonly PersonId[] }[] = [
   { id: 'friend', title: 'Someone I know', brief: 'Two plans, one good habit', line: 'You each get your own plan. Same days if you like, never the same weights.', faces: ['coral', 'sky'] },
   { id: 'group', title: 'A small group', brief: 'Cheers, never rankings', line: 'A few people who cheer each other on. No rankings, no comparing.', faces: ['fern', 'coral', 'marigold', 'plum'] },
-  { id: 'solo', title: 'Just me', brief: 'The same full plan, at your own pace', line: 'Your own good company. The same full plan, at your own pace.', faces: ['coral'] },
+  { id: 'solo', title: 'Just me', brief: 'The same full plan, your pace', line: 'Your own good company. The same full plan, at your own pace.', faces: ['coral'] },
 ];
 
 export const RELATIONS: readonly { id: Relation; label: string; noun: string; person: PersonId }[] = [
@@ -155,7 +155,7 @@ export const GROUPS: readonly { id: GroupKind; title: string; detail: string }[]
 export const SHARES: readonly { id: ShareKey; title: string; seen: string }[] = [
   { id: 'moved', title: 'I moved today', seen: 'Moved today' },
   { id: 'days', title: 'My days', seen: 'Planning Mon, Wed, Fri' },
-  { id: 'cheers', title: 'Cheers welcome', seen: 'Send a cheer' },
+  { id: 'cheers', title: 'Cheers', seen: 'Cheer' },
 ];
 export const NEVER_SHARED = ['Weights you lift', 'Sore spots', 'Missed days', 'Anything about your body'] as const;
 
@@ -447,6 +447,7 @@ export function changeLine(step: StepId, a: Answers): string {
     case 'care-pause': return w.moves.length ? `${w.moves.length} gentle movements stay in for now` : 'Your plan will wait for you';
     case 'feel': return a.bag ? `First weight to try: ${firstWeight(a)}` : a.floor === 'no' ? 'Everything standing or sitting' : 'We’ll begin light';
     case 'look': return a.look === 'easy' ? 'Bigger and clearer from here on' : 'Looking good as it is';
+    case 'plan': return w.moves.length ? 'Tap a movement to see how it goes' : 'It will wait for you';
     default: return size;
   }
 }

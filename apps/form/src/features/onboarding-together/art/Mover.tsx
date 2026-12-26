@@ -8,7 +8,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { useLook } from '../look';
 import { moverClips, PARTS, samplePose, solvePose, type Clip, type MoveFigure, type PartName } from './moverClips';
-import { box, ghostFade, moverRatio, scene, stackLift, walk, wardrobe, type MoverPerson, type Wardrobe } from './mover.tokens';
+import { arrowFrom, box, ghostFade, moverRatio, scene, stackLift, walk, wardrobe, type MoverPerson, type Wardrobe } from './mover.tokens';
 
 export { moverRatio } from './mover.tokens';
 export type { MoveFigure } from './moverClips';
@@ -56,7 +56,7 @@ export function Mover({ figure, size, playing = true, person = 'coral', still, l
       {clip.walks && Array.from({ length: walk.marks }, (_, i) => <Mark key={i} index={i} phase={phase} k={k} />)}
       {held && !clip.walks && <Ghost clip={clip} k={k} w={w} person={person} />}
       <Figure clip={clip} solved={solved} k={k} w={w} person={person} />
-      {held && arrows[figure] && <Arrow at={arrows[figure]} size={size} />}
+      {held && size >= arrowFrom && arrows[figure] && <Arrow at={arrows[figure]} size={size} wide={look.easy ? 4.6 : 3.4} />}
     </View>
   );
 }
@@ -88,16 +88,16 @@ const Figure = memo(function Figure({ clip, solved, k, w, person, ghost }: Rig &
 
       <Part {...p} name="farUpper" reach={38}><Path d={limb(8.6, 7.6, 27, 0.8)} fill={w.topFar} /></Part>
       <Part {...p} name="farFore" reach={32}><ForeArm skin={w.skinFar} top={w.topFar} rib={w.topFarShade} /></Part>
-      <Part {...p} name="farHand" reach={18}><Hand skin={w.skinFar} shade={w.skinShade} grip={grip} /></Part>
-      <Part {...p} name="farShoe" reach={26}><Shoe upper={w.shoeFar} sole={w.soleFar} trim={w.soleFar} /></Part>
-      <Part {...p} name="farShin" reach={46}><Shin tone={w.legsFar} hem={w.legsFar} sock={w.soleFar} /></Part>
-      <Part {...p} name="farThigh" reach={54}><Path d={limb(13, 9.8, 41, 0.6)} fill={w.legsFar} /></Part>
+      <Part {...p} name="farHand" reach={18}><Hand skin={w.skinFar} shade={w.skinShade} grip={grip && (!clip.farFlat || clip.nearFlat)} /></Part>
+      <Part {...p} name="farShoe" reach={26}><Shoe upper={w.shoeFar} sole={w.soleFar} sock={w.soleFar} /></Part>
+      <Part {...p} name="farShin" reach={46}><Shin tone={w.legsFar} hem={w.legsFar} /></Part>
+      <Part {...p} name="farThigh" reach={54}><Path d={limb(13, 9.8, 41, 1.2)} fill={w.legsFar} /></Part>
 
-      <Part {...p} name="neck" reach={18}><Path d="M-7 9 L-6.6 -9 L6.4 -9 L7 9 Z" fill={w.skinShade} /></Part>
+      <Part {...p} name="neck" reach={18}><Path d={neckPath} fill={w.skinShade} /></Part>
       <Part {...p} name="pelvis" reach={32}><Path d={seatPath} fill={w.legs} /></Part>
-      <Part {...p} name="nearShoe" reach={26}><Shoe upper={w.shoe} sole={w.sole} trim={w.sole} /></Part>
-      <Part {...p} name="nearShin" reach={46}><Shin tone={w.legs} hem={w.legsShade} sock={w.sock} /></Part>
-      <Part {...p} name="nearThigh" reach={56}><Path d={limb(14.2, 9.9, 41, 0.6)} fill={w.legs} /><Path d="M4 12 C5 20 4.6 28 3.4 34" stroke={w.legsLight} strokeWidth={2.4} strokeLinecap="round" fill="none" opacity={0.7} /></Part>
+      <Part {...p} name="nearShoe" reach={26}><Shoe upper={w.shoe} sole={w.sole} sock={w.sock} /></Part>
+      <Part {...p} name="nearShin" reach={46}><Shin tone={w.legs} hem={w.legsShade} /></Part>
+      <Part {...p} name="nearThigh" reach={56}><Path d={limb(14.2, 9.9, 41, 1.6)} fill={w.legs} /><Path d="M4 12 C5 20 4.6 28 3.4 34" stroke={w.legsLight} strokeWidth={2.4} strokeLinecap="round" fill="none" opacity={0.7} /></Part>
       <Part {...p} name="pelvis" reach={32}><Hem w={w} person={person} /></Part>
       <Part {...p} name="chest" reach={48}><Chest w={w} person={person} band={f === 'band-press'} /></Part>
       <Part {...p} name="head" reach={46}><HeadShape w={w} person={person} /></Part>
@@ -107,18 +107,50 @@ const Figure = memo(function Figure({ clip, solved, k, w, person, ghost }: Rig &
       {held === 'goblet' && <Part {...p} name="nearGrip" reach={24} level><Goblet /></Part>}
       {(held === 'dumbbells' || held === 'dumbbell') && <Part {...p} name="nearGrip" reach={18} level><Dumbbell /></Part>}
       {held === 'kettlebell' && <Part {...p} name="nearGrip" reach={30} level><Bell /></Part>}
+      {(f === 'band-press' || f === 'band-row') && <Part {...p} name="nearGrip" reach={18} level><Ellipse cx={0} cy={0} rx={3.4} ry={8.6} stroke={w.band} strokeWidth={3.6} fill="none" /></Part>}
       {held === 'handle' && <Part {...p} name="nearGrip" reach={18} level><Handle /></Part>}
 
-      <Part {...p} name="nearUpper" reach={42}><Path d={limb(11, 9.6, 27, 1)} fill={w.topShade} opacity={0.55} /></Part>
+      <Part {...p} name="nearUpper" reach={42}><Path d={limb(10.2, 9, 27, 0.8)} fill={w.topShade} opacity={0.45} /></Part>
       <Part {...p} name="nearFore" reach={34}><ForeArm skin={w.skin} top={w.topLight} rib={w.topShade} wrist={w.wrist} /></Part>
       <Part {...p} name="nearUpper" reach={40}>
-        <Path d={limb(9.4, 8, 27, 0.8)} fill={w.topLight} />
+        <Path d={limb(9, 8, 27, 0.6)} fill={w.topLight} />
         {person === 'coral' && <Path d="M-2 4 l2 2.2 l2 -2.2 M-2 11 l2 2.2 l2 -2.2 M-2 18 l2 2.2 l2 -2.2" stroke={w.topShade} strokeWidth={1.1} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity={0.6} />}
       </Part>
       <Part {...p} name="nearHand" reach={18}><Hand skin={w.skin} shade={w.skinShade} grip={grip} /></Part>
     </>
   );
 });
+
+/** The same person as one still drawing, for the small pictures. */
+export function Posed({ solved, person = 'coral' }: { solved: readonly number[]; person?: MoverPerson }) {
+  const w = wardrobe[person];
+  const at = (name: PartName) => {
+    const i = PARTS.indexOf(name) * 3;
+    return { transform: `translate(${solved[i]} ${solved[i + 1]}) rotate(${solved[i + 2]})` };
+  };
+  return (
+    <>
+      <G {...at('farUpper')}><Path d={limb(8.6, 7.6, 27, 0.8)} fill={w.topFar} /></G>
+      <G {...at('farFore')}><ForeArm skin={w.skinFar} top={w.topFar} rib={w.topFarShade} /></G>
+      <G {...at('farHand')}><Hand skin={w.skinFar} shade={w.skinShade} grip={false} /></G>
+      <G {...at('farShoe')}><Shoe upper={w.shoeFar} sole={w.soleFar} sock={w.soleFar} /></G>
+      <G {...at('farShin')}><Shin tone={w.legsFar} hem={w.legsFar} /></G>
+      <G {...at('farThigh')}><Path d={limb(13, 9.8, 41, 1.2)} fill={w.legsFar} /></G>
+      <G {...at('neck')}><Path d={neckPath} fill={w.skinShade} /></G>
+      <G {...at('pelvis')}><Path d={seatPath} fill={w.legs} /></G>
+      <G {...at('nearShoe')}><Shoe upper={w.shoe} sole={w.sole} sock={w.sock} /></G>
+      <G {...at('nearShin')}><Shin tone={w.legs} hem={w.legsShade} /></G>
+      <G {...at('nearThigh')}><Path d={limb(14.2, 9.9, 41, 1.6)} fill={w.legs} /></G>
+      <G {...at('pelvis')}><Hem w={w} person={person} /></G>
+      <G {...at('chest')}><Chest w={w} person={person} band={false} /></G>
+      <G {...at('head')}><HeadShape w={w} person={person} /></G>
+      <G {...at('nearUpper')}><Path d={limb(10.2, 9, 27, 0.8)} fill={w.topShade} opacity={0.6} /></G>
+      <G {...at('nearFore')}><ForeArm skin={w.skin} top={w.topLight} rib={w.topShade} wrist={w.wrist} /></G>
+      <G {...at('nearUpper')}><Path d={limb(9, 8, 27, 0.6)} fill={w.topLight} /></G>
+      <G {...at('nearHand')}><Hand skin={w.skin} shade={w.skinShade} grip={false} /></G>
+    </>
+  );
+}
 
 /** One body part or held thing, moved to its joint and turned about it. `level` keeps it upright on the page. */
 function Part({ name, solved, k, reach, level, children }: Rig & { name: PartName; reach: number; level?: boolean; children: ReactNode }) {
@@ -193,23 +225,25 @@ function limb(r1: number, r2: number, length: number, full: number): string {
   const a = r1 + full, m = length * 0.4;
   return `M${-r1} 0 A${r1} ${r1} 0 0 1 ${r1} 0 C${r1} ${m} ${r2 + full * 0.4} ${length * 0.7} ${r2} ${length} A${r2} ${r2} 0 0 1 ${-r2} ${length} C${-r2 - full * 0.6} ${length * 0.7} ${-a} ${m} ${-r1} 0 Z`;
 }
-const seatPath = 'M-15.6 -8 C-19 2 -17 13.4 -6 15 C6 16.6 14 11 14.2 0 L13 -12 Z';
-const hemPath = 'M-13.6 -25 C-14.4 -16 -17.2 -8 -17.6 1 C-17.6 3.6 -17 5 -16 5.6 C-6 8.6 6 8.4 14.4 5 C15.2 0 15 -14 13.8 -25 Z';
-const chestPath = 'M-6 -38 C-12 -36.6 -16 -32 -16.6 -25 C-17 -18 -15.4 -9 -14 -2 C-13.4 3 -13 6 -12.4 10 L13.4 10 C14.6 4 15.4 -1 16 -7 C16.8 -13 17 -18 15.2 -24 C13.8 -30 11.4 -35.6 7 -38 C3 -39.4 -2 -39.4 -6 -38 Z';
+const neckPath = 'M-7 9 L-6.6 -9 L6.4 -9 L7 9 Z';
+const seatPath = 'M-15.6 -8 C-18.4 1 -17 11 -8 14 C5 17 14 11 14.2 0 L13 -12 Z';
+const hemPath = 'M-14.8 -25 C-15 -16 -16.4 -8 -16.6 1 C-16.6 3.6 -16 5 -15 5.6 C-6 8.6 6 8.4 14.4 5 C15.2 0 15 -14 13.8 -25 Z';
+const chestPath = 'M-6 -38 C-10.6 -36.6 -13.8 -32 -14.6 -25 C-15.2 -17 -15.2 -9 -15 -2 C-14.8 3 -14.4 6 -13.8 10 L13.4 10 C14.6 4 15.4 -1 16 -7 C16.8 -13 17 -18 15.2 -24 C13.8 -30 11.4 -35.6 7 -38 C3 -39.4 -2 -39.4 -6 -38 Z';
 
 function Hem({ w, person }: { w: Wardrobe; person: MoverPerson }) {
   return person === 'coral'
     ? (
       <>
         <Path d={hemPath} fill={w.top} />
-        <Path d="M-17.6 0.4 C-6 3.4 6 3.2 14.9 0 L14.4 5 C6 8.4 -6 8.6 -16 5.6 C-17 5 -17.6 3 -17.6 0.4 Z" fill={w.topShade} />
+        <Path d="M-16.6 0.4 C-6 3.4 6 3.2 14.9 0 L14.4 5 C6 8.4 -6 8.6 -15 5.6 C-16 5 -16.6 3 -16.6 0.4 Z" fill={w.topShade} />
         <Path d="M-12 2.6 L-11.6 5.6 M-6 3.4 L-5.8 6.6 M0 3.6 L0 6.8 M6 3 L6 6.2 M11 2 L10.8 5" stroke={w.top} strokeWidth={1.2} strokeLinecap="round" />
       </>
     )
     : (
       <>
         <Path d="M-15 -4 L-15.6 7.4 C-6 10 4 10 13.8 7 L14 -4 Z" fill={w.under} />
-        <Path d={hemPath} fill={w.top} /><Path d="M-16.6 2.6 C-6 5.8 6 5.6 14.6 2.2" stroke={w.topShade} strokeWidth={1.2} fill="none" />
+        <Path d={hemPath} fill={w.top} /><Path d="M9.4 -25 L8.6 6.4 C11 6 13 5.6 14.4 5 C15.2 0 15 -14 13.8 -25 Z" fill={w.under} />
+        <Path d="M-16.2 2.6 C-8 5.4 0 5.6 8.6 4.2" stroke={w.topShade} strokeWidth={1.2} fill="none" />
       </>
     );
 }
@@ -218,7 +252,7 @@ function Chest({ w, person, band }: { w: Wardrobe; person: MoverPerson; band: bo
   return (
     <>
       <Path d={chestPath} fill={w.top} />
-      <Path d="M-16.6 -25 C-17 -18 -15.4 -9 -14 -2 C-13.4 3 -13 6 -12.4 10 L-6 10 C-7 0 -11 -10 -10.4 -24 C-10 -30 -8 -34 -6 -38 C-12 -36.6 -16 -32 -16.6 -25 Z" fill={w.topShade} opacity={0.5} />
+      <Path d="M-14.6 -25 C-15.2 -17 -15.2 -9 -15 -2 C-14.8 3 -14.4 6 -13.8 10 L-8.6 10 C-8.6 0 -10 -10 -9.4 -24 C-9 -30 -8 -34 -6 -38 C-10.6 -36.6 -13.8 -32 -14.6 -25 Z" fill={w.topShade} opacity={0.5} />
       {person === 'coral'
         ? (
           <>
@@ -229,11 +263,11 @@ function Chest({ w, person, band }: { w: Wardrobe; person: MoverPerson; band: bo
         )
         : (
           <>
-            <Path d="M6 -39 C9 -32 10 -22 9.6 -10 L9 10 L13.4 10 C14.6 4 15.4 -1 16 -7 C16.8 -13 17 -18 15.2 -24 C13.8 -30 11 -36 6 -39 Z" fill={w.under} opacity={0.95} />
+            <Path d="M6 -39 C9 -32 10 -22 9.8 -10 L9.4 10 L13.4 10 C14.6 4 15.4 -1 16 -7 C16.8 -13 17 -18 15.2 -24 C13.8 -30 11 -36 6 -39 Z" fill={w.under} />
             <Path d="M-8 -41 C-3 -43.4 3 -43 6.6 -40 L11 -31 C8 -29.6 5.6 -30 4 -32 C0 -31.4 -6 -32.6 -9 -35 C-9.6 -37.4 -9 -39.6 -8 -41 Z" fill={w.topLight} />
           </>
         )}
-      {band && <Path d="M-15.8 -21 C-10 -18.4 -4 -18 2 -19" stroke={w.band} strokeWidth={4.4} strokeLinecap="round" fill="none" />}
+      {band && <Path d="M-14.6 -17 C-10 -15.4 -5 -14.6 0 -14.6" stroke={w.band} strokeWidth={4.4} strokeLinecap="round" fill="none" />}
     </>
   );
 }
@@ -266,21 +300,21 @@ function Hand({ skin, shade, grip }: { skin: string; shade: string; grip: boolea
     );
 }
 
-function Shin({ tone, hem, sock }: { tone: string; hem: string; sock: string }) {
+function Shin({ tone, hem }: { tone: string; hem: string }) {
   return (
     <>
-      <Rect x={-4.6} y={28} width={9.4} height={14} rx={4} fill={sock} />
-      <Path d="M-9.9 0 A9.9 9.9 0 0 1 9.9 0 C9.8 10 8.8 22 8.6 34 C4 36 -4 36 -8.8 34 C-9.4 24 -11.4 11 -9.9 0 Z" fill={tone} />
+      <Path d="M-9.9 0 A9.9 9.9 0 0 1 9.9 0 C9.6 11 8.7 22 8.5 34 C4 36 -4 36 -8.8 34 C-9 24 -10.8 11 -9.9 0 Z" fill={tone} />
       <Path d="M-8.9 30.6 C-4 32.6 4 32.6 8.7 30.6 L8.6 34 C4 36 -4 36 -8.8 34 Z" fill={hem} />
     </>
   );
 }
 
-function Shoe({ upper, sole, trim }: { upper: string; sole: string; trim: string }) {
+function Shoe({ upper, sole, sock }: { upper: string; sole: string; sock: string }) {
   return (
     <>
+      <Path d="M-5.4 -13 L5 -13 L5.4 0 L-6 0 Z" fill={sock} />
       <Path d="M-8.8 5 C-9.8 -1 -9 -5.4 -6.4 -6.8 C-3 -5.2 2.6 -5.2 5.8 -7 C8.4 -5 11.4 -2.6 15.4 -1.4 C20 0 22.8 2 22.8 5.4 Z" fill={upper} />
-      <Path d="M6.6 -4.6 L9.4 -1.4 M9.8 -3 L12 -0.4" stroke={trim} strokeWidth={1.5} strokeLinecap="round" />
+      <Path d="M6.6 -4.6 L9.4 -1.4 M9.8 -3 L12 -0.4" stroke={sole} strokeWidth={1.5} strokeLinecap="round" />
       <Path d="M-9.8 4.4 C-3 5.4 14 5.4 23.2 4.2 C24 6.8 22.6 8.2 20.2 8.2 L-6.8 8.2 C-9.6 8.2 -10.4 6.8 -9.8 4.4 Z" fill={sole} />
     </>
   );
@@ -302,9 +336,9 @@ function HeadShape({ w, person }: { w: Wardrobe; person: MoverPerson }) {
         {face}{features}
         <Path d="M10 -22.4 C11.8 -23.8 14 -23.6 15.4 -22.2" stroke={w.hairShade} strokeWidth={1.5} strokeLinecap="round" fill="none" />
         <Path d="M12.2 -7 C13.4 -4.6 16 -4.8 17.2 -6.8" stroke={w.lip} strokeWidth={1.5} strokeLinecap="round" fill="none" />
-        <Path d="M14 -29.4 C10.4 -37.6 1.4 -39.8 -6 -37.6 C-18 -34 -21.4 -21 -19.6 -8 C-18.8 0 -14.6 6.6 -6.4 6 C-1 5.6 4 3 4.8 -1 C5.4 -4.6 2.8 -8 3.2 -13 C3.6 -20 8.4 -25.4 17.2 -24.2 C17.2 -26.4 15.8 -28.2 14 -29.4 Z" fill={w.hair} />
-        <Path d="M-8 -33 C-15 -26 -15.4 -12 -12 1.6 M-1 -32 C-6.6 -24 -6 -10 -3 2.4" stroke={w.hairShade} strokeWidth={1.3} strokeLinecap="round" fill="none" />
-        <Path d="M6 -34.6 C-3 -33.6 -9.6 -27 -10.6 -18" stroke={w.hairLight} strokeWidth={3.4} strokeLinecap="round" fill="none" />
+        <Path d="M15 -28.6 C11.4 -37.6 2 -40.4 -6 -38 C-17.6 -34.4 -21.8 -22 -20.4 -9 C-19.8 -2 -17.6 4 -13.4 6.6 C-8.6 7.6 0 6.8 4.2 3.8 C7.6 1 6.4 -3 4.6 -6.6 C2.8 -11 3.4 -18 8.4 -22 C11 -23.8 14 -24.4 17.4 -23.4 C17.4 -25.6 16.4 -27.4 15 -28.6 Z" fill={w.hair} />
+        <Path d="M3 -31.6 C-4.6 -26 -6.4 -13 -2.6 -4 C-1 0 0 3 -1 5.8 M-10.6 -31 C-16.4 -23 -16.4 -9 -12 1" stroke={w.hairShade} strokeWidth={1.1} strokeLinecap="round" fill="none" opacity={0.75} />
+        <Path d="M3 -31.6 C7 -35 12.6 -33 15 -28.6 C16.4 -27.4 17.4 -25.6 17.4 -23.4 C13 -26.6 8 -26 3.4 -21 C0 -17 -1 -12 0 -6 C-4 -14 -4.6 -26 3 -31.6 Z" fill={w.hairLight} />
       </>
     );
   }
@@ -334,7 +368,7 @@ function Dumbbell() {
   );
 }
 function Goblet() {
-  return <G transform="translate(0 3) rotate(90)"><Dumbbell /></G>;
+  return <G transform="translate(0 6) rotate(90)"><Dumbbell /></G>;
 }
 function Bell() {
   return (
@@ -373,13 +407,13 @@ const Backdrop = memo(function Backdrop({ figure: f, size }: { figure: MoveFigur
           <Path d={`M12 ${g} L229 ${g} C230 ${g + 4} 228 ${g + 6} 224 ${g + 6} L17 ${g + 6} C13 ${g + 6} 11 ${g + 4} 12 ${g} Z`} fill={scene.matSide} />
         </>
       )}
-      {f === 'wall-press' && <Path d={`M174 ${g + 1} L174 24 C174 15 178 12 186 12 L240 12 L240 ${g + 1} Z`} fill={`url(#${wall})`} />}
+      {f === 'wall-press' && <Path d={`M180 ${g + 1} L180 24 C180 15 184 12 192 12 L240 12 L240 ${g + 1} Z`} fill={`url(#${wall})`} />}
       {f === 'counter-press' && <Counter />}
       {f === 'band-row' && <Door />}
       {f === 'sit-to-stand' && <Chair x={62} />}
       {f === 'row' && <Chair x={196} flip />}
       {f === 'calf-raise' && <Chair x={140} />}
-      {(f === 'march' || f === 'knee-lift') && <G transform="translate(0 -5)"><Chair x={f === 'march' ? 156 : 144} /></G>}
+      {(f === 'march' || f === 'knee-lift') && <G transform="translate(0 -5)"><Chair x={f === 'march' ? 170 : 144} /></G>}
       {f === 'machine-press' && <PressMachine />}
       {f === 'machine-row' && <RowMachine />}
     </Svg>
@@ -387,7 +421,7 @@ const Backdrop = memo(function Backdrop({ figure: f, size }: { figure: MoveFigur
 });
 
 /** Seen from the side, back rest on the left; `x` is the back post. */
-function Chair({ x, flip }: { x: number; flip?: boolean }) {
+export function Chair({ x, flip }: { x: number; flip?: boolean }) {
   return (
     <G transform={`translate(${x} ${g}) scale(${flip ? -1 : 1} 1)`}>
       <Path d="M9 -44 L7 -4 M45 -40 L47 -4" stroke={scene.woodDeep} strokeWidth={5} strokeLinecap="round" />
@@ -458,13 +492,29 @@ function RowMachine() {
 // ---- A small arrow for the still picture ----
 
 type ArrowMark = Readonly<{ d: string; tip: readonly [x: number, y: number, turn: number] }>;
-const arrows: Partial<Record<MoveFigure, ArrowMark>> = {};
+const arrows: Partial<Record<MoveFigure, ArrowMark>> = {
+  'sit-to-stand': { d: 'M70 46 C70 30 78 18 92 12', tip: [92, 12, -22] },
+  'goblet-squat': { d: 'M78 44 C70 62 66 82 68 102', tip: [68, 102, 88] },
+  'wall-press': { d: 'M110 18 C118 10 130 8 141 11', tip: [141, 11, 20] },
+  'counter-press': { d: 'M116 34 C132 26 150 30 162 42', tip: [162, 42, 48] },
+  'floor-press': { d: 'M130 142 C134 132 134 122 130 112', tip: [130, 112, -112] },
+  'band-press': { d: 'M150 94 C160 96 170 95 180 91', tip: [180, 91, -20] },
+  'machine-press': { d: 'M132 78 C142 73 154 73 165 77', tip: [165, 77, 20] },
+  row: { d: 'M66 124 C62 110 64 98 72 88', tip: [72, 88, -54] },
+  'band-row': { d: 'M152 128 C142 132 132 132 122 129', tip: [122, 129, 198] },
+  'machine-row': { d: 'M146 98 C136 93 124 93 114 96', tip: [114, 96, 162] },
+  squeeze: { d: 'M90 112 C82 112 74 109 68 104', tip: [68, 104, 218] },
+  hinge: { d: 'M96 84 C84 84 72 88 64 96', tip: [64, 96, 136] },
+  deadlift: { d: 'M96 88 C84 88 72 92 64 100', tip: [64, 100, 136] },
+  bridge: { d: 'M128 142 C130 132 130 124 128 114', tip: [128, 114, -100] },
+  'calf-raise': { d: 'M82 194 C77 186 76 176 79 166', tip: [79, 166, -74] },
+};
 
-function Arrow({ at, size }: { at: ArrowMark; size: number }) {
+function Arrow({ at, size, wide }: { at: ArrowMark; size: number; wide: number }) {
   return (
     <Svg width={size} height={size * moverRatio} viewBox={`0 0 ${box.w} ${box.h}`} style={{ position: 'absolute' }}>
-      <Path d={at.d} stroke={scene.arrow} strokeWidth={3.6} strokeLinecap="round" fill="none" />
-      <Path d="M-6 -6 L0 0 L-6 6" transform={`translate(${at.tip[0]} ${at.tip[1]}) rotate(${at.tip[2]})`} stroke={scene.arrow} strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <Path d={at.d} stroke={scene.arrow} strokeWidth={wide} strokeLinecap="round" fill="none" />
+      <Path d="M-6 -6 L0 0 L-6 6" transform={`translate(${at.tip[0]} ${at.tip[1]}) rotate(${at.tip[2]})`} stroke={scene.arrow} strokeWidth={wide} strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </Svg>
   );
 }

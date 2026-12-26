@@ -23,7 +23,7 @@
     { "title": "Where you are starting", "path": "?gallery=1&page=onboarding-together&chrome=0&state=experience" },
     { "title": "Your days", "path": "?gallery=1&page=onboarding-together&chrome=0&state=week" },
     { "title": "Place and equipment", "path": "?gallery=1&page=onboarding-together&chrome=0&state=place" },
-    { "title": "Anything to go easy on", "path": "?gallery=1&page=onboarding-together&chrome=0&state=care" },
+    { "title": "Any sore spots", "path": "?gallery=1&page=onboarding-together&chrome=0&state=care" },
     { "title": "What feels right", "path": "?gallery=1&page=onboarding-together&chrome=0&state=feel" },
     { "title": "Standard or easier to see", "path": "?gallery=1&page=onboarding-together&chrome=0&state=look" },
     { "title": "Your first plan", "path": "?gallery=1&page=onboarding-together&chrome=0&state=plan" },
