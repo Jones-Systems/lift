@@ -5,6 +5,8 @@ import { readLocalJson, validateArticle, validateSites, publicationStatus } from
 import { landing, page as publicPage } from './src/public-pages.mjs';
 import { blog, reader, composer } from './src/blog-pages.mjs';
 import { authPage, billingPage } from './src/auth-billing-pages.mjs';
+import { loadLibrary } from './src/library.mjs';
+import { emitLibrary } from './src/library-pages.mjs';
 import { appPage } from './src/app-page.mjs';
 import { policyPages } from '../src/policy-pages.mjs';
 import { readOwnerFacts } from '../src/owner-facts.mjs';
@@ -26,12 +28,13 @@ async function approved(root) {
   return result;
 }
 
-export async function buildLiveSite({ output, sourceRoot = website, env = {} } = {}) {
+export async function buildLiveSite({ output, sourceRoot = website, env = {}, libraryRoot = env.FORM_PUBLISHED_LIBRARY } = {}) {
   if (!output) throw new Error('Choose an empty output directory');
   const target = resolve(output);
   await mkdir(target, { recursive: true });
   if (!(await lstat(target)).isDirectory() || (await readdir(target)).length)
     throw new Error('Expected an empty output directory');
+  const library = await loadLibrary(libraryRoot);
   const files = [],
     routes = {};
   async function emit(file, content) {
@@ -89,6 +92,7 @@ export async function buildLiveSite({ output, sourceRoot = website, env = {} } =
   await page('blog/compose', composer());
   for (const article of articles)
     await page('blog/' + article.slug, reader(article, articles), 'journal/' + article.slug);
+  await emitLibrary(library, emit, page);
   await page('login', authPage());
   await page('signup', authPage(true));
   await page('pricing', billingPage());

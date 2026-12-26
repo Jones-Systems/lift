@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "slug": "sample-workout-space",
+  "title": "Sample: Make room for a workout",
+  "area": "home-setup",
+  "summary": "Use the space you already have. Pick one spot for your mat and another for the things you put away.",
+  "sections": [
+    {
+      "heading": "Start with the floor",
+      "paragraphs": [
+        "Lay out your mat. Open the door fully and check that it clears the edge. [[s1,s2]]"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "kind": "guideline",
+      "title": "Sample worksheet (fictional)",
+      "url": "https://example.org/sample-workout-space",
+      "accessed": "2026-01-15"
+    },
+    {
+      "kind": "other",
+      "title": "Sample floor plan (fictional)",
+      "url": "https://example.org/floor-plan"
+    }
+  ],
+  "contentHash": "f1d3e4bee20f825af52509b92a8e9a1fc41d6d3bec7c7de86280dd334c88c31d"
+}

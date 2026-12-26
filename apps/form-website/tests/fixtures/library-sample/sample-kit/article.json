@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "slug": "sample-kit",
+  "title": "Sample: Pack a smaller gym bag",
+  "area": "equipment",
+  "summary": "Keep a short packing list in the outside pocket.",
+  "sections": [
+    {
+      "heading": "Sort by use",
+      "paragraphs": [
+        "Put what you need first near the top. [[s1]]"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "kind": "other",
+      "title": "Sample worksheet (fictional)",
+      "url": "https://example.org/sample-kit",
+      "accessed": "2026-01-15"
+    }
+  ],
+  "contentHash": "320f5a32e8f02e41830e7b1cf42b2f94abed45ea45d4791cc0ee935573e2a5cf"
+}
