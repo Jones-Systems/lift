@@ -1,3 +1,4 @@
+import { namesIdentity } from './replyFields';
 import { ApiError, FormTransport, type AuthAttemptGuard } from './transport';
 
 type Parser<T> = (value: unknown) => T;
@@ -11,7 +12,9 @@ function record(value: unknown): Record<string, unknown> {
     ![Object.prototype, null].includes(Object.getPrototypeOf(value)) || Reflect.ownKeys(value).some(k => typeof k !== 'string')) invalid();
   return value as Record<string, unknown>;
 }
+const names = new Set<string>();
 function exact<S extends Shape>(shape: S): Parser<Parsed<S>> {
+  for (const name of Object.keys(shape)) names.add(name);
   return value => {
     const input = record(value); if (Object.keys(input).some(k => !Object.hasOwn(shape, k))) invalid();
     const output: Record<string, unknown> = {};
@@ -75,9 +78,9 @@ const groupShape = { id: identifier, name: text(80), revision, role, memberId: i
 const group = exact(groupShape);
 const member = exact({ memberId: identifier, alias: text(60), role, revision });
 const groupDetail = exact({ ...groupShape, members: array(member, 50) });
+const unavailable = exact({ status: literal('unavailable') }), available = exact({ status: literal('available'), value: text(80) });
 const removedMembership = exact({ groupId: identifier, memberId: identifier, membershipGeneration: revision, removedAt: nullable(instant),
-  groupLabel: (value: unknown) => record(value).status === 'available'
-    ? exact({ status: literal('available'), value: text(80) })(value) : exact({ status: literal('unavailable') })(value) });
+  groupLabel: (value: unknown) => record(value).status === 'available' ? available(value) : unavailable(value) });
 const removedMemberships: Parser<ReturnType<typeof removedMembership>[]> = value => {
   const rows = array(removedMembership, 1000)(value);
   if (new Set(rows.map(row => row.groupId)).size !== rows.length) invalid(); return rows;
@@ -160,6 +163,53 @@ const postShape = { id: identifier, revision, kind: enumeration(['check_in', 'wi
   text: optional(text(500, true)), template: optional(enumeration(['checking_in', 'at_my_pace'] as const)), memberId: optional(identifier), alias: optional(text(60, true)) };
 const post = exact(postShape);
 const posts = exact({ posts: array(post, 50), nextCursor: nullable(identifier) });
+
+// Register command-only names before the first read, even if no command has run.
+const replaceExpectation = exact({ differentId: literal(true) });
+const removeReceipt = exact({ removed: literal(true) });
+const reinviteReceipt = exact({ allowed: literal(true) });
+const leaveReceipt = exact({ left: literal(true) });
+const withdrawReceipt = exact({ withdrawn: literal(true) });
+const closeReceipt = exact({ closed: literal(true) });
+const summaryRange = exact({ from: date, to: date });
+const ballotInput = exact({ choice: enumeration(['yes', 'no', 'abstain'] as const), expectedRevision: extensionRevision });
+const safetyReferenceInput = exact({ kind: enumeration(['member', 'post'] as const), resourceId: identifier });
+const reportInput = exact({ category: enumeration(['harassment', 'privacy', 'danger', 'other'] as const),
+  text: text(1000, true), safetyReference: optional(identifier) });
+const postsQuery = exact({ cursor: optional(identifier), limit: optional(number(1, 50)) });
+const reactionInput = exact({ active: boolean, reaction: enumeration(['cheer', 'thanks', 'with_you'] as const), expectedRevision: extensionRevision });
+
+/** Every field the shapes above know. */
+const knownNames: ReadonlySet<string> = new Set(names);
+/** Fields that would link a person to something outside their group, or disclose it, whatever they are called next. */
+const personal = /^(?:id|key|generation|account|alias|birth|birthdate|birthday|dob|age|sex|gender|name|address|location|region|contact|email|phone|recipient|reporter|sponsor|token|user|username|voter)s?$/i;
+const location = /^(?:latitude|longitude|lat|lng|lon|geo|geolocation|geohash|coord|coordinate|gps|altitude|postcode|zipcode)s?$/i;
+const health = /^(?:biometric|body|bodies|bodyweight|weight|height|bmi|injury|injuries|pain|medical|medication|diagnosis|health|sleep|heart|pulse|blood|calorie|nutrition|measurement|scan)s?$/i;
+const training = /^(?:training|workout|exercise|minute|duration|session|plan|adherence|streak|participation|movement|assessment|lift|set|rep|repetition|load|distance|step)s?$/i;
+function namesDisclosure(name: string) {
+  const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z]{2,})/g, '$1 $2');
+  return knownNames.has(name) || namesIdentity(name) || words.split(/[^A-Za-z]+/).some(word =>
+    personal.test(word) || location.test(word) || health.test(word) || training.test(word));
+}
+/** Walk even the subtrees we drop. The response size cap bounds breadth, and this bound also stops cycles. */
+function checkExtension(name: string, value: unknown, depth = 0): void {
+  if (depth > 32 || namesDisclosure(name)) invalid();
+  if (value && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) checkExtension(key, child, depth + 1);
+  }
+}
+/** A reply that is only read, without the fields this app has never heard of. The shapes then refuse any that is in the wrong
+ *  place, identifies or discloses. Keep both sharing maps exact so new permissions or timestamps cannot disappear. */
+function readable(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(readable);
+  if (!value || typeof value !== 'object') return value;
+  const result: Record<string, unknown> = {};
+  for (const [name, item] of Object.entries(record(value))) {
+    if (!knownNames.has(name)) checkExtension(name, item);
+    else result[name] = name === 'flags' || name === 'enabledAt' ? item : readable(item);
+  }
+  return result;
+}
 
 export type CommunityGroup = ReturnType<typeof group>;
 export type CommunityRemovedMembership = ReturnType<typeof removedMembership>;
@@ -302,9 +352,9 @@ export class CommunityResources {
   }
   private response<T>(value: unknown, parse: Parser<T>, mutation: boolean, path: string): T {
     try {
-      // Bound projection materialization; never accept raw account, health, contacts or extra fields.
+      // Bound projection materialization; never accept raw account, health or contacts, nor keep an extra field.
       if (bytes(JSON.stringify(value)) > 1048576) invalid();
-      const result = parse(value); this.assertProjection(path, result); return result;
+      const result = parse(mutation ? value : readable(value)); this.assertProjection(path, result); return result;
     } catch { throw new ApiError(502, 'community_invalid_response', 'The Community result could not be confirmed. Reload current state.', mutation); }
   }
   private assertProjection(path: string, value: unknown): void {
@@ -416,7 +466,7 @@ export class CommunityResources {
   revokeInvitation = (groupId: string, inviteId: string, expectedRevision: number, key: string) =>
     this.mutate(`/groups/${identifier(groupId)}/invitations/${identifier(inviteId)}/revoke`, 'POST', { expectedRevision }, baseRevision, invitation, key);
   replaceInvitation = (groupId: string, inviteId: string, expectedRevision: number, key: string, expectation?: Readonly<{ differentId: true }>) => {
-    const expected = expectation === undefined ? undefined : exact({ differentId: literal(true) })(expectation);
+    const expected = expectation === undefined ? undefined : replaceExpectation(expectation);
     return this.mutate(`/groups/${identifier(groupId)}/invitations/${identifier(inviteId)}/replace`, 'POST', { expectedRevision }, baseRevision, value => {
       const result = issuedInvitation(value); if (expected && result.id === inviteId) invalid(); return result;
     }, key, true);
@@ -425,14 +475,14 @@ export class CommunityResources {
     this.mutate(`/groups/${identifier(groupId)}/members/${identifier(memberId)}/role`, 'PATCH', input,
       exact({ role: enumeration(['admin', 'member'] as const), expectedRevision: revision }), member, key);
   removeMember = (groupId: string, memberId: string, expectedRevision: number, key: string) =>
-    this.mutate(`/groups/${identifier(groupId)}/members/${identifier(memberId)}/remove`, 'POST', { expectedRevision }, baseRevision, exact({ removed: literal(true) }), key);
+    this.mutate(`/groups/${identifier(groupId)}/members/${identifier(memberId)}/remove`, 'POST', { expectedRevision }, baseRevision, removeReceipt, key);
   allowReinvite = (groupId: string, memberId: string, expectedRevision: number, key: string) =>
-    this.mutate(`/groups/${identifier(groupId)}/members/${identifier(memberId)}/allow-reinvite`, 'POST', { expectedRevision }, baseRevision, exact({ allowed: literal(true) }), key);
-  leave = (groupId: string, key: string) => this.mutate(`/groups/${identifier(groupId)}/leave`, 'POST', {}, empty, exact({ left: literal(true) }), key);
-  withdraw = (groupId: string, key: string) => this.mutate(`/groups/${identifier(groupId)}/me/withdraw`, 'POST', {}, empty, exact({ withdrawn: literal(true) }), key);
-  closeGroup = (groupId: string, expectedRevision: number, key: string) => this.mutate(`/groups/${identifier(groupId)}/close`, 'POST', { expectedRevision }, baseRevision, exact({ closed: literal(true) }), key);
+    this.mutate(`/groups/${identifier(groupId)}/members/${identifier(memberId)}/allow-reinvite`, 'POST', { expectedRevision }, baseRevision, reinviteReceipt, key);
+  leave = (groupId: string, key: string) => this.mutate(`/groups/${identifier(groupId)}/leave`, 'POST', {}, empty, leaveReceipt, key);
+  withdraw = (groupId: string, key: string) => this.mutate(`/groups/${identifier(groupId)}/me/withdraw`, 'POST', {}, empty, withdrawReceipt, key);
+  closeGroup = (groupId: string, expectedRevision: number, key: string) => this.mutate(`/groups/${identifier(groupId)}/close`, 'POST', { expectedRevision }, baseRevision, closeReceipt, key);
   readSummary(groupId: string, input: { from: string; to: string } | string) {
-    const range = payload(input, exact({ from: date, to: date })).body;
+    const range = payload(input, summaryRange).body;
     const span = (Date.parse(range.to) - Date.parse(range.from)) / 86400000; if (span < 0 || span >= 31) invalid();
     return this.read(`/groups/${identifier(groupId)}/summary?from=${range.from}&to=${range.to}`, value => {
       const result = summary(value);
@@ -484,7 +534,7 @@ export class CommunityResources {
   }
   setBallot = (groupId: string, motionId: string, input: { choice: 'yes' | 'no' | 'abstain'; expectedRevision: number } | string, key: string) =>
     this.mutate(`/groups/${identifier(groupId)}/motions/${identifier(motionId)}/ballot`, 'POST', input,
-      exact({ choice: enumeration(['yes', 'no', 'abstain'] as const), expectedRevision: extensionRevision }), motion, key);
+      ballotInput, motion, key);
   blockMember = (groupId: string, memberId: string, key: string) =>
     this.mutate(`/groups/${identifier(groupId)}/members/${identifier(memberId)}/block`, 'POST', {}, empty, block, key);
   listBlocks = () => this.read('/me/blocks', array(block, 500));
@@ -492,19 +542,18 @@ export class CommunityResources {
     this.mutate(`/me/blocks/${identifier(blockId)}/unblock`, 'POST', { expectedRevision }, extRevision, block, key);
   createSafetyReference = (groupId: string, input: CommunitySafetyReferenceInput | string, key: string) =>
     this.mutate(`/groups/${identifier(groupId)}/safety-references`, 'POST', input,
-      exact({ kind: enumeration(['member', 'post'] as const), resourceId: identifier }), safetyReference, key);
+      safetyReferenceInput, safetyReference, key);
   report = (input: { category: 'harassment' | 'privacy' | 'danger' | 'other'; text: string; safetyReference?: string } | string, key: string) =>
-    this.mutate('/reports', 'POST', input, exact({ category: enumeration(['harassment', 'privacy', 'danger', 'other'] as const),
-      text: text(1000, true), safetyReference: optional(identifier) }), safety, key);
+    this.mutate('/reports', 'POST', input, reportInput, safety, key);
   listReports = () => this.read('/me/reports', array(safety, 200));
   listNotices = () => this.read('/me/safety-notices', array(notice, 200));
   appeal = (noticeId: string, input: { text: string; expectedRevision: number } | string, key: string) =>
     this.mutate(`/me/safety-notices/${identifier(noticeId)}/appeal`, 'POST', input, exact({ text: text(1000, true), expectedRevision: extensionRevision }), safety, key);
   listAppeals = () => this.read('/me/appeals', array(safety, 200));
   rankings = (groupId: string, metric: 'current_streak' | 'month_adherence' | 'longest_streak') =>
-    this.read(`/groups/${identifier(groupId)}/rankings?metric=${enumeration(['current_streak', 'month_adherence', 'longest_streak'] as const)(metric)}`, exact({ status: literal('unavailable') }));
+    this.read(`/groups/${identifier(groupId)}/rankings?metric=${enumeration(['current_streak', 'month_adherence', 'longest_streak'] as const)(metric)}`, unavailable);
   readPosts(groupId: string, input: { cursor?: string; limit?: number } = {}) {
-    const query = payload(input, exact({ cursor: optional(identifier), limit: optional(number(1, 50)) })).body;
+    const query = payload(input, postsQuery).body;
     const params = new URLSearchParams(); if (query.cursor) params.set('cursor', query.cursor); if (query.limit !== undefined) params.set('limit', String(query.limit));
     return this.read(`/groups/${identifier(groupId)}/posts${params.size ? `?${params}` : ''}`, posts);
   }
@@ -519,7 +568,7 @@ export class CommunityResources {
       exact({ id: identifier, revision, state: literal('hidden') }), key);
   setReaction = (groupId: string, postId: string, input: { active: boolean; reaction: 'cheer' | 'thanks' | 'with_you'; expectedRevision: number } | string, key: string) =>
     this.mutate(`/groups/${identifier(groupId)}/posts/${identifier(postId)}/react`, 'POST', input,
-      exact({ active: boolean, reaction: enumeration(['cheer', 'thanks', 'with_you'] as const), expectedRevision: extensionRevision }),
+      reactionInput,
       exact({ active: boolean, revision: extensionRevision }), key);
 }
 

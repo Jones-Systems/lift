@@ -233,7 +233,13 @@ test('source unknown archived and removed IDs cannot turn a retained open callba
     const open = f.home().openPlan;
     for (const id of [source.id, 'missing_plan']) { open(id); assert.equal(find(f.render(), 'PlanEditScreen'), null); }
     open(legacy.id); assert.ok(find(f.render(), 'PlanEditScreen'));
-    f.plans = [source]; await f.home().reload(); assert.equal(find(f.render(), 'PlanEditScreen'), null);
+    f.plans = [source]; await f.home().reload();
+    const retained = find(f.render(), 'PlanEditScreen');
+    assert.deepEqual(retained.props.plan, legacy);
+    assert.equal(retained.props.unavailable, 'missing');
+    retained.props.onSaved(legacy); f.render();
+    assert.deepEqual(f.cache(), [source]);
+    retained.props.onBack(false); f.render();
     open(legacy.id); assert.equal(find(f.render(), 'PlanEditScreen'), null); assert.equal(f.posts().length, 0);
   } finally { f.dispose(); }
 });
