@@ -180,7 +180,45 @@ async function auth() {
   );
 }
 
+// A missing preview route on older servers must leave ordinary checkout usable.
+export async function offerPreview(client, accountId, panel, onAccess) {
+  const path = '/v1/me/plus-preview';
+  const ticket = client.generation();
+  const current = () => panel.isConnected && ticket === client.generation();
+  const eligible = (result) => result?.accountId === accountId && result.eligible === true;
+  const status = await client.get(path).catch(() => null);
+  if (!current() || !eligible(status) || status.skipped !== false) return false;
+
+  const button = panel.querySelector('#skip-payment');
+  const message = panel.querySelector('#preview-status');
+  let idempotencyKey;
+  button.onclick = async () => {
+    if (!current() || button.disabled || panel.hidden) return;
+    button.disabled = true;
+    message.textContent = 'Checking Form Plus access…';
+    try {
+      idempotencyKey ??= crypto.randomUUID();
+      const result = await client.post(path, { accountId }, { idempotencyKey });
+      if (!current()) return;
+      if (!eligible(result) || result.skipped !== true) throw new Error('preview_unconfirmed');
+      const access = await client.get('/v1/entitlements');
+      if (!current()) return;
+      if (access?.accountId !== accountId || !Array.isArray(access.active) ||
+          !access.active.includes('form_plus') || !Array.isArray(access.grants))
+        throw new Error('access_unconfirmed');
+      onAccess(access);
+    } catch {
+      if (!current()) return;
+      message.textContent = 'Could not confirm Form Plus. Check your membership or try again.';
+      button.disabled = false;
+    }
+  };
+  panel.hidden = false;
+  return true;
+}
+
 async function billing() {
+  const preview = $('#preview');
   const form = $('#checkout'),
     availability = $('#availability'),
     cta = form.querySelector('button');
@@ -197,11 +235,17 @@ async function billing() {
       displayedPlan = plan;
     }
     const [amount, unit] = rates[plan];
-    $('#terms').textContent =
-      `$${amount}.00 today, then $${amount}.00 every ${unit} until canceled. No free trial. Cancel before renewal to keep access through the paid ${unit} and avoid the next charge.`;
+    const canSkip = preview && !preview.hidden && !active;
+    $('#terms').textContent = canSkip
+      ? `Standard price is $${amount}.00 per ${unit}. Skip payment for free access with no renewal.`
+      : `$${amount}.00 today, then $${amount}.00 every ${unit} until canceled. No free trial. Cancel before renewal to keep access through the paid ${unit} and avoid the next charge.`;
     const enabled = !active && !!offerFor(catalog, accountId, plan);
     cta.setAttribute('aria-disabled', String(!enabled || !form.elements.consent.checked));
     if (!accountId) return;
+    if (canSkip) {
+      availability.textContent = 'Checkout is off for your test account. Review any plan, then skip payment.';
+      return;
+    }
     if (active) availability.textContent = 'Buying is paused while your current membership is active.';
     else if (!enabled) availability.textContent = 'Test checkout is not available for this plan on this server.';
     else availability.textContent = form.elements.consent.checked
@@ -241,6 +285,7 @@ async function billing() {
     if (value.accountId !== accountId || !Array.isArray(value.active) || !Array.isArray(value.grants))
       throw new Error('invalid_membership');
     active = value.active.includes('form_plus');
+    if (active && preview) preview.hidden = true;
     if ($('#access')) {
       $('#access').textContent = active
         ? 'Form Plus is active'
@@ -280,6 +325,18 @@ async function billing() {
       $('#redeemed'),
       'Could not confirm the code. Check your membership before trying again.',
     );
+  }
+  if (!active && preview) {
+    const offered = await offerPreview(api, accountId, preview, (value) => {
+      membership(value);
+      notifyTabs();
+      location.replace('/app/');
+    });
+    if (offered) {
+      if (active) preview.hidden = true;
+      update();
+      return;
+    }
   }
   // An unconfigured server does not mount the test checkout routes.
   if (active || entitlements.purchases?.status === 'unconfigured') return;

@@ -43,6 +43,9 @@ const pay = `<section class="panel stack"><h2 class="t-section">Form Plus</h2>
 <label><input type="checkbox" name="consent" required> I agree to automatic renewal.</label>
 <p id="terms" role="status"></p>
 <button class="btn" aria-disabled="true" aria-describedby="availability terms">Start test checkout</button></form>
+<div id="preview" class="stack stack--tight" hidden>
+<button type="button" class="btn btn--quiet" id="skip-payment" aria-describedby="preview-status">Skip payment</button>
+<p id="preview-status" role="status">Your test account includes Form Plus. No card or subscription needed.</p></div>
 <a href="/account/#promo">Have a promo code?</a></section>`;
 export function billingPage(account = false) {
   return page(
