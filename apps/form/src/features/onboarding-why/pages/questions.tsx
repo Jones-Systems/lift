@@ -19,7 +19,7 @@ export function Question({ title, note }: { title: string; note?: string }) {
 }
 
 export function WelcomePage(_: PageProps) {
-  return <T role="body">Eight short questions, about three minutes, and one small reason with each. At the end there’s a first plan that’s yours. Nothing starts until you say so.</T>;
+  return <T role="body">Eight short questions, each with one small reason. Then a first plan that’s yours. Nothing starts until you say so.</T>;
 }
 
 export function GoalPage({ answers, update }: PageProps) {

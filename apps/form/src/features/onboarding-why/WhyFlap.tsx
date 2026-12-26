@@ -48,9 +48,9 @@ function Flap({ topic, p, onClose, maxHeight }: { topic: Topic; p: SharedValue<n
   return (
     <View style={s.layer} pointerEvents="box-none" testID="why-flap" accessibilityViewIsModal>
       <Pressable accessibilityRole="button" accessibilityLabel="Close explanation" onPress={onClose} style={s.scrim} testID="why-scrim" />
-      <Reanimated.View style={[s.flap, { maxHeight, paddingBottom: insets.bottom + sp.s16, borderColor: book.ink, borderWidth: book.easy ? geo.stroke : 0 }, flap]}>
+      <Reanimated.View style={[s.flap, { maxHeight, paddingBottom: insets.bottom + sp.s16, borderColor: book.ink, borderWidth: book.easy ? geo.stroke : 0, backgroundColor: book.easy ? paint.white : KIND_COLOR[card.kind] }, flap]}>
         <View style={s.head}>
-          <View style={[s.kind, { backgroundColor: KIND_COLOR[card.kind] }]}><T role="label">{KIND_LABEL[card.kind]}</T></View>
+          <View style={[s.kind, { backgroundColor: book.easy ? KIND_COLOR[card.kind] : paint.white }]}><T role="label">{KIND_LABEL[card.kind]}</T></View>
           <Pressable testID="why-close" accessibilityRole="button" accessibilityLabel="Close explanation" onPress={onClose} style={({ pressed }) => [s.close, pressed && s.pressed]}>
             <Svg width={20} height={20} viewBox="0 0 20 20"><Path d="M4 4l12 12M16 4L4 16" stroke={book.ink} strokeWidth={2.6} strokeLinecap="round" /></Svg>
           </Pressable>
@@ -93,7 +93,7 @@ const s = StyleSheet.create({
   layer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end' },
   scrim: { flex: 1 },
   flap: {
-    backgroundColor: paint.white, borderTopLeftRadius: sp.s40, borderTopRightRadius: sp.s28, paddingHorizontal: geo.gutter, paddingTop: sp.s14, gap: sp.s8,
+    borderTopLeftRadius: sp.s40, borderTopRightRadius: sp.s28, paddingHorizontal: geo.gutter, paddingTop: sp.s14, gap: sp.s8,
     width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center', transformOrigin: 'bottom', boxShadow: '0 -4px 0 #193d3814, 0 -14px 34px #193d3833',
   },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

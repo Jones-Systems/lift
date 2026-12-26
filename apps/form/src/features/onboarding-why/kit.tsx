@@ -162,7 +162,7 @@ export function Stage({ sceneKey, def, p, answers, caption, whyLabel, onWhy, top
 }) {
   const book = useBook();
   const [art, setArt] = useState({ width: Math.min(book.width, geo.maxWidth), height: 0 });
-  const min = Math.min(hero ? geo.stage.heroMax : geo.stage.max, book.height * (hero ? geo.stage.heroFraction : geo.stage.fraction));
+  const min = Math.min(hero ? geo.stage.heroMax : geo.stage.max, book.height * (!hero ? geo.stage.fraction : book.height < geo.shortFooter ? geo.stage.heroShort : geo.stage.heroFraction));
   // The middle of the canvas always shows; its outer edges may be cropped so the picture can be large.
   const widest = art.width / geo.canvas.safe;
   const k = art.height ? Math.min(widest, art.height / geo.canvas.height, geo.canvas.maxScale) : Math.min(1, widest);
@@ -454,7 +454,7 @@ const s = StyleSheet.create({
   controls: { zIndex: 1 },
   edge: { position: 'absolute', left: 0, right: 0, bottom: geo.bleed, height: geo.edge },
   tabTrack: { position: 'absolute', right: sp.s16, bottom: 0, width: geo.tab.width + geo.tab.travel, height: geo.tab.height + sp.s4, justifyContent: 'center' },
-  tabSlot: { position: 'absolute', left: sp.s8, right: sp.s8, height: sp.s6, borderRadius: sp.s4, backgroundColor: paint.inkSlot },
+  tabSlot: { position: 'absolute', left: sp.s8, right: sp.s8, bottom: sp.s6, height: sp.s4, borderRadius: sp.s4, backgroundColor: paint.inkSlot },
   tab: {
     width: geo.tab.width, height: geo.tab.height, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s6, backgroundColor: paint.rust,
     borderTopLeftRadius: sp.s8, borderBottomLeftRadius: sp.s8, borderTopRightRadius: sp.s24, borderBottomRightRadius: sp.s24, boxShadow: '0 3px 0 #7e3317, 0 6px 12px #193d3833',

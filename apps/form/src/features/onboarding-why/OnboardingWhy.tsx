@@ -11,7 +11,7 @@ import { BookLookProvider, PageSlide, PaperButton, SheetColor, Stage, Stitches, 
 import { nextPage, PAGE_IDS, PAGE_TITLE, pageReady, QUESTIONS, questionNumber, SAMPLE_ANSWERS, SKIPPABLE, START_ANSWERS, type Answers, type PageId } from './model';
 import { PageBody, type PageProps } from './pages';
 import { SCENES } from './scenes';
-import { geo, paint, sp } from './tokens';
+import { geo, paint, sp, type } from './tokens';
 import { WhyFlap } from './WhyFlap';
 
 export const PAGE_ID = 'onboarding-why';
@@ -104,7 +104,7 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
         {number ? <Stitches total={QUESTIONS.length} done={number} label={`${number} of ${QUESTIONS.length}`} /> : <View style={s.flex} />}
         <Pressable testID="why-look" accessibilityRole="switch" accessibilityState={{ checked: book.easy }} accessibilityLabel="Easier to see"
           onPress={() => update({ look: book.easy ? 'standard' : 'easy' })} style={({ pressed }) => [s.round, s.roundPaper, book.easy && { backgroundColor: book.ink }, pressed && s.pressed]}>
-          <T role="title" tone={book.easy ? 'onAction' : 'ink'}>Aa</T>
+          <T role="title" allowFontScaling={false} tone={book.easy ? 'onAction' : 'ink'} style={s.aa}>Aa</T>
         </Pressable>
       </View>
       {footerInScroll ? null : footer}
@@ -136,6 +136,7 @@ const s = StyleSheet.create({
   round: { width: geo.tap, height: geo.tap, borderRadius: geo.tap / 2, alignItems: 'center', justifyContent: 'center' },
   roundPaper: { backgroundColor: paint.glass },
   pressed: { backgroundColor: paint.soft },
+  aa: { fontSize: type.title.fontSize, lineHeight: type.title.lineHeight },
   wordmark: { paddingHorizontal: sp.s8 },
   footerRow: { flexDirection: 'row-reverse', alignItems: 'center' },
   footer: { paddingHorizontal: geo.gutter, paddingTop: sp.s8, gap: sp.s4, width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center' },

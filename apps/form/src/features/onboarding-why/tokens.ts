@@ -96,7 +96,7 @@ export const geo = {
   /** The design canvas scenes are drawn on; the stage scales it to fit. */
   canvas: { width: 390, height: 210, safe: 318, maxScale: 1.7 },
   /** A picture takes at least `fraction` of the screen, and grows into height the page doesn't need, up to `grow`. */
-  stage: { fraction: 0.4, max: 380, heroFraction: 0.56, heroMax: 520, grow: 500 },
+  stage: { fraction: 0.4, max: 380, heroFraction: 0.56, heroShort: 0.5, heroMax: 520, grow: 500 },
   edge: 30,
   button: { height: 58, radius: 29, lift: 5 },
   card: { minHeight: 64, sticker: 52, ear: 34 },
