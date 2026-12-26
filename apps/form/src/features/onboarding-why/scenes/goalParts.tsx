@@ -144,8 +144,8 @@ export function Hole({ x, y, w, h, children }: { x: number; y: number; w: number
 
 /** Quieter materials than the page palette: linen, brass, oak and glazed clay. */
 export const tone = {
-  linen: '#f1e7d2', linenShade: '#d9cbae', brass: '#c79b49', brassDeep: '#8f6b2c', brassPale: '#e6c988', oak: '#bd8d58', oakDeep: '#88603a', oakPale: '#d9b384',
-  clay: '#efe8da', clayShade: '#cfc5b1', celadon: '#a9c4b5', celadonDeep: '#7fa292', slate: '#4b6670', terracotta: '#b5623d',
+  linen: '#f1e7d2', linenShade: '#d8cbb0', brass: '#bf9d61', brassDeep: '#896d3e', brassPale: '#e1ca97', oak: '#b69066', oakDeep: '#836243', oakPale: '#d4b48e',
+  clay: '#efe8da', clayShade: '#cfc5b1', celadon: '#a9c4b5', celadonDeep: '#81a192', slate: '#4b6670', terracotta: '#a9694e',
 } as const;
 
 /** Backgrounds run this wide, so no edge shows even when large text makes the picture small. */

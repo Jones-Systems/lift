@@ -458,11 +458,11 @@ const s = StyleSheet.create({
   tabTrack: { position: 'absolute', right: sp.s16, bottom: 0, height: geo.tab.height + sp.s4, justifyContent: 'center' },
   tabSlot: { position: 'absolute', left: sp.s8, right: sp.s8, bottom: sp.s6, height: sp.s4, borderRadius: sp.s4, backgroundColor: paint.inkSlot },
   tab: {
-    height: geo.tab.height, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s6, backgroundColor: paint.cream,
+    height: geo.tab.height, userSelect: 'none', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s6, backgroundColor: paint.cream,
     borderTopLeftRadius: sp.s8, borderBottomLeftRadius: sp.s8, borderTopRightRadius: sp.s24, borderBottomRightRadius: sp.s24, borderWidth: geo.hair, borderColor: paint.inkSlot, boxShadow: '0 4px 10px #193d3829',
   },
   tabPressed: { backgroundColor: paint.soft },
-  tabText: { ...type.label, color: paint.ink },
+  tabText: { ...type.label, color: paint.ink, userSelect: 'none' },
   why: { width: geo.why, height: geo.why, borderRadius: geo.why / 2, backgroundColor: paint.ink, alignItems: 'center', justifyContent: 'center' },
   whyLight: { backgroundColor: paint.white },
   whyPressed: { backgroundColor: paint.rustDeep },
