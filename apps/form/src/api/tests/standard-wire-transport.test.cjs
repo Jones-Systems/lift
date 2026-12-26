@@ -15,6 +15,7 @@ function load(name) {
     assert.ok(name.startsWith('.')); return load(path.relative(root, path.resolve(path.dirname(file), name)));
   }, module, module.exports); return module.exports;
 }
+const { AbortController: NativeAbortController } = require('abort-controller/dist/abort-controller');
 const { FormTransport, ApiError } = load('api/transport.ts');
 const { createStandardCoachingTransport, standardResultUnknown } = load('integration/standardCoachingTransport.ts');
 const { createStandardWireCodec } = load('voice-coaching/standard/wire-codec.ts');
@@ -53,6 +54,28 @@ test('actual wire adapter sends exact encoded string and preserves complete outc
   assert.equal(f.calls.length, 1); assert.equal(f.calls[0].body, codec.encodeRequest({ audio: bytes, mediaType: 'audio/wav' }));
   assert.equal(f.calls[0].headers.Authorization, 'Bearer original'); assert.equal(f.calls[0].redirect, 'error');
   assert.deepEqual(Object.keys(JSON.parse(f.calls[0].body)).sort(), ['audio', 'kind', 'version']);
+});
+test('cancellation preserves a supplied reason and supplies AbortError when React Native omits it', () => {
+  const { throwIfAborted } = load('api/abort.ts');
+  const native = new NativeAbortController();
+  throwIfAborted(native.signal);
+  native.abort();
+  assert.throws(() => throwIfAborted(native.signal), { name: 'AbortError' });
+  for (const reason of [new Error('cancelled'), null, false]) {
+    const controller = new AbortController();
+    controller.abort(reason);
+    assert.throws(() => throwIfAborted(controller.signal), error => error === reason);
+  }
+});
+test('React Native signals allow a turn but block dispatch after cancellation', async () => {
+  const f = await fixture(async () => new Response(codec.encodeResult(result)));
+  const turn = createStandardCoachingTransport(f.api, { limits, deadlineMs });
+  const controller = new NativeAbortController();
+  assert.deepEqual(await turn.run(input(controller.signal)), result);
+  controller.abort();
+  await assert.rejects(f.api.exchangeStandardWire('{}', controller.signal, { maxEnvelopeBytes: 2048, deadlineMs }),
+    { code: 'transport_interrupted', effectUnknown: false });
+  assert.equal(f.calls.length, 1);
 });
 test('auth replacement aborts a held body and late bytes cannot return into the new session', async () => {
   let canceled = 0, responseSignal; const reached = deferred();

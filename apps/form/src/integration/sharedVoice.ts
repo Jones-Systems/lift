@@ -1,3 +1,4 @@
+import { throwIfAborted } from '../api/abort';
 import { FormSpeechAdapter } from '../native/speech';
 import { FormNativeError, type NativeBinding } from '../native/runtime';
 import type { FormSpeechNative, SpeechSessionHook } from '../native/speech.types';
@@ -62,7 +63,7 @@ export function createSharedVoice(options: Readonly<{
   const raw = options.speech.module;
   const dictation = createDictationDriver({ assertCurrent: assertFence, port: {
     async start(input) {
-      assertFence(input.fence); input.signal.throwIfAborted();
+      assertFence(input.fence); throwIfAborted(input.signal);
       if (!raw) throw fail(options.speech.reason ?? 'native_module_missing');
       const result = await raw.start(input.locale, input.sessionId);
       if (result.sessionId !== input.sessionId) throw fail('stale_session');
@@ -105,7 +106,7 @@ export function createSharedVoice(options: Readonly<{
     return result;
   }
   async function begin(scope: SharedVoiceScope | null, mode: VoiceMode, sessionId: string, locale?: string, signal?: AbortSignal): Promise<Record> {
-    signal?.throwIfAborted();
+    throwIfAborted(signal);
     const supplied = assertScope(scope);
     const original = Object.freeze({ account: Object.freeze({ ...supplied.account }), isCurrent: supplied.isCurrent });
     const startedIn = stopGeneration;
@@ -120,7 +121,7 @@ export function createSharedVoice(options: Readonly<{
       assertScope(original);
       if (!availability?.available) throw fail(availability?.reason ?? 'native_unqualified');
     }
-    signal?.throwIfAborted();
+    throwIfAborted(signal);
     if (startedIn !== stopGeneration) throw fail('cancelled');
     if (active) throw fail('voice_microphone_busy');
     const record: Record = { scope: original, mode, sessionId, abort: new AbortController(), callerSignal: signal };
@@ -137,7 +138,7 @@ export function createSharedVoice(options: Readonly<{
       record.fence = await starting;
       assertScope(original);
       assertFence(record.fence);
-      signal?.throwIfAborted();
+      throwIfAborted(signal);
       return record;
     } catch (error) { await stopRecord(record, 'failed'); throw error; }
   }
@@ -192,7 +193,7 @@ export function createSharedVoice(options: Readonly<{
       const assertCurrent = () => {
         if (active !== record || !record.fence) throw fail('session_changed');
         assertFence(record.fence);
-        signal?.throwIfAborted();
+        throwIfAborted(signal);
       };
       try { assertCurrent(); }
       catch (error) { await stopRecord(record, 'aborted'); throw error; }

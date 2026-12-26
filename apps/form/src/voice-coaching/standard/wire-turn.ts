@@ -1,3 +1,4 @@
+import { throwIfAborted } from '../../api/abort';
 import type { StandardClientTurnPort } from './contracts';
 import { createStandardWireCodec, StandardWireError, type StandardWireLimits } from './wire-codec';
 import { standardWireUsageOutcome } from './wire-usage';
@@ -51,14 +52,14 @@ export function createStandardWireTurn(options: Readonly<{
       const account = Object.freeze({ ...input.scope.account });
       const fence = Object.freeze({ ...input.fence });
       function current(): void {
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         assertCurrent();
         if (!isCurrent() || fence.accountId !== account.accountId || fence.authSessionId !== account.authSessionId
           || fence.accountEpoch !== account.accountEpoch || !Number.isSafeInteger(fence.generation) || fence.generation < 1
           || typeof sessionId !== 'string' || !sessionId.trim() || sessionId.length > 128) {
           throw new Error('standard_wire_scope_stale');
         }
-        signal.throwIfAborted();
+        throwIfAborted(signal);
       }
       current();
       const idempotencyKey = standardTurnIdempotencyKey(sessionId);
