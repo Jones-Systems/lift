@@ -160,21 +160,36 @@ def _stop_server(target):
             shutil.rmtree(release)
 
 
-def _server_command_matches(command, home):
+def command_matches_server(command, home, *, runtime=None):
+    command = command.strip()
+    entry = Path('dist/src/cli.js')
+    if not command.endswith(f'/{entry}'):
+        return False
+
     resolved_home = home.resolve()
-    resolved_prefixes = (f'{resolved_home}/api/', f'{resolved_home}/api-releases/')
-    prefixes = (f'{home}/api/', f'{home}/api-releases/', *resolved_prefixes)
-    # ps can print paths with spaces without quoting them.
-    raw_command = f' {command}'
-    if any(f' {prefix}' in raw_command for prefix in prefixes):
-        return True
-    try:
-        tokens = shlex.split(command)
-    except ValueError:
-        tokens = command.split()
-    return any(token.startswith(prefixes)
-               or (os.path.isabs(token) and os.path.realpath(token).startswith(resolved_prefixes))
-               for token in tokens)
+    expected = (resolved_home / 'api' if runtime is None else runtime.resolve()) / entry
+    # ps leaves spaces in paths unquoted, so try each boundary between the two paths.
+    boundaries = re.compile(r'\s+(?=\S)')
+    for separator in boundaries.finditer(command):
+        executable = command[:separator.start()]
+        script = command[separator.end():]
+        if not os.path.isabs(script):
+            continue
+        if executable != 'node':
+            if not os.path.isabs(executable) or os.path.basename(executable) != 'node':
+                continue
+            # A prefix that is itself a program can take a path ending in /node as an argument.
+            if (any(os.path.isfile(executable[:earlier.start()]) for earlier in boundaries.finditer(executable))
+                    and not os.path.isfile(executable)):
+                continue
+
+        resolved_script = Path(os.path.realpath(script))
+        if resolved_script == expected:
+            return True
+        if (runtime is None and resolved_script.parts[-3:] == entry.parts
+                and resolved_script.parents[2].parent == resolved_home / 'api-releases'):
+            return True
+    return False
 
 
 def _stop_pid_file(pid_file, home):
@@ -197,7 +212,7 @@ def _stop_pid_file(pid_file, home):
         except PermissionError:
             pass
         raise SystemExit(f'Could not inspect test server {pid}')
-    if not _server_command_matches(command, home):
+    if not command_matches_server(command, home):
         pid_file.unlink(missing_ok=True)
         return
 
@@ -311,6 +326,8 @@ def start_server(target):
                     ready.rename(runtime)
                     armed.touch(mode=0o600)
                     launch_server(target, listen, origin, sha, runtime)
+                    # Ignore SIGTERM through both swaps and any restoration inside promotion.
+                    signal.signal(signal.SIGTERM, signal.SIG_IGN)
                     promote_runtime(runtime, installed, backup)
                     confirmed = True
                 finally:
@@ -348,7 +365,7 @@ def launch_owns_listener(runtime, target):
             return False
         os.kill(pid, 0)
         process = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True)
-        if process.returncode or f'{runtime.resolve()}/' not in process.stdout:
+        if process.returncode or not command_matches_server(process.stdout, HOME / target, runtime=runtime):
             return False
         command = ['lsof', '-nP', '-a', '-p', str(pid), f'-iTCP:{PORTS[target]}', '-sTCP:LISTEN', '-t']
         listener = subprocess.run(command, capture_output=True, text=True)
