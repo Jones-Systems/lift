@@ -10,7 +10,7 @@ import { ReportBlock, type ReportData } from './ReportBlock';
 import { WorkoutSchedule } from './Schedule';
 import type { PlansUnread } from '../contract';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
-import { FormCheckEntry } from '../movement/FormCheckEntry';
+import { FormCheckEntry, SessionCheckNotice } from '../movement/FormCheckEntry';
 import { MovementCapabilitiesSection } from '../movement/MovementCapabilitiesSection';
 import { mapExerciseKind } from '../movement/exerciseMapping';
 import type { MovementPorts } from '../movement/ports';
@@ -23,6 +23,7 @@ import {
 } from '../shared/ui';
 import { PC, trendsErrorCopy } from '../progress/copy';
 import { TC, trainingErrorCopy } from './copy';
+import type { Waiting } from './leaving';
 import type { ShortSession } from './shortSession';
 import {
   loadLabel, orderedOccurrences, plural, repsRange, sessionDate, sessionMinutes, sessionTotals,
@@ -78,6 +79,24 @@ function ResumeAction({ session, label, captureId, failed, onResume }: { session
   );
 }
 
+type OtherWaiting = Waiting & { id: string; name: string };
+function waitingLines(waiting: Waiting | null): string[] {
+  return [...(waiting?.sets ? [TC.setsWaiting(waiting.sets)] : []), ...(waiting?.finish ? [TC.finishWaiting] : []), ...(waiting?.refused ? [TC.notSaved(waiting.refused)] : [])];
+}
+
+/** What was said about the workout in progress while it was out of sight, and what waits in any other workout. */
+function WaitingNotices({ waiting, others, onCheck }: { waiting: Waiting | null; others: readonly OtherWaiting[]; onCheck?: (id: string) => void }) {
+  return (
+    <>
+      {waiting?.text ? <Notice kind="info" text={waiting.text} announce /> : null}
+      {others.map((other) => (
+        <Notice key={other.id} kind="info" text={`${other.name}: ${[...waitingLines(other).map((line) => `${line}.`), other.text].filter(Boolean).join(' ')}`}
+          action={other.refused && onCheck ? { label: TC.checkSaved, onPress: () => onCheck(other.id) } : null} />
+      ))}
+    </>
+  );
+}
+
 /* ---------------- Today ---------------- */
 
 /** This week, or the last weeks, from the server; the answer may still be for the range chosen in Trends. */
@@ -106,12 +125,17 @@ function ordered(blocks: UiBlock[], render: (block: UiBlock) => ReactNode) {
 
 type Entry = { label: string; onPress: () => void; testID: string; shortcut?: string };
 
-export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, active, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
-  entries, exercises, short, onShorten, onRestore, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
+export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
+  entries, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
+  newerPlans?: number;
   resources?: FormResources; reportData?: ReportData; onOpenSession?(id: string): void; onOpenHistory?(): void;
   rotation?: readonly Plan[] | null;
   onCoach?(): void; onWorkout?(): void; onCalendar?(): void; onExercises?(): void;
   name: string; appMode: AppMode; activePlan: Plan | null; plansUnread?: PlansUnread; active: WorkoutSession | null; resumeFailed?: ResumeFailure | null;
+  /** What the workout in progress still has to save, and any workout that is not offered here. */
+  waiting?: Waiting | null; othersWaiting?: readonly OtherWaiting[];
+  /** Opens the page of a workout that is not offered here, where the person decides about what was refused. */
+  onCheck?: (id: string) => void;
   /** The server's figures, as Trends shows them. */
   trends: Remote<Trends>; onRetryTrends: () => void;
   onSettings: () => void; onStart: () => void; onResume: (session: WorkoutSession) => void; onCreatePlan: () => void;
@@ -159,7 +183,7 @@ export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, 
             {active ? (
               <>
                 <SessionSummary eyebrow={`In progress · started ${startedAt(active.startedAt)}`} title={active.planSnapshot.name}
-                  meta={[plural(active.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged')]} />
+                  meta={[plural(active.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged'), ...waitingLines(waiting)]} />
                 <ResumeAction session={active} label="Resume workout" captureId={primaryId} failed={resumeFailed} onResume={onResume} />
               </>
             ) : activePlan ? (
@@ -167,6 +191,7 @@ export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, 
                 {rotation === null ? <LoadingSkeleton /> : <SessionSummary title={activePlan.name} meta={short
                   ? [TC.shortMinutes(short.minutes), TC.shortCount(short.items.length, activePlan.items.length)]
                   : [`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />}
+                {newerPlans ? <Txt role="meta" tone="secondary">{TC.newerPlans(newerPlans)}</Txt> : null}
                 {block === firstCard
                   ? <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
                   : <PrimaryAction label="Start" captureId="a-today-secondary" onPress={onStart} />}
@@ -178,6 +203,7 @@ export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, 
                 ? <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={onCreatePlan} />
                 : <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-secondary" onPress={onCreatePlan} />
             )}
+            {block === firstCard ? <WaitingNotices waiting={waiting} others={othersWaiting} onCheck={onCheck} /> : null}
           </Section>
         );
       }
@@ -222,6 +248,10 @@ export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, 
         </View>
       )} />
     )}>
+      {!firstCard && (waiting || othersWaiting.length) ? <Section tight>
+        {waiting ? <MetaLine items={waitingLines(waiting)} /> : null}
+        <WaitingNotices waiting={waiting} others={othersWaiting} onCheck={onCheck} />
+      </Section> : null}
       {ordered(blocks, render)}
       {config && !firstCard && !active && onWorkout && !config.navigation.items.some(x => x.destination === 'workouts')
         ? <Section><PlainAction label="Open workout" onPress={onWorkout} /></Section> : null}
@@ -231,10 +261,15 @@ export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, 
 
 /* ---------------- Workout start (tab root) ---------------- */
 
-export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, active, resumeFailed = null, found = null, choosing = false, selectedId, start, onSelect, onStart, onRetryStart, onResume,
-  onOpenPlans, onRetryLoad, short, shortExpired, onRestore }: {
+export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, found = null, choosing = false, selectedId, start, onSelect, onStart, onRetryStart, onResume,
+  onOpenPlans, onRetryLoad, short, shortExpired, onRestore, newerPlans = 0 }: {
+  newerPlans?: number;
   appMode: AppMode; plans: Plan[]; plansUnread?: PlansUnread; exercises: Record<string, Exercise>; active: Remote<WorkoutSession | null>; selectedId: string | null;
   resumeFailed?: ResumeFailure | null;
+  /** As on Today. */
+  waiting?: Waiting | null; othersWaiting?: readonly OtherWaiting[];
+  /** Opens the page of a workout that is not offered here, where the person decides about what was refused. */
+  onCheck?: (id: string) => void;
   /** The workout the server answered a start with instead of creating one. */
   found?: string | null;
   choosing?: boolean;
@@ -245,7 +280,7 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
 }) {
   useClock();
   const advanced = appMode === 'advanced';
-  const selected = plans.find((p) => p.id === selectedId) ?? plans[0] ?? null;
+  const selected = selectedId === null ? plans[0] : plans.find((p) => p.id === selectedId);
   const shortened = short && short.planId === selected?.id ? short : null;
   // Start sends exactly the movements listed here.
   const begin = () => { if (selected) onStart(selected, shortened?.items.map((item) => item.id)); };
@@ -262,11 +297,12 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
         {resume ? (
           <>
             <SessionSummary eyebrow={`In progress · started ${startedAt(resume.startedAt)}`} title={resume.planSnapshot.name}
-              meta={[plural(resume.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged')]} />
+              meta={[plural(resume.sets.filter((x) => x.status === 'confirmed').length, 'set logged', 'sets logged'), ...waitingLines(waiting)]} />
             {found === resume.id ? <Notice kind="info" text={TC.alreadyStarted} announce /> : null}
             <ResumeAction session={resume} label={`Resume ${resume.planSnapshot.name}`} captureId="a-resume" failed={resumeFailed} onResume={onResume} />
           </>
         ) : null}
+        <WaitingNotices waiting={waiting} others={othersWaiting} onCheck={onCheck} />
       </Section>
       {plans.length === 0 && plansUnread ? (
         // Until the workout in progress is known, the notice or placeholder above stands for both.
@@ -278,6 +314,8 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
         </Section>
       ) : (
         <Section>
+          {newerPlans ? <Txt role="meta" tone="secondary">{TC.newerPlans(newerPlans)}</Txt> : null}
+          {!selected ? <Notice kind="info" text={TC.choosePlan} announce /> : null}
           <Choices>
             {plans.map((p) => (
               <ChoiceRow key={p.id} title={p.name} detail={meta(p).join(' · ')} selected={selected?.id === p.id}
@@ -297,7 +335,7 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
           {startState?.status === 'unknown' ? (
             <Notice kind="warning" text={TC.writeUnknown} announce action={{ label: TC.tryAgain, onPress: onRetryStart }} />
           ) : null}
-          {startState?.status === 'failed' || startState?.status === 'conflict' ? (
+          {selected && selected.id === start?.payload.planId && (startState?.status === 'failed' || startState?.status === 'conflict') ? (
             <Notice kind="error" text={start?.payload.itemIds && startState.error.code === 'invalid_request' ? TC.shortRefused : trainingErrorCopy(startState.error, true)} announce />
           ) : null}
           {shortExpired ? <Notice kind="info" text={TC.shortExpired} announce /> : null}
@@ -482,6 +520,7 @@ export function SessionDetailScreen({ appMode, session, exercises, loadUnit, bac
     <Screen testID="screen-session" nav={nav}>
       <Gutter>
         <Title text={x.planSnapshot.name} testID="a-session-title" />
+        {movement ? <SessionCheckNotice session={x} assessments={formChecks} /> : null}
         <MetaLine items={[sessionDate(x.startedAt), ...(minutes ? [`${minutes} min`] : []), x.status === 'completed' ? 'Completed' : TC.notFinished]} />
       </Gutter>
       {x.status === 'active' ? (
