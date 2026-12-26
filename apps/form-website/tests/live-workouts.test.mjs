@@ -130,7 +130,7 @@ test('trend windows encode zone and exercise, paging preserves opaque cursor',()
   assert.match(trendsPath('UTC','90d'),/bucket=week&count=13/)
   assert.equal(historyPath(),'/v1/history?limit=20')
   assert.equal(historyPath('a+/=&'),'/v1/history?limit=20&before=a%2B%2F%3D%26')
-  assert.equal(schedulePath('2026-01-01','2026-01-07','UTC'),'/v1/schedule?from=2026-01-01&to=2026-01-07&zone=UTC')
+  assert.equal(schedulePath('2026-01-01','2026-01-07','UTC'),'/v1/schedule?from=2026-01-01&to=2026-01-07&zone=UTC&include=sessions')
 })
 
 test('Monday first grids handle leap day, year boundaries and DST without skipping civil dates',() => {
@@ -298,7 +298,7 @@ test('report history and calendar use each session’s frozen custom names witho
   }}
   const list = {children:[],insertAdjacentHTML(_,html) { this.html = html; this.children.push({}) },
     querySelector:q => q==='details' && list.html ? {} : null}
-  const details = {querySelector:q => q==='div'?list:{}}
+  const details = {querySelector:q => ['div','[data-history]'].includes(q)?list:{}}
   const check = () => {
     assert.match(list.html,/Old &lt;press&gt;.*New press.*Custom exercise/s)
     assert.doesNotMatch(list.html,/Current name|cx_one/)
@@ -329,7 +329,8 @@ async function openLogger(t,send,storage = new Map(),session = workout()) {
   session.occurrences[0].target = {setTarget:1,repMin:6,repMax:8,targetKg:20}
   const form = {elements:{reps:{value:'8',focus() {}},weight:{value:'20'}},reportValidity:() => true,querySelector:() => ({})}
   const find = selector => {
-    if (!elements.has(selector)) elements.set(selector,{firstChild:form,querySelector:child => find(selector+' '+child)})
+    if (!elements.has(selector)) elements.set(selector,{firstChild:form,querySelector:child => find(selector+' '+child),
+      setAttribute() {},showModal() { this.open = true; prompts.push(this.innerHTML) },close() { this.open = false }})
     return elements.get(selector)
   }
   const root = {querySelector:find,insertAdjacentHTML(_,html) { this.innerHTML = html+this.innerHTML },
@@ -337,15 +338,16 @@ async function openLogger(t,send,storage = new Map(),session = workout()) {
     set innerHTML(html) { elements.clear(); this.html = html }}
   for (const [key,value] of Object.entries({
     window:{addEventListener() {}},document:{querySelector:() => null},
-    sessionStorage:{getItem:k => storage.get(k),setItem:(k,v) => storage.set(k,v),removeItem:k => storage.delete(k)},
-    confirm:prompt => { prompts.push(prompt); return true }
+    sessionStorage:{getItem:k => storage.get(k),setItem:(k,v) => storage.set(k,v),removeItem:k => storage.delete(k)}
   })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis,key)
     Object.defineProperty(globalThis,key,{configurable:true,value})
     t.after(() => { if (previous) Object.defineProperty(globalThis,key,previous); else delete globalThis[key] })
   }
   let ready
-  const ctx = {account:{accountId:'owner'},unit:'kg',zone:'UTC',signal:new AbortController().signal,
+  const controller = new AbortController()
+  t.after(() => controller.abort())
+  const ctx = {account:{accountId:'member'},unit:'kg',zone:'UTC',signal:controller.signal,
     config:{workouts:{session:{showCues:false,showRestTimer:false}}},
     load:(_,task) => { ready = task() }, get:async () => ({items:[{id:'x',name:'Press'},{id:'y',name:'Row'}]}),
     request:async (...args) => {
@@ -364,7 +366,10 @@ async function openLogger(t,send,storage = new Map(),session = workout()) {
     form.onsubmit({preventDefault() {}})
     await new Promise(resolve => setImmediate(resolve))
   }
-  const finish = () => find('[data-finish]').onclick({target:find('[data-finish]')})
+  const finish = (confirm = true) => {
+    find('[data-finish]').onclick()
+    if (find('dialog').open) return find(confirm?'dialog [data-confirm]':'dialog [data-keep]').onclick()
+  }
   return {session,calls,prompts,storage,get pending() { return find('[data-pending]') },click,save,finish,find,root}
 }
 
@@ -441,19 +446,20 @@ async function completeDuringEdit(t,patch) {
   const set = {id:'existing',revision:1,setNumber:1,occurrenceId:'a',status:'confirmed',reps:7,weightKg:10}
   const session = {...workout(),sets:[set],revision:2}
   const draft = setCommand(session,'b',{reps:5,weightKg:10},true)
-  const storage = new Map([['form.pending.owner.s1',JSON.stringify([draft])]])
+  const storage = new Map([['form.pending.member.s1',JSON.stringify([draft])]])
   const f = await openLogger(t,(path,method) => {
     if (method==='PATCH') return patch(set)
     if (method==='POST') throw Object.assign(new Error(),{status:409,code:'session_completed'})
     return {...workout(),sets:[set,{...draft[2],revision:1,setNumber:1}],status:'completed',revision:4,
       completedAt:'2026-03-08T02:15:00Z'}
   },storage,session)
+  f.find('nav').onclick({target:{closest:() => ({dataset:{index:'0'}})}})
   f.find('[data-sets]').onclick({target:{dataset:{edit:set.id}}})
   await f.save()
   await f.save()
   assert.match(f.root.innerHTML,/Workout finished.*7 reps/s)
   assert.doesNotMatch(f.root.innerHTML,/Finish workout/)
-  assert.equal(f.storage.get('form.pending.owner.s1'),JSON.stringify([f.calls[1]]))
+  assert.equal(f.storage.get('form.pending.member.s1'),JSON.stringify([f.calls[1]]))
   return f
 }
 
@@ -480,11 +486,11 @@ test('a delayed edit receipt updates the completed summary and volume from 7 to 
   assert.match(f.root.innerHTML,/Check save/)
   await f.click({check:''})
   assert.deepEqual(f.calls.at(-1),['/v1/workout-sessions/s1'])
-  assert.equal(f.storage.get('form.pending.owner.s1'),JSON.stringify([f.calls[1]]))
+  assert.equal(f.storage.get('form.pending.member.s1'),JSON.stringify([f.calls[1]]))
   reply.resolve({set:{...f.session.sets[0],revision:2,reps:8},sessionRevision:5})
   await new Promise(resolve => setImmediate(resolve))
   assert.match(f.root.innerHTML,/Workout finished.*Volume 80 kg.*8 reps/s)
-  assert.doesNotMatch(f.root.innerHTML,/7 reps|Saving…|Retry save/)
+  assert.doesNotMatch(f.root.innerHTML,/7 reps|Saving\.\.\.|Retry save/)
   assert.equal(f.session.revision,5)
   assert.equal(f.storage.size,0)
 })
@@ -494,7 +500,7 @@ test('reopening a completed workout can retry an uncertain addition and a remova
   const session = {...workout(),sets:[set],status:'completed',revision:3}
   const add = setCommand(session,'b',{reps:5,weightKg:10},false)
   const remove = setCommand(session,'a',null,false,set)
-  const storage = new Map([['form.pending.owner.s1',JSON.stringify([add,remove])]])
+  const storage = new Map([['form.pending.member.s1',JSON.stringify([add,remove])]])
   let limited = true
   const f = await openLogger(t,(path,method) => {
     if (!method) return session
@@ -504,11 +510,11 @@ test('reopening a completed workout can retry an uncertain addition and a remova
   },storage,session)
   await f.click({retry:add[3]})
   assert.deepEqual(f.calls[1],add)
-  assert.equal(storage.get('form.pending.owner.s1'),JSON.stringify([add,remove]))
+  assert.equal(storage.get('form.pending.member.s1'),JSON.stringify([add,remove]))
   await f.click({retry:remove[3]})
   assert.deepEqual(f.calls[2],remove)
   assert.match(f.root.innerHTML,/0 confirmed sets.*Removed/s)
-  assert.equal(storage.get('form.pending.owner.s1'),JSON.stringify([add]))
+  assert.equal(storage.get('form.pending.member.s1'),JSON.stringify([add]))
   limited = false
   await f.click({retry:add[3]})
   assert.deepEqual(f.calls[3],add)
@@ -540,7 +546,7 @@ test('network and server failures keep the exact command and idempotency key for
 
 test('a reloaded uncertain command keeps its key and a 422 rejection removes it from subsequent retries',async t => {
   const command = setCommand(workout(),'a',{reps:6,weightKg:10},false)
-  const storage = new Map([['form.pending.owner.s1',JSON.stringify([command])]])
+  const storage = new Map([['form.pending.member.s1',JSON.stringify([command])]])
   const f = await openLogger(t,(path,method) => {
     if (method==='POST') throw Object.assign(new Error(),{status:422,code:'invalid_request'})
     return workout()
@@ -560,7 +566,7 @@ test('reloaded edits only retry known sets in this session and a stale edit is n
   const edit = setCommand(session,'a',{reps:8,weightKg:10},false,set)
   const other = setCommand({...session,id:'another'},'a',null,false,set)
   const unknown = setCommand(session,'a',null,false,{...set,id:'unknown'})
-  const storage = new Map([['form.pending.owner.s1',JSON.stringify([edit,other,unknown])]])
+  const storage = new Map([['form.pending.member.s1',JSON.stringify([edit,other,unknown])]])
   const f = await openLogger(t,(path,method) => {
     if (method==='PATCH') throw Object.assign(new Error(),{status:409,code:'stale_revision'})
     return {...session,revision:3,sets:[{...set,revision:2,reps:9}]}
@@ -615,4 +621,98 @@ test('saved blocks keep their order and size, including unavailable and empty fo
     for (const [i,size] of [[0,'compact'],[2,'cards'],[3,'chart']])
       assert.ok(slots[i].innerHTML.includes('tr-'+size))
   }
+})
+
+test('empty completion requires an explicit second action and Keep logging preserves the workout',async t => {
+  const f = await openLogger(t,() => assert.fail('Unexpected set write'))
+  await f.finish(false)
+  assert.match(f.prompts[0],/No sets confirmed.*empty workout.*Keep logging.*Save empty workout/s)
+  assert.equal(f.calls.length,1)
+  await f.finish()
+  assert.deepEqual(f.calls[1].slice(0,3),['/v1/workout-sessions/s1/complete','POST',{expectedRevision:1}])
+  assert.match(f.root.innerHTML,/Workout finished.*0 saved.*See this workout/s)
+})
+
+test('a pending addition cannot double-submit or fill a mark before a confirmed receipt',async t => {
+  const response = Promise.withResolvers()
+  const f = await openLogger(t,() => response.promise)
+  await f.save()
+  await f.save()
+  assert.equal(f.calls.length,2)
+  assert.match(f.pending.innerHTML,/Saving\.\.\./)
+  assert.doesNotMatch(f.find('nav').innerHTML,/tr-filled/)
+  assert.equal(f.find('[data-feedback]').textContent,'')
+  response.resolve({set:{...f.calls[1][2],revision:1,setNumber:1},sessionRevision:2})
+  await new Promise(resolve => setImmediate(resolve))
+  assert.match(f.find('[data-feedback]').innerHTML,/Set 1 saved/)
+  assert.match(f.find('nav').innerHTML,/tr-filled/)
+})
+
+test('schedule commands retain full sessions, explicit identity and revision even for undo',async () => {
+  const {scheduleCommand,dayStatus,validDrop,dateLabel} = await import('../live/browser/training/calendar.mjs')
+  const schedule = {revision:12,zone:'UTC'}, today = '2026-01-06'
+  const item = {date:today,sessionId:'t:2026-01-06:p',status:'planned'}
+  assert.equal(dateLabel(today),'Tue, Jan 6')
+  assert.match(dayStatus({...item,movedFrom:'2026-01-05'},today),/Moved/)
+  assert.equal(validDrop(item,'2026-01-05',[],today),false)
+  assert.equal(validDrop(item,'2026-01-07',[{status:'done'}],today),false)
+  assert.equal(validDrop(item,'2026-01-07',[{status:'planned'}],today),true)
+  const move = {kind:'move',sessionId:item.sessionId,fromDate:today,toDate:'2026-01-07',onConflict:'swap'}
+  assert.deepEqual(scheduleCommand(schedule,move,'key'),['/v1/schedule/changes?include=sessions','POST',
+    {expectedRevision:12,zone:'UTC',...move},'key'])
+  assert.deepEqual(scheduleCommand(schedule,{kind:'undo',id:'change'},'key'),
+    ['/v1/schedule/changes/change?include=sessions&expectedRevision=12','DELETE',undefined,'key'])
+  assert.deepEqual(scheduleCommand(schedule,{template:[]},'key'),['/v1/schedule/template?include=sessions','PUT',
+    {expectedRevision:12,zone:'UTC',template:[]},'key'])
+})
+
+test('Ready renders every exercise and never writes on open or while choosing movements',async () => {
+  const {workouts} = await import('../live/browser/training/workouts.mjs')
+  const items = ['goblet-squat','floor-press','starter-push-up','cx_one'].map(id => newItem({id}))
+  const exercises = items.map(({exerciseId:id}) => ({id,name:id==='cx_one'?attack:id}))
+  const plan = {id:'plan',name:'Strength',minutes:35,items,revision:1}
+  const controls = new Map()
+  function find(selector) {
+    if (!controls.has(selector)) controls.set(selector,{querySelector:find})
+    return controls.get(selector)
+  }
+  const requests = []
+  await workouts({querySelector:find},{zone:'UTC',unit:'kg',config:{workouts:{blocks:[{type:'workout_start'}]}},
+    request:(...args) => requests.push(args),get:async path => {
+      if (path.endsWith('/active')) return {session:null}
+      if (path.endsWith('/plans')) return {items:[plan]}
+      if (path.startsWith('/v1/schedule?')) return {days:[]}
+      return {items:path.endsWith('/custom-exercises')?exercises.slice(-1):exercises.slice(0,3)}
+    }})
+  const ready = find('[data-ready]')
+  assert.match(ready.innerHTML,/Ready.*Strength.*35 min, 4 exercises, 12 sets.*Start workout.*Edit workout/s)
+  assert.equal(ready.innerHTML.match(/class="tr-figure"/g).length,4)
+  assert.doesNotMatch(ready.innerHTML,/<img/)
+  find('[data-edit-workout]').onclick()
+  assert.match(ready.innerHTML,/this workout only/)
+  assert.equal(ready.innerHTML.match(/type="checkbox"/g).length,4)
+  assert.deepEqual(requests,[])
+})
+
+test('calendar keeps every same-day session and offers actions only on the editable one',async () => {
+  const {calendar} = await import('../live/browser/training/calendar.mjs')
+  const date = civil(Date.now(),'UTC')
+  const days = [{date,sessionId:'a',planName:'Morning',status:'done'},
+    {date,sessionId:'b',planName:'Evening',status:'planned',added:true}]
+  const history = {querySelector:() => null,insertAdjacentHTML() {}}
+  const details = {querySelector:() => history}
+  const node = {querySelectorAll:() => [],querySelector:q => q==='section'?details:{}}
+  let ready
+  calendar(node,{zone:'UTC',load:(_,task) => { ready = task() },get:async path => {
+    if (path===historyPath()) return {items:[]}
+    assert.match(path,/include=sessions/)
+    return {today:date,days}
+  }})
+  await ready
+  assert.match(node.innerHTML,/Morning · ✓ Done, Evening · ○ Planned/)
+  const cards = [...details.innerHTML.matchAll(/<article[^>]*data-session="(.)"[^>]*>(.*?)<\/article>/gs)]
+  assert.deepEqual(cards.map(m => m[1]),['a','b'])
+  assert.doesNotMatch(cards[0][2],/<button/)
+  assert.match(cards[1][2],/Move.*Change time.*Skip this workout.*Put back/s)
+  assert.doesNotMatch(details.innerHTML,/\d{4}-\d{2}-\d{2}/)
 })

@@ -1,5 +1,6 @@
 import { escape as h, displayedLoad, canonicalLoad } from './charts.mjs'
-import { catalog } from './exercises.mjs'
+import { buildCalendarGrid, civil, dateLabel, dayStatus, schedulePath } from './calendar.mjs'
+import { catalog, exerciseEditor, exerciseFigure } from './exercises.mjs'
 
 export function newItem(exercise) {
   return { id:crypto.randomUUID(), exerciseId:exercise.id, setTarget:exercise.defaultSets ?? 3,
@@ -20,48 +21,87 @@ export function planCommand(plan, draft, key = crypto.randomUUID()) {
   return [path + (draft ? '' : '/archive'),draft ? 'PATCH' : 'POST',{ ...draft,expectedRevision:plan.revision },key]
 }
 
-export async function plans(root,ctx) {
-  const [{ items },library] = await Promise.all([ctx.get('/v1/plans'),catalog(ctx)])
+export function planSummary(plan) {
+  const sets = plan.items.reduce((sum,x) => sum+x.setTarget,0)
+  return plan.minutes+' min, '+plan.items.length+(plan.items.length===1?' exercise, ':' exercises, ')+sets+(sets===1?' set':' sets')
+}
+
+export function movementList(plan,library,unit) {
+  return plan.items.map(x => {
+    const item = library.find(e => e.id===x.exerciseId)
+    const load = x.targetKg ? displayedLoad(x.targetKg,unit)+' '+unit : 'Body weight'
+    return `<article class="tr-movement">${exerciseFigure(item)}<div><h3>${h(item?.name ?? 'Unavailable exercise')}</h3>
+      <p>${x.setTarget} × ${x.repMin}–${x.repMax} reps · ${load}</p></div></article>`
+  }).join('')
+}
+
+export async function plans(root,ctx,{editPlan,onReturn} = {}) {
+  const today = civil(Date.now(),ctx.zone), week = buildCalendarGrid(today,'calendar_week')
+  const [{items},library,schedule] = await Promise.all([ctx.get('/v1/plans'),catalog(ctx),
+    ctx.get(schedulePath(week[0],week.at(-1),ctx.zone)).catch(() => null)])
   const available = library.filter(x => !x.retired)
   const names = new Map(library.map(x => [x.id,x.name]))
-  root.innerHTML = '<div class="tr-split"><section class="tr-stack"></section><section class="tr-card">Choose or create a plan.</section></div>'
-  const list = root.querySelector('section'), panel = root.querySelector('.tr-card')
+  const next = schedule?.days.find(x => x.date>=today && x.status==='planned')
+  const first = items.find(p => !p.archived && p.id===next?.planId) ?? items.find(p => !p.archived)
+  root.innerHTML = '<div class="tr-stack"><section class="tr-stack" data-week></section><div class="tr-split"><section class="tr-stack" data-menu></section><section class="tr-card" data-plan-panel></section></div></div>'
+  const list = root.querySelector('[data-menu]'), panel = root.querySelector('[data-plan-panel]'), header = root.querySelector('[data-week]')
   let dirty = false, busy = false
-  function menu() {
-    list.innerHTML = '<button class="tr-primary">Create plan</button><button data-exercises>Exercises</button>' + [false,true].map(archived =>
-      '<h2>'+(archived?'Archived':'Active')+'</h2>'+ (items.map((p,i) => Boolean(p.archived)===archived ?
-        `<button data-plan="${i}">${h(p.name)} · ${h(p.minutes)} min</button>` : '').join('') || '<p>No plans</p>')).join('')
+  function overview(plan) {
+    dirty = false
+    header.hidden = false
+    header.innerHTML = `<div class="tr-row tr-between"><h2>This week</h2><a href="/app/calendar/">Open calendar</a></div>`+
+      (schedule?`<div class="tr-week">${week.map(date => {
+        const sessions = schedule.days.filter(x => x.date===date)
+        return `<div ${date===today?'aria-current="date"':''}><strong>${dateLabel(date)}</strong>
+          ${sessions.map(x => `<p>${h(x.planName)}</p><small>${dayStatus(x,today)}</small>`).join('') || '<small>– Rest day</small>'}</div>`
+      }).join('')}</div>`:'<p>Weekly schedule unavailable. Open the calendar to try again.</p>')
+    list.innerHTML = '<div class="tr-row"><button data-new>Create plan</button><button data-exercises>Exercises</button></div>'+
+      [false,true].map(archived => {
+        const buttons = items.map((p,i) => Boolean(p.archived)===archived ?
+          `<button data-plan="${i}" aria-pressed="${p===plan}">${h(p.name)} · ${p.minutes} min</button>`:'').join('')
+        return buttons?'<h3>'+(archived?'Archived':'Your plans')+'</h3>'+buttons:''
+      }).join('')
+    if (!plan) {
+      panel.innerHTML = '<div class="tr-mat tr-card"><h2>Make room for your first workout</h2><p>Choose your days, time and equipment to build a week that fits.</p><a href="/app/welcome/">Build my first plan</a></div>'
+      header.hidden = true
+      return
+    }
+    panel.innerHTML = `<div class="tr-mat tr-card"><small>${plan.archived?'Archived':plan===first?'Current plan':'Plan'}</small>
+      <h2 tabindex="-1">${h(plan.name)}</h2><p>${planSummary(plan)}</p>
+      <button class="tr-primary">${plan.archived?'Duplicate into new plan':'Edit plan'}</button></div>
+      ${movementList(plan,library,ctx.unit)}`
+    panel.querySelector('button').onclick = () => edit(plan,plan.archived)
   }
-  menu()
   list.onclick = e => {
     if (busy || !e.target.matches('button') || (dirty && !confirm('Discard unsaved changes?'))) return
     if (e.target.hasAttribute('data-exercises')) ctx.navigate('exercises')
-    else edit(items[e.target.dataset.plan])
+    else if (e.target.hasAttribute('data-new')) edit()
+    else { overview(items[e.target.dataset.plan]); panel.querySelector('h2').focus() }
   }
+  if (editPlan) { list.hidden = true; panel.parentElement.classList.remove('tr-split'); edit(editPlan) }
+  else overview(first)
   function edit(source, duplicate = false) {
     dirty = false
     const plan = duplicate ? null : source
     const draft = planDraft(source,duplicate)
-    if (plan?.archived) {
-      panel.innerHTML = `<h2>${h(plan.name)}</h2><p>Archived · This can’t be undone.</p>
-        ${plan.items.map(x => '<p>'+h(names.get(x.exerciseId) ?? x.exerciseId)+'</p>').join('')}
-        <button>Duplicate into new plan</button>`
-      panel.querySelector('button').onclick = () => edit(plan,true)
-      return
+    header.hidden = true
+    function options() {
+      return available.map(x => `<option value="${h(x.id)}">${h(x.name)}${x.id.startsWith('cx_')?' · Yours':''}</option>`).join('')
     }
-    const options = available.map(x => `<option value="${h(x.id)}">${h(x.name)}${x.id.startsWith('cx_')?' · Yours':''}</option>`).join('')
     panel.innerHTML = `<form class="tr-stack"><h2>${plan?'Edit':'New'} plan</h2>
       <label>Name<input required maxlength="100" name="name" value="${h(draft.name)}"></label>
       <label>Minutes<input required type="number" name="minutes" min="5" max="180" value="${h(draft.minutes)}"></label>
       <div class="tr-stack" data-items></div>
-      <label>Movement<select name="add">${options}</select></label>
-      <button type="button" data-add>Add movement</button>
+      <label>Movement<select name="add">${options()}</select></label>
+      <div class="tr-row"><button type="button" data-add>Add movement</button>
+      <button type="button" data-custom>Create custom exercise</button></div>
       <div class="tr-row"><button class="tr-primary">Save plan</button><button type="button" data-discard>Discard</button>
-      ${plan ? '<button type="button" data-archive>Archive</button>' : ''}</div><p role="alert"></p></form>`
+      ${plan ? '<button type="button" data-archive>Archive</button>' : ''}</div><p role="alert"></p></form>
+      <dialog class="tr-dialog" aria-label="Create custom exercise"><h2>Create custom exercise</h2><div></div><button>Cancel</button></dialog>`
     const form = panel.querySelector('form'), rows = form.querySelector('[data-items]'), alert = form.querySelector('p')
     function draw() {
       rows.innerHTML = draft.items.map((x,i) => `<fieldset data-i="${i}"><legend>${i+1}. ${h(names.get(x.exerciseId) ?? x.exerciseId)}</legend>
-        <select required aria-label="Movement ${i+1}" name="exerciseId">${available.some(a => a.id===x.exerciseId)?'':'<option value="">Retired · Swap or remove</option>'}${options}</select>
+        <select required aria-label="Movement ${i+1}" name="exerciseId">${available.some(a => a.id===x.exerciseId)?'':'<option value="">Retired · Swap or remove</option>'}${options()}</select>
         <div class="tr-fields">${[['setTarget','Sets',20],['repMin','Min reps',100],['repMax','Max reps',100],['targetKg','Load '+ctx.unit,displayedLoad(500,ctx.unit)]].map(([key,label,max]) =>
           `<label>${label}<input type="number" required name="${key}" min="${key==='targetKg'?0:1}" max="${max}" step="${key==='targetKg'?'any':1}" value="${h(key==='targetKg'?displayedLoad(x[key],ctx.unit):x[key])}"></label>`).join('')}</div>
         <div class="tr-row"><button type="button" data-action="up">Move up</button><button type="button" data-action="down">Move down</button>
@@ -96,7 +136,26 @@ export async function plans(root,ctx) {
       dirty = true
       draw()
     }
-    form.querySelector('[data-discard]').onclick = () => edit(plan)
+    const dialog = panel.querySelector('dialog')
+    dialog.querySelector('button').onclick = () => dialog.close()
+    form.querySelector('[data-custom]').onclick = () => {
+      if (draft.items.length>=50) { alert.textContent = 'Limit 50 movements.'; return }
+      exerciseEditor(dialog.querySelector('div'),ctx,{},result => {
+        library.push(result)
+        available.push(result)
+        names.set(result.id,result.name)
+        form.elements.add.innerHTML = options()
+        form.elements.add.value = result.id
+        draft.items.push(newItem(result))
+        dirty = true
+        draw()
+        dialog.close()
+        rows.lastElementChild.querySelector('select').focus()
+      })
+      dialog.showModal()
+    }
+    form.querySelector('[data-discard]').onclick = () => onReturn?onReturn(plan):overview(plan ?? first)
+    form.elements.namedItem('name').focus()
     let previous, key
     async function save(archive) {
       if (busy) return
@@ -112,8 +171,8 @@ export async function plans(root,ctx) {
         const result = await ctx.request(...planCommand(plan,data,key))
         if (plan) items[items.indexOf(plan)] = result
         else items.push(result)
-        menu()
-        edit(result)
+        if (onReturn) onReturn(result)
+        else ctx.load(root,() => plans(root,ctx))
       } catch (error) {
         alert.textContent = error.status === 409 ? 'Plan changed. Review the latest version before saving.' : 'Save unconfirmed. Your edits are still here.'
         if (plan) {
@@ -121,7 +180,7 @@ export async function plans(root,ctx) {
             const latest = await ctx.request('/v1/plans/'+encodeURIComponent(plan.id))
             if (latest.revision !== plan.revision) {
               items[items.indexOf(plan)] = latest
-              menu()
+              list.querySelector('[data-plan="'+items.indexOf(latest)+'"]')?.replaceChildren(latest.name)
               alert.textContent += ' Reopen the plan to see the saved version.'
             }
           } catch { alert.textContent += ' Couldn’t check the saved version.' }
