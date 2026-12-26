@@ -4,7 +4,7 @@ import type { Domain } from '../domain.js';
 import { DomainError, revision } from '../errors.js';
 import { assertAccountActive } from '../lifecycle/guards.js';
 import type { Preferences } from '../schemas.js';
-import { assign, changeDates, civilFromDay, dayNumber, derivedWeekdays, idOf, ref, resolveSchedule, timeline,
+import { assign, changeDates, civilFromDay, dayNumber, derivedWeekdays, idOf, ref, resolveSchedule, timeline, weekdayOf,
   type ResolvePlan, type Slot, type Workout } from './resolve.js';
 import { scheduleChangesMax, scheduleDocument, scheduleDocumentKind, scheduleHorizonDays, scheduleMoveMaxDays, scheduleRangeMaxDays, scheduleSavesMax,
   scheduleSessionsMax, scheduleShiftMaxDays, type ChangeCreate, type FixedDays, type ScheduleChange, type ScheduleDay, type ScheduleDocument, type ScheduleView,
@@ -180,7 +180,13 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
       if (!old || (slot && slot.date === old.date && slot.skipped === old.skipped && JSON.stringify(slot.time) === JSON.stringify(old.time))) continue;
       refuseWorkout(accountId, session.workoutId);
     }
-    const past = fixed.sessions.filter(session => session.date > daysFrom(now, -scheduleRangeMaxDays)).map(session => dayNumber(session.date));
+    const first = daysFrom(now, 1 - scheduleRangeMaxDays);
+    const past = fixed.sessions.filter(session => session.date >= first).map(session => dayNumber(session.date));
+    // Before the first fixed record, reads still include the old weekly plan, even for archived plans.
+    const weekdays = new Set(fixed.before.map(entry => entry.weekday));
+    for (let day = dayNumber(first), end = dayNumber(fixed.from); day < end; day++) {
+      if (weekdays.has(weekdayOf(day))) past.push(day);
+    }
     const rows = (slots: readonly Slot[]) => fullestRead([...past, ...openSessions(opened, slots).map(slot => slot.date)].sort((a, b) => a - b));
     const count = rows(after);
     if (count > scheduleSessionsMax && count > rows(before)) throw new DomainError(422, 'schedule_session_limit', 'There are too many sessions around that day.');
@@ -255,7 +261,8 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
 
   function addChange(accountId: string, input: ChangeCreate, options: WriteOptions = {}) {
     const state = current(accountId, input.zone), { document } = state, { changes } = document;
-    const dateOnly = (input.kind === 'move' || input.kind === 'skip' || input.kind === 'time') && input.sessionId === undefined;
+    const dateOnly = input.kind === 'shift' ||
+      ((input.kind === 'move' || input.kind === 'skip' || input.kind === 'time') && input.sessionId === undefined);
     checkRevision(state, input.expectedRevision, options, dateOnly);
     if (changes.length >= scheduleChangesMax) throw new DomainError(422, 'schedule_change_limit');
     const plans = activePlans(accountId), now = openDay(document);

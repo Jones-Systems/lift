@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { installedAppView } from '../../src/schedule/installed-app.js';
 import { rejects, scheduleFixture } from './fixture.js';
+import { decodeSchedule } from './installed-app-decoder.js';
 
 // One schedule is a log of dated changes and weekly saves. Wednesday 2027-03-03 15:00 UTC unless a test moves the clock.
 type Fixture = ReturnType<typeof scheduleFixture>;
@@ -247,17 +249,37 @@ test('waiting weekly plans never change the days before them, however many are s
   assert.deepEqual(s.read('2027-03-04', '2027-03-10').days, today);
 });
 
+function seedExtras(f: Fixture, planId: string, toDate: string) {
+  const changes = Array.from({ length: 138 }, (_, index) => ({ id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    createdAt: '2027-03-03T15:00:00.000Z', kind: 'add', toDate, planId }));
+  const row = f.db.prepare("SELECT data FROM documents WHERE account_id=? AND kind='schedule'").get(f.one.accountId) as { data: string };
+  f.db.prepare("UPDATE documents SET data=? WHERE account_id=? AND kind='schedule'").run(JSON.stringify({ ...JSON.parse(row.data) as object, changes }), f.one.accountId);
+}
+
 test('a write that would put more sessions in one read than an installed app accepts is refused', t => {
   const f = scheduleFixture(t), { upper } = plansOf(f), s = driver(f);
   s.save([1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, planId: upper })));
   // 62 weekly days leave room for 138 extras.
-  const changes = Array.from({ length: 138 }, (_, index) => ({ id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
-    createdAt: '2027-03-03T15:00:00.000Z', kind: 'add', toDate: '2027-03-10', planId: upper }));
-  const row = f.db.prepare("SELECT data FROM documents WHERE account_id=? AND kind='schedule'").get(s.account) as { data: string };
-  f.db.prepare("UPDATE documents SET data=? WHERE account_id=? AND kind='schedule'").run(JSON.stringify({ ...JSON.parse(row.data) as object, changes }), s.account);
+  seedExtras(f, upper, '2027-03-10');
   assert.equal(s.read('2027-03-03', '2027-05-03').days.length, 200);
   rejects(() => s.change({ kind: 'add', toDate: '2027-03-12', planId: upper }), 422, 'schedule_session_limit');
   s.change({ kind: 'time', fromDate: '2027-03-12', time: { kind: 'evening' } });
+});
+
+test('the session limit counts the previous weekly plan up to the day before the first save', t => {
+  const f = scheduleFixture(t), planId = f.createPlan('Daily').id, s = driver(f);
+  f.within(() => f.domain.patchDocument(s.account, 'preferences', { expectedRevision: 0, trainingDaysPerWeek: 7 }));
+  s.save([]);
+  const today = '2027-03-03', tomorrow = '2027-03-04';
+  seedExtras(f, planId, today);
+  const add = (toDate: string) => s.change({ kind: 'add', toDate, planId });
+  add(today);
+  const full = s.read('2027-01-01', today);
+  assert.equal(decodeSchedule(installedAppView(full)).days.length, 200); // 61 earlier days and 139 extras
+  rejects(() => add(today), 422, 'schedule_session_limit');
+  assert.deepEqual(s.read('2027-01-01', today), full);
+  add(tomorrow);
+  assert.equal(s.read('2027-01-02', tomorrow).days.length, 200);
 });
 
 test('a move stored before session ids keeps its session when the weekly plan changes', t => {
