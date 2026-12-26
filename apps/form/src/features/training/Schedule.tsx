@@ -4,6 +4,7 @@ import type { Plan, Schedule } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SettingsFor } from '../../api/uiCustomization';
 import { civilToday, dayLabel, deviceZone, periodStart } from '../progress/model';
+import { inTurnOrder } from './progression';
 import { AccountRow, Gutter, Nav, Notice, PlainAction, Screen, Section, Spinner, Title, Txt } from '../shared/ui';
 
 type Props = { resources: Pick<FormResources, 'schedule'>; rotation?: readonly Plan[] | null; onPlans(): void };
@@ -16,19 +17,6 @@ function windowFor(today: string, { viewMode, listDays }: Mode) {
   if (month) last.setUTCMonth(last.getUTCMonth() + 1, 0);
   else last.setUTCDate(last.getUTCDate() + (viewMode === 'calendar_week' ? 7 : listDays) - 1);
   return { from, to: last.toISOString().slice(0, 10), title: month ? 'This month' : viewMode === 'calendar_week' ? 'This week' : `Next ${listDays} days` };
-}
-
-// Only open dates in an unsaved week take a turn. The server still owns every date and status.
-function projectedDays(schedule: Schedule, rotation: Props['rotation']) {
-  if (!schedule.derived || rotation === undefined) return schedule.days;
-  if (rotation === null) return null;
-  if (rotation.length < 2) return schedule.days;
-  let turn = 0;
-  return schedule.days.map(day => {
-    if (day.date < schedule.today || day.status !== 'planned') return day;
-    const plan = rotation[turn++ % rotation.length]!;
-    return { ...day, planId: plan.id, planName: plan.name };
-  });
 }
 
 export function WorkoutSchedule({ resources, settings, rotation, onPlans }: Props & { settings: Mode }) {
@@ -45,7 +33,7 @@ export function WorkoutSchedule({ resources, settings, rotation, onPlans }: Prop
     const listener = AppState.addEventListener('change', state => { if (state === 'active') retry(n => n + 1); });
     return () => { live = false; listener.remove(); };
   }, [resources, from, to, zone, attempt]);
-  const days = answer && answer !== 'error' ? projectedDays(answer, rotation) : null;
+  const days = answer && answer !== 'error' ? inTurnOrder(answer, rotation)?.days ?? null : null;
   return <Section>
     {range ? <Txt role="sectionTitle" accessibilityRole="header">{range.title}</Txt> : null}
     {!range || answer === 'error' ? <Notice kind="info" text="Your schedule is unavailable." action={{ label: 'Retry', onPress: () => retry(n => n + 1) }} />

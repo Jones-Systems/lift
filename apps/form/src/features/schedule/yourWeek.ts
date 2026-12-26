@@ -1,6 +1,6 @@
 // Wording and pure rules for the "Your week" screen. The server owns every rule; these only shape what is offered.
 import { ApiError } from '../../api/transport';
-import type { Schedule, ScheduleDay, ScheduleTemplateEntry, ScheduleWeekday } from '../../api/domain';
+import type { Schedule, ScheduleChangeInput, ScheduleDay, ScheduleTemplateEntry, ScheduleWeekday } from '../../api/domain';
 import { addDays, formatDay, formatRange, mondayOf, type CivilDate } from './dates';
 
 export const YW = {
@@ -163,6 +163,13 @@ export const addedBy = (day: ScheduleDay): string | null => day.added && day.ses
 /** Names of the sessions still planned on a day; swapping or pushing back moves all of them. */
 export const plannedOn = (view: Schedule, date: CivilDate, except?: ScheduleDay): string[] =>
   view.days.filter(day => day.date === date && day.status !== 'skipped' && day !== except).map(day => day.planName);
+
+/** Whether the weekly schedule, saved from this date, keeps the workouts shown on the days this change names. */
+export function keepsPlans(view: Schedule, change: ScheduleChangeInput, from: CivilDate): boolean {
+  const named = [change.kind === 'move' || change.kind === 'skip' || change.kind === 'time' ? change.fromDate : null, change.kind === 'move' ? change.toDate : null];
+  return view.days.filter(day => named.includes(day.date) && day.status === 'planned').every(day => day.date >= from
+    && view.template.some(entry => entry.planId === day.planId && addDays(mondayOf(day.date), entry.weekday - 1) === day.date));
+}
 
 /** Sessions a range move takes along, and the ones that would land after its end. */
 export function rangePreview(view: Schedule, from: CivilDate, until: CivilDate, days: number) {

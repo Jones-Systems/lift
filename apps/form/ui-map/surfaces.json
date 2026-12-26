@@ -6647,7 +6647,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "The week and its plans load together. Only a session that is still open can be edited. A retry repeats the unconfirmed request with the same key."
+      "notes": "The week and its plans load together. Before a schedule is saved, open days follow the same starter rotation as Today and Calendar once workout history loads. The first change saves that order, then changes the chosen day. A saved schedule keeps its own order. Only a session that is still open can be edited. A retry repeats the unconfirmed request with the same key."
     },
     {
       "id": "week.session",

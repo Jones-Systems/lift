@@ -1,5 +1,6 @@
 // What to do next on each movement, and which starter workout comes next, from finished workouts only.
 // Pure: nothing is stored, no plan is changed and no weight is ever raised without the person choosing it.
+import type { Plan, Schedule } from '../../api/domain';
 export type LiftKind = 'weight' | 'band' | 'body';
 export type LiftSet = Readonly<{ reps: number; weightKg: number }>;
 export type LiftRecord = Readonly<{ date: string; sets: readonly LiftSet[] }>;
@@ -155,6 +156,28 @@ export function workoutRotation<P extends RotationPlan>(plans: readonly P[], his
 
 export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history: readonly FinishedWorkout[]): P | null {
   return workoutRotation(plans, history)[0] ?? null;
+}
+
+/** Whether an unsaved week follows the starter rotation. A saved schedule keeps its own order. */
+export const followsRotation = (schedule: Pick<Schedule, 'derived'>, rotation: readonly unknown[] | null | undefined): boolean =>
+  schedule.derived && !!rotation && rotation.length > 1;
+
+/**
+ * The schedule with an unsaved week in turn order. Only open dates take a turn: the server still owns every date, status and session ID.
+ * Each weekday of the suggested template gets the first workout shown on it. Null means the order is still loading.
+ */
+export function inTurnOrder(schedule: Schedule, rotation: readonly Pick<Plan, 'id' | 'name'>[] | null | undefined): Schedule | null {
+  if (schedule.derived && rotation === null) return null;
+  if (!rotation || !followsRotation(schedule, rotation)) return schedule;
+  let turn = 0;
+  const first = new Map<number, string>();
+  const days = schedule.days.map(day => {
+    if (day.date < schedule.today || day.status !== 'planned') return day;
+    const plan = rotation[turn++ % rotation.length]!, weekday = new Date(`${day.date}T00:00:00Z`).getUTCDay() || 7;
+    if (!first.has(weekday)) first.set(weekday, plan.id);
+    return { ...day, planId: plan.id, planName: plan.name };
+  });
+  return { ...schedule, days, template: schedule.template.map(entry => ({ ...entry, planId: first.get(entry.weekday) ?? entry.planId })) };
 }
 
 /** One plain line for the workout screen. `load` formats kilograms in the person's unit. */

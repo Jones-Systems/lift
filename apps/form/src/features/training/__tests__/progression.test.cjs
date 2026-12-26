@@ -9,7 +9,7 @@ const loaded = { exports: {} };
 new Function('require', 'module', 'exports', transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
 }))(name => { throw new Error(`Unexpected import: ${name}`); }, loaded, loaded.exports);
-const { liftRecords, lightestKg, nextLine, nextTarget, nextWorkout, stepKg } = loaded.exports;
+const { inTurnOrder, liftRecords, lightestKg, nextLine, nextTarget, nextWorkout, stepKg } = loaded.exports;
 
 const DAY = 86400000, now = Date.parse('2026-06-30T12:00:00.000Z');
 const target = { setTarget: 3, repMin: 8, repMax: 12 };
@@ -172,4 +172,20 @@ test('archiving a starter workout does not bring back one from an older week', (
   const left = [saved(1), saved(3), ...old];
   assert.equal(nextWorkout(left, [done('a1', 1)]).id, 'a3');
   assert.equal(nextWorkout(left, [done('a1', 1), done('a3', 2)]).id, 'a1');
+});
+
+test('an unsaved week takes turns on open days only, and a saved one keeps its own order', () => {
+  const day = (date, status = 'planned') => ({ date, sessionId: `t:${date}:a`, planId: 'a', planName: 'A', status });
+  const week = { derived: true, revision: 1, zone: 'UTC', today: '2026-01-05', changes: [],
+    template: [{ weekday: 1, planId: 'a', time: { kind: 'evening' } }, { weekday: 3, planId: 'a' }, { weekday: 7, planId: 'a' }],
+    days: [day('2026-01-04'), day('2026-01-05', 'done'), day('2026-01-07'), day('2026-01-11'), day('2026-01-12'), day('2026-01-14')] };
+  const order = ['b', 'c', 'a'].map(id => ({ id, name: id.toUpperCase() }));
+  const shown = inTurnOrder(week, order);
+  assert.deepEqual(shown.days.map(row => row.planName), ['A', 'A', 'B', 'C', 'A', 'B']);
+  assert.deepEqual(shown.days.map(row => row.sessionId), week.days.map(row => row.sessionId));
+  assert.deepEqual(shown.template, [{ weekday: 1, planId: 'a', time: { kind: 'evening' } }, { weekday: 3, planId: 'b' }, { weekday: 7, planId: 'c' }]);
+  assert.equal(inTurnOrder(week, null), null);
+  for (const same of [undefined, [], order.slice(0, 1)]) assert.equal(inTurnOrder(week, same), week);
+  const saved = { ...week, derived: false };
+  for (const any of [null, order]) assert.equal(inTurnOrder(saved, any), saved);
 });

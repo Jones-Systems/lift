@@ -181,13 +181,13 @@ function TrainingHome(ctx: TrainingProps) {
     return legacyPages.status === 'ready' ? workoutRotation(ctx.plans, legacyPages.value.items) : [];
   }, [choosing, ctx.plansUnread?.error, legacyPages, ctx.plans]);
   const activePlan = rotation?.[0] ?? ctx.activePlan;
-  // Home stays mounted under Calendar. Share the same history, including pages already read and late replies.
+  // Home stays mounted under Calendar and Your week. Share the same history, including pages already read and late replies.
   useEffect(() => {
-    const share = ctx.onCalendarRotation;
+    const share = ctx.onRotation;
     if (!share || !isCurrent()) return;
     share(rotation);
     return () => share(null);
-  }, [ctx.onCalendarRotation, isCurrent, rotation]);
+  }, [ctx.onRotation, isCurrent, rotation]);
   const shortSession = useShortSession(activePlan);
   const [shortExpired, setShortExpired] = useState(false);
   const lastShort = useRef(shortSession.short);

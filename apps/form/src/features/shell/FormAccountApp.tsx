@@ -95,7 +95,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   // Legacy screens receive a narrowed view; the single cache retains every decoded source plan unchanged.
   const availablePlans = useMemo(() => data.plans.filter(plan => !plan.archived), [data.plans]);
   const legacyPlans = useMemo(() => availablePlans.filter(isLegacyPlan), [availablePlans]);
-  const [calendarRotation, setCalendarRotation] = useState<readonly Plan[] | null>(null);
+  const [rotation, setRotation] = useState<readonly Plan[] | null>(null);
   /** A late success may supply cached exercises, but only a newer read clears a failed refresh. */
   const [failedExerciseRead, setFailedExerciseRead] = useState(0);
   const [cueEdits, setCueEdits] = useState(0);
@@ -855,7 +855,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     ...(openContextConfirmation ? { openContextConfirmation } : {}),
     openCuesIndex: () => push({ name: 'cues-index', back: 'Back' }),
     openCalendar: () => push({ name: 'calendar' }),
-    ...(route.name === 'calendar' ? { onCalendarRotation: setCalendarRotation } : {}),
+    ...(route.name === 'calendar' || route.name === 'week' ? { onRotation: setRotation } : {}),
     openCues: (exerciseId, back) => push({ name: 'cues', exerciseId, back }),
     cueEdits,
     openSettings: () => push({ name: 'settings' }),
@@ -1042,7 +1042,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'calendar': {
       const { CalendarPage } = require('../training/Schedule') as typeof import('../training/Schedule');
-      screen = <CalendarPage resources={scopedResources} rotation={calendarRotation} onBack={pop} onPlans={homeCtx.openPlans} />;
+      screen = <CalendarPage resources={scopedResources} rotation={rotation} onBack={pop} onPlans={homeCtx.openPlans} />;
       break;
     }
     case 'cues-index':
@@ -1051,7 +1051,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'week': {
       const { YourWeekSlot } = require('../schedule/YourWeekScreen') as typeof import('../schedule/YourWeekScreen');
-      screen = <YourWeekSlot resources={scopedResources} accountId={account.accountId} backLabel="Settings"
+      screen = <YourWeekSlot resources={scopedResources} accountId={account.accountId} rotation={rotation} backLabel="Settings"
         onBack={pop} onUnauthenticated={unauthenticated} />;
       break;
     }

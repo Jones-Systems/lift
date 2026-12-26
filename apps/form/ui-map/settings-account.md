@@ -161,7 +161,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: loading; this week and next; six weeks; unavailable; update needed; last loaded week; retry; undo latest change
 - Test ids: `screen-your-week` `a-week-title` `a-week-row-*` `a-week-later` `a-week-add` `a-week-range` `a-week-weekly` `a-week-unavailable` `a-week-newer` `a-week-newer-plans` `a-week-result` `a-week-undo` `a-week-unknown` `a-week-retry` `a-week-error` `a-week-reload` `a-week-failed`
-- Note: The week and its plans load together. Only a session that is still open can be edited. A retry repeats the unconfirmed request with the same key.
+- Note: The week and its plans load together. Before a schedule is saved, open days follow the same starter rotation as Today and Calendar once workout history loads. The first change saves that order, then changes the chosen day. A saved schedule keeps its own order. Only a session that is still open can be edited. A retry repeats the unconfirmed request with the same key.
 
 ## Reschedule a session
 
