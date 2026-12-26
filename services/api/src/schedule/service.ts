@@ -121,6 +121,31 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     return document.fixed ? latest(now, daysFrom(document.fixed.through, 1)) : now;
   };
 
+  /**
+   * The fixed days, with a workout recorded while in progress handed to the session of the later, still open day it was
+   * completed on. Without such a session it keeps its record, as do workouts that were already completed when recorded.
+   */
+  const settled = (accountId: string, document: ScheduleDocument, plans: Plans): FixedDays | undefined => {
+    const { fixed, zone } = document;
+    if (!fixed) return undefined;
+    const from = daysFrom(fixed.through, 1), now = openDay(document), crossed = new Map<string, string>();
+    const rows = new Map((db.prepare(`SELECT id,started_at,completed_at FROM workout_sessions WHERE account_id=? AND status='completed' AND completed_at>=?`)
+      .all(accountId, dayBoundaries(from, zone).dayStartAt) as { id: string; started_at: string; completed_at: string }[]).map(row => [row.id, row]));
+    for (const session of fixed.sessions) {
+      const row = session.workoutId ? rows.get(session.workoutId) : undefined;
+      // A start on another date in this zone means the zone changed since, and the workout already has its day.
+      if (row && localDate(row.started_at, zone) === session.date && localDate(row.completed_at, zone) > session.date) crossed.set(row.id, row.completed_at);
+    }
+    if (!crossed.size) return fixed;
+    const without = (ids: ReadonlyMap<string, unknown>): FixedDays => ({ ...fixed, sessions: fixed.sessions.map(({ workoutId, ...session }) =>
+      workoutId && !ids.has(workoutId) ? { ...session, workoutId } : session) });
+    const kept = new Set(fixed.sessions.map(session => session.sessionId)), changedAt = new Map(document.changes.map(change => [change.id, change.createdAt]));
+    const first = dayNumber(from), last = dayNumber(now), slots = timeline(document, plans, first, last).sessions(first, last).filter(slot => !kept.has(idOf(slot)));
+    // A session added or changed after the workout was completed cannot take it from its record.
+    return without(new Map([...assign(slots, workoutsOn(accountId, zone, from, now, without(crossed)))].flatMap(([slot, { id }]) =>
+      crossed.has(id) && !(slot.changeId && changedAt.get(slot.changeId)! > crossed.get(id)!) ? [[id, slot] as const] : [])));
+  };
+
   const requireActive = (accountId: string, plans: ReadonlyMap<string, unknown>, planId: string) => {
     if (plans.has(planId)) return;
     const known = db.prepare('SELECT archived FROM plans WHERE account_id=? AND id=?').get(accountId, planId) as { archived: number } | undefined;
@@ -132,7 +157,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     if (to < from) throw new DomainError(422, 'invalid_schedule_range');
     if (dayNumber(to) - dayNumber(from) + 1 > scheduleRangeMaxDays) throw new DomainError(422, 'schedule_range_too_large');
     if (query.zone !== undefined) assertTimeZone(query.zone);
-    const state = current(accountId, query.zone), { document } = state, { zone, changes, fixed } = document, plans = activePlans(accountId);
+    const state = current(accountId, query.zone), { document } = state, { zone, changes } = document, plans = activePlans(accountId), fixed = settled(accountId, document, plans);
     const save = document.saves?.at(-1);
     let days: ScheduleDay[];
     if (!fixed) days = resolveSchedule({ ...document, plans, workouts: workoutsOn(accountId, zone, from, to), from, to, shared: true });
@@ -158,7 +183,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
 
   /** Replays the log once and writes down every day that has passed and every session whose workout has started. */
   function openLog(accountId: string, document: ScheduleDocument, plans: Plans, undone?: ScheduleChange): Opened {
-    const now = openDay(document), was = document.fixed;
+    const now = openDay(document), was = settled(accountId, document, plans);
     const from = was ? daysFrom(was.through, 1) : earliest(now, ...document.changes.flatMap(changeDates));
     const first = dayNumber(from), { through, distant, last } = validationWindow(document, now);
     const replay = (log: ScheduleDocument) => timeline(log, plans, first - scheduleShiftMaxDays, through, distant);
