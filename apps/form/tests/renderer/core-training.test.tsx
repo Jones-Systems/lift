@@ -243,6 +243,11 @@ test('Grove protects a different workout in progress when an earlier partial is 
   await press('Done');
   await advance(60);
   await press('Start another');
+  // The Ready page names the workout first. Nothing has started yet.
+  expect(screen.queryByRole('button', { name: 'Confirm set' })).toBeNull();
+  await advance(1);
+  await press('Start workout');
+  await advance(1);
   await press('Increase reps');
   await press('Confirm set');
   await press('Back');

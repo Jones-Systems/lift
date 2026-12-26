@@ -1,6 +1,6 @@
 import type { Edition } from './contract';
 
-const entries = ['welcome', 'practice', 'quick', 'today', 'plan', 'workout', 'rest', 'finish', 'recap', 'partial', 'groups', 'progress', 'body', 'coach', 'profile'] as const;
+const entries = ['welcome', 'practice', 'quick', 'today', 'plan', 'ready', 'workout', 'rest', 'finish', 'recap', 'partial', 'groups', 'progress', 'body', 'coach', 'profile'] as const;
 export type Visit = typeof entries[number];
 export type Launch = {
   edition: Edition; at: Visit; still: boolean;

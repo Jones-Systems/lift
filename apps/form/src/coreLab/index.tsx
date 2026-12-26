@@ -1,5 +1,5 @@
 import { tokens as v3 } from '../features/shared/editions.tokens';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MotionProvider, useReduceMotion } from '../features/shared/motionProvider';
@@ -18,19 +18,28 @@ import { Body } from './body';
 import { Tabs, type Tab } from './Tabs';
 import { Account, ProfilePage } from './Profile';
 import { Plan } from './Plan';
+import { reportScreen } from './previewScreen';
+import { Ready } from './Ready';
 import { Action, Notice, Type } from './kit';
 import { StudioOptions } from './options';
 import { Reschedule, scheduleLabel, unmoved, type Schedule } from './Reschedule';
 import type { Launch, Visit } from './launch';
 export { launchOptions, type Visit } from './launch';
-import type { IntakeProps, Profile, Session } from './contract';
+import type { Edition, IntakeProps, Profile, Session } from './contract';
 import {
   canResume, example, insightFor, makePlan, newWorkout, sameDay, sampleHistory, sampleWeighIns, saveRecord, starter, weeklyTotal,
 } from './demoStore';
 
 const directions = { dawn, pace, grove };
 const renderers = [studioAthlete];
-type Route = Tab | 'welcome' | 'intake' | 'recap' | 'groups' | 'profile' | 'account' | 'body' | 'conflict';
+type Route = Tab | 'welcome' | 'intake' | 'ready' | 'recap' | 'groups' | 'profile' | 'account' | 'body' | 'conflict';
+/** Editions that show which workout it is before anything starts. Add one here to give it the same page. */
+const asksFirst: readonly Edition[] = ['grove'];
+const screens: Record<Route, string> = {
+  welcome: 'Welcome', intake: 'Setup', today: 'Today', plan: 'Plan', ready: 'Ready', workout: 'Workout', recap: 'Recap',
+  progress: 'Progress', coach: 'Coach', groups: 'Groups', profile: 'Profile', account: 'Account', body: 'Body proportions',
+  conflict: 'A workout is already open',
+};
 
 export function CoreLab({ launch, leave }: { launch: Launch; leave?: () => void }) {
   return (
@@ -77,7 +86,7 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
   const [initial] = useState(() => entry(at));
   const [profile, update] = useState<Profile>(initial.profile);
   const [path, navigate] = useState(initial.path);
-  const [intake, begin] = useState<IntakeProps['initialStep']>(at === 'quick' ? 'review' : 'practice');
+  const [intake, openAt] = useState<IntakeProps['initialStep']>(at === 'quick' ? 'review' : 'practice');
   const [active, change] = useState<Session | null>(initial.active);
   const [history, setHistory] = useState(initial.history);
   const [recap, setRecap] = useState(initial.recap);
@@ -94,17 +103,24 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
   const [rescheduling, setRescheduling] = useState(false);
   const [notice, setNotice] = useState<{ route: Route; title: string; detail?: string }>();
   const [workoutFocus, setWorkoutFocus] = useState<string>();
+  const [settling, settle] = useState(false);
+  useEffect(() => {
+    if (!settling) return undefined;
+    const timer = setTimeout(() => settle(false), 450);
+    return () => clearTimeout(timer);
+  }, [settling]);
   const route = path[path.length - 1];
+  useEffect(() => reportScreen(screens[route]), [route]);
   const push = (to: Route) => navigate(old => old.at(-1) === to ? old : [...old, to]);
   const back = () => navigate(old => old.length > 1 ? old.slice(0, -1) : ['today']);
-  const go = (to: Tab) => navigate(to === 'today' ? ['today'] : ['today', to]);
+  const go = (to: Tab | 'ready') => navigate(to === 'today' ? ['today'] : ['today', to]);
   const plan = useMemo(() => makePlan(profile), [profile]);
   const now = Date.now();
   const week = weeklyTotal(history, now);
   const latest = history.find(r => sameDay(r.savedAt!, now)) ?? null;
   const record = history.find(r => r.id === recap);
   const openRecap = (id: string) => { setRecap(id); push('recap'); };
-  const setup = (step: IntakeProps['initialStep']) => { begin(step); push('intake'); };
+  const setup = (step: IntakeProps['initialStep']) => { openAt(step); push('intake'); };
   const groups = (id?: string) => { setOpened(true); share(id); push('groups'); };
   const save = (session: Session) => {
     if (session.id !== active?.id || saved.current === session.id) return;
@@ -125,14 +141,19 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
     if (active && resume && active.id !== resume.id) { push('conflict'); return; }
     if (resume && !canResume(resume, profile)) return;
     if (!active && !resume && !plan.total) { setup('profile'); return; }
+    if (!active && !resume && asksFirst.includes(edition)) { push('ready'); return; }
+    begin(resume);
+  };
+  const begin = (resume?: Session) => {
     saved.current = null;
     change(active ?? resume ?? newWorkout(plan, Date.now()));
     go('workout');
   };
   const tab = (to: Tab) => {
     setWorkoutFocus(undefined);
-    if (to === 'workout') start();
-    else go(to);
+    if (to !== 'workout') go(to);
+    else if (!active && plan.total && asksFirst.includes(edition)) go('ready');
+    else start();
   };
   const moved = schedule.day !== 0 || schedule.period !== 'any';
   const reschedule = (next: Schedule) => {
@@ -155,7 +176,8 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
   const openAccount = () => push('account');
   const edit = () => setup('profile');
   const openBody = () => push('body');
-  const currentTab = route === 'today' || route === 'plan' || route === 'coach' || route === 'progress' ? route : null;
+  const currentTab = route === 'today' || route === 'plan' || route === 'coach' || route === 'progress' ? route
+    : route === 'ready' ? 'workout' : null;
   const workoutCoach = route === 'coach' && path.includes('workout');
 
   return (
@@ -180,7 +202,9 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
         onReschedule={canReschedule ? () => setRescheduling(true) : undefined} />}
       {route === 'plan' && <Plan {...shared} profile={profile} plan={active?.plan ?? plan} active={!!active}
         edit={edit} start={() => start()} setDuration={minutes => update({ ...profile, minutes })} />}
-      {active && path.includes('workout') && <Layer visible={route === 'workout'}>
+      {route === 'ready' && <Ready {...shared} profile={profile} plan={plan}
+        start={() => { settle(true); begin(); }} />}
+      {active && path.includes('workout') && <Layer visible={route === 'workout'} quiet={settling}>
         <Workout {...shared} profile={profile} session={active} history={history} change={change} save={save}
           setUnit={unit => update(current => ({ ...current, unit }))}
           cues={cues} pickCue={(id, cue) => setCues(old => ({ ...old, [id]: cue }))}
@@ -224,8 +248,9 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
   );
 }
 
-function Layer({ visible, children }: { visible: boolean; children: ReactNode }) {
-  return <View style={visible ? s.page : s.hidden} accessibilityElementsHidden={!visible}
+/** `quiet` lets the rest of a burst of taps pass by, so a double tap on Start cannot also confirm the first set. */
+function Layer({ visible, quiet, children }: { visible: boolean; quiet?: boolean; children: ReactNode }) {
+  return <View style={visible ? s.page : s.hidden} pointerEvents={quiet ? 'none' : 'auto'} accessibilityElementsHidden={!visible}
     importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>{children}</View>;
 }
 const s = StyleSheet.create({
