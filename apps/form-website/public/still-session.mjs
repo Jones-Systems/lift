@@ -7,6 +7,8 @@ import {BASE, applyReply, sameState} from './session-model.mjs';
 import {arrive, reduced, onSession} from './still-motion.mjs';
 
 const esc = value => String(value).replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
+// A name may break between words, but not at its hyphen.
+const words = name => esc(name).replace(/\S+-\S+/g, '<span>$&</span>');
 
 // Eight places on the string, in session order. A calmer day uses five of them again: the
 // warm-up becomes the arrival, the squat becomes the spine, and so on.
@@ -55,15 +57,18 @@ const time = part => part.away ? 'Moved to Friday' : `<b>${part.minutes}</b> min
 /** The part whose details are open first: the one this session is about, or the one that just changed. */
 export const headline = session => session.mode === 'calm' ? 'pull' : {20: 'carry', 50: 'single'}[session.minutes] ?? 'squat';
 
-export const pearl = (part, index, open) => `<li class="st-s-pearl" data-place="${part.place}" data-part="${part.id}"${part.away ? ' data-away' : ''} style="${Object.entries(spot(part, index)).map(([key, value]) => `${key}:${value}`).join(';')}"><button type="button" aria-pressed="${part.place === open}"><span class="st-s-ball" aria-hidden="true"><i></i></span><span class="st-s-min">${time(part)}</span> <span class="st-s-name">${esc(part.name)}</span> <span class="st-sr">${esc(part.about)}</span></button></li>`;
+export const pearl = (part, index, open) => `<li class="st-s-pearl" data-place="${part.place}" data-part="${part.id}"${part.away ? ' data-away' : ''} style="${Object.entries(spot(part, index)).map(([key, value]) => `${key}:${value}`).join(';')}"><button type="button" aria-pressed="${part.place === open}"><span class="st-s-ball" aria-hidden="true"><i></i></span><span class="st-s-min">${time(part)}</span> <span class="st-s-name">${words(part.name)}</span> <span class="st-sr">${esc(part.about)}</span></button></li>`;
 
 /** The same part as a line on the app's screen, with its sets. */
-export const row = (part, index, open) => `<li data-place="${part.place}" data-part="${part.id}"${part.away ? ' data-away' : ''}${part.place === open ? ' data-open' : ''} style="--s:${part.size}"><i aria-hidden="true"></i><strong>${esc(part.name)}</strong> <span>${index ? '' : 'First up. '}${esc(part.detail)}</span>${part.away ? '' : ` <small>${part.minutes} min</small>`}</li>`;
+export const row = (part, index, open) => `<li data-place="${part.place}" data-part="${part.id}"${part.away ? ' data-away' : ''}${part.place === open ? ' data-open' : ''} style="--s:${part.size};--i:${index}"><i aria-hidden="true"></i><strong>${esc(part.name)}</strong> <span>${index ? '' : 'First up. '}${esc(part.detail)}</span>${part.away ? '' : ` <small>${part.minutes} min</small>`}</li>`;
 
-/** Form's one line about a session: the written answer to a choice, or else the first reason. */
+/** The written reasons for a session, the one that says most first. */
+const reasons = ({mode, equipment, why}) => mode === 'strength' && equipment !== BASE.equipment ? [...why].reverse() : why;
+
+/** Form's one line about a session: the written answer to a choice, or else the best reason. */
 export function note(session) {
   const answer = ['short', 'calm', 'home'].map(id => applyReply(id, BASE)).find(({state}) => sameState(state, session));
-  return answer?.coach ?? session.why[0];
+  return answer?.coach ?? reasons(session)[0];
 }
 
 /** Follows the example session and lets the pearls and the app answer. */
@@ -93,7 +98,7 @@ export function start() {
     node.dataset.part = part.id;
     node.toggleAttribute('data-away', part.away);
     node.querySelector('.st-s-min').innerHTML = time(part);
-    node.querySelector('.st-s-name').textContent = part.name;
+    node.querySelector('.st-s-name').innerHTML = words(part.name);
     node.querySelector('.st-sr').textContent = part.about;
   }
 
@@ -139,12 +144,13 @@ export function start() {
 
   /** Form's line on the screen is the last one in the log, so it is there at once and still read out. */
   function say(text) {
-    const line = document.createElement('li'), words = document.createElement('p');
-    line.className = 'bubble bubble-coach'; words.textContent = text; line.append(words); log.append(line);
+    const line = document.createElement('li'), speech = document.createElement('p');
+    line.className = 'bubble bubble-coach'; speech.textContent = text; line.append(speech); log.append(line);
+    while (log.children.length > 12) log.children[1].remove(); // the first line is the one a reset returns to
   }
 
   onSession((next, {first}) => {
-    const before = session, names = new Map(parts.map(part => [part.place, part.name]));
+    const before = session, names = new Map(parts.map(part => [part.place, part.name])), away = new Map(parts.map(part => [part.place, part.away]));
     session = next; parts = pearls(next);
     if (first) return;
     delete stage.dataset.arriving; delete stage.dataset.await;
@@ -157,11 +163,14 @@ export function start() {
       const renamed = names.has(part.place) && names.get(part.place) !== part.name;
       write(node, part); put(node, spot(part, index));
       if (reduced()) return;
+      // A part that leaves for Friday, or comes back, passes its neighbour: its words wait until it is clear.
+      if (away.has(part.place) && away.get(part.place) !== part.away) for (const label of node.querySelectorAll('.st-s-min,.st-s-name')) label.animate([{opacity: 0}, {opacity: 0, offset: .55}, {opacity: 1}], 850);
       if (melting) stir(node, [{transform: 'scale(1.1,.84)', offset: .3}, {transform: 'scale(.95,1.06)', offset: .62}], {duration: 1300, delay: index * 45});
       else if (turning && renamed) stir(node, [{transform: 'translateY(-9%) rotateY(88deg)', offset: .42}, {transform: 'translateY(-4%) rotateY(-14deg) scale(1.05)', offset: .74}], {duration: 860, delay: index * 60});
     });
     for (const [place, node] of nodes) if (!parts.some(part => part.place === place)) melt(node, place);
     if (!parts.some(part => part.place === chosen)) chosen = null;
+    screen.dataset.live = '';
     screen.innerHTML = parts.map((part, index) => row(part, index, null)).join('');
     open(chosen ?? headline(next));
     walk(next.minutes);
@@ -172,6 +181,20 @@ export function start() {
     const node = event.target.closest('.st-s-pearl');
     if (!node) return;
     chosen = node.dataset.place; open(chosen);
+  });
+
+  section.addEventListener('click', event => {
+    const control = event.target.closest('[data-set-minutes],[data-reply]');
+    if (!control) return;
+    // The two links under Form's line answer on this screen at once, without a chat in between.
+    if (control.dataset.reply) {
+      event.stopPropagation();
+      if (control.dataset.reply === 'undo') section.querySelector('[data-undo]').click();
+      else say(reasons(session).find(reason => reason !== log.lastElementChild.lastElementChild.textContent) ?? session.why[0]);
+    }
+    // The shared script rebuilds these buttons, so keyboard focus is handed to the new ones.
+    const same = control.dataset.reply ? `[data-reply=${control.dataset.reply}]` : `[data-set-minutes="${control.dataset.setMinutes}"]`;
+    setTimeout(() => { if (document.activeElement === document.body) (section.querySelector(same) ?? section.querySelector('.st-s-way[aria-pressed=true]') ?? section.querySelector('.st-s-way')).focus({preventScroll: true}); });
   });
 
   // On arrival the pearls swell in one after another, in the order of the session.
