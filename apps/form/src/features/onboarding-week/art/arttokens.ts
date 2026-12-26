@@ -3,19 +3,13 @@
 
 export const artPalette = {
   ink: '#173D37',
-  deep: '#1E5A55',
-  page: '#FCFBF7',
   honey: '#FFC153',
   sun: '#FFCE5B',
   ember: '#EC8758',
-  peach: '#F6B48E',
   water: '#6FA9BE',
   waterDeep: '#5F9CB2',
-  waterPale: '#D3E9EC',
   teal: '#4F9F8F',
   leaf: '#93B767',
-  butter: '#FFECBC',
-  peachPale: '#FBDCC8',
   white: '#FFFFFF',
 } as const;
 

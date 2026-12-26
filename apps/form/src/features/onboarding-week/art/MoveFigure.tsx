@@ -5,9 +5,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Ellipse, G, Path } from 'react-native-svg';
 import Reanimated, {
-  cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedProps, useDerivedValue, useSharedValue, withRepeat, withTiming,
+  cancelAnimation, Easing, ReduceMotion, useAnimatedProps, useDerivedValue, useSharedValue, withRepeat, withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { artDefaultTint, artLines, artPalette, artTones, type ArtTones } from './arttokens';
 import { drawBody, GRIP, LAYER } from './body';
@@ -165,7 +166,7 @@ function Moving({ plan, looks, playing, progress, onSettled }: {
     const here = phase.value;
     const target = Math.round(here - plan.still) + plan.still;
     phase.value = withTiming(target, { duration: SETTLE_MS, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.Never }, (finished) => {
-      if (finished) runOnJS(onSettled)(false);
+      if (finished) scheduleOnRN(onSettled, false);
     });
     return () => cancelAnimation(phase);
   }, [looping, byHand, plan, phase, onSettled]);

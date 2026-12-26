@@ -169,6 +169,9 @@ export function nextMinutes(minutes: Minutes | 0, by: 1 | -1): Minutes | 0 {
   return steps[Math.min(3, Math.max(0, steps.indexOf(minutes) + by))];
 }
 
+/** Shown as dotted hills on an empty week. A day between each, and the weekend left open. */
+export const SUGGESTED: readonly number[] = [0, 2, 4];
+
 /** One friendly line about the week as it stands. */
 export function weekWord(sessions: readonly (Minutes | 0)[]): string {
   const days = trainingDays(sessions);
@@ -237,6 +240,11 @@ const B_ORDER: readonly Pattern[] = ['hinge', 'reach', 'step', 'pull', 'bridge',
 const LEANS: Record<GoalId, readonly Pattern[]> = {
   everyday: ['sit', 'step'], people: ['carry'], joints: ['bridge', 'hinge'], muscle: [], comeback: [],
 };
+/** What each pattern can trade with when its own versions run out. */
+const NEAR: Record<Pattern, readonly Pattern[]> = {
+  sit: ['step', 'bridge'], hinge: ['bridge', 'sit'], push: ['reach'], pull: ['bridge', 'hinge'], reach: ['push', 'calf'],
+  step: ['sit', 'calf', 'bridge'], calf: ['carry', 'step', 'bridge'], carry: ['calf', 'step', 'core'], core: ['bridge', 'carry'], bridge: ['core', 'hinge', 'sit'],
+};
 export const MOVE_COUNT: Record<Minutes, number> = { 20: 4, 30: 5, 45: 7 };
 
 const usable = (move: Move, kit: readonly KitId[]) => move.needs.length === 0 || move.needs.some((need) => kit.includes(need));
@@ -283,10 +291,13 @@ export function sessionFor(answers: Answers, day: number): PlannedSession | null
   const kind = at % 2 === 0 ? 'A' : 'B';
   const count = setCount(answers, minutes);
   const moves: PlannedMove[] = [];
+  const used = new Set<string>();
   for (const pattern of patternsFor(kind, answers)) {
     if (moves.length >= MOVE_COUNT[minutes]) break;
-    const options = versionsOf(pattern, answers);
-    if (!options.length) continue;
+    const own = versionsOf(pattern, answers).filter((o) => !used.has(o.id));
+    if (!own.length) continue;
+    // Something close by is offered too, so every movement can be swapped.
+    const options = [...own, ...NEAR[pattern].flatMap((near) => versionsOf(near, answers)).filter((o) => !used.has(o.id))];
     const slot = `${kind}-${pattern}`;
     const move = options.find((o) => o.id === answers.swaps[slot]) ?? options[0];
     const plain = versionsOf(pattern, { ...answers, areas: [], check: null })[0];
@@ -297,9 +308,11 @@ export function sessionFor(answers: Answers, day: number): PlannedSession | null
       : cared.length && plain.id !== move.id ? `Instead of the ${plain.name.toLowerCase()}, to go easy on your ${cared[0].noun}.`
         : lead ? `Here for ${GOALS.find((g) => g.id === lead)!.title.toLowerCase()}.`
           : move.load === 'bodyweight' ? 'Nothing to set up. You bring the weight.' : `Uses your ${move.load === 'band' ? 'band' : move.load === 'machine' ? 'gym' : move.load}.`;
+    used.add(move.id);
     moves.push({ slot, move, sets: setsFor(move, count + extra), why, changed: plain.id !== move.id, options });
   }
-  return { day, minutes, kind, name: kind === 'A' ? 'Legs, push and pull' : 'Hips, reach and steps', moves };
+  const settled = moves.map((planned) => ({ ...planned, options: planned.options.filter((o) => o.id === planned.move.id || !used.has(o.id)).slice(0, 4) }));
+  return { day, minutes, kind, name: kind === 'A' ? 'Legs, push and pull' : 'Hips, reach and steps', moves: settled };
 }
 
 export function planFor(answers: Answers): (PlannedSession | null)[] {

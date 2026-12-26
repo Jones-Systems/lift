@@ -1,13 +1,13 @@
 // The week on screen: the silk picture with each day's number, set marks, rest and walk marks riding on it, the day
 // names along its foot, and the touch layer that lets people tap, pull and slide sessions.
-import { memo, useEffect, type ReactNode } from 'react';
+import { memo, useEffect } from 'react';
 import { Pressable, View } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { DAY1, DAY3, DAYS, setCount, warmUpFor, type Answers, type PlannedSession } from './model';
 import { T, useLook } from './parts';
-import { Hands, OnCrest, type SilkState } from './Silk';
-import { geo, S, space } from './weektokens';
+import { Hands, hill, OnCrest, type SilkState } from './Silk';
+import { geo, motion, S, space } from './weektokens';
 
 /** One row for each movement, one dot for each set, a sun-coloured bar for the warm-up. */
 const Marks = memo(function Marks({ session, answers, height, width, detail }: { session: PlannedSession; answers: Answers; height: number; width: number; detail: 'plain' | 'sets' | 'kit' }) {
@@ -72,11 +72,33 @@ function RestMark({ walk, show, add }: { walk: boolean; show: boolean; add?: boo
   );
 }
 
-export function WeekStage({ silk, answers, plan, heights, height, base, detail, showRest, adding, showNumbers, selected, onDay, dayRole, hands, today, dayLabel, bell }: {
+/** Dotted hills on an empty week, to show what a session looks like before there is one. */
+function Ghost({ days, tall, foot, width, height }: { days: readonly number[]; tall: number; foot: number; width: number; height: number }) {
+  const { p, still, easier } = useLook();
+  const v = useSharedValue(still ? 1 : 0);
+  useEffect(() => { v.value = still ? 1 : withDelay(motion.ghost, withTiming(1, { duration: motion.dye })); }, [still, v]);
+  const style = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateY: (1 - v.value) * 24 }] }));
+  const col = width / 7;
+  const path = (day: number) => {
+    const points = Array.from({ length: 41 }, (_, i) => (i / 40 - 0.5) * 2);
+    return points.map((d, i) => `${i ? 'L' : 'M'}${((day + 0.5 + d) * col).toFixed(1)} ${(height - foot - tall * hill(d)).toFixed(1)}`).join('');
+  };
+  return (
+    <Reanimated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[S.abs, style]}>
+      <Svg width={width} height={height}>
+        {days.map((day) => <Path key={day} d={path(day)} fill={easier ? 'none' : p.pick} fillOpacity={0.42} stroke={p.edge} strokeWidth={2} strokeDasharray="1 7" strokeLinecap="round" />)}
+      </Svg>
+    </Reanimated.View>
+  );
+}
+
+export function WeekStage({ silk, answers, plan, heights, height, base, detail, showRest, adding, showNumbers, selected, onDay, dayRole, hands, today, dayLabel, ghost }: {
   silk: SilkState; answers: Answers; plan: readonly (PlannedSession | null)[]; heights: readonly number[]; height: number; base: number;
   detail: 'plain' | 'sets' | 'kit'; showRest: boolean; adding: boolean; showNumbers: boolean; selected: number | null;
   onDay?: (day: number) => void; dayRole?: 'checkbox' | 'button'; hands?: Parameters<typeof Hands>[0]['gesture']; today: number;
-  dayLabel: (day: number) => string; bell?: ReactNode;
+  dayLabel: (day: number) => string;
+  /** A suggestion for an empty week: these days, this tall. */
+  ghost?: { days: readonly number[]; tall: number; foot: number } | null;
 }) {
   const { p, large, easier } = useLook();
   const col = silk.width / 7;
@@ -91,6 +113,7 @@ export function WeekStage({ silk, answers, plan, heights, height, base, detail, 
   );
   return (
     <View style={[S.stage, { height: base + geo.labels }]} pointerEvents="box-none">
+      {ghost ? <Ghost {...ghost} width={silk.width} height={base} /> : null}
       {plan.map((session, day) => session ? (
         <View key={day} pointerEvents="none" style={S.abs} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <OnCrest state={silk} day={day} offset={10}><Marks session={session} answers={answers} height={Math.max(24, heights[day] - 4)} width={col} detail={detail} /></OnCrest>
@@ -98,10 +121,9 @@ export function WeekStage({ silk, answers, plan, heights, height, base, detail, 
         </View>
       ) : (
         <View key={day} pointerEvents="none" style={S.abs} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <OnCrest state={silk} day={day} offset={-28} lifted><RestMark walk={answers.walks[day]} show={showRest} add={adding} /></OnCrest>
+          <OnCrest state={silk} day={day} offset={-28} lifted resting><RestMark walk={answers.walks[day]} show={showRest} add={adding} /></OnCrest>
         </View>
       ))}
-      {bell}
       <View style={[S.labels, { top: base - space.xxs }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {DAY3.map((name, day) => {
           const on = selected === day;

@@ -100,7 +100,7 @@ export const S = StyleSheet.create({
   footer: { paddingHorizontal: 20, paddingTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
   footerStack: { flexDirection: 'column-reverse', alignItems: 'stretch' },
   button: { minHeight: 58, borderRadius: 29, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, flexGrow: 1, flexShrink: 1 },
-  textButton: { minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  textButton: { maxWidth: '100%', minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   small: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   chip: { minHeight: 50, borderRadius: 25, borderWidth: 1.5, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   column: { position: 'absolute', top: 0, alignItems: 'center' },
@@ -111,6 +111,7 @@ export const S = StyleSheet.create({
   labels: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', height: 30 },
   label: { alignItems: 'center', justifyContent: 'center' },
   labelPill: { minWidth: 38, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 14, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
+  off: { opacity: 0.4 },
   tight: { gap: 8 },
   stack: { gap: 10 },
   selfStart: { alignSelf: 'flex-start' },
@@ -118,9 +119,11 @@ export const S = StyleSheet.create({
   silkCloth: { position: 'absolute', left: 0, right: 0, top: -14, bottom: -20, overflow: 'hidden' },
   silkLast: { bottom: -200 },
   mark: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  tuner: { borderRadius: 28, paddingLeft: 18, paddingRight: 10, paddingVertical: 10, gap: 6 },
+  tuner: { borderRadius: 28, paddingLeft: 16, paddingRight: 8, paddingVertical: 8, gap: 2 },
   tunerHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tunerRow: { flexDirection: 'row', justifyContent: 'space-between', maxWidth: 360 },
+  tunerRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  tunerKey: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 4, borderRadius: 20 },
+  tunerDisc: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   hills: { flexDirection: 'row', alignItems: 'flex-start' },
   hill: { alignItems: 'center', gap: 6, paddingBottom: 8 },
   underline: { width: 34, height: 5, borderRadius: 3 },
@@ -177,7 +180,7 @@ export const motion = {
   /** One spring for heights, one for sideways, one for the scene around them. */
   rise: { k: 150, c: 13 }, slide: { k: 190, c: 19 }, scene: { k: 90, c: 17 }, sun: { k: 34, c: 9.5 },
   field: { c2: 1100, k: 14, d: 3.4 },
-  dye: 900, sheet: 420, content: 460, reduced: 160,
+  dye: 900, ghost: 420, sheet: 420, content: 460, reduced: 160,
 } as const;
 
 export const fallbackWidth = 390;

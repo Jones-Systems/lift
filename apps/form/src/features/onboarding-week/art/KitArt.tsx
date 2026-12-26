@@ -26,7 +26,7 @@ type Shape = Readonly<{
   plain?: boolean;
 }>;
 type Colours = Readonly<{
-  tones: ArtTones; main: string; near: string; far: string; accent: string; tool: string; metal: string; metalFar: string; bar: string; light: string;
+  tones: ArtTones; main: string; near: string; far: string; metal: string; metalFar: string; bar: string; light: string;
 }>;
 
 const LIGHT = 0.26;
@@ -149,8 +149,6 @@ function colours(tint: string, clear: boolean): Colours {
     main: wear.top,
     near: wear.topNear,
     far: wear.topFar,
-    accent: wear.shoe,
-    tool: wear.tool,
     metal: tones.hair,
     metalFar: clear ? mixColour(tones.trousers, artPalette.teal, 0.5) : mixColour(tones.trousers, artPalette.teal, 0.55),
     bar: mixColour(tones.hair, artPalette.water, 0.6),

@@ -151,13 +151,19 @@ export function useSilk(scene: Scene, width: number, still: boolean): SilkState 
 
 /* ---------------- the surface, in worklets ---------------- */
 
+/** The shape of one session: a soft hill with a rounded top, wide enough at the shoulders for a row of sets. */
+export function hill(days: number): number {
+  'worklet';
+  return Math.exp(-((Math.abs(days) / 0.49) ** 2.7));
+}
+
 function lift(f: Frame, x: number, col: number): number {
   'worklet';
   let sum = 0;
   for (let i = 0; i < 7; i += 1) {
     if (f.h[i] < 0.5 && f.h[i] > -0.5) continue;
-    const d = Math.abs(x - (i + 0.5) * col - f.dx[i]) / (col * 0.47);
-    if (d < 1.9) sum += f.h[i] * Math.exp(-d * d * d * d);
+    const d = (x - (i + 0.5) * col - f.dx[i]) / col;
+    if (d < 1.1 && d > -1.1) sum += f.h[i] * hill(d);
   }
   return sum;
 }
@@ -259,14 +265,14 @@ export function SilkPicture({ state, height, bands, palette, sky, still, easier 
         <G clipPath={cloth.before ? `url(#${id}soak)` : undefined}>
           {cloth.now.map((fill, k) => <Band key={k} state={state} k={k} fill={fill} floor={height} edge={edge} />)}
         </G>
-        <Band state={state} k={BANDS} fill={palette.page} floor={height + 4} edge={edge} />
+        <Band state={state} k={BANDS} fill={palette.page} floor={height + 4} />
       </Svg>
     </View>
   );
 }
 
 /** Rides on a day: `lifted` sits above the crest and makes room for the sun; otherwise it hangs just below it. */
-export function OnCrest({ state, day, offset, lifted, children, wide = 0 }: { state: SilkState; day: number; offset: number; lifted?: boolean; children: ReactNode; wide?: number }) {
+export function OnCrest({ state, day, offset, lifted, resting, children, wide = 0 }: { state: SilkState; day: number; offset: number; lifted?: boolean; resting?: boolean; children: ReactNode; wide?: number }) {
   const { frame, width } = state;
   const col = width / 7;
   const style = useAnimatedStyle(() => {
@@ -275,7 +281,7 @@ export function OnCrest({ state, day, offset, lifted, children, wide = 0 }: { st
     const near = (f.sunX - x) / 22;
     // The day's number rides on top of the sun while it is passing; a rest mark steps out of its way.
     const room = lifted ? f.sunR * 1.9 * Math.exp(-near * near) : 0;
-    return { transform: [{ translateX: f.dx[day] }, { translateY: crestAt(f, x, 0, width) + offset - room }] };
+    return { opacity: resting ? Math.max(0, 1 - f.h[day] / 22) : 1, transform: [{ translateX: f.dx[day] }, { translateY: crestAt(f, x, 0, width) + offset - room }] };
   });
   return <Reanimated.View pointerEvents="none" style={[S.sessionInk, { left: day * col - wide, width: col + wide * 2 }, style]}>{children}</Reanimated.View>;
 }

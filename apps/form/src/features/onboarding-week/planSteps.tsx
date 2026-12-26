@@ -1,6 +1,6 @@
 // After the questions: the finished week with its reasons, one small taste of movement, a reminder, keeping the
 // week, and a calm goodbye. The first workout is only ever opened by the person, after it has said what is in it.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
 import Reanimated, { useSharedValue, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
@@ -134,21 +134,23 @@ export function FirstStep({ answers, day, reps, onRep }: { answers: Answers; day
     onRep();
     if (!still) progress.value = withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: 1900, easing: Easing.inOut(Easing.quad) }));
   };
-  const size = large ? 150 : Math.min(200, width * 0.5);
+  const size = large ? Math.min(150, width * 0.36) : Math.min(200, width * 0.5);
+  const words = <T role="body" tone="soft">{done ? `You’ve just done the first movement of your week. ${DAYS[day]} feels the same, only longer.` : `Three slow ones, if you fancy it. This isn’t the workout. ${DAYS[day]} only starts when you say so.`}</T>;
   return (
     <>
-      <T role="body" tone="soft">{done ? `You’ve just done the first movement of your week. ${DAYS[day]} feels the same, only longer.` : `Three slow ones, if you fancy it. This isn’t the workout. ${DAYS[day]} only starts when you say so.`}</T>
-      <View style={large ? S.stack : S.taste}>
+      {large ? null : words}
+      <View style={S.taste}>
         <MoveFigure move={move.figure} tool="none" width={size} height={size} tint={tintFor(answers)} progress={still ? undefined : progress} clear={easier} label={`${move.name}, shown from the side`} />
         <Reanimated.View style={[S.fill, bounce]}>
           <Pressable testID="week-rep" accessibilityRole="button" accessibilityLabel={done ? 'Three done' : `I did number ${reps + 1}`} accessibilityState={{ disabled: done }} disabled={done} onPress={go}
             style={({ pressed }) => [S.repButton, { backgroundColor: done ? p.quiet : pressed ? p.quietPressed : easier ? p.quiet : silks.everyday.light, borderColor: easier ? p.ink : 'transparent' }]}>
             <T role="hero" center>{done ? '3' : String(reps + 1)}</T>
-            <T role="noteStrong" center>{done ? 'All done' : 'Tap when you’ve done it'}</T>
+            <T role="noteStrong" center>{done ? 'All done' : large ? 'Tap when done' : 'Tap when you’ve done it'}</T>
           </Pressable>
         </Reanimated.View>
       </View>
       <View accessibilityLiveRegion="polite"><T role={reps ? 'head' : 'body'}>{reps ? APPLAUSE[Math.min(2, reps - 1)] : move.cues.join(' ')}</T></View>
+      {large ? words : null}
       <T role="note" tone="soft">If anything hurts, stop. That’s always the right call.</T>
     </>
   );
@@ -197,8 +199,12 @@ function NudgeMark({ mark, color }: { mark: 'morning' | 'evening' | 'none'; colo
 
 /* ---------------- keeping it, and goodbye ---------------- */
 
-export function SaveStep({ choice, onChoose }: { choice: string | null; onChoose: (what: string) => void }) {
+function Preview({ children }: { children: string }) {
   const { p } = useLook();
+  return <View style={[S.care, { backgroundColor: p.care }]} accessibilityLiveRegion="polite"><T role="note" tone="careInk">{children}</T></View>;
+}
+
+export function SaveStep({ choice, onChoose }: { choice: string | null; onChoose: (what: string) => void }) {
   return (
     <>
       <T role="body" tone="soft">An account keeps your week and your history if you change phones. Until you make one, your answers stay on this phone.</T>
@@ -206,12 +212,12 @@ export function SaveStep({ choice, onChoose }: { choice: string | null; onChoose
         <View style={S.row}><Button label="Continue with Apple" testID="week-apple" onPress={() => onChoose('Sign in with Apple would open here.')} /></View>
         <View style={S.stack}><QuietButton filled label="Use my email" icon="mail" testID="week-email" onPress={() => onChoose('Email sign-up would open here.')} /></View>
       </View>
-      {choice ? <View style={[S.care, { backgroundColor: p.care }]} accessibilityLiveRegion="polite"><T role="note" tone="careInk">{`${choice} This is a preview, so nothing is created or sent.`}</T></View> : null}
+      {choice ? <Preview>{`${choice} This is a preview, so nothing is created or sent.`}</Preview> : null}
     </>
   );
 }
 
-export function DoneStep({ answers, day, when, onOpen, onRestart }: { answers: Answers; day: number; when: string; onOpen: () => void; onRestart: () => void }) {
+export function DoneStep({ answers, day, when, left, onOpen, onRestart }: { answers: Answers; day: number; when: string; left: boolean; onOpen: () => void; onRestart: () => void }) {
   return (
     <>
       <T role="body" tone="soft">{`Your first session is ${when}. ${answers.nudge === 'morning' ? 'We’ll nudge you at 7:30 that morning.' : answers.nudge === 'evening' ? 'We’ll nudge you at 5:30 that evening.' : 'It’ll be waiting on Today.'} Nothing starts until you press start.`}</T>
@@ -219,13 +225,14 @@ export function DoneStep({ answers, day, when, onOpen, onRestart }: { answers: A
         <QuietButton filled label={`What’s in ${DAYS[day]}?`} icon="list" testID="week-open-first" onPress={onOpen} />
         <QuietButton label="Start over" icon="rotate-ccw" testID="week-restart" onPress={onRestart} />
       </View>
+      {left ? <Preview>Today would open here, with your week at the top. This is a preview, so it stops at the door.</Preview> : null}
     </>
   );
 }
 
 /** Names the workout and lists what is in it before anything can start. */
 export function FirstWorkoutSheet({ session, answers, onClose, colours, when }: { session: PlannedSession; answers: Answers; onClose: () => void; colours: readonly string[]; when: string }) {
-  const { p, easier, large } = useLook();
+  const { easier, large } = useLook();
   const [said, setSaid] = useState(false);
   return (
     <SilkSheet title={`${DAYS[session.day]}: ${session.name.toLowerCase()}`} onClose={onClose} colours={colours} testID="week-first-sheet"
@@ -239,7 +246,7 @@ export function FirstWorkoutSheet({ session, answers, onClose, colours, when }: 
           </View>
         ))}
       </View>
-      {said ? <View style={[S.care, { backgroundColor: p.care }]} accessibilityLiveRegion="polite"><T role="note" tone="careInk">Your workout would open here, on its first page. This is a preview, so nothing has started.</T></View> : null}
+      {said ? <Preview>Your workout would open here, on its first page. This is a preview, so nothing has started.</Preview> : null}
     </SilkSheet>
   );
 }
@@ -273,8 +280,4 @@ export function UrgentSheet({ onClose, colours }: { onClose: () => void; colours
       <T role="note" tone="soft">Form can’t assess symptoms. If you’re unsure, contact a clinician.</T>
     </SilkSheet>
   );
-}
-
-export function useOnce(run: () => void, when: boolean) {
-  useEffect(() => { if (when) run(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [when]);
 }

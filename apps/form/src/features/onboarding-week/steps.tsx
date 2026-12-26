@@ -4,15 +4,15 @@ import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
 import Reanimated, { useAnimatedProps, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
-import { Icon } from '../shared/icons';
+import { Icon, type IconName } from '../shared/icons';
 import { KitArt, PlaceArt } from './art/KitArt';
 import {
-  AGES, AREAS, areasPhrase, CHECKS, DAY3, DAYS, gentleChanges, GOALS, KIT, MINUTES, moveDay, nextMinutes, PLACES, placeKit, setDay, STARTS,
+  AGES, AREAS, areasPhrase, CHECKS, DAY3, DAYS, gentleChanges, GOALS, KIT, MINUTES, moveDay, daysPhrase, nextMinutes, PLACES, placeKit, setDay, STARTS, SUGGESTED,
   toggle, toggleGoal, toggleKit, trainingDays, WARM_UP_RANGE, warmUpFor, weeklyMinutes, weekWord, type Answers, type Minutes,
 } from './model';
 import type { NoteId } from './copy';
 import { NOTES } from './copy';
-import { Chip, Heading, Land, QuietButton, RoundButton, T, useBounce, useLook } from './parts';
+import { Chip, Heading, iconBy, Land, QuietButton, RoundButton, T, useBounce, useLook } from './parts';
 import { clear, clearScale, S, silks, space, standard, type, type Palette } from './weektokens';
 
 export type StepProps = {
@@ -106,19 +106,22 @@ export function WeekStep({ answers, update, touched, onTouch, usual, onUsual, ki
               );
             })}
           </View>
+          {days.length ? null : <View style={S.selfStart}><QuietButton filled icon="calendar" label={`Try ${daysPhrase(SUGGESTED)}`} testID="week-suggest"
+            onPress={() => { update({ sessions: DAYS.map((_, i) => (SUGGESTED.includes(i) ? usual : 0)) }); SUGGESTED.forEach((d, i) => setTimeout(() => kick(d), i * 110)); }} /></View>}
         </View>
       ) : (
         <View style={[S.tuner, { backgroundColor: p.quiet }]} testID="week-tuner">
           <View style={S.tunerHead}>
             <T role="strong" style={S.fill}>{minutes ? `${DAYS[day]}, ${minutes} minutes` : `${DAYS[day]}, ${answers.walks[day] ? 'an easy walk' : 'rest'}`}</T>
-            <QuietButton label="Done" testID="week-tuner-done" onPress={() => onTouch(null)} />
+            {minutes ? <QuietButton label="Rest instead" testID="week-remove" onPress={() => { update({ sessions: setDay(answers.sessions, day, 0) }); kick(day); }} />
+              : <QuietButton label="Add a session" testID="week-add" onPress={() => { update({ sessions: setDay(answers.sessions, day, usual) }); kick(day); }} />}
           </View>
           {minutes ? (
             <View style={S.tunerRow}>
-              <RoundButton quiet icon="arrow-left" label={`Move to ${DAYS[Math.max(0, day - 1)]}`} disabled={day === 0} onPress={() => move(-1)} testID="week-earlier" />
-              <RoundButton quiet icon="minus" label="Shorter" onPress={() => { update({ sessions: setDay(answers.sessions, day, nextMinutes(minutes, -1)) }); kick(day); }} testID="week-shorter" />
-              <RoundButton quiet icon="plus" label="Longer" disabled={minutes === 45} onPress={() => { update({ sessions: setDay(answers.sessions, day, nextMinutes(minutes, 1)) }); kick(day); }} testID="week-longer" />
-              <RoundButton quiet icon="arrow-right" label={`Move to ${DAYS[Math.min(6, day + 1)]}`} disabled={day === 6} onPress={() => move(1)} testID="week-later" />
+              <TunerKey icon="arrow-left" word="Earlier" label={`Move to ${DAYS[Math.max(0, day - 1)]}`} disabled={day === 0} onPress={() => move(-1)} testID="week-earlier" />
+              <TunerKey icon="minus" word="Shorter" label="Shorter" disabled={minutes === 20} onPress={() => { update({ sessions: setDay(answers.sessions, day, nextMinutes(minutes, -1)) }); kick(day); }} testID="week-shorter" />
+              <TunerKey icon="plus" word="Longer" label="Longer" disabled={minutes === 45} onPress={() => { update({ sessions: setDay(answers.sessions, day, nextMinutes(minutes, 1)) }); kick(day); }} testID="week-longer" />
+              <TunerKey icon="arrow-right" word="Later" label={`Move to ${DAYS[Math.min(6, day + 1)]}`} disabled={day === 6} onPress={() => move(1)} testID="week-later" />
             </View>
           ) : (
             <View style={S.wrap} accessibilityRole="radiogroup">
@@ -129,6 +132,15 @@ export function WeekStep({ answers, update, touched, onTouch, usual, onUsual, ki
         </View>
       )}
     </>
+  );
+}
+
+function TunerKey({ icon, word, label, onPress, testID, disabled }: { icon: IconName; word: string; label: string; onPress: () => void; testID: string; disabled?: boolean }) {
+  const { p, scale } = useLook();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={[S.tunerKey, disabled && S.off]}>
+      {({ pressed }) => <><View style={[S.tunerDisc, { backgroundColor: pressed ? p.quietPressed : p.pick }]}><Icon name={icon} size={22 * iconBy(scale)} color={p.action} /></View><T role="note" center>{word}</T></>}
+    </Pressable>
   );
 }
 

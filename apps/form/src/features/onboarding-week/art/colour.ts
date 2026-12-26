@@ -32,7 +32,7 @@ const ALIKE = 78;
 const differentFrom = (tint: string, choices: readonly string[]): string => choices.find((colour) => apart(colour, tint) > ALIKE) ?? choices[0];
 
 export type Wardrobe = Readonly<{
-  top: string; topNear: string; topFar: string; shoe: string; shoeFar: string; tool: string; toolFar: string; pale: string; deep: string;
+  top: string; topNear: string; topFar: string; shoe: string; shoeFar: string; tool: string; toolFar: string;
 }>;
 
 /** Everything that depends on the tint. Shoes and tools step aside when the top would match them. */
@@ -48,7 +48,5 @@ export function wardrobe(tint: string, clear: boolean): Wardrobe {
     shoeFar: shade(shoe, clear ? 0.62 : 0.8),
     tool: clear ? mixColour(tool, artPalette.white, 0.25) : tool,
     toolFar: shade(tool, clear ? 0.55 : 0.72),
-    pale: mixColour(top, artPalette.white, 0.6),
-    deep: shade(top, 0.62),
   };
 }

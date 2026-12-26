@@ -73,38 +73,37 @@ const always = (hand: XY, count: number): XY[] => Array.from({ length: count }, 
 /** Ordinary walking, sampled: one foot is on the floor at every moment and moves back with it. */
 const WALK_TRAVEL = 84;
 function walk(): Key[] {
-  const steps = 16;
-  const keys: Key[] = [];
+  const samples = 32;
+  const stand = 20 / samples;
+  const landing = 2 / samples;
+  const rising = 12 / samples;
+  const front = 135;
+  const back = front - WALK_TRAVEL * stand;
   const foot = (phase: number, floor: number): Foot => {
     const p = phase - Math.floor(phase);
-    const stand = 0.6;
-    const front = 136;
-    if (p < stand) {
-      const rise = p < 0.08 ? -16 * (1 - p / 0.08) : p > 0.4 ? 34 * ((p - 0.4) / 0.2) : 0;
-      return p < 0.08
-        ? [front - WALK_TRAVEL * p, floor - 1.6 * (1 - p / 0.08), rise]
-        : [front - WALK_TRAVEL * p, floor, rise];
+    if (p < landing) return [front - WALK_TRAVEL * p, floor - 1.4 * (1 - p / landing), -14 * (1 - p / landing)];
+    if (p <= stand) {
+      const lift = Math.max(0, (p - rising) / (stand - rising));
+      return [front - WALK_TRAVEL * p, floor, 38 * lift * lift];
     }
     const q = (p - stand) / (1 - stand);
     const e = q * q * (3 - 2 * q);
-    const back = front - WALK_TRAVEL * stand;
-    return [back + (front - back) * e, floor - 1.6 * q - 15 * Math.sin(Math.PI * q), 34 + (-16 - 34) * e, 'free'];
+    return [back + (front - back) * e, floor - 1.4 * q - 13 * Math.sin(Math.PI * q), 38 - 52 * e, 'free'];
   };
-  for (let i = 0; i < steps; i += 1) {
-    const at = i / steps;
+  return Array.from({ length: samples }, (_, i): Key => {
+    const at = i / samples;
     const sway = Math.cos(at * 2 * Math.PI);
-    keys.push({
+    return {
       at,
-      root: [110, 134.6 + 1.7 * Math.cos(at * 4 * Math.PI)],
+      root: [109, 135 + 1.5 * Math.cos(at * 4 * Math.PI)],
       lean: 3,
       head: 1,
       near: foot(at, FLOOR),
       far: foot(at + 0.5, FAR_FLOOR),
       hand: [3 - 4 * sway, 58.4],
       farHand: [5 + 4 * sway, 57.6],
-    });
-  }
-  return keys;
+    };
+  });
 }
 
 const STAND_NEAR: Foot = [133, FLOOR];
@@ -160,7 +159,7 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
     },
   },
   'floor-press': {
-    ms: 3400, still: 0.46, frame: [26, 132, 190, 104], scene: 'mat', lying: true, space: 'shoulder', usual: 'dumbbell', bandFrom: [86, 214],
+    ms: 3400, still: 0.46, frame: [23, 132, 194, 107], scene: 'mat', lying: true, space: 'shoulder', usual: 'dumbbell', bandFrom: [86, 214],
     keys: [
       { at: 0, root: [80, 212], lean: -90, head: -86, near: [193, 227], far: [186, 224], hand: [27, -22], farHand: [31, -24] },
       { at: 0.08, root: [80, 212], lean: -90, head: -86, near: [193, 227], far: [186, 224], hand: [27, -22], farHand: [31, -24] },
@@ -177,11 +176,11 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
   'counter-push': {
     ms: 3400, still: 0.46, frame: [28, 46, 204, 190], scene: 'counter', space: 'world', usual: 'none',
     keys: [
-      { at: 0, ...plank(PUSH_BALL, 34, 33), head: 30, near: [60, FLOOR, 34], far: [61, FAR_FLOOR, 34], hand: [178, 125], farHand: [180, 123] },
-      { at: 0.06, ...plank(PUSH_BALL, 34, 33), head: 30, near: [60, FLOOR, 34], far: [61, FAR_FLOOR, 34], hand: [178, 125], farHand: [180, 123] },
+      { at: 0, ...plank(PUSH_BALL, 34, 34.6), head: 30, near: [60, FLOOR, 34], far: [61, FAR_FLOOR, 34], hand: [178, 125], farHand: [180, 123] },
+      { at: 0.06, ...plank(PUSH_BALL, 34, 34.6), head: 30, near: [60, FLOOR, 34], far: [61, FAR_FLOOR, 34], hand: [178, 125], farHand: [180, 123] },
       { at: 0.44, ...plank(PUSH_BALL, 38, 45), head: 38, near: [60, FLOOR, 38], far: [61, FAR_FLOOR, 38], hand: [178, 125], farHand: [180, 123] },
       { at: 0.53, ...plank(PUSH_BALL, 38, 45), head: 38, near: [60, FLOOR, 38], far: [61, FAR_FLOOR, 38], hand: [178, 125], farHand: [180, 123] },
-      { at: 0.92, ...plank(PUSH_BALL, 34, 33), head: 30, near: [60, FLOOR, 34], far: [61, FAR_FLOOR, 34], hand: [178, 125], farHand: [180, 123] },
+      { at: 0.92, ...plank(PUSH_BALL, 34, 34.6), head: 30, near: [60, FLOOR, 34], far: [61, FAR_FLOOR, 34], hand: [178, 125], farHand: [180, 123] },
     ],
   },
   row: {
@@ -226,7 +225,7 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
     },
   },
   bridge: {
-    ms: 3400, still: 0.46, frame: [26, 140, 190, 96], scene: 'mat', lying: true, space: 'world', usual: 'none',
+    ms: 3400, still: 0.46, frame: [23, 140, 194, 99], scene: 'mat', lying: true, space: 'world', usual: 'none',
     keys: [
       { at: 0, root: [80, 212], lean: -90, head: -88, near: [186, 227], far: [179, 224], hand: [145, 222], farHand: [146, 220] },
       { at: 0.06, root: [80, 212], lean: -90, head: -88, near: [186, 227], far: [179, 224], hand: [145, 222], farHand: [146, 220] },
@@ -234,15 +233,15 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
       { at: 0.56, root: [80, 212], lean: -115, head: -86, near: [186, 227], far: [179, 224], hand: [145, 222], farHand: [146, 220] },
       { at: 0.94, root: [80, 212], lean: -90, head: -88, near: [186, 227], far: [179, 224], hand: [145, 222], farHand: [146, 220] },
     ],
-    holds: { dumbbell: { hand: always([-40, 19], 5), space: 'chest', grip: GRIP.hipDumbbell } },
+    holds: { dumbbell: { hand: always([21, -36], 5), space: 'chest', grip: GRIP.hipDumbbell } },
   },
   'step-up': {
     ms: 3800, still: 0.26, frame: [64, 1, 148, 235], scene: 'step', space: 'shoulder', usual: 'none',
     keys: [
       { at: 0, root: [103, 135], lean: 8, head: 2, near: [158, 201], far: [112, FAR_FLOOR], hand: [30, 40], farHand: [-10, 54] },
       { at: 0.05, root: [103, 135], lean: 8, head: 2, near: [158, 201], far: [112, FAR_FLOOR], hand: [30, 40], farHand: [-10, 54] },
-      { at: 0.24, root: [126, 123], lean: 17, head: 4, near: [158, 201], far: [112, FAR_FLOOR, 52], hand: [-6, 55], farHand: [38, 30] },
-      { at: 0.35, root: [136, 109], lean: 8, head: 2, near: [158, 201], far: [134, 193, 34, 'free'], hand: [-6, 56], farHand: [32, 38] },
+      { at: 0.22, root: [123, 126.5], lean: 17, head: 4, near: [158, 201], far: [112, FAR_FLOOR, 52], hand: [-6, 55], farHand: [38, 30] },
+      { at: 0.35, root: [134, 112], lean: 10, head: 2, near: [158, 201], far: [132, 193, 38, 'free'], hand: [-6, 56], farHand: [32, 38] },
       { at: 0.46, root: [139, 104], lean: 1, head: 0, near: [158, 201], far: [151, 198], hand: [6, 58], farHand: [10, 57] },
       { at: 0.56, root: [139, 104], lean: 1, head: 0, near: [158, 201], far: [151, 198], hand: [6, 58], farHand: [10, 57] },
       { at: 0.7, root: [130, 115], lean: 10, head: 3, near: [158, 201], far: [128, 196, 30, 'free'], hand: [16, 53], farHand: [6, 56] },
@@ -270,7 +269,7 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
     holds: { none: { grip: GRIP.kettlebell }, dumbbell: { grip: GRIP.dumbbells }, kettlebell: { grip: GRIP.kettlebell }, band: { grip: GRIP.kettlebell } },
   },
   'dead-bug': {
-    ms: 4800, still: 0.24, frame: [20, 132, 228, 104], scene: 'mat', lying: true, space: 'shoulder', usual: 'none',
+    ms: 4800, still: 0.24, frame: [17, 132, 234, 107], scene: 'mat', lying: true, space: 'shoulder', usual: 'none',
     keys: [
       { at: 0, root: [86, 212], lean: -90, head: -84, near: inAir(183, 166, -84), far: inAir(179, 163, -84), hand: [2, -59], farHand: [7, -58] },
       { at: 0.04, root: [86, 212], lean: -90, head: -84, near: inAir(183, 166, -84), far: inAir(179, 163, -84), hand: [2, -59], farHand: [7, -58] },
@@ -285,16 +284,16 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
   },
   // Tall reach: arms sweep forward and up, the body grows long, then everything floats down again.
   'warm-up': {
-    ms: 3800, still: 0.5, frame: [54, 8, 134, 228], space: 'shoulder', usual: 'none',
+    ms: 4200, still: 0.56, frame: [54, 8, 134, 228], space: 'shoulder', usual: 'none',
     keys: [
       { at: 0, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [6, 58], farHand: [11, 57] },
       { at: 0.05, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [6, 58], farHand: [11, 57] },
       { at: 0.17, root: [111, 137], lean: 7, curl: 1, head: 5, near: STAND_NEAR, far: STAND_FAR, hand: [24, 51], farHand: [30, 49] },
-      { at: 0.29, root: [114, 132], lean: 2, head: -2, near: STAND_NEAR, far: STAND_FAR, hand: [55, 2], farHand: [57, -4] },
-      { at: 0.45, root: [117.5, 130.6], lean: -3, curl: -2, head: -13, near: STAND_NEAR, far: STAND_FAR, hand: [-9, -58.4], farHand: [16, -57] },
-      { at: 0.56, root: [117.5, 130.6], lean: -3, curl: -2, head: -13, near: STAND_NEAR, far: STAND_FAR, hand: [-9, -58.4], farHand: [16, -57] },
-      { at: 0.74, root: [115.5, 131], lean: 0, head: -3, near: STAND_NEAR, far: STAND_FAR, hand: [54, 6], farHand: [57, 0] },
-      { at: 0.94, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [6, 58], farHand: [11, 57] },
+      { at: 0.33, root: [114, 132], lean: 2, head: -2, near: STAND_NEAR, far: STAND_FAR, hand: [55, 2], farHand: [57, -4] },
+      { at: 0.51, root: [117.5, 130.6], lean: -3, curl: -2, head: -13, near: STAND_NEAR, far: STAND_FAR, hand: [-9, -58.4], farHand: [16, -57] },
+      { at: 0.63, root: [117.5, 130.6], lean: -3, curl: -2, head: -13, near: STAND_NEAR, far: STAND_FAR, hand: [-9, -58.4], farHand: [16, -57] },
+      { at: 0.79, root: [115.5, 131], lean: 0, head: -3, near: STAND_NEAR, far: STAND_FAR, hand: [54, 6], farHand: [57, 0] },
+      { at: 0.96, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [6, 58], farHand: [11, 57] },
     ],
   },
 };

@@ -54,33 +54,33 @@ export function useBounce(on: unknown) {
 }
 
 export function Button({ label, onPress, icon, testID, waiting, hint }: { label: string; onPress: () => void; icon?: IconName; testID: string; waiting?: boolean; hint?: string }) {
-  const { p, easier } = useLook();
+  const { p, easier, scale } = useLook();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!waiting }} disabled={waiting} onPress={onPress}
       style={({ pressed }) => [S.button, { backgroundColor: waiting ? p.quiet : pressed ? p.actionPressed : p.action }, easier && waiting && { borderWidth: space.xxs, borderColor: p.edge }]}>
       <T role="button" tone={waiting ? 'soft' : 'onAction'} center style={{ flexShrink: 1 }}>{label}</T>
-      {icon && !waiting ? <Icon name={icon} size={20} color={p.onAction} /> : null}
+      {icon && !waiting ? <Icon name={icon} size={20 * iconBy(scale)} color={p.onAction} /> : null}
     </Pressable>
   );
 }
 
 export function QuietButton({ label, onPress, testID, icon, hint, filled }: { label: string; onPress: () => void; testID: string; icon?: IconName; hint?: string; filled?: boolean }) {
-  const { p } = useLook();
+  const { p, scale } = useLook();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress}
       style={({ pressed }) => [S.textButton, S.row, { gap: space.s }, (filled || pressed) && { backgroundColor: pressed ? p.quietPressed : p.quiet }]}>
-      {icon ? <Icon name={icon} size={19} color={p.action} /> : null}
+      {icon ? <Icon name={icon} size={19 * iconBy(scale)} color={p.action} /> : null}
       <T role="strong" tone="action" center style={{ flexShrink: 1 }}>{label}</T>
     </Pressable>
   );
 }
 
 export function RoundButton({ icon, label, onPress, testID, disabled, quiet }: { icon: IconName; label: string; onPress: () => void; testID: string; disabled?: boolean; quiet?: boolean }) {
-  const { p } = useLook();
+  const { p, scale } = useLook();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [S.round, !quiet && { backgroundColor: pressed ? p.quietPressed : p.quiet }, disabled && { opacity: 1 / 3 }]}>
-      <Icon name={icon} size={22} color={p.action} />
+      style={({ pressed }) => [S.round, !quiet && { backgroundColor: pressed ? p.quietPressed : p.quiet }, disabled && S.off]}>
+      <Icon name={icon} size={22 * iconBy(scale)} color={p.action} />
     </Pressable>
   );
 }
@@ -123,6 +123,9 @@ export function Chip({ label, on, onPress, testID, role = 'checkbox' }: { label:
 }
 
 const APath = Reanimated.createAnimatedComponent(Path);
+
+/** Icons grow with the words beside them, a little less. */
+export const iconBy = (scale: number) => Math.min(1.5, Math.max(1, scale));
 
 function edgePath(width: number, top: number, sway: number, phase: number, floor: number): string {
   'worklet';

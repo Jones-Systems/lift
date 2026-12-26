@@ -410,7 +410,9 @@ export function drawBody(pose: readonly number[], rules: Rules, phase: number): 
     // Hangs down below a low hand, and rests back along the arm above a raised one.
     const up = Math.max(0, Math.min(1, (j[5] - nY + 12) / 30));
     const down = Math.PI / 2;
-    const rest = Math.atan2(nY - j[15], nX - j[14]) + Math.PI * (rules.root === 1 ? 0.86 : -0.86);
+    let rest = Math.atan2(nY - j[15], nX - j[14]) + Math.PI * (rules.root === 1 ? 0.86 : -0.86);
+    if (rest < down - Math.PI) rest += Math.PI * 2;
+    if (rest > down + Math.PI) rest -= Math.PI * 2;
     const a = down + (rest - down) * up;
     near = kettlebell(nX, nY, Math.cos(a), Math.sin(a));
     if (grip === 2) far = kettlebell(wX, wY, Math.cos(a), Math.sin(a));

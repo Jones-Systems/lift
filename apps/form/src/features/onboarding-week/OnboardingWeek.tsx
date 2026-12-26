@@ -10,7 +10,7 @@ import { usePreviewTextScale } from '../shared/previewEnvironment';
 import { useReduceMotion } from '../shared/motionProvider';
 import { NOTES, SCREEN_NAMES, type NoteId } from './copy';
 import {
-  DAYS, EMPTY, firstSession, nextStep, planFor, QUESTIONS, questionNumber, readiness, sampleFor, setDay, moveDay, STEPS, trainingDays, weekdayOf,
+  DAYS, EMPTY, firstSession, nextStep, planFor, QUESTIONS, questionNumber, readiness, sampleFor, setDay, moveDay, STEPS, SUGGESTED, trainingDays, weekdayOf,
   type Answers, type Minutes, type StepId,
 } from './model';
 import { Button, Heading, HelpDot, LookProvider, QuietButton, RoundButton, T, useLook, type Look } from './parts';
@@ -18,7 +18,7 @@ import { DoneStep, FirstStep, FirstWorkoutSheet, MoveSheet, NoteSheet, NudgeStep
 import { SilkPicture, useSilk, useWeekHands, type Scene } from './Silk';
 import { CheckStep, GentleStep, GoalSilks, LookStep, PauseStep, PlaceStep, StartStep, WeekStep, YouStep, type StepProps } from './steps';
 import { WeekStage } from './WeekStage';
-import { bandsFor, clear, clearScale, geo, S, shortHeight, silks, eveningSky, space, standard, welcomeSilk } from './weektokens';
+import { bandsFor, clear, clearScale, geo, S, scaleCap, shortHeight, shortTitle, silks, eveningSky, space, standard, type, welcomeSilk } from './weektokens';
 import { usePlay, Hands } from './Silk';
 
 const TITLES: Partial<Record<StepId, { title: string; note?: NoteId }>> = {
@@ -43,7 +43,7 @@ const SHARE: Record<StepId, number> = {
   plan: 0.42, first: 0.36, nudge: 0.5, save: 0.46, done: 0.6,
 };
 const NEEDS: Record<StepId, number> = {
-  welcome: 118, goals: 452, week: 214, start: 330, place: 372, gentle: 300, 'gentle-check': 350, 'gentle-pause': 380, you: 300, look: 270,
+  welcome: 148, goals: 452, week: 236, start: 330, place: 372, gentle: 300, 'gentle-check': 350, 'gentle-pause': 380, you: 300, look: 270,
   plan: 330, first: 360, nudge: 250, save: 320, done: 200,
 };
 
@@ -91,6 +91,7 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
   const [reps, setReps] = useState(0);
   const [account, setAccount] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [left, setLeft] = useState(false);
   const [played, setPlayed] = useState(false);
   const step = trail[trail.length - 1];
   const scroller = useRef<ScrollView | null>(null);
@@ -110,14 +111,17 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
   const base = Math.round(large ? Math.max(top + 104, height * (step === 'welcome' ? 0.62 : 0.26)) : Math.max(top + (step === 'goals' || (step === 'week' && !days.length) ? 84 : short ? 122 : 112), Math.min(height * share, height - NEEDS[step] - geo.labels - geo.footer - insets.bottom)));
   const rest = step === 'welcome' ? Math.min(geo.rest.welcome, height * 0.18) : wide ? geo.rest.hero : geo.rest.compact;
   const titleInSky = !large && (step === 'week' || (wide && !short));
-  const skyRoom = titleInSky ? (short ? 64 : 88) : 34;
+  const skyRoom = titleInSky ? (short ? 64 : 88) : 42;
   const most = Math.max(44, Math.min(212, base - rest - top - skyRoom - 16));
   const heightFor = useCallback((minutes: number) => (minutes === 0 ? 0 : minutes === 20 ? most * 0.6 : minutes === 30 ? most * 0.76 : most), [most]);
   const heights = useMemo(() => (step === 'welcome' ? [0, 0, 0, 0, 0, 0, 0] : answers.sessions.map(heightFor)), [answers.sessions, heightFor, step]);
   const col = width / 7;
   const number = questionNumber(step);
   const sunDay = number ? number - 1 : step === 'plan' ? showing ?? firstDay : firstDay;
-  const scene: Scene = { base, rest, heights, sunX: step === 'welcome' ? width * 0.7 : (sunDay + 0.5) * col, sunR: step === 'welcome' ? Math.min(geo.sun.welcome, height * 0.095) : geo.sun.small, swell: step === 'welcome' ? 11 : 0 };
+  // The first sun fills the sky the headline leaves free, whatever the lettering or text size.
+  const headline = type.hero.lineHeight * Math.min(look.scale, scaleCap.hero ?? 1) * (short ? shortTitle : 1) * 3;
+  const welcomeSun = Math.max(30, Math.min(geo.sun.welcome, height * 0.095, (base - rest - top - headline - space.m) / 1.3));
+  const scene: Scene = { base, rest, heights, sunX: step === 'welcome' ? width * 0.7 : (sunDay + 0.5) * col, sunR: step === 'welcome' ? welcomeSun : geo.sun.small, swell: step === 'welcome' ? 11 : 0 };
   const silk = useSilk(scene, width, still);
   const kick = useCallback((day: number) => silk.kick((day + 0.5) * col), [col, silk]);
 
@@ -151,15 +155,16 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
   const play = usePlay(silk, step === 'welcome', useCallback(() => setPlayed(true), []));
   const onDay = step === 'week' ? (day: number) => {
     if (hands.busy.current) return;
-    const on = answers.sessions[day] > 0;
-    update({ sessions: setDay(answers.sessions, day, on ? 0 : usual) });
+    // The first tap picks a day up; a second tap on the same session lets it lie flat again.
+    const has = answers.sessions[day] > 0;
+    if (!has || touched === day) update({ sessions: setDay(answers.sessions, day, has ? 0 : usual) });
     setTouched(day);
     kick(day);
   } : step === 'plan' ? (day: number) => { if (answers.sessions[day] && !hands.busy.current) { setSelected(day); kick(day); } } : undefined;
   const dayLabel = (day: number) => `${DAYS[day]}${day === today ? ', today' : ''}: ${answers.sessions[day] ? `${answers.sessions[day]} minute session` : answers.walks[day] ? 'easy walk' : 'rest'}`;
 
   const ready = readiness(step, answers);
-  const bands = easier ? bandsFor(answers.goals, true) : step === 'welcome' && !answers.goals.length ? welcomeSilk : bandsFor(answers.goals, false);
+  const bands = easier ? step === 'welcome' && !answers.goals.length ? welcomeSilk : bandsFor(answers.goals, true) : step === 'welcome' && !answers.goals.length ? welcomeSilk : bandsFor(answers.goals, false);
   const sky = easier ? [p.skyTop, p.skyMid, p.skyLow] : answers.nudge === 'evening' && STEPS.indexOf(step) >= STEPS.indexOf('nudge') ? eveningSky : [p.skyTop, p.skyMid, p.skyLow];
   const asked = STEPS.indexOf(step);
   const detail = answers.kit.length ? 'kit' as const : answers.start ? 'sets' as const : 'plain' as const;
@@ -194,14 +199,14 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
         <Hands gesture={play} style={[S.play, { top, height: base - top + geo.labels }]}><View style={S.fill} /></Hands>
       ) : null}
       {step === 'welcome' ? (
-        <View style={[S.sky, { top: top + (large ? 0 : Math.max(2, height * 0.02)) }]} pointerEvents="none">
+        <View style={[S.sky, { top: top + (large ? space.m : Math.max(2, height * 0.02)) }]} pointerEvents="none">
           <T role="hero" accessibilityRole="header">{large ? 'Your week takes shape here.' : 'Your week\ntakes shape\nhere.'}</T>
         </View>
       ) : null}
       {titleInSky ? <View style={[S.sky, { top: top + space.xs }]}>{heading}</View> : null}
 
       <WeekStage silk={silk} answers={answers} plan={step === 'welcome' ? NO_PLAN : plan} heights={heights} height={height} base={base} detail={detail} showRest={asked >= 2 && days.length > 0} adding={step === 'week' && days.length === 0} showNumbers={step !== 'welcome'}
-        selected={step === 'week' ? touched : showing ?? (step === 'done' ? firstDay : null)} onDay={onDay} dayRole={step === 'week' ? 'checkbox' : 'button'} hands={onDay ? hands.pan : undefined} today={today} dayLabel={dayLabel} />
+        selected={step === 'week' ? touched : showing ?? (step === 'done' ? firstDay : null)} onDay={onDay} dayRole="button" ghost={step === 'week' && !days.length ? { days: SUGGESTED, tall: heightFor(usual), foot: rest } : null} hands={onDay ? hands.pan : undefined} today={today} dayLabel={dayLabel} />
 
       <View style={[S.lower, { top: lowerTop }]} pointerEvents="box-none">
         {step === 'goals' ? (
@@ -231,14 +236,14 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
             {step === 'first' ? <FirstStep answers={answers} day={firstDay} reps={reps} onRep={() => { setReps(reps + 1); if (reps === 2) silk.wave(); else kick(firstDay); }} /> : null}
             {step === 'nudge' ? <NudgeStep answers={answers} onPick={(nudge) => update({ nudge })} /> : null}
             {step === 'save' ? <SaveStep choice={account} onChoose={setAccount} /> : null}
-            {step === 'done' ? <DoneStep answers={answers} day={firstDay} when={when} onOpen={() => setSheet({ kind: 'first' })} onRestart={() => { setAnswers(() => EMPTY); setTrail(['welcome']); setReps(0); setAccount(null); setPlayed(false); setSelected(null); }} /> : null}
+            {step === 'done' ? <DoneStep left={left} answers={answers} day={firstDay} when={when} onOpen={() => setSheet({ kind: 'first' })} onRestart={() => { setAnswers(() => EMPTY); setTrail(['welcome']); setReps(0); setAccount(null); setPlayed(false); setSelected(null); }} /> : null}
           </ScrollView>
         )}
         <View style={[S.footer, large && S.footerStack, { paddingBottom: insets.bottom + space.l }, { backgroundColor: floor }]}>
           <Fade colour={floor} />
           {skippable ? <QuietButton label={step === 'you' ? 'Rather not say' : step === 'first' ? 'Not now' : 'Skip'} testID="week-skip" onPress={skip} /> : null}
           {step === 'save' ? <QuietButton label="Not now, keep it on this phone" testID="week-later" onPress={() => go('done')} />
-            : step === 'done' ? <Button label="Go to Today" icon="arrow-right" testID="week-today" onPress={() => silk.wave()} />
+            : step === 'done' ? <Button label="Go to Today" icon="arrow-right" testID="week-today" onPress={() => { setLeft(true); silk.wave(); }} />
               : <Button testID="week-next" waiting={!ready.ready} onPress={forward} icon="arrow-right"
                 label={!ready.ready ? ready.ask! : step === 'welcome' ? 'Let’s shape it' : editing ? 'Back to my week' : step === 'plan' ? 'I like it' : step === 'look' ? 'See my week' : 'Continue'} />}
         </View>
