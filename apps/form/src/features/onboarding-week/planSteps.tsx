@@ -1,15 +1,15 @@
 // After the questions: the finished week with its reasons, one small taste of movement, a reminder, keeping the
 // week, and a calm goodbye. The first workout is only ever opened by the person, after it has said what is in it.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
-import Reanimated, { useSharedValue, withSequence, withTiming, Easing } from 'react-native-reanimated';
+import Reanimated from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../shared/icons';
 import { MoveFigure } from './art/MoveFigure';
 import type { Note } from './copy';
 import { RED_FLAGS } from './copy';
 import {
-  areasPhrase, DAYS, NUDGES, reasonsFor, repsWord, restFor, tasteFor, warmUpFor, type Answers, type Move, type PlannedMove, type PlannedSession, type StepId,
+  areasPhrase, DAYS, daysWith, list, minuteWords, NUDGES, reasonsFor, repsWord, restFor, tasteFor, warmUpFor, type Answers, type Move, type PlannedMove, type PlannedSession, type StepId,
 } from './model';
 import { Button, Land, QuietButton, SilkSheet, T, useBounce, useLook } from './parts';
 import { S, silks, space } from './weektokens';
@@ -18,14 +18,18 @@ export const tintFor = (answers: Answers) => silks[answers.goals[0] ?? 'comeback
 
 /* ---------------- the week you built ---------------- */
 
-export function PlanStep({ answers, session, onMove, onReason }: { answers: Answers; session: PlannedSession; onMove: (day: number, slot: string) => void; onReason: (step: StepId) => void }) {
-  const { p, large } = useLook();
-  const reasons = reasonsFor(answers);
+export function PlanStep({ answers, session, keys, onMove, onReason }: { answers: Answers; session: PlannedSession; keys: ReactNode; onMove: (day: number, slot: string) => void; onReason: (step: StepId) => void }) {
+  const { large } = useLook();
+  const [adjusting, setAdjusting] = useState(false);
   return (
     <>
       <View style={S.bleedHead} accessibilityLiveRegion="polite">
         <T role="head">{`${DAYS[session.day]}: ${session.name.toLowerCase()}`}</T>
-        <T role="note" tone="soft">{`${session.minutes} minutes, with a ${warmUpFor(answers)} minute warm-up. Tap a movement to see it.`}</T>
+        <View style={[S.row, large && S.tunerWrap]}>
+          <T role="note" tone="soft" style={large ? undefined : S.fill}>{`${session.minutes} minutes, with ${minuteWords(warmUpFor(answers))} warm-up. Tap a movement to see it.`}</T>
+          <QuietButton filled label={adjusting ? 'Done' : 'Move'} hint={`Another day, or more or less time for ${DAYS[session.day]}`} icon={adjusting ? 'check' : 'calendar'} testID="week-adjust" onPress={() => setAdjusting(!adjusting)} />
+        </View>
+        {adjusting ? <Land>{keys}</Land> : null}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={S.strip} style={S.stripBleed} testID="week-strip" key={session.day}>
         {session.moves.map((planned, i) => (
@@ -35,9 +39,28 @@ export function PlanStep({ answers, session, onMove, onReason }: { answers: Answ
           </Land>
         ))}
       </ScrollView>
+      <Reasons answers={answers} onReason={onReason} />
+    </>
+  );
+}
+
+/** Every movement would load an area that is waiting to be checked, so the days are kept and nothing is suggested. */
+export function RestingPlan({ answers, onReason }: { answers: Answers; onReason: (step: StepId) => void }) {
+  return (
+    <>
+      <T role="body">{`We’ve kept ${list(DAYS.filter((_, day) => answers.sessions[day]))} for you. There’s nothing in them yet, because the movements we have would load your ${areasPhrase(answers.areas)}.`}</T>
+      <T role="body">Once you’ve been seen, change that answer below and your week fills in.</T>
+      <Reasons answers={answers} onReason={onReason} />
+    </>
+  );
+}
+
+function Reasons({ answers, onReason }: { answers: Answers; onReason: (step: StepId) => void }) {
+  const { p } = useLook();
+  return (
       <View style={S.tight}>
         <T role="head">Why it looks like this</T>
-        {reasons.map((reason, i) => (
+        {reasonsFor(answers).map((reason, i) => (
           <Land key={reason.step} at={i + 2}>
             <Pressable testID={`week-reason-${reason.step}`} accessibilityRole="button" accessibilityLabel={`${reason.said}. ${reason.so}`} accessibilityHint="Opens this question so you can change it"
               onPress={() => onReason(reason.step)} style={({ pressed }) => [S.reason, pressed && { backgroundColor: p.quiet }]}>
@@ -48,7 +71,6 @@ export function PlanStep({ answers, session, onMove, onReason }: { answers: Answ
           </Land>
         ))}
       </View>
-    </>
   );
 }
 
@@ -79,11 +101,13 @@ function SetSteps({ count }: { count: number }) {
 const asksOf = (move: Move, answers: Answers) => areasPhrase(answers.areas.filter((area) => move.asks.includes(area) && !move.kind.includes(area)));
 
 export function MoveSheet({ planned, answers, onClose, onSwap, colours }: { planned: PlannedMove; answers: Answers; onClose: () => void; onSwap: (id: string) => void; colours: readonly string[] }) {
-  const { p, easier, still, width, large } = useLook();
+  const { p, easier, still, width, large, scale } = useLook();
   const [swapping, setSwapping] = useState(false);
   const { move } = planned;
   const others = planned.options.filter((o) => o.id !== move.id);
   const size = Math.min(210, width * 0.52);
+  const setWidth = 84 * Math.min(1.7, scale);
+  const also = daysWith(answers, move.id);
   return (
     <SilkSheet title={move.name} onClose={onClose} colours={colours} testID="week-move-sheet">
       <View style={large ? S.stack : S.row}>
@@ -94,7 +118,7 @@ export function MoveSheet({ planned, answers, onClose, onSwap, colours }: { plan
       </View>
       <View style={S.setsRow}>
         {planned.sets.map((set, i) => (
-          <Land key={i} at={i} style={S.setItem}>
+          <Land key={i} at={i} style={[S.setItem, { minWidth: setWidth }]}>
             <View style={[S.setRound, { backgroundColor: easier ? p.quiet : [silks.everyday.pale, silks.comeback.pale, silks.people.pale, silks.muscle.pale][i % 4] }]}>
               <T role="number" center>{String(set.reps)}</T>
               <T role="noteStrong" center>{move.unit === 'steps' ? 'steps' : 'times'}</T>
@@ -103,7 +127,7 @@ export function MoveSheet({ planned, answers, onClose, onSwap, colours }: { plan
           </Land>
         ))}
       </View>
-      <T role="note" tone="soft">{`${planned.why} ${move.unit === 'each side' ? 'Do each side. ' : ''}Rest about ${restFor(answers)} seconds between sets.`}</T>
+      <T role="note" tone="soft">{`${planned.why} ${move.unit === 'each side' ? 'Do each side. ' : ''}Rest about ${restFor(answers)} seconds between sets.${also.length > 1 ? ` It’s in ${list(also.map((d) => DAYS[d]))}, and a swap changes ${also.length > 2 ? 'them all' : 'both'}.` : ''}`}</T>
       {others.length ? (swapping ? (
         <View style={S.tight}>
           <T role="noteStrong">Swap it for</T>
@@ -122,30 +146,26 @@ export function MoveSheet({ planned, answers, onClose, onSwap, colours }: { plan
 
 /* ---------------- a taste ---------------- */
 
-const APPLAUSE = ['That’s it.', 'Lovely. Once more?', 'And that’s how it starts.'] as const;
+const APPLAUSE = ['That’s one.', 'Good. One more.', 'That’s three. Well done.'] as const;
 
 export function FirstStep({ answers, day, reps, onRep }: { answers: Answers; day: number; reps: number; onRep: () => void }) {
-  const { p, easier, width, still, large } = useLook();
+  const { p, easier, width, still, large, short } = useLook();
   const move = tasteFor(answers);
-  const progress = useSharedValue(0);
   const done = reps >= 3;
   const bounce = useBounce(reps);
   if (!move) {
     return <T role="body">{`We’ll leave moving for another day. Your week is ready when you are, and ${DAYS[day]} only starts when you say so.`}</T>;
   }
-  const go = () => {
-    onRep();
-    if (!still) progress.value = withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: 1900, easing: Easing.inOut(Easing.quad) }));
-  };
-  const size = large ? Math.min(150, width * 0.36) : Math.min(200, width * 0.5);
-  const words = <T role="body" tone="soft">{done ? `You’ve just done the first movement of your week. ${DAYS[day]} feels the same, only longer.` : `Three slow ones, if you fancy it. This isn’t the workout. ${DAYS[day]} only starts when you say so.`}</T>;
+  const size = large ? Math.min(150, width * 0.36) : short ? 138 : Math.min(176, width * 0.46);
+  const where = daysWith(answers, move.id);
+  const words = <T role="body" tone="soft">{done ? `${where.length ? `${move.name} is in your ${DAYS[where[0]]}, so you already know it.` : `That’s the pace of it. ${DAYS[day]} is the same, only longer.`}` : `${move.name}, three times, slowly. ${DAYS[day]}’s workout only starts when you say so.`}</T>;
   return (
     <>
       {large ? null : words}
       <View style={S.taste}>
-        <MoveFigure move={move.figure} tool="none" width={size} height={size} tint={tintFor(answers)} progress={still ? undefined : progress} clear={easier} label={`${move.name}, shown from the side`} />
+        <MoveFigure move={move.figure} tool="none" width={size} height={size} tint={tintFor(answers)} playing={!still && !done} clear={easier} label={`${move.name}, shown from the side`} />
         <Reanimated.View style={[S.fill, bounce]}>
-          <Pressable testID="week-rep" accessibilityRole="button" accessibilityLabel={done ? 'Three done' : `I did number ${reps + 1}`} accessibilityState={{ disabled: done }} disabled={done} onPress={go}
+          <Pressable testID="week-rep" accessibilityRole="button" accessibilityLabel={done ? 'Three done' : `I did number ${reps + 1}`} accessibilityState={{ disabled: done }} disabled={done} onPress={onRep}
             style={({ pressed }) => [S.repButton, { backgroundColor: done ? p.quiet : pressed ? p.quietPressed : easier ? p.quiet : silks.everyday.light, borderColor: easier ? p.ink : 'transparent' }]}>
             <T role="hero" center>{done ? '3' : String(reps + 1)}</T>
             <T role="noteStrong" center>{done ? 'All done' : large ? 'Tap when done' : 'Tap when you’ve done it'}</T>
@@ -170,7 +190,7 @@ export function NudgeStep({ answers, onPick }: { answers: Answers; onPick: (id: 
           <Land key={n.id} at={i} style={large ? S.trioRow : S.trioItem}><NudgeDrop label={n.title} detail={n.detail} mark={n.id} on={answers.nudge === n.id} tint={[silks.everyday.pale, silks.muscle.pale, null][i]} onPress={() => onPick(n.id)} testID={`week-nudge-${n.id}`} /></Land>
         ))}
       </View>
-      <T role="note" tone="soft" center>One quiet nudge on session days. Your phone will ask before we send any.</T>
+      <T role="note" tone="soft" center>One quiet reminder on session days. Your phone will ask before we send any.</T>
     </>
   );
 }
@@ -207,29 +227,47 @@ function Preview({ children }: { children: string }) {
   return <View style={[S.care, { backgroundColor: p.care }]} accessibilityLiveRegion="polite"><T role="note" tone="careInk">{children}</T></View>;
 }
 
+function Accounts({ onChoose }: { onChoose: (what: string) => void }) {
+  return (
+    <View style={S.stack}>
+      <View style={S.row}><Button label="Continue with Apple" testID="week-apple" onPress={() => onChoose('Sign in with Apple would open here.')} /></View>
+      <View style={S.stack}><QuietButton filled label="Use my email" icon="mail" testID="week-email" onPress={() => onChoose('Email would open here.')} /></View>
+    </View>
+  );
+}
+
 export function SaveStep({ choice, onChoose }: { choice: string | null; onChoose: (what: string) => void }) {
   return (
     <>
       <T role="body" tone="soft">An account keeps your week and your history if you change phones. Until you make one, your answers stay on this phone.</T>
-      <View style={S.stack}>
-        <View style={S.row}><Button label="Continue with Apple" testID="week-apple" onPress={() => onChoose('Sign in with Apple would open here.')} /></View>
-        <View style={S.stack}><QuietButton filled label="Use my email" icon="mail" testID="week-email" onPress={() => onChoose('Email sign-up would open here.')} /></View>
-      </View>
+      <Accounts onChoose={onChoose} />
       {choice ? <Preview>{`${choice} This is a preview, so nothing is created or sent.`}</Preview> : null}
     </>
   );
 }
 
-export function DoneStep({ answers, day, when, left, onOpen, onRestart }: { answers: Answers; day: number; when: string; left: boolean; onOpen: () => void; onRestart: () => void }) {
+export function DoneStep({ answers, day, when, left, resting, onOpen, onRestart }: { answers: Answers; day: number; when: string; left: boolean; resting: boolean; onOpen: () => void; onRestart: () => void }) {
   return (
     <>
-      <T role="body" tone="soft">{`Your first session is ${when}. ${answers.nudge === 'morning' ? 'We’ll nudge you at 7:30 that morning.' : answers.nudge === 'evening' ? 'We’ll nudge you at 5:30 that evening.' : 'It’ll be waiting on Today.'} Nothing starts until you press start.`}</T>
+      <T role="body" tone="soft">{resting ? 'Your days are saved. When you’ve been seen, come back and change your answer, and we’ll fill them in with you.'
+        : `Your first session is ${when}. ${answers.nudge === 'morning' ? 'Reminders come at 7:30 on session mornings.' : answers.nudge === 'evening' ? 'Reminders come at 5:30 on session evenings.' : 'It’ll be waiting on Today.'} Nothing starts until you press start.`}</T>
       <View style={S.wrap}>
-        <QuietButton filled label={`What’s in ${DAYS[day]}?`} icon="list" testID="week-open-first" onPress={onOpen} />
+        {resting ? null : <QuietButton filled label={`What’s in ${DAYS[day]}?`} icon="list" testID="week-open-first" onPress={onOpen} />}
         <QuietButton label="Start over" icon="rotate-ccw" testID="week-restart" onPress={onRestart} />
       </View>
-      {left ? <Preview>Today would open here, with your week at the top. This is a preview, so it stops at the door.</Preview> : null}
+      {left ? <Preview>Today would open here, with your week at the top. This is a preview, so nothing has been saved or sent.</Preview> : null}
     </>
+  );
+}
+
+export function SignInSheet({ onClose, colours }: { onClose: () => void; colours: readonly string[] }) {
+  const [choice, setChoice] = useState<string | null>(null);
+  return (
+    <SilkSheet title="Welcome back" onClose={onClose} colours={colours} testID="week-sign-in-sheet">
+      <T role="body" tone="soft">Sign in and your week comes with you.</T>
+      <Accounts onChoose={setChoice} />
+      {choice ? <Preview>{`${choice} This is a preview, so nothing is sent.`}</Preview> : null}
+    </SilkSheet>
   );
 }
 
@@ -240,7 +278,7 @@ export function FirstWorkoutSheet({ session, answers, onClose, colours, when }: 
   return (
     <SilkSheet title={`${DAYS[session.day]}: ${session.name.toLowerCase()}`} onClose={onClose} colours={colours} testID="week-first-sheet"
       footer={<View style={[S.footerRow, large && S.footerStack]}><QuietButton label="Not now" testID="week-not-now" onPress={onClose} /><Button label="Start when I’m ready" testID="week-start-workout" onPress={() => setSaid(true)} /></View>}>
-      <T role="body" tone="soft">{`${session.minutes} minutes, ${when}. ${session.moves.length} movements after a ${warmUpFor(answers)} minute warm-up.`}</T>
+      <T role="body" tone="soft">{`${session.minutes} minutes, ${when}. ${session.moves.length} movements after ${minuteWords(warmUpFor(answers))} warm-up.`}</T>
       <View>
         {session.moves.map((planned) => (
           <View key={planned.slot} style={S.listRow}>
@@ -256,10 +294,11 @@ export function FirstWorkoutSheet({ session, answers, onClose, colours, when }: 
 
 /* ---------------- explanations ---------------- */
 
-export function NoteSheet({ note, onClose, colours }: { note: Note; onClose: () => void; colours: readonly string[] }) {
+export function NoteSheet({ note, onClose, colours, children }: { note: Note; children?: ReactNode; onClose: () => void; colours: readonly string[] }) {
   return (
     <SilkSheet title={note.title} onClose={onClose} colours={colours} testID="week-note">
       {note.body.map((text) => <T key={text} role="body">{text}</T>)}
+      {children}
       {note.sources ? (
         <View style={S.tight}>
           <T role="noteStrong">Where this comes from</T>

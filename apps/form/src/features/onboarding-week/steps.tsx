@@ -7,11 +7,12 @@ import Svg, { Path } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
 import { KitArt, PlaceArt } from './art/KitArt';
 import {
-  AGES, AREAS, areasPhrase, CHECKS, DAY3, DAYS, gentleChanges, GOALS, KIT, MINUTES, moveDay, daysPhrase, nextMinutes, PLACES, placeKit, setDay, STARTS, SUGGESTED,
+  AGES, AREAS, areasPhrase, CHECKS, DAY3, DAYS, gentleChanges, GOALS, KIT, list, MINUTES, planFor, moveDay, daysPhrase, nextMinutes, PLACES, placeKit, setDay, STARTS, SUGGESTED, takenOut,
   toggle, toggleGoal, toggleKit, trainingDays, WARM_UP_RANGE, warmUpFor, weeklyMinutes, weekWord, type Answers, type Minutes,
 } from './model';
 import type { NoteId } from './copy';
 import { NOTES } from './copy';
+import { MarkKey } from './WeekStage';
 import { Chip, Heading, iconBy, Land, QuietButton, RoundButton, T, useBounce, useLook } from './parts';
 import { clear, clearScale, S, silks, space, standard, type, type Palette } from './weektokens';
 
@@ -82,9 +83,8 @@ function GoalSilk({ goal, at, height, place, full, last, onPress }: { goal: (typ
 export function WeekStep({ answers, update, touched, onTouch, usual, onUsual, kick }: StepProps) {
   const { p, large } = useLook();
   const days = trainingDays(answers.sessions);
-  const day = touched;
+  const day = days.length || (touched !== null && answers.walks[touched]) ? touched : null;
   const minutes = day === null ? 0 : answers.sessions[day];
-  const move = (by: number) => { if (day === null) return; update({ sessions: moveDay(answers.sessions, day, day + by) }); onTouch(day + by); kick(day + by); };
   return (
     <>
       <View accessibilityLiveRegion="polite">
@@ -107,23 +107,16 @@ export function WeekStep({ answers, update, touched, onTouch, usual, onUsual, ki
             })}
           </View>
           {days.length ? null : <View style={S.selfStart}><QuietButton filled icon="calendar" label={`Try ${daysPhrase(SUGGESTED)}`} testID="week-suggest"
-            onPress={() => { update({ sessions: DAYS.map((_, i) => (SUGGESTED.includes(i) ? usual : 0)) }); SUGGESTED.forEach((d, i) => setTimeout(() => kick(d), i * 110)); }} /></View>}
+            onPress={() => { update({ sessions: DAYS.map((_, i) => (SUGGESTED.includes(i) ? usual : 0)) }); onTouch(null); SUGGESTED.forEach((d, i) => setTimeout(() => kick(d), i * 110)); }} /></View>}
         </View>
       ) : (
         <View style={[S.tuner, { backgroundColor: p.quiet }]} testID="week-tuner">
-          <View style={S.tunerHead}>
-            <T role="strong" style={S.fill}>{minutes ? `${DAYS[day]}, ${minutes} minutes` : `${DAYS[day]}, ${answers.walks[day] ? 'an easy walk' : 'rest'}`}</T>
+          <View style={[S.tunerHead, large && S.tunerWrap]}>
+            <T role="strong" style={large ? undefined : S.fill}>{minutes ? `${DAYS[day]}, ${minutes} minutes` : `${DAYS[day]}, ${answers.walks[day] ? 'an easy walk' : 'rest'}`}</T>
             {minutes ? <QuietButton label="Rest instead" testID="week-remove" onPress={() => { update({ sessions: setDay(answers.sessions, day, 0) }); kick(day); }} />
               : <QuietButton label="Add a session" testID="week-add" onPress={() => { update({ sessions: setDay(answers.sessions, day, usual) }); kick(day); }} />}
           </View>
-          {minutes ? (
-            <View style={S.tunerRow}>
-              <TunerKey icon="arrow-left" word="Earlier" label={`Move to ${DAYS[Math.max(0, day - 1)]}`} disabled={day === 0} onPress={() => move(-1)} testID="week-earlier" />
-              <TunerKey icon="minus" word="Shorter" label="Shorter" disabled={minutes === 20} onPress={() => { update({ sessions: setDay(answers.sessions, day, nextMinutes(minutes, -1)) }); kick(day); }} testID="week-shorter" />
-              <TunerKey icon="plus" word="Longer" label="Longer" disabled={minutes === 45} onPress={() => { update({ sessions: setDay(answers.sessions, day, nextMinutes(minutes, 1)) }); kick(day); }} testID="week-longer" />
-              <TunerKey icon="arrow-right" word="Later" label={`Move to ${DAYS[Math.min(6, day + 1)]}`} disabled={day === 6} onPress={() => move(1)} testID="week-later" />
-            </View>
-          ) : (
+          {minutes ? <DayKeys answers={answers} day={day} update={update} kick={kick} onDay={onTouch} /> : (
             <View style={S.wrap} accessibilityRole="radiogroup">
               <Chip role="radio" label="Rest" on={!answers.walks[day]} testID="week-rest" onPress={() => update({ walks: answers.walks.map((w, i) => (i === day ? false : w)) })} />
               <Chip role="radio" label="Easy walk" on={answers.walks[day]} testID="week-walk" onPress={() => update({ walks: answers.walks.map((w, i) => (i === day ? true : w)) })} />
@@ -135,10 +128,26 @@ export function WeekStep({ answers, update, touched, onTouch, usual, onUsual, ki
   );
 }
 
-function TunerKey({ icon, word, label, onPress, testID, disabled }: { icon: IconName; word: string; label: string; onPress: () => void; testID: string; disabled?: boolean }) {
-  const { p, scale } = useLook();
+/** The same four moves as dragging, as buttons: another day, or more or less time. */
+export function DayKeys({ answers, day, update, kick, onDay }: { answers: Answers; day: number; update: (patch: Partial<Answers>) => void; kick: (day: number) => void; onDay: (day: number) => void }) {
+  const { large } = useLook();
+  const minutes = answers.sessions[day];
+  const move = (by: number) => { update({ sessions: moveDay(answers.sessions, day, day + by) }); onDay(day + by); kick(day + by); };
+  const resize = (by: 1 | -1) => { update({ sessions: setDay(answers.sessions, day, nextMinutes(minutes, by)) }); onDay(day); kick(day); };
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={[S.tunerKey, disabled && S.off]}>
+    <View style={[S.tunerRow, large && S.tunerWrap]}>
+      <TunerKey icon="arrow-left" word="Earlier" label={`Move to ${DAYS[Math.max(0, day - 1)]}`} disabled={day === 0} onPress={() => move(-1)} testID="week-earlier" />
+      <TunerKey icon="minus" word="Shorter" label="Shorter" disabled={minutes === 20} onPress={() => resize(-1)} testID="week-shorter" />
+      <TunerKey icon="plus" word="Longer" label="Longer" disabled={minutes === 45} onPress={() => resize(1)} testID="week-longer" />
+      <TunerKey icon="arrow-right" word="Later" label={`Move to ${DAYS[Math.min(6, day + 1)]}`} disabled={day === 6} onPress={() => move(1)} testID="week-later" />
+    </View>
+  );
+}
+
+function TunerKey({ icon, word, label, onPress, testID, disabled }: { icon: IconName; word: string; label: string; onPress: () => void; testID: string; disabled?: boolean }) {
+  const { p, scale, large } = useLook();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={[S.tunerKey, large && S.tunerHalf, disabled && S.off]}>
       {({ pressed }) => <><View style={[S.tunerDisc, { backgroundColor: pressed ? p.quietPressed : p.pick }]}><Icon name={icon} size={22 * iconBy(scale)} color={p.action} /></View><T role="note" center>{word}</T></>}
     </Pressable>
   );
@@ -159,7 +168,7 @@ export function StartStep({ answers, update }: StepProps) {
         {STARTS.map((start, i) => {
           const on = start.id === answers.start;
           const col = w / 3;
-          const h = 132 * HILL[i];
+          const h = 116 * HILL[i];
           return (
             <Land key={start.id} at={i} style={large ? undefined : S.fill}>
               <Pressable testID={`week-start-${start.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${start.title}. ${start.detail}`}
@@ -175,6 +184,7 @@ export function StartStep({ answers, update }: StepProps) {
         })}
       </View>
       <View accessibilityLiveRegion="polite"><T role="body" tone="soft" center={!large}>{chosen ? chosen.detail : 'There’s no wrong place to start.'}</T></View>
+      <View style={large ? undefined : S.centred}><MarkKey answers={answers} plan={planFor(answers)} /></View>
     </>
   );
 }
@@ -237,6 +247,7 @@ export function PlaceStep({ answers, update }: StepProps) {
           );
         })}
       </View>
+      {answers.kit.length ? <MarkKey answers={answers} plan={planFor(answers)} /> : null}
     </>
   );
 }
@@ -290,9 +301,9 @@ export function CheckStep({ answers, update, onUrgent }: StepProps) {
   const phrase = areasPhrase(answers.areas);
   return (
     <>
-      <T role="body" tone="soft">{`About your ${phrase || 'answer'}. If it is, we’ll suggest getting it checked first.`}</T>
-      <View accessibilityRole="radiogroup" style={S.stack}>
-        {CHECKS.map((c, i) => <Land key={c.id} at={i} style={S.selfStart}><Chip role="radio" label={c.title} on={answers.check === c.id} testID={`week-check-${c.id}`} onPress={() => update({ check: c.id })} /></Land>)}
+      <T role="body" tone="soft">{`About your ${phrase || 'answer'}. If so, we’ll suggest getting it checked first.`}</T>
+      <View accessibilityRole="radiogroup" style={S.wrap}>
+        {CHECKS.map((c, i) => <Land key={c.id} at={i}><Chip role="radio" label={c.title} on={answers.check === c.id} testID={`week-check-${c.id}`} onPress={() => update({ check: c.id })} /></Land>)}
       </View>
       <View style={S.selfStart}><QuietButton label="When to get urgent care" testID="week-urgent" onPress={onUrgent} /></View>
     </>
@@ -302,12 +313,16 @@ export function CheckStep({ answers, update, onUrgent }: StepProps) {
 export function PauseStep({ answers, onUrgent }: StepProps) {
   const { p } = useLook();
   const phrase = areasPhrase(answers.areas) || 'sore area';
+  const left = planFor(answers).some(Boolean);
+  const names = takenOut(answers).map((name) => `the ${name.toLowerCase()}`);
+  const out = names.length > 3 ? [...names.slice(0, 2), 'a few others'] : names;
   return (
     <>
       <View style={[S.care, { backgroundColor: p.care }]}>
         <T role="body" tone="careInk">{`New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${phrase}.`}</T>
       </View>
-      <T role="body">{`We’ve taken those out of your week for now. Everything that’s left leaves your ${phrase} alone. Tell us once you’ve been seen and we’ll bring them back.`}</T>
+      <T role="body">{left ? `${out.length ? `For now we’ve taken out ${list(out)}.` : 'Your week already leaves these alone.'} Everything that’s left leaves your ${phrase} alone.` : 'That leaves nothing we’d want to suggest yet, so your days are saved and stay restful for now.'}</T>
+      <T role="body">Once you’ve been seen, change this answer from your week and we’ll build it back up.</T>
       <View style={S.selfStart}><QuietButton label="When to get urgent care" testID="week-urgent" onPress={onUrgent} /></View>
     </>
   );

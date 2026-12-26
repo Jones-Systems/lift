@@ -57,8 +57,8 @@ export const type = {
   head: { fontFamily: font.display, fontSize: 21, lineHeight: 26, letterSpacing: -0.2 },
   body: { fontFamily: font.body, fontSize: 17, lineHeight: 24, letterSpacing: 0 },
   strong: { fontFamily: font.strong, fontSize: 17, lineHeight: 23, letterSpacing: 0 },
-  note: { fontFamily: font.body, fontSize: 15, lineHeight: 21, letterSpacing: 0 },
-  noteStrong: { fontFamily: font.strong, fontSize: 15, lineHeight: 20, letterSpacing: 0 },
+  note: { fontFamily: font.body, fontSize: 16, lineHeight: 22, letterSpacing: 0 },
+  noteStrong: { fontFamily: font.strong, fontSize: 16, lineHeight: 21, letterSpacing: 0 },
   day: { fontFamily: font.heavy, fontSize: 15, lineHeight: 20, letterSpacing: 0 },
   number: { fontFamily: font.display, fontSize: 20, lineHeight: 22, letterSpacing: -0.3 },
   button: { fontFamily: font.heavy, fontSize: 18, lineHeight: 24, letterSpacing: 0 },
@@ -70,10 +70,13 @@ export const scaleCap: Partial<Record<TypeRole, number>> = { hero: 1.35, title: 
 export const clearScale = 1.15;
 
 export const geo = {
-  gutter: 20, header: 52, footer: 88, maxWidth: 560, labels: 30, tap: 48,
+  weekInset: 11, gutter: 20, header: 52, footer: 88, maxWidth: 560, labels: 30, tap: 48,
   /** Silk under a day with no session, by scene. */
   rest: { welcome: 150, hero: 34, compact: 26 },
-  sun: { small: 13, welcome: 78 },
+  sun: { small: 14, sky: 30, welcome: 78 },
+  /** Hills keep a soft slope: never taller than this share of the screen's width. */
+  hill: 0.34,
+  loose: { welcome: 170, week: 15 },
 } as const;
 
 export const space = { xxs: 2, xs: 4, s: 8, m: 12, l: 16, xl: 20, xxl: 28, xxxl: 40 } as const;
@@ -97,7 +100,7 @@ export const S = StyleSheet.create({
   helpDot: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   lower: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   scroll: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 24, gap: 14, width: '100%', maxWidth: 560, alignSelf: 'center', flexGrow: 1 },
-  footer: { paddingHorizontal: 20, paddingTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  footer: { zIndex: 5, paddingHorizontal: 20, paddingTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
   footerStack: { flexDirection: 'column-reverse', alignItems: 'stretch' },
   button: { minHeight: 58, borderRadius: 29, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, flexGrow: 1, flexShrink: 1 },
   textButton: { maxWidth: '100%', minHeight: 52, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
@@ -108,12 +111,13 @@ export const S = StyleSheet.create({
   stage: { position: 'absolute', left: 0, right: 0, top: 0 },
   stageTouch: { position: 'absolute', left: 0, right: 0 },
   dayTouch: { position: 'absolute', top: 0, bottom: 0 },
-  labels: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', height: 30 },
+  labels: { position: 'absolute', left: 11, right: 11, flexDirection: 'row', height: 30 },
   label: { alignItems: 'center', justifyContent: 'center' },
   labelPill: { minWidth: 38, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 14, alignItems: 'center', borderWidth: 1.5, borderColor: 'transparent' },
   off: { opacity: 0.4 },
   tight: { gap: 8 },
   stack: { gap: 10 },
+  centred: { alignItems: 'center' },
   selfStart: { alignSelf: 'flex-start' },
   silkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 8 },
   silkCloth: { position: 'absolute', left: 0, right: 0, top: -14, bottom: -20, overflow: 'hidden' },
@@ -122,6 +126,10 @@ export const S = StyleSheet.create({
   tuner: { borderRadius: 28, paddingLeft: 16, paddingRight: 8, paddingVertical: 8, gap: 2 },
   tunerHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tunerRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  tunerWrap: { flexWrap: 'wrap', rowGap: 6 },
+  tunerHalf: { flexBasis: '50%', flexGrow: 0 },
+  key: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 6, alignItems: 'center' },
+  keyItem: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   tunerKey: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 4, borderRadius: 20 },
   tunerDisc: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   hills: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -144,7 +152,7 @@ export const S = StyleSheet.create({
   archText: { marginTop: 28, textAlign: 'center' },
   play: { position: 'absolute', left: 0, right: 0, zIndex: 10 },
   goalScroll: { flexGrow: 1, width: '100%' },
-  goalHead: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 2, gap: 2 },
+  goalHead: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 10, gap: 2 },
   helpLine: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, alignSelf: 'flex-start' },
   bleedHead: { gap: 2 },
   strip: { paddingHorizontal: 20, alignItems: 'flex-start' },
@@ -157,7 +165,7 @@ export const S = StyleSheet.create({
   reason: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, paddingHorizontal: 8, marginHorizontal: -8, borderRadius: 22, minHeight: 56 },
   reasonDot: { width: 14, height: 26, borderRadius: 7 },
   setsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  setItem: { alignItems: 'center', gap: 4, width: 84 },
+  setItem: { alignItems: 'center', gap: 4 },
   setRound: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
   swap: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 66, borderRadius: 33, paddingHorizontal: 18, paddingVertical: 6 },
   taste: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -180,6 +188,7 @@ export const motion = {
   /** One spring for heights, one for sideways, one for the scene around them. */
   rise: { k: 150, c: 13 }, slide: { k: 190, c: 19 }, scene: { k: 90, c: 17 }, sun: { k: 34, c: 9.5 },
   field: { c2: 1100, k: 14, d: 3.4 },
+  hush: 0.36,
   dye: 900, ghost: 420, sheet: 420, content: 460, reduced: 160,
 } as const;
 

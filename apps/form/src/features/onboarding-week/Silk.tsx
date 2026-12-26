@@ -12,6 +12,7 @@ import { geo, motion as M, S, type Palette } from './weektokens';
 
 const APath = Reanimated.createAnimatedComponent(Path);
 const ACircle = Reanimated.createAnimatedComponent(Circle);
+const AG = Reanimated.createAnimatedComponent(G);
 const NODES = 29;
 const BANDS = 5;
 
@@ -23,15 +24,23 @@ export type Scene = Readonly<{
   /** Session heights in points, Monday first. */
   heights: readonly number[];
   sunX: number; sunR: number;
+  /** Where the sun hangs in the sky, and whether it has come down to rest on the silk (1) or not (0). */
+  sunY: number; ride: number;
   /** Slow swell on the first screen; 0 is still. */
   swell: number;
+  /** The highest a ripple may rise, so it never washes over words. */
+  loose: number;
 }>;
 
+/** The week keeps a small margin, so Monday and Sunday are whole hills. */
+export const dayWidth = (width: number): number => { 'worklet'; return (width - geo.weekInset * 2) / 7; };
+export const dayX = (day: number, width: number): number => { 'worklet'; return geo.weekInset + (day + 0.5) * dayWidth(width); };
+
 type Frame = {
-  time: number; base: number; rest: number; swell: number; sunX: number; sunR: number; sunY: number; sunTurn: number;
+  time: number; base: number; rest: number; swell: number; sunX: number; sunR: number; sunY: number; ride: number; loose: number;
   h: number[]; dx: number[]; u: number[];
 };
-type Speed = { base: number; rest: number; sunX: number; sunR: number; h: number[]; dx: number[]; u: number[] };
+type Speed = { base: number; rest: number; sunX: number; sunR: number; sunY: number; h: number[]; dx: number[]; u: number[] };
 export type Grip = { day: number; x: number; h: number };
 export type SilkState = {
   frame: SharedValue<Frame>; speed: SharedValue<Speed>; target: SharedValue<Scene>; grip: SharedValue<Grip>;
@@ -41,10 +50,10 @@ export type SilkState = {
 export function useSilk(scene: Scene, width: number, still: boolean): SilkState & { kick: (x: number, power?: number) => void; wave: () => void } {
   const zeros = () => Array.from({ length: 7 }, () => 0);
   const frame = useSharedValue<Frame>({
-    time: 0, base: scene.base, rest: scene.rest, swell: still ? 0 : scene.swell, sunX: scene.sunX, sunR: scene.sunR, sunY: 0, sunTurn: 0,
+    time: 0, base: scene.base, rest: scene.rest, swell: scene.swell, sunX: scene.sunX, sunR: scene.sunR, sunY: scene.sunY, ride: scene.ride, loose: scene.loose,
     h: still ? [...scene.heights] : zeros(), dx: zeros(), u: Array.from({ length: NODES }, () => 0),
   });
-  const speed = useSharedValue<Speed>({ base: 0, rest: 0, sunX: 0, sunR: 0, h: zeros(), dx: zeros(), u: Array.from({ length: NODES }, () => 0) });
+  const speed = useSharedValue<Speed>({ base: 0, rest: 0, sunX: 0, sunR: 0, sunY: 0, h: zeros(), dx: zeros(), u: Array.from({ length: NODES }, () => 0) });
   const target = useSharedValue<Scene>(scene);
   const grip = useSharedValue<Grip>({ day: -1, x: 0, h: 0 });
   const poke = useSharedValue({ on: false, x: 0, y: 0 });
@@ -52,9 +61,7 @@ export function useSilk(scene: Scene, width: number, still: boolean): SilkState 
   const calm = useSharedValue(still);
 
   const key = JSON.stringify([scene, width, still]);
-  const last = useRef('');
-  if (last.current !== key) last.current = key;
-  useEffect(() => {
+    useEffect(() => {
     target.value = scene;
     calm.value = still;
     awake.value = true;
@@ -64,7 +71,7 @@ export function useSilk(scene: Scene, width: number, still: boolean): SilkState 
   useFrameCallback((info) => {
     'worklet';
     const goal = target.value;
-    if (!awake.value && goal.swell === 0) return;
+    if (!awake.value && (goal.swell === 0 || calm.value)) return;
     const f = frame.value;
     const v = speed.value;
     const g = grip.value;
@@ -72,26 +79,27 @@ export function useSilk(scene: Scene, width: number, still: boolean): SilkState 
     if (calm.value) {
       // Reduced motion: everything is simply where it belongs. A held session still follows the finger.
       frame.value = {
-        ...f, base: goal.base, rest: goal.rest, swell: 0, sunX: goal.sunX, sunR: goal.sunR, sunTurn: 0,
+        ...f, base: goal.base, rest: goal.rest, swell: goal.swell, sunX: goal.sunX, sunR: goal.sunR, sunY: goal.sunY, ride: goal.ride, loose: goal.loose,
         h: goal.heights.map((h, i) => (i === g.day ? g.h : h)), dx: f.dx.map((_, i) => (i === g.day ? g.x : 0)), u: f.u.map(() => 0),
       };
       if (g.day === -1) awake.value = false;
       return;
     }
-    const col = width / 7;
+    const col = dayWidth(width);
     const total = Math.min(0.034, Math.max(0.001, (info.timeSincePreviousFrame ?? 16) / 1000));
     const steps = 3;
     const dt = total / steps;
     const h = [...f.h]; const dx = [...f.dx]; const u = [...f.u];
     const vh = [...v.h]; const vdx = [...v.dx]; const vu = [...v.u];
-    let { base, rest, sunX, sunR } = f;
-    let vb = v.base; let vr = v.rest; let vsx = v.sunX; let vsr = v.sunR;
+    let { base, rest, sunX, sunR, sunY } = f;
+    let vb = v.base; let vr = v.rest; let vsx = v.sunX; let vsr = v.sunR; let vsy = v.sunY;
     let energy = 0;
     for (let s = 0; s < steps; s += 1) {
       vb += ((goal.base - base) * M.scene.k - vb * M.scene.c) * dt; base += vb * dt;
       vr += ((goal.rest - rest) * M.scene.k - vr * M.scene.c) * dt; rest += vr * dt;
       vsx += ((goal.sunX - sunX) * M.sun.k - vsx * M.sun.c) * dt; sunX += vsx * dt;
       vsr += ((goal.sunR - sunR) * M.scene.k - vsr * M.scene.c) * dt; sunR += vsr * dt;
+      vsy += ((goal.sunY - sunY) * M.sun.k - vsy * M.sun.c) * dt; sunY += vsy * dt;
       for (let i = 0; i < 7; i += 1) {
         const held = i === g.day;
         const th = held ? g.h : goal.heights[i];
@@ -100,7 +108,7 @@ export function useSilk(scene: Scene, width: number, still: boolean): SilkState 
         vh[i] += ((th - h[i]) * M.rise.k * stiff - vh[i] * M.rise.c * (held ? 2 : 1)) * dt; h[i] += vh[i] * dt;
         vdx[i] += ((tx - dx[i]) * M.slide.k * stiff - vdx[i] * M.slide.c * (held ? 1.7 : 1)) * dt; dx[i] += vdx[i] * dt;
         // A lift draws silk from its neighbours.
-        const at = ((i + 0.5) * col + dx[i]) / width * (NODES - 1);
+        const at = (dayX(i, width) + dx[i]) / width * (NODES - 1);
         for (let n = Math.max(0, Math.floor(at - 5)); n <= Math.min(NODES - 1, at + 5); n += 1) {
           const d = Math.abs(n - at);
           if (d > 1.6) vu[n] -= vh[i] * 1.5 * Math.exp(-(d - 1.6) * 0.8) * dt;
@@ -124,11 +132,14 @@ export function useSilk(scene: Scene, width: number, still: boolean): SilkState 
       }
     }
     for (let i = 0; i < 7; i += 1) energy += Math.abs(vh[i]) + Math.abs(goal.heights[i] - h[i]) + Math.abs(vdx[i]) + Math.abs(dx[i]);
-    energy += Math.abs(vb) + Math.abs(vr) + Math.abs(vsx) + Math.abs(vsr) + Math.abs(goal.base - base) + Math.abs(goal.sunX - sunX);
+    energy += Math.abs(vb) + Math.abs(vr) + Math.abs(vsx) + Math.abs(vsr) + Math.abs(goal.base - base) + Math.abs(goal.sunX - sunX) + Math.abs(goal.sunY - sunY) + Math.abs(goal.ride - f.ride) * 40;
     const time = f.time + total;
     const swell = f.swell + (goal.swell - f.swell) * Math.min(1, total * 2.2);
-    speed.value = { base: vb, rest: vr, sunX: vsx, sunR: vsr, h: vh, dx: vdx, u: vu };
-    const next: Frame = { time, base, rest, swell, sunX, sunR, sunY: 0, sunTurn: f.sunTurn + (vsx * total) / Math.max(8, sunR), h, dx, u };
+    speed.value = { base: vb, rest: vr, sunX: vsx, sunR: vsr, sunY: vsy, h: vh, dx: vdx, u: vu };
+    const next: Frame = {
+      time, base, rest, swell, sunX, sunR, sunY, h, dx, u,
+      ride: f.ride + (goal.ride - f.ride) * Math.min(1, total * 3.4), loose: goal.loose,
+    };
     frame.value = next;
     if (energy < 1.2 && g.day === -1 && !p.on) awake.value = false;
   });
@@ -143,7 +154,7 @@ export function useSilk(scene: Scene, width: number, still: boolean): SilkState 
   /** A swell that runs the length of the week: the cheer. */
   const wave = useCallback(() => {
     if (still) return;
-    [0, 1, 2, 3, 4, 5, 6].forEach((i) => setTimeout(() => kick(((i + 0.5) * width) / 7, 760), i * 85));
+    [0, 1, 2, 3, 4, 5, 6].forEach((i) => setTimeout(() => kick(dayX(i, width), 760), i * 85));
   }, [kick, still, width]);
 
   return { frame, speed, target, grip, poke, awake, width, kick, wave };
@@ -154,7 +165,7 @@ export function useSilk(scene: Scene, width: number, still: boolean): SilkState 
 /** The shape of one session: a soft hill with a rounded top, wide enough at the shoulders for a row of sets. */
 export function hill(days: number): number {
   'worklet';
-  return Math.exp(-((Math.abs(days) / 0.49) ** 2.7));
+  return Math.exp(-((Math.abs(days) / 0.53) ** 2.5));
 }
 
 function lift(f: Frame, x: number, col: number): number {
@@ -162,8 +173,8 @@ function lift(f: Frame, x: number, col: number): number {
   let sum = 0;
   for (let i = 0; i < 7; i += 1) {
     if (f.h[i] < 0.5 && f.h[i] > -0.5) continue;
-    const d = (x - (i + 0.5) * col - f.dx[i]) / col;
-    if (d < 1.1 && d > -1.1) sum += f.h[i] * hill(d);
+    const d = (x - geo.weekInset - (i + 0.5) * col - f.dx[i]) / col;
+    if (d < 1.3 && d > -1.3) sum += f.h[i] * hill(d);
   }
   return sum;
 }
@@ -180,19 +191,27 @@ function field(f: Frame, x: number, width: number): number {
 /** Height of band k at x (k = BANDS is the page itself). */
 export function crestAt(f: Frame, x: number, k: number, width: number): number {
   'worklet';
-  const col = width / 7;
+  const col = dayWidth(width);
   const part = k / BANDS;
   const swell = f.swell * (Math.sin(x * 0.0135 + f.time * 0.62 + k * 0.92) * (1 - part * 0.55) + Math.sin(x * 0.026 - f.time * 0.41 + k * 1.7) * 0.42);
-  const ripple = field(f, x - k * col * 0.12, width) * (1 - part * 0.86);
+  const free = field(f, x - k * col * 0.12, width);
+  const ripple = (free > 0 ? f.loose * Math.tanh(free / f.loose) : free) * (1 - part * 0.86);
   const hump = lift(f, x, col);
   // Silks nest a little closer near the top of a tall session, so each one shows.
   const nested = k === BANDS ? 0 : hump * (1 - part * 0.3);
   return f.base - f.rest * (1 - part) - nested - ripple - swell;
 }
 
+/** A big sun sinks into the silk, a small one sits on it; in the sky it simply hangs where the day has got to. */
+function sunAt(f: Frame, crest: number): number {
+  'worklet';
+  const seat = 0.94 - 0.52 * Math.max(0, Math.min(1, (f.sunR - 16) / 40));
+  return (crest - f.sunR * seat) * f.ride + f.sunY * (1 - f.ride);
+}
+
 function crestPath(f: Frame, k: number, width: number, floor: number): string {
   'worklet';
-  const n = 54;
+  const n = 60;
   const step = (width + 24) / n;
   const r = (value: number) => Math.round(value * 10) / 10;
   let x0 = -12;
@@ -215,8 +234,10 @@ function Band({ state, k, fill, floor, edge }: { state: SilkState; k: number; fi
 
 /* ---------------- the picture ---------------- */
 
-export function SilkPicture({ state, height, bands, palette, sky, still, easier }: {
+export function SilkPicture({ state, height, bands, palette, sky, still, easier, fade }: {
   state: SilkState; height: number; bands: readonly string[]; palette: Palette; sky: readonly string[]; still: boolean; easier: boolean;
+  /** Change colour everywhere at once instead of soaking out from the sun. */
+  fade?: boolean;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const { frame, width } = state;
@@ -236,15 +257,16 @@ export function SilkPicture({ state, height, bands, palette, sky, still, easier 
   }, [cloth.before, cloth.now, dye]);
 
   // New colour soaks outwards from the sun.
-  const soak = useAnimatedProps(() => ({ cx: frame.value.sunX, cy: frame.value.base, r: 10 + dye.value * width * 1.25 }));
+  const soak = useAnimatedProps(() => ({ cx: frame.value.sunX, cy: frame.value.base, r: fade ? width * 3 : 10 + dye.value * width * 1.25 }));
+  const arriving = useAnimatedProps(() => ({ opacity: Math.min(1, dye.value * (fade ? 1 : 3)) }));
   const sunProps = useAnimatedProps(() => {
     const f = frame.value;
     const top = Math.min(crestAt(f, f.sunX - f.sunR * 0.5, 0, width), crestAt(f, f.sunX, 0, width), crestAt(f, f.sunX + f.sunR * 0.5, 0, width));
-    return { cx: f.sunX, cy: top - f.sunR * (f.sunR > 30 ? 0.42 : 0.94), r: f.sunR };
+    return { cx: f.sunX, cy: sunAt(f, top), r: Math.max(0.1, f.sunR) };
   });
   const glowProps = useAnimatedProps(() => {
     const f = frame.value;
-    return { cx: f.sunX, cy: crestAt(f, f.sunX, 0, width) - f.sunR * 0.5, r: f.sunR * 3.4 };
+    return { cx: f.sunX, cy: sunAt(f, crestAt(f, f.sunX, 0, width)), r: Math.max(0.1, f.sunR * (3.4 - (1 - f.ride) * 0.9)) };
   });
   const edge = easier ? palette.ink : undefined;
   return (
@@ -262,9 +284,9 @@ export function SilkPicture({ state, height, bands, palette, sky, still, easier 
         {easier ? null : <ACircle animatedProps={glowProps} fill={`url(#${id}glow)`} />}
         <ACircle animatedProps={sunProps} fill={`url(#${id}sun)`} stroke={easier ? palette.ink : 'none'} strokeWidth={easier ? 2 : 0} />
         {cloth.before ? cloth.before.map((fill, k) => <Band key={`b${k}`} state={state} k={k} fill={fill} floor={height} edge={edge} />) : null}
-        <G clipPath={cloth.before ? `url(#${id}soak)` : undefined}>
+        <AG clipPath={cloth.before ? `url(#${id}soak)` : undefined} animatedProps={arriving}>
           {cloth.now.map((fill, k) => <Band key={k} state={state} k={k} fill={fill} floor={height} edge={edge} />)}
-        </G>
+        </AG>
         <Band state={state} k={BANDS} fill={palette.page} floor={height + 4} />
       </Svg>
     </View>
@@ -272,18 +294,18 @@ export function SilkPicture({ state, height, bands, palette, sky, still, easier 
 }
 
 /** Rides on a day: `lifted` sits above the crest and makes room for the sun; otherwise it hangs just below it. */
-export function OnCrest({ state, day, offset, lifted, resting, children, wide = 0 }: { state: SilkState; day: number; offset: number; lifted?: boolean; resting?: boolean; children: ReactNode; wide?: number }) {
+export function OnCrest({ state, day, offset, lifted, resting, full, children, wide = 0 }: { state: SilkState; day: number; offset: number; lifted?: boolean; resting?: boolean; full?: number; children: ReactNode; wide?: number }) {
   const { frame, width } = state;
-  const col = width / 7;
+  const col = dayWidth(width);
   const style = useAnimatedStyle(() => {
     const f = frame.value;
-    const x = (day + 0.5) * col + f.dx[day];
+    const x = dayX(day, width) + f.dx[day];
     const near = (f.sunX - x) / 22;
     // The day's number rides on top of the sun while it is passing; a rest mark steps out of its way.
-    const room = lifted ? f.sunR * 1.9 * Math.exp(-near * near) : 0;
-    return { opacity: resting ? Math.max(0, 1 - f.h[day] / 22) : 1, transform: [{ translateX: f.dx[day] }, { translateY: crestAt(f, x, 0, width) + offset - room }] };
+    const room = lifted ? f.ride * f.sunR * 1.9 * Math.exp(-near * near) : 0;
+    return { opacity: resting ? Math.max(0, 1 - f.h[day] / 22) : full ? Math.max(0, Math.min(1, (f.h[day] / full - 0.6) * 4)) : 1, transform: [{ translateX: f.dx[day] }, { translateY: crestAt(f, x, 0, width) + offset - room }] };
   });
-  return <Reanimated.View pointerEvents="none" style={[S.sessionInk, { left: day * col - wide, width: col + wide * 2 }, style]}>{children}</Reanimated.View>;
+  return <Reanimated.View pointerEvents="none" style={[S.sessionInk, { left: geo.weekInset + day * col - wide, width: col + wide * 2 }, style]}>{children}</Reanimated.View>;
 }
 
 /* ---------------- hands on the week ---------------- */
@@ -293,7 +315,7 @@ export function useWeekHands({ state, enabled, sessions, heightFor, onDrop }: {
   heightFor: (minutes: number) => number; onDrop: (from: number, to: number, minutes: number) => void;
 }) {
   const { grip, awake, frame, speed, width, target } = state;
-  const col = width / 7;
+  const col = dayWidth(width);
   const start = useSharedValue({ day: -1, h: 0, axis: 0 });
   const heights = useMemo(() => [0, heightFor(20), heightFor(30), heightFor(45)], [heightFor]);
   const has = useMemo(() => sessions.map((m) => m > 0), [sessions]);
@@ -306,7 +328,7 @@ export function useWeekHands({ state, enabled, sessions, heightFor, onDrop }: {
   const pan = useMemo(() => Gesture.Pan().enabled(enabled).minDistance(7)
     .onStart((e) => {
       'worklet';
-      const day = Math.max(0, Math.min(6, Math.floor((e.x - e.translationX) / col)));
+      const day = Math.max(0, Math.min(6, Math.floor((e.x - e.translationX - geo.weekInset) / col)));
       start.value = { day, h: target.value.heights[day], axis: 0 };
       grip.value = { day, x: 0, h: target.value.heights[day] };
       awake.value = true;
@@ -357,6 +379,13 @@ export function useWeekHands({ state, enabled, sessions, heightFor, onDrop }: {
       runOnJS(drop)(s.day, to, slot);
     }), [enabled, col, awake, drop, frame, grip, has, heights, lifted, speed, start, target]);
   return { pan, busy };
+}
+
+/** Everything under the silk travels with it, as if the page hung from its hem, so words and hills never cross. */
+export function OnHem({ state, base, style, children }: { state: SilkState; base: number; style?: object; children: ReactNode }) {
+  const { frame } = state;
+  const moving = useAnimatedStyle(() => ({ transform: [{ translateY: frame.value.base - base }] }), [base]);
+  return <Reanimated.View style={[style, moving]} pointerEvents="box-none">{children}</Reanimated.View>;
 }
 
 /** On the first screen the whole silk can be pulled and let go. */

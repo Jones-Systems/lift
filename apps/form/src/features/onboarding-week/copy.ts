@@ -49,7 +49,7 @@ export const NOTES = {
   },
   plan: {
     ask: 'How to change it', title: 'It’s still yours to move',
-    body: ['Slide a session sideways to another day. Pull it up for longer, or down for shorter. The buttons under the week do the same.', 'Tap a movement to see how it goes, or to swap it.'],
+    body: ['Slide a session sideways to another day. Pull it up for longer, or down for shorter. The Move button does the same.', 'Tap a movement to see how it goes, or to swap it. The marks on the hills are what’s inside:'],
   },
 } as const satisfies Record<string, Note>;
 export type NoteId = keyof typeof NOTES;
@@ -66,5 +66,5 @@ export const RED_FLAGS = [
 export const SCREEN_NAMES: Record<StepId, string> = {
   welcome: 'Welcome', goals: 'What you want', week: 'Your days', start: 'Where you start', place: 'Place and equipment', gentle: 'Go easy on',
   'gentle-check': 'Go easy on: a check', 'gentle-pause': 'Go easy on: get it checked', you: 'About you', look: 'How it looks', plan: 'Your week',
-  first: 'A first taste', nudge: 'Reminders', save: 'Keep your week', done: 'Ready',
+  first: 'Try one movement', nudge: 'Reminders', save: 'Keep your week', done: 'Ready',
 };

@@ -1,7 +1,7 @@
 // The pieces every step is built from: text that scales, buttons, the filled question-mark, and a sheet whose top
 // edge is the same silk as the week. Nothing here knows about a particular question.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
@@ -153,6 +153,12 @@ export function SilkSheet({ title, onClose, children, colours, testID, footer }:
     v.value = withSpring(1, { stiffness: 130, damping: 13, mass: 0.9 });
     shade.value = withTiming(1, { duration: motion.sheet });
   }, [shade, still, v]);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [onClose]);
   const slide = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - v.value) * 420 }] }));
   const dim = useAnimatedStyle(() => ({ opacity: 0.42 * shade.value }));
   const edges = [0, 1, 2].map((k) => ({ k, fill: k === 2 ? p.page : colours[k] ?? p.sun }));
