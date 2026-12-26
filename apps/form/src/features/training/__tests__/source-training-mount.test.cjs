@@ -122,15 +122,17 @@ function fixture(options = {}) {
     async request(url, method = 'GET', body, commandKey) {
       const call = { url, method, body: body === undefined ? undefined : clone(body), key: commandKey }; calls.push(call);
       if (options.respond) { const response = await options.respond(call, { ApiError, session: storedSession }); if (response !== undefined) return clone(response); }
-      if (url === '/v1/history') return clone(options.history ?? { items: [], nextBefore: null });
-      if (url.startsWith('/v1/history?')) return clone(options.nextHistory ?? { items: [], nextBefore: null });
+      if (url === '/v1/history?setTiming=1') return clone(options.history ?? { items: [], nextBefore: null });
+      if (url.startsWith('/v1/history?setTiming=1&before=')) return clone(options.nextHistory ?? { items: [], nextBefore: null });
       if (url === '/v1/stats') return clone(options.stats ?? emptyStats());
       if (url === '/v1/workout-sessions' && method === 'POST') {
         storedSession = sessionFor(plans.find(plan => plan.id === body.planId));
         return clone(body.ifNoneActive ? { started: true, session: storedSession } : storedSession);
       }
       if (url.endsWith('/sets')) {
-        const { next, id, ...set } = body; assert.equal(next, true);
+        const { next, id, version, performedAt, clientNow, ...set } = body;
+        assert.equal(next, true); assert.equal(version, 2);
+        assert.ok(Date.parse(clientNow) >= Date.parse(performedAt));
         const saved = { ...set, id, setNumber: storedSession.sets.length + 1, revision: 1, createdAt: date, updatedAt: date };
         storedSession = { ...storedSession, revision: storedSession.revision + 1, sets: [...storedSession.sets, saved] };
         return clone({ set: saved, sessionRevision: storedSession.revision });
@@ -248,8 +250,8 @@ test('mixed pagination keeps source and legacy sessions and nullable coverage wi
   const view = f.navigation(); assert.deepEqual(view.history.value.items, [legacy, source]);
   assert.equal(view.history.value.nextBefore, null); assert.equal(view.stats.value.repetitions, null);
   assert.equal(view.stats.value.volumeKg, null); assert.equal(view.stats.value.coverage.practiceSets, 1);
-  assert.equal(f.calls.filter(call => call.url.includes('?before=')).length, 1);
-  assert.equal(f.calls.find(call => call.url.includes('?before=')).url, '/v1/history?before=opaque_page_2'); f.unmount();
+  assert.equal(f.calls.filter(call => call.url.includes('&before=')).length, 1);
+  assert.equal(f.calls.find(call => call.url.includes('&before=')).url, '/v1/history?setTiming=1&before=opaque_page_2'); f.unmount();
 });
 
 test('without a presenter, an older page with a source workout is dropped at the next refresh, so it cannot block the other tabs', async () => {
@@ -264,7 +266,8 @@ test('without a presenter, an older page with a source workout is dropped at the
   assert.ok(find(f.read(), 'TodayScreen')); f.unmount();
 });
 
-test('source queue survives tabs, pushed-route hiding and presenter removal while stale renderer actions expire', async () => {
+test('source queue survives tabs, pushed-route hiding and presenter removal while stale renderer actions expire', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(date) });
   let lost = true; const f = fixture({ respond(call, { ApiError }) {
     if (call.url.endsWith('/sets') && lost) throw new ApiError(0, 'network_unavailable', 'Lost', true);
   } });
@@ -287,7 +290,8 @@ test('source queue survives tabs, pushed-route hiding and presenter removal whil
   assert.equal(f.workout().workout.commands.length, 0); f.unmount();
 });
 
-test('leaving a source workout keeps its queue without a page, which sends the same set again and then goes', async () => {
+test('leaving a source workout keeps its queue without a page, which sends the same set again and then goes', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(date) });
   let lost = true; const f = fixture({ respond(call, { ApiError }) {
     if (call.url.endsWith('/sets') && lost) throw new ApiError(0, 'network_unavailable', 'Lost', true);
   } });
@@ -325,13 +329,13 @@ test('source completion retains the full practice session and refreshes mixed hi
   view.workout.logSet(practice()); await drain(); view = f.workout();
   assert.equal(view.workout.session.sets[0].performance.kind, 'controlled-practice');
   assert.equal(Object.hasOwn(view.workout.session.sets[0].performance, 'reps'), false);
-  const historyReads = f.calls.filter(call => call.url === '/v1/history').length;
+  const historyReads = f.calls.filter(call => call.url === '/v1/history?setTiming=1').length;
   await view.workout.finish(); await drain();
   assert.equal(find(f.read(), f.activeType), undefined);
   const result = f.navigation(); assert.equal(result.route.name, 'session'); assert.equal(result.detail.value.status, 'completed');
   assert.deepEqual(result.detail.value.planSnapshot, sourcePlan()); assert.equal(result.detail.value.sets[0].performance.load.basis, 'unknown');
   assert.equal(result.stats.value.repetitions, null); assert.equal(result.stats.value.volumeKg, null);
-  assert.ok(f.calls.filter(call => call.url === '/v1/history').length > historyReads);
+  assert.ok(f.calls.filter(call => call.url === '/v1/history?setTiming=1').length > historyReads);
   const sent = f.calls.find(call => call.url.endsWith('/sets')).body;
   assert.equal(Object.hasOwn(sent, 'weightKg'), false); assert.equal(Object.hasOwn(sent.performance, 'reps'), false); f.unmount();
 });
@@ -470,7 +474,8 @@ test('mounted feedback pending acknowledgement and callbacks are fenced by resou
   }
 });
 
-test('mounted v2 uncertain create and correction retain exact intent until matching fresh readback', async () => {
+test('mounted v2 uncertain create and correction retain exact intent until matching fresh readback', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(date) });
   // Send every load variant, but sample readback mismatches by axis. source-model.test.cjs covers all pairs.
   const cases = [
     {
@@ -523,7 +528,8 @@ test('mounted v2 uncertain create and correction retain exact intent until match
       f.workout().workout.retryCommand(command.key); await drain();
       const creates = f.calls.filter(call => call.url.endsWith('/sets'));
       assert.equal(creates.length, 2); assert.deepEqual(creates[1], creates[0]);
-      const { setNumber, ...values } = original; assert.deepEqual(creates[0].body, { ...values, next: true, id: command.key });
+      const { setNumber, ...values } = original;
+      assert.deepEqual(creates[0].body, { ...values, next: true, id: command.key, version: 2, performedAt: date, clientNow: date });
       const saved = { ...original, id: command.key, revision: 1, createdAt: date, updatedAt: date };
       for (const other of mismatches) {
         readback = { ...sessionFor(), revision: 2, sets: [{ ...saved, id: 'other_set', performance: { ...saved.performance, load: other } }] };

@@ -748,7 +748,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.get('/v1/workout-sessions/:sessionId', c => c.json(domain.session(account(c), id(c, 'sessionId'))));
     app.post('/v1/workout-sessions/:sessionId/sets', async c => {
       const sessionId = id(c, 'sessionId'), input = await body(c, z.union([s.setCreate, s.sourceSetCreate, s.nextSetCreate, s.nextSourceSetCreate]));
-      return receipt(c, `set.create:${sessionId}`, input, () => domain.authorizeOccurrence(account(c), sessionId, input.occurrenceId),
+      // Retries refresh the phone clock and may carry explicit permission after a refusal. Neither changes which set was tapped.
+      let intent = input;
+      if ('next' in input) {
+        const { clientNow, allowCompleted, ...set } = input;
+        intent = set;
+      }
+      return receipt(c, `set.create:${sessionId}`, intent, () => domain.authorizeOccurrence(account(c), sessionId, input.occurrenceId),
         () => ({ status: 201, body: changed(c, () => domain.createSet(account(c), sessionId, input), () => [{ kind: 'session', id: sessionId }]) }));
     });
     app.patch('/v1/workout-sessions/:sessionId/sets/:setId', async c => {
@@ -772,7 +778,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.get('/v1/history', c => {
       const limit = z.coerce.number().int().min(1).max(50).parse(c.req.query('limit') ?? '20');
       const before = c.req.query('before'); if (before) z.string().min(1).max(256).parse(before);
-      const page = domain.history(account(c), limit, before);
+      const page = domain.history(account(c), limit, before, c.req.query('setTiming') === '1');
       if (c.get('deletionHistoryOnly'))
         return c.json({ items: page.items.map(({ id, status }) => ({ id, status })), nextBefore: page.nextBefore });
       return c.json(page);

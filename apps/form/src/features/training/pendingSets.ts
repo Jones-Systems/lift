@@ -11,7 +11,8 @@ export type PendingSetScope = { baseURL: string; accountId: string; sessionId: s
 type WithoutNumber<T> = T extends unknown ? Omit<T, 'setNumber'> : never;
 /** Never altered once made. A new set keeps one key for life; a change names the whole version the person saw. */
 export type PendingEntry<T extends SavedSet = SavedSet, D extends SetDraft = SetDraft, C extends SetChanges = SetChanges> = (
-  | { readonly key: string; readonly kind: 'add'; readonly set: Readonly<WithoutNumber<D>> }
+  | { readonly key: string; readonly kind: 'add'; readonly set: Readonly<WithoutNumber<D>>;
+      readonly performedAt?: string; readonly allowCompleted?: true }
   | { readonly key: string; readonly kind: 'edit'; readonly base: T; readonly changes: C }
   | { readonly key: string; readonly kind: 'void'; readonly base: T }
 ) & {
@@ -61,7 +62,9 @@ export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetSco
     save({ entries, finish, unreadable, refused }) {
       // Older readers replay every v2 command and ignore refusals. They set aside the entire v3 record.
       const hasRefusals = refused && Object.keys(refused).length > 0;
-      const text = entries.length || finish || unreadable.length ? JSON.stringify({ version: hasRefusals ? 3 : 2, commands: entries,
+      // An older app must not turn an explicit addition back into an automatic one after a lost reply.
+      const version = entries.some(entry => entry.kind === 'add' && entry.allowCompleted) ? 4 : hasRefusals ? 3 : 2;
+      const text = entries.length || finish || unreadable.length ? JSON.stringify({ version, commands: entries,
         ...(finish ? { finish } : {}), ...(unreadable.length ? { unreadable } : {}), ...(hasRefusals ? { refused } : {}) }) : null;
       if (last?.text === text) return last.done;
       const done = serialize(binding, async () => {
@@ -87,11 +90,11 @@ function parse(text: string | null): PendingRecord {
   if (text === null) return { entries: [], finish: null, unreadable: [] };
   let row: unknown;
   try { row = JSON.parse(text); } catch { /* set aside below */ }
-  if (!plain(row) || (row.version !== 1 && row.version !== 2 && row.version !== 3) || !Array.isArray(row.commands)) return { entries: [], finish: null, unreadable: [text] };
+  if (!plain(row) || !whole(row.version, 1, 4) || !Array.isArray(row.commands)) return { entries: [], finish: null, unreadable: [text] };
   const entries: PendingEntry[] = [], unreadable: unknown[] = Array.isArray(row.unreadable) ? [...row.unreadable] : [];
   for (const item of row.commands) {
     const entry: unknown = row.version === 1 ? fromVersion1(item) : item;
-    if (isEntry(entry) && !entries.some((other) => other.key === entry.key)) entries.push(entry); else unreadable.push(item);
+    if (isEntry(entry, row.version === 4) && !entries.some((other) => other.key === entry.key)) entries.push(entry); else unreadable.push(item);
   }
   const finish = isFinish(row.finish) ? row.finish : null;
   if (row.finish && !finish) unreadable.push(row.finish);
@@ -110,10 +113,13 @@ function fromVersion1(item: unknown): unknown {
   return plain(base) && base.id === setId ? { key, kind, base, ...(kind === 'edit' ? { changes } : {}) } : null;
 }
 
-function isEntry(value: unknown): value is PendingEntry {
+function isEntry(value: unknown, supportsCompleted: boolean): value is PendingEntry {
   if (!plain(value) || !madeKey(value.key)) return false;
   if ('dispatched' in value && typeof value.dispatched !== 'boolean') return false;
-  if (value.kind === 'add') return plain(value.set) && name(value.set.occurrenceId) && hasValues(value.set);
+  if ('allowCompleted' in value && (!supportsCompleted || value.kind !== 'add' || value.allowCompleted !== true)) return false;
+  if ('performedAt' in value && (typeof value.performedAt !== 'string' || !Number.isFinite(Date.parse(value.performedAt))
+    || new Date(value.performedAt).toISOString() !== value.performedAt)) return false;
+  if (value.kind === 'add') return plain(value.set) && !('allowCompleted' in value.set) && name(value.set.occurrenceId) && hasValues(value.set);
   const { base } = value;
   return (value.kind === 'void' || (value.kind === 'edit' && plain(value.changes) && hasValues(value.changes)))
     && plain(base) && name(base.id) && name(base.occurrenceId) && whole(base.setNumber, 1, 100) && whole(base.revision, 1) && hasValues(base);

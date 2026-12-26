@@ -59,6 +59,7 @@ test('a weekly read reaches sets through the time-ordered workout index, not the
   createMovementGroupStats(db, { now: () => now }).week(one, { zone });
   const sql = seen.find(text => text.includes('performed_sets'))!;
   const plan = (f.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all({ accountId: one, from: '2026-11-02', to: '2026-11-09' }) as { detail: string }[]).map(row => row.detail).join('\n');
-  assert.match(plan, /SEARCH w USING INDEX workout_history \(account_id=\? AND started_at<\?\)/);
+  assert.match(plan, /SEARCH w USING COVERING INDEX workout_history \(account_id=\? AND started_at<\?\)/);
+  assert.match(plan, /SEARCH document_revisions USING INDEX sqlite_autoindex_document_revisions_1 \(account_id=\? AND kind=\? AND revision=\?\)/);
   assert.match(plan, /SEARCH s USING INDEX confirmed_sets \(account_id=\? AND status=\? AND session_id=\?\)/);
 }));

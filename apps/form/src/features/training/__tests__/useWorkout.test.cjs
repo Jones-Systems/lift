@@ -249,7 +249,8 @@ const tailCalls = calls => calls.add.filter(([, set]) => isTail(set));
 const headCalls = (calls, kind) => kind === 'add' ? calls.add.filter(([, set]) => !isTail(set)) : calls[kind];
 const tailResponse = args => ({ set: { ...args[1], id: 'set-3', revision: 1 }, sessionRevision: args[0].revision + 1 });
 
-for (const kind of ['add', 'edit', 'void']) test(`unknown ${kind} retains its request after later 422/500 rejection until same-key success`, async () => {
+for (const kind of ['add', 'edit', 'void']) test(`unknown ${kind} retains its request after later 422/500 rejection until same-key success`, async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-02T04:15:00.000Z') });
   for (const status of [422, 500]) {
     let attempts = 0;
     const { read, calls } = fixture({ [setMethod[kind]]: async (...args) => {
@@ -621,14 +622,19 @@ for (const kind of ['add', 'edit', 'void']) test(`an app kill keeps an unconfirm
   assert.equal(again.read().commands.length, 0); assert.equal(setItems(items).length, 0, 'confirmed commands leave nothing behind');
 });
 
-test('the set and its key are on the device before the request leaves, so a kill mid-request resends exactly it', async () => {
+test('the set and its key are on the device before the request leaves, so a kill mid-request resends exactly it', async t => {
+  const performedAt = '2026-11-02T04:15:00.000Z';
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(performedAt) });
   const items = device(); let atSend;
   const first = await launch(items, 'first', { addSet: () => { atSend = stored(items); return new Promise(() => {}); } });
   first.read().logSet(draft(2)); await drain(); first.unmount();
-  const { setNumber: _, ...values } = draft(2); assert.deepEqual(atSend, [{ key: uuid('first-1'), kind: 'add', set: values, dispatched: true }]);
+  const { setNumber: _, ...values } = draft(2); assert.deepEqual(atSend, [{ key: uuid('first-1'), kind: 'add', performedAt, set: values, dispatched: true }]);
+  assert.deepEqual(first.calls.add[0][4], { version: 2, performedAt, clientNow: performedAt });
+  t.mock.timers.tick(3_600_000);
 
   // Another device moved the session on meanwhile. The key and values are what make it the same set.
   const again = await launch(items, 'second', offline, { initial: session({ revision: 9 }) });
+  assert.deepEqual(again.calls.add[0][4], { version: 2, performedAt, clientNow: '2026-11-02T05:15:00.000Z' });
   assert.deepEqual(again.calls.add.map(([, set, key, next]) => [set, key, next]), [[draft(2), uuid('first-1'), true]]);
   assert.equal(again.read().commands[0].state.status, 'unknown'); assert.equal(again.read().notice.retryKey, uuid('first-1'));
   await again.read().finish(); assert.equal(again.calls.complete.length, 0, 'finish still waits for the restored set');
@@ -1092,4 +1098,53 @@ test('sets stored by an earlier version are found: from its own note, and under 
     await preparePendingSetsCleanup('account-1', asked, [{ id: 'workout-1', status: 'completed' }], items);
     assert.equal(await clearPendingSets('account-1', scope.baseURL, items), true); assert.deepEqual(setItems(items), []);
   }
+});
+
+test('a damaged or earlier queue cannot supply completion permission as a set field', async () => {
+  const items = device(), store = pendingSetStore(scope, items);
+  const { setNumber, ...set } = draft(2), entry = { key: uuid('held'), kind: 'add', set };
+  for (const [version, command] of [[3, { ...entry, allowCompleted: true }], [4, { ...entry, allowCompleted: 'true' }],
+    [2, { ...entry, set: { ...set, allowCompleted: true } }], [4, { ...entry, performedAt: 'yesterday' }]]) {
+    items.values.set(itemName(scope.baseURL, scope.accountId, scope.sessionId), JSON.stringify({ version, commands: [command] }));
+    assert.deepEqual(await store.load(), { ...kept(), unreadable: [command] });
+  }
+});
+
+test('only an explicit choice releases a completed refusal, even after a failed write, overlapping taps and a restart', async () => {
+  const items = device(), first = await launch(items, 'first', offline);
+  first.read().logSet(draft(2)); await drain(); first.unmount();
+  const [{ key, performedAt }] = stored(items);
+  const closed = { initial: completed() };
+  const second = await launch(items, 'second', { workout: async () => completed(), addSet: async () => { throw new ApiError(409, 'session_completed', 'Finished'); } }, closed);
+  assert.equal(second.calls.add[0][2], key); assert.equal(second.calls.add[0][4].allowCompleted, undefined);
+  assert.equal(second.read().entries[0].state.status, 'conflict'); second.unmount();
+
+  const full = await launch({ ...items, setItem: async () => { throw new Error('Full'); } }, 'full', offline, closed);
+  await full.read().addToWorkout(key); await drain(); assertNoSets(full.calls);
+  assert.equal(stored(items)[0].allowCompleted, undefined); full.unmount();
+  const third = await launch(items, 'third', offline, closed); assertNoSets(third.calls);
+  const stale = third.read(); stale.addToWorkout(key); stale.addToWorkout(key); await drain();
+  assert.equal(third.calls.add.length, 1); assert.equal(third.calls.add[0][2], key);
+  assert.equal(third.calls.add[0][4].allowCompleted, true);
+  assert.equal(stored(items)[0].allowCompleted, true);
+  assert.equal(JSON.parse(items.values.get(setItems(items)[0])).version, 4);
+  third.unmount();
+  const restart = await launch(items, 'fourth', { addSet: async () => { throw new ApiError(422, 'invalid_request', 'Old server'); },
+    workout: async () => completed() }, closed);
+  assert.equal(restart.calls.add.length, 1, 'never retry as a numbered or automatic set');
+  assert.equal(restart.calls.add[0][4].performedAt, performedAt);
+  assert.equal(restart.calls.add[0][4].allowCompleted, true);
+  assert.equal(restart.read().entries[0].state.status, 'unknown', 'the explicit request may still arrive after completion');
+  await restart.read().discard(key); assert.equal(stored(items).length, 1);
+});
+
+test('a server that accepts next but predates timing still receives the same set ID and key', async () => {
+  const f = fixture({ addSet: async (value, set, key, next, options) => {
+    if (options) throw new ApiError(422, 'invalid_request', 'Old server');
+    return { set: { ...set, id: key, revision: 1 }, sessionRevision: 5 };
+  } });
+  f.read().logSet(draft(2)); await drain();
+  const key = uuid('command-1');
+  assert.deepEqual(f.calls.add.map(([, , id, next, options]) => [id, next, options?.version]), [[key, true, 2], [key, true, undefined]]);
+  assert.equal(f.read().commands.length, 0);
 });

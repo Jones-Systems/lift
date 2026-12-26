@@ -1,7 +1,7 @@
 import { replyFields, replyItems } from './replyFields';
 import { ApiError } from './transport';
 import { decodeSourcePerformance, decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats, readPlan, readWorkoutSession } from './trainingCodec';
-import type { SourcePerformance, SourceSetCreate, SourceSetPatch, SourcePerformedSet, StoredPlan, StoredWorkoutSession } from './domain';
+import type { SetCreateOptions, SourcePerformance, SourceSetCreate, SourceSetPatch, SourcePerformedSet, StoredPlan, StoredWorkoutSession } from './domain';
 
 type WithoutExpectedRevision<T> = T extends unknown ? Omit<T, 'expectedRevision'> : never;
 export type SourceSetDraft = WithoutExpectedRevision<SourceSetCreate>;
@@ -59,9 +59,20 @@ export function captureSourceSetDraft(value: SourceSetDraft): SourceSetDraft {
     occurrenceId: id(row.occurrenceId), setNumber: integer(row.setNumber, 1, 100) });
 }
 export const captureSourceSetChanges = (value: SourceSetChanges): SourceSetChanges => changes(value);
+function setOptions(value?: SetCreateOptions) {
+  if (value === undefined) return {};
+  const row = record(value);
+  if (row.version !== 2 || ('allowCompleted' in row && row.allowCompleted !== true)
+    || Object.keys(row).some(key => !['version', 'performedAt', 'clientNow', 'allowCompleted'].includes(key))) return badInput();
+  if (row.allowCompleted && !('performedAt' in row) && !('clientNow' in row)) return row;
+  for (const time of [row.performedAt, row.clientNow]) {
+    if (typeof time !== 'string' || !Number.isFinite(Date.parse(time))) return badInput();
+  }
+  return row;
+}
 function sourceSet(value: unknown, input = false): SourcePerformedSet {
   let set: ReturnType<typeof decodePerformedSet>;
-  try { set = decodePerformedSet(value); }
+  try { set = decodePerformedSet(value, input ? 'history' : undefined); }
   catch (error) { if (input) return badInput(); throw error; }
   if (!('schema' in set)) return input ? badInput() : badReceipt();
   return set;
@@ -177,9 +188,9 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
       });
     },
     /** With `next` the server numbers the set and the key is also its ID. An older server answers that with 422 and saves nothing. */
-    addSet: async (session: SessionIdentity, draft: SourceSetDraft, commandKey: string, next = false) => {
+    addSet: async (session: SessionIdentity, draft: SourceSetDraft, commandKey: string, next = false, options?: SetCreateOptions) => {
       const owner = identity(session), captured = captureSourceSetDraft(draft), { setNumber, ...values } = captured;
-      const body = Object.freeze(next ? { ...values, next, id: id(commandKey) } : { ...captured, expectedRevision: owner.revision });
+      const body = Object.freeze(next ? { ...values, ...setOptions(options), next, id: id(commandKey) } : { ...captured, expectedRevision: owner.revision });
       const result = await send(`/v1/workout-sessions/${owner.id}/sets`, 'POST', body, key(commandKey), decodeSetReceipt);
       const set = sourceSet(result.set);
       if (set.occurrenceId !== captured.occurrenceId || set.revision !== 1
@@ -217,7 +228,7 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     },
     history: (before?: string) => {
       if (before !== undefined && (typeof before !== 'string' || !/^[A-Za-z0-9_-]{1,512}$/.test(before))) return badInput();
-      return read(`/v1/history${before === undefined ? '' : `?before=${encodeURIComponent(before)}`}`, decodeHistory);
+      return read(`/v1/history?setTiming=1${before === undefined ? '' : `&before=${encodeURIComponent(before)}`}`, decodeHistory);
     },
     stats: () => read('/v1/stats', decodeStats),
   });

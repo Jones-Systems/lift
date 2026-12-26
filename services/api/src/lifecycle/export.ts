@@ -7,6 +7,7 @@ import { CUSTOM_EXERCISE_RECEIPT_FIELDS, CUSTOM_EXERCISE_REF_ID, isCustomDocumen
 import { isCustomId, retainedExerciseId } from '../custom-exercises/resolution.js';
 import { coachEditReceipt } from '../coach/contracts.js';
 import { DomainError } from '../errors.js';
+import { performedInstant, timingJoin, timingPrefix } from '../set-timing.js';
 import { plusPreviewKind, plusPreviewOperation, previewReceipt, previewRecord } from '../plus-preview.js';
 import { firstPlanOperation, firstPlanReceiptSchema } from '../integration/first-plan/contracts.js';
 import type { Sqlite } from '../storage.js';
@@ -44,15 +45,20 @@ const receipt = [...startReceipt, ...profile, ...preferences, ...cues, ...plan, 
 
 const projections: readonly Projection[] = [
   { category: 'identity', from: 'form_accounts a JOIN "user" u ON u.id=a.auth_user_id', fields: 'a.id AS accountId,u.name AS name,u.email AS email,u.emailVerified AS emailVerified,u.phoneNumber AS phoneNumber,u.phoneNumberVerified AS phoneNumberVerified,a.created_at AS createdAt' },
-  { category: 'documents', from: 'documents', fields: 'kind,revision,data', json: 'data', long: true },
-  { category: 'documentRevisions', from: 'document_revisions', fields: 'kind,revision,data,created_at AS createdAt', json: 'data', long: true },
+  // Project set timing once, beside the first set revision.
+  { category: 'documents', from: 'documents', fields: 'kind,revision,data', json: 'data', long: true,
+    predicate: `account_id=@accountId AND kind NOT GLOB '${timingPrefix}*'` },
+  { category: 'documentRevisions', from: 'document_revisions', fields: 'kind,revision,data,created_at AS createdAt', json: 'data', long: true,
+    predicate: `account_id=@accountId AND kind NOT GLOB '${timingPrefix}*'` },
   { category: 'plans', from: 'plans', fields: 'id,revision,archived,data,created_at AS createdAt,updated_at AS updatedAt', json: 'data', shape: plan },
   { category: 'planRevisions', from: 'plan_revisions', fields: 'plan_id AS planId,revision,data,created_at AS createdAt', json: 'data', shape: plan },
   { category: 'planItemIdentities', from: 'plan_item_ids', fields: 'plan_id AS planId,id,exercise_id AS exerciseId' },
   { category: 'workoutSessions', from: 'workout_sessions', fields: 'id,plan_id AS planId,plan_revision AS planRevision,revision,snapshot,status,started_at AS startedAt,completed_at AS completedAt', json: 'snapshot', shape: plan, long: true },
   { category: 'sessionOccurrences', from: 'session_occurrences', fields: 'session_id AS sessionId,id,item_id AS itemId,exercise_id AS exerciseId,position,target', json: 'target', shape: item, long: true },
   { category: 'performedSets', from: 'performed_sets', fields: 'session_id AS sessionId,id,occurrence_id AS occurrenceId,set_number AS setNumber,revision,reps,weight_kg AS weightKg,status,created_at AS createdAt,updated_at AS updatedAt', long: true },
-  { category: 'setRevisions', from: 'set_revisions', fields: 'session_id AS sessionId,set_id AS setId,revision,data,created_at AS createdAt', json: 'data', shape: set, long: true },
+  { category: 'setRevisions', from: `set_revisions s ${timingJoin('s.set_id')} AND s.revision=1`,
+    fields: 's.session_id AS sessionId,s.set_id AS setId,s.revision,s.data,s.created_at AS createdAt,timing.performed_at AS performedAt',
+    predicate: 's.account_id=@accountId', json: 'data', shape: set, long: true },
   { category: 'transcripts', from: 'transcription_attempts', fields: 'id,status,text,created_at AS createdAt,updated_at AS updatedAt' },
   { category: 'promoHistory', from: 'entitlement_grants', fields: 'id,entitlement,source,granted_at AS grantedAt,expires_at AS expiresAt,environment' },
   { category: 'operationHistory', from: 'command_receipts', fields: 'operation,status,result,created_at AS createdAt', json: 'result', shape: receipt, long: true },
@@ -249,6 +255,10 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           let parsed: unknown;
           try { parsed = JSON.parse(serialized) as unknown; }
           catch { throw new DomainError(503, 'account_export_invalid_data'); }
+          if (source.category === 'setRevisions') {
+            if (row.performedAt === null) delete row.performedAt;
+            else if (!performedInstant.safeParse(row.performedAt).success) throw new DomainError(503, 'account_export_invalid_data');
+          }
           if (projectDocument) parsed = projectDocument(parsed);
           if ((source.category === 'documents' || source.category === 'documentRevisions') && row.kind === confirmedCaptureKind) {
             try {

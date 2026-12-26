@@ -79,6 +79,18 @@ test('additive facade preserves full source plans, start, session, history and n
   assert.equal(f.calls[1].headers['Idempotency-Key'], 'original-key');
 });
 
+test('history requests corrected times on every page without admitting them in write replies', async () => {
+  const timed = saved(draft(8), { performedAt: date, createdAt: '2026-10-11T12:01:00.000Z' });
+  const answer = { items: [session({ sets: [timed] })], nextBefore: 'older' };
+  const f = await fixture(call => call.method === 'POST' ? { set: timed, sessionRevision: 5 } : answer);
+  assert.deepEqual(await f.source.history(), answer);
+  assert.deepEqual(await f.source.history('older'), answer);
+  assert.deepEqual(f.calls.map(call => new URL(call.url).search), ['?setTiming=1', '?setTiming=1&before=older']);
+  await assert.rejects(f.source.addSet(session(), draft(8), 'key-1'), invalidWrite);
+  timed.performedAt = 'Sunday';
+  await assert.rejects(f.source.history(), error => error.code === 'training_response_invalid' && !error.effectUnknown);
+});
+
 test('actual source add sends practice without numeric fillers and draft zero as an explicit repetition', async () => {
   for (const value of [draft(), draft(0, 'draft'), draft(8)]) {
     const f = await fixture(() => ({ set: saved(value), sessionRevision: 5 }));
@@ -121,7 +133,7 @@ test('malformed or mismatched write receipts stay unknown instead of acknowledgi
 });
 
 test('source edit and void preserve exact set identity, performance and original expected revision', async () => {
-  const before = saved(draft(8));
+  const before = saved(draft(8), { performedAt: date });
   const f = await fixture(call => ({ set: saved(call.url.endsWith('/void') ? draft(8) : draft(9),
     { revision: 2, status: call.url.endsWith('/void') ? 'voided' : 'confirmed' }), sessionRevision: 6 }));
   const { occurrenceId, setNumber, ...changes } = draft(9);
@@ -140,6 +152,11 @@ test('source command getters, unknown fields, mixed branches and invalid bounds 
     x => { x.performance.reps = 0; }, x => { x.performance.load.basis = 'total'; }]) {
     const value = draft(8); alter(value);
     await assert.rejects(f.source.addSet(session(), value, 'key'), error => error.code === 'invalid_source_training_command' && !error.effectUnknown);
+  }
+  for (const options of [{ version: 2, get allowCompleted() { getters++; return true; } },
+    { version: 2, allowCompleted: true, occurrenceId: 'other' }, { version: 2, performedAt: date }]) {
+    await assert.rejects(f.source.addSet(session(), draft(8), 'key', true, options),
+      error => error.code === 'invalid_source_training_command' && !error.effectUnknown);
   }
   assert.equal(getters, 0); assert.equal(f.calls.length, 0);
 });
@@ -306,4 +323,13 @@ test('one plan newer than the app leaves the other plans readable, and a reply t
     const f = await fixture(() => session({ planSnapshot: value, planId: value.id }));
     await assert.rejects(f.source.startWorkout(plan(), 'start-key'), invalidWrite);
   }
+});
+
+test('source set time and explicit completion permission travel outside the performance and receipt', async () => {
+  const answer = { set: saved(draft(8), { id: 'key-1', setNumber: 4 }), sessionRevision: 9 };
+  const f = await fixture(() => answer);
+  const timing = { version: 2, performedAt: date, clientNow: '2026-10-12T04:15:00.000Z', allowCompleted: true };
+  assert.deepEqual(await f.source.addSet(session(), draft(8), 'key-1', true, timing), answer);
+  const { setNumber, ...values } = draft(8);
+  assert.deepEqual(JSON.parse(f.calls[0].body), { ...values, next: true, id: 'key-1', ...timing });
 });

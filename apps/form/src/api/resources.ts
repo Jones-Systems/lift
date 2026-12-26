@@ -5,7 +5,7 @@ import type {
   Account, AppMode, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
   Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, PlusPreview, Preferences, Profile, Schedule,
   ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
-  StatsBucket, Trends,
+  SetCreateOptions, StatsBucket, Trends,
 } from './domain';
 import { decodeTrends } from './trainingCodec';
 
@@ -118,9 +118,10 @@ export class FormResources {
     { planId: plan.id, expectedPlanRevision: plan.revision }, key);
   workout = (id: string) => this.request<WorkoutSession>(`/v1/workout-sessions/${resource(id)}`);
   /** With `next` the server numbers the set and the key is also its ID. An older server answers that with 422 and saves nothing. */
-  addSet = (session: WorkoutSession, { setNumber, ...set }: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' }, key: string, next = false) =>
+  addSet = (session: WorkoutSession, { setNumber, ...set }: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' },
+    key: string, next = false, options?: SetCreateOptions) =>
     this.request<{ set: PerformedSet; sessionRevision: number }>(`/v1/workout-sessions/${resource(session.id)}/sets`, 'POST',
-      next ? { ...set, next, id: key } : { ...set, setNumber, expectedRevision: session.revision }, key);
+      next ? { ...set, ...options, next, id: key } : { ...set, setNumber, expectedRevision: session.revision }, key);
   editSet = (sessionId: string, current: PerformedSet, changes: { reps: number; weightKg: number; status: 'draft' | 'confirmed' }, key: string) =>
     this.request<{ set: PerformedSet; sessionRevision: number }>(`/v1/workout-sessions/${resource(sessionId)}/sets/${resource(current.id)}`, 'PATCH',
       { ...changes, expectedRevision: current.revision }, key);

@@ -60,7 +60,7 @@ function server(unset = false, earlier: WorkoutSession[] = []) {
   const apply = ({ route, body }: Call) => {
     session = { ...session, revision: session.revision + 1 };
     if (route.endsWith('/complete')) return session = { ...session, status: 'completed', completedAt: at };
-    const { next: _, ...fields } = body;
+    const { next: _, version, performedAt, clientNow, ...fields } = body;
     const set = { ...savedSet(session.sets.length + 1), ...fields } as PerformedSet;
     session = { ...session, sets: [...session.sets, set] };
     return { set, sessionRevision: session.revision };
@@ -166,10 +166,15 @@ for (const lose of ['request', 'reply'] as const) {
     const backend = server();
     await openWorkout(backend);
     backend.lose = lose;
+    const before = new Date().toISOString();
     await press('a-workout-primary');
     expect(screen.getByText(TC.setUnknown(2))).toBeTruthy();
     const original = sets(backend)[0]!;
-    expect(original.body).toEqual({ occurrenceId: 'occ', reps: 8, weightKg: 10, status: 'confirmed', next: true, id: original.key });
+    const { performedAt, clientNow } = original.body;
+    expect(original.body).toEqual({ occurrenceId: 'occ', reps: 8, weightKg: 10, status: 'confirmed', next: true,
+      id: original.key, version: 2, performedAt, clientNow });
+    expect(new Date(String(performedAt)).toISOString()).toBe(performedAt);
+    expect(typeof performedAt === 'string' && before <= performedAt && performedAt <= String(clientNow)).toBe(true);
     await cleanup();
     expect(storedSets()).toBe(1);
 
@@ -183,9 +188,15 @@ for (const lose of ['request', 'reply'] as const) {
     expect(storedSets()).toBe(1);
 
     await openWorkout(backend);
-    for (const call of sets(backend)) expect(call).toEqual(original);
+    for (const call of sets(backend)) {
+      const sent = String(call.body.clientNow);
+      expect(new Date(sent).toISOString()).toBe(sent);
+      expect(sent >= String(clientNow) && sent <= new Date().toISOString()).toBe(true);
+      expect(call).toEqual({ ...original, body: { ...original.body, clientNow: sent } });
+    }
     expect(sets(backend)).toHaveLength(lose === 'request' ? 2 : 1);
     expect(backend.session.sets.map(set => set.setNumber)).toEqual([1, 2]);
+    expect(backend.session.sets[1]).toEqual({ ...savedSet(2), id: original.key });
     expect(screen.getByTestId('a-setlog-2')).toBeTruthy();
     expect(screen.queryByText(TC.setUnknown(2))).toBeNull();
     expect(storedSets()).toBe(0);

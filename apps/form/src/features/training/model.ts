@@ -198,7 +198,13 @@ export function setsOf(session: TrainingSession, occurrenceId: string): SavedSet
 export function mergeSession<S extends { revision: number; status: string; sets: readonly SavedSet[] }>(held: S, read: S): S {
   const latest = read.status === held.status ? read.revision >= held.revision : read.status === 'completed';
   const sets = new Map(held.sets.map((s) => [s.id, s]));
-  for (const s of read.sets) if (s.revision > (sets.get(s.id)?.revision ?? 0)) sets.set(s.id, s);
+  for (const incoming of read.sets) {
+    const prior = sets.get(incoming.id);
+    const current = prior && prior.revision >= incoming.revision ? prior : incoming;
+    // History and a sealed write receipt can arrive in either order. The tap time never changes on edit.
+    const performedAt = prior?.performedAt ?? incoming.performedAt;
+    sets.set(incoming.id, performedAt && !current.performedAt ? { ...current, performedAt } : current);
+  }
   return { ...(latest ? read : held), revision: Math.max(held.revision, read.revision), sets: [...sets.values()] };
 }
 

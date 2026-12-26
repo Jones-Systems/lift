@@ -38,6 +38,8 @@ export type Plan = Revision & {
 export type PerformedSet = Revision & {
   id: string; occurrenceId: string; setNumber: number; reps: number; weightKg: number;
   status: 'draft' | 'confirmed' | 'voided'; createdAt: string; updatedAt: string;
+  /** Only opted-in history supplies a corrected time. Write replies always omit it. */
+  performedAt?: string;
 };
 export type WorkoutSession = Revision & {
   id: string; planId: string; planRevision: number; status: 'active' | 'completed';
@@ -173,6 +175,10 @@ type SourceSetVersion =
   | { schema: 'form.source-performed-set/v1'; performance: SourcePerformanceV1 }
   | { schema: 'form.source-performed-set/v2'; performance: SourcePerformanceV2 };
 export type SourceSetPatch = SourceSetVersion & { expectedRevision: number; status: 'draft' | 'confirmed' };
+/** Request-only. An older set kept on the phone may have no tap time. */
+export type SetCreateOptions = { version: 2; allowCompleted?: true } & (
+  { performedAt: string; clientNow: string } | { allowCompleted: true; performedAt?: never; clientNow?: never }
+);
 export type SourceSetCreate = SourceSetPatch & { occurrenceId: string; setNumber: number };
 export type SourcePerformedSet = Omit<PerformedSet, 'reps' | 'weightKg'> & SourceSetVersion;
 export type SavedSet = PerformedSet | SourcePerformedSet;

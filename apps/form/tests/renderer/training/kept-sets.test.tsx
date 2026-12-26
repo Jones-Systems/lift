@@ -237,3 +237,43 @@ test('the question before a kept set is discarded is spoken, because it replaces
   await inSheet('Keep'); await inSheet('Discard, Dumbbell row, set 3');
   expect(speak.mock.calls).toEqual([[TC.discardConfirm], [TC.discardConfirm]]);
 });
+
+test('Add to this workout sends only the chosen set, with the tap time and key that survived a restart', async () => {
+  const backend = server(), before = new Date().toISOString();
+  await leftover(backend, logTwo, async () => {});
+  const [first, second] = stored()[0]!.commands as { key: string; performedAt: string }[];
+  expect(first!.performedAt >= before && first!.performedAt <= new Date().toISOString()).toBe(true);
+  await openApp(backend);
+  expect(backend.open.sets).toHaveLength(1);
+  expect(backend.adds.map(({ body }) => body.allowCompleted)).toEqual([undefined, undefined]);
+  await tap('a-kept-open');
+  expect(sheet().getByRole('button', { name: 'Discard, Dumbbell row, set 2' })).toBeTruthy();
+  await inSheet('Add to this workout, Dumbbell row, set 2');
+  expect(backend.adds).toHaveLength(3);
+  for (const i of [0, 2]) {
+    const { key: sent, body } = backend.adds[i]!;
+    expect(sent).toBe(first!.key);
+    expect(body).toMatchObject({ version: 2, performedAt: first!.performedAt, id: sent, next: true });
+    expect(Date.parse(String(body.clientNow))).toBeGreaterThanOrEqual(Date.parse(first!.performedAt));
+  }
+  expect(backend.adds[2]!.body.allowCompleted).toBe(true);
+  expect(backend.open).toMatchObject(finished);
+  expect(backend.open.sets.map(s => s.id)).toEqual(['set-1', first!.key]);
+  expect(stored()[0]!.commands.map(c => c.key)).toEqual([second!.key]);
+  await openApp(backend);
+  expect(backend.adds).toHaveLength(3);
+  await tap('a-kept-open'); await inSheet(/^Discard/); await tap('a-kept-discard');
+  expect(stored()).toEqual([]);
+});
+
+test('an older kept set can be added without inventing a tap time, and a lost answer never duplicates it', async () => {
+  const backend = server();
+  await keep('open', { key, kind: 'add', set: { occurrenceId: 'occ', reps: 5, weightKg: 10, status: 'confirmed' } });
+  backend.other(finished); await openApp(backend); await tap('a-kept-open');
+  backend.losing = true; await inSheet(/^Add to this workout/);
+  expect(backend.adds[1]!.body).toEqual({ version: 2, allowCompleted: true, next: true, id: key, occurrenceId: 'occ', reps: 5, weightKg: 10, status: 'confirmed' });
+  expect(sheet().queryByRole('button', { name: /^Discard|^Add to this workout/ })).toBeNull();
+  backend.losing = false; await openApp(backend);
+  expect(backend.open.sets.filter(s => s.id === key)).toHaveLength(1);
+  expect(backend.adds).toHaveLength(2); expect(stored()).toEqual([]);
+});

@@ -13,6 +13,7 @@ import type { z } from 'zod';
 import { assertSourceReportedLoadHistory, type SourceMigrationReceipt } from './integration/account-modules/migrations.js';
 import { sourcePrescriptionMigration } from './source-prescription-migration.js';
 import { newPromos } from './promos.js';
+import { performedInstant, timingJoin, timingKind, timingPrefix } from './set-timing.js';
 import { plusPreviewKind, plusPreviewOperation, previewReceipt, previewRecord } from './plus-preview.js';
 import { canonical, command, hash, type Sqlite } from './storage.js';
 
@@ -26,6 +27,14 @@ type Onboarding = { step: string; answers: Partial<Profile>; preferences: Partia
 type Patch<T> = { [K in keyof T]?: T[K] | undefined };
 export const defaultPreferences: Preferences = { mascot: 'scholarly', animationStyle: 'short', appMode: 'basic', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'calm', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [], remindersEnabled: false };
 const now = () => new Date().toISOString();
+const offlineWindowMs = 14 * 24 * 60 * 60 * 1000;
+function performedAt(input: NextSetCreate | NextSourceSetCreate, startedAt: string, receivedAt: string): string {
+  if (!input.performedAt || !input.clientNow) return receivedAt;
+  // A constant phone clock error cancels out. Never let a clock change predate the workout or move a set into the future.
+  const elapsed = Date.parse(input.clientNow) - Date.parse(input.performedAt);
+  const at = Date.parse(receivedAt) - elapsed;
+  return elapsed >= 0 && elapsed <= offlineWindowMs && at >= Date.parse(startedAt) ? new Date(at).toISOString() : receivedAt;
+}
 const parsed = <T>(data: string): T => JSON.parse(data) as T;
 
 function stored<T>(schema: z.ZodType<T>, data: unknown): T {
@@ -121,6 +130,7 @@ export class Domain {
     this.db.prepare('INSERT INTO document_revisions VALUES (?,?,?,?,?)').run(accountId, kind, expected + 1, JSON.stringify(data), now());
   }
   patchDocument<T extends object>(accountId: string, kind: string, patch: Patch<T> & { expectedRevision: number }): T & { revision: number } {
+    if (kind.startsWith(timingPrefix)) throw new DomainError(400, 'set_timing_immutable');
     if (isCustomDocument(kind)) throw new DomainError(400, 'custom_exercise_command_required');
     if (kind === confirmedCaptureKind) throw new DomainError(400, 'confirmed_capture_whole_record_required');
     if (kind === plusPreviewKind) throw new DomainError(400, 'plus_preview_command_required');
@@ -344,12 +354,14 @@ export class Domain {
     const snapshot = stored(savedPlan, decoded(this.sessionRow(accountId, id).snapshot));
     return frozenDefinitions(this.db, accountId, frozenSessionReferences(this.db, accountId, id, snapshot.items.map(exerciseIdFor)));
   }
-  session(accountId: string, id: string) {
+  session(accountId: string, id: string, includeTiming = false) {
     assertAccountActive(this.db, accountId);
     const row = this.sessionRow(accountId, id);
     const occurrences = this.db.prepare('SELECT * FROM session_occurrences WHERE account_id=? AND session_id=? ORDER BY position')
       .all(accountId, id) as { id: string; item_id: string; exercise_id: string; position: number; target: string }[];
-    const sets = this.db.prepare('SELECT * FROM performed_sets WHERE account_id=? AND session_id=? ORDER BY created_at,id').all(accountId, id) as SetRow[];
+    const sets = this.db.prepare(`SELECT s.*${includeTiming ? ',timing.performed_at' : ''} FROM performed_sets s
+      ${includeTiming ? timingJoin('s.id') : ''}
+      WHERE s.account_id=? AND s.session_id=? ORDER BY s.created_at,s.id`).all(accountId, id) as (SetRow & { performed_at?: string | null })[];
     const snapshot = stored(savedPlan, decoded(row.snapshot));
     if (snapshot.id !== row.plan_id || snapshot.revision !== row.plan_revision) throw new DomainError(503, 'stored_training_data_invalid');
     const targets = occurrences.map(x => {
@@ -357,7 +369,10 @@ export class Domain {
       return { id: x.id, itemId: x.item_id, exerciseId: exerciseIdFor(target), position: x.position, target };
     });
     frozenSessionReferences(this.db, accountId, id, targets.map(x => x.exerciseId));
-    const performance = sets.map(x => this.presentSet(x));
+    const performance = sets.map(x => {
+      const set = this.presentSet(x);
+      return !includeTiming || x.performed_at == null ? set : { ...set, performedAt: stored(performedInstant, x.performed_at) };
+    });
     if (targets.length !== snapshot.items.length || targets.some((target, index) => target.position !== index || target.itemId !== snapshot.items[index]!.id))
       throw new DomainError(503, 'stored_training_data_invalid');
     for (const set of performance) {
@@ -428,7 +443,7 @@ export class Domain {
       if (input.schema === 'form.source-performed-set/v2') this.requireSourceReportedLoad();
     }
     const session = this.sessionRow(accountId, sessionId); if (!('next' in input)) revision(session.revision, input.expectedRevision);
-    if (session.status !== 'active') throw new DomainError(409, 'session_completed');
+    if (session.status !== 'active' && !('next' in input && input.allowCompleted)) throw new DomainError(409, 'session_completed');
     this.authorizeOccurrence(accountId, sessionId, input.occurrenceId);
     this.matchPerformance(accountId, sessionId, input.occurrenceId, input);
     let id: string = randomUUID(), setNumber: number;
@@ -450,6 +465,8 @@ export class Domain {
     else this.db.prepare('INSERT INTO performed_sets (account_id,session_id,id,occurrence_id,set_number,revision,reps,weight_kg,status,created_at,updated_at) VALUES (?,?,?,?,?,1,?,?,?,?,?)')
       .run(accountId, sessionId, id, input.occurrenceId, setNumber, input.reps, input.weightKg, input.status, date, date);
     this.db.prepare('UPDATE workout_sessions SET revision=revision+1 WHERE account_id=? AND id=?').run(accountId, sessionId);
+    const at = 'next' in input ? performedAt(input, session.started_at, date) : date;
+    if (at !== date) this.createDocument(accountId, timingKind(sessionId, id), { performed_at: at });
     this.setAudit(accountId, sessionId, id);
     return { set: this.set(accountId, sessionId, id), sessionRevision: session.revision + 1 };
   }
@@ -496,7 +513,7 @@ export class Domain {
     this.db.prepare('UPDATE workout_sessions SET status=\'completed\',completed_at=?,revision=revision+1 WHERE account_id=? AND id=?').run(now(), accountId, id);
     return this.session(accountId, id);
   }
-  history(accountId: string, limit: number, before?: string) {
+  history(accountId: string, limit: number, before?: string, includeTiming = false) {
     assertAccountActive(this.db, accountId);
     let cursor: { startedAt: string; id: string } | undefined;
     if (before) {
@@ -508,7 +525,7 @@ export class Domain {
     }
     const rows = this.db.prepare('SELECT id FROM workout_sessions WHERE account_id=? AND (? IS NULL OR started_at < ? OR (started_at = ? AND id < ?)) ORDER BY started_at DESC,id DESC LIMIT ?')
       .all(accountId, cursor?.startedAt ?? null, cursor?.startedAt ?? null, cursor?.startedAt ?? null, cursor?.id ?? null, limit + 1) as { id: string }[];
-    const items = rows.slice(0, limit).map(x => this.session(accountId, x.id));
+    const items = rows.slice(0, limit).map(x => this.session(accountId, x.id, includeTiming));
     const last = items.at(-1);
     return { items, nextBefore: rows.length > limit && last ? Buffer.from(JSON.stringify({ startedAt: last.startedAt, id: last.id })).toString('base64url') : null };
   }

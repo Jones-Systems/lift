@@ -72,9 +72,17 @@ const setShape = {
 };
 export const setCreate = z.object({ ...setShape, expectedRevision }).strict().refine(x => x.status !== 'confirmed' || x.reps > 0, { message: 'A confirmed set requires 1–100 repetitions' });
 /** "Add as the next set": the caller names the set by its own ID and the server picks the number, so nothing another device does can refuse it. */
-const nextSetIdentity = { next: z.literal(true), id: z.uuid(), occurrenceId: resourceId };
+const nextSetIdentity = {
+  next: z.literal(true), id: z.uuid(), occurrenceId: resourceId,
+  version: z.literal(2).optional(), performedAt: z.iso.datetime().optional(), clientNow: z.iso.datetime().optional(),
+  allowCompleted: z.literal(true).optional(),
+};
+// Earlier queued sets may have no clock pair, even when the person later chooses to add one.
+const validSetTiming = (input: { version?: 2 | undefined; performedAt?: string | undefined; clientNow?: string | undefined; allowCompleted?: true | undefined }) =>
+  input.version === 2 ? (input.performedAt === undefined) === (input.clientNow === undefined)
+    : input.performedAt === undefined && input.clientNow === undefined && input.allowCompleted === undefined;
 export const nextSetCreate = z.object({ ...nextSetIdentity, reps: setShape.reps, weightKg: setShape.weightKg, status: setShape.status })
-  .strict().refine(x => x.status !== 'confirmed' || x.reps > 0, { message: 'A confirmed set requires 1–100 repetitions' });
+  .strict().refine(validSetTiming).refine(x => x.status !== 'confirmed' || x.reps > 0, { message: 'A confirmed set requires 1–100 repetitions' });
 export const setPatch = z.object({ expectedRevision, reps: z.number().int().min(1).max(100), weightKg: z.number().finite().min(0).max(500), status: z.enum(['draft', 'confirmed']) }).strict();
 export const cuePatch = z.object({
   expectedRevision,
@@ -217,7 +225,7 @@ const { expectedRevision: _v1, ...nextSourceSetV1Fields } = sourceSetV1Fields, {
 export const nextSourceSetCreate = z.discriminatedUnion('schema', [
   z.object({ ...nextSourceSetV1Fields, ...nextSetIdentity }).strict(),
   z.object({ ...nextSourceSetV2Fields, ...nextSetIdentity }).strict(),
-]).refine(confirmedSourcePerformance, { message: 'A confirmed repetition set requires 1–100 reported repetitions' });
+]).refine(validSetTiming).refine(confirmedSourcePerformance, { message: 'A confirmed repetition set requires 1–100 reported repetitions' });
 export const sourceSetPatch = z.discriminatedUnion('schema', [
   z.object(sourceSetV1Fields).strict(), z.object(sourceSetV2Fields).strict(),
 ]).refine(confirmedSourcePerformance, { message: 'A confirmed repetition set requires 1–100 reported repetitions' });

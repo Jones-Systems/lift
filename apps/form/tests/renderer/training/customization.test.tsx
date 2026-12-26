@@ -491,6 +491,22 @@ test('the 90-day window counts confirmed sets and completions on their own dates
   expect(screen.getByText('Repetitions · 16')).toBeTruthy();
 });
 
+test('the 90-day report starting Monday excludes a Sunday set synced Monday in New York', async () => {
+  const trends = { ...trendsAnswer(), today: '2027-01-30', zone: 'America/New_York' };
+  const synced = '2026-11-02T05:15:00.000Z';
+  const sunday = { ...savedSet(1, { reps: 5, weightKg: 20, createdAt: synced, updatedAt: synced }),
+    performedAt: '2026-11-02T04:15:00.000Z' };
+  const monday = savedSet(2, { reps: 8, weightKg: 10, createdAt: synced, updatedAt: synced });
+  const items = [workout('done', 'Overnight', { status: 'completed', completedAt: synced, sets: [sunday, monday] })];
+  const data = { months: { status: 'loading' }, loadUnit: 'kg', exercises: trendExercises,
+    history: ready({ items, nextBefore: null }), onLoadMore: jest.fn(), onRetry: jest.fn() } as const;
+  await render(<ReportBlock settings={{ range: '90d', viewMode: 'compact',
+    reportTypes: ['workouts_completed', 'confirmed_sets', 'repetitions', 'volume'], maxReports: 4 }}
+    weeks={ready(trends)} data={data} />);
+  expect(screen.getAllByText(/^(Workouts finished|Confirmed sets|Repetitions|Volume) ·/).map(x => x.props.children))
+    .toEqual(['Workouts finished · 1', 'Confirmed sets · 1', 'Repetitions · 8', 'Volume · 80 kg']);
+});
+
 function BoundTabs() {
   return <TabBar current="today" bottomInset={0} items={useUiCustomization().config?.navigation.items} onSelect={() => undefined} />;
 }

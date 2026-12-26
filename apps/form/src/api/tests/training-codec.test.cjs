@@ -112,6 +112,20 @@ test('history preserves mixed source and legacy sessions and opaque pagination w
   rejectsMutations(() => clone(value), decodeHistory, [v => { v.items.push(v.items[0]); }, v => { v.nextBefore = '../cursor'; },
     v => { v.items[0].planSnapshot.updatedAt = null; }]);
 });
+test('history retains corrected times but confirmations remain sealed for numeric and source sets', () => {
+  for (const value of [session(false), session(), loadedSession()]) {
+    const set = value.sets[0];
+    set.performedAt = date;
+    const page = { items: [value], nextBefore: null };
+    assert.deepEqual(decodeHistory(page), page);
+    assert.throws(() => decodePerformedSet(set), unknown);
+    assert.throws(() => decodeSetReceipt({ set, sessionRevision: value.revision }), unknown);
+    assert.throws(() => decodeWorkoutSession(value), unknown);
+    set.performedAt = null;
+    assert.throws(() => decodeHistory(page), unknown);
+  }
+});
+
 test('native optional omission remains omitted and explicit undefined or null is rejected', () => {
   const keys = ['rep_range', 'target_rir', 'substituted_for', 'notes'];
   const value = sourcePlan(); for (const key of keys) delete value.items[0].native[key];
