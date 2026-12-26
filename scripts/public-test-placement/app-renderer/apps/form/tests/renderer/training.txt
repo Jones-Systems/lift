@@ -4,6 +4,7 @@ apps/form/tests/renderer/training/customization.test.tsx
 apps/form/tests/renderer/training/double-press.test.tsx
 apps/form/tests/renderer/training/kept-sets.test.tsx
 apps/form/tests/renderer/training/late-reads.test.tsx
+apps/form/tests/renderer/training/leave-workout.test.tsx
 apps/form/tests/renderer/training/long-history.test.tsx
 apps/form/tests/renderer/training/overtaken-sets.test.tsx
 apps/form/tests/renderer/training/start-resume.test.tsx
