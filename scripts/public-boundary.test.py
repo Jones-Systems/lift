@@ -84,10 +84,51 @@ class PublicBoundaryTests(unittest.TestCase):
 
     def test_credential_files_exclude_environment_templates(self):
         forbidden = (".env", ".env.local", ".env.production", ".env.development",
+                     ".env.staging", ".ENV.preview.local", ".env.example.bak",
+                     "signing." + "p8", "cert.PEM", "private.key", "bundle.pfx",
                      "signing.p12", "a.mobileprovision", "app.keystore", "store.jks")
         for name in (*forbidden, ".env.example", ".env.sample", ".env.template"):
             self.write(f"apps/form/{name}")
         self.assert_findings(self.scan(), *(f"credential-file apps/form/{name}:1" for name in forbidden))
+
+    def test_arbitrary_loads_in_json_xml_and_binary_plists(self):
+        self.write("config.json", r'''{
+  "nested": [{"NSAllowsArbitrary\u004coads": true, "NSAllowsArbitraryLoads": false}],
+  "NSAllowsArbitraryLoadsForMedia": false,
+  "description": "NSAllowsArbitraryLoads"
+}''')
+        self.write("Info.plist", '''<plist version="1.0"><dict>
+  <key>NSAllowsArbitraryLoadsForMedia</key>
+  <true/>
+  <key>NSAllowsArbitraryLoads</key><false/>
+</dict></plist>''')
+        self.write("nested.plist", plistlib.dumps(
+            [{"NSAllowsArbitraryLoadsInWebContent": True}], fmt=plistlib.FMT_BINARY))
+        self.write("safe.entitlements", plistlib.dumps(
+            {"NSAllowsArbitraryLoads": False}, fmt=plistlib.FMT_BINARY))
+        self.assert_findings(self.scan(), "app-arbitrary-loads config.json:2",
+                             "app-arbitrary-loads Info.plist:2", "app-arbitrary-loads nested.plist:1")
+
+    def test_private_network_values_are_never_printed(self):
+        host = ".".join(("example", "TS", "net"))
+        first = ".".join(("100", "64", "0", "0"))
+        last = ".".join(("100", "127", "255", "255"))
+        self.write("notes.txt", f"public\nhttps://{host}/\n{first}:8080\n{last}\n")
+        self.write("allowed.txt", "100.63.255.255 100.128.0.0 100.64.999.1 100.64.example.com")
+        self.write("capture.bin", b"\x00" + first.encode())
+        self.write(f"{host}.txt")
+        self.assert_findings(self.scan(), "private-network notes.txt:2", "private-network notes.txt:3",
+                             "private-network notes.txt:4", "private-network capture.bin:1",
+                             "private-network [redacted]:1")
+
+    def test_links_must_be_relative_and_resolve_inside_the_tree(self):
+        self.write("inside.txt")
+        (self.root / "safe").symlink_to("inside.txt")
+        (self.root / "absolute").symlink_to(self.root / "inside.txt")
+        (self.root / "escape").symlink_to("../missing")
+        (self.root / "chain").symlink_to("escape")
+        self.assert_findings(self.scan(), "unsafe-symlink absolute:1", "unsafe-symlink escape:1",
+                             "unsafe-symlink chain:1")
 
     def test_secret_patterns_report_locations_without_values(self):
         tokens = [

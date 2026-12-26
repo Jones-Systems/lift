@@ -52,7 +52,7 @@ type Route =
   | { name: 'account-security'; admission: ReturnType<typeof captureAccountSecuritySession>; context: AccountSecuritySlotContext;
       render: NonNullable<FormAccountAppProps['renderAccountSecurity']> }
   | { name: 'membership' | 'health'; context: FeatureSlotContext; render: NonNullable<FormAccountAppProps['renderMembership']> }
-  | { name: 'body' }
+  | { name: 'body'; entry?: 'scan' }
   | { name: 'community' }
   | { name: 'activity' }
   | { name: 'context-confirmation' }
@@ -857,6 +857,9 @@ export function FormAccountApp(props: FormAccountAppProps) {
     cueEdits,
     openSettings: () => push({ name: 'settings' }),
     ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
+    ...(props.renderBody && props.offerBodyScan && route.name === 'home' ? { openBodyScan: () => {
+      if (activeRoutes.current.at(-1) === route) push({ name: 'body', entry: 'scan' });
+    } } : {}),
     ...(props.renderCommunity ? { openCommunity: () => push({ name: 'community' }) } : {}),
     ...(props.renderActivity ? { openActivity: () => push({ name: 'activity' }) } : {}),
     reload: scopedReload,
@@ -1083,7 +1086,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     }
     case 'body':
-      screen = props.renderBody ? props.renderBody(featureCtx) : null;
+      screen = props.renderBody ? props.renderBody(featureCtx, route.entry) : null;
       break;
     case 'community':
       screen = props.renderCommunity ? props.renderCommunity(featureCtx) : null;

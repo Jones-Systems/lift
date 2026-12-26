@@ -1,9 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {mkdtemp,writeFile,mkdir,symlink,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createStaticServer} from '../serve.mjs';
+
+test('the server CLI accepts only canonical shared IPv4 addresses', async t => {
+  const fixture = await mkdtemp(join(tmpdir(), 'form-web-host-'));
+  t.after(() => rm(fixture, {recursive:true, force:true}));
+  // A missing root stops accepted inputs before the server can listen.
+  const run = host => spawnSync(process.execPath, [
+    fileURLToPath(new URL('../serve.mjs', import.meta.url)), join(fixture, 'missing'), host, '8080',
+  ], {encoding:'utf8', timeout:5000}).stderr;
+  for (const host of [[100, 64, 0, 0].join('.'), [100, 127, 255, 255].join('.')]) {
+    assert.match(run(host), /ENOENT/);
+  }
+  for (const host of ['100.63.255.255', '100.128.0.0', '100.64.999.1', '100.64.1.256',
+    '100.64.01.2', '100.64.1', '100.64.example.com', '127.0.0.1']) {
+    assert.match(run(host), /Require exact Tailscale IPv4/);
+  }
+});
 
 test('generated-only server blocks private paths, traversal, symlinks and unsafe methods', async()=>{
   const fixture=await mkdtemp(join(tmpdir(),'form-web-static-'));

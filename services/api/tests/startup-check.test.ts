@@ -190,6 +190,10 @@ test('web settings are opt-in, preflight is redacted and the manifest host leave
   const status = JSON.parse(check.stdout);
   assert.equal(status.facebookConfigured, true);
   assert.equal(status.webRootConfigured, true);
+  assert.equal(status.formPlusRequired, true);
+  const standalone = await f.run({ FORM_ACCOUNT_DELETION: undefined, FORM_REQUIRE_SUBSCRIPTION: 'true' }, '--check-config');
+  assert.equal(standalone.code, 0, standalone.stderr);
+  assert.equal(JSON.parse(standalone.stdout).formPlusRequired, true);
   assert.deepEqual(status.webTestCommerce, { configured: true, chargesEnabled: false, missing: [] });
   assert.doesNotMatch(check.stdout, /synthetic|sk_test_|whsec_|price_/);
   assert.ok(!check.stdout.includes(root));
@@ -205,6 +209,7 @@ test('web settings are opt-in, preflight is redacted and the manifest host leave
   } finally { await server.stop(); }
   const refuse = refusals(f);
   await refuse('bad web root', /FORM_WEB_ROOT/, () => {}, { ...extra, FORM_WEB_ROOT: 'PLANTED' });
+  await refuse('bad subscription switch', /FORM_REQUIRE_SUBSCRIPTION/, () => {}, { ...extra, FORM_REQUIRE_SUBSCRIPTION: '"yes"' });
   await refuse('bad commerce', /FORM_WEB_TEST_COMMERCE/, () => {}, { ...extra, FORM_WEB_TEST_COMMERCE: '{"PLANTED":true}' });
 });
 

@@ -67,6 +67,10 @@ export function createTransport({ fetchImpl = globalThis.fetch, page = globalThi
         }
       }
       assertCurrent(ticket);
+      if (response.status === 402 && data?.error === 'subscription_required' && data.entitlement === 'form_plus') {
+        page.dispatchEvent(new Event('subscriptionrequired'));
+        throw new ApiError(402, data.error);
+      }
       if (!response.ok)
         throw new ApiError(response.status, data?.error?.code ?? data?.code ?? 'request_failed');
       return data;

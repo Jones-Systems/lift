@@ -1,4 +1,5 @@
 import {createServer} from 'node:http';
+import {isIPv4} from 'node:net';
 import {readFile, lstat, realpath} from 'node:fs/promises';
 import {resolve, join, extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -44,7 +45,8 @@ export async function createStaticServer({root,host,port}) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [directory,host,portText]=process.argv.slice(2);
   const port=Number(portText);
-  if (!directory || !/^100\.\d+\.\d+\.\d+$/.test(host) || !Number.isInteger(port) || port<1024 || port>65535) throw new Error('Require exact Tailscale IPv4 and high port');
+  const sharedAddress = isIPv4(host) && /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host);
+  if (!directory || !sharedAddress || !Number.isInteger(port) || port<1024 || port>65535) throw new Error('Require exact Tailscale IPv4 and high port');
   const server=await createStaticServer({root:directory,host,port});
   server.listen(port,host,()=>console.log(JSON.stringify({status:'listening',host,port})));
   for(const signal of ['SIGTERM','SIGINT']) process.once(signal,()=>server.close(()=>process.exit(0)));

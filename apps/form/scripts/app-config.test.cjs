@@ -50,7 +50,9 @@ test('release drops private-service, Health and HTTP settings and changes nothin
 });
 
 test('release requires an exact public HTTPS API origin', () => {
+  const privateHost = ['example', 'ts', 'net'].join('.');
   for (const origin of [undefined, '', 'not a url', 'http://api.example.com', 'http://127.0.0.1:9', 'https://127.0.0.1',
+    `https://${privateHost}`, `https://service.${privateHost}:8443`,
     'https://[::1]', 'https://localhost:8443', 'https://localhost.', 'https://server', 'https://form.local',
     'https://user:pw@api.example.com', 'https://api.example.com/v1', 'https://api.example.com/?x=1']) {
     assert.throws(() => formShipConfig(base, { ...RELEASE, EXPO_PUBLIC_FORM_API_URL: origin }), /^Error: Form app config: /, origin);

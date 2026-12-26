@@ -139,6 +139,11 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
     return matches.length === 1 ? matches[0] : undefined;
   };
   const find = (phrase: string, selected?: string) => uniqueItem(mentionedExercise(phrase, inPlan), selected);
+  const retired = (phrase: string) => {
+    const requested = words(phrase);
+    return context.catalog.some(ex => ex.retired && (words(ex.name) === requested || words(ex.id) === requested));
+  };
+  const unavailable = 'That exercise is retired. Choose an active exercise from your list.';
   if (editTime) {
     if (!time) {
       if (/\d/.test(text)) return 'How many minutes do you want for this workout?';
@@ -148,6 +153,7 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
     return duration(context, plan, relative ? plan.minutes + (/\b(shorten|reduce|cut|trim)\b/.test(text) ? -amount : amount) : amount);
   }
   if (swap) {
+    if (retired(swap[2]!)) return unavailable;
     const item = find(swap[1]!, input.itemId), exercise = mentionedExercise(swap[2]!, context.exercises);
     if (!item) return identify;
     if (!exercise) return replacement;
@@ -194,6 +200,7 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
       ['Exercise order, time and any targets you did not change.'], changed, 'Use your requested targets for future workouts. Logged sets stay as recorded.');
   }
   if (add) {
+    if (retired(add[1]!)) return unavailable;
     const exercise = mentionedExercise(add[1]!, context.exercises);
     if (!exercise) return replacement;
     const item = { id: randomUUID(), exerciseId: exercise.id, setTarget: 2, repMin: 8, repMax: 10, targetKg: 0 };
