@@ -182,15 +182,29 @@ const reactionInput = exact({ active: boolean, reaction: enumeration(['cheer', '
 /** Every field the shapes above know. */
 const knownNames: ReadonlySet<string> = new Set(names);
 /** Fields that would link a person to something outside their group, or disclose it, whatever they are called next. */
-const disclosing = /generation$|account|birth|contact|email|health|phone|recipient|reporter|sponsor|token|user|voter/i;
-const identitySuffix = /(?:^|_)(?:ids?|keys?)$|(?:Id|ID|Key|KEY)s?$/;
+const disclosing = /^(?:id|key|generation|account|alias|birth|birthdate|contact|email|health|phone|recipient|reporter|sponsor|token|user|username|voter)s?$/i;
+function namesDisclosure(name: string) {
+  const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z]{2,})/g, '$1 $2');
+  return namesIdentity(name) || words.split(/[^A-Za-z]+/).some(word => disclosing.test(word));
+}
+/** Walk even the subtrees we drop. The response size cap bounds breadth, and this bound also stops cycles. */
+function checkExtension(name: string, value: unknown, depth = 0): void {
+  if (depth > 32 || namesDisclosure(name)) invalid();
+  if (value && typeof value === 'object') {
+    for (const [key, child] of Object.entries(value)) checkExtension(key, child, depth + 1);
+  }
+}
 /** A reply that is only read, without the fields this app has never heard of. The shapes then refuse any that is in the wrong
  *  place, identifies or discloses. Keep both sharing maps exact so new permissions or timestamps cannot disappear. */
 function readable(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(readable);
-  if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value;
-  return Object.fromEntries(Object.entries(value).filter(([name]) => knownNames.has(name) || namesIdentity(name) || identitySuffix.test(name) || disclosing.test(name))
-    .map(([name, item]) => [name, name === 'flags' || name === 'enabledAt' ? item : readable(item)]));
+  if (!value || typeof value !== 'object') return value;
+  const result: Record<string, unknown> = {};
+  for (const [name, item] of Object.entries(record(value))) {
+    if (!knownNames.has(name)) checkExtension(name, item);
+    else result[name] = name === 'flags' || name === 'enabledAt' ? item : readable(item);
+  }
+  return result;
 }
 
 export type CommunityGroup = ReturnType<typeof group>;

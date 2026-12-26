@@ -256,6 +256,30 @@ test('community extensions distinguish ordinary word endings from identifiers', 
   }
 });
 
+for (const extra of [{ metadata: { accountId: M } }, { metadata: [{ healthNotes: 'x' }] }, { 'owner-id': M },
+  { metadata: { details: [{ user_id: M }] } }]) {
+  test(`group extensions cannot conceal disclosures: ${JSON.stringify(extra)}`, async () => {
+    const f = await fixture(() => [{ ...group(), ...extra }]);
+    await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' });
+  });
+}
+
+test('group extensions beyond the inspection depth fail closed', async () => {
+  let metadata = {};
+  for (let i = 0; i < 40; ++i) metadata = { more: [metadata] };
+  const f = await fixture(() => [{ ...group(), metadata }]);
+  await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' });
+});
+
+test('group extensions match whole words, including inside arrays', async () => {
+  const f = await fixture(() => [{ ...group(), pauseReason: 'later', metadata: [{ isPaid: true, displayGrid: false }] }]);
+  assert.deepEqual(await f.bridge.listGroups(), [group()]);
+  for (const name of ['user', 'userId', 'email', 'healthNotes', 'linkedAccounts', 'deviceIDs', 'owner_key', 'associated-user']) {
+    f.state.response = () => [{ ...group(), metadata: [{ [name]: M }] }];
+    await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' }, name);
+  }
+});
+
 test('group rows refuse fields of inline shapes even before any related command runs', async () => {
   const f = await fixture();
   for (const name of ['removed', 'closed', 'allowed', 'left', 'withdrawn', 'choice', 'reaction', 'cursor', 'category']) {
