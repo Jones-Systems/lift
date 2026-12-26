@@ -372,22 +372,24 @@ const FITS: Record<string, { fit: Fit; own: string[] }> = {
   'biceps-curl': { fit: clear, own: [] }, 'lateral-raise': { fit: clear, own: [] }, 'calf-raise': { fit: ({ file }) => same(file), own: [] },
 };
 
-/** Keep the end poses for guidance as we check the whole rep, including the spaces between solved depths. */
-export type Checked = { fitted: Fitted; top: Reading; low: Reading; maxAnkle: number };
+/** Keep the end poses and both bends for guidance as we check the whole rep, including the spaces between solved depths. */
+export type Checked = { fitted: Fitted; top: Reading; low: Reading; maxAnkle: number; bends: { ankle: number[]; hip: number[] } };
 function check(body: Body, fitted: Fitted, limits: Limits, setup: Setup): Checked | string {
   const e = fitted.exercise, still = createStills(body, e, true), limit = limits.ankle ?? USUAL_ANKLE;
+  const bends: Checked['bends'] = { ankle: [], hip: [] };
   let top!: Reading, low!: Reading, maxAnkle = -Infinity;
   for (let i = 0; i <= 12; i += 1) {
     const s = still(i / 12), r = readStill(body, s), where = `${e.id} at ${Math.round(i / 0.12)}%`;
     if (!Object.values(r).every(Number.isFinite)) return `${where}: no pose`;
     if (e.root.mode === 'stand' && r.ankle > limit + 0.6) return `${where}: the ankle bends ${r.ankle.toFixed(1)} of ${limit} degrees`;
     if (e.id === 'back-squat' && !setup.anyway && (r.lean > LEAN_LIMIT + 0.5 || behind(body, e, s) > TIPS + 0.001)) return `${where}: out of balance`;
+    bends.ankle.push(r.ankle); bends.hip.push(r.hip);
     maxAnkle = Math.max(maxAnkle, r.ankle);
     if (!i) top = r;
     if (i === 12) low = r;
   }
   if (e.hands.mode === 'bar' && e.hands.stands !== undefined && Math.abs(top.bar - PLATE - e.hands.stands) > 0.005) return `${e.id}: the plates are off the floor`;
-  return { fitted, top, low, maxAnkle };
+  return { fitted, top, low, maxAnkle, bends };
 }
 
 /** Solve once for the figure and the guidance about it. A string says why that fit cannot be used. */
