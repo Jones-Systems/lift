@@ -1,13 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { p } from './kit';
-import { run, useStill } from './motion';
+import { run, settle, useStill } from './motion';
 import { g } from './plan.tokens';
-
-/** Quick off the line, then one small settle. */
-const unroll = { stiffness: 190, damping: 21, mass: 0.9, reduceMotion: ReduceMotion.Never } as const;
 
 /**
  * Opens a lane in place, like a mat being rolled out: the roll at its front edge gets thinner as it goes.
@@ -23,7 +20,7 @@ export function Unroll({ open, roll, children, onTall }: { open: boolean; roll: 
   if (!here && measured) setMeasured(false);
   useEffect(() => {
     if (!here || !measured) return;
-    if (open) { out.value = still ? 1 : withSpring(1, unroll); return; }
+    if (open) { out.value = still ? 1 : withSpring(1, settle); return; }
     if (still) { out.value = 0; setHere(false); return; }
     out.value = withTiming(0, run(210), done => { if (done) scheduleOnRN(setHere, false); });
   }, [here, measured, open, out, still]);

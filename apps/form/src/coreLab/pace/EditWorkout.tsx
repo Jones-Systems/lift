@@ -2,10 +2,9 @@ import { useRef, useState } from 'react';
 import { StyleSheet, View, type ScrollView } from 'react-native';
 import { haptic } from '../../features/shared/motion';
 import { usePace } from './app';
-import { Button, p, Round, Sheet, Txt, useTextScale } from './kit';
+import { Button, p, Round, Sheet, Txt, useLarge } from './kit';
 import { edit, plural, type PacePlan, type Target } from './model';
-import { Counter, Hop, LapScroll, useStill } from './motion';
-import { e } from './edit.tokens';
+import { Counter, LapScroll, useStill } from './motion';
 import { EditLane, Mover } from './editMove';
 import { g } from './plan.tokens';
 import { SwapSheet } from './Swap';
@@ -17,6 +16,7 @@ export function EditWorkout() {
   const app = usePace();
   const { profile, active, focus } = app;
   const still = useStill();
+  const large = useLarge();
   const [original] = useState(app.plan);
   const [draft, setDraft] = useState<PacePlan>(app.plan);
   const [open, setOpen] = useState(focus && app.plan.moves.some(move => move.id === focus) ? focus : app.plan.moves[0]?.id ?? '');
@@ -36,7 +36,7 @@ export function EditWorkout() {
     const from = draft.moves.findIndex(move => move.id === id);
     const other = draft.moves[from + by];
     if (!other) return;
-    // Both lanes start where they were and jog to their new places.
+    // Both rows start where they were and glide to their new places.
     const mine = heights.current.get(id) ?? 0; const theirs = heights.current.get(other.id) ?? 0;
     setJump(old => ({ beat: old.beat + 1, by: { [id]: -by * (theirs + g.lane.gap), [other.id]: by * (mine + g.lane.gap) } }));
     apply(edit.move(draft, id, by));
@@ -46,7 +46,7 @@ export function EditWorkout() {
   const pick = (next: string) => {
     if (choosing === adding) {
       apply(edit.add(draft, next, unit));
-      // The new lane is at the end.
+      // The new exercise is at the end.
       setTimeout(() => scroll.current?.scrollToEnd({ animated: !still }), 320);
     } else apply(edit.swap(draft, choosing, next, unit));
     show(next);
@@ -54,7 +54,7 @@ export function EditWorkout() {
   };
   const remove = (id: string) => {
     const at = draft.moves.findIndex(move => move.id === id);
-    apply(edit.remove(draft, id), { text: `${draft.moves[at].name} is out.`, back: draft });
+    apply(edit.remove(draft, id), { text: `${draft.moves[at].name} removed`, back: draft });
     setOpen('');
   };
   const save = () => { if (dirty) { app.setPlan(draft); haptic('success'); } app.back(); };
@@ -63,18 +63,15 @@ export function EditWorkout() {
   return (
     <View style={s.page} testID="edit-workout">
       <View style={s.head}>
-        <View style={s.lead}>
-          <Round icon="chevron-left" label="Back" onPress={leave} testID="edit-back" />
-          <Txt role="title">Edit workout</Txt>
-        </View>
-        <View style={s.score}>
-          <Score value={draft.minutes} word="min" say={`About ${draft.minutes} minutes`} fill={p.color.sun} />
-          <Score value={draft.total} word={draft.total === 1 ? 'set' : 'sets'} say={plural(draft.total, 'set')} fill={p.color.sky} second />
+        <Round icon="chevron-left" label="Back" onPress={leave} testID="edit-back" />
+        <View style={s.fill}>
+          <Txt role={large ? 'lead' : 'title'} header>Edit workout</Txt>
+          <Length minutes={draft.minutes} sets={draft.total} />
         </View>
       </View>
       <LapScroll scrollRef={scroll} contentContainerStyle={s.content}>
         <Txt role="detail" color={p.theme.muted}>
-          {active ? 'You have a workout open, so these changes are for the next one.' : `${draft.name}. Tap one to change it.`}
+          {active ? 'You have a workout open, so these changes are for the next one.' : 'Tap an exercise to change it.'}
         </Txt>
         <View style={s.lanes}>
           {draft.moves.map((move, i) => (
@@ -94,7 +91,7 @@ export function EditWorkout() {
         </View>
         {draft.moves.length < 6
           ? <Button kind="soft" compact icon="plus" label="Add an exercise" onPress={() => setChoosing(adding)} testID="edit-add" />
-          : <Txt role="detail" color={p.theme.muted} center>Six is plenty for one day.</Txt>}
+          : <Txt role="detail" color={p.theme.muted} center>Six exercises is the most for one workout.</Txt>}
       </LapScroll>
       <View style={s.foot}>
         {note && (
@@ -104,9 +101,10 @@ export function EditWorkout() {
           </View>
         )}
         <View style={s.actions}>
-          {dirty && <Button kind="plain" compact label="Undo my changes" testID="edit-undo" style={s.undo}
+          {/* In larger text the note above already offers the last step back, so the exercises keep more room. */}
+          {dirty && !(large && note?.back) && <Button kind="plain" compact label="Undo my changes" testID="edit-undo" style={s.undo}
             onPress={() => { apply(original); show(original.moves[0]?.id ?? ''); }} />}
-          <Button testID="edit-save" kind={dirty ? 'primary' : 'soft'} label={dirty ? 'Save changes' : 'All set'} onPress={save} style={s.save} />
+          <Button testID="edit-save" kind={dirty ? 'primary' : 'soft'} label={dirty ? 'Save changes' : 'Done'} onPress={save} style={s.save} />
         </View>
       </View>
       {!!choosing && <SwapSheet plan={draft} id={choosing === adding ? undefined : choosing} profile={profile} pick={pick} onClose={() => setChoosing('')} />}
@@ -123,29 +121,25 @@ export function EditWorkout() {
   );
 }
 
-/** Minutes and sets as two overlapping discs that hop when they change. */
-function Score({ value, word, say, fill, second }: { value: number; word: string; say: string; fill: string; second?: boolean }) {
-  const size = e.score.size * Math.min(e.score.most, Math.max(1, useTextScale()));
+/** How long the workout is now. The figures turn over as it changes. */
+function Length({ minutes, sets }: { minutes: number; sets: number }) {
+  const role = useLarge() ? 'strong' : 'lead';
+  const size = p.type[role][0];
   return (
-    <Hop beat={value} height={5} style={second && s.second}>
-      <View accessible accessibilityLiveRegion="polite" accessibilityLabel={say}
-        style={[s.disc, { minWidth: size, minHeight: size, borderRadius: size, backgroundColor: fill }]}>
-        <Counter value={String(value)} size={p.type.title[0]} align="center" />
-        <Txt role="small" style={s.word}>{word}</Txt>
-      </View>
-    </Hop>
+    <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`About ${minutes} minutes, ${plural(sets, 'set')}`} style={s.length}>
+      <View style={s.figure}><Counter value={String(minutes)} size={size} maxScale={3} /><Txt role={role} style={s.figures}>min,</Txt></View>
+      <View style={s.figure}><Counter value={String(sets)} size={size} maxScale={3} /><Txt role={role} style={s.figures}>{sets === 1 ? 'set' : 'sets'}</Txt></View>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0, backgroundColor: p.theme.paper },
   fill: { flex: 1 },
-  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: p.space.s, paddingHorizontal: p.space.l, paddingVertical: p.space.s },
-  lead: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, flexShrink: 1 },
-  score: { flexDirection: 'row' },
-  second: { marginLeft: -e.score.lap },
-  disc: { alignItems: 'center', justifyContent: 'center' },
-  word: { marginTop: -p.space.xs },
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: p.space.m, paddingHorizontal: p.space.l, paddingVertical: p.space.s },
+  length: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.xs },
+  figures: { fontFamily: p.font.figure },
+  figure: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
   content: { paddingHorizontal: p.space.l, paddingBottom: p.space.xl, gap: p.space.ml },
   lanes: { gap: g.lane.gap },
   foot: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.m, gap: p.space.xs },

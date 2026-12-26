@@ -3,10 +3,10 @@ import { StyleSheet, View } from 'react-native';
 import { haptic } from '../../features/shared/motion';
 import { Notice } from '../kit';
 import { scheduleLabel, type Period, type Schedule } from '../Reschedule';
-import { Button, Choice, p, Sheet, Txt, useLarge } from './kit';
-import { Hop, Tap } from './motion';
+import { Button, Choice, p, Sheet, Txt, useLarge, useTextScale } from './kit';
+import { Tap } from './motion';
+import { g } from './plan.tokens';
 import { theme } from './print';
-import { t } from './today.tokens';
 
 const parts: [Period, string][] = [['any', 'Any time'], ['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']];
 const hours: Record<Exclude<Period, 'any'>, readonly string[]> = {
@@ -24,6 +24,8 @@ export function MoveWorkout({ now, name, current, logged, save, close }: {
   const [draft, setDraft] = useState(current);
   const [failed, setFailed] = useState(false);
   const large = useLarge();
+  // The date's disc grows with larger text, so the figures stay inside it.
+  const disc = g.move.disc * Math.min(g.move.most, Math.max(1, useTextScale()));
   const changed = draft.day !== current.day || draft.period !== current.period || draft.time !== current.time;
   const submit = () => {
     if (save(draft) === false) { setFailed(true); haptic('error'); }
@@ -48,7 +50,7 @@ export function MoveWorkout({ now, name, current, logged, save, close }: {
             <Tap key={day} role="radio" state={{ checked: on }} feel="selection" label={day === 0 ? `Today, ${full}` : full}
               onPress={() => setDraft({ ...draft, day })} style={[s.day, large && s.dayLarge]}>
               <Txt role="small" color={on ? p.theme.ink : p.theme.muted} center>{day === 0 ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'short' })}</Txt>
-              <Hop beat={on} height={7}><View style={[s.date, on && s.dateOn]}><Txt role="strong" center>{date.getDate()}</Txt></View></Hop>
+              <View style={[s.date, { minWidth: disc, minHeight: disc, borderRadius: disc / 2 }, on && s.dateOn]}><Txt role="strong" center>{date.getDate()}</Txt></View>
             </Tap>
           );
         })}
@@ -64,7 +66,7 @@ export function MoveWorkout({ now, name, current, logged, save, close }: {
           <Txt role="strong">A time, if you like</Txt>
           <View accessibilityRole="radiogroup" accessibilityLabel="Start time" style={s.options}>
             {hours[draft.period].map(time => (
-              <Choice key={time} label={time} tone={p.color.sky} selected={draft.time === time}
+              <Choice key={time} label={time} tone={p.color.sun} selected={draft.time === time}
                 onPress={() => setDraft({ ...draft, time: draft.time === time ? undefined : time })} />
             ))}
           </View>
@@ -78,8 +80,8 @@ const s = StyleSheet.create({
   days: { flexDirection: 'row' },
   wrap: { flexWrap: 'wrap', rowGap: p.space.m },
   day: { flex: 1, alignItems: 'center', gap: p.space.xs, minHeight: p.size.big, paddingTop: p.space.s },
-  dayLarge: { flexBasis: `${t.percent.dayLarge}%` as const, flexGrow: 0 },
-  date: { minWidth: t.date, minHeight: t.date, borderRadius: t.date, alignItems: 'center', justifyContent: 'center', backgroundColor: p.theme.card },
+  dayLarge: { flexBasis: `${g.move.share}%` as const, flexGrow: 0 },
+  date: { alignItems: 'center', justifyContent: 'center', backgroundColor: p.theme.card },
   dateOn: { backgroundColor: p.color.sun },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
 });

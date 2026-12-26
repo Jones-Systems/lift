@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from '../../features/shared/icons';
-import { PaperFigure } from '../../features/shared/illustration';
 import { usePace } from './app';
-import { p, Txt, useLarge } from './kit';
+import { p, Txt, useLarge, useTextScale } from './kit';
 import { dayName, dayStart, plural, weekStart } from './model';
-import { Hop, Lane, Tap } from './motion';
+import { Lane, Tap } from './motion';
 import { g } from './plan.tokens';
 
 const w = g.week;
@@ -45,10 +44,11 @@ export function movedAhead(moved: string | undefined, now: number) {
   return undefined;
 }
 
-/** This week as one long bend of track: finished days ticked, today with the athlete on it, planned days waiting ahead. */
+/** This week as one long bend of track: finished days ticked, a ring around today, planned days waiting ahead. */
 export function Week({ openDay }: { openDay(at: number): void }) {
   const { now, history, profile, moved, openRecap } = usePace();
   const large = useLarge();
+  const scale = Math.max(1, useTextScale());
   const [width, setWidth] = useState(0);
   const monday = weekStart(now);
   const today = Math.round((dayStart(now) - monday) / 86400000);
@@ -59,54 +59,57 @@ export function Week({ openDay }: { openDay(at: number): void }) {
     const planned = i > today && (profile.days.includes(i) || i === today + (shift ?? -9)) && profile.avoid !== 'pause';
     return { i, from, saved, planned, today: i === today, movedHere: i === today + (shift ?? 0) && !!shift };
   }), [history, monday, profile, shift, today]);
-  const x = (i: number) => w.edge + i * (width - w.edge * 2) / 6;
-  const y = (i: number) => w.lift + w.bend * Math.sin(i * 0.98 - 0.5);
+  // The days share the width, so a date in larger text takes as much of its share as it needs.
+  const each = (width - w.edge * 2) / 7;
+  const disc = Math.min(each - w.air, w.disc * Math.min(w.most, scale));
+  const track = disc + w.rim * 2;
+  const high = track + (w.bend + w.ring + w.gap) * 2;
+  const x = (i: number) => w.edge + (i + 0.5) * each;
+  const y = (i: number) => high / 2 + w.bend * Math.sin(i * 0.98 - 0.5);
   const spots = days.map(day => ({ x: x(day.i), y: y(day.i) }));
-  const start = { x: -w.track, y: y(-1) };
-  const whole = smooth([start, ...spots, { x: width + w.track, y: y(7) }]);
+  const start = { x: -track, y: y(-1) };
+  const whole = smooth([start, ...spots, { x: width + track, y: y(7) }]);
   const run = smooth([start, ...spots.slice(0, today + 1)]);
+  const round = disc / 2 + w.gap;
+  const here = spots[today];
   return (
     <View style={s.bleed} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-      <View style={{ height: w.high + w.bend }}>
+      <View style={{ minHeight: width ? high : w.disc + w.bend * 4 }}>
         {width > 0 && <>
           <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Svg width={width} height={w.high + w.bend}>
-              <Path d={whole.d} fill="none" stroke={p.color.skyBed} strokeWidth={w.track} />
-              <Lane d={run.d} length={run.length} color={p.color.sky} width={w.track} duration={900} />
+            <Svg width={width} height={high}>
+              <Path d={whole.d} fill="none" stroke={p.color.skyBed} strokeWidth={track} />
+              <Lane d={run.d} length={run.length} color={p.color.sky} width={track} duration={900} />
+              <Circle cx={here.x} cy={here.y} r={round} fill={p.theme.paper} />
+              {/* The ring closes in one lap once the lane has reached today. */}
+              <Lane d={`M${here.x} ${here.y - round}a${round} ${round} 0 1 1 -.01 0`} length={round * Math.PI * 2} color={p.theme.ink} bed={p.color.sky} width={w.ring} delay={500} duration={600} />
             </Svg>
-          </View>
-          <View pointerEvents="none" style={[s.athlete, { left: spots[today].x - w.athlete / 2, top: spots[today].y - w.athlete + 4 }]}>
-            <Hop beat={shift ?? 0}><PaperFigure movement="stand" size={w.athlete} decorative /></Hop>
           </View>
           {days.map(day => {
             const date = new Date(day.from).getDate();
-            const size = day.today ? w.today : w.disc;
-            const say = `${dayName(day.from, 'long')} ${date}. ${day.saved ? 'Workout done' : day.movedHere ? 'Your moved workout' : day.today ? 'Today' : day.planned ? 'Workout planned' : day.i < today ? 'No workout' : 'Rest day'}`;
+            const did = day.saved ? '. Workout done' : day.movedHere ? '. Your moved workout' : day.planned ? '. Workout planned' : day.today ? '' : day.i < today ? '. No workout' : '. Rest day';
+            const say = `${day.today ? 'Today, ' : ''}${dayName(day.from, 'long')} ${date}${did}`;
             const mark = (
-              <View style={[s.disc, { width: size, height: size, borderRadius: size / 2 },
-                day.today ? s.today : day.saved ? s.done : day.planned ? s.planned : s.rest]}>
-                {day.today ? <Txt role="strong" style={s.date}>{date}</Txt>
-                  : day.saved ? <Icon name="check" size={p.size.iconS} color={p.color.chalk} />
-                    : <Txt role="small" color={day.planned ? p.color.skyDeep : p.theme.muted} style={day.planned && s.strong}>{date}</Txt>}
+              <View style={[s.disc, { width: disc, height: disc, borderRadius: disc / 2 }, day.saved ? s.done : day.planned && s.planned]}>
+                {day.saved ? <Icon name="check" size={p.size.iconS * Math.min(w.most, scale)} color={p.color.chalk} />
+                  : <Txt role={large ? 'small' : day.today ? 'strong' : 'detail'} color={day.i > today && !day.planned ? p.theme.muted : p.theme.ink}
+                    style={day.today ? s.date : day.planned && s.strong}>{date}</Txt>}
               </View>
             );
-            // Today's disc sits under the athlete's feet, so its number stays in the lower half.
-            const spot = { left: spots[day.i].x - p.size.touch / 2, top: spots[day.i].y - p.size.touch / 2 + (day.today ? w.under : 0) };
+            const spot = { left: spots[day.i].x - each / 2, top: spots[day.i].y - high / 2, width: each, height: high };
             const saved = day.saved;
             const press = saved ? () => openRecap(saved.id) : day.planned && !day.movedHere ? () => openDay(day.from) : undefined;
-            return press ? <Tap key={day.i} label={say} hint={saved ? 'Opens that workout' : 'Shows what is in it'} onPress={press} style={[s.spot, spot]} give={0.88}>{mark}</Tap>
+            return press ? <Tap key={day.i} label={say} hint={saved ? 'Opens that workout' : 'Shows what is in it'} onPress={press} style={[s.spot, spot]} give={0.92}>{mark}</Tap>
               : <View key={day.i} accessible accessibilityLabel={say} style={[s.spot, spot]}>{mark}</View>;
           })}
         </>}
       </View>
       <View style={s.names} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        {width > 0 && days.map(day => (
-          <View key={day.i} style={[s.name, { left: x(day.i) - w.name / 2 }]}>
+        {days.map(day => (
+          <View key={day.i} style={s.name}>
             <Txt role="small" center color={day.today ? p.theme.ink : p.theme.muted} style={day.today && s.strong}>{dayName(day.from, large ? 'narrow' : 'short')}</Txt>
           </View>
         ))}
-        {/* Holds the row open at any text size. */}
-        <Txt role="small" color={p.color.clear}>M</Txt>
       </View>
     </View>
   );
@@ -117,21 +120,18 @@ export function useWeekWords() {
   const { now, week, profile } = usePace();
   const today = (new Date(now).getDay() + 6) % 7;
   const ahead = profile.avoid === 'pause' ? 0 : profile.days.filter(day => day > today).length;
-  const done = week ? `${plural(week, 'workout')} done` : 'A fresh week';
+  const done = week ? `${plural(week, 'workout')} done` : 'A new week';
   return ahead ? `${done}, ${ahead} to come` : done;
 }
 
 const s = StyleSheet.create({
   bleed: { marginHorizontal: -p.space.l },
-  athlete: { position: 'absolute' },
-  spot: { position: 'absolute', width: p.size.touch, height: p.size.touch, alignItems: 'center', justifyContent: 'center' },
+  spot: { position: 'absolute', minHeight: p.size.touch, alignItems: 'center', justifyContent: 'center' },
   disc: { alignItems: 'center', justifyContent: 'center' },
   done: { backgroundColor: p.color.skyDeep },
-  today: { backgroundColor: p.color.sun, borderWidth: w.rim, borderColor: p.theme.paper },
   planned: { backgroundColor: p.color.chalk },
-  rest: { backgroundColor: p.color.clear },
   date: { fontFamily: p.font.figure },
   strong: { fontFamily: p.theme.bold },
-  names: { flexDirection: 'row' },
-  name: { position: 'absolute', width: w.name },
+  names: { flexDirection: 'row', paddingHorizontal: w.edge },
+  name: { flex: 1 },
 });
