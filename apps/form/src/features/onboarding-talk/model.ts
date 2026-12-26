@@ -25,7 +25,14 @@ export type Care = Readonly<{
   areas: readonly CareArea[];
   /** Null until "is any of it new, severe or getting worse?" is answered. Never collapsed into "no". */
   worsening: Worsening | null;
+  /** A health condition, a pregnancy or similar, in the person's own words: "my heart condition". Never treated as a sore spot. */
+  condition?: string | null;
+  /** Whether a doctor or nurse has agreed to exercise. Null until asked. Until it is true, no workout can be started here. */
+  cleared?: boolean | null;
 }>;
+export const A_CONDITION = 'a health condition';
+/** Someone who should have a word with their own doctor or nurse before starting. */
+export const checkFirst = (a: Answers): boolean => a.care.state === 'some' && !!a.care.condition && a.care.cleared !== true;
 
 export type Answers = Readonly<{
   goals: readonly Goal[];
@@ -136,7 +143,7 @@ export function slotPhrase(slot: SlotId, a: Answers): string | null {
     case 'place': return PLACES.find((o) => o.id === a.place)?.phrase ?? null;
     case 'gear': return a.place === 'gym' ? null : a.gear.length ? phrases(GEAR, a.gear) : null;
     case 'care':
-      if (a.care.state === 'some') return carePhrase(a.care.areas);
+      if (a.care.state === 'some') return list([...(a.care.areas.length ? [carePhrase(a.care.areas)] : []), ...(a.care.condition ? [a.care.condition] : [])]) || null;
       return a.care.state === 'none' ? 'nothing' : a.care.state === 'skipped' ? 'rather not say' : null;
     case 'age': return a.age === 'private' ? 'keeping my age to myself' : AGES.find((o) => o.id === a.age)?.phrase ?? null;
   }
@@ -189,7 +196,8 @@ export function turnAnswered(turn: TurnId, a: Answers, look: string | null): boo
     case 'days': return a.days.length > 0;
     case 'minutes': return a.minutes !== null;
     case 'place': return a.place === 'gym' || (a.place !== null && a.gear.length > 0);
-    case 'care': return a.care.state === 'none' || a.care.state === 'skipped' || (a.care.state === 'some' && a.care.areas.length > 0 && a.care.worsening !== null);
+    case 'care': return a.care.state === 'none' || a.care.state === 'skipped' || (a.care.state === 'some' && (a.care.areas.length > 0 || !!a.care.condition)
+      && (a.care.areas.length === 0 || a.care.worsening !== null) && (!a.care.condition || typeof a.care.cleared === 'boolean'));
     case 'age': return a.age !== null;
   }
 }
@@ -226,7 +234,8 @@ export type FirstPlan = Readonly<{
 
 type Draft = Omit<Move, 'sets' | 'unit' | 'id' | 'pattern'> & { unit?: Move['unit'] };
 
-const LIGHT = 'a light pair you could lift 15 times';
+const PAIR = 'a light pair you could lift 15 times';
+const ONE = 'one light weight you could lift 15 times';
 const has = (a: Answers, ...ids: Gear[]) => a.place === 'gym' || ids.some((id) => a.gear.includes(id));
 /** Credits the goal only where the movement really follows from it. */
 const wants = (a: Answers, ...ids: Goal[]): SlotId[] => (ids.some((id) => a.goals.includes(id)) ? ['goal'] : []);
@@ -236,13 +245,16 @@ const careful = (a: Answers, ...ids: CareArea[]) => a.care.state === 'some' && i
 function versions(pattern: Pattern, a: Answers): Draft[] {
   const support = has(a, 'chair', 'bench') ? 'a sturdy chair' : 'a wall';
   const gearWords: SlotId[] = a.place === 'gym' ? ['place'] : ['gear'];
+  // One kettlebell is held in both hands; a pair goes one in each.
+  const bell = a.place !== 'gym' && a.gear.includes('kettlebell') && !a.gear.includes('dumbbells');
+  const one = bell ? 'a light kettlebell you could lift 15 times' : ONE;
   const sit: Draft = {
     clip: 'sitstand', name: 'Sit to stand', load: 'Bodyweight', weighted: false, because: wants(a, 'daily', 'steady', 'family', 'sore'),
     cues: [has(a, 'chair', 'bench') ? 'Sit near the front of the chair, feet flat.' : 'Sit near the front of any sturdy seat, feet flat.', 'Lean forward, press the floor away and stand tall.', 'Lower slowly until you feel the seat.'],
     why: 'Getting up with ease is the movement you will use most.',
   };
   const squat: Draft = {
-    clip: 'squat', name: 'Squat with a weight', load: LIGHT, weighted: true, because: gearWords,
+    clip: 'squat', name: 'Squat with a weight', load: one, weighted: true, because: gearWords,
     cues: ['Hold the weight close to your chest.', 'Sit down between your feet, chest up.', 'Press the floor away to stand.'],
     why: 'You have something to hold, so your legs get a little more to do.',
   };
@@ -257,9 +269,9 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     why: 'This is how to pick things up. We learn it before adding weight.',
   };
   const deadlift: Draft = {
-    clip: 'hinge', name: 'Dumbbell deadlift', load: LIGHT, weighted: true, because: gearWords,
-    cues: ['Weights close to your legs the whole way.', 'Send your hips back, back long.', 'Press the floor away to stand.'],
-    why: 'Picking things up from low down, with the weights you have.',
+    clip: 'hinge', name: bell ? 'Kettlebell deadlift' : 'Dumbbell deadlift', load: bell ? one : PAIR, weighted: true, because: gearWords,
+    cues: [bell ? 'Hold it in both hands, close to your legs.' : 'Weights close to your legs the whole way.', 'Send your hips back, back long.', 'Press the floor away to stand.'],
+    why: 'Picking things up from low down, with the equipment you have.',
   };
   const wall: Draft = {
     clip: 'wallpush', name: 'Wall push-up', load: 'Bodyweight', weighted: false, because: a.gear.includes('none') ? ['gear'] : [],
@@ -267,12 +279,12 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     why: 'A push you can do anywhere, and easy to make lighter or harder.',
   };
   const press: Draft = {
-    clip: 'floorpress', name: 'Floor press', load: LIGHT, weighted: true, because: gearWords,
+    clip: 'floorpress', name: 'Floor press', load: PAIR, weighted: true, because: gearWords,
     cues: ['Lie down, knees bent, weights above your chest.', 'Lower until your arms touch the floor.', 'Press up smoothly.'],
     why: 'The floor stops your elbows, so the range looks after itself.',
   };
   const row: Draft = {
-    clip: 'row', name: 'Supported row', load: a.gear.includes('kettlebell') && !a.gear.includes('dumbbells') ? 'a light kettlebell' : 'a light weight', weighted: true, because: gearWords,
+    clip: 'row', name: 'Supported row', load: one, weighted: true, because: gearWords,
     cues: [`One hand on ${support}.`, 'Pull the weight towards your pocket.', 'Lower it slowly.'],
     why: 'Pulling balances all the pushing, with a hand down for support.',
   };
@@ -296,43 +308,53 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     why: 'Calves help with stairs and walking.',
   };
   const carry: Draft = {
-    clip: 'carry', name: 'Carry and walk', load: LIGHT, weighted: true, unit: 'steps', because: a.goals.includes('daily') || a.goals.includes('family') ? ['goal'] : gearWords,
-    cues: ['Stand tall, a weight in each hand.', 'Walk with short, steady steps.', 'Put them down with bent knees.'],
-    why: 'Bags, shopping, grandchildren: carrying is its own skill.',
+    clip: 'carry', name: 'Carry and walk', load: bell ? one : PAIR, weighted: true, unit: 'steps', because: a.goals.includes('daily') || a.goals.includes('family') ? ['goal'] : gearWords,
+    cues: [bell ? 'Stand tall, the weight in one hand.' : 'Stand tall, a weight in each hand.', 'Walk with short, steady steps.', bell ? 'Change hands halfway, and bend your knees to put it down.' : 'Put them down with bent knees.'],
+    why: 'Carrying shopping or a bag is a skill of its own.',
   };
   const march: Draft = {
     clip: 'march', name: 'Slow march', load: 'Bodyweight', weighted: false, unit: 'steps', because: wants(a, 'steady', 'daily', 'family'),
     cues: ['Fingertips on something steady.', 'Lift one knee, pause, and set it down.', 'Stay tall and breathe.'],
     why: 'Standing on one leg for a moment, over and over, with support close by.',
   };
-  // Somewhere sore that isn't on the list: the first plan stays without weights everywhere.
-  const unnamed = careful(a, 'other');
+  // Somewhere sore that isn't on the list, or a health condition: the first plan stays without weights everywhere.
+  const condition = a.care.state === 'some' && !!a.care.condition;
+  const unnamed = careful(a, 'other') || condition;
+  const minding = (...ids: CareArea[]) => yours(carePhrase(a.care.areas.filter((x) => ids.includes(x))));
   const weights = has(a, 'dumbbells', 'kettlebell') && !unnamed;
   switch (pattern) {
     case 'sit':
       if (careful(a, 'knees', 'hips')) return [{ ...sit, because: ['care'], why: `You said to be careful with ${yours(carePhrase(a.care.areas.filter((x) => x === 'knees' || x === 'hips')))}. The seat sets the depth, so you stay in charge.` }];
-      if (unnamed) return [{ ...sit, because: ['care'], why: 'You mentioned somewhere sore, so your first plan uses no weights. You can add them when it feels right.' }];
+      if (unnamed) return [{ ...sit, because: ['care'], why: condition ? `You mentioned ${yours(a.care.condition ?? '')}, so your first plan uses no weights.` : 'You mentioned somewhere sore, so your first plan uses no weights. You can add them when it feels right.' }];
+      if (careful(a, 'back', 'ankles')) return [{ ...sit, because: ['care'], why: `You said to be careful with ${minding('back', 'ankles')}, so this one has a seat and no weight.` }];
       if (a.place === 'outdoors' && a.gear.includes('none')) return [free, sit];
       return weights && a.experience !== 'new' ? [squat, sit] : weights ? [{ ...sit, because: ['experience'], why: 'New to this, so we learn it with a seat behind you. Weight comes later.' }, squat] : [sit];
     case 'hinge':
-      if (careful(a, 'back')) return [{ ...hinge, because: ['care'], why: 'You said to be careful with your lower back, so we learn the hinge with no weight at all.' }];
+      if (careful(a, 'back', 'hips')) return [{ ...hinge, because: ['care'], why: `You said to be careful with ${minding('back', 'hips')}, so we learn the hinge with no weight at all.` }];
       return weights && a.experience !== 'new' ? [deadlift, hinge] : weights ? [hinge, deadlift] : [hinge];
     case 'push':
       if (careful(a, 'shoulders', 'wrists', 'neck')) return [{ ...wall, because: ['care'], why: `You said to be careful with ${yours(carePhrase(a.care.areas.filter((x) => x === 'shoulders' || x === 'wrists' || x === 'neck')))}. At a wall you choose how far to lean.` }];
       return has(a, 'dumbbells') && !unnamed ? [press, wall] : [wall];
     case 'pull':
+      // Leaning on one hand with a weight asks a lot of a sore back, wrist, shoulder or neck, so these pulls are done standing.
+      if (careful(a, 'back', 'wrists', 'shoulders', 'neck')) {
+        const why = `You said to be careful with ${minding('back', 'wrists', 'shoulders', 'neck')}, so this one is done standing, with nothing heavy.`;
+        const upright: Draft = { ...squeeze, because: ['care'], why };
+        return a.gear.includes('bands') && !careful(a, 'wrists', 'shoulders') ? [upright, { ...band, because: ['care'], why }] : [upright];
+      }
       if (weights) return a.gear.includes('bands') ? [row, band, squeeze] : [row, squeeze];
       return a.gear.includes('bands') ? [band, squeeze] : [squeeze];
     case 'calf': return [calf, march];
     case 'carry':
       if (careful(a, 'balance')) return [{ ...march, because: ['care'], why: 'You mentioned your balance, so this one stays next to a chair.' }];
-      if (careful(a, 'back')) return [{ ...march, because: ['care'], why: 'You said to be careful with your lower back, so we leave the carrying for later.' }];
+      if (careful(a, 'back', 'wrists', 'shoulders', 'neck', 'hips', 'knees', 'ankles')) return [{ ...march, because: ['care'], why: `You said to be careful with ${minding('back', 'wrists', 'shoulders', 'neck', 'hips', 'knees', 'ankles')}, so we leave carrying weights for later.` }];
       return weights ? [carry, march] : [march];
   }
 }
 
-const LOADS: Readonly<Record<CareArea, readonly Pattern[]>> = {
-  knees: ['sit', 'calf', 'carry'], back: ['hinge', 'carry', 'sit'], shoulders: ['push', 'pull', 'carry'], hips: ['sit', 'hinge', 'carry'],
+/** Movements that load each area. They wait while it is new or getting worse, and lose their weights otherwise. */
+export const LOADS: Readonly<Record<CareArea, readonly Pattern[]>> = {
+  knees: ['sit', 'calf', 'carry'], back: ['hinge', 'carry', 'sit', 'pull'], shoulders: ['push', 'pull', 'carry'], hips: ['sit', 'hinge', 'carry'],
   wrists: ['push', 'pull', 'carry'], neck: ['push', 'pull', 'carry'], ankles: ['calf', 'carry', 'sit'], balance: ['calf', 'carry'],
   other: ['sit', 'hinge', 'push', 'pull', 'calf', 'carry'],
 };
@@ -354,9 +376,13 @@ const TITLE: Readonly<Record<Goal, string>> = {
 };
 const COUNT: Readonly<Record<Minutes, number>> = { 15: 3, 20: 4, 30: 5, 45: 6 };
 
-/** Another version of a movement that also suits the answers, for "Swap". */
+/** About how long a session is once some movements are waiting. */
+const TIME_FOR = [0, 10, 10, 15, 20, 30, 45] as const;
+
+/** Every version of a movement that suits the answers, for "Swap". Never one that is already elsewhere in the plan. */
 export function swapsFor(pattern: Pattern, a: Answers): Move[] {
-  return versions(pattern, a).map((v) => finish(pattern, v, a));
+  const taken = firstPlan(a).moves.filter((m) => m.pattern !== pattern).map((m) => m.clip);
+  return versions(pattern, a).filter((v) => !taken.includes(v.clip)).map((v) => finish(pattern, v, a));
 }
 
 function finish(pattern: Pattern, draft: Draft, a: Answers): Move {
@@ -374,19 +400,26 @@ export function firstPlan(a: Answers): FirstPlan {
   const waiting = a.care.state === 'some' && (a.care.worsening === 'yes' || a.care.worsening === 'unsure');
   const blocked = new Set<Pattern>(waiting ? a.care.areas.flatMap((area) => LOADS[area]) : []);
   const open = ORDER[goal].filter((p) => !blocked.has(p));
-  const moves = open.slice(0, COUNT[minutes]).map((p) => {
-    const choices = versions(p, a).map((v) => finish(p, v, a));
-    return choices.find((v) => v.id === a.swaps[p]) ?? choices[0];
-  });
+  const picked = open.slice(0, COUNT[minutes]);
+  const choices = new Map(picked.map((p) => [p, versions(p, a).map((v) => finish(p, v, a))] as const));
+  // What the person chose comes first; the rest are then picked so that no movement appears twice.
+  const chosen = new Map<Pattern, Move>();
+  picked.forEach((p) => { const own = choices.get(p)?.find((v) => v.id === a.swaps[p]); if (own) chosen.set(p, own); });
+  const used = () => [...chosen.values()].map((v) => v.clip);
+  picked.forEach((p) => { if (!chosen.has(p)) { const own = choices.get(p)?.find((v) => !used().includes(v.clip)); if (own) chosen.set(p, own); } });
+  const moves = picked.flatMap((p) => { const own = chosen.get(p); return own ? [own] : []; });
   const leftOut = ORDER[goal].filter((p) => blocked.has(p)).map((pattern) => ({
     pattern, name: PATTERN_NAME[pattern], why: `They’ll wait until you’ve had ${sore(a.care.areas)} checked.`,
   }));
   // When movements are waiting, the plan says so instead of claiming to serve the goal in full.
   const held = leftOut.length > 0;
-  const time = a.days.length ? `${a.days.length} ${a.days.length === 1 ? 'day' : 'days'} a week, about ${minutes} minutes` : `About ${minutes} minutes`;
+  const length = moves.length < COUNT[minutes] ? TIME_FOR[moves.length] : minutes;
+  const time = a.days.length ? `${a.days.length} ${a.days.length === 1 ? 'day' : 'days'} a week, about ${length} minutes` : `About ${length} minutes`;
+  const condition = a.care.state === 'some' ? a.care.condition : null;
   return {
-    title: held ? 'A gentle first step' : TITLE[goal], minutes, warmup: older || a.experience === 'new' ? 5 : 3, restSeconds: older ? 90 : 60,
-    reason: held ? `${time}. Only moves that don’t load ${sore(a.care.areas)}, until you’ve had a check-up.` : `${time}, built around ${yours(slotPhrase('goal', a) ?? 'getting stronger')}.`,
+    title: held || condition ? 'A gentle first step' : TITLE[goal], minutes: length, warmup: older || a.experience === 'new' ? 5 : 3, restSeconds: older ? 90 : 60,
+    reason: held ? `${time}. Only moves that don’t load ${sore(a.care.areas)}, until you’ve had a check-up.`
+      : condition ? `${time}, with no weights, keeping ${yours(condition)} in mind.` : `${time}, built around ${yours(slotPhrase('goal', a) ?? 'getting stronger')}.`,
     moves, leftOut, onHold: moves.length === 0,
   };
 }

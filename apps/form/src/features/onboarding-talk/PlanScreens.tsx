@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { STAND_DROP } from './Coach';
 import { CoachMove } from './Moves';
-import { DAY_KEYS, DAY_SHORT, GOOD_FOR, firstPlan, list, saidFor, sentence, slotPhrase, sore, swapsFor, type Answers, type Move, type SlotId } from './model';
+import { DAY_KEYS, DAY_SHORT, GOOD_FOR, checkFirst, firstPlan, list, saidFor, sentence, slotPhrase, sore, swapsFor, yours, type Answers, type Move, type SlotId } from './model';
 import { Btn, Fade, Panel, T, focusRing, useTalk } from './parts';
 import { Mark, Sentence, Spoken } from './Sentence';
 import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke as stroke, talkType, topicColor } from './tokens';
@@ -98,7 +98,7 @@ export function PlanScreen({ answers, onWord, onOn, onSwap, width, markRef, smal
       </View>
       {small ? null : <Sessions answers={answers} markRef={markRef} />}
       <View style={s.tight}>
-        <T role="title" accessibilityRole="header">{`${moves.length} movements, in this order`}</T>
+        <T role="title" accessibilityRole="header">{moves.length === 1 ? 'One movement for now' : `${moves.length} movements, in this order`}</T>
         <T role="small" color={c.soft}>{`Starts with a ${plan.warmup}-minute warm-up. Rest about ${plan.restSeconds} seconds between sets.`}</T>
       </View>
       <View style={s.moves} onLayout={(e) => { tops.current.list = e.nativeEvent.layout.y; }}>
@@ -150,7 +150,9 @@ function MoveRow({ move, index, open, onToggle, onSwap, onWord, answers, width, 
   markRef?: MarkRef; move: Move; index: number; open: boolean; onToggle: () => void; onSwap: (move: Move) => void; onWord: (slot: SlotId) => void; answers: Answers; width: number;
 }) {
   const { c, reduceMotion, large } = useTalk();
-  const others = swapsFor(move.pattern, answers).filter((m) => m.id !== move.id);
+  // Swap goes round every version that suits you, one at a time.
+  const all = swapsFor(move.pattern, answers);
+  const others = all.length > 1 ? [all[(all.findIndex((m) => m.id === move.id) + 1) % all.length]] : [];
   const said = saidFor(move, answers);
   const grow = useSharedValue(open ? 1 : 0);
   useEffect(() => { grow.value = reduceMotion ? (open ? 1 : 0) : withSpring(open ? 1 : 0, M.land); }, [open, grow, reduceMotion]);
@@ -202,17 +204,21 @@ const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /* ---------------- a gentle way in ---------------- */
 
-export function StartScreen({ answers, practised, setPractised, onOn, onFull, note, stage, brief, moving, onMove }: { brief: boolean; /** How tall the coach stands on the floor, in points. */ stage: number; moving: boolean; onMove: () => void; onFull: () => void; note: string; answers: Answers; practised: number; setPractised: (n: number) => void; onOn: () => void }) {
+export function StartScreen({ answers, practised, setPractised, onOn, onFull, note, stage, brief, moving, onMove, onCleared }: { onCleared: () => void; brief: boolean; /** How tall the coach stands on the floor, in points. */ stage: number; moving: boolean; onMove: () => void; onFull: () => void; note: string; answers: Answers; practised: number; setPractised: (n: number) => void; onOn: () => void }) {
   const { c } = useTalk();
   const plan = useMemo(() => firstPlan(answers), [answers]);
   const [nudge, setNudge] = useState<string | null>(null);
-  const first = plan.moves[0];
+  // With a health condition nothing starts here until a doctor or nurse has agreed.
+  const waiting = checkFirst(answers);
+  const first = waiting ? undefined : plan.moves[0];
   const day = DAY_KEYS.find((d) => answers.days.includes(d));
   if (moving && first) return <Together brief={brief} move={first} practised={practised} setPractised={setPractised} onOn={onOn} stage={stage} prop={heldBy(answers)} />;
   return (
     <>
       <Page testID="talk-begin">
-        <Spoken text={first ? 'How would you like to begin?' : 'There is no hurry.'} header />
+        <Spoken text={waiting ? 'Check with your doctor first.' : first ? 'How would you like to begin?' : 'There is no hurry.'} header />
+        {waiting ? <T>{`Because of ${yours(answers.care.condition ?? '')}, please show your doctor or nurse this plan before you start. It will be here when they agree.`}</T> : null}
+        {waiting ? <Btn kind="second" label="They have already agreed" onPress={onCleared} testID="talk-cleared" /> : null}
         {first ? (
           <Bob index={0}>
             <Pressable testID="talk-try" accessibilityRole="button" accessibilityLabel={`Try one movement together: ${first.name}. About a minute.`} onPress={onMove}
@@ -222,7 +228,7 @@ export function StartScreen({ answers, practised, setPractised, onOn, onFull, no
             </Pressable>
           </Bob>
         ) : null}
-        {day ? (
+        {day && !waiting ? (
           <View style={s.tight}>
             <T role="strong">{`Or start on ${DAY_NAME[day]}`}</T>
             <T role="small" color={c.soft}>One reminder on workout days, none on rest days.</T>
@@ -236,7 +242,7 @@ export function StartScreen({ answers, practised, setPractised, onOn, onFull, no
         ) : null}
         {note ? <T role="strong" color={c.action} accessibilityLiveRegion="polite" testID="talk-start-note">{note}</T> : null}
         <View style={s.fill} />
-        <Btn label={nudge && day ? `Start on ${DAY_NAME[day]}` : 'Save it for later'} onPress={onOn} testID="talk-later" />
+        <Btn label={nudge && day && !waiting ? `Start on ${DAY_NAME[day]}` : 'Save it for later'} onPress={onOn} testID="talk-later" />
         {first ? <Btn kind="quiet" label="Start the whole workout now" onPress={onFull} testID="talk-full" /> : null}
       </Page>
     </>
@@ -346,10 +352,11 @@ function KeptWord({ slot, text, i }: { slot: SlotId; text: string; i: number }) 
 export function DoneScreen({ answers, practised, onAgain, onPlan, few }: { few: boolean; answers: Answers; practised: number; onAgain: () => void; onPlan: () => void }) {
   const day = DAY_KEYS.find((d) => answers.days.includes(d));
   const plan = useMemo(() => firstPlan(answers), [answers]);
+  const waiting = checkFirst(answers) || plan.onHold;
   return (
     <Page testID="talk-finished" top={<KeptWords answers={answers} few={few} />} footer={<><Btn label="See my plan" onPress={onPlan} testID="talk-plan-again" /><Btn kind="quiet" label="Start again" onPress={onAgain} testID="talk-over" /></>}>
-      <Spoken text={day ? `Your first workout is set for ${DAY_NAME[day]}.` : 'Your plan is saved for later.'} role="hero" header />
-      <T>{plan.onHold ? 'Your answers are ready for when you’ve been seen.' : `You’ll find “${plan.title}” on Today. It starts only when you choose to start it.`}{practised ? ` You’ve already done your first ${practised === 1 ? 'repetition' : `${COUNT_WORDS[Math.min(practised, 3)]} repetitions`}.` : ''}</T>
+      <Spoken text={day && !waiting ? `Your first workout is set for ${DAY_NAME[day]}.` : 'Your plan is saved for later.'} role="hero" header />
+      <T>{plan.onHold ? 'Your answers are ready for when you’ve been seen.' : waiting ? 'Show it to your doctor or nurse, and start when they agree.' : `You’ll find “${plan.title}” on Today. It starts only when you choose to start it.`}{practised ? ` You’ve already done your first ${practised === 1 ? 'repetition' : `${COUNT_WORDS[Math.min(practised, 3)]} repetitions`}.` : ''}</T>
     </Page>
   );
 }

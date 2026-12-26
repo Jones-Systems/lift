@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { OnboardingTalk, SCREENS } from '../../src/features/onboarding-talk/OnboardingTalk';
-import { EMPTY, firstPlan, saidFor, sentence, slotPhrase, swapsFor, toggleGear, turnAnswered, type Answers } from '../../src/features/onboarding-talk/model';
+import { CARE_AREAS, EMPTY, LOADS, firstPlan, saidFor, sentence, slotPhrase, swapsFor, toggleGear, turnAnswered, type Answers } from '../../src/features/onboarding-talk/model';
 
 const full: Answers = {
   ...EMPTY, goals: ['family'], experience: 'returning', days: ['mon', 'wed', 'fri'], minutes: 30, place: 'home', gear: ['chair', 'dumbbells'],
@@ -28,6 +28,69 @@ describe('what the plan claims', () => {
   test('the sentence stays natural with nothing, skipped and just me', () => {
     expect(spoken({ ...EMPTY, place: 'home', gear: ['none'] })).toBe('I’ll train at home, bodyweight only. ');
     expect(spoken({ ...EMPTY, care: { state: 'skipped', areas: [], worsening: null } })).toBe('I’d rather not say if anything needs care. ');
+  });
+});
+
+describe('a health condition', () => {
+  const known = (more: Partial<Answers['care']> = {}): Answers => ({ ...full, minutes: 45, gear: ['chair', 'dumbbells', 'kettlebell'], care: { state: 'some', areas: [], worsening: null, condition: 'my heart condition', cleared: null, ...more } });
+  test('is said back in the person’s own words and asked about once', () => {
+    expect(spoken(known())).toContain('Please be careful with my heart condition.');
+    expect(spoken(known({ areas: ['knees'] }))).toContain('Please be careful with my knees and my heart condition.');
+    expect(turnAnswered('care', known(), null)).toBe(false);
+    expect(turnAnswered('care', known({ cleared: false }), null)).toBe(true);
+    expect(turnAnswered('care', known({ cleared: true, areas: ['knees'] }), null)).toBe(false);
+  });
+  test('keeps weights out of the first plan, agreed or not', () => {
+    for (const cleared of [null, false, true]) {
+      const plan = firstPlan(known({ cleared }));
+      expect(plan.moves.length).toBeGreaterThan(0);
+      expect(plan.moves.every((m) => !m.weighted)).toBe(true);
+      expect(plan.reason).toContain('your heart condition');
+    }
+  });
+  test('nothing can be started until a doctor or nurse has agreed', async () => {
+    await render(<OnboardingTalk initialScreen="care-condition" />);
+    await tap('talk-cleared-no');
+    await tap('talk-age-60s');
+    await tap('talk-make-plan');
+    await tap('talk-plan-on');
+    expect(screen.queryByTestId('talk-try')).toBeNull();
+    expect(screen.queryByTestId('talk-full')).toBeNull();
+    await tap('talk-cleared');
+    expect(screen.getByTestId('talk-try')).toBeTruthy();
+    expect(screen.getByTestId('talk-full')).toBeTruthy();
+  });
+});
+
+describe('careful all the way through', () => {
+  const areas = CARE_AREAS.map((x) => x.id);
+  test.each(areas)('with %s to mind, no movement that loads it uses a weight', (area) => {
+    const plan = firstPlan({ ...full, experience: 'regular', minutes: 45, gear: ['chair', 'dumbbells', 'bands'], care: { state: 'some', areas: [area], worsening: 'no' } });
+    plan.moves.filter((m) => LOADS[area].includes(m.pattern)).forEach((m) => { expect(m.weighted).toBe(false); });
+  });
+  test('a back that is getting worse holds back the row as well, and the time says what is left', () => {
+    const plan = firstPlan({ ...full, minutes: 45, care: { state: 'some', areas: ['back'], worsening: 'yes' } });
+    expect(plan.moves.map((m) => m.pattern)).toEqual(['push', 'calf']);
+    expect(plan.minutes).toBeLessThan(20);
+  });
+});
+
+describe('equipment and swaps', () => {
+  test('one kettlebell is never described as a pair or as dumbbells', () => {
+    const plan = firstPlan({ ...full, experience: 'regular', minutes: 45, gear: ['kettlebell'] });
+    const text = JSON.stringify(plan.moves);
+    expect(text).toContain('Kettlebell deadlift');
+    expect(text).not.toMatch(/[Dd]umbbell|a light pair|each hand/);
+  });
+  test('no swap ever puts the same movement in the plan twice', () => {
+    for (const goal of ['family', 'daily', 'steady', 'stronger', 'muscle', 'sore'] as const) for (const gear of [['none'], ['chair', 'bands'], ['dumbbells', 'bands']] as const) {
+      const a: Answers = { ...full, goals: [goal], gear, minutes: 45 };
+      firstPlan(a).moves.forEach((move) => swapsFor(move.pattern, a).forEach((next) => {
+        const clips = firstPlan({ ...a, swaps: { [move.pattern]: next.id } }).moves.map((m) => m.clip);
+        expect(new Set(clips).size).toBe(clips.length);
+        expect(clips).toContain(next.clip);
+      }));
+    }
   });
 });
 

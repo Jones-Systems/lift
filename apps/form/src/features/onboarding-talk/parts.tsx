@@ -151,19 +151,28 @@ export function Panel({ title, onClose, children, actions, testID }: { title: st
   const close = useRef(onClose);
   close.current = onClose;
   const first = useRef<View>(null);
+  const sheetRef = useRef<View>(null);
   useEffect(() => {
     rise.value = reduceMotion ? withTiming(1, { duration: M.calm }) : withSpring(1, M.camera);
     if (Platform.OS !== 'web') return undefined;
     const previous = document.activeElement as HTMLElement | null;
     (first.current as unknown as HTMLElement | null)?.focus?.();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { close.current(); return; }
+      if (e.key !== 'Tab') return;
+      // Tab goes round inside the panel, never to the page behind it.
+      const stops = [...((sheetRef.current as unknown as HTMLElement | null)?.querySelectorAll<HTMLElement>('button, a[href], input, [tabindex="0"]') ?? [])];
+      const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
+      const inside = stops.includes(document.activeElement as HTMLElement);
+      if (stops.length && (!inside || document.activeElement === edge)) { e.preventDefault(); (e.shiftKey ? stops[stops.length - 1] : stops[0]).focus(); }
+    };
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('keydown', onKey); previous?.focus?.(); };
   }, [rise, reduceMotion]);
   const shade = useAnimatedStyle(() => ({ opacity: Math.min(1, rise.value) }));
   const sheet = useAnimatedStyle(() => ({ opacity: reduceMotion ? rise.value : 1, transform: [{ translateY: reduceMotion ? 0 : (1 - rise.value) * 420 }] }));
   return (
-    <View style={s.cover} accessibilityViewIsModal aria-modal role="dialog" aria-label={title} testID={testID}>
+    <View ref={sheetRef} style={s.cover} accessibilityViewIsModal aria-modal role="dialog" aria-label={title} testID={testID}>
       <Reanimated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }, shade]}>
         <Pressable style={s.fill} onPress={onClose} accessible={false} tabIndex={-1} aria-hidden testID={testID ? `${testID}-shade` : undefined} />
       </Reanimated.View>

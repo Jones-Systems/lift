@@ -169,9 +169,9 @@ describe('ordinary reasons, kept in their own words', () => {
 
 describe('nothing changes in silence', () => {
   test.each<[TurnId, string, string | undefined]>([
-    ['minutes', '25', '25? I’ll plan for 20.'], ['minutes', '10', '10? I’ll plan for 15.'], ['minutes', 'an hour', 'An hour? We’ll start with 45.'], ['minutes', '2 hours', 'That long? We’ll start with 45.'], ['minutes', '20 to 30 minutes', '20 to 30? I’ll start with 20.'],
-    ['minutes', 'half an hour', undefined], ['minutes', '45', undefined], ['minutes', 'not long', undefined], ['days', 'two or three days', 'Two or three? We’ll start with two.'], ['days', 'three days', undefined], ['days', 'Tuesday Thursday no Friday', 'No Friday, then.'],
-    ['days', 'Monday no Tuesday', undefined], ['goal', 'stairs, grandkids, balance and muscle', 'That’s plenty to go on. I’ll start with the first three.'], ['goal', 'stairs and balance', undefined],
+    ['minutes', '25', '25 minutes. I’ll plan for 20.'], ['minutes', '10', '10 minutes. I’ll plan for 15, the shortest session.'], ['minutes', 'an hour', 'An hour. I’ll plan for 45 minutes, the longest session.'], ['minutes', '2 hours', 'I’ll plan for 45 minutes, the longest session.'], ['minutes', '20 to 30 minutes', '20 to 30 minutes. I’ll start with 20.'],
+    ['minutes', 'half an hour', undefined], ['minutes', '45', undefined], ['minutes', 'not long', undefined], ['days', 'two or three days', 'Two or three days. I’ll start with two.'], ['days', 'three days', undefined], ['days', 'Tuesday Thursday no Friday', 'I’ve left Friday out.'],
+    ['days', 'Monday no Tuesday', undefined], ['goal', 'stairs, grandkids, balance and muscle', 'Thank you. I’ll start with the first three.'], ['goal', 'stairs and balance', undefined],
   ])('%s: %s', (turn, text, note) => expect(understand(text, turn, EMPTY).note).toBe(note));
 
   test('a list of days can leave one out, with or without commas', () => {
@@ -364,21 +364,21 @@ describe('the coach’s words', () => {
 
   test('remembers what was said, and only what was said', () => {
     const grandkids = with_({ goals: ['family'], goalWords: 'keeping up with my grandkids', place: 'home' });
-    expect(reply('place', grandkids, { ...grandkids, gear: ['dumbbells'] })).toBe('Dumbbells and grandkids. Good company.');
-    expect(reply('place', { ...grandkids, goalWords: null }, { ...grandkids, goalWords: null, gear: ['dumbbells'] })).toBe('Dumbbells and family. Good company.');
-    expect(reply('place', { ...grandkids, goalWords: 'picking up my grandson' }, { ...grandkids, goalWords: 'picking up my grandson', gear: ['dumbbells'] })).toBe('Dumbbells and your grandson. Good company.');
+    expect(reply('place', grandkids, { ...grandkids, gear: ['dumbbells'] })).toBe('Dumbbells, with your grandkids in mind.');
+    expect(reply('place', { ...grandkids, goalWords: null }, { ...grandkids, goalWords: null, gear: ['dumbbells'] })).toBe('Dumbbells, with your family in mind.');
+    expect(reply('place', { ...grandkids, goalWords: 'picking up my grandson' }, { ...grandkids, goalWords: 'picking up my grandson', gear: ['dumbbells'] })).toBe('Dumbbells, with your grandson in mind.');
     expect(reply('minutes', with_({ goals: ['daily'] }), with_({ goals: ['daily'], minutes: 20 }))).toBe('Twenty minutes, with the stairs in mind.');
     expect(reply('minutes', with_({ goals: ['daily'], goalWords: 'gardening' }), with_({ goals: ['daily'], goalWords: 'gardening', minutes: 20 }))).not.toMatch(/stairs/);
-    expect(reply('goal', EMPTY, merge(EMPTY, understand(SAMPLE_SPEECH.goal, 'goal', EMPTY)))).toBe('Grandkids, dumbbells and knees to look after.');
-    expect(reply('goal', EMPTY, with_({ goals: ['stronger'], goalWords: 'losing weight' }))).toBe('Thank you for telling me.');
+    expect(reply('goal', EMPTY, merge(EMPTY, understand(SAMPLE_SPEECH.goal, 'goal', EMPTY)))).toBe('Noted: grandkids, dumbbells and your knees.');
+    expect(reply('goal', EMPTY, with_({ goals: ['stronger'], goalWords: 'losing weight' }))).toBe('Losing weight. I’ll keep that in mind.');
   });
 
-  test('counts the questions it was spared', () => {
+  test('counts the questions one answer covers', () => {
     const lots = with_({ goals: ['stronger'], experience: 'new', days: ['mon'], minutes: 20, place: 'gym' });
-    expect(reply('goal', EMPTY, lots)).toBe('Well, that’s four questions you’ve saved us.');
-    expect(reply('goal', EMPTY, { ...lots, place: 'home' })).toBe('Well, that’s three questions you’ve saved us.'); // what is at home is still to be asked
-    expect(reply('goal', EMPTY, { ...lots, care: some(['knees']) })).toBe('Well, that’s four questions you’ve saved us.'); // and so is whether the knees are getting worse
-    expect(reply('goal', EMPTY, { ...lots, care: NONE, age: '60s' })).toBe('Well, that’s six questions you’ve saved us.');
+    expect(reply('goal', EMPTY, lots)).toBe('Thank you. That covers five questions.');
+    expect(reply('goal', EMPTY, { ...lots, place: 'home' })).toBe('Thank you. That covers four questions.'); // what is at home is still to be asked
+    expect(reply('goal', EMPTY, { ...lots, care: some(['knees']) })).toBe('Thank you. That covers five questions.'); // and so is whether the knees are getting worse
+    expect(reply('goal', EMPTY, { ...lots, care: NONE, age: '60s' })).toBe('Thank you. That covers seven questions.');
   });
 
   test('a reply and the question after it sound like one person', () => {
@@ -396,6 +396,9 @@ describe('the coach’s words', () => {
     const plain = (x: string) => x.toLowerCase().replace(/[^a-z’ ]/g, ' ').split(/\s+/).filter(Boolean);
     const pairs = (w: string[]) => w.slice(1).map((x, i) => `${w[i]} ${x}`);
     const SMALL = new Set(['with', 'your', 'that', 'there', 'have', 'will', 'you', 'what', 'would', 'train', 'like']);
+    // Serious and spoken plainly: no gags, no exclamation marks, no filler.
+    const NOT_OURS = /!|\bwell,|\bcompany\b|\blovely\b|\bbonus\b|\bfun\b|\boh\b|\bwow\b|\bgreat\b|\bawesome\b|undefined/i;
+    for (const line of [...TURNS.flatMap((turn) => [missed(turn), missed(turn, 'because my wife told me to'), placeholder(turn), SAMPLE_SPEECH[turn], WHY[turn].title, WHY[turn].body]), replyLook('clear'), replyLook('standard')]) expect(line).not.toMatch(NOT_OURS);
     let count = 0;
     const echoes = new Set<string>();
     const check = (said: string, next: string) => {
@@ -404,6 +407,8 @@ describe('the coach’s words', () => {
       const echo = x[0] === y[0] || pairs(x).some((p) => pairs(y).includes(p)) || x.some((w) => w.length > 3 && !SMALL.has(w) && y.includes(w));
       if (echo) echoes.add(`${said} / ${next}`);
       expect([said, said.length <= 48]).toEqual([said, true]);
+      expect(said).not.toMatch(NOT_OURS);
+      expect(next).not.toMatch(NOT_OURS);
       count += 1;
     };
     TURNS.forEach((turn, n) => {
@@ -424,10 +429,19 @@ describe('the coach’s words', () => {
     expect(count).toBeGreaterThan(500);
   });
 
+  test('a reason that fits no single choice is received, and the choices are offered again', () => {
+    for (const text of ['because my wife told me to', 'menopause', 'stop getting out of breath', 'I can’t run anymore', 'I cannot run anymore']) {
+      const heard = understand(text, 'goal', EMPTY);
+      expect([text, heard.patch, heard.urgent]).toEqual([text, {}, false]);
+      expect([text, missed('goal', text)]).toEqual([text, 'Thank you. Which of these comes closest?']);
+    }
+    for (const text of ['', 'banana', 'the weather is lovely today']) expect(missed('goal', text)).toBe(missed('goal'));
+    expect(missed('days', 'because my wife told me to')).toBe(missed('days'));
+  });
   test('explanations are brief, say what changes, and carry one source at most', () => {
     for (const turn of TURNS) { expect([turn, words(WHY[turn].body) <= 46]).toEqual([turn, true]); expect(missed(turn).length).toBeGreaterThan(10); }
     expect(TURNS.filter((turn) => WHY[turn].source)).toEqual(['days']);
     expect(WHY.care.body).toMatch(/isn’t a diagnosis.*can skip/);
-    expect(new Set(TURNS.map(missed)).size).toBe(TURNS.length);
+    expect(new Set(TURNS.map((turn) => missed(turn))).size).toBe(TURNS.length);
   });
 });

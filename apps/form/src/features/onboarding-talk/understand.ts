@@ -19,7 +19,7 @@ export type Heard = Readonly<{
   /** Words that match the "get help now" list. Errs towards true. */
   urgent: boolean;
   asksWhy: boolean;
-  /** One honest line when the answer had to be changed to fit: "25? I’ll plan for 20." */
+  /** One honest line when the answer had to be changed to fit: "25 minutes. I’ll plan for 20." */
   note?: string;
   /** These words say that something is new, severe or getting worse. */
   worse?: boolean;
@@ -459,10 +459,11 @@ const OWN: Readonly<Record<string, readonly [Goal, string]>> = {
   pickleball: ['stronger', 'playing pickleball'], sport: ['stronger', 'playing sports'], swim: ['stronger', 'swimming'], cycle: ['stronger', 'cycling'], hike: ['stronger', 'hiking'], ski: ['stronger', 'skiing'], dance: ['stronger', 'dancing'],
   garden: ['daily', 'gardening'], travel: ['daily', 'travel'], doctor: ['stronger', 'following my doctor’s advice'], walkdog: ['daily', 'walking the dog'], dog: ['daily', 'playing with the dog'], bones: ['stronger', 'my bone health'],
   health: ['stronger', 'staying healthy'], posture: ['stronger', 'better posture'], confident: ['stronger', 'feeling more confident'], stress: ['stronger', 'feeling less stressed'], exercise: ['stronger', 'getting more exercise'],
-  moving: ['daily', 'moving more'], older: ['stronger', 'growing older well'], longer: ['stronger', 'living longer'], mind: ['stronger', 'my mental health'], looks: ['muscle', 'looking good'], pushups: ['stronger', 'doing push-ups'], carer: ['daily', 'looking after someone I love'],
+  moving: ['daily', 'moving more'], older: ['stronger', 'growing older well'], longer: ['stronger', 'living longer'], mind: ['stronger', 'my mental health'], looks: ['muscle', 'looking good'], pushups: ['stronger', 'doing push-ups'], carer: ['daily', 'being a caregiver'],
 };
 /** Things somebody can say they don't want. "I don't sleep well" is the opposite: a reason. */
 const PURSUITS = words('weight fivek marathon run golf tennis pickleball sport swim cycle hike ski dance garden travel looks pushups walkdog longer');
+const CANNOT = words("can't cannot couldn't");
 const PLAIN_GOAL: Readonly<Record<Goal, string>> = {
   family: 'keeping up with my family', daily: 'everyday things', steady: 'staying steady on my feet', stronger: 'getting stronger', muscle: 'building muscle', sore: 'moving with less pain',
 };
@@ -520,7 +521,7 @@ function hearGoals({ t, flat, turn, current, hits, patch, mark, past, told }: Ct
     if (h.kind !== 'goal' && h.kind !== 'own') continue;
     const own = h.kind === 'own' ? OWN[h.id] : null;
     const id = own ? own[0] : (h.id as Goal);
-    if ((h.kind === 'goal' ? /^(muscle|stronger|family)$/.test(id) : PURSUITS.has(h.id)) && negated(t, h.i, DISLIKE)) continue;
+    if ((h.kind === 'goal' ? /^(muscle|stronger|family)$/.test(id) : PURSUITS.has(h.id)) && (negated(t, h.i, DISLIKE) || some(t, h.i - 1, h.i, CANNOT))) continue;
     if (!mine && (h.weak || past.has(t[h.i].seg) || !inSeg(t, h.i, WANT) || inSeg(t, h.i, BAD) || h.id === 'doctor' || h.id === 'dog')) continue;
     // "My son says…", "the kids gave me dumbbells": family is the messenger, not the reason.
     if (id === 'family' && some(t, h.j, h.j + 2, MESSENGER)) continue;
@@ -551,7 +552,7 @@ function hearGoals({ t, flat, turn, current, hits, patch, mark, past, told }: Ct
   }
   if (!kept.length) return;
   const all = [...new Set(kept.map((f) => f.id))], goals = all.slice(0, MAX_GOALS);
-  if (all.length > MAX_GOALS) told.note = 'That’s plenty to go on. I’ll start with the first three.';
+  if (all.length > MAX_GOALS) told.note = 'Thank you. I’ll start with the first three.';
   const adds = (!mine || some(t, 0, 1, ADDS) || some(t, kept[0].j, t.length, ALSO_AFTER)) && current.goals.length > 0;
   const before = adds ? current.goals.filter((g) => !goals.includes(g)).slice(0, MAX_GOALS - goals.length) : [];
   patch.goals = [...before, ...goals];
@@ -804,7 +805,7 @@ function hearDays({ t, flat, turn, current, patch, mark, past, whole, told }: Ct
     if (SWAP.test(just) || afterwards(t, f.j, found[k + 1]?.i ?? t.length)) off = true;
     carried = off && (carried || some(t, segStart(t, f.i), f.i, LEFT_OUT) || t[f.j]?.w === 'or');
     if (off) {
-      if (leftOut) told.note = `No ${capital(LONG_DAY[f.days[0]])}, then.`;
+      if (leftOut) told.note = `I’ve left ${capital(LONG_DAY[f.days[0]])} out.`;
       f.days.forEach((d) => no.add(d));
       live = live.map((l) => ({ ...l, days: l.days.filter((d) => !f.days.includes(d)) })).filter((l) => l.days.length);
       return;
@@ -834,7 +835,7 @@ function hearDays({ t, flat, turn, current, patch, mark, past, whole, told }: Ct
   }
   if (!days) return;
   if (picked) mark('days', picked.i, picked.j);
-  if (picked?.to && picked.to > picked.n && picked.to < 8 && !said.length) told.note = `${capital(UNITS[picked.n])} or ${UNITS[picked.to]}? We’ll start with ${UNITS[picked.n]}.`;
+  if (picked?.to && picked.to > picked.n && picked.to < 8 && !said.length) told.note = `${capital(UNITS[picked.n])} or ${UNITS[picked.to]} days. I’ll start with ${UNITS[picked.n]}.`;
   if (anyDay && !said.length && !picked) markPhrase(t, ANY_DAY, flat, (i, j) => mark('days', i, j));
   patch.days = days;
 }
@@ -935,8 +936,8 @@ function hearMinutes({ t, flat, turn, current, patch, mark, told: tell }: Ctx): 
     const { n, to } = chosen.value;
     const plan = nearest(n);
     patch.minutes = plan;
-    if (to > n) tell.note = `${n} to ${to}? I’ll start with ${plan}.`;
-    else if (n !== plan) tell.note = n === 60 ? `An hour? We’ll start with ${plan}.` : n > 60 ? `That long? We’ll start with ${plan}.` : `${n}? I’ll plan for ${plan}.`;
+    if (to > n) tell.note = `${n} to ${to} minutes. I’ll start with ${plan}.`;
+    else if (n !== plan) tell.note = n === 60 ? `An hour. I’ll plan for ${plan} minutes, the longest session.` : n > 60 ? `I’ll plan for ${plan} minutes, the longest session.` : n < 15 ? `${n} minutes. I’ll plan for ${plan}, the shortest session.` : `${n} minutes. I’ll plan for ${plan}.`;
     mark('minutes', chosen.i, chosen.j);
     return;
   }

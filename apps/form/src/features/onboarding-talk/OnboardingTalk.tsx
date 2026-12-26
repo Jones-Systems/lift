@@ -5,24 +5,24 @@ import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSh
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
-import { CoachLab, CoachScene, STAND_DROP, TeaMug, type CoachMood } from './Coach';
+import { CoachLab, CoachScene, STAND_DROP, type CoachMood } from './Coach';
 import { HeardWords, Listening } from './Listen';
 import { MovesLab } from './Moves';
 import { DoneScreen, PlanScreen, RecapScreen, SaveScreen, SignInScreen, StartScreen, ConfirmPanel } from './PlanScreens';
 import {
   AGES, CARE_AREAS, CLAUSES, DAY_KEYS, DAY_SHORT, EMPTY, EXPERIENCES, GEAR, GOALS, MAX_GOALS, MINUTE_CHOICES, NO_CARE, PLACES, TURNS,
-  sentence, slotPhrase, sore, toggle, toggleGear, turnAnswered, type Answers, type Care, type DayKey, type SlotId, type TurnId,
+  A_CONDITION, sentence, slotPhrase, sore, toggle, toggleGear, turnAnswered, yours, type Answers, type Care, type DayKey, type SlotId, type TurnId,
 } from './model';
 import { Answer, AskWhy, Btn, Fade, Panel, RoundButton, T, TalkProvider, focusRing, useTalk, usingKeyboard } from './parts';
 import { WHY, ask, missed, placeholder, reply, replyLook } from './replies';
-import { Flights, Sentence, Spoken, speakTime, useSentenceLine, type Flight } from './Sentence';
+import { Flights, Sentence, Spoken, speakTime, useSentenceLine, type Clause, type Flight } from './Sentence';
 import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke as stroke, talkType, topicColor, type Look } from './tokens';
 import { merge, understand } from './understand';
 
 export const SCREENS = ['welcome', ...TURNS, 'recap', 'plan', 'start', 'save', 'done', 'signin'] as const;
 export type ScreenName = (typeof SCREENS)[number];
 /** Smaller steps inside a question. They share its place in the count. */
-type Step = 'main' | 'gear' | 'check' | 'pause';
+type Step = 'main' | 'gear' | 'check' | 'pause' | 'condition';
 type Place = Readonly<{ screen: ScreenName; step: Step }>;
 
 /** The words that share the first line where they land; the rest is written in as they touch down. */
@@ -55,10 +55,11 @@ function answersBefore(screen: ScreenName): Answers {
 function parseStart(value: string | undefined): { place: Place; look: Look; listening: boolean; moving: boolean; answers: Answers } {
   const [name, ...rest] = (value ?? '').split('-');
   const screen = (SCREENS as readonly string[]).includes(name) ? (name as ScreenName) : 'welcome';
-  const step: Step = rest.includes('gear') ? 'gear' : rest.includes('check') ? 'check' : rest.includes('pause') ? 'pause' : 'main';
+  const step: Step = rest.includes('gear') ? 'gear' : rest.includes('check') ? 'check' : rest.includes('pause') ? 'pause' : rest.includes('condition') ? 'condition' : 'main';
   let answers = answersBefore(screen);
   if (step === 'gear') answers = { ...answers, place: 'home' };
   if (step === 'check' || step === 'pause') answers = { ...answers, care: { state: 'some', areas: ['knees'], worsening: step === 'pause' ? 'yes' : null } };
+  if (step === 'condition') answers = { ...answers, care: { state: 'some', areas: [], worsening: null, condition: 'my heart condition', cleared: null } };
   return { place: { screen, step }, look: rest.includes('clear') ? 'clear' : 'standard', listening: rest.includes('listen'), moving: screen === 'start' && rest.includes('move'), answers };
 }
 
@@ -97,7 +98,6 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   const [draft, setDraft] = useState('');
   const [nod, setNod] = useState(0);
   const [glance, setGlance] = useState<{ x: number; y: number } | null>(null);
-  const [glad, setGlad] = useState(false);
   const [practised, setPractised] = useState(0);
 
   const root = useRef<View>(null);
@@ -171,12 +171,13 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
       let n = 0;
       marks.current.forEach(({ slot, text, view }) => {
         const from = lifting.current.get(slot);
-        if (!from) return;
+        if (!from || slot === 'days' || n > 1) return;
         measure(view, (seen) => {
           const y = seen.y - drift + M.drop; // rows are still settling onto the table
           if (y > size.height - L.gutter * 5) return;
           const id = (flightId.current += 1);
-          const wait = (n += 1) * M.planStep;
+          const wait = n * M.planStep;
+          n += 1;
           setFlights((all) => [...all, { id, slot, text, wait, from: { ...from, x: Math.min(from.x, size.width - L.gutter * 6) }, to: { x: seen.x, y, h: seen.h } }]);
         });
       });
@@ -198,9 +199,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   const acknowledge = (from: { x: number; y: number }) => {
     setNod((n) => n + 1);
     setGlance(from);
-    setGlad(true);
     later(520, () => setGlance(null));
-    later(1300, () => setGlad(false));
   };
   /** What was known before a question that takes several taps, so the reply covers all of them. */
   const before = useRef<Answers | null>(null);
@@ -224,7 +223,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     }
     go(turn && !turnAnswered(turn, next, chosen ? 'chosen' : null) ? nextStep(turn, next) : nextTurn(next, chosen));
   };
-  const nextStep = (t: TurnId, a: Answers): Place => (t === 'place' && a.place ? { screen: 'place', step: 'gear' } : t === 'care' && a.care.areas.length ? { screen: 'care', step: 'check' } : { screen: t, step: 'main' });
+  const nextStep = (t: TurnId, a: Answers): Place => (t === 'place' && a.place ? { screen: 'place', step: 'gear' } : t === 'care' && a.care.areas.length && a.care.worsening === null ? { screen: 'care', step: 'check' } : t === 'care' && a.care.condition && typeof a.care.cleared !== 'boolean' ? { screen: 'care', step: 'condition' } : { screen: t, step: 'main' });
 
   const back = () => {
     if (listening) { setListening(false); return; }
@@ -256,7 +255,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     if (heard.asksWhy) { setPanel('why'); return; }
     if (heard.skip && (turn === 'care' || turn === 'age')) { skip(from); return; }
     if (!heard.slots.length) {
-      if (!heard.look) setSaid(missed(turn));
+      if (!heard.look) setSaid(missed(turn, text));
       setListening(false);
       return;
     }
@@ -265,7 +264,8 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     settle(next, heard.slots.filter((slot) => slotPhrase(slot, next) !== slotPhrase(slot, answers)), from, { note: heard.note });
   };
   const skip = (from: View | null) => {
-    // Skipping the follow-up never forgets a sore spot already named: it is treated as not sure.
+    // Skipping a follow-up never forgets what was already named: it is treated as not sure, or as not agreed yet.
+    if (turn === 'care' && step === 'condition') { settle({ ...answers, care: { ...answers.care, cleared: false } }, [], from); return; }
     if (turn === 'care' && answers.care.areas.length && step !== 'main') { settle({ ...answers, care: { ...answers.care, worsening: 'unsure' } }, [], from); return; }
     if (turn === 'care') settle({ ...answers, care: { state: 'skipped', areas: [], worsening: null } }, ['care'], from);
     if (turn === 'age') settle({ ...answers, age: 'private' }, ['age'], from);
@@ -280,11 +280,11 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   /** The coach has got up to do a movement with you. */
   const up = moving && screen === 'start';
   const share = (() => {
-    if (screen === 'welcome') return short ? 0.38 : large ? 0.42 : L.horizon.welcome;
+    if (screen === 'welcome') return short ? 0.32 : large ? 0.42 : L.horizon.welcome;
     if (up) return large ? L.horizon.floorLarge : short ? L.horizon.floorShort : L.horizon.floor;
     if (!isTurn(screen)) return AFTER[screen] * (tight ? (screen === 'plan' || screen === 'done' ? 0.7 : 0.8) : 1);
-    if (step === 'pause') return tight ? L.horizon.near : L.horizon.short;
-    if (large) return L.horizon.near;
+    if (step === 'pause' || step === 'condition') return tight ? L.horizon.near : L.horizon.short;
+    if (large) return short ? L.horizon.strip : L.horizon.near;
     if (short) return step === 'main' && screen !== 'days' ? L.horizon.small : L.horizon.near;
     if (listening) return L.horizon.listen;
     return step === 'main' ? L.shot[screen] : L.horizon.talk;
@@ -311,49 +311,74 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     if (Platform.OS !== 'web' || (document.activeElement && document.activeElement !== document.body)) return;
     if (!usingKeyboard()) return;
     const heading = document.querySelector<HTMLElement>('[data-testid="onboarding-talk"] [role="heading"]');
+    if (heading) heading.style.outline = 'none';
     heading?.setAttribute('tabindex', '-1');
     heading?.focus({ preventScroll: true });
   }, [askKey]);
-  const mood: CoachMood = listening ? 'listening' : step === 'pause' ? 'caring' : glad ? 'delighted' : turn === 'care' ? 'caring' : screen === 'plan' || screen === 'done' ? 'delighted' : draft ? 'listening' : 'warm';
+  // Attentive throughout; pleased only when the plan is there. Nothing about health is ever met with a grin.
+  const mood: CoachMood = turn === 'care' ? 'caring' : listening || draft ? 'listening' : screen === 'plan' ? 'delighted' : 'warm';
   const answered = TURNS.filter((t) => turnAnswered(t, answers, lookChosen ? 'chosen' : null)).length;
   const activeSlot: SlotId | null = !turn || turn === 'look' ? null : fixing ? fixing.slot : step === 'gear' ? 'gear' : SLOT_OF[turn] ?? null;
-  // A small phone shows the part being talked about; the whole of it is read back at the end.
-  const segments = useMemo(() => {
-    const all = sentence(answers, activeSlot);
-    const own = short ? all.filter((x) => (activeSlot ? x.slot === activeSlot || (x.turn === turn && x.slot !== 'age') : false)) : all;
-    return short && activeSlot === 'minutes' ? all.filter((x) => x.slot === 'days' || x.slot === 'minutes') : own;
-  }, [answers, activeSlot, short, turn]);
-  // The window onto the sentence always shows the part being talked about, even when it comes before things already said.
-  const storyRoom = line * (large ? 4 : short ? 2 : 3);
-  const spots = useRef(new Map<SlotId, { end: number; node: unknown }>());
-  const showSpot = () => {
-    const spot = activeSlot ? spots.current.get(activeSlot) : undefined;
-    // The web reports a word's size, not that it moved to another line, so its place is read afresh there.
-    const el = Platform.OS === 'web' ? (spot?.node as HTMLElement | undefined) : undefined;
-    const end = el?.isConnected ? el.offsetTop + el.offsetHeight : spot?.end;
-    if (end === undefined) story.current?.scrollToEnd?.({ animated: false }); else story.current?.scrollTo?.({ y: Math.max(0, end - storyRoom), animated: false });
+  const segments = useMemo(() => sentence(answers, activeSlot), [answers, activeSlot]);
+  // A small window onto the sentence. It opens on the part being talked about, with the one before it when both fit, and
+  // always from the first word of a sentence. Everything else said is a short scroll away.
+  const storyRoom = line * (short ? 2 : 3);
+  const [storyTall, setStoryTall] = useState<number>(line);
+  const clauses = useRef<Clause[]>([]);
+  const showClause = () => {
+    // The web reports a line's size, not that it moved, so its place is read afresh there.
+    const all = clauses.current.map((x) => {
+      const el = Platform.OS === 'web' ? (x.node as HTMLElement | undefined) : undefined;
+      return el?.isConnected ? { slots: x.slots, y: el.offsetTop, height: el.offsetHeight } : { slots: x.slots, y: x.y, height: x.height };
+    });
+    const at = activeSlot ? all.findIndex((x) => x.slots.includes(activeSlot)) : all.length - 1;
+    if (at < 0) return;
+    const before = all[at - 1];
+    const pair = before && before.height + all[at].height <= storyRoom;
+    setStoryTall(Math.min(storyRoom, all[at].height + (pair ? before.height : 0)));
+    storyTop.current = pair ? before.y : all[at].y;
+    story.current?.scrollTo?.({ y: storyTop.current, animated: false });
   };
-  useEffect(showSpot, [activeSlot, askKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const storyTop = useRef(0);
+  useLayoutEffect(() => { story.current?.scrollTo?.({ y: storyTop.current, animated: false }); }, [storyTall]);
+  useEffect(showClause, [activeSlot, askKey, storyRoom]); // eslint-disable-line react-hooks/exhaustive-deps
   const typed = useMemo(() => (turn && draft.trim() ? understand(draft, turn, answers) : null), [draft, turn, answers]);
   const setWord = useCallback((slot: SlotId, view: View | null) => { if (view) wordViews.current.set(slot, view); else wordViews.current.delete(slot); }, []);
   const onLayout = (e: LayoutChangeEvent) => { const { width, height } = e.nativeEvent.layout; if (width && height) setSize({ width, height }); };
   const restart = () => { setMoving(false); setStartNote(''); setAnswers(EMPTY); setTrail([]); setFixing(null); setSaid(''); setPractised(0); setLookChosen(false); setAt({ screen: 'welcome', step: 'main' }); };
   const covered = panel !== null;
 
+  const onward = (from: View | null) => {
+    if (turn && !turnAnswered(turn, answers, 'chosen')) { go(nextStep(turn, answers)); return; }
+    settle(answers, [], from, step === 'pause' ? { line: 'Thank you for telling me.' } : {});
+  };
   const options = turn && !listening ? (
     <TurnOptions turn={turn} step={step} answers={answers} fixing={!!fixing} look={look}
       onLook={(next, from) => { setLook(next); setLookChosen(true); settle(answers, [], from, { chosen: true, line: replyLook(next) }); }}
       onAnswer={(next, slots, from, stay) => settle(next, slots, from, { stay })}
-      onOn={(from) => { if (turn && !turnAnswered(turn, answers, 'chosen')) { go(nextStep(turn, answers)); return; } settle(answers, [], from, step === 'pause' ? { line: 'Thank you for telling me.' } : {}); }}
+      onOn={onward}
       onSkip={skip} onUrgent={() => setPanel('urgent')} />
   ) : null;
+
+  // The way on never scrolls out of sight: it sits in the bottom bar whenever there is an answer to go on with.
+  const finish = ((): Finish | null => {
+    if (!turn) return null;
+    const on = (label: string, testID: string, keep = false): Finish => ({ label, testID, keep, onPress: (from) => onward(from) });
+    if (step === 'gear') return answers.gear.length ? on('Continue', 'talk-done') : null;
+    if (step !== 'main') return null;
+    if (turn === 'days') return answers.days.length ? on('Continue', 'talk-done') : null;
+    if (turn === 'care') return answers.care.state === 'some' ? on('Continue', 'talk-done') : null;
+    if (fixing) return turn === 'goal' && answers.goals.length ? on('Continue', 'talk-done') : null;
+    const known = turn === 'place' ? answers.place !== null : turn !== 'look' && turnAnswered(turn, answers, null);
+    return known ? on('Keep this answer', 'talk-keep', true) : null;
+  })();
 
   return (
     <View ref={root} collapsable={false} testID="onboarding-talk" onLayout={onLayout} style={[s.root, { backgroundColor: c.table }]}>
       <View style={StyleSheet.absoluteFill} aria-hidden={covered || undefined} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={covered}>
         <CoachScene width={size.width} height={size.height} horizon={horizon} mood={mood} speakKey={`${screen}-${step}-${said}`} speakMs={speakTime(`${said} ${question}`) + 500}
           nodKey={nod} gaze={listening ? null : glance ?? (draft ? { x: 0, y: 1 } : null)} waving={screen === 'welcome' || screen === 'done'} away={up} look={look} reduceMotion={reduceMotion} />
-        <Header canGoBack={screen !== 'welcome' && screen !== 'done'} onBack={back} count={turn ? TURNS.indexOf(turn) + 1 : null} answered={answered} top={insets.top} small={short || large}
+        <Header canGoBack={screen !== 'welcome' && screen !== 'done'} onBack={back} left={turn ? TURNS.length - answered : null} top={insets.top} small={short || large}
           onLook={() => setPanel('look')} />
         <Reanimated.View style={[s.content, { top: horizon }, contentStyle]}>
           <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -366,7 +391,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
                     <View style={s.asking}>
                       {said ? <T role="strong" color={c.action} testID="talk-reply" accessibilityLiveRegion="polite">{said}</T> : null}
                       <View style={s.askRow}>
-                        <View style={s.fill}><Spoken text={question} header testID="talk-question" /></View>
+                        <View style={s.fill}><Spoken key={question} text={question} header testID="talk-question" /></View>
                         <AskWhy label={`Why does the coach ask this?`} onPress={() => setPanel('why')} testID="talk-why" />
                       </View>
                     </View>
@@ -374,16 +399,16 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
                   {listening
                     ? <Listening turn={turn} answers={answers} onUse={(text) => hear(text, input.current as unknown as View)} onType={(text) => { setListening(false); setDraft(text); later(60, () => input.current?.focus()); }} />
                     : null}
-                  {!listening && segments.length && step !== 'pause' ? (
-                    <ScrollView ref={story} style={[s.story, { maxHeight: storyRoom }]} nestedScrollEnabled showsVerticalScrollIndicator={false} onContentSizeChange={showSpot}>
+                  {!listening && segments.length && step !== 'pause' && step !== 'condition' ? (
+                    <ScrollView ref={story} style={[s.story, { height: storyTall }]} nestedScrollEnabled showsVerticalScrollIndicator={false} onContentSizeChange={showClause}>
                       <View style={s.storyPad}><Sentence segments={segments} active={activeSlot} onWord={fix} wordRef={setWord} landing={landing}
-                        onSpot={(slot, box, node) => { spots.current.set(slot, { end: box.y + box.height, node }); if (slot === activeSlot) showSpot(); }} /></View>
+                        onClause={(index, clause, total) => { clauses.current = clauses.current.slice(0, total); clauses.current[index] = clause; showClause(); }} /></View>
                     </ScrollView>
                   ) : null}
                   {options}
                 </ScrollView>
-                {!listening && step !== 'pause' ? (
-                  <Composer ref={input} draft={draft} setDraft={setDraft} placeholder={step === 'check' ? 'No, it’s an old one' : step === 'gear' ? 'Dumbbells and a chair' : placeholder(turn)} onMic={startListening} bottom={insets.bottom}
+                {!listening && step !== 'pause' && step !== 'condition' ? (
+                  <Composer finish={finish} stacked={!!finish?.keep && !short} ref={input} draft={draft} setDraft={setDraft} placeholder={step === 'check' ? 'No, it’s an old one' : step === 'gear' ? 'Dumbbells and a chair' : placeholder(turn)} onMic={startListening} bottom={insets.bottom}
                     onSend={() => hear(draft, input.current as unknown as View)} preview={typed ? <HeardWords heard={typed} answers={answers} /> : null} />
                 ) : null}
               </>
@@ -394,7 +419,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
             ) : screen === 'plan' ? (
               <PlanScreen small={short} onSwap={(move) => setAnswers((all) => ({ ...all, swaps: { ...all.swaps, [move.pattern]: move.id } }))} answers={answers} markRef={setMark} onWord={fix} onOn={() => go({ screen: 'start', step: 'main' })} width={size.width} />
             ) : screen === 'start' ? (
-              <StartScreen brief={short || large} answers={answers} practised={practised} setPractised={setPractised} onFull={() => setPanel('full')} note={startNote} moving={moving} onMove={() => setMoving(true)} onOn={() => go({ screen: 'save', step: 'main' })} stage={Math.min(L.stage, size.width * 0.8, (horizon + STAND_DROP - L.headroom) / L.feet.standing)} />
+              <StartScreen brief={short || large} answers={answers} practised={practised} setPractised={setPractised} onFull={() => setPanel('full')} note={startNote} moving={moving} onMove={() => setMoving(true)} onCleared={() => setAnswers((all) => ({ ...all, care: { ...all.care, cleared: true } }))} onOn={() => go({ screen: 'save', step: 'main' })} stage={Math.min(L.stage, size.width * 0.8, (horizon + STAND_DROP - L.headroom) / L.feet.standing)} />
             ) : screen === 'save' ? (
               <SaveScreen answers={answers} onOn={() => go({ screen: 'done', step: 'main' })} />
             ) : (
@@ -438,6 +463,7 @@ const AFTER = { recap: 0.24, plan: L.horizon.plan, start: 0.3, save: 0.46, done:
 function stepLine(turn: TurnId, step: Step, a: Answers): string {
   if (step === 'gear') return ask('place', a);
   if (step === 'pause') return 'Let’s get that checked first.';
+  if (step === 'condition') return 'Has your doctor or nurse agreed to you exercising?';
   return ask(turn, a);
 }
 function fixLine(slot: SlotId): string {
@@ -455,17 +481,16 @@ function fixLine(slot: SlotId): string {
 
 /* ---------------- header ---------------- */
 
-function Header({ canGoBack, onBack, count, answered, top, small, onLook }: { small: boolean; canGoBack: boolean; onBack: () => void; count: number | null; answered: number; top: number; onLook: () => void }) {
-  const { c, look, reduceMotion } = useTalk();
+function Header({ canGoBack, onBack, left, top, small, onLook }: { small: boolean; canGoBack: boolean; onBack: () => void; /** Questions still to come. It only ever goes down. */ left: number | null; top: number; onLook: () => void }) {
+  const { c } = useTalk();
   const total = TURNS.length;
   return (
     <View style={[s.header, { paddingTop: top + sp.sm }]}>
       {canGoBack ? <RoundButton icon="arrow-left" label="Back" onPress={onBack} testID="talk-back" /> : null}
-      {canGoBack && count ? (
-        <View testID="talk-progress" style={[s.mugPill, small && s.mugRound, { backgroundColor: c.paper }]} accessible accessibilityRole="progressbar" accessibilityLabel={`Question ${count} of ${total}`}
-          accessibilityValue={{ min: 0, max: total, now: answered }}>
-          <TeaMug size={30} level={1 - answered / total} look={look} reduceMotion={reduceMotion} />
-          {small ? null : <T role="smallStrong" maxFontSizeMultiplier={1.3} style={s.count}>{`${count} of ${total}`}</T>}
+      {canGoBack && left ? (
+        <View testID="talk-progress" style={[s.progress, { backgroundColor: c.paper }]} accessible accessibilityRole="progressbar" accessibilityLabel={left === 1 ? 'Last question' : `${left} questions to go`}
+          accessibilityValue={{ min: 0, max: total, now: total - left }}>
+          <T role="smallStrong" maxFontSizeMultiplier={1.3} style={s.count}>{left === 1 ? 'Last one' : `${left} to go`}</T>
         </View>
       ) : !canGoBack ? <View style={[s.wordmark, small && { backgroundColor: c.paper }]}><T role="title" color={c.ink} maxFontSizeMultiplier={1.2} testID="talk-wordmark">form</T></View> : null}
       <View style={s.fill} />
@@ -503,9 +528,6 @@ type OptionsProps = {
 function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, onOn, onSkip, onUrgent }: OptionsProps) {
   const { c } = useTalk();
   const doneRef = useRef<View>(null);
-  const done = (label: string, ready: boolean, testID = 'talk-done') => ready ? <View ref={doneRef} collapsable={false}><Btn label={label} onPress={() => onOn(doneRef.current)} testID={testID} /></View> : null;
-  // An answer given earlier and reached again with Back: one button carries on without choosing twice.
-  const keep = (ready: boolean) => (ready && !fixing ? done('Keep this answer', true, 'talk-keep') : null);
   switch (turn) {
     case 'goal':
       return (
@@ -518,7 +540,6 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
                 : onAnswer({ ...a, goalWords: null, goals: [g.id] }, ['goal'], from)} />;
             })}
           </View>
-          {fixing ? done('That’s right', a.goals.length > 0) : keep(a.goals.length > 0)}
         </>
       );
     case 'look': return <LookChoice look={look} onLook={onLook} />;
@@ -526,15 +547,13 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
       return (
         <>
           <View style={s.answers}>{EXPERIENCES.map((o, i) => <Answer key={o.id} index={i} label={o.say} on={a.experience === o.id} tint={topicColor.experience} testID={`talk-experience-${o.id}`} onPress={(from) => onAnswer({ ...a, experience: o.id }, ['experience'], from)} />)}</View>
-          {keep(a.experience !== null)}
         </>
       );
-    case 'days': return <DayAnswers a={a} onAnswer={onAnswer} done={done('Continue', a.days.length > 0)} />;
+    case 'days': return <DayAnswers a={a} onAnswer={onAnswer} />;
     case 'minutes':
       return (
         <>
           <View style={s.answers}>{MINUTE_CHOICES.map((o, i) => <Answer key={o.id} index={i} label={o.say} on={a.minutes === o.id} tint={topicColor.minutes} testID={`talk-minutes-${o.id}`} onPress={(from) => onAnswer({ ...a, minutes: o.id }, ['minutes'], from)} />)}</View>
-          {keep(a.minutes !== null)}
         </>
       );
     case 'place':
@@ -547,12 +566,10 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
               return <Answer key={g.id} index={i} label={g.say} on={on} multi={g.id !== 'none'} tint={topicColor.gear} testID={`talk-gear-${g.id}`} onPress={(from) => onAnswer(next, on ? [] : ['gear'], from, g.id !== 'none' || on)} />;
             })}
           </View>
-          {done('Continue', a.gear.length > 0)}
         </>
       ) : (
         <>
           <View style={s.answers}>{PLACES.map((o, i) => <Answer key={o.id} index={i} label={o.say} on={a.place === o.id} tint={topicColor.place} testID={`talk-place-${o.id}`} onPress={(from) => onAnswer({ ...a, place: o.id, gear: o.id === 'gym' ? [] : a.gear }, ['place'], from)} />)}</View>
-          {keep(a.place !== null)}
         </>
       );
     case 'care': {
@@ -565,6 +582,20 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
             </View>
             <T>I’ve left those out of your first plan. Tell me once you’ve been seen and we’ll bring them back.</T>
             <View ref={doneRef} collapsable={false}><Btn label="Carry on" onPress={() => onOn(doneRef.current)} testID="talk-pause-on" /></View>
+            <Btn kind="quiet" label="When to get urgent care" onPress={onUrgent} testID="talk-urgent-open" />
+          </>
+        );
+      }
+      if (step === 'condition') {
+        const say = (cleared: boolean, from: View | null) => setCare({ ...a.care, cleared }, [], from);
+        return (
+          <>
+            <T>{`You mentioned ${yours(a.care.condition ?? A_CONDITION)}. I’m not a clinician, so I can’t tell you whether to start. They can.`}</T>
+            <View style={s.answers}>
+              <Answer index={0} label="Yes, they’ve agreed" tint={topicColor.care} on={a.care.cleared === true} testID="talk-cleared-yes" onPress={(from) => say(true, from)} />
+              <Answer index={1} label="Not yet, I’ll ask" tint={topicColor.care} on={a.care.cleared === false} testID="talk-cleared-no" onPress={(from) => say(false, from)} />
+            </View>
+            <T role="small" color={c.soft}>Either way, your first plan uses no weights. You can see it now and start once they agree.</T>
             <Btn kind="quiet" label="When to get urgent care" onPress={onUrgent} testID="talk-urgent-open" />
           </>
         );
@@ -589,11 +620,12 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
               const on = a.care.areas.includes(o.id);
               const areas = toggle(a.care.areas, o.id);
               return <Answer key={o.id} index={i + 1} label={o.say} on={on} multi tint={topicColor.care} testID={`talk-care-${o.id}`}
-                onPress={(from) => setCare({ state: areas.length ? 'some' : 'unasked', areas, worsening: null }, on ? [] : ['care'], from, true)} />;
+                onPress={(from) => setCare({ ...a.care, state: areas.length || a.care.condition ? 'some' : 'unasked', areas, worsening: null }, on ? [] : ['care'], from, true)} />;
             })}
-            <Answer index={10} plain label="I’d rather not say" on={a.care.state === 'skipped'} tint={topicColor.care} testID="talk-skip" onPress={onSkip} />
+            <Answer index={10} label="A health condition" on={!!a.care.condition} multi tint={topicColor.care} testID="talk-care-condition"
+              onPress={(from) => setCare({ ...a.care, state: a.care.areas.length || !a.care.condition ? 'some' : 'unasked', condition: a.care.condition ? null : A_CONDITION, cleared: null }, a.care.condition ? [] : ['care'], from, true)} />
+            <Answer index={11} plain label="I’d rather not say" on={a.care.state === 'skipped'} tint={topicColor.care} testID="talk-skip" onPress={onSkip} />
           </View>
-          {done('Continue', a.care.state === 'some')}
           <T role="small" color={c.soft}>Not a diagnosis. It only helps me choose which movements suit you.</T>
         </>
       );
@@ -604,7 +636,6 @@ function TurnOptions({ turn, step, answers: a, fixing, look, onLook, onAnswer, o
           <View style={s.answers}>{AGES.map((o, i) => <Answer key={o.id} index={i} label={o.say} on={a.age === o.id} tint={topicColor.age} testID={`talk-age-${o.id}`} onPress={(from) => onAnswer({ ...a, age: o.id }, ['age'], from)} />)}
             <Answer index={6} plain label="I’d rather not say" on={a.age === 'private'} tint={topicColor.age} testID="talk-skip" onPress={onSkip} />
           </View>
-          {keep(a.age !== null)}
           <T role="small" color={c.soft}>Only for your warm-up and rests. I don’t need your weight or height.</T>
         </>
       );
@@ -615,7 +646,7 @@ const DAY_SETS: readonly { label: string; days: readonly DayKey[]; id: string }[
   { id: 'three', label: 'Choose three for me', days: ['mon', 'wed', 'fri'] },
   { id: 'two', label: 'Two to start', days: ['tue', 'fri'] },
 ];
-function DayAnswers({ a, onAnswer, done }: { a: Answers; onAnswer: OptionsProps['onAnswer']; done: React.ReactNode }) {
+function DayAnswers({ a, onAnswer }: { a: Answers; onAnswer: OptionsProps['onAnswer'] }) {
   const { scale } = useTalk();
   const [room, setRoom] = useState<number>(L.frame);
   // Seven across when every name has room; otherwise four and three, so none is squeezed.
@@ -626,14 +657,14 @@ function DayAnswers({ a, onAnswer, done }: { a: Answers; onAnswer: OptionsProps[
         {DAY_KEYS.map((d, i) => {
           const on = a.days.includes(d);
           return (
-            <View key={d} style={[s.dayCell, !seven && s.dayQuarter]}>
+            <View key={d} style={[s.dayCell, !seven && (scale > 1.6 ? s.dayThird : s.dayQuarter)]}>
               <Answer index={i} label={DAY_SHORT[d]} on={on} multi round tint={topicColor.days} testID={`talk-day-${d}`}
                 onPress={(from) => onAnswer({ ...a, days: DAY_KEYS.filter((x) => (x === d ? !on : a.days.includes(x))) }, on ? [] : ['days'], from, true)} />
             </View>
           );
         })}
       </View>
-      {a.days.length ? done : (
+      {a.days.length ? null : (
         <View style={s.answers}>{DAY_SETS.map((o, i) => <Answer key={o.id} index={i + 7} label={o.label} tint={topicColor.days} testID={`talk-days-${o.id}`} onPress={(from) => onAnswer({ ...a, days: o.days }, ['days'], from)} />)}</View>
       )}
     </>
@@ -670,21 +701,27 @@ function LookCardFace({ id, on, title, body, onLook }: { id: Look; on: boolean; 
 
 /* ---------------- speak, type ---------------- */
 
-function Composer({ ref, draft, setDraft, placeholder: example, onMic, onSend, preview, bottom }: {
+type Finish = Readonly<{ label: string; testID: string; /** Going on with an answer given earlier. */ keep: boolean; onPress: (from: View | null) => void }>;
+
+function Composer({ finish, stacked, ref, draft, setDraft, placeholder: example, onMic, onSend, preview, bottom }: {
+  finish: Finish | null; /** Room for the button above the field instead of in its place. */ stacked: boolean;
   ref: React.Ref<TextInput>; draft: string; setDraft: (text: string) => void; placeholder: string; onMic: () => void; onSend: () => void; preview: React.ReactNode; bottom: number;
 }) {
   const { c, scale, forced } = useTalk();
   const [focused, setFocused] = useState(false);
   const typing = draft.trim().length > 0;
   const size = Math.min(scale, 1.5);
+  const go = useRef<View>(null);
+  const button = finish && !typing ? <View ref={go} collapsable={false} style={s.grow}><Btn label={finish.label} kind={finish.keep ? 'second' : undefined} onPress={() => finish.onPress(go.current)} testID={finish.testID} /></View> : null;
   return (
     <View style={[s.composer, { backgroundColor: c.table, paddingBottom: bottom + sp.md }]}>
       <Fade />
       {preview}
+      {stacked && button ? <View style={s.composerRow}>{button}</View> : null}
       <View style={s.composerRow}>
-        <TextInput ref={ref} testID="talk-input" value={draft} onChangeText={setDraft} placeholder={example} placeholderTextColor={c.soft} accessibilityLabel="Type your answer"
+        {button && !stacked ? button : <TextInput ref={ref} testID="talk-input" value={draft} onChangeText={setDraft} placeholder={example} placeholderTextColor={c.soft} accessibilityLabel="Type your answer"
           allowFontScaling={!forced} maxFontSizeMultiplier={1.5} returnKeyType="send" onSubmitEditing={onSend} maxLength={400} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-          style={[s.input, { color: c.ink, backgroundColor: c.paper, borderColor: focused ? c.action : c.chipLine, fontFamily: talkType.body.fontFamily, fontSize: talkType.body.fontSize * size }]} />
+          style={[s.input, { color: c.ink, backgroundColor: c.paper, borderColor: focused ? c.action : c.chipLine, fontFamily: talkType.body.fontFamily, fontSize: talkType.body.fontSize * size }]} />}
         <Pressable testID={typing ? 'talk-send' : 'talk-mic'} accessibilityRole="button" accessibilityLabel={typing ? 'Send your answer' : 'Answer out loud'} onPress={typing ? onSend : onMic}
           style={(state) => [s.mic, { backgroundColor: state.pressed ? c.actionPressed : c.action }, (state as { focused?: boolean }).focused && focusRing(c)]}>
           <Icon name={typing ? 'arrow-right' : 'mic'} size={sp.xxl} color={c.onAction} />
@@ -736,9 +773,8 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   content: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   header: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: sp.sm, paddingHorizontal: sp.md },
-  mugPill: { height: L.target, borderRadius: L.target / 2, paddingLeft: sp.sm, paddingRight: sp.md + 2, flexDirection: 'row', alignItems: 'center', gap: sp.xs },
+  progress: { minHeight: L.target - sp.md, borderRadius: L.target / 2, paddingHorizontal: sp.md, justifyContent: 'center' },
   wordmark: { minHeight: L.target, justifyContent: 'center', paddingHorizontal: sp.md, marginLeft: -sp.xs, borderRadius: L.target / 2 },
-  mugRound: { width: L.target, paddingLeft: 0, paddingRight: 0, justifyContent: 'center' },
   count: { fontVariant: ['tabular-nums'] },
   welcome: { flexGrow: 1, paddingHorizontal: L.gutter, paddingTop: sp.xxl + sp.xs, paddingBottom: sp.xl, gap: sp.md },
   talk: { flexGrow: 1, paddingHorizontal: L.gutter, paddingTop: sp.xxl, paddingBottom: sp.md, gap: sp.lg },
@@ -749,6 +785,7 @@ const s = StyleSheet.create({
   answers: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.sm + 2 },
   dayRow: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.xs + 2 },
   dayCell: { flexGrow: 1, flexBasis: L.target - sp.xs, minWidth: L.target - sp.xs },
+  dayThird: { flexGrow: 0, flexBasis: L.third },
   dayQuarter: { flexGrow: 0, flexBasis: L.quarter },
   caution: { padding: sp.lg, borderRadius: L.radius.tile },
   looks: { gap: sp.md },
@@ -756,6 +793,7 @@ const s = StyleSheet.create({
   look: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', borderRadius: L.radius.look, paddingVertical: sp.lg, paddingHorizontal: sp.xl, gap: sp.md },
   lookMark: { alignSelf: 'flex-start', paddingHorizontal: sp.sm, borderRadius: L.radius.word },
   composer: { paddingHorizontal: L.gutter, paddingTop: sp.sm, gap: sp.sm },
+  grow: { flex: 1, minWidth: 0 },
   composerRow: { flexDirection: 'row', alignItems: 'center', gap: sp.md },
   input: { flex: 1, minWidth: 0, minHeight: L.mic - sp.sm, borderRadius: L.radius.button, borderWidth: stroke.hair, paddingHorizontal: sp.xl, paddingVertical: sp.md, outlineStyle: 'none' } as object,
   mic: { width: L.mic, height: L.mic, borderRadius: L.mic / 2, alignItems: 'center', justifyContent: 'center' },

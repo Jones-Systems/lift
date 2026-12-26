@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import type { Segment, SlotId } from './model';
 import { T, focusRing, useTalk, useTypeScale } from './parts';
-import { talkLayout as L, talkMotion as M, talkSpace as sp, talkType, topicColor, type TalkTypeRole } from './tokens';
+import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke as stroke, talkType, topicColor, type TalkTypeRole } from './tokens';
 
 export function speakTime(text: string): number { return Math.min(M.lineMax, text.split(' ').length * M.wordStep) + M.wordIn; }
 
@@ -34,28 +34,36 @@ function SpokenWord({ at, from, word, role, color }: { at: SharedValue<number>; 
 }
 
 /** Height of one line of the sentence, so a window onto it never cuts a line in half. */
-export function useSentenceLine(role: TalkTypeRole = 'said'): number { return Math.max(L.target - sp.md, talkType[role].lineHeight * useTypeScale(role)); }
+export function useSentenceLine(role: TalkTypeRole = 'said'): number { return Math.max(role === 'title' ? L.word : L.wordTalk, talkType[role].lineHeight * useTypeScale(role)); }
 
 /** The space between words, as padding, so every platform measures it the same way. */
 function useWordGap(role: TalkTypeRole): number { return talkType[role].fontSize * useTypeScale(role) * 0.24; }
 
-type Piece = { key: string; text: string; slot?: SlotId; first?: boolean; last?: boolean; order?: number; blank?: boolean; tail?: string };
+type Piece = { key: string; text: string; slot?: SlotId; first?: boolean; last?: boolean; order?: number; blank?: boolean; tail?: string; /** The word a blank stays beside. */ lead?: string };
 
-export function Sentence({ segments, active, onWord, wordRef, landing, onSpot, role = 'said' }: {
-  /** Where each topic ends, so a small window can show the part being talked about. */
-  onSpot?: (slot: SlotId, box: { y: number; height: number }, node: unknown) => void;
+/** One sentence of the talk: "I can make time on Mon and Thu for 20 minutes." */
+export type Clause = Readonly<{ slots: readonly SlotId[]; y: number; height: number; node: unknown }>;
+
+export function Sentence({ segments, active, onWord, wordRef, landing, onClause, role = 'said' }: {
   segments: readonly Segment[]; active: SlotId | null; onWord: (slot: SlotId) => void;
   /** Hands out the view of each topic's first word, so a flying word knows where to land. */
   wordRef?: (slot: SlotId, view: View | null) => void;
   /** Topics whose words are in the air right now: their highlight arrives with them. */
   landing: readonly SlotId[]; role?: TalkTypeRole;
+  /** Given while talking: each sentence then starts on a line of its own, and says where it sits. */
+  onClause?: (index: number, clause: Clause, total: number) => void;
 }) {
-  const pieces: Piece[] = [];
+  const clauses: { slots: SlotId[]; pieces: Piece[] }[] = [];
+  let ended = true;
   for (const seg of segments) {
+    if (ended) clauses.push({ slots: [], pieces: [] });
+    const { slots, pieces } = clauses[clauses.length - 1];
+    slots.push(seg.slot);
+    ended = seg.after.trim().endsWith('.');
     // Only punctuation is glued to the word; anything longer wraps like the rest of the sentence.
     const [, tail, rest] = /^([.,]?)\s*(.*)$/.exec(seg.after.trim()) ?? ['', '', ''];
     seg.before.trim().split(' ').filter(Boolean).forEach((text, i) => pieces.push({ key: `${seg.slot}-b${i}`, text }));
-    if (seg.word === null) pieces.push({ key: `${seg.slot}-blank`, text: '', slot: seg.slot, blank: true, tail });
+    if (seg.word === null) pieces.push({ key: `${seg.slot}-blank`, text: '', slot: seg.slot, blank: true, lead: pieces.length && !pieces[pieces.length - 1].slot ? pieces.pop()?.text : undefined });
     else {
       const words = seg.word.split(' ');
       words.forEach((text, i) => pieces.push({ key: `${seg.slot}-w${i}-${text}`, text, slot: seg.slot, first: i === 0, last: i === words.length - 1, order: i, tail: i === words.length - 1 ? tail : undefined }));
@@ -63,24 +71,28 @@ export function Sentence({ segments, active, onWord, wordRef, landing, onSpot, r
     rest.split(' ').filter(Boolean).forEach((text, i) => pieces.push({ key: `${seg.slot}-a${i}`, text }));
   }
   const label = segments.map((x) => `${x.before}${x.word ?? 'blank'}${x.after}`).join('');
+  const show = (p: Piece) => {
+    const { slot } = p;
+    if (!slot) return <PlainWord key={p.key} text={p.text} role={role} />;
+    const word = p.blank ? <Blank slot={slot} role={role} />
+      : <Heard piece={p} phrase={segments.find((x) => x.slot === slot)?.word ?? ''} role={role} active={active === slot}
+          delayed={landing.includes(slot)} onPress={() => onWord(slot)} viewRef={p.first ? (v) => wordRef?.(slot, v) : undefined} />;
+    if (p.blank) return <View key={p.key} style={s.ending}>{p.lead ? <PlainWord text={p.lead} role={role} /> : null}{word}</View>;
+    // The full stop travels with its word, so it never starts a line on its own.
+    return p.last ? <View key={p.key} style={s.ending}>{word}<PlainWord text={p.tail ?? ''} role={role} /></View> : <Fragment key={p.key}>{word}</Fragment>;
+  };
   return (
-    <View testID="talk-sentence" style={s.wrap} accessibilityLabel={`What I heard: ${label}`}>
-      {pieces.map((p) => {
-        const { slot } = p;
-        if (!slot) return <PlainWord key={p.key} text={p.text} role={role} />;
-        const word = p.blank ? <Blank slot={slot} role={role} />
-          : <Heard piece={p} phrase={segments.find((x) => x.slot === slot)?.word ?? ''} role={role} active={active === slot}
-              delayed={landing.includes(slot)} onPress={() => onWord(slot)} viewRef={p.first ? (v) => wordRef?.(slot, v) : undefined} />;
-        // The full stop travels with its word, so it never starts a line on its own.
-        return p.blank || p.last ? <View key={p.key} style={s.ending} onLayout={(e) => onSpot?.(slot, e.nativeEvent.layout, (e.nativeEvent as { target?: unknown }).target)}>{word}<PlainWord text={p.tail ?? ''} role={role} /></View> : <Fragment key={p.key}>{word}</Fragment>;
-      })}
+    <View testID="talk-sentence" style={onClause ? undefined : s.wrap} accessibilityLabel={`What I heard: ${label}`}>
+      {onClause ? clauses.map((x, i) => (
+        <View key={x.slots[0]} style={s.wrap} onLayout={(e) => onClause(i, { slots: x.slots, y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height, node: (e.nativeEvent as { target?: unknown }).target }, clauses.length)}>{x.pieces.map(show)}</View>
+      )) : clauses.flatMap((x) => x.pieces.map(show))}
     </View>
   );
 }
 
 function PlainWord({ text, role }: { text: string; role: TalkTypeRole }) {
   const gap = useWordGap(role);
-  return <View style={[s.word, { paddingRight: gap }]}><T role={role}>{text}</T></View>;
+  return <View style={[s.word, { minHeight: role === 'title' ? L.word : L.wordTalk, paddingRight: gap }]}><T role={role}>{text}</T></View>;
 }
 
 /** One word of an answer. The highlighter sweeps across the phrase in reading order. */
@@ -92,9 +104,10 @@ function Heard({ piece, phrase, role, active, delayed, onPress, viewRef }: {
   const show = useSharedValue(delayed && !reduceMotion ? 0 : 1);
   useEffect(() => {
     if (reduceMotion) { sweep.value = 1; show.value = 1; return; }
-    const wait = delayed ? M.flight * 0.72 : 0;
-    show.value = withDelay(wait, withTiming(1, { duration: 90 }));
-    sweep.value = withDelay(wait + (piece.order ?? 0) * 45, withTiming(1, { duration: M.underline, easing: Easing.out(Easing.cubic) }));
+    // Words that flew here arrive whole, highlight and all. Words that were already known are marked once, softly.
+    const wait = delayed ? M.flight * 0.86 : 0;
+    show.value = withDelay(wait, withTiming(1, { duration: 1 }));
+    sweep.value = withDelay(wait, withTiming(1, { duration: delayed ? 1 : M.underline, easing: Easing.out(Easing.cubic) }));
     // Runs once per word: a word keeps its highlight while the sentence grows around it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -105,9 +118,9 @@ function Heard({ piece, phrase, role, active, delayed, onPress, viewRef }: {
   return (
     <Pressable ref={viewRef} onPress={onPress} testID={first ? `talk-word-${piece.slot}` : undefined} accessible={!!first} tabIndex={first ? 0 : -1} aria-hidden={first ? undefined : true}
       accessibilityRole="button" accessibilityLabel={first ? `${phrase}. Change this` : undefined}
-      style={(state) => [s.word, first && { marginLeft: sp.xs }, last ? { marginRight: sp.xs } : { paddingRight: gap }, (state as { focused?: boolean }).focused && focusRing(c)]}>
-      <Reanimated.View style={[s.mark, first && s.markFirst, last && s.markLast, { backgroundColor: topicColor[piece.slot as SlotId], transformOrigin: 'left center' },
-        (active || look === 'clear') && { borderBottomColor: c.ink, borderBottomWidth: s.underline.borderBottomWidth }, mark]} />
+      style={(state) => [s.word, { minHeight: role === 'title' ? L.word : L.wordTalk }, first && { marginLeft: sp.xs }, last ? { marginRight: sp.xs } : { paddingRight: gap }, (state as { focused?: boolean }).focused && focusRing(c)]}>
+      <Reanimated.View style={[s.mark, first && s.markFirst, last && s.markLast, { backgroundColor: topicColor[piece.slot as SlotId], borderBottomColor: c.soft, transformOrigin: 'left center' }, s.touchable,
+        (active || look === 'clear') && { borderBottomColor: c.ink, borderBottomWidth: s.underline.borderBottomWidth, borderStyle: 'solid' }, mark]} />
       <Reanimated.View style={text}><T role={role}>{piece.text}</T></Reanimated.View>
     </Pressable>
   );
@@ -156,7 +169,7 @@ function FlyingWords({ flight, onDone }: { flight: Flight; onDone: (id: number) 
     // The slightest arc, so words are carried across, not slid along a rail.
     const lift = Math.sin(p * Math.PI) * -12;
     return {
-      opacity: p > 0.86 ? Math.max(0, 1 - (p - 0.86) / 0.14) : 1,
+      opacity: p > 0.92 ? Math.max(0, 1 - (p - 0.92) / 0.08) : 1,
       transform: [
         { translateX: from.x + (to.x - from.x) * p }, { translateY: from.y + (to.y - from.y) * p + lift },
       ],
@@ -179,10 +192,12 @@ const s = StyleSheet.create({
   wrapCenter: { justifyContent: 'center' },
   shrink: { flexShrink: 1 },
   ending: { flexDirection: 'row', alignItems: 'center' },
-  word: { minHeight: L.target - sp.md, justifyContent: 'center' },
-  mark: { position: 'absolute', top: sp.xs, bottom: sp.xs, left: 0, right: 0 },
+  word: { justifyContent: 'center' },
+  mark: { position: 'absolute', top: sp.sm, bottom: sp.sm, left: 0, right: 0 },
   markFirst: { borderTopLeftRadius: L.radius.word + sp.xs, borderBottomLeftRadius: L.radius.word - sp.xs, left: -sp.xs },
   markLast: { borderTopRightRadius: L.radius.word - sp.xs, borderBottomRightRadius: L.radius.word + sp.xs, right: -sp.xs },
+  /** A dotted line under every word that can be changed, so it never depends on colour alone. */
+  touchable: { borderBottomWidth: stroke.hair, borderStyle: 'dotted' },
   underline: { borderBottomWidth: sp.xs / 2 },
   blank: { justifyContent: 'flex-end', marginHorizontal: sp.xs },
   blankWash: { ...StyleSheet.absoluteFill, top: sp.xs, borderRadius: L.radius.word, opacity: 1 / 3 },
