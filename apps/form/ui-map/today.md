@@ -21,7 +21,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx), [features/training/Schedule.tsx](../src/features/training/Schedule.tsx), [features/training/ReportBlock.tsx](../src/features/training/ReportBlock.tsx)
 - States: no plan; plan ready; workout in progress; advanced week summary; shortened session; resume failed; week figures unavailable or stale; sets or a finish waiting to save; a set was refused; ordered or hidden sections; pinned Resume when the workout card is hidden; week, month or upcoming schedule
 - Test ids: `screen-today` `a-account-entry` `a-today-title` `a-today-primary` `a-today-resume` `a-today-secondary`
-- Note: The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action opens the reported workout. With Workout hidden from the tab bar, Return to open workout goes directly to the local session even if Resume shows a newer one.
+- Note: The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action opens the reported workout. Notices about waiting or refused sets stay visible when the card is hidden. With Workout hidden from the tab bar, Return to open workout goes directly to the local session even if Resume shows a newer one.
 
 ## Entry rows under Today
 

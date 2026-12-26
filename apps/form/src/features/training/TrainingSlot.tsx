@@ -560,12 +560,12 @@ function TrainingHome(ctx: TrainingProps) {
   const finishedElsewhere = (done: StoredWorkoutSession | WorkoutSession, said: string | null = null) => {
     if (isCurrent()) setClosed([said, TC.finishedElsewhere(done.planSnapshot.name)].filter(Boolean).join(' '));
   };
-  /** `said`: what the person has not read yet. */
-  const completed = (done: StoredWorkoutSession | WorkoutSession, elsewhere: boolean, said: string | null) => {
+  /** Closing the page can precede the final delete. Its queue still owns the device copy until then. */
+  const completed = (done: StoredWorkoutSession | WorkoutSession, elsewhere: boolean, said: string | null, saving: boolean) => {
     if (!isCurrent()) return;
-    const open = activeOwner.current?.id === done.id;
-    if (open) close();
-    letGo(done.id);
+    const open = activeOwner.current?.id === done.id ? activeOwner.current : null;
+    if (open) { if (saving) hold(open); close(); }
+    if (!saving) letGo(done.id);
     if (open && inWorkout.current) showFinished(done);
     else { learn(done); if (elsewhere) finishedElsewhere(done, said); else if (said) setClosed(said); } // the person stays on their page
     refreshAll();
@@ -627,7 +627,7 @@ type QueueProps<S> = {
   /** Whether this is the workout whose page is open. A held one has no page, only its queue. */
   open: boolean; shown: boolean; exercises: Record<string, Exercise>; loadUnit: 'kg' | 'lb'; unresolved: RefObject<boolean>; isCurrent: () => boolean;
   onUnauthenticated: () => void; onChanged: (session: S) => void; onLeave: (keep: boolean) => void;
-  onCompleted: (session: S, elsewhere: boolean, said: string | null) => void; onElsewhere: (session: S) => void;
+  onCompleted: (session: S, elsewhere: boolean, said: string | null, saving: boolean) => void; onElsewhere: (session: S) => void;
   onWaiting: (waiting: Waiting | null) => void; onDone: () => void;
 };
 
@@ -637,7 +637,7 @@ function ActiveSourceWorkout({ ctx, resources, initial, known, feedback, open, s
 } & QueueProps<SourceWorkoutSession>) {
   const isWatched = useWatched(shown);
   const [pending] = useState(() => pendingSetStore({ baseURL: ctx.resources.api.baseURL, accountId: ctx.account.accountId, sessionId: initial.id }));
-  const finished = (session: SourceWorkoutSession, elsewhere: boolean, said: WorkoutNotice) => onCompleted(session, elsewhere, unseen.current(said));
+  const finished = (session: SourceWorkoutSession, elsewhere: boolean, said: WorkoutNotice): void => onCompleted(session, elsewhere, unseen.current(said), workout.storagePending());
   const workout = useSourceWorkout({ resources, initial, known, isCurrent, isWatched, onUnauthenticated, onCompleted: finished, onChanged, pending, restTiming: foregroundRestTiming });
   const unseen = useRef<(said: WorkoutNotice) => string | null>(() => null);
   unseen.current = useWaiting(workout, { open, shown, isCurrent, onWaiting, onDone });
@@ -683,7 +683,7 @@ function ActiveWorkout({ ctx, initial, known, stats, movement, open, shown, exer
 } & QueueProps<WorkoutSession>) {
   const isWatched = useWatched(shown);
   const [pending] = useState(() => pendingSetStore({ baseURL: ctx.resources.api.baseURL, accountId: ctx.account.accountId, sessionId: initial.id }));
-  const finished = (session: WorkoutSession, elsewhere: boolean, said: WorkoutNotice) => onCompleted(session, elsewhere, unseen.current(said));
+  const finished = (session: WorkoutSession, elsewhere: boolean, said: WorkoutNotice): void => onCompleted(session, elsewhere, unseen.current(said), workout.storagePending());
   const workout = useWorkout({ resources: ctx.resources, initial, known, isCurrent, isWatched, onUnauthenticated, onCompleted: finished, onChanged, pending });
   const unseen = useRef<(said: WorkoutNotice) => string | null>(() => null);
   unseen.current = useWaiting(workout, { open, shown, isCurrent, onWaiting, onDone });

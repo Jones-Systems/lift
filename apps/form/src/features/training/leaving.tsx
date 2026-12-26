@@ -11,6 +11,7 @@ import { UNREADABLE, type LeaveHold, type WorkoutNotice } from './useWorkout';
 export type Waiting = { sets: number; finish: boolean; refused: string | null; text: string | null };
 type Item = { entry: { kind: string }; state: CommandState; stored: boolean };
 type Queue = {
+  session: { status: string };
   entries: readonly Item[]; unreadable: number;
   commands: readonly { state: { status: string } }[]; complete: { state: { status: string } } | null; said: WorkoutNotice; kept: 'loading' | 'ready' | 'failed'; caution: string | null;
   holds(): LeaveHold | null; written(): Promise<void>; unfinished(): boolean; needed(): boolean; askAgain(): Promise<void>; storeAgain(): void; leaveBehind(): void;
@@ -53,7 +54,7 @@ export function useAskingAgain(ask: () => void, reason: string | null, isCurrent
 /** Looks after a workout while the person is not looking at it. `open`: they can still go back to it as they left it. */
 export function useWaiting(workout: Queue, { open, shown, isCurrent, onWaiting, onDone }: {
   open: boolean; shown: boolean; isCurrent: () => boolean; onWaiting: (waiting: Waiting | null) => void;
-  /** Nothing is left to send or to say, so a workout that is not open needs no queue any more. */
+  /** Nothing is left to send or to say here. KeptSets shows stored refusals for finished workouts. */
   onDone: () => void;
 }) {
   const read = useRef<WorkoutNotice>(workout.said);
@@ -68,7 +69,8 @@ export function useWaiting(workout: Queue, { open, shown, isCurrent, onWaiting, 
   useAskingAgain(() => { void workout.askAgain(); }, !shown && workout.unfinished() ? workout.kept : null, isCurrent);
   useEffect(() => { onWaiting(shown || !(sets || finish || text) ? null : { sets, finish, refused, text }); }, [shown, sets, finish, refused, text]);
   useEffect(() => () => onWaiting(null), []);
-  useEffect(() => { if (!open && !needed && !text) onDone(); }, [open, needed, text]);
+  const release = !open && !needed && (!text || workout.session.status === 'completed');
+  useEffect(() => { if (release) onDone(); }, [release]);
   /** What was said since, for when the workout closes before the person could read it. */
   return (said: WorkoutNotice) => (said && said !== read.current ? said.text : null);
 }

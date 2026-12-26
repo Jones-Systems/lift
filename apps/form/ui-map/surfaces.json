@@ -2606,7 +2606,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/today.md",
       "screen": true,
-      "notes": "The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action opens the reported workout. With Workout hidden from the tab bar, Return to open workout goes directly to the local session even if Resume shows a newer one."
+      "notes": "The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action opens the reported workout. Notices about waiting or refused sets stay visible when the card is hidden. With Workout hidden from the tab bar, Return to open workout goes directly to the local session even if Resume shows a newer one."
     },
     {
       "id": "today.entry-rows",
@@ -3296,6 +3296,10 @@
         {
           "name": "Check what saved",
           "file": "apps/form/src/features/training/copy.ts"
+        },
+        {
+          "name": "Retry removal",
+          "file": "apps/form/src/features/training/keptSets.tsx"
         }
       ],
       "entryPoints": [
@@ -3319,7 +3323,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "It stays after a restart, for example when another phone finished the workout first. On the page of a workout in progress it lists only what was refused or cannot be read."
+      "notes": "It stays after a restart, for example when another phone finished the workout first. On the page of a workout in progress it lists only what was refused or cannot be read. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available for a refused command only when no request can still arrive."
     },
     {
       "id": "workout.source-workout-seam",

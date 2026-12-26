@@ -8,6 +8,7 @@ import type { Exercise, SavedSet, SourceWorkoutSession, StoredWorkoutSession, Wo
 import type { FormResources } from '../../api/resources';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
 import { useAnnounce } from '../shared/announce';
+import { Settled } from '../shared/Settled';
 import { t } from '../shared/tokens';
 import { Gutter, Notice, PlainAction, PrimaryAction, Sheet, Txt } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
@@ -117,6 +118,7 @@ function KeptFromSource({ initial, resources, accountId, baseURL, ...shared }: O
 type Item = { entry: PendingEntry; number: number; state: CommandState; stored: boolean };
 type KeptWorkout = {
   session: WorkoutSession | SourceWorkoutSession; entries: readonly Item[]; unreadable: number; said: WorkoutNotice;
+  storagePending(): boolean; retryStorage(): void;
   retryCommand(key: string): void; discard(key: string | null): Promise<void>; redo(key: string, set: SavedSet): Promise<void>; dismissNotice(): void;
 };
 const what = (items: readonly Item[]) => {
@@ -135,6 +137,7 @@ function valuesOf(set: Extract<PendingEntry, { kind: 'add' }>['set'] | SetChange
 function Kept({ workout, onSession, ...shared }: Shared & { workout: KeptWorkout }) {
   const { session } = workout;
   useEffect(() => { onSession(session); }, [session]);
+  useAskingAgain(workout.retryStorage, workout.storagePending() ? 'storage' : null, shared.isCurrent);
   useWorkoutSpeech(session as WorkoutSession, [], shared.exercises, undefined);
   return <Review workout={workout} {...shared} />;
 }
@@ -160,27 +163,29 @@ function Review({ workout, visible, exercises, loadUnit, onPage = false }: Pick<
   if (unreadable && !text.some(Boolean)) text.push(UNREADABLE);
   const occurrences = orderedOccurrences(session as WorkoutSession);
   const close = () => { setOpen(false); setDiscarding(undefined); workout.dismissNotice(); };
+  // A retry can shrink a row before removing it. Protect the actions that move under the same finger in either case.
+  const layout = entries.map(({ entry, state }) => `${entry.key}:${state.status}`).join();
   const row = ({ entry, number, state }: Item) => {
     const at = occurrences.findIndex((o) => o.id === (entry.kind === 'add' ? entry.set.occurrenceId : entry.base.occurrenceId));
-    const title = `${exercises[occurrences[at]?.exerciseId ?? '']?.name ?? `Movement ${at + 1}`}, ${entry.kind === 'add' ? '' : 'change to '}set ${number}`;
+    const removal = entry.kind === 'void', retry = removal ? 'Retry removal' : TC.tryAgain;
+    const title = `${exercises[occurrences[at]?.exerciseId ?? '']?.name ?? `Movement ${at + 1}`}, ${removal ? 'removal of ' : entry.kind === 'edit' ? 'change to ' : ''}set ${number}`;
     const saved = entry.kind === 'add' ? null : session.sets.find(({ id }) => id === entry.base.id) ?? null, refused = state.status === 'conflict' ? state.error : null;
     const again = refused ? (saved && saved.status !== 'voided' ? () => void workout.redo(entry.key, saved)
       : entry.kind === 'add' && session.status === 'active' ? () => workout.retryCommand(entry.key) : null)
       : state.status === 'unknown' ? () => workout.retryCommand(entry.key) : null;
-    const removal = entry.kind === 'void';
     const why = !refused ? (state.status === 'unknown' ? TC.unconfirmed : state.status === 'pending' ? (removal ? TC.removing : TC.saving) : removal ? TC.waitingToRemove : TC.waiting)
       : entry.kind === 'add' && session.status === 'completed' ? TC.keptSet
         : entry.kind === 'add' || !['stale_revision', 'set_voided', 'session_completed'].includes(refused.code) ? trainingErrorCopy(refused, true)
           : again ? TC.removeConflict : trainingErrorCopy({ status: 409, code: 'set_voided', message: '', effectUnknown: false }, true);
     return (
-      <View key={entry.key}>
+      <Settled key={entry.key} page={layout}>
         <Txt role="bodyStrong">{title}</Txt>
         <Txt role="body">{`Yours: ${entry.kind === 'void' ? TC.removed : valuesOf(entry.kind === 'add' ? entry.set : entry.changes, loadUnit)}`}</Txt>
         {saved ? <Txt role="body">{`${TC.saved}: ${valuesOf(saved, loadUnit)}`}</Txt> : null}
         <Txt role="meta" tone="secondary">{why}</Txt>
-        {again ? <PlainAction label={TC.tryAgain} accessibilityLabel={`${TC.tryAgain}, ${title}`} chevron={null} onPress={again} /> : null}
+        {again ? <PlainAction label={retry} accessibilityLabel={`${retry}, ${title}`} chevron={null} onPress={again} /> : null}
         {refused ? <PlainAction label={TC.discard} accessibilityLabel={`${TC.discard}, ${title}`} chevron={null} tone="ink" onPress={() => setDiscarding(entry.key)} /> : null}
-      </View>
+      </Settled>
     );
   };
   return (

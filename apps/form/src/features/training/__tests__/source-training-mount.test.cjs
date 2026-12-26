@@ -303,15 +303,16 @@ test('leaving a source workout keeps its queue without a page, which sends the s
 });
 
 test('a source set refused after the person left stays with its queue, is not sent again by itself, and does not hold up the next', async () => {
-  let state = 'lost'; const sent = [], f = fixture({ respond(call, { ApiError }) {
+  const answer = deferred(), sent = [], f = fixture({ respond(call) {
     if (!call.url.endsWith('/sets')) return;
-    sent.push(call.key); if (state === 'lost') throw new ApiError(0, 'network_unavailable', 'Lost', true);
-    if (call.key === sent[0]) throw new ApiError(422, 'invalid_set', 'Rejected');
+    sent.push(call.key); if (call.key === sent[0]) return answer.promise;
   } });
   await f.ready(); await f.start(); f.workout().workout.logSet(practice()); await drain(); f.workout().workout.logSet(practice()); await drain();
-  f.workout().onLeave(); await drain(); f.readActive(); await drain(); state = 'refused';
+  f.workout().onLeave(); await drain(); f.readActive(); await drain();
+  assert.equal(sent.length, 1); answer.reject(new f.ApiError(422, 'invalid_set', 'Rejected')); await drain();
   for (let i = 0; i < 4; i++) { f.appState('active'); await drain(); f.readActive(); await drain(); }
   const [first] = sent, after = sent.slice(sent.lastIndexOf(first) + 1), count = sent.length;
+  assert.equal(count, 2);
   assert.equal(new Set(after).size, 1, 'the next set went'); assert.notEqual(after[0], first);
   assert.ok(find(f.read(), f.activeType), 'its queue stays');
   for (let i = 0; i < 3; i++) { f.appState('active'); await drain(); f.readActive(); await drain(); }

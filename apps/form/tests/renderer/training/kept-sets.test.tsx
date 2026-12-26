@@ -163,7 +163,7 @@ test('a removal kept from a finished workout is called a removal while it waits 
   const backend = server(); backend.other({ sets: [savedSet(1), savedSet(2)] });
   await leftover(backend, async () => { await editFirst(); await tap('a-setlog-2'); await tap('a-set-remove'); await tap('a-set-remove-confirm'); }, async () => {});
   backend.failing = route => route.startsWith('PATCH'); await openApp(backend); await tap('a-kept-open');
-  expect(sheet().getByText('Dumbbell row, change to set 2')).toBeTruthy(); expect(sheet().getByText('Waiting to remove')).toBeTruthy(); expect(sheet().queryByText(TC.waiting)).toBeNull();
+  expect(sheet().getByText('Dumbbell row, removal of set 2')).toBeTruthy(); expect(sheet().getByText('Waiting to remove')).toBeTruthy(); expect(sheet().queryByText(TC.waiting)).toBeNull();
   const late = backend.hold('POST /v1/workout-sessions/open/sets/set-2/void'); backend.failing = () => false;
   await inSheet(/^Try again/); expect(sheet().getByText(TC.removing)).toBeTruthy(); expect(sheet().queryByText(TC.saving)).toBeNull();
   late(); await settle(); expect(backend.open.sets[1]!.status).toBe('voided'); expect(stored()).toEqual([]);

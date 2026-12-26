@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 import { TC } from '../../../src/features/training/copy';
+import { pendingSetStore } from '../../../src/features/training/pendingSets';
 import { openApp, press, savedSet, server, settle, tab, tap, workout } from '../support/trainingHome';
 
 jest.mock('expo-crypto', () => ({
@@ -15,13 +16,14 @@ jest.mock('expo-crypto', () => ({
 const mockDevice = new Map<string, string>(); let mockFull = false;
 /** While set, what the phone keeps is read or written only once this is over. */
 let mockSlowRead: Promise<void> | null = null, mockSlowWrite: Promise<void> | null = null, mockReads = 0;
+let mockDelete: (() => Promise<void>) | null = null;
 const mockItem = /pending-sets\.v1/;
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
   isAvailableAsync: async () => true,
   getItemAsync: async (key: string) => { if (mockItem.test(key)) { mockReads++; await mockSlowRead; } return mockDevice.get(key) ?? null; },
   setItemAsync: async (key: string, value: string) => { if (mockItem.test(key)) await mockSlowWrite; if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.set(key, value); },
-  deleteItemAsync: async (key: string) => { if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.delete(key); },
+  deleteItemAsync: async (key: string) => { if (mockItem.test(key)) await mockDelete?.(); if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.delete(key); },
 }));
 const listeners = new Set<(state: AppStateStatus) => void>();
 beforeEach(() => {
@@ -31,7 +33,7 @@ beforeEach(() => {
     return { remove: () => { listeners.delete(change); } } as ReturnType<typeof AppState.addEventListener>;
   });
 });
-afterEach(async () => { await cleanup(); jest.useRealTimers(); listeners.clear(); mockDevice.clear(); mockFull = false; mockSlowRead = mockSlowWrite = null; });
+afterEach(async () => { await cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); listeners.clear(); mockDevice.clear(); mockFull = false; mockSlowRead = mockSlowWrite = mockDelete = null; });
 
 const ONE = '1 set waiting to save', TWO = '2 sets waiting to save', NOT_SAVED = 'This set isn’t saved yet.', FINISH = 'Finish not confirmed yet';
 const BACK = 'Back to Workout', offline = () => true, online = () => false;
@@ -240,6 +242,45 @@ const slow = () => { let end = () => {}; const wait = new Promise<void>(resolve 
 const inReview = async (name: string | RegExp) => { await fireEvent.press(within(screen.getByTestId('a-kept-sheet')).getByRole('button', { name })); await settle(); };
 const KEPT = 'Not saved, but kept on this phone: 1 set from Morning session.';
 
+/** Press where the first retry action was, even if another row has moved into its place. */
+const retryTop = async () => {
+  const actions = within(screen.getByTestId('a-kept-sheet')).getAllByRole('button', { name: /^Try again|^Retry removal/ });
+  const target = actions[0]!;
+  if (await fireEvent(target, 'startShouldSetResponderCapture') !== true) await fireEvent.press(target);
+  await settle();
+};
+const pending = () => pendingSetStore({ baseURL: 'https://form.renderer.invalid', accountId: 'account-1', sessionId: 'open' });
+
+for (const status of ['active', 'completed'] as const) test(`a quick second tap cannot remove the set below a retried edit (${status})`, async () => {
+  const backend = recorded(), clock = jest.spyOn(performance, 'now').mockReturnValue(0);
+  // Two offline decisions about successive versions. Other devices have since changed each version.
+  await pending().save({ finish: null, unreadable: [], entries: [
+    { key: '00000000-0000-4000-8000-000000000001', kind: 'edit', base: savedSet(1), changes: { status: 'confirmed', reps: 7, weightKg: 10 } },
+    { key: '00000000-0000-4000-8000-000000000002', kind: 'void', base: savedSet(1, { revision: 2, reps: 6 }) },
+  ] });
+  backend.other({ ...(status === 'completed' ? finished : {}), sets: [savedSet(1, { revision: 3, reps: 5 })] });
+  await openApp(backend); if (status === 'active') await press('Resume workout');
+  await tap('a-kept-open'); clock.mockReturnValue(1000); await retryTop();
+  clock.mockReturnValue(1180); await retryTop();
+  expect(backend.open.sets[0]).toMatchObject({ status: 'confirmed', reps: 7 });
+  expect(stored()[0]!.commands).toHaveLength(1);
+  expect(screen.getByText('Dumbbell row, removal of set 1')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Retry removal, Dumbbell row, removal of set 1' })).toBeTruthy();
+  clock.mockReturnValue(2180); await retryTop();
+  expect(backend.open.sets[0]!.status).toBe('voided'); expect(stored()).toEqual([]);
+});
+
+test('a quick second tap cannot retry a different refused set', async () => {
+  const backend = recorded(), clock = jest.spyOn(performance, 'now').mockReturnValue(0);
+  backend.refusing = () => true; await openApp(backend); await press('Resume workout');
+  await press(TC.confirm); await press(TC.confirm); await tap('a-kept-open');
+  const [one, two] = stored()[0]!.commands;
+  backend.refusing = () => false; clock.mockReturnValue(1000); await retryTop();
+  clock.mockReturnValue(1180); await retryTop();
+  expect(backend.open.sets.map(set => set.id)).toEqual(['set-1', one!.key]);
+  expect(stored()[0]!.commands.map(entry => entry.key)).toEqual([two!.key]);
+});
+
 test('a workout that finishes while the phone still reads what it kept gets one queue, so nothing decided later comes back', async () => {
   const backend = recorded(); backend.other({ sets: [savedSet(1), savedSet(2)] });
   await openApp(backend); await press('Resume workout'); backend.failing = offline;
@@ -262,8 +303,10 @@ for (const [reason, refuse] of [
   ['A movement can have 100 sets at most.', (backend: ReturnType<typeof recorded>) => backend.other({ sets: Array.from({ length: 100 }, (_, i) => savedSet(i + 1)) })],
   ['That set can’t be saved.', (backend: ReturnType<typeof recorded>) => { backend.refusing = () => true; }],
 ] as const) test(`a set refused out of sight stays with its reason through restarts until the person decides: ${reason}`, async () => {
-  const backend = recorded(); await logOffline(backend); await press(BACK); const [{ key }] = stored()[0]!.commands as [{ key: string }];
-  refuse(backend); backend.failing = online; const kept = `${reason} Not saved, but kept on this phone: 1 set.`;
+  const backend = recorded(); await openApp(backend); await press('Resume workout'); refuse(backend);
+  const release = backend.hold('POST /v1/workout-sessions/open/sets');
+  await press(TC.confirm); await press(BACK); const [{ key }] = stored()[0]!.commands as [{ key: string }];
+  release(); await settle(); const kept = `${reason} Not saved, but kept on this phone: 1 set.`;
   for (const _ of ['first', 'second', 'third']) {
     await openApp(backend); await later(120);
     expect(stored()[0]!.commands.map(command => command.key)).toEqual([key]); expect(shown('1 set not saved')).toBe(1); expect(shown(kept)).toBe(1); expect(shown(/waiting to save/)).toBe(0);
@@ -277,8 +320,8 @@ for (const [reason, refuse] of [
 });
 
 test('a refused set goes again under its own key when the person asks, and does not keep them from finishing', async () => {
-  const backend = recorded(); await logOffline(backend); await press(BACK); const [{ key }] = stored()[0]!.commands as [{ key: string }];
-  backend.refusing = () => true; backend.failing = online; await toFront(); await press('Resume Morning session');
+  const backend = recorded(); await openApp(backend); await press('Resume workout');
+  backend.refusing = () => true; await press(TC.confirm); const [{ key }] = stored()[0]!.commands as [{ key: string }];
   await tap('a-kept-open'); backend.refusing = () => false; await inReview(/^Try again/);
   expect(backend.open.sets.map(set => set.id)).toEqual(['set-1', key]); expect(stored()).toEqual([]);
   backend.refusing = () => true; await press(TC.confirm); await press('Finish'); await tap('a-finish-confirm');
@@ -310,6 +353,41 @@ test('a phone that cannot remove what is saved by now tries again now and then, 
   mockFull = false; await later(60); expect(stored()).toEqual([]); expect(backend.open.sets).toHaveLength(2);
 });
 
+test('slow failed deletes retry only local cleanup with backoff after leaving an edited set', async () => {
+  const backend = recorded(), firstDelete = slow(); let deletes = 0;
+  await openApp(backend); await press('Resume workout'); backend.failing = offline;
+  await tap('a-setlog-1'); await fireEvent.press(screen.getAllByRole('button', { name: 'Decrease Reps' })[1]!); await tap('a-set-save');
+  await press(BACK); await tab('Today'); backend.sent.length = 0; backend.failing = online;
+  mockDelete = async () => {
+    if (++deletes === 1) await firstDelete.wait;
+    if (deletes <= 11) throw new Error('Synthetic storage failure');
+  };
+  await toFront(); const reads = mockReads;
+  expect(backend.open.sets[0]!.reps).toBe(7); expect(deletes).toBe(1);
+  await firstDelete.end();
+  expect(backend.sent).toHaveLength(1); expect(mockReads).toBe(reads); expect(deletes).toBe(1);
+  await later(5); expect(deletes).toBe(2);
+  await later(5); expect(deletes).toBe(2);
+  await later(600); expect(deletes).toBe(12);
+  expect(stored()).toEqual([]); expect(backend.sent).toHaveLength(1); expect(mockReads - reads).toBeLessThan(3);
+});
+
+for (const restart of [false, true]) test(`a finished workout retries only the failed delete of a saved edit (restart: ${restart})`, async () => {
+  const backend = recorded(), firstDelete = slow(); let deletes = 0;
+  await openApp(backend); await press('Resume workout'); backend.failing = offline;
+  await tap('a-setlog-1'); await fireEvent.press(screen.getAllByRole('button', { name: 'Decrease Reps' })[1]!); await tap('a-set-save');
+  await press(BACK); await tab('Today'); backend.sent.length = 0;
+  mockDelete = async () => {
+    if (++deletes === 1) { await firstDelete.wait; throw new Error('Synthetic storage failure'); }
+  };
+  backend.other(finished); backend.failing = online;
+  if (restart) await openApp(backend); else await toFront();
+  expect(backend.open.sets[0]!.reps).toBe(7); expect(deletes).toBe(1);
+  await firstDelete.end(); expect(deletes).toBe(1);
+  await later(60); expect(deletes).toBe(2); expect(stored()).toEqual([]);
+  expect(backend.sent).toHaveLength(1);
+});
+
 test('a set that only the app holds stays until the person has read that the finished workout refused it', async () => {
   for (const recovers of [true, false]) {
     const backend = recorded(); mockFull = true; await logOffline(backend); await press(BACK); await inSheet('Leave without it'); await tab('Today');
@@ -337,12 +415,38 @@ test('Back says that a finish is on this phone only once it is', async () => {
   }
 });
 
-test('a set refused after its first request was lost is not sent again by itself, and the next one goes', async () => {
-  const backend = recorded(); await logOffline(backend, 2); const [first, second] = stored()[0]!.commands.map(({ key }) => key);
-  backend.refusing = key => key === first; backend.failing = online; await press(BACK); await tab('Today'); await later(600);
-  expect(backend.sent.filter(({ key }) => key === first)).toHaveLength(2); // lost, then refused
+test('a definite first refusal after leaving is not retried automatically, and the next set goes', async () => {
+  const backend = recorded(); await openApp(backend); await press('Resume workout');
+  const release = backend.hold('POST /v1/workout-sessions/open/sets');
+  backend.refusing = () => true; await press(TC.confirm); await press(TC.confirm);
+  const [first, second] = stored()[0]!.commands.map(({ key }) => key);
+  await press(BACK); await tab('Today'); backend.refusing = online; release(); await settle(); await later(600);
+  expect(backend.sent.filter(({ key }) => key === first)).toHaveLength(1);
   expect(backend.open.sets.map(set => set.id)).toEqual(['set-1', second]); expect(stored()[0]!.commands.map(({ key }) => key)).toEqual([first]);
   expect(shown('1 set not saved')).toBe(1); expect(shown(/waiting to save/)).toBe(0);
+});
+
+test('a timed-out set can arrive after a 422 and a read without it, before the next set even across a restart', async () => {
+  const backend = recorded(), { fetcher } = backend;
+  let arrive: (() => Promise<Response>) | undefined;
+  backend.fetcher = (async (url: string, init?: RequestInit) => {
+    if (!arrive && init?.method === 'POST' && url.endsWith('/sets')) {
+      arrive = () => fetcher(url, init);
+      throw new Error('Timed out before the request arrived');
+    }
+    return fetcher(url, init);
+  }) as typeof fetch;
+  await openApp(backend); await press('Resume workout'); await press(TC.confirm); await press(TC.confirm);
+  const [first, second] = stored()[0]!.commands.map(({ key }) => key);
+  backend.refusing = key => key === first; await press(BACK); await tab('Today'); await later(60);
+  expect(backend.sent.some(call => call.key === first)).toBe(true);
+  expect(backend.open.sets.map(set => set.id)).toEqual(['set-1']);
+  expect(shown(TWO)).toBe(1); expect(shown(/not saved/i)).toBe(0);
+  await openApp(backend); await later(60); await press('Resume workout');
+  expect(screen.queryByTestId('a-kept-open')).toBeNull();
+  expect(stored()[0]!.commands.map(command => command.key)).toEqual([first, second]);
+  backend.refusing = online; await arrive!(); await press('Check what saved');
+  expect(backend.open.sets.map(set => set.id)).toEqual(['set-1', first, second]); expect(stored()).toEqual([]);
 });
 
 /* ---------------- another account ---------------- */

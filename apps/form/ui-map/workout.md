@@ -81,7 +81,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/training/keptSets.tsx](../src/features/training/keptSets.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
 - States: checking; not confirmed yet; refused and kept; unreadable; discard confirmation; this phone holds something but the workouts did not load
 - Test ids: `a-kept-open` `a-kept-sheet` `a-kept-said` `a-kept-discard`
-- Note: It stays after a restart, for example when another phone finished the workout first. On the page of a workout in progress it lists only what was refused or cannot be read.
+- Note: It stays after a restart, for example when another phone finished the workout first. On the page of a workout in progress it lists only what was refused or cannot be read. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available for a refused command only when no request can still arrive.
 
 ## Source workout and rest timer seam
 
