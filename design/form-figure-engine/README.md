@@ -100,7 +100,7 @@ the body. Use Python 3.12 with `bake/requirements.txt`, in an empty folder:
    loading fails if they do not match.
 
 Repeat from `tools/poses.mjs` if a new lift or a new shoulder rule makes the test
-of the skin in `figure3d/tests/engine.test.cjs` fail.
+of the skin in `figure3d/tests/skin.cjs` fail.
 
 See `THIRD-PARTY-NOTICES.md` for the licence and the parts Form authored.
 
@@ -114,21 +114,26 @@ whenever that mesh changes.
 1. With Blender's Python, run `bake/human.py <bundle.blend> --female`.
    This reads `GEO-body_female_realistic`. It sets the feet apart, eases
    the arch in the back and carries the head 10 mm back with the shoulders.
-   A scale of 1.032 puts the sculpt near the study's stature. Hinge centres come from the sculpt's rings. The hips,
-   shoulder sockets, neck and skull base are estimates from its contours.
+   A scale of 1.032 puts the sculpt near the study's stature. Hinge centres
+   come from the sculpt's rings. The hips, shoulder sockets, neck and
+   skull base are estimates from its contours.
    Spine depth follows the proportions of the reference skeleton. The
    [measurements](BODY-PROPORTIONS.md) live in `anatomy.json` under `figure`.
 2. With Python 3.12 run `bake/transfer.py`. It matches the fine sculpts
    before applying their difference to the shared mesh. The coarse cages
    have 10,582 points each. At level two the order differs at 21,348 of
    169,362 points. Matching neighbours from the cage edges inwards restores
-   every edge. The bake smooths the cloth, removes the relief beneath it and
-   measures the dressed outline for contacts. Keep the intermediate arrays
-   out of the viewer and the repository.
+   every edge. The bake smooths the cloth and removes relief beneath it.
+   It brings the waist in by up to 4 mm where the row bar rests. To fit
+   the grip used by the solver, it moves the finger hinges and skin together,
+   then measures the hand again from wrist to middle nail. These are
+   adjustments to the drawing. Keep intermediate arrays out of the viewer
+   and the repository.
 3. Copy only the three files in `build/female/` to
-   `apps/form/assets/figure/female/`. The binary holds positions, relief and
-   signed millimetres to the sports top's edge. Pass its header, its bytes and
-   the original `figure.bin` bytes to `readFigure`. The reader checks the
+   `apps/form/assets/figure/female/`. The binary holds only positions and
+   relief. The shader cuts both garments from the resting surface. Pass
+   the companion header, its bytes and the original `figure.bin` bytes
+   to `readFigure`. The reader checks the
    shared file and the finished mesh. The index offsets, size and checksum
    describe the expanded mesh. Triangles, muscle labels, borders, fibres,
    ambient shade and bone weights all come from the shared file.
@@ -141,24 +146,22 @@ whenever that mesh changes.
 
 ### Check the shipped companion
 
-From the repository root with the app dependencies installed, choose a
-new test directory outside the checkout. The staging command expands the
-packed mesh there and copies the existing engine tests and their inputs.
-It leaves the checkout alone. Use Node with TypeScript support.
+From `apps/form` with its dependencies installed, run both suites.
 
 ```sh
-stage="$(mktemp -d)/figure"
-node design/form-figure-engine/bake/stage.mjs "$stage"
-NODE_PATH="$PWD/apps/form/node_modules" node --test --test-concurrency=1 \
-  --test-name-pattern='mesh and its index|every main and helping|elbows and knees bend|skin is not folded|skin of the neck|no build folds|in a hang|a lifted arm|the deltoid swings|is physically possible' \
-  "$stage/apps/form/src/features/shared/figure3d/tests/engine.test.cjs"
+node --test --test-concurrency=1 src/features/shared/figure3d/tests/{engine,female}.test.cjs
 ```
 
-These checks cover binding, muscle coverage, folds, stretch, shoulder
-motion and all 12 unfitted lift audits. The collision outlines in the
-engine are still calibrated to the original figure. Two separate tests
-against those fixed tables fail on the companion. The head outline point at
-1.62 m up and 0.14 m forward is 6.38 mm from the nearest skin point
-(the test requires under 6 mm). At 1.04 m
-the trunk half-width is 128 mm where the table assumes 150 mm. Passing
-the lift audits alone cannot establish exact clearance on this skin.
+Both run the same checks on the expanded skin, binding, muscle coverage,
+folds, stretch, shoulders, hands and collision tables. Both audit every
+lift at the sculpt's own size. The companion suite also checks the top
+in each build and measures clearance against the drawn surface at rest
+size and at 150, 163 and 180 cm.
+
+The companion's `collision` tables describe its unfitted head and trunk.
+The audit scales those measurements when fitting a person. Files without
+these tables use the original figure's measurements. The front outline
+spans the dressed trunk and allows for the bench and row files aiming
+8 and 5 mm into it. The allowance scales with the body, so a larger
+figure can show a small gap at contact. The optional muscle builds keep
+the front at its measured depth where it meets the bar.

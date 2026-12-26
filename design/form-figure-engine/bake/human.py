@@ -26,7 +26,8 @@ if female:
     old=yup(mesh("GEO-body_male_realistic",1)[0])
     fine=yup(mesh("GEO-body_male_realistic",2)[0]);fine[:,1]-=np.percentile(old[:,1],.3)
     v=pose(v);c2=pose(c2);eyes=[(pose(p),q) for p,q in eyes]
-    np.savez("build/pair.npz",source=fine,target=c2[pair(bpy)],eyeL=eyes[0][0],eyeR=eyes[1][0])
+    nail=v[np.unique(f[fs==75])].mean(0)
+    np.savez("build/pair.npz",middleNail=nail,source=fine,target=c2[pair(bpy)],eyeL=eyes[0][0],eyeR=eyes[1][0])
 def ring(a,b):
     r=v[list(set(f[fs==a].ravel())&set(f[fs==b].ravel()))];return (r.min(0)+r.max(0))/2*.5+r.mean(0)*.5
 # ---------- joints of the left side, in the pose the body was sculpted in
@@ -85,7 +86,7 @@ R=lambda a:[round(float(x),5) for x in a];mark={}
 for n,p,ax in(("heel",heel,0),("mt2",mt2,0),("ulnaHead",uh,0),("elbAx",axis,1),("kneeAx",kneeax,1)): mark[n+"L"]=R(p);mark[n+"R"]=R(np.asarray(p)*([1,-1,-1] if ax else [-1,1,1]))
 anatomy=dict(schema="form.anatomy/2",attribution=SRC["attribution"],modified="Muscle names and borders carried from the BodyParts3D scan to an artist-made body. Latissimus dorsi and rectus abdominis are Form-authored from standard attachments; they are not in BodyParts3D.",body="Human Base Meshes, Blender Studio, CC0 1.0",
  joints=[dict(n=n,p=j["p"],c=R(c)) for n,j,c in zip(names,SRC["joints"],rest)],landmarks=mark,outline=outline,bind=[[*R(c),*R(q_)] for c,q_ in zip(bind,quat)])
-if female: anatomy["figure"]=measure(J,heel,mt2,c2,v[np.unique(f[fs==75])].mean(0))
+if female: anatomy["figure"]=measure(J,heel,mt2,c2,nail)
 json.dump(anatomy,open("build/anatomy.json","w"),ensure_ascii=False,separators=(",",":"));print(outline)
 # The companion starts with the shared skin weights, including the supports for the seat and ribs.
 if female: sys.exit(0)

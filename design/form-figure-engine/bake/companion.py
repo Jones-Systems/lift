@@ -65,3 +65,55 @@ def measure(j,heel,mt2,v,tip):
     # OWN uses survey widths, not joint separations. Same lines as usualFor(..., "women").
     parts.update(shoulders=round(10.282+.1612*height,1),hips=round(9.192+.1608*height,1))
     return dict(group="women",height=round(height,4),crown=round(crown,6),parts=parts)
+
+def grip(a,base,tip):
+    """Fit the relaxed hand to the palm length and pad thickness used by closeHand.
+    Move each finger ring and the surrounding skin together, keeping the wrist fixed.
+    """
+    from scipy.interpolate import RBFInterpolator
+    from scipy.spatial.transform import Rotation
+    names=[j["n"] for j in a["joints"]]
+    bind=np.array(a["bind"])
+    at=lambda name:bind[names.index(name+"L"),:3]
+    wrist=at("hand")
+    unit=lambda x:x/np.linalg.norm(x)
+    y=unit(wrist-np.mean([at(f+"1") for f in "imrl"],axis=0))
+    z=unit(np.cross(at("i1")-at("l1"),y))
+    frame=np.array([np.cross(y,z),y,z]).T
+    digits=["thA","thB","thC"]+[f+str(i) for f in "imrl" for i in (1,2,3)]
+    rings=(np.array([at(n) for n in digits])-wrist)@frame*1000
+    # Grip adjustments in millimetres across the hand, toward the wrist and out through
+    # the palm. Draw in the splayed fingers, cup the thumb, and make room for the bar.
+    moves=np.array([
+        [-2.1, 2.1, 1.26], [-5.0, 5.0, 3.0], [-8.0, 5.0, 7.0],
+        [-2.35, 9.77, 0.5], [-2.46, 10.39, 0.0], [-1.47, 10.64, 0.0],
+        [-1.39, 9.56, -0.5], [-1.3, 9.67, -1.0], [-1.01, 9.77, -1.0],
+        [1.35, 6.47, -0.5], [1.38, 6.26, -1.0], [1.02, 6.22, 0.0],
+        [2.39, 5.0, 0.5], [2.59, 5.0, 0.0], [1.54, 5.0, 0.0],
+        [0.0, 0.0, 0.0], [-1.0, 5.0, -0.8], [1.0, 5.0, -1.0], [-3.0, 4.0, 3.0], [-2.0, 8.0, 4.0],
+    ])
+    marks=np.vstack((rings,[0,0,0],[15,-55,21],[-20,-65,17],[40,-55,21],[35,-78,25]))
+    shift=RBFInterpolator(marks,moves)
+    def fit(points):
+        here=(points-wrist)@frame*1000
+        placed=here+shift(here)
+        # Round the outside of the index and the pad of the thumb toward one another.
+        x,y,z=placed.T
+        placed[:,0]+=1.5*smooth(38,51,x)*smooth(-100,-123,y)
+        b,c=(marks+moves)[1:3]
+        along=(placed-b)@(c-b)/np.dot(c-b,c-b)
+        away=placed-b-along[:,None]*(c-b)
+        pad=smooth(-.2,.45,along)*smooth(1.2,.88,along)*smooth(21,12,np.linalg.norm(away,axis=1))
+        placed+=away*(.3*pad)[:,None]
+        return points+((placed-here)*smooth(35,-20,here[:,1])[:,None])@frame.T/1000
+    for side,sign in (("L",1),("R",-1)):
+        flip=np.array([sign,1,1])
+        hand=(base[:,0]*sign>.258)&(base[:,1]>.62)&(base[:,1]<.96)
+        base[hand]=fit(base[hand]*flip)*flip
+        for name in digits:
+            i=names.index(name+side)
+            delta=fit(bind[i:i+1,:3]*flip)[0]*flip-bind[i,:3]
+            a["bind"][i][:3]=(bind[i,:3]+delta).round(5).tolist()
+            joint=a["joints"][i]
+            joint["c"]=(np.array(joint["c"])+Rotation.from_quat(bind[i,3:]).inv().apply(delta)).round(5).tolist()
+    a["figure"]["parts"]["hand"]=round(float(100*np.linalg.norm(fit(tip[None])[0]-wrist)),2)
