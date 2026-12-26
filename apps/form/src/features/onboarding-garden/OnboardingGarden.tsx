@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { Garden } from './garden/Garden';
 import {
-  DEMO, gardenFor, INITIAL, lookAhead, nextStep, questionNumber, QUESTIONS, stepReady, STEPS, WHY,
+  demoAt, gardenFor, INITIAL, lookAhead, nextStep, questionNumber, QUESTIONS, stepReady, STEPS, WHY,
   type Answers, type Step, type WhyId,
 } from './model';
 import { stepViews } from './steps';
@@ -29,8 +29,7 @@ function openAt(state: string | undefined): { path: Step[]; answers: Answers; se
   const name = (clear ? state?.slice(0, -'-clear'.length) : state) as Step | undefined;
   const step = name && STEPS.includes(name) ? name : 'welcome';
   const look = clear ? 'clear' : 'standard';
-  const early = STEPS.indexOf(step) <= STEPS.indexOf('goals');
-  const answers: Answers = { ...(early ? INITIAL : DEMO), look, ...(step === 'care-pause' ? { worse: 'yes' as const } : {}) };
+  const answers: Answers = { ...demoAt(step), look, ...(step === 'care-pause' ? { worse: 'yes' as const } : {}) };
   return { path: pathTo(step, answers), answers, session: FRESH_SESSION };
 }
 
@@ -49,7 +48,7 @@ export function OnboardingGarden({ initialState }: { initialState?: string }) {
 function Flow({ start, answers, setAnswers }: {
   start: ReturnType<typeof openAt>; answers: Answers; setAnswers: (change: (current: Answers) => Answers) => void;
 }) {
-  const { color, clear, reduceMotion, large } = useGardenUi();
+  const { color, clear, reduceMotion, large, short } = useGardenUi();
   const insets = useSafeAreaInsets();
   const windowSize = useWindowDimensions();
   const [frame, setFrame] = useState({ width: Math.min(windowSize.width, 402), height: Math.min(windowSize.height, 874) });
@@ -174,7 +173,7 @@ function Flow({ start, answers, setAnswers }: {
       <ScrollView ref={scroll} testID="garden-scroll" style={s.fill} contentContainerStyle={{ minHeight: height }} bounces={false}
         showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
         onScroll={(event) => { const on = event.nativeEvent.contentOffset.y > space.s12; if (on !== scrolled) setScrolled(on); }}>
-        <View style={s.picture} pointerEvents="none">
+        <View style={[s.picture, { height: pageHeight }]} pointerEvents="none">
           <Garden width={width} height={pageHeight} groundY={groundY} windowHeight={windowHeight} state={garden} scene={step === 'welcome' ? 'welcome' : 'plot'}
             breeze={breeze} burst={burst} shower={step === 'body' ? garden.water : 0} clear={clear} reduceMotion={reduceMotion} />
         </View>
@@ -182,7 +181,7 @@ function Flow({ start, answers, setAnswers }: {
           <View style={s.sky} onLayout={measure('sky')}><Sky {...props} /></View>
           <Reanimated.View style={withGround}>
             <View style={{ height: windowHeight }}>{Over ? <Over {...props} /> : null}</View>
-            {Earth ? <View style={s.earth} onLayout={measure('earth')}><Earth {...props} /></View> : null}
+            {Earth ? <View style={[s.earth, short && s.earthShort]} onLayout={measure('earth')}><Earth {...props} /></View> : null}
             {footInScroll ? footBlock : <View style={{ height: foot }} />}
           </Reanimated.View>
         </View>
@@ -222,9 +221,10 @@ function Header({ step, scrolled, canGoBack, onBack, onLook }: { step: Step; scr
 const s = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden' },
   fill: { flex: 1 },
-  picture: { position: 'absolute', top: 0, left: 0 },
+  picture: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' },
   sky: { paddingHorizontal: L.gutter, width: '100%', maxWidth: L.maxWidth, alignSelf: 'center' },
-  earth: { paddingHorizontal: L.gutter, paddingTop: space.s10, paddingBottom: space.s8, width: '100%', maxWidth: L.maxWidth, alignSelf: 'center' },
+  earth: { paddingHorizontal: L.gutter, paddingTop: space.s20, paddingBottom: space.s8, width: '100%', maxWidth: L.maxWidth, alignSelf: 'center' },
+  earthShort: { paddingTop: space.s14, paddingBottom: space.s4 },
   foot: { paddingHorizontal: L.gutter, paddingTop: L.footer.top, width: '100%', maxWidth: L.maxWidth, alignSelf: 'center' },
   footFixed: { position: 'absolute', bottom: 0, left: 0, right: 0 },
   footRow: { flexDirection: 'row', gap: L.footer.gap, alignItems: 'center' },

@@ -19,12 +19,12 @@ const PLACE_MARK: Record<Place, Part> = { home: 'home', gym: 'glasshouse', outdo
 /* ---------------- 1. how it looks ---------------- */
 
 export const look: StepView = {
-  Sky: ({ why }) => <Question title="First, which is easier on your eyes?" lead="Switch any time with Aa, up in the corner." whyLabel="About these two looks" onWhy={() => why('look')} />,
+  Sky: ({ why }) => <Question title="Which is easier to read?" lead="Switch any time with Aa, up in the corner." whyLabel="About these two looks" onWhy={() => why('look')} />,
   Earth: ({ answers, update }) => (
     <Stack>
       <View style={s.pair} accessibilityRole="radiogroup">
         <LookSeed look="standard" title="Soft light" detail="The full picture" index={0} chosen={answers.look === 'standard'} onPress={() => update({ look: 'standard' })} />
-        <LookSeed look="clear" title="Easier to see" detail="Larger words, stronger contrast" index={1} chosen={answers.look === 'clear'} onPress={() => update({ look: 'clear' })} />
+        <LookSeed look="clear" title="Easier to see" detail="Bigger, bolder words" index={1} chosen={answers.look === 'clear'} onPress={() => update({ look: 'clear' })} />
       </View>
     </Stack>
   ),
@@ -54,8 +54,8 @@ function LookSeed({ look: own, title, detail, chosen, onPress, index }: { look: 
             <Txt role="strong">{title}</Txt>
             {large ? null : <Txt role="small" tone="soft">{detail}</Txt>}
           </View>
-          {chosen ? <Tick /> : null}
         </View>
+        {chosen ? <View style={s.lookTick}><Tick /></View> : null}
       </Pressable>
     </Settle>
   );
@@ -334,6 +334,7 @@ const s = StyleSheet.create({
   lookWords: { flexDirection: 'row', alignItems: 'center', gap: space.s6, paddingHorizontal: space.s8, paddingBottom: space.s8 },
   day: { position: 'absolute', top: 0, alignItems: 'center', justifyContent: 'flex-end' },
   dayTag: { minHeight: L.day.size, alignItems: 'center', justifyContent: 'center', borderWidth: L.seed.edge },
+  lookTick: { position: 'absolute', top: -space.s6, right: -space.s2 },
   underDays: { paddingTop: L.day.size },
   notice: { borderRadius: L.sheet.radius, padding: space.s16, gap: space.s12 },
   sign: { flexDirection: 'row', gap: space.s10 },

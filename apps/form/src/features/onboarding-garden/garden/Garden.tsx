@@ -1,6 +1,114 @@
+// The picture: one continuous garden from sky to soil. It only draws what the state says; see types.ts.
+import { memo, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import type { GardenProps } from './types';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { motion, palettes, type FlowerKind } from '../tokens';
+import { Burst, Butterfly, Carried, Fireflies, Rain, Robin } from './air';
+import { LowFlowerArt, MoundArt, SproutArt } from './foliage';
+import { noise } from './geom';
+import { heads } from './heads';
+import { Earth, Hills, Turf } from './land';
+import { area, box, clamp, point } from './parts';
+import { CottageArt, GlasshouseArt, TreesArt } from './places';
+import { Plot, Pop } from './plot';
+import { scene, tones } from './scenetokens';
+import { Clouds, Sky, Sun } from './sky';
+import { BenchArt, CanArt, PuddleArt, StonesArt, VineArt } from './things';
+import { plotX, type GardenProps, type Place } from './types';
+import { Welcome } from './Welcome';
+import { useWind } from './wind';
 
-export function Garden({ width, height }: GardenProps) {
-  return <View pointerEvents="none" style={{ width, height }} />;
+const never = { reduceMotion: ReduceMotion.Never } as const;
+const glide = (still: boolean, to: number, duration: number) => (still ? to : withTiming(to, { duration, easing: Easing.out(Easing.cubic), ...never }));
+const canePlots = [2, 5, 0, 6, 1, 4, 3];
+
+export function Garden({ width, height, groundY, windowHeight, state, scene: view, breeze, burst, shower = 0, clear, reduceMotion }: GardenProps) {
+  const palette = palettes[clear ? 'clear' : 'standard'];
+  const ground = useSharedValue(groundY), behind = useSharedValue(groundY), win = useSharedValue(windowHeight), light = useSharedValue(state.light);
+  useEffect(() => { ground.value = glide(reduceMotion, groundY, motion.camera); behind.value = glide(reduceMotion, groundY, motion.camera * 1.7); }, [groundY, reduceMotion, ground, behind]);
+  useEffect(() => { win.value = glide(reduceMotion, windowHeight, motion.camera); }, [windowHeight, reduceMotion, win]);
+  useEffect(() => { light.value = glide(reduceMotion, state.light, motion.light); }, [state.light, reduceMotion, light]);
+  const wind = useWind(breeze, shower, reduceMotion);
+
+  const { flowers, vigour, plots, leaves, place, kit, water, visitor, bloom, fullness } = state;
+  const head = clamp(windowHeight * scene.headShare, scene.headMin, scene.head), k = clamp(windowHeight / 236, 0.62, 1.12);
+  const planted = useMemo(() => { let turn = 0; return plots.map(on => (on && flowers.length ? flowers[turn++ % flowers.length]! : null)); }, [plots, flowers]);
+  const any = planted.some(Boolean), plotScene = view === 'plot';
+  const canes = useMemo(() => { const count = plots.map(() => 0); const order = canePlots.filter(i => planted[i]); if (order.length) for (let i = 0; i < Math.min(8, state.canes); i += 1) { const at = order[i % order.length]!; if (count[at]! < 2) count[at]! += 1; } return count; }, [plots, planted, state.canes]);
+  const reaches = plots.map((_, i) => windowHeight * scene.reach[vigour]! * (0.955 + noise(i * 11 + 3) * 0.045));
+  const tints = useMemo(() => (flowers.length ? flowers : (['sunflower', 'dahlia', 'bellflower'] as const)).map(f => palettes.standard.flower[f][0]), [flowers]);
+  const low = useMemo(() => [...Array(14)].map((_, i) => ({ x: width * ((i + 0.5) / 14) + noise(i * 3 + 8) * 9, at: ((i * 5) % 14) / 14, sort: i })), [width]);
+  const burstPlot = clamp(burst?.plot ?? 0, 0, 6), burstKind: FlowerKind = planted[burstPlot] ?? flowers[0] ?? 'sunflower';
+  const between = (a: number, b: number) => (plotX(a, width) + plotX(b, width)) / 2;
+
+  const landStyle = useAnimatedStyle(() => ({ transform: [{ translateY: ground.value }] }), [ground]);
+  return <View style={area(0, 0, width, height)} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+    <Sky width={width} height={height} light={light} clear={clear} />
+    <Sun width={width} light={light} ground={ground} win={win} clear={clear} />
+    {clear ? null : <Clouds width={width} ground={behind} win={win} still={reduceMotion} />}
+    <Range width={width} range={0} clear={clear} ground={ground} behind={behind} win={win} part={0.5} />
+    <Range width={width} range={1} clear={clear} ground={ground} behind={behind} win={win} part={0.26} />
+    <SetPiece place={plotScene ? place : null} x={width * 0.76} k={k} ground={ground} win={win} clear={clear} reduceMotion={reduceMotion} />
+    <Range width={width} range={2} clear={clear} ground={ground} behind={behind} win={win} part={0.1} />
+    {clear ? null : <Haze width={width} light={light} ground={ground} dusk={plotScene && visitor === 'fireflies'} reduceMotion={reduceMotion} />}
+
+    <Animated.View style={[point(0, 0), landStyle]}>
+      <Earth width={width} depth={height + scene.spare} clear={clear} />
+      <Pop x={between(3, 3)} y={-6} shown={plotScene && kit.includes('bench')} reduceMotion={reduceMotion}><Svg style={box(-50 * k, -62 * k)} width={100 * k} height={66 * k} viewBox="-50 -62 100 66"><BenchArt fine={!clear} /></Svg></Pop>
+      <Pop x={between(1, 2)} y={-2} shown={plotScene && kit.includes('bands')} reduceMotion={reduceMotion}><Svg style={box(-30 * k, -102 * k)} width={60 * k} height={106 * k} viewBox="-30 -102 60 106"><VineArt palette={palette} fine={!clear} /></Svg></Pop>
+      {plotScene && visitor === 'robin' ? <Robin x={between(3, 4)} scale={k} wind={wind} across={0.5} reduceMotion={reduceMotion} /> : null}
+      {planted.map((kind, i) => <Plot key={i} x={plotX(i, width)} kind={plotScene ? kind : null} clover={plotScene && any && !kind} index={i} reach={reaches[i]!} head={head} rootDepth={scene.rootDepth * scene.roots[vigour]!} leaves={Math.min(7, leaves)}
+        bloom={bloom[i] ?? 0} canes={canes[i]!} dew={water ? water + 1 : 0} clear={clear} reduceMotion={reduceMotion} across={i / 6} wind={wind} startDelay={i * 45} />)}
+      {plotScene && !any ? <><Pop x={plotX(3, width)} reduceMotion={reduceMotion}><Svg style={box(-32, -14)} width={64} height={22} viewBox="-32 -14 64 22"><MoundArt palette={palette} /></Svg></Pop>
+        <Pop x={plotX(3, width)} y={-8} delay={260} reduceMotion={reduceMotion}><Svg style={box(-30, -44)} width={60} height={52} viewBox="-30 -44 60 52"><SproutArt palette={palette} /></Svg></Pop></> : null}
+      <Turf width={width} clear={clear} />
+      {water ? <Pop x={between(4, 5)} y={2} delay={reduceMotion ? 0 : 900} reduceMotion={reduceMotion}><Svg style={box(-36, -7)} width={72} height={14} viewBox="-36 -7 72 14"><PuddleArt big={water === 2} /></Svg></Pop> : null}
+      {low.map(({ x, at, sort }) => <Pop key={sort} x={x} y={-1} shown={plotScene && fullness > at + 0.02} delay={sort * 22} reduceMotion={reduceMotion}><Svg style={box(-15 * k * 1.2, -34 * k * 1.2)} width={30 * k * 1.2} height={38 * k * 1.2} viewBox="-15 -34 30 38"><LowFlowerArt sort={sort} palette={palette} /></Svg></Pop>)}
+      <Pop x={between(0, 1)} y={3} shown={plotScene && kit.includes('dumbbells')} reduceMotion={reduceMotion}><Svg style={box(-28 * k, -24 * k)} width={56 * k} height={30 * k} viewBox="-28 -24 56 30"><StonesArt /></Svg></Pop>
+      <Pop x={between(5, 6)} y={3} shown={plotScene && kit.includes('kettlebell')} reduceMotion={reduceMotion}><Svg style={box(-26 * k, -50 * k)} width={70 * k} height={56 * k} viewBox="-26 -50 70 56"><CanArt fine={!clear} /></Svg></Pop>
+      {plotScene && kit.includes('body') ? <>
+        <Butterfly x={between(2, 3)} y={-windowHeight * 0.5} sort={0} across={0.42} wind={wind} reduceMotion={reduceMotion} scale={k * 1.15} />
+        <Butterfly x={between(4, 5)} y={-windowHeight * 0.34} sort={1} across={0.66} wind={wind} reduceMotion={reduceMotion} scale={k} />
+      </> : null}
+      {plotScene && visitor === 'fireflies' ? <Fireflies width={width} win={windowHeight} wind={wind} reduceMotion={reduceMotion} /> : null}
+      <Welcome width={width} height={height} groundY={groundY} shown={!plotScene} clear={clear} wind={wind} reduceMotion={reduceMotion} />
+      {reduceMotion ? null : <><Rain width={width} win={windowHeight} rain={wind.rain} /><Carried id={breeze.id} direction={breeze.direction} width={width} win={windowHeight} tints={tints} /></>}
+      <Burst id={burst?.id ?? 0} x={plotX(burstPlot, width)} y={-reaches[burstPlot]! + (heads[burstKind].above * head) / 200} kind={burstKind} reduceMotion={reduceMotion} />
+    </Animated.View>
+  </View>;
 }
+
+/** One line of hills. Far ones arrive a little after the ground does, which gives the glide its depth. */
+const Range = memo(function Range({ width, range, clear, ground, behind, win, part }: { width: number; range: 0 | 1 | 2; clear: boolean; ground: SharedValue<number>; behind: SharedValue<number>; win: SharedValue<number>; part: number }) {
+  const move = useAnimatedStyle(() => ({ transform: [{ translateY: ground.value + (behind.value - ground.value) * part * 0.5 + Math.max(0, 236 - win.value) * part }] }), [ground, behind, win, part]);
+  return <Animated.View style={[point(0, 0), move]}><Hills width={width} range={range} clear={clear} /></Animated.View>;
+});
+
+/** Pink light lying in the valleys at dawn; blue dusk when the fireflies are out. */
+const Haze = memo(function Haze({ width, light, ground, dusk, reduceMotion }: { width: number; light: SharedValue<number>; ground: SharedValue<number>; dusk: boolean; reduceMotion: boolean }) {
+  const night = useSharedValue(dusk ? 1 : 0);
+  useEffect(() => { night.value = glide(reduceMotion, dusk ? 1 : 0, motion.light); }, [dusk, reduceMotion, night]);
+  const morning = useAnimatedStyle(() => ({ opacity: clamp(1 - light.value, 0, 1) * 0.6, transform: [{ translateY: ground.value - 170 }] }), [light, ground]);
+  const evening = useAnimatedStyle(() => ({ opacity: night.value * 0.62, transform: [{ translateY: ground.value - 170 }] }), [night, ground]);
+  const veil = (id: string, tone: string) => <Svg width={width} height={170}><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={tone} stopOpacity={0} /><Stop offset="0.45" stopColor={tone} stopOpacity={0.6} /><Stop offset="1" stopColor={tone} stopOpacity={0.75} /></LinearGradient></Defs><Rect width={width} height={170} fill={`url(#${id})`} /></Svg>;
+  return <><Animated.View style={[area(0, 0, width, 170), morning]}>{veil('dawn-haze', tones.mist)}</Animated.View><Animated.View style={[area(0, 0, width, 170), evening]}>{veil('dusk-haze', tones.dusk)}</Animated.View></>;
+});
+
+/** The setting rises from behind the near hill like a paper stage piece. */
+const SetPiece = memo(function SetPiece({ place, x, k, ground, win, clear, reduceMotion }: { place: Place | null; x: number; k: number; ground: SharedValue<number>; win: SharedValue<number>; clear: boolean; reduceMotion: boolean }) {
+  const up = useSharedValue(reduceMotion && place ? 1 : 0), [kept, keep] = useState<Place | null>(place);
+  useEffect(() => {
+    if (!place) { up.value = glide(reduceMotion, 0, scene.tuck); return undefined; }
+    if (place === kept || !kept) { keep(place); up.value = reduceMotion ? 1 : withSpring(1, { damping: 13, stiffness: 95, mass: 0.9, ...never }); return undefined; }
+    up.value = glide(reduceMotion, 0, scene.tuck * 0.6);
+    const timer = setTimeout(() => keep(place), reduceMotion ? 0 : scene.tuck * 0.6);
+    return () => clearTimeout(timer);
+  }, [place, kept, reduceMotion, up]);
+  const palette = palettes[clear ? 'clear' : 'standard'], s = k * 1.12;
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateX: x }, { translateY: ground.value - 34 + Math.max(0, 236 - win.value) * 0.1 + (1 - up.value) * 110 * s }] }), [x, s, ground, win, up]);
+  if (!kept) return null;
+  return <Animated.View style={[point(0, 0), rise]}><Svg style={box(-60 * s, -104 * s)} width={120 * s} height={112 * s} viewBox="-60 -104 120 112">
+    {kept === 'home' ? <CottageArt palette={palette} fine={!clear} /> : kept === 'gym' ? <GlasshouseArt palette={palette} fine={!clear} /> : <TreesArt fine={!clear} />}
+  </Svg></Animated.View>;
+});

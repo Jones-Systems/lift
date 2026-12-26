@@ -67,6 +67,22 @@ export const DEMO: Answers = {
   care: ['knees'], worse: 'no', age: '60s', reminder: 'morning',
 };
 
+/** The example answers a person would have given by the time they reach a screen, with that screen's own answer in place. */
+export function demoAt(step: Step): Answers {
+  const reached = STEPS.indexOf(step);
+  const by = (asked: Step) => reached >= STEPS.indexOf(asked);
+  return {
+    ...INITIAL,
+    ...(reached > STEPS.indexOf('goals') ? { goals: DEMO.goals } : {}),
+    ...(by('experience') ? { experience: DEMO.experience } : {}),
+    ...(by('week') ? { weekSeen: true } : {}),
+    ...(by('place') ? { place: DEMO.place, kit: DEMO.kit } : {}),
+    ...(by('care') ? { care: DEMO.care, worse: DEMO.worse } : {}),
+    ...(by('body') ? { age: DEMO.age } : {}),
+    ...(by('save') ? { reminder: DEMO.reminder } : {}),
+  };
+}
+
 export const MAX_GOALS = 3;
 
 export const GOALS: readonly { id: Goal; title: string; flower: FlowerKind; flowerName: string; grew: string }[] = [

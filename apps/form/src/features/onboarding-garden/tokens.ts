@@ -103,7 +103,7 @@ export const layout = {
   header: 48,
   target: 48,
   /** Height of the growing window between the question and the earth. */
-  window: { tall: 236, medium: 190, short: 128, tallFrom: 780, mediumFrom: 690 },
+  window: { tall: 236, medium: 190, short: 124, tallFrom: 780, mediumFrom: 690 },
   seed: { minHeight: 60, shortHeight: 52, shortGlyph: 28, gap: 10, stagger: 14, glyph: 34, edge: 1.5, chosenEdge: 2.5, padX: 14, padY: 9 },
   act: { minHeight: 58, padX: 24, radius: 29 },
   why: { size: 26, hit: 10 },
