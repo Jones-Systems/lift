@@ -6,9 +6,13 @@ export const nonBlankSecret = z.string().regex(/\S/);
 export const authSecretConfiguration = nonBlankSecret.min(32);
 const clientId = z.string().trim().min(1).max(512);
 const clientSecret = nonBlankSecret.max(8192);
+export const facebookConfiguration = z.object({
+  clientId, clientSecret, disableSignUp: z.boolean().optional(), limitedLogin: z.boolean().optional(),
+}).strict().refine(value => !value.limitedLogin || /^[1-9][0-9]*$/.test(value.clientId),
+  { path: ['clientId'], message: 'Limited Login requires a numeric Facebook app ID.' });
 export const socialProviderConfiguration = z.object({
   google: z.object({ clientId, clientSecret, disableSignUp: z.boolean().optional() }).strict().optional(),
-  facebook: z.object({ clientId, clientSecret, disableSignUp: z.boolean().optional() }).strict().optional(),
+  facebook: facebookConfiguration.optional(),
   apple: z.object({ clientId, clientSecret, appBundleIdentifier: clientId.optional(), disableSignUp: z.boolean().optional() }).strict().optional(),
 }).strict();
 
