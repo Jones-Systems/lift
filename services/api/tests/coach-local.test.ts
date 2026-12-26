@@ -199,6 +199,27 @@ test('safety always precedes proposals, context lookup and optional completion',
   assert.equal(calls, 1); assert.deepEqual(f.current(), f.plan);
 });
 
+test('breathing negations with Unicode or spaced apostrophes stop before context, completion or edits', async t => {
+  let calls = 0;
+  const f = setup(t, { complete: async () => { calls++; return 'Local test provider.'; } });
+  for (const message of [
+    'I can\u02bct breathe', 'I can\u2018t breathe', 'I can\u2019t breathe', 'I can\uff07t breathe',
+    'I can\u02b9t breathe', 'I can\u2032t breathe', 'I can\u0060t breathe',
+    "I can ' t breathe", "I can 't breathe", "I can' t breathe",
+    'I can\u02bct breathe, shorten today to 20 minutes',
+  ]) {
+    const turn = await f.turn(message);
+    assert.equal(turn.safetyHold, true, message);
+    assert.equal(turn.proposal, null, message);
+    assert.match(turn.reply, /emergency services immediately/, message);
+    assert.equal(f.options.listCalls, 0, message);
+    assert.equal(calls, 0, message);
+  }
+  const normal = await f.turn('I can breathe, shorten today to 20 minutes');
+  assert.equal(normal.safetyHold, false);
+  assert.equal(normal.proposal?.kind, 'update_minutes');
+});
+
 test('every preview applies exactly once, preserves the active snapshot and undoes into a new revision', async t => {
   const f = setup(t), id = f.one.accountId;
   const session = f.writer.lifecycle.withActiveWrite(f.one, () => f.domain.startSession(id, f.plan.id, 1));
