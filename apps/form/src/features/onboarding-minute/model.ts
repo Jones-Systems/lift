@@ -1,0 +1,345 @@
+// Ready in a minute: the answers, the guesses and the pure rules that turn them into an honest first plan.
+// Every answer starts as a sensible guess and is marked as one until the person sets it. Nothing is sent anywhere.
+
+export type Goal = 'everyday' | 'joints' | 'family' | 'muscle' | 'comeback';
+export type Experience = 'new' | 'returning' | 'regular';
+export type Minutes = 10 | 20 | 30 | 45;
+export type Days = 1 | 2 | 3 | 4 | 5;
+export type Place = 'home' | 'gym' | 'out';
+export type Kit = 'chair' | 'dumbbells' | 'kettlebell' | 'bands' | 'bench';
+export type Area = 'knees' | 'back' | 'shoulders' | 'wrists' | 'hips' | 'balance' | 'floor';
+export type Worsening = 'no' | 'yes' | 'unsure';
+export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+export type Answers = Readonly<{
+  goal: Goal;
+  experience: Experience;
+  minutes: Minutes;
+  days: Days;
+  place: Place;
+  kit: readonly Kit[];
+  /** null: not answered or skipped. An empty list means "nothing right now". */
+  ease: readonly Area[] | null;
+  /** Asked only after an area is chosen. Never read as "no" when it is missing. */
+  worsening: Worsening | null;
+}>;
+/** The words in the sentence. `ease` carries its follow-up with it. */
+export type Field = 'goal' | 'experience' | 'minutes' | 'days' | 'place' | 'kit' | 'ease';
+export type Told = Readonly<Partial<Record<Field, true>>>;
+export type Draft = Readonly<{ answers: Answers; told: Told }>;
+
+/** What each reason for coming suggests, until the person says otherwise. */
+const GUESS: Record<Goal, Pick<Answers, 'experience' | 'minutes' | 'days'>> = {
+  everyday: { experience: 'returning', minutes: 20, days: 3 },
+  joints: { experience: 'returning', minutes: 20, days: 3 },
+  family: { experience: 'returning', minutes: 20, days: 3 },
+  muscle: { experience: 'regular', minutes: 30, days: 3 },
+  comeback: { experience: 'returning', minutes: 10, days: 2 },
+};
+const KIT_GUESS: Record<Place, readonly Kit[]> = { home: ['chair'], gym: ['dumbbells', 'bench'], out: [] };
+
+export const START: Draft = {
+  answers: { goal: 'everyday', ...GUESS.everyday, place: 'home', kit: KIT_GUESS.home, ease: null, worsening: null },
+  told: {},
+};
+
+/** Records an answer. Guesses that depend on it move with it; anything the person set stays set. */
+export function tell<F extends Field>(draft: Draft, field: F, value: Answers[F]): Draft {
+  const told: Told = { ...draft.told, [field]: true };
+  let answers: Answers = { ...draft.answers, [field]: value };
+  if (field === 'goal') {
+    const guess = GUESS[answers.goal];
+    answers = {
+      ...answers,
+      experience: told.experience ? answers.experience : guess.experience,
+      minutes: told.minutes ? answers.minutes : guess.minutes,
+      days: told.days ? answers.days : guess.days,
+    };
+  }
+  if (field === 'place' && !told.kit) answers = { ...answers, kit: KIT_GUESS[answers.place] };
+  if (field === 'ease') answers = { ...answers, worsening: null };
+  return { answers, told };
+}
+
+export function toggleKit(kit: readonly Kit[], item: Kit): Kit[] {
+  return kit.includes(item) ? kit.filter((k) => k !== item) : KIT.map((k) => k.id).filter((k) => k === item || kit.includes(k));
+}
+export function toggleArea(ease: readonly Area[] | null, item: Area): Area[] {
+  const now = ease ?? [];
+  return now.includes(item) ? now.filter((a) => a !== item) : AREAS.map((a) => a.id).filter((a) => a === item || now.includes(a));
+}
+
+/* ---------------- choices ---------------- */
+
+/** `word` completes the sentence; `label` and `detail` name the choice in the tray. */
+export type Choice<T> = Readonly<{ id: T; label: string; word: string; detail?: string }>;
+
+export const GOALS: readonly Choice<Goal>[] = [
+  { id: 'everyday', label: 'Everyday strength', word: 'everyday strength' },
+  { id: 'joints', label: 'Kind to my joints', word: 'to look after my joints and back' },
+  { id: 'family', label: 'Family life', word: 'to keep up with family' },
+  { id: 'muscle', label: 'Build muscle', word: 'to build muscle' },
+  { id: 'comeback', label: 'Starting again', word: 'to get going again' },
+];
+export const EXPERIENCES: readonly Choice<Experience>[] = [
+  { id: 'new', label: 'It’s new to me', word: 'nothing like it yet', detail: 'We’ll teach each move first' },
+  { id: 'returning', label: 'A bit, on and off', word: 'a bit, on and off', detail: 'We’ll start lighter than you remember' },
+  { id: 'regular', label: 'Most weeks', word: 'strength work most weeks', detail: 'You’ll get a little more to do' },
+];
+export const MINUTES: readonly Choice<Minutes>[] = [
+  { id: 10, label: '10', word: '10 minutes' }, { id: 20, label: '20', word: '20 minutes' },
+  { id: 30, label: '30', word: '30 minutes' }, { id: 45, label: '45', word: '45 minutes' },
+];
+export const DAYS: readonly Choice<Days>[] = [
+  { id: 1, label: '1', word: 'one day' }, { id: 2, label: '2', word: 'two days' }, { id: 3, label: '3', word: 'three days' },
+  { id: 4, label: '4', word: 'four days' }, { id: 5, label: '5', word: 'five days' },
+];
+export const PLACES: readonly Choice<Place>[] = [
+  { id: 'home', label: 'At home', word: 'at home' },
+  { id: 'gym', label: 'At a gym', word: 'at a gym' },
+  { id: 'out', label: 'Outdoors', word: 'outdoors' },
+];
+export const KIT: readonly Choice<Kit>[] = [
+  { id: 'chair', label: 'Sturdy chair', word: 'a sturdy chair' },
+  { id: 'dumbbells', label: 'Dumbbells', word: 'dumbbells' },
+  { id: 'kettlebell', label: 'Kettlebell', word: 'a kettlebell' },
+  { id: 'bands', label: 'Bands', word: 'bands' },
+  { id: 'bench', label: 'Bench', word: 'a bench' },
+];
+export const AREAS: readonly Choice<Area>[] = [
+  { id: 'knees', label: 'Knees', word: 'my knees' },
+  { id: 'back', label: 'Lower back', word: 'my lower back' },
+  { id: 'shoulders', label: 'Shoulders', word: 'my shoulders' },
+  { id: 'wrists', label: 'Wrists', word: 'my wrists' },
+  { id: 'hips', label: 'Hips', word: 'my hips' },
+  { id: 'balance', label: 'Balance', word: 'my balance' },
+  { id: 'floor', label: 'Getting to the floor', word: 'getting to the floor' },
+];
+
+function join(words: readonly string[]): string {
+  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+}
+const wordOf = <T,>(list: readonly Choice<T>[], id: T): string => list.find((c) => c.id === id)?.word ?? '';
+
+/** The word that fills a blank. Long lists shorten, so the sentence never becomes a paragraph. */
+export function wordFor(field: Field, a: Answers): string {
+  switch (field) {
+    case 'goal': return wordOf(GOALS, a.goal);
+    case 'experience': return wordOf(EXPERIENCES, a.experience);
+    case 'minutes': return wordOf(MINUTES, a.minutes);
+    case 'days': return wordOf(DAYS, a.days);
+    case 'place': return wordOf(PLACES, a.place);
+    case 'kit': return short(KIT.filter((k) => a.kit.includes(k.id)).map((k) => k.word), 'just myself');
+    case 'ease': return a.ease === null ? 'haven’t said' : short(AREAS.filter((x) => a.ease?.includes(x.id)).map((x) => x.word), 'nothing right now');
+  }
+}
+function short(words: readonly string[], none: string): string {
+  if (!words.length) return none;
+  return words.length > 2 ? `${words[0]} and ${words.length - 1} more` : join(words);
+}
+/** "knees and lower back", for a sentence that already says "your". */
+export function areaPhrase(ease: readonly Area[] | null): string {
+  return join(AREAS.filter((a) => ease?.includes(a.id)).map((a) => (a.id === 'floor' ? 'getting to the floor' : a.label.toLowerCase())));
+}
+
+/* ---------------- movements ---------------- */
+
+/** The drawings this design owns; see figure/. */
+export type MoveArt =
+  | 'sit-stand' | 'squat' | 'goblet-squat' | 'hinge' | 'deadlift' | 'bridge' | 'counter-push' | 'wall-push' | 'floor-press'
+  | 'row' | 'seated-pull' | 'calf-raise' | 'march' | 'seated-march' | 'dead-bug' | 'counter-plank' | 'carry';
+export type Slot = 'legs' | 'push' | 'hips' | 'pull' | 'ankles' | 'march' | 'middle' | 'carry';
+
+export type Move = Readonly<{
+  id: string;
+  name: string;
+  slot: Slot;
+  art: MoveArt;
+  /** Any one of these is enough. Empty means nothing is needed. */
+  needs: readonly Kit[];
+  weighted: boolean;
+  /** Areas this version works hard. Left out for someone going easy on them. */
+  loads: readonly Area[];
+  /** What it helps with, in everyday words. */
+  gives: string;
+  setup: string;
+  cues: readonly [string, string];
+  /** Counted in steps or seconds instead of repetitions. */
+  unit?: 'steps' | 'seconds';
+}>;
+
+/** In order of preference within each slot: the first one that fits the answers is used, the rest are the swaps. */
+export const MOVES: readonly Move[] = [
+  { id: 'goblet-squat', name: 'Goblet squat', slot: 'legs', art: 'goblet-squat', needs: ['dumbbells', 'kettlebell'], weighted: true, loads: ['knees', 'hips', 'wrists'],
+    gives: 'getting up and down', setup: 'Hold one weight close to your chest.', cues: ['Sit down between your heels', 'Push the floor away to stand'] },
+  { id: 'sit-stand', name: 'Sit to stand', slot: 'legs', art: 'sit-stand', needs: ['chair', 'bench'], weighted: false, loads: [],
+    gives: 'getting up from a chair', setup: 'Put a sturdy chair against a wall.', cues: ['Lean forward, then stand tall', 'Lower slowly until you touch the seat'] },
+  { id: 'half-squat', name: 'Half squat', slot: 'legs', art: 'squat', needs: [], weighted: false, loads: [],
+    gives: 'getting up and down', setup: 'Stand near something steady.', cues: ['Sit back a little way', 'Only go as low as feels good'] },
+  { id: 'counter-push', name: 'Counter push-up', slot: 'push', art: 'counter-push', needs: [], weighted: false, loads: ['wrists', 'shoulders'],
+    gives: 'pushing doors and prams', setup: 'Hands on a counter that won’t move.', cues: ['Keep one long line, head to heels', 'Bring your chest to the edge, then press'] },
+  { id: 'floor-press', name: 'Floor press', slot: 'push', art: 'floor-press', needs: ['dumbbells'], weighted: true, loads: ['floor', 'shoulders'],
+    gives: 'pushing and lifting', setup: 'Lie on your back, knees bent, a weight in each hand.', cues: ['Palms face each other', 'Press up, then lower until your arms touch down'] },
+  { id: 'wall-push', name: 'Wall push-up', slot: 'push', art: 'wall-push', needs: [], weighted: false, loads: [],
+    gives: 'pushing doors and prams', setup: 'Stand an arm’s length from a wall.', cues: ['Hands at chest height', 'Bend your elbows, then press away'] },
+  { id: 'deadlift', name: 'Romanian deadlift', slot: 'hips', art: 'deadlift', needs: ['dumbbells', 'kettlebell'], weighted: true, loads: ['back', 'hips'],
+    gives: 'picking things up', setup: 'Stand tall with the weight in front of your legs.', cues: ['Send your hips back to an imaginary wall', 'Keep the weight close to your legs'] },
+  { id: 'hip-hinge', name: 'Hip hinge', slot: 'hips', art: 'hinge', needs: [], weighted: false, loads: [],
+    gives: 'bending without rounding', setup: 'Hands on your hips, knees soft.', cues: ['Send your hips back', 'Stand up by squeezing your seat'] },
+  { id: 'bridge', name: 'Hip bridge', slot: 'hips', art: 'bridge', needs: [], weighted: false, loads: ['floor'],
+    gives: 'strong hips for stairs', setup: 'Lie on your back with your knees bent.', cues: ['Press through your heels', 'Lift until your body makes a ramp'] },
+  { id: 'one-arm-row', name: 'One-arm row', slot: 'pull', art: 'row', needs: ['dumbbells', 'kettlebell'], weighted: true, loads: ['back'],
+    gives: 'carrying bags', setup: 'Rest one hand on something steady.', cues: ['Pull your elbow to your back pocket', 'Lower it slowly'] },
+  { id: 'band-pull', name: 'Seated band pull', slot: 'pull', art: 'seated-pull', needs: ['bands'], weighted: false, loads: [],
+    gives: 'standing taller', setup: 'Sit tall with the band around your feet.', cues: ['Pull your elbows back', 'Let the band go slowly'] },
+  { id: 'towel-pull', name: 'Seated towel pull', slot: 'pull', art: 'seated-pull', needs: [], weighted: false, loads: [],
+    gives: 'standing taller', setup: 'Sit tall and loop a towel around one foot.', cues: ['Pull back while your foot pushes away', 'Keep breathing as you pull'] },
+  { id: 'calf-raise', name: 'Calf raise', slot: 'ankles', art: 'calf-raise', needs: [], weighted: false, loads: [],
+    gives: 'steadier steps', setup: 'Fingertips on a counter or wall.', cues: ['Rise onto your toes', 'Count to three on the way down'] },
+  { id: 'march', name: 'Slow march', slot: 'march', art: 'march', needs: [], weighted: false, loads: ['balance', 'hips'],
+    gives: 'stairs and kerbs', setup: 'Stand tall beside a counter.', cues: ['Lift one knee, then pause', 'Set it down without a sound'], unit: 'steps' },
+  { id: 'seated-march', name: 'Seated march', slot: 'march', art: 'seated-march', needs: ['chair', 'bench'], weighted: false, loads: [],
+    gives: 'stairs and kerbs', setup: 'Sit tall near the front of the seat.', cues: ['Lift one knee at a time', 'Keep your chest proud'], unit: 'steps' },
+  { id: 'dead-bug', name: 'Dead bug', slot: 'middle', art: 'dead-bug', needs: [], weighted: false, loads: ['floor'],
+    gives: 'a steady middle', setup: 'Lie on your back, arms up, knees over hips.', cues: ['Reach one arm and the other leg away', 'Keep your back heavy on the floor'] },
+  { id: 'counter-plank', name: 'Counter plank', slot: 'middle', art: 'counter-plank', needs: [], weighted: false, loads: ['shoulders', 'wrists'],
+    gives: 'a steady middle', setup: 'Forearms on a counter, feet back.', cues: ['One long line, head to heels', 'Keep breathing'], unit: 'seconds' },
+  { id: 'carry', name: 'Suitcase carry', slot: 'carry', art: 'carry', needs: ['dumbbells', 'kettlebell'], weighted: true, loads: ['back', 'balance'],
+    gives: 'carrying shopping', setup: 'Hold a weight at your side.', cues: ['Walk tall, don’t lean', 'Slow, quiet steps'], unit: 'steps' },
+];
+export const moveById = (id: string): Move | undefined => MOVES.find((m) => m.id === id);
+
+const hasKit = (move: Move, kit: readonly Kit[]) => move.needs.length === 0 || move.needs.some((k) => kit.includes(k));
+const suits = (move: Move, a: Answers) => !move.loads.some((area) => a.ease?.includes(area));
+
+/** Which slots come first for each reason. The number that fit depends on the time. */
+const ORDER: Record<Goal, readonly Slot[]> = {
+  everyday: ['legs', 'push', 'pull', 'ankles', 'hips', 'march', 'carry', 'middle'],
+  joints: ['legs', 'pull', 'hips', 'ankles', 'push', 'middle', 'march'],
+  family: ['legs', 'hips', 'push', 'pull', 'carry', 'march', 'middle', 'ankles'],
+  muscle: ['legs', 'push', 'pull', 'hips', 'middle', 'carry', 'ankles'],
+  comeback: ['legs', 'push', 'ankles', 'pull', 'hips', 'march', 'middle'],
+};
+const SHAPE: Record<Minutes, { moves: number; sets: number }> = {
+  10: { moves: 3, sets: 1 }, 20: { moves: 4, sets: 2 }, 30: { moves: 6, sets: 2 }, 45: { moves: 7, sets: 3 },
+};
+/** Time budget: three easy minutes to warm up, then about two minutes a set with its rest. */
+const WARM_UP = 3;
+const PER_SET = 2;
+
+export type SetPlan = Readonly<{ count: number; /** kg; null is bodyweight, or a light weight chosen on the day. */ load: number | null }>;
+export type PlannedMove = Readonly<{ slot: Slot; move: Move; sets: readonly SetPlan[]; why: string; swaps: readonly Move[]; swapped: boolean }>;
+export type Edits = Readonly<{ swaps: Readonly<Partial<Record<Slot, string>>>; sets: Readonly<Record<string, readonly SetPlan[]>> }>;
+export const NO_EDITS: Edits = { swaps: {}, sets: {} };
+export type Plan = Readonly<{ name: string; moves: readonly PlannedMove[]; minutes: number; reason: string; held: readonly string[] }>;
+
+const PLAN_NAME: Record<Goal, string> = {
+  everyday: 'Everyday strength', joints: 'Steady and kind', family: 'Keeping up', muscle: 'Building blocks', comeback: 'Easy does it',
+};
+const REASON: Record<Goal, string> = {
+  everyday: 'Standing up, pushing, pulling and rising: the things a day asks of you.',
+  joints: 'Slow, supported moves that work the muscles around your joints.',
+  family: 'Lifting, bending and carrying, the way real life with family goes.',
+  muscle: 'The big moves first, while you’re fresh, with room to add more.',
+  comeback: 'Short on purpose. The win is doing it again next time.',
+};
+
+/** While something is new, severe or getting worse, movements that load it wait for a clinician's advice. */
+export const needsCare = (a: Answers): boolean => (a.ease?.length ?? 0) > 0 && (a.worsening === 'yes' || a.worsening === 'unsure');
+/** The follow-up is for bodies, not floors: it is asked once any body area is chosen. */
+export const needsCheck = (a: Answers): boolean => a.worsening === null && !!a.ease?.some((area) => area !== 'floor');
+/** Everything in a slot that can touch these areas at all, so "wait" is generous. */
+const TOUCHES: Record<Exclude<Area, 'floor'>, readonly Slot[]> = {
+  knees: ['legs', 'march'], back: ['hips', 'pull', 'carry', 'middle'], shoulders: ['push', 'pull', 'carry', 'middle'],
+  wrists: ['push', 'pull', 'carry', 'middle'], hips: ['legs', 'hips', 'march'], balance: ['march', 'carry', 'ankles'],
+};
+
+export function buildPlan(a: Answers, edits: Edits = NO_EDITS): Plan {
+  const waiting = new Set<Slot>(needsCare(a) ? (a.ease ?? []).flatMap((area) => (area === 'floor' ? [] : TOUCHES[area])) : []);
+  const shape = SHAPE[a.minutes];
+  const setCount = shape.sets === 3 && a.experience === 'new' ? 2 : shape.sets;
+  const moves: PlannedMove[] = [];
+  for (const slot of ORDER[a.goal]) {
+    if (moves.length >= shape.moves) break;
+    if (waiting.has(slot)) continue;
+    const fits = MOVES.filter((m) => m.slot === slot && hasKit(m, a.kit) && suits(m, a));
+    if (!fits.length) continue;
+    const picked = fits.find((m) => m.id === edits.swaps[slot]);
+    const move = picked ?? fits[0];
+    moves.push({
+      slot, move, sets: edits.sets[move.id] ?? defaultSets(move, a, setCount), why: whyFor(move, a), swaps: fits.filter((m) => m !== move),
+      swapped: !!picked && picked !== fits[0],
+    });
+  }
+  const sets = moves.reduce((n, m) => n + m.sets.length, 0);
+  return {
+    name: PLAN_NAME[a.goal], moves, minutes: WARM_UP + sets * PER_SET, reason: REASON[a.goal],
+    held: waiting.size ? AREAS.filter((x) => x.id !== 'floor' && a.ease?.includes(x.id)).map((x) => x.label.toLowerCase()) : [],
+  };
+}
+
+function defaultSets(move: Move, a: Answers, count: number): SetPlan[] {
+  const reps = move.unit === 'steps' ? 20 : move.unit === 'seconds' ? 20 : a.experience === 'new' ? 8 : 10;
+  return Array.from({ length: count }, () => ({ count: reps, load: null }));
+}
+
+/** One reason per movement, tied to an answer where there is one. */
+function whyFor(move: Move, a: Answers): string {
+  const best = MOVES.filter((m) => m.slot === move.slot && hasKit(m, a.kit))[0];
+  if (best && best !== move && !suits(best, a)) {
+    const area = AREAS.find((x) => best.loads.includes(x.id) && a.ease?.includes(x.id));
+    if (area) return `Chosen over ${best.name.toLowerCase()} to go easy on ${area.word.replace(/^my /, 'your ')}.`;
+  }
+  if (move.weighted) return `Uses your ${a.kit.includes('dumbbells') ? 'dumbbells' : 'kettlebell'}. Good for ${move.gives}.`;
+  return `Good for ${move.gives}.`;
+}
+
+export function countLabel(move: Move, set: SetPlan): string {
+  return move.unit ? `${set.count} ${move.unit}` : String(set.count);
+}
+/** "2 sets of 10 · bodyweight"; a range when sets differ. */
+export function doseLabel(p: PlannedMove, unit: LoadUnit = 'kg'): string {
+  const counts = p.sets.map((s) => s.count);
+  const low = Math.min(...counts), high = Math.max(...counts);
+  const count = `${low === high ? low : `${low}–${high}`}${p.move.unit ? ` ${p.move.unit}` : ''}`;
+  const loads = p.sets.map((s) => s.load).filter((l): l is number => l !== null);
+  const load = !p.move.weighted ? 'bodyweight' : loads.length ? `up to ${loadLabel(Math.max(...loads), unit)}` : 'a light weight';
+  return `${p.sets.length} ${p.sets.length === 1 ? 'set' : 'sets'} of ${count} · ${load}`;
+}
+export type LoadUnit = 'kg' | 'lb';
+const KG_PER_LB = 0.45359237;
+export function loadLabel(kg: number, unit: LoadUnit): string {
+  return unit === 'kg' ? `${Math.round(kg * 2) / 2} kg` : `${Math.round(kg / KG_PER_LB)} lb`;
+}
+/** One step on the weight control: 1 kg or 2 lb. Below the first step it returns to "light". */
+export function stepLoad(load: number | null, by: 1 | -1, unit: LoadUnit): number | null {
+  const step = unit === 'kg' ? 1 : 2 * KG_PER_LB;
+  const next = (load ?? 0) + by * step;
+  return next < step * 0.75 ? null : Math.min(next, 200);
+}
+
+/* ---------------- the week ---------------- */
+
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+/** Days from the first workout, with a rest day between wherever the week allows. */
+const SPREAD: Record<Days, readonly number[]> = { 1: [0], 2: [0, 3], 3: [0, 2, 4], 4: [0, 2, 4, 6], 5: [0, 1, 3, 4, 6] };
+
+export type Upcoming = Readonly<{ offset: number; weekday: Weekday; label: string }>;
+/** The coming workouts, starting `first` days from today (0 today, 1 tomorrow). */
+export function upcoming(days: Days, today: Weekday, first: number): Upcoming[] {
+  return SPREAD[days].map((gap) => {
+    const offset = first + gap;
+    const weekday = ((today + offset) % 7) as Weekday;
+    return { offset, weekday, label: offset === 0 ? 'Today' : offset === 1 ? 'Tomorrow' : WEEKDAYS[weekday] };
+  });
+}
+
+/* ---------------- asked later ---------------- */
+
+export const LATER: readonly { ask: string; when: string }[] = [
+  { ask: 'Which weights you have', when: 'The first time you pick one up' },
+  { ask: 'If you’d like a reminder', when: 'After your first workout' },
+  { ask: 'How your coach should talk', when: 'When you first ask the coach something' },
+  { ask: 'Height and weight', when: 'Only if you turn on something that uses them' },
+  { ask: 'An account', when: 'When you want to keep this plan somewhere safe' },
+];

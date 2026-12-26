@@ -1,0 +1,236 @@
+// Each exercise as a loop of poses, matched to its setup and cues in ../model.
+import type { MoveArt } from '../model';
+import { bone, foot, type Cut } from './tokens';
+import { clip, type Clip, type Pose } from './rig';
+import { chair, COUNTER, counter, LOW_COUNTER, mat, MUG, SEAT, shadow, wall } from './props';
+
+export type Tool = 'dumbbell' | 'kettlebell' | 'band' | 'towel';
+/** What is in her hands. `hang` hangs from the near hand, `pair` is one in each, `front` is one held by both, `chest` one held close. */
+export type Load = Readonly<{ hold: 'hang' | 'pair' | 'front' | 'chest'; tool: 'dumbbell' | 'kettlebell' }>;
+export type Scene = Readonly<{
+  clip: Clip;
+  /** Left edge and width of the square in world units, and how much of it is below the floor. */
+  view: readonly [left: number, width: number, below: number];
+  props: readonly Cut[];
+  floor: readonly Cut[];
+  load?: Load;
+  tether?: 'band' | 'towel';
+  /** Middle of the mug's rim, when there is one. */
+  mug?: readonly [number, number];
+}>;
+
+const HAND_ON = COUNTER + 5, HAND_LOW = LOW_COUNTER + 5;
+const PALM_DOWN = -90, PALM_AWAY = 180;
+
+const STAND: Pose = {
+  hip: [2, 78.6], torso: 0, head: 0, armNear: [2, 12], armFar: [4, 14], legNear: [0, 0, 0], legFar: [3, 0, 0],
+};
+
+/* ---------------- legs ---------------- */
+
+const SAT: Pose = { ...STAND, hip: [-31, SEAT + 13.4], torso: 1, head: 0, armNear: [26, 68], armFar: [30, 72] };
+const sitStand = clip(5800, 0.29, SAT, [
+  [0.05, {}],
+  [0.16, { torso: 40, head: 16, armNear: [58, 74], armFar: [62, 78] }],
+  [0.21, { hip: [-25, 49], torso: 42, head: 16, armNear: [66, 78], armFar: [70, 82] }],
+  [0.3, { hip: [-10, 65], torso: 30, head: 10, armNear: [56, 72], armFar: [60, 76] }],
+  [0.4, { hip: [3, 78.6], torso: -2.5, head: -2, armNear: [2, 12], armFar: [4, 14] }],
+  [0.45, { hip: [2, 78.6], torso: 0, head: 0, armNear: [4, 14], armFar: [6, 16] }],
+  [0.51, {}],
+  [0.68, { hip: [-14, 65], torso: 31, head: 10, armNear: [54, 70], armFar: [58, 74] }],
+  [0.86, { hip: [-31, SEAT + 13.4], torso: 33, head: 12, armNear: [56, 72], armFar: [60, 76] }],
+], { trail: 0.015 });
+
+const squat = clip(4400, 0.44, { ...STAND, hip: [1, 78.6], armNear: [36, HAND_ON], armFar: [40, HAND_ON + 1] }, [
+  [0.06, {}],
+  [0.24, { hip: [-9, 70], torso: 16, head: 5 }],
+  [0.42, { hip: [-17, 60.5], torso: 26, head: 7 }],
+  [0.53, {}],
+  [0.7, { hip: [-6, 70], torso: 15, head: 4 }],
+  [0.84, { hip: [2, 78.6], torso: -2, head: -1.5 }],
+  [0.91, { hip: [1, 78.6], torso: 0, head: 0 }],
+], { arms: ['at', 'at'], hands: [PALM_DOWN, PALM_DOWN] });
+
+const CHEST: Pick<Pose, 'armNear' | 'armFar'> = { armNear: [21, 42], armFar: [23, 43] };
+const goblet = clip(4600, 0.46, { ...STAND, ...CHEST, legFar: [5, 0, 0] }, [
+  [0.05, {}],
+  [0.24, { hip: [-10, 64], torso: 18, head: 6 }],
+  [0.43, { hip: [-19, 45], torso: 29, head: 10 }],
+  [0.52, {}],
+  [0.68, { hip: [-10, 63], torso: 22, head: 6 }],
+  [0.82, { hip: [3, 78.6], torso: -2.5, head: -2 }],
+  [0.9, { hip: [2, 78.6], torso: 0, head: 0 }],
+], { arms: ['body', 'body'], hands: [null, null] });
+
+/* ---------------- hips ---------------- */
+
+const hinge = clip(4600, 0.46, { ...STAND, armNear: [5, 5], armFar: [7, 6] }, [
+  [0.06, {}],
+  [0.25, { hip: [-11, 76.6], torso: 32, head: 22 }],
+  [0.43, { hip: [-20, 73], torso: 66, head: 48 }],
+  [0.53, {}],
+  [0.7, { hip: [-9, 76.6], torso: 32, head: 20 }],
+  [0.83, { hip: [3, 78.6], torso: -2, head: -1 }],
+  [0.92, { hip: [2, 78.6], torso: 0, head: 0 }],
+], { arms: ['body', 'body'], hands: [-60, -60] });
+
+const deadlift = clip(5000, 0.46, { ...STAND, armNear: [10, 20], armFar: [12, 21] }, [
+  [0.06, {}],
+  [0.25, { hip: [-12, 75.6], torso: 32, head: 20, armNear: [8, 10], armFar: [10, 11] }],
+  [0.43, { hip: [-22, 71], torso: 62, head: 42, armNear: [8, 6], armFar: [9, 7] }],
+  [0.52, {}],
+  [0.69, { hip: [-9, 76], torso: 31, head: 18, armNear: [9, 10], armFar: [11, 11] }],
+  [0.83, { hip: [3, 78.6], torso: -2, head: -1, armNear: [10, 20], armFar: [12, 21] }],
+  [0.92, { hip: [2, 78.6], torso: 0, head: 0 }],
+], { trail: 0.006, hands: [0, 0] });
+
+const LIE: Pose = {
+  hip: [0, 16], torso: -90, head: -90, armNear: [50.2, 4.8], armFar: [49.6, 6.4], legNear: [74, 0, 0], legFar: [78, 0, 0],
+};
+const bridge = clip(4400, 0.42, LIE, [
+  [0.06, {}],
+  [0.36, { torso: -113 }],
+  [0.52, {}],
+  [0.88, { torso: -90 }],
+], { rootAtShoulder: true, arms: ['at', 'at'], hands: [PALM_DOWN, PALM_DOWN] });
+
+/* ---------------- push ---------------- */
+
+/** One long line from the ball of the foot to the shoulders, leaning by `lean` with the heels lifted by `rise`. */
+function line(lean: number, rise: number, sag = 0): Pick<Pose, 'hip' | 'torso' | 'legNear' | 'legFar'> {
+  const s = Math.sin((lean * Math.PI) / 180), c = Math.cos((lean * Math.PI) / 180);
+  const rs = Math.sin((rise * Math.PI) / 180), rc = Math.cos((rise * Math.PI) / 180);
+  const up = foot.ankle - foot.ballY, leg = bone.thigh + bone.shin - 0.05;
+  const x = foot.ballX - foot.ballX * rc + up * rs, y = foot.ballY + foot.ballX * rs + up * rc;
+  return { hip: [x + leg * s + sag, y + leg * c - sag], torso: lean, legNear: [0, 0, rise], legFar: [1.7, 0, rise] };
+}
+
+const counterPush = clip(4200, 0.47, { ...line(31, 20), head: 24, armNear: [104, HAND_LOW], armFar: [106, HAND_LOW + 1] }, [
+  [0.06, {}],
+  [0.43, { ...line(48, 36), head: 38 }],
+  [0.52, {}],
+  [0.84, { ...line(31, 20), head: 24 }],
+], { arms: ['at', 'at'], hands: [PALM_DOWN, PALM_DOWN] });
+
+const wallPush = clip(4200, 0.47, { ...line(9, 0), head: 6, armNear: [69, 113], armFar: [70, 118] }, [
+  [0.06, {}],
+  [0.43, { ...line(20, 6), head: 5 }],
+  [0.52, {}],
+  [0.84, { ...line(9, 0), head: 6 }],
+], { arms: ['at', 'at'], hands: [PALM_AWAY, PALM_AWAY] });
+
+const LIE_BENT = { legNear: [77, 0, 0], legFar: [81, 0, 0] } as const;
+const floorPress = clip(4400, 0.3, { ...LIE, ...LIE_BENT, armNear: [26, 33], armFar: [30, 35] }, [
+  [0.08, {}],
+  [0.3, { armNear: [3, 67], armFar: [8, 69] }],
+  [0.44, {}],
+  [0.84, { armNear: [26, 33], armFar: [30, 35] }],
+], { rootAtShoulder: true, arms: ['at', 'at'], hands: [180, 180] });
+
+/* ---------------- pull ---------------- */
+
+const row = clip(4000, 0.38, {
+  ...STAND, hip: [-22, 70.4], torso: 71, head: 53, armNear: [17.5, 34.6], armFar: [42, SEAT + 5], legNear: [-9, 0, 0], legFar: [8, 0, 0],
+}, [
+  [0.08, {}],
+  [0.34, { armNear: [-3, 64], torso: 69, head: 50 }],
+  [0.46, {}],
+  [0.86, { armNear: [17.5, 34.6], torso: 71, head: 53 }],
+], { arms: ['at', 'at'], hands: [0, PALM_DOWN] });
+
+const SAT_REACH: Pose = {
+  ...SAT, torso: 7, head: 2, armNear: [20, 73], armFar: [24, 75], legNear: [31, 0, -40], legFar: [35.4, 0, -40],
+};
+const bandPull = clip(4200, 0.42, SAT_REACH, [
+  [0.07, {}],
+  [0.36, { torso: -3, head: -3, armNear: [-19, 68], armFar: [-13, 70] }],
+  [0.5, {}],
+  [0.88, { torso: 7, head: 2, armNear: [20, 73], armFar: [24, 75] }],
+], { arms: ['at', 'at'], hands: [-90, -90] });
+const towelPull = clip(4600, 0.42, { ...SAT_REACH, legNear: [31, 14, -30], legFar: [2, 0, 0], armNear: [6, 74], armFar: [9, 76] }, [
+  [0.07, {}],
+  [0.36, { torso: -3, head: -3, armNear: [-17, 69], armFar: [-13, 71], legNear: [16, 20, -22] }],
+  [0.5, {}],
+  [0.88, { torso: 7, head: 2, armNear: [6, 74], armFar: [9, 76], legNear: [31, 14, -30] }],
+], { arms: ['at', 'at'], hands: [-90, -90] });
+
+/* ---------------- ankles, march, middle, carry ---------------- */
+
+/** Three seconds on the way down, as the cue asks. */
+const calfRaise = clip(6000, 0.29, { ...STAND, armNear: [36, HAND_ON], armFar: [40, HAND_ON + 1] }, [
+  [0.05, {}],
+  [0.21, { hip: [8.4, 86.4], legNear: [0, 0, 42], legFar: [3, 0, 42] }],
+  [0.38, {}],
+  [0.88, { hip: [2, 78.6], legNear: [0, 0, 0], legFar: [3, 0, 0] }],
+], { arms: ['at', 'at'], hands: [PALM_DOWN, PALM_DOWN] });
+
+const march = clip(5600, 0.24, { ...STAND, armNear: [0, 10], armFar: [33, HAND_ON] }, [
+  [0.05, { legNear: [0, 0, 24] }],
+  [0.17, { legNear: [31, 31, 8], armNear: [-10, 6] }],
+  [0.31, {}],
+  [0.44, { legNear: [0, 0, 0], armNear: [0, 10] }],
+  [0.5, {}],
+  [0.55, { legFar: [3, 0, 24] }],
+  [0.67, { legFar: [34, 31, 8], armNear: [14, 24] }],
+  [0.81, {}],
+  [0.94, { legFar: [3, 0, 0], armNear: [0, 10] }],
+], { arms: ['swing', 'at'], hands: [null, PALM_DOWN] });
+
+const seatedMarch = clip(5200, 0.24, { ...SAT, torso: 0, armNear: [-37, SEAT + 6], armFar: [-32, SEAT + 6.6] }, [
+  [0.05, {}],
+  [0.18, { legNear: [1, 19, 6], torso: -2 }],
+  [0.3, {}],
+  [0.44, { legNear: [0, 0, 0], torso: 0 }],
+  [0.55, {}],
+  [0.68, { legFar: [4, 19, 6], torso: -2 }],
+  [0.8, {}],
+  [0.94, { legFar: [3, 0, 0], torso: 0 }],
+], { arms: ['at', 'at'], hands: [0, 0] });
+
+const TABLE: Pick<Pose, 'armNear' | 'armFar' | 'legNear' | 'legFar'> = {
+  armNear: [178, 178], armFar: [174, 174], legNear: [178, 92, 0], legFar: [174, 90, 0],
+};
+const deadBug = clip(7600, 0.32, { ...LIE, ...TABLE }, [
+  [0.06, {}],
+  [0.27, { armFar: [246, 250], legNear: [104, 98, 6] }],
+  [0.36, {}],
+  [0.5, TABLE],
+  [0.56, {}],
+  [0.77, { armNear: [246, 250], legFar: [104, 98, 6] }],
+  [0.86, {}],
+], { rootAtShoulder: true, legs: ['swing', 'swing'], trail: 0.008 });
+
+const plank = clip(7600, 0.5, { ...line(30, 26), head: 22, armNear: [90, HAND_LOW + 0.6], armFar: [94, HAND_LOW + 1.4] }, [
+  [0.5, { ...line(30.7, 26.6), head: 24 }],
+], { arms: ['at', 'at'], hands: [PALM_DOWN, PALM_DOWN], breaths: 2, depth: 2 });
+
+const carry = clip(3400, 0.02, { ...STAND, hip: [1, 75.6], torso: 1, armNear: [0, 3], armFar: [-20, -4] }, [
+  [0.31, { hip: [1, 77.4], armFar: [0, 14] }],
+  [0.5, { hip: [1, 75.6], armFar: [18, 34] }],
+  [0.81, { hip: [1, 77.4], armFar: [0, 14] }],
+], { walk: 68, trail: 0.03, hands: [0, null] });
+
+/* ---------------- scenes ---------------- */
+
+const standing = (left: number, width = 192): Scene['view'] => [left, width, 8];
+
+export const SCENES: Record<MoveArt | 'towel-pull', Scene> = {
+  'sit-stand': { clip: sitStand, view: standing(-96), props: chair(-52, -15), floor: shadow(-62, 92) },
+  squat: { clip: squat, view: standing(-76), props: counter(28, 70, 74), floor: shadow(-32, 128), mug: [74, COUNTER + MUG] },
+  'goblet-squat': { clip: goblet, view: standing(-88), props: [], floor: shadow(-38, 84), load: { hold: 'chest', tool: 'dumbbell' } },
+  hinge: { clip: hinge, view: standing(-78), props: [], floor: shadow(-34, 78) },
+  deadlift: { clip: deadlift, view: standing(-76), props: [], floor: shadow(-34, 80), load: { hold: 'front', tool: 'kettlebell' } },
+  bridge: { clip: bridge, view: [-61, 168, 48], props: [], floor: mat(-58, 162) },
+  'counter-push': { clip: counterPush, view: [-22, 178, 8], props: counter(95, 52, 134, LOW_COUNTER), floor: shadow(-14, 158), mug: [134, LOW_COUNTER + MUG] },
+  'wall-push': { clip: wallPush, view: standing(-66), props: wall(75, 172), floor: shadow(-14, 112) },
+  'floor-press': { clip: floorPress, view: [-61, 170, 40], props: [], floor: mat(-58, 164), load: { hold: 'pair', tool: 'dumbbell' } },
+  row: { clip: row, view: [-53, 146, 8], props: chair(76, 34), floor: shadow(-44, 124), load: { hold: 'hang', tool: 'dumbbell' } },
+  'seated-pull': { clip: bandPull, view: [-76, 158, 8], props: chair(-52, -15), floor: shadow(-60, 118), tether: 'band' },
+  'towel-pull': { clip: towelPull, view: [-76, 158, 8], props: chair(-52, -15), floor: shadow(-60, 118), tether: 'towel' },
+  'calf-raise': { clip: calfRaise, view: standing(-62, 198), props: counter(28, 74, 78), floor: shadow(-16, 116), mug: [78, COUNTER + MUG] },
+  march: { clip: march, view: standing(-74), props: counter(-14, 104, 72), floor: shadow(-18, 112), mug: [72, COUNTER + MUG] },
+  'seated-march': { clip: seatedMarch, view: [-92, 158, 8], props: chair(-64, -20), floor: shadow(-72, 100) },
+  'dead-bug': { clip: deadBug, view: [-62, 198, 60], props: [], floor: mat(-58, 190) },
+  'counter-plank': { clip: plank, view: [-24, 180, 8], props: counter(58, 78, 118, LOW_COUNTER), floor: shadow(-14, 150), mug: [118, LOW_COUNTER + MUG] },
+  carry: { clip: carry, view: standing(-92), props: [], floor: [], load: { hold: 'hang', tool: 'kettlebell' } },
+};

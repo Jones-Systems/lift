@@ -58,6 +58,17 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
     ],
     tryThis: ['Equipment: choose “Just my body” and watch the peek.', 'Time: 20 minutes trims two movements.', 'Step 10: tap three reps.'],
   },
+  'onboarding-minute': {
+    title: 'Onboarding: Ready in a minute',
+    intent: 'The fastest good start. A sentence about you is already filled in with sensible guesses; you fix what is wrong with one thumb while a kettle warms.',
+    changed: [
+      'The first question is on the first screen, so the first tap is already an answer.',
+      'Dashed words are guesses, solid words are yours. The same sentence returns on the plan and every word changes in place.',
+      'The paper tag shows the first workout so far; the kettle heats with each answer.',
+      'Reminders, body measurements, coach style and an account wait until they matter.',
+    ],
+    tryThis: ['Tap a goal, then “Looks right” twice: a plan in four taps.', 'On the plan, tap “a sturdy chair” and add dumbbells.', 'Go easy on knees, then answer “Not sure”.'],
+  },
   'workout-controls': {
     title: 'Workout controls',
     intent: 'The shared precision controls, live, in the skin of the selected direction.',

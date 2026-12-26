@@ -1,0 +1,33 @@
+{
+  "code": "ON9",
+  "new": true,
+  "title": "Onboarding: Ready in a minute",
+  "state": "draft",
+  "summary": "A sentence about you is already filled in with sensible guesses; you fix what is wrong with one thumb while a kettle warms, and get an honest first plan before it boils.",
+  "changes": [
+    "The first question is on the welcome picture, so your very first tap is already an answer.",
+    "Every answer sits by your thumb, rises into the sentence above, warms the kettle and updates a small tag showing your first workout.",
+    "Dashed words are our guesses and solid words are yours, and the same sentence returns on the plan so you can change any of it in place.",
+    "Each move opens to show how to do it, every set, the reason for it and other moves you could swap in.",
+    "Sore spots are asked about kindly, can be skipped, and anything new or getting worse is left out of the plan until you have been seen.",
+    "Workout one is named and listed before you start it, and an account, reminders and measurements wait until they matter."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "Welcome and first question", "path": "?gallery=1&page=onboarding-minute&chrome=0" },
+    { "title": "Experience and time", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=time" },
+    { "title": "Place, equipment and care", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=place" },
+    { "title": "Safety check", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=check" },
+    { "title": "Your first plan", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=plan" },
+    { "title": "Changing the plan in place", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=plan-change" },
+    { "title": "One move, opened", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=plan-move" },
+    { "title": "Before workout one", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=start" },
+    { "title": "The first move", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=first-move" },
+    { "title": "Saved for later", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=saved" },
+    { "title": "Easier to see: welcome", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=hello-easy" },
+    { "title": "Easier to see: plan", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=plan-easy" }
+  ]
+}
