@@ -104,7 +104,7 @@ function Ask({ onFocus }: { onFocus: () => void }) {
     <View style={pause.field}>
       <TextInput value={text} onChangeText={setText_} onSubmitEditing={send} onFocus={onFocus} returnKeyType="send" maxLength={MESSAGE_LIMIT} placeholder={large ? 'Tell the coach' : 'Tell the coach anything'} placeholderTextColor={pauseColors.placeholder}
         selectionColor={pauseColors.cursor} accessibilityLabel="Message to the coach" testID="t2-ask-box" style={[pause.input, { fontFamily: font.regular, fontSize: type.body.fontSize * Math.min(textScale, 1.6) }]} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !ready }} disabled={!ready} testID="t2-ask-send" onPress={send} style={[pause.send, ready && pause.sendOn]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Send" aria-disabled={!ready} disabled={!ready} testID="t2-ask-send" onPress={send} style={[pause.send, ready && pause.sendOn]}>
         <Icon name="send" size={20} color={ready ? c.night : c.soft} />
       </Pressable>
     </View>

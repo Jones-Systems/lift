@@ -17,7 +17,7 @@ export const finish = StyleSheet.create({
   spark: { position: 'absolute', height: 7, borderRadius: 6 },
   numbers: { alignItems: 'center', marginTop: -10 },
   big: { flexDirection: 'row', alignItems: 'baseline', gap: sp.s, flexWrap: 'wrap', justifyContent: 'center' },
-  facts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: sp.xl },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: sp.xl, paddingHorizontal: sp.gutter },
   fact: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
   shares: { flexDirection: 'row', gap: 6, paddingHorizontal: sp.gutter, alignSelf: 'stretch', paddingTop: sp.m },
   share: { gap: 6 },

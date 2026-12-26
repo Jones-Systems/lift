@@ -193,6 +193,9 @@ function editItems(s: State, change: (items: PlanItem[]) => PlanItem[] | null, n
   return { ...s, before: s.workout, workout: { ...s.workout, items }, notice: note(s, notice, true) };
 }
 const note = (s: State, text: string, undo: boolean): Notice => ({ id: (s.notice?.id ?? 0) + 1, text, undo });
+/** A movement with a set already written down stays, so the coach offers lighter weights instead of a swap it cannot make. */
+const fitting = (s: State, reply: CoachReply): CoachReply => (reply.offer?.id === 'swap' && s.session && !untouched(s, s.session.at.item)
+  ? { text: 'Let’s change it, then. We can go lighter from here. If a pain is sharp or new, skip it today and check with someone you trust.', offer: { id: 'lighter', label: 'Make it lighter from here' } } : reply);
 const untouched = (s: State, item: number) => !s.session || !s.session.items[item].sets.some((_, set) => isLogged(s.session as Session, { item, set }));
 
 const KEEP_SHORT: readonly number[] = [3, 2, 2];
@@ -295,7 +298,7 @@ export function reducer(s: State, a: Action): State {
     }
     case 'answer': {
       if (!s.asking) return s;
-      const reply: CoachReply = replyFor(s.asking);
+      const reply = fitting(s, replyFor(s.asking));
       return { ...s, asking: null, chat: [...s.chat, { id: s.chat.length, who: 'coach', text: reply.text, offer: reply.offer }] };
     }
     case 'offer': {

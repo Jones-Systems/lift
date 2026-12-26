@@ -37,7 +37,7 @@ export const plan = StyleSheet.create({
   stageFlow: { alignItems: 'center' },
   stageFigure: { alignItems: 'center', justifyContent: 'center' },
   stageDisc: { position: 'absolute', backgroundColor: c.lift, borderRadius: 200 },
-  steps: { overflow: 'hidden', flex: 1, gap: 10, paddingRight: sp.l },
+  steps: { overflow: 'hidden', flex: 1, gap: 10, paddingRight: sp.l, paddingLeft: 16, marginLeft: -16 },
   figureIn: { marginLeft: 26 },
   stepsFlow: { overflow: 'hidden', gap: 10, paddingHorizontal: sp.gutter, paddingTop: sp.s, alignSelf: 'stretch' },
   step: { flexDirection: 'row', gap: 10 },

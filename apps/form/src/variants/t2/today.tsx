@@ -245,7 +245,7 @@ function LiveWords({ session }: { session: Session }) {
     <>
       {large && !resting ? null : <Txt kind="smallStrong" tone={resting ? c.aqua : c.lime} center={!large}>{resting ? `Resting, ${restLeft(session, now)} seconds left. Next:` : session.title}</Txt>}
       <Txt kind={name.length > 21 ? 'heading' : 'title'} center={!large} accessibilityRole="header">{name}</Txt>
-      <Txt kind="strong" center={!large}>Set {session.at.set + 1} of {it.sets.length}<Txt tone={c.soft}>{`  ${setText(it.move, session.draft)}`}</Txt></Txt>
+      <Txt kind="strong" center={!large}>Set {session.at.set + 1} of {it.sets.length}<Txt tone={c.soft}>{`  ${setText(it.move, session.draft).replace(/ /g, '\u00a0').replace(',\u00a0', ', ')}`}</Txt></Txt>
     </>
   );
 }

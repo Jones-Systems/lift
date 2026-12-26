@@ -137,6 +137,19 @@ describe('words', () => {
     for (const { workout } of UPCOMING) expect(positions(workout.items).length).toBeGreaterThan(0);
   });
 
+  test('the coach hears a sore knee inside other words', () => {
+    expect(replyFor('My knee still hurts').offer?.id).toBe('swap');
+    expect(replyFor('Every time I sit down it hurts').offer?.id).toBe('swap');
+    expect(replyFor('I only have 20 minutes').offer?.id).toBe('shorten');
+    expect(replyFor('I feel ill').offer?.id).toBe('breather');
+  });
+
+  test('the coach never offers a swap the workout cannot make', () => {
+    const asked = (s: State) => run(s, { type: 'ask', text: 'My knee is sore' }, { type: 'answer' }).chat.at(-1)?.offer?.id;
+    expect(asked(started())).toBe('swap');
+    expect(asked(run(started(), { type: 'log', now: T }))).toBe('lighter');
+  });
+
   test('the coach answers worrying words with care first', () => {
     expect(replyFor('My chest feels tight').text).toMatch(/get medical help now/);
     expect(replyFor('I’m not feeling well').offer?.id).toBe('breather');

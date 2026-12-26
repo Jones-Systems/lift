@@ -103,7 +103,7 @@ export function Beads({ plan, items, current, isDone, short, weightOf, onPick, l
           </>
         );
         if (!onPick) return <View key={key} aria-hidden pointerEvents="none" style={place}>{art}</View>;
-        return <Pressable key={key} testID={`t2-mark-${item + 1}`} accessibilityRole="button" accessibilityLabel={label(item)} accessibilityState={{ selected: now }} onPress={() => onPick(item)} style={place}>{art}</Pressable>;
+        return <Pressable key={key} testID={`t2-mark-${item + 1}`} accessibilityRole="button" accessibilityLabel={label(item)} aria-selected={now} onPress={() => onPick(item)} style={place}>{art}</Pressable>;
       })}
     </>
   );

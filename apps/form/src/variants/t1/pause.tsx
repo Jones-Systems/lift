@@ -70,7 +70,7 @@ export function Paused({ session }: { session: Session }) {
           <View style={[s.box, focused && s.boxOn]} onLayout={(event) => { boxY.current = event.nativeEvent.layout.y; }}>
             <TextInput testID="t1-pause-text" accessibilityLabel="Write to the coach" placeholder={reply ? 'Say a little more' : 'Or say it your way'} placeholderTextColor={c.soft} value={said} onChangeText={setSaid} maxLength={MESSAGE_LIMIT} multiline={large} submitBehavior="submit" returnKeyType="send"
               onSubmitEditing={() => ask(said)} onFocus={() => { setFocused(true); scroller.current?.scrollTo({ y: Math.max(0, boxY.current - 40), animated: true }); }} onBlur={() => setFocused(false)} style={[s.input, { fontFamily: font.body, fontSize: type.body.fontSize * textScale, color: c.ink }]} />
-            <Pressable accessibilityRole="button" accessibilityLabel="Send to the coach" accessibilityState={{ disabled: !said.trim() }} disabled={!said.trim() || !!state.asking} testID="t1-pause-send" onPress={() => ask(said)} style={[s.send, !said.trim() && s.sendOff]}><Icon name="send" size={22} color={said.trim() ? c.onGreen : c.greenDeep} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Send to the coach" aria-disabled={!said.trim()} disabled={!said.trim() || !!state.asking} testID="t1-pause-send" onPress={() => ask(said)} style={[s.send, !said.trim() && s.sendOff]}><Icon name="send" size={22} color={said.trim() ? c.onGreen : c.greenDeep} /></Pressable>
           </View>
         </View>
 

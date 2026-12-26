@@ -37,6 +37,7 @@ function Contents() {
   const { state, act, reduceMotion } = useApp();
   const { short, large } = useDevice();
   const { workout } = state;
+  const again = state.history.some((e) => e.ago === 0 && e.kind === 'workout');
   const minutes = minutesFor(workout.items);
   const roomy = !short && workout.items.length <= 5;
   const row = roomy ? wk.row1Tall : short ? wk.row1Short : wk.row1;
@@ -47,7 +48,7 @@ function Contents() {
       <RevealScroll reduceMotion={reduceMotion} style={s.fill} testID="t1-workout-contents">
         <View style={[s.previewHead, short && s.previewShort]}>
           <SetLine><Txt kind={short ? 'title' : 'cover'} accessibilityRole="header">{workout.title}</Txt></SetLine>
-          <SetLine order={1}><Txt kind="aside" tone={c.soft}>{`About ${minutes} minutes. ${workout.note}`}</Txt></SetLine>
+          <SetLine order={1}><Txt kind="aside" tone={c.soft}>{again ? `Already done today, and well done. It takes about ${minutes} minutes if you’d like it again.` : `About ${minutes} minutes. ${workout.note}`}</Txt></SetLine>
         </View>
         <View style={s.list}>
           {workout.items.length > 1 && !large ? <Trail count={workout.items.length} row={row} /> : null}
@@ -311,7 +312,7 @@ function Nudger({ icon, label, onNudge, disabled, testID }: { icon: 'plus' | 'mi
   useEffect(() => stop, []);
   useEffect(() => { if (disabled) stop(); }, [disabled]);
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onNudge} delayLongPress={wk.holdFirst}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} aria-disabled={!!disabled} disabled={disabled} onPress={onNudge} delayLongPress={wk.holdFirst}
       onLongPress={() => { stop(); timer.current = setInterval(() => latest.current(), wk.holdEvery); }} onPressOut={stop} style={({ pressed }) => [stepper.btn, pressed && stepper.down, disabled && stepper.off]}>
       <Icon name={icon} size={24} color={c.greenDeep} />
     </Pressable>
@@ -330,7 +331,7 @@ function Dial({ field, move, value, onDone }: { field: Field; move: MoveId; valu
   return (
     <ScrollView ref={ribbon} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={[s.dial, short && { height: wk.rowShort }]} contentContainerStyle={s.dialInner} testID={`t1-dial-${field}`}>
       {values.map((v) => (
-        <Pressable key={v} testID={`t1-dial-${field}-${v}`} accessibilityRole="button" accessibilityState={{ selected: v === value }} accessibilityLabel={field === 'kg' ? (v ? `${v} kilograms` : 'Bodyweight') : `${v}`}
+        <Pressable key={v} testID={`t1-dial-${field}-${v}`} accessibilityRole="button" aria-selected={v === value} accessibilityLabel={field === 'kg' ? (v ? `${v} kilograms` : 'Bodyweight') : `${v}`}
           onLayout={v === value ? ({ nativeEvent: { layout } }) => ribbon.current?.scrollTo({ x: Math.max(0, layout.x + layout.width / 2 - width / 2), animated: false }) : undefined}
           onPress={() => { act({ type: 'set-draft', draft: { [field]: v } }); onDone(); }} style={[s.dialCell, v === value && s.dialOn]}>
           <Txt kind={v === 0 ? 'lead' : 'title'} tone={v === value ? c.ink : c.soft}>{v === 0 ? 'bodyweight' : v}</Txt>

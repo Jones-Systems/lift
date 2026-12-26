@@ -52,8 +52,10 @@ const NOTICE_MS = 5000;
 /** A short note about what just changed, with a way back. It leaves by itself and never covers a control for long. */
 export function Notice() {
   const { state, act, reduceMotion } = useApp();
-  const { bottom } = useDevice();
+  const { bottom, top } = useDevice();
   const { notice } = state;
+  // While paused the help sits low on the page, so the note comes from above instead.
+  const paused = state.screen === 'workout' && !!state.session?.pausedAt;
   const inTraining = state.screen === 'workout' && state.session !== null;
   const y = useSharedValue(1);
   useEffect(() => {
@@ -63,10 +65,10 @@ export function Notice() {
     const timer = setTimeout(() => act({ type: 'dismiss-notice' }), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice, reduceMotion, act, y]);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value * 90 }] }));
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value * (paused ? -120 : 90) }] }));
   if (!notice || state.finished) return null;
   return (
-    <Reanimated.View accessibilityLiveRegion="polite" style={[shell.notice, inTraining ? shell.noticeLow : { bottom: bottom + shell.noticeAbove.bottom }, style]}>
+    <Reanimated.View accessibilityLiveRegion="polite" style={[shell.notice, paused ? { top: top + shell.noticeHigh.top } : inTraining ? shell.noticeLow : { bottom: bottom + shell.noticeAbove.bottom }, style]}>
       <Txt kind="body" tone={c.page} style={shell.noticeText}>{notice.text}</Txt>
       {notice.undo ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Undo" onPress={() => act({ type: 'undo-edit' })} style={shell.noticeAction}><Txt kind="strong" tone={c.butter}>Undo</Txt></Pressable>

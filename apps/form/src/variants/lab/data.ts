@@ -164,9 +164,9 @@ export const PAUSE_OPENERS: readonly { id: string; label: string }[] = [
 
 const REPLIES: readonly { match: RegExp; reply: CoachReply }[] = [
   { match: /chest|dizz|faint|breath/i, reply: { text: 'Please stop and sit down. If you have chest pain, feel faint or can’t catch your breath, get medical help now. The workout can wait.', offer: { id: 'stop', label: 'Stop and save what I did' } } },
-  { match: /20 min|short|time|busy|quick/i, reply: { text: 'Twenty minutes is plenty. We’d keep the squat, the floor press and the row, and save the rest for another day.', offer: { id: 'shorten', label: 'Use the 20-minute version' } } },
-  { match: /unwell|not feeling|sick|ill\b/i, reply: { text: 'Thank you for saying so. Resting is a good choice, and what you’ve done still counts. We can stop here, or take a two-minute breather first.', offer: { id: 'breather', label: 'Take a two-minute breather' } } },
+  { match: /unwell|not feeling|\bsick\b|\bill\b/i, reply: { text: 'Thank you for saying so. Resting is a good choice, and what you’ve done still counts. We can stop here, or take a two-minute breather first.', offer: { id: 'breather', label: 'Take a two-minute breather' } } },
   { match: /knee|sore|hurt|ache|pain|not working|isn.t working|wrong/i, reply: { text: 'Let’s change it, then. We can swap to something gentler. If a pain is sharp or new, skip it today and check with someone you trust.', offer: { id: 'swap', label: 'Swap for something gentler' } } },
+  { match: /20 min|\bshort|\btime\b|busy|quick/i, reply: { text: 'Twenty minutes is plenty. We’d keep the squat, the floor press and the row, and save the rest for another day.', offer: { id: 'shorten', label: 'Use the 20-minute version' } } },
   { match: /tired|slept|sleep|heavy|hard|lighter/i, reply: { text: 'Then today is an easy day. Lighter weights still build strength, and you can always add more next time.', offer: { id: 'lighter', label: 'Make today lighter' } } },
   { match: /why|these|explain/i, reply: { text: 'You get one push, one pull and some leg work, so your whole body has a turn. The calf raise at the end helps your balance.' } },
 ];

@@ -49,9 +49,9 @@ export function Finish({ entry }: { entry: Entry }) {
             <SetLine order={1}><Txt kind={short ? 'title' : 'cover'} accessibilityRole="header">{`${capital(inWords(entry.sets))} ${entry.sets === 1 ? 'set' : 'sets'},`}</Txt></SetLine>
             <SetLine order={3}><Txt kind={short ? 'title' : 'cover'}>{ask}</Txt></SetLine>
           </View>
-          <View style={s.sums} accessible accessibilityLabel={`${entry.kg ? `${whole(entry.kg)} kilograms lifted, ` : ''}${entry.minutes} minutes, ${entry.sets} sets`}>
+          <View style={s.sums} accessible accessibilityLabel={`${entry.kg ? `${whole(entry.kg)} kilograms lifted, ` : ''}${entry.minutes} minutes, ${entry.sets} ${entry.sets === 1 ? 'set' : 'sets'}`}>
             {entry.kg ? <Sum to={entry.kg} unit="kg lifted" size={big} /> : null}
-            <Sum to={entry.minutes} unit="minutes" size={entry.kg ? big * 0.72 : big} />
+            <Sum to={entry.minutes} unit={entry.minutes === 1 ? 'minute' : 'minutes'} size={entry.kg ? big * 0.72 : big} />
           </View>
           <SetLine order={5}><Txt kind="aside" tone={c.soft}>{goodWord(entry, state.history)}</Txt></SetLine>
         </View>

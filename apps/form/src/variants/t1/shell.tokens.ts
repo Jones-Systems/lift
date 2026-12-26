@@ -12,4 +12,5 @@ export const shell = StyleSheet.create({
   noticeAction: { minHeight: 48, minWidth: 64, borderRadius: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
   noticeAbove: { bottom: 74 },
   noticeLow: { bottom: 104 },
+  noticeHigh: { top: 4 },
 });

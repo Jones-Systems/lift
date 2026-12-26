@@ -210,7 +210,7 @@ export function SprigBar({ session, onPick }: { session: Session; onPick: (item:
         {items.map((it, i) => {
           const got = it.sets.filter(Boolean).length;
           return (
-            <Pressable key={it.key} testID={`t1-sprig-${i}`} accessibilityRole="button" accessibilityState={{ selected: i === at.item }} onPress={() => onPick(i)}
+            <Pressable key={it.key} testID={`t1-sprig-${i}`} accessibilityRole="button" aria-selected={i === at.item} onPress={() => onPick(i)}
               accessibilityLabel={`${movement(session.items[i].move).name}, ${got} of ${it.sets.length} sets logged`} style={({ pressed }) => [s.touch, { left: cells[i].left, width: cells[i].width }, pressed && s.pressed]} />
           );
         })}
@@ -253,20 +253,31 @@ export function SprigArch({ items, width, height, big, delay = 0 }: { items: rea
   const leafSize = Math.min(big * 0.62, 34);
   let start = 0.03;
   let n = -1;
+  const sets = items.reduce((k, it) => k + it.sets.length, 0);
+  // One or two flowers stand in the middle of their stretch, and a short workout still gets a leafy arch: the spare leaves
+  // are smaller and paler than the ones you grew.
+  const few = items.length < 3;
+  const spare = Math.max(0, 12 - sets - items.length);
   return (
     <View {...hidden} style={{ width, height }}>
       <Stem points={points} width={width} height={height} upTo={1} from={0} duration={motion.grow * 1.35} quiet={false} weight={3.4} />
+      {Array.from({ length: spare }, (_, i) => {
+        const t = 0.06 + (i / Math.max(1, spare - 1)) * 0.9;
+        const q = along(t);
+        return <SetLeaf key={i} x={q.x} y={q.y} turn={q.angle + 90 + (i % 2 ? 46 : -46)} size={leafSize * 0.66} bud={0} tone={bloom.stemQuiet} open from={0} delay={delay + t * motion.grow * 1.1 + 120} />;
+      })}
       {items.map((it, i) => {
         const span = (weight(it) / whole) * 0.95;
         const begin = start;
         start += span;
-        const flower = along(begin + span * 0.86);
-        const share = begin + span * 0.86;
+        const share = begin + span * (few ? 0.5 : 0.86);
+        const flower = along(share);
         return (
           <View key={it.key} style={s.free}>
             {it.sets.map((_, j) => {
               n += 1;
-              const t = begin + span * 0.66 * ((j + 0.6) / it.sets.length);
+              const step = (j + 0.6) / it.sets.length;
+              const t = begin + span * (few ? (step < 0.5 ? step * 0.7 : 0.34 + step * 0.6) : 0.66 * step);
               const q = along(t);
               return <SetLeaf key={j} x={q.x} y={q.y} turn={q.angle + 90 + (n % 2 ? 52 : -52)} size={leafSize} bud={0} tone={leafTone(n)} open from={0} delay={delay + t * motion.grow * 1.1 + 120} />;
             })}
