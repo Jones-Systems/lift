@@ -1,0 +1,21 @@
+{
+  "code": "S3",
+  "title": "Guided: Start Where You Are",
+  "state": "draft",
+  "summary": "Pick the kind of day you are having and the whole landscape reshapes into the session that fits it.",
+  "changes": [
+    "The three starting points are now in the first view, instead of below the fold.",
+    "Each part of a session is a hill, as wide and tall as its minutes, so you can see what a choice changes.",
+    "The full stop in the headline is a ball that hops down and rolls through the day you pick.",
+    "You can walk through the session and tap a stone for each set, and it answers with a hop and a growing hill.",
+    "The rest of the page follows one winding trail that draws itself as you scroll.",
+    "The numbered switcher to the other designs is gone from the header."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/S3 (output folder: apps/form-website/build/S3)",
+  "screens": [
+    {
+      "title": "Home",
+      "path": "/variations/guided/"
+    }
+  ]
+}
