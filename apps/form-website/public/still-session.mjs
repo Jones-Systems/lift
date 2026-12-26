@@ -59,8 +59,8 @@ export const headline = session => session.mode === 'calm' ? 'pull' : {20: 'carr
 
 export const pearl = (part, index, open) => `<li class="st-s-pearl" data-place="${part.place}" data-part="${part.id}"${part.away ? ' data-away' : ''} style="${Object.entries(spot(part, index)).map(([key, value]) => `${key}:${value}`).join(';')}"><button type="button" aria-pressed="${part.place === open}"><span class="st-s-ball" aria-hidden="true"><i></i></span><span class="st-s-min">${time(part)}</span> <span class="st-s-name">${words(part.name)}</span> <span class="st-sr">${esc(part.about)}</span></button></li>`;
 
-/** The same part as a line on the app's screen, with its sets. */
-export const row = (part, index, open) => `<li data-place="${part.place}" data-part="${part.id}"${part.away ? ' data-away' : ''}${part.place === open ? ' data-open' : ''} style="--s:${part.size};--i:${index}"><i aria-hidden="true"></i><strong>${esc(part.name)}</strong> <span>${index ? '' : 'First up. '}${esc(part.detail)}</span>${part.away ? '' : ` <small>${part.minutes} min</small>`}</li>`;
+/** The same part as a line on the app's screen. A short count of sets can share the line with the name. */
+export const row = (part, index, open) => `<li data-place="${part.place}" data-part="${part.id}"${part.away ? ' data-away' : ''}${part.place === open ? ' data-open' : ''}${part.away || /^\d/.test(part.detail) ? ' data-sets' : ''} style="--s:${part.size};--i:${index}"><i aria-hidden="true"></i><strong>${esc(part.name)}</strong> <span>${index ? '' : 'First up. '}${esc(part.detail)}</span>${part.away ? '' : ` <small>${part.minutes} min</small>`}</li>`;
 
 /** The written reasons for a session, the one that says most first. */
 const reasons = ({mode, equipment, why}) => mode === 'strength' && equipment !== BASE.equipment ? [...why].reverse() : why;
@@ -165,8 +165,8 @@ export function start() {
       if (reduced()) return;
       // A part that leaves for Friday, or comes back, passes its neighbour: its words wait until it is clear.
       if (away.has(part.place) && away.get(part.place) !== part.away) for (const label of node.querySelectorAll('.st-s-min,.st-s-name')) label.animate([{opacity: 0}, {opacity: 0, offset: .55}, {opacity: 1}], 850);
-      if (melting) stir(node, [{transform: 'scale(1.1,.84)', offset: .3}, {transform: 'scale(.95,1.06)', offset: .62}], {duration: 1300, delay: index * 45});
-      else if (turning && renamed) stir(node, [{transform: 'translateY(-9%) rotateY(88deg)', offset: .42}, {transform: 'translateY(-4%) rotateY(-14deg) scale(1.05)', offset: .74}], {duration: 860, delay: index * 60});
+      if (melting) stir(node, [{transform: 'scale(1.05,.91)', offset: .36}], {duration: 1200, delay: index * 45});
+      else if (turning && renamed) stir(node, [{transform: 'rotateY(88deg)', offset: .42}], {duration: 900, delay: index * 60});
     });
     for (const [place, node] of nodes) if (!parts.some(part => part.place === place)) melt(node, place);
     if (!parts.some(part => part.place === chosen)) chosen = null;

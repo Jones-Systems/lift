@@ -22,7 +22,7 @@ const app = `<div class="k-phone"><div class="k-phone-screen">
             <div class="st-s-app-head"><p><span data-view="day">${session.day}</span>, today</p><p class="k-total"><strong data-view="total">${session.minutes}</strong> min</p><p class="st-s-app-title" data-view="title">${session.title}</p><div class="k-bar" data-view="bar" aria-hidden="true">${views.bar(session)}</div></div>
             <div class="st-s-note"><ol data-transcript-log role="log" aria-live="polite" aria-label="Notes from Form"><li class="bubble bubble-coach"><span class="bubble-who">Form</span><p>Today is full-body strength, about 35 minutes with dumbbells.</p></li></ol><div data-view="replies" role="group" aria-label="About this change">${views.replies(quickReplies(BASE))}</div></div>
             <ol class="st-s-list" aria-label="Movements and sets">${parts.map((part, index) => row(part, index, open)).join('')}</ol>
-          </div><p class="k-phone-note">A written example. No AI, microphone or account is connected, and nothing you tap is saved.</p></div>`;
+          </div><p class="k-phone-note">A written, fictional example, not exercise instruction or a personal plan. No AI, microphone or account is connected, and nothing you tap is saved.</p></div>`;
 
 /** Today's session: pick how you are, and the pearls, the app and the reasons change in place. Renders inside the session scope. */
 export const conversation = () => `<section class="st-s" id="today" aria-labelledby="st-s-title">
@@ -47,7 +47,6 @@ export const conversation = () => `<section class="st-s" id="today" aria-labelle
         <div class="st-s-reasons">
           <div class="st-s-reasons-foot">${kit.status('Today’s example is 35 minutes of strength. Tap a pearl to see what is in it.')}${kit.undo({label: 'Undo'})}</div>
           ${kit.ledger({level: 3})}
-          <p class="st-fine">A fictional example. Nothing is recorded. Not exercise instruction or a personal plan.</p>
           <a class="st-link" href="#demo">Log a set in the working example</a>
         </div>
       </div>
