@@ -9,13 +9,14 @@ export type Channel = number | [number, number] | [number, number][];
  * high-bar shelf, `chest` is a point on the front of the trunk ([metres up from T12/L1, metres off the skin]).
  */
 export type Anchor = 'hang' | 'lockout' | 'back' | { chest: [number, number] };
-/** `trail` is how many metres a bent elbow stays behind the hands, as in a pull. */
+/** `trail` is how many metres a bent elbow stays behind the hands, as in a pull.
+ * `space` gives the thighs extra room in metres, forward for a hanging bar or outward for each dumbbell. */
 export type Hands =
-  | { mode: 'bar'; grip: number; trail?: Channel; underhand?: boolean; /** The plates stand on something as the rep starts and ends: metres it is above the floor, 0 for the floor itself. */ stands?: number; from: Anchor; to: Anchor; /** Metres the bar swings forward mid-path. */ bow?: number; /** Share of the lift before the bar starts to drift back. */ late?: number }
+  | { mode: 'bar'; grip: number; space?: number; trail?: Channel; underhand?: boolean; /** The plates stand on something as the rep starts and ends: metres it is above the floor, 0 for the floor itself. */ stands?: number; from: Anchor; to: Anchor; /** Metres the bar swings forward mid-path. */ bow?: number; /** Share of the lift before the bar starts to drift back. */ late?: number }
   | { mode: 'floor'; grip: number; trail?: Channel }
   | { mode: 'fixedBar'; grip: number; trail?: Channel; underhand?: boolean }
   | { mode: 'free'; elevation: Channel; plane: Channel; rotation?: Channel; bend: Channel; pronation: Channel }
-  | { mode: 'sides' };
+  | { mode: 'sides'; space?: number };
 export type Root =
   /**
    * On the feet. Height comes from the knee channel. `over` names what stays above the middle of the foot, or above the
@@ -110,6 +111,10 @@ export function parseExercise(raw: unknown): Parsed {
     const h = e.hands;
     pick(h.mode, ['bar', 'floor', 'fixedBar', 'free', 'sides'], 'hands.mode');
     if (['bar', 'floor', 'fixedBar'].includes(h.mode)) { num(h.grip, 0.5, 2.6, 'hands.grip'); if (h.trail !== undefined) channel(h.trail, -0.1, 0.1, 'hands.trail'); }
+    if (h.space !== undefined) {
+      num(h.space, 0, 0.08, 'hands.space');
+      if (h.mode !== 'sides' && !(h.mode === 'bar' && h.from === 'hang' && h.to === 'hang')) errors.push('hands.space needs a hanging weight');
+    }
     if (h.mode === 'bar') {
       for (const end of ['from', 'to']) {
         if (obj(h[end])) { const c = h[end].chest; if (!Array.isArray(c) || c.length !== 2) errors.push(`hands.${end}.chest must be [up, out]`); else { num(c[0], -0.25, 0.4, `hands.${end}.chest[0]`); num(c[1], -0.05, 0.4, `hands.${end}.chest[1]`); } }

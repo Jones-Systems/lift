@@ -25,19 +25,23 @@ def parts(rows):
 
 
 def main(folder):
-    lines, spreads = {}, []
+    lines, spreads, ankles = {}, [], []
     for group, name in [('men', 'ansur-male.csv'), ('women', 'ansur-female.csv')]:
         with open(Path(folder) / name, encoding='latin-1') as f:
-            height, all_parts = parts([{k.lower(): v for k, v in r.items()} for r in csv.DictReader(f)])
+            rows = [{k.lower(): v for k, v in r.items()} for r in csv.DictReader(f)]
+            height, all_parts = parts(rows)
+        ankles.append(np.polyfit(height, [float(r['lateralmalleolusheight']) / 10 for r in rows], 1))
         fits = [np.polyfit(height, p, 1) for p in all_parts]
         lines[group] = [[round(float(a), 3), round(float(b), 4)] for b, a in fits]
         cov = np.cov([p - a - b * height for p, (b, a) in zip(all_parts, fits)])
         felt = cov[0, 0] - THIGH_SPREAD ** 2
         cov[0, 0] -= felt; cov[2, 2] -= felt; cov[0, 2] += felt; cov[2, 0] += felt
-        assert np.linalg.eigvalsh(cov).min() > -1e-9, 'not a possible spread'
         spreads.append(cov)
-    print(json.dumps({'parts': PARTS, 'lines': lines}))
-    print(json.dumps([[round(float(x), 2) for x in row[:i + 1]] for i, row in enumerate(sum(spreads) / 2)]))
+    slope, intercept = ankles[1] - ankles[0]
+    print(json.dumps({'parts': PARTS, 'lines': lines, 'ankleOffset': [round(float(intercept), 5), round(float(slope), 7)]}))
+    for label, cov in [('pooled', sum(spreads) / 2), ('women', spreads[1]), ('men', spreads[0])]:
+        assert np.linalg.eigvalsh(cov).min() > -1e-9 and np.linalg.eigvalsh(cov.round(2)).min() > 0, 'not a possible spread'
+        print(json.dumps({label: [[round(float(x), 2) for x in row[:i + 1]] for i, row in enumerate(cov)]}))
 
 
 main(sys.argv[1])

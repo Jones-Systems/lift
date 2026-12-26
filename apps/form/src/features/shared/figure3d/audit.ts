@@ -30,7 +30,7 @@ export const HEAD_OUTLINE: readonly (readonly [number, number, number, number])[
   [1.42, 0.074, 0, 0], [1.455, 0.1, 0.3, 0.25], [1.47, 0.138, 0.9, 0.05], [1.515, 0.155, 1, 0], [1.545, 0.165, 1, 0], [1.575, 0.145, 1, 0], [1.62, 0.14, 1, 0], [1.65, 0.125, 1, 0],
   [1.675, 0.099, 1, 0], [1.686, 0.066, 1, 0], [1.685, 0.008, 1, 0], [1.66, -0.034, 1, 0], [1.625, -0.053, 1, 0], [1.6, -0.057, 1, 0], [1.525, -0.03, 0.65, 0.3], [1.49, -0.025, 0.3, 0.35], [1.425, -0.047, 0, 0],
 ];
-const headLine = (body: Body, bones: Bones): Vec[] => HEAD_OUTLINE.map(([up, ahead, head, upper]) => { const [y, z] = body.grown.skin(up, ahead); return mix(at(body, bones, 'neckA', [0, y, z]), add(scale(at(body, bones, 'head', [0, y, z]), head / (head + upper || 1)), scale(at(body, bones, 'neckB', [0, y, z]), upper / (head + upper || 1))), head + upper); });
+const headLine = (body: Body, bones: Bones): Vec[] => (body.collision?.headOutline ?? HEAD_OUTLINE).map(([up, ahead, head, upper]) => { const [y, z] = body.grown.skin(up, ahead); return mix(at(body, bones, 'neckA', [0, y, z]), add(scale(at(body, bones, 'head', [0, y, z]), head / (head + upper || 1)), scale(at(body, bones, 'neckB', [0, y, z]), upper / (head + upper || 1))), head + upper); });
 /** Metres the back of the head lies above the pad of a bench. Negative when it sinks in. */
 export const headRest = (body: Body, bones: Bones, pad: number): number => Math.min(...headLine(body, bones).map((q) => q[1])) - pad;
 /** Metres between a bar and the skin of the head and neck. Negative when the bar is inside them. */
@@ -69,7 +69,7 @@ export function skinGap(body: Body, bones: Bones, point: Vec): Gap {
   }
   for (let i = 0; i + 1 < SPINE.length; i += 1) {
     const [x, y, z] = resting(SPINE[i]);
-    if (z > 0 && y > body.rest[SPINE[i]][1] - 0.01 && y < body.rest[SPINE[i + 1]][1] + 0.01) cut('trunk', z, x, body.front(y), read(TRUNK_WIDTH.map(([up, wide]) => [skin(up, 0)[0], wide * size]), y));
+    if (z > 0 && y > body.rest[SPINE[i]][1] - 0.01 && y < body.rest[SPINE[i + 1]][1] + 0.01) cut('trunk', z, x, body.front(y), read((body.collision?.trunkWidth ?? TRUNK_WIDTH).map(([up, wide]) => [skin(up, 0)[0], wide * size]), y));
   }
   return gap;
 }

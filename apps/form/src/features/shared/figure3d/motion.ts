@@ -108,7 +108,7 @@ const PATH_STEP = 0.01, PATH_SPREAD = 0.025;
  * and the knees make way. So this is the line stretched tight in front of those places, with no sharp bend in it. The hips
  * balance the bar, so every centimetre it wanders moves them by three, and a corner here would throw the whole body.
  */
-export function straightPath(touching: readonly (readonly [number, number])[]): (y: number) => number {
+export function straightPath(touching: readonly (readonly [number, number])[], spread = PATH_SPREAD): (y: number) => number {
   const bent = (y: number): number => TIGHTEST / 2 * y * y, points = touching.map(([y, z]): [number, number] => [y, z - bent(y)]).sort((a, b) => a[0] - b[0]);
   // Upper hull: a point behind the line between its neighbours holds nothing.
   const hull: [number, number][] = [];
@@ -131,7 +131,7 @@ export function straightPath(touching: readonly (readonly [number, number])[]): 
   const n = Math.max(2, Math.ceil((high - low) / PATH_STEP)), path = Array.from({ length: n + 1 }, (_, i): [number, number] => {
     const y = low + (high - low) * i / n;
     let sum = 0, all = 0;
-    for (let k = -12; k <= 12; k += 1) { const w = Math.exp(-((k / 4) ** 2) / 2); sum += w * reflect(y + k / 4 * PATH_SPREAD); all += w; }
+    for (let k = -12; k <= 12; k += 1) { const w = Math.exp(-((k / 4) ** 2) / 2); sum += w * reflect(y + k / 4 * spread); all += w; }
     return [y, sum / all + bent(y)];
   });
   return (y) => read(path, y);
@@ -204,6 +204,7 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
   const half = ('grip' in h ? h.grip : 1) * body.biacromial / 2;
   // Between two hangs the bar goes along one line in space, found below from where the legs leave room for it.
   let line: ((y: number) => number) | null = null;
+  const space = (h.mode === 'bar' || h.mode === 'sides') ? h.space ?? 0 : 0;
   const straight = body.arm.L.upper + len(sub(body.arm.L.elbow, body.arm.L.grip)) - 0.003;
   // Last straight-arm drops, reused only as a first guess within one pose.
   const reach: Record<number, number | undefined> = {};
@@ -245,7 +246,13 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
     // muscles hold a hanging bar in against the legs, up to `PULLED_IN` behind the shoulders of a lifter who leans over it.
     const place = (drop: number): Vec => {
       const y = g[1] + up * drop;
-      return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT * long) : line ? line(y) : larger(larger(legFront(body, bones, y), g[2] - PULLED_IN * (upper + fore) / 2), mid[2] - 0.03)];
+      // When the hands reach above the hip, keep the bar outside the thigh until it passes the joint.
+      // Taper that space away before the bar reaches the knee, leaving its place at the shins alone.
+      const room = space ? space * smooth(0.15 * size, 0, bones.femL.p[1] - y) : 0;
+      if (up > 0) return [0, y, e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT * long];
+      if (line) return [0, y, line(y)];
+      const front = legFront(body, bones, room ? Math.min(y, bones.femL.p[1]) : y) + room;
+      return [0, y, larger(larger(front, g[2] - PULLED_IN * (upper + fore) / 2), mid[2] - 0.03)];
     };
     const drop = straighten(reach[up] ?? straight * 0.97, (x) => spareAtAnchor = grab(bones, place(x), d));
     reach[up] = drop;
@@ -278,7 +285,7 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
       } else {
         // Arms hang plumb at the sides, clear of the hips. A weight in the fingers is in line with the forearm when the
         // wrist is bent back 15 degrees.
-        const g = at(body, bones, 'thorax', body.rest['hum' + S]), x = g[0] + k * AT_SIDES * size;
+        const g = at(body, bones, 'thorax', body.rest['hum' + S]), x = g[0] + k * (AT_SIDES * size + space);
         straighten(straight * 0.97, (drop) => solveArm(body, bones, S, { at: [x, g[1] - drop, g[2] + 0.012 * size], bar: [0, 0, -k], wristExtension: ch('wrist', d, 15), bend: ch('elbow', d, 5) }, shoulderAt(bones, S, d)));
       }
       bells.push({ at: at(body, bones, 'hand' + S, body.arm[S].grip), dir: unit(rotate(bones['hand' + S].r, rotate(body.arm[S].hand, [1, 0, 0]))) });
@@ -407,7 +414,8 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
   const still = (d: number): Still => { reach[1] = reach[-1] = undefined; return at0(d); };
   if (!quick && h.mode === 'bar' && h.from === 'hang' && h.to === 'hang') {
     const places = Array.from({ length: 65 }, (_, i) => still(i / 64).props.bar!);
-    line = straightPath(places.map((p) => [p[1], p[2]]));
+    // A bar carried further out turns a wider corner at the knee. Spread that turn out or the hips jerk back.
+    line = straightPath(places.map((p) => [p[1], p[2]]), PATH_SPREAD + Math.min(space, 0.015));
   }
   return still;
 }

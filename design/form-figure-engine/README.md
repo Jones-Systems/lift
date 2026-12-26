@@ -1,9 +1,10 @@
 # 3D figure study
 
 An interactive viewer for the engine in
-`apps/form/src/features/shared/figure3d/`, with one clearly muscled body in
-two looks, Muscle chart and Evening (dark mode), and three builds: Lean,
-Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
+`apps/form/src/features/shared/figure3d/`, with two looks, Muscle chart and
+Evening (dark mode), and three builds, Lean, Athletic and Strong.
+The main WebGL2 viewer uses the male figure. The contact sheet can also
+draw the [female figure](#rebuild-the-female-figure). Both are studies.
 
 - Every point of the body stores which muscle it belongs to, how far that muscle
   rises, and how far away its border is. `view/surface.ts` raises and
@@ -32,8 +33,8 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
   smooth bump on each side, from numbers in `view/surface.ts`.
 - Skin that is folded shut at rest, as in the armpit, does not grow with a
   bigger build, and its shade fades as the arm opens it.
-- The figure is bald and wears plain shorts. Working muscles show faintly
-  through the cloth.
+- Both figures wear shorts. The female figure also wears a sports top.
+  Working muscles show faintly through the cloth.
 - Changing exercise fades the figure and its equipment out and the next one in,
   already in position. Poses of two exercises are never mixed.
 - Elbows and knees bend at the joint centres of the skeleton, across a few
@@ -99,6 +100,68 @@ the body. Use Python 3.12 with `bake/requirements.txt`, in an empty folder:
    loading fails if they do not match.
 
 Repeat from `tools/poses.mjs` if a new lift or a new shoulder rule makes the test
-of the skin in `figure3d/tests/engine.test.cjs` fail.
+of the skin in `figure3d/tests/skin.cjs` fail.
 
 See `THIRD-PARTY-NOTICES.md` for the licence and the parts Form authored.
+
+## Rebuild the female figure
+
+Use the same bundle and Python environments as above. Start in a separate
+empty folder with `build/scan-anatomy.json` from step 2. The bake reads
+the checked-in male figure as the shared mesh. Rebuild this companion
+whenever that mesh changes.
+
+1. With Blender's Python, run `bake/human.py <bundle.blend> --female`.
+   This reads `GEO-body_female_realistic`. It sets the feet apart, eases
+   the arch in the back and carries the head 10 mm back with the shoulders.
+   A scale of 1.032 puts the sculpt near the study's stature. Hinge centres
+   come from the sculpt's rings. The hips, shoulder sockets, neck and
+   skull base are estimates from its contours.
+   Spine depth follows the proportions of the reference skeleton. The
+   [measurements](BODY-PROPORTIONS.md) live in `anatomy.json` under `figure`.
+2. With Python 3.12 run `bake/transfer.py`. It matches the fine sculpts
+   before applying their difference to the shared mesh. The coarse cages
+   have 10,582 points each. At level two the order differs at 21,348 of
+   169,362 points. Matching neighbours from the cage edges inwards restores
+   every edge. The bake smooths the cloth and removes relief beneath it.
+   It brings the waist in by up to 4 mm where the row bar rests. To fit
+   the grip used by the solver, it moves the finger hinges and skin together,
+   then measures the hand again from wrist to middle nail. These are
+   adjustments to the drawing. Keep intermediate arrays out of the viewer
+   and the repository.
+3. Copy only the three files in `build/female/` to
+   `apps/form/assets/figure/female/`. The binary holds only positions and
+   relief. The shader cuts both garments from the resting surface. Pass
+   the companion header, its bytes and the original `figure.bin` bytes
+   to `readFigure`. The reader checks the
+   shared file and the finished mesh. The index offsets, size and checksum
+   describe the expanded mesh. Triangles, muscle labels, borders, fibres,
+   ambient shade and bone weights all come from the shared file.
+4. To draw a contact sheet, copy the `female/` directory into the viewer
+   output beside `figure.bin` and open
+   `shot.html?model=female&ex=overhead-press&d=1&yaw=0,90`. This uses
+   the sculpt's original muscle size and definition. Use `build=sculpt`
+   for the same setting on the first figure. Keep both garments on in
+   every view.
+
+### Check the shipped companion
+
+From `apps/form` with its dependencies installed, run both suites.
+
+```sh
+node --test --test-concurrency=1 src/features/shared/figure3d/tests/{engine,female}.test.cjs
+```
+
+Both run the same checks on the expanded skin, binding, muscle coverage,
+folds, stretch, shoulders, hands and collision tables. Both audit every
+lift at the sculpt's own size. The companion suite also checks the top
+in each build and measures clearance against the drawn surface at rest
+size and at 150, 163 and 180 cm.
+
+The companion's `collision` tables describe its unfitted head and trunk.
+The audit scales those measurements when fitting a person. Files without
+these tables use the original figure's measurements. The front outline
+spans the dressed trunk and allows for the bench and row files aiming
+8 and 5 mm into it. The allowance scales with the body, so a larger
+figure can show a small gap at contact. The optional muscle builds keep
+the front at its measured depth where it meets the bar.
