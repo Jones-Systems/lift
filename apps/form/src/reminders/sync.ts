@@ -36,18 +36,26 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
   let state: ReminderSyncState = { applied: 'unknown', accountId: null, permission: null, error: null };
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
+  /** Whose reminders this process may have put on the device, even when that write failed partway. */
+  let holder: string | null = null;
 
   /** Day to day, a build without the component has nothing it could cancel. An explicit request is told so. */
   async function cancel(explicit: boolean) {
     try { await port.cancelAll(); } catch (error) { if (explicit || !(error instanceof RemindersMissing)) throw error; }
+    holder = null;
   }
   async function apply(force: boolean, explicit: boolean) {
     const target = desired;
     if (disposed || !target) return;
     try {
+      const wanted = target.accountId !== null && target.preferences?.remindersEnabled === true;
+      // Another account's reminders go first, whether or not this account's times can be read.
+      if (wanted && holder !== null && holder !== target.accountId) {
+        await cancel(explicit);
+        state = { applied: 'none', accountId: target.accountId, permission: state.permission, error: null };
+      }
       // An unreadable choice throws here and keeps the existing schedule instead of moving it to the default time.
-      const choice = target.accountId && target.preferences?.remindersEnabled === true
-        ? await choices?.load(target.accountId) ?? null : null;
+      const choice = wanted ? await choices?.load(target.accountId!) ?? null : null;
       const plan: ReminderPlan | null = target.preferences ? reminderPlan(target.preferences, choice) : null;
       const key = planKey(plan);
       if (!force && state.applied === key && state.accountId === target.accountId && state.error === null) return;
@@ -58,6 +66,7 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
       }
       const permission = await port.permission();
       if (canDeliver(permission)) {
+        holder = target.accountId;
         await port.replaceSchedule(plan);
         state = { applied: key, accountId: target.accountId, permission, error: null };
       } else {

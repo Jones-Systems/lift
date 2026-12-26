@@ -62,6 +62,10 @@ function copy<T>(value: T): T {
 function freeze<T>(value: T): T {
   if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); } return value;
 }
+// The server raises these only after finding nothing saved under the command's key. It checks limits, sign-in, the
+// request's fields and its references before that, so any other refusal of a retry leaves the original save uncertain.
+const NOTHING_SAVED = new Set(['stale_revision', 'draft_identity_conflict', 'activity_entry_voided', 'item_identity_conflict', 'set_identity_conflict',
+  'activity_zone_mismatch', 'date_review_required', 'future_activity_date', 'exercise_retired', 'run_duration_and_load_required', 'activity_metric_review_required']);
 export type ActivityCommandPort = Pick<ActivityResources, 'createEntry' | 'editEntry'>;
 export class DraftController {
   private state: DraftState;
@@ -165,7 +169,7 @@ export class DraftController {
     if (this.disposed || this.requiresGenerationRefresh || context.accountGeneration !== this.state.accountGeneration || ['saving', 'unknown', 'capture', 'transcriptReview'].includes(this.state.phase)) throw new Error('capture_unavailable');
   }
   private async execute(command: PendingActivityCommand): Promise<DraftState> {
-    const epoch = this.state.epoch, accountGeneration = this.state.accountGeneration;
+    const epoch = this.state.epoch, accountGeneration = this.state.accountGeneration, retrying = this.state.phase === 'unknown';
     const current = () => !this.disposed && epoch === this.state.epoch && accountGeneration === this.state.accountGeneration && this.state.phase === 'saving' && this.state.pending === command;
     this.dispatch({ type: 'saving', command });
     if (!current()) return this.getState();
@@ -181,10 +185,11 @@ export class DraftController {
       if (!current()) return this.getState();
       this.dispatch({ type: 'outcome', epoch, accountGeneration, status: 'saved', value: confirmed });
     } catch (error) {
-      const failure = error as { effectUnknown?: boolean; originalEffectUnknown?: boolean; status?: number; code?: string };
+      const failure = error as { effectUnknown?: boolean; originalEffectUnknown?: boolean; final?: boolean; status?: number; code?: string };
       if (epoch === this.state.epoch && accountGeneration === this.state.accountGeneration && (failure.code === 'session_changed' || failure.status === 401)) this.requiresGenerationRefresh = true;
-      const unknown = failure.effectUnknown === true || failure.status === undefined || failure.status === 0 || failure.status >= 500;
-      this.dispatch({ type: 'outcome', epoch, accountGeneration, status: unknown ? 'unknown' : failure.status === 409 ? 'stale' : 'rejected', error: { code: typeof failure.code === 'string' ? failure.code : 'request_unconfirmed', status: failure.status ?? 0, ...(failure.originalEffectUnknown ? { originalEffectUnknown: true } : {}) } });
+      const unsettled = retrying && failure.final !== true && !NOTHING_SAVED.has(failure.code ?? '');
+      const unknown = unsettled || failure.effectUnknown === true || failure.status === undefined || failure.status === 0 || failure.status >= 500;
+      this.dispatch({ type: 'outcome', epoch, accountGeneration, status: unknown ? 'unknown' : failure.status === 409 ? 'stale' : 'rejected', error: { code: typeof failure.code === 'string' ? failure.code : 'request_unconfirmed', status: failure.status ?? 0, ...(failure.originalEffectUnknown || unsettled ? { originalEffectUnknown: true } : {}) } });
     }
     return this.getState();
   }

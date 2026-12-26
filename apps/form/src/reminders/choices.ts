@@ -27,20 +27,31 @@ function parse(text: string): Record<string, unknown> | null {
   } catch { return null; }
 }
 
+// One at a time across every store, since they share one entry: clearing an account waits for a save that already started.
+let tail: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const result = tail.then(work, work);
+  tail = result.catch(() => undefined);
+  return result;
+}
+
 /** One entry with each account's own times, so another account on the same phone starts from its own training days and replaces nobody's. */
 export function createReminderChoices(items?: SecureItemPort): ReminderChoiceStore {
   return {
-    async load(accountId) {
+    load: accountId => inTurn(async () => {
       const text = await (items ?? deviceItems()).getItem(REMINDER_CHOICE_KEY);
       const choice = text === null ? null : parse(text)?.[accountId];
       return isReminderChoice(choice) ? choice : null;
-    },
+    }),
     async save(accountId, choice) {
       if (!isReminderChoice(choice)) throw new TypeError('reminder_choice_invalid');
-      const { weekdays, hour, minute } = choice, store = items ?? deviceItems(), text = await store.getItem(REMINDER_CHOICE_KEY);
-      await store.setItem(REMINDER_CHOICE_KEY, JSON.stringify({ accounts: { ...(text === null ? null : parse(text)), [accountId]: { weekdays, hour, minute } } }));
+      const { weekdays, hour, minute } = choice;
+      await inTurn(async () => {
+        const store = items ?? deviceItems(), text = await store.getItem(REMINDER_CHOICE_KEY);
+        await store.setItem(REMINDER_CHOICE_KEY, JSON.stringify({ accounts: { ...(text === null ? null : parse(text)), [accountId]: { weekdays, hour, minute } } }));
+      });
     },
-    async clear(accountId) {
+    clear: accountId => inTurn(async () => {
       const store = items ?? deviceItems();
       const held = async () => {
         const text = await store.getItem(REMINDER_CHOICE_KEY);
@@ -51,6 +62,6 @@ export function createReminderChoices(items?: SecureItemPort): ReminderChoiceSto
       if (Object.keys(others).length) await store.setItem(REMINDER_CHOICE_KEY, JSON.stringify({ accounts: others }));
       else await store.deleteItem(REMINDER_CHOICE_KEY);
       if (accountId in await held()) throw new Error('reminder_choice_not_cleared');
-    },
+    }),
   };
 }
