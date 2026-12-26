@@ -15,7 +15,7 @@ function load(file) {
   });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', code)((name) => {
-    if (!/^(\.\/(native|types|adapter|choices|lifecycle|analysis)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error(`unexpected import: ${name}`);
+    if (!/^(\.\/(native|types|adapter|choices|lifecycle|analysis|estimate|limits|observation|viewCheck)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error(`unexpected import: ${name}`);
     return load(name.startsWith('./') ? name.slice(2) : name);
   }, mod, mod.exports);
   modules.set(file, mod.exports); return mod.exports;
@@ -32,7 +32,7 @@ function fixture(overrides = {}) {
   const original = 'original-opaque-shell';
   let shell = original, auth = true, generation = 4, frames = 0;
   const context = { shellSessionGeneration: original, bodyFence: { accountId: 'synthetic-owner', generation: 4 },
-    isCurrentShellSession: () => shell === original, isCurrentAuth: () => auth,
+    views: ['front', 'side'], isCurrentShellSession: () => shell === original, isCurrentAuth: () => auth,
     isCurrentBodySession: () => generation === 4, signal: controller.signal };
   const port = {
     synthetic: true,

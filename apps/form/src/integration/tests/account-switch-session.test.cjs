@@ -87,7 +87,7 @@ async function fixture({ voiceExit, activitySlot = false, lifecycle = false } = 
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native,
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return { dispose: async () => {}, cancel: async () => {} }; } },
-    '../account/AccountScreens': names, '../cues/CuesScreen': names, '../onboarding/OnboardingFlow': names,
+    '../account/AccountScreens': names, '../cues/CuesScreen': names, '../baseline/BaselineFlow': names, '../onboarding/OnboardingFlow': names,
     '../plans/PlansScreens': names, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names,
     './tokens': { t: tokens, L: tokens }, './ui': names,
     '../features/shared/tokens': { t: tokens, L: tokens }, '../features/shared/ui': names,
@@ -176,7 +176,7 @@ test('actual Settings cancel preserves A; confirmed sign-out clears caches and r
     byId(tree, 'a-sign-out').props.onPress(); tree = view.render();
     byId(tree, 'a-signout-confirm').props.onPress(); await settle(); f.render();
     assert.equal(f.calls.filter(c => c.path === '/api/auth/sign-out').length, 1); assert.equal(f.clears.length, 1);
-    assert.deepEqual(f.data(), { account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null });
+    assert.deepEqual(f.data(), { account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null, plansRead: false });
     assert.deepEqual(f.routes(), [{ name: 'home' }]); assert.equal(oldHome.isCurrentSession(), false);
     view.dispose(); view = null;
     await f.signIn('B'); assert.equal(f.data().account.accountId, 'B'); assert.equal(f.home().account.accountId, 'B');

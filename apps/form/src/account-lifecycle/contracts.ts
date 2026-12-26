@@ -18,8 +18,14 @@ export type ExportReceipt = Readonly<{ records: readonly { category: string; val
   scope: { accountId: string; epoch: number }; categories: readonly { category: string; status: string; count: number }[];
   omissions: readonly unknown[]; residuals: readonly unknown[];
 } }>;
+export type ExportNext = Readonly<{ category: string; after: number; version: string }>;
 export class LifecycleError extends Error {
   constructor(readonly code: string, readonly effectUnknown = false) { super(code); }
+}
+/** What clearing this phone can leave behind. unlistedSets: everything known is gone, but no full list ever existed here. */
+export type DevicePart = 'sets' | 'unlistedSets' | 'times' | 'reminders' | 'health' | 'baseline';
+export class DeviceCleanupError extends LifecycleError {
+  constructor(readonly left: readonly DevicePart[]) { super('device_cleanup_incomplete'); }
 }
 export function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new LifecycleError('invalid_receipt', true);

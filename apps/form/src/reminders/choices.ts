@@ -17,29 +17,40 @@ export type ReminderChoiceStore = {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const deviceItems = () => (require('../features/onboarding/draft') as typeof import('../features/onboarding/draft')).deviceSecureItems;
 
-/** One entry, tagged with its account, so another account on the same phone starts from its own training days. */
+/** Null: nobody can read this entry, so it is of no use to anyone. */
+function parse(text: string): Record<string, unknown> | null {
+  try {
+    const row = JSON.parse(text) as { accountId?: unknown; choice?: unknown; accounts?: unknown } | null;
+    // Saved by an earlier version of Form, which kept one account's times.
+    if (typeof row?.accountId === 'string') return { [row.accountId]: row.choice };
+    return row?.accounts && typeof row.accounts === 'object' ? { ...row.accounts } : null;
+  } catch { return null; }
+}
+
+/** One entry with each account's own times, so another account on the same phone starts from its own training days and replaces nobody's. */
 export function createReminderChoices(items?: SecureItemPort): ReminderChoiceStore {
   return {
     async load(accountId) {
       const text = await (items ?? deviceItems()).getItem(REMINDER_CHOICE_KEY);
-      if (text === null) return null;
-      let row: { accountId?: unknown; choice?: unknown } | null;
-      try { row = JSON.parse(text); } catch { return null; }
-      return row?.accountId === accountId && isReminderChoice(row.choice) ? row.choice : null;
+      const choice = text === null ? null : parse(text)?.[accountId];
+      return isReminderChoice(choice) ? choice : null;
     },
     async save(accountId, choice) {
       if (!isReminderChoice(choice)) throw new TypeError('reminder_choice_invalid');
-      const { weekdays, hour, minute } = choice;
-      await (items ?? deviceItems()).setItem(REMINDER_CHOICE_KEY, JSON.stringify({ accountId, choice: { weekdays, hour, minute } }));
+      const { weekdays, hour, minute } = choice, store = items ?? deviceItems(), text = await store.getItem(REMINDER_CHOICE_KEY);
+      await store.setItem(REMINDER_CHOICE_KEY, JSON.stringify({ accounts: { ...(text === null ? null : parse(text)), [accountId]: { weekdays, hour, minute } } }));
     },
     async clear(accountId) {
-      const store = items ?? deviceItems(), text = await store.getItem(REMINDER_CHOICE_KEY);
-      if (text === null) return;
-      let owner: unknown = accountId;
-      try { owner = (JSON.parse(text) as { accountId?: unknown } | null)?.accountId ?? accountId; } catch { /* Unreadable: of no use to anyone. */ }
-      if (owner !== accountId) return;
-      await store.deleteItem(REMINDER_CHOICE_KEY);
-      if (await store.getItem(REMINDER_CHOICE_KEY) !== null) throw new Error('reminder_choice_not_cleared');
+      const store = items ?? deviceItems();
+      const held = async () => {
+        const text = await store.getItem(REMINDER_CHOICE_KEY);
+        return text === null ? {} : parse(text) ?? { [accountId]: null };
+      };
+      const { [accountId]: mine, ...others } = await held();
+      if (mine === undefined) return;
+      if (Object.keys(others).length) await store.setItem(REMINDER_CHOICE_KEY, JSON.stringify({ accounts: others }));
+      else await store.deleteItem(REMINDER_CHOICE_KEY);
+      if (accountId in await held()) throw new Error('reminder_choice_not_cleared');
     },
   };
 }

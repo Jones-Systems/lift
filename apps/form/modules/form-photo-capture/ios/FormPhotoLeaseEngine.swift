@@ -3,9 +3,6 @@ import ExpoModulesCore
 import Foundation
 import CoreFoundation
 import UIKit
-import ImageIO
-import CoreImage
-import CoreVideo
 
 struct PhotoLease: Equatable {
   let id: String
@@ -43,13 +40,24 @@ struct PhotoLease: Equatable {
   }
 }
 
+/// Everything held for one view: the burst from each time the person took that position.
+struct PhotoFrameSet {
+  let view: String
+  var stands: [[PhotoLeasedFrame]]
+  var bytes: Int { stands.joined().reduce(0) { $0 + $1.bytes } }
+}
+
 final class FormPhotoLeaseEngine {
   let queue = DispatchQueue(label: "form.photo.capture")
+  /// Sends a live position check to JavaScript. Numbers only.
+  var emit: (([String: Any]) -> Void)?
   // Body Scan enablement. Frames stay in leased memory and are released on cancel, completion, expiry and background.
   private let activationEnabled = true
   private let analysisQualified = true
-  private let motion = FormPhotoMotion()
-  private var camera: AVCaptureDevice?
+  private let pipeline = PhotoFramePipeline()
+  private let voice = FormPhotoVoice()
+  private let awake = PhotoScreenAwake()
+  private let liveView = PhotoLiveViewSlot()
   private let lifecycleLock = NSLock()
   private var lifecycleGeneration: UInt64 = 0
   private var isForeground = true
@@ -62,15 +70,19 @@ final class FormPhotoLeaseEngine {
   private let permissionRetirements = PhotoPermissionRetirementRegistry()
   private var releasedLease: PhotoLease?
   private var releasedScope: PhotoScope?
-  private var session: AVCaptureSession?
-  private var output: AVCapturePhotoOutput?
-  private var frames: [String: PhotoLeasedFrame] = [:]
-  private lazy var imageContext = CIContext(options: [.cacheIntermediates: false])
-  private var views = Set<String>()
+  private var source: PhotoSource?
+  private var sets: [String: PhotoFrameSet] = [:]
   private var request: PhotoRequest?
-  private var interruptionObserver: NSObjectProtocol?
-  private var runtimeErrorObserver: NSObjectProtocol?
   private var leaseDeadline: DispatchWorkItem?
+  private var holdsPhotos = false
+
+  private static func makeSource() -> PhotoSource? {
+    #if targetEnvironment(simulator)
+    return PhotoSyntheticSource.isRequested ? PhotoSyntheticSource() : nil
+    #else
+    return PhotoCameraSource.isAvailable ? PhotoCameraSource() : nil
+    #endif
+  }
 
   func availability() -> [String: Any] {
     guard activationEnabled else { return denied("native_capture_unqualified") }
@@ -78,9 +90,7 @@ final class FormPhotoLeaseEngine {
     guard let purpose = Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") as? String,
       !purpose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return denied("configuration_missing") }
     guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { return denied("permission_required") }
-    guard AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) != nil else {
-      return denied("native_capture_unavailable")
-    }
+    guard Self.makeSource() != nil else { return denied("native_capture_unavailable") }
     return ["ready": true, "reason": "ready"]
   }
 
@@ -93,93 +103,147 @@ final class FormPhotoLeaseEngine {
     guard let scopeValue else { throw failure("invalid_scope") }
     let scope = try PhotoScope(scopeValue)
     guard scope.matches(requested) else { throw failure("scope_mismatch") }
-    guard lease == nil, session == nil, request == nil, permissionRequest == nil else { throw failure("native_cleanup_unknown") }
+    guard lease == nil, source == nil, request == nil, permissionRequest == nil else { throw failure("native_cleanup_unknown") }
     let readiness = availability()
-    guard readiness["ready"] as? Bool == true, let stamp = lifecycleSnapshot(),
-      let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else {
+    guard readiness["ready"] as? Bool == true, let stamp = lifecycleSnapshot(), let source = Self.makeSource() else {
       throw failure(readiness["reason"] as? String ?? "native_capture_unavailable")
     }
-    let captureSession = AVCaptureSession()
-    lease = requested; leaseLifecycle = stamp; leaseScope = scope; releasedLease = nil; session = captureSession
-    captureSession.beginConfiguration()
+    lease = requested; leaseLifecycle = stamp; leaseScope = scope; releasedLease = nil; self.source = source
+    holdsPhotos = false
+    pipeline.begin(reader: source.reader)
     do {
-      guard captureSession.canSetSessionPreset(.photo) else { throw failure("native_capture_unavailable") }
-      captureSession.sessionPreset = .photo
-      let input = try AVCaptureDeviceInput(device: camera)
-      let photoOutput = AVCapturePhotoOutput()
-      guard captureSession.canAddInput(input), captureSession.canAddOutput(photoOutput) else {
-        throw failure("native_capture_unavailable")
-      }
-      captureSession.addInput(input); captureSession.addOutput(photoOutput); output = photoOutput
-      captureSession.commitConfiguration()
-      self.camera = camera
+      try source.start({ [pipeline] input in pipeline.ingest(input) }, lost: { [weak self] in self?.invalidate(destroyed: false) })
     } catch {
-      captureSession.commitConfiguration()
-      _ = release(requested)
-      throw error
-    }
-    guard current(requested) else { _ = release(requested); throw failure("stale_session") }
-    installObservers(captureSession)
-    motion.start()
-    // Apple's start/stop calls block; every session operation stays on this dedicated serial queue.
-    captureSession.startRunning()
-    guard current(requested), captureSession.isRunning else {
       _ = release(requested); throw failure("native_capture_unavailable")
     }
+    guard current(requested), source.isRunning else { _ = release(requested); throw failure("stale_session") }
+    awake.hold()
+    let expires = DispatchTime.now() + .milliseconds(PhotoLimits.cameraLimitMs)
+    previews.bind(requested, scope: scope, expires: expires)
+    guard current(requested) else { _ = release(requested); throw failure("stale_session") }
+    end(requested, at: expires)
+    return ["leaseId": requested.id, "requestId": requested.requestID, "operationId": requested.operationID!]
+  }
+
+  private func end(_ requested: PhotoLease, at expires: DispatchTime) {
+    leaseDeadline?.cancel()
     let deadline = DispatchWorkItem { [weak self] in
       guard let self, self.lease == requested else { return }
       _ = self.release(requested)
     }
     leaseDeadline = deadline
-    let expires = DispatchTime.now() + 60
-    previews.bind(requested, scope: scope, expires: expires)
-    guard current(requested) else { _ = release(requested); throw failure("stale_session") }
     queue.asyncAfter(deadline: expires, execute: deadline)
-    return ["leaseId": requested.id, "requestId": requested.requestID, "operationId": requested.operationID!]
+  }
+
+  /// Checks a lease and scope from JavaScript against the ones this camera was opened for.
+  private func requireCurrent(_ value: [String: Any], scope scopeValue: [String: Any]?) throws -> (lease: PhotoLease, scope: PhotoScope) {
+    guard activationEnabled else { throw failure("native_capture_unqualified") }
+    let requested = try PhotoLease(value)
+    guard let scopeValue else { throw failure("invalid_scope") }
+    let scope = try PhotoScope(scopeValue)
+    guard current(requested), leaseScope == scope, scope.matches(requested), source?.isRunning == true else { throw failure("stale_session") }
+    return (requested, scope)
+  }
+
+  /// Position checks for one view, or none. They guide the person; no picture is kept for them.
+  func live(_ value: [String: Any], view: String?, scope scopeValue: [String: Any]?) throws {
+    guard let view else { pipeline.stopWatching(); return }
+    let (requested, _) = try requireCurrent(value, scope: scopeValue)
+    guard ["front", "side"].contains(view), let operation = requested.operationID else { throw failure("invalid_view") }
+    #if targetEnvironment(simulator)
+    (source as? PhotoSyntheticSource)?.follow(view)
+    #endif
+    pipeline.watch(view) { [weak self] reading in
+      self?.emit?(["leaseId": requested.id, "operationId": operation, "view": reading.view, "sequence": reading.sequence,
+        "held": reading.held, "observation": reading.observation])
+    }
+  }
+
+  func say(_ value: [String: Any], text: String, scope: [String: Any]?) {
+    queue.async {
+      guard !text.isEmpty, text.utf16.count <= 200, (try? self.requireCurrent(value, scope: scope)) != nil else { return }
+      self.voice.say(text)
+    }
+  }
+
+  func signal(_ value: [String: Any], kind: String, scope: [String: Any]?) {
+    queue.async {
+      guard let kind = PhotoSignal(rawValue: kind), (try? self.requireCurrent(value, scope: scope)) != nil else { return }
+      self.source?.signal(kind)
+      // Nothing more is said after the last photo, so other audio may return to normal.
+      if kind == .done { self.voice.stop(finishing: true) }
+    }
+  }
+
+  func showLive(_ value: [String: Any], scope: [String: Any], in view: FormPhotoLiveView, promise: Promise) {
+    let showing = view.beginShowing()
+    queue.async { [weak self, weak view] in
+      guard let self, let (requested, _) = try? self.requireCurrent(value, scope: scope), let stamp = self.leaseLifecycle,
+        let source = self.source else { promise.reject("live_unavailable", "The live view did not start."); return }
+      DispatchQueue.main.async { [weak self, weak view] in
+        guard let self, let view, view.accepts(showing), self.withLifecycle(stamp, {
+          source.attach(to: view); self.liveView.hold(view); return true
+        }) else { promise.reject("stale_session", "The live view is no longer current."); return }
+        promise.resolve(["leaseId": requested.id, "status": "attached"])
+      }
+    }
   }
 
   func capture(_ value: [String: Any], view: String, scope scopeValue: [String: Any]?, promise: Promise) {
     do {
-      guard activationEnabled else { throw failure("native_capture_unqualified") }
-      let requested = try PhotoLease(value)
-      guard let scopeValue else { throw failure("invalid_scope") }
-      let scope = try PhotoScope(scopeValue)
-      guard current(requested), leaseScope == scope, scope.matches(requested), let output, session?.isRunning == true else { throw failure("stale_session") }
-      guard request == nil, ["front", "side"].contains(view), !views.contains(view), frames.count < 2 else {
+      let (requested, _) = try requireCurrent(value, scope: scopeValue)
+      guard request == nil, ["front", "side"].contains(view), !sets.values.contains(where: { $0.view == view }), sets.count < 2 else {
         throw failure("capture_unavailable")
       }
-      beginCapture(requested, view: view, replacedFrame: nil, output: output, promise: promise)
+      try beginBurst(PhotoRequest(lease: requested, view: view, replaced: nil, earlier: [], promise: promise))
     } catch { promise.reject("capture_unavailable", "Native photo capture did not start.") }
   }
 
-  private func beginCapture(_ requested: PhotoLease, view: String, replacedFrame: String?, output: AVCapturePhotoOutput, promise: Promise) {
-      let supported = output.availablePhotoPixelFormatTypes
-      let formats = [kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
-        kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_32BGRA]
-      guard let format = formats.first(where: { supported.contains($0) }) else {
-        promise.reject("capture_unavailable", "Uncompressed capture is unavailable.")
-        _ = release(requested)
-        return
+  /// Takes one stand's burst from the running stream. The first one starts the photo time limit.
+  private func beginBurst(_ burst: PhotoRequest) throws {
+    let held = sets.reduce(0) { $0 + ($1.key == burst.replaced ? 0 : $1.value.bytes) }
+      + burst.earlier.joined().reduce(0) { $0 + $1.bytes }
+    let plan = PhotoFramePipeline.Burst(view: burst.view, count: PhotoLimits.burstFrames, maxBytes: PhotoLimits.maxHeldBytes - held) {
+      [weak self] frames in self?.queue.async { self?.finished(burst, frames: frames) }
+    }
+    guard pipeline.collect(plan) else { throw failure("capture_unavailable") }
+    request = burst
+    if !holdsPhotos {
+      holdsPhotos = true
+      let expires = DispatchTime.now() + .milliseconds(PhotoLimits.photoLimitMs)
+      previews.limit(burst.lease, expires: expires)
+      end(burst.lease, at: expires)
+    }
+    let deadline = DispatchWorkItem { [weak self, weak burst] in
+      guard let self, let burst, self.request === burst else { return }
+      burst.reject("capture_timeout")
+      _ = self.release(burst.lease)
+    }
+    burst.deadline = deadline
+    queue.asyncAfter(deadline: .now() + .milliseconds(PhotoLimits.burstTimeoutMs), execute: deadline)
+  }
+
+  private func finished(_ burst: PhotoRequest, frames: [PhotoLeasedFrame]) {
+    guard request === burst else { return }
+    burst.deadline?.cancel(); request = nil
+    guard current(burst.lease), let scope = leaseScope else { burst.reject("capture_cancelled"); return }
+    guard !frames.isEmpty else {
+      guard let replaced = burst.replaced else {
+        burst.reject("photo_processing_failed"); _ = release(burst.lease); return
       }
-      // Leveling and lens provenance are sampled at the shutter, the moment the still is taken.
-      var capture = motion.captureFields()
-      capture["zoomFactor"] = Double(camera?.videoZoomFactor ?? 0)
-      capture["lensType"] = camera?.deviceType == .builtInWideAngleCamera && camera?.position == .back ? "rear_wide" : "other"
-      capture["opticalCenter"] = ["x": 0.5, "y": 0.5]
-      capture["deviceModel"] = FormPhotoDevice.model
-      let delegate = PhotoRequest(lease: requested, view: view, replacedFrame: replacedFrame, capture: capture,
-        promise: promise, engine: self)
-      request = delegate
-      let deadline = DispatchWorkItem { [weak self, weak delegate] in
-        guard let self, let delegate, self.request === delegate else { return }
-        delegate.reject("capture_timeout")
-        _ = self.release(requested)
-      }
-      delegate.deadline = deadline
-      queue.asyncAfter(deadline: .now() + 15, execute: deadline)
-      let settings = AVCapturePhotoSettings(format: [kCVPixelBufferPixelFormatTypeKey as String: format])
-      settings.flashMode = .off
-      output.capturePhoto(with: settings, delegate: delegate)
+      burst.resolve(["leaseId": burst.lease.id, "view": burst.view, "status": "failed", "replacedFrameId": replaced, "reason": "capture_failed"])
+      return
+    }
+    let id = UUID().uuidString
+    if let replaced = burst.replaced, let old = sets.removeValue(forKey: replaced),
+      let reference = try? PhotoFrameReference(["leaseId": burst.lease.id, "frameId": replaced, "view": old.view]) {
+      _ = previews.invalidate(burst.lease, frame: reference, scope: scope)
+    }
+    sets[id] = PhotoFrameSet(view: burst.view, stands: burst.earlier + [frames])
+    var value = ["leaseId": burst.lease.id, "frameId": id, "view": burst.view]
+    if let reference = try? PhotoFrameReference(value) { previews.register(reference, lease: burst.lease, scope: scope) }
+    if let replaced = burst.replaced { value["status"] = "captured"; value["replacedFrameId"] = replaced }
+    burst.resolve(value)
   }
 
   func permissionStatus(_ value: [String: Any]) -> [String: String] {
@@ -235,7 +299,7 @@ final class FormPhotoLeaseEngine {
     guard activationEnabled else { throw failure("native_capture_unqualified") }
     let requested = try PhotoLease(value), scope = try PhotoScope(scopeValue), frame = try PhotoFrameReference(frameValue)
     guard current(requested), leaseScope == scope, scope.matches(requested), frame.leaseID == requested.id,
-      frames[frame.frameID]?.view == frame.view,
+      sets[frame.frameID]?.view == frame.view,
       let ticket = previews.ticket(frame, lease: requested, scope: scope) else { throw failure("preview_unavailable") }
     return ticket.payload
   }
@@ -250,20 +314,39 @@ final class FormPhotoLeaseEngine {
     if let frameValue { guard let parsed = try? PhotoFrameReference(frameValue) else {
       return ["leaseId": id, "status": "unknown"]
     }; frame = parsed } else { frame = nil }
-    return ["leaseId": id, "status": previews.invalidate(requested, frame: frame, scope: scope) ? "invalidated" : "unknown"]
+    guard previews.invalidate(requested, frame: frame, scope: scope) else { return ["leaseId": id, "status": "unknown"] }
+    if frame == nil {
+      // The visit is ending. Stop taking frames now; its release follows on the serial queue.
+      stopFrames()
+      queue.async {
+        guard let request = self.request, request.lease == requested else { return }
+        request.deadline?.cancel(); request.reject("capture_cancelled"); self.request = nil
+      }
+    }
+    return ["leaseId": id, "status": "invalidated"]
   }
 
+  /// Starts one view again. Its old photos are dropped first and never come back.
   func retake(_ value: [String: Any], frame frameValue: [String: Any], scope scopeValue: [String: Any], promise: Promise) {
     do {
-      guard activationEnabled else { throw failure("native_capture_unqualified") }
-      let requested = try PhotoLease(value), scope = try PhotoScope(scopeValue), frame = try PhotoFrameReference(frameValue)
-      guard current(requested), leaseScope == scope, scope.matches(requested), frame.leaseID == requested.id,
-        request == nil, let output, session?.isRunning == true, frames[frame.frameID]?.view == frame.view else {
-        throw failure("retake_unavailable")
-      }
+      let (requested, scope) = try requireCurrent(value, scope: scopeValue)
+      let frame = try PhotoFrameReference(frameValue)
+      guard frame.leaseID == requested.id, request == nil, sets[frame.frameID]?.view == frame.view else { throw failure("retake_unavailable") }
       _ = previews.invalidate(requested, frame: frame, scope: scope)
-      frames.removeValue(forKey: frame.frameID); views.remove(frame.view)
-      beginCapture(requested, view: frame.view, replacedFrame: frame.frameID, output: output, promise: promise)
+      sets.removeValue(forKey: frame.frameID)
+      try beginBurst(PhotoRequest(lease: requested, view: frame.view, replaced: frame.frameID, earlier: [], promise: promise))
+    } catch { promise.reject("retake_unavailable", "Native replacement did not start.") }
+  }
+
+  /// Adds a stand to a view, or takes its latest stand again. The old photos stay until the new ones exist.
+  func extend(_ value: [String: Any], frame frameValue: [String: Any], scope scopeValue: [String: Any], replaceLatest: Bool, promise: Promise) {
+    do {
+      let (requested, _) = try requireCurrent(value, scope: scopeValue)
+      let frame = try PhotoFrameReference(frameValue)
+      guard frame.leaseID == requested.id, request == nil, let held = sets[frame.frameID], held.view == frame.view else { throw failure("retake_unavailable") }
+      let earlier = replaceLatest ? Array(held.stands.dropLast()) : held.stands
+      guard earlier.count < PhotoLimits.maxStands else { throw failure("retake_unavailable") }
+      try beginBurst(PhotoRequest(lease: requested, view: frame.view, replaced: frame.frameID, earlier: earlier, promise: promise))
     } catch { promise.reject("retake_unavailable", "Native replacement did not start.") }
   }
 
@@ -278,38 +361,20 @@ final class FormPhotoLeaseEngine {
         var reference = value; reference.removeValue(forKey: "previewId")
         let frame = try PhotoFrameReference(reference), scope = try PhotoScope(scopeValue)
         guard let requested = self.lease, self.current(requested), self.leaseScope == scope, scope.matches(requested),
-          frame.leaseID == requested.id, let stored = self.frames[frame.frameID], stored.view == frame.view,
+          frame.leaseID == requested.id, let stored = self.sets[frame.frameID], stored.view == frame.view,
           let stamp = self.leaseLifecycle,
-          let ticket = self.previews.existing(id, frame: frame, lease: requested, scope: scope) else {
+          let ticket = self.previews.existing(id, frame: frame, lease: requested, scope: scope),
+          // The middle of the latest burst: past the countdown, before anyone relaxes.
+          let burst = stored.stands.last, let picture = self.source?.reader.picture(burst[burst.count / 2].image) else {
           throw self.failure("preview_unavailable")
         }
-        let image = UIImage(cgImage: stored.image)
+        let image = UIImage(cgImage: picture)
         DispatchQueue.main.async { [weak self, weak view] in
           guard let self, let view, view.accepts(renderStamp),
             self.withLifecycle(stamp, { ticket.attach(image, to: view) }) else { promise.reject("stale_preview", "Preview is no longer current."); return }
           promise.resolve(["previewId": id, "status": "attached"])
         }
       } catch { promise.reject("preview_unavailable", "Exact native preview did not attach.") }
-    }
-  }
-
-  // Preview and Vision share a bounded, upright raster during this lease. Cache and erasure behavior remain unqualified.
-  private func leasedImage(_ photo: AVCapturePhoto) -> (image: CGImage, width: Int, height: Int)? {
-    guard let pixels = photo.pixelBuffer, CVPixelBufferGetDataSize(pixels) <= 64 * 1024 * 1024,
-      let raw = photo.metadata[kCGImagePropertyOrientation as String] as? NSNumber,
-      let orientation = CGImagePropertyOrientation(rawValue: raw.uint32Value) else { return nil }
-    return autoreleasepool {
-      let source = CIImage(cvPixelBuffer: pixels).oriented(orientation)
-      let size = source.extent.size
-      guard min(size.width, size.height) >= 320, max(size.width, size.height) <= 8192 else { return nil }
-      let scale = min(1, 1024 / max(size.width, size.height))
-      let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-      // Render now so the next capture does not depend on an outstanding camera pixel buffer.
-      guard let image = imageContext.createCGImage(scaled, from: scaled.extent,
-        format: .RGBA8, colorSpace: nil, deferred: false),
-        image.width <= 1024, image.height <= 1024 else { return nil }
-      // The analyzed raster is downsampled; report the oriented original pixel dimensions as capture provenance.
-      return (image, Int(size.width.rounded()), Int(size.height.rounded()))
     }
   }
 
@@ -324,22 +389,28 @@ final class FormPhotoLeaseEngine {
   func analyze(_ value: [String: Any], consent: [String: Any], scope: [String: Any]) throws -> [String: Any] {
     guard activationEnabled, analysisQualified else { throw failure("analysis_unqualified") }
     guard let pair = PhotoAnalysisPair(value, consent: consent, scope: scope),
-      let operation = pair.lease.operationID, request == nil, leaseScope == pair.scope,
-      let front = frames[pair.front], front.view == "front",
-      let side = frames[pair.side], side.view == "side" else { throw failure("analysis_unavailable") }
-    func checkPair() throws {
-      guard current(pair.lease), previews.contains(pair), session?.isRunning == true,
-        AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { throw failure("stale_session") }
+      let operation = pair.lease.operationID, request == nil, leaseScope == pair.scope, let reader = source?.reader,
+      let front = sets[pair.front], front.view == "front" else { throw failure("analysis_unavailable") }
+    let side = pair.side.flatMap { sets[$0] }
+    guard side?.view == pair.side.map({ _ in "side" }) else { throw failure("analysis_unavailable") }
+    pipeline.stopWatching()
+    func measured(_ set: PhotoFrameSet, id: String) throws -> [String: Any] {
+      var frames: [[String: Any]] = []
+      for (index, stand) in set.stands.enumerated() {
+        for frame in stand {
+          // Checked before every frame, so a withdrawn decision or a closed scan stops the work within one frame.
+          guard current(pair.lease), previews.contains(pair), source?.isRunning == true,
+            AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { throw failure("stale_session") }
+          guard let found = try? reader.detect(frame) else { throw failure("analysis_unavailable") }
+          frames.append(PhotoObservation.payload(found, of: frame, stand: index + 1))
+        }
+      }
+      return ["frameId": id, "view": set.view, "frames": frames]
     }
-    try checkPair()
-    let first: [String: Any]
-    do { first = try FormPhotoVision.observe(front, id: pair.front) }
-    catch { throw failure("analysis_unavailable") }
-    try checkPair()
-    let second: [String: Any]
-    do { second = try FormPhotoVision.observe(side, id: pair.side) }
-    catch { throw failure("analysis_unavailable") }
-    try checkPair()
+    let first = try measured(front, id: pair.front)
+    var second: Any = NSNull()
+    if let side, let id = pair.side { second = try measured(side, id: id) }
+    guard current(pair.lease), previews.contains(pair) else { throw failure("stale_session") }
     return ["leaseId": pair.lease.id, "operationId": operation, "front": first, "side": second]
   }
 
@@ -376,6 +447,8 @@ final class FormPhotoLeaseEngine {
     lifecycleGeneration &+= 1; isForeground = false; self.destroyed = self.destroyed || destroyed
     lifecycleLock.unlock()
     previews.invalidateAll()
+    stopFrames()
+    voice.stop()
     queue.async {
       if let pending = self.permissionRequest { pending.reject() }
       guard let lease = self.lease else { return }
@@ -389,78 +462,29 @@ final class FormPhotoLeaseEngine {
     lifecycleLock.unlock()
   }
 
-  fileprivate func processed(_ photo: AVCapturePhoto, error: Error?, request: PhotoRequest) {
-    queue.async { [weak self, weak request] in
-      guard let self, let request, self.request === request, self.current(request.lease), !request.settled else { return }
-      guard error == nil, let leased = self.leasedImage(photo) else {
-        request.image = nil
-        if request.replacedFrame == nil { request.reject("photo_processing_failed"); _ = self.release(request.lease) }
-        return
-      }
-      request.image = leased.image
-      request.capture["widthPx"] = leased.width
-      request.capture["heightPx"] = leased.height
-    }
-  }
-
-  fileprivate func finished(_ request: PhotoRequest, error: Error?) {
-    queue.async { [weak self] in
-      guard let self, self.request === request else { return }
-      request.deadline?.cancel(); request.deadline = nil
-      if self.current(request.lease), !request.settled, error == nil, let image = request.image {
-        let frame = UUID().uuidString
-        self.frames[frame] = PhotoLeasedFrame(view: request.view, image: image, capture: request.capture)
-        self.views.insert(request.view)
-        if let scope = self.leaseScope, let reference = try? PhotoFrameReference([
-          "leaseId": request.lease.id, "frameId": frame, "view": request.view]) {
-          self.previews.register(reference, lease: request.lease, scope: scope)
-        }
-        var value = ["leaseId": request.lease.id, "frameId": frame, "view": request.view]
-        if let replaced = request.replacedFrame { value["status"] = "captured"; value["replacedFrameId"] = replaced }
-        request.resolve(value)
-      } else if self.current(request.lease), !request.settled, let replaced = request.replacedFrame {
-        // Only the terminal failed replacement preserves the other native frame; uncertainty closes the lease.
-        request.resolve(["leaseId": request.lease.id, "view": request.view, "status": "failed",
-          "replacedFrameId": replaced, "reason": "capture_failed"])
-      } else { request.reject("capture_cancelled") }
-      request.image = nil
-      self.request = nil
-      // didFinishCapture is the terminal delegate event. Earlier cancellation alone cannot prove retirement.
-      if self.leaseLifecycle == nil { _ = self.release(request.lease) }
-    }
+  /// Takes effect at once from any thread. The camera itself stops on the serial queue.
+  private func stopFrames() {
+    pipeline.stopWatching(); pipeline.cancelBurst()
+    liveView.clear()
   }
 
   private func release(_ requested: PhotoLease) -> String {
     guard lease == requested else { return requested == releasedLease ? "released" : "unknown" }
     leaseLifecycle = nil
     previews.invalidateAll()
+    stopFrames()
     leaseDeadline?.cancel(); leaseDeadline = nil
-    frames.removeAll(); views.removeAll()
-    request?.image = nil; request?.reject("capture_cancelled")
-    request?.deadline?.cancel(); request?.deadline = nil
-    motion.stop()
-    session?.stopRunning()
-    if let observer = interruptionObserver { NotificationCenter.default.removeObserver(observer) }
-    if let observer = runtimeErrorObserver { NotificationCenter.default.removeObserver(observer) }
-    interruptionObserver = nil; runtimeErrorObserver = nil
-    guard session?.isRunning != true, request == nil else { return "unknown" }
-    if let session {
-      session.beginConfiguration()
-      for input in session.inputs { session.removeInput(input) }
-      for output in session.outputs { session.removeOutput(output) }
-      session.commitConfiguration()
-    }
+    request?.deadline?.cancel(); request?.reject("capture_cancelled"); request = nil
+    sets.removeAll()
+    voice.stop(); awake.release()
+    guard source?.stop() != false else { return "unknown" }
+    // No frame is in flight now, so nothing can hold one after this.
+    pipeline.end()
     releasedScope = leaseScope
-    session = nil; output = nil; camera = nil; lease = nil; leaseScope = nil; releasedLease = requested
+    source = nil; lease = nil; leaseScope = nil; releasedLease = requested
     return "released"
   }
 
-  private func installObservers(_ session: AVCaptureSession) {
-    interruptionObserver = NotificationCenter.default.addObserver(forName: .AVCaptureSessionWasInterrupted,
-      object: session, queue: nil) { [weak self] _ in self?.invalidate(destroyed: false) }
-    runtimeErrorObserver = NotificationCenter.default.addObserver(forName: .AVCaptureSessionRuntimeError,
-      object: session, queue: nil) { [weak self] _ in self?.invalidate(destroyed: false) }
-  }
   private func lifecycleSnapshot() -> UInt64? {
     lifecycleLock.lock(); defer { lifecycleLock.unlock() }
     return !destroyed && isForeground ? lifecycleGeneration : nil
@@ -480,28 +504,20 @@ final class FormPhotoLeaseEngine {
   }
 }
 
-fileprivate final class PhotoRequest: NSObject, AVCapturePhotoCaptureDelegate {
+/// One burst asked for by JavaScript. Its promise settles exactly once.
+private final class PhotoRequest {
   let lease: PhotoLease
   let view: String
-  let replacedFrame: String?
-  var capture: [String: Any]
+  /// The handle this burst replaces, and the stands it keeps from it.
+  let replaced: String?
+  let earlier: [[PhotoLeasedFrame]]
   private let promise: Promise
-  private weak var engine: FormPhotoLeaseEngine?
-  var image: CGImage?
   var deadline: DispatchWorkItem?
-  private(set) var settled = false
+  private var settled = false
 
-  init(lease: PhotoLease, view: String, replacedFrame: String?, capture: [String: Any], promise: Promise, engine: FormPhotoLeaseEngine) {
-    self.lease = lease; self.view = view; self.replacedFrame = replacedFrame; self.capture = capture
-    self.promise = promise; self.engine = engine
-    super.init()
+  init(lease: PhotoLease, view: String, replaced: String?, earlier: [[PhotoLeasedFrame]], promise: Promise) {
+    self.lease = lease; self.view = view; self.replaced = replaced; self.earlier = earlier; self.promise = promise
   }
   func resolve(_ value: [String: String]) { guard !settled else { return }; settled = true; promise.resolve(value) }
   func reject(_ code: String) { guard !settled else { return }; settled = true; promise.reject(code, "Native capture did not complete.") }
-  func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-    engine?.processed(photo, error: error, request: self)
-  }
-  func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
-    engine?.finished(self, error: error)
-  }
 }

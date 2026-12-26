@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { AccountRow, Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Subtitle, TextAnswer, Title, Txt } from '../../features/shared/ui';
 import { useAnnounce } from '../../features/shared/announce';
 import { t } from '../../features/shared/tokens';
 import type { ActivityEntry, ActivityItemInput } from '../contracts';
 import type { ActivityDraft, DraftItem, DraftLoad } from '../drafts/model';
-import { ACTIVITY_COPY, distanceText, durationText, formatCivilDate, loadText, paceText, relativeDayLabel, speedText, streakPresentation, zoneName } from '../screens/model';
+import { ACTIVITY_COPY, distanceText, durationText, formatCivilDate, loadText, paceText, relativeDayLabel, speedText, streakPresentation, thisYear, zoneName } from '../screens/model';
 import { addCivilDays, localDateAt, parseCivilDate, validTimeZone } from '../drafts/dates';
 import { failureText, pendingChannels, type ActivityActions, type ActivitySnapshot } from './presentation';
 
@@ -29,7 +29,7 @@ function Waiting({ text }: { text: string }) {
   return <Txt role="body" tone="secondary">{text}</Txt>;
 }
 export function ActivityFrame({ title, back, onBack, children }: { title: string; back?: string; onBack?: () => void; children: ReactNode }) {
-  return <Screen testID="screen-activity" nav={<Nav back={back} onBack={onBack} />}>
+  return <Screen testID="screen-activity" page={title} nav={<Nav back={back} onBack={onBack} />}>
     <Gutter style={{ gap: t.space.s16 }}><Title text={title} />{children}</Gutter>
   </Screen>;
 }
@@ -75,11 +75,13 @@ function channelSaving(state: NonNullable<ActivitySnapshot['consumer']>, channel
 }
 export const kindText = (kind: ActivityEntry['kind']) => kind === 'workout' ? 'Workout' : 'Exercise snack';
 type Metrics = Pick<ActivityItemInput, 'durationSeconds' | 'distance' | 'pace' | 'speed'>;
+/** An empty or unreadable number stays in a draft as NaN. It is left out here; the page says what to check. */
+const entered = (value: number | undefined): value is number => Number.isFinite(value);
 function metricsText(item: Metrics): string[] {
-  return [durationText(item.durationSeconds), item.distance ? distanceText(item.distance) : null,
-    item.pace ? paceText(item.pace) : null, item.speed ? speedText(item.speed) : null].filter((part): part is string => !!part);
+  return [durationText(item.durationSeconds), item.distance && entered(item.distance.value) ? distanceText(item.distance) : null,
+    item.pace && entered(item.pace.secondsPerUnit) ? paceText(item.pace) : null, item.speed && entered(item.speed.value) ? speedText(item.speed) : null].filter((part): part is string => !!part);
 }
-const weightText = (load: DraftLoad) => loadText(load) ?? 'Weight not chosen yet';
+const weightText = (load: DraftLoad) => (load.state === 'knownValue' && !entered(load.value) ? null : loadText(load)) ?? 'Weight not chosen yet';
 export function exerciseName(item: ActivityEntry['items'][number] | DraftItem): string {
   if ('snapshot' in item) return item.snapshot.name;
   if (!('state' in item.exercise)) return 'Exercise';
@@ -95,35 +97,49 @@ function ActivityRows({ heading, children }: { heading?: string; children: React
 export function ActivityValues({ value }: { value: ActivityDraft | ActivityEntry }) {
   return <>
     <ActivityRows>
-      <AccountRow label="Day" value={value.date ? formatCivilDate(value.date.localDate, { long: true }) : 'Not chosen'} />
+      <AccountRow label="Day" value={value.date ? formatCivilDate(value.date.localDate, { long: true, currentYear: thisYear() }) : 'Not chosen'} />
       <AccountRow label="Type" value={kindText(value.kind)} last />
     </ActivityRows>
     {value.items.map(item => <View key={item.id} style={{ gap: t.space.s4 }}>
       <Txt role="sectionTitle" accessibilityRole="header">{exerciseName(item)}</Txt>
-      <Txt role="body">{[item.reportedSetCount !== undefined ? `${item.reportedSetCount} ${item.reportedSetCount === 1 ? 'set' : 'sets'}` : null,
+      <Txt role="body">{[entered(item.reportedSetCount) ? `${item.reportedSetCount} ${item.reportedSetCount === 1 ? 'set' : 'sets'}` : null,
         weightText(item.load), ...metricsText(item)].filter(Boolean).join(' · ')}</Txt>
       {(item.sets ?? []).map((set, index) => <Txt role="body" key={set.id}>{[`Set ${index + 1}`,
-        set.repetitions !== undefined ? `${set.repetitions} ${set.repetitions === 1 ? 'rep' : 'reps'}` : null,
+        entered(set.repetitions) ? `${set.repetitions} ${set.repetitions === 1 ? 'rep' : 'reps'}` : null,
         durationText(set.durationSeconds), weightText(set.load)].filter(Boolean).join(' · ')}</Txt>)}
       {(item.splits ?? []).map(split => <Txt role="body" key={split.id}>{[`Split ${split.sequence}`, ...metricsText(split)].join(' · ')}</Txt>)}
     </View>)}
   </>;
 }
 const NOTHING_LOGGED = 'Nothing logged for this day.';
+const DAY_CHECK_MS = 60_000;
+/** Today in the saved time zone, read again every minute and when the app comes back to the front. */
+function useToday(timeZone: string | null): string | null {
+  const read = () => timeZone ? localDateAt(new Date().toISOString(), timeZone) : null;
+  const [, setSeen] = useState(read);
+  useEffect(() => {
+    const check = () => setSeen(read());
+    const listener = AppState.addEventListener('change', state => { if (state === 'active') check(); });
+    const timer = setInterval(check, DAY_CHECK_MS);
+    return () => { listener.remove(); clearInterval(timer); };
+  }, [timeZone]);
+  return read();
+}
 export function ActivityList({ snapshot, actions }: { snapshot: ActivitySnapshot; actions: ActivityActions }) {
   const [choosing, setChoosing] = useState(false);
   const [date, setDate] = useState(snapshot.selectedDate);
   const state = snapshot.consumer!;
   const calendar = state.calendar.status === 'ready' ? state.calendar.value : null;
-  const today = calendar ? localDateAt(new Date().toISOString(), calendar.timeZone) : null;
+  const today = useToday(calendar?.timeZone ?? null);
   const selected = snapshot.selectedDate;
-  // Open on today. Nothing is read until the day boundary is known from the saved time zone.
-  const openToday = today && !selected ? today : null;
+  // Open on today, and on the new day once that one is over; a past day someone picked stays. Nothing is read until the
+  // day boundary is known from the saved time zone.
+  const openToday = today && (!selected || (snapshot.openedAsToday && selected !== today)) ? today : null;
   useEffect(() => { if (openToday) void actions.loadDay(openToday); }, [openToday]);
   // Cancelling a draft or leaving speech clears what was read, so read it again on the way back.
   const unread = state.calendar.status === 'idle';
   useEffect(() => { if (unread) void actions.initialize(); }, [unread]);
-  const dayLabel = selected && today ? relativeDayLabel(selected, today) : selected ? formatCivilDate(selected) : null;
+  const dayLabel = selected && today ? relativeDayLabel(selected, today) : selected ? formatCivilDate(selected, { currentYear: thisYear() }) : null;
   const count = snapshot.rows.length;
   useAnnounce(calendar && dayLabel && snapshot.listStatus === 'ready'
     ? `${dayLabel}. ${count ? `${count} ${count === 1 ? 'activity' : 'activities'} shown.` : NOTHING_LOGGED}` : null);
@@ -202,7 +218,7 @@ export function ActivityDetail({ snapshot, actions }: { snapshot: ActivitySnapsh
   const entry = snapshot.detail.status === 'ready' ? snapshot.detail.value : snapshot.receipt;
   return <>
     {snapshot.receipt ? <Notice announce kind="success" text={snapshot.receipt.status === 'voided' ? 'Removed.'
-      : `Saved to ${formatCivilDate(snapshot.receipt.date.localDate)}.`} /> : null}
+      : `Saved to ${formatCivilDate(snapshot.receipt.date.localDate, { currentYear: thisYear() })}.`} /> : null}
     {snapshot.detail.status === 'unavailable' && !snapshot.notice ? <Notice announce={!snapshot.receipt} kind="warning" text={ACTIVITY_COPY.network} /> : null}
     {entry ? <>
       <ActivityValues value={entry} />

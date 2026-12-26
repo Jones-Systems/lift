@@ -1,7 +1,7 @@
 import { FormPhotoCaptureAdapter, PhotoCaptureError } from './adapter';
 import { composeCaptureChoice } from './choices';
-import type { CaptureChoice, CaptureChoiceSource, CaptureCleanup, CaptureCloseReason, CaptureFence,
-  CaptureFrame, CaptureLease, CaptureReadiness, CaptureState, CaptureView, PhotoCapturePort,
+import type { AnalysisOptions, CaptureChoice, CaptureChoiceSource, CaptureCleanup, CaptureCloseReason, CaptureFence,
+  CaptureFrame, CaptureLease, CaptureReadiness, CaptureReading, CaptureSignal, CaptureState, CaptureView, PhotoCapturePort,
   CapturePermission, CapturePreview, CaptureRetakeResult, CaptureScope, PhotoAnalysisConsent, PhotoAnalysisResult } from './types';
 
 export type PhotoCaptureLifecycleContext = Readonly<{
@@ -14,6 +14,8 @@ export type PhotoCaptureLifecycleContext = Readonly<{
   isAnalysisConsentCurrent?(consent: PhotoAnalysisConsent): boolean;
   signal: AbortSignal;
   createRequestId?(): string;
+  /** The views this scan takes, `SCAN_VIEWS` unless given. */
+  views?: readonly CaptureView[];
 }>;
 export type PhotoCaptureLifecycleIdentity = Readonly<{ shellSessionGeneration: string; bodyFence: CaptureFence }>;
 export interface PhotoCaptureLifecycle {
@@ -26,7 +28,13 @@ export interface PhotoCaptureLifecycle {
   getScope(): CaptureScope | null;
   acquire(source: CaptureChoiceSource): Promise<CaptureLease>;
   capture(view: CaptureView): Promise<CaptureFrame>;
-  analyze(consent: PhotoAnalysisConsent): Promise<PhotoAnalysisResult>;
+  /** Live position checks for one view, until the returned function runs or the lease closes. */
+  watch(view: CaptureView, onReading: (reading: CaptureReading) => void, onError: () => void): () => void;
+  /** Adds a stand to a view, or replaces its latest one, under a new frame handle. */
+  extend(view: CaptureView, replaceLatest: boolean): Promise<CaptureRetakeResult>;
+  say(text: string): void;
+  signal(kind: CaptureSignal): void;
+  analyze(consent: PhotoAnalysisConsent, options?: AnalysisOptions): Promise<PhotoAnalysisResult>;
   getState(): CaptureState;
   getChoice(): CaptureChoice | null;
   close(reason: CaptureCloseReason): Promise<CaptureCleanup>;
@@ -55,7 +63,7 @@ export function createPhotoCaptureLifecycle(context: PhotoCaptureLifecycleContex
     catch { return false; }
   };
   const adapter = new FormPhotoCaptureAdapter({ ...identity.bodyFence,
-    signal: controller.signal, isCurrentSession: current, createRequestId,
+    signal: controller.signal, isCurrentSession: current, createRequestId, views: context.views,
     isAnalysisConsentCurrent: context.isAnalysisConsentCurrent?.bind(context) }, port);
   const abort = () => { void close('cancel'); };
 
@@ -127,6 +135,14 @@ export function createPhotoCaptureLifecycle(context: PhotoCaptureLifecycleContex
     retake: async (view: CaptureView) => {
       assertCurrent(); const result = await guarded(() => adapter.retake(view)); assertCurrent(); return result;
     },
+    extend: async (view: CaptureView, replaceLatest: boolean) => {
+      assertCurrent(); const result = await guarded(() => adapter.extend(view, replaceLatest)); assertCurrent(); return result;
+    },
+    watch: (view: CaptureView, onReading: (reading: CaptureReading) => void, onError: () => void) => {
+      assertCurrent(); return adapter.watch(view, onReading, onError);
+    },
+    say: (text: string) => { if (current()) adapter.say(text); },
+    signal: (kind: CaptureSignal) => { if (current()) adapter.signalPerson(kind); },
     getScope: () => { if (!current()) void close('account_change'); return scope; },
     capture: async (view: CaptureView) => {
       assertCurrent();
@@ -134,8 +150,8 @@ export function createPhotoCaptureLifecycle(context: PhotoCaptureLifecycleContex
       assertCurrent();
       return frame;
     },
-    analyze: async (consent: PhotoAnalysisConsent) => {
-      const result = await guarded(() => adapter.analyze(consent));
+    analyze: async (consent: PhotoAnalysisConsent, options?: AnalysisOptions) => {
+      const result = await guarded(() => adapter.analyze(consent, options));
       assertCurrent();
       if (getState().analysis !== result) throw new PhotoCaptureError('stale_session');
       return result;

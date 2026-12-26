@@ -1,3 +1,4 @@
+import { CUSTOM_EXERCISE_REF_ID } from '../../custom-exercises/schemas.js';
 import { z } from 'zod';
 import { DomainError } from '../../errors.js';
 import { planFields, resourceId } from '../../schemas.js';
@@ -55,6 +56,9 @@ export function createLegacyTrainingReader(input: Readonly<{
           JOIN exercises e ON e.id=i.exercise_id
           WHERE i.account_id=? AND i.plan_id=? AND i.id=? LIMIT 1`).get(accountId, planId, item.id) as
           { exercise_id: string } | undefined;
+        // Activity imports legacy items as global references. A custom movement has no such mapping.
+        if (item.exerciseId === CUSTOM_EXERCISE_REF_ID) return unavailable();
+        if (mapping?.exercise_id === CUSTOM_EXERCISE_REF_ID) throw new DomainError(422, 'activity_custom_exercise_unsupported');
         if (mapping?.exercise_id !== item.exerciseId) return unavailable();
         return { id: item.id, exerciseId: item.exerciseId, setTarget: item.setTarget,
           repMin: item.repMin, repMax: item.repMax, targetKg: item.targetKg };

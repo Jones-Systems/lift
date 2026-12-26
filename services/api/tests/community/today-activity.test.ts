@@ -4,6 +4,7 @@ import Database from 'better-sqlite3';
 import { migrations } from '../../src/storage.js';
 import { activityMigrationSql, createActivityService, createActivityCommunityReader } from '../../src/activity/index.js';
 import { allFalse } from '../../src/community/index.js';
+import { createCommunityExtension } from '../../src/community/extension-service.js';
 import { actor, bindings, eligibility, install, service } from './fixture.js';
 import { entryInput, week } from '../activity/fixture.js';
 
@@ -46,7 +47,8 @@ function combinedFixture() {
     flags: { ...allFalse(), participation: true, workout: true, planAdherence: true, streakDays: true },
   }, key);
   const summary = (date: string) => community.readSummary(viewer, group.id, { from: date, to: date });
-  return { db, activity, community, viewer, subject, group, memberId: joined.memberId, enable, summary,
+  const extension = createCommunityExtension({ db, now, lifecycle, subjectEligibility: id => eligibility(db, id) });
+  return { db, activity, community, extension, viewer, subject, group, memberId: joined.memberId, enable, summary,
     setNow(value: string) { instant = value; } };
 }
 
@@ -70,6 +72,30 @@ test('current Activity row is usable after next complete sharing day; rest remai
   assert.equal(performed?.planAdherence, 'met');
   assert.equal(performed?.participation, 'recorded');
   assert.equal(JSON.stringify(performed).includes('global-press'), false);
+});
+
+test('shared streak replays only full local days after the latest unblock in either direction', t => {
+  const f = combinedFixture(); t.after(() => f.db.close());
+  f.enable('share');
+  const workout = (date: string) => {
+    const capturedAt = date + 'T16:00:00.000Z';
+    f.setNow(capturedAt);
+    const entry = entryInput('workout-' + date, date);
+    f.activity.createEntry(f.subject, entry.draftId, { ...entry, date: { ...entry.date, capturedAt, referenceLocalDate: date } });
+    return f.summary(date).members.find(m => m.memberId === f.memberId)?.days[0]?.streakDays;
+  };
+  const cycle = (owner: typeof f.viewer, memberId: string) => {
+    const block = f.extension.blockMember(owner, f.group.id, memberId, {}, 'block');
+    f.extension.unblock(owner, block.id, { expectedRevision: block.revision }, 'unblock');
+  };
+  assert.equal(workout('2026-10-03'), 2); // Friday's completed rest and Saturday's workout.
+  cycle(f.viewer, f.memberId);
+  assert.deepEqual(f.summary('2026-10-03').members.find(m => m.memberId === f.memberId)?.days, []);
+  assert.equal(workout('2026-10-04'), 1);
+  assert.equal(workout('2026-10-05'), 2);
+  cycle(f.subject, f.group.memberId);
+  assert.equal(workout('2026-10-06'), 1);
+  assert.equal(f.activity.projection(f.subject.accountId, '2026-10-06', '2026-10-06').replay.currentPlanDays, 5);
 });
 
 test('current-day acceptance never backfills enrollment or sharing and suppression still denies the actual reader', t => {

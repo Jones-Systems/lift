@@ -2,7 +2,7 @@
 // badges, "what went well" bullets, and flagged findings with one cue each, most important first.
 // No model writes or ranks any of it; every sentence comes from copy.ts with numbers from the analysis.
 import {
-  cueFor, degText, issueSentence, leanAdaptedNote, passSentence, POSE_COPY, secondsText, signedDegText, summaryText,
+  cueFor, degText, expectedLeanText, issueSentence, leanAdaptedNote, passSentence, POSE_COPY, secondsText, signedDegText, summaryText,
   withConfidence, withheldSentence, type FindingFacts,
 } from './copy';
 import { analyzeLiftSet, exerciseFamily, type LiftSetInput } from './liftReview';
@@ -57,7 +57,7 @@ function factsFor(check: SetCheck, analysis: LiftSetAnalysis, tempo: TempoTarget
     case 'depth': facts.knee = rangeOf(chosen.map(r => r.measures.minKneeAngleDeg)); break;
     case 'eccentricTempo': facts.range = rangeOf(chosen.map(r => r.eccentricS)); break;
     case 'pressDepth': facts.range = rangeOf(chosen.map(r => r.measures.minElbowAngleDeg)); break;
-    case 'torsoLean': if (analysis.leanEnvelope) facts.extra = degText(analysis.leanEnvelope.maxDeg); break;
+    case 'torsoLean': facts.extra = expectedLeanText(facts.range, analysis.leanEnvelope?.maxDeg); break;
     case 'barOverMidfoot': {
       const worst = chosen.map(r => r.bar).filter(b => b?.midfootOffsetMaxShareOfHeight != null)
         .reduce<NonNullable<RepAnalysis['bar']> | null>((w, b) => (!w || Math.abs(b!.midfootOffsetMaxShareOfHeight!) > Math.abs(w.midfootOffsetMaxShareOfHeight!) ? b! : w), null);

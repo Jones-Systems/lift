@@ -637,6 +637,7 @@ test('observer stop at review availability prevents playback and keeps only a ch
   await f.consumer.start(); await f.consumer.finishAndSend(); await stopping;
   assert.ok(f.consumer.review()); assert.equal(f.consumer.snapshot().failure, 'playback_failed');
   assert.equal(count(f, 'play'), 0); assert.equal(count(f, 'stop'), 1);
+  assert.equal(f.states.filter(state => state.reviewAvailable && state.cleanup === 'released').length, 1);
 });
 
 test('throwing empty-manual callback cannot retain review or skip cleanup', async () => {

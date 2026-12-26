@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { AdaptiveDecision, AdaptiveOption, AdaptiveRequest } from '../../../../../services/api/src/planning/adaptive/contracts';
 import type { Account, AppMode, Exercise, Plan, Preferences, Profile, StoredPlan } from '../../api/domain';
 import { ApiError, type AuthAttemptGuard } from '../../api/transport';
@@ -46,11 +46,15 @@ const holdDetails = new Map([
   ['proposal_changed', 'The options changed. Review your answers to check again.'],
 ]);
 
-function Unavailable({ text }: { text: string }) {
+/** No check-in answer supplies these, so the questions would lead nowhere. */
+const cannotFinish = ['confirmed_capture_required', 'capture_not_current'];
+
+function Unavailable({ text, children }: { text: string; children?: ReactNode }) {
   return (
     <Screen testID="screen-coach" nav={nav}>
       <Gutter><Title text="Session check-in" /></Gutter>
       <Section><Notice kind="info" text={text} /></Section>
+      {children}
     </Screen>
   );
 }
@@ -91,7 +95,7 @@ function CoachSession(props: AdaptiveCoachProps) {
     return (
       <Screen key={`${route}:${reports.size}`} testID="screen-coach" nav={nav}>
         <Section tight={stop.status === 'local'}>
-          <Notice kind="error" announce text={stop.message} />
+          <Notice kind="error" announce pageTitle text={stop.message} />
           {stop.status === 'local'
             ? <Txt role="bodyStrong">Don’t wait for Form. You don’t need to finish this check-in.</Txt>
             : stop.question && <Txt>{stop.question}</Txt>}
@@ -138,6 +142,18 @@ function Episode({ plan, account, appMode, exercises, api, isCurrentSession, onU
     owner.current = state;
     return () => { owner.current = null; };
   }, [state]);
+  const [blocked, setBlocked] = useState(false);
+  // Asked with no answers, before the person spends time on questions that can't lead to options.
+  useEffect(() => {
+    let mounted = true;
+    const empty: AdaptiveRequest = { planId: plan.id, expectedRevision: plan.revision, turns: [] };
+    void api.request('/v1/adaptive/propose', 'POST', empty).then(value => {
+      const reply = readReply(value, plan, empty, account);
+      if (mounted && isCurrentSession() && reply.status === 'unavailable')
+        setBlocked(reply.codes.some(code => cannotFinish.includes(code)));
+    }).catch(() => { /* The check-in itself reports a problem. */ });
+    return () => { mounted = false; };
+  }, []);
   const names = new Map(exercises.map(item => [item.id, item.name]));
   const loads = new Map(exercises.map(item => [item.id, item.loadLabel]));
   const { request } = state;
@@ -182,6 +198,13 @@ function Episode({ plan, account, appMode, exercises, api, isCurrentSession, onU
       if (unauthorized) onUnauthenticated();
     }
   }
+  if (state.step === 'edit' && blocked) {
+    return (
+      <Unavailable text="Coach can’t check in yet. It first needs a confirmation of your training context, and Form can’t take one yet. Your saved plan is unchanged.">
+        <WarningChoices onWarning={report} />
+      </Unavailable>
+    );
+  }
   if (state.step === 'edit') {
     return <CheckIn plan={plan} request={request} names={names} goals={account.profile.goals}
       uncertain={uncertain} onUncertain={onUncertain}
@@ -190,7 +213,7 @@ function Episode({ plan, account, appMode, exercises, api, isCurrentSession, onU
   if (state.step === 'pending') {
     return (
       <Screen key="pending" testID="screen-coach" nav={nav}>
-        <Section tight><Notice kind="info" text={state.deciding ? 'Checking your choice…' : 'Checking today’s options…'} /></Section>
+        <Section tight><Notice kind="info" announce pageTitle text={state.deciding ? 'Checking your choice…' : 'Checking today’s options…'} /></Section>
         <WarningChoices onWarning={report} />
       </Screen>
     );

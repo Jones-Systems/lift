@@ -29,6 +29,6 @@ export function harness(){
   plans:{capability:'atomic_suggestions_v1',readWithinWrite:c=>structuredClone(bucket(c).plan),applyWithinWrite(c,i){const p=bucket(c).plan;if(p.activeWorkout||p.revision!==i.expectedRevision)throw Error('race');p.items=structuredClone(i.items);return {revision:++p.revision};}},
  };
  const service=createWearablesService(root);
- for(const c of [ctxA,ctxB])service.connectHealthKit(c,'connect',{connectionId:'hk',types:['steps','hrv_sdnn','hrv_rmssd','workout_duration','vendor_score'],consentVersion:'invented-consent',retentionConsent:true});
+ for(const c of [ctxA,ctxB])service.connectHealthKit(c,'connect',{connectionId:'hk',types:['steps','hrv_sdnn','hrv_rmssd','workout_duration','vendor_score'],consentVersion:'apple-health-connect-v3',retentionConsent:true});
  return {service,root,store,bucket,valid,setFailure:v=>failure=v,setPermitted:v=>permitted=v,setEnabled:v=>enabled=v,setAlias:v=>alias=v};
 }

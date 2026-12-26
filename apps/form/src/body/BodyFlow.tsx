@@ -5,6 +5,7 @@ import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from
 import type { BodyScanStore } from '../api/bodyScans';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import type { AppMode } from '../api/domain';
+import { heightLabel } from '../features/onboarding/model';
 import { shortDate } from '../features/shared/copy';
 import { L, t } from '../features/shared/tokens';
 import {
@@ -17,10 +18,10 @@ import {
 import {
   BODY_COPY as C, CAPABILITY_TITLES, CHECKLIST_COPY, DRAFT_ERROR_COPY, INSTRUMENT_COPY, MEASURED_BY_COPY, UNAVAILABLE_COPY, sideLabel,
 } from './copy';
+import type { SavedHeight } from './capture/savedHeight';
 import { useGuidedPhoto, type SavedScanControls } from './GuidedPhotoSession';
 import { bodyScanStoreFor } from './scanStore';
-import { ProportionRows, StructuralNotes, confidenceLabel } from './ScanResult';
-import { savedBodyProportions } from './scan/proportions';
+import { ScanRows } from './ScanResult';
 import type { PhotoSession } from './qualifiedCapture';
 import {
   CHECKLIST, CONSTRUCT_IDS, CONSTRUCTS, RATIOS, bodyReducer, computeRatios, createBodySession, formatLength, formatRatio, previousRoute,
@@ -179,7 +180,7 @@ function Overview({ send, advanced, nav, notice, close, guided, startPhotos, pho
         <AccountRow label={C.overview.manual} detail={C.overview.manualDetail} value={statusValue(advanced, manual)} />
         <AccountRow label={C.overview.checklist} detail={C.overview.checklistDetail} last={!guided} />
         {guided ? <AccountRow testID="body-guided-photos" label="Body Scan" onPress={startPhotos}
-          detail={startPhotos ? 'Take a front and side photo to estimate your proportion ranges on this device. Photos are never saved.' : photoMessage}
+          detail={startPhotos ? 'Prop up your phone and step back while it takes photos to estimate your arm span and leg length. Photos are never saved.' : photoMessage}
           last /> : null}
       </RowGroup>
       <SavedScan controls={savedScan} />
@@ -249,7 +250,7 @@ function Protocol({ state, send, nav, close, guided }: PageProps) {
     }>
       <Header title={C.protocol.title} subtitle={guided ? 'This optional checklist is for your own reference. Manual entry doesn’t use the camera.' : C.protocol.subtitle} />
       <Section>
-        <Segmented testID="body-view" items={[{ value: 'front', label: C.protocol.front }, { value: 'side', label: C.protocol.side }] as const}
+        <Segmented testID="body-view" label="Photo view" items={[{ value: 'front', label: C.protocol.front }, { value: 'side', label: C.protocol.side }] as const}
           selected={state.view} onSelect={(view) => send({ type: 'set_view', view })} />
         <Choices multi>
           {CHECKLIST[state.view].map((id) => (
@@ -290,7 +291,7 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
       ) : null}
       <Section>
         <Txt role="bodyStrong" accessibilityRole="header">{C.measure.what}</Txt>
-        <Choices>
+        <Choices label={C.measure.what}>
           {CONSTRUCT_IDS.map((id) => {
             const construct = CONSTRUCTS[id];
             const detail = [
@@ -308,7 +309,7 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
       {sided ? (
         <Section tight>
           <Txt role="meta" tone="secondary">{C.measure.side}</Txt>
-          <ChipSet>
+          <ChipSet label="Side">
             {(['left', 'right'] as const).map((side: Side) => (
               <ChipChoice key={side} testID={`body-side-${side}`} label={sideLabel(side)} selected={draft.side === side}
                 onPress={() => send({ type: 'edit_draft', patch: { side } })} />
@@ -320,12 +321,12 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
         <TextAnswer label={C.measure.value} testID="body-value" value={draft.valueText} keyboardType="decimal-pad" autoComplete="off"
           maxLength={8} error={draftErrors.some((e) => VALUE_ERRORS.includes(e))}
           onChangeText={(valueText) => send({ type: 'edit_draft', patch: { valueText } })} />
-        <Segmented<LengthUnit> testID="body-unit" items={[{ value: 'cm', label: 'cm' }, { value: 'mm', label: 'mm' }]}
+        <Segmented<LengthUnit> testID="body-unit" label="Unit" items={[{ value: 'cm', label: 'cm' }, { value: 'mm', label: 'mm' }]}
           selected={draft.unit} onSelect={(unit) => send({ type: 'edit_draft', patch: { unit } })} />
       </Section>
       <Section tight>
         <Txt role="meta" tone="secondary">{C.measure.measuredBy}</Txt>
-        <ChipSet>
+        <ChipSet label="Measured by">
           {(Object.keys(MEASURED_BY_COPY) as MeasuredBy[]).map((by) => (
             <ChipChoice key={by} testID={`body-by-${by}`} label={MEASURED_BY_COPY[by]} selected={draft.measuredBy === by}
               onPress={() => send({ type: 'edit_draft', patch: { measuredBy: by } })} />
@@ -334,7 +335,7 @@ function Measure({ state, send, advanced, nav, close }: PageProps) {
       </Section>
       <Section tight>
         <Txt role="meta" tone="secondary">{C.measure.instrument}</Txt>
-        <ChipSet>
+        <ChipSet label="Measured with">
           {(Object.keys(INSTRUMENT_COPY) as Instrument[]).map((tool) => (
             <ChipChoice key={tool} testID={`body-tool-${tool}`} label={INSTRUMENT_COPY[tool]} selected={draft.instrument === tool}
               onPress={() => send({ type: 'edit_draft', patch: { instrument: draft.instrument === tool ? null : tool } })} />
@@ -450,30 +451,38 @@ function Limits({ nav }: PageProps) {
 
 /* ---------------- saved Body Scan: derived ranges only, explicit delete ---------------- */
 
+/** Said when the profile's height no longer matches the one a scan was scaled by. The lengths are never rescaled silently. */
+function heightChange(scanCm: number | undefined, profile: SavedHeight | null): string | null {
+  if (scanCm === undefined || !profile || profile.heightCm === null || Math.abs(profile.heightCm - scanCm) < 1) return null;
+  const [used, now] = [scanCm, profile.heightCm].map(cm => heightLabel(cm, profile.unit));
+  return used === now ? null : `This scan used a height of ${used}, but your profile says ${now}. Scan again to update these lengths.`;
+}
+
 function SavedScan({ controls }: { controls: SavedScanControls }) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { saved, remove, reload } = controls;
+  const { saved, profileHeight, remove, reload } = controls;
   if (saved.status === 'error') {
     return <Section tight><Notice kind="info" announce captureId="body-saved-scan-error"
       text="Form couldn’t check for a saved Body Scan. Check your connection, then try again."
       action={{ label: 'Try again', captureId: 'body-saved-scan-retry', onPress: reload }} /></Section>;
   }
   if (saved.status !== 'ready' || !saved.scan) return null;
-  const proportions = savedBodyProportions(saved.scan);
   const erase = () => {
     if (!remove || deleting) return;
     setDeleting(true); setFailed(false);
     void remove().then(ok => { setDeleting(false); setConfirming(false); setFailed(!ok); });
   };
+  const changed = heightChange(saved.scan.lengths?.heightCm, profileHeight);
   return (
     <>
-      <ProportionRows ranges={saved.scan.ranges} confidence={saved.scan.confidence} />
+      <ScanRows ranges={saved.scan.ranges} lengths={saved.scan.lengths} unit={profileHeight?.unit ?? 'cm'} />
+      {changed ? <Section tight><Notice kind="info" captureId="body-saved-scan-height" text={changed} /></Section> : null}
       <Section tight>
-        <Txt role="meta" tone="secondary" testID="body-saved-scan">{`Saved Body Scan from ${shortDate(saved.scan.createdAt)} · ${confidenceLabel(saved.scan.confidence)} confidence. Derived numbers only; no photos are kept.`}</Txt>
+        <Txt role="meta" tone="secondary" testID="body-saved-scan">{`Saved Body Scan from ${shortDate(saved.scan.createdAt)} · ${saved.scan.lengths
+          ? 'Estimated from your photos and your height, not tape measurements.' : 'Camera ratios, not tape measurements.'} No photos are kept.`}</Txt>
       </Section>
-      <StructuralNotes notes={proportions.structuralNotes} />
       <Section tight>
         {failed ? <Notice kind="error" announce captureId="body-saved-scan-delete-failed" text="Form couldn’t confirm the delete. Try again." /> : null}
         {confirming ? (

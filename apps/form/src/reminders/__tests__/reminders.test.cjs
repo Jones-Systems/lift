@@ -76,6 +76,21 @@ test('picked days and time are stored per account and only when valid', async ()
   assert.equal(await store.load('a'), null);
 });
 
+test('one account choosing times keeps the other account\'s on the same phone', async () => {
+  const storage = phoneStorage(), store = choices.createReminderChoices(storage);
+  const mine = { weekdays: [1, 3, 5, 7], hour: 19, minute: 0 }, theirs = { weekdays: [2], hour: 6, minute: 30 };
+  // Saved by an earlier version of Form, which kept one account's times.
+  storage.items.set(choices.REMINDER_CHOICE_KEY, JSON.stringify({ accountId: 'a', choice: mine }));
+  assert.deepEqual(await store.load('a'), mine);
+  await store.save('b', theirs);
+  assert.deepEqual([await store.load('a'), await store.load('b'), await store.load('c')], [mine, theirs, null]);
+  // Deleting one account takes its own times and no others.
+  await assert.rejects(choices.createReminderChoices({ ...storage, setItem: async () => {} }).clear('b'), /reminder_choice_not_cleared/);
+  await store.clear('b'); assert.deepEqual([await store.load('a'), await store.load('b')], [mine, null]);
+  assert.equal([...storage.items.values()].some(text => text.includes('"b"')), false);
+  await store.clear('a'); assert.equal(storage.items.size, 0);
+});
+
 test('an edit replaces the schedule, and turning off or signing out leaves nothing scheduled', async () => {
   const device = memory.createMemoryReminders({ permission: 'granted' });
   const store = choices.createReminderChoices(phoneStorage());
@@ -259,6 +274,7 @@ test('native adapter degrades to unsupported on web, a missing module or a throw
   assert.equal(loaded, false);
   const failing = native.createNativeReminders({ platform: 'ios', load: () => { throw new Error('native module missing'); } });
   assert.equal(await failing.permission(), 'unsupported');
+  await assert.rejects(failing.cancelAll(), /native module missing/, 'a phone that was not asked has not cancelled anything');
   const throwing = native.createNativeReminders({ platform: 'ios', load: () => ({ ...fakeNotifications(() => null).module,
     getPermissionsAsync: async () => { throw new Error('bridge error'); } }) });
   assert.equal(await throwing.permission(), 'unsupported');
@@ -276,8 +292,25 @@ test('an installed app without the notifications component never loads the packa
     await s.observe({ phase: 'ready', account: account('a') }); // reminders saved on from a newer app
     await s.observe({ phase: 'signed-out', account: null });
     assert.deepEqual(s.state(), { applied: 'none', accountId: null, permission: 'unsupported', error: null });
+    await s.cancelAll(); // deleting the account asks for proof
+    assert.match(s.state().error, /could not be cancelled/); await s.observe({ phase: 'signed-out', account: null }); assert.equal(s.state().error, null);
     assert.equal(loads, 0);
   }
+});
+
+test('signing out keeps trying while the phone can neither cancel nor say what it permits', async () => {
+  let broken = false;
+  const failing = value => async () => { if (broken) throw new Error('bridge error'); return value; };
+  const module = { ...fakeNotifications(() => null).module, getPermissionsAsync: failing({ status: 'granted', ios: { status: 2 } }) };
+  let scheduled = 0;
+  module.scheduleNotificationAsync = async () => { scheduled++; };
+  module.cancelAllScheduledNotificationsAsync = async () => { await failing()(); scheduled = 0; };
+  const s = sync.createReminderSync(loadNative().createNativeReminders({ load: () => module }));
+  await s.observe({ phase: 'ready', account: account('a') }); assert.ok(scheduled > 0);
+  broken = true; await s.observe({ phase: 'signed-out', account: null });
+  assert.equal(s.state().error, 'bridge error'); assert.ok(scheduled > 0, 'the reminders are still there, so this is not done');
+  broken = false; await s.refresh();
+  assert.equal(scheduled, 0); assert.equal(s.state().error, null);
 });
 
 test('a time zone or clock change keeps the picked local time and is re-applied on return to the app', async t => {

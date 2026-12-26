@@ -16,7 +16,7 @@ import { bindFormNativeModule } from './native/runtime';
 import type { FormSpeechNative } from './native/speech.types';
 import { openAppSettings } from './native/openSettings';
 import { createSharedVoice, type SharedVoiceScope, type SharedVoiceStandardConfiguration, type SharedVoiceStandardInvalidation } from './integration/sharedVoice';
-import { nativeReceiptCustody } from './account-lifecycle/native';
+import { nativeExportDelivery, nativeReceiptCustody } from './account-lifecycle/native';
 import { createLifecycleSession, type LifecycleShellBinding } from './integration/lifecycleSession';
 import { createCommandOwnerRegistry, type CommandConfirmationValidator, type CommandOwnerSession } from './integration/commandOwnerSession';
 import { createActivitySession } from './integration/activitySession';
@@ -42,6 +42,8 @@ import {
 type RuntimeProps = Omit<FormAccountAppProps,
   'commandOwnerForSession' | 'lifecycleSession' | 'speech' | 'scopedSpeech' | 'appMode' | 'resources' | 'renderBody' | 'renderActivity' | 'renderCommunity' | 'renderFeatureRequests' | 'onSessionAction'> & {
   resources?: FormAccountAppProps['resources'];
+  /** Every build passes a home: the shell draws nothing there without one. */
+  renderHome: NonNullable<FormAccountAppProps['renderHome']>;
   guidedPhotos?: boolean;
   standardNative?: SharedVoiceStandardConfiguration;
   standardTurn?: StandardClientTurnPort;
@@ -136,6 +138,7 @@ export function FormRuntime({ resources = formResources, guidedPhotos, standardN
   const [reminderSync] = useState(() => reminderPort ? createReminderSync(reminderPort, reminderChoices) : null);
   const lifecycleSession = useCallback((shell: LifecycleShellBinding) => createLifecycleSession({
     api: resources.api, shell, receiptCustody: nativeReceiptCustody, accountClosure: true,
+    deliverExport: nativeExportDelivery,
     captureResources() {
       return commandOwners.captureCleanup({ accountId: shell.accountId,
         sessionGeneration: shell.sessionKey, resources }, [...(accountDisposals.get(shell.sessionKey) ?? [])].map(entry => entry.dispose));

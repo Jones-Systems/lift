@@ -857,6 +857,33 @@ class JourneyContractTests(unittest.TestCase):
         self.assertRegex(destination, r'(?m)^    visible:\n      id: screen-email$')
         self.assertRegex(destination, r'(?m)^    timeout: 30000$')
 
+    def test_account_creation_dismisses_delayed_password_prompt_before_name_entry(self):
+        flow = (REPO / 'apps/form/e2e/maestro/01-account-first-plan.yaml').read_text()
+        after_switch = flow.split('- tapOn:\n    id: a-email-mode\n', 1)[1]
+        before_name, name_tap, _ = after_switch.partition('- tapOn:\n    id: a-name-field-input\n')
+        self.assertTrue(name_tap)
+        self.assertIn(
+            '- extendedWaitUntil:\n    visible: "Save Password.*"\n    timeout: 10000\n    optional: true\n'
+            '- runFlow:\n    when:\n      visible: "Save Password.*"\n    commands:\n'
+            '      - tapOn: "Not Now"\n'
+            '      - extendedWaitUntil:\n          notVisible: "Save Password.*"\n          timeout: 10000\n',
+            before_name)
+
+    def test_workout_set_scrolls_and_taps_stay_above_the_tab_bar(self):
+        flow = (REPO / 'apps/form/e2e/maestro/03-workout-log.yaml').read_text()
+        commands = re.split(r'(?m)^- ', flow)[1:]
+        for target, count in (('a-workout-primary', 2), ('a-setlog-1', 1), ('a-setlog-2', 1)):
+            for action, indent in (('scrollUntilVisible', '      '), ('tapOn', '    ')):
+                with self.subTest(target=target, action=action):
+                    matches = [cmd for cmd in commands if cmd.startswith(action + ':\n')
+                               and f'{indent}id: {target}\n' in cmd]
+                    self.assertEqual(len(matches), count)
+                    for cmd in matches:
+                        self.assertIn(f'{indent}above:\n{indent}  text: "Today"\n', cmd)
+                        if action == 'tapOn' and target == 'a-workout-primary':
+                            self.assertIn('    text: "Confirm set"\n', cmd)
+                            self.assertNotIn('retryTapIfNoChange: true', cmd)
+
     def test_single_contract_names_order_and_screenshots(self):
         contract = e2e.load_contract(REPO / 'apps/form/e2e/journeys.json')
         flows = REPO / 'apps/form/e2e/maestro'
@@ -1008,6 +1035,7 @@ class JourneyContractTests(unittest.TestCase):
         flows = '\n'.join(path.read_text() for path in (REPO / 'apps/form/e2e/maestro').rglob('*.yaml'))
         selectors = set(re.findall(r'^\s+id: ["\']?([^\n"\']+)', flows, re.M))
         dynamic = {
+            'screen-baseline-start': '`screen-baseline-${page.name}`',
             'a-goal-1': '`a-goal-${i}`', 'a-exp-new': "`a-exp-${e.value === 'returning' ? 'some' : e.value}`",
             'a-area-knee': '`a-area-${a.key}`', 'a-style-direct': '`a-style-${c.id}`',
             'a-days-3': '`a-days-${d}`', 'a-minutes-35': '`a-minutes-${m}`',

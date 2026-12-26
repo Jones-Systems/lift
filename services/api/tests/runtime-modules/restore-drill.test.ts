@@ -23,7 +23,7 @@ import { drillEmails, withRestoreDrill } from './restore-drill-fixture.js';
 
 const code = (expected: string) => (error: unknown) => error instanceof DomainError && error.code === expected;
 const residuals = {
-  activity: 'complete', auth_identity: 'retained', backups: 'pending', bugIntake: 'complete',
+  activity: 'complete', auth_identity: 'retained', backups: 'pending', bugIntake: 'complete', coach: 'complete',
   community: 'pending', form_training_history: 'complete', phone_challenges: 'complete',
   providers: 'pending', purchase_proofs: 'retained', usage_limits: 'complete',
 };
