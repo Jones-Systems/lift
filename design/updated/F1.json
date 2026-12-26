@@ -2,23 +2,59 @@
   "code": "F1",
   "title": "Body scan and form review",
   "state": "draft",
-  "summary": "Film a set, see your own movement come back as a paper figure, and leave with one clear thing to try.",
+  "summary": "Film a set, watch your own movement come back as a paper figure, and leave with one clear thing to try next time.",
   "changes": [
-    "The two Body views now share one slim row, so the movement starts higher on the screen.",
-    "Filming a set is becoming its own short, guided path that never turns the camera on by itself.",
-    "The review is being rebuilt around one large figure and one tip per rep.",
-    "Measuring is being rebuilt so the tape is always in view, even on a small phone."
+    "Filming is now a real path: set up your phone, step into view, film hands-free, then see the set celebrated. The camera and the filming each wait for your tap.",
+    "The review is one large moving figure. It plays the rep once by itself and stops where the one tip applies, and you can drag it to look at any moment.",
+    "Bar path, depth, pace and angles are shown one at a time on the figure, and each rep has its own small drawing of how it moved.",
+    "Every rep starts with what went well, then at most one thing to try. You can put a rep beside your smoothest one or keep the tip for the next set.",
+    "Measuring shows where the tape goes on the body, the number and a big yellow tape together, even on a small phone.",
+    "The page is shorter and warmer. The speed control is gone, and it still says plainly what a side view can and cannot tell."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web",
     "output": "apps/form/dist"
   },
   "screens": [
-    { "title": "Form review", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=review&chrome=0" },
-    { "title": "No set yet", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=review-empty&chrome=0" },
-    { "title": "Measure", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=measure&chrome=0" },
-    { "title": "First entry", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=first-entry&chrome=0" },
-    { "title": "Trend", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=trend&chrome=0" },
-    { "title": "Delete entry", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=delete&chrome=0" }
+    {
+      "title": "Form review",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=review&chrome=0"
+    },
+    {
+      "title": "No set yet",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=review-empty&chrome=0"
+    },
+    {
+      "title": "Film a set",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=scan&chrome=0"
+    },
+    {
+      "title": "Step into view",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=scan-frame&chrome=0"
+    },
+    {
+      "title": "Filming",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=scan-live&chrome=0"
+    },
+    {
+      "title": "Set filmed",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=scan-done&chrome=0"
+    },
+    {
+      "title": "Measure",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=measure&chrome=0"
+    },
+    {
+      "title": "First entry",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=first-entry&chrome=0"
+    },
+    {
+      "title": "Trend",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=trend&chrome=0"
+    },
+    {
+      "title": "Delete entry",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=delete&chrome=0"
+    }
   ]
 }

@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LightBackdrop } from '../../shared/light';
 import { haptic } from '../../shared/motion';
+import { typeStyles } from '../../../variants/a/theme';
 import { Dock, T, useFlowEnv } from '../kit';
 import { flow, t } from '../tokens';
 import { CameraGlyph } from './BodyIcons';
@@ -20,8 +21,13 @@ const TABS: readonly { value: BodyTab; label: string; short: string }[] = [
 
 /** The two views of Body, plus a round camera button that opens the filming guide. It never starts the camera. */
 export function BodyTabs({ value, onChange, onFilm }: { value: BodyTab; onChange: (tab: BodyTab) => void; onFilm?: () => void }) {
-  const { compact, large } = useFlowEnv();
+  const { compact, large, emulated, fontScale } = useFlowEnv();
   const short = compact || large;
+  // The row is fixed chrome: its words grow with the text size up to a cap, so the two views always sit side by side.
+  const grown = emulated ? {
+    fontSize: (typeStyles.bodyStrong.fontSize ?? 0) * Math.min(fontScale, body.tabs.textMaxScale),
+    lineHeight: (typeStyles.bodyStrong.lineHeight ?? 0) * Math.min(fontScale, body.tabs.textMaxScale),
+  } : null;
   return (
     <View style={s.tabsRow}>
       <View testID="body-tabs" accessibilityRole="radiogroup" accessibilityLabel="Body view" style={s.tabs}>
@@ -31,7 +37,7 @@ export function BodyTabs({ value, onChange, onFilm }: { value: BodyTab; onChange
             <Pressable key={item.value} testID={`body-tabs-${item.value}`} accessibilityRole="radio" accessibilityState={{ checked: on }}
               accessibilityLabel={item.label} onPress={() => { haptic('selection'); onChange(item.value); }}
               style={({ pressed }) => [s.tab, on && s.tabOn, pressed && !on && s.tabPressed]}>
-              <T role="bodyStrong" tone={on ? 'ink' : 'secondary'} maxFontSizeMultiplier={1.2} numberOfLines={1}>{short ? item.short : item.label}</T>
+              <T role="bodyStrong" tone={on ? 'ink' : 'secondary'} maxFontSizeMultiplier={body.tabs.textMaxScale} style={[s.tabLabel, grown]}>{short ? item.short : item.label}</T>
             </Pressable>
           );
         })}
@@ -91,6 +97,7 @@ const s = StyleSheet.create({
     flex: 1, minWidth: 0, minHeight: body.tabs.height, paddingHorizontal: body.tabs.padX, borderRadius: body.radius.pill, alignItems: 'center', justifyContent: 'center',
   },
   tabOn: { backgroundColor: t.color.surface, boxShadow: flow.shadow.card },
+  tabLabel: { textAlign: 'center' },
   tabPressed: { backgroundColor: t.color.line },
   film: {
     width: body.tabs.camera + body.tabs.pad * 2, height: body.tabs.camera + body.tabs.pad * 2, borderRadius: body.radius.pill, alignItems: 'center',

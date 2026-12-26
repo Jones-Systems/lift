@@ -1,67 +1,120 @@
-// Body measurements v2. Entry: pick what you measured, set the value on the tape, with the unit beside the
-// number and the last saved value in view. The first time, saving is explained and is off until the person
-// turns it on. Trend: the saved values, a neutral chart and each entry's own delete, which always asks first.
-import { useMemo, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+// Body measurements. Entry: choose a part (the tape on the paper figure travels to it), slide the big tape to your
+// number, and save. The first time, saving is off until the person turns it on. Save hands the number to the trend: it
+// travels in along a thread and becomes the newest point, with Undo beside the confirmation. Trend: the saved values as
+// one thread on a plainly labelled scale, and every entry on demand, each with its own delete that always asks first.
+// Copy describes numbers only: no targets, no judgement, no colour for direction.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, type ScrollView } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
+import { useReduceMotion } from '../../shared/motionProvider';
+import { ActionButton, ConfirmSheet, LinkAction, T, useFlowEnv, useGlyph } from '../kit';
+import { t } from '../tokens';
+import { BodyPage, Gutter } from './BodyPage';
+import { createDial, useDialShown, useDialValue, type Dial } from './measureDial';
+import { MeasureConsent } from './MeasureConsent';
+import { MeasureEntries } from './MeasureEntries';
+import { MeasureFigure } from './MeasureFigure';
+import { PartRow, SavedChip, UnitChoice } from './MeasureParts';
 import {
-  ActionButton, Card, Chip, ChipRow, ConfirmSheet, Divider, FlowScreen, IconButton, LinkAction, Note, ScreenHeader, SectionTitle, Stack, T,
-  ToggleRow, useFlowEnv,
-} from '../kit';
-import { flow, t } from '../tokens';
-import {
-  compareWithPrior, describeTrend, formatDay, formatValue, fromCm, kindLabel, MEASURE_KINDS, SAMPLE_HISTORY, SAMPLE_START_CM, SAMPLE_TODAY,
-  toCm, UNITS, unitName, type LengthUnit, type MeasureKind, type SavedEntry,
+  chartScale, compareWithPrior, describeScale, describeTrend, formatDay, formatValue, fromCm, kindLabel, ofKind, PART_GUIDE, SAMPLE_HISTORY,
+  SAMPLE_START_CM, SAMPLE_TODAY, toCm, unitName, type LengthUnit, type MeasureKind, type SavedEntry,
 } from './measureModel';
-import { TapeScrubber } from './TapeScrubber';
-import { TrendChart } from './TrendChart';
+import { measure } from './measure.tokens';
+import { TapeScrubber, tapeShape, type TapeHandle } from './TapeScrubber';
+import { TrendChart, type Arrival } from './TrendChart';
 
 export type MeasureStart = 'measure' | 'first-entry' | 'trend' | 'delete';
+type Notice = { kind: 'saved'; id: string; text: string } | { kind: 'deleted' } | null;
 
-const CONSENT_POINTS: readonly { icon: 'ruler' | 'lock-keyhole' | 'trash-2' | 'users-round'; text: string }[] = [
-  { icon: 'ruler', text: 'Form saves the number, the unit and the date. Nothing else.' },
-  { icon: 'lock-keyhole', text: 'Only you can see it. It stays in your Form account.' },
-  { icon: 'users-round', text: 'It is never shown to your group, and it doesn’t change your plan.' },
-  { icon: 'trash-2', text: 'You can delete one entry or all of them whenever you like.' },
-];
-
-export function MeasurementsScreen({ tabs, start, testID }: { tabs: ReactNode; start: MeasureStart; testID: string; onView?: (view: 'measure' | 'first-entry' | 'trend') => void }) {
-  const { stacked } = useFlowEnv();
+export function MeasurementsScreen({ tabs, start, testID, onView }: {
+  tabs: ReactNode; start: MeasureStart; testID: string; onView?: (view: 'measure' | 'first-entry' | 'trend') => void;
+}) {
+  const reduce = useReduceMotion();
   const firstTime = start === 'first-entry';
   const [entries, setEntries] = useState<readonly SavedEntry[]>(firstTime ? [] : SAMPLE_HISTORY);
   const [view, setView] = useState<'entry' | 'trend'>(start === 'trend' || start === 'delete' ? 'trend' : 'entry');
   const [kind, setKind] = useState<MeasureKind>('waist');
   const [unit, setUnit] = useState<LengthUnit>('cm');
-  const [value, setValue] = useState(SAMPLE_START_CM);
   const [savingOn, setSavingOn] = useState(!firstTime);
-  const [notice, setNotice] = useState<'saved' | 'deleted' | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
   const [selectedId, setSelectedId] = useState<string | null>(SAMPLE_HISTORY[SAMPLE_HISTORY.length - 1].id);
   const [confirmId, setConfirmId] = useState<string | null>(start === 'delete' ? SAMPLE_HISTORY[SAMPLE_HISTORY.length - 1].id : null);
+  const [arrival, setArrival] = useState<Arrival | null>(null);
 
-  const ofKind = useMemo(() => entries.filter((entry) => entry.kind === kind), [entries, kind]);
-  const prior = ofKind.length ? ofKind[ofKind.length - 1] : null;
-  const name = kindLabel(kind);
+  // One number per part, in centimetres, so that looking at another part never loses what was set on this one.
+  const drafts = useRef<Record<MeasureKind, number>>({ ...SAMPLE_START_CM });
+  const dial = useMemo(() => createDial(SAMPLE_START_CM.waist), []);
+  const saves = useRef(SAMPLE_HISTORY.length);
+  const number = useRef<View>(null);
 
-  const changeUnit = (next: LengthUnit) => {
+  const go = useCallback((next: 'entry' | 'trend') => {
+    setView(next);
+    onView?.(next === 'trend' ? 'trend' : entries.length || !firstTime ? 'measure' : 'first-entry');
+  }, [entries.length, firstTime, onView]);
+
+  const changeKind = useCallback((next: MeasureKind) => {
+    if (next === kind) return;
+    drafts.current[kind] = toCm(dial.value(), unit);
+    setKind(next);
+    const target = fromCm(drafts.current[next], unit);
+    // The tape rolls over to it on the entry view; elsewhere there is nothing to roll.
+    if (view === 'entry') dial.aim(target); else dial.set(target);
+    const last = ofKind(entries, next).at(-1);
+    setSelectedId(last?.id ?? null);
+    setNotice(null);
+    setArrival(null);
+  }, [dial, entries, kind, unit, view]);
+
+  const changeUnit = useCallback((next: LengthUnit) => {
     if (next === unit) return;
-    setValue(fromCm(toCm(value, unit), next));
+    const target = fromCm(toCm(dial.value(), unit), next);
     setUnit(next);
-  };
-  const save = () => {
-    const entry: SavedEntry = { id: `m-${entries.length + 1}-${kind}`, kind, cm: toCm(value, unit), day: SAMPLE_TODAY };
-    setEntries([...entries, entry]);
-    setSelectedId(entry.id);
-    setNotice('saved');
-    setView('trend');
-  };
-  const remove = (id: string) => {
-    setEntries(entries.filter((entry) => entry.id !== id));
-    setConfirmId(null);
-    setSelectedId(null);
-    setNotice('deleted');
-  };
+    if (view === 'entry') dial.aim(target); else dial.set(target);
+  }, [dial, unit, view]);
 
+  const save = useCallback(() => {
+    const keep = dial.value();
+    let done = false;
+    const commit = (from: Arrival['from']) => {
+      if (done) return;
+      done = true;
+      saves.current += 1;
+      const entry: SavedEntry = { id: `m-${saves.current}-${kind}`, kind, cm: toCm(keep, unit), day: SAMPLE_TODAY };
+      drafts.current[kind] = entry.cm;
+      dial.set(keep);
+      setEntries((all) => [...all, entry]);
+      setSelectedId(entry.id);
+      setNotice({ kind: 'saved', id: entry.id, text: `Saved ${formatValue(keep)}\u00a0${unit} for today.` });
+      setArrival(reduce ? null : { id: entry.id, from });
+      setView('trend');
+      onView?.('trend');
+    };
+    haptic('success');
+    // Where the number is on the screen now, so that it can travel from there. The save never waits for the answer.
+    if (reduce || !number.current?.measureInWindow) { commit(null); return; }
+    number.current.measureInWindow((x, y, width, height) => commit(Number.isFinite(x) && width > 0 ? { x, y, width, height } : null));
+    requestAnimationFrame(() => commit(null));
+  }, [dial, kind, onView, reduce, unit]);
+
+  const undo = useCallback((id: string) => {
+    setEntries((all) => all.filter((entry) => entry.id !== id));
+    setNotice(null);
+    setArrival(null);
+    setView('entry');
+    onView?.(entries.length > 1 || !firstTime ? 'measure' : 'first-entry');
+  }, [entries.length, firstTime, onView]);
+
+  const remove = useCallback((id: string) => {
+    const left = ofKind(entries, kind).filter((entry) => entry.id !== id);
+    setEntries((all) => all.filter((entry) => entry.id !== id));
+    setConfirmId(null);
+    setSelectedId(left.at(-1)?.id ?? null);
+    setNotice({ kind: 'deleted' });
+    setArrival(null);
+  }, [entries, kind]);
+
+  const mine = useMemo(() => ofKind(entries, kind), [entries, kind]);
   const confirming = confirmId ? entries.find((entry) => entry.id === confirmId) ?? null : null;
   const overlay = confirming ? (
     <ConfirmSheet testID="measure-delete" title="Delete this entry?" confirmLabel="Delete entry" cancelLabel="Keep entry"
@@ -76,153 +129,244 @@ export function MeasurementsScreen({ tabs, start, testID }: { tabs: ReactNode; s
   ) : null;
 
   if (view === 'trend') {
-    const selected = ofKind.find((entry) => entry.id === selectedId) ?? null;
     return (
-      <FlowScreen testID={testID} overlay={overlay}
-        dock={<ActionButton label="Add a measurement" icon="plus" testID="measure-add" onPress={() => { setNotice(null); setView('entry'); }} />}>
-        {tabs}
-        <ScreenHeader eyebrow="Body · saved by you" title={name} subtitle={describeTrend(ofKind, unit)} testID="measure-trend-title" />
-        {notice === 'saved' ? <Note tone="success" testID="measure-saved" text={`Saved ${formatValue(value)} ${unit} for today.`} /> : null}
-        {notice === 'deleted' ? <Note tone="info" testID="measure-deleted" text="Entry deleted. Your other entries are unchanged." /> : null}
-        {ofKind.length === 0 ? (
-          <Card testID="measure-trend-empty">
-            <T role="bodyStrong">Nothing saved for {name.toLowerCase()} yet</T>
-            <T tone="secondary">Add a measurement and it shows up here as the first point on your chart.</T>
-          </Card>
-        ) : (
-          <>
-            <Card level="e2" testID="measure-trend-card">
-              <TrendChart testID="measure-chart" entries={ofKind} unit={unit} selectedId={selectedId} onSelect={setSelectedId} />
-              <Divider />
-              <View style={s.selected} testID="measure-selected">
-                {selected ? (
-                  <>
-                    <T role="caption" tone="secondary">{formatDay(selected.day)}</T>
-                    <T role="value">{`${formatValue(fromCm(selected.cm, unit))} ${unit}`}</T>
-                  </>
-                ) : <T tone="secondary">Tap a point to see its value.</T>}
-              </View>
-              <UnitChoice unit={unit} onChange={changeUnit} testID="measure-trend-unit" />
-            </Card>
-            <Stack gap="tight">
-              <SectionTitle text="Entries" detail="Newest first. Each one can be deleted on its own." />
-              <Card testID="measure-history" style={s.history}>
-                {[...ofKind].reverse().map((entry, index) => (
-                  <View key={entry.id}>
-                    {index > 0 ? <Divider /> : null}
-                    <View style={s.historyRow}>
-                      <Pressable accessibilityRole="button" accessibilityState={{ selected: entry.id === selectedId }}
-                        accessibilityLabel={`${formatDay(entry.day)}, ${formatValue(fromCm(entry.cm, unit))} ${unitName(unit)}. Show on chart.`}
-                        onPress={() => { haptic('selection'); setSelectedId(entry.id); }} style={s.historyText}>
-                        <T role="bodyStrong" style={s.tabular}>{`${formatValue(fromCm(entry.cm, unit))} ${unit}`}</T>
-                        <T role="meta" tone="secondary">{formatDay(entry.day)}</T>
-                      </Pressable>
-                      <IconButton icon="trash-2" label={`Delete the entry from ${formatDay(entry.day)}`} testID={`measure-delete-${entry.id}`}
-                        onPress={() => setConfirmId(entry.id)} />
-                    </View>
-                  </View>
-                ))}
-              </Card>
-            </Stack>
-          </>
-        )}
-      </FlowScreen>
+      <Trend testID={testID} tabs={tabs} overlay={overlay} kind={kind} onKind={changeKind} unit={unit} onUnit={changeUnit} entries={mine}
+        selectedId={selectedId} onSelect={setSelectedId} onDelete={setConfirmId} notice={notice} onUndo={undo} arrival={arrival}
+        startOpen={start === 'delete'} onAdd={() => { setNotice(null); setArrival(null); go('entry'); }} />
     );
   }
-
   return (
-    <FlowScreen testID={testID} overlay={overlay}
-      dock={(
-        <>
-          <ActionButton label={`Save ${formatValue(value)} ${unit}`} testID="measure-save" disabled={!savingOn}
-            reason="Turn on saving above to keep this entry." onPress={save} />
-          {entries.length ? <LinkAction label="See saved entries" trailing="chevron-right" testID="measure-open-trend" onPress={() => { setNotice(null); setView('trend'); }} style={s.dockLink} /> : null}
-        </>
-      )}>
-      {tabs}
-      <ScreenHeader eyebrow="Body · measured by you" title="Add a measurement" subtitle="Keep the tape level and snug, not tight." testID="measure-title" />
-      <ChipRow label="What did you measure?" testID="measure-kinds">
-        {MEASURE_KINDS.map((item) => (
-          <Chip key={item.value} label={item.label} selected={item.value === kind} testID={`measure-kind-${item.value}`} onPress={() => setKind(item.value)} />
-        ))}
-      </ChipRow>
-
-      <Card level="e2" testID="measure-entry-card">
-        <ValueLine name={name} value={value} unit={unit} onUnit={changeUnit} />
-        <TapeScrubber testID="measure-tape" label={name} value={value} unit={unit} prior={prior ? fromCm(prior.cm, unit) : null} onChange={setValue}>
-          {prior ? (
-            // Centred between the steppers; under them (large text or a narrow column) it aligns with the card's copy.
-            <T role="meta" tone="secondary" style={stacked ? null : s.centre} testID="measure-prior">
-              {`Last saved ${formatValue(fromCm(prior.cm, unit))} ${unit} · ${formatDay(prior.day)}`}
-            </T>
-          ) : (
-            <T role="meta" tone="secondary" style={stacked ? null : s.centre} testID="measure-prior">{`No ${name.toLowerCase()} saved yet`}</T>
-          )}
-        </TapeScrubber>
-        {prior ? (
-          <View style={s.compare} testID="measure-compare">
-            <Icon name="ruler" size="inline" color={t.color.secondary} />
-            <T role="meta" style={s.flex}>{compareWithPrior(value, prior, unit)}</T>
-          </View>
-        ) : null}
-      </Card>
-
-      {firstTime ? (
-        <Card testID="measure-consent">
-          <T role="sectionTitle" accessibilityRole="header">Before your first save</T>
-          <T tone="secondary">Saving is your choice. Here is exactly what it means.</T>
-          <View style={s.points}>
-            {CONSENT_POINTS.map((point) => (
-              <View key={point.text} style={s.point}>
-                <View style={s.pointIcon}><Icon name={point.icon} size="notice" color={t.color.ink} /></View>
-                <T role="meta" style={s.flex}>{point.text}</T>
-              </View>
-            ))}
-          </View>
-          <Divider />
-          <ToggleRow testID="measure-consent-toggle" label="Save my measurements" detail="Off until you turn it on. You can turn it off again in Settings."
-            value={savingOn} onChange={setSavingOn} />
-        </Card>
-      ) : (
-        <View style={s.compare} testID="measure-saving-on">
-          <Icon name="lock-keyhole" size="inline" color={t.color.secondary} />
-          <T role="meta" tone="secondary" style={s.flex}>Saved to your account. Only you can see it, and you can delete it any time.</T>
-        </View>
-      )}
-    </FlowScreen>
+    <Entry testID={testID} tabs={tabs} overlay={overlay} kind={kind} onKind={changeKind} unit={unit} onUnit={changeUnit} dial={dial} entries={mine}
+      anySaved={entries.length > 0} number={number} choice={firstTime ? { on: savingOn, onChange: setSavingOn } : null} onSave={save}
+      onTrend={() => { setNotice(null); setArrival(null); go('trend'); }} />
   );
 }
 
-/** The number being entered, with its unit selector on the same line (under it at large text). */
-function ValueLine({ name, value, unit, onUnit }: { name: string; value: number; unit: LengthUnit; onUnit: (unit: LengthUnit) => void }) {
-  const { stacked } = useFlowEnv();
+/* ---------------- entry ---------------- */
+
+/** Shares out the first screen: whatever is left after the fixed rows goes to the figure. */
+function useSceneLayout(choice: boolean) {
+  const { width, height, compact, large } = useFlowEnv();
+  return useMemo(() => {
+    const { screen, scene, steps } = measure;
+    const tape = tapeShape(width, compact);
+    const fixed = screen.tabs + screen.gap + screen.parts + tape.height + steps.button - steps.tuck + steps.gap + (choice ? screen.dockChoice : screen.dock);
+    const room = height - fixed - (height >= screen.tallFrom && !choice ? screen.privacy : 0);
+    const least = large ? screen.heroMinLarge : screen.heroMin;
+    const most = large ? screen.heroMaxLarge : screen.heroMax;
+    const hero = Math.round(Math.min(most, Math.max(least, room)));
+    const figureHeight = hero - scene.padTop - scene.padBottom;
+    return {
+      width, compact, large, hero, tape,
+      figureHeight, centreX: Math.round(width * (compact ? scene.centreCompact : scene.centre)),
+      height: hero + tape.height,
+      column: { left: Math.round(width * (compact ? scene.columnCompact : scene.column)), top: Math.round(hero * (compact ? scene.columnTopCompact : scene.columnTop)) },
+      tail: { at: [tape.left.at[0], tape.left.at[1] + hero] as const, way: tape.left.way, width: tape.left.width },
+    };
+  }, [choice, compact, height, large, width]);
+}
+
+function Entry({ testID, tabs, overlay, kind, onKind, unit, onUnit, dial, entries, anySaved, number, choice, onSave, onTrend }: {
+  testID: string; tabs: ReactNode; overlay: ReactNode; kind: MeasureKind; onKind: (kind: MeasureKind) => void; unit: LengthUnit; onUnit: (unit: LengthUnit) => void;
+  dial: Dial; entries: readonly SavedEntry[]; anySaved: boolean; number: { current: View | null };
+  choice: { on: boolean; onChange: (on: boolean) => void } | null; onSave: () => void; onTrend: () => void;
+}) {
+  const { large, gutter } = useFlowEnv();
+  const layout = useSceneLayout(choice !== null);
+  const handle = useRef<TapeHandle | null>(null);
+  const prior = entries.length ? entries[entries.length - 1] : null;
+  const name = kindLabel(kind);
+  const guide = PART_GUIDE[kind];
+  const compare = (
+    <View style={s.compare}>
+      {prior ? <Compare dial={dial} prior={prior} unit={unit} /> : <T role="meta" tone="secondary" style={s.centre} testID="measure-prior">{`No ${name.toLowerCase()} saved yet`}</T>}
+    </View>
+  );
   return (
-    <View style={[s.valueLine, stacked && s.valueLineStacked]}>
-      <View accessible accessibilityLabel={`${name}, ${formatValue(value)} ${unitName(unit)}`} style={s.value}>
-        <T role="caption" tone="secondary">{name}</T>
-        <View style={s.valueRow}>
-          <T role="stat" testID="measure-value">{formatValue(value)}</T>
-          <T role="bodyStrong" tone="secondary" style={s.valueUnit}>{unit}</T>
+    <BodyPage testID={testID} top={tabs} overlay={overlay}
+      dock={(
+        <View style={s.dock}>
+          {choice ? <MeasureConsent on={choice.on} onChange={choice.onChange} startOpen={false} /> : null}
+          <SaveButton dial={dial} unit={unit} disabled={!!choice && !choice.on} onSave={onSave} />
+        </View>
+      )}>
+      <View>
+        <PartRow kind={kind} onChange={onKind} testID="measure-kinds" />
+        <View style={{ height: layout.height }} testID="measure-entry-card">
+          <View style={s.scene}>
+            <MeasureFigure kind={kind} width={layout.width} height={layout.height} centreX={layout.centreX} top={measure.scene.padTop} figureHeight={layout.figureHeight}
+              tail={layout.tail} onPick={onKind} testID="measure-figure" />
+          </View>
+          {anySaved ? <View style={[s.chip, { right: gutter }]}><SavedChip entries={entries} onPress={onTrend} testID="measure-open-trend" /></View> : null}
+          <View style={[s.column, { left: layout.column.left, right: gutter, top: layout.column.top, height: layout.hero - layout.column.top }]}>
+            <T role="caption" tone="secondary" accessibilityRole="header" testID="measure-title" numberOfLines={1}>{`${name} today`}</T>
+            <View style={s.numberRow}>
+              <View ref={number} collapsable={false}><BigNumber dial={dial} unit={unit} name={name} /></View>
+              <UnitChoice unit={unit} onChange={onUnit} testID="measure-unit" />
+            </View>
+            {large ? null : <Guide place={guide.place} hold={guide.hold} />}
+          </View>
+          <View style={[s.tape, { top: layout.hero }]}>
+            <TapeScrubber testID="measure-tape" dial={dial} label={name} unit={unit} prior={prior ? fromCm(prior.cm, unit) : null} width={layout.width}
+              compact={layout.compact} handle={handle} rollKey={`${kind}-${unit}`} />
+          </View>
+        </View>
+        <View style={[s.steps, { paddingHorizontal: gutter, marginTop: -measure.steps.tuck }]}>
+          <StepButton icon="minus" label={`Decrease ${name} by 0.1`} testID="measure-tape-minus" onStep={(quiet) => handle.current?.nudge(-1, quiet)} />
+          {large ? <View style={s.flex} /> : compare}
+          <StepButton icon="plus" label={`Increase ${name} by 0.1`} testID="measure-tape-plus" onStep={(quiet) => handle.current?.nudge(1, quiet)} />
         </View>
       </View>
-      <UnitChoice unit={unit} onChange={onUnit} testID="measure-unit" />
+      <Gutter gap="tight">
+        {large ? <>{compare}<Guide place={guide.place} hold={guide.hold} /></> : null}
+        {choice ? null : (
+          <View style={s.privacy} testID="measure-saving-on">
+            <Icon name="lock-keyhole" size="inline" color={t.color.secondary} />
+            <T role="meta" tone="secondary" style={s.flex}>Saved to your account. Only you can see it, and you can delete it any time.</T>
+          </View>
+        )}
+      </Gutter>
+    </BodyPage>
+  );
+}
+
+function Guide({ place, hold }: { place: string; hold: string }) {
+  return (
+    <View testID="measure-guide" accessibilityLiveRegion="polite" style={s.guide}>
+      <T role="bodyStrong">{place}</T>
+      <T role="meta" tone="secondary">{hold}</T>
     </View>
   );
 }
 
-function UnitChoice({ unit, onChange, testID }: { unit: LengthUnit; onChange: (unit: LengthUnit) => void; testID: string }) {
+/** Reads the dial itself, so that a slide redraws these few characters and not the screen. */
+function BigNumber({ dial, unit, name }: { dial: Dial; unit: LengthUnit; name: string }) {
+  const { compact, large } = useFlowEnv();
+  const shown = useDialShown(dial);
+  const grow = large ? measure.number.large : 1;
+  const size = compact ? measure.number.sizeCompact : measure.number.size;
+  const line = compact ? measure.number.lineCompact : measure.number.line;
   return (
-    <View testID={testID} accessibilityRole="radiogroup" accessibilityLabel="Unit" style={s.units}>
-      {UNITS.map((item) => {
-        const on = item.value === unit;
-        return (
-          <Pressable key={item.value} testID={`${testID}-${item.value}`} accessibilityRole="radio" accessibilityLabel={item.name}
-            accessibilityState={{ checked: on }} onPress={() => { haptic('selection'); onChange(item.value); }}
-            style={({ pressed }) => [s.unit, on && s.unitOn, pressed && !on && s.unitPressed]}>
-            <T role="bodyStrong" tone={on ? 'ink' : 'secondary'}>{item.label}</T>
-          </Pressable>
-        );
-      })}
+    <T role="stat" fixed testID="measure-value" accessibilityLabel={`${name}, ${formatValue(shown)} ${unitName(unit)}`}
+      style={[s.number, { fontSize: size * grow, lineHeight: line * grow }]}>{formatValue(shown)}</T>
+  );
+}
+
+function Compare({ dial, prior, unit }: { dial: Dial; prior: SavedEntry; unit: LengthUnit }) {
+  const value = useDialValue(dial);
+  return (
+    <>
+      <T role="meta" style={s.centre} testID="measure-compare">{compareWithPrior(value, prior, unit)}</T>
+      <T role="caption" tone="secondary" style={s.centre} testID="measure-prior">{`Last saved ${formatValue(fromCm(prior.cm, unit))}\u00a0${unit}`}</T>
+    </>
+  );
+}
+
+function SaveButton({ dial, unit, disabled, onSave }: { dial: Dial; unit: LengthUnit; disabled: boolean; onSave: () => void }) {
+  const value = useDialValue(dial);
+  return <ActionButton label={`Save ${formatValue(value)} ${unit}`} testID="measure-save" disabled={disabled} reason="Turn on saving to keep this one." onPress={onSave} />;
+}
+
+/** One 0.1 step a press; holding it down keeps stepping until you let go. */
+function StepButton({ icon, label, onStep, testID }: { icon: 'minus' | 'plus'; label: string; onStep: (quiet?: boolean) => void; testID: string }) {
+  const repeat = useRef<ReturnType<typeof setInterval> | null>(null);
+  const step = useRef(onStep);
+  step.current = onStep;
+  const stop = () => { if (repeat.current) clearInterval(repeat.current); repeat.current = null; };
+  useEffect(() => stop, []);
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={() => step.current()} delayLongPress={measure.steps.repeatDelay}
+      onLongPress={() => {
+        let count = 0;
+        stop();
+        repeat.current = setInterval(() => { count += 1; step.current(count > measure.steps.hapticRepeats); }, measure.steps.repeatEvery);
+      }}
+      onPressOut={stop} style={({ pressed }) => [s.step, pressed && s.stepPressed]}>
+      <Icon name={icon} color={t.color.ink} />
+    </Pressable>
+  );
+}
+
+/* ---------------- trend ---------------- */
+
+function Trend({ testID, tabs, overlay, kind, onKind, unit, onUnit, entries, selectedId, onSelect, onDelete, notice, onUndo, arrival, startOpen, onAdd }: {
+  testID: string; tabs: ReactNode; overlay: ReactNode; kind: MeasureKind; onKind: (kind: MeasureKind) => void; unit: LengthUnit; onUnit: (unit: LengthUnit) => void;
+  entries: readonly SavedEntry[]; selectedId: string | null; onSelect: (id: string) => void; onDelete: (id: string) => void;
+  notice: Notice; onUndo: (id: string) => void; arrival: Arrival | null; startOpen: boolean; onAdd: () => void;
+}) {
+  const { width, height, compact, large, gutter } = useFlowEnv();
+  const reduce = useReduceMotion();
+  const [listOpen, setListOpen] = useState(startOpen);
+  const scroller = useRef<ScrollView>(null);
+  const listTop = useRef(0);
+  const name = kindLabel(kind);
+  const selected = entries.find((entry) => entry.id === selectedId) ?? entries[entries.length - 1] ?? null;
+  const show = useCallback((id: string) => { onSelect(id); scroller.current?.scrollTo({ y: 0, animated: !reduce }); }, [onSelect, reduce]);
+  const toggle = () => {
+    haptic('selection');
+    setListOpen(!listOpen);
+    // The list opens under the chart; bring it up so that opening it shows something.
+    if (!listOpen) setTimeout(() => scroller.current?.scrollTo({ y: Math.max(0, listTop.current - measure.space.small), animated: !reduce }), 0);
+  };
+  const C = measure.chart;
+  const chartHeight = Math.round(Math.min(C.heightMax, Math.max(C.heightMin, height - measure.screen.tabs - measure.screen.parts - measure.screen.dock - C.around)));
+  const scale = entries.length ? chartScale(entries.map((entry) => fromCm(entry.cm, unit)), unit) : null;
+  return (
+    <BodyPage testID={testID} top={tabs} overlay={overlay} scrollRef={scroller}
+      dock={(
+        <View style={s.dock}>
+          {notice ? <Strip notice={notice} onUndo={onUndo} /> : null}
+          <ActionButton label={entries.length ? 'Add a measurement' : `Measure ${name.toLowerCase()}`} icon="plus" testID="measure-add" onPress={onAdd} />
+        </View>
+      )}>
+      <PartRow kind={kind} onChange={onKind} testID="measure-kinds" />
+      {selected && scale ? (
+        <>
+          <View testID="measure-trend-card">
+            <View style={[s.reading, { paddingHorizontal: gutter }]}>
+              <View testID="measure-selected" accessible accessibilityLiveRegion="polite"
+                accessibilityLabel={`${name}, ${formatDay(selected.day)}, ${formatValue(fromCm(selected.cm, unit))} ${unitName(unit)}`} style={s.readingText}>
+                <T role="caption" tone="secondary" testID="measure-trend-title">{`${name} · ${formatDay(selected.day)}`}</T>
+                <T role="stat" fixed={!large} style={[s.number, compact ? s.numberCompact : null]}>{formatValue(fromCm(selected.cm, unit))}</T>
+              </View>
+              <UnitChoice unit={unit} onChange={onUnit} testID="measure-trend-unit" />
+            </View>
+            <TrendChart testID="measure-chart" entries={entries} unit={unit} selectedId={selected.id} onSelect={onSelect} width={width} height={chartHeight} compact={compact} arrival={arrival} />
+          </View>
+          <Gutter gap="tight">
+            <T role="body" testID="measure-trend-summary">{describeTrend(entries, unit)}</T>
+            <T role="meta" tone="secondary" testID="measure-scale-note">{describeScale(scale, unit)}</T>
+          </Gutter>
+          <View onLayout={(event) => { listTop.current = event.nativeEvent.layout.y; }} style={{ paddingHorizontal: gutter }}>
+            <LinkAction label={entries.length === 1 ? 'See your entry' : `All ${entries.length} entries`} trailing={listOpen ? 'chevron-up' : 'chevron-down'} tone="ink" expanded={listOpen}
+              testID="measure-entries-toggle" onPress={toggle} />
+            {listOpen ? <MeasureEntries testID="measure-history" entries={entries} unit={unit} selectedId={selected.id} onShow={show} onDelete={onDelete} /> : null}
+          </View>
+        </>
+      ) : (
+        <View testID="measure-trend-empty">
+          <MeasureFigure kind={kind} width={width} height={measure.empty.height + measure.scene.padBottom * 2} centreX={width / 2} top={measure.scene.padTop} figureHeight={measure.empty.height} />
+          <Gutter gap="tight">
+            <T role="sectionTitle" accessibilityRole="header" style={s.centre}>{`Nothing saved for ${name.toLowerCase()} yet`}</T>
+            <T tone="secondary" style={s.centre}>Your first number becomes the first point on your thread.</T>
+          </Gutter>
+        </View>
+      )}
+    </BodyPage>
+  );
+}
+
+/** What just happened, beside the action it can lead to. Undo only where undoing is really possible. */
+function Strip({ notice, onUndo }: { notice: NonNullable<Notice>; onUndo: (id: string) => void }) {
+  const glyph = useGlyph('notice');
+  const saved = notice.kind === 'saved';
+  return (
+    <View testID={saved ? 'measure-saved' : 'measure-deleted'} style={s.strip}>
+      <View accessible accessibilityRole="text" accessibilityLiveRegion="polite" style={s.stripText}>
+        <Icon name={saved ? 'circle-check' : 'info'} size={glyph} color={saved ? t.color.success : t.color.secondary} />
+        <T role="meta" style={s.flex}>{saved ? notice.text : 'Entry deleted. Your other entries are unchanged.'}</T>
+      </View>
+      {saved ? <LinkAction label="Undo" testID="measure-undo" onPress={() => { haptic('light'); onUndo(notice.id); }} style={s.undo} /> : null}
     </View>
   );
 }
@@ -230,29 +374,26 @@ function UnitChoice({ unit, onChange, testID }: { unit: LengthUnit; onChange: (u
 const s = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   centre: { textAlign: 'center' },
-  tabular: { fontVariant: ['tabular-nums'] },
-  valueLine: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: flow.frame.blockGap },
-  valueLineStacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  value: { gap: flow.readout.textGap, flexShrink: 1 },
-  valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: flow.tape.valueGap },
-  valueUnit: { paddingBottom: flow.frame.tightGap },
-  units: {
-    flexDirection: 'row', alignSelf: 'flex-start', padding: flow.segmented.padding, gap: flow.segmented.gap, borderRadius: t.radius.capsule,
-    backgroundColor: t.color.selection,
+  dock: { gap: measure.space.small },
+  scene: { position: 'absolute', left: 0, top: 0 },
+  chip: { position: 'absolute', top: measure.scene.chipTop },
+  column: { position: 'absolute', justifyContent: 'center', gap: measure.space.hair, pointerEvents: 'box-none' },
+  numberRow: { flexDirection: 'row', alignItems: 'center', gap: measure.space.normal, pointerEvents: 'box-none' },
+  number: { fontSize: measure.number.size, lineHeight: measure.number.line, letterSpacing: measure.number.letterSpacing, fontVariant: ['tabular-nums'] },
+  numberCompact: { fontSize: measure.number.sizeCompact, lineHeight: measure.number.lineCompact },
+  guide: { marginTop: measure.space.tight },
+  tape: { position: 'absolute', left: 0, right: 0 },
+  steps: { flexDirection: 'row', alignItems: 'center', gap: measure.steps.gap },
+  compare: { flex: 1, minWidth: 0, alignItems: 'center' },
+  step: {
+    width: measure.steps.button, height: measure.steps.button, borderRadius: measure.radius.pill, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: t.color.surface, boxShadow: measure.shadow.knob,
   },
-  unit: {
-    minWidth: flow.tape.stepTarget, minHeight: flow.frame.target, paddingHorizontal: flow.segmented.paddingX, borderRadius: t.radius.capsule,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  unitOn: { backgroundColor: t.color.surface, boxShadow: flow.shadow.card },
-  unitPressed: { backgroundColor: t.color.line },
-  compare: { flexDirection: 'row', alignItems: 'flex-start', gap: flow.frame.tightGap },
-  points: { gap: flow.frame.blockGap },
-  point: { flexDirection: 'row', alignItems: 'flex-start', gap: flow.row.gap },
-  pointIcon: { marginTop: flow.note.iconTop },
-  selected: { gap: flow.readout.textGap },
-  history: { paddingVertical: flow.frame.hairGap },
-  historyRow: { flexDirection: 'row', alignItems: 'center', gap: flow.row.gap, minHeight: flow.row.minHeight, paddingVertical: flow.frame.tightGap },
-  historyText: { flex: 1, minWidth: 0, gap: flow.row.textGap },
-  dockLink: { alignSelf: 'center' },
+  stepPressed: { backgroundColor: t.color.selection },
+  privacy: { flexDirection: 'row', alignItems: 'flex-start', gap: measure.space.small },
+  reading: { flexDirection: 'row', alignItems: 'center', gap: measure.space.wide },
+  readingText: { flexShrink: 1 },
+  strip: { flexDirection: 'row', alignItems: 'center', gap: measure.strip.gap, minHeight: measure.strip.minHeight },
+  stripText: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: measure.strip.gap },
+  undo: { alignSelf: 'center', paddingHorizontal: measure.space.normal },
 });

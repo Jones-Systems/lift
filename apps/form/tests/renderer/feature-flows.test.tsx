@@ -384,28 +384,29 @@ describe('Body: form review and measurements', () => {
     await fireEvent.press(screen.getByTestId('review-part-up'));
     expect(screen.getByTestId('review-clock').props.children).toBe(`${((partStart(rep, 'up') + 0.0001) * total).toFixed(1)} s`);
     expect(screen.getByText(`of ${total.toFixed(1)} s`)).toBeTruthy();
+    // One set of readings shows at a time: the angles are one tap away and follow the moment on the stage.
+    await fireEvent.press(screen.getByTestId('review-lens-angles'));
     for (const reading of [/^Knee \d+°$/, /^Hip \d+°$/, /^Back lean \d+°$/, /^(Bar (ahead|behind) \d+\.\d cm|Bar On line)$/]) {
       expect(screen.getByLabelText(reading)).toBeTruthy();
     }
-    // Reduce Motion never plays, so there is nothing to slow down.
     expect(screen.queryByTestId('review-slow')).toBeNull();
   });
 
-  test('half speed is a switch, and scrubbing into the next part of the rep ticks once', async () => {
+  test('there is no speed control, and scrubbing into the next part of the rep ticks once', async () => {
     const tick = jest.spyOn(Haptics, 'selectionAsync').mockResolvedValue(undefined);
     try {
       await render(<FoundationProvider reduceMotion={false}><FlowColumn><BodyFlow state="review" /></FlowColumn></FoundationProvider>);
-      expect(screen.getByTestId('review-slow').props.accessibilityRole).toBe('switch');
-      expect(screen.getByTestId('review-slow').props.accessibilityState.checked).toBe(false);
-      await fireEvent.press(screen.getByTestId('review-slow'));
-      expect(screen.getByTestId('review-slow').props.accessibilityState.checked).toBe(true);
+      expect(screen.queryByTestId('review-slow')).toBeNull();
+      expect(screen.queryByText(/speed/i)).toBeNull();
+      await fireEvent.press(screen.getByTestId('review-part-up'));
+      for (let step = 0; step < 4; step += 1) await fireEvent(screen.getByTestId('review-track'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
 
-      // Rep 4 opens halfway up: a nudge forward stays in the same part, a long nudge back crosses into the pause.
+      // Rep 4 is standing up: a nudge forward stays in the same part, a long nudge back crosses into the pause.
       const track = screen.getByTestId('review-track');
       tick.mockClear();
       await fireEvent(track, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
       expect(tick).not.toHaveBeenCalled();
-      for (let step = 0; step < 4 && screen.getByTestId('review-part-up').props.accessibilityState.selected; step += 1) {
+      for (let step = 0; step < 6 && screen.getByTestId('review-part-up').props.accessibilityState.selected; step += 1) {
         await fireEvent(track, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
       }
       expect(screen.getByTestId('review-part-up').props.accessibilityState.selected).toBe(false);
@@ -419,6 +420,40 @@ describe('Body: form review and measurements', () => {
     await render(inColumn(<BodyFlow state="review-empty" />));
     expect(screen.getByTestId('review-empty')).toBeTruthy();
     expect(screen.queryByTestId('review-stage')).toBeNull();
+  });
+
+  test('the filming guide opens nothing by itself: the camera, then filming, each wait for a press', async () => {
+    await render(inColumn(<BodyFlow state="review-empty" />));
+    await fireEvent.press(screen.getByTestId('review-empty-how'));
+    expect(screen.getByTestId('scan-guide')).toBeTruthy();
+    await settle(20000);
+    expect(screen.queryByTestId('scan-frame')).toBeNull();
+    await fireEvent.press(screen.getByTestId('scan-open-camera'));
+    expect(screen.getByTestId('scan-frame')).toBeTruthy();
+    await settle(20000);
+    expect(screen.queryByTestId('scan-live')).toBeNull();
+    await fireEvent.press(screen.getByTestId('scan-start'));
+    await settle(400);
+    // The count can be called off, and then nothing is filmed.
+    await fireEvent.press(screen.getByTestId('scan-cancel-count'));
+    await settle(20000);
+    expect(screen.queryByTestId('scan-live')).toBeNull();
+  });
+
+  test('pausing while filming offers help, and the coach always has openers and a text box', async () => {
+    await render(inColumn(<BodyFlow state="scan-live" />));
+    await fireEvent.press(screen.getByTestId('scan-pause'));
+    expect(screen.getByTestId('scan-help-unwell-open')).toBeTruthy();
+    expect(screen.getByTestId('scan-help-filming-open')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('scan-help-coach-open'));
+    expect(screen.getAllByTestId('scan-coach-opener').length).toBeGreaterThanOrEqual(3);
+    expect(screen.getByTestId('scan-coach-input')).toBeTruthy();
+  });
+
+  test('the review keeps its limits: a side view, not a score, and no change to the plan', async () => {
+    await render(inColumn(<BodyFlow state="review" />));
+    await fireEvent.press(screen.getByTestId('review-scope-toggle'));
+    expect(screen.getByText(/It isn’t a score, and it doesn’t change your plan\./)).toBeTruthy();
   });
 
   test('saving a measurement stays unavailable until the person agrees to save, and says why', async () => {

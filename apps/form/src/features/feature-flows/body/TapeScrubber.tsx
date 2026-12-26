@@ -1,130 +1,318 @@
-// Tape scrubber: a measuring tape that slides under a fixed needle. One tick is 0.1 of the unit, so the
-// value can only land on a real step; every step gives one selection haptic. Drag the tape, or use the
-// minus and plus controls for one step at a time. The last saved value is marked on the tape when it is in
-// view, below the numbers; the needle stays in the tick band, so no number is ever struck through or covered.
-// One adjustable control for assistive tech: swipe up or down moves a step.
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+// The big tape. It hangs in a shallow arc under a fixed needle and slides under your finger, one tick to 0.1 of the
+// unit. It follows the finger exactly, carries a flick a little way, and always comes to rest on a tick, so the number
+// can only be a real step. Minus and plus (hold to repeat) do the same one tick at a time, and assistive tech gets one
+// adjustable control. The last saved value is marked on the tape itself.
+// Only the tape's own turn is animated: ticks are drawn once per whole number and carried round, so sliding stays light.
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { PanResponder, StyleSheet, View, type ViewStyle } from 'react-native';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { haptic } from '../../shared/motion';
-import { IconButton, useFlowEnv } from '../kit';
-import { flow } from '../tokens';
+import { useReduceMotion } from '../../shared/motionProvider';
+import { T } from '../kit';
+import { useDialValue, type Dial } from './measureDial';
 import { formatValue, stepBy, unitName, UNIT_RANGE, type LengthUnit } from './measureModel';
+import { measure } from './measure.tokens';
+import type { Pt } from './motion';
+import { body } from './tokens';
 
-const P = flow.tape;
-const tenths = (value: number) => Math.round(value * 10);
+const P = measure.tape;
+const C = measure.color;
+const ANGLE = P.step / P.radius;
+const DEGREES = (ANGLE * 180) / Math.PI;
+const PER_UNIT = 10;
+const tenths = (value: number) => Math.round(value * PER_UNIT);
+const n = (value: number) => Math.round(value * 100) / 100;
+const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
+/** Lets the page scroll up and down under a sideways slide on a touch browser; compositing keeps the turn smooth. */
+const web = { touch: { touchAction: 'pan-y' } as ViewStyle, turn: { willChange: 'transform' } as unknown as ViewStyle };
 
-export function TapeScrubber({ label, value, unit, prior, onChange, testID, children }: {
-  label: string; value: number; unit: LengthUnit; prior?: number | null; onChange: (value: number) => void; testID: string;
-  /** Sits between the step controls (under them at large text): the saved value this entry is compared with. */
-  children?: ReactNode;
-}) {
-  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const { stacked } = useFlowEnv();
-  const [width, setWidth] = useState(0);
-  const live = useRef({ value, unit, onChange });
-  live.current = { value, unit, onChange };
-  const origin = useRef(value);
-
-  const move = (next: number) => {
-    const current = live.current;
-    const stepped = stepBy(next, 0, current.unit);
-    if (stepped === current.value) return;
-    haptic('selection');
-    current.onChange(stepped);
+/** The arc's shape at a given width: how far the ends rise, how tall the control is, and its left end for the loose tape. */
+export function tapeShape(width: number, compact: boolean) {
+  const thickness = compact ? P.thicknessCompact : P.thickness;
+  const rise = P.radius - Math.sqrt(P.radius ** 2 - (width / 2) ** 2);
+  const top = P.needleTop + rise * 0.35;
+  const height = Math.ceil(top + thickness);
+  const middle = top - P.radius;
+  const mid = P.radius + thickness / 2;
+  const reach = width / 2 + thickness * 0.3;
+  const angle = Math.asin(reach / mid);
+  return {
+    thickness, rise, height,
+    /** The tick edge under the needle. */
+    top,
+    /** Centre of the circle the tape hangs on. */
+    centre: [width / 2, middle] as Pt,
+    /** Just off the left of the screen: the middle of the tape, and the way it runs from there. */
+    left: { at: [width / 2 - Math.sin(angle) * mid, middle + Math.cos(angle) * mid] as Pt, way: [Math.cos(angle), Math.sin(angle)] as Pt, width: thickness },
   };
-  const nudge = (steps: number) => move(stepBy(live.current.value, steps, live.current.unit));
+}
 
+export type TapeHandle = { nudge: (steps: number, quiet?: boolean) => void };
+
+export function TapeScrubber({ dial, label, unit, prior, width, compact, handle, rollKey, testID }: {
+  dial: Dial; label: string; unit: LengthUnit; prior: number | null; width: number; compact: boolean;
+  /** Filled with the control's own stepper, for the minus and plus buttons beside it. */
+  handle: { current: TapeHandle | null };
+  /** Changes when the dial was aimed at another number (another part or unit): the tape rolls over to it. */
+  rollKey: string; testID: string;
+}) {
+  const reduce = useReduceMotion();
+  const value = useDialValue(dial);
+  const [low, high] = UNIT_RANGE[unit];
+  /** The tape's position in steps. Whole numbers are ticks. */
+  const at = useSharedValue(tenths(dial.value()));
+  const [near, setNear] = useState(() => Math.round(dial.value()));
+  const place = useRef(tenths(dial.value()));
+  const frame = useRef(0);
+  const live = useRef({ low: low * PER_UNIT, high: high * PER_UNIT, reduce });
+  live.current = { low: low * PER_UNIT, high: high * PER_UNIT, reduce };
+
+  const show = useCallback((steps: number) => {
+    place.current = steps;
+    setNear(Math.round(steps / PER_UNIT));
+  }, []);
+  const stop = useCallback(() => { cancelAnimationFrame(frame.current); cancelAnimation(at); }, [at]);
+
+  /** Moves the tape with the finger or a flick: the number follows on every whole step, with one tick each. */
+  const slide = useCallback((steps: number) => {
+    const kept = Math.min(live.current.high, Math.max(live.current.low, steps));
+    at.value = kept;
+    show(kept);
+    const next = Math.round(kept) / PER_UNIT;
+    if (next !== dial.value() || next !== dial.shown()) { haptic('selection'); dial.set(next); }
+  }, [at, dial, show]);
+
+  /** Settles on a tick, carrying `speed` (steps a millisecond) a little further first. */
+  const release = useCallback((speed: number) => {
+    const from = place.current;
+    const { low: least, high: most, reduce: still } = live.current;
+    const carry = still || Math.abs(speed) < measure.roll.flickFrom ? 0 : speed * measure.roll.decayMs;
+    const target = Math.min(most, Math.max(least, Math.round(from + carry)));
+    if (still || Math.abs(target - from) < 1) {
+      at.value = still ? target : withSpring(target, body.motion.notch);
+      show(target);
+      return;
+    }
+    let startedAt: number | null = null;
+    frame.current = requestAnimationFrame(function tick(now: number) {
+      startedAt ??= now;
+      const left = (from - target) * Math.exp(-(now - startedAt) / measure.roll.decayMs);
+      if (Math.abs(left) < measure.roll.restSteps * 10) {
+        slide(target);
+        return;
+      }
+      slide(target + left);
+      frame.current = requestAnimationFrame(tick);
+    });
+  }, [at, show, slide]);
+
+  // Another part or unit: roll to its number. The value to save is already set; only the tape and the big number travel.
+  const lastRoll = useRef(rollKey);
+  useEffect(() => {
+    if (lastRoll.current === rollKey) return undefined;
+    lastRoll.current = rollKey;
+    stop();
+    const to = tenths(dial.value());
+    const from = place.current;
+    if (reduce) { at.value = to; show(to); dial.show(dial.value()); return undefined; }
+    let startedAt: number | null = null;
+    frame.current = requestAnimationFrame(function tick(now: number) {
+      startedAt ??= now;
+      const u = Math.min(1, (now - startedAt) / measure.roll.glideMs);
+      const eased = 1 - (1 - u) ** 4;
+      const steps = u >= 1 ? to : from + (to - from) * eased;
+      at.value = steps;
+      show(steps);
+      dial.show(Math.round(steps) / PER_UNIT);
+      if (u < 1) frame.current = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame.current);
+  }, [rollKey, reduce, at, dial, show, stop]);
+  useEffect(() => () => stop(), [stop]);
+
+  const nudge = useCallback((steps: number, quiet?: boolean) => {
+    stop();
+    const next = stepBy(dial.value(), steps, unit);
+    if (next === dial.value() && next === dial.shown()) return;
+    if (!quiet) haptic('selection');
+    dial.set(next);
+    const to = tenths(next);
+    at.value = live.current.reduce ? to : withSpring(to, body.motion.notch);
+    show(to);
+  }, [at, dial, show, stop, unit]);
+  handle.current = { nudge };
+
+  const origin = useRef(0);
   const responder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) > Math.abs(gesture.dy),
-    onPanResponderGrant: () => { origin.current = live.current.value; },
-    // Dragging the tape left brings larger numbers under the needle.
-    onPanResponderMove: (_event, gesture) => move(origin.current + Math.round(-gesture.dx / P.stepWidth) / 10),
+    onPanResponderGrant: () => { stop(); origin.current = at.value; place.current = at.value; dial.set(Math.round(at.value) / PER_UNIT); },
+    // Sliding the tape left brings larger numbers under the needle.
+    onPanResponderMove: (_event, gesture) => slide(origin.current - gesture.dx / P.step),
+    onPanResponderRelease: (_event, gesture) => release(-gesture.vx / P.step),
+    onPanResponderTerminate: () => release(0),
     onPanResponderTerminationRequest: () => false,
-  }), []);
+  }), [at, dial, release, slide, stop]);
 
-  const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
-  const centre = width / 2;
-  const base = tenths(value);
-  const [low, high] = UNIT_RANGE[unit];
-  const reach = Math.ceil(centre / P.stepWidth) + 1;
-  const ticks: { step: number; x: number }[] = [];
-  if (width > 0) {
-    for (let step = base - reach; step <= base + reach; step += 1) {
-      if (step < tenths(low) || step > tenths(high)) continue;
-      ticks.push({ step, x: centre + (step - base) * P.stepWidth });
-    }
-  }
-  const priorX = prior === null || prior === undefined ? null : centre + (tenths(prior) - base) * P.stepWidth;
-  const priorVisible = priorX !== null && priorX > P.fadeWidth && priorX < width - P.fadeWidth && tenths(prior ?? value) !== base;
-  const spoken = `${formatValue(value)} ${unitName(unit)}`;
-
+  const shape = tapeShape(width, compact);
+  const keys = {
+    tabIndex: 0 as const,
+    onKeyDown: (event: { key?: string; nativeEvent?: { key?: string }; preventDefault?: () => void }) => {
+      const steps = ({ ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 } as Record<string, number>)[event.key ?? event.nativeEvent?.key ?? ''];
+      if (!steps) return;
+      event.preventDefault?.();
+      nudge(steps);
+    },
+  };
   return (
-    <View style={s.block}>
-      <View testID={testID} style={s.tape} onLayout={onLayout} {...responder.panHandlers}
-        accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: spoken }}
-        accessibilityHint="Swipe up or down to change by 0.1"
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onAccessibilityAction={(event) => nudge(event.nativeEvent.actionName === 'increment' ? P.fineStep : -P.fineStep)}>
-        {width > 0 ? (
-          <Svg width={width} height={P.height} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Defs>
-              <LinearGradient id={`${id}-left`} x1="0" y1="0" x2="1" y2="0">
-                {flow.gradient.tapeFade.map(([offset, color, opacity]) => <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />)}
-              </LinearGradient>
-              <LinearGradient id={`${id}-right`} x1="1" y1="0" x2="0" y2="0">
-                {flow.gradient.tapeFade.map(([offset, color, opacity]) => <Stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />)}
-              </LinearGradient>
-            </Defs>
-            {ticks.map(({ step, x }) => {
-              const whole = step % 10 === 0;
-              const half = step % 5 === 0;
-              return (
-                <G key={step}>
-                  <Line x1={x} x2={x} y1={0} y2={whole ? P.major : half ? P.half : P.minor} strokeLinecap="round"
-                    stroke={whole ? flow.color.tapeMajor : flow.color.tapeTick} strokeWidth={whole ? P.majorWidth : P.tickWidth} />
-                  {whole ? (
-                    <SvgText x={x} y={P.major + P.labelGap} fontSize={P.labelSize} fontFamily={flow.font.numeral} fill={flow.color.tapeMajor} textAnchor="middle">
-                      {String(step / 10)}
-                    </SvgText>
-                  ) : null}
-                </G>
-              );
-            })}
-            {priorVisible && priorX !== null ? (
-              <G testID={`${testID}-prior`}>
-                <Line x1={priorX} x2={priorX} y1={0} y2={P.major} stroke={flow.color.tapePrior} strokeWidth={P.priorWidth} strokeDasharray="2 3" />
-                <Path d={`M ${priorX} ${P.priorY - P.priorSize} l ${P.priorSize} ${P.priorSize} l ${-P.priorSize} ${P.priorSize} l ${-P.priorSize} ${-P.priorSize} Z`}
-                  fill={flow.color.tapeSurface} stroke={flow.color.tapePrior} strokeWidth={P.priorWidth} strokeLinejoin="round" />
-                <SvgText x={priorX} y={P.priorLabelY} fontSize={P.labelSize} fontFamily={flow.font.label}
-                  fill={flow.color.tapePrior} textAnchor="middle">last</SvgText>
-              </G>
-            ) : null}
-            <Rect x={0} y={0} width={P.fadeWidth} height={P.height} fill={`url(#${id}-left)`} />
-            <Rect x={width - P.fadeWidth} y={0} width={P.fadeWidth} height={P.height} fill={`url(#${id}-right)`} />
-            <Line x1={centre} x2={centre} y1={0} y2={P.needleLength} stroke={flow.color.tapeNeedle} strokeWidth={P.needleWidth} strokeLinecap="round" />
-            <Path d={`M ${centre - P.needleCap} 0 L ${centre + P.needleCap} 0 L ${centre} ${P.needleCap * 1.6} Z`} fill={flow.color.tapeNeedle} />
-            <Circle cx={centre} cy={P.needleLength} r={P.needleDot} fill={flow.color.tapeNeedle} />
-          </Svg>
-        ) : null}
-      </View>
-      <View style={s.steps}>
-        <IconButton icon="minus" label={`Decrease ${label} by 0.1`} testID={`${testID}-minus`} onPress={() => nudge(-P.fineStep)} disabled={value <= low} />
-        {stacked ? null : <View style={s.between}>{children}</View>}
-        <IconButton icon="plus" label={`Increase ${label} by 0.1`} testID={`${testID}-plus`} onPress={() => nudge(P.fineStep)} disabled={value >= high} />
-      </View>
-      {stacked ? children : null}
+    <View testID={testID} style={[s.tape, web.touch, { width, height: shape.height }]} {...responder.panHandlers} {...keys}
+      accessible accessibilityRole="adjustable" accessibilityLabel={label}
+      accessibilityValue={{ min: low, max: high, now: value, text: `${formatValue(value)} ${unitName(unit)}` }}
+      accessibilityHint="Swipe up or down to change by 0.1"
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(event) => nudge(event.nativeEvent.actionName === 'increment' ? 1 : -1)}>
+      <Strip width={width} compact={compact} />
+      <Wheel at={at} near={near} low={low} high={high} prior={prior} width={width} compact={compact} testID={testID} />
+      <Needle width={width} compact={compact} />
     </View>
   );
 }
 
+/** The tape itself: one curved piece of yellow paper. It never moves; the ticks on it do. */
+const Strip = memo(function Strip({ width, compact }: { width: number; compact: boolean }) {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const { centre: [cx, cy], thickness, height } = tapeShape(width, compact);
+  const edge = P.edgeWidth;
+  const arc = (r: number, sweep: 0 | 1) => {
+    const x = width / 2 + thickness;
+    const y = cy + Math.sqrt(r * r - x * x);
+    return { from: sweep ? cx - x : cx + x, to: sweep ? cx + x : cx - x, y, r };
+  };
+  const top = arc(P.radius, 1);
+  const bottom = arc(P.radius + thickness, 0);
+  const sector = `M ${n(top.from)} ${n(top.y)} A ${top.r} ${top.r} 0 0 0 ${n(top.to)} ${n(top.y)} L ${n(bottom.from)} ${n(bottom.y)} `
+    + `A ${bottom.r} ${bottom.r} 0 0 1 ${n(bottom.to)} ${n(bottom.y)} Z`;
+  return (
+    <View style={s.layer} {...hidden}>
+      <Svg width={width} height={height + edge}>
+        <Defs>
+          <LinearGradient id={`${id}-shade`} x1="0" y1="0" x2="1" y2="0">
+            <Stop offset={0} stopColor={C.shade} stopOpacity={P.shadeEdge} />
+            <Stop offset={0.26} stopColor={C.shade} stopOpacity={0} />
+            <Stop offset={0.74} stopColor={C.shade} stopOpacity={0} />
+            <Stop offset={1} stopColor={C.shade} stopOpacity={P.shadeEdge} />
+          </LinearGradient>
+          <RadialGradient id={`${id}-lens`} cx={cx} cy={cy + P.radius + thickness * 0.45} r={P.lens * 1.5} fx={cx} fy={cy + P.radius + thickness * 0.45} gradientUnits="userSpaceOnUse">
+            <Stop offset={0} stopColor={C.lens} stopOpacity={P.lensOpacity} />
+            <Stop offset={1} stopColor={C.lens} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Path d={sector} fill={C.tape} stroke={C.cutEdge} strokeWidth={edge} />
+        <Path d={sector} fill={`url(#${id}-shade)`} />
+        <Rect x={0} y={0} width={width} height={height} fill={`url(#${id}-lens)`} />
+      </Svg>
+    </View>
+  );
+});
+
+/** Everything printed on the tape. One turn about the arc's centre carries the lot. */
+const Wheel = memo(function Wheel({ at, near, low, high, prior, width, compact, testID }: {
+  at: SharedValue<number>; near: number; low: number; high: number; prior: number | null; width: number; compact: boolean; testID: string;
+}) {
+  const { centre: [cx, cy] } = tapeShape(width, compact);
+  const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${at.value * DEGREES}deg` }] }));
+  const units: number[] = [];
+  for (let unit = near - P.ahead; unit <= near + P.ahead; unit += 1) if (unit >= low && unit <= high) units.push(unit);
+  const priorNear = prior !== null && Math.abs(prior - near) <= P.ahead;
+  return (
+    <Reanimated.View style={[s.hub, web.turn, { left: cx, top: cy }, turn]} {...hidden}>
+      {units.map((unit) => <Printed key={unit} unit={unit} first={unit === low} last={unit === high} at={at} compact={compact} />)}
+      {priorNear && prior !== null ? <LastMark step={tenths(prior)} testID={`${testID}-prior`} /> : null}
+    </Reanimated.View>
+  );
+});
+
+const HALF_WIDTH = P.step * (PER_UNIT / 2 + 1);
+
+/** One whole number and the ticks around it, drawn once at its own place on the circle. */
+const Printed = memo(function Printed({ unit, first, last, at, compact }: { unit: number; first: boolean; last: boolean; at: SharedValue<number>; compact: boolean }) {
+  const paths = useMemo(() => {
+    let minor = '';
+    let major = '';
+    for (let step = -5; step < 5; step += 1) {
+      if ((first && step < 0) || (last && step > 0)) continue;
+      const angle = step * ANGLE;
+      const reach = step === 0 ? P.major : step === -5 ? P.half : P.minor;
+      const line = `M ${n(HALF_WIDTH + Math.sin(angle) * P.radius)} ${n(Math.cos(angle) * P.radius - P.radius + 4)} `
+        + `L ${n(HALF_WIDTH + Math.sin(angle) * (P.radius + reach))} ${n(Math.cos(angle) * (P.radius + reach) - P.radius + 4)} `;
+      if (step === 0) major += line; else minor += line;
+    }
+    return { minor, major };
+  }, [first, last]);
+  const step = unit * PER_UNIT;
+  const grow = useAnimatedStyle(() => {
+    const u = Math.max(0, 1 - Math.abs(at.value - step) / P.numberReach);
+    return { transform: [{ scale: 1 + (P.numberNear - 1) * u * u * (3 - 2 * u) }] };
+  });
+  return (
+    <View style={[s.hub, { transform: [{ rotate: `${-step * DEGREES}deg` }] }]}>
+      <View style={s.ticks}>
+        <Svg width={HALF_WIDTH * 2} height={P.major + 8}>
+          <Path d={paths.minor} stroke={C.tapeInk} strokeWidth={P.tickWidth} strokeLinecap="butt" fill="none" />
+          <Path d={paths.major} stroke={C.tapeInk} strokeWidth={P.majorWidth} strokeLinecap="butt" fill="none" />
+        </Svg>
+      </View>
+      <Reanimated.View style={[s.number, compact && s.numberCompact, grow]}>
+        <T role="bodyStrong" fixed style={s.numberText}>{unit}</T>
+      </Reanimated.View>
+    </View>
+  );
+});
+
+/** The last saved value: a small paper tag standing on its tick, clear of the numbers. */
+function LastMark({ step, testID }: { step: number; testID: string }) {
+  return (
+    <View testID={testID} style={[s.hub, { transform: [{ rotate: `${-step * DEGREES}deg` }] }]}>
+      <View style={s.last}>
+        <T role="caption" fixed style={s.lastText}>last</T>
+      </View>
+      <View style={s.lastPin} />
+    </View>
+  );
+}
+
+const Needle = memo(function Needle({ width, compact }: { width: number; compact: boolean }) {
+  const { top } = tapeShape(width, compact);
+  const head = P.needleHead;
+  const x = head + P.needleEdge;
+  const boxTop = top - P.needleTop;
+  const neck = P.needleTop + P.needleLength;
+  // A drop with its point on the tick being read.
+  const drop = `M ${x} ${neck} L ${x - P.needleWidth / 2} ${head + 6} C ${x - head * 0.6} ${head + 3} ${x - head} ${head + 1} ${x - head} ${head} `
+    + `A ${head} ${head} 0 1 1 ${x + head} ${head} C ${x + head} ${head + 1} ${x + head * 0.6} ${head + 3} ${x + P.needleWidth / 2} ${head + 6} Z`;
+  return (
+    <View style={[s.needle, { left: width / 2 - x, top: boxTop }]} {...hidden}>
+      <Svg width={x * 2} height={neck + P.needleEdge}>
+        <Path d={drop} transform={`translate(0 ${P.needleEdge * 0.5})`} fill={C.needle} stroke={C.needleEdge} strokeWidth={P.needleEdge} strokeLinejoin="round" />
+      </Svg>
+    </View>
+  );
+});
+
 const s = StyleSheet.create({
-  block: { gap: P.gap },
-  tape: {
-    height: P.height, borderRadius: P.radius, borderCurve: 'continuous', borderWidth: P.borderWidth, borderColor: flow.color.control,
-    backgroundColor: flow.color.tapeSurface, overflow: 'hidden', cursor: 'pointer', userSelect: 'none',
+  tape: { overflow: 'hidden', cursor: 'pointer', userSelect: 'none' },
+  layer: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
+  hub: { position: 'absolute', width: 0, height: 0, pointerEvents: 'none' },
+  ticks: { position: 'absolute', left: -HALF_WIDTH, top: P.radius - 4 },
+  number: { position: 'absolute', left: -P.numberBox / 2, width: P.numberBox, top: P.radius + P.numberTop, alignItems: 'center' },
+  numberCompact: { top: P.radius + P.numberTopCompact },
+  numberText: { color: C.tapeInk, fontVariant: ['tabular-nums'] },
+  last: {
+    position: 'absolute', left: -P.lastBox / 2, width: P.lastBox, top: P.radius - P.lastHeight - P.lastLift, height: P.lastHeight, borderRadius: P.lastHeight / 2,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: C.cutEdge, boxShadow: measure.shadow.knob,
   },
-  steps: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: P.gap },
-  between: { flex: 1, minWidth: 0, alignItems: 'center' },
+  lastText: { color: C.tapeInk, fontSize: P.lastText, lineHeight: P.lastHeight },
+  lastPin: { position: 'absolute', left: -P.majorWidth / 2, width: P.majorWidth, top: P.radius - P.lastLift, height: P.lastLift + P.major, backgroundColor: C.needle },
+  needle: { position: 'absolute', pointerEvents: 'none' },
 });

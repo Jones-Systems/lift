@@ -12,12 +12,22 @@ export type RepPart = 'down' | 'pause' | 'up';
 export const REP_PARTS: readonly RepPart[] = ['down', 'pause', 'up'];
 export const REP_PART_LABEL: Record<RepPart, string> = { down: 'Down', pause: 'Pause', up: 'Up' };
 
+/** What the stage draws over the figure. One at a time: a picture that shows one thing is a picture people can read. */
+export type Lens = 'path' | 'depth' | 'pace' | 'angles';
+export const LENSES: readonly Lens[] = ['path', 'depth', 'pace', 'angles'];
+
 export type RepReview = Readonly<{
   id: number;
   /** `steady` reps need nothing; `look` reps have one thing worth watching. Never a score. */
   verdict: 'steady' | 'look';
   headline: string;
   detail: string;
+  /** What went well in this rep. Said first, for every rep, and always true to its numbers. */
+  good: string;
+  /** The lens that shows what the headline is about. */
+  focus: Lens;
+  /** Two or three words of the cue, and where on the body they land; null when the rep was steady. */
+  mark: Readonly<{ words: string; at: BodyPoint }> | null;
   /** One cue to try next set, in a coach's plain words; null when the rep was steady. */
   cue: string | null;
   /** Seconds lowering, paused at the bottom and standing up. */
@@ -30,6 +40,8 @@ export type RepReview = Readonly<{
 }>;
 
 export type Point = readonly [number, number];
+/** Places on the figure a coach would point at. */
+export type BodyPoint = 'chest' | 'hip' | 'thigh';
 
 export type ReviewFrame = Readonly<{
   /** Per card: pivot x, pivot y, rotation (see `solveRig`). */
@@ -228,19 +240,26 @@ export const DEPTH_WORDS: Record<DepthWord, string> = {
  */
 export const SAMPLE_SET = {
   exercise: 'Back squat',
+  set: 2,
+  sets: 3,
   context: 'Set 2 of 3 · 60 kg · side view',
   reps: [
     { id: 1, verdict: 'steady', headline: 'Smooth and steady', detail: 'The bar stayed over mid-foot and you reached your usual depth.', cue: null,
+      good: 'Easy down, a still pause, a strong stand.', focus: 'path', mark: null,
       seconds: { down: 3.0, pause: 0.8, up: 2.1 }, kneeBend: 130, ankleBend: 36, drift: 1.1 },
     { id: 2, verdict: 'steady', headline: 'Smooth and steady', detail: 'Very close to rep 1: same depth, same pace.', cue: null,
+      good: 'The same again: rep 1’s depth and pace.', focus: 'path', mark: null,
       seconds: { down: 3.1, pause: 0.9, up: 2.2 }, kneeBend: 131, ankleBend: 36, drift: 1.4 },
     { id: 3, verdict: 'look', headline: 'Quick on the way down', detail: 'You lowered in 1.7 seconds. Your other reps took about 3.',
+      good: 'Full depth again, and the bar stayed close.', focus: 'pace', mark: { words: 'Count to three', at: 'thigh' },
       cue: 'Count “one, two, three” as you sit down.',
       seconds: { down: 1.7, pause: 0.3, up: 2.0 }, kneeBend: 128, ankleBend: 35, drift: 1.8 },
     { id: 4, verdict: 'look', headline: 'Bar drifted forward standing up', detail: 'Halfway up, the bar moved ahead of your mid-foot line and your chest dipped.',
+      good: 'You took your time and reached full depth.', focus: 'path', mark: { words: 'Chest tall', at: 'chest' },
       cue: 'Think “chest tall” as you push the floor away.',
       seconds: { down: 2.9, pause: 0.8, up: 2.6 }, kneeBend: 130, ankleBend: 36, drift: 7.2 },
     { id: 5, verdict: 'look', headline: 'Stopped a little high', detail: 'This rep ended above the depth you reached on reps 1 to 4.',
+      good: 'The same calm way down on your last rep.', focus: 'depth', mark: { words: 'Sit to rep 1’s depth', at: 'hip' },
       cue: 'Sit to the depth you found on rep 1 before you stand.',
       seconds: { down: 2.8, pause: 0.4, up: 2.2 }, kneeBend: 119, ankleBend: 34, drift: 1.6 },
   ] satisfies RepReview[],
@@ -248,6 +267,107 @@ export const SAMPLE_SET = {
 
 /** The moment a rep is opened at: the one that shows what its headline is about. */
 export function openingProgress(rep: RepReview): number {
-  if (rep.drift > 3) return partStart(rep, 'up') + (1 - partStart(rep, 'up')) * 0.5;
+  if (rep.verdict === 'look' && rep.focus === 'path') return partStart(rep, 'up') + (1 - partStart(rep, 'up')) * 0.5;
+  // Halfway down is where a quick descent is at its quickest.
+  if (rep.verdict === 'look' && rep.focus === 'pace') return partStart(rep, 'pause') * 0.5;
   return partStart(rep, 'pause') + 0.0001;
+}
+
+/* ---------------- the set, in words ---------------- */
+
+const isSteady = (rep: RepReview) => rep.verdict === 'steady';
+
+/** The rep a review opens on: the one with the clearest thing to try (the bar first, then pace, then depth). */
+export function openingIndex(reps: readonly RepReview[]): number {
+  for (const lens of ['path', 'pace', 'depth'] as const) {
+    const index = reps.findIndex((rep) => !isSteady(rep) && rep.focus === lens);
+    if (index >= 0) return index;
+  }
+  return 0;
+}
+
+/** The rep to compare the others with: the steady one whose bar stayed closest to the line. */
+export function steadiestRep(reps: readonly RepReview[]): RepReview | null {
+  const steady = reps.filter(isSteady);
+  return steady.length ? steady.reduce((best, rep) => (rep.drift < best.drift ? rep : best)) : null;
+}
+
+/** "1", "1 and 2", "1, 2 and 5". */
+export function listed(ids: readonly number[]): string {
+  return ids.length < 2 ? ids.join('') : `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
+}
+
+/** One warm line for the set. It leads with what went well and names a single thing to try. */
+export function setLine(reps: readonly RepReview[]): string {
+  const steady = reps.filter(isSteady).map((rep) => rep.id);
+  if (steady.length === reps.length) return 'Every rep was smooth. Lovely lifting.';
+  const well = steady.length ? `${steady.length > 1 ? 'Reps' : 'Rep'} ${listed(steady)} ${steady.length > 1 ? 'were' : 'was'} smooth.` : `${reps.length} reps done.`;
+  return `${well} One thing to try on rep ${reps[openingIndex(reps)].id}.`;
+}
+
+/* ---------------- frames, ready to draw ---------------- */
+
+/** Samples kept per rep. The replay reads between them, so playing never has to solve a pose. */
+const SAMPLES = 160;
+const kept = new WeakMap<RepReview, readonly ReviewFrame[]>();
+
+/** Every sampled frame of a rep, solved once and kept. */
+export function repFrames(rep: RepReview): readonly ReviewFrame[] {
+  let frames = kept.get(rep);
+  if (!frames) {
+    frames = Array.from({ length: SAMPLES + 1 }, (_, index) => reviewFrame(rep, index / SAMPLES));
+    kept.set(rep, frames);
+  }
+  return frames;
+}
+
+/** A frame part-way between two others: every joint travels and every card turns, so the figure folds. */
+export function mixFrames(from: ReviewFrame, to: ReviewFrame, amount: number): ReviewFrame {
+  if (amount >= 1) return to;
+  const mix = (a: Point, b: Point): Point => [a[0] + (b[0] - a[0]) * amount, a[1] + (b[1] - a[1]) * amount];
+  const near = (a: number, b: number) => Math.round(a + (b - a) * amount);
+  return {
+    solved: to.solved.map((value, index) => from.solved[index] + (value - from.solved[index]) * amount),
+    bar: mix(from.bar, to.bar), ankle: mix(from.ankle, to.ankle), knee: mix(from.knee, to.knee),
+    hip: mix(from.hip, to.hip), shoulder: mix(from.shoulder, to.shoulder),
+    kneeAngle: near(from.kneeAngle, to.kneeAngle), hipAngle: near(from.hipAngle, to.hipAngle), backLean: near(from.backLean, to.backLean),
+    depth: from.depth + (to.depth - from.depth) * amount, part: to.part,
+  };
+}
+
+/** The kept frames read at any moment: smooth enough to play, cheap enough for an older phone. */
+export function frameAt(rep: RepReview, progress: number): ReviewFrame {
+  const frames = repFrames(rep);
+  const at = clamp01(progress) * SAMPLES;
+  const index = Math.min(SAMPLES - 1, Math.floor(at));
+  return mixFrames(frames[index], frames[index + 1], at - index);
+}
+
+/** The same point of another rep: as far through the same part, so two reps with different tempos stay in step. */
+export function inStep(rep: RepReview, progress: number, other: RepReview): number {
+  const moment = repMoment(rep, progress);
+  return clamp01(partStart(other, moment.part) + (moment.within * other.seconds[moment.part]) / repSeconds(other));
+}
+
+/** Where the hip is at each step of time through one part of a rep, from its first instant to its last. */
+export function paceSteps(rep: RepReview, target: RepPart, step: number): { progress: number; y: number }[] {
+  const total = repSeconds(rep);
+  const from = partStart(rep, target) * total;
+  const steps: { progress: number; y: number }[] = [];
+  for (let time = 0; time <= rep.seconds[target] + 0.001; time += step) {
+    const progress = clamp01((from + time) / total);
+    steps.push({ progress, y: frameAt(rep, progress).hip[1] });
+  }
+  return steps;
+}
+
+/** A place on the drawn figure, on the side facing the open half of the stage. */
+export function bodyPoint(frame: ReviewFrame, at: BodyPoint): Point {
+  const along = (a: Point, b: Point, share: number): Point => [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share];
+  if (at === 'hip') return [frame.hip[0] - 6, frame.hip[1] + 2];
+  if (at === 'thigh') return along(frame.hip, frame.knee, 0.62);
+  const middle = along(frame.shoulder, frame.hip, 0.42);
+  const length = Math.hypot(frame.shoulder[0] - frame.hip[0], frame.shoulder[1] - frame.hip[1]) || 1;
+  // The front of the chest, a card's half width out from the spine.
+  return [middle[0] + ((frame.hip[1] - frame.shoulder[1]) / length) * 9, middle[1] + ((frame.shoulder[0] - frame.hip[0]) / length) * 9];
 }

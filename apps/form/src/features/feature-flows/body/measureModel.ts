@@ -1,4 +1,4 @@
-// Body measurements v2: units, the 0.1 step, saved entries and the plain-language summaries. Values are kept
+// Body measurements: units, the 0.1 step, where the tape goes, saved entries and the plain-language summaries. Values are kept
 // in centimetres to one decimal and shown in the unit the person picked. Copy describes numbers only: no
 // targets, no judgement, no colour for "better" or "worse".
 
@@ -13,6 +13,15 @@ export const MEASURE_KINDS: readonly { value: MeasureKind; label: string }[] = [
   { value: 'upper_arm', label: 'Upper arm' },
 ];
 export const kindLabel = (kind: MeasureKind) => MEASURE_KINDS.find((item) => item.value === kind)?.label ?? 'Measurement';
+
+/** Where the tape goes for each part, in one plain line, and how to hold it there. */
+export const PART_GUIDE: Record<MeasureKind, { place: string; hold: string }> = {
+  waist: { place: 'Level with your belly button', hold: 'Snug, not tight.' },
+  hips: { place: 'Around the widest part', hold: 'Feet together, tape level.' },
+  chest: { place: 'High up, under your arms', hold: 'Tape level, breathing easy.' },
+  thigh: { place: 'Around the widest part', hold: 'Stand on both feet.' },
+  upper_arm: { place: 'Halfway, shoulder to elbow', hold: 'Let your arm relax.' },
+};
 
 export const UNITS: readonly { value: LengthUnit; label: string; name: string }[] = [
   { value: 'cm', label: 'cm', name: 'centimetres' },
@@ -91,5 +100,36 @@ export const SAMPLE_HISTORY: readonly SavedEntry[] = [
   { id: 'm-6', kind: 'waist', cm: 82.5, day: '2026-12-01' },
   { id: 'm-7', kind: 'waist', cm: 82.0, day: '2026-12-08' },
 ];
-/** The value the tape opens on when there is nothing saved to start from. */
-export const SAMPLE_START_CM = 81.4;
+/** The value the tape opens on for each part. Round numbers are only a place to start sliding from. */
+export const SAMPLE_START_CM: Record<MeasureKind, number> = { waist: 81.4, hips: 100, chest: 95, thigh: 55, upper_arm: 30 };
+
+/** "Saved" entries of one part, oldest first. */
+export const ofKind = (entries: readonly SavedEntry[], kind: MeasureKind) => entries.filter((entry) => entry.kind === kind);
+
+/* ---------------- the chart's scale ---------------- */
+
+export type ChartScale = Readonly<{ low: number; high: number; major: number }>;
+/** The chart never zooms in further than this, so a millimetre or two cannot look like a cliff. */
+const LEAST_SPAN: Record<LengthUnit, number> = { cm: 3, in: 1.5 };
+const MAJORS: Record<LengthUnit, readonly number[]> = { cm: [1, 2, 5, 10, 20, 50], in: [0.5, 1, 2, 5, 10, 20] };
+const MOST_MAJORS = 5;
+
+/** A whole-number scale around the saved values, with a little room either side. */
+export function chartScale(values: readonly number[], unit: LengthUnit): ChartScale {
+  const room = unit === 'cm' ? 0.3 : 0.1;
+  const least = Math.min(...values) - room;
+  const most = Math.max(...values) + room;
+  const major = MAJORS[unit].find((step) => (Math.ceil(most / step) - Math.floor(least / step)) <= MOST_MAJORS) ?? 50;
+  let low = Math.floor(toStep(least) / major);
+  let high = Math.ceil(toStep(most) / major);
+  // Widen evenly until the scale is at least the smallest span.
+  for (let up = true; (high - low) * major < LEAST_SPAN[unit]; up = !up) { if (up) high += 1; else low -= 1; }
+  return { low: toStep(low * major), high: toStep(high * major), major };
+}
+
+const plainNumber = (value: number) => (Number.isInteger(value) ? String(value) : formatValue(value));
+/** Says what the chart's scale covers, because a short scale makes small changes look bigger. */
+export function describeScale(scale: ChartScale, unit: LengthUnit): string {
+  return `The tape here runs from ${plainNumber(scale.low)} to ${plainNumber(scale.high)} ${unit}, so small changes look bigger than they are.`;
+}
+export const scaleLabel = plainNumber;

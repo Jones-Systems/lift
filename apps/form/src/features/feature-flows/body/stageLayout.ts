@@ -4,10 +4,13 @@
 // `unitsPerPt`, so a "98°" is the same crisp size on a 288 pt stage and a 350 pt one, and its pill is placed from
 // that size: never clipped by the edge, never over another reading, always a fixed gap clear of its joint.
 //
+// The stage may show only a part of its 320 × 240 box (`StageView`), cropped around the figure so that it is drawn
+// larger; readings are then kept inside that part. Without a view the whole box is shown.
+//
 // Pure: the same rep, moment and scale always give the same layout. `FormStage` only draws what this returns.
 import { flow } from '../tokens';
 import {
-  CM_PER_UNIT, hipAgainstKnee, REP_PART_LABEL, REVIEW_LINE_X, repMoment, repSeconds, type Point, type RepReview, type ReviewFrame,
+  CM_PER_UNIT, hipAgainstKnee, REP_PART_LABEL, REVIEW_LINE_X, repMoment, repSeconds, type Lens, type Point, type RepReview, type ReviewFrame,
 } from './reviewModel';
 
 const S = flow.stage;
@@ -15,6 +18,20 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 
 /** A rectangle in stage units: top-left corner and size. */
 export type Box = Readonly<{ x: number; y: number; w: number; h: number }>;
+
+/** The part of the stage box that is shown, in stage units. */
+export type StageView = Readonly<{ x: number; y: number; width: number; height: number }>;
+const WHOLE_BOX: StageView = { x: 0, y: 0, width: S.boxWidth, height: S.boxHeight };
+
+export type StageOptions = Readonly<{
+  view?: StageView;
+  /** Lay out the readings of one lens only, so nothing makes room for a reading that is not drawn. */
+  lens?: Lens;
+  /** Reading size in points, when a larger stage can carry a larger one. */
+  textPt?: number;
+  /** Stage areas the screen has put its own words over. */
+  keepClear?: readonly Box[];
+}>;
 
 /** One reading on the stage: its words, its pill, and the text size (stage units) that the pill was cut for. */
 export type Pill = Readonly<{ text: string; box: Box; size: number }>;
@@ -90,8 +107,10 @@ export function jointArc(joint: Point, a: Point, b: Point): { d: string; outward
  * Lays the stage's readings out for one moment of a rep. `unitsPerPt` is the stage's units per screen point
  * (its viewBox width over its measured width); 1 stands in until the stage has been measured.
  */
-export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: number, unitsPerPt: number): StageOverlays {
-  const calloutSize = S.calloutPt * unitsPerPt;
+export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: number, unitsPerPt: number, options: StageOptions = {}): StageOverlays {
+  const { view = WHOLE_BOX, lens, textPt = S.calloutPt, keepClear = [] } = options;
+  const [left, top, right, bottom] = [view.x, view.y, view.x + view.width, view.y + view.height];
+  const calloutSize = textPt * unitsPerPt;
   const hudSize = S.hudPt * unitsPerPt;
   const inset = S.hudInsetPt * unitsPerPt;
   const gap = S.pillGapPt * unitsPerPt;
@@ -99,8 +118,8 @@ export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: numb
 
   const fit = (box: Box, floor = inset): Box => ({
     ...box,
-    x: clamp(box.x, inset, S.boxWidth - inset - box.w),
-    y: clamp(box.y, floor, S.boxHeight - inset - box.h),
+    x: clamp(box.x, left + inset, right - inset - box.w),
+    y: clamp(box.y, top + floor, bottom - inset - box.h),
   });
 
   // Badges first: they never move, and every other reading keeps clear of them.
@@ -112,15 +131,17 @@ export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: numb
   const depthText = against.side === 'level' ? 'Hip level' : `Hip ${against.cm} cm ${against.side}`;
   // The two badges take opposite corners, so the top right stays free for the bar's drift reading.
   const hudHeight = S.pillHeightEm * hudSize;
-  const phaseBox = pillBox([0, inset + hudHeight / 2], phaseText, hudSize, lead);
-  const depthBox = pillBox([0, S.boxHeight - inset - hudHeight / 2], depthText, hudSize);
-  const phase = { text: phaseText, size: hudSize, lead, box: { ...phaseBox, x: inset } };
-  const depth = { text: depthText, size: hudSize, box: { ...depthBox, x: S.boxWidth - inset - depthBox.w } };
+  const phaseBox = pillBox([0, top + inset + hudHeight / 2], phaseText, hudSize, lead);
+  const phase = { text: phaseText, size: hudSize, lead, box: { ...phaseBox, x: left + inset } };
+  // On its own the depth reading sits at the end of the knee line it is read against; among others it keeps its corner.
+  const depthSize = lens === 'depth' ? calloutSize : hudSize;
+  const depthBox = pillBox([0, lens === 'depth' ? frame.knee[1] : bottom - inset - hudHeight / 2], depthText, depthSize);
+  const depth = { text: depthText, size: depthSize, box: { ...depthBox, x: right - inset - depthBox.w } };
   // The bar's plate is an obstacle too: no reading covers the weight it is measuring.
   const [barX, barY] = shift(frame.bar);
   const plate: Box = { x: barX - S.plateRadius, y: barY - S.plateRadius, w: S.plateRadius * 2, h: S.plateRadius * 2 };
-  const placed: Box[] = [phase.box, depth.box, plate];
-  const below = inset + hudHeight + gap;
+  const placed: Box[] = lens ? [...keepClear, plate] : [phase.box, depth.box, plate, ...keepClear];
+  const below = lens ? inset : inset + hudHeight + gap;
 
   /** A callout beside `joint`, a fixed gap clear of its arc, nudged off whatever is already placed. */
   const callout = (joint: Point, outward: Point, text: string): Pill => {
@@ -151,14 +172,16 @@ export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: numb
     const [lineX] = shift([REVIEW_LINE_X, 0]);
     const text = `${Math.abs(offsetCm).toFixed(1)} cm`;
     const box = pillBox([0, 0], text, calloutSize);
-    const y = barY - S.plateRadius - Math.max(S.dimLift, box.h / 2 + gap / 2);
+    const lifted = barY - S.plateRadius - Math.max(S.dimLift, box.h / 2 + gap / 2);
+    // Alone on the stage the reading can rise clear of the head too, as far as the view allows.
+    const y = lens ? Math.max(top + inset + box.h / 2, lifted - S.dimLift) : lifted;
     const ahead = offsetCm >= 0 ? 1 : -1;
     const reach = S.dimTick + gap;
     const beside = (side: number): Box => ({
       ...box, x: side > 0 ? Math.max(lineX, barX) + reach : Math.min(lineX, barX) - reach - box.w, y: y - box.h / 2,
     });
     const centred: Box = { ...box, x: (lineX + barX) / 2 - box.w / 2, y: y - S.dimTick - box.h };
-    const fits = (candidate: Box) => candidate.x >= inset && candidate.x + candidate.w <= S.boxWidth - inset && candidate.y >= inset
+    const fits = (candidate: Box) => candidate.x >= left + inset && candidate.x + candidate.w <= right - inset && candidate.y >= top + inset
       && placed.every((other) => !overlaps(candidate, other, gap / 2));
     const spot = [beside(ahead), beside(-ahead), centred].find(fits) ?? fit(centred);
     placed.push(spot);
@@ -173,4 +196,25 @@ export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: numb
     arcs: { knee: knee.d, hip: hip.d },
     knee: kneePill, hip: hipPill, phase, depth, drift,
   };
+}
+
+/** Where a word tag about one joint sits: beside the joint, on its open side, in points from the stage's top left. */
+export type JointTag = Readonly<{ key: 'knee' | 'hip' | 'back' | 'bar'; side: 'left' | 'right'; x: number; y: number }>;
+
+/**
+ * The four live readings of the angles lens, each beside the part of the body it measures. The figure faces right, so
+ * the hip and the back read on the left and the knee and the bar on the right; two tags on one side keep `spacePt` apart.
+ */
+export function jointTags(frame: ReviewFrame, view: StageView, unitsPerPt: number, spacePt: number): JointTag[] {
+  const pt = ([x, y]: Point): Point => [(x + S.rigShift - view.x) / unitsPerPt, (y - view.y) / unitsPerPt];
+  const [kneeX, kneeY] = pt([frame.knee[0] + S.arcRadius, frame.knee[1]]);
+  const [hipX, hipY] = pt([frame.hip[0] - S.arcRadius, frame.hip[1]]);
+  const [backX, backY] = pt([(frame.shoulder[0] * 2 + frame.hip[0]) / 3 - S.arcRadius, (frame.shoulder[1] * 2 + frame.hip[1]) / 3]);
+  const [barX, barY] = pt([frame.bar[0] + S.plateRadius, frame.bar[1]]);
+  return [
+    { key: 'knee', side: 'right', x: kneeX, y: Math.max(kneeY, barY + spacePt) },
+    { key: 'hip', side: 'left', x: hipX, y: hipY },
+    { key: 'back', side: 'left', x: backX, y: Math.min(backY, hipY - spacePt) },
+    { key: 'bar', side: 'right', x: barX, y: barY },
+  ];
 }
