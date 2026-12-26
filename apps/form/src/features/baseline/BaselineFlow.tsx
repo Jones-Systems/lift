@@ -16,7 +16,7 @@ import {
 } from '../shared/ui';
 import {
   EFFORTS, NOTES, PAINS, SENSATIONS, STOPS, WARNING_CHOICES, amountFor, amountText, answerLine, emptyBaseline, emptyResult, endsCheck, extrasOffered, hasResults,
-  injuryWithPain, isAdult, mayRepeat, mustStop, nextStep, pick, planInput, resultLine, resultOf, trainingAnswer, warningMessage, withEasierStart, withInjuryAsked, withStep, withWarning,
+  injuryWithPain, isAdult, mayRepeat, mustStop, nextStep, pick, planInput, resultLine, resultOf, trainingAnswer, warningMessage, withEasierStart, withStep, withWarning,
   type Baseline, type StepResult,
 } from './model';
 import { LINES, STARTING_CHECK, firstWay, placesFor, setupLines, stepOf, type GuideLine, type Protocol, type StepId, type Way } from './protocol';
@@ -71,6 +71,7 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   const [page, setPage] = useState<Page>({ name: 'loading' });
   const [baseline, setBaseline] = useState<Baseline>(() => emptyBaseline(protocol));
   const [saveFailed, setSaveFailed] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [ways, setWays] = useState<Partial<Record<StepId, Way>>>({});
   const [getReady, setGetReady] = useState<number>(protocol.getReady[1] ?? 10);
@@ -100,13 +101,16 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
 
   /* ---------------- saved notes ---------------- */
 
-  useEffect(() => {
+  const openNotes = () => {
+    setPage({ name: 'loading' });
     store.load(accountId).then((saved) => {
       if (!current()) return;
+      setReadFailed(false);
       if (saved) setBaseline(saved);
       setPage({ name: hasResults(saved) ? 'review' : 'start' });
-    }, () => { if (current()) { setMessage('We couldn’t read earlier notes on this phone.'); setPage({ name: 'start' }); } });
-  }, [accountId, store]);
+    }, () => { if (current()) { setReadFailed(true); setPage({ name: 'start' }); } });
+  };
+  useEffect(openNotes, [accountId, store]);
   const keep = (next: Baseline) => {
     if (!current()) return;
     setBaseline(next);
@@ -127,8 +131,9 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
       if (stop) setEnded(true);
       if (input.askInjury) owed.current = injuryWithPain(injury, input);
       remember(stop);
-      // Forgets the answers, but not that the training answer still has to be put back.
-      setBaseline({ ...emptyBaseline(protocol), easierFrom: baseline.easierFrom });
+      // Erasing local notes alone is not consent to change a saved training answer.
+      setBaseline(emptyBaseline(protocol));
+      setReadFailed(false);
       setSaveFailed(false); setMessage(null); setPage({ name: 'start' });
     }, () => { if (current()) setMessage('These notes could not be deleted. Try again.'); });
   };
@@ -193,7 +198,8 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
     if (review.sample) return;
     setFilming(false);
     if (!current()) return;
-    if (review.status === 'reviewed' && review.reps.length > 0 && review.reps.every((rep) => rep.status !== 'withheld'))
+    if (review.exercise === 'squat' && review.captureMode === 'live' && review.source !== 'saved'
+      && review.status === 'reviewed' && review.reps.length > 0 && review.reps.every((rep) => rep.status !== 'withheld'))
       after(id, { amount: amountFor(stepOf(protocol, id), review.reps.length), source: 'camera' });
     else setMessage('The camera couldn’t see that set clearly enough to count it. Count it yourself instead.');
   };
@@ -204,17 +210,18 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   const adult = isAdult(age);
   /** Notes can still be read, changed and deleted. */
   const barred = held || !adult;
+  const offerEasier = !barred && !input.askInjury && input.easierStart;
   useEffect(() => { if (barred && (page.name === 'setup' || page.name === 'do')) { timer.reset(); home(); } }, [barred]);
   const leave = () => {
+    if (busy || !current()) return;
     quiet();
     if (place !== 'setup') { onDone({ injury: null, background: null }); return; }
-    if (input.askInjury) keep(withInjuryAsked(baseline));
     const ask = input.askInjury ? injuryWithPain(injury, input) : owed.current;
     if (ask) {
       if (!input.askInjury) { owed.current = null; remember(ended); }
       onDone({ injury: ask, background: null }); return;
     }
-    onDone({ injury: null, background: trainingAnswer(baseline, background, input) });
+    onDone({ injury: null, background: barred ? null : trainingAnswer(baseline, background, input) });
   };
 
   /* ---------------- pages ---------------- */
@@ -256,6 +263,18 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
       break;
 
     case 'start':
+      if (readFailed) {
+        body = <>
+          {back(backLabel, onBack)}
+          <Section>
+            {info}
+            <Notice kind="error" captureId="a-baseline-unreadable" text="We couldn’t read your starting notes. Try again or delete the unreadable notes from this phone." />
+            <PlainAction label="Delete these notes" captureId="a-delete-notes" chevron={null} onPress={erase} />
+          </Section>
+        </>;
+        footer = <StepFooter label="Try again" onPress={openNotes} />;
+        break;
+      }
       body = (
         <>
           {back(backLabel, onBack, place === 'setup' ? skip('Skip', leave) : undefined)}
@@ -528,9 +547,9 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
               <>
                 {input.askInjury ? <Notice kind="info" captureId="a-pain-next" text={places ? `You had pain in your ${places}. Before your plan, we’ll ask what to work around.`
                   : 'Before your plan, we’ll ask what to work around.'} /> : null}
-                {input.easierStart ? <ToggleRow label="Start with a little less" testID="a-easier" value={baseline.easier}
-                  detail={`${input.because} This changes your training answer to “on and off”, so your first plan starts easier. Switch it off to put your answer back.`}
-                  onValueChange={(on) => keep(withEasierStart(baseline, on))} />
+                {offerEasier ? <ToggleRow label="Start with a little less" testID="a-easier" value={baseline.easier} waiting={busy}
+                  detail={`${input.because ?? 'You chose an easier start.'} Continue to save “on and off” as your training answer. Switch it off to put your answer back.`}
+                  onValueChange={(on) => { if (!busy) keep(withEasierStart(baseline, on)); }} />
                   : input.askInjury ? null : <Txt role="body">Nothing here changes your first plan.</Txt>}
               </>
             )}
@@ -550,7 +569,7 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
       </Settled>
       {camera && filming && page.name === 'setup' ? (
         <MovementCaptureFlow visible target={{ exerciseKind: 'squat', exerciseLabel: 'Squats, side-on' }} ports={camera}
-          onReviewed={(review) => reviewed(page.step, review)} onClose={() => setFilming(false)} />
+          onLiveCountReview={(review) => reviewed(page.step, review)} onClose={() => setFilming(false)} />
       ) : null}
     </>
   );

@@ -15,8 +15,8 @@ import { COPY, errorCopy, movementWord } from '../shared/copy';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import { BaselineFlow, type BaselineChoice } from '../baseline/BaselineFlow';
-import { planInput } from '../baseline/model';
-import { createBaselineStore } from '../baseline/store';
+import { isAdult, planInput, trainingAnswer, withInjuryReviewed } from '../baseline/model';
+import { createBaselineStore, updateSavedBaseline } from '../baseline/store';
 import {
   AccountRow, Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
   Screen, Section, Segmented, Sheet, SourceNote, StepFooter, StepMeta, StepperField, Subtitle, TextAnswer, Title,
@@ -42,6 +42,7 @@ type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | nul
 /** DGR-013: the first stepper tap on an empty answer starts here. An untouched answer shows a dash and is never saved. */
 const START = { heightCm: 170, weightKg: 70 } as const;
 const SCHEDULE = ['trainingDaysPerWeek', 'sessionMinutes', 'equipment'] as const;
+const intakeInjury = (history: string | undefined): InjuryAnswer => ({ ...parseInjury(history), skipped: history === '' });
 
 const BACK_LABEL: Partial<Record<OnboardingScreen, string>> = {
   age: 'Name', body: 'Age', 'outcome-pain': 'Height', goals: 'Back', 'outcome-plans': 'Goals', experience: 'Back',
@@ -81,7 +82,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const [current, setCurrent] = useState<Onboarding>(account.onboarding);
   const [answers, setAnswers] = useState<Answers>(() => ({ name: account.profile.name || undefined, ...draft?.answers }));
   const [prefs, setPrefs] = useState<Prefs>(() => ({ ...account.preferences, ...draft?.preferences }));
-  const [injury, setInjury] = useState<InjuryAnswer>(() => parseInjury((draft?.answers ?? account.profile).injuryHistory));
+  const [injury, setInjury] = useState<InjuryAnswer>(() => intakeInjury((draft?.answers ?? account.profile).injuryHistory));
+  const reviewingInjury = useRef(false);
   const [experienceNote, setExperienceNote] = useState(() => account.onboarding.answers.trainingContext ?? account.profile.trainingContext ?? '');
   const [stack, setStack] = useState<OnboardingScreen[]>(() => (resumed ? ['plan'] : account.onboarding.status === 'completed' ? ['ready'] : resumeStack(account.onboarding)));
   const { busy, run: single } = useBusy();
@@ -150,13 +152,14 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   };
 
   /** Revision-guarded draft save; stale reloads and keeps local edits for the user to confirm again. */
-  const handle = <T,>(result: SaveResult<T>, onSaved: (value: T) => void, retryLabel = 'Try again') => {
+  const handle = <T,>(result: SaveResult<T>, onSaved: (value: T) => void, onStale?: (latest: T) => void) => {
     if (!isCurrent()) return false;
     switch (result.status) {
       case 'saved': unresolved.current = null; setBanner(null); onSaved(result.value); return true;
       case 'stale':
         unresolved.current = null;
-        if (isOnboarding(result.latest)) showStale(result.latest);
+        if (onStale) onStale(result.latest);
+        else if (isOnboarding(result.latest)) showStale(result.latest);
         else setBanner({ kind: 'info', text: COPY.stale });
         return false;
       case 'unknown':
@@ -165,7 +168,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
             const next = await result.retry();
             if (!isCurrent()) return;
             // Any definite answer ends the uncertainty. The retry carries the original revision, so it can't replace a newer answer.
-            if (next.status !== 'unknown') handle(next, onSaved, retryLabel);
+            if (next.status !== 'unknown') handle(next, onSaved, onStale);
             else retainUnknown('The result could not be confirmed. Retry this same action without changing it.', retryOriginal);
           });
         return false;
@@ -177,6 +180,13 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     }
   };
 
+  const acknowledgeInjury = () => {
+    reviewingInjury.current = false;
+    // Queued ahead of the next notes read. A failed local write leaves the question outstanding.
+    void updateSavedBaseline(account.accountId, withInjuryReviewed).catch(() => {
+      if (isCurrent()) setBanner({ kind: 'info', text: 'Your answer was saved. This phone may ask you to check it again.' });
+    });
+  };
   const save = (patch: Patch, next: OnboardingScreen) => run(async () => {
     if ((patch.answers?.name !== undefined && (patch.answers.name.length > TEXT_LIMITS.name
         || (localDraft.current.answers.name?.length ?? 0) > TEXT_LIMITS.name))
@@ -191,6 +201,18 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     const result = await savePatch(base, patch);
     handle(result, (value) => {
       setCurrent(value);
+      if (patch.step === 'injuries' && next !== 'injury-check' && reviewingInjury.current) acknowledgeInjury();
+      if (patch.step === 'preferences' && patch.answers?.trainingBackground) {
+        setAnswers(a => ({ ...a, trainingBackground: value.answers.trainingBackground }));
+      }
+      if (patch.step === 'background' && base.answers.trainingBackground &&
+          base.answers.trainingBackground !== value.answers.trainingBackground) {
+        // An explicit correction in Training supersedes the earlier switch, including its undo.
+        void updateSavedBaseline(account.accountId, saved => saved.easierFrom
+          ? { ...saved, easier: false, easierFrom: null } : saved).catch(() => {
+          if (isCurrent()) setBanner({ kind: 'info', text: 'Check your earlier choice about an easier start before continuing.' });
+        });
+      }
       const latest = localDraft.current;
       // New local edits remain on this step for an explicit save after the earlier command resolves.
       if (latest.answers === edits.answers && latest.prefs === edits.prefs && latest.injury === edits.injury
@@ -213,6 +235,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   const finish = () => run(async () => {
     let draft = current;
+    if (!await readyForPlan(draft.answers)) return;
     if (draft.status !== 'completed' && (draft.step !== 'review' || !sameSchedule(draft.preferences, prefs))) {
       const patch: Patch = { step: 'review', preferences: pick(prefs, SCHEDULE) };
       const saved = await savePatch(draft, patch);
@@ -271,7 +294,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     if (fresh?.accountId === account.accountId && fresh.onboarding.status === 'completed') {
       setLatest(fresh);
       setAnswers((a) => ({ ...a, name: fresh.profile.name || a.name }));
-      setInjury(parseInjury(fresh.profile.injuryHistory));
+      setInjury(intakeInjury(fresh.profile.injuryHistory));
     }
     setStack(['plan']);
     setBanner({ kind: 'info', text: COPY.stale });
@@ -281,6 +304,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const sentSchedules = useRef<Prefs[]>([]);
   const makePersistedFirstPlan = async (draft: Onboarding) => {
     if (!firstPlanCommand || planSettled.current || !isCurrent()) return;
+    if (latest && !await readyForPlan(latest.profile)) return;
     let fresh: Account;
     let confirmation: ReturnType<typeof captureFirstPlanConfirmation>;
     let made: boolean;
@@ -439,29 +463,71 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
 
   /* ---------------- starting check (optional) ---------------- */
 
-  // Closing the app reopens the plan question, so pain or a warning sign from the check that was not asked about yet comes first.
+  const reopenCheck = () => setStack(path => {
+    if (path.at(-1) !== 'plan') return path;
+    return path.at(-2) === 'baseline' ? path.slice(0, -1) : [...path.slice(0, -1), 'baseline'];
+  });
+
+  // A plan screen can be tapped before its first device read finishes. Gate the command itself too,
+  // including automatic retries after setup finished on this or another device.
+  const readyForPlan = async (savedAnswers: Answers, opening = false) => {
+    let saved;
+    try { saved = await createBaselineStore().load(account.accountId); }
+    catch {
+      if (isCurrent()) {
+        if (opening) setBanner({ kind: 'error', text: 'We couldn’t check your starting notes. Try building your plan again.' });
+        else reopenCheck();
+      }
+      return false;
+    }
+    if (!isCurrent() || planSettled.current) return false;
+    const previous = intakeInjury(savedAnswers.injuryHistory);
+    const input = saved && planInput(saved, savedAnswers.trainingBackground, previous);
+    const pendingChoice = saved && input && !latest && isAdult(savedAnswers.age) && !needsPause(previous) &&
+      trainingAnswer(saved, savedAnswers.trainingBackground, input);
+    const unanswered = !latest && savedAnswers.injuryHistory === undefined;
+    if (!input?.askInjury && (unanswered || (hasInjuryDetail(previous) && previous.worsening === null))) {
+      // A later draft step proves neither an explicit skip nor an answer to the separate follow-up.
+      setInjury(previous);
+      setStack(latest ? ['injury', 'injury-check'] : resumeStack({ ...current, answers: savedAnswers, step: 'injuries' }));
+      return false;
+    }
+    if (!input?.askInjury && !pendingChoice) return true;
+    reopenCheck();
+    return false;
+  };
   useEffect(() => {
-    if (resumed || screen !== 'plan' || !stack.includes('baseline')) return;
-    void createBaselineStore().load(account.accountId).then((saved) => {
-      if (saved && isCurrent() && planInput(saved, answers.trainingBackground, injury).askInjury)
-        setStack((path) => (path.at(-1) === 'plan' && !planSettled.current ? path.slice(0, -1) : path));
-    }, () => undefined);
+    if (!resumed && screen === 'plan') void readyForPlan(current.answers, true);
   }, []);
   const leaveCheck = ({ injury: reported, background }: BaselineChoice) => {
     if (blocked()) return;
     if (reported) {
       // Pain and warning signs go through the same question, pause and hold as any other injury. Nothing is saved until it is answered.
       setBanner(null);
+      reviewingInjury.current = true;
       setInjury(reported);
-      setStack((path) => path.slice(0, path.indexOf('injury') + 1));
-    } else if (background && background !== answers.trainingBackground) {
-      saveEdited({ answers: { ...answers, trainingBackground: background } }, { step: 'preferences', answers: { trainingBackground: background } }, 'plan');
+      setStack((path) => latest ? ['baseline', 'injury'] : path.slice(0, path.indexOf('injury') + 1));
+    } else if (!latest && background && background !== current.answers.trainingBackground) {
+      void save({ step: 'preferences', answers: { trainingBackground: background } }, 'plan');
     } else go('plan');
   };
+  // A completed draft is immutable. Only the person's confirmed answer can update the current profile.
+  const saveProfileInjury = (owner: Account) => run(async () => {
+    const injuryHistory = serializeInjury(injury);
+    const result = await guardedSave(async () => ({ ...owner, profile: await resources.profile(owner.profile, { injuryHistory }) }),
+      () => resources.account(), fresh => fresh.accountId === owner.accountId &&
+        fresh.profile.revision === owner.profile.revision + 1 && fresh.profile.injuryHistory === injuryHistory);
+    handle(result, fresh => {
+      acknowledgeInjury();
+      setLatest(fresh);
+      setStack([needsPause(injury) ? 'injury-pause' : 'plan']);
+    }, checkLatest);
+  });
   if (screen === 'baseline') {
     return (
-      <BaselineFlow accountId={account.accountId} isCurrent={isCurrent} age={answers.age} injury={injury} background={answers.trainingBackground} place="setup"
-        backLabel={BACK_LABEL.baseline!} onBack={back} onDone={leaveCheck} notice={notice} busy={busy || waiting} />
+      <BaselineFlow accountId={account.accountId} isCurrent={isCurrent} age={latest ? latest.profile.age : answers.age} injury={injury}
+        background={latest ? null : current.answers.trainingBackground} place="setup"
+        backLabel={latest ? 'Back' : BACK_LABEL.baseline!} onBack={latest ? () => setStack(['plan']) : back} onDone={leaveCheck} notice={notice} busy={busy || waiting} />
     );
   }
 
@@ -631,7 +697,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       body = (
         <>
           {nav(<PlainAction label="Skip" captureId="a-skip" chevron={null} placement="trailing"
-            onPress={() => saveEdited({ injury: { ...injury, skipped: true } }, { step: 'injuries', answers: { injuryHistory: '' } }, 'coach')} />)}
+            onPress={() => latest ? leave(() => onDone(null)) : saveEdited({ injury: { ...injury, skipped: true } }, { step: 'injuries', answers: { injuryHistory: '' } }, 'coach')} />)}
           <Gutter><StepMeta n={6} /><Title text="Anything we should work around?" /><Subtitle text="Old injuries, sore spots or surgeries. This isn’t a diagnosis." /></Gutter>
           <Section>
             {notice}
@@ -654,7 +720,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         </>
       );
       footer = (
-        <StepFooter label="Continue" disabled={waiting || injuryTooLong} loading={busy} onPress={() => {
+        <StepFooter label="Continue" disabled={waiting || injuryTooLong || (reviewingInjury.current && !hasInjuryDetail(injury))} loading={busy} onPress={() => {
+          if (latest) { go('injury-check'); return; }
           const answer = { ...injury, skipped: false };
           saveEdited({ injury: answer }, { step: 'injuries', answers: { injuryHistory: serializeInjury(answer) } },
             hasInjuryDetail(answer) ? 'injury-check' : 'coach');
@@ -679,7 +746,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       );
       footer = (
         <StepFooter label="Continue" disabled={waiting || injury.worsening === null || injuryTooLong} loading={busy}
-          onPress={() => void save({ step: 'injuries', answers: { injuryHistory: serializeInjury(injury) } }, needsPause(injury) ? 'injury-pause' : 'coach')} />
+          onPress={() => latest ? void saveProfileInjury(latest) :
+            void save({ step: 'injuries', answers: { injuryHistory: serializeInjury(injury) } }, needsPause(injury) ? 'injury-pause' : 'coach')} />
       );
       break;
     }
@@ -696,7 +764,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
           </Section>
         </>
       );
-      footer = <StepFooter label="Continue" onPress={() => go('coach')} />;
+      footer = <StepFooter label="Continue" onPress={() => go(latest ? 'plan' : 'coach')} />;
       break;
 
     case 'coach': {
