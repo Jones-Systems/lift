@@ -231,12 +231,13 @@ function Snacks({ app }: { app: FormApp }) {
 }
 
 function Bite({ app, snack, order }: { app: FormApp; snack: Snack; order: number }) {
+  const { large } = useThemeText();
   const tone = hueOf(snack.exerciseId);
   const times = doneOn(app.state, 0).filter((entry) => entry.title === snack.name).length;
   return (
     <Swing from={order % 2 ? 'right' : 'left'} order={order}>
       <Squash label={`${snack.name}, ${snack.minutes} minutes. ${snack.line}${times ? ' Done today.' : ''}`} hint="Adds it to today" onPress={() => app.act({ type: 'snack', snack })}
-        style={[s.bite, { backgroundColor: tone.wash }]}>
+        style={[s.bite, large && s.biteLarge, { backgroundColor: tone.wash }]}>
         <View><MoveBall id={snack.exerciseId} size={sp[72]} playing /><Splash beat={times} color={tone.base} size={sp[72]} /></View>
         <View style={s.biteWords}>
           <Txt role="lead">{snack.name}</Txt>
@@ -282,7 +283,8 @@ const s = StyleSheet.create({
   face: { width: sp[52], height: sp[52], borderRadius: sp[26], alignItems: 'center', justifyContent: 'center' },
   bites: { gap: sp[10] },
   bite: { flexDirection: 'row', alignItems: 'center', gap: sp[14], minHeight: sp[96], padding: sp[14], borderRadius: radius.card },
-  biteWords: { flex: 1 },
+  biteLarge: { flexDirection: 'column', alignItems: 'flex-start' },
+  biteWords: { flexGrow: 1, flexShrink: 1 },
   mark: { flexDirection: 'row', alignItems: 'center', gap: sp[6], alignSelf: 'flex-start', minHeight: sp[32], paddingHorizontal: sp[12], marginTop: sp[6], borderRadius: radius.pill },
   done: { minHeight: sp[260], justifyContent: 'center', paddingHorizontal: sp[24], paddingTop: sp[12], paddingBottom: CURVE + sp[20], gap: sp[14] },
   sums: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sp[28], rowGap: sp[8] },

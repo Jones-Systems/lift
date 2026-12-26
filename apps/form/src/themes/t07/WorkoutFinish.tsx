@@ -165,7 +165,7 @@ const s = StyleSheet.create({
   moves: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sp[4], rowGap: sp[12] },
   move: { flex: 1, minWidth: sp[56], gap: sp[2] },
   foot: { paddingHorizontal: sp[24], paddingTop: sp[6], gap: sp[2] },
-  ways: { flexDirection: 'row', justifyContent: 'space-between' },
-  waysLarge: { flexDirection: 'column' },
+  ways: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  waysLarge: { flexDirection: 'column', flexWrap: 'nowrap' },
   way: { minHeight: sp[48], justifyContent: 'center', paddingHorizontal: sp[8] },
 });

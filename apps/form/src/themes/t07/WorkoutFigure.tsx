@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import Reanimated, { Easing, ReduceMotion, useAnimatedProps, useDerivedValue, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { standingClip } from '../../features/shared/figure/exercises';
-import { FIGURE_BOX, keyPoints, P, pointsOf, travelOf } from '../core/figure';
+import { FIGURE_BOX, keyPoints, P, pointsAt, pointsOf, type PointName } from '../core/figure';
 import { EXERCISES, type ExerciseId, type HeldLoad } from '../core/library';
 import { useCalm } from './kit';
 
@@ -20,9 +20,24 @@ for (const [far, near] of [[P.elbowF, P.elbowN], [P.wristF, P.wristN], [P.handF,
 export const BENT: number[] = keyPoints('romanian-deadlift');
 const FLOOR = 216;
 
-/** The highest the body or a weight in its hands gets in a repetition, in the figure's own 240 units from its top. */
-export function reachOf(id: ExerciseId): number {
-  return Math.min(...travelOf(id, 'head').map(([, y]) => y - 15), ...travelOf(id, 'handN').map(([, y]) => y - (EXERCISES[id].held === 'none' ? 7 : 9)), ...travelOf(id, 'kneeN').map(([, y]) => y - 8));
+/** Half the thickness of what is drawn round a point. */
+const ROUND: Partial<Record<PointName, number>> = { head: 15, hip: 13, handN: 9, handF: 9 };
+const bounds: Partial<Record<ExerciseId, { top: number; left: number }>> = {};
+/** How high and how far back the body and its weights get in a repetition, in the figure's own 240 units. */
+export function boundsOf(id: ExerciseId): { top: number; left: number } {
+  const known = bounds[id];
+  if (known) return known;
+  const { clip, held } = EXERCISES[id];
+  let [top, left] = [240, 240];
+  for (let i = 0; i < 24; i += 1) {
+    const points = pointsAt(clip, held, i / 24);
+    for (const name of Object.keys(P) as PointName[]) {
+      const round = ROUND[name] ?? 8;
+      left = Math.min(left, points[P[name] * 2] - round);
+      top = Math.min(top, points[P[name] * 2 + 1] - round);
+    }
+  }
+  return (bounds[id] = { top, left });
 }
 
 /** Bones from the hip outward, so each one hangs from a joint already placed. */

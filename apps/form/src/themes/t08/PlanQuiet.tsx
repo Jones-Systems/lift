@@ -44,9 +44,9 @@ function Postmark({ day }: { day: number }) {
           </Svg>
         </View>
       ) : null}
-      <Txt role="tab" color={paint.sage.deep} align="center">{date.monthShort}</Txt>
+      <Txt role="day" color={paint.sage.deep} align="center">{date.monthShort}</Txt>
       <Txt role="number" color={paint.sage.deep} align="center">{date.date}</Txt>
-      <Txt role="tab" color={paint.sage.deep} align="center">Done</Txt>
+      <Txt role="day" color={paint.sage.deep} align="center">Done</Txt>
     </View>
   );
 }

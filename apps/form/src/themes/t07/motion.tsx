@@ -152,7 +152,8 @@ export function Flood({ color, origin, style, children }: { color: string; origi
   }, [color]);
   // Far enough to cover the furthest corner, even from a touch outside the field.
   const reach = over ? Math.hypot(Math.max(Math.abs(over.x), Math.abs(size.width - over.x)), Math.max(Math.abs(over.y), Math.abs(size.height - over.y))) : 0;
-  const circle = useAnimatedStyle(() => ({ transform: [{ scale: grow.value }] }));
+  // A first frame stamped before the start would run the curve backwards.
+  const circle = useAnimatedStyle(() => ({ transform: [{ scale: Math.max(0, grow.value) }] }));
   return (
     <View ref={box} onLayout={(e) => setSize(e.nativeEvent.layout)} style={[s.flood, style, { backgroundColor: under }]}>
       {over && over.color !== under ? (

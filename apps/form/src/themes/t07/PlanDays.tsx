@@ -5,7 +5,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } f
 import type { HistoryEntry, HistoryItem } from '../core/history';
 import { EXERCISES, loadText, repsText, SNACKS } from '../core/library';
 import { doneOn } from '../core/model';
-import type { FormApp } from '../core/useFormApp';
+import { useThemeText, type FormApp } from '../core/useFormApp';
 import { Glyph, MoveBall, Mover, Splash, springOf, Squash, Swing, Txt, useCalm } from './kit';
 import { SHOULDER } from './PlanPage';
 import { ballShare } from './PlanSets';
@@ -79,6 +79,7 @@ function Disc({ size, color, order }: { size: number; color: string; order: numb
 
 /** One exercise snack for a quiet day. Logging always counts for today, so it says so on any other day. */
 export function RestSnack({ app, day }: { app: FormApp; day: number }) {
+  const { large } = useThemeText();
   const snack = SNACKS[Math.abs(day) % SNACKS.length];
   const tone = hueOf(snack.exerciseId);
   const times = doneOn(app.state, 0).filter((entry) => entry.title === snack.name).length;
@@ -86,7 +87,7 @@ export function RestSnack({ app, day }: { app: FormApp; day: number }) {
     <View style={s.snack}>
       <Txt role="heading" header>{`Got ${snack.minutes} minutes now?`}</Txt>
       <Squash label={`${snack.name}, ${snack.minutes} minutes. ${snack.line}${times ? ' Done today.' : ''}`} hint="Adds it to today" onPress={() => app.act({ type: 'snack', snack })}
-        style={[s.bite, { backgroundColor: tone.wash }]}>
+        style={[s.bite, large && s.biteLarge, { backgroundColor: tone.wash }]}>
         <View><MoveBall id={snack.exerciseId} size={sp[96]} playing /><Splash beat={times} color={tone.base} size={sp[96]} /></View>
         <View style={s.grow}>
           <Txt role="lead">{snack.name}</Txt>
@@ -101,7 +102,7 @@ export function RestSnack({ app, day }: { app: FormApp; day: number }) {
 
 const s = StyleSheet.create({
   mark: { flexDirection: 'row', alignItems: 'center', gap: sp[6], alignSelf: 'flex-start', minHeight: sp[32], paddingHorizontal: sp[12], marginTop: sp[6], borderRadius: radius.pill, backgroundColor: c.white },
-  grow: { flex: 1 },
+  grow: { flexGrow: 1, flexShrink: 1 },
   stack: { overflow: 'hidden' },
   end: { backgroundColor: c.paper, borderTopLeftRadius: SHOULDER, borderTopRightRadius: SHOULDER },
   band: {
@@ -115,6 +116,7 @@ const s = StyleSheet.create({
   sky: { ...StyleSheet.absoluteFill },
   disc: { position: 'absolute' },
   snack: { paddingHorizontal: sp[24], gap: sp[12] },
-  bite: { flexDirection: 'row', alignItems: 'center', gap: sp[14], minHeight: sp[120], padding: sp[12], paddingRight: sp[20], borderRadius: radius.pill },
+  bite: { flexDirection: 'row', alignItems: 'center', gap: sp[14], minHeight: sp[120], padding: sp[12], paddingRight: sp[20], borderRadius: radius.card },
+  biteLarge: { flexDirection: 'column', alignItems: 'flex-start' },
   tick: { width: sp[48], height: sp[48], borderRadius: sp[24], alignItems: 'center', justifyContent: 'center' },
 });

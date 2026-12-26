@@ -69,7 +69,7 @@ export function Days({ history }: { history: readonly HistoryEntry[] }) {
           <View style={s.letters}>{LETTERS.map((letter, i) => <View key={i} style={[s.letter, { height: pitch }]}><Txt role="tiny" color={c.white} hidden>{letter}</Txt></View>)}</View>
           <Svg width={pitch * WEEKS} height={pitch * DAYS.length} aria-hidden>
             <Path d={squares(EMPTY, pitch, FILL_MS)} fill={c.white} opacity={fade.faint} />
-            {paints.map((paint) => <Fill key={paint.fill} cells={paint.cells} pitch={pitch} clock={clock} fill={paint.fill} />)}
+            {paints.map((paint, i) => <Fill key={i} cells={paint.cells} pitch={pitch} clock={clock} fill={paint.fill} />)}
             <Path d={squares(today, pitch, FILL_MS)} fill="none" stroke={c.white} strokeWidth={LINE} />
           </Svg>
         </View>

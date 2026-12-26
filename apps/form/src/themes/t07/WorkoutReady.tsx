@@ -11,7 +11,7 @@ import { useThemeText, type FormApp } from '../core/useFormApp';
 import { Page, Pill, Squash, Swing, Txt, useCalm, useShell, useShellLook } from './kit';
 import { c, hueOf, radius, share, sp, type Hue } from './tokens';
 import { useCurtain } from './WorkoutCurtain';
-import { Posed, reachOf } from './WorkoutFigure';
+import { boundsOf, Posed } from './WorkoutFigure';
 import { Ribbon } from './WorkoutRibbon';
 
 /** How long the figure spends on each movement as it goes through them, and on getting there. */
@@ -43,7 +43,7 @@ export function WorkoutReady({ app, onEdge }: { app: FormApp; onEdge: (y: number
   return (
     <Page name="workout" field={tall} ground={tone.base} style={{ paddingBottom: bottom + (large ? sp[104] : sp[88]) }} footer={(
       <View style={[s.footer, large && s.footerLarge, { paddingBottom: bottom + sp[6] }]}>
-        <View style={large ? null : s.start}><Pill wide icon="play" label="Start workout" disabled={!sets} onPress={() => act({ type: 'start', now: Date.now() })} testID="t07-start" /></View>
+        <View style={large ? null : s.start}><Pill wide icon={width < 350 ? undefined : 'play'} label="Start workout" disabled={!sets} onPress={() => act({ type: 'start', now: Date.now() })} testID="t07-start" /></View>
         {large ? null : notNow}
       </View>
     )}>
@@ -51,7 +51,7 @@ export function WorkoutReady({ app, onEdge }: { app: FormApp; onEdge: (y: number
         <View style={[s.picks, { paddingTop: top + sp[4] }]} onLayout={(e) => setPicks(e.nativeEvent.layout.height)}>
           <Choices plan={state.plan} chosen={workout.id} tone={tone} onChoose={(id) => act({ type: 'ready', id })} />
         </View>
-        {large ? null : <Walker items={items} at={reached} tone={tone} size={Math.min((across - sp[210]) / 0.8, (poster - top - sp[64]) / (1 - Math.min(...items.map((item) => reachOf(item.exerciseId))) / 240))} />}
+        {large ? null : <Walker items={items} at={reached} tone={tone} size={Math.min((across - sp[210]) / 0.8, (poster - top - sp[64]) / (1 - Math.min(...items.map((item) => boundsOf(item.exerciseId).top)) / 240))} />}
         <Swing key={workout.id} from="left" style={[s.words, large && s.wordsWide]}>
           <Txt role={roomy || large ? 'title' : 'heading'} color={tone.on} header>{workout.title}</Txt>
           {line ? <Txt role="body" color={tone.on} style={s.line}>{line}</Txt> : null}
@@ -145,7 +145,7 @@ const s = StyleSheet.create({
   ribbon: { paddingTop: sp[12], paddingBottom: sp[6] },
   row: { flexDirection: 'row', alignItems: 'center', gap: sp[12], minHeight: sp[44] },
   rowRoomy: { minHeight: sp[52] },
-  tick: { width: sp[5], height: sp[32], borderRadius: sp[3] },
+  tick: { width: sp[5], alignSelf: 'stretch', marginVertical: sp[6], borderRadius: sp[3] },
   footer: {
     position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: sp[6], paddingHorizontal: sp[12], paddingTop: sp[8], backgroundColor: c.paper,
   },

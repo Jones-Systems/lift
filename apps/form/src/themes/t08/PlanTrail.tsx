@@ -190,7 +190,7 @@ function Way({ from, at, sets, item, index, done }: { from: 'left' | 'right'; at
   );
 }
 
-/** Where the trail stops, marked the way a map marks a place. */
+/** Where the trail stops: a tick, as at the foot of a list. */
 function TrailEnd({ index, done }: { index: number; done: boolean }) {
   const { art, room } = useArt();
   const right = side(index) === 'right';
@@ -200,8 +200,7 @@ function TrailEnd({ index, done }: { index: number; done: boolean }) {
       <InViewSensor>
         {(seen) => (
           <Svg width={sp[36]} height={sp[36]}>
-            <InkDraw d="M9 10C14 15 21 21 27 28" color={c.ink} width={2.6} on={seen} delay={500} duration={160} />
-            <InkDraw d="M27 9C21 15 14 21 8 28" color={c.ink} width={2.6} on={seen} delay={680} duration={160} />
+            <InkDraw d="M7 19C10 21 13 25 15 29C19 20 24 13 31 7" color={c.ink} width={2.8} on={seen} delay={500} duration={260} />
           </Svg>
         )}
       </InViewSensor>

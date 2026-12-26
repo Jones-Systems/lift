@@ -102,7 +102,7 @@ function PlannedDay({ app, workout, open, onOpen, editing, onEditing, onSwap, on
         {editing ? <BrushButton label="Done" icon="check" onPress={() => onEditing(false)} style={styles.grow} /> : (
           <>
             {live ? <BrushButton label="Back to my workout" onPress={() => act({ type: 'tab', to: 'workout' })} style={styles.grow} />
-              : <BrushButton label={workout.day === 0 ? 'Open today’s page' : `Open ${dayName(workout.day)}’s page`} accessibilityHint={`Shows ${workout.title.toLowerCase()} before you start`} onPress={() => act({ type: 'ready', id })} style={styles.grow} />}
+              : <BrushButton label={workout.day === 0 ? 'Get ready' : 'Do this one today'} accessibilityHint={`Shows ${workout.title.toLowerCase()} before you start`} onPress={() => act({ type: 'ready', id })} style={styles.grow} />}
             <BrushButton variant="quiet" label="Edit workout" onPress={() => onEditing(true)} />
           </>
         )}

@@ -114,6 +114,7 @@ function DoneWords({ app, entry }: { app: FormApp; entry: HistoryEntry }) {
 }
 
 function RestWords({ app, snack }: { app: FormApp; snack?: HistoryEntry }) {
+  const { large } = useThemeText();
   const day = app.state.selectedDay;
   const next = upcoming(app.state).find((workout) => workout.day > day);
   const line = day < 0
@@ -123,7 +124,7 @@ function RestWords({ app, snack }: { app: FormApp; snack?: HistoryEntry }) {
     <View style={[s.words, s.rest]}>
       <Txt role="lead" color={REST.on}>{longDate(day)}</Txt>
       <Txt role="title" color={REST.on} header>{day < 0 ? 'A rest day' : 'A day to rest'}</Txt>
-      <Txt role="body" color={REST.on} style={s.restLine}>{line}</Txt>
+      <Txt role="body" color={REST.on} style={large ? undefined : s.restLine}>{line}</Txt>
     </View>
   );
 }

@@ -10,7 +10,7 @@ import { Mover, Pill, Round, Swing, Txt, useShell } from './kit';
 import { c, hueOf, radius, share, sp, type Hue } from './tokens';
 import type { Launch } from './Track';
 import { Dials } from './WorkoutDials';
-import { reachOf } from './WorkoutFigure';
+import { boundsOf } from './WorkoutFigure';
 import { SetBalls } from './WorkoutSets';
 
 export function WorkoutActive({ app, session, launch, large, onSwap }: { app: FormApp; session: Session; launch: RefObject<Launch | null>; large: boolean; onSwap: () => void }) {
@@ -35,7 +35,7 @@ export function WorkoutActive({ app, session, launch, large, onSwap }: { app: Fo
         <View style={s.fill}>
           {set.done && open
             ? <Pill wide tone="white" label="Carry on" hint={`Goes to set ${open.set + 1} of ${EXERCISES[session.items[open.item].exerciseId].name}`} onPress={() => act({ type: 'go-to', at: open })} />
-            : <Pill wide tone={tone.on === c.white ? 'white' : 'ink'} icon={large ? undefined : 'check'} label={`Log set ${m + 1}`} onPress={() => act({ type: 'log-set', now: Date.now() })} testID="t07-log" />}
+            : <Pill wide tone={tone.on === c.white ? 'white' : 'ink'} icon={large || width < 350 ? undefined : 'check'} label={`Log set ${m + 1}`} onPress={() => act({ type: 'log-set', now: Date.now() })} testID="t07-log" />}
         </View>
         <Round icon="forward" label="Next set" size={sp[56]} fill={c.white} disabled={!canStep(session, 1)} onPress={() => act({ type: 'step', direction: 1 })} />
       </View>
@@ -48,6 +48,11 @@ let lastRoom = 0;
 let lastWords: number = sp[112];
 /** "Wall push-up" goes to its second line whole. */
 const broken = (name: string) => name.replace(/ (\S+-\S+)$/, '\n$1');
+/** A standing figure keeps to the right of this, where the words and the two buttons end, and hangs over the edge by this share. */
+const LINE = sp[220];
+const OVER = 0.2;
+/** The least height a figure is ever given; the page scrolls before it gets smaller. */
+const LEAST = sp[88];
 /** Clear space between the words and anything that moves under them. */
 const AIR = sp[12];
 
@@ -64,7 +69,8 @@ function Stage({ id, tone, across, large, onSwap }: { id: ExerciseId; tone: Hue;
   const beside = lying && !large && !steps;
   // As tall as what is left under the words, or under the track, measured to the highest point it or its weights reach.
   const free = room - (lying ? Math.max(words, beside ? sp[112] : 0) + AIR : sp[4]);
-  const size = Math.min(across * (lying ? 1.02 : 0.96), Math.max(sp[112], free) / (1 - reachOf(id) / 240));
+  const { top, left } = boundsOf(id);
+  const size = Math.min(across * (lying ? 1.02 : 0.96), Math.max(LEAST, free) / (1 - top / 240), lying ? Infinity : (across - sp[24] - LINE) / (1 - OVER - left / 240));
   const actions = (
     <View style={[s.actions, beside && s.actionsBeside]}>
       <Pill small wide={beside} tone="white" label={steps ? 'Hide steps' : 'How to'} onPress={() => setSteps(!steps)} />
@@ -100,8 +106,8 @@ function Stage({ id, tone, across, large, onSwap }: { id: ExerciseId; tone: Hue;
     );
   }
   return (
-    <View style={s.stage} onLayout={(e) => { lastRoom = e.nativeEvent.layout.height; setRoom(lastRoom); }}>
-      <View pointerEvents="none" style={[s.figure, { width: size, height: size, right: lying ? (across - size) / 2 - sp[24] : -size * 0.2 - sp[22] }]}>
+    <View style={[s.stage, lying && { minHeight: Math.max(sp[210], words + AIR + LEAST) }]} onLayout={(e) => { lastRoom = e.nativeEvent.layout.height; setRoom(lastRoom); }}>
+      <View pointerEvents="none" style={[s.figure, { width: size, height: size, right: lying ? (across - size) / 2 - sp[24] : -size * OVER - sp[24] }]}>
         <Sunrise size={size} />
         <Swing from="right" distance={sp[96]}><Mover id={id} hue={tone} size={size} playing /></Swing>
       </View>
@@ -132,7 +138,8 @@ function wideOf(id: ExerciseId): boolean {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  page: { flexGrow: 1, paddingHorizontal: sp[24], gap: sp[10] },
+  /** The room at the foot is for the keyboard's ring round the lowest key. */
+  page: { flexGrow: 1, paddingHorizontal: sp[24], paddingBottom: sp[6], gap: sp[10] },
   stage: { flexGrow: 1, minHeight: sp[210], paddingTop: sp[8], gap: sp[8] },
   words: { maxWidth: share.words },
   cue: { marginTop: sp[6] },

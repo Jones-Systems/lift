@@ -81,8 +81,9 @@ function Quiet({ label, onPress, testID }: { label: string; onPress: () => void;
 }
 
 function Help({ icon, label, tone, onPress }: { icon: GlyphName; label: string; tone: Hue; onPress: () => void }) {
+  const { large } = useThemeText();
   return (
-    <View style={s.fill}>
+    <View style={large ? null : s.fill}>
       <Squash label={label} hint="Opens your coach" onPress={onPress} style={[s.card, { backgroundColor: tone.tint }]}>
         <Glyph name={icon} size={26} />
         <Txt role="strong">{label}</Txt>

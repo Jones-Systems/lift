@@ -53,7 +53,7 @@ function Day({ state, day, onPress }: { state: State; day: number; onPress: (day
   const said = worked ? 'workout done' : planned ? planned.title : entries.length ? 'an exercise snack' : 'a rest day';
   return (
     <Tap accessibilityLabel={`${day === 0 ? 'Today, ' : ''}${longDate(day)}, ${said}`} accessibilityState={{ selected: here }} onPress={() => onPress(day)} style={styles.day}>
-      <Txt role="tab" color={day === 0 ? paint.coral.deep : here ? c.ink : c.pencil}>{day === 0 ? 'Today' : date.weekdayShort}</Txt>
+      <Txt role="day" color={day === 0 ? paint.coral.deep : here ? c.ink : c.pencil}>{day === 0 ? 'Today' : date.weekdayShort}</Txt>
       <View style={styles.mark}>
         {worked ? <Stamp on tilt={day % 2 ? 8 : -6}><Doodle name="sun" size={32} tint="honey" /></Stamp>
           : planned ? <Doodle name="dumbbell" size={28} color={here ? c.ink : c.pencil} tint={here ? 'sage' : undefined} />
