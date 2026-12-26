@@ -137,3 +137,41 @@ test('the live membership form allows plan review and Skip without billing or co
   assert.deepEqual(destinations, ['/app/']);
   assert.equal(panel.hidden, true);
 });
+
+test('Skip reopens the original gated workspace once and ignores late replies after departure', async (t) => {
+  const { billing } = await import('../live/browser/auth-billing.mjs');
+  const { api } = await import('../live/browser/transport.mjs');
+  const page = new EventTarget(), button = {}, message = {};
+  const panel = { isConnected: true, hidden: true, querySelector: key => key === '#skip-payment' ? button : message };
+  const form = { elements: { plan: { value: 'monthly' }, consent: {} }, querySelector: () => ({ setAttribute() {} }) };
+  const nodes = { '#preview': panel, '#checkout': form, '#availability': {}, '#terms': {} };
+  globalThis.document = Object.assign(page, { querySelector: key => nodes[key] });
+  globalThis.addEventListener = page.addEventListener.bind(page);
+  const replaced = [];
+  globalThis.location = { pathname: '/studio/', replace: url => replaced.push(url) };
+  t.after(() => { delete globalThis.document; delete globalThis.location; delete globalThis.addEventListener; });
+  let reply;
+  t.mock.method(api, 'get', async url => url === path ? eligible : access);
+  t.mock.method(api, 'post', () => reply.promise);
+  for (const depart of [false, true]) {
+    const controller = new AbortController();
+    const resumes = [];
+    panel.hidden = true;
+    button.disabled = false;
+    reply = Promise.withResolvers();
+    try {
+      await billing({ member: { accountId: 'tester' }, signal: controller.signal,
+        access: { accountId: 'tester', active: [], grants: [], purchases: { status: 'unconfigured' } },
+        onActive: () => resumes.push(location.pathname) });
+      assert.equal(panel.hidden, false);
+      const confirmation = button.onclick();
+      if (depart) controller.abort();
+      reply.resolve(skipped);
+      await confirmation;
+      assert.deepEqual(resumes, depart ? [] : ['/studio/']);
+      assert.deepEqual(replaced, []);
+    } finally {
+      controller.abort();
+    }
+  }
+});

@@ -56,6 +56,7 @@ function readStartupConfiguration() {
   const promos = setting('FORM_PROMOS', () => z.array(promoDefinition).max(100).parse(jsonConfiguration('FORM_PROMOS', [])));
   const socialProviders = setting('FORM_SOCIAL_PROVIDERS', () => socialProviderConfiguration.parse(jsonConfiguration('FORM_SOCIAL_PROVIDERS', {})));
   const webRoot = setting('FORM_WEB_ROOT', () => parseWebRootConfiguration(process.env.FORM_WEB_ROOT));
+  const requireFormPlus = setting('FORM_REQUIRE_SUBSCRIPTION', () => z.boolean().parse(jsonConfiguration('FORM_REQUIRE_SUBSCRIPTION', false)));
   const webCommerce = setting('FORM_WEB_TEST_COMMERCE', () => {
     const testConfig = parsePersistentWebTestCommerceConfig(process.env.FORM_WEB_TEST_COMMERCE);
     return testConfig && describeWebCommerceReadiness(testConfig);
@@ -99,7 +100,7 @@ function readStartupConfiguration() {
   });
   // Either one adds the usage tables and the list of closed accounts that limits need.
   if (usageLimits && !modules && !accountDeletion) setting('FORM_USAGE_LIMITS', () => { throw new Error('Usage limits require account storage'); });
-  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, webRoot, webCommerce,
+  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, webRoot, webCommerce, requireFormPlus,
     grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion };
 }
 
@@ -122,7 +123,7 @@ async function compose(configuration = readStartupConfiguration()) {
   let server: Awaited<ReturnType<typeof createServer>>;
   try {
     server = await createServer({ dbPath, secret, baseURL, ...(release ? { release } : {}), ...(owner ? { runtimeOwner: owner } : {}), ...deletion?.server,
-      starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
+      requireFormPlus: configuration.requireFormPlus, starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
         ...(socialProviders.facebook ? { facebook: socialProviders.facebook } : {}),
@@ -209,6 +210,7 @@ if (args.length === 0) {
       appleSignInConfigured: config.socialProviders.apple !== undefined,
       ...(config.socialProviders.facebook ? { facebookConfigured: true } : {}),
       ...(config.webRoot ? { webRootConfigured: true } : {}),
+      ...(config.webRoot || config.requireFormPlus ? { formPlusRequired: true } : {}),
       ...(config.webCommerce ? { webTestCommerce: config.webCommerce } : {}),
       grokTranscriptionConfigured: config.grok !== undefined,
       phoneConfigured: config.phone !== undefined,

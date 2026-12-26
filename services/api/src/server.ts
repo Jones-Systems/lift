@@ -112,6 +112,7 @@ export type ServerConfig = {
   trustedProxy?: TrustedProxyConfiguration;
   socialProviders?: SocialProviders;
   webRoot?: WebRootConfiguration;
+  requireFormPlus?: boolean;
   credentialMail?: CredentialMailPort;
   promos?: s.PromoDefinition[];
   plusPreviewAccountIds?: readonly string[];
@@ -122,7 +123,7 @@ export type ServerConfig = {
   appleSandboxCheckout?: boolean;
   testCommerce?: TestCommerceConfiguration;
 };
-type Env = { Variables: { accountId: string; authUserId: string; accountContext: AccountContext; activityContext: AccountContext } };
+type Env = { Variables: { accountId: string; authUserId: string; accountContext: AccountContext; activityContext: AccountContext; deletionHistoryOnly?: boolean } };
 type ApiContext = Context<Env>;
 export function createSubjectEligibilityProvider(db: Sqlite, actor: AccountContext): (accountId: string) => AdultEligibility {
   return accountId => subjectEligibility(db, actor, accountId);
@@ -143,6 +144,7 @@ function isPublicLifecyclePath(path:string):boolean {
 function isTrainingFeedbackPath(path: string): boolean {
   return path === '/v1/training-feedback' || path.startsWith('/v1/training-feedback/');
 }
+const workspacePath = /^\/v1\/(?:plans|workouts|workout-sessions|history|stats|training-stats|trends|schedule|exercises|coach|coaching|transcriptions|adaptive|me\/(?:custom-exercises|ui-customization))(?:\/|$)/;
 function isBugReportPath(path: string): boolean {
   return path === '/v1/bug-reports' || path.startsWith('/v1/bug-reports/');
 }
@@ -293,8 +295,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,
       retentionAllowedWithinWrite: config.sourceTraining.retentionAllowedWithinWrite } : undefined;
-    const activeEntitlements = (actor: AccountContext): string[] => [...new Set([...domain.entitlements(actor.accountId).active,
-      ...(commerce ? commerce.entitlements(actor) : purchases.entitlements(actor.accountId)).active])];
+    const requireFormPlus = !!config.webRoot || config.requireFormPlus === true;
+    const entitlements = (actor: AccountContext) => {
+      const promo = domain.entitlements(actor.accountId);
+      const paid = commerce ? commerce.entitlements(actor) : purchases.entitlements(actor.accountId);
+      return { grants: [...promo.grants, ...paid.grants], active: [...new Set([...promo.active, ...paid.active])] };
+    };
+    const activeEntitlements = (actor: AccountContext) => entitlements(actor).active;
     const usageLimits = usageSettings ? bindUsageLimits(db, usageSettings, activeEntitlements) : undefined;
     const lifecycleAccountModules = config.lifecycle && (config.sourceAccountModules ||
       [...usageOwnedTables, ...bugIntakeOwnedTables].some(tableInstalled)) ? createSourceAccountModules(db, bindings, training, usageLimits) : undefined;
@@ -451,6 +458,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       }).immediate());
       c.set('accountContext', Object.freeze({ accountId: c.get('accountId'), authUserId: session.user.id, sessionId: session.session.id, epoch: assertAccountActive(db, c.get('accountId')) }));
       assertActive(db, c.get('accountContext'));
+      if (requireFormPlus && workspacePath.test(c.req.path) && !activeEntitlements(c.get('accountContext')).includes('form_plus')) {
+        // Before confirming deletion, the native app pages through workout IDs and statuses to clear pending sets on the device.
+        const deletionListing = deletionOpen && c.req.method === 'GET' && c.req.path === '/v1/history' && c.req.query('limit') === '50' &&
+          db.prepare("SELECT 1 FROM account_deletion_requests WHERE account_id=? AND phase='awaiting_reauthentication'").get(c.get('accountId'));
+        if (!deletionListing) return c.json({ error: 'subscription_required', entitlement: 'form_plus' }, 402);
+        c.set('deletionHistoryOnly', true);
+      }
       await next();
     });
     app.route('/v1/coaching/standard', createStandardCoachingRoutes<Env>({
@@ -626,7 +640,12 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       assertActive(db, actor);
       return c.body(result.json);
     });
-    app.get('/v1/me/plus-preview', c => c.json(domain.plusPreview(account(c))));
+    app.get('/v1/me/plus-preview', c => {
+      const preview = domain.plusPreview(account(c));
+      // A first plan needs workspace access. Let invited clients offer Skip before setup on gated servers.
+      return c.json(requireFormPlus && preview.eligible && !preview.skipped
+        ? { ...preview, requiresPlus: true } : preview);
+    });
     app.post('/v1/me/plus-preview', async c => {
       const input = await body(c, plusPreviewSkip, 'strict');
       const actor = c.get('accountContext');
@@ -741,7 +760,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.get('/v1/history', c => {
       const limit = z.coerce.number().int().min(1).max(50).parse(c.req.query('limit') ?? '20');
       const before = c.req.query('before'); if (before) z.string().min(1).max(256).parse(before);
-      return c.json(domain.history(account(c), limit, before));
+      const page = domain.history(account(c), limit, before);
+      if (c.get('deletionHistoryOnly'))
+        return c.json({ items: page.items.map(({ id, status }) => ({ id, status })), nextBefore: page.nextBefore });
+      return c.json(page);
     });
     app.get('/v1/stats', c => c.json(domain.stats(account(c))));
     app.route('/v1/stats', createTrainingStatsRoutes<Env>({ db, context: c => { const actor = c.get('accountContext'); assertActive(db, actor); return actor; } }));
@@ -749,10 +771,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.patch('/v1/exercises/:exerciseId/cue-preferences', async c => { const input = await body(c, s.cuePatch);
       return c.json(withActiveWrite(db, c.get('accountContext'), () => domain.patchCues(account(c), id(c, 'exerciseId'), input))); });
     app.get('/v1/entitlements', c => {
-      const promo = domain.entitlements(account(c));
-      const paid = commerce ? commerce.entitlements(c.get('accountContext')) : purchases.entitlements(account(c));
-      return c.json({ accountId: account(c), appAccountToken: account(c), grants: [...promo.grants, ...paid.grants],
-        active: [...new Set([...promo.active, ...paid.active])], purchases: capabilities() });
+      return c.json({ accountId: account(c), appAccountToken: account(c), ...entitlements(c.get('accountContext')), purchases: capabilities() });
     });
     app.post('/v1/promo-redemptions', async c => {
       const input = await body(c, s.promoRedemption);

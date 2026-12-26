@@ -13,6 +13,7 @@ const expected = {
   FORM_PLUS_PREVIEW_ACCOUNT_IDS: 'a JSON list of up to five distinct Form account IDs (lowercase UUIDs)',
   FORM_SOCIAL_PROVIDERS: 'a JSON object with optional google, apple and facebook entries, each with clientId and clientSecret',
   FORM_WEB_ROOT: 'an absolute directory path containing a valid live-manifest.json and its declared files',
+  FORM_REQUIRE_SUBSCRIPTION: 'true or false',
   FORM_WEB_TEST_COMMERCE: 'a persistent-test JSON object with livemode false, test keys, account, prices, redirects and separate authority and backup directories',
   FORM_GROK_STT_ENABLED: 'true to turn it on',
   FORM_GROK_STT_KEY: 'the provider key, because FORM_GROK_STT_ENABLED is true',
