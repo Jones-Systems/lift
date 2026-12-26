@@ -288,11 +288,11 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       const x = 138;
       const k = rep(u, 0.4, 0.5, 0.9);
       const hip: Point = [x + 1, 97.4];
-      const spine = -1 - 4 * k;
+      const spine = -1 - 5 * k;
       const from = shoulder(hip, 0, spine);
       // Up past the face, not through it, then in over the shoulders.
-      const h: Hand = [from[0] + 25 + 3 * Math.sin(Math.PI * Math.min(1, k * 1.4)) - 30 * along(k, [[0.5, 0], [1, 1]]), from[1] + lerp(-3, 63, k), -176];
-      return { hip, pelvis: 0, spine, neck: 1 + 6 * k, feet: stood(x), hands: pair(h), shadow: [x + 6, 78] };
+      const h: Hand = [from[0] + 25 + 3 * Math.sin(Math.PI * Math.min(1, k * 1.4)) - 38 * along(k, [[0.5, 0], [1, 1]]), from[1] + lerp(-3, 61.5, k), -176 - 10 * k];
+      return { hip, pelvis: 0, spine, neck: 1 + 10 * k, feet: stood(x), hands: pair(h), shadow: [x + 6, 78] };
     },
   }),
 
@@ -458,7 +458,7 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       const spine = -7 * k - 1.2 * breath;
       const from = shoulder(hip, 0, spine);
       const bow = 7 * Math.sin(Math.PI * k);
-      return { hip, pelvis: 0, spine, neck: 1 + 7 * k - 5 * breath, feet: stood(x), hands: [reach(from, lerp(4, 195, k), 63.5 - bow), reach(from, lerp(1, 190, k), 63.3 - bow)], shadow: [x + 6, 78] };
+      return { hip, pelvis: 0, spine, neck: 1 + 11 * k - 4 * breath, feet: stood(x), hands: [reach(from, lerp(4, 196, k), 63.5 - bow), reach(from, lerp(1, 190, k), 63.3 - bow)], shadow: [x + 6, 78] };
     },
   }),
 };

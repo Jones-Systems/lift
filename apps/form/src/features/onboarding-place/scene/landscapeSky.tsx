@@ -313,8 +313,8 @@ const r = StyleSheet.create({ window: { overflow: 'hidden' } });
 
 /* ---------------- while a careful question is open ---------------- */
 
-const hushCloud = `${cumulus(226, -98, 210, 46, 6)}`;
-const hushBox: Box = { x: 100, y: -170, w: 250, h: 84 };
+const hushCloud = `${cumulus(226, -74, 210, 46, 6)}`;
+const hushBox: Box = { x: 100, y: -146, w: 250, h: 84 };
 const hushArt = (p: Palette) => <Wash d={hushCloud} top={mix(p.cloudShade, p.hillFar, 0.12)} mid={[0.55, mix(p.cloudShade, p.hillFar, 0.42)]} bottom={mix(p.cloudShade, p.hillFar, 0.4)} fadeBottom={0} />;
 /** A single cloud slides in front of the light and the land goes a shade quieter. */
 export const Passing = memo(function Passing({ on }: { on: boolean }) {
@@ -336,11 +336,12 @@ const RAY_BOX: Box = { x: 140, y: -210, w: 200, h: 250 };
 const RAY = ['M300 -210H336L238 24H150Z', 'M306 -210H331L224 24H164Z', 'M312 -210H326L211 24H178Z'];
 const ray = (p: Palette) => {
   const tone = mix(p.sun, p.glow, 0.45);
-  return <>{RAY.map((d, i) => <Wash key={d} d={d} top={tone} mid={[0.5, tone]} bottom={p.sun} fadeTop={0.4} fadeBottom={0.85} opacity={0.16 + i * 0.07} />)}<Pools at={LIT} tone={p.sun} strong={0.95} /></>;
+  return <>{RAY.map((d, i) => <Wash key={d} d={d} top={tone} mid={[0.5, tone]} bottom={p.sun} fadeTop={0.4} fadeBottom={0.85} opacity={0.16 + i * 0.07} />)}<Pools at={LIT} tone={p.sun} strong={0.7} /></>;
 };
 const LIT = [[194, 22, 46, 10], [194, 22, 26, 5]] as const;
-const dayBox: Box = { x: 180, y: -300, w: 260, h: 260 };
-const opening = (p: Palette) => <Pools at={[[312, -170, 128, 128]]} tone={p.glow} strong={0.75} />;
+const dayBox: Box = { x: 150, y: -360, w: 380, h: 360 };
+const opening = (p: Palette) => <Pools at={OPENING_LIGHT} tone={mix(p.glow, p.sun, 0.35)} strong={0.62} />;
+const OPENING_LIGHT = [[340, -180, 188, 176]] as const;
 /** The light opens and one soft ray comes down on the lake. */
 export const Ray = memo(function Ray({ on }: { on: boolean }) {
   const { t, shown } = usePresence(on, T.hush, T.leave);

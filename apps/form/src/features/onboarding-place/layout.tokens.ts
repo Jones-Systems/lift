@@ -4,7 +4,7 @@ import { layout as L } from './tokens';
 
 export const size = {
   header: 60, tap: 48, back: 46, sun: 16, dot: 5, button: 58, footerPad: 10, feetAbove: 8, minGap: 150, minGapShort: 118, minGapDense: 92, shortBelow: 700, narrowBelow: 350, veil: 34,
-  info: 26, infoTap: 44, glyph: 38, glyphSmall: 32, gear: 62, gearSmall: 46, lantern: 40, lanternRow: 106, dialTick: 11, still: 36, dial: 62,
+  info: 26, infoTap: 44, glyph: 38, glyphSmall: 32, gear: 62, gearSmall: 46, lantern: 40, lanternRow: 106, dialTick: 11, still: 46, dial: 62,
   sheetGrip: 44, figureRow: 172, arc: 9, beam: 54, fade: 16, placeArt: 46,
 } as const;
 
@@ -96,10 +96,10 @@ export const s = StyleSheet.create({
   sheetFoot: { paddingHorizontal: L.gutter, paddingBottom: 12, paddingTop: 4 },
   planRow: { paddingVertical: 6, gap: 4 },
   planTop: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
-  planStill: { width: 60, height: 54, overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' },
-  planStillFloor: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 13 },
+  planStill: { width: 70, height: 62, overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' },
+  planStillFloor: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 15 },
   planFloor: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 46 },
-  planRug: { position: 'absolute', bottom: 5, width: '78%', height: 26, borderRadius: 60, opacity: 0.55 },
+  planRug: { position: 'absolute', bottom: 3, alignSelf: 'center' },
   planOpen: { gap: 12, paddingBottom: 10 },
   planFigure: { alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden', borderTopLeftRadius: 34, borderTopRightRadius: 26, borderBottomRightRadius: 34, borderBottomLeftRadius: 28 },
   sets: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },

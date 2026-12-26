@@ -57,9 +57,9 @@ export const Landscape = memo(function Landscape({ goals, trail, moment, rain, m
       <Lake day={day} wet={wet} few={few} />
       <Ripples wet={wet} on={shown} />
       <FirstDrops on={hush === 'drops'} />
+      <Ray on={hush === 'sun'} />
       <Boat minutes={minutes} dusk={dusk} evening={evening} />
       <Mist day={day} />
-      <Ray on={hush === 'sun'} />
       <Knoll />
       <LessPain on={goals.includes('less-pain')} dusk={dusk} evening={evening} />
       <Independent on={steps} dusk={dusk} evening={evening} />

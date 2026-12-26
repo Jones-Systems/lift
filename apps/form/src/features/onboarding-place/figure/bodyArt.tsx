@@ -25,7 +25,7 @@ export function tonesOf(p: Palette): { near: Tones; far: Tones } {
       legs: cloth(d(legs), p.lake, p.shadow, 0.2, 0.26),
       hair: cloth(d(hair), p.sun, p.metalShade, 0.4, 0.42),
       shoe: cloth(d(shoe), p.sun, p.metalShade, 0.4, 0.35),
-      sole: d(p.marigold), face: mix(p.shadow, p.woodShade, 0.35 * (1 - p.lamp)), cheek: p.coral, smile: mix(p.shadow, p.coral, 0.45),
+      sole: d(p.marigold), face: mix(p.shadow, p.woodShade, 0.35 * (1 - p.lamp)), cheek: p.coral, smile: mix(mix(p.shadow, p.clay, 0.62), p.coral, 0.3),
       edge: mix(d(p.coral), p.shadow, 0.3),
     };
   };

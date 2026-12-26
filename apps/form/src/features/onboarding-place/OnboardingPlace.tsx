@@ -167,7 +167,7 @@ export function OnboardingPlace({ initialStep }: { initialStep?: string }) {
       };
       case 'plan': return {
         title: plan.moves.length ? 'Here’s your first plan.' : 'Let’s wait a little.', lead: plan.reasons[0],
-        controls: <PlanStage plan={plan} a={a} at={Math.min(at, plan.moves.length - 1)} onAt={setAt} onOpen={() => setSheet({ kind: 'plan', slot: plan.moves[Math.min(at, plan.moves.length - 1)]?.slot ?? null })} onReasons={() => setSheet({ kind: 'reasons' })} />,
+        controls: <PlanStage plan={plan} a={a} at={Math.min(at, plan.moves.length - 1)} onAt={setAt} onOpen={() => setSheet({ kind: 'plan', slot: null })} onReasons={() => setSheet({ kind: 'reasons' })} />,
         footer: go(plan.moves.length ? 'Looks good' : 'Carry on'),
       };
       case 'keep': return {

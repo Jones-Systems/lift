@@ -187,7 +187,7 @@ export const MOVES: readonly Move[] = [
   { id: 'wall-push', slot: 'push', name: 'Wall push-up', clip: 'wall-push-up', needs: [], loads: [], works: ['shoulder', 'elbow-wrist'], level: 1,
     cues: ['Hands on the wall at chest height.', 'Bend your elbows and lean in slowly.', 'Press the wall away.'] },
   { id: 'raised-push', slot: 'push', name: 'Raised push-up', clip: 'raised-push-up', needs: ['bench', 'chair'], loads: ['shoulder', 'elbow-wrist'], works: ['neck', 'upper-back', 'lower-back'], level: 2,
-    cues: ['Hands on the edge, body in one long line.', 'Lower your chest towards the edge.', 'Press away and breathe out.'] },
+    cues: ['Set it firmly against a wall, hands on the edge.', 'Body in one long line, chest towards the edge.', 'Press away and breathe out.'] },
   { id: 'push-up', slot: 'push', name: 'Push-up', clip: 'push-up', needs: [], loads: ['shoulder', 'elbow-wrist', 'neck'], works: ['upper-back', 'lower-back'], level: 3,
     cues: ['Hands under your shoulders.', 'Lower with your body in one line.', 'Press the floor away.'] },
   { id: 'press', slot: 'push', name: 'Overhead press', clip: 'press', needs: ['dumbbells', 'kettlebell'], loads: ['shoulder', 'neck', 'upper-back', 'elbow-wrist'], works: ['lower-back'], each: true, level: 2,

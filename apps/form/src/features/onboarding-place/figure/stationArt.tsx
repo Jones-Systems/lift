@@ -63,24 +63,28 @@ const step = (up: number): GearArt => ({
 
 /* ---------------- something to press against ---------------- */
 
-/** Home: the end of an inner wall, with its skirting, a wooden cap and a peg rail. */
+/** Home: the end of an inner wall, plastered above and panelled below like the rest of the room, with a peg rail. */
 const wall: GearArt = {
   box: [-6, -236, 88, 242],
   draw: (p, id) => {
-    const face = mix(p.wall, p.teal, 0.3);
+    const plaster = mix(p.wall, p.wallShade, 0.55);
+    const paint = mix(p.wall, p.teal, 0.34);
     const rail = mix(p.wood, p.wallLight, 0.1);
     const e = edge(p, 1.4);
     return <>
       <Defs><LinearGradient id={id} x1={0} y1={0} x2={1} y2={0}>
-        <Stop offset={0} stopColor={mix(face, p.wallLight, 0.45)} /><Stop offset={0.12} stopColor={face} /><Stop offset={1} stopColor={mix(face, p.shadow, 0.1)} />
+        <Stop offset={0} stopColor={mix(plaster, p.wallLight, 0.75)} /><Stop offset={0.1} stopColor={mix(plaster, p.wallLight, 0.2)} /><Stop offset={1} stopColor={mix(plaster, p.wallShade, 0.4)} />
       </LinearGradient></Defs>
       <Ground p={p} x={37} r={42} />
-      <Path d="M62 0 V-226 L74 -222 V-3 Z" fill={mix(face, p.shadow, 0.24)} {...e} />
+      <Path d="M62 0 V-226 L74 -222 V-3 Z" fill={mix(p.wallShade, p.woodShade, 0.28)} {...e} />
       <Rect x={0} y={-226} width={62} height={226} fill={`url(#${id})`} {...e} />
-      {soft(p) ? <Path d="M12 -24 H50 M12 -92 H50 M12 -24 V-92 M50 -24 V-92" stroke={mix(face, p.shadow, 0.13)} strokeWidth={1.4} fill="none" /> : null}
+      <Path d="M62 -60 L74 -58 V-3 L62 0 Z" fill={mix(paint, p.shadow, 0.24)} />
+      <Rect x={0} y={-60} width={62} height={60} fill={paint} />
+      <Path d="M8 -48 H28 a4 4 0 0 1 4 4 V-24 H4 V-44 a4 4 0 0 1 4 -4 Z M40 -48 H56 V-24 H36 V-44 a4 4 0 0 1 4 -4 Z" stroke={mix(paint, p.inkSoft, 0.16)} strokeWidth={1.3} fill="none" />
+      <Path d="M-1.6 -58 V-61.6 H63 L75 -59.6 V-56.4 L63 -58 Z" fill={cream(p)} {...e} />
       <Path d="M-3 -224 V-229 Q-3 -232 0 -232 H63 L77 -228 V-222 H63 V-224 Z" fill={rail} {...e} />
-      <Path d="M-2 0 V-14 Q-2 -16 0 -16 H63 L75 -13.6 V-2.6 L63 0 Z" fill={cream(p)} {...e} />
-      <Path d="M-2 -13 H63" stroke={mix(p.wallShade, p.shadow, 0.1)} strokeWidth={1.1} />
+      <Path d="M-2 0 V-12 Q-2 -14 0 -14 H63 L75 -11.8 V-2.6 L63 0 Z" fill={cream(p)} {...e} />
+      <Path d="M-2 -11 H63" stroke={mix(p.wallShade, p.shadow, 0.1)} strokeWidth={1.1} />
       {/* a peg rail with a canvas bag on it */}
       <Rect x={13} y={-180} width={40} height={6} rx={3} fill={rail} {...e} />
       <Path d="M31 -146 C32 -160 35 -170 38 -174 C41 -170 44 -160 45 -146" stroke={mix(p.coral, p.woodShade, 0.25)} strokeWidth={2} fill="none" />
@@ -175,26 +179,34 @@ const rack = (tied: boolean): GearArt => ({
   },
 });
 
-/** One plate of the cable machine's stack; the top two are the ones being lifted. */
-const plateY = (i: number) => -14 - i * 7.4;
+/** The room's cable tower, with its pulley set at chest height on the near post. */
+const TOWER_AT = 24 * ROOM_SCALE;
+const plate = (p: Palette, i: number) => <Rect key={i} x={-17} y={-72 + i * 9.5} width={30} height={8.4} rx={2} fill={i < 2 ? p.marigold : mix(p.metalShade, p.metal, i % 2 ? 0.35 : 0.1)} {...edge(p, 1)} />;
 const column: GearArt = {
-  box: [-13, -200, 42, 205],
-  draw: (p) => <>
-    <Ground p={p} x={8} r={20} />
-    <Rect x={-9} y={-6} width={34} height={6} rx={3} fill={iron(p)} {...edge(p, 1.3)} />
-    <Rect x={-1} y={-190} width={4.6} height={186} fill={iron(p)} /><Rect x={16} y={-190} width={4.6} height={186} fill={iron(p)} />
-    <Rect x={9.2} y={-188} width={2} height={184} fill={p.metal} />
-    {[0, 1, 2, 3, 4].map((i) => <Rect key={i} x={3.4} y={plateY(i)} width={13} height={6.4} rx={1.6} fill={mix(p.metalShade, p.metal, i % 2 ? 0.35 : 0.1)} />)}
-    <Path fill={p.coral} {...edge(p, 1.3)} d="M-7 -187 L-7 -191 Q-7 -197 -1 -197 L21 -197 Q26 -197 26 -191 L26 -187 Z" />
-    <Circle cx={0} cy={-128} r={6} fill={p.metal} {...edge(p, 1.2)} /><Circle cx={0} cy={-128} r={2.2} fill={p.metalShade} />
-  </>,
+  box: [-16, -216, 76, 222],
+  draw: (p) => {
+    const frame = iron(p);
+    return <>
+      <Ground p={p} x={TOWER_AT} r={36} />
+      <G transform={`translate(${TOWER_AT} 0) scale(${ROOM_SCALE})`}>
+        <Path d="M-34 -3 H34" stroke={frame} strokeWidth={8} strokeLinecap="round" />
+        <Path d="M-24 -6 V-226 M20 -6 V-226" stroke={frame} strokeWidth={7} />
+        <Path d="M-26 -220 V-8" stroke={mix(frame, p.wallLight, 0.3)} strokeWidth={1.8} />
+        <Path d="M-12 -218 V-8 M8 -218 V-8" stroke={p.metal} strokeWidth={2.2} />
+        <Path d="M-2 -222 V-74" stroke={p.shadow} strokeWidth={1.6} />
+        {[2, 3, 4, 5, 6].map((i) => plate(p, i))}
+        <Path d="M-32 -220 V-228 a6 6 0 0 1 6 -6 H24 a8 8 0 0 1 8 8 v6 Z" fill={p.coral} {...edge(p, 1.6)} />
+        <Circle cx={-2} cy={-220} r={6} fill={p.metal} {...edge(p, 1.2)} /><Circle cx={-2} cy={-220} r={2} fill={p.metalShade} />
+      </G>
+      <Rect x={-7} y={-139} width={14} height={22} rx={3} fill={p.coral} {...edge(p, 1.2)} />
+      <Circle cx={0} cy={-128} r={6} fill={p.metal} {...edge(p, 1.2)} /><Circle cx={0} cy={-128} r={2.2} fill={p.metalShade} />
+    </>;
+  },
 };
 /** The part of the stack that rises with the pull. */
 export const STACK: GearArt = {
-  box: [1, -64, 18, 22],
-  draw: (p) => <>
-    {[5, 6].map((i) => <Rect key={i} x={3.4} y={plateY(i)} width={13} height={6.4} rx={1.6} fill={p.marigold} {...edge(p, 1)} />)}
-  </>,
+  box: [4, -68, 32, 21],
+  draw: (p) => <G transform={`translate(${TOWER_AT} 0) scale(${ROOM_SCALE})`}>{plate(p, 0)}{plate(p, 1)}</G>,
 };
 
 /* ---------------- somewhere low to sit, 38 high ---------------- */

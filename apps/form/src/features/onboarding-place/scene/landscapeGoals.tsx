@@ -21,7 +21,7 @@ type Evening = { dusk: SharedValue<number>; evening: boolean };
 const WAY: Pt[] = [[-34, -45], [-14, -33], [14, -23], [40, -14], [46, -3], [27, 7], [18, 18], [46, 28.4], [88, 32], [116, 31], [134, 28.6]];
 const WAY_SHAPE = ribbon(WAY, 3.8, 10.5, 0.6);
 const WAY_EDGE = ribbon(WAY.map(([x, y]) => [x + 0.4, y + 1] as const), 5, 12, 0.64);
-const way = (p: Palette) => <><Path d={WAY_EDGE} fill={mix(p.hillNear, p.tree, 0.4)} opacity={0.55} /><Path d={WAY_SHAPE} fill={mix(p.path, p.sun, 0.25)} /></>;
+const way = (p: Palette) => <><Path d={WAY_EDGE} fill={mix(mix(p.hillNear, p.meadow, 0.3), p.tree, 0.3)} /><Path d={WAY_SHAPE} fill={mix(p.path, p.sun, 0.25)} /></>;
 /** Uncovered in two sweeps: down the hill, then along the shore to the jetty. */
 const downBox: Box = { x: -44, y: -52, w: 106, h: 76.4 };
 const alongBox: Box = { x: 10, y: 24, w: 134, h: 15 };
@@ -119,7 +119,7 @@ export const Stronger = memo(function Stronger({ on, dusk, evening }: { on: bool
 /* ---------------- keep up with family: a kite over the lake ---------------- */
 
 const HAND = [199.6, 27.6] as const;
-const KITE = [124, -122] as const;
+const KITE = [124, -113] as const;
 const [kx, ky] = KITE;
 const stringBox: Box = { x: kx, y: ky, w: HAND[0] - kx, h: HAND[1] - ky };
 const string = (p: Palette) => <Path d={`M${HAND[0]} ${HAND[1]}Q182 -58 ${kx} ${ky}`} stroke={mix(p.cloud, p.wood, p.lamp > 0.5 ? 0.2 : 0.35)} strokeWidth={0.8} fill="none" opacity={0.85} />;

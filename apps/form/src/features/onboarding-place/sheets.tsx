@@ -1,6 +1,7 @@
 // Detail on demand: short explanations, the whole plan, and the door to the first workout.
 import { useState } from 'react';
 import { Linking, Pressable, useWindowDimensions, View } from 'react-native';
+import Svg, { Ellipse } from 'react-native-svg';
 import { Icon } from '../shared/icons';
 import { PlaceFigure } from './figure/PlaceFigure';
 import { pebbles, s, size } from './layout.tokens';
@@ -74,7 +75,7 @@ function PlanRow({ move, n, a, open, onOpen, onSwap }: { move: PlannedMove; n: n
         <View style={s.planOpen}>
           <View style={[s.planFigure, { backgroundColor: stageOf(p, a.place).wall, height: tall * (UPRIGHT.has(move.clip) ? 1.34 : 1.08) }]}>
             <View style={[s.planFloor, { backgroundColor: stageOf(p, a.place).floor }]} />
-            <View style={[s.planRug, { backgroundColor: stageOf(p, a.place).rug }]} />
+            <Svg style={s.planRug} width="84%" height={34} viewBox="0 0 100 20" preserveAspectRatio="none"><Ellipse cx={50} cy={10} rx={50} ry={10} fill={stageOf(p, a.place).rug} opacity={0.55} /></Svg>
             <PlaceFigure clip={move.clip} prop={move.prop} support={move.support} place={a.place} size={tall} playing label={`${move.name}, shown from the side`} />
           </View>
           <Bullets items={move.cues} />
@@ -107,7 +108,7 @@ export function DoorSheet({ plan, a, onStart, onClose }: { plan: FirstWorkout; a
     <RisingFloor title="Start your first workout?" onClose={onClose} testID="place-door"
       footer={<><PrimaryButton testID="place-door-start" label="Yes, start with the warm-up" onPress={onStart} /><QuietButton testID="place-door-not-yet" label="Not yet" onPress={onClose} /></>}>
       <Words role="heading">{`${plan.name}, about ${plan.minutes} minutes`}</Words>
-      <Bullets items={[`Warm-up, ${plan.warmupMinutes} minutes`, ...plan.moves.map((m) => `${m.name}: ${doseText(m, a.unit)}`)]} />
+      <Bullets items={[`Warm-up, ${plan.warmupMinutes} minutes`, ...plan.moves.map((m) => `${m.name}: ${m.sets.length} sets of ${repsText(m.sets[m.sets.length - 1], m.unit).replace(' reps', '')}`)]} />
       <Words role="small" ink="groundSoft">Go at your own pace. You can stop at any point, and what you’ve done still counts.</Words>
     </RisingFloor>
   );

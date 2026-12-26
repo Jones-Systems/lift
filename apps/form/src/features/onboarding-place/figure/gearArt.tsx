@@ -13,14 +13,15 @@ const dumbbell = (away: boolean): GearArt => ({
   box: [-17, -8, 34, 16],
   draw: (p) => {
     const d = dim(p, away);
-    const head = d(p.marigold);
+    // One of each colour, like the pair on the floor.
+    const head = away ? d(p.teal) : p.marigold;
     const low = mix(head, p.woodShade, 0.4);
     return <>
       <Rect x={-8} y={-1.7} width={16} height={3.4} rx={1.7} fill={d(p.metalShade)} {...edge(p, 1.1)} />
       {[-1, 1].map((side) => <G key={side}>
         <Rect x={side < 0 ? -14.2 : 10} y={-4.4} width={4.2} height={8.8} rx={2.2} fill={low} {...edge(p, 1.1)} />
         <Rect x={side < 0 ? -11.8 : 6.6} y={-6.6} width={5.2} height={13.2} rx={2.6} fill={head} {...edge(p, 1.1)} />
-        <Rect x={side < 0 ? -10.6 : 7.8} y={-5} width={1.7} height={6} rx={0.85} fill={d(p.sun)} opacity={0.6} />
+        <Rect x={side < 0 ? -10.6 : 7.8} y={-5} width={1.7} height={6} rx={0.85} fill={mix(head, p.sun, 0.55)} />
       </G>)}
     </>;
   },

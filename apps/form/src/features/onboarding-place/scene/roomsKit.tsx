@@ -1,5 +1,5 @@
 // What every built thing shares: one floor-anchored world, pieces that each arrive in their own way, and slow air.
-import { createContext, memo, useContext, useEffect, useId, type ReactNode } from 'react';
+import { createContext, memo, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg from 'react-native-svg';
@@ -36,13 +36,12 @@ export type Way = Readonly<{
 
 export function eased(kind: 'out' | 'back' | 'drop', t: number): number {
   'worklet';
-  if (kind === 'back') { const u = t - 1; return 1 + 2.5 * u * u * u + 1.5 * u * u; }
+  // Goes a hair past its place and comes to rest.
+  if (kind === 'back') { const u = t - 1; return 1 + 1.7 * u * u * u + 0.7 * u * u; }
   if (kind === 'drop') {
-    // Falls, touches down, hops twice and rests.
-    if (t < 0.55) return (t / 0.55) ** 2;
-    if (t < 0.82) { const u = (t - 0.685) / 0.135; return 1 - 0.07 * (1 - u * u); }
-    const u = (t - 0.91) / 0.09;
-    return 1 - 0.018 * (1 - u * u);
+    // Lowered with real weight: quick at first, slower near the end, and one small give as it takes the load.
+    if (t < 0.78) { const u = t / 0.78; return u * u * (3 - 2 * u); }
+    return 1 - 0.006 * Math.sin(((t - 0.78) / 0.22) * Math.PI);
   }
   return 1 - (1 - t) ** 3;
 }
@@ -53,8 +52,8 @@ export function spanOf(v: number, from: number, to: number): number {
 }
 
 /** The building progress of the room a piece belongs to, and the air that moves through it. */
-export const BuildContext = createContext<{ build: SharedValue<number>; air: SharedValue<number> } | null>(null);
-function useBuild() {
+export const BuildContext = createContext<{ build: SharedValue<number>; air: SharedValue<number>; puff: SharedValue<number> } | null>(null);
+export function useBuild() {
   const value = useContext(BuildContext);
   if (!value) throw new Error('Pieces belong to a room');
   return value;
@@ -80,7 +79,33 @@ export function gust(air: number, phase: number, waves = 4): number {
   return Math.sin(a * waves + phase * 6.283) * strength * Math.min(1, Math.min(air, 1 - air) * 20);
 }
 
-export type Sway = Readonly<{ turn?: number; skew?: number; sx?: number; sy?: number; phase?: number; waves?: number }>;
+/** One gust, 0..1 while it passes and 1 when it is over. It starts again each time `breeze` goes up. */
+export function useGust(breeze: number, calm: boolean): SharedValue<number> {
+  const puff = useSharedValue(1);
+  const last = useRef(breeze);
+  useEffect(() => {
+    const more = breeze > last.current;
+    last.current = breeze;
+    if (calm) { cancelAnimation(puff); puff.value = 1; return; }
+    if (!more) return;
+    puff.value = 0;
+    puff.value = withTiming(1, { duration: 2600, easing: Easing.linear, reduceMotion: ReduceMotion.Never });
+  }, [breeze, calm, puff]);
+  return puff;
+}
+
+/** Push of the gust on something `phase` (0..1) of the way across: it swells, lets go, and swings back to rest. */
+export function blow(puff: number, phase = 0): number {
+  'worklet';
+  const u = (puff - 0.14 * phase) / 0.86;
+  if (u <= 0 || u >= 1) return 0;
+  if (u < 0.2) { const v = u / 0.2; return v * v * (3 - 2 * v); }
+  const v = u - 0.2;
+  return Math.exp(-4.4 * v) * Math.cos(v * 9.6) * (1 - v / 0.8);
+}
+
+/** `gust` is how much more a passing gust moves this piece than the quiet air does. */
+export type Sway = Readonly<{ turn?: number; skew?: number; sx?: number; sy?: number; phase?: number; waves?: number; gust?: number }>;
 
 /** One drawn piece of the place. */
 export const Piece = memo(function Piece({ box, way, sway, children }: {
@@ -89,7 +114,7 @@ export const Piece = memo(function Piece({ box, way, sway, children }: {
   children: (p: Palette, id: string) => ReactNode;
 }) {
   const { unit } = useStage();
-  const { build, air } = useBuild();
+  const { build, air, puff } = useBuild();
   const style = useAnimatedStyle(() => {
     let x = 0; let y = 0; let turn = 0; let sx = 1; let sy = 1; let skew = 0; let opacity = 1;
     if (way) {
@@ -100,7 +125,7 @@ export const Piece = memo(function Piece({ box, way, sway, children }: {
       opacity = way.fade ? Math.min(1, t * 3) : t > 0 ? 1 : 0;
     }
     if (sway) {
-      const g = gust(air.value, sway.phase ?? 0, sway.waves ?? 4);
+      const g = gust(air.value, sway.phase ?? 0, sway.waves ?? 4) + (sway.gust ?? 3) * blow(puff.value, sway.phase ?? 0);
       turn += (sway.turn ?? 0) * g; skew += (sway.skew ?? 0) * g; sx += (sway.sx ?? 0) * g; sy += (sway.sy ?? 0) * g;
     }
     return { opacity, transform: [{ translateX: x * unit }, { translateY: y * unit }, { rotate: `${turn}deg` }, { skewX: `${skew}deg` }, { scaleX: Math.max(0.001, sx) }, { scaleY: Math.max(0.001, sy) }] };

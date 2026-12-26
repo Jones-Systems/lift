@@ -15,6 +15,7 @@ import { useBody } from './motion';
 import { Blink, Coming, Edge, Glow, Held, Limb, Line, Shadow, Station, useLinger } from './pieces';
 import { BOARD, ROW } from './solve';
 import { STACK, stationArt } from './stationArt';
+import { Still } from './Still';
 
 export { FIGURE_CANVAS, placeFigure } from './figureTokens';
 export { stillPoseOf } from './clips';
@@ -25,7 +26,7 @@ export type PlaceFigureProps = {
   place?: Place | null;
   /** Height in points of a standing adult; the canvas is larger. */
   size: number;
-  /** false holds the clearest still pose. Reduce Motion always does. */
+  /** false holds the clearest still pose, as one light picture. Reduce Motion always holds it too. */
   playing?: boolean;
   /** Warm glow on these areas (used while choosing what to go easy on). */
   glow?: readonly InjuryArea[];
@@ -46,10 +47,10 @@ export const PlaceFigure = memo(function PlaceFigure({ clip, prop = 'none', supp
   const movement = useMemo(() => movementOf(clip, prop, support, place), [clip, prop, support, place]);
   const frame = useBody(movement, playing && !calm, calm);
   const unit = size / BOARD.stand;
-  const draw = (p: Palette) => <Person frame={frame} movement={movement} prop={prop} palette={p} unit={unit} calm={calm} />;
+  const draw = (p: Palette) => (playing ? <Person frame={frame} movement={movement} prop={prop} palette={p} unit={unit} calm={calm} /> : <Still movement={movement} prop={prop} palette={p} size={size} />);
   // The glow stays outside the cross-fade, so it holds steady while the hour changes.
   const now = stage?.light.to ?? paletteAt(10.6);
-  const warmth = (layer: 'behind' | 'body') => <Glow frame={frame} areas={glow} layer={layer} palette={now} unit={unit} calm={calm} />;
+  const warmth = (layer: 'behind' | 'body') => <Glow frame={frame} areas={glow} layer={layer} palette={now} unit={unit} calm={calm || !playing} />;
   return (
     <View pointerEvents="none" style={{ width: FIGURE_CANVAS.width * size, height: FIGURE_CANVAS.height * size }}
       accessible={!!label} accessibilityRole={label ? 'image' : undefined} accessibilityLabel={label}
