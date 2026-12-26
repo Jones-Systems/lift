@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { useApp, useTheme } from '../app';
 import { moves } from '../data/sample';
+import { Figure } from '../parts/Figure';
 import { Icon } from '../parts/Icon';
 import { Settle } from '../parts/motion';
 import { shadow } from '../parts/paint';
 import { Page, Round, T, Tap } from '../parts/ui';
+import { base } from '../theme.tokens';
 import { coach as s } from './coach.tokens';
 
 const answers: Record<string, string> = {
@@ -17,7 +19,7 @@ const answers: Record<string, string> = {
 const other = 'Thank you for telling me. This is a sample conversation, so I can only answer the suggested questions here. In the app, your question goes to the coach with your plan and today’s page beside it.';
 
 export function Coach() {
-  const { state: { live } } = useApp();
+  const { state: { live, settings } } = useApp();
   const { c, type, roles, scale, composed, shape, shadow: lift } = useTheme();
   const [talk, say] = useState<{ q: string; a: string }[]>([]);
   const [text, write] = useState('');
@@ -42,10 +44,18 @@ export function Coach() {
         <Settle style={s.theirs}><T role={composed ? 'lead' : 'body'}>{t.a}</T></Settle>
       </View>)}
     </View>}
-    <View style={s.openers}>
-      {openers.map(o => <Tap key={o.q} onPress={() => ask(o.q, o.a)} label={o.q} style={[s.opener, shape.small, { backgroundColor: c.raised }, shadow(lift.raised)]}>
-        <T style={{ flexShrink: 1, flexGrow: 1 }}>{o.q}</T><Icon name="next" color={c.accentInk} size={20} />
+    {live && move && <View style={[s.now, shape.panel, { backgroundColor: composed ? c.rest : c.deep }]}>
+      <View style={base.grow}><T role="note" tone="onDeepSoft">Where you are</T><T role="subheading" tone="onDeep">{move.name}, set {live.at.set + 1}</T></View>
+      {settings.figure.shown && <Figure move={move.id} size={96} still edge={composed ? c.rest : c.deep} />}
+    </View>}
+    {composed ? <View style={s.lines}>
+      {openers.map((o, i) => <Tap key={o.q} onPress={() => ask(o.q, o.a)} label={o.q} style={s.line}>
+        <Icon name="leaf" color={i % 2 ? c.chart2 : c.chart3} size={26} /><T role="subheading" style={base.grow}>{o.q}</T>
       </Tap>)}
-    </View>
+    </View> : <View style={s.openers}>
+      {openers.map(o => <Tap key={o.q} onPress={() => ask(o.q, o.a)} label={o.q} style={[s.opener, shape.small, { backgroundColor: c.raised }, shadow(lift.raised)]}>
+        <T style={base.grow}>{o.q}</T><Icon name="next" color={c.accentInk} size={20} />
+      </Tap>)}
+    </View>}
   </Page>;
 }

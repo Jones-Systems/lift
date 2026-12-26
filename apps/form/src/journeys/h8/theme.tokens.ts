@@ -27,7 +27,7 @@ export const palettes: Record<Look, Palette> = {
     page: '#F3E5D0', raised: '#FBF2E3', sunk: '#E8D3B6', edge: '#CCAE86',
     ink: '#2B1D13', soft: '#5D4634',
     action: '#4C3122', actionPressed: '#372216', onAction: '#FCF3E2',
-    accent: '#B8862F', accentInk: '#704B0E', accentWash: '#EBD39C',
+    accent: '#B8862F', accentInk: '#65420A', accentWash: '#EBD39C',
     deep: '#4A3022', deepHi: '#6A4833', deepLo: '#2F1D13', onDeep: '#FBF1E0', onDeepSoft: '#E3CFAE', onDeepAccent: '#E2B75F',
     rest: '#454A2F', restHi: '#676C46', restLo: '#2C301D',
     chart: '#4A3022', chart2: '#9A6B1F', chart3: '#636841', chartFaint: '#D3BB92',
@@ -112,6 +112,7 @@ export const part = {
   grip: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, marginBottom: 8 },
   switchTrack: { width: 58, height: 34, borderRadius: 17, padding: 3 }, switchKnob: { width: 28, height: 28, borderRadius: 14 },
   spine: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 26, zIndex: 2 },
+  veil: { position: 'absolute', left: 0, right: 0, top: 0, height: 22, zIndex: 2 },
   off: { opacity: 0.45 },
   phone: { maxWidth: 440, maxHeight: 956 },
 } as const;

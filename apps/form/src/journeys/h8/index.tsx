@@ -4,7 +4,7 @@ import { useFonts } from 'expo-font';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../../features/shared/motionProvider';
-import { AppContext, useApp, useTheme, type App, type Turn } from './app';
+import { AppContext, useApp, useTheme, useTight, type App, type Turn } from './app';
 import { reduce } from './data/state';
 import { Icon, type IconName } from './parts/Icon';
 import { gradient, shadow } from './parts/paint';
@@ -90,7 +90,7 @@ const tabs: { id: TabId; label: string; icon: IconName }[] = [
 function Tabs({ on }: { on: TabId }) {
   const { go, state: { live } } = useApp();
   const { c, composed } = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useSafeAreaInsets(), tight = useTight();
   return <View role="tablist" aria-label="Main" style={[part.tabs, { paddingBottom: insets.bottom + 7, backgroundColor: composed ? c.sunk : c.raised },
     composed ? gradient(`linear-gradient(180deg, ${c.sunk} 0%, #DDC8A3 100%)`) : null, shadow(composed ? '0 -1px 0 #FFF9EC66 inset, 0 -8px 22px #5A3A1A1A' : '0 -8px 26px #193D3814')]}>
     {tabs.map(tab => <View key={tab.id} style={base.fill}>
@@ -98,7 +98,7 @@ function Tabs({ on }: { on: TabId }) {
         onPress={() => go(tab.id === 'today' && live ? 'today-active' : tab.id, undefined, 'slip')} style={part.tab}>
         {on === tab.id && <View style={[part.tabMark, { backgroundColor: composed ? c.accent : c.action }]} />}
         <Icon name={tab.icon} color={on === tab.id ? c.action : c.soft} size={25} weight={on === tab.id ? 2.1 : 1.7} />
-        <T role="note" color={on === tab.id ? c.action : c.soft} numberOfLines={1}>{tab.label}</T>
+        <T role="note" cap={tight ? 0.98 : 1.08} color={on === tab.id ? c.action : c.soft} numberOfLines={1}>{tab.label}</T>
       </Tap>
     </View>)}
   </View>;

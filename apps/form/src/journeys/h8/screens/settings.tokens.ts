@@ -8,7 +8,7 @@ export const settings = {
   options: { flexDirection: 'row', gap: 6, padding: 5 },
   option: { minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 8 },
   example: { paddingVertical: 14, paddingHorizontal: 18, gap: 2 },
-  figure: { flexDirection: 'row', alignItems: 'center', gap: 8 }, plate: { width: 150, height: 158, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  figure: { flexDirection: 'row', alignItems: 'center', gap: 8 }, figureTight: { flexDirection: 'column', alignItems: 'stretch' }, plate: { width: 150, height: 158, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14, minHeight: 56 },
   stack: { gap: 8 }, blockGap: { gap: 14 }, mini: { width: 66, gap: 4, padding: 8 }, miniBar: { height: 8, borderRadius: 3 }, miniDeep: { height: 22, borderRadius: 4 },
 } as const;

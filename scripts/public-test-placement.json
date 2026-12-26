@@ -332,6 +332,7 @@
         "apps/form/tests/renderer/journey-account-flow.test.tsx",
         "apps/form/tests/renderer/journey-account-support.test.tsx",
         "apps/form/tests/renderer/journey-coach.test.tsx",
+        "apps/form/tests/renderer/journey-h8.test.tsx",
         "apps/form/tests/renderer/journey-intake.test.tsx",
         "apps/form/tests/renderer/journey-live.test.tsx",
         "apps/form/tests/renderer/journey-mesh.test.tsx",

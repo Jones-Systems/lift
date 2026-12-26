@@ -3,7 +3,7 @@ import { Image, Pressable, ScrollView, Text, View, type AccessibilityRole, type 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { haptic } from '../../../features/shared/motion';
-import { useApp, useTheme } from '../app';
+import { useApp, useTheme, useTight } from '../app';
 import type { Role } from '../lettering.tokens';
 import { screens } from '../routes';
 import { base, part, type Palette } from '../theme.tokens';
@@ -11,10 +11,12 @@ import { Icon, type IconName } from './Icon';
 import { gradient, shadow } from './paint';
 
 /** All text goes through here, so lettering and text size change in one place. */
-export function T({ role = 'body', tone = 'ink', color, center, tabular, style, children, ...rest }: Omit<TextProps, 'role'> & {
+export function T({ role = 'body', tone = 'ink', color, center, tabular, cap, style, children, ...rest }: Omit<TextProps, 'role'> & {
+  /** Largest growth allowed, for fixed parts like the tab bar where words must stay whole. */ cap?: number;
   role?: Role; tone?: keyof Palette; color?: string; center?: boolean; tabular?: boolean; children?: ReactNode;
 }) {
-  const { c, type, roles, scale } = useTheme();
+  const { c, type, roles, scale: chosen } = useTheme();
+  const scale = cap ? Math.min(cap, chosen) : chosen;
   const spec = roles[role], serif = spec.face.startsWith('display');
   // Large lettering grows a little less than reading text, so headings still fit.
   const size = spec.size * (spec.size > 30 ? 1 + (scale - 1) * 0.5 : scale);
@@ -69,17 +71,17 @@ export function Flip({ onDeep }: { onDeep?: boolean }) {
   return <Tap label={'See this page in ' + other} onPress={() => flip()} testID="flip"
     style={[part.flip, { backgroundColor: onDeep ? '#FFFFFF1F' : c.sunk }]}>
     <Icon name="turn" color={onDeep ? c.onDeep : c.ink} size={22} />
-    <T role="note" color={onDeep ? c.onDeep : c.ink} numberOfLines={1}>{other}</T>
+    <T role="note" cap={1.12} color={onDeep ? c.onDeep : c.ink} numberOfLines={1}>{other}</T>
   </Tap>;
 }
 
 export function Header({ title, back, onDeep, right }: { title?: string; back?: boolean | (() => void); onDeep?: boolean; right?: ReactNode }) {
   const app = useApp();
   const { c, space, composed, type } = useTheme();
-  const color = onDeep ? c.onDeep : c.ink;
+  const color = onDeep ? c.onDeep : c.ink, tight = useTight();
   return <View style={[part.header, { paddingHorizontal: space.gutter - (back ? 12 : 0), paddingRight: space.gutter - 10 }]}>
     {back && <Round icon="back" label="Back" color={color} onPress={typeof back === 'function' ? back : app.back} testID="back" />}
-    <View style={base.grow}>{title
+    <View style={base.grow}>{title && !tight
       ? <T role="label" color={color} numberOfLines={1}>{title}</T>
       : !back && <T color={color} accessibilityLabel="Form" style={[part.brand, { fontFamily: composed ? type.displayItalic : type.display }]}>{composed ? 'Form' : 'form'}</T>}</View>
     {right}
@@ -108,17 +110,21 @@ export function Page({ title, back, right, header = true, tone = 'page', footer,
   /** Leaves no extra room: the tab bar sits below the page already. */ tabs?: boolean; children: ReactNode; style?: StyleProp<ViewStyle>;
 }) {
   const { route, scroll: places, current } = useApp();
-  const { space } = useTheme();
+  const { space, c } = useTheme();
+  const ground = tone === 'deep' ? c.deep : tone === 'rest' ? c.rest : c.page;
   const insets = useSafeAreaInsets();
   const place = useRef({ x: 0, y: places.get(route.key) ?? 0 }).current;
+  const slid = useSharedValue(place.y > 6 ? 1 : 0);
+  const veil = useAnimatedStyle(() => ({ opacity: slid.value }));
   const body = <View style={[{ paddingHorizontal: space.gutter, paddingBottom: space.section }, !scroll && base.fill, style]}>{children}</View>;
   return <View style={base.fill} testID={'page-' + route.screen} role="main" aria-label={screens[route.screen]}>
     <Paper tone={tone} />
     <View style={[base.fill, { paddingTop: insets.top }]}>
       {header && <Header title={title} back={back} right={right} onDeep={tone !== 'page'} />}
-      {scroll ? <ScrollView style={base.fill} contentOffset={place} scrollEventThrottle={32} showsVerticalScrollIndicator={false}
+      {scroll ? <View style={base.fill}><ScrollView style={base.fill} contentOffset={place} scrollEventThrottle={32} showsVerticalScrollIndicator={false}
         ref={node => { if (node && place.y) node.scrollTo?.({ y: place.y, animated: false }); }}
-        onScroll={e => { if (current) places.set(route.key, e.nativeEvent.contentOffset.y); }} keyboardShouldPersistTaps="handled">{body}</ScrollView> : body}
+        onScroll={e => { const { y } = e.nativeEvent.contentOffset; if (current) places.set(route.key, y); slid.value = Math.min(1, Math.max(0, y / 24)); }} keyboardShouldPersistTaps="handled">{body}</ScrollView>
+        <Reanimated.View aria-hidden style={[part.veil, { pointerEvents: 'none' }, gradient(`linear-gradient(180deg, ${ground} 0%, ${ground}00 100%)`), veil]} /></View> : body}
       {footer && <View style={[part.footer, { paddingHorizontal: space.gutter, paddingBottom: (tabs ? 0 : insets.bottom) + 14 }]}>{footer}</View>}
     </View>
   </View>;

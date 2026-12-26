@@ -3,14 +3,14 @@ import { AccessibilityInfo, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { haptic } from '../../../features/shared/motion';
-import { useApp, useTheme } from '../app';
+import { useApp, useTheme, useTight } from '../app';
 import type { Section, SectionId } from '../data/state';
 import { initialSettings } from '../data/state';
 import { Icon } from '../parts/Icon';
 import { gradient, shadow } from '../parts/paint';
 import { Button, Page, T, Tap } from '../parts/ui';
 import { base } from '../theme.tokens';
-import { arrange as s, row } from './arrange.tokens';
+import { arrange as s, row as shortRow, tallRow } from './arrange.tokens';
 import { sections } from './Today';
 
 /** A tiny picture of each section, so the list looks like the page it makes. */
@@ -27,6 +27,7 @@ function Thumb({ id }: { id: SectionId }) {
 export function Arrange() {
   const { state: { settings }, send, back, calm } = useApp();
   const { composed } = useTheme();
+  const tight = useTight(), row = tight ? tallRow : shortRow;
   const shown = settings.arrangement.filter(x => x.shown), away = settings.arrangement.filter(x => !x.shown);
   const [held, hold] = useState<SectionId | null>(null);
   const place = useSharedValue<Record<string, number>>({});
@@ -46,7 +47,7 @@ export function Arrange() {
     <T role="title" accessibilityRole="header">Your page, your order</T>
     <T tone="soft" style={s.intro}>Lift a section by its handle, or use the arrows. Today is set this way in every version.</T>
     <View style={[s.list, { height: shown.length * row }]}>
-      {shown.map((x, i) => <Strip key={x.id} id={x.id} at={i} count={shown.length} place={place} held={held === x.id} calm={calm}
+      {shown.map((x, i) => <Strip key={x.id} id={x.id} at={i} count={shown.length} place={place} row={row} tight={tight} held={held === x.id} calm={calm}
         onHold={hold} onDrop={order => { hold(null); settle(order); }} step={step}
         hide={() => save([...shown.filter(y => y.id !== x.id), { id: x.id, shown: false }, ...away])} />)}
     </View>
@@ -64,15 +65,15 @@ function PutAway({ id, show }: { id: SectionId; show: () => void }) {
   </Tap>;
 }
 
-function Strip({ id, at, count, place, held, calm, onHold, onDrop, step, hide }: {
-  id: SectionId; at: number; count: number; place: SharedValue<Record<string, number>>; held: boolean; calm: boolean;
+function Strip({ id, at, count, place, row, tight, held, calm, onHold, onDrop, step, hide }: {
+  id: SectionId; at: number; count: number; row: number; tight: boolean; place: SharedValue<Record<string, number>>; held: boolean; calm: boolean;
   onHold: (id: SectionId) => void; onDrop: (order: SectionId[]) => void; step: (id: SectionId, by: number) => void; hide: () => void;
 }) {
   const { c, composed, shape, shadow: lift, motion } = useTheme();
   const top = useSharedValue(at * row), start = useSharedValue(0), up = useSharedValue(0);
   const slide = { duration: calm ? 0 : motion.settle * 0.7, easing: Easing.bezier(0.3, 0.7, 0.2, 1), reduceMotion: ReduceMotion.Never };
   const live = useRef(false);
-  useEffect(() => { if (!live.current) top.value = withTiming(at * row, slide); }, [at]);
+  useEffect(() => { if (!live.current) top.value = withTiming(at * row, slide); }, [at, row]);
   const grab = (on: boolean) => { live.current = on; if (on) { haptic('selection'); onHold(id); } };
   const drop = (map: Record<string, number>) => { live.current = false; onDrop((Object.keys(map) as SectionId[]).sort((a, b) => map[a] - map[b])); };
   const pan = Gesture.Pan().minDistance(0)
@@ -100,18 +101,18 @@ function Strip({ id, at, count, place, held, calm, onHold, onDrop, step, hide }:
   });
   const deep = id === 'workout' && composed;
   const ink = deep ? c.onDeep : c.ink;
-  return <Reanimated.View style={[s.item, { zIndex: held ? 5 : 1 }, style]}>
-    <View style={[s.strip, shape.small, { backgroundColor: deep ? c.deep : c.raised }, deep && gradient(`linear-gradient(100deg, ${c.deepHi}, ${c.deep} 60%, ${c.deepLo})`), shadow(held ? lift.float : lift.raised)]}>
-      <GestureDetector gesture={pan} touchAction="none" userSelect="none">
-        <View style={s.handle} testID={'handle-' + id} aria-hidden><Icon name="move" color={deep ? c.onDeepSoft : c.soft} /></View>
-      </GestureDetector>
-      <Thumb id={id} />
-      <View style={base.grow}><T role="label" color={ink} numberOfLines={2}>{sections[id].name}</T></View>
-      <View style={s.moves}>
-        <Tap label={'Move ' + sections[id].name + ' up'} disabled={at === 0} onPress={() => step(id, -1)} style={s.step}><Icon name="up" color={ink} /></Tap>
-        <Tap label={'Move ' + sections[id].name + ' down'} disabled={at === count - 1} onPress={() => step(id, 1)} style={s.step}><Icon name="down" color={ink} /></Tap>
-        {id === 'workout' ? <View style={s.step} /> : <Tap label={'Put away ' + sections[id].name} onPress={hide} style={s.step}><Icon name="hide" color={ink} /></Tap>}
-      </View>
+  const handle = <GestureDetector gesture={pan} touchAction="none" userSelect="none">
+    <View style={tight ? s.tallHandle : s.handle} testID={'handle-' + id} aria-hidden><Icon name="move" color={deep ? c.onDeepSoft : c.soft} /></View>
+  </GestureDetector>;
+  const name = <View style={base.grow}><T role="label" color={ink} numberOfLines={2}>{sections[id].name}</T></View>;
+  const buttons = <View style={[s.moves, tight && s.right]}>
+    <Tap label={'Move ' + sections[id].name + ' up'} disabled={at === 0} onPress={() => step(id, -1)} style={s.step}><Icon name="up" color={ink} /></Tap>
+    <Tap label={'Move ' + sections[id].name + ' down'} disabled={at === count - 1} onPress={() => step(id, 1)} style={s.step}><Icon name="down" color={ink} /></Tap>
+    {id === 'workout' ? <View style={s.step} /> : <Tap label={'Put away ' + sections[id].name} onPress={hide} style={s.step}><Icon name="hide" color={ink} /></Tap>}
+  </View>;
+  return <Reanimated.View style={[s.item, tight && s.tall, { zIndex: held ? 5 : 1 }, style]}>
+    <View style={[s.strip, tight && s.stackStrip, shape.small, { backgroundColor: deep ? c.deep : c.raised }, deep && gradient(`linear-gradient(100deg, ${c.deepHi}, ${c.deep} 60%, ${c.deepLo})`), shadow(held ? lift.float : lift.raised)]}>
+      {tight ? <><View style={s.titleRow}>{handle}{name}</View>{buttons}</> : <>{handle}<Thumb id={id} />{name}{buttons}</>}
     </View>
   </Reanimated.View>;
 }

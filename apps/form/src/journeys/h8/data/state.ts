@@ -62,6 +62,8 @@ export type Action =
   | { type: 'log'; set: LoggedSet; rest?: boolean }
   | { type: 'undo' }
   | { type: 'look-at'; move: number; set: number }
+  /** Swapping, lightening or shortening the workout under way. The plan itself is left alone. */
+  | { type: 'live-edit'; patch: Partial<Omit<Live, 'startedAt' | 'pausedAt' | 'pausedFor'>> }
   | { type: 'rest-over' } | { type: 'rest-add'; seconds: number }
   | { type: 'pause' } | { type: 'resume' }
   | { type: 'finish' } | { type: 'leave' } | { type: 'put-away' }
@@ -107,6 +109,7 @@ export function reduce(state: State, action: Action): State {
       return { ...state, live: { ...live, logged, last: null, rest: null, at: { move, set } } };
     }
     case 'look-at': return live ? { ...state, live: { ...live, at: { move: action.move, set: action.set } } } : state;
+    case 'live-edit': return live ? { ...state, live: { ...live, ...action.patch } } : state;
     case 'rest-over': return live ? { ...state, live: { ...live, rest: null } } : state;
     case 'rest-add': return live?.rest ? { ...state, live: { ...live, rest: { ...live.rest, seconds: Math.max(0, live.rest.seconds + action.seconds) } } } : state;
     case 'pause': return live && !live.pausedAt ? { ...state, live: { ...live, pausedAt: Date.now() } } : state;

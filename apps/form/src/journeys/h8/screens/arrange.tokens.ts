@@ -1,7 +1,8 @@
-export const row = 84;
+export const row = 84, tallRow = 132;
 export const arrange = {
   intro: { marginTop: 4, marginBottom: 18 }, list: { marginHorizontal: -4 },
   item: { position: 'absolute', left: 0, right: 0, height: 76 },
+  tall: { height: 124 }, stackStrip: { flexDirection: 'column', alignItems: 'stretch', justifyContent: 'center', gap: 0, paddingLeft: 4 }, titleRow: { flexDirection: 'row', alignItems: 'center' }, tallHandle: { width: 48, height: 52, alignItems: 'center', justifyContent: 'center' }, right: { alignSelf: 'flex-end' },
   strip: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingRight: 6, gap: 4, overflow: 'hidden' },
   handle: { width: 52, height: 76, alignItems: 'center', justifyContent: 'center' },
   thumb: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 3 },

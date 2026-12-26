@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react';
 import { View } from 'react-native';
-import { useApp, useTheme } from '../app';
+import { useApp, useTheme, useTight } from '../app';
 import { lettering } from '../lettering.tokens';
 import { Figure } from '../parts/Figure';
 import { Icon } from '../parts/Icon';
@@ -38,7 +38,7 @@ export function Settings() {
   const { state: { settings, live }, send, go } = useApp();
   const { c, composed, shape, shadow: lift } = useTheme();
   const set = (patch: Partial<typeof settings>) => send({ type: 'settings', patch });
-  const { figure } = settings;
+  const { figure } = settings, tight = useTight();
   const hidden = settings.arrangement.filter(x => !x.shown).length;
   return <Page back title="Settings">
     <T role="title" accessibilityRole="header">Make it yours</T>
@@ -47,11 +47,11 @@ export function Settings() {
       <Chapter title="Version" about="How Form looks, moves and speaks.">
         <Tap label={'Version: ' + versions[settings.look].name + '. Change it'} onPress={() => go('choose')} testID="settings-version"
           style={[s.current, shape.panel, { backgroundColor: composed ? c.raised : c.deep }, shadow(lift.raised)]}>
-          <View style={s.covers} aria-hidden>
+          {!tight && <View style={s.covers} aria-hidden>
             {(['friendly', 'composed'] as const).map(look => <View key={look} style={[s.cover, shape.small, look === settings.look ? s.coverB : s.coverA, { backgroundColor: palettes[look].action, zIndex: look === settings.look ? 1 : 0 }, shadow(lift.raised)]}>
               <T role="heading" color={palettes[look].onAction} style={{ fontFamily: lettering[look === 'composed' ? 'formal' : 'casual'].display }}>{look === 'composed' ? 'F' : 'f'}</T>
             </View>)}
-          </View>
+          </View>}
           <View style={base.grow}><T role="subheading">{versions[settings.look].name}</T><T role="note" tone="soft">See the versions side by side</T></View>
           <Icon name="next" color={c.soft} />
         </Tap>
@@ -65,11 +65,11 @@ export function Settings() {
         </View>
       </Chapter>
       <Chapter title="Exercise figure" about="The figure that shows each movement, always from the side.">
-        <View style={s.figure}>
+        <View style={[s.figure, tight && s.figureTight]}>
           <View style={[s.plate, shape.panel, { backgroundColor: composed ? c.sunk : c.deep }, shadow('0 1px 0 #FFFFFF66 inset')]}>
             {figure.shown ? <Figure move="goblet-squat" size={148} edge={composed ? c.sunk : c.deep} /> : <T role="note" tone="soft" center>Written steps only</T>}
           </View>
-          <View style={base.grow}>
+          <View style={tight ? undefined : base.grow}>
             <Toggle title="Show it" on={figure.shown} onChange={shown => set({ figure: { ...figure, shown } })} />
             <Toggle title="Let it move" on={figure.moving} onChange={moving => set({ figure: { ...figure, moving } })} />
           </View>

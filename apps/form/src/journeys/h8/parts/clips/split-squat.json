@@ -1,0 +1,156 @@
+{
+ "id": "split-squat",
+ "version": 1,
+ "movement": "squat",
+ "label": "Split squat",
+ "source": "Hand-authored for this design from a coaching description of the movement; joint angles solved from the rig's limb lengths, then checked for floor contact and balance. No motion capture, video or third-party animation data.",
+ "anchor": {
+  "contact": "nearAnkle",
+  "at": [150, 220]
+ },
+ "planted": [
+  "nearToe",
+  "nearHeel"
+ ],
+ "stillKey": "bottom",
+ "keys": [
+  {
+   "id": "top",
+   "holdMs": 500,
+   "toNextMs": 560,
+   "ease": "in",
+   "angles": {
+    "pelvis": 5,
+    "spine": 0,
+    "neck": 0,
+    "shoulderNear": -31.89,
+    "elbowNear": 93.79,
+    "wristNear": -30,
+    "shoulderFar": -28.89,
+    "elbowFar": 92.72,
+    "wristFar": -30,
+    "hipNear": 31.55,
+    "kneeNear": 0.54,
+    "ankleNear": -26.01,
+    "hipFar": -28.64,
+    "kneeFar": 0.54,
+    "ankleFar": -5.82
+   }
+  },
+  {
+   "id": "lowering",
+   "holdMs": 0,
+   "toNextMs": 560,
+   "ease": "linear",
+   "angles": {
+    "pelvis": 5.8,
+    "spine": 0,
+    "neck": -0.8,
+    "shoulderNear": -31.89,
+    "elbowNear": 93.79,
+    "wristNear": -30,
+    "shoulderFar": -28.89,
+    "elbowFar": 92.72,
+    "wristFar": -30,
+    "hipNear": 47.89,
+    "kneeNear": 27.92,
+    "ankleNear": -14.17,
+    "hipFar": -11.03,
+    "kneeFar": 38.05,
+    "ankleFar": 9.67
+   }
+  },
+  {
+   "id": "low",
+   "holdMs": 0,
+   "toNextMs": 560,
+   "ease": "out",
+   "angles": {
+    "pelvis": 8.2,
+    "spine": 0,
+    "neck": -3.2,
+    "shoulderNear": -31.89,
+    "elbowNear": 93.79,
+    "wristNear": -30,
+    "shoulderFar": -28.89,
+    "elbowFar": 92.72,
+    "wristFar": -30,
+    "hipNear": 80.22,
+    "kneeNear": 72.48,
+    "ankleNear": 0.46,
+    "hipFar": 8.35,
+    "kneeFar": 85.03,
+    "ankleFar": 24.08
+   }
+  },
+  {
+   "id": "bottom",
+   "holdMs": 350,
+   "toNextMs": 500,
+   "ease": "in",
+   "angles": {
+    "pelvis": 9,
+    "spine": 0,
+    "neck": -4,
+    "shoulderNear": -31.89,
+    "elbowNear": 93.79,
+    "wristNear": -30,
+    "shoulderFar": -28.89,
+    "elbowFar": 92.72,
+    "wristFar": -30,
+    "hipNear": 88.96,
+    "kneeNear": 81.65,
+    "ankleNear": 1.69,
+    "hipFar": 11.66,
+    "kneeFar": 95.61,
+    "ankleFar": 26.95
+   }
+  },
+  {
+   "id": "rising",
+   "holdMs": 0,
+   "toNextMs": 500,
+   "ease": "linear",
+   "angles": {
+    "pelvis": 8.2,
+    "spine": 0,
+    "neck": -3.2,
+    "shoulderNear": -31.89,
+    "elbowNear": 93.79,
+    "wristNear": -30,
+    "shoulderFar": -28.89,
+    "elbowFar": 92.72,
+    "wristFar": -30,
+    "hipNear": 80.22,
+    "kneeNear": 72.48,
+    "ankleNear": 0.46,
+    "hipFar": 8.35,
+    "kneeFar": 85.03,
+    "ankleFar": 24.08
+   }
+  },
+  {
+   "id": "near-top",
+   "holdMs": 0,
+   "toNextMs": 500,
+   "ease": "out",
+   "angles": {
+    "pelvis": 5.8,
+    "spine": 0,
+    "neck": -0.8,
+    "shoulderNear": -31.89,
+    "elbowNear": 93.79,
+    "wristNear": -30,
+    "shoulderFar": -28.89,
+    "elbowFar": 92.72,
+    "wristFar": -30,
+    "hipNear": 47.89,
+    "kneeNear": 27.92,
+    "ankleNear": -14.17,
+    "hipFar": -11.03,
+    "kneeFar": 38.05,
+    "ankleFar": 9.67
+   }
+  }
+ ]
+}

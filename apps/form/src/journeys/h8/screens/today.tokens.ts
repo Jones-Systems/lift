@@ -14,7 +14,8 @@ export const today = {
   dayFriendly: { flex: 1, minHeight: 72, alignItems: 'center', gap: 5 },
   // Workout
   cloth: { paddingTop: 22, paddingLeft: 24, paddingRight: 22, paddingBottom: 22, overflow: 'hidden', minHeight: 300, justifyContent: 'space-between' },
-  emblem: { position: 'absolute', right: -86, top: -78 },
+  clothTight: { minHeight: 232, paddingLeft: 20, paddingRight: 20 },
+  emblem: { position: 'absolute', right: -86, top: -78, transform: [{ rotate: '172deg' }] },
   title: { maxWidth: '64%' }, listing: { marginTop: 12, maxWidth: '94%' }, facts: { marginTop: 4 }, begin: { marginTop: 18 },
   cream: { backgroundColor: '#FAF1E0' },
   water: { paddingTop: 20, paddingHorizontal: 20, paddingBottom: 18, overflow: 'hidden', minHeight: 336, justifyContent: 'flex-end' },
@@ -30,6 +31,8 @@ export const today = {
   // Group
   members: { flexDirection: 'row', marginVertical: 10, marginLeft: -4 }, member: { width: 42, height: 46 },
   tray: { padding: 18, gap: 4 },
+  branch: { height: 72, marginTop: 4, marginBottom: 4 }, sprig: { position: 'absolute', width: 22, height: 0 }, sprigLeaf: { position: 'absolute', left: 0, top: -34, width: 22, height: 34, transformOrigin: 'center bottom' },
+  stem: [38, 36, 36, 38, 40, 41, 39, 36, 33, 31, 30, 31],
   cordTrack: { height: 10, borderRadius: 5, marginTop: 8, marginBottom: 10, overflow: 'hidden' }, cord: { height: 10, borderRadius: 5, transformOrigin: 'left' },
   // Snack and coach
   snack: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 18, paddingRight: 12, paddingVertical: 14, overflow: 'hidden' }, snackFigure: { marginVertical: -8, marginRight: -6 },

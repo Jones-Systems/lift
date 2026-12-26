@@ -1,8 +1,9 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 import type { Action, State } from './data/state';
 import { lettering, roles, textScale, type Lettering, type Role, type RoleSpec } from './lettering.tokens';
 import type { Params, Route, ScreenId } from './routes';
-import { themes, type Look, type Theme } from './theme.tokens';
+import { part, themes, type Look, type Theme } from './theme.tokens';
 
 /** How a change of page moves. `turn` is for a new page, `slip` for a neighbour, `rise` for something laid on top. */
 export type Turn = 'turn' | 'back' | 'slip' | 'rise' | 'none';
@@ -30,6 +31,11 @@ export function useTheme(): Ready {
   const theme = themes[settings.look];
   const name = settings.lettering === 'match' ? (theme.composed ? 'formal' : 'casual') : settings.lettering;
   return { ...theme, lettering: name, type: lettering[name], roles: roles[name], scale: textScale[settings.textSize] };
+}
+/** True when the page is small for the chosen text size, so rows should stack and extras step aside. */
+export function useTight(): boolean {
+  const { scale } = useTheme();
+  return Math.min(useWindowDimensions().width, part.phone.maxWidth) / scale < 330;
 }
 /** A clock that ticks only while someone is looking at it. */
 export function useNow(every = 1000, on = true): number {

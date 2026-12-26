@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
-import { clock, useApp, useNow, useTheme } from '../app';
+import { clock, useApp, useNow, useTheme, useTight } from '../app';
 import { addDays, buckets, dayMonth, dayNumber, group, loadText, moves, number, setCount, today as day, upcoming, weekday, weekdayShort, weekStart } from '../data/sample';
 import { doneIn, doneSets, elapsed, ornamentFor, ornamentOf, slot } from '../data/state';
 import { Figure } from '../parts/Figure';
@@ -29,7 +29,7 @@ function Leaf({ size, color, outline }: { size: number; color: string; outline?:
 export function Calendar() {
   const { state: { history, live }, go } = useApp();
   const { c, composed, shape, shadow: lift } = useTheme();
-  const monday = weekStart(day);
+  const monday = weekStart(day), tight = useTight();
   return <View style={composed ? s.week : s.weekRound} role="group" aria-label="This week">
     {Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map(date => {
       const entries = history.filter(e => e.date === date), done = entries.find(e => e.kind === 'workout');
@@ -40,7 +40,7 @@ export function Calendar() {
       const mark = done ? <Leaf size={17} color={composed ? c.action : c.action} /> : now && live ? <Leaf size={17} color={c.accentInk} outline />
         : plan ? <View style={[s.bead, { borderColor: composed ? c.accentInk : c.action }]} /> : entries.length ? <View style={[s.beadSoft, { backgroundColor: c.soft }]} /> : null;
       if (!composed) return <View key={date} style={base.fill}><Tap label={said} onPress={open} style={s.dayFriendly}>
-        <T role="note" tone={now ? 'action' : 'soft'} numberOfLines={1}>{weekdayShort(date)}</T>
+        <T role="note" cap={1.1} tone={now ? 'action' : 'soft'} numberOfLines={1}>{weekdayShort(date).slice(0, tight ? 1 : 3)}</T>
         <View style={[s.dayRound, { backgroundColor: done ? c.action : now ? c.accent : c.raised }, !done && !now && shadow(lift.raised)]}>
           {done ? <Icon name="check" color={c.onAction} size={21} weight={2.4} /> : <T role="label">{dayNumber(date)}</T>}
         </View>
@@ -48,7 +48,7 @@ export function Calendar() {
       </Tap></View>;
       return <View key={date} style={base.fill}><Tap label={said} onPress={open}
         style={[s.day, now && [s.dayNow, shape.small, { backgroundColor: c.raised }, shadow(lift.raised)]]}>
-        <T role="note" tone={now ? 'ink' : 'soft'} numberOfLines={1}>{weekdayShort(date)}</T>
+        <T role="note" cap={1.1} tone={now ? 'ink' : 'soft'} numberOfLines={1}>{weekdayShort(date).slice(0, tight ? 1 : 3)}</T>
         <T role="heading" tone={now || done ? 'ink' : 'soft'}>{dayNumber(date)}</T>
         <View style={s.mark}>{mark}</View>
       </Tap></View>;
@@ -59,7 +59,7 @@ export function Calendar() {
 /** The one deep panel on the page: the workout's own ornament, waiting to be filled in. */
 export function TodaysWorkout() {
   const { state, go } = useApp();
-  const { c, composed, shape, shadow: lift } = useTheme();
+  const { c, composed, shape, shadow: lift, scale } = useTheme(), tight = useTight();
   const { live, plan, history } = state;
   const now = useNow(1000, !!live);
   const finished = history.find(e => e.date === day && e.kind === 'workout');
@@ -70,10 +70,10 @@ export function TodaysWorkout() {
     : finished ? `${finished.name}, ${finished.minutes} minutes${finished.weight ? ' and ' + number(finished.weight) + ' lb' : ''}. The page is filled in.` : `${sentence(inWords(w.moves.length))} movements, about ${w.minutes} minutes`;
   const facts = live ? `${doneSets(live)} of ${setCount(w)} sets done · ${clock(elapsed(live, now))}` : null;
   const press = () => live ? go(live.pausedAt ? 'pause' : live.rest ? 'rest' : 'set') : finished ? go('entry', { entry: finished.id }) : go('confirm');
-  const label = live ? (live.pausedAt ? 'Pick up where you paused' : 'Return to your set') : finished ? 'See the page' : 'Look it over and begin';
+  const label = live ? (live.pausedAt ? 'Pick up where you paused' : 'Return to your set') : finished ? 'See the page' : tight ? 'Look it over' : 'Look it over and begin';
   const of = live ? ornamentOf(live) : ornamentFor(w, !!finished);
 
-  if (!composed) return <View style={[s.water, shape.panel, { backgroundColor: c.deep }, shadow(lift.deep), gradient(`linear-gradient(160deg, ${c.deepHi} 0%, ${c.deep} 60%, ${c.deepLo} 100%)`)]}>
+  if (!composed) return <View style={[s.water, shape.panel, { minHeight: s.water.minHeight * (scale > 1 ? scale + 0.1 : 1) }, { backgroundColor: c.deep }, shadow(lift.deep), gradient(`linear-gradient(160deg, ${c.deepHi} 0%, ${c.deep} 60%, ${c.deepLo} 100%)`)]}>
     <View style={[s.sun, { backgroundColor: c.accentWash }]} />
     <View style={s.friendFigure}><Figure move={at?.move ?? 'goblet-squat'} size={190} edge={c.accentWash} /></View>
     {live && <T role="note" tone="onDeepAccent">Workout in progress</T>}
@@ -88,14 +88,14 @@ export function TodaysWorkout() {
     <Button label={label} onPress={press} style={s.begin} testID="begin" />
   </View>;
 
-  return <View style={[s.cloth, shape.panel, { backgroundColor: c.deep }, shadow(lift.deep), gradient(`radial-gradient(130% 90% at 92% 0%, ${c.deepHi} 0%, ${c.deep} 48%, ${c.deepLo} 118%)`)]}>
-    <View style={s.emblem}><Ornament of={of} size={258} fresh={live?.last} bloom={!!finished} tones={{ ink: c.onDeepAccent, vein: c.deep, outline: '#C79F62A6', accent: c.onDeepAccent }} /></View>
+  return <View style={[s.cloth, shape.panel, tight && s.clothTight, { backgroundColor: c.deep }, shadow(lift.deep), gradient(`radial-gradient(130% 90% at 92% 0%, ${c.deepHi} 0%, ${c.deep} 48%, ${c.deepLo} 118%)`)]}>
+    <View style={s.emblem}><Ornament of={of} size={tight ? 210 : 258} fresh={live?.last} bloom={!!finished} tones={{ ink: c.onDeepAccent, vein: c.deep, outline: '#C79F62A6', accent: c.onDeepAccent }} /></View>
     <View>
       <T role="title" tone="onDeep" style={s.title} accessibilityRole="header">{title}</T>
       <T role="lead" tone="onDeepAccent" style={[s.facts, s.title]}>{line}</T>
       {facts && <T role="label" tone="onDeep" tabular style={s.facts}>{facts}</T>}
-      {!facts && !finished && <T tone="onDeepSoft" style={s.listing}>{sentence(inLine(w.moves.map((m, i) => i ? moves[m.move].name.toLowerCase().replace('romanian', 'Romanian') : moves[m.move].name)))}.</T>}
-      {live && <T tone="onDeepSoft" style={s.listing}>{doneIn(live, live.at.move) ? 'You are part-way through this one. ' : ''}{moves[at!.move].cue}</T>}
+      {!facts && !finished && !tight && <T tone="onDeepSoft" style={s.listing}>{sentence(inLine(w.moves.map((m, i) => i ? moves[m.move].name.toLowerCase().replace('romanian', 'Romanian') : moves[m.move].name)))}.</T>}
+      {live && !tight && <T tone="onDeepSoft" style={s.listing}>{doneIn(live, live.at.move) ? 'You are part-way through this one. ' : ''}{moves[at!.move].cue}</T>}
     </View>
     <Button kind="onDeep" label={label} trailing="next" onPress={press} style={s.begin} testID="begin" />
   </View>;
@@ -128,7 +128,7 @@ export function Glance() {
   </View>;
 }
 
-/** The group is counted together. Nobody is ranked. */
+/** The group is counted together, one leaf a workout. Nobody is ranked. */
 export function Group() {
   const { state: { history } } = useApp();
   const { c, composed, shape, shadow: lift } = useTheme();
@@ -137,13 +137,31 @@ export function Group() {
   const total = group.workouts + mine, left = group.goal - total;
   const v = useGrow(seen);
   const cord = useAnimatedStyle(() => ({ transform: [{ scaleX: v.value * total / group.goal }] }));
-  return <View ref={ref} style={[s.tray, shape.panel, { backgroundColor: composed ? c.sunk : c.accentWash }, composed && gradient(`linear-gradient(115deg, ${c.sunk} 0%, #EEDFC4 100%)`), shadow(composed ? '0 1px 0 #FFF9EC inset' : lift.raised)]}>
+  const progress = { role: 'progressbar' as const, 'aria-label': group.name, 'aria-valuenow': total, 'aria-valuemax': group.goal, 'aria-valuetext': `${total} of ${group.goal} workouts` };
+  return <View ref={ref} style={!composed && [s.tray, shape.panel, { backgroundColor: c.accentWash }, shadow(lift.raised)]}>
     <T role={composed ? 'heading' : 'subheading'} accessibilityRole="header">{group.name}</T>
-    <T tone="soft">{sentence(inWords(total))} of {inWords(group.goal === 12 ? 12 : group.goal).replace('12', 'twelve')} workouts this week, together.</T>
-    <View style={[s.cordTrack, { backgroundColor: composed ? c.edge : c.raised }]} role="progressbar" aria-label={group.name} aria-valuenow={total} aria-valuemax={group.goal} aria-valuetext={`${total} of ${group.goal} workouts`}>
-      <Reanimated.View style={[s.cord, { backgroundColor: composed ? c.chart3 : c.action }, cord]} />
-    </View>
+    <T tone="soft">{sentence(inWords(total))} of twelve workouts this week, together.</T>
+    {composed ? <View style={s.branch} {...progress}>
+      <Svg width="100%" height="100%" viewBox="0 0 342 72" style={base.cover}><Path d="M4 40C60 28 104 50 168 38s112-14 170-4" stroke={c.chart3} strokeWidth={2} fill="none" strokeLinecap="round" /></Svg>
+      {Array.from({ length: group.goal }, (_, i) => <Sprig key={i} at={i} done={i < total} on={seen} />)}
+    </View> : <View style={[s.cordTrack, { backgroundColor: c.raised }]} {...progress}>
+      <Reanimated.View style={[s.cord, { backgroundColor: c.action }, cord]} />
+    </View>}
     <T role="note">{left > 0 ? `${sentence(inWords(left))} more and the week is complete.` : 'The week is complete. Well done, all of you.'}</T>
+  </View>;
+}
+/** One leaf on the group's branch. It opens from the stem as the branch comes into view. */
+function Sprig({ at, done, on }: { at: number; done: boolean; on: boolean }) {
+  const { c } = useTheme();
+  const v = useGrow(on && done, at * 70);
+  const above = at % 2 === 0, tilt = above ? 34 : 146;
+  const open = useAnimatedStyle(() => ({ transform: [{ rotate: tilt + (above ? 30 : -30) * (1 - v.value) + 'deg' }, { scale: v.value }] }));
+  const still = { transform: [{ rotate: tilt + 'deg' }] };
+  const place = { left: `${3 + at * 8.1}%` as const, top: s.stem[at] };
+  const leaf = (fill: string, line: string) => <Svg width={22} height={34} viewBox="0 0 22 34"><Path d="M11 33C1 24 2 11 11 1c9 10 10 23 0 32Z" fill={fill} stroke={line} strokeWidth={1.6} strokeLinejoin="round" />{done && <Path d="M11 28V11" stroke={c.page} strokeWidth={1.3} strokeLinecap="round" />}</Svg>;
+  return <View style={[s.sprig, place]}>
+    {done ? <Reanimated.View style={[s.sprigLeaf, open]}>{leaf(at % 3 === 1 ? c.chart2 : c.chart3, at % 3 === 1 ? c.chart2 : c.chart3)}</Reanimated.View>
+      : <View style={[s.sprigLeaf, still]}>{leaf('none', c.chart3)}</View>}
   </View>;
 }
 
