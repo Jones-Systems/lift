@@ -52,8 +52,11 @@ function syntheticCommerce() {
       secret: name => name === 'TEST_KEY' ? key : name === 'TEST_SIGNATURE' ? signing : undefined,
       async fetch(url, init) {
         const path = url.slice('https://api.stripe.com/v1/'.length);
-        calls.push(path);
+        calls.push(init.method === 'DELETE' ? 'DELETE ' + path : path);
         assert.ok(url.startsWith('https://api.stripe.com/v1/'));
+        if (init.method === 'DELETE' && path === 'subscriptions/sub_http') {
+          return Response.json({ ...reads[path] as object, status: 'canceled' });
+        }
         if (init.method === 'POST' && path === 'checkout/sessions') {
           assert.ok(init.body instanceof URLSearchParams);
           const buyer = init.body.get('client_reference_id');
@@ -154,15 +157,19 @@ test('explicit standalone Sandbox checkout can dispatch without web commerce or 
 
 test('HTTP checkout blocks a second purchase and signed delivery grants only the buyer until suppression', async t => {
   t.mock.method(globalThis, 'fetch', async () => assert.fail('Unexpected network request'));
+  t.mock.timers.enable({ apis: ['setInterval'] });
   const d = await deployment(t);
   await provision(d);
   const stripe = syntheticCommerce();
   const owner = new RuntimeOwner(d.configuration, d.path);
   const server = await createServer({ dbPath: d.path, baseURL: origin, secret, runtimeOwner: owner,
-    registration: { mode: 'allowlist', emails: [...emails] }, testCommerce: stripe.testCommerce });
+    registration: { mode: 'allowlist', emails: [...emails] }, testCommerce: stripe.testCommerce, requireFormPlus: true });
   try {
     const [buyer, other] = await Promise.all([login(server, emails[0], true), login(server, emails[1], true)]);
     const { accountId, authUserId, epoch } = buyer.actor;
+    const blocked = await request(server, '/v1/plans', buyer);
+    assert.equal(blocked.status, 402);
+    assert.deepEqual(await blocked.json(), { error: 'subscription_required', entitlement: 'form_plus' });
     await expectError(await request(server, catalog), 401, 'unauthenticated');
     await expectError(await request(server, eligibility), 401, 'unauthenticated');
     await expectError(await request(server, checkout, undefined, 'POST', monthly, 'buy'), 401, 'unauthenticated');
@@ -262,6 +269,8 @@ test('HTTP checkout blocks a second purchase and signed delivery grants only the
     stripe.publishInvoice();
     await deliver(raw, 200);
     await expectAccess(server, buyer, true);
+    assert.equal((await request(server, '/v1/plans', buyer)).status, 200);
+    assert.equal((await request(server, '/v1/plans', other)).status, 402);
     const settled = stripe.calls.length;
     await deliver(raw, 200);
     await expectError(await request(server, checkout, buyer, 'POST', choice, 'again'), 409, 'checkout_offer_changed');
@@ -276,6 +285,14 @@ test('HTTP checkout blocks a second purchase and signed delivery grants only the
     server.lifecycle!.reconcileRestore();
     assert.deepEqual(server.db.prepare('SELECT account_id,reason,state FROM stripe_web_cancellations').all(),
       [{ account_id: accountId, reason: 'suppressed', state: 'pending_external' }]);
+    const beforeCancellation = stripe.calls.length;
+    t.mock.timers.tick(60_000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(stripe.calls.slice(beforeCancellation), ['account', 'subscriptions/sub_http', 'DELETE subscriptions/sub_http']);
+    assert.deepEqual(server.db.prepare('SELECT state FROM stripe_web_cancellations').all(), [{ state: 'canceled' }]);
+    t.mock.timers.tick(60_000);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(stripe.calls.length, beforeCancellation + 3);
     await expectEligibility(server, other, true);
   } finally {
     await server.close(false);

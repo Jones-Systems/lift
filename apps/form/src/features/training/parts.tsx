@@ -12,10 +12,11 @@ import { formatNumber, loadLabel, plural, repsRange, weekLabel, type CommandStat
 
 type LoadUnit = Preferences['loadUnit'];
 
-export type RowStatus = 'saved' | 'pending' | 'removing' | 'unknown' | 'draft' | 'voided';
+export type RowStatus = 'saved' | 'pending' | 'waiting' | 'waiting-to-remove' | 'removing' | 'unknown' | 'draft' | 'voided';
 
 export function rowStatus(set: PerformedSet | null, command: CommandState | null, removing: boolean): RowStatus {
-  if (command?.status === 'pending' || command?.status === 'idle') return removing ? 'removing' : 'pending';
+  if (command?.status === 'idle') return removing ? 'waiting-to-remove' : 'waiting';
+  if (command?.status === 'pending') return removing ? 'removing' : 'pending';
   if (command?.status === 'unknown' || command?.status === 'conflict') return 'unknown';
   if (set?.status === 'voided') return 'voided';
   if (set?.status === 'draft') return 'draft';
@@ -33,31 +34,41 @@ export function SetLogRow({ n, reps, weightKg, unit, status, onPress, onRetry, o
   const trailing: ReactNode = (() => {
     switch (status) {
       case 'pending': return <State icon="loader-circle" tone="secondary" text={TC.saving} />;
+      case 'waiting': return <State icon="loader-circle" tone="secondary" text={TC.waiting} />;
+      case 'waiting-to-remove': return <State icon="loader-circle" tone="secondary" text={TC.waitingToRemove} />;
       case 'removing': return <State icon="loader-circle" tone="secondary" text={TC.removing} />;
       case 'unknown': return (
         <View style={s.stateCol}>
-          <State icon="triangle-alert" tone="warning" text={TC.unconfirmed} />
-          {onRetry ? <PlainAction label={TC.tryAgain} chevron={null} placement="trailing" onPress={onRetry} /> : null}
+          {/* The set's own label already says this. */}
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <State icon="triangle-alert" tone="warning" text={TC.unconfirmed} />
+          </View>
+          {onRetry ? <PlainAction label={TC.tryAgain} accessibilityLabel={`${TC.tryAgain}, set ${n}`} chevron={null} placement="trailing" onPress={onRetry} /> : null}
         </View>
       );
       case 'draft': return onConfirm
-        ? <PlainAction label="Confirm" chevron={null} placement="trailing" onPress={onConfirm} />
+        ? <PlainAction label="Confirm" accessibilityLabel={`Confirm, set ${n}`} chevron={null} placement="trailing" onPress={onConfirm} />
         : <State icon="triangle-alert" tone="warning" text={TC.unconfirmed} />;
       case 'voided': return <Txt role="meta" tone="secondary">{TC.removed}</Txt>;
       default: return <State icon="circle-check" tone="success" text={TC.saved} />;
     }
   })();
   const label = `${text}, ${status === 'saved' ? TC.saved : status === 'voided' ? TC.removed
-    : status === 'unknown' || status === 'draft' ? TC.unconfirmed : status === 'removing' ? TC.removing : TC.saving}`;
+    : status === 'unknown' || status === 'draft' ? TC.unconfirmed : status === 'removing' ? TC.removing
+    : status === 'waiting' ? TC.waiting : status === 'waiting-to-remove' ? TC.waitingToRemove : TC.saving}`;
+  // An accessible row hides its buttons from VoiceOver. With one inside, the text speaks for the set and the button stands alone.
+  const split = (status === 'unknown' && !!onRetry) || (status === 'draft' && !!onConfirm);
+  const spoken = { accessibilityLabel: label, ...(onPress ? { accessibilityRole: 'button' as const } : {}) };
   const body = (
     <>
-      <Txt role="body" style={[s.flex, tabular, struck && s.struck]} tone={struck ? 'secondary' : 'ink'}>{text}</Txt>
+      <Txt role="body" {...(split ? { accessible: true, ...spoken } : {})} style={[s.flex, tabular, struck && s.struck]}
+        tone={struck ? 'secondary' : 'ink'}>{text}</Txt>
       {trailing}
     </>
   );
-  if (!onPress) return <View testID={testID} accessible accessibilityLabel={label} style={s.setRow}>{body}</View>;
+  if (!onPress) return <View testID={testID} {...(split ? {} : { accessible: true, ...spoken })} style={s.setRow}>{body}</View>;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    <Pressable testID={testID} {...(split ? { accessible: false } : spoken)} onPress={onPress}
       style={({ pressed }) => [s.setRow, pressed && s.pressed]}>
       {body}
     </Pressable>
@@ -98,7 +109,8 @@ export function TargetTable({ target, rows, unit, onPress, onRetry }: {
         const done = reps === undefined || kg === undefined ? '—' : `${formatNumber(reps)} × ${loadLabel(kg, unit)}`;
         const struck = row.status === 'voided';
         const note = row.status === 'voided' ? TC.removed : row.status === 'draft' || row.status === 'unknown' ? TC.unconfirmed
-          : row.status === 'pending' ? TC.saving : row.status === 'removing' ? TC.removing : null;
+          : row.status === 'pending' ? TC.saving : row.status === 'waiting' ? TC.waiting
+          : row.status === 'waiting-to-remove' ? TC.waitingToRemove : row.status === 'removing' ? TC.removing : null;
         const label = `Set ${row.n}. Target ${targetText}. Done ${done}${note ? `, ${note}` : ''}`;
         const content = large ? (
           <View style={s.tCard}>
@@ -120,9 +132,9 @@ export function TargetTable({ target, rows, unit, onPress, onRetry }: {
         const style = [s.tRow, row.current && s.tCurrent, large && s.tRowLarge];
         if (row.status === 'unknown' && onRetry) {
           return (
-            <View key={row.n} style={style} accessible accessibilityLabel={label}>
-              {content}
-              <PlainAction label={TC.tryAgain} chevron={null} placement="trailing" onPress={() => onRetry(row)} />
+            <View key={row.n} style={style}>
+              <View style={s.tCells} accessible accessibilityLabel={label}>{content}</View>
+              <PlainAction label={TC.tryAgain} accessibilityLabel={`${TC.tryAgain}, set ${row.n}`} chevron={null} placement="trailing" onPress={() => onRetry(row)} />
             </View>
           );
         }
@@ -210,6 +222,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: L.targetTable.columnGap, minHeight: L.targetTable.rowMinHeight,
     paddingHorizontal: t.space.s8, borderRadius: t.radius.small,
   },
+  tCells: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: L.targetTable.columnGap },
   tRowLarge: { paddingVertical: t.space.s8 },
   tHead: { minHeight: L.frame.minimumTarget },
   tSet: { width: L.targetTable.setColumn },

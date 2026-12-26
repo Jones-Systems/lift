@@ -3,7 +3,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { serve } from '@hono/node-server';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { request as httpRequest, Server as HttpServer } from 'node:http';
 import Database from 'better-sqlite3';
@@ -14,7 +15,7 @@ import { DomainError } from '../src/errors.js';
 import { ApplePurchaseService } from '../src/purchases/service.js';
 import type { VerifiedAppleTransaction } from '../src/purchases/types.js';
 import { validateWav } from '../src/transcription.js';
-import { browserOriginsConfiguration, socialProviderConfiguration } from '../src/configuration.js';
+import { authSecretConfiguration, browserOriginsConfiguration, socialProviderConfiguration } from '../src/configuration.js';
 import { bodyOperations } from '../src/body/index.js';
 import { planFields, profilePatch } from '../src/schemas.js';
 import { copySeededStorageTemplate, copySeededStorageTemplateWithState } from './template-db.js';
@@ -36,9 +37,9 @@ async function fixture(run: (f: {
   tokens: readonly [string, string] | undefined;
   restart: (registration?: ServerConfig['registration']) => Promise<void>;
   request: (path: string, token?: string, method?: string, input?: unknown, key?: string, extra?: Record<string, string>) => Promise<{ status: number; headers: Headers; body: any }>;
-}) => Promise<void>, overrides: Pick<ServerConfig, 'grok' | 'phone' | 'applePurchases' | 'trustedOrigins'> = {}, seedUsers = false): Promise<void> {
-  mkdirSync(scratchParent, { recursive: true });
-  const root = mkdtempSync(join(scratchParent, 'http-'));
+}) => Promise<void>, overrides: Pick<ServerConfig, 'grok' | 'phone' | 'applePurchases' | 'trustedOrigins'> = {}, seedUsers = false, parent = scratchParent): Promise<void> {
+  mkdirSync(parent, { recursive: true });
+  const root = mkdtempSync(join(parent, 'http-'));
   chmodSync(root, 0o700);
   let backend: Awaited<ReturnType<typeof createServer>> | undefined;
   let listener: ReturnType<typeof serve> | undefined;
@@ -388,7 +389,7 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
         request('/v1/promo-redemptions', second, 'POST', { code: 'ONE-ZERO' }, 'race-two'),
       ]); assert.deepEqual(race.map(x => x.status).sort(), [201, 422]);
       const capabilities = (await request('/v1/capabilities')).body;
-      for (const provider of ['google', 'apple', 'phone']) assert.equal(capabilities.authentication[provider].status, 'unconfigured');
+      for (const provider of ['google', 'apple', 'facebook', 'phone']) assert.equal(capabilities.authentication[provider].status, 'unconfigured');
       assert.equal((await request('/v1/purchases/apple/verify', first, 'POST', { transactionId: '10001', productId: 'form.plus.month', jwsRepresentation: 'opaque.payload.signature', idempotencyKey: 'storekit-delivery:10001' })).status, 501);
       assert.equal((await request('/v1/transcriptions', first, 'POST', {})).status, 501);
       assert.ok((await request('/v1/entitlements', first)).body.grants.every((grant: any) => grant.environment === 'zero_charge'));
@@ -419,6 +420,51 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
   });
 });
 
+test('add as the next set: the server numbers it, and its own ID makes it one set whatever happens to the request', async () => {
+  await fixture(async f => {
+    const token = f.tokens![0], id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+    const plan = (await f.request('/v1/plans', token, 'POST', planBody, 'plan')).body;
+    const session = (await f.request('/v1/workout-sessions', token, 'POST', { planId: plan.id, expectedPlanRevision: 1 }, 'session')).body;
+    const path = `/v1/workout-sessions/${session.id}`, [squat, other] = session.occurrences.map((x: { id: string }) => x.id) as [string, string];
+    const next = (n: number, occurrenceId = squat) => ({ next: true, id: id(n), occurrenceId, reps: 8, weightKg: 10, status: 'confirmed' });
+    const add = (body: unknown, key: string) => f.request(`${path}/sets`, token, 'POST', body, key);
+    const numbered = (setNumber: number, expectedRevision: number) => ({ expectedRevision, occurrenceId: squat, setNumber, reps: 5, weightKg: 10, status: 'confirmed' });
+    const sets = async () => (await f.request(path, token)).body.sets.map((x: { id: string; setNumber: number }) => [x.id, x.setNumber]);
+
+    // An earlier app and a new one take turns. The new one never needs to know what the other did.
+    const old = await add(numbered(1, 1), 'old-1'); assert.equal(old.status, 201);
+    const one = await add(next(1), 'next-1'); assert.equal(one.status, 201);
+    assert.deepEqual([one.body.set.id, one.body.set.setNumber, one.body.set.revision, one.body.sessionRevision], [id(1), 2, 1, 3]);
+    assert.equal((await add(numbered(2, 3), 'old-2')).body.error.code, 'set_number_exists');
+    assert.equal((await add(next(2, other), 'next-2')).body.set.setNumber, 1, 'each movement counts for itself');
+    assert.equal((await f.request(`${path}/sets/${id(1)}/void`, token, 'POST', { expectedRevision: 1 }, 'void')).status, 200);
+    assert.equal((await add(next(3), 'next-3')).body.set.setNumber, 3, 'a removed set keeps its number');
+
+    // The same request again, also at the same time, is the same set. The same ID in another request is refused.
+    const twice = await Promise.all([add(next(4), 'next-4'), add(next(4), 'next-4')]);
+    assert.deepEqual(twice.map(x => x.status), [201, 201]); assert.deepEqual(twice[0]!.body, twice[1]!.body); assert.equal(twice[0]!.body.set.setNumber, 4);
+    assert.equal((await add({ ...next(4), reps: 9 }, 'next-4')).body.error.code, 'idempotency_mismatch');
+    assert.equal((await add(next(4), 'other-key')).body.error.code, 'set_id_exists');
+    for (const body of [{ ...next(5), setNumber: 5 }, { ...next(5), expectedRevision: 1 }, { ...next(5), id: 'set-5' }, { ...next(5), next: false }, { ...next(5), reps: 0 }])
+      assert.equal((await add(body, 'bad')).status, 422);
+    assert.deepEqual((await sets()).sort(), [[old.body.set.id, 1], [id(1), 2], [id(2), 1], [id(3), 3], [id(4), 4]].sort());
+
+    // The limit is the server's to keep.
+    const revision = (await f.request(path, token)).body.revision;
+    assert.equal((await add(numbered(99, revision), 'old-99')).status, 201);
+    assert.equal((await add(next(6), 'next-6')).body.set.setNumber, 100);
+    const full = await add(next(7), 'next-7'); assert.equal(full.status, 409); assert.equal(full.body.error.code, 'set_limit_reached');
+
+    // A finished workout takes no new set, but still answers for one it already has.
+    const now = (await f.request(path, token)).body.revision;
+    assert.equal((await f.request(`${path}/complete`, token, 'POST', { expectedRevision: now }, 'done')).status, 200);
+    assert.equal((await add(next(8, other), 'next-8')).body.error.code, 'session_completed');
+    assert.deepEqual((await add(next(1), 'next-1')).body, one.body);
+    assert.equal((await sets()).length, 7);
+    assert.equal((await f.request(`${path}/sets`, f.tokens![1], 'POST', next(1), 'next-1')).status, 404);
+  }, {}, true);
+});
+
 test('compound history cursor retains sessions sharing exactly the same timestamp', async () => {
   await fixture(async f => {
     const token = f.tokens![0];
@@ -440,6 +486,30 @@ test('compound history cursor retains sessions sharing exactly the same timestam
     await f.restart();
     assert.equal((await f.request('/v1/exercises/goblet-squat', token)).body.retired, true, 'restart seed cannot undo retirement');
     assert.equal((await f.request('/v1/history', token)).body.items.length, 3, 'retirement keeps old sessions');
+  }, {}, true);
+});
+
+test('a page of history travels compressed to a client that takes it, and says the same', async () => {
+  await fixture(async f => {
+    const token = f.tokens![0], { id } = (await f.request('/v1/plans', token, 'POST', planBody, 'plan')).body;
+    for (let index = 0; index < 20; index++) assert.equal((await f.request('/v1/workout-sessions', token, 'POST', { planId: id, expectedPlanRevision: 1 }, `session-${index}`)).status, 201);
+    const read = (path: string, accepts: Record<string, string>, bearer = token) => new Promise<{ status: number; encoding: string | undefined; caching: string | undefined; bytes: Buffer }>((done, fail) => {
+      httpRequest(`${f.base}${path}`, { agent: false, headers: { authorization: `Bearer ${bearer}`, ...accepts } }, answer => {
+        const parts: Buffer[] = [];
+        answer.on('data', part => parts.push(part)).on('error', fail).on('end', () => done({ status: answer.statusCode!, encoding: answer.headers['content-encoding'],
+          caching: answer.headers['cache-control'], bytes: Buffer.concat(parts) }));
+      }).on('error', fail).end();
+    });
+    const gzip = { 'accept-encoding': 'gzip, deflate, br' };
+    const plain = await read('/v1/history', {}), small = await read('/v1/history', gzip);
+    assert.deepEqual([plain.status, plain.encoding, small.status, small.encoding, small.caching], [200, undefined, 200, 'gzip', 'no-store']);
+    assert.equal(JSON.parse(plain.bytes.toString()).items.length, 20);
+    assert.ok(gunzipSync(small.bytes).equals(plain.bytes));
+    // Every workout repeats its whole plan, so most of the page is the same text again.
+    assert.ok(small.bytes.length * 4 < plain.bytes.length, `${small.bytes.length} of ${plain.bytes.length} bytes`);
+    const refused = await read('/v1/history', gzip, 'invalid');
+    assert.equal(refused.status, 401);
+    assert.equal(JSON.parse((refused.encoding === 'gzip' ? gunzipSync(refused.bytes) : refused.bytes).toString()).error.code, 'unauthenticated');
   }, {}, true);
 });
 
@@ -497,7 +567,21 @@ test('WAV and provider configuration reject broad/invalid inputs', () => {
   assert.equal(socialProviderConfiguration.safeParse({ phone: { code: '123456' } }).success, false);
 });
 
-test('server configuration rejects a short auth secret and a non-origin base URL before opening storage', async () => {
+test('auth secret validation preserves surrounding whitespace', () => {
+  const padded = ' ' + secret + '\t';
+  assert.equal(authSecretConfiguration.parse(padded), padded);
+});
+
+for (const provider of ['apple', 'google', 'facebook']) {
+  test(provider + ' rejects whitespace-only client secrets and preserves surrounding whitespace', () => {
+    const config = (clientSecret: string) => ({ [provider]: { clientId: 'synthetic', clientSecret } });
+    assert.equal(socialProviderConfiguration.safeParse(config(' \t\n ')).success, false);
+    const padded = config(' synthetic-only\t');
+    assert.deepEqual(socialProviderConfiguration.parse(padded), padded);
+  });
+}
+
+test('server configuration rejects short or blank auth secrets and a non-origin base URL before opening storage', async () => {
   mkdirSync(scratchParent, { recursive: true });
   const root = mkdtempSync(join(scratchParent, 'config-')), storage = join(root, 'unopened');
   const dispose = () => rmSync(root, { recursive: true, force: true });
@@ -510,6 +594,9 @@ test('server configuration rejects a short auth secret and a non-origin base URL
   try {
     const valid: ServerConfig = { dbPath: join(storage, 'durable.sqlite'), baseURL: 'http://127.0.0.1:9', secret };
     await refused({ ...valid, secret: secret.slice(0, 31) }, /high-entropy auth secret of at least 32 characters/);
+    for (const provider of ['apple', 'google', 'facebook'])
+      await refused({ ...valid, socialProviders: { [provider]: { clientId: 'synthetic', clientSecret: ' \t' } } }, /nonblank client secret/);
+    await refused({ ...valid, secret: ' \t'.repeat(16) }, /high-entropy auth secret of at least 32 characters/);
     for (const baseURL of ['http://127.0.0.1:9/api', 'http://user:password@127.0.0.1:9', 'http://127.0.0.1:9/?query=1',
       'http://127.0.0.1:9/#fragment', 'ftp://127.0.0.1:9']) await refused({ ...valid, baseURL }, /exact HTTP\(S\) origin/);
     assert.equal(existsSync(storage), false, 'rejected configuration opens no storage');
@@ -632,8 +719,12 @@ test('HTTP fixture: setup rejection and combined callback/cleanup failures retai
     { name: 'cleanup failure alone', mode: 'close-fail' as const, callbackFails: false },
     { name: 'callback + cleanup failure', mode: 'close-fail' as const, callbackFails: true },
   ];
+  // Other test processes add and remove folders in .scratch meanwhile, so these fixtures get a folder of their own to account for.
+  mkdirSync(scratchParent, { recursive: true });
+  const parent = mkdtempSync(join(scratchParent, 'http-ownership-'));
+  const dispose = () => rmSync(parent, { recursive: true, force: true });
+  cleanup.add(dispose); t.after(() => { dispose(); cleanup.delete(dispose); });
   for (const c of cases) {
-    const before = new Set(existsSync(scratchParent) ? readdirSync(scratchParent) : []);
     let root = '', closed = false;
     const originalClose = HttpServer.prototype.close;
     try {
@@ -645,28 +736,28 @@ test('HTTP fixture: setup rejection and combined callback/cleanup failures retai
           queueMicrotask(() => this.emit('error', err));
           return this;
         });
-        await assert.rejects(fixture(async () => { assert.fail('must not run'); }), e => e === err);
+        await assert.rejects(fixture(async () => { assert.fail('must not run'); }, {}, false, parent), e => e === err);
         if (c.mode === 'listen-error') assert.equal(closed, true);
       } else if (c.mode === 'backend-reject') {
         t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, cb?: (e?: Error) => void) {
           return originalClose.call(this, e => { closed = true; cb?.(e); });
         });
-        await assert.rejects(fixture(async () => { assert.fail('must not run'); }, { trustedOrigins: ['invalid-origin'] }), /exact HTTPS browser origin/);
+        await assert.rejects(fixture(async () => { assert.fail('must not run'); }, { trustedOrigins: ['invalid-origin'] }, false, parent), /exact HTTPS browser origin/);
         assert.equal(closed, true);
       } else {
         const cbErr = new Error('deliberate callback failure'), closeErr = new Error('deliberate close failure');
         t.mock.method(HttpServer.prototype, 'close', function (this: HttpServer, cb?: (e?: Error) => void) {
           return originalClose.call(this, () => cb?.(closeErr));
         });
-        await assert.rejects(fixture(async f => { root = f.root; if (c.callbackFails) throw cbErr; }), e => {
+        await assert.rejects(fixture(async f => { root = f.root; if (c.callbackFails) throw cbErr; }, {}, false, parent), e => {
           assert.ok(e instanceof AggregateError);
           if (c.callbackFails) { assert.equal(e.cause, cbErr); assert.equal(e.errors[0], cbErr); assert.deepEqual(e.errors[1].errors, [closeErr]); }
           else assert.deepEqual(e.errors, [closeErr]);
           return true;
         });
-        assert.equal(existsSync(root), false);
+        assert.equal(dirname(root), parent); assert.equal(existsSync(root), false);
       }
-      assert.deepEqual(new Set(readdirSync(scratchParent)), before, c.name);
+      assert.deepEqual(readdirSync(parent), [], c.name);
     } finally { t.mock.restoreAll(); }
   }
 });

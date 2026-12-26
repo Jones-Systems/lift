@@ -108,6 +108,8 @@ export class DraftController {
       throw error;
     }
   }
+  /** Shows iOS's own microphone and speech questions. iOS shows them once; later answers come from Settings. */
+  async askForSpeech(): Promise<void> { if (!this.disposed) await this.speech?.requestPermissions(); }
   async stopSpeech(): Promise<void> { if (this.state.phase === 'capture') await this.speech?.stop(); }
   acceptTranscript(text: string, catalog: ExerciseSnapshot[]): void {
     if (!this.speech || this.state.phase !== 'transcriptReview' || !this.state.sessionId || !this.state.context) throw new Error('transcript_review_unavailable');

@@ -40,7 +40,7 @@ export type FormAccountAppProps = {
   /** The transaction observer belongs to a signed-in account, across route changes. */
   wrapMembership?: (ctx: FeatureSlotContext, changed: (value: Entitlements) => void, children: ReactNode) => ReactNode;
   renderHealth?: (ctx: FeatureSlotContext) => ReactNode;
-  /** Home root (training leaf). Without it the v1 today.account-entry is shown, with no workout start. */
+  /** Home root (training leaf). FormRuntime requires it; without one the home is blank. */
   renderHome?: (ctx: HomeSlotContext) => ReactNode;
   /**
    * Optional Context consumer: retain one initial capture promise per admitted entry across rerenders/effect reattachment.
@@ -52,7 +52,8 @@ export type FormAccountAppProps = {
   /** Source training actions require an explicitly supplied source-aware presentation. */
   renderSourceTraining?: SourceTrainingRenderer;
   /** Optional body-assessment seam; absent means no entry point is shown. */
-  renderBody?: (ctx: FeatureSlotContext) => ReactNode;
+  renderBody?: (ctx: FeatureSlotContext, entry?: 'scan') => ReactNode;
+  offerBodyScan?: boolean;
   /** Community lane (groups/privacy). Navigation seam only; absent means no entry point. */
   renderCommunity?: (ctx: FeatureSlotContext) => ReactNode;
   /** Activity lane (logging/catalog/streaks). Navigation seam only; absent means no entry point. */
@@ -66,8 +67,6 @@ export type FormAccountAppProps = {
   /** Standalone speech factory; the root shared factory takes precedence when supplied. */
   speech?: () => SpeechPort;
   scopedSpeech?: (scope: SharedVoiceScope | null) => SpeechPort;
-  /** Explicitly opt in to the same device-only status recovery available after access is disabled. */
-  accountClosure?: 'source-only';
   lifecycleSession?: (binding: LifecycleShellBinding) => LifecycleHostSession;
   commandOwnerForSession?: (session: CommandOwnerSession) => CommandOwner | null;
   /** Root/backend-owned first-plan generator. Absent or null means no plan is invented. */
@@ -148,6 +147,8 @@ export type SettingsSlotContext = {
   openCuesIndex?: () => void;
   /** The dated schedule for Settings → Training → Your week. */
   openWeek?: () => void;
+  /** The starting check a person did in setup, or a new one. */
+  openBaseline?: () => void;
   /** Forwarded FormAccountAppProps.onOpenSystemSettings. */
   openSystemSettings?: () => void;
   /** Present only when root supplies renderBody (DGR-015). */
@@ -190,20 +191,31 @@ export type BodyPrivacySummary =
       /** True only when this build offers Body Scan, whose results a person can save and delete. */
       bodyScan?: boolean };
 
+/** The plans are still being read, or could not be: then `error` says why. */
+export type PlansUnread = { error: string | null; retry(): void };
+
 export type HomeSlotContext = {
   presentation?: PresentationPolicy;
   sessionGeneration: string;
+  voiceScope?: SharedVoiceScope;
+  /** Present only in a build with a spoken-coaching transport. Shows `fallback` until the server has coaching limits on. */
+  renderSpokenCoaching?: (fallback: ReactNode) => ReactNode;
   isCurrentSession(): boolean;
   account: Account;
   appMode: AppMode;
   resources: FormResources;
   plans: Plan[];
   activePlan: Plan | null;
+  /** Present until the account's plans have been read. Until then an empty list does not mean there are none. */
+  plansUnread?: PlansUnread;
+  /** Non-archived plans omitted from this list because they require a newer app. */
+  newerPlans?: number;
   readonly storedPlans: readonly StoredPlan[];
   renderSourceTraining?: SourceTrainingRenderer;
   /** Register the persistent Home owner for selection only; disposal must unregister this exact owner. */
   registerSourceTraining?: (selectExactPlan: (plan: SourcePlan) => boolean) => () => void;
   exercises: Exercise[];
+  exerciseCatalogFailed?: boolean;
   entitlements: Entitlements | null;
   openAccount(): void;
   openPlans(): void;
@@ -212,8 +224,14 @@ export type HomeSlotContext = {
   savedFirstPlanDestination(saved: ContextConfirmationResult): SavedFirstPlanDestination | null;
   openContextConfirmation?: () => void;
   openCues(exerciseId: string, backLabel: string): void;
+  openCalendar?: () => void;
+  openCuesIndex?: () => void;
+  /** Rises after each cue save attempt, so a screen kept mounted underneath reads its cues again. */
+  cueEdits?: number;
   openSettings(): void;
   openBody?: () => void;
+  /** Only while Home is in front and the built-in guided photo flow is enabled. */
+  openBodyScan?: () => void;
   openCommunity?: () => void;
   openActivity?: () => void;
   reload(): Promise<void>;
@@ -248,6 +266,8 @@ export type FeatureSlotContext = {
   commandOwner?: CommandOwner;
   presentation?: PresentationPolicy;
   account: Account; appMode: AppMode; resources: FormResources; close(): void;
+  /** What the screen's back button names, when it was not opened from Settings. */
+  backLabel?: string;
   /** Memory-only identity for this sign-in, including a fresh sign-in of the same account. */
   sessionGeneration: string;
   voiceScope?: SharedVoiceScope;

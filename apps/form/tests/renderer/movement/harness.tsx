@@ -5,8 +5,8 @@ import { jest } from '@jest/globals';
 import type { ComponentType } from 'react';
 import { View } from 'react-native';
 import {
-  decodeMovementAssessment, type MovementAssessmentInput, type MovementAssessmentRecord, type MovementAssessmentStore,
-  type MovementCapabilities,
+  AssessmentIdentities, decodeMovementAssessment, type MovementAssessmentInput, type MovementAssessmentRecord, type MovementAssessmentStore,
+  type MovementAssessmentList, type MovementCapabilities,
 } from '../../../src/api/movementAssessments';
 import type { SavedBodyProportions } from '../../../src/body/scan/proportions';
 import type { MovementPorts } from '../../../src/features/movement/ports';
@@ -130,17 +130,20 @@ export function record(id: string, input: MovementAssessmentInput, createdAt = '
 
 export function fakeStore(initial: MovementAssessmentRecord[] = [], capabilities: MovementCapabilities | null = null) {
   const items = [...initial];
+  const identities = new AssessmentIdentities();
   let next = 1;
   const store = {
+    identities,
     saveMovementAssessment: jest.fn(async (input: MovementAssessmentInput, key: string) => {
       void key;
       const saved = record(`saved-${next++}`, input, `2026-12-15T11:0${next}:00.000Z`);
       items.push(saved);
+      identities.receipt(saved);
       return saved;
     }),
-    listMovementAssessments: jest.fn(async (filters?: { workoutSessionId?: string; exerciseKind?: string }) =>
-      items.filter(i => (!filters?.workoutSessionId || i.workoutSessionId === filters.workoutSessionId)
-        && (!filters?.exerciseKind || i.exerciseKind === filters.exerciseKind))),
+    listMovementAssessments: jest.fn(async (filters?: { workoutSessionId?: string; exerciseKind?: string }): Promise<MovementAssessmentList> =>
+      ({ items: items.filter(i => (!filters?.workoutSessionId || i.workoutSessionId === filters.workoutSessionId)
+        && (!filters?.exerciseKind || i.exerciseKind === filters.exerciseKind)) })),
     getMovementAssessment: jest.fn(async (id: string) => { const found = items.find(i => i.id === id); if (!found) throw new Error('missing'); return found; }),
     deleteMovementAssessment: jest.fn(async (id: string, key: string) => {
       void key;
@@ -160,7 +163,7 @@ export function emptyCapabilities(): MovementCapabilities {
 export const SAVED_PROPORTIONS: SavedBodyProportions = Object.freeze({
   schema: 'form.body-proportions/v1', scanId: 'scan-1', savedAt: '2026-12-14T10:00:00.000Z',
   torsoToLegRange: Object.freeze({ low: 0.5, high: 0.6 }), torsoToLegMidpoint: 0.55, femurToTibiaRatio: 1.15,
-  shoulderToHip: 1.4, upperArmToForearm: 1.15, armSpanToHeight: 1.02, confidence: 'high', structuralNotes: [],
+  shoulderToHip: 1.4, upperArmToForearm: 1.15, armSpanToHeight: 1.02, confidence: 'high',
 });
 
 export function bodyScans(proportions: SavedBodyProportions | null = null) {

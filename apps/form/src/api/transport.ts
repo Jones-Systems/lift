@@ -46,8 +46,9 @@ export function captureFormRequestAttemptContext(value: unknown): FormRequestAtt
 }
 
 export class ApiError extends Error {
+  /** `final`: the server says nothing was saved under this request's key and nothing will be. */
   constructor(public status: number, public code: string, message: string, public effectUnknown = false,
-    public originalEffectUnknown = false) {
+    public originalEffectUnknown = false, public final = false) {
     super(message);
     this.name = 'ApiError';
   }
@@ -132,7 +133,7 @@ export class FormTransport {
     this.sessionGeneration++;
     for (const observer of this.authObservers) observer(source);
   }
-  constructor(public readonly baseURL: string, private readonly storage: SessionStorage, private readonly fetcher: typeof fetch = fetch) {
+  constructor(public readonly baseURL: string, private readonly storage: SessionStorage, private readonly fetcher: typeof fetch = (input, init) => fetch(input, init)) {
     const url = new URL(baseURL);
     if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
       throw new Error('Form API configuration must be an exact origin.');
@@ -147,12 +148,17 @@ export class FormTransport {
   get usesHttps(): boolean { return new URL(this.baseURL).protocol === 'https:'; }
 
   /** Carries encoded wire bytes unchanged; identity, cancellation and bounds cover the entire body read. */
-  async exchangeStandardWire(request: string, signal: AbortSignal, limits: RawExchangeLimits): Promise<string> {
-    return this.boundedAuthenticatedText('/v1/coaching/standard/turn', request, signal, limits);
+  async exchangeStandardWire(request: string, signal: AbortSignal, limits: RawExchangeLimits,
+    options?: Readonly<{ idempotencyKey: string }>): Promise<string> {
+    if (options !== undefined && !(typeof options.idempotencyKey === 'string' && /^[A-Za-z0-9_.:-]{8,128}$/.test(options.idempotencyKey)))
+      throw new ApiError(400, 'invalid_idempotency_key', 'A valid turn key is required.');
+    return this.boundedAuthenticatedText('/v1/coaching/standard/turn', request, signal, limits, options?.idempotencyKey,
+      // Without this the server answers as it does for earlier apps, which cannot read `delivered`.
+      'application/json;accounting=delivered');
   }
 
   private async boundedAuthenticatedText(path: string, body: string | undefined, signal: AbortSignal,
-    limits: RawExchangeLimits): Promise<string> {
+    limits: RawExchangeLimits, idempotencyKey?: string, accept = 'application/json'): Promise<string> {
     if (!Number.isSafeInteger(limits.maxEnvelopeBytes) || limits.maxEnvelopeBytes <= 0 || limits.maxEnvelopeBytes > 100_000_000 ||
       !Number.isSafeInteger(limits.deadlineMs) || limits.deadlineMs <= 0 || limits.deadlineMs > 2_147_483_647)
       throw new ApiError(400, 'invalid_transport_limits', 'Explicit transport limits are required.');
@@ -187,8 +193,9 @@ export class FormTransport {
     try {
       current(); dispatched = true;
       const response = await wait(this.fetcher(this.baseURL.replace(/\/$/, '') + path, {
-        method: body === undefined ? 'GET' : 'POST', headers: { Accept: 'application/json',
-          Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        method: body === undefined ? 'GET' : 'POST', headers: { Accept: accept,
+          Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey }) },
         ...(body === undefined ? {} : { body }), signal: controller.signal, redirect: 'error', credentials: 'omit',
       }).then(response => {
         if (controller.signal.aborted) void response.body?.cancel().catch(() => {});
@@ -370,7 +377,8 @@ export class FormTransport {
     try {
       const { data, response } = await this.perform('/api/auth/google/challenge', 'POST', {}, undefined, false, true);
       if (!current()) throw this.changed(true);
-      if (!data || typeof data !== 'object' || Array.isArray(data) || Object.keys(data).length !== 1
+      // The rule in replyFields.ts, written out because this file loads no other: new fields are fine, a finished sign-in's are not.
+      if (!data || typeof data !== 'object' || Array.isArray(data) || ['token', 'user', 'session'].some(name => Object.hasOwn(data, name))
         || !isGoogleNonce(data.nonce) || response.headers.has('set-auth-token'))
         throw new ApiError(502, 'invalid_google_challenge', 'Google sign-in could not be started.', true);
       return { nonce: data.nonce };
@@ -433,7 +441,6 @@ export class FormTransport {
       if (!current()) throw this.changed(true);
       const row = result.data;
       if (!row || typeof row !== 'object' || Array.isArray(row)
-        || Object.keys(row).sort().join(',') !== 'challengeId,expiresAt,phoneNumber,resendAfter,status'
         || typeof row.challengeId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(row.challengeId)
         || (body.challengeId !== undefined && row.challengeId !== body.challengeId)
         || row.phoneNumber !== body.phoneNumber || row.status !== 'pending'
@@ -541,7 +548,8 @@ export class FormTransport {
   }
 
   async signOut(): Promise<void> {
-    const auth = this.beginAuth(), generation = this.sessionGeneration;
+    // Until the server confirms, this account is still signed in and its screens keep working; a confirmed clear ends them.
+    const auth = this.authGeneration, generation = this.sessionGeneration;
     // Keep the original token if remote revocation is uncertain; never wipe a later account.
     const result = await this.request<{ success?: unknown }>('/api/auth/sign-out', 'POST', {});
     if (result.success !== true) throw new ApiError(502, 'revocation_unconfirmed', 'Sign-out could not be confirmed. Retry this same action.', true);
@@ -555,7 +563,7 @@ export class FormTransport {
   async revokeAllSessions(): Promise<void> {
     if (this.revokingAll) throw new ApiError(409, 'revocation_in_progress', 'Wait for session revocation to finish.');
     this.revokingAll = true;
-    const auth = this.beginAuth(), generation = this.sessionGeneration;
+    const auth = this.authGeneration, generation = this.sessionGeneration;
     try {
       await this.revokeSessions('/api/auth/revoke-sessions');
       await this.clearSession(generation, auth);
@@ -659,12 +667,12 @@ export class FormTransport {
         await this.clearSession(generation, auth);
       }
       const error = data?.error && typeof data.error === 'object'
-        ? data.error as { code?: unknown; message?: unknown } : data;
-      const code = typeof error?.code === 'string' ? error.code : 'request_failed';
+        ? data.error as { code?: unknown; message?: unknown; final?: unknown } : data;
+      const code = typeof error?.code === 'string' ? error.code : 'request_failed', final = error?.final === true;
       throw new ApiError(response.status, code,
         typeof error?.message === 'string' ? error.message : authResponse ? 'Sign-in didn’t go through. Try again.' : 'Form could not save this change.',
         // An uncertain phone operation is a 409 that only its body explains.
-        method !== 'GET' && (code === 'phone_outcome_unknown' || response.status >= 500 || (stalled && response.status === 409)));
+        method !== 'GET' && !final && (code === 'phone_outcome_unknown' || response.status >= 500 || (stalled && response.status === 409)), false, final);
     }
     const nullableRead = method === 'GET' && (path === '/v1/activity/calendar' || path === '/v1/activity/schedule');
     if (!authResponse && (!validJSON || (data === null && !nullableRead))) throw new ApiError(502, 'invalid_response',

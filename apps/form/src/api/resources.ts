@@ -1,15 +1,17 @@
 import { ApiError, formApi, type FormApi } from './client';
 import type { AccountSettings } from './settings';
-import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, decodeStoredFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt, type StoredFirstPlanReceipt } from './firstPlan';
+import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt } from './firstPlan';
 import type {
-  Account, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
+  Account, AppMode, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
   Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, Preferences, Profile, Schedule,
   ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
+  StatsBucket, Trends,
 } from './domain';
+import { decodeTrends } from './trainingCodec';
 
 type Fields<T> = Omit<T, 'revision'>;
 type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
-type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested'>;
+type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested' | 'primary'>;
 const resource = (id: string) => encodeURIComponent(id);
 
 /** Commands take caller-owned keys: keep the same key and payload after an unknown result. */
@@ -54,6 +56,13 @@ export class FormResources {
   capabilities = () => this.request<Capabilities>('/v1/capabilities');
   account = () => this.request<Account>('/v1/me');
   settings = () => this.request<AccountSettings>('/v1/me/settings');
+  uiCustomization = async (mode: AppMode = 'basic') => {
+    const auth = this.api.captureAuthContext();
+    const { decodeUiCustomization } = await import('./uiCustomization');
+    return this.request('/v1/me/ui-customization', 'GET', undefined, undefined, {
+      isCurrent: () => auth.isCurrent(), decode: value => decodeUiCustomization(value, mode),
+    });
+  };
   profile = (current: Profile, changes: Partial<Fields<Profile>>) =>
     this.request<Profile>('/v1/me/profile', 'PATCH', { ...changes, expectedRevision: current.revision });
   preferences = (current: Preferences, changes: Partial<Fields<Preferences>>) =>
@@ -72,14 +81,6 @@ export class FormResources {
       'The account session changed. Check the original account before repeating a change.', false, true);
     return decodeFirstPlanReceipt(result, captured);
   };
-  createStoredFirstPlan = async (confirmation: FirstPlanConfirmation, key: string): Promise<StoredFirstPlanReceipt> => {
-    const auth = this.api.captureAuthContext();
-    const captured = captureFirstPlanConfirmation(confirmation);
-    const result = await this.request<unknown>('/v1/plans/first', 'POST', captured, key);
-    if (!auth.isCurrent() || !(this.sessionCurrent?.() ?? true)) throw new ApiError(409, 'session_changed',
-      'The account session changed. Check the original account before repeating a change.', false, true);
-    return decodeStoredFirstPlanReceipt(result, captured);
-  };
   createPlan = (fields: PlanFields, key: string) => this.request<Plan>('/v1/plans', 'POST', fields, key);
   editPlan = (current: Plan, changes: Partial<PlanFields>) =>
     this.request<Plan>(`/v1/plans/${resource(current.id)}`, 'PATCH', { ...changes, expectedRevision: current.revision });
@@ -88,9 +89,10 @@ export class FormResources {
   startWorkout = (plan: Plan, key: string) => this.request<WorkoutSession>('/v1/workout-sessions', 'POST',
     { planId: plan.id, expectedPlanRevision: plan.revision }, key);
   workout = (id: string) => this.request<WorkoutSession>(`/v1/workout-sessions/${resource(id)}`);
-  addSet = (session: WorkoutSession, set: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' }, key: string) =>
+  /** With `next` the server numbers the set and the key is also its ID. An older server answers that with 422 and saves nothing. */
+  addSet = (session: WorkoutSession, { setNumber, ...set }: Pick<PerformedSet, 'occurrenceId' | 'setNumber' | 'reps' | 'weightKg'> & { status: 'draft' | 'confirmed' }, key: string, next = false) =>
     this.request<{ set: PerformedSet; sessionRevision: number }>(`/v1/workout-sessions/${resource(session.id)}/sets`, 'POST',
-      { ...set, expectedRevision: session.revision }, key);
+      next ? { ...set, next, id: key } : { ...set, setNumber, expectedRevision: session.revision }, key);
   editSet = (sessionId: string, current: PerformedSet, changes: { reps: number; weightKg: number; status: 'draft' | 'confirmed' }, key: string) =>
     this.request<{ set: PerformedSet; sessionRevision: number }>(`/v1/workout-sessions/${resource(sessionId)}/sets/${resource(current.id)}`, 'PATCH',
       { ...changes, expectedRevision: current.revision }, key);
@@ -101,6 +103,10 @@ export class FormResources {
     this.request<WorkoutSession>(`/v1/workout-sessions/${resource(session.id)}/complete`, 'POST', { expectedRevision: session.revision }, key);
   history = (before?: string) => this.request<History>(`/v1/history${before ? `?before=${encodeURIComponent(before)}` : ''}`);
   stats = () => this.request<Stats>('/v1/stats');
+  /** `zone` is the person's IANA time zone; weeks run Monday to Sunday there. An older server answers 404. */
+  trends = async (values: { zone: string; bucket: StatsBucket; count: number; records: number; exercise?: string | undefined }): Promise<Trends> =>
+    decodeTrends(await this.request<unknown>(`/v1/stats/trends?${new URLSearchParams(
+      Object.entries(values).flatMap(([key, value]) => value === undefined ? [] : [[key, String(value)]]))}`));
   cues = (exerciseId: string) => this.request<CuePreferences>(`/v1/exercises/${resource(exerciseId)}/cue-preferences`);
   saveCues = (current: CuePreferences, changes: CueFields) => this.request<CuePreferences>(
     `/v1/exercises/${resource(current.exerciseId)}/cue-preferences`, 'PATCH', { ...changes, expectedRevision: current.revision });
@@ -111,26 +117,27 @@ export class FormResources {
     const codec = await this.scheduleCodec();
     return codec.decodeSchedule(await this.request<unknown>(`/v1/schedule?${codec.scheduleQuery(from, to, zone)}`));
   };
-  private async scheduleMutation<T>(path: string, method: 'PUT' | 'POST' | 'DELETE',
-    decode: (codec: typeof import('./schedule'), value: unknown) => T, body?: unknown, key?: string): Promise<T> {
+  /** An undated save keeps a pending start date under the installed-app contract. */
+  saveScheduleTemplate = async (current: Pick<Schedule, 'revision' | 'zone'>, template: ScheduleTemplateEntry[], zone = current.zone) => {
     const auth = this.api.captureAuthContext();
     const codec = await this.scheduleCodec();
-    return this.request(path, method, body, key, {
+    return this.request('/v1/schedule/template', 'PUT', { expectedRevision: current.revision, zone, template }, undefined, {
       isCurrent: () => auth.isCurrent(),
-      decode: value => decode(codec, value),
+      decode: codec.decodeScheduleTemplateReceipt,
     });
+  };
+  /** Capture the session before loading the codec. Timed moves, time changes and their undos need full receipts. */
+  private async scheduleStore() {
+    const session = this.sessionRequest();
+    const codec = await this.scheduleCodec();
+    return codec.createScheduleStore(session.request, session.isCurrent);
   }
-  saveScheduleTemplate = async (current: Pick<Schedule, 'revision' | 'zone'>, template: ScheduleTemplateEntry[], zone = current.zone) =>
-    this.scheduleMutation('/v1/schedule/template', 'PUT', (codec, value) => codec.decodeScheduleTemplateReceipt(value),
-      { expectedRevision: current.revision, zone, template });
-  /** Move, skip, shift or change the time. A move onto an occupied day fails with `schedule_date_occupied` until `onConflict` is chosen. */
+  /** A move onto an occupied day fails with `schedule_date_occupied` until `onConflict` is chosen. */
   changeSchedule = async (current: Pick<Schedule, 'revision' | 'zone'>, change: ScheduleChangeInput, key: string) =>
-    this.scheduleMutation('/v1/schedule/changes', 'POST', (codec, value) => codec.decodeScheduleChangeReceipt(value),
-      { ...change, expectedRevision: current.revision, zone: current.zone }, key);
+    (await this.scheduleStore()).change(current, change, key);
   /** Undo: removing the latest change restores the previous week exactly. */
   undoScheduleChange = async (current: Pick<Schedule, 'revision'>, changeId: string, key: string) =>
-    this.scheduleMutation(`/v1/schedule/changes/${resource(changeId)}?expectedRevision=${current.revision}`, 'DELETE',
-      (codec, value) => codec.decodeScheduleUndoReceipt(value), undefined, key);
+    (await this.scheduleStore()).undo(current, changeId, key);
   /** Every-week exercise reorder, move or swap; pass each touched plan's current revision. The key is the move id. */
   movePlanItem = (move: PlanItemMoveInput, plans: Pick<Plan, 'id' | 'revision'>[], key: string) =>
     this.request<PlanItemMoveReceipt>('/v1/plans/item-moves', 'POST',

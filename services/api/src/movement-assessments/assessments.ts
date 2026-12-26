@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Sqlite } from '../storage.js';
 import type { AccountContext } from '../lifecycle/types.js';
+import { withActiveWrite } from '../lifecycle/guards.js';
 import { DomainError } from '../errors.js';
 import { buildMovementCapabilities, type MovementCapabilities, type RollupRow } from './capabilities.js';
 import { claimsIdentity, containsMedia } from './media-guard.js';
@@ -71,7 +72,8 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
     effect: () => { assessmentId: string; result: T }, replay: (assessmentId: string) => T): T => {
     const commandKey = key(rawKey);
     const hash = createHash('sha256').update(JSON.stringify({ operation, intent })).digest('hex');
-    return db.transaction(() => {
+    // Another server may have closed the account since the route checked it, so the check and the write share a transaction.
+    return withActiveWrite(db, actor, () => {
       const prior = db.prepare('SELECT intent_hash, assessment_id FROM movement_assessment_receipts WHERE account_id=? AND key=?')
         .get(actor.accountId, commandKey) as { intent_hash: string; assessment_id: string } | undefined;
       if (prior) {
@@ -82,7 +84,7 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
       db.prepare('INSERT INTO movement_assessment_receipts VALUES(?,?,?,?,?,?)')
         .run(actor.accountId, commandKey, hash, operation, value.assessmentId, now().toISOString());
       return value.result;
-    }).immediate();
+    });
   };
 
   return {

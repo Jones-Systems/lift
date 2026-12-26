@@ -1,5 +1,5 @@
 // form-onboarding v1 components OB-01…OB-12 on Open Mat primitives. Values come from tokens only.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, TextInput, useWindowDimensions, View,
   type KeyboardTypeOptions, type StyleProp, type TextInputProps, type ViewStyle,
@@ -12,13 +12,18 @@ import { typeStyles, useEssentialOutline, useTextScale } from '../../variants/a/
 import { useFitText } from './fitText';
 import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
+import { ScreenTitleFocus, useScreenTitle } from './screenFocus';
 import { L, t } from './tokens';
+import { useUiCustomization } from './customization/provider';
+
+export { UiCustomizationProvider, WorkoutLayoutGuard, useUiCustomization } from './customization/provider';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
 export { FoundationProvider, ShellStack } from './foundation';
 export { PaperFigure, PoseFigure, figureMovementFor, type FigureMovement, type FigureState } from './illustration';
 export { FieldError, InlineStatus, StatusBadge, BusyIndicator, useInlineTask } from './inline';
 export { TabTransition } from './motionTransitions';
+export { HiddenScreens, useScreenTitle } from './screenFocus';
 export { useToast, type ToastApi, type ToastOptions } from './toast';
 
 export function selectionHaptic() {
@@ -27,18 +32,35 @@ export function selectionHaptic() {
 
 /* ---------------- screen scaffold: nav, scrolling page, bottom accessory ---------------- */
 
+type ScreenProps = { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string; onTouchStart?: () => void };
+
+/**
+ * One page. VoiceOver goes to its title once for each new `testID`; pass `page` where one testID covers several
+ * pages, and `focusTitle={false}` where an urgent spoken message must not be interrupted.
+ */
+export function Screen({ page, focusTitle, ...props }: ScreenProps & { page?: string; focusTitle?: boolean }) {
+  return <ScreenTitleFocus page={`${props.testID ?? ''}|${page ?? ''}`} enabled={focusTitle}><ScreenFrame {...props} /></ScreenTitleFocus>;
+}
+
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
-export function Screen({ nav, children, footer, testID }: { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string }) {
+function ScreenFrame({ nav, children, footer, testID, onTouchStart }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const { theme } = useUiCustomization();
+  const paper = theme && { backgroundColor: theme.paper };
+  // The footer floats over the page, and grows with text size and extra buttons, so the page's end has to clear its real height.
+  const [footerHeight, setFooterHeight] = useState(0);
   return (
-    <KeyboardAvoidingView testID={testID} style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={s.fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
+    <KeyboardAvoidingView testID={testID} onTouchStart={onTouchStart} style={[s.fill, paper]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView style={[s.fill, paper]} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
         keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never">
         {nav === undefined ? <View style={s.navSpacer} /> : nav}
         {children}
-        <View style={s.scrollPad} />
+        <View testID={testID ? `${testID}-end` : undefined} style={[s.scrollPad, !!footer && footerHeight > SCROLL_PAD && { height: footerHeight }]} />
       </ScrollView>
-      {footer ? <View style={[s.footer, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>{footer}</View> : null}
+      {footer ? (
+        <View testID={testID ? `${testID}-footer` : undefined} onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
+          style={[s.footer, paper, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>{footer}</View>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
@@ -46,13 +68,14 @@ export function Screen({ nav, children, footer, testID }: { nav?: ReactNode; chi
 /** OB-05 BackNav: chevron + previous title; with a trailing action, large text collapses Back to a 44 pt chevron. */
 export function Nav({ back, onBack, trailing, leading }: { back?: string; onBack?: () => void; trailing?: ReactNode; leading?: ReactNode }) {
   const { large } = useTextScale();
+  const { theme } = useUiCustomization();
   const collapse = large && !!trailing;
   return (
     <View style={[s.nav, collapse && s.navCollapsed]}>
       {back ? (
         <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={back === 'Back' || back === 'Cancel' ? back : `Back to ${back}`} onPress={onBack}
           style={({ pressed }) => [s.back, collapse && s.backCollapsed, pressed && s.pressed]}>
-          <Icon name="chevron-left" size={L.icon.standard} color={t.color.action} />
+          <Icon name="chevron-left" size={L.icon.standard} color={theme?.actionText ?? t.color.action} />
           {collapse ? null : <Txt role="body" tone="action">{back}</Txt>}
         </Pressable>
       ) : leading ?? <View />}
@@ -70,7 +93,12 @@ export function Gutter({ children, style }: { children: ReactNode; style?: Style
 }
 
 export function Title({ text, display, testID }: { text: string; display?: boolean; testID?: string }) {
-  return <Txt role={display ? 'display' : 'pageTitle'} accessibilityRole="header" testID={testID ?? 'a-question'} style={s.title}>{text}</Txt>;
+  return <Txt ref={useScreenTitle()} role={display ? 'display' : 'pageTitle'} accessibilityRole="header" testID={testID ?? 'a-question'} style={s.title}>{text}</Txt>;
+}
+
+/** The one line of a page that only waits. VoiceOver goes to it, because there is no title. */
+export function WaitText({ text }: { text: string }) {
+  return <Txt ref={useScreenTitle()} role="body">{text}</Txt>;
 }
 
 export function Subtitle({ text }: { text: string }) {
@@ -86,7 +114,11 @@ export function Eyebrow({ text }: { text: string }) {
 }
 
 export function Section({ children, tight, style }: { children: ReactNode; tight?: boolean; style?: StyleProp<ViewStyle> }) {
-  return <View style={[s.gutter, tight ? s.sectionTight : s.section, style]}>{children}</View>;
+  const { theme } = useUiCustomization();
+  const spacing = tight ? s.sectionTight : s.section;
+  return <View style={[s.gutter, spacing, theme && {
+    marginTop: spacing.marginTop * theme.spacing, gap: spacing.gap * theme.spacing,
+  }, style]}>{children}</View>;
 }
 
 export function Art({ style }: { style?: StyleProp<ViewStyle> }) {
@@ -109,18 +141,19 @@ export function StepFooter({ label, onPress, disabled, loading, testID = 'a-cont
 
 /* ---------------- OB-01 OutlineAction ---------------- */
 
-export function OutlineAction({ label, onPress, disabled, loading, testID, icon }: {
-  label: string; onPress?: () => void; disabled?: boolean; loading?: boolean; testID?: string; icon?: IconName;
+export function OutlineAction({ label, onPress, disabled, loading, testID, icon, wrapLabel }: {
+  label: string; onPress?: () => void; disabled?: boolean; loading?: boolean; testID?: string; icon?: IconName; wrapLabel?: boolean;
 }) {
   const outline = useEssentialOutline();
+  const { theme } = useUiCustomization();
   const inactive = !!disabled || !!loading;
   const glyph: IconName | undefined = loading ? 'loader-circle' : icon;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: inactive, busy: !!loading }}
       disabled={inactive} onPress={onPress}
-      style={({ pressed }) => [s.outline, outline, disabled && s.outlineDisabled, pressed && s.pressed]}>
+      style={({ pressed }) => [s.outline, outline, theme && { backgroundColor: theme.surface, borderColor: theme.controlBorder, borderRadius: theme.radius.button }, disabled && s.outlineDisabled, pressed && s.pressed]}>
       {glyph ? <Icon name={glyph} size={L.icon.standard} color={disabled ? t.color.secondary : t.color.ink} /> : null}
-      <Txt role="button" tone={disabled ? 'secondary' : 'ink'}>{label}</Txt>
+      <Txt role="button" tone={disabled ? 'secondary' : 'ink'} style={wrapLabel ? s.wrappedLabel : undefined}>{label}</Txt>
     </Pressable>
   );
 }
@@ -129,6 +162,8 @@ export function OutlineAction({ label, onPress, disabled, loading, testID, icon 
 
 export type TextAnswerProps = {
   label?: string;
+  /** What VoiceOver says instead of `label`, where the same label appears more than once on a page. */
+  spokenLabel?: string;
   value: string;
   onChangeText: (text: string) => void;
   placeholder?: string;
@@ -164,7 +199,7 @@ export function TextAnswer(props: TextAnswerProps) {
           onChangeText={onChangeText}
           placeholder={placeholder}
           placeholderTextColor={t.color.secondary}
-          accessibilityLabel={label ?? placeholder}
+          accessibilityLabel={props.spokenLabel ?? label ?? placeholder}
           accessibilityHint={errorMessage || undefined}
           secureTextEntry={props.secure}
           keyboardType={props.keyboardType}
@@ -195,18 +230,23 @@ export function TextAnswer(props: TextAnswerProps) {
 
 /* ---------------- OB-03 ChoiceRow ---------------- */
 
+// Choices say what is chosen with `aria-checked`: phones and browsers both read it, and browsers ignore `accessibilityState`.
+
 export function ChoiceRow({ title, detail, selected, onPress, multi, testID, disabled, state }: {
   title: string; detail?: string | null; selected: boolean; onPress: () => void; multi?: boolean; testID?: string;
   disabled?: boolean; state?: 'pending' | 'unknown';
 }) {
   const outline = useEssentialOutline();
+  const { theme } = useUiCustomization();
   const pending = state === 'pending';
   const inactive = !!disabled || pending;
   return (
     <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'}
-      accessibilityState={{ checked: selected, disabled: inactive, busy: pending }} disabled={inactive}
+      aria-checked={selected} aria-busy={pending} disabled={inactive}
       onPress={() => { if (inactive) return; selectionHaptic(); onPress(); }}
-      style={({ pressed }) => [s.choice, outline, selected && s.choiceSelected, pressed && !selected && s.pressed]}>
+      style={({ pressed }) => [s.choice, outline, selected && s.choiceSelected,
+        theme && { borderRadius: theme.radius.card, borderColor: selected ? theme.actionText : theme.controlBorder,
+          backgroundColor: selected ? theme.selection : theme.surface }, pressed && !selected && s.pressed]}>
       <View style={s.choiceText}>
         <Txt role="bodyStrong">{title}</Txt>
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
@@ -220,18 +260,23 @@ export function ChoiceRow({ title, detail, selected, onPress, multi, testID, dis
   );
 }
 
-export function Choices({ children, multi }: { children: ReactNode; multi?: boolean }) {
-  return <View accessibilityRole={multi ? undefined : 'radiogroup'} style={s.choices}>{children}</View>;
+export function Choices({ children, multi, label }: { children: ReactNode; multi?: boolean; label?: string }) {
+  return <View accessibilityLabel={label} accessibilityRole={multi ? undefined : 'radiogroup'} style={s.choices}>{children}</View>;
 }
 
 /* ---------------- OB-04 ChipChoice ---------------- */
+
+/** iPhone never reads a name set on a group, so each short choice says its group's name after its own. */
+const ChipGroup = createContext<string | undefined>(undefined);
+const inGroup = (label: string, group: string | undefined) => (group ? `${label}, ${group}` : undefined);
 
 export function ChipChoice({ label, selected, onPress, testID, disabled }: {
   label: string; selected: boolean; onPress: () => void; testID?: string; disabled?: boolean;
 }) {
   const outline = useEssentialOutline();
+  const group = useContext(ChipGroup);
   return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: !!disabled }}
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={inGroup(label, group)} aria-checked={selected}
       disabled={!!disabled} onPress={() => { selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.chip, outline, selected && s.chipSelected, pressed && s.pressed]}>
       {selected ? <Icon name="check" size={L.icon.inline} color={t.color.ink} /> : null}
@@ -240,23 +285,31 @@ export function ChipChoice({ label, selected, onPress, testID, disabled }: {
   );
 }
 
-export function ChipSet({ children }: { children: ReactNode }) {
-  return <View style={s.chipSet}>{children}</View>;
+export function ChipSet({ children, label }: { children: ReactNode; label?: string }) {
+  return <ChipGroup.Provider value={label}><View accessibilityLabel={label} style={s.chipSet}>{children}</View></ChipGroup.Provider>;
 }
 
 /* ---------------- unit toggle ---------------- */
 
-export function Segmented<T extends string>({ items, selected, onSelect, testID }: {
+/** `fill` shares the full row equally, so three or four short labels fit a narrow phone. */
+export function Segmented<T extends string>({ items, selected, onSelect, testID, label, disabled, fill, wrap }: {
+  /** The question the bar answers. */
+  label?: string; disabled?: boolean; fill?: boolean;
+  /** For a bar whose choices together are wider than a phone. */
+  wrap?: boolean;
   items: readonly { value: T; label: string }[]; selected: T; onSelect: (value: T) => void; testID?: string;
 }) {
+  // Most labels only need more room once text is larger than normal; then they wrap instead of running off the screen.
+  const scaled = useTextScale().fontScale > 1 || !!wrap;
   return (
-    <View testID={testID} accessibilityRole="radiogroup" style={s.segmented}>
+    <View testID={testID} accessibilityRole="radiogroup" style={[s.segmented, fill && s.segmentedFill, scaled && s.segmentedScaled]}>
       {items.map((item) => {
         const on = item.value === selected;
         return (
-          <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined}
-            accessibilityRole="radio" accessibilityState={{ checked: on }}
-            onPress={() => { selectionHaptic(); onSelect(item.value); }} style={[s.segment, on && s.segmentSelected]}>
+          <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined} accessibilityLabel={inGroup(item.label, label)} disabled={disabled}
+            accessibilityRole="radio" aria-checked={on}
+            onPress={() => { selectionHaptic(); onSelect(item.value); }}
+            style={[s.segment, fill && (scaled ? s.segmentFillScaled : s.segmentFill), scaled && s.segmentScaled, on && s.segmentSelected]}>
             <Txt role="bodyStrong">{item.label}</Txt>
           </Pressable>
         );
@@ -363,7 +416,9 @@ export function Fields({ children }: { children: ReactNode }) {
 
 /* ---------------- switch row (native UISwitch) ---------------- */
 
-export function ToggleRow({ label, detail, value, onValueChange, testID }: {
+/** `waiting` says why the switch does nothing for now. Disabling the native switch would also dim it. */
+export function ToggleRow({ label, detail, value, onValueChange, testID, waiting }: {
+  waiting?: boolean;
   label: string; detail?: string; value: boolean; onValueChange: (value: boolean) => void; testID?: string;
 }) {
   return (
@@ -372,29 +427,39 @@ export function ToggleRow({ label, detail, value, onValueChange, testID }: {
         <Txt role="bodyStrong">{label}</Txt>
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
       </View>
-      <Switch accessibilityLabel={label} value={value} onValueChange={onValueChange} trackColor={{ true: t.color.action, false: t.color.line }} />
+      <Switch accessibilityLabel={label} accessibilityHint={waiting ? 'Not available until the last change is saved.' : undefined} value={value} onValueChange={onValueChange} trackColor={{ true: t.color.action, false: t.color.line }} />
     </View>
   );
 }
 
 /* ---------------- OB-10 AccountRow ---------------- */
 
-export function AccountRow({ label, value, detail, onPress, danger, testID, last }: {
+export function AccountRow({ label, value, detail, onPress, danger, testID, last, disabled }: {
+  disabled?: boolean;
   label: string; value?: string | null; detail?: string | null; onPress?: () => void; danger?: boolean; testID?: string; last?: boolean;
 }) {
-  const body = (
+  const { large } = useTextScale();
+  const { theme } = useUiCustomization();
+  const row = theme && { borderBottomColor: theme.line, paddingVertical: t.space.s12 * theme.spacing };
+  // Always label, detail, value: a pressable row is read as one line, in this order.
+  const texts = (
     <>
-      <View style={s.rowText}>
+      <View style={!large && s.rowText}>
         <Txt role="bodyStrong" tone={danger ? 'error' : 'ink'}>{label}</Txt>
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
       </View>
-      {value ? <Txt role="meta" tone="secondary" style={s.rowValue}>{value}</Txt> : null}
+      {value ? <Txt role="meta" tone="secondary" style={!large && s.rowValue}>{value}</Txt> : null}
+    </>
+  );
+  const body = (
+    <>
+      {large ? <View style={s.rowText}>{texts}</View> : texts}
       {onPress ? <Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /> : null}
     </>
   );
-  if (!onPress) return <View testID={testID} style={[s.arow, last && s.arowLast]}>{body}</View>;
+  if (!onPress) return <View testID={testID} style={[s.arow, row, last && s.arowLast]}>{body}</View>;
   return (
-    <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.arow, last && s.arowLast, pressed && s.pressed]}>
+    <Pressable testID={testID} accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [s.arow, row, last && s.arowLast, pressed && (theme ? { backgroundColor: theme.selection } : s.pressed)]}>
       {body}
     </Pressable>
   );
@@ -473,15 +538,21 @@ export function Footnote({ text, testID }: { text: string; testID?: string }) {
   return <Txt role="meta" tone="secondary" testID={testID} style={s.footnote}>{text}</Txt>;
 }
 
-export function Spinner() {
-  return <Icon name="loader-circle" size={L.icon.standard} color={t.color.secondary} />;
+/** Beside text that explains the wait, leave out `label`; on its own, the spinner has to say what it waits for. */
+export function Spinner({ label }: { label?: string }) {
+  const icon = <Icon name="loader-circle" size={L.icon.standard} color={t.color.secondary} />;
+  if (!label) return icon;
+  return <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityState={{ busy: true }}>{icon}</View>;
 }
+
+/** Space after a page's content: a gap and one button. */
+const SCROLL_PAD = L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom;
 
 const s = StyleSheet.create({
   fill: { flex: 1, backgroundColor: t.color.canvas },
   page: { flexGrow: 1 },
   navSpacer: { minHeight: L.frame.navHeight },
-  scrollPad: { height: L.frame.scrollBottomGap + L.button.minHeight + L.footer.paddingTop + L.footer.paddingBottom },
+  scrollPad: { height: SCROLL_PAD },
   footer: {
     position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: t.color.canvas,
     paddingTop: L.footer.paddingTop, paddingHorizontal: L.frame.gutter,
@@ -512,6 +583,7 @@ const s = StyleSheet.create({
     borderWidth: t.stroke.control, borderColor: t.color.controlBorder, alignSelf: 'stretch',
   },
   outlineDisabled: { backgroundColor: t.color.disabledSurface, borderColor: t.color.line },
+  wrappedLabel: { textAlign: 'center', flexShrink: 1 },
   answer: {
     minHeight: L.textAnswer.minHeight, borderRadius: t.radius.button, borderCurve: 'continuous',
     borderWidth: t.stroke.control, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
@@ -564,10 +636,15 @@ const s = StyleSheet.create({
     paddingVertical: t.space.s12, paddingHorizontal: t.space.s16,
   },
   segmented: {
-    height: L.segmented.height, borderRadius: t.radius.capsule, backgroundColor: t.color.selection,
+    minHeight: L.segmented.height, borderRadius: t.radius.capsule, backgroundColor: t.color.selection,
     padding: L.segmented.padding, flexDirection: 'row', alignSelf: 'flex-start',
   },
   segment: { minWidth: L.segmented.segmentMinWidth, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', paddingHorizontal: t.space.s16 },
+  segmentedFill: { alignSelf: 'stretch' },
+  segmentFill: { flex: 1, minWidth: t.space.s0, paddingHorizontal: t.space.s0 },
+  segmentFillScaled: { flexGrow: 1 },
+  segmentedScaled: { flexWrap: 'wrap', flexShrink: 1 },
+  segmentScaled: { minHeight: L.segmented.height - 2 * L.segmented.padding, flexShrink: 1 },
   segmentSelected: { backgroundColor: t.color.surface, borderWidth: t.stroke.selection, borderColor: t.color.ink },
   fields: { flexDirection: 'row', gap: L.field.pairGap },
   fieldsStacked: { flexDirection: 'column' },
@@ -594,8 +671,9 @@ const s = StyleSheet.create({
     paddingVertical: t.space.s8, borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
   },
   arowLast: { borderBottomWidth: 0 },
-  rowText: { flex: 1, minWidth: 0, gap: t.space.s2 },
-  rowValue: { textAlign: 'right' },
+  // A long value wraps instead of pushing the label and the arrow out of the row.
+  rowText: { flex: 1, minWidth: 2 * L.frame.minimumTarget, gap: t.space.s2 },
+  rowValue: { textAlign: 'right', flexShrink: 1 },
   source: {
     marginTop: L.outcome.sourceGap, paddingTop: t.space.s16, borderTopWidth: t.stroke.divider,
     borderTopColor: t.color.line, gap: t.space.s4,

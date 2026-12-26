@@ -17,9 +17,11 @@ function compile(file, dependencies = {}) {
   return m.exports;
 }
 const { ApiError } = compile('api/transport.ts');
+const replyFields = compile('api/replyFields.ts'), trainingCodec = compile('api/trainingCodec.ts', { './transport': { ApiError }, './replyFields': replyFields });
 const { FormResources } = compile('api/resources.ts', { './client': { ApiError, formApi: null },
-  './firstPlan': compile('api/firstPlan.ts', { './transport': { ApiError },
-    './trainingCodec': compile('api/trainingCodec.ts', { './transport': { ApiError } }) }),
+  './firstPlan': compile('api/firstPlan.ts', { './transport': { ApiError }, './replyFields': replyFields,
+    './trainingCodec': trainingCodec }),
+  './trainingCodec': trainingCodec,
 });
 let createHealthPlanPreview;
 before(async () => {

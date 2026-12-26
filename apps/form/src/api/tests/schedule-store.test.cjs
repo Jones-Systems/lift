@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 
 function compile(file, dependencies) {
   const module = { exports: {} };
@@ -16,7 +17,7 @@ function compile(file, dependencies) {
   return module.exports;
 }
 const transport = compile('transport.ts', {});
-const codec = compile('schedule.ts', { './transport': transport });
+const codec = compile('schedule.ts', { './transport': transport, './replyFields': compile('replyFields.ts', {}) });
 
 const stored = (id, fields) => ({ id, createdAt: '2027-03-03T08:00:00.000Z', ...fields });
 const schedule = () => ({
@@ -36,6 +37,7 @@ const schedule = () => ({
 
 test('the decoder reads session ids, one-offs, Put back, bounded shifts and a start date, and rejects drift in them', () => {
   assert.deepEqual(codec.decodeSchedule(schedule()), schedule());
+  assert.deepEqual(codec.decodeSchedule(newerReply(schedule())), schedule());
   for (const edit of [
     value => { value.days[0].added = false; },
     value => { value.days[0].sessionId = ''; },
@@ -44,10 +46,66 @@ test('the decoder reads session ids, one-offs, Put back, bounded shifts and a st
     value => { delete value.changes[2].fromDate; },
     value => { value.changes[3].until = 'soon'; },
     value => { value.changes[1].until = '2027-03-09'; },
+    value => { value.changes[0].added = true; },
+    value => { value.days[0].effectiveFrom = '2027-03-08'; },
+    value => { value.days[0].accountId = 'other'; },
+    value => { value.days = Array(201).fill(value.days[0]); },
   ]) {
     const value = schedule(); edit(value);
     assert.throws(() => codec.decodeSchedule(value), error => error.code === 'invalid_response');
   }
+});
+
+test('session receipts keep times, ids and bounds on change and undo, but never accept extra fields', async () => {
+  const current = { revision: 7, zone: 'UTC' };
+  const changes = schedule().changes;
+  changes[4].time = { kind: 'exact', at: '06:45' };
+  for (const change of changes) {
+    const { id, createdAt, ...input } = change;
+    if (input.kind === 'putBack') delete input.fromDate;
+    const calls = [];
+    const store = codec.createScheduleStore(async (...args) => {
+      calls.push(args);
+      return args[1] === 'DELETE' ? { revision: 9, removed: change } : { revision: 8, change };
+    }, () => true);
+    assert.deepEqual(await store.change(current, input, 'change-key'), { revision: 8, change });
+    assert.deepEqual(await store.undo({ revision: 8 }, id, 'undo-key'), { revision: 9, removed: change });
+    assert.deepEqual(calls, [
+      ['/v1/schedule/changes?include=sessions', 'POST', { ...input, zone: 'UTC', expectedRevision: 7 }, 'change-key'],
+      [`/v1/schedule/changes/${id}?expectedRevision=8&include=sessions`, 'DELETE', undefined, 'undo-key'],
+    ]);
+    const extra = { ...change, addedLater: true };
+    assert.throws(() => codec.decodeScheduleChangeReceipt({ revision: 8, change: extra }), { code: 'invalid_response' });
+    assert.throws(() => codec.decodeScheduleUndoReceipt({ revision: 9, removed: extra }), { code: 'invalid_response' });
+  }
+});
+
+test('a legacy or mismatched reply cannot confirm a session edit, dated save or undo', async () => {
+  const view = schedule(), current = { revision: 7, zone: view.zone };
+  const move = { kind: 'move', fromDate: '2027-03-07', toDate: '2027-03-08', sessionId: 'a:add-1', time: { kind: 'exact', at: '18:30' } };
+  const unsure = { code: 'invalid_response', effectUnknown: true };
+  const store = reply => codec.createScheduleStore(async () => reply, () => true);
+  delete view.days[0].sessionId;
+  await assert.rejects(store(view).read('2027-03-01', '2027-03-07', view.zone), { code: 'invalid_response', effectUnknown: false });
+  for (const alter of [
+    change => { delete change.time; },
+    change => { change.time = { kind: 'exact', at: '18:31' }; },
+    change => { change.toDate = '2027-03-09'; },
+    change => { delete change.sessionId; },
+    change => { change.sessionId = 'a:other'; },
+  ]) {
+    const change = stored('move', move); alter(change);
+    await assert.rejects(store({ revision: 8, change }).change(current, move, 'move-key'), unsure);
+  }
+  // The server fills in an unambiguous session id and omits a conflict choice if the date is free.
+  const { sessionId, ...dateOnly } = move;
+  const saved = { revision: 8, change: stored('move', move) };
+  assert.deepEqual(await store(saved).change(current, { ...dateOnly, onConflict: 'swap' }, 'move-key'), saved);
+  const shift = { kind: 'shift', fromDate: move.fromDate, days: 1 };
+  await assert.rejects(store({ revision: 8, change: stored('shift', shift) })
+    .change(current, { ...shift, until: '2027-03-10' }, 'shift-key'), unsure);
+  await assert.rejects(store({ revision: 8, removed: stored('other', move) }).undo(current, 'move', 'undo-key'), unsure);
+  await assert.rejects(store({ revision: 8, zone: view.zone, template: [] }).saveWeekly(current, [], '2027-03-08', 'save-key'), unsure);
 });
 
 test('every request asks for sessions, carries the revision and key, and is refused for a replacement account', async () => {

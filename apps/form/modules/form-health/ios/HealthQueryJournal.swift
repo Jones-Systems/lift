@@ -8,6 +8,10 @@ enum HealthQueryLimits {
   static let bucketSamples = 10_000
   static let fileBytes = 16 * 1024 * 1024
   static let pages = 100
+  // The server refuses a request over 64 KiB. This leaves room for what is added around the entries.
+  static let pageBytes = 48 * 1024
+  // How long to trust Apple's list of changes. It forgets deletions after a while, without saying so.
+  static let wholeRead: TimeInterval = 7 * 24 * 60 * 60
   // The newest window of each of the 7 types, and the one before it for late changes.
   static let windowsPerType = 2
   static let streams = 7 * windowsPerType
@@ -53,6 +57,15 @@ func healthISO(_ date: Date) -> String {
   return formatter.string(from: date)
 }
 
+/// One connection made on this phone. It names the files that hold its position.
+struct HealthQueryIdentity: Codable {
+  let accountId: String
+  let connectionId: String
+  let generation: Int
+  let deviceGeneration: String
+  var namespace: String { healthDigest([accountId, connectionId, String(generation), deviceGeneration]) }
+}
+
 struct HealthQueryContext: Codable, Equatable {
   let accountId: String
   let sessionGeneration: String
@@ -65,7 +78,9 @@ struct HealthQueryContext: Codable, Equatable {
   let timeZone: String
   let normalizationVersion: Int
 
-  var namespace: String { healthDigest([accountId, connectionId, String(generation), deviceGeneration]) }
+  var namespace: String {
+    HealthQueryIdentity(accountId: accountId, connectionId: connectionId, generation: generation, deviceGeneration: deviceGeneration).namespace
+  }
   var contextId: String { healthDigest([namespace, type, from, to, timeZone, String(normalizationVersion)]) }
   var stream: String {
     String(data: try! JSONEncoder().encode(["healthkit-v1", type, from, to]), encoding: .utf8)!
@@ -84,7 +99,7 @@ struct HealthQueryContext: Codable, Equatable {
     let start = try healthDate(from), end = try healthDate(to)
     let days = calendar.dateComponents([.day], from: start, to: end).day ?? 0
     guard start < end, calendar.startOfDay(for: start) == start, calendar.startOfDay(for: end) == end,
-      days > 0, days <= 31 else { throw healthFailure("health_invalid_window") }
+      days <= 31 else { throw healthFailure("health_invalid_window") }
   }
   func matches(_ other: HealthQueryContext) -> Bool {
     namespace == other.namespace && type == other.type && from == other.from && to == other.to
@@ -152,7 +167,7 @@ struct HealthPage: Codable {
   let logicalBucketsComplete: Bool
 }
 
-struct HealthBucket: Codable {
+struct HealthBucket: Codable, Equatable {
   let key: String
   let type: String
   let day: String
@@ -165,7 +180,7 @@ struct HealthBucket: Codable {
   let workoutId: String?
 }
 
-struct HealthMember: Codable {
+struct HealthMember: Codable, Equatable {
   let buckets: [String]
   let metrics: [String]
 }
@@ -191,6 +206,20 @@ struct HealthPreparedBatch: Codable {
   let members: [String: HealthMember]
   let buckets: [String: HealthBucket]
   let ledger: [String: HealthBucketLedger]
+  // Set once its values were removed, so that it is only ever matched with the server's position and never sent.
+  var withheld: Bool?
+
+  /// The same batch without health values. Entry ids stay, because they say what a page the server already has published.
+  func withholding() -> HealthPreparedBatch {
+    let bare = pages.map { page -> HealthPreparedPage in
+      let output = page.output
+      let ids = output.records.map { HealthTombstone(id: $0.id, revision: $0.revision) } + output.tombstones
+      return HealthPreparedPage(inputCursor: page.inputCursor, output: HealthPage(records: [], tombstones: ids,
+        anchor: output.anchor, more: output.more, logicalBucketsComplete: output.logicalBucketsComplete))
+    }
+    return HealthPreparedBatch(limit: limit, issuedThrough: issuedThrough, acknowledgedThrough: acknowledgedThrough,
+      pages: bare, anchor: anchor, members: members, buckets: buckets, ledger: ledger, withheld: true)
+  }
 }
 
 struct HealthStreamJournal: Codable {
@@ -200,6 +229,8 @@ struct HealthStreamJournal: Codable {
   var members: [String: HealthMember]
   var buckets: [String: HealthBucket]
   var prepared: HealthPreparedBatch?
+  // When this window was last read from its beginning, not only for changes.
+  var wholeAt: Date?
 }
 
 struct HealthJournal: Codable {
@@ -217,6 +248,8 @@ private struct HealthJournalIdentity: Codable {
   let namespace: String
   let journalId: String
   var retiredReceipt: String?
+  // A digest of the account. Markers written before this field don't have it.
+  var account: String?
 }
 
 // Each namespace has a permanent identity marker. A missing journal never silently
@@ -252,6 +285,26 @@ final class HealthQueryJournalStore {
     catch { throw healthFailure("health_journal_invalid") }
   }
 
+  // Files are written beside the real one and then renamed over it, so a leftover is a write that never happened.
+  // Only a definite "no such file" counts as gone. Anything else, such as a folder that can't be read, is an error.
+  private func discard(_ path: URL) throws {
+    guard Darwin.unlink(path.path) == 0 || errno == ENOENT else { throw healthFailure("health_journal_effect_unknown") }
+  }
+
+  private func exists(_ path: URL) throws -> Bool {
+    var info = stat()
+    if Darwin.lstat(path.path, &info) == 0 { return true }
+    guard errno == ENOENT else { throw healthFailure("health_journal_effect_unknown") }
+    return false
+  }
+
+  /// Nil when there is no such file or its contents are damaged. A file that can't be read just now is an error.
+  private func contents<T: Decodable>(_ path: URL, as: T.Type) throws -> T? {
+    guard try exists(path) else { return nil }
+    let data = try Data(contentsOf: path)
+    return try? JSONDecoder().decode(T.self, from: data)
+  }
+
   private func synchronizeDirectory() throws {
     let fd = Darwin.open(root.path, O_RDONLY)
     guard fd >= 0 else { throw healthFailure("health_journal_effect_unknown") }
@@ -263,7 +316,7 @@ final class HealthQueryJournalStore {
     let data = try JSONEncoder().encode(value)
     guard data.count <= HealthQueryLimits.fileBytes else { throw healthFailure("health_journal_capacity") }
     let staging = path.appendingPathExtension("next")
-    guard !manager.fileExists(atPath: staging.path) else { throw healthFailure("health_journal_recovery_required") }
+    try discard(staging)
     var created = false
     var renamed = false
     do {
@@ -293,10 +346,6 @@ final class HealthQueryJournalStore {
     let file = url(namespace, ".json")
     guard manager.fileExists(atPath: marker.path), manager.fileExists(atPath: file.path) else {
       throw healthFailure("health_journal_missing")
-    }
-    guard !manager.fileExists(atPath: marker.appendingPathExtension("next").path),
-      !manager.fileExists(atPath: file.appendingPathExtension("next").path) else {
-      throw healthFailure("health_journal_recovery_required")
     }
     let identity = try read(marker, as: HealthJournalIdentity.self)
     let journal = try read(file, as: HealthJournal.self)
@@ -334,11 +383,14 @@ final class HealthQueryJournalStore {
         }
       }
     }
+    // The app was closed partway through a save. The saved position is whole, so the unfinished copy can go.
+    try discard(marker.appendingPathExtension("next"))
+    try discard(file.appendingPathExtension("next"))
     try synchronizeDirectory()
     return journal
   }
 
-  func create(_ namespace: String) throws -> HealthJournal {
+  func create(_ namespace: String, accountId: String) throws -> HealthJournal {
     try prepareDirectory()
     guard let entries = manager.enumerator(at: root, includingPropertiesForKeys: nil,
       options: [.skipsSubdirectoryDescendants]) else { throw healthFailure("health_journal_invalid") }
@@ -354,13 +406,14 @@ final class HealthQueryJournalStore {
     guard markers < HealthQueryLimits.namespaceMarkers, active.count < HealthQueryLimits.activeNamespaces else {
       throw healthFailure("health_journal_capacity")
     }
-    for suffix in [".identity", ".identity.next", ".json", ".json.next"] {
-      guard !manager.fileExists(atPath: url(namespace, suffix).path) else { throw healthFailure("health_journal_exists") }
-    }
+    guard !manager.fileExists(atPath: url(namespace, ".identity").path) else { throw healthFailure("health_journal_exists") }
+    // The marker is written last and never removed, so without one these are from a creation that did not finish.
+    for suffix in [".identity.next", ".json", ".json.next"] { try discard(url(namespace, suffix)) }
     let id = UUID().uuidString.lowercased()
     let journal = HealthJournal(version: 1, namespace: namespace, journalId: id, revision: 0, serial: 0, streams: [:], ledger: [:])
-    try write(HealthJournalIdentity(version: 1, namespace: namespace, journalId: id, retiredReceipt: nil), to: url(namespace, ".identity"))
     try write(journal, to: url(namespace, ".json"))
+    try write(HealthJournalIdentity(version: 1, namespace: namespace, journalId: id, retiredReceipt: nil, account: healthDigest([accountId])),
+      to: url(namespace, ".identity"))
     return try load(namespace)
   }
 
@@ -371,7 +424,81 @@ final class HealthQueryJournalStore {
     var next = journal
     next.serial = expectedSerial + 1
     try write(next, to: url(next.namespace, ".json"))
-    return try load(next.namespace)
+    return next
+  }
+
+  /// Removes everything a disconnected connection left here, whatever state its files are in. Safe to repeat.
+  /// Only the marker stays. It holds no health values, and it stops this connection from ever being created again.
+  func erase(_ namespace: String, receipt: String) throws {
+    guard try exists(root) else { return }
+    for suffix in [".json", ".json.next", ".identity.next"] { try discard(url(namespace, suffix)) }
+    try synchronizeDirectory()
+    for suffix in [".json", ".json.next", ".identity.next"] {
+      guard try !exists(url(namespace, suffix)) else { throw healthFailure("health_journal_effect_unknown") }
+    }
+    let marker = url(namespace, ".identity")
+    guard var identity = try contents(marker, as: HealthJournalIdentity.self), identity.retiredReceipt == nil else { return }
+    identity.retiredReceipt = receipt
+    try write(identity, to: marker)
+  }
+
+  /// The account these files are proved to belong to, as a digest, or nil when nothing here proves it.
+  private func owner(_ namespace: String) throws -> String? {
+    let marker = url(namespace, ".identity")
+    var identity = try contents(marker, as: HealthJournalIdentity.self)
+    if identity?.version != 1 || identity?.namespace != namespace { identity = nil }
+    if let account = identity?.account { return account }
+    for suffix in [".json", ".json.next"] {
+      guard let journal = try contents(url(namespace, suffix), as: HealthJournal.self),
+        let context = journal.streams.values.first?.context,
+        // The file's name is a digest that includes the account, so only the real owner's details lead to it.
+        journal.streams.values.allSatisfy({ $0.context.namespace == namespace }) else { continue }
+      let account = healthDigest([context.accountId])
+      if var known = identity {
+        known.account = account
+        try write(known, to: marker)
+      }
+      return account
+    }
+    return nil
+  }
+
+  /// Does `work` for every connection of this account that still has files here. Files that can't be proved to belong to
+  /// anyone may be another account's, so they are left alone and reported once everything else is done.
+  private func forEach(of accountId: String, _ work: (String) throws -> Void) throws {
+    guard try exists(root) else { return }
+    let account = healthDigest([accountId])
+    // Files are named after their connection, a 64-character digest. A marker alone holds no health values.
+    let names = try manager.contentsOfDirectory(atPath: root.path).filter { $0.count > 64 && !$0.contains(".identity") }
+    var failure: Error?
+    for namespace in Set(names.map { String($0.prefix(64)) }).sorted() {
+      do {
+        guard let owner = try owner(namespace) else { throw healthFailure("health_journal_owner_unknown") }
+        if owner == account { try work(namespace) }
+      } catch { failure = failure ?? error }
+    }
+    if let failure { throw failure }
+  }
+
+  /// The same as `erase` for every connection of one account.
+  func eraseAccount(_ accountId: String, receipt: String) throws {
+    try forEach(of: accountId) { try erase($0, receipt: receipt) }
+  }
+
+  /// Removes health values that are saved here but not confirmed by the server. The positions stay, so the same
+  /// entries are read from Apple Health again if the person comes back.
+  func withholdPages(of accountId: String) throws {
+    try forEach(of: accountId) { namespace in
+      var journal = try load(namespace)
+      let waiting = journal.streams.filter { $0.value.prepared != nil && $0.value.prepared?.withheld != true }
+      if waiting.isEmpty { return }
+      for (key, stream) in waiting {
+        var next = stream
+        next.prepared = stream.prepared?.withholding()
+        journal.streams[key] = next
+      }
+      _ = try save(journal, expectedSerial: journal.serial)
+    }
   }
 
   func forget(namespace: String, journalId: String, expectedSerial: Int64, receipt: String) throws {
@@ -390,11 +517,9 @@ final class HealthQueryJournalStore {
     }
     // The confirmed receipt retires this entire connection/device generation, never a sibling namespace.
     for suffix in [".json", ".json.next"] {
-      let target = url(namespace, suffix)
-      if manager.fileExists(atPath: target.path) { try manager.removeItem(at: target) }
+      try discard(url(namespace, suffix))
     }
     try synchronizeDirectory()
-    guard !manager.fileExists(atPath: url(namespace, ".json").path),
-      !manager.fileExists(atPath: url(namespace, ".json.next").path) else { throw healthFailure("health_journal_effect_unknown") }
+    guard try !exists(url(namespace, ".json")), try !exists(url(namespace, ".json.next")) else { throw healthFailure("health_journal_effect_unknown") }
   }
 }

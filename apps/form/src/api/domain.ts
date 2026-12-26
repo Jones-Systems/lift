@@ -20,7 +20,9 @@ export type Onboarding = Revision & {
   answers: Partial<Omit<Profile, 'revision'>>; preferences: Partial<Omit<Preferences, 'revision'>>;
   status: 'draft' | 'completed'; completedAt: string | null;
 };
-export type Account = { accountId: string; appAccountToken: string; profile: Profile; preferences: Preferences; onboarding: Onboarding };
+export type Account = { accountId: string; appAccountToken: string; profile: Profile; preferences: Preferences; onboarding: Onboarding;
+  /** Setup is finished, but there is no plan yet and no final refusal of one for the details as they are now. */
+  firstPlanPending?: boolean };
 export type Cue = { id: string; text: string; required: boolean };
 export type Exercise = {
   id: string; name: string; loadLabel: string; retired: boolean; provenance: Record<string, unknown>;
@@ -45,6 +47,8 @@ export type WorkoutSession = Revision & {
 };
 export type CuePreferences = Revision & {
   kept: string[]; rejected: string[]; order: string[]; replacementRequested: string[];
+  /** Up to two starred kept cues, in order. Absent when the API predates starred cues, so starring is unavailable. */
+  primary?: string[];
   exerciseId: string; requiredConstraints: Cue[]; availableCues: Cue[];
 };
 export type List<T> = { items: T[] };
@@ -53,6 +57,51 @@ export type Stats = {
   confirmedSets: number; repetitions: number; volumeKg: number; completedSessions: number;
   byExercise: { exerciseId: string; confirmedSets: number; repetitions: number; volumeKg: number; maxWeightKg: number }[];
   units: { load: 'kg'; volume: 'kg-repetitions' }; includesActiveConfirmedSets: boolean;
+};
+/** Training statistics from `/v1/stats/trends`. Load figures are null and `coverage` is present when an unknown-load source set contributed. */
+export type StatsBucket = 'week' | 'month' | 'year';
+export type StatsBucketMetrics = { confirmedSets: number; repetitions: number | null; volumeKg: number | null; coverage?: SourceStatsCoverage };
+export type StatsSeries = {
+  bucket: StatsBucket;
+  items: (StatsBucketMetrics & { start: string; completedSessions: number })[];
+  /** Consecutive Monday-to-Sunday weeks with a finished workout; the current week never breaks it. */
+  streak: { weeks: number; activeThisWeek: boolean };
+  allTime: StatsBucketMetrics & { completedSessions: number };
+  units: Stats['units']; includesActiveConfirmedSets: true;
+};
+/** Every e1RM is an estimate (Epley, 1 to `maxReps` repetitions) and is labelled "estimated". */
+export type E1rmBasis = { formula: 'epley'; maxReps: number; label: 'estimated' };
+export type StatsRecord = {
+  exerciseId: string; date: string; sessionId: string; setId: string; kind: 'weight' | 'e1rm';
+  weightKg: number; reps: number; e1rmKg: number | null; previousKg: number | null;
+};
+/** `newer`: how many more records in this answer only a newer app can show. */
+export type StatsRecords = { items: StatsRecord[]; newer?: number; hasMore: boolean; e1rm: E1rmBasis; coverage?: SourceStatsCoverage };
+/** The set a figure comes from, with that set's own date and record status. */
+export type StatsBestSet = { setId: string; date: string; reps: number };
+export type StatsBestLoad = StatsBestSet & { weightKg: number; isRecord: boolean };
+export type ExerciseSeriesPoint = {
+  date: string; sessionId: string; status: 'active' | 'completed'; confirmedSets: number;
+  heaviest: StatsBestLoad | null; e1rm: (StatsBestLoad & { e1rmKg: number }) | null; volumeKg: number | null;
+  mostReps: (StatsBestSet & { measuredLoad: boolean }) | null; coverage?: SourceStatsCoverage;
+};
+export type ExerciseSeries = { exerciseId: string; items: ExerciseSeriesPoint[]; e1rm: E1rmBasis };
+export type MovementGroup = 'quads' | 'glutes' | 'hamstrings' | 'chest' | 'shoulders' | 'triceps' | 'back' | 'biceps' | 'calves';
+/** General-fitness defaults (`basis`), shown as "typical range", not a prescription. */
+export type MovementGroupWeek = {
+  week: string; basis: 'movement_pattern_default'; typicalRange: { min: number; max: number };
+  items: { group: MovementGroup; confirmedSets: number; status: 'below' | 'within' | 'above'; intensity: number }[];
+  unmapped: { exerciseId: string; confirmedSets: number }[];
+  /** A newer server also counted sets for a group this app has no name for. */
+  moreGroups?: true;
+};
+/** One answer for the whole Trends screen, read by the server at one moment. `today` is the server's date in `zone`. */
+export type Trends = {
+  zone: string; today: string; series: StatsSeries; records: StatsRecords; groups: MovementGroupWeek;
+  /** Every movement with a confirmed set, most sets first. */
+  exercises: { exerciseId: string; confirmedSets: number }[];
+  /** The movement asked for, or the most logged one when that has no confirmed set. */
+  exercise: ExerciseSeries | null;
 };
 export type EntitlementGrant = {
   id: string; entitlement: string; source: string; grantedAt: string; expiresAt: string | null;
@@ -68,12 +117,14 @@ export type Entitlements = {
 export type Capabilities = {
   authentication: {
     emailPassword: { status: string; registration: 'closed' | 'allowlist'; passwordRecovery: string };
-    google: { status: string; nativeChallenge?: string }; apple: { status: string }; phone: { status: string };
+    google: { status: string; nativeChallenge?: string }; apple: { status: string }; facebook?: { status: string }; phone: { status: string };
     session: { transport: string; expiresInSeconds: number };
   };
   transcription: { grok: { status: string }; appleOnDevice: { status: string } };
   purchases: { apple: { status: string }; chargesEnabled: false };
   promos: { status: string; chargesEnabled: false };
+  /** `complete` means this server can finish deletions, even while it is not accepting new ones. */
+  runtimeModules?: { accountDeletion?: { supported: boolean; complete: boolean } };
 };
 
 export type LegacyPlan = Plan;
@@ -148,7 +199,7 @@ export type ScheduleTime = { kind: 'any' | 'morning' | 'afternoon' | 'evening' }
 export type ScheduleTemplateEntry = { weekday: ScheduleWeekday; planId: string; time?: ScheduleTime };
 export type ScheduleConflictChoice = 'swap' | 'shift';
 export type ScheduleChangeInput =
-  /** `sessionId` picks one session on `fromDate`; without it the day's first session is used. */
+  /** `sessionId` picks one session on `fromDate`. Without it the server refuses an ambiguous date. */
   | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice; time?: ScheduleTime; sessionId?: string }
   | { kind: 'skip'; fromDate: string; sessionId?: string }
   /** `until` (inclusive) bounds the shift; without it every later session moves. */

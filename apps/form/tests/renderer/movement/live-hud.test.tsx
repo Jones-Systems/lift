@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { MC } from '../../../src/features/movement/copy';
 import { FormCheck } from '../../../src/features/movement/MovementCaptureFlow';
 import {
-  REPLAY_CLIP, SAVED_PROPORTIONS, bodyScans, calibrationFor, clipResult, emptySummary, fakeCamera, fakeNative, fakeStore, liveRep, ports,
+  REPLAY_CLIP, SAVED_PROPORTIONS, bodyScans, calibrationFor, clipResult, deferred, emptySummary, fakeCamera, fakeNative, fakeStore, liveRep, ports,
 } from './harness';
 
 jest.mock('expo-crypto', () => ({
@@ -34,6 +34,23 @@ async function openLive(record: boolean, permission = 'granted') {
   if (!record) await fireEvent(screen.getByTestId('movement-live-record'), 'valueChange', false);
   return { fake, camera, store };
 }
+
+test('the starting check can only count the requested live squat and never records a clip or opens a score', async () => {
+  const fake = fakeNative({ live: true, permission: 'granted' });
+  const onCount = jest.fn();
+  await render(<FormCheck target={{ exerciseKind: 'squat' }} onLiveCountReview={onCount}
+    ports={ports({ fake, cameraView: fakeCamera().Camera })} onClose={() => {}} />);
+  for (const id of ['movement-choose-video', 'movement-mode', 'movement-sample', 'movement-live-record', 'movement-exercise-deadlift'])
+    expect(screen.queryByTestId(id)).toBeNull();
+  await press('movement-live-start');
+  expect(fake.named('startLiveSession')[0]!.args[0]).toMatchObject({ exerciseKind: 'squat', record: false });
+  await press('movement-live-stop');
+  const summary = emptySummary('squat', calibrationFor(null, false), [liveRep(0)]);
+  await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', summary, recordedClip: null }); });
+  expect(onCount).toHaveBeenCalledWith(expect.objectContaining({ exercise: 'squat', captureMode: 'live', source: 'live_summary', status: 'reviewed' }));
+  expect(screen.queryByTestId('movement-review')).toBeNull();
+  expect(fake.named('analyzeClip')).toHaveLength(0);
+});
 
 test('live HUD: the camera view anchors on tap, telemetry updates the banner, and Stop without a replay saves the live count directly', async () => {
   const { fake, camera, store } = await openLive(false);
@@ -83,6 +100,24 @@ test('live HUD: the camera view anchors on tap, telemetry updates the banner, an
   expect(saved.captureProtocol.plateCalibrated).toBe(false);
   expect(JSON.stringify(saved)).not.toMatch(/video|clip|uri|file:|landmark|joint|poseFrames/i);
   expect(screen.getByText(MC.saved)).toBeTruthy();
+});
+
+test('tapping Start twice while the camera starts opens one live session and never says tracking stopped', async () => {
+  const { fake } = await openLive(false);
+  // The camera takes a moment to start, and the native module refuses a second session while one is running.
+  const starting = deferred<{ sessionId: string }>();
+  let sessions = 0;
+  jest.spyOn(fake.native, 'startLiveSession').mockImplementation(async () => {
+    sessions += 1;
+    if (sessions > 1) throw Object.assign(new Error('A live session is already running.'), { code: 'busy' });
+    return starting.promise;
+  });
+  await press('movement-live-start');
+  await press('movement-live-start');
+  await act(async () => { starting.resolve({ sessionId: 'live-1' }); });
+  expect(screen.getByTestId('movement-live-stop')).toBeTruthy();
+  expect(screen.queryByText(MC.liveFailed)).toBeNull();
+  expect(sessions).toBe(1);
 });
 
 async function stopWith(summary: unknown, record = false) {

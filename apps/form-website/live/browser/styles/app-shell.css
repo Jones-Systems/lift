@@ -1,0 +1,140 @@
+[hidden] {
+  display: none !important;
+}
+#app {
+  --app-gap: var(--form-space-24);
+  background: var(--form-paper);
+  color: var(--form-ink);
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+#app[data-density='compact'] {
+  --app-gap: var(--form-space-12);
+}
+#app[data-density='spacious'] {
+  --app-gap: var(--form-space-32);
+}
+#app[data-corners='sharp'] {
+  --form-radius-card: var(--form-space-4);
+  --form-radius-button: var(--form-space-4);
+  --form-radius-field: var(--form-space-4);
+}
+#app[data-corners='balanced'] {
+  --form-radius-card: var(--form-space-16);
+  --form-radius-button: var(--form-space-12);
+  --form-radius-field: var(--form-space-12);
+}
+#app a {
+  color: var(--form-action-text, var(--form-action));
+}
+.app-head {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: var(--form-space-16);
+  padding: var(--form-space-12) var(--form-gutter);
+  flex-wrap: wrap;
+  background: var(--form-surface);
+  border-bottom: 1px solid var(--form-line);
+}
+.app-head .mark {
+  margin-inline-end: auto;
+}
+.app-head a,
+#tabs a {
+  min-height: var(--form-size-target);
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  font-weight: 700;
+}
+#tabs {
+  display: flex;
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  background: var(--form-surface);
+  box-shadow: var(--form-e1);
+  padding: var(--form-space-8);
+  padding-bottom: calc(var(--form-space-8) + env(safe-area-inset-bottom));
+  overflow: auto;
+}
+#tabs a svg {
+  width: var(--form-space-20);
+  height: var(--form-space-20);
+  flex-shrink: 0;
+}
+#tabs a {
+  flex-direction: column;
+  gap: var(--form-space-4);
+  flex: 1 0 auto;
+  justify-content: center;
+  border-radius: var(--form-radius-button);
+  padding: var(--form-space-8) var(--form-space-12);
+}
+#tabs a[aria-current],
+#tabs a:hover {
+  background: var(--form-selection);
+}
+#tabs a[aria-current] {
+  text-decoration: underline;
+}
+#workspace {
+  padding: var(--app-gap);
+  min-width: 0;
+  margin-bottom: calc(var(--form-space-96) + env(safe-area-inset-bottom));
+}
+@media (min-width: 52rem) {
+  #app {
+    grid-template-columns: 13rem minmax(0, 1fr);
+  }
+  #tabs {
+    position: sticky;
+    top: 0;
+    flex-direction: column;
+    gap: var(--form-space-8);
+    margin: var(--app-gap) 0 0 var(--form-space-12);
+    border-radius: var(--form-radius-card);
+  }
+  #tabs a {
+    flex-direction: row;
+    gap: var(--form-space-12);
+    justify-content: start;
+  }
+  #workspace {
+    grid-column: 2;
+    margin-bottom: 0;
+  }
+}
+.skip {
+  position: absolute;
+  inset-inline-start: var(--form-space-16);
+  top: -6rem;
+  z-index: 30;
+  padding: var(--form-space-12) var(--form-space-20);
+  background: var(--form-ink);
+  color: var(--form-paper);
+  border-radius: var(--form-radius-small);
+}
+.skip:focus {
+  top: var(--form-space-12);
+}
+#tabs[hidden] + #workspace {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+#workspace.subscription {
+  padding: 0;
+  background: linear-gradient(var(--form-atmosphere), var(--form-paper) 60%);
+}
+.subscription .price-head,
+.subscription .price-how {
+  max-width: var(--form-size-form-measure);
+}
+.subscription #promo {
+  gap: var(--form-space-12);
+}

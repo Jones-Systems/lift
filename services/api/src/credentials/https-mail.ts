@@ -33,23 +33,27 @@ const copy: Record<CredentialMailInput['type'], { subject: string; action: strin
  */
 export function createCredentialMail(input: CredentialMailConfiguration, options: {
   fetcher?: typeof fetch; timeoutMs?: number; report?: (line: string) => void;
-} = {}): CredentialMailPort & { dispatch(input: CredentialMailInput): Promise<void> } {
+} = {}): CredentialMailPort & { dispatch(input: CredentialMailInput): Promise<void>; emailChanged(previousEmail: string): Promise<void> } {
   const config = credentialMailConfiguration.parse(input), provider = providers[config.provider];
   const { fetcher = fetch, timeoutMs = 10_000, report = writeLine } = options;
-  return Object.freeze({ status: () => 'configured_unverified' as const, async dispatch(message: CredentialMailInput) {
-    const { subject, action, ignore } = copy[message.type];
-    const text = `Use this code to ${action}:\n\n${message.otp}\n\nIt works for up to 10 minutes. ${ignore}\n`;
+  const send = async (to: string, subject: string, text: string): Promise<void> => {
     let failure: string;
     try {
       const response = await fetcher(provider.url, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
         headers: { ...provider.headers(config.apiKey), 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'form-api' },
-        body: JSON.stringify(provider.body({ from: `Form <${config.from}>`, to: message.email, subject, text })),
+        body: JSON.stringify(provider.body({ from: `Form <${config.from}>`, to, subject, text })),
       });
       await response.body?.cancel();
       if (response.ok) return;
       failure = `status ${response.status}`;
     } catch (error) { failure = error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : 'network error'; }
     report(`Form credential mail not accepted: ${config.provider} ${failure}`);
-  } });
+  };
+  return Object.freeze({ status: () => 'configured_unverified' as const, dispatch(message: CredentialMailInput) {
+    const { subject, action, ignore } = copy[message.type];
+    return send(message.email, subject, `Use this code to ${action}:\n\n${message.otp}\n\nIt works for up to 10 minutes. ${ignore}\n`);
+  }, emailChanged: (previousEmail: string) => send(previousEmail, 'Your Form email was changed',
+    'The email for your Form account was changed, so this address no longer signs in to Form.\n\nIf you made this change, you’re all set. '
+    + 'If you didn’t, someone else may have used your account. Contact Form support.\n') });
 }

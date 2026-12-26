@@ -2,10 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ApiError } from '../api/transport';
 import type { BodyScanStore } from '../api/bodyScans';
 import {
-  createPhotoCaptureLifecycle, type CaptureCloseReason, type CaptureFence, type PhotoAnalysisConsent,
+  SCAN_VIEWS, createPhotoCaptureLifecycle, type CaptureCloseReason, type CaptureFence, type PhotoAnalysisConsent,
   type PhotoAnalysisResult, type PhotoCaptureLifecycle,
 } from './capture';
-import { GuidedPhoto } from './GuidedPhoto';
+import type { HeightUnit, SavedHeight } from './capture/savedHeight';
+import { GuidedPhoto, type TypedHeight } from './GuidedPhoto';
 import { qualifiedCapture, type PhotoSession } from './qualifiedCapture';
 import type { SavedBodyScan } from './scan/proportions';
 import { ScanResult } from './ScanResult';
@@ -19,12 +20,14 @@ type Visit = {
   end(reason: CaptureCloseReason, issue?: string): void;
 };
 /** A finished scan holds derived numbers only; its photos were released when it was created. */
-type Finished = { session: PhotoSession; accountId: string; result: PhotoAnalysisResult };
+type Finished = { session: PhotoSession; accountId: string; result: PhotoAnalysisResult; unit: HeightUnit };
 export type SavedScanState = Readonly<
   | { status: 'loading' | 'unavailable' | 'error'; scan: null }
   | { status: 'ready'; scan: SavedBodyScan | null }>;
 export type SavedScanControls = Readonly<{
   saved: SavedScanState;
+  /** The profile's height, read only when the saved scan has lengths. They were scaled by the height of that day. */
+  profileHeight: SavedHeight | null;
   remove: (() => Promise<boolean>) | undefined;
   reload: () => void;
 }>;
@@ -90,20 +93,31 @@ function useSavedScan(session: PhotoSession | undefined, accountId: string, stor
 }
 
 export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, generation }: CaptureFence,
-  store: BodyScanStore | null = null) {
+  store: BodyScanStore | null = null, returnToToday?: () => void) {
   const binding = useMemo(() => session ? qualifiedCapture() : null, [session]);
   const [visit, setVisit] = useState<Visit | null>(null);
   const [finished, setFinished] = useState<Finished | null>(null);
   const [retake, setRetake] = useState(false);
   const owner = useRef<Visit | null>(null);
   const retiring = useRef(false);
+  /** Lets a retake start from the height typed for the scan it replaces. In memory only. */
+  const typedHeight = useRef<TypedHeight | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [cleanup, setCleanup] = useState<'pending' | 'unknown' | null>(null);
   const { saved, remember, remove, reload } = useSavedScan(session, accountId, store);
+  const scaled = saved.scan?.lengths !== undefined;
+  const [profileHeight, setProfileHeight] = useState<SavedHeight | null>(null);
+  useEffect(() => {
+    setProfileHeight(null);
+    if (!scaled || !session || !binding?.savedHeight) return;
+    let live = true;
+    void binding.savedHeight(session).then(height => { if (live && valid(session, accountId)) setProfileHeight(height); }, () => {});
+    return () => { live = false; };
+  }, [scaled, session, binding, accountId]);
   const finish = useCallback((reason: CaptureCloseReason, issue?: string) => {
     // Background, account change and unmount also clear a finished result held on screen.
     const original = owner.current;
-    if (reason !== 'cancel' || !original) setFinished(null);
+    if (reason !== 'cancel' || !original) { setFinished(null); typedHeight.current = null; }
     if (!original) return;
     retiring.current = true;
     owner.current = null;
@@ -119,6 +133,11 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
       setCleanup(retiring.current ? 'unknown' : null);
     }, () => setCleanup('unknown'));
   }, []);
+
+  /** iOS makes Form inactive while it asks about the camera. No photo exists yet, so that visit waits for the answer. */
+  const inactive = useCallback(() => {
+    if (owner.current?.lifecycle.getState().phase !== 'permission_request') finish('background');
+  }, [finish]);
 
   useLayoutEffect(() => () => finish('unmount'), [finish]);
   useLayoutEffect(() => {
@@ -143,6 +162,7 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
 
   const start = (consented = false) => {
     if (!session || !binding || retiring.current || owner.current || !valid(session, accountId)) return;
+    if (!consented) typedHeight.current = null;
     try {
       const shellSessionGeneration = session.sessionGeneration;
       const active = (): boolean => owner.current === next && valid(session, accountId)
@@ -159,7 +179,11 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
         },
       }, binding.port);
       const next: Visit = { session, lifecycle, consent: null, consented, current: active,
-        end(reason, issue) { if (owner.current === next) finish(reason, issue); } };
+        end(reason, issue) {
+          if (owner.current !== next) return;
+          finish(reason, issue);
+          if (reason === 'cancel' && valid(session, accountId)) returnToToday?.();
+        } };
       owner.current = next;
       setFinished(null);
       setMessage(null);
@@ -167,12 +191,17 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
     } catch { setMessage('Body Scan is unavailable. You can still enter measurements.'); }
   };
 
-  const complete = (from: Visit, result: PhotoAnalysisResult) => {
+  const complete = (from: Visit, result: PhotoAnalysisResult, unit: HeightUnit) => {
     if (owner.current !== from || !from.current()) return;
-    setFinished({ session: from.session, accountId, result });
-    // Release the lease and both photos now; only the derived result remains.
+    setFinished({ session: from.session, accountId, result, unit });
+    // Release the lease and the photos now; only the derived result remains.
     finish('cancel');
   };
+
+  // Only the original navigation can open consent. A rerender, retry or foreground event cannot reopen it.
+  useLayoutEffect(() => {
+    if (returnToToday) start(false);
+  }, []);
 
   // A retake waits for the previous lease to be released, then reopens with this sign-in's choices.
   useEffect(() => {
@@ -183,11 +212,13 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
 
   const resultSession = resultCurrent ? finished!.session : null;
   const screen = visit && current && binding ? (
-    <GuidedPhoto lifecycle={visit.lifecycle} Preview={binding.Preview} current={visit.current} consented={visit.consented}
+    <GuidedPhoto lifecycle={visit.lifecycle} Preview={binding.Preview} Live={binding.Live} views={SCAN_VIEWS}
+      savedHeight={async () => await binding.savedHeight?.(visit.session) ?? null} current={visit.current} consented={visit.consented}
+      typedHeight={typedHeight.current} onTypedHeight={height => { typedHeight.current = height; }}
       decide={decision => { if (owner.current === visit) visit.consent = decision; }}
-      complete={result => complete(visit, result)} end={visit.end} />
+      complete={(result, unit) => complete(visit, result, unit)} end={visit.end} backToToday={!!returnToToday} />
   ) : resultCurrent && resultSession ? (
-    <ScanResult result={finished!.result}
+    <ScanResult result={finished!.result} unit={finished!.unit}
       save={store && saved.status !== 'unavailable' ? async (input, key) => {
         const scan = await store.save(input, key);
         remember(scan);
@@ -197,11 +228,14 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
       current={() => valid(resultSession, accountId) && resultSession === session}
       onSaved={() => {}}
       onRetake={() => { setFinished(null); setRetake(true); }}
-      onDone={() => setFinished(null)} />
+      backToToday={!!returnToToday} onDone={() => {
+        setFinished(null);
+        if (valid(resultSession, accountId)) returnToToday?.();
+      }} />
   ) : null;
-  const controls: SavedScanControls = { saved, remove, reload };
+  const controls: SavedScanControls = { saved, profileHeight, remove, reload };
   return {
-    screen, finish, allowed, savedScan: controls,
+    screen, finish, inactive, allowed, savedScan: controls,
     start: allowed && !cleanup ? () => start(false) : undefined,
     message: cleanup === 'unknown' ? 'Form couldn’t confirm the camera session ended. Body Scan is paused.'
       : cleanup === 'pending' && !finished ? 'Closing the camera session…' : message,

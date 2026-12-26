@@ -23,7 +23,7 @@ beforeEach(() => { jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockRe
 afterEach(async () => { await cleanup(); });
 
 /** The real client over a synthetic server that checks revisions and replays keys, as the API does. */
-async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, hold?: Promise<void>) {
+async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, hold?: Promise<void>, newer: string[] = []) {
   const week = base(); edit(week);
   const writes: Write[] = [], replies: (ApiError | 'lose-reply' | 'garble' | { effectiveFrom: string })[] = [];
   const receipts = new Map<string, unknown>();
@@ -50,7 +50,8 @@ async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, ho
     if (reply === 'lose-reply') throw new ApiError(503, 'unavailable', 'lost', true);
     return receipt;
   }, () => true);
-  await render(<YourWeekScreen store={store} loadPlans={async () => { await hold; return plans; }} backLabel="Settings" onBack={() => {}} onUnauthenticated={() => {}} />);
+  await render(<YourWeekScreen store={store} loadPlans={async () => { await hold; return { items: plans, newer }; }}
+    backLabel="Settings" onBack={() => {}} onUnauthenticated={() => {}} />);
   if (!hold) await screen.findByTestId('a-week-row-2027-03-03');
   return { week, writes, replies, reads: () => reads, failReads: (error: ApiError | null) => { readFails = error; }, resume: () => act(async () => { resume('active'); }) };
 }
@@ -141,6 +142,7 @@ test('a skipped session is put back, an added one removed, and a moved one retur
 test('moving onto a day that has a session asks first, and only the picked session of a shared day moves', async () => {
   const f = await open(week => { week.days.push(session('2027-03-03', 'lower', { sessionId: 'a:add-1', added: true })); });
   await press('a-week-row-2027-03-03-2');
+  await press('a-week-time-morning');
   await step('Day', 2);
   await press('a-week-move');
   expect(screen.getByText('Fri, Mar 5 already has Lower.')).toBeTruthy();
@@ -148,7 +150,33 @@ test('moving onto a day that has a session asks first, and only the picked sessi
   await press('a-week-conflict-shift');
   await press('a-week-conflict-save');
   await result('Lower moved to Fri, Mar 5.');
-  expect(f.writes[0].body).toMatchObject({ kind: 'move', toDate: '2027-03-05', onConflict: 'shift', sessionId: 'a:add-1' });
+  expect(f.writes[0].body).toMatchObject({ kind: 'move', toDate: '2027-03-05', onConflict: 'shift', sessionId: 'a:add-1', time: { kind: 'morning' } });
+});
+
+test('changing only the time targets the selected session and retries with the exact same time and key', async () => {
+  const f = await open(week => { week.days[1].time = { kind: 'exact', at: '23:59' }; });
+  await press('a-week-row-2027-03-03');
+  expect(screen.getByTestId('a-week-move')).toBeDisabled();
+  await step('Hour'); await step('Minute'); await press('a-week-period-am');
+  f.replies.push('lose-reply');
+  await press('a-week-move');
+  await screen.findByTestId('a-week-unknown');
+  expect(screen.getByTestId('a-week-time-evening')).toBeDisabled();
+  expect(screen.getByLabelText('Increase Minute')).toBeDisabled();
+  await press('a-week-retry');
+  await result('Upper time updated. 12:00 AM.');
+  expect(f.writes[0]).toMatchObject({ path: '/v1/schedule/changes?include=sessions', method: 'POST',
+    body: { kind: 'time', fromDate: '2027-03-03', sessionId: 't:2027-03-03:upper', time: { kind: 'exact', at: '00:00' } } });
+  expect(f.writes[0].body).not.toHaveProperty('toDate');
+  expect(f.writes[1]).toEqual(f.writes[0]);
+});
+
+test('newer plans are acknowledged without offering an unknown plan as an extra session', async () => {
+  await open(undefined, [], undefined, ['upper', 'lower']);
+  expect(screen.getByTestId('a-week-newer-plans')).toHaveTextContent('Update the app to see newer items');
+  await press('a-week-add');
+  expect(screen.getByTestId('a-week-add-save')).toBeDisabled();
+  expect(screen.queryByText('Create a plan first, then add it here.')).toBeNull();
 });
 
 test('finished and past sessions cannot be opened', async () => {
@@ -187,6 +215,33 @@ test('a session finished on another device explains why it stays', async () => {
   f.replies.push(new ApiError(409, 'schedule_session_finished', 'schedule_session_finished'));
   await press('a-week-row-2027-03-03'); await press('a-week-skip');
   await waitFor(() => expect(screen.getByTestId('a-week-failed')).toHaveTextContent('You’ve already done a session on that day, so it stays there.'));
+});
+
+test('a required update and a session limit explain the refusal without claiming a save', async () => {
+  const f = await open();
+  await press('a-week-add'); await press('a-week-add-plan-lower');
+  for (const [status, code, message] of [
+    [409, 'schedule_update_required', 'Update the app to make this change.'],
+    [422, 'schedule_session_limit', 'There are too many sessions around that day. Remove one first.'],
+  ] as const) {
+    f.replies.push(new ApiError(status, code, code));
+    await press('a-week-add-save');
+    await waitFor(() => expect(screen.getByTestId('a-week-failed')).toHaveTextContent(message));
+    expect(screen.queryByTestId('a-week-result')).toBeNull();
+    expect(screen.queryByTestId('a-week-undo')).toBeNull();
+  }
+  expect(f.writes).toHaveLength(2);
+  expect(f.week.revision).toBe(4);
+});
+
+test('a newer session status prevents editing an incomplete week and asks for an update', async () => {
+  const f = await open();
+  Object.assign(f.week.days[0], { status: 'postponed' });
+  await f.resume();
+  expect(await screen.findByText('Update the app to see this')).toBeTruthy();
+  expect(screen.queryByTestId('a-week-weekly')).toBeNull();
+  expect(screen.queryByTestId('a-week-add')).toBeNull();
+  expect(f.writes).toEqual([]);
 });
 
 test('editing a weekly schedule that has not started keeps its start day', async () => {

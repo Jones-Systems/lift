@@ -15,7 +15,7 @@ function load(file) {
   });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)((name) => {
-    if (!/^(\.\/(native|types|adapter|choices|lifecycle|analysis)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error(`unexpected import: ${name}`);
+    if (!/^(\.\/(native|types|adapter|choices|lifecycle|analysis|estimate|limits|observation|viewCheck)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error(`unexpected import: ${name}`);
     return load(name.startsWith('./') ? name.slice(2) : name);
   }, mod, mod.exports);
   modules.set(file, mod.exports);
@@ -37,7 +37,7 @@ function fixture(overrides = {}) {
   let shell = originalShell, authCurrent = true, bodyGeneration = 8;
   const context = {
     shellSessionGeneration: originalShell,
-    isCurrentShellSession: () => shell === originalShell,
+    views: ['front', 'side'], isCurrentShellSession: () => shell === originalShell,
     isCurrentAuth: () => authCurrent,
     bodyFence: { ...fence },
     isCurrentBodySession: () => bodyGeneration === 8,

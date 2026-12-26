@@ -1,13 +1,16 @@
 import { DomainError } from '../errors.js';
+import { hasCommunityDeletion } from '../community/account-deletion.js';
 import type { Sqlite } from '../storage.js';
 import { CurrentSuppressionAuthority } from '../runtime-modules/currentness.js';
 import { boundSuppressionAuthority, prepareCached, suppressionAuthority } from './guards.js';
+import { moduleDeletions } from './coverage.js';
 import type { AccountLifecycle } from './service.js';
 import type { DisableRecord, SuppressionLedger } from './types.js';
 
 declare const authorityBrand: unique symbol;
 export type LocalPurgeAuthority = Readonly<{ [authorityBrand]: true }>;
-const qualifiedCategories = Object.freeze(['usage_limits', 'bugIntake', 'activity', 'trainingFeedback', 'progressComparison', 'body']);
+const qualifiedCategories = Object.freeze(['usage_limits', 'bugIntake', 'activity', 'trainingFeedback', 'progressComparison', 'body',
+  'bodyScans', 'movementAssessments', ...moduleDeletions.map(module => module.category)]);
 export type LocalPurgeFrame = Readonly<{
   db: Sqlite; requestId: string; accountId: string; authUserId: string; epoch: number; sequence: number;
   operationId: string; qualifiedCategories: readonly string[]; ledger: SuppressionLedger;
@@ -74,7 +77,10 @@ export function issueLocalPurgeAuthority(owner: AccountLifecycle, input: Readonl
   if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(input.operationId)) throw new DomainError(400, 'purge_operation_id_invalid');
   // Own the immediate transaction; never mint from a caller's uncommitted state.
   if (db.inTransaction) throw new DomainError(503, 'purge_issuer_transaction_required');
-  const frame = db.transaction(() => inspect(db, input.requestId, input.operationId)).immediate();
+  const inspected = db.transaction(() => inspect(db, input.requestId, input.operationId)).immediate();
+  const frame = hasCommunityDeletion(db, owner.adapters)
+    ? Object.freeze({ ...inspected, qualifiedCategories: Object.freeze([...qualifiedCategories, 'community']) })
+    : inspected;
   const capability = Object.freeze(Object.defineProperty(Object.create(null), 'toJSON', {
     value: () => { throw new DomainError(409, 'purge_authority_not_serializable'); },
   })) as LocalPurgeAuthority;

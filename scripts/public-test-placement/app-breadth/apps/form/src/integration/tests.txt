@@ -9,6 +9,7 @@ apps/form/src/integration/tests/command-custody.test.cjs
 apps/form/src/integration/tests/command-owner-session.test.cjs
 apps/form/src/integration/tests/context-confirmation-mount.test.cjs
 apps/form/src/integration/tests/context-confirmation.test.cjs
+apps/form/src/integration/tests/customization-session.test.cjs
 apps/form/src/integration/tests/health-preview.test.cjs
 apps/form/src/integration/tests/lifecycle-session.test.cjs
 apps/form/src/integration/tests/manual-progress-http.test.cjs

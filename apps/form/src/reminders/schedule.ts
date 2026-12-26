@@ -9,9 +9,10 @@ export type ReminderPlan = Readonly<{ weekdays: readonly IsoWeekday[]; hour: num
 export type ReminderChoice = ReminderPlan;
 
 export const DEFAULT_REMINDER_TIME: ReminderTime = Object.freeze({ hour: 18, minute: 0 });
+// Sent by the phone every week without asking the server, so it must hold with no plan, offline or after today's workout.
 export const REMINDER_CONTENT = Object.freeze({
   title: 'Time to train',
-  body: 'Your Form workout is ready when you are.',
+  body: 'Open Form when you’re ready.',
 });
 
 // Evenly spread training days, starting Monday, with rest days between sessions where the count allows it.

@@ -1,3 +1,4 @@
+import { facebookCallbackResponse } from './facebook.js';
 import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
@@ -32,9 +33,26 @@ const appleSignIn = socialOptions.extend({
   }).strict().optional(),
 });
 const googleRedirect = socialOptions.extend({ provider: z.literal('google'), callbackURL: z.string().min(1).max(300) });
+const facebookRedirect = socialOptions.pick({
+  errorCallbackURL: true, newUserCallbackURL: true, disableRedirect: true, requestSignUp: true,
+}).extend({
+  provider: z.literal('facebook'), callbackURL: z.string().min(1).max(300),
+  scopes: z.array(z.enum(['email', 'public_profile'])).max(2).optional(),
+}).strict();
+
+function safeCallback(value: unknown, origins: readonly string[]) {
+  if (value === undefined) return true;
+  if (typeof value !== 'string' || /[\\\s\x00-\x1f\x7f]|%2f|%5c|%0[ad]/i.test(value)) return false;
+  if (value.startsWith('/')) return !value.startsWith('//');
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return !url.username && !url.password && (url.protocol === 'https:' || url.protocol === 'http:')
+    && origins.includes(url.origin) && url.origin !== 'https://appleid.apple.com';
+}
+
 const schemas: Record<string, z.ZodType> = {
   [googleChallengePath]: googleChallengeRequest,
-  '/sign-in/social': z.union([googleProof, googleRedirect, appleSignIn]),
+  '/sign-in/social': z.union([googleProof, googleRedirect, appleSignIn, facebookRedirect]),
   '/sign-in/email': signin, '/sign-up/email': signin.extend({ name: z.string().trim().min(1).max(100) }),
   '/sign-out': empty, '/revoke-sessions': empty, '/revoke-other-sessions': empty,
   '/revoke-session': z.object({ token: z.string().min(1).max(4096) }).strict(),
@@ -82,12 +100,17 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       if (!parsed.success) throw new DomainError(422, 'invalid_request');
       input = parsed.data as Record<string, unknown>;
       if (path === '/sign-in/social' && !deps.providers.includes(input.provider as string)) return result = json({ error: { code: 'not_found' } }, 404);
+      if (path === '/sign-in/social') {
+        const { trustedOrigins } = await deps.auth.$context;
+        if (![input.callbackURL, input.errorCallbackURL, input.newUserCallbackURL].every(url => safeCallback(url, trustedOrigins)))
+          throw new DomainError(422, 'invalid_request');
+      }
     }
     if (path === '/sign-up/email' && (isPhoneEmail(input!.email as string) || deps.registration.mode === 'closed' || !deps.registration.emails.some(x => x.toLowerCase() === (input!.email as string).toLowerCase()))) throw new DomainError(403, 'registration_unavailable');
     let signingIn: { id: string; password: unknown } | undefined;
     if (path === '/sign-in/email') {
       const user = deps.db.prepare('SELECT id FROM "user" WHERE email=? COLLATE NOCASE').get(input!.email) as { id: string } | undefined;
-      if (user) { assertPrincipalActive(deps.db, user.id); signingIn = { id: user.id, password: storedPassword(deps.db, user.id) }; }
+      if (user) signingIn = { id: user.id, password: storedPassword(deps.db, user.id) };
     }
     const resetEmail = input?.email as string | undefined;
     const resetSubmit = path === '/email-otp/reset-password';
@@ -123,12 +146,18 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
         if (resetRequest) await prepareReset(deps.auth, resetEmail!);
         if (path === '/email-otp/request-email-change' && await resendEmailChange(deps.db, deps.auth, before!.user.email, input!.newEmail as string))
           return json({ success: true });
-        return deps.auth.handler(forwarded);
+        const response = await deps.auth.handler(forwarded);
+        return path === '/callback/facebook' ? facebookCallbackResponse(response) : response;
       };
-      const response = path.startsWith('/email-otp/') || path === '/change-password' && before
-        ? await inTurn((anonymous ? resetEmail! : before!.user.email).toLowerCase(), handle, deps.turnWaitMs) : await handle();
+      // Sign-ups with one address also take turns, so that the second one finds the first one's account.
+      const person = anonymous || path === '/sign-up/email' ? resetEmail
+        : path.startsWith('/email-otp/') || path === '/change-password' ? before?.user.email : undefined;
+      const response = person === undefined ? await handle() : await inTurn(deps.db, person.toLowerCase(), handle, deps.turnWaitMs);
       if (before) assertPrincipalActive(deps.db, before.user.id);
+      // Saying that the account is closed before the password is checked would tell anybody who types the address.
+      if (signingIn && response.status !== 401 && response.status !== 429) assertPrincipalActive(deps.db, signingIn.id);
       result = response;
+      if (before && path === '/email-otp/change-email' && response.status === 200) credentialMailFor(deps.db).emailChanged?.(before.user.email);
     } finally {
       // Cancellation can arrive after the session hooks, while Better Auth signs the response.
       issuedSessionId = takeGoogleSessionId(forwarded);

@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { DomainError } from '../errors.js';
 import type { AccountContext } from '../lifecycle/types.js';
+import type { MotionView } from './extension-types.js';
 import type { CommunityExtensionService } from './extension-service.js';
 export const COMMUNITY_EXTENSION_BODY_MAX_BYTES = 8192;
 type RequestBinding = Readonly<{ actor: AccountContext; service: CommunityExtensionService }>;
@@ -23,6 +24,7 @@ export function createCommunityExtensionRoutes(deps: CommunityExtensionRouteDepe
  routes.patch('/me/matching', async c => c.json(request(c).service.enroll(request(c).actor, await body(c), key(c))));
  routes.post('/me/matching/cancel', async c => c.json(request(c).service.cancelEnrollment(request(c).actor, await body(c), key(c))));
  routes.get('/groups/:groupId/policy', c => c.json(request(c).service.readPolicy(request(c).actor, c.req.param('groupId'))));
+ routes.get('/groups/:groupId/removal-targets', c => c.json(request(c).service.listRemovalTargets(request(c).actor, c.req.param('groupId'))));
  routes.get('/groups/:groupId/me/profile-sharing', c => c.json(request(c).service.readProfile(request(c).actor, c.req.param('groupId'))));
  routes.patch('/groups/:groupId/me/profile-sharing', async c => c.json(request(c).service.updateProfile(request(c).actor, c.req.param('groupId'), await body(c), key(c))));
  routes.get('/groups/:groupId/profiles', c => c.json(request(c).service.rosterProfiles(request(c).actor, c.req.param('groupId'))));
@@ -30,12 +32,18 @@ export function createCommunityExtensionRoutes(deps: CommunityExtensionRouteDepe
  routes.post('/groups/:groupId/posts', async c => c.json(request(c).service.createPost(request(c).actor, c.req.param('groupId'), await body(c), key(c)), 201));
  routes.post('/groups/:groupId/posts/:postId/hide', async c => c.json(request(c).service.hidePost(request(c).actor, c.req.param('groupId'), c.req.param('postId'), await body(c), key(c))));
  routes.post('/groups/:groupId/posts/:postId/react', async c => c.json(request(c).service.setReaction(request(c).actor, c.req.param('groupId'), c.req.param('postId'), await body(c), key(c))));
- routes.get('/groups/:groupId/motions', c => c.json(request(c).service.listMotions(request(c).actor, c.req.param('groupId'))));
+ // Older clients validate the exact motion keys, including on command responses.
+ const present = (c: Context<CommunityExtensionEnvironment>, motion: MotionView) => {
+  if (c.req.query('presentation') === '1') return motion;
+  const { subjectAlias: _alias, removalReason: _reason, ...legacy } = motion;
+  return legacy;
+ };
+ routes.get('/groups/:groupId/motions', c => c.json(request(c).service.listMotions(request(c).actor, c.req.param('groupId')).map(m => present(c, m))));
  routes.get('/groups/:groupId/me/friend-reservations', c => c.json(request(c).service.listFriendReservations(request(c).actor, c.req.param('groupId'))));
  routes.get('/groups/:groupId/me/friend-reservations/:reservationId/invitation', c => { if (new URL(c.req.url).searchParams.size) throw new DomainError(422, 'community_invalid_input'); return c.json(request(c).service.readFriendInvitation(request(c).actor, c.req.param('groupId'), c.req.param('reservationId'))); });
- routes.post('/groups/:groupId/motions', async c => c.json(request(c).service.createMotion(request(c).actor, c.req.param('groupId'), await body(c), key(c)), 201));
- routes.post('/groups/:groupId/motions/:motionId/ballot', async c => c.json(request(c).service.setBallot(request(c).actor, c.req.param('groupId'), c.req.param('motionId'), await body(c), key(c))));
- routes.post('/groups/:groupId/motions/:motionId/finalize', async c => c.json(request(c).service.finalizeMotionCommand(request(c).actor, c.req.param('groupId'), c.req.param('motionId'), await body(c), key(c))));
+ routes.post('/groups/:groupId/motions', async c => c.json(present(c, request(c).service.createMotion(request(c).actor, c.req.param('groupId'), await body(c), key(c))), 201));
+ routes.post('/groups/:groupId/motions/:motionId/ballot', async c => c.json(present(c, request(c).service.setBallot(request(c).actor, c.req.param('groupId'), c.req.param('motionId'), await body(c), key(c)))));
+ routes.post('/groups/:groupId/motions/:motionId/finalize', async c => c.json(present(c, request(c).service.finalizeMotionCommand(request(c).actor, c.req.param('groupId'), c.req.param('motionId'), await body(c), key(c)))));
  routes.post('/groups/:groupId/members/:memberId/block', async c => c.json(request(c).service.blockMember(request(c).actor, c.req.param('groupId'), c.req.param('memberId'), await body(c), key(c))));
  routes.get('/me/blocks', c => c.json(request(c).service.listBlocks(request(c).actor)));
  routes.post('/me/blocks/:blockId/unblock', async c => c.json(request(c).service.unblock(request(c).actor, c.req.param('blockId'), await body(c), key(c))));

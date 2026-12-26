@@ -1,8 +1,10 @@
 import { RuntimeOwner, assertRuntimeOwner } from './runtime-modules/admission.js';
 import { moduleMigrations } from './runtime-modules/migrations.js';
 import { communityNamespace, requiresTextPort } from './runtime-modules/dispatch.js';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { getMigrations } from 'better-auth/db/migration';
@@ -18,10 +20,12 @@ import { readPackagedFormFollowupProjection, type PackagedFormFollowupProjection
 import { createFormFollowupGroundingRetriever } from './grounding/form-artifact.js';
 import { createStarterPreparation } from './integration/first-plan/starter.js';
 import { createFirstPlanHost, type FirstPlanPreparationPort } from './integration/first-plan/index.js';
-import { buildAccountExport } from './lifecycle/export.js';
+import { ACCOUNT_EXPORT_MAX_BYTES, ACCOUNT_EXPORT_PART_BYTES, buildAccountExport } from './lifecycle/export.js';
+import { AccountDeletionExecutor, createCommunityHoldAdapter, deletionOffer as offerDeletion, type AccountDeletionConfiguration, type AccountDeletionReport } from './lifecycle/account-deletion.js';
+import { createDerivedResultAdapter, derivedResultTables } from './lifecycle/derived-results.js';
 import { composeAccountMigrations, type CommunityAdditiveMigrations } from './lifecycle/composition.js';
 import { AccountLifecycle, actionGrantRequest, deletionRequest, deletionConfirmation, deletionStatusRequest, exportRequest } from './lifecycle/service.js';
-import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleSchema, withActiveWrite, adultEligibility, subjectEligibility, bindSuppressionAuthority } from './lifecycle/guards.js';
+import { assertAccountActive, assertActive, assertPrincipalActive, hasLifecycleSchema, withActiveWrite, adultEligibility, subjectEligibility, bindSuppressionAuthority, ledgerForDatabase } from './lifecycle/guards.js';
 import type { AccountContext, AdultEligibility, LifecycleAdapter, LifecycleBindings, SuppressionLedger } from './lifecycle/types.js';
 import { readAccountSettings } from './settings.js';
 import { bodyCapabilities, rejectBodyOperation, type BodyOperation } from './body/index.js';
@@ -29,9 +33,13 @@ import { createBodyMeasurementRoutes, createBodyScanRoutes, createManualRetentio
 import { createBodyScans } from './body/scans.js';
 import { createMovementAssessmentRoutes, createMovementAssessments, isMovementAssessmentPath } from './movement-assessments/index.js';
 import { createManualMeasurements, type ManualMeasurements } from './body/measurements.js';
-import { browserOriginsConfiguration, clientAddressReader, type TrustedProxyConfiguration } from './configuration.js';
+import { authSecretConfiguration, browserOriginsConfiguration, clientAddressReader, nonBlankSecret, type TrustedProxyConfiguration } from './configuration.js';
 import { mountActivityRoutes } from './activity/routes.js';
 import { mountScheduleRoutes } from './schedule/index.js';
+import { mountUiCustomizationRoutes } from './ui-customization/index.js';
+import { mountCustomExerciseRoutes } from './custom-exercises/index.js';
+import { coachDeletion, createCoachLifecycleAdapter, mountCoachRoutes } from './coach/index.js';
+import { mountLiveWebHost, type WebRootConfiguration } from './web/index.js';
 import { createCommunityRoutes, createFeatureBoardRoutes, createCommunityExtensionRoutes } from './community/index.js';
 import { createSourceRequestFactories, createRuntimeRequestFactories, type SourceRequestFactoryConfiguration } from './lifecycle/request-factories.js';
 import { createSourceAccountModules, selectAccountModuleMigrations, createSourceTrainingLifecycleAdapters, hasRetainedFeedbackWithinWrite,
@@ -43,11 +51,16 @@ import { feedbackOwnedTables } from './training-feedback/migration.js';
 import { createTrainingFeedbackRoutes } from './training-feedback/routes.js';
 import type { FeedbackSourceKey } from './training-feedback/ledger-types.js';
 import { createBugIntakeRoutes } from './bug-intake/index.js';
+import { createTrainingStatsRoutes } from './training-stats/index.js';
 import { bugIntakeOwnedTables } from './bug-intake/migration.js';
 import { usageOwnedTables } from './usage-limits/migration.js';
+import { bindUsageLimits, parseUsageLimitsSettings, type UsageLimitsSettings } from './usage-limits/settings.js';
+import { createUsageStatusRoutes } from './usage-limits/status-routes.js';
 import { createNutritionController, createRetainedNutritionController, type NutritionController } from './integration/nutrition-conversation/host.js';
 import { createNutritionConversationRoutes } from './integration/nutrition-conversation/routes.js';
-import { DomainError } from './errors.js';
+import { DomainError, errorBody } from './errors.js';
+import { moduleDeletions } from './lifecycle/coverage.js';
+import { writeLine } from './safe-output.js';
 import { createErrorLog } from './error-log.js';
 import * as s from './schemas.js';
 import { openStorage, command, type CommandResult, type Sqlite, type Migration } from './storage.js';
@@ -62,10 +75,12 @@ import { createWebOffers } from './integration/commerce/intent.js';
 import { selectTestCommerce, type TestCommerceConfiguration } from './integration/commerce/admission.js';
 import { createAppleSandboxLifecycle, type AppleSandboxLifecycleOptions, createAppleSandboxPurchases, validateAppleConfiguration, parseAppleDeliveryRequest, type AppleSandboxConfiguration } from './purchases/index.js';
 
+const deletionRetryMs = 5 * 60 * 1000;
 export type SourceTrainingConfiguration = Pick<SourceTrainingFeedbackBindings, 'registrationWithinWrite' | 'retentionAllowedWithinWrite'>;
 export type ServerConfig = {
   runtimeOwner?: RuntimeOwner;
   publicStagedLifecycleEnabled?: boolean;
+  accountDeletion?: AccountDeletionConfiguration & { report?: AccountDeletionReport };
   sourceRequestFactories?: SourceRequestFactoryConfiguration;
   sourceBodyMeasurements?: (db: Sqlite, bindings: LifecycleBindings) => ManualMeasurements;
   sourceAccountModules?: SourceAccountModuleConfiguration;
@@ -81,6 +96,8 @@ export type ServerConfig = {
   sourceAccountClosure?: SourceClosureConfiguration;
   sourceGroundedAnswers?: { projectionBytes: Uint8Array };
   sourceStandardCoaching?: StandardCoachingConfiguration;
+  /** Coaching usage limits. Absent means no limits are configured and nothing is counted. */
+  usageLimits?: UsageLimitsSettings;
   moduleMigrations?: { activity: Migration; community: Migration; additions?: CommunityAdditiveMigrations };
   lifecycle?: { ledger: SuppressionLedger; adapters?: readonly LifecycleAdapter[]; createAdapters?: (db: Sqlite, bindings: LifecycleBindings) => readonly LifecycleAdapter[] };
   /** Shown by /health so releases can be told apart. */
@@ -92,6 +109,8 @@ export type ServerConfig = {
   trustedOrigins?: string[];
   trustedProxy?: TrustedProxyConfiguration;
   socialProviders?: SocialProviders;
+  webRoot?: WebRootConfiguration;
+  requireFormPlus?: boolean;
   credentialMail?: CredentialMailPort;
   promos?: s.PromoDefinition[];
   grok?: GrokConfig;
@@ -101,7 +120,7 @@ export type ServerConfig = {
   appleSandboxCheckout?: boolean;
   testCommerce?: TestCommerceConfiguration;
 };
-type Env = { Variables: { accountId: string; authUserId: string; accountContext: AccountContext; activityContext: AccountContext } };
+type Env = { Variables: { accountId: string; authUserId: string; accountContext: AccountContext; activityContext: AccountContext; deletionHistoryOnly?: boolean } };
 type ApiContext = Context<Env>;
 export function createSubjectEligibilityProvider(db: Sqlite, actor: AccountContext): (accountId: string) => AdultEligibility {
   return accountId => subjectEligibility(db, actor, accountId);
@@ -120,11 +139,13 @@ function isPublicLifecyclePath(path:string):boolean {
 function isTrainingFeedbackPath(path: string): boolean {
   return path === '/v1/training-feedback' || path.startsWith('/v1/training-feedback/');
 }
+const workspacePath = /^\/v1\/(?:plans|workouts|workout-sessions|history|stats|training-stats|trends|schedule|exercises|coach|coaching|transcriptions|adaptive|me\/(?:custom-exercises|ui-customization))(?:\/|$)/;
 function isBugReportPath(path: string): boolean {
   return path === '/v1/bug-reports' || path.startsWith('/v1/bug-reports/');
 }
 
-export type FormServer = { lifecycle?: AccountLifecycle; sourceAccountModules?: ReturnType<typeof createSourceAccountModules>; reconcileModulesRestore?: ReturnType<typeof createSourceRequestFactories>['reconcileRestore']; app: Hono<Env>; auth: ReturnType<typeof createAuth>; domain: Domain; db: Sqlite; migrationBackups: string[]; handleRequest: (request: Request, peerAddress: string) => Response | Promise<Response>; close: (clean?: boolean) => void | Promise<void> };
+export type FormServer = { lifecycle?: AccountLifecycle; accountDeletion?: AccountDeletionExecutor; sourceAccountModules?: ReturnType<typeof createSourceAccountModules>; reconcileModulesRestore?: ReturnType<typeof createSourceRequestFactories>['reconcileRestore']; app: Hono<Env>; auth: ReturnType<typeof createAuth>; domain: Domain; db: Sqlite; migrationBackups: string[]; handleRequest: (request: Request, peerAddress: string) => Response | Promise<Response>; /** Refuses new requests, lets running ones finish for a limited time, then closes cleanly. */
+  stop: (waitMs: number) => Promise<void>; close: (clean?: boolean) => void | Promise<void> };
 export async function createServer(config: ServerConfig): Promise<FormServer> {
   try { return await createServerCandidate(config); }
   catch(error) { if(config.runtimeOwner) { try { config.runtimeOwner.close(false); } catch(closeError) { throw new AggregateError([error,closeError],'Server start and owner close failed'); } } throw error; }
@@ -136,14 +157,14 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   if (config.reviewedAdaptive && (config.sourceAdaptive || config.runtimeOwner)) {
     throw new Error('Adaptive review requires a single context owner');
   }
-  if (config.starterFirstPlan === true && (config.sourceFirstPlan || config.runtimeOwner)) {
+  if (config.starterFirstPlan === true && config.sourceFirstPlan) {
     throw new Error('A starter plan requires a single planning owner');
   }
   const runtime = config.runtimeOwner;
   let packaged: PackagedFormFollowupProjection | undefined;
   let groundedConfiguration = config.sourceGroundedAnswers;
   if (runtime) {
-    if (config.lifecycle || config.moduleMigrations || config.sourceRequestFactories || config.sourceBodyMeasurements || config.sourceAccountModules || config.sourceTraining || config.sourceReportedLoad || config.sourceManualRetention || config.sourceNutritionConversations || config.sourceFirstPlan || config.sourceAdaptive || config.sourceAccountClosure || config.sourceGroundedAnswers || config.sourceStandardCoaching || config.publicStagedLifecycleEnabled) throw new Error('Runtime ownership cannot mix source injections');
+    if (config.lifecycle || config.moduleMigrations || config.sourceRequestFactories || config.sourceBodyMeasurements || config.sourceAccountModules || config.sourceTraining || config.sourceReportedLoad || config.sourceManualRetention || config.sourceNutritionConversations || config.sourceFirstPlan || config.sourceAdaptive || config.sourceAccountClosure || config.sourceGroundedAnswers || config.sourceStandardCoaching || config.publicStagedLifecycleEnabled || config.accountDeletion) throw new Error('Runtime ownership cannot mix source injections');
     assertRuntimeOwner(runtime);
     packaged = await readPackagedFormFollowupProjection();
     assertRuntimeOwner(runtime);
@@ -151,9 +172,15 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     config = {...config, moduleMigrations, lifecycle:{ledger:runtime.ledger}, publicStagedLifecycleEnabled:false};
   }
   const groundedAnswers = createGroundedAnswerHost(groundedConfiguration);
-  const publicLifecycle = config.publicStagedLifecycleEnabled === true;
+  if (config.accountDeletion && (!config.lifecycle || config.sourceAccountClosure))
+    throw new Error('Account deletion requires its own lifecycle ledger');
+  const publicExport = config.publicStagedLifecycleEnabled === true, publicLifecycle = publicExport || !!config.accountDeletion;
   if (publicLifecycle && !config.lifecycle) throw new Error('Public lifecycle requires internal lifecycle');
-  if (config.secret.length < 32) throw new Error('Supply a high-entropy auth secret of at least 32 characters');
+  if (!authSecretConfiguration.safeParse(config.secret).success) throw new Error('Supply a high-entropy auth secret of at least 32 characters');
+  for (const provider of Object.values(config.socialProviders ?? {})) {
+    if (typeof provider === 'object' && provider?.clientSecret !== undefined && !nonBlankSecret.safeParse(provider.clientSecret).success)
+      throw new Error('Supply a nonblank client secret for social sign-in');
+  }
   const url = new URL(config.baseURL);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
     throw new Error('baseURL must be an exact HTTP(S) origin');
@@ -163,6 +190,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   const promos = z.array(s.promoDefinition).max(100).parse(config.promos ?? []);
   if (config.grok && (config.grok.allowCloudRequests !== true || !config.grok.apiKey || config.grok.apiKey.length > 8192))
     throw new Error('Grok requires explicit cloud-request enablement and a supplied bounded key');
+  const usageSettings = config.usageLimits ? parseUsageLimitsSettings(config.usageLimits) : undefined;
+  if (usageSettings && !config.lifecycle) throw new Error('Usage limits require account lifecycle storage');
   const phone = config.phone ? phoneConfiguration.parse(config.phone) : undefined;
   if (config.appleLifecycle && (!config.applePurchases || !config.lifecycle || config.testCommerce))
     throw new Error('Apple lifecycle requires one configured Sandbox owner and lifecycle storage');
@@ -203,7 +232,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   runtime?.beforeOpen(config.dbPath);
   const closure = await openSourceClosureStorage(config);
   let storage: Awaited<ReturnType<typeof openStorage>>;
-  try { storage = closure ?? await openStorage(config.dbPath, selectedMigrations, config.sourceReportedLoad, config.sourceManualRetention); }
+  try { storage = closure ?? await openStorage(config.dbPath, selectedMigrations, config.sourceReportedLoad, config.sourceManualRetention,
+    undefined, undefined, undefined, undefined, !!config.accountDeletion); }
   catch(error) { runtime?.close(false); throw error; }
   const db = storage.db, domain = new Domain(db, ['usage-bug-training-feedback-and-source-prescription',
     'usage-bug-training-feedback-source-prescription-and-board-correction'].includes(config.sourceAccountModules?.modules ?? '')
@@ -211,7 +241,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   let nutrition: NutritionController | undefined;
   try {
     runtime?.attachMain(db);
-    if (config.lifecycle) bindSuppressionAuthority(db, config.lifecycle.ledger);
+    const lifecycleLedger = config.lifecycle && (config.accountDeletion ? ledgerForDatabase(db, config.lifecycle.ledger) : config.lifecycle.ledger);
+    if (lifecycleLedger) bindSuppressionAuthority(db, lifecycleLedger);
     const writer = createCanonicalAccountWriter(db), bindings = writer.lifecycle;
     const commerce = await prepareCommerce(storage, writer,
       actor => domain.entitlements(actor.accountId).active.includes('form_plus'));
@@ -220,7 +251,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       : createRetainedNutritionController({ lifecycle: bindings,
       ...(config.sourceNutritionConversations ? { projectionBytes: config.sourceNutritionConversations.projectionBytes } : {}) });
     runtime?.stage('server:factories');
-    const factoryInput = {db, lifecycle:bindings, purgeReadiness:writer.purgeReadiness, subjectEligibilityFor:(actor:AccountContext)=>createSubjectEligibilityProvider(db,actor)};
+    const communityDeletion = config.accountDeletion?.community === true;
+    const factoryInput = {db, lifecycle:bindings, purgeReadiness:writer.purgeReadiness, subjectEligibilityFor:(actor:AccountContext)=>createSubjectEligibilityProvider(db,actor),
+      ...(communityDeletion ? { communityDeletion: writer } : {})};
     const runtimeFactories=runtime?createRuntimeRequestFactories({...factoryInput,owner:runtime}):undefined;
     const requestFactories = runtimeFactories ?? (config.sourceRequestFactories ? createSourceRequestFactories({ ...factoryInput,
       configuration: config.sourceRequestFactories, subjectEligibilityFor: actor => createSubjectEligibilityProvider(db, actor) }) : undefined);
@@ -228,32 +261,64 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const lifecycleFactories = requestFactories ?? (config.lifecycle &&
       (tableInstalled('community_group_policy') || tableInstalled('community_board_features'))
       ? createSourceRequestFactories({ ...factoryInput, configuration: { mode: 'source-only' } }) : undefined);
-    const suppliedAdapters = config.lifecycle?.createAdapters?.(db, bindings) ?? config.lifecycle?.adapters ?? [];
+    const configuredAdapters = config.lifecycle?.createAdapters?.(db, bindings) ?? config.lifecycle?.adapters ?? [];
+    // Coach creates its tables on the first write. Only the source-only closure host pins an exact schema and adapter set.
+    const coachAdapter = closure ? undefined : writer.guardLifecycleAdapter(createCoachLifecycleAdapter(db));
+    // Account deletion owns its modules' categories. An adapter supplied for one of them adds only its export.
+    const moduleAdapters = !config.accountDeletion ? [] : moduleDeletions.flatMap((module): LifecycleAdapter[] => {
+      if (module === coachDeletion) return [];
+      const exporter = configuredAdapters.find(adapter => adapter.category === module.category);
+      if (!exporter) return module.installed(db) ? [module.createAdapter(db)] : [];
+      return [{ ...module.createAdapter(db), ...(exporter.exportLast ? { exportLast: true } : {}), export: (context, snapshot) => exporter.export(context, snapshot) }];
+    });
+    const suppliedAdapters = configuredAdapters.filter(adapter => !moduleAdapters.some(owner => owner.category === adapter.category));
     if (lifecycleFactories && suppliedAdapters.some(adapter => lifecycleFactories.adapters.some(owned => owned.category === adapter.category)))
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     const bodyMeasurements = config.sourceManualRetention
       ? createManualMeasurements(db, bindings, undefined, config.sourceManualRetention)
       : config.sourceBodyMeasurements?.(db, bindings);
-    // Derived scan results need account-deletion coverage. Compositions that own lifecycle erasure keep them
-    // unavailable until the lifecycle registry qualifies a body-scan category; users can always delete scans here.
-    const bodyScans = config.lifecycle ? undefined : createBodyScans(db);
-    // Derived movement assessments follow the same rule: held until lifecycle erasure qualifies a category for them.
-    const movementAssessments = config.lifecycle ? undefined : createMovementAssessments(db);
+    // Saved Body Scan and form-check results are covered by whole-account deletion, so both stay available with it.
+    // Other lifecycle compositions keep them unavailable; users can always delete single results here.
+    const derivedResults = !config.lifecycle || !!config.accountDeletion;
+    const bodyScans = derivedResults ? createBodyScans(db) : undefined;
+    const movementAssessments = derivedResults ? createMovementAssessments(db) : undefined;
+    const derivedAdapters = config.lifecycle ? (['bodyScans', 'movementAssessments'] as const)
+      .filter(category => !!config.accountDeletion || derivedResultTables[category].some(tableInstalled))
+      .map(category => createDerivedResultAdapter(db, category)) : [];
     const training = config.sourceTraining ? { domain, writer,
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,
       retentionAllowedWithinWrite: config.sourceTraining.retentionAllowedWithinWrite } : undefined;
+    const requireFormPlus = !!config.webRoot || config.requireFormPlus === true;
+    const entitlements = (actor: AccountContext) => {
+      const promo = domain.entitlements(actor.accountId);
+      const paid = commerce ? commerce.entitlements(actor) : purchases.entitlements(actor.accountId);
+      return { grants: [...promo.grants, ...paid.grants], active: [...new Set([...promo.active, ...paid.active])] };
+    };
+    const activeEntitlements = (actor: AccountContext) => entitlements(actor).active;
+    const usageLimits = usageSettings ? bindUsageLimits(db, usageSettings, activeEntitlements) : undefined;
     const lifecycleAccountModules = config.lifecycle && (config.sourceAccountModules ||
-      [...usageOwnedTables, ...bugIntakeOwnedTables].some(tableInstalled)) ? createSourceAccountModules(db, bindings, training) : undefined;
+      [...usageOwnedTables, ...bugIntakeOwnedTables].some(tableInstalled)) ? createSourceAccountModules(db, bindings, training, usageLimits) : undefined;
+    if (usageLimits && !lifecycleAccountModules) throw new Error('Usage limits require usage storage');
     const accountModules = config.sourceAccountModules ? lifecycleAccountModules : undefined;
     const trainingAdapters = config.lifecycle && [...progressComparisonOwnedTables, ...feedbackOwnedTables].some(tableInstalled)
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
-    const adapters = [...suppliedAdapters, ...(lifecycleFactories?.adapters ?? []), ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
-      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...(commerce ? [commerce.lifecycleAdapter] : [])];
+    if (communityDeletion && !lifecycleFactories) throw new DomainError(503, 'community_restore_schema_unavailable');
+    const factoryAdapters = (lifecycleFactories?.adapters ?? []).map(adapter =>
+      config.accountDeletion && !communityDeletion && adapter.category === 'community' ? createCommunityHoldAdapter(db) : adapter);
+    const adapters = [...suppliedAdapters, ...factoryAdapters, ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
+      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...moduleAdapters,
+      ...(coachAdapter ? [coachAdapter] : []), ...(commerce ? [commerce.lifecycleAdapter] : [])];
     if (new Set(adapters.map(adapter => adapter.category)).size !== adapters.length)
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     const closureHost = closure?.compose(writer, adapters);
-    let lifecycle = closureHost?.lifecycle ?? (config.lifecycle && !runtime ? new AccountLifecycle(db, adapters, config.lifecycle.ledger) : undefined);
+    const deletionOpen = config.accountDeletion?.acceptRequests === true;
+    const deletionOffer = (accountId: string, authUserId: string) => deletionOpen ? offerDeletion(db, accountId, authUserId, adapters) : 'unavailable';
+    const assertDeletable = (actor: AccountContext): void => {
+      if (config.accountDeletion && deletionOffer(actor.accountId, actor.authUserId) !== 'offered') throw new DomainError(501, 'account_deletion_unavailable');
+    };
+    let lifecycle = closureHost?.lifecycle ?? (lifecycleLedger && !runtime ? new AccountLifecycle(db, adapters, lifecycleLedger,
+      undefined, undefined, undefined, config.accountDeletion ? { assertDeletable } : undefined) : undefined);
     if (hasLifecycleSchema(db) && !lifecycle && !runtime) throw new DomainError(503, 'suppression_authority_required');
     domain.configurePromos(promos);
     const auth = createAuth(db, { baseURL: url.origin, secret: config.secret, trustedOrigins, registration,
@@ -271,12 +336,14 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     }
     // An intentionally disabled source host must never fall through to the bare service.
     const staged = closureHost ? closureHost.requests : lifecycle;
+    const deletion = config.accountDeletion && lifecycle ? new AccountDeletionExecutor(db, lifecycle, config.accountDeletion, config.accountDeletion.report ??
+      (event => writeLine(`Account deletion needs attention: ${event.code}${event.requestId ? ` (request ${event.requestId})` : ''}`))) : undefined;
     const runtimeReadiness = () => ({ configured:!!runtime, independentActivity:!!requestFactories?.activityIntegration,
       legacyAvailable:false, legacyCoverage:'unknown', pendingBoard:config.sourceRequestFactories?.communityModules==='b2-b4-b5'||!!runtime,
       textModeration:!!config.sourceRequestFactories?.communityExtension?.textModeration,
       enrollment:!!config.sourceRequestFactories?.communityExtension?.textModeration,
       limiter:runtimeFactories?.limiter.readiness() ?? 'unavailable',
-      publicStagedLifecycle:publicLifecycle, accountDeletion:{supported:false,purge:false,complete:false},
+      publicStagedLifecycle:publicLifecycle, accountDeletion:{supported:deletionOpen,purge:!!deletion,complete:!!deletion},
       batchApplication:false, publication:false, providerQualification:false });
     const purchases = createAppleSandboxPurchases(db, appleConfig);
     const capabilities = commerce?.capabilities ?? purchases.capabilities;
@@ -290,9 +357,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const app = new Hono<Env>(), transcription = new Transcription(db, config.grok);
     const errorLog = createErrorLog();
     app.use('*', errorLog.observe);
-    let closing=false, activeRequests=0;
+    let closing=false, stopping=false, activeRequests=0;
     app.use('*', async (c, next) => {
-      if(closing) throw new DomainError(503,'server_closed');
+      if(closing||stopping) throw new DomainError(503,'server_closed');
       runtime?.assertServing(); activeRequests++;
       try { await next(); runtime?.assertServing(); } finally { activeRequests--; }
     });
@@ -313,7 +380,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
             : 64 * 1024,
       onError: context => context.json({ error: { code: 'body_too_large', message: 'The request exceeds its byte limit.' } }, 413) })(c, next));
     app.onError((error, c) => {
-      if (error instanceof DomainError) return c.json({ error: { code: error.code, message: error.message, ...(error.details ? { details: error.details } : {}) } }, error.status);
+      if (error instanceof DomainError) return c.json(errorBody(error), error.status);
       if (error instanceof z.ZodError) return c.json({ error: { code: 'invalid_request', message: 'Check the submitted fields.' } }, 422);
       // Never include SQL, profile payloads, session tokens or provider errors in public errors.
       const reference = errorLog.report(c, error);
@@ -330,6 +397,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
           ? { status: 'configured_unverified', ...(nativeGoogleAvailable(config.socialProviders.google) ? { nativeChallenge: 'nonce-v1' } : {}) }
           : { status: 'unconfigured' },
         apple: { status: config.socialProviders?.apple ? 'configured_unverified' : 'unconfigured' },
+        facebook: { status: config.socialProviders?.facebook ? 'configured_unverified' : 'unconfigured' },
         phone: { status: phone ? 'configured_unverified' : 'unconfigured' },
         session: { transport: 'signed_bearer_or_cookie', expiresInSeconds: 604800 },
       },
@@ -384,12 +452,22 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       }).immediate());
       c.set('accountContext', Object.freeze({ accountId: c.get('accountId'), authUserId: session.user.id, sessionId: session.session.id, epoch: assertAccountActive(db, c.get('accountId')) }));
       assertActive(db, c.get('accountContext'));
+      if (requireFormPlus && workspacePath.test(c.req.path) && !activeEntitlements(c.get('accountContext')).includes('form_plus')) {
+        // Before confirming deletion, the native app pages through workout IDs and statuses to clear pending sets on the device.
+        const deletionListing = deletionOpen && c.req.method === 'GET' && c.req.path === '/v1/history' && c.req.query('limit') === '50' &&
+          db.prepare("SELECT 1 FROM account_deletion_requests WHERE account_id=? AND phase='awaiting_reauthentication'").get(c.get('accountId'));
+        if (!deletionListing) return c.json({ error: 'subscription_required', entitlement: 'form_plus' }, 402);
+        c.set('deletionHistoryOnly', true);
+      }
       await next();
     });
     app.route('/v1/coaching/standard', createStandardCoachingRoutes<Env>({
       context: c => c.get('accountContext'), lifecycle: bindings,
       ...(config.sourceStandardCoaching ? { configuration: config.sourceStandardCoaching } : {}),
+      ...(usageLimits && lifecycleAccountModules ? { ledger: { usage: lifecycleAccountModules.usage, trusted: lifecycleAccountModules.trusted } } : {}),
     }));
+    if (usageLimits && lifecycleAccountModules) app.route('/v1/usage', createUsageStatusRoutes<Env>({
+      context: c => c.get('accountContext'), usage: lifecycleAccountModules.usage }));
     app.route('/v1/training-feedback', createTrainingFeedbackRoutes<Env>({
       context: c => c.get('accountContext'), assertActive: actor => assertActive(db, actor), training: accountModules?.trainingFeedback,
     }));
@@ -430,7 +508,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     }});
     boardRoutes.all('*',c=>c.json({error:{code:'not_found'}},404)); boardApp.route('/v1/community/board',boardRoutes);
     const parentApp=new Hono<ChildEnv>(); parentApp.use('*', errorLog.observe);
-    parentApp.route('/v1/community',createCommunityRoutes({context:childContext,serviceFor:actor=>{
+    const ownershipTransfers = communityDeletion && deletionOpen;
+    parentApp.route('/v1/community',createCommunityRoutes({context:childContext,ownershipTransfers,serviceFor:actor=>{
       if(!requestFactories) throw new DomainError(503,'community_unavailable'); return requestFactories.serviceFor(actor);
     }}));
     const extensionApp=new Hono<ChildEnv>(); extensionApp.use('*', errorLog.observe);
@@ -438,7 +517,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       if(!requestFactories) throw new DomainError(503,'community_extension_unavailable'); return requestFactories.extensionFor(actor);
     }}));
     app.all('/v1/community/*',c=>{
-      const path=c.req.path.slice('/v1/community'.length), namespace=communityNamespace(path,c.req.method);
+      const path=c.req.path.slice('/v1/community'.length), namespace=communityNamespace(path,c.req.method,ownershipTransfers);
       if(!namespace) return c.json({error:{code:'not_found'}},404);
       if((runtime || config.sourceRequestFactories?.communityModules==='b2-b4-b5') &&
         !config.sourceRequestFactories?.communityExtension?.textModeration && requiresTextPort(path,c.req.method)) throw new DomainError(503,'community_text_moderation_unavailable');
@@ -454,7 +533,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       });
       mountActivityRoutes(app, { service: integration.service, context: c => c.get('activityContext') });
     } else app.all('/v1/activity/*', () => { throw new DomainError(503, 'activity_persistability_unavailable'); });
-    app.get('/v1/body/capabilities', c => c.json(bodyCapabilities(!!bodyMeasurements, !!config.sourceManualRetention && !!bodyMeasurements?.manualRetention, !!bodyScans)));
+    app.get('/v1/body/capabilities', c => c.json(bodyCapabilities(!!bodyMeasurements, !!config.sourceManualRetention && !!bodyMeasurements?.manualRetention, !!bodyScans,
+      deletionOffer(account(c), c.get('authUserId')) === 'offered')));
     app.route('/v1/body/scans', createBodyScanRoutes({
       context: c => { const actor = c.get('accountContext') as AccountContext; assertActive(db, actor); return actor; },
       ...(bodyScans ? { service: bodyScans } : {}),
@@ -488,24 +568,34 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     };
     const preparation = config.sourceFirstPlan ??
       (config.starterFirstPlan === true ? createStarterPreparation(domain) : undefined);
-    const firstPlan = createFirstPlanHost(domain, preparation, { writer, afterPlanWriteWithinWrite });
+    const firstPlan = createFirstPlanHost(domain, preparation, { writer, afterPlanWriteWithinWrite, starter: !config.sourceFirstPlan });
     mountScheduleRoutes(app, { domain, writer, context: c => c.get('accountContext'), afterPlanWriteWithinWrite });
+    mountUiCustomizationRoutes(app, { domain, writer, context: c => c.get('accountContext') });
+    mountCustomExerciseRoutes(app, { domain, writer, context: c => c.get('accountContext') });
+    if (!closure) mountCoachRoutes(app, { domain, writer, context: c => c.get('accountContext'),
+      afterPlanWriteWithinWrite, listExercises: accountId => domain.exercises(accountId) });
     const changed = <T>(c: ApiContext, effect: () => T, sources: (result: T) => readonly FeedbackSourceKey[]): T => {
       const actor = Object.freeze({ ...c.get('accountContext') });
       writer.assertWithinWrite(actor);
       const result = effect(); invalidateTraining(actor, sources(result)); writer.assertWithinWrite(actor); return result;
     };
-    const receipt = (c: ApiContext, operation: string, intent: unknown, authorize: () => void, effect: () => CommandResult) => {
-      const result = bindings.withActiveWrite(c.get('accountContext'), () => command(db, account(c), operation, c.req.header('idempotency-key'), intent, authorize, effect));
+    const receipt = (c: ApiContext, operation: string, intent: unknown, authorize: () => void, effect: () => CommandResult, refusals?: ReadonlySet<string>) => {
+      const result = bindings.withActiveWrite(c.get('accountContext'), () => command(db, account(c), operation, c.req.header('idempotency-key'), intent, authorize, effect, refusals));
       return c.json(result.body as Record<string, unknown>, result.status);
     };
-    app.get('/v1/me', c => c.json({ accountId: account(c), appAccountToken: account(c), profile: domain.document(account(c), 'profile'), preferences: domain.document(account(c), 'preferences'), onboarding: domain.onboarding(account(c)) }));
-    app.get('/v1/me/settings', c => c.json({ ...readAccountSettings(db, account(c), c.get('authUserId')), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
-      status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation: publicLifecycle, passwordActionReauthentication: publicLifecycle,
-      phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: false, exportMaxBytes: 16 * 1024 * 1024, billingCancellation: 'not_performed' } }));
+    app.get('/v1/me', c => c.json({ accountId: account(c), appAccountToken: account(c), profile: domain.document(account(c), 'profile'), preferences: domain.document(account(c), 'preferences'), onboarding: domain.onboarding(account(c)),
+      ...(firstPlan.pending(account(c)) ? { firstPlanPending: true } : {}) }));
+    app.get('/v1/me/settings', c => {
+      const offer = deletionOffer(account(c), c.get('authUserId')), initiation = publicExport || offer === 'offered';
+      return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
+        status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation, passwordActionReauthentication: initiation,
+        phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: offer === 'offered', exportMaxBytes: ACCOUNT_EXPORT_MAX_BYTES, export: publicExport, billingCancellation: 'not_performed' } });
+    });
     app.post('/v1/me/account-action-grants', async c => {
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, actionGrantRequest);
+      if (input.purpose === 'account_export' && !publicExport) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
+      if (input.purpose === 'account_delete') assertDeletable(c.get('accountContext'));
       const activeLifecycle = staged;
       return c.json(await activeLifecycle.issueGrant(c.get('accountContext'), input, async () => {
         const result = await errorLog.quietly(c, () => auth.api.verifyPassword({ headers: c.req.raw.headers, body: { password: input.password } }));
@@ -515,19 +605,30 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.post('/v1/me/deletion-requests', async c => {
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, deletionRequest);
+      assertDeletable(c.get('accountContext'));
       return c.json(staged.initiate(c.get('accountContext'), c.req.header('idempotency-key'), input), 201);
     });
     app.post('/v1/me/deletion-requests/:requestId/confirm', async c => {
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
-      const input = await body(c, deletionConfirmation);
-      return c.json(staged.confirm(c.get('accountContext'), z.uuid().parse(c.req.param('requestId')), input));
+      const input = await body(c, deletionConfirmation), requestId = z.uuid().parse(c.req.param('requestId'));
+      assertDeletable(c.get('accountContext'));
+      if (!deletion) return c.json(staged.confirm(c.get('accountContext'), requestId, input));
+      try { lifecycle.confirm(c.get('accountContext'), requestId, input); }
+      catch (error) {
+        // The ledger may already have closed the account; finish that now instead of waiting for the next pass.
+        if (error instanceof DomainError && error.code === 'deletion_effect_unknown') deletion.resume();
+        throw error;
+      }
+      deletion.finish(requestId);
+      return c.json(lifecycle.receipt(requestId));
     });
     app.post('/v1/me/account-export', async c => {
-      if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
+      if (!publicExport || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, exportRequest);
       const actor = c.get('accountContext');
-      staged.consumeExportGrant(actor, input.grant);
-      const result = buildAccountExport(db, actor, context => assertActive(db, context), lifecycle.adapters);
+      staged.consumeExportGrant(actor, input.grant, !!input.next);
+      const result = buildAccountExport(db, actor, context => assertActive(db, context), lifecycle.adapters,
+        ACCOUNT_EXPORT_MAX_BYTES, input.next, ACCOUNT_EXPORT_PART_BYTES);
       c.header('Content-Type', 'application/json; charset=utf-8');
       c.header('Content-Disposition', 'attachment; filename="form-account-export.json"');
       assertActive(db, actor);
@@ -550,10 +651,11 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.post('/v1/me/onboarding/complete', async c => {
       const input = await body(c, s.revisionCommand);
       return receipt(c, 'onboarding.complete', input, () => { domain.onboarding(account(c)); },
-        () => ({ status: 200, body: changed(c, () => domain.completeOnboarding(account(c), input.expectedRevision), () => []) }));
+        () => ({ status: 200, body: changed(c, () => domain.completeOnboarding(account(c), input.expectedRevision), () => []) }),
+        new Set(['stale_revision', 'onboarding_completed', 'onboarding_incomplete']));
     });
-    app.get('/v1/exercises', c => c.json({ items: domain.exercises() }));
-    app.get('/v1/exercises/:exerciseId', c => c.json(domain.exercise(id(c, 'exerciseId'))));
+    app.get('/v1/exercises', c => c.json({ items: domain.exercises(account(c)) }));
+    app.get('/v1/exercises/:exerciseId', c => c.json(domain.exercise(account(c), id(c, 'exerciseId'))));
     app.get('/v1/plans', c => c.json({ items: domain.plans(account(c)) }));
     // The user can ask for and select a proposal. Neither operation edits the plan.
     const contextPort = config.reviewedAdaptive
@@ -605,12 +707,18 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     });
     app.post('/v1/workout-sessions', async c => {
       const input = await body(c, s.sessionCreate);
-      return receipt(c, 'session.create', input, () => { domain.plan(account(c), input.planId); },
-        () => ({ status: 201, body: changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision), session => [{ kind: 'session', id: session.id }]) }));
+      return receipt(c, 'session.create', input, () => { domain.plan(account(c), input.planId); }, () => {
+        // Checked in the same write as the start, so two phones, or a request that arrives late, cannot both create one.
+        const active = input.ifNoneActive ? domain.activeSession(account(c)) : null;
+        if (active) return { status: 200, body: { started: false, session: active } };
+        const session = changed(c, () => domain.startSession(account(c), input.planId, input.expectedPlanRevision, input.itemIds), value => [{ kind: 'session', id: value.id }]);
+        return { status: 201, body: input.ifNoneActive ? { started: true, session } : session };
+      });
     });
+    app.get('/v1/workout-sessions/active', c => c.json({ session: domain.activeSession(account(c)) }));
     app.get('/v1/workout-sessions/:sessionId', c => c.json(domain.session(account(c), id(c, 'sessionId'))));
     app.post('/v1/workout-sessions/:sessionId/sets', async c => {
-      const sessionId = id(c, 'sessionId'), input = await body(c, z.union([s.setCreate, s.sourceSetCreate]));
+      const sessionId = id(c, 'sessionId'), input = await body(c, z.union([s.setCreate, s.sourceSetCreate, s.nextSetCreate, s.nextSourceSetCreate]));
       return receipt(c, `set.create:${sessionId}`, input, () => domain.authorizeOccurrence(account(c), sessionId, input.occurrenceId),
         () => ({ status: 201, body: changed(c, () => domain.createSet(account(c), sessionId, input), () => [{ kind: 'session', id: sessionId }]) }));
     });
@@ -629,20 +737,24 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return receipt(c, `session.complete:${sessionId}`, input, () => { domain.session(account(c), sessionId); },
         () => ({ status: 200, body: changed(c, () => domain.completeSession(account(c), sessionId, input.expectedRevision), () => [{ kind: 'session', id: sessionId }]) }));
     });
+    // Every workout in a page repeats its whole plan, and apps already installed refuse a page without that. Compressed, a page is
+    // about a seventh of the size, which counts because Today and Progress read it each time they are opened.
+    app.use('/v1/history', compress({ encoding: 'gzip' }));
     app.get('/v1/history', c => {
       const limit = z.coerce.number().int().min(1).max(50).parse(c.req.query('limit') ?? '20');
       const before = c.req.query('before'); if (before) z.string().min(1).max(256).parse(before);
-      return c.json(domain.history(account(c), limit, before));
+      const page = domain.history(account(c), limit, before);
+      if (c.get('deletionHistoryOnly'))
+        return c.json({ items: page.items.map(({ id, status }) => ({ id, status })), nextBefore: page.nextBefore });
+      return c.json(page);
     });
     app.get('/v1/stats', c => c.json(domain.stats(account(c))));
+    app.route('/v1/stats', createTrainingStatsRoutes<Env>({ db, context: c => { const actor = c.get('accountContext'); assertActive(db, actor); return actor; } }));
     app.get('/v1/exercises/:exerciseId/cue-preferences', c => c.json(withActiveWrite(db, c.get('accountContext'), () => domain.cues(account(c), id(c, 'exerciseId')))));
     app.patch('/v1/exercises/:exerciseId/cue-preferences', async c => { const input = await body(c, s.cuePatch);
       return c.json(withActiveWrite(db, c.get('accountContext'), () => domain.patchCues(account(c), id(c, 'exerciseId'), input))); });
     app.get('/v1/entitlements', c => {
-      const promo = domain.entitlements(account(c));
-      const paid = commerce ? commerce.entitlements(c.get('accountContext')) : purchases.entitlements(account(c));
-      return c.json({ accountId: account(c), appAccountToken: account(c), grants: [...promo.grants, ...paid.grants],
-        active: [...new Set([...promo.active, ...paid.active])], purchases: capabilities() });
+      return c.json({ accountId: account(c), appAccountToken: account(c), ...entitlements(c.get('accountContext')), purchases: capabilities() });
     });
     app.post('/v1/promo-redemptions', async c => {
       const input = await body(c, s.promoRedemption);
@@ -713,9 +825,38 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(await transcription.transcribe(account(c), c.req.header('idempotency-key'), new Uint8Array(await c.req.arrayBuffer()), c.get('accountContext')), 201);
     });
     app.get('/v1/transcriptions/:attemptId', c => c.json(transcription.get(account(c), id(c, 'attemptId'))));
-    return { ...(lifecycle?{lifecycle}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
+    mountLiveWebHost(app, config.webRoot);
+    // With limits on or off. Only the runtime owner's exclusive lock proves that no other server is using this database.
+    // A failure here holds up neither the start nor a deletion: the same turns are closed again at the next chance.
+    const closeAbandonedTurns = (othersStopped: boolean) => {
+      try { lifecycleAccountModules?.recoverInterrupted(othersStopped); }
+      catch { writeLine('Interrupted coaching turns could not be closed. The server will try again.'); }
+    };
+    // An earlier version may not know how to close a turn left behind, and a turn left behind blocks that account's deletion.
+    const finishOwnTurns = () => {
+      let left: number | undefined;
+      try { left = lifecycleAccountModules?.finishOwnTurns() ?? 0; } catch { /* Not known, so the operator is told. */ }
+      if (left !== 0) writeLine(`${left ?? 'Some'} coaching turns may be unfinished. Before going back to an earlier version, start this one again and stop it after five minutes.`);
+    };
+    closeAbandonedTurns(runtime !== undefined);
+    deletion?.resume();
+    // Only the admitted test commerce host can send. Recover committed work on
+    // startup and pick up new cancellations outside webhook and lifecycle writes.
+    const cancellations = new AbortController();
+    const sendCancellations = () => {
+      void commerce?.sendStripeCancellations(cancellations.signal).catch(() => {
+        if (!cancellations.signal.aborted) writeLine('Stripe cancellations could not be checked. The server will try again.');
+      });
+    };
+    const cancellationTimer = commerce ? setInterval(sendCancellations, 60_000) : undefined;
+    cancellationTimer?.unref();
+    sendCancellations();
+    const stopCancellations = () => { clearInterval(cancellationTimer); cancellations.abort(); };
+    const deletionTimer = deletion ? setInterval(() => { closeAbandonedTurns(false); deletion.resume(); }, deletionRetryMs) : undefined;
+    deletionTimer?.unref();
+    return { ...(lifecycle?{lifecycle}:{}), ...(deletion?{accountDeletion:deletion}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
       handleRequest: (request, peerAddress) => {
-        if(closing) return new Response(null,{status:503});
+        if(closing||stopping) return new Response(null,{status:503});
         runtime?.assertServing();
         const headers = new Headers(request.headers);
         headers.set('x-form-peer-ip', clientAddress(peerAddress, request.headers));
@@ -728,8 +869,14 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
           referrer: request.referrer, referrerPolicy: request.referrerPolicy,
         };
         return app.fetch(new Request(request.url, init));
+      }, stop: async waitMs => {
+        stopping=true; stopCancellations();
+        for(const end=performance.now()+waitMs; activeRequests && performance.now()<end;) await delay(20);
+        // A request that never ends must not keep the server from starting again. Once the database is closed it can save nothing.
+        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close(); finishOwnTurns();
+        if(runtime) runtime.close(true); else if(db.open) db.close();
       }, close: (clean=true) => {
-        if(closing) return; closing=true; nutrition?.close();
+        if(closing) return; closing=true; stopCancellations(); clearInterval(deletionTimer); nutrition?.close(); if(clean) finishOwnTurns();
         if(activeRequests) { runtime?.close(false); if(db.open) db.close(); throw new Error('Requests must drain before clean close'); }
         if(runtime) runtime.close(clean); else if(db.open) db.close();
       } };

@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript');
 const { transpileCached } = require('../../integration/tests/fixtures/transpile-cache.cjs');
+const { newerReply } = require('../../integration/tests/fixtures/newer-server.cjs');
 const cache = new Map();
 function load(name) {
   if (cache.has(name)) return cache.get(name);
@@ -89,6 +90,15 @@ test('actual source add sends practice without numeric fillers and draft zero as
   }
 });
 
+test('the next set names itself by its key and leaves the number and revision to the server', async () => {
+  const answer = (overrides = {}) => ({ set: saved(draft(8), { id: 'key-1', setNumber: 4, ...overrides }), sessionRevision: 9 });
+  let f = await fixture(() => answer());
+  assert.deepEqual(await f.source.addSet(session(), draft(8), 'key-1', true), answer());
+  const { setNumber, ...values } = draft(8); assert.deepEqual(JSON.parse(f.calls[0].body), { ...values, next: true, id: 'key-1' });
+  f = await fixture(() => answer({ id: 'another-set' }));
+  await assert.rejects(f.source.addSet(session(), draft(8), 'key-1', true), invalidWrite);
+});
+
 test('captured nested source intent retains exact wire body and key after a lost acknowledgement', async () => {
   let sends = 0; const f = await fixture(() => { if (++sends === 1) throw new Error('lost response'); return { set: saved(draft(8)), sessionRevision: 5 }; });
   const original = draft(8), captured = captureSourceSetDraft(original);
@@ -165,4 +175,135 @@ test('read corruption is unavailable readback and completion verifies original i
   const done = session({ revision: 5, status: 'completed', completedAt: date });
   const good = await fixture(() => done);
   assert.deepEqual(await good.source.completeWorkout(session(), 'key'), done);
+});
+
+test('a newer server’s extra fields are left out of what is read, while the replies that confirm training writes stay exact', async () => {
+  const f = await fixture(call => newerReply(call.url.endsWith('/plans') ? { items: [plan()] } : call.url.endsWith('/active') ? { session: session() }
+    : call.url.includes('/history') ? { items: [session()], nextBefore: null } : call.url.endsWith('/stats') ? stats() : session()));
+  const { items: [read] } = await f.source.plans(); assert.deepEqual(read, plan());
+  assert.deepEqual(await f.source.workout('session_1'), session()); assert.deepEqual(await f.source.stats(), stats());
+  assert.deepEqual(await f.source.activeWorkout(), session());
+  assert.deepEqual(await f.source.history(), { items: [session()], nextBefore: null });
+  await assert.rejects(f.source.startWorkout(read, 'start-key'), invalidWrite); await assert.rejects(f.source.completeWorkout(session(), 'finish-key'), invalidWrite);
+  const start = await fixture(() => newerReply({ started: true, session: session() }));
+  await assert.rejects(start.source.startIfNoneActive(plan(), 'start-key'), invalidWrite);
+  const set = await fixture(() => newerReply({ set: saved(), sessionRevision: 5 }));
+  await assert.rejects(set.source.addSet(session(), draft(), 'set-key'), invalidWrite);
+});
+
+const legacyItem = (id, exerciseId) => ({ id, exerciseId, setTarget: 2, repMin: 8, repMax: 10, targetKg: 10 });
+const legacyPlan = () => ({ id: 'plan_2', revision: 3, archived: false, createdAt: date, updatedAt: date, name: 'Legacy plan', minutes: 35,
+  items: [legacyItem('item_a', 'goblet-squat'), legacyItem('item_b', 'floor-press'), legacyItem('item_c', 'supported-row')] });
+const legacySession = items => ({ id: 'session_2', revision: 1, planId: 'plan_2', planRevision: 3, status: 'active',
+  planSnapshot: { ...legacyPlan(), items }, startedAt: date, completedAt: null, sets: [],
+  occurrences: items.map((target, position) => ({ id: 'occ_' + target.id, itemId: target.id, exerciseId: target.exerciseId, position, target })) });
+
+test('a short start sends exactly the chosen itemIds and accepts only a receipt with that ordered subset', async () => {
+  const chosen = [legacyPlan().items[2], legacyPlan().items[0]];
+  const f = await fixture(() => legacySession(chosen));
+  const started = await f.source.startWorkout(legacyPlan(), 'short-key', ['item_c', 'item_a']);
+  assert.deepEqual(started.planSnapshot.items.map(item => item.id), ['item_c', 'item_a']);
+  assert.deepEqual(JSON.parse(f.calls[0].body), { planId: 'plan_2', expectedPlanRevision: 3, itemIds: ['item_c', 'item_a'] });
+  assert.equal(f.calls[0].headers['Idempotency-Key'], 'short-key');
+  const whole = await fixture(() => legacySession(legacyPlan().items));
+  await assert.rejects(whole.source.startWorkout(legacyPlan(), 'short-key', ['item_c', 'item_a']), invalidWrite);
+  const swapped = await fixture(() => legacySession([legacyPlan().items[0], legacyPlan().items[2]]));
+  await assert.rejects(swapped.source.startWorkout(legacyPlan(), 'short-key', ['item_c', 'item_a']), invalidWrite);
+  const omitted = await fixture(() => legacySession(legacyPlan().items));
+  await omitted.source.startWorkout(legacyPlan(), 'whole-key');
+  assert.deepEqual(JSON.parse(omitted.calls[0].body), { planId: 'plan_2', expectedPlanRevision: 3 });
+});
+
+test('empty, duplicate, unknown or source-plan itemIds reject before dispatch', async () => {
+  const f = await fixture();
+  for (const [value, ids] of [[legacyPlan(), []], [legacyPlan(), ['item_a', 'item_a']], [legacyPlan(), ['item_z']], [legacyPlan(), ['bad id']],
+    [legacyPlan(), 'item_a'], [plan(), [item.id]]])
+    await assert.rejects(f.source.startWorkout(value, 'key', ids), error => error.code === 'invalid_source_training_command' && !error.effectUnknown);
+  assert.equal(f.calls.length, 0);
+});
+
+for (const change of [
+  { origin: { kind: 'coach' }, duration: { kind: ' ' } },
+  { origin: { kind: 'coach' }, duration: { kind: 'estimated-range', minMinutes: 60, maxMinutes: 15 } },
+  { schema: 'form.source-prescription-plan/v2', revision: -1 },
+  { schema: 'form.source-prescription-plan/v0' }, { schema: 'form.other/v2' },
+  { schema: 'form.source-prescription-plan/v02' }, { origin: { kind: ' ' } }, { duration: { kind: 'two words' } },
+  { schema: 'form.source-prescription-plan/v2', id: 'bad:id' }, { schema: 'form.source-prescription-plan/v2', archived: 'true' }]) {
+  test(`damaged plan is not a newer plan: ${JSON.stringify(change)}`, async t => {
+    t.mock.method(console, 'warn', () => {});
+    const f = await fixture(() => ({ items: [legacyPlan(), { ...plan(), ...change }] }));
+    await assert.rejects(f.source.plans(), { code: 'training_response_invalid' });
+  });
+}
+
+for (const change of [{ items: [{ id: 'x', setTarget: 0 }] }, { items: [{ id: 'x', repMin: 20, repMax: 10 }] },
+  { items: [{ id: 'x', targetKg: -1 }] }, { items: [{ id: 'x', load: null }] }, { items: [{ id: 'x', registeredDomain: false }] },
+  { duration: { kind: 'later', minMinutes: -1 } }, { origin: { kind: 'coach', id: '' } },
+  { items: [{ ...item, load: { kind: 'later', basis: ' ' } }] }]) {
+  test(`partial newer plan fields are still checked: ${JSON.stringify(change).slice(0, 100)}`, async t => {
+    t.mock.method(console, 'warn', () => {});
+    const f = await fixture(() => ({ items: [legacyPlan(), { id: 'later', schema: 'form.source-prescription-plan/v2', ...change }] }));
+    await assert.rejects(f.source.plans(), { code: 'training_response_invalid' });
+  });
+}
+
+test('a v2 item can keep its native prescription without the other v1 item fields', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const future = { id: 'later', schema: 'form.source-prescription-plan/v2', items: [{ id: 'i', native: item.native }] };
+  const f = await fixture(() => ({ items: [legacyPlan(), future] }));
+  assert.deepEqual(await f.source.plans(), { items: [legacyPlan()], newer: ['later'] });
+  for (const fields of [{ exerciseId: 'bad:id' }, { exerciseId: 'squat', setTarget: 0 }, { native: { ...item.native, sets: 0 } },
+    { native: item.native, registeredDomain: { ...item.registeredDomain, identity: { ...item.registeredDomain.identity, nativeId: 'wrong' } } }]) {
+    future.items = [{ id: 'i', ...fields }];
+    await assert.rejects(f.source.plans(), { code: 'training_response_invalid' });
+  }
+});
+
+for (const change of [
+  { origin: { kind: 'coach', accountId: 'ben' } },
+  { duration: { kind: 'exact', minutes: 20, accountId: 'ben' } },
+  { items: [{ ...item, load: { kind: 'later', details: [{ accountId: 'ben' }] } }] },
+  { schema: 'form.source-prescription-plan/v2', blocks: [{ options: { accountId: 'ben' } }] },
+]) {
+  test(`a newer plan refuses a conflicting nested account in ${Object.keys(change).at(-1)}`, async t => {
+    t.mock.method(console, 'warn', () => {});
+    const f = await fixture(() => ({ items: [legacyPlan(), { ...plan(), ...change }] }));
+    await assert.rejects(f.source.plans('ada'), { code: 'training_response_invalid' });
+    await assert.rejects(f.source.plans(), { code: 'training_response_invalid' });
+    assert.deepEqual(await f.source.plans('ben'), { items: [legacyPlan()], newer: ['plan_1'] });
+  });
+}
+
+test('matching row accounts are projected before reading plans of either version', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const coach = { ...plan(), origin: { kind: 'coach' }, accountId: 'ada' };
+  const future = { id: 'later', schema: 'form.source-prescription-plan/v2', accountId: 'ada', items: [{ id: 'x', setTarget: 2 }] };
+  const read = async (...items) => (await fixture(() => ({ accountId: 'ada', items }))).source.plans('ada');
+  assert.deepEqual(await read(legacyPlan(), coach), { items: [legacyPlan()], newer: [coach.id] });
+  assert.deepEqual(await read({ ...legacyPlan(), accountId: 'ada' }, coach, future), { items: [legacyPlan()], newer: [coach.id, future.id] });
+  for (const value of [legacyPlan(), coach, future]) {
+    await assert.rejects(read({ ...value, accountId: 'ben' }), { code: 'training_response_invalid' });
+  }
+});
+
+test('one plan newer than the app leaves the other plans readable, and a reply that confirms a write stays strict', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const changed = change => { const value = { ...plan(), id: 'plan_new' }; change(value); return value; };
+  const read = async (...items) => (await fixture(() => ({ items }))).source.plans();
+  const newer = [
+    v => { v.schema = 'form.source-prescription-plan/v2'; delete v.duration; v.blocks = []; }, v => { v.origin = { kind: 'coach', coachId: 'c' }; },
+    v => { v.duration = { kind: 'exact', minutes: 20 }; }, v => { v.items[0].load = { kind: 'known', value: 20, unit: 'kg' }; },
+  ].map(changed);
+  for (const value of newer) assert.deepEqual(await read(plan(), value, legacyPlan()), { items: [plan(), legacyPlan()], newer: ['plan_new'] }, JSON.stringify(value));
+  assert.deepEqual(await read(newer[0]), { items: [], newer: ['plan_new'] });
+  // An archived plan is not shown, whichever app made it.
+  assert.deepEqual(await read(plan(), { ...newer[0], archived: true }), { items: [plan()] });
+  for (const change of [{ id: undefined }, { id: 'plan_1' }, { accountId: 'other' }])
+    await assert.rejects(read(plan(), { ...newer[0], ...change }), { code: 'training_response_invalid' }, JSON.stringify(change));
+  for (const change of [v => { v.schema = 2; }, v => { v.revision = -1; }, v => { delete v.duration; }, v => { v.items[0].native.sets = 0; }])
+    await assert.rejects(read(plan(), changed(change)), { code: 'training_response_invalid' }, String(change));
+  for (const value of newer) {
+    const f = await fixture(() => session({ planSnapshot: value, planId: value.id }));
+    await assert.rejects(f.source.startWorkout(plan(), 'start-key'), invalidWrite);
+  }
 });

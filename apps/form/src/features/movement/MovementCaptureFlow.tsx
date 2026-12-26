@@ -2,8 +2,8 @@
 // set with the camera), both ending in the same programmatic review. The latest saved Body Scan adapts what the
 // engine expects. Clips are ephemeral local copies: every exit path (finish, cancel, close, unmount) disposes them.
 // Where the hardware can't run the analysis, the built-in sample set shows a full review that can never be saved.
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType } from 'react';
+import { AccessibilityInfo, Image, Modal, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Line } from 'react-native-svg';
 import type { MovementAssessmentRecord } from '../../api/movementAssessments';
@@ -13,7 +13,9 @@ import {
   type LiveMovementSession, type LiveRepEvent, type LiveSessionFinished, type MovementCapabilities, type PlateAnchorInput,
 } from '../../native/movementVision';
 import type { ExerciseKind } from '../../pose';
+import { useAnnounce } from '../shared/announce';
 import { Icon } from '../shared/icons';
+import { ScreenTitleFocus, useScreenTitle } from '../shared/screenFocus';
 import { L, light, t } from '../shared/tokens';
 import {
   ChipChoice, ChipSet, Footnote, Notice, PlainAction, PrimaryAction, Segmented, StepperField, ToggleRow, Txt,
@@ -61,10 +63,11 @@ function useBodyScan(ports: MovementPorts): BodyScanState {
   return state;
 }
 
-function Header({ title, onClose }: { title: string; onClose: () => void }) {
+function Header({ title, arrival, onClose }: { title: string; arrival?: boolean; onClose: () => void }) {
+  const titleRef = useScreenTitle();
   return (
     <View style={s.header}>
-      <Txt role="sectionTitle" accessibilityRole="header" style={s.flex}>{title}</Txt>
+      <Txt ref={arrival ? titleRef : undefined} role="sectionTitle" accessibilityRole="header" style={s.flex}>{title}</Txt>
       <Pressable testID="movement-close" accessibilityRole="button" accessibilityLabel={MC.close} onPress={onClose} style={s.close}>
         <Icon name="x" size={L.icon.standard} color={t.color.ink} />
       </Pressable>
@@ -72,10 +75,15 @@ function Header({ title, onClose }: { title: string; onClose: () => void }) {
   );
 }
 
+/** The line that says what a step asks for. VoiceOver goes to it when the step arrives. */
+function StepText(props: ComponentProps<typeof Txt>) {
+  return <Txt ref={useScreenTitle()} {...props} />;
+}
+
 function ProgressBar({ value, testID }: { value: number; testID?: string }) {
   const pct = Math.round(Math.min(1, Math.max(0, value)) * 100);
   return (
-    <View testID={testID} accessible accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }} style={s.rail}>
+    <View testID={testID} accessible accessibilityRole="progressbar" accessibilityLabel={MC.analyzing} accessibilityValue={{ min: 0, max: 100, now: pct }} style={s.rail}>
       <View style={[s.fill, { width: `${pct}%` }]} />
     </View>
   );
@@ -143,19 +151,23 @@ export type MovementCaptureFlowProps = {
   target: FormCheckTarget;
   ports: MovementPorts;
   onClose: () => void;
-  onSaved?: (record: MovementAssessmentRecord) => void;
+  /** A null receipt means the server returned a disputed ID. Refresh without adding a badge. */
+  onSaved?: (record: MovementAssessmentRecord | null) => void;
+  onDeleted?: (id: string) => void;
+  /** The starting check only counts the requested live set. No library, recording or saved review. */
+  onLiveCountReview?: (review: MovementReview) => void;
 };
 
 /** Full-screen Form Check. Content mounts only while visible, so closing always runs the clip cleanup. */
-export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved }: MovementCaptureFlowProps) {
+export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved, onDeleted, onLiveCountReview }: MovementCaptureFlowProps) {
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} /> : null}
+      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} onDeleted={onDeleted} onLiveCountReview={onLiveCountReview} /> : null}
     </Modal>
   );
 }
 
-export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCaptureFlowProps, 'visible'>) {
+export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCountReview }: Omit<MovementCaptureFlowProps, 'visible'>) {
   const insets = useSafeAreaInsets();
   const { vision } = ports;
   const caps = useMemo(() => vision.getCapabilities(), [vision]);
@@ -165,7 +177,7 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
   const [plate, setPlate] = useState<PlateChoice>('standard');
   const [customMm, setCustomMm] = useState<number>(PLATE_DIAMETER_MM.standard);
   const [record, setRecord] = useState(true);
-  const [step, setStep] = useState<Step>({ name: 'setup' });
+  const [step, setStep] = useState<Step>(onLiveCountReview ? { name: 'live' } : { name: 'setup' });
   const [notice, setNotice] = useState<{ kind: 'info' | 'error' | 'warning'; text: string } | null>(null);
   // Live session state.
   const [liveFrame, setLiveFrame] = useState<LiveFrameSummary | null>(null);
@@ -173,17 +185,22 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
   const [liveRunning, setLiveRunning] = useState(false);
   const [liveAnchor, setLiveAnchor] = useState<Anchor | null>(null);
 
+  // iPhone moves VoiceOver into the sheet as it opens. After that each step replaces the page, except where a notice already speaks.
+  const opened = useRef(step);
   const generation = useRef(0);
   const clip = useRef<string | null>(null);
   const analyzing = useRef<string | null>(null);
   const session = useRef<LiveMovementSession | null>(null);
+  const starting = useRef(false);
   const liveAnchorRef = useRef<Anchor | null>(null);
 
   const plateMm = plate === 'none' ? null : plate === 'custom' ? customMm : PLATE_MM[plate];
   const label = target.exerciseLabel && exercise === target.exerciseKind ? target.exerciseLabel : exercise ? exerciseKindLabel(exercise) : MC.title;
   const proportions = body.proportions;
-  const link = { workoutSessionId: target.workoutSessionId, exerciseOccurrenceId: target.exerciseOccurrenceId, setId: target.setId,
-    setRevision: target.setRevision };
+  // Checking another lift than the one being logged keeps the workout but not the set, which belongs to the logged lift.
+  const otherLift = target.exerciseKind !== null && exercise !== target.exerciseKind;
+  const link = otherLift ? { workoutSessionId: target.workoutSessionId } : { workoutSessionId: target.workoutSessionId,
+    exerciseOccurrenceId: target.exerciseOccurrenceId, setId: target.setId, setRevision: target.setRevision };
 
   const dispose = useCallback((id: string) => {
     try { vision.disposeClip(id); } catch (error) { if (__DEV__) console.warn('Form Check could not dispose a clip', error); }
@@ -309,6 +326,11 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
       if (finished.recordedClip) dispose(finished.recordedClip.clipId);
       return;
     }
+    if (onLiveCountReview) {
+      if (finished.recordedClip) dispose(finished.recordedClip.clipId);
+      onLiveCountReview(reviewFromLiveSummary(finished.summary, { exerciseLabel: label, proportionAdjusted: false }));
+      return;
+    }
     if (finished.recordedClip && finished.summary.repCount > 0) {
       clip.current = finished.recordedClip.clipId;
       void runAnalysis(finished.recordedClip.clipId, liveAnchorRef.current, 'live');
@@ -322,11 +344,13 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
   };
 
   const startLive = async () => {
-    if (!exercise || session.current) return;
+    // The camera takes a moment to start; a second tap meanwhile would be refused and read as a failure.
+    if (!exercise || session.current || starting.current) return;
+    starting.current = true;
     const gen = generation.current;
     setNotice(null); setLiveReps([]); setLiveFrame(null);
     try {
-      const live = await vision.startLiveSession({ exerciseKind: exercise, proportions: nativeProportions(proportions), record, summaryHz: 5 }, {
+      const live = await vision.startLiveSession({ exerciseKind: exercise, proportions: nativeProportions(proportions), record: !onLiveCountReview && record, summaryHz: 5 }, {
         onFrame: frame => { if (gen === generation.current) setLiveFrame(frame); },
         onRep: rep => { if (gen === generation.current) setLiveReps(reps => [...reps, rep]); },
         onFinished: finished => finishLive(finished, gen),
@@ -337,7 +361,7 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
     } catch (error) {
       if (__DEV__) console.warn('Form Check live start failed', error);
       if (gen === generation.current) setNotice({ kind: 'error', text: MC.liveFailed });
-    }
+    } finally { starting.current = false; }
   };
 
   const stopLive = async () => {
@@ -360,6 +384,12 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
     setStep({ name: 'setup' });
   };
 
+  // Said aloud because these arrive while the person is filming or waiting, not looking at the screen.
+  useAnnounce(step.name === 'analyzing' ? MC.analyzing
+    : step.name === 'live' && liveReps.length ? MC.rep(liveReps.length)
+      : step.name !== 'review' ? null : step.review.status === 'abstained' ? step.review.summary : MC.reviewReady);
+  const plateMarked = () => AccessibilityInfo.announceForAccessibility(MC.anchorSet);
+
   const CameraView = ports.cameraView as ComponentType<LiveMovementCameraViewProps> | null;
   const liveAvailable = caps.available && caps.liveTracking && !!CameraView;
   const clipAvailable = caps.available && caps.clipAnalysis && caps.videoPicker;
@@ -369,7 +399,7 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
   if (step.name === 'review') {
     content = (
       <MovementReviewView review={step.review} store={ports.assessments} onRetake={retake}
-        onSaved={record => onSaved?.(record)} />
+        onSaved={onSaved} onConflict={() => onSaved?.(null)} onDeleted={onDeleted} />
     );
   } else if (step.name === 'analyzing') {
     content = (
@@ -383,10 +413,10 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
   } else if (step.name === 'anchor') {
     content = (
       <View style={s.block} testID="movement-anchor">
-        <Txt role="bodyStrong">{MC.anchorTitle}</Txt>
+        <StepText role="bodyStrong">{MC.anchorTitle}</StepText>
         <Txt role="body" tone="secondary">{MC.anchorHelp}</Txt>
         {step.preview ? (
-          <AnchorPreview preview={step.preview} anchor={step.anchor} onAnchor={anchor => setStep({ ...step, anchor })} />
+          <AnchorPreview preview={step.preview} anchor={step.anchor} onAnchor={anchor => { setStep({ ...step, anchor }); plateMarked(); }} />
         ) : null}
         <Txt role="meta" tone="secondary" testID="movement-anchor-status">{step.anchor ? MC.anchorSet : MC.anchorMissing}</Txt>
         <PlateChoiceField plate={plate} customMm={customMm} onPlate={setPlate} onCustom={setCustomMm} />
@@ -399,31 +429,37 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
     content = (
       <View style={s.block} testID="movement-live">
         <View style={[s.camera, { height: LIVE_HEIGHT }]}>
-          <CameraView testID="movement-camera" style={StyleSheet.absoluteFill} anchorOnTap showSkeleton showGuides showBarPath
-            plateDiameterMm={plateMm ?? undefined} plateDiameterConfirmed={plateMm !== null}
+          <CameraView testID="movement-camera" style={StyleSheet.absoluteFill} anchorOnTap={!onLiveCountReview} showSkeleton showGuides showBarPath={!onLiveCountReview}
+            plateDiameterMm={onLiveCountReview ? undefined : plateMm ?? undefined} plateDiameterConfirmed={!onLiveCountReview && plateMm !== null}
             onPlateAnchored={event => {
               const anchor = { x: event.nativeEvent.x, y: event.nativeEvent.y };
-              liveAnchorRef.current = anchor; setLiveAnchor(anchor);
+              liveAnchorRef.current = anchor; setLiveAnchor(anchor); plateMarked();
             }} />
         </View>
-        <LiveHud frame={liveFrame} lastRep={liveReps.at(-1) ?? null} repCount={liveReps.length} />
-        <Txt role="meta" tone="secondary" testID="movement-live-anchor">{liveAnchor ? MC.anchorSet : MC.liveAnchor}</Txt>
+        {onLiveCountReview ? <HudItem label={MC.hud.reps} value={String(Math.max(liveReps.length, liveFrame?.repCount ?? 0))} testID="movement-hud-reps" /> : <>
+          <LiveHud frame={liveFrame} lastRep={liveReps.at(-1) ?? null} repCount={liveReps.length} />
+          <StepText role="meta" tone="secondary" testID="movement-live-anchor">{liveAnchor ? MC.anchorSet : MC.liveAnchor}</StepText>
+        </>}
         {liveRunning ? (
           <PrimaryAction label={MC.liveStop} captureId="movement-live-stop" onPress={() => void stopLive()} />
         ) : (
           <>
-            <PlateChoiceField plate={plate} customMm={customMm} onPlate={setPlate} onCustom={setCustomMm} />
-            <ToggleRow label={MC.liveRecord} detail={MC.liveRecordHelp} value={record} onValueChange={setRecord} testID="movement-live-record" />
+            {!onLiveCountReview && <>
+              <PlateChoiceField plate={plate} customMm={customMm} onPlate={setPlate} onCustom={setCustomMm} />
+              <ToggleRow label={MC.liveRecord} detail={MC.liveRecordHelp} value={record} onValueChange={setRecord} testID="movement-live-record" />
+            </>}
             <PrimaryAction label={MC.liveStart} captureId="movement-live-start" onPress={() => void startLive()} />
-            <PlainAction label={MC.cancel} chevron={null} tone="ink" onPress={retake} />
+            <PlainAction label={MC.cancel} chevron={null} tone="ink" onPress={onLiveCountReview ? onClose : retake} />
           </>
         )}
       </View>
     );
+  } else if (onLiveCountReview) {
+    content = <Notice kind="info" text={MC.unavailable.live} captureId="movement-live-unavailable" />;
   } else {
     content = (
       <View style={s.block} testID="movement-setup">
-        <Segmented items={MODE_ITEMS} selected={mode} onSelect={setMode} testID="movement-mode" />
+        <Segmented label="How to film" items={MODE_ITEMS} selected={mode} onSelect={setMode} testID="movement-mode" />
         <Txt role="body" tone="secondary">{MC.modeHelp[mode]}</Txt>
         <View style={s.block}>
           <Txt role="bodyStrong">{MC.exercise}</Txt>
@@ -470,16 +506,18 @@ export function FormCheck({ target, ports, onClose, onSaved }: Omit<MovementCapt
   }
 
   return (
-    <View style={[s.root, { paddingTop: t.space.s16 }]} testID="movement-flow">
-      <Header title={step.name === 'review' ? step.review.exerciseLabel : label === MC.title ? MC.title : `${MC.title} · ${label}`}
-        onClose={onClose} />
-      <ScrollView contentContainerStyle={[s.page, { paddingBottom: insets.bottom + t.space.s32 }]} keyboardShouldPersistTaps="handled"
-        scrollEnabled={step.name !== 'live'}>
-        {notice ? <Notice kind={notice.kind} text={notice.text} captureId="movement-notice" announce style={s.notice} /> : null}
-        {content}
-        <Footnote text={MC.privacy} />
-      </ScrollView>
-    </View>
+    <ScreenTitleFocus page={step.name} enabled={step !== opened.current && !notice}>
+      <View style={[s.root, { paddingTop: t.space.s16 }]} testID="movement-flow">
+        <Header title={step.name === 'review' ? step.review.exerciseLabel : label === MC.title ? MC.title : `${MC.title} · ${label}`}
+          arrival={step.name === 'setup'} onClose={onClose} />
+        <ScrollView testID="movement-scroll" contentContainerStyle={[s.page, { paddingBottom: insets.bottom + t.space.s32 }]}
+          keyboardShouldPersistTaps="handled">
+          {notice ? <Notice kind={notice.kind} text={notice.text} captureId="movement-notice" announce style={s.notice} /> : null}
+          {content}
+          <Footnote text={MC.privacy} />
+        </ScrollView>
+      </View>
+    </ScreenTitleFocus>
   );
 }
 
@@ -489,7 +527,7 @@ function PlateChoiceField({ plate, customMm, onPlate, onCustom }: {
   return (
     <View style={s.block}>
       <Txt role="bodyStrong">{MC.plate}</Txt>
-      <Segmented items={PLATE_ITEMS} selected={plate} onSelect={onPlate} testID="movement-plate" />
+      <Segmented label={MC.plate} items={PLATE_ITEMS} selected={plate} onSelect={onPlate} testID="movement-plate" wrap />
       {plate === 'custom' ? (
         <StepperField label={MC.customPlate} value={String(customMm)} testID="movement-plate-custom"
           onStep={d => onCustom(Math.min(PLATE_DIAMETER_MM.max, Math.max(PLATE_DIAMETER_MM.min, customMm + d * PLATE_STEP_MM)))} />

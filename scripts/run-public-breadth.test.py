@@ -18,6 +18,10 @@ from unittest.mock import patch
 SPEC = importlib.util.spec_from_file_location("breadth", Path(__file__).with_name("run-public-breadth.py"))
 breadth = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(breadth)
+SPEC = importlib.util.spec_from_file_location("checks_test", Path(__file__).with_name("run-public-checks.test.py"))
+checks_test = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(checks_test)
+write_pid_whole = checks_test.PublicChecksTests.write_pid_whole
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -244,6 +248,13 @@ class BreadthTests(unittest.TestCase):
         purchase = "services/api/tests/purchases/purchases.test.ts"
         self.assertIn(purchase, breadth.selection(ROOT)["existing_hosted_test_files"])
         hosted = breadth.load_public(ROOT).selection(ROOT, None)["commands"]
+        for group in ("web-api", "web-live"):
+            suite, = [command for command in hosted if command["group"] == group]
+            tests = {arg for arg in suite["argv"] if arg.endswith((".test.js", ".test.mjs"))}
+            self.assertTrue(tests)
+            for command in commands:
+                if command["cwd"] == suite["cwd"]:
+                    self.assertFalse(tests.intersection(command["argv"]), command["group"])
         self.assertEqual(sum(c["test_sources"].count(purchase) for c in hosted), 1)
         self.assertEqual(sum(c["argv"].count("dist/tests/purchases/purchases.test.js") for c in hosted), 1)
         for command in commands:
@@ -321,7 +332,7 @@ class BreadthTests(unittest.TestCase):
         for sig in (signal.SIGINT, signal.SIGTERM):
             ready = self.parent / f"ready-{sig}"
             output = self.parent / f"signal-evidence-{sig}"
-            body = f"import os,time; from pathlib import Path; Path({str(ready)!r}).write_text(str(os.getpid())); time.sleep(30)"
+            body = f"import os,time; from pathlib import Path; {write_pid_whole(ready)}; time.sleep(30)"
             code = f"""
 import importlib.util
 from pathlib import Path

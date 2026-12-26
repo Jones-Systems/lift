@@ -173,6 +173,41 @@ describe('fault findings and cues', () => {
     expect(finding.cue).toBe(POSE_COPY.cues.barPathOverhead);
   });
 
+  test('overhead press finishing behind mid-foot is not called in front', () => {
+    const behind = issue(critiqueLiftSet(input('overhead_press', generateClip(overheadPressMovement({ lockoutForward: -0.06 }), { fps: FPS }))), 'barPath');
+    expect(behind.seen).toMatch(/Bar finished behind mid-foot \(up to \d+% of your height\) on all 5 reps\.$/);
+    expect(behind.cue).toBe(POSE_COPY.cues.barOverMidfoot);
+  });
+
+  test('a squat bar that drifts both ways names neither way', () => {
+    const each = [0.09, 0.09, -0.14, 0.09, 0.09].map(barDrift => squatMovement({ thighAboveLevel: -10, bottomLean: 42, barDrift }));
+    const clip = generateClip({ ...each[0]!, at: (depth, rep) => each[rep.rep]!.at(depth, rep) }, { fps: FPS });
+    expect(issue(critiqueLiftSet(input('squat', clip)), 'barOverMidfoot').seen)
+      .toMatch(/Bar drifted away from mid-foot \(up to 14% of your height\) on all 5 reps\.$/);
+  });
+
+  test('a press is told its own lowering target, not a rounded one', () => {
+    const bench = critiqueLiftSet(input('bench_press', generateClip(benchMovement(), { fps: FPS, timing: { eccentricS: 1.3 } })));
+    expect(issue(bench, 'eccentricTempo').cue).toBe('Control the lowering phase towards 1.5–3 s.');
+  });
+
+  test('bar speed that held up is compared with the last rep, so a slow rep in the middle is not denied', () => {
+    const clip = generateClip(MOVEMENTS.squat, { fps: FPS, timing: rep => (rep === 2 ? { concentricS: 2.4 } : {}) });
+    const critique = critiqueLiftSet(input('squat', clip, { calibration: plateCalibrationFor(clip) }));
+    const speeds = critique.rows.map(row => Number.parseFloat(row.velocity!));
+    expect(speeds[2]).toBeLessThan(speeds[4]! * 0.6);
+    expect(critique.wentWell).toContain('Bar speed held up to the last rep (0% slower than the fastest rep).');
+  });
+
+  test('an expected lean is quoted only when every flagged rep went past it', () => {
+    for (const lean of [44, 50, 56, 62, 68, 74]) for (const thighs of [[0, -20, -20, -20], [-25, -5, -5, -5], [5, -15, -15, -15], [-5, -35, -20, -20]]) {
+      const clip = generateClip(squatMovement({ thighAboveLevel: rep => thighs[rep]!, bottomLean: lean }), { fps: FPS, reps: thighs.length });
+      const seen = critiqueLiftSet(input('squat', clip)).issues.find(found => found.id === 'torsoLean')?.seen ?? '';
+      const numbers = /\((\d+)°(?:–\d+°)?; up to (\d+)° expected\)/.exec(seen);
+      if (numbers) expect([seen, Number(numbers[1]) > Number(numbers[2])]).toEqual([seen, true]);
+    }
+  });
+
   test('findings are ordered issues first, then by the lift’s own check order', () => {
     const clip = generateClip(squatMovement({ thighAboveLevel: 4, bottomLean: 38, heelRise: 0.04 }), { fps: FPS, timing: { eccentricS: 1.2 } });
     const critique = critiqueLiftSet(input('squat', clip));
@@ -268,6 +303,26 @@ describe('movement capability', () => {
     expect(driftPull.scores.barPathEfficiency!).toBeLessThan(cleanPull.scores.barPathEfficiency!);
     expect(driftPull.faultCounts.barOverMidfoot).toBe(5);
     expect(driftPull.overallScore!).toBeLessThan(cleanPull.overallScore!);
+  });
+
+  test('a rep whose knee was hidden at the bottom shows no depth and never lowers the depth score', () => {
+    const clip = FIXTURE_CLIPS.squat(FPS);
+    const clean = analyzeLiftSet(input('squat', clip));
+    const { turnT } = clip.truth.reps[2]!;
+    const unseen = { confidence: 0.1 };
+    const frames = clip.frames.map(frame => (Math.abs(frame.t - turnT) > 0.9 ? frame : { ...frame, joints: { ...frame.joints,
+      leftKnee: { ...frame.joints.leftKnee!, ...unseen }, rightKnee: { ...frame.joints.rightKnee!, ...unseen } } }));
+    const analysis = analyzeLiftSet(input('squat', { ...clip, frames }));
+    expect(analysis.abstained).toBeNull();
+    expect(analysis.reps).toHaveLength(clean.reps.length);
+    expect(analysis.reps[2]!.checks.find(c => c.id === 'depth')).toMatchObject({ status: 'withheld', reason: 'joints_not_seen' });
+    // The few frames that did see the knee are near the top, so their angle is not this rep's depth.
+    expect(analysis.reps[2]!.measures).toMatchObject({ minKneeAngleDeg: null, bottomThighAngleDeg: null, bottomTorsoLeanDeg: null });
+    expect(critiqueLiftSet(analysis).rows[2]).toMatchObject({ depth: null, kneeAngle: null, torsoLean: null });
+    const scores = computeMovementCapability(analysis);
+    expect(computeMovementCapability(clean).scores.depthConsistency).toBeGreaterThan(90);
+    expect(scores.scores.depthConsistency).toBeNull();
+    expect(scores.withheld.depthConsistency).toBe('joints_not_seen');
   });
 
   test('a machine lift withholds bar path efficiency; an abstained set withholds everything', () => {

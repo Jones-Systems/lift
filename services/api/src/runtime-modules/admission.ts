@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3';
 import { z } from 'zod';
-import { constants, closeSync, copyFileSync, existsSync, mkdirSync, openSync, rmdirSync, unlinkSync } from 'node:fs';
+import { constants, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, rmdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DomainError } from '../errors.js';
@@ -12,7 +12,7 @@ import { CurrentSuppressionAuthority, digestSchema, genesisHead, ledgerSchemaDig
 import { AuthorityLock, JsonFile, assertClosedMain, assertIdentity, assertSeparate, canonicalPath, lexicalPath, fileDigest, identitySchema, sameIdentity, syncDirectory, syncFile, type FaultPoint, noFault } from './files.js';
 import { migrationDigests } from './migrations.js';
 import { readClosedReceipts, inspectClosedStorageSnapshot, closedSnapshotInspectionSettled, assertStrictClosedMain } from './closed-read.js';
-import { runtimeModulesConfiguration, type RuntimeModulesConfiguration } from './configuration.js';
+import { assertRuntimeUser, runtimeModulesConfiguration, type RuntimeModulesConfiguration } from './configuration.js';
 const counter = z.number().int().nonnegative().safe();
 export const admissionSchema = z.object({ version: z.literal(1), authorityId: z.uuid(), revision: counter, databaseGeneration: counter,
   mainPath: z.string().min(1), main: identitySchema, migrationDigests: z.array(digestSchema).length(migrationDigests.length),
@@ -55,10 +55,39 @@ export function initializeAuthority(raw: InitializeAuthorityInput, fault: FaultP
     state:'prepared_initial', operationId:input.operationId, closedDigest:input.expectedMainDigest, suppressionSequence:0, suppressionHead:head, reason:'explicit_initial_adoption'});
   fault('init:admission'); lock.release();
 }
+const lockSignature = z.object({nonce:z.uuid(),operationId:z.uuid()}).strict();
+/** Removes the lock of a server that was killed. It can have been killed at any moment, so the lock can still be without its
+ *  signature, or hold the private copy of the database that a server reads when it starts and stops. Everything is checked
+ *  before anything is removed, and the signature goes last, so a recovery that fails or is killed itself can be run again. */
+function clearStoppedLock(directory: string, uid: number, prior: z.infer<typeof lockSignature> | undefined): void {
+  const lockPath = join(directory,'owner.lock'), signature = join(lockPath,'owner.json');
+  canonicalPath(directory,uid,true); canonicalPath(lockPath,uid,true);
+  const names = readdirSync(lockPath), written = names.includes('owner.json');
+  if (written) canonicalPath(signature,uid);
+  const signed = written && lstatSync(signature).size > 0;
+  if (signed) {
+    const owner = new JsonFile(signature,uid,lockSignature).read();
+    if (owner.nonce !== prior?.nonce || owner.operationId !== prior.operationId) throw new Error('Prior lock mismatch');
+  }
+  const copies = names.filter(name => name !== 'owner.json').map(name => {
+    const path = join(lockPath,name);
+    // Only a server that has signed its lock makes such a copy.
+    if (!signed || !/^\.closed-read-[0-9a-f-]{36}$/.test(name)) throw new Error(`Unknown lock content retained: ${path}`);
+    canonicalPath(path,uid,true); const files = readdirSync(path);
+    for (const file of files) {
+      if (!['main.sqlite','main.sqlite-wal','main.sqlite-shm'].includes(file)) throw new Error(`Unknown lock content retained: ${join(path,file)}`);
+      canonicalPath(join(path,file),uid);
+    }
+    return {path,files};
+  });
+  for (const {path,files} of copies) { for (const file of files) unlinkSync(join(path,file)); rmdirSync(path); }
+  if (written) { syncDirectory(lockPath); unlinkSync(signature); syncDirectory(lockPath); }
+  rmdirSync(lockPath); syncDirectory(directory);
+}
 const preparedSchema = z.object({ configuration: runtimeModulesConfiguration, mainPath:z.string(), mode:z.enum(['restore','recovery']),
   operationId:z.uuid(), expectedRevision:counter, expectedGeneration:counter, expectedPredecessorDigest:digestSchema, expectedCandidateDigest:digestSchema,
   reason:z.string().min(1).max(256), provenance:z.string().min(1).max(256), oldWriterStopped:z.literal(true),
-  priorLock:z.object({nonce:z.uuid(),operationId:z.uuid()}).strict().optional(),
+  priorLock:lockSignature.optional(),
   recoverySource:z.object({mainDigest:digestSchema,main:identitySchema,walDigest:digestSchema,wal:identitySchema,shm:identitySchema.optional()}).strict().optional(),
 }).strict();
 export type PrepareAdmissionInput = z.infer<typeof preparedSchema>;
@@ -82,13 +111,7 @@ export function prepareAdmission(raw: PrepareAdmissionInput): void {
     if(fileDigest(input.mainPath,config.ownerUid)!==input.recoverySource.mainDigest || fileDigest(input.mainPath+'-wal',config.ownerUid)!==input.recoverySource.walDigest) throw new Error('Recovery source tuple mismatch');
   }
   // Exact stopped-writer/lock custody is an offline operator prerequisite, never an HTTP retry.
-  if (input.priorLock) {
-    canonicalPath(config.authorityDirectory,config.ownerUid,true);
-    const lockPath=join(config.authorityDirectory,'owner.lock'); canonicalPath(lockPath,config.ownerUid,true);
-    const owner=new JsonFile(join(lockPath,'owner.json'),config.ownerUid,z.object({nonce:z.uuid(),operationId:z.uuid()}).strict()).read();
-    if (owner.nonce!==input.priorLock.nonce || owner.operationId!==input.priorLock.operationId) throw new Error('Prior lock mismatch');
-    unlinkSync(join(lockPath,'owner.json')); syncDirectory(lockPath); rmdirSync(lockPath); syncDirectory(config.authorityDirectory);
-  }
+  if (input.priorLock || existsSync(join(config.authorityDirectory,'owner.lock'))) clearStoppedLock(config.authorityDirectory,config.ownerUid,input.priorLock);
   const lock = new AuthorityLock(config.authorityDirectory,config.ownerUid,input.operationId);
   let authority:CurrentSuppressionAuthority|undefined;
   try {
@@ -209,7 +232,7 @@ export class RuntimeOwner {
   private admitted=false;
   readonly fullBarrier:boolean;
   constructor(readonly configuration:RuntimeModulesConfiguration, readonly mainPath:string, private readonly fault:FaultPoint=noFault) {
-    this.configuration=Object.freeze(runtimeModulesConfiguration.parse(configuration)); assertSeparate(configuration.authorityDirectory,mainPath);
+    this.configuration=Object.freeze(runtimeModulesConfiguration.parse(configuration)); assertSeparate(configuration.authorityDirectory,mainPath);assertRuntimeUser(configuration);
     const uid=configuration.ownerUid;
     this.lock=new AuthorityLock(configuration.authorityDirectory,uid,randomUUID());
     let ledger:CurrentSuppressionAuthority|undefined;
@@ -309,5 +332,6 @@ export class RuntimeOwner {
     }
     finally { this.closed=true; }
     if(primary) throw primary;
+    if(clean&&this.failed) throw new Error('Runtime owner had already failed, so it stays locked');
   }
 }

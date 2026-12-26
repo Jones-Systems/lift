@@ -1,0 +1,109 @@
+.training {
+  container: training / inline-size;
+  font: var(--form-type-body);
+  color: var(--form-ink);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  --tr-gap: var(--form-space-16);
+  --tr-edge: var(--form-space-24);
+  --tr-chart: #ffffff;
+  --tr-chart-text: #182f2a;
+}
+.training * { box-sizing:border-box; min-inline-size:0 }
+.training [hidden] { display:none }
+.training :where(h2,h3,p,figure) { margin:0 }
+.training h2 { font:var(--form-type-card-title); letter-spacing:var(--form-track-card-title) }
+.training :is(h3,legend,figcaption) { font:var(--form-type-small-title) }
+.training small { font:var(--form-type-meta); color:var(--form-secondary) }
+.training :where(button,input:not([type=checkbox]),select,textarea,summary) {
+  font:inherit; color:inherit; background:var(--form-surface); min-block-size:var(--form-size-target);
+  padding:var(--form-space-8) var(--form-space-16); max-width:100%;
+  border:var(--form-stroke-control) solid var(--form-secondary); border-radius:var(--form-radius-field);
+}
+.training :where(input:not([type=checkbox]),textarea,select) { width:100%; display:block }
+.training :where(button,summary) { cursor:pointer; font:var(--form-type-button); border-radius:var(--form-radius-chip) }
+.training :where(button,summary):hover { background:var(--form-surface-tint); color:var(--form-ink) }
+.training :is([aria-pressed=true],[aria-current=true]) { background:var(--form-selection); box-shadow:inset 0 0 0 2px var(--form-action) }
+.training :focus-visible { outline:3px solid var(--form-action); outline-offset:2px }
+.training .tr-primary { background:var(--form-action); color:var(--form-on-action); border-color:transparent; min-height:var(--form-size-button) }
+.training fieldset { border:1px solid var(--form-line); border-radius:var(--form-radius-field); margin:0; padding:var(--form-space-12) }
+.training :is(details,fieldset)>*+* { margin-block-start:var(--form-space-12) }
+.training :is([role=alert],output):empty { display:none }
+.training [role=alert] { font-weight:700 }
+.training :where(.tr-stack,.tr-card,.tr-split,.tr-session,.tr-metrics,.tr-fields,.tr-entry,.tr-metrics article) {
+  display:grid; align-content:start; gap:var(--tr-gap); grid-template-columns:minmax(0,1fr);
+}
+.training .tr-card,.training .tr-metrics article {
+  container-type:inline-size; padding:var(--tr-edge); background:var(--form-surface);
+  border-radius:var(--form-radius-card); box-shadow:var(--form-e0);
+}
+.training .tr-row,.training .tr-session nav { display:flex; flex-wrap:wrap; align-items:center; gap:var(--form-space-8) }
+.training .tr-mat,.training [data-block=coach_prompt]:has(h2) {
+  background:linear-gradient(105deg,var(--form-glow-sun),var(--form-atmosphere) 62%); justify-items:start;
+}
+.training .tr-mat h2 { font:var(--form-type-section-title) }
+.training .tr-resume { position:sticky; top:var(--form-space-8); z-index:2; width:100%; margin-bottom:var(--tr-gap) }
+.training .tr-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); text-align:center }
+.training .tr-days button { border:0; padding:0; border-radius:var(--form-radius-field); min-height:3.25rem }
+.training [aria-current=date] { font-weight:700; text-decoration:underline }
+.training [data-date] small { display:block; color:var(--form-action); min-height:1em }
+.training figure.tr-chart { background:var(--tr-chart); color:var(--tr-chart-text); border-radius:var(--form-radius-field); padding:var(--form-space-8) }
+.training figure.tr-chart svg { display:block; width:100%; overflow:visible; margin-block:var(--form-space-12) }
+.training figure.tr-chart svg[viewBox="0 0 112 112"] { max-width:7rem }
+.training figure.tr-chart text { fill:currentColor; font:var(--form-type-caption) }
+.training figure.tr-chart [data-point]:focus { outline:2px solid currentColor }
+.training figure.tr-chart summary { background:inherit; color:inherit }
+.training figure.tr-chart table { width:100%; text-align:start; font:var(--form-type-meta) }
+.training figure.tr-chart td { text-align:end }
+.training figure.tr-chart output { display:block; font:var(--form-type-meta) }
+.training .tr-cards strong,.training .tr-rest strong { font:var(--form-type-stat) }
+.training .tr-cards svg { max-height:6rem }
+.training .tr-fields,.training .tr-entry { grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--form-space-8) }
+.training .tr-entry { padding:var(--form-space-12); background:var(--form-selection); border-radius:var(--form-radius-field); align-items:end }
+.training .tr-entry strong,.training .tr-entry .tr-primary { grid-column:1/-1 }
+.training .tr-entry input { font:var(--form-type-card-title); padding-inline:var(--form-space-8) }
+.training .tr-rest { background:var(--form-glow-sun) }
+.training progress { width:100%; accent-color:var(--form-action) }
+.training .tr-session nav { flex-wrap:nowrap; overflow:auto; padding:var(--form-space-4) }
+.training .tr-session nav button { flex:none }
+.training [data-sets] .tr-row { padding-block:var(--form-space-8); border-bottom:1px solid var(--form-line) }
+@container (min-width: 25rem) {
+  .training .tr-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@container (min-width: 35rem) {
+  .training .tr-fields { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .training .tr-entry { grid-template-columns:auto 1fr 1fr auto }
+  .training .tr-entry strong,.training .tr-entry .tr-primary { grid-column:auto }
+}
+@container (min-width: 48rem) {
+  .training .tr-metrics.tr-chart { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@container (min-width: 57rem) {
+  .training .tr-cards { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}
+@container training (min-width: 45rem) {
+  .training .tr-session { grid-template-columns:minmax(0,1fr) 19rem }
+  .training .tr-session nav { grid-column:1/-1 }
+}
+@container training (min-width: 67.5rem) {
+  .training .tr-split { grid-template-columns:minmax(0,5fr) minmax(0,7fr); align-items:start }
+  .training .tr-session { grid-template-columns:13.5rem minmax(0,1fr) 19rem; align-items:start }
+  .training .tr-session nav { grid-column:auto; display:grid; overflow:visible }
+}
+@container training (max-width: 30rem) {
+  .training :is(.tr-card,.tr-metrics article) { --tr-edge:var(--form-space-12); --tr-gap:var(--form-space-12) }
+  .training .tr-rest { position:sticky; bottom:var(--form-space-8) }
+}
+@media (prefers-reduced-motion:reduce) {
+  .training progress { transition:none; animation:none }
+}
+.training .tr-cards figure.tr-chart svg text { display:none }
+.training .tr-cards figure.tr-chart svg { max-height:4rem }
+.training .tr-cards figure.tr-chart svg:has(circle[pathLength]) text { display:block }
+.training .tr-cards article { padding:var(--form-space-12); gap:var(--form-space-8) }
+.training .tr-cards strong { font:var(--form-type-section-title) }
+.training .tr-cards figure.tr-chart { padding:var(--form-space-4) }
+.training .tr-cards summary { padding-inline:var(--form-space-4) }
+@container (max-width: 19rem) {
+  .training .tr-cards { grid-template-columns:1fr }
+}

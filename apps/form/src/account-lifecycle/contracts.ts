@@ -8,8 +8,8 @@ export type RecoveryReceipt = Readonly<{
   dispatch?: 'prepared';
 }>;
 export type DeletionReceipt = Readonly<{
-  requestId: string; phase: 'awaiting_reauthentication' | 'disabled_pending_purge' | 'disabled_pending_reconciliation' | 'purging' | 'pending_external';
-  initiated: true; disabled: boolean; localPurged: boolean; complete: false; requestedAt: string;
+  requestId: string; phase: 'awaiting_reauthentication' | 'disabled_pending_purge' | 'disabled_pending_reconciliation' | 'purging' | 'pending_external' | 'complete';
+  initiated: true; disabled: boolean; localPurged: boolean; complete: boolean; requestedAt: string;
   backupExpiryAt: null; billingCancellation: 'not_performed'; reauthentication: 'password_only_qualified_source';
   steps: readonly { category: string; status: string; retain_until_ms: number | null }[];
 }>;
@@ -18,23 +18,34 @@ export type ExportReceipt = Readonly<{ records: readonly { category: string; val
   scope: { accountId: string; epoch: number }; categories: readonly { category: string; status: string; count: number }[];
   omissions: readonly unknown[]; residuals: readonly unknown[];
 } }>;
+export type ExportNext = Readonly<{ category: string; after: number; version: string }>;
 export class LifecycleError extends Error {
   constructor(readonly code: string, readonly effectUnknown = false) { super(code); }
+}
+/** What clearing this phone can leave behind. unlistedSets: everything known is gone, but no full list ever existed here. */
+export type DevicePart = 'sets' | 'unlistedSets' | 'times' | 'reminders' | 'health' | 'baseline';
+export class DeviceCleanupError extends LifecycleError {
+  constructor(readonly left: readonly DevicePart[]) { super('device_cleanup_incomplete'); }
 }
 export function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new LifecycleError('invalid_receipt', true);
   return value as Record<string, unknown>;
 }
 const statuses = ['complete', 'pending', 'unavailable', 'unknown', 'retained'];
+// A finished deletion has nothing left to do in any category.
+const settledSteps = ['complete', 'retained', 'not_applicable'];
+const stepStatuses = [...statuses, 'not_applicable', 'running', 'failed'];
 const date = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value));
 export function availableSettings(value: unknown, accountId: string): boolean {
   const root = object(value);
   if (root.accountId !== accountId) throw new LifecycleError('account_mismatch');
   if (!root.stagedAccountLifecycle) return false;
+  // Deletion is offered only by a server that says it can finish one for this account.
+  if (!root.capabilities || object(object(root.capabilities).accountDeletion).supported !== true) return false;
   const c = object(root.stagedAccountLifecycle);
   return c.status === 'configured_unverified' && c.initiation === true && c.passwordActionReauthentication === true
     && c.phoneActionReauthentication === false && c.oauthActionReauthentication === false
-    && c.wholeAccountDeletionComplete === false && c.exportMaxBytes === EXPORT_MAX_BYTES && c.billingCancellation === 'not_performed';
+    && c.wholeAccountDeletionComplete === true && c.exportMaxBytes === EXPORT_MAX_BYTES && c.billingCancellation === 'not_performed';
 }
 export function recoveryReceipt(value: unknown, accountId: string, baseURL: string): RecoveryReceipt {
   const r = object(value);
@@ -48,12 +59,12 @@ export function recoveryReceipt(value: unknown, accountId: string, baseURL: stri
 }
 export function deletionReceipt(value: unknown, requestId: string): DeletionReceipt {
   const r = object(value);
-  const awaiting = r.phase === 'awaiting_reauthentication';
+  const awaiting = r.phase === 'awaiting_reauthentication', complete = r.phase === 'complete';
   if (r.requestId !== requestId || typeof r.phase !== 'string' ||
-    !['awaiting_reauthentication', 'disabled_pending_purge', 'disabled_pending_reconciliation', 'purging', 'pending_external'].includes(r.phase)
+    !['awaiting_reauthentication', 'disabled_pending_purge', 'disabled_pending_reconciliation', 'purging', 'pending_external', 'complete'].includes(r.phase)
     || r.initiated !== true || typeof r.disabled !== 'boolean' || r.disabled === awaiting
-    || typeof r.localPurged !== 'boolean' || (r.localPurged && r.phase !== 'pending_external')
-    || r.complete !== false || !date(r.requestedAt) || r.backupExpiryAt !== null
+    || typeof r.localPurged !== 'boolean' || (r.localPurged && r.phase !== 'pending_external' && !complete)
+    || r.complete !== complete || (complete && !r.localPurged) || !date(r.requestedAt) || r.backupExpiryAt !== null
     || r.billingCancellation !== 'not_performed' || r.reauthentication !== 'password_only_qualified_source' || !Array.isArray(r.steps)
     || r.steps.length > 256)
     throw new LifecycleError('invalid_deletion_receipt', true);
@@ -62,7 +73,8 @@ export function deletionReceipt(value: unknown, requestId: string): DeletionRece
   for (const raw of r.steps) {
     const step = object(raw);
     if (typeof step.category !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(step.category) || categories.has(step.category)
-      || typeof step.status !== 'string' || !statuses.includes(step.status) || (awaiting && step.status !== 'pending')
+      || typeof step.status !== 'string' || !stepStatuses.includes(step.status) || (awaiting && step.status !== 'pending')
+      || (complete && !settledSteps.includes(step.status))
       || !(step.retain_until_ms === null || (typeof step.retain_until_ms === 'number' && Number.isSafeInteger(step.retain_until_ms)
         && step.retain_until_ms >= 0 && Number.isFinite(new Date(step.retain_until_ms).getTime()))))
       throw new LifecycleError('invalid_deletion_receipt', true);
@@ -72,7 +84,7 @@ export function deletionReceipt(value: unknown, requestId: string): DeletionRece
   if (!['form_training_history', 'phone_challenges', 'purchase_proofs', 'auth_identity', 'backups', 'providers', 'activity', 'community'].every(c => categories.has(c)))
     throw new LifecycleError('invalid_deletion_receipt', true);
   return Object.freeze({ requestId, phase: r.phase as DeletionReceipt['phase'], initiated: true, disabled: r.disabled,
-    localPurged: r.localPurged, complete: false, requestedAt: r.requestedAt as string, backupExpiryAt: null,
+    localPurged: r.localPurged, complete, requestedAt: r.requestedAt as string, backupExpiryAt: null,
     billingCancellation: 'not_performed', reauthentication: 'password_only_qualified_source', steps: Object.freeze(steps) });
 }
 export function grantReceipt(value: unknown, purpose: 'account_export' | 'account_delete', now: number): string {

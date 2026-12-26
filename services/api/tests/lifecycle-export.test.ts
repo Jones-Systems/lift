@@ -24,6 +24,7 @@ import { manualMeasurementMigrationSql } from '../src/body/manual-measurement-mi
 import { manualRetentionMigrationSql } from '../src/body/manual-retention-migration.js';
 import { suppressionLedger } from './integration/account-modules/fixture.js';
 import { scheduleFixture } from './schedule/fixture.js';
+import { createWearableLifecycleAdapter, wearablePersistenceSql } from '../src/wearables/persistence/index.js';
 
 const context: AccountContext = { accountId: 'form-a', authUserId: 'auth-a', sessionId: 'auth-session-a', epoch: 0 };
 const date = '2026-10-09T00:00:00.000Z';
@@ -90,7 +91,7 @@ function seed(db: Sqlite): void {
       profile: { name: `profile-current-${suffix}`, injuryHistory: `injury-current-${suffix}`, password: 'embedded-password-secret' },
       preferences: { communication: `preferences-current-${suffix}` },
       onboarding: { step: `onboarding-current-${suffix}`, answers: { injuryHistory: `onboarding-answer-${suffix}` } },
-      'cues:exercise': { kept: [`cue-current-${suffix}`] },
+      'cues:exercise': { kept: [`cue-current-${suffix}`], primary: [`cue-primary-${suffix}`] },
     };
     for (const [kind, data] of Object.entries(docs)) {
       db.prepare('INSERT INTO documents VALUES (?,?,1,?)').run(account, kind, JSON.stringify(data));
@@ -149,7 +150,7 @@ test('export covers current/history markers and unique receipts, with exact acco
   assert.equal(result.bytes, Buffer.byteLength(result.json));
   assert.equal(result.complete, false);
   for (const marker of ['identity', 'profile-current', 'profile-history', 'injury-current', 'preferences-current', 'preferences-history',
-    'onboarding-current', 'onboarding-answer', 'onboarding-history', 'cue-current', 'cue-history', 'plan-current', 'plan-history-1',
+    'onboarding-current', 'onboarding-answer', 'onboarding-history', 'cue-current', 'cue-primary', 'cue-history', 'plan-current', 'plan-history-1',
     'plan-history-2', 'item', 'snapshot', 'workout', 'occurrence', 'set', 'set-history-1', 'set-history-2', 'transcript', 'stored-text',
     'promo-grant', 'receipt-unique', 'original', 'transaction', 'product', 'purchase-grant', 'observation-product', 'delivery']) {
     assert.ok(result.json.includes(`${marker}-a`), `missing own ${marker}`);
@@ -710,3 +711,24 @@ test('a schedule written by the service exports losslessly and stays in the acco
   // Whole-account purge deletes every account row in these tables; the schedule owns no other storage.
   assert.deepEqual(f.db.prepare("SELECT DISTINCT kind FROM documents WHERE account_id=? AND kind NOT IN ('profile','preferences','onboarding')").all(f.one.accountId), [{ kind: 'schedule' }]);
 });
+
+test('health records take only the room the rest of the account leaves', () => fixture(db => {
+  db.exec(wearablePersistenceSql);
+  db.prepare('INSERT INTO wearable_connections VALUES(?,?,1,?)').run('form-a', 'hk', '{}');
+  const add = db.prepare('INSERT INTO wearable_measures VALUES(?,?,1,?,?,?)');
+  const record = (id: string) => ({ id, metric: 'steps', value: 100, unit: 'count', start: '2026-10-09T00:00:00Z', end: '2026-10-10T00:00:00Z', day: '2026-10-09', zone: 'UTC', aggregation: 'sum',
+    source: { bundleId: 'synthetic', name: 'Synthetic "é"', device: null, algorithm: null, originalId: null }, revision: { token: 'private-token', order: 1 }, quality: 'complete',
+    connectionId: 'hk', generation: 1, provider: 'healthkit', importedAt: date, digest: 'd', aiEligible: false, provenance: 'unqualified_import', deleted: false });
+  db.transaction(() => { for (let index = 0; index < 3000; index++) add.run('form-a', 'hk', `record-${index}`, '2026-10-09', JSON.stringify(record(`record-${index}`))); })();
+  const qualified = { status: 'complete' as const };
+  const health = createWearableLifecycleAdapter({ db, lifecycle: { assertActive() {} }, qualifyExport: () => true, externalLifecycle: { export: () => ({ ...qualified, category: 'external' }) } } as never);
+  // Listed after health, yet it has to fit whole, so it is written first.
+  for (const [megabytes, some, whole] of [[14.7, true, false], [15.76, false, false], [1, true, true]] as const) {
+    const bulky = { category: 'bulky', export: (_: AccountContext, snapshot: { append(category: string, value: unknown): void }) => {
+      snapshot.append('bulky', 'x'.repeat(megabytes * 1024 * 1024)); return { ...qualified, category: 'bulky' }; } } as unknown as LifecycleAdapter;
+    const output = unpack(buildAccountExport(db, context, () => {}, [health, bulky]).json), mine = output.records.filter(item => item.category === 'wearables');
+    const sent = mine.filter(item => item.value.kind === 'measure').length, manifest = mine.at(-1)!.value;
+    assert.equal(manifest.status, whole ? 'complete' : 'pending'); assert.equal(sent > 0, some); assert.equal(sent + Number(manifest.remaining ?? 0), 3000);
+    assert.equal(output.manifest.categories.find(item => item.category === 'wearables')!.status, manifest.status);
+  }
+}));

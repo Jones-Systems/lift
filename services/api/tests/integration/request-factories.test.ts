@@ -7,6 +7,7 @@ import Database from 'better-sqlite3';
 import { createServer, createSubjectEligibilityProvider, type FormServer } from '../../src/server.js';
 import { createSourceRequestFactories, type SourceRequestFactoryConfiguration } from '../../src/lifecycle/request-factories.js';
 import { composeAccountMigrations } from '../../src/lifecycle/composition.js';
+import { boundSuppressionAuthority } from '../../src/lifecycle/guards.js';
 import { activityMigration, addCalendarDays, localDate, type ActivityEntry } from '../../src/activity/index.js';
 import { communityMigration, communityExtensionMigration, featureBoardMigrationVersion, featureBoardMigrationSql, allFalse, type GroupView, type IssuedInvitation } from '../../src/community/index.js';
 import { install } from './account-modules/fixture.js';
@@ -175,6 +176,20 @@ test('request factories: shared server retains exact authenticated actors across
   const joined = await other.json() as GroupView[];
   assert.equal(own[0]?.role, 'owner'); assert.equal(joined[0]?.role, 'member');
   assert.notEqual(own[0]?.memberId, joined[0]?.memberId);
+}));
+
+test('manager roster checks the suppression ledger independently of the subject profile', t => fixture(t, async f => {
+  const [owner, subject] = f.users, { value } = await group(f);
+  const roster = async () => {
+    const response = await f.request(`/v1/community/groups/${value.id}?presentation=1`, owner);
+    assert.equal(response.status, 200);
+    return (await response.json() as { members: { alias: string; sharingLabel?: string }[] }).members;
+  };
+  f.backend.db.prepare("UPDATE documents SET data=json_remove(data,'$.age') WHERE kind='profile' AND account_id=?").run(subject.actor.accountId);
+  assert.equal((await roster()).find(row => row.alias === 'Two')?.sharingLabel, 'Nothing shared with you');
+  boundSuppressionAuthority(f.backend.db).recordDisable({ accountId: subject.actor.accountId,
+    authUserId: subject.actor.authUserId, epoch: 1, requestId: randomUUID(), disabledAtMs: Date.now() });
+  assert.deepEqual((await roster()).map(row => row.alias), ['One']);
 }));
 
 test('request factories: session revocation after body admission denies effect and receipt', t => fixture(t, async f => {

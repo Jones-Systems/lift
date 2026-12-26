@@ -12,6 +12,7 @@ import { fileDigest, type FaultPoint } from '../../src/runtime-modules/files.js'
 import { moduleMigrations } from '../../src/runtime-modules/migrations.js';
 import type { RuntimeModulesConfiguration } from '../../src/runtime-modules/configuration.js';
 import type { AccountContext } from '../../src/lifecycle/types.js';
+import type { UsageLimitsSettings } from '../../src/usage-limits/settings.js';
 import { copySeededStorageTemplate } from '../template-db.js';
 export const origin='http://127.0.0.1:47839';
 export const password='synthetic-runtime-composition-password-12345';
@@ -70,7 +71,7 @@ export async function provision(d:Deployment):Promise<void> {
   if(d.seed?.db.open) await d.seed.close();
   initializeAuthority({configuration:d.configuration,mainPath:d.path,expectedMainDigest:fileDigest(d.path,d.configuration.ownerUid),operationId:randomUUID(),expectedAbsence:true,expectedSchemaDigest:ledgerSchemaDigest});
 }
-export async function start(d:Deployment,options:{publicSynthetic?:boolean;textSynthetic?:boolean;missingLimiterSynthetic?:boolean;fault?:FaultPoint}={}):Promise<{server:FormServer;owner:RuntimeOwner}> {
+export async function start(d:Deployment,options:{publicSynthetic?:boolean;textSynthetic?:boolean;missingLimiterSynthetic?:boolean;fault?:FaultPoint;usageLimits?:UsageLimitsSettings;starterFirstPlan?:boolean}={}):Promise<{server:FormServer;owner:RuntimeOwner}> {
   const owner=new RuntimeOwner(d.configuration,d.path,options.fault);
   try {
     let server:FormServer;
@@ -88,7 +89,7 @@ export async function start(d:Deployment,options:{publicSynthetic?:boolean;textS
       owner.admit(()=>{server.lifecycle!.reconcileRestore();return server.lifecycle!;},server.reconcileModulesRestore);
       const original=server.close;
       server.close=(clean=true)=>{owner.close(clean);original(false);};
-    } else server=await createServer({dbPath:d.path,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]},runtimeOwner:owner});
+    } else server=await createServer({dbPath:d.path,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]},runtimeOwner:owner,...(options.usageLimits?{usageLimits:options.usageLimits}:{}),...(options.starterFirstPlan?{starterFirstPlan:true}:{})});
     deployments.get(d)!.add(server);return {server,owner};
   } catch(error){owner.close(false);throw error;}
 }

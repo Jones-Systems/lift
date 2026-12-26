@@ -217,7 +217,7 @@ test('missing, wrong identity, stale, empty and unbound suppression authorities 
   const missing = join(f.root, 'missing.sqlite');
   assert.throws(() => f.openLedger(missing)); assert.equal(existsSync(missing), false);
   assert.throws(() => new ExistingSuppressionLedger(f.ledgerPath, 'wrong-identity', 0));
-  assert.throws(() => f.openLedger(f.ledgerPath, 1), /currentness/);
+  assert.throws(() => f.openLedger(f.ledgerPath, 1), /changed outside the server/);
   const empty = join(f.root, 'empty.sqlite'); f.open(empty).close();
   assert.throws(() => f.openLedger(empty));
   const link = join(f.root, 'authority-link.sqlite'); symlinkSync(f.ledgerPath, link);

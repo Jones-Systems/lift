@@ -3,8 +3,11 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { BaselineGallery } from '../features/baseline/BaselineGallery';
+import { CuesGallery } from '../features/cues/CuesGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { YourWeekGallery } from '../features/schedule/YourWeekGallery';
+import { TrendsGallery } from '../features/progress/TrendsGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 
 export type GalleryPage = Readonly<{
@@ -22,10 +25,28 @@ export const galleryPages: readonly GalleryPage[] = [
     Component: FoundationGallery,
   },
   {
+    id: 'baseline',
+    title: 'Starting check',
+    description: 'The optional starting check on made-up answers: first time, saved notes, reported pain and a warning sign.',
+    Component: BaselineGallery,
+  },
+  {
+    id: 'cues',
+    title: 'Starred cues',
+    description: 'Up to two starred cues for one movement, and an API that cannot save stars yet.',
+    Component: CuesGallery,
+  },
+  {
     id: 'figure',
     title: 'Paper figure',
     description: 'The paper rig: authored exercise loops, still poses, the fallback and the finish moment.',
     Component: FigureGallery,
+  },
+  {
+    id: 'trends',
+    title: 'Trends',
+    description: 'Training totals, streak, records, one movement and muscle groups, in every loading and failure state.',
+    Component: TrendsGallery,
   },
   {
     id: 'your-week',

@@ -6,21 +6,20 @@ import { FormResources } from '../../src/api/resources';
 import { FormTransport } from '../../src/api/transport';
 import { FormRuntime } from '../../src/FormRuntime';
 import { SettingsSlot } from '../../src/settings';
+import { testHome } from './testHome';
 
 // The real shell, resources and Settings run against an in-memory account that checks revisions like the server.
 const origin = 'https://form.renderer.invalid';
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
-// Response.json() builds objects outside the test realm, which the strict schedule decoder refuses.
-const parsedHere = (value: unknown) => Object.assign(json(value), { json: async () => JSON.parse(JSON.stringify(value)) });
 const failure = (status: number, code: string, message = 'Synthetic failure') => json({ error: { code, message } }, status);
 export type Write = { path: string; body: Record<string, unknown> };
 export type Reply = 'refuse' | 'lose-request' | 'lose-reply';
 
-export async function openSettings() {
+export async function openSettings(name = 'Rowan') {
   const account: Account = {
     accountId: 'synthetic', appAccountToken: 'synthetic-token',
     onboarding: { revision: 1, step: 'review', answers: {}, preferences: {}, status: 'completed', completedAt: null },
-    profile: { revision: 4, name: 'Rowan', age: 40, heightCm: null, weightKg: null, trainingBackground: 'new',
+    profile: { revision: 4, name, age: 40, heightCm: null, weightKg: null, trainingBackground: 'new',
       trainingContext: 'Rowing', injuryHistory: '', goals: ['stronger'] },
     preferences: { revision: 7, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
       coachVoice: 'direct', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 35,
@@ -59,12 +58,12 @@ export async function openSettings() {
         emailVerified: true }, capabilities: {}, policies: {} });
       case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [], purchases: { status: 'unconfigured' } });
       case '/v1/plans': case '/v1/exercises': return json({ items: [] });
-      case '/v1/schedule': return parsedHere({ revision: 0, derived: true, zone: 'UTC', today: '2027-03-03', template: [], changes: [],
+      case '/v1/schedule': return json({ revision: 0, derived: true, zone: 'UTC', today: '2027-03-03', template: [], changes: [],
         days: [{ date: '2027-03-03', sessionId: 't:2027-03-03:upper', planId: 'upper', planName: 'Upper', status: 'planned' }] });
       default: throw new Error(`Unexpected synthetic request: ${path}`);
     }
   });
-  await render(<FormRuntime resources={new FormResources(api)} renderSettings={ctx => <SettingsSlot {...ctx} />} />);
+  await render(<FormRuntime renderHome={testHome} resources={new FormResources(api)} renderSettings={ctx => <SettingsSlot {...ctx} />} />);
   await screen.findByTestId('screen-today');
   await fireEvent.press(screen.getByTestId('a-account-entry'));
   return { account, writes, replies, holds };

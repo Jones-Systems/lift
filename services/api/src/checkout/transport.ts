@@ -1,5 +1,5 @@
 import { stripeApiVersion, type StripeConfiguration } from './configuration.js';
-import { invalid, object, type Json } from './evidence.js';
+import { invalid, object, ref, type Json } from './evidence.js';
 
 export type StripeTransport = Readonly<{
   secret: (environmentReference: string) => string | undefined;
@@ -13,17 +13,18 @@ export function signingSecrets(config: StripeConfiguration, ports: StripeTranspo
 }
 
 // A single operation keeps the same test key across account verification and all reads/writes.
-export async function connectStripe(config: StripeConfiguration, ports: StripeTransport) {
+export async function connectStripe(config: StripeConfiguration, ports: StripeTransport, stop?: AbortSignal) {
   const key = ports.secret(config.apiKeyEnv);
   if (typeof key !== 'string' || !/^(?:sk|rk)_test_[A-Za-z0-9]{16,256}$/.test(key)) return invalid();
   const send = ports.fetch ?? fetch;
-  const signal = AbortSignal.timeout(10_000);
-  function prepare(path: string, checkout?: { key: string; body: URLSearchParams }) {
+  const deadline = AbortSignal.timeout(10_000);
+  const signal = stop ? AbortSignal.any([stop, deadline]) : deadline;
+  function prepare(path: string, operation: 'GET' | 'DELETE' | { key: string; body: URLSearchParams } = 'GET') {
     const headers = new Headers({ Authorization: 'Bearer ' + key, 'Stripe-Version': stripeApiVersion });
-    if (checkout) headers.set('Idempotency-Key', checkout.key);
+    if (typeof operation !== 'string') headers.set('Idempotency-Key', operation.key);
     const init: RequestInit = {
       headers, signal, redirect: 'error',
-      ...(checkout ? { method: 'POST', body: checkout.body } : { method: 'GET' }),
+      ...(typeof operation === 'string' ? { method: operation } : { method: 'POST', body: operation.body }),
     };
     // A timeout during preflight must fail before the caller commits a new reservation.
     signal.throwIfAborted();
@@ -37,6 +38,7 @@ export async function connectStripe(config: StripeConfiguration, ports: StripeTr
   if (owner.object !== 'account' || owner.id !== config.stripeAccount) return invalid();
   return {
     prepareCreate: (key: string, body: URLSearchParams) => prepare('checkout/sessions', { key, body }),
+    cancelSubscription: (id: string) => prepare('subscriptions/' + ref(id, 'sub'), 'DELETE')(),
     disputesForCharge: (id: string) => prepare('disputes?charge=' + encodeURIComponent(id))(),
     async get(resource: 'prices' | 'checkout/sessions' | 'subscriptions' | 'charges' | 'invoices', id: string): Promise<Json> {
       const value = await prepare(resource + '/' + encodeURIComponent(id))();

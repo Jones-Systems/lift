@@ -1,20 +1,21 @@
-// Your week: this week and the next ones from the schedule, with sheets to move, skip or put back one session, add an
+// Your week: this week and the next ones from the schedule, with sheets to move, retime, skip or put back one session, add an
 // extra one, move a date range and change the weekly schedule from a chosen day.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { ApiError, commandKey } from '../../api/client';
-import type { Schedule, ScheduleChangeInput, ScheduleConflictChoice, ScheduleDay, ScheduleTemplateEntry, ScheduleWeekday } from '../../api/domain';
+import type { Schedule, ScheduleChangeInput, ScheduleConflictChoice, ScheduleDay, ScheduleTemplateEntry, ScheduleTime, ScheduleWeekday } from '../../api/domain';
+import { isNewerThanApp } from '../../api/replyFields';
 import type { FormResources } from '../../api/resources';
 import { createScheduleStore, type ScheduleStore } from '../../api/schedule';
 import { LoadingSkeleton } from '../../variants/a/components';
-import { errorCopy } from '../shared/copy';
+import { COPY, errorCopy, newerItemsCopy } from '../shared/copy';
 import { useTextScale } from '../../variants/a/theme';
 import { t } from '../shared/tokens';
 import {
   AccountRow, ChipChoice, ChipSet, ChoiceRow, Choices, Footnote, Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Section,
-  Sheet, StepperField, Title, Txt,
+  Segmented, Sheet, StepperField, Title, Txt,
 } from '../shared/ui';
-import { addDays, deviceCivilToday, deviceZone, formatDay, formatTime, mondayOf, type CivilDate } from './dates';
+import { addDays, deviceCivilToday, deviceZone, formatDay, formatTime, joinExact, mondayOf, sameTime, splitExact, type CivilDate } from './dates';
 import {
   WEEKDAYS, WEEKS_LOADED, WEEKS_SHOWN, YW, addedBy, failureText, notAvailable, plannedOn, putBackFor, rangePreview, readWindow, short, weekSections, weeklyNow, weeklySummary,
   type WeekRow,
@@ -29,23 +30,24 @@ export type WriteState = { status: 'idle' } | { status: 'saving' } | { status: '
 type SheetProps = { view: Schedule; state: WriteState; onClose: () => void; onRetry: () => void; onEdit: () => void };
 type Change = (change: ScheduleChangeInput, text: string) => void;
 
-export function YourWeekSlot({ resources, ...props }: { resources: FormResources; backLabel: string; onBack: () => void; onUnauthenticated: () => void }) {
+export function YourWeekSlot({ resources, accountId, ...props }: { resources: FormResources; accountId: string; backLabel: string; onBack: () => void; onUnauthenticated: () => void }) {
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const source = useMemo(() => {
     const bound = resources.boundTo(() => mounted.current), session = bound.sessionRequest();
-    return { store: createScheduleStore(session.request, session.isCurrent), loadPlans: async () => (await bound.plans()).items };
-  }, [resources]);
+    return { store: createScheduleStore(session.request, session.isCurrent), loadPlans: async () => (await bound.sourceTraining()).plans(accountId) };
+  }, [resources, accountId]);
   return <YourWeekScreen {...props} {...source} />;
 }
 
 export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthenticated }: {
-  store: ScheduleStore; /** Every plan of the account, archived ones too. */ loadPlans: () => Promise<readonly SchedulePlan[]>;
+  store: ScheduleStore; /** Every known plan, archived ones too, plus the IDs that require a newer app. */
+  loadPlans: () => Promise<{ items: readonly SchedulePlan[]; newer?: readonly string[] }>;
   backLabel: string; onBack: () => void; onUnauthenticated: () => void;
 }) {
   // The week and the plans arrive together, so no sheet opens on a missing or older plan list.
-  const [data, setData] = useState<{ view: Schedule; plans: readonly SchedulePlan[] } | null>(null);
-  const [loadError, setLoadError] = useState<'failed' | 'unavailable' | null>(null);
+  const [data, setData] = useState<{ view: Schedule; plans: readonly SchedulePlan[]; newer: number } | null>(null);
+  const [loadError, setLoadError] = useState<'failed' | 'unavailable' | 'newer' | null>(null);
   const [weeks, setWeeks] = useState(WEEKS_SHOWN);
   const [open, setOpen] = useState<Open>(null);
   const [state, setState] = useState<WriteState>({ status: 'idle' });
@@ -61,11 +63,16 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
     const { from, to } = readWindow(deviceCivilToday());
     try {
       const [next, plans] = await Promise.all([store.read(from, to, deviceZone()), loadPlans()]);
-      if (alive.current && mine === reads.current) { setData({ view: next, plans }); setLoadError(null); }
+      if (alive.current && mine === reads.current) {
+        setData({ view: next, plans: plans.items, newer: plans.newer?.length ?? 0 }); setLoadError(null);
+      }
     } catch (error) {
       if (!alive.current || mine !== reads.current) return;
       if (error instanceof ApiError && error.status === 401) leave.current();
-      else if (notAvailable(error)) { setData(null); setLoadError('unavailable'); }
+      else if (isNewerThanApp(error) || notAvailable(error)) {
+        setData(null); setOpen(null); setBanner(null);
+        setLoadError(isNewerThanApp(error) ? 'newer' : 'unavailable');
+      }
       else setLoadError('failed');
     }
   }, [store, loadPlans]);
@@ -144,10 +151,12 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
         action={{ label: YW.tryAgain, captureId: 'a-week-retry', onPress: retry }} /></Section> : null}
       {!open && state.status === 'failed' ? <Section tight><Notice kind="error" text={state.text} announce captureId="a-week-failed" /></Section> : null}
       {loadError === 'unavailable' ? <Section tight><Notice kind="info" text={YW.unavailable} announce captureId="a-week-unavailable" /></Section> : null}
+      {loadError === 'newer' ? <Section tight><Notice kind="info" text={COPY.newerItem} announce captureId="a-week-newer" /></Section> : null}
       {loadError === 'failed' ? <Section tight><Notice kind={view ? 'info' : 'error'} text={view ? YW.staleWeek : YW.loadFailed} captureId="a-week-error"
         action={{ label: YW.tryAgain, captureId: 'a-week-reload', onPress: () => void load() }} /></Section> : null}
       {!view && !loadError ? <Section><LoadingSkeleton /></Section> : null}
       {view ? <>
+        {data?.newer ? <Section tight><Notice kind="info" text={newerItemsCopy(data.newer)} captureId="a-week-newer-plans" /></Section> : null}
         {weekSections(view, weeks).map(section => (
           <Section key={section.title} tight>
             <Txt role="sectionTitle" accessibilityRole="header">{section.title}</Txt>
@@ -169,9 +178,9 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
         </Section>
       </> : null}
       {sheet && open?.sheet === 'session' ? <SessionSheet {...sheet} opened={open.day} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
-      {sheet && open?.sheet === 'add' ? <AddSheet {...sheet} plans={plans} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
+      {sheet && open?.sheet === 'add' ? <AddSheet {...sheet} plans={plans} newer={data!.newer} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
       {sheet && open?.sheet === 'range' ? <RangeSheet {...sheet} onChange={(input, text) => change(sheet.view, input, text)} /> : null}
-      {sheet && open?.sheet === 'weekly' ? <WeeklySheet {...sheet} plans={data!.plans} onSave={saveWeekly} /> : null}
+      {sheet && open?.sheet === 'weekly' ? <WeeklySheet {...sheet} plans={data!.plans} newer={data!.newer} onSave={saveWeekly} /> : null}
     </Screen>
   );
 }
@@ -211,10 +220,37 @@ function Outcome({ state, onRetry }: Pick<SheetProps, 'state' | 'onRetry'>) {
 /** An unconfirmed write must be settled before anything else is sent, so every other action waits for it. */
 const locked = (state: WriteState) => state.status === 'saving' || state.status === 'unknown';
 
+const times = [
+  { value: 'any', label: YW.anyTime }, { value: 'morning', label: 'Morning' }, { value: 'afternoon', label: 'Afternoon' },
+  { value: 'evening', label: 'Evening' }, { value: 'exact', label: YW.exactTime },
+] as const;
+
+function SessionTime({ time, disabled, onChange }: { time: ScheduleTime; disabled: boolean; onChange: (time: ScheduleTime) => void }) {
+  const clock = time.kind === 'exact' ? splitExact(time.at) : null;
+  return (
+    <Group label={YW.time}>
+      <Segmented wrap label={YW.time} items={times} selected={time.kind} disabled={disabled} testID="a-week-time"
+        onSelect={kind => onChange(kind === 'exact' ? { kind, at: time.kind === 'exact' ? time.at : '18:00' } : { kind })} />
+      {clock ? <>
+        <StepperField full label="Hour" value={String(clock.hour)} disabled={disabled} testID="a-week-hour"
+          onStep={delta => onChange({ kind: 'exact', at: joinExact({ ...clock, hour: clock.hour + delta }) })} />
+        <StepperField full label="Minute" value={String(clock.minute).padStart(2, '0')} disabled={disabled} testID="a-week-minute"
+          onStep={delta => onChange({ kind: 'exact', at: joinExact({ ...clock, minute: (clock.minute + delta + 60) % 60 }) })} />
+        <Segmented label={YW.time} items={[{ value: 'am', label: 'AM' }, { value: 'pm', label: 'PM' }]}
+          selected={clock.pm ? 'pm' : 'am'} disabled={disabled} testID="a-week-period"
+          onSelect={value => onChange({ kind: 'exact', at: joinExact({ ...clock, pm: value === 'pm' }) })} />
+      </> : null}
+    </Group>
+  );
+}
+
 function SessionSheet({ view, opened, state, onClose, onRetry, onEdit, onChange }: SheetProps & { opened: ScheduleDay; onChange: Change }) {
   // After a refusal the week was read again, so follow the session to where it is now.
   const day = view.days.find(entry => entry.sessionId === opened.sessionId) ?? opened;
   const [date, setDate] = useState<CivilDate>(day.date);
+  const [editedTime, setTime] = useState<ScheduleTime | null>(null);
+  const time = editedTime ?? day.time ?? { kind: 'any' };
+  const retimed = !sameTime(time, day.time);
   const [conflict, setConflict] = useState<{ toDate: CivilDate; choice: ScheduleConflictChoice } | null>(null);
   const plan = day.planName, target = day.sessionId ? { sessionId: day.sessionId } : {};
   const back = putBackFor(view, day), extra = addedBy(day), wait = locked(state);
@@ -224,7 +260,8 @@ function SessionSheet({ view, opened, state, onClose, onRetry, onEdit, onChange 
   const move = (toDate: CivilDate, onConflict?: ScheduleConflictChoice) => {
     tried.current = toDate;
     if (!onConflict && plannedOn(view, toDate, day).length) { onEdit(); setConflict({ toDate, choice: 'swap' }); return; }
-    onChange({ kind: 'move', fromDate: day.date, toDate, ...(onConflict ? { onConflict } : {}), ...target }, YW.moved(plan, short(toDate)));
+    onChange({ kind: 'move', fromDate: day.date, toDate, ...(onConflict ? { onConflict } : {}), ...target,
+      ...(retimed ? { time } : {}) }, YW.moved(plan, short(toDate)));
   };
   // The server found a session there that this week did not show; it has been read again, so ask the same question.
   useEffect(() => {
@@ -266,11 +303,14 @@ function SessionSheet({ view, opened, state, onClose, onRetry, onEdit, onChange 
   );
   return (
     <Sheet visible large title={YW.reschedule(plan)} onClose={onClose} testID="a-week-session-sheet" closeTestID="a-week-session-close"
-      actions={<PrimaryAction label={date === day.date ? YW.pickDay : YW.moveTo(short(date))} captureId="a-week-move" loading={state.status === 'saving'}
-        disabled={wait || date === day.date} onPress={() => move(date)} />}>
+      actions={<PrimaryAction label={date !== day.date ? YW.moveTo(short(date)) : retimed ? YW.saveTime : YW.pickDay}
+        captureId="a-week-move" loading={state.status === 'saving'} disabled={wait || (date === day.date && !retimed)}
+        onPress={() => date !== day.date ? move(date)
+          : onChange({ kind: 'time', fromDate: day.date, time, ...target }, YW.timeSaved(plan, formatTime(time) ?? YW.anyTime))} />}>
       <Outcome state={state} onRetry={onRetry} />
       <DateField label={YW.day} value={date} min={view.today} max={addDays(mondayOf(view.today), WEEKS_LOADED * 7 - 1)} testID="a-week-move-day" disabled={wait}
         onChange={next => { onEdit(); setDate(next); }} />
+      <SessionTime time={time} disabled={wait} onChange={next => { onEdit(); setTime(next); }} />
       <View>
         {back?.kind === 'move' ? <PlainAction label={YW.putBackOn(short(back.toDate))} chevron={null} captureId="a-week-put-back" disabled={wait}
           onPress={() => move(back.toDate)} /> : null}
@@ -281,7 +321,7 @@ function SessionSheet({ view, opened, state, onClose, onRetry, onEdit, onChange 
   );
 }
 
-function AddSheet({ view, state, plans, onClose, onRetry, onEdit, onChange }: SheetProps & { plans: readonly SchedulePlan[]; onChange: Change }) {
+function AddSheet({ view, state, plans, newer, onClose, onRetry, onEdit, onChange }: SheetProps & { plans: readonly SchedulePlan[]; newer: number; onChange: Change }) {
   const [date, setDate] = useState<CivilDate>(view.today);
   const [picked, setPicked] = useState<string | null>(plans.length === 1 ? plans[0].id : null);
   const plan = plans.find(entry => entry.id === picked) ?? null, wait = locked(state), there = plannedOn(view, date);
@@ -295,7 +335,8 @@ function AddSheet({ view, state, plans, onClose, onRetry, onEdit, onChange }: Sh
       {there.length ? <Footnote text={YW.occupied(short(date), there)} testID="a-week-add-occupied" /> : null}
       <Group label={YW.plan}>
         {plans.length ? <Choices>{plans.map(entry => <ChoiceRow key={entry.id} title={entry.name} selected={entry.id === picked} disabled={wait}
-          testID={`a-week-add-plan-${entry.id}`} onPress={() => { onEdit(); setPicked(entry.id); }} />)}</Choices> : <Txt tone="secondary">{YW.noPlans}</Txt>}
+          testID={`a-week-add-plan-${entry.id}`} onPress={() => { onEdit(); setPicked(entry.id); }} />)}</Choices> : null}
+        {newer || !plans.length ? <Txt tone="secondary">{newer ? newerItemsCopy(newer) : YW.noPlans}</Txt> : null}
       </Group>
     </Sheet>
   );
@@ -335,9 +376,9 @@ type Draft = { template: ScheduleTemplateEntry[]; start: Start; picked: CivilDat
 const weeklyOf = (view: Schedule) => JSON.stringify([view.template, view.effectiveFrom ?? null]);
 const monday = (view: Schedule) => addDays(mondayOf(view.today), 7);
 
-function WeeklySheet({ view, state, plans: all, onClose, onRetry, onEdit, onSave }: SheetProps & {
+function WeeklySheet({ view, state, plans: all, newer, onClose, onRetry, onEdit, onSave }: SheetProps & {
   /** Archived plans included: their days are off, while a plan this list does not know keeps its day. */
-  plans: readonly SchedulePlan[]; onSave: (current: Schedule, template: ScheduleTemplateEntry[], starts: CivilDate) => void;
+  plans: readonly SchedulePlan[]; newer: number; onSave: (current: Schedule, template: ScheduleTemplateEntry[], starts: CivilDate) => void;
 }) {
   const plans = all.filter(plan => !plan.archived), archived = (planId: string) => all.some(plan => plan.id === planId && plan.archived);
   const name = (planId: string) => all.find(plan => plan.id === planId)?.name ?? view.days.find(day => day.planId === planId)?.planName ?? YW.currentPlan;
@@ -377,9 +418,10 @@ function WeeklySheet({ view, state, plans: all, onClose, onRetry, onEdit, onSave
       {changed ? <Notice kind="warning" text={replaced ? YW.weeklyChanged(weeklyNow(view, name)) : YW.weekChanged} announce captureId="a-week-weekly-changed"
         action={{ label: replaced ? YW.weeklyReview : YW.weekReview, captureId: 'a-week-weekly-review', onPress: review }} /> : <Outcome state={state} onRetry={onRetry} />}
       <Group label={YW.weeklyDays}>
-        <ChipSet>{WEEKDAYS.map(day => <ChipChoice key={day.value} label={day.short} testID={`a-week-weekly-day-${day.value}`}
+        <ChipSet label={YW.weeklyDays}>{WEEKDAYS.map(day => <ChipChoice key={day.value} label={day.short} testID={`a-week-weekly-day-${day.value}`}
           selected={template.some(entry => entry.weekday === day.value)} disabled={wait} onPress={() => toggle(day.value)} />)}</ChipSet>
-        {chosen.length ? null : <Txt role="meta" tone="secondary">{plans.length ? YW.noDays : YW.noPlans}</Txt>}
+        {newer ? <Txt role="meta" tone="secondary">{newerItemsCopy(newer)}</Txt> : null}
+        {chosen.length || (!plans.length && newer) ? null : <Txt role="meta" tone="secondary">{plans.length ? YW.noDays : YW.noPlans}</Txt>}
         {off.length ? <Txt role="meta" tone="secondary">{YW.archivedDays(off.map(day => day.long))}</Txt> : null}
       </Group>
       {plans.length && (plans.length > 1 || chosen.some(day => day.entry.planId !== plans[0].id)) && chosen.length ? <Group label={YW.plan}>{chosen.map(day => <StepperField key={day.value} full label={day.long}

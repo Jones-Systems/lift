@@ -1,5 +1,6 @@
+import { replyFields, replyItems } from './replyFields';
 import { ApiError } from './transport';
-import { decodeSourcePerformance, decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats } from './trainingCodec';
+import { decodeSourcePerformance, decodePlan, decodeWorkoutSession, decodePerformedSet, decodeSetReceipt, decodeHistory, decodeStats, readPlan, readWorkoutSession } from './trainingCodec';
 import type { SourcePerformance, SourceSetCreate, SourceSetPatch, SourcePerformedSet, StoredPlan, StoredWorkoutSession } from './domain';
 
 type WithoutExpectedRevision<T> = T extends unknown ? Omit<T, 'expectedRevision'> : never;
@@ -82,7 +83,9 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     try { value = await request(path, method, body, commandKey); }
     catch (error) { assertCurrent(true); throw error; }
     assertCurrent(true);
-    const result = decode(value);
+    let result: T;
+    try { result = decode(value); }
+    catch { return badReceipt(); } // The server may have saved it.
     assertCurrent(true);
     return result;
   };
@@ -96,49 +99,92 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     assertCurrent(false);
     return result;
   };
+  const started = (session: StoredWorkoutSession, plan: StoredPlan) => session.status !== 'active' || session.planId !== plan.id
+    || session.planRevision !== plan.revision || JSON.stringify(session.planSnapshot) !== JSON.stringify(plan) ? badReceipt() : session;
+  /** The request, and the plan its workout must hold: all of it, or only `itemIds` in that order. */
+  const captureStart = (plan: StoredPlan, itemIds?: readonly string[]) => {
+    let captured: StoredPlan;
+    try { captured = decodePlan(plan); }
+    catch { return badInput(); }
+    if (captured.archived) return badInput();
+    const body = { planId: captured.id, expectedPlanRevision: captured.revision };
+    if (itemIds === undefined) return { body, expected: captured };
+    if (!Array.isArray(itemIds) || 'schema' in captured) return badInput();
+    const selected = Array.from(itemIds, id), items = selected.flatMap(itemId => captured.items.filter(item => item.id === itemId));
+    if (!selected.length || new Set(selected).size !== selected.length || items.length !== selected.length) return badInput();
+    return { body: { ...body, itemIds: selected }, expected: { ...captured, items } as StoredPlan };
+  };
+  /** Starts a workout even when another is in progress. */
+  const startWorkout = async (plan: StoredPlan, commandKey: string, itemIds?: readonly string[]) => {
+    const { body, expected } = captureStart(plan, itemIds);
+    const session = started(await send('/v1/workout-sessions', 'POST', Object.freeze(body), key(commandKey), decodeWorkoutSession), expected);
+    assertCurrent(true);
+    return session;
+  };
   return Object.freeze({
-    plans: () => read('/v1/plans', value => {
-      const row = record(value, ['items']);
-      if (!Array.isArray(row.items)) return badInput();
+    startWorkout,
+    /** Starts a workout only when none is in progress; otherwise the server answers with the one that is. */
+    startIfNoneActive: async (plan: StoredPlan, commandKey: string, itemIds?: readonly string[]): Promise<{ started: boolean; session: StoredWorkoutSession }> => {
+      const { body, expected } = captureStart(plan, itemIds);
+      try {
+        return await send('/v1/workout-sessions', 'POST', Object.freeze({ ...body, ifNoneActive: true }), key(commandKey), value => {
+          const row = record(value, ['started', 'session']), session = decodeWorkoutSession(row.session);
+          if (typeof row.started !== 'boolean' || session.status !== 'active') return badReceipt();
+          return { started: row.started, session: row.started ? started(session, expected) : session };
+        });
+      } catch (error) {
+        // A server without this rule refuses the field before it looks at the key, or already used the key without the field.
+        if (error instanceof ApiError && (error.code === 'invalid_request' || error.code === 'idempotency_mismatch'))
+          return { started: true, session: await startWorkout(plan, commandKey, itemIds) };
+        throw error;
+      }
+    },
+    /** The newest workout in progress, or null. Undefined means this server cannot say. */
+    activeWorkout: async (): Promise<StoredWorkoutSession | null | undefined> => {
+      try {
+        return await read('/v1/workout-sessions/active', value => {
+          const row = replyFields(value, ['session']);
+          if (!row) return badReceipt();
+          if (row.session === null) return null;
+          const result = readWorkoutSession(row.session);
+          return result.status === 'active' ? result : badReceipt();
+        });
+      } catch (error) { if (error instanceof ApiError && error.status === 404) return undefined; throw error; }
+    },
+    /** Name the account to accept a page that names it too. `newer` holds the IDs of the plans in use that only a newer app can show. */
+    plans: (accountId?: string) => read('/v1/plans', (value): { items: StoredPlan[]; newer?: string[] } => {
+      const row = replyFields(value, ['items'], { asked: accountId === undefined ? {} : { accountId } });
+      if (!row || !Array.isArray(row.items)) return badInput();
       const entries = Object.getOwnPropertyDescriptors(row.items);
       if (Reflect.ownKeys(entries).length !== row.items.length + 1) return badInput();
-      const items: StoredPlan[] = [];
+      const sent: unknown[] = [];
       for (let i = 0; i < row.items.length; i++) {
         const entry = entries[String(i)];
         if (!entry || !Object.hasOwn(entry, 'value') || !entry.enumerable) return badInput();
-        items.push(decodePlan(entry.value));
+        sent.push(entry.value);
       }
-      if (new Set(items.map(item => item.id)).size !== items.length) return badInput();
-      return { items };
+      const { items, newer } = replyItems('plan', sent, item => readPlan(item, accountId), { asked: { accountId }, keep: ['archived'] });
+      if (new Set([...items, ...newer].map(item => item.id)).size !== sent.length) return badInput();
+      const inUse = newer.filter(plan => plan.archived !== true).map(plan => plan.id);
+      return { items, ...(inUse.length ? { newer: inUse } : {}) };
     }),
-    startWorkout: async (plan: StoredPlan, commandKey: string) => {
-      let captured: StoredPlan;
-      try { captured = decodePlan(plan); }
-      catch { return badInput(); }
-      if (captured.archived) return badInput();
-      const body = Object.freeze({ planId: captured.id, expectedPlanRevision: captured.revision });
-      const session = await send('/v1/workout-sessions', 'POST', body, key(commandKey), decodeWorkoutSession);
-      if (session.status !== 'active' || session.planId !== captured.id || session.planRevision !== captured.revision
-        || JSON.stringify(session.planSnapshot) !== JSON.stringify(captured)) return badReceipt();
-      assertCurrent(true);
-      return session;
-    },
     workout: (sessionId: string) => {
       const requested = id(sessionId);
       return read(`/v1/workout-sessions/${requested}`, value => {
-        const result = decodeWorkoutSession(value);
+        const result = readWorkoutSession(value);
         if (result.id !== requested) return badReceipt();
         return result;
       });
     },
-    addSet: async (session: SessionIdentity, draft: SourceSetDraft, commandKey: string) => {
-      const owner = identity(session), captured = captureSourceSetDraft(draft);
-      const body = Object.freeze({ ...captured, expectedRevision: owner.revision });
+    /** With `next` the server numbers the set and the key is also its ID. An older server answers that with 422 and saves nothing. */
+    addSet: async (session: SessionIdentity, draft: SourceSetDraft, commandKey: string, next = false) => {
+      const owner = identity(session), captured = captureSourceSetDraft(draft), { setNumber, ...values } = captured;
+      const body = Object.freeze(next ? { ...values, next, id: id(commandKey) } : { ...captured, expectedRevision: owner.revision });
       const result = await send(`/v1/workout-sessions/${owner.id}/sets`, 'POST', body, key(commandKey), decodeSetReceipt);
       const set = sourceSet(result.set);
-      if (set.occurrenceId !== captured.occurrenceId || set.setNumber !== captured.setNumber || set.revision !== 1
+      if (set.occurrenceId !== captured.occurrenceId || set.revision !== 1
         || set.status !== captured.status || !samePerformance(set.performance, captured.performance)
-        || result.sessionRevision <= owner.revision) return badReceipt();
+        || (next ? set.id !== commandKey : set.setNumber !== setNumber || result.sessionRevision <= owner.revision)) return badReceipt();
       assertCurrent(true);
       return { set, sessionRevision: result.sessionRevision };
     },

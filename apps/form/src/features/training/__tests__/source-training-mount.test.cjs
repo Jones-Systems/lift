@@ -53,13 +53,16 @@ function loader(react, key, appState) {
       if (specifier === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ bottom: 0 }) };
       if (specifier.endsWith('/api/client') || (specifier === './client' && name.startsWith('api/'))) return { ...load('api/transport.ts'), commandKey: key, formApi: null };
       if (specifier.endsWith('/shared/tokens')) return { t: { color: { canvas: 'canvas' } } };
-      if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice' };
+      if (specifier.endsWith('/shared/screenFocus')) return { useScreenHidden: () => false };
+      if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice', HiddenScreens: 'HiddenScreens', useUiCustomization: () => ({ config: null }), WorkoutLayoutGuard: 'WorkoutLayoutGuard' };
       if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar' };
       if (specifier === './screens') return Object.fromEntries(['CoachUnavailable', 'HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
+      if (specifier === '../progress/TrendsScreen') return { TrendsScreen: 'TrendsScreen' };
       if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };
       if (specifier === './pendingSets') return { pendingSetStore: () => null };
       if (specifier === '../movement/ports') return { movementPortsFor: () => null };
       if (specifier === '../cues/CuesScreen') return { normalizeCues: unexpected };
+      if (specifier === './keptSets') return { KeptSets: 'KeptSets', RefusedSets: 'RefusedSets' };
       if (!specifier.startsWith('.')) return unexpected(specifier);
       const target = path.resolve(path.dirname(filename), specifier);
       const file = fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx';
@@ -123,18 +126,20 @@ function fixture(options = {}) {
       if (url.startsWith('/v1/history?')) return clone(options.nextHistory ?? { items: [], nextBefore: null });
       if (url === '/v1/stats') return clone(options.stats ?? emptyStats());
       if (url === '/v1/workout-sessions' && method === 'POST') {
-        storedSession = sessionFor(plans.find(plan => plan.id === body.planId)); return clone(storedSession);
+        storedSession = sessionFor(plans.find(plan => plan.id === body.planId));
+        return clone(body.ifNoneActive ? { started: true, session: storedSession } : storedSession);
       }
       if (url.endsWith('/sets')) {
-        const { expectedRevision, ...set } = body;
-        const saved = { ...set, id: 'saved_set', revision: 1, createdAt: date, updatedAt: date };
-        storedSession = { ...storedSession, revision: expectedRevision + 1, sets: [...storedSession.sets, saved] };
+        const { next, id, ...set } = body; assert.equal(next, true);
+        const saved = { ...set, id, setNumber: storedSession.sets.length + 1, revision: 1, createdAt: date, updatedAt: date };
+        storedSession = { ...storedSession, revision: storedSession.revision + 1, sets: [...storedSession.sets, saved] };
         return clone({ set: saved, sessionRevision: storedSession.revision });
       }
       if (url.endsWith('/complete')) {
         storedSession = { ...storedSession, revision: storedSession.revision + 1, status: 'completed', completedAt: date };
         options.history = { items: [storedSession], nextBefore: null }; options.stats = practiceStats(); return clone(storedSession);
       }
+      if (url === '/v1/workout-sessions/active') return clone({ session: options.history?.items.find(session => session.status === 'active') ?? null });
       if (url.startsWith('/v1/workout-sessions/')) return clone(storedSession);
       return unexpected(url);
     } };
@@ -196,7 +201,7 @@ test('unknown source start remains sticky after later rejection, then accepts th
       if (call.url === '/v1/workout-sessions' && call.method === 'POST') {
         if (++sends === 1) throw new ApiError(0, 'network_unavailable', 'Lost', true);
         if (sends === 2) throw new ApiError(status, 'rejected', 'Rejected');
-        return original;
+        return { started: true, session: original };
       }
     } });
     await f.ready(); f.register()(f.plans[0]); f.navigation().startSelected(); await drain();
@@ -205,7 +210,7 @@ test('unknown source start remains sticky after later rejection, then accepts th
     f.navigation().retryStart(); await drain();
     assert.deepEqual(f.workout().workout.session, original);
     assert.deepEqual(f.calls.filter(call => call.method === 'POST').map(call => [call.body, call.key]),
-      Array(3).fill([{ planId: 'source_plan', expectedPlanRevision: 2 }, first.key])); f.unmount();
+      Array(3).fill([{ planId: 'source_plan', expectedPlanRevision: 2, ifNoneActive: true }, first.key])); f.unmount();
   }
 });
 
@@ -247,17 +252,30 @@ test('mixed pagination keeps source and legacy sessions and nullable coverage wi
   assert.equal(f.calls.find(call => call.url.includes('?before=')).url, '/v1/history?before=opaque_page_2'); f.unmount();
 });
 
+test('without a presenter, an older page with a source workout is dropped at the next refresh, so it cannot block the other tabs', async () => {
+  const legacy = sessionFor(legacyPlan(), 'legacy_workout', true);
+  const f = fixture({ absentRenderer: true, plans: [legacyPlan()], history: { items: [legacy], nextBefore: 'opaque_page_2' },
+    nextHistory: { items: [sessionFor()], nextBefore: null } });
+  await f.ready(); const go = async tab => { find(f.read(), 'TabBar').props.onSelect(tab); await drain(); };
+  await go('progress'); find(f.read(), 'StatsScreen').props.onOpenHistory();
+  find(f.read(), 'HistoryScreen').props.onLoadMore(); await drain();
+  assert.equal(find(f.read(), 'HistoryScreen'), undefined);
+  await go('today');
+  assert.ok(find(f.read(), 'TodayScreen')); f.unmount();
+});
+
 test('source queue survives tabs, pushed-route hiding and presenter removal while stale renderer actions expire', async () => {
-  let sets = 0; const f = fixture({ respond(call, { ApiError }) {
-    if (call.url.endsWith('/sets') && ++sets === 1) throw new ApiError(0, 'network_unavailable', 'Lost', true);
+  let lost = true; const f = fixture({ respond(call, { ApiError }) {
+    if (call.url.endsWith('/sets') && lost) throw new ApiError(0, 'network_unavailable', 'Lost', true);
   } });
   await f.ready(); const started = await f.start(); const old = started;
-  started.workout.logSet(practice()); old.onLeave(); await drain();
+  started.workout.logSet(practice()); await drain();
   let mounted = f.workout(); assert.equal(mounted.workout.commands.length, 1);
   const retained = mounted.workout.commands[0]; assert.equal(retained.state.status, 'unknown');
   const tab = find(f.read(), 'TabBar'); tab.props.onSelect('progress'); f.readActive();
   const routeKey = find(f.read(), f.activeType).key;
   tab.props.onSelect('plan'); await drain(); f.readActive(); assert.equal(find(f.read(), f.activeType).key, routeKey);
+  await drain(); lost = false; // out of sight it was asked about again, and has no answer yet
   const presenter = f.ctx.renderSourceTraining; f.ctx.renderSourceTraining = undefined;
   assert.ok(find(f.readActive(), 'Notice')); const count = f.calls.length;
   old.workout.logSet(practice()); old.workout.retryCommand(retained.key); old.onLeave(); await drain(); assert.equal(f.calls.length, count);
@@ -265,8 +283,41 @@ test('source queue survives tabs, pushed-route hiding and presenter removal whil
   old.workout.retryCommand(retained.key); await drain(); assert.equal(f.calls.length, count, 'Removed renderer callbacks never revive');
   assert.equal(mounted.workout.commands[0].key, retained.key); mounted.workout.retryCommand(retained.key); await drain();
   const writes = f.calls.filter(call => call.url.endsWith('/sets'));
-  assert.equal(writes.length, 2); assert.deepEqual(writes[0], writes[1]);
+  assert.equal(writes.length, 3); for (const write of writes) assert.deepEqual(write, writes[0]);
   assert.equal(f.workout().workout.commands.length, 0); f.unmount();
+});
+
+test('leaving a source workout keeps its queue without a page, which sends the same set again and then goes', async () => {
+  let lost = true; const f = fixture({ respond(call, { ApiError }) {
+    if (call.url.endsWith('/sets') && lost) throw new ApiError(0, 'network_unavailable', 'Lost', true);
+  } });
+  await f.ready(); const old = await f.start(); const { key } = find(f.read(), f.activeType);
+  old.workout.logSet(practice()); await drain(); f.workout().onLeave(); await drain();
+  assert.equal(f.readActive(), null); assert.equal(find(f.read(), f.activeType).key, key); await drain();
+  const count = f.calls.filter(call => call.url.endsWith('/sets')).length;
+  old.workout.logSet(practice()); old.onLeave(); await drain(); assert.equal(f.calls.filter(call => call.url.endsWith('/sets')).length, count, 'A page that was left cannot act');
+  lost = false; f.appState('active'); await drain(); await drain(); f.readActive(); await drain();
+  assert.equal(find(f.read(), f.activeType), undefined, 'Nothing is left to send');
+  const writes = f.calls.filter(call => call.url.endsWith('/sets')); assert.ok(writes.length > 1);
+  for (const write of writes) assert.deepEqual(write, writes[0]);
+  f.unmount();
+});
+
+test('a source set refused after the person left stays with its queue, is not sent again by itself, and does not hold up the next', async () => {
+  const answer = deferred(), sent = [], f = fixture({ respond(call) {
+    if (!call.url.endsWith('/sets')) return;
+    sent.push(call.key); if (call.key === sent[0]) return answer.promise;
+  } });
+  await f.ready(); await f.start(); f.workout().workout.logSet(practice()); await drain(); f.workout().workout.logSet(practice()); await drain();
+  f.workout().onLeave(); await drain(); f.readActive(); await drain();
+  assert.equal(sent.length, 1); answer.reject(new f.ApiError(422, 'invalid_set', 'Rejected')); await drain();
+  for (let i = 0; i < 4; i++) { f.appState('active'); await drain(); f.readActive(); await drain(); }
+  const [first] = sent, after = sent.slice(sent.lastIndexOf(first) + 1), count = sent.length;
+  assert.equal(count, 2);
+  assert.equal(new Set(after).size, 1, 'the next set went'); assert.notEqual(after[0], first);
+  assert.ok(find(f.read(), f.activeType), 'its queue stays');
+  for (let i = 0; i < 3; i++) { f.appState('active'); await drain(); f.readActive(); await drain(); }
+  assert.equal(sent.length, count); f.unmount();
 });
 
 test('source completion retains the full practice session and refreshes mixed history and null statistics', async () => {
@@ -331,7 +382,7 @@ test('legacy-only data still mounts legacy screens through the same closed resou
   const legacy = sessionFor(legacyPlan(), 'legacy_workout', true);
   const f = fixture({ plans: [legacyPlan()], history: { items: [legacy], nextBefore: null } });
   await f.ready(); const today = find(f.read(), 'TodayScreen'); assert.ok(today);
-  assert.deepEqual(today.props.history.value.items, [legacy]); assert.equal(today.props.stats.value.volumeKg, 0);
+  assert.equal(today.props.trends.status, 'loading'); assert.equal(today.props.activePlan.id, legacyPlan().id);
   assert.equal(find(f.read(), 'SourcePresenter'), undefined); assert.equal(f.acquisitions(), 1); f.unmount();
 });
 
@@ -456,8 +507,9 @@ test('mounted v2 uncertain create and correction retain exact intent until match
     { load: { state: 'notApplicable', reason: 'timedActivity' } },
   ];
   for (const { load, mismatches = [] } of cases) {
-    let readback;
+    let readback, answer = null;
     const f = fixture({ respond(call, { ApiError }) {
+      if (call.method === 'PATCH' && answer) return answer;
       if (call.url.endsWith('/sets') || call.method === 'PATCH') throw new ApiError(0, 'lost', 'Lost', true);
       if (call.method === 'GET' && call.url === '/v1/workout-sessions/source_workout') return readback;
     } });
@@ -471,14 +523,17 @@ test('mounted v2 uncertain create and correction retain exact intent until match
       f.workout().workout.retryCommand(command.key); await drain();
       const creates = f.calls.filter(call => call.url.endsWith('/sets'));
       assert.equal(creates.length, 2); assert.deepEqual(creates[1], creates[0]);
-      assert.deepEqual(creates[0].body, { ...original, expectedRevision: 1 });
-      const saved = { ...original, id: 'saved_set', revision: 1, createdAt: date, updatedAt: date };
+      const { setNumber, ...values } = original; assert.deepEqual(creates[0].body, { ...values, next: true, id: command.key });
+      const saved = { ...original, id: command.key, revision: 1, createdAt: date, updatedAt: date };
       for (const other of mismatches) {
-        readback = { ...sessionFor(), revision: 2, sets: [{ ...saved, performance: { ...saved.performance, load: other } }] };
+        readback = { ...sessionFor(), revision: 2, sets: [{ ...saved, id: 'other_set', performance: { ...saved.performance, load: other } }] };
         await f.workout().workout.reconcile(); await drain();
         assert.equal(f.workout().workout.commands[0].key, command.key);
         assert.equal(f.workout().workout.commands[0].state.status, 'unknown');
       }
+      // Equal values alone do not say whose set it is.
+      readback = { ...sessionFor(), revision: 2, sets: [{ ...saved, id: 'other_set' }] };
+      await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 1);
       readback = { ...sessionFor(), revision: 2, sets: [saved] };
       await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 0);
       const changes = { schema: original.schema, status: 'draft', performance: clone(original.performance) };
@@ -496,7 +551,10 @@ test('mounted v2 uncertain create and correction retain exact intent until match
         await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 1);
       }
       readback = { ...readback, sets: [{ ...saved, revision: 2, status: 'draft' }] };
+      await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 1, 'only the answer to this very change settles it');
+      answer = { set: readback.sets[0], sessionRevision: 3 };
       await f.workout().workout.reconcile(); await drain(); assert.equal(f.workout().workout.commands.length, 0);
+      assert.ok(f.calls.filter(call => call.method === 'PATCH').every(call => call.key === correction.key && JSON.stringify(call.body) === JSON.stringify(patches[0].body)));
     } finally { f.unmount(); }
   }
 });

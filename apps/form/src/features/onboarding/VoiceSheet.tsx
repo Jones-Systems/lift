@@ -62,6 +62,8 @@ export function VoiceSheet({ visible, speech, onUse, onClose, onOpenSettings, ma
     if (draft.error) { setState({ kind: 'missed' }); return; }
     if (draft.state === 'review') setState({ kind: 'review', draft, text: draft.text });
     else if (draft.state === 'starting' || draft.state === 'recording' || draft.state === 'stopping') setState({ kind: 'listening', draft });
+    // A phone call or leaving the app ends the recording without an error. Accepting a review also discards its draft.
+    else if (draft.state === 'discarded') setState(current => current.kind === 'listening' ? { kind: 'missed' } : current);
   };
   // On `recheck`, a failed availability read keeps the recovery actions on screen. A failure after that is reported as usual.
   const begin = async (attempt: Capture, recheck = false) => {

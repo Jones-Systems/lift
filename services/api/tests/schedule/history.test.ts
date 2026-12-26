@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { installedAppView } from '../../src/schedule/installed-app.js';
 import { rejects, scheduleFixture } from './fixture.js';
+import { decodeSchedule } from './installed-app-decoder.js';
 
 // One schedule is a log of dated changes and weekly saves. Wednesday 2027-03-03 15:00 UTC unless a test moves the clock.
 type Fixture = ReturnType<typeof scheduleFixture>;
@@ -216,6 +218,22 @@ test('archiving a scheduled plan keeps its past days and makes older requests st
   assert.deepEqual(s.read('2027-03-02', '2027-03-05').days, before);
 });
 
+test('archiving a weekly plan keeps its completed workout and the sessions its move pushed back', t => {
+  const f = scheduleFixture(t), { upper, lower, core } = plansOf(f), s = driver(f);
+  s.save([{ weekday: 3, planId: lower }, { weekday: 4, planId: core }, { weekday: 5, planId: upper }]);
+  s.change({ kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-03', onConflict: 'shift' });
+  f.finish(upper, '2027-03-03T10:00:00.000Z');
+  const days = () => s.read('2027-03-03', '2027-03-14').days;
+  const before = days();
+  assert.equal(before[0]!.status, 'done');
+  f.within(() => f.domain.archivePlan(s.account, upper, 1));
+  assert.deepEqual(days(), before.filter(day => day.planId !== upper || day.status === 'done'));
+  const skip = s.change({ kind: 'skip', fromDate: '2027-03-04' });
+  assert.equal(days()[1]!.status, 'skipped');
+  s.undo(skip.id);
+  assert.deepEqual(days(), before.filter(day => day.planId !== upper || day.status === 'done'));
+});
+
 test('an extra session can be taken off after any number of moves', t => {
   const f = scheduleFixture(t), { upper, core } = plansOf(f), s = driver(f);
   s.save([{ weekday: 1, planId: core }]);
@@ -247,17 +265,88 @@ test('waiting weekly plans never change the days before them, however many are s
   assert.deepEqual(s.read('2027-03-04', '2027-03-10').days, today);
 });
 
+function seedExtras(f: Fixture, planId: string, toDate: string) {
+  const changes = Array.from({ length: 138 }, (_, index) => ({ id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    createdAt: '2027-03-03T15:00:00.000Z', kind: 'add', toDate, planId }));
+  const row = f.db.prepare("SELECT data FROM documents WHERE account_id=? AND kind='schedule'").get(f.one.accountId) as { data: string };
+  f.db.prepare("UPDATE documents SET data=? WHERE account_id=? AND kind='schedule'").run(JSON.stringify({ ...JSON.parse(row.data) as object, changes }), f.one.accountId);
+}
+
 test('a write that would put more sessions in one read than an installed app accepts is refused', t => {
   const f = scheduleFixture(t), { upper } = plansOf(f), s = driver(f);
   s.save([1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, planId: upper })));
   // 62 weekly days leave room for 138 extras.
-  const changes = Array.from({ length: 138 }, (_, index) => ({ id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
-    createdAt: '2027-03-03T15:00:00.000Z', kind: 'add', toDate: '2027-03-10', planId: upper }));
-  const row = f.db.prepare("SELECT data FROM documents WHERE account_id=? AND kind='schedule'").get(s.account) as { data: string };
-  f.db.prepare("UPDATE documents SET data=? WHERE account_id=? AND kind='schedule'").run(JSON.stringify({ ...JSON.parse(row.data) as object, changes }), s.account);
+  seedExtras(f, upper, '2027-03-10');
   assert.equal(s.read('2027-03-03', '2027-05-03').days.length, 200);
   rejects(() => s.change({ kind: 'add', toDate: '2027-03-12', planId: upper }), 422, 'schedule_session_limit');
   s.change({ kind: 'time', fromDate: '2027-03-12', time: { kind: 'evening' } });
+});
+
+test('the session limit counts the previous weekly plan up to the day before the first save', t => {
+  const f = scheduleFixture(t), planId = f.createPlan('Daily').id, s = driver(f);
+  f.within(() => f.domain.patchDocument(s.account, 'preferences', { expectedRevision: 0, trainingDaysPerWeek: 7 }));
+  s.save([]);
+  const today = '2027-03-03', tomorrow = '2027-03-04';
+  seedExtras(f, planId, today);
+  const add = (toDate: string) => s.change({ kind: 'add', toDate, planId });
+  add(today);
+  const full = s.read('2027-01-01', today);
+  assert.equal(decodeSchedule(installedAppView(full)).days.length, 200); // 61 earlier days and 139 extras
+  rejects(() => add(today), 422, 'schedule_session_limit');
+  assert.deepEqual(s.read('2027-01-01', today), full);
+  add(tomorrow);
+  assert.equal(s.read('2027-01-02', tomorrow).days.length, 200);
+});
+
+test('archiving the source of a swap keeps both displaced sessions out of a full 62-day read', t => {
+  const f = scheduleFixture(t), s = driver(f), b = f.createPlan('B');
+  const today = '2027-03-03', friday = '2027-03-05', window = () => s.read('2027-01-01', today);
+  f.within(() => f.domain.patchDocument(s.account, 'preferences', { expectedRevision: 0, trainingDaysPerWeek: 7 }));
+  assert.equal(window().days.length, 62);
+  s.save([]);
+  const a = f.createPlan('A'), add = () => s.change({ kind: 'add', toDate: today, planId: b.id });
+  const displaced = [add(), add()].map(change => `a:${change.id}`);
+  const source = s.change({ kind: 'add', toDate: friday, planId: a.id });
+  s.change({ kind: 'move', sessionId: `a:${source.id}`, fromDate: friday, toDate: today, onConflict: 'swap' });
+  for (let i = 0; i < 138; i++) add();
+  const full = window(), swapped = s.read(friday, friday).days;
+  assert.equal(decodeSchedule(installedAppView(full)).days.length, 200);
+  assert.deepEqual(swapped.map(day => day.sessionId), displaced);
+
+  f.within(() => f.domain.archivePlan(s.account, a.id, a.revision));
+  const after = window();
+  assert.equal(decodeSchedule(installedAppView(after)).days.length, 199);
+  assert.deepEqual(after.days, full.days.filter(day => day.planId !== a.id));
+  assert.deepEqual(s.read(friday, friday).days, swapped);
+  add();
+  assert.equal(decodeSchedule(installedAppView(window())).days.length, 200);
+  rejects(add, 422, 'schedule_session_limit');
+});
+
+test('a weekly save counts swap occupants pushed past the editing horizon by repeated shifts', t => {
+  const f = scheduleFixture(t), s = driver(f), a = f.createPlan('A'), b = f.createPlan('B');
+  const day = (offset: number) => new Date(Date.UTC(2027, 2, 3 + offset)).toISOString().slice(0, 10);
+  s.save([]);
+  seedExtras(f, b.id, day(365));
+  const extra = s.change({ kind: 'add', toDate: day(365), planId: b.id });
+  const source = s.change({ kind: 'add', toDate: day(366), planId: a.id });
+  s.change({ kind: 'move', sessionId: `a:${source.id}`, fromDate: day(366), toDate: day(365), onConflict: 'swap' });
+  for (let i = 0; i < 10; i++) s.change({ kind: 'shift', fromDate: day(366), days: 7 });
+  f.within(() => f.domain.archivePlan(s.account, a.id, a.revision));
+
+  const window = () => s.read(day(375), day(436));
+  const daily = () => s.save([1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, planId: b.id })), day(366));
+  const before = window();
+  assert.equal(before.days.length, 139);
+  assert.ok(before.days.every(session => session.date === day(436) && session.planId === b.id));
+  rejects(daily, 422, 'schedule_session_limit');
+  assert.deepEqual(window(), before);
+
+  s.change({ kind: 'putBack', changeId: extra.id });
+  daily();
+  assert.equal(decodeSchedule(installedAppView(window())).days.length, 200);
+  f.within(() => f.domain.archivePlan(s.account, b.id, b.revision));
+  assert.deepEqual(decodeSchedule(installedAppView(window())).days, []);
 });
 
 test('a move stored before session ids keeps its session when the weekly plan changes', t => {

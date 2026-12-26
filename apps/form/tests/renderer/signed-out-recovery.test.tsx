@@ -67,7 +67,7 @@ test('opening a saved request is read-only and stays on the device until a separ
   expect(f.status).not.toHaveBeenCalled();
   await press('Check deletion status');
   expect(f.status).toHaveBeenCalledTimes(1);
-  expect(screen.getByText(/Status is unavailable/)).toBeTruthy();
+  expect(screen.getByText(/couldn’t check the status/)).toBeTruthy();
   await press('Back to Sign in');
   expect(f.props.onBack).toHaveBeenCalledTimes(1);
   expect(f.open.mock.calls[0][0].isCurrent()).toBe(false);

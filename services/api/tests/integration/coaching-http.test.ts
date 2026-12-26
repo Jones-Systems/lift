@@ -21,7 +21,7 @@ import { emails, login, origin, request, secret, type User } from '../runtime-mo
 import { copySeededStorageTemplateWithState } from '../template-db.js';
 import { install } from './account-modules/fixture.js';
 
-type Failure = { error: { code: string } };
+type Failure = { error: { code: string; message: string } };
 type Session = ReturnType<Domain['session']>;
 
 async function fixture(t: TestContext, config: Pick<ServerConfig, 'starterFirstPlan' | 'sourceAdaptive' | 'adaptiveChanges'> = {}) {
@@ -107,6 +107,22 @@ test('starterFirstPlan saves the onboarding result and a workout uses the edited
   assert.equal(corrected.set.status, correction.status);
   const saved = await send<Session>('GET', path, 200);
   assert.deepEqual(saved.sets, [corrected.set]);
+  const voided = await send<typeof corrected>('POST', `${path}/sets/${logged.set.id}/void`, 200, { expectedRevision: corrected.set.revision }, 'void');
+  const completed = await send<Session>('POST', path + '/complete', 200, { expectedRevision: voided.sessionRevision }, 'complete-workout');
+
+  // The app refuses any other field in these replies.
+  const exact = (reply: object, fields: string) => assert.deepEqual(Object.keys(reply).sort(), fields.split(' ').sort());
+  exact(edited, 'id revision name minutes items archived createdAt updatedAt');
+  for (const item of edited.items) exact(item, 'id exerciseId setTarget repMin repMax targetKg');
+  for (const workout of [session, completed]) {
+    exact(workout, 'id planId planRevision revision status planSnapshot startedAt completedAt occurrences sets');
+    assert.deepEqual(workout.planSnapshot, edited);
+    for (const occurrence of workout.occurrences) exact(occurrence, 'id itemId exerciseId position target');
+  }
+  for (const reply of [logged, corrected, voided]) {
+    exact(reply, 'set sessionRevision');
+    exact(reply.set, 'id occurrenceId setNumber reps weightKg status revision createdAt updatedAt');
+  }
 });
 
 const source = (id: string): SourceRef => ({
@@ -139,6 +155,7 @@ test('missing adult eligibility blocks automatic generation while manual plan cr
   const confirmation = await onboard(f, null);
   const blocked = await f.send<Failure>('POST', '/v1/plans/first', 422, confirmation, 'first');
   assert.equal(blocked.error.code, 'first_plan_blocked');
+  assert.match(blocked.error.message, /need an age of 18 or over/);
   assert.deepEqual(await f.send('GET', '/v1/plans', 200), { items: [] });
   const manual = await f.send<SavedPlan>('POST', '/v1/plans', 201, usual.plan, 'manual');
   assert.deepEqual(manual.items, usual.plan.items);

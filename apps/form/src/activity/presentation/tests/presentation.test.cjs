@@ -198,6 +198,7 @@ test('stale correction requires explicit fresh read and a newly reviewed server 
   const f = fixture({ intercept: call => stale && call.method === 'PATCH' ? Promise.reject({ status: 409, code: 'stale_revision' }) : undefined });
   await detail(f); await f.actions().correction(); await f.actions().review(); await f.actions().save();
   assert.equal(f.state().consumer.draft.phase, 'stale'); const before = f.writes().length;
+  assert.match(f.state().notice, /Load the latest version/); assert.doesNotMatch(f.state().notice, /loaded/); // Nothing is read until that button is pressed.
   await f.actions().save(); assert.equal(f.writes().length, before);
   f.stored.set('entry-one', { ...existing(), revision: 4 }); stale = false;
   await f.actions().freshReview(); assert.equal(f.state().consumer.draft.editTarget.expectedRevision, 4);

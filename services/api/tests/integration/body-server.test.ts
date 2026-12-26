@@ -8,7 +8,7 @@ import { migrations } from '../../src/storage.js';
 import { lifecycleMigration } from '../../src/lifecycle/migration.js';
 import type { SuppressionLedger } from '../../src/lifecycle/types.js';
 import { createManualMeasurements, manualMeasurementMigrationSql } from '../../src/body/measurements.js';
-import { formatManualRetentionHeader } from '../../src/body/manual-retention-contract.js';
+import { formatManualRetentionHeader, MANUAL_RETENTION_COMMAND_RESULT_SCHEMA, MANUAL_RETENTION_STATEMENT_BINDING } from '../../src/body/manual-retention-contract.js';
 import { fullBodySourceConfiguration, selectedManualRetentionMigrations, manualRetentionGrant, manualRetentionAttempt, seedHistoricalMeasurement } from '../body/manual-retention-fixture.js';
 import { moduleMigrations, requestConfiguration } from './account-modules/fixture.js';
 import { copyMigratedTemplate, copySeededStorageTemplateWithState } from '../template-db.js';
@@ -118,6 +118,10 @@ test('body server defaults to unavailable without creating retained measurement 
   assert.equal(f.backend.db.prepare("SELECT name FROM sqlite_master WHERE name='body_manual_measurements'").get(), undefined);
 }));
 
+const consent = (operation: string, state: string, revision: number, decisionId: string) => ({ schema: MANUAL_RETENTION_COMMAND_RESULT_SCHEMA,
+  receipt: { operation, decisionId, outcome: state, decisionRevision: revision },
+  current: { decisionId, state, revision, statement: MANUAL_RETENTION_STATEMENT_BINDING } });
+
 test('genuine selected23 body factory mounts account-scoped manual CRUD and registers its lifecycle adapter', () => fixture(async f => {
   const one = await f.signup(emails[0]!), two = await f.signup(emails[1]!);
   const capabilities = await f.request('/v1/body/capabilities', one.token);
@@ -127,11 +131,13 @@ test('genuine selected23 body factory mounts account-scoped manual CRUD and regi
   assert.equal(capabilities.body.strictNoSave.nativeZeroPersistenceVerified, false);
   assert.equal(capabilities.body.manualRetention.status, 'available');
   const grant = manualRetentionGrant();
-  assert.equal((await f.request('/v1/body/manual-retention', one.token, grant, 'retention-grant')).status, 200);
+  const granted = await f.request('/v1/body/manual-retention', one.token, grant, 'retention-grant'); assert.equal(granted.status, 200);
+  assert.deepEqual(granted.body, consent('grant', 'granted', 1, grant.decisionId));
   const authority = formatManualRetentionHeader(manualRetentionAttempt(grant.decisionId))!;
   const created = await f.request(measurements, one.token, input, 'synthetic-measurement', authority);
-  assert.equal(created.status, 201, created.text); assert.equal(created.body.value, 76.2);
-  assert.equal(created.body.unit, 'cm'); assert.equal(created.body.provenance, 'manual_reported');
+  assert.equal(created.status, 201, created.text);
+  assert.deepEqual(created.body, { id: created.body.id, kind: 'waist', value: 76.2, unit: 'cm', originalUnit: 'in',
+    measuredOn: input.measuredOn, note: null, provenance: 'manual_reported' });
   assert.deepEqual((await f.request(measurements, one.token, input)).body, created.body);
   assert.deepEqual((await f.request(measurements, two.token)).body, { items: [] });
   const denied = await f.request(`${measurements}/${created.body.id}/delete`, two.token, {}, 'delete');
@@ -139,7 +145,10 @@ test('genuine selected23 body factory mounts account-scoped manual CRUD and regi
   assert.deepEqual((await f.request(measurements, one.token)).body, { items: [created.body] });
   assert.equal(f.backend.lifecycle?.adapters.filter(adapter => adapter.category === 'body').length, 1);
   const removed = await f.request(`${measurements}/${created.body.id}/delete`, one.token, {}, 'delete');
-  assert.equal(removed.status, 200); assert.deepEqual((await f.request(measurements, one.token)).body, { items: [] });
+  assert.equal(removed.status, 200); assert.deepEqual(removed.body, { deleted: true });
+  assert.deepEqual((await f.request(measurements, one.token)).body, { items: [] });
+  const revoked = await f.request(`/v1/body/manual-retention/${grant.decisionId}/revoke`, one.token, {}, 'retention-revoke');
+  assert.deepEqual(revoked.body, consent('revoke', 'revoked', 2, grant.decisionId));
   assert.equal((await f.request('/v1/me/account-export', one.token, {})).status, 501);
 }, 'retention'));
 

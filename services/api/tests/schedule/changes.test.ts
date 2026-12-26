@@ -25,6 +25,25 @@ test('first read derives a template from training days and the active plan and w
   rejects(() => f.service.read(f.one.accountId, { ...week, zone: 'Not/AZone' }), 422, 'invalid_activity_zone');
 });
 
+test('a shift at revision zero cannot move a replacement suggestion after the original plan is archived', t => {
+  const f = scheduleFixture(t), account = f.one.accountId;
+  const fallback = f.createPlan('Fallback'), original = f.createPlan('Original');
+  f.db.prepare('UPDATE plans SET updated_at=? WHERE id=?').run('2020-01-01T00:00:00.000Z', fallback.id);
+  const loaded = f.service.read(account, week);
+  assert.equal(loaded.revision, 0);
+  assert.equal(loaded.days[0]!.planId, original.id);
+  f.within(() => f.domain.archivePlan(account, original.id, original.revision));
+  const read = () => f.service.read(account, week, { http: true });
+  const replacement = read();
+  assert.equal(replacement.days[0]!.planId, fallback.id);
+  const shift = (expectedRevision: number) => f.within(() => f.service.addChange(account,
+    { kind: 'shift', fromDate: '2027-03-03', days: 1, expectedRevision }, { http: true }));
+  rejects(() => shift(loaded.revision), 409, 'stale_revision');
+  assert.deepEqual(read(), replacement);
+  shift(replacement.revision);
+  assert.equal(read().days.find(day => day.date === '2027-03-04')?.movedFrom, '2027-03-03');
+});
+
 test('move, skip and shift write one revisioned document; undo by removal restores the previous resolution exactly', t => {
   const f = scheduleFixture(t);
   f.createPlan('Upper');

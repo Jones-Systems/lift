@@ -1,1 +1,5 @@
+services/api/tests/integration/form-web-backend-e2e.test.ts
+services/api/tests/integration/persistent-test-commerce.test.ts
 services/api/tests/integration/request-factories.test.ts
+services/api/tests/integration/standard-coaching-usage.test.ts
+services/api/tests/integration/web-host.test.ts

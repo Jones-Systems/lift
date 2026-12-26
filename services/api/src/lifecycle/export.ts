@@ -1,21 +1,29 @@
+import { createHash } from 'node:crypto';
 import { confirmedCaptureKind, confirmedCaptureOperation, confirmedCaptureReceiptSchema, exportConfirmedCapture } from '../integration/first-plan/confirmed-capture.js';
 import { z } from 'zod';
-import { sourcePrescriptionPlanFields, sourcePrescriptionItem, savedSourcePlan, savedPlanRevision, savedSourceSet, sourcePerformance, resourceId } from '../schemas.js';
+import { planItem, sourcePrescriptionPlanFields, sourcePrescriptionItem, savedSourcePlan, savedPlanRevision, savedSourceSet, sourcePerformance, resourceId } from '../schemas.js';
+import { UI_CUSTOMIZATION_DOCUMENT_KIND, projectUiCustomizationDocument, projectUiCustomizationReceipt } from '../ui-customization/service.js';
+import { CUSTOM_EXERCISE_RECEIPT_FIELDS, CUSTOM_EXERCISE_REF_ID, isCustomDocument, projectCustomExerciseDocument } from '../custom-exercises/schemas.js';
+import { isCustomId, retainedExerciseId } from '../custom-exercises/resolution.js';
+import { coachEditReceipt } from '../coach/contracts.js';
 import { DomainError } from '../errors.js';
 import { firstPlanOperation, firstPlanReceiptSchema } from '../integration/first-plan/contracts.js';
 import type { Sqlite } from '../storage.js';
-import type { AccountContext, ExportSnapshot, LifecycleAdapter, SafeExportSection } from './types.js';
+import type { AccountContext, ExportNext, ExportSnapshot, LifecycleAdapter, SafeExportSection } from './types.js';
 
 export const ACCOUNT_EXPORT_MAX_BYTES = 16 * 1024 * 1024;
+/** Sections that can be cut stop here, so that each part arrives within a phone's request time. */
+export const ACCOUNT_EXPORT_PART_BYTES = 4 * 1024 * 1024;
 export type AccountExport = Readonly<{ json: string; bytes: number; snapshotAtMs: number; complete: false }>;
 type Row = Record<string, unknown>;
 type Category = { category: string; status: SafeExportSection['status']; count: number; omittedCount?: number; reason?: string };
 type Projection = { category: string; from: string; fields: string; json?: string; shape?: readonly string[];
-  predicate?: string; optionalTable?: string };
+  predicate?: string; optionalTable?: string;
+  /** Can grow with account history and resume in another part. The other sections have to fit whole. */ long?: true };
 
 const profile = ['name', 'age', 'heightCm', 'weightKg', 'trainingBackground', 'trainingContext', 'injuryHistory', 'goals'];
 const preferences = ['appMode', 'loadUnit', 'heightUnit', 'coachVoice', 'communication', 'trainingDaysPerWeek', 'sessionMinutes', 'equipment', 'remindersEnabled', 'mascot', 'animationStyle'];
-const cues = ['kept', 'rejected', 'order', 'replacementRequested'];
+const cues = ['kept', 'rejected', 'order', 'replacementRequested', 'primary'];
 const item = ['id', 'exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg'];
 const plan = ['id', 'name', 'minutes', 'items', 'revision', 'archived', 'createdAt', 'updatedAt'];
 const set = ['id', 'occurrenceId', 'setNumber', 'revision', 'reps', 'weightKg', 'status', 'createdAt', 'updatedAt'];
@@ -26,25 +34,27 @@ const scheduleDocument = [...schedule, 'fixed', 'from', 'through', 'before', 'se
 // Schedule change and every-week exercise move receipts.
 const scheduleReceipt = [...schedule, 'revision', 'change', 'removed', 'moveId', 'undoOf', 'revisions', 'fromRevision', 'toRevision', 'plans'];
 const claims = ['transactionId', 'originalTransactionId', 'bundleId', 'environment', 'productId', 'type', 'appAccountToken', 'inAppOwnershipType', 'purchaseDate', 'signedDate', 'quantity', 'expiresDate', 'revocationDate', 'revocationReason', 'isUpgraded'];
-const receipt = [...profile, ...preferences, ...cues, ...plan, ...set, ...claims, 'step', 'answers', 'preferences', 'completedAt', 'status',
+// A start that asked for no second workout answers `{ started, session }`.
+const startReceipt = ['started', 'session'];
+const receipt = [...startReceipt, ...profile, ...preferences, ...cues, ...plan, ...set, ...claims, 'step', 'answers', 'preferences', 'completedAt', 'status',
   'set', 'sessionRevision', 'planId', 'planRevision', 'planSnapshot', 'startedAt', 'occurrences', 'sets', 'itemId', 'position', 'target',
   'exerciseId', 'requiredConstraints', 'availableCues', 'text', 'grant', 'grants', 'charged', 'entitlement', 'source', 'sourceId', 'grantedAt',
   'expiresAt', 'active', 'purchases', 'serverDeliveryId', ...scheduleReceipt];
 
 const projections: readonly Projection[] = [
   { category: 'identity', from: 'form_accounts a JOIN "user" u ON u.id=a.auth_user_id', fields: 'a.id AS accountId,u.name AS name,u.email AS email,u.emailVerified AS emailVerified,u.phoneNumber AS phoneNumber,u.phoneNumberVerified AS phoneNumberVerified,a.created_at AS createdAt' },
-  { category: 'documents', from: 'documents', fields: 'kind,revision,data', json: 'data' },
-  { category: 'documentRevisions', from: 'document_revisions', fields: 'kind,revision,data,created_at AS createdAt', json: 'data' },
+  { category: 'documents', from: 'documents', fields: 'kind,revision,data', json: 'data', long: true },
+  { category: 'documentRevisions', from: 'document_revisions', fields: 'kind,revision,data,created_at AS createdAt', json: 'data', long: true },
   { category: 'plans', from: 'plans', fields: 'id,revision,archived,data,created_at AS createdAt,updated_at AS updatedAt', json: 'data', shape: plan },
   { category: 'planRevisions', from: 'plan_revisions', fields: 'plan_id AS planId,revision,data,created_at AS createdAt', json: 'data', shape: plan },
   { category: 'planItemIdentities', from: 'plan_item_ids', fields: 'plan_id AS planId,id,exercise_id AS exerciseId' },
-  { category: 'workoutSessions', from: 'workout_sessions', fields: 'id,plan_id AS planId,plan_revision AS planRevision,revision,snapshot,status,started_at AS startedAt,completed_at AS completedAt', json: 'snapshot', shape: plan },
-  { category: 'sessionOccurrences', from: 'session_occurrences', fields: 'session_id AS sessionId,id,item_id AS itemId,exercise_id AS exerciseId,position,target', json: 'target', shape: item },
-  { category: 'performedSets', from: 'performed_sets', fields: 'session_id AS sessionId,id,occurrence_id AS occurrenceId,set_number AS setNumber,revision,reps,weight_kg AS weightKg,status,created_at AS createdAt,updated_at AS updatedAt' },
-  { category: 'setRevisions', from: 'set_revisions', fields: 'session_id AS sessionId,set_id AS setId,revision,data,created_at AS createdAt', json: 'data', shape: set },
+  { category: 'workoutSessions', from: 'workout_sessions', fields: 'id,plan_id AS planId,plan_revision AS planRevision,revision,snapshot,status,started_at AS startedAt,completed_at AS completedAt', json: 'snapshot', shape: plan, long: true },
+  { category: 'sessionOccurrences', from: 'session_occurrences', fields: 'session_id AS sessionId,id,item_id AS itemId,exercise_id AS exerciseId,position,target', json: 'target', shape: item, long: true },
+  { category: 'performedSets', from: 'performed_sets', fields: 'session_id AS sessionId,id,occurrence_id AS occurrenceId,set_number AS setNumber,revision,reps,weight_kg AS weightKg,status,created_at AS createdAt,updated_at AS updatedAt', long: true },
+  { category: 'setRevisions', from: 'set_revisions', fields: 'session_id AS sessionId,set_id AS setId,revision,data,created_at AS createdAt', json: 'data', shape: set, long: true },
   { category: 'transcripts', from: 'transcription_attempts', fields: 'id,status,text,created_at AS createdAt,updated_at AS updatedAt' },
   { category: 'promoHistory', from: 'entitlement_grants', fields: 'id,entitlement,source,granted_at AS grantedAt,expires_at AS expiresAt,environment' },
-  { category: 'operationHistory', from: 'command_receipts', fields: 'operation,status,result,created_at AS createdAt', json: 'result', shape: receipt },
+  { category: 'operationHistory', from: 'command_receipts', fields: 'operation,status,result,created_at AS createdAt', json: 'result', shape: receipt, long: true },
   { category: 'purchaseOwners', from: 'apple_purchase_owners', fields: 'original_transaction_id AS originalTransactionId,bundle_id AS bundleId,environment,created_at_ms AS createdAtMs' },
   { category: 'purchaseTransactions', from: 'apple_purchase_transactions', fields: 'transaction_id AS transactionId,original_transaction_id AS originalTransactionId,product_id AS productId,product_type AS productType,app_account_token AS appAccountToken,purchase_date_ms AS purchaseDateMs,signed_date_ms AS signedDateMs,expires_date_ms AS expiresDateMs,revocation_date_ms AS revocationDateMs,is_upgraded AS isUpgraded,updated_at_ms AS updatedAtMs' },
   { category: 'purchaseGrants', from: 'apple_purchase_grants', fields: 'transaction_id AS transactionId,id,entitlement,granted_at_ms AS grantedAtMs' },
@@ -137,10 +147,14 @@ class JsonBudget {
   }
 }
 
-/** Synchronous only. Caller releases returned bytes immediately, with no await between this check and send. */
+/** With `next` it writes only the rest of that one section, in the same shape. With `partBytes` a long section stops there
+ *  and says where to go on; without it, an export that does not fit whole is refused.
+ *  Synchronous only. Caller releases returned bytes immediately, with no await between this check and send. */
 export function buildAccountExport(db: Sqlite, context: AccountContext, assertActive: (context: AccountContext) => void,
-  adapters: readonly LifecycleAdapter[] = [], maxBytes = ACCOUNT_EXPORT_MAX_BYTES): AccountExport {
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > ACCOUNT_EXPORT_MAX_BYTES)
+  adapters: readonly LifecycleAdapter[] = [], maxBytes = ACCOUNT_EXPORT_MAX_BYTES, next?: ExportNext,
+  partBytes?: number): AccountExport {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > ACCOUNT_EXPORT_MAX_BYTES ||
+      (partBytes !== undefined && (!Number.isSafeInteger(partBytes) || partBytes < 1)))
     throw new DomainError(422, 'invalid_account_export_limit');
   if (db.inTransaction) throw new DomainError(503, 'account_export_requires_outermost_snapshot');
   assertActive(context);
@@ -162,7 +176,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       if (!entry) throw new DomainError(503, 'account_export_invalid_category');
       entry.count++;
     };
-    for (const source of projections) {
+    for (const source of next ? projections.filter(each => each.long && each.category === next.category) : projections) {
       if (source.optionalTable && !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(source.optionalTable)) {
         absentSchema.push(source.category); continue;
       }
@@ -180,11 +194,23 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       // No ORDER BY: an unbounded SQLite sorter could spill export scratch to disk before iteration.
       const statement = db.prepare(`SELECT (${size})>@limit AS oversized,${boundedFields} FROM (${query})`);
       const owner = predicate.includes('@authUserId') ? { authUserId: context.authUserId } : { accountId: context.accountId };
+      // Nothing here fixes the order, so a later part also has to see the same records in the same order as the first one.
+      const seen = source.long && (next || partBytes !== undefined) ? createHash('sha256') : null, start = next?.after ?? 0;
+      let total = 0;
       for (const raw of statement.iterate({ limit: maxBytes, ...owner })) {
         const row = raw as Row;
         let captureBindingPath: readonly string[] | undefined;
         if (row.oversized) packagingRequired();
+        if (seen) {
+          seen.update(JSON.stringify(Object.values(row)));
+          if (total++ < start || (partBytes !== undefined && output.bytes >= partBytes)) continue;
+        }
         delete row.oversized;
+        if (source.category === 'planItemIdentities' && row.exerciseId === CUSTOM_EXERCISE_REF_ID) {
+          const id = retainedExerciseId(db, context.accountId, row.planId as string, row.id as string);
+          if (!id || !isCustomId(id)) throw new DomainError(503, 'account_export_invalid_data');
+          row.exerciseId = id;
+        }
         if (performanceColumn) {
           const performance = row.performance; delete row.performance;
           if (performance !== null) {
@@ -205,12 +231,15 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           if (typeof serialized !== 'string') throw new DomainError(503, 'account_export_invalid_data');
           if (Buffer.byteLength(serialized, 'utf8') > maxBytes - output.bytes) packagingRequired();
           let shape = source.shape;
+          let projectDocument: ((raw: unknown) => unknown) | undefined;
           if (source.category === 'documents' || source.category === 'documentRevisions') {
             const kind = row.kind;
             shape = kind === 'profile' ? profile : kind === 'preferences' ? preferences : kind === 'onboarding'
               ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? scheduleDocument
               : typeof kind === 'string' && kind.startsWith('cues:') ? cues : undefined;
-            if (!shape && kind !== confirmedCaptureKind) {
+            if (kind === UI_CUSTOMIZATION_DOCUMENT_KIND) projectDocument = projectUiCustomizationDocument;
+            else if (typeof kind === 'string' && isCustomDocument(kind)) projectDocument = raw => projectCustomExerciseDocument(kind, raw);
+            if (!shape && !projectDocument && kind !== confirmedCaptureKind) {
               entry.status = 'pending'; entry.reason = 'document_kind_requires_safe_projection';
               entry.omittedCount = (entry.omittedCount ?? 0) + 1; continue;
             }
@@ -218,6 +247,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           let parsed: unknown;
           try { parsed = JSON.parse(serialized) as unknown; }
           catch { throw new DomainError(503, 'account_export_invalid_data'); }
+          if (projectDocument) parsed = projectDocument(parsed);
           if ((source.category === 'documents' || source.category === 'documentRevisions') && row.kind === confirmedCaptureKind) {
             try {
               const capture = exportConfirmedCapture(parsed);
@@ -236,12 +266,31 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
             parsed = receipt.data; shape = undefined;
             captureBindingPath = ['capture', 'contentBinding', 'bindingDigest'];
           }
-          if (source.category === 'sessionOccurrences' && parsed && typeof parsed === 'object' && 'registeredDomain' in parsed) {
+          if (source.category === 'sessionOccurrences' && row.exerciseId === CUSTOM_EXERCISE_REF_ID) {
+            const target = planItem.safeParse(parsed);
+            if (!target.success || target.data.id !== row.itemId || !isCustomId(target.data.exerciseId))
+              throw new DomainError(503, 'account_export_invalid_data');
+            row.exerciseId = target.data.exerciseId;
+            parsed = target.data;
+          } else if (source.category === 'sessionOccurrences' && parsed && typeof parsed === 'object' && 'registeredDomain' in parsed) {
             const target = sourcePrescriptionItem.safeParse(parsed);
             if (!target.success) throw new DomainError(503, 'account_export_invalid_data');
             parsed = target.data; shape = undefined;
           }
-          if (source.category === 'operationHistory' && row.operation === firstPlanOperation) {
+          const operation = source.category === 'operationHistory' ? row.operation : undefined;
+          if (source.category === 'operationHistory' && (row.status as number) >= 400) shape = ['error', 'code', 'message', 'final', 'details', 'status', 'gapCodes', 'revision'];
+          else if (operation === 'ui-customization.put' || operation === 'ui-customization.patch' || operation === 'ui-customization.reset') {
+            parsed = projectUiCustomizationReceipt(parsed);
+            shape = undefined;
+          } else if (operation === 'custom-exercise.create' || (typeof operation === 'string' &&
+            (operation.startsWith('custom-exercise.patch:') || operation.startsWith('custom-exercise.retire:')))) {
+            shape = CUSTOM_EXERCISE_RECEIPT_FIELDS;
+          } else if (operation === 'plan.coach_edit' || operation === 'plan.coach_undo') {
+            const receipt = coachEditReceipt.safeParse(parsed);
+            if (!receipt.success) throw new DomainError(503, 'account_export_invalid_data');
+            parsed = receipt.data;
+            shape = undefined;
+          } else if (operation === firstPlanOperation) {
             const receipt = firstPlanReceiptSchema.safeParse(parsed);
             if (!receipt.success) throw new DomainError(503, 'account_export_invalid_data');
             parsed = receipt.data;
@@ -257,9 +306,23 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
         append(source.category, row, undefined,
           captureBindingPath && source.json ? [source.json, ...captureBindingPath] : undefined);
       }
+      if (!seen) continue;
+      // The cursor counts source rows, including document kinds omitted from the safe projection.
+      const version = seen.digest('hex'), exported = entry.count, unqualified = entry.omittedCount ?? 0;
+      const after = start + exported + unqualified, remaining = total - after;
+      if (next && (next.version !== version || !Number.isSafeInteger(start) || start < 0 || start >= total))
+        throw new DomainError(409, 'account_export_changed');
+      // The initial part may defer a section, but a continuation must advance its cursor.
+      if (next && after === start) packagingRequired();
+      if (!next && !remaining) continue;
+      append(source.category, { kind: 'manifest', exported, unqualified,
+        ...(remaining ? { remaining, next: { category: source.category, after, version } } : {}) });
+      if (remaining) { entry.status = 'pending'; entry.reason = 'continues_in_a_later_part'; }
     }
     const snapshot: ExportSnapshot = { snapshotAtMs, append: (category, value) => append(category, value) };
-    for (const adapter of adapters) {
+    const cutShort = adapters.filter(each => each.exportLast && (!next || each.category === next.category));
+    if (next && !cutShort.length && !categories.size) throw new DomainError(422, 'account_export_invalid_category');
+    for (const adapter of [...next ? [] : adapters.filter(each => !each.exportLast), ...cutShort]) {
       if (!/^[A-Za-z][A-Za-z0-9_.:-]{0,79}$/.test(adapter.category) || categories.has(adapter.category))
         throw new DomainError(503, 'account_export_invalid_category');
       const entry: Category = { category: adapter.category, status: 'pending', count: 0, reason: 'adapter_not_finished' };
@@ -268,7 +331,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       const scoped: ExportSnapshot = { snapshotAtMs: snapshot.snapshotAtMs, append: (category, value) => {
         if (!open || category !== adapter.category) throw new DomainError(503, 'account_export_invalid_category');
         snapshot.append(category, value);
-      } };
+      }, remainingBytes: () => (partBytes ?? maxBytes) - output.bytes, ...(next ? { next } : {}) };
       let section: SafeExportSection;
       try { section = adapter.export(context, scoped); } finally { open = false; }
       if (section.category !== adapter.category || !['complete', 'pending', 'unavailable', 'unknown', 'retained'].includes(section.status))
@@ -277,7 +340,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       if (section.status === 'complete') delete entry.reason;
       else entry.reason = `adapter_reported_${section.status}`;
     }
-    for (const category of requiredAdapters) if (!categories.has(category))
+    for (const category of next ? [] : requiredAdapters) if (!categories.has(category))
       categories.set(category, { category, status: 'unavailable', count: 0, reason: 'qualified_adapter_not_supplied' });
     for (const category of absentSchema) if (!categories.has(category))
       categories.set(category, { category, status: 'unavailable', count: 0, reason: 'lifecycle_schema_not_present' });

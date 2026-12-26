@@ -2,8 +2,10 @@
 // form check. Tapping a badge opens the saved review; a new check is bound to the session, movement and set.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { MovementAssessmentRecord } from '../../api/movementAssessments';
+import type { WorkoutSession } from '../../api/domain';
+import { matchesAssessment, type MovementAssessmentRecord } from '../../api/movementAssessments';
 import { Icon } from '../shared/icons';
+import { newerItemsCopy } from '../shared/copy';
 import { L, t } from '../shared/tokens';
 import { Notice, PlainAction, Txt } from '../shared/ui';
 import { MC } from './copy';
@@ -11,6 +13,19 @@ import { MovementCaptureFlow, SavedAssessmentModal } from './MovementCaptureFlow
 import type { FormCheckTarget, MovementPorts } from './ports';
 import { badgeText } from './review';
 import type { SessionAssessments } from './useSessionAssessments';
+
+/** A check can belong to the workout without a movement or confirmed set to put it under. */
+export function SessionCheckNotice({ session, assessments }: { session: WorkoutSession; assessments: SessionAssessments }) {
+  if (assessments.status === 'conflict') {
+    return <Notice kind="warning" text={MC.checkConflict} announce action={{ label: MC.tryAgain, onPress: assessments.reload }} />;
+  }
+  const count = assessments.newer.filter(check => check.exerciseOccurrenceId !== undefined
+    ? !session.occurrences.some(item => item.id === check.exerciseOccurrenceId)
+    : !session.sets.some(set => set.status === 'confirmed' && set.id === check.setId)).length;
+  if (!count) return null;
+  return <Txt role="caption" tone="secondary">{count === 1
+    ? 'Update the app to see this form check.' : 'Update the app to see newer form checks.'}</Txt>;
+}
 
 export function FormCheckEntry({ ports, target, assessments, sets, testID = 'form-check', allowCheck = true }: {
   ports: MovementPorts;
@@ -32,25 +47,33 @@ export function FormCheckEntry({ ports, target, assessments, sets, testID = 'for
   const occurrence = target.exerciseOccurrenceId ? assessments.byOccurrence.get(target.exerciseOccurrenceId) : undefined;
   if (occurrence && !shown.has(occurrence.id)) badges.push({ label: badgeText(occurrence), record: occurrence });
 
+  const newer = assessments.newer.filter(check => check.exerciseOccurrenceId !== undefined
+    ? check.exerciseOccurrenceId === target.exerciseOccurrenceId : sets.some(set => set.id === check.setId)).length;
+
+  // A finished workout lists several movements, each with these buttons.
+  const spoken = (text: string) => (target.exerciseLabel ? `${text}, ${target.exerciseLabel}` : text);
+
   return (
     <View style={s.root} testID={testID}>
       {allowCheck ? (
-        <PlainAction label={MC.entry} captureId={`${testID}-start`} lead="circle-check" chevron="chevron-right" onPress={() => setChecking(true)} />
+        <PlainAction label={MC.entry} accessibilityLabel={spoken(MC.entry)} captureId={`${testID}-start`} lead="circle-check" chevron="chevron-right" onPress={() => setChecking(true)} />
       ) : null}
       {badges.map(badge => (
         <Pressable key={badge.record.id} testID={`${testID}-badge-${badge.record.id}`} accessibilityRole="button"
-          accessibilityLabel={`${MC.title}: ${badge.label}`} onPress={() => setOpen(badge.record)}
+          accessibilityLabel={`${spoken(MC.title)}: ${badge.label}`} onPress={() => setOpen(badge.record)}
           style={({ pressed }) => [s.badge, pressed && s.pressed]}>
           <Icon name="circle-check" size={L.icon.inline} color={t.color.success} />
           <Txt role="caption" tone="ink">{badge.label}</Txt>
         </Pressable>
       ))}
+      {newer ? <Txt role="caption" tone="secondary" testID={`${testID}-newer`}>{newerItemsCopy(newer)}</Txt> : null}
       {assessments.status === 'error' ? (
         <Notice kind="info" text={MC.sessionAssessmentsFailed} captureId={`${testID}-error`} action={{ label: MC.tryAgain, onPress: assessments.reload }} />
       ) : null}
       <MovementCaptureFlow visible={checking} target={target} ports={ports} onClose={() => setChecking(false)}
-        onSaved={record => assessments.added(record)} />
-      <SavedAssessmentModal record={open} ports={ports} onClose={() => setOpen(null)} onDeleted={id => assessments.removed(id)} />
+        onSaved={assessments.added} onDeleted={assessments.removed} />
+      <SavedAssessmentModal record={open && ports.assessments && matchesAssessment(ports.assessments.identities.snapshot(), open)
+        && assessments.items.some(item => item.id === open.id) ? open : null} ports={ports} onClose={() => setOpen(null)} onDeleted={assessments.removed} />
     </View>
   );
 }

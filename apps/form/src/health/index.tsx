@@ -13,6 +13,11 @@ type SessionContext = Pick<FeatureSlotContext, 'account' | 'sessionGeneration' |
 // The phone reader does one thing at a time, so the screen joins the session's connection instead of competing with it.
 let shared: { session: string; connection: HealthConnection } | null = null;
 
+function queryNative(binding = bindHealthKitNative()): FormHealthQueryNative {
+  if (!binding.module) throw new Error('health_native_unavailable');
+  return binding.module as FormHealthQueryNative;
+}
+
 function connectionFor(ctx: SessionContext): HealthConnection {
   const binding = bindHealthKitNative();
   return createHealthConnection({
@@ -22,10 +27,10 @@ function connectionFor(ctx: SessionContext): HealthConnection {
       const { available, reason } = await getHealthKitCapabilities(binding);
       return available ? 'available' : reason === 'platform_unsupported' || reason === 'unavailable_device' || reason === 'restricted' ? 'phone' : 'build';
     },
-    async forget(context, journalId, serial, receipt) {
-      if (!binding.module) throw new Error('health_native_unavailable');
-      await (binding.module as FormHealthQueryNative).forgetQueryContext(context, journalId, serial, receipt);
-    },
+    erase: async (identity, receipt) => queryNative(binding).eraseQueryPosition(identity, receipt),
+    eraseAccount: async receipt => queryNative(binding).eraseAccountPositions(ctx.account.accountId, receipt),
+    withhold: async () => queryNative(binding).withholdAccountPages(ctx.account.accountId),
+    waiting: async identity => queryNative(binding).waitingQuery(identity),
     newKey: commandKey, now: () => new Date(), timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
   });
 }

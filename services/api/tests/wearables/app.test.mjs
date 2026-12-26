@@ -16,6 +16,17 @@ test('native pagination commits returned cursors in order without raw sample upl
  let n=0;const h=setup(async()=>({records:[nativeRecord()],tombstones:[],anchor:++n===1?'a1':'a2',more:n===1,logicalBucketsComplete:true}));
  const result=await createHealthImport(h.options).refresh(input);assert.equal(result.pages,2);assert.equal(h.calls[1].page.fromCursor,'a1');assert.equal(h.calls[0].page.batch[0].value,123);
 });
+test('an unchanged read uploads nothing; a first empty read still records its position',async()=>{
+ const h=setup(async()=>({records:[],tombstones:[],anchor:'a1',more:false,logicalBucketsComplete:true}));
+ assert.deepEqual(await createHealthImport(h.options).refresh({...input,cursor:'a1'}),{status:'unknown_no_accessible_data',pages:0});assert.equal(h.calls.length,0);
+ assert.equal((await createHealthImport(h.options).refresh(input)).pages,1);assert.equal(h.calls.length,1);
+});
+test('a watch or phone name, which often holds its owner\'s name, is never uploaded; an app name is',()=>{
+ const named=(sourceBundleId,sourceName)=>normalizeNative({...nativeRecord(),sourceBundleId,sourceName,deviceModel:'Watch'})[0].source;
+ for(const bundle of ['com.apple.health.11111111-1111-4111-8111-111111111111','com.apple.Health'])
+  assert.deepEqual({name:named(bundle,'Synthetic Person’s Watch').name,device:named(bundle,'x').device},{name:'Apple Health',device:'Watch'});
+ for(const bundle of ['com.apple.healthy','invalid.synthetic.app'])assert.equal(named(bundle,'Synthetic app').name,'Synthetic app');
+});
 test('late page after session or consent loss never uploads',async()=>{
  for(const revoke of ['session','consent']){let resolve;const h=setup(()=>new Promise(r=>resolve=r));const importer=createHealthImport(h.options),promise=importer.refresh(input);
  await new Promise(r=>setImmediate(r));if(revoke==='session')h.setCurrent(false);else h.setConsent(false);

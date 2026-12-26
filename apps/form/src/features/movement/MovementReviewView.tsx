@@ -3,7 +3,9 @@
 // saved derived assessment; speed and centimetres are shown only with a confirmed plate.
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { MovementAssessmentRecord, MovementAssessmentStore } from '../../api/movementAssessments';
+import { AssessmentConflict, matchesAssessment, type MovementAssessmentRecord, type MovementAssessmentStore } from '../../api/movementAssessments';
+import { useTextScale } from '../../variants/a/theme';
+import { useAnnounce } from '../shared/announce';
 import { useCommandKey } from '../shared/commands';
 import { Icon } from '../shared/icons';
 import { L, light, t } from '../shared/tokens';
@@ -11,10 +13,11 @@ import { Footnote, Notice, Panel, PlainAction, PrimaryAction, Txt } from '../sha
 import { toServerError } from '../training/model';
 import { BarPathOverlaySvg } from './BarPathOverlaySvg';
 import { MC } from './copy';
+import { useCheckIdentities } from './useSessionAssessments';
 import type { MovementReview, ReviewRep, ReviewStatus } from './review';
 
-type SaveState = { status: 'idle' | 'saving' | 'saved' | 'unknown' | 'failed'; record?: MovementAssessmentRecord };
-type DeleteState = 'idle' | 'confirm' | 'deleting' | 'failed';
+type SaveState = { status: 'idle' | 'saving' | 'saved' | 'conflict' | 'unknown' | 'failed'; record?: MovementAssessmentRecord };
+type DeleteState = 'idle' | 'confirm' | 'deleting' | 'deleted' | 'failed';
 
 const STATUS_STYLE: Record<ReviewStatus, { bg: string; fg: 'success' | 'warning' | 'error' | 'secondary' }> = {
   pass: { bg: t.color.successSurface, fg: 'success' },
@@ -25,7 +28,7 @@ const STATUS_STYLE: Record<ReviewStatus, { bg: string; fg: 'success' | 'warning'
 
 const minus = '−';
 const deg = (v: number | null) => (v === null ? '—' : `${Math.round(v)}°`);
-const signedDeg = (v: number | null) => (v === null ? '—' : `${v < 0 ? minus : ''}${Math.abs(Math.round(v))}°`);
+const signedDeg = (v: number | null) => (v === null ? '—' : `${Math.round(v) < 0 ? minus : ''}${Math.abs(Math.round(v))}°`);
 const secs = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)} s`);
 
 /** The angle that says most about depth for the lift: thigh for squats, knee for hinges, elbow for presses. */
@@ -43,6 +46,10 @@ export function speedText(rep: ReviewRep, calibrated: boolean): string {
   if (!calibrated) return MC.uncalibrated;
   return rep.velocityMps === null ? '—' : `${rep.velocityMps.toFixed(2)} m/s`;
 }
+
+/** Every number shown for a rep, in words. VoiceOver has no word for the dash that stands for a missing one. */
+const repText = (rep: ReviewRep, family: 'squat' | 'hinge' | 'press', calibrated: boolean) => [angleText(rep, family), `down ${secs(rep.eccentricS)}`,
+  `up ${secs(rep.concentricS)}`, `drift ${driftText(rep, calibrated)}`, `speed ${speedText(rep, calibrated)}`].join(', ').replaceAll('—', MC.notMeasured.toLowerCase());
 
 export function StatusPill({ status, testID }: { status: ReviewStatus; testID?: string }) {
   const spec = STATUS_STYLE[status];
@@ -83,48 +90,62 @@ export function CapabilityStrip({ scores, testID = 'movement-scores' }: { scores
   );
 }
 
-export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake }: {
+export function MovementReviewView({ review, store, onSaved, onConflict, onDeleted, onRetake }: {
   review: MovementReview;
   /** Saved assessments for this sign-in; null when saving isn't available. */
   store: MovementAssessmentStore | null;
   onSaved?: (record: MovementAssessmentRecord) => void;
+  onConflict?: () => void;
   onDeleted?: (id: string) => void;
   onRetake?: () => void;
 }) {
   const family = review.replay?.family ?? (review.exercise === 'bench_press' || review.exercise === 'overhead_press' ? 'press'
     : review.exercise === 'rdl' || review.exercise === 'deadlift' ? 'hinge' : 'squat');
+  const { large } = useTextScale();
   const [selectedRep, setSelectedRep] = useState<number | null>(review.reps[0]?.rep ?? null);
   const [save, setSave] = useState<SaveState>({ status: 'idle' });
   const [remove, setRemove] = useState<DeleteState>('idle');
   const saveKey = useCommandKey();
   const deleteKey = useCommandKey();
   const calibrated = review.calibration.calibrated;
-  const savedId = save.record?.id ?? review.savedId;
+  const saved = save.record ?? review.savedRecord;
+  const identities = useCheckIdentities(store);
+  const conflict = save.status === 'conflict' || (saved && identities && !matchesAssessment(identities, saved));
+  useEffect(() => { if (conflict) setRemove('idle'); }, [conflict]);
   useEffect(() => { setSelectedRep(review.reps[0]?.rep ?? null); setSave({ status: 'idle' }); setRemove('idle'); }, [review]);
+  // The question replaces the button that was pressed, and the waits only change a button's label.
+  useAnnounce(remove === 'confirm' ? MC.deleteConfirm : remove === 'deleting' ? MC.deleting : save.status === 'saving' ? MC.saving : null);
 
   const doSave = async () => {
-    if (!store || !review.saveInput || save.status === 'saving' || save.status === 'saved') return;
+    if (!store || !review.saveInput || conflict || save.status === 'saving' || save.status === 'saved') return;
     const key = saveKey.keyFor(review.saveInput);
     setSave({ status: 'saving' });
+    setRemove('idle');
     try {
       const record = await store.saveMovementAssessment(review.saveInput, key);
       saveKey.settle();
       setSave({ status: 'saved', record });
       onSaved?.(record);
     } catch (error) {
+      if (error instanceof AssessmentConflict) {
+        setSave({ status: 'conflict' });
+        onConflict?.();
+        return;
+      }
       // An unknown result keeps the same key, so trying again can't save the set twice.
       setSave({ status: toServerError(error).effectUnknown ? 'unknown' : 'failed' });
     }
   };
   const doDelete = async () => {
-    if (!store || !savedId || remove === 'deleting') return;
-    const key = deleteKey.keyFor({ delete: savedId });
+    if (!store || !saved || !matchesAssessment(store.identities.snapshot(), saved) || remove === 'deleting') return;
+    const key = deleteKey.keyFor({ delete: saved.id });
     setRemove('deleting');
     try {
-      await store.deleteMovementAssessment(savedId, key);
+      await store.deleteMovementAssessment(saved.id, key, saved);
       deleteKey.settle();
-      setRemove('idle');
-      onDeleted?.(savedId);
+      setSave({ status: 'idle' }); // a review deleted straight after saving is no longer saved
+      setRemove('deleted');
+      onDeleted?.(saved.id);
     } catch {
       setRemove('failed');
     }
@@ -159,7 +180,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
           ) : null}
           {selected ? (
             <View style={s.readout} testID="movement-readout" accessible
-              accessibilityLabel={`${MC.rep(selected.rep)}: ${angleText(selected, family)}, down ${secs(selected.eccentricS)}, up ${secs(selected.concentricS)}`}>
+              accessibilityLabel={`${MC.rep(selected.rep)}: ${repText(selected, family, calibrated)}`}>
               <Txt role="bodyStrong">{MC.rep(selected.rep)}</Txt>
               <View style={s.readoutRow}>
                 <Readout label="Angle" value={angleText(selected, family)} />
@@ -174,26 +195,37 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
           <View style={s.block}>
             <Txt role="bodyStrong" accessibilityRole="header">{MC.breakdown}</Txt>
             <View style={s.table} testID="movement-table">
-              <View style={[s.tr, s.th]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {large ? null : <View style={[s.tr, s.th]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <Txt role="caption" tone="secondary" style={s.cRep}>{MC.columns.rep}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cWide}>{MC.columns.angle}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cWide}>{MC.columns.tempo}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cWide}>{MC.columns.drift}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cWide}>{MC.columns.speed}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cStatus}>{MC.columns.status}</Txt>
-              </View>
+              </View>}
               {review.reps.map(rep => {
-                const on = rep.rep === selectedRep;
+                const on = rep.rep === selectedRep, tempo = `${secs(rep.eccentricS)} / ${secs(rep.concentricS)}`;
                 return (
                   <Pressable key={rep.rep} testID={`movement-row-${rep.rep}`} accessibilityRole="button" accessibilityState={{ selected: on }}
-                    accessibilityLabel={`${MC.rep(rep.rep)}, ${MC.status[rep.status]}, ${angleText(rep, family)}, ${speedText(rep, calibrated)}`}
-                    onPress={() => setSelectedRep(rep.rep)} style={({ pressed }) => [s.tr, (on || pressed) && s.trOn]}>
-                    <Txt role="meta" style={s.cRep}>{String(rep.rep)}</Txt>
-                    <Txt role="meta" style={s.cWide}>{angleText(rep, family)}</Txt>
-                    <Txt role="meta" style={s.cWide}>{`${secs(rep.eccentricS)} / ${secs(rep.concentricS)}`}</Txt>
-                    <Txt role="meta" style={s.cWide}>{driftText(rep, calibrated)}</Txt>
-                    <Txt role="meta" style={s.cWide} testID={`movement-row-${rep.rep}-speed`}>{speedText(rep, calibrated)}</Txt>
-                    <View style={s.cStatus}><StatusPill status={rep.status} testID={`movement-row-${rep.rep}-status`} /></View>
+                    accessibilityLabel={`${MC.rep(rep.rep)}, ${MC.status[rep.status]}, ${repText(rep, family, calibrated)}`}
+                    onPress={() => setSelectedRep(rep.rep)} style={({ pressed }) => [s.tr, large && s.trLarge, (on || pressed) && s.trOn]}>
+                    {large ? <>
+                      <Txt role="bodyStrong">{MC.rep(rep.rep)}</Txt>
+                      <StatusPill status={rep.status} testID={`movement-row-${rep.rep}-status`} />
+                      <View style={s.readoutRow}>
+                        <Readout label={MC.columns.angle} value={angleText(rep, family)} />
+                        <Readout label={MC.columns.tempo} value={tempo} />
+                        <Readout label={MC.columns.drift} value={driftText(rep, calibrated)} />
+                        <Readout label={MC.columns.speed} value={speedText(rep, calibrated)} testID={`movement-row-${rep.rep}-speed`} />
+                      </View>
+                    </> : <>
+                      <Txt role="meta" style={s.cRep}>{String(rep.rep)}</Txt>
+                      <Txt role="meta" style={s.cWide}>{angleText(rep, family)}</Txt>
+                      <Txt role="meta" style={s.cWide}>{tempo}</Txt>
+                      <Txt role="meta" style={s.cWide}>{driftText(rep, calibrated)}</Txt>
+                      <Txt role="meta" style={s.cWide} testID={`movement-row-${rep.rep}-speed`}>{speedText(rep, calibrated)}</Txt>
+                      <View style={s.cStatus}><StatusPill status={rep.status} testID={`movement-row-${rep.rep}-status`} /></View>
+                    </>}
                   </Pressable>
                 );
               })}
@@ -220,7 +252,8 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
                 <Txt role="body" tone="action">{issue.cue}</Txt>
                 {issue.note ? <Txt role="meta" tone="secondary">{issue.note}</Txt> : null}
               </View>
-            )) : <Txt role="meta" tone="secondary">{MC.noIssues}</Txt>}
+            )) : review.notSeen.length ? null : <Txt role="meta" tone="secondary">{MC.noIssues}</Txt>}
+            {review.notSeen.map(text => <Txt key={text} role="meta" tone="secondary">{text}</Txt>)}
           </Panel>
 
           <View style={s.block}>
@@ -233,7 +266,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
       )}
 
       <View style={s.actions}>
-        {review.savedId ? null : save.status === 'saved' ? (
+        {conflict ? <Notice kind="warning" text={MC.checkConflict} announce /> : review.savedId ? null : save.status === 'saved' ? (
           <Notice kind="success" text={MC.saved} captureId="movement-saved" announce />
         ) : blocked ? (
           <Txt role="meta" tone="secondary" testID="movement-save-blocked">{blocked}</Txt>
@@ -244,7 +277,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
         {save.status === 'unknown' ? <Notice kind="warning" text={MC.saveUnknown} captureId="movement-save-unknown" announce /> : null}
         {save.status === 'failed' ? <Notice kind="error" text={MC.saveFailed} captureId="movement-save-failed" announce /> : null}
         {onRetake ? <PlainAction label={MC.retake} captureId="movement-retake" chevron={null} onPress={onRetake} /> : null}
-        {savedId && store ? (
+        {saved && store && !conflict ? (
           remove === 'confirm' || remove === 'deleting' ? (
             <View style={s.confirm} testID="movement-delete-confirm">
               <Txt role="body">{MC.deleteConfirm}</Txt>
@@ -256,6 +289,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
             <PlainAction label={MC.delete} captureId="movement-delete" tone="ink" chevron={null} onPress={() => setRemove('confirm')} />
           )
         ) : null}
+        {remove === 'deleted' ? <Notice kind="success" text={MC.deleted} captureId="movement-deleted" announce /> : null}
         {remove === 'failed' ? <Notice kind="error" text={MC.deleteFailed} captureId="movement-delete-failed" announce /> : null}
       </View>
     </View>
@@ -286,6 +320,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.targetTable.rowMinHeight, paddingVertical: t.space.s8,
     borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
   },
+  trLarge: { flexDirection: 'column', alignItems: 'flex-start' },
   th: { minHeight: L.frame.minimumTarget },
   trOn: { backgroundColor: t.color.selection },
   cRep: { width: L.targetTable.setColumn },

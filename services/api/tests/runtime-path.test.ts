@@ -65,3 +65,9 @@ test('source symlinks are canonicalized and relative database paths are rejected
   assert.throws(() => assertExternalRuntimeDatabase(join(root, 'Form/data/form.sqlite'), join(root, 'source-link')), /Git checkout/);
   assert.throws(() => assertExternalRuntimeDatabase('form.sqlite', source), /absolute/);
 }));
+test('a path that ends in a folder names no database', () => fixture(root => {
+  const source = directory(root, 'Form/services/api');
+  for (const end of ['/', '/.', '/..'])
+    assert.throws(() => assertExternalRuntimeDatabase(join(root, 'state/form.sqlite') + end, source), /end in a file name/);
+  assert.doesNotThrow(() => assertExternalRuntimeDatabase(join(root, 'state') + '/../state/.form', source));
+}));

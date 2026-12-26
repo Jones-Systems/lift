@@ -7,7 +7,9 @@ import { isPhoneEmail } from '../phone/index.js';
 
 export type CredentialMailStatus = 'unconfigured' | 'configured_unverified' | 'verified';
 export type CredentialMailInput = Readonly<{ email: string; otp: string; type: 'forget-password' | 'change-email' }>;
-export type CredentialMailPort = Readonly<{ status(): CredentialMailStatus; dispatch(input: CredentialMailInput): void }>;
+export type CredentialMailPort = Readonly<{ status(): CredentialMailStatus; dispatch(input: CredentialMailInput): void;
+  /** Tells the address an account just stopped using, so an unexpected change is noticed. */
+  emailChanged?(previousEmail: string): void }>;
 export const unconfiguredCredentialMail: CredentialMailPort = Object.freeze({ status: () => 'unconfigured', dispatch: () => {} });
 export const codeAttempts = 3, codeLifetimeSeconds = 600, codeMaximumAgeSeconds = 1800;
 /** Encrypts each code with its first issue time, so resends cannot extend it forever. A code that is too old, or was
@@ -21,11 +23,14 @@ export const codeStorage = (secret: string) => ({
   },
 });
 
-const queues = new Map<string, (() => void)[]>();
+const queuesOf = new WeakMap<Sqlite, Map<string, (() => void)[]>>();
 /** Runs code requests and checks for one person in order; interleaved, two requests could each create a code.
  * A request that waits too long is refused and never runs. The running one keeps its turn, however long it takes.
- * In-process is enough because one server process owns the database, as the send budget below also assumes. */
-export async function inTurn<T>(person: string, run: () => Promise<T>, waitMs = 10000): Promise<T> {
+ * In-process is enough because one server process owns the database, as the send budget below also assumes.
+ * Each opened database has its own queues, so one stuck in a stopped server does not hold up the next server. */
+export async function inTurn<T>(db: Sqlite, person: string, run: () => Promise<T>, waitMs = 10000): Promise<T> {
+  const queues = queuesOf.get(db) ?? new Map<string, (() => void)[]>();
+  queuesOf.set(db, queues);
   const queue = queues.get(person);
   if (!queue) queues.set(person, []);
   else await new Promise<void>((resolve, reject) => {
@@ -60,6 +65,10 @@ export function bindCredentialMail(db: Sqlite, port: CredentialMailPort = unconf
     budget.count++; sends.set(email, budget);
     // Provider failures must never reveal eligibility or the code in the HTTP response.
     try { void Promise.resolve(port.dispatch({ ...input, email })).catch(() => {}); } catch { /* Delivery remains unconfirmed. */ }
+  }, emailChanged(previousEmail) {
+    // Outside the code budget above: anyone can use that up from the sign-in screen, and a change needs a password and a code.
+    if (port.status() === 'unconfigured') return;
+    try { void Promise.resolve(port.emailChanged?.(previousEmail.toLowerCase())).catch(() => {}); } catch { /* Delivery remains unconfirmed. */ }
   } };
   ports.set(db, bound); return bound;
 }

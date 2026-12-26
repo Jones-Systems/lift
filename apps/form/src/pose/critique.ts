@@ -2,7 +2,7 @@
 // badges, "what went well" bullets, and flagged findings with one cue each, most important first.
 // No model writes or ranks any of it; every sentence comes from copy.ts with numbers from the analysis.
 import {
-  cueFor, degText, issueSentence, leanAdaptedNote, passSentence, POSE_COPY, secondsText, signedDegText, summaryText,
+  cueFor, degText, expectedLeanText, issueSentence, leanAdaptedNote, passSentence, POSE_COPY, secondsText, signedDegText, summaryText,
   withConfidence, withheldSentence, type FindingFacts,
 } from './copy';
 import { analyzeLiftSet, exerciseFamily, type LiftSetInput } from './liftReview';
@@ -57,7 +57,7 @@ function factsFor(check: SetCheck, analysis: LiftSetAnalysis, tempo: TempoTarget
     case 'depth': facts.knee = rangeOf(chosen.map(r => r.measures.minKneeAngleDeg)); break;
     case 'eccentricTempo': facts.range = rangeOf(chosen.map(r => r.eccentricS)); break;
     case 'pressDepth': facts.range = rangeOf(chosen.map(r => r.measures.minElbowAngleDeg)); break;
-    case 'torsoLean': if (analysis.leanEnvelope) facts.extra = degText(analysis.leanEnvelope.maxDeg); break;
+    case 'torsoLean': facts.extra = expectedLeanText(facts.range, analysis.leanEnvelope?.maxDeg); break;
     case 'barOverMidfoot': {
       const worst = chosen.map(r => r.bar).filter(b => b?.midfootOffsetMaxShareOfHeight != null)
         .reduce<NonNullable<RepAnalysis['bar']> | null>((w, b) => (!w || Math.abs(b!.midfootOffsetMaxShareOfHeight!) > Math.abs(w.midfootOffsetMaxShareOfHeight!) ? b! : w), null);
@@ -82,6 +82,12 @@ function factsFor(check: SetCheck, analysis: LiftSetAnalysis, tempo: TempoTarget
 /** Order of checks for showing: the lift's own order, then set-level. */
 function order(analysis: LiftSetAnalysis, id: CheckId): number {
   return analysis.checks.findIndex(c => c.id === id);
+}
+
+/** The lift's own checks that the camera couldn't follow. Set-level ones explain themselves (too few reps, no plate). */
+export function unseenChecks(analysis: LiftSetAnalysis): string[] {
+  return analysis.checks.flatMap(check => (check.status === 'withheld' && check.id !== 'tempoConsistency' && check.id !== 'velocityLoss'
+    ? [`${POSE_COPY.labels[check.id]}: ${withheldSentence(check.reason)}`] : []));
 }
 
 /** Build the critique from an analysis (or analyse the input first). */
@@ -124,6 +130,6 @@ export function critiqueLiftSet(source: LiftSetAnalysis | LiftSetInput): LiftCri
   const reps = analysis.reps.length;
   return {
     exercise, title: `${lift} · ${reps} ${reps === 1 ? 'rep' : 'reps'}`, status: 'reviewed', abstainReason: null,
-    summary: summaryText(exercise, reps, issues.length, wentWell.length), scope, rows, wentWell, issues, withheld, notes,
+    summary: summaryText(exercise, reps, issues.length, wentWell.length, unseenChecks(analysis).length), scope, rows, wentWell, issues, withheld, notes,
   };
 }

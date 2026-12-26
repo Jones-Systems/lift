@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DomainError, revision } from '../errors.js';
+import { prepareCached } from '../lifecycle/guards.js';
 import * as s from './schemas.js';
 import { captureRemovalSnapshot, removalSnapshotExportSql } from './removal-snapshots.js';
 import { estimateCommunityRows, addCommunityExportBounds, assertCommunityExportBounds, type CommunityExportBounds } from './export-bounds.js';
@@ -22,6 +23,7 @@ function missing(): never { throw new DomainError(404, 'community_not_found'); }
 function unavailableInvite(): never { throw new DomainError(404, 'community_invitation_unavailable'); }
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const tokenHash = (token: string) => digest(`form.community.invite.v1:${token}`);
+const resetSharing = `UPDATE community_share_settings SET ${shareFields.flatMap(f => [`${f}=0`, `${f}_enabled_at=NULL`]).join(',')},revision=revision+1,updated_at=?`;
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b))
@@ -31,8 +33,8 @@ function canonical(value: unknown): string {
 
 export class CommunityService {
   constructor(private readonly deps: CommunityDependencies) {}
-  private get<T>(sql: string, ...args: unknown[]): T | undefined { return this.deps.db.prepare(sql).get(...args) as T | undefined; }
-  private rows<T>(sql: string, ...args: unknown[]): T[] { return this.deps.db.prepare(sql).all(...args) as T[]; }
+  private get<T>(sql: string, ...args: unknown[]): T | undefined { return prepareCached(this.deps.db, sql).get(...args) as T | undefined; }
+  private rows<T>(sql: string, ...args: unknown[]): T[] { return prepareCached(this.deps.db, sql).all(...args) as T[]; }
   private write(sql: string, ...args: unknown[]) { return this.deps.db.prepare(sql).run(...args); }
   private now(): string {
     const date = this.deps.now(); if (!Number.isFinite(date.getTime())) throw new DomainError(503, 'community_clock_unavailable');
@@ -42,6 +44,7 @@ export class CommunityService {
     if (!this.deps.lifecycle) throw new DomainError(503, 'community_lifecycle_unavailable');
     return this.deps.lifecycle.withActiveWrite(actor, () => { this.session(actor); const result = effect(); this.session(actor); return result; });
   }
+  private aroundRead<T>(read: () => T): T { return this.deps.aroundRead ? this.deps.aroundRead(read) : read(); }
   private session(actor: AccountContext): void {
     if (!actor || !actor.accountId || !actor.authUserId || !actor.sessionId || !Number.isSafeInteger(actor.epoch) || actor.epoch < 0)
       throw new DomainError(401, 'unauthenticated');
@@ -123,8 +126,7 @@ export class CommunityService {
       member.revision, ...shareFields.flatMap(() => [0, null]), now);
   }
   private clearShare(groupId: string, accountId: string, now: string): void {
-    this.write(`UPDATE community_share_settings SET ${shareFields.flatMap(f => [`${f}=0`, `${f}_enabled_at=NULL`]).join(',')},
-      revision=revision+1,updated_at=? WHERE group_id=? AND account_id=?`, now, groupId, accountId);
+    this.write(`${resetSharing} WHERE group_id=? AND account_id=?`, now, groupId, accountId);
   }
   private receipt(actor: AccountContext, operation: string, key: string, intent: unknown): Receipt | undefined {
     s.parse(s.commandKey, key); const hash = digest(canonical(intent));
@@ -170,7 +172,8 @@ export class CommunityService {
     const issuer = this.get<Member>("SELECT * FROM community_members WHERE group_id=? AND account_id=? AND state='active'", row.group_id, row.issuer_account_id);
     const actorMember = this.get<Member>('SELECT * FROM community_members WHERE group_id=? AND account_id=?', row.group_id, actor.accountId);
     if (!group || group.generation !== row.group_generation || !issuer || issuer.generation !== row.issuer_membership_generation ||
-      (!['owner', 'admin'].includes(issuer.role) && !this.reservation(row.id)) || !this.eligible(issuer.account_id, actor) || actorMember?.state === 'removed') unavailableInvite();
+      (!['owner', 'admin'].includes(issuer.role) && !this.reservation(row.id)) || actorMember?.state === 'removed') unavailableInvite();
+    this.hooks().guardLegacy(actor, row.group_id, 'read', issuer.account_id);
     return row;
   }
   private reservation(invitationId: string): { id: string; sponsor_account_id: string; state: string; expires_at: string } | undefined {
@@ -179,7 +182,7 @@ export class CommunityService {
   }
   private joinGuard(actor: AccountContext, invite: Invite, replay = false): void {
     const reserved = this.reservation(invite.id);
-    if (!reserved) { this.hooks().guardLegacy(actor, invite.group_id, 'join', invite.issuer_account_id); return; }
+    if (!reserved) { this.hooks().guardLegacy(actor, invite.group_id, 'join'); return; }
     if (reserved.sponsor_account_id !== invite.issuer_account_id) unavailableInvite();
     if (replay && reserved.state === 'consumed') {
       this.hooks().guardLegacy(actor, invite.group_id, 'read', invite.issuer_account_id); return;
@@ -254,10 +257,24 @@ export class CommunityService {
     });
   }
   readGroup(actor: AccountContext, groupId: string): GroupView & { members: MemberView[] } {
-    return this.active(actor, () => { const { group, member } = this.access(actor, groupId);
-      const members = this.rows<Member>("SELECT * FROM community_members WHERE group_id=? AND state='active' ORDER BY member_id LIMIT 50", groupId)
-        .filter(m => this.pairVisible(actor, groupId, m.account_id) && this.eligible(m.account_id, actor) && this.pairVisible(actor, groupId, m.account_id)).map(m => this.memberView(m));
-      this.adult(actor); return { ...this.groupView(group, member), members }; });
+    return this.active(actor, () => this.aroundRead(() => { const { group, member } = this.access(actor, groupId);
+      const manager = member.role !== 'member' && this.deps.extension &&
+        !this.get('SELECT 1 FROM community_group_policy WHERE group_id=?', groupId);
+      const members: MemberView[] = [];
+      for (const subject of this.rows<Member>("SELECT * FROM community_members WHERE group_id=? AND state='active' ORDER BY member_id LIMIT 50", groupId)) {
+        const visible = this.pairVisible(actor, groupId, subject.account_id) && this.eligible(subject.account_id, actor) &&
+          this.pairVisible(actor, groupId, subject.account_id);
+        if (!visible && (!manager || this.deps.subjectAccountActive?.(subject.account_id) !== true)) continue;
+        const row = this.memberView(subject);
+        // Removal needs a current membership, never access to the person's shared data.
+        if (manager && subject.account_id !== actor.accountId && (!visible ||
+          (!Object.values(this.shareView(this.share(subject)).flags).some(Boolean) &&
+           !this.hooks().hasSharedProfileOrPost(actor, groupId, subject.member_id)))) {
+          row.sharingLabel = 'Nothing shared with you';
+        }
+        members.push(row);
+      }
+      this.adult(actor); return { ...this.groupView(group, member), members }; }));
   }
   renameGroup(actor: AccountContext, groupId: string, input: unknown, key: string): GroupView {
     const body = s.parse(s.renameSchema, input); return this.active(actor, () => {
@@ -309,7 +326,8 @@ export class CommunityService {
       if (!resolved) unavailableInvite();
       const resolvedGroup = this.group(resolved.group_id), issuer = this.member(resolved.group_id, resolved.issuer_account_id);
       if (resolvedGroup.generation !== resolved.group_generation || issuer.generation !== resolved.issuer_membership_generation ||
-        (!['owner', 'admin'].includes(issuer.role) && !this.reservation(resolved.id)) || !this.eligible(issuer.account_id, actor)) unavailableInvite();
+        (!['owner', 'admin'].includes(issuer.role) && !this.reservation(resolved.id))) unavailableInvite();
+      this.hooks().guardLegacy(actor, resolved.group_id, 'read', issuer.account_id);
 
       this.hooks().authorizeGroupText(actor, 'alias', body.alias);
       const prior = this.receipt(actor, 'join', key, intent);
@@ -445,6 +463,68 @@ export class CommunityService {
     s.parse(s.identifier, memberId); const member = this.get<Member>('SELECT * FROM community_members WHERE group_id=? AND member_id=?', groupId, memberId);
     if (!member) missing(); return member;
   }
+  // The offer is the owner's command receipt at the current group revision.
+  // Replacing it advances that revision. Leaving and rejoining replaces the member ID.
+  offerOwnership(actor: AccountContext, groupId: string, input: unknown, key: string) {
+    const body = s.parse(s.ownershipOfferSchema, input);
+    return this.active(actor, () => {
+      const { group } = this.manager(actor, groupId, true);
+      const target = this.target(groupId, body.memberId);
+      if (group.owner_account_id !== actor.accountId || target.state !== 'active' || target.role === 'owner') missing();
+      this.hooks().guardLegacy(actor, groupId, 'role', target.account_id);
+      const op = `offer-ownership:${groupId}`, prior = this.receipt(actor, op, key, body);
+      if (prior) {
+        revision(group.revision, prior.effect_generation);
+        return { memberId: target.member_id, revision: group.revision };
+      }
+      revision(group.revision, body.expectedRevision);
+      this.write('UPDATE community_groups SET revision=revision+1 WHERE id=?', groupId);
+      this.record(actor, op, key, body, groupId, target.member_id, group.revision + 1);
+      return { memberId: target.member_id, revision: group.revision + 1 };
+    });
+  }
+  private offeredOwner(actor: AccountContext, group: Group, member: Member): Member {
+    if (member.role === 'owner' || !this.get(`SELECT 1 FROM community_command_receipts
+      WHERE account_id=? AND operation=? AND group_id=? AND effect_id=? AND effect_generation=?`,
+      group.owner_account_id, `offer-ownership:${group.id}`, group.id, member.member_id, group.revision)) missing();
+    const owner = this.member(group.id, group.owner_account_id);
+    if (owner.role !== 'owner') missing();
+    this.hooks().guardLegacy(actor, group.id, 'role', owner.account_id);
+    return owner;
+  }
+  readOwnershipOffer(actor: AccountContext, groupId: string) {
+    return this.active(actor, () => {
+      const { group, member } = this.access(actor, groupId);
+      this.offeredOwner(actor, group, member);
+      return { memberId: member.member_id, revision: group.revision };
+    });
+  }
+  acceptOwnership(actor: AccountContext, groupId: string, input: unknown, key: string): GroupView {
+    const body = s.parse(s.revisionSchema, input);
+    return this.active(actor, () => {
+      const { group, member } = this.access(actor, groupId);
+      const op = `accept-ownership:${groupId}`, prior = this.receipt(actor, op, key, body);
+      if (prior) {
+        if (member.role !== 'owner' || member.generation !== prior.effect_generation || group.owner_account_id !== actor.accountId) missing();
+        return this.groupView(group, member);
+      }
+      const owner = this.offeredOwner(actor, group, member);
+      revision(group.revision, body.expectedRevision);
+      // Demote first for the unique active-owner index. Neither participant leaves.
+      this.revokeIssuer(groupId, owner.account_id);
+      for (const [person, role] of [[owner, 'member'], [member, 'owner']] as const) {
+        this.write('UPDATE community_members SET role=?,revision=revision+1,generation=generation+1 WHERE group_id=? AND account_id=?', role, groupId, person.account_id);
+        this.write('UPDATE community_share_settings SET membership_generation=membership_generation+1 WHERE group_id=? AND account_id=? AND membership_generation=?',
+          groupId, person.account_id, person.generation);
+        this.hooks().afterRoleChanges(groupId, person.account_id, person.generation, person.generation + 1, true);
+      }
+      this.write(`UPDATE community_invitations SET issuer_membership_generation=issuer_membership_generation+1
+        WHERE group_id=? AND issuer_account_id=? AND state='pending' AND issuer_membership_generation=?`, groupId, actor.accountId, member.generation);
+      this.write('UPDATE community_groups SET owner_account_id=?,revision=revision+1 WHERE id=?', actor.accountId, groupId);
+      this.record(actor, op, key, body, groupId, member.member_id, member.generation + 1);
+      return this.groupView(this.group(groupId), this.member(groupId, actor.accountId));
+    });
+  }
   removeMember(actor: AccountContext, groupId: string, memberId: string, input: unknown, key: string): { removed: true } {
     const body = s.parse(s.revisionSchema, input); return this.active(actor, () => {
       const access = this.manager(actor, groupId); const target = this.target(groupId, memberId);
@@ -475,6 +555,7 @@ export class CommunityService {
         this.write('UPDATE community_members SET role=?,revision=revision+1,generation=generation+1 WHERE group_id=? AND account_id=?', body.role, groupId, target.account_id);
         this.revokeIssuer(groupId, target.account_id); this.clearShare(groupId, target.account_id, this.now());
         this.write('UPDATE community_share_settings SET membership_generation=? WHERE group_id=? AND account_id=?', target.generation + 1, groupId, target.account_id);
+        this.hooks().afterRoleChanges(groupId, target.account_id, target.generation, target.generation + 1);
         this.record(actor, op, key, body, groupId, memberId, target.generation + 1);
       }
       return this.memberView(this.target(groupId, memberId));
@@ -506,7 +587,7 @@ export class CommunityService {
   }
 
   private activityProof(actor: AccountContext, groupId: string, input: CommunityActivityReadInput): {
-    context: CommunityActivityAuthorization; release: () => void;
+    context: CommunityActivityAuthorization; release: () => void; unblockedAt: string | null;
   } {
     const range = s.parse(s.rangeSchema, { from: input.from, to: input.to });
     s.parse(s.identifier, input.subjectAccountId);
@@ -516,7 +597,7 @@ export class CommunityService {
     const identity = Object.freeze({ ...actor });
     const { group, member: viewer } = this.access(identity, groupId);
     const subject = this.member(group.id, input.subjectAccountId);
-    this.hooks().assertPairVisible(identity, group.id, subject.account_id);
+    const unblockedAt = this.hooks().assertPairVisible(identity, group.id, subject.account_id);
     const initialShare = this.share(subject);
     const subjectEligibility = () => {
       const value = this.deps.subjectEligibility?.(subject.account_id);
@@ -534,8 +615,8 @@ export class CommunityService {
     const assertSubjectActive = () => {
       assertBoundary();
       const current = this.member(group.id, subject.account_id);
-      this.hooks().assertPairVisible(identity, group.id, current.account_id);
-      if (current.member_id !== subject.member_id || current.generation !== subject.generation || current.revision !== subject.revision ||
+      if (this.hooks().assertPairVisible(identity, group.id, current.account_id) !== unblockedAt ||
+        current.member_id !== subject.member_id || current.generation !== subject.generation || current.revision !== subject.revision ||
         subjectEligibility() !== profileRevision) throw new DomainError(403, 'community_activity_unauthorized');
     };
     const assertAuthorized = (request: CommunityActivityReadInput) => {
@@ -558,7 +639,9 @@ export class CommunityService {
       }
     };
     assertAuthorized(input);
-    return { context: Object.freeze({ subjectAccountId: subject.account_id, assertAuthorized, assertSubjectActive }), release: () => { live = false; } };
+    const context = Object.freeze({ subjectAccountId: subject.account_id, assertAuthorized, assertSubjectActive,
+      ...(unblockedAt && fields.includes('streakDays') ? { streakSince: unblockedAt } : {}) });
+    return { unblockedAt, context, release: () => { live = false; } };
   }
   withActivityAuthorization<T>(actor: AccountContext, groupId: string, input: CommunityActivityReadInput,
     consume: (context: CommunityActivityAuthorization) => T): T {
@@ -574,11 +657,12 @@ export class CommunityService {
 
   readSummary(actor: AccountContext, groupId: string, input: unknown): CommunitySummary {
     const range = s.parse(s.rangeSchema, input);
-    return this.active(actor, () => {
+    return this.active(actor, () => this.aroundRead(() => {
       const { member: viewer } = this.access(actor, groupId);
       if (!this.deps.activity && !this.deps.activityFor) return { summaryStatus: 'unavailable', members: [] };
       const members: CommunitySummary['members'] = [];
       const proofs: { context: CommunityActivityAuthorization; release: () => void; request: CommunityActivityReadInput }[] = [];
+      const formatters = new Map<string, Intl.DateTimeFormat>();
       try {
       for (const subject of this.rows<Member>("SELECT * FROM community_members WHERE group_id=? AND state='active' ORDER BY member_id LIMIT 50", groupId)) {
         if (!this.pairVisible(actor, groupId, subject.account_id) || !this.eligible(subject.account_id, actor)) continue;
@@ -588,9 +672,11 @@ export class CommunityService {
         if (share.flags.participation) { fields.add('workout'); fields.add('exerciseSnack'); fields.add('planAdherence'); }
         if (fields.size === 0) { members.push({ memberId: subject.member_id, alias: subject.alias, days: [] }); continue; }
         let result: ReturnType<typeof s.activityResultSchema.parse>;
+        let unblockedAt: string | null;
         try {
           const request = Object.freeze({ subjectAccountId: subject.account_id, ...range, fields: Object.freeze([...fields]) });
           const proof = this.activityProof(actor, groupId, request);
+          unblockedAt = proof.unblockedAt;
           proofs.push({ ...proof, request });
           const reader = this.deps.activityFor ? this.deps.activityFor(proof.context) : this.deps.activity!;
           proof.context.assertAuthorized(request); proof.context.assertSubjectActive();
@@ -608,8 +694,11 @@ export class CommunityService {
             start > Date.parse(this.now()) || end - start > 48 * 3600000) return { summaryStatus: 'unavailable', members: [] };
           dates.add(day.localDate);
           try {
+            const formatter = formatters.get(day.timeZone) ??
+              new Intl.DateTimeFormat('en-US', { timeZone: day.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+            formatters.set(day.timeZone, formatter);
             const local = (at: number) => {
-              const parts = new Intl.DateTimeFormat('en-US', { timeZone: day.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(at));
+              const parts = formatter.formatToParts(new Date(at));
               const part = (kind: string) => parts.find(p => p.type === kind)?.value;
               return `${part('year')}-${part('month')}-${part('day')}`;
             };
@@ -621,6 +710,8 @@ export class CommunityService {
             if (fields.has(field) && ['workout', 'exerciseSnack', 'planAdherence'].includes(field) && day[field] === undefined)
               return { summaryStatus: 'unavailable', members: [] };
           }
+          // A daily aggregate can include earlier events, so never expose a partial unblock day.
+          if (unblockedAt !== null && start < Date.parse(unblockedAt)) continue;
           const visible = (field: typeof shareFields[number]) => share.flags[field] && start >= Math.max(
             Date.parse(share.enabledAt[field]!), Date.parse(subject.joined_at), Date.parse(viewer.joined_at));
           const projected: SharedDay = { localDate: day.localDate };
@@ -629,7 +720,9 @@ export class CommunityService {
           if (visible('planAdherence')) projected.planAdherence = day.planAdherence!;
           if (visible('workoutMinutes') && visible('workout') && day.workoutMinutes !== undefined) projected.workoutMinutes = day.workoutMinutes;
           if (visible('exerciseCount') && visible('workout') && day.exerciseCount !== undefined) projected.exerciseCount = day.exerciseCount;
-          if (visible('streakDays') && visible('planAdherence') && day.streakDays !== undefined) projected.streakDays = day.streakDays;
+          // Readers that cannot confirm the current boundary may only supply an unrestricted streak.
+          if (visible('streakDays') && visible('planAdherence') && day.streakDays !== undefined &&
+            (day.streakSince ?? null) === unblockedAt) projected.streakDays = day.streakDays;
           if (visible('participation')) {
             projected.participation = day.workout === 'recorded' || day.exerciseSnack === 'recorded' || day.planAdherence === 'met' ? 'recorded' :
               day.workout === 'unknown' || day.exerciseSnack === 'unknown' || day.planAdherence === 'unknown' || day.planAdherence === 'pending' ? 'unknown' : 'not_recorded';
@@ -646,7 +739,7 @@ export class CommunityService {
       for (const proof of proofs) { proof.context.assertSubjectActive(); proof.context.assertAuthorized(proof.request); }
       this.access(actor, groupId); return { summaryStatus: 'available', members };
       } finally { for (const proof of proofs) proof.release(); }
-    });
+    }));
   }
 
   private lifecycleTransaction(): void {
@@ -685,11 +778,24 @@ export class CommunityService {
   }
   suppressAccountCommunity(accountId: string, epoch: number): CommunityCounts {
     this.lifecycleTransaction(); this.validateLifecycleInput(accountId, epoch); const now = this.now();
-    for (const group of this.rows<Group>("SELECT * FROM community_groups WHERE owner_account_id=? AND state='active'", accountId)) this.closeRows(group, now);
-    for (const member of this.rows<Member>("SELECT * FROM community_members WHERE account_id=? AND state='active'", accountId)) this.endMember(member, 'left', now);
+    // The owner column predates governed groups and is NOT NULL. An empty value is
+    // never an account. Do not promote a voter or end another author's membership.
+    this.write(`UPDATE community_groups SET state='closed',closed_at=?,revision=revision+1
+      WHERE owner_account_id=? AND state='active'
+      AND NOT EXISTS (SELECT 1 FROM community_group_policy p WHERE p.group_id=community_groups.id AND p.kind='matched')`, now, accountId);
+    this.write("UPDATE community_groups SET owner_account_id='' WHERE owner_account_id=?", accountId);
+    // Closed groups can retain active authors beyond the open-group limit.
+    let after = '';
+    for (;;) {
+      const members = this.rows<Member>(`SELECT * FROM community_members WHERE account_id=? AND state='active'
+        AND group_id>? ORDER BY group_id LIMIT 100`, accountId, after);
+      if (!members.length) break;
+      for (const member of members) this.endMember(member, 'left', now);
+      after = members.at(-1)!.group_id;
+    }
     this.write("UPDATE community_members SET alias='' WHERE account_id=?", accountId);
     this.write('DELETE FROM community_removal_snapshots WHERE account_id=?', accountId);
-    for (const share of this.rows<{ group_id: string }>('SELECT group_id FROM community_share_settings WHERE account_id=?', accountId)) this.clearShare(share.group_id, accountId, now);
+    this.write(`${resetSharing} WHERE account_id=?`, now, accountId);
     this.write("UPDATE community_invitations SET state='revoked',revision=revision+1 WHERE issuer_account_id=? AND state='pending'", accountId);
     return this.counts(accountId);
   }
@@ -699,7 +805,7 @@ export class CommunityService {
   verifySuppressed(accountId: string, epoch: number): boolean {
     this.lifecycleTransaction(); this.validateLifecycleInput(accountId, epoch);
     if (this.get('SELECT 1 FROM community_removal_snapshots WHERE account_id=? LIMIT 1', accountId) ||
-      this.get("SELECT 1 FROM community_groups WHERE owner_account_id=? AND state='active' LIMIT 1", accountId) ||
+      this.get("SELECT 1 FROM community_groups WHERE owner_account_id=? LIMIT 1", accountId) ||
       this.get("SELECT 1 FROM community_members WHERE account_id=? AND (state='active' OR alias<>'') LIMIT 1", accountId) ||
       this.get(`SELECT 1 FROM community_share_settings WHERE account_id=? AND (${shareFields.map(f => `${f}<>0 OR ${f}_enabled_at IS NOT NULL`).join(' OR ')}) LIMIT 1`, accountId) ||
       this.get("SELECT 1 FROM community_invitations WHERE issuer_account_id=? AND state='pending' LIMIT 1", accountId)) return false;
@@ -709,14 +815,6 @@ export class CommunityService {
     this.lifecycleTransaction(); s.parse(s.identifier, requestId); this.validateLifecycleInput(accountId, 0);
     if (!this.verifySuppressed(accountId, 0)) throw new DomainError(409, 'community_suppression_required');
     const before = this.counts(accountId);
-    for (const group of this.rows<{ id: string }>('SELECT id FROM community_groups WHERE owner_account_id=?', accountId)) {
-      this.write('DELETE FROM community_share_settings WHERE group_id=?', group.id);
-      this.write('DELETE FROM community_invitations WHERE group_id=?', group.id);
-      this.write('DELETE FROM community_removal_snapshots WHERE group_id=?', group.id);
-      this.write('DELETE FROM community_members WHERE group_id=?', group.id);
-      this.write('DELETE FROM community_command_receipts WHERE group_id=?', group.id);
-      this.write('DELETE FROM community_groups WHERE id=?', group.id);
-    }
     this.write('DELETE FROM community_share_settings WHERE account_id=?', accountId);
     this.write('DELETE FROM community_invitations WHERE issuer_account_id=?', accountId);
     this.write('UPDATE community_invitations SET redeemed_account_id=NULL,member_generation=NULL,state=\'revoked\',revision=revision+1 WHERE redeemed_account_id=?', accountId);
@@ -728,7 +826,7 @@ export class CommunityService {
   }
   reconcileCommunityRestore(authority: AuthoritativeRestoreState): { invitationsRevoked: number; sharesReset: number } {
     this.lifecycleTransaction(); if (authority?.ready !== true || typeof authority.lookup !== 'function') throw new DomainError(503, 'community_restore_authority_required');
-    const accounts = this.rows<{ account_id: string }>(`SELECT account_id FROM community_members UNION SELECT owner_account_id FROM community_groups
+    const accounts = this.rows<{ account_id: string }>(`SELECT account_id FROM community_members UNION SELECT owner_account_id FROM community_groups WHERE owner_account_id<>''
       UNION SELECT issuer_account_id FROM community_invitations UNION SELECT account_id FROM community_share_settings UNION SELECT account_id FROM community_command_receipts`);
     for (const account of accounts) {
       const state = authority.lookup(account.account_id); if (!state || !Number.isSafeInteger(state.epoch) || state.epoch < 0) throw new DomainError(503, 'community_restore_authority_required');
@@ -738,15 +836,18 @@ export class CommunityService {
     this.write('DELETE FROM community_command_receipts');
     if (this.get('SELECT 1 FROM community_command_receipts LIMIT 1')) throw new DomainError(503, 'community_restore_integrity_failed');
     const revoked = this.write("UPDATE community_invitations SET state='revoked',revision=revision+1 WHERE state='pending'").changes;
-    const reset = this.write(`UPDATE community_share_settings SET ${shareFields.flatMap(f => [`${f}=0`, `${f}_enabled_at=NULL`]).join(',')},revision=revision+1,updated_at=?`, this.now()).changes;
+    const reset = this.write(resetSharing, this.now()).changes;
     this.write("UPDATE community_groups SET generation=generation+1,revision=revision+1 WHERE state='active'");
     this.write("UPDATE community_members SET generation=generation+1,revision=revision+1 WHERE state='active'");
     this.write(`UPDATE community_share_settings SET membership_generation=(SELECT generation FROM community_members m WHERE m.group_id=community_share_settings.group_id AND m.account_id=community_share_settings.account_id)`);
     if (this.get(`SELECT 1 FROM community_members m LEFT JOIN community_groups g ON g.id=m.group_id WHERE g.id IS NULL OR
-      (m.state='active' AND g.state<>'active') LIMIT 1`) || this.get(`SELECT 1 FROM community_share_settings s LEFT JOIN community_members m
+      (m.state='active' AND g.state<>'active' AND (g.owner_account_id<>'' OR m.role='owner')) LIMIT 1`) || this.get(`SELECT 1 FROM community_share_settings s LEFT JOIN community_members m
       ON m.group_id=s.group_id AND m.account_id=s.account_id WHERE m.account_id IS NULL OR s.membership_generation<>m.generation LIMIT 1`) ||
       this.get(`SELECT 1 FROM community_invitations i LEFT JOIN community_groups g ON g.id=i.group_id WHERE g.id IS NULL LIMIT 1`) ||
-      this.get(`SELECT 1 FROM community_groups g WHERE g.state='active' AND (SELECT count(*) FROM community_members m WHERE m.group_id=g.id AND m.state='active' AND m.role='owner' AND m.account_id=g.owner_account_id)<>1 LIMIT 1`))
+      this.get(`SELECT 1 FROM community_groups g WHERE g.state='active'
+        AND NOT (g.owner_account_id='' AND EXISTS (SELECT 1 FROM community_group_policy p WHERE p.group_id=g.id AND p.kind='matched')
+          AND NOT EXISTS (SELECT 1 FROM community_members m WHERE m.group_id=g.id AND m.state='active' AND m.role='owner'))
+        AND NOT EXISTS (SELECT 1 FROM community_members m WHERE m.group_id=g.id AND m.state='active' AND m.role='owner' AND m.account_id=g.owner_account_id) LIMIT 1`))
       throw new DomainError(503, 'community_restore_integrity_failed');
     return { invitationsRevoked: revoked, sharesReset: reset };
   }

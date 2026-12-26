@@ -5,7 +5,7 @@ import type { ScheduleStore } from '../../api/schedule';
 import { YourWeekScreen } from './YourWeekScreen';
 
 const plans = [{ id: 'upper', name: 'Upper body' }, { id: 'lower', name: 'Lower body' }, { id: 'mobility', name: 'Mobility' }].map(plan => ({ ...plan, archived: false }));
-const loadPlans = async () => plans;
+const loadPlans = async () => ({ items: plans });
 const week: Schedule = {
   revision: 5, derived: false, zone: 'America/New_York', today: '2027-03-03', effectiveFrom: '2027-03-08',
   template: [{ weekday: 1, planId: 'upper' }, { weekday: 3, planId: 'lower' }, { weekday: 5, planId: 'upper' }],

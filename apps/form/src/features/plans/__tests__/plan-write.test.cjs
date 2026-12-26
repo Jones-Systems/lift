@@ -17,9 +17,11 @@ function load(relative, requireModule) {
 }
 const unexpected = name => { throw new Error(`Unexpected runtime import: ${name}`); };
 const { ApiError } = load('../../api/transport.ts', unexpected);
-const codec = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : unexpected(name));
+const replyFields = load('../../api/replyFields.ts', unexpected);
+const codec = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : name === './replyFields' ? replyFields : unexpected(name));
 const { createSourceTrainingResources } = load('../../api/sourceTrainingResources.ts', name =>
-  name === './transport' ? { ApiError } : name === './trainingCodec' ? codec : unexpected(name));
+  name === './transport' ? { ApiError } : name === './trainingCodec' ? codec
+    : name === './replyFields' ? replyFields : unexpected(name));
 const copy = load('../shared/copy.ts', name => name === '../../api/client' ? { ApiError } : unexpected(name));
 const drain = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
@@ -75,7 +77,7 @@ function fixture(initial = plan(), overrides = {}) {
     return unexpected(name);
   });
   const ui = Object.fromEntries(['AccountRow', 'Fields', 'Gutter', 'MetaLine', 'Nav', 'Notice', 'Panel', 'PlainAction',
-    'PrimaryAction', 'Screen', 'Section', 'Sheet', 'StepperField', 'Subtitle', 'Title', 'Txt'].map(name => [name, name]));
+    'PrimaryAction', 'Screen', 'Section', 'Sheet', 'StepperField', 'Subtitle', 'TextAnswer', 'Title', 'Txt'].map(name => [name, name]));
   const tokens = { t: { space: {}, color: {}, stroke: {}, radius: {}, type: { sectionTitle: {} } },
     L: { movementRow: {}, plainAction: {}, icon: {} } };
   const { PlanEditScreen } = load('PlansScreens.tsx', name => {
@@ -83,6 +85,7 @@ function fixture(initial = plan(), overrides = {}) {
     if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: 'Fragment' };
     if (name === 'react-native') return { Pressable: 'Pressable', View: 'View', StyleSheet: { create: value => value } };
     if (name === '../../api/client') return client;
+    if (name === '../shared/announce') return { useAnnounce() {} };
     if (name === '../shared/commands') return commands;
     if (name === '../shared/copy') return copy;
     if (name === '../shared/icons') return { Icon: 'Icon' };
@@ -94,7 +97,7 @@ function fixture(initial = plan(), overrides = {}) {
   const read = () => {
     cursor = 0;
     return PlanEditScreen({ resources, plan: initial, exercises: [exercise], appMode: 'advanced', loadUnit: 'kg', defaultMinutes: 30,
-      onBack: () => calls.back++, onSaved: value => calls.saved.push(value), onUnauthenticated: () => calls.unauthenticated++ });
+      onBack: () => calls.back++, onSaved: value => { calls.saved.push(value); return true; }, onUnauthenticated: () => calls.unauthenticated++ });
   };
   return { read, calls, expireAuth: () => { authCurrent = false; }, unmount: () => cleanups.forEach(cleanup => cleanup?.()) };
 }
@@ -255,20 +258,28 @@ test('closed mixed readback reconciles only the exact legacy plan without losing
 });
 
 test('source replacement archived duplicate missing and malformed readbacks cannot settle an unknown legacy edit', async () => {
-  const pages = [
-    { items: [sourcePlan('plan-1')] }, { items: [plan({ archived: true })] }, { items: [plan(), plan()] },
-    { items: [sourcePlan()] }, { items: [{ ...plan(), unexpected: true }] },
-  ];
-  for (const page of pages) {
+  const unavailable = [{ items: [sourcePlan('plan-1')] }, { items: [plan({ archived: true })] },
+    { items: [sourcePlan()] }, { items: [plan({ schema: 'form.source-prescription-plan/v2' })] }];
+  const malformed = [{ items: [plan(), plan()] }, { items: [{ ...plan(), planId: 'other' }] }];
+  for (const page of [...unavailable, ...malformed]) {
     let attempts = 0;
     const { read, calls } = fixture(plan(), { plans: async () => page, editPlan: async () => {
       if (++attempts === 1) throw unknown();
       throw new ApiError(409, 'stale_revision', 'Changed');
     } });
-    edit(read, { repMax: 12 }); done(read); await drain(); retry(read)(); await drain();
-    assert.equal(calls.read, 1); assert.equal(calls.saved.length, 0); assert.equal(typeof retry(read), 'function');
+    edit(read, { repMax: 12 }); done(read); await drain();
+    const retryOriginal = retry(read);
+    retryOriginal(); await drain();
+    assert.equal(calls.read, 1); assert.equal(calls.saved.length, 0);
     nav(read).onBack(); done(read); await drain(); assert.equal(calls.back, 0); assert.equal(calls.edit.length, 2);
-    retry(read)(); await drain(); assert.deepEqual(calls.edit[2], calls.edit[0]);
+    if (unavailable.includes(page)) {
+      assert.equal(control(read, 'a-plan-leave-save').disabled, true);
+      retryOriginal(); await drain();
+      assert.equal(calls.edit.length, 2);
+    } else {
+      assert.equal(typeof retry(read), 'function');
+      retry(read)(); await drain(); assert.deepEqual(calls.edit[2], calls.edit[0]);
+    }
   }
 });
 

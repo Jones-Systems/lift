@@ -1,8 +1,13 @@
 import type { LifecycleAdapter, LifecycleResult } from '../../lifecycle/types.js';
-import type { StoredMeasure } from '../types.js';
-import { fail, measure } from '../validation.js';
+import { fail } from '../validation.js';
+import { exportMeasures } from './export-measures.js';
 import { wearablePurgeOrder, wearableTables } from './schema.js';
 import type { WearablePersistenceDependencies } from './types.js';
+
+/** Left for the export's own manifest and whatever the external part adds. */
+const exportReserve=256*1024;
+/** For a caller that can't say how much room there is. */
+const exportRoom=4*1024*1024;
 
 export function createWearableLifecycleAdapter(deps: WearablePersistenceDependencies): LifecycleAdapter {
   const {db,lifecycle,control,externalLifecycle:external}=deps;
@@ -21,7 +26,7 @@ export function createWearableLifecycleAdapter(deps: WearablePersistenceDependen
     return {status:'complete',reason:'canonical_ledger_and_external_fences_confirmed'};
   }
   return {
-    category:'wearables',
+    category:'wearables',exportLast:true,
     inventory(ctx) {
       lifecycle.assertActive(ctx);const localCount=count(ctx.accountId);
       const result=external?externalCall(()=>external.inventory(ctx)):unavailable();
@@ -51,27 +56,16 @@ export function createWearableLifecycleAdapter(deps: WearablePersistenceDependen
         append({kind:'manifest',status:'unavailable',reason:'trusted_export_qualification_required',omissions,omissionReasons});
         return {category:'wearables',status:'unavailable',reason:'trusted_export_qualification_required',count:0};
       }
-      const sizes=db.prepare('SELECT count(*) AS n,coalesce(sum(length(CAST(data AS BLOB))),0) AS bytes,max(length(CAST(data AS BLOB))) AS largest FROM wearable_measures WHERE account_id=?')
-        .get(ctx.accountId) as {n:number;bytes:number;largest:number|null};
-      if(sizes.n>10000||sizes.bytes>16*1024*1024||(sizes.largest??0)>1024*1024)fail('health_export_packaging_required',413);
-      let exported=0,unqualified=0;
-      const records=db.prepare('SELECT data FROM wearable_measures WHERE account_id=? ORDER BY connection_id,generation,record_id').iterate(ctx.accountId) as Iterable<{data:string}>;
-      for(const row of records){
-        const stored=JSON.parse(row.data) as StoredMeasure;
-        if(stored.deleted)continue;
-        const {connectionId,generation,provider,importedAt,digest,aiEligible,provenance,deleted,...payload}=stored;
-        if(aiEligible!==false||provenance!=='unqualified_import')fail('health_storage_provenance_invalid',503);
-        const normalized:StoredMeasure={...measure(payload),connectionId,generation,provider,importedAt,digest,aiEligible:false,provenance,deleted:false};
-        lifecycle.assertActive(ctx);const qualified=deps.qualifyExport(ctx,structuredClone(normalized));lifecycle.assertActive(ctx);
-        if(qualified!==true){unqualified++;continue;}
-        append({kind:'measure',data:normalized});exported++;
-      }
-      const result=external?externalCall(()=>external.export(ctx,{snapshotAtMs:snapshot.snapshotAtMs,
+      // Years of measures can be more than one export carries. It takes what fits, counts the rest and says where to go on.
+      const room=Math.max(0,(snapshot.remainingBytes?.()??exportRoom)-exportReserve);
+      const {exported,unqualified,remaining,next}=exportMeasures(deps,ctx,room,data=>append({kind:'measure',data}),snapshot.next);
+      // The first part already asked for what is kept elsewhere.
+      const result:LifecycleResult=snapshot.next?{status:'complete'}:external?externalCall(()=>external.export(ctx,{snapshotAtMs:snapshot.snapshotAtMs,
         append:(category,value)=>{lifecycle.assertActive(ctx);snapshot.append(category,value);lifecycle.assertActive(ctx);}})):unavailable();
       lifecycle.assertActive(ctx);
-      const status=unqualified?'unavailable':result.status;
-      append({kind:'manifest',status,exported,unqualified,omissions,omissionReasons,externalStatus:result.status,aiEligible:false});
-      return {category:'wearables',status,count:exported,reason:unqualified?'unqualified_records_omitted':result.reason??'qualified_local_export_only'};
+      const status=unqualified?'unavailable':result.status==='complete'&&remaining?'pending':result.status;
+      append({kind:'manifest',status,exported,unqualified,...(next?{remaining,next}:{}),omissions,omissionReasons,...(snapshot.next?{}:{externalStatus:result.status}),aiEligible:false});
+      return {category:'wearables',status,count:exported,reason:unqualified?'unqualified_records_omitted':result.reason??(remaining?'measures_did_not_fit':'qualified_local_export_only')};
     },
     suppress(accountId,epoch) {
       if(!db.inTransaction)return {status:'unavailable',reason:'root_lifecycle_transaction_required'};

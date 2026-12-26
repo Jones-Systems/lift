@@ -1,9 +1,9 @@
 import type { Preferences, Profile } from '../api/domain';
-import type { FirstPlanConfirmation, StoredFirstPlanReceipt } from '../api/firstPlan';
+import type { FirstPlanConfirmation, FirstPlanReceipt } from '../api/firstPlan';
 import type { FormResources } from '../api/resources';
 import { ApiError, type AuthAttemptGuard } from '../api/transport';
 import type { SettingsEditTarget } from '../features/contract';
-import { firstPlanGap } from '../features/onboarding/firstPlanRecovery';
+import { firstPlanGap, provesNothingSaved, refusedRequest } from '../features/onboarding/firstPlanRecovery';
 
 export type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
 export type ContextConfirmationStatus = 'idle' | 'loading' | 'ready' | 'pending' | 'stale' | 'unknown' | 'unavailable' | 'cancelled' | 'saved';
@@ -34,11 +34,13 @@ export type ContextReview = Readonly<{
 export type ContextConfirmationResult = Readonly<{
   snapshot: ContextConfirmationSnapshot;
   review?: ContextReview;
-  receipt?: DeepReadonly<StoredFirstPlanReceipt>;
+  receipt?: DeepReadonly<FirstPlanReceipt>;
   /** Why the last read or save did not finish; absent once a later one starts. */
   error?: ApiError;
   /** The latest retry of an unconfirmed save got a definite refusal, so the person may leave or start over. */
   refused?: true;
+  /** The server keeps answering that this save's key belongs to another request. The person may leave; nothing is sent again. */
+  conflict?: true;
 }>;
 export type ContextConfirmationOptions = Readonly<{
   resources: FormResources;
@@ -90,16 +92,17 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
   const binding = Object.freeze({ resources, accountId: scope?.accountId ?? '', sessionGeneration: scope?.sessionGeneration ?? '' });
   const auth = scope?.originalAuth;
   const isCurrentSession = scope?.isCurrentSession;
-  const account = resources.account.bind(resources), createStoredFirstPlan = resources.createStoredFirstPlan.bind(resources);
+  const account = resources.account.bind(resources), createFirstPlan = resources.createFirstPlan.bind(resources);
   const configured = !!scope && !!binding.accountId && !!binding.sessionGeneration && !!auth && !!isCurrentSession && !!newIdempotencyKey;
   let disposed = false, expired = false, version = 0;
   let status: ContextConfirmationStatus = configured ? 'idle' : 'unavailable';
   let effect: ContextConfirmationSnapshot['effect'] = 'none';
-  let review: ContextReview | undefined, receipt: DeepReadonly<StoredFirstPlanReceipt> | undefined;
+  let review: ContextReview | undefined, receipt: DeepReadonly<FirstPlanReceipt> | undefined;
   let command: Readonly<{ confirmation: FirstPlanConfirmation; key: string }> | undefined;
   let stickyUnknown = false;
   let failure: ApiError | undefined;
   let refused = false;
+  let refusals = 0; // In a row, while a lost reply is unresolved.
   let pending: Promise<ContextConfirmationResult> | undefined;
 
   function current(): boolean {
@@ -111,16 +114,18 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
     } catch { expired = true; }
     return !expired;
   }
+  const conflict = () => refusals > 1 && failure?.code === 'idempotency_mismatch';
   function snapshot(): ContextConfirmationSnapshot {
     const active = current();
     return Object.freeze({ status: configured && !active ? 'stale' : status, effect,
-      canRetry: active && status === 'unknown' && !pending, canEdit: active && status === 'ready' && !!openEdit && !pending });
+      canRetry: active && status === 'unknown' && !pending && !conflict(), canEdit: active && status === 'ready' && !!openEdit && !pending });
   }
   function result(): ContextConfirmationResult {
     const state = snapshot();
     return Object.freeze({ snapshot: state, ...(state.status === 'ready' && review ? { review } : {}),
       ...(state.status === 'saved' && receipt ? { receipt } : {}),
-      ...(failure && current() ? { error: failure } : {}), ...(refused && current() ? { refused: true as const } : {}) });
+      ...(failure && current() ? { error: failure } : {}), ...(refused && current() ? { refused: true as const } : {}),
+      ...(!pending && conflict() && current() ? { conflict: true as const } : {}) });
   }
   function obsolete(): ContextConfirmationResult {
     return Object.freeze({ snapshot: Object.freeze({ status: 'stale', effect, canRetry: false, canEdit: false }) });
@@ -130,7 +135,7 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
   function dispatch(expectedVersion: number): Promise<ContextConfirmationResult> {
     if (!current() || expectedVersion !== version) return Promise.resolve(obsolete());
     if (pending) return pending;
-    if (status !== 'ready' && status !== 'unknown') return Promise.resolve(result());
+    if (status !== 'ready' && status !== 'unknown' || conflict()) return Promise.resolve(result());
     status = 'pending'; failure = undefined; refused = false;
     const task = Promise.resolve().then(async () => {
       if (!current()) return result();
@@ -145,7 +150,7 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
       }
       effect = 'pending';
       try {
-        const delivered = await createStoredFirstPlan(command.confirmation, command.key);
+        const delivered = await createFirstPlan(command.confirmation, command.key);
         if (!current()) { stickyUnknown = true; effect = 'unknown'; return result(); }
         receipt = freeze(delivered);
         effect = 'confirmed'; status = 'saved'; review = undefined;
@@ -155,8 +160,8 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
         if (!current() || !(error instanceof ApiError) || error.originalEffectUnknown ||
           !gap && (error.effectUnknown || error.status >= 500)) stickyUnknown = true;
         effect = stickyUnknown ? 'unknown' : 'none';
-        // The server replays a finished save for its key, so this refusal means none had finished when it answered.
-        refused = stickyUnknown && error instanceof ApiError && !error.originalEffectUnknown && (!!gap || !error.effectUnknown);
+        refused = stickyUnknown && error instanceof ApiError && provesNothingSaved(error);
+        refusals = stickyUnknown && error instanceof ApiError && refusedRequest(error) ? refusals + 1 : 0;
         status = stickyUnknown ? 'unknown' : gap ? 'unavailable' : 'stale';
       }
       return result();
@@ -206,10 +211,10 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
     return pending;
   }
   /** False while a started save still needs its answer. */
-  const mayLeave = () => status !== 'pending' && effect !== 'pending' && (effect !== 'unknown' || refused);
+  const mayLeave = () => status !== 'pending' && effect !== 'pending' && (effect !== 'unknown' || refused || refusals > 1);
   /** After a confirmed or refused save, explicitly begin again with a new key. Any other state is left alone. */
   function startAnother(): Promise<ContextConfirmationResult> {
-    if (current() && !pending && (effect === 'confirmed' || refused)) { effect = 'none'; status = 'idle'; stickyUnknown = refused = false; }
+    if (current() && !pending && (effect === 'confirmed' || refused)) { effect = 'none'; status = 'idle'; stickyUnknown = refused = false; refusals = 0; }
     return capture();
   }
   return Object.freeze({ snapshot, capture, startAnother, mayLeave, retry: () => status === 'unknown' ? dispatch(version) : Promise.resolve(result()),

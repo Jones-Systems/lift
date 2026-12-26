@@ -33,7 +33,8 @@ export type GroupProfileShare = Readonly<{ revision: number; flags: Readonly<{ a
  sexDescription: string | null; region: EnrollmentPreferences['region']; avatar: 'leaf' | 'sun' | 'mountain' | null }>;
 export type GroupPostView = Readonly<{ id: string; revision: number; kind: 'check_in' | 'win'; state: 'pending' | 'published' | 'hidden' | 'rejected';
  createdAt: string; expiresAt: string; text?: string; template?: 'checking_in' | 'at_my_pace'; memberId?: string; alias?: string }>;
-export type MotionView = Readonly<{ id: string; kind: 'growth' | 'friend' | 'removal'; places: number | null; subjectMemberId: string | null; revision: number; state: string;
+export type MotionView = Readonly<{ id: string; kind: 'growth' | 'friend' | 'removal'; places: number | null; subjectMemberId: string | null;
+ subjectAlias?: string; removalReason?: 'Group membership review'; revision: number; state: string;
  expiresAt: string; electorateSize: number; requiredYes: number; ownBallot: 'yes' | 'no' | 'abstain' | null; ballotRevision: number }>;
 export type FriendReservationView = Readonly<{ id: string; motionId: string; state: 'available' | 'cancelled' | 'consumed';
  expiresAt: string; invitationId: string | null }>;
@@ -43,6 +44,8 @@ export type SafetyCaseView = Readonly<{ id: string; revision: number; state: str
 export type TextModerationPort = Readonly<{ policyVersion: 'community-v1'; checkText: (input: Readonly<{ purpose: 'alias' | 'profile' | 'post' | 'safety'; text: string; policyVersion: 'community-v1' }>) => 'allowed' | 'rejected' | 'pending' | 'unavailable' }>;
 export type ModerationAuthority = Readonly<{ withReviewWrite: <T>(effect: () => T) => T; assertReview: (input: Readonly<{ groupId: string; purpose: 'post' | 'removal'; resourceId: string }>) => void; assertAppealReview?: (input: Readonly<{ noticeId: string; appealId: string; initialReviewBinding: string; reviewBinding: string }>) => void }>;
 export type ExtensionDependencies = Readonly<{ db: Database.Database; now: () => Date; lifecycle?: LifecycleBindings;
+ aroundRead?: <T>(read: () => T) => T;
+ removalAccountCreatedAt?: (accountId: string) => string | undefined;
  subjectEligibility?: (accountId: string) => AdultEligibility; accountCreatedAt?: (accountId: string) => string | undefined; assertReservedJoin?: (input: Readonly<{ actor: AccountContext; groupId: string; invitationId: string }>) => void; batch?: BatchAuthority;
  textModeration?: TextModerationPort; moderation?: ModerationAuthority; support?: Readonly<{ qualified: true }>;
  retention?: Readonly<{ qualified: true }>; assertRateLimit?: (actor: AccountContext, action: 'post' | 'reaction' | 'report' | 'motion') => void }>;

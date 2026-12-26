@@ -1,3 +1,4 @@
+import { isReplyWord, newerThanApp, replyFields, sentField } from './replyFields';
 import { ApiError } from './transport';
 import type {
   Schedule, ScheduleChange, ScheduleChangeInput, ScheduleChangeReceipt, ScheduleConflictChoice, ScheduleDay, ScheduleTemplateEntry,
@@ -12,28 +13,37 @@ export function isScheduleConflict(error: unknown): error is ApiError {
   return error instanceof ApiError && error.status === 409 && error.code === SCHEDULE_CONFLICT_CODE;
 }
 
-const invalid = (): never => {
-  throw new ApiError(502, 'invalid_response', 'The server result could not be confirmed. Refresh before changing this action.');
+const invalid = (unknownWord?: unknown): never => {
+  const error = new ApiError(502, 'invalid_response', 'The server result could not be confirmed. Refresh before changing this action.');
+  throw isReplyWord(unknownWord) ? newerThanApp(error) : error;
 };
-const record = (value: unknown, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> => {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) return invalid();
-  const row = value as Record<string, unknown>;
-  for (const key of Object.keys(row)) if (!keys.includes(key) && !optional.includes(key)) return invalid();
-  for (const key of keys) if (!Object.hasOwn(row, key)) return invalid();
-  return row;
+/** Every field of a schedule this app knows. One in the wrong place refuses the reply. */
+const NAMES = ['revision', 'derived', 'zone', 'today', 'template', 'changes', 'days', 'change', 'removed', 'weekday', 'planId', 'time', 'kind', 'at',
+  'id', 'createdAt', 'fromDate', 'toDate', 'onConflict', 'date', 'planName', 'status', 'movedFrom', 'changeId',
+  'sessionId', 'added', 'until', 'effectiveFrom'];
+const record = (value: unknown, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> =>
+  replyFields(value, keys, { optional, others: NAMES }) ?? invalid();
+/** A reply that confirms a change is refused when it holds anything this app has never heard of. */
+const receipt = (value: unknown): unknown => {
+  if (value && typeof value === 'object') for (const name of Object.keys(value)) {
+    if (!Array.isArray(value) && !NAMES.includes(name)) return invalid();
+    receipt(sentField(value, name));
+  }
+  return value;
 };
 const text = (value: unknown, pattern?: RegExp): string =>
   typeof value === 'string' && value.length > 0 && value.length <= 200 && (!pattern || pattern.test(value)) ? value : invalid();
 const date = (value: unknown) => text(value, /^\d{4}-\d{2}-\d{2}$/);
 const count = (value: unknown, min: number, max: number): number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? value : invalid();
-const list = <T>(value: unknown, item: (entry: unknown) => T, max = 500): T[] =>
+const list = <T>(value: unknown, item: (entry: unknown) => T, max: number): T[] =>
   Array.isArray(value) && value.length <= max ? value.map(item) : invalid();
 
 function time(value: unknown): ScheduleTime {
   const row = record(value, ['kind'], ['at']);
   if (row.kind === 'exact') return { kind: 'exact', at: text(record(value, ['kind', 'at']).at, /^(?:[01]\d|2[0-3]):[0-5]\d$/) };
-  if (Object.hasOwn(row, 'at') || !['any', 'morning', 'afternoon', 'evening'].includes(row.kind as string)) return invalid();
+  if (Object.hasOwn(row, 'at')) return invalid();
+  if (!['any', 'morning', 'afternoon', 'evening'].includes(row.kind as string)) return invalid(row.kind);
   return { kind: row.kind as 'any' | 'morning' | 'afternoon' | 'evening' };
 }
 function entry(value: unknown): ScheduleTemplateEntry {
@@ -48,11 +58,11 @@ function optional<T extends object>(row: Record<string, unknown>, checks: { [K i
   return found;
 }
 const choice = (value: unknown): ScheduleConflictChoice =>
-  SCHEDULE_CONFLICT_CHOICES.includes(value as ScheduleConflictChoice) ? value as ScheduleConflictChoice : invalid();
+  SCHEDULE_CONFLICT_CHOICES.includes(value as ScheduleConflictChoice) ? value as ScheduleConflictChoice : invalid(value);
 
 export function decodeScheduleChange(value: unknown): ScheduleChange {
   const stored = ['id', 'createdAt', 'kind'];
-  const kind = value && typeof value === 'object' ? (value as { kind?: unknown }).kind : undefined;
+  const kind = sentField(value, 'kind');
   const read = (keys: readonly string[], others: readonly string[] = []) => {
     const row = record(value, [...stored, ...keys], others);
     return { row, base: { id: text(row.id), createdAt: text(row.createdAt) } };
@@ -83,12 +93,12 @@ export function decodeScheduleChange(value: unknown): ScheduleChange {
       const { row, base } = read(['changeId', 'fromDate']);
       return { ...base, kind, changeId: text(row.changeId), fromDate: date(row.fromDate) };
     }
-    default: return invalid();
+    default: return invalid(kind);
   }
 }
 function day(value: unknown): ScheduleDay {
   const row = record(value, ['date', 'planId', 'planName', 'status'], ['movedFrom', 'time', 'changeId', 'sessionId', 'added']);
-  if (!['planned', 'done', 'skipped'].includes(row.status as string)) return invalid();
+  if (!['planned', 'done', 'skipped'].includes(row.status as string)) return invalid(row.status);
   return { date: date(row.date), planId: text(row.planId), planName: text(row.planName), status: row.status as ScheduleDay['status'],
     ...optional<{ movedFrom: string; time: ScheduleTime; changeId: string; sessionId: string; added: true }>(row, { movedFrom: date, time,
       changeId: text, sessionId: text, added: value => value === true || invalid() }) };
@@ -98,19 +108,19 @@ export function decodeSchedule(value: unknown): Schedule {
   if (typeof row.derived !== 'boolean') return invalid();
   return { revision: count(row.revision, 0, Number.MAX_SAFE_INTEGER), derived: row.derived, zone: text(row.zone), today: date(row.today),
     template: list(row.template, entry, 7), ...optional<{ effectiveFrom: string }>(row, { effectiveFrom: date }),
-    changes: list(row.changes, decodeScheduleChange, 200), days: list(row.days, day) };
+    changes: list(row.changes, decodeScheduleChange, 200), days: list(row.days, day, 200) };
 }
 export function decodeScheduleTemplateReceipt(value: unknown): ScheduleTemplateReceipt {
-  const row = record(value, ['revision', 'zone', 'template'], ['effectiveFrom']);
+  const row = record(receipt(value), ['revision', 'zone', 'template'], ['effectiveFrom']);
   return { revision: count(row.revision, 1, Number.MAX_SAFE_INTEGER), zone: text(row.zone), template: list(row.template, entry, 7),
     ...optional<{ effectiveFrom: string }>(row, { effectiveFrom: date }) };
 }
 export function decodeScheduleChangeReceipt(value: unknown): ScheduleChangeReceipt {
-  const row = record(value, ['revision', 'change']);
+  const row = record(receipt(value), ['revision', 'change']);
   return { revision: count(row.revision, 1, Number.MAX_SAFE_INTEGER), change: decodeScheduleChange(row.change) };
 }
 export function decodeScheduleUndoReceipt(value: unknown): ScheduleUndoReceipt {
-  const row = record(value, ['revision', 'removed']);
+  const row = record(receipt(value), ['revision', 'removed']);
   return { revision: count(row.revision, 1, Number.MAX_SAFE_INTEGER), removed: decodeScheduleChange(row.removed) };
 }
 /** Query string for an inclusive civil-date window of at most 62 days. */
@@ -133,15 +143,34 @@ export type ScheduleStore = Readonly<{
 /** Asks for the full answer; without it the server leaves out what apps installed earlier could not read. */
 const FULL = 'include=sessions';
 
+/** The installed-app receipt can look valid after losing a move's time, session id or a shift's end date. */
+function confirmsChange(sent: ScheduleChangeInput, saved: ScheduleChange): boolean {
+  if (sent.kind !== saved.kind) return false;
+  if ('fromDate' in sent && (!('fromDate' in saved) || sent.fromDate !== saved.fromDate)) return false;
+  if ('sessionId' in sent && sent.sessionId && (!('sessionId' in saved) || sent.sessionId !== saved.sessionId)) return false;
+  const wanted = 'time' in sent ? sent.time : undefined, got = 'time' in saved ? saved.time : undefined;
+  if (wanted?.kind !== got?.kind || (wanted?.kind === 'exact' && (got?.kind !== 'exact' || wanted.at !== got.at))) return false;
+  switch (sent.kind) {
+    // A date-only request can gain a session id. A move to an empty day loses its conflict choice.
+    case 'move': return saved.kind === 'move' && sent.toDate === saved.toDate && (!saved.onConflict || sent.onConflict === saved.onConflict);
+    case 'shift': return saved.kind === 'shift' && sent.days === saved.days && sent.until === saved.until;
+    case 'add': return saved.kind === 'add' && sent.planId === saved.planId && sent.toDate === saved.toDate;
+    case 'putBack': return saved.kind === 'putBack' && sent.changeId === saved.changeId;
+    case 'time': case 'skip': return true;
+  }
+}
+
 export function createScheduleStore(request: (path: string, method?: string, body?: unknown, key?: string) => Promise<unknown>,
   isCurrent: () => boolean): ScheduleStore {
   const call = async (path: string, method = 'GET', body?: unknown, key?: string): Promise<unknown> => {
     const changed = (effect: boolean) => new ApiError(409, 'session_changed',
       'The account session changed. Check the original account before repeating a change.', false, effect);
     if (!isCurrent()) throw changed(false);
-    const result = await request(path, method, body, key);
-    if (!isCurrent()) throw changed(method !== 'GET');
-    return result;
+    try {
+      return await request(path, method, body, key);
+    } finally {
+      if (!isCurrent()) throw changed(method !== 'GET');
+    }
   };
   /** A success that cannot be read may still have been stored, so it stays unconfirmed and can be repeated with its key. */
   const confirm = <T>(decode: (value: unknown) => T, result: unknown): T => {
@@ -151,12 +180,24 @@ export function createScheduleStore(request: (path: string, method?: string, bod
     }
   };
   return Object.freeze<ScheduleStore>({
-    read: async (from, to, zone) => decodeSchedule(await call(`/v1/schedule?${scheduleQuery(from, to, zone)}&${FULL}`)),
-    change: async (current, change, key) => confirm(decodeScheduleChangeReceipt, await call(`/v1/schedule/changes?${FULL}`, 'POST',
-      { ...change, expectedRevision: current.revision, zone: current.zone }, key)),
-    undo: async (current, changeId, key) => confirm(decodeScheduleUndoReceipt, await call(
-      `/v1/schedule/changes/${encodeURIComponent(changeId)}?expectedRevision=${current.revision}&${FULL}`, 'DELETE', undefined, key)),
-    saveWeekly: async (current, template, effectiveFrom, key) => confirm(decodeScheduleTemplateReceipt, await call(`/v1/schedule/template?${FULL}`, 'PUT',
-      { expectedRevision: current.revision, zone: current.zone, template, effectiveFrom }, key)),
+    read: async (from, to, zone) => {
+      const view = decodeSchedule(await call(`/v1/schedule?${scheduleQuery(from, to, zone)}&${FULL}`));
+      // A date alone cannot identify one of several sessions on the same day.
+      if (view.days.some(day => !day.sessionId)) return invalid();
+      return view;
+    },
+    change: async (current, change, key) => confirm(value => {
+      const result = decodeScheduleChangeReceipt(value);
+      return confirmsChange(change, result.change) ? result : invalid();
+    }, await call(`/v1/schedule/changes?${FULL}`, 'POST', { ...change, expectedRevision: current.revision, zone: current.zone }, key)),
+    undo: async (current, changeId, key) => confirm(value => {
+      const result = decodeScheduleUndoReceipt(value);
+      return result.removed.id === changeId ? result : invalid();
+    }, await call(`/v1/schedule/changes/${encodeURIComponent(changeId)}?expectedRevision=${current.revision}&${FULL}`, 'DELETE', undefined, key)),
+    saveWeekly: async (current, template, effectiveFrom, key) => confirm(value => {
+      const result = decodeScheduleTemplateReceipt(value);
+      // A started workout can push the actual start later than requested.
+      return result.effectiveFrom && result.effectiveFrom >= effectiveFrom ? result : invalid();
+    }, await call(`/v1/schedule/template?${FULL}`, 'PUT', { expectedRevision: current.revision, zone: current.zone, template, effectiveFrom }, key)),
   });
 }

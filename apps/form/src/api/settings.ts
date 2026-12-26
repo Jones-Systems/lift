@@ -1,4 +1,9 @@
-export type SignInMethod = 'emailPassword' | 'google' | 'apple' | 'phone';
+export type SignInMethod = 'emailPassword' | 'google' | 'apple' | 'facebook' | 'phone';
+
+export function signInMethodLabel(method: SignInMethod, phoneSuffix?: string | null) {
+  if (method === 'phone') return phoneSuffix ? `Phone · ending ${phoneSuffix}` : 'Phone';
+  return { emailPassword: 'Email and password', google: 'Google', apple: 'Apple', facebook: 'Facebook' }[method] ?? 'Other sign-in method';
+}
 
 type SessionAction<Scope extends string> = {
   supported: true;
@@ -24,12 +29,14 @@ export type AccountSettings = {
     revokeSession: SessionAction<'selectedOwnFormSession'>;
     revokeOtherSessions: SessionAction<'otherFormSessions'>;
     revokeAllSessions: SessionAction<'allFormSessions'>;
-    accountDeletion: {
-      supported: false;
-      status: 'unavailable';
-      reason: 'retentionCleanupNotImplemented';
-    };
+    accountDeletion:
+      | { supported: false; status: 'unavailable'; reason: 'retentionCleanupNotImplemented' | 'passwordRequired' | 'communityHeld' }
+      | { supported: true; status: 'available'; method: 'POST'; path: '/v1/me/deletion-requests';
+        confirmPath: '/v1/me/deletion-requests/{requestId}/confirm'; statusPath: '/v1/account-deletion/status';
+        reauthentication: 'password'; billingCancellation: 'notIncluded' };
   };
+  /** `export` is true only on a server that lets people export their account. */
+  stagedAccountLifecycle?: { export?: boolean };
   policies: {
     sessions: {
       providerLogout: 'notClaimed';
@@ -48,7 +55,7 @@ export type AccountSettings = {
       status: 'pendingIntegration';
       contractOwner: 'rootBodyContract';
       bodyRetention: 'unavailable';
-      accountDataDeletion: 'unavailable';
+      accountDataDeletion: 'available' | 'unavailable';
     };
   };
 };
