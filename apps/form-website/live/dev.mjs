@@ -36,6 +36,8 @@ try {
       FORM_WEB_ROOT: output,
       FORM_DATABASE_PATH: join(scratch, 'form.sqlite'),
       FORM_REGISTRATION: JSON.stringify({ mode: 'allowlist', emails: [email] }),
+      FORM_PROMOS: JSON.stringify([{ code: 'FORM30', entitlement: 'form_plus', days: 30, maxRedemptions: 1,
+        expiresAt: new Date(Date.now() + 86400000).toISOString() }]),
       BETTER_AUTH_SECRET: randomBytes(48).toString('hex'),
       FORM_STARTER_FIRST_PLAN: 'true',
     },
@@ -63,7 +65,7 @@ try {
     if (!response.ok) throw new Error('Synthetic signup failed (' + response.status + ')');
     if (!(await fetch(base + '/', { redirect: 'error' })).ok)
       throw new Error('The API did not serve the live site.');
-    console.log(`Open ${base}/login/\nSynthetic email: ${email}\nTemporary password: ${password}`);
+    console.log(`Open ${base}/login/\nSynthetic email: ${email}\nTemporary password: ${password}\nRedeem FORM30 to open the workspace.`);
   }
   const [code] = await closed;
   if (code) process.exitCode = code;

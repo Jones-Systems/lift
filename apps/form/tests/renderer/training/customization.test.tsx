@@ -128,7 +128,7 @@ function accountTransport(backend: ReturnType<typeof server>, mode: AppMode, pla
   });
 }
 
-async function openStarterCalendar({ derived = true, archiveB = false, single = false, hold = false, list = false, unavailable = false } = {}) {
+async function openStarterCalendar({ derived = true, archiveB = false, single = false, hold = false, list = false, summary = false, unavailable = false } = {}) {
   const week = ['A', 'B', 'C'].map((letter, index) => ({ ...plan, id: letter, name: `Full body ${letter}`,
     archived: archiveB && letter === 'B', items: [{ ...plan.items[0]!, id: `starter-w${index + 1}of3-row` }] }));
   const a = week[0]!;
@@ -138,6 +138,7 @@ async function openStarterCalendar({ derived = true, archiveB = false, single = 
   const release = hold ? backend.hold('GET /v1/history') : () => {};
   const config = defaultUiConfig('basic');
   config.navigation.items = [item('home'), item('calendar')];
+  if (summary) config.home.blocks.push({ id: 'summary', type: 'plan_summary', hidden: false, settings: { showMovements: true } });
   if (list) config.home.blocks = [{ id: 'list', type: 'workout', hidden: false, settings: { viewMode: 'list', listDays: 14 } }];
   const api = accountTransport(backend, 'basic', single ? [a] : week);
   const resources = new FormResources(api), bind = resources.boundTo.bind(resources);
@@ -194,6 +195,13 @@ test.each([{ derived: false }, { single: true }])('Calendar shows a saved schedu
 test('a Home list uses the same starter rotation as Calendar', async () => {
   await openStarterCalendar({ list: true });
   expect(calendarNames()).toEqual(['Full body A', 'Full body A', 'Full body B', 'Full body C', 'Full body A', 'Full body B']);
+});
+
+test('a customized Home waits for the same order before showing the plan summary', async () => {
+  const release = await openStarterCalendar({ summary: true, hold: true });
+  expect(calendarNames()).toEqual([]);
+  release(); await settle();
+  expect(calendarNames()).toEqual(['Full body B', 'Full body B']);
 });
 
 test('an older server without schedules still shows the retry action and no invented dates', async () => {

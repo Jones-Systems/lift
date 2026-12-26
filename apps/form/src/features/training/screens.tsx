@@ -18,13 +18,14 @@ import { useSessionAssessments } from '../movement/useSessionAssessments';
 import { useAnnounce } from '../shared/announce';
 import { L, t } from '../shared/tokens';
 import {
-  AccountRow, Art, ChoiceRow, Choices, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Spinner, StatusLine,
+  AccountRow, Art, ChoiceRow, Choices, Gutter, MetaLine, Nav, Notice, OutlineAction, Panel, PlainAction, PrimaryAction, Screen, Section, Spinner, StatusLine,
   Subtitle, Title, Txt, Wordmark, useUiCustomization,
 } from '../shared/ui';
 import { PC, trendsErrorCopy } from '../progress/copy';
 import { TC, trainingErrorCopy } from './copy';
 import type { Waiting } from './leaving';
 import type { ShortSession } from './shortSession';
+import { useFirstWorkoutScan, type ScanCandidate, type ScanOffer } from './firstWorkoutScan';
 import {
   loadLabel, orderedOccurrences, plural, repsRange, sessionDate, sessionMinutes, sessionTotals,
   setsOf, startedTime, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
@@ -125,8 +126,20 @@ function ordered(blocks: UiBlock[], render: (block: UiBlock) => ReactNode) {
 
 type Entry = { label: string; onPress: () => void; testID: string; shortcut?: string };
 
+function FirstWorkoutScan({ start, dismiss }: ScanOffer) {
+  return <Section tight>
+    <Panel testID="a-first-workout-scan">
+      <Txt role="sectionTitle" accessibilityRole="header">Before your first workout</Txt>
+      <Txt>Take a Body Scan to estimate your arm span and leg length. It takes about a minute, and your photos are never saved.</Txt>
+      <OutlineAction testID="a-start-body-scan" label="Start Body Scan" onPress={start} wrapLabel />
+      <PlainAction captureId="a-skip-body-scan" label="Not now" chevron={null} placement="centered" onPress={dismiss} />
+    </Panel>
+  </Section>;
+}
+
 export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
-  entries, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
+  entries, scan, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
+  scan?: ScanCandidate;
   newerPlans?: number;
   resources?: FormResources; reportData?: ReportData; onOpenSession?(id: string): void; onOpenHistory?(): void;
   rotation?: readonly Plan[] | null;
@@ -143,6 +156,7 @@ export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, 
   exercises: Record<string, Exercise>; short: ShortSession | null; onShorten: (() => void) | null; onRestore: (() => void) | null;
 }) {
   useClock();
+  const { offer: scanOffer, onTouchStart } = useFirstWorkoutScan(scan);
   const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const thisWeek = weeksOf(trends)?.at(-1);
   const { config, theme } = useUiCustomization();
@@ -195,7 +209,7 @@ export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, 
                 {block === firstCard
                   ? <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
                   : <PrimaryAction label="Start" captureId="a-today-secondary" onPress={onStart} />}
-                {short ? <ShortMovements short={short} exercises={exercises} onRestore={onRestore} captureId="a-today-restore" />
+                {rotation === null ? null : short ? <ShortMovements short={short} exercises={exercises} onRestore={onRestore} captureId="a-today-restore" />
                   : onShorten ? <PlainAction label={TC.shortOffer} captureId="a-today-short" chevron={null} placement="centered" onPress={onShorten} /> : null}
               </>
             ) : plansUnread ? <UnreadPlans {...plansUnread} /> : (
@@ -222,7 +236,7 @@ export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, 
         ) : null;
       case 'shortcuts': return shortcuts(block.settings.items);
       case 'plan_summary': return <Section>
-        {activePlan ? <>
+        {rotation === null ? <LoadingSkeleton /> : activePlan ? <>
           <Txt role="sectionTitle">{activePlan.name}</Txt>
           {block.settings.showMovements ? activePlan.items.map(item => <Txt key={item.id}>{exercises[item.exerciseId]?.name ?? 'Movement'}</Txt>) : null}
         </> : null}
@@ -237,7 +251,7 @@ export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, 
     }
   }
   return (
-    <Screen testID="screen-today" footer={resumeBar} nav={(
+    <Screen testID="screen-today" onTouchStart={onTouchStart} footer={resumeBar} nav={(
       <Nav leading={<Wordmark />} trailing={(
         <View style={s.navTrail}>
           <Txt role="meta" tone="secondary" style={s.navDate}>{today}</Txt>
@@ -252,7 +266,9 @@ export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, 
         {waiting ? <MetaLine items={waitingLines(waiting)} /> : null}
         <WaitingNotices waiting={waiting} others={othersWaiting} onCheck={onCheck} />
       </Section> : null}
-      {ordered(blocks, render)}
+      {!firstCard && scanOffer ? <FirstWorkoutScan {...scanOffer} /> : null}
+      {ordered(blocks, block => block === firstCard && scanOffer
+        ? <><FirstWorkoutScan {...scanOffer} />{render(block)}</> : render(block))}
       {config && !firstCard && !active && onWorkout && !config.navigation.items.some(x => x.destination === 'workouts')
         ? <Section><PlainAction label="Open workout" onPress={onWorkout} /></Section> : null}
     </Screen>

@@ -27,9 +27,9 @@ const derived = { attribution: 'account_id FK on every row', limits: 'Derived nu
   residual: 'The staged account export has no projection for these rows and reports them unavailable.' } as const;
 const community = { cohort: 'runtime16', owner: 'Community B2/B4/B5',
   limits: 'Shared groups, multiple subjects and retained audit data cannot be treated as one account partition.',
-  disposition: 'unresolved', mechanism: 'Module suppression/redaction and optional module purge exist; default adapters hold retention/order qualification and composed purge remains pending. In-app account deletion neither closes nor changes an account that has any of these rows.',
-  residual: 'Community owner must qualify retention, cross-module ordering and audit redaction; no whole-account purge completion.',
-  evidence: 'community/lifecycle.ts; community/extension-lifecycle.ts; community/board/lifecycle.ts; community/composed-lifecycle.ts' } as const;
+  disposition: 'unresolved', mechanism: 'Default deletion holds accounts with Community data. The opt-in adapter removes extension rows before memberships and redacts board data under the account deletion writer.',
+  residual: 'Shared groups, other authors and board audit identities survive. Live rollout remains held.',
+  evidence: 'community/account-deletion.ts; community/extension-service.ts; community/board/service.ts; community/composed-lifecycle.ts' } as const;
 const activity = { cohort: 'runtime16', owner: 'Activity', attribution: 'account_id, including composite parent/history FKs',
   limits: 'Personal source rows only; global catalog and shared command receipts are outside this adapter.',
   disposition: 'account-purge', mechanism: 'createActivityLifecycleAdapter.purge deletes activityPurgeOrder by account_id after canonical readiness/suppression and verifies absence.',
@@ -146,12 +146,12 @@ export const lifecycleTableCoverage: readonly LifecycleTableCoverage[] = Object.
     'activity_plan_revisions', 'activity_schedules', 'activity_schedule_revisions', 'activity_days', 'activity_day_revisions',
     'activity_entries', 'activity_entry_revisions'], activity),
   ...rows(['community_groups'], { ...community, attribution: 'owner_account_id identifies owner; group is shared with members',
-    mechanism: 'B2 suppression closes owned groups; qualified B2 purge orders owned-group children before groups. B4 FKs require cross-module ordering.' }),
+    mechanism: 'Suppression clears the departing owner and closes only owner-managed groups. Acceptance already changed the owner. Other memberships and post deadlines survive.' }),
   ...rows(['community_members', 'community_share_settings', 'community_command_receipts'], { ...community,
     attribution: 'account_id plus group membership/generation; shared group effects have additional owners' }),
   ...rows(['community_invitations'], { ...community, attribution: 'issuer_account_id and optional redeemed_account_id; both subjects matter' }),
   ...rows(['community_group_policy'], { ...community, attribution: 'group_id FK -> shared community_groups, not an account-owned row',
-    mechanism: 'Group FK cascades policy on group deletion; B4/B2 composition and retention remain unqualified.' }),
+    mechanism: 'Matched policy stays with the open group after its nominal owner leaves.' }),
   ...rows(['community_match_enrollments', 'community_match_assignments', 'community_profile_shares', 'community_motion_electorate',
     'community_ballots', 'community_reactions', 'community_safety_references', 'community_reports', 'community_safety_notices',
     'community_appeals', 'community_post_cursors', 'community_extension_receipts'], { ...community,

@@ -110,6 +110,7 @@ export type ServerConfig = {
   trustedProxy?: TrustedProxyConfiguration;
   socialProviders?: SocialProviders;
   webRoot?: WebRootConfiguration;
+  requireFormPlus?: boolean;
   credentialMail?: CredentialMailPort;
   promos?: s.PromoDefinition[];
   grok?: GrokConfig;
@@ -119,7 +120,7 @@ export type ServerConfig = {
   appleSandboxCheckout?: boolean;
   testCommerce?: TestCommerceConfiguration;
 };
-type Env = { Variables: { accountId: string; authUserId: string; accountContext: AccountContext; activityContext: AccountContext } };
+type Env = { Variables: { accountId: string; authUserId: string; accountContext: AccountContext; activityContext: AccountContext; deletionHistoryOnly?: boolean } };
 type ApiContext = Context<Env>;
 export function createSubjectEligibilityProvider(db: Sqlite, actor: AccountContext): (accountId: string) => AdultEligibility {
   return accountId => subjectEligibility(db, actor, accountId);
@@ -138,6 +139,7 @@ function isPublicLifecyclePath(path:string):boolean {
 function isTrainingFeedbackPath(path: string): boolean {
   return path === '/v1/training-feedback' || path.startsWith('/v1/training-feedback/');
 }
+const workspacePath = /^\/v1\/(?:plans|workouts|workout-sessions|history|stats|training-stats|trends|schedule|exercises|coach|coaching|transcriptions|adaptive|me\/(?:custom-exercises|ui-customization))(?:\/|$)/;
 function isBugReportPath(path: string): boolean {
   return path === '/v1/bug-reports' || path.startsWith('/v1/bug-reports/');
 }
@@ -249,7 +251,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       : createRetainedNutritionController({ lifecycle: bindings,
       ...(config.sourceNutritionConversations ? { projectionBytes: config.sourceNutritionConversations.projectionBytes } : {}) });
     runtime?.stage('server:factories');
-    const factoryInput = {db, lifecycle:bindings, purgeReadiness:writer.purgeReadiness, subjectEligibilityFor:(actor:AccountContext)=>createSubjectEligibilityProvider(db,actor)};
+    const communityDeletion = config.accountDeletion?.community === true;
+    const factoryInput = {db, lifecycle:bindings, purgeReadiness:writer.purgeReadiness, subjectEligibilityFor:(actor:AccountContext)=>createSubjectEligibilityProvider(db,actor),
+      ...(communityDeletion ? { communityDeletion: writer } : {})};
     const runtimeFactories=runtime?createRuntimeRequestFactories({...factoryInput,owner:runtime}):undefined;
     const requestFactories = runtimeFactories ?? (config.sourceRequestFactories ? createSourceRequestFactories({ ...factoryInput,
       configuration: config.sourceRequestFactories, subjectEligibilityFor: actor => createSubjectEligibilityProvider(db, actor) }) : undefined);
@@ -285,8 +289,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,
       retentionAllowedWithinWrite: config.sourceTraining.retentionAllowedWithinWrite } : undefined;
-    const activeEntitlements = (actor: AccountContext): string[] => [...new Set([...domain.entitlements(actor.accountId).active,
-      ...(commerce ? commerce.entitlements(actor) : purchases.entitlements(actor.accountId)).active])];
+    const requireFormPlus = !!config.webRoot || config.requireFormPlus === true;
+    const entitlements = (actor: AccountContext) => {
+      const promo = domain.entitlements(actor.accountId);
+      const paid = commerce ? commerce.entitlements(actor) : purchases.entitlements(actor.accountId);
+      return { grants: [...promo.grants, ...paid.grants], active: [...new Set([...promo.active, ...paid.active])] };
+    };
+    const activeEntitlements = (actor: AccountContext) => entitlements(actor).active;
     const usageLimits = usageSettings ? bindUsageLimits(db, usageSettings, activeEntitlements) : undefined;
     const lifecycleAccountModules = config.lifecycle && (config.sourceAccountModules ||
       [...usageOwnedTables, ...bugIntakeOwnedTables].some(tableInstalled)) ? createSourceAccountModules(db, bindings, training, usageLimits) : undefined;
@@ -294,7 +303,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const accountModules = config.sourceAccountModules ? lifecycleAccountModules : undefined;
     const trainingAdapters = config.lifecycle && [...progressComparisonOwnedTables, ...feedbackOwnedTables].some(tableInstalled)
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
-    const factoryAdapters = (lifecycleFactories?.adapters ?? []).map(adapter => config.accountDeletion && adapter.category === 'community' ? createCommunityHoldAdapter(db) : adapter);
+    if (communityDeletion && !lifecycleFactories) throw new DomainError(503, 'community_restore_schema_unavailable');
+    const factoryAdapters = (lifecycleFactories?.adapters ?? []).map(adapter =>
+      config.accountDeletion && !communityDeletion && adapter.category === 'community' ? createCommunityHoldAdapter(db) : adapter);
     const adapters = [...suppliedAdapters, ...factoryAdapters, ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
       ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...moduleAdapters,
       ...(coachAdapter ? [coachAdapter] : []), ...(commerce ? [commerce.lifecycleAdapter] : [])];
@@ -441,6 +452,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       }).immediate());
       c.set('accountContext', Object.freeze({ accountId: c.get('accountId'), authUserId: session.user.id, sessionId: session.session.id, epoch: assertAccountActive(db, c.get('accountId')) }));
       assertActive(db, c.get('accountContext'));
+      if (requireFormPlus && workspacePath.test(c.req.path) && !activeEntitlements(c.get('accountContext')).includes('form_plus')) {
+        // Before confirming deletion, the native app pages through workout IDs and statuses to clear pending sets on the device.
+        const deletionListing = deletionOpen && c.req.method === 'GET' && c.req.path === '/v1/history' && c.req.query('limit') === '50' &&
+          db.prepare("SELECT 1 FROM account_deletion_requests WHERE account_id=? AND phase='awaiting_reauthentication'").get(c.get('accountId'));
+        if (!deletionListing) return c.json({ error: 'subscription_required', entitlement: 'form_plus' }, 402);
+        c.set('deletionHistoryOnly', true);
+      }
       await next();
     });
     app.route('/v1/coaching/standard', createStandardCoachingRoutes<Env>({
@@ -490,7 +508,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     }});
     boardRoutes.all('*',c=>c.json({error:{code:'not_found'}},404)); boardApp.route('/v1/community/board',boardRoutes);
     const parentApp=new Hono<ChildEnv>(); parentApp.use('*', errorLog.observe);
-    parentApp.route('/v1/community',createCommunityRoutes({context:childContext,serviceFor:actor=>{
+    const ownershipTransfers = communityDeletion && deletionOpen;
+    parentApp.route('/v1/community',createCommunityRoutes({context:childContext,ownershipTransfers,serviceFor:actor=>{
       if(!requestFactories) throw new DomainError(503,'community_unavailable'); return requestFactories.serviceFor(actor);
     }}));
     const extensionApp=new Hono<ChildEnv>(); extensionApp.use('*', errorLog.observe);
@@ -498,7 +517,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       if(!requestFactories) throw new DomainError(503,'community_extension_unavailable'); return requestFactories.extensionFor(actor);
     }}));
     app.all('/v1/community/*',c=>{
-      const path=c.req.path.slice('/v1/community'.length), namespace=communityNamespace(path,c.req.method);
+      const path=c.req.path.slice('/v1/community'.length), namespace=communityNamespace(path,c.req.method,ownershipTransfers);
       if(!namespace) return c.json({error:{code:'not_found'}},404);
       if((runtime || config.sourceRequestFactories?.communityModules==='b2-b4-b5') &&
         !config.sourceRequestFactories?.communityExtension?.textModeration && requiresTextPort(path,c.req.method)) throw new DomainError(503,'community_text_moderation_unavailable');
@@ -724,7 +743,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.get('/v1/history', c => {
       const limit = z.coerce.number().int().min(1).max(50).parse(c.req.query('limit') ?? '20');
       const before = c.req.query('before'); if (before) z.string().min(1).max(256).parse(before);
-      return c.json(domain.history(account(c), limit, before));
+      const page = domain.history(account(c), limit, before);
+      if (c.get('deletionHistoryOnly'))
+        return c.json({ items: page.items.map(({ id, status }) => ({ id, status })), nextBefore: page.nextBefore });
+      return c.json(page);
     });
     app.get('/v1/stats', c => c.json(domain.stats(account(c))));
     app.route('/v1/stats', createTrainingStatsRoutes<Env>({ db, context: c => { const actor = c.get('accountContext'); assertActive(db, actor); return actor; } }));
@@ -732,10 +754,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.patch('/v1/exercises/:exerciseId/cue-preferences', async c => { const input = await body(c, s.cuePatch);
       return c.json(withActiveWrite(db, c.get('accountContext'), () => domain.patchCues(account(c), id(c, 'exerciseId'), input))); });
     app.get('/v1/entitlements', c => {
-      const promo = domain.entitlements(account(c));
-      const paid = commerce ? commerce.entitlements(c.get('accountContext')) : purchases.entitlements(account(c));
-      return c.json({ accountId: account(c), appAccountToken: account(c), grants: [...promo.grants, ...paid.grants],
-        active: [...new Set([...promo.active, ...paid.active])], purchases: capabilities() });
+      return c.json({ accountId: account(c), appAccountToken: account(c), ...entitlements(c.get('accountContext')), purchases: capabilities() });
     });
     app.post('/v1/promo-redemptions', async c => {
       const input = await body(c, s.promoRedemption);

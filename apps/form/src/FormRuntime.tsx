@@ -40,7 +40,7 @@ import {
 } from './features';
 
 type RuntimeProps = Omit<FormAccountAppProps,
-  'commandOwnerForSession' | 'lifecycleSession' | 'speech' | 'scopedSpeech' | 'appMode' | 'resources' | 'renderBody' | 'renderActivity' | 'renderCommunity' | 'renderFeatureRequests' | 'onSessionAction'> & {
+  'commandOwnerForSession' | 'lifecycleSession' | 'speech' | 'scopedSpeech' | 'appMode' | 'resources' | 'renderBody' | 'offerBodyScan' | 'renderActivity' | 'renderCommunity' | 'renderFeatureRequests' | 'onSessionAction'> & {
   resources?: FormAccountAppProps['resources'];
   /** Every build passes a home: the shell draws nothing there without one. */
   renderHome: NonNullable<FormAccountAppProps['renderHome']>;
@@ -245,10 +245,11 @@ export function FormRuntime({ resources = formResources, guidedPhotos, standardN
     renderSettings={(ctx) => renderSettings({ ...ctx, bodyPrivacy: bodyPrivacySummary(undefined, { bodyScan: guidedPhotos === true }),
       presentation: resolvePresentationPolicy(ctx.account.preferences, reduceMotion),
       ...(settingsReminders ? { reminders: settingsReminders } : {}) })}
-    renderBody={(ctx) => renderBody ? <ManualProgressBoundary
+    offerBodyScan={guidedPhotos === true && !renderBody}
+    renderBody={(ctx, entry) => renderBody ? <ManualProgressBoundary
       key={ctx.sessionGeneration} ctx={ctx} render={renderBody} retainDisposal={retainDisposal}
       rendererCurrent={() => bodyRenderer.current === renderBody} retainPresentation={retainBodyPresentation}
-    /> : guidedPhotos === true ? <PhotoBoundary key={ctx.sessionGeneration} ctx={ctx}
+    /> : guidedPhotos === true ? <PhotoBoundary key={ctx.sessionGeneration} ctx={ctx} entry={entry}
       retainDisposal={retainDisposal} outstanding={photoCleanup} />
       : <BodyFlow key={ctx.sessionGeneration} accountId={ctx.account.accountId} appMode={ctx.appMode} onClose={ctx.close} />}
   />;
@@ -265,14 +266,15 @@ type RetainAccountDisposal = (sessionKey: string, dispose: () => Promise<void>, 
 
 // A photo visit belongs to the original sign-in. The camera stays unavailable until the
 // native and analysis qualifications pass. Manual entry works even during uncertain cleanup.
-function PhotoBoundary({ ctx, retainDisposal, outstanding }: {
+function PhotoBoundary({ ctx, entry, retainDisposal, outstanding }: {
   ctx: FeatureSlotContext;
+  entry?: 'scan';
   retainDisposal: RetainAccountDisposal;
   outstanding: Set<Promise<boolean>>;
 }) {
-  const [session, setSession] = useState<PhotoSession>();
+  const [session, setSession] = useState<PhotoSession | null>();
   useEffect(() => {
-    if (outstanding.size || !ctx.isCurrentSession()) return;
+    if (outstanding.size || !ctx.isCurrentSession()) { setSession(null); return; }
     const controller = new AbortController();
     const pending = new Set<Promise<boolean>>();
     const current = () => !controller.signal.aborted && ctx.isCurrentSession();
@@ -303,7 +305,9 @@ function PhotoBoundary({ ctx, retainDisposal, outstanding }: {
   }, [ctx.sessionGeneration, ctx.account.accountId, ctx.resources, retainDisposal, outstanding]);
   const valid = session?.accountId === ctx.account.accountId && session.sessionGeneration === ctx.sessionGeneration
     && session.isCurrentSession() && ctx.isCurrentSession();
-  return <BodyFlow accountId={ctx.account.accountId} appMode={ctx.appMode} onClose={ctx.close}
+  // Wait for the original sign-in's photo session before mounting direct consent.
+  if (entry && session === undefined) return null;
+  return <BodyFlow accountId={ctx.account.accountId} appMode={ctx.appMode} onClose={ctx.close} entry={valid ? entry : undefined} resources={ctx.resources}
     photoSession={valid ? session : undefined} />;
 }
 

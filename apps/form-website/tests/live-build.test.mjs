@@ -100,6 +100,9 @@ test('live bundle has complete, safe routes, assets, CSP-clean pages and approve
     'login',
     'signup',
     'pricing',
+    'privacy',
+    'terms',
+    'support',
     'account',
     'app',
     'studio',
@@ -109,6 +112,12 @@ test('live bundle has complete, safe routes, assets, CSP-clean pages and approve
       assert.equal(manifest.routes['/' + slug + suffix], target + '/index.html');
   }
   for (const alias of ['/studio/*', '/app/*']) assert.equal(manifest.routes[alias], 'app/index.html');
+  const shell = await read('app/index.html');
+  assert.match(shell, /<template id="subscription">[\s\S]*Form Plus Subscription Required/);
+  for (const label of ['Weekly', '$7', 'Monthly', '$20', 'Yearly', '$150', 'automatic renewal', 'Redeem code',
+    '/account/#settings', 'Sign out']) assert.ok(shell.includes(label), label);
+  assert.match(await read('privacy/index.html'), /Web transcription/);
+  assert.match(await read('terms/index.html'), /\$150\/year/);
   const directory = new URL('../content/articles/', import.meta.url);
   let count = 0;
   for (const name of await readdir(directory)) {

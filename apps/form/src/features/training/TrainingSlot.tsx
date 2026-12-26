@@ -127,6 +127,7 @@ function TrainingHome(ctx: TrainingProps) {
   // Form Check stays bound to this account session: a late answer from another sign-in is refused.
   const movement = useMemo<MovementPorts>(() => movementPortsFor(resources, account.accountId, isCurrent), [resources, account.accountId, isCurrent]);
   const [tab, setTab] = useState<Tab>('today');
+  const [scanDismissed, setScanDismissed] = useState(false);
   const [progress, setProgress] = useState<ProgressRoute[]>([{ name: 'stats' }]);
   const [openSession, setOpenSession] = useState<StoredWorkoutSession | null>(null);
   const activeOwner = useRef<StoredWorkoutSession | null>(null);
@@ -432,6 +433,13 @@ function TrainingHome(ctx: TrainingProps) {
   const check = (id: string) => { const session = queues.find((x) => x.id === id); if (session && isCurrent()) openPage(newest.current.get(id) ?? session); };
   const waitingProps = { onCheck: check, waiting: (activeSession && unsent[activeSession.id]) ?? null,
     othersWaiting: queues.flatMap(({ id, planSnapshot: { name } }) => { const value = id !== activeSession?.id && unsent[id]; return value ? [{ ...value, id, name }] : []; }) };
+  // An older server can leave current.value undefined. Its history fallback is useful for Resume,
+  // but only explicit, fresh answers to both reads can establish there is no workout.
+  const emptyHistory = ctx.openBodyScan && history.status === 'ready' && !history.refreshing && !history.refreshError
+    && !history.value.items.length && history.value.nextBefore === null
+    && current.status === 'ready' && !current.refreshing && !current.refreshError && current.value === null
+    && !queues.length && !newest.current.size && !ctx.plansUnread && start?.state.status !== 'pending' && start?.state.status !== 'unknown'
+    ? history.value : null;
   const sessionId = active.status === 'ready' ? active.value?.id : undefined;
   const hasPending = useMemo(() => sessionId ? async () => {
     const { entries, finish, unreadable } = await pendingSetStore({
@@ -529,6 +537,8 @@ function TrainingHome(ctx: TrainingProps) {
   } else if (tab === 'today') {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed} {...waitingProps}
       resources={resources} rotation={rotation} reportData={reportData} {...recent} onCoach={() => selectTab('coach')}
+      scan={ctx.openBodyScan && !scanDismissed ? { accountId: account.accountId, resources, isCurrentSession: isCurrent,
+        start: ctx.openBodyScan, dismiss: () => setScanDismissed(true), emptyHistory } : undefined}
       onWorkout={() => selectTab('workout')} onExercises={ctx.openCuesIndex} onCalendar={ctx.openCalendar}
       newerPlans={ctx.newerPlans} trends={trends.trends} onRetryTrends={trends.refresh} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && activePlan) { setSelectedPlan(choosing ? null : activePlan.id); setTab('workout'); } }}
