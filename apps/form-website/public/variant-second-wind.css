@@ -100,3 +100,7 @@
   .sw-slip{left:auto;right:12px;top:auto;bottom:18px;width:158px;padding:26px 14px 14px}
   .sw-note-text{font-size:19px}
 }
+/* Every link in the footer, and the name, is tall enough for a thumb. */
+.variant-second-wind .v-logo{min-height:44px;align-items:center}
+.variant-second-wind .v-logo-dot{margin-top:.42em}
+.variant-second-wind .v-footer nav a{min-height:44px;display:inline-flex;align-items:center}

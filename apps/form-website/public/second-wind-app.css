@@ -56,7 +56,7 @@
 .sw-app-chart b{font-family:var(--sw-display);font-size:7cqi;font-weight:400}
 .sw-app-chart i{width:14cqi;border-radius:0 9cqi 3cqi 9cqi;background:linear-gradient(200deg,var(--sw-euc-mid),var(--sw-euc));transform-origin:50% 100%}
 .sw-app-chart small{font-size:inherit;color:var(--sw-muted)}
-.sw-app-letter{display:grid;gap:3.4cqi;margin:auto 0;padding:8cqi 6cqi;border-radius:2cqi 9cqi 9cqi 9cqi;background:var(--sw-paper);box-shadow:0 12px 26px rgb(74 31 63/.12);rotate:-1.5deg}
+.sw-app-letter{display:grid;gap:3.4cqi;margin:3cqi 0 auto;padding:8cqi 6cqi;border-radius:2cqi 9cqi 9cqi 9cqi;background:var(--sw-paper);box-shadow:0 12px 26px rgb(74 31 63/.12);rotate:-1.5deg}
 .sw-app-tabs{display:grid;grid-template-columns:repeat(5,1fr);padding:2cqi 2cqi 4cqi;background:var(--sw-paper);color:var(--sw-muted);font-size:max(10px,3.6cqi);text-align:center}
 .sw-app-tabs span{display:grid;justify-items:center;gap:.4cqi}
 .sw-app-tabs svg{width:11cqi;height:7.4cqi;padding:1cqi;border-radius:99px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

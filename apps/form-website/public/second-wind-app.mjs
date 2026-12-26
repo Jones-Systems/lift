@@ -55,7 +55,7 @@ export const screens = {
     return screen('progress', 'Progress', 'Example', `<p class="sw-app-big">Look what adds up.</p><p class="sw-app-stat"><b>${weeks.reduce((sum, value) => sum + value, 0)}</b> sessions in ${weeks.length} weeks</p><div class="sw-app-chart">${weeks.map((value, index) => `<p style="--tall:${value / most}"><b>${value}</b><i></i><small>Week ${index + 1}</small></p>`).join('')}</div><div class="sw-app-card"><strong>Full-body strength</strong><span>Monday · recorded</span></div>`);
   },
   note({title, lines = []}) {
-    return screen('plan', 'Plan', 'Example', `<div class="sw-app-letter"><p class="sw-app-mid">${esc(title)}</p>${lines.map(line => `<p>${esc(line)}</p>`).join('')}</div>`);
+    return screen('plan', 'Plan', 'Example', `<div class="sw-app-letter"><p class="sw-app-mid">${esc(title)}</p>${lines.map(line => `<p>${esc(line)}</p>`).join('')}</div>${figure('stand')}`);
   }
 };
 

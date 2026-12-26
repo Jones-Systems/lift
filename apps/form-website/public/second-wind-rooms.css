@@ -1,34 +1,134 @@
-.sw-shapes{padding-block:104px 96px}
-.sw-shape-table{border-top:1.5px solid var(--sw-ink)}
-.sw-shape-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.3fr);gap:48px;padding:30px 0;border-bottom:1px solid var(--sw-rule)}
-.sw-shape-labels{padding:14px 0;font-size:14px;color:var(--sw-muted)}
-.sw-shape-row h3{margin:0 0 6px;font-size:30px}
-.sw-shape-row p{margin:0;font-size:18px;line-height:1.5}
-.sw-shape-row>div p{font-size:16px;color:var(--sw-muted)}
-.sw-cell-label{display:none}
-.sw-shapes>.sw-fine{margin-top:20px}
-.sw-returns{padding-block:92px;background:var(--sw-euc-soft)}
-.sw-return-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
-.sw-return{display:flex;flex-direction:column;padding:30px 28px 24px;border-radius:24px;background:var(--sw-paper);text-decoration:none;transition:transform .2s ease-out,box-shadow .2s ease-out}
-.sw-return:hover{transform:translateY(-3px);box-shadow:0 18px 36px rgb(47 85 71 / .14)}
-.sw-return-number{display:grid;place-items:center;width:44px;height:44px;margin-bottom:26px;border-radius:50%;background:var(--sw-honey-soft);font-family:var(--sw-display);font-size:20px;color:var(--sw-plum)}
-.sw-return h3{margin:0 0 12px;font-size:28px}
-.sw-return p{margin:0 0 24px;font-size:17px;color:var(--sw-muted)}
-.sw-return:hover .sw-return-more,.sw-article:hover .sw-return-more{text-decoration:underline;text-underline-offset:5px}
-@media(max-width:1000px){
-  .sw-shape-row{gap:28px}
+/* The weather instruments, set at their own heights along one breeze */
+.sw-shapes{position:relative;overflow-x:clip;background:var(--sw-cream)}
+.sw-shapes-field{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-block:66px 104px;isolation:isolate}
+.sw-shapes-field .sw-section-head{grid-area:1/1/2/3;max-width:none;margin-bottom:0}
+.sw-shapes-field h2{max-width:14.6em;margin-bottom:12px;text-wrap:balance}
+.sw-gauge{position:relative}
+.sw-gauge svg{display:block;width:100%;height:auto;overflow:visible}
+.sw-gauge-art{position:relative;user-select:none;-webkit-tap-highlight-color:transparent}
+.sw-gauge-time{grid-area:2/1}
+.sw-gauge-gear{grid-area:2/2;margin-top:11%}
+.sw-gauge-day{grid-area:1/3/4/4}
+.sw-gauge-time .sw-gauge-art{width:84%;margin:1% 0 1% -9%}
+.sw-gauge-gear .sw-gauge-art{width:93%;margin:0 0 0 -8%}
+.sw-gauge-gear .sw-gauge-copy{max-width:340px;margin:0 0 0 2%}
+.sw-gauge-time .sw-gauge-copy{max-width:310px}
+.sw-gauge-day .sw-gauge-art{width:98%;margin:-4% 0 0 -17%}
+.sw-gauge-day .sw-gauge-copy{padding:15% 0 0 39%;margin-right:-8%}
+.sw-gauge-name h3{margin:0 0 2px;font-size:clamp(32px,2.7vw,38px)}
+.sw-gauge-name p{margin:0;font-size:18px;color:var(--sw-muted)}
+.sw-gauge dl{display:grid;gap:12px;margin:14px 0 0}
+.sw-gauge dt{display:flex;align-items:center;gap:8px;margin-bottom:1px;font-size:15px;font-weight:600}
+.sw-gauge dd{margin:0}
+.sw-gauge dt .sw-tell{flex:none;width:32px}
+.sw-shifts dt{color:var(--sw-honey-deep)}
+.sw-shifts dd{font-size:17px;line-height:1.45}
+.sw-holds dt{color:var(--sw-euc)}
+.sw-holds dd{font-family:var(--sw-display);font-size:22px;line-height:1.2;letter-spacing:-.01em;color:var(--sw-euc);text-wrap:balance}
+.sw-shapes .sw-shapes-note{grid-area:3/1/4/3;margin-top:18px;max-width:52em}
+.sw-peg-name{font:21px var(--sw-display);fill:#3a1731}
+.sw-sign{font:24px var(--sw-display);fill:#fffaf0}
+.sw-signpost{transition:transform .7s cubic-bezier(.3,1.9,.5,1);transform:scale(.92)}
+.sw-signpost.is-now{transform:scale(1.08)}
+.sw-gauge .sw-patch{position:absolute;z-index:-2;inset:0 auto auto 0}
+.sw-shapes .sw-draught{position:absolute;z-index:-1;left:0;top:66px;width:100%;height:auto;overflow:visible;fill:none;stroke:var(--sw-honey);stroke-linecap:round;pointer-events:none}
+.sw-draught path{stroke-width:3.4;opacity:.72;stroke-dasharray:1 1.1}
+.sw-draught path+path{stroke-width:2;opacity:.4}
+.sw-draught.is-waiting path{stroke-dashoffset:1.05}
+.sw-draught.is-blowing path{transition:stroke-dashoffset 2.3s cubic-bezier(.4,.15,.4,1)}
+.sw-draught.is-blowing path+path{transition-duration:2.7s;transition-delay:.15s}
+.sw-shapes .sw-draught-near{display:none}
+
+/* The house: a gable under the vane, and a window to choose for each starting point */
+.sw-returns{position:relative;overflow-x:clip;margin-bottom:-96px;background:var(--sw-euc-soft)}
+.sw-roof-line{position:absolute;inset:-160px 0 auto;height:440px;overflow:hidden;pointer-events:none}
+.sw-roof{position:absolute;left:calc(50% + min(1200px,100vw - 80px)*.2733);top:0;width:3600px;height:320px;margin-left:-1800px;max-width:none}
+/* The evening rises behind the wall's windows and phone, so they stay in front of it. */
+.sw-wall{position:relative;z-index:2;display:grid;grid-template-columns:28.5% 21.5% 20.5% minmax(0,1fr);align-items:start;padding-block:76px 178px}
+.sw-wall .sw-section-head{grid-area:1/1/2/4;margin-bottom:22px}
+.sw-wall .sw-section-head h2{margin-bottom:10px}
+.sw-opening{position:relative}
+.sw-opening h3{margin:0}
+.sw-opening button{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;cursor:pointer}
+.sw-opening-art{display:block}
+.sw-pane{display:block;width:100%;height:auto;overflow:visible}
+.sw-opening:not(.sw-opening-long) .sw-pane{transform-origin:46% 96%;transition:transform .7s cubic-bezier(.3,1.7,.5,1)}
+.sw-opening-path.is-chosen .sw-pane,.sw-opening-chair.is-chosen .sw-pane{transform:scale(1.09)}
+.sw-opening-name{position:relative;display:inline-block;font-size:clamp(23px,1.95vw,28px);line-height:1.1}
+.sw-chosen-line{position:absolute;left:0;top:calc(100% - 1px);width:100%;height:11px;overflow:visible;fill:none;stroke:var(--sw-honey);stroke-width:5;stroke-linecap:round}
+.sw-chosen-line path{stroke-dasharray:1 1.1;stroke-dashoffset:1.06}
+.is-chosen .sw-chosen-line path{stroke-dashoffset:0;transition:stroke-dashoffset .5s cubic-bezier(.4,.1,.3,1)}
+.sw-opening button:hover .sw-opening-name{color:var(--sw-plum)}
+.sw-opening-copy p{margin:12px 0 0;font-size:17px;line-height:1.45;text-wrap:pretty}
+.sw-opening-copy a{display:inline-flex;align-items:center;min-height:44px;font-size:16px;color:var(--sw-plum);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
+.sw-opening-copy a:hover{text-decoration-thickness:2px}
+.sw-opening-long .sw-opening-art{width:109%;margin:14px 0 8px -11%}
+.sw-opening-long .sw-opening-copy{max-width:270px}
+.sw-opening-path{margin:34px 0 0 10%}
+.sw-opening-path .sw-opening-art{width:88%;margin:0 0 14px -4%}
+.sw-opening-chair{margin:44px 0 0 13%}
+.sw-opening-chair .sw-opening-art{width:88%;margin:0 0 14px -4%}
+.sw-starting-app{grid-area:1/4/3/5;justify-self:end;width:min(300px,25vw)}
+.sw-starting-app .sw-fine{min-height:3em;margin-bottom:14px;padding-inline:8px;text-align:center;text-wrap:balance;color:#54474f}
+.sw-carry{position:absolute;z-index:-1;left:0;top:76px;width:100%;height:auto;overflow:visible;fill:none;stroke:var(--sw-honey);stroke-width:3.4;stroke-linecap:round;pointer-events:none}
+.sw-carry path{opacity:.8;stroke-dasharray:1 1.1;stroke-dashoffset:1.06}
+.sw-carry .is-chosen{stroke-dashoffset:0;transition:stroke-dashoffset .9s cubic-bezier(.4,.1,.3,1)}
+.sw-wallfoot{position:absolute;left:50%;bottom:46px;width:max(1440px,100vw);margin-left:calc(max(1440px,100vw)/-2);height:auto;overflow:visible;pointer-events:none}
+@media(max-width:1180px){
+  .sw-shapes-field .sw-section-head>p:last-child,.sw-wall .sw-section-head>p:last-child{font-size:17px}
+  .sw-holds dd{font-size:21px}
+  .sw-shifts dd,.sw-gauge-name p{font-size:17px}
+}
+@media(max-width:900px){
+  .sw-shapes-field{display:block;padding-block:46px 122px}
+  .sw-shapes .sw-draught-wide{display:none}
+  .sw-shapes .sw-draught-near{display:block;top:0;left:-20px;width:calc(100% + 40px);height:min(77vw,330px)}
+  .sw-gauge{margin-top:24px}
+  .sw-gauge .sw-gauge-copy{max-width:none;margin:0;padding:0}
+  .sw-gauge dl{grid-template-columns:1fr 1fr;gap:12px 20px;margin-top:10px}
+  .sw-gauge-time{margin-top:6px}
+  .sw-gauge-time .sw-gauge-art{width:min(57%,250px);margin:0 -5% 0 auto}
+  .sw-gauge-time .sw-gauge-name{position:absolute;left:0;top:52px;max-width:36%}
+  .sw-gauge-gear .sw-gauge-art{width:min(88%,350px);margin:0 auto 2px}
+  .sw-gauge-day{margin-top:30px;padding-top:62px}
+  .sw-gauge-day .sw-gauge-name{position:absolute;left:0;top:0}
+  .sw-gauge-day .sw-gauge-art{width:min(80%,310px);margin:0 auto}
+  .sw-gauge-day dl{gap:16px 44px;margin-top:-4px}
+  .sw-shapes .sw-shapes-note{display:grid;grid-template-columns:1fr 1fr;gap:64px;max-width:none;margin-top:14px}
+  .sw-roof{left:50%}
+}
+@media(max-width:900px){
+  .sw-carry{display:none}
+  .sw-wall{display:block;padding-block:52px 156px}
+  .sw-wall .sw-section-head{margin-bottom:18px}
+  .sw-opening{margin:0 0 26px}
+  .sw-opening .sw-opening-art{width:46%;margin:0 0 12px}
+  .sw-starting-app{width:min(100%,264px);margin:0 auto}
+  .sw-starting-app .sw-fine{margin-inline:-28px}
+  /* Ready to choose: the three openings stand in a row, with the chosen text and the phone right under them. */
+  .sw-wall.is-live{display:grid;grid-template-columns:1.32fr .92fr .92fr;column-gap:14px}
+  .is-live .sw-section-head{grid-area:1/1/2/4}
+  .is-live .sw-opening{display:contents}
+  .is-live .sw-opening h3{grid-row:2;align-self:end}
+  .is-live .sw-opening button{padding-bottom:12px;text-align:center}
+  .is-live .sw-opening .sw-opening-art{width:100%;margin:0 0 10px}
+  .is-live .sw-opening-name{font-size:18px}
+  .is-live .sw-opening-copy{grid-area:3/1/4/4;max-width:none;visibility:hidden}
+  .is-live .is-chosen .sw-opening-copy{visibility:visible}
+  .is-live .sw-opening-copy p{margin-top:2px}
+  .is-live .sw-starting-app{grid-area:4/1/5/4;margin-top:10px}
+}
+/* A tablet has room for the chosen text and the phone side by side. */
+@media(min-width:620px) and (max-width:900px){
+  .is-live .sw-opening-copy{grid-area:3/1/4/2;margin-top:64px}
+  .is-live .sw-opening-copy p{font-size:20px}
+  .is-live .sw-starting-app{grid-area:3/2/4/4;margin-top:22px}
+  .sw-wall{padding-bottom:166px}
 }
 @media(max-width:760px){
-  .sw-shapes{padding-block:64px 56px}
-  .sw-shape-labels{display:none}
-  .sw-shape-row{grid-template-columns:1fr;gap:14px;padding:26px 0}
-  .sw-shape-row p{font-size:17px}
-  .sw-cell-label{display:block;margin-bottom:2px;font-size:13px;font-weight:600;color:var(--sw-euc)}
-  .sw-returns{padding-block:60px}
-  .sw-return-list{grid-template-columns:1fr;gap:14px}
-  .sw-return{padding:24px 22px 20px}
-  .sw-return-number{margin-bottom:18px}
+  .sw-returns{margin-bottom:-52px}
+  .sw-wall{padding-bottom:112px}
+  .sw-wallfoot{bottom:24px;margin-left:-566px}
 }
-@media(prefers-reduced-motion:reduce){
-  .sw-return:hover{transform:none}
-}
+/* Without scripts nothing changes on the phone, so the page does not say it will. */
+@media(scripting:none){.sw-wall .sw-section-head>p:last-child{display:none}}
