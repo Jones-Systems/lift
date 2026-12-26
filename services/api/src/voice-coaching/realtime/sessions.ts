@@ -128,7 +128,7 @@ export function createLiveSessions(bindings: Bindings) {
       if (!call.owner) return;
       const input = event.type === 'session.input_transcript.delta';
       if (input) call.generation++;
-      if (call.screen.append(input ? 'input' : 'output', event.delta, event.end_ms, event.event_id)) {
+      if (call.screen.append(input ? 'input' : 'output', event.delta, event.start_ms, event.end_ms, event.event_id)) {
         changed(call);
         if (current(call) && !call.reconnect) call.control!.instruct(randomUUID(),
           'Stop speaking. The app is giving a fixed safety warning. Do not repeat it or advise through symptoms. Wait for another question.');
@@ -237,7 +237,7 @@ export function createLiveSessions(bindings: Bindings) {
     } catch {
       end(call);
       if (calls.has(operation) && call.providerId && !call.control && !call.attempts && !call.confirmed) attach(call);
-      if (!call.providerId && (!result || result.kind === 'rejected' || result.kind === 'not_dispatched')) {
+      if (!call.providerId && (result?.kind === 'rejected' || result?.kind === 'not_dispatched')) {
         try {
           journal.refuse(operation);
           call.confirmed = true;
@@ -265,8 +265,8 @@ export function createLiveSessions(bindings: Bindings) {
     }
     // Media ends immediately. The independent stop request can still collect a final
     // warning when the data channel or hour clock beats the last sideband fragment.
-    const stopping = action === 'stop' && call.providerId && !call.confirmed && !call.screen.warning;
-    if (stopping || (listening && action === 'events' && revision === call.revision)) {
+    const awaitingFinalWarning = () => action === 'stop' && call.providerId && !call.confirmed && !call.screen.hasEmergency;
+    if (awaitingFinalWarning() || (listening && action === 'events' && revision === call.revision)) {
       if (call.wake) throw new DomainError(409, 'live_poll_pending');
       await new Promise<void>(resolve => {
         const wake = () => {
@@ -275,8 +275,8 @@ export function createLiveSessions(bindings: Bindings) {
           signal.removeEventListener('abort', wake);
           resolve();
         };
-        const timeout = setTimeout(wake, stopping ? 2000 : 1000);
-        call.wake = wake;
+        const timeout = setTimeout(wake, action === 'stop' ? 2000 : 1000);
+        call.wake = () => { if (!awaitingFinalWarning()) wake(); };
         signal.addEventListener('abort', wake, { once: true });
         if (signal.aborted) wake();
       });

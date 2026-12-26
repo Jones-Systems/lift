@@ -52,7 +52,7 @@ export interface LiveControl {
 
 export interface RealtimeProvider {
   readonly capability: { available: boolean; provider: 'openai-live'; reason?: string };
-  /** Once dispatch is possible, report uncertain effects as an unknown outcome. Only pre-dispatch failures may throw. */
+  /** Only an explicit refusal or not-dispatched outcome proves no effect. A thrown error is uncertain. */
   createCall(scope: CoachingRequestScope, input: { safetyId: string; offer: string },
     remember: (providerId: string) => void): Promise<ProviderOutcome<string>>;
   attach(providerId: string, listener: LiveListener): LiveControl;

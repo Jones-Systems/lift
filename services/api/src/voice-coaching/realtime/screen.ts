@@ -33,23 +33,34 @@ export class LiveScreen {
   output = '';
   inputThrough = 0;
   outputThrough = 0;
+  private inputEnded = false;
   private active: { id: string; priority: number; reply: string } | null = null;
 
   get warning() {
     return this.active && { id: this.active.id, reply: this.active.reply };
   }
 
-  finishInput() {
-    // While stopped, late fragments can still escalate the warning until it is acknowledged.
-    if (!this.active) this.input = '';
+  get hasEmergency() {
+    return this.active?.priority === 2;
   }
 
-  append(speaker: 'input' | 'output', delta: string, endMs: number, id: string) {
-    if (speaker === 'output') this.finishInput();
+  finishInput() {
+    // A delegation can arrive after the assistant has already started speaking.
+    this.inputEnded = true;
+  }
+
+  append(speaker: 'input' | 'output', delta: string, startMs: number, endMs: number, id: string) {
+    if (speaker === 'input') {
+      // Late fragments can still escalate a warning until it is acknowledged.
+      if (this.inputEnded && !this.active) this.input = '';
+      this.inputEnded = false;
+      this.inputThrough = Math.max(this.inputThrough, endMs);
+    } else {
+      if (startMs > this.inputThrough) this.finishInput();
+      this.outputThrough = Math.max(this.outputThrough, endMs);
+    }
     const text = this[speaker] + delta;
     this[speaker] = text.slice(-8192);
-    if (speaker === 'input') this.inputThrough = Math.max(this.inputThrough, endMs);
-    else this.outputThrough = Math.max(this.outputThrough, endMs);
     const warning = safetyWarning(text);
     if (!warning || (this.active && warning.priority <= this.active.priority)) return false;
     this.active = { id, ...warning };
@@ -59,6 +70,7 @@ export class LiveScreen {
   resume(id: string) {
     if (id !== this.active?.id) return false;
     this.active = null;
+    this.inputEnded = false;
     this.input = this.output = '';
     return true;
   }

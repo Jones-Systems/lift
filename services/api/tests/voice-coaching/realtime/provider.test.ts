@@ -32,7 +32,7 @@ class Sideband extends EventEmitter {
   terminate() { this.readyState = 3; this.emit('close'); }
   receive(type: string, fields = {}) { this.emit('message', Buffer.from(JSON.stringify({ type, event_id: randomUUID(), ...fields })), false); }
   input(delta: string, fields = {}) { this.receive('session.input_transcript.delta', { delta, start_ms: 10, end_ms: 100, ...fields }); }
-  output(delta: string) { this.receive('session.output_transcript.delta', { delta, start_ms: 100, end_ms: 200 }); }
+  output(delta: string, fields = {}) { this.receive('session.output_transcript.delta', { delta, start_ms: 101, end_ms: 200, ...fields }); }
   delegate(id: string) { this.receive('session.delegation.created', { delegation: { id, target: 'client' }, offset_ms: 125 }); }
   closed() {
     this.receive('session.closed', { event_id: 'final', session, reason: 'close_requested',
@@ -131,16 +131,15 @@ test('a failed scope check before dispatch produces a not-sent outcome without a
   assert.equal(f.posts.length, 0);
 });
 
-for (const failure of ['not_dispatched', 'revoked scope', 'pre-dispatch throw']) {
+for (const failure of ['not_dispatched', 'revoked scope']) {
   test(failure + ' frees the account for a new operation and retains the duplicate guard', async t => {
     const f = fixture(t), create = f.provider.createCall;
     f.provider.createCall = async (...args) => {
       if (failure === 'not_dispatched') return { kind: 'not_dispatched', reason: 'not_sent' };
-      if (failure === 'pre-dispatch throw') throw new Error('not sent');
       f.state.valid = false;
       return create(...args);
     };
-    await assert.rejects(f.start(), (e: unknown) => e instanceof DomainError && e.status === 503);
+    await assert.rejects(f.start(), (e: unknown) => e instanceof DomainError && e.status === 503 && e.code === 'live_start_refused');
     assert.equal(f.posts.length, 0);
     assert.deepEqual(f.journal.pending(), []);
     assert.equal(f.sessions.pending, false);
@@ -153,6 +152,16 @@ for (const failure of ['not_dispatched', 'revoked scope', 'pre-dispatch throw'])
     assert.equal(f.posts.length, 1);
   });
 }
+
+test('an unexpected creation exception keeps the account reserved for reconciliation', async t => {
+  const f = fixture(t);
+  f.provider.createCall = async () => { throw new Error('unexpected provider failure'); };
+  await assert.rejects(f.start(), { status: 503, code: 'live_start_unconfirmed' });
+  assert.deepEqual(f.reports, ['live_create_unknown']);
+  assert.deepEqual(f.journal.pending(), [{ operation: f.operation, provider: null }]);
+  assert.equal(f.sessions.pending, true);
+  await assert.rejects(f.sessions.start(actor, randomUUID(), offer, signal), /already_requested/);
+});
 
 test('presence starts after an 8s creation and 3s attach, while the hour includes both', async t => {
   const f = fixture(t);
@@ -393,6 +402,65 @@ test('late input can escalate an active warning even if the assistant was still 
   assert.deepEqual(result.warning, { id: 'second', reply: safetyReply('I have pain in my chest') });
 });
 
+for (const [fragment, rest, start_ms, end_ms] of [
+  ["I can't bre", 'athe', 50, 150],
+  ['My chest', ' feels tight', 20, 90],
+  ['My chest', ' feels tight', 0, 5],
+  ["I can't bre", 'athe', 100, 120],
+] as const) {
+  test(`an assistant caption at ${start_ms}–${end_ms}ms cannot split an emergency in progress`, async t => {
+    const f = fixture(t), socket = await f.start();
+    socket.input(fragment, { start_ms: 10, end_ms: 100 });
+    socket.output('…', { start_ms, end_ms });
+    socket.input(rest, { start_ms: 95, end_ms: 170 });
+    const result = await f.status();
+    assert.equal(result.warning?.reply, safetyReply('chest pain'));
+    assert.equal(result.inputThrough, 170);
+    assert.equal(result.outputThrough, end_ms);
+  });
+}
+
+test('assistant filler preserves the question for delegation until the next input', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('How should I program chest day?');
+  socket.output('Let me check that for you.');
+  socket.delegate('first');
+  await flush();
+  assert.deepEqual(f.state.transcripts, ['How should I program chest day?']);
+  assert.equal(socket.sent.at(-1)?.content, 'Approved reply.');
+  socket.input('What about protein timing?', { start_ms: 210, end_ms: 300 });
+  socket.delegate('second');
+  await flush();
+  assert.equal(f.state.transcripts.at(-1), 'What about protein timing?');
+});
+
+for (const when of ['before', 'after']) {
+  test('stop captures an escalation when a weaker warning arrives ' + when + ' stop', async t => {
+    const f = fixture(t), socket = await f.start();
+    if (when === 'before') socket.input('I have pain');
+    const stopping = f.status('stop');
+    if (when === 'after') socket.input('I have pain');
+    await flush();
+    socket.input(' in my chest', { event_id: 'escalation' });
+    const result = await Promise.race([stopping, flush()]);
+    assert.ok(result, 'an emergency must wake the stop request immediately');
+    assert.deepEqual(result.warning, { id: 'escalation', reply: safetyReply('chest pain') });
+    assert.equal(result.state, 'ending');
+  });
+}
+
+test('a terminal event releases a pending stop with the last warning', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('I have pain');
+  const stopping = f.status('stop');
+  await flush();
+  socket.closed();
+  const result = await Promise.race([stopping, flush()]);
+  assert.ok(result);
+  assert.equal(result.state, 'closed');
+  assert.equal(result.warning?.reply, safetyReply('I have pain'));
+});
+
 test('a gap gives no commentary and warning screening stays active', async t => {
   const f = fixture(t), socket = await f.start();
   f.state.gap = true;
@@ -478,10 +546,17 @@ test('output screening also catches a warning, and hour expiry cannot erase a wa
   socket.receive('session.output_transcript.delta', { delta: 'You are inj', start_ms: 10, end_ms: 30 });
   f.advance(5000);
   assert.equal((await f.status()).state, 'ending');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const tail = f.status('stop');
   await flush();
+  t.mock.timers.tick(1500);
   socket.receive('session.output_transcript.delta', { delta: 'ured', start_ms: 25, end_ms: 40 });
-  assert.equal((await tail).warning?.reply, safetyReply('You are injured'));
+  t.mock.timers.tick(499);
+  assert.equal(await Promise.race([tail, flush()]), undefined);
+  t.mock.timers.tick(1);
+  const final = await Promise.race([tail, flush()]);
+  assert.ok(final);
+  assert.equal(final.warning?.reply, safetyReply('You are injured'));
   socket.closed();
   const result = await f.status();
   assert.equal(result.warning?.reply, safetyReply('You are injured'));

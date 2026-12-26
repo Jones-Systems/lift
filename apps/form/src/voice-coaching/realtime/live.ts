@@ -75,6 +75,7 @@ export function createLiveHost(scope: Scope, config: LiveConfiguration, createSe
       let peer: ReturnType<typeof openLivePeer> | undefined;
       let stopped = false, dispatched = false, started = false, terminal = false, waitForQuiet = false;
       let last: Status | undefined, spokenId: string | undefined;
+      let speech = Promise.resolve();
       let monitor: ReturnType<typeof setInterval> | undefined;
       let opening: ReturnType<typeof setTimeout> | undefined;
       let finishStart = (_ok: boolean) => {};
@@ -107,8 +108,18 @@ export function createLiveHost(scope: Scope, config: LiveConfiguration, createSe
         if (number !== attemptNumber || spokenId === warning.id || !current()) return;
         spokenId = warning.id;
         publish({ phase: stopped ? 'ended' : 'safety', safetyReply: warning.reply, speech: 'speaking' });
-        void Promise.resolve().then(() => native.speakSafety(warning.reply)).then(
-          () => publish({ speech: 'finished' }), () => { publish({ speech: 'failed' }); fail(); });
+        // Native speech accepts one utterance at a time. Only the latest warning can unlock resume.
+        const latest = () => number === attemptNumber && spokenId === warning.id;
+        speech = speech.then(async () => {
+          if (!latest()) return;
+          try {
+            if (!current()) throw new Error('live_stale');
+            await native.speakSafety(warning.reply);
+            if (latest()) publish({ speech: 'finished' });
+          } catch {
+            if (latest()) { publish({ speech: 'failed' }); fail(); }
+          }
+        });
       };
       const apply = (next: Status) => {
         if (stopped || !current()) return fail();
