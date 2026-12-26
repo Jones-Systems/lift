@@ -66,7 +66,7 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
     setPlace(({ stack: was }) => {
       if (root) return { stack: [route], overlay: null };
       const at = was.findIndex(r => sameRoute(r, route));
-      return { stack: at >= 0 ? [...was.slice(0, at), { ...was[at], ...route }] : [...was, route], overlay: null };
+      return { stack: at >= 0 ? [...was.slice(0, at), route] : [...was, route], overlay: null };
     });
   }, []);
   const close = useCallback(() => { if (now.current.overlay) { trail.replace(); setPlace(p => ({ ...p, overlay: null })); } }, []);

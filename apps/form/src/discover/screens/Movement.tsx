@@ -83,7 +83,9 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
   const short = box.h < size.short;
   const low = isLow(item);
   const heroH = Math.round(Math.max(size.least, Math.min(size.most, box.h * (low ? size.low : size.stand) - (short ? size.trim : 0))));
-  const down = top + (short ? low ? size.downLow : size.downShort : size.down);
+  // Beside the way back when it fits. Larger letters need the room below.
+  const large = useTextScale() > 1.1, rail = short && !large && !calm;
+  const down = top + (short && !large ? low ? size.downLow : size.downShort : large ? size.downLarge : size.down);
   // Once the person has scrolled away, a strip of paper slides down behind the way back and carries the name.
   const scrollY = useRef(new Animated.Value(0)).current;
   const [past, setPast] = useState(false);
@@ -105,10 +107,10 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
 
   const easier = item.easier && movementById[item.easier.id], harder = item.harder && movementById[item.harder.id];
   const path = useMemo(() => pathOf(item), [item]);
-  // Beside the way back when it fits. Larger letters need the room below.
-  const large = useTextScale() > 1.1, rail = short && !large && !calm;
   const live = active && !calm && nav.overlay === null;
-  const level = <View style={m.level}><View style={m.levelTag}><Strip color={large ? paper.pale : skin.page} /><Words as="label" color={paper.deep}>{levelName[item.level]}</Words></View>{(large || !short) && <Ask topic="level" />}</View>;
+  const level = <View style={m.level}><View style={m.levelTag}><Strip color={large ? paper.pale : skin.page} /><Words as="label" color={paper.deep}>{levelName[item.level]}</Words></View>{!rail && <Ask topic="level" />}</View>;
+  // On a short phone someone standing reaches up into the top row, and someone lying down fills the lower corner.
+  const inCorner = rail && !low, tag = hint ? <TurnHint narrow={inCorner} /> : !large && level;
   // Choosing something for a place in a workout: the one big action puts it there.
   const plan = swap && host.workouts.find(w => w.id === swap.workoutId), old = plan?.moves.find(move => move.key === swap?.key);
   const swapIn = () => {
@@ -123,7 +125,7 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
   const pictures = [0, stillPhase[item.id] ?? 0.5, 0.75];
   return <View ref={root} collapsable={false} style={[m.fill, { backgroundColor: skin.page }]} onLayout={({ nativeEvent: { layout } }) => { if (layout.width && (layout.width !== box.w || layout.height !== box.h)) { Object.assign(page, { w: layout.width, h: layout.height }); setBox({ ...page }); } }}>
     {box.w > 0 && <Animated.ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} contentContainerStyle={m.scroll}>
-      <Hero item={item} w={box.w} h={heroH} down={down} rail={rail} turning={turning} learnt={learnt} arrive={arrive} playing={live && moving} setPlaying={setMoving} warm={warm} setWarm={setWarm} phase={phase} setPhase={setPhase} />
+      <Hero item={item} w={box.w} h={heroH} down={down} rail={rail} corner={inCorner && tag} turning={turning} learnt={learnt} arrive={arrive} playing={live && moving} setPlaying={setMoving} warm={warm} setWarm={setWarm} phase={phase} setPhase={setPhase} />
       <CueNote item={item} muscles={warm} />
       <View style={[m.about, short && m.aboutShort]}>
         <Words as={short ? 'title' : 'display'}>{item.name}</Words>
@@ -177,7 +179,7 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
       </Animated.View>
       <Round label="Back" icon="back" color={past ? skin.quiet : skin.page} onPress={nav.back} />
       {past ? <Words as="label" bold center style={m.fill}>{whole(item.name)}</Words>
-        : <View pointerEvents="box-none" style={m.fill}>{hint ? <TurnHint /> : !large && level}</View>}
+        : <View pointerEvents="box-none" style={m.fill}>{!inCorner && tag}</View>}
       <Heart item={item} />
     </View>
     <View pointerEvents="box-none" style={[m.foot, { paddingBottom: Math.max(insets.bottom, 14) }]}>

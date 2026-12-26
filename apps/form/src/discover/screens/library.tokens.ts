@@ -9,13 +9,13 @@ export const size = {
   /** Figure heights: arms overhead, standing, bent forward, on hands, lying flat. */
   tall: 226, stand: 204, bent: 186, low: 152, flat: 128,
   name: 22, need: 22, letter: 9.1, padded: 6,
-  field: 50, piece: 58, wave: 13, overlap: 22,
+  field: 50, piece: 58, wave: 13,
   end: space.bar + space.coach + 44,
   ahead: 420, step: 140, top: 10,
   heartIcon: 21, needIcon: 17,
   /** A strip before it is measured, and how far its shadow shows below. */
   strip: { w: 150, h: 48 }, under: 2.5,
-  /** Phones shorter than this keep the first screen tighter. */
+  /** A phone shorter than `short`, or narrower than `crowded` for its letter size, keeps the first screen tighter. */
   short: 720, crowded: 320,
   /** Room for the bar when a panel covers the page. */
   bar: space.bar + 16,

@@ -6,7 +6,7 @@ export const size = {
   /** The person takes this much of the phone, a little less when they are on the floor. */
   stand: 0.4, low: 0.31, least: 190, most: 400, trim: 34,
   /** How far they start below the top, clear of the buttons there. A short phone has less to give. */
-  down: 34, downShort: 6, downLow: 22,
+  down: 34, downLarge: 46, downShort: 6, downLow: 22,
   /** The row of tools under them, and the narrowest page with room for every word in it. */
   tools: 72, wide: 372,
   /** Beside them instead: its width, and what is left under the person. */
@@ -17,7 +17,7 @@ export const size = {
 } as const;
 
 export const m = StyleSheet.create({
-  fill: { flex: 1 }, shrink: { flexShrink: 1 },
+  fill: { flex: 1 },
   cover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   fit: { top: 0, right: 0, bottom: 0, left: 0 },
   scroll: { paddingBottom: size.foot + 24 },
@@ -39,6 +39,9 @@ export const m = StyleSheet.create({
   tool: { minHeight: 46, paddingHorizontal: 15, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   toolBare: { minWidth: 50, paddingHorizontal: 12 },
   hint: { minHeight: 40, alignSelf: 'flex-start', paddingHorizontal: 16, paddingVertical: 7, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  /* Two short lines, no wider than the level that takes its place. */
+  corner: { position: 'absolute', left: size.edge - 8, bottom: size.under + 4, zIndex: 4 },
+  hintNarrow: { width: 80, paddingHorizontal: 12, paddingVertical: 4 },
   /* the reminder */
   note: { marginHorizontal: size.edge, zIndex: 2 },
   noteBack: { top: 5, bottom: -5, left: 7, right: -3 },
@@ -64,7 +67,7 @@ export const m = StyleSheet.create({
   above: { zIndex: 5 },
   step: { minHeight: size.floor, flexDirection: 'row', alignItems: 'center', paddingRight: 6, paddingVertical: 6 },
   stepTall: { flexDirection: 'column', paddingHorizontal: 14, paddingBottom: 14, alignItems: 'flex-start' },
-  alone: { flex: 1 }, roomy: { paddingVertical: 13 }, aloneUp: { paddingLeft: 34 }, aloneDown: { paddingRight: 34 },
+  roomy: { paddingVertical: 13 }, aloneUp: { paddingLeft: 34 }, aloneDown: { paddingRight: 34 },
   stepPerson: { width: 72, height: size.person, marginTop: -28, marginLeft: -7 },
   stepPersonLow: { width: 78, height: size.person, marginTop: -28, marginLeft: -5 },
   stepWords: { flex: 1, minWidth: 0, paddingLeft: 3 },
@@ -78,7 +81,6 @@ export const m = StyleSheet.create({
   howNumberRight: { left: undefined, right: -6 },
   /* the whole path */
   stairs: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: size.edge / 2, paddingTop: 10 },
-  solid: { opacity: 1 },
   stairPerson: { height: size.stairPerson, marginBottom: -12, zIndex: 2 },
   stairPaper: { marginHorizontal: 1, paddingHorizontal: 8, paddingTop: 20, paddingBottom: 16, alignItems: 'center' },
   says: { flexDirection: 'row', paddingHorizontal: size.edge / 2, paddingTop: 12 },

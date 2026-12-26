@@ -13,7 +13,6 @@ export const a = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: size.edge - 6, paddingRight: size.edge - 6 },
   art: { width: 76, height: 78 }, artPaper: { top: 10, right: 4, bottom: 2, left: 4 },
   body: { paddingBottom: 6 },
-  side: { paddingHorizontal: size.edge },
   /* which workout */
   plans: { gap: 10, paddingHorizontal: size.edge - 4, paddingTop: 12, paddingBottom: 8 },
   plan: { width: 158 },

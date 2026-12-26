@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, Pressable, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { MovementItem } from '../contract';
@@ -22,19 +22,20 @@ function ToolStrip({ label, icon, bare, onPress, on, flip, testID, hint }: { lab
   </Tap>;
 }
 
-/** Said once, in the row with the way back, so it never covers the person. */
-export function TurnHint() {
+/** Said once, for a few seconds, somewhere clear of the person. */
+export function TurnHint({ narrow }: { narrow: boolean }) {
   const skin = useSkin();
-  return <View pointerEvents="none" style={m.hint}><Strip color={skin.ink} /><Icon name="turn" color={skin.onAction} size={size.small} /><Words as="small" color={skin.onAction}>Drag to turn</Words></View>;
+  return <View pointerEvents="none" style={[m.hint, narrow && m.hintNarrow]}><Strip color={skin.ink} />{!narrow && <Icon name="turn" color={skin.onAction} size={size.small} />}<Words as="small" color={skin.onAction} style={narrow && m.fill}>Drag to turn</Words></View>;
 }
 
 /**
  * The big moving person. They grow out of the piece that was tapped, wherever on the phone that was, and can be
  * turned by dragging. A finger moving up or down still scrolls the page. The tools stand below, clear of the person.
  */
-export function Hero({ item, w: wide, h, down, rail, turning, learnt, arrive, playing, setPlaying, warm, setWarm, phase, setPhase }: {
+export function Hero({ item, w: wide, h, down, rail, corner, turning, learnt, arrive, playing, setPlaying, warm, setWarm, phase, setPhase }: {
   item: MovementItem; w: number; /** The person's own height, and how far below the top they start. */ h: number; down: number;
   /** On a short phone the tools stand beside the person, as pictures, to leave the height for what comes next. */ rail: boolean;
+  /** Something small for the lower corner, where nobody stands. */ corner: ReactNode;
   turning: ReturnType<typeof useTurn>; learnt(): void; arrive: { from: Rect; n: number } | null;
   playing: boolean; setPlaying(on: boolean): void; warm: boolean; setWarm(on: boolean): void; phase: number; setPhase(phase: number): void;
 }) {
@@ -81,6 +82,7 @@ export function Hero({ item, w: wide, h, down, rail, turning, learnt, arrive, pl
         </Pressable>
       </View>
     </Animated.View>
+    {!!corner && <View pointerEvents="none" style={m.corner}>{corner}</View>}
     <View style={[m.tools, rail && [m.toolsRail, { top: down + size.round }]]}>
       {calm ? <>
         <ToolStrip label="Start" on={phase === 0} onPress={() => setPhase(0)} testID="phase-start" />
