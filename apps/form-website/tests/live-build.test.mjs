@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { buildLiveSite } from '../live/build.mjs';
+import { reader } from '../live/src/blog-pages.mjs';
+import { publicationStatus } from '../src/editorial.mjs';
+import { escapeHtml } from '../src/shell.mjs';
+
+function htmlCheck(html, manifest) {
+  assert.match(html, /^<!doctype html>/i);
+  assert.doesNotMatch(
+    html,
+    /<style\b|\s(?:on\w+|style)=|<script(?! type="module" src="\/assets\/[\w-]+\.mjs"><\/script>)/i,
+  );
+  const stack = [];
+  const ids = new Set();
+  for (const [, close, name, attrs] of html.matchAll(/<(\/?)([\w-]+)\b([^>]*)>/g)) {
+    if (close) {
+      assert.equal(stack.pop(), name);
+      continue;
+    }
+    if (!['input', 'link', 'meta', 'br'].includes(name) && !attrs.endsWith('/')) stack.push(name);
+    const id = attrs.match(/\sid="([^"]+)"/)?.[1];
+    if (id) {
+      assert.ok(!ids.has(id), id);
+      ids.add(id);
+    }
+    const path = attrs.match(/\s(?:src|href)="(\/[^"#]*)/)?.[1];
+    if (path) assert.ok(manifest.routes[path] || manifest.files.includes(path.slice(1)), path);
+  }
+  assert.deepEqual(stack, []);
+}
+test('live bundle has complete, safe routes, assets, CSP-clean pages and approved articles', async (t) => {
+  const output = await mkdtemp(join(homedir(), '.live-build-test-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const manifest = await buildLiveSite({ output });
+  const read = (file) => readFile(join(output, file), 'utf8');
+  assert.deepEqual(JSON.parse(await read('live-manifest.json')), manifest);
+  assert.equal(manifest.version, 1);
+  assert.ok(manifest.files.includes('assets/voice/mic-owner.mjs'));
+  const all = await readdir(output, { recursive: true, withFileTypes: true });
+  assert.deepEqual(
+    all
+      .filter((e) => e.isFile())
+      .map((e) =>
+        join(e.parentPath, e.name)
+          .slice(output.length + 1)
+          .replaceAll('\\', '/'),
+      )
+      .sort(),
+    [...manifest.files, 'live-manifest.json'].sort(),
+  );
+  for (const file of manifest.files) {
+    assert.match(file, /^[\w.-]+(?:\/[\w.-]+)*$/);
+    assert.ok(!file.includes('..'));
+    if (file.endsWith('.html')) htmlCheck(await read(file), manifest);
+  }
+  for (const [route, file] of Object.entries(manifest.routes)) {
+    assert.match(route, /^\/[\w/-]*\*?$/);
+    assert.ok(manifest.files.includes(file));
+  }
+  for (const name of [
+    'Bricolage700.ttf',
+    'AtkinsonNext700.ttf',
+    'AtkinsonNext400.ttf',
+    'SchibstedGrotesk_700Bold.ttf',
+    'atkinsonhyperlegiblenext-OFL.txt',
+    'bricolagegrotesque-OFL.txt',
+    'schibstedgrotesk-OFL.txt',
+  ]) {
+    assert.ok((await readFile(join(output, 'assets/fonts', name))).length > 1000);
+  }
+  assert.equal(manifest.routes['/'], 'index.html');
+  for (const slug of [
+    'blog',
+    'blog/compose',
+    'journal',
+    'login',
+    'signup',
+    'pricing',
+    'account',
+    'app',
+    'studio',
+  ]) {
+    const target = { journal: 'blog', studio: 'app' }[slug] ?? slug;
+    for (const suffix of ['', '/'])
+      assert.equal(manifest.routes['/' + slug + suffix], target + '/index.html');
+  }
+  for (const alias of ['/studio/*', '/app/*']) assert.equal(manifest.routes[alias], 'app/index.html');
+  const directory = new URL('../content/articles/', import.meta.url);
+  let count = 0;
+  for (const name of await readdir(directory)) {
+    if (!name.endsWith('.json')) continue;
+    const a = JSON.parse(await readFile(new URL(name, directory), 'utf8'));
+    if (!publicationStatus(a).publishable) continue;
+    count++;
+    const file = 'blog/' + a.slug + '/index.html';
+    for (const prefix of ['/blog/', '/journal/'])
+      for (const suffix of ['', '/']) assert.equal(manifest.routes[prefix + a.slug + suffix], file);
+    const html = await read(file);
+    assert.ok(html.includes(escapeHtml(a.title)));
+    assert.match(html, /Training takeaway/);
+    a.title = '<script>alert("bad")</script>';
+    assert.ok(reader(a, [a]).includes(escapeHtml(a.title)));
+    assert.equal(publicationStatus(a).publishable, false);
+  }
+  assert.equal(count, 7);
+  await assert.rejects(buildLiveSite({ output }), /empty output/);
+});
