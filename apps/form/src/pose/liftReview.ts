@@ -11,7 +11,7 @@ import {
   midpoint, point, seen, smooth, weakest, type Point,
 } from './geometry';
 import {
-  BAR_CONFIDENCE_GATE, FRONT_MIN_SHOULDER_TO_TORSO, PRE_SET,
+  BAR_CONFIDENCE_GATE, BAR_REP_MAX_GAP_S, FRONT_MIN_SHOULDER_TO_TORSO, PRE_SET,
   BAR_COVERAGE_GATE, BAR_MIDFOOT_ISSUE_SHARE_OF_HEIGHT, BAR_MIDFOOT_WARN_SHARE_OF_HEIGHT, BENCH_TOWARD_FEET_MAX_SHARE_OF_TRAVEL,
   DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, DEPTH_WARN_MAX_THIGH_ABOVE_LEVEL_DEG, FRAME_EDGE_MARGIN, HEEL_RISE_ISSUE_SHARE_OF_SHIN,
   HEEL_RISE_WARN_SHARE_OF_SHIN, HIGH_CONFIDENCE_COVERAGE, HIGH_CONFIDENCE_JOINT, HINGE_ISSUE_FACTOR, HINGE_KNEE_TO_HIP_MAX,
@@ -368,15 +368,14 @@ function landmarkSignal(frames: readonly PoseFrame[], joint: Joint): Signal | nu
 
 function barSignal(track: readonly SmoothedBarPoint[]): Signal | null {
   if (barCoverage(track) < BAR_COVERAGE_GATE) return null;
-  // Match PlateTracker.maximumGapSec. The bridge can omit occluded frames entirely.
+  // The bridge can omit occluded frames entirely.
   // Predicted and rejected samples cannot extend the last actual sighting.
-  const maxGapS = 0.5;
   const kept: SmoothedBarPoint[] = [];
   const breaks: number[] = [];
   let measuredCount = 0;
   for (const point of track) {
     const previous = kept[measuredCount - 1];
-    if (previous && point.t - previous.t > maxGapS + 1e-6) {
+    if (previous && point.t - previous.t > BAR_REP_MAX_GAP_S + 1e-6) {
       kept.length = measuredCount;
       if (point.status !== 'measured') continue;
       breaks.push(measuredCount);
