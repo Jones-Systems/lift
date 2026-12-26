@@ -106,9 +106,10 @@ function ordered(blocks: UiBlock[], render: (block: UiBlock) => ReactNode) {
 
 type Entry = { label: string; onPress: () => void; testID: string; shortcut?: string };
 
-export function TodayScreen({ name, appMode, activePlan, plansUnread, active, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
+export function TodayScreen({ name, appMode, activePlan, rotation, plansUnread, active, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
   entries, exercises, short, onShorten, onRestore, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
   resources?: FormResources; reportData?: ReportData; onOpenSession?(id: string): void; onOpenHistory?(): void;
+  rotation?: readonly Plan[] | null;
   onCoach?(): void; onWorkout?(): void; onCalendar?(): void; onExercises?(): void;
   name: string; appMode: AppMode; activePlan: Plan | null; plansUnread?: PlansUnread; active: WorkoutSession | null; resumeFailed?: ResumeFailure | null;
   /** The server's figures, as Trends shows them. */
@@ -151,7 +152,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, re
       </>;
       case 'workout': {
         if (block.settings.viewMode !== 'today_card') return resources
-          ? <WorkoutSchedule resources={resources} settings={block.settings} onPlans={onCreatePlan} /> : null;
+          ? <WorkoutSchedule resources={resources} rotation={rotation} settings={block.settings} onPlans={onCreatePlan} /> : null;
         const primaryId = block === firstCard ? 'a-today-primary' : 'a-today-secondary';
         return (
           <Section>
@@ -163,9 +164,9 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, re
               </>
             ) : activePlan ? (
               <>
-                <SessionSummary title={activePlan.name} meta={short
+                {rotation === null ? <LoadingSkeleton /> : <SessionSummary title={activePlan.name} meta={short
                   ? [TC.shortMinutes(short.minutes), TC.shortCount(short.items.length, activePlan.items.length)]
-                  : [`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />
+                  : [`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />}
                 {block === firstCard
                   ? <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
                   : <PrimaryAction label="Start" captureId="a-today-secondary" onPress={onStart} />}

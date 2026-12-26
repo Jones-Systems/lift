@@ -220,6 +220,8 @@ export type HomeSlotContext = {
   openContextConfirmation?: () => void;
   openCues(exerciseId: string, backLabel: string): void;
   openCalendar?: () => void;
+  /** While Calendar covers Home, share Today's rotation. Null means the order is still loading. */
+  onCalendarRotation?(rotation: readonly Plan[] | null): void;
   openCuesIndex?: () => void;
   /** Rises after each cue save attempt, so a screen kept mounted underneath reads its cues again. */
   cueEdits?: number;

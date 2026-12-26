@@ -87,6 +87,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const [phase, setPhase] = useState<SessionPhase>('restoring');
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
   const [data, setData] = useState<Data>(EMPTY);
+  // Legacy screens receive a narrowed view; the single cache retains every decoded source plan unchanged.
+  const availablePlans = useMemo(() => data.plans.filter(plan => !plan.archived), [data.plans]);
+  const legacyPlans = useMemo(() => availablePlans.filter(isLegacyPlan), [availablePlans]);
+  const [calendarRotation, setCalendarRotation] = useState<readonly Plan[] | null>(null);
   /** A late success may supply cached exercises, but only a newer read clears a failed refresh. */
   const [failedExerciseRead, setFailedExerciseRead] = useState(0);
   const [cueEdits, setCueEdits] = useState(0);
@@ -743,9 +747,6 @@ export function FormAccountApp(props: FormAccountAppProps) {
       if (activeRoutes.current[activeRoutes.current.length - 1].name !== 'context-confirmation') push({ name: 'context-confirmation' });
     } : undefined;
   const route = routes[routes.length - 1];
-  // Legacy screens receive a narrowed view; the single cache retains every decoded source plan unchanged.
-  const availablePlans = data.plans.filter(plan => !plan.archived);
-  const legacyPlans = availablePlans.filter(isLegacyPlan);
   const activePlan = legacyPlans[0] ?? null; // DGR-006: most recently updated non-archived legacy plan
   const openLegacyPlan = (planId: string) => {
     if (!currentView()) return;
@@ -816,6 +817,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     ...(openContextConfirmation ? { openContextConfirmation } : {}),
     openCuesIndex: () => push({ name: 'cues-index', back: 'Back' }),
     openCalendar: () => push({ name: 'calendar' }),
+    ...(route.name === 'calendar' ? { onCalendarRotation: setCalendarRotation } : {}),
     openCues: (exerciseId, back) => push({ name: 'cues', exerciseId, back }),
     cueEdits,
     openSettings: () => push({ name: 'settings' }),
@@ -993,7 +995,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       break;
     case 'calendar': {
       const { CalendarPage } = require('../training/Schedule') as typeof import('../training/Schedule');
-      screen = <CalendarPage resources={scopedResources} onBack={pop} onPlans={homeCtx.openPlans} />;
+      screen = <CalendarPage resources={scopedResources} rotation={calendarRotation} onBack={pop} onPlans={homeCtx.openPlans} />;
       break;
     }
     case 'cues-index':

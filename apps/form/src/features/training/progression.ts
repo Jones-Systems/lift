@@ -129,19 +129,19 @@ export function mayRotate(plans: readonly RotationPlan[]): boolean {
 }
 
 /**
- * The workout to offer: the one of the starter week finished longest ago, where finished means at least one confirmed set. A missed day never skips one,
+ * The starter week in turn order, longest ago first. Finished means at least one confirmed set. A missed day never skips one,
  * and a removed one is simply left out. When the most recently saved plan is not from a starter week, that plan is offered as before.
  */
-export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history: readonly FinishedWorkout[]): P | null {
+export function workoutRotation<P extends RotationPlan>(plans: readonly P[], history: readonly FinishedWorkout[]): P[] {
   const first = plans[0];
-  if (!first) return null;
+  if (!first) return [];
   const together = plans.filter(plan => plan === first || savedTogether(first, plan))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     // Replacing every movement removes the place from the plan, but not from a workout already finished with it.
     .map(plan => ({ plan, known: starterPlace(plan.items)
       ?? history.flatMap(row => row.planId === plan.id && row.planSnapshot ? starterPlace(row.planSnapshot.items) ?? [] : [])[0] ?? null }));
   const of = together.findLast(row => row.known)?.known?.of;
-  if (!of) return first;
+  if (!of) return [first];
   // Two weeks saved in the same moment: only the newest one counts.
   const newest = together.filter(({ known }, i) => !known || (known.of === of && !together.some((other, j) => j > i && other.known?.of === of && other.known.place === known.place))).slice(-of);
   const week = newest.map(row => row.plan), known = newest.map(row => row.known);
@@ -150,7 +150,11 @@ export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history
   const finished = (plan: P) => history.reduce((latest, row) =>
     row.planId === plan.id && row.completedAt && row.sets.some(set => set.status === 'confirmed') ? Math.max(latest, Date.parse(row.completedAt)) : latest, 0);
   return week.map((plan, i) => ({ plan, at: finished(plan), place: known[i]?.place ?? free.shift() ?? of }))
-    .sort((a, b) => a.at - b.at || a.place - b.place)[0]!.plan;
+    .sort((a, b) => a.at - b.at || a.place - b.place).map(row => row.plan);
+}
+
+export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history: readonly FinishedWorkout[]): P | null {
+  return workoutRotation(plans, history)[0] ?? null;
 }
 
 /** One plain line for the workout screen. `load` formats kilograms in the person's unit. */
