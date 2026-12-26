@@ -219,13 +219,13 @@ const grip: (...ends: (0 | 1)[]) => Fit = (...ends) => ({ file, was, body }) => 
 const hold: Fit = ({ file, body }) => {
   if (file.hands.mode !== 'bar') return same(file);
   const own = file.hands.grip, pose = (grip: number, d: number) => measure(body, createStills(body, withHands(file, { grip }), true)(d).bones, 'L');
+  const room = (a: ReturnType<typeof measure>) => 100.5 + 20 * Math.min(1, a.shoulder / 90) - a.rotation;
   let miss: ((grip: number) => number) | undefined;
   if (file.hands.from === 'back') {
     // Elbows lie furthest back at the start. Leave half a degree of outward turn at this shoulder height.
-    const room = (g: number) => { const a = pose(g, 0); return 100.5 + 20 * Math.min(1, a.shoulder / 90) - a.rotation; };
-    const wrist = (g: number) => pose(g, 0).deviation - 9.5;
-    if (room(own) < 0) miss = room;
-    else if (wrist(own) > 0) miss = wrist;
+    const start = pose(own, 0);
+    if (room(start) < 0) miss = (g) => room(pose(g, 0));
+    else if (start.deviation > 9.5) miss = (g) => pose(g, 0).deviation - 9.5;
   } else {
     // A grip that stacks the forearm at the chest can bend the wrist inward past the face or outward at lockout.
     const high = (g: number) => { const a = pose(g, 1); return Math.max(a.deviation - SIDEWAYS.press - 9.5, (file.targets.shoulder?.range[0] ?? 0) + 0.5 - a.shoulder); };
@@ -235,7 +235,22 @@ const hold: Fit = ({ file, body }) => {
   }
   if (!miss) return same(file);
   const found = meet(([g]) => [miss(g)], [own], [0.08]);
-  return found ? { exercise: withHands(file, { grip: clamp(found[0], 0.8, 2.4) }), gave: ['grip'] } : same(file);
+  if (!found) return same(file);
+  let exercise = withHands(file, { grip: clamp(found[0], 0.8, 2.4) });
+  // A wider squat grip frees the shoulder but can bend the wrist. Bring the elbows forward when grip alone cannot do both.
+  if (file.hands.from === 'back' && file.elbows) {
+    const [[out, up, back], end] = file.elbows;
+    const set = (z: number): Exercise => ({ ...exercise, elbows: [[out, up, z], end] });
+    const off = (z: number) => {
+      const a = measure(body, createStills(body, set(z), true)(0).bones, 'L');
+      return Math.max(a.deviation - 9.5, -room(a));
+    };
+    if (off(back) > 0.01) {
+      const fit = meet(([z]) => [off(z)], [back], [0.1]);
+      if (fit) exercise = set(clamp(fit[0], back, 0));
+    }
+  }
+  return { exercise, gave: ['grip'] };
 };
 
 /** With the forearms upright the place the bar meets the chest sets how far the upper arms lie from the ribs. */
@@ -244,35 +259,43 @@ const touch: Fit = ({ file, body }) => {
   const [own, out] = file.hands.to.chest, set = (y: number) => withHands(file, { to: { chest: [y, out] } });
   const miss = (y: number) => {
     const b = createStills(body, set(y), true)(1).bones, arm = rotate(inv(b.thorax.r), sub(b.ulnaL.p, b.humL.p));
-    return Math.atan2(arm[0], -arm[1]) * DEG - file.targets.tuck.range[0] - 0.5;
+    const tuck = Math.atan2(arm[0], -arm[1]) * DEG, fore = sub(b.handL.p, b.ulnaL.p);
+    const lean = Math.atan2(Math.hypot(fore[0], fore[2]), fore[1]) * DEG;
+    return [file.targets.tuck.range[0] + 0.5 - tuck, lean - (file.targets.lean?.range[1] ?? 90) + 0.5];
   };
-  if (miss(own) >= 0) return same(file);
-  const found = meet(([y]) => [miss(y)], [own], [0.01]);
+  const [tuck, lean] = miss(own), goal = tuck > 0 ? 0 : 1;
+  if (Math.max(tuck, lean) <= 0) return same(file);
+  const found = meet(([y]) => [miss(y)[goal]], [own], [0.01]);
   return found ? { exercise: set(found[0]), gave: ['reach'] } : same(file);
 };
 
 /** As the bar leaves the knees the elbow can trail it further than the forearm allows. Bring it under the load sooner. */
 const row: Fit = ({ file, body }) => {
   if (file.hands.mode !== 'bar' || !file.hands.trail) return same(file);
-  const { trail } = file.hands, own = read(trail, 0), set = (x: number) => withHands(file, { trail: between(trail, x, read(trail, 1)) });
-  const still = createStills(body, file, true), tilt = (s: Still) => { const v = sub(s.bones.handL.p, s.bones.ulnaL.p); return Math.atan2(v[2], Math.abs(v[1])) * DEG; };
-  const peak = [1 / 6, 1 / 4, 1 / 3].map((d) => ({ d, angle: tilt(still(d)) })).sort((a, b) => b.angle - a.angle)[0];
-  if (peak.angle <= 9.6) return same(file);
-  const found = meet(([x]) => [tilt(createStills(body, set(x), true)(peak.d)) - 9.6], [own], [0.01]);
-  return found ? { exercise: set(clamp(found[0], 0, own)), gave: ['reach'] } : same(file);
+  const { trail } = file.hands, start = read(trail, 0), end = read(trail, 1);
+  const set = (x: number, y: number) => withHands(file, { trail: between(trail, x, y) });
+  const tilt = (s: Still) => { const v = sub(s.bones.handL.p, s.bones.ulnaL.p); return Math.atan2(v[2], Math.abs(v[1])) * DEG; };
+  // Stack the forearm at the chest first. Moving either end can move the peak on the way up.
+  const above = (y: number) => tilt(createStills(body, set(start, y), true)(1)) - 9.6;
+  const y = above(end) > 0 ? clamp(meet(([v]) => [above(v)], [end], [0.01])?.[0] ?? end, 0, end) : end;
+  const peak = (x: number) => {
+    const still = createStills(body, set(x, y), true);
+    return Math.max(...[1 / 6, 0.2, 1 / 4, 1 / 3].map((d) => tilt(still(d)))) - 9.6;
+  };
+  const x = peak(start) > 0 ? clamp(meet(([v]) => [peak(v)], [start], [0.01])?.[0] ?? start, 0, start) : start;
+  return x === start && y === end ? same(file) : { exercise: set(x, y), gave: ['reach'] };
 };
 
-/** Near the hip the thigh is thicker. Let the shoulders drop under a bar, or bend the elbow to lift a dumbbell clear. */
-const clearThigh = (channel: 'elevate' | 'elbow'): Fit => ({ file, body }) => {
-  const c = file.pose[channel], own = read(c, 1), start = read(c, 0);
-  const set = (end: number) => withPose(file, { [channel]: start === own ? [start, end] : between(c, start, end) });
-  // Aim two millimetres inside the outline's allowance, leaving room for the smoothed bar path.
-  const miss = (x: number) => { const s = createStills(body, set(x), true)(1); return loadGap(body, s.bones, s.props).thigh * 1000 + 4; };
-  if (miss(own) >= 0) return same(file);
-  const found = meet(([x]) => [miss(x)], [own], [4]);
-  if (!found) return same(file);
-  const end = channel === 'elbow' ? clamp(found[0], own, Math.min(150, own + 12)) : clamp(found[0], -10, own);
-  return { exercise: set(end), gave: ['reach'] };
+/** Move the hands with the weight. A hanging bar comes closest near standing, a dumbbell during the step or at the bottom. */
+const clearThigh: Fit = ({ file, body }) => {
+  const hands = file.hands;
+  if (hands.mode !== 'bar' && hands.mode !== 'sides') return same(file);
+  const still = createStills(body, file, true);
+  const depths = hands.mode === 'sides' ? (file.feet.rear ? [0, 0.28, 1] : [0]) : file.id === 'deadlift' ? [1, 0.97] : [0, 0.03];
+  const gap = Math.min(...depths.map((d) => { const s = still(d); return loadGap(body, s.bones, s.props).thigh; }));
+  if (gap >= -0.002) return same(file);
+  const space = clamp((hands.space ?? 0) + 0.002 - gap, 0, 0.08);
+  return { exercise: { ...file, hands: { ...hands, space } }, gave: ['reach'] };
 };
 
 /** The head lies on the pad as deep as the file has it. */
@@ -301,8 +324,18 @@ const clear: Fit = ({ file, was, body }) => {
 const STEPPING = [0.37, 0.48, 0.53], LANDED = [0.58, 0.75, 1];
 /** How much of what the ankle lacks the trunk makes up, by depth. It dies out once the rear foot carries weight. */
 const LEANS: Channel = [[0.25, 1], [0.48, 1], [0.75, 0]];
-/** The depth at which the stepping foot is off the floor and the body stands on the other one. */
-const LIFTS = 0.18;
+// At toe lift the back foot can no longer help with sideways balance. Find that point on this leg's swing.
+function sideShift(body: Body, file: Exercise): number {
+  const rear = file.feet.rear!, height = rear.lift * body.grown.thigh;
+  if (!rear.shift || height <= 0.02) return 1;
+  const back = read(rear.back, 1) * Math.asin(0.02 / height) / Math.PI;
+  let lo = 0, hi = STEPPING[0];
+  for (let i = 0; i < 10; i += 1) { const d = (lo + hi) / 2; if (read(rear.back, d) < back) lo = d; else hi = d; }
+  const s = createStills(body, file, true)(lo), mass = centreOfMass(body, s.bones, carried(file, s.props));
+  const aside = (s.bones.toeL.p[0] - mass[0]) / body.grown.size;
+  // The feet stay put while the hips move, so leave a few millimetres for the weight of the legs.
+  return 1 + Math.max(0, aside - 0.056) / Math.max(0.01, read(rear.shift, lo));
+}
 /** A leg closer to straight than this snaps when it bends again. */
 const REACHES = 0.985;
 /**
@@ -313,8 +346,7 @@ const REACHES = 0.985;
  */
 const lunge: Fit = ({ file, was, body, limits }) => {
   const rear = file.feet.rear!, limit = limits.ankle ?? USUAL_ANKLE, { size } = body.grown, leg = body.leg.L, gave = new Set<Gave>();
-  // To stand on one foot the body moves over it. Wider hips put the foot further out, and the body has to go all of that way.
-  const over = Math.max(0, 1 + file.feet.width * (body.hipWidth / size - was.hipWidth) / 2 / Math.max(0.01, read(rear.shift, LIFTS)));
+  const over = sideShift(body, file);
   type At = { d: number; knee: number; pelvis: number; weight: number };
   const own = (d: number): At => ({ d, knee: read(file.pose.knee, d), pelvis: read(file.pose.pelvis, d), weight: read(rear.weight, d) });
   const early = points(file.pose.knee).map(([d]) => d).filter((d) => d < STEPPING[0]).map(own);
@@ -361,15 +393,15 @@ const then = (...fits: Fit[]): Fit => (job) => fits.reduce<Fitted>((done, fit) =
 /** How each lift is fitted, and which of its file's target ranges belong to the figure alone, because they follow from the bones. */
 const FITS: Record<string, { fit: Fit; own: string[] }> = {
   'back-squat': { fit: then(hold, squat), own: ['hip', 'knee', 'trunk', 'ankle'] },
-  deadlift: { fit: then(deadlift, clearThigh('elevate')), own: [] },
-  'romanian-deadlift': { fit: hinge(1), own: ['hip', 'trunk', 'ankle'] },
-  'reverse-lunge': { fit: then(lunge, clearThigh('elbow')), own: ['hip', 'knee', 'ankle'] },
+  deadlift: { fit: then(deadlift, clearThigh), own: [] },
+  'romanian-deadlift': { fit: then(hinge(1), clearThigh), own: ['hip', 'trunk', 'ankle'] },
+  'reverse-lunge': { fit: then(lunge, clearThigh), own: ['hip', 'knee', 'ankle'] },
   'bench-press': { fit: then(pillow, grip(0, 1), touch), own: ['elbow'] },
   'bent-over-row': { fit: then(hinge(0), row), own: ['hip', 'elbow', 'trunk'] },
   'overhead-press': { fit: then(grip(0), hold), own: [] },
   'push-up': { fit: then(grip(1), reach((r) => r.chest)), own: ['elbow'] },
   'pull-up': { fit: then(grip(1), reach((r) => r.chin - r.bar)), own: ['elbow'] },
-  'biceps-curl': { fit: clear, own: [] }, 'lateral-raise': { fit: clear, own: [] }, 'calf-raise': { fit: ({ file }) => same(file), own: [] },
+  'biceps-curl': { fit: clear, own: [] }, 'lateral-raise': { fit: clear, own: [] }, 'calf-raise': { fit: clearThigh, own: [] },
 };
 
 /** Keep the end poses for guidance as we check the whole rep, including the spaces between solved depths. */
