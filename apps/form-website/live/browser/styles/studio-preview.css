@@ -2,7 +2,26 @@
   all: initial;
   display: block;
   color-scheme: light;
-  --frame: #15171a;
+  position: relative;
+  > div { position: absolute; inset: 0 auto auto 0; transform-origin: top left; }
+  .device {
+    --font: var(--form-font-text);
+    --display: var(--form-font-display);
+    box-shadow: var(--form-e3);
+  }
+  .device:not([data-experience="friendly"]) {
+    --paper: var(--form-paper); --ink: var(--form-ink); --secondary: var(--form-secondary);
+    --surface: var(--form-surface); --primary: var(--form-action); --onAction: var(--form-on-action);
+    --actionText: var(--form-action); --actionPressed: var(--form-action-pressed);
+    --selection: var(--form-selection); --line: var(--form-line); --controlBorder: var(--form-control-border);
+    --accent: var(--form-selection); --onAccent: var(--form-ink); --focus: var(--form-focus);
+    --atmosphere: var(--form-atmosphere); --chart: var(--form-chart);
+  }
+  .device.form-look[data-lettering] { font: 400 var(--base)/1.35 var(--font); }
+  .device[data-detail="advanced"] .stats strong { font-variant-numeric: tabular-nums; }
+  .figure { width: 36%; flex: none; }
+  .card:has(.greeting) { background: linear-gradient(115deg, var(--atmosphere), var(--paper)); }
+  .card:has(.primary) { box-shadow: var(--form-e1); }
   --font: "Form Atkinson", system-ui, sans-serif;
   --display: "Form Bricolage", var(--font);
   --base: 17px;
@@ -21,7 +40,7 @@
   * { box-sizing: border-box; min-width: 0; }
   .device { background: var(--paper); color: var(--ink); display: flex; overflow: hidden;
     font: 400 var(--base)/1.35 var(--font); overflow-wrap: anywhere; }
-  .iphone { flex-direction: column; height: 874px; width: 402px; border: 6px solid var(--frame); border-radius: 48px; }
+  .iphone { flex-direction: column; height: 874px; width: 402px; border: 1px solid var(--line); border-radius: 48px; }
   .web { flex-direction: row-reverse; width: 1120px; height: 760px; border: 1px solid var(--line); border-radius: 14px; }
   .sharp { --radius: 4px; --button: 4px; }
   .balanced { --radius: 16px; --button: 12px; }
@@ -47,7 +66,7 @@
   small { font-size: var(--small); }
   button, input {
     appearance: none; background: var(--surface); color: var(--actionText); font: inherit; font-weight: 700;
-    border-radius: var(--button); min-height: var(--target); padding: var(--sm) var(--gap);
+    border-radius: var(--button); min-height: var(--hit,var(--target)); padding: var(--sm) var(--gap);
     cursor: pointer; border: 1px solid var(--controlBorder);
   }
   button:hover:enabled, [aria-current], [aria-pressed=true] { background: var(--selection); }
@@ -61,17 +80,14 @@
   .card { display: grid; gap: var(--gap); background: var(--surface); padding: var(--pad); border-radius: var(--radius);
     border: 1px solid var(--line); }
   .card > div:not([class]) > * + * { margin-top: var(--gap); }
-  .card:has(.greeting) { background: transparent; border: 0; padding: var(--xs); }
-  .sun { display: grid; place-items: center; height: 3.5em; width: 3.5em; flex: none;
-    border-radius: var(--round); background: var(--accent); color: var(--onAccent); transform: rotate(14deg); }
-  .sun svg { width: 2em; }
   .banner { padding: var(--gap); border-radius: var(--radius); background: var(--atmosphere); color: var(--ink); }
-  .edit-block { padding: var(--xs); border-radius: var(--radius); border: 2px dashed var(--line); cursor: pointer; }
+  .edit-block:not(:hover,:focus-within,.selected) .tools button { background: transparent; }
+  .edit-block { padding: var(--xs); border-radius: var(--radius); border: 2px solid transparent; cursor: pointer; }
   .edit-block:is(.selected, :hover) { border-style: solid; border-color: var(--focus); }
   .edit-block > p { padding: var(--sm); font-size: var(--small); }
   .tools, .links, .switch { display: flex; align-items: center; gap: var(--xs); flex-wrap: wrap; }
-  .tools { font-size: 13px; padding: var(--xs); }
-  .tools button { padding: var(--xs); border-color: transparent; min-height: 32px; min-width: 28px; }
+  .tools { font-size: var(--small); padding: var(--xs); }
+  .tools button { padding: var(--xs); border-color: transparent; min-height: var(--hit,var(--target)); min-width: var(--hit,var(--target)); }
   .tools svg { width: 18px; height: 18px; display: block; pointer-events: none; }
   .tools b { display: inline-block; min-width: 1.5em; background: var(--accent); color: var(--onAccent); border-radius: var(--round); }
   .tools [data-act=select] { margin-right: auto; }
@@ -85,18 +101,19 @@
   .planned { background: var(--accent); color: var(--onAccent); border-radius: var(--button); }
   .stats { grid-template-columns: 1fr 1fr; gap: var(--sm); text-align: left; font-size: .9em; }
   .stats strong { font-size: var(--heading); display: block; }
+  .stats.chart, .stats:has(> :only-child) { grid-template-columns: 1fr; }
   .stats.compact { grid-template-columns: 1fr; }
   .stats.compact strong { display: inline; font-size: inherit; }
   .stats.cards > div { padding: var(--gap); background: var(--atmosphere); border-radius: var(--radius); }
   .bars { display: flex; align-items: end; height: 5em; gap: var(--xs); }
   .bars i { height: var(--bar); flex: 1; background: var(--chart); border-radius: var(--button) var(--button) 0 0; }
-  .stepper button { width: var(--target); }
+  .stepper button { width: var(--hit,var(--target)); }
   nav { display: flex; background: var(--surface); border-top: 1px solid var(--line); padding: var(--sm) var(--sm) var(--pad); }
   nav button { display: flex; align-items: center; justify-content: center; gap: var(--xs); flex-direction: column;
-    flex: 1; font-size: .73em; padding: var(--sm) 1px; border: none; color: var(--secondary); border-radius: var(--radius); }
+    flex: 1; font-size: var(--small); padding: var(--sm) 1px; border: none; color: var(--secondary); border-radius: var(--radius); }
   nav [aria-current] { color: var(--actionText); text-decoration: underline; text-underline-offset: .25em; }
   nav svg { width: 23px; height: 23px; }
-  .web nav { flex-direction: column; width: 224px; gap: var(--gap); padding: var(--pad); border-right: 1px solid var(--line); }
+  .web nav { overflow: auto; flex-direction: column; width: 224px; gap: var(--gap); padding: var(--pad); border-right: 1px solid var(--line); }
   .web nav button { flex: none; flex-direction: row; justify-content: start; gap: var(--gap); padding: var(--gap); font-size: 1em; }
   .web nav strong { padding: var(--gap); }
   @media (forced-colors:active) {
