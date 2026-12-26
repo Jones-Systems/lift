@@ -3,7 +3,8 @@ import { View } from 'react-native';
 import { dayText } from '../../journeys/dates';
 import { movementById } from '../data/movements';
 import { samplePast } from '../data/past';
-import { useNav } from '../nav';
+import { weigh } from '../data/weight';
+import { useHost, useNav } from '../nav';
 import { Button, TextLink } from '../paper/controls';
 import { Cutout } from '../paper/Cutout';
 import { Tap } from '../paper/motion';
@@ -17,6 +18,7 @@ const past = samplePast();
 export function History() {
   const skin = useSkin();
   const nav = useNav();
+  const { prefs } = useHost();
   const [count, setCount] = useState(12);
   const [open, setOpen] = useState<string | null>(null);
   const shown = past.slice(0, count);
@@ -28,11 +30,11 @@ export function History() {
         const items = row.moves.map(id => movementById[id]);
         const on = open === row.id;
         return <View key={row.id}>
-          <Tap label={`${dayText(row.date)}, ${row.name}, ${row.minutes} minutes${row.weight ? `, ${row.weight} pounds` : ', bodyweight'}`} state={{ expanded: on }} onPress={() => setOpen(on ? null : row.id)} lift={0.4}>
+          <Tap label={`${dayText(row.date)}, ${row.name}, ${row.minutes} minutes${row.weight ? `, ${weigh(row.weight, prefs.unit)}` : ', bodyweight'}`} state={{ expanded: on }} onPress={() => setOpen(on ? null : row.id)} lift={0.4}>
             <View style={h.past}>
               <View style={h.date}><Cutout flat shape={row.snack ? 'dot' : 'tab'} color={row.snack ? skin.sunPale : skin.papers[items[0].family].sheet} style={g.paper} />
                 <Words as="small">{dayText(row.date, { weekday: 'short' })}</Words><Words as="label">{Number(row.date.slice(-2))}</Words></View>
-              <View style={h.shrink}><Words as="label">{row.name}</Words><Words as="small" soft>{row.minutes} min · {row.weight ? `${row.weight.toLocaleString('en-US')} lb` : 'bodyweight'}</Words></View>
+              <View style={h.shrink}><Words as="label">{row.name}</Words><Words as="small" soft>{row.minutes} min · {row.weight ? weigh(row.weight, prefs.unit) : 'bodyweight'}</Words></View>
               <View style={h.pastArts}>{items.slice(0, 3).map(item => <View key={item.id} style={h.pastArt}><Cutout flat shape={familyShape[item.family]} color={skin.papers[item.family].sheet} style={g.paper} /></View>)}</View>
             </View>
           </Tap>

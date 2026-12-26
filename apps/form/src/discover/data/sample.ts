@@ -1,4 +1,5 @@
 import type { PlannedMove, PlannedSet, PlannedWorkout, Prefs } from '../contract';
+import { inUnit, weigh } from './weight';
 import { movementById } from './movements';
 
 /** What a host app would supply. Made up, and kept on this device. */
@@ -28,14 +29,14 @@ export const samplePrefs: Prefs = { textSize: 0, calm: false, unit: 'lb', rest: 
 export const sampleFavourites = ['goblet-squat', 'glute-bridge', 'supported-row'];
 
 /** "3 sets · 8 to 10 reps · 15 to 20 lb", always saying bodyweight when there is no weight. */
-export function setsLine(planned: PlannedMove) {
+export function setsLine(planned: PlannedMove, unit: Prefs['unit'] = 'lb') {
   const span = (values: number[]) => {
     const low = Math.min(...values), high = Math.max(...values);
     return low === high ? String(low) : `${low} to ${high}`;
   };
   const count = planned.sets.length;
   const reps = planned.sets.flatMap(s => s.reps ?? []), seconds = planned.sets.flatMap(s => s.seconds ?? []), loads = planned.sets.flatMap(s => s.load ?? []);
-  const side = movementById[planned.id]?.perSide ? ' each side' : '';
+  const side = movementById[planned.id]?.perSide ? ' each\u00a0side' : '';
   return [`${count} ${count === 1 ? 'set' : 'sets'}`, seconds.length ? span(seconds) + ' seconds' : span(reps) + ' reps' + side,
-    loads.length ? span(loads) + ' lb' : 'bodyweight'].join(' · ');
+    loads.length ? [...new Set([Math.min(...loads), Math.max(...loads)])].map((load, i, all) => i < all.length - 1 ? String(inUnit(load, unit)) : weigh(load, unit)).join(' to ') : 'bodyweight'].join(' · ');
 }

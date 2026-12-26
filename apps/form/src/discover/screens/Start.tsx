@@ -16,18 +16,18 @@ export function StartSheet({ workoutId }: { workoutId: string }) {
   const nav = useNav();
   const skin = useSkin();
   const calm = useCalm();
-  const { workouts } = useHost();
+  const { workouts, prefs } = useHost();
   const plan = workouts.find(w => w.id === workoutId) ?? workouts[0];
   return <Sheet title={`Start ${plan.name}?`} foot={<View style={h.actions}>
     <Button quiet label="Not yet" onPress={nav.close} />
     <Button label="Yes, start" icon="play" style={h.grow} onPress={() => { nav.close(); nav.say('This is where your app opens the workout.'); }} />
   </View>}>
-    <Words soft>About {plan.minutes} minutes. Here’s what’s in it:</Words>
+    <Words soft>About {plan.minutes} minutes, resting {prefs.rest < 120 ? `${prefs.rest} seconds` : '2 minutes'} between sets.</Words>
     {plan.moves.map(move => {
       const item = movementById[move.id];
       return <View key={move.key} style={h.move}>
         <View style={h.moveArt}><Cutout shape={familyShape[item.family]} color={skin.papers[item.family].sheet} style={h.movePaper} /><Mover item={item} playing={!calm} label="" /></View>
-        <View style={h.shrink}><Words as="label">{item.name}</Words><Words as="small" soft>{setsLine(move)}</Words></View>
+        <View style={h.shrink}><Words as="label">{item.name}</Words><Words as="small" soft>{setsLine(move, prefs.unit)}</Words></View>
       </View>;
     })}
   </Sheet>;

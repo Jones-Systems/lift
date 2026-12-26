@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, View } from 'react-native';
+import * as Speech from 'expo-speech';
 import { Ask } from '../ask/Ask';
 import { useHost, useNav } from '../nav';
 import { Chip, TextLink } from '../paper/controls';
@@ -63,7 +64,7 @@ export function Settings({ reset }: { reset(): void }) {
     </View>
     <Toggle label="Calmer screens" about="People hold still and paper stops swinging" icon="body" shape="pebble" color={p.back.sheet} value={prefs.calm} change={calm => setPrefs({ calm })} />
     <Toggle label="Question marks" about="Small notes that explain a word" icon="learn" shape="clover" color={p.chest.sheet} value={prefs.notes} change={notes => setPrefs({ notes })} />
-    <Toggle label="Spoken cues" about="Hear a reminder as each set begins" icon="sound" shape="seed" color={p.middle.sheet} value={prefs.spoken} change={spoken => setPrefs({ spoken })} />
+    <Toggle label="Spoken cues" about="Hear a reminder as each set begins" icon="sound" shape="seed" color={p.middle.sheet} value={prefs.spoken} change={spoken => { setPrefs({ spoken }); if (spoken) Speech.speak('Stand tall, and take your time.', { rate: 0.95 }); else void Speech.stop(); }} />
     <View style={g.block}>
       <View style={g.row}><Words as="heading">Rest between sets</Words><Ask topic="rest" /></View>
       <View style={g.wrap}>{[30, 45, 60, 90, 120].map(rest => <Chip key={rest} label={rest < 120 ? `${rest} sec` : '2 min'} selected={prefs.rest === rest} onPress={() => setPrefs({ rest })} />)}</View>

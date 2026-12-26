@@ -80,4 +80,12 @@ describe('the rest of the app', () => {
     await fireEvent.press(screen.getByLabelText('Undo'));
     expect(screen.getByLabelText(/^One-arm row/)).toBeTruthy();
   });
+  it('shows weights in the unit someone picked, and keeps bodyweight as a word', async () => {
+    await open('screen=settings');
+    await fireEvent.press(screen.getByLabelText('Kilograms'));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Workout' }));
+    expect(screen.getByLabelText(/^Goblet squat\. .*7 to 9\skg$/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Wall push-up\. .*bodyweight$/)).toBeTruthy();
+    expect(screen.queryByText(/\blb\b/)).toBeNull();
+  });
 });

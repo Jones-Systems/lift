@@ -38,7 +38,7 @@ function WeekStrip() {
 /** An ordinary screen, here to show the bar, the coach button and the question marks at work. */
 export function Today() {
   const nav = useNav();
-  const { workouts } = useHost();
+  const { workouts, prefs } = useHost();
   const skin = useSkin();
   const calm = useCalm();
   const beat = useRef(new Animated.Value(0)).current;
@@ -60,7 +60,7 @@ export function Today() {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={g.bleed} contentContainerStyle={h.pieces}>
       {plan.moves.map((move, i) => {
         const item = movementById[move.id];
-        return <Pinned key={move.key} delay={i * 60}><Tap label={`${item.name}. ${setsLine(move)}`} onPress={() => nav.go({ screen: 'movement', id: item.id })} style={h.piece}>
+        return <Pinned key={move.key} delay={i * 60}><Tap label={`${item.name}. ${setsLine(move, prefs.unit)}`} onPress={() => nav.go({ screen: 'movement', id: item.id })} style={h.piece}>
           <View style={h.pieceArt}><Cutout shape={familyShape[item.family]} color={skin.papers[item.family].sheet} style={h.piecePaper} /><Mover item={item} playing={false} label="" /></View>
           <Words as="label" center lines={2}>{item.name}</Words>
         </Tap></Pinned>;

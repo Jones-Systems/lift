@@ -4,6 +4,7 @@ import type { PlannedMove, PlannedWorkout } from '../contract';
 import { Ask } from '../ask/Ask';
 import { movementById } from '../data/movements';
 import { setsLine } from '../data/sample';
+import { weigh } from '../data/weight';
 import { Mover } from '../figure/Mover';
 import { useHost, useNav } from '../nav';
 import { Button, Round, TextLink } from '../paper/controls';
@@ -40,7 +41,7 @@ function Opened({ plan, move }: { plan: PlannedWorkout; move: PlannedMove }) {
     <View style={h.sets}>{move.sets.map((set, i) => <View key={i} style={h.set}>
       <Cutout flat shape="tab" color={skin.papers[item.family].pale} style={g.paper} />
       <Words as="label">{set.seconds ? `${set.seconds} sec` : `${set.reps} reps`}</Words>
-      <Words as="small" soft>{set.load === null ? 'bodyweight' : `${set.load} lb`}</Words>
+      <Words as="small" soft>{set.load === null ? 'bodyweight' : weigh(set.load, host.prefs.unit)}</Words>
     </View>)}</View>
     <View style={g.wrap}>
       {item.easier && <TextLink icon="down" label={`Easier: ${movementById[item.easier.id].name}`} onPress={() => swap(item.easier!.id)} hint="Swaps this movement" />}
@@ -52,12 +53,13 @@ function Opened({ plan, move }: { plan: PlannedWorkout; move: PlannedMove }) {
 
 function Move({ plan, move, open, toggle }: { plan: PlannedWorkout; move: PlannedMove; open: boolean; toggle(): void }) {
   const skin = useSkin();
+  const { prefs } = useHost();
   const item = movementById[move.id];
   return <View>
-    <Tap label={`${item.name}. ${setsLine(move)}`} hint={open ? 'Closes the details' : 'Opens the details'} state={{ expanded: open }} onPress={toggle} lift={0.5}>
+    <Tap label={`${item.name}. ${setsLine(move, prefs.unit)}`} hint={open ? 'Closes the details' : 'Opens the details'} state={{ expanded: open }} onPress={toggle} lift={0.5}>
       <View style={h.move}>
         <View style={h.moveArt}><Cutout shape={familyShape[item.family]} color={skin.papers[item.family].sheet} style={h.movePaper} /><Mover item={item} playing={false} label="" /></View>
-        <View style={h.shrink}><Words as="label">{item.name}</Words><Words as="small" soft>{setsLine(move)}</Words></View>
+        <View style={h.shrink}><Words as="label">{item.name}</Words><Words as="small" soft>{setsLine(move, prefs.unit)}</Words></View>
         <Icon name={open ? 'up' : 'down'} color={skin.soft} size={22} />
       </View>
     </Tap>

@@ -75,7 +75,7 @@ export function More() {
                   <Cutout flat shape={hit.item ? familyShape[hit.item.family] : 'leaf'} color={hit.item ? p[hit.item.family].sheet : p.back.pale} style={m.cover} />
                   {hit.item ? <Mover item={hit.item} playing={!calm} label="" /> : <Icon name={hit.icon} color={p.back.deep} />}
                 </View>
-                <View style={m.shrink}><Words as="label" lines={2}>{hit.title}</Words><Words as="small" soft lines={1}>{hit.about}</Words></View>
+                <View style={m.shrink}><Words as="label" lines={2}>{hit.title}</Words><Words as="small" soft lines={2}>{hit.about}</Words></View>
               </View>
             </Tap>)}
             {!found.length && <Words soft>Nothing by that name yet. Try a body part, like “back”, or something you have, like “chair”.</Words>}
