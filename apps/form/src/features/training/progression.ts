@@ -69,7 +69,7 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
   return { ...result('offer_step_up', 'ready', repMin), offerKg: tidy(weight + stepKg) };
 }
 
-export type RotationPlan = Readonly<{ id: string; updatedAt: string; items: readonly Readonly<{ id: string }>[] }>;
+export type RotationPlan = Readonly<{ id: string; createdAt: string; updatedAt: string; items: readonly Readonly<{ id: string }>[] }>;
 export type FinishedWorkout = Readonly<{ planId: string; completedAt: string | null; sets: readonly Readonly<{ status: string }>[] }>;
 
 /** The usual next step for a movement in kilograms, from its catalog load label. A guess: nobody is asked which weights they own. */
@@ -104,6 +104,9 @@ export function starterPlace(plan: RotationPlan): { place: number; of: number } 
   return null;
 }
 
+// The server saves a starter week in one step. A missing or unreadable day must not be filled from an older week.
+const savedTogether = (a: RotationPlan, b: RotationPlan) => Math.abs(Date.parse(a.createdAt) - Date.parse(b.createdAt)) <= 2000;
+
 /**
  * The workout to offer: the starter workout finished longest ago, where finished means at least one confirmed set. A missed day never skips one, and a removed one is
  * simply left out. When the most recently saved plan is not a starter workout, that plan is offered as before.
@@ -114,6 +117,7 @@ export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history
   if (!first || !own) return first ?? null;
   const newest = new Map<number, P>();
   for (const plan of [...plans].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
+    if (plan !== first && !savedTogether(first, plan)) continue;
     const place = starterPlace(plan);
     if (place && place.of === own.of && !newest.has(place.place)) newest.set(place.place, plan);
   }

@@ -41,9 +41,9 @@ for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'leg
   helpers[name] = actualFunction('TrainingSlot.tsx', name, { ...helpers, decodePlan });
 }
 const ui = Object.fromEntries(['View', 'Screen', 'Nav', 'Txt', 'Gutter', 'Title', 'Section', 'ErrorNotice', 'LoadingSkeleton',
-  'SessionSummary', 'ResumeAction', 'ShortMovements', 'PrimaryAction', 'PlainAction', 'Choices', 'ChoiceRow', 'Notice'].map(name => [name, name]));
-const startedAt = actualFunction('screens.tsx', 'startedAt', model);
-const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, startedAt, useClock() {}, s: { targets: {} } });
+  'SessionSummary', 'ResumeAction', 'ShortMovements', 'PrimaryAction', 'PlainAction', 'Choices', 'ChoiceRow', 'Notice', 'WaitingNotices'].map(name => [name, name]));
+const startedAt = actualFunction('screens.tsx', 'startedAt', model), waitingLines = actualFunction('screens.tsx', 'waitingLines', copy);
+const WorkoutStartScreen = actualFunction('screens.tsx', 'WorkoutStartScreen', { ...ui, ...model, ...copy, startedAt, waitingLines, useClock() {}, s: { targets: {} } });
 const drain = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
   let resolve, reject;

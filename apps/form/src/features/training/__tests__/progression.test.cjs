@@ -82,7 +82,7 @@ test('steps follow the equipment and the unit, and only confirmed sets of finish
 });
 
 test('workouts take turns by when each was last finished; a missed day, a removed one or a personal plan is respected', () => {
-  const plan = (place, updatedAt = '2026-06-01') => ({ id: `w${place}`, updatedAt, items: [{ id: `starter-w${place}of3-x` }] });
+  const plan = (place, updatedAt = '2026-06-01') => ({ id: `w${place}`, createdAt: '2026-06-01', updatedAt, items: [{ id: `starter-w${place}of3-x` }] });
   const done = (place, day) => ({ planId: `w${place}`, completedAt: `2026-06-0${day}T00:00:00.000Z`, sets: [{ status: 'confirmed' }] });
   const all = [plan(1), plan(2), plan(3)];
   assert.equal(nextWorkout(all, []).id, 'w1');

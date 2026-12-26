@@ -7,6 +7,7 @@ import type { Account, AppMode, Plan } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
 import { ApiError, FormTransport } from '../../src/api/transport';
+import { PC } from '../../src/features/progress/copy';
 import { trendExercises, trendGroups, trendLift, trendRecords, trendsAnswer, trendSeries } from '../../src/features/progress/fixtures';
 import { bars, dayLabel, liftMetrics, liftPoints, periodLabel, recordRows } from '../../src/features/progress/model';
 import { useTrends } from '../../src/features/progress/useTrends';
@@ -14,8 +15,17 @@ import { FoundationProvider } from '../../src/features/shared/foundation';
 import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 
 jest.mock('expo-crypto', () => ({
-  ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
   randomUUID: () => require('node:crypto').randomUUID(),
+  CryptoDigestAlgorithm: { SHA256: 'sha256' },
+  digestStringAsync: async (algorithm: string, value: string) => require('node:crypto').createHash(algorithm).update(value).digest('hex'),
+}));
+// A set must be stored locally before the server can receive it and hold its reply.
+const mockDevice = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only', isAvailableAsync: async () => true,
+  getItemAsync: async (key: string) => mockDevice.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => { mockDevice.set(key, value); },
+  deleteItemAsync: async (key: string) => { mockDevice.delete(key); },
 }));
 
 type Kind = 'full' | 'one' | 'none';
@@ -35,8 +45,8 @@ function json(value: unknown) {
   return response;
 }
 
-async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', missing = false, history = [], groups }: {
-  kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb'; missing?: boolean; history?: unknown[]; groups?: unknown;
+async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', missing = false, history = [], groups, records }: {
+  kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb'; missing?: boolean; history?: unknown[]; groups?: unknown; records?: unknown;
 } = {}) {
   const state = { offline: false, today: '2026-12-25', kind, answerSet: null as (() => void) | null, reads: [] as string[] };
   const calls: URL[] = [];
@@ -53,7 +63,7 @@ async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', mis
         volumeKg: totals.volumeKg, maxWeightKg: 30 }] : [], units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     }
     if (path === '/v1/stats/trends') return json({ ...trendsAnswer({ kind: state.kind, bucket: target.searchParams.get('bucket') as 'week',
-      exercise: target.searchParams.get('exercise') ?? undefined }), zone: target.searchParams.get('zone'), today: state.today, ...(groups ? { groups } : {}) });
+      exercise: target.searchParams.get('exercise') ?? undefined }), zone: target.searchParams.get('zone'), today: state.today, ...(groups ? { groups } : {}), ...(records ? { records } : {}) });
     if (path.endsWith('/cue-preferences')) return json({ exerciseId: 'goblet-squat', revision: 1, requiredConstraints: [], availableCues: [], kept: [], rejected: [], order: [], replacementRequested: [] });
     const session = { id: 'session', revision: 1, planId: plan.id, planRevision: 1, status: 'active', planSnapshot: plan, sets: [], startedAt: at, completedAt: null,
       occurrences: [{ id: 'occurrence', itemId: 'item', exerciseId: 'goblet-squat', position: 0, target: plan.items[0] }] };
@@ -61,8 +71,9 @@ async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', mis
     if (path === '/v1/workout-sessions/active') return json({ session: history.find(item => (item as { status: string }).status === 'active') ?? null });
     if (path === '/v1/workout-sessions/session/sets') {
       await new Promise<void>(resolve => { state.answerSet = resolve; });
-      const { expectedRevision: _, ...sent } = JSON.parse(String(init!.body));
-      return json({ set: { ...sent, id: 'logged', revision: 1, createdAt: at, updatedAt: at }, sessionRevision: 2 });
+      const { expectedRevision: _, next, ...sent } = JSON.parse(String(init!.body));
+      return json({ set: { ...sent, id: sent.id ?? 'logged', setNumber: next ? 1 : sent.setNumber,
+        revision: 1, createdAt: at, updatedAt: at }, sessionRevision: 2 });
     }
     throw new Error(`Unexpected request ${path}`);
   });
@@ -86,7 +97,7 @@ async function open() {
 beforeEach(() => { jest.useFakeTimers({ now: new Date('2026-12-25T17:00:00.000Z'), doNotFake: ['hrtime', 'nextTick', 'performance', 'queueMicrotask',
   'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval',
   'setTimeout', 'clearTimeout'] }); });
-afterEach(async () => { await cleanup(); jest.useRealTimers(); });
+afterEach(async () => { await cleanup(); mockDevice.clear(); jest.useRealTimers(); });
 
 test('Progress opens Trends with one request that names the phone zone', async () => {
   const { calls } = await mount();
@@ -112,6 +123,17 @@ test.each<[string, 'full' | 'none']>([['with', 'full'], ['without', 'none']])('a
   expect(screen.getByLabelText(known === 'full' ? 'Chest, 6 sets, 4 below typical' : 'Chest, 0 sets, 10 below typical')).toBeTruthy();
   expect(screen.queryByTestId('a-group-core')).toBeNull();
   expect(screen.queryByText('No sets logged this week yet.')).toBeNull();
+});
+
+test.each<[string, 'full' | 'none']>([['with', 'full'], ['without', 'none']])('a kind of record added by a newer server, %s records this app knows, is one line and does not hide Trends', async (_name, known) => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const records = trendRecords(known);
+  await mount({ records: { ...records, items: [...records.items, { setId: 'later', kind: 'most-reps', exerciseId: 'goblet-squat', reps: 20 }] } });
+  await open();
+  expect(await screen.findByTestId('a-records-newer')).toHaveTextContent('Update the app to see this');
+  expect(screen.getByLabelText('This week: 2 workouts finished')).toBeTruthy();
+  expect(screen.queryAllByLabelText(/^Goblet squat, 30 kg × 8/)).toHaveLength(known === 'full' ? 1 : 0);
+  expect(screen.queryByText(PC.recordsEmpty)).toBeNull();
 });
 
 test('ranges show that period’s own totals; All uses the all-time block and draws no chart', async () => {
