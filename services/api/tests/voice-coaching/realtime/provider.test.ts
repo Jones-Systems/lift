@@ -1,40 +1,107 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import type { CoachingRequestScope } from '../../../src/voice-coaching/contracts.js';
-import { classifyRealtimeFailure, createDisabledRealtimeProvider } from '../../../src/voice-coaching/realtime/provider.js';
+import test, { type TestContext } from 'node:test';
+import { EventEmitter } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { Hono } from 'hono';
+import type WebSocket from 'ws';
+import { DomainError } from '../../../src/errors.js';
+import { safetyReply } from '../../../src/coach/rules.js';
+import type { GroundedAnswer } from '../../../src/grounding/answer.js';
+import { openLiveJournal } from '../../../src/voice-coaching/realtime/journal.js';
+import { classifyRealtimeFailure, createDisabledRealtimeProvider, createLiveProvider } from '../../../src/voice-coaching/realtime/provider.js';
+import { unavailable } from '../../../src/voice-coaching/realtime/screen.js';
+import { liveRoutes } from '../../../src/voice-coaching/realtime/routes.js';
+import { createLiveSessions } from '../../../src/voice-coaching/realtime/sessions.js';
 
-function fixture() {
-  const abort = new AbortController();
-  let checks = 0;
-  const scope: CoachingRequestScope = {
-    actor: { accountId: 'fixture-account', authUserId: 'fixture-user', sessionId: 'fixture-session', epoch: 1 },
-    signal: abort.signal,
-    assertCurrent() { checks++; abort.signal.throwIfAborted(); },
-  };
-  return { abort, scope, checks: () => checks };
+const actor = { accountId: 'fixture-account', authUserId: 'fixture-user', sessionId: 'fixture-session', epoch: 1 };
+const offer = 'v=0\r\nm=audio 9 RTP/AVP 0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+const session = { id: 'live_fixture', expires_at: Math.floor(Date.now() / 1000) + 7200 };
+const accepted = { session: { id: session.id }, transport: { type: 'webrtc', sdp: 'synthetic-answer' } };
+const settings = { apiKey: 'synthetic', voice: 'marin', model: 'gpt-live-1.2' };
+const signal = new AbortController().signal;
+const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+
+class Sideband extends EventEmitter {
+  readyState = 1;
+  sent: Record<string, string>[] = [];
+  send(text: string) { this.sent.push(JSON.parse(text)); }
+  ping() { this.emit('pong'); }
+  terminate() { this.readyState = 3; this.emit('close'); }
+  receive(type: string, fields = {}) { this.emit('message', Buffer.from(JSON.stringify({ type, event_id: randomUUID(), ...fields })), false); }
+  input(delta: string, fields = {}) { this.receive('session.input_transcript.delta', { delta, start_ms: 10, end_ms: 100, ...fields }); }
+  closed() {
+    this.receive('session.closed', { event_id: 'final', session, reason: 'close_requested',
+      usage: { seconds: 33, active_seconds: 30, paused_seconds: 3 } });
+  }
 }
 
-test('default provider advertises disabled and never accepts an offer or claims hangup success', async () => {
-  const { scope, checks } = fixture();
-  const provider = createDisabledRealtimeProvider<string, string>();
-  assert.deepEqual(provider.capability, {
-    available: false, provider: 'openai-realtime', reason: 'transport_policy_pending',
+function fixture(t: TestContext, path = ':memory:') {
+  const journal = openLiveJournal(path, 'fixture');
+  const key = randomUUID(), operation = journal.operation(actor.accountId, key);
+  const sockets: Sideband[] = [], posts: RequestInit[] = [], reports: string[] = [];
+  const state = {
+    now: 0, valid: true, allowed: true, grounded: true, disclosed: true, requests: 0,
+    respond: async () => Response.json(accepted, { status: 201 }),
+  };
+  const provider = createLiveProvider(settings, {
+    async post(url, init) {
+      assert.equal(url, 'https://api.openai.com/v1/live/sessions');
+      posts.push(init!);
+      return state.respond();
+    },
+    socket(url, options) {
+      assert.equal(url, 'wss://api.openai.com/v1/live/sessions/' + session.id + '/attach');
+      assert.deepEqual(options.headers, { Authorization: 'Bearer synthetic' });
+      const socket = new Sideband();
+      sockets.push(socket);
+      queueMicrotask(() => socket.emit('open'));
+      return socket as unknown as WebSocket;
+    },
   });
-  assert.deepEqual(await provider.createCall(scope, { operationId: 'create', offer: 'synthetic' }), {
-    kind: 'not_dispatched', reason: 'transport_policy_pending',
+  const sessions = createLiveSessions({
+    provider, journal, now: () => state.now, report: reason => reports.push(reason),
+    lifecycle: { assertActive() { if (!state.valid) throw new DomainError(401, 'revoked'); } },
+    authorize() { if (!state.allowed) throw new DomainError(403, 'forbidden'); },
+    grounding: () => state.grounded ? {
+      grounding: {
+        host: { configured: true, answer() { state.requests++; return { status: 'informative' } as GroundedAnswer; } },
+        request: { retrieval: { query: 'synthetic', topic: 'EXU-B5', access: 'full', limit: 1 },
+          context: { revision: 'one', facts: [], supersedesRevision: null } },
+        assertAuthorized() {}, assertDisclosureAllowed() { assert.ok(state.disclosed); },
+        maxTextCharacters: 1024, maxProviderTextBytes: 4096,
+      },
+      commentary(text) { assert.match(text, /informative/); return 'Approved reply.'; },
+    } : undefined,
   });
-  assert.deepEqual(await provider.hangup(scope, { operationId: 'stop', providerCallId: 'synthetic' }), {
-    kind: 'not_dispatched', reason: 'transport_policy_pending',
-  });
-  assert.equal(checks(), 2);
-});
+  t.after(() => sessions.close());
+  const active = () => sockets.at(-1)!;
+  const start = async () => {
+    const answer = await sessions.start(actor, key, offer, signal);
+    assert.equal(answer.sdp, accepted.transport.sdp);
+    active().receive('session.started', { session });
+    return active();
+  };
+  return { sessions, journal, key, operation, sockets, posts, reports, state, active, start,
+    advance(ms: number) { state.now += ms; sessions.tick(); },
+    status: (action: 'events' | 'stop' | 'resume' = 'events', revision = -1, warningId = '') =>
+      sessions.status(actor, key, action, signal, revision, warningId) };
+}
 
-test('even disabled operations preserve the original request scope and reject stale callers', async () => {
-  const { scope, abort } = fixture();
-  const provider = createDisabledRealtimeProvider<string, string>('provider_unconfigured');
+test('default provider checks the original scope and cannot create or control a session', async () => {
+  const abort = new AbortController();
+  let checks = 0;
+  const scope = { actor, signal: abort.signal, assertCurrent() { checks++; abort.signal.throwIfAborted(); } };
+  const provider = createDisabledRealtimeProvider();
+  assert.deepEqual(provider.capability, { available: false, provider: 'openai-live', reason: 'transport_policy_pending' });
+  const attempt = () => provider.createCall(scope, { safetyId: 'synthetic', offer }, () => assert.fail());
+  assert.deepEqual(await attempt(), { kind: 'not_dispatched', reason: 'transport_policy_pending' });
+  assert.throws(() => provider.attach('synthetic', { ready() {}, lost() {}, event() {}, heartbeat() {} }), /live_disabled/);
   abort.abort();
-  await assert.rejects(provider.createCall(scope, { operationId: 'create', offer: 'synthetic' }));
-  await assert.rejects(provider.hangup(scope, { operationId: 'stop', providerCallId: 'synthetic' }));
+  await assert.rejects(attempt());
+  assert.equal(checks, 2);
 });
 
 test('possible dispatch remains unknown without documented rejection evidence', () => {
@@ -44,3 +111,306 @@ test('possible dispatch remains unknown without documented rejection evidence', 
   assert.equal(classifyRealtimeFailure({ dispatch: 'not_sent' }).kind, 'not_dispatched');
   assert.equal(classifyRealtimeFailure({ dispatch: 'may_have_been_sent', rejection: 'documented_no_effect' }).kind, 'rejected');
 });
+
+test('authenticated route binds one account, filters capabilities and never sends account data or credentials through SDP', async t => {
+  const f = fixture(t);
+  const app = new Hono();
+  app.onError((e, c) => c.json({}, e instanceof DomainError ? e.status : 503));
+  app.route('/v1/coaching/live', liveRoutes(f.sessions, c => c.req.header('authorization') ? actor : { ...actor, sessionId: '' }));
+  const request = (body: object, token = true) => app.request('/v1/coaching/live/session', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'synthetic' } : {}) },
+    body: JSON.stringify(body),
+  });
+  const input = { operationId: f.key, action: 'start', sdp: offer };
+  assert.equal((await request(input, false)).status, 401);
+  assert.equal((await request({ ...input, accountId: 'other' })).status, 400);
+  assert.equal((await request({ ...input, sdp: offer + 'm=video 9\r\n' })).status, 400);
+  f.state.allowed = false;
+  assert.equal((await request(input)).status, 403);
+  f.state.allowed = true;
+  const responses = await Promise.all([request(input), request(input), request({ ...input, operationId: randomUUID() })]);
+  assert.deepEqual(responses.map(r => r.status), [200, 409, 409]);
+  assert.equal(f.posts.length, 1);
+  assert.equal(responses[0]!.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await responses[0]!.json(), { sdp: 'synthetic-answer', remainingMs: 3600000 });
+  const body = JSON.parse(String(f.posts[0]!.body));
+  assert.deepEqual(body.transport, { type: 'webrtc', sdp: offer });
+  assert.equal(body.session.store, false);
+  assert.equal(body.session.model, settings.model);
+  assert.equal(body.session.audio.output.voice, settings.voice);
+  assert.equal(body.session.delegation.type, 'client');
+  assert.deepEqual(body.session.client.data_channel.allowed_client_events, []);
+  assert.match(body.session.safety_identifier, /^[0-9a-f]{64}$/);
+  assert.doesNotMatch(JSON.stringify(body), /fixture-account|fixture-user/);
+  await assert.rejects(f.sessions.status({ ...actor, sessionId: 'other' }, f.key, 'stop', signal), /live_unavailable/);
+  assert.equal(f.active().sent.length, 0);
+});
+
+test('the server clock warns and closes after one hour even with ongoing presence and zero usage', async t => {
+  const f = fixture(t), socket = await f.start();
+  for (let i = 1; i < 720; i++) {
+    f.advance(5000);
+    const result = await f.status();
+    assert.equal(result.remainingMs, 3600000 - i * 5000);
+    assert.equal(result.warningSeconds, i >= 708 ? 60 : i >= 660 ? 300 : null);
+  }
+  assert.deepEqual(socket.sent, []);
+  f.advance(5000);
+  assert.deepEqual(socket.sent, [{ type: 'session.close' }]);
+  assert.equal((await f.status()).state, 'ending');
+  assert.equal(f.journal.final(f.operation), undefined);
+  socket.closed();
+  assert.equal((await f.status()).state, 'closed');
+});
+
+test('a provider close ends early and only the terminal cumulative total settles', async t => {
+  const f = fixture(t), socket = await f.start();
+  for (const seconds of [12, 15, 15]) socket.receive('session.usage.updated', { usage: { seconds } });
+  assert.equal(f.journal.final(f.operation), undefined);
+  assert.equal((await f.status()).billableSeconds, 15);
+  socket.closed();
+  assert.deepEqual(f.journal.final(f.operation), { terminal: 'final', seconds: 33, active_seconds: 30, paused_seconds: 3 });
+  assert.equal(socket.sent.length, 0);
+  assert.equal(f.journal.pending().length, 0);
+  await assert.rejects(f.start(), /already_requested/);
+});
+
+for (const reason of ['provider expiry', 'app crash', 'session revoked', 'rights revoked', 'server drain']) {
+  test('the server stops on ' + reason, async t => {
+    const f = fixture(t), socket = await f.start();
+    switch (reason) {
+      case 'provider expiry': socket.receive('session.updated', { session: { ...session, expires_at: 1 } }); break;
+      case 'app crash': f.advance(10_000); break;
+      case 'session revoked': f.state.valid = false; break;
+      case 'rights revoked': f.state.allowed = false; break;
+      case 'server drain': f.sessions.drain(); break;
+    }
+    f.sessions.tick();
+    assert.deepEqual(socket.sent, [{ type: 'session.close' }]);
+    assert.equal(f.journal.pending().length, 1);
+  });
+}
+
+test('late creation after revocation retains the ID and closes without releasing SDP', async t => {
+  const f = fixture(t);
+  f.state.respond = async () => { f.state.valid = false; return Response.json(accepted); };
+  await assert.rejects(f.start(), /unconfirmed/);
+  assert.deepEqual(f.active().sent, [{ type: 'session.close' }]);
+  assert.equal(f.journal.pending()[0]?.provider, session.id);
+});
+
+test('uncertain dispatch survives restart without an automatic retry or a replacement', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'live-unknown-'));
+  const path = join(root, 'calls');
+  const first = fixture(t, path);
+  first.state.respond = async () => Response.json({}, { status: 500 });
+  await assert.rejects(first.start(), /unconfirmed/);
+  assert.deepEqual(first.reports, ['live_create_unknown']);
+  first.sessions.close();
+  const second = fixture(t, path);
+  await assert.rejects(second.start(), /already_requested/);
+  assert.equal(second.posts.length, 0);
+  second.sessions.close();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+});
+
+for (const status of [400, 401, 403, 404, 429]) {
+  test('a documented ' + status + ' refusal frees the account but never repeats the same request', async t => {
+    const f = fixture(t);
+    f.state.respond = async () => Response.json({ error: { message: 'Refused', type: 'invalid_request_error', param: 'session.model', code: null } }, { status });
+    await assert.rejects(f.start(), (e: unknown) => e instanceof DomainError && e.status === 503 && e.code === 'live_start_refused');
+    assert.deepEqual(f.reports, []);
+    assert.deepEqual(f.journal.pending(), []);
+    assert.equal(f.sessions.pending, false);
+    assert.equal((await f.status('stop')).state, 'closed');
+    f.state.respond = async () => Response.json(accepted, { status: 201 });
+    await assert.rejects(f.start(), /already_requested/);
+    assert.equal(f.posts.length, 1);
+    const next = randomUUID();
+    assert.equal((await f.sessions.start(actor, next, offer, signal)).sdp, accepted.transport.sdp);
+    assert.equal(f.posts.length, 2);
+    assert.equal(f.journal.pending()[0]?.operation, f.journal.operation(actor.accountId, next));
+  });
+}
+
+test('a refusal survives restart without holding the account or repeating the request', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'live-refused-')), path = join(root, 'calls');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const first = fixture(t, path);
+  first.state.respond = async () => new Response('Too many requests', { status: 429 });
+  await assert.rejects(first.start(), /did not start/);
+  first.sessions.close();
+  const second = fixture(t, path);
+  await assert.rejects(second.sessions.start(actor, first.key, offer, signal), /already_requested/);
+  await second.start();
+  assert.equal(second.posts.length, 1);
+  assert.deepEqual([...first.reports, ...second.reports], []);
+  second.sessions.close();
+});
+
+const error = { error: { message: 'Failed' } };
+const dropped = (status: number) => new Response(new ReadableStream({
+  start(controller) { controller.enqueue(new TextEncoder().encode('{"error":')); controller.error(new Error('dropped')); },
+}), { status });
+for (const [name, respond] of Object.entries<() => Response>({
+  'a server error': () => Response.json(error, { status: 500 }),
+  'an overloaded server': () => Response.json(error, { status: 503 }),
+  'an undocumented conflict': () => Response.json(error, { status: 409 }),
+  'an undocumented 422': () => Response.json(error, { status: 422 }),
+  'a request timeout status': () => Response.json(error, { status: 408 }),
+  'a local timeout': () => { throw new DOMException('timeout', 'TimeoutError'); },
+  'a dropped connection': () => { throw new TypeError('fetch failed'); },
+  'a refusal cut off mid-body': () => dropped(429),
+  'a success without an ID': () => Response.json({}, { status: 201 }),
+  'a success that is not JSON': () => new Response('created', { status: 201 }),
+  'a refusal naming an unusable session': () => Response.json({ ...error, session: { id: 'not usable!' } }, { status: 400 }),
+})) {
+  test(name + ' keeps the account reserved for reconciliation', async t => {
+    const f = fixture(t);
+    f.state.respond = async () => respond();
+    await assert.rejects(f.start(), /unconfirmed/);
+    assert.deepEqual(f.reports, ['live_create_unknown']);
+    assert.deepEqual(f.journal.pending(), [{ operation: f.operation, provider: null }]);
+    await assert.rejects(f.sessions.start(actor, randomUUID(), offer, signal), /already_requested/);
+    assert.equal(f.posts.length, 1);
+  });
+}
+
+test('a client error that carries a session ID is saved and closed, not released', async t => {
+  const f = fixture(t);
+  f.state.respond = async () => Response.json({ ...error, session: { id: session.id } }, { status: 429 });
+  await assert.rejects(f.start(), /unconfirmed/);
+  await flush();
+  assert.deepEqual(f.active().sent, [{ type: 'session.close' }]);
+  assert.equal(f.journal.pending()[0]?.provider, session.id);
+  assert.deepEqual(f.reports, []);
+});
+
+test('exclusive owner recovers interrupted calls only to close and wait for final provider evidence', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'live-recovery-')), path = join(root, 'calls');
+  const first = fixture(t, path);
+  await first.start();
+  assert.throws(() => openLiveJournal(path, 'fixture'), /locked/);
+  first.sessions.close();
+  const second = fixture(t, path);
+  await flush();
+  assert.deepEqual(second.active().sent, [{ type: 'session.close' }]);
+  await assert.rejects(second.start(), /already_requested/);
+  second.active().closed();
+  assert.deepEqual(second.journal.pending(), []);
+  assert.ok(second.journal.final(first.operation));
+  second.sessions.close();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+});
+
+test('a split warning during speech wakes a pending request and a new question is possible after acknowledgement', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.receive('session.output_transcript.delta', { delta: 'Hello', start_ms: 1, end_ms: 100 });
+  socket.input('My che', { event_id: 'first' });
+  socket.input('My che', { event_id: 'first' });
+  const waiting = f.status('events', 0);
+  socket.input('st hurts', { event_id: 'second' });
+  const result = await waiting;
+  assert.equal(result.warning?.reply, safetyReply('My chest hurts'));
+  assert.equal(result.state, 'live');
+  assert.equal(socket.sent[0]?.type, 'session.instructions.append');
+  socket.receive('session.output_transcript.delta', { delta: '…', start_ms: 100, end_ms: 250 });
+  assert.equal((await f.status()).outputThrough, 250);
+  assert.equal(socket.sent.length, 1);
+  assert.ok((await f.status('resume', 0, 'stale')).warning);
+  assert.equal((await f.status('resume', 0, 'second')).warning, null);
+  socket.input('Hello again');
+  assert.equal((await f.status()).warning, null);
+  assert.equal(f.state.requests, 0);
+});
+
+test('output screening also catches a warning, and hour expiry cannot erase a warning in flight', async t => {
+  const f = fixture(t), socket = await f.start();
+  for (let i = 1; i < 720; i++) { f.advance(5000); await f.status(); }
+  socket.receive('session.output_transcript.delta', { delta: 'You are inj', start_ms: 10, end_ms: 30 });
+  f.advance(5000);
+  assert.equal((await f.status()).state, 'ending');
+  const tail = f.status('stop');
+  await flush();
+  socket.receive('session.output_transcript.delta', { delta: 'ured', start_ms: 25, end_ms: 40 });
+  assert.equal((await tail).warning?.reply, safetyReply('You are injured'));
+  socket.closed();
+  const result = await f.status();
+  assert.equal(result.warning?.reply, safetyReply('You are injured'));
+  assert.equal(result.state, 'closed');
+});
+
+test('malformed input stops playback and reattaches only to close', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('example', { end_ms: -1 });
+  assert.equal((await f.status()).state, 'ending');
+  assert.equal(socket.readyState, 3);
+  f.advance(500);
+  await flush();
+  assert.deepEqual(f.active().sent, [{ type: 'session.close' }]);
+  assert.equal(f.posts.length, 1);
+  f.active().closed();
+  assert.ok(f.journal.final(f.operation));
+});
+
+test('noise, greetings, interruption and paraphrased speech keep the call open without an audio relay', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.receive('session.input_audio.append', { audio: Buffer.alloc(480, 64).toString('base64') });
+  f.advance(8000);
+  assert.equal((await f.status()).state, 'live');
+  socket.receive('session.output_transcript.delta', { delta: 'Hello!', start_ms: 0, end_ms: 100 });
+  socket.input('How can I train?');
+  const event = { event_id: 'one', delegation: { id: 'task', target: 'client' }, offset_ms: 125 };
+  socket.receive('session.delegation.created', event);
+  socket.receive('session.delegation.created', event);
+  await flush();
+  assert.equal(f.state.requests, 1);
+  assert.deepEqual(socket.sent, [{ type: 'session.commentary.append', delegation_id: 'task', content: 'Approved reply.' }]);
+  socket.receive('session.output_audio.delta', { delta: 'ignored' });
+  socket.receive('session.output_transcript.delta', { delta: 'Sure, here is a paraphrase.', start_ms: 1000, end_ms: 1015 });
+  socket.input('Wait');
+  const result = await f.status();
+  assert.equal(result.state, 'live');
+  assert.equal('audio' in result, false);
+  assert.equal(result.outputThrough, 1015);
+});
+
+test('a short control loss mutes until replay and the correlated barrier, suppressing duplicate events', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('My che', { event_id: 'fragment' });
+  const waiting = f.status('events', 0);
+  socket.terminate();
+  assert.equal((await waiting).state, 'reconnecting');
+  await flush();
+  const next = f.active();
+  next.input('My che', { event_id: 'fragment' });
+  next.receive('session.instructions.appended', { client_event_id: 'old' });
+  assert.equal((await f.status()).state, 'reconnecting');
+  f.advance(2000);
+  next.receive('session.instructions.appended', { client_event_id: next.sent[0]!.event_id });
+  assert.equal((await f.status()).state, 'live');
+  next.input('st hurts');
+  assert.equal((await f.status()).warning?.reply, safetyReply('My chest hurts'));
+  assert.equal(f.posts.length, 1);
+});
+
+test('missing replay acknowledgement ends the conversation before the three-second window expires', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.terminate();
+  await flush();
+  f.advance(2500);
+  assert.equal((await f.status()).state, 'ending');
+  assert.equal(f.active().sent.at(-1)?.type, 'session.close');
+});
+
+for (const permission of ['grounded', 'disclosed'] as const) {
+  test('missing ' + permission + ' permission gives no advice and lets the caller continue', async t => {
+    const f = fixture(t), socket = await f.start();
+    f.state[permission] = false;
+    socket.input('How can I train?');
+    socket.receive('session.delegation.created', { delegation: { id: 'task', target: 'client' }, offset_ms: 125 });
+    await flush();
+    assert.equal(socket.sent[0]?.content, unavailable);
+    assert.equal((await f.status()).state, 'live');
+  });
+}
