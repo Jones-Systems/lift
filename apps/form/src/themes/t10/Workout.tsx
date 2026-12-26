@@ -1,6 +1,6 @@
 // The Workout tab in Twilight. With nothing under way it only asks: which workout, and what is in it. A session starts from
 // its own button and then keeps the journey on top while sets, rest and pause change below it.
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { EXERCISES } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
@@ -12,10 +12,10 @@ import { AllSetBody, RestBody } from './WorkoutRest';
 import { PauseBody } from './WorkoutPause';
 import { ReadyBody } from './WorkoutReady';
 import { SetBody } from './WorkoutSet';
-import { Clock } from './WorkoutParts';
+import { barFor, Clock, StepBar } from './WorkoutParts';
 import { Btn, RoundBtn, useScale10 } from './kit';
 import { areaLight, k } from './kit.tokens';
-import { live, w } from './Workout.tokens';
+import { flight, live, w } from './Workout.tokens';
 import { pt } from './WorkoutPause.tokens';
 
 export function WorkoutScreen() {
@@ -33,23 +33,28 @@ function Live({ session }: { session: Session }) {
   const paused = session.pausedAt !== null;
   const bar = useRef(live.log + bottom);
   const scrolled = useRef(0);
-  const map = useMemo(() => journeyMap(session.items, width, compact), [session.items, width, compact]);
   const onScroll = useCallback((x: number) => { scrolled.current = x; }, []);
   const log = () => {
-    const bead = map.beads[session.ex][session.set];
+    const bead = journeyMap(session.items, width, compact, session.ex).beads[session.ex][session.set];
     const { area } = EXERCISES[session.items[session.ex].exerciseId];
     if (!reduce) setPulse({ id: session.beat + 1, from: [width / 2, height - bar.current / 2 - bottom / 2], to: [bead.x - scrolled.current, top + live.bar + bead.y], color: areaLight[area] });
     act({ type: 'log', now: Date.now() });
   };
+  const main = barFor(session, act, log);
+  // The big button changes its job in place, so for a moment after each change it lets a second tap of a double tap go by.
+  const changed = useRef(0);
+  useEffect(() => { changed.current = Date.now(); }, [main.testID, session.beat]);
+  const press = () => { if (Date.now() - changed.current > flight.settle) main.onPress(); };
   return (
     <View style={k.fill}>
       <View style={{ paddingTop: top }}>
         <TopBar session={session} />
-        <View style={{ opacity: paused ? pt.dim : 1 }} pointerEvents={paused ? 'none' : 'auto'}><Journey session={session} map={map} view={width} onScroll={onScroll} /></View>
+        <View style={{ opacity: paused ? pt.dim : 1 }} pointerEvents={paused ? 'none' : 'auto'}><Journey session={session} view={width} onScroll={onScroll} /></View>
       </View>
       {paused ? <PauseBody session={session} /> : session.phase === 'rest' ? <RestBody session={session} /> : session.phase === 'done' ? <AllSetBody session={session} />
-        : <SetBody session={session} turned={turned} onTurned={() => setTurned(true)} onLog={log} onBar={(size) => { bar.current = size; }} />}
-      {pulse ? <LogPulse key={pulse.id} from={pulse.from} to={pulse.to} color={pulse.color} /> : null}
+        : <SetBody session={session} turned={turned} onTurned={() => setTurned(true)} />}
+      <StepBar {...main} onPress={press} onHeight={(size) => { bar.current = size; }} />
+      {pulse ? <LogPulse key={pulse.id} from={pulse.from} to={pulse.to} color={pulse.color} onLanded={() => setPulse((old) => (old?.id === pulse.id ? null : old))} /> : null}
     </View>
   );
 }

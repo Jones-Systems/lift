@@ -57,6 +57,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
  * never to hide words: content must be readable before it fires. Native has no observer here, so it is true on mount.
  */
 export function useArrived(share = 0.25): [ref: (node: View | null) => void, arrived: boolean] {
+  const { reduce } = useStage();
   const [arrived, setArrived] = useState(Platform.OS !== 'web' || typeof IntersectionObserver === 'undefined');
   const observer = useRef<IntersectionObserver | null>(null);
   const ref = useCallback((node: View | null) => {
@@ -70,7 +71,8 @@ export function useArrived(share = 0.25): [ref: (node: View | null) => void, arr
     }, { threshold: share });
     observer.current.observe(node as unknown as Element);
   }, [share]);
-  return [ref, arrived];
+  // Under Reduce Motion everything is simply there.
+  return [ref, arrived || reduce];
 }
 
 /** True after the first frame has painted; lets an entrance start from its first pose. */

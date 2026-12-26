@@ -10,7 +10,7 @@ import { useStage } from '../t09t10core/stage';
 import { logKey, plural, type Session } from '../t09t10core/store';
 import { Tick, Txt, useCloser } from './kit';
 import { areaTone, c, k, sp, spring09 } from './kit.tokens';
-import { StillFigure } from './WorkoutParts';
+import { Pose } from './Swap';
 import { w, ws } from './Workout.tokens';
 
 const MotionPath = Reanimated.createAnimatedComponent(Path);
@@ -114,7 +114,7 @@ function Mark({ exerciseId, place, size, height, now, done, total, label, onPres
       style={[ws.railMark, { left: place.x - w.markSlot / 2, top: 0, width: w.markSlot, height }]}>
       <Reanimated.View style={[{ width: size, height: size, top: place.y - height / 2 }, k.center, move]}>
         <View style={[ws.railFace, { width: size, height: size, borderRadius: size / 2, backgroundColor: areaTone[EXERCISES[exerciseId].area].shape, borderWidth: sp.s2, borderColor: c.white }]}>
-          <StillFigure exerciseId={exerciseId} size={size * 0.76} />
+          <Pose exerciseId={exerciseId} size={size * 0.86} />
         </View>
         <View style={k.absolute}><Tick size={size} on={all} delay={reduce || was ? 0 : LAND_MS + 160} /></View>
         <Reanimated.View style={[ws.railRing, { width: size + sp.s4, height: size + sp.s4, borderRadius: size }, ring]} />

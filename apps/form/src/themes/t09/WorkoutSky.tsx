@@ -59,7 +59,8 @@ export type SkyMode = 'set' | 'rest' | 'done';
 export function Sky({ mode, area, sun, crest, crestX, rest, progress, breath, ready }: {
   mode: SkyMode; area: Area; sun: Spot; crest: number; crestX: number; rest: RestStage; progress: SharedValue<number>; breath: SharedValue<number>; ready: boolean;
 }) {
-  const { width, height, reduce } = useStage();
+  const { width, height, compact, reduce } = useStage();
+  const round = compact ? w.hillCompact : w.hill;
   const tone = areaTone[area];
   const resting = mode === 'rest';
   const blend = useSharedValue(resting ? 1 : 0);
@@ -115,12 +116,14 @@ export function Sky({ mode, area, sun, crest, crestX, rest, progress, breath, re
   const rays = useAnimatedStyle(() => ({ opacity: beams.value > 0.05 ? 1 : 0, transform: [{ rotate: `${turn.value}deg` }, { scale: 0.62 + beams.value * 0.38 }] }));
   const smile = useAnimatedStyle(() => ({ opacity: plain.value, transform: [{ scale: face.value }] }));
   const blue = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, blend.value)) }));
-  const gold = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, blend.value)) * Math.max(0, Math.min(1, (progress.value - 0.35) / 0.6)) }));
+  const rose = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, blend.value)) * Math.max(0, Math.min(1, (progress.value - 0.3) / 0.35)) }));
+  const gold = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, blend.value)) * Math.max(0, Math.min(1, (progress.value - 0.65) / 0.33)) }));
   const hill = useAnimatedStyle(() => ({ transform: [{ translateY: ground.value }] }));
 
   return (
     <View style={[ws.cover, { backgroundColor: mode === 'done' ? c.sunWash : tone.wash }]} pointerEvents="box-none">
       <Reanimated.View pointerEvents="none" style={[ws.cover, { backgroundColor: restSky.blue }, blue]} />
+      <Reanimated.View pointerEvents="none" style={[ws.cover, { backgroundColor: restSky.rose }, rose]} />
       <Reanimated.View pointerEvents="none" style={[ws.cover, { backgroundColor: restSky.gold }, gold]} />
       <Cloud x={width * 0.72} y={from.y - rest.d * 0.62} size={rest.d * 0.86} drift={18} blend={blend} moving={resting && !reduce} />
       <Cloud x={width * 0.4} y={from.y + rest.d * 0.3} size={rest.d * 0.6} drift={-16} blend={blend} moving={resting && !reduce} />
@@ -136,9 +139,9 @@ export function Sky({ mode, area, sun, crest, crestX, rest, progress, breath, re
       </Reanimated.View>
       <Reanimated.View pointerEvents="none" style={[ws.cover, hill]}>
         <Svg width={width} height={height + w.hill} viewBox={`0 ${-w.hill} ${width} ${height + w.hill}`} style={[k.absolute, { top: -w.hill }]}>
-          <Ellipse cx={width - crestX} cy={w.hill * 0.86} rx={width * 0.7} ry={w.hill} fill={resting ? restSky.far : tone.shape} opacity={resting ? 1 : 0.45} />
-          <Ellipse cx={crestX} cy={w.hill} rx={width * 1.02} ry={w.hill} fill={restSky.near} />
-          <Rect y={w.hill} width={width} height={height} fill={restSky.near} />
+          <Ellipse cx={width - crestX} cy={round * 0.8} rx={width * 0.7} ry={round} fill={resting ? restSky.far : tone.shape} opacity={resting ? 1 : 0.45} />
+          <Ellipse cx={crestX} cy={round} rx={width * 1.02} ry={round} fill={restSky.near} />
+          <Rect y={round} width={width} height={height} fill={restSky.near} />
         </Svg>
       </Reanimated.View>
     </View>

@@ -10,7 +10,7 @@ import { useStage } from '../t09t10core/stage';
 import { kgStep, kgText, logKey, plural, repsText, repStep, sessionCounts, useDemo, type Session } from '../t09t10core/store';
 import { CoachPanel } from './Coach';
 import { SwapList } from './Swap';
-import { Ball, Room, StepBar } from './WorkoutParts';
+import { Ball, Room } from './WorkoutParts';
 import { Btn, Halo, Icon, Press, Thread, Txt, useBreath, useLight, useScale10, useSvgId, type IconName } from './kit';
 import { g, k, size10 } from './kit.tokens';
 import { p, pt } from './WorkoutPause.tokens';
@@ -23,7 +23,6 @@ export function PauseBody({ session }: { session: Session }) {
   const { compact } = useStage();
   const { large } = useScale10();
   const { done } = sessionCounts(session);
-  const resume = () => act({ type: 'resume', now: Date.now() });
   const ways: Way[] = [
     { id: 'unwell', icon: 'heart', label: 'I’m not feeling well', color: g.rose, onPress: () => openSheet({ title: 'Let’s look after you', body: <Unwell /> }) },
     { id: 'notworking', icon: 'repeat', label: 'This isn’t working for me', color: g.gold, onPress: () => openSheet({ title: 'Let’s change it', body: <NotWorking /> }) },
@@ -32,16 +31,13 @@ export function PauseBody({ session }: { session: Session }) {
     { id: 'leave', icon: 'log-out', label: 'Leave without saving', color: g.soft, onPress: () => openSheet({ title: 'Leave without saving?', body: <Leave /> }) },
   ];
   return (
-    <>
-      <Room scroll={large}>
-        <View style={p.words}>
-          <Txt role={compact ? 'title' : 'hero'} heading live>Paused</Txt>
-          <Txt color={g.soft}>The clock has stopped.{compact ? '' : ' Take your time.'}</Txt>
-        </View>
-        {large ? <View style={p.waysLarge}>{ways.map((way) => <WayRow key={way.id} way={way} shift={0} />)}</View> : <Bend ways={ways} />}
-      </Room>
-      <StepBar label="Keep going" icon="play" onPress={resume} testID="t10-resume" />
-    </>
+    <Room scroll={large}>
+      <View style={p.words}>
+        <Txt role={compact ? 'title' : 'hero'} heading live>Paused</Txt>
+        <Txt color={g.soft}>The clock has stopped.{compact ? '' : ' Take your time.'}</Txt>
+      </View>
+      {large ? <View style={p.waysLarge}>{ways.map((way) => <WayRow key={way.id} way={way} shift={0} />)}</View> : <Bend ways={ways} />}
+    </Room>
   );
 }
 
@@ -133,7 +129,7 @@ function NotWorking() {
         <Btn tone="ember" icon="sun" label={heavy ? `Go lighter: ${kgText(exercise, lighter)}` : `Do a little less: ${repsText(exercise, lighter)}`} onPress={ease} testID="t10-lighter" />
       )}
       <View><Txt role="heading" heading>Or swap it for…</Txt>
-        {logged ? <Txt role="label" color={g.soft}>The new move starts from set 1, so the {plural(logged, 'set')} you logged here won’t be kept.</Txt> : null}
+        {logged ? <Txt role="label" color={g.soft}>The new move starts from set 1, so the {logged === 1 ? 'set' : plural(logged, 'set')} you logged here won’t be kept.</Txt> : null}
       </View>
       <SwapList exerciseId={exercise.id} onPick={(id) => { act({ type: 'swap-now', exerciseId: id }); back(); }} />
     </View>

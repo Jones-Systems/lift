@@ -1,6 +1,6 @@
 // T9 Clear Access: swapping one move for another. The best stand-in is the biggest; each one is shown moving, with a plain
 // reason to pick it. Also home to `Pose`, the still figure that rows and marks use.
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { View } from 'react-native';
 import Svg, { G, Path, Rect } from 'react-native-svg';
 import { clampAngles, RIG_PAINT_ORDER, RIG_PARTS, solveRig } from '../../features/shared/figure/rig';
@@ -13,7 +13,7 @@ import { figureTone, HAIR, swapSize, w } from './Swap.tokens';
 /* ---------------- a still figure ---------------- */
 
 /** One telling pose as a single drawing: the same person as the moving figure, light enough for every row and mark. */
-export function Pose({ exerciseId, size, shirt = figureTone.shirt }: { exerciseId: string; size: number; shirt?: string }) {
+export const Pose = memo(function Pose({ exerciseId, size, shirt = figureTone.shirt }: { exerciseId: string; size: number; shirt?: string }) {
   const { clip, load } = EXERCISES[exerciseId];
   const solved = useMemo(() => solveRig(clampAngles(clip.keys[clip.keyPoseIndex]), clip.anchor, clip.at), [clip]);
   const frame = clipFrame(clip);
@@ -38,7 +38,7 @@ export function Pose({ exerciseId, size, shirt = figureTone.shirt }: { exerciseI
       </Svg>
     </View>
   );
-}
+});
 function StillDumbbell({ solved, part }: { solved: readonly number[]; part: 5 | 8 }) {
   const degrees = solved[part * 3 + 2];
   const turn = (degrees * Math.PI) / 180;

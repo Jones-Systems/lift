@@ -74,9 +74,9 @@ export function Btn({ label, onPress, tone = 'mint', icon, iconEnd, small, disab
   return (
     <Press onPress={onPress} label={a11y ?? label} hint={hint} disabled={disabled} testID={testID} ring={tone === 'veil' || tone === 'clear' ? g.mint : look.fill}
       style={[k.btn, small && k.btnSmall, { backgroundColor: look.fill, boxShadow: look.shadow, opacity: disabled ? 0.4 : 1 }, style]}>
-      {icon ? <Icon name={icon} size={size10.icon} color={look.ink} /> : null}
+      {icon ? <View style={k.keep}><Icon name={icon} size={size10.icon} color={look.ink} /></View> : null}
       <Txt role={small ? 'strong' : 'button'} color={look.ink} align="center" style={{ flexShrink: 1 }}>{label}</Txt>
-      {iconEnd ? <Icon name={iconEnd} size={size10.icon} color={look.ink} /> : null}
+      {iconEnd ? <View style={k.keep}><Icon name={iconEnd} size={size10.icon} color={look.ink} /></View> : null}
     </Press>
   );
 }

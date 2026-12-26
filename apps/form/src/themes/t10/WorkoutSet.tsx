@@ -6,14 +6,14 @@ import { useSheet } from '../t09t10core/sheet';
 import { useStage } from '../t09t10core/stage';
 import { logKey, repsText, setText, useDemo, type Session } from '../t09t10core/store';
 import { BodyweightMoon, Dial, dialHeight } from './WorkoutDial';
-import { HowTo, neighbours, Room, setName, StepBar } from './WorkoutParts';
+import { HowTo, Room } from './WorkoutParts';
 import { Btn, Figure, Halo, Icon, Txt, useScale10 } from './kit';
 import { areaLight, g, k, size10 } from './kit.tokens';
 import { dt, live, tint, w } from './Workout.tokens';
 
 const roundUp = (value: number, to: number) => Math.ceil(value / to) * to;
 
-export function SetBody({ session, turned, onTurned, onLog, onBar }: { session: Session; turned: boolean; onTurned: () => void; onLog: () => void; onBar: (height: number) => void }) {
+export function SetBody({ session, turned, onTurned }: { session: Session; turned: boolean; onTurned: () => void }) {
   const { act } = useDemo();
   const { openSheet } = useSheet();
   const { width, compact } = useStage();
@@ -24,15 +24,16 @@ export function SetBody({ session, turned, onTurned, onLog, onBar }: { session: 
   const { draft } = session;
   const plan = entry.sets[session.set];
   const logged = session.log[logKey(entry, session.set)];
-  const { before, after } = neighbours(session);
   const inner = width - size10.gutter * 2;
-  const dial = large ? Math.min(dt.large, inner) : Math.min(dt.maxWidth, (compact ? inner + 16 : inner - 12) / 2);
+  const dial = large ? Math.min(compact ? dt.largeCompact : dt.large, inner - live.minFigure + 24) : Math.min(dt.maxWidth, (compact ? inner + 16 : inner - 12) / 2);
   const [room, setRoom] = useState<number>(live.minFigure);
+  // A wall stands on the right of its move, so the button steps over to the other side.
+  const beside = !!exercise.clip.prop && !compact;
   const howTo = () => openSheet({ title: exercise.name, body: <HowTo exerciseId={exercise.id} /> });
 
   const words = (
     <View style={w.words}>
-      <View style={w.setLine} accessible accessibilityRole="text">
+      <View style={w.setLine} accessible accessibilityRole="text" accessibilityLiveRegion="polite">
         <Txt role="strong" color={color}>Set {session.set + 1} of {entry.sets.length}</Txt>
         {logged ? <><Icon name="circle-check" size={size10.iconSmall} color={color} /><Txt role="strong" color={color}>logged</Txt></> : null}
       </View>
@@ -55,39 +56,26 @@ export function SetBody({ session, turned, onTurned, onLog, onBar }: { session: 
       unit={exercise.load === 'each' ? 'kg each' : 'kg'} spoken={setText(exercise, draft)} fewer="Half a kilo less" more="Half a kilo more"
       onChange={(next) => act({ type: 'draft', field: 'kg', delta: next - draft.kg })} />
   );
-  const bar = (
-    <StepBar glowing testID="t10-log" onHeight={onBar} label={logged ? 'Save change' : 'Log set'} a11y={`${logged ? 'Save change to' : 'Log'} set ${session.set + 1}: ${setText(exercise, draft)}`} onPress={onLog}
-      back={before && { label: `Back to ${setName(session, before)}`, onPress: () => act({ type: 'step', delta: -1 }) }}
-      on={after && { label: `On to ${setName(session, after)}`, onPress: () => act({ type: 'step', delta: 1 }) }} />
-  );
   if (large) {
     return (
-      <>
-        <Room scroll>
-          {words}
-          <View style={w.sheetFigure}>{figure(live.howLarge)}<View style={w.hintSide}>{hint}</View></View>
-          <Btn small tone="veil" icon="list" label="How to" onPress={howTo} />
-          <View style={w.dialsLarge}>{reps}{weight}</View>
-        </Room>
-        {bar}
-      </>
+      <Room scroll>
+        {words}
+        <View style={w.rowLarge}>{figure(inner - dial)}{reps}</View>
+        <View style={w.dialsLarge}>{weight}</View>
+        <Btn small tone="veil" icon="list" label="How to" onPress={howTo} testID="t10-how" />
+      </Room>
     );
   }
   return (
-    <>
-      <Room scroll={false}>
-        {words}
-        <View style={compact ? w.stageCompact : w.stage} onLayout={(event) => setRoom(Math.floor(Math.min(event.nativeEvent.layout.height, width - 40)))}>
-          {figure(Math.max(live.minFigure, room))}
-          <View style={exercise.clip.prop ? w.cornerLeft : w.corner}><Btn small tone="veil" icon="list" label="How to" onPress={howTo} testID="t10-how" /></View>
-          {turned ? null : <View style={w.hint} pointerEvents="none">{hint}</View>}
-        </View>
-        <View style={[w.dials, compact && w.dialsCompact, { marginTop: compact ? live.gapCompact : live.gap }]}>
-          {reps}{weight}
-        </View>
-      </Room>
-      {bar}
-    </>
+    <Room scroll={false}>
+      {words}
+      <View style={compact ? w.stageCompact : w.stage} onLayout={(event) => setRoom(Math.floor(Math.min(event.nativeEvent.layout.height, width - 40)))}>
+        {figure(Math.max(live.minFigure, room))}
+        <View style={beside ? w.cornerLeft : w.corner}><Btn small tone="veil" icon="list" label="How to" onPress={howTo} testID="t10-how" /></View>
+        {turned ? null : <View style={[w.hint, compact ? w.hintRight : beside ? w.hintUnder : w.hintLeft]} pointerEvents="none">{hint}</View>}
+      </View>
+      <View style={[w.dials, compact && w.dialsCompact, { marginTop: compact ? live.gapCompact : live.gap }]}>{reps}{weight}</View>
+    </Room>
   );
 }
 

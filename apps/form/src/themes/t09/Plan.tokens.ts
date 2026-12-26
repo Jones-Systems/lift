@@ -5,7 +5,7 @@ import { c, round09, size09, sp } from './kit.tokens';
 export const planSize = {
   side: 16, head: { figure: 138, figureSmall: 112, sun: 116, sunSmall: 94 },
   disc: 84, discEdit: 72, sway: 14, swaySmall: 6, scene: 216, sceneCompact: 168, rowGap: 10, pad: 16,
-  token: 100, tokenGap: 6, tokenDisc: 96, tokenLeast: 0.84, tokenGround: 0.5, editToken: 74, editGround: 0.46,
+  token: 100, tokenGap: 6, tokenDisc: 96, tokenLeast: 0.84, tokenGround: 0.5, editToken: 76, editGround: 0.48,
   next: 226, nextFigure: 176, restFace: 170, restFaceSmall: 128, scenery: 236, scenerySmall: 180,
   library: 118, largeFrom: 1.4, openAt: 86, columns: 14, stepDisc: 36,
 } as const;
@@ -40,6 +40,7 @@ export const p = StyleSheet.create({
   tokenGround: { position: 'absolute', left: '-20%', right: '-20%', borderTopLeftRadius: 999, borderTopRightRadius: 999 },
   tokenChip: { ...pill, paddingHorizontal: sp.s10, paddingVertical: sp.s2, marginTop: -sp.s16 },
   tokenRing: { position: 'absolute', borderWidth: 4, borderColor: c.ink },
+  tokenUnit: { marginTop: -sp.s2 },
   tokenAdd: { alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderStyle: 'dashed', borderColor: c.ink },
   swap: { alignSelf: 'center', marginTop: sp.s16, maxWidth: '92%' },
   /* editing */
@@ -51,10 +52,10 @@ export const p = StyleSheet.create({
   dials: { gap: sp.s10, paddingHorizontal: planSize.pad, paddingTop: sp.s12 },
   dial: { ...pill, justifyContent: 'space-between', backgroundColor: c.white, padding: sp.s4 },
   dialValue: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'center', columnGap: sp.s6 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', paddingTop: sp.s16, paddingHorizontal: sp.s8, rowGap: sp.s12 },
-  action: { alignItems: 'center', gap: sp.s4, width: 104 },
+  actions: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: sp.s16, paddingHorizontal: sp.s4, gap: sp.s4 },
+  action: { alignItems: 'center', gap: sp.s4 },
   actionStack: { flexDirection: 'row', width: '100%', gap: sp.s12, paddingHorizontal: sp.s8 },
-  actionsStack: { flexDirection: 'column', alignItems: 'stretch' },
+  actionsStack: { flexDirection: 'column', alignItems: 'stretch', gap: sp.s12 },
   actionWords: { flexShrink: 1 },
   editFoot: { alignItems: 'center', gap: sp.s16, paddingTop: sp.s24, paddingHorizontal: sp.s20 },
   /* rest and finished days */

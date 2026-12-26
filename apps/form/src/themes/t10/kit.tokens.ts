@@ -27,10 +27,10 @@ export const type10 = {
   tab: type(face.strong, 13, 16),
 } satisfies Record<string, Face>;
 export type Role10 = keyof typeof type10;
-export const cap10: Partial<Record<Role10, number>> = { hero: 1.35, title: 1.45, number: 1.3, giant: 1.1, tab: 1.25 };
+export const cap10: Partial<Record<Role10, number>> = { button: 1.6, hero: 1.35, title: 1.45, number: 1.3, giant: 1.1, tab: 1.25 };
 
 export const sp = { s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s16: 16, s20: 20, s24: 24, s28: 28, s32: 32, s40: 40 } as const;
-export const size10 = { target: 52, button: 60, icon: 24, iconSmall: 20, gutter: 22, dock: 64, dockGap: 8 } as const;
+export const size10 = { target: 52, button: 60, icon: 24, iconSmall: 20, gutter: 22, dock: 64, dockGap: 8, tabFit: 24 } as const;
 /** Light travels: smooth and unhurried, with no bounce. Only the figure and the sky use springs. */
 export const time10 = { sweep: 900, travel: 700, ignite: 420, press: 520 } as const;
 export const glow = {
@@ -45,6 +45,7 @@ export const dissolve = (top: number, bottom: number) => ({
 
 export const k = StyleSheet.create({
   fill: { flex: 1 },
+  keep: { flexShrink: 0 },
   app: { flex: 1, backgroundColor: g.night },
   row: { flexDirection: 'row', alignItems: 'center' },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

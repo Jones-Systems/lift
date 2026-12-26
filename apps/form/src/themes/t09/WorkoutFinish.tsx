@@ -12,7 +12,8 @@ import { useStage } from '../t09t10core/stage';
 import { useDemo } from '../t09t10core/store';
 import { Btn, Closer, Txt, useCloser, useScale09 } from './kit';
 import { c, k, sp, spring09, type09, type Role09 } from './kit.tokens';
-import { HAIR, MainBtn } from './WorkoutParts';
+import { figureTone, HAIR } from './Swap.tokens';
+import { MainBtn } from './WorkoutParts';
 import { Rays } from './WorkoutSky';
 import { confettiInk, w, ws } from './Workout.tokens';
 
@@ -23,20 +24,22 @@ export function FinishScreen({ record }: { record: HistoryRecord }) {
   const sets = recordSets(record);
   const kg = Math.round(recordKg(record));
   const reps = record.items.reduce((sum, item) => sum + item.sets.reduce((all, set) => all + set.reps, 0), 0);
-  const sky = large ? height * 0.36 : top + (compact ? 160 : 330) - (scale - 1) * 160;
+  const sky = large ? height * (compact ? 0.25 : 0.33) : top + (compact ? 160 : 330) - (scale - 1) * 160;
   const big = kg > 0 ? { value: number(kg), unit: 'kg lifted' } : { value: number(reps), unit: 'reps' };
+  const saved = <Txt role="strong" align="center">{`${record.title} is saved.`}</Txt>;
   return (
     <View style={[ws.screen, ws.finish]} testID="t09-finish-screen">
       <ScrollView style={k.fill} showsVerticalScrollIndicator={false} contentContainerStyle={ws.finishScroll}>
         <Party width={width} height={sky} />
         <View style={[k.gutter, ws.finishWords]}>
           <Closer from={0.7} lift={0}><Txt role="hero" heading align="center" live>You did it!</Txt></Closer>
-          <Txt role="strong" align="center">{`${record.title} is saved.`}</Txt>
+          {large ? null : saved}
           <View style={[ws.statRow, large && ws.statWrap]}>
             <Stat value={String(record.minutes)} unit={record.minutes === 1 ? 'minute' : 'minutes'} order={1} size={compact ? 84 : 92} tone={c.blueWash} role="title" />
             <Stat value={big.value} unit={big.unit} order={3} size={compact ? 112 : 156} tone={c.sun} role={compact || kg > 9999 ? 'hero' : 'number'} />
             <Stat value={String(sets)} unit={sets === 1 ? 'set' : 'sets'} order={2} size={compact ? 84 : 92} tone={c.leafWash} role="title" />
           </View>
+          {large ? saved : null}
           <Txt align="center">{kg > 0 ? `${picture(kg)}!` : 'Little boosts add up. Nicely done.'}</Txt>
         </View>
       </ScrollView>
@@ -51,14 +54,24 @@ export function FinishScreen({ record }: { record: HistoryRecord }) {
 /* ---------------- numbers ---------------- */
 
 function Stat({ value, unit, order, size, tone, role }: { value: string; unit: string; order: number; size: number; tone: string; role: Role09 }) {
-  const { of, scale } = useScale09();
-  const near = useCloser(true, order * 130);
+  const { narrow } = useStage();
+  const { of, large } = useScale09();
+  const near = useCloser(true, order * 110);
   const move = useAnimatedStyle(() => ({ transform: [{ scale: near.value }] }));
-  const box = size * Math.max(1, Math.min(of(role), scale));
+  const box = size * Math.max(1, of(role));
+  const start = order * 60;
+  if (large) {
+    return (
+      <View accessible accessibilityLabel={`${value} ${unit}`} style={[ws.stat, ws.statPill]}>
+        <Reanimated.View style={[ws.cover, ws.statPillBack, { backgroundColor: tone }, move]} />
+        <Rolling value={value} role={narrow ? 'title' : 'hero'} delay={start} /><Txt role="strong" style={ws.shrink}>{unit}</Txt>
+      </View>
+    );
+  }
   return (
     <View accessible accessibilityLabel={`${value} ${unit}`} style={[ws.stat, { width: box, height: box }]}>
       <Reanimated.View style={[ws.cover, { borderRadius: box / 2, backgroundColor: tone }, move]} />
-      <Rolling value={value} role={role} delay={60 + order * 130} />
+      <Rolling value={value} role={role} delay={start} />
       <Txt role="label" align="center">{unit}</Txt>
     </View>
   );
@@ -70,7 +83,7 @@ function Rolling({ value, role, delay }: { value: string; role: Role09; delay: n
   return (
     <View style={[ws.rolling, { height: line }]} aria-hidden>
       {[...value].map((sign, index) => (/\d/.test(sign)
-        ? <Digit key={index} to={Number(sign)} line={line} role={role} delay={delay + (value.length - index) * 60} turns={index === 0 ? 0 : 1} />
+        ? <Digit key={index} to={Number(sign)} line={line} role={role} delay={delay + (value.length - index) * 24} turns={index === 0 ? 0 : 1} />
         : <Txt key={index} role={role}>{sign}</Txt>))}
     </View>
   );
@@ -80,7 +93,7 @@ function Digit({ to, line, role, delay, turns }: { to: number; line: number; rol
   const { reduce } = useStage();
   const stop = to + turns * 10;
   const at = useSharedValue(reduce ? stop : 0);
-  useEffect(() => { at.value = reduce ? stop : withDelay(delay, withTiming(stop, { duration: 1000, easing: Easing.out(Easing.cubic) })); }, [stop, delay, reduce, at]);
+  useEffect(() => { at.value = reduce ? stop : withDelay(delay, withTiming(stop, { duration: 520, easing: Easing.out(Easing.cubic) })); }, [stop, delay, reduce, at]);
   const move = useAnimatedStyle(() => ({ transform: [{ translateY: -at.value * line }] }));
   return <Reanimated.View style={move}>{REEL.map((digit, index) => <Txt key={index} role={role} style={ws.tabular}>{digit}</Txt>)}</Reanimated.View>;
 }
@@ -149,17 +162,16 @@ function Party({ width, height }: { width: number; height: number }) {
 /* ---------------- the friend who jumps for you ---------------- */
 
 const JOY = solveRig(celebrateTargetFor(standingClip.keys[0]), standingClip.anchor, standingClip.at);
-const TONE = { skin: c.skin, shirt: c.blue, trousers: c.ink, shoe: c.coral } as const;
 const ARMS = [[3, 4, 5], [6, 7, 8]] as const;
 const REST = RIG_PAINT_ORDER.filter((index) => index < 3 || index > 8);
-const JOY_BOX = { x: 14, y: -22, size: 256 } as const;
+const JOY_BOX = { x: -8, y: -22, size: 256 } as const;
 function JoyPart({ index }: { index: number }) {
   const part = RIG_PARTS[index];
   const [px, py] = part.pivot;
   return (
     <>
-      <Path d={part.path} fill={TONE[part.tone]} stroke={c.white} strokeWidth={1.8} strokeLinejoin="round" transform={`translate(${JOY[index * 3] - px}, ${JOY[index * 3 + 1] - py}) rotate(${JOY[index * 3 + 2]}, ${px}, ${py})`} />
-      {part.id === 'head' ? <Path d={HAIR} fill={c.hair} transform={`translate(${JOY[index * 3] - px}, ${JOY[index * 3 + 1] - py}) rotate(${JOY[index * 3 + 2]}, ${px}, ${py})`} /> : null}
+      <Path d={part.path} fill={figureTone[part.tone]} stroke={figureTone.edge} strokeWidth={1.8} strokeLinejoin="round" transform={`translate(${JOY[index * 3] - px}, ${JOY[index * 3 + 1] - py}) rotate(${JOY[index * 3 + 2]}, ${px}, ${py})`} />
+      {part.id === 'head' ? <Path d={HAIR} fill={figureTone.hair} transform={`translate(${JOY[index * 3] - px}, ${JOY[index * 3 + 1] - py}) rotate(${JOY[index * 3 + 2]}, ${px}, ${py})`} /> : null}
     </>
   );
 }

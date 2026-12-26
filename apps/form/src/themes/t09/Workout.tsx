@@ -39,12 +39,13 @@ function Live({ session }: { session: Session }) {
   const ready = useRestReady(session);
   const light = useRestLight(restEndsAt, restTotal, ready);
   const mode = phase === 'active' ? 'set' : phase;
-  const { restCrest, sceneTop, height, flow } = layout;
-  const room = restCrest - sceneTop;
+  const { restCrest, sceneTop, height, flow, compact } = layout;
+  const doneCrest = restCrest - (compact ? sp.s12 : 0);
+  const room = doneCrest - sceneTop;
   const sun = mode === 'done' ? { x: width / 2, y: sceneTop + room * 0.5, d: Math.min(170, room * 0.56) } : flow ? { ...set.sun, y: height * 1.4 } : set.sun;
   return (
     <View style={ws.screen} testID="t09-session">
-      <Sky mode={mode} area={area} sun={sun} crest={mode === 'set' ? (flow ? height : set.crest) : restCrest} crestX={mode === 'done' ? width / 2 : set.x} rest={rest} progress={light.progress} breath={light.breath} ready={ready} />
+      <Sky mode={mode} area={area} sun={sun} crest={mode === 'set' ? (flow ? height : set.crest) : mode === 'done' ? doneCrest : restCrest} crestX={mode === 'done' ? width / 2 : set.x} rest={rest} progress={light.progress} breath={light.breath} ready={ready} />
       <View style={{ height: top }} />
       <TopBar session={session} />
       <Rail session={session} height={layout.railHeight} onGo={(nextEx, nextSet) => act({ type: 'goto', ex: nextEx, set: nextSet })} />
@@ -84,8 +85,8 @@ function AllDone({ session, layout }: { session: Session; layout: Layout }) {
     <>
       <View style={{ height: layout.restCrest - layout.sceneTop }} pointerEvents="none" />
       <View style={[k.fill, k.gutter, ws.allDone]}>
-        <Closer from={0.8} lift={0}><Txt role="hero" heading align="center" live>Every set is done!</Txt></Closer>
-        <Txt align="center">{`All ${total} of them. Finish to save your workout, or step back to change a set.`}</Txt>
+        <Closer from={0.8} lift={0}><Txt role={layout.compact ? 'title' : 'hero'} heading align="center" live>Every set is done!</Txt></Closer>
+        <Txt align="center">{layout.compact ? 'Finish to save it, or step back to change a set.' : `All ${total} of them. Finish to save your workout, or step back to change a set.`}</Txt>
       </View>
       <View style={{ paddingTop: sp.s8 }}>
         <ActionRow bottom={layout.actionBottom}>

@@ -94,9 +94,9 @@ export function Btn({ label, onPress, tone = 'blue', icon, iconEnd, small, disab
       onPressIn={() => { down.value = withTiming(1, { duration: 60 }); }} onPressOut={() => { down.value = withSpring(0, spring09.press); }}
       style={[k.btnLip, { backgroundColor: look.lip, opacity: disabled ? 0.45 : 1 }, focused && k.focus, style]}>
       <Reanimated.View style={[k.btn, small && k.btnSmall, { backgroundColor: look.face }, sink]}>
-        {icon ? <Icon name={icon} size={size09.icon} color={look.ink} /> : null}
+        {icon ? <View style={k.keep}><Icon name={icon} size={size09.icon} color={look.ink} /></View> : null}
         <Txt role={small ? 'strong' : 'button'} color={look.ink} align="center" style={{ flexShrink: 1 }}>{label}</Txt>
-        {iconEnd ? <Icon name={iconEnd} size={size09.icon} color={look.ink} /> : null}
+        {iconEnd ? <View style={k.keep}><Icon name={iconEnd} size={size09.icon} color={look.ink} /></View> : null}
       </Reanimated.View>
     </Pressable>
   );
@@ -227,14 +227,14 @@ export function Scene({ exerciseId, width, height, figure, playing = true, radiu
   const id = useId().replace(/\W/g, '');
   const rise = useCloser(true, 60);
   const sun = height * 0.86;
-  const size = figure ?? height * 0.98;
+  const size = figure ?? height * 0.92;
   const up = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - rise.value) * height * 0.4 }, { scale: 0.8 + rise.value * 0.2 }] }));
   return (
     <View style={[k.scene, { width, height, borderRadius: radius, backgroundColor: tone.wash }, style]}>
       <Reanimated.View pointerEvents="none" style={[k.absolute, { width: sun, height: sun, borderRadius: sun / 2, backgroundColor: tone.shape, left: width * sunX - sun / 2, top: height * 0.1 }, up]} />
       <Svg pointerEvents="none" width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={k.absolute}>
         <Defs><ClipPath id={id}><Rect width={width} height={height} rx={radius} /></ClipPath></Defs>
-        <G clipPath={`url(#${id})`}><Ellipse cx={width * sunX} cy={height * 1.28} rx={width * 0.78} ry={height * 0.42} fill={c.white} /><Circle cx={width * 0.1} cy={height * 0.2} r={height * 0.05} fill={c.white} opacity={0.8} /></G>
+        <G clipPath={`url(#${id})`}><Ellipse cx={width * sunX} cy={height * 1.28} rx={width * 0.78} ry={height * 0.42} fill={c.white} /></G>
       </Svg>
       <View pointerEvents="none" style={[k.absolute, { left: width * sunX - size / 2, bottom: height * 0.03 }]}><Figure exerciseId={exerciseId} size={size} playing={playing} /></View>
       {children}

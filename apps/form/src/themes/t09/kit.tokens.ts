@@ -37,10 +37,10 @@ export const type09 = {
 } satisfies Record<string, Face>;
 export type Role09 = keyof typeof type09;
 /** The most a role grows with larger text. Reading text has no cap. */
-export const cap09: Partial<Record<Role09, number>> = { hero: 1.35, title: 1.45, number: 1.3, giant: 1.15, tab: 1.25 };
+export const cap09: Partial<Record<Role09, number>> = { button: 1.6, hero: 1.35, title: 1.45, number: 1.3, giant: 1.15, tab: 1.25 };
 
 export const sp = { s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s16: 16, s20: 20, s24: 24, s28: 28, s32: 32, s40: 40 } as const;
-export const size09 = { target: 56, big: 66, lip: 5, icon: 26, iconSmall: 22, gutter: 20, tab: 74, tabCompact: 64 } as const;
+export const size09 = { target: 56, big: 66, lip: 5, icon: 26, iconSmall: 22, gutter: 20, tab: 74, tabCompact: 64, tabFit: 22.5 } as const;
 export const round09 = { pebble: 32, soft: 24, pill: 999 } as const;
 /** Things come closer: a quick, springy approach with one small overshoot. */
 export const spring09 = {
@@ -51,6 +51,7 @@ export const spring09 = {
 
 export const k = StyleSheet.create({
   fill: { flex: 1 },
+  keep: { flexShrink: 0 },
   shade: { position: 'absolute', left: 0, right: 0, top: 0 },
   app: { flex: 1, backgroundColor: c.day },
   row: { flexDirection: 'row', alignItems: 'center' },

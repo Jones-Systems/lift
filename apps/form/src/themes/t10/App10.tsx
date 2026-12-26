@@ -6,8 +6,8 @@ import type { ScreenId, VariantProps } from '../../types';
 import { SheetHost } from '../t09t10core/sheet';
 import { PreviewChrome, StageProvider, useStage } from '../t09t10core/stage';
 import { DemoProvider, useDemo } from '../t09t10core/store';
-import { ease, Halo, Icon, Notice10, Press, Sheet10, Sky, Txt, type IconName, type Mood } from './kit';
-import { dissolve, g, k, size10 } from './kit.tokens';
+import { ease, Halo, Icon, Notice10, Press, Sheet10, Sky, Txt, useScale10, type IconName, type Mood } from './kit';
+import { dissolve, g, k, size10, type10 } from './kit.tokens';
 import { CoachScreen } from './Coach';
 import { HistoryScreen } from './History';
 import { PlanScreen } from './Plan';
@@ -54,6 +54,7 @@ function Shell() {
 function Dock() {
   const { state, act } = useDemo();
   const { bottom, width } = useStage();
+  const { of } = useScale10();
   const [wide, setWide] = useState(width - 24);
   const index = TABS.findIndex((tab) => tab.id === state.tab);
   const at = useSharedValue(index);
@@ -74,7 +75,7 @@ function Dock() {
             onPress={() => act({ type: 'tab', to: tab.id })} style={k.dockItem}>
             <Icon name={tab.icon} size={size10.icon} color={i === index ? g.mint : g.soft} />
             {tab.id === 'workout' && state.session ? <View style={k.dockLive} /> : null}
-            <Txt role="tab" color={i === index ? g.ink : g.soft} lines={1}>{tab.label}</Txt>
+            <Txt role="tab" color={i === index ? g.ink : g.soft} lines={1} style={{ fontSize: Math.min(type10.tab.fontSize * of('tab'), width / size10.tabFit) }}>{tab.label}</Txt>
           </Press>
         </View>
       ))}

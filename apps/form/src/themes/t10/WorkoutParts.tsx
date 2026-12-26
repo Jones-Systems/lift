@@ -5,10 +5,15 @@ import { Circle, Defs, RadialGradient, Stop, Svg } from 'react-native-svg';
 import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { EXERCISES, type SetPlan } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
-import { mmss, sessionSteps, setText, type Session } from '../t09t10core/store';
-import { Btn, Figure, Halo, Icon, RoundBtn, Txt, useBreath, useScale10, useSvgId, type IconName, type Tone10 } from './kit';
-import { g, k, size10 } from './kit.tokens';
+import { logKey, mmss, sessionSteps, setText, type Action, type Session } from '../t09t10core/store';
+import { Btn, Figure, Halo, Icon, RoundBtn, Txt, useBreath, useScale10, useSvgId, type IconName } from './kit';
+import { dissolve, g, k, size10 } from './kit.tokens';
 import { live, tint, w } from './Workout.tokens';
+
+/** Said aloud and never seen, for changes that sighted people get from light and movement. */
+export function Spoken({ children }: { children: string }) {
+  return <View style={w.spoken}><Txt live>{children}</Txt></View>;
+}
 
 /** Neighbours of the set on screen, for stepping back and forth. */
 export function neighbours(session: Session) {
@@ -19,18 +24,36 @@ export function neighbours(session: Session) {
 export const setName = (session: Session, step: { ex: number; set: number }) => `${EXERCISES[session.items[step.ex].exerciseId].name}, set ${step.set + 1}`;
 
 export type Way = { label: string; onPress: () => void } | null;
+export type Bar = { label: string; onPress: () => void; back?: Way; on?: Way; icon?: IconName; a11y?: string; glowing?: boolean; testID?: string };
+/**
+ * What the one big button does right now. The bar itself stays put while sets, rest and pause change above it, so focus never
+ * jumps. `log` is passed in because it also sends the pulse.
+ */
+export function barFor(session: Session, act: (action: Action) => void, log: () => void): Bar {
+  const { last } = session;
+  const { before, after } = neighbours(session);
+  const toLast: Way = last && { label: `Back to ${setName(session, last)}`, onPress: () => act({ type: 'goto', ex: last.ex, set: last.set }) };
+  if (session.pausedAt !== null) return { label: 'Keep going', icon: 'play', testID: 't10-resume', onPress: () => act({ type: 'resume', now: Date.now() }) };
+  if (session.phase === 'done') return { label: 'Finish workout', icon: 'sparkles', glowing: true, testID: 't10-finish', back: toLast, onPress: () => act({ type: 'finish', now: Date.now() }) };
+  const on: Way = after && { label: `On to ${setName(session, after)}`, onPress: () => act({ type: 'step', delta: 1 }) };
+  if (session.phase === 'rest') return { label: 'I’m ready', a11y: `I’m ready for ${setName(session, session)}`, testID: 't10-ready', back: toLast, on, onPress: () => act({ type: 'rest-done' }) };
+  const entry = session.items[session.ex];
+  const logged = logKey(entry, session.set) in session.log;
+  return {
+    label: logged ? 'Save change' : 'Log set', a11y: `${logged ? 'Save change to' : 'Log'} set ${session.set + 1}: ${setText(EXERCISES[entry.exerciseId], session.draft)}`, glowing: true, testID: 't10-log', on, onPress: log,
+    back: before && { label: `Back to ${setName(session, before)}`, onPress: () => act({ type: 'step', delta: -1 }) },
+  };
+}
 /** The bar pinned at the bottom. `back` and `on` step between sets; leave them undefined for a single wide action. */
-export function StepBar({ label, onPress, back, on, tone = 'mint', icon, a11y, glowing, onHeight, testID }: {
-  label: string; onPress: () => void; back?: Way; on?: Way; tone?: Tone10; icon?: IconName; a11y?: string; glowing?: boolean; onHeight?: (height: number) => void; testID?: string;
-}) {
+export function StepBar({ label, onPress, back, on, icon, a11y, glowing, onHeight, testID }: Bar & { onHeight: (height: number) => void }) {
   const { bottom, compact } = useStage();
   const side = compact ? size10.target : live.stepButton;
   return (
-    <View onLayout={(event) => onHeight?.(event.nativeEvent.layout.height)} style={[k.gutter, w.bar, { paddingTop: compact ? 4 : 8, paddingBottom: bottom + (compact ? 4 : 10) }]}>
+    <View onLayout={(event) => onHeight(event.nativeEvent.layout.height)} style={[k.gutter, w.bar, { paddingTop: compact ? 4 : 8, paddingBottom: bottom + (compact ? 4 : 10) }]}>
       {back === undefined ? null : <RoundBtn icon="chevron-left" size={side} label={back?.label ?? 'No earlier set'} disabled={!back} tint={tint.side} onPress={() => back?.onPress()} testID="t10-back-set" />}
       <View style={w.barMain}>
         {glowing ? <Glow /> : null}
-        <Btn label={label} a11y={a11y} icon={icon} tone={tone} onPress={onPress} testID={testID} style={[w.logBtn, { minHeight: compact ? live.logCompact : live.log }]} />
+        <Btn label={label} a11y={a11y} icon={icon} onPress={onPress} testID={testID} style={[w.logBtn, { minHeight: compact ? live.logCompact : live.log }]} />
       </View>
       {on === undefined ? null : <RoundBtn icon="chevron-right" size={side} label={on?.label ?? 'No later set'} disabled={!on} tint={tint.side} onPress={() => on?.onPress()} testID="t10-next-set" />}
     </View>
@@ -74,7 +97,7 @@ export function Clock({ seconds, size, color = g.ink }: { seconds: number; size?
 /** Fills the space between the journey and the bar. Fixed when everything fits, scrolling when text is large. */
 export function Room({ children, scroll }: { children: ReactNode; scroll: boolean }) {
   if (!scroll) return <View style={[k.fill, k.gutter]}>{children}</View>;
-  return <ScrollView style={k.fill} showsVerticalScrollIndicator={false} contentContainerStyle={[k.gutter, w.steps]}>{children}</ScrollView>;
+  return <ScrollView style={[k.fill, dissolve(0, 0)]} showsVerticalScrollIndicator={false} contentContainerStyle={[k.gutter, w.roomLarge]}>{children}</ScrollView>;
 }
 
 /** How to do a move, opened from the set screen. */

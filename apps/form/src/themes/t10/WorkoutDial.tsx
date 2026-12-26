@@ -57,16 +57,18 @@ export function Dial({ width, value, min, max, step, beads, color, press, unit, 
       const next = Math.max(min, Math.min(top, Math.round((((angle - dt.from) / dt.sweep) * top) / step) * step));
       if (next !== picked.value) { picked.value = next; runOnJS(pick)(next); }
     });
-  const scale = compact && !large ? dt.numberSmall : of('number');
+  // Numbers grow with the text setting, but always stay inside their arc.
+  const size = Math.min(type10.number.fontSize * of('number'), r * dt.number);
+  const small = Math.min(type10.label.fontSize * of('label'), Math.max(type10.label.fontSize, r * dt.unit));
   const text = Number.isInteger(value) ? String(value) : value.toFixed(1);
   const height = dialHeight(width, compact);
   const bodyweight = !beads && value === 0;
-  const near = Math.max(0, x0 - button / 2);
+  const near = Math.max(dt.apart, x0 - button / 2);
   return (
     <View style={{ width, height }}>
       <View pointerEvents="none" style={[w.behind, { left: 0, top: cy - r, width, height: r * 1.7 }]}><Halo size={r * 2.1} color={color} opacity={0.2} /></View>
       <GestureDetector gesture={drag} touchAction={large ? 'pan-y' : 'none'}>
-        <View style={{ width, height: cy + dt.handleArea }}>
+        <View style={{ width, height: cy + dt.handleArea }} testID={testID}>
           <Svg width={width} height={cy + dt.handleArea * 2}>
             <Path d={arc} stroke={g.faint} strokeOpacity={beads ? 0.18 : 0.42} strokeWidth={beads ? 2 : dt.stroke} strokeLinecap="round" fill="none" />
             <APath d={arc} stroke={color} strokeOpacity={0.2} strokeWidth={dt.glowStroke} strokeLinecap="round" fill="none" strokeDasharray={`${length} ${length + 60}`} animatedProps={line} />
@@ -81,10 +83,10 @@ export function Dial({ width, value, min, max, step, beads, color, press, unit, 
           </Svg>
         </View>
       </GestureDetector>
-      <View pointerEvents="none" accessible accessibilityLabel={spoken} accessibilityLiveRegion="polite" style={[w.dialWords, { bottom: large ? 0 : button - (compact ? dt.tuckCompact : dt.tuck) }, w.moon]}>
-        {bodyweight ? <Txt role="strong">bodyweight</Txt> : <>
-          <Txt role="number" style={{ fontSize: type10.number.fontSize * scale, lineHeight: type10.number.lineHeight * scale }}>{text}</Txt>
-          <Txt role="label" color={g.soft}>{unit}</Txt>
+      <View pointerEvents="none" accessible accessibilityLabel={spoken} accessibilityLiveRegion="polite" style={[w.dialWords, { bottom: button - (compact ? dt.tuckCompact : dt.tuck) }, w.moon]}>
+        {bodyweight ? <Txt role="strong" style={{ fontSize: small * 1.1, lineHeight: small * 1.5 }}>bodyweight</Txt> : <>
+          <Txt role="number" style={{ fontSize: size, lineHeight: size * 1.08 }}>{text}</Txt>
+          <Txt role="label" color={g.soft} style={{ fontSize: small, lineHeight: small * 1.3 }}>{unit}</Txt>
         </>}
       </View>
       <View style={[w.dialBtn, { left: near, bottom: 0 }]}><RoundBtn icon="minus" size={button} tint={press} ink={color} label={fewer} disabled={value <= min} onPress={() => onChange(Math.max(min, value - step))} testID={`${testID}-less`} /></View>
@@ -95,13 +97,14 @@ export function Dial({ width, value, min, max, step, beads, color, press, unit, 
 
 /** In place of a weight dial when a move needs no weight: a calm little moon. */
 export function BodyweightMoon({ width, height, color }: { width: number; height: number; color: string }) {
-  const { large } = useScale10();
+  const { of } = useScale10();
+  const word = type10.strong.fontSize * Math.min(of('strong'), 1.5);
   return (
-    <View style={[w.moon, { width, height: large ? undefined : height }]} accessible accessibilityLabel="Bodyweight. No weight needed.">
+    <View style={[w.moon, { width, height }]} accessible accessibilityLabel="Bodyweight. No weight needed.">
       <View pointerEvents="none" style={w.behind}><Halo size={width} color={color} opacity={0.42} /></View>
       <Icon name="person-standing" size={34} color={color} />
-      <Txt role="strong" align="center">bodyweight</Txt>
-      <Txt role="label" color={g.soft} align="center">just you</Txt>
+      <Txt role="strong" align="center" style={{ fontSize: word, lineHeight: word * 1.4 }}>bodyweight</Txt>
+      <Txt role="label" color={g.soft} align="center" style={{ fontSize: word * 0.88, lineHeight: word * 1.2 }}>just you</Txt>
     </View>
   );
 }

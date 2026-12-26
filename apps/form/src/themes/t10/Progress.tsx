@@ -1,6 +1,6 @@
 // T10 Progress: weight lifted as one ribbon of light with a pulse running to the newest point, then minutes as an orbit of
 // rays around the total, with warm sparks for exercise snacks. Recent entries live on their own History screen.
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 import Reanimated, { useAnimatedProps, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
@@ -8,12 +8,13 @@ import { buckets, compact, number, picture, RANGES, totals, type Bucket, type Ra
 import { smooth } from '../t09t10core/curve';
 import type { Area } from '../t09t10core/data';
 import { useArrived, useStage } from '../t09t10core/stage';
-import { useDemo } from '../t09t10core/store';
+import { plural, useDemo } from '../t09t10core/store';
 import { Btn, Halo, Press, Thread, Txt, useLight, useScale10, useSvgId } from './kit';
 import { areaLight, g, k, size10, type10, sp } from './kit.tokens';
 import { chart10, ps } from './Progress.tokens';
 
 const ALine = Reanimated.createAnimatedComponent(Line);
+const ACircle = Reanimated.createAnimatedComponent(Circle);
 const APath = Reanimated.createAnimatedComponent(Path);
 const FILTERS: readonly { id: Area | null; label: string }[] = [{ id: null, label: 'All moves' }, { id: 'Legs', label: 'Legs' }, { id: 'Push', label: 'Push' }, { id: 'Pull', label: 'Pull' }];
 const SPAN: Record<Range, string> = { week: 'This week', month: 'The last five weeks', lifetime: 'Since you began in April' };
@@ -175,7 +176,7 @@ function Orbit({ list, range }: { list: readonly Bucket[]; range: Range }) {
         <View style={[k.row, { gap: sp.s8 }]}><View style={[ps.keyMark, { backgroundColor: g.mint }]} /><Txt role="label" color={g.soft}>Workouts</Txt></View>
         <View style={[k.row, { gap: sp.s8 }]}><View style={[ps.keyDot, { backgroundColor: g.ember }]} /><Txt role="label" color={g.soft}>{sum.snacks ? `Snacks, ${sum.snackMinutes} min` : 'Snacks'}</Txt></View>
       </View>
-      <Txt align="center" color={g.soft} style={{ marginTop: sp.s10, paddingHorizontal: large ? 16 : 40 }}>{sum.workouts} workouts and {sum.snacks} little snacks. All of it is yours.</Txt>
+      <Txt align="center" color={g.soft} style={{ marginTop: sp.s10, paddingHorizontal: large ? 16 : 40 }}>{plural(sum.workouts, 'workout')} and {plural(sum.snacks, 'little snack')}. All of it is yours.</Txt>
     </View>
   );
 }
@@ -183,20 +184,22 @@ function Ray({ item, lit, share, angle, middle, inner, reach }: { item: Bucket; 
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   const long = reach(item.workoutMinutes);
-  const snack = item.snacks ? Math.max(7, reach(item.snackMinutes)) : 0;
   const grown = useAnimatedProps(() => {
     const u = Math.min(1, Math.max(0, (lit.value - share * 0.6) / 0.4));
     return { x2: middle + cos * (inner + Math.max(0.1, long * u)), y2: middle + sin * (inner + Math.max(0.1, long * u)) };
   });
-  const [seen, setSeen] = useState(false);
-  useEffect(() => { const timer = setTimeout(() => setSeen(true), 0); return () => clearTimeout(timer); }, []);
-  const from = inner + long + (long ? 9 : 0);
+  // The snack's spark rides out on the tip of the ray.
+  const spark = useAnimatedProps(() => {
+    const u = Math.min(1, Math.max(0, (lit.value - share * 0.6) / 0.4));
+    const at = inner + long * u + (long ? 13 : 4);
+    return { cx: middle + cos * at, cy: middle + sin * at };
+  });
   return (
     <>
       <Line x1={middle + cos * inner} y1={middle + sin * inner} x2={middle + cos * (inner + 1)} y2={middle + sin * (inner + 1)} stroke={g.faint} strokeWidth={6} strokeLinecap="round" />
       {long ? <ALine x1={middle + cos * inner} y1={middle + sin * inner} stroke={g.mint} strokeOpacity={0.2} strokeWidth={26} strokeLinecap="round" animatedProps={grown} /> : null}
       {long ? <ALine x1={middle + cos * inner} y1={middle + sin * inner} stroke={item.current ? g.white : g.mint} strokeWidth={chart10.minuteWide} strokeLinecap="round" animatedProps={grown} /> : null}
-      {snack && seen ? <><Circle cx={middle + cos * (from + 4)} cy={middle + sin * (from + 4)} r={13} fill={g.ember} fillOpacity={0.22} /><Circle cx={middle + cos * (from + 4)} cy={middle + sin * (from + 4)} r={6.5} fill={g.ember} /></> : null}
+      {item.snacks ? <><ACircle r={13} fill={g.ember} fillOpacity={0.22} animatedProps={spark} /><ACircle r={6.5} fill={g.ember} animatedProps={spark} /></> : null}
     </>
   );
 }

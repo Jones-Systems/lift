@@ -5,8 +5,8 @@ import type { ScreenId, VariantProps } from '../../types';
 import { SheetHost } from '../t09t10core/sheet';
 import { PreviewChrome, StageProvider, useStage } from '../t09t10core/stage';
 import { DemoProvider, useDemo } from '../t09t10core/store';
-import { AaProvider, Icon, Notice09, Press, Sheet09, Txt, useCloser, type IconName } from './kit';
-import { c, k, size09 } from './kit.tokens';
+import { AaProvider, Icon, Notice09, Press, Sheet09, Txt, useCloser, useScale09, type IconName } from './kit';
+import { c, k, size09, type09 } from './kit.tokens';
 import { CoachScreen } from './Coach';
 import { HistoryScreen } from './History';
 import { PlanScreen } from './Plan';
@@ -62,6 +62,8 @@ function TabBar() {
 /** The chosen tab's sun swells up behind it. */
 function Tab({ id, label, icon, on, live, onPress }: { id: ScreenId; label: string; icon: IconName; on: boolean; live: boolean; onPress: () => void }) {
   const near = useCloser(on);
+  const { width } = useStage();
+  const { of } = useScale09();
   const sun = useAnimatedStyle(() => ({ opacity: near.value > 0.02 ? 1 : 0, transform: [{ scale: near.value }] }));
   const lift = useAnimatedStyle(() => ({ transform: [{ scale: 1 + near.value * 0.1 }] }));
   return (
@@ -72,7 +74,7 @@ function Tab({ id, label, icon, on, live, onPress }: { id: ScreenId; label: stri
           <Reanimated.View style={lift}><Icon name={icon} size={size09.icon} color={c.ink} /></Reanimated.View>
           {live ? <View style={k.tabLive} /> : null}
         </View>
-        <Txt role="tab" color={on ? c.ink : c.soft} lines={1}>{label}</Txt>
+        <Txt role="tab" color={on ? c.ink : c.soft} lines={1} style={{ fontSize: Math.min(type09.tab.fontSize * of('tab'), width / size09.tabFit) }}>{label}</Txt>
       </Press>
     </View>
   );

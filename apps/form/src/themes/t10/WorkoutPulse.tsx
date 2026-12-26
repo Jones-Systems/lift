@@ -1,9 +1,9 @@
 // The pulse that leaves the Log button and flies up to the set it lights. It draws over whatever screen comes next and
 // never takes a touch, so logging is never held up by it.
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { Circle, Path, Svg } from 'react-native-svg';
-import Reanimated, { Easing, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, runOnJS, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
 import { smooth, type Point } from '../t09t10core/curve';
 import { useStage } from '../t09t10core/stage';
 import { g, k } from './kit.tokens';
@@ -13,10 +13,11 @@ const APath = Reanimated.createAnimatedComponent(Path);
 const ACircle = Reanimated.createAnimatedComponent(Circle);
 export type Flight = { id: number; from: Point; to: Point; color: string };
 
-export function LogPulse({ from, to, color }: Omit<Flight, 'id'>) {
+export function LogPulse({ from, to, color, onLanded }: Omit<Flight, 'id'> & { onLanded: () => void }) {
   const { width, height } = useStage();
   const t = useSharedValue(0);
-  useEffect(() => { t.value = withTiming(1, { duration: flight.ms, easing: Easing.bezier(0.45, 0.05, 0.4, 1) }); }, [t]);
+  const landed = useRef(onLanded).current;
+  useEffect(() => { t.value = withTiming(1, { duration: flight.ms, easing: Easing.bezier(0.45, 0.05, 0.4, 1) }, (done) => { if (done) runOnJS(landed)(); }); }, [t, landed]);
   // Swings out to the emptier side before it homes in.
   const side = to[0] < width / 2 ? 1 : -1;
   const lift = from[1] - to[1];

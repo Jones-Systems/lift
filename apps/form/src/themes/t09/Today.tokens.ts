@@ -1,10 +1,10 @@
 // T9 Clear Access: measurements and shapes for Today, the week strip and the small faces.
 import { StyleSheet } from 'react-native';
-import { c, round09, sp } from './kit.tokens';
+import { c, round09, size09, sp } from './kit.tokens';
 
 /** The week follows the sun's path: it climbs to Thursday and comes down again. Discs are drawn big and rest smaller. */
 export const weekSize = {
-  regular: { disc: 66, rest: 0.68, arc: 9, number: 25 }, narrow: { disc: 54, rest: 0.72, arc: 6, number: 22.5 }, large: { disc: 88, rest: 0.74, arc: 8, number: 32 },
+  regular: { disc: 66, rest: 0.68, arc: 9, number: 25 }, narrow: { disc: 54, rest: 0.72, arc: 6, number: 22.5 }, large: { disc: 80, rest: 0.76, arc: 8, number: 30 },
   largeCell: 96, inset: 6, badge: 22, band: 26, labelBleed: 10, scrollFrom: 1.4,
 } as const;
 export const weekTone = {
@@ -13,17 +13,21 @@ export const weekTone = {
 } as const;
 
 export const posterSize = {
-  side: 10, radius: 46, minStage: 118, minStageCompact: 98, maxStage: 268, mark: 56, markSmall: 48, markGap: 4, markArc: 7, ringOut: 3, tickOut: -4, figureX: 0.6, sunShare: 0.9, badge: 88, badgeSmall: 78,
-  hill: 1.5, overlap: 38, peek: 34, beamCount: 16, textRegular: 92, textCompact: 74, fixed: 92, pip: 7, pipSmall: 5, pipGap: 3, pipSide: 1, liveMark: 46, liveMarkLeast: 34, trailSide: 8,
+  side: 10, minStage: 104, minStageCompact: 92, maxStage: 268, stageBeside: 98, footPad: 48, overlap: 38, peek: 30, peekSmall: 8,
+  /** Average letter width as a share of the type size, for planning line wraps. */
+  letter: 0.47,
+  /** The sun and its beams stay inside the stage, clear of the words above. */
+  sunShare: 0.78, beamCount: 16, ground: 320, figureX: 0.6, figureXTuck: 0.76, badge: 96, badgeSmall: 84,
+  mark: 56, markSmall: 48, markGap: 4, markArc: 7, ringOut: 3, tickOut: -4,
+  liveMark: 50, liveMarkSmall: 42, pip: 11, pipGap: 3, pipRise: 15, pipClimb: 9, unitGap: 12, trailSide: 8,
 } as const;
-export const groupSize = { sun: 148, sunSmall: 128, litBeam: 38, dimBeam: 20, beamWide: 13, beamGap: 11, face: 62, faceCell: 70, faceLarge: 88, large: 1.25, twoAcross: 2.1, sunGrow: 1.25, cap: 46, arc: 16, faceInset: 8 } as const;
-export const biteSize = { drop: 34, badge: 62, gap: 14, next: 116, nextNarrow: 96 } as const;
+export const groupSize = { sun: 148, sunSmall: 128, litBeam: 38, dimBeam: 20, beamWide: 13, beamGap: 11, face: 62, faceCell: 70, faceLarge: 88, large: 1.25, nameWide: 56, sunGrow: 1.25, cap: 46, arc: 16, faceInset: 8 } as const;
+export const biteSize = { drop: 34, badge: 66, gap: 14, next: 116, nextNarrow: 96 } as const;
 export const choiceSize = { big: 92, small: 80 } as const;
 
 const pill = { flexDirection: 'row', alignItems: 'center', borderRadius: round09.pill } as const;
 export const s = StyleSheet.create({
   page: { paddingBottom: sp.s32 },
-  statusCover: { position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: c.day },
   greeting: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingHorizontal: sp.s20 },
   /* week */
   weekRow: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -32,15 +36,24 @@ export const s = StyleSheet.create({
   weekBadge: { position: 'absolute', right: -7, bottom: -4, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: c.day },
   /* poster */
   poster: { marginHorizontal: 10, borderRadius: 46, overflow: 'hidden' },
-  posterWords: { paddingHorizontal: sp.s20, gap: sp.s2 },
+  posterWords: { paddingHorizontal: sp.s20, gap: sp.s2, zIndex: 1 },
+  posterFoot: { paddingBottom: 48 },
   posterPill: { ...pill, alignSelf: 'flex-start', gap: sp.s8, backgroundColor: c.ink, paddingVertical: sp.s4, paddingHorizontal: sp.s12, marginBottom: sp.s4 },
   liveDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: c.coral },
   badge: { position: 'absolute', alignItems: 'center', justifyContent: 'center', backgroundColor: c.white, boxShadow: '0 6px 16px rgba(17,35,60,0.14)' },
   caption: { alignItems: 'center', paddingHorizontal: sp.s20 },
   marks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: 8, rowGap: sp.s4 },
   mark: { alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' },
+  markPress: { height: size09.target, alignItems: 'center', justifyContent: 'center' },
   markRing: { position: 'absolute', borderWidth: 4, borderColor: c.ink },
-  pips: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, marginHorizontal: 1 },
+  trail: { alignItems: 'center', rowGap: 6 },
+  trailUnit: { flexDirection: 'row', alignItems: 'center', gap: 4, marginHorizontal: 4 },
+  trailWords: { marginLeft: sp.s6 },
+  pips: { flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
+  pip: { width: 11, borderRadius: 5.5, backgroundColor: c.white, borderWidth: 2.5, borderColor: c.ink },
+  pipDone: { backgroundColor: c.leaf, borderColor: c.leaf },
+  pipNow: { backgroundColor: c.sun },
+  selfStart: { alignSelf: 'flex-start' },
   start: { alignSelf: 'center', marginTop: -38, minWidth: 246, maxWidth: '92%' },
   /* short on time */
   choice: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: sp.s20, paddingTop: sp.s28, gap: sp.s8 },
@@ -54,7 +67,7 @@ export const s = StyleSheet.create({
   beam: { position: 'absolute', borderRadius: 999 },
   beamDim: { backgroundColor: c.clear, borderWidth: 3, borderColor: c.sky },
   beamLit: { backgroundColor: c.sun },
-  groupSun: { backgroundColor: c.sun, alignItems: 'center', justifyContent: 'center', position: 'absolute' },
+  groupSun: { backgroundColor: c.sun, alignItems: 'center', justifyContent: 'center' },
   people: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: -sp.s8 },
   peopleRows: { marginTop: sp.s8, rowGap: sp.s8 },
   person: { alignItems: 'center', gap: sp.s2 },

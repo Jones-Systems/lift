@@ -1,18 +1,18 @@
 // T9 Clear Access: Plan. Pick a day from the sun's path, see its moves as bright rows, open one in place to see it done,
 // and edit the workout itself. Rest days and finished days have their own friendly pictures.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View } from 'react-native';
 import Svg, { Ellipse } from 'react-native-svg';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { AREAS, EXERCISE_LIST, EXERCISES, recordKg, recordSets, UPCOMING, WEEK, type Area, type HistoryRecord, type PlanItem, type SetPlan, type Workout } from '../t09t10core/data';
 import { useSheet } from '../t09t10core/sheet';
 import { useStage } from '../t09t10core/stage';
 import { itemText, kgText, plural, repsText, setText, useDemo, workoutSets } from '../t09t10core/store';
-import { AaButton, Btn, Bump, Closer, Icon, Press, RoundBtn, Scene, Tick, Txt, useCloser, useScale09, type IconName } from './kit';
+import { AaButton, Btn, Bump, Closer, Icon, Press, RoundBtn, Scene, Tick, Txt, useCloser, useScale09, useTopShade, type IconName } from './kit';
 import { areaTone, c, k, size09, spring09 } from './kit.tokens';
 import { p, planSize } from './Plan.tokens';
 import { Pose, SwapList } from './Swap';
-import { doneToday, MoveDisc, StatusCover, SunFace, WeekStrip } from './Today';
+import { doneToday, MoveDisc, SunFace, WeekStrip } from './Today';
 
 export function PlanScreen() {
   const { state, act } = useDemo();
@@ -25,6 +25,8 @@ export function PlanScreen() {
   const record = isToday ? doneToday(state.history) : later ? undefined : state.history.find((entry) => entry.id === day.recordId);
   const workout = state.workouts[later ?? day.workoutId ?? ''] as Workout | undefined;
   const coming = UPCOMING.find((entry) => entry.workoutId === later);
+  const { onScroll, shade } = useTopShade(c.day);
+  const { large } = useScale09();
   const offset = useRef(0);
   const scrollBy = useCallback((by: number, animated: boolean) => scroller.current?.scrollTo({ y: Math.max(0, offset.current + by), animated }), []);
   const toTop = () => scroller.current?.scrollTo({ y: 0, animated: false });
@@ -40,11 +42,11 @@ export function PlanScreen() {
   return (
     <View style={k.fill}>
       <ScrollView ref={scroller} style={k.fill} contentContainerStyle={[p.page, { paddingTop: top }]} showsVerticalScrollIndicator={false} testID="t09-plan"
-        onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={32}>
+        onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; onScroll(event); }} scrollEventThrottle={32}>
         <View style={p.head}>
           <View style={k.fill}>
             <Txt role="hero" heading>Your plan</Txt>
-            <Txt role="strong" color={c.soft}>{later ? 'Next week' : 'October 5 to 11'}</Txt>
+            {large ? null : <Txt role="strong" color={c.soft}>{later ? 'Next week' : 'October 5 to 11'}</Txt>}
           </View>
           <AaButton />
         </View>
@@ -54,7 +56,7 @@ export function PlanScreen() {
             : <RestDay key={day.id} when={day.long} onPick={pickWorkout} />}
         <ComingUp currentId={record ? null : workout?.id ?? null} onPick={pickWorkout} />
       </ScrollView>
-      <StatusCover />
+      {shade}
     </View>
   );
 }
@@ -69,6 +71,7 @@ function DayWorkout({ workout, when, isToday, onEdit, scrollTo }: {
   const { scale } = useScale09();
   const [openKey, setOpenKey] = useState<string | null>(null);
   const rows = useRef<Record<string, View | null>>({});
+  const touched = useRef<string | null>(null);
   const lead = EXERCISES[workout.items[0].exerciseId];
   const tone = areaTone[lead.area];
   const running = isToday && !!state.session;
@@ -82,6 +85,15 @@ function DayWorkout({ workout, when, isToday, onEdit, scrollTo }: {
     }));
     return () => cancelAnimationFrame(frame);
   }, [openKey, scrollTo, top, reduce]);
+  // A row is drawn afresh when it opens or closes, so keyboard focus moves with it.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !touched.current) return;
+    (rows.current[touched.current] as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="button"]')?.focus({ preventScroll: true });
+  }, [openKey]);
+  const toggle = (key: string) => {
+    touched.current = key;
+    setOpenKey((old) => (old === key ? null : key));
+  };
   return (
     <View>
       <Closer from={0.94} lift={14}>
@@ -107,7 +119,7 @@ function DayWorkout({ workout, when, isToday, onEdit, scrollTo }: {
       <View style={p.rows}>
         {workout.items.map((entry, index) => (
           <View key={entry.key} ref={(node) => { rows.current[entry.key] = node; }}>
-            <MoveRow entry={entry} index={index} workoutId={workout.id} open={openKey === entry.key} onToggle={() => setOpenKey((old) => (old === entry.key ? null : entry.key))} />
+            <MoveRow entry={entry} index={index} workoutId={workout.id} open={openKey === entry.key} onToggle={() => toggle(entry.key)} />
           </View>
         ))}
       </View>
@@ -148,17 +160,18 @@ function OpenMove({ entry, workoutId, onClose }: { entry: PlanItem; workoutId: s
   const { scale } = useScale09();
   const exercise = EXERCISES[entry.exerciseId];
   const tone = areaTone[exercise.area];
+  const scene = compact ? planSize.sceneCompact : planSize.scene;
   const markSize = planSize.stepDisc * Math.min(1.5, scale);
   const mark = { width: markSize, height: markSize, borderRadius: markSize / 2 };
   return (
     <Closer from={0.93} lift={0}>
       <View style={[p.open, { backgroundColor: c.white }]}>
         <View style={{ backgroundColor: tone.wash }}>
-        <Press onPress={onClose} expanded label={exercise.name} hint="Closes it" testID="t09-row-close" sink={0.98} style={p.openHead}>
-          <View style={k.fill}><Txt role="title" heading>{exercise.name}</Txt></View>
-          <View style={[k.round, { backgroundColor: c.white }]}><Icon name="chevron-up" size={size09.icon} color={c.ink} /></View>
-        </Press>
-        <Scene exerciseId={exercise.id} width={width - planSize.side * 2} height={compact ? planSize.sceneCompact : planSize.scene} />
+          <Press onPress={onClose} expanded label={exercise.name} hint="Closes it" testID="t09-row-close" sink={0.98} style={p.openHead}>
+            <View style={k.fill}><Txt role="title" heading>{exercise.name}</Txt></View>
+            <View style={[k.round, { backgroundColor: c.white }]}><Icon name="chevron-up" size={size09.icon} color={c.ink} /></View>
+          </Press>
+          <Scene exerciseId={exercise.id} width={width - planSize.side * 2} height={scene} figure={scene * 0.94} />
         </View>
         <View style={p.cue}><Txt role="heading">{exercise.cue}</Txt></View>
         <View style={p.steps}>
@@ -199,7 +212,7 @@ function SetToken({ entry, set, index }: { entry: PlanItem; set: SetPlan; index:
   const grow = Math.min(1.7, scale);
   const disc = planSize.tokenDisc * grow * heft(entry, set);
   return (
-    <Closer from={0.5} lift={0} delay={160 + index * 90}>
+    <Closer from={0.84} lift={0} delay={120 + index * 80}>
       <View accessible accessibilityLabel={`Set ${index + 1}: ${setText(exercise, set)}`} style={[p.token, { minWidth: planSize.token * grow }]}>
         <Txt role="label">{`Set ${index + 1}`}</Txt>
         <View style={[p.tokenDisc, { width: disc, height: disc, borderRadius: disc / 2, backgroundColor: tone.wash }]}>
@@ -303,14 +316,16 @@ function Slide({ from, serial, onHeight, children }: { from: number; serial: num
 function EditMove({ entry, index, count, workoutId, open, onToggle, onMove }: {
   entry: PlanItem; index: number; count: number; workoutId: string; open: boolean; onToggle: () => void; onMove: (delta: -1 | 1) => void;
 }) {
+  const { narrow } = useStage();
   const { scale } = useScale09();
   const exercise = EXERCISES[entry.exerciseId];
   const tone = areaTone[exercise.area];
-  const large = scale >= 1.15;
+  // Where a name and two arrows cannot share a line, the arrows wait inside the open row.
+  const tight = narrow || scale >= 1.15;
   const arrows = (
-    <View style={[p.arrows, large && p.arrowsWide]}>
-      <RoundBtn icon="chevron-up" label={`Move ${exercise.name} up`} disabled={index === 0} onPress={() => onMove(-1)} testID={`t09-up-${index}`} tint={large ? c.white : c.clear} />
-      <RoundBtn icon="chevron-down" label={`Move ${exercise.name} down`} disabled={index === count - 1} onPress={() => onMove(1)} testID={`t09-down-${index}`} tint={large ? c.white : c.clear} />
+    <View style={[p.arrows, tight && p.arrowsWide]}>
+      <RoundBtn icon="chevron-up" label={`Move ${exercise.name} up`} disabled={index === 0} onPress={() => onMove(-1)} testID={`t09-up-${index}`} tint={tight ? c.white : c.clear} />
+      <RoundBtn icon="chevron-down" label={`Move ${exercise.name} down`} disabled={index === count - 1} onPress={() => onMove(1)} testID={`t09-down-${index}`} tint={tight ? c.white : c.clear} />
     </View>
   );
   return (
@@ -325,9 +340,9 @@ function EditMove({ entry, index, count, workoutId, open, onToggle, onMove }: {
             </View>
           </Press>
         </View>
-        {large ? null : arrows}
+        {tight ? <View style={p.rowArrow}><Icon name={open ? 'chevron-up' : 'chevron-down'} size={size09.iconSmall} color={c.ink} /></View> : arrows}
       </View>
-      {large ? arrows : null}
+      {tight && open ? arrows : null}
       {open ? <SetEditor entry={entry} workoutId={workoutId} only={count === 1} /> : null}
     </View>
   );
@@ -371,7 +386,7 @@ function EditToken({ entry, set, index, on, onPress }: { entry: PlanItem; set: S
   const tone = areaTone[exercise.area];
   const size = planSize.editToken * Math.min(1.9, scale);
   const near = useCloser(on);
-  const swell = useAnimatedStyle(() => ({ transform: [{ scale: 0.86 + near.value * 0.14 }] }));
+  const swell = useAnimatedStyle(() => ({ transform: [{ scale: 0.92 + near.value * 0.08 }] }));
   return (
     <Press onPress={onPress} selected={on} label={`Set ${index + 1}, ${setText(exercise, set)}`} testID={`t09-set-${index}`} style={p.token}>
       <Txt role={on ? 'strong' : 'label'} style={{ lineHeight: 25 * scale }}>{`Set ${index + 1}`}</Txt>
@@ -379,7 +394,7 @@ function EditToken({ entry, set, index, on, onPress }: { entry: PlanItem; set: S
         <View style={[p.tokenDisc, { width: size, height: size, borderRadius: size / 2, backgroundColor: c.white }]}>
           <TokenGround size={size} share={planSize.editGround} color={tone.shape} />
           <Txt role="heading">{set.reps}</Txt>
-          <Txt role="label">{set.kg === 0 ? (exercise.timed ? 'sec' : 'reps') : `${set.kg} kg`}</Txt>
+          <Txt role="strong" style={p.tokenUnit}>{set.kg === 0 ? (exercise.timed ? 'sec' : 'reps') : `${set.kg} kg`}</Txt>
         </View>
         {on ? <View pointerEvents="none" style={[p.tokenRing, { width: size, height: size, borderRadius: size / 2 }]} /> : null}
       </Reanimated.View>
@@ -417,10 +432,12 @@ function Action({ icon, label, disabled, onPress, testID }: { icon: IconName; la
   const { scale } = useScale09();
   const stacked = scale >= planSize.largeFrom;
   return (
-    <Press onPress={onPress} label={label} disabled={disabled} testID={testID} style={[p.action, stacked && p.actionStack, { opacity: disabled ? 0.45 : 1 }]}>
-      <View style={[k.round, { backgroundColor: c.white }]}><Icon name={icon} size={size09.icon} color={c.ink} /></View>
-      <Txt role="label" align={stacked ? 'left' : 'center'} style={p.actionWords}>{label}</Txt>
-    </Press>
+    <View style={stacked ? undefined : k.fill}>
+      <Press onPress={onPress} label={label} disabled={disabled} testID={testID} style={[p.action, stacked && p.actionStack, { opacity: disabled ? 0.45 : 1 }]}>
+        <View style={[k.round, { backgroundColor: c.white }]}><Icon name={icon} size={size09.icon} color={c.ink} /></View>
+        <Txt role="label" align={stacked ? 'left' : 'center'} style={p.actionWords}>{label}</Txt>
+      </Press>
+    </View>
   );
 }
 
@@ -489,7 +506,7 @@ function Scenery({ sky, near, far, mood }: { sky: string; near: string; far: str
 }
 function Zed({ x, y, size, delay }: { x: number; y: number; size: number; delay: number }) {
   return (
-    <Closer from={0.1} lift={24} delay={delay} style={[p.zed, { left: x, top: y }]}>
+    <Closer from={0} lift={24} delay={delay} style={[p.zed, { left: x, top: y }]}>
       <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Txt role="title" color={c.blue} style={{ fontSize: size, lineHeight: size * 1.1 }}>z</Txt></View>
     </Closer>
   );
@@ -522,7 +539,7 @@ function FinishedDay({ record, when }: { record: HistoryRecord; when: string }) 
     <View>
       <View style={[p.scenery, { backgroundColor: c.leafWash }]}><Scenery sky={c.leafWash} near={areaTone.Pull.shape} far="#A9E5BF" mood="happy" /></View>
       <View style={p.numbers}>
-        {numbers.map(([value, word], index) => <Closer key={word} from={0.5} lift={10} delay={200 + index * 110}><View style={p.number}><Txt role="title">{value}</Txt><Txt role="label">{word}</Txt></View></Closer>)}
+        {numbers.map(([value, word], index) => <Closer key={word} from={0.74} lift={16} delay={120 + index * 90}><View style={p.number}><Txt role="title">{value}</Txt><Txt role="label">{word}</Txt></View></Closer>)}
       </View>
       <View style={p.sceneryWords}>
         <Txt role="label" color={c.soft}>{when}</Txt>
@@ -557,9 +574,9 @@ function ComingUp({ currentId, onPick }: { currentId: string | null; onPick: (wo
           const lead = workout.items[Math.min(index, workout.items.length - 1)].exerciseId;
           const tone = areaTone[EXERCISES[lead].area];
           return (
-            <Closer key={next.workoutId} from={0.78} lift={30} delay={index * 110} style={{ width: wide }}>
+            <Closer key={next.workoutId} from={0.9} lift={34} delay={index * 110} style={{ width: wide }}>
               <Press onPress={() => onPick(next.workoutId)} label={`${next.when}, ${workout.name}, ${plural(workout.minutes, 'minute')}, ${plural(workout.items.length, 'move')}`} hint="Shows its moves" testID={`t09-next-${next.workoutId}`} style={p.next}>
-                <Scene exerciseId={lead} width={wide} height={planSize.nextFigure} playing={false} sunX={0.56} />
+                <Scene exerciseId={lead} width={wide} height={planSize.nextFigure} figure={planSize.nextFigure * 0.9} playing={false} sunX={0.56} />
                 <View style={p.nextWords}>
                   <Txt role="heading">{workout.name}</Txt>
                   <Txt role="label" color={tone.deep}>{`${plural(workout.minutes, 'minute')}, ${plural(workout.items.length, 'move')}`}</Txt>

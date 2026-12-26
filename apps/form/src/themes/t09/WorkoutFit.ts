@@ -43,33 +43,37 @@ export function fitFigure(exerciseId: string, maxWidth: number, maxHeight: numbe
 }
 
 export type Layout = {
-  width: number; height: number; bottom: number; compact: boolean;
+  width: number; height: number; compact: boolean;
   /** Larger text than the screen can hold at once: content scrolls, the main button stays put. */
   flow: boolean;
   railHeight: number; sceneTop: number; sceneHeight: number; stepHeight: number; stepGap: number; actionHeight: number; actionBottom: number; gap: number;
+  /** How wide the big rest time is. */
+  clockWidth: number;
   /** Where the ground starts while resting. */
   restCrest: number;
 };
 /** `rows` is how many steppers this move needs: two with a weight, one for bodyweight. */
 export function useWorkoutLayout(weighted: boolean): Layout {
-  const { width, height, top, bottom, compact } = useStage();
+  const { width, height, top, bottom, compact, narrow } = useStage();
   const { scale, of, large } = useScale09();
   const numberScale = of('number');
+  const buttonScale = of('button');
+  const clockWidth = (narrow ? w.clockNarrow : w.clock * of('giant')) * 2.12;
   return useMemo(() => {
     const railHeight = compact ? w.railCompact : w.railTall;
     const sceneTop = top + w.bar + railHeight;
     const stepGap = compact ? sp.s6 : sp.s8;
     const stepHeight = Math.max(compact ? w.stepCompact : w.stepTall, type09.number.lineHeight * numberScale + sp.s2);
-    const actionHeight = Math.max(w.action, type09.button.lineHeight * scale + sp.s20) + size09.lip;
+    const actionHeight = Math.max(w.action, type09.button.lineHeight * buttonScale + sp.s20) + size09.lip;
     const actionBottom = bottom + (compact ? sp.s4 : sp.s8);
     const gap = compact ? sp.s8 : sp.s12;
-    const rows = stepHeight + stepGap + (weighted ? stepHeight : Math.max(w.bodyweight, type09.button.lineHeight * scale + sp.s16));
+    const rows = stepHeight + stepGap + (weighted ? stepHeight : Math.max(w.bodyweight, type09.button.lineHeight * buttonScale + sp.s16));
     const sceneHeight = height - sceneTop - actionBottom - actionHeight - gap - rows - gap;
     const flow = large || sceneHeight < (compact ? w.minSceneCompact : w.minScene) * Math.min(scale, 1.2);
     const info = (compact ? w.restInfoCompact : w.restInfo) * (flow ? 1 : scale);
     const restCrest = flow ? sceneTop + Math.min(height * 0.36, 250) : height - actionBottom - actionHeight - gap - info;
-    return { width, height, bottom, compact, flow, railHeight, sceneTop, sceneHeight, stepHeight, stepGap, actionHeight, actionBottom, gap, restCrest };
-  }, [width, height, top, bottom, compact, scale, numberScale, large, weighted]);
+    return { width, height, compact, flow, railHeight, sceneTop, sceneHeight, stepHeight, stepGap, actionHeight, actionBottom, gap, clockWidth, restCrest };
+  }, [width, height, top, bottom, compact, scale, numberScale, buttonScale, clockWidth, large, weighted]);
 }
 
 export type Spot = { x: number; y: number; d: number };
@@ -81,11 +85,11 @@ export function setStage(exerciseId: string, layout: Layout): SetStage {
   const feet = sceneTop + sceneHeight - (compact ? sp.s2 : sp.s6);
   const figure = below
     ? fitFigure(exerciseId, width - sp.s28, sceneHeight * (compact ? 0.46 : 0.56))
-    : fitFigure(exerciseId, width * 0.53, sceneHeight - w.row - (compact ? 0 : sp.s8));
+    : fitFigure(exerciseId, width * 0.53, sceneHeight - w.row - (compact ? sp.s4 : sp.s12));
   const x = below ? width / 2 : Math.min(width * 0.76, width - sp.s12 - figure.width / 2);
   const d = below ? Math.min(width * 0.8, sceneHeight * 0.8) : Math.min(width * 0.72, figure.height * 1.02);
   const sun = { x: below ? width * 0.58 : x + sp.s8, y: feet - (below ? d * 0.34 : figure.height * 0.56), d };
-  return { figure, x, feet, crest: feet - (compact ? sp.s10 : sp.s16), sun, textWidth: below ? width - size09.gutter * 2 : x - figure.width / 2 - size09.gutter, below };
+  return { figure, x, feet, crest: feet - (compact ? sp.s10 : sp.s16), sun, textWidth: below ? width - size09.gutter * 2 : x - figure.width / 2 - size09.gutter - sp.s8, below };
 }
 
 export type RestStage = { figure: Fitted; x: number; feet: number; crest: number; from: Spot; over: Spot; to: Spot; d: number };
@@ -94,13 +98,13 @@ export function restStage(exerciseId: string, layout: Layout): RestStage {
   const { width, sceneTop, restCrest, compact, flow } = layout;
   const sky = restCrest - sceneTop;
   const small = compact || flow;
-  const figure = fitFigure(exerciseId, width * 0.4, sky * (small ? 0.5 : 0.52));
-  const x = width - sp.s16 - Math.max(figure.width / 2, width * 0.17);
+  const figure = fitFigure(exerciseId, Math.min(width * 0.4, width - size09.gutter - layout.clockWidth - sp.s20), sky * (small ? 0.5 : 0.52));
+  const x = width - sp.s12 - Math.max(figure.width / 2, width * (small ? 0.14 : 0.17));
   const feet = restCrest + (small ? sp.s8 : sp.s16);
   const d = small ? w.restSunCompact : w.restSun;
   return {
     figure, x, feet, crest: restCrest, d,
-    from: { x: width * 0.15, y: sceneTop + sky * (small ? 0.2 : 0.34), d }, over: { x: width * 0.52, y: sceneTop - sky * (small ? 0.02 : 0.08), d },
+    from: { x: width * 0.15, y: sceneTop + sky * (small ? 0.17 : 0.34), d }, over: { x: width * 0.52, y: sceneTop - sky * (small ? 0.02 : 0.08), d },
     to: { x, y: feet - Math.max(figure.height * 0.72, d * 0.8), d },
   };
 }

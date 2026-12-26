@@ -4,19 +4,19 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, Path, RadialGradient, Stop } from 'react-native-svg';
-import Reanimated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import type { Curve, Point } from '../t09t10core/curve';
 import {
   AREAS, EXERCISE_LIST, EXERCISES, recordKg, recordSets, UPCOMING, WEEK, type Area, type Day, type HistoryRecord, type PlanItem, type Workout,
 } from '../t09t10core/data';
 import { useSheet } from '../t09t10core/sheet';
 import { useStage } from '../t09t10core/stage';
-import { itemText, kgText, plural, repsText, sessionCounts, setText, useDemo, workoutSets } from '../t09t10core/store';
+import { itemText, kgText, plural, sessionCounts, setText, useDemo, workoutSets } from '../t09t10core/store';
 import { Btn, ease, Figure, Halo, Icon, Press, RoundBtn, Thread, Txt, useBreath, useLight, useScale10, useSvgId } from './kit';
-import { areaLight, g, k, size10, time10 } from './kit.tokens';
+import { areaLight, dissolve, g, k, size10, sp } from './kit.tokens';
 import { bar, lane, library, open, quiet, soon, sp10 } from './Plan.tokens';
 import { SwapList } from './Swap';
-import { Ball, Snacks, TopFade, useDoneToday, useTopFade, WeekArc } from './Today';
+import { Ball, Mark, Snacks, useDoneToday, useGrow, WeekArc, whole } from './Today';
 
 const AEllipse = Reanimated.createAnimatedComponent(Ellipse);
 
@@ -56,41 +56,46 @@ type LaneRow = {
   y?: number;
   /** The thread runs down this edge beside an opened row. */
   round?: 'left' | 'right';
-  /** The thread stays under its light this far down, past the row's own buttons, and crosses over quickly after them. */
-  hold?: number;
+  /** From the middle of the light to its top edge. */
+  reach?: number;
   node: ReactNode;
 };
 const LaneContext = createContext<{ lit: SharedValue<number> | null; shares: Record<string, number> }>({ lit: null, shares: {} });
 
 /** Stacks the rows, measures them and draws one thread through every light. Light runs to `litTo`; the rest stays faint. */
-function Lane({ rows, litTo, from, focus, onFocus }: { rows: readonly LaneRow[]; litTo?: string; from: number; focus: string | null; onFocus: (y: number) => void }) {
+function Lane({ rows, litTo, from, focus, onFocus, busy = false }: { rows: readonly LaneRow[]; litTo?: string; from: number; focus: string | null; onFocus: (y: number) => void; busy?: boolean }) {
   const { width, reduce } = useStage();
+  // Tall rows (large text, or buttons while editing) fill the gap the thread likes to sweep through. It then keeps
+  // straight until the row is over and crosses in the space between.
+  const crisp = useScale10().large || busy;
   const [heights, setHeights] = useState<Record<string, number>>({});
   const tops: Record<string, number> = {};
   let total = 0;
   for (const row of rows) { tops[row.id] = total; total += heights[row.id] ?? lane.row; }
-  const shape = rows.map((row) => `${row.id}:${row.x}:${row.y}:${row.round}:${row.hold}:${tops[row.id]}`).join('|');
+  const shape = `${crisp}:${total}|` + rows.map((row) => `${row.id}:${row.x}:${row.y}:${row.round}:${tops[row.id]}`).join('|');
   const { curve, shares } = useMemo(() => {
-    const points: Point[] = [[from, 4 - lane.gap]];
+    const points: Point[] = [[from, 9 - lane.gap]];
     const index: Record<string, number> = {};
     for (const row of rows) {
       if (row.x === undefined || row.y === undefined) continue;
       const top = tops[row.id];
-      if (row.hold && points.length > 1) points.push([row.x, top + row.y - lane.orb * 0.42]);
+      const bottom = top + (heights[row.id] ?? lane.row);
+      if (crisp && points.length > 1) points.push([row.x, top + row.y - (row.reach ?? lane.orb * 0.42)]);
       index[row.id] = points.length;
       points.push([row.x, top + row.y]);
-      if (row.hold) points.push([row.x, top + row.hold]);
-      if (!row.round) continue;
+      if (!row.round) {
+        if (crisp && bottom - lane.leaveCrisp > top + row.y) points.push([row.x, bottom - lane.leaveCrisp]);
+        continue;
+      }
       const edge = (n: number) => { const x = lane.margin + (n % 2) * lane.sway; return row.round === 'left' ? x : width - x; };
-      const first = top + (row.hold ?? row.y) + lane.orb * 0.8;
-      const last = top + (heights[row.id] ?? lane.row) - (row.hold ? lane.leaveEditing : lane.leave);
+      const first = top + row.y + lane.orb * 0.8;
+      const last = bottom - (crisp ? lane.leaveCrisp : lane.leave);
       const count = Math.max(1, Math.round((last - first) / lane.stride));
       for (let n = 0; n <= count; n += 1) points.push([edge(n), first + ((last - first) * n) / count]);
     }
     const wound = wind(points);
     return { curve: wound.curve, shares: Object.fromEntries(Object.entries(index).map(([id, at]) => [id, wound.shares[at]])) as Record<string, number> };
     // `shape` holds everything the path is made from.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shape, from, width]);
 
   const target = litTo ? shares[litTo] ?? 0 : 0;
@@ -126,23 +131,23 @@ function Lane({ rows, litTo, from, focus, onFocus }: { rows: readonly LaneRow[];
     </LaneContext.Provider>
   );
 }
-/** Which side a light sits on, and how far in. */
-function useSide(index: number): { right: boolean; inset: number } {
-  const { narrow } = useStage();
-  const right = index % 2 === 1;
+type Place = { right: boolean; inset: number; x: number };
+/** Which side each light sits on and how far in, so the path wanders. Large text needs the width, so there it hugs the edge. */
+function usePlaces(): (index: number) => Place {
+  const { width, narrow } = useStage();
+  const { large } = useScale10();
   const drift = narrow ? lane.driftNarrow : lane.drift;
-  return { right, inset: drift[index % drift.length] };
+  return (index) => {
+    const right = index % 2 === 1;
+    const inset = large ? 0 : drift[index % drift.length];
+    const edge = size10.gutter + inset + lane.orb / 2;
+    return { right, inset, x: right ? width - edge : edge };
+  };
 }
-function sideX(index: number, width: number, narrow: boolean): number {
-  const drift = narrow ? lane.driftNarrow : lane.drift;
-  const edge = size10.gutter + drift[index % drift.length] + lane.orb / 2;
-  return index % 2 === 1 ? width - edge : edge;
-}
+/** The biggest text sets long names a size down, so a word never breaks in two. */
+const useNameRole = () => (useScale10().scale > 2 ? 'strong' : 'heading');
 
 /* ---------------- lights on the thread ---------------- */
-
-/** Ranges and weights stay in one piece when a line wraps. */
-const whole = (text: string) => text.replace(/–/g, '\u2060–\u2060').replace(/ (kg|reps|sets?|each|seconds)/g, '\u00A0$1');
 
 const Hidden = ({ children }: { children: ReactNode }) => <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{children}</View>;
 
@@ -178,12 +183,13 @@ function Lit({ id, size, color }: { id: string; size: number; color: string }) {
 
 function MoveRow({ workout, item, index, opened, editing, locked, onToggle }: { workout: Workout; item: PlanItem; index: number; opened: boolean; editing: boolean; locked: boolean; onToggle: () => void }) {
   const { act } = useDemo();
-  const { right, inset } = useSide(index);
+  const { right, inset } = usePlaces()(index);
   const { large } = useScale10();
   const exercise = EXERCISES[item.exerciseId];
   const color = areaLight[exercise.area];
   const toward = right ? { paddingRight: size10.gutter + inset } : { paddingLeft: size10.gutter + inset };
   const align = right && !large ? 'right' : 'left';
+  const nameRole = useNameRole();
   return (
     <View>
       {opened ? <Spread right={right} color={color} /> : null}
@@ -194,7 +200,7 @@ function MoveRow({ workout, item, index, opened, editing, locked, onToggle }: { 
           <Bubble exerciseId={exercise.id} sets={item.sets.length} empty={opened && !editing} />
         </View>
         <View style={sp10.words}>
-          <Txt role="heading" align={align}>{exercise.name}</Txt>
+          <Txt role={nameRole} align={align}>{exercise.name}</Txt>
           <Txt color={g.soft} align={align}>{whole(itemText(item))}</Txt>
         </View>
       </Press>
@@ -224,8 +230,9 @@ function Spread({ right, color }: { right: boolean; color: string }) {
 /* ---------------- an opened move ---------------- */
 
 function SetBeads({ item, chosen, onChoose }: { item: PlanItem; chosen?: number; onChoose?: (index: number) => void }) {
-  const { narrow, width } = useStage();
+  const { narrow, width, reduce } = useStage();
   const { scale } = useScale10();
+  const strip = useRef<ScrollView>(null);
   const exercise = EXERCISES[item.exerciseId];
   const color = areaLight[exercise.area];
   const grow = Math.min(scale, 1.7);
@@ -234,15 +241,21 @@ function SetBeads({ item, chosen, onChoose }: { item: PlanItem; chosen?: number;
   const column = Math.max(least, Math.min(least * 1.25, (width - lane.pad - size10.gutter) / item.sets.length));
   const ball = open.set * grow;
   const line = item.sets.map((_, i) => `${i ? 'L' : 'M'}${column * (i + 0.5)} ${ball / 2}`).join(' ');
+  // Room for the halo of the chosen set.
+  const air = ball * open.air;
+  // The chosen set, or the one just added, slides into view.
+  useEffect(() => {
+    if (chosen !== undefined) strip.current?.scrollTo({ x: Math.max(0, column * (chosen - 1)), animated: !reduce });
+  }, [chosen, column, item.sets.length, reduce]);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={sp10.setsAround} contentContainerStyle={sp10.sets} accessibilityRole={onChoose ? 'tablist' : undefined}>
-      <Svg width={column * item.sets.length} height={ball} style={sp10.setThread} pointerEvents="none"><Path d={line} stroke={color} strokeOpacity={0.5} strokeWidth={3} strokeLinecap="round" /></Svg>
+    <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={[sp10.setsAround, { marginTop: -air }]} contentContainerStyle={[sp10.sets, { paddingTop: air }]} accessibilityRole={onChoose ? 'tablist' : undefined}>
+      <Svg width={column * item.sets.length} height={ball} style={[sp10.setThread, { top: air + sp.s4 }]} pointerEvents="none"><Path d={line} stroke={color} strokeOpacity={0.5} strokeWidth={3} strokeLinecap="round" /></Svg>
       {item.sets.map((set, i) => {
         const on = onChoose ? i === chosen : false;
         const body = (
           <>
             <View style={{ width: ball, height: ball }}>
-              {on ? <View style={[k.absolute, { left: -ball * 0.2, top: -ball * 0.2 }]}><Halo size={ball * 1.4} color={g.white} opacity={0.9} /></View> : null}
+              {on ? <View style={[k.absolute, { left: -air, top: -air }]}><Halo size={ball + air * 2} color={g.white} opacity={0.9} /></View> : null}
               <Ball size={ball} color={color} full={on || !onChoose}>
                 <Txt role="label" align="center" color={on || !onChoose ? g.dark : g.ink} style={{ fontSize: 15 * grow, lineHeight: 18 * grow }}>
                   <Txt role="heading" color={on || !onChoose ? g.dark : g.ink} style={{ fontSize: 22 * grow, lineHeight: 24 * grow }}>{set.reps}</Txt>{exercise.timed ? '\nsec' : '\nreps'}
@@ -285,7 +298,7 @@ function Detail({ workout, item, right, locked }: { workout: Workout; item: Plan
       <View style={sp10.feel}><Icon name="heart" size={size10.icon} color={color} /><View style={k.fill}><Txt color={g.soft}>Feel it: <Txt role="strong">{exercise.feel.toLowerCase()}</Txt></Txt></View></View>
       {locked ? null : (
         <View style={right ? k.row : [k.row, { justifyContent: 'flex-end' }]}>
-          <Btn small tone="veil" icon="repeat" label="Swap this move" testID="t10-swap" onPress={() => openSheet({ title: 'Swap this move', body: <SwapSheet workoutId={workout.id} itemKey={item.key} exerciseId={exercise.id} /> })} />
+          <Btn small tone="veil" icon="repeat" label="Swap this move" style={sp10.fits} testID="t10-swap" onPress={() => openSheet({ title: 'Swap this move', body: <SwapSheet workoutId={workout.id} itemKey={item.key} exerciseId={exercise.id} /> })} />
         </View>
       )}
     </View>
@@ -300,8 +313,9 @@ function SwapSheet({ workoutId, itemKey, exerciseId }: { workoutId: string; item
 /* ---------------- editing a move ---------------- */
 
 function Stepper({ value, unit, less, more, onLess, onMore, lowest }: { value: string; unit: string; less: string; more: string; onLess: () => void; onMore: () => void; lowest: boolean }) {
+  const { large } = useScale10();
   return (
-    <View style={sp10.stepper}>
+    <View style={[sp10.stepper, large && sp10.stepperWide]}>
       <RoundBtn icon="minus" label={less} disabled={lowest} onPress={onLess} />
       <View style={sp10.stepperValue}><Txt role="title" align="center" live label={`${value} ${unit}`}>{value}</Txt><Txt role="label" color={g.soft} align="center">{unit}</Txt></View>
       <RoundBtn icon="plus" label={more} onPress={onMore} />
@@ -337,6 +351,8 @@ function SetEditor({ workout, item, right }: { workout: Workout; item: PlanItem;
 function Library({ workoutId }: { workoutId: string }) {
   const { state, act } = useDemo();
   const { closeSheet } = useSheet();
+  const { large, scale } = useScale10();
+  const nameRole = useNameRole();
   const [area, setArea] = useState<Area>('Legs');
   const inIt = new Set(state.workouts[workoutId].items.map((item) => item.exerciseId));
   const list = EXERCISE_LIST.filter((exercise) => exercise.area === area && !inIt.has(exercise.id));
@@ -344,7 +360,7 @@ function Library({ workoutId }: { workoutId: string }) {
     <View>
       <View style={sp10.areas} accessibilityRole="tablist">
         {AREAS.map((one) => (
-          <Press key={one} role="tab" selected={one === area} label={one} onPress={() => setArea(one)} ring={g.clear} radius={36} style={sp10.area} testID={`t10-area-${one.toLowerCase()}`}>
+          <Press key={one} role="tab" selected={one === area} label={one} onPress={() => setArea(one)} ring={g.clear} radius={36} style={[sp10.area, { flexBasis: library.areaColumn * scale }]} testID={`t10-area-${one.toLowerCase()}`}>
             <View style={sp10.areaBall}>
               {one === area ? <View style={k.absolute}><Halo size={library.areaHalo} color={areaLight[one]} opacity={0.8} /></View> : null}
               <Ball size={one === area ? library.area : library.area * 0.6} color={areaLight[one]} />
@@ -358,8 +374,8 @@ function Library({ workoutId }: { workoutId: string }) {
           <Press key={exercise.id} label={`Add ${exercise.name}. ${exercise.feel}`} radius={40} testID={`t10-add-${exercise.id}`} style={sp10.listRow}
             onPress={() => { act({ type: 'add', workoutId, exerciseId: exercise.id }); closeSheet(); }}>
             <View style={sp10.mini}><Bubble exerciseId={exercise.id} sets={0} size={library.ball} figure={library.figure} /></View>
-            <View style={sp10.words}><Txt role="heading">{exercise.name}</Txt><Txt color={g.soft}>{exercise.feel}</Txt></View>
-            <View style={sp10.plus}><Icon name="plus" size={size10.icon} color={g.mint} /></View>
+            <View style={sp10.words}><Txt role={nameRole}>{exercise.name}</Txt><Txt color={g.soft}>{exercise.feel}</Txt></View>
+            {large ? null : <View style={sp10.plus}><Icon name="plus" size={size10.icon} color={g.mint} /></View>}
           </Press>
         ))}
         {list.length ? null : <Txt color={g.soft}>{`Every ${area.toLowerCase()} move is already in this workout.`}</Txt>}
@@ -374,20 +390,21 @@ type Coming = (typeof UPCOMING)[number];
 function SoonRow({ coming, index, onOpen }: { coming: Coming; index: number; onOpen: () => void }) {
   const { state } = useDemo();
   const { large } = useScale10();
-  const { right, inset } = useSide(index);
+  const { right, inset } = usePlaces()(index);
+  const grow = useGrow(1.6);
   const workout = state.workouts[coming.workoutId];
   const align = right && !large ? 'right' : 'left';
   return (
     <Press onPress={onOpen} label={`${coming.when}, ${workout.name}, ${workout.minutes} minutes, ${plural(workout.items.length, 'move')}`} hint="Opens this workout" ring={g.clear} radius={40} testID={`t10-soon-${coming.workoutId}`}
-      style={[sp10.soon, right && sp10.back, right ? { paddingRight: size10.gutter + inset } : { paddingLeft: size10.gutter + inset }]}>
-      <View style={sp10.soonLight}>
+      style={[sp10.soon, large && sp10.soonTall, right && sp10.back, right ? { paddingRight: size10.gutter + inset } : { paddingLeft: size10.gutter + inset }]}>
+      <View style={[sp10.soonLight, { height: soon.ball * grow }]}>
         <Lit id={coming.workoutId} size={soon.halo} color={g.violet} />
-        <Ball size={soon.ball} color={g.violet} full={false}><Txt role="strong">{coming.date}</Txt></Ball>
+        <Ball size={soon.ball * grow} color={g.violet} full={false}><Mark size="strong" grow={grow} color={g.ink}>{coming.date}</Mark></Ball>
       </View>
       <View style={sp10.words}>
         <Txt role="label" color={g.violet} align={align}>{coming.when}</Txt>
         <Txt role="heading" align={align}>{workout.name}</Txt>
-        <Txt color={g.soft} align={align}>{`${workout.minutes} min · ${plural(workout.items.length, 'move')}`}</Txt>
+        <Txt color={g.soft} align={align}>{whole(`${workout.minutes} min · ${plural(workout.items.length, 'move')}`)}</Txt>
       </View>
     </Press>
   );
@@ -415,15 +432,17 @@ function SoonHead({ right }: { right: boolean }) {
 function useSoon(skip: string | undefined, onDay: () => void, offset: number): LaneRow[] {
   const { act } = useDemo();
   const { openSheet } = useSheet();
-  const { width, narrow } = useStage();
+  const { large } = useScale10();
+  const place = usePlaces();
+  const ball = soon.ball * useGrow(1.6);
   const list = UPCOMING.filter((coming) => coming.workoutId !== skip);
   const show = (coming: Coming) => {
     const day = WEEK.find((one) => one.workoutId === coming.workoutId);
     if (day) { act({ type: 'day', id: day.id }); onDay(); } else openSheet({ title: `${coming.when}, October ${coming.date}`, body: <Glimpse workoutId={coming.workoutId} /> });
   };
   return [
-    { id: 'soon-head', ...(offset ? { x: sideX(offset - 1, width, narrow), y: soon.head / 2 } : {}), node: <SoonHead right={offset === 0 || offset % 2 === 1} /> },
-    ...list.map((coming, i): LaneRow => ({ id: coming.workoutId, x: sideX(offset + i, width, narrow), y: soon.row / 2, node: <SoonRow coming={coming} index={offset + i} onOpen={() => show(coming)} /> })),
+    { id: 'soon-head', ...(offset ? { x: place(offset - 1).x, y: soon.head / 2 } : {}), node: <SoonHead right={offset === 0 || offset % 2 === 1} /> },
+    ...list.map((coming, i): LaneRow => ({ id: coming.workoutId, x: place(offset + i).x, y: large ? soon.pad + ball / 2 : soon.row / 2, reach: ball / 2, node: <SoonRow coming={coming} index={offset + i} onOpen={() => show(coming)} /> })),
   ];
 }
 
@@ -434,7 +453,9 @@ type DayProps = { day: Day; scrollTo: (y: number, animated?: boolean) => void; o
 function PlannedDay({ day, workout, scrollTo, editing, onEditing }: DayProps & { workout: Workout }) {
   const { state, act } = useDemo();
   const { openSheet } = useSheet();
-  const { width, narrow } = useStage();
+  const { narrow } = useStage();
+  const { large } = useScale10();
+  const place = usePlaces();
   const [opened, setOpened] = useState<string | null>(null);
   const [headHeight, setHeadHeight] = useState(0);
   const head = useRef(0);
@@ -447,12 +468,12 @@ function PlannedDay({ day, workout, scrollTo, editing, onEditing }: DayProps & {
   const toggle = (key: string) => setOpened(key === opened ? null : key);
   const finish = () => { setOpened(null); onEditing(false); scrollTo(0); };
   const rows: LaneRow[] = workout.items.map((item, i): LaneRow => ({
-    id: item.key, x: sideX(i, width, narrow), y: lane.top, round: opened === item.key ? (i % 2 ? 'right' : 'left') : undefined, hold: editing ? lane.hold : undefined,
+    id: item.key, x: place(i).x, y: lane.top, round: opened === item.key ? (i % 2 ? 'right' : 'left') : undefined,
     node: <MoveRow workout={workout} item={item} index={i} opened={opened === item.key} editing={editing} locked={!!underWay} onToggle={() => toggle(item.key)} />,
   }));
   const last = workout.items.length;
   if (editing) {
-    rows.push({ id: 'add', x: sideX(last, width, narrow), y: lane.top, hold: lane.hold, node: <AddRow index={last} onPress={() => openSheet({ title: 'Add a move', body: <Library workoutId={workout.id} /> })} /> });
+    rows.push({ id: 'add', x: place(last).x, y: lane.top, node: <AddRow index={last} onPress={() => openSheet({ title: 'Add a move', body: <Library workoutId={workout.id} /> })} /> });
   } else rows.push(...soonRows);
   const current = underWay ? underWay.items[underWay.ex].key : undefined;
   const litTo = current && workout.items.some((item) => item.key === current) ? current : editing ? 'add' : workout.items[last - 1]?.key;
@@ -463,24 +484,24 @@ function PlannedDay({ day, workout, scrollTo, editing, onEditing }: DayProps & {
           <View style={sp10.head}><Txt color={g.soft}>Tap a move to change its sets.</Txt></View>
         ) : (
           <View style={sp10.head}>
-            <Txt role="label" color={today ? g.mint : g.violet}>{today ? `Today, ${day.long}` : day.long}</Txt>
+            <Txt role="label" color={today ? g.mint : g.violet}>{today ? (large ? 'Today' : `Today, ${day.long}`) : day.long}</Txt>
             <Txt role={narrow ? 'title' : 'hero'} heading>{workout.name}</Txt>
-            <Txt color={g.soft}>{counts ? `${counts.done} of ${counts.total} sets done` : `${workout.minutes} min · ${plural(workout.items.length, 'move')} · ${plural(workoutSets(workout), 'set')}`}</Txt>
+            <Txt color={g.soft}>{whole(counts ? `${counts.done} of ${counts.total} sets done` : `${workout.minutes} min · ${plural(workout.items.length, 'move')} · ${plural(workoutSets(workout), 'set')}`)}</Txt>
             <View style={sp10.actions}>
               {underWay ? <Btn small icon="play" label="Keep going" onPress={() => act({ type: 'tab', to: 'workout' })} />
                 : <Btn small tone={today ? 'mint' : 'veil'} icon={today ? 'play' : undefined} label={today ? 'Start' : 'Do it today'} a11y={today ? `Start ${workout.name}. You will see what is in it first.` : `Do ${workout.name} today. You will see what is in it first.`} onPress={() => act({ type: 'choose', workoutId: workout.id })} testID="t10-plan-start" />}
-              {underWay ? null : <Btn small tone={today ? 'veil' : 'clear'} icon={narrow ? undefined : 'pencil'} label="Edit workout" onPress={() => { setOpened(null); onEditing(true); scrollTo(0, false); }} testID="t10-edit" />}
+              {underWay ? null : <Btn small tone={today ? 'veil' : 'clear'} icon="pencil" label={narrow ? 'Edit' : 'Edit workout'} a11y="Edit workout" onPress={() => { setOpened(null); onEditing(true); scrollTo(0, false); }} testID="t10-edit" />}
             </View>
           </View>
         )}
       </View>
-      <Lane rows={rows} litTo={litTo} from={editing ? -lane.gap : size10.gutter + lane.orb / 2} focus={opened} onFocus={toLane.current} />
+      <Lane rows={rows} litTo={litTo} from={editing ? -lane.gap : size10.gutter + lane.orb / 2} focus={opened} onFocus={toLane.current} busy={editing} />
       {editing ? <View style={[sp10.head, k.center]}><Btn icon="check" label="Done" onPress={finish} /></View> : null}
     </View>
   );
 }
 function AddRow({ index, onPress }: { index: number; onPress: () => void }) {
-  const { right, inset } = useSide(index);
+  const { right, inset } = usePlaces()(index);
   const { large } = useScale10();
   const align = right && !large ? 'right' : 'left';
   return (
@@ -492,31 +513,33 @@ function AddRow({ index, onPress }: { index: number; onPress: () => void }) {
 }
 function DoneDay({ day, record, scrollTo }: { day: Day; record: HistoryRecord; scrollTo: DayProps['scrollTo'] }) {
   const { act } = useDemo();
-  const { width, narrow } = useStage();
+  const { narrow } = useStage();
   const { large } = useScale10();
+  const place = usePlaces();
   const kg = recordKg(record);
   const soonRows = useSoon(undefined, () => scrollTo(0), record.items.length);
-  const rows: LaneRow[] = record.items.map((entry, i): LaneRow => ({ id: `done-${i}`, x: sideX(i, width, narrow), y: lane.top, node: <DoneRow index={i} exerciseId={entry.exerciseId} text={itemText({ key: `${i}`, ...entry })} sets={entry.sets.length} large={large} /> }));
+  const rows: LaneRow[] = record.items.map((entry, i): LaneRow => ({ id: `done-${i}`, x: place(i).x, y: lane.top, node: <DoneRow index={i} exerciseId={entry.exerciseId} text={itemText({ key: `${i}`, ...entry })} sets={entry.sets.length} large={large} /> }));
   return (
     <View>
       <View style={sp10.head}>
-        <View style={[k.row, { gap: 8 }]}><Icon name="check" size={size10.iconSmall} color={g.mint} /><Txt role="label" color={g.mint}>{`Done, ${day.long}`}</Txt></View>
+        <View style={sp10.doneRow}><Icon name="check" size={size10.iconSmall} color={g.mint} /><Txt role="label" color={g.mint}>{`Done, ${day.long}`}</Txt></View>
         <Txt role={narrow ? 'title' : 'hero'} heading>{record.title}</Txt>
-        <Txt color={g.soft}>{`${record.minutes} min · ${plural(recordSets(record), 'set')}${kg ? ` · ${kg.toLocaleString('en-US')} kg lifted` : ' · bodyweight'}`}</Txt>
-        <View style={sp10.actions}><Btn small tone="veil" iconEnd="arrow-right" label="See it in your history" onPress={() => act({ type: 'page', page: 'record', recordId: record.id })} testID="t10-record" /></View>
+        <Txt color={g.soft}>{whole(`${record.minutes} min · ${plural(recordSets(record), 'set')}${kg ? ` · ${kg.toLocaleString('en-US')} kg lifted` : ' · bodyweight'}`)}</Txt>
+        <View style={sp10.actions}><Btn small tone="veil" iconEnd="arrow-right" label="See it in your history" style={sp10.fits} onPress={() => act({ type: 'page', page: 'record', recordId: record.id })} testID="t10-record" /></View>
       </View>
       <Lane rows={[...rows, ...soonRows]} litTo={rows[rows.length - 1]?.id} from={size10.gutter + lane.orb / 2} focus={null} onFocus={scrollTo} />
     </View>
   );
 }
 function DoneRow({ index, exerciseId, text, sets, large }: { index: number; exerciseId: string; text: string; sets: number; large: boolean }) {
-  const { right, inset } = useSide(index);
+  const { right, inset } = usePlaces()(index);
   const exercise = EXERCISES[exerciseId];
   const align = right && !large ? 'right' : 'left';
+  const nameRole = useNameRole();
   return (
     <View style={[sp10.row, large && sp10.rowTall, right && sp10.back, right ? { paddingRight: size10.gutter + inset } : { paddingLeft: size10.gutter + inset }]}>
       <View style={sp10.orb}><Lit id={`done-${index}`} size={lane.halo} color={areaLight[exercise.area]} /><Bubble exerciseId={exerciseId} sets={sets} tick /></View>
-      <View style={sp10.words}><Txt role="heading" align={align}>{exercise.name}</Txt><Txt color={g.soft} align={align}>{whole(text)}</Txt></View>
+      <View style={sp10.words}><Txt role={nameRole} align={align}>{exercise.name}</Txt><Txt color={g.soft} align={align}>{whole(text)}</Txt></View>
     </View>
   );
 }
@@ -568,12 +591,11 @@ function Ripple({ index, cx, breath }: { index: number; cx: number; breath: Shar
 export function PlanScreen() {
   const { state, act } = useDemo();
   const { top, bottom, narrow, reduce } = useStage();
-  const { onScroll, shown } = useTopFade();
+  const { large } = useScale10();
   const [editing, setEditing] = useState(false);
-  const scroller = useRef<Reanimated.ScrollView>(null);
+  const scroller = useRef<ScrollView>(null);
   const [above, setAbove] = useState(0);
   const base = useRef(0);
-  base.current = above;
   const day = WEEK.find((one) => one.id === state.dayId) ?? WEEK[2];
   const finished = useDoneToday();
   const record = day.kind === 'done' ? state.history.find((one) => one.id === day.recordId) : day.kind === 'today' ? finished : undefined;
@@ -582,10 +604,17 @@ export function PlanScreen() {
   const scrollTo = useRef((y: number, animated = true) => scroller.current?.scrollTo({ y: y === 0 ? 0 : base.current + y + 12, animated: animated && !reduce }));
   const pick = (id: string) => { setEditing(false); act({ type: 'day', id }); };
   const showEditing = editing && !!workout && !record;
+  base.current = showEditing ? 0 : above;
   return (
     <View style={k.fill}>
-      <Reanimated.ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} style={k.fill}
-        contentContainerStyle={{ paddingTop: top + (showEditing ? bar.height : 0), paddingBottom: size10.dock + bottom + size10.dockGap + 32 }}>
+      {showEditing ? (
+        <View style={[sp10.bar, { marginTop: top }]}>
+          <View style={k.fill}><Txt role={narrow ? 'heading' : 'title'} heading live>Edit workout</Txt>{large ? null : <Txt role="label" color={g.soft}>{workout.name}</Txt>}</View>
+          <Btn small icon="check" label="Done" onPress={() => { setEditing(false); scrollTo.current(0, false); }} testID="t10-done" />
+        </View>
+      ) : null}
+      <ScrollView ref={scroller} showsVerticalScrollIndicator={false} style={[k.fill, showEditing && dissolve(bar.fade, 0)]}
+        contentContainerStyle={{ paddingTop: showEditing ? bar.fade : top, paddingBottom: size10.dock + bottom + size10.dockGap + 32 }}>
         {showEditing ? null : (
           <View onLayout={(event) => setAbove(event.nativeEvent.layout.height)}>
             <View style={sp10.top}><Txt role="title" heading>Plan</Txt><Txt role="label" color={g.soft}>October 5 to 11</Txt></View>
@@ -595,14 +624,7 @@ export function PlanScreen() {
         {record ? <DoneDay key={day.id} day={day} record={record} scrollTo={scrollTo.current} />
           : workout ? <PlannedDay key={day.id} day={day} workout={workout} scrollTo={scrollTo.current} editing={showEditing} onEditing={setEditing} />
             : <RestDay key={day.id} day={day} scrollTo={scrollTo.current} />}
-      </Reanimated.ScrollView>
-      <TopFade shown={shown} lean={0.25} extra={showEditing ? bar.height : 0} />
-      {showEditing ? (
-        <View style={[sp10.bar, { top }]}>
-          <View style={k.fill}><Txt role={narrow ? 'heading' : 'title'} heading live>Edit workout</Txt><Txt role="label" color={g.soft}>{workout.name}</Txt></View>
-          <Btn small icon="check" label="Done" onPress={() => { setEditing(false); scrollTo.current(0, false); }} testID="t10-done" />
-        </View>
-      ) : null}
+      </ScrollView>
     </View>
   );
 }

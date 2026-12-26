@@ -8,8 +8,8 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { EXERCISES } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
-import { mmss, restLeft, setText, useDemo, useNow, type Session } from '../t09t10core/store';
-import { Ball, Clock, neighbours, Room, setName, StepBar } from './WorkoutParts';
+import { mmss, restLeft, setText, useDemo, type Session } from '../t09t10core/store';
+import { Ball, Clock, Room, Spoken } from './WorkoutParts';
 import { ease, Figure, Halo, Icon, Press, Txt, useLight, useScale10, useSvgId } from './kit';
 import { areaLight, g, k, size10 } from './kit.tokens';
 import { tint } from './Workout.tokens';
@@ -20,22 +20,22 @@ const APath = Reanimated.createAnimatedComponent(Path);
 
 export function RestBody({ session }: { session: Session }) {
   const { act } = useDemo();
-  const { compact, width } = useStage();
+  const { compact, width, height } = useStage();
   const { large } = useScale10();
-  const now = useNow(true);
-  const left = restLeft(session, now);
+  const left = useRestLeft(session);
   const ready = left === 0;
   const { last } = session;
   const entry = session.items[session.ex];
   const exercise = EXERCISES[entry.exerciseId];
   const same = last?.ex === session.ex;
-  const { after } = neighbours(session);
   const toLast = () => { if (last) act({ type: 'goto', ex: last.ex, set: last.set }); };
-  const size = large ? rt.large : compact ? rt.orbCompact : rt.orb;
+  const tight = compact && !large;
+  const [room, setRoom] = useState<{ width: number; height: number }>({ width, height: compact ? rt.guessCompact : rt.guess });
+  // As big as the sky allows, with the ring and its glow kept clear of the words around it.
+  const size = large ? Math.min(rt.large, Math.max(rt.small, height * 0.3)) : Math.min(rt.orb, (Math.min(room.height, room.width - (tight ? rt.sides : size10.gutter)) - rt.air) / rt.ring);
   const did = last ? EXERCISES[session.items[last.ex].exerciseId] : null;
   const more = (seconds: number) => act({ type: 'rest-more', seconds, now: Date.now() });
 
-  const tight = compact && !large;
   const line = (
     <View style={tight ? r.lineCompact : r.line} pointerEvents="box-none">
       <Press onPress={() => more(-15)} label="Fifteen seconds less" disabled={ready} style={[r.more, { opacity: ready ? 0.4 : 1 }]} testID="t10-rest-less"><Txt role="strong">−15 s</Txt></Press>
@@ -51,12 +51,12 @@ export function RestBody({ session }: { session: Session }) {
             {large ? null : <Ball size={rt.tick} color={areaLight[did.area]}><Icon name="check" size={size10.iconSmall} color={tint.onMint} /></Ball>}
             <View style={large ? null : k.fill}>
               <Txt role="strong">Set {last.set + 1} logged</Txt>
-              <Txt role="label" color={g.soft}>{compact ? '' : `${did.short} · `}{setText(did, last)}</Txt>
+              <Txt role="label" color={g.soft}>{compact || large ? '' : `${did.short} · `}{setText(did, last)}</Txt>
             </View>
             <Txt role="strong" color={g.mint}>Change</Txt>
           </Press>
         ) : null}
-        <View style={large ? r.orb : r.scene}>
+        <View style={large ? r.orb : r.scene} onLayout={large ? undefined : (event) => setRoom(event.nativeEvent.layout)}>
           <BreathingOrb session={session} left={left} size={size} />
           {tight ? line : null}
         </View>
@@ -70,11 +70,21 @@ export function RestBody({ session }: { session: Session }) {
           </View>
         </View>
       </Room>
-      <StepBar label="I’m ready" testID="t10-ready" a11y={`I’m ready for ${exercise.name}, set ${session.set + 1}`} onPress={() => act({ type: 'rest-done' })}
-        back={last && { label: `Back to ${setName(session, last)}`, onPress: toLast }}
-        on={after && { label: `Skip ahead to ${setName(session, after)}`, onPress: () => act({ type: 'step', delta: 1 }) }} />
+      <Spoken>{ready ? 'Rest is over. Ready when you are.' : last ? `Set ${last.set + 1} logged. Time to rest.` : ''}</Spoken>
     </>
   );
+}
+
+/** Whole seconds left. Checked often, but it only redraws when the number changes. */
+function useRestLeft(session: Session): number {
+  const [left, setLeft] = useState(() => restLeft(session, Date.now()));
+  useEffect(() => {
+    const tick = () => setLeft(restLeft(session, Date.now()));
+    tick();
+    const timer = setInterval(tick, 200);
+    return () => clearInterval(timer);
+  }, [session]);
+  return left;
 }
 
 /** Four seconds in, four seconds out. The word and the light always agree because one clock drives both. */
@@ -93,10 +103,11 @@ function useBreathing(): { inhale: boolean; breath: SharedValue<number> } {
 
 function BreathingOrb({ session, left, size }: { session: Session; left: number; size: number }) {
   const { reduce, compact } = useStage();
+  const { large } = useScale10();
   const { inhale, breath } = useBreathing();
   const id = useSvgId();
   const ready = left === 0;
-  const box = size * rt.ring + 24;
+  const box = size * rt.ring + rt.air;
   const radius = (size * rt.ring) / 2;
   const length = radius * 2 * Math.PI;
   const share = useSharedValue(0);
@@ -116,7 +127,7 @@ function BreathingOrb({ session, left, size }: { session: Session; left: number;
   const head = useAnimatedProps(() => { const angle = share.value * 2 * Math.PI - Math.PI / 2; return { cx: box / 2 + radius * Math.cos(angle), cy: box / 2 + radius * Math.sin(angle), opacity: share.value > 0.004 ? 1 : 0 }; });
   const whole = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - dawn.value) }));
   const arrive = useLight(true, 800);
-  const sun = useAnimatedStyle(() => ({ transform: [{ scale: (0.82 + arrive.value * 0.18) * (rt.small + (rt.big - rt.small) * breath.value) }] }));
+  const sun = useAnimatedStyle(() => ({ transform: [{ scale: (0.82 + arrive.value * 0.18) * (rt.out + (rt.in - rt.out) * breath.value) }] }));
   const air = useAnimatedStyle(() => ({ opacity: 0.55 + breath.value * 0.45, transform: [{ scale: 0.8 + breath.value * 0.28 }] }));
   const mint = useAnimatedStyle(() => ({ opacity: dawn.value }));
 
@@ -160,9 +171,9 @@ function BreathingOrb({ session, left, size }: { session: Session; left: number;
           <ACircle r={rt.head} fill={g.white} animatedProps={head} />
         </Svg>
       </View>
-      <View pointerEvents="none" style={[r.words, { width: size * 0.86 }]} accessibilityLiveRegion="polite">
+      <View pointerEvents="none" style={[r.words, { width: size * 0.9 }]}>
         {ready ? <><Txt role={compact ? 'heading' : 'title'} color={dark} align="center">Ready when you are</Txt><Txt role="label" color={dark} align="center">No rush at all</Txt></>
-          : <><Clock seconds={left} size={size * rt.digits} color={dark} /><Txt role={compact ? 'label' : 'strong'} color={dark} align="center">{reduce ? 'Breathe slowly' : inhale ? 'Breathe in' : 'Breathe out'}</Txt></>}
+          : <><Clock seconds={left} size={size * rt.digits} color={dark} /><Txt role={compact ? 'label' : 'strong'} color={dark} align="center" style={large ? r.breatheLarge : null}>{reduce ? 'Breathe slowly' : inhale ? 'Breathe in' : 'Breathe out'}</Txt></>}
       </View>
     </Pressable>
   );
@@ -210,28 +221,22 @@ function Heartbeat({ width, calm }: { width: number; calm: number }) {
 
 /** Every set is logged: a quiet full circle of light, and an invitation. */
 export function AllSetBody({ session }: { session: Session }) {
-  const { act } = useDemo();
   const { compact } = useStage();
   const { large } = useScale10();
-  const { last } = session;
   const lights = session.items.flatMap((entry) => entry.sets.map(() => areaLight[EXERCISES[entry.exerciseId].area]));
-  const size = compact ? rt.orb : rt.orb * 1.36;
+  const size = compact || large ? rt.orb : rt.circlet;
   return (
-    <>
-      <Room scroll={large}>
-        <View style={r.done}>
-          <View style={[r.orb, { width: size, height: size }]}>
-            <Circlet colors={lights} size={size} />
-            <Txt role="number">{lights.length}</Txt>
-            <Txt role="strong">{lights.length === 1 ? 'set, all lit' : 'sets, all lit'}</Txt>
-          </View>
-          <Txt role="title" align="center" heading>That’s every set.</Txt>
-          <Txt color={g.soft} align="center">Take a breath. When you’re happy with it, let’s finish {session.name.toLowerCase()}.</Txt>
+    <Room scroll={large}>
+      <View style={r.done}>
+        <View style={[r.orb, { width: size, height: size }]}>
+          <Circlet colors={lights} size={size} />
+          <Txt role="number">{lights.length}</Txt>
+          <Txt role="strong">{lights.length === 1 ? 'set, all lit' : 'sets, all lit'}</Txt>
         </View>
-      </Room>
-      <StepBar glowing label="Finish workout" icon="sparkles" testID="t10-finish" onPress={() => act({ type: 'finish', now: Date.now() })}
-        back={last && { label: `Back to ${setName(session, last)}`, onPress: () => act({ type: 'goto', ex: last.ex, set: last.set }) }} />
-    </>
+        <Txt role="title" align="center" heading live>That’s every set.</Txt>
+        <Txt color={g.soft} align="center">Take a breath. When you’re happy with it, let’s finish {session.name.toLowerCase()}.</Txt>
+      </View>
+    </Room>
   );
 }
 /** One bead for every set, lit round in a ring. */

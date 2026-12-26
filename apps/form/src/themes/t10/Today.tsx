@@ -1,17 +1,17 @@
 // T10 Today. One line of light tells the day: it crosses the week as an arc of seven lights, drops from today's moon and
 // circles the figure as a ring of moves (large lights) and sets (small ones). It lights as far as you have really got.
 // Below: the group as a constellation that fills a moon, two tiny workouts, and the next nights with a workout in them.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
-import Svg, { Circle, Defs, G, LinearGradient, Mask, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-import Reanimated, { Easing, useAnimatedProps, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ScrollView, View } from 'react-native';
+import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
+import Reanimated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { smooth, type Curve, type Point } from '../t09t10core/curve';
 import { EXERCISES, GROUP, TODAY_ID, UPCOMING, WEEK, type Day, type HistoryRecord, type PlanItem } from '../t09t10core/data';
-import { useArrived, useStage } from '../t09t10core/stage';
+import { useArrived, useStage, type Stage } from '../t09t10core/stage';
 import { elapsedSeconds, mmss, plural, sessionCounts, useDemo, useNow, workoutSets, type Session } from '../t09t10core/store';
 import { Btn, ease, Figure, Halo, Icon, Press, Thread, Txt, useBreath, useLight, useScale10, useSvgId, type IconName } from './kit';
-import { areaLight, g, k, size10, time10 } from './kit.tokens';
-import { arc, fade, next, ring, room, sky, snack, st, start, tints } from './Today.tokens';
+import { areaLight, g, k, size10, time10, type10 } from './kit.tokens';
+import { arc, next, ring, room, sky, snack, st, start, tints } from './Today.tokens';
 
 const ACircle = Reanimated.createAnimatedComponent(Circle);
 const APath = Reanimated.createAnimatedComponent(Path);
@@ -36,37 +36,10 @@ export function shareAt({ samples, length }: Curve, count: number): number[] {
   }
   return shares;
 }
+/** Ranges and weights stay in one piece when a line wraps. */
+export const whole = (text: string) => text.replace(/–/g, '\u2060–\u2060').replace(/ (kg|reps|sets?|moves?|min|each|lifted|seconds)/g, '\u00A0$1');
 /** Today's finished workout, if there is one. Tiny workouts count toward minutes, not toward the plan. */
 export const useDoneToday = (): HistoryRecord | undefined => useDemo().state.history.find((record) => record.date === TODAY_ID && !record.snack);
-
-/** Keeps words from running under the clock once a page has scrolled. */
-export function useTopFade() {
-  const y = useSharedValue(0);
-  const onScroll = useAnimatedScrollHandler((event) => { y.value = event.contentOffset.y; });
-  const shown = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, y.value / 28)) }));
-  return { onScroll, shown };
-}
-/** It is painted with the same evening light the sky has there, so only the words fade, never the sky. `lean` is the sky's lean for this tab. */
-export function TopFade({ shown, lean, extra = 0 }: { shown: ReturnType<typeof useTopFade>['shown']; lean: number; extra?: number }) {
-  const { top, width } = useStage();
-  const id = useSvgId();
-  const height = top + extra + fade.below;
-  const big = Math.max(width, fade.leastSky) * fade.sky;
-  const cx = width / 2 + (lean - 0.5) * width * 0.9;
-  const cy = Math.sin(lean * 3) * 30 - big * 0.02;
-  return (
-    <Reanimated.View pointerEvents="none" style={[st.topFade, { height }, shown]}>
-      <Svg width={width} height={height}>
-        <Defs>
-          <LinearGradient id={`${id}a`} x1="0" x2="0" y1="0" y2="1"><Stop offset="0" stopColor={g.white} /><Stop offset={(height - fade.below * 1.4) / height} stopColor={g.white} /><Stop offset="1" stopColor={g.white} stopOpacity={0} /></LinearGradient>
-          <RadialGradient id={`${id}b`} cx={cx} cy={cy} r={big / 2} gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={g.violetDeep} stopOpacity={0.62} /><Stop offset="0.45" stopColor={g.violetDeep} stopOpacity={0.22} /><Stop offset="1" stopColor={g.violetDeep} stopOpacity={0} /></RadialGradient>
-          <Mask id={`${id}m`}><Rect width={width} height={height} fill={`url(#${id}a)`} /></Mask>
-        </Defs>
-        <G mask={`url(#${id}m)`}><Rect width={width} height={height} fill={g.night} /><Rect width={width} height={height} fill={`url(#${id}b)`} /></G>
-      </Svg>
-    </Reanimated.View>
-  );
-}
 
 /* ---------------- the week as an arc of lights ---------------- */
 
@@ -78,6 +51,9 @@ export function dayX(index: number, width: number): number {
   return margin + (index * (width - margin * 2)) / 6;
 }
 export const TODAY_INDEX = WEEK.findIndex((day) => day.kind === 'today');
+
+/** How tall the arc is, words included. */
+const arcHeight = (compact: boolean, scale: number) => (compact ? arc.headCompact + arc.bowCompact : arc.head + arc.bow) + arc.label + arc.line * 2 * scale + 4;
 
 /** Seven lights on one thread across the sky. Full moon with a tick: done. Today: the big one. Open ring: planned. A speck: rest. */
 export function WeekArc({ chosen, onPick, hint, compact = false }: { chosen?: string; onPick: (id: string) => void; hint?: string; compact?: boolean }) {
@@ -94,7 +70,7 @@ export function WeekArc({ chosen, onPick, hint, compact = false }: { chosen?: st
   const curve = useMemo(() => smooth(points), [points]);
   const shares = useMemo(() => shareAt(curve, points.length), [curve, points]);
   const lit = useReach(shares[TODAY_INDEX + 1], 900);
-  const height = head + bow + arc.label + arc.line * 2 * scale + 4;
+  const height = arcHeight(compact, scale);
   const picked = WEEK.findIndex((day) => day.id === chosen);
   return (
     <View style={{ height }} accessibilityRole={chosen ? 'tablist' : undefined}>
@@ -106,7 +82,7 @@ export function WeekArc({ chosen, onPick, hint, compact = false }: { chosen?: st
         return (
           <View key={day.id} style={[st.day, { left: x - step / 2, width: step }]}>
             <Press role={chosen ? 'tab' : 'button'} selected={chosen ? day.id === chosen : undefined} label={dayWords(day, done)} hint={hint} testID={`t10-day-${day.label.toLowerCase()}`}
-              onPress={() => onPick(day.id)} radius={26} ring={g.clear} style={{ width: step, height }}>
+              onPress={() => onPick(day.id)} radius={26} ring={g.clear} style={[st.round, { width: step, height }]}>
               <DayLight day={day} done={done} y={y} share={shares[i + 1]} lit={lit} chosen={day.id === chosen} />
               <View style={[st.dayWords, { top: y + arc.label }]}>
                 <Txt role="label" color={day.id === (chosen ?? TODAY_ID) ? g.ink : g.soft} style={{ lineHeight: arc.line * scale }}>{day.letter}</Txt>
@@ -145,18 +121,22 @@ function DayLight({ day, done, y, share, lit, chosen }: { day: Day; done: boolea
     const on = glows ? Math.min(1, Math.max(0, (lit.value - share) / 0.02 + 1)) : 1;
     return { opacity: 0.25 + 0.75 * on, transform: [{ scale: 0.55 + 0.45 * on }] };
   });
+  const core = useAnimatedStyle(() => {
+    const on = glows ? Math.min(1, Math.max(0, (lit.value - share) / 0.02 + 1)) : 1;
+    return { opacity: 0.6 + 0.4 * on, transform: [{ scale: 0.8 + 0.2 * on }] };
+  });
   const box = { left: 0, right: 0, height: size, top: y - size / 2 };
   const r = today ? arc.moon : done ? arc.done : day.kind === 'planned' ? arc.planned : arc.rest;
   return (
     <View pointerEvents="none" style={[st.dayArt, box]}>
       {day.kind === 'rest' ? null : <Reanimated.View style={[k.absolute, wake]}><Halo size={size} color={today ? g.mint : done ? g.mint : g.violet} opacity={today ? 0.85 : done ? 0.6 : 0.4} /></Reanimated.View>}
-      <Svg width={44} height={44} viewBox="-22 -22 44 44">
+      <Reanimated.View style={core}><Svg width={44} height={44} viewBox="-22 -22 44 44">
         <Defs><RadialGradient id={id} cx="-5" cy="-6" r="26" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={g.white} /><Stop offset="0.6" stopColor={g.mint} /><Stop offset="1" stopColor={tints.moonEdge} /></RadialGradient></Defs>
         {glows ? <Circle r={r} fill={today ? `url(#${id})` : g.mint} /> : day.kind === 'planned' ? <Circle r={r} fill={g.dusk} stroke={g.violet} strokeWidth={2.4} /> : <Circle r={r} fill={g.soft} />}
         {today && !done ? <Seas /> : null}
         {done ? <Path d={today ? 'M-6.5 0.5 L-2 5 L7 -4.5' : 'M-4.4 0.3 L-1.4 3.4 L4.6 -3'} stroke={g.dark} strokeWidth={today ? 3 : 2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" /> : null}
         {chosen && !today ? <Circle r={r + 5} fill="none" stroke={g.white} strokeWidth={1.6} strokeOpacity={0.9} /> : null}
-      </Svg>
+      </Svg></Reanimated.View>
     </View>
   );
 }
@@ -175,6 +155,14 @@ export function Ball({ size, color, full = true, children }: { size: number; col
       <View>{children}</View>
     </View>
   );
+}
+
+/** Lights that hold words grow with the text size, up to `most`. */
+export const useGrow = (most: number) => Math.min(most, Math.max(1, useScale10().scale));
+/** A number inside a light, sized with that light rather than past it. */
+export function Mark({ size, grow, color, children }: { size: 'label' | 'strong' | 'heading' | 'title'; grow: number; color: string; children: ReactNode }) {
+  const base = type10[size];
+  return <Txt role={size} color={color} align="center" style={{ fontSize: base.fontSize * grow, lineHeight: base.lineHeight * grow }}>{children}</Txt>;
 }
 
 /* ---------------- the ring of moves ---------------- */
@@ -216,15 +204,17 @@ function Bead({ slot, lit, state, color }: { slot: Slot; lit: SharedValue<number
     </>
   );
 }
-function MoveLight({ slot, item, lit, state, shown, onPress }: { slot: Slot; item: PlanItem; lit: SharedValue<number>; state: 'done' | 'now' | 'ahead'; shown: boolean; onPress: () => void }) {
+function MoveLight({ slot, item, lit, reached, state, shown, onPress }: { slot: Slot; item: PlanItem; lit: SharedValue<number>; reached: boolean; state: 'done' | 'now' | 'ahead'; shown: boolean; onPress: () => void }) {
   const exercise = EXERCISES[item.exerciseId];
   const color = areaLight[exercise.area];
   const { reduce } = useStage();
+  const grow = useGrow(1.36);
   const near = useSharedValue(shown ? 1 : 0);
   useEffect(() => { near.value = reduce ? (shown ? 1 : 0) : withTiming(shown ? 1 : 0, { duration: time10.ignite, easing: ease }); }, [shown, reduce, near]);
   const glowing = useAnimatedStyle(() => {
     const passed = Math.min(1, Math.max(0, (lit.value - slot.share) / 0.02 + 1));
-    const lift = Math.max(near.value, state === 'ahead' ? 0 : passed);
+    // A light on the way waits for the pulse; one further on lights as soon as you ask to see it.
+    const lift = reached ? passed * (state === 'ahead' ? near.value : 1) : near.value;
     return { opacity: 0.3 + 0.7 * lift, transform: [{ scale: 0.7 + 0.45 * lift }] };
   });
   const core = useAnimatedStyle(() => ({ transform: [{ scale: 1 + near.value * (ring.orbShown / ring.orb - 1) }] }));
@@ -234,14 +224,14 @@ function MoveLight({ slot, item, lit, state, shown, onPress }: { slot: Slot; ite
     <Press onPress={onPress} label={words} hint="Shows this move" selected={shown} ring={color} style={[st.orb, { left: slot.x - size10.target / 2, top: slot.y - size10.target / 2 }]}>
       <Reanimated.View pointerEvents="none" style={[k.absolute, glowing]}><Halo size={ring.halo} color={color} opacity={0.8} /></Reanimated.View>
       <Reanimated.View style={[st.orbCore, core]}>
-        <Ball size={ring.orb} color={color} full={full} />
-        <View style={k.absolute}>{state === 'done' ? <Icon name="check" size={size10.iconSmall} color={g.dark} /> : <Txt role="strong" color={full ? g.dark : g.ink}>{slot.ex + 1}</Txt>}</View>
+        <Ball size={ring.orb * grow} color={color} full={full} />
+        <View style={k.absolute}>{state === 'done' ? <Icon name="check" size={size10.iconSmall} color={g.dark} /> : <Mark size="strong" grow={grow} color={full ? g.dark : g.ink}>{slot.ex + 1}</Mark>}</View>
       </Reanimated.View>
     </Press>
   );
 }
 /** The ring, its lights and the figure standing in the middle. Tap a light to see that move. */
-function Ring({ width, r, drop, items, session, finished, title }: { width: number; r: number; drop: number; items: readonly PlanItem[]; session: Session | null; finished: boolean; title: string }) {
+function Ring({ width, r, drop, items, session, finished, title }: { width: number; r: number; drop: number; items: readonly PlanItem[]; session: Session | null; finished: boolean; title: string | null }) {
   const [picked, setPicked] = useState<number | null>(null);
   const orbit = useMemo(() => orbitOf(width, dayX(TODAY_INDEX, width), r, drop, items), [width, r, drop, items]);
   const isDone = (slot: Slot) => finished || (!!session && `${items[slot.ex].key}:${slot.set}` in session.log);
@@ -267,10 +257,10 @@ function Ring({ width, r, drop, items, session, finished, title }: { width: numb
           {orbit.slots.filter((slot) => !slot.move).map((slot) => <Bead key={`${items[slot.ex].key}:${slot.set}`} slot={slot} lit={lit} state={stateOf(slot)} color={areaLight[EXERCISES[items[slot.ex].exerciseId].area]} />)}
         </Svg>
         {orbit.slots.filter((slot) => slot.move).map((slot) => (
-          <MoveLight key={items[slot.ex].key} slot={slot} item={items[slot.ex]} lit={lit} state={stateOf(slot)} shown={slot.ex === shown} onPress={() => setPicked(slot.ex)} />
+          <MoveLight key={items[slot.ex].key} slot={slot} item={items[slot.ex]} lit={lit} reached={slot.share <= target} state={stateOf(slot)} shown={slot.ex === shown} onPress={() => setPicked(slot.ex)} />
         ))}
       </View>
-      <View style={st.caption}><Txt role="label" color={g.soft} align="center" live>{session && shown === session.ex ? title : exercise.name}</Txt></View>
+      {title === null ? null : <View style={st.caption}><Txt role="label" color={g.soft} align="center" live>{session && shown === session.ex ? title : exercise.name}</Txt></View>}
     </View>
   );
 }
@@ -288,66 +278,82 @@ function Clock({ session, inline }: { session: Session; inline?: boolean }) {
 /** The one bright thing to press. Its light breathes slowly. */
 function StartLight({ label, icon, a11y, onPress, compact }: { label: string; icon: IconName; a11y: string; onPress: () => void; compact: boolean }) {
   const breath = useBreath(true, 4600);
+  const grow = useGrow(1.6);
   const around = useAnimatedStyle(() => ({ opacity: 0.62 + breath.value * 0.38, transform: [{ scaleX: 1 + breath.value * 0.07 }, { scaleY: start.flat * (1 + breath.value * 0.1) }] }));
   return (
     <View style={st.startWrap}>
       <Reanimated.View pointerEvents="none" style={[st.startHalo, around]}><Halo size={start.halo} color={g.mint} opacity={0.62} /></Reanimated.View>
       <Press onPress={onPress} label={a11y} testID="t10-start" style={[st.start, compact && st.startCompact]}>
         <Icon name={icon} size={size10.icon} color={g.dark} />
-        <Txt role="heading" color={g.dark}>{label}</Txt>
+        <Mark size="heading" grow={grow} color={g.dark}>{label}</Mark>
       </Press>
     </View>
   );
 }
+/** The ring takes whatever height is left once the week, the name and Start have theirs, so Start is on the first screen. */
+function ringRadius(stage: Stage, scale: number, tight: boolean, under: number, link: boolean): number {
+  const large = scale >= 1.4;
+  const { width, height, top, bottom, compact, narrow } = stage;
+  const greeting = compact ? room.greetingCompact : large ? type10.heading.lineHeight * scale : room.greeting;
+  const name = large ? type10.title.lineHeight * 1.45 * 2 : narrow ? room.nameNarrow : room.name;
+  const press = compact ? room.startCompact : room.start;
+  const others = greeting + arcHeight(tight, scale) + under + name + press + (link && !compact && !large ? room.short : 0) + room.gaps;
+  const left = height - bottom - size10.dock - size10.dockGap - top - others - (tight ? ring.dropCompact : ring.drop) - ring.pad;
+  return Math.max(ring.least, Math.min(ring.most, width / 2 - 46, left / 2));
+}
 function Centre() {
   const { state, act } = useDemo();
-  const { width, height, top, bottom, compact, narrow } = useStage();
+  const stage = useStage();
+  const { width, compact, narrow } = stage;
   const { large, scale } = useScale10();
   const record = useDoneToday();
   const { session } = state;
   const plan = state.workouts.full;
   const items = session?.items ?? plan.items;
-  const drop = compact ? ring.dropCompact : ring.drop;
-  // The ring takes whatever height is left once the week, the name and Start have theirs.
-  const others = (compact ? room.greetingCompact + arc.headCompact + arc.bowCompact : room.greeting + arc.head + arc.bow) + arc.label + arc.line * 2 + 4
-    + room.caption + (session ? room.set : 0) + (narrow ? room.nameNarrow : room.name) + (compact ? room.startCompact : room.start + (session ? 0 : room.short)) + room.gaps;
-  const left = height - bottom - size10.dock - size10.dockGap - top - others;
-  const r = large ? ring.leastLarge : Math.max(ring.least, Math.min(ring.most, width / 2 - 46, (left - drop - ring.pad) / 2));
+  const tight = compact || large;
+  const drop = tight ? ring.dropCompact : ring.drop;
   const counts = session ? sessionCounts(session) : null;
   const exercise = session ? EXERCISES[session.items[session.ex].exerciseId] : null;
   const allDone = session?.phase === 'done';
+  // Where room is short in the middle of a workout, the set count takes the caption's place.
+  const caption = !(session && tight);
+  const under = (caption ? room.caption * scale : 0) + (session ? room.set * scale : 0);
+  const r = ringRadius(stage, scale, tight, under, !session && !record);
   const name = session && exercise ? (allDone ? 'Every set is done' : exercise.name) : plan.name;
   const setWords = session ? `Set ${session.set + 1} of ${session.items[session.ex].sets.length}` : '';
-  const facts = session && counts ? [`${counts.done} of ${counts.total} sets`] : [`${record?.minutes ?? plan.minutes} minutes`, plural(items.length, 'move'), plural(workoutSets({ items }), 'set')];
-  const corners = !large;
+  const minutes = record?.minutes ?? plan.minutes;
+  const sets = workoutSets({ items });
+  const facts = counts ? [`${counts.done} of ${counts.total} sets`] : [`${minutes} minutes`, plural(items.length, 'move'), plural(sets, 'set')];
   return (
     <View>
       <View>
-        <Ring width={width} r={r} drop={drop} items={items} session={session} finished={!session && !!record} title={session?.name ?? plan.name} />
-        {corners ? (
+        <Ring width={width} r={r} drop={drop} items={items} session={session} finished={!session && !!record} title={caption ? session?.name ?? plan.name : null} />
+        {large ? null : (
           <>
-            <View pointerEvents="none" style={[st.corner, st.cornerLeft, { top: drop - 6 }]}>
-              {session ? <Clock session={session} /> : <Fact value={`${record?.minutes ?? plan.minutes}`} word={narrow ? 'min' : 'minutes'} />}
-            </View>
-            <View pointerEvents="none" style={[st.corner, st.cornerRight, { top: drop - 6 }]}>
-              {counts ? <Fact value={`${counts.done} of ${counts.total}`} word="sets" right /> : <Fact value={`${workoutSets({ items })}`} word="sets" right />}
-            </View>
-            <View pointerEvents="none" style={[st.corner, st.cornerLeft, { bottom: room.caption - 8 }]}><Fact value={`${items.length}`} word={items.length === 1 ? 'move' : 'moves'} /></View>
-            <View pointerEvents="none" style={[st.corner, st.cornerRight, { bottom: room.caption - 8 }]}>
+            <View pointerEvents="none" style={[st.corner, st.cornerLeft, { top: drop - 6 }]}>{session ? <Clock session={session} /> : <Fact value={`${minutes}`} word={narrow ? 'min' : 'minutes'} />}</View>
+            <View pointerEvents="none" style={[st.corner, st.cornerRight, { top: drop - 6 }]}><Fact value={counts ? `${counts.done} of ${counts.total}` : `${sets}`} word="sets" right /></View>
+            <View pointerEvents="none" style={[st.corner, st.cornerLeft, st.cornerLow]}><Fact value={`${items.length}`} word={items.length === 1 ? 'move' : 'moves'} /></View>
+            <View pointerEvents="none" style={[st.corner, st.cornerRight, st.cornerLow]}>
               <Icon name="chevrons-left-right" size={size10.iconSmall} color={g.soft} />
               <Txt role="label" color={g.soft} align="right">{'Drag\nto turn'}</Txt>
             </View>
           </>
-        ) : <View style={[st.hint, k.center]}><Icon name="chevrons-left-right" size={size10.iconSmall} color={g.soft} /><Txt role="label" color={g.soft}>Drag to turn</Txt></View>}
+        )}
       </View>
       <View style={st.name}>
-        <Txt role={narrow && scale < 1.2 ? 'title' : 'hero'} heading align="center">{name}</Txt>
+        <Txt role={large || narrow ? 'title' : 'hero'} heading align="center">{name}</Txt>
         {session && !allDone ? <Txt role="heading" color={g.mint} align="center">{setWords}</Txt> : null}
       </View>
-      {large ? <View style={st.facts}>{session ? <Clock session={session} inline /> : null}{facts.map((fact) => <Txt key={fact} color={g.soft}>{fact}</Txt>)}</View> : null}
       {session ? <StartLight compact={compact} icon="play" label={allDone ? 'Finish up' : 'Keep going'} a11y={allDone ? 'Finish up' : `Keep going. ${name}, ${setWords.toLowerCase()}`} onPress={() => act({ type: 'tab', to: 'workout' })} />
         : record ? <StartLight compact={compact} icon="sparkles" label="See what you did" a11y={`See today’s ${record.title} in your history`} onPress={() => act({ type: 'page', page: 'record', recordId: record.id })} />
           : <StartLight compact={compact} icon="play" label="Start" a11y={`Start ${plan.name}. You will see what is in it first.`} onPress={() => act({ type: 'choose', workoutId: 'full' })} />}
+      {large ? (
+        <View style={st.facts}>
+          {session ? <Clock session={session} inline /> : null}
+          {facts.map((fact) => <Txt key={fact} color={g.soft}>{fact}</Txt>)}
+          <Txt color={g.soft} align="center">Drag the figure to turn it</Txt>
+        </View>
+      ) : null}
       {!session && !record && plan.minutes > 20 ? <View style={st.short}><Btn small tone="clear" icon="timer" label="Short on time?" hint="Makes today a 20 minute workout. You can undo it." onPress={() => act({ type: 'shorten' })} testID="t10-shorten" /></View> : null}
     </View>
   );
@@ -359,16 +365,18 @@ type Person = { id: string; name: string; done: number; goal: number; note: stri
 /** Where each star sits, as shares of the constellation. */
 const SPOTS: Record<string, readonly [number, number]> = { you: [0.17, 0.3], maple: [0.47, 0.12], robin: [0.36, 0.72], juniper: [0.7, 0.44], sunny: [0.86, 0.86] };
 const LINKS: readonly (readonly [string, string])[] = [['you', 'maple'], ['you', 'robin'], ['robin', 'juniper'], ['maple', 'juniper'], ['juniper', 'sunny'], ['maple', 'moon'], ['juniper', 'moon']];
+/** The way a cheer travels from you to each of the others, star by star. */
+const ROUTES: Record<string, readonly string[]> = { maple: ['you', 'maple'], robin: ['you', 'robin'], juniper: ['you', 'maple', 'juniper'], sunny: ['you', 'maple', 'juniper', 'sunny'] };
+const cheerTime = (hops: number) => 420 + hops * 260;
 /** Cheers already sent, so leaving Today and coming back does not take them away. */
 const cheers = new Set<string>();
 
 const sparkle = (r: number) => { const c = r * 0.17; return `M0 ${-r} Q${c} ${-c} ${r} 0 Q${c} ${c} 0 ${r} Q${-c} ${c} ${-r} 0 Q${-c} ${-c} 0 ${-r} Z`; };
 
-function Moon({ share, arrived }: { share: number; arrived: boolean }) {
+function Moon({ share, arrived, r = sky.moon, halo = sky.moonHalo, delay = 1250 }: { share: number; arrived: boolean; r?: number; halo?: number; delay?: number }) {
   const { reduce } = useStage();
   const grown = useSharedValue(reduce ? share : 0.02);
-  useEffect(() => { if (arrived) grown.value = reduce ? share : withDelay(1250, withTiming(share, { duration: 1400, easing: Easing.inOut(Easing.cubic) })); }, [arrived, share, reduce, grown]);
-  const r = sky.moon;
+  useEffect(() => { if (arrived) grown.value = reduce ? share : withDelay(delay, withTiming(share, { duration: 1400, easing: Easing.inOut(Easing.cubic) })); }, [arrived, share, delay, reduce, grown]);
   const id = useSvgId();
   const lit = useAnimatedProps(() => {
     const f = Math.min(1, Math.max(0.02, grown.value));
@@ -376,13 +384,13 @@ function Moon({ share, arrived }: { share: number; arrived: boolean }) {
   });
   const bright = useAnimatedStyle(() => ({ opacity: 0.35 + grown.value * 0.65 }));
   return (
-    <View pointerEvents="none" style={[k.center, { width: sky.moonHalo, height: sky.moonHalo }]}>
-      <Reanimated.View style={[k.absolute, bright]}><Halo size={sky.moonHalo} color={g.gold} opacity={0.6} /></Reanimated.View>
+    <View pointerEvents="none" style={[k.center, { width: halo, height: halo }]}>
+      <Reanimated.View style={[k.absolute, bright]}><Halo size={halo} color={g.gold} opacity={0.6} /></Reanimated.View>
       <Svg width={r * 2 + 4} height={r * 2 + 4} viewBox={`${-r - 2} ${-r - 2} ${r * 2 + 4} ${r * 2 + 4}`}>
-        <Defs><RadialGradient id={id} cx="6" cy="-10" r={r * 1.5} gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={g.white} /><Stop offset="1" stopColor={g.gold} /></RadialGradient></Defs>
-        <Circle r={r} fill={tints.night} />
+        <Defs><RadialGradient id={id} cx={r * 0.15} cy={-r * 0.25} r={r * 1.5} gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={g.white} /><Stop offset="1" stopColor={g.gold} /></RadialGradient></Defs>
+        <Circle r={r} fill={tints.moonDark} />
         <APath animatedProps={lit} fill={`url(#${id})`} transform="rotate(-18)" />
-        <Circle cx={14} cy={12} r={7} fill={g.gold} opacity={0.5} /><Circle cx={20} cy={-10} r={4} fill={g.gold} opacity={0.45} />
+        <Circle cx={r * 0.35} cy={r * 0.3} r={r * 0.17} fill={g.gold} opacity={0.5} /><Circle cx={r * 0.5} cy={-r * 0.25} r={r * 0.1} fill={g.gold} opacity={0.45} />
       </Svg>
     </View>
   );
@@ -390,7 +398,7 @@ function Moon({ share, arrived }: { share: number; arrived: boolean }) {
 function StarArt({ person, chosen, cheered }: { person: Person; chosen: boolean; cheered: boolean }) {
   const { reduce } = useStage();
   const flare = useSharedValue(0);
-  useEffect(() => { if (cheered && !reduce) flare.value = withDelay(820, withSequence(withTiming(1, { duration: 220 }), withTiming(0, { duration: 1100, easing: ease }))); }, [cheered, reduce, flare]);
+  useEffect(() => { if (cheered && !reduce) flare.value = withDelay(cheerTime(ROUTES[person.id]?.length ?? 1) - 320, withSequence(withTiming(1, { duration: 220 }), withTiming(0, { duration: 1100, easing: ease }))); }, [cheered, reduce, flare, person.id]);
   const near = useLight(chosen, 300);
   const halo = useAnimatedStyle(() => ({ transform: [{ scale: 1 + near.value * 0.25 + flare.value * 0.7 }], opacity: Math.min(1, 0.8 + near.value * 0.2 + flare.value) }));
   const core = useAnimatedStyle(() => ({ transform: [{ scale: 1 + near.value * 0.16 + flare.value * 0.4 }, { rotate: `${flare.value * 45}deg` }] }));
@@ -404,38 +412,62 @@ function StarArt({ person, chosen, cheered }: { person: Person; chosen: boolean;
     </View>
   );
 }
-function CheerThread({ curve, fresh }: { curve: Curve; fresh: boolean }) {
-  const lit = useReach(1, 860, 0, fresh ? 0 : 1);
-  return <Thread curve={curve} lit={lit} width={sky.thread} track={g.clear} pulse={fresh} />;
+/** One thread between two stars, bowed a little so the sky never looks ruled. */
+function between(from: Point, to: Point): Curve {
+  const bend = 0.1;
+  return smooth([from, [(from[0] + to[0]) / 2 + (to[1] - from[1]) * bend, (from[1] + to[1]) / 2 - (to[0] - from[0]) * bend], to]);
 }
-function Link({ from, to, on, delay }: { from: Point; to: Point; on: boolean; delay: number }) {
-  const curve = useMemo(() => {
-    const bend = 0.1;
-    return smooth([from, [(from[0] + to[0]) / 2 + (to[1] - from[1]) * bend, (from[1] + to[1]) / 2 - (to[0] - from[0]) * bend], to]);
-  }, [from, to]);
+/** Several threads end to end, so a cheer can run through the stars on its way. */
+function join(curves: readonly Curve[]): Curve {
+  const samples = curves.flatMap((curve, i) => (i ? curve.samples.slice(1) : curve.samples));
+  const d = curves.map((curve, i) => (i ? curve.d.replace(/^M[^C]*/, '') : curve.d)).join(' ');
+  return { d, samples, length: curves.reduce((sum, curve) => sum + curve.length, 0), at: curves[0].at };
+}
+function CheerThread({ curve, hops, fresh }: { curve: Curve; hops: number; fresh: boolean }) {
+  const lit = useReach(1, cheerTime(hops), 0, fresh ? 0 : 1);
+  return <Thread curve={curve} lit={lit} width={sky.cheer} track={g.clear} pulse={fresh} />;
+}
+function Link({ curve, on, delay }: { curve: Curve; on: boolean; delay: number }) {
   const lit = useLight(on, 620, delay);
   return <Thread curve={curve} lit={lit} color={g.violet} width={sky.thread} track={g.clear} pulse={false} />;
+}
+/** Everyone's week so far, today's workout included once it is done. */
+function useGroup(): { people: Person[]; gathered: number } {
+  const you = useDoneToday() ? 1 : 0;
+  const people = GROUP.people.map((person) => (person.id === 'you' ? { ...person, done: person.done + you } : person));
+  return { people, gathered: people.reduce((sum, person) => sum + person.done, 0) };
+}
+/** The group's moon in small, on the first screen. Tapping it goes down to the constellation. */
+function GroupLight({ onPress, short }: { onPress: () => void; short: boolean }) {
+  const { gathered } = useGroup();
+  return (
+    <Press onPress={onPress} label={`${GROUP.name}: ${gathered} of ${GROUP.goal} workouts together this week`} hint="Goes to your group" ring={g.gold} radius={30} testID="t10-group" style={[st.groupLight, short && st.groupLightShort]}>
+      <View style={st.groupMoon}><Moon share={gathered / GROUP.goal} arrived r={sky.moonSmall} halo={sky.moonSmallHalo} delay={300} /></View>
+      <View>
+        <Txt role="strong">{`${gathered} of ${GROUP.goal}`}</Txt>
+        {short ? null : <Txt role="label" color={g.soft}>your group</Txt>}
+      </View>
+    </Press>
+  );
 }
 function Group() {
   const { width } = useStage();
   const { large } = useScale10();
-  const you = useDoneToday() ? 1 : 0;
-  const people: Person[] = GROUP.people.map((person) => (person.id === 'you' ? { ...person, done: person.done + you } : person));
+  const { people, gathered } = useGroup();
   const [chosen, setChosen] = useState<string | null>(null);
   const [sent, setSent] = useState<ReadonlySet<string>>(() => new Set(cheers));
   const [fresh, setFresh] = useState<string | null>(null);
-  const [ref, arrived] = useArrived(0.2);
-  const gathered = people.reduce((sum, person) => sum + person.done, 0);
+  const [ref, arrived] = useArrived(0.45);
+  const [headHeight, setHeadHeight] = useState<number>(sky.head);
   const left = Math.max(0, GROUP.goal - gathered);
   const places = useMemo(() => ({
     ...Object.fromEntries(Object.entries(SPOTS).map(([id, [x, y]]) => [id, [x * width, sky.starTop + y * (sky.height - sky.starTop - 62)] as Point])),
-    moon: [width - sky.moonHalo * 0.3, -sky.moon * 0.35] as Point,
-  }) as Record<string, Point>, [width]);
-  const threads = useMemo(() => Object.fromEntries(people.map((person) => {
-    const [from, to] = [places.you, places[person.id]];
-    return [person.id, smooth([from, [(from[0] + to[0]) / 2, Math.min(from[1], to[1]) - 26], to])];
-  // Only the places decide the threads; the people never change.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // The lower edge of the moon, seen from the top of the constellation.
+    moon: [width - sky.moonHalo * 0.3, sky.moonHalo * 0.43 + sky.moon * 0.86 - sky.above - headHeight] as Point,
+  }) as Record<string, Point>, [width, headHeight]);
+  const links = useMemo(() => LINKS.map(([from, to]) => ({ id: `${from}-${to}`, curve: between(places[from], places[to]) })), [places]);
+  const routes = useMemo(() => Object.entries(ROUTES).map(([id, stops]) => ({
+    id, hops: stops.length - 1, curve: join(stops.slice(1).map((stop, i) => between(places[stops[i]], places[stop]))),
   })), [places]);
   const person = people.find((one) => one.id === chosen);
   const cheer = (id: string) => { cheers.add(id); setFresh(id); setSent(new Set(cheers)); };
@@ -443,8 +475,8 @@ function Group() {
   const words = (one: Person) => `${one.name}, ${one.done} of ${one.goal} workouts${sent.has(one.id) ? ', cheer sent' : ''}`;
   const note = person ? (
     <View style={st.note} accessibilityLiveRegion="polite">
-      <View style={st.noteRow}>
-        <View style={st.noteWords}>
+      <View style={large ? st.noteTall : st.noteRow}>
+        <View style={large ? undefined : st.noteWords}>
           <Txt role="strong">{person.id === 'you' ? 'That’s you' : person.note}</Txt>
           <Txt color={g.soft}>{person.id === 'you' ? (person.done >= person.goal ? 'Your week is full. Lovely.' : `${plural(person.goal - person.done, 'more workout')} and your week is full.`)
             : sent.has(person.id) ? `Your cheer reached ${person.name}.` : person.done >= person.goal ? `${person.name} has a full week.` : `${person.name} would love a cheer.`}</Txt>
@@ -455,15 +487,15 @@ function Group() {
     </View>
   ) : null;
   return (
-    <View ref={ref} style={st.section}>
-      <View style={[st.groupHead, { paddingRight: large ? size10.gutter : sky.moonHalo * 0.62 }]}>
+    <View style={st.section}>
+      <View onLayout={(event) => setHeadHeight(event.nativeEvent.layout.height)} style={[st.groupHead, { paddingRight: large ? size10.gutter : sky.moonHalo * 0.62 }]}>
         <Txt role="title" heading>{GROUP.name}</Txt>
         <Txt color={g.soft}><Txt role="strong">{`${gathered} of ${GROUP.goal}`}</Txt>{left ? ` workouts this week. ${left} more make a full moon.` : ' workouts. A full moon!'}</Txt>
       </View>
-      <View pointerEvents="none" style={large ? k.center : [k.absolute, { right: -sky.moonHalo * 0.2, top: -sky.moonHalo * 0.07 }]}><Moon share={gathered / GROUP.goal} arrived={arrived} /></View>
+      <View ref={large ? ref : undefined} pointerEvents="none" style={large ? k.center : [k.absolute, { right: -sky.moonHalo * 0.2, top: -sky.moonHalo * 0.07 }]}><Moon share={gathered / GROUP.goal} arrived={arrived} /></View>
       {large ? people.map((one) => (
         <View key={one.id}>
-          <Press onPress={() => open(one.id)} label={words(one)} expanded={one.id === chosen} radius={40} ring={g.clear} style={st.starRow}>
+          <Press onPress={() => open(one.id)} label={words(one)} expanded={one.id === chosen} testID={`t10-star-${one.id}`} radius={40} ring={g.clear} style={[st.starRow, st.round]}>
             <StarArt person={one} chosen={one.id === chosen} cheered={fresh === one.id} />
             <View style={k.fill}><Txt role="strong">{one.name}</Txt><Txt role="label" color={g.soft}>{`${one.done} of ${one.goal}`}</Txt></View>
           </Press>
@@ -471,15 +503,15 @@ function Group() {
         </View>
       )) : (
         <>
-          <View style={{ height: sky.height }}>
+          <View ref={ref} style={{ height: sky.height }}>
             <Svg width={width} height={sky.height + sky.over} viewBox={`0 ${-sky.over} ${width} ${sky.height + sky.over}`} style={[k.absolute, { top: -sky.over }]} pointerEvents="none">
-              {LINKS.map(([from, to], i) => <Link key={`${from}-${to}`} from={places[from]} to={places[to]} on={arrived} delay={i * 170} />)}
-              {people.map((one) => (one.id !== 'you' && sent.has(one.id) ? <CheerThread key={one.id} curve={threads[one.id]} fresh={fresh === one.id} /> : null))}
+              {links.map(({ id, curve }, i) => <Link key={id} curve={curve} on={arrived} delay={i * 170} />)}
+              {routes.map(({ id, curve, hops }) => (sent.has(id) ? <CheerThread key={id} curve={curve} hops={hops} fresh={fresh === id} /> : null))}
             </Svg>
             {people.map((one) => {
               const [x, y] = places[one.id];
               return (
-                <Press key={one.id} onPress={() => open(one.id)} label={words(one)} expanded={one.id === chosen} testID={`t10-star-${one.id}`} radius={40} ring={g.clear} style={[st.star, { left: x - sky.star / 2, top: y - sky.starTop }]}>
+                <Press key={one.id} onPress={() => open(one.id)} label={words(one)} expanded={one.id === chosen} testID={`t10-star-${one.id}`} radius={40} ring={g.clear} style={[st.star, st.round, { left: x - sky.star / 2, top: y - sky.starTop }]}>
                   <StarArt person={one} chosen={one.id === chosen} cheered={fresh === one.id} />
                   <Txt role="strong" color={one.id === 'you' ? g.mint : g.ink}>{one.name}</Txt>
                   <Txt role="label" color={g.soft}>{`${one.done} of ${one.goal}`}</Txt>
@@ -499,17 +531,23 @@ function Group() {
 function SnackLight({ workoutId, back }: { workoutId: string; back: boolean }) {
   const { state, act } = useDemo();
   const { large } = useScale10();
+  const { narrow } = useStage();
   const workout = state.workouts[workoutId];
   const color = back ? g.ember : g.gold;
   const right = back && !large;
+  const grow = useGrow(1.6);
+  const orb = snack.orb + snack.ball * (grow - 1);
   return (
     <Press onPress={() => act({ type: 'choose', workoutId })} label={`${workout.name}, ${workout.minutes} minutes. ${workout.note}`} hint="Shows what is in it before you start" radius={54} ring={g.clear} testID={`t10-${workoutId}`}
-      style={[st.snack, right && st.snackBack]}>
-      <View style={st.snackOrb}>
+      style={[st.snack, st.round, large && st.snackTall, right && st.snackBack, back && (narrow || large ? st.snackApart : st.snackClose)]}>
+      <View style={[k.center, { width: orb, height: orb }]}>
         <View style={k.absolute}><Halo size={snack.halo} color={color} opacity={0.7} /></View>
-        <Ball size={snack.ball} color={color}><Txt align="center" color={g.dark} role="label"><Txt role="title" color={g.dark}>{workout.minutes}</Txt>{'\nmin'}</Txt></Ball>
+        <Ball size={snack.ball * grow} color={color}>
+          <Mark size="title" grow={Math.min(grow, 1.3)} color={g.dark}>{workout.minutes}</Mark>
+          <Mark size="label" grow={Math.min(grow, 1.3)} color={g.dark}>min</Mark>
+        </Ball>
       </View>
-      <View style={st.snackWords}>
+      <View style={large ? undefined : st.snackWords}>
         <Txt role="heading" align={right ? 'right' : 'left'}>{workout.name}</Txt>
         <Txt color={g.soft} align={right ? 'right' : 'left'}>{workout.note}</Txt>
       </View>
@@ -530,6 +568,7 @@ function Next() {
   const { large } = useScale10();
   const [ref, arrived] = useArrived(0.3);
   const lit = useLight(arrived, 1100);
+  const grow = useGrow(1.7);
   const soon = UPCOMING.filter((coming) => WEEK.some((day) => day.workoutId === coming.workoutId));
   const y = next.light / 2 + 16;
   const col = (width - size10.gutter * 2 - 16) / 2 + 16;
@@ -546,14 +585,14 @@ function Next() {
             const workout = state.workouts[coming.workoutId];
             return (
               <View key={coming.workoutId} style={[k.fill, { paddingTop: large ? 0 : i * next.step }]}>
-                <Press onPress={() => open(workout.id)} label={`${coming.when}, ${workout.name}, ${workout.minutes} minutes`} hint="Opens it in your plan" radius={30} ring={g.clear} style={st.nextItem}>
-                  <View style={st.nextLight}>
+                <Press onPress={() => open(workout.id)} label={`${coming.when}, ${workout.name}, ${workout.minutes} minutes`} hint="Opens it in your plan" radius={30} ring={g.clear} style={[st.nextItem, st.round]}>
+                  <View style={[st.nextLight, { width: next.light * grow, height: next.light * grow }]}>
                     <View style={k.absolute}><Halo size={next.halo} color={g.violet} opacity={0.75} /></View>
-                    <Ball size={next.ball} color={g.violet}><Txt role="heading" color={g.dark}>{coming.date}</Txt></Ball>
+                    <Ball size={next.ball * grow} color={g.violet}><Mark size="heading" grow={grow} color={g.dark}>{coming.date}</Mark></Ball>
                   </View>
                   <Txt role="label" color={g.violet}>{coming.when}</Txt>
                   <Txt role="heading">{workout.name}</Txt>
-                  <Txt color={g.soft}>{`${workout.minutes} min · ${plural(workout.items.length, 'move')}`}</Txt>
+                  <Txt color={g.soft}>{whole(`${workout.minutes} min · ${plural(workout.items.length, 'move')}`)}</Txt>
                 </Press>
               </View>
             );
@@ -566,36 +605,41 @@ function Next() {
 
 /* ---------------- the screen ---------------- */
 
-function Hello(): ReactNode {
+function Hello({ onGroup }: { onGroup: () => void }) {
   const { state } = useDemo();
-  const { compact, narrow } = useStage();
+  const { compact } = useStage();
   const { large } = useScale10();
   const finished = !!useDoneToday();
-  const words = state.session ? 'You’re in it now' : finished ? 'Lovely work today' : 'Good to see you';
   const day = WEEK[TODAY_INDEX];
-  const inRow = compact && !large;
+  // Short phones and large text say it in one line; the arc right below already shows the day.
+  const short = compact || large;
+  const words = large ? 'Hello' : state.session ? 'You’re in it now' : finished ? 'Lovely work today' : 'Good to see you';
   return (
-    <View style={[st.hello, inRow && st.helloRow]}>
-      <Txt role={inRow ? 'strong' : 'heading'} heading>{words}</Txt>
-      <Txt role="label" color={g.soft}>{inRow && narrow ? `${day.label}, October ${day.date}` : day.long}</Txt>
+    <View style={[st.hello, compact && st.helloShort]}>
+      <View style={k.fill}>
+        <Txt role={compact && !large ? 'strong' : 'heading'} heading label={`${words}. ${day.long}`}>{words}</Txt>
+        {short ? null : <Txt role="label" color={g.soft}>{day.long}</Txt>}
+      </View>
+      <GroupLight onPress={onGroup} short={short} />
     </View>
   );
 }
 export function TodayScreen() {
   const { act } = useDemo();
-  const { top, bottom, compact } = useStage();
-  const { onScroll, shown } = useTopFade();
+  const { top, bottom, compact, reduce } = useStage();
+  const { large } = useScale10();
+  const scroller = useRef<ScrollView>(null);
+  const [first, setFirst] = useState(0);
   return (
-    <View style={k.fill}>
-      <Reanimated.ScrollView onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} style={k.fill} contentContainerStyle={{ paddingTop: top, paddingBottom: size10.dock + bottom + size10.dockGap + 24 }}>
-        <Hello />
-        <WeekArc compact={compact} hint="Opens this day in your plan" onPick={(id) => { act({ type: 'day', id }); act({ type: 'tab', to: 'plan' }); }} />
+    <ScrollView ref={scroller} showsVerticalScrollIndicator={false} style={k.fill} contentContainerStyle={{ paddingTop: top, paddingBottom: size10.dock + bottom + size10.dockGap + 24 }}>
+      <View onLayout={(event) => setFirst(event.nativeEvent.layout.height)}>
+        <Hello onGroup={() => scroller.current?.scrollTo({ y: first + sky.arrive, animated: !reduce })} />
+        <WeekArc compact={compact || large} hint="Opens this day in your plan" onPick={(id) => { act({ type: 'day', id }); act({ type: 'tab', to: 'plan' }); }} />
         <Centre />
-        <Group />
-        <Snacks />
-        <Next />
-      </Reanimated.ScrollView>
-      <TopFade shown={shown} lean={0} />
-    </View>
+      </View>
+      <Group />
+      <Snacks />
+      <Next />
+    </ScrollView>
   );
 }
