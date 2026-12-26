@@ -3,6 +3,7 @@ import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { AppState, StyleSheet, type AppStateStatus } from 'react-native';
 import { act, cleanup, render, screen } from '@testing-library/react-native';
+import type { StoredPlan } from '../../../src/api/domain';
 import { FormResources } from '../../../src/api/resources';
 import { createSourceTrainingResources } from '../../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../../src/api/transport';
@@ -74,7 +75,7 @@ function currentTrends(bucket: 'week' | 'month') {
   return answer;
 }
 
-async function open(config: UiCustomizationConfig) {
+async function open(config: UiCustomizationConfig, storedPlans: StoredPlan[] = [plan]) {
   const backend = server();
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
   const resources = new FormResources(api);
@@ -97,12 +98,12 @@ async function open(config: UiCustomizationConfig) {
   await render(<FoundationProvider reduceMotion>
     <UiCustomizationProvider scopeKey="session" resources={resources} isCurrentSession={current} appMode="basic">
       <TrainingSlot account={account} resources={resources} appMode="basic" sessionGeneration="session" isCurrentSession={current}
-        plans={[plan]} storedPlans={[plan]} activePlan={plan} exercises={[]} entitlements={null} openAccount={() => undefined}
+        plans={[plan]} storedPlans={storedPlans} activePlan={plan} exercises={[]} entitlements={null} openAccount={() => undefined}
         openPlan={() => undefined} openCues={() => undefined} savedFirstPlanDestination={() => null} reload={async () => undefined} {...actions} />
     </UiCustomizationProvider>
   </FoundationProvider>);
   await settle();
-  return { ...actions, schedule, refresh: async (config: UiCustomizationConfig) => {
+  return { ...actions, backend, schedule, refresh: async (config: UiCustomizationConfig) => {
     next = saved(config, next.revision + 1);
     await act(async () => { for (const listener of listeners) listener('active'); });
     await settle();
@@ -152,6 +153,41 @@ test('ordered Home hides the card, keeps a pinned Resume action, and holds foreg
   expect(screen.getByText('Completed')).toBeTruthy();
   expect(labels()).toEqual(['Today', 'Plan', 'Workout', 'Coach', 'Progress']);
   expect(t.color.ink).toBe(themePresets.open_mat.ink);
+});
+
+test('Today returns to the local unsaved workout when a newer session takes over Resume and Workout is hidden', async () => {
+  const config = defaultUiConfig('basic');
+  config.navigation.items = [item('home'), item('coach')];
+  const { backend } = await open(config);
+  expect(labels()).toEqual(['Today', 'Coach']);
+  await press('Resume workout');
+  backend.failing = route => !route.startsWith('GET');
+  await press('Confirm set');
+  expect(screen.getByRole('button', { name: 'Try again, set 2' })).toBeTruthy();
+  backend.add(workout('newer', 'Later session', { startedAt: '2026-01-02T13:00:00.000Z' }));
+  await tab('Today');
+  expect(screen.getByText('Later session')).toBeTruthy();
+  await press('Return to open workout');
+  expect(screen.getByText('Morning session')).toBeTruthy();
+  backend.failing = () => false;
+  await press('Try again, set 2');
+  expect(backend.open.sets).toHaveLength(2);
+});
+
+test('source-unavailable Today keeps Settings and Plan reachable with only Today and Coach', async () => {
+  const config = defaultUiConfig('basic');
+  config.navigation.items = [item('home'), item('coach')];
+  const { openSettings, openPlans } = await open(config, [plan, {
+    ...plan, id: 'source', schema: 'form.source-prescription-plan/v1', items: [],
+    origin: { kind: 'form-adaptation', id: 'synthetic-origin', revision: '1' },
+    duration: { kind: 'estimated-range', minMinutes: 20, maxMinutes: 30 },
+  }]);
+  expect(labels()).toEqual(['Today', 'Coach']);
+  expect(screen.getByText('Source training display is unavailable.')).toBeTruthy();
+  await press('Settings');
+  expect(openSettings).toHaveBeenCalledTimes(1);
+  await press('Plan');
+  expect(openPlans).toHaveBeenCalledTimes(1);
 });
 
 test('a cold start with a queued set keeps the current layout until that workout is idle', async () => {

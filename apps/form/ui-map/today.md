@@ -10,7 +10,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 
 - `a-today-primary` is one id with three meanings: Create a plan, Start and Resume workout.
 - The Community row under Today is never shown, and the Activity row needs `EXPO_PUBLIC_FORM_ACTIVITY=1`.
-- Accounts with source-format plans get a "Source training display is unavailable." notice.
+- Accounts with source-format plans get a "Source training display is unavailable." notice. Today still offers Settings and Plan.
 - A notice about sets this phone still holds (`workout.kept-sets`) can sit above the tab bar on any tab.
 
 ## Today
@@ -21,7 +21,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx), [features/training/Schedule.tsx](../src/features/training/Schedule.tsx), [features/training/ReportBlock.tsx](../src/features/training/ReportBlock.tsx)
 - States: no plan; plan ready; workout in progress; advanced week summary; shortened session; resume failed; week figures unavailable or stale; ordered or hidden sections; pinned Resume when the workout card is hidden; week, month or upcoming schedule
 - Test ids: `screen-today` `a-account-entry` `a-today-title` `a-today-primary` `a-today-resume` `a-today-secondary`
-- Note: The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action returns to that workout.
+- Note: The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action opens the reported workout. With Workout hidden from the tab bar, Return to open workout goes directly to the local session even if Resume shows a newer one.
 
 ## Entry rows under Today
 

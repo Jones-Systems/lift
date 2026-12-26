@@ -471,7 +471,13 @@ function TrainingHome(ctx: TrainingProps) {
       openSession: id => { if (canPresent()) openDetail(id, 'History'); },
       back: () => { if (canPresent()) popProgress(); }, refresh: () => { if (canPresent()) refreshAll(); },
       loadMore: () => { if (canPresent()) void loadMore(); }, openPlans: () => { if (canPresent()) ctx.openPlans(); },
-    }) : <Notice kind="info" text="Source training display is unavailable." />;
+    }) : <>
+      <Notice kind="info" text="Source training display is unavailable." />
+      {tab === 'today' ? <>
+        <PlainAction label="Settings" onPress={ctx.openSettings} />
+        <PlainAction label="Plan" onPress={ctx.openPlans} />
+      </> : null}
+    </>;
   } else if (tab === 'today') {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed}
       resources={resources} reportData={reportData} {...recent} onCoach={() => selectTab('coach')}
@@ -544,6 +550,8 @@ function TrainingHome(ctx: TrainingProps) {
       onSession={learn} closed={closed} />
     <WorkoutLayoutGuard hasPending={hasPending} open={!!openSession || active.status === 'loading'
       || (active.status === 'ready' && !!active.value?.sets.some(set => set.status === 'draft'))} />
+    {tab === 'today' && openSession && config && !config.navigation.items.some(item => item.destination === 'workouts')
+      ? <PlainAction label="Return to open workout" onPress={() => selectTab('workout')} /> : null}
     {config && !config.navigation.items.some(item => tabIds[item.destination] === tab)
       ? <PlainAction lead="chevron-left" chevron={null} label="Back to Today" onPress={() => selectTab('today')} /> : null}
     <TabBar current={tab} items={config?.navigation.items} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
