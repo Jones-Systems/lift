@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import {
   AccountRow, Eyebrow, Gutter, Nav, Notice, PlainAction, RowGroup, Screen, Section, StepFooter, Subtitle, Title, Txt,
 } from '../features/shared/ui';
+import { CM_PER_IN } from '../features/onboarding/model';
+import type { HeightUnit } from './capture/savedHeight';
 import { formatRange, usedLength, type ScanRatioId, type ScanResult as Result } from './scan/bodyScan';
 import {
   bodyScanSaveInput, savedRanges, type BodyScanSaveInput, type SavedBodyScan, type SavedLengths, type SavedRange,
@@ -21,6 +23,8 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'failed';
 
 type Props = {
   result: Result;
+  /** The unit the person saw their height in. */
+  unit: HeightUnit;
   /** Null when this server cannot keep scan results; the result then stays on this screen only. */
   save: ScanSaver | null;
   createKey(): string;
@@ -30,7 +34,7 @@ type Props = {
   onDone(): void;
 };
 
-export function ScanResult({ result, save, createKey, current, onSaved, onRetake, onDone }: Props) {
+export function ScanResult({ result, unit, save, createKey, current, onSaved, onRetake, onDone }: Props) {
   const [state, setState] = useState<SaveState>('idle');
   // One explicit Save is one command: a retry after an unknown result repeats the same key and payload.
   const attempt = useRef<{ input: BodyScanSaveInput; key: string } | null>(null);
@@ -85,7 +89,7 @@ export function ScanResult({ result, save, createKey, current, onSaved, onRetake
       </Gutter>
       {state === 'saved' ? <Section tight><Notice kind="info" announce captureId="scan-saved" text="Saved to your profile. You can delete it from Body at any time." /></Section> : null}
       {state === 'failed' ? <Section tight><Notice kind="error" announce captureId="scan-save-failed" text="Form couldn’t confirm the save. Try again; it won’t save twice." /></Section> : null}
-      <ScanRows ranges={ranges} lengths={result.lengths} />
+      <ScanRows ranges={ranges} lengths={result.lengths} unit={unit} />
       <Section tight>
         <PlainAction captureId="scan-retake" label="Retake photos" chevron={null} onPress={onRetake} />
         <Txt role="meta" tone="secondary">
@@ -101,13 +105,17 @@ export function ScanResult({ result, save, createKey, current, onSaved, onRetake
 }
 
 /** The lengths when the scan has any, otherwise the camera ratios. */
-export function ScanRows({ ranges, lengths }: { ranges: Readonly<Record<ScanRatioId, SavedRange>>; lengths?: SavedLengths }) {
+export function ScanRows({ ranges, lengths, unit }: {
+  ranges: Readonly<Record<ScanRatioId, SavedRange>>; lengths?: SavedLengths; unit: HeightUnit;
+}) {
   if (!lengths) return <ProportionRows ranges={ranges} />;
+  // Whole inches rather than feet, as on a tape measure.
+  const [perUnit, name] = unit === 'ft-in' ? [CM_PER_IN, 'in'] : [1, 'cm'];
   const rows = SHOWN_LENGTHS.flatMap(([id, label]) => {
     const length = lengths[id];
     if (!length) return [];
     const { cm, low, high } = usedLength(id, length, lengths.heightCm);
-    return [{ id, label, value: `about ${Math.round(cm)} cm (${Math.floor(low)}–${Math.ceil(high)})` }];
+    return [{ id, label, value: `about ${Math.round(cm / perUnit)} ${name} (${Math.floor(low / perUnit)}–${Math.ceil(high / perUnit)})` }];
   });
   return (
     <RowGroup heading="Estimated lengths">

@@ -1,11 +1,14 @@
 #!/bin/zsh
-# Reproduces every number in RESULTS.md that comes from made-up bodies, and with --real those from recordings of real people.
+# See README.md for the original and follow-up experiments. With --real, also score public recordings.
 # usage: ./run.sh <work folder> [--real] [set ...]     Needs macOS, Xcode, Node 24 or newer, and Python 3 with numpy; --real also needs ffmpeg.
 set -e
 here=${0:A:h}; work=${1:?give a work folder outside the repository}; shift; mkdir -p $work; work=${work:A}
 real=; if [[ $1 == --real ]]; then real=--real; shift; fi
 sets=($@); (( $#sets )) || sets=(dev dev-more dev-rounds dev-days dev-wall held held-rounds held-days held-wall)
+if (( ${sets[(I)fresh-rounds]} && $#sets != 1 )); then echo 'Run fresh-rounds on its own.' >&2; exit 1; fi
 workers=4
+# Keep the follow-up's participant order fixed for the paired bootstrap.
+if [[ $sets[1] == fresh-rounds ]]; then workers=2; fi
 cd $here
 python3 fetch.py $work $real
 xcrun swiftc -O vision.swift -o $work/vision
@@ -25,11 +28,14 @@ for name in $sets; do
   if [[ ! -e $folder/done ]]; then
     ids=(); for part in {0..$((workers - 1))}; do OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 python3 scans.py $work $name $part $workers & ids+=$!; done
     for id in $ids; do wait $id; done
-    read_photos $folder; find $folder -name '*.mesh' -delete; touch $folder/done
+    read_photos $folder
+    if [[ $name == fresh-rounds ]]; then python3 surface.py $folder; fi
+    find $folder -name '*.mesh' -delete; touch $folder/done
   fi
 done
 if [[ -n $real ]]; then
   [[ -e $work/real/done ]] || { python3 real.py frames $work; read_photos $work/real; touch $work/real/done; }
 fi
-python3 score.py $work $sets
+if [[ $sets[1] != fresh-rounds ]]; then python3 score.py $work $sets; fi
 [[ -z $real ]] || python3 real.py score $work
+if [[ $sets[1] == fresh-rounds ]]; then python3 followup.py $work $real; fi

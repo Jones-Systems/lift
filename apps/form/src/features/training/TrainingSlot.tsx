@@ -695,6 +695,7 @@ function ActiveWorkout({ ctx, initial, known, stats, movement, open, shown, exer
   if (!open) return null;
   const refused = workout.session.status === 'active' ? <RefusedSets workout={workout} visible={shown} exercises={exercises} loadUnit={loadUnit} /> : null;
   return <><WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}
+    exerciseCatalogFailed={ctx.exerciseCatalogFailed}
     stats={stats} onLeave={leaving.onBack} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')} cueEdits={ctx.cueEdits}
     movement={movement} />{refused}{leaving.sheet}</>;
 }

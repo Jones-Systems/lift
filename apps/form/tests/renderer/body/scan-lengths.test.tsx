@@ -19,11 +19,11 @@ const estimate = (changes: Partial<ScanEstimate> = {}): ScanEstimate => ({
   capture: { motion: 'measured', maxTiltDeg: 0.5, shortEdgePx: 1200, lensType: 'rear_wide', zoomFactor: 1, visionRevision: 1 },
   ...changes,
 });
-const show = async (result: ScanEstimate) => {
+const show = async (result: ScanEstimate, unit: 'cm' | 'ft-in' = 'cm') => {
   const save = jest.fn(async (input: BodyScanSaveInput, _key: string) =>
     ({ ...input, id: 'scan-1', createdAt: '2026-12-25T10:00:00.000Z' }) as SavedBodyScan);
   const nothing = () => {};
-  await render(<ScanResult result={result} save={save} createKey={() => 'key-1'} current={() => true}
+  await render(<ScanResult result={result} unit={unit} save={save} createKey={() => 'key-1'} current={() => true}
     onSaved={nothing} onRetake={nothing} onDone={nothing} />);
   return save;
 };
@@ -36,6 +36,16 @@ test('lengths are shown in whole centimetres with their range, and never as rati
   expect(screen.queryByTestId('scan-range-torsoToLeg')).toBeNull();
   expect(screen.getByText(/Not a tape measurement\. We haven’t yet checked this against tape measurements\./)).toBeTruthy();
   expect(screen.queryByText(/\b(accurate|precise|measured|bone|medium|high)\b/i)).toBeNull();
+});
+
+test('someone who uses feet and inches sees inches, and centimetres are still what is saved', async () => {
+  const save = await show(estimate({ lengths }), 'ft-in');
+  // 182.7 cm (178.4 to 186.9) and 84.3 cm (81.9 to 86.7).
+  expect(screen.getByText('about 72 in (70–74)')).toBeTruthy();
+  expect(screen.getByText('about 33 in (32–35)')).toBeTruthy();
+  expect(screen.queryByText(/ cm /)).toBeNull();
+  await fireEvent.press(screen.getByTestId('scan-save'));
+  expect(save.mock.calls[0]![0].lengths).toEqual(lengths);
 });
 
 test('Save says that lengths and height are kept, and keeps them', async () => {
