@@ -1,4 +1,4 @@
-import type { ScanResult } from '../scan/bodyScan';
+import type { ScanCapture, ScanIntrinsics, ScanJoint, ScanObservation, ScanResult } from '../scan/bodyScan';
 
 // Source-level enablement: the native module captures in-memory leased stills and runs Vision on device, and its
 // source calls no file-write, Photos-library, upload or logging API. Operating-system cache, vendor and backup
@@ -24,6 +24,8 @@ export type CaptureContext = CaptureFence & {
   isCurrentSession(): boolean;
   isAnalysisConsentCurrent?(consent: PhotoAnalysisConsent): boolean;
   createRequestId?(): string;
+  /** The views this scan takes, `SCAN_VIEWS` unless given. The front is always one of them. */
+  views?: readonly CaptureView[];
 };
 export type CapturePurposeChoice = Readonly<{ choice: 'session_only'; consentVersion: null }
   | { choice: 'retain'; consentVersion: string }>;
@@ -38,16 +40,39 @@ export type CaptureChoiceComposition = Readonly<{ status: 'ready'; choice: Captu
 export type CaptureCloseReason = 'cancel' | 'background' | 'revoke' | 'account_change' | 'unmount' | 'error';
 export type CaptureView = 'front' | 'side';
 // Opaque handles only; the native owner must keep bytes, metadata and file paths off this bridge.
+// One handle names everything held for one view: every burst frame, from every stand. Adding a stand issues a new handle.
 export type CaptureFrame = Readonly<{ leaseId: string; frameId: string; view: CaptureView }>;
-/** A separate affirmative decision for the pair shown. Camera access and retention choices cannot supply it. */
+/** A separate affirmative decision for the photos shown. Camera access and retention choices cannot supply it. */
 export type PhotoAnalysisConsent = Readonly<{
   purpose: 'on_device_ratios_v1';
   decision: 'allow';
   leaseId: string;
   operationId: string;
   frontFrameId: string;
-  sideFrameId: string;
+  /** Null when the scan takes only a front view. */
+  sideFrameId: string | null;
 }>;
+/** The part of the upright camera frame that was analyzed, in camera pixels. The analyzed image is never larger than it. */
+export type FrameCrop = Readonly<{ x: number; y: number; width: number; height: number; sourceWidthPx: number; sourceHeightPx: number }>;
+/** One analyzed burst frame: the estimator's observation plus optional geometry it may use. */
+export type CapturedObservation = ScanObservation & Readonly<{
+  /** 1 for the first time the person took this position, 2 after stepping away and back. */
+  stand: number;
+  capture: ScanCapture & Readonly<{ intrinsics?: ScanIntrinsics; crop?: FrameCrop }>;
+  /** Distance to the body surface at each landmark, in metres along the camera's axis. Only from a phone's LiDAR sensor. */
+  jointDepthM?: Readonly<Partial<Record<ScanJoint, number>>>;
+}>;
+/** One live position check. Numbers only; it guides the person and is never kept or saved. */
+export type CaptureReading = Readonly<{
+  view: CaptureView;
+  /** Increases by at least one per reading within a lease. */
+  sequence: number;
+  /** This camera frame is also part of the burst being taken. */
+  held: boolean;
+  observation: CapturedObservation;
+}>;
+export type CaptureSignal = 'count' | 'taken' | 'done';
+export type AnalysisOptions = Readonly<{ heightCm?: number }>;
 // Calibrated projected-ratio ranges, or an abstention with one actionable retake instruction.
 export type PhotoAnalysisResult = ScanResult;
 export type CaptureScope = Readonly<CaptureFence & { shellSessionGeneration: string; choices: CaptureChoice }>;
@@ -66,6 +91,20 @@ export type CapturePreviewInvalidation = Readonly<{ leaseId: string; status: 'in
 export interface PhotoCapturePreviewRenderer {
   show(preview: CapturePreview, scope: CaptureScope): Promise<Readonly<{ previewId: string; status: 'attached' }>>;
   clear(): Promise<void>;
+}
+/** Shows the camera itself while this lease is current. Attached is source ownership, not proof of pixels. */
+export interface PhotoCaptureLiveRenderer {
+  show(lease: CaptureLease, scope: CaptureScope): Promise<Readonly<{ leaseId: string; status: 'attached' }>>;
+  clear(): Promise<void>;
+}
+/** Hands-free guidance. Optional: without it the manual shutter still takes both views. */
+export interface PhotoCaptureLivePort {
+  /** Starts position checks for one view and returns a function that stops them. Readings are untrusted. */
+  watch(lease: CaptureLease, view: CaptureView, scope: CaptureScope, onReading: (value: unknown) => void, onError: () => void): () => void;
+  /** Adds a stand to a view's held frames, or replaces its latest stand, under a new handle. */
+  extend(lease: CaptureLease, frame: CaptureFrame, scope: CaptureScope, replaceLatest: boolean): Promise<CaptureRetakeResult>;
+  say(lease: CaptureLease, text: string, scope: CaptureScope): void;
+  signal(lease: CaptureLease, kind: CaptureSignal, scope: CaptureScope): void;
 }
 export interface PhotoCaptureGuidancePort {
   permissionStatus(scope: CaptureScope): Promise<CapturePermission>;
@@ -89,7 +128,7 @@ export interface PhotoPoseProvider {
 }
 
 // An acquire rejection may have had an effect. Cancel must address this exact original lease idempotently.
-export interface PhotoCapturePort extends Partial<PhotoCaptureGuidancePort>, Partial<PhotoPoseProvider> {
+export interface PhotoCapturePort extends Partial<PhotoCaptureGuidancePort>, Partial<PhotoCaptureLivePort>, Partial<PhotoPoseProvider> {
   readonly synthetic?: true;
   availability(): Promise<CaptureReadiness>;
   acquire(lease: CaptureLease, scope?: CaptureScope): Promise<Readonly<{ leaseId: string; requestId?: string; operationId?: string }>>;

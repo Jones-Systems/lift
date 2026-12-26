@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 128 in all. 76 are in the shipped setup, 38 need a switch, 12 are in the web design gallery and 2 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 127 in all. 76 are in the shipped setup, 37 need a switch, 12 are in the web design gallery and 2 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -135,11 +135,10 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 128 in all. 76 are in 
 | Body Scan: consent | Body assessment overview > Body Scan | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: camera permission | Consent > Continue, when camera access is not yet granted | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: working and releasing photos | Shown between steps | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: take front and side photos | After consent and permission | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: check each photo | After taking a photo | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: compare the pair | After both photos | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: result | Compare these two photos | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
-| Body Scan: could not measure | Compare these two photos, when it cannot measure them | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: live camera and spoken steps | After consent and permission; Check your photo > Retake photo | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: check the photo | After the last photo | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: result | Check your photo > Use these photos | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: could not measure | Check your photo > Use these photos, when it cannot measure them | [body/ScanResult.tsx](../src/body/ScanResult.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 
 ## [Settings, account and form access](settings-account.md)
 
@@ -153,7 +152,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 128 in all. 76 are in 
 | Form access | Settings > Form access; With the membership switch on: Settings > Redeem a code | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
 | Delete account and deletion status | Settings > Delete account; Settings > Privacy & data > Delete account; Signed-out deletion status, once a request is opened | [account-lifecycle/AccountLifecycleScreen.tsx](../src/account-lifecycle/AccountLifecycleScreen.tsx) | Switch: the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch |
 | Signed-out deletion status | Sign-in screen > Check an account deletion request | [account-lifecycle/SignedOutRecovery.tsx](../src/account-lifecycle/SignedOutRecovery.tsx) | Switch: the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch |
-| Export your data | Settings > Privacy & data > Export your data | [account-lifecycle/AccountExportScreen.tsx](../src/account-lifecycle/AccountExportScreen.tsx) | Switch: a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on, and it cannot be on together with account deletion |
+| Export your data | Settings > Privacy & data > Export your data; Delete account > Continue > Export your data first; Delete account > Check deletion status > Export your data first (unconfirmed request) | [account-lifecycle/AccountExportScreen.tsx](../src/account-lifecycle/AccountExportScreen.tsx) | Switch: a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on |
 | Name sheet | Settings > Name | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Age sheet | Settings > Age | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Experience sheet | Settings > Experience | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |

@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { AccountLifecycleScreen } from '../../src/account-lifecycle/AccountLifecycleScreen';
 import { LifecycleError, type DeletionReceipt, type RecoveryReceipt } from '../../src/account-lifecycle/contracts';
 import type { LifecycleContext } from '../../src/account-lifecycle/controller';
+import type { AccountExport } from '../../src/account-lifecycle/wholeExport';
 import { createLifecycleRecovery, openSignedOutLifecycleRecovery } from '../../src/integration/lifecycleSession';
 
 afterEach(async () => { await cleanup(); });
@@ -55,6 +56,37 @@ function fixture() {
   return { context, onBack, effects };
 }
 
+test('Export your data first precedes deletion, asks separately and returns to the same unconfirmed request', async () => {
+  const f = fixture();
+  const run = jest.fn<AccountExport['run']>().mockResolvedValue('delivered');
+  const context = { ...f.context, accountExport: { isCurrent: () => true, run } };
+  const exportFirst = 'Export your data first';
+  await render(<AccountLifecycleScreen context={context} onBack={f.onBack} />);
+  expect(screen.queryByText(exportFirst)).toBeNull();
+  await press('Continue');
+  const buttons = screen.getAllByRole('button');
+  const link = screen.getByRole('button', { name: exportFirst });
+  expect(buttons.indexOf(link)).toBeLessThan(buttons.indexOf(screen.getByRole('button', { name: confirm })));
+  await enter('lifecycle-password', 'synthetic-password');
+  await enter('lifecycle-confirmation', 'DELETE');
+  await press(exportFirst);
+  expect(screen.queryByText(confirm)).toBeNull();
+  expect(screen.getByTestId('export-password-input').props.value).toBe('');
+  await enter('export-password', 'fresh-password');
+  await press('Export my data');
+  expect(await screen.findByText(/Check that the file/)).toBeTruthy();
+  expect(run.mock.calls.map(([password]) => password)).toEqual(['fresh-password']);
+  await fireEvent.press(screen.getByText('Delete account'));
+  expect(screen.getByText('Request ' + receipt.requestId)).toBeTruthy();
+  expect(screen.getByTestId('lifecycle-password-input').props.value).toBe('');
+  expect(screen.getByTestId('lifecycle-confirmation-input').props.value).toBe('');
+  expect(screen.getByRole('button', { name: confirm, disabled: true })).toBeTruthy();
+  expect(f.effects).toEqual(['save', 'initiate']);
+  await press('Check deletion status');
+  expect(screen.getByText('Account closed. Deleting your data.')).toBeTruthy();
+  expect(screen.queryByText(exportFirst)).toBeNull();
+});
+
 test('closure requires an explicit request, fresh password and exact confirmation, then reports only the confirmed scope', async () => {
   const f = fixture(), said: string[] = [];
   jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(text => { said.push(text); });
@@ -66,6 +98,7 @@ test('closure requires an explicit request, fresh password and exact confirmatio
   expect(f.effects).toEqual([]);
   await press('Continue');
   expect(f.effects).toEqual(['save', 'initiate']);
+  expect(screen.queryByTestId('lifecycle-export')).toBeNull();
   expect(screen.getByText(/Nothing is deleted yet. Save the request ID/)).toBeTruthy();
   expect(screen.getByText('Request ' + receipt.requestId)).toBeTruthy();
   expect(screen.getByTestId('lifecycle-password-input').props.secureTextEntry).toBe(true);

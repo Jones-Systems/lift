@@ -100,7 +100,7 @@ test('an export asks with its own password check, reaches the device once, and n
     if (leave) await assert.rejects(run, { code: 'session_changed' }); else assert.equal(await run, 'delivered');
     assert.deepEqual(files, leave ? [] : [exported]); assert.equal(s.host.accountExport.isCurrent(), !leave);
     assert.equal(s.calls.length, 2); assert.deepEqual(JSON.parse(s.calls[0].init.body), { purpose: 'account_export', password: 'synthetic-password' });
-    // The deletion page still can't export.
+    // Only the dedicated exporter can download a file, never the deletion API.
     await assert.rejects(s.host.context.api.export('g'.repeat(43)), { code: 'lifecycle_action_unavailable' });
   }
 });
@@ -322,12 +322,12 @@ test('sign-in or dismissal during lookup and auth changes during status cannot p
   c.dispose(); selected.dispose();
 });
 
-async function closureFixture(t, { saved = null, readOnly = false, responses = {}, status = () => json(disabled) } = {}) {
+async function closureFixture(t, { saved = null, readOnly = false, responses = {}, status = () => json(disabled), deliverExport } = {}) {
   const order = [], checks = [];
   const replies = { '/v1/me/settings': () => json(configured), [initiatePath]: () => json(waiting),
     [grantPath]: () => json(grant), [confirmPath]: () => json(disabled), ...responses };
   const s = await fixture(t, {
-    accountClosure: true,
+    accountClosure: true, deliverExport,
     receiptCustody: async () => ({
       receipts: {
         async load() { order.push('load'); return saved; },
@@ -342,6 +342,25 @@ async function closureFixture(t, { saved = null, readOnly = false, responses = {
   await controller.initialize();
   return { ...s, controller, order, checks, saved: () => saved };
 }
+
+test('the confirmation screen offers the session exporter only for a current request and a server that offers export', async t => {
+  let offered = true;
+  const s = await closureFixture(t, { deliverExport: async () => 'delivered', status: () => json(waiting),
+    responses: { '/v1/me/settings': () => json({ ...configured, stagedAccountLifecycle: { ...configured.stagedAccountLifecycle, export: offered } }) } });
+  assert.ok(s.host.accountExport);
+  assert.equal(s.controller.exportBeforeDeletion(), null);
+  await s.controller.requestDeletion();
+  assert.equal(s.controller.exportBeforeDeletion(), s.host.accountExport);
+  offered = false;
+  await s.controller.checkStatus();
+  assert.equal(s.controller.snapshot().canConfirmDeletion, true);
+  assert.equal(s.controller.exportBeforeDeletion(), null);
+  offered = true;
+  await s.controller.checkStatus();
+  assert.equal(s.controller.exportBeforeDeletion(), s.host.accountExport);
+  s.host.dispose();
+  assert.equal(s.controller.exportBeforeDeletion(), null);
+});
 
 test('opt-in closure persists and verifies one receipt, reauthenticates, and hands off status after local teardown', async t => {
   const s = await closureFixture(t);

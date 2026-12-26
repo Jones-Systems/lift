@@ -22,8 +22,9 @@ NOW = datetime.datetime(2026, 12, 25)
 CERTIFICATE = b'made-up certificate'
 IDENTITY = hashlib.sha1(CERTIFICATE).hexdigest().upper()
 BUNDLE = 'com.example.form'
-ALLOWED = {'application-identifier': 'TEAM123456.' + BUNDLE, 'get-task-allow': True,
-           'com.apple.developer.team-identifier': 'TEAM123456', 'keychain-access-groups': ['TEAM123456.*'],
+MOCK_TEAM = 'T' * 10
+ALLOWED = {'application-identifier': f'{MOCK_TEAM}.{BUNDLE}', 'get-task-allow': True,
+           'com.apple.developer.team-identifier': MOCK_TEAM, 'keychain-access-groups': [f'{MOCK_TEAM}.*'],
            'com.apple.developer.applesignin': ['Default']}
 
 
@@ -50,7 +51,7 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(self.find(profile(), later), ('1.mobileprovision', later, IDENTITY))
 
     def test_unusable_profiles_stop_with_the_approval_message(self):
-        other = {**ALLOWED, 'application-identifier': 'TEAM123456.com.example.form.other'}
+        other = {**ALLOWED, 'application-identifier': f'{MOCK_TEAM}.com.example.form.other'}
         store = {key: value for key, value in ALLOWED.items() if key != 'get-task-allow'}
         for name, value in {'expired': profile(ExpirationDate=NOW), 'other app': profile(Entitlements=other),
                             'store': profile(Entitlements=store), 'no devices': profile(ProvisionedDevices=[])}.items():
@@ -64,9 +65,9 @@ class EntitlementsTest(unittest.TestCase):
     def test_identifiers_come_from_the_profile(self):
         wanted = {'com.apple.developer.applesignin': ['Default'], 'keychain-access-groups': ['$(AppIdentifierPrefix)x']}
         self.assertEqual(form.signing_entitlements(wanted, ALLOWED), {
-            'com.apple.developer.applesignin': ['Default'], 'application-identifier': 'TEAM123456.' + BUNDLE,
-            'com.apple.developer.team-identifier': 'TEAM123456', 'get-task-allow': True,
-            'keychain-access-groups': ['TEAM123456.' + BUNDLE]})
+            'com.apple.developer.applesignin': ['Default'], 'application-identifier': f'{MOCK_TEAM}.{BUNDLE}',
+            'com.apple.developer.team-identifier': MOCK_TEAM, 'get-task-allow': True,
+            'keychain-access-groups': [f'{MOCK_TEAM}.{BUNDLE}']})
 
     def test_a_right_the_profile_lacks_is_refused(self):
         with self.assertRaisesRegex(SystemExit, 'healthkit'):
