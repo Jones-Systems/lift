@@ -93,3 +93,10 @@ export function project(matrix: Float32Array, p: Point): Point {
     matrix[1]*x + matrix[5]*y + matrix[9]*z + matrix[13],
     matrix[2]*x + matrix[6]*y + matrix[10]*z + matrix[14]];
 }
+
+/** Where the floor under the athlete appears, as shares of the canvas height: its middle, and one metre. */
+export function floor(clip: Clip, aspect: number) {
+  const view = camera(clip,aspect);
+  const [,y] = project(view,[clip.target[0],0,clip.target[2]]);
+  return { y: (1 - y) / 2, metre: view[5] / 2 };
+}

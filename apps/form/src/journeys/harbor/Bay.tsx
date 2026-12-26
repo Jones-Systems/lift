@@ -5,24 +5,27 @@ import Svg, { Circle, ClipPath, Defs, Image as Picture, LinearGradient, Path, Ra
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { play } from '../shared/alive';
 import { ease } from '../shared/alive.tokens';
-import { boat, clouds, glints, gulls, hills, lamp, opacity, pace, painting, scenes, sun, tint } from './bay.tokens';
+import { boat, clouds, glints, gulls, hills, lamp, mist, opacity, pace, painting, scenes, sun, tint } from './bay.tokens';
 
 const dawn = require('../../../assets/journeys/dawn.jpg');
 const day = require('../../../assets/journeys/day.jpg');
 const fill = StyleSheet.absoluteFill;
 /** Anything below the horizon is behind the hills and the water. */
 const sky = { position: 'absolute', left: 0, right: 0, top: 0, overflow: 'hidden' } as const;
+const nest = [0, 0] as const;
 export const bayRatio = painting.width / painting.height;
 
 /** The painted sailboat, drawn so it can move. It rocks about its hull. */
-export function Sailboat({ width, wake, still }: { width: number; wake?: boolean; still?: boolean }) {
+export function Sailboat({ width, wake, still, sail = tint.sail, jib = tint.jib }: {
+  width: number; wake?: boolean; still?: boolean; sail?: string; jib?: string;
+}) {
   const quiet = useReduceMotion();
   const height = width * boat.height / boat.width;
   return <Animated.View style={[{ width, height, transformOrigin: '50% 66%' },
     !still && play(scenes.rock, pace.rock, { quiet, loop: 'sway', ease: ease.swell })]}>
     <Svg width={width} height={height} viewBox={boat.box}>
-      <Path d={boat.mainsail} fill={tint.sail} />
-      <Path d={boat.jib} fill={tint.jib} />
+      <Path d={boat.mainsail} fill={sail} />
+      <Path d={boat.jib} fill={jib} />
       <Path d={boat.mast} fill={tint.mast} />
       <Path d={boat.hull} fill={tint.hull} />
       {wake && <Path d={boat.wake} fill={tint.glint} />}
@@ -39,8 +42,7 @@ function Sun({ id, size, stops }: { id: string; size: number; stops: readonly (r
   </Svg>;
 }
 
-type Props = {
-  width: number;
+export type Light = {
   /** 0 is first light; 1 is full day. A change is a slow climb, never a jump. */
   light?: number;
   /** Where the light was on the screen before this one. */
@@ -51,9 +53,12 @@ type Props = {
   alive?: boolean;
   /** Leave the painted boat out where another one is sailing. */
   moored?: boolean;
+  /** Moves the gulls clear of words in the sky, in painting units. */
+  flock?: readonly [number, number];
 };
+type Props = Light & { width: number };
 
-export const Bay = memo(function Bay({ width, light = 0, from, sunrise, alive, moored = true }: Props) {
+export const Bay = memo(function Bay({ width, light = 0, from, sunrise, alive, moored = true, flock = nest }: Props) {
   const quiet = useReduceMotion();
   const id = 'bay' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const k = width / painting.width;
@@ -85,8 +90,13 @@ export const Bay = memo(function Bay({ width, light = 0, from, sunrise, alive, m
       </Animated.View>
     </View>
     <Svg width={width} height={height} viewBox={box} style={fill}>
-      <Defs><ClipPath id={id + 'h'}><Path d={hills} /></ClipPath></Defs>
-      <Path d={clouds} fill={tint.cloud} opacity={opacity.cloud} />
+      <Defs>
+        <ClipPath id={id + 'h'}><Path d={hills} /></ClipPath>
+        <LinearGradient id={id + 'c'} gradientUnits="userSpaceOnUse" x1={mist.from} x2={mist.to} y1={0} y2={0}>
+          <Stop offset="0" stopColor={tint.cloud} stopOpacity={0} /><Stop offset="1" stopColor={tint.cloud} stopOpacity={opacity.cloud} />
+        </LinearGradient>
+      </Defs>
+      <Path d={clouds} fill={`url(#${id}c)`} />
       <Picture href={dawn} x={0} y={0} width={painting.width} height={painting.height} clipPath={`url(#${id}h)`} />
     </Svg>
     {glints.map((path, i) => <Animated.View key={i} style={[fill, { opacity: opacity.glint / 2 },
@@ -105,7 +115,7 @@ export const Bay = memo(function Bay({ width, light = 0, from, sunrise, alive, m
       </Svg>
     </Animated.View>}
     <Animated.View style={[fill, lit && play(scenes.glide, pace.glide, { loop: 'sway', ease: ease.swell })]}>
-      {gulls.map((gull, i) => <Animated.View key={i} style={[{ position: 'absolute', left: gull.x * k, top: gull.y * k },
+      {gulls.map((gull, i) => <Animated.View key={i} style={[{ position: 'absolute', left: (gull.x + flock[0]) * k, top: (gull.y + flock[1]) * k },
         lit && play(scenes.flap, pace.flap, { loop: 'sway', ease: ease.swell, delay: -i * 260 })]}>
         <Svg width={gull.width * k} height={gull.height * k} viewBox={`0 0 ${gull.width} ${gull.height}`}><Path d={gull.path} fill={tint.gull} /></Svg>
       </Animated.View>)}

@@ -1,5 +1,5 @@
 /** The bay is one painting in layers. Every measure is in the painting's own units, so it scales as one. */
-export const painting = { width: 1320, height: 1332 };
+export const painting = { width: 1320, height: 1332, /** Where the far shore meets the water. */ shore: 940 };
 export const sun = {
   x: 962, radius: 147,
   /** Centre height at first light and in full daylight. */
@@ -14,6 +14,8 @@ export const sun = {
 export const hills = 'M640 797L667 810Q700 822 720 827L760 847Q800 865 840 854T890 836Q918 829 950 831.5T1035 843T1100 829L1145 814L1200 797V950H640Z';
 export const clouds = 'M700 680Q740 706 816 708L904 714L816 721L700 724ZM1034 662L1200 648V655Z'
   + 'M885 767L1000 763Q1046 757 1065 750Q1088 733 1112 727L1170 725Q1180 712 1200 707V761L970 769ZM930 815L1040 805L1200 796V812L990 814.5Z';
+/** The clouds are already in the painting beside the sun, so the drawn ones fade in where the sun begins. */
+export const mist = { from: 700, to: 830 };
 export const boat = {
   box: '0 0 96 128', width: 96, height: 128, top: 984,
   /** Hull position at first light, and where it has sailed to by day. */

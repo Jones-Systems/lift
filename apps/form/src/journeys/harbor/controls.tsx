@@ -71,6 +71,11 @@ export function Scroll({ children, safe = false, testID }: { children: ReactNode
     showsVerticalScrollIndicator={false}>{children}</ScrollView>;
 }
 
+/** Room for the status bar inside a scene that runs up to the top edge. */
+export function Top() {
+  return <View style={{ height: useHarbor().top }} />;
+}
+
 export function Footer({ children }: { children: ReactNode }) {
   const { bottom } = useHarbor();
   return <View style={[s.footer, { paddingBottom: bottom + size.bottomInset }]}>
