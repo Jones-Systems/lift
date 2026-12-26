@@ -21,6 +21,12 @@ function approvedPreview(value: unknown, accountId: string): PlusPreview | null 
     ? { accountId, skipped: reply.skipped, ...(reply.requiresPlus === true ? { requiresPlus: true as const } : {}) } : null;
 }
 
+/** Tells the server this app can take turns between several starter workouts. */
+const starterRequest = (confirmed: FirstPlanConfirmation) => Object.freeze({ ...confirmed, workouts: 'rotation-v1' });
+
+// One per command. Once a reply may have been lost, only this format can be retried with its key.
+export type FirstPlanAttempt = { format?: 'rotation-v1' | 'single' };
+
 /** Commands take caller-owned keys: keep the same key and payload after an unknown result. */
 export class FormResources {
   constructor(public readonly api: FormApi = formApi, private readonly sessionCurrent?: () => boolean) {}
@@ -80,10 +86,25 @@ export class FormResources {
     this.request<Onboarding>('/v1/me/onboarding/complete', 'POST', { expectedRevision: current.revision }, key);
   exercises = () => this.request<List<Exercise>>('/v1/exercises');
   plans = () => this.request<List<Plan>>('/v1/plans');
-  createFirstPlan = async (confirmation: FirstPlanConfirmation, key: string): Promise<FirstPlanReceipt> => {
+  /** A server from before weekly starters refuses the extra field without saving anything, so the same key asks it for one plan. */
+  private async requestStarter(captured: FirstPlanConfirmation, key: string, isCurrent: () => boolean, attempt: FirstPlanAttempt): Promise<unknown> {
+    const single = () => this.request<unknown>('/v1/plans/first', 'POST', captured, key);
+    if (attempt.format === 'single') return single();
+    const first = !attempt.format;
+    attempt.format = 'rotation-v1';
+    try { return await this.request<unknown>('/v1/plans/first', 'POST', starterRequest(captured), key); }
+    catch (error) {
+      if (!first || !(error instanceof ApiError) || error.status !== 422 || error.code !== 'invalid_request' ||
+        error.effectUnknown || error.originalEffectUnknown || error.final ||
+        !isCurrent() || !(this.sessionCurrent?.() ?? true)) throw error;
+      attempt.format = 'single';
+      return single();
+    }
+  }
+  createFirstPlan = async (confirmation: FirstPlanConfirmation, key: string, attempt: FirstPlanAttempt = {}): Promise<FirstPlanReceipt> => {
     const auth = this.api.captureAuthContext();
     const captured = captureFirstPlanConfirmation(confirmation);
-    const result = await this.request<unknown>('/v1/plans/first', 'POST', captured, key);
+    const result = await this.requestStarter(captured, key, auth.isCurrent, attempt);
     if (!auth.isCurrent() || !(this.sessionCurrent?.() ?? true)) throw new ApiError(409, 'session_changed',
       'The account session changed. Check the original account before repeating a change.', false, true);
     return decodeFirstPlanReceipt(result, captured);

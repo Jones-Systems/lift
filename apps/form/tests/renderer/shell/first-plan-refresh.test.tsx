@@ -209,6 +209,28 @@ test('leaving a plan edit whose reply was lost shows the plan the server saved',
 const second = { ...starter, id: 'second', name: 'Second plan' };
 const later = { ...starter, schema: 'form.source-prescription-plan/v2' };
 
+test('an omitted B never brings an older week’s B into Today or Start after A', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = await openSetup({ finished: true });
+  const day = (letter: string, place: number) => ({ ...starter, id: letter, name: `Full body ${letter}`,
+    items: [{ ...starter.items[0]!, id: `starter-w${place}of3-row` }] });
+  const a = day('A', 1), b = day('B', 2), old = '2025-12-01T12:00:00.000Z';
+  server.plans = [a, { ...b, schema: later.schema }, day('C', 3),
+    { ...b, id: 'old-B', name: 'Old B', createdAt: old, updatedAt: old }];
+  const target = a.items[0]!;
+  const done = workout('done', a.name, { planId: a.id, planRevision: a.revision, planSnapshot: a, status: 'completed', completedAt: at,
+    occurrences: [{ id: 'occ', itemId: target.id, position: 0, exerciseId: target.exerciseId, target }] });
+  server.next['GET /v1/history'] = [async () => json({ items: [done], nextBefore: null })];
+  await server.open();
+  expect(today()).toHaveTextContent('Update the app to see one more plan.', { exact: false });
+  expect(today()).toHaveTextContent('Full body C', { exact: false });
+  await press('a-today-primary');
+  expect(screen.queryByTestId('a-start-plan-B')).toBeNull();
+  server.next['POST /v1/workout-sessions'] = [async () => json({ code: 'stale_revision' }, 409)];
+  await press('a-start');
+  expect(server.writes).toEqual(['C']);
+});
+
 test.each(['chosen', 'default'])('a stale start never substitutes another plan for the %s plan after refresh', async choice => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   const server = await openSetup({ finished: true });

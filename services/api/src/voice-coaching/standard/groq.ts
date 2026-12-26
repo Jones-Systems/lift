@@ -1,3 +1,4 @@
+import { warningInstruction } from '../spoken-warning.js';
 import type { CoachingRequestScope, ProviderOutcome } from '../contracts.js';
 import { projectStandardMetadata, type StandardOperation, type StandardOutcome } from './metadata.js';
 
@@ -213,7 +214,7 @@ export function createGroqStandardProvider(configuration: GroqStandardConfigurat
       const body = JSON.stringify({
         model: config.completionModel, stream: false, max_completion_tokens: limits.maxCompletionTokens,
         messages: [
-          { role: 'system', content: `Give one brief coaching response in at most ${limits.maxReplyCharacters} Unicode characters. Use plain spoken text. Do not claim to change the workout or account.` },
+          { role: 'system', content: `Give one brief coaching response in at most ${limits.maxReplyCharacters} Unicode characters. Use plain spoken text. Do not claim to change the workout or account. ${warningInstruction}` },
           { role: 'user', content: input.text },
         ],
       });

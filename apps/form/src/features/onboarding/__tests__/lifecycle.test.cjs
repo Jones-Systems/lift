@@ -458,7 +458,7 @@ test('async first plan posts confirmed revisions once and adopts the persisted p
   f.start(); await settle(); f.h.render();
   assert.equal(f.reads(), 1);
   assert.deepEqual(f.calls.map(c => c.path), ['/v1/me/onboarding/complete', '/v1/me', '/v1/plans/first']);
-  assert.deepEqual(f.posts()[0].body, { profileRevision: 4, preferencesRevision: 5 });
+  assert.deepEqual(f.posts()[0].body, { profileRevision: 4, preferencesRevision: 5, workouts: 'rotation-v1' });
   assert.ok(Object.isFrozen(f.posts()[0].body)); assert.ok(f.posts()[0].key);
   assert.ok(f.h.id('screen-onboarding-ready')); f.h.id('a-go-today').props.onPress();
   assert.deepEqual(f.done, [f.plan]); assert.deepEqual(f.delivered, [f.fresh]);
@@ -539,7 +539,7 @@ test('details changed during a lost reply are shown for checking, then one new p
     assert.ok(f.h.id('screen-onboarding-plan')); assert.equal(f.h.id('a-onboarding-notice').props.text, 'Stale'); assert.equal(f.h.id('a-onboarding-notice').props.action, null);
     assert.equal(f.h.id('a-latest-goals').props.detail, 'Stay independent as I age'); assert.deepEqual(f.delivered, []);
     f.h.id('a-build').props.onPress(); await settle(); f.h.render();
-    assert.equal(f.posts().length, sent + 1); assert.deepEqual(f.posts()[sent].body, { profileRevision: 5, preferencesRevision: 5 });
+    assert.equal(f.posts().length, sent + 1); assert.deepEqual(f.posts()[sent].body, { profileRevision: 5, preferencesRevision: 5, workouts: 'rotation-v1' });
     assert.notEqual(f.posts()[sent].key, f.posts()[0].key); assert.ok(f.h.id('screen-onboarding-ready')); assert.equal(f.delivered[0].profile.name, 'Renamed');
   }
 });

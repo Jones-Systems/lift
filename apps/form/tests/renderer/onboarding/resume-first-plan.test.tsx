@@ -62,19 +62,21 @@ function server({ finished = true, older = false } = {}) {
     change('profile', {}); change('preferences', {});
   };
   if (finished) { finish(); change('profile', { name: 'Samira', goals: ['build-muscle'] }); }
-  const current = () => JSON.stringify({ profileRevision: account.profile.revision, preferencesRevision: account.preferences.revision });
+  const revisions = () => ({ profileRevision: account.profile.revision, preferencesRevision: account.preferences.revision });
+  const current = () => JSON.stringify(revisions());
+  const weekly = () => JSON.stringify({ ...revisions(), workouts: 'rotation-v1' });
   const me = () => ({ ...account, ...(!older && account.onboarding.status === 'completed' && !plans.length &&
-    ![...receipts.values()].some(receipt => receipt.details === current()) ? { firstPlanPending: true } : {}) });
+    ![...receipts.values()].some(receipt => receipt.details === current() || receipt.details === weekly()) ? { firstPlanPending: true } : {}) });
   const state = { plans, asked, replies, change, current, fits: true };
   /** A first-plan request as it reaches the server, from whichever phone. */
   const make = (key: string, details: string): Response => {
     const saved = receipts.get(key);
     if (saved) return saved.details === details ? json(saved.body, saved.status) : json(error('idempotency_mismatch'), 409);
-    const refusal = details !== current() ? [409, 'first_plan_confirmation_stale'] as const : state.fits ? null : [422, 'first_plan_infeasible'] as const;
+    const refusal = details !== current() && details !== weekly() ? [409, 'first_plan_confirmation_stale'] as const : state.fits ? null : [422, 'first_plan_infeasible'] as const;
     if (refusal && older) return json(error(refusal[1]), refusal[0]);
     if (!refusal) plans.push({ ...starter, id: `starter-${plans.length + 1}` });
     const receipt = refusal ? { details, status: refusal[0], body: error(refusal[1], true) } : { details, status: 201,
-      body: { plan: plans.at(-1), provenance: { schema: 'form.first-plan-provenance/v1', contextKey: 'context', ...JSON.parse(details),
+      body: { plan: plans.at(-1), provenance: { schema: 'form.first-plan-provenance/v1', contextKey: 'context', ...revisions(),
         selectedCandidateId: 'starter-bodyweight-1x1', sources: [{ id: 'form-generic-starter', revision: '1' }],
         candidates: [{ id: 'starter-bodyweight-1x1', status: 'eligible', gapCodes: [] }] } } };
     receipts.set(key, receipt);

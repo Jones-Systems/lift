@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { canonical, hash } from './canonical.js';
-import { catalogSeed } from './catalog.js';
+import { exerciseSeed } from './catalog.js';
 import { DomainError, errorBody } from './errors.js';
 import { assertBackupFolder, assertDatabasePath } from './runtime-path.js';
 import { SettingError, StartupError } from './startup-settings.js';
@@ -138,9 +138,9 @@ export function integrity(db: Sqlite): void {
 
 const MAX_SERIALIZED_BACKUP_BYTES = 64 * 1024 * 1024;
 const migrationHashCache = new WeakMap<Migration, { sql: string; digest: string }>();
-const catalogSeedRows = Object.freeze(catalogSeed.map(entry => Object.freeze([entry.id, JSON.stringify(entry)] as const)));
-const catalogSeedCheckSql = `SELECT count(*) AS n FROM exercises WHERE id IN (${catalogSeed.map(() => '?').join(',')})`;
-const catalogSeedIds = Object.freeze(catalogSeed.map(entry => entry.id));
+const catalogSeedRows = Object.freeze(exerciseSeed.map(entry => Object.freeze([entry.id, JSON.stringify(entry)] as const)));
+const catalogSeedCheckSql = `SELECT count(*) AS n FROM exercises WHERE id IN (${exerciseSeed.map(() => '?').join(',')})`;
+const catalogSeedIds = Object.freeze(exerciseSeed.map(entry => entry.id));
 
 function migrationHash(migration: Migration, sql: string = migration.sql): string {
   const cached = migrationHashCache.get(migration);

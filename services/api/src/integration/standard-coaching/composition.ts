@@ -92,8 +92,9 @@ export function createStandardCoachingComposition(configuration?: StandardCoachi
           receivedScope.assertCurrent();
           const { delivery: pending, ...result } = await controller.run(receivedScope, audio);
           delivery = pending;
-          // Earlier apps accept an answer only as `settled` and would throw away one they paid for.
-          return result.accounting === 'delivered' && !options?.readsDelivered ? { ...result, accounting: 'settled' as const } : result;
+          // Earlier apps accept an answer only as `settled` and would throw away one they paid for, or a free safety reply.
+          const answered = result.accounting === 'delivered' || result.outcome.kind === 'succeeded';
+          return answered && !options?.readsDelivered ? { ...result, accounting: 'settled' as const } : result;
         },
       } });
       try {

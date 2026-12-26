@@ -19,6 +19,7 @@ const replyFields = load('replyFields'), trainingCodec = load('trainingCodec', {
 const decoder = load('firstPlan', { './transport': transport, './replyFields': replyFields, './trainingCodec': trainingCodec });
 const { FormResources } = load('resources', { './client': { ApiError, formApi: null }, './firstPlan': decoder, './trainingCodec': trainingCodec });
 const confirmation = () => ({ profileRevision: 4, preferencesRevision: 7 });
+const requested = () => ({ ...confirmation(), workouts: 'rotation-v1' });
 function receipt() {
   return { plan: { id: 'plan_saved', name: 'Saved plan', minutes: 30, revision: 0, archived: false,
     createdAt: '2026-10-11T12:00:00.000Z', updatedAt: '2026-10-11T12:00:00.000Z',
@@ -40,12 +41,27 @@ const unknown = error => error instanceof ApiError && error.code === 'first_plan
 test('first-plan uses exact confirmation and caller key and returns the complete saved receipt without fallback', async () => {
   const f = fixture(), expected = receipt();
   const pending = f.resources.createFirstPlan(confirmation(), 'original-first-plan-key');
-  assert.deepEqual(f.calls, [{ path: '/v1/plans/first', method: 'POST', body: confirmation(), key: 'original-first-plan-key' }]);
+  assert.deepEqual(f.calls, [{ path: '/v1/plans/first', method: 'POST', body: requested(), key: 'original-first-plan-key' }]);
   assert.equal(Object.isFrozen(f.calls[0].body), true);
   f.next.resolve(expected); const result = await pending;
   assert.deepEqual(result, expected); assert.notEqual(result, expected); assert.notEqual(result.plan.items, expected.plan.items);
   assert.deepEqual(await f.resources.createFirstPlan(confirmation(), 'original-first-plan-key'), expected);
   assert.equal(f.calls.length, 2); assert.ok(f.calls.every(call => call.path === '/v1/plans/first' && call.key === 'original-first-plan-key'));
+});
+test('a server without weekly starters is asked once more for one plan, with the same key', async () => {
+  const refused = () => new ApiError(422, 'invalid_request', 'Invalid request');
+  const run = async answers => { const calls = [];
+    const api = { captureAuthContext: () => ({ isCurrent: () => true }), async request(path, method, body, key) {
+      calls.push({ body, key }); const answer = answers[calls.length - 1]; if (answer instanceof Error) throw answer; return answer; } };
+    const result = await new FormResources(api).createFirstPlan(confirmation(), 'same-key').catch(error => error); return { calls, result }; };
+  const old = await run([refused(), receipt()]);
+  assert.deepEqual(old.result, receipt());
+  assert.deepEqual(old.calls, [{ body: requested(), key: 'same-key' }, { body: confirmation(), key: 'same-key' }]);
+  assert.equal((await run([refused(), refused()])).calls.length, 2);
+  // Any other answer, or one that may have saved something, is never sent again in a different form.
+  for (const error of [new ApiError(422, 'first_plan_blocked', 'No'), new ApiError(422, 'invalid_request', 'Lost', true), new ApiError(422, 'invalid_request', 'Lost', false, true),
+    new ApiError(503, 'invalid_request', 'Down')])
+    assert.equal((await run([error])).calls.length, 1);
 });
 test('invalid confirmation rejects before transport rather than creating a different plan', async () => {
   for (const input of [null, {}, { ...confirmation(), profileRevision: -1 }, { ...confirmation(), preferencesRevision: 1.5 },
@@ -85,7 +101,7 @@ test('response revisions must match frozen dispatched confirmation despite calle
     if (mismatch) value.provenance[mismatch] = original[mismatch];
     f.next.resolve(value);
     if (mismatch === null) assert.deepEqual(await pending, receipt()); else await assert.rejects(pending, unknown);
-    assert.deepEqual(f.calls[0].body, confirmation());
+    assert.deepEqual(f.calls[0].body, requested());
   }
 });
 test('original mounted scope and auth context fence both late success and old-account errors', async () => {
@@ -142,6 +158,14 @@ test('setup reads a saved plan in either of the server\'s formats, keeping every
     // The same key gives back the same saved plan.
     assert.deepEqual(await f.resources.createFirstPlan(confirmation(), 'original-key'), make());
   }
+});
+
+test('stored first-plan command captures original confirmation and same endpoint without a create fallback', async () => {
+  const f = fixture(), input = confirmation(), pending = f.resources.createFirstPlan(input, 'source-original');
+  input.profileRevision = 90; input.preferencesRevision = 91; f.next.resolve(sourceReceipt());
+  assert.deepEqual(await pending, sourceReceipt());
+  assert.equal(f.calls.length, 1); assert.equal(f.calls[0].path, '/v1/plans/first');
+  assert.equal(f.calls[0].method, 'POST'); assert.equal(f.calls[0].key, 'source-original'); assert.deepEqual(f.calls[0].body, requested());
 });
 
 test('names a newer server adds are left out at every level instead of refusing the saved plan', async () => {
