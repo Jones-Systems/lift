@@ -1,4 +1,4 @@
-// A choice that is on or off. The knob travels like a small sun: it slides across, lights up and settles.
+// A choice that is on or off. The knob slides across and carries a check when it is on, so color is never the only sign.
 import { useEffect, useId, useRef } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -14,7 +14,7 @@ import { door } from './directory.tokens';
 import { Glyph, type GlyphName } from './DirectoryGlyph';
 import { lift } from './motion';
 
-function Track({ theme, on }: { theme: Theme; on: boolean }) {
+export function Track({ theme, on }: { theme: Theme; on: boolean }) {
   const reduced = useReduceMotion();
   const at = useSharedValue(on ? 1 : 0);
   const first = useRef(true);
@@ -24,14 +24,10 @@ function Track({ theme, on }: { theme: Theme; on: boolean }) {
     return () => cancelAnimation(at);
   }, [on, reduced, at]);
   const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(at.value, [0, 1], [door.trackOff, theme.action]) }));
-  const knob = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(at.value, [0, 1], [door.knob, door.knobLit]),
-    // A shallow arc over the track, the way a sun crosses.
-    transform: [{ translateX: at.value * door.toggle.travel }, { translateY: -6 * Math.sin(Math.PI * Math.max(0, Math.min(1, at.value))) }],
-  }));
+  const knob = useAnimatedStyle(() => ({ transform: [{ translateX: at.value * door.toggle.travel }] }));
   return (
     <Animated.View style={[styles.track, track]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Animated.View style={[styles.knob, knob]}>{on && <Icon name="check" size={17} color={theme.ink} />}</Animated.View>
+      <Animated.View style={[styles.knob, knob]}>{on && <Icon name="check" size={17} color={theme.action} />}</Animated.View>
     </Animated.View>
   );
 }
@@ -58,5 +54,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, minHeight: v3.size.pt56, paddingVertical: v3.space.s6 },
   icon: { width: v3.size.pt24, alignItems: 'center' },
   track: { width: door.toggle.width, height: door.toggle.height, borderRadius: door.toggle.height, padding: door.toggle.inset },
-  knob: { width: door.toggle.knob, height: door.toggle.knob, borderRadius: door.toggle.knob, alignItems: 'center', justifyContent: 'center' },
+  knob: { backgroundColor: door.knob, width: door.toggle.knob, height: door.toggle.knob, borderRadius: door.toggle.knob, alignItems: 'center', justifyContent: 'center' },
 });

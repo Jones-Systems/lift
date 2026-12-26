@@ -15,8 +15,10 @@ import { people } from './horizon.tokens';
 import type { Identity } from './model';
 import { lift, Rise } from './motion';
 
-function Friend({ theme, who, you, size, open, press }: {
+function Friend({ theme, who, you, size, open, press, tight }: {
   theme: Theme; who: Identity; you: boolean; size: number; open: boolean; press(): void;
+  /** Large words on a small phone: a name stays in one piece. */
+  tight: boolean;
 }) {
   const reduced = useReduceMotion();
   const up = useSharedValue(open ? 1 : 0);
@@ -24,13 +26,13 @@ function Friend({ theme, who, you, size, open, press }: {
     up.value = reduced ? Number(open) : withSpring(Number(open), lift);
     return () => cancelAnimation(up);
   }, [open, reduced, up]);
-  const raised = useAnimatedStyle(() => ({ transform: [{ translateY: up.value * -8 }, { scale: 1 + up.value * 0.06 }] }));
+  const raised = useAnimatedStyle(() => ({ transform: [{ translateY: up.value * -4 }] }));
   const rim = open ? crew.color.sunDeep : you ? crew.color.own : theme.card;
   return (
-    <PressFeedback accessibilityLabel={you ? `${who}, you` : who} accessibilityHint="Shows how they are today"
+    <PressFeedback accessibilityLabel={you ? `${who}, you` : who} accessibilityHint="Shows a little about them"
       accessibilityState={{ expanded: open }} onPress={press} style={styles.friend}>
       <Animated.View style={[styles.rim, { borderColor: rim }, raised]}><Face who={who} size={size} /></Animated.View>
-      <Words theme={theme} role="strong" style={styles.name}>{who}{you ? ' (you)' : ''}</Words>
+      <Words theme={theme} role="strong" style={[styles.name, tight && styles.tight]}>{who}{you ? ' (you)' : ''}</Words>
     </PressFeedback>
   );
 }
@@ -38,7 +40,7 @@ function Friend({ theme, who, you, size, open, press }: {
 /** Everyone who chose to be seen, gathered loosely the way people stand. The order says nothing about anyone. */
 export function PeopleCluster({ theme, shown, alias, open, select, invite, panel }: {
   theme: Theme; shown: Identity[]; alias: Identity; open?: Identity; select(who?: Identity): void;
-  /** Offers the empty spot. Left out when there is nobody left to add. */
+  /** Offers to add someone. Left out when there is nobody left to add. */
   invite?(): void;
   /** Opens right under the row it belongs to. */
   panel?: ReactNode;
@@ -60,16 +62,16 @@ export function PeopleCluster({ theme, shown, alias, open, select, invite, panel
       </View>
       {shown.map((who, i) => (
         <Fragment key={who}>
-          <Rise index={i} distance={44} tilt={i % 2 ? 7 : -7} style={[styles.spot, large && styles.half, lower(i)]}>
-            <Friend theme={theme} who={who} you={who === alias} size={size} open={open === who} press={() => select(open === who ? undefined : who)} />
+          <Rise distance={44} style={[styles.spot, large && styles.half, lower(i)]}>
+            <Friend theme={theme} who={who} you={who === alias} size={size} tight={large && width < 365} open={open === who} press={() => select(open === who ? undefined : who)} />
           </Rise>
           {row(i) === row(chosen) && row(i) < row(last) && (i + 1) % across === 0 && panel}
         </Fragment>
       ))}
       {invite && (
-        <Rise index={shown.length} distance={44} style={[styles.spare, large && styles.half, shown.length % 3 > 0 && lower(1)]}>
+        <Rise distance={44} style={[styles.spare, large && styles.half, shown.length % 3 > 0 && lower(1)]}>
           <PressFeedback accessibilityLabel="Invite a sample member" onPress={invite} style={styles.friend}>
-            <View style={[styles.empty, { width: size + people.ring * 2, height: size + people.ring * 2, borderColor: theme.action, backgroundColor: theme.paper }]}>
+            <View style={[styles.empty, { width: size + people.ring * 2, height: size + people.ring * 2, borderColor: theme.card, backgroundColor: theme.soft }]}>
               <Icon name="plus" size={30} color={theme.action} />
             </View>
             <Words theme={theme} role="strong" color={theme.action} style={styles.name}>Invite a sample member</Words>
@@ -90,6 +92,7 @@ const styles = StyleSheet.create({
   spare: { width: people.spare },
   friend: { alignItems: 'center', gap: v3.space.s6 },
   rim: { borderWidth: people.ring, borderRadius: crew.radius.pill },
-  empty: { borderRadius: crew.radius.pill, borderWidth: v3.stroke.focus, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  empty: { borderRadius: crew.radius.pill, borderWidth: people.ring, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt22, textAlign: 'center' },
+  tight: { fontSize: v3.typeSize.pt15 },
 });

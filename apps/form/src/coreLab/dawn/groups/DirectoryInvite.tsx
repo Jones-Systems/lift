@@ -1,4 +1,4 @@
-// An invite that arrived: a small letter at the door. Its flap opens once and what is inside looks out. Nothing asks for an answer.
+// An invite that arrived: a small letter at the door. The card inside slides up once. Nothing asks for an answer.
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
@@ -12,54 +12,45 @@ import { s } from '../../groups/ui';
 import { Type } from '../../kit';
 import { crew } from './crew.tokens';
 import { door, letter } from './directory.tokens';
+import { swell } from './DirectoryDoor';
 import { useRoom } from './DirectoryFrame';
 import type { Listing } from './model';
 import { useSeen } from './motion';
 
-const unfold = { stiffness: 70, damping: 13, mass: 1 } as const;
-const box = { width: door.card.letter, height: door.card.letterHeight, viewBox: '0 0 104 80' };
+const unfold = { stiffness: 46, damping: 13.2, mass: 1 } as const;
 
-function Letter() {
+function Letter({ width }: { width: number }) {
+  const k = width / door.card.letter;
+  const box = { width, height: 80 * k, viewBox: '0 0 104 80' };
   const reduced = useReduceMotion();
   const { ref, seen } = useSeen(!reduced);
   const open = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
     if (reduced) open.value = 1;
-    else if (seen) open.value = withDelay(620, withSpring(1, unfold));
+    else if (seen) open.value = withDelay(260, withSpring(1, unfold));
     return () => cancelAnimation(open);
   }, [seen, reduced, open]);
-  // The flap turns over its top edge: first half in front of the card, second half behind it.
-  const shut = useAnimatedStyle(() => ({ transform: [{ scaleY: Math.max(0.001, 1 - open.value * 2) }] }));
-  const back = useAnimatedStyle(() => ({ transform: [{ scaleY: Math.max(0.001, open.value * 2 - 1) }] }));
-  const card = useAnimatedStyle(() => ({ transform: [{ translateY: 18 - 18 * Math.max(0, open.value * 1.6 - 0.6) }, { rotate: `${-3 * open.value}deg` }] }));
-  const lean = useAnimatedStyle(() => ({ transform: [{ rotate: `${-7 * open.value}deg` }] }));
+  // Never further down than the pocket can hide.
+  const card = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - open.value) * 12 * k }] }));
   return (
-    <View ref={ref} collapsable={false} style={styles.letter} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-      <Animated.View style={[StyleSheet.absoluteFill, lean]}>
-        <Svg {...box} style={StyleSheet.absoluteFill}><Rect x={6} y={26} width={92} height={52} rx={8} fill={letter.back} /></Svg>
-        <Animated.View style={[styles.flapUp, back]}>
-          <Svg width={box.width} height={28} viewBox="0 0 104 28"><Path d="M8 28L46 3Q52 -1 58 3L96 28Z" fill={letter.back} /></Svg>
-        </Animated.View>
-        <Animated.View style={[StyleSheet.absoluteFill, card]}>
-          <Svg {...box}>
-            <Rect x={17} y={8} width={70} height={52} rx={8} fill={letter.line} />
-            <Rect x={21} y={12} width={62} height={44} rx={5} fill={door.night.sky} />
-            <Path d="M50 17a12 12 0 1 0 14 16q-16 2-14-16" fill={door.night.moon} />
-            <Circle cx={33} cy={22} r={1.6} fill={door.night.star} /><Circle cx={73} cy={24} r={1.6} fill={door.night.star} /><Circle cx={38} cy={34} r={1.2} fill={door.night.star} />
-            <Path d="M21 44Q36 34 52 43T83 40V56H21Z" fill={door.night.near} />
-          </Svg>
-        </Animated.View>
-        <Svg {...box} style={StyleSheet.absoluteFill}>
-          <Path d="M6 32L45 57Q52 61 59 57L98 32V70a8 8 0 0 1 -8 8H14a8 8 0 0 1 -8 -8Z" fill={letter.pocket} />
-          <Path d="M9 76L43 54M95 76L61 54" stroke={letter.fold} strokeWidth={2.5} strokeLinecap="round" />
+    <View ref={ref} collapsable={false} style={{ width: box.width, height: box.height }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      <Svg {...box} style={StyleSheet.absoluteFill}>
+        <Path d="M4 40L47 6Q52 2 57 6L100 40Z" fill={letter.flap} />
+        <Rect x={4} y={38} width={96} height={38} rx={3} fill={letter.back} />
+      </Svg>
+      <Animated.View style={[StyleSheet.absoluteFill, card]}>
+        <Svg {...box}>
+          <Rect x={16} y={9} width={72} height={54.5} rx={3} fill={letter.line} />
+          <Rect x={20} y={13} width={64} height={49} rx={1.5} fill={door.night.sky} />
+          <Path d="M50 18a10 10 0 1 0 12 14q-14 2-12-14" fill={door.night.moon} />
+          <Circle cx={32} cy={21} r={1.2} fill={door.night.star} /><Circle cx={73} cy={23} r={1.2} fill={door.night.star} /><Circle cx={39} cy={31} r={0.9} fill={door.night.star} />
+          <Path d="M20 42Q35 33 52 40T84 37V62H20Z" fill={door.night.near} />
         </Svg>
-        <Animated.View style={[styles.flapDown, shut]}>
-          <Svg width={box.width} height={40} viewBox="0 0 104 40">
-            <Path d="M4 5Q7 0 13 0H91Q97 0 100 5L60 34Q52 40 44 34Z" fill={letter.flap} />
-            <Circle cx={52} cy={28} r={6} fill={letter.seal} />
-          </Svg>
-        </Animated.View>
       </Animated.View>
+      <Svg {...box} style={StyleSheet.absoluteFill}>
+        <Path d="M4 39L49 60Q52 61.5 55 60L100 39V73a3 3 0 0 1 -3 3H7a3 3 0 0 1 -3 -3Z" fill={letter.pocket} />
+        <Path d="M6 75L45 58M98 75L59 58" stroke={letter.fold} strokeWidth={1.2} strokeLinecap="round" />
+      </Svg>
     </View>
   );
 }
@@ -68,16 +59,17 @@ export function Invite({ theme, group, open }: { theme: Theme; group: Listing; o
   const { large, narrow } = useRoom();
   return (
     <PressFeedback kind="row" onPress={open} accessibilityLabel={`Look inside the sample invite from ${group.title}`}
-      accessibilityHint="Opening it does not answer it" testID="groups-invite" style={[styles.invite, large && styles.stacked]}>
-      <Letter />
+      accessibilityHint="Opening it does not answer it" testID="groups-invite" scale={swell} style={[styles.invite, narrow && styles.tight, large && styles.stacked]}>
+      <Letter width={narrow ? door.card.letterSmall : door.card.letter} />
       <View style={[large ? undefined : s.fill, styles.words]}>
         <Type theme={theme} role="caption" color={theme.muted}>{narrow ? 'Sample invite' : 'Sample invite · no rush'}</Type>
         <Type theme={theme} role="strong">{group.title} invited you</Type>
-        <View style={styles.look}>
+        {!narrow && <View style={styles.look}>
           <Type theme={theme} role="strong" color={theme.action} style={styles.lookText}>Look inside</Type>
           <Icon name="chevron-right" size={18} color={theme.action} />
-        </View>
+        </View>}
       </View>
+      {narrow && !large && <Icon name="chevron-right" size={21} color={theme.action} />}
     </PressFeedback>
   );
 }
@@ -86,11 +78,9 @@ const styles = StyleSheet.create({
   invite: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s14, backgroundColor: crew.color.warmSoft,
     borderTopLeftRadius: crew.radius.tail, borderTopRightRadius: crew.radius.card, borderBottomLeftRadius: crew.radius.card, borderBottomRightRadius: crew.radius.card,
     paddingHorizontal: v3.space.s14, paddingVertical: v3.space.s10, minHeight: v3.size.pt88 },
+  tight: { gap: v3.space.s12, paddingHorizontal: v3.space.s12, paddingVertical: v3.space.s6, minHeight: v3.size.pt76 },
   stacked: { flexDirection: 'column', alignItems: 'flex-start' },
   words: { gap: v3.space.s2 },
-  letter: { width: door.card.letter, height: door.card.letterHeight },
   look: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s2 },
   lookText: { fontSize: v3.typeSize.pt16, lineHeight: v3.leading.pt22 },
-  flapUp: { position: 'absolute', left: 0, top: 0, transformOrigin: 'bottom' },
-  flapDown: { position: 'absolute', left: 0, top: v3.size.pt26, transformOrigin: 'top' },
 });

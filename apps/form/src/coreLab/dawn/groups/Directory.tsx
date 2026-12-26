@@ -86,18 +86,21 @@ export function Directory(props: Props) {
 
 /** Nobody has to want company. The way out is as clear as the way in, and always in reach. */
 function Alone({ theme, back, backLabel, preview, groups, invite, start }: Props & { groups: Listing[]; invite: boolean; start: React.ReactNode }) {
+  const { short } = useRoom();
+  const own = <Type theme={theme} role="caption" color={theme.muted} style={styles.center}>You can use form on your own, too.</Type>;
   return (
     <Frame theme={theme} back={back} backLabel={backLabel} testID="groups-directory" trailing={start}
       dock={<>
-        <Type theme={theme} role="caption" color={theme.muted} style={styles.center}>You can use form on your own, too.</Type>
+        {!short && own}
         <Action theme={theme} kind="tonal" label="Not for me right now" onPress={back} />
       </>}>
       <View style={s.close}>
         <Type theme={theme} role="display">Company, if you want it</Type>
-        <Type theme={theme}>A group is a few people who say hello and cheer each other on. It’s fine to just read along.</Type>
+        <Type theme={theme}>People who say hello and cheer each other on. Just reading is fine.</Type>
       </View>
       <Discover theme={theme} groups={groups} preview={preview} first />
       {invite && <Invite theme={theme} group={invitation} open={() => preview(invitation)} />}
+      {short && own}
       <View style={s.close}>
         <Caption theme={theme} icon="lock">Joining never shares your workouts.</Caption>
         <Caption theme={theme} icon="info">Local demo for adults only (18+)</Caption>

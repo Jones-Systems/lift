@@ -1,36 +1,54 @@
 import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { Platform, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, View, type ScrollView, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { interpolate, Extrapolation, useAnimatedScrollHandler, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { s } from '../../groups/ui';
 
 const Reach = createContext<(target: View) => void>(() => {});
 
-/** A page under the horizon that can bring something it just opened into sight. */
-export function HorizonScroll({ children, style, testID, scroll }: {
-  children: ReactNode; style?: StyleProp<ViewStyle>; testID: string; scroll: RefObject<ScrollView | null>;
+/** Ties part of the header to how far the page has scrolled: at each distance in `at`, `value` stands at `to`. */
+export type Follow = { value: SharedValue<number>; at: readonly number[]; to: readonly number[] };
+
+/** A page under the horizon. It takes the header with it as it scrolls, and can bring something it just opened into sight. */
+export function HorizonScroll({ children, style, testID, scroll, follow, behind = 0 }: {
+  children: ReactNode; style?: StyleProp<ViewStyle>; testID: string; scroll: RefObject<ScrollView | null>; follow?: Follow;
+  /** How much of the page's top the header lies over. Keyboard focus never lands under it. */
+  behind?: number;
 }) {
   const reduced = useReduceMotion();
   const content = useRef<View>(null);
-  const room = useRef({ height: 0, at: 0 });
+  const height = useRef(0);
+  const past = useSharedValue(0);
+  const moved = useAnimatedScrollHandler(event => {
+    const { y } = event.contentOffset;
+    past.value = y;
+    if (!follow) return;
+    const { value, at, to } = follow;
+    if (!reduced) { value.value = interpolate(y, at, to, Extrapolation.CLAMP); return; }
+    // Reduce Motion goes from one resting place to the next instead of following the finger.
+    let next = to[0];
+    for (let i = 1; i < at.length; i += 1) if (y >= (at[i - 1] + at[i]) / 2) next = to[i];
+    value.value = next;
+  }, [follow, reduced]);
   const reach = useCallback((target: View) => {
     if (Platform.OS === 'web') {
       if (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
       return;
     }
     if (!content.current) return;
-    target.measureLayout(content.current, (_x, y, _w, height) => {
-      const { height: view, at } = room.current;
-      const past = y + height + 12 - view;
-      if (past > at) scroll.current?.scrollTo({ y: Math.max(0, Math.min(y, past)), animated: !reduced });
-      else if (y < at) scroll.current?.scrollTo({ y, animated: !reduced });
+    target.measureLayout(content.current, (_x, y, _w, tall) => {
+      const at = past.value;
+      const low = y + tall + 12 - height.current;
+      if (low > at) scroll.current?.scrollTo({ y: Math.max(0, Math.min(y - behind, low)), animated: !reduced });
+      else if (y - behind < at) scroll.current?.scrollTo({ y: Math.max(0, y - behind), animated: !reduced });
     });
-  }, [reduced, scroll]);
+  }, [reduced, scroll, behind, past]);
+  const web: object = Platform.OS === 'web' ? { scrollPaddingTop: behind } : {};
   return (
-    <ScrollView ref={scroll} style={s.fill} testID={testID} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
-      scrollEventThrottle={32} onScroll={event => { room.current.at = event.nativeEvent.contentOffset.y; }}
-      onLayout={event => { room.current.height = event.nativeEvent.layout.height; }}>
+    <Animated.ScrollView ref={scroll as RefObject<Animated.ScrollView | null>} style={[s.fill, web]} testID={testID} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+      scrollEventThrottle={16} onScroll={moved} onLayout={event => { height.current = event.nativeEvent.layout.height; }}>
       <View ref={content} collapsable={false} style={style}><Reach.Provider value={reach}>{children}</Reach.Provider></View>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 

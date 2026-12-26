@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import type { Theme } from '../../contract';
@@ -11,16 +11,18 @@ import { crew } from './crew.tokens';
 import { door } from './directory.tokens';
 import { Frame } from './DirectoryFrame';
 import { Words } from './lettering';
-import { patchMessage, patchReply, reasons, type Reason } from './model';
+import { patchMessage, patchReply, reasons, type Reason, type Room } from './model';
 import type { RoomProps } from './shared';
 
-function Reasons({ theme, selected, choose, label }: { theme: Theme; selected: Reason; choose(reason: Reason): void; label: string }) {
+function Reasons({ theme, selected, choose, label }: { theme: Theme; selected?: Reason; choose(reason: Reason): void; label: string }) {
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.reasons, { backgroundColor: theme.card }]}>
-      {reasons.map(reason => {
+      {reasons.map((reason, i) => {
         const on = reason === selected;
         return (
           <PressFeedback key={reason} kind="row" accessibilityLabel={reason} {...choiceProps('radio', on, () => choose(reason))}
+            // With nothing chosen yet, the first one is where the keyboard enters.
+            {...(Platform.OS === 'web' && !selected && i === 0 ? { tabIndex: 0 as const } : {})}
             style={[styles.reason, on && { backgroundColor: theme.soft }]}>
             <Tick theme={theme} checked={on} />
             <Words theme={theme} role={on ? 'strong' : 'body'} style={[s.shrink, styles.word]}>{reason}</Words>
@@ -31,31 +33,35 @@ function Reasons({ theme, selected, choose, label }: { theme: Theme; selected: R
   );
 }
 
-/** Calm and still. One post, a reason, and two clear actions that can both be undone in Manage. */
-export function Safety({ theme, room, messageId, replyId, change, back }: RoomProps & { messageId: string; replyId?: string; back(): void }) {
-  const [reason, choose] = useState<Reason>(reasons[0]);
+/** Calm and still. One message, a reason for whoever wants to give one, and two clear actions that can both be undone in Manage. */
+export function Safety({ theme, room, messageId, replyId, done, back }: Omit<RoomProps, 'change'> & { messageId: string; replyId?: string; back(): void;
+  /** Someone flagged or blocked. The chat says so and offers to undo it. */
+  done(next: Room, did: 'flagged' | 'blocked'): void }) {
+  const [reason, choose] = useState<Reason>();
   const message = room.messages.find(m => m.id === messageId);
   const reply = replyId ? message?.replies.find(r => r.id === replyId) : undefined;
   const post = replyId ? reply : message;
   const author = post?.author;
   const workout = !replyId ? message?.workout : undefined;
-  const kind = replyId ? 'reply' : 'post';
+  const kind = replyId ? 'reply' : 'message';
+  const why = reason ?? 'Something else';
   if (!post || !author || author === 'me') return (
     <Frame theme={theme} back={back} testID="groups-safety">
       <Heading theme={theme} title="Safety options" detail={author === 'me' ? 'This one is yours. You can remove it from the chat.' : `This ${kind} is no longer in the chat.`} />
     </Frame>
   );
   const flag = () => {
-    change(replyId ? patchReply(room, messageId, replyId, r => ({ ...r, flagged: reason })) : patchMessage(room, messageId, m => ({ ...m, flagged: reason })));
-    back();
+    done(replyId ? patchReply(room, messageId, replyId, r => ({ ...r, flagged: why })) : patchMessage(room, messageId, m => ({ ...m, flagged: why })), 'flagged');
   };
   const block = () => {
-    change({ ...room, blocked: [...room.blocked.filter(who => who !== author), author] });
-    back();
+    done({ ...room, blocked: [...room.blocked.filter(who => who !== author), author] }, 'blocked');
   };
   const question = `Why flag this ${kind}?`;
   return (
-    <Frame theme={theme} back={back} testID="groups-safety">
+    <Frame theme={theme} back={back} testID="groups-safety" dock={<>
+      <Type theme={theme} role="caption" color={theme.muted} style={styles.center}>Hides it on this device. No report is sent.</Type>
+      <Action theme={theme} icon="flag" label={`Flag and hide ${kind}`} onPress={flag} />
+    </>}>
       <Heading theme={theme} title="Safety options" />
       <View style={styles.said}>
         <Face who={author} size={crew.size.face} />
@@ -66,16 +72,15 @@ export function Safety({ theme, room, messageId, replyId, change, back }: RoomPr
         </View>
       </View>
       <View style={s.section}>
-        <Type theme={theme} role="strong">{question}</Type>
+        <View>
+          <Type theme={theme} role="strong">{question}</Type>
+          <Type theme={theme} role="caption" color={theme.muted}>Only if you’d like to say.</Type>
+        </View>
         <Reasons theme={theme} selected={reason} choose={choose} label={question} />
       </View>
       <View style={styles.act}>
-        <Action theme={theme} icon="flag" label={`Flag and hide ${kind}`} onPress={flag} />
-        <Type theme={theme} role="caption" color={theme.muted}>Hides it on this device. No report is sent.</Type>
-      </View>
-      <View style={styles.act}>
         <Action theme={theme} icon="ban" kind="outline" label={`Block ${author}`} onPress={block} />
-        <Type theme={theme} role="caption" color={theme.muted}>Hides {author} and everything they post from you in this group.</Type>
+        <Type theme={theme} role="caption" color={theme.muted}>Hides {author} and everything they write from you in this group.</Type>
       </View>
       <Caption theme={theme} icon="undo-2">You can undo either choice in Manage.</Caption>
     </Frame>
@@ -89,5 +94,6 @@ const styles = StyleSheet.create({
   reason: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, minHeight: v3.size.pt48, borderRadius: door.reason, paddingHorizontal: v3.space.s12, paddingVertical: v3.space.s6 },
   // The same size chosen or not, so nothing moves when the choice does.
   word: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt23 },
+  center: { textAlign: 'center' },
   act: { gap: v3.space.s6 },
 });

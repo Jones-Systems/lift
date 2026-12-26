@@ -45,22 +45,36 @@ describe('Dawn groups', () => {
     await settle();
     await press('Take it back');
     await settle();
+    expect(screen.getByRole('button', { name: /^Put it back/ })).toBeTruthy();
     // Taking it back starts over: nothing is chosen from last time.
     expect(screen.getByRole('checkbox', { name: 'Morning Crew', checked: false })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Keep it private' })).toBeTruthy();
   });
 
-  test('check-ins live in Together and only they move the shared count', async () => {
+  test('check-ins live in Together, and nobody is counted as missing', async () => {
     await enter();
     await press('Together', 'tab');
-    const hellos = (now: number) => screen.getByRole('progressbar', { name: 'Today’s hellos', value: { now, max: 5 } });
-    expect(hellos(4)).toBeTruthy();
+    expect(screen.getByRole('image', { name: 'Four checked in today: Acorn, Sunbeam, Red Kite, Otter.' })).toBeTruthy();
+    expect(screen.queryByText(/\d+ of \d+/)).toBeNull();
     await press('Taking it easy', 'radio');
     await press('Check in');
     await settle();
-    expect(hellos(5)).toBeTruthy();
+    expect(screen.getByText('Five checked in today')).toBeTruthy();
     await press('Take it back');
-    expect(hellos(4)).toBeTruthy();
+    expect(screen.getByText('Four checked in today')).toBeTruthy();
+    // Chat is for talking. It repeats none of this.
+    await press('Chat', 'tab');
+    expect(screen.queryByText('Four checked in today')).toBeNull();
+  });
+
+  test('hiding a message says so, and one tap brings it back', async () => {
+    await enter();
+    await press('Safety options for Acorn. Flag or block.');
+    await press('Flag and hide message');
+    await settle();
+    expect(screen.queryByText(/^Coffee’s on/)).toBeNull();
+    await press('Undo');
+    expect(screen.getByText(/^Coffee’s on/)).toBeTruthy();
   });
 
   test('someone who is just reading is never asked to write', async () => {

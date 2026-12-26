@@ -10,16 +10,16 @@ import { choiceProps } from '../../groups/choices';
 import { Words } from './lettering';
 import { useStudioFontScale } from '../../typeScale';
 import { crew } from './crew.tokens';
+import { settle } from './HorizonGive';
 import { horizon } from './horizon.tokens';
-import { lift } from './motion';
 
 export type TabItem<T extends string> = { id: T; label: string };
 
 type Box = { x: number; y: number; width: number; height: number };
 
 /**
- * A floating pill that rests on the horizon, with one soft marker that slides to the chosen page. Each tab is as wide as
- * its own word needs, and tabs that no longer fit side by side take a second row.
+ * A floating pill that rests on the horizon, with one soft marker that slides to the chosen page and stops there, so it
+ * never leaves the pill. Each tab is as wide as its own word needs, and tabs that no longer fit take a second row.
  */
 export function HorizonTabs<T extends string>({ theme, items, selected, select, panel }: {
   theme: Theme; items: readonly TabItem<T>[]; selected: T; select(id: T): void; panel: string;
@@ -38,7 +38,7 @@ export function HorizonTabs<T extends string>({ theme, items, selected, select, 
     // Only a new choice slides. The first layout and any resize put the marker straight where it belongs.
     const slide = !reduced && placed.current !== selected;
     placed.current = selected;
-    const to = (value: number) => slide ? withSpring(value, lift) : value;
+    const to = (value: number) => slide ? withSpring(value, settle) : value;
     x.value = to(box.x);
     y.value = to(box.y);
     width.value = to(box.width);

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useDerivedValue, withSpring } from 'react-native-reanimated';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
@@ -12,18 +11,17 @@ import { Type } from '../../kit';
 import { door } from './directory.tokens';
 import { useRoom } from './DirectoryFrame';
 import { aliases, type Alias } from './model';
-import { Burst, lift } from './motion';
+import { lift } from './motion';
 
-function Choice({ theme, name, selected, beat, choose, size }: {
-  theme: Theme; name: Alias; selected: boolean; beat: number; choose(): void; size: number;
+function Choice({ theme, name, selected, choose, size }: {
+  theme: Theme; name: Alias; selected: boolean; choose(): void; size: number;
 }) {
   const reduced = useReduceMotion();
   const up = useDerivedValue(() => reduced ? (selected ? 1 : 0) : withSpring(selected ? 1 : 0, lift), [selected, reduced]);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: -4 * up.value }, { scale: 0.88 + 0.12 * up.value }] }));
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: 0.9 + 0.1 * up.value }] }));
   return (
     <PressFeedback haptic="selection" accessibilityLabel={name} {...choiceProps('radio', selected, choose)} style={styles.choice}>
       <View>
-        <Burst beat={beat} reach={size * 0.66} spokes={11} />
         <Animated.View style={[styles.face, { borderColor: selected ? theme.action : v3.color.transparent, borderRadius: size }, style]}>
           <Face who={name} size={size} />
         </Animated.View>
@@ -36,15 +34,13 @@ function Choice({ theme, name, selected, beat, choose, size }: {
   );
 }
 
-/** Three friendly faces to go by here. The chosen one steps forward. */
+/** Three names to go by here. The chosen one steps forward. */
 export function AliasPicker({ theme, alias, choose, label }: { theme: Theme; alias: Alias; choose(alias: Alias): void; label: string }) {
   const { short, large } = useRoom();
-  const [beats, setBeats] = useState<Partial<Record<Alias, number>>>({});
-  const pick = (name: Alias) => { if (name !== alias) { setBeats({ ...beats, [name]: (beats[name] ?? 0) + 1 }); choose(name); } };
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.row, large && styles.wrap]}>
-      {aliases.map(name => <Choice key={name} theme={theme} name={name} selected={alias === name} beat={beats[name] ?? 0}
-        size={short ? door.face.pickShort : door.face.pick} choose={() => pick(name)} />)}
+      {aliases.map(name => <Choice key={name} theme={theme} name={name} selected={alias === name}
+        size={short ? door.face.pickShort : door.face.pick} choose={() => choose(name)} />)}
     </View>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedProps, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, useAnimatedProps, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { PaperFigure } from '../../../features/shared/illustration';
@@ -12,42 +12,42 @@ import { useStudioFontScale } from '../../typeScale';
 import { chat } from './chat.tokens';
 import { crew } from './crew.tokens';
 import { Words } from './lettering';
-import { lift, Rise } from './motion';
+import { Rise } from './motion';
 
 const Ray = Animated.createAnimatedComponent(Path);
 const lengths = [15, 24, 19, 29, 22, 27, 16];
 const tints = [crew.color.sunDeep, crew.color.ember, crew.color.sun, crew.color.sunDeep, crew.color.ember, crew.color.sun, crew.color.sunDeep];
 
-function FanRay({ index, length, color }: { index: number; length: number; color: string }) {
-  const reduced = useReduceMotion();
-  const p = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => {
-    if (reduced) { p.value = 1; return; }
-    p.value = withDelay(140 + index * 45, withSpring(1, lift));
-    return () => cancelAnimation(p);
-  }, [index, reduced, p]);
-  const animatedProps = useAnimatedProps(() => ({ d: `M60 45V${45 - Math.max(0.1, p.value) * length}` }));
+function FanRay({ index, length, color, open }: { index: number; length: number; color: string; open: SharedValue<number> }) {
+  const animatedProps = useAnimatedProps(() => ({ d: `M60 45V${45 - Math.max(0.1, open.value) * length}` }));
   return <Ray animatedProps={animatedProps} d={`M60 45V${45 - length}`} stroke={color} strokeWidth={9} strokeLinecap="round" transform={`rotate(${-78 + index * 26} 60 74)`} />;
 }
 
 /** A finished workout, tiny: the sun with a ray for each set. */
 function Fan({ height }: { height: number }) {
+  const reduced = useReduceMotion();
+  const open = useSharedValue(reduced ? 1 : 0);
+  // The rays open together, once.
+  useEffect(() => {
+    open.value = reduced ? 1 : withDelay(160, withTiming(1, { duration: 480, easing: Easing.out(Easing.cubic) }));
+    return () => cancelAnimation(open);
+  }, [reduced, open]);
   return (
     <Svg width="100%" height={height} viewBox="0 0 120 84">
-      {lengths.map((length, i) => <FanRay key={i} index={i} length={length} color={tints[i]} />)}
+      {lengths.map((length, i) => <FanRay key={i} index={i} length={length} color={tints[i]} open={open} />)}
       <Path d="M36 76a24 24 0 0 1 48 0Z" fill={crew.color.sun} />
       <Path d="M18 77H102" stroke={crew.color.hill} strokeWidth={3} strokeLinecap="round" />
     </Svg>
   );
 }
 
-function Tile({ theme, label, detail, index, row, art, wordHeight, measure, onPress, children }: {
-  theme: Theme; label: string; detail: string; index: number; row: boolean; art: number;
+function Tile({ theme, label, detail, row, art, wordHeight, measure, onPress, children }: {
+  theme: Theme; label: string; detail: string; row: boolean; art: number;
   /** Both tiles take the height of the longer words, whatever the lettering. */
   wordHeight: number; measure(height: number): void; onPress(): void; children: ReactNode;
 }) {
   return (
-    <Rise index={index} distance={56} tilt={index ? 3 : -3} style={!row && s.fill}>
+    <Rise distance={56} style={!row && s.fill}>
       <PressFeedback kind="card" accessibilityLabel={`${label}. ${detail}`} onPress={onPress} style={[s.tile, row && s.rowTile, { backgroundColor: theme.card }]}>
         <View style={[s.art, row && s.rowArt, { height: art }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{children}</View>
         <View style={row ? s.rowWords : [s.words, { minHeight: wordHeight }]} onLayout={event => measure(event.nativeEvent.layout.height)}>
@@ -81,13 +81,13 @@ export function ComposerTray({ theme, log, share }: { theme: Theme; log(): void;
     <View ref={group} role="group" accessibilityLabel="Add to the chat" {...(Platform.OS === 'web' && { tabIndex: -1 as const })} style={s.tray}>
       <ScrollView style={s.scroll} contentContainerStyle={s.inside} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled">
         <View style={[s.tiles, stacked && s.stacked]}>
-          <Tile theme={theme} index={0} row={stacked} art={art} wordHeight={words} measure={measure} label="Log an exercise" detail="One you just did" onPress={log}>
+          <Tile theme={theme} row={stacked} art={art} wordHeight={words} measure={measure} label="Log an exercise" detail="One you just did" onPress={log}>
             <View style={[s.disc, { width: disc, height: disc }]} />
             <View style={s.figure}><PaperFigure movement="squat" state="demo" size={disc} decorative /></View>
           </Tile>
-          <Tile theme={theme} index={1} row={stacked} art={art} wordHeight={words} measure={measure} label="Share a workout" detail="One you’ve finished" onPress={share}><Fan height={art} /></Tile>
+          <Tile theme={theme} row={stacked} art={art} wordHeight={words} measure={measure} label="Share a workout" detail="One you’ve finished" onPress={share}><Fan height={art} /></Tile>
         </View>
-        <Rise index={1} distance={56}><View style={s.note}><Caption theme={theme} icon="lock">Nothing is shared until you choose.</Caption></View></Rise>
+        <Rise distance={56}><View style={s.note}><Caption theme={theme} icon="lock">Nothing is shared until you choose.</Caption></View></Rise>
       </ScrollView>
     </View>
   );

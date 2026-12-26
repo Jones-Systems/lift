@@ -87,10 +87,10 @@ function Load({ theme, value }: { theme: Theme; value: string }) {
     last.current = value;
     if (reduced) return;
     up.value = 0;
-    up.value = withSpring(1, { ...lift, damping: 12 });
+    up.value = withSpring(1, lift);
     return () => cancelAnimation(up);
   }, [reduced, up, value]);
-  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 14 }, { scale: 1.25 - 0.25 * up.value }] }));
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 14 }] }));
   return <Animated.View style={rise}><Words theme={theme} role="note" color={theme.muted} style={styles.load}>{value}</Words></Animated.View>;
 }
 

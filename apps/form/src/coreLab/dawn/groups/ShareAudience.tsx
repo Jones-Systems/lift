@@ -1,6 +1,6 @@
 // Who gets to see it. Every choice starts with nobody, and "Just me" is as good an answer as any group.
-import { useEffect, useRef } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
@@ -12,8 +12,9 @@ import { Tick } from '../../kit';
 import { Words } from './lettering';
 import { crew } from './crew.tokens';
 import type { Room } from './model';
-import { Burst, lift } from './motion';
+import { lift } from './motion';
 import { shareArt as art } from './workout.tokens';
+import { WorkoutLane } from './WorkoutLane';
 
 /** The words on the button. They always say exactly what is about to happen. */
 export function audienceName(rooms: readonly Room[], chosen: readonly string[]) {
@@ -26,19 +27,15 @@ function Tile({ theme, title, label, selected, there, onPress, children }: {
 }) {
   const reduced = useReduceMotion();
   const up = useSharedValue(selected ? 1 : 0);
-  const beat = useRef(0);
-  const was = useRef(selected);
-  if (was.current !== selected) { was.current = selected; if (selected) beat.current += 1; }
   useEffect(() => {
     up.value = reduced ? Number(selected) : withSpring(selected ? 1 : 0, lift);
     return () => cancelAnimation(up);
   }, [reduced, selected, up]);
-  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: -4 * up.value }, { scale: 1 + 0.06 * up.value }] }));
+  const swell = useAnimatedStyle(() => ({ transform: [{ scale: 1 + 0.05 * up.value }] }));
   return (
     <PressFeedback accessibilityLabel={label} disabled={there} {...choiceProps('checkbox', selected, onPress)} style={styles.tile}>
       <View style={styles.orb}>
-        <Burst beat={beat.current} reach={art.orb * 0.66} />
-        <Animated.View style={rise}>
+        <Animated.View style={swell}>
           <View style={[styles.round, { borderColor: selected ? theme.action : art.ring, opacity: there ? art.there : 1 }]}>{children}</View>
           <View style={[styles.badge, { backgroundColor: theme.card }]}>
             {there ? <Icon name="check-check" size={18} color={theme.muted} /> : <Tick theme={theme} checked={selected} />}
@@ -60,7 +57,7 @@ export function ShareAudience({ theme, rooms, from, chosen, choose, posted = [],
 }) {
   const ordered = [...rooms].sort((a, b) => Number(b.group.id === from) - Number(a.group.id === from));
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -inset }}
+    <WorkoutLane color={theme.paper} style={{ marginHorizontal: -inset }}
       contentContainerStyle={[styles.lane, { paddingHorizontal: inset }]}>
       <Tile theme={theme} title={posted.length ? 'Nobody else' : 'Just me'} label={posted.length ? 'Nobody else' : 'Just me. Nobody else sees it'} selected={!chosen.length} onPress={() => choose([])}>
         <View style={styles.home}><Icon name="lock" size={24} color={crew.color.own} /></View>
@@ -75,7 +72,7 @@ export function ShareAudience({ theme, rooms, from, chosen, choose, posted = [],
           </Tile>
         );
       })}
-    </ScrollView>
+    </WorkoutLane>
   );
 }
 

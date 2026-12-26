@@ -1,7 +1,7 @@
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { useEffect, useRef } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { StyleSheet, View, type ScrollView } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
@@ -14,6 +14,7 @@ import { logArt as art } from './log.tokens';
 import type { Unit } from './model';
 import { lift } from './motion';
 import { workoutArt } from './workout.tokens';
+import { WorkoutLane } from './WorkoutLane';
 import { useStepScale } from './WorkoutMarks';
 
 export type LogSet = { id: string; reps: number; kg: number };
@@ -22,20 +23,24 @@ function SetStep({ theme, set, index, count, selected, unit, onPress }: {
   theme: Theme; set: LogSet; index: number; count: number; selected: boolean; unit: Unit; onPress(): void;
 }) {
   const reduced = useReduceMotion();
-  const pop = useSharedValue(1);
+  const up = useSharedValue(1);
+  const last = useRef(set.reps);
   useEffect(() => {
+    if (last.current === set.reps) return;
+    last.current = set.reps;
     if (reduced) return;
-    pop.value = withSequence(withTiming(selected ? 1.14 : 1, { duration: 90 }), withSpring(1, { ...lift, damping: 11 }));
-    return () => cancelAnimation(pop);
-  }, [pop, reduced, selected, set.reps]);
-  const swell = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+    up.value = 0;
+    up.value = withSpring(1, lift);
+    return () => cancelAnimation(up);
+  }, [reduced, set.reps, up]);
+  const roll = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 12 }] }));
   const size = art.set.size * useStepScale();
   const load = set.kg > 0 ? loadLabel(set.kg, unit) : 'bodyweight';
   return (
     <PressFeedback accessibilityLabel={`Set ${index + 1} of ${count}. ${set.reps} reps, ${load}`} {...choiceProps('radio', selected, onPress)} style={styles.slot}>
-      <Animated.View style={[styles.ball, { width: size, height: size, borderRadius: size / 2, backgroundColor: selected ? workoutArt.color.step : crew.color.sand, borderColor: selected ? theme.action : crew.color.sandDeep }, swell]}>
-        <Words theme={theme} role="strong" style={styles.reps}>{set.reps}</Words>
-      </Animated.View>
+      <View style={[styles.ball, { width: size, height: size, borderRadius: size / 2, backgroundColor: selected ? workoutArt.color.step : crew.color.sand, borderColor: selected ? theme.action : crew.color.sandDeep }]}>
+        <Animated.View style={roll}><Words theme={theme} role="strong" style={styles.reps}>{set.reps}</Words></Animated.View>
+      </View>
       <Words theme={theme} role="note" color={selected ? theme.ink : theme.muted}>{set.kg > 0 ? load : `Set ${index + 1}`}</Words>
     </PressFeedback>
   );
@@ -50,12 +55,12 @@ export function LogSets({ theme, sets, selected, unit, select, add, remove }: {
   useEffect(() => { lane.current?.scrollTo({ x: Math.max(0, (selected - 1) * art.set.slot), animated: true }); }, [selected, sets.length]);
   return (
     <View style={[styles.setRow, large && styles.setStack]}>
-      <ScrollView ref={lane} horizontal showsHorizontalScrollIndicator={false} style={styles.lane} contentContainerStyle={styles.sets}
+      <WorkoutLane ref={lane} color={theme.paper} style={styles.lane} contentContainerStyle={[styles.sets, large && styles.apart]}
         accessibilityRole="radiogroup" accessibilityLabel="Sets">
         {sets.map((set, i) => (
           <SetStep key={set.id} theme={theme} set={set} index={i} count={sets.length} selected={i === selected} unit={unit} onPress={() => select(i)} />
         ))}
-      </ScrollView>
+      </WorkoutLane>
       <View style={[styles.sets, large && styles.apart]}>
         <PressFeedback accessibilityLabel="Add a set" onPress={add} style={styles.slot}>
           <View style={[styles.ball, styles.add, { borderColor: theme.action }]}><Icon name="plus" size={24} color={theme.action} /></View>
@@ -73,8 +78,10 @@ export function LogSets({ theme, sets, selected, unit, select, add, remove }: {
 }
 
 /** The value on top, then one wide minus and one wide plus. The value comes up when it grows and down when it shrinks. */
-export function LogStepper({ theme, name, value, amount, less, more }: {
+export function LogStepper({ theme, wide, name, value, amount, less, more }: {
   theme: Theme; name: 'reps' | 'weight';
+  /** Takes a whole row, for large text. */
+  wide: boolean;
   /** What it reads, such as "8 reps" or "bodyweight". */
   value: string; amount: number; less?(): void; more(): void;
 }) {
@@ -96,7 +103,7 @@ export function LogStepper({ theme, name, value, amount, less, more }: {
     </PressFeedback>
   );
   return (
-    <View style={styles.stepper}>
+    <View style={[styles.stepper, wide && styles.whole]}>
       <View accessible accessibilityLiveRegion="polite" aria-live="polite" accessibilityLabel={value} style={styles.value}>
         <Animated.View style={roll}><Words theme={theme} role="strong" style={styles.big}>{value}</Words></Animated.View>
       </View>
@@ -117,6 +124,7 @@ const styles = StyleSheet.create({
   add: { borderStyle: 'dashed' },
   reps: { fontSize: art.set.number, lineHeight: art.set.lead },
   stepper: { flexGrow: 1, flexBasis: art.stepper.basis, gap: art.close },
+  whole: { flexBasis: art.stepper.whole },
   value: { overflow: 'hidden', alignItems: 'center' },
   big: { fontSize: art.stepper.value, lineHeight: art.stepper.valueLead },
   halves: { flexDirection: 'row', gap: art.close, borderRadius: art.stepper.radius, overflow: 'hidden' },

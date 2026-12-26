@@ -47,7 +47,7 @@ export function Bubble({ theme, own, text }: { theme: Theme; own: boolean; text:
   return (
     <View style={[s.bubble, own ? s.ownCorner : s.corner, { backgroundColor: color }]}>
       <View pointerEvents="none" style={own ? s.ownTail : s.tail}>
-        <Svg width={chat.bubble.tailWidth} height={chat.bubble.tailHeight} viewBox="0 0 10 17">
+        <Svg width={chat.bubble.tailWidth} height={chat.bubble.tailHeight} viewBox="0 0 10 17" preserveAspectRatio="none">
           <Path fill={color} d={own ? 'M0 17Q7 17 10 16Q3 12 1 0H0Z' : 'M10 0Q3 0 0 1Q7 5 9 17H10Z'} />
         </Svg>
       </View>

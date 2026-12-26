@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
+import { StyleSheet, View, type DimensionValue } from 'react-native';
 import Animated, {
-  cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming,
+  cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming,
 } from 'react-native-reanimated';
 import Svg, { G, Path } from 'react-native-svg';
 import { horizon, type Scenery } from './horizon.tokens';
@@ -46,67 +46,48 @@ function Land({ colors, art }: { colors: Scenery; art: Landscape }) {
   );
 }
 
-export function Hills({ colors, art, paper, height }: { colors: Scenery; art: Landscape; paper: string; height: number }) {
+export function Hills({ colors, art, paper }: { colors: Scenery; art: Landscape; paper: string }) {
   return (
-    <View style={[styles.hills, { height: height * horizon.peak }]}>
-      <Svg width="100%" height="100%" viewBox="0 -16 390 82" preserveAspectRatio="none">
-        <Land colors={colors} art={art} />
-        <Path d={curve} fill={paper} />
-      </Svg>
-    </View>
+    <Svg width="100%" height="100%" viewBox="0 -16 390 82" preserveAspectRatio="none">
+      <Land colors={colors} art={art} />
+      <Path d={curve} fill={paper} />
+    </Svg>
   );
+}
+
+export function Stars({ at, color }: { at: readonly (readonly [DimensionValue, DimensionValue])[]; color: string }) {
+  return at.map(([left, top]) => (
+    <View key={`${left}`} style={[styles.star, { left, top }]} pointerEvents="none">
+      <Svg width={14} height={16}><Path fill={color} d="M6 0Q7 7 12 8Q7 9 6 16Q5 9 0 8Q5 7 6 0" /></Svg>
+    </View>
+  ));
 }
 
 export function Clouds({ colors, art }: { colors: Scenery; art: Landscape }) {
-  if (art === 'moon') return (
-    <>
-      {horizon.stars.map(([left, top]) => (
-        <View key={left} style={[styles.star, { left, top }]}>
-          <Svg width={14} height={16}><Path fill={colors.cloud} d="M6 0Q7 7 12 8Q7 9 6 16Q5 9 0 8Q5 7 6 0" /></Svg>
-        </View>
-      ))}
-    </>
-  );
+  if (art === 'moon') return <Stars at={horizon.stars} color={colors.cloud} />;
   return (
     <View style={styles.cloud}>
-      <Svg width={92} height={26} viewBox="0 0 92 26">
-        <Path d="M0 22Q10 11 22 14Q37 -6 52 11Q68 5 76 17Q86 14 92 23Q46 27 0 22Z" fill={colors.cloud} opacity={0.75} />
-      </Svg>
+      <Svg width={104} height={16} viewBox="0 0 104 16"><Path d="M0 16Q16 9 33 10Q48 0 66 7Q84 6 104 16Z" fill={colors.cloud} opacity={0.8} /></Svg>
     </View>
   );
 }
 
-/** One gentle pass across a corner of the sky on opening. After that a new hello only makes the birds loop once. */
-function useFlight(beat: number, still: boolean) {
+/** One gentle pass across a corner of the sky on opening, and then they are simply there. */
+export function Birds({ color, still, short }: { color: string; still: boolean; short: boolean }) {
   const drift = useSharedValue(still ? 1 : 0);
-  const loop = useSharedValue(0);
   const flap = useSharedValue(1);
-  const arrived = useRef(false);
   useEffect(() => {
     drift.value = 1;
     flap.value = 1;
     if (still) return;
-    if (arrived.current) { loop.value = 0; loop.value = withTiming(1, { duration: 1500, easing: Easing.inOut(Easing.quad) }); }
-    else { drift.value = 0; drift.value = withTiming(1, { duration: 2600, easing: Easing.out(Easing.quad) }); }
-    arrived.current = true;
-    const down = withTiming(0.35, { duration: 190 });
-    const up = withTiming(1, { duration: 210 });
-    flap.value = withSequence(down, up, down, up, withDelay(400, down), up, down, up);
-    return () => { cancelAnimation(drift); cancelAnimation(flap); cancelAnimation(loop); };
-  }, [beat, still, drift, flap, loop]);
-  return { drift, flap, loop };
-}
-
-export function Birds({ beat, color, still, short }: { beat: number; color: string; still: boolean; short: boolean }) {
-  const { drift, flap, loop } = useFlight(beat, still);
-  const flying = useAnimatedStyle(() => {
-    const away = 1 - drift.value;
-    const turn = loop.value * Math.PI * 2;
-    return { transform: [
-      { translateX: -74 * away - 14 * Math.sin(turn) },
-      { translateY: 22 * away + 2 * Math.sin(drift.value * 7) - 9 * (1 - Math.cos(turn)) },
-    ] };
-  });
+    drift.value = 0;
+    drift.value = withTiming(1, { duration: 2600, easing: Easing.out(Easing.quad) });
+    const down = withTiming(0.45, { duration: 260 });
+    const up = withTiming(1, { duration: 300 });
+    flap.value = withSequence(down, up, down, up);
+    return () => { cancelAnimation(drift); cancelAnimation(flap); };
+  }, [still, drift, flap]);
+  const flying = useAnimatedStyle(() => ({ transform: [{ translateX: -74 * (1 - drift.value) }, { translateY: 22 * (1 - drift.value) }] }));
   const wings = useAnimatedStyle(() => ({ transform: [{ scaleY: flap.value }] }));
   return (
     <Animated.View style={[styles.birds, { top: short ? horizon.birds.topShort : horizon.birds.top }, flying]}>
@@ -120,7 +101,6 @@ export function Birds({ beat, color, still, short }: { beat: number; color: stri
 }
 
 const styles = StyleSheet.create({
-  hills: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   cloud: { position: 'absolute', right: horizon.cloud.right, top: horizon.cloud.top },
   star: { position: 'absolute' },
   birds: { position: 'absolute', left: horizon.birds.left },

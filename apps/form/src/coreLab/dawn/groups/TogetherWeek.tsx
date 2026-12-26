@@ -10,7 +10,7 @@ import { Words } from './lettering';
 import { useStudioFontScale } from '../../typeScale';
 import { crew } from './crew.tokens';
 import { scenery, together } from './horizon.tokens';
-import { goal, visibleCheckIns, type Room } from './model';
+import { fullSun, visibleCheckIns, type Room } from './model';
 import { lift, useSeen } from './motion';
 
 const { sun, trail, head } = together.week;
@@ -23,7 +23,7 @@ function Day({ theme, rise, count, peak, index, seen, today, color }: {
   const up = useSharedValue(reduced ? level : 0);
   useEffect(() => {
     if (reduced) up.value = level;
-    else if (seen) up.value = withDelay(index * 65, withSpring(level, lift));
+    else if (seen) up.value = withDelay(index * 30, withSpring(level, lift));
     return () => cancelAnimation(up);
   }, [reduced, seen, level, index, up]);
   const rising = useAnimatedStyle(() => ({ transform: [{ translateY: -up.value * rise }] }));
@@ -40,13 +40,13 @@ function Day({ theme, rise, count, peak, index, seen, today, color }: {
   );
 }
 
-/** The whole crew's week. It counts hellos, never people by name, and never a run of days. */
+/** The whole crew's week. It counts check-ins, never people by name, and never a run of days. */
 export function TogetherWeek({ theme, room }: { theme: Theme; room: Room }) {
   const colors = scenery(theme.id, room.group.art);
   const { ref, seen } = useSeen();
   const today = visibleCheckIns(room).length;
   const days = [...room.week, { day: 'Today', count: today }];
-  const peak = Math.max(goal, ...days.map(day => day.count));
+  const peak = Math.max(fullSun, ...days.map(day => day.count));
   const quiet = days.every(day => !day.count);
   // A week that has not started keeps its suns low and takes little room.
   const rise = quiet ? together.week.resting : together.week.rise;
@@ -56,7 +56,7 @@ export function TogetherWeek({ theme, room }: { theme: Theme; room: Room }) {
   return (
     <View style={styles.week}>
       <View ref={ref} collapsable={false} accessible accessibilityRole="image"
-        accessibilityLabel={quiet ? 'This week’s suns have not come up yet.' : `Hellos from the whole crew each day: ${spoken}.`}>
+        accessibilityLabel={quiet ? 'This week’s suns have not come up yet.' : `Check-ins from the whole crew each day: ${spoken}.`}>
         <View style={[styles.sky, { height: rise + sun + (quiet ? 0 : head) }]}>
           {days.map(({ day, count }, i) => (
             <Day key={day + i} theme={theme} rise={rise} count={count} peak={peak} index={i} seen={seen} today={i === 6} color={colors.sun} />
@@ -77,8 +77,8 @@ export function TogetherWeek({ theme, room }: { theme: Theme; room: Room }) {
           ))}
         </View>
       </View>
-      <Caption theme={theme}>{quiet ? 'A sun comes up here for every day someone says hello.'
-        : 'Everyone’s hellos together. Shared workouts don’t count here.'}</Caption>
+      <Caption theme={theme}>{quiet ? 'Each day with a check-in brings up a sun.'
+        : 'Everyone’s check-ins together. Shared workouts don’t count here.'}</Caption>
     </View>
   );
 }

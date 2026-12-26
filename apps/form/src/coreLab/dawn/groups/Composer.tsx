@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type Ref } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
@@ -17,7 +17,7 @@ export type ComposerHandle = { fill(text: string): void };
 type Key = NativeSyntheticEvent<TextInputKeyPressEventData>;
 
 const limit = 400;
-const starters = ['I’m here with you.', 'Cheering you on!', 'Glad you stopped by.'];
+const starters = ['Good to hear from you.', 'Well done.', 'I’m with you on that.'];
 // Half-written words survive a look at Together or a trip to the log. They stay in memory on this device only.
 const drafts = new Map<string, string>();
 
@@ -58,7 +58,7 @@ function SendButton({ theme, ready, label, onPress }: { theme: Theme; ready: boo
   );
 }
 
-export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo, cancelReply, helpful, adding, setAdding, log, share, send }: {
+export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo, cancelReply, helpful, readers, space, onFocus, adding, setAdding, log, share, send }: {
   ref?: Ref<ComposerHandle>; theme: Theme; title: string;
   /** One draft for each place a message can go. */
   draftKey: string; startFocused: boolean;
@@ -66,6 +66,10 @@ export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo
   replyingTo?: { id: string; name: string }; cancelReply(): void;
   /** Offers words to start from. Off for someone who is just reading. */
   helpful: boolean;
+  /** Who will read this, and the name they will see. Given until the person has written here once. */
+  readers?: { group: string; name: string };
+  /** The height the chat has left above any keyboard, counted in ordinary text. */
+  space: number; onFocus(on: boolean): void;
   adding: boolean; setAdding(open: boolean): void; log(): void; share(): void; send(text: string): void;
 }) {
   const { width } = useWindowDimensions();
@@ -94,16 +98,23 @@ export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo
     send(said);
   }
   const scale = useStudioFontScale();
+  // With a keyboard up on a small phone, the message being answered needs the height more than a line about it does.
+  const close = space < chat.composer.tight;
   // The hint always fits on one line: it gets shorter on a narrow screen, in larger text or for a longer group name.
-  const room = width - (replyingTo ? 124 : 180);
-  const hints = replyingTo ? ['Write a reply…'] : [`Message ${title}…`, 'Say something…'];
+  const room = width - (replyingTo && !close ? 124 : 180);
+  const hints = replyingTo ? [...(close ? [`Reply to ${replyingTo.name}…`] : []), 'Write a reply…'] : [`Message ${title}…`, 'Say something…'];
   const placeholder = hints.find(hint => hint.length * chat.composer.letter * scale < room) ?? 'Write…';
+  // With little height left, the message being answered matters more than a tall field.
+  const lines = Math.max(scale > 1.3 ? 1 : 2, Math.min(chat.composer.lines, Math.floor(space * chat.composer.share / chat.composer.line)));
+  const seen = readers && `${readers.group} sees this from ${readers.name}`;
+  const audience = readers && `${seen}, and so will people who join later.`;
+  const audienceId = useId();
   const label = replyingTo ? `Your reply to ${replyingTo.name}` : `Message to ${title}`;
   const type = [voice(theme, 'body'), s.type];
   const suggest = !!replyingTo && helpful && (!text || starters.includes(text));
   return (
     <View style={s.root}>
-      {replyingTo && (
+      {replyingTo && !close && (
         <Rise key={replyingTo.id} distance={30}>
           <View style={s.replying}>
             <Icon name="message-circle" size={19} color={theme.muted} />
@@ -112,10 +123,20 @@ export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo
           </View>
         </Rise>
       )}
+      {/* Without the room for it, the same words are still spoken with the field. */}
+      {audience && Platform.OS === 'web' && <Text nativeID={audienceId} aria-hidden style={s.spoken}>{audience}</Text>}
+      {audience && !close && (
+        <View aria-hidden={Platform.OS === 'web'} style={s.window}>
+          <Rise distance={40}><View style={s.readers}>
+            <Icon name="eye" size={19} color={theme.muted} />
+            <Words theme={theme} role="note" color={theme.muted} style={s.shrinkFill}>{space >= (width < 365 ? chat.composer.roomyNarrow : chat.composer.roomy) ? audience : `${seen}.`}</Words>
+          </View></Rise>
+        </View>
+      )}
       {suggest && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={s.chips} contentContainerStyle={s.chipRow}>
-          {starters.map((starter, i) => (
-            <Rise key={starter} index={i + 1} distance={34}>
+          {starters.map(starter => (
+            <Rise key={starter} index={1} distance={34}>
               <PressFeedback accessibilityLabel={`Start with: ${starter} You can change it before you send it.`} onPress={() => fill(starter)}
                 style={[s.chip, { backgroundColor: text === starter ? crew.color.warm : crew.color.warmSoft }]}>
                 <Words theme={theme} role="noteStrong">{starter}</Words>
@@ -126,14 +147,16 @@ export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo
       )}
       {adding && !replyingTo && <ComposerTray theme={theme} log={log} share={share} />}
       <View style={s.row}>
-        {!replyingTo && <AddButton theme={theme} open={adding} onPress={() => setAdding(!adding)} />}
+        {!replyingTo ? <AddButton theme={theme} open={adding} onPress={() => setAdding(!adding)} />
+          : close && <PressFeedback accessibilityLabel="Cancel reply" onPress={cancelReply} style={[s.add, { backgroundColor: theme.soft }]}><Icon name="x" size={22} color={theme.action} /></PressFeedback>}
         <Pressable accessible={false} tabIndex={-1} onPress={focus} style={[s.field, { backgroundColor: theme.card, borderColor: focused ? theme.action : theme.line }]}>
-          <View style={[s.grow, { maxHeight: chat.composer.line * chat.composer.lines * scale + chat.composer.fieldY * 2 }]}>
+          <View style={[s.grow, { maxHeight: chat.composer.line * lines * scale + (chat.composer.fieldY - chat.composer.fieldClip) * 2 }]}>
             {/* An unseen twin of the text sets the height, so the field grows and shrinks by whole lines. */}
             <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no" style={[type, s.twin]}>{text.endsWith('\n') || !text ? text + ' ' : text}</Text>
-            <TextInput ref={input} multiline value={text} onChangeText={write} maxLength={limit} accessibilityLabel={label}
+            <TextInput ref={input} multiline value={text} onChangeText={write} maxLength={limit} accessibilityLabel={label} accessibilityHint={audience}
+              {...(Platform.OS === 'web' && audience && { 'aria-describedby': audienceId })}
               placeholder={placeholder} placeholderTextColor={theme.muted} textAlignVertical="top"
-              onFocus={() => { setFocused(true); if (adding) setAdding(false); }} onBlur={() => setFocused(false)}
+              onFocus={() => { setFocused(true); onFocus(true); if (adding) setAdding(false); }} onBlur={() => { setFocused(false); onFocus(false); }}
               onKeyPress={(event: Key) => {
                 const { key, shiftKey, isComposing } = event.nativeEvent as TextInputKeyPressEventData & { shiftKey?: boolean; isComposing?: boolean };
                 if (key === 'Escape' && replyingTo) cancelReply();
@@ -154,15 +177,20 @@ export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo
 // The whole field shows focus with its border, so the browser's inner box is not needed.
 const noOutline = Platform.OS === 'web' ? { outlineStyle: 'none' as never } : {};
 const s = StyleSheet.create({
-  root: { flexShrink: 1, minHeight: 0 },
+  root: { flexShrink: 1, minHeight: 0, justifyContent: 'flex-end' },
+  readers: { flexDirection: 'row', gap: v3.space.s8, paddingLeft: v3.space.s8, paddingRight: v3.space.s8, paddingBottom: v3.space.s10 },
+  // Clipped, so the line comes up from behind the field and never crosses it.
+  window: { overflow: 'hidden' },
+  spoken: { position: 'absolute', width: chat.offscreen, height: chat.offscreen, overflow: 'hidden', opacity: 0 },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: v3.space.s8 },
   add: { width: crew.size.field, height: crew.size.field, borderRadius: crew.size.field, alignItems: 'center', justifyContent: 'center' },
   field: {
     flex: 1, minWidth: 0, minHeight: crew.size.field, flexDirection: 'row', alignItems: 'flex-end', borderWidth: v3.stroke.outline,
     borderRadius: v3.radius.r24, paddingLeft: chat.composer.fieldX, paddingRight: chat.composer.sendInset - v3.stroke.outline,
   },
-  grow: { flex: 1, minWidth: 0, overflow: 'hidden' },
-  type: { paddingVertical: chat.composer.fieldY - v3.stroke.outline, paddingHorizontal: 0 },
+  // Long text scrolls behind this edge, so it never touches the border.
+  grow: { flex: 1, minWidth: 0, overflow: 'hidden', marginVertical: chat.composer.fieldClip },
+  type: { paddingVertical: chat.composer.fieldY - v3.stroke.outline - chat.composer.fieldClip, paddingHorizontal: 0 },
   twin: { opacity: 0, ...(Platform.OS === 'web' ? { whiteSpace: 'pre-wrap' as never } : {}) },
   input: { ...StyleSheet.absoluteFill as object, height: '100%', ...noOutline },
   send: { width: v3.size.touchMinimum, height: v3.size.touchMinimum, marginBottom: v3.stroke.line / 2, alignItems: 'center', justifyContent: 'center' },

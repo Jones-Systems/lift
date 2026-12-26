@@ -7,6 +7,7 @@ import { Face } from '../../groups/art';
 import { chat } from './chat.tokens';
 import { crew } from './crew.tokens';
 import { Words } from './lettering';
+import { headOf } from './ChatScroll';
 import { Bubble, Halo, Lifted } from './MessageBubble';
 import { Cheer, Received } from './MessageCheer';
 import { nameOf, visibleReplies, type Message, type Room } from './model';
@@ -33,16 +34,19 @@ function Quiet({ theme, label, text, icon, onPress }: { theme: Theme; label: str
 }
 
 /** One person's message with everything that belongs to it: the workout, the cheers and the thread under it. */
-export function MessageItem({ theme, room, message, narrow, columnWidth, settle, answering, canReply, open, workoutOpen, arrived, arrivedReply, actions }: {
+export function MessageItem({ theme, room, message, narrow, columnWidth, settle, brief, answering, canReply, open, workoutOpen, arrived, arrivedReply, actions }: {
   theme: Theme; room: Room; message: Message; narrow: boolean; columnWidth: number;
   /** Place in the short wave that plays as the chat opens. */
   settle: number;
+  /** Hardly any height is left, so what was said has to be seen before who said it. */
+  brief: boolean;
   answering: boolean; canReply: boolean; open: boolean; workoutOpen: boolean; arrived: boolean; arrivedReply?: string; actions: MessageActions;
 }) {
   const { id, text, workout } = message;
   const own = message.author === 'me';
   const who = nameOf(room, message.author);
   const replies = visibleReplies(room, message);
+  const head = (node: View | null) => actions.register(headOf(id), node);
   const said = (
     <Lifted active={answering} radius={workout ? crew.radius.card : crew.radius.bubble} side={workout ? undefined : own ? 'right' : 'left'}>
       {text && <View style={workout && (own ? s.ownText : s.text)}><Halo active={arrived} /><Bubble theme={theme} own={own} text={text} /></View>}
@@ -63,11 +67,13 @@ export function MessageItem({ theme, room, message, narrow, columnWidth, settle,
             </View>
           )}
           <View style={s.column}>
-            <View style={[s.byline, own && s.end]}>
-              <Words theme={theme} role="noteStrong">{own ? 'You' : who}</Words>
-              <Words theme={theme} role="note" color={theme.muted}>{message.when}</Words>
+            <View ref={brief ? undefined : head} collapsable={false}>
+              <View style={[s.byline, own && s.end]}>
+                <Words theme={theme} role="noteStrong">{own ? 'You' : who}</Words>
+                <Words theme={theme} role="note" color={theme.muted}>{message.when}</Words>
+              </View>
+              <View ref={brief ? head : undefined} collapsable={false}>{said}</View>
             </View>
-            {said}
             <View style={[s.actions, own && s.ownActions]}>
               {own ? (
                 <>

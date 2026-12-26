@@ -1,45 +1,37 @@
-import { useId } from 'react';
-import Svg, { Circle, ClipPath, Defs, G, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { crew } from './crew.tokens';
 import { together } from './horizon.tokens';
 import type { Feeling } from './model';
 
-const { sun, sunDeep, hill, ember, warm, ridge } = crew.color;
-const { night } = together;
+const { sun, warm, shadow: ink } = crew.color;
+const line = { stroke: ink, strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' } as const;
 
-/** One small picture of the same sun for each way of dropping in: up, resting on the hill, asleep, behind a cloud. */
+/** One fine-drawn sky for each way of checking in: a full sun, a low sun, a moon, and a sun behind a cloud. */
 export function FeelingMark({ feeling, size = 26, plate = false }: {
   feeling: Feeling; size?: number;
   /** A pale sky behind the picture, for dark bubbles. */
   plate?: boolean;
 }) {
-  const clip = `mark${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
   return (
-    <Svg width={size} height={size} viewBox={plate ? '-5 -5 38 38' : '0 0 28 28'}>
-      {plate && <Circle cx={14} cy={14} r={19} fill={crew.color.warmSoft} />}
+    <Svg width={size} height={size} viewBox={plate ? '-6 -6 40 40' : '0 0 28 28'}>
+      {plate && <Circle cx={14} cy={14} r={20} fill={crew.color.warmSoft} />}
       {feeling === 'Here today' ? (
-        <G>
-          <Path d="M14 1V5M14 23V27M1 14H5M23 14H27M4.8 4.8L7.6 7.6M20.4 20.4L23.2 23.2M4.8 23.2L7.6 20.4M20.4 7.6L23.2 4.8" stroke={sunDeep} strokeWidth={2.6} strokeLinecap="round" />
-          <Circle cx={14} cy={14} r={6.6} fill={sunDeep} />
-        </G>
+        <>
+          <Circle cx={14} cy={14} r={6} fill={sun} />
+          <Path d="M14 2V4.800M14 23.200V26M2 14H4.800M23.200 14H26M5.500 5.500L7.500 7.500M20.500 20.500L22.500 22.500M5.500 22.500L7.500 20.500M20.500 7.500L22.500 5.500" {...line} />
+        </>
       ) : feeling === 'Taking it easy' ? (
-        <G>
-          <Defs><ClipPath id={clip}><Rect x={0} y={0} width={28} height={18} /></ClipPath></Defs>
-          <Circle cx={14} cy={17} r={8} fill={sunDeep} clipPath={`url(#${clip})`} />
-          <Path d="M14 3V6M4 8L6.4 10M24 8L21.6 10" stroke={sunDeep} strokeWidth={2.6} strokeLinecap="round" />
-          <Path d="M1 19Q8 15 14 18T27 18V22Q20 27 13 24T1 24Z" fill={hill} />
-        </G>
+        <>
+          <Path d="M6.500 18.500A7.500 7.500 0 0 1 21.500 18.500Z" fill={sun} />
+          <Path d="M2 18.500H26M7 23H21M14 5V7.500M4.800 9.300L6.700 11M23.200 9.300L21.300 11" {...line} />
+        </>
       ) : feeling === 'Rest day' ? (
-        <G>
-          <Path d="M17 3A11 11 0 1 0 25 18Q13 20 17 3" fill={night} />
-          <Path d="M22 3Q22.500 6.500 26 7Q22.500 7.500 22 11Q21.500 7.500 18 7Q21.500 6.500 22 3" fill={sunDeep} />
-        </G>
+        <Path d="M16.500 4A10.500 10.500 0 1 0 24 17.500A8.800 8.800 0 0 1 16.500 4Z" {...line} fill={warm} />
       ) : (
-        <G>
-          <Circle cx={18} cy={10} r={7.500} fill={sun} />
-          <Path d="M2 21Q1 15 7 14.500Q9 9 15 11Q19 12 19 15.500Q25 15 25 20Q25 24 20 24H6Q2 24 2 21Z" fill={warm} stroke={ridge} strokeWidth={1.6} />
-          <Path d="M13.500 21.500Q9.500 19 10 16.800Q11.500 15 13.500 17Q15.500 15 17 16.800Q17.500 19 13.500 21.500" fill={ember} />
-        </G>
+        <>
+          <Circle cx={18.5} cy={10} r={6} fill={sun} />
+          <Path d="M8 23.500A5 5 0 0 1 7.600 13.600A6.500 6.500 0 0 1 19.900 14.900A4.400 4.400 0 0 1 20 23.500Z" {...line} fill={together.cloud} />
+        </>
       )}
     </Svg>
   );

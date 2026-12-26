@@ -1,6 +1,6 @@
 // The page shell for finding, joining and managing a group: a scrolling page with an optional dock that stays in reach.
-import { type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { Theme } from '../../contract';
 import { Back, DockEdge, useScrollEdge } from '../../kit';
@@ -17,21 +17,29 @@ export function useRoom() {
 
 export function Frame({ theme, back, backLabel, trailing, header, children, dock, testID }: {
   theme: Theme; back?(): void; backLabel?: string; trailing?: ReactNode;
-  /** Edge to edge, above the page's own margins. It scrolls with the page. */
-  header?: ReactNode; children: ReactNode; dock?: ReactNode; testID: string;
+  /** A landscape edge to edge. It scrolls with the page, and the way back floats over it on its own bit of paper. */
+  header?: { height: number; art: ReactNode }; children: ReactNode; dock?: ReactNode; testID: string;
 }) {
   const { gutter } = useRoom();
   const edge = useScrollEdge(testID);
+  const [past, setPast] = useState(false);
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    edge.scrollProps.onScroll(event);
+    if (header) setPast(event.nativeEvent.contentOffset.y > header.height - v3.size.pt88);
+  };
+  const nav = back && (
+    <View style={[s.nav, { paddingHorizontal: gutter }, !!header && styles.over, past && { backgroundColor: theme.paper }]}
+      pointerEvents={header && !past ? 'box-none' : 'auto'}>
+      <View style={!!header && [styles.paper, { backgroundColor: theme.paper }]}><Back theme={theme} label={backLabel} onPress={back} /></View>
+      {trailing}
+    </View>
+  );
+  // The landscape comes first in the page and the way back lies over it, so reading order still starts with Back.
   return (
     <View style={s.fill} testID={testID}>
-      {back && (
-        <View style={[s.nav, { paddingHorizontal: gutter }]}>
-          <Back theme={theme} label={backLabel} onPress={back} />
-          {trailing}
-        </View>
-      )}
-      <ScrollView key={testID} {...edge.scrollProps} keyboardShouldPersistTaps="handled">
-        {header}
+      {nav}
+      <ScrollView key={testID} {...edge.scrollProps} onScroll={onScroll} keyboardShouldPersistTaps="handled">
+        {header?.art}
         <View style={[styles.page, !header && styles.top, { paddingHorizontal: gutter }]}>{children}</View>
       </ScrollView>
       {dock && (
@@ -47,5 +55,8 @@ export function Frame({ theme, back, backLabel, trailing, header, children, dock
 const styles = StyleSheet.create({
   page: { gap: v3.space.s16, paddingBottom: v3.space.s28 },
   top: { paddingTop: v3.space.s4 },
+  over: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 1 },
+  // Pulled left by its own padding, so the arrow keeps the page's margin.
+  paper: { borderRadius: v3.radius.r24, paddingHorizontal: v3.space.s8, marginLeft: -v3.space.s8 },
   dock: { paddingTop: v3.space.s10, paddingBottom: v3.space.s12, gap: v3.space.s8 },
 });

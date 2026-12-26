@@ -5,7 +5,7 @@ import type { Theme } from '../../contract';
 import { Caption, s } from '../../groups/ui';
 import { Type, unbroken } from '../../kit';
 import { door } from './directory.tokens';
-import { Arch, SmallDoor } from './DirectoryDoor';
+import { Arch, SmallDoor, swell } from './DirectoryDoor';
 import { Frame, useRoom } from './DirectoryFrame';
 import { availableGroups, type Listing, type Room } from './model';
 import type { Common } from './shared';
@@ -13,7 +13,7 @@ import type { Common } from './shared';
 function First({ theme, group, choose }: { theme: Theme; group: Listing; choose(): void }) {
   const { short } = useRoom();
   return (
-    <PressFeedback kind="card" onPress={choose} accessibilityLabel={`Choose ${group.title}. ${group.about}`}>
+    <PressFeedback kind="card" scale={swell} onPress={choose} accessibilityLabel={`Choose ${group.title}. ${group.about}`}>
       <Arch theme={theme} art={group.art} radius={door.arch.big} height={short ? door.scene.bigShort : door.scene.big}>
         <View style={styles.hill}>
           <Type theme={theme} role="title" color={door.onHill}>{group.title}</Type>
@@ -45,7 +45,7 @@ export function Create({ theme, rooms, back, choose }: Common & { rooms: Room[];
           ))}
         </View>
       )}
-      <Caption theme={theme} icon="lock">Only you are in it at first. In this demo you can add a sample member later.</Caption>
+      <Caption theme={theme} icon="lock">It’s yours alone until you invite someone. In this demo, that’s a sample member.</Caption>
     </Frame>
   );
 }

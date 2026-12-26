@@ -1,42 +1,24 @@
-// The crew's own landscape. Its sun stands as high as today's hellos have lifted it, and each hello opens one ray.
-import { useEffect, useRef, type ReactNode } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+// The crew's own landscape. Its sun stands as high as today's check-ins have lifted it, and its light opens with it.
+import { useEffect, useRef } from 'react';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Circle, Path } from 'react-native-svg';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Theme } from '../../contract';
+import type { Give } from './HorizonGive';
 import { Birds, Clouds, Hills } from './HorizonHills';
+import { Beams, Disc, Halo } from './HorizonLight';
 import { horizon, scenery } from './horizon.tokens';
 import type { Landscape } from './model';
 
-/** Slower than `lift`: a sun has some weight to it. */
-export const sunrise = { stiffness: 46, damping: 10, mass: 1 } as const;
+/** Slower than `lift`, and it settles without a bounce: a sun has some weight to it. */
+export const sunrise = { stiffness: 40, damping: 12.5, mass: 1 } as const;
 
-function Ray({ index, total, open, color }: { index: number; total: number; open: boolean; color: string }) {
-  const reduced = useReduceMotion();
-  const reach = useSharedValue(open && reduced ? 1 : 0);
-  useEffect(() => {
-    const target = open ? 1 : 0;
-    reach.value = reduced ? target : withDelay(open ? 220 + index * 70 : 0, withSpring(target, sunrise));
-    return () => cancelAnimation(reach);
-  }, [open, reduced, index, reach]);
-  const spread = 150 / total;
-  const angle = -75 + spread * (index + 0.5);
-  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${angle}deg` }, { scale: Math.max(0.001, reach.value) }] }));
-  const { ray } = horizon;
-  const half = ray * Math.tan(spread * 0.27 * Math.PI / 180);
-  return (
-    <Animated.View style={[styles.ray, style]}>
-      <Svg width={ray * 2} height={ray * 2}>
-        <Path d={`M${ray} ${ray}L${ray - half} 0H${ray + half}Z`} fill={color} />
-      </Svg>
-    </Animated.View>
-  );
-}
+const { light } = horizon;
+const spokes = Array.from({ length: light.beams }, (_, i) => i * 360 / light.beams);
 
-/** Where the light stands, from 0 (just peeking over the hill) to 1 (all the way up). */
+/** Where the light stands, from 0 (just over the hill) to 1 (all the way up). */
 export const height01 = (count: number, goal: number) => Math.max(0, Math.min(1, count / Math.max(1, goal)));
 
 export function useSunrise(level: number, from = 0): SharedValue<number> {
@@ -53,46 +35,77 @@ export function useSunrise(level: number, from = 0): SharedValue<number> {
   return sun;
 }
 
-/**
- * Fills its parent, or takes `height` on its own. The sky is one flat, calm color so words can sit on it: put them in
- * the upper left. The land ends in a curve of the page's own paper.
- */
-export function Horizon({ theme, art, count, goal, height, short = false, from = 0, birds = true, children, style }: {
-  theme: Theme; art: Landscape; count: number; goal: number;
-  height?: number; short?: boolean;
+/** Fills the header. The sky is one flat, calm color so words can sit on it. The land ends in a curve of the page's own paper. */
+export function Horizon({ theme, art, count, goal, short, from, birds, give }: {
+  theme: Theme; art: Landscape; count: number; goal: number; short: boolean;
   /** The count the sun last stood at. Give today's count to show it already up. */
-  from?: number; birds?: boolean; children?: ReactNode; style?: StyleProp<ViewStyle>;
+  from: number; birds: boolean; give: Give;
 }) {
   const reduced = useReduceMotion();
+  const { width } = useWindowDimensions();
   const colors = scenery(theme.id, art);
   const size = short ? horizon.short : horizon.tall;
   const sun = useSunrise(height01(count, goal), height01(from, goal));
-  const travel = size.high - size.low;
-  const climbing = useAnimatedStyle(() => ({ transform: [{ translateY: -sun.value * travel }] }));
-  const rays = Math.max(goal, Math.min(count, 7));
+  const { slim, land, writing, tall, bar, under } = give;
+  const small = horizon.slim, open = horizon.writing;
+  const at = art === 'summit' ? horizon.sunAt.summit : short ? horizon.sunAt.short : horizon.sunAt.tall;
+  const across = (horizon.sunAt.slim - at) * width;
+
+  const frame = useAnimatedStyle(() => {
+    const back = Math.max(0, land.value - 2);
+    let edge = tall + (bar + size.overlap - tall) * slim.value;
+    edge += (under - edge) * writing.value;
+    edge = under + (edge - under) * back;
+    return { opacity: Math.min(1, Math.max(0, land.value)), transform: [{ translateY: Math.min(0, edge - tall) }] };
+  });
+  const hills = useAnimatedStyle(() => {
+    let high = size.hills + (small.hills - size.hills) * slim.value;
+    high += (open.hills - high) * writing.value;
+    return { transform: [{ scaleY: Math.max(0.001, high / size.hills * Math.min(1, Math.max(0, land.value - 1))) }] };
+  });
+  const climbing = useAnimatedStyle(() => {
+    const go = (from: number, to: number) => from + sun.value * (to - from);
+    let up = go(size.low, size.high) + (go(small.low, small.high) - go(size.low, size.high)) * slim.value;
+    up += (go(open.low, open.high) - up) * writing.value;
+    const back = Math.max(0, land.value - 2);
+    const scale = 1 + (small.sun / size.sun - 1) * slim.value;
+    return { opacity: Math.min(1, back * 8), transform: [
+      { translateX: across * slim.value }, { translateY: size.sun - (up + size.sun) * back },
+      { scale: scale + (open.sun / size.sun - scale) * writing.value },
+    ] };
+  });
+  // Clouds and birds are high in the sky, so they are out of the picture before they could cross the buttons.
+  const high = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - 2.5 * slim.value) }));
+  // The light opens a little wider with every check-in.
+  const opening = useAnimatedStyle(() => ({ transform: [{ scale: 0.5 + 0.5 * sun.value }] }));
   const r = size.sun;
   return (
-    <View style={[{ backgroundColor: colors.sky }, styles.scene, height === undefined ? StyleSheet.absoluteFill : { height }, style]}>
-      <View style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Animated.View style={[styles.sun, { bottom: size.low, left: art === 'summit' ? horizon.sunAt.summit : short ? horizon.sunAt.short : horizon.sunAt.tall }, climbing]}>
-          {Array.from({ length: rays }, (_, i) => <Ray key={i} index={i} total={rays} open={i < count} color={colors.ray} />)}
-          <View style={{ position: 'absolute', left: -r, top: -r }}>
-            <Svg width={r * 2} height={r * 2} viewBox="0 0 60 60">
-              {art === 'moon' ? <Path d="M34 3A27 27 0 1 0 56 38Q30 41 34 3" fill={colors.sun} /> : <Circle cx={30} cy={30} r={30} fill={colors.sun} />}
-            </Svg>
-          </View>
+    <Animated.View style={[StyleSheet.absoluteFill, styles.scene, frame]}
+      pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[styles.sky, { backgroundColor: colors.sky }]} />
+      <Animated.View style={[styles.sun, { left: at * width }, climbing]}>
+        <Animated.View style={[styles.point, opening]}>
+          <Halo r={r * light.halo} color={colors.ray} solid={0.38} />
+          <Beams angles={spokes} from={r * light.from} reach={r * light.reach} half={r * light.half} color={colors.ray} />
         </Animated.View>
+        <Disc r={r} color={colors.sun} moon={art === 'moon'} />
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, high]}>
         <Clouds colors={colors} art={art} />
-        {birds && art !== 'moon' && <Birds beat={count} color={colors.ink} still={reduced} short={short} />}
-        <Hills colors={colors} art={art} paper={theme.paper} height={size.hills} />
-      </View>
-      {children}
-    </View>
+        {birds && art !== 'moon' && <Birds color={colors.ink} still={reduced} short={short} />}
+      </Animated.View>
+      <Animated.View style={[styles.hills, { height: size.hills * horizon.peak }, hills]}>
+        <Hills colors={colors} art={art} paper={theme.paper} />
+      </Animated.View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   scene: { overflow: 'hidden' },
-  sun: { position: 'absolute', width: 0, height: 0 },
-  ray: { position: 'absolute', left: -horizon.ray, top: -horizon.ray, width: horizon.ray * 2, height: horizon.ray * 2 },
+  // Stops just short of the edge, where only land is, so no thread of sky shows along it while it moves.
+  sky: { position: 'absolute', left: 0, right: 0, top: 0, bottom: horizon.tuck },
+  sun: { position: 'absolute', bottom: 0, width: 0, height: 0 },
+  point: { position: 'absolute', width: 0, height: 0 },
+  hills: { position: 'absolute', left: 0, right: 0, bottom: -horizon.tuck, transformOrigin: 'bottom' },
 });

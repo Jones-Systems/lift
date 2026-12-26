@@ -1,18 +1,19 @@
-// Small parts of the sharing pages: what they'll see, a few words, recent workouts, and the groups behind the card.
-import { useEffect, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { cancelAnimation, interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+// Small parts of the sharing pages: what they'll see, a few words, recent workouts, and what was just taken back.
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Platform, StyleSheet, TextInput, View, type ScrollView } from 'react-native';
+import Animated, { cancelAnimation, Easing, interpolateColor, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Session, Theme } from '../../contract';
-import { Print } from '../../groups/art';
 import { choiceProps } from '../../groups/choices';
 import { voice, Words } from './lettering';
 import { crew } from './crew.tokens';
-import type { Landscape, Room } from './model';
+import { fromSession } from './model';
 import { lift } from './motion';
 import { shareArt as art } from './workout.tokens';
+import { WorkoutLane } from './WorkoutLane';
+import { WorkoutDisc } from './WorkoutMarks';
 
 export function ShareToggle({ theme, label, spoken, on, change, small = false }: {
   theme: Theme; label: string; spoken: string; on: boolean; change(on: boolean): void;
@@ -59,64 +60,82 @@ function dayOf(at: number) {
   return new Date(at).toLocaleDateString('en-US', days < 7 ? { weekday: 'long' } : { month: 'short', day: 'numeric' });
 }
 
+/** Which finished workout, told apart by its day, its first exercise and what was in it. */
 export function ShareRecent({ theme, sessions, selected, choose, inset }: {
   theme: Theme; sessions: readonly Session[]; selected: string; choose(id: string): void; inset: number;
 }) {
+  const lane = useRef<ScrollView>(null);
+  const places = useRef<Record<string, number>>({});
+  // A workout that was only peeking in from the side comes all the way into view.
+  useEffect(() => { lane.current?.scrollTo({ x: Math.max(0, (places.current[selected] ?? 0) - inset * 2), animated: true }); }, [inset, selected]);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel="Which workout?"
-      style={{ marginHorizontal: -inset }} contentContainerStyle={[styles.recent, { paddingHorizontal: inset }]}>
-      {sessions.map(session => {
-        const day = dayOf(session.savedAt ?? session.startedAt);
-        const on = session.id === selected;
-        return (
-          <PressFeedback key={session.id} accessibilityLabel={`${day}. ${session.plan.name}`} {...choiceProps('radio', on, () => choose(session.id))}
-            style={[styles.chip, { backgroundColor: on ? theme.soft : crew.color.sand, borderColor: on ? theme.action : crew.color.sand }]}>
-            <Words theme={theme} role="strong" style={styles.day}>{day}</Words>
-            <Words theme={theme} role="note" color={theme.muted}>{session.plan.name}</Words>
-          </PressFeedback>
-        );
-      })}
-    </ScrollView>
+    <View style={styles.which}>
+      <Words theme={theme} role="strong">Which workout?</Words>
+      <WorkoutLane ref={lane} color={theme.paper} accessibilityRole="radiogroup" accessibilityLabel="Which workout?"
+        style={{ marginHorizontal: -inset }} contentContainerStyle={[styles.recent, { paddingHorizontal: inset }]}>
+        {sessions.map(session => {
+          const day = dayOf(session.savedAt ?? session.startedAt);
+          const on = session.id === selected;
+          const { moves, minutes = 0 } = fromSession(session, 'lb');
+          const what = moves.length === 1 ? moves[0].name : `${moves.length} exercises, ${minutes} min`;
+          return (
+            <View key={session.id} onLayout={event => { places.current[session.id] = event.nativeEvent.layout.x; }}>
+              <PressFeedback accessibilityLabel={`${day}. ${session.plan.name}. ${what}`} {...choiceProps('radio', on, () => choose(session.id))}
+                style={[styles.chip, { backgroundColor: on ? theme.soft : theme.card, borderColor: on ? theme.action : crew.color.sandDeep }]}>
+                {!!moves[0] && <WorkoutDisc theme={theme} movement={moves[0].movement} size={art.chip.disc} selected={on} />}
+                <View style={styles.shrink}>
+                  <Words theme={theme} role="strong" style={styles.day}>{day}</Words>
+                  <Words theme={theme} role="note" color={theme.muted}>{what}</Words>
+                </View>
+              </PressFeedback>
+            </View>
+          );
+        })}
+      </WorkoutLane>
+    </View>
   );
 }
 
-function Peek({ theme, landscape, up: shown, right, tilt }: { theme: Theme; landscape: Landscape; up: boolean; right: number; tilt: number }) {
+/** Says who can see a draft, so a preview is never mistaken for something already sent. It sits on the draft's own outline. */
+export function ShareSeen({ theme, words = 'Only you can see this preview' }: { theme: Theme; words?: string }) {
+  return (
+    <View style={[styles.only, { backgroundColor: theme.paper }]}>
+      <Icon name="eye" size={18} color={theme.muted} />
+      <Words theme={theme} role="note" color={theme.muted} style={styles.shrink}>{words}</Words>
+    </View>
+  );
+}
+
+/** One line after taking something back, with the way to undo it. Once someone chooses again it folds away by itself. */
+export function ShareTaken({ theme, from, gone, putBack }: { theme: Theme; from: string; gone: boolean; putBack(): void }) {
   const reduced = useReduceMotion();
-  const up = useSharedValue(shown ? 1 : 0);
+  const [tall, measure] = useState(0);
+  const [spoken, say] = useState('');
+  const line = `Taken back from ${from}.`;
+  const left = useSharedValue(1);
+  // A change inside a region that is already there is what gets read out.
   useEffect(() => {
-    up.value = reduced ? Number(shown) : withSpring(shown ? 1 : 0, lift);
-    return () => cancelAnimation(up);
-  }, [reduced, shown, up]);
-  const { size, out } = art.peek;
-  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: size - out * up.value }, { rotate: `${tilt * up.value}deg` }] }));
+    const wait = setTimeout(() => say(line), 120);
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(line);
+    return () => clearTimeout(wait);
+  }, [line]);
+  useEffect(() => {
+    left.value = reduced ? Number(!gone) : withTiming(Number(!gone), { duration: 260, easing: Easing.inOut(Easing.quad) });
+    return () => cancelAnimation(left);
+  }, [gone, left, reduced]);
+  const fold = useAnimatedStyle(() => ({ height: tall * left.value }));
   return (
-    <Animated.View style={[styles.peek, { right, width: size, height: size }, rise]}>
-      <Print theme={theme} art={landscape} size={size} />
-    </Animated.View>
-  );
-}
-
-/** The chosen groups come up behind the card, so it is plain where it is going. */
-export function ShareStage({ theme, rooms, chosen, words = 'Only you can see this preview', children }: {
-  theme: Theme; rooms: readonly Room[]; chosen: readonly string[]; words?: string; children: ReactNode;
-}) {
-  const step = Math.min(art.peek.step, art.peek.span / Math.max(1, rooms.length));
-  return (
-    <View>
-      <View style={styles.behind}>
-        <View style={styles.only}>
-          <Icon name="eye" size={18} color={theme.muted} />
-          <Words theme={theme} role="note" color={theme.muted} style={styles.shrink}>{words}</Words>
-        </View>
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          {rooms.map(({ group }, i) => (
-            <Peek key={group.id} theme={theme} landscape={group.art} up={chosen.includes(group.id)} right={art.peek.right + i * step}
-              tilt={i % 2 ? -art.peek.tilt : art.peek.tilt} />
-          ))}
+    <Animated.View style={[styles.fold, tall > 0 && fold]}>
+      <View style={tall > 0 && styles.pinned} onLayout={event => measure(event.nativeEvent.layout.height)}>
+        <View style={styles.taken} aria-hidden={gone} accessibilityElementsHidden={gone} importantForAccessibility={gone ? 'no-hide-descendants' : 'auto'}>
+          <Words theme={theme} role="note" style={styles.shrink}>{line}</Words>
+          <PressFeedback accessibilityLabel="Put it back" disabled={gone} onPress={putBack} style={styles.putBack}>
+            <Words theme={theme} role="noteStrong" color={theme.action}>Put it back</Words>
+          </PressFeedback>
         </View>
       </View>
-      {children}
-    </View>
+      <View accessibilityLiveRegion="polite" aria-live="polite" style={styles.spoken}><Words theme={theme}>{gone ? '' : spoken}</Words></View>
+    </Animated.View>
   );
 }
 
@@ -130,11 +149,18 @@ const styles = StyleSheet.create({
   track: { justifyContent: 'center' },
   field: { minHeight: art.field.height, borderRadius: art.field.radius, borderWidth: art.field.line, paddingHorizontal: art.field.pad,
     paddingVertical: art.field.top },
-  focus: { outlineWidth: 0, borderWidth: art.line },
+  // The border itself shows the focus.
+  focus: { outlineStyle: 'solid', outlineWidth: 0, borderWidth: art.line },
+  which: { gap: art.close * 2 },
   recent: { gap: art.gap },
-  chip: { minHeight: art.chip.height, borderRadius: art.chip.radius, borderWidth: art.line, paddingHorizontal: art.chip.pad, justifyContent: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: art.close * 2, minHeight: art.chip.height, borderRadius: art.chip.radius, borderWidth: art.line,
+    paddingLeft: art.chip.near, paddingRight: art.chip.pad, paddingVertical: art.chip.near },
   day: { fontSize: art.field.size, lineHeight: art.field.lead },
-  behind: { minHeight: art.peek.caption, justifyContent: 'flex-end', paddingBottom: art.close * 2, paddingRight: art.peek.size },
-  only: { flexDirection: 'row', alignItems: 'center', gap: art.close * 2 },
-  peek: { position: 'absolute', bottom: 0 },
+  only: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: art.close * 2, minHeight: art.seen.over * 2, maxWidth: art.seen.wide,
+    marginVertical: -art.seen.over, paddingHorizontal: art.seen.pad, borderRadius: art.seen.over },
+  fold: { overflow: 'hidden' },
+  pinned: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  taken: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: art.close, paddingBottom: art.close },
+  putBack: { minHeight: art.toggle.small, justifyContent: 'center' },
+  spoken: { position: 'absolute', width: art.offscreen, height: art.offscreen, overflow: 'hidden', opacity: 0 },
 });

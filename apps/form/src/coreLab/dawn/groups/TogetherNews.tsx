@@ -15,7 +15,7 @@ export function TogetherNews({ theme, news }: { theme: Theme; news: News[] }) {
   return (
     <View style={styles.trail}>
       {news.map((item, i) => (
-        <Rise key={item.id} index={i} tilt={-2} style={i % 2 === 1 && styles.aside}>
+        <Rise key={item.id} index={i} style={i % 2 === 1 && styles.aside}>
           <View style={styles.stop}>
             {i > 0 && (
               <View style={[styles.path, { left: i % 2 ? -together.news.step + 10 : 10 }]} pointerEvents="none">

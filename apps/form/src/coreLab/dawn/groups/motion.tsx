@@ -8,8 +8,8 @@ import Animated, {
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { crew } from './crew.tokens';
 
-/** The one spring of these screens: a quick rise with a small, soft overshoot. */
-export const lift = { stiffness: 210, damping: 19, mass: 1 } as const;
+/** The one spring of these screens: a quick, confident rise that settles without a bounce. */
+export const lift = { stiffness: 210, damping: 24, mass: 1 } as const;
 
 /** True once the view has been scrolled into sight. Native lists are short, so there it is true on layout. */
 export function useSeen(play = true) {
@@ -38,7 +38,7 @@ export function Rise({ children, index = 0, distance = 26, tilt = 0, play = true
   const up = useSharedValue(move ? 0 : 1);
   useEffect(() => {
     if (!move) up.value = 1;
-    else if (seen) up.value = withDelay(Math.min(index, 6) * 55, withSpring(1, lift));
+    else if (seen) up.value = withDelay(Math.min(index, 5) * 40, withSpring(1, lift));
     return () => cancelAnimation(up);
   }, [move, seen, index, up]);
   const moving = useAnimatedStyle(() => ({

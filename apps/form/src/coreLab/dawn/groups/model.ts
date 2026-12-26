@@ -60,7 +60,8 @@ export type Room = {
   week: { day: string; count: number }[];
 };
 
-export const goal = 5;
+/** How many check-ins lift the drawn sun to its highest. It is only for the art: never show it as a target, or count who is missing. */
+export const fullSun = 5;
 let serial = 0;
 export const newId = (prefix: string) => `${prefix}-${++serial}`;
 const squat: SharedMove = { id: 'squat', name: 'Squat', movement: 'squat', weighted: false, sets: [{ reps: 8, kg: 0 }, { reps: 8, kg: 0 }, { reps: 6, kg: 0 }] };
@@ -73,16 +74,16 @@ const conversations: Record<Landscape, Seed[]> = {
     { author: 'Acorn', when: '6:40 am', cheers: ['Otter', 'Red Kite'], text: 'Coffee’s on. Saving a spot for anyone starting a little late today.',
       replies: [
         ['Otter', 'Save me the comfy chair.'],
-        ['Red Kite', 'Kettle’s on here too. Morning, all!', ['Acorn']],
+        ['Red Kite', 'Kettle’s on here too. Morning, all.', ['Acorn']],
         ['Sunbeam', 'Late is my favorite time to start.', ['Acorn', 'Otter']],
         ['Acorn', 'Comfy chair is yours, Otter.'],
       ] },
     { author: 'Sunbeam', when: '7:05 am', cheers: ['Acorn'], text: 'First morning back in a while. A hello would be lovely.',
-      replies: [['Acorn', 'So good to see you back!', ['Red Kite']]] },
+      replies: [['Acorn', 'So good to see you back.', ['Red Kite']]] },
     { author: 'Red Kite', when: '7:30 am', cheers: ['Acorn', 'Sunbeam', 'Otter'], text: 'Slow and steady, and the knees said thank you.',
       workout: { kind: 'workout', title: 'Gentle full body', minutes: 18, moves: [squat, row, bridge], weights: false, unit: 'lb' },
       replies: [['Otter', 'Those bridges get me every time.'], ['Sunbeam', 'I might try this one tomorrow.']] },
-    { author: 'Otter', when: '8:15 am', cheers: ['Sunbeam'], text: 'Setting tomorrow’s alarm a little later. See you when I see you!' },
+    { author: 'Otter', when: '8:15 am', cheers: ['Sunbeam'], text: 'Setting tomorrow’s alarm a little later. See you when I see you.' },
   ],
   summit: [
     { author: 'Red Kite', when: '7:20 am', cheers: ['Otter'], text: 'Saving a cheer for whoever needs one today.' },
@@ -96,7 +97,7 @@ const conversations: Record<Landscape, Seed[]> = {
   ],
   moon: [
     { author: 'Acorn', when: '9:15 pm', cheers: ['Red Kite'], text: 'It’s nice to have this little moment at the end of the day.' },
-    { author: 'Red Kite', when: '9:48 pm', cheers: ['Acorn'], text: 'The house is finally quiet. Hello, night crew!' },
+    { author: 'Red Kite', when: '9:48 pm', cheers: ['Acorn'], text: 'The house is finally quiet. Hello, night crew.' },
   ],
   forest: [],
 };
@@ -165,12 +166,14 @@ export function checkIn(room: Room, feeling: Feeling, note?: string): Room {
 }
 export const undoCheckIn = (room: Room): Room => ({ ...room, checkIns: room.checkIns.filter(c => c.author !== 'me') });
 
+const spelled = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+/** The one way we say how many people checked in, on every page. It never says out of how many. */
+export const checkedIn = (count: number) => count ? `${spelled[count] ?? count} checked in today` : 'A quiet day so far';
+
 /** The Today row. It states what happened and never asks for anything. */
 export function summary(room: Room) {
   if (room.quiet) return 'Just reading';
-  const count = visibleCheckIns(room).length;
-  if (count >= goal) return 'All five dropped in today';
-  return count ? `${count} of ${goal} group check-ins` : 'Quiet so far today';
+  return checkedIn(visibleCheckIns(room).length);
 }
 export function availableGroups(rooms: readonly Room[]) {
   const free = (group: Listing) => !rooms.some(room => room.group.id === group.id);

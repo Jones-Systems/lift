@@ -1,53 +1,38 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
-import type { Theme } from '../../contract';
 import { Link } from '../../groups/ui';
-import { voice, Words } from './lettering';
 import { useStudioFontScale } from '../../typeScale';
+import { landed } from './HorizonGive';
 import { HorizonScroll } from './HorizonScroll';
-import { together } from './horizon.tokens';
-import { goal, myCheckIn, undoCheckIn, visibleCheckIns, type Feeling } from './model';
-import { Rise, RisingNumber } from './motion';
+import { horizon, together } from './horizon.tokens';
+import { Words } from './lettering';
+import { checkedIn, fullSun, myCheckIn, undoCheckIn, visibleCheckIns, type CheckIn, type Feeling } from './model';
+import { Rise } from './motion';
 import type { RoomProps } from './shared';
-import { TogetherArc } from './TogetherArc';
+import { arcSize, TogetherArc } from './TogetherArc';
 import { TogetherCheckIn } from './TogetherCheckIn';
 import { TogetherNews } from './TogetherNews';
 import { TogetherToday } from './TogetherToday';
 import { TogetherWeek } from './TogetherWeek';
 
-export type TogetherProps = RoomProps & { chat(): void };
+export type TogetherProps = RoomProps & {
+  chat(): void; short: boolean;
+  /** How far the slim header reaches over this page, and the value that gives the header its land back. */
+  under: number; sky: SharedValue<number>;
+};
 
-function words(count: number, mine: boolean, narrow: boolean, light: 'sun' | 'moon') {
-  if (count > goal) return `All five and then some. Look at that ${light}!`;
-  if (count === goal) return `Look at that ${light}!`;
-  if (mine) return `Your hello just lifted the ${light}. Good to see you.`;
-  if (count === goal - 1) return narrow ? 'One more hello lifts it all the way.' : `One more hello brings the ${light} all the way up.`;
-  return count ? `Every hello lifts the ${light} a little.` : `The first hello brings the ${light} over the hill.`;
+/** What the light says. It never counts who is missing or asks for one more. */
+function words(count: number, mine: boolean, reading: boolean, night: boolean) {
+  if (count >= fullSun) return `A full, bright ${night ? 'evening' : 'morning'}.`;
+  if (mine) return `Good to see you. The ${night ? 'moon' : 'sun'} is a little higher for it.`;
+  return reading ? 'You’re just reading. That’s\u00a0welcome\u00a0here.' : `Every check-in lifts the ${night ? 'moon' : 'sun'} a little.`;
 }
 
-function Count({ theme, count, night, whole }: {
-  theme: Theme; count: number; night: boolean;
-  /** Large text sets the line as one piece, so it wraps like any other sentence. */
-  whole: boolean;
-}) {
-  const rest = count > goal ? ' dropped in' : ` of ${goal} dropped in`;
-  if (!count || count === goal || whole) return (
-    <Words theme={theme} role="title" style={styles.count}>
-      {!count ? `A brand new ${night ? 'evening' : 'morning'}` : count === goal ? 'All five dropped in' : `${count}${rest}`}
-    </Words>
-  );
-  return (
-    <View accessible accessibilityRole="header" accessibilityLabel={`${count}${rest}`} style={styles.counting}>
-      <RisingNumber value={count} style={[voice(theme, 'title'), styles.count]} />
-      <Words theme={theme} role="title" style={styles.count}>{rest}</Words>
-    </View>
-  );
-}
-
-/** Today's hellos and the crew's news. This is the only page where anyone checks in. */
-export function Together({ theme, room, change, chat }: TogetherProps) {
+/** Today's check-ins and the crew's news. This is the only page where anyone checks in. */
+export function Together({ theme, room, change, chat, short, under, sky }: TogetherProps) {
   const reduced = useReduceMotion();
   const scroll = useRef<ScrollView>(null);
   const { width } = useWindowDimensions();
@@ -58,25 +43,35 @@ export function Together({ theme, room, change, chat }: TogetherProps) {
   const mine = myCheckIn(room);
   const [feeling, choose] = useState<Feeling>();
   const [asking, setAsking] = useState(!room.quiet);
+  const [taken, setTaken] = useState<CheckIn>();
   const before = useRef(mine?.id).current;
   const count = arrivals.length;
+  const { base, hills } = arcSize(short);
+  // The header takes its own sky back as soon as the page moves, and its hills as this page's hills pass under it.
+  const [soon, gone] = [v3.space.s20, base + hills];
+  const follow = { value: sky, at: [0, soon, base + hills / 2, gone, gone + under - horizon.slim.bar], to: [0, 1, 1, 2, landed] };
+  const top = () => scroll.current?.scrollTo({ y: 0, animated: !reduced });
   return (
-    <HorizonScroll scroll={scroll} style={styles.page} testID="crew-together">
-      <TogetherArc theme={theme} room={room} arrivals={arrivals} preparing={!mine && !!feeling} />
-      <View style={[styles.words, { paddingHorizontal: v3.space.s16 }]} accessibilityLiveRegion="polite" aria-live="polite">
-        <Count theme={theme} count={count} night={night} whole={large} />
-        <Words theme={theme} color={theme.muted} style={styles.centered}>
-          {asking || mine ? words(count, !!mine, width < 365, night ? 'moon' : 'sun') : 'You’re just reading. That counts as being here.'}
-        </Words>
-        {!mine && !asking && <Link theme={theme} label="Check in anyway" onPress={() => setAsking(true)} />}
-        {mine && <Link theme={theme} label="Take it back" icon="undo-2" onPress={() => { choose(undefined); change(undoCheckIn(room)); }} />}
+    <HorizonScroll scroll={scroll} style={styles.page} testID="crew-together" follow={follow} behind={under}>
+      <View>
+        <TogetherArc theme={theme} room={room} arrivals={arrivals} short={short} under={under} open={!mine && asking} preparing={!!feeling} />
+        <View style={styles.words} accessibilityLiveRegion="polite" aria-live="polite">
+          <Words theme={theme} role="title" style={[styles.count, short && !large && styles.countShort]}>{checkedIn(count)}</Words>
+          <Words theme={theme} color={theme.muted} style={styles.centered}>{words(count, !!mine, !asking, night)}</Words>
+          {taken && !mine && <View style={styles.taken}>
+            <Words theme={theme} role="note" color={theme.muted}>Check-in taken back.</Words>
+            <Link theme={theme} label="Put it back" icon="undo-2" onPress={() => { change({ ...room, checkIns: [...room.checkIns, taken] }); setTaken(undefined); }} />
+          </View>}
+          {!mine && !asking && !taken && <Link theme={theme} label="Check in" onPress={() => setAsking(true)} />}
+        </View>
       </View>
-      {!mine && asking && <View style={[styles.near, { paddingHorizontal: padding }]}>
-        <TogetherCheckIn theme={theme} room={room} change={next => { change(next); scroll.current?.scrollTo({ y: 0, animated: !reduced }); }} feeling={feeling} choose={choose} />
+      {!mine && asking && <View style={{ paddingHorizontal: padding }}>
+        <TogetherCheckIn theme={theme} room={room} change={next => { setTaken(undefined); change(next); top(); }} feeling={feeling} choose={choose} />
       </View>}
       {count > 0 && <View style={styles.section}>
-        <View style={{ paddingHorizontal: padding }}><Words theme={theme} role="title">Today</Words></View>
-        <TogetherToday theme={theme} room={room} change={change} padding={padding} fresh={mine && mine.id !== before ? mine.id : undefined} />
+        <View style={{ paddingHorizontal: padding }}><Words theme={theme} role="title">{night ? 'This evening' : 'This morning'}</Words></View>
+        <TogetherToday theme={theme} room={room} change={change} padding={padding} fresh={mine && mine.id !== before ? mine.id : undefined}
+          takeBack={() => { choose(undefined); setTaken(mine); change(undoCheckIn(room)); top(); }} />
       </View>}
       <View style={[styles.section, { paddingHorizontal: padding }]}>
         <Words theme={theme} role="title">This week</Words>
@@ -97,13 +92,13 @@ export function Together({ theme, room, change, chat }: TogetherProps) {
 }
 
 const styles = StyleSheet.create({
-  page: { paddingTop: v3.space.s4, paddingBottom: v3.space.s44, gap: v3.space.s28 },
-  words: { alignItems: 'center', gap: v3.space.s2, marginTop: -v3.space.s28 },
-  counting: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
+  page: { paddingBottom: v3.space.s44, gap: v3.space.s24 },
+  words: { alignItems: 'center', gap: v3.space.s2, paddingHorizontal: v3.space.s16 },
   count: { fontSize: together.number.size, lineHeight: together.number.line, letterSpacing: together.number.track, textAlign: 'center' },
+  countShort: { fontSize: together.number.sizeShort },
   centered: { textAlign: 'center' },
+  taken: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: v3.space.s8 },
   section: { gap: v3.space.s14 },
-  near: { marginTop: -v3.space.s12 },
   reading: { alignItems: 'center' },
   chat: { alignItems: 'center' },
 });

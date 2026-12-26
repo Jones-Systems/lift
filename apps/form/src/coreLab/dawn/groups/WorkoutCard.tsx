@@ -1,16 +1,18 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View, type ScrollView } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { useStudioFontScale } from '../../typeScale';
 import type { Theme } from '../../contract';
 import { Words } from './lettering';
 import { crew } from './crew.tokens';
-import { setCount, type SharedWorkout } from './model';
+import type { SharedWorkout } from './model';
 import { Rise, useSeen } from './motion';
 import { workoutArt as art } from './workout.tokens';
 import { WorkoutFan, type FanRay } from './WorkoutFan';
+import { WorkoutLane } from './WorkoutLane';
 import { WorkoutDisc, WorkoutMark, WorkoutSteps } from './WorkoutMarks';
+import { workoutLine, WorkoutSingle } from './WorkoutSingle';
 
 export type WorkoutCardProps = {
   theme: Theme; workout: SharedWorkout;
@@ -24,18 +26,18 @@ export type WorkoutCardProps = {
   preview?: boolean;
   /** Brings one exercise forward, such as the first with a weight when weights are turned on. */
   focus?: number;
+  /** How tall its picture is, where there is room to make more of it. */
+  sky?: number;
+  /** Changing it opens the light once more, such as when a group is chosen. */
+  beat?: number | string;
 };
 
-const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
-export function workoutLine(workout: SharedWorkout) {
-  return [workout.minutes ? `${workout.minutes} min` : '', workout.kind === 'workout' ? plural(workout.moves.length, 'exercise') : '',
-    plural(setCount(workout), 'set')].filter(Boolean).join(' · ');
-}
+export { workoutLine };
 const raysOf = (workout: SharedWorkout, selected: number): FanRay[] => workout.moves.flatMap((move, group) =>
   move.sets.map((set, i) => ({ key: `${move.id}-${group}-${i}`, reps: set.reps, group, lit: group === selected })));
 
 /** A finished workout as a small sunrise: one ray for each set. Shows only what was shared. */
-export function WorkoutCard({ theme, workout, own = false, open: opened = false, arriving = false, preview = false, focus }: WorkoutCardProps) {
+export function WorkoutCard({ theme, workout, own = false, open: opened = false, arriving = false, preview = false, focus, sky, beat = 0 }: WorkoutCardProps) {
   const [chosen, select] = useState(focus ?? 0);
   useEffect(() => { if (focus !== undefined) select(focus); }, [focus]);
   const selected = Math.min(chosen, workout.moves.length - 1);
@@ -44,48 +46,38 @@ export function WorkoutCard({ theme, workout, own = false, open: opened = false,
   const rays = useMemo(() => raysOf(workout, selected), [workout, selected]);
   const edge = own || preview ? crew.color.ownLine : art.color.disc;
   if (!move) return null;
-  const shared = { theme, workout, rays, selected, select, arriving, seen };
+  const shared = { theme, workout, rays, arriving };
+  const reps = seen ? 2 : 0;
   return (
     <View ref={ref} collapsable={false} testID="workout-card"
       style={[styles.card, { backgroundColor: theme.card, borderColor: edge, borderStyle: preview ? 'dashed' : 'solid' }]}>
-      {workout.moves.length === 1 ? <Single {...shared} /> : <Several {...shared} opened={opened} />}
+      {workout.moves.length === 1 ? <WorkoutSingle {...shared} height={sky} beat={beat} reps={reps} />
+        : <Several {...shared} selected={selected} select={select} opened={opened} preview={preview} sky={sky ?? art.card.sky} beat={`${selected} ${beat}`} reps={reps} />}
     </View>
   );
 }
 
-type Shared = { theme: Theme; workout: SharedWorkout; rays: FanRay[]; selected: number; select(index: number): void; arriving: boolean; seen: boolean };
-
-function Single({ theme, workout, rays, arriving, seen }: Shared) {
-  const move = workout.moves[0];
-  const large = useStudioFontScale() > 1.3;
-  const fan = (behind?: '21%') => (
-    <WorkoutFan rays={rays} height={art.card.singleSky} movement={move.movement} arriving={arriving} reps={seen ? 2 : 0} behind={behind} />
-  );
-  return (
-    <View style={{ minHeight: art.card.singleSky }}>
-      {fan(large ? undefined : '21%')}
-      <View style={[styles.words, !large && styles.beside]}>
-        <Words theme={theme} role="title" style={styles.title}>{workout.title}</Words>
-        {!!workout.minutes && <Words theme={theme} role="note" color={theme.muted}>{workoutLine(workout)}</Words>}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.lane}>
-          <WorkoutSteps theme={theme} workout={workout} move={move} open />
-        </ScrollView>
-      </View>
-    </View>
-  );
-}
-
-function Several({ theme, workout, rays, selected, select, arriving, seen, opened }: Shared & { opened: boolean }) {
+function Several({ theme, workout, rays, selected, select, arriving, opened, preview, sky, beat, reps }: {
+  theme: Theme; workout: SharedWorkout; rays: FanRay[]; selected: number; select(index: number): void; arriving: boolean;
+  opened: boolean; preview: boolean; sky: number; beat: string; reps: number;
+}) {
   const [open, setOpen] = useState(opened);
   const large = useStudioFontScale() > 1.3;
   const panel = useId();
   const trail = useRef<ScrollView>(null);
   const places = useRef<number[]>([]);
-  useEffect(() => { trail.current?.scrollTo({ x: Math.max(0, (places.current[selected] ?? 0) - (selected ? 34 : art.card.pad)), animated: true }); }, [selected]);
+  // The exercises before it are still closing up when it is chosen, so its place is only known once they rest.
+  const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(resting.current), []);
+  const settle = (index: number, x: number) => {
+    places.current[index] = x;
+    clearTimeout(resting.current);
+    resting.current = setTimeout(() => trail.current?.scrollTo({ x: Math.max(0, (places.current[selected] ?? 0) - (selected ? art.card.before : art.card.pad)), animated: true }), 70);
+  };
   const move = workout.moves[selected];
   return (
     <>
-      <WorkoutFan rays={rays} height={art.card.sky} movement={move.movement} arriving={arriving} beat={selected} reps={seen ? 2 : 0} />
+      <WorkoutFan rays={rays} height={sky} movement={move.movement} arriving={arriving} beat={beat} reps={reps} />
       <View style={styles.words}>
         <View style={[styles.heading, large && styles.stacked]}>
           <View style={!large && styles.grow}>
@@ -115,15 +107,15 @@ function Several({ theme, workout, rays, selected, select, arriving, seen, opene
             ))}
           </View>
         ) : (
-          <ScrollView ref={trail} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.trail}
+          <WorkoutLane ref={trail} color={theme.card} contentContainerStyle={[styles.trail, preview && styles.draft]}
             accessibilityRole="radiogroup" accessibilityLabel="Exercises in this workout">
             {workout.moves.map((item, i) => (
-              <View key={item.id} style={styles.leg} onLayout={event => { places.current[i] = event.nativeEvent.layout.x; }}>
+              <View key={item.id} style={styles.leg} onLayout={event => settle(i, event.nativeEvent.layout.x)}>
                 <WorkoutMark theme={theme} name={item.name} movement={item.movement} selected={i === selected} onPress={() => select(i)} />
                 <WorkoutSteps theme={theme} workout={workout} move={item} open={i === selected} beside />
               </View>
             ))}
-          </ScrollView>
+          </WorkoutLane>
         )}
       </View>
     </>
@@ -132,8 +124,6 @@ function Several({ theme, workout, rays, selected, select, arriving, seen, opene
 
 const styles = StyleSheet.create({
   card: { borderRadius: art.card.radius, borderWidth: art.card.edge, overflow: 'hidden' },
-  beside: { marginLeft: `${art.card.singleWidth * 100}%`, paddingLeft: 0, paddingBottom: art.card.pad },
-  lane: { marginTop: art.card.gap, flexGrow: 0 },
   words: { paddingHorizontal: art.card.pad, paddingTop: art.card.top },
   heading: { flexDirection: 'row', alignItems: 'center', gap: art.card.gap },
   stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
@@ -142,6 +132,8 @@ const styles = StyleSheet.create({
   toggle: { flexDirection: 'row', alignItems: 'center', minHeight: art.card.toggle, marginVertical: art.card.toggleReach, gap: art.mark.gap },
   toggleText: { fontSize: art.card.toggleText, lineHeight: art.card.toggleLead },
   trail: { paddingHorizontal: art.card.pad, paddingTop: art.card.gap, paddingBottom: art.card.bottom, gap: art.card.gap, flexGrow: 1 },
+  // Leaves room for the words on a draft's outline.
+  draft: { paddingBottom: art.card.pad + art.mark.gap },
   leg: { flexDirection: 'row', alignItems: 'flex-start', gap: art.card.gap },
   every: { paddingHorizontal: art.card.pad, paddingTop: art.card.gap, paddingBottom: art.card.pad, gap: art.card.pad },
   move: { flexDirection: 'row', alignItems: 'flex-start', gap: art.card.pad },

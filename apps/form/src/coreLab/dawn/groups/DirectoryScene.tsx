@@ -1,19 +1,22 @@
-// A group as a landscape. The sun comes up once from behind the hills, then whoever is here stands up along the crest.
-import { useEffect } from 'react';
+// A group as a landscape. The sun comes up once from behind the hills, and whoever is here arrives with it, along the crest.
+import { useEffect, useId, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, type SharedValue } from 'react-native-reanimated';
-import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
+import Svg, { Circle, Defs, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Theme } from '../../contract';
 import { Face } from '../../groups/art';
 import { door } from './directory.tokens';
 import type { Identity, Landscape } from './model';
-import { lift, useSeen } from './motion';
+import { useSeen } from './motion';
 
-const dawnRise = { stiffness: 34, damping: 9.5, mass: 1 } as const;
+/** One slow rise for everything in the picture, settling without a bounce. */
+const dawnRise = { stiffness: 34, damping: 10.8, mass: 1 } as const;
+/** How far a portrait travels with the sun. It is whole and in sight from the first frame. */
+const arrive = 8;
 const stars = [[58, 58], [104, 74], [132, 34], [196, 22], [292, 26], [306, 66]] as const;
 const pines = { forest: [22, 54, 122, 150, 232, 268, 304, 340], few: [286, 312] };
-/** How far the crest sits below its highest point, sampled along its width, so faces stand on it. */
+/** How far the crest sits below its highest point, sampled along its width, so portraits rest on it. */
 const crestLine = [24, 15, 8, 4, 2, 5, 11, 18, 22, 20, 12];
 const crestAt = (x: number) => {
   const at = Math.max(0, Math.min(0.999, x)) * (crestLine.length - 1);
@@ -27,24 +30,40 @@ export function skyOf(theme: Theme, art: Landscape) {
   return { night, sky: night ? door.night.sky : art === 'tide' ? door.tide.sky : set.sky, ink: night ? door.night.ink : set.ink };
 }
 
+/** Long beams that thin out into the sky. They open with the sun and are cut only by the arch itself. */
+function Rays({ size, up }: { size: number; up: SharedValue<number> }) {
+  const id = `light${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
+  const opening = useAnimatedStyle(() => ({ transform: [{ scale: 0.55 + 0.45 * up.value }] }));
+  return (
+    <Animated.View style={[styles.rays, { left: -size / 2, top: -size / 2 }, opening]}>
+      <Svg width={size * 2} height={size * 2} viewBox="0 0 400 400">
+        <Defs>
+          <RadialGradient id={id} cx={200} cy={200} r={196} gradientUnits="userSpaceOnUse">
+            <Stop offset="0.14" stopColor={door.art.ray} stopOpacity={1} />
+            <Stop offset="1" stopColor={door.art.ray} stopOpacity={0} />
+          </RadialGradient>
+          <RadialGradient id={`${id}-halo`} cx={200} cy={200} r={72} gradientUnits="userSpaceOnUse">
+            <Stop offset="0.38" stopColor={door.art.ray} stopOpacity={0.9} />
+            <Stop offset="1" stopColor={door.art.ray} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Circle cx={200} cy={200} r={72} fill={`url(#${id}-halo)`} />
+        {Array.from({ length: 16 }, (_, i) => (
+          <Path key={i} d="M197.5 164L183 4H217L202.5 164Z" transform={`rotate(${i * 22.5} 200 200)`} fill={`url(#${id})`} />
+        ))}
+      </Svg>
+    </Animated.View>
+  );
+}
+
 function Sun({ theme, art, size, up }: { theme: Theme; art: Landscape; size: number; up: SharedValue<number> }) {
-  const opening = useAnimatedStyle(() => ({ transform: [{ scale: 0.35 + 0.65 * up.value }, { rotate: `${(1 - up.value) * -18}deg` }] }));
-  const night = art === 'moon';
   const color = art === 'tide' ? door.tide.sun : door.skies[theme.id].sun;
   return (
     <>
-      {(art === 'sunrise' || art === 'forest') && (
-        <Animated.View style={[StyleSheet.absoluteFill, opening]}>
-          <Svg width={size} height={size} viewBox="0 0 200 200">
-            {Array.from({ length: 12 }, (_, i) => (
-              <Path key={i} d="M95.5 74L89 -4H111L104.5 74Z" transform={`rotate(${i * 30} 100 100)`} fill={door.art.ray} />
-            ))}
-          </Svg>
-        </Animated.View>
-      )}
+      {(art === 'sunrise' || art === 'forest') && <Rays size={size} up={up} />}
       <Svg style={StyleSheet.absoluteFill} width={size} height={size} viewBox="0 0 200 200">
-        {night ? <Path d="M96 68a32 32 0 1 0 34 45q-42 4-34-45" fill={door.night.moon} />
-          : <Circle cx={100} cy={100} r={art === 'summit' ? 23 : 31} fill={color} />}
+        {art === 'moon' ? <Path d="M96 68a32 32 0 1 0 34 45q-42 4-34-45" fill={door.night.moon} />
+          : <Circle cx={100} cy={100} r={art === 'summit' ? 21 : 28} fill={color} />}
       </Svg>
     </>
   );
@@ -54,16 +73,16 @@ function Backdrop({ art }: { art: Landscape }) {
   return (
     <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 360 170" preserveAspectRatio="xMidYMax slice">
       {art === 'moon' ? stars.map(([x, y]) => (
-        <Path key={x} transform={`translate(${x} ${y})`} fill={door.night.star} d="M0 0Q1 7 6 8Q1 9 0 16Q-1 9-6 8Q-1 7 0 0" />
+        <Path key={x} transform={`translate(${x} ${y}) scale(${x % 4 ? 0.45 : 0.7})`} fill={door.night.star} d="M0 0Q1 7 6 8Q1 9 0 16Q-1 9-6 8Q-1 7 0 0" />
       )) : (
         <Path fill={door.art.cloud}
-          d="M24 74Q32 63 45 66Q62 45 79 63Q97 58 107 76ZM252 58Q261 47 275 49Q292 27 308 47Q322 42 331 56Z" />
+          d="M14 70Q30 63 47 64Q62 54 80 61Q98 60 118 70ZM246 50Q262 43 278 44Q294 34 311 42Q328 41 344 50Z" />
       )}
     </Svg>
   );
 }
 
-function Hills({ theme, art }: { theme: Theme; art: Landscape }) {
+function Hills({ theme, art, road }: { theme: Theme; art: Landscape; road: boolean }) {
   const set = door.skies[theme.id];
   const night = art === 'moon';
   const { far, near, ink } = night ? door.night : set;
@@ -95,7 +114,7 @@ function Hills({ theme, art }: { theme: Theme; art: Landscape }) {
           <Path d="M0 124Q50 108 112 134T238 130Q296 104 360 124V170H0Z" fill={ink} />
           {(art === 'sunrise' || art === 'summit') && (
             <G>
-              <Path d="M203 112Q262 113 206 127Q172 136 222 152H168Q140 137 198 124Q243 115 203 112" fill={door.art.path} />
+              {road && <Path d="M203 112Q262 113 206 127Q172 136 222 152H168Q140 137 198 124Q243 115 203 112" fill={door.art.path} />}
               <Path d="M288 128Q322 114 352 122M284 140Q312 130 340 136" stroke={near} strokeWidth={2.4} strokeLinecap="round" fill="none" />
             </G>
           )}
@@ -105,27 +124,15 @@ function Hills({ theme, art }: { theme: Theme; art: Landscape }) {
   );
 }
 
-function Stander({ who, index, up, size, ring }: { who: Identity; index: number; up: boolean; size: number; ring: string }) {
-  const reduced = useReduceMotion();
-  const lifted = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => {
-    if (reduced) lifted.value = 1;
-    else if (up) lifted.value = withDelay(260 + index * 85, withSpring(1, lift));
-    return () => cancelAnimation(lifted);
-  }, [up, reduced, index, lifted]);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - lifted.value) * size }, { rotate: `${(1 - lifted.value) * (index % 2 ? 14 : -14)}deg` }] }));
-  return (
-    <Animated.View style={[styles.stander, { borderColor: ring, borderRadius: size }, style]}>
-      <Face who={who} size={size} />
-    </Animated.View>
-  );
-}
-
 /** `ground` is the color of the nearest hill, so whatever sits below can grow out of it. `light` runs from 0 to 1. */
-export function Scene({ theme, art, height, ground, faces = [], face = door.face.big, light = 0.85, start = 0.06, spread = 0.148 }: {
+export function Scene({ theme, art, height, ground, faces = [], face = door.face.big, light = 0.85, start = 0.06, spread = 0.138, aside = false, children }: {
   theme: Theme; art: Landscape; height: number; ground: string; faces?: readonly Identity[]; face?: number; light?: number;
   /** Where along the crest the faces begin, and how much of its width each one takes. */
   start?: number; spread?: number;
+  /** Moves the sun over, to leave room for a face. */
+  aside?: boolean;
+  /** Rests in front of the nearest hill, and arrives with the sun. */
+  children?: ReactNode;
 }) {
   const reduced = useReduceMotion();
   const { ref, seen } = useSeen(!reduced);
@@ -140,28 +147,33 @@ export function Scene({ theme, art, height, ground, faces = [], face = door.face
   const low = height * 0.86;
   const high = height * (art === 'summit' ? 0.24 : art === 'moon' ? 0.34 : 0.6 - 0.24 * light);
   const rising = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * (low - high) }] }));
-  const aside = faces.length > 0 || art === 'summit';
+  const arriving = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * arrive }] }));
+  const beside = aside || faces.length > 0 || art === 'summit';
   return (
     <View ref={ref} collapsable={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
       style={[styles.scene, { height, backgroundColor: sky }]}>
       {art === 'moon' && <Backdrop art={art} />}
       <Animated.View style={[styles.sun, { width: size, height: size, marginLeft: -size / 2, top: high - size / 2 },
-        aside && styles.sunAside, rising]}>
+        beside && styles.sunAside, rising]}>
         <Sun theme={theme} art={art} size={size} up={up} />
       </Animated.View>
       {art !== 'moon' && <Backdrop art={art} />}
-      <Hills theme={theme} art={art} />
-      {faces.map((who, i) => {
-        const x = start + spread * i;
-        return (
-          <View key={who} style={[styles.place, { left: `${x * 100}%`, bottom: door.crest - crestAt(x + 0.07) - face * 0.2 }]}>
-            <Stander who={who} index={i} up={seen} size={face} ring={ground} />
-          </View>
-        );
-      })}
+      {/* A row of portraits stands where the road would be. */}
+      <Hills theme={theme} art={art} road={faces.length < 3} />
       <Svg style={styles.crest} width="100%" height={door.crest} viewBox="0 0 360 34" preserveAspectRatio="none">
         <Path d="M0 24C54 6 118 -2 178 5S282 28 318 20S350 14 360 11V35H0Z" fill={ground} />
       </Svg>
+      <Animated.View style={[StyleSheet.absoluteFill, arriving]}>
+        {faces.map((who, i) => {
+          const x = start + spread * i;
+          return (
+            <View key={who} style={[styles.portrait, { left: `${x * 100}%`, bottom: door.crest - crestAt(x + 0.07) - face * 0.26, borderColor: ground, borderRadius: face }]}>
+              <Face who={who} size={face} />
+            </View>
+          );
+        })}
+        {children}
+      </Animated.View>
     </View>
   );
 }
@@ -170,7 +182,7 @@ const styles = StyleSheet.create({
   scene: { width: '100%', overflow: 'hidden' },
   sun: { position: 'absolute', left: door.half },
   sunAside: { left: door.aside },
-  place: { position: 'absolute' },
-  stander: { borderWidth: door.face.ring },
+  rays: { position: 'absolute' },
+  portrait: { position: 'absolute', borderWidth: door.face.ring },
   crest: { position: 'absolute', left: 0, right: 0, bottom: -door.crestDrop },
 });

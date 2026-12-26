@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, {
-  cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming,
-} from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { lucideIcons } from '../../../features/shared/lucideIcons';
@@ -14,8 +12,9 @@ import { chat } from './chat.tokens';
 import { crew } from './crew.tokens';
 import { voice, Words } from './lettering';
 import { cheerNames, nameOf, type Identity, type Room } from './model';
-import { Burst, lift, RisingNumber } from './motion';
+import { RisingNumber } from './motion';
 
+const slip = 350;
 type Cheered = { cheers: Identity[]; cheered?: boolean };
 
 export function spoken(names: readonly string[]) {
@@ -33,26 +32,40 @@ function Heart({ size, color, fill }: { size: number; color: string; fill: strin
   );
 }
 
-/** The heart leaves the ground when it is given, and little rays open around it. Taking it back is quiet. */
+/** A quick second tap is a slip, not a change of mind. */
+function useSteady(toggle: () => void) {
+  const last = useRef(0);
+  return () => {
+    const now = Date.now();
+    if (now - last.current < slip) return;
+    last.current = now;
+    toggle();
+  };
+}
+
+/** The heart fills from below, and one ring of light opens around it and is gone. Taking it back is quiet. */
 function LiveHeart({ size, on, resting }: { size: number; on: boolean; resting: string }) {
   const reduced = useReduceMotion();
-  const hop = useSharedValue(0);
+  const fill = useSharedValue(on ? 1 : 0);
+  const light = useSharedValue(1);
   const last = useRef(on);
-  const [beat, setBeat] = useState(0);
   useEffect(() => {
     if (last.current === on) return;
     last.current = on;
-    if (!on) return;
-    setBeat(value => value + 1);
-    if (reduced) return;
-    hop.value = withSequence(withTiming(1, { duration: 150, easing: Easing.out(Easing.cubic) }), withSpring(0, { stiffness: 260, damping: 11, mass: 1 }));
-    return () => cancelAnimation(hop);
-  }, [on, reduced, hop]);
-  const moving = useAnimatedStyle(() => ({ transform: [{ translateY: -9 * hop.value }, { scale: 1 + 0.32 * hop.value }] }));
+    if (reduced) { fill.value = on ? 1 : 0; return; }
+    fill.value = withTiming(on ? 1 : 0, { duration: on ? 280 : 140, easing: Easing.out(Easing.quad) });
+    if (on) { light.value = 0; light.value = withDelay(170, withTiming(1, { duration: 640, easing: Easing.out(Easing.cubic) })); }
+    return () => { cancelAnimation(fill); cancelAnimation(light); };
+  }, [on, reduced, fill, light]);
+  const level = useAnimatedStyle(() => ({ height: fill.value * size }));
+  const ring = useAnimatedStyle(() => ({ opacity: light.value > 0 ? 1 - light.value : 0, transform: [{ scale: 0.95 + 0.75 * light.value }] }));
   return (
-    <View>
-      <Burst beat={beat} reach={size + 5} spokes={11} />
-      <Animated.View style={moving}><Heart size={size} color={on ? chat.heart.rest : resting} fill={on ? chat.heart.rest : 'none'} /></Animated.View>
+    <View style={{ width: size, height: size }}>
+      <Animated.View pointerEvents="none" style={[s.light, { borderRadius: size }, ring]} />
+      <Heart size={size} color={on ? chat.heart.rest : resting} fill="none" />
+      <Animated.View pointerEvents="none" style={[s.level, level]}>
+        <View style={s.filled}><Heart size={size} color={chat.heart.rest} fill={chat.heart.rest} /></View>
+      </Animated.View>
     </View>
   );
 }
@@ -70,8 +83,8 @@ export function Faces({ who, size = chat.stack.face, overlap = chat.stack.overla
   );
 }
 
-/** The reader's own face hops out of the heart, over the others, and lands at the end of the stack. */
-function HoppingFace({ who, on, first, ring }: { who: Identity; on: boolean; first: boolean; ring: string }) {
+/** The reader's own face slides out from behind the others and takes its place at the end of the row. */
+function JoiningFace({ who, on, first, ring }: { who: Identity; on: boolean; first: boolean; ring: string }) {
   const reduced = useReduceMotion();
   const p = useSharedValue(on ? 1 : 0);
   const last = useRef(on);
@@ -80,25 +93,15 @@ function HoppingFace({ who, on, first, ring }: { who: Identity; on: boolean; fir
   useEffect(() => {
     if (last.current === on) return;
     last.current = on;
-    if (reduced) p.value = on ? 1 : 0;
-    else if (on) p.value = withDelay(70, withTiming(1, { duration: 430, easing: Easing.out(Easing.back(1.5)) }));
-    else p.value = withTiming(0, { duration: 170, easing: Easing.in(Easing.quad) });
+    p.value = reduced ? Number(on) : withTiming(on ? 1 : 0, { duration: on ? 360 : 180, easing: Easing.out(Easing.cubic) });
     return () => cancelAnimation(p);
   }, [on, reduced, p]);
-  const slot = useAnimatedStyle(() => ({ width: Math.max(0, p.value) * step }));
-  const face = useAnimatedStyle(() => {
-    const at = Math.min(1, Math.max(0, p.value));
-    return {
-      opacity: at > 0.02 ? 1 : 0,
-      transform: [
-        { translateX: (1 - p.value) * -34 }, { translateY: -20 * Math.sin(Math.PI * at) },
-        { rotate: `${(1 - at) * -40}deg` }, { scale: 0.4 + 0.6 * p.value },
-      ],
-    };
-  });
+  const slot = useAnimatedStyle(() => ({ width: p.value * step }));
+  // At rest the slot hides nothing: with others there, the start of this face lies tucked under the last of them.
+  const face = useAnimatedStyle(() => ({ opacity: p.value > 0.02 ? 1 : 0, transform: [{ translateX: (p.value - 1) * (first ? 6 : 0) }] }));
   return (
-    <Animated.View style={[s.slot, slot]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Animated.View style={[s.faceRing, s.hopper, { borderColor: ring, borderRadius: full }, face]}><Face who={who} size={chat.stack.face} /></Animated.View>
+    <Animated.View style={[s.slot, first && s.clipped, slot]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Animated.View style={[s.faceRing, s.joining, { borderColor: ring, borderRadius: full }, face]}><Face who={who} size={chat.stack.face} /></Animated.View>
     </Animated.View>
   );
 }
@@ -109,16 +112,17 @@ export function Cheer({ theme, room, item, author, wordy, toggle }: {
   const names = cheerNames(room, item);
   const others = item.cheers.filter(who => !room.blocked.includes(who));
   const on = !!item.cheered;
+  const press = useSteady(toggle);
   const ring = on ? chat.heart.bed : theme.paper;
   return (
     <PressFeedback accessibilityLabel={`Cheer for ${author}. ${cheerText(names)}`} accessibilityState={{ selected: on }}
-      haptic="light" onPress={toggle} style={s.cheer}>
+      haptic="light" onPress={press} style={s.cheer}>
       {on && <View pointerEvents="none" style={s.bed} />}
       <LiveHeart size={21} on={on} resting={theme.action} />
       {(wordy || !names.length) && <Words theme={theme} role="noteStrong" color={theme.action}>Cheer</Words>}
       {(others.length > 0 || on) && <View style={s.faces}>
-        <Faces who={others.slice(0, 2)} ring={ring} />
-        <HoppingFace who={nameOf(room, 'me')} on={on} first={!others.length} ring={ring} />
+        <View style={s.front}><Faces who={others.slice(0, 2)} ring={ring} /></View>
+        <JoiningFace who={nameOf(room, 'me')} on={on} first={!others.length} ring={ring} />
       </View>}
       {names.length > 0 && <RisingNumber value={names.length} style={voice(theme, 'noteStrong')} />}
     </PressFeedback>
@@ -141,9 +145,10 @@ export function Received({ theme, room, item }: { theme: Theme; room: Room; item
 export function QuickCheer({ theme, room, item, author, toggle }: { theme: Theme; room: Room; item: Cheered; author: string; toggle(): void }) {
   const names = cheerNames(room, item);
   const on = !!item.cheered;
+  const press = useSteady(toggle);
   return (
     <PressFeedback accessibilityLabel={`Cheer for ${author}’s reply. ${cheerText(names)}`} accessibilityState={{ selected: on }}
-      haptic="light" onPress={toggle} style={s.quick}>
+      haptic="light" onPress={press} style={s.quick}>
       <LiveHeart size={18} on={on} resting={theme.muted} />
       {names.length > 0 && <RisingNumber value={names.length} style={[voice(theme, 'noteStrong'), { color: theme.muted }]} />}
     </PressFeedback>
@@ -162,5 +167,11 @@ const s = StyleSheet.create({
   faces: { flexDirection: 'row', alignItems: 'center' },
   faceRing: { borderWidth: chat.stack.ring },
   slot: { height: chat.stack.face + chat.stack.ring * 2 },
-  hopper: { position: 'absolute', right: 0, top: 0 },
+  clipped: { overflow: 'hidden' },
+  front: { zIndex: 1 },
+  joining: { position: 'absolute', right: 0, top: 0 },
+  light: { ...StyleSheet.absoluteFill as object, borderWidth: chat.heart.light, borderColor: crew.color.sunDeep },
+  // The level rises inside the outline, so the heart fills the way the sky does.
+  level: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' },
+  filled: { position: 'absolute', left: 0, bottom: 0 },
 });
