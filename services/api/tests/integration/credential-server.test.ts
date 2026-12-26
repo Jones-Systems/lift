@@ -63,7 +63,8 @@ async function fixture(run: (f: Fixture) => Promise<void>, config: Partial<Serve
     } else {
       await copySeededStorageTemplate(dbPath, 'credential-server-empty-v1', async templatePath => {
         const seed = await createServer({ dbPath: templatePath, baseURL, secret, registration: { mode: 'allowlist', emails: [email] } });
-        await seed.close();
+        try { await (await seed.auth.$context).checkSchema?.(); }
+        finally { await seed.close(); }
       });
     }
     backend = await createServer({ dbPath, baseURL, secret,
@@ -108,10 +109,74 @@ const syntheticRsaKeyPair = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const syntheticRsaHeader = { alg: 'RS256', kid: 'synthetic-key', typ: 'JWT' } as const;
 const syntheticRsaJwk = Object.freeze({ ...syntheticRsaKeyPair.publicKey.export({ format: 'jwk' }), kid: syntheticRsaHeader.kid, alg: syntheticRsaHeader.alg, use: 'sig' });
 
-function syntheticGoogle(t: TestContext, onKeys?: () => void) {
-  const { privateKey } = syntheticRsaKeyPair;
-  const header = syntheticRsaHeader;
+function signedIdentity(payload: Record<string, unknown>) {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const input = encode(syntheticRsaHeader) + '.' + encode(payload);
+  return input + '.' + sign('sha256', Buffer.from(input), syntheticRsaKeyPair.privateKey).toString('base64url');
+}
+
+const apple = { clientId: 'synthetic-web', clientSecret: 'synthetic-only', appBundleIdentifier: 'com.synthetic.form' };
+function syntheticApple(t: TestContext, f: Fixture) {
+  t.mock.method(globalThis, 'fetch', async (url: Parameters<typeof fetch>[0]) => {
+    assert.equal(String(url), 'https://appleid.apple.com/auth/keys');
+    return Response.json({ keys: [syntheticRsaJwk] });
+  });
+  return (nonce: string, overrides: Record<string, unknown> = {}, user: Record<string, unknown> = {}) => {
+    const iat = Math.floor(Date.now() / 1000);
+    const token = signedIdentity({ iss: 'https://appleid.apple.com', aud: apple.appBundleIdentifier,
+      sub: 'apple-member', email, email_verified: true, nonce, iat, exp: iat + 3600, ...overrides });
+    return f.request(socialPath, { provider: 'apple', idToken: { token, nonce, user } });
+  };
+}
+
+test('native Apple checks the bundle, nonce and allowlisted email from the signed identity', t => fixture(async f => {
+  const signIn = syntheticApple(t, f);
+  for (const claims of [{ aud: apple.clientId }, { nonce: 'different' }]) {
+    const refused = await signIn('first', claims);
+    assert.equal(refused.status, 401);
+    assert.equal(refused.headers.has('set-auth-token'), false);
+  }
+  const unlisted = await signIn('unlisted', { email: 'other@synthetic.invalid' }, { email });
+  assert.equal(unlisted.status, 403);
+  assert.equal(unlisted.body.code, 'registration_unavailable');
+  assert.equal(f.backend.db.prepare('SELECT 1 FROM "user"').get(), undefined);
+}, { socialProviders: { apple } }));
+
+test('native Apple resumes onboarding by subject and refuses other identities with the same email', t => fixture(async f => {
+  const signIn = syntheticApple(t, f);
+  const first = await signIn('signup', {}, { email, name: { firstName: 'Synthetic', lastName: 'Member' } });
+  assert.equal(first.status, 200, first.text);
+  const signed = first.headers.get('set-auth-token'); assert.ok(signed);
+  const me = await f.request('/v1/me', undefined, signed);
+  assert.equal(me.status, 200); assert.ok(me.body.accountId);
+  assert.equal(me.body.onboarding.status, 'draft'); assert.equal(me.body.onboarding.step, 'welcome');
+  const patch = slowRequest(f, signed, 'PATCH', '/v1/me/onboarding',
+    { expectedRevision: me.body.onboarding.revision, step: 'name', answers: { name: 'Saved name' } });
+  patch.send();
+  const saved = await patch.answered;
+  assert.equal(saved.status, 200);
+  const draft = await saved.json();
+  assert.equal(draft.answers.name, 'Saved name');
+
+  const collision = await signIn('collision', { sub: 'another-apple-member' });
+  assert.equal(collision.status, 401); assert.equal(collision.headers.has('set-auth-token'), false);
+  const duplicate = await f.request('/api/auth/sign-up/email', { name: 'Member', email, password });
+  assert.equal(duplicate.status, 422); assert.equal(duplicate.body.code, 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL');
+  assert.equal((await f.request('/api/auth/sign-in/email', { email, password })).status, 401);
+  assert.equal(f.backend.db.prepare('SELECT count(*) FROM session').pluck().get(), 1);
+
+  const returning = await signIn('returning');
+  assert.equal(returning.status, 200, returning.text);
+  const next = returning.headers.get('set-auth-token'); assert.ok(next); assert.notEqual(next, signed);
+  const resumed = await f.request('/v1/me', undefined, next);
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.body.accountId, me.body.accountId);
+  assert.deepEqual(resumed.body.onboarding, draft);
+  assert.deepEqual(f.backend.db.prepare('SELECT providerId, accountId FROM account').all(),
+    [{ providerId: 'apple', accountId: 'apple-member' }]);
+}, { socialProviders: { apple } }));
+
+function syntheticGoogle(t: TestContext, onKeys?: () => void) {
   let exchangeToken: string | undefined;
   const keys = t.mock.method(globalThis, 'fetch', async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
     if (String(url) === 'https://oauth2.googleapis.com/token') {
@@ -131,8 +196,7 @@ function syntheticGoogle(t: TestContext, onKeys?: () => void) {
     const payload = { iss: 'https://accounts.google.com', aud: googleConfig.socialProviders.google.clientId,
       azp: 'synthetic-ios', sub: 'synthetic-subject', name: 'Synthetic member', email, email_verified: true,
       iat, exp: iat + 3600, ...overrides };
-    const input = encode(header) + '.' + encode(payload);
-    return input + '.' + sign('sha256', Buffer.from(input), privateKey).toString('base64url');
+    return signedIdentity(payload);
   }
   function proof(nonce: string, overrides: Record<string, unknown> = {}) {
     return { provider: 'google', idToken: { token: signToken({ nonce, ...overrides }), nonce } };
