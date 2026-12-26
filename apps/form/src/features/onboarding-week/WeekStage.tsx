@@ -12,10 +12,12 @@ import { geo, S, space } from './weektokens';
 /** One row for each movement, one dot for each set, a sun-coloured bar for the warm-up. */
 const Marks = memo(function Marks({ session, answers, height, width, detail }: { session: PlannedSession; answers: Answers; height: number; width: number; detail: 'plain' | 'sets' | 'kit' }) {
   const { p, still, easier } = useLook();
-  const rows = session.moves.length + 1;
-  const gap = Math.min(23, (height - 10) / rows);
+  const all = session.moves.length + 1;
+  // On a short week the rows keep a readable size and the last ones tuck under the page.
+  const gap = Math.max(9, Math.min(23, (height - 10) / all));
+  const shown = session.moves.slice(0, Math.max(1, Math.floor((height - 4) / gap) - 1));
   const r = Math.min(3.6, gap * 0.24);
-  const ink = easier ? p.dot : p.ink;
+  const ink = p.ink;
   const pop = useSharedValue(still ? 1 : 0);
   const signature = `${detail}:${session.moves.map((m) => `${m.move.id}${m.sets.length}`).join()}`;
   useEffect(() => {
@@ -29,8 +31,8 @@ const Marks = memo(function Marks({ session, answers, height, width, detail }: {
   return (
     <Reanimated.View style={style}>
       <Svg width={width} height={height}>
-        <Rect x={width / 2 - warm / 2} y={gap * 0.5 - r} width={warm} height={r * 2} rx={r} fill={easier ? p.sun : p.pick} />
-        {session.moves.map((planned, row) => {
+        <Rect x={width / 2 - warm / 2} y={gap * 0.5 - r} width={warm} height={r * 2} rx={r} fill={p.pick} stroke={easier ? p.ink : 'none'} strokeWidth={easier ? 1 : 0} />
+        {shown.map((planned, row) => {
           const count = detail === 'plain' ? 1 : Math.max(sets, planned.sets.length);
           const y = gap * (row + 1.5);
           return (
@@ -49,11 +51,12 @@ const Marks = memo(function Marks({ session, answers, height, width, detail }: {
   );
 });
 
-function RestMark({ walk, show }: { walk: boolean; show: boolean }) {
+function RestMark({ walk, show, add }: { walk: boolean; show: boolean; add?: boolean }) {
   const { p, still } = useLook();
   const pop = useSharedValue(still ? 1 : 0);
-  useEffect(() => { pop.value = still ? 1 : 0; if (!still) pop.value = withDelay(260, withSpring(1, { stiffness: 180, damping: 9 })); }, [pop, still, walk, show]);
+  useEffect(() => { pop.value = still ? 1 : 0; if (!still) pop.value = withDelay(260, withSpring(1, { stiffness: 180, damping: 9 })); }, [pop, still, walk, show, add]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }, { rotate: `${(1 - pop.value) * -50}deg` }] }));
+  if (add) return <Reanimated.View style={style}><Svg width={26} height={26} viewBox="0 0 26 26"><Circle cx={13} cy={13} r={12} fill={p.pick} stroke={p.action} strokeWidth={1.5} /><Path d="M13 8v10M8 13h10" stroke={p.action} strokeWidth={2.4} strokeLinecap="round" /></Svg></Reanimated.View>;
   if (!show) return null;
   return (
     <Reanimated.View style={style}>
@@ -69,9 +72,9 @@ function RestMark({ walk, show }: { walk: boolean; show: boolean }) {
   );
 }
 
-export function WeekStage({ silk, answers, plan, heights, height, base, detail, showRest, showNumbers, selected, onDay, dayRole, hands, today, dayLabel, bell }: {
+export function WeekStage({ silk, answers, plan, heights, height, base, detail, showRest, adding, showNumbers, selected, onDay, dayRole, hands, today, dayLabel, bell }: {
   silk: SilkState; answers: Answers; plan: readonly (PlannedSession | null)[]; heights: readonly number[]; height: number; base: number;
-  detail: 'plain' | 'sets' | 'kit'; showRest: boolean; showNumbers: boolean; selected: number | null;
+  detail: 'plain' | 'sets' | 'kit'; showRest: boolean; adding: boolean; showNumbers: boolean; selected: number | null;
   onDay?: (day: number) => void; dayRole?: 'checkbox' | 'button'; hands?: Parameters<typeof Hands>[0]['gesture']; today: number;
   dayLabel: (day: number) => string; bell?: ReactNode;
 }) {
@@ -95,7 +98,7 @@ export function WeekStage({ silk, answers, plan, heights, height, base, detail, 
         </View>
       ) : (
         <View key={day} pointerEvents="none" style={S.abs} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <OnCrest state={silk} day={day} offset={-28} lifted><RestMark walk={answers.walks[day]} show={showRest} /></OnCrest>
+          <OnCrest state={silk} day={day} offset={-28} lifted><RestMark walk={answers.walks[day]} show={showRest} add={adding} /></OnCrest>
         </View>
       ))}
       {bell}

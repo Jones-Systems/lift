@@ -1,8 +1,9 @@
 // Onboarding, "Your week takes shape". The person's own week is the picture behind every screen: it starts as plain
 // silk, and each answer colours it, lifts it, fills it or softens it until the plan is simply there. Fictional and
 // local: nothing is saved or sent.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
@@ -12,12 +13,12 @@ import {
   DAYS, EMPTY, firstSession, nextStep, planFor, QUESTIONS, questionNumber, readiness, sampleFor, setDay, moveDay, STEPS, trainingDays, weekdayOf,
   type Answers, type Minutes, type StepId,
 } from './model';
-import { Button, Heading, Help, LookProvider, QuietButton, RoundButton, T, useLook, type Look } from './parts';
+import { Button, Heading, HelpDot, LookProvider, QuietButton, RoundButton, T, useLook, type Look } from './parts';
 import { DoneStep, FirstStep, FirstWorkoutSheet, MoveSheet, NoteSheet, NudgeStep, PlanStep, SaveStep, UrgentSheet } from './planSteps';
 import { SilkPicture, useSilk, useWeekHands, type Scene } from './Silk';
 import { CheckStep, GentleStep, GoalSilks, LookStep, PauseStep, PlaceStep, StartStep, WeekStep, YouStep, type StepProps } from './steps';
 import { WeekStage } from './WeekStage';
-import { bandsFor, clear, clearScale, geo, S, silks, eveningSky, space, standard, welcomeSilk } from './weektokens';
+import { bandsFor, clear, clearScale, geo, S, shortHeight, silks, eveningSky, space, standard, welcomeSilk } from './weektokens';
 import { usePlay, Hands } from './Silk';
 
 const TITLES: Partial<Record<StepId, { title: string; note?: NoteId }>> = {
@@ -64,8 +65,8 @@ export function OnboardingWeek({ initialStep, today = weekdayOf(new Date()) }: {
   const scale = preview * (easier ? clearScale : 1);
   const size = box ?? { width: Math.min(402, window_.width), height: Math.min(874, window_.height) };
   const look = useMemo<Look>(() => ({
-    p: easier ? clear : standard, easier, scale, large: scale * Math.max(1, Platform.OS === 'web' ? 1 : window_.fontScale) >= 1.45, still, width: size.width,
-  }), [easier, scale, still, size.width, window_.fontScale]);
+    p: easier ? clear : standard, easier, scale, large: scale * Math.max(1, Platform.OS === 'web' ? 1 : window_.fontScale) >= 1.45, still, width: size.width, short: size.height < shortHeight,
+  }), [easier, scale, still, size.width, size.height, window_.fontScale]);
   return (
     <LookProvider value={look}>
       <View testID="onboarding-week" style={[S.root, { backgroundColor: look.p.page }]} onLayout={(e) => {
@@ -80,7 +81,7 @@ export function OnboardingWeek({ initialStep, today = weekdayOf(new Date()) }: {
 
 function Flow({ first, answers, setAnswers, height, today }: { first: StepId; answers: Answers; setAnswers: (next: (a: Answers) => Answers) => void; height: number; today: number }) {
   const look = useLook();
-  const { p, large, still, width, easier } = look;
+  const { p, large, still, width, easier, short } = look;
   const insets = useSafeAreaInsets();
   const [trail, setTrail] = useState<StepId[]>(() => (first === 'welcome' ? ['welcome'] : ['welcome', first]));
   const [touched, setTouched] = useState<number | null>(null);
@@ -106,11 +107,11 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
   const top = insets.top + geo.header;
   const wide = step === 'week' || step === 'plan' || step === 'done';
   const share = SHARE[step];
-  const base = Math.round(large ? Math.max(top + 78, height * (step === 'welcome' ? 0.62 : 0.26)) : Math.max(top + 96, Math.min(height * share, height - NEEDS[step] - geo.labels - geo.footer - insets.bottom)));
+  const base = Math.round(large ? Math.max(top + 104, height * (step === 'welcome' ? 0.62 : 0.26)) : Math.max(top + (step === 'goals' || (step === 'week' && !days.length) ? 84 : short ? 122 : 112), Math.min(height * share, height - NEEDS[step] - geo.labels - geo.footer - insets.bottom)));
   const rest = step === 'welcome' ? Math.min(geo.rest.welcome, height * 0.18) : wide ? geo.rest.hero : geo.rest.compact;
-  const titleInSky = !large && wide;
-  const skyRoom = titleInSky ? 78 : 26;
-  const most = Math.max(48, Math.min(230, base - rest - top - skyRoom - 22));
+  const titleInSky = !large && (step === 'week' || (wide && !short));
+  const skyRoom = titleInSky ? (short ? 64 : 88) : 34;
+  const most = Math.max(44, Math.min(212, base - rest - top - skyRoom - 16));
   const heightFor = useCallback((minutes: number) => (minutes === 0 ? 0 : minutes === 20 ? most * 0.6 : minutes === 30 ? most * 0.76 : most), [most]);
   const heights = useMemo(() => (step === 'welcome' ? [0, 0, 0, 0, 0, 0, 0] : answers.sessions.map(heightFor)), [answers.sessions, heightFor, step]);
   const col = width / 7;
@@ -149,11 +150,12 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
   const hands = useWeekHands({ state: silk, enabled: step === 'week' || step === 'plan', sessions: answers.sessions, heightFor, onDrop: drop });
   const play = usePlay(silk, step === 'welcome', useCallback(() => setPlayed(true), []));
   const onDay = step === 'week' ? (day: number) => {
+    if (hands.busy.current) return;
     const on = answers.sessions[day] > 0;
     update({ sessions: setDay(answers.sessions, day, on ? 0 : usual) });
     setTouched(day);
     kick(day);
-  } : step === 'plan' ? (day: number) => { if (answers.sessions[day]) { setSelected(day); kick(day); } } : undefined;
+  } : step === 'plan' ? (day: number) => { if (answers.sessions[day] && !hands.busy.current) { setSelected(day); kick(day); } } : undefined;
   const dayLabel = (day: number) => `${DAYS[day]}${day === today ? ', today' : ''}: ${answers.sessions[day] ? `${answers.sessions[day]} minute session` : answers.walks[day] ? 'easy walk' : 'rest'}`;
 
   const ready = readiness(step, answers);
@@ -170,6 +172,7 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
   const props: StepProps = { answers, update, onNote: (id) => setSheet({ kind: 'note', note: id }), touched, onTouch: setTouched, onUrgent: () => setSheet({ kind: 'urgent' }), usual, onUsual: setUsual, kick };
   const skippable = ['gentle', 'gentle-check', 'you', 'first', 'nudge'].includes(step) && !(step === 'first' && reps >= 3);
   const moving = sheet?.kind === 'move' ? plan[sheet.day]?.moves.find((m) => m.slot === sheet.slot) : undefined;
+  const floor = step === 'goals' && !easier ? (answers.goals.includes('comeback') ? silks.comeback.light : silks.comeback.pale) : p.page;
   const goalsHeight = height - lowerTop - 78 - insets.bottom - geo.footer;
 
   return (
@@ -182,6 +185,7 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
           accessibilityValue={number ? { min: 1, max: QUESTIONS.length, now: number } : undefined}>
           {step === 'welcome' ? null : <T role="noteStrong" numberOfLines={1}>{number ? `${number} of ${QUESTIONS.length}` : step === 'plan' ? 'Your week' : step === 'done' ? 'Ready' : 'Nearly there'}</T>}
         </View>
+        {step === 'welcome' ? <QuietButton label="Sign in" hint="If you have an account already" testID="week-sign-in" onPress={() => go('save')} /> : null}
         <Pressable testID="week-aa" accessibilityRole="switch" accessibilityState={{ checked: easier }} accessibilityLabel="Easier to see" onPress={() => update({ look: easier ? 'standard' : 'clear' })}
           style={[S.aa, easier && { backgroundColor: p.action }]}><T role="strong" tone={easier ? 'onAction' : 'ink'} allowFontScaling={false}>Aa</T></Pressable>
       </View>
@@ -196,8 +200,8 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
       ) : null}
       {titleInSky ? <View style={[S.sky, { top: top + space.xs }]}>{heading}</View> : null}
 
-      <WeekStage silk={silk} answers={answers} plan={step === 'welcome' ? NO_PLAN : plan} heights={heights} height={height} base={base} detail={detail} showRest={asked >= 2 && days.length > 0} showNumbers={step !== 'welcome'}
-        selected={step === 'week' ? touched : showing ?? (step === 'done' ? firstDay : null)} onDay={onDay} dayRole={step === 'week' ? 'checkbox' : 'button'} hands={onDay ? hands : undefined} today={today} dayLabel={dayLabel} />
+      <WeekStage silk={silk} answers={answers} plan={step === 'welcome' ? NO_PLAN : plan} heights={heights} height={height} base={base} detail={detail} showRest={asked >= 2 && days.length > 0} adding={step === 'week' && days.length === 0} showNumbers={step !== 'welcome'}
+        selected={step === 'week' ? touched : showing ?? (step === 'done' ? firstDay : null)} onDay={onDay} dayRole={step === 'week' ? 'checkbox' : 'button'} hands={onDay ? hands.pan : undefined} today={today} dayLabel={dayLabel} />
 
       <View style={[S.lower, { top: lowerTop }]} pointerEvents="box-none">
         {step === 'goals' ? (
@@ -210,7 +214,9 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
             {step === 'welcome' ? (
               <>
                 <T role="body">{played ? 'There. It’s yours to shape. Seven short questions, and every answer changes it.' : 'This is your week. Give it a pull, then seven short questions fill it in.'}</T>
-                <View style={S.helpLine}><Help about="Why movement matters" onPress={() => setSheet({ kind: 'note', note: 'movement' })} testID="week-help" /><T role="noteStrong" tone="action" onPress={() => setSheet({ kind: 'note', note: 'movement' })}>Why movement matters</T></View>
+                <Pressable testID="week-help" accessibilityRole="button" accessibilityLabel="Why movement matters" onPress={() => setSheet({ kind: 'note', note: 'movement' })} style={S.helpLine}>
+                  <HelpDot /><T role="strong" tone="action">Why movement matters</T>
+                </Pressable>
               </>
             ) : titleInSky ? null : heading}
             {step === 'week' ? <WeekStep {...props} /> : null}
@@ -228,8 +234,8 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
             {step === 'done' ? <DoneStep answers={answers} day={firstDay} when={when} onOpen={() => setSheet({ kind: 'first' })} onRestart={() => { setAnswers(() => EMPTY); setTrail(['welcome']); setReps(0); setAccount(null); setPlayed(false); setSelected(null); }} /> : null}
           </ScrollView>
         )}
-        <View style={[S.footer, large && S.footerStack, { paddingBottom: insets.bottom + space.l }, step === 'goals' && !easier && { backgroundColor: answers.goals.includes('comeback') ? silks.comeback.light : silks.comeback.pale }]}>
-          {step === 'welcome' ? <QuietButton label="I have an account" testID="week-sign-in" onPress={() => go('save')} /> : null}
+        <View style={[S.footer, large && S.footerStack, { paddingBottom: insets.bottom + space.l }, { backgroundColor: floor }]}>
+          <Fade colour={floor} />
           {skippable ? <QuietButton label={step === 'you' ? 'Rather not say' : step === 'first' ? 'Not now' : 'Skip'} testID="week-skip" onPress={skip} /> : null}
           {step === 'save' ? <QuietButton label="Not now, keep it on this phone" testID="week-later" onPress={() => go('done')} />
             : step === 'done' ? <Button label="Go to Today" icon="arrow-right" testID="week-today" onPress={() => silk.wave()} />
@@ -242,6 +248,15 @@ function Flow({ first, answers, setAnswers, height, today }: { first: StepId; an
       {sheet?.kind === 'urgent' ? <UrgentSheet onClose={() => setSheet(null)} colours={colours} /> : null}
       {sheet?.kind === 'move' && moving ? <MoveSheet planned={moving} answers={answers} colours={colours} onClose={() => setSheet(null)} onSwap={(id) => update({ swaps: { ...answers.swaps, [moving.slot]: id } })} /> : null}
       {sheet?.kind === 'first' && plan[firstDay] ? <FirstWorkoutSheet session={plan[firstDay]!} answers={answers} when={when} colours={colours} onClose={() => setSheet(null)} /> : null}
+    </View>
+  );
+}
+/** Words slip away softly under the buttons instead of being cut. */
+function Fade({ colour }: { colour: string }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  return (
+    <View style={S.fade} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Svg width="100%" height="100%" preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={colour} stopOpacity="0" /><Stop offset="1" stopColor={colour} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>
     </View>
   );
 }

@@ -157,11 +157,12 @@ export function FirstStep({ answers, day, reps, onRep }: { answers: Answers; day
 /* ---------------- reminders ---------------- */
 
 export function NudgeStep({ answers, onPick }: { answers: Answers; onPick: (id: NonNullable<Answers['nudge']>) => void }) {
+  const { large } = useLook();
   return (
     <>
       <View style={S.trio} accessibilityRole="radiogroup">
         {NUDGES.map((n, i) => (
-          <Land key={n.id} at={i} style={S.trioItem}><NudgeDrop label={n.title} detail={n.detail} mark={n.id} on={answers.nudge === n.id} tint={[silks.everyday.pale, silks.muscle.pale, null][i]} onPress={() => onPick(n.id)} testID={`week-nudge-${n.id}`} /></Land>
+          <Land key={n.id} at={i} style={large ? S.trioRow : S.trioItem}><NudgeDrop label={n.title} detail={n.detail} mark={n.id} on={answers.nudge === n.id} tint={[silks.everyday.pale, silks.muscle.pale, null][i]} onPress={() => onPick(n.id)} testID={`week-nudge-${n.id}`} /></Land>
         ))}
       </View>
       <T role="note" tone="soft" center>One quiet nudge on session days. Your phone will ask before we send any.</T>
@@ -173,7 +174,7 @@ function NudgeDrop({ label, detail, mark, on, tint, onPress, testID }: { label: 
   const { p, large } = useLook();
   const bounce = useBounce(on);
   return (
-    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${label}, ${detail}`} onPress={onPress} style={S.pick}>
+    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${label}, ${detail}`} onPress={onPress} style={large ? S.pickRow : S.pick}>
       <Reanimated.View style={[S.nudge, { backgroundColor: on ? p.action : tint ?? p.quiet }, bounce]}>
         <NudgeMark mark={mark} color={on ? p.onAction : p.ink} />
         {large ? null : <T role="noteStrong" tone={on ? 'onAction' : 'ink'}>{detail}</T>}
@@ -203,7 +204,7 @@ export function SaveStep({ choice, onChoose }: { choice: string | null; onChoose
       <T role="body" tone="soft">An account keeps your week and your history if you change phones. Until you make one, your answers stay on this phone.</T>
       <View style={S.stack}>
         <View style={S.row}><Button label="Continue with Apple" testID="week-apple" onPress={() => onChoose('Sign in with Apple would open here.')} /></View>
-        <View style={S.row}><QuietButton filled label="Use my email" icon="mail" testID="week-email" onPress={() => onChoose('Email sign-up would open here.')} /></View>
+        <View style={S.stack}><QuietButton filled label="Use my email" icon="mail" testID="week-email" onPress={() => onChoose('Email sign-up would open here.')} /></View>
       </View>
       {choice ? <View style={[S.care, { backgroundColor: p.care }]} accessibilityLiveRegion="polite"><T role="note" tone="careInk">{`${choice} This is a preview, so nothing is created or sent.`}</T></View> : null}
     </>

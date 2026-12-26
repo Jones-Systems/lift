@@ -5,20 +5,20 @@ import { Pressable, ScrollView, Text, View, type StyleProp, type TextProps, type
 import Reanimated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
-import { fallbackWidth, motion, S, scaleCap, sheetMax, space, standard, type, type Palette, type TypeRole } from './weektokens';
+import { fallbackWidth, motion, S, scaleCap, sheetMax, shortTitle, space, standard, type, type Palette, type TypeRole } from './weektokens';
 
-export type Look = Readonly<{ p: Palette; easier: boolean; scale: number; large: boolean; still: boolean; width: number }>;
-const LookContext = createContext<Look>({ p: standard, easier: false, scale: 1, large: false, still: true, width: fallbackWidth });
+export type Look = Readonly<{ p: Palette; easier: boolean; scale: number; large: boolean; still: boolean; width: number; short: boolean }>;
+const LookContext = createContext<Look>({ p: standard, easier: false, scale: 1, large: false, still: true, width: fallbackWidth, short: false });
 export const LookProvider = LookContext.Provider;
 export const useLook = () => useContext(LookContext);
 
 export type Tone = 'ink' | 'soft' | 'action' | 'onAction' | 'careInk' | 'good';
 
 export function T({ role = 'body', tone = 'ink', center, style, children, ...rest }: Omit<TextProps, 'role'> & { role?: TypeRole; tone?: Tone; center?: boolean; style?: StyleProp<TextStyle>; children: ReactNode }) {
-  const { p, scale } = useLook();
+  const { p, scale, short } = useLook();
   const base = type[role];
   const cap = scaleCap[role] ?? 3;
-  const by = Math.min(scale, cap);
+  const by = Math.min(scale, cap) * (short && (role === 'title' || role === 'hero') ? shortTitle : 1);
   return (
     <Text {...rest} maxFontSizeMultiplier={cap} style={[base, { fontSize: base.fontSize * by, lineHeight: base.lineHeight * by, color: p[tone] }, center && { textAlign: 'center' }, style]}>
       {children}
@@ -87,16 +87,16 @@ export function RoundButton({ icon, label, onPress, testID, disabled, quiet }: {
 
 /** The small filled question-mark. Opens a short explanation. */
 export function Help({ about, onPress, testID }: { about: string; onPress: () => void; testID: string }) {
-  const { p } = useLook();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={about} onPress={onPress} style={S.help}>
-      {({ pressed }) => (
-        <View style={[S.helpDot, { backgroundColor: pressed ? p.actionPressed : p.action }]}>
-          <Text allowFontScaling={false} style={[type.strong, { color: p.onAction }]}>?</Text>
-        </View>
-      )}
+      {({ pressed }) => <HelpDot pressed={pressed} />}
     </Pressable>
   );
+}
+
+export function HelpDot({ pressed }: { pressed?: boolean }) {
+  const { p } = useLook();
+  return <View style={[S.helpDot, { backgroundColor: pressed ? p.actionPressed : p.action }]}><Text allowFontScaling={false} style={[type.strong, { color: p.onAction }]}>?</Text></View>;
 }
 
 export function Heading({ title, about, onHelp, role = 'title' }: { title: string; about?: string; onHelp?: () => void; role?: TypeRole }) {

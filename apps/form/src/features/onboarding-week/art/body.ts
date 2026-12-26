@@ -40,6 +40,8 @@ export type Rules = Readonly<{
   /** Where a stretch band is fixed; ignored without a band. */
   bandX: number;
   bandY: number;
+  /** Which way the fingers point, in degrees, for a hand resting on something in the drawing. */
+  palm: number;
   /** Distance the floor travels in one cycle (walking), 0 for a still floor. */
   travel: number;
 }>;
@@ -174,11 +176,12 @@ const TIE_SHAPE: readonly (readonly number[])[] = [
   [0, -10.4, -18.8],
   [2, -12.4, -14.6, -14.4, -11.4, -17.8, -8.2],
 ];
+// An open eye and a small smile, each a soft line.
 const FACE_SHAPE: readonly (readonly number[])[] = [
-  [0, 7.2, -0.6],
-  [2, 8.2, 0.9, 10.2, 0.9, 11, -0.5],
-  [0, 12.8, 9],
-  [2, 11.6, 10.4, 9.6, 10.6, 8, 9.6],
+  [0, 9.9, -2.3],
+  [1, 10, -0.5],
+  [0, 12.5, 8.2],
+  [2, 11.6, 9.8, 9.8, 10.1, 8.3, 8.7],
 ];
 
 /** Body landmarks for a pose, shared by the shapes and by the checks. */
@@ -195,13 +198,16 @@ export function joints(pose: readonly number[], rules: Rules): number[] {
   const neckY = hipY + upY * BODY.torso;
   const shoulderX = hipX + upX * BODY.shoulder - outX * 1.5;
   const shoulderY = hipY + upY * BODY.shoulder - outY * 1.5;
+  // The far leg starts a touch higher, as the far foot does: a little depth, and both legs stay long.
+  const farHipX = hipX + 1;
+  const farHipY = hipY - 3.6;
   const out: number[] = [hipX, hipY, neckX, neckY, shoulderX, shoulderY];
   for (let side = 0; side < 2; side += 1) {
     const at = 5 + side * 4;
     const pitch = pose[at + 2] * RAD;
     const ankleX = pose[at] + BODY.ankleX * Math.cos(pitch) - BODY.ankleY * Math.sin(pitch);
     const ankleY = pose[at + 1] + BODY.ankleX * Math.sin(pitch) + BODY.ankleY * Math.cos(pitch);
-    const knee = bend(hipX, hipY, ankleX, ankleY, BODY.thigh, BODY.shank, 1);
+    const knee = bend(side === 0 ? hipX : farHipX, side === 0 ? hipY : farHipY, ankleX, ankleY, BODY.thigh, BODY.shank, 1);
     out.push(knee[0], knee[1], ankleX, ankleY);
   }
   for (let side = 0; side < 2; side += 1) {
@@ -225,25 +231,20 @@ export function joints(pose: readonly number[], rules: Rules): number[] {
     const d = Math.sqrt(dx * dx + dy * dy) || 1;
     out.push(elbow[0], elbow[1], elbow[0] + (dx / d) * BODY.foreArm, elbow[1] + (dy / d) * BODY.foreArm);
   }
+  out.push(farHipX, farHipY);
   return out;
 }
 
-function leg(j: readonly number[], at: number): string {
+function leg(j: readonly number[], hip: number, wide: number, at: number): string {
   'worklet';
-  const hipX = j[0];
-  const hipY = j[1];
+  const hipX = j[hip];
+  const hipY = j[hip + 1];
   const kneeX = j[at];
   const kneeY = j[at + 1];
   const ankleX = j[at + 2];
   const ankleY = j[at + 3];
-  const sx = (ankleX - kneeX) / BODY.shank;
-  const sy = (ankleY - kneeY) / BODY.shank;
-  // The calf sits a little behind the shin.
-  const calfX = kneeX + sx * 14 - sy * 1.8;
-  const calfY = kneeY + sy * 14 + sx * 1.8;
-  return limb(hipX, hipY, 13.6, kneeX, kneeY, 9.6)
-    + limb(kneeX, kneeY, 9.6, ankleX, ankleY, 6.6)
-    + limb(calfX, calfY, 9, ankleX, ankleY, 6.6);
+  // Soft wide trousers: one long taper to the knee, and barely any after it.
+  return limb(hipX, hipY, wide, kneeX, kneeY, 9.9) + limb(kneeX, kneeY, 9.9, ankleX, ankleY, 7.7);
 }
 
 function shoe(pose: readonly number[], j: readonly number[], foot: number, joint: number): string[] {
@@ -269,7 +270,7 @@ function shoe(pose: readonly number[], j: readonly number[], foot: number, joint
   return [upper, sole];
 }
 
-function arm(j: readonly number[], at: number, open: boolean): string[] {
+function arm(j: readonly number[], at: number, open: boolean, resting: boolean, palm: number): string[] {
   'worklet';
   const sx = j[4];
   const sy = j[5];
@@ -277,10 +278,12 @@ function arm(j: readonly number[], at: number, open: boolean): string[] {
   const ey = j[at + 1];
   const hx = j[at + 2];
   const hy = j[at + 3];
-  const fx = (hx - ex) / BODY.foreArm;
-  const fy = (hy - ey) / BODY.foreArm;
+  // An open hand follows the forearm; a resting one lies along what it rests on.
+  const fx = resting ? Math.cos(palm * RAD) : (hx - ex) / BODY.foreArm;
+  const fy = resting ? Math.sin(palm * RAD) : (hy - ey) / BODY.foreArm;
+  const thumb = resting ? 4.6 : 6.4;
   let skin = limb(sx, sy, 7.4, ex, ey, 6.1) + limb(ex, ey, 6.1, hx, hy, 4.4);
-  if (open) skin += limb(hx, hy, 5.2, hx + fx * 7, hy + fy * 7, 3.4) + limb(hx, hy, 3, hx + fx * 3 + fy * 6.4, hy + fy * 3 - fx * 6.4, 2.3);
+  if (open) skin += limb(hx, hy, 5, hx + fx * 7.4, hy + fy * 7.4, 3.3) + limb(hx, hy, 3, hx + fx * 3 + fy * thumb, hy + fy * 3 - fx * thumb, 2.3);
   else skin += dot(hx, hy, 5.8);
   const sleeve = limb(sx, sy, 10, sx + (ex - sx) * 0.62, sy + (ey - sy) * 0.62, 8.4);
   return [skin, sleeve];
@@ -315,8 +318,8 @@ function kettlebell(x: number, y: number, dx: number, dy: number): string[] {
     `M${at(9.5, 0)}C${at(9.5, 8)} ${at(15, 13)} ${at(21.5, 13)}C${at(27, 13)} ${at(30, 10.5)} ${at(32.5, 7)}`
       + `L${at(32.5, -7)}C${at(30, -10.5)} ${at(27, -13)} ${at(21.5, -13)}C${at(15, -13)} ${at(9.5, -8)} ${at(9.5, 0)}Z`,
     // One loop, wide enough to show on both sides of the hand.
-    `M${at(13, 8.6)}C${at(6, 11.5)} ${at(-1.5, 10)} ${at(-1.5, 5)}L${at(-1.5, -5)}C${at(-1.5, -10)} ${at(6, -11.5)} ${at(13, -8.6)}`
-      + `L${at(13.5, -4.2)}C${at(7, -7.4)} ${at(3, -7)} ${at(3, -4)}L${at(3, 4)}C${at(3, 7)} ${at(7, 7.4)} ${at(13.5, 4.2)}Z`,
+    `M${at(17, -10)}C${at(7, -11.5)} ${at(-1.5, -10)} ${at(-1.5, -5)}L${at(-1.5, 5)}C${at(-1.5, 10)} ${at(7, 11.5)} ${at(17, 10)}`
+      + `L${at(17, 5)}C${at(9, 7.6)} ${at(3, 7)} ${at(3, 4)}L${at(3, -4)}C${at(3, -7)} ${at(9, -7.6)} ${at(17, -5)}Z`,
   ];
 }
 
@@ -336,11 +339,11 @@ export function drawBody(pose: readonly number[], rules: Rules, phase: number): 
   const fX = Math.cos(lean);
   const fY = Math.sin(lean);
 
-  out[4] = leg(j, 10);
+  out[4] = leg(j, 22, 10.4, 10);
   const farShoe = shoe(pose, j, 9, 10);
   out[5] = farShoe[0];
   out[6] = farShoe[1];
-  out[7] = leg(j, 6);
+  out[7] = leg(j, 0, 13.8, 6);
   const nearShoe = shoe(pose, j, 5, 6);
   out[8] = nearShoe[0];
   out[9] = nearShoe[1];
@@ -375,7 +378,7 @@ export function drawBody(pose: readonly number[], rules: Rules, phase: number): 
   out[14] = place(STREAK_SHAPE, headX, headY, turn, 1.06);
   out[23] = place(TIE_SHAPE, headX, headY, turn, 1.06);
   out[16] = place(FACE_SHAPE, headX, headY, turn, 1.06);
-  out[15] = dot(headX + (hc * 6.6 - hs * 5.6) * 1.06, headY + (hs * 6.6 + hc * 5.6) * 1.06, 3.1);
+  out[15] = dot(headX + (hc * 5.8 - hs * 4.4) * 1.06, headY + (hs * 5.8 + hc * 4.4) * 1.06, 3);
 
   // Light along the silk: thigh, shin and back.
   const tx = (j[6] - hipX) / BODY.thigh;
@@ -386,10 +389,10 @@ export function drawBody(pose: readonly number[], rules: Rules, phase: number): 
     + limb(j[6] + shx * 7 + shy * 4.4, j[7] + shy * 7 - shx * 4.4, 1.9, j[6] + shx * 27 + shy * 2.4, j[7] + shy * 27 - shx * 2.4, 0.9);
 
   const open = rules.grip === 0;
-  const farArm = arm(j, 18, open || rules.grip === 7 || rules.grip === 8 || rules.farSpace === 0);
+  const farArm = arm(j, 18, open || rules.grip === 7 || rules.grip === 8 || rules.farSpace === 0, rules.farSpace === 0, rules.palm);
   out[2] = farArm[0];
   out[3] = farArm[1];
-  const nearArm = arm(j, 14, open || rules.nearSpace === 0);
+  const nearArm = arm(j, 14, open || rules.nearSpace === 0, rules.nearSpace === 0, rules.palm);
   out[21] = nearArm[0];
   out[22] = nearArm[1];
 

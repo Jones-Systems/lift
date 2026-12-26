@@ -41,8 +41,9 @@ export const welcomeSilk = ['#2F7F6F', '#57A594', '#A9D6D2', '#FFC968', '#F39A6B
 export function bandsFor(goals: readonly GoalId[], easier: boolean): readonly string[] {
   const g = goals.map((id) => silks[id]);
   if (easier) {
-    if (!g.length) return ['#4B6E66', '#4B6E66', '#4B6E66', '#4B6E66', '#4B6E66'];
-    return [0, 1, 2, 3, 4].map((i) => g[Math.min(g.length - 1, Math.floor((i * g.length) / 5))].deep);
+    // The same colours at full strength, held apart by dark edges, on a plain page.
+    if (!g.length) return ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF'];
+    return [g[0].main, g[1 % g.length].main, g[2 % g.length].main, clear.page, clear.page];
   }
   if (!g.length) return undyed;
   if (g.length === 1) return [g[0].main, g[0].light, g[0].main, g[0].light, g[0].pale];
@@ -120,10 +121,15 @@ export const S = StyleSheet.create({
   tuner: { borderRadius: 28, paddingLeft: 18, paddingRight: 10, paddingVertical: 10, gap: 6 },
   tunerHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tunerRow: { flexDirection: 'row', justifyContent: 'space-between', maxWidth: 360 },
-  hills: { flexDirection: 'row', alignItems: 'flex-end' },
+  hills: { flexDirection: 'row', alignItems: 'flex-start' },
   hill: { alignItems: 'center', gap: 6, paddingBottom: 8 },
   underline: { width: 34, height: 5, borderRadius: 3 },
   trio: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 },
+  trioRow: { width: '100%' },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 64 },
+  thirds: { flexDirection: 'row', gap: 8 },
+  third: { flex: 1, minHeight: 50, borderRadius: 25, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 10 },
+  fade: { position: 'absolute', left: 0, right: 0, top: -26, height: 26 },
   trioItem: { width: '33.33%', alignItems: 'center' },
   pick: { alignItems: 'center', gap: 6, minWidth: 48, minHeight: 48 },
   tick: { position: 'absolute', right: -5, top: -3, width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
@@ -136,7 +142,7 @@ export const S = StyleSheet.create({
   play: { position: 'absolute', left: 0, right: 0, zIndex: 10 },
   goalScroll: { flexGrow: 1, width: '100%' },
   goalHead: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 2, gap: 2 },
-  helpLine: { flexDirection: 'row', alignItems: 'center', marginLeft: -10, marginTop: -8 },
+  helpLine: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, alignSelf: 'flex-start' },
   bleedHead: { gap: 2 },
   strip: { paddingHorizontal: 20, alignItems: 'flex-start' },
   stripBleed: { marginHorizontal: -20, flexGrow: 0 },
@@ -176,3 +182,6 @@ export const motion = {
 
 export const fallbackWidth = 390;
 export const sheetMax = '88%' as const;
+/** Headlines step down a little on short phones, so the week keeps its room. */
+export const shortTitle = 0.86;
+export const shortHeight = 680;

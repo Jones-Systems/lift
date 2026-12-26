@@ -5,8 +5,8 @@ import { View } from 'react-native';
 import Svg, { Ellipse, G, Path } from 'react-native-svg';
 import { artDefaultTint, artLines, artPalette, artTones, type ArtTones } from './arttokens';
 import { drawBody } from './body';
-import { mixColour, tintOf } from './colour';
-import { layerLooks } from './MoveFigure';
+import { mixColour, wardrobe } from './colour';
+import { layerLooks, outlineOf } from './MoveFigure';
 import { compileMove, poseAt } from './poses';
 
 export type KitId = 'dumbbells' | 'kettlebell' | 'bands' | 'chair' | 'gym' | 'body';
@@ -25,7 +25,9 @@ type Shape = Readonly<{
   /** Never given a dark edge (light, marks inside a shape). */
   plain?: boolean;
 }>;
-type Colours = Readonly<{ tones: ArtTones; main: string; near: string; far: string; pale: string; deep: string; metal: string; metalFar: string; light: string }>;
+type Colours = Readonly<{
+  tones: ArtTones; main: string; near: string; far: string; accent: string; tool: string; metal: string; metalFar: string; bar: string; light: string;
+}>;
 
 const LIGHT = 0.26;
 
@@ -35,10 +37,10 @@ function kitShapes(kit: Exclude<KitId, 'body'>, c: Colours): { floor: readonly [
       return {
         floor: [50, 88, 38],
         shapes: [
-          { d: 'M36 37L68 25', stroke: c.tones.toolLight, line: 6 },
+          { d: 'M36 37L68 25', stroke: c.bar, line: 6 },
           { d: 'M27 28L35 50M37 26L43 44', stroke: c.metalFar, line: 11 },
           { d: 'M71 12L79 34M62 18L68 35', stroke: c.metalFar, line: 11 },
-          { d: 'M36 70L64 70', stroke: c.tones.toolLight, line: 7 },
+          { d: 'M36 70L64 70', stroke: c.bar, line: 7 },
           { d: 'M24 56L24 84', stroke: c.metal, line: 13 },
           { d: 'M76 56L76 84', stroke: c.metal, line: 13 },
           { d: 'M36 60L36 80', stroke: c.main, line: 10 },
@@ -57,14 +59,15 @@ function kitShapes(kit: Exclude<KitId, 'body'>, c: Colours): { floor: readonly [
         ],
       };
     case 'bands':
+      // One long stretch band hanging between its two handles.
       return {
-        floor: [50, 90, 34],
+        floor: [50, 92, 26],
         shapes: [
-          { d: 'M20 30C32 10 62 12 66 34C70 58 34 52 34 70C34 84 58 86 78 72', stroke: c.far, line: 11 },
-          { d: 'M20 30C32 10 62 12 66 34C70 58 34 52 34 70C34 84 58 86 78 72', stroke: c.main, line: 7, plain: true },
-          { d: 'M30 20C42 12 58 17 60.5 32', stroke: c.light, line: 2.4, strength: 0.45, detail: true, plain: true },
-          { d: 'M11 24L27 38', stroke: c.metal, line: 10 },
-          { d: 'M72 62L85 80', stroke: c.metal, line: 10 },
+          { d: 'M20 34L11 16M20 34L31 16M80 34L69 16M80 34L89 16', stroke: c.bar, line: 5 },
+          { d: 'M9 14L33 14M67 14L91 14', stroke: c.metal, line: 10 },
+          { d: 'M20 36C18 66 30 84 50 84C70 84 82 66 80 36', stroke: c.far, line: 13 },
+          { d: 'M20 36C18 66 30 84 50 84C70 84 82 66 80 36', stroke: c.main, line: 8.6, plain: true },
+          { d: 'M22 52C24 66 31 77 42 80.5', stroke: c.light, line: 2.6, strength: 0.5, detail: true, plain: true },
         ],
       };
     case 'chair':
@@ -83,7 +86,7 @@ function kitShapes(kit: Exclude<KitId, 'body'>, c: Colours): { floor: readonly [
         shapes: [
           { d: 'M30 88L30 22M70 88L70 22', stroke: c.tones.propDeep, line: 7 },
           { d: 'M22 88L40 88M60 88L78 88', stroke: c.tones.propDeep, line: 6 },
-          { d: 'M6 42L94 42', stroke: c.tones.toolLight, line: 5 },
+          { d: 'M6 42L94 42', stroke: c.bar, line: 5 },
           { d: 'M17 24L17 60M83 24L83 60', stroke: c.metal, line: 9 },
           { d: 'M8 32L8 52M92 32L92 52', stroke: c.main, line: 8 },
           { d: 'M15.5 27L15.5 40M81.5 27L81.5 40', stroke: c.light, line: 2.6, strength: LIGHT, detail: true, plain: true },
@@ -105,31 +108,33 @@ function placeShapes(place: PlaceId, c: Colours): { floor: readonly [number, num
           { d: 'M42 89L42 68C42 58 58 58 58 68L58 89Z', fill: c.tones.trousers, plain: true },
           { d: 'M53.5 76L53.5 77', stroke: artPalette.sun, line: 3.4, detail: true, plain: true },
           { d: 'M50 43L50 47', stroke: c.main, line: 9, plain: true },
-          { d: 'M84 88C82 80 84 74 88 70M84 88C82 82 78 78 75 77', stroke: artPalette.sea, line: 5, detail: true },
+          { d: 'M84 88C82 80 84 74 88 70M84 88C82 82 78 78 75 77', stroke: artPalette.leaf, line: 5, detail: true },
         ],
       };
     case 'gym':
+      // A bright hall: a weight over the door and tall lit windows.
       return {
-        floor: [50, 90, 42],
+        floor: [50, 91, 44],
         shapes: [
-          { d: 'M14 82L14 46C14 34 30 20 50 20C70 20 86 34 86 46L86 82C86 87 84 89 79 89L21 89C16 89 14 87 14 82Z', fill: c.near },
-          { d: 'M34 89L34 70C34 60 66 60 66 70L66 89Z', fill: c.tones.trousers, plain: true },
-          { d: 'M50 64L50 88', stroke: c.near, line: 2.6, detail: true, plain: true },
-          { d: 'M37 43L63 43', stroke: artPalette.page, line: 5, plain: true },
-          { d: 'M34 36L34 50M66 36L66 50', stroke: artPalette.page, line: 8, plain: true },
-          { d: 'M10 89L90 89', stroke: c.tones.trousers, line: 5, plain: true },
+          { d: 'M11 85L11 47C11 28 29 15 50 15C71 15 89 28 89 47L89 85C89 89 87 90 84 90L16 90C13 90 11 89 11 85Z', fill: c.main },
+          { d: 'M38 36L62 36', stroke: c.tones.propTop, line: 4.4, plain: true },
+          { d: 'M36 29L36 43M64 29L64 43', stroke: c.tones.propTop, line: 8, plain: true },
+          { d: 'M19 83L19 64C19 55 34 55 34 64L34 83ZM66 83L66 64C66 55 81 55 81 64L81 83Z', fill: c.tones.propTop, plain: true },
+          { d: 'M41 90L41 65C41 53 59 53 59 65L59 90Z', fill: c.tones.trousers, plain: true },
+          { d: 'M50 63L50 89', stroke: c.main, line: 2, detail: true, plain: true },
+          { d: 'M17 44C18.5 33 27 25 37 21.5', stroke: c.light, line: 3, strength: 0.4, detail: true, plain: true },
         ],
       };
     case 'outside':
       return {
         floor: [50, 91, 42],
         shapes: [
-          { d: 'M72 14C80 14 86 20 86 28C86 36 80 42 72 42C64 42 58 36 58 28C58 20 64 14 72 14Z', fill: c.tones.shoe },
-          { d: 'M8 84C18 62 40 58 56 68C68 60 84 64 92 82C93 87 91 89 87 89L13 89C9 89 7 87 8 84Z', fill: artPalette.sea },
-          { d: 'M34 78L34 52', stroke: c.tones.trousers, line: 7 },
+          { d: 'M72 14C80 14 86 20 86 28C86 36 80 42 72 42C64 42 58 36 58 28C58 20 64 14 72 14Z', fill: artPalette.sun },
+          { d: 'M8 84C18 62 40 58 56 68C68 60 84 64 92 82C93 87 91 89 87 89L13 89C9 89 7 87 8 84Z', fill: artPalette.teal },
+          { d: 'M34 78L34 52', stroke: c.tones.skinFar, line: 7 },
           { d: 'M34 12C46 12 53 24 53 37C53 50 45 58 34 58C23 58 15 50 15 37C15 24 22 12 34 12Z', fill: c.main },
           { d: 'M24 34C25 26 29 21 34 19.5', stroke: c.light, line: 4, strength: 0.4, detail: true, plain: true },
-          { d: 'M34 58L34 44M34 52L41 45', stroke: c.tones.trousers, line: 4, plain: true },
+          { d: 'M34 58L34 44M34 52L41 45', stroke: c.tones.skinFar, line: 4, plain: true },
           { d: 'M58 89C60 82 70 80 66 74', stroke: c.tones.propTop, line: 6, plain: true },
         ],
       };
@@ -138,10 +143,17 @@ function placeShapes(place: PlaceId, c: Colours): { floor: readonly [number, num
 
 function colours(tint: string, clear: boolean): Colours {
   const tones: ArtTones = clear ? artTones.clear : artTones.standard;
+  const wear = wardrobe(tint, clear);
   return {
-    tones, ...tintOf(tint),
+    tones,
+    main: wear.top,
+    near: wear.topNear,
+    far: wear.topFar,
+    accent: wear.shoe,
+    tool: wear.tool,
     metal: tones.hair,
-    metalFar: clear ? tones.trousers : mixColour(tones.trousers, artPalette.violet, 0.28),
+    metalFar: clear ? mixColour(tones.trousers, artPalette.teal, 0.5) : mixColour(tones.trousers, artPalette.teal, 0.55),
+    bar: mixColour(tones.hair, artPalette.water, 0.6),
     light: artPalette.white,
   };
 }
@@ -176,16 +188,17 @@ function Frame({ size, box, testID, children }: { size: number; box: string; tes
   );
 }
 
-/** The person from the waist up, reaching: training with nothing but yourself. */
+/** The person in a squat: training with nothing but yourself. */
 function BodyPicture({ size, tint, clear, testID }: { size: number; tint: string; clear: boolean; testID?: string }) {
   const tones: ArtTones = clear ? artTones.clear : artTones.standard;
-  const plan = compileMove('warm-up', 'none');
-  const shapes = drawBody(poseAt(plan, 0.75), plan.rules, 0);
+  const plan = compileMove('squat', 'none');
+  const shapes = drawBody(poseAt(plan, plan.still), plan.rules, 0);
   return (
-    <Frame size={size} box="42 8 146 146" testID={testID}>
+    <Frame size={size} box="58 90 148 148" testID={testID}>
+      <Ellipse cx={122} cy={231} rx={46} ry={5} fill={tones.shadow} opacity={clear ? artLines.shadowClearStrength : artLines.shadowStrength} />
       <G strokeLinecap="round" strokeLinejoin="round">
-        {layerLooks(tones, tint, clear, plan.grip, false).map((look) => (
-          <Path key={look.index} d={shapes[look.index]} fill={look.fill ?? 'none'} stroke={look.stroke ?? 'none'}
+        {layerLooks(tones, tint, clear, plan.grip, false).map((look, i) => (
+          <Path key={i} d={outlineOf(shapes, look.of)} fill={look.fill ?? 'none'} stroke={look.stroke ?? 'none'}
             strokeWidth={look.line ?? 0} opacity={look.strength ?? 1} />
         ))}
       </G>

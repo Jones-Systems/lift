@@ -11,7 +11,7 @@ import Reanimated, {
 import { useReduceMotion } from '../../shared/motionProvider';
 import { artDefaultTint, artLines, artPalette, artTones, type ArtTones } from './arttokens';
 import { drawBody, GRIP, LAYER } from './body';
-import { tintOf } from './colour';
+import { wardrobe } from './colour';
 import { compileMove, poseAt, type CompiledMove, type MoveId, type MoveTool } from './poses';
 import { SCENES } from './scenery';
 
@@ -37,42 +37,62 @@ export type MoveFigureProps = {
   testID?: string;
 };
 
-type LayerLook = { index: number; fill?: string; stroke?: string; line?: number; strength?: number };
+type LayerLook = { of: readonly number[]; fill?: string; stroke?: string; line?: number; strength?: number };
 
 const SETTLE_MS = 420;
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 
 /** Paint order and colours. Shared by the still and the moving figure, so both look exactly the same. */
 export function layerLooks(tones: ArtTones, tint: string, clear: boolean, grip: number, walking: boolean): LayerLook[] {
-  const edge = clear ? { stroke: tones.edge, line: artLines.edge } : {};
-  const top = tintOf(tint);
+  const wear = wardrobe(tint, clear);
+  // The easier-to-see look puts one dark edge round each whole limb, behind its colours.
+  const edge = (...of: number[]): LayerLook | false => clear && { of, stroke: tones.edge, line: artLines.edge * 2 };
+  const both = grip === GRIP.dumbbells || grip === GRIP.kettlebell;
+  const held = grip !== GRIP.none && grip !== GRIP.band;
   const looks: (LayerLook | false)[] = [
-    walking && { index: LAYER.marks, stroke: tones.shadow, line: 4, strength: clear ? artLines.shadowClearStrength : artLines.shadowStrength },
-    (grip === GRIP.dumbbells || grip === GRIP.kettlebell) && { index: LAYER.farTool, fill: tones.toolFar, ...edge },
-    { index: LAYER.farArm, fill: tones.skinFar, ...edge },
-    { index: LAYER.farSleeve, fill: top.far, ...edge },
-    { index: LAYER.farLeg, fill: tones.trousersFar, ...edge },
-    { index: LAYER.farShoe, fill: tones.shoeFar, ...edge },
-    { index: LAYER.farSole, stroke: tones.sole, line: artLines.sole },
-    { index: LAYER.neck, fill: tones.skinShade, ...edge },
-    { index: LAYER.nearLeg, fill: tones.trousers, ...edge },
-    !clear && { index: LAYER.sheen, fill: artPalette.white, strength: artLines.sheenStrength },
-    { index: LAYER.nearShoe, fill: tones.shoe, ...edge },
-    { index: LAYER.nearSole, stroke: tones.sole, line: artLines.sole },
-    { index: LAYER.torso, fill: top.main, ...edge },
-    { index: LAYER.head, fill: tones.skin, ...edge },
-    !clear && { index: LAYER.blush, fill: tones.blush, strength: artLines.blushStrength },
-    { index: LAYER.face, stroke: tones.edge, line: clear ? artLines.faceClear : artLines.face },
-    { index: LAYER.hair, fill: tones.hair },
-    !clear && { index: LAYER.streak, fill: tones.silver },
-    { index: LAYER.tie, stroke: tones.shoe, line: artLines.tie },
-    grip === GRIP.band && { index: LAYER.band, stroke: tones.band, line: artLines.band },
-    grip !== GRIP.none && { index: LAYER.toolGrip, fill: grip === GRIP.band ? tones.handle : tones.toolGrip, ...edge },
-    grip !== GRIP.none && grip !== GRIP.band && { index: LAYER.nearTool, fill: tones.tool, ...edge },
-    { index: LAYER.nearArm, fill: tones.skin, ...edge },
-    { index: LAYER.nearSleeve, fill: top.near, ...edge },
+    walking && { of: [LAYER.marks], stroke: tones.shadow, line: 4, strength: clear ? artLines.shadowClearStrength : artLines.shadowStrength },
+    both && edge(LAYER.farTool),
+    both && { of: [LAYER.farTool], fill: wear.toolFar },
+    edge(LAYER.farArm, LAYER.farSleeve),
+    { of: [LAYER.farArm], fill: tones.skinFar },
+    { of: [LAYER.farSleeve], fill: wear.topFar },
+    edge(LAYER.farLeg, LAYER.farShoe),
+    { of: [LAYER.farLeg], fill: tones.trousersFar },
+    { of: [LAYER.farShoe], fill: wear.shoeFar },
+    { of: [LAYER.farSole], stroke: tones.sole, line: artLines.sole },
+    edge(LAYER.neck),
+    { of: [LAYER.neck], fill: tones.skinShade },
+    edge(LAYER.nearLeg, LAYER.nearShoe),
+    { of: [LAYER.nearLeg], fill: tones.trousers },
+    !clear && { of: [LAYER.sheen], fill: artPalette.white, strength: artLines.sheenStrength },
+    { of: [LAYER.nearShoe], fill: wear.shoe },
+    { of: [LAYER.nearSole], stroke: tones.sole, line: artLines.sole },
+    edge(LAYER.torso),
+    { of: [LAYER.torso], fill: wear.top },
+    edge(LAYER.head),
+    { of: [LAYER.head], fill: tones.skin },
+    !clear && { of: [LAYER.blush], fill: tones.blush, strength: artLines.blushStrength },
+    { of: [LAYER.face], stroke: tones.edge, line: clear ? artLines.faceClear : artLines.face },
+    { of: [LAYER.hair], fill: tones.hair },
+    !clear && { of: [LAYER.streak], fill: tones.silver },
+    { of: [LAYER.tie], stroke: wear.shoe, line: artLines.tie },
+    grip === GRIP.band && { of: [LAYER.band], stroke: wear.tool, line: artLines.band },
+    grip !== GRIP.none && edge(LAYER.toolGrip, LAYER.nearTool),
+    grip !== GRIP.none && { of: [LAYER.toolGrip], fill: grip === GRIP.band ? tones.handle : wear.toolFar },
+    held && { of: [LAYER.nearTool], fill: wear.tool },
+    edge(LAYER.nearArm, LAYER.nearSleeve),
+    { of: [LAYER.nearArm], fill: tones.skin },
+    { of: [LAYER.nearSleeve], fill: wear.topNear },
   ];
   return looks.filter((look): look is LayerLook => look !== false);
+}
+
+/** The outline a look paints: one layer, or a few taken together. */
+export function outlineOf(shapes: readonly string[], of: readonly number[]): string {
+  'worklet';
+  let d = shapes[of[0]];
+  for (let i = 1; i < of.length; i += 1) d += shapes[of[i]];
+  return d;
 }
 
 export function MoveFigure({ move, tool, width, height, playing = false, tint = artDefaultTint, progress, clear = false, label, testID }: MoveFigureProps) {
@@ -109,7 +129,7 @@ export function MoveFigure({ move, tool, width, height, playing = false, tint = 
           fill={tones.shadow} opacity={clear ? artLines.shadowClearStrength : artLines.shadowStrength} />
         <G fill="none" strokeLinecap="round" strokeLinejoin="round">
           {clear ? scene.pieces.map((piece, i) => (piece.detail ? null
-            : <Path key={`e${i}`} d={piece.d} fill="none" stroke={tones.propDeep} strokeWidth={(piece.line ?? 0) + artLines.edge * 2} />)) : null}
+            : <Path key={`e${i}`} d={piece.d} fill="none" stroke={tones.edge} strokeWidth={(piece.line ?? 0) + artLines.edge * 2} />)) : null}
           {scene.pieces.map((piece, i) => (clear && piece.detail ? null
             : <Path key={i} d={piece.d} fill={piece.line ? 'none' : tones[piece.tone]} stroke={piece.line ? tones[piece.tone] : 'none'} strokeWidth={piece.line ?? 0} />))}
           {moving
@@ -123,7 +143,7 @@ export function MoveFigure({ move, tool, width, height, playing = false, tint = 
 
 function Still({ plan, looks }: { plan: CompiledMove; looks: LayerLook[] }) {
   const shapes = useMemo(() => drawBody(poseAt(plan, plan.still), plan.rules, plan.still), [plan]);
-  return <>{looks.map((look) => <Path key={look.index} d={shapes[look.index]} {...paint(look)} />)}</>;
+  return <>{looks.map((look, i) => <Path key={i} d={outlineOf(shapes, look.of)} {...paint(look)} />)}</>;
 }
 
 function Moving({ plan, looks, playing, progress, onSettled }: {
@@ -155,12 +175,12 @@ function Moving({ plan, looks, playing, progress, onSettled }: {
     const at = progress ? Math.min(1, Math.max(0, progress.value)) : phase.value;
     return drawBody(poseAt({ times, values, slopes }, at), rules, at);
   });
-  return <>{looks.map((look) => <MovingPath key={look.index} look={look} shapes={shapes} />)}</>;
+  return <>{looks.map((look, i) => <MovingPath key={i} look={look} shapes={shapes} />)}</>;
 }
 
 function MovingPath({ look, shapes }: { look: LayerLook; shapes: SharedValue<string[]> }) {
-  const { index } = look;
-  const animatedProps = useAnimatedProps(() => ({ d: shapes.value[index] }));
+  const { of } = look;
+  const animatedProps = useAnimatedProps(() => ({ d: outlineOf(shapes.value, of) }));
   return <AnimatedPath animatedProps={animatedProps} {...paint(look)} />;
 }
 

@@ -204,7 +204,7 @@ function crestPath(f: Frame, k: number, width: number, floor: number): string {
 function Band({ state, k, fill, floor, edge }: { state: SilkState; k: number; fill: string; floor: number; edge?: string }) {
   const { frame, width } = state;
   const props = useAnimatedProps(() => ({ d: crestPath(frame.value, k, width, floor) }));
-  return <APath animatedProps={props} fill={fill} stroke={edge ?? 'none'} strokeWidth={edge ? 2 : 0} />;
+  return <APath animatedProps={props} fill={fill} stroke={edge ?? 'none'} strokeWidth={edge ? 1.6 : 0} />;
 }
 
 /* ---------------- the picture ---------------- */
@@ -240,7 +240,7 @@ export function SilkPicture({ state, height, bands, palette, sky, still, easier 
     const f = frame.value;
     return { cx: f.sunX, cy: crestAt(f, f.sunX, 0, width) - f.sunR * 0.5, r: f.sunR * 3.4 };
   });
-  const edge = easier ? palette.page : undefined;
+  const edge = easier ? palette.ink : undefined;
   return (
     <View style={S.abs} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width={width} height={height}>
@@ -259,7 +259,7 @@ export function SilkPicture({ state, height, bands, palette, sky, still, easier 
         <G clipPath={cloth.before ? `url(#${id}soak)` : undefined}>
           {cloth.now.map((fill, k) => <Band key={k} state={state} k={k} fill={fill} floor={height} edge={edge} />)}
         </G>
-        <Band state={state} k={BANDS} fill={palette.page} floor={height + 4} />
+        <Band state={state} k={BANDS} fill={palette.page} floor={height + 4} edge={edge} />
       </Svg>
     </View>
   );
@@ -282,18 +282,20 @@ export function OnCrest({ state, day, offset, lifted, children, wide = 0 }: { st
 
 /* ---------------- hands on the week ---------------- */
 
-export function useWeekHands({ state, enabled, sessions, heightFor, onDrop, onLift }: {
+export function useWeekHands({ state, enabled, sessions, heightFor, onDrop }: {
   state: SilkState; enabled: boolean; sessions: readonly number[];
-  heightFor: (minutes: number) => number; onDrop: (from: number, to: number, minutes: number) => void; onLift?: (day: number) => void;
+  heightFor: (minutes: number) => number; onDrop: (from: number, to: number, minutes: number) => void;
 }) {
   const { grip, awake, frame, speed, width, target } = state;
   const col = width / 7;
   const start = useSharedValue({ day: -1, h: 0, axis: 0 });
   const heights = useMemo(() => [0, heightFor(20), heightFor(30), heightFor(45)], [heightFor]);
   const has = useMemo(() => sessions.map((m) => m > 0), [sessions]);
+  /** True from the start of a drag until just after it, so letting go is never also a tap. */
+  const busy = useRef(false);
 
-  const drop = useCallback((from: number, to: number, slot: number) => onDrop(from, to, [0, 20, 30, 45][slot]), [onDrop]);
-  const lifted = useCallback((day: number) => onLift?.(day), [onLift]);
+  const drop = useCallback((from: number, to: number, slot: number) => { setTimeout(() => { busy.current = false; }, 60); onDrop(from, to, [0, 20, 30, 45][slot]); }, [onDrop]);
+  const lifted = useCallback(() => { busy.current = true; }, []);
 
   const pan = useMemo(() => Gesture.Pan().enabled(enabled).minDistance(7)
     .onStart((e) => {
@@ -302,7 +304,7 @@ export function useWeekHands({ state, enabled, sessions, heightFor, onDrop, onLi
       start.value = { day, h: target.value.heights[day], axis: 0 };
       grip.value = { day, x: 0, h: target.value.heights[day] };
       awake.value = true;
-      runOnJS(lifted)(day);
+      runOnJS(lifted)();
     })
     .onUpdate((e) => {
       'worklet';
@@ -310,6 +312,8 @@ export function useWeekHands({ state, enabled, sessions, heightFor, onDrop, onLi
       if (s.day < 0) return;
       let axis = s.axis;
       if (axis === 0) {
+        // Wait for a clear direction: up and down for length, sideways for another day.
+        if (Math.abs(e.translationX) + Math.abs(e.translationY) < 5) return;
         axis = Math.abs(e.translationX) > Math.abs(e.translationY) * 1.1 && has[s.day] ? 1 : 2;
         start.value = { ...s, axis };
       }
@@ -346,7 +350,7 @@ export function useWeekHands({ state, enabled, sessions, heightFor, onDrop, onLi
       awake.value = true;
       runOnJS(drop)(s.day, to, slot);
     }), [enabled, col, awake, drop, frame, grip, has, heights, lifted, speed, start, target]);
-  return pan;
+  return { pan, busy };
 }
 
 /** On the first screen the whole silk can be pulled and let go. */

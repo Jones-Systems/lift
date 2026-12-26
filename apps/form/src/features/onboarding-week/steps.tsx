@@ -59,8 +59,7 @@ function GoalSilk({ goal, at, height, place, full, last, onPress }: { goal: (typ
     return { d: `${path}L${px} ${py}L${px} 400Z` };
   });
   const bounce = useBounce(on);
-  const fill = easier ? (on ? tone.deep : p.page) : on ? tone.light : tone.pale;
-  const text = easier && on ? 'onAction' : 'ink';
+  const fill = easier ? (on ? tone.light : p.page) : on ? tone.light : tone.pale;
   return (
     <Pressable testID={`week-goal-${goal.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: full && !on }} accessibilityLabel={`${goal.title}. ${goal.detail}`}
       accessibilityHint={full && !on ? 'You have three already. Tap one of them to swap it out.' : undefined} onPress={onPress} style={[S.silkRow, { minHeight: height }]}>
@@ -68,11 +67,11 @@ function GoalSilk({ goal, at, height, place, full, last, onPress }: { goal: (typ
         <Svg width={width} height="100%" preserveAspectRatio="none"><APath animatedProps={d} fill={fill} stroke={easier ? p.ink : 'none'} strokeWidth={easier ? 2 : 0} /></Svg>
       </View>
       <View style={S.fill}>
-        <T role="head" tone={text}>{goal.title}</T>
-        <T role="note" tone={text}>{goal.detail}</T>
+        <T role="head">{goal.title}</T>
+        <T role="note">{goal.detail}</T>
       </View>
-      <Reanimated.View style={[S.mark, { borderColor: easier && on ? p.onAction : p.ink, backgroundColor: on ? (easier ? p.onAction : p.ink) : 'transparent' }, bounce]}>
-        {on ? <T role="day" tone={easier ? 'ink' : 'onAction'} allowFontScaling={false}>{String(place + 1)}</T> : null}
+      <Reanimated.View style={[S.mark, { borderColor: p.ink, backgroundColor: on ? p.ink : 'transparent' }, bounce]}>
+        {on ? <T role="day" tone="onAction" allowFontScaling={false}>{String(place + 1)}</T> : null}
       </Reanimated.View>
     </Pressable>
   );
@@ -95,11 +94,17 @@ export function WeekStep({ answers, update, touched, onTouch, usual, onUsual, ki
       {day === null ? (
         <View style={S.tight}>
           <T role="noteStrong">How long feels right?</T>
-          <View style={S.wrap} accessibilityRole="radiogroup">
-            {MINUTES.map((m) => (
-              <Chip key={m} role="radio" label={large ? `${m}` : `${m} min`} on={usual === m} testID={`week-usual-${m}`}
-                onPress={() => { onUsual(m); update({ sessions: answers.sessions.map((s) => (s ? m : 0)) }); }} />
-            ))}
+          <View style={S.thirds} accessibilityRole="radiogroup">
+            {MINUTES.map((m) => {
+              const on = usual === m;
+              return (
+                <Pressable key={m} testID={`week-usual-${m}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${m} minutes`}
+                  onPress={() => { onUsual(m); update({ sessions: answers.sessions.map((s) => (s ? m : 0)) }); }}
+                  style={[S.third, { borderColor: on ? p.action : p.edge, backgroundColor: on ? p.action : p.pick }]}>
+                  <T role="strong" center tone={on ? 'onAction' : 'ink'}>{large ? `${m}` : `${m} min`}</T>
+                </Pressable>
+              );
+            })}
           </View>
         </View>
       ) : (
@@ -148,7 +153,7 @@ export function StartStep({ answers, update }: StepProps) {
               <Pressable testID={`week-start-${start.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${start.title}. ${start.detail}`}
                 onPress={() => update({ start: start.id })} style={large ? [S.chip, { borderColor: on ? p.action : p.edge, backgroundColor: on ? p.action : p.pick }] : S.hill}>
                 {large ? null : (
-                  <Hill width={col} height={140} rise={h} on={on} fill={easier ? (on ? tones[i].deep : p.quiet) : on ? tones[i].main : tones[i].pale} sets={i === 0 ? 2 : 3} rows={i + 2} edge={easier ? p.ink : undefined} ink={easier && on ? p.dot : p.ink} />
+                  <Hill width={col} height={140} rise={h} on={on} fill={easier ? (on ? tones[i].main : p.page) : on ? tones[i].main : tones[i].pale} sets={i === 0 ? 2 : 3} rows={i + 2} edge={easier ? p.ink : undefined} ink={p.ink} />
                 )}
                 <T role="strong" center tone={large && on ? 'onAction' : 'ink'}>{start.title}</T>
                 {large ? null : <View style={[S.underline, { backgroundColor: on ? p.action : 'transparent' }]} />}
@@ -193,8 +198,8 @@ export function PlaceStep({ answers, update }: StepProps) {
         {PLACES.map((place, i) => {
           const on = answers.place === place.id;
           return (
-            <Land key={place.id} at={i} style={S.trioItem}>
-              <Pressable testID={`week-place-${place.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={place.label} style={S.pick}
+            <Land key={place.id} at={i} style={large ? S.trioRow : S.trioItem}>
+              <Pressable testID={`week-place-${place.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={place.label} style={large ? S.pickRow : S.pick}
                 onPress={() => update({ place: place.id, kit: !answers.kit.length || same(answers.kit, answers.place ? placeKit(answers.place) : []) ? placeKit(place.id) : answers.kit })}>
                 <Picked on={on} size={size} tint={easier ? p.quiet : [silks.everyday.pale, silks.people.pale, silks.joints.pale][i]}>
                   <PlaceArt place={place.id} size={size * 0.74} tint={[silks.everyday.main, silks.people.main, silks.joints.main][i]} clear={easier} />
@@ -210,8 +215,8 @@ export function PlaceStep({ answers, update }: StepProps) {
         {KIT.map((kit, i) => {
           const on = answers.kit.includes(kit.id);
           return (
-            <Land key={kit.id} at={i + 3} style={S.trioItem}>
-              <Pressable testID={`week-kit-${kit.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={kit.label} style={S.pick}
+            <Land key={kit.id} at={i + 3} style={large ? S.trioRow : S.trioItem}>
+              <Pressable testID={`week-kit-${kit.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={kit.label} style={large ? S.pickRow : S.pick}
                 onPress={() => update({ kit: toggleKit(answers.kit, kit.id) })}>
                 <Picked on={on} size={kitSize} tint={p.quiet}><KitArt kit={kit.id} size={kitSize * 0.72} tint={silks.comeback.main} clear={easier} /></Picked>
                 <T role="noteStrong" center>{kit.label}</T>
@@ -349,7 +354,7 @@ function LookArch({ id, label, p, on, onPress, answers }: { id: 'standard' | 'cl
       <Pressable testID={`week-look-${id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={onPress} style={S.pick}>
         <View style={[S.arch, { width: w, height: h, backgroundColor: id === 'clear' ? p.page : p.skyMid, borderColor: on ? now.action : now.quietPressed }]}>
           <Svg width={w} height={h} style={S.abs}>
-            {id === 'clear' ? <Path d={wave(top + 66, 50)} fill={tone.deep} stroke={p.ink} strokeWidth={3} />
+            {id === 'clear' ? <Path d={wave(top + 66, 50)} fill={tone.main} stroke={p.ink} strokeWidth={3} />
               : <><Path d={wave(top + 58, 48)} fill={tone.main} /><Path d={wave(top + 68, 40)} fill={tone.light} /><Path d={wave(top + 80, 14)} fill={p.page} /></>}
           </Svg>
           <T role="noteStrong" allowFontScaling={false} style={[S.archText, { color: p.ink, fontSize: type.noteStrong.fontSize * scale, lineHeight: type.noteStrong.lineHeight * scale }]}>{`${DAY3[day]}\n${minutes} min`}</T>

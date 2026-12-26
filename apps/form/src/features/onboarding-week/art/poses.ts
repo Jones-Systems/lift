@@ -39,6 +39,8 @@ type Move = Readonly<{
   space?: keyof typeof SPACE;
   farSpace?: keyof typeof SPACE;
   bandFrom?: XY;
+  /** Where the fingers of a resting hand point, in degrees. */
+  palm?: number;
   travel?: number;
   usual: MoveTool;
   holds?: Partial<Record<MoveTool, Hold>>;
@@ -106,7 +108,7 @@ function walk(): Key[] {
 }
 
 const STAND_NEAR: Foot = [133, FLOOR];
-const STAND_FAR: Foot = [141, FAR_FLOOR];
+const STAND_FAR: Foot = [139, FAR_FLOOR];
 const STAND: XY = [115.5, 130.5];
 const PUSH_BALL: XY = [60, FLOOR];
 
@@ -175,15 +177,15 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
   'counter-push': {
     ms: 3400, still: 0.46, frame: [28, 46, 204, 190], scene: 'counter', space: 'world', usual: 'none',
     keys: [
-      { at: 0, ...plank(PUSH_BALL, 34, 33), head: 30, near: [60, FLOOR, 34], far: [57, FAR_FLOOR, 34], hand: [178, 125], farHand: [182, 124] },
-      { at: 0.06, ...plank(PUSH_BALL, 34, 33), head: 30, near: [60, FLOOR, 34], far: [57, FAR_FLOOR, 34], hand: [178, 125], farHand: [182, 124] },
-      { at: 0.44, ...plank(PUSH_BALL, 38, 45), head: 38, near: [60, FLOOR, 38], far: [57, FAR_FLOOR, 38], hand: [178, 125], farHand: [182, 124] },
-      { at: 0.53, ...plank(PUSH_BALL, 38, 45), head: 38, near: [60, FLOOR, 38], far: [57, FAR_FLOOR, 38], hand: [178, 125], farHand: [182, 124] },
-      { at: 0.92, ...plank(PUSH_BALL, 34, 33), head: 30, near: [60, FLOOR, 34], far: [57, FAR_FLOOR, 34], hand: [178, 125], farHand: [182, 124] },
+      { at: 0, ...plank(PUSH_BALL, 34, 33), head: 30, near: [60, FLOOR, 34], far: [61, FAR_FLOOR, 34], hand: [178, 125], farHand: [180, 123] },
+      { at: 0.06, ...plank(PUSH_BALL, 34, 33), head: 30, near: [60, FLOOR, 34], far: [61, FAR_FLOOR, 34], hand: [178, 125], farHand: [180, 123] },
+      { at: 0.44, ...plank(PUSH_BALL, 38, 45), head: 38, near: [60, FLOOR, 38], far: [61, FAR_FLOOR, 38], hand: [178, 125], farHand: [180, 123] },
+      { at: 0.53, ...plank(PUSH_BALL, 38, 45), head: 38, near: [60, FLOOR, 38], far: [61, FAR_FLOOR, 38], hand: [178, 125], farHand: [180, 123] },
+      { at: 0.92, ...plank(PUSH_BALL, 34, 33), head: 30, near: [60, FLOOR, 34], far: [61, FAR_FLOOR, 34], hand: [178, 125], farHand: [180, 123] },
     ],
   },
   row: {
-    ms: 3200, still: 0.44, frame: [46, 56, 172, 180], scene: 'bench', space: 'shoulder', farSpace: 'world', usual: 'dumbbell', bandFrom: [122, 226],
+    ms: 3200, still: 0.44, frame: [46, 56, 172, 180], scene: 'bench', space: 'shoulder', farSpace: 'world', palm: 6, usual: 'dumbbell', bandFrom: [122, 226],
     keys: [
       { at: 0, root: [92, 142], lean: 72, curl: -1, head: 52, near: [112, FLOOR], far: [134, FAR_FLOOR], hand: [1, 59], farHand: [160, 176] },
       { at: 0.07, root: [92, 142], lean: 72, curl: -1, head: 52, near: [112, FLOOR], far: [134, FAR_FLOOR], hand: [1, 59], farHand: [160, 176] },
@@ -235,7 +237,7 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
     holds: { dumbbell: { hand: always([-40, 19], 5), space: 'chest', grip: GRIP.hipDumbbell } },
   },
   'step-up': {
-    ms: 3800, still: 0.26, frame: [68, 14, 144, 222], scene: 'step', space: 'shoulder', usual: 'none',
+    ms: 3800, still: 0.26, frame: [64, 1, 148, 235], scene: 'step', space: 'shoulder', usual: 'none',
     keys: [
       { at: 0, root: [103, 135], lean: 8, head: 2, near: [158, 201], far: [112, FAR_FLOOR], hand: [30, 40], farHand: [-10, 54] },
       { at: 0.05, root: [103, 135], lean: 8, head: 2, near: [158, 201], far: [112, FAR_FLOOR], hand: [30, 40], farHand: [-10, 54] },
@@ -253,13 +255,13 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
     },
   },
   calf: {
-    ms: 3000, still: 0.46, frame: [66, 22, 154, 214], scene: 'chair-back', space: 'world', usual: 'none',
+    ms: 3000, still: 0.46, frame: [66, 22, 154, 214], scene: 'chair-back', space: 'world', palm: 28, usual: 'none',
     keys: [
-      { at: 0, root: [103, 130.4], lean: 1, head: 0, near: [120, FLOOR], far: [127, FAR_FLOOR], hand: [142, 122], farHand: [148, 121] },
-      { at: 0.07, root: [103, 130.4], lean: 1, head: 0, near: [120, FLOOR], far: [127, FAR_FLOOR], hand: [142, 122], farHand: [148, 121] },
-      { at: 0.4, root: [113, 121.6], lean: 1, head: 0, near: [120, FLOOR, 46], far: [127, FAR_FLOOR, 46], hand: [142, 122], farHand: [148, 121] },
-      { at: 0.55, root: [113, 121.6], lean: 1, head: 0, near: [120, FLOOR, 46], far: [127, FAR_FLOOR, 46], hand: [142, 122], farHand: [148, 121] },
-      { at: 0.92, root: [103, 130.4], lean: 1, head: 0, near: [120, FLOOR], far: [127, FAR_FLOOR], hand: [142, 122], farHand: [148, 121] },
+      { at: 0, root: [103, 131], lean: 1, head: 0, near: [120, FLOOR], far: [125, FAR_FLOOR], hand: [142, 122], farHand: [148, 121] },
+      { at: 0.07, root: [103, 131], lean: 1, head: 0, near: [120, FLOOR], far: [125, FAR_FLOOR], hand: [142, 122], farHand: [148, 121] },
+      { at: 0.4, root: [113, 122.4], lean: 1, head: 0, near: [120, FLOOR, 46], far: [125, FAR_FLOOR, 46], hand: [142, 122], farHand: [148, 121] },
+      { at: 0.55, root: [113, 122.4], lean: 1, head: 0, near: [120, FLOOR, 46], far: [125, FAR_FLOOR, 46], hand: [142, 122], farHand: [148, 121] },
+      { at: 0.92, root: [103, 131], lean: 1, head: 0, near: [120, FLOOR], far: [125, FAR_FLOOR], hand: [142, 122], farHand: [148, 121] },
     ],
   },
   carry: {
@@ -281,15 +283,18 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
       { at: 0.98, root: [86, 212], lean: -90, head: -84, near: inAir(183, 166, -84), far: inAir(179, 163, -84), hand: [2, -59], farHand: [7, -58] },
     ],
   },
+  // Tall reach: arms sweep forward and up, the body grows long, then everything floats down again.
   'warm-up': {
-    ms: 3400, still: 0.24, frame: [66, 8, 112, 228], space: 'shoulder', usual: 'none',
+    ms: 3800, still: 0.5, frame: [54, 8, 134, 228], space: 'shoulder', usual: 'none',
     keys: [
-      { at: 0, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [40, 36], farHand: [44, 32] },
-      { at: 0.22, root: STAND, lean: -2, head: -8, near: inAir(153, 186, 16), far: STAND_FAR, hand: [-16, 55], farHand: [18, -56] },
-      { at: 0.29, root: STAND, lean: -2, head: -8, near: inAir(153, 186, 16), far: STAND_FAR, hand: [-16, 55], farHand: [18, -56] },
-      { at: 0.5, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [40, 36], farHand: [44, 32] },
-      { at: 0.72, root: STAND, lean: -2, head: -8, near: STAND_NEAR, far: inAir(150, 183, 16), hand: [14, -57], farHand: [-14, 55] },
-      { at: 0.79, root: STAND, lean: -2, head: -8, near: STAND_NEAR, far: inAir(150, 183, 16), hand: [14, -57], farHand: [-14, 55] },
+      { at: 0, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [6, 58], farHand: [11, 57] },
+      { at: 0.05, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [6, 58], farHand: [11, 57] },
+      { at: 0.17, root: [111, 137], lean: 7, curl: 1, head: 5, near: STAND_NEAR, far: STAND_FAR, hand: [24, 51], farHand: [30, 49] },
+      { at: 0.29, root: [114, 132], lean: 2, head: -2, near: STAND_NEAR, far: STAND_FAR, hand: [55, 2], farHand: [57, -4] },
+      { at: 0.45, root: [117.5, 130.6], lean: -3, curl: -2, head: -13, near: STAND_NEAR, far: STAND_FAR, hand: [-9, -58.4], farHand: [16, -57] },
+      { at: 0.56, root: [117.5, 130.6], lean: -3, curl: -2, head: -13, near: STAND_NEAR, far: STAND_FAR, hand: [-9, -58.4], farHand: [16, -57] },
+      { at: 0.74, root: [115.5, 131], lean: 0, head: -3, near: STAND_NEAR, far: STAND_FAR, hand: [54, 6], farHand: [57, 0] },
+      { at: 0.94, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [6, 58], farHand: [11, 57] },
     ],
   },
 };
@@ -374,6 +379,7 @@ export function compileMove(id: MoveId, tool?: MoveTool): CompiledMove {
       grip: hold?.grip ?? GRIP.none,
       bandX: move.bandFrom?.[0] ?? 0,
       bandY: move.bandFrom?.[1] ?? 0,
+      palm: move.palm ?? 0,
       travel: move.travel ?? 0,
     },
     scene: move.scene ?? 'none',
