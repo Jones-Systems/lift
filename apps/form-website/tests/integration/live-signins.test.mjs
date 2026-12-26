@@ -17,6 +17,8 @@ const methods = ['emailPassword', ...providers];
 const address = method => method.toLowerCase() + '@synthetic.invalid';
 const onboarding = '/v1/me/onboarding';
 const assessments = '/v1/movement-assessments';
+const plans = '/v1/plans';
+const firstPlan = plans + '/first';
 const callback = provider => origin + '/api/auth/callback/' + provider;
 const registration = { mode: 'allowlist', emails: methods.map(address) };
 const random = () => randomBytes(24).toString('hex');
@@ -167,8 +169,42 @@ async function landing(client, method) {
   return me;
 }
 
+async function createFirstPlan({ api, session }, before) {
+  const answers = { age: 30, trainingBackground: 'regular', goals: ['stronger'],
+    injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: null, note: '' }) };
+  const preferences = { equipment: ['dumbbells'], trainingDaysPerWeek: 2, sessionMinutes: 25 };
+  const review = await api.patch(onboarding, {
+    expectedRevision: before.onboarding.revision, step: 'review', answers, preferences,
+  });
+  const completed = await api.post(onboarding + '/complete', { expectedRevision: review.revision });
+  assert.equal(completed.status, 'completed');
+  const me = await session.refresh();
+  assert.equal(me.accountId, before.accountId);
+  assert.deepEqual(me.onboarding, completed);
+  assert.deepEqual(me.profile, {
+    ...before.profile, ...before.onboarding.answers, ...answers, revision: before.profile.revision + 1,
+  });
+  assert.deepEqual(me.preferences, { ...before.preferences, ...preferences, revision: before.preferences.revision + 1 });
+  assert.equal(me.firstPlanPending, true);
+
+  await assert.rejects(api.post(firstPlan, {
+    profileRevision: before.profile.revision, preferencesRevision: before.preferences.revision,
+  }), { status: 409, code: 'first_plan_confirmation_stale' });
+  assert.deepEqual(await api.get(plans), { items: [] });
+
+  const confirmation = { profileRevision: me.profile.revision, preferencesRevision: me.preferences.revision };
+  // Every account uses the same key so a receipt shared across accounts would be visible.
+  const { plan, provenance } = await api.post(firstPlan, confirmation, { idempotencyKey: 'first-plan' });
+  assert.equal(provenance.profileRevision, confirmation.profileRevision);
+  assert.equal(provenance.preferencesRevision, confirmation.preferencesRevision);
+  assert.ok(plan.items.length > 0);
+  assert.ok(plan.minutes <= preferences.sessionMinutes);
+  assert.deepEqual(await api.get(plans + '/' + plan.id), plan);
+  return plan;
+}
+
 async function denied(client) {
-  for (const path of ['/v1/me', onboarding, assessments])
+  for (const path of ['/v1/me', onboarding, assessments, plans])
     await assert.rejects(client.api.get(path), { status: 401, code: 'unauthenticated' });
   await assert.rejects(client.api.patch(onboarding, { expectedRevision: 0, step: 'name' }),
     { status: 401, code: 'unauthenticated' });
@@ -227,7 +263,7 @@ async function fixture(t) {
   return { start, open, credentials, socialProviders: oauth.config, signIn, refusedSocial };
 }
 
-test('email, Apple, Google and Facebook open separate onboarding drafts and return after registration closes', async t => {
+test('email, Apple, Google and Facebook resume separate drafts and create their own first plans after registration closes', async t => {
   const { start, open, socialProviders, signIn } = await fixture(t);
   await start({ registration, socialProviders });
   const guest = open();
@@ -262,20 +298,29 @@ test('email, Apple, Google and Facebook open separate onboarding drafts and retu
   }
   assert.equal(new Set([...saved.values()].map(record => record.accountId)).size, methods.length);
 
-  await start({ socialProviders });
+  await start({ socialProviders, starterFirstPlan: true });
   const returning = new Map();
   for (const method of methods) {
     const client = await signIn(method);
     const me = await landing(client, method);
     assert.equal(me.accountId, saved.get(method).accountId);
     assert.deepEqual(me.onboarding, saved.get(method).draft);
-    returning.set(method, client);
+    const plan = await createFirstPlan(client, me);
+    returning.set(method, { client, plan });
   }
-  for (const [method, client] of returning) {
+  for (const [method, { client, plan }] of returning) {
     // A previous account's revocation must leave this session alone.
-    assert.equal((await client.session.refresh()).accountId, saved.get(method).accountId);
+    const me = await client.session.refresh();
+    assert.equal(me.accountId, saved.get(method).accountId);
+    assert.equal(me.firstPlanPending, undefined);
+    for (const [peer, record] of returning) {
+      if (peer !== method)
+        await assert.rejects(client.api.get(plans + '/' + record.plan.id), { status: 404, code: 'not_found' });
+    }
     const other = await signIn(method);
     assert.equal((await other.session.refresh()).accountId, saved.get(method).accountId);
+    assert.deepEqual(await other.api.get(plans), { items: [plan] });
+    assert.deepEqual(await other.api.get(assessments), { items: [] });
     assert.deepEqual(await other.api.post('/api/auth/revoke-sessions', {}), { status: true });
     await denied(client);
     await denied(other);
