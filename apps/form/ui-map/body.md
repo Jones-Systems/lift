@@ -163,4 +163,4 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/BodyFlow.tsx](../src/body/BodyFlow.tsx)
 - States: default; could not check (Try again)
-- Test ids: `body-saved-scan` `body-saved-scan-error` `body-saved-scan-delete` `body-saved-scan-delete-confirm` `body-saved-scan-keep` `body-saved-scan-delete-failed` `body-saved-scan-retry`
+- Test ids: `body-saved-scan` `body-saved-scan-error` `body-saved-scan-delete` `body-saved-scan-delete-confirm` `body-saved-scan-keep` `body-saved-scan-delete-failed` `body-saved-scan-retry` `body-saved-scan-height`
