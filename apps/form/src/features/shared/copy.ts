@@ -8,6 +8,8 @@ export const COPY = {
   invalidCredentials: 'That email and password don’t match an account. Check both and try again.',
   registrationUnavailable: 'This email isn’t on the invite list. Check it, or ask for an invite.',
   stale: 'This changed on another device. We’ve loaded the latest, so check it and save again.',
+  newerItem: 'Update the app to see this',
+  newerItems: 'Update the app to see newer items',
   starHelp: 'Star up to two to see them while you train. The first one you star is the largest.',
   starLimit: 'You can star two cues. Unstar one first.',
   starUnavailable: 'Starring isn’t available right now.',
@@ -24,6 +26,9 @@ export const COPY = {
   appleUnavailable: 'Apple sign-in isn’t available on this device. Use your email instead.',
   appleInvalid: 'We couldn’t confirm your Apple sign-in. Try again, or use your email.',
 } as const;
+
+/** In place of items in a list that only a newer version of the app can show. */
+export const newerItemsCopy = (count: number) => count === 1 ? COPY.newerItem : COPY.newerItems;
 
 /** "This iPhone can't turn speech into text on the device for <locale> right now…" */
 export const speechUnavailableCopy = (localeName: string) =>

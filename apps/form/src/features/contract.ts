@@ -144,6 +144,8 @@ export type SettingsSlotContext = {
   openEdit?: (target: SettingsEditTarget) => void;
   /** Movement list for Settings → Training → Cues (DGR-016). */
   openCuesIndex?: () => void;
+  /** The starting check a person did in setup, or a new one. */
+  openBaseline?: () => void;
   /** Forwarded FormAccountAppProps.onOpenSystemSettings. */
   openSystemSettings?: () => void;
   /** Present only when root supplies renderBody (DGR-015). */
@@ -203,11 +205,14 @@ export type HomeSlotContext = {
   activePlan: Plan | null;
   /** Present until the account's plans have been read. Until then an empty list does not mean there are none. */
   plansUnread?: PlansUnread;
+  /** Non-archived plans omitted from this list because they require a newer app. */
+  newerPlans?: number;
   readonly storedPlans: readonly StoredPlan[];
   renderSourceTraining?: SourceTrainingRenderer;
   /** Register the persistent Home owner for selection only; disposal must unregister this exact owner. */
   registerSourceTraining?: (selectExactPlan: (plan: SourcePlan) => boolean) => () => void;
   exercises: Exercise[];
+  exerciseCatalogFailed?: boolean;
   entitlements: Entitlements | null;
   openAccount(): void;
   openPlans(): void;
@@ -216,6 +221,8 @@ export type HomeSlotContext = {
   savedFirstPlanDestination(saved: ContextConfirmationResult): SavedFirstPlanDestination | null;
   openContextConfirmation?: () => void;
   openCues(exerciseId: string, backLabel: string): void;
+  openCalendar?: () => void;
+  openCuesIndex?: () => void;
   /** Rises after each cue save attempt, so a screen kept mounted underneath reads its cues again. */
   cueEdits?: number;
   openSettings(): void;

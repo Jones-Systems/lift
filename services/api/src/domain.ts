@@ -2,6 +2,10 @@ import { confirmedCaptureKind, validateStoredConfirmedCapture, type StoredConfir
 import { randomUUID } from 'node:crypto';
 import { assertAccountActive, assertPrincipalActive } from './lifecycle/guards.js';
 import type { Exercise } from './catalog.js';
+import { CUSTOM_EXERCISE_REF_ID, isCustomDocument } from './custom-exercises/schemas.js';
+import { catalogExercise, freezeSessionExercises, frozenDefinitions, frozenSessionReferences, isCustomId, isRetainedCustomItem, logicalExerciseSql,
+  physicalExerciseId, retainCustomItem, retainedExerciseId, type CatalogExercise } from './custom-exercises/resolution.js';
+import { listCustomExercises, readCustomExercise } from './custom-exercises/service.js';
 import { DomainError, notFound, revision } from './errors.js';
 import { planFields, planItem, sourcePrescriptionPlanFields, sourcePrescriptionItem, storedPlanFields, storedPlanRevisionFields, savedPlan, savedLegacyPlan, savedSourcePlan, savedPlanRevision, savedSet, sourcePerformance, sourceSetCreate, sourceSetPatch, setCreate, setPatch, nextSetCreate, nextSourceSetCreate,
   type PlanFields, type PlanItem, type Preferences, type Profile, type PromoDefinition, type SourcePrescriptionPlanFields, type SourcePrescriptionItem, type SavedPlan, type SavedPlanRevision, type SavedSet, type SourceSetCreate, type SourceSetPatch, type NextSetCreate, type NextSourceSetCreate } from './schemas.js';
@@ -115,6 +119,7 @@ export class Domain {
     this.db.prepare('INSERT INTO document_revisions VALUES (?,?,?,?,?)').run(accountId, kind, expected + 1, JSON.stringify(data), now());
   }
   patchDocument<T extends object>(accountId: string, kind: string, patch: Patch<T> & { expectedRevision: number }): T & { revision: number } {
+    if (isCustomDocument(kind)) throw new DomainError(400, 'custom_exercise_command_required');
     if (kind === confirmedCaptureKind) throw new DomainError(400, 'confirmed_capture_whole_record_required');
     assertAccountActive(this.db, accountId);
     return this.db.transaction(() => {
@@ -155,29 +160,57 @@ export class Domain {
     this.writeDocument(accountId, 'onboarding', actual, { ...current, step: 'review', status: 'completed', completedAt: now() });
     return this.onboarding(accountId);
   }
-  exercises(): Exercise[] { return (this.db.prepare('SELECT data,retired FROM exercises ORDER BY id').all() as { data: string; retired: number }[]).map(x => ({ ...parsed<Exercise>(x.data), retired: !!x.retired })); }
-  exercise(id: string): Exercise {
+  exercises(): Exercise[];
+  exercises(accountId: string): CatalogExercise[];
+  exercises(accountId?: string): CatalogExercise[] {
+    if (accountId !== undefined) assertAccountActive(this.db, accountId);
+    const rows = this.db.prepare('SELECT data,retired FROM exercises WHERE id<>? ORDER BY id')
+      .all(CUSTOM_EXERCISE_REF_ID) as { data: string; retired: number }[];
+    const global = rows.map(x => ({ ...parsed<Exercise>(x.data), retired: !!x.retired }));
+    return accountId === undefined ? global : [...global, ...listCustomExercises(this.db, accountId).map(catalogExercise)];
+  }
+  exercise(id: string): Exercise;
+  exercise(accountId: string, exerciseId: string): CatalogExercise;
+  exercise(accountOrId: string, exerciseId?: string): CatalogExercise {
+    const id = exerciseId ?? accountOrId;
+    if (exerciseId !== undefined) assertAccountActive(this.db, accountOrId);
+    if (id === CUSTOM_EXERCISE_REF_ID) notFound();
+    if (isCustomId(id)) {
+      if (exerciseId === undefined) notFound();
+      return catalogExercise(readCustomExercise(this.db, accountOrId, id));
+    }
     const row = this.db.prepare('SELECT data,retired FROM exercises WHERE id=?').get(id) as { data: string; retired: number } | undefined;
     if (!row) notFound(); return { ...parsed<Exercise>(row.data), retired: !!row.retired };
   }
-  private validateItems(accountId: string, planId: string, items: (PlanItem | SourcePrescriptionItem)[]): void {
+  private retainItems(accountId: string, planId: string, items: (PlanItem | SourcePrescriptionItem)[], previous: PlanItem[] = []): void {
     assertAccountActive(this.db, accountId);
     for (const item of items) {
-      const exercise = this.exercise(exerciseIdFor(item));
-      if (exercise.retired) throw new DomainError(422, 'exercise_retired');
-      const original = this.db.prepare('SELECT exercise_id FROM plan_item_ids WHERE account_id=? AND plan_id=? AND id=?').get(accountId, planId, item.id) as { exercise_id: string } | undefined;
-      if (original && original.exercise_id !== exerciseIdFor(item)) throw new DomainError(409, 'item_identity_conflict');
+      const id = exerciseIdFor(item);
+      if ('registeredDomain' in item && isCustomId(id)) notFound();
+      const custom = isCustomId(id) ? readCustomExercise(this.db, accountId, id) : undefined;
+      const exercise = custom ?? this.exercise(id);
+      const retained = retainedExerciseId(this.db, accountId, planId, item.id);
+      if (retained !== undefined && retained !== id) throw new DomainError(409, 'item_identity_conflict');
+      // Retiring a movement must not block edits to other items or let a removed item be added back.
+      if (exercise.retired && !isRetainedCustomItem(previous, item.id, id))
+        throw new DomainError(422, 'exercise_retired');
+      if (retained !== undefined) continue;
+      if (custom) retainCustomItem(this.db, accountId, planId, item.id, custom);
+      this.db.prepare('INSERT INTO plan_item_ids VALUES (?,?,?,?)').run(accountId, planId, item.id, physicalExerciseId(id));
     }
-  }
-  private retainItems(accountId: string, planId: string, items: (PlanItem | SourcePrescriptionItem)[]): void {
-    assertAccountActive(this.db, accountId);
-    for (const item of items) this.db.prepare('INSERT INTO plan_item_ids VALUES (?,?,?,?) ON CONFLICT DO NOTHING').run(accountId, planId, item.id, exerciseIdFor(item));
   }
   plan(accountId: string, id: string): SavedPlan {
     assertAccountActive(this.db, accountId);
     const row = this.db.prepare('SELECT * FROM plans WHERE account_id=? AND id=?').get(accountId, id) as PlanRow | undefined;
     if (!row) notFound();
-    return stored(savedPlan, { ...stored(storedPlanFields, decoded(row.data)), id: row.id, revision: row.revision, archived: !!row.archived, createdAt: row.created_at, updatedAt: row.updated_at });
+    const plan = stored(savedPlan, { ...stored(storedPlanFields, decoded(row.data)), id: row.id, revision: row.revision, archived: !!row.archived, createdAt: row.created_at, updatedAt: row.updated_at });
+    for (const item of plan.items) {
+      const exerciseId = exerciseIdFor(item);
+      if (exerciseId === CUSTOM_EXERCISE_REF_ID || (isCustomId(exerciseId) &&
+        ('registeredDomain' in item || retainedExerciseId(this.db, accountId, id, item.id) !== exerciseId)))
+        throw new DomainError(503, 'stored_training_data_invalid');
+    }
+    return plan;
   }
   planRevision(accountId: string, planId: string, expected: number): SavedPlanRevision {
     assertAccountActive(this.db, accountId);
@@ -187,9 +220,8 @@ export class Domain {
     const value = stored(storedPlanRevisionFields, decoded(row.data));
     const plan = stored(savedPlanRevision, { ...value, id: planId, revision: expected });
     for (const item of plan.items) {
-      const mapping = this.db.prepare('SELECT i.exercise_id FROM plan_item_ids i JOIN exercises e ON e.id=i.exercise_id WHERE i.account_id=? AND i.plan_id=? AND i.id=?')
-        .get(accountId, planId, item.id) as { exercise_id: string } | undefined;
-      if (mapping?.exercise_id !== exerciseIdFor(item)) throw new DomainError(503, 'stored_training_data_invalid');
+      if (retainedExerciseId(this.db, accountId, planId, item.id) !== exerciseIdFor(item))
+        throw new DomainError(503, 'stored_training_data_invalid');
     }
     return plan;
   }
@@ -205,19 +237,21 @@ export class Domain {
     return { items: rows.slice(0, limit).map(row => this.plan(accountId, row.id)), hasMore: rows.length > limit };
   }
   createPlan(accountId: string, input: PlanFields) {
-    assertAccountActive(this.db, accountId);
-    input = planFields.parse(input);
-    const id = randomUUID(), date = now(); this.validateItems(accountId, id, input.items);
-    this.db.prepare('INSERT INTO plans VALUES (?,?,1,0,?,?,?)').run(accountId, id, JSON.stringify(input), date, date);
-    this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,1,?,?)').run(accountId, id, JSON.stringify({ ...input, archived: false }), date);
-    this.retainItems(accountId, id, input.items); return stored(savedLegacyPlan, this.plan(accountId, id));
+    return this.db.transaction(() => {
+      assertAccountActive(this.db, accountId);
+      input = planFields.parse(input);
+      const id = randomUUID(), date = now();
+      this.db.prepare('INSERT INTO plans VALUES (?,?,1,0,?,?,?)').run(accountId, id, JSON.stringify(input), date, date);
+      this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,1,?,?)').run(accountId, id, JSON.stringify({ ...input, archived: false }), date);
+      this.retainItems(accountId, id, input.items); return stored(savedLegacyPlan, this.plan(accountId, id));
+    }).immediate();
   }
   createSourcePlan(accountId: string, input: SourcePrescriptionPlanFields) {
     assertAccountActive(this.db, accountId); this.requireSourcePrescription();
     const value = sourcePrescriptionPlanFields.parse(input);
     return this.db.transaction(() => {
       assertAccountActive(this.db, accountId); this.requireSourcePrescription();
-      const id = randomUUID(), date = now(); this.validateItems(accountId, id, value.items);
+      const id = randomUUID(), date = now();
       this.db.prepare('INSERT INTO plans VALUES (?,?,1,0,?,?,?)').run(accountId, id, JSON.stringify(value), date, date);
       this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,1,?,?)').run(accountId, id, JSON.stringify({ ...value, archived: false }), date);
       this.retainItems(accountId, id, value.items); return stored(savedSourcePlan, this.plan(accountId, id));
@@ -237,12 +271,11 @@ export class Domain {
       if ('schema' in current) throw new DomainError(409, 'source_plan_legacy_edit_denied');
       if (current.archived) throw new DomainError(409, 'plan_archived');
       const next = planFields.parse({ name: patch.name ?? current.name, minutes: patch.minutes ?? current.minutes, items: patch.items ?? current.items });
-      this.validateItems(accountId, id, next.items);
       const updated = this.db.prepare('UPDATE plans SET data=?,revision=revision+1,updated_at=? WHERE account_id=? AND id=? AND revision=?')
         .run(JSON.stringify(next), now(), accountId, id, current.revision);
       if (updated.changes !== 1) throw new DomainError(409, 'stale_revision');
       this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,?,?,?)').run(accountId, id, current.revision + 1, JSON.stringify({ ...next, archived: false }), now());
-      this.retainItems(accountId, id, next.items);
+      this.retainItems(accountId, id, next.items, current.items);
       const result = this.plan(accountId, id);
       const effect: unknown = afterPlanWriteWithinWrite(result);
       if (effect && typeof (effect as { then?: unknown }).then === 'function') {
@@ -253,11 +286,14 @@ export class Domain {
       return result;
     }).immediate();
   }
+  /** Runs inside the write, before a plan is archived. The schedule uses it to keep the days that used the plan. */
+  beforePlanArchive: ((accountId: string, planId: string) => void) | undefined;
   archivePlan(accountId: string, id: string, expected: number) {
     assertAccountActive(this.db, accountId);
     const current = this.plan(accountId, id); revision(current.revision, expected);
     if ('schema' in current) this.requireSourcePrescription();
     if (current.archived) throw new DomainError(409, 'plan_archived');
+    this.beforePlanArchive?.(accountId, id);
     this.db.prepare('UPDATE plans SET archived=1,revision=revision+1,updated_at=? WHERE account_id=? AND id=?').run(now(), accountId, id);
     this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,?,?,?)')
       .run(accountId, id, current.revision + 1, JSON.stringify({ ...stored(storedPlanFields, 'schema' in current
@@ -267,24 +303,27 @@ export class Domain {
   }
   /** Snapshot the plan, or only `itemIds` in that order, into a new active session. */
   startSession(accountId: string, planId: string, expected: number, itemIds?: readonly string[] | undefined) {
-    assertAccountActive(this.db, accountId);
-    const plan = this.plan(accountId, planId); revision(plan.revision, expected);
-    if (itemIds !== undefined && 'schema' in plan) throw new DomainError(422, 'unsupported_for_source_plan');
-    if ('schema' in plan) this.requireSourcePrescription();
-    if (plan.archived) throw new DomainError(409, 'plan_archived');
-    let snapshot: SavedPlan = plan;
-    if (itemIds !== undefined && !('schema' in plan)) {
-      const byId = new Map(plan.items.map(item => [item.id, item]));
-      if (itemIds.length < 1 || itemIds.length > plan.items.length || new Set(itemIds).size !== itemIds.length || itemIds.some(id => !byId.has(id)))
-        throw new DomainError(422, 'invalid_session_items');
-      snapshot = { ...plan, items: itemIds.map(id => byId.get(id)!) };
-    }
-    const id = randomUUID();
-    this.db.prepare('INSERT INTO workout_sessions VALUES (?,?,?,?,1,?,\'active\',?,NULL)')
-      .run(accountId, id, planId, plan.revision, JSON.stringify(snapshot), now());
-    snapshot.items.forEach((item, position) => this.db.prepare('INSERT INTO session_occurrences VALUES (?,?,?,?,?,?,?)')
-      .run(accountId, id, randomUUID(), item.id, exerciseIdFor(item), position, JSON.stringify(item)));
-    return this.session(accountId, id);
+    return this.db.transaction(() => {
+      assertAccountActive(this.db, accountId);
+      const plan = this.plan(accountId, planId); revision(plan.revision, expected);
+      if (itemIds !== undefined && 'schema' in plan) throw new DomainError(422, 'unsupported_for_source_plan');
+      if ('schema' in plan) this.requireSourcePrescription();
+      if (plan.archived) throw new DomainError(409, 'plan_archived');
+      let snapshot: SavedPlan = plan;
+      if (itemIds !== undefined && !('schema' in plan)) {
+        const byId = new Map(plan.items.map(item => [item.id, item]));
+        if (itemIds.length < 1 || itemIds.length > plan.items.length || new Set(itemIds).size !== itemIds.length || itemIds.some(id => !byId.has(id)))
+          throw new DomainError(422, 'invalid_session_items');
+        snapshot = { ...plan, items: itemIds.map(id => byId.get(id)!) };
+      }
+      const id = randomUUID();
+      freezeSessionExercises(this.db, accountId, id, snapshot.items.map(exerciseIdFor));
+      this.db.prepare('INSERT INTO workout_sessions VALUES (?,?,?,?,1,?,\'active\',?,NULL)')
+        .run(accountId, id, planId, plan.revision, JSON.stringify(snapshot), now());
+      snapshot.items.forEach((item, position) => this.db.prepare('INSERT INTO session_occurrences VALUES (?,?,?,?,?,?,?)')
+        .run(accountId, id, randomUUID(), item.id, physicalExerciseId(exerciseIdFor(item)), position, JSON.stringify(item)));
+      return this.session(accountId, id);
+    }).immediate();
   }
   /** The newest workout in progress, however many finished ones are newer. */
   activeSession(accountId: string) {
@@ -297,6 +336,11 @@ export class Domain {
     const row = this.db.prepare('SELECT * FROM workout_sessions WHERE account_id=? AND id=?').get(accountId, id) as SessionRow | undefined;
     if (!row) notFound(); return row;
   }
+  /** Read the definitions as of workout start without extending the strict session or target wire shapes. */
+  sessionCustomExercises(accountId: string, id: string) {
+    const snapshot = stored(savedPlan, decoded(this.sessionRow(accountId, id).snapshot));
+    return frozenDefinitions(this.db, accountId, frozenSessionReferences(this.db, accountId, id, snapshot.items.map(exerciseIdFor)));
+  }
   session(accountId: string, id: string) {
     assertAccountActive(this.db, accountId);
     const row = this.sessionRow(accountId, id);
@@ -305,7 +349,11 @@ export class Domain {
     const sets = this.db.prepare('SELECT * FROM performed_sets WHERE account_id=? AND session_id=? ORDER BY created_at,id').all(accountId, id) as SetRow[];
     const snapshot = stored(savedPlan, decoded(row.snapshot));
     if (snapshot.id !== row.plan_id || snapshot.revision !== row.plan_revision) throw new DomainError(503, 'stored_training_data_invalid');
-    const targets = occurrences.map(x => ({ id: x.id, itemId: x.item_id, exerciseId: x.exercise_id, position: x.position, target: this.occurrenceTarget(snapshot, x) }));
+    const targets = occurrences.map(x => {
+      const target = this.occurrenceTarget(snapshot, x);
+      return { id: x.id, itemId: x.item_id, exerciseId: exerciseIdFor(target), position: x.position, target };
+    });
+    frozenSessionReferences(this.db, accountId, id, targets.map(x => x.exerciseId));
     const performance = sets.map(x => this.presentSet(x));
     if (targets.length !== snapshot.items.length || targets.some((target, index) => target.position !== index || target.itemId !== snapshot.items[index]!.id))
       throw new DomainError(503, 'stored_training_data_invalid');
@@ -324,7 +372,9 @@ export class Domain {
   }
   private occurrenceTarget(snapshot: SavedPlan, row: { item_id: string; exercise_id: string; target: string }): PlanItem | SourcePrescriptionItem {
     const target = 'schema' in snapshot ? stored(sourcePrescriptionItem, decoded(row.target)) : stored(planItem, decoded(row.target));
-    if (target.id !== row.item_id || exerciseIdFor(target) !== row.exercise_id ||
+    const id = exerciseIdFor(target);
+    if (target.id !== row.item_id || id === CUSTOM_EXERCISE_REF_ID || physicalExerciseId(id) !== row.exercise_id ||
+        ('registeredDomain' in target && isCustomId(id)) ||
         !snapshot.items.some(item => item.id === target.id && canonical(item) === canonical(target)))
       throw new DomainError(503, 'stored_training_data_invalid');
     return target;
@@ -472,9 +522,9 @@ export class Domain {
       repetitions: number; volumeKg: number; maxWeightKg: number | null };
     const totals = this.db.prepare(`SELECT ${metrics} FROM performed_sets s WHERE s.account_id=? AND s.status='confirmed'`).get(accountId) as Totals;
     const { completedSessions } = this.db.prepare("SELECT count(*) AS completedSessions FROM workout_sessions WHERE account_id=? AND status='completed'").get(accountId) as { completedSessions: number };
-    const byExercise = this.db.prepare(`SELECT o.exercise_id AS exerciseId,${metrics} FROM performed_sets s JOIN session_occurrences o
+    const byExercise = this.db.prepare(`SELECT ${logicalExerciseSql} AS exerciseId,${metrics} FROM performed_sets s JOIN session_occurrences o
       ON o.account_id=s.account_id AND o.session_id=s.session_id AND o.id=s.occurrence_id
-      WHERE s.account_id=? AND s.status='confirmed' GROUP BY o.exercise_id ORDER BY o.exercise_id`).all(accountId) as (Totals & { exerciseId: string })[];
+      WHERE s.account_id=? AND s.status='confirmed' GROUP BY exerciseId ORDER BY exerciseId`).all(accountId) as (Totals & { exerciseId: string })[];
     const present = (value: Totals, maximum: boolean) => ({ confirmedSets: value.confirmedSets,
       repetitions: value.repetitionSets === value.confirmedSets ? value.repetitions : null,
       volumeKg: value.loadSets === value.confirmedSets ? value.volumeKg : null,
@@ -486,7 +536,7 @@ export class Domain {
   }
   cues(accountId: string, exerciseId: string) {
     assertAccountActive(this.db, accountId);
-    const exercise = this.exercise(exerciseId), kind = `cues:${exerciseId}`;
+    const exercise = this.exercise(accountId, exerciseId), kind = `cues:${exerciseId}`;
     const current = this.db.prepare('SELECT revision,data FROM documents WHERE account_id=? AND kind=?').get(accountId, kind) as DocumentRow | undefined;
     if (!current) {
       this.db.transaction(() => {
@@ -500,7 +550,7 @@ export class Domain {
   }
   patchCues(accountId: string, exerciseId: string, input: Patch<Pick<CuePreferences, 'primary'>> & Omit<CuePreferences, 'primary'> & { expectedRevision: number }) {
     assertAccountActive(this.db, accountId);
-    const exercise = this.exercise(exerciseId);
+    const exercise = this.exercise(accountId, exerciseId);
     const valid = new Set(exercise.cues.map(x => x.id));
     for (const ids of [input.kept, input.rejected, input.order, input.replacementRequested, ...(input.primary ? [input.primary] : [])]) {
       if (new Set(ids).size !== ids.length || ids.some(id => !valid.has(id))) throw new DomainError(422, 'invalid_cue_preferences');

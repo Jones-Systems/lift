@@ -1,3 +1,4 @@
+import { CUSTOM_EXERCISE_REF_ID } from '../custom-exercises/schemas.js';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { DomainError, notFound, revision } from '../errors.js';
@@ -186,7 +187,7 @@ export class ActivityService {
     if (ref.source === 'personal') {
       this.aggregate('activity_exercises', accountId, ref.id);
       if (!this.deps.db.prepare('SELECT 1 FROM activity_exercise_revisions WHERE account_id=? AND exercise_id=? AND revision=?').get(accountId, ref.id, ref.revision)) notFound();
-    } else if (!this.deps.db.prepare('SELECT 1 FROM exercises WHERE id=?').get(ref.id)) notFound();
+    } else if (ref.id === CUSTOM_EXERCISE_REF_ID || !this.deps.db.prepare('SELECT 1 FROM exercises WHERE id=?').get(ref.id)) notFound();
   }
   private resolveExercise(accountId: string, ref: s.ExerciseRef): s.ExerciseSnapshot {
     this.authorizeRef(accountId, ref);
@@ -209,7 +210,7 @@ export class ActivityService {
   }
   catalog(context: AccountContext) {
     return this.read(context, () => {
-      const global = (this.deps.db.prepare('SELECT id FROM exercises WHERE retired=0 ORDER BY id').all() as { id: string }[])
+      const global = (this.deps.db.prepare('SELECT id FROM exercises WHERE retired=0 AND id<>? ORDER BY id').all(CUSTOM_EXERCISE_REF_ID) as { id: string }[])
         .map(x => this.resolveExercise(context.accountId, { source: 'global', id: x.id }));
       const personal = (this.deps.db.prepare('SELECT id,revision FROM activity_exercises WHERE account_id=? AND retired=0 ORDER BY id')
         .all(context.accountId) as { id: string; revision: number }[]).map(x => this.resolveExercise(context.accountId, { source: 'personal', id: x.id, revision: x.revision }));
@@ -473,7 +474,7 @@ export class ActivityService {
     }, id);
   }
   // Internal projection is account-scoped; Community obtains it only through its trusted context factory.
-  projection(accountId: string, from: string, to: string) {
+  projection(accountId: string, from: string, to: string, replaySince?: string | null) {
     dateRange(from, to);
     const calendar = this.requireCalendar(accountId), asOf = this.now(), today = localDate(asOf, calendar.timeZone);
     const schedules = this.scheduleRevisions(accountId);
@@ -481,7 +482,13 @@ export class ActivityService {
       .map(row => parseRow<PlanDaySnapshot>(row));
     const dayMap = new Map(storedDays.map(x => [x.localDate, x]));
     const starts = [...schedules.map(x => x.effectiveFrom), ...storedDays.map(x => x.localDate)].filter(x => x <= today).sort();
-    const coverageStart = starts[0] ?? null;
+    let coverageStart: string | null = starts[0] ?? null;
+    if (coverageStart && replaySince) {
+      // Restart both the streak and its protected-miss allowance on the first complete local day.
+      const date = localDate(replaySince, calendar.timeZone);
+      const first = dayBoundaries(date, calendar.timeZone).dayStartAt === replaySince ? date : addCalendarDays(date, 1);
+      if (first > coverageStart) coverageStart = first > today ? null : first;
+    }
     const queryFrom = [from, coverageStart ?? from].sort()[0]!;
     const entries = (this.deps.db.prepare("SELECT data FROM activity_entries WHERE account_id=? AND status='recorded' AND local_date>=? AND local_date<=?")
       .all(accountId, queryFrom, today) as Row[]).map(x => parseRow<ActivityEntry>(x));

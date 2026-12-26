@@ -1,0 +1,5 @@
+apps/form-website/tests/live-auth.test.mjs
+apps/form-website/tests/live-build.test.mjs
+apps/form-website/tests/live-coach.test.mjs
+apps/form-website/tests/live-studio.test.mjs
+apps/form-website/tests/live-workouts.test.mjs

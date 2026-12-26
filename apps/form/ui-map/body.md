@@ -2,7 +2,7 @@
 
 # Body assessment and Body Scan
 
-Measurements typed by hand stay in memory and are cleared on leaving. Body Scan (two photos) exists only in a build with the guided photos switch on.
+Measurements typed by hand stay in memory and are cleared on leaving. Body Scan (the phone's camera, hands-free) exists only in a build with the guided photos switch on.
 
 All screens: [screens.md](screens.md). About this map: [README](README.md).
 
@@ -10,6 +10,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 
 - While the app is inactive `body-covered` replaces the page, or lies over an open Body Scan visit.
 - Page ids start with `body-`, `photo-` or `scan-`, not `screen-`.
+- Body Scan takes the front view only (`SCAN_VIEWS` in `src/body/capture/limits.ts`), so `photo-retake-side` does not show.
 
 ## Body assessment: overview
 
@@ -102,7 +103,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Body assessment overview > Body Scan
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx), [body/GuidedPhotoSession.tsx](../src/body/GuidedPhotoSession.tsx)
-- Test ids: `photo-consent` `photo-choice-photos` `photo-choice-derived`
+- States: default; height filled in from the profile; retake, with the choices and height kept
+- Test ids: `photo-consent` `photo-choice-photos` `photo-choice-derived` `photo-height-unit` `photo-height` `photo-height-clear`
 
 ## Body Scan: camera permission
 
@@ -120,34 +122,28 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx)
 - States: busy; releasing photos
 
-## Body Scan: take front and side photos
+## Body Scan: live camera and spoken steps
 
-- Map id: `photo.capture`
-- How you get there: After consent and permission
+- Map id: `photo.live`
+- How you get there: After consent and permission; Check your photo > Retake photo
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
-- Source: [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx)
-- Test ids: `photo-capture-front` `photo-capture-side`
+- Source: [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx), [body/GuidedPhotoLive.tsx](../src/body/GuidedPhotoLive.tsx), [body/capture/ScanOutline.tsx](../src/body/capture/ScanOutline.tsx)
+- States: set up the phone; live checks not working; instruction; countdown; timer offered; enough to finish; retake
+- Test ids: `photo-live` `photo-level` `photo-voice` `photo-running` `photo-step` `photo-prompt` `photo-count` `photo-shutter` `photo-timer` `photo-finish` `photo-keep`
 
-## Body Scan: check each photo
+## Body Scan: check the photo
 
 - Map id: `photo.review`
-- How you get there: After taking a photo
+- How you get there: After the last photo
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx)
-- Test ids: `photo-review-front` `photo-review-side` `photo-next` `photo-retake-front`
-
-## Body Scan: compare the pair
-
-- Map id: `photo.pair`
-- How you get there: After both photos
-- Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
-- Source: [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx)
-- Test ids: `photo-pair`
+- States: waiting for the preview; ready
+- Test ids: `photo-review` `photo-next` `photo-retake-front` `photo-retake-side`
 
 ## Body Scan: result
 
 - Map id: `scan.result`
-- How you get there: Compare these two photos
+- How you get there: Check your photo > Use these photos
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/ScanResult.tsx](../src/body/ScanResult.tsx)
 - Test ids: `scan-result` `scan-save` `scan-saved` `scan-save-failed` `scan-done` `scan-retake` `scan-range-*` `scan-length-*`
@@ -155,7 +151,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Body Scan: could not measure
 
 - Map id: `scan.abstain`
-- How you get there: Compare these two photos, when it cannot measure them
+- How you get there: Check your photo > Use these photos, when it cannot measure them
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/ScanResult.tsx](../src/body/ScanResult.tsx)
 - Test ids: `scan-abstain` `scan-guidance` `scan-retake` `scan-done`
@@ -167,4 +163,4 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
 - Source: [body/BodyFlow.tsx](../src/body/BodyFlow.tsx)
 - States: default; could not check (Try again)
-- Test ids: `body-saved-scan` `body-saved-scan-error` `body-saved-scan-delete` `body-saved-scan-delete-confirm` `body-saved-scan-keep` `body-saved-scan-delete-failed` `body-saved-scan-retry`
+- Test ids: `body-saved-scan` `body-saved-scan-error` `body-saved-scan-delete` `body-saved-scan-delete-confirm` `body-saved-scan-keep` `body-saved-scan-delete-failed` `body-saved-scan-retry` `body-saved-scan-height`

@@ -253,7 +253,9 @@ def extract_legacy_archive(package, source):
 def extract_commit(sha, archive, source, *paths, isolate=False):
     archive = archive.absolute()
     try:
-        run(['git', 'archive', '--format=tar', '-o', archive, sha, '--', *paths], cwd=ROOT, isolate=isolate)
+        command = ['git', 'archive', '--format=tar', '-o', archive, sha, '--', *paths]
+        options = {'isolate': True} if isolate else {}
+        run(command, cwd=ROOT, **options)
         source.mkdir()
         with tarfile.open(archive) as package:
             if hasattr(tarfile, 'data_filter'):
@@ -613,7 +615,11 @@ def native_build(target, *, sdk, destination, env, settings):
     shutil.rmtree(source, ignore_errors=True)
     extract_commit(sha, work / 'source.tar', source)
     app = source / 'apps/form'
-    env = {**os.environ, **env, 'CI': '1', 'EXPO_NO_TELEMETRY': '1', 'EXPO_NO_DOTENV': '1',
+    # Metro's cache lives in TMPDIR and ignores changed EXPO_PUBLIC_ values, so a shared one can put another
+    # build's server address and switches in this app.
+    temporary = work / 'tmp'
+    shutil.rmtree(temporary, ignore_errors=True)
+    env = {**os.environ, **env, 'TMPDIR': str(private(temporary)), 'CI': '1', 'EXPO_NO_TELEMETRY': '1', 'EXPO_NO_DOTENV': '1',
            'COCOAPODS_DISABLE_STATS': 'true', 'EXPO_PRECOMPILED_FLAVOR': 'release',
            'FORM_BUILD_SHA': sha}
     gate = shutil.which('build-gate')
@@ -637,7 +643,7 @@ def native_build(target, *, sdk, destination, env, settings):
 
 def discard_build(target):
     """Free about 3 GB; every build starts from a fresh copy, so nothing here is reused."""
-    for name in ('source', 'DerivedData'):
+    for name in ('source', 'DerivedData', 'tmp'):
         shutil.rmtree(HOME / target / name)
 
 

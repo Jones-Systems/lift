@@ -104,6 +104,10 @@ const everyday: Row[] = [
   { route: 'PATCH /v1/me/profile', body: w => ({ expectedRevision: w.profileRevision, name: own }), owner: 200 },
   { route: 'GET /v1/me/preferences', owner: 200, save: (w, v) => { w.preferencesRevision = v.revision; } },
   { route: 'PATCH /v1/me/preferences', body: w => ({ expectedRevision: w.preferencesRevision, trainingDaysPerWeek: 4 }), owner: 200 },
+  { route: 'GET /v1/me/ui-customization', owner: 200, save: (w, v) => { w.uiConfig = v.config; } },
+  { route: 'PUT /v1/me/ui-customization', body: w => ({ expectedRevision: 0, config: w.uiConfig }), owner: 200 },
+  { route: 'PATCH /v1/me/ui-customization', body: w => ({ expectedRevision: 1, coach: { ...w.uiConfig.coach, showQuickChips: true } }), owner: 200 },
+  { route: 'POST /v1/me/ui-customization/reset', body: () => ({ expectedRevision: 2 }), owner: 200, last: true },
   { route: 'GET /v1/me/onboarding', owner: 200, save: (w, v) => { w.onboardingRevision = v.revision; } },
   { route: 'PATCH /v1/me/onboarding', body: w => ({ expectedRevision: w.onboardingRevision, step: 'review', answers: { name: own, age: 30, goals: ['Synthetic goal'], trainingBackground: 'new', injuryHistory: '' } }), owner: 200, last: true },
   { route: 'POST /v1/me/onboarding/complete', body: w => ({ expectedRevision: w.onboardingRevision + 1 }), owner: 200, last: true },
@@ -112,10 +116,27 @@ const everyday: Row[] = [
   { route: 'GET /v1/exercises/:exerciseId/cue-preferences', path: w => `/v1/exercises/${w.exerciseId}/cue-preferences`, owner: 200 },
   { route: 'PATCH /v1/exercises/:exerciseId/cue-preferences', path: w => `/v1/exercises/${w.exerciseId}/cue-preferences`,
     body: () => ({ expectedRevision: 0, kept: [], rejected: [], order: [], replacementRequested: [] }), owner: 200 },
+  { route: 'GET /v1/me/custom-exercises', owner: 200 },
+  { route: 'POST /v1/me/custom-exercises', body: () => ({ name: own }), owner: 201, save: (w, v) => { w.customExerciseId = v.id; } },
+  { route: 'GET /v1/me/custom-exercises/:exerciseId', path: w => `/v1/me/custom-exercises/${w.customExerciseId}`, owner: 200 },
+  { route: 'PATCH /v1/me/custom-exercises/:exerciseId', path: w => `/v1/me/custom-exercises/${w.customExerciseId}`,
+    body: () => ({ expectedRevision: 1, loadLabel: own }), owner: 200 },
+  { route: 'POST /v1/me/custom-exercises/:exerciseId/retire', path: w => `/v1/me/custom-exercises/${w.customExerciseId}/retire`,
+    body: () => ({ expectedRevision: 2 }), owner: 200, last: true },
   { route: 'POST /v1/plans', body: w => ({ name: own, minutes: 30, items: [planItem(w, 'item-1'), planItem(w, 'item-2')] }), owner: 201,
     save: (w, v) => { w.planId = v.id; w.planRevision = v.revision; } },
   { route: 'POST /v1/plans', key: 'second-plan', body: w => ({ name: `${own} two`, minutes: 30, items: [planItem(w, 'item-3'), planItem(w, 'item-4')] }), owner: 201,
     save: (w, v) => { w.secondPlanId = v.id; } },
+  { route: 'POST /v1/plans', key: 'coach-plan', body: w => ({ name: own, minutes: 30, items: [planItem(w, 'item-5')] }), owner: 201,
+    save: (w, v) => { w.coachPlanId = v.id; } },
+  { route: 'POST /v1/coach/turn', body: w => ({ planId: w.coachPlanId, message: 'Shorten today to 20 minutes' }), owner: 200,
+    save: (w, v) => { w.proposalId = v.proposal.proposalId; w.operations = v.proposal.operations; } },
+  { route: 'GET /v1/coach/history', owner: 200 },
+  { route: 'POST /v1/plans/:planId/edits', path: w => `/v1/plans/${w.coachPlanId}/edits`,
+    body: w => ({ expectedRevision: 1, proposalId: w.proposalId, operations: w.operations }), owner: 200,
+    save: (w, v) => { w.coachChangeId = v.changeId; } },
+  { route: 'POST /v1/plans/:planId/edits/:changeId/undo', path: w => `/v1/plans/${w.coachPlanId}/edits/${w.coachChangeId}/undo`,
+    body: () => ({ expectedRevision: 2 }), owner: 200 },
   { route: 'POST /v1/plans/first', body: w => ({ profileRevision: w.profileRevision, preferencesRevision: w.preferencesRevision }), owner: 409, last: true },
   { route: 'GET /v1/plans', owner: 200 },
   { route: 'GET /v1/plans/:planId', path: w => `/v1/plans/${w.planId}`, owner: 200 },
@@ -194,6 +215,7 @@ const communityUse: Row[] = [
   { route: 'POST /v1/community/groups/:groupId/posts/:postId/hide', path: group('/posts/:postId/hide'), body: () => ({ expectedRevision: 1 }), owner: 200, last: true },
   { route: 'POST /v1/community/groups/:groupId/motions', path: matched('/motions'), body: () => ({ kind: 'growth', places: 1, expectedRevision: 1 }), owner: 201, member: 201, save: (w, v) => { w.motionId = v.id; w.motion = v; } },
   { route: 'GET /v1/community/groups/:groupId/motions', path: matched('/motions'), owner: 200, member: 200 },
+  { route: 'GET /v1/community/groups/:groupId/removal-targets', path: matched('/removal-targets'), owner: 200, member: 200 },
   { route: 'POST /v1/community/groups/:groupId/motions/:motionId/ballot', path: matched('/motions/:motionId/ballot'), body: () => ({ choice: 'yes', expectedRevision: 0 }), owner: 200, member: 200 },
   { route: 'POST /v1/community/groups/:groupId/motions/:motionId/finalize', path: matched('/motions/:motionId/finalize'), body: () => ({}), owner: 409, member: 409 },
   { route: 'GET /v1/community/groups/:groupId/me/friend-reservations', path: matched('/me/friend-reservations'), owner: 200, member: 200 },
@@ -533,7 +555,7 @@ test('nobody else reaches one account through any route, not even in the same gr
   db.prepare("INSERT INTO community_motions VALUES(?,?,1,?,1,'friend',NULL,NULL,1,1,3,3,'passed',?,?,NULL)").run(passed, w.matchedId, crowd.owner.accountId, at(-10), at(1));
   db.prepare("INSERT INTO community_seat_reservations VALUES(?,?,?,1,?,1,1,0,'available',?,NULL,NULL)").run(w.reservationId, passed, w.matchedId, crowd.owner.accountId, at(1));
   db.prepare("INSERT INTO community_safety_notices VALUES(?,?,?,?,'rule',1,'active',?,?,?,'synthetic-binding')").run(w.noticeId, crowd.owner.accountId, w.groupId, own, w.now, at(1), at(1));
-  db.prepare('INSERT INTO community_blocks VALUES(?,?,?,1,1,?)').run(w.blockId, crowd.owner.accountId, crowd.ended.accountId, w.now);
+  db.prepare('INSERT INTO community_blocks(id,owner_account_id,subject_account_id,revision,active,created_at) VALUES(?,?,?,1,1,?)').run(w.blockId, crowd.owner.accountId, crowd.ended.accountId, w.now);
 
   await owner(rows.filter(row => !row.last && !community.includes(row)));
   assert.deepEqual(await shown(f, rows, crowd.stranger), empty, 'the owner changes nothing for a stranger');

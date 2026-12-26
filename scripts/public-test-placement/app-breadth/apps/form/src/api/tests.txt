@@ -19,3 +19,4 @@ apps/form/src/api/tests/source-training-resources.test.cjs
 apps/form/src/api/tests/standard-wire-transport.test.cjs
 apps/form/src/api/tests/training-codec.test.cjs
 apps/form/src/api/tests/training-feedback.test.cjs
+apps/form/src/api/tests/ui-customization.test.cjs

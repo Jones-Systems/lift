@@ -1,4 +1,101 @@
-# Body Scan results, 25 December 2026
+# Body Scan results
+
+## Depth follow-up, 25 December 2026
+
+**Simulated depth cut two-round arm span error by 0.125 cm on new drawn people. A real phone benefit remains
+unproved.** The leg estimates and every result without depth stayed the same. Body Scan remains off.
+
+Before changing the estimator, we reran the original bench with 316 real frames. On the previous 253 successful
+drawn scans, arm and leg RMS errors were 3.42 and 1.69 cm, with median misses of 2.50 and 1.24 cm. The leg share
+explained rounded to 47% this time (46% in the original report). The real results reproduced to the precision below.
+All of those people counted as development data for this follow-up.
+
+### New people, opened once after tuning stopped
+
+We reserved 500 different people before tuning and offered each two separate stands in the same session, one front
+photo per stand. The main comparison uses the two-round flow and 2 cm of simulated depth noise. A single usable
+stand still counts. Both versions returned results for the same 409 people after one round and 446 after two.
+The table gives RMS error and median absolute error in cm for the estimate the app uses, after blending with height.
+The comparison is paired against the estimator at `5a32d031`. Coverage is the share inside the app's unchanged 80% range.
+
+| Rounds offered | Length | RMS before → after | Height alone | Median before → after | Explained before → after | Coverage before → after |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | Arm span | 3.513 → 3.363 | 4.855 | 2.20 → 2.14 | 47.6% → 52.0% | 81.7% → 82.7% |
+| 1 | Hip to ankle | 1.756 → 1.756 | 2.328 | 1.21 → 1.21 | 43.1% → 43.1% | 81.2% → 81.2% |
+| **2** | **Arm span** | **3.188 → 3.063** | 4.834 | **1.97 → 1.93** | **56.5% → 59.9%** | **83.9% → 84.7%** |
+| 2 | Hip to ankle | 1.773 → 1.773 | 2.331 | 1.25 → 1.25 | 42.1% → 42.1% | 82.7% → 82.7% |
+
+Two-round raw arm error SD fell from 4.03 to 3.59 cm, while mean bias **rose** from +0.36 to +0.69 cm. Leg SD
+remained 1.91 cm with +0.49 cm bias. The final estimates fell on the right side of the height average for 80.4% of
+arms and 67.3% of legs. Both SD and both classification targets still fail. Coverage stayed within 70–90% and the
+10.8% no-result rate after a second round meets the 15% limit. These stands do not measure repeatability across visits.
+
+### How much the sensor assumption matters
+
+| Input | Added noise SD | Arm RMS after | RMS reduction in cm (paired 95% interval) | Median miss | Coverage |
+|---|---:|---:|---:|---:|---:|
+| Drawn, two rounds | 0 cm | 3.046 | 0.142 (0.073 to 0.206) | 1.90 | 85.2% |
+| Drawn, two rounds | 2 cm | 3.063 | 0.125 (0.060 to 0.188) | 1.93 | 84.7% |
+| Drawn, two rounds | 5 cm | 3.117 | 0.071 (0.011 to 0.127) | 2.00 | 84.0% |
+| COMFI, one round | 0 cm | 4.276 | 0.339 (−0.023 to 0.587) | 3.06 | 73.3% |
+| COMFI, one round | 2 cm | 4.292 | 0.324 (−0.022 to 0.559) | 3.01 | 73.3% |
+| COMFI, one round | 5 cm | 4.333 | 0.282 (−0.038 to 0.498) | 2.93 | 73.3% |
+
+On the 15 real people with arms out, the camera-only result was 4.615 cm RMS, 2.87 cm median and 73.3% coverage.
+Adding simulated depth with 2 cm noise raised variance explained from 11.9% to 23.8%, but the median **worsened**
+to 3.01 cm (height alone 2.97 cm). Every real-data interval includes zero improvement. Leg RMS stayed 1.63 cm
+standing still (17 people, 82% coverage) and 1.46 cm with arms out (15 people, 80% coverage).
+
+- On drawn bodies, we projected the clothed mesh into a 192 × 256 depth image and took the median around each
+  Vision point when at least five of nine rays hit. At 2 cm noise, 95.7% of two-round arm estimates used depth.
+  The simulation omits background returns, registration errors and motion between exposures.
+- [COMFI](https://zenodo.org/records/18163808) (Chalabi et al., v5, CC BY 4.0) has real images and motion capture.
+  We reprojected Vision points to a level camera 3 m away. We approximated nose, wrist and ankle surfaces from the
+  **same markers and height** used in the comparison. The span reference scales the shoulder-to-wrist chains and
+  shoulder width to the group's height average. There is no independent tape span or LiDAR here.
+- The two noise levels each use 20 draws of independent Gaussian error per point (seed 8549). The paired intervals
+  resample people 5,000 times (seed 196) after averaging squared errors over noise per person. They describe sampling
+  uncertainty under each simulation. They cannot account for a wrong sensor model.
+
+### Decisions in order
+
+We fit the one-off regressions on the original 478 successful development readings. Only the depth change survived.
+
+1. **Segment proportions.** Use the forearm share of the whole arm chain and shin share of leg to predict residual
+   error. Arm RMS rose from 3.251 to 3.293 cm on development and barely moved over two stands on the old test
+   (3.067 to 3.066). The COMFI arm gain of 0.487 cm had a paired 95% interval of −0.219 to 1.170 cm. Leg RMS
+   on the old test rose from 1.685 to 1.693 cm. Rejected.
+2. **Wrist depth.** Nearer wrists look farther apart. Compare mean wrist depth with the midpoint of nose and
+   mean ankle depth, allowing 2% of height for the surface offset. Apply 40% of the relative difference, capped
+   at ±2.8% of arm length before blending. A 60% correction lost clear support at 5 cm noise on the old two-stand
+   set. The 40% version reduced RMS there from 3.067 to 2.889 cm at 2 cm noise and to 2.941 at 5 cm. Kept as
+   `bench-2026-12-25-depth1` when all five samples agree with the geometry and the corrected arm remains plausible.
+   Otherwise use the original result. No raw depth is saved.
+3. **Hip width.** Use apparent width to predict clothing-related hip error. Leg RMS moved from 1.747 to 1.733 cm
+   in development, 1.685 to 1.693 on the old test and 1.627 to 1.651 on standing COMFI. Rejected.
+4. **Reading-specific leg uncertainty.** Fit squared error against squared departure from the height average.
+   Leg RMS rose from 1.747 to 1.780 cm in development, 1.685 to 1.750 on the old test and 1.627 to 1.666 on
+   standing COMFI. Rejected. This was the second consecutive miss, so tuning stopped.
+
+### Independent check of arm geometry
+
+For ten additional people from [UL-RED](https://datacat.liverpool.ac.uk/2729/) (Reji, Paoletti, Fichera and D'Aout,
+2024, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), we used the first and last clean marker poses in
+each single-repetition MiniSquat recording. Median absolute wrist displacement forward or back from its shoulder was
+9.39 cm across 40 wrists. We projected the points onto a level front camera 3 m from the hip midpoint, facing square
+to the hips and scaled exactly at that plane. Comparing the projected shoulder width plus both upper arms and
+forearms to their 3D sum gave 3.14 cm RMS error over 20 poses and 3.01 cm after averaging each person's two errors.
+This measures projection alone, before Vision or any app correction. It neither sets a lower bound nor validates
+fingertip span. A paired phone and tape study is still needed.
+
+See [README.md](README.md) to reproduce the depth tables. The rejected regressions and the UL-RED geometry check
+were separate experiments. Use a different reserved group for any future tuning.
+
+---
+
+## Original camera-only study, 25 December 2026
+
+The rest records the original comparison. “Held out” below refers to that study only.
 
 **The scan now works and says something about a person that their height does not, but it misses the accuracy targets.**
 

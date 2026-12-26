@@ -94,6 +94,7 @@ async function fixture() {
   const actual = loader({ 'native/runtime.ts': nativeRuntime, 'api/client.ts': client,
     'features/training/pendingSets.ts': { clearPendingSets: async (...scope) => { f.events.push({ name: 'unsent-sets-clear', scope }); return true; } },
     'health/cleanup.ts': { clearHealthReading: async accountId => { f.events.push({ name: 'health-clear', accountId }); } },
+    'features/baseline/store.ts': { createBaselineStore: () => ({ clear: async accountId => { f.events.push({ name: 'baseline-clear', accountId }); } }) },
     'reminders/choices.ts': { createReminderChoices: () => ({ clear: async accountId => { f.events.push({ name: 'reminder-times-clear', accountId }); } }) } });
   const { FormResources } = actual('api/resources.ts');
   const { createLifecycleSession } = actual('integration/lifecycleSession.ts');
@@ -134,7 +135,7 @@ async function fixture() {
     'expo-crypto': {}, 'api/client.ts': client, 'native/runtime.ts': nativeRuntime,
     'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false }, 'body/index.ts': { BodyFlow: 'UnusedBody', bodyPrivacySummary: () => ({}) },
     'account-lifecycle/AccountLifecycleScreen.tsx': names, 'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names,
-    'features/cues/CuesScreen.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
+    'features/cues/CuesScreen.tsx': names, 'features/baseline/BaselineFlow.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
     'features/plans/PlansScreens.tsx': names, 'features/shared/ui.tsx': names,
     'features/shared/tokens.ts': { t: tokens, L: tokens },
     'features/shared/copy.ts': { COPY: {}, errorCopy: error => error.message },
@@ -280,6 +281,7 @@ test('AUTH06 actual Runtime + shell claim stops the original consumer before hos
     assert.deepEqual(f.events.filter(event => event.name === 'unsent-sets-clear').map(event => event.scope), [['original', origin]]);
     assert.deepEqual(f.events.filter(event => event.name === 'reminder-times-clear').map(event => event.accountId), ['original']);
     assert.deepEqual(f.events.filter(event => event.name === 'health-clear').map(event => event.accountId), ['original']);
+    assert.deepEqual(f.events.filter(event => event.name === 'baseline-clear').map(event => event.accountId), ['original']);
     assert.ok(f.events.some(event => event.name === 'reminders-cancel'), 'scheduled reminders are gone before cleanup counts as complete');
     f.render(); await settle();
     assert.equal(original.isCurrent(), false); assert.equal(f.storage.value, null); assert.deepEqual(f.calls, []);

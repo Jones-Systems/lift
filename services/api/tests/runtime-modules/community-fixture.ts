@@ -23,7 +23,7 @@ export async function populateCommunity(server:FormServer,a:User,b:User) {
   db.prepare("INSERT INTO community_group_policy VALUES(?,'matched','accountability',12,1,'community-v1',NULL)").run(group.id);
   db.prepare("INSERT INTO community_match_runs VALUES(?,'community-v1','America/New_York','2026-10-04','accountability','en','{}',?,?,'frozen',?,?,NULL)").run(run,'a'.repeat(64),JSON.stringify(snapshot),randomUUID(),now);
   db.prepare('INSERT INTO community_match_assignments VALUES(?,?,1,1,?,?,?,1,?,?)').run(randomUUID(),enrollment,run,group.id,a.actor.accountId,'[]',now);
-  db.prepare('INSERT INTO community_blocks VALUES(?,?,?,1,0,?)').run(randomUUID(),a.actor.accountId,b.actor.accountId,now);
+  db.prepare('INSERT INTO community_blocks(id,owner_account_id,subject_account_id,revision,active,created_at) VALUES(?,?,?,1,0,?)').run(randomUUID(),a.actor.accountId,b.actor.accountId,now);
   db.prepare("INSERT INTO community_posts VALUES(?,?,1,?,1,1,'win',NULL,?,'published','community-v1',?,?)").run(post,group.id,a.actor.accountId,'OWNER-PRIVATE-POST',now,expires);
   db.prepare("INSERT INTO community_reactions VALUES(?,?,1,'cheer',1,1,?)").run(post,b.actor.accountId,now);
   db.prepare("INSERT INTO community_motions VALUES(?,?,1,?,1,'growth',NULL,NULL,1,1,3,3,'open',?,?,NULL)").run(motion,group.id,a.actor.accountId,now,expires);

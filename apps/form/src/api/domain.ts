@@ -75,7 +75,8 @@ export type StatsRecord = {
   exerciseId: string; date: string; sessionId: string; setId: string; kind: 'weight' | 'e1rm';
   weightKg: number; reps: number; e1rmKg: number | null; previousKg: number | null;
 };
-export type StatsRecords = { items: StatsRecord[]; hasMore: boolean; e1rm: E1rmBasis; coverage?: SourceStatsCoverage };
+/** `newer`: how many more records in this answer only a newer app can show. */
+export type StatsRecords = { items: StatsRecord[]; newer?: number; hasMore: boolean; e1rm: E1rmBasis; coverage?: SourceStatsCoverage };
 /** The set a figure comes from, with that set's own date and record status. */
 export type StatsBestSet = { setId: string; date: string; reps: number };
 export type StatsBestLoad = StatsBestSet & { weightKg: number; isRecord: boolean };
@@ -116,7 +117,7 @@ export type Entitlements = {
 export type Capabilities = {
   authentication: {
     emailPassword: { status: string; registration: 'closed' | 'allowlist'; passwordRecovery: string };
-    google: { status: string; nativeChallenge?: string }; apple: { status: string }; phone: { status: string };
+    google: { status: string; nativeChallenge?: string }; apple: { status: string }; facebook?: { status: string }; phone: { status: string };
     session: { transport: string; expiresInSeconds: number };
   };
   transcription: { grok: { status: string }; appleOnDevice: { status: string } };

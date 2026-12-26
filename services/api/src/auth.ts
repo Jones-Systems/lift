@@ -1,3 +1,4 @@
+import { tokenPolicy, validateFacebookUser } from './credentials/facebook.js';
 import { assertPrincipalActive } from './lifecycle/guards.js';
 import { authDatabase } from './auth-database.js';
 import { betterAuth, type BetterAuthOptions, type Auth } from 'better-auth';
@@ -9,7 +10,7 @@ import type { Registration } from './schemas.js';
 import type { Sqlite } from './storage.js';
 import { createPhoneAuth, isPhoneEmail, type PhoneConfiguration } from './phone/index.js';
 
-export type SocialProviders = Pick<NonNullable<BetterAuthOptions['socialProviders']>, 'google' | 'apple'>;
+export type SocialProviders = Pick<NonNullable<BetterAuthOptions['socialProviders']>, 'google' | 'apple' | 'facebook'>;
 export function createAuth(db: Sqlite, config: {
   baseURL: string; secret: string; trustedOrigins: string[]; registration: Registration; socialProviders?: SocialProviders; phone?: PhoneConfiguration; credentialMail?: CredentialMailPort;
 }): Auth<BetterAuthOptions> {
@@ -20,12 +21,18 @@ export function createAuth(db: Sqlite, config: {
   const google = config.socialProviders?.google ? createGoogleAuth(canRegisterEmail) : undefined;
   const options: BetterAuthOptions = {
     appName: 'Form', baseURL: config.baseURL, basePath: '/api/auth', secret: config.secret, database: authDatabase(db),
-    trustedOrigins: config.trustedOrigins,
+    trustedOrigins: config.socialProviders?.apple ? [...config.trustedOrigins, 'https://appleid.apple.com'] : config.trustedOrigins,
     emailAndPassword: {
       enabled: true, disableSignUp: config.registration.mode === 'closed',
       revokeSessionsOnPasswordReset: true, minPasswordLength: 12, maxPasswordLength: 128, autoSignIn: true,
     },
-    user: { changeEmail: { enabled: false }, ...(google ? { validateUserInfo: google.validateUserInfo } : {}) },
+    user: { changeEmail: { enabled: false }, validateUserInfo(data, context) {
+      if (data.source.oauth?.providerId === 'apple' && data.source.action === 'create-user' &&
+        (!data.user.email || !canRegisterEmail(data.user.email))) return { error: 'registration_unavailable' };
+      if (data.source.oauth?.providerId === 'facebook')
+        return validateFacebookUser(data.user.email, data.source.action, canRegisterEmail);
+      return google?.validateUserInfo(data, context);
+    } },
     account: { accountLinking: { enabled: false, disableImplicitLinking: true } },
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24, cookieCache: { enabled: false } },
     socialProviders: config.socialProviders ?? {},
@@ -62,12 +69,13 @@ export function createAuth(db: Sqlite, config: {
       account: {
         create: { before: async account => {
           assertPrincipalActive(db, account.userId);
-          if (account.providerId === 'google') return { data: { idToken: null } };
+          return tokenPolicy(account.providerId);
         } },
         update: { before: async (account, context) => {
           const userId = account.userId ?? context?.context.session?.user.id;
           if (typeof userId === 'string') assertPrincipalActive(db, userId);
-          if (account.providerId === 'google') return { data: { idToken: null } };
+          // Returning OAuth sign-ins update only token fields, without a providerId.
+          return tokenPolicy(context?.path === '/callback/:id' ? context.params?.id : account.providerId);
         } } },
       user: { update: { before: async (user, context) => {
         const userId = user.id ?? context?.context.session?.user.id;

@@ -86,7 +86,7 @@
       "gotchas": [
         "`a-today-primary` is one id with three meanings: Create a plan, Start and Resume workout.",
         "The Community row under Today is never shown, and the Activity row needs `EXPO_PUBLIC_FORM_ACTIVITY=1`.",
-        "Accounts with source-format plans get a \"Source training display is unavailable.\" notice.",
+        "Accounts with source-format plans get a \"Source training display is unavailable.\" notice. Today still offers Settings and Plan.",
         "A notice about sets this phone still holds (`workout.kept-sets`) can sit above the tab bar on any tab."
       ]
     },
@@ -148,10 +148,11 @@
       "title": "Body assessment and Body Scan",
       "doc": "apps/form/ui-map/body.md",
       "mounted": "yes",
-      "intro": "Measurements typed by hand stay in memory and are cleared on leaving. Body Scan (two photos) exists only in a build with the guided photos switch on.",
+      "intro": "Measurements typed by hand stay in memory and are cleared on leaving. Body Scan (the phone's camera, hands-free) exists only in a build with the guided photos switch on.",
       "gotchas": [
         "While the app is inactive `body-covered` replaces the page, or lies over an open Body Scan visit.",
-        "Page ids start with `body-`, `photo-` or `scan-`, not `screen-`."
+        "Page ids start with `body-`, `photo-` or `scan-`, not `screen-`.",
+        "Body Scan takes the front view only (`SCAN_VIEWS` in `src/body/capture/limits.ts`), so `photo-retake-side` does not show."
       ]
     },
     {
@@ -244,7 +245,9 @@
         "community": "community.lane",
         "activity": "activity.screen",
         "context-confirmation": "plans.context-review",
-        "feature-requests": "feature-board.lane"
+        "feature-requests": "feature-board.lane",
+        "baseline": "onboarding.baseline",
+        "calendar": "shell.calendar"
       },
       "excluded": []
     },
@@ -313,7 +316,8 @@
         "injury-pause": "onboarding.injury-pause",
         "coach": "onboarding.coach",
         "plan": "onboarding.plan",
-        "ready": "onboarding.ready"
+        "ready": "onboarding.ready",
+        "baseline": "onboarding.baseline"
       },
       "excluded": []
     },
@@ -324,7 +328,8 @@
         "foundation": "gallery.foundation-page",
         "figure": "gallery.figure-page",
         "cues": "gallery.cues-page",
-        "trends": "gallery.trends-page"
+        "trends": "gallery.trends-page",
+        "baseline": "gallery.baseline-page"
       },
       "excluded": []
     },
@@ -460,7 +465,9 @@
         "apps/form/src/features/cues/CuesGallery.tsx": "gallery.cues-page",
         "apps/form/src/features/progress/TrendsGallery.tsx": "gallery.trends-page",
         "apps/form/src/features/progress/TrendsScreen.tsx": "progress.trends",
-        "apps/form/src/health/HealthScreen.tsx": "health.screen"
+        "apps/form/src/health/HealthScreen.tsx": "health.screen",
+        "apps/form/src/features/baseline/BaselineFlow.tsx": "onboarding.baseline",
+        "apps/form/src/features/baseline/BaselineGallery.tsx": "gallery.baseline-page"
       },
       "excluded": []
     },
@@ -488,9 +495,8 @@
       "mapped": {
         "consent": "photo.consent",
         "permission": "photo.permission",
-        "capture": "photo.capture",
+        "live": "photo.live",
         "review": "photo.review",
-        "pair": "photo.pair",
         "busy": "photo.busy"
       },
       "excluded": []
@@ -564,10 +570,7 @@
         "apps/form/src/body/GuidedPhoto.tsx": [
           "photo.consent",
           "photo.permission",
-          "photo.busy",
-          "photo.capture",
           "photo.review",
-          "photo.pair",
           "photo.busy"
         ],
         "apps/form/src/body/ScanResult.tsx": [
@@ -702,9 +705,19 @@
         "apps/form/src/features/training/keptSets.tsx": [
           "workout.kept-sets"
         ],
+        "apps/form/src/features/training/leaving.tsx": [
+          "workout.leave-sheet",
+          "workout.leave-sheet"
+        ],
         "apps/form/src/health/HealthScreen.tsx": [
           "health.screen",
           "health.disconnect-sheet"
+        ],
+        "apps/form/src/features/baseline/BaselineFlow.tsx": [
+          "onboarding.baseline"
+        ],
+        "apps/form/src/features/training/Schedule.tsx": [
+          "shell.calendar"
         ]
       },
       "excluded": []
@@ -893,6 +906,10 @@
         {
           "path": "apps/form/src/variants/a/frame.tsx",
           "symbol": "export function TabBar"
+        },
+        {
+          "path": "apps/form/src/features/shared/customization/provider.tsx",
+          "symbol": "function UiCustomizationProvider"
         }
       ],
       "selectors": [
@@ -908,23 +925,23 @@
       "accessibleNames": [
         {
           "name": "Today",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         },
         {
           "name": "Plan",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         },
         {
           "name": "Workout",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         },
         {
           "name": "Coach",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         },
         {
           "name": "Progress",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         }
       ],
       "entryPoints": [
@@ -934,7 +951,9 @@
         "today",
         "workout",
         "coach",
-        "progress"
+        "progress",
+        "2–6 configured tabs",
+        "Back to Today when the current screen has no tab"
       ],
       "variants": {
         "appMode": "n/a",
@@ -944,7 +963,7 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/shell-navigation.md",
-      "notes": "In the product the bar renders without testIDs (`register={false}`); the ids exist only in gallery variant A."
+      "notes": "In the product the bar renders without testIDs (`register={false}`); the ids exist only in gallery variant A. The authenticated shell reads customization on entry and foreground. Revision zero keeps the original five tabs. Opening a workout holds layout changes until it closes."
     },
     {
       "id": "shell.cues-index",
@@ -965,7 +984,8 @@
       ],
       "accessibleNames": [],
       "entryPoints": [
-        "Settings > Cues"
+        "Settings > Cues",
+        "Configured Exercises tab or Today shortcut"
       ],
       "states": [
         "list"
@@ -979,6 +999,44 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/shell-navigation.md",
       "screen": true
+    },
+    {
+      "id": "shell.calendar",
+      "kind": "surface",
+      "title": "Workout calendar",
+      "area": "shell-navigation",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/Schedule.tsx",
+          "symbol": "function CalendarPage"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-training-calendar",
+          "file": "apps/form/src/features/training/Schedule.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Configured Calendar tab or Today shortcut"
+      ],
+      "states": [
+        "loading",
+        "current month",
+        "empty",
+        "unavailable with retry"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shell-navigation.md",
+      "screen": true,
+      "notes": "Back returns to the originating screen. View plans opens the plan list."
     },
     {
       "id": "auth.sign-in",
@@ -2017,14 +2075,22 @@
           "testID": "screen-onboarding-injury",
           "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
           "parent": "screen-onboarding-*"
+        },
+        {
+          "testID": "a-injury-none",
+          "file": "apps/form/src/features/onboarding/OnboardingFlow.tsx"
         }
       ],
       "entryPoints": [
-        "Continue from experience"
+        "Continue from experience",
+        "Leave a starting check that needs a fresh answer"
       ],
       "states": [
-        "default"
+        "initial answer",
+        "reconfirm after an interruption",
+        "follow up on reported pain or a warning"
       ],
+      "notes": "After an interrupted start with no concern recorded, choose Nothing to work around or give details before continuing. Skip saves a separate answer.",
       "variants": {
         "appMode": "n/a",
         "textSize": "planned",
@@ -2054,7 +2120,8 @@
         }
       ],
       "entryPoints": [
-        "After the injury answer, when it needs a follow-up"
+        "After the injury answer, when it needs a follow-up",
+        "Reopen setup after saving details without a worsening answer"
       ],
       "states": [
         "default"
@@ -2138,6 +2205,99 @@
       "screen": true
     },
     {
+      "id": "onboarding.baseline",
+      "kind": "surface",
+      "title": "Onboarding: starting check (optional)",
+      "area": "onboarding",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/baseline/BaselineFlow.tsx",
+          "symbol": "export function BaselineFlow"
+        },
+        {
+          "path": "apps/form/src/features/onboarding/OnboardingFlow.tsx",
+          "symbol": "if (screen === 'baseline')"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'baseline':"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-baseline-*",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-captions",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-way-*",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-begin",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-stop",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-add-one",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-amount",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-unwell",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-note-*",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-easier",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        },
+        {
+          "testID": "a-delete-notes",
+          "file": "apps/form/src/features/baseline/BaselineFlow.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Continue from coach style, unless an injury needs checking first",
+        "Settings > Starting check"
+      ],
+      "states": [
+        "loading",
+        "start",
+        "setup",
+        "timer or counter",
+        "answers",
+        "feeling unwell",
+        "stopped by a warning sign",
+        "ended for today with or without notes",
+        "follow-up pending before a first plan",
+        "notes",
+        "camera asked or refused",
+        "notes not saved"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/onboarding.md",
+      "screen": true
+    },
+    {
       "id": "onboarding.plan",
       "kind": "surface",
       "title": "Onboarding: first plan",
@@ -2160,7 +2320,7 @@
         }
       ],
       "entryPoints": [
-        "Continue from coach style"
+        "Continue from the starting check, or from coach style when an injury needs checking first"
       ],
       "states": [
         "default",
@@ -2475,6 +2635,14 @@
         {
           "path": "apps/form/src/features/training/TrainingSlot.tsx",
           "symbol": "export function TrainingSlot"
+        },
+        {
+          "path": "apps/form/src/features/training/Schedule.tsx",
+          "symbol": "function WorkoutSchedule"
+        },
+        {
+          "path": "apps/form/src/features/training/ReportBlock.tsx",
+          "symbol": "function ReportBlock"
         }
       ],
       "selectors": [
@@ -2492,6 +2660,14 @@
         },
         {
           "testID": "a-today-primary",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-today-resume",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-today-secondary",
           "file": "apps/form/src/features/training/screens.tsx"
         }
       ],
@@ -2517,11 +2693,18 @@
       "states": [
         "no plan",
         "plan ready",
+        "readable plan alongside newer plans",
         "workout in progress",
         "advanced week summary",
         "shortened session",
         "resume failed",
-        "week figures unavailable or stale"
+        "week figures unavailable or stale",
+        "sets or a finish waiting to save",
+        "a set was refused",
+        "ordered or hidden sections",
+        "pinned Resume when the workout card is hidden",
+        "week, month or upcoming schedule",
+        "personal records report asks for an update when newer records could affect the total"
       ],
       "variants": {
         "appMode": "supported",
@@ -2532,7 +2715,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/today.md",
       "screen": true,
-      "notes": "The advanced week summary comes from the same server figures as Trends."
+      "notes": "The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action opens the reported workout. Notices about waiting or refused sets stay visible when the card is hidden. With Workout hidden from the tab bar, Return to open workout goes directly to the local session even if Resume shows a newer one."
     },
     {
       "id": "today.entry-rows",
@@ -2561,11 +2744,24 @@
         {
           "testID": "a-entry-body",
           "file": "apps/form/src/features/training/TrainingSlot.tsx"
+        },
+        {
+          "testID": "a-entry-plans",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-entry-exercises",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-entry-calendar",
+          "file": "apps/form/src/features/training/screens.tsx"
         }
       ],
       "accessibleNames": [],
       "entryPoints": [
-        "Today, below the primary action"
+        "Today, below the primary action",
+        "Configured shortcuts in the saved block order"
       ],
       "states": [
         "body only (shipped)",
@@ -2581,7 +2777,7 @@
       "mounted": "partial",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/today.md",
-      "notes": "The shipped app supplies only `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on."
+      "notes": "The default layout supplies `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on."
     },
     {
       "id": "today.short-session",
@@ -2672,7 +2868,7 @@
       "accessibleNames": [
         {
           "name": "Coach",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         }
       ],
       "entryPoints": [
@@ -2773,7 +2969,7 @@
         },
         {
           "name": "Workout",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         }
       ],
       "entryPoints": [
@@ -2785,6 +2981,8 @@
         "load error",
         "no plans",
         "plans",
+        "newer plans omitted",
+        "choose again when the selected plan disappears",
         "resume available",
         "start pending",
         "start unknown",
@@ -2792,7 +2990,9 @@
         "resume failed",
         "a workout was already in progress",
         "shortened",
-        "shortened version expired"
+        "shortened version expired",
+        "sets or a finish waiting to save",
+        "a set was refused"
       ],
       "variants": {
         "appMode": "supported",
@@ -2838,6 +3038,10 @@
         },
         {
           "testID": "a-workout-required",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
+          "testID": "a-workout-constraints-unavailable",
           "file": "apps/form/src/features/training/WorkoutScreen.tsx"
         },
         {
@@ -2929,11 +3133,13 @@
         "basic",
         "advanced",
         "required constraints",
+        "safety constraints unavailable",
         "target reached",
         "write unknown",
         "refresh error",
         "no movements",
         "starred cues",
+        "Show cues off",
         "no star yet (Choose your cue)"
       ],
       "variants": {
@@ -2945,7 +3151,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "Both modes show up to two starred cues, or the first kept one. Advanced also lists the other cues."
+      "notes": "By default both modes show up to two starred cues or the first kept cue. Advanced also lists the other cues. Turn off Show cues and sync before starting or resuming a workout to hide optional cues. Required constraints stay visible. If the catalog refresh fails or the movement is missing, a warning stays alongside any known constraints until current data arrives."
     },
     {
       "id": "workout.movements-sheet",
@@ -3112,6 +3318,64 @@
       "screen": true
     },
     {
+      "id": "workout.leave-sheet",
+      "kind": "surface",
+      "title": "Leave workout sheet",
+      "area": "workout",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/leaving.tsx",
+          "symbol": "function LeaveSheet"
+        },
+        {
+          "path": "apps/form/src/features/training/TrainingSlot.tsx",
+          "symbol": "useLeaving("
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-leave-sheet",
+          "file": "apps/form/src/features/training/leaving.tsx"
+        },
+        {
+          "testID": "a-leave-retry",
+          "file": "apps/form/src/features/training/leaving.tsx"
+        },
+        {
+          "testID": "a-leave-stay",
+          "file": "apps/form/src/features/training/leaving.tsx"
+        },
+        {
+          "testID": "a-leave-anyway",
+          "file": "apps/form/src/features/training/leaving.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Active workout > Back, when a set is not stored on this phone, a finish is not confirmed, or refused sets are kept"
+      ],
+      "states": [
+        "set not stored on this phone",
+        "trying again",
+        "removing unsaved sets",
+        "removal failed",
+        "couldn’t store the server’s refusal",
+        "finish not confirmed",
+        "refused by a finished workout",
+        "refused in a workout in progress"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/workout.md",
+      "screen": true,
+      "notes": "Back leaves without asking when this phone holds every waiting set and there are no other warnings. Today shows how many wait. If the phone still holds a request without its refusal, Back offers Try again and Stay until the answer is stored. During a retry, Leave without it waits for removal. If removal fails, stay to keep the set or try leaving without it again. A restart during removal leaves that set for review and never sends it automatically."
+    },
+    {
       "id": "workout.kept-sets",
       "kind": "surface",
       "title": "Sets still on this phone: notice and “Check what saved” sheet",
@@ -3120,6 +3384,10 @@
         {
           "path": "apps/form/src/features/training/keptSets.tsx",
           "symbol": "export function KeptSets"
+        },
+        {
+          "path": "apps/form/src/features/training/keptSets.tsx",
+          "symbol": "export function RefusedSets"
         },
         {
           "path": "apps/form/src/features/training/TrainingSlot.tsx",
@@ -3147,18 +3415,27 @@
       "accessibleNames": [
         {
           "name": "Check what saved",
+          "file": "apps/form/src/features/training/copy.ts"
+        },
+        {
+          "name": "Retry removal",
           "file": "apps/form/src/features/training/keptSets.tsx"
         }
       ],
       "entryPoints": [
-        "A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved"
+        "A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved",
+        "Active workout, when the server refused a set or a change > Check what saved"
       ],
       "states": [
         "checking",
         "not confirmed yet",
+        "storage temporarily unavailable",
+        "couldn’t check for stored changes",
+        "interrupted leave",
         "refused and kept",
         "unreadable",
-        "discard confirmation"
+        "discard confirmation",
+        "this phone holds something but the workouts did not load"
       ],
       "variants": {
         "appMode": "n/a",
@@ -3169,7 +3446,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "It stays after a restart, for example when another phone finished the workout first."
+      "notes": "It stays after a restart, for example when another phone finished the workout first. Form warns if it can’t check for stored changes. It retries failed reads and unconfirmed changes at increasing intervals and when the app returns to the foreground. An open workout lists refusals, unreadable changes and sets left for review. A conflicting edit stays here if another page covered the workout or the app was inactive or in the background when the answer arrived. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available only when no request can still arrive."
     },
     {
       "id": "workout.source-workout-seam",
@@ -3237,6 +3514,10 @@
           "file": "apps/form/src/features/plans/PlansScreens.tsx"
         },
         {
+          "testID": "a-plans-newer",
+          "file": "apps/form/src/features/plans/PlansScreens.tsx"
+        },
+        {
           "testID": "a-plan-create",
           "file": "apps/form/src/features/plans/PlansScreens.tsx"
         },
@@ -3260,7 +3541,7 @@
         },
         {
           "name": "Plan",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         }
       ],
       "entryPoints": [
@@ -3271,6 +3552,7 @@
       "states": [
         "empty",
         "list",
+        "a plan newer than this app",
         "load error"
       ],
       "variants": {
@@ -3341,7 +3623,13 @@
         "banner (stale, unknown, failed)",
         "advanced detail",
         "leaving with unsaved changes",
-        "merged with another phone’s changes"
+        "merged with another phone’s changes",
+        "draft kept with saving disabled when a list or stale edit readback shows a newer, archived, replaced or missing plan, even if exercises fail to load",
+        "highest confirmed revision survives a delayed list or save reply",
+        "saving one plan leaves another plan unavailable if a refresh shows it is incompatible, archived or missing",
+        "Plans reflects the readback after discarding the draft",
+        "unconfirmed edit after a reply for another plan",
+        "Done stays disabled after an unverified save reply. Try again reuses the original creation key or edit revision"
       ],
       "variants": {
         "appMode": "supported",
@@ -3431,7 +3719,8 @@
         "Plan edit > Back with unsaved changes"
       ],
       "states": [
-        "default"
+        "default",
+        "Save disabled for an unavailable plan, with Keep editing and Discard still available"
       ],
       "variants": {
         "appMode": "n/a",
@@ -3624,6 +3913,7 @@
         "opening",
         "open failed",
         "plan changed since",
+        "verified plan opens even if a different plan needs a newer app",
         "cannot open in this version"
       ],
       "variants": {
@@ -3809,6 +4099,10 @@
         {
           "path": "apps/form/src/features/training/screens.tsx",
           "symbol": "export function StatsScreen"
+        },
+        {
+          "path": "apps/form/src/features/training/ReportBlock.tsx",
+          "symbol": "function ReportBlock"
         }
       ],
       "selectors": [
@@ -3848,7 +4142,7 @@
         },
         {
           "name": "Progress",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         }
       ],
       "entryPoints": [
@@ -3860,7 +4154,10 @@
         "empty",
         "populated",
         "stale",
-        "advanced"
+        "advanced",
+        "ordered or hidden sections",
+        "weekly, monthly or rolling 90-day reports",
+        "personal records report asks for an update when newer records could affect the total"
       ],
       "variants": {
         "appMode": "supported",
@@ -3871,7 +4168,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/progress.md",
       "screen": true,
-      "notes": "Recent workouts is left out when there are none. The advanced weekly bars come from the Trends figures."
+      "notes": "Recent workouts is left out when there are none. The advanced weekly bars come from the Trends figures. The 90-day report asks for older history before calculating totals when more pages exist."
     },
     {
       "id": "progress.trends",
@@ -3934,6 +4231,10 @@
           "file": "apps/form/src/features/progress/TrendsScreen.tsx"
         },
         {
+          "testID": "a-records-newer",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
           "testID": "a-trends-lift-*",
           "file": "apps/form/src/features/progress/TrendsScreen.tsx"
         },
@@ -3976,6 +4277,7 @@
         "empty",
         "week, month, year or all time",
         "stale",
+        "a record newer than this app",
         "advanced (one movement, chart choice)"
       ],
       "variants": {
@@ -4696,13 +4998,27 @@
         {
           "testID": "photo-choice-derived",
           "file": "apps/form/src/body/GuidedPhoto.tsx"
+        },
+        {
+          "testID": "photo-height-unit",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
+        },
+        {
+          "testID": "photo-height",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
+        },
+        {
+          "testID": "photo-height-clear",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
         }
       ],
       "entryPoints": [
         "Body assessment overview > Body Scan"
       ],
       "states": [
-        "default"
+        "default",
+        "height filled in from the profile",
+        "retake, with the choices and height kept"
       ],
       "variants": {
         "appMode": "n/a",
@@ -4780,33 +5096,82 @@
       "screen": true
     },
     {
-      "id": "photo.capture",
+      "id": "photo.live",
       "kind": "surface",
-      "title": "Body Scan: take front and side photos",
+      "title": "Body Scan: live camera and spoken steps",
       "area": "body",
       "sourceAnchors": [
         {
           "path": "apps/form/src/body/GuidedPhoto.tsx",
-          "symbol": "page.step === 'capture'"
+          "symbol": "page.step === 'live'"
+        },
+        {
+          "path": "apps/form/src/body/GuidedPhotoLive.tsx",
+          "symbol": "GuidedPhotoLive"
+        },
+        {
+          "path": "apps/form/src/body/capture/ScanOutline.tsx",
+          "symbol": "ScanOutline"
         }
       ],
       "selectors": [
         {
-          "testID": "photo-capture-front",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-capture-*"
+          "testID": "photo-live",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
         },
         {
-          "testID": "photo-capture-side",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-capture-*"
+          "testID": "photo-level",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-voice",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-running",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-step",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-prompt",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-count",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-shutter",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-timer",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-finish",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
+        },
+        {
+          "testID": "photo-keep",
+          "file": "apps/form/src/body/GuidedPhotoLive.tsx"
         }
       ],
       "entryPoints": [
-        "After consent and permission"
+        "After consent and permission",
+        "Check your photo > Retake photo"
       ],
       "states": [
-        "default"
+        "set up the phone",
+        "live checks not working",
+        "instruction",
+        "countdown",
+        "timer offered",
+        "enough to finish",
+        "retake"
       ],
       "variants": {
         "appMode": "n/a",
@@ -4822,7 +5187,7 @@
     {
       "id": "photo.review",
       "kind": "surface",
-      "title": "Body Scan: check each photo",
+      "title": "Body Scan: check the photo",
       "area": "body",
       "sourceAnchors": [
         {
@@ -4832,14 +5197,8 @@
       ],
       "selectors": [
         {
-          "testID": "photo-review-front",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-review-*"
-        },
-        {
-          "testID": "photo-review-side",
-          "file": "apps/form/src/body/GuidedPhoto.tsx",
-          "parent": "photo-review-*"
+          "testID": "photo-review",
+          "file": "apps/form/src/body/GuidedPhoto.tsx"
         },
         {
           "testID": "photo-next",
@@ -4849,47 +5208,19 @@
           "testID": "photo-retake-front",
           "file": "apps/form/src/body/GuidedPhoto.tsx",
           "parent": "photo-retake-*"
+        },
+        {
+          "testID": "photo-retake-side",
+          "file": "apps/form/src/body/GuidedPhoto.tsx",
+          "parent": "photo-retake-*"
         }
       ],
       "entryPoints": [
-        "After taking a photo"
+        "After the last photo"
       ],
       "states": [
-        "default"
-      ],
-      "variants": {
-        "appMode": "n/a",
-        "textSize": "planned",
-        "dynamicType": "system"
-      },
-      "mounted": "switch",
-      "evidence": "unverified",
-      "doc": "apps/form/ui-map/body.md",
-      "switch": "build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)",
-      "screen": true
-    },
-    {
-      "id": "photo.pair",
-      "kind": "surface",
-      "title": "Body Scan: compare the pair",
-      "area": "body",
-      "sourceAnchors": [
-        {
-          "path": "apps/form/src/body/GuidedPhoto.tsx",
-          "symbol": "page.step === 'pair'"
-        }
-      ],
-      "selectors": [
-        {
-          "testID": "photo-pair",
-          "file": "apps/form/src/body/GuidedPhoto.tsx"
-        }
-      ],
-      "entryPoints": [
-        "After both photos"
-      ],
-      "states": [
-        "default"
+        "waiting for the preview",
+        "ready"
       ],
       "variants": {
         "appMode": "n/a",
@@ -4948,7 +5279,7 @@
         }
       ],
       "entryPoints": [
-        "Compare these two photos"
+        "Check your photo > Use these photos"
       ],
       "states": [
         "default"
@@ -4994,7 +5325,7 @@
         }
       ],
       "entryPoints": [
-        "Compare these two photos, when it cannot measure them"
+        "Check your photo > Use these photos, when it cannot measure them"
       ],
       "states": [
         "default"
@@ -5048,6 +5379,10 @@
         },
         {
           "testID": "body-saved-scan-retry",
+          "file": "apps/form/src/body/BodyFlow.tsx"
+        },
+        {
+          "testID": "body-saved-scan-height",
           "file": "apps/form/src/body/BodyFlow.tsx"
         }
       ],
@@ -5134,6 +5469,10 @@
         },
         {
           "testID": "a-row-coach",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
+          "testID": "a-row-baseline",
           "file": "apps/form/src/settings/SettingsScreen.tsx"
         },
         {
@@ -5259,7 +5598,8 @@
         }
       ],
       "entryPoints": [
-        "Today > the account button, top of screen"
+        "Today > the account button, top of screen",
+        "Configured profile tab"
       ],
       "states": [
         "loading settings",
@@ -5272,7 +5612,8 @@
         "other devices signed out",
         "reminders on, off or not available",
         "notifications turned off for Form",
-        "account deletion offered or explained"
+        "account deletion offered or explained",
+        "Facebook listed as a connected sign-in method"
       ],
       "variants": {
         "appMode": "supported",
@@ -5661,7 +6002,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets."
+      "notes": "Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets. The plan count includes non-archived plans in newer formats."
     },
     {
       "id": "account.access",
@@ -5773,6 +6114,10 @@
           "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
         },
         {
+          "testID": "lifecycle-export",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
           "testID": "lifecycle-confirmation",
           "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
         },
@@ -5806,6 +6151,7 @@
       "states": [
         "checking options",
         "what is deleted and kept",
+        "optional export before confirmation",
         "confirmation",
         "deletion status",
         "clear this phone"
@@ -5902,7 +6248,9 @@
       ],
       "accessibleNames": [],
       "entryPoints": [
-        "Settings > Privacy & data > Export your data"
+        "Settings > Privacy & data > Export your data",
+        "Delete account > Continue > Export your data first",
+        "Delete account > Check deletion status > Export your data first (unconfirmed request)"
       ],
       "states": [
         "password",
@@ -5919,7 +6267,8 @@
       "mounted": "switch",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
-      "switch": "a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on, and it cannot be on together with account deletion",
+      "switch": "a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on",
+      "notes": "A Community hold keeps deletion unavailable. Export stays available under Privacy & data. From the deletion confirmation screen, export asks you to enter your password again. Return to Delete account to find the same request with both fields cleared. Once deletion is confirmed, only status checks remain.",
       "screen": true
     },
     {
@@ -7965,6 +8314,42 @@
       "screen": true
     },
     {
+      "id": "gallery.baseline-page",
+      "kind": "surface",
+      "title": "Starting check gallery page",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/baseline/BaselineGallery.tsx",
+          "symbol": "export function BaselineGallery"
+        },
+        {
+          "path": "apps/form/src/gallery/registry.tsx",
+          "symbol": "id: 'baseline'"
+        }
+      ],
+      "selectors": [],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Web `?gallery=1&page=baseline`"
+      ],
+      "states": [
+        "start",
+        "notes",
+        "pain",
+        "warning"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "screen": true
+    },
+    {
       "id": "gallery.figure-page",
       "kind": "surface",
       "title": "Paper figure gallery page",
@@ -8532,6 +8917,10 @@
         {
           "path": "apps/form/src/features/shared/ui.tsx",
           "symbol": "export function Screen"
+        },
+        {
+          "path": "apps/form/src/features/shared/customization/resolver.ts",
+          "symbol": "function resolveTheme"
         }
       ],
       "selectors": [
@@ -8604,7 +8993,8 @@
         "rows",
         "sheet",
         "fields",
-        "notice"
+        "notice",
+        "account theme, spacing, corners and font scale"
       ],
       "variants": {
         "appMode": "n/a",
@@ -9342,7 +9732,10 @@
         "Session detail, under a movement"
       ],
       "states": [
-        "default"
+        "default",
+        "a newer check under its movement",
+        "one notice by the workout title for newer checks without a matching movement or set",
+        "conflicting saved checks have no badge and offer Try again"
       ],
       "variants": {
         "appMode": "n/a",
@@ -9388,6 +9781,10 @@
         {
           "testID": "movement-capabilities-stale",
           "file": "apps/form/src/features/movement/MovementCapabilitiesSection.tsx"
+        },
+        {
+          "testID": "movement-capabilities-newer",
+          "file": "apps/form/src/features/movement/MovementCapabilitiesSection.tsx"
         }
       ],
       "entryPoints": [
@@ -9395,7 +9792,10 @@
       ],
       "states": [
         "default",
-        "stale after a failed refresh"
+        "stale after a failed refresh",
+        "a lift or check newer than this app",
+        "conflicting checks hidden until a clean refresh, with Try again",
+        "newly unreadable checks hidden and Delete confirmation closed even when another check is malformed or duplicated, or scores fail to refresh"
       ],
       "variants": {
         "appMode": "n/a",
@@ -9801,6 +10201,7 @@
         "result",
         "could not judge",
         "saving",
+        "a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads",
         "saved",
         "save failed",
         "deleted"
@@ -9887,7 +10288,9 @@
         "Check form: review > Delete, once saved"
       ],
       "states": [
-        "default"
+        "default",
+        "confirmation withdrawn if a refresh finds conflicting or unreadable checks",
+        "only the verified check can be deleted after a clean refresh"
       ],
       "variants": {
         "appMode": "n/a",

@@ -14,11 +14,11 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Settings
 
 - Map id: `settings.main`
-- How you get there: Today > the account button, top of screen
+- How you get there: Today > the account button, top of screen; Configured profile tab
 - Reachable: Shipped
 - Source: [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx)
-- States: loading settings; settings error; mode known; mode unknown; mode pending; preference write notice; session actions; other devices signed out; reminders on, off or not available; notifications turned off for Form; account deletion offered or explained
-- Test ids: `screen-settings` `a-settings-title` `a-settings-identity` `a-row-name` `a-row-age` `a-row-body` `a-row-experience` `a-row-goals` `a-row-injury` `a-row-plans` `a-row-schedule` `a-row-equipment` `a-row-coach` `a-row-cues` `a-unit-load` `a-unit-load-*` `a-unit-height` `a-unit-height-*` `a-reminders` `a-reminders-footnote` `a-reminders-times` `a-reminders-denied` `a-reminders-open-settings` `a-reminders-unknown` `a-reminders-retry` `a-row-privacy` `a-row-body-assessment` `a-row-access` `a-revoke-others` `a-revoke-all` `a-sign-out` `a-deletion-status` `a-back` `a-row-deletion` `a-mode-*` `a-row-sign-in-emailPassword` `a-row-health`
+- States: loading settings; settings error; mode known; mode unknown; mode pending; preference write notice; session actions; other devices signed out; reminders on, off or not available; notifications turned off for Form; account deletion offered or explained; Facebook listed as a connected sign-in method
+- Test ids: `screen-settings` `a-settings-title` `a-settings-identity` `a-row-name` `a-row-age` `a-row-body` `a-row-experience` `a-row-goals` `a-row-injury` `a-row-plans` `a-row-schedule` `a-row-equipment` `a-row-coach` `a-row-baseline` `a-row-cues` `a-unit-load` `a-unit-load-*` `a-unit-height` `a-unit-height-*` `a-reminders` `a-reminders-footnote` `a-reminders-times` `a-reminders-denied` `a-reminders-open-settings` `a-reminders-unknown` `a-reminders-retry` `a-row-privacy` `a-row-body-assessment` `a-row-access` `a-revoke-others` `a-revoke-all` `a-sign-out` `a-deletion-status` `a-back` `a-row-deletion` `a-mode-*` `a-row-sign-in-emailPassword` `a-row-health`
 
 ## App experience (Basic or Advanced) switch
 
@@ -75,7 +75,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: rows; banner; signing out
 - Test ids: `screen-account` `a-account-title` `a-row-plans` `a-row-coach` `a-row-cues` `a-row-body` `a-row-injury` `a-row-body-assessment` `a-row-access` `a-delete-status` `a-sign-out` `a-back`
-- Note: Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets.
+- Note: Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets. The plan count includes non-archived plans in newer formats.
 
 ## Form access
 
@@ -93,8 +93,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Settings > Delete account; Settings > Privacy & data > Delete account; Signed-out deletion status, once a request is opened
 - Reachable: Switch: the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch
 - Source: [account-lifecycle/AccountLifecycleScreen.tsx](../src/account-lifecycle/AccountLifecycleScreen.tsx)
-- States: checking options; what is deleted and kept; confirmation; deletion status; clear this phone
-- Test ids: `account-lifecycle` `lifecycle-status` `lifecycle-password` `lifecycle-request` `lifecycle-confirmation` `lifecycle-confirm` `lifecycle-status-check` `lifecycle-leave` `lifecycle-confirm-error` `lifecycle-clear-device`
+- States: checking options; what is deleted and kept; optional export before confirmation; confirmation; deletion status; clear this phone
+- Test ids: `account-lifecycle` `lifecycle-status` `lifecycle-password` `lifecycle-request` `lifecycle-export` `lifecycle-confirmation` `lifecycle-confirm` `lifecycle-status-check` `lifecycle-leave` `lifecycle-confirm-error` `lifecycle-clear-device`
 
 ## Signed-out deletion status
 
@@ -107,11 +107,12 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Export your data
 
 - Map id: `account.export`
-- How you get there: Settings > Privacy & data > Export your data
-- Reachable: Switch: a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on, and it cannot be on together with account deletion
+- How you get there: Settings > Privacy & data > Export your data; Delete account > Continue > Export your data first; Delete account > Check deletion status > Export your data first (unconfirmed request)
+- Reachable: Switch: a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on
 - Source: [account-lifecycle/AccountExportScreen.tsx](../src/account-lifecycle/AccountExportScreen.tsx), [account-lifecycle/wholeExport.ts](../src/account-lifecycle/wholeExport.ts)
 - States: password; preparing; shared; cancelled; error
 - Test ids: `account-export` `export-password` `export-start` `export-result` `a-row-export`
+- Note: A Community hold keeps deletion unavailable. Export stays available under Privacy & data. From the deletion confirmation screen, export asks you to enter your password again. Return to Delete account to find the same request with both fields cleared. Once deletion is confirmed, only status checks remain.
 
 ## Shared frame of the answer sheets
 

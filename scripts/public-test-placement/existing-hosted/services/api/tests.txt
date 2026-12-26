@@ -1,5 +1,8 @@
 services/api/tests/backend.test.ts
+services/api/tests/coach-local.test.ts
 services/api/tests/cohort-report.test.ts
+services/api/tests/custom-exercises.test.ts
+services/api/tests/first-server-guide.test.ts
 services/api/tests/lifecycle-account-deletion.test.ts
 services/api/tests/lifecycle-completion.test.ts
 services/api/tests/lifecycle-coverage.test.ts
@@ -16,3 +19,4 @@ services/api/tests/lifecycle-wire-v2.test.ts
 services/api/tests/lifecycle.test.ts
 services/api/tests/limits-with-account-deletion.test.ts
 services/api/tests/startup-check.test.ts
+services/api/tests/ui-customization.test.ts

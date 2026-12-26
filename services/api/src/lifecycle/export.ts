@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 import { confirmedCaptureKind, confirmedCaptureOperation, confirmedCaptureReceiptSchema, exportConfirmedCapture } from '../integration/first-plan/confirmed-capture.js';
 import { z } from 'zod';
-import { sourcePrescriptionPlanFields, sourcePrescriptionItem, savedSourcePlan, savedPlanRevision, savedSourceSet, sourcePerformance, resourceId } from '../schemas.js';
+import { planItem, sourcePrescriptionPlanFields, sourcePrescriptionItem, savedSourcePlan, savedPlanRevision, savedSourceSet, sourcePerformance, resourceId } from '../schemas.js';
+import { UI_CUSTOMIZATION_DOCUMENT_KIND, projectUiCustomizationDocument, projectUiCustomizationReceipt } from '../ui-customization/service.js';
+import { CUSTOM_EXERCISE_RECEIPT_FIELDS, CUSTOM_EXERCISE_REF_ID, isCustomDocument, projectCustomExerciseDocument } from '../custom-exercises/schemas.js';
+import { isCustomId, retainedExerciseId } from '../custom-exercises/resolution.js';
+import { coachEditReceipt } from '../coach/contracts.js';
 import { DomainError } from '../errors.js';
 import { firstPlanOperation, firstPlanReceiptSchema } from '../integration/first-plan/contracts.js';
 import type { Sqlite } from '../storage.js';
@@ -15,7 +19,7 @@ type Row = Record<string, unknown>;
 type Category = { category: string; status: SafeExportSection['status']; count: number; omittedCount?: number; reason?: string };
 type Projection = { category: string; from: string; fields: string; json?: string; shape?: readonly string[];
   predicate?: string; optionalTable?: string;
-  /** Grows with every workout, so it can be cut and read on from there. The other sections have to fit whole. */ long?: true };
+  /** Can grow with account history and resume in another part. The other sections have to fit whole. */ long?: true };
 
 const profile = ['name', 'age', 'heightCm', 'weightKg', 'trainingBackground', 'trainingContext', 'injuryHistory', 'goals'];
 const preferences = ['appMode', 'loadUnit', 'heightUnit', 'coachVoice', 'communication', 'trainingDaysPerWeek', 'sessionMinutes', 'equipment', 'remindersEnabled', 'mascot', 'animationStyle'];
@@ -24,7 +28,9 @@ const item = ['id', 'exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg'];
 const plan = ['id', 'name', 'minutes', 'items', 'revision', 'archived', 'createdAt', 'updatedAt'];
 const set = ['id', 'occurrenceId', 'setNumber', 'revision', 'reps', 'weightKg', 'status', 'createdAt', 'updatedAt'];
 // Schedule document (kind `schedule`): weekly template, time-of-day hints and dated changes.
-const schedule = ['zone', 'template', 'changes', 'weekday', 'planId', 'time', 'kind', 'at', 'id', 'fromDate', 'toDate', 'days', 'onConflict', 'createdAt'];
+const schedule = ['zone', 'template', 'changes', 'weekday', 'planId', 'time', 'kind', 'at', 'id', 'fromDate', 'toDate', 'days', 'until', 'onConflict', 'createdAt', 'saves', 'effectiveFrom', 'after', 'changeId', 'sessionId'];
+// Its fixed past days are stored but never part of a receipt.
+const scheduleDocument = [...schedule, 'fixed', 'from', 'through', 'before', 'sessions', 'workoutsFrom', 'skipped', 'movedFrom', 'added', 'workoutId'];
 // Schedule change and every-week exercise move receipts.
 const scheduleReceipt = [...schedule, 'revision', 'change', 'removed', 'moveId', 'undoOf', 'revisions', 'fromRevision', 'toRevision', 'plans'];
 const claims = ['transactionId', 'originalTransactionId', 'bundleId', 'environment', 'productId', 'type', 'appAccountToken', 'inAppOwnershipType', 'purchaseDate', 'signedDate', 'quantity', 'expiresDate', 'revocationDate', 'revocationReason', 'isUpgraded'];
@@ -37,8 +43,8 @@ const receipt = [...startReceipt, ...profile, ...preferences, ...cues, ...plan, 
 
 const projections: readonly Projection[] = [
   { category: 'identity', from: 'form_accounts a JOIN "user" u ON u.id=a.auth_user_id', fields: 'a.id AS accountId,u.name AS name,u.email AS email,u.emailVerified AS emailVerified,u.phoneNumber AS phoneNumber,u.phoneNumberVerified AS phoneNumberVerified,a.created_at AS createdAt' },
-  { category: 'documents', from: 'documents', fields: 'kind,revision,data', json: 'data' },
-  { category: 'documentRevisions', from: 'document_revisions', fields: 'kind,revision,data,created_at AS createdAt', json: 'data' },
+  { category: 'documents', from: 'documents', fields: 'kind,revision,data', json: 'data', long: true },
+  { category: 'documentRevisions', from: 'document_revisions', fields: 'kind,revision,data,created_at AS createdAt', json: 'data', long: true },
   { category: 'plans', from: 'plans', fields: 'id,revision,archived,data,created_at AS createdAt,updated_at AS updatedAt', json: 'data', shape: plan },
   { category: 'planRevisions', from: 'plan_revisions', fields: 'plan_id AS planId,revision,data,created_at AS createdAt', json: 'data', shape: plan },
   { category: 'planItemIdentities', from: 'plan_item_ids', fields: 'plan_id AS planId,id,exercise_id AS exerciseId' },
@@ -199,6 +205,11 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           if (total++ < start || output.bytes >= partBytes!) continue;
         }
         delete row.oversized;
+        if (source.category === 'planItemIdentities' && row.exerciseId === CUSTOM_EXERCISE_REF_ID) {
+          const id = retainedExerciseId(db, context.accountId, row.planId as string, row.id as string);
+          if (!id || !isCustomId(id)) throw new DomainError(503, 'account_export_invalid_data');
+          row.exerciseId = id;
+        }
         if (performanceColumn) {
           const performance = row.performance; delete row.performance;
           if (performance !== null) {
@@ -219,12 +230,15 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           if (typeof serialized !== 'string') throw new DomainError(503, 'account_export_invalid_data');
           if (Buffer.byteLength(serialized, 'utf8') > maxBytes - output.bytes) packagingRequired();
           let shape = source.shape;
+          let projectDocument: ((raw: unknown) => unknown) | undefined;
           if (source.category === 'documents' || source.category === 'documentRevisions') {
             const kind = row.kind;
             shape = kind === 'profile' ? profile : kind === 'preferences' ? preferences : kind === 'onboarding'
-              ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? schedule
+              ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? scheduleDocument
               : typeof kind === 'string' && kind.startsWith('cues:') ? cues : undefined;
-            if (!shape && kind !== confirmedCaptureKind) {
+            if (kind === UI_CUSTOMIZATION_DOCUMENT_KIND) projectDocument = projectUiCustomizationDocument;
+            else if (typeof kind === 'string' && isCustomDocument(kind)) projectDocument = raw => projectCustomExerciseDocument(kind, raw);
+            if (!shape && !projectDocument && kind !== confirmedCaptureKind) {
               entry.status = 'pending'; entry.reason = 'document_kind_requires_safe_projection';
               entry.omittedCount = (entry.omittedCount ?? 0) + 1; continue;
             }
@@ -232,6 +246,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           let parsed: unknown;
           try { parsed = JSON.parse(serialized) as unknown; }
           catch { throw new DomainError(503, 'account_export_invalid_data'); }
+          if (projectDocument) parsed = projectDocument(parsed);
           if ((source.category === 'documents' || source.category === 'documentRevisions') && row.kind === confirmedCaptureKind) {
             try {
               const capture = exportConfirmedCapture(parsed);
@@ -250,14 +265,31 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
             parsed = receipt.data; shape = undefined;
             captureBindingPath = ['capture', 'contentBinding', 'bindingDigest'];
           }
-          if (source.category === 'sessionOccurrences' && parsed && typeof parsed === 'object' && 'registeredDomain' in parsed) {
+          if (source.category === 'sessionOccurrences' && row.exerciseId === CUSTOM_EXERCISE_REF_ID) {
+            const target = planItem.safeParse(parsed);
+            if (!target.success || target.data.id !== row.itemId || !isCustomId(target.data.exerciseId))
+              throw new DomainError(503, 'account_export_invalid_data');
+            row.exerciseId = target.data.exerciseId;
+            parsed = target.data;
+          } else if (source.category === 'sessionOccurrences' && parsed && typeof parsed === 'object' && 'registeredDomain' in parsed) {
             const target = sourcePrescriptionItem.safeParse(parsed);
             if (!target.success) throw new DomainError(503, 'account_export_invalid_data');
             parsed = target.data; shape = undefined;
           }
-          const refused = source.category === 'operationHistory' && (row.status as number) >= 400;
-          if (refused) shape = ['error', 'code', 'message', 'final', 'details', 'status', 'gapCodes', 'revision'];
-          else if (source.category === 'operationHistory' && row.operation === firstPlanOperation) {
+          const operation = source.category === 'operationHistory' ? row.operation : undefined;
+          if (source.category === 'operationHistory' && (row.status as number) >= 400) shape = ['error', 'code', 'message', 'final', 'details', 'status', 'gapCodes', 'revision'];
+          else if (operation === 'ui-customization.put' || operation === 'ui-customization.patch' || operation === 'ui-customization.reset') {
+            parsed = projectUiCustomizationReceipt(parsed);
+            shape = undefined;
+          } else if (operation === 'custom-exercise.create' || (typeof operation === 'string' &&
+            (operation.startsWith('custom-exercise.patch:') || operation.startsWith('custom-exercise.retire:')))) {
+            shape = CUSTOM_EXERCISE_RECEIPT_FIELDS;
+          } else if (operation === 'plan.coach_edit' || operation === 'plan.coach_undo') {
+            const receipt = coachEditReceipt.safeParse(parsed);
+            if (!receipt.success) throw new DomainError(503, 'account_export_invalid_data');
+            parsed = receipt.data;
+            shape = undefined;
+          } else if (operation === firstPlanOperation) {
             const receipt = firstPlanReceiptSchema.safeParse(parsed);
             if (!receipt.success) throw new DomainError(503, 'account_export_invalid_data');
             parsed = receipt.data;
@@ -274,10 +306,12 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           captureBindingPath && source.json ? [source.json, ...captureBindingPath] : undefined);
       }
       if (!seen) continue;
-      const version = seen.digest('hex'), exported = entry.count, after = start + exported, remaining = total - after;
+      // The cursor counts source rows, including document kinds omitted from the safe projection.
+      const version = seen.digest('hex'), exported = entry.count, unqualified = entry.omittedCount ?? 0;
+      const after = start + exported + unqualified, remaining = total - after;
       if (next && (next.version !== version || start >= total)) throw new DomainError(409, 'account_export_changed');
       if (!next && !remaining) continue;
-      append(source.category, { kind: 'manifest', exported, unqualified: 0,
+      append(source.category, { kind: 'manifest', exported, unqualified,
         ...(remaining ? { remaining, next: { category: source.category, after, version } } : {}) });
       if (remaining) { entry.status = 'pending'; entry.reason = 'continues_in_a_later_part'; }
     }

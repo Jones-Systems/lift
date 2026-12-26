@@ -9,7 +9,7 @@ import { currentReservation, expireReservation, reservationFor, type Reservation
 import { readSettlement, type SettlementSource } from './settlement.js';
 import { connectStripe, signingSecrets, type StripeClient, type StripeTransport } from './transport.js';
 import { verifyStripeSignature } from './signature.js';
-import { StripeRejection, canonical, chargeFacts, disputeFacts, expiredSession, invalid, invoiceFacts, object, ref, reject, seconds, sessionFacts,
+import { StripeRejection, canonical, chargeFacts, disputeFacts, expiredSession, invalid, invoiceFacts, object, ref, reject, seconds, sessionFacts, subscriptionState,
   type ChargeFacts, type DisputeFacts, type Json, type SessionFacts, type SubscriptionState } from './evidence.js';
 
 export type StripeOutcome = Readonly<{ status: 'processed' | 'pending' | 'rejected' | 'unknown' | 'unavailable'; code: string }>;
@@ -33,6 +33,7 @@ export type StripeHeldConflict = Readonly<{ kind: StripeConflictKind; subscripti
 type Row = { namespace: string; subscription_id: string; account_id: string; customer_id: string; price_id: string; product_id: string | null;
   status: string; cancel_at_period_end: number; period_start: number; period_end: number; created_at: number; event_high_water: number | null;
   revision: number; revoked: number; suspended: number; suppressed: number };
+type Cancellation = Row & { reason: 'revoked' | 'suppressed'; request: string; auth_user_id: string };
 type Receipt = Readonly<{ eventId: string; type: string; created: number; digest: string }>;
 type Facts = {
   subscriptionId: string; customerId: string; expectedRevision: number | null; linkageMismatch: boolean;
@@ -43,12 +44,14 @@ const types = new Set(['checkout.session.completed', 'checkout.session.expired',
 const outcome = (status: StripeOutcome['status'], code: string): StripeOutcome => Object.freeze({ status, code });
 const order = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const failClosedKinds = "kind<>'dual_channel_conflict'";
+const cancellationPasses = new WeakSet<Sqlite>();
 
 export class StripeWebPurchases {
   readonly #config: StripeConfiguration;
   readonly #ns: string;
   readonly #ports: StripePorts;
   readonly #clock: () => number;
+  #cancellationCursor = '';
   constructor(private readonly db: Sqlite, config: StripeConfiguration, ports: StripePorts) {
     this.#config = stripeConfiguration(config)!;
     this.#ns = stripeNamespace(this.#config);
@@ -265,6 +268,78 @@ export class StripeWebPurchases {
     this.db.prepare("UPDATE stripe_web_cancellations SET state='canceled' WHERE namespace=? AND subscription_id=? AND state<>'canceled'")
       .run(this.#ns, subscriptionId);
   }
+
+  // The runtime owner holds the exclusive database lock. Also serialize passes across
+  // service instances on that connection, including retries of already-unknown rows.
+  async sendCancellations(stop?: AbortSignal): Promise<void> {
+    if (this.db.inTransaction || cancellationPasses.has(this.db)) return;
+    cancellationPasses.add(this.db);
+    try {
+      // Advance past unresolved rows so one outage or conflict cannot starve later accounts.
+      const limit = 25;
+      const ids = this.db.prepare(`SELECT subscription_id FROM stripe_web_cancellations
+        WHERE namespace=? AND state<>'canceled' AND subscription_id>? ORDER BY subscription_id LIMIT ?`)
+        .pluck().all(this.#ns, this.#cancellationCursor, limit) as string[];
+      for (const id of ids) {
+        if (stop?.aborted || !this.db.open || this.db.inTransaction) return;
+        this.#cancellationCursor = id;
+        await this.#sendCancellation(id, stop);
+      }
+      if (ids.length < limit) this.#cancellationCursor = '';
+    } finally { cancellationPasses.delete(this.db); }
+  }
+
+  #cancellation(id: string): Cancellation | undefined {
+    return this.db.prepare(`SELECT s.*,c.reason,c.request,f.auth_user_id FROM stripe_web_cancellations c
+      JOIN stripe_web_subscriptions s USING(namespace,subscription_id,account_id,customer_id)
+      JOIN form_accounts f ON f.id=c.account_id
+      WHERE c.namespace=? AND c.subscription_id=? AND c.state<>'canceled'`).get(this.#ns, id) as Cancellation | undefined;
+  }
+
+  #canCancel(row: Cancellation): boolean {
+    // Suppression is an independent reason even when a later dispute put revocation on hold.
+    if (row.suppressed) {
+      const record = suppressionAuthority(this.db).lookup(row.account_id);
+      return record?.accountId === row.account_id && record.authUserId === row.auth_user_id;
+    }
+    return row.reason === 'revoked' && !!row.revoked && !this.db.prepare(`SELECT 1 FROM stripe_web_conflicts
+      WHERE namespace=? AND account_id=? AND ${failClosedKinds} AND (subscription_id=? OR subscription_id IS NULL)`)
+      .get(this.#ns, row.account_id, row.subscription_id);
+  }
+
+  async #sendCancellation(id: string, stop?: AbortSignal): Promise<void> {
+    const row = this.#cancellation(id);
+    if (!row) return;
+    // Commit uncertainty before any network I/O. A crash, timeout or invalid reply
+    // must leave the next pass with a read to perform, never a blind DELETE.
+    this.db.prepare(`UPDATE stripe_web_cancellations SET state='unknown'
+      WHERE namespace=? AND subscription_id=? AND state='pending_external'`).run(this.#ns, id);
+    try {
+      const request = object(JSON.parse(row.request));
+      if (request.environment !== 'test' || request.subscription !== ref(id, 'sub')) return;
+      const client = await connectStripe(this.#config, this.#ports, stop);
+      const remote = subscriptionState(await client.get('subscriptions', id), this.#config);
+      if (remote.customerId !== row.customer_id || remote.created !== row.created_at) return;
+      if (remote.status !== 'canceled') {
+        if (remote.status === 'incomplete_expired' || ['canceled', 'incomplete_expired'].includes(row.status)
+          || !remote.productId || remote.priceId !== row.price_id) return;
+        // Webhooks and suppression may have committed while the provider read was in flight.
+        const current = this.#cancellation(id);
+        if (this.db.inTransaction || current?.revision !== row.revision || !this.#canCancel(current)) return;
+        const reply = await client.cancelSubscription(id);
+        if (reply.object !== 'subscription' || reply.livemode !== false || reply.id !== id
+          || reply.customer !== row.customer_id || reply.created !== row.created_at || reply.status !== 'canceled') return;
+      }
+      if (stop?.aborted || this.db.inTransaction) return;
+      this.db.transaction(() => {
+        if (this.#cancellation(id)?.revision !== row.revision) return;
+        this.db.prepare(`UPDATE stripe_web_subscriptions SET status='canceled',cancel_at_period_end=0,revision=revision+1
+          WHERE namespace=? AND subscription_id=?`).run(this.#ns, id);
+        this.#markCancellationConfirmed(id);
+      }).immediate();
+    } catch { /* Leave unknown for authenticated readback on the next pass. */ }
+  }
+
   /** Must run inside a write transaction. Conflicts are checked before any state write so a hold commits alone.
    * Authenticated recovery has no event receipt and must never advance the webhook high-water mark. */
   #apply(facts: Facts, receipt?: Receipt): StripeOutcome {

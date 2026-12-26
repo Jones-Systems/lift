@@ -27,7 +27,8 @@ export function createActivityCommunityReader(input: Readonly<{
           const db = input.service.deps.db;
           const calendar = db.prepare('SELECT 1 FROM activity_calendar WHERE account_id=?').get(trusted.subjectAccountId);
           if (!calendar) return { status: 'unavailable' } as const;
-          const value = input.service.projection(trusted.subjectAccountId, request.from, request.to);
+          const { streakSince } = trusted;
+          const value = input.service.projection(trusted.subjectAccountId, request.from, request.to, streakSince);
           projectionTimeZone = value.calendar.timeZone;
           projectionThroughDate = value.replay.throughDate;
           const days: ActivityCommunityDay[] = value.days.map(day => {
@@ -48,8 +49,10 @@ export function createActivityCommunityReader(input: Readonly<{
             const completeElapsed = workout.every(x => x.items.length === 1 && x.items[0]!.snapshot.kind === 'run' && x.items[0]!.durationSeconds !== undefined);
             if (request.fields.includes('workoutMinutes') && eligibleDate && !day.legacyRecorded && day.legacyAvailable && completeElapsed)
               result.workoutMinutes = workout.reduce((n, x) => n + x.items[0]!.durationSeconds!, 0) / 60;
-            if (request.fields.includes('streakDays') && day.localDate === value.replay.throughDate && day.legacyAvailable && value.replay.coverageStart !== null)
+            if (request.fields.includes('streakDays') && day.localDate === value.replay.throughDate && day.legacyAvailable && value.replay.coverageStart !== null) {
               result.streakDays = value.replay.currentPlanDays;
+              if (streakSince) result.streakSince = streakSince;
+            }
             return result;
           });
           trusted.assertSubjectActive(); trusted.assertAuthorized(request);

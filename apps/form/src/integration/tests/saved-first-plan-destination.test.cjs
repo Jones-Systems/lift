@@ -219,7 +219,7 @@ function shellHarness() {
     '../../api/client': { ApiError, commandKey: () => 'synthetic-shell' },
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return { dispose: async () => {} }; } },
-    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names, '../onboarding/OnboardingFlow': names,
+    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names, '../baseline/BaselineFlow': names, '../onboarding/OnboardingFlow': names,
     '../plans/PlansScreens': names, '../shared/commands': {}, '../shared/copy': { COPY: {}, errorCopy: error => error.message },
     '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names };
   const { FormAccountApp } = loader(mocks)('features/shell/FormAccountApp.tsx');
@@ -387,4 +387,56 @@ test('source destinations latch account generation resource replacement and host
   const f = await fixture(true), refused = createSavedFirstPlanDestination({ ...f.options, adoptSourceAndOpen: () => false });
   assert.deepEqual(await refused.openSavedPlan(), { status: 'stale' });
   assert.equal(f.legacyAdoptions, 0); assert.equal(creates(f).length, 1);
+});
+
+test('a legacy saved plan opens alongside a newer plan only after checking identity and shape', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const plan = receipt().plan;
+  const future = { ...sourceReceipt().plan, schema: 'form.source-prescription-plan/v2', id: 'future' };
+  const f = await fixture();
+  f.read = () => ({ items: [future, plan] });
+  assert.deepEqual(await f.destination.openSavedPlan(), { status: 'opened' });
+  assert.deepEqual(f.cache, [plan]);
+  for (const items of [[{ ...future, id: plan.id }], [plan, { ...future, id: plan.id }], [plan, future, future],
+    [plan, { ...future, accountId: 'other' }], [plan, { ...future, revision: -1 }]]) {
+    f.read = () => ({ items });
+    assert.deepEqual(await f.destination.openSavedPlan(), { status: 'unavailable', reason: 'invalid_readback' });
+  }
+  assert.deepEqual(f.opened, [plan.id]);
+});
+
+test('a partial exercise on an unrelated v2 plan does not block reopening the verified legacy plan', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const plan = receipt().plan;
+  const future = { id: 'future', schema: 'form.source-prescription-plan/v2', items: [{ id: 'i', exerciseId: 'squat' }] };
+  const f = await fixture();
+  f.read = () => ({ items: [future, plan] });
+  assert.deepEqual(await f.destination.openSavedPlan(), { status: 'opened' });
+  assert.deepEqual(f.cache, [plan]);
+  assert.deepEqual(f.opened, [plan.id]);
+  for (const fields of [{ exerciseId: '' }, { setTarget: 21 }, { targetKg: -1 }, { repMin: 10, repMax: 5 }]) {
+    future.items = [{ id: 'i', exerciseId: 'squat', ...fields }];
+    assert.deepEqual(await f.destination.openSavedPlan(), { status: 'unavailable', reason: 'invalid_readback' });
+  }
+});
+
+test('legacy readback refuses an unrelated newer plan naming another account in nested metadata', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const f = await fixture();
+  const future = { id: 'future', schema: 'form.source-prescription-plan/v2', origin: { kind: 'coach', details: [{ accountId: 'other' }] } };
+  f.read = () => ({ items: [receipt().plan, future] });
+  assert.deepEqual(await f.destination.openSavedPlan(), { status: 'unavailable', reason: 'invalid_readback' });
+  assert.deepEqual(f.opened, []);
+  future.origin.details[0].accountId = 'original';
+  assert.deepEqual(await f.destination.openSavedPlan(), { status: 'opened' });
+});
+
+test('another plan newer than the app does not stop the saved plan from opening, and a saved plan that is itself newer is never opened', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const newer = id => ({ ...sourceReceipt().plan, id, schema: 'form.source-prescription-plan/v2' });
+  const other = await fixture(true); other.read = () => ({ items: [newer('other_plan'), sourceReceipt().plan] });
+  assert.deepEqual(await other.destination.openSavedPlan(), { status: 'opened' });
+  const own = await fixture(true); own.read = () => ({ items: [newer(sourceReceipt().plan.id)] });
+  assert.deepEqual(await own.destination.openSavedPlan(), { status: 'unavailable', reason: 'invalid_readback' });
+  assert.deepEqual(own.opened, []);
 });

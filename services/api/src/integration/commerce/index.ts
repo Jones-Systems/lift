@@ -38,6 +38,7 @@ export type CommerceHost = Readonly<{
   catalog(actor: AccountContext): Promise<WebCatalog>;
   checkout(actor: AccountContext, input: unknown, idempotencyKey: string | undefined, verifyOffer?: () => void): Promise<{ url: string }>;
   stripeWebhook(raw: Uint8Array, signature: string | undefined): Promise<200 | 400 | 503>;
+  sendStripeCancellations(stop: AbortSignal): Promise<void>;
   appleNotification: AppleSandboxLifecycle['notification'];
   appleReconcile: AppleSandboxLifecycle['reconcile'];
   appleRestore: AppleSandboxLifecycle['reconcileKnown'];
@@ -259,6 +260,10 @@ export function createCommerceHost(db: Sqlite, configuration?: CommerceConfigura
         serving();
         return result.status === 'processed' ? 200 : result.status === 'rejected' ? 400 : 503;
       } catch { return 503; }
+    },
+    async sendStripeCancellations(stop) {
+      serving();
+      await web.sendCancellations(stop);
     },
     async appleNotification(body): ReturnType<AppleSandboxLifecycle['notification']> {
       try {

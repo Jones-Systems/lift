@@ -19,7 +19,7 @@ import { createBodyScans } from '../src/body/scans.js';
 import { createMovementAssessments } from '../src/movement-assessments/assessments.js';
 import { tombstoneEmail } from '../src/lifecycle/account-deletion.js';
 import { lifecyclePolicy } from '../src/lifecycle/service.js';
-import { buildAccountExport } from '../src/lifecycle/export.js';
+import { ACCOUNT_EXPORT_PART_BYTES, buildAccountExport } from '../src/lifecycle/export.js';
 import type { LifecycleBindings } from '../src/lifecycle/types.js';
 import { createWearableLifecycleAdapter } from '../src/wearables/persistence/index.js';
 import { backupAndVerify, type Sqlite } from '../src/storage.js';
@@ -152,6 +152,13 @@ test('with the setting on, an account deletes itself completely and leaves every
   const f = await fixture(t);
   const one = await f.join(first), two = await f.join(second);
   await f.fill(one, first.email); await f.fill(two, second.email);
+  for (const { token } of [one, two]) {
+    const { items: [plan] } = await f.ok(f.request('/v1/plans', token));
+    const { proposal } = await f.ok(f.request('/v1/coach/turn', token, 'POST', { planId: plan.id, message: 'Shorten today to 20 minutes' }));
+    await f.ok(f.request(`/v1/plans/${plan.id}/edits`, token, 'POST', {
+      expectedRevision: proposal.expectedPlanRevision, proposalId: proposal.proposalId, operations: proposal.operations,
+    }, 'coach-edit'));
+  }
   const settings = await f.ok(f.request('/v1/me/settings', one.token));
   assert.equal(settings.capabilities.accountDeletion.supported, true);
   assert.equal(settings.policies.privacy.accountDataDeletion, 'available');
@@ -163,7 +170,7 @@ test('with the setting on, an account deletes itself completely and leaves every
   assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_export', password })).status, 501);
   assert.equal((await f.request('/v1/me/account-export', one.token, 'POST', { grant: 'g'.repeat(43) })).status, 501);
   assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_delete', password: 'wrong-password-1' })).status, 403);
-  for (const table of ['plans', 'workout_sessions', 'performed_sets', 'body_scan_results', 'movement_assessments', 'transcription_attempts', 'session', 'user'])
+  for (const table of ['plans', 'workout_sessions', 'performed_sets', 'coach_turns', 'coach_plan_edits', 'body_scan_results', 'movement_assessments', 'transcription_attempts', 'session', 'user'])
     assert.ok(mentions(f.db, one.accountId, one.authUserId)[table], `seeded ${table}`);
 
   const others = () => mentions(f.db, two.accountId, two.authUserId, second.email);
@@ -175,7 +182,7 @@ test('with the setting on, an account deletes itself completely and leaves every
   assert.deepEqual(others(), before);
   assertErased(f, one);
   assert.deepEqual(Object.fromEntries(confirmed.value.steps.map((step: { category: string; status: string }) => [step.category, step.status])), {
-    activity: 'complete', auth_identity: 'complete', backups: 'retained', bodyScans: 'complete', bugIntake: 'complete', community: 'not_applicable',
+    activity: 'complete', auth_identity: 'complete', backups: 'retained', bodyScans: 'complete', bugIntake: 'complete', coach: 'complete', community: 'not_applicable',
     form_training_history: 'complete', movementAssessments: 'complete', phone_challenges: 'complete', providers: 'not_applicable', purchase_proofs: 'not_applicable', usage_limits: 'complete' });
   assert.deepEqual(await status(), confirmed.value);
   assert.deepEqual(f.events, []);
@@ -256,6 +263,88 @@ function seedCommunity(db: Sqlite, owner: Person, member: Person) {
   }
 }
 const community = (db: Sqlite) => Object.fromEntries(tables(db).filter(name => name.startsWith('community_')).map(name => [name, db.prepare(`SELECT * FROM ${name} ORDER BY rowid`).all()]));
+
+test('a Community hold prevents deletion but still allows a fresh password export', async t => {
+  const f = await fixture(t, { server: { publicStagedLifecycleEnabled: true } });
+  const one = await f.join(first), two = await f.join(second);
+  seedCommunity(f.db, one, two);
+  const shared = community(f.db);
+  const settings = await f.ok(f.request('/v1/me/settings', one.token));
+  assert.equal(settings.capabilities.accountDeletion.reason, 'communityHeld');
+  assert.equal(settings.stagedAccountLifecycle.export, true);
+  const grants = '/v1/me/account-action-grants';
+  assert.equal((await f.request(grants, one.token, 'POST', { purpose: 'account_delete', password })).status, 501);
+  assert.equal((await f.request(grants, one.token, 'POST', { purpose: 'account_export', password: 'wrong' })).status, 403);
+  const { grant } = await f.ok(f.request(grants, one.token, 'POST', { purpose: 'account_export', password }));
+  const file = await f.ok(f.request('/v1/me/account-export', one.token, 'POST', { grant }));
+  assert.equal(file.manifest.scope.accountId, one.accountId);
+  assert.ok(file.manifest.omissions.some((entry: { category: string }) => entry.category === 'community'));
+  assert.doesNotMatch(JSON.stringify(file), /Words by the|Shared group|bystander@/);
+  assert.deepEqual(community(f.db), shared);
+});
+
+test('export and deletion run together until confirmation closes access between parts one and two', async t => {
+  const f = await fixture(t, { server: { publicStagedLifecycleEnabled: true } });
+  const { accountId, token } = await f.join(first);
+  const settings = await f.ok(f.request('/v1/me/settings', token));
+  assert.equal(settings.capabilities.accountDeletion.supported, true);
+  assert.equal(settings.stagedAccountLifecycle.export, true);
+  const requestId = randomUUID(), statusSecret = randomBytes(32).toString('base64url');
+  const intent = { policyVersion: lifecyclePolicy, confirmation: 'delete_whole_account' };
+  const started = await f.ok(f.request('/v1/me/deletion-requests', token, 'POST', { ...intent, requestId, statusSecret }, 'delete'));
+  assert.equal(started.phase, 'awaiting_reauthentication');
+  const grantFor = (purpose: string) => f.request('/v1/me/account-action-grants', token, 'POST', { purpose, password });
+  const download = (body: object) => f.request('/v1/me/account-export', token, 'POST', body);
+  const status = () => f.ok(f.request('/v1/account-deletion/status', undefined, 'POST', { requestId }, undefined, `DeletionReceipt ${statusSecret}`));
+  const { grant } = await f.ok(grantFor('account_export'));
+  const unused = await f.ok(grantFor('account_export'));
+  const insert = f.db.prepare("INSERT INTO command_receipts VALUES(?,'set.create',?,'hash',201,?,?)");
+  const text = 'x'.repeat(ACCOUNT_EXPORT_PART_BYTES / 64);
+  f.db.transaction(() => {
+    for (let i = 0; i < 65; i++) insert.run(accountId, `key-${i}`, JSON.stringify({ id: i, text }), started.requestedAt);
+  })();
+  const part = await f.ok(download({ grant }));
+  const { next } = part.records.find((r: { category: string; value: { next?: unknown } }) =>
+    r.category === 'operationHistory' && r.value.next).value;
+  assert.ok(next.after > 0);
+  assert.equal((await status()).phase, 'awaiting_reauthentication');
+
+  // Keep the records in place so the next part must fail even before a single row is purged.
+  f.db.exec("CREATE TRIGGER pause_purge BEFORE DELETE ON command_receipts BEGIN SELECT RAISE(ABORT,'pause'); END");
+  const deletion = await f.ok(grantFor('account_delete'));
+  // The server has authenticated part two when it asks for the body. Confirm before supplying the cursor.
+  const bytes = new TextEncoder().encode(JSON.stringify({ grant, next }));
+  const body = new ReadableStream<Uint8Array>({ async pull(controller) {
+    await f.ok(f.request(`/v1/me/deletion-requests/${requestId}/confirm`, token, 'POST', { ...intent, grant: deletion.grant }));
+    controller.enqueue(bytes); controller.close();
+  } }, { highWaterMark: 0 });
+  const continuation = await f.send('/v1/me/account-export', { method: 'POST', body, duplex: 'half',
+    headers: { origin: base, authorization: `Bearer ${token}`, 'content-type': 'application/json', 'content-length': String(bytes.length) } } as RequestInit);
+  assert.equal(continuation.status, 401);
+  assert.equal((await continuation.json() as { error: { code: string } }).error.code, 'account_session_invalid');
+  assert.equal(continuation.headers.has('content-disposition'), false);
+  const statusOnly = async (phase: string) => {
+    assert.equal((await status()).phase, phase);
+    assert.equal((await download({ grant, next })).status, 401);
+    assert.equal((await download({ grant: unused.grant })).status, 401);
+    assert.equal((await grantFor('account_export')).status, 401);
+    assert.equal((await f.request('/v1/me', token)).status, 401);
+  };
+  await statusOnly('disabled_pending_purge');
+  // The synchronous executor skips this intermediate wire state. Model it on the already closed account.
+  const phase = f.db.prepare('UPDATE account_deletion_requests SET phase=? WHERE id=?');
+  phase.run('purging', requestId);
+  await statusOnly('purging');
+  phase.run('disabled_pending_purge', requestId);
+  f.db.exec(`DROP TRIGGER pause_purge;
+    CREATE TRIGGER pause_completion BEFORE UPDATE OF phase ON account_deletion_requests
+    WHEN NEW.phase='complete' BEGIN SELECT RAISE(ABORT,'pause'); END`);
+  f.server.accountDeletion!.finish(requestId);
+  await statusOnly('pending_external');
+  f.db.exec('DROP TRIGGER pause_completion');
+  f.server.accountDeletion!.finish(requestId);
+  await statusOnly('complete');
+});
 
 test('an account with Community data is held before anything closes, so nobody else loses a post or a group', async t => {
   const f = await fixture(t);

@@ -8,6 +8,8 @@ import { FormTransport } from '../../src/api/transport';
 import type { SpeechPort } from '../../src/features/contract';
 import { OnboardingFlow } from '../../src/features/onboarding/OnboardingFlow';
 
+jest.mock('../../src/features/baseline/store', () => ({ createBaselineStore: () => ({ load: async () => null }) }));
+
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
   randomUUID: () => require('node:crypto').randomUUID(),

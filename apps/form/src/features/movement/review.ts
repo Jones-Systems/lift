@@ -94,6 +94,7 @@ export type MovementReview = {
   saveInput: MovementAssessmentInput | null;
   saveBlocked: string | null;
   savedId: string | null;
+  savedRecord?: MovementAssessmentRecord;
   createdAt: string | null;
 };
 
@@ -344,7 +345,7 @@ export function reviewFromRecord(record: MovementAssessmentRecord): MovementRevi
     scores: { overall: record.capability.overallScore, depth: record.capability.depthConsistency, tempo: record.capability.tempoControl,
       barPath: record.capability.barPathEfficiency, rom: record.capability.romScore },
     replay: paths.length ? { aspectRatio: record.captureProtocol.aspectRatio ?? 9 / 16, family, side: 'left', paths, frames: [], reps: [] } : null,
-    saveInput: null, saveBlocked: null, savedId: record.id, createdAt: record.createdAt,
+    saveInput: null, saveBlocked: null, savedId: record.id, savedRecord: record, createdAt: record.createdAt,
   };
 }
 

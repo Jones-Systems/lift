@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -16,9 +16,9 @@ import { AccountLifecycle } from '../../src/lifecycle/service.js';
 import { admissionSchema, prepareRelocatedAdmission, RuntimeOwner } from '../../src/runtime-modules/admission.js';
 import { fileDigest } from '../../src/runtime-modules/files.js';
 import { migrationDigests, runtimeMigrations } from '../../src/runtime-modules/migrations.js';
-import { createSubjectEligibilityProvider } from '../../src/server.js';
+import { createServer, createSubjectEligibilityProvider } from '../../src/server.js';
 import { backupAndVerify, openStorage, type Sqlite } from '../../src/storage.js';
-import { deployment, origin, provision, readAdmission, start, type Deployment } from '../runtime-modules/fixture.js';
+import { deployment, origin, provision, readAdmission, secret, start, type Deployment } from '../runtime-modules/fixture.js';
 
 const selection: TestCommerceConfiguration = {
   mode: 'disposable-test',
@@ -160,6 +160,49 @@ test('restore replays independent suppression before service, clean restart pres
     assert.deepEqual(next.db.prepare('SELECT id FROM session').all(), []);
     next.owner.close(true);
   }
+});
+
+test('server startup recovers a committed closure and a lost Stripe reply across clean restarts', async t => {
+  const d = await deployment(t);
+  await provision(d);
+  const first = await opening(t, d);
+  const lifecycle = first.admit((await first.prepare())!);
+  const identity = seedSubscription(first.db);
+  first.owner.ledger.recordDisable({ ...identity, epoch: 1, requestId: randomUUID(), disabledAtMs: Date.now() });
+  lifecycle.reconcileRestore();
+  first.owner.close(true);
+
+  const calls: string[] = [];
+  const price = { object: 'price', id: 'price_month', livemode: false, currency: 'usd', unit_amount: 2000,
+    recurring: { interval: 'month', interval_count: 1 } };
+  const subscription = { object: 'subscription', id: 'sub_example', customer: 'cus_example', livemode: false, created: 1,
+    status: 'active', cancel_at_period_end: false, current_period_start: 1, current_period_end: 2000000000,
+    items: { has_more: false, data: [{ quantity: 1, price }] } };
+  const key = 'sk_test_' + randomBytes(24).toString('hex');
+  const stripe: CommerceBindings['stripe'] = {
+    secret: () => key,
+    async fetch(url, init) {
+      const path = new URL(url).pathname;
+      calls.push(init.method + ' ' + path);
+      if (path === '/v1/account') return Response.json({ object: 'account', id: selection.configuration.stripe.stripeAccount });
+      if (init.method === 'DELETE') {
+        subscription.status = 'canceled';
+        throw new Error('synthetic lost reply');
+      }
+      return Response.json(subscription);
+    },
+  };
+  for (const expected of ['unknown', 'canceled', 'canceled']) {
+    const server = await createServer({ dbPath: d.path, baseURL: origin, secret, runtimeOwner: new RuntimeOwner(d.configuration, d.path),
+      testCommerce: { ...selection, stripe } });
+    try {
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(server.db.prepare('SELECT state FROM stripe_web_cancellations').pluck().get(), expected);
+      assert.equal(server.db.prepare('SELECT status FROM stripe_web_subscriptions').pluck().get(), expected === 'unknown' ? 'active' : 'canceled');
+    } finally { await server.stop(0); }
+  }
+  const read = ['GET /v1/account', 'GET /v1/subscriptions/sub_example'];
+  assert.deepEqual(calls, [...read, 'DELETE /v1/subscriptions/sub_example', ...read]);
 });
 
 test('preparation checks ledger, backup custody, empty adoption and migration history before adding tables', async t => {

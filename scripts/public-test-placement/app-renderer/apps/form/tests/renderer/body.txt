@@ -1,3 +1,5 @@
+apps/form/tests/renderer/body/guided-photo-front-only.test.tsx
 apps/form/tests/renderer/body/guided-photo-spoken.test.tsx
 apps/form/tests/renderer/body/saved-scan-delete.test.tsx
+apps/form/tests/renderer/body/saved-scan-height.test.tsx
 apps/form/tests/renderer/body/scan-lengths.test.tsx

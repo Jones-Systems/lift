@@ -43,7 +43,7 @@ const logTwo = async () => { await press(TC.confirm); await press(TC.confirm); }
 /** One rep fewer for set 1. */
 const editFirst = async () => { await tap('a-setlog-1'); await act(async () => { fireEvent.press(screen.getAllByRole('button', { name: 'Decrease Reps' })[1]!); }); await tap('a-set-save'); };
 /** Without signal this phone does something, and another phone finishes the workout. Then the app is opened again. */
-async function leftover(backend: Backend, offline: () => Promise<void>, reopen: () => Promise<void> = () => openApp(backend)) {
+async function leftover(backend: Backend, offline: () => Promise<void>, reopen: () => Promise<unknown> = () => openApp(backend)) {
   await openApp(backend); await press('Resume workout');
   backend.failing = () => true; await offline(); backend.failing = () => false;
   backend.other(finished); await reopen();
@@ -74,7 +74,8 @@ test('they are shown after leaving the workout too, and not over a workout that 
   const backend = server(); await leftover(backend, logTwo, () => press('Check what saved'));
   expect(screen.getByText(/already finished.*kept on this phone: movement 1, set 2; movement 1, set 3\.$/)).toBeTruthy(); expect(screen.queryByTestId('a-kept-open')).toBeNull();
   expect(backend.writes).toBe(2); // each asked about once, by the workout's own screen
-  await press('Back to Workout'); expect(screen.getByText(KEPT('2 sets'))).toBeTruthy();
+  await press('Back to Workout'); expect(screen.queryByText(KEPT('2 sets'))).toBeNull(); // Back asks first
+  await press('Leave anyway'); expect(screen.getByText(KEPT('2 sets'))).toBeTruthy(); expect(stored()[0]!.commands).toHaveLength(2);
 });
 
 test('the other tabs say so when a set is refused after the person left the workout by tab', async () => {
@@ -162,7 +163,7 @@ test('a removal kept from a finished workout is called a removal while it waits 
   const backend = server(); backend.other({ sets: [savedSet(1), savedSet(2)] });
   await leftover(backend, async () => { await editFirst(); await tap('a-setlog-2'); await tap('a-set-remove'); await tap('a-set-remove-confirm'); }, async () => {});
   backend.failing = route => route.startsWith('PATCH'); await openApp(backend); await tap('a-kept-open');
-  expect(sheet().getByText('Dumbbell row, change to set 2')).toBeTruthy(); expect(sheet().getByText('Waiting to remove')).toBeTruthy(); expect(sheet().queryByText(TC.waiting)).toBeNull();
+  expect(sheet().getByText('Dumbbell row, removal of set 2')).toBeTruthy(); expect(sheet().getByText('Waiting to remove')).toBeTruthy(); expect(sheet().queryByText(TC.waiting)).toBeNull();
   const late = backend.hold('POST /v1/workout-sessions/open/sets/set-2/void'); backend.failing = () => false;
   await inSheet(/^Try again/); expect(sheet().getByText(TC.removing)).toBeTruthy(); expect(sheet().queryByText(TC.saving)).toBeNull();
   late(); await settle(); expect(backend.open.sets[1]!.status).toBe('voided'); expect(stored()).toEqual([]);
@@ -220,7 +221,7 @@ test('a kept change to a source workout shows both performances', async () => {
   const { schema, status, performance } = performed(7, 10, 1), stale = Object.assign(new Error('Changed'), { status: 409, code: 'stale_revision' });
   const sent: unknown[][] = [], source = { workout: async () => session, editSet: async (...args: unknown[]) => { sent.push(args); throw stale; } } as unknown as SourceTrainingResources;
   await keep('source', { key, kind: 'edit', base: performed(8, 10, 1), changes: { schema, status, performance } } as never);
-  await render(<KeptSets sessions={[session]} openId={null} visible accountId="account-1" exercises={{}} loadUnit="kg" isCurrent={() => true} source={source}
+  await render(<KeptSets sessions={[session]} openIds={[]} onFound={() => {}} unread={false} onRefresh={() => {}} visible accountId="account-1" exercises={{}} loadUnit="kg" isCurrent={() => true} source={source}
     resources={{ api: { baseURL: 'https://form.renderer.invalid' } } as FormResources} onUnauthenticated={() => {}} onChanged={() => {}} onSession={() => {}} />,
   { wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider> });
   await settle(); expect(sent).toHaveLength(1); await tap('a-kept-open');
