@@ -24,7 +24,8 @@ import type { PerformedSet, WorkoutSession, SavedSet, SetCreateOptions, SourcePe
 import type { FormResources } from '../../api/resources';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
 import {
-  commandStateFrom, toServerError, freezeSetDraft, freezeSetChanges, freezeSavedSet, mergeSession, nextSetNumber, orderedOccurrences,
+  commandStateFrom, toServerError, freezeSetDraft, freezeSetChanges, freezeSavedSet, hasUnresolvedSetTiming, markUnresolvedSetTiming,
+  mergeSession, nextSetNumber, orderedOccurrences, readSetTiming,
   setValuesMatch, sourceExecution, type CommandState, type PendingCommand, type ServerError, type LegacySetChanges, type LegacySetDraft,
   type SetChanges, type SetDraft, type SourceSetChanges, type SourceSetDraft,
 } from './model';
@@ -190,6 +191,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const message = useRef<WorkoutNotice>(null), drawn = useRef<WorkoutNotice>(null);
   const reading = useRef<{ state: 'idle' | 'refreshing'; error: ServerError | null }>({ state: 'idle', error: null });
   const reads = useRef(0), checking = useRef(false), working = useRef(false), ended = useRef(initial.status === 'completed');
+  /** A receipt can prove a higher revision before we have read the whole workout at that revision. */
+  const receiptRevision = useRef(initial.revision);
   /** A finish from this phone was on its way when the workout turned out to be finished. */
   const finishedHere = useRef(false);
   /** Older servers accept the original next-set request, or only numbered sets. Every form uses the same key. */
@@ -321,7 +324,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     cb.current.onCompleted(session.current, !finishedHere.current, message.current);
   };
   /** GET the session. Returns null (and records the error) when it cannot be read. */
-  const reload = async (): Promise<S | null> => {
+  const reload = async (forVisit?: () => boolean): Promise<S | null> => {
     const { sessionId } = owner.current, read = ++reads.current;
     reading.current = { state: 'refreshing', error: null }; commit();
     let fresh: S | null = null, error: ServerError | null = null;
@@ -330,10 +333,17 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       if (fresh.id !== sessionId) { fresh = null; throw new Error('The workout readback does not match the requested session.'); }
     } catch (reason) { error = toServerError(reason); }
     if (!isCurrent()) return null;
+    const latest = read === reads.current;
+    const requiredRevision = Math.max(session.current.revision, receiptRevision.current);
+    const stale = fresh && (!Number.isSafeInteger(fresh.revision) || fresh.revision < requiredRevision);
+    if (forVisit && (!latest || !forVisit() || stale)) {
+      if (latest) reading.current = { state: 'idle', error: null };
+      commit(); return null;
+    }
+    if (latest) reading.current = { state: 'idle', error };
     if (error?.status === 401) cb.current.onUnauthenticated();
-    if (read === reads.current) reading.current = { state: 'idle', error };
     if (!fresh) { commit(); return null; }
-    absorb(fresh);
+    absorb(readSetTiming(fresh));
     return session.current;
   };
 
@@ -363,12 +373,14 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       && (now.revision > base.revision || (now.revision === base.revision && setValuesMatch(now, base)));
   };
 
-  const addSet = (current: S, entry: Extract<Entry, { kind: 'add' }>, setNumber: number) => {
+  const addSet = async (current: S, entry: Extract<Entry, { kind: 'add' }>, setNumber: number) => {
     const { performedAt, allowCompleted } = entry;
     const options: SetCreateOptions | undefined = performedAt && (!older.current || allowCompleted)
       ? { version: 2, performedAt, clientNow: new Date().toISOString(), ...(allowCompleted ? { allowCompleted } : {}) }
       : allowCompleted ? { version: 2, allowCompleted } : undefined;
-    return resources.addSet(current, numbered(entry, setNumber), entry.key, allowCompleted || older.current !== 'numbered', options);
+    const result = await resources.addSet(current, numbered(entry, setNumber), entry.key, allowCompleted || older.current !== 'numbered', options);
+    if (options?.performedAt) markUnresolvedSetTiming(result.set);
+    return result;
   };
   const send = async (entry: Entry) => {
     const { current } = session;
@@ -389,6 +401,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       // The answer is about one set. If the workout moved further than that, something else changed too: until it is read,
       // the phone keeps the revision it has seen in full, so the server refuses a finish for a workout nobody saw.
       const { revision } = session.current, more = result.sessionRevision > revision + 1;
+      receiptRevision.current = Math.max(receiptRevision.current, result.sessionRevision);
       const changed = { ...session.current, revision: more ? revision : result.sessionRevision, sets: [result.set] };
       delete changed.durationMinutes; // A set receipt has no duration for the new set list.
       absorb(changed);
@@ -661,9 +674,21 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   /** Anything this queue still has to send, to store, to remove from the phone, or to read from it first. */
   const unfinished = () => loaded.current !== 'ready' || storagePending() || finishing() || journal.current.entries.some((e) => !isRefused(e) || !isStored(e));
   const returnReady = () => !unfinished() && !journal.current.unreadable.length && !leaveSelection.current.length
-    && reading.current.state === 'idle' && !complete.current;
+    && !complete.current;
+  const checkReturn = async (sameVisit: () => boolean): Promise<number | null> => {
+    const stillChecking = () => sameVisit() && watched() && session.current.status === 'active' && returnReady();
+    if (!isCurrent() || !stillChecking()) return null;
+    const fresh = await reload(stillChecking);
+    if (!fresh || !isCurrent() || !sameVisit() || !watched()) return null;
+    cb.current.onChanged(fresh);
+    void work(); // Another phone may have finished. Close through the normal queue path.
+    return fresh.status === 'active' && !hasUnresolvedSetTiming(fresh) ? fresh.revision : null;
+  };
+  const canFinishFromReturn = (revision: number) => isCurrent() && watched() && session.current.status === 'active'
+    && session.current.revision === revision && revision >= receiptRevision.current && returnReady()
+    && reading.current.state === 'idle' && !hasUnresolvedSetTiming(session.current);
   const finishFromReturn = (revision: number) => {
-    if (!isCurrent() || !watched() || session.current.status !== 'active' || session.current.revision !== revision || !returnReady()) return false;
+    if (!canFinishFromReturn(revision)) return false;
     void finish();
     return true;
   };
@@ -790,7 +815,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     left, elsewhere: session.current.status === 'completed' && !finishedHere.current,
     notice: notice(),
     refresh: reading.current,
-    logSet, editSet, voidSet, retryCommand, addToWorkout, discard, redo, reconcile, finish: () => finish(), resetFinish, finishFromReturn, returnReady,
+    logSet, editSet, voidSet, retryCommand, addToWorkout, discard, redo, reconcile, finish: () => finish(), resetFinish,
+    finishFromReturn, returnReady, checkReturn, canFinishFromReturn,
     dismissNotice: () => say(null),
     /** What this phone kept for the workout: read, being read, or not readable yet. */
     kept: loaded.current, storing: !!writing.current,

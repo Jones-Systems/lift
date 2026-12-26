@@ -190,6 +190,22 @@ export function setsOf(session: TrainingSession, occurrenceId: string): SavedSet
   return session.sets.filter((s) => s.occurrenceId === occurrenceId).sort((a, b) => a.setNumber - b.setNumber);
 }
 
+// Keep timing provenance out of set payloads. For a timed write, only an opted-in read can clear the missing time.
+const setTiming = new WeakMap<SavedSet, 'unresolved' | 'read'>();
+
+export function markUnresolvedSetTiming(set: SavedSet): void {
+  if (!set.performedAt && !setTiming.has(set)) setTiming.set(set, 'unresolved');
+}
+
+export function readSetTiming<S extends { sets: readonly SavedSet[] }>(session: S): S {
+  for (const set of session.sets) setTiming.set(set, 'read');
+  return session;
+}
+
+export function hasUnresolvedSetTiming(session: { sets: readonly SavedSet[] }): boolean {
+  return session.sets.some(set => isConfirmed(set) && setTiming.get(set) === 'unresolved');
+}
+
 /**
  * Two versions of one workout, whichever arrived last. Its sets are never deleted, each has its own revision and a finished
  * workout never reopens, so an older read can neither take a set back nor restore what a correction replaced. The revision
@@ -203,7 +219,11 @@ export function mergeSession<S extends { revision: number; status: string; sets:
     const current = prior && prior.revision >= incoming.revision ? prior : incoming;
     // History and a sealed write receipt can arrive in either order. The tap time never changes on edit.
     const performedAt = prior?.performedAt ?? incoming.performedAt;
-    sets.set(incoming.id, performedAt && !current.performedAt ? { ...current, performedAt } : current);
+    const merged = performedAt && !current.performedAt ? { ...current, performedAt } : current;
+    const priorTiming = prior && setTiming.get(prior), incomingTiming = setTiming.get(incoming);
+    const timing = performedAt || priorTiming === 'read' || incomingTiming === 'read' ? 'read' : priorTiming ?? incomingTiming;
+    if (timing) setTiming.set(merged, timing);
+    sets.set(incoming.id, merged);
   }
   return { ...(latest ? read : held), revision: Math.max(held.revision, read.revision), sets: [...sets.values()] };
 }
@@ -314,8 +334,9 @@ export function sessionDate(iso: string): string {
 }
 
 const confirmedTimes = (session: TrainingSession) => session.sets.flatMap(set =>
-  set.status === 'confirmed' ? [Date.parse(set.performedAt ?? set.createdAt)] : []);
+  isConfirmed(set) && setTiming.get(set) !== 'unresolved' ? [Date.parse(set.performedAt ?? set.createdAt)] : []);
 
+/** Latest known activity. Pending timing can only be used to decide whether to check with the server. */
 export function lastWorkoutActivity(session: TrainingSession): number {
   return confirmedTimes(session).reduce((latest, at) => at > latest ? at : latest, Date.parse(session.startedAt));
 }
@@ -323,6 +344,7 @@ export function lastWorkoutActivity(session: TrainingSession): number {
 export function sessionMinutes(session: TrainingSession): number | null {
   if (session.status !== 'completed') return null;
   if (session.durationMinutes !== undefined) return session.durationMinutes;
+  if (hasUnresolvedSetTiming(session)) return null;
   // A finish receipt or an older API has no duration field. Use the same rule as the opted-in read.
   const start = Date.parse(session.startedAt);
   const times = confirmedTimes(session).filter(at => at >= start).sort((a, b) => a - b);

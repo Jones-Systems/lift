@@ -45,6 +45,8 @@ export function server(older: readonly WorkoutSession[] = []) {
     losing: false,
     /** New sets that the server never takes, by key. */
     refusing: (_key: string) => false,
+    /** Timing stored for a new set. Strict write receipts omit the corrected time. */
+    setTime: (_body: Record<string, unknown>): Partial<Pick<PerformedSet, 'createdAt' | 'performedAt'>> => ({}),
     get open() { return sessions.get('open')!; },
     /** What another phone does to the open workout. */
     other(patch: Partial<WorkoutSession>) { sessions.set('open', { ...state.open, ...patch, revision: state.open.revision + 1 }); },
@@ -73,14 +75,20 @@ export function server(older: readonly WorkoutSession[] = []) {
     if (!old && !body.next && body.expectedRevision !== session.revision) return refuse('stale_revision');
     if (rest === 'sets') state.adds.push({ key, body });
     if (!old && session.status !== 'active' && !(rest === 'sets' && body.version === 2 && body.allowCompleted === true)) return refuse('session_completed');
-    if (rest === 'complete') { sessions.set(session.id, { ...session, status: 'completed', completedAt: at, revision }); return read(`/v1/workout-sessions/${session.id}`); }
+    if (rest === 'complete') {
+      const { durationMinutes, ...before } = session;
+      const done = { ...before, status: 'completed' as const, completedAt: new Date().toISOString(), revision };
+      sessions.set(session.id, done);
+      return { status: 200, body: { ...done, sets: done.sets.map(({ performedAt, ...set }) => set) } };
+    }
     if (!old && state.refusing(key)) return { status: 422, body: { error: { code: 'invalid_set', message: 'That set can’t be saved.' } } };
     if (!old && session.sets.length >= 100) return refuse('set_limit_reached');
     const { next: _, expectedRevision: __, version, performedAt, clientNow, allowCompleted, ...fields } = body;
     const set = old ? { ...old, ...fields, ...(voids ? { status: 'voided' as const } : {}), revision: old.revision + 1 }
-      : { ...savedSet(session.sets.length + 1), ...fields, id: key } as PerformedSet;
+      : { ...savedSet(session.sets.length + 1), ...fields, id: key, ...state.setTime(body) } as PerformedSet;
     sessions.set(session.id, { ...session, revision, sets: old ? session.sets.map(item => item.id === setId ? set : item) : [...session.sets, set] });
-    return { status: 200, body: { set, sessionRevision: revision } };
+    const { performedAt: correctedTime, ...receipt } = set;
+    return { status: 200, body: { set: receipt, sessionRevision: revision } };
   };
   const fetcher = async (url: unknown, init?: RequestInit) => {
     const { pathname: path, searchParams } = new URL(String(url)), route = `${init?.method} ${path}`, wait = held.get(route);

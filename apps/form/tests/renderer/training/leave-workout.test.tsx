@@ -65,6 +65,12 @@ async function logOffline(backend: ReturnType<typeof recorded>, sets = 1) {
 /* ---------------- returning to an active workout ---------------- */
 
 const THREE_HOURS = 3 * 60 * 60_000;
+const MINUTE = 60_000;
+const READ_OPEN = 'GET /v1/workout-sessions/open';
+const changeAppState = async (state: AppStateStatus) => {
+  await act(async () => { AppState.currentState = state; for (const change of [...listeners]) change(state); });
+  await settle();
+};
 
 test('the return question waits for a visit at three hours since the last set and Keep going survives reopening', async () => {
   AppState.currentState = 'active';
@@ -131,6 +137,114 @@ test('a saved-set write in flight holds the question, and a stale revision canno
   await press('Keep going');
   await app.cover(true); await app.cover(false);
   expect(shown(TC.returnToWorkout)).toBe(0);
+});
+
+async function replaySingleTimedSet() {
+  AppState.currentState = 'active';
+  const backend = recorded(), start = Date.parse(backend.open.startedAt);
+  backend.other({ sets: [] });
+  const revision = backend.open.revision;
+  const performedAt = new Date(start + 10 * MINUTE).toISOString();
+  const received = start + 200 * MINUTE;
+  const createdAt = new Date(received).toISOString();
+  backend.setTime = () => ({ createdAt, performedAt });
+  jest.useFakeTimers({ now: Date.parse(performedAt), doNotFake: ['setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'performance'] });
+  await logOffline(backend);
+  jest.setSystemTime(received);
+  backend.failing = online;
+  await press('Try again, set 1');
+  expect(backend.sent.map(call => call.body.performedAt)).toEqual([performedAt, performedAt]);
+  expect(backend.sent[1]!.body.clientNow).toBe(createdAt);
+  expect(new Set(backend.sent.map(call => call.key)).size).toBe(1);
+  expect(backend.open.revision).toBe(revision + 1);
+  expect(backend.open.sets).toHaveLength(1);
+  expect(stored()).toEqual([]);
+  return backend;
+}
+
+test('a replayed set uses its corrected time after a failed return read and a later successful visit', async () => {
+  const backend = await replaySingleTimedSet();
+  let failedReads = 0;
+  backend.failing = route => { if (route !== READ_OPEN) return false; failedReads++; return true; };
+  await changeAppState('background'); await changeAppState('active');
+  expect(shown(TC.returnToWorkout)).toBe(0);
+
+  await changeAppState('background');
+  backend.failing = online;
+  const release = backend.hold(READ_OPEN);
+  try {
+    await changeAppState('active');
+    expect(shown(TC.returnToWorkout)).toBe(0);
+  } finally { release(); }
+  await settle();
+  expect(shown(TC.returnToWorkout)).toBe(1);
+  expect(failedReads).toBe(1);
+  expect(backend.open.status).toBe('active');
+  expect(backend.sent).toHaveLength(2);
+});
+
+test.each(['delayed', 'failed'])('manual completion omits unresolved minutes when the timing read is %s', async timing => {
+  const backend = await replaySingleTimedSet();
+  backend.failing = route => route === 'GET /v1/history' || (timing === 'failed' && route === READ_OPEN);
+  const release = timing === 'delayed' ? backend.hold(READ_OPEN) : () => {};
+  try {
+    await press('Finish'); await tap('a-finish-confirm');
+    expect(screen.getByTestId('screen-session')).toBeTruthy();
+    expect(shown(/\b\d+ min\b/)).toBe(0);
+    expect(backend.sent.filter(call => call.route.endsWith('/complete'))).toHaveLength(1);
+  } finally { release(); }
+  await settle();
+  if (timing === 'failed') {
+    expect(shown(/\b\d+ min\b/)).toBe(0);
+    backend.failing = online;
+    await tab('Progress'); // the history refresh can resolve the same session after the point read failed
+  }
+  expect(shown(/\b12 min\b/)).toBe(1);
+});
+
+test.each(['logged a set', 'finished'])('a foreground visit waits for the server when another phone %s', async change => {
+  AppState.currentState = 'active';
+  const backend = recorded(), start = Date.parse(backend.open.startedAt);
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
+  await openApp(backend); await press('Resume workout');
+  await changeAppState('background');
+  const otherAt = new Date(start + 185 * MINUTE).toISOString();
+  if (change === 'finished') backend.other({ status: 'completed', completedAt: otherAt });
+  else backend.other({ sets: [...backend.open.sets, savedSet(2, { createdAt: otherAt })] });
+  clock.mockReturnValue(start + 190 * MINUTE);
+
+  const release = backend.hold(READ_OPEN);
+  try {
+    await changeAppState('active');
+    expect(shown(TC.returnToWorkout)).toBe(0);
+    expect(inWorkout()).toBe(true);
+  } finally { release(); }
+  await settle();
+  expect(shown(TC.returnToWorkout)).toBe(0);
+  if (change === 'finished') expect(screen.getByTestId('screen-session')).toBeTruthy();
+  else expect(screen.getByLabelText('Set 2, recorded')).toBeTruthy();
+  expect(backend.sent).toEqual([]);
+});
+
+test('a late read from an older visit cannot offer a finish when the current read failed', async () => {
+  AppState.currentState = 'active';
+  const backend = recorded(), start = Date.parse(backend.open.startedAt);
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
+  await openApp(backend); await press('Resume workout');
+  await changeAppState('background');
+  clock.mockReturnValue(start + 190 * MINUTE);
+  const release = backend.hold(READ_OPEN);
+  let failedReads = 0;
+  try {
+    await changeAppState('active');
+    await changeAppState('background');
+    backend.failing = route => { if (route !== READ_OPEN) return false; failedReads++; return true; };
+    await changeAppState('active');
+  } finally { release(); }
+  await settle();
+  expect(shown(TC.returnToWorkout)).toBe(0);
+  expect(failedReads).toBe(1);
+  expect(backend.sent).toEqual([]);
 });
 
 /* ---------------- a set this phone stored ---------------- */

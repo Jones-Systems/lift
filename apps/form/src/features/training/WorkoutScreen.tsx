@@ -462,9 +462,10 @@ function EditSetSheet({ set, unit, voidAvailable, onClose, onSave, onRemove }: {
 
 const WAITING = 'Waiting for your sets to save first.';
 const RETURN_AFTER_MS = 3 * 60 * 60_000;
+type WorkoutVisit = { id: string; at: number };
 
 export function FinishSheet({ workout, open = false, onClose, returnSnoozes, canOfferReturn = true }: {
-  workout: Pick<Workout, 'complete' | 'notice' | 'resetFinish' | 'finish' | 'finishFromReturn' | 'returnReady'> & {
+  workout: Pick<Workout, 'complete' | 'notice' | 'resetFinish' | 'finish' | 'finishFromReturn' | 'returnReady' | 'checkReturn' | 'canFinishFromReturn'> & {
     session: WorkoutSession | StoredWorkoutSession; commands: readonly unknown[];
     retryCommand(key: string): void;
   };
@@ -473,10 +474,13 @@ export function FinishSheet({ workout, open = false, onClose, returnSnoozes, can
 }) {
   const { session, commands, complete, notice } = workout;
   const hidden = useScreenHidden(), active = session.status === 'active';
-  const [visit, setVisit] = useState<{ id: string; at: number } | null>(null);
+  const [visit, setVisit] = useState<WorkoutVisit | null>(null);
+  const currentVisit = useRef<WorkoutVisit | null>(null);
+  const attempted = useRef<WorkoutVisit | null>(null);
+  const [checked, setChecked] = useState<{ visit: WorkoutVisit; revision: number } | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const watchReturn = !hidden && active && !!returnSnoozes;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!watchReturn) { setVisit(null); setSubmitted(false); return; }
     // Sample on arrival. Time passing while the screen is open does not put up a sheet.
     let foreground = false;
@@ -484,20 +488,34 @@ export function FinishSheet({ workout, open = false, onClose, returnSnoozes, can
       const shown = state === 'active';
       if (shown === foreground) return;
       foreground = shown;
-      setVisit(shown ? { id: session.id, at: Date.now() } : null);
+      currentVisit.current = shown ? { id: session.id, at: Date.now() } : null;
+      setVisit(currentVisit.current);
     };
     arrived(AppState.currentState);
     const listener = AppState.addEventListener('change', arrived);
-    return () => listener.remove();
-  }, [watchReturn, session.id]);
+    return () => { currentVisit.current = null; listener.remove(); };
+  }, [watchReturn, session.id, returnSnoozes]);
 
-  const offered = watchReturn && canOfferReturn && !open && !submitted && visit?.id === session.id && workout.returnReady()
+  const eligible = watchReturn && canOfferReturn && !open && !submitted && visit?.id === session.id && workout.returnReady()
     && visit.at - Math.max(lastWorkoutActivity(session), returnSnoozes?.get(session.id) ?? 0) >= RETURN_AFTER_MS;
+  const { checkReturn } = workout;
+  useEffect(() => {
+    if (!eligible || !visit || currentVisit.current !== visit || attempted.current === visit) return;
+    attempted.current = visit;
+    void checkReturn(() => currentVisit.current === visit).then(revision => {
+      if (revision !== null && currentVisit.current === visit) setChecked({ visit, revision });
+    });
+  }, [eligible, visit, checkReturn]);
+
+  const offered = eligible && checked?.visit === visit && workout.canFinishFromReturn(checked.revision);
   const visible = !hidden && active && (open || submitted || offered);
-  const latestOffer = useRef<{ visit: typeof visit; revision: number } | null>(null);
-  latestOffer.current = offered ? { visit, revision: session.revision } : null;
-  const currentOffer = () => latestOffer.current?.visit === visit && latestOffer.current.revision === session.revision;
-  const dismissOffer = () => { latestOffer.current = null; returnSnoozes?.set(session.id, Date.now()); setVisit(null); };
+  const latestOffer = useRef<typeof checked>(null);
+  latestOffer.current = offered ? checked : null;
+  const currentOffer = () => currentVisit.current === visit && latestOffer.current === checked;
+  const dismissOffer = () => {
+    latestOffer.current = null; currentVisit.current = null;
+    returnSnoozes?.set(session.id, Date.now()); setVisit(null);
+  };
   const close = () => {
     if (offered) { if (!currentOffer()) return; dismissOffer(); }
     setSubmitted(false); onClose?.(); workout.resetFinish();

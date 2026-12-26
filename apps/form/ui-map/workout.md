@@ -62,7 +62,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx)
 - States: ready; waiting for saves; pending; unknown; failed; a set did not save; return prompt with confirmed sets; return prompt without confirmed sets
 - Test ids: `a-finish-sheet` `a-finish-confirm` `a-finish-notice`
-- Note: Use a synthetic active workout with a confirmed set at least three hours old, then resume. Finish at last set opens the completed session. With zero confirmed sets, the action is Finish workout. Keep going or Close leaves the workout open and dismisses the question. Sets that are still saving hold the question.
+- Note: Return to a synthetic workout with a confirmed set at least three hours old. The question waits for pending saves and a fresh read of the workout. Try returning after another phone logged a recent set or finished the workout. The recent set keeps the workout open without the question, and a finish opens the completed session. A failed read leaves the question for a later visit. Finish at last set opens the completed session. With zero confirmed sets, the action is Finish workout. Keep going or Close leaves the workout open and dismisses the question.
 
 ## Leave workout sheet
 

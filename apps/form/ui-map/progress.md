@@ -43,4 +43,4 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx)
 - States: loading; error; completed; not finished; resume failed
 - Test ids: `screen-session` `a-session-title` `a-session-resume` `a-target-table` `a-back` `a-session-form-check-*`
-- Note: Open a recent workout from Today, switch to Today and open a different one. Back returns to Progress in one tap. Workouts opened from History or Trends still return to that list. A completed workout with timed confirmed sets shows estimated active minutes. An empty or untimed workout leaves minutes off.
+- Note: Open a recent workout from Today, switch to Today and open a different one. Back returns to Progress in one tap. Workouts opened from History or Trends still return to that list. A completed workout with timed confirmed sets shows estimated active minutes. After finishing with an offline set that just synced, minutes appear once a read confirms the set time. An empty or untimed workout leaves minutes off.

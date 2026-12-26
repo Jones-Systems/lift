@@ -17,7 +17,8 @@ import { useScreenHidden } from '../shared/screenFocus';
 import { HiddenScreens, Notice, PlainAction, WorkoutLayoutGuard, useUiCustomization } from '../shared/ui';
 import { t } from '../shared/tokens';
 import {
-  activeFrom, commandStateFrom, mergeSession, newestOver, plural, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
+  activeFrom, commandStateFrom, hasUnresolvedSetTiming, mergeSession, newestOver, plural, readSetTiming, ready, refreshFailed, refreshing,
+  toServerError, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
 } from './model';
 import { CoachUnavailable, HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
 import { mayRotate, nextWorkout } from './progression';
@@ -166,6 +167,7 @@ function TrainingHome(ctx: TrainingProps) {
     // Once it is finished, the server has to say what is open now.
     setCurrent((c) => (c.status === 'ready' && c.value ? { ...c, value: latest(c.value).status === 'active' ? latest(c.value) : undefined } : c));
   }, []);
+  const learnRead = useCallback((...sessions: StoredWorkoutSession[]) => learn(...sessions.map(readSetTiming)), [learn]);
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
   const [selectedSource, setSelectedSource] = useState<SourcePlan | null>(null);
   const selectedSourceRef = useRef<SourcePlan | null>(null);
@@ -211,13 +213,13 @@ function TrainingHome(ctx: TrainingProps) {
     try {
       const source = await getSource(); if (!source || !isCurrent()) return;
       const value = await source.activeWorkout();
-      if (isCurrent() && version === currentVersion.current) { setCurrent(ready(value)); if (value) learn(value); }
+      if (isCurrent() && version === currentVersion.current) { setCurrent(ready(value)); if (value) learnRead(value); }
     } catch (error) {
       if (!isCurrent()) return;
       const e = failed(error);
       if (version === currentVersion.current) setCurrent((x) => refreshFailed(x, e));
     }
-  }, [getSource, isCurrent, failed, learn]);
+  }, [getSource, isCurrent, failed, learnRead]);
   const loadHistory = useCallback(async () => {
     if (!isCurrent()) return;
     void loadActive();
@@ -229,7 +231,7 @@ function TrainingHome(ctx: TrainingProps) {
       if (isCurrent() && version === historyVersion.current) {
         // One source workout blocks every page that cannot show it, so those older pages are not kept.
         const keeps = (loaded: StoredHistory) => !!latest.current.renderSourceTraining || !loaded.items.some(isSourceSession);
-        setHistory((h) => ready(h.status === 'ready' && keeps(h.value) ? newestOver(page, h.value) : page)); learn(...page.items);
+        setHistory((h) => ready(h.status === 'ready' && keeps(h.value) ? newestOver(page, h.value) : page)); learnRead(...page.items);
       }
     } catch (error) {
       if (!isCurrent()) return;
@@ -237,7 +239,7 @@ function TrainingHome(ctx: TrainingProps) {
       if (!port.current) setAvailability('unavailable');
       if (version === historyVersion.current) setHistory((h) => refreshFailed(h, e));
     }
-  }, [getSource, isCurrent, failed, learn, loadActive]);
+  }, [getSource, isCurrent, failed, learnRead, loadActive]);
   const loadMore = useCallback(async () => {
     if (!isCurrent() || history.status !== 'ready' || history.value.nextBefore === null || moreFlight.current) return;
     const before = history.value.nextBefore;
@@ -249,12 +251,12 @@ function TrainingHome(ctx: TrainingProps) {
       // The newest page may have been read again meanwhile. This page still belongs under the list if the list still ends where it did.
       setHistory((h) => (h.status === 'ready' && h.value.nextBefore === before
         ? { ...h, value: { items: [...h.value.items, ...page.items.filter((x) => !h.value.items.some((y) => y.id === x.id))], nextBefore: page.nextBefore } } : h));
-      learn(...page.items);
+      learnRead(...page.items);
       setMore({ state: 'idle', error: null });
     } catch (error) {
       if (isCurrent()) setMore({ state: 'idle', error: failed(error) });
     } finally { moreFlight.current = false; }
-  }, [getSource, isCurrent, history, failed, learn]);
+  }, [getSource, isCurrent, history, failed, learnRead]);
   const loadStats = useCallback(async () => {
     if (!isCurrent()) return;
     const version = ++statsVersion.current;
@@ -311,7 +313,7 @@ function TrainingHome(ctx: TrainingProps) {
       const source = await getSource(); if (!source || !isCurrent()) return;
       // A workout that kept its queue opens as the person left it, also without a connection. The refresh brings what changed since.
       const kept = heldNow.find((x) => x.id === session.id && x.status === 'active');
-      const fresh = kept ?? await source.workout(session.id);
+      const fresh = kept ?? readSetTiming(await source.workout(session.id));
       if (!isCurrent()) return;
       if (fresh.status === 'active' && activeOwner.current && unresolved.current) throw new ApiError(409, 'workout_open', TC.otherUnsaved);
       // An unanswered start needs no more retries: arriving late, it gets the workout in progress.
@@ -403,7 +405,7 @@ function TrainingHome(ctx: TrainingProps) {
       try {
         const source = await getSource(); if (!source || !isCurrent()) return;
         const value = await source.workout(id);
-        if (isCurrent() && version === detailVersion.current) { setDetail(ready(value)); learn(value); }
+        if (isCurrent() && version === detailVersion.current) { setDetail(ready(value)); learnRead(value); }
       } catch (error) {
         if (isCurrent() && version === detailVersion.current) setDetail({ status: 'error', error: failed(error) });
       }
@@ -595,6 +597,14 @@ function TrainingHome(ctx: TrainingProps) {
     if (open && inWorkout.current) showFinished(done);
     else { learn(done); if (elsewhere) finishedElsewhere(done, said); else if (said) setClosed(said); } // the person stays on their page
     refreshAll();
+    // The completed page can open immediately. Read its timing once even if the history refresh fails.
+    if (hasUnresolvedSetTiming(newest.current.get(done.id) ?? done)) void (async () => {
+      try {
+        const source = await getSource(); if (!source || !isCurrent()) return;
+        const fresh = await source.workout(done.id);
+        if (isCurrent() && fresh.status === 'completed' && fresh.revision >= done.revision) learnRead(fresh);
+      } catch (error) { if (isCurrent()) failed(error); }
+    })();
   };
   const queueProps = ({ id }: StoredWorkoutSession) => ({ open: openSession?.id === id, shown: workoutShown && openSession?.id === id, exercises, loadUnit, unresolved, isCurrent, returnSnoozes,
     onUnauthenticated: unauthenticated, onChanged: setsChanged, onLeave: leave, onCompleted: completed, onElsewhere: finishedElsewhere,
@@ -689,6 +699,8 @@ function ActiveSourceWorkout({ ctx, resources, initial, known, feedback, open, s
     voidSet: set => { if (!canPresent()) return false; unresolved.current = true; return workout.voidSet(set); },
     retryCommand: key => { if (canPresent()) { unresolved.current = true; workout.retryCommand(key); } },
     reconcile: async () => { if (canPresent()) await workout.reconcile(); },
+    checkReturn: sameVisit => canPresent() ? workout.checkReturn(() => canPresent() && sameVisit()) : Promise.resolve(null),
+    canFinishFromReturn: revision => canPresent() && workout.canFinishFromReturn(revision),
     finish: async () => { if (canPresent()) { unresolved.current = true; await workout.finish(); } },
     finishFromReturn: revision => {
       if (!canPresent() || !workout.finishFromReturn(revision)) return false;
