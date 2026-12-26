@@ -25,7 +25,7 @@ Every person sees the same 170 cm body, and every exercise file was tuned to tha
 person's height and proportions, lets each movement adjust so that it still reaches the floor, holds the bar and keeps its
 balance, and says what the person can do about what stops them.
 
-**Status: approved by the owner on 25 December 2026. The male body works in all 12 lifts; nothing here is in the app yet.** The code is
+**The owner approved the work on 25 December 2026. How the bodies look still needs review. All 12 lifts can be fitted to a male build. The app does not use this yet.** The code is
 [`figure3d/fit/`](../../apps/form/src/features/shared/figure3d/fit/). See it on four people in the study viewer: [`bodies/`](bodies/).
 
 What we would promise: *your size, your reach and a suggested setup.* We would not promise an ideal movement. The
@@ -158,18 +158,18 @@ Why not let only the trunk lean? [A study of 50 trained lifters](https://doi.org
 
 | Lift | Always holds | Worked out for each body | When ankles are stiff | Help offered |
 |---|---|---|---|---|
-| Back squat | Flat feet, bar over mid-foot, level thighs | Ankle, knee and trunk (B) | Leans, then stops higher | Wider stance, 2 cm under the heels, or both (B) |
-| Deadlift | Plates on the floor, bar at the shins, straight arms | Starting hip and knee angles (C) | Hips start higher | Plates raised 2.5 to 10 cm (D) |
-| Reverse lunge | Front foot flat, rear knee near the floor | Drop, balance (C) | Longer step, body further back between the feet | — |
+| Back squat | Flat feet, bar over mid-foot, level thighs | Ankle, knee and trunk (B), grip for the shoulders and wrists (C) | Leans, then stops higher | Wider stance, 2 cm under the heels, or both (B) |
+| Deadlift | Plates on the floor, bar at the shins, straight arms | Starting hip and knee angles, shoulder height at lockout to clear the thighs (C) | Hips start higher | Plates raised 2.5 to 10 cm (D) |
+| Reverse lunge | Front foot flat, rear knee near the floor | Drop, balance, foot height during the step and dumbbell clearance (C) | Longer step, body further back between the feet | — |
 | Romanian deadlift | Balance, bar against the legs | Stops before the plates reach the floor (C) | — | — |
-| Bench press | Head and hips on the pad, bar to chest | Grip for upright forearms (C) | — | — |
-| Overhead press | Bar clears the face, ends over mid-foot | Grip for upright forearms (C) | — | — |
-| Bent-over row | Balance, bar clears the knees and the floor | Trunk height, if the plates would touch the floor (C) | — | — |
+| Bench press | Head and hips on the pad, bar to chest | Grip and point of contact on the chest to stay within the elbow tuck range (C) | — | — |
+| Overhead press | Bar clears the face, ends over mid-foot | Grip at the chest, past the face and at lockout (C) | — | — |
+| Bent-over row | Balance, bar clears the knees and the floor | Trunk height to clear the floor, elbow path to keep the forearm under the load (C) | — | — |
 | Push-up, pull-up | Hands fixed, chest to the floor or chin over the bar | Hand width, elbow bend (C) | — | — |
-| Curl, lateral raise | Dumbbells clear the thighs | Where the hands start (C) | — | — |
+| Curl, lateral raise | Dumbbells clear the thighs | Where the hands start so the turning bells clear the legs (C) | — | — |
 | Calf raise | Front of the foot planted | Size only | — | — |
 
-**Must not change with body shape (X):** any angle by sex, bar position on the back, sumo or conventional, elbow tuck, tempo.
+**Must not change with body shape (X):** any angle by sex, bar position on the back, sumo or conventional, the target range for elbow tuck, tempo.
 In 47 new lifters, proportions [did not reliably predict](https://www.jssm.org/tablejssm-18-448.xml/table004.xml) which deadlift style was stronger.
 
 The angle ranges in an exercise file judge only the reference body. A fitted exercise drops the ones that follow from the bones.
@@ -197,18 +197,34 @@ about one in twenty has 23° or less. **18° is rare.**
 - **Height hardly changes the angles, but it changes the help.** The same 2 cm under a longer foot is a gentler slope, so a tall person gets less from it.
 - **It agrees with the studies we have, a little on the careful side.** Lean rises 0.44° for each degree the shin test falls short, over readings of 26 to 40° ([studied](https://doi.org/10.1519/JSC.0000000000001872): 0.64°, standard error 0.24). A
   [wider stance](https://pmc.ncbi.nlm.nih.gov/articles/PMC6033510/) and a [2.5 cm heel wedge](https://pubmed.ncbi.nlm.nih.gov/28538320/) both helped in trials.
-- **It holds for real builds.** Of 5,400 lifts on 450 men drawn from the survey's own spread, with ankles of 10 to 35°, all but one lunge could be fitted. On another 144 men the full audit passed 1,714 of 1,728 whole reps.
-  The other 14 missed by a degree or a few millimetres.
-- **When it does not hold, it says so.** Every fit is looked at in 13 places before it is given away. One that breaks a limit is dropped, and that lift is shown on the scanned figure with a plain note, while
-  the other lifts go on. This happened only on bodies far stranger than any in the survey, mostly lunges of men under 160 cm with legs 10% short.
+- **Simulated builds.** We drew 450 men from the survey's spread, with ankle limits of 10 to 35°. All 5,400 lifts fitted. Previously one lunge failed.
+  The first 24 builds per seed also went through a full audit of each rep. It passed **1,728 of 1,728**, up from 1,714. On 144 further builds drawn once after the fixes,
+  **1,715 of 1,728** passed. The original six seeds start at 11 and the six unseen seeds at 100011. Each set advances by 1,000.
+- **What changed.** A fit at one end of a rep can miss what happens in between. The press now checks the wrist as the bar passes the face.
+  The row checks forearm tilt as the bar rises. The curl allows for the turning end of the dumbbell. A lunge can lower the arc of the rear foot to
+  leave room for the front knee to bend while keeping the landing and the reach. Solving plate height and ankle bend more precisely
+  kept the largest knee change under 3° when a foot grew by 1 cm in the extra deadlift check (178 cm, 20° ankle limit).
+- **When a fit fails.** The fitter checks 13 places in the rep. If a limit fails, guidance falls back to the scanned figure for that lift with a note.
+  The full audit is a separate test. It can still catch faults the fitter misses.
 
 What is still weak:
 
 - **Real people differ more than bones explain.** See the first look at real squats below. The words say "about" and "give or take".
 - **Bones alone change little.** Without the ankle reading, most people see their own size and reach and nearly the usual angles.
 - **An ankle reading is only good to about 5°,** which is worth 3 or 4° of lean. The guidance carries that as a range.
-- **Speed.** All 12 lifts with guidance take 0.4 to 0.5 s on a desktop, and 6 to 8 s there with the compiler off, which is how the app's own engine runs. Not measured on a phone. So the app should fit one lift
-  when it is opened, away from the screen, and keep the result.
+- **Unseen builds.** All 1,728 lifts passed the fitter’s 13 checks. The full audit found 13 misses. On six Romanian deadlifts, two deadlifts and one lunge,
+  a weight crossed the skin by 6 to 22 mm. Three squats missed an arm or wrist limit. One deadlift had a jolt.
+- **Extreme builds.** On 48 synthetic bodies with each part varied independently by up to 12%, all 576 lifts fitted and 560 passed the full audit, up from 528.
+  One lunge previously failed to fit. Six lifts still put a weight into the skin, seven missed a joint or trunk angle and three had a jolt.
+- **Speed on a phone is unknown.** On a shared Mac, with Node's just-in-time compiler off, all 12 lifts with guidance took 0.81 s instead of 7.82 s
+  without a shin reading and 1.53 s instead of 9.53 s at 22°. These are medians of three paired runs on simulated 181 and 182 cm builds.
+  With the compiler on, medians over four runs fell from 434 to 55 ms and from 536 to 89 ms, respectively.
+  For a simulated 181 cm man with a 22° shin reading, solving the arms took 7,833 calls, down from 61,622. Guidance shares the checked poses and repeated
+  trials for that lift only. Without the compiler, at 22°, the squat took 389 ms and the deadlift took 291 ms at the median.
+  The deadlift missed the 250 ms aim. The lunge and overhead press also ran over it once each.
+  We compared 1,200 fitted lifts on 100 other simulated builds (seed 8011) with the slower solver after the geometry fixes. Across 158,000 playback
+  samples the largest joint change was 0.02054° and the largest change in a bone's rotation was 0.02208°. This includes the tighter
+  solve for the deadlift start. The scanned figure's 12 playback tracks matched exactly. Fit each lift off the screen when it opens and keep the result.
 <!-- codex-section:end id="spec.form-figure-body-proportions#ctx.proof.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-body-proportions#ac.acceptance.001" -->
@@ -308,9 +324,9 @@ The renderer swaps body, skin and track together, so no frame can mix two bodies
 ## Test Plan
 
 - `tests/fit-bodies.test.cjs`: whole reps of every lift on nine bodies, and of squat, lunge and deadlift with stiff ankles.
-- `tests/fit-uneven.test.cjs`: 12 bodies stranger than real ones, and that one centimetre moves no joint more than 3°.
+- `tests/fit-uneven.test.cjs`: 12 extreme builds, full reps for contact and grip problems, a lunge with a lower swing and a 3° limit per centimetre of body change.
 - `tests/fit.test.cjs`: how readings are weighed, what gives in what order, that size, thighs and ankles are weighed together, that suggested help works
-  on the body it is suggested to, that an ordinary ankle reading changes nothing, that a lift which cannot be fitted leaves the others alone, and that no sentence judges a body. All run in hosted checks.
+  on the body it is suggested to, that an ordinary ankle reading changes nothing, that a lift which cannot be fitted leaves the others alone, and that no sentence judges a body. A guard counts arm solves for all 12 lifts with guidance. All run in hosted checks.
 - Skin: rest error under 0.5 mm, no visible folds, and close-up pictures of hands, shoulders, hips and knees.
 - Phone: time to fit a person, and frame time before and after, on a slow phone.
 <!-- codex-section:end id="spec.form-figure-body-proportions#ctx.test-plan.001" -->

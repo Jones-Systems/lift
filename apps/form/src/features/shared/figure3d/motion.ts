@@ -144,6 +144,21 @@ function solve1(f: (x: number) => number, lo: number, hi: number, steps = 22): n
   return (lo + hi) / 2;
 }
 
+/** Search the same grid as bisection. Near the answer the elbow angle gives a much better guess than halfway. */
+function elbowRoot(f: (x: number) => number, start: number, end: number, steps: number): number {
+  const n = 2 ** steps, at = (i: number) => start + (end - start) * (i / n);
+  let lo = 0, hi = n, x = lo, y = hi, a = f(start), b = f(end);
+  const up = b > a;
+  for (let i = 0; hi - lo > 1; i += 1) {
+    // Bisect on a flat patch or if interpolation keeps favouring one side.
+    const guess = y - (y - x) * b / (b - a);
+    const m = i < 10 && guess >= lo - 1 && guess <= hi + 1 ? clamp(Math.round(guess), lo + 1, hi - 1) : Math.floor((lo + hi) / 2);
+    x = y; a = b; y = m; b = f(at(m));
+    if ((b < 0) === up) lo = m; else hi = m;
+  }
+  return at((lo + hi) / 2);
+}
+
 /**
  * Finds the drop from shoulder to hold that leaves an arm just short of locked. `spare` falls as it grows, but
  * very steeply near straight, so plain correction steps overshoot forever. This keeps the answer bracketed.
@@ -174,6 +189,7 @@ export const carried = (e: Exercise, p: Props): { at: Vec; share: number }[] => 
 
 /** A step takes time while the load hardly moves, so a metre that the stepping foot travels counts as this many metres of the load's path. */
 const STEP_PACE = 0.15;
+const ARM = ['clav', 'scap', 'hum', 'ulna', 'rad', 'hand'];
 
 /**
  * Poses by how far the joints have gone, before the load gives the rep its pace and the hands close. `quick` leaves a bar
@@ -199,15 +215,25 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
     const k = S === 'L' ? 1 : -1, v = mix(elbows[0], elbows[1], d);
     return { retract: ch('retract', d, 4), elevate: ch('elevate', d), pole: rotate(bones.thorax.r, [k * v[0], v[1], v[2]]) };
   };
+  // A centred bar and the paired sockets are symmetric. For fitting, solve one arm and reflect it in the midline.
+  const paired = quick && !e.feet.rear;
   const grab = (bones: Bones, bar: Vec, d: number): number => {
     let spare = Infinity;
     for (const S of SIDES) {
+      if (paired && S === 'R') {
+        for (const n of ARM) {
+          const { p, r } = bones[n + 'L'];
+          bones[n + 'R'] = { p: [-p[0], p[1], p[2]], r: [r[0], -r[1], -r[2], r[3]] };
+        }
+        break;
+      }
       const c: HandContact = { at: [(S === 'L' ? 1 : -1) * half, bar[1], bar[2]], bar: barDir, wristExtension: ch('wrist', d, hold === 'press' ? 32 : 0), hold, loaded: !('from' in h && h.from === 'back'), trail: read(trail, d) * fore };
       spare = Math.min(spare, solveArm(body, bones, S, c, shoulderAt(bones, S, d)));
     }
     return spare;
   };
 
+  let spareAtAnchor = 0;
   const anchor = (bones: Bones, a: Anchor, d: number): Vec => {
     // High-bar shelf: on top of the trapezius, at the base of the neck.
     if (a === 'back') return at(body, bones, 'thorax', [0, body.rest.neckA[1] + 0.002 * size, body.rest.neckA[2] - 0.092 * size]);
@@ -221,14 +247,16 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
       const y = g[1] + up * drop;
       return [0, y, up > 0 ? (e.root.mode === 'stand' ? mid[2] - 0.012 : g[2] + BENCH_LOCKOUT * long) : line ? line(y) : larger(larger(legFront(body, bones, y), g[2] - PULLED_IN * (upper + fore) / 2), mid[2] - 0.03)];
     };
-    const drop = straighten(reach[up] ?? straight * 0.97, (x) => grab(bones, place(x), d));
+    const drop = straighten(reach[up] ?? straight * 0.97, (x) => spareAtAnchor = grab(bones, place(x), d));
     reach[up] = drop;
     return place(drop);
   };
 
   const hands = (bones: Bones, d: number): Props => {
     if (h.mode === 'bar') {
-      const a = anchor(bones, h.from, d), b = h.to === h.from ? a : anchor(bones, h.to, d);
+      const a = anchor(bones, h.from, d), b = h.to === h.from || (quick && !d) ? a : anchor(bones, h.to, d);
+      // For an unbowed hang the last reach trial already put the hands on this very bar.
+      if (quick && h.from === 'hang' && h.to === 'hang' && !h.bow && spareAtAnchor > -1e-5) return { ...NO_PROPS, bar: a };
       const late = h.late ?? 0, back = clamp((d - late) / (1 - late), 0, 1);
       let bar: Vec = [0, lerp(a[1], b[1], d), lerp(a[2], b[2], back) + (h.bow ?? 0) * size * Math.sin(Math.PI * d) ** 2];
       // On its way up from a hang the bar slides along the thighs, not through them.
@@ -280,36 +308,50 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
     // The body balances over the middle of the foot, and over the ball of the foot once both heels are clear of the floor.
     // In a lunge it balances over the front foot until the rear foot has landed and takes its share.
     const support = rear ? lerp(mid[2], contact.toeR.p[2], read(rear.weight, d)) : lerp(mid[2], (feet.L.toe[2] + feet.R.toe[2]) / 2, smooth(0, 30, heel));
-    const build = (z: number, withHands: boolean): Still => {
+    // Arms hanging at the sides travel with the trunk as the hips slide to find balance.
+    let hanging: Still | undefined;
+    const build = (z: number): Still => {
       const dx = aside + hip[0] - front[0], dz = z + hip[2] - front[2];
       const y = front[1] + Math.sqrt(Math.max(0.01, reach * reach - dx * dx - dz * dz)) - hip[1];
       const bones = solveTrunk(body, [aside, y, z], t);
       Object.assign(bones, { footL: contact.footL, toeL: contact.toeL, footR: contact.footR, toeR: contact.toeR });
       solveLeg(body, bones, 'L', front, feet.L.toward);
       solveLeg(body, bones, 'R', other, rear ? mix(feet.R.toward, [-0.04, -0.25, 1], clamp(back, 0, 1)) : feet.R.toward);
-      return { bones, props: withHands ? hands(bones, d) : NO_PROPS, support };
+      if (hanging) {
+        const by = sub(bones.pelvis.p, hanging.bones.pelvis.p);
+        for (const S of SIDES) for (const n of ARM) {
+          const bone = hanging.bones[n + S]; bones[n + S] = { r: bone.r, p: add(bone.p, by) };
+        }
+        return { bones, props: { ...hanging.props, bells: hanging.props.bells.map((b) => ({ ...b, at: add(b.at, by) })) }, support };
+      }
+      const pose = { bones, props: hands(bones, d), support };
+      if (quick && h.mode === 'sides') hanging = pose;
+      return pose;
     };
     const { over } = e.root as Extract<Exercise['root'], { mode: 'stand' }>;
-    if (typeof over !== 'string') return build(mid[2] - 0.045 * size + (typeof over === 'number' ? over * d : read(over, d)), true);
-    if (over === 'load' && h.mode === 'bar' && h.from === 'back') return build(support - anchor(probe, 'back', d)[2], true);
+    if (typeof over !== 'string') return build(mid[2] - 0.045 * size + (typeof over === 'number' ? over * d : read(over, d)));
+    if (over === 'load' && h.mode === 'bar' && h.from === 'back') return build(support - anchor(probe, 'back', d)[2]);
     // Hips move until body plus load balances over that point. Under a bar held in the hands, a lifter also
     // sways a little to keep the bar travelling straight up, just in front of the middle of the foot.
+    let last!: Still;
     const miss = (z: number) => {
-      const s = build(z, true), sway = centreOfMass(body, s.bones, carried(e, s.props))[2] - support;
-      return over === 'load' && s.props.bar ? 0.4 * sway + 0.6 * (s.props.bar[2] - support - 0.03) : sway;
+      last = build(z);
+      const sway = centreOfMass(body, last.bones, carried(e, last.props))[2] - support;
+      return over === 'load' && last.props.bar ? 0.4 * sway + 0.6 * (last.props.bar[2] - support - 0.03) : sway;
     };
     let z0 = -0.02, z1 = -0.08, f0 = miss(z0), f1 = miss(z1);
     for (let i = 0; i < 16 && Math.abs(f1) > 1e-6; i += 1) {
       const z2 = clamp(z1 - f1 * (z1 - z0) / (Math.abs(f1 - f0) < 1e-7 ? 1e-7 : f1 - f0), -0.5, 0.25);
       z0 = z1; f0 = f1; z1 = z2; f1 = miss(z1);
     }
-    return build(z1, true);
+    return quick ? last : build(z1);
   };
 
+  const solveElbow = quick ? elbowRoot : solve1;
   // Plank: built up from the toes with straight legs; the one unknown is how far the body has pitched.
   const plank = () => {
     const length = body.leg.L.thigh + body.leg.L.shank - 0.0012;
-    const build = (pitch: number, d: number, palm: number | null): { bones: Bones; palm: number } => {
+    const build = (pitch: number, d: number, palm: number | null, probing = false): { bones: Bones; palm: number } => {
       const p = pitch * Math.PI / 180, raise = 74 + (pitch - 76) * 0.8, spare: Bones = {};
       const ankle = solveFoot(body, spare, 'L', { toe: feet.L.toe, yaw: feet.L.yaw, heelRaise: raise });
       const t = trunkAt(d);
@@ -319,13 +361,14 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
       const z = palm ?? at(body, bones, 'thorax', body.rest.humL)[2] + 0.045 * size;
       // The heel of the hand is thicker than the fingers, so on a flat palm the wrist stands higher than the knuckles.
       for (const S of SIDES) {
+        if (probing && S === 'R') break; // Only the left elbow sets the pitch.
         const k = S === 'L' ? 1 : -1;
         solveArm(body, bones, S, { at: [k * half, 0, z], bar: unit([1, 0, k * 0.08]), wristExtension: 0, hold, flat: unit([-k * 0.08, 0.14, -1]), loaded: true, trail: read(trail, d) * fore }, shoulderAt(bones, S, d));
       }
       return { bones, palm: z };
     };
-    const pitch = (d: number, palm: number | null) => solve1((x) => measure(body, build(x, d, palm).bones, 'L').elbow - ch('elbow', d), 58, 94, 18);
-    const palm = build(pitch(0, null), 0, null).palm;
+    const pitch = (d: number, palm: number | null) => solveElbow((x) => measure(body, build(x, d, palm, true).bones, 'L').elbow - ch('elbow', d), 58, 94, 18);
+    const palm = build(pitch(0, null), 0, null, true).palm;
     return (d: number): Still => ({ bones: build(pitch(d, palm), d, palm).bones, props: NO_PROPS });
   };
 
@@ -345,7 +388,7 @@ export function createStills(body: Body, e: Exercise, quick = false): (d: number
       }
     };
     return (d: number): Still => {
-      const y = solve1((v) => measure(body, build(v, d), 'L').elbow - ch('elbow', d), body.rest.pelvis[1] - 0.05, body.rest.pelvis[1] + bar[1] - body.rest.humL[1] - 0.05);
+      const y = solveElbow((v) => measure(body, build(v, d), 'L').elbow - ch('elbow', d), body.rest.pelvis[1] - 0.05, body.rest.pelvis[1] + bar[1] - body.rest.humL[1] - 0.05, 22);
       return { bones: build(y, d), props: { ...NO_PROPS, fixedBar: bar } };
     };
   };

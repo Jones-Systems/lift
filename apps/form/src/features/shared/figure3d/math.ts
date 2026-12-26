@@ -32,9 +32,9 @@ export const turn = (axis: Vec, degrees: number): Quat => {
   return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(degrees * RAD / 2)];
 };
 export const rotate = (q: Quat, v: Vec): Vec => {
-  const u: Vec = [q[0], q[1], q[2]];
-  const t = scale(cross(u, v), 2);
-  return add(add(v, scale(t, q[3])), cross(u, t));
+  // Twice the cross product, without allocating the intermediate vectors on every solver step.
+  const x = 2 * (q[1] * v[2] - q[2] * v[1]), y = 2 * (q[2] * v[0] - q[0] * v[2]), z = 2 * (q[0] * v[1] - q[1] * v[0]);
+  return [v[0] + x * q[3] + (q[1] * z - q[2] * y), v[1] + y * q[3] + (q[2] * x - q[0] * z), v[2] + z * q[3] + (q[0] * y - q[1] * x)];
 };
 export const slerp = (a: Quat, b: Quat, t: number): Quat => {
   let c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];

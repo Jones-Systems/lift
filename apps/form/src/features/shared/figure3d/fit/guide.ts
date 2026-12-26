@@ -4,8 +4,7 @@
 import type { AnatomyHeader, Body } from '../body';
 import { createBody } from '../body';
 import type { Exercise } from '../exercise';
-import { createStills } from '../motion';
-import { fitExercise, LEAST_ANKLE, readStill, USUAL_ANKLE, type Fitted, type Limits, type Reading, type Setup } from './fit';
+import { fitExercise, fitsFor, LEAST_ANKLE, USUAL_ANKLE, type Checked as Case, type Fitted, type Limits, type Setup } from './fit';
 import { buildOf, vary, type Build, type Person } from './person';
 import { factorsOf, shapeBody } from './shape';
 
@@ -51,8 +50,7 @@ const LEVEL = 80;
 const GAIN = 4;
 
 const DEG = Math.PI / 180, whole = (n: number): number => Math.round(n);
-type Case = { fitted: Fitted; top: Reading; low: Reading };
-type Mine = { file: Exercise; was: Body; build: Build; body: Body; usual: Body; limits: Limits; run: (body: Body, limits: Limits, setup?: Setup) => Case; shape: (b: Build) => Body; ankleError: number };
+type Mine = { build: Build; body: Body; usual: Body; limits: Limits; run: (body: Body, limits: Limits, setup?: Setup) => Case; thigh: (sds: number) => Body; ankleError: number };
 type Told = Omit<Guide, 'lift' | 'fitted' | 'body'>;
 
 /** Nothing, when some fit that was only a question does not exist. */
@@ -71,7 +69,7 @@ const bent = (l: Limits, by: number): Limits => ({ ...l, ankle: Math.min(USUAL_A
 /** How far a number moves when thighs and ankles are off by one standard deviation. A side that cannot be fitted counts as far as the other. */
 function unsure(m: Mine, value: (c: Case) => number): number {
   const { ankle } = m.limits, mid = value(m.run(m.body, m.limits)), half = (...sides: (() => Case)[]): number => { const off = sides.map((side) => attempt(() => Math.abs(value(side()) - mid))).filter((x) => x !== undefined); return off.length ? off.reduce((a, b) => a + b, 0) / off.length : 0; };
-  const thigh = (sds: number) => (): Case => m.run(m.shape(vary(m.build, 'thigh', sds)), m.limits), bend = (by: number) => (): Case => m.run(m.body, bent(m.limits, by));
+  const thigh = (sds: number) => (): Case => m.run(m.thigh(sds), m.limits), bend = (by: number) => (): Case => m.run(m.body, bent(m.limits, by));
   return Math.hypot(half(thigh(1), thigh(-1)), ankle === undefined ? 0 : half(bend(m.ankleError), bend(-m.ankleError)));
 }
 const ankleWork = (now: number, need: number): Step => ({ when: 'meanwhile', text: need - now <= GAIN
@@ -128,24 +126,35 @@ function lunge(m: Mine): Told {
 /** Lifts where only the place of the hands follows from the body. */
 const hands = (why: string) => (m: Mine): Told => {
   const wide = (c: Case, b: Body): number => (c.fitted.exercise.hands as { grip: number }).grip * b.biacromial * 100, value = wide(m.run(m.body, m.limits), m.body);
-  return { facts: [{ what: 'hands', value, usual: wide(m.run(m.usual, {}), m.usual), unit: 'cm', text: `Hold with the middle of your hands about ${whole(value)} cm apart${why}` }], ways: [], path: [] };
+  return { facts: [{ what: 'hands', value, usual: m.usual === m.body ? value : wide(m.run(m.usual, {}), m.usual), unit: 'cm', text: `Hold with the middle of your hands about ${whole(value)} cm apart${why}` }], ways: [], path: [] };
 };
 const press = hands('. Your forearms then stand upright under the load.'), row = hands(', a little wider than your shoulders.');
 function hinge(m: Mine): Told {
   const low = (c: Case, b: Body): number => (b.leg.L.ankle[1] + b.leg.L.shank - c.low.bar) * 100, mine = m.run(m.body, m.limits), value = low(mine, m.body);
   return { facts: [{ what: 'bar', value, usual: low(m.run(m.usual, {}), m.usual), unit: 'cm', text: `Lower the bar to about ${whole(Math.abs(value))} cm ${value >= 0 ? 'below' : 'above'} your knees, then come up.` }], ways: [], path: mine.fitted.gave.includes('depth') ? [{ when: 'now', text: 'Stop there. Further down, your back would have to round or the plates would touch the floor.' }] : [] };
 }
-const same = (): Told => ({ facts: [], ways: [], path: [] });
-const LIFTS: Record<string, (m: Mine) => Told> = { 'back-squat': squat, deadlift, 'reverse-lunge': lunge, 'romanian-deadlift': hinge, 'bench-press': press, 'bent-over-row': row, 'overhead-press': press, 'push-up': press, 'pull-up': press };
+const LIFTS: Partial<Record<string, (m: Mine) => Told>> = { 'back-squat': squat, deadlift, 'reverse-lunge': lunge, 'romanian-deadlift': hinge, 'bench-press': press, 'bent-over-row': row, 'overhead-press': press, 'push-up': press, 'pull-up': press };
 
 /**
  * Solves one lift for one person and says what it means. Give it the model file as it was scanned. If no fit holds, it says
  * so and leaves the lift on the scanned figure, so one lift that does not work never takes the others with it.
  */
 export function guideFor(file: Exercise, header: AnatomyHeader, { person, limits = {}, ankleError = 3 }: Lifter): Guide {
-  const was = createBody(header), shape = (b: Build): Body => shapeBody(header, factorsOf(b, person.group)).body, build = buildOf(person), body = shape(build), usual = shape(buildOf({ heightCm: person.heightCm, group: person.group }));
-  const run = (b: Body, l: Limits, setup: Setup = {}): Case => { const fitted = fitExercise(file, was, b, l, setup); if (fitted.failed) throw new NoFit(fitted.failed); const still = createStills(b, fitted.exercise, true); return { fitted, top: readStill(b, still(0)), low: readStill(b, still(1)) }; };
-  const fitted = fitExercise(file, was, body, limits), told = fitted.failed ? undefined : attempt(() => (LIFTS[file.id] ?? same)({ file, was, build, body, usual, limits, run, shape, ankleError }));
+  const was = createBody(header), shape = (b: Build): Body => shapeBody(header, factorsOf(b, person.group)).body, build = buildOf(person), body = shape(build);
+  const tell = LIFTS[file.id], fit = fitsFor(file, was);
+  const usual = person.readings && tell ? shape(buildOf({ heightCm: person.heightCm, group: person.group })) : body;
+  const nearby = new Map<number, Body>(), thigh = (sds: number) => {
+    if (!nearby.has(sds)) nearby.set(sds, shape(vary(build, 'thigh', sds)));
+    return nearby.get(sds)!;
+  };
+  const run = (b: Body, l: Limits, setup?: Setup): Case => {
+    const result = fit(b, l, setup);
+    if (typeof result === 'string') throw new NoFit(result);
+    return result;
+  };
+  const primary = tell ? fit(body, limits) : { fitted: fitExercise(file, was, body, limits) };
+  const fitted = typeof primary === 'string' ? { exercise: file, gave: [], failed: primary } : primary.fitted;
+  const told = fitted.failed ? undefined : tell ? attempt(() => tell({ build, body, usual, limits, run, thigh, ankleError })) : { facts: [], ways: [], path: [] };
   return told ? { lift: file.id, fitted, body: 'theirs', ...told } : { lift: file.id, fitted: { exercise: file, gave: [], failed: fitted.failed ?? 'no guidance' }, body: 'scanned', note: 'This shows an average build. We could not fit this lift to you yet.', facts: [], ways: [], path: [] };
 }
 
