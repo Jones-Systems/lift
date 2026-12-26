@@ -1,0 +1,24 @@
+appId: com.jonessystems.form.private
+---
+# Only recover an interrupted edit. A missing name without a system prompt
+# is a failed assertion, not a reason to type again.
+- runFlow:
+    when:
+      visible: "Save Password.*"
+    commands:
+      - runFlow: dismiss-password.yaml
+      - runFlow:
+          when:
+            notVisible:
+              id: a-name-field-input
+              text: "${E2E_NAME}"
+          commands:
+            - tapOn:
+                id: a-name-field-input
+            - eraseText: 15
+            - inputText: "${E2E_NAME}"
+      - tapOn:
+          id: a-email-title
+      - assertVisible:
+          id: a-name-field-input
+          text: "${E2E_NAME}"

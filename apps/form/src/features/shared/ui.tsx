@@ -32,7 +32,7 @@ export function selectionHaptic() {
 
 /* ---------------- screen scaffold: nav, scrolling page, bottom accessory ---------------- */
 
-type ScreenProps = { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string };
+type ScreenProps = { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string; insetScroll?: boolean };
 
 /**
  * One page. VoiceOver goes to its title once for each new `testID`; pass `page` where one testID covers several
@@ -43,15 +43,18 @@ export function Screen({ page, focusTitle, ...props }: ScreenProps & { page?: st
 }
 
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
-function ScreenFrame({ nav, children, footer, testID }: ScreenProps) {
+function ScreenFrame({ nav, children, footer, testID, insetScroll }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  // Keep interactive rows out of the status bar's tap target even mid-scroll.
+  const scrollTop = insetScroll ? insets.top : 0;
   const { theme } = useUiCustomization();
   const paper = theme && { backgroundColor: theme.paper };
   // The footer floats over the page, and grows with text size and extra buttons, so the page's end has to clear its real height.
   const [footerHeight, setFooterHeight] = useState(0);
   return (
     <KeyboardAvoidingView testID={testID} style={[s.fill, paper]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={[s.fill, paper]} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
+      <ScrollView style={[s.fill, paper, { marginTop: scrollTop }]}
+        contentContainerStyle={[s.page, { paddingTop: insets.top - scrollTop + L.frame.navGap }]}
         keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never">
         {nav === undefined ? <View style={s.navSpacer} /> : nav}
         {children}
