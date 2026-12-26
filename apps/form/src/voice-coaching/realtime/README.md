@@ -7,6 +7,8 @@ before connecting. Keep the safety text visible until the person dismisses it.
 After local speech completes they can explicitly resume with a new question.
 Destroy the host on navigation or account change. No screen is installed.
 
+Live needs [Expo's default streaming fetch](https://docs.expo.dev/versions/v57.0.0/sdk/expo/#expofetch-api) for bounded replies. Leave `EXPO_PUBLIC_USE_RN_FETCH` unset.
+
 ## iOS binding (disabled)
 
 After microphone permission, pass the result of `createIOSLiveMedia()` from

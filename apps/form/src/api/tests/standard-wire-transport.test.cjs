@@ -334,6 +334,15 @@ test('bounded wire exchange excludes ambient cookies while retaining its bearer 
   assert.equal(JSON.parse(f.storage.value).token, 'original');
 });
 
+test('live control uses the bounded reader with a native signal and stops dispatch after cancellation', async () => {
+  const f = await fixture(async () => json({ state: 'live' }));
+  const control = new NativeAbortController();
+  assert.equal(await f.api.exchangeLiveVoice('{}', control.signal, 3000), '{"state":"live"}');
+  control.abort();
+  await assert.rejects(f.api.exchangeLiveVoice('{}', control.signal, 3000), { code: 'transport_interrupted', effectUnknown: false });
+  assert.equal(f.calls.length, 1);
+});
+
 test('live voice posts once to the session endpoint and never retries an uncertain creation or reads a quota', async () => {
   const f = await fixture(async (init, url) => {
     assert.equal(url, 'https://form.example.invalid/v1/coaching/live/session');
