@@ -132,8 +132,8 @@ function sourceItem(value: unknown, object: Read): SourcePrescriptionItem {
   const domain = object(row.registeredDomain, ['exerciseId', 'variantId', 'identity', 'registration', 'recordDigest']);
   const identity = object(domain.identity, ['repository', 'revision', 'path', 'sha256', 'nativeId']);
   const pin = object(domain.registration, ['id', 'revision', 'digest', 'bytes']);
-  const result: SourcePrescriptionItem = {
-    id: id(row.id), native: native(row.native, object), load: load(row.load, object),
+  const result = {
+    id: id(row.id), native: native(row.native, object),
     registeredDomain: {
       exerciseId: id(domain.exerciseId), variantId: reference(domain.variantId), recordDigest: digest(domain.recordDigest),
       identity: { repository: reference(identity.repository), revision: reference(identity.revision), path: reference(identity.path),
@@ -142,7 +142,7 @@ function sourceItem(value: unknown, object: Read): SourcePrescriptionItem {
     },
   };
   if (result.native.exercise_id !== result.registeredDomain.identity.nativeId) return invalid();
-  return result;
+  return { id: result.id, native: result.native, load: load(row.load, object), registeredDomain: result.registeredDomain };
 }
 function legacyItem(value: unknown, object: Read): PlanItem {
   const row = object(value, ['id', ...LEGACY_ITEM], [], SOURCE_ITEM);
@@ -150,33 +150,63 @@ function legacyItem(value: unknown, object: Read): PlanItem {
     repMin: num(row.repMin, 1, 100), repMax: num(row.repMax, 1, 100), targetKg: num(row.targetKg, 0, 500, false) };
   return result.repMin <= result.repMax ? result : invalid();
 }
+// A new variant can change its own fields. Still check its siblings before classifying the whole plan.
+function knownVariant<T>(read: () => T): T | undefined {
+  try { return read(); }
+  catch (error) {
+    if (!isNewerThanApp(error)) throw error;
+    return undefined;
+  }
+}
+function planOrigin(value: unknown, object: Read) {
+  variant(value, 'kind', ['form-adaptation']);
+  const row = object(value, ['kind', 'id', 'revision']);
+  return { kind: literal(row.kind, ['form-adaptation']), id: reference(row.id), revision: reference(row.revision) };
+}
+function planDuration(value: unknown, object: Read) {
+  variant(value, 'kind', ['estimated-range']);
+  const row = object(value, ['kind', 'minMinutes', 'maxMinutes']);
+  const minMinutes = num(row.minMinutes, 5, 180), maxMinutes = num(row.maxMinutes, 5, 180);
+  if (minMinutes > maxMinutes) return invalid();
+  return { kind: literal(row.kind, ['estimated-range']), minMinutes, maxMinutes };
+}
 function plan(value: unknown, object: Read): StoredPlan {
   const schema = sentField(value, 'schema');
+  const planName = (value: unknown) => nonblank(text(value, 1, Number.MAX_SAFE_INTEGER).trim(), 100);
   if (schema !== undefined && schema !== 'form.source-prescription-plan/v1') {
     const version = typeof schema === 'string' && /^form\.source-prescription-plan\/v([1-9]\d*)$/.exec(schema);
     if (!version || !Number.isSafeInteger(Number(version[1]))) return invalid();
-    // Even when the plan shape changes, the list still uses its ID and archive flag.
-    id(sentField(value, 'id'));
-    const archived = sentField(value, 'archived');
-    if (archived !== undefined) bool(archived);
+    // Only the ID is required across versions. Validate known fields that are still present.
+    const row = value as Record<string, unknown>;
+    id(row.id);
+    if (has(row, 'archived')) bool(row.archived);
+    if (has(row, 'revision')) num(row.revision);
+    if (has(row, 'createdAt')) instant(row.createdAt);
+    if (has(row, 'updatedAt')) instant(row.updatedAt);
+    if (has(row, 'name')) planName(row.name);
+    if (has(row, 'minutes')) num(row.minutes, 5, 180);
+    if (has(row, 'origin')) knownVariant(() => planOrigin(row.origin, object));
+    if (has(row, 'duration')) knownVariant(() => planDuration(row.duration, object));
+    if (has(row, 'items')) unique(array(row.items, item => {
+      if (sentField(item, 'native') !== undefined) knownVariant(() => sourceItem(item, object));
+      else if (sentField(item, 'exerciseId') !== undefined) legacyItem(item, object);
+      return id(sentField(item, 'id'));
+    }, 1, 50), item => item);
     throw newerThanApp(new Error('newer_training_value'));
   }
   const base = ['id', 'revision', 'archived', 'createdAt', 'updatedAt', 'name', 'items'];
   const probe = object(value, base, ['schema', 'origin', 'duration', 'minutes']);
   const source = has(probe, 'schema');
   const row = exact(probe, [...base, ...(source ? ['schema', 'origin', 'duration'] : ['minutes'])]);
-  const name = text(row.name, 1, Number.MAX_SAFE_INTEGER).trim();
-  nonblank(name, 100);
   const metadata = { id: id(row.id), revision: num(row.revision), archived: bool(row.archived),
-    createdAt: instant(row.createdAt), updatedAt: instant(row.updatedAt), name };
+    createdAt: instant(row.createdAt), updatedAt: instant(row.updatedAt), name: planName(row.name) };
   if (!source) return { ...metadata, minutes: num(row.minutes, 5, 180), items: unique(array(row.items, item => legacyItem(item, object), 1, 50), item => item.id) };
-  variant(row.origin, 'kind', ['form-adaptation']); variant(row.duration, 'kind', ['estimated-range']);
-  const origin = object(row.origin, ['kind', 'id', 'revision']), duration = object(row.duration, ['kind', 'minMinutes', 'maxMinutes']);
-  const range = { kind: literal(duration.kind, ['estimated-range']), minMinutes: num(duration.minMinutes, 5, 180), maxMinutes: num(duration.maxMinutes, 5, 180) };
-  if (range.minMinutes > range.maxMinutes) return invalid();
-  return { ...metadata, schema: literal(row.schema, ['form.source-prescription-plan/v1']),
-    origin: { kind: literal(origin.kind, ['form-adaptation']), id: reference(origin.id), revision: reference(origin.revision) },
-    duration: range, items: unique(array(row.items, item => sourceItem(item, object), 1, 50), item => item.id) };
+  const origin = knownVariant(() => planOrigin(row.origin, object));
+  const duration = knownVariant(() => planDuration(row.duration, object));
+  const sent = unique(array(row.items, item => item, 1, 50), item => id(sentField(item, 'id')));
+  const items = sent.map(item => knownVariant(() => sourceItem(item, object)));
+  if (!origin || !duration || !items.every(item => item !== undefined)) throw newerThanApp(new Error('newer_training_value'));
+  return { ...metadata, schema: literal(row.schema, ['form.source-prescription-plan/v1']), origin, duration, items };
 }
 function reportedLoad(value: unknown, object: Read): SourceReportedLoad {
   const probe = object(value, ['state'], ['value', 'unit', 'basis', 'confirmed', 'reason'], [...AMOUNTS, 'kind']);
@@ -352,7 +382,17 @@ function statsSeries(value: unknown): StatsSeries {
 }
 function statsRecord(value: unknown): StatsRecord {
   const setId = id(sentField(value, 'setId'));
-  variant(value, 'kind', ['weight', 'e1rm']);
+  const kind = sentField(value, 'kind');
+  if (kind !== 'weight' && kind !== 'e1rm') {
+    const row = object(value, ['kind', 'setId'], ['exerciseId', 'date', 'sessionId', 'weightKg', 'reps', 'e1rmKg', 'previousKg']);
+    if (has(row, 'exerciseId')) id(row.exerciseId);
+    if (has(row, 'sessionId')) id(row.sessionId);
+    if (has(row, 'date')) civilDate(row.date);
+    if (has(row, 'weightKg')) kg(row.weightKg);
+    if (has(row, 'reps')) num(row.reps, 1, 100);
+    for (const key of ['e1rmKg', 'previousKg']) if (has(row, key)) nullable(row[key], item => kg(item, 5000));
+    literal(kind, ['weight', 'e1rm']);
+  }
   const row = object(value, ['exerciseId', 'date', 'sessionId', 'setId', 'kind', 'weightKg', 'reps', 'e1rmKg', 'previousKg']);
   return { exerciseId: id(row.exerciseId), date: civilDate(row.date), sessionId: id(row.sessionId), setId,
     kind: literal(row.kind, ['weight', 'e1rm']), weightKg: kg(row.weightKg), reps: num(row.reps, 1, 100),

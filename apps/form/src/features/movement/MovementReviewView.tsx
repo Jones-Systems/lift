@@ -13,6 +13,7 @@ import { Footnote, Notice, Panel, PlainAction, PrimaryAction, Txt } from '../sha
 import { toServerError } from '../training/model';
 import { BarPathOverlaySvg } from './BarPathOverlaySvg';
 import { MC } from './copy';
+import { useBlockedChecks } from './useSessionAssessments';
 import type { MovementReview, ReviewRep, ReviewStatus } from './review';
 
 type SaveState = { status: 'idle' | 'saving' | 'saved' | 'unknown' | 'failed'; record?: MovementAssessmentRecord };
@@ -107,6 +108,9 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
   const deleteKey = useCommandKey();
   const calibrated = review.calibration.calibrated;
   const savedId = save.record?.id ?? review.savedId;
+  const blockedChecks = useBlockedChecks(store);
+  const conflict = savedId && blockedChecks?.has(savedId);
+  useEffect(() => { if (conflict) setRemove('idle'); }, [conflict]);
   useEffect(() => { setSelectedRep(review.reps[0]?.rep ?? null); setSave({ status: 'idle' }); setRemove('idle'); }, [review]);
   // The question replaces the button that was pressed, and the waits only change a button's label.
   useAnnounce(remove === 'confirm' ? MC.deleteConfirm : remove === 'deleting' ? MC.deleting : save.status === 'saving' ? MC.saving : null);
@@ -127,7 +131,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
     }
   };
   const doDelete = async () => {
-    if (!store || !savedId || remove === 'deleting') return;
+    if (!store || !savedId || store.identities.snapshot().has(savedId) || remove === 'deleting') return;
     const key = deleteKey.keyFor({ delete: savedId });
     setRemove('deleting');
     try {
@@ -256,7 +260,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
       )}
 
       <View style={s.actions}>
-        {review.savedId ? null : save.status === 'saved' ? (
+        {conflict ? <Notice kind="warning" text={MC.checkConflict} announce /> : review.savedId ? null : save.status === 'saved' ? (
           <Notice kind="success" text={MC.saved} captureId="movement-saved" announce />
         ) : blocked ? (
           <Txt role="meta" tone="secondary" testID="movement-save-blocked">{blocked}</Txt>
@@ -267,7 +271,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
         {save.status === 'unknown' ? <Notice kind="warning" text={MC.saveUnknown} captureId="movement-save-unknown" announce /> : null}
         {save.status === 'failed' ? <Notice kind="error" text={MC.saveFailed} captureId="movement-save-failed" announce /> : null}
         {onRetake ? <PlainAction label={MC.retake} captureId="movement-retake" chevron={null} onPress={onRetake} /> : null}
-        {savedId && store ? (
+        {savedId && store && !conflict ? (
           remove === 'confirm' || remove === 'deleting' ? (
             <View style={s.confirm} testID="movement-delete-confirm">
               <Txt role="body">{MC.deleteConfirm}</Txt>

@@ -26,7 +26,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Plans > Create a plan, Edit plan or a plan row
 - Reachable: Shipped
 - Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
-- States: new plan; existing plan; done disabled; banner (stale, unknown, failed); advanced detail; leaving with unsaved changes; merged with another phone’s changes; draft kept with saving disabled if a refresh returns a newer format; unconfirmed edit after a reply for another plan
+- States: new plan; existing plan; done disabled; banner (stale, unknown, failed); advanced detail; leaving with unsaved changes; merged with another phone’s changes; draft kept with saving disabled when a list or stale edit readback shows a newer, archived, replaced or missing plan; Plans reflects the readback after discarding the draft; unconfirmed edit after a reply for another plan
 - Test ids: `screen-plan-edit` `a-plan-done` `a-plan-title` `a-plan-move-*` `a-plan-add`
 
 ## Movement picker sheet
@@ -44,6 +44,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Plan edit > Back with unsaved changes
 - Reachable: Shipped
 - Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx)
+- States: default; Save disabled for an unavailable plan, with Keep editing and Discard still available
 - Test ids: `a-plan-leave` `a-plan-leave-close` `a-plan-leave-save` `a-plan-leave-discard` `a-plan-leave-keep`
 
 ## Movement sheet

@@ -1,12 +1,18 @@
 // Saved Movement Assessments for one workout session, indexed by set and by movement so Workout and Session
 // Detail can show a compact badge per set. A failed load shows a quiet notice and no badges; it never blocks logging.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MovementAssessmentList, MovementAssessmentRecord, MovementAssessmentStore } from '../../api/movementAssessments';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AssessmentConflict, type MovementAssessmentList, type MovementAssessmentRecord, type MovementAssessmentStore } from '../../api/movementAssessments';
 import { useAnnounce } from '../shared/announce';
 import { MC } from './copy';
 
+const noStore = () => () => {};
+const empty = () => undefined;
+export function useBlockedChecks(store: MovementAssessmentStore | null) {
+  return useSyncExternalStore(store?.identities.subscribe ?? noStore, store?.identities.snapshot ?? empty);
+}
+
 export type SessionAssessments = {
-  status: 'idle' | 'loading' | 'ready' | 'error';
+  status: 'idle' | 'loading' | 'ready' | 'error' | 'conflict';
   items: readonly MovementAssessmentRecord[];
   /** Checks only a newer app can show. */
   newer: NonNullable<MovementAssessmentList['newer']>;
@@ -34,6 +40,7 @@ function newestBy(items: readonly MovementAssessmentRecord[], key: (r: MovementA
 
 export function useSessionAssessments(store: MovementAssessmentStore | null, workoutSessionId: string | null): SessionAssessments {
   const [state, setState] = useState<Pick<SessionAssessments, 'status' | 'items' | 'newer'>>({ status: 'idle', items: [], newer: [] });
+  const blocked = useBlockedChecks(store);
   const version = useRef(0);
   const loading = useRef(false);
   // Said here, once: every movement of a finished workout shows the same notice.
@@ -49,24 +56,41 @@ export function useSessionAssessments(store: MovementAssessmentStore | null, wor
       loading.current = false;
       setState(next);
     };
+    const before = store.identities.snapshot();
     store.listMovementAssessments({ workoutSessionId, limit: 200 })
-      .then(({ items, newer = [] }) => settle(() => ({ status: 'ready', items, newer })), () => settle(prev => ({ ...prev, status: 'error' })));
+      .then(({ items, newer = [] }) => {
+        if (v !== version.current) return;
+        store.identities.accept(before, { items, newer });
+        settle(() => ({ status: 'ready', items, newer }));
+      }, error => {
+        if (error instanceof AssessmentConflict) store.identities.quarantine(error.ids);
+        settle(prev => ({ ...prev, status: error instanceof AssessmentConflict ? 'conflict' : 'error' }));
+      });
   }, [store, workoutSessionId]);
   useEffect(() => { load(); return () => { version.current += 1; }; }, [load]);
   // A list already on its way may not know about a check just saved or deleted, so it is asked for again.
   const refresh = useCallback(() => { if (loading.current) load(); }, [load]);
   const added = useCallback((record: MovementAssessmentRecord) => {
     if (record.workoutSessionId !== workoutSessionId) return;
-    setState(prev => ({ ...prev, status: prev.status === 'idle' ? 'ready' : prev.status, items: [...prev.items.filter(i => i.id !== record.id), record] }));
+    store?.identities.receipt(record, state.items.find(item => item.id === record.id));
+    if (store?.identities.snapshot().has(record.id)) {
+      setState(prev => ({ ...prev, status: 'conflict' }));
+    } else {
+      setState(prev => ({ ...prev, status: prev.status === 'idle' ? 'ready' : prev.status, items: [...prev.items.filter(i => i.id !== record.id), record] }));
+    }
     refresh();
-  }, [workoutSessionId, refresh]);
+  }, [workoutSessionId, refresh, store, state.items]);
   const removed = useCallback((id: string) => {
     setState(prev => ({ ...prev, items: prev.items.filter(i => i.id !== id) }));
     refresh();
   }, [refresh]);
-  return useMemo(() => ({
-    status: state.status, items: state.items, newer: state.newer,
-    bySet: newestBy(state.items, r => r.setId), byOccurrence: newestBy(state.items, r => r.exerciseOccurrenceId),
-    reload: load, added, removed,
-  }), [state, load, added, removed]);
+  return useMemo(() => {
+    const items = state.items.filter(item => !blocked?.has(item.id));
+    const newer = state.newer.filter(item => blocked?.get(item.id) !== 'conflict');
+    return {
+      status: items.length !== state.items.length || newer.length !== state.newer.length ? 'conflict' : state.status, items, newer,
+      bySet: newestBy(items, r => r.setId), byOccurrence: newestBy(items, r => r.exerciseOccurrenceId),
+      reload: load, added, removed,
+    };
+  }, [state, blocked, load, added, removed]);
 }

@@ -2590,7 +2590,8 @@
         "week figures unavailable or stale",
         "ordered or hidden sections",
         "pinned Resume when the workout card is hidden",
-        "week, month or upcoming schedule"
+        "week, month or upcoming schedule",
+        "personal records report asks for an update when newer records could affect the total"
       ],
       "variants": {
         "appMode": "supported",
@@ -3431,7 +3432,8 @@
         "advanced detail",
         "leaving with unsaved changes",
         "merged with another phone’s changes",
-        "draft kept with saving disabled if a refresh returns a newer format",
+        "draft kept with saving disabled when a list or stale edit readback shows a newer, archived, replaced or missing plan",
+        "Plans reflects the readback after discarding the draft",
         "unconfirmed edit after a reply for another plan"
       ],
       "variants": {
@@ -3522,7 +3524,8 @@
         "Plan edit > Back with unsaved changes"
       ],
       "states": [
-        "default"
+        "default",
+        "Save disabled for an unavailable plan, with Keep editing and Discard still available"
       ],
       "variants": {
         "appMode": "n/a",
@@ -3957,7 +3960,8 @@
         "stale",
         "advanced",
         "ordered or hidden sections",
-        "weekly, monthly or rolling 90-day reports"
+        "weekly, monthly or rolling 90-day reports",
+        "personal records report asks for an update when newer records could affect the total"
       ],
       "variants": {
         "appMode": "supported",
@@ -9453,7 +9457,8 @@
       "states": [
         "default",
         "a newer check under its movement",
-        "one notice by the workout title for newer checks without a matching movement or set"
+        "one notice by the workout title for newer checks without a matching movement or set",
+        "conflicting saved checks have no badge and offer Try again"
       ],
       "variants": {
         "appMode": "n/a",
@@ -9511,7 +9516,8 @@
       "states": [
         "default",
         "stale after a failed refresh",
-        "a lift or check newer than this app"
+        "a lift or check newer than this app",
+        "conflicting checks hidden until a clean refresh, with Try again"
       ],
       "variants": {
         "appMode": "n/a",
@@ -9917,6 +9923,7 @@
         "result",
         "could not judge",
         "saving",
+        "conflicting save receipt with a warning and no Delete action",
         "saved",
         "save failed",
         "deleted"
@@ -10003,7 +10010,8 @@
         "Check form: review > Delete, once saved"
       ],
       "states": [
-        "default"
+        "default",
+        "confirmation withdrawn if a refresh finds conflicting checks"
       ],
       "variants": {
         "appMode": "n/a",

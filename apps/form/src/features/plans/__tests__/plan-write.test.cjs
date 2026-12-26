@@ -258,20 +258,28 @@ test('closed mixed readback reconciles only the exact legacy plan without losing
 });
 
 test('source replacement archived duplicate missing and malformed readbacks cannot settle an unknown legacy edit', async () => {
-  const pages = [
-    { items: [sourcePlan('plan-1')] }, { items: [plan({ archived: true })] }, { items: [plan(), plan()] },
-    { items: [sourcePlan()] }, { items: [{ ...plan(), planId: 'other' }] },
-  ];
-  for (const page of pages) {
+  const unavailable = [{ items: [sourcePlan('plan-1')] }, { items: [plan({ archived: true })] },
+    { items: [sourcePlan()] }, { items: [plan({ schema: 'form.source-prescription-plan/v2' })] }];
+  const malformed = [{ items: [plan(), plan()] }, { items: [{ ...plan(), planId: 'other' }] }];
+  for (const page of [...unavailable, ...malformed]) {
     let attempts = 0;
     const { read, calls } = fixture(plan(), { plans: async () => page, editPlan: async () => {
       if (++attempts === 1) throw unknown();
       throw new ApiError(409, 'stale_revision', 'Changed');
     } });
-    edit(read, { repMax: 12 }); done(read); await drain(); retry(read)(); await drain();
-    assert.equal(calls.read, 1); assert.equal(calls.saved.length, 0); assert.equal(typeof retry(read), 'function');
+    edit(read, { repMax: 12 }); done(read); await drain();
+    const retryOriginal = retry(read);
+    retryOriginal(); await drain();
+    assert.equal(calls.read, 1); assert.equal(calls.saved.length, 0);
     nav(read).onBack(); done(read); await drain(); assert.equal(calls.back, 0); assert.equal(calls.edit.length, 2);
-    retry(read)(); await drain(); assert.deepEqual(calls.edit[2], calls.edit[0]);
+    if (unavailable.includes(page)) {
+      assert.equal(control(read, 'a-plan-leave-save').disabled, true);
+      retryOriginal(); await drain();
+      assert.equal(calls.edit.length, 2);
+    } else {
+      assert.equal(typeof retry(read), 'function');
+      retry(read)(); await drain(); assert.deepEqual(calls.edit[2], calls.edit[0]);
+    }
   }
 });
 

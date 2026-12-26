@@ -16,6 +16,9 @@ import type { SessionAssessments } from './useSessionAssessments';
 
 /** A check can belong to the workout without a movement or confirmed set to put it under. */
 export function SessionCheckNotice({ session, assessments }: { session: WorkoutSession; assessments: SessionAssessments }) {
+  if (assessments.status === 'conflict') {
+    return <Notice kind="warning" text={MC.checkConflict} announce action={{ label: MC.tryAgain, onPress: assessments.reload }} />;
+  }
   const count = assessments.newer.filter(check => check.exerciseOccurrenceId !== undefined
     ? !session.occurrences.some(item => item.id === check.exerciseOccurrenceId)
     : !session.sets.some(set => set.status === 'confirmed' && set.id === check.setId)).length;
@@ -69,7 +72,7 @@ export function FormCheckEntry({ ports, target, assessments, sets, testID = 'for
       ) : null}
       <MovementCaptureFlow visible={checking} target={target} ports={ports} onClose={() => setChecking(false)}
         onSaved={record => assessments.added(record)} onDeleted={id => assessments.removed(id)} />
-      <SavedAssessmentModal record={open} ports={ports} onClose={() => setOpen(null)} onDeleted={id => assessments.removed(id)} />
+      <SavedAssessmentModal record={open && assessments.items.some(item => item.id === open.id) ? open : null} ports={ports} onClose={() => setOpen(null)} onDeleted={id => assessments.removed(id)} />
     </View>
   );
 }

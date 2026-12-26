@@ -209,7 +209,12 @@ test('Today and Workout explain a mixed list before starting a readable plan', a
   expect(screen.getByTestId('a-start')).toBeEnabled();
 });
 
-test('a late list that hides the edited plan keeps the reopened draft until its owner discards it', async () => {
+test.each([
+  { state: 'newer', plans: [later] },
+  { state: 'newer and archived', plans: [{ ...later, archived: true }] },
+  { state: 'archived', plans: [{ ...starter, archived: true }] },
+  { state: 'missing', plans: [] },
+])('a late list keeps the reopened draft until its owner discards it when the plan is $state', async ({ state, plans }) => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   const server = await openSetup({ finished: true });
   server.plans = [starter];
@@ -221,7 +226,7 @@ test('a late list that hides the edited plan keeps the reopened draft until its 
   await press('a-plan-done');
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
-  server.next['GET /v1/plans'] = [async () => { await held; return json({ items: [later] }); }];
+  server.next['GET /v1/plans'] = [async () => { await held; return json({ items: plans }); }];
   await press('a-back');
   await press('a-plan-leave-discard');
   await press('a-plan-edit');
@@ -235,8 +240,48 @@ test('a late list that hides the edited plan keeps the reopened draft until its 
   expect(screen.getByDisplayValue('Keep my draft')).toBeTruthy();
   await press('a-back');
   await press('a-plan-leave-discard');
-  expect(screen.getByTestId('a-plans-newer')).toBeTruthy();
+  expect(screen.getByTestId('screen-plans')).toBeTruthy();
+  expect(screen.queryByTestId('a-plans-newer') !== null).toBe(state === 'newer');
+  expect(screen.queryByTestId('a-plan-edit')).toBeNull();
   expect(server.writes).toEqual(['PATCH /v1/plans/starter']);
+});
+
+test('only an account match admits a newer plan alongside a readable one', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = await openSetup({ finished: true });
+  server.plans = [{ ...later, accountId: 'ben' }, second];
+  await server.open();
+  await openPlans(server);
+  expect(screen.queryByTestId('a-plan-active')).toBeNull();
+  server.plans = [{ ...later, accountId: 'ada' }, second];
+  await tryAgain();
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Second plan', { exact: false });
+  expect(screen.getByTestId('a-plans-newer')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+test.each([{}, { accountId: 'ada' }])('stale readback of a newer plan %j blocks another PATCH and replaces the old list entry', async identity => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = await openSetup({ finished: true });
+  server.plans = [starter];
+  await server.open();
+  await openPlans(server);
+  await press('a-plan-edit');
+  await fireEvent.changeText(screen.getByLabelText('Plan name'), 'Keep my draft');
+  server.next['PATCH /v1/plans/starter'] = [async () => json({ code: 'stale_revision' }, 409)];
+  server.plans = [{ ...later, ...identity }, second];
+  await press('a-plan-done');
+  expect(screen.getByText(/Update the app/)).toBeTruthy();
+  expect(screen.getByDisplayValue('Keep my draft')).toBeTruthy();
+  expect(screen.getByTestId('a-plan-done')).toBeDisabled();
+  await press('a-plan-done');
+  expect(server.writes).toEqual(['PATCH /v1/plans/starter']);
+  server.lose('GET /v1/plans');
+  await press('a-back');
+  expect(screen.getByTestId('a-plan-leave-save')).toBeDisabled();
+  await press('a-plan-leave-discard');
+  expect(screen.getByTestId('a-plans-newer')).toBeTruthy();
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Second plan', { exact: false });
 });
 
 test.each(['readable', 'newer'])('a wrong edit reply never redirects a retry to a %s plan', async other => {

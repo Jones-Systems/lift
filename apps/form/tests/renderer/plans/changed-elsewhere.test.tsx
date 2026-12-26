@@ -73,6 +73,7 @@ test('a plan the other phone saved in a newer format asks for an update, and not
   await press('a-plan-move-2'); await heavier(); await press('a-move-save');
   await press('a-plan-done');
   expect(screen.getByText('Update the app to see this')).toBeTruthy();
+  expect(screen.getByTestId('a-plan-done')).toBeDisabled();
   expect(shown(/Calf raise.*20\.5 kg/)).toBe(true);
   expect(onSaved).not.toHaveBeenCalled();
   expect(saved().items).toEqual([item('raise')]);

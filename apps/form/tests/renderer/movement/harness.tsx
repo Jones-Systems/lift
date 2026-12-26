@@ -5,7 +5,7 @@ import { jest } from '@jest/globals';
 import type { ComponentType } from 'react';
 import { View } from 'react-native';
 import {
-  decodeMovementAssessment, type MovementAssessmentInput, type MovementAssessmentRecord, type MovementAssessmentStore,
+  AssessmentIdentities, decodeMovementAssessment, type MovementAssessmentInput, type MovementAssessmentRecord, type MovementAssessmentStore,
   type MovementAssessmentList, type MovementCapabilities,
 } from '../../../src/api/movementAssessments';
 import type { SavedBodyProportions } from '../../../src/body/scan/proportions';
@@ -132,6 +132,7 @@ export function fakeStore(initial: MovementAssessmentRecord[] = [], capabilities
   const items = [...initial];
   let next = 1;
   const store = {
+    identities: new AssessmentIdentities(),
     saveMovementAssessment: jest.fn(async (input: MovementAssessmentInput, key: string) => {
       void key;
       const saved = record(`saved-${next++}`, input, `2026-12-15T11:0${next}:00.000Z`);

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ApiError, commandKey } from '../../api/client';
-import type { AppMode, Exercise, Plan, PlanItem } from '../../api/domain';
+import type { AppMode, Exercise, Plan, PlanItem, StoredPlan } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SaveResult } from '../contract';
 import { useAnnounce } from '../shared/announce';
@@ -79,11 +79,17 @@ function mergeItems(before: PlanItem[], mine: PlanItem[], latest: PlanItem[]): P
   ];
 }
 
-export function PlanEditScreen({ resources, plan, newer = false, exercises, appMode, loadUnit, defaultMinutes, onBack, onSaved, onUnauthenticated }: {
+type UnavailablePlan = 'newer' | 'missing';
+
+export function PlanEditScreen({ resources, plan, accountId, unavailable, beginPlanRead, exercises, appMode, loadUnit, defaultMinutes,
+  onBack, onSaved, onUnauthenticated }: {
   resources: FormResources;
   /** null creates a new plan (DGR-004). */
   plan: Plan | null;
-  newer?: boolean;
+  accountId?: string;
+  unavailable?: UnavailablePlan;
+  /** Order a stale edit's readback with other reads of the same account's plan list. */
+  beginPlanRead?: () => (plans: { items: StoredPlan[]; newer?: string[] }) => void;
   exercises: Exercise[];
   appMode: AppMode;
   loadUnit: 'kg' | 'lb';
@@ -102,8 +108,10 @@ export function PlanEditScreen({ resources, plan, newer = false, exercises, appM
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  const saveUnavailable = useRef(newer);
-  saveUnavailable.current = newer;
+  const [readbackIssue, setReadbackIssue] = useState<UnavailablePlan>();
+  const issue = unavailable ?? readbackIssue;
+  const saveUnavailable = useRef(!!issue);
+  saveUnavailable.current = !!issue;
   const pending = useRef<PlanCommand | null>(null);
   const alive = useRef(true);
   const [banner, setBanner] = useState<Banner>(null);
@@ -139,14 +147,20 @@ export function PlanEditScreen({ resources, plan, newer = false, exercises, appM
       }
     };
     assertCurrent();
+    const publish = beginPlanRead?.();
     const training = await originalResources.sourceTraining();
     assertCurrent();
-    const plans = await training.plans();
+    const plans = await training.plans(accountId);
     assertCurrent();
+    publish?.(plans);
     const matches = plans.items.filter(p => p.id === planId);
     const latest = matches.length === 1 ? matches[0] : undefined;
-    if (planId && plans.newer?.includes(planId)) throw new ApiError(409, 'newer_item', COPY.newerItem);
-    if (!latest || latest.archived || 'schema' in latest) throw new ApiError(404, 'not_found', 'This plan is no longer available.');
+    if (!latest || latest.archived || 'schema' in latest) {
+      const newer = planId && plans.newer?.includes(planId);
+      saveUnavailable.current = true;
+      setReadbackIssue(newer ? 'newer' : 'missing');
+      throw newer ? new ApiError(409, 'newer_item', COPY.newerItem) : new ApiError(404, 'not_found', 'This plan is no longer available.');
+    }
     return latest;
   };
 
@@ -235,13 +249,14 @@ export function PlanEditScreen({ resources, plan, newer = false, exercises, appM
     <>
       <Screen testID="screen-plan-edit"
         nav={<Nav back="Plans" onBack={back} trailing={<PlainAction label="Done" captureId="a-plan-done" chevron={null} placement="trailing"
-          disabled={newer || blocked || items.length === 0} onPress={done} />} />}>
+          disabled={!!issue || blocked || items.length === 0} onPress={done} />} />}>
         <Gutter>
           <Title text={title} testID="a-plan-title" />
           <Subtitle text="Edits apply to your next workout. Past workouts keep what you did." />
         </Gutter>
         <Section>
-          {newer ? <Notice kind="info" text="This plan changed. Update the app before saving changes." announce />
+          {issue ? <Notice kind="info" text={issue === 'missing' ? 'This plan is no longer available. Your changes can’t be saved.'
+            : readbackIssue ? COPY.newerItem : 'This plan changed. Update the app before saving changes.'} announce />
             : banner ? <Notice kind={banner.kind} text={banner.text} announce action={banner.retry ? { label: 'Try again', onPress: banner.retry } : null} /> : null}
           <TextAnswer label="Plan name" value={typedName ?? current?.name ?? ''} placeholder={savedName} testID="a-plan-name" maxLength={100}
             onChangeText={(name) => { if (canEdit()) setTypedName(name); }} />
@@ -285,7 +300,7 @@ export function PlanEditScreen({ resources, plan, newer = false, exercises, appM
       <Sheet visible={leaving} title={current ? 'Save your plan changes?' : 'Save your new plan?'} onClose={() => setLeaving(false)}
         testID="a-plan-leave" closeTestID="a-plan-leave-close"
         actions={<>
-          <PrimaryAction label="Save" captureId="a-plan-leave-save" disabled={newer || items.length === 0}
+          <PrimaryAction label="Save" captureId="a-plan-leave-save" disabled={!!issue || items.length === 0}
             onPress={() => { setLeaving(false); if (pending.current) void perform(pending.current); else done(); }} />
           <PlainAction label="Discard" captureId="a-plan-leave-discard" tone="ink" chevron={null} placement="centered" onPress={leave} />
           <PlainAction label="Keep editing" captureId="a-plan-leave-keep" chevron={null} placement="centered" onPress={() => setLeaving(false)} />

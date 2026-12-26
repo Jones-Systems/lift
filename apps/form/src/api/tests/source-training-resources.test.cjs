@@ -222,7 +222,11 @@ test('empty, duplicate, unknown or source-plan itemIds reject before dispatch', 
   assert.equal(f.calls.length, 0);
 });
 
-for (const change of [{ schema: 'form.source-prescription-plan/v0' }, { schema: 'form.other/v2' },
+for (const change of [
+  { origin: { kind: 'coach' }, duration: { kind: ' ' } },
+  { origin: { kind: 'coach' }, duration: { kind: 'estimated-range', minMinutes: 60, maxMinutes: 15 } },
+  { schema: 'form.source-prescription-plan/v2', revision: -1 },
+  { schema: 'form.source-prescription-plan/v0' }, { schema: 'form.other/v2' },
   { schema: 'form.source-prescription-plan/v02' }, { origin: { kind: ' ' } }, { duration: { kind: 'two words' } },
   { schema: 'form.source-prescription-plan/v2', id: 'bad:id' }, { schema: 'form.source-prescription-plan/v2', archived: 'true' }]) {
   test(`damaged plan is not a newer plan: ${JSON.stringify(change)}`, async t => {

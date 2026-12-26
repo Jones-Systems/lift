@@ -224,13 +224,14 @@ test('unknown response JSON and private or extra response fields fail closed wit
 });
 test('a newer server’s extra fields are left out of what is read, while disclosures, sharing flags and confirmations stay exact', async () => {
   const f = await fixture(), week = { from: '2026-10-09', to: '2026-10-09' };
-  const withoutFlags = value => value.flags ? { ...newerReply(value), flags: value.flags } : newerReply(value);
+  const withExtras = value => value.flags
+    ? { ...newerReply(value), flags: value.flags, ...('enabledAt' in value ? { enabledAt: value.enabledAt } : {}) } : newerReply(value);
   const reads = [b => b.listGroups(), b => b.readGroup(G), b => b.listInvitations(G), b => b.readSharing(G), b => b.readSummary(G, week), b => b.readMatching(),
     b => b.readPolicy(G), b => b.readProfile(G), b => b.rosterProfiles(G), b => b.listMotions(G), b => b.listFriendReservations(G), b => b.listBlocks(),
     b => b.listReports(), b => b.listNotices(), b => b.listAppeals(), b => b.readPosts(G), b => b.previewInvitation({ token: secret })];
   for (const read of reads) {
     f.state.response = null; const expected = await read(f.bridge);
-    f.state.response = call => withoutFlags(responseFor(call)); assert.deepEqual(await read(f.bridge), expected, String(read));
+    f.state.response = call => withExtras(responseFor(call)); assert.deepEqual(await read(f.bridge), expected, String(read));
   }
   const refused = async (reply, read) => { f.state.response = () => reply; await assert.rejects(read(f.bridge), { code: 'community_invalid_response' }, JSON.stringify(reply)); };
   for (const extra of [{ ownerAccountId: M }, { linkedAccounts: [] }, { healthNotes: 'x' }, { contactEmail: 'x' }, { sponsorId: M }, { inviteToken: secret }, { alias: 'Leaf' }])
@@ -241,6 +242,20 @@ test('a newer server’s extra fields are left out of what is read, while disclo
   await assert.rejects(f.bridge.updateSharing(G, { expectedRevision: 1, flags: flags() }, 'share'), unknown);
   await assert.rejects(f.bridge.leave(G, 'leave'), unknown);
 });
+test('sharing refuses an unrecognized timestamp even with every flag off', async () => {
+  const f = await fixture(() => ({ ...sharing(), enabledAt: { sleep: at } }));
+  await assert.rejects(f.bridge.readSharing(G), { code: 'community_invalid_response' });
+});
+
+test('community extensions distinguish ordinary word endings from identifiers', async () => {
+  const f = await fixture(() => ({ ...sharing(), isPaid: true, displayGrid: false }));
+  assert.deepEqual(await f.bridge.readSharing(G), sharing());
+  for (const name of ['id', 'accountId', 'user_id', 'memberId', 'owner_id', 'deviceID', 'deviceIds', 'deviceKey']) {
+    f.state.response = () => ({ ...sharing(), [name]: M });
+    await assert.rejects(f.bridge.readSharing(G), { code: 'community_invalid_response' }, name);
+  }
+});
+
 test('group rows refuse fields of inline shapes even before any related command runs', async () => {
   const f = await fixture();
   for (const name of ['removed', 'closed', 'allowed', 'left', 'withdrawn', 'choice', 'reaction', 'cursor', 'category']) {

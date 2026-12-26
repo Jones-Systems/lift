@@ -182,14 +182,15 @@ const reactionInput = exact({ active: boolean, reaction: enumeration(['cheer', '
 /** Every field the shapes above know. */
 const knownNames: ReadonlySet<string> = new Set(names);
 /** Fields that would link a person to something outside their group, or disclose it, whatever they are called next. */
-const disclosing = /(?:Ids?|Keys?|Generation)$|account|birth|contact|email|health|phone|recipient|reporter|sponsor|token|user|voter/i;
+const disclosing = /generation$|account|birth|contact|email|health|phone|recipient|reporter|sponsor|token|user|voter/i;
+const identitySuffix = /(?:^|_)(?:ids?|keys?)$|(?:Id|ID|Key|KEY)s?$/;
 /** A reply that is only read, without the fields this app has never heard of. The shapes then refuse any that is in the wrong
- *  place, identifies or discloses. Flags say what a person agreed to share, so one this app can't show stays and is refused too. */
+ *  place, identifies or discloses. Keep both sharing maps exact so new permissions or timestamps cannot disappear. */
 function readable(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(readable);
   if (!value || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value;
-  return Object.fromEntries(Object.entries(value).filter(([name]) => knownNames.has(name) || namesIdentity(name) || disclosing.test(name))
-    .map(([name, item]) => [name, name === 'flags' ? item : readable(item)]));
+  return Object.fromEntries(Object.entries(value).filter(([name]) => knownNames.has(name) || namesIdentity(name) || identitySuffix.test(name) || disclosing.test(name))
+    .map(([name, item]) => [name, name === 'flags' || name === 'enabledAt' ? item : readable(item)]));
 }
 
 export type CommunityGroup = ReturnType<typeof group>;

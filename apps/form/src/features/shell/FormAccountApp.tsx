@@ -40,7 +40,7 @@ type Route =
   | { name: 'account' }
   | { name: 'plans'; back: string }
   | { name: 'plan-edit'; planId: null }
-  | { name: 'plan-edit'; planId: string; openedPlan: Plan; verified?: true }
+  | { name: 'plan-edit'; planId: string; openedPlan: Plan }
   | { name: 'source-plan-detail'; context: SourcePlanDetailSlotContext; render: NonNullable<FormAccountAppProps['renderSourcePlanDetail']> }
   | { name: 'cues-index'; back: string }
   | { name: 'cues'; exerciseId: string; back: string }
@@ -402,7 +402,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       if (!current()) return;
       const training = await scoped.sourceTraining();
       if (!current()) return;
-      const plans = await training.plans();
+      const plans = await training.plans(who.accountId);
       if (!current()) return;
       const exercises = await scoped.exercises();
       if (!current() || read <= planReads.current.shown) return;
@@ -770,7 +770,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
         latest.current = withSavedPlan(latest.current, plan);
         commitFor(who, d => currentView() ? withSavedPlan(d, plan) : d);
         // Carry the verified plan on this route so React scheduling cannot expose create mode before the cache commit.
-        push({ name: 'plan-edit', planId: plan.id, openedPlan: plan, verified: true });
+        push({ name: 'plan-edit', planId: plan.id, openedPlan: plan });
         return currentView();
       },
       ...(renderSourcePlanDetail ? { adoptSourceAndOpen: (plan: SourcePlan) => {
@@ -950,15 +950,21 @@ export function FormAccountApp(props: FormAccountAppProps) {
       );
       break;
     case 'plan-edit': {
-      const cached = data.plans.find(p => p.id === route.planId);
-      if (cached && (cached.archived || !isLegacyPlan(cached))) break;
-      // A late list can hide the saved plan while this editor holds a different, unsaved draft.
-      const newer = route.planId !== null && data.newerPlans.includes(route.planId);
-      const selected = route.planId !== null && (route.verified || newer) ? route.openedPlan : cached;
-      if (route.planId !== null && (!selected || selected.archived || !isLegacyPlan(selected))) break;
-      const editable = selected && isLegacyPlan(selected) ? selected : null;
+      // The route owns the draft's starting point. A late list can revoke saving, never unmount the draft.
+      const editable = route.planId === null ? null : route.openedPlan;
+      const unavailable = route.planId === null || legacyPlans.some(p => p.id === route.planId) ? undefined
+        : data.newerPlans.includes(route.planId) ? 'newer' : 'missing';
       screen = (
-        <PlanEditScreen key={route.planId ?? 'new'} resources={scopedResources} plan={editable} newer={newer}
+        <PlanEditScreen key={route.planId ?? 'new'} resources={scopedResources} plan={editable} unavailable={unavailable}
+          accountId={account.accountId} beginPlanRead={() => {
+            const read = ++planReads.current.started;
+            return plans => {
+              if (!currentView() || read <= planReads.current.shown) return;
+              planReads.current.shown = read;
+              commitFor(who, d => currentView() ? { ...d, plans: sortPlans(plans.items), newerPlans: plans.newer ?? [],
+                plansRead: true, plansError: null } : d);
+            };
+          }}
           exercises={data.exercises} appMode={appMode} loadUnit={account.preferences.loadUnit}
           defaultMinutes={account.preferences.sessionMinutes} onUnauthenticated={unauthenticated}
           onBack={(outdated) => { pop(); if (outdated) void loadPlans(who); }}
@@ -968,7 +974,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
             try { decoded = decodePlan(plan); } catch { return; }
             if (!isLegacyPlan(decoded) || decoded.archived || (route.planId !== null && decoded.id !== route.planId)) return;
             const existing = latest.current.plans.find(item => item.id === decoded.id);
-            if (latest.current.newerPlans.includes(decoded.id) || (existing && !isLegacyPlan(existing))) return;
+            if (latest.current.newerPlans.includes(decoded.id) || (existing && (!isLegacyPlan(existing) || existing.archived))
+              || (route.planId !== null && !existing)) return;
             commitFor(who, (d) => currentView()
               ? { ...d, plans: sortPlans([decoded, ...d.plans.filter(p => p.id !== decoded.id)]) } : d);
             pop();

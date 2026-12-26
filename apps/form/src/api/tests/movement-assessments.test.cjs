@@ -226,7 +226,12 @@ test('duplicate check IDs refuse the whole list before a badge or Delete can use
   }
 });
 
-for (const change of [{ exerciseKind: ' ' }, { captureMode: 'two words' }, { schemaVersion: 0, exerciseKind: 'lunge' },
+for (const change of [
+  { captureProtocol: { ...calibrated, cameraView: 'front', fps: 0 } },
+  { captureProtocol: { ...calibrated, cameraView: 'front' }, captureMode: ' ' },
+  { schemaVersion: 2, captureMode: '' }, { exerciseKind: 'lunge', setRevision: -1 },
+  { reps: [rep(1, { status: 'great' }), rep(2, { repIndex: 0 })] },
+  { exerciseKind: ' ' }, { captureMode: 'two words' }, { schemaVersion: 0, exerciseKind: 'lunge' },
   { schemaVersion: 2, setId: ' ' }, { schemaVersion: 2, exerciseOccurrenceId: 42 }, { schemaVersion: 2, id: 'bad:id' }]) {
   test(`damaged check is not a newer check: ${JSON.stringify(change)}`, async t => {
     t.mock.method(console, 'warn', () => {});
@@ -235,6 +240,35 @@ for (const change of [{ exerciseKind: ' ' }, { captureMode: 'two words' }, { sch
   });
 }
 
+test('a disputed check cannot be deleted until a clean read confirms that ID', async t => {
+  t.mock.method(console, 'warn', () => {});
+  let items = [saved(), saved({ schemaVersion: 2 })];
+  const f = fixture(async (_, method) => method === 'DELETE' ? { deleted: true, id } : { items });
+  await assert.rejects(f.store.listMovementAssessments(), { code: 'invalid_response' });
+  items = [saved({ id: 'unrelated' })];
+  await f.store.listMovementAssessments();
+  await assert.rejects(f.store.deleteMovementAssessment(id, 'blocked'), { code: 'invalid_response' });
+  assert.equal(f.calls.filter(([, method]) => method === 'DELETE').length, 0);
+  items = [saved()];
+  await f.store.listMovementAssessments();
+  await f.store.deleteMovementAssessment(id, 'resolved');
+  assert.equal(f.calls.filter(([, method]) => method === 'DELETE').length, 1);
+});
+
+test('a late clean page cannot release a more recent conflict, even with another bad row', async t => {
+  t.mock.method(console, 'warn', () => {});
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const f = fixture(async (_, method) => method === 'DELETE' ? { deleted: true, id } : f.calls.length === 1 ? pending :
+    { items: [saved({ id: 'invalid', captureMode: '' }), saved(), saved({ schemaVersion: 2 })] });
+  const stale = f.store.listMovementAssessments();
+  await assert.rejects(f.store.listMovementAssessments(), { code: 'invalid_response' });
+  release({ items: [saved()] });
+  await stale;
+  await assert.rejects(f.store.deleteMovementAssessment(id, 'blocked'), { code: 'invalid_response' });
+  assert.equal(f.calls.length, 2);
+});
+
 test('capabilities require distinct lifts across readable and newer rows', t => {
   t.mock.method(console, 'warn', () => {});
   const squat = capabilities().exercises[0], later = { exerciseKind: 'lunge' };
@@ -242,6 +276,13 @@ test('capabilities require distinct lifts across readable and newer rows', t => 
   for (const exercises of [Array(7).fill(squat), [squat, changed], [later, later]]) {
     assert.throws(() => decodeMovementCapabilities(capabilities({ exercises })), { code: 'invalid_response' });
   }
+});
+
+test('a newer cohort camera view cannot mask an invalid frame rate', t => {
+  t.mock.method(console, 'warn', () => {});
+  const value = capabilities();
+  Object.assign(value.exercises[0].cohorts[0], { cameraView: 'front', fps: 0 });
+  assert.throws(() => decodeMovementCapabilities(value), { code: 'invalid_response' });
 });
 
 test('a lift newer than the app leaves the other lifts of the summary readable', async t => {

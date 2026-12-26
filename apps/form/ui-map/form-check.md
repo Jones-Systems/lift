@@ -12,7 +12,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Active workout, under a movement; Session detail, under a movement
 - Reachable: Shipped
 - Source: [features/movement/FormCheckEntry.tsx](../src/features/movement/FormCheckEntry.tsx)
-- States: default; a newer check under its movement; one notice by the workout title for newer checks without a matching movement or set
+- States: default; a newer check under its movement; one notice by the workout title for newer checks without a matching movement or set; conflicting saved checks have no badge and offer Try again
 - Test ids: `a-form-check` `a-session-form-check-*`
 
 ## Movement capabilities section
@@ -21,7 +21,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Tab Progress, below the stats
 - Reachable: Shipped
 - Source: [features/movement/MovementCapabilitiesSection.tsx](../src/features/movement/MovementCapabilitiesSection.tsx)
-- States: default; stale after a failed refresh; a lift or check newer than this app
+- States: default; stale after a failed refresh; a lift or check newer than this app; conflicting checks hidden until a clean refresh, with Try again
 - Test ids: `movement-capabilities` `movement-capabilities-start` `movement-capabilities-empty` `movement-capabilities-error` `movement-recent-*` `movement-capabilities-stale` `movement-capabilities-newer`
 - Note: Not shown while Progress itself is loading or has failed.
 
@@ -67,7 +67,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: After analyzing, a live set or the sample set
 - Reachable: Shipped
 - Source: [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx)
-- States: result; could not judge; saving; saved; save failed; deleted
+- States: result; could not judge; saving; conflicting save receipt with a warning and no Delete action; saved; save failed; deleted
 - Test ids: `movement-review` `movement-review-title` `movement-badge-mode` `movement-badge-calibration` `movement-badge-bodyscan` `movement-badge-sample` `movement-review-summary` `movement-abstained` `movement-replay` `movement-readout` `movement-readout-drift` `movement-readout-speed` `movement-table` `movement-row-*` `movement-critique` `movement-issue-*` `movement-saved` `movement-save-blocked` `movement-save` `movement-save-unknown` `movement-save-failed` `movement-retake` `movement-deleted`
 
 ## Saved form check
@@ -84,4 +84,5 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Saved form check > Delete; Check form: review > Delete, once saved
 - Reachable: Shipped
 - Source: [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx)
+- States: default; confirmation withdrawn if a refresh finds conflicting checks
 - Test ids: `movement-delete` `movement-delete-confirm` `movement-delete-confirm-action` `movement-delete-failed`

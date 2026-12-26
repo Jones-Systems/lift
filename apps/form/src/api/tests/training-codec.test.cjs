@@ -314,6 +314,14 @@ test('a record of a kind this app has never heard of leaves the other records an
     assert.throws(() => read(broken), unknown, JSON.stringify(broken));
   assert.throws(() => read(later, later), unknown);
 });
+test('a new record kind cannot mask an invalid date or rep count', t => {
+  t.mock.method(console, 'warn', () => {});
+  for (const change of [{ date: 'not-a-date' }, { reps: 0 }]) {
+    const value = trends();
+    value.records.items.push({ ...record, kind: 'volume', ...change });
+    assert.throws(() => decodeTrends(value), unknown);
+  }
+});
 test('an invalid record kind or set ID cannot count as a newer record', t => {
   t.mock.method(console, 'warn', () => {});
   for (const item of [{ kind: ' ', setId: 'set' }, { kind: 'most reps', setId: 'set' }, { kind: 'volume', setId: 'bad:id' }]) {

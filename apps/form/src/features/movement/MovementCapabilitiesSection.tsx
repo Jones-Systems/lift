@@ -4,8 +4,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ApiError } from '../../api/client';
-import type {
-  MovementAssessmentList, MovementAssessmentRecord, MovementCapabilities, MovementCohort, MovementExerciseCapability,
+import {
+  AssessmentConflict, checkAssessmentIds, type MovementAssessmentList, type MovementAssessmentRecord,
+  type MovementCapabilities, type MovementCohort, type MovementExerciseCapability,
 } from '../../api/movementAssessments';
 import { EmptyBlock } from '../../variants/a/components';
 import { newerItemsCopy } from '../shared/copy';
@@ -13,6 +14,7 @@ import { L, t } from '../shared/tokens';
 import { Notice, Panel, PlainAction, Spinner, Txt } from '../shared/ui';
 import { sessionDate } from '../training/model';
 import { MC } from './copy';
+import { useBlockedChecks } from './useSessionAssessments';
 import { exerciseKindLabel } from './exerciseMapping';
 import { CapabilityStrip } from './MovementReviewView';
 import { MovementCaptureFlow, SavedAssessmentModal } from './MovementCaptureFlow';
@@ -21,7 +23,7 @@ import { badgeText } from './review';
 
 /** `newer`: how many saved checks only a newer app can show. */
 type Loaded = { capabilities: MovementCapabilities; recent: readonly MovementAssessmentRecord[]; newer: number };
-type State = { status: 'loading' } | { status: 'error' } | { status: 'absent' } | { status: 'ready'; value: Loaded; refreshFailed: boolean };
+type State = { status: 'loading' } | { status: 'error'; conflict?: boolean } | { status: 'absent' } | { status: 'ready'; value: Loaded; refreshFailed: boolean };
 
 const RECENT_PER_LIFT = 3;
 
@@ -31,15 +33,17 @@ const READ_CHECKS = 50;
 async function recentChecks(store: NonNullable<MovementPorts['assessments']>, capabilities: MovementCapabilities, { items: recent, newer = [] }: MovementAssessmentList) {
   const short = recent.length + newer.length < READ_CHECKS ? [] : capabilities.exercises.filter(exercise =>
     recent.filter(r => r.exerciseKind === exercise.exerciseKind).length < Math.min(RECENT_PER_LIFT, exercise.assessmentCount));
-  const own = await Promise.all(short.map(exercise => store.listMovementAssessments({ exerciseKind: exercise.exerciseKind, limit: READ_CHECKS })));
+  const own = await Promise.all(short.map(exercise => store.listMovementAssessments({ exerciseKind: exercise.exerciseKind, limit: READ_CHECKS }, 'afterMerge')));
   const kinds = new Set(short.map(exercise => exercise.exerciseKind));
   const visible = [...recent.filter(r => !kinds.has(r.exerciseKind)), ...own.flatMap(list => list.items)];
   const hidden = new Set([...newer, ...own.flatMap(list => list.newer ?? [])].map(check => check.id));
   // A check can appear on both pages, but its ID must never name two different rows in the combined list.
-  if (new Set(visible.map(check => check.id)).size !== visible.length || visible.some(check => hidden.has(check.id))) {
-    throw new ApiError(502, 'invalid_response', 'Conflicting form check IDs.');
-  }
-  return { recent: visible, newer: hidden.size };
+  const omitted = [...hidden].map(id => ({ id }));
+  const replaced = recent.filter(item => kinds.has(item.exerciseKind));
+  const byId = new Map(visible.map(item => [item.id, item]));
+  const different = replaced.filter(item => !byId.has(item.id) || JSON.stringify(item) !== JSON.stringify(byId.get(item.id)));
+  checkAssessmentIds([...visible, ...different, ...omitted]);
+  return { recent: visible, newer: hidden.size, omitted };
 }
 
 /** A lift this app has no name for and its own checks are the same items, so they count once. */
@@ -114,19 +118,31 @@ function CapabilityCard({ exercise, recent, onOpen }: {
 
 export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts }) {
   const store = ports.assessments;
+  const blocked = useBlockedChecks(store);
   const [state, setState] = useState<State>({ status: 'loading' });
   const [open, setOpen] = useState<MovementAssessmentRecord | null>(null);
   const [checking, setChecking] = useState(false);
   const version = useRef(0);
   const load = useCallback(() => {
     if (!store) return;
-    const v = ++version.current;
+    const v = ++version.current, before = store.identities.snapshot();
     setState(prev => (prev.status === 'ready' ? { ...prev, refreshFailed: false } : { status: 'loading' }));
-    Promise.all([store.getMovementCapabilities(), store.listMovementAssessments({ limit: READ_CHECKS })])
+    Promise.all([store.getMovementCapabilities(), store.listMovementAssessments({ limit: READ_CHECKS }, 'afterMerge')])
       .then(async ([capabilities, newest]) => ({ capabilities, ...await recentChecks(store, capabilities, newest) }))
-      .then(value => { if (v === version.current) setState({ status: 'ready', value, refreshFailed: false }); })
-      .catch((error: unknown) => {
+      .then(({ omitted, ...value }) => {
         if (v !== version.current) return;
+        store.identities.accept(before, { items: value.recent, newer: omitted });
+        setState({ status: 'ready', value, refreshFailed: false });
+      })
+      .catch((error: unknown) => {
+        if (error instanceof AssessmentConflict) store.identities.quarantine(error.ids);
+        if (v !== version.current) return;
+        if (error instanceof AssessmentConflict) {
+          setOpen(record => record && error.ids.includes(record.id) ? null : record);
+          setState(prev => prev.status === 'ready' && prev.value.recent.some(item => error.ids.includes(item.id))
+            ? { ...prev, refreshFailed: true } : { status: 'error', conflict: true });
+          return;
+        }
         // This server doesn't keep form checks, so trying again can never help.
         if (error instanceof ApiError && error.status === 501) { setState({ status: 'absent' }); return; }
         // Loaded scores stay on screen. An earlier empty answer does not: a check may have been saved since.
@@ -147,7 +163,7 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
   if (state.status === 'loading') {
     body = <View style={s.row}><Spinner /><Txt role="meta" tone="secondary">{MC.capabilitiesLoading}</Txt></View>;
   } else if (state.status === 'error') {
-    body = <Notice kind="error" text={MC.capabilitiesFailed} announce captureId="movement-capabilities-error" action={{ label: MC.tryAgain, onPress: load }} />;
+    body = <Notice kind="error" text={state.conflict ? MC.checkConflict : MC.capabilitiesFailed} announce captureId="movement-capabilities-error" action={{ label: MC.tryAgain, onPress: load }} />;
   } else if (!state.value.capabilities.exercises.length && !newerIn(state.value)) {
     body = (
       <EmptyBlock title={MC.emptyTitle} body={MC.emptyBody} action={MC.emptyAction} onAction={() => setChecking(true)} art={false}
@@ -155,10 +171,12 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
     );
   } else {
     const { capabilities, recent } = state.value;
-    const newest = [...recent].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    const newest = recent.filter(item => !blocked?.has(item.id)).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     body = (
       <>
-        {state.refreshFailed ? (
+        {newest.length !== recent.length ? (
+          <Notice kind="warning" text={MC.checkConflict} announce action={{ label: MC.tryAgain, onPress: load }} />
+        ) : state.refreshFailed ? (
           <Notice kind="info" text={MC.capabilitiesStale} announce captureId="movement-capabilities-stale" action={{ label: MC.tryAgain, onPress: load }} />
         ) : null}
         {capabilities.exercises.map(exercise => (
@@ -175,9 +193,12 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
     <View style={s.section} testID="movement-capabilities">
       <Txt role="sectionTitle" accessibilityRole="header">{MC.capabilitiesTitle}</Txt>
       {body}
-      <SavedAssessmentModal record={open} ports={ports} onClose={() => setOpen(null)} onDeleted={deleted} />
+      <SavedAssessmentModal record={open && !blocked?.has(open.id) ? open : null} ports={ports} onClose={() => setOpen(null)} onDeleted={deleted} />
       <MovementCaptureFlow visible={checking} target={{ exerciseKind: null }} ports={ports}
-        onClose={() => { setChecking(false); load(); }} onSaved={() => load()} onDeleted={deleted} />
+        onClose={() => { setChecking(false); load(); }} onSaved={record => {
+          store.identities.receipt(record, state.status === 'ready' ? state.value.recent.find(item => item.id === record.id) : undefined);
+          load();
+        }} onDeleted={deleted} />
     </View>
   );
 }
