@@ -366,6 +366,17 @@ test('a set whose reply was lost is found again by its ID, also after another ph
   assert.deepEqual(w.view.commands, []); assert.deepEqual(w.view.session.sets, w.server.sets); assert.equal(w.view.notice, null);
 });
 
+test('a finished workout on an older server finds a numbered receipt after the reply was lost', async () => {
+  // The first set teaches the phone to send numbers. After restart it tries "next" again.
+  const w = await play(['olderServer', 'log', 'mute', 'log', 'otherFinish', 'good', 'restart']);
+  assert.deepEqual(numbers(w), [1, 2]);
+  assert.notEqual(w.server.sets[1].id, w.sets[1].key);
+  assert.deepEqual(w.view.session.sets, w.server.sets);
+  assert.deepEqual(w.stored(), []);
+  assert.deepEqual(w.view.entries, []);
+  assert.equal(text(w), undefined);
+});
+
 test('a change stays open until the server answers it, whatever the set looks like meanwhile', async () => {
   // Every weight is the same, so the other phone's correction looks exactly like this phone's.
   const w = await play(['log', 'slow', 'change', 'expire', 'otherChange', 'patchy', 'check'], () => 0);

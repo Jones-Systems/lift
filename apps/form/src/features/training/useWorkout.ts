@@ -180,6 +180,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const states = useRef(new Map<string, CommandState>());
   /** An earlier attempt may still arrive. A read that doesn't show it yet cannot rule that out. */
   const unanswered = useRef(new Set<string>());
+  /** The first outstanding request after reading the workout, before replay. Null means there's no reliable baseline. */
+  const legacyHead = useRef<'unread' | { entry: Entry; revision: number } | null>('unread');
   const complete = useRef<CompleteCommand | null>(null);
   /** What happened last, and the one on the screen: a tap clears what the person could read, nothing newer. */
   const message = useRef<WorkoutNotice>(null), drawn = useRef<WorkoutNotice>(null);
@@ -207,6 +209,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const entryOf = (key: string) => journal.current.entries.find((e) => e.key === key);
   const has = (entry: Entry) => journal.current.entries.includes(entry);
   const setOf = (id: string) => session.current.sets.find((s) => s.id === id);
+  const numbered = (entry: Extract<Entry, { kind: 'add' }>, setNumber: number) => ({ ...entry.set, setNumber } as unknown as D);
   const nextNumber = (occurrenceId: string) => nextSetNumber(session.current as unknown as WorkoutSession, occurrenceId, []);
   const numberOf = (entry: Entry): number => entry.kind !== 'add' ? entry.base.setNumber : nextNumber(entry.set.occurrenceId)
     + journal.current.entries.filter((e) => e.kind === 'add' && e.set.occurrenceId === entry.set.occurrenceId
@@ -282,16 +285,24 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
 
   /* ---------------- what the server says ---------------- */
 
+  // An older server validates "next" before looking for a numbered receipt, even on a finished workout.
+  const tryNumbered = (entry: Entry, error: ServerError) => {
+    if (entry.kind !== 'add' || error.code !== 'invalid_request' || older.current) return false;
+    older.current = true;
+    mark(entry, idle);
+    return true;
+  };
   const absorb = (fresh: S) => {
     session.current = mergeSession(session.current, fresh);
     if (session.current.status === 'completed') { finishedHere.current ||= finishing(); complete.current = null; if (journal.current.finish) change({ finish: null }); }
     settle(...journal.current.entries.filter((e) => e.kind === 'add' && setOf(e.key))); // saved: the key is also the set's ID
-    // Once completed, a missing addition cannot arrive late. An earlier 422 now settles it too.
+    // A missing addition cannot arrive late after completion. A format error still needs the numbered receipt check.
     if (session.current.status === 'completed') for (const entry of journal.current.entries) {
       if (entry.kind !== 'add' || isRefused(entry)) continue;
       const state = stateOf(entry);
-      if (state.status === 'unknown' && state.error.status === 422) keepRefused(entry, state.error);
-      else if (entry.dispatched === false && !isStored(entry)) {
+      if (state.status === 'unknown' && state.error.status === 422) {
+        if (!tryNumbered(entry, state.error)) keepRefused(entry, state.error);
+      } else if (entry.dispatched === false && !isStored(entry)) {
         keepRefused(entry, { status: 409, code: 'session_completed', message: '', effectUnknown: false });
       }
     }
@@ -349,6 +360,26 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       && (now.revision > base.revision || (now.revision === base.revision && setValuesMatch(now, base)));
   };
 
+  // The old queue could send the next request before removing this one from storage. Only a fresh creation
+  // proves it hadn't advanced. Voided sets still appear in reads and replays return the original revision.
+  const settleReceipt = (entry: Entry, { set, sessionRevision }: { set: T; sessionRevision: number }, setNumber: number) => {
+    const before = legacyHead.current;
+    const created = before && before !== 'unread' && before.entry === entry && has(entry)
+      && session.current.status === 'active' && session.current.revision === before.revision && sessionRevision === before.revision + 1
+      && entry.kind === 'add' && entry.dispatched === undefined && !setOf(set.id) && (older.current || set.id === entry.key)
+      && set.revision === 1 && set.occurrenceId === entry.set.occurrenceId && set.setNumber === setNumber
+      && setValuesMatch(set, numbered(entry, setNumber));
+    if (!created) return settle(entry);
+
+    // Persist the proof with the removal. Each unsent successor still needs its own write before dispatch.
+    const entries = journal.current.entries.filter(e => e !== entry).map(e => {
+      if (e.dispatched !== undefined || isRefused(e)) return e;
+      unanswered.current.delete(e.key);
+      return Object.freeze({ ...e, dispatched: false });
+    });
+    change({ entries });
+  };
+
   const send = async (entry: Entry) => {
     const { current } = session;
     mark(entry, { status: 'pending' });
@@ -360,11 +391,11 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     }
     const setNumber = entry.kind === 'add' ? Math.min(100, nextNumber(entry.set.occurrenceId)) : entry.base.setNumber;
     try {
-      const result = entry.kind === 'add' ? await resources.addSet(current, { ...entry.set, setNumber } as unknown as D, entry.key, !older.current)
+      const result = entry.kind === 'add' ? await resources.addSet(current, numbered(entry, setNumber), entry.key, !older.current)
         : entry.kind === 'edit' ? await resources.editSet(current.id, entry.base, entry.changes, entry.key)
           : await resources.voidSet(current.id, entry.base, entry.key);
       if (!isCurrent()) return;
-      settle(entry);
+      settleReceipt(entry, result, setNumber);
       // The answer is about one set. If the workout moved further than that, something else changed too: until it is read,
       // the phone keeps the revision it has seen in full, so the server refuses a finish for a workout nobody saw.
       const { revision } = session.current, more = result.sessionRevision > revision + 1;
@@ -381,11 +412,11 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     const { code } = error;
     if (error.status === 401) cb.current.onUnauthenticated();
     if (error.effectUnknown || error.status === 401) { unknown(entry, error); return; }
+    if (tryNumbered(entry, error)) return;
     if (entry.kind === 'add' && error.status === 422 && session.current.status === 'completed') {
       // absorb has already settled every addition present in the completed workout.
       keepRefused(entry, error); return;
     }
-    if (entry.kind === 'add' && code === 'invalid_request' && !older.current) { older.current = true; mark(entry, idle); return; }
     const full100 = code === 'set_limit_reached' || (code === 'set_number_exists' && sent.setNumber === 100);
     if (full100 || isRejected(error)) {
       // A full movement cannot accept a late set (removed sets retain their number). Otherwise a rejection only answers this retry.
@@ -397,6 +428,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       return;
     }
     if (error.status !== 409) { unknown(entry, error); return; }
+    if (entry.dispatched === undefined) legacyHead.current = null;
     // A set of another kind of workout: no retry can save it.
     if (code === 'set_format_mismatch' || code === 'set_performance_kind_mismatch') { setAside(entry); return; }
 
@@ -435,6 +467,14 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     const next = () => (isCurrent() && loaded.current === 'ready' && !leaveSelection.current.length && !finishing()
       ? journal.current.entries.find((e) => !isRefused(e)) : undefined);
     for (let entry = next(); entry && stateOf(entry).status === 'idle'; entry = next()) {
+      // Only a legacy addition with legacy successors needs a fresh read. Do it before any replay, even when
+      // the screen opened from a cached workout. A failed read leaves all those requests possibly sent.
+      if (legacyHead.current === 'unread' && session.current.status === 'active' && entry.kind === 'add' && entry.dispatched === undefined
+        && journal.current.entries.some(e => e !== entry && !isRefused(e) && e.dispatched === undefined)) {
+        const before = await reload(), head = next();
+        legacyHead.current = before?.status === 'active' && head ? { entry: head, revision: before.revision } : null;
+        continue;
+      }
       if (!storedExactly(entry)) {
         await written();
         if (next() !== entry) continue; // taken back, or no longer first
@@ -684,17 +724,13 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     if (!isCurrent()) return;
     loaded.current = found ? 'ready' : 'failed';
     if (found) {
-      const { finish: sent, unreadable } = found, logged = journal.current.entries;
-      // Legacy queues sent strictly in order. Only the first non-refused entry could have left the phone.
-      const head = found.entries.find(e => !found.refused?.[e.key]);
-      const entries = found.entries.map(e => e.dispatched === undefined && !found.refused?.[e.key]
-        ? Object.freeze({ ...e, dispatched: e === head }) : e);
-      device.current = { ...found, entries };
+      const { entries, finish: sent, unreadable } = found, logged = journal.current.entries;
+      device.current = found;
       journal.current = { entries: [...entries, ...logged], finish: sent, unreadable };
       if (sent) complete.current = { key: sent.key, payload: { expectedRevision: sent.expectedRevision },
         state: { status: 'unknown', error: LOST } };
       for (const [key, reason] of Object.entries(found.refused ?? {})) states.current.set(key, { status: 'conflict', error: { ...reason, effectUnknown: false } });
-      for (const entry of entries) if (!isRefused(entry) && entry.dispatched) unanswered.current.add(entry.key);
+      for (const entry of entries) if (!isRefused(entry) && entry.dispatched !== false) unanswered.current.add(entry.key);
       if (unreadable.length) message.current = unreadableNotice();
       full.current = false;
       if (logged.length) change({});
@@ -736,7 +772,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   /** The first in line is being saved, even while the phone still stores it. The others wait, which is `idle`. */
   const standing = (entry: Entry): CommandState => (entry === open[0] && stateOf(entry).status === 'idle' && !dispatchBlocked ? { status: 'pending' } : stateOf(entry));
   const show = (entry: Entry): SetCommand<D, C> => ({ key: entry.key, state: standing(entry),
-    payload: Object.freeze(entry.kind === 'add' ? { kind: entry.kind, set: Object.freeze({ ...entry.set, setNumber: numberOf(entry) }) as unknown as D }
+    payload: Object.freeze(entry.kind === 'add' ? { kind: entry.kind, set: Object.freeze(numbered(entry, numberOf(entry))) }
       : entry.kind === 'edit' ? { kind: entry.kind, setId: entry.base.id, changes: entry.changes } : { kind: entry.kind, setId: entry.base.id }) });
 
   /** A finished workout with changes left, none of them on its way: whether this phone has stored them all. */

@@ -15,7 +15,7 @@ export type PendingEntry<T extends SavedSet = SavedSet, D extends SetDraft = Set
   | { readonly key: string; readonly kind: 'edit'; readonly base: T; readonly changes: C }
   | { readonly key: string; readonly kind: 'void'; readonly base: T }
 ) & {
-  /** Older records have no marker. On restore only their first non-refused entry could have been sent. */
+  /** False means unsent. An absent marker is a legacy request that may already have left the phone. */
   readonly dispatched?: boolean;
 };
 export type PendingFinish = { readonly key: string; readonly expectedRevision: number };
