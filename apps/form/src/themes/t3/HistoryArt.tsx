@@ -1,20 +1,20 @@
-// The studio's small still pictures: a flower, a bud, a posy for a finished workout and fruit for an exercise snack.
+// The studio's small still pictures: a flower, a bud, the finished picture of a workout and a sprig for an exercise snack.
 // Each picture is one SVG with nothing moving inside it, so long lists stay light.
 import { useMemo } from 'react';
-import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
-import { rng, smooth } from '../t3t4-core/draw';
-import type { Entry } from '../t3t4-core/model';
-import { flowerOf, PETALS } from './flowers';
+import Svg, { Circle, G, Path } from 'react-native-svg';
+import { rng } from '../t3t4-core/draw';
+import type { Entry, PlanItem } from '../t3t4-core/model';
+import { arrange, flowerOf, openSets, PETALS, Stems, Vase, vaseOf } from './flowers';
 import { cutPath } from './kit';
 import { c, gouache } from './tokens';
 
-/** A flower centred on (x, y), for use inside an Svg. `open` petals are painted; the rest stay pale paper. */
+/** A flower centred on (x, y), for use inside an Svg. Petals open in opposite pairs, as they do set by set. */
 export function Flower({ index, x, y, size, petals = 6, open = petals, turn = 0 }: { index: number; x: number; y: number; size: number; petals?: number; open?: number; turn?: number }) {
   const paint = gouache[index % gouache.length];
   return (
     <G transform={`translate(${x - size / 2} ${y - size / 2}) scale(${size / 100}) rotate(${turn} 50 50)`}>
       {Array.from({ length: petals }, (_, i) => (
-        <Path key={i} d={PETALS[index % PETALS.length]} fill={i < open ? paint.petal : paint.pale} transform={`rotate(${(i * 360) / petals} 50 50)`} />
+        <Path key={i} d={PETALS[index % PETALS.length]} fill={i % (petals / 2) < open / 2 ? paint.petal : paint.pale} transform={`rotate(${(i * 360) / petals} 50 50)`} />
       ))}
       <Circle cx={50} cy={50} r={13} fill={paint.heart} />
     </G>
@@ -45,46 +45,72 @@ export function Leaves({ size, color = c.olive }: { size: number; color?: string
   );
 }
 
+/* ---------------- the finished picture ---------------- */
+
 const PAPERS = [c.butterPale, c.bluePale, c.blush, c.mint, c.plumPale] as const;
-const GROUPS: readonly (readonly (readonly [number, number, number])[])[] = [
-  [[50, 32, 40], [24, 47, 32], [76, 45, 33], [40, 62, 25], [62, 64, 24]],
-  [[34, 32, 38], [68, 36, 40], [50, 58, 30], [20, 56, 24], [82, 62, 24]],
-  [[62, 30, 38], [32, 42, 38], [74, 58, 28], [48, 64, 24], [16, 62, 22]],
-];
-/** A finished workout as a small artwork: its flowers, one per exercise, cut and laid on painted paper. */
-export function Posy({ entry, size, seed, ground = true }: { entry: Pick<Entry, 'exerciseIds'>; size: number; seed: number; ground?: boolean }) {
-  const group = GROUPS[seed % GROUPS.length];
-  const count = Math.max(1, Math.min(entry.exerciseIds.length, group.length));
-  const sheet = useMemo(() => cutPath(100, 100, seed + 3, 15, 2.4), [seed]);
+/** A steady "random" pick from an entry's id, so its picture never changes. */
+export const seedOf = (id: string): number => Math.floor(rng([...id].reduce((sum, letter) => sum * 7 + letter.charCodeAt(0), 1) % 9973)() * 60);
+/** The painted paper behind an entry's picture, the same on every screen. */
+export const groundOf = (entry: Entry): string => PAPERS[seedOf(entry.id) % PAPERS.length];
+/** A saved workout as plan items: only what was done, set by set. */
+export const itemsOf = (entry: Entry): PlanItem[] => (entry.did ?? []).map((row, i) => ({ uid: `${entry.id}-${i}`, exerciseId: row.exerciseId, sets: row.sets }));
+
+/** A picture's height for its width, wherever it hangs. */
+export const TALL = 1.2;
+const SHEET = { w: 240, h: 240 * TALL } as const;
+/** A finished workout: the flowers that were earned, in that workout's vase, on its own painted paper. */
+export function Picture({ entry, width }: { entry: Entry; width: number }) {
+  const seed = seedOf(entry.id);
+  const items = itemsOf(entry);
+  const bunch = useMemo(() => arrange(items.length, SHEET.w, SHEET.h), [items.length]);
+  const sheet = useMemo(() => cutPath(SHEET.w, SHEET.h, seed + 3, 34, 5), [seed]);
   return (
-    <Svg width={size} height={size} viewBox="0 0 100 100">
-      {ground ? <Path d={sheet} fill={PAPERS[seed % PAPERS.length]} /> : null}
-      {group.slice(0, count).map(([x, y], i) => (
-        <Path key={i} d={smooth([[50 + (i - 1) * 2, 96], [50 + (x - 50) * 0.35, 78], [x, y]], false)} stroke={i % 2 ? c.olive : c.leaf} strokeWidth={2.6} strokeLinecap="round" fill="none" />
-      ))}
-      <Path d="M50 86 C40 86 33 80 32 73 C42 72 49 77 50 86 Z M51 90 C61 90 68 85 70 78 C60 76 52 81 51 90 Z" fill={c.leaf} />
-      {group.slice(0, count).map(([x, y, dim], i) => <Flower key={i} index={flowerOf(entry.exerciseIds[i])} x={x} y={y} size={dim} turn={(seed * 17 + i * 23) % 60} />)}
+    <Svg width={width} height={width * TALL} viewBox={`0 0 ${SHEET.w} ${SHEET.h}`}>
+      <Path d={sheet} fill={groundOf(entry)} />
+      <G transform={`translate(${SHEET.w * 0.04} ${SHEET.h * 0.04}) scale(0.92)`}>
+        <Stems of={bunch} />
+        {bunch.stems.map(({ x, y, dim }, i) => { const sets = openSets(items[i].sets.length); return <Flower key={i} index={flowerOf(items[i].exerciseId)} x={x} y={y} size={dim} petals={sets.length * 2} open={sets.filter(Boolean).length * 2} />; })}
+        <Vase of={bunch} color={vaseOf(entry.title)} />
+      </G>
     </Svg>
   );
 }
 
-/* ---------------- fruit: exercise snacks ---------------- */
+/* ---------------- exercise snacks ---------------- */
 
-type FruitKind = 'orange' | 'cherries' | 'pear' | 'plum' | 'lemon';
-const FRUIT: Record<string, FruitKind> = { 'wall-push-up': 'orange', 'calf-raise': 'cherries', 'chair-squat': 'pear', plank: 'plum', 'bicep-curl': 'lemon' };
-export const fruitOf = (entry: Pick<Entry, 'exerciseIds'>): FruitKind => FRUIT[entry.exerciseIds[0]] ?? 'lemon';
-/** An exercise snack as a piece of fruit in a 100 × 100 box, for use inside an Svg. */
-export function FruitShape({ kind }: { kind: FruitKind }) {
-  switch (kind) {
-    case 'orange': return <><Path d="M50 22 C72 20 90 36 89 58 C88 80 70 93 49 92 C27 91 11 76 12 56 C13 36 30 23 50 22 Z" fill={c.coral} /><Path d="M50 25 C52 13 64 8 76 11 C74 23 62 29 50 25 Z" fill={c.leaf} /><Circle cx={33} cy={48} r={6} fill={c.peach} /></>;
-    case 'cherries': return <><Path d="M32 68 C34 44 46 26 64 12 M68 70 C70 48 68 30 64 12" stroke={c.leaf} strokeWidth={5} strokeLinecap="round" fill="none" /><Path d="M64 13 C70 2 84 2 94 10 C88 22 74 22 64 13 Z" fill={c.olive} /><Circle cx={30} cy={74} r={20} fill={c.terracotta} /><Circle cx={70} cy={76} r={19} fill={c.terracottaDeep} /><Circle cx={24} cy={68} r={5} fill={c.peach} /></>;
-    case 'pear': return <><Path d="M52 24 C50 16 54 9 60 5" stroke={c.hair} strokeWidth={5} strokeLinecap="round" fill="none" /><Path d="M52 18 C62 18 65 30 67 41 C70 53 84 58 84 75 C84 90 68 96 51 95 C32 95 17 89 17 73 C17 57 33 53 37 40 C40 29 42 18 52 18 Z" fill={c.olive} /><Ellipse cx={34} cy={72} rx={5} ry={8} fill={c.mint} /></>;
-    case 'plum': return <><Path d="M52 26 C54 16 58 11 64 8" stroke={c.leaf} strokeWidth={5} strokeLinecap="round" fill="none" /><Path d="M50 24 C74 20 90 38 88 60 C86 82 68 93 48 91 C26 89 12 74 14 54 C16 36 32 26 50 24 Z" fill={c.plum} /><Path d="M52 26 C38 40 36 66 50 88" stroke={c.plumPale} strokeWidth={3.4} strokeLinecap="round" fill="none" opacity={0.7} /></>;
-    default: return <><Path d="M8 56 C10 49 19 48 24 41 C35 25 62 22 76 36 C82 42 84 47 92 50 C95 54 93 60 88 62 C81 66 78 74 70 80 C54 90 32 85 23 70 C19 64 9 62 8 56 Z" fill={c.butter} /><Path d="M58 30 C62 18 74 14 85 18 C82 30 70 35 58 30 Z" fill={c.leaf} /><Ellipse cx={36} cy={50} rx={8} ry={5} fill={c.butterPale} transform="rotate(-30 36 50)" /></>;
-  }
+/** One small cutting on a stem from (x, foot) up to its bud, for use inside an Svg. The colour is that exercise's own flower. */
+export function Cutting({ exerciseId, x, y, foot, footX = x, flip, scale = 1 }: { exerciseId: string; x: number; y: number; foot: number; footX?: number; flip?: boolean; scale?: number }) {
+  const paint = gouache[flowerOf(exerciseId)];
+  const mid = { x: (x + footX) / 2 + (flip ? -3 : 3), y: (y + foot) / 2 };
+  return (
+    <>
+      <Path d={`M${footX} ${foot} Q${mid.x} ${mid.y} ${x} ${y}`} stroke={c.leaf} strokeWidth={3.6 * scale} strokeLinecap="round" fill="none" />
+      <G transform={`translate(${x} ${y}) scale(${flip ? -scale : scale} ${scale})`}>
+        <Path d="M1 26 C10 16 22 15 30 18 C25 29 13 32 1 26 Z" fill={c.olive} />
+        <Path d="M0 6 C-12 2 -12 -14 0 -24 C12 -14 12 2 0 6 Z" fill={paint.petal} />
+        <Path d="M-11 -5 C-9 8 9 8 11 -5 C7 0 4 -1 0 -7 C-4 -1 -7 0 -11 -5 Z" fill={c.leaf} />
+      </G>
+    </>
+  );
 }
-export function Fruit({ entry, size }: { entry: Pick<Entry, 'exerciseIds'>; size: number }) {
-  return <Svg width={size} height={size} viewBox="0 0 100 100"><FruitShape kind={fruitOf(entry)} /></Svg>;
+/** An exercise snack: one cutting in a small glass. */
+export function Sprig({ entry, size }: { entry: Pick<Entry, 'exerciseIds'>; size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 100 100">
+      <Glass x={28} y={50} w={42} h={44} />
+      <Cutting exerciseId={entry.exerciseIds[0]} x={56} y={28} footX={46} foot={86} />
+    </Svg>
+  );
 }
-/** A steady "random" pick from an entry's id, so its picture never changes. */
-export const seedOf = (id: string): number => Math.floor(rng([...id].reduce((sum, letter) => sum * 7 + letter.charCodeAt(0), 1) % 9973)() * 60);
+/** A clear glass with a little water in it, for use inside an Svg. */
+export function Glass({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
+  const line = y + h * 0.38;
+  const at = (k: number) => w * 0.1 * k;
+  return (
+    <>
+      <Path d={`M${x} ${y} L${x + w} ${y} L${x + w - at(1)} ${y + h - 4} Q${x + w - at(1)} ${y + h} ${x + w - at(1) - 5} ${y + h} L${x + at(1) + 5} ${y + h} Q${x + at(1)} ${y + h} ${x + at(1)} ${y + h - 4} Z`} fill={c.paper} opacity={0.75} />
+      <Path d={`M${x + at(0.4)} ${line} L${x + w - at(0.4)} ${line} L${x + w - at(1)} ${y + h - 4} Q${x + w - at(1)} ${y + h} ${x + w - at(1) - 5} ${y + h} L${x + at(1) + 5} ${y + h} Q${x + at(1)} ${y + h} ${x + at(1)} ${y + h - 4} Z`} fill={c.bluePale} />
+      <Path d={`M${x} ${y} L${x + at(1)} ${y + h - 4} Q${x + at(1)} ${y + h} ${x + at(1) + 5} ${y + h} L${x + w - at(1) - 5} ${y + h} Q${x + w - at(1)} ${y + h} ${x + w - at(1)} ${y + h - 4} L${x + w} ${y}`} stroke={c.blueSoft} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </>
+  );
+}

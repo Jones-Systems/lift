@@ -42,7 +42,8 @@ export function TrailStrip({ session, workout, map, room, scroll }: { session: S
   const last = session.lastLogged;
   let walked = 0;
   workout.items.forEach((row, i) => row.sets.forEach((_, set) => { if (session.done[setKey(row, set)]) walked = Math.max(walked, map.stops[i].prints[set] + 14); }));
-  const amount = walked ? (walked + 40) / (map.width + 80) : 0.012;
+  // `DrawnPath` allows a little extra length for bends; this trail is nearly straight.
+  const amount = walked ? (walked + 40) / (map.width + 80) / 1.12 : 0.012;
   const aim = Math.max(0, Math.min(map.width - room, here - room * 0.5));
   const first = useRef(true);
   useEffect(() => { view.current?.scrollTo({ x: aim, animated: !first.current && !reduceMotion }); if (first.current) scroll.value = aim; first.current = false; }, [aim, reduceMotion, scroll]);
@@ -59,7 +60,7 @@ export function TrailStrip({ session, workout, map, room, scroll }: { session: S
           <Path d={ground} fill={c.pine} />
           <Path d={smooth(map.line, false)} stroke={c.forest} strokeWidth={30} fill="none" />
           <DrawnPath points={map.line} amount={amount} color={c.dayDeep} width={24} />
-          <Path d={`M${map.end} ${trailY(map.end, map.top) + 2} L${map.end} ${map.top - 44}`} stroke={c.onForestSoft} strokeWidth={3} strokeLinecap="round" /><Path d={`M${map.end} ${map.top - 44} l22 7 l-22 8 Z`} fill={c.ochre} />
+          <Path d={`M${map.end} ${trailY(map.end, map.top) + 2} L${map.end} ${map.top - 44}`} stroke={c.onForestSoft} strokeWidth={3} strokeLinecap="round" /><Path d={`M${map.end} ${map.top - 44} l22 7 l-22 8 Z`} fill={c.clay} />
         </Svg>
       </View>
       {workout.items.map((row, i) => {
@@ -73,7 +74,7 @@ export function TrailStrip({ session, workout, map, room, scroll }: { session: S
             <Press onPress={() => act({ type: 'goto', item: i, set: Math.max(0, done.indexOf(false)) })} selected={current} style={[s.stop, { left: stop.x - STOP / 2, width: STOP, height: map.height }]}
               label={`${exercise.name}, at the ${LANDMARKS[i % LANDMARKS.length]}. ${count} of ${row.sets.length} sets done`}>
               <View style={[s.stopIn, { height: map.height, paddingTop: trailY(stop.x, map.top) - mark * 0.82 }]}>
-                <View style={[s.ring, current && s.ringOn]}><Landmark index={i} size={mark} done={count === row.sets.length} quiet={!current && !count} /></View>
+                <View style={[s.ring, current && s.ringOn]}><Landmark index={i} size={mark} quiet={!current && !count} /></View>
               </View>
             </Press>
             {row.sets.map((_, set) => (
@@ -116,9 +117,6 @@ function Ripple({ order }: { order: number }) {
   const spread = useAnimatedStyle(() => ({ opacity: interpolate(out.value, [0, 0.04, 0.45, 1], [0, 0.9, 0.55, 0]), transform: [{ scale: 0.06 + out.value * (1.1 - order * 0.12) }] }), [order]);
   return <Reanimated.View style={[s.ripple, spread]}><Svg width={RIPPLE} height={RIPPLE}><Path d={d} stroke={order % 2 ? c.sun : c.onForestSoft} strokeWidth={3.5} fill="none" /></Svg></Reanimated.View>;
 }
-
-/** The kind of place an exercise happens at, in words. */
-export const placeOf = (index: number): string => LANDMARKS[index % LANDMARKS.length];
 
 const s = StyleSheet.create({
   stop: { position: 'absolute', top: 0 }, stopIn: { alignItems: 'center' }, ring: { borderRadius: size.round, borderWidth: sp[4], borderColor: c.clear }, ringOn: { borderColor: c.ochre },

@@ -151,14 +151,14 @@ export function TabRidge({ bottom }: { bottom: number }) {
   return (
     <View accessibilityRole="tablist" style={[s.ridge, { height: tall }]}>
       <Svg pointerEvents="none" width={width} height={tall} style={StyleSheet.absoluteFill}><Path d={line(8, 7, true)} fill={c.moss} /></Svg>
-      <Reanimated.View pointerEvents="none" style={[s.sunHolder, { left: cell / 2 - 19, top: 7 }, sun]}><View style={s.sun} /></Reanimated.View>
+      <Reanimated.View pointerEvents="none" style={[s.sunHolder, { left: cell / 2 - 19, top: sp[6] }, sun]}><View style={s.sun} /></Reanimated.View>
       <Svg pointerEvents="none" width={width} height={tall} style={StyleSheet.absoluteFill}><Path d={line(18, 4, false)} fill={c.forest} /></Svg>
       <View style={s.tabs}>
         {TABS.map((tab, i) => {
           const on = i === index;
           return (
             <Press key={tab.id} role="tab" label={tab.label} selected={on} onPress={() => go(tab.id)} testID={`t4-tab-${tab.id}`} style={s.fill}>
-              <View style={s.tab}><Icon name={tab.icon} size={24} color={on ? c.sun : c.onForestSoft} /><Txt role="tab" color={on ? c.sun : c.onForestSoft} numberOfLines={1}>{tab.label}</Txt></View>
+              <View style={s.tab}><Icon name={tab.icon} size={24} color={on ? c.sun : c.onForestSoft} /><Txt role="nav" color={on ? c.sun : c.onForestSoft} numberOfLines={1}>{tab.label}</Txt></View>
             </Press>
           );
         })}

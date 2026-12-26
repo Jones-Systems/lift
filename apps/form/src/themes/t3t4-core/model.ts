@@ -124,7 +124,9 @@ export const totalKg = (workout: Workout): number => workout.items.reduce((sum, 
 
 /* ---------------- history ---------------- */
 
-export type Entry = { id: string; ms: number; kind: 'workout' | 'snack'; title: string; minutes: number; sets: number; kg: number; byArea: Record<Area, number>; exerciseIds: string[] };
+export type Entry = { id: string; ms: number; kind: 'workout' | 'snack'; title: string; minutes: number; sets: number; kg: number; byArea: Record<Area, number>; exerciseIds: string[];
+  /** Exactly what was done, set by set (workouts only), and the plan it came from when that is still on the calendar. */
+  did?: { exerciseId: string; sets: SetPlan[] }[]; workoutId?: string };
 
 function seeded(seed: number) {
   let value = seed;
@@ -145,12 +147,13 @@ export const PAST: readonly Entry[] = (() => {
     const offsets = week === 0 ? [0] : quiet ? [2] : random() > 0.35 ? [4, 2, 0] : [4, 0];
     for (const offset of offsets) {
       const plan = WORKOUTS[(week * 3 + offset) % 4];
-      const scale = strength * (0.9 + random() * 0.2);
+      const wobble = strength * (0.9 + random() * 0.1);
+      // This Monday is exactly the plan on the calendar; older days used a little less weight.
+      const did = plan.items.map((row) => ({ exerciseId: row.exerciseId, sets: row.sets.map((set) => ({ reps: set.reps, kg: week === 0 || !set.kg ? set.kg : Math.max(1, Math.round(set.kg * wobble)) })) }));
       const byArea = { legs: 0, push: 0, pull: 0, core: 0 };
-      for (const row of plan.items) { const exercise = exerciseOf(row.exerciseId); for (const set of row.sets) byArea[exercise.area] += setKg(exercise, set); }
-      for (const area of AREAS) byArea[area] = Math.round(byArea[area] * scale / 10) * 10;
-      out.push({ id: `h${week}-${offset}`, ms: monday + offset * DAY_MS, kind: 'workout', title: plan.title, minutes: week === 0 ? 31 : Math.round(plan.minutes * (0.9 + random() * 0.18)),
-        sets: totalSets(plan), kg: byArea.legs + byArea.push + byArea.pull + byArea.core, byArea, exerciseIds: plan.items.map((row) => row.exerciseId) });
+      for (const row of did) { const exercise = exerciseOf(row.exerciseId); for (const set of row.sets) byArea[exercise.area] += setKg(exercise, set); }
+      out.push({ id: `h${week}-${offset}`, ms: monday + offset * DAY_MS, kind: 'workout', title: plan.title, minutes: week === 0 ? plan.minutes : Math.round(plan.minutes * (0.9 + random() * 0.18)),
+        sets: totalSets(plan), kg: byArea.legs + byArea.push + byArea.pull + byArea.core, byArea, exerciseIds: plan.items.map((row) => row.exerciseId), did, ...(week === 0 ? { workoutId: plan.id } : {}) });
     }
     const snackDays = week === 0 ? [1] : random() > 0.4 ? [5, 1] : [3];
     for (const offset of snackDays) {
@@ -161,6 +164,11 @@ export const PAST: readonly Entry[] = (() => {
   }
   return out.sort((a, b) => b.ms - a.ms || (a.id < b.id ? 1 : -1));
 })();
+
+/** Everything recorded on one day, workouts first: the only source for what a past day held. */
+export const entriesOn = (history: readonly Entry[], ms: number): Entry[] => history.filter((entry) => entry.ms === ms).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'workout' ? -1 : 1));
+/** The saved entry for a planned workout, even when it was done on another day. */
+export const entryFor = (history: readonly Entry[], workoutId: string): Entry | undefined => history.find((entry) => entry.workoutId === workoutId);
 
 /* ---------------- progress charts ---------------- */
 
@@ -219,12 +227,19 @@ export const GROUP = { name: 'The Early Birds', goal: 12, friends: [
 export type ChatEntry = { id: number; who: 'coach' | 'you'; text: string };
 export const COACH_OPENERS = ['I’m not feeling well', 'This isn’t working for me', 'I only have 20 minutes', 'How heavy should I go?'] as const;
 export const COACH_HELLO = 'Hi! I’m here for anything: a sore knee, a short day, or just a question.';
-export function coachReply(text: string): string {
+/** `live`: a workout is running, so "stop here" makes sense; otherwise the words are about the day ahead. */
+export function coachReply(text: string, live = false): string {
   const said = text.toLowerCase();
-  if (/not feeling|sick|ill|dizz|pain|hurt|sore/.test(said)) return 'Thank you for telling me. Stop here if you need to; what you’ve done is saved. If you have chest pain, faintness or sharp pain, please call for medical help. Otherwise, would a slower day or a rest day feel better?';
-  if (/isn.t working|not working|hard|difficult|swap|don.t like/.test(said)) return 'That’s useful to know. We can use a lighter weight, do fewer reps, or swap this one for something kinder. Which part feels off?';
-  if (/20 minutes|short|time|busy/.test(said)) return 'Twenty minutes is plenty. Do the first three exercises, two sets each, and call it a good day.';
-  if (/heavy|weight|kg/.test(said)) return 'Pick a weight you could lift two or three more times when the set ends. If the last rep still looks smooth, go up a little next time.';
+  const care = 'If you have chest pain, faintness or sharp pain, please call for medical help.';
+  if (/not feeling|unwell|sick|\bill\b|dizz|pain|hurt|sore|faint/.test(said)) return live
+    ? `Thank you for telling me. Let’s stop here. What you’ve done is saved. ${care} If you feel all right to go on, we can make the rest gentler.`
+    : `Thank you for telling me. Rest today, or do something gentle if you feel up to it. ${care}`;
+  if (/20 minutes|short|\btime\b|busy|quick/.test(said)) return 'Twenty minutes is plenty. I can trim it to the first three exercises, two sets each.';
+  if (/\brest\b|day off|tired|exhausted|sleep/.test(said)) return live
+    ? 'A rest is a good choice. Finish here and what you’ve done is saved. The plan will wait for you.'
+    : 'A rest day is a good choice. Nothing is lost, and the plan will wait for you.';
+  if (/isn.t working|not working|\bhard\b|difficult|swap|don.t like/.test(said)) return 'That’s useful to know. We can use a lighter weight, do fewer reps, or swap this one for something kinder. Which part feels off?';
+  if (/heavy|heavier|lighter|weight|\bkg\b/.test(said)) return 'Pick a weight you could lift two or three more times when the set ends. If the last rep still looks smooth, go up a little next time.';
   return 'Good question. Tell me a bit more about how it feels, and we’ll find a version that suits you today.';
 }
 
@@ -237,6 +252,8 @@ export type Session = {
   workoutId: string; phase: SessionPhase; item: number; set: number;
   /** Logged sets by `${uid}:${setIndex}`. */
   done: Record<string, SetPlan>;
+  /** Logged sets of an exercise that was taken out, so putting it back brings them along. */
+  parked?: Record<string, SetPlan>;
   startedAt: number; pausedAt: number | null; pausedMs: number;
   restEndsAt: number | null; restTotal: number; finishedAt: number | null;
   /** Changes on every logged set, so a screen can play its reaction once. */
@@ -244,6 +261,8 @@ export type Session = {
 };
 export type State = {
   screen: Screen; dayId: string; workouts: Workout[]; session: Session | null; history: Entry[]; chat: ChatEntry[]; coachFrom: Screen | null; waved: string[]; historyFocus: string | null;
+  /** Plan was opened to edit (`go('plan', 'edit')`). */
+  editing: boolean;
 };
 
 export const REST_SECONDS = 60;
@@ -287,12 +306,23 @@ export function sessionTotals(state: State): { sets: number; ofSets: number; kg:
   return { sets, ofSets: totalSets(workout), kg, exercises };
 }
 
+/** The heaviest set the last time this exercise was done, before the workout now running. */
+export function lastTimeOf(state: State, exerciseId: string): { reps: number; kg: number; ms: number } | null {
+  for (const entry of state.history) {
+    if (entry.id === state.session?.savedId) continue;
+    const sets = entry.did?.find((row) => row.exerciseId === exerciseId)?.sets;
+    if (sets?.length) { const top = sets.reduce((best, set) => (set.kg > best.kg || (set.kg === best.kg && set.reps > best.reps) ? set : best)); return { reps: top.reps, kg: top.kg, ms: entry.ms }; }
+  }
+  return null;
+}
+
 export type Action =
   | { type: 'open'; screen: Screen; focus?: string }
   | { type: 'day'; id: string }
   | { type: 'start'; workoutId: string; now: number }
   | { type: 'log'; now: number }
   | { type: 'unlog'; key: string }
+  /** Looks at any set. A rest that is running keeps its clock (`restEndsAt`), so stepping back never costs it. */
   | { type: 'goto'; item: number; set: number }
   | { type: 'edit-set'; workoutId: string; uid: string; set: number; reps?: number; kg?: number }
   | { type: 'add-set'; workoutId: string; uid: string }
@@ -300,6 +330,8 @@ export type Action =
   | { type: 'swap'; workoutId: string; uid: string; to: string }
   | { type: 'move-item'; workoutId: string; uid: string; direction: 1 | -1 }
   | { type: 'remove-item'; workoutId: string; uid: string }
+  /** Puts a removed exercise back where it was. */
+  | { type: 'restore-item'; workoutId: string; item: PlanItem; index: number }
   | { type: 'add-item'; workoutId: string; exerciseId: string }
   /** A shorter day: the first three exercises, two sets each. Exercises already started keep everything. */
   | { type: 'shorten'; workoutId: string }
@@ -314,7 +346,16 @@ export type Action =
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 let serial = 0;
-const editWorkout = (state: State, id: string, change: (workout: Workout) => Workout): State => ({ ...state, workouts: state.workouts.map((workout) => (workout.id === id ? change(workout) : workout)) });
+/** About two and a half minutes for a set and its rest, so the time follows every edit. Rounded so that undoing an edit gives the same time back. */
+const MINUTES_PER_SET = 2.5;
+function editWorkout(state: State, id: string, change: (workout: Workout) => Workout): State {
+  return { ...state, workouts: state.workouts.map((workout) => {
+    if (workout.id !== id) return workout;
+    const next = change(workout);
+    const more = totalSets(next) - totalSets(workout);
+    return more && next.minutes === workout.minutes ? { ...next, minutes: Math.max(3, (more > 0 ? Math.floor : Math.ceil)(workout.minutes + more * MINUTES_PER_SET)) } : next;
+  }) };
+}
 const editItem = (state: State, id: string, uid: string, change: (row: PlanItem) => PlanItem): State => editWorkout(state, id, (workout) => ({ ...workout, items: workout.items.map((row) => (row.uid === uid ? change(row) : row)) }));
 
 /** Keeps a live session pointing at a real set after its workout is edited, and forgets sets that no longer exist. */
@@ -325,13 +366,14 @@ function settle(state: State): State {
   if (!workout.items.length) return { ...state, session: null };
   const keys = new Set(workout.items.flatMap((row) => row.sets.map((_, i) => setKey(row, i))));
   const at = clamp(session.item, 0, workout.items.length - 1);
-  return { ...state, session: { ...session, item: at, set: clamp(session.set, 0, workout.items[at].sets.length - 1), done: Object.fromEntries(Object.entries(session.done).filter(([key]) => keys.has(key))) } };
+  const lost = Object.entries(session.done).filter(([key]) => !keys.has(key));
+  return { ...state, session: { ...session, item: at, set: clamp(session.set, 0, workout.items[at].sets.length - 1), done: Object.fromEntries(Object.entries(session.done).filter(([key]) => keys.has(key))), ...(lost.length ? { parked: { ...session.parked, ...Object.fromEntries(lost) } } : {}) } };
 }
 
 export function reducer(state: State, action: Action): State {
   const { session } = state;
   switch (action.type) {
-    case 'open': return { ...state, screen: action.screen, historyFocus: action.screen === 'history' ? action.focus ?? null : null };
+    case 'open': return { ...state, screen: action.screen, historyFocus: action.screen === 'history' ? action.focus ?? null : null, editing: action.screen === 'plan' && action.focus === 'edit' };
     case 'day': return { ...state, dayId: action.id };
     case 'start': {
       if (session && session.phase !== 'finished') return { ...state, screen: 'workout' };
@@ -351,7 +393,7 @@ export function reducer(state: State, action: Action): State {
       const { [action.key]: _gone, ...done } = session.done;
       return { ...state, session: { ...session, done } };
     }
-    case 'goto': return session && session.phase !== 'finished' ? settle({ ...state, session: { ...session, item: action.item, set: action.set, phase: 'lifting', restEndsAt: null } }) : state;
+    case 'goto': return session && session.phase !== 'finished' ? settle({ ...state, session: { ...session, item: action.item, set: action.set, phase: 'lifting' } }) : state;
     case 'edit-set': return editItem(state, action.workoutId, action.uid, (row) => ({ ...row, sets: row.sets.map((set, i) => (i === action.set
       ? { reps: clamp(action.reps ?? set.reps, 1, exerciseOf(row.exerciseId).timed ? 600 : 99), kg: clamp(Math.round((action.kg ?? set.kg) * 2) / 2, 0, 200) } : set)) }));
     case 'add-set': return editItem(state, action.workoutId, action.uid, (row) => (row.sets.length >= 6 ? row : { ...row, sets: [...row.sets, { ...row.sets[row.sets.length - 1] }] }));
@@ -381,6 +423,13 @@ export function reducer(state: State, action: Action): State {
       return { ...workout, items };
     });
     case 'remove-item': return settle(editWorkout(state, action.workoutId, (workout) => (workout.items.length <= 1 ? workout : { ...workout, items: workout.items.filter((row) => row.uid !== action.uid) })));
+    case 'restore-item': {
+      const { item: row, index } = action;
+      const put = editWorkout(state, action.workoutId, (workout) => (workout.items.some((one) => one.uid === row.uid) ? workout : { ...workout, items: [...workout.items.slice(0, index), row, ...workout.items.slice(index)] }));
+      if (!session || session.phase === 'finished' || session.workoutId !== action.workoutId || put === state) return put;
+      const back = Object.fromEntries(row.sets.flatMap((_, i) => { const key = setKey(row, i); const set = session.parked?.[key]; return set ? [[key, set] as const] : []; }));
+      return { ...put, session: { ...session, done: { ...session.done, ...back }, item: session.item >= index ? session.item + 1 : session.item } };
+    }
     case 'add-item': { const added = exerciseOf(action.exerciseId); return editWorkout(state, action.workoutId, (workout) => ({ ...workout, items: [...workout.items, { uid: `x${serial += 1}`, exerciseId: added.id, sets: [0, 1].map(() => ({ reps: added.reps, kg: added.kg })) }] })); }
     case 'shorten': {
       const live = session && session.phase !== 'finished' && session.workoutId === action.workoutId ? session : null;
@@ -403,21 +452,23 @@ export function reducer(state: State, action: Action): State {
       if (!session || session.phase === 'finished' || doneCount(session) === 0) return state;
       const workout = sessionWorkout(state);
       const byArea = { legs: 0, push: 0, pull: 0, core: 0 };
-      const ids: string[] = [];
+      const did: NonNullable<Entry['did']> = [];
       for (const row of workout.items) {
         const exercise = exerciseOf(row.exerciseId);
-        row.sets.forEach((_, i) => { const set = session.done[setKey(row, i)]; if (set) { byArea[exercise.area] += setKg(exercise, set); if (!ids.includes(exercise.id)) ids.push(exercise.id); } });
+        const sets = row.sets.flatMap((_, i) => session.done[setKey(row, i)] ?? []);
+        for (const set of sets) byArea[exercise.area] += setKg(exercise, set);
+        if (sets.length) did.push({ exerciseId: exercise.id, sets });
       }
       const ended = { ...session, pausedAt: null, pausedMs: session.pausedMs + (session.pausedAt === null ? 0 : action.now - session.pausedAt), phase: 'finished' as const, finishedAt: action.now, restEndsAt: null };
       const id = `new-${state.history.length}`;
-      const entry: Entry = { id, ms: TODAY, kind: 'workout', title: workout.title, minutes: Math.max(1, Math.round(elapsedSeconds(ended, action.now) / 60)), sets: doneCount(session), kg: byArea.legs + byArea.push + byArea.pull + byArea.core, byArea, exerciseIds: ids };
+      const entry: Entry = { id, ms: TODAY, kind: 'workout', title: workout.title, minutes: Math.max(1, Math.round(elapsedSeconds(ended, action.now) / 60)), sets: doneCount(session), kg: byArea.legs + byArea.push + byArea.pull + byArea.core, byArea, exerciseIds: [...new Set(did.map((row) => row.exerciseId))], did, workoutId: workout.id };
       return { ...state, screen: 'workout', history: [entry, ...state.history], session: { ...ended, savedId: id } };
     }
     case 'leave': return { ...state, session: null };
     case 'ask': {
       const text = action.text.trim();
       if (!text) return state;
-      return { ...state, coachFrom: action.from ?? state.coachFrom, chat: [...state.chat, { id: state.chat.length, who: 'you', text }, { id: state.chat.length + 1, who: 'coach', text: coachReply(text) }] };
+      return { ...state, coachFrom: action.from ?? state.coachFrom, chat: [...state.chat, { id: state.chat.length, who: 'you', text }, { id: state.chat.length + 1, who: 'coach', text: coachReply(text, !!session && session.phase !== 'finished') }] };
     }
     case 'wave': return state.waved.includes(action.id) ? state : { ...state, waved: [...state.waved, action.id] };
     default: return state;
@@ -431,7 +482,7 @@ export function reducer(state: State, action: Action): State {
  */
 export function openingState(screen: Screen, wanted: string | undefined, now: number): State {
   let state: State = { screen: wanted === 'history' ? 'history' : screen, dayId: TODAY_ID, workouts: WORKOUTS.map((workout) => ({ ...workout, items: workout.items.map((row) => ({ ...row, sets: row.sets.map((set) => ({ ...set })) })) })),
-    session: null, history: [...PAST], chat: [], coachFrom: null, waved: [], historyFocus: null };
+    session: null, history: [...PAST], chat: [], coachFrom: null, waved: [], historyFocus: null, editing: false };
   if (!wanted || !['live', 'middle', 'rest', 'paused', 'finish'].includes(wanted)) return state;
   const logs = { live: screen === 'workout' ? 0 : 4, middle: 4, rest: 4, paused: 4, finish: 13 }[wanted as 'live'];
   const began = now - { live: screen === 'workout' ? 0 : 754_000, middle: 754_000, rest: 754_000, paused: 754_000, finish: 34 * 60_000 }[wanted as 'live'];

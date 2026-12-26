@@ -1,44 +1,63 @@
 // Talking on a walk: the coach walks beside you at the top, what you both say follows the path below, and there is always
 // somewhere to type.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useDemo } from '../t3t4-core/app';
 import { rng } from '../t3t4-core/draw';
-import { COACH_HELLO, COACH_OPENERS, exerciseOf, sessionWorkout, type ChatEntry } from '../t3t4-core/model';
+import { COACH_HELLO, COACH_OPENERS, doneCount, exerciseOf, sessionWorkout, type ChatEntry } from '../t3t4-core/model';
 import { WalkTogether } from './CoachGuide';
 import { breeze, Hill, Press, Rise, RoundButton, SignButton, Txt } from './kit';
 import { Footprint } from './land';
-import { StatusBand, useSheet } from './stage';
+import { useSheet } from './stage';
 import { c, motion, size, sp, type } from './tokens';
 import { useOutdoors } from './WorkoutLive';
-import { EndSheet, StopSheet } from './WorkoutSheets';
+import { EndSheet, SwapFor } from './WorkoutSheets';
 
+const UNWELL = /not feeling|unwell|sick|\bill\b|dizz|pain|hurt|faint/i;
 export function Coach() {
   const { state, act, reduceMotion } = useDemo();
   const out = useOutdoors();
   const view = useRef<ScrollView>(null);
-  const asked = useRef(0);
+  /** Where your last message and the answer to it are, so both, and what you can do next, can be brought into view. */
+  const spot = useRef({ asked: 0, answer: 0, end: 0, room: 0 });
   const talking = state.chat.length > 0;
   const live = !!state.session && state.session.phase !== 'finished';
-  const say = (text: string) => act({ type: 'ask', text, from: live ? 'workout' : 'coach' });
-  const scene = talking ? (out.compact ? 84 : 136) : out.compact ? (live ? 138 : 190) : live ? 230 : 284;
-  // Bring your last message to the top (on a small phone, the answer), so a long answer is read from its first word.
-  const toLatest = () => { if (talking) view.current?.scrollTo({ y: Math.max(0, asked.current + sp[6]), animated: !reduceMotion }); };
+  const say = (text: string) => {
+    // Feeling unwell stops the clock at once; nothing else changes until you choose.
+    if (live && UNWELL.test(text)) act({ type: 'pause', now: Date.now() });
+    act({ type: 'ask', text, from: live ? 'workout' : 'coach' });
+  };
+  // During a workout the answer and what you can do about it come first, so the view above them gives way.
+  const bare = out.large || (out.compact && live && talking);
+  const inline = out.compact || out.large || live;
+  const scene = bare ? 0 : talking ? (out.compact ? 84 : live ? 96 : 136) : out.compact ? (live ? 138 : 190) : live ? 230 : 284;
+  // Your last message goes to the top. When that would leave the answer's buttons out of sight, it scrolls just far enough to
+  // show them, but not past the start of an answer that big text has made longer than the screen.
+  const toLatest = () => {
+    if (!talking) return;
+    const { asked, answer, end, room } = spot.current;
+    const need = end - room;
+    const y = need <= asked ? asked : need > answer + sp[48] ? answer : Math.max(answer, need);
+    view.current?.scrollTo({ y: Math.max(0, y + sp[6]), animated: !reduceMotion });
+  };
+  const place = (fromLast: number, y: number, height: number) => {
+    if (fromLast === 1) { spot.current.answer = y; spot.current.end = y + height; } else spot.current.asked = y;
+    toLatest();
+  };
   const openers = COACH_OPENERS.filter((opener) => !state.chat.some((entry) => entry.text === opener));
   const chips = talking && openers.length ? (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={[s.more, (out.compact || out.large) && s.moreAfter]} keyboardShouldPersistTaps="handled">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={[s.more, inline && s.moreAfter]} keyboardShouldPersistTaps="handled">
       {openers.map((opener) => <Press key={opener} label={opener} onPress={() => say(opener)}><View style={s.chip}><Txt role="noteStrong">{opener}</Txt></View></Press>)}
     </ScrollView>
   ) : null;
   return (
     <View testID="t4-coach" style={s.fill}>
-      {out.large ? null : <StatusBand color={c.lakePale} />}
-      {out.large ? null : <WalkTogether width={out.width} height={scene} top={out.top} steps={state.chat.length} />}
-      <ScrollView ref={view} style={[s.fill, out.large ? null : { marginTop: talking ? scene : 0 }]} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-        onContentSizeChange={toLatest}>
-        {talking ? <><Bubble who="coach" seed={1}>{COACH_HELLO}</Bubble>{state.chat.map((entry, i) => <View key={entry.id} onLayout={(event) => { if (i === state.chat.length - (out.compact ? 1 : 2)) { asked.current = event.nativeEvent.layout.y; toLatest(); } }}><Said entry={entry} last={i === state.chat.length - 1} live={live} /></View>)}{out.compact || out.large ? chips : null}</> : (
+      {bare ? null : <WalkTogether width={out.width} height={scene} top={out.top} steps={state.chat.length} />}
+      <ScrollView ref={view} style={[s.fill, { marginTop: talking ? scene : 0 }]} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+        onContentSizeChange={toLatest} onLayout={(event) => { spot.current.room = event.nativeEvent.layout.height; toLatest(); }}>
+        {talking ? <><Bubble who="coach" seed={1}>{COACH_HELLO}</Bubble>{state.chat.map((entry, i) => <View key={entry.id} onLayout={(event) => { const fromLast = state.chat.length - i; if (fromLast <= 2) place(fromLast, event.nativeEvent.layout.y, event.nativeEvent.layout.height); }}><Said entry={entry} last={i === state.chat.length - 1} live={live} plain={bare} /></View>)}{inline ? chips : null}</> : (
           <>
             <View style={[s.hello, out.large ? null : [s.helloBeside, { height: scene }]]}><Txt role={out.compact && live ? 'strong' : 'heading'} accessibilityRole="header">{COACH_HELLO}</Txt></View>
             <View style={[s.openers, out.compact && s.openersTight]}>{COACH_OPENERS.map((opener, i) => <Rise key={opener} order={i} style={[s.opener, { marginRight: (i % 2) * sp[28] }]}><Press label={opener} onPress={() => say(opener)}><Bubble who="you" seed={i + 3} quiet><Txt role="strong">{opener}</Txt></Bubble></Press></Rise>)}</View>
@@ -46,7 +65,7 @@ export function Coach() {
         )}
       </ScrollView>
       <Hill color={c.mist} seed={11} crest={14} flush style={s.foot}>
-        {out.compact || out.large ? null : chips}
+        {inline ? null : chips}
         <Box onSay={say} />
       </Hill>
     </View>
@@ -70,11 +89,11 @@ function Box({ onSay }: { onSay: (text: string) => void }) {
 /* ---------------- what has been said ---------------- */
 
 /** A line of the conversation. After yours, a few footprints lead over to the answer. */
-function Said({ entry, last, live }: { entry: ChatEntry; last: boolean; live: boolean }) {
+function Said({ entry, last, live, plain }: { entry: ChatEntry; last: boolean; live: boolean; /** No room for the footprints. */ plain: boolean }) {
   if (entry.who === 'you') return <Rise style={s.mine} from={sp[24]}><Bubble who="you" seed={entry.id + 2}><Txt role="strong" color={c.onForest}>{entry.text}</Txt></Bubble></Rise>;
   return (
     <View>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.steps}>{[0, 1, 2].map((i) => <Step key={i} order={i} fresh={last} />)}</View>
+      {plain ? null : <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.steps}>{[0, 1, 2].map((i) => <Step key={i} order={i} fresh={last} />)}</View>}
       <View accessibilityLiveRegion="polite"><Bubble who="coach" seed={entry.id + 2}>{entry.text}</Bubble></View>
       {last ? <Ways said={entry.text} live={live} /> : null}
     </View>
@@ -87,20 +106,28 @@ function Step({ order, fresh }: { order: number; fresh: boolean }) {
   const pressed = useAnimatedStyle(() => ({ opacity: down.value, transform: [{ scale: 1.7 - down.value * 0.7 }] }));
   return <Reanimated.View style={[{ marginTop: order % 2 ? sp[10] : 0 }, pressed]}><Footprint size={20} color={c.moss} angle={order % 2 ? 254 : 286} /></Reanimated.View>;
 }
-/** What you can do about the answer, straight from the conversation. */
+/** What you can do about the answer, straight from the conversation. The first one is the kindest. */
 function Ways({ said, live }: { said: string; live: boolean }) {
-  const { state, go } = useDemo();
+  const { state, act, go } = useDemo();
   const { open } = useSheet();
   const workout = sessionWorkout(state);
   const row = workout.items[state.session?.item ?? 0];
-  const swap = /swap/.test(said);
-  const rest = /rest day/.test(said);
-  const name = exerciseOf(row.exerciseId).name.toLowerCase();
+  const unwell = /medical help/.test(said);
+  const tired = /good choice/.test(said);
+  const short = /^Twenty minutes/.test(said);
+  const swap = /swap this one/.test(said);
+  const long = workout.items.length > 3 || workout.minutes > 20;
+  const finish = () => open(doneCount(state.session) ? 'Finish here?' : 'Leave this workout?', <EndSheet />);
+  const trim = () => { act({ type: 'shorten', workoutId: workout.id }); go('workout'); };
   return (
     <Rise order={2} style={s.ways}>
-      {live && swap ? <SignButton small tone="forest" label={`Swap the ${name}`} onPress={() => open('A different exercise', <StopSheet workoutId={workout.id} uid={row.uid} swapFirst />)} /> : null}
-      {live && rest ? <SignButton small tone="forest" label="Finish here" onPress={() => open('Finish here?', <EndSheet />)} /> : null}
-      {live ? (swap || rest ? null : <SignButton small label="Back to my workout" onPress={() => go('workout')} />) : <SignButton small tone={swap ? 'forest' : 'main'} label={swap || rest ? 'Open my plan' : 'See today’s workout'} onPress={() => go(swap || rest ? 'plan' : 'workout')} />}
+      {live && (unwell || tired) ? <SignButton small label="Finish here and rest" onPress={finish} /> : null}
+      {long && unwell ? <SignButton small tone="forest" label="Make it gentler" onPress={trim} /> : null}
+      {long && short ? <SignButton small label="Make it 20 minutes" onPress={trim} /> : null}
+      {live && swap ? <SignButton small label="Swap exercise" hint={exerciseOf(row.exerciseId).name} onPress={() => open('Swap this exercise', <SwapFor workoutId={workout.id} uid={row.uid} />)} /> : null}
+      {live ? <SignButton small tone="quiet" label="Back to my workout" onPress={() => go('workout')} />
+        : unwell || tired || swap ? <SignButton small tone={unwell && long ? 'quiet' : 'main'} label="Open my plan" onPress={() => go('plan')} />
+          : <SignButton small tone={short && long ? 'quiet' : 'main'} label="See today’s workout" onPress={() => go('workout')} />}
     </Rise>
   );
 }
@@ -133,6 +160,6 @@ const s = StyleSheet.create({
   ways: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[10], marginTop: sp[14] },
   foot: { paddingHorizontal: size.gutter, paddingTop: sp[20], paddingBottom: sp[24], marginBottom: -sp[14], gap: sp[10] }, bleed: { marginHorizontal: -size.gutter, flexGrow: 0 }, more: { paddingHorizontal: size.gutter, gap: sp[10] }, moreAfter: { paddingTop: sp[14] },
   chip: { minHeight: size.touch, justifyContent: 'center', paddingHorizontal: sp[16], borderRadius: size.crest, backgroundColor: c.sage },
-  box: { flexDirection: 'row', alignItems: 'center', gap: sp[8], borderRadius: size.button, backgroundColor: c.day, paddingLeft: sp[20], paddingRight: sp[4], borderWidth: size.line, borderColor: c.sage, minHeight: size.touch + sp[10] }, boxOn: { borderColor: c.forest },
-  input: { flex: 1, minHeight: size.touch, color: c.ink, fontFamily: type.body.fontFamily, minWidth: 0 },
+  box: { flexDirection: 'row', alignItems: 'center', gap: sp[8], borderRadius: size.button, backgroundColor: c.day, paddingLeft: sp[20], paddingRight: sp[4], borderWidth: size.line, borderColor: c.sage, minHeight: size.touch + sp[10] }, boxOn: { borderColor: c.forest, outlineColor: c.forest, outlineWidth: size.line, outlineStyle: 'solid' },
+  input: { flex: 1, minHeight: size.touch, color: c.ink, fontFamily: type.body.fontFamily, minWidth: 0, outlineStyle: 'none' } as unknown as TextStyle,
 });

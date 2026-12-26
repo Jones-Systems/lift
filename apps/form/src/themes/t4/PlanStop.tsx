@@ -25,7 +25,7 @@ function Stepper({ value, unit, less, more, canLess = true }: { value: string; u
   );
 }
 
-export function PlanStop({ workout, row, done, locked }: { workout: Workout; row: PlanItem; done: readonly boolean[]; /** A day already walked can be read but not changed. */ locked: boolean }) {
+export function PlanStop({ workout, row, done, locked }: { workout: Workout; row: PlanItem; done: readonly boolean[]; /** A day that is done can be read but not changed. */ locked: boolean }) {
   const { act } = useDemo();
   const { width, fontScale } = useRoom();
   const { open } = useSheet();
@@ -44,7 +44,7 @@ export function PlanStop({ workout, row, done, locked }: { workout: Workout; row
       <Hill color={c.day} seed={12} crest={18}>
         <View style={{ height: VIEW + sp[12] }}>
           <Svg pointerEvents="none" width={wide} height={VIEW + 12} style={StyleSheet.absoluteFill}>
-                        <Path d={ridgePath(6, wide, 40, 200, 3, 0.7)} fill={c.mist} transform="translate(0 84)" />
+            <Path d={ridgePath(6, wide, 40, 200, 3, 0.7)} fill={c.mist} transform="translate(0 84)" />
             <Path d={`${pinePath(wide * 0.9, 166, 46)} ${pinePath(wide * 0.8, 170, 32)}`} fill={c.moss} />
             <Path d={`M0 168 C${wide * 0.25} 156 ${wide * 0.6} 172 ${wide} 158 L${wide} ${VIEW + 2} C${wide * 0.7} ${VIEW + 16} ${wide * 0.42} ${VIEW - 6} 0 ${VIEW + 8} Z`} fill={c.sage} />
           </Svg>
@@ -58,26 +58,26 @@ export function PlanStop({ workout, row, done, locked }: { workout: Workout; row
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.prints}>
             {row.sets.map((one, i) => {
               const on = i === at && !locked;
-              const words = `Set ${i + 1}: ${count(one.reps)}, ${loadText(exercise, one.kg)}${done[i] ? ', done' : ''}`;
+              const words = `Set ${i + 1}: ${count(one.reps)}, ${loadText(exercise, one.kg)}${done[i] ? ', done' : locked ? ', not done' : ''}`;
               const print = (
                 <View style={[s.print, on && s.printOn, { marginTop: i % 2 ? sp[10] : 0 }]}>
                   <Footprint size={30} angle={i % 2 ? 14 : -10} color={done[i] ? c.clay : on ? c.forest : c.moss} />
-                  <Txt role="noteStrong" center>{count(one.reps)}</Txt>
-                  <Txt role="note" center>{loadText(exercise, one.kg)}</Txt>
+                  <Txt role="strong" center>{count(one.reps)}</Txt>
+                  <Txt center>{loadText(exercise, one.kg)}</Txt>
                 </View>
               );
               return locked ? <View key={i} accessible accessibilityLabel={words}>{print}</View> : <Press key={i} label={words} hint="Choose this set to change it" selected={on} onPress={() => setPicked(i)}>{print}</Press>;
             })}
             {locked || row.sets.length >= 6 ? null : (
               <Press label="Add a set" onPress={() => { act({ type: 'add-set', ...ids }); setPicked(row.sets.length); }}>
-                <View style={[s.print, { marginTop: row.sets.length % 2 ? sp[10] : 0 }]}><View style={s.plus}><RoundPlus /></View><Txt role="noteStrong" center>Add a set</Txt></View>
+                <View style={[s.print, { marginTop: row.sets.length % 2 ? sp[10] : 0 }]}><View style={s.plus}><RoundPlus /></View><Txt role="strong" center>Add a set</Txt></View>
               </Press>
             )}
           </ScrollView>
           {locked ? null : (
             <>
               <View style={s.editor}>
-                <Txt role="noteStrong" color={c.soft} center>{row.sets.length > 1 ? `Change set ${at + 1}` : 'Change this set'}</Txt>
+                <Txt role="strong" color={c.soft} center>{row.sets.length > 1 ? `Change set ${at + 1}` : 'Change this set'}</Txt>
                 <View style={[s.pair, big && s.stack]}>
                   <Stepper value={count(set.reps)} unit={exercise.timed ? 'seconds' : 'reps'} less={() => change({ reps: set.reps - step })} more={() => change({ reps: set.reps + step })} canLess={set.reps > step} />
                   {exercise.timed ? null : <Stepper value={loadText(exercise, set.kg)} unit="weight" less={() => change({ kg: set.kg - 1 })} more={() => change({ kg: set.kg + 1 })} canLess={set.kg > 0} />}

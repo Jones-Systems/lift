@@ -9,6 +9,7 @@ import { exerciseOf, grouped, isSaved, itemSummary, plural, TODAY, todayWorkout,
 import { TrailFigure } from './Figure';
 import { contourPaths, Hill, Press, RoundButton, SignButton, Txt } from './kit';
 import { DrawnPath, Footprint, Landmark, LANDMARKS, Scene } from './land';
+import { EditSheet } from './PlanSheets';
 import { StatusBand, useSheet } from './stage';
 import { c, motion, size, sp } from './tokens';
 import { useOutdoors } from './WorkoutLive';
@@ -23,19 +24,20 @@ export function WorkoutTrailhead() {
   const next = saved && ahead ? ahead : null;
   const workout = next ? next.workout : todayWorkout(state);
   const walk = saved ? state.history.find((entry) => entry.ms === TODAY && entry.kind === 'workout') : undefined;
+  const { open } = useSheet();
   const dim = out.compact ? 88 : 118;
   return (
     <View testID="t4-workout" style={s.fill}>
       <StatusBand color={c.lakePale} />
-      <View pointerEvents="none" style={s.scene}><Scene width={out.width} height={out.body} seed={9} sun={0.82} mood="day" pines={false} /></View>
+      <View pointerEvents="none" style={s.scene}><Scene width={out.width} height={out.body * 0.66} seed={9} sun={0.82} mood="day" pines={false} /></View>
       <ScrollView style={s.fill} contentContainerStyle={[s.page, out.compact && s.pageTight]} showsVerticalScrollIndicator={false}>
         {walk ? (
-          <Press onPress={() => go('history', walk.id)} label={`Today’s workout is done. ${walk.sets} sets, ${walk.minutes} minutes. See it in your history`} style={s.saved}>
+          <Press onPress={() => go('history', walk.id)} label={`Today’s workout is done. ${walk.sets} sets, ${walk.minutes} minutes. See it in History`} style={s.saved}>
             <Txt role="title">Done for today.</Txt>
             <Txt>{plural(walk.sets, 'set')}{walk.kg ? `, ${grouped(walk.kg)} kg` : ''}, {walk.minutes} min. <Txt role="strong" style={s.link}>See it</Txt></Txt>
           </Press>
         ) : null}
-        <Board workout={workout} above={next ? `Next, on ${weekdayOf(next.day.ms)}` : null} compact={out.compact} onEdit={() => go('plan')} />
+        <Board workout={workout} above={next ? `Next, on ${weekdayOf(next.day.ms)}` : null} compact={out.compact} onEdit={() => open('Edit workout', <EditSheet workoutId={workout.id} />)} />
       </ScrollView>
       <Hill color={c.moss} seed={5} crest={out.compact ? 16 : 22} flush style={s.foot}>
         <View style={s.footRow}>
@@ -118,7 +120,7 @@ function Stop({ workout, row, index, indent, compact, pitch, onMiddle }: { worko
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, over: { overflow: 'visible' }, scene: { position: 'absolute', left: 0, top: 0 }, link: { textDecorationLine: 'underline' },
+  fill: { flex: 1 }, over: { overflow: 'visible' }, scene: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', backgroundColor: c.lakePale }, link: { textDecorationLine: 'underline' },
   page: { paddingHorizontal: sp[12], paddingTop: sp[32], paddingBottom: sp[24] }, pageTight: { paddingTop: sp[10], paddingBottom: sp[14] }, saved: { paddingHorizontal: sp[6], paddingBottom: sp[14] },
   board: { paddingTop: sp[48] }, plank: { flexDirection: 'row', alignItems: 'center', paddingLeft: sp[20], paddingRight: sp[8], paddingTop: sp[6], paddingBottom: sp[18] }, plankTight: { paddingTop: sp[2], paddingBottom: sp[14] },
   map: { paddingBottom: sp[24] }, stop: { flexDirection: 'row', alignItems: 'center', gap: sp[10], paddingRight: sp[16] }, pressed: { opacity: size.dim + size.dim }, count: { alignItems: 'flex-end' }, prints: { flexDirection: 'row' },

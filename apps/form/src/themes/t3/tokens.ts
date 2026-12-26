@@ -37,13 +37,15 @@ export const type = {
   note: { fontFamily: font.body, fontSize: 17, lineHeight: 22, letterSpacing: 0 },
   noteStrong: { fontFamily: font.strong, fontSize: 17, lineHeight: 22, letterSpacing: 0 },
   tab: { fontFamily: font.strong, fontSize: 15, lineHeight: 18, letterSpacing: 0 },
+  /** The five tab bar labels: one line each, whatever the text size. */
+  nav: { fontFamily: font.strong, fontSize: 15, lineHeight: 18, letterSpacing: 0 },
 } as const;
 export type Role = keyof typeof type;
 /** Largest growth per role when a person asks for bigger text; body roles are never capped. */
-export const growth: Partial<Record<Role, number>> = { hero: 1.35, title: 1.45, heading: 1.6, figure: 1.3, number: 1.4, tab: 1.15 };
+export const growth: Partial<Record<Role, number>> = { hero: 1.35, title: 1.45, heading: 1.6, figure: 1.3, number: 1.4, tab: 1.3, nav: 1.12 };
 
 export const sp = { 2: 2, 4: 4, 6: 6, 8: 8, 10: 10, 12: 12, 14: 14, 16: 16, 18: 18, 20: 20, 24: 24, 28: 28, 32: 32, 40: 40, 48: 48, 56: 56, 64: 64, 72: 72 } as const;
 export const size = { gutter: 20, touch: 48, button: 58, tabBar: 76, round: 999, hair: 1.5, line: 2, topTall: 58, topShort: 14, bottomTall: 30, bottomShort: 8, sheetMax: '90%', dim: 0.45, markerW: 50, markerH: 42 } as const;
 
 /** T3 moves like paper being laid down by hand: a short travel, a small turn, one soft settle. */
-export const motion = { lay: { damping: 15, stiffness: 170, mass: 0.9 }, snip: { damping: 11, stiffness: 260, mass: 0.7 }, stagger: 60, travel: 26, turn: 3.2, stepsPerSecond: 10 } as const;
+export const motion = { lay: { damping: 20, stiffness: 170, mass: 0.9 }, snip: { damping: 17, stiffness: 260, mass: 0.7 }, stagger: 60, travel: 26, turn: 1.6, stepsPerSecond: 10 } as const;

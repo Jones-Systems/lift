@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import {
-  AREAS, clock, DAYS, elapsedSeconds, EXERCISES, exerciseOf, historyMonths, isSaved, loadText, nextOpen, openingState, PAST, pointsFor, reducer, restLeft,
-  sessionTotals, sessionWorkout, setKey, stepFrom, todayWorkout, totalsOf, totalSets, WORKOUTS, type Action, type State,
+  AREAS, clock, coachReply, DAYS, elapsedSeconds, entryFor, EXERCISES, exerciseOf, historyMonths, isSaved, lastTimeOf, loadText, nextOpen, openingState, PAST, pointsFor, reducer, restLeft,
+  sessionTotals, sessionWorkout, setKey, setKg, stepFrom, todayWorkout, totalKg, totalsOf, totalSets, WORKOUTS, type Action, type State,
 } from '../../src/themes/t3t4-core/model';
 import { clipFor } from '../../src/themes/t3t4-core/figure';
 
@@ -86,6 +86,42 @@ describe('T3 and T4 demo logic', () => {
     expect(sessionTotals(begun).sets).toBe(1);
     const at = begun.session!;
     expect(sessionWorkout(begun).items[at.item]?.sets[at.set]).toBeDefined();
+  });
+
+  test('history keeps what was really done, so an early finish never reads as a full workout', () => {
+    const some = run(openingState('workout', 'middle', NOW), { type: 'finish', now: NOW });
+    expect(some.history[0].did).toEqual([{ exerciseId: 'goblet-squat', sets: [{ reps: 10, kg: 10 }, { reps: 10, kg: 12 }, { reps: 8, kg: 14 }] }, { exerciseId: 'floor-press', sets: [{ reps: 10, kg: 8 }] }]);
+    expect(entryFor(some.history, 'w-today')).toBe(some.history[0]);
+    for (const entry of PAST) if (entry.did) expect(entry.kg).toBe(entry.did.reduce((sum, row) => sum + row.sets.reduce((n, set) => n + setKg(exerciseOf(row.exerciseId), set), 0), 0));
+    const monday = WORKOUTS[0];
+    expect(entryFor(PAST, monday.id)).toMatchObject({ kg: totalKg(monday), minutes: monday.minutes, sets: totalSets(monday) });
+    expect(lastTimeOf(begin(), 'goblet-squat')).toMatchObject({ reps: 10, kg: 12 });
+    expect(lastTimeOf(some, 'goblet-squat')).toMatchObject({ reps: 10, kg: 12 });
+  });
+
+  test('time follows edits, a removed exercise can come back, and Plan can open ready to edit', () => {
+    const start = openingState('plan', undefined, NOW);
+    const [first, second] = todayWorkout(start).items;
+    const without = run(start, { type: 'remove-item', workoutId: 'w-today', uid: second.uid });
+    expect(todayWorkout(without).minutes).toBeLessThan(todayWorkout(start).minutes);
+    const back = todayWorkout(run(without, { type: 'restore-item', workoutId: 'w-today', item: second, index: 1 }));
+    expect(back.items.slice(0, 2)).toEqual([first, second]);
+    expect(back.minutes).toBe(todayWorkout(start).minutes);
+    const live = openingState('plan', 'live', NOW);
+    const [squat] = todayWorkout(live).items;
+    const undone = run(live, { type: 'remove-item', workoutId: 'w-today', uid: squat.uid }, { type: 'restore-item', workoutId: 'w-today', item: squat, index: 0 });
+    expect(undone.session!.done).toEqual(live.session!.done);
+    expect(run(start, { type: 'open', screen: 'plan', focus: 'edit' }).editing).toBe(true);
+    expect(run(start, { type: 'open', screen: 'plan' }).editing).toBe(false);
+  });
+
+  test('stepping back keeps the rest clock, and the coach never tells you to stop when nothing is running', () => {
+    const back = run(begin(), { type: 'log', now: NOW }, { type: 'goto', item: 0, set: 0 });
+    expect(back.session!.phase).toBe('lifting');
+    expect(restLeft(back.session!, NOW + 10_000)).toBe(50);
+    expect(coachReply('I’m not feeling well')).not.toMatch(/stop here|saved/i);
+    expect(coachReply('I’m not feeling well', true)).toMatch(/stop here/);
+    expect(coachReply('A rest day please')).toMatch(/rest day is a good choice/);
   });
 
   test('charts add up to the history they come from, by area and by kind', () => {

@@ -132,10 +132,11 @@ export function Button({ label, onPress, tone = 'main', icon, seed = 5, disabled
     </Press>
   );
 }
-export function RoundButton({ icon, label, onPress, color = c.paper, ink = c.ink, seed = 3, dim = 48, disabled, testID }: { icon: IconName; label: string; onPress?: () => void; color?: string; ink?: string; seed?: number; dim?: number; disabled?: boolean; testID?: string }) {
+const ROUND_SEED = 3;
+export function RoundButton({ icon, label, onPress, color = c.paper, ink = c.ink, dim = 48, disabled, testID }: { icon: IconName; label: string; onPress?: () => void; color?: string; ink?: string; /** Kept for callers; every round button is cut from the same calm shape. */ seed?: number; dim?: number; disabled?: boolean; testID?: string }) {
   return (
-    <Press onPress={onPress} label={label} tip={8} disabled={disabled} testID={testID} style={disabled ? s.off : undefined}>
-      <Paper color={color} seed={seed} pebble style={[s.round, { width: dim, height: dim }]}><Icon name={icon} size={22} color={ink} /></Paper>
+    <Press onPress={onPress} label={label} tip={3} disabled={disabled} testID={testID} style={disabled ? s.off : undefined}>
+      <Paper color={color} seed={ROUND_SEED} pebble style={[s.round, { width: dim, height: dim }]}><Icon name={icon} size={22} color={ink} /></Paper>
     </Press>
   );
 }

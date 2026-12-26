@@ -14,8 +14,11 @@ export function smooth(points: readonly P[], closed: boolean, tension = 1): stri
   let d = `M${f(points[0][0])} ${f(points[0][1])}`;
   for (let i = 0; i < (closed ? n : n - 1); i += 1) {
     const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    const k = tension / 6;
-    d += ` C${f(p1[0] + (p2[0] - p0[0]) * k)} ${f(p1[1] + (p2[1] - p0[1]) * k)} ${f(p2[0] - (p3[0] - p1[0]) * k)} ${f(p2[1] - (p3[1] - p1[1]) * k)} ${f(p2[0])} ${f(p2[1])}`;
+    // A handle never reaches past 40% of its own stretch, so a short corner beside a long edge cannot overshoot.
+    const reach = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 0.4;
+    const pull = (a: P, b: P): number => Math.min(tension / 6, reach / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1));
+    const [k1, k2] = [pull(p0, p2), pull(p1, p3)];
+    d += ` C${f(p1[0] + (p2[0] - p0[0]) * k1)} ${f(p1[1] + (p2[1] - p0[1]) * k1)} ${f(p2[0] - (p3[0] - p1[0]) * k2)} ${f(p2[1] - (p3[1] - p1[1]) * k2)} ${f(p2[0])} ${f(p2[1])}`;
   }
   return closed ? `${d} Z` : d;
 }

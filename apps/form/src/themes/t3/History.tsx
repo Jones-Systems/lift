@@ -1,4 +1,4 @@
-// History: a gallery by month. Workouts are small artworks, exercise snacks are fruit, and any of them opens in place.
+// History: a gallery by month. Workouts are small pictures, exercise snacks a cutting in a glass, and any of them opens in place.
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useDemo } from '../t3t4-core/app';
@@ -8,7 +8,7 @@ import { Button, Choice, Lay, RoundButton, Txt } from './kit';
 import { Page } from './stage';
 import { c, sp } from './tokens';
 
-const KINDS = [{ id: 'all', label: 'Everything' }, { id: 'workout', label: 'Workouts' }, { id: 'snack', label: 'Snacks' }] as const;
+const KINDS = [{ id: 'all', label: 'All' }, { id: 'workout', label: 'Workouts' }, { id: 'snack', label: 'Exercise snacks' }] as const;
 export function History() {
   const { state, go } = useDemo();
   const [kind, setKind] = useState<(typeof KINDS)[number]['id']>('all');
@@ -29,10 +29,10 @@ export function History() {
             <Txt role="hero" accessibilityRole="header">{month.title}</Txt>
             <Txt role="aside" color={c.soft}>{plural(month.minutes, 'minute')}{month.kg ? `, ${grouped(month.kg)} kg` : ''}</Txt>
           </View>
-          {month.entries.map((entry, i) => <Lay key={entry.id} order={Math.min(i, 5)} from={sp[16]} turn={2}><HistoryItem entry={entry} index={i} open={open === entry.id} onToggle={() => setOpen(open === entry.id ? null : entry.id)} /></Lay>)}
+          {month.entries.map((entry, i) => <Lay key={entry.id} order={Math.min(i, 5)} from={sp[16]} turn={1}><HistoryItem entry={entry} index={i} open={open === entry.id} onToggle={() => setOpen(open === entry.id ? null : entry.id)} /></Lay>)}
         </View>
       ))}
-      {rest > 0 ? <Button label="Show earlier months" tone="quiet" icon="chevron-down" onPress={() => setShown(shown + 2)} style={s.more} hint={`${plural(rest, 'month')} more`} /> : <Txt role="aside" center color={c.soft} style={s.more}>That’s where it all began.</Txt>}
+      {rest > 0 ? <Button label="Show earlier months" tone="quiet" icon="chevron-down" onPress={() => setShown(shown + 2)} style={s.more} hint={`${plural(rest, 'month')} more`} /> : <Txt role="aside" center color={c.soft} style={s.more}>This is where you began.</Txt>}
     </Page>
   );
 }

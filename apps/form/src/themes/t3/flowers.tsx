@@ -42,7 +42,6 @@ export function Bloom({ index, sets, size, current = null, faded, outlined }: Bl
       {sets.map((done, set) => <Petals key={set} done={done} index={index} angles={[(set * 360) / petals, ((set + sets.length) * 360) / petals]} size={size} color={paint.petal} />)}
       <Svg width={size} height={size} viewBox="0 0 100 100" style={StyleSheet.absoluteFill}>
         <Circle cx={50} cy={50} r={open ? 13 : 10} fill={paint.heart} />
-        {open ? <Circle cx={47} cy={47} r={3.4} fill={c.paper} opacity={0.75} /> : null}
       </Svg>
     </View>
   );
@@ -67,49 +66,75 @@ function Petals({ done, index, angles, size, color }: { done: boolean; index: nu
 }
 
 /** Where each stem ends, as shares of the picture, for one to eight flowers. Uneven on purpose, like a real bunch. */
-const SPOTS = [[0.5, 0.2, 1], [0.2, 0.33, 0.9], [0.79, 0.3, 0.94], [0.35, 0.5, 0.7], [0.66, 0.54, 0.72], [0.08, 0.56, 0.6], [0.93, 0.55, 0.6], [0.5, 0.42, 0.5]] as const;
-type BouquetProps = { items: readonly PlanItem[]; session: Session | null; width: number; height: number; /** Shows every set as logged, for a finished or past workout. */ full?: boolean; currentItem?: number | null; vase?: string;
+const SPOTS = [[0.5, 0.2, 1], [0.2, 0.32, 0.9], [0.79, 0.3, 0.94], [0.36, 0.52, 0.7], [0.67, 0.54, 0.72], [0.08, 0.56, 0.6], [0.93, 0.55, 0.6], [0.5, 0.42, 0.5]] as const;
+/** The one arrangement behind every bunch: the growing one on Today and its small finished picture in History. */
+export function arrange(count: number, width: number, height: number) {
+  const head = Math.min(width * 0.36, height * 0.44);
+  const mouth = { x: width / 2, y: height * 0.74 };
+  const stems = SPOTS.slice(0, count).map(([x, y, dim]) => ({ x: x * width, y: y * height, dim: head * dim }));
+  return { head, mouth, stems, vase: { w: Math.min(width * 0.3, 96), h: height * 0.3 } };
+}
+type Arrangement = ReturnType<typeof arrange>;
+/** Stems and leaves, for use inside an Svg. */
+export function Stems({ of: { head, mouth, stems } }: { of: Arrangement }) {
+  return (
+    <>
+      {stems.map(({ x, y }, i) => (
+        <G key={i}>
+          <Path d={smooth([[mouth.x + (i - 2) * 3, mouth.y + 10], [mouth.x + (x - mouth.x) * 0.36, mouth.y - (mouth.y - y) * 0.42], [x, y]], false)} stroke={i % 2 ? c.olive : c.leaf} strokeWidth={4} strokeLinecap="round" fill="none" />
+          {i < 5 ? <Path d="M0 0 C6 -14 22 -18 34 -12 C26 2 12 8 0 0 Z" fill={i % 2 ? c.leaf : c.olive}
+            transform={`translate(${mouth.x + (x - mouth.x) * 0.46} ${mouth.y - (mouth.y - y) * 0.5}) rotate(${x < mouth.x ? 190 : -10}) scale(${head / 110})`} /> : null}
+        </G>
+      ))}
+    </>
+  );
+}
+/** The painted vase, for use inside an Svg. */
+export function Vase({ of: { mouth, vase: v }, color }: { of: Arrangement; color: string }) {
+  const [l, r, top, foot] = [mouth.x - v.w / 2, mouth.x + v.w / 2, mouth.y - v.h * 0.06, mouth.y + v.h * 0.84];
+  return (
+    <>
+      <Path d={smooth([[l + v.w * 0.16, top], [r - v.w * 0.14, top + 2], [r - v.w * 0.2, top + v.h * 0.2], [r + 2, top + v.h * 0.5], [r - v.w * 0.12, foot], [l + v.w * 0.14, foot + 1], [l - 1, top + v.h * 0.52], [l + v.w * 0.2, top + v.h * 0.2]], true, 0.9)} fill={color} />
+      <Path d={`M${l + v.w * 0.12} ${top + v.h * 0.5} q${v.w * 0.19} ${-v.h * 0.12} ${v.w * 0.38} 0 t${v.w * 0.38} 0`} stroke={c.paper} strokeWidth={4} strokeLinecap="round" fill="none" opacity={0.85} />
+    </>
+  );
+}
+/** Each workout keeps its own vase, from the plan to its finished picture. */
+const VASE: Record<string, string> = { 'Full-body strength': c.blue, 'Push and steady legs': c.terracotta, 'Pull and hips': c.plum, 'Gentle and long': c.leaf };
+export const vaseOf = (title: string): string => VASE[title] ?? c.blue;
+/** A flower with every set done. A single set leaves it half open, so it never looks like more than it was. */
+export const openSets = (count: number): boolean[] => (count > 1 ? Array.from({ length: count }, () => true) : [true, false]);
+
+type BouquetProps = { items: readonly PlanItem[]; session: Session | null; width: number; height: number; /** Shows every set as logged, for a planned or finished workout. */ full?: boolean; currentItem?: number | null; vase?: string;
   /** Hangs a paper name tag under each flower. */ tags?: boolean };
 /** A whole workout as a bunch of flowers in a vase. Stems grow in first, then each head lands. */
 export function Bouquet({ items, session, width, height, full, currentItem = null, vase = c.blue, tags }: BouquetProps) {
-  const head = Math.min(width * 0.36, height * 0.44);
-  const mouth = { x: width / 2, y: height * 0.74 };
-  const stems = items.slice(0, SPOTS.length).map((row, i) => ({ row, x: SPOTS[i][0] * width, y: SPOTS[i][1] * height, dim: head * SPOTS[i][2] }));
-  const v = { w: Math.min(width * 0.3, 96), h: height * 0.3 };
-  const [l, r, top, foot] = [mouth.x - v.w / 2, mouth.x + v.w / 2, mouth.y - v.h * 0.06, mouth.y + v.h * 0.84];
+  const bunch = arrange(items.length, width, height);
+  const stems = bunch.stems.map((spot, i) => ({ ...spot, row: items[i] }));
   return (
     <View pointerEvents="none" style={{ width, height }}>
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-        {stems.map(({ x, y }, i) => (
-          <G key={i}>
-            <Path d={smooth([[mouth.x + (i - 2) * 3, mouth.y + 10], [mouth.x + (x - mouth.x) * 0.36, mouth.y - (mouth.y - y) * 0.42], [x, y]], false)} stroke={i % 2 ? c.olive : c.leaf} strokeWidth={4} strokeLinecap="round" fill="none" />
-            {i < 5 ? <Path d="M0 0 C6 -14 22 -18 34 -12 C26 2 12 8 0 0 Z" fill={i % 2 ? c.leaf : c.olive}
-              transform={`translate(${mouth.x + (x - mouth.x) * 0.46} ${mouth.y - (mouth.y - y) * 0.5}) rotate(${x < mouth.x ? 190 : -10}) scale(${head / 110})`} /> : null}
-          </G>
-        ))}
-      </Svg>
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill}><Stems of={bunch} /></Svg>
       {stems.map(({ row, x, y, dim }, i) => (
         <Land key={row.uid} order={i} style={{ position: 'absolute', left: x - dim / 2, top: y - dim / 2 }}>
-          <Bloom index={flowerOf(row.exerciseId)} size={dim} sets={full ? row.sets.map(() => true) : doneSetsOf(session, row)} current={currentItem === i ? session?.set ?? null : null} outlined={!full} />
+          <Bloom index={flowerOf(row.exerciseId)} size={dim} sets={full ? openSets(row.sets.length) : doneSetsOf(session, row)} current={currentItem === i ? session?.set ?? null : null} outlined={!full} />
         </Land>
       ))}
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-        <Path d={smooth([[l + v.w * 0.16, top], [r - v.w * 0.14, top + 2], [r - v.w * 0.2, top + v.h * 0.2], [r + 2, top + v.h * 0.5], [r - v.w * 0.12, foot], [l + v.w * 0.14, foot + 1], [l - 1, top + v.h * 0.52], [l + v.w * 0.2, top + v.h * 0.2]], true, 0.9)} fill={vase} />
-        <Path d={`M${l + v.w * 0.12} ${top + v.h * 0.5} q${v.w * 0.19} ${-v.h * 0.12} ${v.w * 0.38} 0 t${v.w * 0.38} 0`} stroke={c.paper} strokeWidth={4} strokeLinecap="round" fill="none" opacity={0.85} />
-      </Svg>
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill}><Vase of={bunch} color={vase} /></Svg>
       {tags ? stems.map(({ row, x, y, dim }, i) => (
-        <View key={row.uid} style={{ position: 'absolute', left: x - width / 2 - (i === 1 ? dim * 0.18 : 0), top: y + dim * 0.44, width, alignItems: 'center' }}>
+        <View key={row.uid} style={{ position: 'absolute', left: x - width / 2 - (i === 1 ? dim * TUCK : 0), top: y + dim * 0.44, width, alignItems: 'center' }}>
           <Paper seed={i + 2} r={12} wander={1} style={tagStyle.tag}><Txt role="tab">{exerciseOf(row.exerciseId).short}</Txt></Paper>
         </View>
       )) : null}
     </View>
   );
 }
+/** The left tag sits a little further out, clear of the flower below it. */
+const TUCK = 0.22;
 const tagStyle = StyleSheet.create({ tag: { paddingHorizontal: sp[8], paddingVertical: sp[2] } });
 function Land({ order, style, children }: { order: number; style: object; children: React.ReactNode }) {
   const { reduceMotion } = useDemo();
   const down = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { down.value = reduceMotion ? 1 : withDelay(80 + order * 80, withSpring(1, motion.snip)); }, [down, order, reduceMotion]);
-  const moved = useAnimatedStyle(() => ({ transform: [{ scale: 0.4 + down.value * 0.6 }, { rotate: `${(1 - down.value) * -40}deg` }] }));
+  const moved = useAnimatedStyle(() => ({ transform: [{ scale: 0.4 + down.value * 0.6 }, { rotate: `${(1 - down.value) * -24}deg` }] }));
   return <Reanimated.View style={[style, moved]}>{children}</Reanimated.View>;
 }

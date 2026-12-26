@@ -128,7 +128,7 @@ export function TabStrip({ bottom }: { bottom: number }) {
         const on = i === index;
         return (
           <Press key={tab.id} role="tab" label={tab.label} selected={on} onPress={() => go(tab.id)} tip={4} testID={`t3-tab-${tab.id}`} style={s.fill}>
-            <View style={s.tab}><Icon name={tab.icon} size={24} color={on ? c.terracotta : c.soft} /><Txt role="tab" color={on ? c.terracotta : c.soft} numberOfLines={1}>{tab.label}</Txt></View>
+            <View style={s.tab}><Icon name={tab.icon} size={24} color={on ? c.terracotta : c.soft} /><Txt role="nav" color={on ? c.terracotta : c.soft} numberOfLines={1}>{tab.label}</Txt></View>
           </Press>
         );
       })}

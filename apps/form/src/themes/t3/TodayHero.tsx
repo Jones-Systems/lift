@@ -2,10 +2,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useDemo, useRoom } from '../t3t4-core/app';
-import { DAYS, exerciseOf, grouped, isSaved, loadText, monthOf, plural, repsText, sessionTotals, sessionWorkout, TODAY_ID, totalSets, workoutOn, type Day, type Exercise } from '../t3t4-core/model';
+import { DAYS, exerciseOf, grouped, loadText, monthOf, plural, repsText, sessionTotals, sessionWorkout, TODAY_ID, totalSets, type Day, type Exercise } from '../t3t4-core/model';
 import { StudioFigure } from './Figure';
-import { Bouquet } from './flowers';
+import { Bouquet, vaseOf } from './flowers';
+import { groundOf, itemsOf, Sprig, TALL } from './HistoryArt';
 import { Button, Lay, Paper, Txt } from './kit';
+import { dayStory, doneLine, whole } from './TodayDay';
 import { TodayTea } from './TodayTea';
 import { c, size, sp } from './tokens';
 
@@ -29,8 +31,8 @@ function Scene({ kicker, title, meta, color, back, art, exercise, actions, spoke
   return (
     <View>
       <View accessible accessibilityRole="image" accessibilityLabel={spoken} style={s.spoken} />
-      <Lay turn={5} style={[s.back, { width: wide, height: tall * 0.8 }]}><Paper color={back} seed={14} pebble lift={false} style={s.fill} /></Lay>
-      <Lay turn={-3} style={s.sheet}><Paper color={color} seed={6} r={38} wander={5} style={s.fill} /></Lay>
+      <Lay turn={2} style={[s.back, { width: wide, height: tall * 0.8 }]}><Paper color={back} seed={14} pebble lift={false} style={s.fill} /></Lay>
+      <Lay turn={-1.5} style={[s.sheet, big && s.sheetBig]}><Paper color={color} seed={6} r={38} wander={5} style={s.fill} /></Lay>
       {big ? (
         <>{words}<View {...HIDDEN} style={s.stack}>{art(wide, tall * 0.8)}</View></>
       ) : (
@@ -52,13 +54,28 @@ function Performer({ exercise, size: dim }: { exercise: Exercise; size: number }
 }
 
 const dayName = (day: Day) => `${day.weekday}, ${monthOf(day.ms).slice(0, 3)} ${day.date}`;
+/** Today's one main action: start, or go back to a workout that is running. Large text pins it under the page instead. */
+export function TodayAction({ dayId }: { dayId: string }) {
+  const { state, go } = useDemo();
+  const { compact, large } = useRoom();
+  // The largest text on a small phone keeps the button to one line, so the page above it stays readable.
+  const short = compact && large;
+  if (dayId !== TODAY_ID) return null;
+  if (state.session && state.session.phase !== 'finished') return <Button label={short ? 'Carry on' : 'Back to workout'} icon="circle-play" onPress={() => go('workout')} testID="t3-today-back" />;
+  return dayStory(state, DAYS[2]).open ? <Button label={short ? 'Start' : 'Start workout'} icon="play" onPress={() => go('workout')} hint="Shows what is in it first. Nothing begins yet." testID="t3-today-start" /> : null;
+}
+
 export function TodayHero({ dayId, onToday }: { dayId: string; onToday: () => void }) {
   const { state, act, go } = useDemo();
+  const { fontScale } = useRoom();
+  const [turned, setTurned] = useState(0);
+  useEffect(() => setTurned(0), [dayId]);
   const { session } = state;
   const day = DAYS.find((one) => one.id === dayId) ?? DAYS[2];
   const today = dayId === TODAY_ID;
-  const workout = workoutOn(state, dayId);
-  const toPlan = () => { act({ type: 'day', id: dayId }); go('plan'); };
+  const { open, made, snacks: [snack] } = dayStory(state, day);
+  const main = fontScale > 1.4 ? null : <TodayAction dayId={dayId} />;
+  const back = today ? null : <Button label="Today" tone="paper" onPress={onToday} />;
 
   if (today && session && session.phase !== 'finished') {
     const live = sessionWorkout(state);
@@ -68,37 +85,50 @@ export function TodayHero({ dayId, onToday }: { dayId: string; onToday: () => vo
     const set = row.sets[session.set];
     const kicker = session.pausedAt !== null ? 'Paused, whenever you’re ready' : session.phase === 'resting' ? 'Resting, then' : 'You’re working on';
     return (
-      <Scene key="live" kicker={kicker} title={exercise.name} color={c.mint} back={c.butterPale} exercise={exercise}
+      <Scene key="live" kicker={kicker} title={whole(exercise.name)} color={c.mint} back={c.butterPale} exercise={exercise}
         spoken={`Your bouquet so far: ${so.sets} of ${so.ofSets} sets done.`}
         meta={<><Txt role="heading" color={c.leafDeep}>Set {session.set + 1} of {row.sets.length}</Txt><Txt role="note">{repsText(exercise, set.reps)}{'\n'}{loadText(exercise, set.kg)}</Txt></>}
-        art={(w, h) => <Bouquet items={live.items} session={session} width={w} height={h} currentItem={session.item} />}
-        actions={<><Progress done={so.sets} of={so.ofSets} /><Button label="Back to workout" icon="circle-play" onPress={() => go('workout')} testID="t3-today-back" /></>} />
+        art={(w, h) => <Bouquet items={live.items} session={session} width={w} height={h} currentItem={session.item} vase={vaseOf(live.title)} />}
+        actions={<><Progress done={so.sets} of={so.ofSets} />{main}</>} />
     );
   }
-  if (!workout) {
+  if (open) {
     return (
-      <Scene key={dayId} kicker={dayName(day)} title="A day to rest" color={c.bluePale} back={c.blush} spoken="A cup of tea and a sleeping flower."
-        meta={<Txt role="body" style={s.short}>Flowers grow while they rest. So do you.</Txt>} art={(w, h) => <TodayTea width={w} height={h} />}
-        actions={<Button label="Back to today" tone="paper" onPress={onToday} />} />
+      <Scene key={dayId} kicker={today ? 'Today’s workout' : dayName(day)} title={open.title} color={today ? c.blush : c.butterPale} back={today ? c.butterPale : c.mint} exercise={exerciseOf(open.items[0].exerciseId)}
+        spoken={`A bouquet with one flower for each exercise: ${open.items.map((row) => exerciseOf(row.exerciseId).name).join(', ')}.`}
+        meta={<Txt role="body">{plural(open.minutes, 'minute')}{'\n'}{plural(open.items.length, 'exercise')}{'\n'}{plural(totalSets(open), 'set')}</Txt>}
+        art={(w, h) => <Bouquet items={open.items} session={null} width={w} height={h} full tags vase={vaseOf(open.title)} />}
+        actions={today ? main : <View style={s.pair}><Button label="Open in Plan" tone="leaf" style={s.grow} onPress={() => { act({ type: 'day', id: dayId }); go('plan'); }} />{back}</View>} />
     );
   }
-  const facts = <Txt role="body">{workout.minutes} minutes{'\n'}{plural(workout.items.length, 'exercise')}{'\n'}{totalSets(workout)} sets</Txt>;
-  const spoken = `A bouquet with one flower for each exercise: ${workout.items.map((row) => exerciseOf(row.exerciseId).name).join(', ')}.`;
-  const past = state.history.find((entry) => entry.ms === day.ms && entry.kind === 'workout');
-  if (day.kind === 'done' || (today && isSaved(state))) {
+  if (made.length) {
+    const entry = made[turned % made.length];
+    const other = made[(turned + 1) % made.length];
+    const items = itemsOf(entry);
     return (
-      <Scene key={`${dayId}-done`} kicker={today ? 'You made this today' : `You made this on ${day.weekday}`} title={past?.title ?? workout.title} color={c.butterPale} back={c.blush} spoken={spoken}
-        meta={past ? <Txt role="body">{past.minutes} minutes{'\n'}{past.sets} sets{'\n'}{grouped(past.kg)} kg lifted</Txt> : null}
-        art={(w, h) => <Bouquet items={workout.items} session={null} width={w} height={h} full tags />}
-        actions={<View style={s.pair}><Button label="See it in your history" tone="leaf" style={s.grow} onPress={() => go('history', past?.id)} />{today ? null : <Button label="Today" tone="paper" onPress={onToday} />}</View>} />
+      <Scene key={entry.id} kicker={doneLine(entry, day)} title={entry.title} color={groundOf(entry)} back={c.blush}
+        spoken={`The picture you made: ${items.map((row) => `${exerciseOf(row.exerciseId).name}, ${plural(row.sets.length, 'set')}`).join(', ')}.`}
+        meta={<>
+          {entry.kg ? <Txt role="number" color={c.terracottaDeep} style={s.sum}>{grouped(entry.kg)}</Txt> : null}
+          <Txt role="body" style={entry.kg ? s.under : undefined}>{entry.kg ? 'kg lifted' : 'Bodyweight'}{'\n'}{plural(entry.sets, 'set')}{'\n'}{plural(entry.minutes, 'minute')}</Txt>
+        </>}
+        art={(w) => <Bouquet items={items} session={null} width={w} height={w * TALL} full vase={vaseOf(entry.title)} />}
+        actions={<>
+          {made.length > 1 ? <Button label={`Also: ${other.title}`} hint="Shows the other workout from this day" icon="arrow-right" tone="quiet" onPress={() => setTurned(turned + 1)} /> : null}
+          <View style={s.pair}><Button label="See it in your history" tone="leaf" style={s.grow} onPress={() => go('history', entry.id)} />{back}</View>
+        </>} />
+    );
+  }
+  if (snack) {
+    return (
+      <Scene key={dayId} kicker={dayName(day)} title={whole(snack.title)} color={c.mint} back={c.butterPale} spoken="A small cutting in a glass of water."
+        meta={<Txt role="body">Exercise snack{'\n'}{plural(snack.minutes, 'minute')}</Txt>} art={(w) => <Sprig entry={snack} size={w} />}
+        actions={<View style={s.pair}><Button label="See it in your history" tone="leaf" style={s.grow} onPress={() => go('history', snack.id)} />{back}</View>} />
     );
   }
   return (
-    <Scene key={dayId} kicker={today ? 'On your table today' : dayName(day)} title={workout.title} color={today ? c.blush : c.butterPale} back={today ? c.butterPale : c.mint} meta={facts} spoken={spoken} exercise={exerciseOf(workout.items[0].exerciseId)}
-      art={(w, h) => <Bouquet items={workout.items} session={null} width={w} height={h} full tags />}
-      actions={today
-        ? <Button label="Start workout" icon="play" onPress={() => go('workout')} hint="Shows what is in it first. Nothing begins yet." testID="t3-today-start" />
-        : <View style={s.pair}><Button label="Open in Plan" tone="leaf" style={s.grow} onPress={toPlan} /><Button label="Today" tone="paper" onPress={onToday} /></View>} />
+    <Scene key={dayId} kicker={dayName(day)} title="A day to rest" color={c.bluePale} back={c.blush} spoken="A cup of tea beside a closed flower."
+      meta={<Txt role="body" style={s.short}>Resting is part of getting stronger.</Txt>} art={(w, h) => <TodayTea width={w} height={h} />} actions={back} />
   );
 }
 
@@ -117,8 +147,11 @@ const s = StyleSheet.create({
   spoken: { position: 'absolute', width: size.touch, height: size.touch, right: 0, top: sp[72] },
   back: { position: 'absolute', right: -sp[56], top: sp[64] },
   sheet: { position: 'absolute', left: -sp[6], right: sp[32], top: 0, bottom: sp[28] },
+  sheetBig: { right: -sp[6] },
   words: { paddingLeft: sp[16], paddingTop: sp[18], paddingRight: sp[12], gap: sp[4], zIndex: 1 },
   short: { maxWidth: sp[72] * 2 },
+  sum: { marginTop: sp[8] },
+  under: { marginTop: -sp[8] },
   stack: { alignItems: 'center' },
   art: { position: 'absolute', right: -sp[18], bottom: 0 },
   person: { position: 'absolute', left: -sp[4], bottom: -sp[6] },

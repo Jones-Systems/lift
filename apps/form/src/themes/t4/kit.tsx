@@ -109,7 +109,7 @@ export function SignButton({ label, onPress, tone = 'main', icon, point = true, 
     <Press onPress={onPress} label={label} hint={hint} disabled={disabled} testID={testID} style={[style, disabled && s.off]}>
       <View onLayout={(event) => setBox({ w: event.nativeEvent.layout.width, h: event.nativeEvent.layout.height })} style={[small ? s.signSmall : s.sign, !box.w && { backgroundColor: fill }]}>
         {box.w ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.under]}><Svg width={box.w} height={box.h + 5} style={s.visible}><Path d={d} fill={under} transform="translate(0 4)" /><Path d={d} fill={fill} /></Svg></View> : null}
-        {icon ? <Icon name={icon} size={22} color={ink} /> : null}
+        {icon ? <View style={s.fixed}><Icon name={icon} size={22} color={ink} /></View> : null}
         <Txt role={small ? 'noteStrong' : 'button'} color={ink} center style={s.shrink}>{label}</Txt>
       </View>
     </Press>
@@ -134,7 +134,7 @@ export function Choice({ label, selected, onPress, ink = c.ink, blaze = c.clay, 
 const s = StyleSheet.create({
   /** Behind bare SVG siblings too: on web an absolute layer would otherwise paint over them. */
   under: { zIndex: -1 },
-  center: { textAlign: 'center' }, shrink: { flexShrink: 1 }, visible: { overflow: 'visible' }, off: { opacity: size.dim },
+  center: { textAlign: 'center' }, shrink: { flexShrink: 1 }, fixed: { flexShrink: 0 }, visible: { overflow: 'visible' }, off: { opacity: size.dim },
   hill: { overflow: 'hidden' },
   sign: { minHeight: size.button, paddingLeft: sp[24], paddingRight: sp[32], paddingVertical: sp[12], flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp[10] },
   signSmall: { minHeight: size.touch, paddingLeft: sp[18], paddingRight: sp[28], paddingVertical: sp[10], flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp[8] },

@@ -1,14 +1,14 @@
-// Time on the move, told as one trail: as long as the minutes, workouts first, then the exercise snacks found on the way.
+// Time on the move, told as one trail: as long as the minutes, workouts first, then the exercise snacks.
 import { StyleSheet, View, ScrollView } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useDemo, useRoom } from '../t3t4-core/app';
 import type { P } from '../t3t4-core/draw';
-import { grouped, monthOf, plural, shortDate, totalsOf, type Point, type Range } from '../t3t4-core/model';
+import { grouped, monthOf, plural, totalsOf, type Point, type Range } from '../t3t4-core/model';
+import { dated } from './HistoryDay';
 import { Hill, Press, Rise, SignButton, Txt } from './kit';
 import { DrawnPath, Footprint } from './land';
 import { useSeen } from '../t3t4-core/reveal';
-import { Acorn } from './ProgressMarks';
-import { Hiker } from './TodayHiker';
+import { Leaf } from './TodayMarks';
 import { c, size, sp } from './tokens';
 
 /** A point `share` of the way along the trail, which climbs gently from left to right. */
@@ -36,20 +36,20 @@ export function ProgressTime({ range, points, span }: { range: Range; points: re
           <Svg width={width} height={104} key={`${range}${seen}`}>
             <Path d={`M0 104 L0 84 Q${width * 0.3} 74 ${width * 0.55} 66 Q${width * 0.8} 62 ${width} 38 L${width} 104 Z`} fill={c.sage} />
             {seen ? <><DrawnPath points={stretch(0, split || 0.001, width)} color={c.fern} width={13} />{totals.snackMinutes ? <DrawnPath points={stretch(Math.min(split + 0.03, 1), 1, width)} color={c.ochre} width={13} delay={700} /> : null}</> : null}
+            <Circle cx={ex} cy={ey} r={12} fill={c.sun} stroke={c.forest} strokeWidth={3.5} />
           </Svg>
-          <View style={[s.walker, { left: ex - 14, top: ey - 48 }]}><Hiker height={52} /></View>
         </View>
         <View style={s.base}>
         <View style={[s.pad, s.split]}>
-          <View style={s.part}><Footprint size={26} color={c.fern} /><Txt>{`${grouped(work)} minutes in ${plural(totals.workouts, 'workout')}`}</Txt></View>
-          <View style={s.part}><Acorn size={26} /><Txt style={s.fill}>{`${grouped(totals.snackMinutes)} minutes in ${plural(totals.snacks, 'exercise snack')}${snacks.length === 1 ? `: ${snacks[0].title.toLowerCase()}` : ''}`}</Txt></View>
+          <View style={s.part}><View style={s.mark}><Footprint size={26} color={c.fern} /></View><Txt style={s.fill}>{`${grouped(work)} minutes in ${plural(totals.workouts, 'workout')}`}</Txt></View>
+          <View style={s.part}><View style={s.mark}><Leaf size={26} /></View><Txt style={s.fill}>{`${grouped(totals.snackMinutes)} minutes in ${plural(totals.snacks, 'exercise snack')}${snacks.length === 1 ? `: ${snacks[0].title.toLowerCase()}` : ''}`}</Txt></View>
         </View>
         {snacks.length > 1 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.snacks}>
             {snacks.map((entry, i) => (
               <Rise key={entry.id} order={i} from={18} style={i % 2 ? s.low : undefined}>
-                <Press label={`${entry.title}, ${entry.minutes} minutes, ${shortDate(entry.ms)}. Opens your history`} onPress={() => go('history', entry.id)}>
-                  <View style={s.snack}><Acorn size={52} /><Txt role="noteStrong" center>{`${entry.minutes} min`}</Txt><Txt role="note" center>{entry.title}</Txt></View>
+                <Press label={`${entry.title}, ${entry.minutes} minutes, ${dated(entry.ms)}. Opens your history`} onPress={() => go('history', entry.id)}>
+                  <View style={s.snack}><Leaf size={34} /><Txt role="strong" center>{`${entry.minutes} min`}</Txt><Txt center>{entry.title}</Txt></View>
                 </Press>
               </Rise>
             ))}
@@ -58,8 +58,8 @@ export function ProgressTime({ range, points, span }: { range: Range; points: re
         </View>
       </Hill>
       <Hill color={c.ochre} seed={37} crest={20} flush style={s.log}>
-        <Txt role="title">Your trail log</Txt>
-        <Txt>{`${plural(workouts, 'workout')} since ${monthOf(first.ms)} ${new Date(first.ms).getUTCFullYear()}, every one of them still here.`}</Txt>
+        <Txt role="title">Your history</Txt>
+        <Txt>{`${plural(workouts, 'workout')} since ${monthOf(first.ms)} ${new Date(first.ms).getUTCFullYear()}.`}</Txt>
         <SignButton label="Open your history" tone="forest" onPress={() => go('history')} style={s.go} />
       </Hill>
     </>
@@ -67,9 +67,9 @@ export function ProgressTime({ range, points, span }: { range: Range; points: re
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, pad: { paddingHorizontal: size.gutter }, time: { marginTop: -sp[24], paddingTop: sp[40] },
-  trail: { height: sp[72] + sp[32] }, base: { backgroundColor: c.sage, paddingTop: sp[6], paddingBottom: sp[64], gap: sp[14] }, walker: { position: 'absolute' }, sum: { marginBottom: -sp[32] },
+  fill: { flex: 1 }, mark: { flexShrink: 0 }, pad: { paddingHorizontal: size.gutter }, time: { marginTop: -sp[24], paddingTop: sp[40] },
+  trail: { height: sp[72] + sp[32] }, base: { backgroundColor: c.sage, paddingTop: sp[6], paddingBottom: sp[64], gap: sp[14] }, sum: { marginBottom: -sp[32] },
   split: { gap: sp[6] }, part: { flexDirection: 'row', alignItems: 'center', gap: sp[8] },
-  snacks: { paddingHorizontal: size.gutter, gap: sp[8], paddingTop: sp[8] }, low: { paddingTop: sp[14] }, snack: { width: sp[72] + sp[40], alignItems: 'center', gap: sp[2], paddingVertical: sp[6] },
+  snacks: { paddingHorizontal: size.gutter, gap: sp[8], paddingTop: sp[8] }, low: { paddingTop: sp[14] }, snack: { width: sp[72] + sp[56], alignItems: 'center', gap: sp[2], paddingVertical: sp[6] },
   log: { marginTop: -sp[32], marginBottom: -sp[48], paddingHorizontal: size.gutter, paddingTop: sp[40], paddingBottom: sp[64], gap: sp[6] }, go: { paddingTop: sp[12] },
 });

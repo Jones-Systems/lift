@@ -7,6 +7,7 @@ import { StudioFigure } from './Figure';
 import { flowerOf } from './flowers';
 import { Choice, Lay, Paper, Press, Txt } from './kit';
 import { useSheet } from './stage';
+import { whole } from './TodayDay';
 import { gouache, sp } from './tokens';
 
 function Card({ exercise, order, label, onPress }: { exercise: Exercise; order: number; label: string; onPress: () => void }) {
@@ -17,7 +18,7 @@ function Card({ exercise, order, label, onPress }: { exercise: Exercise; order: 
         <Paper color={gouache[flowerOf(exercise.id)].pale} seed={order + 71} r={30} wander={4} style={[s.card, fontScale > 1.4 && s.stacked]}>
           <StudioFigure exercise={exercise} state="still" size={FIGURE} />
           <View style={s.words}>
-            <Txt role="heading">{exercise.name}</Txt>
+            <Txt role="heading">{whole(exercise.name)}</Txt>
             <Txt role="note">{exercise.cue}</Txt>
             <Txt role="noteStrong">{AREA_LABEL[exercise.area]}, {repsText(exercise, exercise.reps)}, {loadText(exercise, exercise.kg).toLowerCase()}</Txt>
           </View>
@@ -34,7 +35,7 @@ export function SwapSheet({ workoutId, uid, exerciseId }: { workoutId: string; u
   const from = exerciseOf(exerciseId);
   return (
     <View style={s.list}>
-      <Txt role="body">These train something close to {from.name.toLowerCase()}. Pick whichever feels kinder today.</Txt>
+      <Txt role="body">These train something close to {from.name.toLowerCase()}. Pick whichever suits you today.</Txt>
       {from.swaps.map((id, i) => <Card key={id} exercise={exerciseOf(id)} order={i} label="Swap to" onPress={() => { act({ type: 'swap', workoutId, uid, to: id }); close(); }} />)}
     </View>
   );

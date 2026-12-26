@@ -1,12 +1,13 @@
 // Sheets that open from a workout: how to do it, something else instead, and stopping early.
 import { StyleSheet, View } from 'react-native';
 import { useDemo, useRoom } from '../t3t4-core/app';
-import { doneCount, doneSetsOf, exerciseOf, loadText, plural, repsText, sessionWorkout, totalSets, type Exercise, type Workout } from '../t3t4-core/model';
+import { doneCount, doneSetsOf, exerciseOf, loadText, repsText, sessionWorkout, totalSets, type Exercise, type Workout } from '../t3t4-core/model';
 import { Bloom, flowerOf } from './flowers';
 import { Button, Lay, Paper, Press, Txt } from './kit';
 import { useSheet } from './stage';
 import { c, gouache, size, sp } from './tokens';
 import { FittedFigure } from './WorkoutFigure';
+import { innerName } from './WorkoutWords';
 
 const workoutIn = (workouts: readonly Workout[], id: string) => workouts.find((workout) => workout.id === id) ?? workouts[0];
 
@@ -49,12 +50,11 @@ export function SwapFor({ workoutId, index, onSwapped }: { workoutId: string; in
   const row = workoutIn(state.workouts, workoutId).items[index];
   if (!row) return null;
   const exercise = exerciseOf(row.exerciseId);
-  const paint = gouache[flowerOf(row.exerciseId)];
   const logged = state.session?.workoutId === workoutId ? doneSetsOf(state.session, row).filter(Boolean).length : 0;
   const left = row.sets.length - logged;
   return (
     <View style={s.stack}>
-      <Txt>{logged && left ? `The ${plural(logged, 'set')} you logged stay${logged === 1 ? 's' : ''} yours. The new flower takes the ${plural(left, 'set')} still to do.` : `Pick a new flower for ${exercise.name.toLowerCase()}.`}</Txt>
+      <Txt>{logged && left ? `${logged === 1 ? 'The set you logged stays' : `The ${logged} sets you logged stay`} yours. The new exercise takes your ${left === 1 ? 'last set' : `${left} remaining sets`}.` : `Choose a replacement for ${innerName(row.exerciseId)}.`}</Txt>
       {exercise.swaps.map((id, i) => {
         const to = exerciseOf(id);
         const paint = gouache[flowerOf(id)];
@@ -84,7 +84,7 @@ export function StopHere() {
   return (
     <View style={s.stack}>
       <View style={s.row}>{workout.items.map((row, i) => <View key={row.uid} style={s.bloom}><Bloom index={flowerOf(row.exerciseId)} sets={doneSetsOf(session, row)} size={sp[56]} /></View>)}</View>
-      <Txt>{done ? `You’ve done ${done} of ${totalSets(workout)} sets, and every one is kept. A smaller bunch still counts.` : 'You haven’t logged a set yet, so there’s nothing to save. You can come back whenever you like.'}</Txt>
+      <Txt>{done ? `You’ve done ${done} of ${totalSets(workout)} sets, and every one is kept. A shorter workout still counts.` : 'You haven’t logged a set yet, so there’s nothing to save. You can come back whenever you like.'}</Txt>
       <Button label="Keep going" onPress={() => { act({ type: 'resume', now: Date.now() }); close(); }} />
       {done
         ? <Button label="Finish and save" tone="quiet" onPress={() => { close(); act({ type: 'finish', now: Date.now() }); }} />

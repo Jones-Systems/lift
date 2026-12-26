@@ -1,101 +1,159 @@
 // The coach: a conversation in notes of paper. The box to write in never leaves the screen.
-import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View, type TextInput as Input } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { useRef, useState } from 'react';
+import { ScrollView, StyleSheet, TextInput, View, type TextInput as Input, type TextStyle } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { useDemo, useRoom } from '../t3t4-core/app';
-import { COACH_HELLO, COACH_OPENERS, exerciseOf, sessionWorkout, todayWorkout, type ChatEntry } from '../t3t4-core/model';
-import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { COACH_HELLO, COACH_OPENERS, coachReply, doneCount, exerciseOf, isSaved, plural, sessionWorkout, todayWorkout, totalSets, type ChatEntry, type Session, type Workout } from '../t3t4-core/model';
 import { RevealArea, useRevealHub } from '../t3t4-core/reveal';
-import { Bloom, flowerOf } from './flowers';
-import { Button, Lay, Paper, pebblePath, Press, RoundButton, Txt } from './kit';
+import { Bloom, Bouquet, flowerOf, vaseOf } from './flowers';
+import { Button, Icon, Lay, Paper, pebblePath, Press, RoundButton, Txt } from './kit';
 import { useSheet } from './stage';
-import { c, motion, size, sp, type } from './tokens';
+import { c, size, sp, type } from './tokens';
 import { useBigText } from './WorkoutPaper';
 import { SwapFor } from './WorkoutSheets';
+import { innerName } from './WorkoutWords';
 
-const SLIPS = [c.blush, c.bluePale, c.butterPale, c.mint] as const;
+/** What the coach's answer was about, so the right next steps can sit under it. */
+type Topic = 'unwell' | 'short' | 'rest' | 'swap' | 'weight' | 'other';
+function topicOf(reply: string): Topic {
+  if (/medical help/.test(reply)) return 'unwell';
+  if (/first three/.test(reply)) return 'short';
+  if (/^A rest/.test(reply)) return 'rest';
+  if (/swap this one/.test(reply)) return 'swap';
+  return /^Pick a weight/.test(reply) ? 'weight' : 'other';
+}
+/** True when shortening would still take something away. */
+function canShorten(workout: Workout, session: Session | null): boolean {
+  const begun = (index: number) => workout.items[index].sets.some((_, set) => session?.done[`${workout.items[index].uid}:${set}`]);
+  return workout.items.some((row, i) => !begun(i) && (i > 2 || row.sets.length > 2));
+}
 
 export function Coach() {
   const { state, act, reduceMotion } = useDemo();
-  const { width, height, tall, compact } = useRoom();
+  const { compact } = useRoom();
   const large = useBigText();
   const hub = useRevealHub();
   const scroller = useRef<ScrollView>(null);
-  const { chat } = state;
-  const say = (text: string) => act({ type: 'ask', text });
+  const { chat, session } = state;
   const fresh = chat.length === 0;
-  const live = !!state.session && state.session.phase !== 'finished';
-  const big = fresh && tall && !large && !live;
+  const live = !!session && session.phase !== 'finished';
+  const asked = chat.filter((entry) => entry.who === 'you').at(-1)?.text;
+  const say = (text: string) => {
+    act({ type: 'ask', text });
+    // Someone who feels unwell mid-workout should not have to stop the clock as well.
+    if (live && topicOf(coachReply(text, live)) === 'unwell') act({ type: 'pause', now: Date.now() });
+  };
+  // The newest answer and what can be done about it stay in view. With very large text the two do not fit together, so a
+  // new answer is brought to its first line instead and read from the top.
+  const answered = useRef(-1);
+  const placed = (id: number, y: number) => {
+    if (!large || answered.current === id) return;
+    answered.current = id;
+    requestAnimationFrame(() => scroller.current?.scrollTo({ y: Math.max(0, y - sp[8]), animated: !reduceMotion }));
+  };
   return (
     <View testID="t3-coach" style={s.fill}>
       <RevealArea hub={hub}>
-        <ScrollView ref={scroller} style={s.fill} contentContainerStyle={s.talk} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={hub.notify}
-          onContentSizeChange={() => { if (!fresh) scroller.current?.scrollToEnd({ animated: !reduceMotion }); }}>
-          {big ? (
-            <View style={s.welcome}>
-              <Lay turn={2.4} style={s.bubble}><Paper color={c.paper} seed={6} r={34} wander={5} style={s.bubblePaper}><Txt role="heading" accessibilityRole="header">{COACH_HELLO}</Txt></Paper></Lay>
-              <View style={s.big}><Portrait dim={Math.min(width * 0.62, height * 0.3)} waves /></View>
-            </View>
-          ) : (
-            <View style={s.hello}>
-              {large ? null : <Portrait dim={compact ? 92 : 104} />}
-              <Lay turn={3} style={s.fill}><Paper color={c.paper} seed={6} r={30} wander={4} style={s.first}><Txt role="aside" accessibilityRole="header">{COACH_HELLO}</Txt></Paper></Lay>
-            </View>
-          )}
+        <ScrollView ref={scroller} style={s.fill} contentContainerStyle={[s.talk, fresh && s.spread]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={hub.notify}
+          onContentSizeChange={() => { if (!fresh && !large) scroller.current?.scrollToEnd({ animated: !reduceMotion }); }}>
+          <View style={s.hello}>
+            {large ? null : <Portrait dim={compact ? 84 : 104} />}
+            <Lay turn={1} from={sp[14]} style={s.fill}><Paper color={c.paper} seed={6} r={28} wander={3} style={s.first}><Txt role={compact || large || !fresh ? 'aside' : 'heading'} accessibilityRole="header">{large ? COACH_HELLO.replace(/:.*/, '.') : COACH_HELLO}</Txt></Paper></Lay>
+          </View>
           {fresh ? (
-            <View style={s.slips}>
-              {COACH_OPENERS.map((text, i) => (
-                <Lay key={text} order={i + 1} turn={5} style={large ? s.slipWide : { width: (width - size.gutter * 2) * (i % 3 === 0 ? 0.46 : 0.5) }}>
-                  <Press label={text} tip={2} onPress={() => say(text)}>
-                    <Paper color={SLIPS[i]} seed={i + 81} r={28} wander={4} style={[s.slip, compact && s.slipCompact, live && s.slipLive]}><Txt role={compact ? 'strong' : 'heading'}>{text}</Txt></Paper>
-                  </Press>
-                </Lay>
-              ))}
-            </View>
-          ) : chat.map((entry, i) => <Note key={entry.id} entry={entry} last={i === chat.length - 1} />)}
+            <>
+              {live || large ? null : <TodayCard />}
+              <View style={s.stack}>
+                {COACH_OPENERS.map((text, i) => (
+                  <Lay key={text} order={i + 1} from={sp[14]} style={{ marginLeft: STEPS[i] * sp[14], marginRight: (2 - STEPS[i]) * sp[14] }}>
+                    <Press label={text} onPress={() => say(text)}>
+                      <Paper color={SLIPS[i % 2]} seed={i + 81} r={22} wander={3} style={s.slip}><Txt role="strong" style={s.fill}>{text}</Txt><Icon name="chevron-right" size={20} color={c.soft} /></Paper>
+                    </Press>
+                  </Lay>
+                ))}
+              </View>
+              {large && !live ? <TodayCard /> : null}
+            </>
+          ) : chat.map((entry, i) => <Note key={entry.id} entry={entry} last={i === chat.length - 1} onPlaced={placed} />)}
         </ScrollView>
       </RevealArea>
-      {fresh || large ? null : (
+      {fresh || large || (compact && live) ? null : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.strip} contentContainerStyle={s.stripRow} keyboardShouldPersistTaps="handled">
-          {COACH_OPENERS.map((text, i) => <Press key={text} label={text} onPress={() => say(text)}><Paper color={SLIPS[i]} seed={i + 91} r={20} wander={2} lift={false} style={s.chip}><Txt role="noteStrong">{text}</Txt></Paper></Press>)}
+          {COACH_OPENERS.map((text, i) => (text === asked ? null : <Press key={text} label={text} onPress={() => say(text)}><Paper color={SLIPS[i % 2]} seed={i + 91} r={20} wander={2} lift={false} style={s.chip}><Txt role="noteStrong">{text}</Txt></Paper></Press>))}
         </ScrollView>
       )}
       <Ask onSay={say} />
     </View>
   );
 }
+/** The openers lie on each other like a small pile of notes, in two papers. */
+const SLIPS = [c.blush, c.cream] as const;
+const STEPS = [0, 2, 1, 2] as const;
 
-/** One note. Yours are pinned right on coloured paper; the coach's land on the left, a moment later. */
-function Note({ entry, last }: { entry: ChatEntry; last: boolean }) {
+/** Today's workout, one press away. It opens the workout; it never starts it. */
+function TodayCard() {
+  const { state, go } = useDemo();
+  const { compact } = useRoom();
+  const large = useBigText();
+  const workout = todayWorkout(state);
+  const saved = isSaved(state);
+  const art = compact ? 76 : 104;
+  return (
+    <Lay order={1} from={sp[14]}>
+      <Press label={`Today’s workout, ${workout.title}. ${saved ? 'Done' : `About ${workout.minutes} minutes`}. Opens it; nothing starts yet`} onPress={() => go('workout')}>
+        <Paper color={c.butterPale} seed={77} r={30} wander={3} style={s.today}>
+          {large ? null : <Bouquet items={workout.items} session={null} full={saved} width={art} height={art} vase={vaseOf(workout.title)} />}
+          <View style={s.fill}>
+            <Txt role="note" color={c.soft}>{saved ? 'Done today' : 'Today’s workout'}</Txt>
+            <Txt role="strong">{workout.title}</Txt>
+            <Txt role="note">{plural(workout.items.length, 'exercise')}, {workout.minutes} min</Txt>
+          </View>
+          <Icon name="chevron-right" size={22} color={c.soft} />
+        </Paper>
+      </Press>
+    </Lay>
+  );
+}
+
+/** One note, laid down flat. Yours sit on the right on coloured paper; the coach's follow on the left. */
+function Note({ entry, last, onPlaced }: { entry: ChatEntry; last: boolean; onPlaced: (id: number, y: number) => void }) {
   const mine = entry.who === 'you';
   return (
-    <View style={mine ? s.mine : s.theirs}>
-      <Lay order={mine ? 0 : 4} turn={mine ? 4 : 7} from={sp[40]}>
-        <Paper color={mine ? c.terracotta : c.paper} seed={entry.id + 15} r={26} wander={4} style={s.note}><Txt color={mine ? c.onDark : c.ink}>{entry.text}</Txt></Paper>
+    <View style={mine ? s.mine : s.theirs} onLayout={last ? (event) => onPlaced(entry.id, event.nativeEvent.layout.y) : undefined}>
+      <Lay order={mine ? 0 : 3} turn={0} from={sp[24]}>
+        <Paper color={mine ? c.terracotta : c.paper} seed={entry.id + 15} r={26} wander={3} style={s.note}><Txt color={mine ? c.onDark : c.ink}>{entry.text}</Txt></Paper>
       </Lay>
-      {!mine && last ? <After text={entry.text} /> : null}
+      {!mine && last ? <After topic={topicOf(entry.text)} /> : null}
     </View>
   );
 }
 
-/** What you can do about the coach's last note without hunting for it. */
-function After({ text }: { text: string }) {
+/** What can be done about the coach's last note, most helpful first. */
+function After({ topic }: { topic: Topic }) {
   const { state, act, go } = useDemo();
   const { open } = useSheet();
   const { session } = state;
   const live = !!session && session.phase !== 'finished';
   const workout = live ? sessionWorkout(state) : todayWorkout(state);
+  const long = canShorten(workout, live ? session : null);
   const back = () => { act({ type: 'resume', now: Date.now() }); go('workout'); };
-  const swaps = /swap/.test(text);
+  const stop = () => { if (doneCount(session)) act({ type: 'finish', now: Date.now() }); else { act({ type: 'leave' }); go('today'); } };
+  const shorten = () => act({ type: 'shorten', workoutId: workout.id });
   const swap = () => (live
     ? open('Something else?', <SwapFor workoutId={workout.id} index={session.item} onSwapped={back} />)
     : open('Which one feels off?', <PickOne />));
-  if (!live && !swaps && !/first three/.test(text)) return null;
+  const stopping = topic === 'unwell' || topic === 'rest';
+  const done = !live && isSaved(state);
   return (
-    <Lay order={6} turn={2} style={s.after}>
-      {live && state.coachFrom === 'workout' ? <Button small label="Back to my workout" onPress={back} style={s.whole} /> : null}
-      {swaps ? <Button small tone="leaf" icon="repeat" label={live ? `Swap ${exerciseOf(workout.items[session.item].exerciseId).name.toLowerCase()}` : 'Swap an exercise'} onPress={swap} style={s.whole} /> : null}
-      {!live && !swaps ? <Button small label="See today’s workout" onPress={() => go('workout')} style={s.whole} /> : null}
+    <Lay order={5} turn={0} from={sp[14]} style={s.after}>
+      {stopping && !long ? <Txt role="strong" color={c.leaf} accessibilityLiveRegion="polite" style={s.said}>Today is short now: {plural(workout.items.length, 'exercise')}, {plural(totalSets(workout), 'set')}.</Txt> : null}
+      {live && stopping ? <Button style={s.whole} label="Finish here and rest" onPress={stop} /> : null}
+      {stopping && long && !done ? <Button small style={s.whole} tone="leaf" label="Make today gentler" hint="Three exercises, two sets each" onPress={() => { shorten(); if (!live) go('workout'); }} /> : null}
+      {topic === 'short' && !done ? <Button small style={s.whole} label={long ? 'Make it 20 minutes' : 'See the short workout'} onPress={() => { if (long) shorten(); if (live) back(); else go('workout'); }} /> : null}
+      {topic === 'swap' && !done ? <Button small style={s.whole} tone="leaf" icon="repeat" label={live ? `Swap ${innerName(workout.items[session.item].exerciseId)}` : 'Swap an exercise'} onPress={swap} /> : null}
+      {!live && topic === 'rest' ? <Button small style={s.whole} tone="quiet" label="See my plan" onPress={() => go('plan')} /> : null}
+      {!live && topic === 'weight' ? <Button small style={s.whole} tone="quiet" label="See today’s workout" onPress={() => go('workout')} /> : null}
+      {live && topic !== 'short' ? <Button small style={s.whole} tone="quiet" label="Back to my workout" onPress={back} /> : null}
     </Lay>
   );
 }
@@ -117,57 +175,54 @@ function PickOne() {
   );
 }
 
+const LINES = 4;
+/** The writing box: it grows with what you write, up to four lines, and shows a clear painted edge while you do. */
 function Ask({ onSay }: { onSay: (text: string) => void }) {
   const { fontScale } = useRoom();
   const [text, setText] = useState('');
+  const [on, setOn] = useState(false);
   const input = useRef<Input>(null);
   const send = () => { if (!text.trim()) { input.current?.focus(); return; } onSay(text); setText(''); };
+  const grow = Math.min(fontScale, 1.6);
+  const words = { fontFamily: type.body.fontFamily, fontSize: type.body.fontSize * grow, lineHeight: type.body.lineHeight * grow };
   return (
     <View style={s.ask}>
-      <Paper color={c.paper} seed={19} r={26} wander={2} style={s.askPaper}>
-        <TextInput ref={input} value={text} onChangeText={setText} onSubmitEditing={send} blurOnSubmit={false} returnKeyType="send" placeholder="Ask me anything" placeholderTextColor={c.soft} accessibilityLabel="Message to your coach"
-          allowFontScaling={false} style={[s.input, { fontSize: type.body.fontSize * Math.min(fontScale, 1.6) }]} testID="t3-coach-input" />
-        <RoundButton icon="send" label="Send" color={c.terracotta} ink={c.onDark} seed={20} onPress={send} testID="t3-coach-send" />
+      <Paper color={on ? c.terracotta : c.scrap} seed={19} r={28} wander={2} style={s.ring}>
+        <Paper color={c.paper} seed={19} r={26} wander={2} lift={false} style={s.askPaper}>
+          <View style={[s.write, { maxHeight: words.lineHeight * LINES + sp[12] }]}>
+            {/* An unseen copy of the words sets the height; the box itself fills it. */}
+            <Txt aria-hidden accessible={false} importantForAccessibility="no" style={[words, s.copy]}>{`${text || 'A'}\u200b`}</Txt>
+            <TextInput ref={input} value={text} onChangeText={setText} multiline submitBehavior="submit" blurOnSubmit={false} onKeyPress={(event) => {
+              const key = event.nativeEvent as unknown as { key: string; shiftKey?: boolean; isComposing?: boolean };
+              if (key.key === 'Enter' && !key.shiftKey && !key.isComposing) { event.preventDefault(); send(); }
+            }} onFocus={() => setOn(true)} onBlur={() => setOn(false)} returnKeyType="send" placeholder="Ask me anything" placeholderTextColor={c.soft} accessibilityLabel="Message to your coach"
+              allowFontScaling={false} style={[words, s.input]} testID="t3-coach-input" />
+          </View>
+          <RoundButton icon="send" label="Send" color={c.terracotta} ink={c.onDark} onPress={send} testID="t3-coach-send" />
+        </Paper>
       </Paper>
     </View>
   );
 }
 
-/** The coach, cut from paper. `waves` lifts a hand and waves it three times on arrival. */
-function Portrait({ dim, waves }: { dim: number; waves?: boolean }) {
-  const { reduceMotion } = useDemo();
-  const wave = useSharedValue(0);
-  useEffect(() => {
-    if (!waves || reduceMotion) return undefined;
-    wave.value = withDelay(350, withRepeat(withSequence(withTiming(1, { duration: 210 }), withTiming(-0.4, { duration: 210 })), 3, false, () => { wave.value = withSpring(0, motion.lay); }));
-    return () => cancelAnimation(wave);
-  }, [waves, reduceMotion, wave]);
-  const waving = useAnimatedStyle(() => ({ transform: [{ translateY: dim * 0.25 }, { rotate: `${8 + wave.value * 17}deg` }, { translateY: -dim * 0.25 }] }), [dim]);
+/** The coach's portrait, painted small: a head and shoulders with some grey in the hair. */
+function Portrait({ dim }: { dim: number }) {
   return (
     <View aria-hidden style={{ width: dim, height: dim }}>
-      <Svg width={dim} height={dim} viewBox="0 0 100 100" style={StyleSheet.absoluteFill}>
-        <Path d={pebblePath(100, 100, 3, 0.06, 8)} fill={c.bluePale} />
-        {waves ? <Path d="M72 84 Q82 92 90.5 87" stroke={c.leafDeep} strokeWidth={17} strokeLinecap="round" fill="none" /> : null}
-      </Svg>
-      {waves ? (
-        <Reanimated.View style={[{ position: 'absolute', left: dim * 0.72, top: dim * 0.36, width: dim * 0.36, height: dim * 0.5 }, waving]}>
-          <Svg width={dim * 0.36} height={dim * 0.5} viewBox="0 0 36 50" style={s.spill}>
-            <Path d="M10 50 L12 26 C16 24 21 24 25 26 L27 50 A8.5 8.5 0 0 1 10 50 Z" fill={c.leafDeep} />
-            <Path d="M13 28 C9 22 8 18 5 15 C3 12 6 10 9 13 L12 16 L11 5 C11 2 15 2 15 5 L16 12 L17 3 C18 0 21 1 21 4 L21 13 L24 6 C25 3 29 4 28 7 L25 20 C25 24 25 26 24 28 Z" fill={c.skin} />
-          </Svg>
-        </Reanimated.View>
-      ) : null}
-      <Svg width={dim} height={dim} viewBox="0 0 100 100" style={StyleSheet.absoluteFill}>
-        <Path d="M16 99 C16 76 32 67 50 66 C68 67 84 76 84 99 Z" fill={c.leaf} />
-        <Path d="M38 67 C42 76 58 76 62 67 L60 80 C54 84 46 84 40 80 Z" fill={c.butter} />
-        <Path d="M43 54 L42 69 C46 75 56 75 59 69 L58 54 Z" fill={c.skinFar} />
-        <Path d="M31 40 C30 24 41 18 51 18 C63 18 71 26 70 41 C69 54 60 63 50.5 63 C41 63 32 54 31 40 Z" fill={c.skin} />
-        <Path d="M27 46 C19 22 36 8 53 10 C71 9 80 24 75 45 C72 42 71 36 67 32 C58 34 47 32 42 26 C40 32 34 34 32 37 C30 40 29 43 27 46 Z" fill={c.hair} />
-        <Path d="M38 38.5 q4 -3 7.5 -1 M55 37.5 q4 -2 7.5 1" stroke={c.hair} strokeWidth={2} strokeLinecap="round" fill="none" />
-        <Circle cx={42} cy={44} r={2.3} fill={c.ink} /><Circle cx={59} cy={44} r={2.3} fill={c.ink} />
-        <Path d="M50.5 44 C49 48 49 50 52 50" stroke={c.skinFar} strokeWidth={2} strokeLinecap="round" fill="none" />
-        <Path d="M42.5 53 C46 59 56 59 59.5 53 C54 55 48 55 42.5 53 Z" fill={c.terracottaDeep} />
-        <Circle cx={37} cy={51} r={3.6} fill={c.coral} opacity={0.45} /><Circle cx={64.5} cy={51} r={3.6} fill={c.coral} opacity={0.45} />
+      <Svg width={dim} height={dim} viewBox="0 0 100 100">
+        <Path d={pebblePath(100, 100, 3, 0.05, 9)} fill={c.bluePale} />
+        <Path d="M35 47 C31 30 38 16 52 16 C67 16 74 28 71 46 C70 54 69 60 71 66 C64 68 40 69 33 66 C36 60 36 54 35 47 Z" fill={c.hair} />
+        <Path d="M14 97 C15 82 27 75 43 72 L61 72 C77 75 87 82 88 96 C70 101 32 101 14 97 Z" fill={c.leaf} />
+        <Path d="M45 58 L44 73 C48 80 57 80 61 73 L60 58 Z" fill={c.skinFar} />
+        <Path d="M44 72 C47 81 58 81 61 72 L66 74 C60 88 46 88 39 74 Z" fill={c.leafDeep} />
+        <Path d="M40 41 C40 30 45 25 53 25 C62 25 66 31 66 41 C66 53 60 63 53 63 C46 63 40 53 40 41 Z" fill={c.skin} />
+        <Path d="M38 44 C36 28 44 19 54 20 C64 20 70 29 68 45 C66 38 64 33 59 30 C52 35 44 34 41 37 C39 39 39 41 38 44 Z" fill={c.hair} />
+        <Path d="M56 21.5 C48 22.5 40.5 27 38.5 37 M58 21.5 C65 23 69 31 69 41 M37 40 C36 48 37 57 36 64 M69.5 46 C69 54 68.5 59 69 65" stroke={c.edge} strokeWidth={2} strokeLinecap="round" fill="none" />
+        <Path d="M54 23.5 C48 25 43.5 28 41 33 M62 25 C65.5 29 66.6 34 67 39 M39.4 50 C39 55 39 60 38.4 65" stroke={c.scrap} strokeWidth={0.8} strokeLinecap="round" fill="none" />
+        <Path d="M43.5 41.5 C45 40.4 47.5 40.4 49 41.4 M56 41.4 C57.5 40.4 60 40.4 61.5 41.5" stroke={c.hair} strokeWidth={1.2} strokeLinecap="round" fill="none" />
+        <Path d="M44.6 45 C46 44.2 47.4 44.2 48.6 45 M56.6 45 C58 44.2 59.4 44.2 60.6 45" stroke={c.ink} strokeWidth={1.5} strokeLinecap="round" fill="none" />
+        <Path d="M53 44 C52.4 48 51.6 50.4 53.8 51" stroke={c.skinFar} strokeWidth={1.4} strokeLinecap="round" fill="none" />
+        <Path d="M48.4 55.4 C51 57.4 55.4 57.4 58 55.2" stroke={c.terracottaDeep} strokeWidth={1.6} strokeLinecap="round" fill="none" />
       </Svg>
     </View>
   );
@@ -176,29 +231,27 @@ function Portrait({ dim, waves }: { dim: number; waves?: boolean }) {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   talk: { paddingHorizontal: size.gutter, paddingTop: sp[8], paddingBottom: sp[16], gap: sp[14], flexGrow: 1 },
-  welcome: { flexGrow: 1, minHeight: sp[72] * 4 },
-  spill: { overflow: 'visible' },
-  bubble: { zIndex: 1, marginRight: sp[24] },
-  bubblePaper: { paddingHorizontal: sp[24], paddingVertical: sp[20] },
-  big: { alignSelf: 'center', marginTop: -sp[14], marginBottom: -sp[24] },
-  hello: { flexDirection: 'row', alignItems: 'center' },
-  first: { marginLeft: -sp[10], paddingHorizontal: sp[20], paddingVertical: sp[16] },
-  slips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: sp[14] },
-  slipWide: { width: '100%' },
-  slip: { paddingHorizontal: sp[18], paddingVertical: sp[20], minHeight: sp[72] * 1.6, justifyContent: 'flex-end' },
-  slipCompact: { paddingHorizontal: sp[16], paddingVertical: sp[12], minHeight: sp[72] * 1.5 },
-  slipLive: { minHeight: sp[72] },
+  spread: { justifyContent: 'space-between' },
+  hello: { flexDirection: 'row', alignItems: 'center', gap: sp[6] },
+  first: { paddingHorizontal: sp[18], paddingVertical: sp[14] },
+  today: { flexDirection: 'row', alignItems: 'center', gap: sp[12], paddingHorizontal: sp[16], paddingVertical: sp[8], minHeight: sp[72] },
+  stack: { gap: sp[2] },
+  slip: { flexDirection: 'row', alignItems: 'center', gap: sp[10], paddingHorizontal: sp[18], paddingVertical: sp[12], minHeight: size.touch + sp[4] },
   mine: { alignItems: 'flex-end', paddingLeft: sp[48] },
   theirs: { alignItems: 'flex-start', paddingRight: sp[20] },
   note: { paddingHorizontal: sp[20], paddingVertical: sp[14] },
-  after: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[8], marginTop: sp[12] },
+  after: { alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: sp[8], marginTop: sp[12], marginRight: -sp[20] },
   whole: { maxWidth: '100%' },
+  said: { width: '100%' },
   pick: { gap: sp[8] },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: sp[12], paddingHorizontal: sp[14], paddingVertical: sp[6] },
   strip: { flexGrow: 0, flexShrink: 0 },
   stripRow: { gap: sp[8], paddingHorizontal: size.gutter, paddingVertical: sp[4] },
   chip: { minHeight: size.touch, paddingHorizontal: sp[16], justifyContent: 'center' },
   ask: { paddingHorizontal: size.gutter - sp[6], paddingTop: sp[6], paddingBottom: sp[8] },
-  askPaper: { flexDirection: 'row', alignItems: 'center', gap: sp[8], paddingLeft: sp[18], paddingRight: sp[6], paddingVertical: sp[4], minHeight: size.button },
-  input: { flex: 1, minHeight: size.touch, fontFamily: type.body.fontFamily, color: c.ink, minWidth: 0 },
+  ring: { padding: sp[2] + 1 },
+  askPaper: { flexDirection: 'row', alignItems: 'flex-end', gap: sp[8], paddingLeft: sp[18], paddingRight: sp[6], paddingVertical: sp[2] },
+  write: { flex: 1, minWidth: 0, minHeight: size.touch, overflow: 'hidden' },
+  copy: { opacity: 0, paddingVertical: sp[12] },
+  input: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, color: c.ink, paddingVertical: sp[12], paddingHorizontal: 0, outlineStyle: 'none', textAlignVertical: 'top' } as unknown as TextStyle,
 });

@@ -1,37 +1,38 @@
-// The garland across the top of a workout: one flower per exercise, one leaf per set between them, threaded on a vine.
-// The exercise you are on opens up so its leaves are big enough to press; everything else slides along like beads.
+// The stem across the top of a workout: a flower for every exercise, and after each one an even mark for every set.
+// The exercise you are on opens up, so its marks are big enough to read and press.
 import { useEffect, useMemo, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { doneSetsOf, exerciseOf, plural, sessionWorkout, type Session, type Workout } from '../t3t4-core/model';
 import { Bloom, flowerOf } from './flowers';
-import { Press, Txt } from './kit';
-import { c, gouache, motion, size, sp } from './tokens';
+import { pebblePath, Press, Txt } from './kit';
+import { c, gouache, motion, size, sp, type } from './tokens';
 
 const HEIGHT = 74;
-const FLOWER = { here: 66, away: 50 } as const;
-const LEAF = { here: size.touch, away: 15 } as const;
-const EDGE = 14;
 const MIDDLE = HEIGHT / 2;
-const waveAt = (x: number) => { 'worklet'; return MIDDLE + Math.sin(x / 34) * 5; };
+const FLOWER = { here: 64, away: 48 } as const;
+const MARK = { here: size.touch, away: 18 } as const;
+const EDGE = 14;
 
-type Bead = { key: string; kind: 'flower' | 'leaf'; item: number; set: number; x: number; dim: number };
+type Bead = { key: string; kind: 'flower' | 'mark'; item: number; set: number; x: number };
 function thread(workout: Workout, here: number): { beads: Bead[]; width: number } {
   const beads: Bead[] = [];
   let x = EDGE;
   workout.items.forEach((row, item) => {
     const open = item === here;
     const flower = open ? FLOWER.here : FLOWER.away;
-    beads.push({ key: row.uid, kind: 'flower', item, set: 0, x: x + flower / 2, dim: flower });
-    x += flower + (open ? 0 : 3);
-    const leaf = open ? LEAF.here : LEAF.away;
-    row.sets.forEach((_, set) => { beads.push({ key: `${row.uid}:${set}`, kind: 'leaf', item, set, x: x + leaf / 2, dim: leaf }); x += leaf; });
-    x += open ? 2 : 5;
+    beads.push({ key: row.uid, kind: 'flower', item, set: 0, x: x + flower / 2 });
+    x += flower + sp[2];
+    const mark = open ? MARK.here : MARK.away;
+    row.sets.forEach((_, set) => { beads.push({ key: `${row.uid}:${set}`, kind: 'mark', item, set, x: x + mark / 2 }); x += mark; });
+    x += sp[6];
   });
   return { beads, width: x + EDGE };
 }
+/** One long cut of green, a little uneven, running straight through everything. */
+const stemPath = (long: number) => `M0 ${MIDDLE - 1.5} C${long * 0.2} ${MIDDLE - 3.5} ${long * 0.45} ${MIDDLE + 0.5} ${long} ${MIDDLE - 2} L${long} ${MIDDLE + 1.5} C${long * 0.6} ${MIDDLE + 4} ${long * 0.3} ${MIDDLE} 0 ${MIDDLE + 2} Z`;
 
 export function Garland({ session }: { session: Session }) {
   const { state, act, reduceMotion } = useDemo();
@@ -40,34 +41,30 @@ export function Garland({ session }: { session: Session }) {
   const { beads, width: long } = useMemo(() => thread(workout, session.item), [workout, session.item]);
   const scroller = useRef<ScrollView>(null);
   const placed = useRef(false);
-  // The middle of the open stretch: the flower and its leaves together.
+  // The middle of the open stretch: the flower and its marks together.
   const open = beads.filter((bead) => bead.item === session.item);
   const target = Math.max(0, Math.min(long - width, (open[0].x + open[open.length - 1].x) / 2 - width / 2));
   useEffect(() => {
     const frame = requestAnimationFrame(() => { scroller.current?.scrollTo({ x: target, animated: placed.current && !reduceMotion }); placed.current = true; });
     return () => cancelAnimationFrame(frame);
   }, [target, reduceMotion]);
-  const vine = useMemo(() => {
-    let d = `M0 ${waveAt(0)}`;
-    for (let x = 12; x <= 2400; x += 12) d += ` L${x} ${Math.round(waveAt(x) * 10) / 10}`;
-    return d;
-  }, []);
+  const room = Math.max(width, long);
   return (
-    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} style={s.strip} contentContainerStyle={{ width: Math.max(width, long) }} accessibilityLabel="Your exercises and sets">
-      <Svg pointerEvents="none" width={Math.max(width, long)} height={HEIGHT} style={StyleSheet.absoluteFill}><Path d={vine} stroke={c.olive} strokeWidth={3} strokeLinecap="round" fill="none" /></Svg>
-      {beads.filter((bead) => bead.kind === 'leaf').map((bead) => (
-        <LeafBead key={bead.key} bead={bead} here={bead.item === session.item} current={bead.item === session.item && bead.set === session.set}
-          done={!!session.done[bead.key]} flower={flowerOf(workout.items[bead.item].exerciseId)} name={exerciseOf(workout.items[bead.item].exerciseId).name} onPress={() => act({ type: 'goto', item: bead.item, set: bead.set })} />
-      ))}
-      {beads.filter((bead) => bead.kind === 'flower').map((bead) => {
+    <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} style={s.strip} contentContainerStyle={{ width: room }} accessibilityLabel="Your exercises and sets">
+      <Svg pointerEvents="none" width={room} height={HEIGHT} style={StyleSheet.absoluteFill}><Path d={stemPath(room)} fill={c.olive} /></Svg>
+      {beads.map((bead) => {
         const row = workout.items[bead.item];
-        const sets = doneSetsOf(session, row);
-        const first = sets.findIndex((done) => !done);
+        const { name } = exerciseOf(row.exerciseId);
+        const flower = flowerOf(row.exerciseId);
         const here = bead.item === session.item;
+        if (bead.kind === 'mark') {
+          return <Mark key={bead.key} x={bead.x} set={bead.set} here={here} now={here && bead.set === session.set} done={!!session.done[bead.key]} flower={flower} name={name} onPress={() => act({ type: 'goto', item: bead.item, set: bead.set })} />;
+        }
+        const sets = doneSetsOf(session, row);
         return (
           <Slide key={bead.key} x={bead.x} dim={FLOWER.here}>
-            <Press selected={here} tip={6} label={`${exerciseOf(row.exerciseId).name}, ${sets.filter(Boolean).length} of ${plural(sets.length, 'set')} logged`} onPress={() => act({ type: 'goto', item: bead.item, set: Math.max(0, first) })}>
-              <Grow to={bead.dim / FLOWER.here}><Bloom index={flowerOf(row.exerciseId)} sets={sets} size={FLOWER.here} current={here ? session.set : null} /></Grow>
+            <Press selected={here} tip={3} label={`${name}, ${sets.filter(Boolean).length} of ${plural(sets.length, 'set')} logged`} onPress={() => act({ type: 'goto', item: bead.item, set: Math.max(0, sets.findIndex((done) => !done)) })}>
+              <Grow to={here ? 1 : FLOWER.away / FLOWER.here}><Bloom index={flower} sets={sets} size={FLOWER.here} current={here ? session.set : null} outlined /></Grow>
             </Press>
           </Slide>
         );
@@ -76,13 +73,13 @@ export function Garland({ session }: { session: Session }) {
   );
 }
 
-/** Slides along the vine to `x`, riding its curve. */
+/** Slides along the stem to `x`. */
 function Slide({ x, dim, children }: { x: number; dim: number; children: React.ReactNode }) {
   const { reduceMotion } = useDemo();
   const at = useSharedValue(x);
   useEffect(() => { at.value = reduceMotion ? x : withSpring(x, motion.lay); }, [x, at, reduceMotion]);
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: at.value - dim / 2 }, { translateY: waveAt(at.value) - dim / 2 }] }), [dim]);
-  return <Reanimated.View style={[s.bead, moved]}>{children}</Reanimated.View>;
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: at.value - dim / 2 }] }), [dim]);
+  return <Reanimated.View style={[s.bead, { top: MIDDLE - dim / 2 }, moved]}>{children}</Reanimated.View>;
 }
 function Grow({ to, children }: { to: number; children: React.ReactNode }) {
   const { reduceMotion } = useDemo();
@@ -92,42 +89,33 @@ function Grow({ to, children }: { to: number; children: React.ReactNode }) {
   return <Reanimated.View style={moved}>{children}</Reanimated.View>;
 }
 
-const LEAF_SHAPE = 'M20 38 C6 30 3 15 14 3 C20 1 26 3 29 8 C37 20 33 33 20 38 Z';
-function LeafBead({ bead, here, current, done, flower, name, onPress }: { bead: Bead; here: boolean; current: boolean; done: boolean; flower: number; name: string; onPress: () => void }) {
-  const { reduceMotion } = useDemo();
+const DISC = pebblePath(100, 100, 6, 0.03, 9);
+/** One set: painted in once it is logged, plain paper until then. A ring says "you are here", whichever it is. */
+function Mark({ x, set, here, now, done, flower, name, onPress }: { x: number; set: number; here: boolean; now: boolean; done: boolean; flower: number; name: string; onPress: () => void }) {
+  const { fontScale } = useRoom();
   const paint = gouache[flower];
-  const pop = useSharedValue(1);
-  const was = useRef(done);
-  useEffect(() => {
-    if (was.current === done) return;
-    was.current = done;
-    if (!reduceMotion) pop.value = withSequence(withTiming(1.35, { duration: 90 }), withSpring(1, motion.snip));
-  }, [done, pop, reduceMotion]);
-  const lean = bead.set % 2 ? 1 : -1;
-  const popped = useAnimatedStyle(() => ({ transform: [{ rotate: `${here ? lean * 9 : 90 + lean * 48}deg` }, { scale: pop.value }] }), [here, lean]);
-  const dim = here ? 38 : 20;
-  const art = (
-    <Reanimated.View style={popped}>
-      <Svg width={dim} height={dim} viewBox="0 0 40 40" style={s.spill}>
-        <Path d={LEAF_SHAPE} fill={done ? paint.petal : current ? c.paper : here ? paint.pale : c.mint} stroke={current ? paint.ink : done ? paint.petal : c.olive} strokeWidth={current ? 4 : 1.6} strokeLinejoin="round" />
-      </Svg>
-    </Reanimated.View>
-  );
+  // The number grows with a person's text as far as the mark it sits on allows.
+  const digit = Math.min(type.strong.fontSize * fontScale, sp[24]);
+  if (!here) {
+    return <Slide x={x} dim={MARK.away}><Svg pointerEvents="none" aria-hidden width={MARK.away} height={MARK.away} viewBox="-20 -20 140 140"><Path d={DISC} fill={done ? paint.ink : c.paper} stroke={done ? paint.ink : c.edge} strokeWidth={12} /></Svg></Slide>;
+  }
   return (
-    <Slide x={bead.x} dim={here ? LEAF.here : dim}>
-      {here ? (
-        <Press onPress={onPress} selected={current} tip={6} label={`${name}, set ${bead.set + 1}${done ? ', logged' : current ? ', now' : ''}`}>
-          <View style={s.leafHere}>{art}<View pointerEvents="none" style={s.number}><Txt role="tab" color={done && paint.petal !== c.butter ? c.onDark : c.ink}>{bead.set + 1}</Txt></View></View>
-        </Press>
-      ) : <View pointerEvents="none" aria-hidden>{art}</View>}
+    <Slide x={x} dim={MARK.here}>
+      <Press onPress={onPress} selected={now} tip={3} label={`${name}, set ${set + 1}${done ? ', logged' : ''}${now ? ', you are here' : ''}`}>
+        <View style={s.mark}>
+          <Svg width={MARK.here} height={MARK.here} viewBox="0 0 48 48" style={StyleSheet.absoluteFill}>
+            {now ? <Path d={DISC} transform="translate(1.5 1.5) scale(0.45)" fill={c.table} stroke={c.ink} strokeWidth={6} /> : null}
+            <Path d={DISC} transform="translate(7 7) scale(0.34)" fill={done ? paint.ink : c.paper} stroke={done ? paint.ink : c.edge} strokeWidth={5} />
+          </Svg>
+          <Txt role="strong" color={done ? c.onDark : c.ink} style={{ fontSize: digit, lineHeight: digit + sp[6] }}>{set + 1}</Txt>
+        </View>
+      </Press>
     </Slide>
   );
 }
 
 const s = StyleSheet.create({
   strip: { height: HEIGHT, flexGrow: 0, flexShrink: 0 },
-  bead: { position: 'absolute', left: 0, top: 0 },
-  leafHere: { width: LEAF.here, height: LEAF.here + sp[10], marginVertical: -sp[4] - 1, alignItems: 'center', justifyContent: 'center' },
-  number: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  spill: { overflow: 'visible' },
+  bead: { position: 'absolute', left: 0 },
+  mark: { width: MARK.here, height: MARK.here, alignItems: 'center', justifyContent: 'center' },
 });

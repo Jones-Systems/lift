@@ -7,15 +7,16 @@ import Reanimated, { cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { rng } from '../t3t4-core/draw';
 import { breeze, pinePath, Press, Txt } from './kit';
-import { Hiker } from './TodayHiker';
+import { Walker } from './TodayMarks';
 import { c, motion, size, sp } from './tokens';
 
 const MotionPath = Reanimated.createAnimatedComponent(Path);
 /** Samples from one summit to the next. A flank always meets the ground before the neighbouring summit, so none is hidden. */
 const STEPS = 10;
 const REACH = 9.4;
-/** Room at both ends, so the first and last mountains keep both their flanks. */
+/** Room at both ends, so the first and last mountains keep both their flanks. Narrow phones give it to the columns. */
 const SIDE = 24;
+const COLUMN = 48;
 
 /** Height of a mountain `at` samples from its summit: steep near the top, sweeping out at the foot, a little rocky. */
 function flank(height: number, at: number, rock: number): number {
@@ -92,8 +93,8 @@ export function ProgressRidge({ points, height, chosen, onChoose, format, speak,
   const { reduceMotion } = useDemo();
   const { width, fontScale } = useRoom();
   const n = points.length;
-  const cell = Math.max((width - SIDE * 2) / n, (n > 7 ? 56 : 44) * Math.min(fontScale, 2));
-  const side = SIDE;
+  const side = Math.max(sp[8], Math.min(SIDE, (width - COLUMN * n) / 2));
+  const cell = Math.max((width - side * 2) / n, (n > 7 ? 62 : COLUMN) * Math.min(fontScale, 2));
   const total = cell * n + side * 2;
   const foot = size.touch * Math.min(fontScale, 1.6) - sp[8];
   const ground = height;
@@ -140,20 +141,20 @@ export function ProgressRidge({ points, height, chosen, onChoose, format, speak,
       <View style={{ width: total, height: height + foot }}>
         <Svg pointerEvents="none" width={total} height={height + 2}>
           <Path d={mist} fill={c.day} opacity={0.8} stroke={c.fern} strokeWidth={2.2} strokeDasharray="6 6" strokeLinejoin="round" />
-          {points.map((p, i) => (p.value || p.planned || p.future ? null : <Path key={p.key} d={`${pinePath(side + cell * (i + 0.36), ground + 1, 20)} ${pinePath(side + cell * (i + 0.62), ground + 1, 28)}`} fill={c.moss} />))}
+          {points.map((p, i) => (p.value || p.planned || p.future ? null : <Path key={p.key} d={pinePath(side + cell * (i + 0.5), ground + 1, 34 + (i % 3) * 9)} fill={i % 2 ? c.moss : c.fern} />))}
           <Range heights={back} cell={cell} side={side} ground={ground} rocks={rocks} what="range" fill={colors.back} />
           <Range heights={back} cell={cell} side={side} ground={ground} rocks={rocks} what="shade" fill={colors.shade} />
           <Range heights={back} cell={cell} side={side} ground={ground} rocks={rocks} what="snow" fill={c.day} />
           <Range heights={back} cell={cell} side={side} ground={ground} rocks={rocks} what="range" line={line} />
           <Range heights={front} cell={cell} side={side} ground={ground} rocks={rocks} what="range" fill={colors.front} />
         </Svg>
-        {points.map((p, i) => (p.planned > 0 && !p.value ? <View key={p.key} pointerEvents="none" style={[s.over, { left: side + cell * i - sp[18], width: cell + sp[18] * 2, top: ground - (p.planned / most) * tall - 20 }]}><Txt role="tab" color={c.soft} center numberOfLines={1}>planned</Txt></View> : null))}
+        {points.map((p, i) => (p.planned > 0 && !p.value ? <View key={p.key} pointerEvents="none" style={[s.over, { left: side + cell * i - sp[18], width: cell + sp[18] * 2, top: ground - (p.planned / most) * tall - 20 }]}><Txt role="note" center numberOfLines={1}>planned</Txt></View> : null))}
         {points.map((p, i) => <Summit key={p.key} index={i} heights={back} left={side + cell * i} width={cell} ground={ground} text={p.value > 0 ? format(p.value) : ''} chosen={i === chosen} />)}
-        {points.map((p, i) => (p.current && !p.value ? <View key={p.key} pointerEvents="none" style={[s.over, { left: side + cell * (i + 0.5) - 15, top: ground - 44 }]}><Hiker height={46} /></View> : null))}
+        {points.map((p, i) => (p.current && !p.value ? <View key={p.key} pointerEvents="none" style={[s.over, { left: side + cell * (i + 0.5), top: ground }]}><Walker height={48} /></View> : null))}
         <View style={[s.columns, { left: side }]}>
           {points.map((p, i) => (
             <Press key={p.key} label={`${p.long}: ${speak(p)}`} selected={i === chosen} onPress={() => onChoose(i)} style={{ width: cell }}>
-              <View style={{ paddingTop: height }}><View style={[s.label, { height: foot }]}><Txt role={i === chosen ? 'noteStrong' : 'note'} color={i === chosen ? c.sun : c.onForest} center numberOfLines={1}>{p.label}</Txt></View></View>
+              <View style={{ paddingTop: height }}><View style={[s.label, { height: foot }]}><Txt role={i === chosen ? 'strong' : 'body'} color={i === chosen ? c.sun : c.onForest} center numberOfLines={1}>{p.label}</Txt></View></View>
             </Press>
           ))}
         </View>
@@ -162,24 +163,23 @@ export function ProgressRidge({ points, height, chosen, onChoose, format, speak,
   );
 }
 
-/** The number on a summit. Choosing it puts the number on a signboard with a flag. */
+/** The number on a summit. The chosen one stands on a painted board; a chosen day without a number gets a filled ring. */
 function Summit({ index, heights, left, width, ground, text, chosen }: { index: number; heights: SharedValue<number[]>; left: number; width: number; ground: number; text: string; chosen: boolean }) {
   const { reduceMotion } = useDemo();
-  const plant = useSharedValue(chosen ? 1 : 0);
-  useEffect(() => { plant.value = reduceMotion ? (chosen ? 1 : 0) : withTiming(chosen ? 1 : 0, { duration: chosen ? 420 : 160, easing: breeze }); }, [chosen, plant, reduceMotion]);
+  const on = useSharedValue(chosen ? 1 : 0);
+  useEffect(() => { on.value = reduceMotion ? (chosen ? 1 : 0) : withTiming(chosen ? 1 : 0, { duration: chosen ? 420 : 160, easing: breeze }); }, [chosen, on, reduceMotion]);
   const ride = useAnimatedStyle(() => ({ transform: [{ translateY: -(heights.value[index] ?? 0) }] }), [index]);
-  const flag = useAnimatedStyle(() => ({ opacity: plant.value, transform: [{ translateY: (1 - plant.value) * 16 }] }));
+  const board = useAnimatedStyle(() => ({ opacity: on.value, transform: [{ scaleX: 0.6 + on.value * 0.4 }] }));
   return (
-    <Reanimated.View pointerEvents="none" style={[s.summit, { left: left - sp[10], width: width + sp[20], top: ground - sp[72] - sp[14] }, ride]}>
-      {chosen ? <Reanimated.View style={[s.sign, !text && s.beside, flag]}><Svg width={26} height={text ? 24 : 48}><Path d={`M5 ${text ? 24 : 48} L5 3`} stroke={c.pine} strokeWidth={3} strokeLinecap="round" /><Path d="M5 3 L24 9 L5 16 Z" fill={c.clay} /></Svg></Reanimated.View> : null}
-      {text ? <View style={[s.number, chosen && s.numberOn]}><Txt role="noteStrong" center numberOfLines={1}>{text}</Txt></View> : null}
+    <Reanimated.View pointerEvents="none" style={[s.summit, { left: left - sp[12], width: width + sp[12] * 2, top: ground - sp[40] }, ride]}>
+      {text ? <View style={s.number}><Reanimated.View style={[StyleSheet.absoluteFill, s.board, board]} /><Txt role="strong" center numberOfLines={1}>{text}</Txt></View> : <Reanimated.View style={[s.ring, board]} />}
     </Reanimated.View>
   );
 }
 
 const s = StyleSheet.create({
   scroll: { flexGrow: 0 }, over: { position: 'absolute' },
-  summit: { position: 'absolute', height: sp[72] + sp[14], alignItems: 'center', justifyContent: 'flex-end', paddingBottom: sp[4] },
-  beside: { marginLeft: sp[56] }, sign: { marginBottom: -size.hair, marginLeft: sp[20] }, number: { paddingHorizontal: sp[6], borderRadius: sp[6] }, numberOn: { backgroundColor: c.ochre },
+  summit: { position: 'absolute', height: sp[40], alignItems: 'center', justifyContent: 'flex-end', paddingBottom: sp[6] },
+  number: { paddingHorizontal: sp[8] }, board: { backgroundColor: c.ochre, borderRadius: sp[8] }, ring: { width: sp[18], height: sp[18], borderRadius: size.round, borderWidth: sp[4], borderColor: c.forest, backgroundColor: c.sun, marginBottom: -sp[14] },
   columns: { position: 'absolute', top: 0, flexDirection: 'row' }, label: { justifyContent: 'center' },
 });

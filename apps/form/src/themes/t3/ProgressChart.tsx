@@ -7,7 +7,7 @@ import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withS
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { rng, smooth } from '../t3t4-core/draw';
 import { grouped, type Entry } from '../t3t4-core/model';
-import { Fruit, OpenFlower } from './HistoryArt';
+import { OpenFlower, Sprig } from './HistoryArt';
 import { cutPath, Press, Txt } from './kit';
 import { c, motion, size, sp } from './tokens';
 
@@ -15,7 +15,7 @@ export type Strip = {
   key: string; label: string; spoken: string; value: number; shown: string;
   /** The part of `value` cut from a second colour and tucked behind, so it shows at the top. */ extra?: number;
   /** Drawn as a dotted cutting line: planned, not done yet. */ planned?: number;
-  /** Movement that lifted no weight: its fruit sits on the table. */ treat?: Pick<Entry, 'exerciseIds'>;
+  /** An exercise snack that lifted no weight still shows, as a cutting in a glass on the table. */ snack?: Pick<Entry, 'exerciseIds'>;
   current: boolean; future: boolean;
 };
 /** A strip is soft until it is chosen, then painted at full strength. */
@@ -34,7 +34,8 @@ export function ProgressChart({ strips, color, extraColor, selected, onSelect, s
   // Narrow months are too slim to press one by one, so the whole chart follows a finger instead.
   const drag = useMemo(() => {
     const at = (x: number) => onSelect(Math.max(0, Math.min(strips.length - 1, Math.floor((x - EDGE) / col))));
-    return Gesture.Race(Gesture.Pan().activeOffsetX([-6, 6]).onUpdate((event) => { runOnJS(at)(event.x); }), Gesture.Tap().maxDuration(600).onEnd((event) => { runOnJS(at)(event.x); }));
+    // Up and down stays with the page: the chart only takes a finger that moves sideways.
+    return Gesture.Race(Gesture.Pan().activeOffsetX([-6, 6]).failOffsetY([-10, 10]).onUpdate((event) => { runOnJS(at)(event.x); }), Gesture.Tap().maxDuration(600).onEnd((event) => { runOnJS(at)(event.x); }));
   }, [col, onSelect, strips.length]);
   const step = (by: number) => onSelect(Math.max(0, Math.min(strips.length - 1, selected + by)));
   const cloth = useMemo(() => smooth([[-20, 8], [screen * 0.2, 3], [screen * 0.52, 7], [screen * 0.8, 2], [screen + 20, 6], [screen + 20, TABLE + 20], [-20, TABLE + 20]], true, 0.5), [screen]);
@@ -43,13 +44,13 @@ export function ProgressChart({ strips, color, extraColor, selected, onSelect, s
       <>
         <View style={[s.slot, { height: tall + HEADROOM, marginTop: -HEADROOM }]}>
           {one.planned ? <><Txt role="tab" color={c.soft}>{grouped(one.planned)}</Txt><CutLine width={stripWidth(col, i)} height={(one.planned / most) * room} seed={i} /></> : null}
-          {one.treat && !one.value ? <View style={s.treat}><Fruit entry={one.treat} size={TREAT} /></View> : null}
+          {one.snack && !one.value ? <View style={s.glass}><Sprig entry={one.snack} size={GLASS} /></View> : null}
           {one.value > 0 ? <PaperStrip index={i} wait={i * (wide ? 45 : 20)} width={stripWidth(col, i)} tall={tall} height={Math.max(6, (one.value / most) * room)} base={one.extra ? Math.max(0, ((one.value - one.extra) / most) * room) : null}
             color={color} extraColor={extraColor} on={i === selected} label={one.shown} show={wide || i === selected || one.current || one.value === most} best={one.value === most && done > 2} /> : null}
         </View>
         <View style={s.under}>
           {i === selected ? <Svg width={Math.min(col, 64)} height={30} viewBox="0 0 64 30" preserveAspectRatio="none" style={s.dab}><Path d="M4 15 C6 4 20 3 34 4 C50 4 61 7 60 16 C59 26 46 27 30 27 C14 27 3 25 4 15 Z" fill={c.butter} /></Svg> : null}
-          <Txt role="tab" color={one.future ? c.soft : c.ink} center numberOfLines={1} style={wide ? undefined : { width: col * 2, marginHorizontal: -col / 2 }}>{wide || i % 2 === 0 ? one.label : ' '}</Txt>
+          <Txt role="tab" color={one.future ? c.soft : c.ink} center numberOfLines={1} style={wide ? undefined : { width: col * 2, maxWidth: col * 2, marginHorizontal: -col / 2 }}>{wide || i % 2 === 0 ? one.label : ' '}</Txt>
         </View>
       </>
     );
@@ -61,7 +62,7 @@ export function ProgressChart({ strips, color, extraColor, selected, onSelect, s
     <View style={s.chart}>
       <View pointerEvents="none" style={[s.table, { top: tall - 6 }]}><Svg width={screen} height={TABLE}><Path d={cloth} fill={c.cream} /><Path d={cloth} fill="none" stroke={c.scrap} strokeWidth={2} /></Svg></View>
       {wide ? <View role="group" accessibilityLabel={summary} style={s.columns}>{columns}</View> : (
-        <GestureDetector gesture={drag}>
+        <GestureDetector gesture={drag} touchAction="pan-y">
           <View accessible accessibilityRole="adjustable" accessibilityLabel={summary} accessibilityValue={{ text: strips[selected]?.spoken }} aria-valuetext={strips[selected]?.spoken} tabIndex={0}
             accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(event) => step(event.nativeEvent.actionName === 'increment' ? 1 : -1)}
             {...{ onKeyDown: (event: { key: string }) => { if (event.key === 'ArrowRight') step(1); else if (event.key === 'ArrowLeft') step(-1); } }} style={s.columns}>{columns}</View>
@@ -75,7 +76,7 @@ const NUMBER = 46;
 const BEST = 24;
 /** Space for a strip to bounce past its mark. */
 const HEADROOM = 20;
-const TREAT = 34;
+const GLASS = 52;
 const TABLE = 54;
 /** Hand cut: no two strips are quite as wide. */
 const stripWidth = (col: number, i: number) => Math.min(66, col * (col < 40 ? 0.74 : 0.7)) * (0.9 + rng(i * 7 + 3)() * 0.2);
@@ -110,10 +111,10 @@ function PaperStrip({ index, wait, width, tall, height, base, color, extraColor,
   useEffect(() => { low.value = reduceMotion ? base ?? 0 : withDelay(wait + 70, withSpring(base ?? 0, motion.lay)); }, [base, wait, reduceMotion, low]);
   useEffect(() => { pick.value = reduceMotion ? (on ? 1 : 0) : withTiming(on ? 1 : 0, { duration: 160 }); }, [on, pick, reduceMotion]);
   const shade = (paint: Paint) => (on ? paint.strong : paint.soft);
-  const lean = index % 2 ? 1.1 : -1;
-  const back = useAnimatedStyle(() => ({ transform: [{ translateY: tall - up.value }, { rotate: `${lean + (1 - Math.min(1, up.value / height)) * 5}deg` }] }), [tall, height, lean]);
-  const front = useAnimatedStyle(() => ({ transform: [{ translateY: tall - low.value }, { rotate: `${-lean}deg` }] }), [tall, lean]);
-  const glow = useAnimatedStyle(() => ({ transform: [{ rotate: `${(1.4 + pick.value * 1.6) * lean}deg` }, { scaleX: 1 + pick.value * 0.24 }] }), [lean]);
+  const side = index % 2 ? 1 : -1;
+  const back = useAnimatedStyle(() => ({ transform: [{ translateY: tall - up.value }] }), [tall]);
+  const front = useAnimatedStyle(() => ({ transform: [{ translateY: tall - low.value }] }), [tall]);
+  const glow = useAnimatedStyle(() => ({ transform: [{ translateX: side * 2 }, { scaleX: 1 + pick.value * 0.2 }] }), [side]);
   const d = useMemo(() => stripPath(width, tall, index + 1), [width, tall, index]);
   const d2 = useMemo(() => stripPath(width, tall, index * 3 + 1), [width, tall, index]);
   const d3 = useMemo(() => stripPath(width, tall, index * 3 + 3), [width, tall, index]);
@@ -153,7 +154,7 @@ const s = StyleSheet.create({
   over: { overflow: 'visible' },
   number: { position: 'absolute', left: -sp[24], right: -sp[24], top: -sp[48], height: sp[48], alignItems: 'center', justifyContent: 'flex-end' },
   cut: { overflow: 'hidden' },
-  treat: { marginBottom: -sp[4] },
+  glass: { marginBottom: -sp[2] },
   under: { height: size.touch, alignItems: 'center', justifyContent: 'center' },
   dab: { position: 'absolute' },
 });

@@ -4,9 +4,9 @@ import { useEffect, useMemo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Reanimated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
-import { useDemo, useRoom } from '../t3t4-core/app';
+import { useDemo } from '../t3t4-core/app';
 import { rng } from '../t3t4-core/draw';
-import { nextOpen, restLeft, type Session, type Workout } from '../t3t4-core/model';
+import { exerciseOf, nextOpen, restLeft, type Session, type Workout } from '../t3t4-core/model';
 import { breeze, pinePath, ridgePath } from './kit';
 import { LANDMARKS } from './land';
 import { c, size } from './tokens';
@@ -14,20 +14,20 @@ import { c, size } from './tokens';
 export type Weather = 'walk' | 'rest' | 'mist';
 /** Screen widths from one place to the next. */
 const PITCH = 1.5;
-/** How far along the walk the session is, counted in places. The first set stands beside the place; later ones leave it behind, clear of the walker and, on a small phone, of the words. */
-function walkedTo(session: Session, workout: Workout, compact: boolean): number {
+/** How far along the walk the session is, counted in places. The first set stands beside the place; later ones leave it behind, clear of the walker; `clear` leaves it right out of the way of the words. A wall push-up brings its own standing stone, so the place is already behind. */
+function walkedTo(session: Session, workout: Workout, clear: boolean): number {
   if (!nextOpen(workout, session.done, session)) return workout.items.length;
-  return session.item + (session.set === 0 ? 0 : (compact ? 1.14 : 0.66 + Math.min(2, session.set - 1) * 0.14) / PITCH);
+  const stone = exerciseOf(workout.items[session.item].exerciseId).movement === 'wallpush';
+  return session.item + (session.set === 0 && !stone ? 0 : (clear || stone ? 1.14 : 0.66 + Math.min(2, session.set - 1) * 0.14) / PITCH);
 }
 
 /* ---------------- the day ---------------- */
 
 export type DayDrivers = { /** Exercises walked. */ walk: SharedValue<number>; /** 0 to 1 through this rest. */ rest: SharedValue<number>; /** 1 while the sun belongs to the rest. */ resting: SharedValue<number>; count: number };
 /** Moves the land and the sun. Everything in the sky follows these three numbers. */
-export function useDay(session: Session, workout: Workout): DayDrivers {
+export function useDay(session: Session, workout: Workout, clear: boolean): DayDrivers {
   const { reduceMotion } = useDemo();
-  const { compact } = useRoom();
-  const target = walkedTo(session, workout, compact);
+  const target = walkedTo(session, workout, clear);
   const live = session.phase === 'resting';
   const walk = useSharedValue(target);
   const rest = useSharedValue(0);
@@ -52,33 +52,46 @@ export function useDay(session: Session, workout: Workout): DayDrivers {
   return { walk, rest, resting, count: workout.items.length };
 }
 
-/** Full-height sky behind everything. `ground` is where the land begins, so the sun can sink behind it. */
-export function DaySky({ width, height, top, ground, day }: { width: number; height: number; top: number; ground: SharedValue<number>; day: DayDrivers }) {
+/** The sun's way down during a rest, from high beside the digits to the hills: a part of an ellipse around (x, y). `from` is the angle it starts at. */
+export type SunArc = { x: number; y: number; rx: number; ry: number; from: number };
+/** Full-height sky behind everything. `ground` is where the land begins, so the sun can sink behind it. During a rest the sun is the clock: it follows `arc` and sets when the rest ends. */
+export function DaySky({ width, height, top, ground, day, arc, aside, children }: { width: number; height: number; top: number; ground: SharedValue<number>; day: DayDrivers; arc: SunArc; /** The words need the whole sky: the sun waits low by the hills. True while paused, too. */ aside: boolean; children?: ReactNode }) {
+  const { reduceMotion } = useDemo();
+  const under = useSharedValue(aside ? 1 : 0);
+  useEffect(() => { under.value = reduceMotion ? (aside ? 1 : 0) : withTiming(aside ? 1 : 0, { duration: 900, easing: breeze }); }, [aside, reduceMotion, under]);
   const { walk, rest, resting, count } = day;
   const through = useAnimatedStyle(() => ({ opacity: interpolate(resting.value, [0, 1], [interpolate(walk.value / count, [0, 0.4], [1, 0], 'clamp'), interpolate(rest.value, [0, 0.3], [0.6, 0], 'clamp')]) }), [count]);
   const evening = useAnimatedStyle(() => ({ opacity: interpolate(resting.value, [0, 1], [interpolate(walk.value / count, [0.55, 1], [0, 1], 'clamp'), interpolate(rest.value, [0.5, 1], [0, 1], 'clamp')]) }), [count]);
   const sun = useAnimatedStyle(() => {
     const along = Math.min(1, walk.value / count);
-    const x = interpolate(resting.value, [0, 1], [0.74 + along * 0.14, 0.06 + rest.value * 0.86]);
-    const high = interpolate(resting.value, [0, 1], [0.2 + 0.5 * Math.sin(Math.PI * (0.06 + along * 0.88)), Math.sin(Math.PI * rest.value) * 1.12 - 0.1]);
-    const ridge = ground.value - 84;
-    return { transform: [{ translateX: x * width - SUN }, { translateY: ridge - high * (ridge + top - 48) - SUN }] };
-  }, [count, width, top]);
+    const angle = arc.from * (1 - rest.value);
+    const x = interpolate(resting.value, [0, 1], [(0.74 + along * 0.14) * width, arc.x + arc.rx * Math.cos(angle)]);
+    const ridge = ground.value - HILLS;
+    const y = interpolate(resting.value, [0, 1], [ridge - 20 - Math.sin(Math.PI * (0.06 + along * 0.88)) * Math.max(0, ridge - 128), arc.y - arc.ry * Math.sin(angle)]);
+    return { transform: [{ translateX: x + (width * 0.86 - x) * under.value - SUN }, { translateY: y + (ridge - 6 - y) * under.value - SUN }, { scale: 1 - resting.value * 0.25 }] };
+  }, [count, width, arc]);
+  const track = useAnimatedStyle(() => ({ opacity: resting.value * (1 - under.value) }));
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -top, width, height: height + top }}>
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -top, width, height: height + top, overflow: 'hidden' }}>
       <Veil id="noon" width={width} height={height + top} high={c.lakePale} low={c.glow} />
       <Reanimated.View style={[StyleSheet.absoluteFill, through]}><Veil id="morning" width={width} height={height + top} high={c.dawn} low={c.day} /></Reanimated.View>
       <Reanimated.View style={[StyleSheet.absoluteFill, evening]}><Veil id="evening" width={width} height={height + top} high={c.clayPale} low={c.dawn} /></Reanimated.View>
+      <Reanimated.View style={[s.layer, { top }, track]}>
+        <Svg width={width} height={height}><Path d={`M${arc.x + arc.rx * Math.cos(arc.from)} ${arc.y - arc.ry * Math.sin(arc.from)} A${arc.rx} ${arc.ry} 0 0 1 ${arc.x + arc.rx} ${arc.y}`} stroke={c.ochre} strokeWidth={3} strokeLinecap="round" fill="none" opacity={0.7} /></Svg>
+      </Reanimated.View>
       <Reanimated.View style={[s.sun, { top }, sun]}>
         <Svg width={SUN * 2} height={SUN * 2} viewBox="0 0 160 160">
           <Defs><RadialGradient id="wkglow" cx="50%" cy="50%" r="50%"><Stop offset="0.4" stopColor={c.sun} stopOpacity={0.55} /><Stop offset="1" stopColor={c.glow} stopOpacity={0} /></RadialGradient></Defs>
           <Circle cx={80} cy={80} r={80} fill="url(#wkglow)" /><Circle cx={80} cy={80} r={36} fill={c.sun} />
         </Svg>
       </Reanimated.View>
+      {children}
     </View>
   );
 }
 const SUN = 80;
+/** From the ground line up to where the sun goes behind the hills. */
+export const HILLS = 84;
 function Veil({ id, width, height, high, low }: { id: string; width: number; height: number; high: string; low: string }) {
   return (
     <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
@@ -145,7 +158,7 @@ function Scenery({ kind }: { kind: number }) {
     default: return <><Path d="M-90 6 L-50 -58 L-30 -36 L6 -96 L34 -52 L48 -64 L92 6 Z" fill={c.soft} /><Path d="M6 -96 L22 -71 L10 -64 L-2 -72 L-9 -71 Z" fill={c.day} /></>;
   }
 }
-const Summit = () => <><Path d="M-110 6 L-40 -70 L-8 -100 L26 -66 L110 6 Z" fill={c.soft} /><Path d="M-8 -98 L-8 -146" stroke={c.pine} strokeWidth={5} strokeLinecap="round" /><Path d="M-8 -146 L30 -134 L-8 -121 Z" fill={c.clay} /></>;
+const Summit = () => <><Path d="M-110 6 L-40 -70 L-8 -112 L26 -66 L110 6 Z" fill={c.soft} /><Path d="M-8 -112 L12 -85 L-2 -78 L-12 -87 L-25 -85 Z" fill={c.day} /></>;
 
 /** A long lake below the hills. While you rest its light moves. */
 function Water({ width, moving }: { width: number; moving: boolean }) {

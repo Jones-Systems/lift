@@ -20,10 +20,12 @@ export const type = {
   note: { fontFamily: font.regular, fontSize: 15, lineHeight: 20, letterSpacing: 0.1 },
   noteStrong: { fontFamily: font.bold, fontSize: 15, lineHeight: 20, letterSpacing: 0.1 },
   tab: { fontFamily: font.bold, fontSize: 14, lineHeight: 17, letterSpacing: 0.1 },
+  /** The five tab bar labels: one line each, whatever the text size. */
+  nav: { fontFamily: font.bold, fontSize: 14, lineHeight: 17, letterSpacing: 0.1 },
 } as const;
 export type Role = keyof typeof type;
 /** Largest growth per role when a person asks for bigger text; body roles are never capped. */
-export const growth: Partial<Record<Role, number>> = { hero: 1.4, title: 1.5, heading: 1.65, figure: 1.3, number: 1.45, tab: 1.15 };
+export const growth: Partial<Record<Role, number>> = { hero: 1.4, title: 1.5, heading: 1.65, figure: 1.3, number: 1.45, tab: 1.3, nav: 1.12 };
 
 export const sp = { 2: 2, 4: 4, 6: 6, 8: 8, 10: 10, 12: 12, 14: 14, 16: 16, 18: 18, 20: 20, 24: 24, 28: 28, 32: 32, 40: 40, 48: 48, 56: 56, 64: 64, 72: 72 } as const;
 export const size = { gutter: 20, touch: 48, button: 60, tabBar: 78, round: 999, hair: 1, line: 2, topTall: 58, topShort: 12, bottomTall: 28, bottomShort: 8, sheetMax: '90%', crest: 22, dim: 0.45, sun: 38, scene: 300, restClock: 92, words: '56%', half: '50%', said: '86%' } as const;

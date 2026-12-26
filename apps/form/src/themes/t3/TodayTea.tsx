@@ -1,7 +1,7 @@
-// The studio's rest day: a warm cup, a closed flower and nothing to do.
+// The studio's rest day: a warm cup and a closed flower.
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useDemo } from '../t3t4-core/app';
 import { c } from './tokens';
@@ -23,7 +23,6 @@ export function TodayTea({ width, height }: { width: number; height: number }) {
         <Path d="M146 214 C178 202 190 246 142 250" stroke={c.terracotta} strokeWidth={12} fill="none" />
         <Path d="M42 200 C80 194 118 194 152 201 C152 240 138 274 98 275 C56 276 42 240 42 200 Z" fill={c.terracotta} />
         <Path d="M50 201 C82 196 116 196 144 202 C122 212 76 212 50 201 Z" fill={c.terracottaDeep} />
-        <Circle cx={74} cy={238} r={7} fill={c.butter} /><Circle cx={98} cy={246} r={7} fill={c.butter} /><Circle cx={121} cy={237} r={7} fill={c.butter} />
       </Svg>
       <Reanimated.View style={[StyleSheet.absoluteFill, steam]}>
         <Svg width={width} height={height} viewBox="0 0 240 300">
