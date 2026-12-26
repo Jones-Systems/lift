@@ -139,7 +139,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
       {deletion}
     </>} onBack={() => setPage('settings')}
       onBodyChoices={ctx.openBody ? () => setPage('body-choices') : undefined} /> : (
-      <Screen testID="screen-settings" insetScroll nav={<Nav back="Today" onBack={model.onBack} />}>
+      <Screen testID="screen-settings" nav={<Nav back="Today" onBack={model.onBack} />}>
         <Gutter>
           <Title text="Settings" testID="a-settings-title" />
           <View testID="a-settings-identity"><Subtitle text={[profile.name.trim(), facts.email].filter(Boolean).join(' · ')} /></View>
@@ -333,7 +333,7 @@ function PrivacyScreen({ model, onBack, onBodyChoices, deletion }: {
   model: SettingsViewModel; onBack: () => void; onBodyChoices?: () => void; deletion: ReactNode;
 }) {
   const body = model.bodyPrivacy, links = policyLinks();
-  return <Screen testID="screen-settings-privacy" insetScroll nav={<Nav back="Settings" onBack={onBack} />}>
+  return <Screen testID="screen-settings-privacy" nav={<Nav back="Settings" onBack={onBack} />}>
     <Gutter><Title text="Privacy & data" testID="a-privacy-title" /></Gutter>
     <SettingsGroup heading="Voice answers" first>
       <Txt role="body" tone="secondary" testID="a-voice-status">{PRIVACY.voice}</Txt>
