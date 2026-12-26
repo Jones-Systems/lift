@@ -1061,11 +1061,18 @@ test('a deletion clears exactly the account\'s own codes, and codes for an earli
   add('forget-password-otp-earlier@synthetic.invalid', now - 1); await f.start(); assert.deepEqual(held(), theirs);
 });
 
+// Match the descriptor to the expected directory on both macOS and Linux.
+const directoryId = ({ dev, ino }: fs.Stats) => `${dev}:${ino}`;
+
 /** Makes saving a directory to disk fail while `broken` says so, as a full or failing disk would. */
 function breakDirectorySync(t: TestContext) {
   const real = fs.fsyncSync, state = { broken: false, synced: [] as string[] };
   fs.fsyncSync = (fd: number) => {
-    if (fs.fstatSync(fd).isDirectory()) { const path = fs.readlinkSync(`/proc/self/fd/${fd}`); if (state.broken) throw Object.assign(new Error('synthetic_sync_failure'), { code: 'EIO' }); state.synced.push(path); }
+    const file = fs.fstatSync(fd);
+    if (file.isDirectory()) {
+      if (state.broken) throw Object.assign(new Error('synthetic_sync_failure'), { code: 'EIO' });
+      state.synced.push(directoryId(file));
+    }
     real(fd);
   };
   syncBuiltinESMExports();
@@ -1083,7 +1090,7 @@ test('a note whose directory could not be saved never counts, even after restart
   await f.start(); assert.equal((await status()).complete, false); assert.ok(mentions(f.db, first.email).user, 'nothing is removed yet');
   assert.deepEqual(new Set(f.events.map(event => event.code)), new Set(['account_deletion_note_not_saved']));
   disk.broken = false; disk.synced = [];
-  await f.start(); assert.ok(disk.synced.includes(join(f.root, 'data'))); assert.equal((await status()).complete, true); assertErased(f, one);
+  await f.start(); assert.ok(disk.synced.includes(directoryId(statSync(join(f.root, 'data'))))); assert.equal((await status()).complete, true); assertErased(f, one);
 });
 
 test('a set-up that failed while saving is repeated in full, and the ledger commits with its strictest setting', async t => {
@@ -1094,7 +1101,7 @@ test('a set-up that failed while saving is repeated in full, and the ledger comm
   assert.throws(() => setUpAccountDeletion({ ledgerPath }, dbPath, undefined), /synthetic_sync_failure/); assert.equal(existsSync(ledgerPath), false);
   assert.throws(() => openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath), /interrupted/);
   disk.broken = false; disk.synced.length = 0; setUpAccountDeletion({ ledgerPath }, dbPath, undefined);
-  assert.deepEqual(disk.synced.map(path => path.slice(root.length)), ['/data', '/ledger', '/ledger', '/data']);
+  assert.deepEqual(disk.synced, ['data', 'ledger', 'ledger', 'data'].map(name => directoryId(statSync(join(root, name)))));
   openAccountDeletion({ ledgerPath, acceptRequests: true }, dbPath).close();
   const ledger = new ExistingSuppressionLedger(ledgerPath, JSON.parse(readFileSync(witnessPath(dbPath), 'utf8')).ledger, 0); t.after(() => ledger.close());
   // 3 is EXTRA: the end of each transaction is saved too. With FULL, a power cut can undo a closure the database already has.
@@ -1591,4 +1598,23 @@ test('Community deletion retries an interrupted purge without losing the survivi
   assert.equal((await status()).complete, true);
   assert.deepEqual(await read(), posts);
   assert.deepEqual(Object.keys(mentions(f.db, owner.accountId)).filter(name => name.startsWith('community_')), []);
+});
+
+test('account export and erasure include both customization schemas, history and receipt families', async t => {
+  const f = await fixture(t, { server: { publicStagedLifecycleEnabled: true } });
+  const one = await f.join(first), path = '/v1/me/ui-customization';
+  const { v1, v2 } = JSON.parse(readFileSync('tests/fixtures/ui-customization-v2.json', 'utf8'));
+  const put = await f.ok(f.request(path, one.token, 'PUT', { expectedRevision: 0, config: v1 }, 'layout'));
+  const updated = await f.ok(f.request(path + '?version=2', one.token, 'PUT', { expectedRevision: 1, config: v2 }, 'layout'));
+  const { grant } = await f.ok(f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_export', password }));
+  const file = await f.ok(f.request('/v1/me/account-export', one.token, 'POST', { grant }));
+  const values = (category: string) => file.records.filter((r: { category: string }) => r.category === category)
+    .map((r: { value: Record<string, unknown> }) => r.value) as Record<string, unknown>[];
+  assert.deepEqual(values('documents').find(r => r.kind === 'ui-customization')?.data, v2);
+  for (const [revision, config] of [[1, v1], [2, v2]])
+    assert.deepEqual(values('documentRevisions').find(r => r.kind === 'ui-customization' && r.revision === revision)?.data, config);
+  for (const [operation, result] of [['ui-customization.put', put], ['ui-customization.v2.put', updated]])
+    assert.deepEqual(values('operationHistory').find(r => r.operation === operation)?.result, result);
+  assert.equal((await f.erase(one)).confirmed.value.complete, true);
+  assertErased(f, one);
 });

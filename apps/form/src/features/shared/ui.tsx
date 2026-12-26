@@ -14,6 +14,7 @@ import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
 import { ScreenTitleFocus, useScreenTitle } from './screenFocus';
 import { L, t } from './tokens';
+import { formalFonts } from './customization/tokens';
 import { useUiCustomization } from './customization/provider';
 
 export { UiCustomizationProvider, WorkoutLayoutGuard, useShowWorkoutCues, useUiCustomization } from './customization/provider';
@@ -186,6 +187,7 @@ export type TextAnswerProps = {
 };
 
 export function TextAnswer(props: TextAnswerProps) {
+  const { appearance } = useUiCustomization();
   const [focused, setFocused] = useState(false);
   const outline = useEssentialOutline();
   const { label, value, onChangeText, placeholder, onMic, error, errorMessage, testID, micTestID = 'a-mic' } = props;
@@ -214,7 +216,7 @@ export function TextAnswer(props: TextAnswerProps) {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           selectionColor={t.color.action}
-          style={[typeStyles.body, s.answerInput]}
+          style={[typeStyles.body, s.answerInput, appearance.lettering === 'formal' && { fontFamily: formalFonts.regular }]}
         />
         {props.trailing ?? null}
         {onMic ? (

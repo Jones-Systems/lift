@@ -13,11 +13,12 @@ import { trendExercises, trendsAnswer } from '../../../src/features/progress/fix
 import { civilToday, deviceZone, periodStart } from '../../../src/features/progress/model';
 import { defaultUiConfig } from '../../../src/features/shared/customization/defaults';
 import { UiCustomizationProvider, useUiCustomization } from '../../../src/features/shared/customization/provider';
-import { contrast } from '../../../src/features/shared/customization/resolver';
+import { contrast, resolveTheme } from '../../../src/features/shared/customization/resolver';
 import { themePresets } from '../../../src/features/shared/customization/tokens';
+import { PaperFigure } from '../../../src/features/shared/illustration';
 import { FoundationProvider } from '../../../src/features/shared/foundation';
 import { t } from '../../../src/features/shared/tokens';
-import { ChoiceRow } from '../../../src/features/shared/ui';
+import { ChoiceRow, Txt } from '../../../src/features/shared/ui';
 import { FormAccountApp } from '../../../src/features/shell/FormAccountApp';
 import { WorkoutSchedule } from '../../../src/features/training/Schedule';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
@@ -26,6 +27,10 @@ import { pendingSetStore } from '../../../src/features/training/pendingSets';
 import { ReportBlock } from '../../../src/features/training/ReportBlock';
 import { TabBar } from '../../../src/variants/a/frame';
 import { account, plan, press, savedSet, server, settle, tab, tap, workout } from '../support/trainingHome';
+
+const { v2 } = require('../../../../../services/api/tests/fixtures/ui-customization-v2.json') as {
+  v2: Extract<UiCustomizationConfig, { schema: 'form.ui-customization/v2' }>;
+};
 
 jest.mock('expo-crypto', () => ({
   randomUUID: () => require('node:crypto').randomUUID(),
@@ -325,7 +330,7 @@ test('Today returns to the local unsaved workout when a newer session takes over
 test('source-unavailable Today keeps Settings and Plan reachable with only Today and Coach', async () => {
   const config = defaultUiConfig('basic');
   config.navigation.items = [item('home'), item('coach')];
-  const { openSettings, openPlans } = await open(config, [plan, {
+  const { openSettings, openPlans, refresh } = await open(config, [plan, {
     ...plan, id: 'source', schema: 'form.source-prescription-plan/v1', items: [],
     origin: { kind: 'form-adaptation', id: 'synthetic-origin', revision: '1' },
     duration: { kind: 'estimated-range', minMinutes: 20, maxMinutes: 30 },
@@ -336,6 +341,14 @@ test('source-unavailable Today keeps Settings and Plan reachable with only Today
   expect(openSettings).toHaveBeenCalledTimes(1);
   await press('Plan');
   expect(openPlans).toHaveBeenCalledTimes(1);
+  await refresh(v2);
+  await tab('My numbers');
+  expect(screen.getByTestId('a-custom-title')).toHaveTextContent('My numbers');
+  expect(screen.getByText('Ask Coach')).toBeVisible();
+  await press('View plans');
+  expect(openPlans).toHaveBeenCalledTimes(2);
+  await press('View workout');
+  expect(screen.getByText('Source training display is unavailable.')).toBeVisible();
 });
 
 test('a selected row keeps secondary text readable on the actual tinted surface', async () => {
@@ -508,4 +521,57 @@ test('a new scope resets immediately while its first response is pending and rev
   expect(labels()).toHaveLength(5);
   finish(); await settle();
   expect(labels()).toHaveLength(5);
+});
+
+test('custom and History tabs resolve their labels and render ordered, visible report pieces with live typography', async () => {
+  const { refresh } = await open(v2);
+  expect(labels()).toEqual(['Today', 'History', 'My numbers', 'You', 'Workout', 'Progress']);
+  expect(styleOf(screen.getByTestId('a-today-title')).fontFamily).toBe('SchibstedGrotesk_700Bold');
+  await tab('My numbers');
+  expect(screen.getByRole('tab', { selected: true }).props.accessibilityLabel).toBe('My numbers');
+  expect(screen.getByTestId('a-custom-title')).toHaveTextContent('My numbers');
+  expect(screen.queryByText(/^Confirmed sets ·/)).toBeNull();
+  expect(screen.getAllByText(/^(Workouts finished|Repetitions|Volume|Estimated strength|Personal records|Movement balance|Current streak) ·/)
+    .map(node => node.props.children.split(' · ')[0])).toEqual([
+      'Workouts finished', 'Repetitions', 'Volume', 'Estimated strength', 'Personal records', 'Movement balance', 'Current streak',
+    ]);
+  expect(screen.getByText('Ask Coach')).toBeVisible();
+  expect(screen.getByTestId('a-progress-trends')).toBeVisible();
+  await tab('History');
+  expect(screen.getByTestId('screen-history')).toBeVisible();
+  expect(screen.getByRole('tab', { selected: true }).props.accessibilityLabel).toBe('History');
+  await tab('Progress');
+  expect(screen.getByTestId('screen-stats')).toBeVisible();
+  expect(screen.getByText(/^Confirmed sets ·/)).toBeVisible();
+  // Both the eight-metric group and the independent streak piece are visible.
+  expect(screen.getAllByText(/^Current streak ·/)).toHaveLength(2);
+  await tab('My numbers');
+  await refresh(defaultUiConfig('basic'));
+  expect(screen.getByTestId('screen-today')).toBeVisible();
+  expect(styleOf(screen.getByTestId('a-today-title')).fontFamily).toBe('Bricolage700');
+});
+
+test('appearance selects registered figures, regular lettering and decorative fills without changing default tokens', async () => {
+  const renderers = (['illustrated', 'anatomy'] as const).map(figure => ({ id: figure, figure, supports: () => true,
+    Figure: () => <Txt>{figure}</Txt> }));
+  const view = (config: UiCustomizationConfig) => <FoundationProvider renderers={renderers} reduceMotion>
+    <UiCustomizationProvider scopeKey={config.appearance?.experience ?? 'default'} resources={{ uiCustomization: async () => saved(config) }}
+      isCurrentSession={current} appMode="basic">
+      <PaperFigure movement="stand" size={t.space.s32} />
+      <ChoiceRow title="Selected" detail="Visible" selected onPress={jest.fn()} testID="choice" />
+    </UiCustomizationProvider>
+  </FoundationProvider>;
+  const rendered = await render(view(v2));
+  await settle();
+  expect(styleOf(screen.getByText('anatomy', { includeHiddenElements: true })).fontFamily).toBe('SchibstedGrotesk_400Regular');
+  const muted = styleOf(screen.getByTestId('choice')).backgroundColor;
+  await rendered.rerender(view({ ...v2, appearance: { ...v2.appearance, experience: 'clinical' as const } }));
+  await settle();
+  const clinical = styleOf(screen.getByTestId('choice')).backgroundColor;
+  expect(clinical).toBe(resolveTheme(v2.theme, 'clinical').selection);
+  expect(muted).not.toBe(clinical);
+  expect(clinical).not.toBe(v2.theme.colors.surface);
+  await rendered.rerender(view(defaultUiConfig('basic')));
+  await settle();
+  expect(styleOf(screen.getByText('illustrated', { includeHiddenElements: true })).fontFamily).toBe('AtkinsonNext400');
 });

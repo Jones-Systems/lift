@@ -7,7 +7,7 @@ import type { Exercise, History, Stats, WorkoutSession, SourcePlan, SourceWorkou
   StoredPlan, StoredWorkoutSession, StoredHistory, StoredStats } from '../../api/domain';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
 import { decodePlan } from '../../api/trainingCodec';
-import { TabBar, tabIds, type TabId } from '../../variants/a/frame';
+import { TabBar, tabId, isCustomTab, type TabId, type CustomTab } from '../../variants/a/frame';
 import type { HomeSlotContext } from '../contract';
 import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import { TrendsScreen } from '../progress/TrendsScreen';
@@ -105,7 +105,7 @@ export function TrainingSlot(ctx: TrainingProps) {
 
 function TrainingHome(ctx: TrainingProps) {
   const { resources, appMode, account } = ctx;
-  const { config } = useUiCustomization();
+  const { config, screens } = useUiCustomization();
   const loadUnit = account.preferences.loadUnit;
   const insets = useSafeAreaInsets();
   const alive = useRef(true);
@@ -126,7 +126,11 @@ function TrainingHome(ctx: TrainingProps) {
   const exercises = useMemo(() => Object.fromEntries(ctx.exercises.map((e) => [e.id, e])) as Record<string, Exercise>, [ctx.exercises]);
   // Form Check stays bound to this account session: a late answer from another sign-in is refused.
   const movement = useMemo<MovementPorts>(() => movementPortsFor(resources, account.accountId, isCurrent), [resources, account.accountId, isCurrent]);
-  const [tab, setTab] = useState<Tab>('today');
+  const [selected, setTab] = useState<Tab | CustomTab>('today');
+  const custom = screens.find(screen => 'screen:' + screen.id === selected
+    && config?.navigation.items.some(item => item.destination === selected));
+  const rootTab = isCustomTab(selected) ? 'today' : selected;
+  useEffect(() => { if (isCustomTab(selected) && !custom) setTab('today'); }, [selected, custom]);
   const [scanDismissed, setScanDismissed] = useState(false);
   const [progress, setProgress] = useState<ProgressRoute[]>([{ name: 'stats' }]);
   const [openSession, setOpenSession] = useState<StoredWorkoutSession | null>(null);
@@ -387,8 +391,16 @@ function TrainingHome(ctx: TrainingProps) {
     if (id === 'profile') { ctx.openSettings(); return; }
     if (id === 'exercises') { ctx.openCuesIndex?.(); return; }
     if (id === 'calendar') { ctx.openCalendar?.(); return; }
-    if (tab !== 'coach' || !ctx.adaptiveCoach) setClosed(null); // the check-in shows no notices, so it was not seen there
-    setTab(id); setResumeFailed(null); if (id === 'progress' || id === 'today') refreshAll();
+    if (rootTab !== 'coach' || !ctx.adaptiveCoach) setClosed(null); // the check-in shows no notices, so it was not seen there
+    setResumeFailed(null);
+    if (id === 'history') {
+      setTab('progress');
+      setProgress([{ name: 'stats' }, { name: 'history' }]);
+    } else {
+      if (id === 'progress' && config?.navigation.items.some(item => item.destination === 'history')) setProgress([{ name: 'stats' }]);
+      setTab(id);
+    }
+    if (id === 'progress' || id === 'today' || id === 'history' || isCustomTab(id)) refreshAll();
   };
   const openDetail = (id: string, back: SessionBack) => {
     if (!isCurrent()) return;
@@ -460,13 +472,15 @@ function TrainingHome(ctx: TrainingProps) {
     ...(ctx.openBody ? [{ label: 'Body assessment', onPress: ctx.openBody, shortcut: 'body', testID: 'a-entry-body' }] : []),
   ];
   const route = progress[progress.length - 1];
-  const blocks = tab === 'today' ? config?.home.blocks : tab === 'progress' && route.name === 'stats' ? config?.reports.blocks : undefined;
+  const tab = rootTab === 'progress' && route.name === 'history' && config?.navigation.items.some(i => i.destination === 'history')
+    ? 'history' : custom ? selected : rootTab;
+  const blocks = rootTab === 'today' ? custom?.blocks ?? config?.home.blocks : rootTab === 'progress' && route.name === 'stats' ? config?.reports.blocks : undefined;
   const reports = blocks?.filter(block => !block.hidden && block.type === 'report');
   const showWeeks = reports ? reports.some(b => b.type === 'report' && b.settings.range !== 'monthly')
-    : appMode === 'advanced' && (tab === 'today' || (tab === 'progress' && route.name === 'stats'));
+    : appMode === 'advanced' && (rootTab === 'today' || (rootTab === 'progress' && route.name === 'stats'));
   const showMonths = reports?.some(b => b.type === 'report' && b.settings.range === 'monthly');
   const trends = useTrends({ resources, isCurrent, onUnauthenticated: unauthenticated,
-    shown: tab === 'progress' && route.name === 'trends' ? 'trends' : showWeeks ? 'weeks' : null });
+    shown: rootTab === 'progress' && route.name === 'trends' ? 'trends' : showWeeks ? 'weeks' : null });
   const months = useTrends({ resources, isCurrent, onUnauthenticated: unauthenticated, shown: showMonths ? 'months' : null });
   refreshTrends.current = () => { trends.refreshShown.current(); months.refreshShown.current(); };
   const reportData = { months: months.trends, loadUnit, exercises, history: legacyPages, onLoadMore: () => void loadMore(),
@@ -475,7 +489,7 @@ function TrainingHome(ctx: TrainingProps) {
     onOpenSession: (id: string) => openDetail(id, 'Progress'),
     onOpenHistory: () => { setTab('progress'); setProgress([{ name: 'stats' }, { name: 'history' }]); },
   };
-  inWorkout.current = tab === 'workout' && !!openSession;
+  inWorkout.current = rootTab === 'workout' && !!openSession;
   const openTrends = () => { if (isCurrent()) { setTab('progress'); setProgress(r => [...r, { name: 'trends' }]); } };
   const needsSource = ctx.storedPlans.some(isSourcePlan) || !!selectedSource
     || (history.status === 'ready' && history.value.items.some(isSourceSession))
@@ -483,7 +497,7 @@ function TrainingHome(ctx: TrainingProps) {
     || (stats.status === 'ready' && 'coverage' in stats.value)
     || (detail.status === 'ready' && isSourceSession(detail.value));
   // Keep the session owner after first entry, even when the Coach workflow is temporarily hidden.
-  const coachVisible = tab === 'coach' && ctx.adaptiveCoach === true;
+  const coachVisible = rootTab === 'coach' && ctx.adaptiveCoach === true;
   const coachOpened = useRef(false);
   if (coachVisible) coachOpened.current = true;
   let coach, screen;
@@ -502,15 +516,15 @@ function TrainingHome(ctx: TrainingProps) {
       isCurrentSession={isCurrent} onUnauthenticated={unauthenticated} />;
   }
   const coachFallback = coachVisible ? null : <CoachUnavailable />;
-  const spokenCoaching = tab === 'coach' ? ctx.renderSpokenCoaching?.(coachFallback) : undefined;
-  if (tab === 'coach') screen = coachVisible ? null : spokenCoaching ?? coachFallback;
-  else if (tab === 'workout' && openSession) screen = null;
-  else if (tab === 'progress' && route.name === 'trends') {
+  const spokenCoaching = rootTab === 'coach' ? ctx.renderSpokenCoaching?.(coachFallback) : undefined;
+  if (rootTab === 'coach') screen = coachVisible ? null : spokenCoaching ?? coachFallback;
+  else if (rootTab === 'workout' && openSession) screen = null;
+  else if (rootTab === 'progress' && route.name === 'trends') {
     // The statistics endpoints cover source workouts too, so this screen needs no separate source renderer.
     screen = <TrendsScreen view={trends} appMode={appMode} exercises={exercises} loadUnit={loadUnit} onBack={popProgress}
       onOpenSession={id => openDetail(id, 'Trends')} onStartWorkout={() => setTab('workout')} />;
-  } else if (needsSource) {
-    screen = ctx.renderSourceTraining ? ctx.renderSourceTraining({ kind: 'navigation', tab, route: route.name === 'trends' ? { name: 'stats' } : route,
+  } else if (needsSource && !custom) {
+    screen = ctx.renderSourceTraining ? ctx.renderSourceTraining({ kind: 'navigation', tab: rootTab, route: route.name === 'trends' ? { name: 'stats' } : route,
       plans: ctx.storedPlans, selectedPlan: selectedSource, start, availability, active, resumeFailed, history, stats, detail, more,
       feedback: guardTrainingFeedback(feedback, canPresent),
       selectPlan: selectSource,
@@ -524,22 +538,23 @@ function TrainingHome(ctx: TrainingProps) {
       loadMore: () => { if (canPresent()) void loadMore(); }, openPlans: () => { if (canPresent()) ctx.openPlans(); },
     }) : <>
       <Notice kind="info" text="Source training display is unavailable." />
-      {tab === 'today' ? <>
+      {rootTab === 'today' ? <>
         <PlainAction label="Settings" onPress={ctx.openSettings} />
         <PlainAction label="Plan" onPress={ctx.openPlans} />
       </> : null}
     </>;
-  } else if (tab === 'today') {
-    screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed} {...waitingProps}
+  } else if (rootTab === 'today') {
+    screen = <TodayScreen key={custom?.id ?? 'today'} custom={custom} sourceTraining={needsSource} stats={numericStats} onOpenTrends={openTrends}
+      name={account.profile.name} appMode={appMode} activePlan={activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed} {...waitingProps}
       resources={resources} reportData={reportData} {...recent} onCoach={() => selectTab('coach')}
-      scan={ctx.openBodyScan && !scanDismissed ? { accountId: account.accountId, resources, isCurrentSession: isCurrent,
+      scan={!custom && ctx.openBodyScan && !scanDismissed ? { accountId: account.accountId, resources, isCurrentSession: isCurrent,
         start: ctx.openBodyScan, dismiss: () => setScanDismissed(true), emptyHistory } : undefined}
       onWorkout={() => selectTab('workout')} onExercises={ctx.openCuesIndex} onCalendar={ctx.openCalendar}
       newerPlans={ctx.newerPlans} trends={trends.trends} onRetryTrends={trends.refresh} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && activePlan) { setSelectedPlan(choosing ? null : activePlan.id); setTab('workout'); } }}
       onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} exercises={exercises} {...shortProps}
       onShorten={!offer || waiting ? null : changeShort(shortSession.choose, `${TC.shortMinutes(offer.minutes)}, ${TC.shortCount(offer.items.length, activePlan!.items.length)}`)} />;
-  } else if (tab === 'workout') {
+  } else if (rootTab === 'workout') {
     screen = <WorkoutStartScreen appMode={appMode} plans={ctx.plans} plansUnread={ctx.plansUnread} exercises={exercises} active={activeRemote} resumeFailed={resumeFailed} found={found}
       newerPlans={ctx.newerPlans} choosing={choosing && selectedPlan === null} selectedId={selectedPlan ?? activePlan?.id ?? null} start={start} onSelect={id => { if (isCurrent()) setSelectedPlan(id); }}
       onStart={startPlan} onRetryStart={retryStart} onResume={(x) => void resume(x)} onOpenPlans={ctx.openPlans}
@@ -559,13 +574,13 @@ function TrainingHome(ctx: TrainingProps) {
   // place in the list, the same choices. Until then it is the element last shown, so nothing in it is drawn or said aloud.
   // The history also stays under the other tabs, until the person leaves it.
   // Progress is not kept: it reads the form checks when it appears, and a workout's page can add one.
-  const onWorkout = tab === 'progress' && route.name === 'session';
-  const kept = tab === 'progress' && (route.name === 'trends' || (route.name === 'history' && !needsSource)) ? route.name : null;
+  const onWorkout = rootTab === 'progress' && route.name === 'session';
+  const kept = rootTab === 'progress' && (route.name === 'trends' || (route.name === 'history' && !needsSource)) ? route.name : null;
   const left = useRef<{ name: string; element: ReactNode } | null>(null);
   const stays = left.current?.name === 'history' ? !needsSource && progress.some((r) => r.name === 'history') : onWorkout;
   if (kept) left.current = { name: kept, element: screen };
   else if (!stays) left.current = null;
-  const workoutShown = tab === 'workout' && !!openSession;
+  const workoutShown = rootTab === 'workout' && !!openSession;
   const pagesShown = !workoutShown && !coachVisible;
   const pages = [...(!kept && left.current ? [{ ...left.current, hidden: true }] : []), ...(pagesShown ? [{ name: kept ?? 'page', element: screen, hidden: false }] : [])];
   const loaded = useMemo(() => [...newest.current.values(), ...(current.status === 'ready' && current.value ? [current.value] : []),
@@ -623,9 +638,9 @@ function TrainingHome(ctx: TrainingProps) {
       onSession={learn} closed={closed} />
     <WorkoutLayoutGuard hasPending={hasPending} open={!!openSession || active.status === 'loading'
       || (active.status === 'ready' && !!active.value?.sets.some(set => set.status === 'draft'))} />
-    {tab === 'today' && openSession && config && !config.navigation.items.some(item => item.destination === 'workouts')
+    {rootTab === 'today' && openSession && config && !config.navigation.items.some(item => item.destination === 'workouts')
       ? <PlainAction label="Return to open workout" onPress={() => selectTab('workout')} /> : null}
-    {config && !config.navigation.items.some(item => tabIds[item.destination] === tab)
+    {config && !config.navigation.items.some(item => tabId(item.destination) === tab)
       ? <PlainAction lead="chevron-left" chevron={null} label="Back to Today" onPress={() => selectTab('today')} /> : null}
     <TabBar current={tab} items={config?.navigation.items} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
   </View>;
