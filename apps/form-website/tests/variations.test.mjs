@@ -154,3 +154,27 @@ test('each direction ships its interactive example, readable without scripts', a
   assert.ok(home('guide').includes('Fig. 1b'));
   assert.ok(home('daily').includes('data-transcript-log'));
 });
+
+test('motion helpers map scrolling to a steady share and settle the same at any frame rate', async () => {
+  const {clamp, easeOut, mix, trail, travel} = await import('../public/motion.mjs');
+  assert.deepEqual([clamp(-1), clamp(.4), clamp(3)], [0, .4, 1]);
+  assert.equal(mix(10, 20, .25), 12.5);
+  assert.deepEqual([easeOut(0), easeOut(1)], [0, 1]);
+  const at = top => travel({top, height: 400}, 1000, {enter: .9, leave: .5});
+  assert.equal(at(900), 0); assert.equal(at(100), 1); assert.equal(at(500), .5); assert.equal(at(2000), 0);
+  const slow = trail(0, 1, 32), fast = trail(trail(0, 1, 16), 1, 16);
+  assert.ok(Math.abs(slow - fast) < 1e-9);
+  assert.equal(trail(.9999, 1, 16), 1);
+});
+
+test('Daily is one day whose suns, sets and notes are all in the page without a script', async () => {
+  const record = variationPages({editorialRecords: await editorialPages({root})}).find(item => item.path === 'variations/daily/index.html').html;
+  assert.equal((record.match(/ data-day="/g) ?? []).length, 9);
+  assert.equal((record.match(/, day off</g) ?? []).length, 5);
+  assert.equal((record.match(/> ?[^<]* Note: /g) ?? []).length, 4);
+  assert.ok(record.includes('Nine sessions, five days off, four notes.'));
+  assert.ok(record.includes('Monday, 8:15 am, 35 minutes'));
+  assert.ok(record.includes('data-next-set>Next<'));
+  assert.ok(record.includes('src="/assets/motion-daily.mjs"'));
+  assert.ok(!/class="[^"]*is-movable|class="motion"/.test(record));
+});
