@@ -54,16 +54,22 @@ void main(){
 const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead, vFibre; in vec2 vTint; in vec4 vShadow;
-uniform vec3 uEye, uL, uPrimary, uSecondary, uBody, uShorts; uniform float uSeam, uContrast, uShine; uniform sampler2DShadow uSM; out vec4 col;
+uniform bool uSportsTop; uniform vec4 uBall; uniform vec3 uEye, uL, uPrimary, uSecondary, uBody, uShorts; uniform float uSeam, uContrast, uShine; uniform sampler2DShadow uSM; out vec4 col;
 float edge(float at, float x){ float w=fwidth(x)*.8+.0004; return smoothstep(at-w,at+w,x); }
 float shorts(){ return edge(HEM,vRest.y)*(1.-edge(WAIST,vRest.y))*step(vArm,.5); }
+// Cut the neckline and armhole on the resting surface, even between the points of a triangle.
+float top(){
+  float x=vRest.x, y=vRest.y, z=vRest.z+.012, neck=min(1.43,1.317+15.5*x*x), h=max(1.335-y,0.);
+  float side=.116+.042*smoothstep(0.,.052,3.2*h*h+(z>0.?7.:3.7)*z*z);
+  return edge(0.,min(min(y-1.087,neck-y),side-abs(x)));
+}
 /** 1 inside an eyeball, whose centre and size are measured from the figure. */
-float eye(){ return vHead<.5||vRest.z<.12?0.:step(length(vec3(abs(vRest.x),vRest.yz)-vec3(EYE)),EYE_R); }
-float iris(){ vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float r=length(p+vec2(.0004,.0022)), w=fwidth(r)+.0004; return 1.-smoothstep(.0067-w,.0067+w,r); }
+float eye(){ return vHead<.5||vRest.z<uBall.z-.0018?0.:step(length(vec3(abs(vRest.x),vRest.yz)-uBall.xyz),uBall.w); }
+float iris(){ vec2 p=vec2(abs(vRest.x),vRest.y)-uBall.xy; float r=length(p+vec2(.0004,.0022)), w=fwidth(r)+.0004; return 1.-smoothstep(.0067-w,.0067+w,r); }
 /** The upper lid rests over the top of the iris, which is what makes a gaze calm. Returns skin above it and a soft lash line. */
-vec2 lid(){ vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float d=p.y-.0022+14.*p.x*p.x, w=fwidth(d)+.0003; return vec2(smoothstep(-w,w,d),1.-smoothstep(.0004,.0011+w,abs(d))); }
+vec2 lid(){ vec2 p=vec2(abs(vRest.x),vRest.y)-uBall.xy; float d=p.y-.0022+14.*p.x*p.x, w=fwidth(d)+.0003; return vec2(smoothstep(-w,w,d),1.-smoothstep(.0004,.0011+w,abs(d))); }
 /** Soft brows. Without them the face has a statue's blank stare. */
-float features(){ if(vHead<.5||vRest.z<.12) return 0.; vec2 p=vec2(abs(vRest.x),vRest.y)-vec2(EYE).xy; float w=.0016, brow=max(abs(p.y-.0185+9.*p.x*p.x-.10*p.x)-.0020,abs(p.x-.001)-.0165); return (1.-smoothstep(-w,w,brow))*.42; }
+float features(){ if(vHead<.5||vRest.z<uBall.z-.0018) return 0.; vec2 p=vec2(abs(vRest.x),vRest.y)-uBall.xy; float w=.0016, brow=max(abs(p.y-.0185+9.*p.x*p.x-.10*p.x)-.0020,abs(p.x-.001)-.0165); return (1.-smoothstep(-w,w,brow))*.42; }
 /** Working muscles in one colour, helping muscles in the other. Where both meet, the working one wins. */
 vec3 paint(vec3 base, float k, float soft){ float w=fwidth(vTint.x)+fwidth(vTint.y)+soft; base=mix(base,uSecondary,smoothstep(.5-w,.5+w,vTint.y)*k); return mix(base,uPrimary,smoothstep(.5-w,.5+w,vTint.x)*k); }
 float shade(){ vec3 q=vShadow.xyz*.5+.5; float s=0.; q.z-=.0012; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0011,q.z)); return s/9.; }
@@ -71,7 +77,7 @@ float hash(float x){ return fract(sin(x*127.1)*43758.5453); }
 /** Uneven bundles, like real fibres. A bundle too thin for the screen fades out instead of flickering. */
 float bundles(float x, float per){ float u=x/per, i=floor(u), f=fract(u), w=fwidth(u); float a=mix(hash(i),hash(i+1.),smoothstep(.0,1.,f)); return (a-.5)*(1.-smoothstep(.3,.8,w)); }
 void main(){
-  vec3 V=normalize(uEye-vPos), N=normalize(vNor), H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(.0,.3,dot(N,uL))), cloth=shorts();
+  vec3 V=normalize(uEye-vPos), N=normalize(vNor), H=normalize(uL+V); float sh=mix(1.,shade(),smoothstep(.0,.3,dot(N,uL))), cloth=max(shorts(),uSportsTop?top():0.);
   // Detail goes where the work is: worked muscles show their fibres and firm edges, resting muscles stay quiet.
   float work=clamp(vTint.x+.75*vTint.y,0.,1.), busy=work*work;
   vec3 base=paint(uBody,.95,.04); base=mix(base,paint(uShorts,.46,.42),cloth); base=mix(base,uShorts*.8,features()); if(eye()>.5){ vec2 l=lid(); base=mix(mix(mix(uBody,vec3(1.),.10),uShorts*.8,iris()*.8),uBody,l.x); base=mix(base,uShorts*.8,l.y*.55); }
@@ -82,7 +88,7 @@ void main(){
   c*=1.+busy*(1.-cloth*.85)*smoothstep(.04,.3,vEdge)*(.40*bundles(vFibre,.0095)+.30*bundles(vFibre+.4,.0042));
   c*=1.-.34*uContrast*f*f; c+=uShine*pow(max(dot(N,H),0.),20.)*sh*(1.-cloth*.7);
   col=vec4(c,1.);
-}`.replace('HEM', HEM.toFixed(4)).replace('WAIST', WAIST.toFixed(4)).replaceAll('vec3(EYE)', `vec3(${EYE.map((x) => x.toFixed(4))})`).replaceAll('vec2(EYE).xy', `vec2(${EYE.slice(0, 2).map((x) => x.toFixed(4))})`).replace('EYE_R', EYE_R.toFixed(4));
+}`.replace('HEM', HEM.toFixed(4)).replace('WAIST', WAIST.toFixed(4));
 const FS_FLAT = `#version 300 es
 precision highp float; out vec4 col; void main(){ col=vec4(0.); }`;
 const VS_PROP = `#version 300 es
@@ -312,7 +318,7 @@ export class FormRenderer {
       const { vp, eye } = this.camera(v);
       const bg = this.program('bg', VS_BG, FS_BG); gl.useProgram(bg.p); gl.uniform3fv(bg.u('uTop'), rgb(look.bg[0])); gl.uniform3fv(bg.u('uBot'), rgb(look.bg[1])); gl.uniform1f(bg.u('uCover'), 1); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
       if (v.pitch > -0.02) this.floor(track, frame.row, vp, svp, look);
-      const surf = this.program('body', VS, FS_BODY); gl.useProgram(surf.p); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), L); gl.uniform1i(surf.u('uSM'), 1);
+      const surf = this.program('body', VS, FS_BODY); gl.useProgram(surf.p); gl.uniform1i(surf.u('uSportsTop'), this.figure.sportsTop ? 1 : 0); gl.uniform4fv(surf.u('uBall'), this.figure.eye ?? [...EYE, EYE_R]); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), L); gl.uniform1i(surf.u('uSM'), 1);
       for (const [n, c] of [['uPrimary', look.primary], ['uSecondary', look.secondary], ['uBody', look.body], ['uShorts', look.shorts]]) gl.uniform3fv(surf.u(n), rgb(c));
       for (const [n, x] of [['uSeam', look.seam], ['uContrast', look.contrast], ['uShine', look.shine]] as const) gl.uniform1f(surf.u(n), x);
       this.draw(surf, body, vp, svp);

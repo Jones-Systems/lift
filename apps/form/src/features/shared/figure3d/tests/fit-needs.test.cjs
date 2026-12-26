@@ -1,5 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { part } = require('./load-engine.cjs');
 const { bodyOf, files, header, ids, person, run } = require('./fit-people.cjs');
 const { guideFor, planFor } = part('fit/guide');
@@ -128,5 +130,19 @@ test('the hip sets hinge depth only in a Romanian deadlift, and a spoken answer 
   for (const g of [hinge, other, answer, seen, guide(squat, { ankle: rose(18) })]) {
     const words = [g.note, g.reach.text, ...g.facts.map(f => f.text), ...g.path.map(s => s.text)].join(' ');
     assert.doesNotMatch(words, /\b(long|short|unusual|bad|good|wrong|poor|normal|ideal|optimal|correct|injur\w*|safe\w*)\b|NaN|undefined|null|ankles? (?:stop|cannot|run out)/i);
+  }
+});
+
+test('a woman gets the same guidance on her own figure', () => {
+  const hers = JSON.parse(readFileSync(join(__dirname, '../../../../../assets/figure/female/anatomy.json'), 'utf8')), have = { ankle: rose(20, 2) };
+  for (const heightCm of [150, 163, 180]) {
+    const who = { heightCm, group: 'women' }, on = figure => guideFor(squat, figure, { person: who, have, raisedHeels: { deeper: 'yes', by: 0.08 } });
+    const own = on(hers), other = on(header);
+    assert.equal(own.body, 'theirs'); assert.equal(own.fitted.failed, undefined);
+    assert.equal(own.reach.stuck.joint, 'ankle'); assert.equal(own.reach.stuck.sure, 'likely');
+    assert.deepEqual(own.path.map(s => s.when), ['now', 'meanwhile', 'later']);
+    // One person needs about the same bend whichever figure draws them.
+    for (const joint of ['ankle', 'hip']) assert.ok(Math.abs(own.reach.needs[joint].degrees - other.reach.needs[joint].degrees) < 3, joint + heightCm);
+    for (const id of ids) { const g = guideFor(files[id], hers, { person: who }); assert.equal(g.body, 'theirs', id); }
   }
 });

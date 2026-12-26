@@ -48,3 +48,39 @@ test('a lunge can lower the swing without shortening the step or snapping the kn
   assert.deepEqual(fitted.back, rear.back);
   assert.deepEqual(judge(body, exercise).found, []);
 });
+
+test('weights clear the legs and arms stay within reach on either figure', () => {
+  const { part } = require('./load-engine.cjs');
+  const female = require('../../../../../assets/figure/female/anatomy.json');
+  const { buildOf } = part('fit/person'), { factorsOf, shapeBody } = part('fit/shape');
+  const { createBody } = part('body'), { fitExercise } = part('fit/fit'), { parseExercise } = part('exercise');
+  for (const [model, group, heightCm, more, id] of [
+    [header, 'women', 152, {}, 'reverse-lunge'],
+    [header, 'women', 152, { shoulders: -3, hips: 3 }, 'calf-raise'],
+    [header, 'women', 160, { upper: 3, fore: -2 }, 'bent-over-row'],
+    [female, 'women', 170, { hips: 4 }, 'reverse-lunge'],
+    [female, 'women', 160, { upper: 2, fore: -2 }, 'bench-press'],
+    [female, 'women', 170, { upper: -2, fore: 2 }, 'back-squat'],
+    [female, 'women', 180, {}, 'back-squat'],
+    [header, 'men', 175, { trunk: 5, upper: -3, fore: -3 }, 'romanian-deadlift'],
+    [header, 'men', 175, { trunk: 5, upper: -3, fore: -3 }, 'deadlift'],
+  ]) {
+    const build = buildOf({ heightCm, group });
+    for (const [name, cm] of Object.entries(more)) build.parts[name].cm += cm;
+    const { body } = shapeBody(model, factorsOf(build));
+    const { exercise, failed } = fitExercise(files[id], createBody(model), body);
+    assert.equal(failed, undefined, id);
+    assert.ok(parseExercise(exercise).ok, id);
+    assert.deepEqual(judge(body, exercise).found, [], id);
+  }
+});
+
+test('extra space at the thigh is bounded and only for hanging weights', () => {
+  const { parseExercise } = require('./load-engine.cjs').part('exercise');
+  const accepts = (file, space) => parseExercise({ ...file, hands: { ...file.hands, space } }).ok;
+  for (const file of [files.deadlift, files['reverse-lunge']]) {
+    assert.ok(accepts(file, 0.01));
+    for (const value of [-0.01, NaN, 0.09]) assert.equal(accepts(file, value), false);
+  }
+  for (const id of ['back-squat', 'bent-over-row', 'push-up', 'biceps-curl']) assert.equal(accepts(files[id], 0.01), false, id);
+});

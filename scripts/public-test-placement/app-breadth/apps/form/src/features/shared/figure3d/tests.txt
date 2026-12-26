@@ -1,4 +1,5 @@
 apps/form/src/features/shared/figure3d/tests/engine.test.cjs
+apps/form/src/features/shared/figure3d/tests/female.test.cjs
 apps/form/src/features/shared/figure3d/tests/fit-bodies.test.cjs
 apps/form/src/features/shared/figure3d/tests/fit-needs.test.cjs
 apps/form/src/features/shared/figure3d/tests/fit-uneven.test.cjs

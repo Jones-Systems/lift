@@ -10,9 +10,11 @@ Ulrich from Blender Studio's
 [Human Base Meshes 1.4.1](https://download.blender.org/demo/asset-bundles/human-base-meshes/),
 released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 Form remeshed it, made its two sides equal, clothed it and added a movable
-skeleton.
+skeleton. The companion in `apps/form/assets/figure/female/` uses the realistic
+female base mesh from the same CC0 bundle. Form posed it, transferred the
+shared mesh and its skin weights, measured its joints and added sportswear.
 
-The muscle names, borders and fibre directions on that body are adapted from
+The muscle names, borders and fibre directions on both bodies are adapted from
 [BodyParts3D 4.0](https://lifesciencedb.jp/bp3d/): BodyParts3D, © The Database
 Center for Life Science licensed under
 [CC Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
