@@ -162,13 +162,14 @@ test('cookie sessions isolate custom training, Coach edits, UI settings and thei
   assert.deepEqual(server.db.pragma('foreign_key_check'), []);
   await server.close();
 
-  const reopened = await createServer({ ...config, ...lifecycle, accountDeletion });
+  const reopened = await createServer({ ...config, ...lifecycle, accountDeletion, requireFormPlus: true });
   try {
     assert.equal(reopened.lifecycle!.adapters.filter(adapter => adapter.category === 'coach').length, 1);
     assert.deepEqual(reopened.db.pragma('foreign_key_check'), []);
     await t.test('storage check and backup preserve the web data and local purge removes only its owner’s rows', async t => {
       const request = await authenticate(reopened, emails[0]!, 'sign-in');
       const { accountId } = await request<{ accountId: string }>('/v1/me');
+      assert.deepEqual(await request('/v1/plans', undefined, 402), { error: 'subscription_required', entitlement: 'form_plus' });
       const cli = fileURLToPath(new URL('../../src/storage-cli.js', import.meta.url));
       const backup = join(root, 'backup');
       for (const [action, ...args] of [['check', dbPath, ledgerPath], ['backup', dbPath, backup, ledgerPath]] as const) {

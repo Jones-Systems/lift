@@ -123,3 +123,18 @@
 .skip:focus {
   top: var(--form-space-12);
 }
+#tabs[hidden] + #workspace {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+#workspace.subscription {
+  padding: 0;
+  background: linear-gradient(var(--form-atmosphere), var(--form-paper) 60%);
+}
+.subscription .price-head,
+.subscription .price-how {
+  max-width: var(--form-size-form-measure);
+}
+.subscription #promo {
+  gap: var(--form-space-12);
+}

@@ -151,7 +151,8 @@ class JsonBudget {
 export function buildAccountExport(db: Sqlite, context: AccountContext, assertActive: (context: AccountContext) => void,
   adapters: readonly LifecycleAdapter[] = [], maxBytes = ACCOUNT_EXPORT_MAX_BYTES, next?: ExportNext,
   partBytes?: number): AccountExport {
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > ACCOUNT_EXPORT_MAX_BYTES)
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > ACCOUNT_EXPORT_MAX_BYTES ||
+      (partBytes !== undefined && (!Number.isSafeInteger(partBytes) || partBytes < 1)))
     throw new DomainError(422, 'invalid_account_export_limit');
   if (db.inTransaction) throw new DomainError(503, 'account_export_requires_outermost_snapshot');
   assertActive(context);
@@ -192,7 +193,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       const statement = db.prepare(`SELECT (${size})>@limit AS oversized,${boundedFields} FROM (${query})`);
       const owner = predicate.includes('@authUserId') ? { authUserId: context.authUserId } : { accountId: context.accountId };
       // Nothing here fixes the order, so a later part also has to see the same records in the same order as the first one.
-      const seen = source.long && partBytes !== undefined ? createHash('sha256') : null, start = next?.after ?? 0;
+      const seen = source.long && (next || partBytes !== undefined) ? createHash('sha256') : null, start = next?.after ?? 0;
       let total = 0;
       for (const raw of statement.iterate({ limit: maxBytes, ...owner })) {
         const row = raw as Row;
@@ -200,7 +201,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
         if (row.oversized) packagingRequired();
         if (seen) {
           seen.update(JSON.stringify(Object.values(row)));
-          if (total++ < start || output.bytes >= partBytes!) continue;
+          if (total++ < start || (partBytes !== undefined && output.bytes >= partBytes)) continue;
         }
         delete row.oversized;
         if (source.category === 'planItemIdentities' && row.exerciseId === CUSTOM_EXERCISE_REF_ID) {
@@ -307,7 +308,10 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       // The cursor counts source rows, including document kinds omitted from the safe projection.
       const version = seen.digest('hex'), exported = entry.count, unqualified = entry.omittedCount ?? 0;
       const after = start + exported + unqualified, remaining = total - after;
-      if (next && (next.version !== version || start >= total)) throw new DomainError(409, 'account_export_changed');
+      if (next && (next.version !== version || !Number.isSafeInteger(start) || start < 0 || start >= total))
+        throw new DomainError(409, 'account_export_changed');
+      // The initial part may defer a section, but a continuation must advance its cursor.
+      if (next && after === start) packagingRequired();
       if (!next && !remaining) continue;
       append(source.category, { kind: 'manifest', exported, unqualified,
         ...(remaining ? { remaining, next: { category: source.category, after, version } } : {}) });
