@@ -16,7 +16,7 @@ test('bodies with every part up to 12% off are fitted, or say that they were not
 
 test('one centimetre of body moves no joint more than three degrees', () => {
   const parts = ['thigh', 'shin', 'trunk', 'upper', 'fore', 'hand', 'foot', 'shoulders', 'hips'];
-  for (const [heightCm, ankle, lifts] of [[178, 35, ids], [160, 22, ['back-squat', 'deadlift', 'reverse-lunge']]]) {
+  for (const [heightCm, ankle, lifts] of [[178, 35, ids], [178, 20, ['deadlift']], [160, 22, ['back-squat', 'deadlift', 'reverse-lunge']]]) {
     const at = body => Object.fromEntries(lifts.map(id => { const { top, low } = run(id, body, { ankle }); return [id, [top, low]]; })), own = at(off(heightCm));
     for (const part of parts) for (const cm of [1, -1]) { const other = at(off(heightCm, part, cm)); for (const id of lifts) [0, 1].forEach(end => { for (const joint of ['ankle', 'knee', 'hip', 'elbow', 'lean']) { const by = Math.abs(other[id][end][joint] - own[id][end][joint]); assert.ok(by <= 3, `${id}, ${heightCm} cm, ${part} ${cm} cm: the ${joint} moves ${by.toFixed(2)} degrees`); } }); }
   }

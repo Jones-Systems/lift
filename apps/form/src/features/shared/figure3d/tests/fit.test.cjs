@@ -142,3 +142,15 @@ test('fitted exercises are files like any other', () => {
   // Plates that hang in the air or sink are caught.
   assert.ok(audit(was, file).findings.some(f => f.code === 'plates')); assert.ok(audit(bodies['small, short arms'], files.deadlift).findings.some(f => f.code === 'plates'));
 });
+
+test('fitting and explaining all twelve lifts keeps arm solves within budget', () => {
+  // A shin reading below the usual range makes the guide try other stances, heels and ankle limits.
+  const solver = part('solve'), solve = solver.solveArm;
+  let calls = 0;
+  solver.solveArm = (...args) => { calls += 1; return solve(...args); };
+  try {
+    const { guides } = planFor(Object.values(files), header, { person: { heightCm: 181, group: 'men' }, ...ankleFrom({ shin: 22 }) });
+    assert.equal(guides.filter(g => g.body === 'theirs').length, 12);
+    assert.ok(calls > 0 && calls < 11000, `${calls} arm solves`);
+  } finally { solver.solveArm = solve; }
+});
