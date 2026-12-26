@@ -1,6 +1,6 @@
 // The first plan, and why it looks the way it does: a slim strip with the reason, in the person's own words, and then
 // the whole workout as figures on rounds of colour that open to show how, how much and what else would do.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Thing } from '../art/Thing';
 import { Say, useLook } from '../look';
@@ -28,12 +28,12 @@ const WHY: Explain = {
   source: { text: 'CDC, Adult Activity: An Overview', url: 'https://www.cdc.gov/physical-activity-basics/guidelines/adults.html' },
 };
 
-/** Which moves stand two to a row. The first has the page's width to itself, and so does any that is left without a pair. */
+/** Which moves stand two to a row. Main moves have the page's width to themselves, and so does any left without a pair. */
 function pairs(moves: readonly PlanMove[], opened: readonly SlotId[], roomy: boolean): readonly boolean[] {
   const half = moves.map(() => false);
   if (roomy) return half;
-  for (let i = 1; i < moves.length - 1; i += 1) {
-    if (opened.includes(moves[i].slot) || opened.includes(moves[i + 1].slot)) continue;
+  for (let i = 0; i < moves.length - 1; i += 1) {
+    if (moves[i].focus || moves[i + 1].focus || opened.includes(moves[i].slot) || opened.includes(moves[i + 1].slot)) continue;
     half[i] = true; half[i + 1] = true;
     i += 1;
   }
@@ -54,6 +54,8 @@ export function PlanStep({ a, set, ask, go, view, top, open }: StepProps) {
     wants.current = null;
     cards.current[slot]?.measureInWindow((_x, y) => page.current?.measureInWindow((_px, from) => top?.(y - from - M.tight)));
   };
+  // A swapped move comes back under the header too: its new figure is the point.
+  useEffect(() => { if (wants.current) bring(wants.current); });
   const name = a.name.trim();
   const sore = soreWords(a.areas) || 'sore area';
   const half = pairs(moves, opened, look.roomy);
@@ -75,7 +77,7 @@ export function PlanStep({ a, set, ask, go, view, top, open }: StepProps) {
         {moves.map((move, i) => (
           <View key={move.slot} ref={(card) => { cards.current[move.slot] = card; }} style={half[i] ? s.half : s.whole} onLayout={() => bring(move.slot)}>
             <Move move={move} index={i} tone={TONES[i % TONES.length]} unit={a.unit} half={half[i]} open={opened.includes(move.slot)} onOpen={(on) => setOpen(move.slot, on)}
-              onSwap={() => set({ swaps: { ...a.swaps, [move.slot]: (a.swaps[move.slot] ?? 0) + 1 } })} onSets={(sets) => set({ edits: { ...a.edits, [move.name]: sets } })} />
+              onSwap={() => { wants.current = move.slot; set({ swaps: { ...a.swaps, [move.slot]: (a.swaps[move.slot] ?? 0) + 1 } }); }} onSets={(sets) => set({ edits: { ...a.edits, [move.name]: sets } })} />
           </View>
         ))}
       </View>

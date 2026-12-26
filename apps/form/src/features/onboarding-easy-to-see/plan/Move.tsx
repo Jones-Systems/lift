@@ -27,7 +27,7 @@ function Closed({ move, index, tone, unit, half, onOpen }: Props) {
   const { c, light } = look;
   const spot = useSpot();
   // Full-width rows show each set as a step; two to a row, the figure stands above its words.
-  const grow = half || !move.focus || look.roomy ? 1 : look.small ? P.mainGrowSmall : P.mainGrow;
+  const grow = !move.focus || look.roomy ? 1 : look.small ? P.mainGrowSmall : P.mainGrow;
   const disc = (half ? (look.small ? P.cellSpotSmall : P.cellSpot) : look.small ? P.spotSmall : P.spot) * grow;
   const figure = (half ? (look.small ? P.cellFigureSmall : P.cellFigure) : look.small ? P.spotSmallFigure : P.spotFigure) * grow;
   const word = countOf(move.sets[0]?.reps ?? '').unit;
@@ -39,7 +39,6 @@ function Closed({ move, index, tone, unit, half, onOpen }: Props) {
         <View style={{ width: figure, height: figure }}>
           <View style={[s.spot, { width: disc, height: disc, borderRadius: disc, left: (figure - disc) * P.half, top: (figure - disc) * P.half, backgroundColor: spot(tone) }]} />
           <BigFigure clip={move.clip} tool={move.tool} size={figure} paused={!move.focus} reps={2} decorative />
-          {half && move.focus ? <View style={s.pinned}><Badge /></View> : null}
           <View style={[s.opens, { backgroundColor: light === 'evening' ? c.page.sky : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth }]}><Glyph name="down" size={P.opensMark} color={c.ink} weight={3} /></View>
         </View>
         {half ? (
@@ -65,7 +64,7 @@ function Opened({ move, tone, unit, onOpen, onSwap, onSets }: Props) {
   const look = useLook();
   const { c } = look;
   const size = Math.min(P.showMax, look.width * P.show, look.height * P.half);
-  // Swapping replaces the figure: the new one hops in and a line says what changed.
+  // Swapping replaces the figure: the new one hops in and a line under its name says what changed.
   const [swapped, setSwapped] = useState(false);
   return (
     <Settle from={1.03}>
@@ -74,6 +73,7 @@ function Opened({ move, tone, unit, onOpen, onSwap, onSets }: Props) {
           <View style={s.words}>
             {move.focus ? <Badge /> : null}
             <Settle key={move.name}><Big header>{move.name}</Big></Settle>
+            {swapped ? <Say role="body" accessibilityLiveRegion="polite">{`Swapped. ${move.name} works the same part.`}</Say> : null}
           </View>
           <RoundButton glyph="close" label={`Close ${move.name}`} onPress={() => onOpen(false)} testID="ets-close-move" />
         </View>
@@ -89,12 +89,7 @@ function Opened({ move, tone, unit, onOpen, onSwap, onSets }: Props) {
         <Say role="body">{`Where you’ll feel it: ${move.feel.charAt(0).toLowerCase()}${move.feel.slice(1)}.`}</Say>
         {move.care ? <Note><Say role="strong" color={c.onCare}>{move.care}</Say></Note> : null}
         <SetEditor key={move.name} sets={move.sets} tool={move.tool} unit={unit} onChange={onSets} name={move.name} />
-        {move.swapCount > 1 ? (
-          <View style={s.swap}>
-            {swapped ? <Settle key={move.name} from={1.08}><Say role="strong" align="center" accessibilityLiveRegion="polite">{`Swapped. ${move.name} works the same part.`}</Say></Settle> : null}
-            <BigButton label="Swap this move" glyph="swap" quiet onPress={() => { setSwapped(true); onSwap(); }} testID="ets-swap" />
-          </View>
-        ) : null}
+        {move.swapCount > 1 ? <BigButton label="Swap this move" glyph="swap" quiet onPress={() => { setSwapped(true); onSwap(); }} testID="ets-swap" /> : null}
       </View>
     </Settle>
   );
@@ -104,7 +99,6 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   closed: { flexDirection: 'row', alignItems: 'center', gap: M.tight + 4 },
   half: { alignItems: 'center' },
-  pinned: { position: 'absolute', left: P.cellBadge, top: P.cellBadge },
   opens: { position: 'absolute', right: 0, bottom: 0, width: P.opens, height: P.opens, borderRadius: P.opens, alignItems: 'center', justifyContent: 'center' },
   spot: { position: 'absolute' },
   words: { flex: 1, gap: M.tight - 2 },
@@ -115,5 +109,4 @@ const s = StyleSheet.create({
   cues: { gap: M.gap },
   cue: { flexDirection: 'row', alignItems: 'center', gap: M.gap - 4 },
   cueDot: { minWidth: P.cue, minHeight: P.cue, borderRadius: P.cue, alignItems: 'center', justifyContent: 'center' },
-  swap: { gap: M.tight },
 });

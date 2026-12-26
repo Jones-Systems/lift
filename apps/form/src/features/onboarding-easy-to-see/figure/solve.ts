@@ -7,14 +7,16 @@ export type Tool = PlanMove['tool'];
 
 export const FLOOR = 226;
 const THIGH = 48, SHIN = 46, SPINE = 52, UPPER = 33, FORE = 33;
+/** Head size: about a sixth of the height, a grown-up's proportions. */
+const HEAD = 0.77;
 
 /** What each path is painted with, in order from back to front. */
 export type LayerId =
   | 'farLeg' | 'farShoe' | 'farArm' | 'farSleeve' | 'farWeight'
-  | 'neck' | 'torso' | 'head' | 'bun' | 'hair' | 'ear' | 'cheek' | 'eye' | 'smile'
+  | 'neck' | 'torso' | 'head' | 'bun' | 'hair' | 'ear' | 'eye' | 'smile'
   | 'nearLeg' | 'nearShoe' | 'sole' | 'band' | 'nearArm' | 'nearSleeve' | 'bar' | 'plates' | 'hand';
 export const LAYERS: readonly LayerId[] = [
-  'farLeg', 'farShoe', 'farArm', 'farSleeve', 'farWeight', 'neck', 'torso', 'head', 'bun', 'hair', 'ear', 'cheek', 'eye', 'smile',
+  'farLeg', 'farShoe', 'farArm', 'farSleeve', 'farWeight', 'neck', 'torso', 'head', 'bun', 'hair', 'ear', 'eye', 'smile',
   'nearLeg', 'nearShoe', 'sole', 'band', 'nearArm', 'nearSleeve', 'bar', 'plates', 'hand',
 ];
 
@@ -33,16 +35,16 @@ export type ClipInfo = Readonly<{
 }>;
 
 export const CLIPS: Readonly<Record<ClipId, ClipInfo>> = {
-  'sit-to-stand': { ms: 5600, view: [-11, -4, 238], tell: 0.27, start: 0, prop: 'chair', propX: 38, says: 'Someone leans forward and stands up from a chair, then sits back down slowly.' },
-  squat: { ms: 4800, view: [-11, -4, 238], tell: 0.46, start: 0, prop: 'none', propX: 0, says: 'Someone holds a weight to their chest, sits down between their feet and stands tall.' },
-  hinge: { ms: 5200, view: [-15, -4, 238], tell: 0.48, start: 0, prop: 'none', propX: 0, says: 'Someone pushes their hips back with a long back, then stands tall.' },
-  'wall-push': { ms: 5000, view: [3, -4, 238], tell: 0.45, start: 0, prop: 'wall', propX: 176, says: 'Someone leans on a wall, bends their elbows and pushes the wall away.' },
+  'sit-to-stand': { ms: 5600, view: [-4, 10, 224], tell: 0.27, start: 0, prop: 'chair', propX: 38, says: 'Someone leans forward and stands up from a chair, then sits back down slowly.' },
+  squat: { ms: 4800, view: [-4, 10, 224], tell: 0.46, start: 0, prop: 'none', propX: 0, says: 'Someone holds a weight to their chest, sits down between their feet and stands tall.' },
+  hinge: { ms: 5200, view: [-7, 10, 224], tell: 0.48, start: 0, prop: 'none', propX: 0, says: 'Someone pushes their hips back with a long back, then stands tall.' },
+  'wall-push': { ms: 5000, view: [10, 10, 224], tell: 0.45, start: 0, prop: 'wall', propX: 176, says: 'Someone leans on a wall, bends their elbows and pushes the wall away.' },
   'floor-press': { ms: 4800, view: [0, 60, 220], tell: 0.44, start: 0, prop: 'mat', propX: 12, says: 'Someone lies on their back with bent knees and presses two weights up.' },
-  row: { ms: 4400, view: [-1, -4, 238], tell: 0.44, start: 0, prop: 'chair', propX: 160, says: 'Someone rests one hand on a chair and pulls a weight up beside their ribs.' },
-  'band-row': { ms: 4600, view: [7, -4, 238], tell: 0.44, start: 0, prop: 'post', propX: 206, says: 'Someone stands tall and pulls a stretchy band back until their elbows pass their ribs.' },
-  'heel-raise': { ms: 4600, view: [-10, -13, 247], tell: 0.45, start: 0, prop: 'chair', propX: 134, says: 'Someone holds a chair, rises onto their toes and lowers slowly.' },
-  march: { ms: 5600, view: [-13, -4, 238], tell: 0.22, start: 0, prop: 'none', propX: 0, says: 'Someone lifts one knee, pauses, then lifts the other.' },
-  carry: { ms: 2600, view: [-15, -4, 238], tell: 0.04, start: 0.29, prop: 'track', propX: 0, says: 'Someone walks slowly and tall with one weight at their side.' },
+  row: { ms: 4400, view: [8, 8, 228], tell: 0.44, start: 0, prop: 'chair', propX: 160, says: 'Someone rests one hand on a chair and pulls a weight up beside their ribs.' },
+  'band-row': { ms: 4600, view: [13, 6, 232], tell: 0.44, start: 0, prop: 'post', propX: 206, says: 'Someone stands tall and pulls a stretchy band back until their elbows pass their ribs.' },
+  'heel-raise': { ms: 4600, view: [-3, 2, 232], tell: 0.45, start: 0, prop: 'chair', propX: 134, says: 'Someone holds a chair, rises onto their toes and lowers slowly.' },
+  march: { ms: 5600, view: [-6, 10, 224], tell: 0.22, start: 0, prop: 'none', propX: 0, says: 'Someone lifts one knee, pauses, then lifts the other.' },
+  carry: { ms: 2600, view: [-8, 10, 224], tell: 0.04, start: 0.29, prop: 'track', propX: 0, says: 'Someone walks slowly and tall with one weight at their side.' },
 };
 
 type XY = readonly [number, number];
@@ -229,11 +231,14 @@ function cheer(p: number): Pose {
   // Standing tall, one breath in, both arms opening wide and staying there.
   const t = Math.min(1, p / 0.55);
   const open = t * t * (3 - 2 * t);
-  const hip: XY = [103, mix(125, 122, open)];
-  const chest = along(hip, mix(3, -3, open), SPINE, 0);
+  const lean = mix(2, -2, open);
+  const hip: XY = [103, 119];
+  const chest = along(hip, lean, SPINE, 0);
+  // Each hand travels on one long arc: from the side of the leg, out and up to just above shoulder height.
+  const near = (mix(78, -12, open) * Math.PI) / 180, far = (mix(96, 190, open) * Math.PI) / 180;
   return {
-    hip, torso: mix(3, -3, open), neck: mix(4, -9, open), near: [114, FLOOR, 0, true], far: [122, FLOOR, 0, true],
-    nearHand: [chest[0] + mix(8, 47, open), chest[1] + mix(52, -22, open)], farHand: [chest[0] - mix(-6, 46, open), chest[1] + mix(52, -18, open)], weight: 0, band: null, blink: p > 0.62 && p < 0.7,
+    hip, torso: lean, neck: mix(3, -5, open), near: [112, FLOOR, 0, true], far: [119, FLOOR, 0, true],
+    nearHand: [chest[0] + 63 * Math.cos(near), chest[1] + 63 * Math.sin(near)], farHand: [chest[0] + 63 * Math.cos(far), chest[1] + 63 * Math.sin(far)], weight: 0, band: null, blink: p > 0.62 && p < 0.7,
   };
 }
 
@@ -280,7 +285,7 @@ function stack(pulley: XY, hand: XY): string {
   'worklet';
   const lift = Math.max(0, Math.hypot(pulley[0] - hand[0], pulley[1] - hand[1]) - 61) * 0.9;
   let d = '';
-  for (let i = 0; i < 4; i += 1) d += limb([pulley[0] + 9, 214 - i * 10 - lift], 4, [pulley[0] + 23, 214 - i * 10 - lift], 4);
+  for (let i = 0; i < 4; i += 1) d += limb([pulley[0] + 9, 214 - i * 10 - lift], 4, [pulley[0] + 17, 214 - i * 10 - lift], 4);
   return d;
 }
 
@@ -320,7 +325,7 @@ export function frame(clip: ClipId | 'cheer', phase: number, tool: Tool): string
     tool === 'machines' && pose.band ? stack(pose.band, pose.nearHand) : w === 3 && !bell ? plates(pose.farHand, 0, 1) : '',
     limb(along(chest, tilt, 0, 1), 8, along(chest, tilt, 22, 2), 7.5),
     limb(along(hip, torso, 7, 0), 18, along(chest, torso, -8, 1), 20) + limb(along(hip, torso, 13, 6), 15, along(chest, torso, -14, 5), 18),
-    disc(head, 22.5 * HEAD) + limb(at(20, -3), 2.6, at(24, 4.5), 3.4) + limb(at(2, 16), 8 * HEAD, at(13, 17), 7 * HEAD),
+    disc(head, 22.5 * HEAD) + limb(at(20.5, 0), 2.2, at(22.4, 4.4), 2.9) + limb(at(2, 16), 8 * HEAD, at(13, 17), 7 * HEAD),
     disc(at(-21, -15), 8.5 * HEAD),
     `M${q(18, -15)}A${n(25.5 * HEAD)} ${n(25.5 * HEAD)} 0 0 0 ${q(-21.5, 13.5)}C${q(-14, 14)} ${q(-9.5, 7)} ${q(-7.5, 0)}C${q(-2, -3)} ${q(10, -6)} ${q(18, -15)}Z`,
     disc(at(-5, 4), 5 * HEAD),

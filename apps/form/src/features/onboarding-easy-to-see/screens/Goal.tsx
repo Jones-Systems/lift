@@ -9,7 +9,7 @@ import type { StepProps } from '../types';
 import { Heading, So } from './bits';
 import { page as P } from './screentokens';
 
-const PICTURE: Record<Goal, ThingName> = { steady: 'stairs', carry: 'bag', play: 'kite', ease: 'armchair', strong: 'dumbbell', unsure: 'compass' };
+const PICTURE: Record<Goal, ThingName> = { steady: 'stairs', carry: 'bag', play: 'racket', ease: 'armchair', strong: 'dumbbell', unsure: 'compass' };
 
 export function GoalStep({ a, set }: StepProps) {
   const { roomy, small } = useLook();

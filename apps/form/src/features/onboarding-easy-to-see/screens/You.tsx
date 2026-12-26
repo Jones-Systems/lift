@@ -83,7 +83,7 @@ export function YouStep({ a, set, ask }: StepProps) {
       ) : (
         <Pressable testID="ets-weight-add" accessibilityRole="button" accessibilityLabel="Body weight (optional)" onPress={() => setWeigh(true)}
           style={({ pressed }) => [s.quiet, { backgroundColor: c.tile, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
-          <Glyph name="plus" size={M.bead * 2} color={c.tileInk} />
+          <View style={s.keep}><Glyph name="plus" size={M.bead * 2} color={c.tileInk} /></View>
           <Say role="body" color={c.tileInk} style={s.shrink}>Body weight (optional)</Say>
         </Pressable>
       )}
@@ -98,6 +98,7 @@ const s = StyleSheet.create({
   badgeSmall: { padding: M.tight, paddingTop: M.tight, marginBottom: M.gap },
   input: { minHeight: P.badgeInput, borderRadius: P.badgeRadius / 2, textAlign: 'center', paddingHorizontal: M.gap, width: '100%' },
   shrink: { flexShrink: 1 },
+  keep: { flexShrink: 0 },
   under: { textDecorationLine: 'underline' },
   meet: { gap: P.headGap, paddingBottom: M.gap },
   units: { gap: M.tight + 2, paddingTop: M.tight, paddingBottom: M.gap },

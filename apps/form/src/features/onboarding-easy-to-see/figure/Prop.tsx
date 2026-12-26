@@ -51,8 +51,8 @@ export function Prop({ prop, x, colour, edge, edgeWidth }: { prop: ClipInfo['pro
   }
   if (prop === 'machine') {
     return <>
-      {line(`M${x} ${FLOOR - 4}V42H${x + 32}V${FLOOR - 4}`, 8, colour.frame, 'frame')}
-      {line(bar(x - 8, FLOOR - 1, x + 38, FLOOR - 1), 8, colour.frame, 'base')}
+      {line(`M${x} ${FLOOR - 4}V42H${x + 26}V${FLOOR - 4}`, 8, colour.frame, 'frame')}
+      {line(bar(x - 6, FLOOR - 1, x + 29, FLOOR - 1), 8, colour.frame, 'base')}
       {line(bar(x, 86, x, 86), 17, colour.plates, 'pulley')}
     </>;
   }

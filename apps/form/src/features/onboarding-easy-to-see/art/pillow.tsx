@@ -1,80 +1,76 @@
-// Cushion covers and shapes, shared by the stack, the cushions people tap and the ones put to bed.
-import { useState, type ReactNode } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg from 'react-native-svg';
+// Cushion covers and shapes, shared by the stack, the small swatches people tap and the folded blankets.
+import Svg, { G } from 'react-native-svg';
 import { useLook } from '../look';
 import type { ArtPalette } from '../tokens';
 import { stack as S } from './arttokens';
 import { Cut, Mark, PenProvider } from './pen';
+import { round } from './shapes';
 
-type Print = 'plain' | 'stripes' | 'dots' | 'band';
+/** Household textiles: ticking stripe, herringbone, a linen basket weave and a small leaf block print. */
+type Print = 'plain' | 'ticking' | 'herringbone' | 'weave' | 'leaf';
 export type Cover = Readonly<{ main: keyof ArtPalette; deep: keyof ArtPalette; pop: keyof ArtPalette; print: Print }>;
 /** Neighbours are easy to tell apart, in the stack and on the page. */
 export const COVERS: readonly Cover[] = [
-  { main: 'plum', deep: 'plumDeep', pop: 'cream', print: 'dots' },
-  { main: 'sun', deep: 'sunDeep', pop: 'tomato', print: 'stripes' },
-  { main: 'leaf', deep: 'leafDeep', pop: 'cream', print: 'band' },
-  { main: 'tomato', deep: 'tomatoDeep', pop: 'cream', print: 'stripes' },
-  { main: 'skyDeep', deep: 'plumDeep', pop: 'sun', print: 'dots' },
-  { main: 'sunDeep', deep: 'tomatoDeep', pop: 'cream', print: 'band' },
-  { main: 'leafDeep', deep: 'plumDeep', pop: 'sun', print: 'stripes' },
-  { main: 'tomatoDeep', deep: 'woodDeep', pop: 'sun', print: 'dots' },
-  { main: 'sky', deep: 'skyDeep', pop: 'cream', print: 'stripes' },
+  { main: 'plum', deep: 'plumDeep', pop: 'cream', print: 'leaf' },
+  { main: 'sun', deep: 'sunDeep', pop: 'tomatoDeep', print: 'ticking' },
+  { main: 'leafDeep', deep: 'plumDeep', pop: 'cream', print: 'herringbone' },
+  { main: 'creamDeep', deep: 'wood', pop: 'tomatoDeep', print: 'ticking' },
+  { main: 'skyDeep', deep: 'plumDeep', pop: 'cream', print: 'weave' },
+  { main: 'sunDeep', deep: 'tomatoDeep', pop: 'cream', print: 'leaf' },
+  { main: 'plumDeep', deep: 'ink', pop: 'sun', print: 'ticking' },
+  { main: 'tomatoDeep', deep: 'woodDeep', pop: 'cream', print: 'herringbone' },
+  { main: 'sky', deep: 'skyDeep', pop: 'cream', print: 'weave' },
 ];
 export const PLAIN: Cover = { main: 'plum', deep: 'plumDeep', pop: 'cream', print: 'plain' };
 
 /** A cushion lying down, seen from the side: four pinched corners round a fat middle. */
 export function pillow(w: number, h: number, cx: number, foot: number): { d: string; under: string } {
   const l = cx - w / 2, r = cx + w / 2, top = foot - h, mid = foot - h / 2;
-  const up = top + h * 0.15, down = foot - h * 0.15, nip = Math.min(15, h * 0.17), poke = Math.min(12, h * 0.2);
+  const up = top + h * 0.15, down = foot - h * 0.15, nip = Math.min(13, h * 0.16), poke = Math.min(8, h * 0.13);
   return {
-    d: `M${l} ${up} C${l + w * 0.2} ${top - h * 0.05} ${r - w * 0.2} ${top - h * 0.05} ${r} ${up} Q${r + poke} ${up - h * 0.05} ${r + poke * 0.6} ${up + nip} Q${r - poke * 0.5} ${mid} ${r + poke * 0.6} ${down - nip} Q${r + poke} ${down + h * 0.05} ${r} ${down} C${r - w * 0.2} ${foot + h * 0.05} ${l + w * 0.2} ${foot + h * 0.05} ${l} ${down} Q${l - poke} ${down + h * 0.05} ${l - poke * 0.6} ${down - nip} Q${l + poke * 0.5} ${mid} ${l - poke * 0.6} ${up + nip} Q${l - poke} ${up - h * 0.05} ${l} ${up} Z`,
+    d: `M${l} ${up} C${l + w * 0.2} ${top - h * 0.05} ${r - w * 0.2} ${top - h * 0.05} ${r} ${up} Q${r + poke} ${up - h * 0.05} ${r + poke * 0.6} ${up + nip} Q${r - poke * 0.2} ${mid} ${r + poke * 0.6} ${down - nip} Q${r + poke} ${down + h * 0.05} ${r} ${down} C${r - w * 0.2} ${foot + h * 0.05} ${l + w * 0.2} ${foot + h * 0.05} ${l} ${down} Q${l - poke} ${down + h * 0.05} ${l - poke * 0.6} ${down - nip} Q${l + poke * 0.2} ${mid} ${l - poke * 0.6} ${up + nip} Q${l - poke} ${up - h * 0.05} ${l} ${up} Z`,
     under: `M${l - 14} ${foot - h * 0.34} Q${cx} ${foot - h * 0.12} ${r + 14} ${foot - h * 0.46} V${foot + 9} H${l - 14} Z`,
   };
 }
 
-/** The print on a cushion in the stack. */
-export function Printed({ kind, color, top, foot, cx, w }: { kind: Print; color: string; top: number; foot: number; cx: number; w: number }) {
-  const h = foot - top, mid = foot - h / 2;
-  const at = [-0.32, -0.16, 0, 0.16, 0.32].map((f) => cx + w * f);
-  if (kind === 'stripes') return <Mark d={at.map((x) => `M${x - 5} ${top - 6} Q${x + (x - cx) * 0.16 - 5} ${mid} ${x - 5} ${foot + 6}`).join(' ')} color={color} thick={9} />;
-  if (kind === 'band') return <Mark d={[-1, 1].map((f) => `M${cx + f * 24} ${top - 6} Q${cx + f * 31} ${mid} ${cx + f * 24} ${foot + 6}`).join(' ')} color={color} thick={15} />;
-  if (kind === 'dots') return <Mark d={at.map((x, i) => `M${x} ${mid + (i % 2 ? -h * 0.24 : h * 0.06)} v0.1`).join(' ')} color={color} thick={Math.max(9, h * 0.2)} />;
-  return null;
+/** A textile spread evenly over a w × h piece of cloth. `scale` makes the weave coarser. */
+export function Fabric({ kind, color, w, h, scale = 1 }: { kind: Print; color: string; w: number; h: number; scale?: number }) {
+  const T = S.textile;
+  if (kind === 'plain') return null;
+  if (kind === 'ticking') {
+    const step = T.ticking * scale, side = step * 0.25;
+    const at = Array.from({ length: Math.ceil(w / step) + 1 }, (_, i) => i * step);
+    return (
+      <>
+        <Mark d={at.map((x) => `M${x} -4 V${h + 4}`).join(' ')} color={color} thick={T.stripe * scale} />
+        <Mark d={at.map((x) => `M${x - side} -4 V${h + 4} M${x + side} -4 V${h + 4}`).join(' ')} color={color} thick={T.line * scale} />
+      </>
+    );
+  }
+  const step = (kind === 'leaf' ? T.leaf : kind === 'weave' ? T.weave : T.herring) * scale;
+  const across = Math.ceil(w / step) + 1;
+  const down = Math.ceil(h / step) + 2;
+  const every = Array.from({ length: across * down }, (_, i) => ({ col: i % across, row: Math.floor(i / across) }));
+  // Columns of short slanting strokes, each column leaning against the last.
+  if (kind === 'herringbone') return <Mark d={every.map(({ col, row }) => (col % 2 ? `M${col * step} ${(row - 0.5) * step} l${step} ${-step * 0.8}` : `M${col * step} ${(row - 1) * step} l${step} ${step * 0.8}`)).join(' ')} color={color} thick={T.line * scale} />;
+  if (kind === 'weave') {
+    const a = step * 0.2, b = step * 0.8;
+    return <Mark d={every.map(({ col, row }) => { const x = col * step, y = (row - 0.5) * step; return (col + row) % 2 ? `M${x + a} ${y + a} H${x + b} M${x + a} ${y + b} H${x + b}` : `M${x + a} ${y + a} V${y + b} M${x + b} ${y + a} V${y + b}`; }).join(' ')} color={color} thick={T.line * scale} />;
+  }
+  // Pairs of leaves, each row set half a step along from the last.
+  return <Mark d={every.map(({ col, row }) => { const x = (col + 0.3) * step, y = (row + (col % 2 ? 0.5 : 0)) * step * 0.8, r = step * 0.32; return `M${x} ${y + r * 0.6} q${-r * 1.1} ${-r * 0.1} ${-r} ${-r * 1.3} q${r * 0.95} ${r * 0.2} ${r} ${r * 1.3} q${r * 0.05} ${-r * 1.1} ${r} ${-r * 1.3} q${r * 0.1} ${r * 1.2} ${-r} ${r * 1.3} Z`; }).join(' ')} color={color} />;
 }
 
-/** The same print, spread evenly over a cushion of any size so it shows all round a label. */
-export function Fabric({ kind, color, w, h }: { kind: Print; color: string; w: number; h: number }) {
-  const { step, thick } = S.fabric;
-  const across = Math.ceil(w / step);
-  if (kind === 'stripes') return <Mark d={Array.from({ length: across }, (_, i) => `M${i * step + step / 2} -4 V${h + 4}`).join(' ')} color={color} thick={thick} />;
-  if (kind === 'band') return <Mark d={Array.from({ length: Math.ceil((w + h) / step / 1.5) }, (_, i) => `M${i * step * 1.5} -4 L${i * step * 1.5 - h - 8} ${h + 4}`).join(' ')} color={color} thick={thick * 0.75} />;
-  if (kind === 'dots') return <Mark d={Array.from({ length: across * 5 }, (_, i) => `M${(i % across) * step + (Math.floor(i / across) % 2 ? step : step / 2)} ${(Math.floor(i / across) * h) / 4} v0.1`).join(' ')} color={color} thick={thick} />;
-  return null;
-}
-
-/** A cushion that fits itself behind whatever is on it. A flat colour stands in until its size is known. */
-export function Pillow({ cover, children, style, chosen }: { cover: Cover; children?: ReactNode; style?: StyleProp<ViewStyle>; chosen?: boolean }) {
-  const { c } = useLook();
-  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
-  const fill = chosen ? c.chosen : c.art[cover.main];
-  const { d, under } = box ? pillow(box.w - S.fabric.ears * 2, box.h - S.fabric.hem * 2, box.w / 2, box.h - S.fabric.hem) : { d: '', under: '' };
+/** A small round piece of a cushion's cover, to know it by. */
+export function Swatch({ cover, size }: { cover: Cover; size: number }) {
+  const { art } = useLook().c;
   return (
-    <View style={[style, box ? null : { backgroundColor: fill, borderRadius: S.fabric.ears }]}
-      onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setBox((now) => (now && now.w === w && now.h === h ? now : { w, h })); }}>
-      {box ? (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <Svg width={box.w} height={box.h}>
-            <PenProvider unit={1}>
-              <Cut d={d} fill={fill}>
-                {chosen ? null : <Mark d={under} color={c.art[cover.deep]} />}
-                {chosen ? null : <Fabric kind={cover.print} color={c.art[cover.pop]} w={box.w} h={box.h} />}
-              </Cut>
-            </PenProvider>
-          </Svg>
-        </View>
-      ) : null}
-      {children}
-    </View>
+    <Svg width={size} height={size} viewBox="0 0 40 40">
+      <PenProvider unit={size / 40}>
+        <Cut d={round(20, 20, 18.5)} fill={art[cover.main]}>
+          <G transform="translate(1 0)"><Fabric kind={cover.print} color={art[cover.pop]} w={40} h={40} scale={S.textile.swatchScale} /></G>
+        </Cut>
+      </PenProvider>
+    </Svg>
   );
 }

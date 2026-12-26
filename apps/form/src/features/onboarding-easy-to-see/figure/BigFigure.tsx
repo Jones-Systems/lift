@@ -16,7 +16,7 @@ const MovingPath = Reanimated.createAnimatedComponent(Path);
 const GROUPS: readonly { id: string; layers: readonly LayerId[]; edge: readonly LayerId[] }[] = [
   { id: 'farLeg', layers: ['farLeg', 'farShoe'], edge: ['farLeg', 'farShoe'] },
   { id: 'farArm', layers: ['farWeight', 'farArm', 'farSleeve'], edge: ['farWeight', 'farArm', 'farSleeve'] },
-  { id: 'body', layers: ['neck', 'torso', 'bun', 'head', 'cheek', 'hair', 'ear', 'eye', 'smile'], edge: ['neck', 'torso', 'bun', 'head', 'hair'] },
+  { id: 'body', layers: ['neck', 'torso', 'bun', 'head', 'hair', 'ear', 'eye', 'smile'], edge: ['neck', 'torso', 'bun', 'head', 'hair'] },
   { id: 'nearLeg', layers: ['nearLeg', 'nearShoe', 'sole'], edge: ['nearLeg', 'nearShoe'] },
   { id: 'band', layers: ['band'], edge: [] },
   { id: 'nearArm', layers: ['nearArm', 'nearSleeve', 'bar', 'plates', 'hand'], edge: ['nearArm', 'nearSleeve', 'bar', 'plates', 'hand'] },
@@ -35,7 +35,7 @@ export type BigFigureProps = {
   reps?: number;
   /** Drives the figure by hand: 0 to 1 is one whole repetition, 1 to 2 the next. */
   progress?: SharedValue<number>;
-  /** Arms up and a happy hop. */
+  /** Stands tall and opens both arms, once. */
   celebrate?: boolean;
   /** What is in the hands. Left out, each move uses its own usual kit. */
   tool?: Tool;
@@ -56,9 +56,10 @@ export function BigFigure({ clip, size, paused, reps, progress, celebrate, tool,
   useEffect(() => {
     if (!looping) { cancelAnimation(phase); phase.value = rest; return undefined; }
     phase.value = 0;
-    phase.value = withRepeat(withTiming(1, { duration: ms, easing: Easing.linear, reduceMotion: ReduceMotion.Never }), reps ?? -1, false);
+    phase.value = celebrate ? withTiming(rest, { duration: ms * rest, easing: Easing.linear, reduceMotion: ReduceMotion.Never })
+      : withRepeat(withTiming(1, { duration: ms, easing: Easing.linear, reduceMotion: ReduceMotion.Never }), reps ?? -1, false);
     return () => cancelAnimation(phase);
-  }, [looping, ms, phase, reps, rest]);
+  }, [celebrate, looping, ms, phase, reps, rest]);
 
   const kit = tool ?? (clip === 'band-row' ? 'bands' : 'dumbbells');
   const prop = info.prop === 'post' && kit !== 'bands' ? (kit === 'machines' ? 'machine' : 'none') : info.prop;
@@ -68,10 +69,10 @@ export function BigFigure({ clip, size, paused, reps, progress, celebrate, tool,
   const first = useMemo(() => frame(move, looping || progress ? 0 : rest, kit), [kit, looping, move, progress, rest]);
 
   const colour = wear[light];
-  const [left, top, side] = celebrate ? [-34, -56, 290] : info.view;
+  const [left, top, side] = celebrate ? [-12, 8, 226] : info.prop === 'post' && prop === 'none' ? [-27, 10, 224] : info.view;
   const edge = c.outlineWidth ? Math.max(figureInk.outline, (figureInk.outlineLeast * side) / size) : 0;
   const [from, to] = FLOORS[celebrate ? 'none' : prop] ?? [0, 0];
-  const label = decorative ? undefined : celebrate ? 'Someone cheers with both arms up.' : saysOf(clip, kit);
+  const label = decorative ? undefined : celebrate ? 'Someone stands tall with both arms open.' : saysOf(clip, kit);
   return (
     <View testID={testID} pointerEvents="none" style={{ width: size, height: size }} accessible={!decorative} accessibilityRole={decorative ? undefined : 'image'} accessibilityLabel={label}
       aria-hidden={decorative} importantForAccessibility={decorative ? 'no-hide-descendants' : 'yes'}>

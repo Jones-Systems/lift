@@ -7,7 +7,7 @@ type Prop = 'wood' | 'woodDeep' | 'cushion' | 'wall' | 'wallEdge' | 'mat' | 'flo
 
 const day: Readonly<Record<LayerId | Prop, string>> = {
   farLeg: '#345E78', farShoe: '#17594C', farArm: '#B4644C', farSleeve: '#93361F', farWeight: '#8F5F12',
-  neck: '#B4644C', torso: '#C9502F', head: '#E3A084', bun: '#4A2F1E', hair: '#4A2F1E', ear: '#D48769', cheek: '#E9785A', eye: '#193D38', smile: '#8A3322',
+  neck: '#B4644C', torso: '#C9502F', head: '#E3A084', bun: '#4A2F1E', hair: '#4A2F1E', ear: '#D48769', eye: '#193D38', smile: '#8A3322',
   nearLeg: '#5C9FBC', nearShoe: '#2F8573', sole: '#FFF9E9', band: '#2F8573', nearArm: '#E3A084', nearSleeve: '#C9502F', bar: '#8C5E38', plates: '#F0A23A', hand: '#E3A084',
   wood: '#C48F58', woodDeep: '#8C5E38', cushion: '#65A551', wall: '#DDB77C', wallEdge: '#A87A43', mat: '#65A551', floor: '#193D3826', mark: '#193D3859', seam: '#93361F', frame: '#345E78',
 };

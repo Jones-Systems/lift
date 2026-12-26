@@ -7,33 +7,27 @@ import { block, round, snip } from './shapes';
 type Draw = { a: ArtPalette };
 
 export function Cushion({ a }: Draw) {
+  const edge = 'M22 46 Q20 32 36 34 Q100 46 164 33 Q181 30 180 46 Q168 104 181 158 Q183 174 166 172 Q100 160 36 173 Q19 176 21 160 Q34 102 22 46 Z';
   return (
-    <>
-      {[[20, 38, 45], [181, 36, 135], [181, 168, 225], [20, 170, 315]].map(([x, y, turn]) => (
-        <At key={turn} x={x} y={y} turn={turn}><Cut d="M12 -6 L-14 -13 Q-20 0 -14 13 L12 6 Z" fill={a.sunDeep} /></At>
-      ))}
-      <Cut d="M22 46 Q20 30 38 34 Q100 48 164 32 Q182 28 180 46 Q166 104 182 158 Q184 176 166 172 Q100 158 36 174 Q18 178 21 160 Q36 102 22 46 Z" fill={a.tomato}>
-        <Mark d="M190 10 V190 H44 Q178 168 154 20 Z" color={a.tomatoDeep} />
-        <Mark d="M46 58 Q62 64 80 64" color={a.cream} thick={8} />
-        <Mark d="M100 107 Q88 92 78 76 M100 107 Q112 92 124 76 M100 107 Q88 124 76 136 M100 107 Q112 124 126 136" color={a.tomatoDeep} thick={7} />
-      </Cut>
-      <Cut d={round(100, 106, 15)} fill={a.sun} />
-    </>
+    <Cut d={edge} fill={a.tomato}>
+      <Mark d="M52 10 Q58 104 50 196 M84 10 Q87 104 82 196 M116 10 Q113 104 118 196 M148 10 Q142 104 150 196" color={a.cream} thick={7} />
+      <Mark d="M42 10 Q49 104 40 196 M62 10 Q67 104 60 196 M75 10 Q79 104 73 196 M93 10 Q95 104 91 196 M107 10 Q105 104 109 196 M125 10 Q121 104 127 196 M138 10 Q133 104 140 196 M158 10 Q151 104 160 196" color={a.cream} thick={2.4} />
+      <Mark d="M190 10 V190 H20 Q150 168 164 20 Z" color={a.shade} />
+      <Mark d={edge} color={a.tomatoDeep} thick={9} />
+    </Cut>
   );
 }
 
 export function Bell({ a }: Draw) {
   return (
     <>
+      <Cord d="M100 32 C84 28 84 8 100 8 C116 8 116 28 100 32" color={a.sunDeep} thick={10} />
       <Cut d={round(102, 168, 20)} fill={a.tomato} />
       <Cut d="M100 26 C138 26 152 56 154 96 Q156 126 178 142 Q186 160 170 162 H30 Q14 160 22 142 Q44 126 46 96 C48 56 62 26 100 26 Z" fill={a.sun}>
         <Mark d="M116 20 Q144 100 124 170 H200 V20 Z" color={a.sunDeep} />
         <Mark d="M0 138 H200 V170 H0 Z" color={a.plum} /><Mark d="M124 138 H200 V170 H112 Z" color={a.plumDeep} />
         <Mark d="M68 88 Q68 62 82 52" color={a.cream} thick={10} />
       </Cut>
-      <Cut d="M100 34 C84 4 56 4 50 16 C48 34 70 46 100 34 Z" fill={a.tomato} />
-      <Cut d="M100 34 C116 4 144 4 150 16 C152 34 130 46 100 34 Z" fill={a.tomatoDeep} />
-      <Cut d={round(100, 32, 12)} fill={a.tomato} />
     </>
   );
 }
@@ -44,12 +38,12 @@ export function Mug({ a }: Draw) {
       <Cord d="M136 84 C186 70 194 150 134 146" color={a.leafDeep} thick={20} />
       <Cut d={snip([[24, 58], [146, 58], [140, 184], [36, 184]], 20)} fill={a.leaf}>
         <Mark d="M118 50 H160 V200 H104 Q124 130 118 50 Z" color={a.leafDeep} />
-        <Mark d="M10 116 Q90 134 160 112 V140 Q90 160 10 142 Z" color={a.sun} />
+        <Mark d="M10 122 Q90 138 160 118 M10 134 Q90 150 160 130" color={a.cream} thick={5} />
       </Cut>
       <Cut d={round(85, 60, 61, 17)} fill={a.leafDeep}><Mark d={round(85, 66, 50, 13)} color={a.woodDeep} /></Cut>
       <Cord d="M66 62 C54 72 52 84 54 96" color={a.tomato} thick={6} />
       <Cut d={snip([[40, 92], [66, 90], [70, 120], [44, 122]], 4)} fill={a.tomato} />
-      <Cord d="M100 42 C82 30 112 24 98 10 M70 40 C58 32 78 26 70 18" color={a.sky} thick={12} />
+      <Mark d="M100 40 C88 30 108 22 97 9 M74 38 C65 30 80 25 73 16" color={a.sky} thick={6} />
     </>
   );
 }

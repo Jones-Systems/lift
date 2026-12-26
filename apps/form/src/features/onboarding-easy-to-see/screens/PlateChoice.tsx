@@ -71,5 +71,5 @@ export function PlateChoice({ plates, title, detail, on, onPress, testID }: { pl
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: M.gap - 4 },
   middle: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
-  words: { flex: 1, paddingVertical: M.gap - 4, paddingRight: M.gutter },
+  words: { flex: 1, paddingVertical: M.gap - 4, paddingRight: M.gap - 4 },
 });

@@ -149,7 +149,7 @@ function Shell({ first, a, set }: { first: { step: StepId; open?: string }; a: A
   return (
     <View testID="easy-to-see" style={s.root}>
       <Iris color={c.page[tone]} page={step} origin={origin} closing={closing} />
-      {step === 'ready' ? null : <Disc key={step} x={disc.x * width} y={headerHeight + disc.y} r={disc.r} color={look.disc(tone, nextTone)} drift={drift} />}
+      {step === 'ready' ? null : <View pointerEvents="none" style={s.under}><Disc key={step} x={disc.x * width} y={headerHeight + disc.y} r={disc.r} color={look.disc(tone, nextTone)} drift={drift} /></View>}
       <View style={[s.header, { paddingTop: insets.top + M.tight }]}>
         <RoundButton glyph="back" label="Back" onPress={back} testID="ets-back" size={M.header} />
         <Beads index={index} />
@@ -223,6 +223,8 @@ function Beads({ index }: { index: number }) {
 
 const s = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden' },
+  /** Clips the round by itself, so nothing can scroll the whole page sideways to reach its far edge. */
+  under: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden' },
   fill: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: M.gutter, paddingBottom: M.tight, gap: M.tight },
   eye: { width: M.header, height: M.header, borderRadius: M.header / 2, alignItems: 'center', justifyContent: 'center' },

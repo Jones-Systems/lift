@@ -60,32 +60,24 @@ export function Bag({ a }: Draw) {
   );
 }
 
-function Bow({ a, x, y, turn, color, deep }: Draw & { x: number; y: number; turn: number; color: string; deep: string }) {
-  return (
-    <At x={x} y={y} turn={turn} s={1.22}>
-      <Cut d="M0 0 C-8 -14 -18 -16 -22 -12 C-25 -4 -25 6 -21 12 C-15 15 -7 12 0 0 Z" fill={color} />
-      <Cut d="M0 0 C8 -14 18 -16 22 -12 C25 -4 25 6 21 12 C15 15 7 12 0 0 Z" fill={deep} />
-      <Cut d={round(0, 0, 6.5)} fill={a.sun} />
-    </At>
-  );
-}
-
-export function Kite({ a }: Draw) {
+export function Racket({ a }: Draw) {
   return (
     <>
-      <Cord d="M70 132 C34 158 54 186 96 172 C124 162 144 164 176 176" color={a.plum} thick={8} />
-      <Cut d={snip([[144, 4], [184, 86], [68, 142], [56, 30]], 9)} fill={a.plum}>
-        <Mark d="M176 80 L70 134 L74 160 L200 100 Z" color={a.plumDeep} />
+      <At x={84} y={84} turn={-40} s={0.98}>
+        <Cord d="M-30 18 Q-10 38 -3 66 M30 18 Q10 38 3 66" color={a.tomatoDeep} thick={10} />
+        <Cut bare d={round(0, -28, 44, 55)} fill={a.cream}>
+          <Mark d={[-33, -22, -11, 0, 11, 22, 33].map((x) => `M${x} -90 V34`).join(' ') + [-72, -58, -44, -30, -16, -2, 12].map((y) => ` M-50 ${y} H50`).join('')} color={a.skyDeep} thick={2.6} />
+        </Cut>
+        <Cord d={round(0, -28, 45, 56)} color={a.tomato} thick={12} />
+        <Cut d={snip([[-9, 58], [9, 58], [11, 134], [-11, 134]], 5)} fill={a.woodDeep}>
+          <Mark d="M-16 78 L16 68 M-16 93 L16 83 M-16 108 L16 98 M-16 123 L16 113" color={a.wood} thick={4} />
+        </Cut>
+        <Cut d={block(-14, 128, 28, 10, 4)} fill={a.plumDeep} />
+      </At>
+      <Cut d={round(56, 160, 27)} fill={a.sun}>
+        <Mark d="M70 126 Q94 164 52 192 H92 V126 Z" color={a.sunDeep} />
+        <Mark d="M34 140 Q58 152 50 188 M58 130 Q60 152 86 160" color={a.cream} thick={4.5} />
       </Cut>
-      <Cut bare d={snip([[139, 17], [171, 81], [75, 127], [66, 37]], 4)} fill={a.sun}>
-        <Mark d="M139 17 L116 62 L60 34 L70 10 Z" color={a.tomato} />
-        <Mark d="M116 62 L56 32 L56 160 L72 135 Z" color={a.sky} />
-        <Mark d="M116 62 L186 89 L176 140 L72 135 Z" color={a.tomato} />
-        <Mark d="M143 8 L70 138 M56 32 L184 88" color={a.cream} thick={6} />
-      </Cut>
-      <Bow a={a} x={57} y={160} turn={58} color={a.tomato} deep={a.tomatoDeep} />
-      <Bow a={a} x={113} y={167} turn={-14} color={a.sky} deep={a.skyDeep} />
-      <Bow a={a} x={169} y={173} turn={18} color={a.leaf} deep={a.leafDeep} />
     </>
   );
 }
@@ -93,28 +85,27 @@ export function Kite({ a }: Draw) {
 export function Armchair({ a }: Draw) {
   return (
     <>
-      <Cut d={snip([[44, 160], [62, 160], [58, 192], [44, 192]], 4)} fill={a.woodDeep} />
-      <Cut d={snip([[138, 160], [156, 160], [158, 192], [144, 192]], 4)} fill={a.woodDeep} />
-      <Cut d={snip([[38, 18, 34], [160, 14, 34], [168, 140], [32, 140]], 20)} fill={a.leaf}>
-        <Mark d="M128 0 H180 V150 H140 Q150 70 128 0 Z" color={a.leafDeep} />
-        <Mark d="M58 38 Q64 30 78 29" color={a.cream} thick={8} />
+      <Cut d={snip([[36, 160], [52, 160], [46, 193], [37, 193]], 3)} fill={a.woodDeep} />
+      <Cut d={snip([[148, 160], [164, 160], [163, 193], [154, 193]], 3)} fill={a.woodDeep} />
+      <Cut d={snip([[52, 14, 26], [148, 12, 26], [158, 132], [42, 132]], 14)} fill={a.leafDeep}>
+        <Mark d="M124 0 H170 V140 H138 Q142 70 124 0 Z" color={a.plumDeep} />
+        <Mark d="M82 6 Q76 70 78 130 M118 6 Q124 70 122 130" color={a.leaf} thick={2.6} />
       </Cut>
-      <Cut d={block(34, 128, 132, 46, 10)} fill={a.leafDeep} />
-      <Cut d={snip([[46, 112], [154, 110], [156, 142], [44, 144]], 14)} fill={a.leaf} />
-      <At x={104} y={88} turn={-12}>
-        <Cut d="M-32 -30 Q0 -22 32 -30 Q26 0 32 30 Q0 23 -32 30 Q-25 0 -32 -30 Z" fill={a.sun}>
-          <Mark d="M-40 -12 L-12 -40 M-40 16 L16 -40 M-32 36 L40 -36 M-8 40 L40 -8" color={a.tomato} thick={7} />
+      <Cut d={block(34, 138, 132, 28, 7)} fill={a.leafDeep}><Mark d="M20 156 H180 V176 H20 Z" color={a.plumDeep} /></Cut>
+      <Cut d={snip([[42, 114], [158, 112], [160, 140], [40, 142]], 11)} fill={a.leaf}><Mark d="M30 132 H170 V150 H30 Z" color={a.leafDeep} /></Cut>
+      <At x={104} y={88} turn={-9}>
+        <Cut d="M-31 -24 Q0 -30 31 -24 Q28 0 31 25 Q0 30 -31 25 Q-28 0 -31 -24 Z" fill={a.sun}>
+          <Mark d="M-20 -40 V40 M0 -40 V40 M20 -40 V40" color={a.tomatoDeep} thick={4} />
+          <Mark d="M-26 -40 V40 M-14 -40 V40 M-6 -40 V40 M6 -40 V40 M14 -40 V40 M26 -40 V40" color={a.tomatoDeep} thick={1.7} />
         </Cut>
       </At>
-      <Cut d={snip([[8, 80], [54, 78], [56, 178], [14, 178]], 22)} fill={a.leaf}>
-        <Mark d="M40 60 H70 V190 H36 Q46 130 40 60 Z" color={a.leafDeep} />
+      <Cut d={snip([[14, 84, 15], [46, 82, 15], [48, 168], [20, 168]], 9)} fill={a.leaf}><Mark d="M38 70 H60 V180 H35 Q42 120 38 70 Z" color={a.leafDeep} /></Cut>
+      <Cut d={snip([[154, 82, 15], [186, 84, 15], [180, 168], [152, 168]], 9)} fill={a.leaf}><Mark d="M174 70 H200 V180 H170 Q178 120 174 70 Z" color={a.leafDeep} /></Cut>
+      <Cut d={snip([[11, 86, 13], [49, 83, 13], [49, 138], [16, 140]], 3)} fill={a.cream}>
+        <Mark d="M4 122 L60 119 M4 130 L60 127" color={a.tomatoDeep} thick={3.4} />
+        <Mark d="M4 100 L60 97" color={a.tomatoDeep} thick={2} />
       </Cut>
-      <Cut d={snip([[146, 78], [192, 80], [186, 178], [144, 178]], 22)} fill={a.leaf}>
-        <Mark d="M174 60 H200 V190 H170 Q180 130 174 60 Z" color={a.leafDeep} />
-      </Cut>
-      <Cut d={snip([[4, 86, 14], [58, 82, 14], [56, 140], [8, 144]], 5)} fill={a.plum}>
-        <Mark d="M0 104 L64 100 M0 126 L64 122" color={a.sun} thick={8} />
-      </Cut>
+      <Mark d="M20 143 V148 M27 143 V149 M34 142 V148 M41 142 V148" color={a.cream} thick={2.6} />
     </>
   );
 }

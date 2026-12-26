@@ -11,7 +11,7 @@ import { measure as M, type PageTone } from '../tokens';
 import { Big, TextButton, useSpot } from './bits';
 import { plan as P } from './plantokens';
 
-const GOAL_THING: Record<Goal, ThingName> = { steady: 'stairs', carry: 'bag', play: 'kite', ease: 'armchair', strong: 'dumbbell', unsure: 'compass' };
+const GOAL_THING: Record<Goal, ThingName> = { steady: 'stairs', carry: 'bag', play: 'racket', ease: 'armchair', strong: 'dumbbell', unsure: 'compass' };
 const TONE: Record<Reason['id'], PageTone> = { goal: 'peach', care: 'blush', start: 'mint', kit: 'sage', time: 'butter' };
 
 function thingFor(id: Reason['id'], a: Answers): ThingName {

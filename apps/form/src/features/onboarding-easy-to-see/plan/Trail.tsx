@@ -13,12 +13,12 @@ import { plan as P, ready as R } from './plantokens';
 export function Trail({ moves, unit }: { moves: readonly PlanMove[]; unit: Unit }) {
   const look = useLook();
   const { c, light } = look;
-  const size = look.small ? R.stopSmall : R.stop;
+  const size = look.small || moves.length > R.stopsMany ? R.stopSmall : R.stop;
   const spot = size * R.stopSpot;
   // Outlined, the ribbon runs straight, so its edges meet cleanly from stop to stop.
   const sway = look.roomy || look.small || c.outlineWidth ? 0 : R.stopStep;
   const middle = (i: number) => size / 2 + (i % 2 ? sway : 0);
-  const ground = light === 'evening' ? c.page.sky : light === 'clear' ? clearDisc.sun : c.page.cream;
+  const ground = light === 'evening' ? R.trailEvening : light === 'clear' ? clearDisc.sun : c.page.cream;
   return (
     <View testID="ets-trail">
       {moves.map((move, i) => {

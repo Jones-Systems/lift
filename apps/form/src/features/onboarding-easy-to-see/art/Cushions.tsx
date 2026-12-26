@@ -8,7 +8,7 @@ import { useLook } from '../look';
 import { Hop } from '../parts';
 import { stack as S } from './arttokens';
 import { At, Cut, Mark, PenProvider } from './pen';
-import { COVERS, PLAIN, pillow, Printed } from './pillow';
+import { COVERS, Fabric, PLAIN, pillow } from './pillow';
 import { block } from './shapes';
 
 type Place = Readonly<{ label: string; cover: number; id: string }>;
@@ -67,9 +67,9 @@ function Cushion({ place, index, count, thick, width, height, from }: { place: P
         <G transform={`rotate(${count > 1 ? S.lean[index] * Math.min(1, thick / 40) : 0} ${cx} ${foot - thick / 2})`}>
           <PenProvider unit={unit}>
             <Cut d={d} fill={c.art[cover.main]}>
-              <Printed kind={cover.print} color={c.art[cover.pop]} top={foot - thick} foot={foot} cx={cx} w={w} />
               <Mark d={under} color={c.art[cover.deep]} />
-              {cover.print === 'stripes' ? null : <Mark d={`M${cx - w * 0.38} ${foot - thick * 0.73} Q${cx - w * 0.33} ${foot - thick * 0.83} ${cx - w * 0.24} ${foot - thick * 0.86}`} color={c.art.cream} thick={Math.min(8, thick * 0.13)} />}
+              <G transform={`translate(${cx - w / 2} ${foot - thick})`}><Fabric kind={cover.print} color={c.art[cover.pop]} w={w} h={thick} scale={S.textile.stackScale} /></G>
+              <Mark d={d} color={c.art[cover.deep]} thick={S.textile.piping} />
             </Cut>
           </PenProvider>
         </G>
@@ -78,7 +78,7 @@ function Cushion({ place, index, count, thick, width, height, from }: { place: P
   );
 }
 
-/** A hot-water bottle in a knitted cover, leaning on the stack: a sore spot, looked after. */
+/** A plain ribbed hot-water bottle leaning on the stack: a sore spot, looked after. */
 function WarmBottle({ width, height, count }: { width: number; height: number; count: number }) {
   const { c } = useLook();
   const { art } = c;
@@ -92,9 +92,8 @@ function WarmBottle({ width, height, count }: { width: number; height: number; c
             <Cut d={block(-9, -112, 18, 16, 5)} fill={art.skyDeep} />
             <Cut d="M-20 -103 Q0 -108 20 -103 Q24 -97 17 -92 Q11 -86 14 -80 Q32 -76 34 -58 L36 -14 Q36 0 22 0 H-22 Q-36 0 -36 -14 L-34 -58 Q-32 -76 -14 -80 Q-11 -86 -17 -92 Q-24 -97 -20 -103 Z" fill={art.tomato}>
               <Mark d="M20 -120 H50 V10 H12 Q26 -40 20 -120 Z" color={art.tomatoDeep} />
-              <Mark d="M-30 -84 Q0 -78 30 -84" color={art.cream} thick={8} />
+              <Mark d="M-22 -58 V-16 M-11 -62 V-13 M0 -63 V-12 M11 -62 V-13 M22 -58 V-16" color={art.tomatoDeep} thick={4} />
             </Cut>
-            <Mark d="M0 -14 C-30 -34 -24 -56 -11 -56 C-4 -56 0 -50 0 -46 C0 -50 4 -56 11 -56 C24 -56 30 -34 0 -14 Z" color={art.cream} />
           </At>
         </PenProvider>
       </Svg>

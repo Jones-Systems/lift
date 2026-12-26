@@ -32,13 +32,12 @@ export function ReadyStep({ a, set, ask, go, view, top, open }: StepProps) {
   const moves = tryables(a);
   const [at, setAt] = useState<Part | null>(() => PARTS.find((id) => open === `ready-${id}`) ?? null);
   const [pick, setPick] = useState(0);
-  const [account, setAccount] = useState<string | null>(null);
   const day = a.days[0] ? DAY_NAMES[a.days[0]] : null;
   const show = (next: Part | null) => { setAt(next); view(next ? `ready-${next}` : null); top?.(); };
   const save = day ? `Save it for ${day}` : 'Save it for later';
 
-  if (at === 'save') return <SavePage a={a} set={set} day={day} empty={!moves.length} onBye={(said) => { setAccount(said); show('bye'); }} />;
-  if (at === 'bye') return <Goodbye a={a} day={day} empty={!moves.length} said={account} onOver={() => { set(INITIAL); go('hello'); }} />;
+  if (at === 'save') return <SavePage a={a} set={set} day={day} empty={!moves.length} onBye={() => show('bye')} />;
+  if (at === 'bye') return <Goodbye a={a} day={day} empty={!moves.length} onOver={() => { set(INITIAL); go('hello'); }} />;
   // With every move resting there is nothing to try or start, whichever page was asked for.
   if (!moves.length) return <Waiting sore={soreWords(a.areas) || 'sore area'} ask={ask} onChange={() => go('care')} onSave={() => show('save')} />;
 
@@ -116,15 +115,15 @@ const REMIND: readonly { id: 'morning' | 'evening' | 'none'; title: string; deta
 ];
 const PREVIEW = 'This is a preview, so no account was made.';
 
-/** A big calendar page with the day on it, a reminder if they like, and where the plan is kept. */
-function SavePage({ a, set, day, empty, onBye }: { a: Answers; set: StepProps['set']; day: string | null; empty: boolean; onBye: (said: string) => void }) {
+/** A big calendar page with the day on it, and a reminder if they like. */
+function SavePage({ a, set, day, empty, onBye }: { a: Answers; set: StepProps['set']; day: string | null; empty: boolean; onBye: () => void }) {
   const { roomy, small } = useLook();
   // Three narrow tiles only while a whole word fits in each; otherwise they lie across the page, one under another.
   const across = roomy || small;
   const nudge = a.reminder === 'morning' ? '7:30 in the morning' : a.reminder === 'evening' ? '5:30 in the evening' : a.reminder === 'none' ? 'No reminder' : 'Your first workout';
   return (
     <View style={s.page} testID="ets-save">
-      <Calendar band={empty ? 'Save my answers for' : 'Save it for'} day={day && !empty ? day : 'later'} line={day && !empty ? nudge : 'Whenever suits you'} bell={!!day && !empty && a.reminder !== 'none'} ring={a.reminder} />
+      <Calendar band={empty ? 'Save my answers for' : 'Save it for'} day={day && !empty ? day : 'later'} line={day && !empty ? nudge : 'Whenever suits you'} week={empty ? [] : a.days} bell={!!day && !empty && a.reminder !== 'none'} ring={a.reminder} />
       {day && !empty ? <>
         <Big k={P.name} header>Would a reminder help?</Big>
         <View style={across ? s.column : s.row}>
@@ -136,20 +135,16 @@ function SavePage({ a, set, day, empty, onBye }: { a: Answers; set: StepProps['s
           ))}
         </View>
       </> : null}
-      <Big k={P.name} header>{empty ? 'Keep your answers' : 'Keep your plan'}</Big>
-      <Say role="body">Saving creates your account so your plan and history follow you. Until then, your answers stay on this phone.</Say>
-      <BigButton label="Continue with Apple" glyph={null} onPress={() => onBye(`${PREVIEW} In the app, Apple’s sign-in would open first.`)} testID="ets-save-apple" />
-      <BigButton label="Continue with email" glyph={null} quiet onPress={() => onBye(`${PREVIEW} In the app, you would type your email first.`)} testID="ets-save-email" />
-      <TextButton label="Not now" onPress={() => onBye('No account was made. Your answers stay on this phone.')} testID="ets-save-later" />
+      <BigButton label={empty ? 'Save my answers' : 'Save it'} onPress={onBye} testID="ets-save-done" />
     </View>
   );
 }
 
-/** The last page: the sun or the moon coming up behind the table, with everything standing ready. */
-function Goodbye({ a, day, empty, said, onOver }: { a: Answers; day: string | null; empty: boolean; said: string | null; onOver: () => void }) {
+/** The last page: the sun or the moon coming up behind the table, with everything standing ready. An account is offered, never needed. */
+function Goodbye({ a, day, empty, onOver }: { a: Answers; day: string | null; empty: boolean; onOver: () => void }) {
   const look = useLook();
-  const { c } = look;
   const [sure, setSure] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
   const time = a.reminder === 'morning' ? ' at 7:30' : a.reminder === 'evening' ? ' at 5:30' : '';
   const size = Math.min(look.width * R.sky, look.height * (look.small || look.roomy ? R.sky * R.skyShort : R.skyShort));
   const thing = look.small ? R.thingSmall : R.thing;
@@ -160,14 +155,18 @@ function Goodbye({ a, day, empty, said, onOver }: { a: Answers; day: string | nu
       <View style={[s.sky, { marginBottom: size * R.skySink }]}><Risen><Thing name={a.reminder === 'evening' ? 'moon' : 'sun'} size={size} /></Risen></View>
       <Table low things={(['shoes', 'bottle', 'towel'] as const).map((name) => <Standing key={name} name={name} size={thing} />)}>
         <View style={s.last}>
-          {said ? <Say role="body" align="center" testID="ets-save-said">{said}</Say> : null}
           {sure ? (
-            <Settle from={1.05}><View style={[s.said, { backgroundColor: c.page.cream, borderColor: c.edge, borderWidth: c.edgeWidth }]} testID="ets-over-ask">
-              <Say role="strong" align="center" accessibilityLiveRegion="polite">Start over? This clears your answers.</Say>
+            <Settle from={1.03} style={s.last}>
+              <Say role="lead" align="center" accessibilityLiveRegion="polite" testID="ets-over-ask">Start over? This clears your answers.</Say>
               <BigButton label="Keep my answers" glyph={null} onPress={() => setSure(false)} testID="ets-over-no" />
-              <TextButton label="Yes, start over" onPress={onOver} testID="ets-over-yes" />
-            </View></Settle>
-          ) : <TextButton label="Start over" onPress={() => setSure(true)} testID="ets-start-over" />}
+              <BigButton label="Yes, start over" quiet glyph={null} onPress={onOver} testID="ets-over-yes" />
+            </Settle>
+          ) : <>
+            <Say role="body" align="center" accessibilityLiveRegion="polite" testID="ets-save-said">{said ?? `Saving creates your account so your ${empty ? 'answers' : 'plan and history'} follow you. Until then, your answers stay on this phone.`}</Say>
+            <BigButton label="Continue with Apple" glyph={null} quiet onPress={() => setSaid(`${PREVIEW} In the app, Apple’s sign-in would open now.`)} testID="ets-save-apple" />
+            <BigButton label="Continue with email" glyph={null} quiet onPress={() => setSaid(`${PREVIEW} In the app, you would type your email now.`)} testID="ets-save-email" />
+            <TextButton label="Start over" onPress={() => setSure(true)} testID="ets-start-over" />
+          </>}
         </View>
       </Table>
     </View>
@@ -195,5 +194,5 @@ const s = StyleSheet.create({
   column: { gap: M.tight },
   bye: { flexGrow: 1, gap: M.tight },
   sky: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  last: { gap: M.gap, paddingTop: M.gap },
+  last: { gap: M.tight, paddingTop: M.tight },
 });

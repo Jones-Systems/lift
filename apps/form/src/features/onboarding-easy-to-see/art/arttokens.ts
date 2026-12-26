@@ -21,15 +21,15 @@ export const stack = {
   slim: [1, 0.96, 0.99, 0.93, 0.97, 0.92, 0.95, 0.9, 0.93],
   drop: 150,
   /** A tapped cushion grows from this size as it hops onto the stack. */
-  small: 0.5, flyMs: 260, arc: 12,
-  /** Cushions with words on: how the print repeats, and the room kept for the corners. */
-  fabric: { step: 19, thick: 8, ears: 11, hem: 3 },
-  squash: 0.72,
-  nudge: 0.9,
+  small: 0.2, flyMs: 260, arc: 12,
+  /** Repeats and stroke widths of the textiles, in points. */
+  textile: { ticking: 26, stripe: 4.6, line: 1.9, herring: 8.5, weave: 13, leaf: 19, piping: 3, stackScale: 0.95, swatchScale: 0.85 },
+  squash: 0.88,
+  nudge: 0.97,
   each: 26,
-  /** The hot-water bottle leaning on the stack: its middle, its tilt and its share of the height. */
+  /** The ribbed hot-water bottle leaning on the stack: its middle, its tilt and its share of the height. */
   bottle: { x: 190, tilt: 11, share: 0.84 },
-  hop: 8,
-  fall: { damping: 15, stiffness: 240, mass: 0.8 },
-  wobble: { damping: 7, stiffness: 220, mass: 0.7 },
+  hop: 4,
+  fall: { damping: 19, stiffness: 240, mass: 0.8 },
+  wobble: { damping: 14, stiffness: 220, mass: 0.7 },
 } as const;
