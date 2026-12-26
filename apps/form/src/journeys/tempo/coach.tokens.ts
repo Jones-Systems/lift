@@ -30,7 +30,7 @@ export const coachStyle = StyleSheet.create({
   ideasDeep: { flexDirection: 'column', alignItems: 'flex-start' },
   ideaRow: { flexDirection: 'row', gap: 6 },
   ideaShift: { paddingLeft: 26 },
-  idea: { ...center, minHeight: 46, paddingHorizontal: 20, paddingVertical: 8 },
+  idea: { ...center, minHeight: 50, paddingHorizontal: 20, paddingVertical: 8 },
   ideaBack: { position: 'absolute', top: 0, bottom: 0, left: 4, right: 4, borderRadius: 18, borderCurve: 'continuous', transform: [{ skewX: '-9deg' }] },
   write: { ...row, gap: 8, marginHorizontal: 22, padding: 5, paddingLeft: 20, borderRadius: 32, borderCurve: 'continuous', backgroundColor: color.field,
     borderWidth: 2, borderColor: color.plan },
@@ -44,9 +44,11 @@ export const coachStyle = StyleSheet.create({
 });
 export const ideaTints = [color.limeSoft, color.tint, color.peachSoft, color.ice];
 export const coachMotion = {
+  /** Words glide to a stop. Nothing written ever swings past its place. */
+  rests: { stiffness: 210, damping: 30, mass: 0.9 },
   /** A short beat, so a reply feels considered but never keeps anyone waiting. */
-  beat: 700, calm: 250, lean: -14, rest: -4, reach: 11, start: 0.35, launch: 74, squash: 0.3,
-  pluck: { stiffness: 320, damping: 6.5, mass: 0.7 }, sway: 0.55, drop: 2.4, artRoom: 72, bow: 110, rise: 46, shrink: 0.18,
+  beat: 700, calm: 250, lean: -9, rest: -4, reach: 11, start: 0.9, launch: 56, lift: 22,
+  pluck: { stiffness: 260, damping: 15, mass: 0.7 }, sway: 0.55, drop: 2.4, artRoom: 72, bow: 110, rise: 46, shrink: 0.18,
 } as const;
 /** The elastic band across the top of the writing area. */
 export const string = { width: 390, height: 26, mid: 11, sag: 6, weight: 7, edge: 1.5 } as const;

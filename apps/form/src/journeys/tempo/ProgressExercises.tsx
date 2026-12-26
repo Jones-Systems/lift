@@ -15,7 +15,7 @@ import { Action, T } from './ui';
 
 /** How many exercises Progress shows before someone chooses their own. */
 const start = 4;
-const said = (text: string) => text.replace(' → ', ' to ');
+const said = (text: string) => text.replace(' × ', ' for ');
 
 function Lane({ j, exercise, share, index, open, toggle, starred }: {
   j: Journey; exercise: Exercise; share: number; index: number; open: boolean; toggle(): void; starred: boolean;
@@ -27,7 +27,7 @@ function Lane({ j, exercise, share, index, open, toggle, starred }: {
   const total = lifted ? `${weightText(lifted)} ${unit}` : count(reps, 'rep');
   return <Arrive index={index} from={index % 2 ? 'left' : 'right'}>
     <View ref={ref}>
-      <Squeeze accessibilityRole="button" accessibilityLabel={`${move.name}${starred ? ', favourite' : ''}, ${total} in all, ${said(story.headline)}. ${story.line}`}
+      <Squeeze accessibilityRole="button" accessibilityLabel={`${move.name}${starred ? ', favorite' : ''}, ${total} in all, done ${count(times, 'time')}${best ? ', best set ' + said(best) : ''}. ${story.line}`}
         accessibilityState={{ expanded: open }} aria-expanded={open} onPress={toggle} style={p.lane}>
         <View style={p.laneBox}><Fill value={share} seen={seen} index={index} style={[p.laneFill, open ? p.laneOn : p.laneOff]} /></View>
         <View style={p.laneText}>
@@ -36,7 +36,7 @@ function Lane({ j, exercise, share, index, open, toggle, starred }: {
               <T kind="label" style={s.shrink}>{move.name}</T>
               {starred && <Star on size={16} />}
             </View>
-            {!open && <T kind="small">{story.headline}</T>}
+            {!open && <T kind="small">{(reps ? count(reps, 'rep') : count(times, 'time')) + (best ? ` · best ${best.split(' × ')[0]}` : '')}</T>}
           </View>
           <View style={p.laneTotal}>
             <T kind="action">{total}</T>

@@ -20,7 +20,7 @@ function SnackPrompt() {
   const { snacks } = useExtras();
   const next = snackMenu[snacks.length % snackMenu.length];
   return <Arrive from="right" index={2}>
-    <Squeeze accessibilityRole="button" accessibilityLabel={`Got ${next.minutes} minutes? ${next.name}`} accessibilityHint="Opens a small movement snack."
+    <Squeeze accessibilityRole="button" accessibilityLabel={`Got ${next.minutes} minutes? ${next.name}`} accessibilityHint="Opens a short exercise snack."
       onPress={stage.snack} style={t.snack}>
       <Image accessible={false} source={portraits[next.movement]} resizeMode="contain" style={t.snackPicture} />
       <View style={t.snackText}>

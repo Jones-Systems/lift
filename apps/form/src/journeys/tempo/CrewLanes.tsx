@@ -4,12 +4,11 @@ import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay
 import Svg, { Circle } from 'react-native-svg';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import type { Journey } from '../model';
-import { Icon } from './Icon';
-import { Burst, Pop, Squeeze, useSeen } from './motion';
+import { Squeeze, useSeen } from './motion';
 import { crewFor, useExtras, type Member } from './store';
-import { color, pull, s, spring } from './tokens';
-import { lanes, todayKit as t } from './today.tokens';
-import { Snap, Strand } from './todayBand';
+import { color, s, spring } from './tokens';
+import { lanes, todayKit as t, tone } from './today.tokens';
+import { Strand } from './todayBand';
 import { T, useLayout } from './ui';
 
 /** Colour says one thing each: evergreen is you, marigold has finished the week, water is on the way. */
@@ -28,38 +27,64 @@ function line(members: Member[], wide: number, runner: number, low: number): Pla
   return placed.map(item => ({ ...item, x: Math.max(lanes.start - lanes.gap, item.x) }));
 }
 
+/** Part of the strand between two points of its curve, 0 at the anchor and 1 at the runner. */
+function stretchOf(endX: number, middle: number, endY: number, from: number, to: number) {
+  'worklet';
+  const mid = lanes.anchor + (endX - lanes.anchor) * lanes.sag;
+  let path = '';
+  for (let i = 0; i <= lanes.glow.steps; i++) {
+    const t = from + (to - from) * i / lanes.glow.steps, u = 1 - t;
+    const x = u * u * u * lanes.anchor + 3 * u * t * mid + t * t * t * endX;
+    const y = (u * u * u + 3 * u * u * t) * middle + (3 * u * t * t + t * t * t) * endY;
+    path += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+  }
+  return path;
+}
+
 function Runner({ place, runner, half, middle, seen, cheers, cheer }: {
   place: Place; runner: number; half: number; middle: number; seen: boolean; cheers: number; cheer(): void;
 }) {
   const quiet = useReduceMotion();
   const { member, skin, x, y, order } = place;
-  const out = useSharedValue(quiet ? x : 0), hop = useSharedValue(0);
+  const out = useSharedValue(quiet ? x : 0), sent = useSharedValue(0), warm = useSharedValue(0);
+  const before = useRef(cheers);
   useEffect(() => {
     if (quiet) out.value = x; else if (seen) out.value = withDelay(order * lanes.wait, withSpring(x, spring.stretch));
   }, [order, out, quiet, seen, x]);
-  const strand = useAnimatedProps(() => {
-    const endX = out.value + 20, endY = y + half + hop.value;
-    const mid = lanes.anchor + (endX - lanes.anchor) * lanes.sag;
-    return { d: `M${lanes.anchor} ${middle}C${mid.toFixed(1)} ${middle} ${mid.toFixed(1)} ${endY.toFixed(1)} ${endX.toFixed(1)} ${endY.toFixed(1)}` };
-  }, [half, middle, y]);
-  const moving = useAnimatedStyle(() => ({ transform: [{ translateX: out.value }, { translateY: y + hop.value }] }), [y]);
-  const press = () => {
-    if (!quiet) hop.value = withSequence(withTiming(lanes.hop, { duration: 90 }), withSpring(0, spring.snap));
-    cheer();
-  };
+  // A cheer runs along the person's own band and warms their name when it arrives.
+  useEffect(() => {
+    if (before.current === cheers) return;
+    before.current = cheers;
+    const { travel, fade } = lanes.glow;
+    if (!quiet) { sent.value = 0; sent.value = withTiming(1, { duration: travel }); }
+    warm.value = withDelay(quiet ? 0 : travel * 0.7, withSequence(withTiming(1, { duration: 140 }), withDelay(260, withTiming(0, { duration: fade }))));
+  }, [cheers, quiet, sent, warm]);
+  const endY = y + half;
+  const strand = useAnimatedProps(() => ({ d: stretchOf(out.value + 20, middle, endY, 0, 1) }), [endY, middle]);
+  const light = useAnimatedProps(() => {
+    const head = sent.value * (1 + lanes.glow.length);
+    return { d: stretchOf(out.value + 20, middle, endY, Math.max(0, head - lanes.glow.length), Math.min(1, head)), opacity: head > 0 && head < 1 + lanes.glow.length ? 1 : 0 };
+  }, [endY, middle]);
+  const moving = useAnimatedStyle(() => ({ transform: [{ translateX: out.value }, { translateY: y }] }), [y]);
+  const ring = useAnimatedStyle(() => ({ opacity: warm.value }));
   const label = member.you ? 'You' : member.name;
+  const pill = [t.runnerPill, { backgroundColor: skin.fill }];
+  const words = <>
+    <T kind="small" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[t.runnerName, { color: skin.ink }]}>{label}</T>
+    <T kind="caption" maxFontSizeMultiplier={1.3} style={[t.runnerName, { color: skin.ink }]}>{member.done} of {member.target}</T>
+  </>;
+  const said = `${label}, ${member.done} of ${member.target} done`;
   return <>
     <Svg style={t.cover} width="100%" height="100%" pointerEvents="none" accessible={false}>
       <Strand animatedProps={strand} stroke={skin.fill} strokeWidth={lanes.strand} strokeLinecap="round" fill="none" />
     </Svg>
+    {!member.you && <Svg style={[t.cover, t.anchor]} width="100%" height="100%" pointerEvents="none" accessible={false}>
+      <Strand animatedProps={light} stroke={tone.sunBright} strokeWidth={lanes.glow.thick} strokeLinecap="round" fill="none" />
+    </Svg>}
     <Animated.View style={[t.runner, { width: runner }, moving]}>
-      <Squeeze accessibilityRole="button" accessibilityLabel={`${label}, ${member.done} of ${member.target} done`}
-        accessibilityHint={member.you ? 'Cheers yourself on.' : 'Sends a cheer.'} onPress={press} style={[t.runnerPill, { backgroundColor: skin.fill }]}>
-        <T kind="small" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[t.runnerName, { color: skin.ink }]}>{label}</T>
-        <T kind="caption" maxFontSizeMultiplier={1.3} style={[t.runnerName, { color: skin.ink }]}>{member.done} of {member.target}</T>
-      </Squeeze>
-      {cheers > 0 && <Snap style={t.heartBadge}><Pop mark={cheers}><Icon name="heart" size={16} tint={color.peachInk} /></Pop></Snap>}
-      <Burst mark={cheers} count={10} reach={62} style={{ left: runner / 2, top: half }} />
+      <Animated.View pointerEvents="none" style={[t.runnerGlow, ring]} />
+      {member.you ? <View accessible accessibilityLabel={said} style={pill}>{words}</View>
+        : <Squeeze accessibilityRole="button" accessibilityLabel={said} accessibilityHint="Sends a cheer." onPress={cheer} style={pill}>{words}</Squeeze>}
     </Animated.View>
   </>;
 }
@@ -71,7 +96,7 @@ export function CrewLanes({ j }: { j: Journey }) {
   const { width, scale } = useLayout();
   const ref = useRef<View>(null);
   const seen = useSeen(ref);
-  const [thanks, thank] = useState<Member>();
+  const [thanks, thank] = useState<string>();
   if (!crew) return null;
   const wide = width - 44, runner = lanes.runner * scale, half = lanes.runnerHeight * scale / 2;
   const tall = lanes.height * scale, middle = tall / 2;
@@ -80,14 +105,14 @@ export function CrewLanes({ j }: { j: Journey }) {
     <View style={t.crewHead}>
       <T kind="sub" accessibilityRole="header">{crew.name}</T>
       <T kind="small" style={s.muted} accessibilityLiveRegion="polite">
-        {thanks ? thanks.you ? 'Go you!' : `${thanks.name} got your cheer!` : `${crew.done} of ${crew.target} · tap to cheer`}</T>
+        {thanks ? `Cheer sent to ${thanks}` : `${crew.done} of ${crew.target} · tap to cheer`}</T>
     </View>
     <View ref={ref} style={{ height: tall }}>
       <View style={t.finish} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <View style={[t.finishLine, s.active]} /><View style={[t.finishLine, s.done]} />
       </View>
       {places.map(place => <Runner key={place.member.name} place={place} runner={runner} half={half} middle={middle} seen={seen}
-        cheers={store.cheers[place.member.name] ?? 0} cheer={() => { store.cheer(place.member.name); thank(place.member); }} />)}
+        cheers={store.cheers[place.member.name] ?? 0} cheer={() => { store.cheer(place.member.name); thank(place.member.name); }} />)}
       <Svg style={[t.cover, t.anchor]} width="100%" height="100%" pointerEvents="none" accessible={false}>
         <Circle cx={lanes.anchor} cy={middle} r={lanes.anchor - 2} fill={color.surface} stroke={color.ink} strokeWidth={4} />
       </Svg>

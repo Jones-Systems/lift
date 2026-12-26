@@ -15,11 +15,14 @@ export type SpanName = (typeof spans)[number];
 export type Amount = { main: number; snack: number };
 export type Act = { day: string; name: string; snack: boolean; lifted: number; minutes: number; sets: number };
 
+/** The one way a workout's time becomes minutes, everywhere: whole minutes, and never less than one. */
+export const minutesOf = (row: Pick<Workout, 'seconds'>) => row.seconds === null ? null : Math.max(1, Math.round(row.seconds / 60));
+
 /** Every finished workout and snack as one simple list, oldest first. A finished 5-minute block counts as a snack. */
 export function activity(rows: Workout[], snacks: Snack[], today: string): Act[] {
   return [
     ...rows.map(row => ({ day: row.day, name: row.session.routine.name, snack: row.session.routine.minutes === 5,
-      lifted: row.lifted, minutes: (row.seconds ?? 0) / 60, sets: row.session.sets.length })),
+      lifted: row.lifted, minutes: minutesOf(row) ?? 0, sets: row.session.sets.length })),
     ...snacks.map(row => ({ day: row.day, name: row.name, snack: true, lifted: 0, minutes: row.minutes, sets: 0 })),
   ].filter(act => act.day <= today).sort((a, b) => a.day.localeCompare(b.day));
 }
@@ -130,7 +133,7 @@ export function compared(name: SpanName, acts: Act[], today: string, back: numbe
   const now = whole(amountOf(within(acts, span.start, span.end), metric));
   const then = whole(amountOf(within(acts, before.start, partway ? reached : before.end), metric));
   if (!now) return { trend: 'none', text: span.current ? `A fresh ${period}, with plenty of room in it.` : `A quiet ${period}. Rest counts too.` };
-  if (!then) return { trend: 'up', text: acts[0].day >= span.start ? `Your very first ${period}. What a start!` : `Back at it after a quiet ${period}.` };
+  if (!then) return { trend: 'up', text: acts[0].day >= span.start ? `Your very first ${period}. A good start.` : `Back at it after a quiet ${period}.` };
   const gap = Math.round(now) - Math.round(then);
   if (!gap) return { trend: 'level', text: `Right level with ${rival}.` };
   const size = amountText(Math.abs(gap), metric, unit);
@@ -147,9 +150,9 @@ export type Exercise = {
   id: string; move: Move; times: number; lifted: number; reps: number; best: string; story: Story;
 };
 
-/** Keeps the first moment and the latest few, so a long climb still fits. */
 /** A stair needs no hundredths: 9.07 kg reads as 9.1. */
 const plain = (value: number) => weightText(Math.round(value * 10) / 10);
+/** Keeps the first moment and the latest few, so a long climb still fits. */
 const trimmed = (steps: Step[], keep: number) => steps.length <= keep ? steps : [steps[0], ...steps.slice(1 - keep)];
 export const stepLimit = 5;
 
@@ -188,7 +191,11 @@ function storyOf({ history, series }: MovementHistory, unit: Unit): Story {
   return { kind: 'total', headline: label(total), line: `Everything you’ve moved ${from}`, steps };
 }
 
-/** Favourites first in the person's order, then whatever is done most often. */
+type Result = MovementHistory['history'][number]['sets'][number];
+const setText = ({ heaviest, set }: Result, unit: Unit) => heaviest ? `${plain(heaviest.value)} ${unit}` + (set.reps ? ` × ${set.reps}` : '') : set.reps ? count(set.reps, 'rep') : '';
+const beats = (a: Result, b: Result) => (a.heaviest?.value ?? 0) - (b.heaviest?.value ?? 0) || (a.set.reps ?? 0) - (b.set.reps ?? 0);
+
+/** Favorites first in the person's order, then whatever is done most often. */
 export function exercisesOf(rows: Workout[], period: Period, today: string, unit: Unit, favourites: string[]): Exercise[] {
   const start = startOf(period, today);
   const often = summarize(rows).movements;
@@ -197,11 +204,11 @@ export function exercisesOf(rows: Workout[], period: Period, today: string, unit
   return [...often.values()].map(({ move, history }) => {
     const inside = movements.get(move.id);
     const sets = inside?.history.flatMap(item => item.sets) ?? [];
-    const top = [...sets].sort((a, b) => (b.heaviest?.value ?? 0) - (a.heaviest?.value ?? 0) || (b.set.reps ?? 0) - (a.set.reps ?? 0))[0];
+    const top = [...sets].sort((a, b) => beats(b, a))[0];
     return {
       id: move.id, move, times: history.length, reps: sets.reduce((sum, item) => sum + (item.set.reps ?? 0), 0),
       lifted: sets.reduce((sum, item) => sum + (item.volume?.amount ?? 0), 0),
-      best: !top ? '' : top.heaviest ? `${weightText(top.heaviest.value)} ${unit} × ${top.set.reps}` : top.set.reps ? count(top.set.reps, 'rep') : '',
+      best: top ? setText(top, unit) : '',
       story: inside ? storyOf(inside, unit) : { kind: 'first' as const, headline: 'Resting', line: 'Nothing logged in this stretch', steps: [] },
     };
   }).sort((a, b) => rank(a.id) - rank(b.id) || b.times - a.times);

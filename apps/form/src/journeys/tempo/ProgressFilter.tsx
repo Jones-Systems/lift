@@ -33,7 +33,7 @@ function Row({ item, y, held, drag, favourite, on, arranging, first, last, measu
   return <Animated.View style={[p.rosterRow, place]}>
     <View onLayout={event => measured(event.nativeEvent.layout.height)} style={p.rosterSlot}>
       <View style={[p.rosterCard, favourite && p.rosterFavourite, held && p.rosterHeld]}>
-        <Squeeze accessibilityRole="button" accessibilityLabel={`Favourite ${item.move.name}`} {...chosenState(favourite)} onPress={star} style={p.small}>
+        <Squeeze accessibilityRole="button" accessibilityLabel={`Favorite ${item.move.name}`} {...chosenState(favourite)} onPress={star} style={p.small}>
           <Pop mark={favourite}><Star on={favourite} /></Pop>
         </Squeeze>
         <Pressable accessibilityRole="button" accessibilityLabel={item.move.name} {...chosenState(on)}
@@ -145,7 +145,7 @@ function Roster({ all, shown, show }: { all: Exercise[]; shown: string[]; show(i
     <T kind="detail" style={s.muted}>{hint}</T>
   </View>;
   return <View ref={box} {...pan.panHandlers} style={[p.roster, { height: y }]}>
-    {list.length > 0 && heading('mine', 'Your favourites', list.length > 1 ? 'Press and hold one to move it.' : 'First on Progress.')}
+    {list.length > 0 && heading('mine', 'Your favorites', list.length > 1 ? 'Press and hold one to move it.' : 'First on Progress.')}
     {rest.length > 0 && heading('rest', list.length ? 'Everything else' : 'What you do most', list.length ? 'Most often first.' : 'Tap a star to keep one at the top.')}
     {[...all].map(item => {
       const { id } = item, at = list.indexOf(id);

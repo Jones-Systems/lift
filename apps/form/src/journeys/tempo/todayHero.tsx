@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState, type ReactNode } from 'react';
-import { Image, Platform, View } from 'react-native';
+import { Image, Platform, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useReduceMotion } from '../../features/shared/motionProvider';
@@ -22,10 +22,10 @@ import { Action, pending, T, useLayout } from './ui';
 
 const sweep = {
   back: 'M0 30C70 0 170 14 262 22S360 40 400 20V312C330 346 250 306 150 328S40 338 0 320Z',
-  under: 'M0 50C80 28 170 14 250 24S350 74 400 40V318C340 338 262 320 170 334S46 344 0 332Z',
-  field: 'M0 44C80 14 170 26 240 40S340 92 400 66V300C330 334 236 302 150 320S50 332 0 314Z',
+  under: 'M0 50C80 28 190 12 280 24S366 70 400 40V318C340 338 262 320 170 334S46 344 0 332Z',
+  field: 'M0 44C80 14 200 20 280 40S364 88 400 66V300C330 334 236 302 150 320S50 332 0 314Z',
   edge: 'M0 314C50 332 64 338 150 320S330 334 400 300V307C330 342 236 309 150 327S50 339 0 321Z',
-  shine: 'M0 53C80 24 170 36 240 50S340 102 400 76',
+  shine: 'M0 53C80 24 200 30 280 50S364 98 400 76',
 };
 /** One of the three big bands behind the workout. Each is let go from its own side. */
 function Sweep({ from, turn, order, children }: { from: number; turn: number; order: number; children: ReactNode }) {
@@ -52,9 +52,9 @@ const Field = React.memo(function Field({ live }: { live: boolean }) {
 
 const { most, least, line, letter, tight } = heroShape.name;
 /** A big size that leaves every word room in its column. The estimate is generous, so any headline face fits; long names wrap. */
-function nameFace(name: string, column: number, scale: number) {
+function nameFace(name: string, column: number, scale: number, small = false) {
   const words = name.split(/\s+/);
-  const cap = (words.length > 2 ? most * 0.7 : most) * Math.min(scale, 1.1);
+  const cap = (words.length > 2 ? most * 0.7 : most) * (small ? heroShape.name.short : Math.min(scale, 1.1));
   const fontSize = Math.round(Math.max(least, Math.min(cap, column / (Math.max(...words.map(word => word.length)) * letter))));
   return { fontSize, lineHeight: Math.round(fontSize * line), letterSpacing: fontSize * tight };
 }
@@ -122,18 +122,26 @@ function Art({ move, width }: { move?: Move; width: number }) {
   return <Figure movement={move.movement} name={move.name} style={[t.heroFigure, flat && t.heroFlat, { width: side, height: side }]} />;
 }
 
+/** Larger text on a short phone: the page gives up air so its main button still shows at once. */
+export function useTight() {
+  const { large } = useLayout();
+  const { height } = useWindowDimensions();
+  return large && height < heroShape.shortScreen;
+}
+
 /** Everything about today's workout, on Tempo's big bands. */
 export function Hero({ j, plan }: { j: Journey; plan: Routine }) {
   const stage = useStage();
   const { width, scale } = useLayout();
+  const tight = useTight();
   const { data, week } = j;
   const { sample, prefs } = data;
   const session = data.paused ?? data.active;
   const day = week.days.find(item => item.today);
   const reason = pending(data) ?? (data.historyLoading ? 'Checking your workout history.'
-    : !plan.moves.length ? 'Choose a plan with movements first.' : undefined);
+    : !plan.moves.length ? 'Choose a plan with exercises first.' : undefined);
   const column = (width - 44) * heroShape.column;
-  const body = (children: ReactNode, live = false) => <View style={t.hero}><Field live={live} /><View style={[t.heroBody, { paddingTop: heroShape.headroom * scale }]}>{children}</View></View>;
+  const body = (children: ReactNode, live = false) => <View style={t.hero}><Field live={live} /><View style={[t.heroBody, { paddingTop: heroShape.headroom * (tight ? 1 : scale) }]}>{children}</View></View>;
 
   if (session) {
     const next = plan.moves.find(move => session.sets.filter(set => set.key === move.key).length < move.sets);
@@ -142,13 +150,13 @@ export function Hero({ j, plan }: { j: Journey; plan: Routine }) {
     const total = plan.moves.reduce((sum, move) => sum + move.sets, 0);
     const title = next?.name ?? 'All sets logged';
     return body(<>
-      <View style={t.heroTop}>
+      <View style={[t.heroTop, tight && t.heroTopTight]}>
         <Snap style={t.sun} />
         <Art move={next ?? plan.moves[plan.moves.length - 1]} width={width} />
         <View style={{ width: column }}>
           <T kind="label" testID="session" style={t.onGreenSoft}>{plan.name}</T>
-          <T kind="giant" style={[t.onGreen, nameFace(title, column, scale)]}>{title}</T>
-          <T kind="label" style={[t.onGreen, s.top8]}>{detail ?? 'Open it to finish. Lovely work.'}</T>
+          <T kind="giant" style={[t.onGreen, nameFace(title, column, scale, tight)]}>{title}</T>
+          <T kind="label" style={[t.onGreen, s.top8]}>{detail ?? 'Open it to finish.'}</T>
         </View>
       </View>
       <Steps session={session} now={next} />
@@ -162,18 +170,18 @@ export function Hero({ j, plan }: { j: Journey; plan: Routine }) {
   }
 
   const off = !!data.schedule?.value && !!day && !day.planned && !day.done;
-  const kicker = day?.done ? 'Done for today. Lovely work.' : off ? 'Rest day. Fancy moving anyway?'
+  const kicker = day?.done ? 'Done for today. Nice work.' : off ? 'Rest day. Train if you’d\u00a0like.'
     : day ? dayText(day.iso, { weekday: 'long' }) + '’s workout' : 'Your next workout';
   const undo = sample?.undoToday;
-  const short = (sample || j.beginBlock) && plan.minutes > 5;
   const saved = day?.sessions[0];
+  const short = !saved && (sample || j.beginBlock) && plan.minutes > 5;
   return body(<>
-    <T kind="label" style={[t.onSun, { maxWidth: width - heroShape.head }]}>{kicker}</T>
-    <View style={t.heroTop}>
+    <T kind="label" style={[t.onSun, { maxWidth: width * heroShape.head }]}>{kicker}</T>
+    <View style={[t.heroTop, tight && t.heroTopTight]}>
       <Art move={plan.moves[0]} width={width} />
       <View style={{ width: column }}>
-        <T kind="giant" testID="session" style={nameFace(plan.name, column, scale)}>{plan.name}</T>
-        <T kind="label" style={[t.onSun, s.top8]}>{plan.minutes} min · {count(plan.moves.length, 'movement')}</T>
+        <T kind="giant" testID="session" style={nameFace(plan.name, column, scale, tight)}>{plan.name}</T>
+        <T kind="label" style={[t.onSun, !tight && s.top8, t.heroFacts]}>{plan.minutes} min · {count(plan.moves.length, 'exercise')}</T>
       </View>
     </View>
     {saved ? <Action icon="check" label="View workout" onPress={() => sample ? stage.history(saved.id) : j.go('detail', { session: saved })} style={t.heroAction} />

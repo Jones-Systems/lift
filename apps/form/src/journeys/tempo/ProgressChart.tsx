@@ -9,7 +9,7 @@ import { ChartLine } from './ChartLine';
 import { Icon } from './Icon';
 import { Squeeze, useCount, useSeen } from './motion';
 import { bigNumber, chart, inks, p } from './progress.tokens';
-import { Field, Switch, useKept } from './ProgressParts';
+import { Field, Legend, Switch, useKept } from './ProgressParts';
 import { amountOf, amountText, bestSpan, compared, metricName, metrics, spanOf, spans, whole, type Act, type Bucket, type Metric, type SpanName } from './stats';
 import { chosenState } from './todayBand';
 import { color, s, spring } from './tokens';
@@ -105,11 +105,12 @@ export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; tod
   const spoken = (item: Bucket, i: number) => {
     const size = sizes[i], both = size.main && size.snack;
     return `${item.name}, ${whole(size) ? amountText(whole(size), metric, unit) : planned.has(item.key) && name === 'Week' ? 'workout planned' : 'nothing logged'}`
-      + (both ? `, ${amountText(size.main, metric, unit)} in workouts and ${amountText(size.snack, metric, unit)} in snacks` : '')
+      + (both ? `, ${amountText(size.main, metric, unit)} in workouts and ${amountText(size.snack, metric, unit)} in exercise snacks` : '')
       + (lifetime ? `, ${amountText(whole(running[i]), metric, unit)} so far` : '');
   };
   const columns: Column[] = span.buckets.map((item, i) => ({ key: item.key, label: item.label, now: item.now, planned: name === 'Week' && planned.has(item.key),
     main: sizes[i].main, snack: sizes[i].snack, text: digits(whole(sizes[i]), metric), spoken: spoken(item, i) }));
+  const sized = (size: number) => digits(size, metric) + (metric === 'minutes' ? ' min' : '');
   const change = (next: SpanName) => { choose(next); setBack(0); pick(undefined); };
 
   return <Field tint="deep">
@@ -134,9 +135,9 @@ export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; tod
       <T kind="detail" style={[p.white, s.shrink]}>{note}</T>
     </View>
     <Animated.View ref={ref as never} {...(lifetime ? {} : pan.panHandlers)} style={[Platform.OS === 'web' && { touchAction: 'pan-y' } as never, !quiet && pulled]}>
-      {lifetime && span.buckets.length > 1 ? <ChartLine key={metric} height={chart.plot} floor low={0} high={Math.max(1, whole(total))} inks={inks.field} seen={seen}
+      {lifetime && span.buckets.length > 1 ? <ChartLine key={metric} label={`${metricName[metric]} since you began`} height={chart.plot} floor low={0} high={Math.max(1, whole(total))} inks={inks.field} seen={seen}
         points={span.buckets.map((item, i) => ({ key: item.key, label: item.label, spoken: spoken(item, i) }))}
-        layers={snacks ? [{ values: running.map(size => size.main), tint: inks.field.main, wash: true }, { values: running.map(whole), tint: inks.field.snack, wash: true }]
+        layers={snacks ? [{ values: running.map(size => size.main), tint: inks.field.main, wash: true }, { values: running.map(whole), tint: inks.field.snack, edge: inks.field.edge, wash: true }]
           : [{ values: running.map(whole), tint: inks.field.main, wash: true }]}
         picked={picked} onPick={pick} />
         : <ChartBars key={name} columns={columns} inks={inks.field} seen={seen} picked={picked} onPick={pick} testID="progress-bars" />}
@@ -145,17 +146,12 @@ export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; tod
       {metrics.map(item => {
         const on = item === metric, size = digits(whole(amountOf(inside, item)), item);
         return <Squeeze key={item} accessibilityRole="button" accessibilityLabel={`${metricName[item]}, ${amountText(whole(amountOf(inside, item)), item, unit)}`}
-          {...chosenState(on)} onPress={() => { setMetric(item); pick(undefined); }} style={[p.pick, on && p.pickOn]}>
-          <T kind="label" style={on ? s.accent : p.white}>{size + (item === 'lifted' ? ' ' + unit : '')}</T>
-          <T kind="small" style={on ? p.ink : p.ice}>{metricName[item]}</T>
+          {...chosenState(on)} onPress={() => { setMetric(item); pick(undefined); }} style={[p.pick, large && p.pickTall, on && p.pickOn]}>
+          <T kind="label" style={on ? s.accent : p.white}>{size + (item === 'lifted' && !large ? ' ' + unit : '')}</T>
+          <T kind="small" style={on ? p.ink : p.ice}>{large && item === 'lifted' ? unit + ' lifted' : metricName[item]}</T>
         </Squeeze>;
       })}
     </View>
-    {snacks && <View style={p.legend}>
-      {([['Workouts', inks.field.main, total.main], ['Exercise snacks', inks.field.snack, total.snack]] as const).map(([label, tint, size]) => <View key={label} style={p.key}>
-        <View style={[p.swatch, { backgroundColor: tint }]} />
-        <T kind="small" style={p.white}>{`${label} · ${digits(size, metric)}${metric === 'minutes' ? ' min' : ''}`}</T>
-      </View>)}
-    </View>}
+    {snacks && <Legend inks={inks.field} main={`Workouts · ${sized(total.main)}`} snack={`Exercise snacks · ${sized(total.snack)}`} />}
   </Field>;
 }

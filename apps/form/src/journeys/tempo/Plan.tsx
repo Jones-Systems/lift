@@ -35,7 +35,7 @@ function when(day: PlanDay, logged: number | null) {
   const date = dayText(day.date, { weekday: 'long', month: 'short', day: 'numeric' }) + (day.time ? ' · ' + day.time : '');
   if (!day.today) return date + (day.from ? ' · moved from ' + dayText(day.from, { weekday: 'short' }) : '');
   if (logged !== null) return `In progress · ${count(logged, 'set')} logged`;
-  return day.done ? 'You trained today. Lovely.' : day.planned ? date : date + ' · open day';
+  return day.done ? 'You trained today. Nice work.' : day.planned ? date : date + ' · rest day';
 }
 
 export function Plan({ j }: { j: Journey }) {
@@ -91,15 +91,15 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
   const drawer = useRef<View>(null);
   const { height } = useWindowDimensions(), { top } = useSafeAreaInsets();
   const { set, swap } = panel;
+  const bring = (node: View | null) => {
+    if (node && page.current) node.measureLayout(page.current, (_x, y, _w, tall) => node.measureInWindow((_wx, wy) => {
+      const below = wy + tall - height + planMotion.dock + (last ? planMotion.strip : 0) + (editing ? planMotion.done : 0);
+      if (below > 0) scroll.current?.scrollTo({ y: y - wy + top + below, animated: !quiet });
+    }));
+  };
   useEffect(() => {
     if (set === null && !swap) return;
-    const settle = setTimeout(() => {
-      const node = drawer.current;
-      if (node && page.current) node.measureLayout(page.current, (_x, y, _w, tall) => node.measureInWindow((_wx, wy) => {
-        const below = wy + tall - height + (large ? planMotion.dockLarge : planMotion.dock) + (last ? planMotion.strip : 0);
-        if (below > 0) scroll.current?.scrollTo({ y: y - wy + top + below, animated: !quiet });
-      }));
-    }, planMotion.beat);
+    const settle = setTimeout(() => bring(drawer.current), planMotion.beat);
     return () => clearTimeout(settle);
   }, [set, swap, !last]);
 
@@ -124,7 +124,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
       </View>
 
       {editing ? <Unroll>
-        <T style={s.muted}>Exercises change just for today. Weights you set are remembered.</T>
+        <T style={s.muted}>For today only. Tap an exercise to change it, or hold it to move it.</T>
         <Lengths now={plan.minutes} choose={changes.length} />
       </Unroll> : <>
         <PlanDays days={days} chosen={day.date} choose={next => { changes.clear(); setPanel(closed); setOpen(null); setDate(next); }} />
@@ -154,7 +154,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
         </Arrive>
       </>}
 
-      {editing ? <EditList moves={plan.moves} order={changes.order} remove={changes.remove} count={changes.sets} add={changes.add}
+      {editing ? <EditList moves={plan.moves} order={changes.order} remove={changes.remove} sets={changes.sets} add={changes.add} bring={bring}
         options={options()} full={plan.moves.length >= step.moveMax} />
         : <View style={p.list} key={day.date}>
           {shown.moves.map((move, index) => <Glide key={move.key} style={p.slot}>

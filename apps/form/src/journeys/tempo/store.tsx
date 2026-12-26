@@ -48,6 +48,11 @@ function sampleSnacks(today: string): Snack[] {
   }
   return rows;
 }
+/** How some of the example workouts felt; a few are left unanswered, as people do. */
+const sampleFeel = ['right', '', 'hard', 'right', 'easy', '', 'rough', 'right', 'hard', ''];
+const feltBefore = (data: JourneyPort, today: string) => Object.fromEntries(data.history
+  .filter(session => session.startedAt.slice(0, 10) < today)
+  .map((session, i) => [session.id, sampleFeel[i % sampleFeel.length]]).filter(([, feel]) => feel)) as Record<string, string>;
 const blank: Extras = { targets: {}, snacks: [], feel: {}, cheers: {}, chat: [], favourites: [], views: {} };
 /** Only the sample week carries a name, and only it gets example snacks and an example crew. */
 export const isWeekSample = (data: JourneyPort) => !!data.sample && !!data.name;
@@ -57,7 +62,7 @@ export function ExtrasProvider({ data, memory, children }: { data: JourneyPort; 
   const week = isWeekSample(data);
   const key = data.sample ? 'form.tempo.extras.1.' + (week ? 'week' : 'fresh') : null;
   const today = data.schedule?.value?.today ?? civil();
-  const start = (): Extras => ({ ...blank, snacks: week ? sampleSnacks(today) : [] });
+  const start = (): Extras => ({ ...blank, snacks: week ? sampleSnacks(today) : [], feel: week ? feltBefore(data, today) : {} });
   const [value, setValue] = useState<Extras>(start);
   const latest = useRef(value);
   useEffect(() => {

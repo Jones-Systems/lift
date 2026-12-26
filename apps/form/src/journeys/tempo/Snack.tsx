@@ -9,13 +9,13 @@ import { portraits } from '../portraits';
 import { count } from '../progress/records';
 import { Figure } from './Figure';
 import { Icon } from './Icon';
-import { Arrive, Burst, Squeeze, useCount } from './motion';
+import { Arrive, Squeeze, useCount } from './motion';
 import { Sheet } from './Sheet';
 import { snackMenu, useExtras } from './store';
 import { color, s, spring } from './tokens';
 import { snackArt, snackKit as t, tone } from './today.tokens';
 import { chosenState, Snap } from './todayBand';
-import { Quiet } from './todayHero';
+import { Quiet, useTight } from './todayHero';
 import { Action, T } from './ui';
 
 type Item = (typeof snackMenu)[number];
@@ -34,7 +34,7 @@ function Timer({ item }: { item: Item }) {
       setLeft(rest);
       if (rest) return;
       setEnds(undefined);
-      AccessibilityInfo.announceForAccessibility?.(`That’s ${count(item.minutes, 'minute')}. Lovely.`);
+      AccessibilityInfo.announceForAccessibility?.(`That’s ${count(item.minutes, 'minute')}.`);
     };
     const timer = setInterval(tick, 250);
     return () => clearInterval(timer);
@@ -53,14 +53,14 @@ function Timer({ item }: { item: Item }) {
     at.value = withTiming(0, { duration: from * 1000, easing: Easing.linear });
   };
   const label = running ? 'Pause timer' : over ? 'Start the timer again' : left < total ? 'Resume timer' : `Start a ${item.minutes} minute timer`;
-  return <View style={t.timer}>
-    <Animated.View style={[t.timerFill, band]} />
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: clockText(left) + ' left' }} onPress={toggle} style={t.timerRow}>
-      {over || !running && left === total ? <T kind="label" style={s.shrink}>{over ? 'Time! Lovely work.' : label}</T>
-        : <T kind="value" style={s.tabular}>{clockText(left).split(':')[0]}<T kind="value" style={s.colon}>:</T>{clockText(left).split(':')[1]}</T>}
-      <View style={t.timerKey}><Icon name={running ? 'pause' : over ? 'replay' : 'play'} size={18} /></View>
-    </Pressable>
-  </View>;
+  const fresh = !running && left === total;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={fresh ? undefined : { text: clockText(left) + ' left' }} onPress={toggle}
+    style={[t.timer, !fresh && t.timerOn]}>
+    {!fresh && <Animated.View style={[t.timerFill, band]} />}
+    <View><Icon name={running ? 'pause' : over ? 'replay' : fresh ? 'timer' : 'play'} size={20} tint={fresh ? color.peachInk : color.ink} /></View>
+    {fresh || over ? <T kind="label" style={[s.shrink, fresh && t.timerInk]}>{over ? 'Time’s up. Nicely done.' : label}</T>
+      : <T kind="value" style={s.tabular}>{clockText(left).split(':')[0]}<T kind="value" style={s.colon}>:</T>{clockText(left).split(':')[1]}</T>}
+  </Pressable>;
 }
 
 function Pick({ item, on, choose }: { item: Item; on: boolean; choose(): void }) {
@@ -82,8 +82,9 @@ const hills = {
 };
 function Chooser({ item, choose }: { item: Item; choose(item: Item): void }) {
   const { height } = useWindowDimensions();
+  const tight = useTight();
   return <>
-    <View style={[t.stage, height < snackArt.short && t.stageShort]}>
+    <View style={[t.stage, height < snackArt.short && t.stageShort, tight && t.stageTight]}>
       <View style={t.stageArt} pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Svg width="100%" height="100%" viewBox={`0 0 ${snackArt.width} ${snackArt.height}`} preserveAspectRatio="none">
           <Path d={hills.back} fill={color.peachSoft} /><Path d={hills.front} fill={tone.peachMid} />
@@ -108,7 +109,6 @@ function Party({ item, today }: { item: Item; today: string }) {
   const minutes = week.reduce((sum, row) => sum + row.minutes, 0);
   const shown = useCount(minutes);
   return <View style={t.party}>
-    <Burst mark={snacks.length} count={10} reach={120} style={t.burst} />
     <Snap style={[t.pickDisc, t.pickOn, t.partyDisc]}>
       <Image accessible={false} source={portraits[item.movement]} resizeMode="contain" style={t.partyPicture} />
     </Snap>
@@ -141,7 +141,7 @@ function SnackBody({ j, onClose }: { j: Journey; onClose(): void }) {
     if (added) store.removeSnack(added.id);
     setCounted(false);
   };
-  return <Sheet open onClose={onClose} name="snack" title={counted ? 'That counts!' : 'A little movement'}
+  return <Sheet open onClose={onClose} name="snack" title={counted ? 'That counts' : 'Exercise snack'}
     footer={counted ? <>
       <Action label="All done" onPress={onClose} />
       <View style={t.quiet}>
@@ -153,7 +153,7 @@ function SnackBody({ j, onClose }: { j: Journey; onClose(): void }) {
   </Sheet>;
 }
 
-/** A tiny bit of movement between workouts. It adds to the week's minutes and never opens a workout. */
+/** A few minutes of exercise between workouts. It adds to the week's minutes and never opens a workout. */
 export function SnackSheet({ j, open, onClose }: { j: Journey; open: boolean; onClose(): void }) {
   return open ? <SnackBody j={j} onClose={onClose} /> : null;
 }

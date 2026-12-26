@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { dayText } from '../dates';
 import type { Journey } from '../model';
 import type { Routine } from '../port';
 import { Bands } from './Bands';
 import { coachMotion, coachStyle as c, ideaTints } from './coach.tokens';
-import { Beats, Bow, Fling, Lean, PluckedBand, Release } from './CoachMotion';
+import { asksToStop } from './CoachSafety';
+import { Beats, Bow, Fling, Lean, Offer, PluckedBand, Release } from './CoachMotion';
 import { Icon, type SymbolName } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { Toss } from './PlanMotion';
@@ -24,7 +26,7 @@ function useButtons(j: Journey, made: (undo: () => void) => void) {
   return (message: Message): Button[] => (message.actions ?? []).flatMap((action: CoachAction): Button[] => {
     if (action === 'resume') return active ? [
       ...active.sets.length ? [{ label: 'Finish here', icon: 'check' as const, run: () => j.go('finish') }] : [], { label: 'Leave it for later', icon: 'clock', run: j.leave }]
-      : paused && message.text !== helpFor('unwell').reply.text ? [{ label: 'Resume workout', icon: 'play', run: j.begin }] : [];
+      : paused && !asksToStop(message.text) ? [{ label: 'Resume workout', icon: 'play', run: j.begin }] : [];
     if (action === 'guide') {
       const guide = mentioned(message.text, j);
       return guide ? [{ label: 'Show me ' + guide.name.toLowerCase(), icon: 'play', run: () => j.go('guide', { guide }) }] : [];
@@ -50,17 +52,17 @@ function useButtons(j: Journey, made: (undo: () => void) => void) {
   });
 }
 
-function Said({ message, fresh, buttons }: { message: Message; fresh: boolean; buttons: Button[] }) {
+function Said({ message, fresh, buttons, place }: { message: Message; fresh: boolean; buttons: Button[]; place?: React.Ref<View> }) {
   if (message.from === 'you') return <Fling fresh={fresh} style={c.you}>
     <Lean style={[c.back, c.youBack]} />
     <View style={c.words} accessible accessibilityLabel={'You said, ' + message.text}><T style={s.white}>{message.text}</T></View>
   </Fling>;
-  return <View>
+  return <View ref={place} collapsable={false}>
     <Release fresh={fresh} style={c.coach} back={[c.back, c.coachBack]}>
       <View style={c.words} accessible accessibilityLabel={'Coach said, ' + message.text} accessibilityLiveRegion={fresh ? 'polite' : 'none'}><T>{message.text}</T></View>
     </Release>
     {buttons.length > 0 && <View style={c.actions}>
-      {buttons.map((button, i) => <Arrive key={button.label} index={i + 1} from="below"><Action kind="chip" icon={button.icon} label={button.label} onPress={button.run} /></Arrive>)}
+      {buttons.map((button, i) => <Offer key={button.label} index={i + 1}><Action kind="chip" icon={button.icon} label={button.label} onPress={button.run} /></Offer>)}
     </View>}
   </View>;
 }
@@ -92,7 +94,7 @@ function Write({ send }: { send(text: string): void }) {
       placeholderTextColor={color.muted} testID="coach-input"
       style={[c.input, scale > 1 && { fontSize: type.body.fontSize * scale, lineHeight: type.body.lineHeight * scale },
         Platform.OS === 'web' && { outlineStyle: 'none' } as never]} />
-    <Squeeze accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !ready }} onPress={go} style={c.send}>
+    <Squeeze accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !ready }} aria-disabled={!ready} onPress={go} style={c.send}>
       <View style={[c.sendBack, !ready && c.sendOff]} />
       <View><Icon name="send" tint={ready ? color.surface : color.muted} /></View>
     </Squeeze>
@@ -126,6 +128,7 @@ function Hello({ j, big, plan }: { j: Journey; big: boolean; plan: Routine | nul
 export function CoachPage({ j }: { j: Journey }) {
   const stage = useStage(), extras = useExtras();
   const quiet = useReduceMotion();
+  const { top } = useSafeAreaInsets();
   const { active, paused, plan } = j.data;
   const { chat } = extras;
   const last = chat[chat.length - 1];
@@ -133,6 +136,7 @@ export function CoachPage({ j }: { j: Journey }) {
   const [stuck, setStuck] = useState(stage.topic === 'not-working');
   const [undo, setUndo] = useState<(() => void) | null>(null);
   const scroll = useRef<ScrollView>(null);
+  const body = useRef<View>(null), reply = useRef<View>(null), dock = useRef<View>(null);
   const opened = useRef(new Set(chat.map(message => message.id)));
   const live = useRef({ j, extras });
   live.current = { j, extras };
@@ -157,25 +161,37 @@ export function CoachPage({ j }: { j: Journey }) {
     return () => clearTimeout(reply);
   }, [waiting, last?.id, quiet]);
 
+  /** The newest message stays in view. A reply too long for the screen starts at its first line, so advice to stop is never missed. */
+  const follow = () => {
+    if (!chat.length) return;
+    const end = () => scroll.current?.scrollToEnd({ animated: !quiet });
+    if (waiting || !reply.current || !body.current || !dock.current) { end(); return; }
+    const node = reply.current, page = body.current;
+    dock.current.measureInWindow((_x, floor) => node.measureLayout(page, (_left, y, _width, tall) => {
+      if (tall > floor - top) scroll.current?.scrollTo({ y, animated: !quiet });
+      else end();
+    }));
+  };
+
   const ask = (text: string) => { setStuck(false); setUndo(null); extras.say({ from: 'you', text }); };
   const buttons = useButtons(j, run => setUndo(() => run));
   const put = undo ? [{ label: 'Put the weights back', icon: 'replay' as const, run() {
     undo();
     setUndo(null);
-    extras.say({ from: 'coach', text: 'All back to where they were.' });
+    extras.say({ from: 'coach', text: 'Your weights are back where they were.' });
   } }] : [];
   const empty = !chat.length;
   const asked = chat.filter(message => message.from === 'you').pop()?.text;
   const ideas = openers(j, stuck).filter(idea => idea !== asked);
 
   return <KeyboardAvoidingView style={c.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <Page id="tempo-coach" tab={!active} scrollRef={scroll} footer={<View style={c.dock}>
+    <Page id="tempo-coach" tab={!active} scrollRef={scroll} footer={<View ref={dock} collapsable={false} style={c.dock}>
       <PluckedBand mark={last?.id} waiting={waiting} />
       <Ideas key={ideas[0]} ideas={ideas} ask={ask} deep={empty} />
       <Write send={ask} />
       {active ? <Action kind="lime" icon="back" label="Back to workout" onPress={() => j.go('workout')} style={c.return} /> : <View style={c.dockEnd} />}
     </View>}>
-      <View style={c.body} onLayout={() => { if (!empty) scroll.current?.scrollToEnd({ animated: !quiet }); }}>
+      <View ref={body} collapsable={false} style={c.body} onLayout={follow}>
         <View style={c.head}>
           <T kind="page" accessibilityRole="header" testID="heading">Coach</T>
           {!active && <CircleButton icon="sliders" label="Settings" onPress={() => j.go('settings')} />}
@@ -184,7 +200,7 @@ export function CoachPage({ j }: { j: Journey }) {
         <Hello j={j} big={empty} plan={paused?.routine ?? plan} />
         <Art j={j} />
         {!empty && <View style={c.thread}>
-          {chat.map(message => <Said key={message.id} message={message} fresh={!opened.current.has(message.id)}
+          {chat.map(message => <Said key={message.id} message={message} fresh={!opened.current.has(message.id)} place={message === last ? reply : undefined}
             buttons={message === last && !waiting ? [...buttons(message), ...put] : []} />)}
           {waiting && <View style={c.coach} accessible accessibilityLiveRegion="polite" accessibilityLabel="Coach is writing">
             <Lean style={[c.back, c.coachBack]} />

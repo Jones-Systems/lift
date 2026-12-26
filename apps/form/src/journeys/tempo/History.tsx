@@ -4,13 +4,13 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { dayText, shift } from '../dates';
 import type { Journey } from '../model';
-import { count, weightText, type Workout } from '../progress/records';
-import { HistoryEntry, minutesOf, SnackEntry } from './HistoryEntry';
+import { weightText, type Workout } from '../progress/records';
+import { HistoryEntry, SnackEntry } from './HistoryEntry';
 import { Arrive, useSeen } from './motion';
 import { p } from './progress.tokens';
 import { Switch } from './ProgressParts';
 import { useStage } from './stage';
-import { bestsBySession, useRows } from './stats';
+import { bestsBySession, minutesOf, useRows } from './stats';
 import { useExtras, type Snack } from './store';
 import { s, spring } from './tokens';
 import { Action, CircleButton, Page, T } from './ui';
@@ -48,6 +48,8 @@ export function History({ j }: { j: Journey }) {
   const [open, setOpen] = useState<string | undefined>(focus);
   const [shown, show] = useState(pageful);
   const bests = useMemo(() => bestsBySession(rows), [rows]);
+  const most = Math.max(1, ...rows.map(row => row.lifted));
+  const names = new Set(rows.map(row => row.session.routine.name)), only = names.size === 1 ? [...names][0] + ' ' : '';
   const months = useMemo(() => {
     const items: Item[] = [
       ...(filter === 'Snacks' ? [] : rows.map(row => ({ id: row.session.id, day: row.day, order: Date.parse(row.session.completedAt ?? row.session.startedAt), row }))),
@@ -87,8 +89,8 @@ export function History({ j }: { j: Journey }) {
       const lifted = work.reduce((sum, row) => sum + row.lifted, 0);
       const minutes = work.reduce((sum, row) => sum + (minutesOf(row) ?? 0), 0) + little.reduce((sum, row) => sum + row.minutes, 0);
       const sums: [string, string][] = [
-        ...(work.length ? [[String(work.length), work.length === 1 ? 'workout' : 'workouts'] as [string, string]] : []),
-        ...(little.length ? [[String(little.length), little.length === 1 ? 'snack' : 'snacks'] as [string, string]] : []),
+        ...(work.length ? [[String(work.length), only + (work.length === 1 ? 'workout' : 'workouts')] as [string, string]] : []),
+        ...(little.length ? [[String(little.length), little.length === 1 ? 'exercise snack' : 'exercise snacks'] as [string, string]] : []),
         [String(minutes), 'min'], ...(lifted ? [[weightText(lifted), unit] as [string, string]] : []),
       ];
       return <View key={month + filter} style={p.month}
@@ -100,7 +102,7 @@ export function History({ j }: { j: Journey }) {
         <Beat month={month} items={items} />
         {items.map((item, i) => <View key={item.id} onLayout={event => { if (item.id === focus) { places.current.entry = event.nativeEvent.layout.y; reach(); } }}>
           <Arrive index={i % 4} from={item.snack ? 'left' : 'right'}>
-            {item.row ? <HistoryEntry row={item.row} unit={unit} bests={bests.get(item.id)} open={open === item.id} feel={feel[item.id]} welcome={item.id === focus}
+            {item.row ? <HistoryEntry row={item.row} unit={unit} named={names.size > 1} most={most} bests={bests.get(item.id)} open={open === item.id} feel={feel[item.id]} welcome={item.id === focus}
               toggle={() => setOpen(open === item.id ? undefined : item.id)} /> : item.snack && <SnackEntry snack={item.snack} />}
           </Arrive>
         </View>)}
@@ -108,9 +110,9 @@ export function History({ j }: { j: Journey }) {
     })}
     {months.length > shown && <Action kind="secondary" style={s.top20} label="Show earlier months" onPress={() => show(shown + pageful)} />}
     {!months.length && <View style={p.none}>
-      <T kind="title">{filter === 'Snacks' ? 'No snacks yet.' : 'Your story starts here.'}</T>
-      <T style={s.muted}>{filter === 'Snacks' ? 'A snack is a few minutes of movement between other things. Calf raises by the kettle count.' : 'Finish a workout and it lands on this page, set by set.'}</T>
-      {filter === 'Snacks' ? <Action kind="secondary" label="Add a snack" onPress={stage.snack} /> : <Action kind="secondary" label="Go to Today" onPress={j.home} />}
+      <T kind="title">{filter === 'Snacks' ? 'No exercise snacks yet.' : 'Your story starts here.'}</T>
+      <T style={s.muted}>{filter === 'Snacks' ? 'An exercise snack is a few minutes of movement between other things.' : 'Finish a workout and it lands on this page, set by set.'}</T>
+      {filter === 'Snacks' ? <Action kind="secondary" label="Add an exercise snack" onPress={stage.snack} /> : <Action kind="secondary" label="Go to Today" onPress={j.home} />}
     </View>}
   </Page>;
 }

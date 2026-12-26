@@ -13,18 +13,18 @@ import { Slashes, T, useLayout } from './ui';
 
 const date = (step: Step) => dayText(step.day, { month: 'short', day: 'numeric' });
 
-/** The athlete hops up once the last stair is there. */
+/** The athlete steps up once the last stair is there. */
 function OnTop({ move, seen, delay, bottom }: { move: Move; seen: boolean; delay: number; bottom: number }) {
   const quiet = useReduceMotion();
   const at = useSharedValue(quiet ? 1 : 0);
   useEffect(() => {
     if (quiet) at.value = 1;
-    else if (seen) at.value = withDelay(delay, withSpring(1, spring.snap));
+    else if (seen) at.value = withDelay(delay, withSpring(1, spring.settle));
   }, [at, delay, quiet, seen]);
-  const hop = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - at.value) * chart.stair }, { scaleY: 1 + (1 - at.value) * chart.give }] }));
+  const rising = useAnimatedStyle(() => ({ opacity: Math.min(1, at.value * 2), transform: [{ translateY: (1 - at.value) * chart.climb }] }));
   const wide = move.movement === 'floor-press' || move.movement === 'dead-bug' || move.movement === 'glute-bridge' || move.movement === 'push-up' || move.movement === 'supported-row';
   const size = wide ? chart.figureWide : chart.figure;
-  return <Animated.View style={[p.figure, { width: size, height: size, right: 0, bottom: bottom - chart.stand }, hop]}>
+  return <Animated.View style={[p.figure, { width: size, height: size, right: 0, bottom: bottom - chart.stand }, rising]}>
     {move.movement && seen && <Figure movement={move.movement} name={move.name} turn={false} />}
   </Animated.View>;
 }

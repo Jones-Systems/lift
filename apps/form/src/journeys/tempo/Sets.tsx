@@ -30,15 +30,17 @@ export function Tally({ j, session, light }: { j: Journey; session: Session; lig
   const { lifted } = workout(session, unit, j.data.schedule?.value?.zone);
   const sets = useCount(session.sets.length), weight = useCount(lifted);
   const soft = light ? undefined : s.muted;
+  // The marks only sit between things on one line.
+  const slash = !large && <View style={[w.tallySlash, light && w.tallySlashDark]} />;
   return <View style={[w.tally, large && s.wrap]}>
     <View style={w.tallyItem} accessible accessibilityLabel={`${session.sets.length} of ${count(totalOf(session), 'set')} logged`}>
       <T kind="value" style={s.tabular}>{Math.round(sets)}<T kind="label" style={soft}> of {totalOf(session)}</T></T>
       <T kind="small" style={soft}>Sets logged</T>
     </View>
-    <View style={[w.tallySlash, light && w.tallySlashDark]} />
+    {slash}
     <View style={w.tallyItem}><WorkoutClock session={session} kind="value" /><T kind="small" style={soft}>So far</T></View>
     {lifted > 0 && <>
-      <View style={[w.tallySlash, light && w.tallySlashDark]} />
+      {slash}
       <View style={w.tallyItem} accessible accessibilityLabel={`${weightText(lifted)} ${unit} lifted`}>
         <T kind="value" style={s.tabular} numberOfLines={1}>{weightText(Math.round(weight))}</T>
         <T kind="small" style={soft}>{unit} lifted</T>
@@ -95,7 +97,7 @@ export function FinishReview({ j }: { j: Journey }) {
   </Page>;
 }
 
-/** Every set in the workout: jump to a movement, correct a logged set or take one out. */
+/** Every set in the workout: jump to an exercise, correct a logged set or take one out. */
 export function SetsPage({ j }: { j: Journey }) {
   const [removing, setRemoving] = useState<string>();
   const extras = useExtras();
@@ -109,7 +111,7 @@ export function SetsPage({ j }: { j: Journey }) {
     reason={data.locked ? 'Waiting for confirmation.' : undefined} onPress={sets.length ? () => j.go('finish') : close} />}>
     <Top j={j} title={routine.name} />
     <T kind="page" testID="heading" accessibilityRole="header" style={s.top8}>Your sets</T>
-    <T style={[s.muted, s.top8]}>{sets.length} of {totalOf(run.session)} sets logged. Tap a movement to work on it, or a set to change it.</T>
+    <T style={[s.muted, s.top8]}>{sets.length} of {totalOf(run.session)} sets logged. Tap an exercise to work on it, or a set to change it.</T>
     <View style={w.review}>
       {routine.moves.map((move, i) => {
         const rows = setsOf(run.session, move), ready = rows.length < move.sets;
@@ -123,16 +125,16 @@ export function SetsPage({ j }: { j: Journey }) {
         </>;
         return <Arrive key={move.key} index={i} style={s.gap8}>
           {ready ? <Squeeze accessibilityRole="button" accessibilityLabel={`${move.name}, ${rows.length} of ${count(move.sets, 'set')} done`}
-            accessibilityState={{ disabled: data.locked }} onPress={() => act(() => { run.choose(i); close(); })} style={w.reviewRow}>{head}</Squeeze>
+            accessibilityState={{ disabled: data.locked }} aria-disabled={data.locked} onPress={() => act(() => { run.choose(i); close(); })} style={w.reviewRow}>{head}</Squeeze>
             : <View style={w.reviewRow}>{head}</View>}
           {rows.length > 0 && <View style={w.loggedSets}>
             {rows.map((entry, n) => <View key={entry.id} style={w.loggedSet}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Set ${n + 1}, ${setLine(entry, move, unit)}`} accessibilityHint="Change this set."
-                accessibilityState={{ disabled: data.locked }} onPress={() => act(() => { run.edit(entry); close(); })}
+                accessibilityState={{ disabled: data.locked }} aria-disabled={data.locked} onPress={() => act(() => { run.edit(entry); close(); })}
                 style={({ pressed }) => [w.loggedText, pressed && s.pressed]}>
                 <T kind="small">Set {n + 1}</T><T kind="label" style={s.tabular}>{shortLine(entry, move, unit)}</T>
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={'Remove ' + move.name + ' set ' + (n + 1)} accessibilityState={{ disabled: data.locked }}
+              <Pressable accessibilityRole="button" accessibilityLabel={'Remove ' + move.name + ' set ' + (n + 1)} accessibilityState={{ disabled: data.locked }} aria-disabled={data.locked}
                 onPress={() => act(() => setRemoving(removing === entry.id ? undefined : entry.id))}
                 style={({ pressed }) => [s.button, pressed && s.pressed]}><Icon name="trash" size={18} /></Pressable>
             </View>)}

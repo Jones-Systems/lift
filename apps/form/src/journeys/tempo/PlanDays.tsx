@@ -52,7 +52,10 @@ function Ring({ hue, on }: { hue: (typeof hues)[number]; on: boolean }) {
   </Svg>;
 }
 
-const state = (day: PlanDay) => day.done ? 'Done' : day.today && !day.planned ? 'Open day' : day.name;
+const state = (day: PlanDay) => day.done ? 'Done' : day.today && !day.planned ? 'Rest day' : day.name;
+/** A workout is always ready on a rest day, but nobody is expected to do it. */
+const length = (day: PlanDay) => day.today && !day.planned && !day.done ? 'Optional' : day.minutes + ' min';
+const spoken = (day: PlanDay) => length(day) === 'Optional' ? `Rest day. ${day.name} is ready if you want it, ${day.minutes} minutes` : `${state(day)}, ${day.minutes} minutes`;
 /** Upcoming workouts as a row of bands. The small slanted marks between them are the rest days. */
 export function PlanDays({ days, chosen, choose }: { days: PlanDay[]; chosen: string; choose(date: string): void }) {
   const { large } = useLayout();
@@ -70,8 +73,8 @@ export function PlanDays({ days, chosen, choose }: { days: PlanDay[]; chosen: st
         {index > 0 && <View aria-hidden style={[p.between, large && p.betweenLarge]}>
           {Array.from({ length: Math.min(rests, 4) }, (_, i) => <View key={i} style={p.restMark} />)}
         </View>}
-        <Squeeze accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => choose(day.date)}
-          accessibilityLabel={`${day.today ? 'Today, ' : ''}${dayText(day.date)}. ${state(day)}, ${day.minutes} minutes`}
+        <Squeeze accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={() => choose(day.date)}
+          accessibilityLabel={`${day.today ? 'Today, ' : ''}${dayText(day.date)}. ${spoken(day)}`}
           style={[p.day, large && p.dayLarge]}>
           <View style={[p.ring, large && p.ringLarge]}>
             <Pulled on={on} style={StyleSheet.absoluteFill}><Ring hue={hues[index % hues.length]} on={on} /></Pulled>
@@ -81,7 +84,7 @@ export function PlanDays({ days, chosen, choose }: { days: PlanDay[]; chosen: st
           <View style={p.dayWords}>
             {day.done ? <View style={s.inline}><Icon name="check" size={14} tint={color.limeInk} /><T kind="small">Done</T></View>
               : <T kind="small" numberOfLines={1}>{state(day)}</T>}
-            <T kind="small" style={s.muted}>{day.minutes} min</T>
+            <T kind="small" style={s.muted}>{length(day)}</T>
           </View>
         </Squeeze>
       </Toss>;

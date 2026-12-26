@@ -16,8 +16,8 @@ import { Snap } from './todayBand';
 import { Quiet } from './todayHero';
 import { Action, pending, T, useLayout } from './ui';
 
-/** One movement threaded on the band, its sets as slanted ticks. */
-function Bead({ j, move, index, last }: { j: Journey; move: Move; index: number; last: boolean }) {
+/** One exercise threaded on the band, its sets as slanted ticks. */
+export function Bead({ j, move, index, last }: { j: Journey; move: Move; index: number; last: boolean }) {
   const extras = useExtras();
   const { scale } = useLayout();
   const { sample, prefs } = j.data;
@@ -45,7 +45,7 @@ export function StartSheet({ j, open, onClose }: { j: Journey; open: boolean; on
   const paused = data.paused;
   const plan = paused?.routine ?? data.plan;
   const reason = pending(data) ?? (data.historyLoading ? 'Checking your workout history.'
-    : plan && !plan.moves.length ? 'Choose a plan with movements first.' : undefined);
+    : plan && !plan.moves.length ? 'Choose a plan with exercises first.' : undefined);
   const go = () => { onClose(); j.begin(); };
   if (!plan) return null;
   const sets = plan.moves.reduce((sum, move) => sum + move.sets, 0);
@@ -58,7 +58,7 @@ export function StartSheet({ j, open, onClose }: { j: Journey; open: boolean; on
       </View>
     </>}>
     <T kind="label" style={s.muted}>{paused ? `${paused.sets.length} of ${count(sets, 'set')} logged. Pick up where you left off.`
-      : `${plan.minutes} min · ${count(plan.moves.length, 'movement')} · ${count(sets, 'set')}`}</T>
+      : `${plan.minutes} min · ${count(plan.moves.length, 'exercise')} · ${count(sets, 'set')}`}</T>
     <View style={t.list}>
       {plan.moves.map((move, i) => <Bead key={move.key} j={j} move={move} index={i} last={i === plan.moves.length - 1} />)}
     </View>

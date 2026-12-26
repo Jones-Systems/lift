@@ -1,12 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, View, type GestureResponderEvent } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { chart, p, type Inks } from './progress.tokens';
-import { chosenState } from './todayBand';
 import { color, spring } from './tokens';
-import { T } from './ui';
+import { T, useLayout } from './ui';
 
 type Spot = { x: number; y: number };
 /** A smooth line that never rises above or dips below its own points. */
@@ -18,18 +17,23 @@ function curve(spots: Spot[]) {
   }).join(' ');
 }
 
+/** The web build reads aria values, and needs the chart to take keyboard focus. */
+const webValue = (now: number, max: number, text?: string) => Platform.OS !== 'web' ? {}
+  : { tabIndex: 0 as const, 'aria-valuemin': 0, 'aria-valuemax': max, 'aria-valuenow': now, 'aria-valuetext': text };
+
 export type Point = { key: string; label: string; spoken: string };
 /**
- * A line pulled up from the floor like a band, one tappable column per point.
- * `layers` are drawn back to front and each keeps its own colour.
+ * A line pulled up from the floor like a band. The whole chart is one target: touch it or slide along it
+ * and the nearest point reads itself out. `layers` are drawn back to front and each keeps its own colour.
  */
-export function ChartLine({ points, layers, dots, low, high, inks, seen, picked, onPick, height, floor }: {
-  points: Point[]; layers: { values: number[]; tint: string; wash?: boolean }[];
+export function ChartLine({ label, points, layers, dots, low, high, inks, seen, picked, onPick, height, floor }: {
+  label: string; points: Point[]; layers: { values: number[]; tint: string; edge?: string; wash?: boolean }[];
   /** Loose readings behind a trend line. */
   dots?: number[]; low: number; high: number; inks: Inks; seen: boolean; height: number; floor?: boolean;
   picked?: string; onPick(key: string | undefined): void;
 }) {
   const quiet = useReduceMotion();
+  const { scale } = useLayout();
   const [width, setWidth] = useState(0);
   const at = useSharedValue(quiet ? 1 : 0);
   useEffect(() => {
@@ -45,6 +49,31 @@ export function ChartLine({ points, layers, dots, low, high, inks, seen, picked,
   const chosen = points.findIndex(point => point.key === picked);
   const head = chosen < 0 ? last : chosen;
   const top = layers[layers.length - 1];
+  // Sliding needs a clearly sideways move, so the page still scrolls under a finger that starts on the chart.
+  const touch = useRef({ x: 0, y: 0, sliding: false });
+  const nearest = (event: GestureResponderEvent) => Math.max(0, Math.min(last, Math.round((event.nativeEvent.locationX - inset) / Math.max(1, width - inset * 2) * last)));
+  const choose = (index: number) => { const { key } = points[index]; if (key !== picked) onPick(key); };
+  const slide = (event: GestureResponderEvent) => {
+    const { pageX, pageY } = event.nativeEvent, now = touch.current;
+    if (!now.sliding && Math.abs(pageX - now.x) > chart.slide && Math.abs(pageX - now.x) > Math.abs(pageY - now.y)) now.sliding = true;
+    if (now.sliding) choose(nearest(event));
+  };
+  const release = (event: GestureResponderEvent) => {
+    const { sliding, x, y } = touch.current, { pageX, pageY } = event.nativeEvent;
+    if (sliding || Math.hypot(pageX - x, pageY - y) > chart.slide) return;
+    const index = nearest(event);
+    if (points[index].key === picked) onPick(undefined); else choose(index);
+  };
+  const step = (by: number) => choose(Math.max(0, Math.min(last, head + by)));
+  const key = (event: { key: string; preventDefault(): void }) => {
+    const by = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1 : 0;
+    if (by) { event.preventDefault(); step(by); }
+  };
+  // A name that would run into the next one steps aside.
+  const fits = (index: number) => {
+    const { label: text } = points[index], next = points.findIndex((point, i) => i > index && point.label);
+    return !!text && (next < 0 || (next - index) * width / points.length > (text.length + 1) * chart.digit * scale);
+  };
   const tip = width > 0 ? spot((dots ?? top.values)[head], head) : null;
   return <View>
     <View style={{ height }} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
@@ -55,10 +84,11 @@ export function ChartLine({ points, layers, dots, low, high, inks, seen, picked,
             const { x, y } = spot(value, i);
             return <Circle key={i} cx={x} cy={y} r={chart.rawDot} fill={inks.wash} />;
           })}
-          {[...layers].reverse().map(({ values, tint, wash }, i) => {
+          {[...layers].reverse().map(({ values, tint, edge, wash }, i) => {
             const spots = values.map(spot), path = curve(spots);
             return <React.Fragment key={i}>
               {wash && last > 0 && <Path d={`${path}V${height}H${spots[0].x}Z`} fill={inks.wash} opacity={chart.wash} />}
+              {last > 0 && edge && <Path d={path} fill="none" stroke={edge} strokeWidth={chart.line + chart.casing} strokeLinecap="round" strokeLinejoin="round" />}
               {last > 0 && <Path d={path} fill="none" stroke={tint} strokeWidth={chart.line} strokeLinecap="round" strokeLinejoin="round" />}
             </React.Fragment>;
           })}
@@ -69,15 +99,17 @@ export function ChartLine({ points, layers, dots, low, high, inks, seen, picked,
           </>}
         </Svg>
       </Animated.View>}
-      <View style={p.lineColumns}>
-        {points.map(point => <Pressable key={point.key} accessibilityRole="button" accessibilityLabel={point.spoken}
-          {...chosenState(point.key === picked)} style={p.lineColumn}
-          onPress={() => onPick(point.key === picked ? undefined : point.key)} />)}
-      </View>
+      <View accessible accessibilityRole="adjustable" accessibilityLabel={label} aria-label={label} style={p.lineTouch}
+        accessibilityValue={{ min: 0, max: last, now: head, text: points[head]?.spoken }} {...webValue(head, last, points[head]?.spoken)}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={({ nativeEvent }) => step(nativeEvent.actionName === 'increment' ? 1 : -1)}
+        {...(Platform.OS === 'web' ? { onKeyDown: key } : {})}
+        onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => !touch.current.sliding}
+        onResponderGrant={event => { touch.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY, sliding: false }; }}
+        onResponderMove={slide} onResponderRelease={release} />
     </View>
     <View style={p.lineFeet} aria-hidden>
-      {points.map(point => <View key={point.key} style={p.lineFoot}>
-        {!!point.label && <T kind="small" style={[p.lineName, { color: inks.quiet }]}>{point.label}</T>}
+      {points.map((point, i) => <View key={point.key} style={p.lineFoot}>
+        {fits(i) && <T kind="small" style={[p.lineName, { color: inks.quiet }]}>{point.label}</T>}
       </View>)}
     </View>
   </View>;

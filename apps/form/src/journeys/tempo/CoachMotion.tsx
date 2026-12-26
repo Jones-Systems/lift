@@ -4,7 +4,7 @@ import Animated, { cancelAnimation, interpolate, useAnimatedStyle, useSharedValu
 import Svg, { Path } from 'react-native-svg';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { coachMotion as m, coachStyle as c, string } from './coach.tokens';
-import { color, spring } from './tokens';
+import { color, pull, spring } from './tokens';
 
 /** Tall messages lean less, so their words always stay on the band. */
 const leanFor = (height: number) => Math.max(m.rest, -Math.atan(m.reach / Math.max(1, height)) * 180 / Math.PI);
@@ -29,29 +29,37 @@ export function Bow({ children, gone, size, done }: { children: ReactNode; gone:
   return <Animated.View pointerEvents="none" style={[gone ? c.bowing : c.fill, size !== undefined && { height: size }, moving]}>{children}</Animated.View>;
 }
 
-/** Your words are flung off the band below. */
-export function Fling({ children, fresh, style }: { children: ReactNode; fresh: boolean; style?: StyleProp<ViewStyle> }) {
+/** 0 to 1, slowing to a stop without swinging past. */
+function useRest(fresh: boolean, wait = 0) {
   const quiet = useReduceMotion();
   const at = useSharedValue(fresh && !quiet ? 0 : 1);
-  useEffect(() => { at.value = quiet ? 1 : withSpring(1, spring.settle); }, [at, quiet]);
-  const moving = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - at.value) * m.launch }, { scaleY: 1 + (1 - at.value) * m.squash }] }));
+  useEffect(() => { at.value = quiet ? 1 : withDelay(wait, withSpring(1, m.rests)); }, [at, quiet, wait]);
+  return { at, quiet };
+}
+/** Your words are let go from the band below. */
+export function Fling({ children, fresh, style }: { children: ReactNode; fresh: boolean; style?: StyleProp<ViewStyle> }) {
+  const { at, quiet } = useRest(fresh);
+  const moving = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - at.value) * m.launch }] }));
   return <Animated.View style={[style, !quiet && moving]}>{children}</Animated.View>;
 }
-
-/** Coach's words arrive on a band that is let go: it shoots out, overshoots and settles at a lean. */
+/** What Coach offers next rises into place under the words, one after another. */
+export function Offer({ children, index }: { children: ReactNode; index: number }) {
+  const { at, quiet } = useRest(true, index * pull.stagger);
+  const moving = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - at.value) * m.launch }] }));
+  return <Animated.View style={!quiet && moving}>{children}</Animated.View>;
+}
+/** Coach's words lie on a band that eases out to its full length. The words themselves hold still to be read. */
 export function Release({ children, fresh, style, back }: { children: ReactNode; fresh: boolean; style?: StyleProp<ViewStyle>; back: StyleProp<ViewStyle> }) {
-  const quiet = useReduceMotion();
-  const at = useSharedValue(fresh && !quiet ? 0 : 1);
-  useEffect(() => { at.value = quiet ? 1 : withSpring(1, spring.snap); }, [at, quiet]);
+  const { at, quiet } = useRest(fresh);
   const [height, measure] = useState(0);
   const rest = leanFor(height);
   const band = useAnimatedStyle(() => ({ transform: [{ scaleX: interpolate(at.value, [0, 1], [m.start, 1]) },
     { skewX: `${interpolate(at.value, [0, 1], [m.lean, rest])}deg` }] }), [rest]);
-  const words = useAnimatedStyle(() => ({ transform: [{ translateX: (at.value - 1) * -m.lean }] }));
-  return <View style={style} onLayout={event => measure(event.nativeEvent.layout.height)}>
+  const whole = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - at.value) * m.lift }] }));
+  return <Animated.View style={[style, !quiet && whole]} onLayout={event => measure(event.nativeEvent.layout.height)}>
     <Animated.View style={[back, band]} />
-    <Animated.View style={!quiet && words}>{children}</Animated.View>
-  </View>;
+    {children}
+  </Animated.View>;
 }
 
 function Beat({ index }: { index: number }) {
@@ -62,7 +70,7 @@ function Beat({ index }: { index: number }) {
     at.value = withDelay(index * 110, withRepeat(withSequence(withTiming(1, { duration: 170 }), withSpring(0, spring.snap), withDelay(260, withTiming(0, { duration: 0 }))), -1));
     return () => cancelAnimation(at);
   }, [at, index, quiet]);
-  const moving = useAnimatedStyle(() => ({ transform: [{ scaleY: 1 + at.value * 0.8 }, { skewX: '-20deg' }] }));
+  const moving = useAnimatedStyle(() => ({ transform: [{ scaleY: 1 + at.value * 0.5 }, { skewX: '-20deg' }] }));
   return <Animated.View style={[c.beat, index === 2 && c.warm, moving]} />;
 }
 /** Three marks beating while Coach composes. */

@@ -12,18 +12,22 @@ import { loadText, type SetTarget } from './store';
 import { color, s } from './tokens';
 import { Action, T, useLayout } from './ui';
 
+/** Big keys need the full width on a narrow phone or with larger text. */
+function useStacked() {
+  const { large, width } = useLayout();
+  return large || width < 385;
+}
 function Stepper({ label, value, suffix, min, max, by, change }: {
   label: string; value: number; suffix: string; min: number; max: number; by: number; change(value: number): void;
 }) {
-  const { large, width } = useLayout();
   const key = (sign: 1 | -1) => {
     const off = sign < 0 ? value <= min : value >= max;
-    return <Squeeze accessibilityRole="button" accessibilityLabel={(sign < 0 ? 'Less ' : 'More ') + label} accessibilityState={{ disabled: off }}
-      disabled={off} onPress={() => change(Math.min(max, Math.max(min, value + sign * by)))} style={[p.stepKey, width < 370 && p.stepKeySmall]}>
+    return <Squeeze accessibilityRole="button" accessibilityLabel={(sign < 0 ? 'Less ' : 'More ') + label} accessibilityState={{ disabled: off }} aria-disabled={off}
+      disabled={off} onPress={() => change(Math.min(max, Math.max(min, value + sign * by)))} style={p.stepKey}>
       <Icon name={sign < 0 ? 'minus' : 'plus'} tint={off ? color.plan : color.action} />
     </Squeeze>;
   };
-  return <View style={[p.stepper, large && p.stepperLarge]} testID={'stepper-' + label}>
+  return <View style={[p.stepper, useStacked() && p.stepperLarge]} testID={'stepper-' + label}>
     {key(-1)}
     <Pop mark={value} style={p.stepValue}>
       <T kind="action" accessibilityLiveRegion="polite" style={[s.tabular, s.centered]}>{displayNumber(value)}</T>
@@ -41,7 +45,7 @@ export function PlanSets({ move, targets, unit, logged, chosen, choose, change, 
   /** Why the numbers cannot change here, if they cannot. */
   fixed?: string; drawer?: React.RefObject<View | null>;
 }) {
-  const { large } = useLayout();
+  const stacked = useStacked();
   const target = chosen === null ? undefined : targets[chosen];
   const patch = (next: Partial<SetTarget>) => change(targets.map((set, i) => i === chosen ? { ...set, ...next } : set));
   const same = targets.every(set => set.reps === target?.reps && set.kg === target?.kg);
@@ -65,7 +69,7 @@ export function PlanSets({ move, targets, unit, logged, chosen, choose, change, 
         </>;
         const label = `Set ${i + 1} of ${targets.length}. ${describe(set, unit)}${done ? '. Done' : ''}`;
         return fixed ? <View key={i} accessible accessibilityLabel={label} style={p.chip}>{words}</View>
-          : <Squeeze key={i} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: on, selected: on }}
+          : <Squeeze key={i} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: on, selected: on }} aria-expanded={on}
             onPress={() => choose(on ? null : i)} style={p.chip}>{words}</Squeeze>;
       })}
       {!fixed && add && targets.length < step.setMax && <Squeeze accessibilityRole="button" accessibilityLabel="Add a set" onPress={add} style={p.addSet}>
@@ -74,7 +78,7 @@ export function PlanSets({ move, targets, unit, logged, chosen, choose, change, 
       </Squeeze>}
     </ScrollView>
     {target && !fixed && <Unroll key={chosen}><View ref={drawer} collapsable={false}>
-      <View style={[p.steppers, large && p.steppersLarge]}>
+      <View style={[p.steppers, stacked && p.steppersLarge]}>
         <Stepper label="reps" suffix="reps" value={target.reps} min={1} max={step.repMax} by={1} change={reps => patch({ reps })} />
         {target.kg === null ? <View style={p.still}><T style={s.muted}>Bodyweight</T></View>
           : <Stepper label="weight" suffix={unit} value={shownLoad(target.kg, unit)} min={step.loadMin[unit]} max={step.loadMax} by={step[unit]}

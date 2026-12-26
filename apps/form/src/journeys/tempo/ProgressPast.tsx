@@ -23,7 +23,7 @@ function Mark({ snack, index, seen }: { snack: boolean; index: number; seen: boo
   return <Animated.View style={[snack ? p.tallySnack : p.tallyMark, stroke]} />;
 }
 
-/** One mark for everything done, like a tally on a wall. It opens History. */
+/** One mark for everything done. It opens History. */
 export function ProgressPast({ acts }: { acts: Act[] }) {
   const stage = useStage();
   const ref = useRef<View>(null);
@@ -34,8 +34,8 @@ export function ProgressPast({ acts }: { acts: Act[] }) {
   return <View style={s.top24}>
     <Field tint="sun" style={p.past}>
       <Squeeze accessibilityRole="button" accessibilityLabel={`${said} since ${since}. See your history`} onPress={() => stage.history()}>
-        <T kind="title">{count(workouts, 'workout')} and counting</T>
-        <T kind="body">{`One mark for each since ${since}.${snacks ? ' Little marks are exercise snacks.' : ''}`}</T>
+        <T kind="title">{count(workouts, 'workout')} so far</T>
+        <T kind="body">{`One mark for each since ${since}.${snacks ? ' The short ones are exercise snacks.' : ''}`}</T>
         <View ref={ref} style={p.tally} aria-hidden>
           {acts.slice(-chart.tally).map((act, i) => <Mark key={i} index={i} snack={act.snack} seen={seen} />)}
         </View>

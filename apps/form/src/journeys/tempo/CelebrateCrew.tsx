@@ -13,12 +13,12 @@ const part = (member: Member) => member.target ? member.done / member.target : 0
 /** Furthest along first; you stand ahead of anyone you have drawn level with. */
 const ranked = (members: Member[]) => [...members].sort((a, b) => part(b) - part(a) || Number(!!b.you) - Number(!!a.you));
 
-function Runner({ member, place, seen, tall }: { member: Member; place: number; seen: boolean; tall: number }) {
+function Runner({ member, count, place, seen, tall }: { member: Member; count: number; place: number; seen: boolean; tall: number }) {
   const quiet = useReduceMotion();
   const at = useSharedValue(place * tall);
   useEffect(() => { at.value = quiet ? place * tall : withSpring(place * tall, spring.stretch); }, [at, place, quiet, tall]);
   const moving = useAnimatedStyle(() => ({ transform: [{ translateY: at.value }] }));
-  return <Animated.View style={[r.member, member.you && { zIndex: 1 }, moving]} accessible accessibilityLabel={`${member.name}, ${member.done} of ${member.target} workouts`}>
+  return <Animated.View style={[r.member, member.you && { zIndex: 1 }, moving]} accessible accessibilityLabel={`${member.name}, ${count} of ${member.target} workouts`}>
     <View style={[r.lane, { minHeight: tall - 8 }]}>
       <Fill value={part(member)} seen={seen} style={[r.laneFill, member.you && r.laneYou]} />
       <View style={r.laneText}>
@@ -51,9 +51,9 @@ export function CelebrateCrew({ j, counted }: { j: Journey; counted: boolean }) 
     <T kind="sub" accessibilityRole="header">{crew.name}</T>
     <T kind="detail" style={s.muted}>{`${crew.done} of ${crew.target} workouts together`}</T>
     <View style={[r.crew, { height: order.length * tall }]}>
-      {crew.members.map(({ name }) => {
+      {crew.members.map(({ name, done }) => {
         const place = order.findIndex(member => member.name === name);
-        return <Runner key={name} member={order[place]} place={place} seen={seen} tall={tall} />;
+        return <Runner key={name} member={order[place]} count={done} place={place} seen={seen} tall={tall} />;
       })}
     </View>
   </View>;

@@ -27,7 +27,7 @@ export function PlanRow(props: Props) {
   const detail = planText(move, targets, unit);
   const tint = tiles[index % tiles.length];
   return <>
-    <Squeeze accessibilityRole="button" accessibilityLabel={`${move.name}. ${detail}`} accessibilityState={{ expanded: open }}
+    <Squeeze accessibilityRole="button" accessibilityLabel={`${move.name}. ${detail}`} accessibilityState={{ expanded: open }} aria-expanded={open}
       accessibilityHint={open ? 'Closes the details.' : 'Shows how to do it and every set.'} onPress={toggle} style={p.row} testID={'row-' + index}>
       <Exchange mark={move.id} style={p.trade}>
         <Tile guide={move} tint={tint} />

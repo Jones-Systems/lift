@@ -10,7 +10,7 @@ import { knob, restBand as b, settingsKit as t } from './settings.tokens';
 import { useStage } from './stage';
 import { useExtras } from './store';
 import { color, s, spring } from './tokens';
-import { tone, weekBand } from './today.tokens';
+import { tone } from './today.tokens';
 import { chosenState, Rider, Stretch, usePluck } from './todayBand';
 import { Quiet } from './todayHero';
 import { CircleButton, Page, T, useLayout } from './ui';
@@ -44,7 +44,7 @@ const rests = [30, 45, 60, 90, 120];
 /** Rest length as stops along a band. The band is held at the one you choose. */
 function RestStops({ value, choose }: { value: number; choose(seconds: number): void }) {
   const { width } = useLayout();
-  const wide = width - 2 * weekBand.gutter, column = wide / rests.length;
+  const wide = width - 2 * b.gutter, column = wide / rests.length;
   const at = (i: number) => column * (i + 0.5);
   const on = rests.indexOf(value);
   const pluck = usePluck(at(Math.max(0, on)), column * b.spread);
@@ -122,7 +122,7 @@ export function Settings({ j }: { j: Journey }) {
     </Arrive>
 
     <Arrive index={3} from="left" style={t.links}>
-      <Tile sun label="Movement library" detail="Every move, with a moving guide" icon="bell" onPress={() => j.go('library')} />
+      <Tile sun label="Movement library" detail="Every exercise, with a moving guide" icon="bell" onPress={() => j.go('library')} />
       <Tile label="Why movement matters" detail="Research and sources" icon="heart" onPress={() => j.go('evidence')} />
     </Arrive>
 

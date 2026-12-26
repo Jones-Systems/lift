@@ -5,7 +5,7 @@ const round = { borderRadius: 500, borderCurve: 'continuous' } as const;
 const row = { flexDirection: 'row', alignItems: 'center' } as const;
 const center = { alignItems: 'center', justifyContent: 'center' } as const;
 
-export const restBand = { height: 66, base: 36, thick: 30, lip: 4, inset: 16, spread: 0.55, mark: 54 } as const;
+export const restBand = { height: 66, base: 36, thick: 30, lip: 4, inset: 16, gutter: 22, spread: 0.55, mark: 54 } as const;
 export const knob = { travel: 26, stretch: 0.35 } as const;
 
 export const settingsKit = StyleSheet.create({
@@ -27,7 +27,7 @@ export const settingsKit = StyleSheet.create({
   trackOn: { ...round, position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: color.action },
   knob: { ...round, width: 26, height: 26, backgroundColor: color.surface },
   rates: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingLeft: 60, paddingBottom: 8 },
-  rate: { ...round, ...center, minWidth: 64, minHeight: 46, paddingHorizontal: 14, backgroundColor: color.neutral },
+  rate: { ...round, ...center, minWidth: 64, minHeight: 50, paddingHorizontal: 14, backgroundColor: color.neutral },
   rateOn: { backgroundColor: color.ink },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 24 },
   link: { flexGrow: 1, flexBasis: 0, minWidth: 140, minHeight: 104, borderRadius: 34, borderCurve: 'continuous', padding: 16, justifyContent: 'space-between', gap: 10 },

@@ -1,22 +1,23 @@
-import React, { useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../features/shared/motion';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { kgFromDisplay } from '../../features/training/model';
-import type { Journey, Training } from '../model';
+import type { Journey, Rest, Training } from '../model';
 import type { Draft, Move } from '../port';
 import { count } from '../progress/records';
 import { BlockReminder } from '../shared/BlockReminder';
 import { SourceFields } from '../shared/SourceFields';
+import { nextDraft } from '../training/progress';
 import { shownLoad } from '../weight';
 import { Bands } from './Bands';
 import { Icon } from './Icon';
-import { Constraints, Cue, Fields, FigureStage, foldsNote, useShort } from './Movement';
-import { Arrive, Burst, Squeeze } from './motion';
+import { Constraints, Cue, Fields, FigureStage, HowTo, useGuard, useShort } from './Movement';
+import { Arrive, Squeeze } from './motion';
 import { PauseSheet } from './Pause';
 import { useScreenName } from './report';
-import { Field, LookBack, RestPill, RestView, Retreat } from './Rest';
+import { Field, LookBack, RestPill, RestView, Retreat, type Up } from './Rest';
 import { Tally } from './Sets';
 import { useStage } from './stage';
 import { targetsFor, useExtras } from './store';
@@ -25,7 +26,7 @@ import { setLine, SetChips, setsOf, Track, WorkoutClock } from './Track';
 import { Action, Brand, CircleButton, Page, pending, T, useLayout } from './ui';
 import { beat, w } from './workout.tokens';
 
-type Numbers = Draft;
+type Ease = { load?: number; reps?: number };
 // Remembered while the app is open, so visiting another page never replays an opening or overrides a choice.
 let opened = false;
 const settled = new Set<string>();
@@ -45,42 +46,58 @@ function lastTime(j: Journey, run: Training) {
   return up ? `A step up from ${line} last time` : `Last time you did ${line}`;
 }
 
-/** Numbers for the next set: a lighter choice, then the planned target, then what was just done. */
+/** Numbers for the coming set: an easier choice, then the planned target, then what was just done. */
 function usePlanned(j: Journey, run: Training | null) {
   const extras = useExtras();
   const { unit } = j.data.prefs;
-  const [ask, setAsk] = useState<{ slot: string; load: number } | null>(null);
-  const slot = run ? [run.session.id, run.move.key, run.draft.number].join('/') : '';
-  const has = !!run && run.move.kind !== 'source-reps' && run.move.kind !== 'source-practice' && !!extras.targets[run.move.key + '/' + run.move.id];
-  const target = run && has ? targetsFor(run.move, extras)[run.number - 1] : undefined;
-  const load = ask?.slot === slot ? ask.load : target?.kg != null && !settled.has(slot) ? shownLoad(target.kg, unit) : null;
-  const reps = target && !settled.has(slot) && target.reps > 0 ? target.reps : null;
-  const free = !!run && run.needsSet && !run.rest && !run.editing && !pending(j.data);
+  const [ask, setAsk] = useState<Ease & { slot: string } | null>(null);
+  const slotOf = (move: Move, draft: Draft) => [run?.session.id, move.key, draft.number].join('/');
+  const wish = (move: Move, draft: Draft, number: number) => {
+    const slot = slotOf(move, draft);
+    const has = !move.kind.startsWith('source-') && !!extras.targets[move.key + '/' + move.id];
+    const target = has && !settled.has(slot) ? targetsFor(move, extras)[number - 1] : undefined;
+    const mine = ask?.slot === slot ? ask : undefined;
+    return { slot, load: move.kind !== 'weighted' ? null : mine?.load ?? (target?.kg != null ? shownLoad(target.kg, unit) : null),
+      reps: mine?.reps ?? (target && target.reps > 0 ? target.reps : null) };
+  };
+  const dress = (move: Move, draft: Draft, number: number): Draft => {
+    const { load, reps } = wish(move, draft, number);
+    return { ...draft, ...(load !== null && { kg: kgFromDisplay(load, unit) }), ...(reps !== null && { reps }) };
+  };
   useEffect(() => {
-    if (!run || !free || (load === null && reps === null)) return;
-    const heavy = run.move.kind === 'weighted' && load !== null && Math.abs(run.load - load) > 0.005;
+    if (!run || !run.needsSet || run.rest || run.editing || pending(j.data)) return;
+    const { slot, load, reps } = wish(run.move, run.draft, run.number);
+    if (load === null && reps === null) return;
+    const heavy = load !== null && Math.abs(run.load - load) > 0.005;
     const more = reps !== null && run.reps !== reps;
     if (heavy) run.changeLoad(load);
     if (more) run.changeReps(reps);
     if (!heavy && !more) { settled.add(slot); if (ask) setAsk(null); }
   });
-  if (!run) return { numbers: null, lighten: () => {} };
-  const numbers: Numbers = run.editing || !run.needsSet ? run.draft : { ...run.draft,
-    ...(load !== null && run.move.kind === 'weighted' && { kg: kgFromDisplay(load, unit) }), ...(reps !== null && { reps }) };
-  return { numbers, lighten: (value: number) => setAsk({ slot, load: value }) };
+  /** The set that follows. `pick` is an exercise chosen while resting. */
+  const upNext = (pick: Move | null): Up | null => {
+    if (!run) return null;
+    if (!pick || pick.key === run.move.key) {
+      return { move: run.move, number: run.number, numbers: run.editing || !run.needsSet ? run.draft : dress(run.move, run.draft, run.number) };
+    }
+    const { draft, number } = nextDraft(run.session, pick);
+    return { move: pick, number, numbers: dress(pick, draft, number) };
+  };
+  return { upNext, ease: ({ move, numbers }: Up, change: Ease) => setAsk({ ...change, slot: slotOf(move, numbers) }) };
 }
 
-function Heading({ j, move, finish, children }: { j: Journey; move: Move; finish?: boolean; children?: ReactNode }) {
+function Heading({ j, move, children }: { j: Journey; move: Move; children?: ReactNode }) {
   const short = useShort();
   return <View style={[w.name, short && w.nameShort]}>
     <T testID="heading" accessibilityRole="header" kind={short ? 'sub' : 'value'} style={w.nameText}>{move.name}</T>
-    {finish && <Action label="Finish" kind="link" style={short && w.finishShort} onPress={() => j.go('finish')} reason={pending(j.data)} />}
-    {children}
+    {children || !!move.movement && <HowTo j={j} move={move} />}
   </View>;
 }
 
 /** Everything one set needs, in one view: how to do it, the numbers and the button. */
-function LogSet({ j, run, numbers, after }: { j: Journey; run: Training; numbers: Numbers; after?: number }) {
+function LogSet({ j, run, numbers, after, swapped }: {
+  j: Journey; run: Training; numbers: Draft; after?: number; /** Another main button was pressed in this spot a moment ago. */ swapped: boolean;
+}) {
   const { move, editing, draft } = run;
   const reason = pending(j.data);
   const source = move.kind.startsWith('source-');
@@ -88,18 +105,19 @@ function LogSet({ j, run, numbers, after }: { j: Journey; run: Training; numbers
   const last = lastTime(j, run);
   const short = useShort();
   const done = setsOf(run.session, move).length;
-  const cancel = editing && <Action label="Cancel edit" kind="link" style={short && w.finishShort} onPress={run.cancelEdit} reason={reason} />;
+  const guard = useGuard(!!editing, swapped);
+  const cancel = editing && <Action label="Cancel edit" kind="link" onPress={run.cancelEdit} reason={reason} />;
   return <Page id="tempo-workout" footer={<View style={w.foot}>
     <Action testID="primary" icon="check" label={editing ? 'Save changes' : `Log set ${run.number}`} reason={reason ?? (!run.canSave ? invalid : undefined)}
-      onPress={() => { haptic('medium'); run.save(); }} />
+      onPress={guard(() => { haptic('medium'); run.save(); })} />
     {!short && cancel}
   </View>}>
     <BlockReminder j={j} />
     <Arrive key={move.key} style={s.grow}>
-      <Heading j={j} move={move} finish={!editing}>{short && cancel}</Heading>
+      <Heading j={j} move={move}>{short && cancel}</Heading>
       {!!run.cue && <Cue j={j} move={move} cue={run.cue} />}
       <FigureStage j={j} move={move} loops={done} after={after} />
-      {!foldsNote(j, move, short) && <Constraints move={move} />}
+      <Constraints j={j} move={move} snug />
     </Arrive>
     <SetChips j={j} run={run} numbers={numbers} />
     {source ? <View style={s.endSpace}><SourceFields j={j} /></View>
@@ -111,18 +129,17 @@ function LogSet({ j, run, numbers, after }: { j: Journey; run: Training; numbers
   </Page>;
 }
 
-/** The next set, ready to look at while rest keeps counting in the pill. */
-function LookAhead({ j, run, numbers, close }: { j: Journey; run: Training; numbers: Numbers; close(): void }) {
-  const { move, rest, number } = run;
-  const short = useShort();
-  if (!rest) return null;
-  return <Page id="tempo-workout" footer={<Action testID="primary" icon="play" label={`Start set ${number} now`} onPress={rest.skip} reason={pending(j.data)} />}>
+/** The coming set, ready to look at while rest keeps counting in the pill. */
+function LookAhead({ j, run, rest, up, skip, close }: { j: Journey; run: Training; rest: Rest; up: Up; skip(): void; close(): void }) {
+  const { move, number, numbers } = up;
+  const cue = j.data.primary[move.id] ?? move.cues[0] ?? move.steps[0];
+  return <Page id="tempo-workout" footer={<Action testID="primary" icon="play" label={`Start set ${number} now`} onPress={skip} reason={pending(j.data)} />}>
     <RestPill rest={rest} onPress={close} />
-    <Arrive style={s.grow}>
+    <Arrive key={move.key} style={s.grow}>
       <Heading j={j} move={move} />
-      {!!run.cue && <Cue j={j} move={move} cue={run.cue} />}
+      {!!cue && <Cue j={j} move={move} cue={cue} />}
       <FigureStage j={j} move={move} loops={setsOf(run.session, move).length} />
-      {!foldsNote(j, move, short) && <Constraints move={move} />}
+      <Constraints j={j} move={move} snug />
       <View style={w.planned}>
         <T kind="sub" style={s.accent}>Set {number} of {move.sets}</T><T kind="sub">{setLine(numbers, move, j.data.prefs.unit)}</T>
       </View>
@@ -137,10 +154,10 @@ function Done({ j, run }: { j: Journey; run: Training }) {
   const total = moves.reduce((n, move) => n + move.sets, 0);
   const left = moves.map((move, index) => ({ move, index })).filter(({ move }) => setsOf(session, move).length < move.sets);
   const all = !left.length;
-  return <Field tint={color.done} footer={<Action label="Review & finish" testID="primary" onPress={() => j.go('finish')} reason={pending(j.data)} />}>
+  const guard = useGuard(session.id);
+  return <Field tint={color.done} footer={<Action label="Review & finish" testID="primary" onPress={guard(() => j.go('finish'))} reason={pending(j.data)} />}>
     <View style={w.cheer}>
-      <View style={w.cheerArt}><Bands days={Math.max(1, moves.length - left.length)} quiet={j.quiet} /></View>
-      <Burst mark={all ? session.id : null} count={12} reach={150} style={w.cheerBurst} />
+      <View style={[w.cheerArt, useShort() && w.cheerArtShort]}><Bands days={Math.max(1, moves.length - left.length)} quiet={j.quiet} /></View>
       <T kind="page" testID="heading" accessibilityRole="header" style={s.centered}>{all ? 'Every set logged.' : 'That’s plenty.'}</T>
       <T style={s.centered}>{all ? 'You showed up and did all of it. Wonderful.' : `${session.sets.length} of ${count(total, 'set')} logged. The rest can wait, or pick one up now.`}</T>
     </View>
@@ -157,7 +174,7 @@ export function Workout({ j }: { j: Journey }) {
   const quiet = useReduceMotion();
   const insets = useSafeAreaInsets();
   const short = useShort();
-  const { numbers, lighten } = usePlanned(j, run);
+  const { upNext, ease } = usePlanned(j, run);
   const [pausing, setPausing] = useState(false);
   const [look, setLook] = useState<{ at: 'rest' | 'ahead' } | { at: 'back'; id: string }>({ at: 'rest' });
   const rest = run?.rest ?? null;
@@ -173,24 +190,51 @@ export function Workout({ j }: { j: Journey }) {
     }
   }
   const held = useRef(false);
-  useEffect(() => { if (restId) setLook({ at: 'rest' }); }, [restId]);
+  // An exercise picked during rest waits for the rest to end.
+  const [pick, setPick] = useState<string | null>(null);
+  // `spent` is the last moment of a rest that ran out by itself, shown briefly before the next set.
+  const [spent, setSpent] = useState<Rest | null>(null);
+  const latest = useRef<Rest | null>(null), cut = useRef(false), swapped = useRef(false);
+  useEffect(() => { if (restId) { setLook({ at: 'rest' }); setPick(null); setSpent(null); cut.current = false; swapped.current = false; } }, [restId]);
+  const goOn = useCallback(() => { swapped.current = true; setSpent(null); }, []);
+  const skip = () => { cut.current = true; goOn(); rest?.skip(); };
   useEffect(() => {
     if (opened || !run) return;
     opened = true;
     if (stage.opening === 'pause') setPausing(true);
     if (stage.opening === 'rest' && run.canSave) run.save();
   }, [run, stage.opening]);
-  useScreenName(rest ? 'rest' : null, 1);
+  const locked = pending(j.data);
+  // Read before effects run, so the page never shows the set underneath for a frame.
+  const ran = latest.current;
+  const kept = !!ran && !!run?.session.sets.some(set => set.id === ran.entry.id);
+  const over = rest ? null : spent ?? (ran && kept && !cut.current && ran.seconds <= 1 && look.at === 'rest' && run?.needsSet && !run.editing ? ran : null);
+  useEffect(() => {
+    latest.current = rest;
+    if (!rest && over && !spent) setSpent(over);
+    if (!run || rest || over || locked || pick === null) return;
+    const to = run.session.routine.moves.findIndex(move => move.key === pick);
+    setPick(null);
+    if (to >= 0 && pick !== run.move.key) run.choose(to);
+  });
+  useEffect(() => {
+    if (!spent || pausing) return;
+    const next = setTimeout(goOn, beat.ready);
+    return () => clearTimeout(next);
+  }, [goOn, pausing, spent]);
+  useScreenName(rest || over ? 'rest' : null, 1);
   // Rest leaves the screen by dropping away, but only when it was the thing being looked at.
   const wasResting = useRef(false);
   const [drops, drop] = useState(0);
-  const showing = !!rest && look.at === 'rest';
+  const resting = rest ?? over;
+  const showing = !!resting && look.at === 'rest';
   useEffect(() => {
-    if (wasResting.current && !rest && !quiet) drop(n => n + 1);
+    if (wasResting.current && !resting && !quiet) drop(n => n + 1);
     wasResting.current = showing;
-  }, [quiet, rest, showing]);
+  }, [quiet, resting, showing]);
 
-  if (!run || !numbers) return <Page id="tempo-opening">
+  const up = run && upNext(run.session.routine.moves.find(move => move.key === pick) ?? null);
+  if (!run || !up) return <Page id="tempo-opening">
     <View style={s.header}>
       <Brand />
       <Action kind="link" label="Return to Today" onPress={j.leave} reason={pending(j.data)} />
@@ -198,12 +242,12 @@ export function Workout({ j }: { j: Journey }) {
     <T kind="title">{j.data.busy || j.data.active && !j.data.problem?.retry ? 'Opening workout…' : 'Check your exercise details'}</T>
   </Page>;
   const { session, needsSet, editing } = run;
-  const reason = pending(j.data);
+  const { moves } = session.routine;
   const behind = look.at === 'back' ? session.sets.find(set => set.id === look.id) : undefined;
-  const behindMove = behind && session.routine.moves.find(move => move.key === behind.key);
+  const behindMove = behind && moves.find(move => move.key === behind.key);
   const close = () => setLook({ at: 'rest' });
   const pause = () => {
-    if (rest && !rest.paused && !reason) { held.current = true; rest.toggle(); }
+    if (rest && !rest.paused && !locked) { held.current = true; rest.toggle(); }
     setPausing(true);
   };
   const carryOn = () => {
@@ -211,30 +255,40 @@ export function Workout({ j }: { j: Journey }) {
     held.current = false;
     setPausing(false);
   };
+  const turnTo = (index: number) => {
+    const move = moves[index], sets = setsOf(session, move);
+    const last = sets.length >= move.sets ? sets[sets.length - 1] : undefined;
+    if (rest) { if (last) setLook({ at: 'back', id: last.id }); else { setPick(move.key); setLook({ at: 'ahead' }); } return; }
+    if (over) goOn();
+    if (last) run.edit(last); else run.choose(index);
+  };
+  // The picked exercise takes its place in the next moment, so nothing else is shown first.
+  const turning = !resting && !locked && pick !== null && pick !== run.move.key;
   return <View style={w.shell}>
     <View style={[w.top, { paddingTop: insets.top }]}>
       <View style={[w.bar, short && w.barShort]}>
-        <CircleButton icon="down" label="Return to Today and keep workout" onPress={j.leave} reason={reason} />
+        <CircleButton icon="down" label="Return to Today and keep workout" onPress={j.leave} reason={locked} />
         <View style={w.clock}>
           <WorkoutClock session={session} />
           <T kind="caption" style={[s.muted, s.centered]} numberOfLines={1}>form · {session.routine.name}</T>
         </View>
-        <Squeeze accessibilityRole="button" accessibilityLabel="Pause workout" accessibilityHint="Take a break, get help or finish early."
+        <Squeeze accessibilityRole="button" accessibilityLabel="Pause workout" accessibilityHint="Take a break, get help or end the workout."
           onPress={pause} style={w.pauseKey}><Icon name="pause" size={20} tint={color.action} /></Squeeze>
       </View>
-      <Track run={run} landed={seen.current.landed} />
+      <Track run={run} index={moves.indexOf(rest && behindMove ? behindMove : up.move)} landed={seen.current.landed} onPick={turnTo} />
     </View>
     <SafeAreaInsetsContext.Provider value={{ ...insets, top: 0 }}><View style={w.below}>
-      {editing ? <LogSet key="log" j={j} run={run} numbers={numbers} />
+      {editing ? <LogSet key="log" j={j} run={run} numbers={up.numbers} swapped={false} />
         : behind && behindMove ? <LookBack key={behind.id} j={j} run={run} entry={behind} move={behindMove} close={close} />
-          : !needsSet ? <Done j={j} run={run} />
-            : rest && look.at === 'ahead' ? <LookAhead j={j} run={run} numbers={numbers} close={close} />
-              : rest ? <RestView key={rest.entry.id} j={j} run={run} rest={rest} next={numbers}
-                  back={() => setLook({ at: 'back', id: rest.entry.id })} ahead={() => setLook({ at: 'ahead' })} />
-                : <LogSet key="log" j={j} run={run} numbers={numbers} after={wasResting.current ? beat.retreat : 0} />}
-      {drops > 0 && !rest && <Retreat key={drops} />}
+          : turning ? null : !needsSet ? <Done j={j} run={run} />
+            : rest && look.at === 'ahead' ? <LookAhead j={j} run={run} rest={rest} up={up} skip={skip} close={close} />
+              : resting ? <RestView key={resting.entry.id} j={j} run={run} rest={resting} up={up} over={!rest} skip={skip}
+                  back={() => setLook({ at: 'back', id: resting.entry.id })} ahead={() => setLook({ at: 'ahead' })} />
+                : <LogSet key="log" j={j} run={run} numbers={up.numbers} after={wasResting.current ? beat.retreat : 0} swapped={swapped.current || kept} />}
+      {drops > 0 && !resting && <Retreat key={drops} />}
     </View></SafeAreaInsetsContext.Provider>
-    <PauseSheet j={j} run={run} open={pausing} onClose={carryOn} lighten={lighten}
-      load={run.move.kind === 'weighted' && numbers.kg !== null ? shownLoad(numbers.kg, j.data.prefs.unit) : null} />
+    <PauseSheet j={j} run={run} move={up.move} open={pausing} onClose={carryOn} ease={change => ease(up, change)}
+      skip={up.move.key === run.move.key ? run.skipMove : undefined} reps={up.move.kind.startsWith('source-') ? null : up.numbers.reps}
+      load={up.move.kind === 'weighted' && up.numbers.kg !== null ? shownLoad(up.numbers.kg, j.data.prefs.unit) : null} />
   </View>;
 }

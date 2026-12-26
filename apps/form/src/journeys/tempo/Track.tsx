@@ -80,24 +80,28 @@ function Step({ done, now, tight, fresh, onPlace }: { done: boolean; now: boolea
  * The whole workout in one line: a slanted mark for each exercise with its sets as small steps after it.
  * `landed` names the set that was just logged, so its step can react.
  */
-export function Track({ run, landed }: { run: Training; landed: string | null }) {
-  const { session, index, editing, needsSet } = run;
+export function Track({ run, index, landed, onPick }: {
+  run: Training; /** The exercise being looked at. */ index: number; landed: string | null; onPick(index: number): void;
+}) {
+  const { session, editing, needsSet } = run;
   const { moves } = session.routine;
   const { width, scale } = useLayout();
   const short = useShort();
   const scroll = useRef<ScrollView>(null);
   const along = useRef(0);
   const spots = useRef<Record<string, number>>({});
+  const place = (key: string) => (x: number) => { spots.current[key] = x; };
   const total = moves.reduce((n, move) => n + move.sets, 0);
   const need = sizes.tileNow + (moves.length - 1) * sizes.tile + total * (sizes.step + sizes.gap) + moves.length * sizes.gap;
   const tight = need > width - 48;
-  const place = index * (sizes.tileTight + sizes.gapTight) + moves.slice(0, index).reduce((n, move) => n + move.sets, 0) * (sizes.stepTight + sizes.gapTight);
-  useEffect(() => { if (tight) scroll.current?.scrollTo({ x: Math.max(0, place - width / 3), animated: true }); }, [tight, place, width]);
+  const start = index * (sizes.tileTight + sizes.gapTight) + moves.slice(0, index).reduce((n, move) => n + move.sets, 0) * (sizes.stepTight + sizes.gapTight);
+  useEffect(() => { if (tight) scroll.current?.scrollTo({ x: Math.max(0, start - width / 3), animated: true }); }, [start, tight, width]);
   const side = tight ? sizes.tileTight : sizes.tile, sideNow = tight ? sizes.tileNowTight : sizes.tileNow;
   const at = session.sets.find(set => set.id === landed);
   const from = at ? moves.findIndex(move => move.key === at.key) : -1;
-  const spot = at && from >= 0 ? spots.current[from + '/' + setsOf(session, moves[from]).indexOf(at)] : undefined;
-  return <View style={w.track}>
+  const group = spots.current[from], inside = at && from >= 0 ? spots.current[from + '/' + setsOf(session, moves[from]).indexOf(at)] : undefined;
+  const spot = group === undefined || inside === undefined ? undefined : group + inside;
+  return <View style={w.track} accessibilityRole="tablist" accessibilityLabel="Exercises in this workout">
     <ScrollView ref={scroll} scrollEventThrottle={32} onScroll={({ nativeEvent }) => { along.current = nativeEvent.contentOffset.x; }} horizontal showsHorizontalScrollIndicator={false} style={s.fit} keyboardShouldPersistTaps="handled"
       contentContainerStyle={[w.trackRow, short && w.trackRowShort, tight && w.trackRowTight]}>
       {moves.map((move, i) => {
@@ -105,11 +109,11 @@ export function Track({ run, landed }: { run: Training; landed: string | null })
         const done = sets.length >= move.sets;
         const grow = now ? sideNow : side;
         const height = (now ? sizes.tall + 4 : sizes.tall - 4) * (tight ? 0.84 : 1);
-        return <React.Fragment key={move.key}>
-          <Squeeze accessibilityRole="button" accessibilityState={{ selected: now }} hitSlop={sizes.reach}
+        return <View key={move.key} onLayout={({ nativeEvent: { layout } }) => place(String(i))(layout.x)}>
+          <Squeeze accessibilityRole="tab" accessibilityState={{ selected: now }} aria-selected={now} hitSlop={sizes.reach}
             accessibilityLabel={`${move.name}, ${sets.length} of ${count(move.sets, 'set')} done`}
             accessibilityHint={done ? 'Opens its last set.' : 'Moves to this exercise.'}
-            onPress={() => { if (done) run.edit(sets[sets.length - 1]); else run.choose(i); }} style={w.tile}>
+            onPress={() => onPick(i)} style={[w.tile, tight && w.tileTight]}>
             <Pop mark={done + '/' + now}>
               <View style={[w.slab, { width: grow, height }, done ? w.slabDone : now && w.slabNow, done && now && w.slabDoneNow]}>
                 <View style={w.upright}>
@@ -118,13 +122,13 @@ export function Track({ run, landed }: { run: Training; landed: string | null })
                 </View>
               </View>
             </Pop>
+            {Array.from({ length: move.sets }, (_, n) => <Step key={n} tight={tight} done={n < sets.length}
+              now={now && !editing && n === sets.length} fresh={!!landed && sets[n]?.id === landed} onPlace={place(i + '/' + n)} />)}
           </Squeeze>
-          {Array.from({ length: move.sets }, (_, n) => <Step key={n} tight={tight} done={n < sets.length}
-            now={i === index && needsSet && !editing && n === sets.length} fresh={!!landed && sets[n]?.id === landed} onPlace={x => { spots.current[i + '/' + n] = x; }} />)}
-        </React.Fragment>;
+        </View>;
       })}
     </ScrollView>
-    {spot !== undefined && <Burst mark={landed} count={9} reach={scale > 1 ? 130 : 112} style={[w.landing, { left: spot - along.current }]} />}
+    {spot !== undefined && <Burst mark={landed} count={7} reach={scale > 1 ? 84 : 72} style={[w.landing, { left: spot - along.current }]} />}
   </View>;
 }
 

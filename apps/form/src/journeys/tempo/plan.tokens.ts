@@ -11,14 +11,14 @@ export const planStyle = StyleSheet.create({
   bleed,
   head: { ...row, justifyContent: 'space-between', minHeight: 56, gap: 8, paddingTop: 6 },
   days: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 18, paddingTop: 10, paddingBottom: 6 },
-  day: { width: 82, alignItems: 'center', gap: 8, paddingBottom: 4 },
-  dayLarge: { width: 108 },
+  day: { width: 88, alignItems: 'center', gap: 8, paddingBottom: 4 },
+  dayLarge: { width: 114 },
   dayPair: { flexDirection: 'row' },
-  ring: { width: 72, height: 92, ...center },
-  ringLarge: { width: 92, height: 116 },
+  ring: { width: 80, height: 92, ...center },
+  ringLarge: { width: 104, height: 120 },
   dayWords: { alignItems: 'center' },
-  between: { flexDirection: 'row', gap: 3, height: 92, alignItems: 'center', justifyContent: 'center', minWidth: 14 },
-  betweenLarge: { height: 116 },
+  between: { flexDirection: 'row', gap: 3, height: 92, alignItems: 'center', justifyContent: 'center', minWidth: 12 },
+  betweenLarge: { height: 120 },
   restMark: { width: 5, height: 15, borderRadius: 3, backgroundColor: color.rule, transform: [{ skewX: '-20deg' }] },
 
   hero: { gap: 2, marginTop: 6 },
@@ -74,11 +74,10 @@ export const planStyle = StyleSheet.create({
   addSetBack: { backgroundColor: color.surface, borderWidth: 2, borderStyle: 'dashed', borderColor: color.plan },
   steppers: { flexDirection: 'row', gap: 10, marginTop: 10 },
   steppersLarge: { flexDirection: 'column' },
-  stepper: { ...row, flexGrow: 1, flexBasis: 0, minHeight: 60, padding: 6, ...round, backgroundColor: color.field, justifyContent: 'space-between' },
+  stepper: { ...row, flexGrow: 1, flexBasis: 0, minHeight: 64, padding: 4, ...round, backgroundColor: color.field, justifyContent: 'space-between' },
   stepperLarge: { flexBasis: 'auto' },
-  stepKey: { ...center, ...round, width: 48, height: 48, backgroundColor: color.surface },
-  stepKeySmall: { width: 44, height: 44 },
-  stepValue: { ...center, flexShrink: 1, minWidth: 40 },
+  stepKey: { ...center, ...round, width: 56, height: 56, backgroundColor: color.surface },
+  stepValue: { ...center, flexShrink: 1, minWidth: 44 },
   still: { ...center, flex: 1, minHeight: 60 },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   how: { marginTop: 12, gap: 10 },
@@ -91,15 +90,19 @@ export const planStyle = StyleSheet.create({
   cardPortrait: { width: 116, height: 116, marginTop: -16 },
   cardBack: { position: 'absolute', top: 0, bottom: 0, left: 6, right: 6, borderRadius: 24, borderCurve: 'continuous', transform: [{ skewX: '-8deg' }] },
 
-  editRow: { paddingVertical: 8 },
-  drag: { ...row, flex: 1, minWidth: 0, gap: 10 },
-  dragRow: { ...row, gap: 6 },
-  editTools: { ...row, justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingLeft: 32, marginTop: 4 },
-  count: { ...row, padding: 4, ...round, backgroundColor: color.field },
-  countText: { minWidth: 62, textAlign: 'center' },
-  order: { ...row, gap: 6 },
-  orderKey: { ...center, ...round, width: 44, height: 44, backgroundColor: color.neutral },
-  orderOff: { backgroundColor: color.surface },
+  editRow: { paddingVertical: 3 },
+  /** The chosen exercise lies on its own soft slanted ground. */
+  editBack: { position: 'absolute', top: 2, bottom: 2, left: -10, right: -10, borderRadius: 26, borderCurve: 'continuous', backgroundColor: color.field },
+  drag: { ...row, minHeight: 66, gap: 10, paddingVertical: 5, paddingRight: 4 },
+  grip: { width: 24, gap: 4, paddingLeft: 2 },
+  gripBar: { width: 18, height: 2.5, borderRadius: 2, backgroundColor: color.muted, transform: [{ skewX: '-20deg' }] },
+  gripHeld: { backgroundColor: color.action },
+  editTools: { gap: 10, paddingTop: 4, paddingBottom: 12 },
+  count: { ...row, justifyContent: 'space-between', padding: 4, ...round, backgroundColor: color.tint },
+  countText: { minWidth: 72, textAlign: 'center' },
+  tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tool: { ...row, ...center, ...round, flexGrow: 1, minHeight: 48, gap: 6, paddingHorizontal: 12, backgroundColor: color.surface },
+  toolOff: { backgroundColor: 'transparent' },
   lengths: { flexDirection: 'row', gap: 6, marginTop: 8 },
   lengthsLarge: { flexWrap: 'wrap' },
   length: { ...center, flexGrow: 1, flexBasis: 0, minWidth: 64, minHeight: 60 },
@@ -109,7 +112,7 @@ export const planStyle = StyleSheet.create({
   undo: { ...row, justifyContent: 'space-between', gap: 8, minHeight: 56, paddingLeft: 20, paddingRight: 6, paddingVertical: 4 },
   undoBack: { position: 'absolute', top: 0, bottom: 0, left: 4, right: 4, borderRadius: 24, borderCurve: 'continuous',
     backgroundColor: color.done, transform: [{ skewX: '-5deg' }] },
-  undoKey: { ...center, ...round, minHeight: 44, paddingHorizontal: 16, backgroundColor: color.surface },
+  undoKey: { ...center, ...round, minHeight: 48, paddingHorizontal: 16, backgroundColor: color.surface },
 
   week: { marginTop: 26, gap: 10 },
   why: { gap: 6, paddingTop: 2 },
@@ -118,11 +121,11 @@ export const planStyle = StyleSheet.create({
 export const tiles = [color.ice, color.limeSoft, color.tint, color.peachSoft];
 export const planMotion = {
   /** A chosen day's band is pulled taller and a little narrower. */
-  tall: 1.13, thin: 0.95, slack: 0.9,
+  tall: 1.13, thin: 0.95, slack: 0.94,
   /** The list settles before the page scrolls to an opened row. */
-  beat: 60, dock: 112, dockLarge: 176, strip: 60, hold: 220, slip: 8, lift: 1.03, away: 190, dayStep: 100, unroll: 0.72, tilt: -7, gone: 190,
+  beat: 60, dock: 120, strip: 60, done: 78, hold: 220, slip: 8, lift: 1.03, away: 190, dayStep: 104, unroll: 0.72, tilt: -7, gone: 190,
 } as const;
 /** The band around a day, drawn in its own small canvas. */
-export const ring = { width: 72, height: 92, x: 7, y: 7, w: 58, h: 78, r: 29, band: 11, rim: 1.4 } as const;
+export const ring = { width: 80, height: 92, x: 7, y: 7, w: 66, h: 78, r: 32, band: 11, rim: 1.4 } as const;
 export const upcoming = 7;
 export const step = { lb: 5, kg: 2.5, repMax: 50, loadMin: { lb: 2.5, kg: 1 }, loadMax: 500, setMax: 5, moveMax: 14 } as const;
