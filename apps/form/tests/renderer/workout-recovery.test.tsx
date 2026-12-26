@@ -87,7 +87,7 @@ function server(unset = false, earlier: WorkoutSession[] = []) {
 }
 
 /** A fresh app process over the same device storage, signed in as `accountId`, resuming the open workout. */
-async function openWorkout(backend: ReturnType<typeof server>, accountId = 'account-1') {
+async function openWorkout(backend: ReturnType<typeof server>, accountId = 'account-1', loadLabel = 'kg') {
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
   const auth = api.captureAuthContext(), resources = new FormResources(api);
   // Load the source port statically to keep FormResources' dynamic import out of Jest.
@@ -96,7 +96,7 @@ async function openWorkout(backend: ReturnType<typeof server>, accountId = 'acco
   });
   const view = await render(<TrainingSlot account={account(accountId)} resources={resources} appMode="basic" sessionGeneration="first"
     isCurrentSession={auth.isCurrent} plans={[plan]} storedPlans={[plan]} activePlan={plan}
-    exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
+    exercises={[{ id: 'row', name: loadLabel === 'Whole bar' ? 'Barbell row' : 'Dumbbell row', loadLabel, retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
     entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}
     savedFirstPlanDestination={() => null} reload={async () => {}} />, {
     wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider>,
@@ -207,13 +207,17 @@ test('an unset weight asks the person to find one and says how, until the first 
   expect(screen.queryByTestId('a-workout-start-guide')).toBeNull();
 });
 
-test('the next workout fills in last time and says so, and the first set can be saved as it stands', async () => {
-  const finished = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+function returningWorkout(days: number, weightKg: number) {
+  const finished = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
   const target = { ...plan.items[0]!, targetKg: 0 };
   const before: WorkoutSession = { id: 'before', revision: 5, planId: plan.id, planRevision: plan.revision, status: 'completed',
     planSnapshot: { ...plan, items: [target] }, occurrences: [{ id: 'old', itemId: 'item', exerciseId: 'row', position: 0, target }],
-    sets: [1, 2, 3].map(n => ({ ...savedSet(n, 7), id: `old-${n}`, occurrenceId: 'old', weightKg: 20 })), startedAt: finished, completedAt: finished };
-  const backend = server(true, [before]);
+    sets: [1, 2, 3].map(n => ({ ...savedSet(n, 7), id: `old-${n}`, occurrenceId: 'old', weightKg })), startedAt: finished, completedAt: finished };
+  return server(true, [before]);
+}
+
+test('the next workout fills in last time and says so, and the first set can be saved as it stands', async () => {
+  const backend = returningWorkout(3, 20);
   await openWorkout(backend);
   expect(screen.getByTestId('a-workout-next')).toHaveTextContent('Last time: 20 kg for 7, 7, 7 reps. Use 20 kg again and add a rep to any set below 8.');
   expect(screen.queryByTestId('a-workout-start-guide')).toBeNull();
@@ -221,12 +225,21 @@ test('the next workout fills in last time and says so, and the first set can be 
   expect(sets(backend)[0]!.body).toMatchObject({ reps: 8, weightKg: 20 });
 });
 
-test('Start tapped before history loads still opens the workout that is due', async () => {
+test('after a break the workout and saved set both respect the empty bar', async () => {
+  const backend = returningWorkout(43, 22.5);
+  await openWorkout(backend, 'account-1', 'Whole bar');
+  expect(screen.getByTestId('a-workout-next')).toHaveTextContent('Last time: 22.5 kg for 7, 7, 7 reps. After the break, start at 20 kg and see how you feel.');
+  await press('a-workout-primary');
+  expect(sets(backend)[0]!.body).toMatchObject({ reps: 6, weightKg: 20 });
+});
+
+test.each([false, true])('Start tapped before history loads still opens the workout that is due (all movements replaced: %s)', async edited => {
   const week = [1, 2].map(place => ({ ...plan, id: `w${place}`, name: `Full body ${place === 1 ? 'A' : 'B'}`,
     items: [{ ...plan.items[0]!, id: `starter-w${place}of2-row` }] }));
   const [first, second] = week as [Plan, Plan];
   const finished: WorkoutSession = { id: 'done', revision: 5, planId: first.id, planRevision: first.revision, status: 'completed', planSnapshot: first,
     occurrences: [{ id: 'occ', itemId: first.items[0]!.id, exerciseId: 'row', position: 0, target: first.items[0]! }], sets: [savedSet(1)], startedAt: at, completedAt: at };
+  const currentWeek = edited ? week.map(p => ({ ...p, items: p.items.map(item => ({ ...item, id: 'replacement' })) })) : week;
   let arrive = () => {};
   const loaded = new Promise<void>(resolve => { arrive = resolve; });
   const reply = (value: unknown) => { const response = new Response(JSON.stringify(value)); response.json = async () => value; return response; };
@@ -241,7 +254,7 @@ test('Start tapped before history loads still opens the workout that is due', as
   const auth = api.captureAuthContext(), resources = new FormResources(api);
   resources.sourceTraining = async () => createSourceTrainingResources(api.request.bind(api), () => {});
   await render(<TrainingSlot account={account('account-1')} resources={resources} appMode="basic" sessionGeneration="first"
-    isCurrentSession={auth.isCurrent} plans={week} storedPlans={week} activePlan={first}
+    isCurrentSession={auth.isCurrent} plans={currentWeek} storedPlans={currentWeek} activePlan={currentWeek[0]!}
     exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
     entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}
     savedFirstPlanDestination={() => null} reload={async () => {}} />, {

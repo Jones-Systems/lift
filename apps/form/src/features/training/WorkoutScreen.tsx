@@ -24,7 +24,7 @@ import {
   repsRange, sessionTotals, setsOf, starredCues, toServerError, type Remote,
 } from './model';
 import { loadKind, startGuide, targetLoad } from '../shared/copy';
-import { liftRecords, nextLine, nextTarget, stepKg } from './progression';
+import { liftRecords, lightestKg, nextLine, nextTarget, stepKg } from './progression';
 import { rowStatus, SetLogRow, TargetTable, type TargetRow } from './parts';
 import type { SetCommand, useWorkout } from './useWorkout';
 import { useWorkoutSpeech } from './workoutSpeech';
@@ -107,7 +107,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
   const kind = loadKind(exercise?.loadLabel);
   const records = history && exercise && active && target.targetKg === 0
     ? liftRecords(history.items.filter((x) => x.id !== session.id), occurrence.exerciseId) : [];
-  const suggested = records.length ? nextTarget(target, kind, records, Date.now(), stepKg(exercise?.loadLabel, loadUnit)) : null;
+  const suggested = records.length ? nextTarget(target, kind, records, Date.now(), stepKg(exercise?.loadLabel, loadUnit), lightestKg(exercise?.loadLabel, loadUnit)) : null;
   const suggestion = suggested && nextLine(suggested, kind, target, records.at(-1)!, (kg) => loadLabel(kg, loadUnit));
   // Prefill from the last logged set of this occurrence, otherwise the suggestion or the snapshot target.
   const lastLogged = queuedSets.at(-1) ?? last;

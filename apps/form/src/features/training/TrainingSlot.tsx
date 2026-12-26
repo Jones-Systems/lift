@@ -20,7 +20,7 @@ import {
   activeFrom, commandStateFrom, mergeSession, newestOver, plural, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
 } from './model';
 import { CoachUnavailable, HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
-import { nextWorkout, starterPlace } from './progression';
+import { mayRotate, nextWorkout } from './progression';
 import { pendingSetStore } from './pendingSets';
 import { TC } from './copy';
 import { useShortSession } from './shortSession';
@@ -176,7 +176,7 @@ function TrainingHome(ctx: TrainingProps) {
   const legacyPages = legacyHistory(history);
   const activePlan = legacyPages.status === 'ready' ? nextWorkout(ctx.plans, legacyPages.value.items) : ctx.activePlan;
   // The separate active-workout read may finish before we know which workout is due.
-  const choosing = legacyPages.status === 'loading' && !!activePlan && !!starterPlace(activePlan) && ctx.plans.length > 1;
+  const choosing = legacyPages.status === 'loading' && mayRotate(ctx.plans);
   const shortSession = useShortSession(activePlan);
   const [shortExpired, setShortExpired] = useState(false);
   const lastShort = useRef(shortSession.short);
