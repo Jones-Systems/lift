@@ -117,3 +117,37 @@ test('Facebook is recognized even when the account also has a phone suffix', () 
   assert.equal(signInMethodLabel('phone', '1234'), 'Phone · ending 1234');
   assert.equal(signInMethodLabel('google'), 'Google');
 });
+
+test('shared golden layouts round-trip and invalid v2 sections fail the entire read', () => {
+  const { v1, v2 } = require('../../../../../services/api/tests/fixtures/ui-customization-v2.json');
+  for (const config of [v1, v2]) assert.deepEqual(decodeUiCustomization(saved(config)), saved(config));
+  for (const edit of [
+    c => c.screens.splice(0), c => c.screens.push(c.screens[0]), c => { c.appearance.figure = 'other'; },
+    c => { c.screens[0].title = 'History'; }, c => { c.screens[0].title = 'a'.repeat(21); },
+    c => { c.screens[0].blocks[0].type = 'form_checks'; }, c => { c.screens[0].blocks.forEach(b => { b.hidden = true; }); },
+    c => { c.theme = null; }, c => { c.home.blocks[0].type = 'unsupported'; },
+    c => { c.navigation.items[0].label = 'x' + '\u0301'.repeat(16384); },
+  ]) {
+    const config = structuredClone(v2);
+    edit(config);
+    assert.throws(() => decodeUiCustomization(saved(config)), /invalid_ui_customization/);
+  }
+});
+
+test('version fallback requires explicit refusal and remains bound to the session', async () => {
+  const { ApiError } = load('api/transport');
+  const { FormResources } = loader({ 'api/client.ts': { ApiError } })('api/resources');
+  const old = saved(defaultUiConfig('basic'));
+  for (const [status, code, fallback] of [[422, 'unsupported_version', true], [404, 'missing', true],
+    [422, 'invalid_request', false], [401, 'expired', false], [503, 'unavailable', false]]) {
+    const paths = [];
+    const resources = new FormResources({ captureAuthContext: () => ({ isCurrent: () => true }), request: async path => {
+      paths.push(path);
+      if (paths.length === 1) throw new ApiError(status, code, code);
+      return old;
+    } });
+    if (fallback) assert.deepEqual(await resources.uiCustomization(), old);
+    else await assert.rejects(resources.uiCustomization(), { code });
+    assert.deepEqual(paths, ['/v1/me/ui-customization?version=2', ...(fallback ? ['/v1/me/ui-customization'] : [])]);
+  }
+});

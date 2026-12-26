@@ -72,9 +72,15 @@ export class FormResources {
   uiCustomization = async (mode: AppMode = 'basic') => {
     const auth = this.api.captureAuthContext();
     const { decodeUiCustomization } = await import('./uiCustomization');
-    return this.request('/v1/me/ui-customization', 'GET', undefined, undefined, {
-      isCurrent: () => auth.isCurrent(), decode: value => decodeUiCustomization(value, mode),
+    const path = '/v1/me/ui-customization';
+    const read = (url: string) => this.request(url, 'GET', undefined, undefined, {
+      isCurrent: () => auth.isCurrent(), decode: value => decodeUiCustomization(value, mode, true),
     });
+    try { return await read(path + '?version=2'); }
+    catch (error) {
+      if (!(error instanceof ApiError) || (error.status !== 404 && !(error.status === 422 && error.code === 'unsupported_version'))) throw error;
+      return read(path);
+    }
   };
   profile = (current: Profile, changes: Partial<Fields<Profile>>) =>
     this.request<Profile>('/v1/me/profile', 'PATCH', { ...changes, expectedRevision: current.revision });

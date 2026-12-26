@@ -629,6 +629,7 @@ finally:
         tree = self.root / 'source'
         (tree / 'apps/form/e2e').mkdir(parents=True)
         (tree / 'apps/form/e2e/journeys.json').write_text(json.dumps(contract))
+        (tree / 'apps/form/app.json').write_bytes((REPO / 'apps/form/app.json').read_bytes())
         (tree / 'services/api').mkdir(parents=True)
         for outcome in ('passed', 'failed', 'timeout'):
             with self.subTest(outcome=outcome):
@@ -649,6 +650,8 @@ finally:
                         if name == 'java-version': return 'openjdk version "17.0.1"'
                         if name == 'maestro-version': return '2.11.0\n'
                         owner.assertIn('E2E_SEQUENTIAL=true', command)
+                        owner.assertIn('E2E_API_ORIGIN=' + contract['api_origin'], command)
+                        owner.assertIn('E2E_APP_ID=' + json.loads((tree / 'apps/form/app.json').read_text())['expo']['ios']['bundleIdentifier'], command)
                         owner.assertIn('E2E_FRESH_SIMULATOR=false', command)
                         if outcome == 'failed': raise RuntimeError('journey failed')
                         if outcome == 'timeout': raise TimeoutError('journey timed out')
@@ -724,6 +727,7 @@ finally:
         tree = self.root / 'overlap-source'
         (tree / 'apps/form/e2e').mkdir(parents=True)
         (tree / 'apps/form/e2e/journeys.json').write_text(json.dumps(contract))
+        (tree / 'apps/form/app.json').write_bytes((REPO / 'apps/form/app.json').read_bytes())
         (tree / 'services/api').mkdir(parents=True)
         scratch = self.root / 'overlap-scratch'
         output = self.root / 'overlap-output'
@@ -764,6 +768,7 @@ finally:
         tree = self.root / 'fresh-source'
         (tree / 'apps/form/e2e').mkdir(parents=True)
         (tree / 'apps/form/e2e/journeys.json').write_text(json.dumps(contract))
+        (tree / 'apps/form/app.json').write_bytes((REPO / 'apps/form/app.json').read_bytes())
         (tree / 'services/api').mkdir(parents=True)
         ci_manifest = {
             'schema': 'form-ios-simulator/v1',
@@ -937,6 +942,19 @@ class JourneyContractTests(unittest.TestCase):
             '- waitForAnimationToEnd:\n    timeout: 5000\n'
             '- tapOn:\n    id: a-back\n    text: "Back to Today"\n    retryTapIfNoChange: false\n'
             '- extendedWaitUntil:\n    visible:\n      id: screen-today\n    timeout: 30000\n'))
+
+    def test_studio_save_precedes_foreground_and_custom_tab_assertions(self):
+        root = REPO / 'apps/form/e2e/maestro'
+        flow = (root / '08-studio-sync.yaml').read_text()
+        script = (root / 'helpers/studio-save.js').read_text()
+        self.assertIn('http.put(', script)
+        self.assertIn('/v1/me/ui-customization?version=2', script)
+        self.assertIn('expectedRevision: view.revision', script)
+        self.assertIn('form.ui-customization/v2', script)
+        markers = ['- pressKey: Home', '- runScript: helpers/studio-save.js', '- launchApp:', 'stopApp: false',
+                   '- tapOn: "Numbers"', 'visible: "Studio summary"', '- takeScreenshot: 08-studio-sync',
+                   '- tapOn: "History"', 'id: screen-history']
+        self.assertEqual([flow.index(m) for m in markers], sorted(flow.index(m) for m in markers))
 
     def test_single_contract_names_order_and_screenshots(self):
         contract = e2e.load_contract(REPO / 'apps/form/e2e/journeys.json')

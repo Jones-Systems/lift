@@ -4,6 +4,7 @@ flows:
   - "04-session-lifecycle.yaml"
   - "06-settings.yaml"
   - "07-body-session-only.yaml"
+  - "08-studio-sync.yaml"
 executionOrder:
   continueOnFailure: false
   flowsOrder:
@@ -12,3 +13,4 @@ executionOrder:
     - 04-session-lifecycle
     - 06-settings
     - 07-body-session-only
+    - 08-studio-sync
