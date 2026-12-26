@@ -159,10 +159,13 @@ export type ReviewLift = Extract<ExerciseKind, 'squat' | 'rdl' | 'deadlift'>;
 
 export type CameraView = 'side' | 'front' | 'oblique';
 
-/** Raw pose and plate observations from the same camera frame. Omit bar when no detector ran. */
-export type PreSetFrame = PoseFrame & {
-  bar?: (Omit<BarTrackPoint, 't'> & { source: 'tracked' })
-    | { source: 'interpolated' | 'occluded' | 'pose_proxy' };
+/** Raw pose and plate observations from the same camera frame. */
+export type PreSetFrame = {
+  frame: PoseFrame;
+  bar: BarSample | null;
+  sequence?: number;
+  sessionId?: string;
+  view?: CameraView | 'unknown';
 };
 
 export type PreSetBodyPart = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'foot';
@@ -171,12 +174,28 @@ export type PreSetIssue =
   | { code: 'wrong_angle'; view: CameraView }
   | { code: 'too_close' | 'too_far' | 'bar_not_seen' | 'bar_cut_off' };
 
-export type PreSetSetup =
-  | { status: 'ready' | 'cant_tell'; reasons: readonly [] }
-  | { status: 'not_ready'; reasons: readonly [PreSetIssue, ...PreSetIssue[]] };
+export type PreSetUncertainty =
+  | { code: 'joint_uncertain'; part: PreSetBodyPart; side: 'left' | 'right' }
+  | { code: 'angle_uncertain' | 'side_unresolved' | 'bar_unavailable' | 'bar_uncertain'
+      | 'window_too_short' | 'frame_shape_unknown' | 'visibility_changes' };
+
+export type PreSetDecision =
+  | { status: 'ready'; reasons: readonly [] }
+  | { status: 'not_ready'; reasons: readonly [PreSetIssue, ...PreSetIssue[]] }
+  | { status: 'cant_tell'; reasons: readonly [PreSetUncertainty, ...PreSetUncertainty[]] };
+
+export type PreSetMeasurement =
+  | 'rep_count' | 'knee_angle' | 'hip_angle' | 'trunk_angle' | 'elbow_angle' | 'upper_arm_angle'
+  | 'shin_angle' | 'thigh_angle' | 'hip_height'
+  | 'bar_path' | 'heel_lift' | 'midfoot_alignment';
+
+/** Overall readiness covers the core body view. A measurement's result covers its own inputs. */
+export type PreSetSetup = PreSetDecision & {
+  measurements: Readonly<Partial<Record<PreSetMeasurement, PreSetDecision>>>;
+};
 
 /** All currently reviewed lifts default to a side view. */
-export type PreSetSetupOptions = { view?: CameraView };
+export type PreSetSetupOptions = { view?: CameraView; footPoints?: boolean };
 
 /**
  * How the clip was captured. 'offline' is a finished clip analysed after the set; 'live' is camera
@@ -193,6 +212,57 @@ export type CaptureProtocol = { mode: 'offline' | 'live'; view: CameraView; nomi
 export type PlateCalibration =
   | { calibrated: true; plateDiameterMm: number; plateDiameterFrameHeight: number }
   | { calibrated: false };
+
+// Movement assessment preview -------------------------------------------------------------------
+
+export type Reason = WithheldReason | 'unknown_view' | 'ambiguous' | 'unsupported' | 'invalid_input' | 'identity_uncertain'
+  | 'missing_reference' | 'uncertain_contact' | 'not_comparable' | 'insufficient_evidence' | 'disabled' | 'safety_hold';
+export type Confidence = Exclude<ConfidenceLevel, 'low'>;
+export type UnknownResult = { status: 'not_sure'; confidence: 'low'; reason: Reason };
+export type BarSample = { source: 'tracked' | 'interpolated'; point: BarTrackPoint } | { source: 'occluded'; t: number };
+
+/** Detector capabilities. A supported signal can still be absent in individual frames. */
+export type PreviewSignals = { footPoints: boolean; supportPlane: boolean; plateTracker: boolean };
+export type PreviewPoseEvent = PreSetFrame & {
+  schema: 'movement.preview-pose/v1';
+  signals: PreviewSignals;
+  sessionId: string;
+  sequence: number;
+  /** An observation in one frame. Continuity across frames is part of Film instead. */
+  singleSubject: boolean | null;
+  actualFps: number;
+  view: CameraView | 'unknown';
+};
+export type Film = {
+  previewSignals?: PreviewSignals;
+  frames: readonly PoseFrame[];
+  bar: readonly BarSample[];
+  protocol: Omit<CaptureProtocol, 'view'> & { view: CameraView | 'unknown' };
+  calibration: PlateCalibration;
+  /** Direct evidence about the starting surface, independent of the joint detector. */
+  support: 'flat' | 'raised' | 'unknown';
+  singleSubject: boolean | null;
+};
+
+export type Fix = {
+  code: SetupIssue | 'joint_hidden' | 'foot_hidden' | 'plate_hidden' | 'unstable';
+  side?: 'left' | 'right';
+  joint?: Joint;
+  message: string;
+};
+
+export type Metric = 'kneeInteriorDeg' | 'trunkThighBendDeg' | 'pelvisThighFlexionDeg' | 'trunkLeanDeg' | 'flatFootShinDeg'
+  | 'armElevationDeg' | 'elbowInteriorDeg' | 'thighAboveLevelDeg' | 'hipDropCm' | 'kneeOffsetShins' | 'kneeDifferenceDeg'
+  | 'eccentricS' | 'pauseS' | 'concentricS' | 'driftShare' | 'meanConcentricMps' | 'midfootTurnShareHeight' | 'midfootMaxShareHeight';
+export type FramingTarget = Metric | 'reps' | 'ascent' | 'heel' | 'speed';
+export type UnavailableFraming =
+  | { target: FramingTarget; status: 'unavailable'; reason: Reason; fix?: Fix }
+  | { target: FramingTarget; status: 'not_sure'; reason: Reason };
+export type MeasurementFraming = UnavailableFraming | { target: FramingTarget; status: 'framed'; confidence: Confidence };
+export type FilmingCheckResult =
+  | (UnknownResult & { measurements: readonly UnavailableFraming[] })
+  | { status: 'ready'; confidence: Confidence; measurements: readonly MeasurementFraming[] }
+  | { status: 'not_ready'; fixes: readonly [Fix, ...Fix[]]; confidence: Confidence; measurements: readonly UnavailableFraming[] };
 
 /** Eccentric (lowering) duration the review compares against, in seconds; null means no target. */
 export type TempoTarget = { eccentricMinS: number; eccentricMaxS: number } | null;

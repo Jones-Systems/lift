@@ -43,8 +43,8 @@ export const MAX_EDGE_FRAME_SHARE = 0.1;
 export const PRE_SET = Object.freeze({
   windowS: 1,
   minSpanS: 0.6,
-  maxGapS: 0.2,
-  readyTimeShare: 0.75,
+  maxGapS: 0.5, // Restart after the preview's freshness limit.
+  maxSampleSpanS: 0.25, // Bound how much time each observation can represent near 5 Hz.
   issueTimeShare: 0.65,
   nearShoulderConfidenceGap: 0.08,
   minObservedJoints: 3,
