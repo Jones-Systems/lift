@@ -5,12 +5,12 @@ import type { AnatomyHeader, Body } from '../body';
 import { createBody } from '../body';
 import type { Exercise } from '../exercise';
 import { fitsFor, LEAST_ANKLE, USUAL_ANKLE, type Checked as Case, type Fitted, type Limits, type Setup } from './fit';
-import { haveFrom, needsFrom, sticksAt, stopOf, type Evidence, type Have, type Joint, type Needs, type Stop } from './needs';
+import { compareReach, flatFoot, haveFrom, needsFrom, WIDE, type Comparisons, type Evidence, type Have, type Stuck } from './needs';
 import { buildOf, vary, type Build, type Person } from './person';
 import { factorsOf, shapeBody } from './shape';
 
 /** Who it is for. `ankleError` is one standard deviation of the ankle reading, in degrees. */
-export type Lifter = Evidence & { person: Person; heelsLift?: boolean };
+export type Lifter = Evidence & Comparisons & { person: Person; heelsLift?: boolean; observedLift?: string };
 /** How far lifters lean a shin forward over a flat foot, unloaded, in degrees from upright: 42, give or take 5.7 (Fuglsang and others 2017). Active students average 39 to 51 (Dill and others 2014). */
 const ORDINARY_SHIN = 42, SHIN_SPREAD = 5.7;
 /** Degrees a phone held to the shin is off by. Testers did a little better; nobody has studied people doing it alone. */
@@ -39,11 +39,9 @@ export type Why = { usual: number; limbs: number; ankles: number; together: numb
 export type Way = { help: 'stance' | 'heels' | 'both' | 'blocks'; setup: Setup; lean: number; short: number; enough: boolean };
 /** `maybe` marks help that is only offered in case: the ankles as read do not need it, or slightly freer ones would not. */
 export type Step = { when: 'now' | 'meanwhile' | 'later'; text: string; setup?: Setup; maybe?: true };
-export type Reach = { needs: Required<Needs>; have: Have; stop: Stop; text: string };
+export type Reach = { needs: ReturnType<typeof needsFrom>; have: Have; stuck: Stuck; tryWider: boolean; text: string };
 export type Guide = { lift: string; reach?: Reach; fitted: Fitted; /** `scanned` when no fit held: draw the file on the figure as scanned, and say `note`. */ body: 'theirs' | 'scanned'; note?: string; facts: Fact[]; why?: Why; ways: Way[]; path: Step[]; /** The ankle bend at which this lift needs no help, in degrees. */ free?: number };
 
-/** Feet a good deal wider than hip width, turned out to match. The widest stance that every body in the tests can hold. */
-const WIDE: Setup = { stance: 2.3, toeOut: 25 };
 /** Metres of heel lift: a small plate under each heel, or lifting shoes. Studies used 2 to 2.5 cm. */
 const HEELS: Setup = { wedge: 0.02 };
 /** A squat this many degrees further over than the same limbs need with usual ankles is one the ankles spoil. */
@@ -54,7 +52,7 @@ const LEVEL = 80;
 const GAIN = 4;
 
 const DEG = Math.PI / 180, whole = (n: number): number => Math.round(n);
-type Mine = { build: Build; body: Body; usual: Body; limits: Limits; run: (body: Body, limits: Limits, setup?: Setup) => Case; thigh: (sds: number) => Body; ankleError: number };
+type Mine = { build: Build; body: Body; usual: Body; limits: Limits; run: (body: Body, limits: Limits, setup?: Setup) => Case; thigh: (sds: number) => Body; ankleError: number; observed: boolean };
 type Told = Omit<Guide, 'lift' | 'fitted' | 'body'>;
 
 /** Nothing, when some fit that was only a question does not exist. */
@@ -86,19 +84,20 @@ function squat(m: Mine): Told {
   /** Centimetres the hips stop above full depth. */
   const short = (c: Case): number => Math.max(0, Math.sin(c.low.thigh * DEG) - Math.sin(loose.low.thigh * DEG)) * m.build.parts.thigh.cm, good = (c: Case): boolean => short(c) < 1 && c.low.lean <= loose.low.lean + LEEWAY;
   const give = unsure(m, (c) => c.low.lean), lean = mine.low.lean, own = whole(loose.low.lean), stopped = short(mine);
-  fact.push({ what: 'lean', value: lean, low: lean - give, high: lean + give, usual: plain.low.lean, unit: 'degrees', text: `Expect your back to lean about ${whole(lean)}° at the bottom, give or take a few.${good(mine) ? ' That suits your build, so there is no need to force yourself upright.' : ` With freer ankles it would be nearer ${own}°.`}` });
+  fact.push({ what: 'lean', value: lean, low: lean - give, high: lean + give, usual: plain.low.lean, unit: 'degrees', text: `Expect your back to lean about ${whole(lean)}° at the bottom, give or take a few.${good(mine) ? ' That suits your build, so there is no need to force yourself upright.' : ` The reference rep is nearer ${own}°.`}` });
   // Asked again with ankles one standard deviation freer and stiffer: help is only certain if both need it, and still worth a mention if one does.
   const fine = (by: number): boolean => limits.ankle !== undefined && (attempt(() => good(run(body, bent(limits, by)))) ?? false), sure = !fine(m.ankleError);
-  if (stopped >= 1) { const off = unsure(m, short); fact.push({ what: 'depth', value: stopped, low: Math.max(0, stopped - off), high: stopped + off, usual: 0, unit: 'cm', text: sure ? `Flat-footed, your squat probably stops about ${whole(stopped)} cm above full depth. Lower than that, you are likely to tip back.` : `Flat-footed, your squat may stop a little above full depth, about ${whole(stopped)} cm.` }); }
+  if (stopped >= 1) { const off = unsure(m, short); fact.push({ what: 'depth', value: stopped, low: Math.max(0, stopped - off), high: stopped + off, usual: 0, unit: 'cm', text: `With your heels down, the figure turns back about ${whole(stopped)} cm above full depth.` }); }
   // How far everyone would have to lean to get all the way down, so that the four can be compared.
   const need = (b: Body, l: Limits): number => run(b, l, { anyway: true }).low.lean;
   let why: Why | undefined;
-  if (limits.ankle !== undefined) why = attempt(() => { const both = need(body, limits), stiff = need(usual, limits), u = plain.low.lean; return { usual: u, limbs: loose.low.lean - u, ankles: stiff - u, together: both - loose.low.lean - stiff + u }; }); // Nothing to split if no squat goes all the way down with these ankles.
+  if (!m.observed && limits.ankle !== undefined) why = attempt(() => { const both = need(body, limits), stiff = need(usual, limits), u = plain.low.lean; return { usual: u, limbs: loose.low.lean - u, ankles: stiff - u, together: both - loose.low.lean - stiff + u }; }); // Nothing to split if no squat goes all the way down with these ankles.
   const free = least(5, (ankle) => good(run(body, { ...limits, ankle })));
   if (limits.ankle === undefined) return { facts: fact, ways: [], path: free ? [measureFirst(free)] : [], free };
-  if (good(mine) && fine(-m.ankleError)) return { facts: fact, why, ways: [], path: [], free };
+  if (!m.observed && good(mine) && fine(-m.ankleError)) return { facts: fact, why, ways: [], path: [], free };
   // Ankles that would do as read get help that suits them if they turn out stiffer.
-  const asked = good(mine) ? bent(limits, -m.ankleError) : limits, ways = ([['stance', WIDE], ['heels', HEELS], ['both', { ...WIDE, ...HEELS }]] as const).map(([help, setup]): Way | undefined => attempt(() => { const c = run(body, asked, setup); return { help, setup, lean: c.low.lean, short: short(c), enough: good(c) }; })).filter((w) => w !== undefined);
+  const asked = !m.observed && good(mine) ? bent(limits, -m.ankleError) : limits, ways = ([['stance', WIDE], ['heels', HEELS], ['both', { ...WIDE, ...HEELS }]] as const).map(([help, setup]): Way | undefined => attempt(() => { const c = run(body, asked, setup); return { help, setup, lean: c.low.lean, short: short(c), enough: good(c) }; })).filter((w) => w !== undefined);
+  if (m.observed) return { facts: fact, ways, path: [], free };
   const best = ways.find((w) => w.enough) ?? [...ways].sort((a, b) => a.short - b.short || a.lean - b.lean)[0]; if (!best) return { facts: fact, why, ways, path: [], free };
   const put = { stance: 'Stand wider, with your toes turned out a little more.', heels: 'Put 2 cm under your heels, or wear lifting shoes.', both: 'Put 2 cm under your heels and stand wider, with your toes turned out a little more.', blocks: '' }[best.help];
   if (good(mine)) return { facts: fact, why, ways, path: [{ when: 'now', maybe: true, setup: best.setup, text: `If your heels lift or you tip back, try this. ${put}` }], free };
@@ -109,7 +108,7 @@ function squat(m: Mine): Told {
 
 function deadlift(m: Mine): Told {
   const { run, body, usual, limits } = m, mine = run(body, limits), plain = run(usual, {}), loose = run(body, {}), lean = mine.top.lean, give = unsure(m, (c) => c.top.lean);
-  const facts: Fact[] = [{ what: 'lean', value: lean, low: lean - give, high: lean + give, usual: plain.top.lean, unit: 'degrees', text: `Expect to start with your back about ${whole(90 - lean)}° above level, and your shoulders just ahead of the bar.${lean > loose.top.lean + LEEWAY ? ` With freer ankles your hips would start lower, and your back about ${whole(90 - loose.top.lean)}° above level.` : ''}` }];
+  const facts: Fact[] = [{ what: 'lean', value: lean, low: lean - give, high: lean + give, usual: plain.top.lean, unit: 'degrees', text: `Expect to start with your back about ${whole(90 - lean)}° above level, and your shoulders just ahead of the bar.${lean > loose.top.lean + LEEWAY ? ` In the reference rep the hips start lower, and the back about ${whole(90 - loose.top.lean)}° above level.` : ''}` }];
   if (lean <= LEVEL) return { facts, ways: [], path: [] };
   const ways = [0.025, 0.05, 0.075, 0.1].map((blocks): Way | undefined => attempt(() => { const c = run(body, limits, { blocks }); return { help: 'blocks', setup: { blocks }, lean: c.top.lean, short: 0, enough: c.top.lean <= LEVEL }; })).filter((w) => w !== undefined), best = ways.find((w) => w.enough) ?? ways[ways.length - 1]; if (!best) return { facts, ways, path: [] };
   const free = loose.top.lean <= LEVEL ? least(5, (ankle) => run(body, { ...limits, ankle }).top.lean <= LEVEL) : undefined;
@@ -124,7 +123,7 @@ function lunge(m: Mine): Told {
   const { run, body, usual, limits } = m, mine = run(body, limits), loose = run(body, {}), step = long(mine, body), own = long(loose, body), more = step - own, free = Math.ceil(Math.max(loose.maxAnkle, 0));
   const facts: Fact[] = [{ what: 'step', value: step, usual: long(run(usual, {}), usual), unit: 'cm', text: `Step back about ${whole(step)} cm, measured from toe to toe.` }];
   if (limits.ankle === undefined) return { facts, ways: [], path: [measureFirst(free)], free };
-  return { facts, ways: [], free, path: more < 2 ? [] : [{ when: 'now', text: `That is ${whole(more)} cm further than with freer ankles. It keeps your front shin more upright, so your heel stays down.` }] };
+  return { facts, ways: [], free, path: more < 2 ? [] : [{ when: 'now', text: `That is ${whole(more)} cm further than in the reference rep. It keeps your front shin more upright, so your heel stays down.` }] };
 }
 
 /** Lifts where only the place of the hands follows from the body. */
@@ -139,79 +138,100 @@ function hinge(m: Mine): Told {
 }
 const LIFTS: Partial<Record<string, (m: Mine) => Told>> = { 'back-squat': squat, deadlift, 'reverse-lunge': lunge, 'romanian-deadlift': hinge, 'bench-press': press, 'bent-over-row': row, 'overhead-press': press, 'push-up': press, 'pull-up': press };
 
-/** A peak, a bend already shown and a reason for stopping are different things. */
-function comparison(needs: Required<Needs>, have: Have): Reach {
-  const stop = sticksAt(needs, have);
-  const shown = (joint: Joint): string => {
-    const s = have[joint]; if (!s) return '';
-    const seen = s.atLeast === undefined ? '' : ` You have shown at least ${Math.floor(s.atLeast)}° of ${joint} bend.`;
-    const limit = stopOf(s), end = limit === undefined ? '' : ` Your ${joint} stopped at about ${whole(limit)}°.`;
-    return seen + end;
-  };
-  const ask = `On your build, this rep asks for about ${whole(needs.ankle.degrees)}° of ankle bend and ${whole(needs.hip.degrees)}° of hip bend.`;
-  const which = stop.certainty === 'cannot tell' ? 'We cannot tell which joint runs out first.'
-    : `Your ${stop.joint} ${stop.certainty === 'yes' ? 'looks likely to' : 'may'} run out first, ${stop.gap < 1 ? 'less than 1' : 'about ' + whole(stop.gap)}° before the peak.`;
-  return { needs, have, stop, text: ask + shown('ankle') + shown('hip') + ' ' + which };
+/** Keep the observations and the tentative explanation in separate sentences. */
+function comparison(needs: Reach['needs'], have: Have, lifter: Lifter): Reach {
+  const { stuck, tryWider } = compareReach(needs, have, lifter), squat = needs.lift === 'back-squat';
+  const lines: string[] = [];
+  if (have.ankle?.heelsRoseAt !== undefined) lines.push(`Your heels came up at about ${whole(have.ankle.heelsRoseAt)}° of ankle bend.`);
+  lines.push(`On your build, this ${squat ? 'squat' : 'rep'} asks for about ${whole(needs.ankle.degrees)}° of ankle bend${squat ? ' with your heels down' : ''} and ${whole(needs.hip.degrees)}° of hip bend.`);
+  for (const joint of ['ankle', 'hip'] as const) {
+    const seen = have[joint]?.atLeast; if (seen === undefined) continue;
+    lines.push(`You have shown at least ${Math.floor(seen)}° of ${joint} bend.`);
+    if (seen < needs[joint].degrees && (joint !== 'ankle' || have.ankle?.heelsRoseAt === undefined)) lines.push('We have not seen the full bend yet.');
+  }
+  if (squat && lifter.raisedHeels?.deeper === 'yes') lines.push('You went deeper with your heels raised.');
+  if (squat && lifter.raisedHeels?.deeper === 'no') lines.push('You went no deeper with your heels raised.');
+  if (lifter.holdingOn?.deeper === 'yes') lines.push('You went deeper while holding on. Balance, confidence or the load could all play a part.');
+  lines.push(stuck.joint ? `Your ${stuck.joint} bend ${stuck.sure === 'likely' ? 'likely played' : 'may have played'} a part.` : 'We cannot tell which joint, if any, played a part.');
+  if (tryWider) lines.push('A wider stance changes how much bend the figure needs.');
+  return { needs, have, stuck, tryWider, text: lines.join(' ') };
 }
 
-function explain(told: Told, file: Exercise, reach: Reach, heelsLift: boolean | undefined, mine: Case): void {
+/** With a filmed heel rise the picture is a trial at that bend, never a statement about the person's range. */
+function trial(told: Told, { needs, tryWider }: Reach, lifter: Lifter, rise: number): Step[] {
+  const lunge = needs.lift === 'reverse-lunge', noGain = lifter.raisedHeels?.deeper === 'no';
+  const choices = told.ways.filter((w) => !noGain || !w.setup.wedge);
+  const stance = tryWider && choices.find((w) => w.help === 'stance');
+  const best = stance || choices.find((w) => w.enough) || choices.sort((a, b) => a.short - b.short || a.lean - b.lean)[0];
+  const tryIt = best ? {
+    stance: 'stand wider with your toes turned out a little more',
+    heels: 'try 2 cm under your heels',
+    both: 'stand wider with your toes turned out and try 2 cm under your heels',
+    blocks: `try raising the plates by ${(best.setup.blocks ?? 0) * 100} cm`,
+  }[best.help] : lunge ? 'try stepping further back' : 'try the movement without a load';
+  const target = told.free;
+  const later = target === undefined ? `Compare with about ${Math.ceil(needs.ankle.degrees)}° of ankle bend in the reference rep.`
+    : rise < target ? `At about ${target}° of ankle bend, try your usual setup again.`
+    : `The figure can use your usual setup from about ${target}° of ankle bend.`;
+  return [
+    { when: 'now', maybe: true, setup: best?.setup, text: `If you want to compare, ${tryIt}.` },
+    { when: 'meanwhile', text: lunge ? 'Practise keeping your front foot flat.' : 'Practise with both feet flat and notice when your heels start to lift.' },
+    { when: 'later', text: `Repeat the check or film the same movement from the side with your heels in view. ${later}` },
+  ];
+}
+
+function explain(told: Told, reach: Reach, lifter: Lifter, rise?: number): void {
   told.reach = reach;
-  const { needs, have, stop } = reach, squat = file.id === 'back-squat', lunge = file.id === 'reverse-lunge';
-  const hip = stopOf(have.hip), hinge = file.id === 'romanian-deadlift';
-  if (hip !== undefined && !hinge && Math.max(...mine.bends.hip) > hip) {
-    // Even a setup that frees the ankle may still ask too much of the hip.
-    told.note = 'The figure cannot yet adjust this lift to your hip bend.';
-    told.ways = []; told.free = undefined;
+  const { needs, have, stuck } = reach, squat = needs.lift === 'back-squat', lunge = needs.lift === 'reverse-lunge';
+  if (stuck.joint === 'hip') {
+    const hinge = needs.lift === 'romanian-deadlift';
+    if (!hinge) {
+      told.note = 'The figure cannot yet adjust this lift to your hip bend.';
+      told.ways = []; told.free = undefined;
+    }
     told.path = [
-      { when: 'now', maybe: true, text: 'If you reach that point, stay in the range you can repeat today.' },
-      { when: 'meanwhile', text: 'Practise the movement without the load and notice where you stop.' },
+      { when: 'now', maybe: true, text: hinge ? 'If that bar height feels comfortable, try turning back there.' : 'If you reach that point, stay in the range you can repeat today.' },
+      { when: 'meanwhile', text: 'Practise the movement without a load and notice where you turn back.' },
       { when: 'later', text: `Check again with the same setup. You can film a rep from the side to compare with about ${Math.ceil(needs.hip.degrees)}° of hip bend.` },
     ];
-    return;
-  }
-  if (stop.certainty !== 'cannot tell' && stop.joint === 'hip' && hinge) {
-    const maybe = stop.certainty === 'maybe';
+  } else if (rise !== undefined) {
+    told.note = `This shows the movement with your heels down at about ${whole(rise)}° of ankle bend.`;
+    told.path = trial(told, reach, lifter, rise);
+  } else if (reach.tryWider) {
+    told.free = undefined;
     told.path = [
-      { when: 'now', ...(maybe ? { maybe: true } : {}), text: maybe ? 'If you feel your hips stop there, turn back at that point.' : 'Use that bar height as your turning point today.' },
-      { when: 'meanwhile', text: 'Practise folding at the hips without a load, with a little bend in your knees.' },
-      { when: 'later', text: `Check the hinge again. You can film it from the side. At about ${Math.ceil(needs.hip.degrees)}° of hip bend, try the full range again.` },
+      { when: 'now', maybe: true, setup: WIDE, text: 'If you want to compare, stand wider with your toes turned out a little more.' },
+      { when: 'meanwhile', text: 'Notice where you turn back in each stance.' },
+      { when: 'later', text: 'Try each stance again. You can film both from the side.' },
     ];
-    return;
+  } else if ((squat || lunge) && lifter.heelsLift && have.ankle?.heelsRoseAt === undefined) {
+    if (!have.ankle && !have.hip) reach.text = 'That tells us what you felt. We cannot tell which joint, if any, played a part.';
+    told.path = [
+      { when: 'now', maybe: true, text: squat ? 'If your heels want to lift, try standing wider with your toes turned out a little more.' : 'If your front heel wants to lift, try stepping further back.' },
+      { when: 'meanwhile', text: squat ? 'Practise with both feet flat.' : 'Practise keeping your front foot flat.' },
+      { when: 'later', text: 'Try the movement again in your usual stance. You can film it from the side with your feet in view.' },
+    ];
+    told.free = undefined;
+  } else if ((squat || lunge) && have.ankle && !told.ways.length) {
+    told.path = [{ when: 'later', text: 'You can repeat the check or film a rep from the side with your heels in view.' }];
   }
-  if (squat || lunge) {
-    // An answer can suggest an experiment. It supplies neither degrees nor a fitted result for that experiment.
-    if (heelsLift && stopOf(have.ankle) === undefined) {
-      if (!have.ankle && !have.hip) reach.text = 'That tells us what you felt. We cannot tell which joint runs out first.';
-      told.path = [
-        { when: 'now', maybe: true, text: squat ? 'If your heels want to lift, try standing wider with your toes turned out a little more.' : 'If your front heel wants to lift, try stepping further back.' },
-        { when: 'meanwhile', text: squat ? 'Practise with both feet flat.' : 'Practise keeping your front foot flat.' },
-        { when: 'later', text: 'Try the movement again in your usual stance. You can film it from the side with your feet in view.' },
-      ];
-      told.free = undefined;
-      return;
-    }
-    if (have.ankle && stopOf(have.ankle) === undefined && !told.ways.length) {
-      told.path = [{ when: 'later', text: 'You can repeat the check or film a rep from the side with your heels in view.' }];
-    }
-  }
-  if (stop.certainty === 'cannot tell' || stop.joint !== 'ankle' || told.path.some((s) => s.when === 'later')) return;
-  if (!squat && !lunge && file.id !== 'deadlift') return;
-  // The ordinary setup can work even if the joint cannot follow the reference movement exactly.
-  const target = told.path.length && told.free ? told.free : Math.ceil(needs.ankle.degrees);
-  told.path.push({ when: 'meanwhile', text: lunge ? 'Practise keeping your front foot flat.' : 'Practise the movement with your heels down.' },
-    { when: 'later', text: `Check again at about ${target}° of ankle bend. You can film a rep from the side with your heels in view.` });
+}
+
+/** A heel rise belongs to one film. Only the demonstrated bends and separate fit estimates carry over. */
+function sharedReadings(lifter: Lifter, lift: string): Lifter {
+  const { have, person, limits, ankleError, hingeError } = lifter;
+  return { person, ankleError, hingeError, limits: lift === 'romanian-deadlift' ? limits : { ankle: limits?.ankle },
+    have: { hip: have?.hip, ankle: have?.ankle && { atLeast: have.ankle.atLeast, error: have.ankle.error } } };
 }
 
 /**
  * Solves one lift for one person and says what it means. Give it the model file as it was scanned. If no fit holds, it says
  * so and leaves the lift on the scanned figure, so one lift that does not work never takes the others with it.
  */
-export function guideFor(file: Exercise, header: AnatomyHeader, lifter: Lifter): Guide {
-  const { person, heelsLift } = lifter;
+export function guideFor(file: Exercise, header: AnatomyHeader, input: Lifter): Guide {
+  const lifter = input.observedLift && input.observedLift !== file.id ? sharedReadings(input, file.id) : input;
+  const { person } = lifter;
   const { limits = {}, ankleError = 3, have = {} } = haveFrom(lifter.have ?? {}, { limits: lifter.limits, ankleError: lifter.ankleError });
-  // Do not prescribe help for an old ceiling the person has passed.
-  const conflict = (joint: Joint): boolean => have[joint]?.stoppedAt !== undefined && stopOf(have[joint]) === undefined;
-  const fittedLimits: Limits = { ankle: conflict('ankle') ? undefined : limits.ankle, hinge: file.id === 'romanian-deadlift' && !conflict('hip') ? limits.hinge : undefined };
   const was = createBody(header), shape = (b: Build): Body => shapeBody(header, factorsOf(b, person.group)).body, build = buildOf(person), body = shape(build);
   const tell = LIFTS[file.id], fit = fitsFor(file, was);
   const usual = person.readings && tell ? shape(buildOf({ heightCm: person.heightCm, group: person.group })) : body;
@@ -224,16 +244,19 @@ export function guideFor(file: Exercise, header: AnatomyHeader, lifter: Lifter):
     if (typeof result === 'string') throw new NoFit(result);
     return result;
   };
-  const primary = fit(body, fittedLimits);
+  const adjustsAnkle = tell === squat || tell === deadlift || tell === lunge;
+  // On lifts without an ankle adjustment that value only validates the rep. Reuse the same check.
+  const plain = file.root.mode === 'stand' ? fit(body, adjustsAnkle ? {} : { ankle: limits.ankle }) : undefined;
+  const needs = plain && typeof plain !== 'string' ? needsFrom(build, plain, tell === squat ? fit(body, {}, WIDE) : undefined) : undefined;
+  const rise = needs && adjustsAnkle ? flatFoot(needs.ankle, have.ankle) : undefined;
+  // Only this drawing uses the observed bend. Never pass it on to another rep or lift as a personal limit.
+  const draw: Limits = { ankle: rise ?? limits.ankle, hinge: tell === hinge ? limits.hinge : undefined };
+  const primary = fit(body, draw);
   const fitted = typeof primary === 'string' ? { exercise: file, gave: [], failed: primary } : primary.fitted;
-  const told = fitted.failed ? undefined : tell ? attempt(() => tell({ build, body, usual, limits: fittedLimits, run, thigh, ankleError })) : { facts: [], ways: [], path: [] };
-  if (told && typeof primary !== 'string') {
-    if (file.root.mode === 'stand') {
-      // Only these fits move the joints for a limit. The others already describe the unassisted rep.
-      const changed = (fittedLimits.ankle !== undefined && (tell === squat || tell === deadlift || tell === lunge)) || fittedLimits.hinge !== undefined;
-      const loose = changed ? fit(body, {}) : primary;
-      if (typeof loose !== 'string') explain(told, file, comparison(needsFrom(build, loose), have), heelsLift, primary);
-    }
+  const told: Told | undefined = fitted.failed ? undefined : tell ? attempt(() => tell({ build, body, usual, limits: draw, run, thigh,
+    ankleError: rise === undefined ? ankleError : have.ankle!.error, observed: rise !== undefined })) : { facts: [], ways: [], path: [] };
+  if (told) {
+    if (needs) explain(told, comparison(needs, have, lifter), lifter, rise);
     return { lift: file.id, fitted, body: 'theirs', ...told };
   }
   return { lift: file.id, fitted: { exercise: file, gave: [], failed: fitted.failed ?? 'no guidance' }, body: 'scanned', note: 'This shows an average build. We could not fit this lift to you yet.', facts: [], ways: [], path: [] };
@@ -241,6 +264,8 @@ export function guideFor(file: Exercise, header: AnatomyHeader, lifter: Lifter):
 
 /** Everything one person should hear, over all their lifts: which need a change of setup today, and the ankle bend that frees them all. */
 export function planFor(files: readonly Exercise[], header: AnatomyHeader, lifter: Lifter): { guides: Guide[]; helped: string[]; free?: number } {
-  const guides = files.map((f) => guideFor(f, header, lifter)), helped = guides.filter((g) => g.path.some((s) => s.when === 'now')), free = helped.flatMap((g) => g.free ?? []);
+  const unassigned = files.length > 1 && !lifter.observedLift;
+  const guides = files.map((f) => guideFor(f, header, unassigned ? sharedReadings(lifter, f.id) : lifter));
+  const helped = guides.filter((g) => g.path.some((s) => s.when === 'now')), free = helped.flatMap((g) => g.free ?? []);
   return { guides, helped: helped.map((g) => g.lift), ...(free.length ? { free: Math.max(...free) } : {}) };
 }
