@@ -32,7 +32,8 @@ type Props = {
   current(): boolean;
   decide(consent: PhotoAnalysisConsent | null): void;
   /** Hands the derived result to the host, which releases the camera lease and photos immediately. */
-  complete(result: PhotoAnalysisResult): void;
+  /** `unit` is the one the person saw their height in. */
+  complete(result: PhotoAnalysisResult, unit: HeightUnit): void;
   end(reason: CaptureCloseReason, issue?: string): void;
   /** A retake keeps the session choices already made for this sign-in, and the height typed for this scan. */
   consented?: boolean;
@@ -185,7 +186,7 @@ export function GuidedPhoto({ lifecycle, Preview, Live, views, savedHeight, curr
       const result = await lifecycle.analyze(consent, height.cm === null ? {} : { heightCm: height.cm });
       if (!current() || lifecycle.getState().analysis !== result) throw new Error();
       // The host ends this visit now, so the photos are released as soon as the numbers exist.
-      complete(result);
+      complete(result, height.unit);
       return { step: 'busy', label: 'Releasing your photos…' };
     });
   }

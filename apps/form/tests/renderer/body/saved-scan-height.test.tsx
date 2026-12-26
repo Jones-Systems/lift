@@ -38,6 +38,7 @@ test('a changed profile height asks for a new scan, in the unit the person uses'
   expect(screen.getByTestId('scan-length-armSpan')).toBeTruthy();
   await cleanup();
   await show(175.3, { heightCm: 180.3, unit: 'ft-in' });
+  expect(screen.getByTestId('scan-length-armSpan')).toHaveTextContent(/ in \(/);
   expect(screen.getByText(/used a height of 5 ft 9 in, but your profile says 5 ft 11 in/)).toBeTruthy();
 });
 

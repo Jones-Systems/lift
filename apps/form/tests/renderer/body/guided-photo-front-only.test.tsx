@@ -21,8 +21,8 @@ const twoViews = /\bside\b|sideways|\bviews\b|\bboth (photos|views)\b/i;
 const says = (pattern: RegExp) => screen.queryAllByText(pattern).map(node => node.props.children);
 
 type Observations = ReturnType<typeof scan.pair>;
-async function open({ vision = false, asked = true, seen = value => value }:
-  { vision?: boolean; asked?: boolean; seen?: (value: Observations, attempt: number, decision: PhotoAnalysisConsent) => Observations } = {}) {
+async function open({ vision = false, asked = true, unit = 'cm', seen = value => value }:
+  { vision?: boolean; unit?: 'cm' | 'ft-in'; asked?: boolean; seen?: (value: Observations, attempt: number, decision: PhotoAnalysisConsent) => Observations } = {}) {
   const camera = scanCamera();
   camera.burstTakesTime();
   const analyses: PhotoAnalysisConsent[] = [], leases: string[] = [], released: string[] = [], saved: BodyScanSaveInput[] = [];
@@ -40,7 +40,7 @@ async function open({ vision = false, asked = true, seen = value => value }:
   const scans = { latest: async () => null, list: async () => [], remove: async () => {}, latestProportions: async () => null,
     save: async (input: BodyScanSaveInput) => { saved.push(input); return { ...input, id: 'scan-1', createdAt: '2026-12-25T10:00:00.000Z' } as SavedBodyScan; } };
   jest.spyOn(binding, 'qualifiedCapture').mockReturnValue({ port, Preview: camera.Preview, Live: camera.Live,
-    savedHeight: async () => ({ heightCm: 180, unit: 'cm' as const }) });
+    savedHeight: async () => ({ heightCm: 180, unit }) });
   await render(<BodyFlow appMode="basic" onClose={() => {}} accountId="synthetic" scans={scans} photoSession={{
     accountId: 'synthetic', sessionGeneration: 'sign-in', signal: new AbortController().signal, isCurrentSession: () => true,
     createRequestId: () => 'request-' + ++request, retainCleanup: () => {} }} />);
@@ -80,9 +80,9 @@ test('one tap takes two rounds of the front, and no screen, prompt, photo or dec
   expect(f.released).toEqual(f.leases);
 });
 
-test('a retake replaces the photo, and the lengths from both rounds are kept only after Save', async () => {
+test.each<['cm' | 'ft-in', RegExp]>([['cm', / cm \(/], ['ft-in', / in \(/]])('a retake replaces the photo, and the lengths from both rounds, shown in %s, are kept only after Save', async (unit, shown) => {
   const lens = { intrinsics: { fx: 2250, fy: 2250, cx: 600, cy: 800 } };
-  const f = await open({ vision: true, seen: (value, _, decision) => ({ ...value, front: { view: 'front', frameId: decision.frontFrameId,
+  const f = await open({ vision: true, unit, seen: (value, _, decision) => ({ ...value, front: { view: 'front', frameId: decision.frontFrameId,
     frames: [1, 1, 2, 2].map(stand => ({ ...scan.observation('front', { score: 0.7, capture: lens }), stand })) } }) });
   await consent();
   await next();
@@ -93,12 +93,15 @@ test('a retake replaces the photo, and the lengths from both rounds are kept onl
   expect(views(f.camera.calls)).toEqual(['front', 'extend front', 'retake front', 'extend front']);
   await next();
   expect(f.analyses).toEqual([expect.objectContaining({ frontFrameId: 'front4', sideFrameId: null })]);
-  expect(screen.getByTestId('scan-length-hipToAnkle')).toBeTruthy();
+  expect(screen.getByTestId('scan-length-hipToAnkle')).toHaveTextContent(shown);
   expect(f.saved).toEqual([]);
   await press('scan-save');
   expect(f.saved).toHaveLength(1);
   expect(f.saved[0]!.lengths).toMatchObject({ heightCm: 180, rounds: 2, shotsPerView: 2 });
   expect(JSON.stringify(f.saved)).not.toMatch(/photo|image|joint|frameId|lease|operation|preview|deviceModel/i);
+  await press('scan-done');
+  expect(screen.getByTestId('body-saved-scan')).toBeTruthy();
+  expect(screen.getByTestId('scan-length-hipToAnkle')).toHaveTextContent(shown);
 });
 
 test('the timer also takes two rounds, and an unusable photo says why, then starts again with the same height', async () => {

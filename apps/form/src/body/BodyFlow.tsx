@@ -477,7 +477,7 @@ function SavedScan({ controls }: { controls: SavedScanControls }) {
   const changed = heightChange(saved.scan.lengths?.heightCm, profileHeight);
   return (
     <>
-      <ScanRows ranges={saved.scan.ranges} lengths={saved.scan.lengths} />
+      <ScanRows ranges={saved.scan.ranges} lengths={saved.scan.lengths} unit={profileHeight?.unit ?? 'cm'} />
       {changed ? <Section tight><Notice kind="info" captureId="body-saved-scan-height" text={changed} /></Section> : null}
       <Section tight>
         <Txt role="meta" tone="secondary" testID="body-saved-scan">{`Saved Body Scan from ${shortDate(saved.scan.createdAt)} · ${saved.scan.lengths
