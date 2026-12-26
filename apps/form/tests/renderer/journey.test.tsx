@@ -14,7 +14,7 @@ import { createSourceTrainingResources } from '../../src/api/sourceTrainingResou
 import { FormTransport } from '../../src/api/transport';
 import type { Account, Plan, Stats, WorkoutSession } from '../../src/api/domain';
 import { TrainingSlot } from '../../src/features/training';
-import { createBaselineStore } from '../../src/features/baseline/store';
+import { baselineKey, createBaselineStore } from '../../src/features/baseline/store';
 import { EMPTY_INJURY, serializeInjury } from '../../src/features/onboarding/model';
 
 const mockPhoneStorage = new Map<string, string>();
@@ -237,7 +237,7 @@ async function expectFollowUp(api: FormResources) {
   await until('the check or Build', () => stopped() || ready('a-build') || finished());
   if (ready('a-build')) await fireEvent.press(screen.getByTestId('a-build'));
   await until('the result of Build', () => stopped() || finished());
-  expect((await api.plans()).items).toEqual([]);
+  await act(async () => { expect((await api.plans()).items).toEqual([]); });
   expect(writes.some(write => write.route === firstPlan)).toBe(false);
   if (screen.queryByTestId('a-ended')) {
     expect(screen.queryByText('Start the check')).toBeNull();
@@ -279,6 +279,70 @@ test('Back to Coach and skipping the check cannot dismiss an unsaved warning', a
   await reportWarning(true);
   await tap('a-back'); await shows('screen-onboarding-coach'); await tap('a-continue');
   await tap('a-skip'); await expectFollowUp(api);
+  expect(writes.some(write => JSON.stringify(write.body).includes('injuryHistory'))).toBe(false);
+}, 60_000);
+
+test('an interrupted start needs a fresh answer without inventing an injury or repeating the check today', async () => {
+  const { api, accountId } = await setupAccount(email, 30);
+  const store = createBaselineStore();
+  await tap('a-continue'); await shows('a-begin');
+  await restart(); await expectFollowUp(api);
+  expect(await store.load(accountId)).toMatchObject({ notes: null, pending: true, ended: true });
+  expect(screen.getByTestId('a-area-other')).not.toBeChecked();
+  expect(screen.getByTestId('a-continue')).toBeDisabled();
+  expect(writes).toEqual([]);
+  await tap('a-injury-none'); await tap('a-continue'); await shows('screen-onboarding-coach');
+  expect(writes).toEqual([{ route: 'PATCH /v1/me/onboarding', body: { step: 'injuries',
+    answers: { injuryHistory: serializeInjury(EMPTY_INJURY) }, expectedRevision: expect.any(Number) } }]);
+  expect(await store.load(accountId)).toMatchObject({ notes: null, pending: false, ended: true });
+  await tap('a-continue'); await shows('a-ended');
+  expect(screen.queryByText('Start the check')).toBeNull();
+  await tap('a-continue'); await build();
+  expect((await api.account()).profile.injuryHistory).toBe(serializeInjury(EMPTY_INJURY));
+  expect((await api.plans()).items).toHaveLength(1);
+}, 60_000);
+
+test('a completed profile also needs an explicit no-injury answer after an interrupted start', async () => {
+  const { api, accountId } = await setupAccount(email, 30);
+  await tap('a-continue'); await shows('a-begin'); await cleanup();
+  await api.completeOnboarding((await api.account()).onboarding, 'synthetic-other-device');
+  writes.length = 0;
+  await openApp(); await expectFollowUp(api);
+  expect(writes).toEqual([]);
+  await tap('a-injury-none'); await tap('a-continue'); await shows('screen-onboarding-plan');
+  expect(writes).toEqual([{ route: 'PATCH /v1/me/profile', body: {
+    injuryHistory: serializeInjury(EMPTY_INJURY), expectedRevision: expect.any(Number) } }]);
+  expect(await createBaselineStore().load(accountId)).toMatchObject({ pending: false, ended: true });
+  await build(); expect((await api.plans()).items).toHaveLength(1);
+}, 60_000);
+
+test.each(['kept', 'deleted', 'unsaved'] as const)('a %s warning needs just one final answer after restarting at the worsening question', async reason => {
+  const { api, accountId } = await setupAccount(email, 30);
+  const store = createBaselineStore();
+  await reportWarning(reason === 'unsaved');
+  if (reason === 'deleted') { await tap('a-delete-notes'); await shows('a-ended'); }
+  await tap('a-continue'); await shows('screen-onboarding-injury');
+  await tap('a-continue'); await shows('screen-onboarding-injury-check');
+  expect((await store.load(accountId))?.pending).toBe(true);
+  await restart(); await shows('screen-onboarding-injury-check');
+  await tap('a-check-no');
+  expect((await store.load(accountId))?.pending).toBe(true);
+  await tap('a-continue'); await shows('screen-onboarding-coach');
+  const saved = (await api.account()).onboarding;
+  expect(saved.answers.injuryHistory).toBe(serializeInjury({ ...EMPTY_INJURY, areas: ['other'], worsening: 'no' }));
+  expect(await store.load(accountId)).toMatchObject({ pending: false, ended: true });
+  await tap('a-continue'); await shows(reason === 'kept' ? 'a-stopped' : 'a-ended');
+  await tap('a-continue'); await build();
+  expect((await api.plans()).items).toEqual([]);
+}, 60_000);
+
+test('Back still requires a follow-up if the marker disappears after an unsaved warning', async () => {
+  const { api, accountId } = await setupAccount(email, 30);
+  await reportWarning(true);
+  expect(mockPhoneStorage.delete(`${await baselineKey(accountId)}.check`)).toBe(true);
+  await tap('a-back'); await shows('screen-onboarding-coach'); await tap('a-continue');
+  await shows('screen-baseline-start'); await tap('a-skip');
+  await expectFollowUp(api);
   expect(writes.some(write => JSON.stringify(write.body).includes('injuryHistory'))).toBe(false);
 }, 60_000);
 

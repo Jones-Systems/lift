@@ -1,18 +1,25 @@
 // Two device-only items per account, keyed by a digest. The second survives deletion of the notes and
-// contains only a local day and follow-up status. Neither item holds an identifier or leaves this phone.
+// contains only a local day, follow-up status and optional draft revision. Neither item holds an identifier or leaves this phone.
 import * as Crypto from 'expo-crypto';
 import { deviceSecureItems, type SecureItemPort } from '../onboarding/draft';
 import { SENSATIONS, readBaseline, withInjuryReviewed, type Baseline, type StepResult } from './model';
 import { AREAS } from '../onboarding/model';
 import { EFFORT_PLACES } from './protocol';
 
-export type CheckStatus = { pending: boolean; ended: boolean };
+export type CheckStatus = {
+  pending: boolean;
+  ended: boolean;
+  /** A reported concern needs the full follow-up. A check interrupted at Start only needs reconfirmation. */
+  followUp?: boolean;
+  /** The intermediate injuries draft saved during this follow-up, never its contents. */
+  reviewRevision?: number;
+};
 export type BaselineStore = {
   /** Read both items in one turn. An interrupted check may have no notes at all. */
   load(accountId: string): Promise<({ notes: Baseline | null } & CheckStatus) | null>;
   begin(accountId: string): Promise<void>;
   finish(accountId: string, ended: boolean): Promise<void>;
-  confirmInjury(accountId: string): Promise<void>;
+  confirmInjury(accountId: string, fromRevision?: number): Promise<void>;
   save(accountId: string, baseline: Baseline): Promise<void>;
   deleteNotes(accountId: string, status: CheckStatus): Promise<void>;
   /** Account deletion removes both items. */
@@ -73,10 +80,11 @@ const markerKey = (key: string) => `${key}.check`;
 
 function statusOf(marker: string | null): CheckStatus {
   if (marker === null) return { pending: false, ended: false };
-  const match = /^(pending|ended):(\d{4}-\d{2}-\d{2})$/.exec(marker);
+  const match = /^(pending|ended|followup):(\d{4}-\d{2}-\d{2})(?::(\d+))?$/.exec(marker);
   // An unrecognised marker still requires a fresh answer. Never infer a symptom from it.
-  if (!match || !Number.isFinite(Date.parse(match[2]))) return { pending: true, ended: true };
-  return { pending: match[1] === 'pending', ended: match[2] === today() };
+  if (!match || !Number.isFinite(Date.parse(match[2])) || (match[3] && match[1] !== 'followup')) return { pending: true, ended: true };
+  return { pending: match[1] !== 'ended', ended: match[2] === today(),
+    ...(match[1] === 'followup' && { followUp: true }), ...(match[3] && { reviewRevision: Number(match[3]) }) };
 }
 
 async function remove(items: SecureItemPort, key: string) {
@@ -84,13 +92,27 @@ async function remove(items: SecureItemPort, key: string) {
   if (await items.getItem(key) !== null) throw new Error('baseline_not_cleared');
 }
 
-async function mark(items: SecureItemPort, key: string, { pending, ended }: CheckStatus) {
+async function mark(items: SecureItemPort, key: string, { pending, ended, followUp, reviewRevision }: CheckStatus, day = today()) {
   const item = markerKey(key);
   if (!pending && !ended) return remove(items, item);
-  const value = `${pending ? 'pending' : 'ended'}:${today()}`;
+  const state = !pending ? 'ended' : followUp ? 'followup' : 'pending';
+  const value = `${state}:${day}${reviewRevision === undefined ? '' : `:${reviewRevision}`}`;
   if (await items.getItem(item) === value) return;
   await items.setItem(item, value);
   if (await items.getItem(item) !== value) throw new Error('baseline_not_started');
+}
+
+/** Bind a restart to this exact intermediate save. Never turn a draft into an acknowledgement. */
+export function recordInjuryProgress(accountId: string, revision: number, fromRevision?: number) {
+  return inTurn(async () => {
+    const key = await baselineKey(accountId);
+    const marker = await deviceSecureItems.getItem(markerKey(key));
+    if (fromRevision !== undefined && statusOf(marker).reviewRevision !== fromRevision) return;
+    if (!marker && !await read(deviceSecureItems, key)) return;
+    const day = marker?.split(':')[1];
+    await mark(deviceSecureItems, key, { pending: true, ended: true, followUp: true, reviewRevision: revision },
+      day && Number.isFinite(Date.parse(day)) ? day : today());
+  });
 }
 
 /** An intake acknowledgement must never recreate notes that account deletion already cleared. */
@@ -115,12 +137,13 @@ export function createBaselineStore(items: SecureItemPort = deviceSecureItems): 
     }),
     begin: (accountId) => inTurn(async () => mark(items, await baselineKey(accountId), { pending: true, ended: true })),
     finish: (accountId, ended) => inTurn(async () => mark(items, await baselineKey(accountId), { pending: false, ended })),
-    confirmInjury: (accountId) => inTurn(async () => {
+    confirmInjury: (accountId, fromRevision) => inTurn(async () => {
       const key = await baselineKey(accountId);
+      const status = statusOf(await items.getItem(markerKey(key)));
+      if (fromRevision !== undefined && status.reviewRevision !== fromRevision) return;
       const saved = await read(items, key);
       if (saved) await write(items, key, withInjuryReviewed(saved));
-      const status = statusOf(await items.getItem(markerKey(key)));
-      if (status.pending) await mark(items, key, { ...status, pending: false });
+      if (status.pending) await mark(items, key, { pending: false, ended: status.ended });
     }),
     save: (accountId, baseline) => inTurn(async () => write(items, await baselineKey(accountId), baseline)),
     deleteNotes: (accountId, status) => inTurn(async () => {

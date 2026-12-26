@@ -37,8 +37,8 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 127 in all. 75 are in 
 | Onboarding: goals | Continue from the pain screen | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Onboarding: why plans matter (with sources) | Continue from goals | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Onboarding: training experience | Continue from the plans screen | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
-| Onboarding: anything to work around | Continue from experience | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
-| Onboarding: injury follow-up | After the injury answer, when it needs a follow-up | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: anything to work around | Continue from experience; Leave a starting check that needs a fresh answer | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
+| Onboarding: injury follow-up | After the injury answer, when it needs a follow-up; Reopen setup after saving details without a worsening answer | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Onboarding: pause for care | After the injury answers, when they point to care first | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Onboarding: coach style | After the injury questions | [features/onboarding/OnboardingFlow.tsx](../src/features/onboarding/OnboardingFlow.tsx) | Shipped |
 | Onboarding: starting check (optional) | Continue from coach style, unless an injury needs checking first; Settings > Starting check | [features/baseline/BaselineFlow.tsx](../src/features/baseline/BaselineFlow.tsx) | Shipped |
