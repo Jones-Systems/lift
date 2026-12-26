@@ -246,6 +246,37 @@ test('duration belongs to the exact set revisions even when the workout revision
   assert.equal(m.mergeSession(snapshot, { ...value, revision: 3 }).durationMinutes, 2);
 });
 
+test('a stale read and replayed receipts cannot close a gap in the workout revision', () => {
+  for (const value of [legacyWire(), sourceWire()]) {
+    const base = completed(value, value.startedAt, '2026-10-11T00:30:00Z');
+    const first = base.sets[0], edited = { ...first, revision: 2 };
+    const unseen = { ...first, id: 'offline', setNumber: 3, performedAt: '2026-10-11T00:10:00Z', createdAt: '2026-10-11T03:15:00Z' };
+    const stale = { ...base, revision: 5, sets: [...base.sets, unseen], durationMinutes: 12 };
+    const edit = { sessionRevision: 6, set: edited };
+    const removal = { sessionRevision: 7, set: { ...edited, revision: 3, status: 'voided' } };
+    const partial = m.mergeSetReceipt(base, edit);
+    assert.equal(m.hasUnresolvedSetTiming(partial), false);
+    assert.equal(m.sessionMinutes(partial), null);
+    const latest = m.mergeSetReceipt(partial, removal);
+    const full = { ...stale, revision: 7, sets: [removal.set, ...stale.sets.slice(1)] };
+    for (const merged of [m.mergeSession(stale, latest), m.mergeSession(latest, stale)]) {
+      const replay = m.mergeSetReceipt(merged, edit);
+      assert.equal(replay.revision, 5);
+      assert.equal(m.requiredSessionRevision(replay), 7);
+      assert.equal(m.sessionMinutes(replay), null);
+      const six = { ...stale, revision: 6, sets: [edited, ...stale.sets.slice(1)] };
+      const stillMissing = m.mergeSetReceipt(m.mergeSession(replay, six), removal);
+      assert.equal(stillMissing.revision, 6);
+      assert.equal(m.sessionMinutes(stillMissing), null);
+      for (const recovered of [m.mergeSession(full, stillMissing), m.mergeSession(stillMissing, full)]) {
+        assert.equal(recovered.status, 'completed');
+        assert.equal(recovered.revision, 7);
+        assert.equal(m.sessionMinutes(recovered), 12);
+      }
+    }
+  }
+});
+
 test('closed history decoding rejects mixed targets, missing provenance and invented practice quantities before derivation', () => {
   const mutations = [
     value => { value.occurrences[0].exerciseId = value.occurrences[0].target.native.exercise_id; },

@@ -25,7 +25,7 @@ import type { FormResources } from '../../api/resources';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
 import {
   commandStateFrom, toServerError, freezeSetDraft, freezeSetChanges, freezeSavedSet, hasUnresolvedSetTiming, markUnresolvedSetTiming,
-  mergeSession, nextSetNumber, orderedOccurrences, readSetTiming,
+  mergeSession, mergeSetReceipt, nextSetNumber, orderedOccurrences, readSetTiming, requiredSessionRevision,
   setValuesMatch, sourceExecution, type CommandState, type PendingCommand, type ServerError, type LegacySetChanges, type LegacySetDraft,
   type SetChanges, type SetDraft, type SourceSetChanges, type SourceSetDraft,
 } from './model';
@@ -199,8 +199,6 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const message = useRef<WorkoutNotice>(null), drawn = useRef<WorkoutNotice>(null);
   const reading = useRef<{ state: 'idle' | 'refreshing'; error: ServerError | null }>({ state: 'idle', error: null });
   const reads = useRef(0), checking = useRef(false), working = useRef(false), ended = useRef(initial.status === 'completed');
-  /** A receipt can prove a higher revision before we have read the whole workout at that revision. */
-  const receiptRevision = useRef(initial.revision);
   /** A finish from this phone was on its way when the workout turned out to be finished. */
   const finishedHere = useRef(false);
   /** Older servers accept the original next-set request, or only numbered sets. Every form uses the same key. */
@@ -306,8 +304,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     mark(entry, idle);
     return true;
   };
-  const absorb = (fresh: S) => {
-    session.current = mergeSession(session.current, fresh);
+  const accept = (merged: S) => {
+    session.current = merged;
     if (session.current.status === 'completed') { finishedHere.current ||= finishing(); complete.current = null; if (journal.current.finish) change({ finish: null }); }
     settle(...journal.current.entries.filter((e) => e.kind === 'add' && setOf(e.key))); // saved: the key is also the set's ID
     // Only automatic additions are ruled out by completion. A format error still needs the older receipt check.
@@ -322,6 +320,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     }
     commit();
   };
+  const absorb = (fresh: S) => accept(mergeSession(session.current, fresh));
   /** Closes a finished workout once nothing is left to say about it, which the phone knows after reading what it kept. */
   const conclude = () => {
     if (!isCurrent() || ended.current || loaded.current === 'loading' || session.current.status !== 'completed') return;
@@ -342,7 +341,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     } catch (reason) { error = toServerError(reason); }
     if (!isCurrent()) return null;
     const latest = read === reads.current;
-    const requiredRevision = Math.max(session.current.revision, receiptRevision.current);
+    const requiredRevision = requiredSessionRevision(session.current);
     const stale = fresh && (!Number.isSafeInteger(fresh.revision) || fresh.revision < requiredRevision);
     if (forVisit && (!latest || !forVisit() || stale)) {
       if (latest) reading.current = { state: 'idle', error: null };
@@ -406,14 +405,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
           : await resources.voidSet(current.id, entry.base, entry.key);
       if (!isCurrent()) return;
       settle(entry);
-      // The answer is about one set. If the workout moved further than that, something else changed too: until it is read,
-      // the phone keeps the revision it has seen in full, so the server refuses a finish for a workout nobody saw.
-      const { revision } = session.current, more = result.sessionRevision > revision + 1;
-      receiptRevision.current = Math.max(receiptRevision.current, result.sessionRevision);
-      const changed = { ...session.current, revision: more ? revision : result.sessionRevision, sets: [result.set] };
-      delete changed.durationMinutes; // A set receipt has no duration for the new set list.
-      absorb(changed);
-      if (more) void reload().then(conclude);
+      accept(mergeSetReceipt(session.current, result));
+      if (requiredSessionRevision(session.current) > session.current.revision) void reload().then(conclude);
       cb.current.onChanged(session.current);
     } catch (reason) {
       if (isCurrent() && has(entry)) await answered(entry, toServerError(reason), { setNumber, revision: current.revision });
@@ -698,7 +691,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
         if (isCurrent() && toServerError(error).status === 401) cb.current.onUnauthenticated();
       }
       if (!isCurrent() || read !== reads.current || !stillChecking()) return null;
-      if (!timed || timed.revision < Math.max(session.current.revision, receiptRevision.current)) {
+      if (!timed || timed.revision < requiredSessionRevision(session.current)) {
         cb.current.onChanged(session.current);
         return null;
       }
@@ -710,7 +703,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     return fresh.status === 'active' && !hasUnresolvedSetTiming(fresh) ? fresh.revision : null;
   };
   const canFinishFromReturn = (revision: number) => isCurrent() && watched() && session.current.status === 'active'
-    && session.current.revision === revision && revision >= receiptRevision.current && returnReady()
+    && session.current.revision === revision && revision >= requiredSessionRevision(session.current) && returnReady()
     && reading.current.state === 'idle' && !hasUnresolvedSetTiming(session.current);
   const finishFromReturn = (revision: number) => {
     if (!canFinishFromReturn(revision)) return false;

@@ -212,12 +212,31 @@ export function hasUnresolvedSetTiming(session: { sets: readonly SavedSet[] }): 
   return session.sets.some(set => isConfirmed(set) && setTiming.get(set) === 'unresolved');
 }
 
+type SessionSnapshot = { revision: number; status: string; sets: readonly SavedSet[]; durationMinutes?: number | null };
+
+// A receipt can prove a change beyond the last complete revision. Keep that knowledge with
+// the merged list, independent of individual set times and outside API and journal payloads.
+const missingThrough = new WeakMap<readonly SavedSet[], number>();
+export function requiredSessionRevision(session: SessionSnapshot): number {
+  return missingThrough.get(session.sets) ?? session.revision;
+}
+
+export function mergeSetReceipt<S extends SessionSnapshot>(held: S, receipt: { set: S['sets'][number]; sessionRevision: number }): S {
+  const required = Math.max(requiredSessionRevision(held), receipt.sessionRevision);
+  // Only a contiguous change to a complete list can advance the revision used to finish.
+  const incomplete = missingThrough.has(held.sets) || required > held.revision + 1;
+  const change = { ...held, revision: incomplete ? held.revision : receipt.sessionRevision, sets: [receipt.set] };
+  delete change.durationMinutes;
+  if (incomplete) missingThrough.set(change.sets, required);
+  return mergeSession(held, change);
+}
+
 /**
  * Two versions of one workout, whichever arrived last. Its sets are never deleted, each has its own revision and a finished
  * workout never reopens, so an older read can neither take a set back nor restore what a correction replaced. The revision
  * says that everything up to it is in here.
  */
-export function mergeSession<S extends { revision: number; status: string; sets: readonly SavedSet[]; durationMinutes?: number | null }>(held: S, read: S): S {
+export function mergeSession<S extends SessionSnapshot>(held: S, read: S): S {
   const latest = read.status === held.status ? read.revision >= held.revision : read.status === 'completed';
   const sets = new Map(held.sets.map((s) => [s.id, s]));
   for (const incoming of read.sets) {
@@ -233,8 +252,9 @@ export function mergeSession<S extends { revision: number; status: string; sets:
   }
   const snapshot = latest ? read : held;
   const result = { ...snapshot, revision: Math.max(held.revision, read.revision), sets: [...sets.values()] };
-  // A single-set receipt can jump ahead of the last complete workout revision.
-  if (snapshot.durationMinutes !== undefined && (snapshot.revision !== result.revision || snapshot.sets.length !== sets.size
+  const required = Math.max(requiredSessionRevision(held), requiredSessionRevision(read));
+  if (required > result.revision) missingThrough.set(result.sets, required);
+  if (snapshot.durationMinutes !== undefined && (required > result.revision || snapshot.revision !== result.revision || snapshot.sets.length !== sets.size
     || snapshot.sets.some(set => sets.get(set.id)?.revision !== set.revision))) delete result.durationMinutes;
   return result;
 }
@@ -353,7 +373,7 @@ export function lastWorkoutActivity(session: TrainingSession): number {
 }
 
 export function sessionMinutes(session: TrainingSession): number | null {
-  if (session.status !== 'completed' || hasUnresolvedSetTiming(session) || !session.sets.some(isConfirmed)) return null;
+  if (session.status !== 'completed' || missingThrough.has(session.sets) || hasUnresolvedSetTiming(session) || !session.sets.some(isConfirmed)) return null;
   if (session.durationMinutes !== undefined) return session.durationMinutes;
   // A finish receipt or an older API has no duration field. Use the same rule as the opted-in read.
   const start = Date.parse(session.startedAt);
