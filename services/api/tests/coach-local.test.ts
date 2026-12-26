@@ -108,6 +108,18 @@ test('rules use real schedule, preferences, catalog, completed sessions and conf
   assert.equal(second.items[0]?.message, 'Show my schedule');
 });
 
+test('Coach describes an unset starter load without prescribing zero or replacing a saved weight', async t => {
+  const { one, domain, turn } = setup(t);
+  const plan = domain.createPlan(one.accountId, { name: 'Starter', minutes: 25, items: [
+    { id: 'starter-goblet-squat', exerciseId: 'goblet-squat', setTarget: 2, repMin: 8, repMax: 12, targetKg: 0 },
+    { id: 'starter-calf-raise', exerciseId: 'calf-raise', setTarget: 2, repMin: 8, repMax: 12, targetKg: 0 },
+    { id: 'starter-floor-press', exerciseId: 'floor-press', setTarget: 2, repMin: 8, repMax: 12, targetKg: 1 },
+  ] });
+  const { reply } = await turn('Show my plan', { planId: plan.id });
+  assert.match(reply, /Goblet squat .*choose your weight.*Standing calf raise .*body weight.*floor press .*at 1 kg/);
+  assert.doesNotMatch(reply, /at 0 kg/);
+});
+
 test('each history page carries its own applied and undone proposals across intervening messages', async t => {
   const f = setup(t);
   async function apply(minutes: number) {

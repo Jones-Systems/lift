@@ -298,3 +298,15 @@ test('strict capability fields and statuses reject missing, extra and invented m
   assert.equal(adapter.capabilities().recovery, 'unavailable');
   assert.deepEqual(mock.calls.map(call => call.path), ['/v1/capabilities']);
 });
+
+test('preview and Apple access coexist only with an active, nonexpiring zero-charge preview', () => {
+  const grant = { id: 'cda3bfb3-9322-4444-b131-3797162d54d0', entitlement: 'form_plus', source: 'preview',
+    environment: 'zero_charge', grantedAt: '2026-01-01T00:00:00.000Z', expiresAt: null, active: true };
+  const preview = { ...entitlementsFor(A), grants: [grant], active: ['form_plus'] };
+  assert.deepEqual(parseEntitlements(preview, me()).active, ['form_plus']);
+  assert.deepEqual(parseEntitlements({ ...appleReadback(), grants: [appleGrant, grant] }, me()).active, ['form_plus']);
+  for (const invalid of [{ active: false }, { expiresAt: '2027-01-01T00:00:00.000Z' }, { environment: 'test' },
+    { sourceId: '123' }, { id: 'not-a-uuid' }]) {
+    assert.throws(() => parseEntitlements({ ...appleReadback(), grants: [appleGrant, { ...grant, ...invalid }] }, me()));
+  }
+});

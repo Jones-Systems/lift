@@ -3,7 +3,7 @@
 // saved derived assessment; speed and centimetres are shown only with a confirmed plate.
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { AssessmentConflict, matchesAssessment, type MovementAssessmentRecord, type MovementAssessmentStore } from '../../api/movementAssessments';
+import { AssessmentConflict, matchesAssessment, MOVEMENT_LIMITS, type MovementAssessmentRecord, type MovementAssessmentStore } from '../../api/movementAssessments';
 import { useTextScale } from '../../variants/a/theme';
 import { useAnnounce } from '../shared/announce';
 import { useCommandKey } from '../shared/commands';
@@ -152,6 +152,8 @@ export function MovementReviewView({ review, store, onSaved, onConflict, onDelet
   };
 
   const selected = review.reps.find(r => r.rep === selectedRep) ?? null;
+  const totalRepCount = review.savedRecord?.summary.totalRepCount ?? review.reps.length;
+  const rows = review.reps.slice(0, MOVEMENT_LIMITS.reps);
   const blocked = review.saveBlocked ?? (!store && !review.savedId ? MC.saveUnavailable : null);
 
   return (
@@ -194,6 +196,9 @@ export function MovementReviewView({ review, store, onSaved, onConflict, onDelet
 
           <View style={s.block}>
             <Txt role="bodyStrong" accessibilityRole="header">{MC.breakdown}</Txt>
+            {totalRepCount > rows.length ? (
+              <Txt role="body" tone="secondary">{MC.repWindow(rows.length, totalRepCount)}</Txt>
+            ) : null}
             <View style={s.table} testID="movement-table">
               {large ? null : <View style={[s.tr, s.th]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <Txt role="caption" tone="secondary" style={s.cRep}>{MC.columns.rep}</Txt>
@@ -203,7 +208,7 @@ export function MovementReviewView({ review, store, onSaved, onConflict, onDelet
                 <Txt role="caption" tone="secondary" style={s.cWide}>{MC.columns.speed}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cStatus}>{MC.columns.status}</Txt>
               </View>}
-              {review.reps.map(rep => {
+              {rows.map(rep => {
                 const on = rep.rep === selectedRep, tempo = `${secs(rep.eccentricS)} / ${secs(rep.concentricS)}`;
                 return (
                   <Pressable key={rep.rep} testID={`movement-row-${rep.rep}`} accessibilityRole="button" accessibilityState={{ selected: on }}

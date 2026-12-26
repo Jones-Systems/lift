@@ -189,9 +189,10 @@
       "title": "Membership",
       "doc": "apps/form/ui-map/membership.md",
       "mounted": "switch",
-      "intro": "The membership screen exists only in an iPhone build with a complete sandbox membership configuration.",
+      "intro": "iPhone shows Membership for server-approved Form Plus previews or a complete sandbox membership configuration.",
       "gotchas": [
-        "\"See membership options\" appears on Form access only with the switch on and purchases set up on the server."
+        "The preview never opens the App Store. Only a confirmed preview grant activates Plus after Skip.",
+        "Use a fresh synthetic account approved by the test server to repeat the first visit. The renderer exercises this journey in tests/renderer/screen-routes.test.tsx."
       ]
     },
     {
@@ -247,7 +248,8 @@
         "context-confirmation": "plans.context-review",
         "feature-requests": "feature-board.lane",
         "baseline": "onboarding.baseline",
-        "calendar": "shell.calendar"
+        "calendar": "shell.calendar",
+        "week": "week.main"
       },
       "excluded": []
     },
@@ -329,7 +331,8 @@
         "figure": "gallery.figure-page",
         "cues": "gallery.cues-page",
         "trends": "gallery.trends-page",
-        "baseline": "gallery.baseline-page"
+        "baseline": "gallery.baseline-page",
+        "your-week": "gallery.your-week"
       },
       "excluded": []
     },
@@ -467,7 +470,9 @@
         "apps/form/src/features/progress/TrendsScreen.tsx": "progress.trends",
         "apps/form/src/health/HealthScreen.tsx": "health.screen",
         "apps/form/src/features/baseline/BaselineFlow.tsx": "onboarding.baseline",
-        "apps/form/src/features/baseline/BaselineGallery.tsx": "gallery.baseline-page"
+        "apps/form/src/features/baseline/BaselineGallery.tsx": "gallery.baseline-page",
+        "apps/form/src/features/schedule/YourWeekScreen.tsx": "week.main",
+        "apps/form/src/features/schedule/YourWeekGallery.tsx": "gallery.your-week"
       },
       "excluded": []
     },
@@ -680,6 +685,7 @@
         ],
         "apps/form/src/membership/MembershipView.tsx": [
           "membership.screen",
+          "membership.screen",
           "membership.screen"
         ],
         "apps/form/src/settings/DetailSheets.tsx": [
@@ -718,6 +724,15 @@
         ],
         "apps/form/src/features/training/Schedule.tsx": [
           "shell.calendar"
+        ],
+        "apps/form/src/features/schedule/YourWeekScreen.tsx": [
+          "week.main",
+          "week.session",
+          "week.session",
+          "week.session",
+          "week.add",
+          "week.range",
+          "week.weekly"
         ]
       },
       "excluded": []
@@ -5533,6 +5548,10 @@
           "file": "apps/form/src/settings/SettingsScreen.tsx"
         },
         {
+          "testID": "a-row-week",
+          "file": "apps/form/src/settings/SettingsScreen.tsx"
+        },
+        {
           "testID": "a-row-schedule",
           "file": "apps/form/src/settings/SettingsScreen.tsx"
         },
@@ -6138,7 +6157,7 @@
       ],
       "entryPoints": [
         "Settings > Form access",
-        "With the membership switch on: Settings > Redeem a code"
+        "Settings > Redeem a code when Membership is available"
       ],
       "states": [
         "active",
@@ -6156,7 +6175,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "With the membership switch on, Settings > Form access opens the membership screen instead. The back button names the screen it was opened from."
+      "notes": "When Membership is available, Settings > Form access opens Membership instead. The back button names the screen it was opened from."
     },
     {
       "id": "account-lifecycle.screen",
@@ -6520,6 +6539,396 @@
       "variants": {
         "appMode": "n/a",
         "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true
+    },
+    {
+      "id": "week.main",
+      "kind": "surface",
+      "title": "Your week",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekScreen.tsx",
+          "symbol": "function YourWeekScreen"
+        },
+        {
+          "path": "apps/form/src/features/shell/FormAccountApp.tsx",
+          "symbol": "case 'week':"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-your-week",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-title",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-row-*",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-later",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-unavailable",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-newer",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-newer-plans",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-result",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-undo",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-unknown",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-retry",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-error",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-reload",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-failed",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Settings > Training > Your week"
+      ],
+      "states": [
+        "loading",
+        "this week and next",
+        "six weeks",
+        "unavailable",
+        "update needed",
+        "last loaded week",
+        "retry",
+        "undo latest change"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true,
+      "notes": "The week and its plans load together. Only a session that is still open can be edited. A retry repeats the unconfirmed request with the same key."
+    },
+    {
+      "id": "week.session",
+      "kind": "surface",
+      "title": "Reschedule a session",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekScreen.tsx",
+          "symbol": "function SessionSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-week-session-sheet",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-session-close",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-move-day",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-time",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-hour",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-minute",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-period",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-move",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-skip",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-put-back",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-remove",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-conflict-swap",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-conflict-shift",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-conflict-save",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-conflict-back",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Your week > a session today or later"
+      ],
+      "states": [
+        "move",
+        "change time",
+        "swap days or push back",
+        "skip",
+        "put back",
+        "remove an extra session"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true
+    },
+    {
+      "id": "week.add",
+      "kind": "surface",
+      "title": "Add a session",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekScreen.tsx",
+          "symbol": "function AddSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-week-add-sheet",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add-close",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add-day",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add-plan-*",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add-occupied",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-add-save",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Your week > Add a session"
+      ],
+      "states": [
+        "choose a day and plan",
+        "occupied day",
+        "no available plans"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true
+    },
+    {
+      "id": "week.range",
+      "kind": "surface",
+      "title": "Move sessions in a date range",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekScreen.tsx",
+          "symbol": "function RangeSheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-week-range-sheet",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-close",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-from",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-until",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-days",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-save",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-overflow",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-range-all",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Your week > Move sessions in a date range"
+      ],
+      "states": [
+        "choose dates and number of days",
+        "no sessions",
+        "sessions would overflow",
+        "move every later session"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/settings-account.md",
+      "screen": true
+    },
+    {
+      "id": "week.weekly",
+      "kind": "surface",
+      "title": "Weekly schedule",
+      "area": "settings-account",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekScreen.tsx",
+          "symbol": "function WeeklySheet"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-week-weekly-sheet",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-close",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-day-*",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-plan-*",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-start-*",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-date",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-changed",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-review",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        },
+        {
+          "testID": "a-week-weekly-save",
+          "file": "apps/form/src/features/schedule/YourWeekScreen.tsx"
+        }
+      ],
+      "entryPoints": [
+        "Your week > Weekly schedule"
+      ],
+      "states": [
+        "choose days and plans",
+        "start today, next week or on a date",
+        "archived plans",
+        "review a newer week"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
         "dynamicType": "system"
       },
       "mounted": "yes",
@@ -7605,7 +8014,7 @@
     {
       "id": "community.lane",
       "kind": "feature",
-      "title": "Community matching and sharing (headless)",
+      "title": "Community matching and sharing (unmounted)",
       "area": "activity-community-board",
       "sourceAnchors": [
         {
@@ -7615,6 +8024,10 @@
         {
           "path": "apps/form/src/community/sharing/index.ts",
           "symbol": "export const privateSharingFlags"
+        },
+        {
+          "path": "apps/form/src/community/sharing/GroupActivitySummary.tsx",
+          "symbol": "export function GroupActivitySummary"
         }
       ],
       "selectors": [],
@@ -7623,7 +8036,13 @@
         "none (Today row `a-entry-community` and Settings row `a-row-community` are unreachable)"
       ],
       "states": [
-        "no screen"
+        "group activity summary component only",
+        "loading",
+        "unavailable",
+        "no totals",
+        "shared totals with contributor counts",
+        "Activity not set up",
+        "Not up to date yet with last projected date"
       ],
       "variants": {
         "appMode": "n/a",
@@ -7819,8 +8238,8 @@
       "mounted": "switch",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/membership.md",
-      "switch": "build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only)",
-      "notes": "Also needs the server to report purchases as set up, and no access already active."
+      "switch": "iPhone with server preview approval or a complete sandbox configuration in `EXPO_PUBLIC_FORM_MEMBERSHIP`",
+      "notes": "Preview accounts can revisit payment with active access. Other accounts need purchases set up on the server and no active access."
     },
     {
       "id": "membership.screen",
@@ -7848,6 +8267,18 @@
         },
         {
           "testID": "membership-title",
+          "file": "apps/form/src/membership/MembershipView.tsx"
+        },
+        {
+          "testID": "membership-continue",
+          "file": "apps/form/src/membership/MembershipView.tsx"
+        },
+        {
+          "testID": "membership-payment",
+          "file": "apps/form/src/membership/MembershipView.tsx"
+        },
+        {
+          "testID": "membership-skip",
           "file": "apps/form/src/membership/MembershipView.tsx"
         },
         {
@@ -7888,12 +8319,17 @@
         }
       ],
       "entryPoints": [
+        "Before setup if plans require Plus, otherwise after setup or sign-in for an approved account that has not skipped payment",
         "Settings > Form access",
         "Form access > See membership options"
       ],
       "states": [
         "unavailable",
         "plans",
+        "Form Plus",
+        "Payment",
+        "checking access",
+        "retry Skip",
         "active"
       ],
       "variants": {
@@ -7904,7 +8340,8 @@
       "mounted": "switch",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/membership.md",
-      "switch": "build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only)",
+      "switch": "iPhone with server preview approval or a complete sandbox configuration in `EXPO_PUBLIC_FORM_MEMBERSHIP`",
+      "notes": "Choose Continue on Form Plus, then Skip on Payment. Confirmed access returns to the previous screen. A failed check stays on Payment and offers a retry.",
       "screen": true
     },
     {
@@ -8563,6 +9000,39 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/gallery.md",
       "screen": true
+    },
+    {
+      "id": "gallery.your-week",
+      "kind": "surface",
+      "title": "Your week gallery page",
+      "area": "gallery",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/schedule/YourWeekGallery.tsx",
+          "symbol": "export function YourWeekGallery"
+        },
+        {
+          "path": "apps/form/src/gallery/registry.tsx",
+          "symbol": "id: 'your-week'"
+        }
+      ],
+      "selectors": [],
+      "entryPoints": [
+        "Web `?gallery=1&page=your-week`"
+      ],
+      "states": [
+        "sample week with timed, moved, added and skipped sessions"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "supported",
+        "dynamicType": "system"
+      },
+      "mounted": "gallery-only",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/gallery.md",
+      "screen": true,
+      "notes": "Changes are not stored. Reopen the page to start again with the same sample week."
     },
     {
       "id": "gallery.toast",
@@ -10274,6 +10744,7 @@
       "states": [
         "result",
         "could not judge",
+        "rep table shows the first 50 and the full count for a longer set",
         "saving",
         "a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads",
         "saved",
@@ -10316,7 +10787,9 @@
         "Progress > Movement capabilities > a recent check"
       ],
       "states": [
-        "default"
+        "default",
+        "measured elbow angles on bench and overhead presses",
+        "first 50 reps and full count for longer sets saved with the total"
       ],
       "variants": {
         "appMode": "n/a",

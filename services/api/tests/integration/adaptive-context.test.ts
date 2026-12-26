@@ -122,7 +122,7 @@ test('supervised review binds an actual row and filters options by the captured 
   assert.equal(first.recommended.id, 'usual');
   assert.equal(first.recommended.plan.items[0]!.exerciseId, 'supported-row');
   assert.ok(first.recommended.evidenceIds.includes('set-count-review'));
-  assert.deepEqual(first.excluded, [{ optionId: 'extra', codes: ['demand_mismatch'] }]);
+  assert.deepEqual(first.excluded, [{ optionId: 'extra', codes: ['demand_mismatch', 'effort_label_mismatch'] }]);
   assert.doesNotMatch(JSON.stringify(first), /Private|accountId|sessionId|confirmed-source-capture/);
   const decision = { choice: 'select', proposalId: first.proposalId, optionId: 'short' };
   const selected = host.decide(actor, { request, decision });

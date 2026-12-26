@@ -125,8 +125,8 @@ test('schedule resources send revisions, zone and keys and decode each receipt',
   assert.deepEqual(f.calls, [
     { path: '/v1/schedule?from=2027-03-01&to=2027-03-14&zone=Europe%2FLondon', method: 'GET', body: undefined, key: undefined },
     { path: '/v1/schedule/template', method: 'PUT', body: { expectedRevision: 2, zone: 'Europe/London', template: [] }, key: undefined },
-    { path: '/v1/schedule/changes', method: 'POST', body: { kind: 'skip', fromDate: '2027-03-05', expectedRevision: 3, zone: 'Europe/London' }, key: 'skip-key' },
-    { path: '/v1/schedule/changes/change-3?expectedRevision=4', method: 'DELETE', body: undefined, key: 'undo-key' },
+    { path: '/v1/schedule/changes?include=sessions', method: 'POST', body: { kind: 'skip', fromDate: '2027-03-05', expectedRevision: 3, zone: 'Europe/London' }, key: 'skip-key' },
+    { path: '/v1/schedule/changes/change-3?expectedRevision=4&include=sessions', method: 'DELETE', body: undefined, key: 'undo-key' },
   ]);
 });
 
@@ -160,9 +160,9 @@ test('a one-day time change and a move with a time are sent with the revision an
   assert.deepEqual((await f.resources.changeSchedule({ revision: 3, zone: 'UTC' }, { kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', time: { kind: 'evening' } }, 'move-key')).change, move);
   assert.deepEqual((await f.resources.undoScheduleChange({ revision: 4 }, 'change-t', 'undo-time')).removed, time);
   assert.deepEqual(f.calls, [
-    { path: '/v1/schedule/changes', method: 'POST', body: { kind: 'time', fromDate: '2027-03-05', time: { kind: 'exact', at: '18:30' }, expectedRevision: 2, zone: 'UTC' }, key: 'time-key' },
-    { path: '/v1/schedule/changes', method: 'POST', body: { kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', time: { kind: 'evening' }, expectedRevision: 3, zone: 'UTC' }, key: 'move-key' },
-    { path: '/v1/schedule/changes/change-t?expectedRevision=4', method: 'DELETE', body: undefined, key: 'undo-time' },
+    { path: '/v1/schedule/changes?include=sessions', method: 'POST', body: { kind: 'time', fromDate: '2027-03-05', time: { kind: 'exact', at: '18:30' }, expectedRevision: 2, zone: 'UTC' }, key: 'time-key' },
+    { path: '/v1/schedule/changes?include=sessions', method: 'POST', body: { kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-06', time: { kind: 'evening' }, expectedRevision: 3, zone: 'UTC' }, key: 'move-key' },
+    { path: '/v1/schedule/changes/change-t?expectedRevision=4&include=sessions', method: 'DELETE', body: undefined, key: 'undo-time' },
   ]);
 });
 

@@ -43,6 +43,9 @@ const pay = (gate = false) => `<section class="panel stack"><h2 class="t-section
 <label class="agree"><input type="checkbox" name="consent" required> I agree to automatic renewal.</label>
 <p id="terms" role="status"></p>
 <button class="btn" aria-disabled="true" aria-describedby="availability terms">Start test checkout</button></form>
+<div id="preview" class="stack stack--tight" hidden>
+<button type="button" class="btn btn--quiet" id="skip-payment" aria-describedby="preview-status">Skip payment</button>
+<p id="preview-status" role="status">Your test account includes Form Plus. No card or subscription needed.</p></div>
 <a href="${gate ? '#promo' : '/account/#promo'}">Have a promo code?</a></section>`;
 const promo = `<form id="promo" class="stack" method="post"><h2 class="t-card">Use a code</h2><p>Code access starts immediately. No charge or automatic renewal.</p>
 <label class="field">Promo code<input class="input" name="code" pattern="[a-zA-Z0-9_\\-]{3,64}" maxlength="64" required></label>

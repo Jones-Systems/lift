@@ -43,7 +43,8 @@ export const onboardingPatch = z.object({
   preferences: preferenceFields.partial().optional(),
 }).strict();
 export const revisionCommand = z.object({ expectedRevision }).strict();
-export const firstPlanConfirmation = z.object({ profileRevision: expectedRevision, preferencesRevision: expectedRevision }).strict();
+export const firstPlanConfirmation = z.object({ profileRevision: expectedRevision, preferencesRevision: expectedRevision,
+  workouts: z.literal('rotation-v1').optional() }).strict();
 export const planItem = z.object({
   id: resourceId,
   exerciseId: resourceId,

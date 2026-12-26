@@ -655,18 +655,36 @@ export class CommunityService {
     });
   }
 
-  readSummary(actor: AccountContext, groupId: string, input: unknown): CommunitySummary {
+  readSummary(actor: AccountContext, groupId: string, input: unknown, options?: { presentation: boolean }): CommunitySummary {
     const range = s.parse(s.rangeSchema, input);
     return this.active(actor, () => this.aroundRead(() => {
       const { member: viewer } = this.access(actor, groupId);
       if (!this.deps.activity && !this.deps.activityFor) return { summaryStatus: 'unavailable', members: [] };
       const members: CommunitySummary['members'] = [];
+      const projections: {
+        member: CommunitySummary['members'][number]; timeZone: string; projectionThroughDate: string; showDate: boolean;
+      }[] = [];
+      let latestDayStart = -Infinity;
       const proofs: { context: CommunityActivityAuthorization; release: () => void; request: CommunityActivityReadInput }[] = [];
-      const formatters = new Map<string, Intl.DateTimeFormat>();
+      const formatters = new Map<string, (at: number) => string>();
+      const dateInZone = (timeZone: string) => {
+        const cached = formatters.get(timeZone);
+        if (cached) return cached;
+        const formatter = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+        const local = (at: number) => {
+          const parts = formatter.formatToParts(new Date(at));
+          const part = (kind: string) => parts.find(p => p.type === kind)?.value;
+          return `${part('year')}-${part('month')}-${part('day')}`;
+        };
+        formatters.set(timeZone, local);
+        return local;
+      };
       try {
       for (const subject of this.rows<Member>("SELECT * FROM community_members WHERE group_id=? AND state='active' ORDER BY member_id LIMIT 50", groupId)) {
         if (!this.pairVisible(actor, groupId, subject.account_id) || !this.eligible(subject.account_id, actor)) continue;
         const share = this.shareView(this.share(subject));
+        if (!s.timestamp.safeParse(subject.joined_at).success || Object.values(share.enabledAt).some(at => !s.timestamp.safeParse(at).success))
+          return { summaryStatus: 'unavailable', members: [] };
         const fields = new Set<ActivityField>();
         for (const f of activityFields) if (share.flags[f]) fields.add(f);
         if (share.flags.participation) { fields.add('workout'); fields.add('exerciseSnack'); fields.add('planAdherence'); }
@@ -680,7 +698,7 @@ export class CommunityService {
           proofs.push({ ...proof, request });
           const reader = this.deps.activityFor ? this.deps.activityFor(proof.context) : this.deps.activity!;
           proof.context.assertAuthorized(request); proof.context.assertSubjectActive();
-          const raw: unknown = reader.readDays(request);
+          const raw: unknown = reader.readDays(request, 'group');
           proof.context.assertSubjectActive(); proof.context.assertAuthorized(request);
           const parsed = s.activityResultSchema.safeParse(raw);
           if (!parsed.success) return { summaryStatus: 'unavailable', members: [] };
@@ -688,20 +706,20 @@ export class CommunityService {
         } catch { return { summaryStatus: 'unavailable', members: [] }; }
         if (result.status === 'unavailable') return { summaryStatus: 'unavailable', members: [] };
         const days: SharedDay[] = []; const dates = new Set<string>();
+        const timeZone = result.status === 'projected' ? result.timeZone : result.days[0]?.timeZone;
         for (const day of result.days) {
+          if (day.revision !== result.days[0]!.revision || day.timeZone !== timeZone)
+            return { summaryStatus: 'unavailable', members: [] };
+          if ('projectionThroughDate' in result && day.localDate > result.projectionThroughDate &&
+            (day.streakSince !== undefined || activityFields.some(field => day[field] !== undefined && day[field] !== 'unknown')))
+            return { summaryStatus: 'unavailable', members: [] };
           const start = Date.parse(day.dayStartAt); const end = Date.parse(day.dayEndAt);
           if (day.localDate < range.from || day.localDate > range.to || dates.has(day.localDate) || start >= end ||
-            start > Date.parse(this.now()) || end - start > 48 * 3600000) return { summaryStatus: 'unavailable', members: [] };
+            end - start > 48 * 3600000) return { summaryStatus: 'unavailable', members: [] };
+          latestDayStart = Math.max(latestDayStart, start);
           dates.add(day.localDate);
           try {
-            const formatter = formatters.get(day.timeZone) ??
-              new Intl.DateTimeFormat('en-US', { timeZone: day.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-            formatters.set(day.timeZone, formatter);
-            const local = (at: number) => {
-              const parts = formatter.formatToParts(new Date(at));
-              const part = (kind: string) => parts.find(p => p.type === kind)?.value;
-              return `${part('year')}-${part('month')}-${part('day')}`;
-            };
+            const local = dateInZone(day.timeZone);
             if (local(start) !== day.localDate || local(end - 1) !== day.localDate || local(start - 1) === day.localDate || local(end) === day.localDate)
               return { summaryStatus: 'unavailable', members: [] };
           } catch { return { summaryStatus: 'unavailable', members: [] }; }
@@ -734,10 +752,35 @@ export class CommunityService {
         const currentShare = this.share(current);
         if (current.generation !== subject.generation || currentShare.revision !== share.revision || !this.eligible(subject.account_id, actor))
           return { summaryStatus: 'unavailable', members: [] };
-        members.push({ memberId: subject.member_id, alias: subject.alias, days });
+        const member: CommunitySummary['members'][number] = { memberId: subject.member_id, alias: subject.alias, days };
+        members.push(member);
+        const showDate = !!options?.presentation && (unblockedAt === null || days.length > 0);
+        if (result.status === 'projected') {
+          projections.push({ member, timeZone: result.timeZone, projectionThroughDate: result.projectionThroughDate, showDate });
+        } else if (result.status === 'behind' && showDate) {
+          member.activityStatus = 'behind';
+          member.projectionThroughDate = result.projectionThroughDate;
+        } else if (result.status === 'not_set_up' && options?.presentation) member.activityStatus = 'not_set_up';
       }
       for (const proof of proofs) { proof.context.assertSubjectActive(); proof.context.assertAuthorized(proof.request); }
-      this.access(actor, groupId); return { summaryStatus: 'available', members };
+      this.access(actor, groupId);
+      // A later projection can cross midnight for an earlier member, so use one final instant for the whole group.
+      const asOf = Date.parse(this.now());
+      if (latestDayStart > asOf) return { summaryStatus: 'unavailable', members: [] };
+      for (const { member, timeZone, projectionThroughDate, showDate } of projections) {
+        let today: string;
+        try { today = dateInZone(timeZone)(asOf); }
+        catch { return { summaryStatus: 'unavailable', members: [] }; }
+        if (projectionThroughDate > today) return { summaryStatus: 'unavailable', members: [] };
+        if (projectionThroughDate < today && showDate) {
+          member.activityStatus = 'behind';
+          member.projectionThroughDate = projectionThroughDate;
+        }
+      }
+      return { summaryStatus: 'available', members };
+      } catch (error) {
+        if (error instanceof DomainError) return { summaryStatus: 'unavailable', members: [] };
+        throw error;
       } finally { for (const proof of proofs) proof.release(); }
     }));
   }

@@ -12,18 +12,36 @@ import {
 } from './schemas.js';
 
 export const movementAssessmentOwnedTables = Object.freeze(['movement_assessment_receipts', 'movement_assessments'] as const);
+// A new table blocks all account deletion on rollback. An eighth writable column breaks the old
+// seven-value INSERT. Derive the duplicate fingerprint from assessment and use slot five for reviews.
+const fingerprintColumn = `protocol_fingerprint TEXT GENERATED ALWAYS AS
+ (json_extract(assessment, '$.captureProtocol.protocolFingerprint')) VIRTUAL NOT NULL
+ CHECK(review_json IS NULL OR review_json = protocol_fingerprint OR
+       (json_valid(review_json) AND length(review_json) <= ${movementAssessmentLimits.recordBytes}))`;
+// A rolled-back writer still supplies the fingerprint in slot five. It has no review.
+const legacyInsertSql = `
+CREATE TRIGGER IF NOT EXISTS movement_assessments_legacy_insert AFTER INSERT ON movement_assessments
+ WHEN NEW.review_json = NEW.protocol_fingerprint
+ BEGIN UPDATE movement_assessments SET review_json = NULL WHERE id = NEW.id; END;`;
 export const movementAssessmentSchemaSql = `
 CREATE TABLE IF NOT EXISTS movement_assessments (
  id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES form_accounts(id),
- exercise_kind TEXT NOT NULL, workout_session_id TEXT, protocol_fingerprint TEXT NOT NULL,
+ exercise_kind TEXT NOT NULL, workout_session_id TEXT, review_json TEXT,
  assessment TEXT NOT NULL CHECK(json_valid(assessment) AND length(assessment) <= ${movementAssessmentLimits.recordBytes}),
- created_at TEXT NOT NULL);
+ created_at TEXT NOT NULL, ${fingerprintColumn});
 CREATE INDEX IF NOT EXISTS movement_assessments_account ON movement_assessments(account_id, created_at, id);
 CREATE INDEX IF NOT EXISTS movement_assessments_exercise ON movement_assessments(account_id, exercise_kind, created_at);
 CREATE TABLE IF NOT EXISTS movement_assessment_receipts (
  account_id TEXT NOT NULL REFERENCES form_accounts(id), key TEXT NOT NULL, intent_hash TEXT NOT NULL,
  operation TEXT NOT NULL CHECK(operation IN('save','delete')), assessment_id TEXT NOT NULL, created_at TEXT NOT NULL,
- PRIMARY KEY(account_id, key));`;
+ PRIMARY KEY(account_id, key));${legacyInsertSql}`;
+
+const upgradeSql = `
+ALTER TABLE movement_assessments RENAME COLUMN protocol_fingerprint TO review_json;
+ALTER TABLE movement_assessments ALTER COLUMN review_json DROP NOT NULL;
+ALTER TABLE movement_assessments ADD COLUMN ${fingerprintColumn};
+UPDATE movement_assessments SET review_json = NULL WHERE review_json = protocol_fingerprint;
+${legacyInsertSql}`;
 
 export const MOVEMENT_ASSESSMENT_CAPACITY = 1000;
 export const MOVEMENT_CAPABILITY_WINDOW = 500;
@@ -31,7 +49,7 @@ export const MOVEMENT_LIST_DEFAULT = 50;
 
 const idempotencyKey = z.string().min(1).max(128).regex(/^[A-Za-z0-9._:-]+$/);
 const assessmentId = z.uuid();
-type StoredRow = { id: string; account_id: string; assessment: string; created_at: string };
+type StoredRow = { id: string; account_id: string; assessment: string; created_at: string; review_json?: string | null };
 
 // Tables are created by the first save, not at startup, so a server that never keeps an assessment (including
 // databases later adopted by a lifecycle composition) never gains tables that account erasure does not yet cover.
@@ -46,8 +64,38 @@ const corrupt = () => new DomainError(503, 'movement_assessment_corrupt');
 function parseStored<T>(text: string | null): T {
   try { return JSON.parse(text ?? 'null') as T; } catch { throw corrupt(); }
 }
-function recordOf(row: StoredRow): MovementAssessmentRecord {
-  return { id: row.id, accountId: row.account_id, createdAt: row.created_at, ...parseStored<MovementAssessmentInput>(row.assessment) };
+
+// The installed decoder rejects extra keys even inside a rep or the capture protocol.
+function splitAssessment(input: MovementAssessmentInput) {
+  const { aspectRatio, ...captureProtocol } = input.captureProtocol;
+  const { totalRepCount, avgBottomElbowAngleDeg, ...summary } = input.summary;
+  const elbowAngles: Record<number, number> = {};
+  const reps = input.reps.map(({ bottomElbowAngleDeg, ...rep }) => {
+    if (bottomElbowAngleDeg != null) elbowAngles[rep.repIndex] = bottomElbowAngleDeg;
+    return rep;
+  });
+  const review = aspectRatio == null && totalRepCount == null && avgBottomElbowAngleDeg == null && !Object.keys(elbowAngles).length
+    ? null : { aspectRatio, totalRepCount, avgBottomElbowAngleDeg, elbowAngles };
+  return { legacy: { ...input, captureProtocol, summary, reps }, review };
+}
+type StoredReview = NonNullable<ReturnType<typeof splitAssessment>['review']>;
+
+function recordOf(row: StoredRow, detailed: boolean): MovementAssessmentRecord {
+  const input = parseStored<MovementAssessmentInput>(row.assessment);
+  const identity = { id: row.id, accountId: row.account_id, createdAt: row.created_at };
+  // Pre-existing rows can already contain the clip shape.
+  if (!detailed) return { ...identity, ...splitAssessment(input).legacy };
+  if (row.review_json != null) {
+    const review = parseStored<StoredReview>(row.review_json);
+    if (review.aspectRatio != null) input.captureProtocol.aspectRatio = review.aspectRatio;
+    if (review.totalRepCount != null) input.summary.totalRepCount = review.totalRepCount;
+    if (review.avgBottomElbowAngleDeg != null) input.summary.avgBottomElbowAngleDeg = review.avgBottomElbowAngleDeg;
+    for (const rep of input.reps) {
+      const angle = review.elbowAngles[rep.repIndex];
+      if (angle != null) rep.bottomElbowAngleDeg = angle;
+    }
+  }
+  return { ...identity, ...input };
 }
 function query<T>(schema: z.ZodType<T>, raw: unknown): T {
   const parsed = schema.safeParse(raw);
@@ -56,12 +104,14 @@ function query<T>(schema: z.ZodType<T>, raw: unknown): T {
 }
 
 export function createMovementAssessments(db: Sqlite, now: () => Date = () => new Date()) {
-  let present = movementAssessmentTablesPresent(db);
-  const ensure = () => { if (!present) { db.exec(movementAssessmentSchemaSql); present = true; } };
-  const read = (accountId: string, id: string): MovementAssessmentRecord | null => {
-    const row = db.prepare('SELECT id, account_id, assessment, created_at FROM movement_assessments WHERE account_id=? AND id=?')
+  const present = () => movementAssessmentTablesPresent(db);
+  const hasReviewColumn = () => !!db.prepare("SELECT 1 FROM pragma_table_info('movement_assessments') WHERE name='review_json'").get();
+  const select = (detailed: boolean) =>
+    `SELECT id, account_id, assessment, created_at${detailed && hasReviewColumn() ? ', review_json' : ''} FROM movement_assessments`;
+  const read = (accountId: string, id: string, detailed: boolean): MovementAssessmentRecord | null => {
+    const row = db.prepare(`${select(detailed)} WHERE account_id=? AND id=?`)
       .get(accountId, id) as StoredRow | undefined;
-    return row ? recordOf(row) : null;
+    return row ? recordOf(row, detailed) : null;
   };
   const key = (value: unknown) => {
     const parsed = idempotencyKey.safeParse(value);
@@ -74,6 +124,7 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
     const hash = createHash('sha256').update(JSON.stringify({ operation, intent })).digest('hex');
     // Another server may have closed the account since the route checked it, so the check and the write share a transaction.
     return withActiveWrite(db, actor, () => {
+      if (operation === 'save' && !present()) db.exec(movementAssessmentSchemaSql);
       const prior = db.prepare('SELECT intent_hash, assessment_id FROM movement_assessment_receipts WHERE account_id=? AND key=?')
         .get(actor.accountId, commandKey) as { intent_hash: string; assessment_id: string } | undefined;
       if (prior) {
@@ -88,7 +139,7 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
   };
 
   return {
-    save(actor: AccountContext, raw: unknown, rawKey: unknown): MovementAssessmentRecord {
+    save(actor: AccountContext, raw: unknown, rawKey: unknown, detailed = true): MovementAssessmentRecord {
       if (containsMedia(raw)) throw new DomainError(422, 'movement_assessment_media_forbidden');
       if (claimsIdentity(raw)) throw new DomainError(422, 'movement_assessment_owner_identity_forbidden');
       const parsed = movementAssessmentInputSchema.safeParse(raw);
@@ -97,44 +148,50 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
           ? 'movement_assessment_uncalibrated_metric' : 'movement_assessment_invalid_input');
       }
       const input = parsed.data;
+      // The shape-aware client verifies the full receipt. It retries this refusal without shape under the same key.
+      if (!detailed && input.captureProtocol.aspectRatio !== undefined) throw new DomainError(422, 'movement_assessment_invalid_input');
+      // Treat a missing measurement and an explicit null alike in both the receipt and the stored JSON.
+      if (input.summary.avgBottomElbowAngleDeg === null) delete input.summary.avgBottomElbowAngleDeg;
+      for (const rep of input.reps) if (rep.bottomElbowAngleDeg === null) delete rep.bottomElbowAngleDeg;
       key(rawKey);
-      const stored = JSON.stringify(input);
-      if (stored.length > movementAssessmentLimits.recordBytes) throw new DomainError(422, 'movement_assessment_invalid_input');
-      ensure();
+      if (JSON.stringify(input).length > movementAssessmentLimits.recordBytes) throw new DomainError(422, 'movement_assessment_invalid_input');
       return receipt(actor, rawKey, 'save', input, () => {
         const { n } = db.prepare('SELECT count(*) AS n FROM movement_assessments WHERE account_id=?').get(actor.accountId) as { n: number };
         if (n >= MOVEMENT_ASSESSMENT_CAPACITY) throw new DomainError(409, 'movement_assessment_capacity');
         const id = randomUUID();
-        db.prepare('INSERT INTO movement_assessments VALUES(?,?,?,?,?,?,?)')
-          .run(id, actor.accountId, input.exerciseKind, input.workoutSessionId ?? null, input.captureProtocol.protocolFingerprint,
-            stored, now().toISOString());
-        return { assessmentId: id, result: read(actor.accountId, id)! };
+        const { legacy, review } = splitAssessment(input);
+        if (!hasReviewColumn()) db.exec(upgradeSql);
+        db.prepare(`INSERT INTO movement_assessments
+          (id, account_id, exercise_kind, workout_session_id, review_json, assessment, created_at) VALUES(?,?,?,?,?,?,?)`)
+          .run(id, actor.accountId, input.exerciseKind, input.workoutSessionId ?? null,
+            review ? JSON.stringify(review) : null, JSON.stringify(legacy), now().toISOString());
+        return { assessmentId: id, result: read(actor.accountId, id, detailed)! };
       }, id => {
-        const saved = read(actor.accountId, id);
+        const saved = read(actor.accountId, id, detailed);
         if (!saved) throw new DomainError(404, 'movement_assessment_not_found');
         return saved;
       });
     },
-    list(actor: AccountContext, rawQuery: unknown): { items: MovementAssessmentRecord[] } {
+    list(actor: AccountContext, rawQuery: unknown, detailed = true): { items: MovementAssessmentRecord[] } {
       const filters = query(movementListQuerySchema, rawQuery);
-      if (!present) return { items: [] };
+      if (!present()) return { items: [] };
       const where = ['account_id=?'], values: (string | number)[] = [actor.accountId];
       if (filters.exerciseKind) { where.push('exercise_kind=?'); values.push(filters.exerciseKind); }
       if (filters.workoutSessionId) { where.push('workout_session_id=?'); values.push(filters.workoutSessionId); }
-      const rows = db.prepare(`SELECT id, account_id, assessment, created_at FROM movement_assessments WHERE ${where.join(' AND ')} ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+      const rows = db.prepare(`${select(detailed)} WHERE ${where.join(' AND ')} ORDER BY created_at DESC, rowid DESC LIMIT ?`)
         .all(...values, filters.limit ?? MOVEMENT_LIST_DEFAULT) as StoredRow[];
-      return { items: rows.map(recordOf) };
+      return { items: rows.map(row => recordOf(row, detailed)) };
     },
-    get(actor: AccountContext, rawId: string): MovementAssessmentRecord {
+    get(actor: AccountContext, rawId: string, detailed = true): MovementAssessmentRecord {
       const parsed = assessmentId.safeParse(rawId);
       // Scoped by account: another account's assessment is indistinguishable from a missing one.
-      const found = parsed.success && present ? read(actor.accountId, parsed.data) : null;
+      const found = parsed.success && present() ? read(actor.accountId, parsed.data, detailed) : null;
       if (!found) throw new DomainError(404, 'movement_assessment_not_found');
       return found;
     },
     capabilities(actor: AccountContext, rawQuery: unknown): MovementCapabilities {
       const filters = query(movementCapabilitiesQuerySchema, rawQuery);
-      if (!present) return buildMovementCapabilities([], now(), MOVEMENT_CAPABILITY_WINDOW, false);
+      if (!present()) return buildMovementCapabilities([], now(), MOVEMENT_CAPABILITY_WINDOW, false);
       const where = ['account_id=?'], values: string[] = [actor.accountId];
       if (filters.exerciseKind) { where.push('exercise_kind=?'); values.push(filters.exerciseKind); }
       // Only the derived fields the rollup needs are decoded: reps and bar paths are never read here.
@@ -158,7 +215,7 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
       if (!parsed.success) throw new DomainError(404, 'movement_assessment_not_found');
       const id = parsed.data;
       key(rawKey);
-      if (!present) throw new DomainError(404, 'movement_assessment_not_found');
+      if (!present()) throw new DomainError(404, 'movement_assessment_not_found');
       return receipt(actor, rawKey, 'delete', { id }, () => {
         if (!db.prepare('DELETE FROM movement_assessments WHERE account_id=? AND id=?').run(actor.accountId, id).changes) {
           throw new DomainError(404, 'movement_assessment_not_found');
@@ -169,8 +226,10 @@ export function createMovementAssessments(db: Sqlite, now: () => Date = () => ne
     /** Account erasure for compositions that own deletion. Removes every derived assessment and receipt. */
     erase(accountId: string): number {
       let count = 0;
-      if (!present) return count;
-      for (const table of movementAssessmentOwnedTables) count += db.prepare(`DELETE FROM ${table} WHERE account_id=?`).run(accountId).changes;
+      if (!present()) return count;
+      for (const table of movementAssessmentOwnedTables) {
+        count += db.prepare(`DELETE FROM ${table} WHERE account_id=?`).run(accountId).changes;
+      }
       return count;
     },
   };

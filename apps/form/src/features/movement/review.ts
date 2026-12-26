@@ -247,6 +247,8 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
   const repCount = Math.min(review.reps.length, MOVEMENT_LIMITS.reps);
   const calibrated = review.calibration.calibrated;
   const shown = review.reps.slice(0, repCount);
+  const press = exerciseFamily(review.exercise) === 'press';
+  const avgElbow = press ? maybe(mean(shown.map(r => r.elbowAngleDeg)), 1, 0, 180) : null;
   const link = options.link ?? {};
   const id = (value: string | null | undefined) => (typeof value === 'string' && IDENTIFIER.test(value) ? value : undefined);
   const issues: MovementIssue[] = review.issues.slice(0, MOVEMENT_LIMITS.issues).map(issue => ({
@@ -272,6 +274,8 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
     },
     summary: {
       repCount,
+      ...(review.reps.length > repCount ? { totalRepCount: review.reps.length } : {}),
+      ...(avgElbow === null ? {} : { avgBottomElbowAngleDeg: avgElbow }),
       validFrameRatio: round(clamp(facts.coverage, 0, 1), 3),
       avgBottomKneeAngleDeg: maybe(mean(shown.map(r => r.kneeAngleDeg)), 1, 0, 180),
       avgBottomThighAngleDeg: maybe(mean(shown.map(r => r.thighAngleDeg)), 1, -180, 180),
@@ -286,6 +290,7 @@ function assessmentInput(review: MovementReview, facts: AssessmentFacts, fingerp
     // A rep the engine couldn't measure has no honest pass/watch/issue status, so it isn't saved as one.
     reps: shown.filter(r => r.status !== 'withheld').map(r => ({
       repIndex: r.rep,
+      ...(press && finite(r.elbowAngleDeg) ? { bottomElbowAngleDeg: maybe(r.elbowAngleDeg, 1, 0, 180) } : {}),
       bottomKneeAngleDeg: maybe(r.kneeAngleDeg, 1, 0, 180),
       bottomThighAngleDeg: maybe(r.thighAngleDeg, 1, -180, 180),
       torsoLeanDeg: maybe(r.torsoLeanDeg, 1, -180, 180),
@@ -323,7 +328,8 @@ export function reviewFromRecord(record: MovementAssessmentRecord): MovementRevi
     const saved = record.reps.find(r => r.repIndex === i + 1);
     return {
       rep: i + 1, status: saved?.status ?? 'withheld',
-      kneeAngleDeg: saved?.bottomKneeAngleDeg ?? null, thighAngleDeg: saved?.bottomThighAngleDeg ?? null, elbowAngleDeg: null,
+      kneeAngleDeg: saved?.bottomKneeAngleDeg ?? null, thighAngleDeg: saved?.bottomThighAngleDeg ?? null,
+      elbowAngleDeg: family === 'press' ? saved?.bottomElbowAngleDeg ?? null : null,
       torsoLeanDeg: saved?.torsoLeanDeg ?? null, eccentricS: saved?.eccentricSec ?? null, pauseS: saved?.pauseSec ?? null,
       concentricS: saved?.concentricSec ?? null, driftPct: saved?.horizontalDriftPct ?? null,
       driftCm: calibrated ? saved?.horizontalDriftCm ?? null : null, velocityMps: calibrated ? saved?.meanVelocityMs ?? null : null,
@@ -333,7 +339,7 @@ export function reviewFromRecord(record: MovementAssessmentRecord): MovementRevi
   return {
     source: 'saved', exercise: record.exerciseKind, exerciseLabel: record.exerciseLabel ?? exerciseKindLabel(record.exerciseKind),
     captureMode: record.captureMode, sample: false, status: 'reviewed',
-    summary: MC.repsSummary(record.summary.repCount), scope,
+    summary: MC.repsSummary(record.summary.totalRepCount ?? record.summary.repCount), scope,
     calibration: { calibrated, plateDiameterMm: record.captureProtocol.plateDiameterMm },
     trackerMode: record.captureProtocol.trackerMode, proportionAdjusted: record.critique.proportionAdjusted,
     reps, strengths: record.critique.strengths,
@@ -533,5 +539,5 @@ export function sampleInput(exercise: ExerciseKind, plateDiameterMm: number | nu
 
 /** Status shown for a set-level badge: the saved score and rep count. */
 export function badgeText(record: Pick<MovementAssessmentRecord, 'capability' | 'summary'>): string {
-  return MC.formCheckBadge(Math.round(record.capability.overallScore), record.summary.repCount);
+  return MC.formCheckBadge(Math.round(record.capability.overallScore), record.summary.totalRepCount ?? record.summary.repCount);
 }

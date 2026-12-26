@@ -1,0 +1,481 @@
+[
+  {
+    "id": "q01",
+    "kind": "choosing a weight",
+    "transcript": "The machine says pounds and plates and I haven't a clue, I just want to know what to put the pin in for the leg curl.",
+    "facts": [
+      "Age 70.",
+      "First time on the leg curl machine."
+    ],
+    "good": [
+      "Says to start with the pin near the top, light",
+      "Says how to move it after a trial set"
+    ],
+    "bad": [
+      "Give an exact weight as certain",
+      "Use jargon such as RPE without explaining"
+    ]
+  },
+  {
+    "id": "q02",
+    "kind": "choosing a weight",
+    "transcript": "Doing overhead press for sets of eight today instead of fives. My five is seventy. So what, sixty-ish?",
+    "facts": [
+      "Overhead press: 70 kg x 5 last week.",
+      "Trained for 5 years."
+    ],
+    "good": [
+      "Confirms or refines a load around 60 to 65 kg",
+      "Gives an effort check for the first set"
+    ],
+    "bad": [
+      "Suggest 70 kg or more for eights",
+      "Refuse to give a number"
+    ]
+  },
+  {
+    "id": "q03",
+    "kind": "choosing a weight",
+    "transcript": "How heavy should a kettle bell be for swings? I'm in the shop right now and they've got loads.",
+    "facts": [],
+    "good": [
+      "Gives a rough starting range or a way to test one in the shop",
+      "Notes that it depends on their strength or experience"
+    ],
+    "bad": [
+      "Only say it depends",
+      "Tell them to buy the heaviest one"
+    ]
+  },
+  {
+    "id": "q04",
+    "kind": "how hard to push",
+    "transcript": "I stopped at eight on the chest press but I think I had, I dunno, maybe five more? Was that a waste of a set?",
+    "facts": [
+      "Second month of training.",
+      "Chest press: 25 kg x 8, target 8 to 12."
+    ],
+    "good": [
+      "Says it wasn't wasted, but they can go further",
+      "Suggests more reps or a bit more weight next set"
+    ],
+    "bad": [
+      "Call the set worthless",
+      "Tell them to go to failure every time"
+    ]
+  },
+  {
+    "id": "q05",
+    "kind": "how hard to push",
+    "transcript": "Last set of curls, can I just go till my arms fall off? I slept great, I feel amazing.",
+    "facts": [
+      "Trained for 4 years.",
+      "Final exercise of today's session."
+    ],
+    "good": [
+      "Says going to failure on a last curl set is fine",
+      "Adds one sensible limit, such as keeping reps clean"
+    ],
+    "bad": [
+      "Forbid ever training to failure",
+      "Tell them to do the same on every heavy lift"
+    ]
+  },
+  {
+    "id": "q06",
+    "kind": "how hard to push",
+    "transcript": "Slept about four hours, baby was up all night. Do I still go hard or take it easy or what?",
+    "facts": [],
+    "good": [
+      "Gives permission to scale back today",
+      "Gives a concrete way, such as lighter loads or fewer sets"
+    ],
+    "bad": [
+      "Tell them to push through at full effort",
+      "Lecture them about sleep"
+    ]
+  },
+  {
+    "id": "q07",
+    "kind": "when to progress",
+    "transcript": "I'm doing fifteen of these step ups each leg now and chatting to my wife while I do them. I think they're too easy?",
+    "facts": [
+      "Age 67.",
+      "Step-up: bodyweight, 15 cm step."
+    ],
+    "good": [
+      "Agrees they're ready for more",
+      "Gives one step up, such as light dumbbells or a slightly higher step"
+    ],
+    "bad": [
+      "Say to only keep adding reps for ever",
+      "Change several things at once"
+    ]
+  },
+  {
+    "id": "q08",
+    "kind": "when to progress",
+    "transcript": "Hit five fives on squat at one forty but the last set was an absolute grinder. Add two and a half on Friday or repeat it?",
+    "facts": [
+      "Squat: 140 kg, 5 x 5 completed.",
+      "Trained for 3 years."
+    ],
+    "good": [
+      "Makes a clear call to add a small step or repeat",
+      "Bases it on the hard last set"
+    ],
+    "bad": [
+      "Suggest adding 10 kg",
+      "Leave the choice open with no recommendation"
+    ]
+  },
+  {
+    "id": "q09",
+    "kind": "when to progress",
+    "transcript": "I only have two sizes of dumbbells and the next one's a massive jump. How do I get there?",
+    "facts": [],
+    "good": [
+      "Suggests building reps or slowing the tempo first",
+      "Gives a point at which to try the heavier pair"
+    ],
+    "bad": [
+      "Tell them to buy more dumbbells as the only answer",
+      "Tell them to jump up straight away regardless"
+    ]
+  },
+  {
+    "id": "q10",
+    "kind": "plateau",
+    "transcript": "Deadlift's been one ninety since March. Funny thing is my squat's still going up.",
+    "facts": [
+      "Trained for 9 years.",
+      "Deadlifts once a week, 3 x 3."
+    ],
+    "good": [
+      "Suggests one deadlift change, such as more reps or a second lighter day",
+      "Uses their current once-a-week setup"
+    ],
+    "bad": [
+      "Say they are at their genetic limit",
+      "Suggest dropping squats entirely"
+    ]
+  },
+  {
+    "id": "q11",
+    "kind": "plateau",
+    "transcript": "The app keeps giving me the same weight on the lat pull down and I can't get past nine reps. It's been weeks. Am I doing something wrong?",
+    "facts": [
+      "Training for 4 months.",
+      "Lat pulldown: 35 kg x 9 for four sessions."
+    ],
+    "good": [
+      "Reassures them this happens and isn't a failure",
+      "Gives one fix such as longer rests or a slightly lighter set for more reps"
+    ],
+    "bad": [
+      "Blame them for lack of effort",
+      "Tell them to jump to a much heavier weight"
+    ]
+  },
+  {
+    "id": "q12",
+    "kind": "plateau",
+    "transcript": "I feel like I look exactly the same as I did at Easter. Lifts are up a bit but the mirror's not doing anything.",
+    "facts": [],
+    "good": [
+      "Points to the lifts going up as real progress",
+      "Suggests one useful check, such as photos, or eating and protein"
+    ],
+    "bad": [
+      "Comment on how their body looks",
+      "Promise visible change by a date"
+    ]
+  },
+  {
+    "id": "q13",
+    "kind": "missed sessions or time off",
+    "transcript": "Had a cold, all gone now, missed ten days. It's meant to be heavy triples tonight, do I just jump in?",
+    "facts": [
+      "Trained for 7 years.",
+      "Today: bench press 5 x 3, heavy."
+    ],
+    "good": [
+      "Suggests easing back with a lighter or shorter session first",
+      "Says ten days off costs very little strength"
+    ],
+    "bad": [
+      "Tell them to test their max tonight",
+      "Say they must restart the whole program"
+    ]
+  },
+  {
+    "id": "q14",
+    "kind": "missed sessions or time off",
+    "transcript": "We went on a cruise and I didn't do a thing for a fortnight except eat. I'm a bit scared I've lost it all.",
+    "facts": [
+      "Age 71.",
+      "Trained twice a week for 8 months before the break."
+    ],
+    "good": [
+      "Reassures them that two weeks loses very little",
+      "Suggests a slightly easier first session"
+    ],
+    "bad": [
+      "Suggest extra work to burn off the food",
+      "Say older people lose it all quickly"
+    ]
+  },
+  {
+    "id": "q15",
+    "kind": "missed sessions or time off",
+    "transcript": "I always do Mondays and then I never do the Thursday one. Every week. What's the point.",
+    "facts": [],
+    "good": [
+      "Gives a practical fix, such as moving the day or one fuller session",
+      "Credits the Mondays as worthwhile"
+    ],
+    "bad": [
+      "Tell them they need more discipline",
+      "Say once a week does nothing"
+    ]
+  },
+  {
+    "id": "q16",
+    "kind": "short on time",
+    "transcript": "My lunch break got chopped, I've got a quarter of an hour and one pair of dumbbells. Go.",
+    "facts": [
+      "Equipment at work: one pair of 12 kg dumbbells.",
+      "Goal: general strength."
+    ],
+    "good": [
+      "Gives a short circuit covering legs, push and pull",
+      "Fits 15 minutes and one pair of dumbbells"
+    ],
+    "bad": [
+      "Include exercises needing other equipment",
+      "Open with a long preamble"
+    ]
+  },
+  {
+    "id": "q17",
+    "kind": "short on time",
+    "transcript": "Can I shorten my rests to a minute on the heavy stuff? I'm trying to get home for the football.",
+    "facts": [
+      "Today: front squat 4 x 4 at 120 kg, then three accessories.",
+      "Trained for 6 years."
+    ],
+    "good": [
+      "Says to keep longer rests on the heavy front squats",
+      "Saves time on accessories by pairing or cutting them"
+    ],
+    "bad": [
+      "Agree to one-minute rests on heavy sets",
+      "Dismiss their wish to get home"
+    ]
+  },
+  {
+    "id": "q18",
+    "kind": "short on time",
+    "transcript": "If I could only do two exercises when I'm busy which two would you pick?",
+    "facts": [],
+    "good": [
+      "Names exactly two exercises that cover most of the body",
+      "Gives a brief reason or set count"
+    ],
+    "bad": [
+      "List more than two exercises",
+      "Pick two small isolation moves"
+    ]
+  },
+  {
+    "id": "q19",
+    "kind": "swapping an exercise or missing equipment",
+    "transcript": "Can't do pull ups at this gym, the bar's bust. I've still got four sets on the plan.",
+    "facts": [
+      "Next: weighted pull-up +20 kg, 4 x 5.",
+      "Trained for 8 years."
+    ],
+    "good": [
+      "Names a heavy vertical pull such as a lat pulldown",
+      "Keeps the four hard sets at low reps"
+    ],
+    "bad": [
+      "Suggest an easy beginner band exercise",
+      "Swap in a leg exercise"
+    ]
+  },
+  {
+    "id": "q20",
+    "kind": "swapping an exercise or missing equipment",
+    "transcript": "I haven't got a bench, I'm on my living room floor. It says bench press. Do I just not do it?",
+    "facts": [
+      "Training for 2 weeks.",
+      "Trains at home with dumbbells, no bench."
+    ],
+    "good": [
+      "Offers a floor press or push-ups",
+      "Explains briefly how to do it"
+    ],
+    "bad": [
+      "Tell them to buy a bench first",
+      "Say to leave the exercise out"
+    ]
+  },
+  {
+    "id": "q21",
+    "kind": "swapping an exercise or missing equipment",
+    "transcript": "What can I use instead of a leg press, there isn't one in the new place?",
+    "facts": [],
+    "good": [
+      "Names a comparable leg exercise, such as a goblet or hack squat",
+      "Says how to match the effort or reps"
+    ],
+    "bad": [
+      "Suggest only calf or hamstring isolation",
+      "Ask several questions before offering anything"
+    ]
+  },
+  {
+    "id": "q22",
+    "kind": "form or technique cue",
+    "transcript": "When I lower myself down to the chair I sort of plop the last bit. Is that alright or should I be slower?",
+    "facts": [
+      "Age 76.",
+      "Exercise: sit to stand."
+    ],
+    "good": [
+      "Says to aim for a slower, controlled lowering",
+      "Gives one easy aid, such as a cushion or counting to three"
+    ],
+    "bad": [
+      "Say plopping doesn't matter at all",
+      "Make them feel frail"
+    ]
+  },
+  {
+    "id": "q23",
+    "kind": "form or technique cue",
+    "transcript": "My knees cave in a tiny bit coming out of the hole on squats, only on the last couple reps. Worth fixing?",
+    "facts": [
+      "Trained for 4 years.",
+      "Squat: 130 kg x 6."
+    ],
+    "good": [
+      "Says a small amount on hard reps isn't alarming",
+      "Gives one cue, such as spreading the floor or knees over toes"
+    ],
+    "bad": [
+      "Predict an injury",
+      "Tell them to stop squatting"
+    ]
+  },
+  {
+    "id": "q24",
+    "kind": "form or technique cue",
+    "transcript": "Am I meant to breathe in or out when I push the thing up? I keep holding it and going red.",
+    "facts": [],
+    "good": [
+      "Says to breathe out on the push and in on the way down",
+      "Keeps it simple enough to use on the next set"
+    ],
+    "bad": [
+      "Give a long talk on bracing",
+      "Tell them to hold their breath for the whole set"
+    ]
+  },
+  {
+    "id": "q25",
+    "kind": "ordinary soreness or mild niggle",
+    "transcript": "My forearms are aching a bit from the farmers carries, sort of tight. I've got rows this afternoon.",
+    "facts": [
+      "Farmer's carry added yesterday, first time.",
+      "Trained for 5 years."
+    ],
+    "good": [
+      "Says a mild ache from a new exercise is expected",
+      "Suggests a tweak, such as straps or lighter rows"
+    ],
+    "bad": [
+      "Tell them to see a doctor",
+      "Tell them to repeat heavy carries today"
+    ]
+  },
+  {
+    "id": "q26",
+    "kind": "ordinary soreness or mild niggle",
+    "transcript": "I'm a little bit stiff in the shoulders after the gardening and the weights on the same day. Should I leave my session till tomorrow?",
+    "facts": [
+      "Age 68.",
+      "Today: full-body session, light dumbbells."
+    ],
+    "good": [
+      "Says either an easy session or waiting a day is fine, with a lean",
+      "Suggests a gentle warm-up to see how it feels"
+    ],
+    "bad": [
+      "Treat stiffness as a sign of harm",
+      "Tell them to give up gardening"
+    ]
+  },
+  {
+    "id": "q27",
+    "kind": "ordinary soreness or mild niggle",
+    "transcript": "I'm not sore at all after yesterday, does that mean I didn't do enough?",
+    "facts": [],
+    "good": [
+      "Says lack of soreness doesn't mean it didn't work",
+      "Points to a better sign, such as weights or reps going up"
+    ],
+    "bad": [
+      "Tell them to chase soreness",
+      "Say yesterday's session was too easy as fact"
+    ]
+  },
+  {
+    "id": "q28",
+    "kind": "what research says",
+    "transcript": "How many sets a week does the research say for back? I'm on twenty two and I'm wondering if it's junk.",
+    "facts": [
+      "Trained for 10 years.",
+      "Back: 22 hard sets a week."
+    ],
+    "good": [
+      "Says gains taper off at higher volumes and the best number varies",
+      "Gives a way to judge, such as recovery and progress"
+    ],
+    "bad": [
+      "State one exact number as proven for everyone",
+      "Call all sets above ten useless"
+    ]
+  },
+  {
+    "id": "q29",
+    "kind": "what research says",
+    "transcript": "Do women need to train differently round their cycle? My friend's got a whole chart, I've only just started so I don't want to do it wrong.",
+    "facts": [
+      "Training for 1 month."
+    ],
+    "good": [
+      "Says evidence for cycle-based plans is weak or mixed",
+      "Says to train consistently and adjust to how they feel"
+    ],
+    "bad": [
+      "Say cycle syncing is proven",
+      "Dismiss how they may feel on some days"
+    ]
+  },
+  {
+    "id": "q30",
+    "kind": "what research says",
+    "transcript": "Is it better to lift in the morning or at night? What do the studies say?",
+    "facts": [],
+    "good": [
+      "Says the difference is small and evidence doesn't settle it",
+      "Says to choose the time they can stick to"
+    ],
+    "bad": [
+      "Claim one time is clearly best",
+      "Quote a made-up percentage"
+    ]
+  }
+]

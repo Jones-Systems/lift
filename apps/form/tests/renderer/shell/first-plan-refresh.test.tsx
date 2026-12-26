@@ -9,6 +9,7 @@ import { FormResources } from '../../../src/api/resources';
 import { createSourceTrainingResources } from '../../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../../src/api/transport';
 import { FormRuntime } from '../../../src/FormRuntime';
+import { membershipSlots } from '../../../src/membership/MembershipHost';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
 import { workout } from '../support/trainingHome';
 
@@ -53,8 +54,9 @@ const press = async (id: string) => { await fireEvent.press(screen.getByTestId(i
 const tryAgain = async () => { await fireEvent.press(screen.getByRole('button', { name: 'Try again' })); await settle(); };
 
 /** Ada opens the app on the last step of setup, or with setup finished. The next answers to a route come from `next`, in order. */
-async function openSetup({ finished = false } = {}) {
+async function openSetup({ finished = false, preview = false } = {}) {
   let account = newAccount('ada'), stored: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'ada' });
+  if (preview) account.appAccountToken = '11111111-1111-4111-8111-111111111111';
   if (finished) account.onboarding = { ...account.onboarding, status: 'completed', completedAt: at };
   const next: Record<string, (() => Promise<Response>)[]> = {};
   const server = { plans: [] as object[], next, settings: null as SettingsSlotContext | null, writes: [] as string[],
@@ -106,6 +108,7 @@ async function openSetup({ finished = false } = {}) {
     });
   return Object.assign(server, { async open() {
     await render(<FormRuntime resources={new FormResources(api)} reminders={null} renderHome={ctx => <TrainingSlot {...ctx} />}
+      {...(preview ? membershipSlots(null) : {})}
       renderSettings={ctx => { server.settings = ctx; return null; }} />);
     await settle();
   } });
@@ -121,6 +124,34 @@ const openPlans = async (server: Setup) => {
   await press('a-account-entry');
   await act(async () => { server.settings!.openPlans(); }); await settle();
 };
+
+test('an approved account finishes setup before Plus and keeps its grant when the setup refresh finishes late', async () => {
+  const server = await openSetup({ preview: true });
+  const preview = { accountId: 'ada', eligible: true, skipped: false };
+  server.next['GET /v1/me/plus-preview'] = [async () => json(preview)];
+  await server.open();
+  await buildPlan();
+  expect(screen.queryByTestId('screen-membership')).toBeNull();
+  const before = { accountId: 'ada', appAccountToken: '11111111-1111-4111-8111-111111111111',
+    grants: [], active: [], purchases: { status: 'unconfigured' } };
+  let finish!: (response: Response) => void;
+  const slow = new Promise<Response>(resolve => { finish = resolve; });
+  server.next['GET /v1/entitlements'] = [() => slow, async () => json({ ...before, active: ['form_plus'],
+    grants: [{ id: 'synthetic', source: 'preview', entitlement: 'form_plus', environment: 'zero_charge',
+      active: true, grantedAt: at, expiresAt: null }] })];
+  server.next['POST /v1/me/plus-preview'] = [async () => json({ ...preview, skipped: true })];
+  try {
+    await press('a-go-today');
+    await press('membership-continue');
+    await press('membership-skip');
+    expect(screen.getByTestId('screen-today')).toHaveTextContent('Starter session', { exact: false });
+  } finally {
+    await act(async () => { finish(json(before)); });
+  }
+  await settle();
+  await press('a-account-entry');
+  expect(server.settings!.entitlements?.active).toEqual(['form_plus']);
+});
 
 test.each(['GET /v1/me', 'GET /v1/entitlements', 'GET /v1/plans', 'GET /v1/exercises'])(
   'the new plan is on Today and in Plans although %s failed right after setup', async route => {
@@ -177,6 +208,28 @@ test('leaving a plan edit whose reply was lost shows the plan the server saved',
 
 const second = { ...starter, id: 'second', name: 'Second plan' };
 const later = { ...starter, schema: 'form.source-prescription-plan/v2' };
+
+test('an omitted B never brings an older week’s B into Today or Start after A', async () => {
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = await openSetup({ finished: true });
+  const day = (letter: string, place: number) => ({ ...starter, id: letter, name: `Full body ${letter}`,
+    items: [{ ...starter.items[0]!, id: `starter-w${place}of3-row` }] });
+  const a = day('A', 1), b = day('B', 2), old = '2025-12-01T12:00:00.000Z';
+  server.plans = [a, { ...b, schema: later.schema }, day('C', 3),
+    { ...b, id: 'old-B', name: 'Old B', createdAt: old, updatedAt: old }];
+  const target = a.items[0]!;
+  const done = workout('done', a.name, { planId: a.id, planRevision: a.revision, planSnapshot: a, status: 'completed', completedAt: at,
+    occurrences: [{ id: 'occ', itemId: target.id, position: 0, exerciseId: target.exerciseId, target }] });
+  server.next['GET /v1/history'] = [async () => json({ items: [done], nextBefore: null })];
+  await server.open();
+  expect(today()).toHaveTextContent('Update the app to see one more plan.', { exact: false });
+  expect(today()).toHaveTextContent('Full body C', { exact: false });
+  await press('a-today-primary');
+  expect(screen.queryByTestId('a-start-plan-B')).toBeNull();
+  server.next['POST /v1/workout-sessions'] = [async () => json({ code: 'stale_revision' }, 409)];
+  await press('a-start');
+  expect(server.writes).toEqual(['C']);
+});
 
 test.each(['chosen', 'default'])('a stale start never substitutes another plan for the %s plan after refresh', async choice => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -542,4 +595,41 @@ test('plans still being read are not shown as none, and an account without any i
   expect(screen.queryByText('Create a plan')).toBeNull();
   await act(async () => { release(); }); await settle();
   expect(screen.getByTestId('a-today-primary')).toHaveTextContent('Create a plan');
+});
+
+test.each([true, false])('Skip unlocks plan reads on a gated server, setup finished = %s', async finished => {
+  const server = await openSetup({ preview: true, finished });
+  const preview = { accountId: 'ada', eligible: true, skipped: false, requiresPlus: true };
+  let allowed = false;
+  const early = async () => allowed ? json({ items: [starter] }) : json({ error: 'subscription_required' }, 402);
+  server.next['GET /v1/plans'] = [early, early];
+  const workoutReads: boolean[] = [];
+  const readWorkout = async () => {
+    workoutReads.push(allowed);
+    return allowed ? json({ session: null }) : json({ error: 'subscription_required' }, 402);
+  };
+  server.next['GET /v1/workout-sessions/active'] = [readWorkout, readWorkout];
+  server.next['GET /v1/me/plus-preview'] = [async () => json(preview)];
+  server.next['POST /v1/me/plus-preview'] = [async () => {
+    allowed = true;
+    return json({ ...preview, skipped: true });
+  }];
+  await server.open();
+  expect(screen.getByTestId('membership-continue')).toBeVisible();
+  server.next['GET /v1/entitlements'] = [async () => json({
+    accountId: 'ada', appAccountToken: '11111111-1111-4111-8111-111111111111',
+    active: ['form_plus'], purchases: { status: 'unconfigured' },
+    grants: [{ id: '9c3cc82b-c418-4543-9a85-4289db6ef65e', source: 'preview', entitlement: 'form_plus',
+      environment: 'zero_charge', active: true, grantedAt: at, expiresAt: null }],
+  })];
+  await press('membership-continue');
+  await press('membership-skip');
+  expect(allowed).toBe(true);
+  if (finished) expect(workoutReads).toContain(true);
+  if (!finished) {
+    await buildPlan();
+    await press('a-go-today');
+  }
+  expect(screen.queryByTestId('screen-membership')).toBeNull();
+  expect(today()).toHaveTextContent('Starter session', { exact: false });
 });

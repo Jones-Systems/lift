@@ -23,6 +23,7 @@ PLACEMENT_GROUPS = f"{PLACEMENT}/groups.json"
 RETIRED_MANIFEST = "scripts/public-test-placement.json"
 HELPER = "scripts/run-public-breadth.py"
 CONTRACT_TEST = "scripts/run-public-breadth.test.py"
+LINKED_DOCS = ("BUILD.md", "TEST-PLACEMENT.md")
 WORKFLOW_TESTS = ("scripts/native-impact.test.py", "scripts/ci-placement.test.py", "scripts/public-boundary.test.py")
 API, APP, WEBSITE, ADAPTER = "services/api", "apps/form", "apps/form-website", "packages/chatgpt-adapter"
 GROUP_IDS = ("breadth-contract", "api-breadth", "app-breadth", "app-renderer", "website", "website-api", "adapter-unit")
@@ -450,7 +451,8 @@ def command_priority(index, command):
 def _populate_workspace(root, workspace, install):
     public = load_public(root)
     public.copy_inputs(root, workspace, install)
-    for name in (HELPER, CONTRACT_TEST, *placement_paths(root), *WORKFLOW_TESTS):
+    # The app screen map links to LINKED_DOCS, and its check fails on a link that does not resolve.
+    for name in (HELPER, CONTRACT_TEST, *placement_paths(root), *WORKFLOW_TESTS, *LINKED_DOCS):
         shutil.copy2(root / name, workspace / name)
     workflow = ".github/workflows/public-breadth.yml"
     (workspace / ".github/workflows").mkdir(parents=True)

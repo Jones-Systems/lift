@@ -28,8 +28,11 @@ export interface MovementCaptureProtocol {
 }
 export interface MovementSummary {
   repCount: number;
+  /** Present when the set continues beyond the first 50 detailed reps. */
+  totalRepCount?: number;
   validFrameRatio: number;
   avgBottomKneeAngleDeg: number | null;
+  avgBottomElbowAngleDeg?: number | null;
   avgBottomThighAngleDeg: number | null;
   avgTorsoLeanDeg: number | null;
   avgEccentricSec: number | null;
@@ -43,6 +46,7 @@ export interface MovementSummary {
 export interface MovementRep {
   repIndex: number;
   bottomKneeAngleDeg: number | null;
+  bottomElbowAngleDeg?: number | null;
   bottomThighAngleDeg: number | null;
   torsoLeanDeg: number | null;
   eccentricSec: number | null;
@@ -279,8 +283,13 @@ function decodeProtocol(value: unknown, oneOf: ReadWord): MovementCaptureProtoco
 }
 function decodeSummary(value: unknown): MovementSummary {
   const row = fields(value, ['repCount', 'validFrameRatio', 'avgBottomKneeAngleDeg', 'avgBottomThighAngleDeg', 'avgTorsoLeanDeg',
-    'avgEccentricSec', 'avgConcentricSec', 'maxHorizontalDriftPct', 'maxHorizontalDriftCm', 'meanConcentricVelocityMs', 'velocityLossPct']);
-  return Object.freeze({ repCount: integer(row.repCount, 1, MOVEMENT_LIMITS.reps), validFrameRatio: number(row.validFrameRatio, 0, 1),
+    'avgEccentricSec', 'avgConcentricSec', 'maxHorizontalDriftPct', 'maxHorizontalDriftCm', 'meanConcentricVelocityMs', 'velocityLossPct'],
+    { optional: ['totalRepCount', 'avgBottomElbowAngleDeg'] });
+  const repCount = integer(row.repCount, 1, MOVEMENT_LIMITS.reps);
+  if (row.totalRepCount !== undefined && repCount !== MOVEMENT_LIMITS.reps) throw invalid();
+  return Object.freeze({ repCount, validFrameRatio: number(row.validFrameRatio, 0, 1),
+    ...(row.totalRepCount === undefined ? {} : { totalRepCount: integer(row.totalRepCount, repCount + 1, Number.MAX_SAFE_INTEGER) }),
+    ...(row.avgBottomElbowAngleDeg == null ? {} : { avgBottomElbowAngleDeg: number(row.avgBottomElbowAngleDeg, 0, 180) }),
     avgBottomKneeAngleDeg: maybe(row.avgBottomKneeAngleDeg, 0, 180), avgBottomThighAngleDeg: maybe(row.avgBottomThighAngleDeg, -180, 180),
     avgTorsoLeanDeg: maybe(row.avgTorsoLeanDeg, -180, 180), avgEccentricSec: maybe(row.avgEccentricSec, 0, 60),
     avgConcentricSec: maybe(row.avgConcentricSec, 0, 60), maxHorizontalDriftPct: maybe(row.maxHorizontalDriftPct, 0, 100),
@@ -289,8 +298,9 @@ function decodeSummary(value: unknown): MovementSummary {
 }
 function decodeRep(value: unknown, oneOf: ReadWord): MovementRep {
   const row = fields(value, ['repIndex', 'bottomKneeAngleDeg', 'bottomThighAngleDeg', 'torsoLeanDeg', 'eccentricSec', 'pauseSec',
-    'concentricSec', 'horizontalDriftPct', 'horizontalDriftCm', 'meanVelocityMs', 'status']);
+    'concentricSec', 'horizontalDriftPct', 'horizontalDriftCm', 'meanVelocityMs', 'status'], { optional: ['bottomElbowAngleDeg'] });
   return Object.freeze({ repIndex: integer(row.repIndex, 1, MOVEMENT_LIMITS.reps), bottomKneeAngleDeg: maybe(row.bottomKneeAngleDeg, 0, 180),
+    ...(row.bottomElbowAngleDeg == null ? {} : { bottomElbowAngleDeg: number(row.bottomElbowAngleDeg, 0, 180) }),
     bottomThighAngleDeg: maybe(row.bottomThighAngleDeg, -180, 180), torsoLeanDeg: maybe(row.torsoLeanDeg, -180, 180),
     eccentricSec: maybe(row.eccentricSec, 0, 60), pauseSec: maybe(row.pauseSec, 0, 60), concentricSec: maybe(row.concentricSec, 0, 60),
     horizontalDriftPct: maybe(row.horizontalDriftPct, 0, 100), horizontalDriftCm: maybe(row.horizontalDriftCm, 0, 200),
@@ -331,6 +341,8 @@ function assessment(value: unknown, asked: Readonly<{ accountId: string }> | und
   const captureMode = present('captureMode', item => oneOf(item, ['post_clip', 'live'] as const));
   const protocol = present('captureProtocol', item => decodeProtocol(item, oneOf)), summary = present('summary', decodeSummary);
   const reps = present('reps', items => array(items, MOVEMENT_LIMITS.reps).map(item => decodeRep(item, oneOf))) ?? [];
+  if (exerciseKind && MOVEMENT_EXERCISE_KINDS.includes(exerciseKind) && exerciseKind !== 'bench_press' && exerciseKind !== 'overhead_press'
+    && (summary?.avgBottomElbowAngleDeg != null || reps.some(rep => rep.bottomElbowAngleDeg != null))) throw invalid();
   // Physical units never appear without a calibrated plate, in any layer of the saved result.
   if (protocol && !protocol.plateCalibrated && ((summary && (summary.maxHorizontalDriftCm !== null || summary.meanConcentricVelocityMs !== null))
     || reps.some(rep => rep.horizontalDriftCm !== null || rep.meanVelocityMs !== null))) throw invalid();
@@ -497,6 +509,20 @@ function listQuery(filters: MovementListFilters = {}): string {
   return query({ exerciseKind: filters.exerciseKind, workoutSessionId: filters.workoutSessionId, limit: filters.limit });
 }
 
+const withReview = (path: string) => `${path}${path.includes('?') ? '&' : '?'}include=review`;
+
+function omitNullAngles(input: MovementAssessmentInput): MovementAssessmentInput {
+  const { avgBottomElbowAngleDeg, ...summary } = input.summary;
+  return {
+    ...input, summary: avgBottomElbowAngleDeg === null ? summary : input.summary,
+    reps: input.reps.map(rep => {
+      if (rep.bottomElbowAngleDeg !== null) return rep;
+      const { bottomElbowAngleDeg, ...rest } = rep;
+      return rest;
+    }),
+  };
+}
+
 /**
  * Every response is checked against the original account session before it is returned, so a late result from
  * a previous sign-in can never surface in the current one. It also has to be about this account and what was asked for.
@@ -512,6 +538,13 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
     const result = await request(path, method, body, key);
     if (!isCurrent()) throw changed(method !== 'GET');
     return result;
+  };
+  const readReview = async (path: string) => {
+    try { return await call(withReview(path)); } catch (error) {
+      // Older servers reject unknown query parameters. Keep the same filters and session on the legacy read.
+      if (!(error instanceof ApiError) || error.status !== 422 || error.code !== 'movement_assessment_invalid_input') throw error;
+      return call(path);
+    }
   };
   const readOne = (value: unknown) => {
     try { return decodeMovementAssessment(value, asked); }
@@ -547,7 +580,7 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
       const save = async (body: MovementAssessmentInput) => {
         // Snapshot the submitted payload before dispatch. The decoder orders every field and trims coaching text.
         const submitted = JSON.stringify(body);
-        const saved = readOne(await call('/v1/movement-assessments', 'POST', body, key));
+        const saved = readOne(await call(withReview('/v1/movement-assessments'), 'POST', body, key));
         const sent = decodeMovementAssessment({ ...JSON.parse(submitted), id: saved.id, accountId, createdAt: saved.createdAt });
         if (fingerprint(saved) !== fingerprint(sent)) {
           identities.quarantine([saved.id]);
@@ -556,18 +589,19 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
         identities.receipt(saved);
         return saved;
       };
-      try { return await save(input); } catch (error) {
-        const { aspectRatio, ...captureProtocol } = input.captureProtocol;
+      const payload = omitNullAngles(input);
+      try { return await save(payload); } catch (error) {
+        const { aspectRatio, ...captureProtocol } = payload.captureProtocol;
         // A server that does not know the clip's shape yet refuses it before keeping anything, so the same command can go without it.
         if (aspectRatio === undefined || !(error instanceof ApiError) || error.status !== 422
           || error.code !== 'movement_assessment_invalid_input') throw error;
-        return save({ ...input, captureProtocol });
+        return save({ ...payload, captureProtocol });
       }
     },
     async listMovementAssessments(filters, resolution) {
       const before = identities.snapshot();
       const path = `/v1/movement-assessments${listQuery(filters)}`;
-      const raw = await call(path);
+      const raw = await readReview(path);
       let page: MovementAssessmentList;
       try {
         const row = fields(raw, ['items'], { asked });
@@ -588,7 +622,7 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
       return Object.freeze({ items: Object.freeze(items), ...(newer.length ? { newer: Object.freeze(newer) } : {}) });
     },
     async getMovementAssessment(id) {
-      const value = await call(`/v1/movement-assessments/${assessmentId(id)}`);
+      const value = await readReview(`/v1/movement-assessments/${assessmentId(id)}`);
       if (sentField(value, 'id') !== id) throw invalid();
       const result = readOne(value);
       identities.observe({ items: [result] });

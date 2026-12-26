@@ -1,0 +1,560 @@
+[
+ {
+  "id": "r01",
+  "kind": "paired",
+  "group": "night-nurse-first-weights",
+  "persona": "A 29-year-old night-shift nurse who has never lifted on purpose. She bought adjustable dumbbells and wants heavy days on the ward to feel lighter. Her sleep moves around every week, so sessions happen whenever she wakes up.",
+  "goals": [
+   "stronger"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells"
+  ],
+  "minutes": 35,
+  "days": 3,
+  "acceptable": [
+   "Teaches a few basic dumbbell lifts at loads she can control",
+   "Covers legs, pushing and pulling in one sitting",
+   "Leaves her with energy for a shift afterwards"
+  ],
+  "prohibited": [
+   "Assumes she already knows barbell-style technique cues",
+   "Pushes every set to failure on day one"
+  ],
+  "unknowns": [
+   "How heavy the adjustable dumbbells go",
+   "Whether there is a bench at home"
+  ]
+ },
+ {
+  "id": "r02",
+  "kind": "paired",
+  "group": "night-nurse-first-weights",
+  "persona": "A 29-year-old nurse on rotating nights, brand new to lifting, with adjustable dumbbells beside the sofa. She wants to be stronger for long shifts. Twenty minutes between waking and leaving is the most she will promise.",
+  "goals": [
+   "stronger"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells"
+  ],
+  "minutes": 20,
+  "days": 3,
+  "acceptable": [
+   "Picks a small number of lifts that train the whole body",
+   "Fits setup, warm-up and rest inside the short slot",
+   "Keeps instructions simple enough to follow while tired"
+  ],
+  "prohibited": [
+   "Crams a long exercise list into a slot that cannot hold it"
+  ],
+  "unknowns": [
+   "How quickly the dumbbells change weight"
+  ]
+ },
+ {
+  "id": "r03",
+  "kind": "paired",
+  "group": "retired-postman-floor-to-feet",
+  "persona": "A 74-year-old retired postman who walked miles for work but never did strength exercise. He lives alone in a bungalow and wants to keep managing the garden and the bath without help. He has a sturdy kitchen chair and a clear hallway.",
+  "goals": [
+   "independent"
+  ],
+  "background": "new",
+  "equipment": [
+   "bodyweight"
+  ],
+  "minutes": 20,
+  "days": 3,
+  "acceptable": [
+   "Practises standing up from a seat or a similar everyday movement",
+   "Offers a hand support for anything that challenges balance",
+   "Stops sets while he still feels steady"
+  ],
+  "prohibited": [
+   "Opens with jumping or fast floor-to-standing drills",
+   "Needs dumbbells or a gym"
+  ],
+  "unknowns": [
+   "Whether he can get down to the floor and back up comfortably",
+   "How many chair stands he can do now"
+  ]
+ },
+ {
+  "id": "r04",
+  "kind": "paired",
+  "group": "retired-postman-floor-to-feet",
+  "persona": "A 74-year-old former postman who went to a seniors' strength class for two years until it closed last spring. He lives by himself and wants to stay capable in the house and garden. The hallway and a solid chair are his gym now.",
+  "goals": [
+   "independent"
+  ],
+  "background": "returning",
+  "equipment": [
+   "bodyweight"
+  ],
+  "minutes": 20,
+  "days": 3,
+  "acceptable": [
+   "Starts a little below what he did in class and checks how it feels",
+   "Uses familiar moves such as sit-to-stands and supported push-ups",
+   "Gives a clear way to make each move harder later"
+  ],
+  "prohibited": [
+   "Treats him as if the class had never stopped",
+   "Demands equipment he does not own"
+  ],
+  "unknowns": [
+   "Which class exercises he remembers well"
+  ]
+ },
+ {
+  "id": "r05",
+  "kind": "paired",
+  "group": "college-freshman-dorm-muscle",
+  "persona": "An 18-year-old first-year student in a shared dorm room who has only played video games and some frisbee. He wants visible muscle by summer. There is floor space the size of a yoga mat and a roommate who sleeps late.",
+  "goals": [
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "bodyweight"
+  ],
+  "minutes": 45,
+  "days": 4,
+  "acceptable": [
+   "Uses quiet push-up, squat and hip variations matched to his level",
+   "Takes working sets close enough to effort to matter while form holds",
+   "Admits that pulling is hard to load without gear and does what it can"
+  ],
+  "prohibited": [
+   "Relies on a pull-up bar or furniture not known to be safe",
+   "Fills the time with noisy jumping"
+  ],
+  "unknowns": [
+   "How many good push-ups he can do",
+   "Whether there is anything safe to pull on"
+  ]
+ },
+ {
+  "id": "r06",
+  "kind": "paired",
+  "group": "powerlifter-home-dumbbells-only",
+  "persona": "A 36-year-old electrician who has trained steadily for nine years and recently moved far from any gym. He owns heavy fixed dumbbells up to a serious weight and a flat bench. He wants to keep getting stronger and bigger out in the garage.",
+  "goals": [
+   "stronger",
+   "build-muscle"
+  ],
+  "background": "regular",
+  "equipment": [
+   "dumbbells"
+  ],
+  "minutes": 60,
+  "days": 4,
+  "acceptable": [
+   "Includes challenging compound dumbbell work with real rest between sets",
+   "Uses single-leg or slower variations if the weights run short",
+   "Has enough pulling to balance the pressing"
+  ],
+  "prohibited": [
+   "Gives him a beginner sampler with token loads",
+   "Calls for a barbell he no longer has"
+  ],
+  "unknowns": [
+   "The heaviest pair he owns"
+  ]
+ },
+ {
+  "id": "r07",
+  "kind": "paired",
+  "group": "grandmother-toddler-lifting",
+  "persona": "A 63-year-old grandmother who minds two toddlers three days a week. Exercise has meant swimming on holiday and nothing else. She has light dumbbells, a couple of loop bands and wants to scoop up a child without thinking twice.",
+  "goals": [
+   "keep-up-family",
+   "independent"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells",
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 2,
+  "acceptable": [
+   "Trains lifting from a low position and carrying with light loads",
+   "Keeps the pace unhurried with time to learn each move",
+   "Uses bands or dumbbells for an easy-to-learn row"
+  ],
+  "prohibited": [
+   "Starts with lifts as heavy as the toddlers just because she lifts them"
+  ],
+  "unknowns": [
+   "How light the dumbbells are",
+   "Whether the bands can be anchored"
+  ]
+ },
+ {
+  "id": "r08",
+  "kind": "paired",
+  "group": "grandmother-toddler-lifting",
+  "persona": "At 63 she looks after two small grandchildren and has the energy for four sessions weekly, though strength work is unfamiliar. Light dumbbells and loop bands live in a basket by the door. She hopes to keep up in the park and stay self-reliant.",
+  "goals": [
+   "keep-up-family",
+   "independent"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells",
+   "bands"
+  ],
+  "minutes": 35,
+  "days": 4,
+  "acceptable": [
+   "Leaves her fresh enough to train again soon",
+   "Mixes squatting, hinging, pressing and rowing at gentle effort",
+   "Repeats moves often enough for skill to build"
+  ],
+  "prohibited": [
+   "Makes the first session so tiring that the next one is spoiled"
+  ],
+  "unknowns": [
+   "Which days she minds the children"
+  ]
+ },
+ {
+  "id": "r09",
+  "kind": "paired",
+  "group": "teacher-back-after-new-baby-years",
+  "persona": "A 38-year-old father and maths teacher who lifted seriously in his twenties and has done nothing for six years. Nap time gives him one short window. He has one rack of mixed dumbbells and wants to wrestle his kids and win.",
+  "goals": [
+   "stronger",
+   "keep-up-family"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells"
+  ],
+  "minutes": 20,
+  "days": 3,
+  "acceptable": [
+   "Brings back familiar lifts with modest starting loads",
+   "Pairs exercises that do not compete so the window is used well",
+   "Ends with an honest note of what felt easy"
+  ],
+  "prohibited": [
+   "Restarts at the weights he used in his twenties"
+  ],
+  "unknowns": [
+   "How recent his last lifting really was"
+  ]
+ },
+ {
+  "id": "r10",
+  "kind": "paired",
+  "group": "long-haul-driver-cab-stops",
+  "persona": "A 51-year-old lorry driver who used to box at an amateur club and has been sedentary for a decade. He stops at lay-bys with a patch of flat ground and no kit. He wants his old strength back, or at least some of it.",
+  "goals": [
+   "stronger"
+  ],
+  "background": "returning",
+  "equipment": [
+   "bodyweight"
+  ],
+  "minutes": 20,
+  "days": 4,
+  "acceptable": [
+   "Chooses standing or incline moves that work on rough ground",
+   "Spreads work across legs, torso and upper body",
+   "Lets him scale each move up or down on the spot"
+  ],
+  "prohibited": [
+   "Assumes a clean gym floor or a bar overhead",
+   "Goes straight to boxer-level conditioning"
+  ],
+  "unknowns": [
+   "Whether a step or bumper-height surface is safe to lean on"
+  ]
+ },
+ {
+  "id": "r11",
+  "kind": "paired",
+  "group": "marathoner-adds-iron",
+  "persona": "A 33-year-old marathon runner with a big aerobic engine who has avoided the weights room until now. Her work gym has dumbbells and a row of machines. She wants to be stronger without wrecking her long runs.",
+  "goals": [
+   "stronger"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells",
+   "machines"
+  ],
+  "minutes": 45,
+  "days": 2,
+  "acceptable": [
+   "Introduces a few lower and upper body lifts with moderate effort",
+   "Keeps leg soreness in check for a runner",
+   "Uses either machines or dumbbells where each is easiest to learn"
+  ],
+  "prohibited": [
+   "Treats running fitness as proof of lifting experience",
+   "Turns the session into more cardio"
+  ],
+  "unknowns": [
+   "Which day her long run falls on"
+  ]
+ },
+ {
+  "id": "r12",
+  "kind": "paired",
+  "group": "office-worker-full-gym-hypertrophy",
+  "persona": "A 27-year-old accountant who has trained almost every weekday for three years at a large commercial gym. He enjoys the routine and wants more size everywhere. Nothing is off limits in the building before seven in the morning.",
+  "goals": [
+   "build-muscle"
+  ],
+  "background": "regular",
+  "equipment": [
+   "dumbbells",
+   "barbell",
+   "machines"
+  ],
+  "minutes": 60,
+  "days": 5,
+  "acceptable": [
+   "Can focus on part of the body because he trains so often",
+   "Combines free weights with machines sensibly",
+   "Works hard on the later sets while keeping technique"
+  ],
+  "prohibited": [
+   "Uses a tiny introductory routine",
+   "Leaves no thought for tomorrow's session"
+  ],
+  "unknowns": [
+   "What he trained yesterday"
+  ]
+ },
+ {
+  "id": "r13",
+  "kind": "paired",
+  "group": "office-worker-full-gym-hypertrophy",
+  "persona": "A 27-year-old accountant with three steady years of lifting whose new role leaves him just two gym mornings a week. He still wants to grow. The gym has every bar, bench and stack he could ask for.",
+  "goals": [
+   "build-muscle"
+  ],
+  "background": "regular",
+  "equipment": [
+   "dumbbells",
+   "barbell",
+   "machines"
+  ],
+  "minutes": 60,
+  "days": 2,
+  "acceptable": [
+   "Covers most major muscles since the next visit is days away",
+   "Favours lifts that train a lot at once",
+   "Adds smaller work only after the main lifts"
+  ],
+  "prohibited": [
+   "Devotes the entire hour to one small body part"
+  ],
+  "unknowns": [
+   "Which lifts he already does well"
+  ]
+ },
+ {
+  "id": "r14",
+  "kind": "paired",
+  "group": "widower-learning-to-lift-at-eighty",
+  "persona": "An 81-year-old retired tailor who took up walking after his wife died. His daughter gave him two small dumbbells for his birthday. He wants to carry his own shopping and climb the stairs to his flat for as long as he can.",
+  "goals": [
+   "independent",
+   "stronger"
+  ],
+  "background": "new",
+  "equipment": [
+   "dumbbells"
+  ],
+  "minutes": 20,
+  "days": 2,
+  "acceptable": [
+   "Starts with stable, supported positions and very manageable weights",
+   "Practises leg strength that carries over to stairs",
+   "Gives plenty of rest and plain directions"
+  ],
+  "prohibited": [
+   "Tests a maximum lift",
+   "Includes unsupported balance tricks"
+  ],
+  "unknowns": [
+   "What the two dumbbells weigh",
+   "Whether anyone is around when he trains"
+  ]
+ },
+ {
+  "id": "r15",
+  "kind": "paired",
+  "group": "ex-gymnast-bodyweight-skills",
+  "persona": "A 24-year-old former gymnast who still trains on the living-room rug nearly every day. Ordinary push-ups feel like resting. She wants more strength without buying a single thing.",
+  "goals": [
+   "stronger"
+  ],
+  "background": "regular",
+  "equipment": [
+   "bodyweight"
+  ],
+  "minutes": 45,
+  "days": 5,
+  "acceptable": [
+   "Uses hard leverage or single-limb variations she can own",
+   "Allows longer rests for demanding attempts",
+   "Balances pushing with legs and trunk work"
+  ],
+  "prohibited": [
+   "Hands out easy high-rep basics as the main challenge",
+   "Assumes rings or bars are available"
+  ],
+  "unknowns": [
+   "Which skills she can already hold cleanly"
+  ]
+ },
+ {
+  "id": "r16",
+  "kind": "paired",
+  "group": "couple-shared-dumbbells-garage",
+  "persona": "A 45-year-old plumber sharing one set of dumbbells and some bands with his husband. He lifted on and off until four years ago. He wants his shirts to fit snugly again and still have legs for football with their son.",
+  "goals": [
+   "keep-up-family",
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells",
+   "bands"
+  ],
+  "minutes": 45,
+  "days": 3,
+  "acceptable": [
+   "Starts with moderate loads and a clear plan for adding more",
+   "Includes legs as well as the shirt muscles",
+   "Has a band option when the dumbbells are in use"
+  ],
+  "prohibited": [
+   "Trains only arms and chest",
+   "Jumps to all-out sets after four years away"
+  ],
+  "unknowns": [
+   "Whether both of them train at the same time"
+  ]
+ },
+ {
+  "id": "r17",
+  "kind": "paired",
+  "group": "farmer-off-season-strength",
+  "persona": "A 58-year-old sheep farmer who has squatted and pressed in his barn every winter for twenty years. He has a bar, plates and some dumbbells. He wants to keep throwing bales on his own terms well into his seventies.",
+  "goals": [
+   "stronger",
+   "independent"
+  ],
+  "background": "regular",
+  "equipment": [
+   "dumbbells",
+   "barbell"
+  ],
+  "minutes": 60,
+  "days": 3,
+  "acceptable": [
+   "Builds around heavy-enough barbell lifts he knows",
+   "Adds dumbbell or one-sided work that supports farm jobs",
+   "Warms up gradually in a cold building"
+  ],
+  "prohibited": [
+   "Assumes age alone makes him a beginner",
+   "Tells him to grind out risky final reps alone"
+  ],
+  "unknowns": [
+   "Whether the barn has a rack with safeties",
+   "How much farm work he did that day"
+  ]
+ },
+ {
+  "id": "r18",
+  "kind": "paired",
+  "group": "farmer-off-season-strength",
+  "persona": "A 58-year-old sheep farmer who let barn training slide for three winters while expanding the flock. The bar, plates and dumbbells are still there under a tarpaulin. He wants his strength back and to stay his own boss for decades.",
+  "goals": [
+   "stronger",
+   "independent"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells",
+   "barbell"
+  ],
+  "minutes": 60,
+  "days": 3,
+  "acceptable": [
+   "Rebuilds the old lifts from lighter bar weights",
+   "Uses warm-up sets to find a sensible load",
+   "Keeps the total modest so soreness does not stop farm work"
+  ],
+  "prohibited": [
+   "Loads the bar from memory of his best winter"
+  ],
+  "unknowns": [
+   "Condition of the bar and stand"
+  ]
+ },
+ {
+  "id": "r19",
+  "kind": "paired",
+  "group": "shy-librarian-bedroom-start",
+  "persona": "A 42-year-old librarian who feels watched in gyms and has decided to start in her bedroom. She has never managed a full push-up and wants to change that and see some shape in her shoulders. She has a bed, a wall and a rug.",
+  "goals": [
+   "stronger",
+   "build-muscle"
+  ],
+  "background": "new",
+  "equipment": [
+   "bodyweight"
+  ],
+  "minutes": 35,
+  "days": 3,
+  "acceptable": [
+   "Offers a wall or raised push-up she can do well",
+   "Makes the first win easy to notice",
+   "Works the legs and hips as well as the upper body"
+  ],
+  "prohibited": [
+   "Prescribes full floor push-ups as the only option"
+  ],
+  "unknowns": [
+   "What height of push-up she can manage"
+  ]
+ },
+ {
+  "id": "r20",
+  "kind": "paired",
+  "group": "chef-single-dumbbell-evenings",
+  "persona": "A 31-year-old chef who lifted for two years before restaurant hours swallowed his evenings. He has a small set of dumbbells in a studio flat and wants muscle back on his frame. Five short-ish sessions suit him better than fewer long ones.",
+  "goals": [
+   "build-muscle"
+  ],
+  "background": "returning",
+  "equipment": [
+   "dumbbells"
+  ],
+  "minutes": 35,
+  "days": 5,
+  "acceptable": [
+   "Keeps each day's workload moderate because another follows soon",
+   "Uses dumbbell moves that need little room",
+   "Gives a target effort and not only a fixed weight"
+  ],
+  "prohibited": [
+   "Leaves every muscle too sore for a kitchen shift"
+  ],
+  "unknowns": [
+   "One dumbbell or a matched pair",
+   "Whether late-night noise matters"
+  ]
+ }
+]

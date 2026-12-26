@@ -1,5 +1,6 @@
 import { importedHealthDeletion } from '../wearables/persistence/deletion.js';
 import { coachDeletion, coachOwnedTables } from '../coach/storage.js';
+import { movementAssessmentOwnedTables } from '../movement-assessments/assessments.js';
 
 export type LifecycleCoverageCohort = 'runtime16' | 'source17' | 'source18' | 'source20' | 'source21' | 'source23' | 'source24' | 'source25' | 'source26' | 'source27' |
   'optional-account-deletion' | 'optional-body-scans' | 'optional-movement-assessments' | 'optional-coach' | 'optional-family' | 'optional-wearables' | 'optional-wearable-auth' | 'optional-purchase-reconciliation';
@@ -23,7 +24,7 @@ const core = { cohort: 'runtime16', owner: 'account lifecycle', attribution: 'ac
   residual: 'Independent suppression, retained identity, backups and external providers remain separate.',
   evidence: 'lifecycle/service.ts#purgeLocal; storage.ts#migrations; lifecycle/purge-executor.ts' } as const;
 const derived = { attribution: 'account_id FK on every row', limits: 'Derived numbers only; tables appear on first save, not through a numbered migration.',
-  disposition: 'account-purge', mechanism: 'createDerivedResultAdapter.purge deletes both tables by account_id and reads back; routes recheck the account when saving.',
+  disposition: 'account-purge', mechanism: 'createDerivedResultAdapter.purge deletes all present tables by account_id and reads back; routes recheck the account when saving.',
   residual: 'The staged account export has no projection for these rows and reports them unavailable.' } as const;
 const community = { cohort: 'runtime16', owner: 'Community B2/B4/B5',
   limits: 'Shared groups, multiple subjects and retained audit data cannot be treated as one account partition.',
@@ -60,7 +61,7 @@ export const lifecycleTableCoverage: readonly LifecycleTableCoverage[] = Object.
     mechanism: 'AccountDeletionExecutor writes it after the rebuild and its log are finished.', residual: 'Holds the time only.', evidence: 'lifecycle/account-deletion.ts' }),
   ...rows(['body_scan_results', 'body_scan_receipts'], { ...derived, cohort: 'optional-body-scans', owner: 'Body Scan',
     evidence: 'body/scans.ts; lifecycle/derived-results.ts; lifecycle-account-deletion.test.ts' }),
-  ...rows(['movement_assessments', 'movement_assessment_receipts'], { ...derived, cohort: 'optional-movement-assessments', owner: 'Form check',
+  ...rows(movementAssessmentOwnedTables, { ...derived, cohort: 'optional-movement-assessments', owner: 'Form check',
     evidence: 'movement-assessments/assessments.ts; lifecycle/derived-results.ts; lifecycle-account-deletion.test.ts' }),
   ...rows(['account_action_challenge_budgets', 'account_action_challenges', 'account_action_proof_consumptions'], {
     cohort: 'source26', owner: 'Dedicated source action reauthentication', attribution: 'Immutable account/auth user, session/epoch, purpose, subject/provenance and generation; retained proof joins exact grant/request.',

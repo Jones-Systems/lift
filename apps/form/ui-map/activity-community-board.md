@@ -75,13 +75,13 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - States: listening; check the transcript
 - Test ids: `activity-transcript`
 
-## Community matching and sharing (headless)
+## Community matching and sharing (unmounted)
 
 - Map id: `community.lane`
 - How you get there: none (Today row `a-entry-community` and Settings row `a-row-community` are unreachable)
 - Reachable: Nobody can reach it
-- Source: [community/matching/index.ts](../src/community/matching/index.ts), [community/sharing/index.ts](../src/community/sharing/index.ts)
-- States: no screen
+- Source: [community/matching/index.ts](../src/community/matching/index.ts), [community/sharing/index.ts](../src/community/sharing/index.ts), [community/sharing/GroupActivitySummary.tsx](../src/community/sharing/GroupActivitySummary.tsx)
+- States: group activity summary component only; loading; unavailable; no totals; shared totals with contributor counts; Activity not set up; Not up to date yet with last projected date
 
 ## Feature board (headless)
 

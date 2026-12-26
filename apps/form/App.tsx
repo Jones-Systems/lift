@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { FormAccountAppProps } from './src/features/contract';
-import { MembershipHost, membershipConfiguration, renderMembership } from './src/membership/MembershipHost';
+import { membershipConfiguration, membershipSlots } from './src/membership/MembershipHost';
 import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -14,12 +14,7 @@ import { TrainingSlot } from './src/features/training';
 import { ContextReviewScreen } from './src/features/training/context-review/ContextReviewScreen';
 import { AccountSecurityScreen } from './src/features/credentials/account-security/AccountSecurityScreen';
 
-const membership = Platform.OS === 'ios' ? membershipConfiguration(process.env.EXPO_PUBLIC_FORM_MEMBERSHIP) : null;
-const wrapMembership: FormAccountAppProps['wrapMembership'] = (ctx, changed, children) => (
-  <MembershipHost key={ctx.sessionGeneration} ctx={ctx} configuration={membership} onEntitlements={changed}>
-    {children}
-  </MembershipHost>
-);
+const membership = Platform.OS === 'ios' ? membershipSlots(membershipConfiguration(process.env.EXPO_PUBLIC_FORM_MEMBERSHIP)) : {};
 const renderActivity = createActivityRenderer();
 const renderContextConfirmation: FormAccountAppProps['renderContextConfirmation'] = ctx =>
   <ContextReviewScreen key={ctx.sessionGeneration} ctx={ctx} />;
@@ -54,7 +49,7 @@ export default function App() {
         overflow: 'hidden',
       }]}>
       {fontsReady ? (gallery ? <GalleryShell /> : <FormRuntime
-        {...(membership ? { renderMembership, wrapMembership } : {})}
+        {...membership}
         guidedPhotos={Platform.OS === 'ios' && process.env.EXPO_PUBLIC_FORM_GUIDED_PHOTOS === '1'}
         {...(process.env.EXPO_PUBLIC_FORM_APPLE_HEALTH === '1' ? { renderHealth } : {})}
         {...(process.env.EXPO_PUBLIC_FORM_ACTIVITY === '1' ? { renderActivity } : {})}

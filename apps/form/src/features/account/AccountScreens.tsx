@@ -119,6 +119,7 @@ export function activeGrant(entitlements: Entitlements | null) {
 }
 
 export function sourceLabel(source: string): string {
+  if (source === 'preview') return 'Form Plus preview';
   if (source === 'promo') return 'Promo code';
   if (source === 'apple') return 'App Store';
   return source;
@@ -328,17 +329,18 @@ export function InjurySheet({ visible, profile, onClose, save }: {
 
 /* ---------------- access ---------------- */
 
-export function AccessScreen({ resources, entitlements, backLabel, onBack, onChanged, onMemberships, onUnauthenticated }: {
+export function AccessScreen({ resources, entitlements, backLabel, onBack, onChanged, onMemberships, onUnauthenticated, plusPreview }: {
   resources: FormResources; entitlements: Entitlements | null; backLabel: string; onBack: () => void;
   onChanged: (entitlements: Entitlements) => void; onMemberships?: () => void; onUnauthenticated: () => void;
+  plusPreview?: boolean;
 }) {
   const [code, setCode] = useState('');
   const { busy, run: single } = useBusy();
   const [banner, setBanner] = useState<Banner>(null);
   const redeem = useCommandKey();
   const grants = entitlements?.grants.filter((g) => g.active) ?? [];
-  // Only a promo code is known to be free. Any other source may charge, even beside a code.
-  const promoOnly = grants.every((g) => g.source === 'promo');
+  // Another grant may still charge, even alongside a code or preview.
+  const noCharge = grants.every((g) => g.source === 'promo' || (g.source === 'preview' && g.environment === 'zero_charge'));
   const apple = grants.some((g) => g.source === 'apple');
   const expiries = grants.map((g) => g.expiresAt);
   const until = expiries.reduce((last, next) => (last && next ? (Date.parse(next) > Date.parse(last) ? next : last) : null), expiries[0] ?? null);
@@ -384,10 +386,10 @@ export function AccessScreen({ resources, entitlements, backLabel, onBack, onCha
       {grants.length ? (
         <Section>
           <Notice kind="success" captureId="a-access-active"
-            text={`Form access is active${until ? ` until ${shortDate(until)}` : ''}.${promoOnly ? ' You won’t be charged.' : ''}`} />
+            text={`Form access is active${until ? ` until ${shortDate(until)}` : ''}.${noCharge ? ' You won’t be charged.' : ''}`} />
           <View>
-            <AccountRow label="Granted by" value={[...new Set(grants.map((g) => sourceLabel(g.source)))].join(', ')} last={!promoOnly && !apple} />
-            {promoOnly ? <>
+            <AccountRow label="Granted by" value={[...new Set(grants.map((g) => sourceLabel(g.source)))].join(', ')} last={!noCharge && !apple} />
+            {noCharge ? <>
               <AccountRow label="Charges" value="None" />
               <AccountRow label="Renews" value={until ? `No, ends ${shortDate(until)}` : 'No end date'} last />
             </> : apple ? <AccountRow label="Billing" value="Through the App Store" last /> : null}
@@ -402,16 +404,17 @@ export function AccessScreen({ resources, entitlements, backLabel, onBack, onCha
             <TextAnswer label="Code" value={code} onChangeText={setCode} placeholder="Enter your code" testID="a-code-field"
               autoCapitalize="characters" maxLength={64} error={!!banner && !banner.retry} onSubmitEditing={() => void submit()} />
             <PrimaryAction label="Redeem code" captureId="a-redeem" disabled={!valid} loading={busy} onPress={() => void submit()} />
-            {purchasesConfigured && onMemberships ? (
-              <View style={s.memberships}>
-                <Txt role="bodyStrong">Memberships</Txt>
-                <Txt role="meta" tone="secondary">Purchases go through the App Store. In test builds they use Apple’s sandbox and nothing is charged.</Txt>
-                <OutlineAction label="See membership options" testID="a-see-memberships" onPress={onMemberships} />
-              </View>
-            ) : null}
           </Section>
         </>
       )}
+      {onMemberships && (plusPreview || (!grants.length && purchasesConfigured)) ? (
+        <Section style={s.memberships}>
+          <Txt role="bodyStrong">Memberships</Txt>
+          <Txt role="meta" tone="secondary">{plusPreview ? 'You can skip payment for Form Plus on this account.'
+            : 'Purchases go through the App Store. In test builds they use Apple’s sandbox and nothing is charged.'}</Txt>
+          <OutlineAction label="See membership options" testID="a-see-memberships" onPress={onMemberships} />
+        </Section>
+      ) : null}
     </Screen>
   );
 }
