@@ -202,7 +202,10 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     const row = stored(accountId);
     if (!row?.data.includes(planId)) return;
     const state = current(accountId), opened = openLog(accountId, state.document, activePlans(accountId));
-    write(accountId, state, { ...state.document, fixed: opened.fixed });
+    // The archive only removes open sessions. Started workouts stay in the fixed records.
+    const recorded = new Set(opened.fixed.sessions.map(session => session.sessionId));
+    const after = opened.before.filter(slot => slot.planId !== planId || recorded.has(idOf(slot)));
+    store(accountId, state, opened, state.document, after);
   };
 
   /** A derived schedule has no stored revision. Requests that name only a date must show which suggestion they saw. */

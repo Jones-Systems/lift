@@ -7,19 +7,19 @@ import type { ScheduleChange, ScheduleDay, ScheduleDocument, ScheduleTime, Templ
  * Dates are civil dates in the document zone; this module never sees an instant. The log is replayed in stored
  * order, so removing the latest change yields exactly the previous resolution. It decides only days that are still
  * open; the service keeps the others as records. A weekly save touches only sessions of its own weeks that no dated
- * change has placed. A change whose session no longer exists, or whose plan is archived, has no effect rather than
- * failing the read. A day may hold more than one session: the weekly plan's first, then one-off sessions in the
+ * change has placed. Archiving a plan hides its sessions but preserves what earlier changes did to other plans.
+ * A day may hold more than one session: the weekly plan's first, then one-off sessions in the
  * order they were added.
  */
 export type ResolvePlan = Readonly<{ name: string }>;
 export type ScheduleLog = Readonly<{
-  template: readonly TemplateEntry[]; changes: readonly ScheduleChange[]; saves?: ScheduleDocument['saves'];
+  template: readonly TemplateEntry[]; changes: readonly ScheduleChange[]; saves?: ScheduleDocument['saves']; fixed?: ScheduleDocument['fixed'];
 }>;
 type Plans = ReadonlyMap<string, ResolvePlan>;
 /** A workout on its civil day: completed ones on the day they were completed, active ones on the day they started. */
 export type Workout = Readonly<{ id: string; date: string; planId: string; active?: boolean }>;
 export type ResolveInput = ScheduleLog & Readonly<{
-  /** Plans whose sessions exist; entries and changes for others are dropped before anything is replayed. */
+  /** Plans whose sessions are visible in the result. */
   plans: Plans;
   workouts: readonly Workout[];
   from: string;
@@ -91,10 +91,14 @@ function weeklyDays(changes: readonly ScheduleChange[], first: number, last: num
 export function timeline(log: ScheduleLog, plans: Plans, first: number, last: number) {
   const days = weeklyDays(log.changes, first, last);
   let slots: Slot[] = [], order = 0;
-  const weekly = (template: readonly TemplateEntry[]) => template.reduce<(TemplateEntry | undefined)[]>((week, entry) => { if (plans.has(entry.planId)) week[entry.weekday] = entry; return week; }, new Array(8).fill(undefined));
+  // Older documents excluded archived plans before replay. On the first write, fixed.before captures
+  // that starting week. Later saves and adds were checked when written, so replay them in full:
+  // dropping a swap's source here would move every displaced session back to its old day.
+  const participates = (planId: string) => !!log.fixed || plans.has(planId);
+  const weekly = (template: readonly TemplateEntry[]) => template.reduce<(TemplateEntry | undefined)[]>((week, entry) => { if (participates(entry.planId)) week[entry.weekday] = entry; return week; }, new Array(8).fill(undefined));
   const session = (day: number, entry: TemplateEntry): Slot =>
     ({ origin: day, date: day, planId: entry.planId, skipped: false, order: 0, ...(entry.time ? { time: entry.time } : {}) });
-  const weekdays = days.map(weekdayOf), base = weekly(log.template);
+  const weekdays = days.map(weekdayOf), base = weekly(log.fixed?.before ?? log.template);
   for (const [index, day] of days.entries()) { const entry = base[weekdays[index]!]; if (entry) slots.push(session(day, entry)); }
 
   const save = (template: readonly TemplateEntry[], effectiveFrom: string) => {
@@ -129,7 +133,7 @@ export function timeline(log: ScheduleLog, plans: Plans, first: number, last: nu
   const apply = (change: ScheduleChange) => {
     order++;
     if (change.kind === 'add') {
-      if (!plans.has(change.planId)) return;
+      if (!participates(change.planId)) return;
       const to = dayNumber(change.toDate);
       slots.push({ addedBy: change.id, origin: to, date: to, planId: change.planId, skipped: false, changeId: change.id, order });
       return;
@@ -176,7 +180,7 @@ export function timeline(log: ScheduleLog, plans: Plans, first: number, last: nu
   for (const change of log.changes) { apply(change); saves(change.id); }
   /** A copy of the sessions dated in [from, to], in day order: by date, the weekly plan's before one-offs, one-offs by creation. */
   const sessions = (from: number, to: number): Slot[] =>
-    slots.filter(slot => slot.date >= from && slot.date <= to).map(slot => ({ ...slot })).sort(byDay);
+    slots.filter(slot => slot.date >= from && slot.date <= to && plans.has(slot.planId)).map(slot => ({ ...slot })).sort(byDay);
   return { apply, save, sessions };
 }
 

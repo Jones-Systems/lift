@@ -218,6 +218,22 @@ test('archiving a scheduled plan keeps its past days and makes older requests st
   assert.deepEqual(s.read('2027-03-02', '2027-03-05').days, before);
 });
 
+test('archiving a weekly plan keeps its completed workout and the sessions its move pushed back', t => {
+  const f = scheduleFixture(t), { upper, lower, core } = plansOf(f), s = driver(f);
+  s.save([{ weekday: 3, planId: lower }, { weekday: 4, planId: core }, { weekday: 5, planId: upper }]);
+  s.change({ kind: 'move', fromDate: '2027-03-05', toDate: '2027-03-03', onConflict: 'shift' });
+  f.finish(upper, '2027-03-03T10:00:00.000Z');
+  const days = () => s.read('2027-03-03', '2027-03-14').days;
+  const before = days();
+  assert.equal(before[0]!.status, 'done');
+  f.within(() => f.domain.archivePlan(s.account, upper, 1));
+  assert.deepEqual(days(), before.filter(day => day.planId !== upper || day.status === 'done'));
+  const skip = s.change({ kind: 'skip', fromDate: '2027-03-04' });
+  assert.equal(days()[1]!.status, 'skipped');
+  s.undo(skip.id);
+  assert.deepEqual(days(), before.filter(day => day.planId !== upper || day.status === 'done'));
+});
+
 test('an extra session can be taken off after any number of moves', t => {
   const f = scheduleFixture(t), { upper, core } = plansOf(f), s = driver(f);
   s.save([{ weekday: 1, planId: core }]);
@@ -280,6 +296,31 @@ test('the session limit counts the previous weekly plan up to the day before the
   assert.deepEqual(s.read('2027-01-01', today), full);
   add(tomorrow);
   assert.equal(s.read('2027-01-02', tomorrow).days.length, 200);
+});
+
+test('archiving the source of a swap keeps both displaced sessions out of a full 62-day read', t => {
+  const f = scheduleFixture(t), s = driver(f), b = f.createPlan('B');
+  const today = '2027-03-03', friday = '2027-03-05', window = () => s.read('2027-01-01', today);
+  f.within(() => f.domain.patchDocument(s.account, 'preferences', { expectedRevision: 0, trainingDaysPerWeek: 7 }));
+  assert.equal(window().days.length, 62);
+  s.save([]);
+  const a = f.createPlan('A'), add = () => s.change({ kind: 'add', toDate: today, planId: b.id });
+  const displaced = [add(), add()].map(change => `a:${change.id}`);
+  const source = s.change({ kind: 'add', toDate: friday, planId: a.id });
+  s.change({ kind: 'move', sessionId: `a:${source.id}`, fromDate: friday, toDate: today, onConflict: 'swap' });
+  for (let i = 0; i < 138; i++) add();
+  const full = window(), swapped = s.read(friday, friday).days;
+  assert.equal(decodeSchedule(installedAppView(full)).days.length, 200);
+  assert.deepEqual(swapped.map(day => day.sessionId), displaced);
+
+  f.within(() => f.domain.archivePlan(s.account, a.id, a.revision));
+  const after = window();
+  assert.equal(decodeSchedule(installedAppView(after)).days.length, 199);
+  assert.deepEqual(after.days, full.days.filter(day => day.planId !== a.id));
+  assert.deepEqual(s.read(friday, friday).days, swapped);
+  add();
+  assert.equal(decodeSchedule(installedAppView(window())).days.length, 200);
+  rejects(add, 422, 'schedule_session_limit');
 });
 
 test('a move stored before session ids keeps its session when the weekly plan changes', t => {
