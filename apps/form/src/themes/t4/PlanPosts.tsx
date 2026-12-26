@@ -21,9 +21,9 @@ function Post({ day, chosen, width, grow, onPress }: { day: Day; chosen: boolean
   const [wood, ink] = day.kind === 'today' ? [c.ochre, c.ink] : done ? [c.forest, c.onForest] : workout ? [c.bark, c.onForest] : [c.sage, c.ink];
   const what = day.kind === 'today' ? `today, ${done ? 'workout done' : workout?.title ?? 'rest day'}` : done ? 'workout done' : workout?.title ?? 'rest day';
   return (
-    <Press role="tab" selected={chosen} label={`${day.weekday}, ${monthOf(day.ms)} ${day.date}, ${what}`} onPress={onPress} style={{ width, height: 104 * grow }}>
-      <View style={[s.slot, { height: 104 * grow }]}>
-        <Reanimated.View style={[s.post, { width: width - 8, height: (workout ? 88 : 72) * grow, backgroundColor: wood }, stand]}>
+    <Press role="tab" selected={chosen} label={`${day.weekday}, ${monthOf(day.ms)} ${day.date}, ${what}`} onPress={onPress} style={{ width, height: 118 * grow }}>
+      <View style={[s.slot, { height: 118 * grow }]}>
+        <Reanimated.View style={[s.post, { width: width - 8, height: (workout ? 102 : 88) * grow, backgroundColor: wood }, stand]}>
           {done ? <Svg width={22} height={20} style={s.flag}><Path d="M3 20 L3 2 M3 2 L19 7 L3 12" stroke={c.pine} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" fill={c.clay} /></Svg> : null}
           <Txt role={chosen ? 'noteStrong' : 'note'} color={ink} center>{day.weekday.slice(0, 3)}</Txt>
           <Txt role="strong" color={ink} center>{day.date}</Txt>

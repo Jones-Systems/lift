@@ -1,5 +1,5 @@
-// One line of the trail log: the workout's own small mountain skyline standing on the ground beside its name. Opening it
-// brings the skyline up close, with what was done.
+// One line of the trail log: the workout's name beside its own mountain, with the weight standing on the summit. Opening
+// it shows the same weight as a range of four areas, and what was done.
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -8,19 +8,16 @@ import { useDemo, useRoom } from '../t3t4-core/app';
 import { AREA_LABEL, AREAS, exerciseOf, grouped, plural, shortDate, weekdayOf, monthOf, dateOf, type Entry } from '../t3t4-core/model';
 import { breeze, Hill, Icon, Press, Txt } from './kit';
 import { Landmark } from './land';
-import { Acorn, skylineOf } from './ProgressMarks';
+import { Acorn } from './ProgressMarks';
 import { c, motion, sp } from './tokens';
 
-/** One height scale for every entry, so a taller skyline always means more weight in that area. */
-export const TOP_KG = 1500;
 export type Season = { ground: string; land: string; shade: string; name: string };
 
-export function HistoryEntry({ entry, opened, season, onPress }: { entry: Entry; opened: boolean; season: Season; onPress: () => void }) {
+export function HistoryEntry({ entry, opened, season, top, onPress }: { entry: Entry; opened: boolean; season: Season; /** The most weight in any one entry: every mountain in the log shares this height scale. */ top: number; onPress: () => void }) {
   const { fontScale } = useRoom();
   const big = fontScale > 1.4;
   const snack = entry.kind === 'snack';
   const facts = `${shortDate(entry.ms)}, ${entry.minutes} min`;
-  const small = skylineOf(entry, 104, 40, TOP_KG);
   return (
     <View>
       <Press expanded={opened} label={`${entry.title}, ${snack ? 'exercise snack, ' : ''}${weekdayOf(entry.ms)}, ${monthOf(entry.ms)} ${dateOf(entry.ms)}, ${plural(entry.minutes, 'minute')}${entry.kg ? `, ${grouped(entry.kg)} kg` : ''}`} onPress={onPress}>
@@ -33,7 +30,7 @@ export function HistoryEntry({ entry, opened, season, onPress }: { entry: Entry;
           {snack ? null : (
             <View style={s.side}>
               <Txt role="noteStrong">{`${grouped(entry.kg)} kg`}</Txt>
-              {big ? null : <Svg width={104} height={34} viewBox="0 6 104 34"><Path d={small.d} fill={opened ? season.shade : season.land} /></Svg>}
+              {big ? null : <Mountain height={Math.max(6, (entry.kg / top) * 46)} season={season} />}
             </View>
           )}
           <Icon name={opened ? 'chevron-up' : 'chevron-down'} size={20} color={c.ink} />
@@ -42,6 +39,30 @@ export function HistoryEntry({ entry, opened, season, onPress }: { entry: Entry;
       {opened ? <EntryDetail entry={entry} season={season} /> : null}
     </View>
   );
+}
+
+function Mountain({ height: h, season }: { height: number; season: Season }) {
+  const at = (x: number, up: number) => `${x} ${h - h * up}`;
+  return (
+    <Svg width={92} height={h}>
+      <Path d={`M${at(0, 0)} L${at(16, 0.24)} L${at(24, 0.34)} L${at(36, 0.72)} L${at(45, 1)} L${at(54, 0.76)} L${at(62, 0.46)} L${at(74, 0.27)} L${at(92, 0)} Z`} fill={season.land} />
+      <Path d={`M${at(45, 1)} L${at(54, 0.76)} L${at(62, 0.46)} L${at(74, 0.27)} L${at(92, 0)} L${at(56, 0)} L${at(47, 0.36)} L${at(51, 0.64)} Z`} fill={season.shade} />
+    </Svg>
+  );
+}
+
+/** Four peaks for legs, push, pull and core, each as high as the weight lifted there, the heaviest at full height. */
+function rangeOf(entry: Entry, width: number, height: number): { d: string; peaks: { x: number; y: number }[] } {
+  const most = Math.max(1, ...AREAS.map((area) => entry.byArea[area]));
+  const cell = width / AREAS.length;
+  const peaks = AREAS.map((area, i) => ({ x: cell * (i + 0.5), y: height - (entry.byArea[area] / most) * height }));
+  let d = `M0 ${height}`;
+  peaks.forEach((peak, i) => {
+    const h = height - peak.y;
+    const dip = Math.min(h, i + 1 < peaks.length ? height - peaks[i + 1].y : 0) * 0.42;
+    d += ` L${peak.x} ${peak.y} L${peak.x + cell * 0.2} ${height - Math.max(dip, h * 0.56)} L${peak.x + cell * 0.5} ${height - dip}`;
+  });
+  return { d: `${d} L${width} ${height} Z`, peaks };
 }
 
 const VIEW = 132;
@@ -53,7 +74,7 @@ export function EntryDetail({ entry, season }: { entry: Entry; season: Season })
   useEffect(() => { up.value = reduceMotion ? 1 : withTiming(1, { duration: motion.drift, easing: breeze }); }, [up, reduceMotion]);
   const grow = useAnimatedStyle(() => ({ transform: [{ scaleY: up.value }] }));
   const ride = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 60 }] }));
-  const land = skylineOf(entry, wide, VIEW - 40, Math.max(1, ...AREAS.map((area) => entry.byArea[area])));
+  const land = rangeOf(entry, wide, VIEW - 40);
   const lifted = AREAS.filter((area) => entry.byArea[area] > 0);
   return (
     <Hill color={season.ground} seed={dateOf(entry.ms) + 5} crest={16} style={s.detail}>
@@ -78,7 +99,7 @@ export function EntryDetail({ entry, season }: { entry: Entry; season: Season })
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: sp[10], minHeight: sp[72], paddingHorizontal: sp[20], paddingVertical: sp[8] },
   snack: { flexDirection: 'row', alignItems: 'center', gap: sp[10], minHeight: sp[56], paddingHorizontal: sp[20], paddingVertical: sp[4] }, acorn: { width: sp[28] },
-  words: { flex: 1 }, side: { alignItems: 'flex-end' },
+  words: { flex: 1 }, side: { alignItems: 'center' },
   detail: { marginHorizontal: sp[10], marginBottom: sp[16] }, view: { height: VIEW }, land: { position: 'absolute', left: 0, bottom: 0, transformOrigin: 'bottom' }, peak: { position: 'absolute' },
   ground: { paddingHorizontal: sp[18], paddingTop: sp[10], paddingBottom: sp[20], gap: sp[8] }, areas: { flexDirection: 'row', marginHorizontal: -sp[18] }, area: { flex: 1 },
   exercise: { flexDirection: 'row', alignItems: 'center', gap: sp[10] },

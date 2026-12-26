@@ -53,7 +53,7 @@ function warmth(history: readonly Entry[], entry: Entry | undefined, early: bool
   const before = history.find((row) => row.kind === 'workout' && row.id !== entry?.id && row.kg > 0);
   const more = entry && before ? entry.kg - before.kg : 0;
   if (early) return 'Every step you took today is kept.';
-  if (before && more > 0) return `${grouped(more)} kg more than ${weekdayOf(before.ms)}. You’re getting stronger.`;
+  if (before && more > 0) return `${grouped(more)} kg more than ${weekdayOf(before.ms)}. Look at you go.`;
   return 'Every set, every step. Stay a moment and enjoy it.';
 }
 
@@ -81,9 +81,9 @@ function Counted({ to, label, big }: { to: number; label: string; big?: boolean 
 /** `height` includes the space behind the status bar. The peak carries the walker; the trail climbs to it. */
 function Viewpoint({ width: w, height: h, exercises }: { width: number; height: number; exercises: number }) {
   const { reduceMotion } = useDemo();
-  const peak: P = [w * 0.7, h * 0.72];
-  const walker = Math.min(h * 0.52, 232);
-  const trail = useMemo((): P[] => [[-12, h * 0.99], [w * 0.2, h * 0.935], [w * 0.46, h * 0.93], [w * 0.52, h * 0.885], [w * 0.36, h * 0.85], [w * 0.4, h * 0.805], [w * 0.55, h * 0.785], [w * 0.62, h * 0.745]], [w, h]);
+  const peak: P = [w * 0.7, h * 0.665];
+  const walker = Math.min(h * 0.47, 222);
+  const trail = useMemo((): P[] => [[-12, h * 0.95], [w * 0.16, h * 0.93], [w * 0.46, h * 0.945], [w * 0.78, h * 0.925], [w * 0.86, h * 0.875], [w * 0.6, h * 0.845], [w * 0.34, h * 0.83], [w * 0.3, h * 0.785], [w * 0.5, h * 0.745], [w * 0.62, h * 0.69]], [w, h]);
   const stops = Array.from({ length: Math.min(exercises, 6) }, (_, i) => { const at = 1 + (i * (trail.length - 3)) / Math.max(1, Math.min(exercises, 6) - 1); const lo = Math.floor(at); const k = at - lo; const a = trail[lo]; const b = trail[Math.min(trail.length - 1, lo + 1)]; return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k }; });
   const rise = useSharedValue(reduceMotion ? 1 : 0);
   const flag = useSharedValue(reduceMotion ? 1 : 0);
@@ -110,7 +110,7 @@ function Viewpoint({ width: w, height: h, exercises }: { width: number; height: 
       <Opening order={2} from={h * 0.3}><Svg width={w} height={h}><Path d={ridgePath(17, w, h * 0.1, h, 6, 0.9)} fill={c.moss} transform={`translate(0 ${h * 0.69})`} opacity={0.75} />{[0.06, 0.13, 0.22, 0.31, 0.93].map((x, i) => <Path key={x} d={pinePath(w * x, h * 0.81, h * (0.07 + (i % 3) * 0.02))} fill={c.fern} />)}</Svg></Opening>
       <Opening order={3} from={h * 0.24}>
         <Svg width={w} height={h}>
-          <Path d={`M-4 ${h * 0.9} C${w * 0.16} ${h * 0.84} ${w * 0.24} ${h * 0.8} ${w * 0.38} ${h * 0.77} C${w * 0.5} ${h * 0.745} ${w * 0.52} ${peak[1] + 4} ${w * 0.58} ${peak[1] + 2} L${w * 0.86} ${peak[1] - 1} C${w * 0.92} ${h * 0.74} ${w * 0.94} ${h * 0.79} ${w + 4} ${h * 0.81} L${w + 4} ${h + 4} L-4 ${h + 4} Z`} fill={c.fern} />
+          <Path d={`M-4 ${h * 0.9} C${w * 0.12} ${h * 0.82} ${w * 0.2} ${h * 0.76} ${w * 0.34} ${h * 0.735} C${w * 0.48} ${h * 0.71} ${w * 0.5} ${peak[1] + 4} ${w * 0.58} ${peak[1] + 2} L${w * 0.86} ${peak[1] - 1} C${w * 0.92} ${h * 0.68} ${w * 0.94} ${h * 0.74} ${w + 4} ${h * 0.77} L${w + 4} ${h + 4} L-4 ${h + 4} Z`} fill={c.fern} />
           <DrawnPath points={trail} color={c.dayDeep} width={13} delay={650} />
         </Svg>
         {stops.map((stop, i) => <Opening key={i} order={i + 4} from={26} still><View style={{ position: 'absolute', left: stop.x - MARK / 2, top: stop.y - MARK * 0.9 }}><Landmark index={i} size={MARK} /></View></Opening>)}
@@ -126,7 +126,7 @@ function Viewpoint({ width: w, height: h, exercises }: { width: number; height: 
   );
 }
 const RAY = 330;
-const MARK = 34;
+const MARK = 38;
 /** One layer of the view. Nearer layers come up later and from a little further down. */
 function Opening({ order, from, still, children }: { order: number; from: number; still?: boolean; children: ReactNode }) {
   const { reduceMotion } = useDemo();
@@ -142,7 +142,7 @@ function Sky({ id, w, h, high, low }: { id: string; w: number; h: number; high: 
 const s = StyleSheet.create({
   fill: { flex: 1 }, grow: { flexGrow: 1 }, over: { position: 'absolute', left: 0, right: 0, top: 0 }, sky: { backgroundColor: c.lakePale, zIndex: 1 },
   words: { paddingHorizontal: size.gutter, paddingTop: sp[10], gap: sp[4] }, line: { width: '62%' },
-  ground: { backgroundColor: c.pine, paddingHorizontal: size.gutter, gap: sp[14], marginTop: -size.hair }, foot: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingBottom: sp[14], marginBottom: -sp[10] },
+  ground: { backgroundColor: c.pine, paddingHorizontal: size.gutter, gap: sp[14], marginTop: -size.hair, marginBottom: -sp[14] }, foot: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingBottom: sp[14], marginBottom: -sp[14] },
   numbers: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', columnGap: sp[24], rowGap: sp[8] }, big: { flexGrow: 1 }, small: { flexDirection: 'row', alignItems: 'baseline', gap: sp[6] }, pair: { gap: sp[2] },
   ways: { gap: sp[6] }, today: { minHeight: size.touch, alignItems: 'center', justifyContent: 'center' }, crest: { position: 'absolute', left: 0, bottom: 0 },
 });

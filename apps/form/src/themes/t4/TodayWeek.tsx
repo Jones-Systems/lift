@@ -42,7 +42,9 @@ export function TodayWeek({ chosen, onChoose }: { chosen: string; onChoose: (day
           {stops.map(([x, y], i) => {
             const day = WEEK[i];
             const done = day.kind === 'done' || (day.kind === 'today' && saved);
-            if (done) return <Path key={day.id} d={`M${x} ${y + 2} L${x} ${y - 36} M${x} ${y - 36} L${x + 19} ${y - 29} L${x} ${y - 21} Z`} stroke={c.pine} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill={c.clay} />;
+            // Today's flag stands behind the hiker, not under them.
+            const pole = i === TODAY_AT ? x - 21 : x;
+            if (done) return <Path key={day.id} d={`M${pole} ${y + 2} L${pole} ${y - 36} M${pole} ${y - 36} L${pole + 19} ${y - 29} L${pole} ${y - 21} Z`} stroke={c.pine} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill={c.clay} />;
             if (day.kind === 'planned') return <Circle key={day.id} cx={x} cy={y} r={9} fill={c.day} stroke={c.forest} strokeWidth={3} />;
             return <Circle key={day.id} cx={x} cy={y} r={snackOn(day) ? 6 : 4} fill={snackOn(day) ? c.ochreDeep : c.moss} />;
           })}

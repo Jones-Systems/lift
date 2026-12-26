@@ -1,7 +1,7 @@
 // One entry in the gallery: a workout's artwork or a snack's fruit, which opens to show what it was made of.
 import { StyleSheet, View } from 'react-native';
 import { useRoom } from '../t3t4-core/app';
-import { AREA_LABEL, AREAS, exerciseOf, grouped, monthOf, plural, shortDate, weekdayOf, dateOf, type Entry } from '../t3t4-core/model';
+import { AREA_LABEL, AREAS, exerciseOf, grouped, plural, shortDate, type Entry } from '../t3t4-core/model';
 import { flowerOf } from './flowers';
 import { Fruit, OpenFlower, Posy, seedOf } from './HistoryArt';
 import { Icon, Lay, Paper, Press, Txt } from './kit';
@@ -43,7 +43,7 @@ function Item({ entry, index, open, onToggle }: ItemProps) {
         <View style={[s.opened, fontScale > 1.4 && s.stacked]}>
           <Lay turn={7} style={s.art}>{snack ? <Fruit entry={entry} size={art} /> : <Posy entry={entry} seed={seed} size={art} />}</Lay>
           <View style={s.words}>
-            <Txt role="aside" color={c.soft}>{weekdayOf(entry.ms)}, {monthOf(entry.ms).slice(0, 3)} {dateOf(entry.ms)}</Txt>
+            <Txt role="aside" color={c.soft}>{shortDate(entry.ms)}</Txt>
             <Txt role="number">{entry.minutes}<Txt role="noteStrong"> min</Txt></Txt>
             {entry.kg ? <Txt role="number">{grouped(entry.kg)}<Txt role="noteStrong"> kg</Txt></Txt> : <Txt role="noteStrong">Bodyweight</Txt>}
             <Txt role="note">{plural(entry.sets, 'set')}</Txt>

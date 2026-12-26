@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { exerciseOf, loadText, type PlanItem, type Workout } from '../t3t4-core/model';
-import { Hill, Press, ridgePath, Rise, RoundButton, SignButton, Txt } from './kit';
+import { Hill, pinePath, Press, ridgePath, Rise, RoundButton, SignButton, Txt } from './kit';
 import { Footprint } from './land';
 import { SwapSheet } from './PlanSheets';
 import { useSheet } from './stage';
@@ -44,9 +44,9 @@ export function PlanStop({ workout, row, done, locked }: { workout: Workout; row
       <Hill color={c.day} seed={12} crest={18}>
         <View style={{ height: VIEW + sp[12] }}>
           <Svg pointerEvents="none" width={wide} height={VIEW + 12} style={StyleSheet.absoluteFill}>
-            <Circle cx={wide * 0.44} cy={44} r={19} fill={c.dawn} />
-            <Path d={ridgePath(6, wide, 40, 200, 3, 0.7)} fill={c.mist} transform="translate(0 84)" />
-            <Path d={`M0 168 C${wide * 0.25} 156 ${wide * 0.6} 172 ${wide} 158 L${wide} ${VIEW + 12} L0 ${VIEW + 12} Z`} fill={c.sage} />
+                        <Path d={ridgePath(6, wide, 40, 200, 3, 0.7)} fill={c.mist} transform="translate(0 84)" />
+            <Path d={`${pinePath(wide * 0.9, 166, 46)} ${pinePath(wide * 0.8, 170, 32)}`} fill={c.moss} />
+            <Path d={`M0 168 C${wide * 0.25} 156 ${wide * 0.6} 172 ${wide} 158 L${wide} ${VIEW + 2} C${wide * 0.7} ${VIEW + 16} ${wide * 0.42} ${VIEW - 6} 0 ${VIEW + 8} Z`} fill={c.sage} />
           </Svg>
           <View style={s.scene}>
             <TrailFigure exercise={exercise} size={VIEW - 4} />
@@ -85,7 +85,7 @@ export function PlanStop({ workout, row, done, locked }: { workout: Workout; row
               </View>
               <View style={s.actions}>
                 <SignButton small label="Swap exercise" icon="repeat" tone="main" onPress={() => open('Swap exercise', <SwapSheet workoutId={workout.id} row={row} />)} />
-                {row.sets.length > 1 ? <SignButton small point={false} label="Remove last set" tone="quiet" onPress={() => act({ type: 'remove-set', ...ids })} /> : null}
+                {row.sets.length > 1 ? <SignButton small point={false} label="Remove a set" tone="quiet" onPress={() => act({ type: 'remove-set', ...ids })} /> : null}
               </View>
             </>
           )}

@@ -67,7 +67,7 @@ function Grower({ friend, kind, order, half }: { friend: Friend; kind: number; o
   };
   const height = HEAD + (TALL - HEAD) * (friend.done / friend.goal);
   const grow = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * height * 0.8 }, { rotate: `${sway.value + (1 - up.value) * 12}deg` }] }), [height]);
-  const pop = useAnimatedStyle(() => ({ opacity: burst.value === 0 || burst.value === 1 ? 0 : 1 - burst.value, transform: [{ translateY: -burst.value * 46 }, { scale: 0.5 + burst.value * 0.9 }, { rotate: `${burst.value * 40}deg` }] }));
+  const pop = useAnimatedStyle(() => ({ opacity: burst.value === 0 || burst.value === 1 ? 0 : 1 - burst.value, transform: [{ translateY: 14 - burst.value * 34 }, { scale: 0.5 + burst.value * 0.6 }, { rotate: `${burst.value * 16 - 8}deg` }] }));
   return (
     <View style={[s.person, half && s.half]}>
       <View ref={ref} pointerEvents="none" style={s.air}>
@@ -79,7 +79,7 @@ function Grower({ friend, kind, order, half }: { friend: Friend; kind: number; o
             <Flower index={kind} x={HEAD / 2} y={HEAD / 2} size={HEAD - 2} petals={friend.goal * 2} open={friend.done * 2} />
           </Svg>
         </Reanimated.View>
-        <Reanimated.View style={[s.burst, pop]}><Svg width={HEAD} height={HEAD} viewBox="0 0 100 100">{[-46, 0, 46].map((turn) => <Path key={turn} d="M50 40 C34 30 34 14 44 14 C48 14 50 18 50 20 C50 18 52 14 56 14 C66 14 66 30 50 40 Z" fill={c.terracotta} transform={`rotate(${turn} 50 90)`} />)}</Svg></Reanimated.View>
+        <Reanimated.View style={[s.burst, pop]}><Svg width={HEAD} height={HEAD} viewBox="0 0 100 100">{[-34, 0, 34].map((turn) => <Path key={turn} d="M50 44 C28 30 30 10 42 10 C47 10 50 15 50 18 C50 15 53 10 58 10 C70 10 72 30 50 44 Z" fill={turn ? c.coral : c.terracotta} transform={`rotate(${turn} 50 104)`} />)}</Svg></Reanimated.View>
       </View>
       <Paper color={c.terracottaDeep} seed={order + 41} r={14} wander={2} lift={false} style={s.name}><Txt role="noteStrong" color={c.onDark} numberOfLines={1}>{friend.name}</Txt></Paper>
       <Txt role="note" center style={s.line}>{friend.line}</Txt>

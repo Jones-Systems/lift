@@ -116,7 +116,7 @@ const s = StyleSheet.create({
   back: { position: 'absolute', right: -sp[56], top: sp[64] },
   sheet: { position: 'absolute', left: -sp[6], right: sp[32], top: 0, bottom: sp[28] },
   words: { paddingLeft: sp[16], paddingTop: sp[18], paddingRight: sp[12], gap: sp[4], zIndex: 1 },
-  short: { maxWidth: 150 },
+  short: { maxWidth: sp[72] * 2 },
   stack: { alignItems: 'center' },
   art: { position: 'absolute', right: -sp[18], bottom: 0 },
   person: { position: 'absolute', left: -sp[4], bottom: -sp[6] },

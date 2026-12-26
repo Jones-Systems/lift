@@ -1,6 +1,6 @@
 // History: the trail log. Each month is a stretch of country in its own season, and every entry stands on it as a small
 // skyline. Older months are walked back to a few at a time, so a long log stays light.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useDemo, useRoom } from '../t3t4-core/app';
 import { grouped, historyMonths, plural, shortDate, type Entry } from '../t3t4-core/model';
@@ -29,6 +29,7 @@ export function History() {
   const near = !!focused && state.history.indexOf(focused) < 3;
   const [openId, setOpenId] = useState<string | null>(near && focused ? focused.id : null);
   const [pinned, setPinned] = useState<Entry | null>(!near && focused ? focused : null);
+  const top = useMemo(() => Math.max(1, ...state.history.map((entry) => entry.kg)), [state.history]);
   const months = historyMonths(state.history, filter);
   const rest = months.length - shown;
   return (
@@ -57,7 +58,7 @@ export function History() {
                   <Txt role="note" color={season.ink}>{[workouts ? plural(workouts, 'workout') : '', snacks ? plural(snacks, 'snack') : '', month.kg ? `${grouped(month.kg)} kg` : '', `${month.minutes} minutes`].filter(Boolean).join(', ')}</Txt>
                 </Hill>
               </Rise>
-              {month.entries.map((entry) => <HistoryEntry key={entry.id} entry={entry} season={season} opened={openId === entry.id} onPress={() => setOpenId(openId === entry.id ? null : entry.id)} />)}
+              {month.entries.map((entry) => <HistoryEntry key={entry.id} entry={entry} season={season} top={top} opened={openId === entry.id} onPress={() => setOpenId(openId === entry.id ? null : entry.id)} />)}
             </View>
           );
         })}

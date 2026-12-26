@@ -52,7 +52,7 @@ export function Progress() {
   const did = [point.workouts ? plural(point.workouts, 'workout') : '', point.snacks ? plural(point.snacks, 'exercise snack') : ''].filter(Boolean).join(' and ');
   const story = did ? `${did}, ${plural(point.minutes, 'minute')}${point.kg ? `, ${grouped(point.kg)} kg${area !== 'all' && weight ? ` for ${AREA_LABEL[area].toLowerCase()}` : ''}` : ''}.`
     : planned ? `${workoutOn(state, DAYS[chosen].id)?.title} is planned${point.current ? ' for today' : ''}: ${grouped(planned)} ${unit}.` : point.future ? 'A rest day, still ahead.' : 'A quiet stretch. Valleys are part of the range.';
-  const height = compact ? 186 : 252;
+  const height = compact ? 182 : range === 'week' ? 226 : 252;
   const skyHeight = height + (fontScale > 1.4 ? 420 : 210);
   return (
     <Page id="progress" color={c.day} flush skyTop={c.lakePale} sky={(

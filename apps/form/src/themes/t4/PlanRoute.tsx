@@ -90,7 +90,8 @@ export function PlanRoute({ day, workout, scroller }: { day: Day; workout: Worko
         );
       })}
       <View onLayout={(event) => setEnd(event.nativeEvent.layout.y)} style={s.view}>
-        <Scene width={width} height={fontScale > 1.4 ? 280 : 210} seed={12} sun={0.24} mood="dusk">
+        <Scene width={width} height={fontScale > 1.4 ? 280 : 210} seed={12} sun={0.14} mood="dusk">
+          <Svg pointerEvents="none" width={width} height={24} style={s.brow}><Path d={`M0 0 L${width} 0 L${width} 9 C${width * 0.82} 24 ${width * 0.66} 4 ${width * 0.48} 12 C${width * 0.3} 20 ${width * 0.16} 6 0 16 Z`} fill={c.mist} /></Svg>
           <View accessible style={s.top}>
             <Txt role="heading">{walked ? 'You made it here' : 'The viewpoint'}</Txt>
             <Txt role="note">{`${plural(totalSets(workout), 'set')}${totalKg(workout) ? ` and ${grouped(totalKg(workout))} kg` : ''} along the way`}</Txt>
@@ -106,5 +107,5 @@ const s = StyleSheet.create({
   stop: { flexDirection: 'row', alignItems: 'center', gap: sp[14], minHeight: sp[72] + sp[48], paddingVertical: sp[12], paddingHorizontal: size.gutter }, stopRight: { flexDirection: 'row-reverse' },
   words: { flex: 1, gap: sp[2] }, wordsRight: { alignItems: 'flex-end' }, textRight: { textAlign: 'right' }, load: { flexDirection: 'row', alignItems: 'center', gap: sp[6] }, loadRight: { flexDirection: 'row-reverse' },
   here: { position: 'absolute', left: -sp[4], top: -sp[16] },
-  view: { marginTop: sp[10] }, top: { alignItems: 'flex-end', paddingHorizontal: size.gutter, paddingTop: sp[14] },
+  view: { marginTop: sp[10] }, top: { alignItems: 'flex-end', paddingHorizontal: size.gutter, paddingTop: sp[24] }, brow: { position: 'absolute', left: 0, top: 0 },
 });

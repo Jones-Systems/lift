@@ -10,7 +10,7 @@ import { Button, Icon, Lay, pebblePath, Press, RoundButton, Txt } from './kit';
 import { Page, useSheet } from './stage';
 import { c, gouache, motion, size, sp } from './tokens';
 import { FittedFigure, lowMovement } from './WorkoutFigure';
-import { Easel, useBigText } from './WorkoutPaper';
+import { Easel, Offcuts, useBigText } from './WorkoutPaper';
 import { HowTo, SwapFor } from './WorkoutSheets';
 
 /** Back, the main thing, and forward: always in the same place, during a set and during a rest. */
@@ -31,7 +31,7 @@ export function Steps({ session, children }: { session: Session; children: React
 
 export function SetView({ session, onFinish }: { session: Session; onFinish: () => void }) {
   const { state, act } = useDemo();
-  const { height, compact } = useRoom();
+  const { width, height, compact } = useRoom();
   const large = useBigText();
   const { open } = useSheet();
   const workout = sessionWorkout(state);
@@ -44,23 +44,27 @@ export function SetView({ session, onFinish }: { session: Session; onFinish: () 
   const planned = row.sets[session.set];
   const change = (edit: { reps?: number; kg?: number }) => act({ type: 'edit-set', workoutId: workout.id, uid: row.uid, set: session.set, ...edit });
   const paint = gouache[flowerOf(row.exerciseId)];
-  const main = all ? <Button label="Finish your bouquet" onPress={onFinish} testID="t3-finish-all" />
+  const main = all ? <Button label="Finish your workout" onPress={onFinish} testID="t3-finish-all" />
     : logged ? <Button label="Next set" onPress={() => next && act({ type: 'goto', ...next })} />
       : <Button label={`Log set ${session.set + 1}`} icon={large ? undefined : 'check'} testID="t3-log" onPress={() => act({ type: 'log', now: Date.now() })} />;
   const stage = (tall: number) => (
     <Stage index={session.item} set={session.set} tall={tall} onHow={() => open(exercise.name, <HowTo workoutId={workout.id} index={session.item} />)} onSwap={() => open('Something else?', <SwapFor workoutId={workout.id} index={session.item} />)} />
   );
   return (
-    <Page id="workout-set" footer={large ? main : <Steps session={session}>{main}</Steps>}>
+    <Page id="workout-set" footer={large || all ? main : <Steps session={session}>{main}</Steps>}>
       <View style={[s.body, large && s.bodyLarge]}>
         {large ? <Steps session={session}><Txt role="strong" center>Set {session.set + 1} of {row.sets.length}</Txt></Steps> : null}
         {large ? <Lay key={row.uid} turn={2.4}>{stage(0)}</Lay> : (
           <Easel least={sp[72] * 3} most={sp[72] * 6} guess={height - (compact ? 376 : 440)}>{(tall) => <Lay key={row.uid} turn={2.4} from={sp[20]}>{stage(tall)}</Lay>}</Easel>
         )}
+        {all ? <Offcuts x={width / 2} y={height * 0.3} seed={session.beat} colors={[paint.petal, paint.heart, c.butter, c.blue, c.leaf]} reach={190} count={22} /> : null}
         {logged ? (
           <View style={s.logged}>
             <Icon name="circle-check" size={sp[28]} color={paint.ink} />
-            <Txt role="strong" style={s.shrink}>{repsText(exercise, logged.reps)}, {exercise.timed ? 'held' : loadText(exercise, logged.kg).toLowerCase()}</Txt>
+            <View style={s.fill}>
+              {all ? <Txt role="heading" accessibilityLiveRegion="polite">Every flower is open!</Txt> : null}
+              <Txt role={all ? 'note' : 'strong'} color={all ? c.soft : c.ink}>{repsText(exercise, logged.reps)}, {exercise.timed ? 'held' : loadText(exercise, logged.kg).replace('Bodyweight', 'bodyweight')}</Txt>
+            </View>
             <Button small tone="quiet" label="Change it" hint="Takes this set back so you can log it again" onPress={() => act({ type: 'unlog', key })} />
           </View>
         ) : (
@@ -145,7 +149,6 @@ function Dial({ value, step, least, unit, ink, pale, small, onChange }: { value:
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  shrink: { flexShrink: 1 },
   steps: { flexDirection: 'row', alignItems: 'center', gap: sp[10], paddingTop: sp[6] },
   body: { flex: 1, marginBottom: -sp[32], justifyContent: 'space-between', gap: sp[8] },
   bodyLarge: { marginBottom: 0, gap: sp[16] },

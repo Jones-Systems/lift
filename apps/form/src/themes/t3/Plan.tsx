@@ -93,7 +93,7 @@ function RestDay({ day, onNext }: { day: Day; onNext: (id: string) => void }) {
         <Txt role="hero" accessibilityRole="header">{day.past ? 'You rested' : 'Rest and grow'}</Txt>
         <Txt role="body" style={{ maxWidth: width * 0.42 }}>{day.past ? 'Resting is part of getting stronger.' : 'Put the kettle on. A stretch is lovely, and so is nothing at all.'}</Txt>
       </View>
-      {next ? <Button label={`Next: ${next.weekday}, ${workoutOn(state, next.id)?.title}`} tone="paper" onPress={() => onNext(next.id)} /> : null}
+      {next ? <Button label={`See ${next.id === TODAY_ID ? 'today' : next.weekday}’s workout`} tone="paper" onPress={() => onNext(next.id)} /> : null}
     </View>
   );
 }

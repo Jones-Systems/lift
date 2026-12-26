@@ -49,7 +49,7 @@ export function FinishView({ session }: { session: Session }) {
           {large ? today : null}
         </View>
       </Page>
-      <Confetti width={width} height={height} />
+      <Confetti width={width} height={height * 0.68} />
     </View>
   );
 }

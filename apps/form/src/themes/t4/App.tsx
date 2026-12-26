@@ -3,8 +3,8 @@ import { useFonts } from 'expo-font';
 import { KeyboardAvoidingView, Platform, StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { VariantProps } from '../../types';
-import { SimulatedChrome } from '../../variants/a/frame';
 import { DemoProvider, useDemo, useRoom } from '../t3t4-core/app';
+import { ClearChrome } from '../t3t4-core/chrome';
 import { Coach } from './Coach';
 import { History } from './History';
 import { Plan } from './Plan';
@@ -41,7 +41,7 @@ function Shell() {
         <LiveSign />
         <TabRidge bottom={bottom} />
       </SheetHost>
-      {tall ? <SimulatedChrome /> : null}
+      {tall ? <ClearChrome ink={c.ink} home={c.onForestSoft} /> : null}
     </View>
   );
 }

@@ -27,7 +27,7 @@ export function WorkoutTrailhead() {
   return (
     <View testID="t4-workout" style={s.fill}>
       <StatusBand color={c.lakePale} />
-      <View style={s.scene}><Scene width={out.width} height={out.compact ? 300 : 360} seed={9} sun={0.82} mood="day" /></View>
+      <View pointerEvents="none" style={s.scene}><Scene width={out.width} height={out.body} seed={9} sun={0.82} mood="day" /></View>
       <ScrollView style={s.fill} contentContainerStyle={[s.page, out.compact && s.pageTight]} showsVerticalScrollIndicator={false}>
         {walk ? (
           <Press onPress={() => go('history', walk.id)} label={`Today’s workout is done. ${walk.sets} sets, ${walk.minutes} minutes. See it in your history`} style={s.saved}>
@@ -37,7 +37,7 @@ export function WorkoutTrailhead() {
         ) : null}
         <Board workout={workout} above={next ? `Next, on ${weekdayOf(next.day.ms)}` : null} compact={out.compact} onEdit={() => go('plan')} />
       </ScrollView>
-      <Hill color={c.pine} seed={5} crest={out.compact ? 16 : 22} flush style={s.foot}>
+      <Hill color={c.moss} seed={5} crest={out.compact ? 16 : 22} flush style={s.foot}>
         <View style={s.footRow}>
           {out.large ? null : <View style={{ width: dim * 0.5, height: size.button }}><View style={{ position: 'absolute', left: -dim * 0.24, bottom: -dim * 0.08 }}><TrailFigure clip={stretchClip} size={dim} /></View></View>}
           <SignButton label={saved ? 'Start this one now' : 'Start workout'} style={s.fill} onPress={() => act({ type: 'start', workoutId: workout.id, now: Date.now() })} testID="t4-start" />
@@ -53,8 +53,9 @@ function Board({ workout, above, compact, onEdit }: { workout: Workout; above: s
   const [rows, setRows] = useState<Record<string, number>>({});
   const pitch = compact ? 60 : 70;
   const inMap = (i: number, uid: string): number => rows[uid] ?? pitch * (i + 0.5);
-  const bend = (i: number) => (i % 2 ? 84 : 44);
-  const points: P[] = [[22, -6], ...workout.items.map((row, i): P => [bend(i), inMap(i, row.uid)]), [bend(workout.items.length) - 8, inMap(workout.items.length - 1, workout.items[workout.items.length - 1].uid) + pitch * 0.62]];
+  const bend = (i: number) => (compact ? (i % 2 ? 56 : 36) : i % 2 ? 70 : 40);
+  const points: P[] = [[22, -6], ...workout.items.map((row, i): P => [bend(i), inMap(i, row.uid)]), [bend(workout.items.length) + 6, inMap(workout.items.length - 1, workout.items[workout.items.length - 1].uid) + pitch * 0.66]];
+  const end = points[points.length - 1];
   const art = useMemo(() => (box.w ? boardArt(box.w, box.h, box.plank) : null), [box]);
   const mapH = Math.max(0, box.h - box.plank);
   return (
@@ -79,7 +80,7 @@ function Board({ workout, above, compact, onEdit }: { workout: Workout; above: s
         <RoundButton icon="pencil" label="Edit workout" color={c.clear} ink={c.onForest} onPress={onEdit} />
       </View>
       <View style={s.map}>
-        {box.w ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width={box.w} height={mapH}><DrawnPath points={points} color={c.dayDeep} width={20} delay={motion.step} /><DrawnPath points={points} color={c.ochre} width={5} delay={motion.step} /></Svg></View> : null}
+        {box.w ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width={box.w} height={mapH}><DrawnPath points={points} color={c.dayDeep} width={20} delay={motion.step} /><DrawnPath points={points} color={c.ochre} width={5} delay={motion.step} /><Path d={`M${end[0]} ${end[1]} l0 -22`} stroke={c.bark} strokeWidth={3} strokeLinecap="round" /><Path d={`M${end[0]} ${end[1] - 23} l15 5 l-15 6 Z`} fill={c.clay} /></Svg></View> : null}
         {workout.items.map((row, i) => <Stop key={row.uid} workout={workout} row={row} index={i} indent={bend(i)} compact={compact} pitch={pitch} onMiddle={(y) => setRows((was) => (Math.abs((was[row.uid] ?? -1) - y) < 1 ? was : { ...was, [row.uid]: y }))} />)}
       </View>
     </View>
@@ -101,7 +102,7 @@ function Stop({ workout, row, index, indent, compact, pitch, onMiddle }: { worko
   const { open } = useSheet();
   const exercise = exerciseOf(row.exerciseId);
   const { sets, reps, load } = itemSummary(row);
-  const mark = compact ? 46 : 54;
+  const mark = compact ? 44 : 50;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${exercise.name}, at the ${LANDMARKS[index % LANDMARKS.length]}. ${sets}, ${reps}, ${load}. Open for how to do it`}
       onLayout={(event) => onMiddle(event.nativeEvent.layout.y + event.nativeEvent.layout.height / 2)} onPress={() => open(exercise.name, <StopSheet workoutId={workout.id} uid={row.uid} />)}
@@ -115,8 +116,8 @@ function Stop({ workout, row, index, indent, compact, pitch, onMiddle }: { worko
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, over: { overflow: 'visible' }, scene: { position: 'absolute', left: 0, top: 0 }, link: { textDecorationLine: 'underline' },
-  page: { paddingHorizontal: sp[14], paddingTop: sp[32], paddingBottom: sp[24] }, pageTight: { paddingTop: sp[10], paddingBottom: sp[14] }, saved: { paddingHorizontal: sp[6], paddingBottom: sp[14] },
+  page: { paddingHorizontal: sp[12], paddingTop: sp[32], paddingBottom: sp[24] }, pageTight: { paddingTop: sp[10], paddingBottom: sp[14] }, saved: { paddingHorizontal: sp[6], paddingBottom: sp[14] },
   board: { paddingTop: sp[48] }, plank: { flexDirection: 'row', alignItems: 'center', paddingLeft: sp[20], paddingRight: sp[8], paddingTop: sp[6], paddingBottom: sp[18] }, plankTight: { paddingTop: sp[2], paddingBottom: sp[14] },
-  map: { paddingBottom: sp[14] }, stop: { flexDirection: 'row', alignItems: 'center', gap: sp[10], paddingRight: sp[20] }, pressed: { opacity: size.dim + size.dim }, count: { alignItems: 'flex-end' }, prints: { flexDirection: 'row' },
-  foot: { paddingHorizontal: size.gutter, paddingTop: sp[24], paddingBottom: sp[24], marginBottom: -sp[10], marginTop: -sp[12] }, footRow: { flexDirection: 'row', alignItems: 'flex-end', gap: sp[14] },
+  map: { paddingBottom: sp[24] }, stop: { flexDirection: 'row', alignItems: 'center', gap: sp[10], paddingRight: sp[16] }, pressed: { opacity: size.dim + size.dim }, count: { alignItems: 'flex-end' }, prints: { flexDirection: 'row' },
+  foot: { paddingHorizontal: size.gutter, paddingTop: sp[24], paddingBottom: sp[24], marginBottom: -sp[14], marginTop: -sp[12] }, footRow: { flexDirection: 'row', alignItems: 'flex-end', gap: sp[14] },
 });

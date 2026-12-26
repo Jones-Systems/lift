@@ -14,15 +14,15 @@ import { Easel, Offcuts, useBigText } from './WorkoutPaper';
 import { Steps } from './WorkoutSet';
 import { HowTo } from './WorkoutSheets';
 
-const KIND = ['Lovely and steady.', 'That one’s yours.', 'Beautifully done.', 'Look at it open.', 'Strong and unhurried.', 'Another petal painted.', 'You made that look good.'] as const;
+const KIND = ['Lovely and steady.', 'That one’s yours.', 'Beautifully done.', 'Look at it open.', 'Strong and unhurried.', 'Another petal painted.', 'That looked good.'] as const;
 /** What to say about the set just logged: a finished flower or a halfway bunch is worth its own line. */
-function kindWords(state: State, session: Session, name: string, finished: boolean): string {
+function kindWords(state: State, session: Session, finished: boolean): string {
   const done = doneCount(session);
   const all = totalSets(sessionWorkout(state));
-  if (all - done === 1) return 'One set left. You’ve got this.';
-  if (finished) return `${name} is in full bloom.`;
-  if (done === Math.ceil(all / 2)) return 'Halfway to a full bouquet.';
-  return done === 1 ? 'First petals open. You’re off.' : KIND[session.beat % KIND.length];
+  if (all - done === 1) return 'Just one set left!';
+  if (finished) return 'In full bloom!';
+  if (done === Math.ceil(all / 2)) return 'Halfway to a bouquet.';
+  return done === 1 ? 'First petals open!' : KIND[session.beat % KIND.length];
 }
 
 export function RestView({ session }: { session: Session }) {
@@ -52,7 +52,7 @@ export function RestView({ session }: { session: Session }) {
         <RestFlower session={session} index={flower} sets={sets} fresh={Number(setText)} size={dim} />
         <Offcuts key={session.beat} x={dim / 2} y={dim / 2} seed={session.beat} colors={[paint.petal, paint.pale, paint.heart, c.scrap]} reach={dim * 0.5} />
       </View>
-      <View style={large ? null : s.stretch}><FittedFigure clip={rest.clip} width={compact ? 116 : 150} height={dim * 0.8} align="right" /></View>
+      <View style={large ? null : [s.stretch, { right: compact ? sp[16] : -sp[6] }]}><FittedFigure clip={rest.clip} width={compact ? 116 : 150} height={dim * 0.8} align="right" /></View>
       <View style={large ? null : s.more}><Button small tone="paper" label="+15 seconds" seed={24} onPress={() => act({ type: 'rest-more', seconds: 15 })} /></View>
     </>
   );
@@ -62,21 +62,21 @@ export function RestView({ session }: { session: Session }) {
         {large ? <View style={s.stack}>{picture(250)}</View> : null}
         <Lay turn={-2} from={sp[14]} style={s.head}>
           <View style={s.fill}>
-            <Txt role="heading" accessibilityRole="header" accessibilityLiveRegion="polite">{kindWords(state, session, exercise.short, sets.every(Boolean))}</Txt>
+            <Txt role="heading" accessibilityRole="header" accessibilityLiveRegion="polite">{kindWords(state, session, sets.every(Boolean))}</Txt>
             <Txt role={compact ? 'note' : 'aside'} color={c.soft}>{rest.line}</Txt>
           </View>
           {last ? (compact || large ? <RoundButton icon="undo-2" label="Undo the set you just logged" color={c.cream} onPress={undo} /> : <Button small tone="quiet" icon="undo-2" label="Undo" hint={`Takes back ${repsText(exercise, last.reps)}, ${loadText(exercise, last.kg).toLowerCase()}`} onPress={undo} />) : null}
         </Lay>
-        {large ? null : <Easel least={190} most={width * 0.84} guess={height - (compact ? 440 : 536)}>{picture}</Easel>}
+        {large ? null : <Easel least={176} most={width * 0.84} guess={height - (compact ? 440 : 536)}>{picture}</Easel>}
         {large ? <Steps session={session}><Txt role="strong" center>Up next</Txt></Steps> : null}
         <Lay order={2} turn={2}>
           <Press label={`Next: ${nextExercise.name}, set ${session.set + 1} of ${next.sets.length}. See how to do it`} onPress={() => open(nextExercise.name, <HowTo workoutId={workout.id} index={session.item} />)}>
             <Paper color={nextPaint.pale} seed={session.item + 71} r={30} wander={4} style={s.next}>
-              <FittedFigure exercise={nextExercise} state="still" width={sp[72]} height={sp[64]} mat={nextPaint.petal} />
+              <FittedFigure exercise={nextExercise} state="still" width={sp[72]} height={compact ? sp[48] : sp[64]} mat={nextPaint.petal} />
               <View style={s.fill}>
-                <Txt role="note" color={nextPaint.ink}>{session.item === from ? 'Same again' : 'Next flower'}, set {session.set + 1} of {next.sets.length}</Txt>
-                <Txt role="strong">{nextExercise.name}</Txt>
-                <Txt role="note">{repsText(nextExercise, nextSet.reps)}, {loadText(nextExercise, nextSet.kg)}</Txt>
+                {compact ? null : <Txt role="note" color={nextPaint.ink}>{session.item === from ? 'Same again' : 'Next flower'}, set {session.set + 1} of {next.sets.length}</Txt>}
+                <Txt role="strong">{compact ? `Next: ${nextExercise.name}` : nextExercise.name}</Txt>
+                <Txt role="note">{repsText(nextExercise, nextSet.reps)}, {loadText(nextExercise, nextSet.kg).replace('Bodyweight', 'bodyweight')}</Txt>
               </View>
             </Paper>
           </Press>
@@ -144,7 +144,7 @@ const s = StyleSheet.create({
   inner: { position: 'absolute' },
   heart: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   tuck: { marginTop: -sp[6] },
-  stretch: { position: 'absolute', right: -sp[6], bottom: 0 },
+  stretch: { position: 'absolute', bottom: 0 },
   more: { position: 'absolute', left: -sp[4], bottom: 0 },
   stack: { alignItems: 'center', gap: sp[14] },
   next: { flexDirection: 'row', alignItems: 'center', gap: sp[14], paddingHorizontal: sp[16], paddingVertical: sp[10], minHeight: size.button },

@@ -1,11 +1,11 @@
 // The near hill on Today: the chosen day's workout as a trail of landmarks, and the sign that leads on.
 import { useMemo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { useDemo, useRoom } from '../t3t4-core/app';
 import type { P } from '../t3t4-core/draw';
 import { doneSetsOf, exerciseOf, grouped, isSaved, loadText, monthOf, plural, repsText, sessionTotals, sessionWorkout, TODAY, totalSets, weekdayOf, workoutOn, type Day, type Workout } from '../t3t4-core/model';
-import { Hill, Rise, SignButton, Txt } from './kit';
+import { contourPaths, Hill, Rise, SignButton, Txt } from './kit';
 import { DrawnPath, Footprint, Landmark } from './land';
 import { Hiker } from './TodayHiker';
 import { c, size, sp } from './tokens';
@@ -41,7 +41,7 @@ function Posted({ children }: { children: ReactNode }) {
 
 export function TodayWalk({ day }: { day: Day }) {
   const { state, act, go } = useDemo();
-  const { compact } = useRoom();
+  const { compact, width } = useRoom();
   const { session } = state;
   const live = day.kind === 'today' && !!session && session.phase !== 'finished';
   const past = state.history.find((entry) => entry.ms === day.ms && entry.kind === 'workout');
@@ -83,7 +83,8 @@ export function TodayWalk({ day }: { day: Day }) {
   else if (snack) { title = snack.title; facts = `An exercise snack, ${snack.minutes} minutes`; }
 
   return (
-    <Hill color={c.forest} seed={9} crest={26} flush lines={c.pine} style={s.ground}>
+    <Hill color={c.forest} seed={9} crest={26} flush style={s.ground}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width={width} height={280}>{contourPaths(13, width * 0.84, 160, 5, 19, 1.9).map((d, i) => <Path key={i} d={d} stroke={c.pine} strokeWidth={1.6} fill="none" />)}</Svg></View>
       <View key={`${day.id}${live}`} style={[s.inner, compact && s.innerCompact]}>
         <Rise from={14}>
           <Txt role="noteStrong" color={c.sun}>{eyebrow}</Txt>

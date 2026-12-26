@@ -127,7 +127,7 @@ const TABS: readonly { id: Screen; label: string; icon: IconName }[] = [
   { id: 'today', label: 'Today', icon: 'sunrise' }, { id: 'plan', label: 'Plan', icon: 'calendar-days' }, { id: 'workout', label: 'Workout', icon: 'footprints' },
   { id: 'coach', label: 'Coach', icon: 'message-circle' }, { id: 'progress', label: 'Progress', icon: 'trending-up' },
 ];
-/** The tab bar is the near ridge. A small sun sets behind it and rises again over the tab you choose. */
+/** The tab bar is the near ridge. A small sun, kept inside the bar so it never covers the page, sets behind it and rises again over the tab you choose. */
 export function TabRidge({ bottom }: { bottom: number }) {
   const { state, go, reduceMotion } = useDemo();
   const { width } = useRoom();
@@ -141,12 +141,11 @@ export function TabRidge({ bottom }: { bottom: number }) {
     dip.value = withTiming(1, { duration: 130 }, () => { 'worklet'; at.value = index; dip.value = withTiming(0, { duration: 420 }); });
   }, [index, at, dip, reduceMotion]);
   const sun = useAnimatedStyle(() => ({ transform: [{ translateX: at.value * cell }, { translateY: dip.value * 34 }] }), [cell]);
-  const lift = 12;
-  const crest = Array.from({ length: TABS.length }, (_, i) => `C${cell * (i + 0.25)} ${i % 2 ? 9 : 13} ${cell * (i + 0.75)} ${i % 2 ? 3 : 7} ${cell * (i + 1)} ${i % 2 ? 11 : 7}`).join(' ');
+  const crest = Array.from({ length: TABS.length }, (_, i) => `C${cell * (i + 0.25)} ${i % 2 ? 15 : 19} ${cell * (i + 0.75)} ${i % 2 ? 9 : 13} ${cell * (i + 1)} ${i % 2 ? 17 : 13}`).join(' ');
   return (
-    <View accessibilityRole="tablist" style={{ height: size.tabBar + bottom }}>
-      <Reanimated.View pointerEvents="none" style={[s.sunHolder, { left: cell / 2 - 19, top: -lift - 4 }, sun]}><View style={s.sun} /></Reanimated.View>
-      <Svg pointerEvents="none" width={width} height={size.tabBar + bottom} style={StyleSheet.absoluteFill}><Path d={`M0 10 ${crest} L${width} ${size.tabBar + bottom} L0 ${size.tabBar + bottom} Z`} fill={c.forest} /></Svg>
+    <View accessibilityRole="tablist" style={[s.horizon, { height: size.tabBar + bottom }]}>
+      <Reanimated.View pointerEvents="none" style={[s.sunHolder, { left: cell / 2 - 19, top: 0 }, sun]}><View style={s.sun} /></Reanimated.View>
+      <Svg pointerEvents="none" width={width} height={size.tabBar + bottom} style={StyleSheet.absoluteFill}><Path d={`M0 16 ${crest} L${width} ${size.tabBar + bottom} L0 ${size.tabBar + bottom} Z`} fill={c.forest} /></Svg>
       <View style={s.tabs}>
         {TABS.map((tab, i) => {
           const on = i === index;
@@ -194,7 +193,8 @@ const s = StyleSheet.create({
   behind: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '100%', opacity: 0 }, behindHill: { height: '100%' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: sp[12], paddingHorizontal: size.gutter, paddingTop: sp[32], paddingBottom: sp[10] },
   sheetBody: { paddingHorizontal: size.gutter },
-  tabs: { flexDirection: 'row', paddingTop: sp[12] }, tab: { height: size.tabBar - sp[14], alignItems: 'center', justifyContent: 'center', gap: sp[4] },
+  horizon: { backgroundColor: c.dawn, overflow: 'hidden' },
+  tabs: { flexDirection: 'row', paddingTop: sp[18] }, tab: { height: size.tabBar - sp[20], alignItems: 'center', justifyContent: 'center', gap: sp[4] },
   sunHolder: { position: 'absolute' }, sun: { width: size.sun, height: size.sun, borderRadius: size.round, backgroundColor: c.sun },
   live: { backgroundColor: c.ochre }, liveRow: { flexDirection: 'row', alignItems: 'center', gap: sp[12], paddingHorizontal: size.gutter, paddingTop: sp[8], paddingBottom: sp[20], minHeight: size.button },
 });

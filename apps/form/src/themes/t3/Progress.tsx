@@ -66,12 +66,12 @@ export function Progress() {
       <View accessibilityRole="tablist" accessibilityLabel="How far back" style={s.ranges}>
         {RANGES.map((one, i) => <Choice key={one.id} label={one.label} seed={i + 3} selected={range === one.id} color={c.terracotta} onPress={() => choose(one.id)} />)}
       </View>
-      <View accessibilityRole="tablist" accessibilityLabel="What to chart" style={[s.totals, big && s.stacked]}>
+      <View style={[s.totals, big && s.stacked]}>
         <View style={big ? undefined : s.grow} accessibilityLiveRegion="polite">
           <Txt role="figure" style={compact && s.tight}>{grouped(total)}</Txt>
           <Txt role="body">{metric === 'kg' ? `kg lifted${AREA_WORD[filter]}` : 'minutes moved'}{big ? ' ' : '\n'}{SINCE[range]}</Txt>
         </View>
-        <Press role="tab" label={`Show ${metric === 'kg' ? 'minutes' : 'weight'} instead. ${amount(metric === 'kg' ? 'minutes' : 'kg', other)}`} onPress={() => { setMetric(metric === 'kg' ? 'minutes' : 'kg'); setPicked(null); }} tip={4}>
+        <Press label={`Show ${metric === 'kg' ? 'minutes' : 'weight'} instead. ${amount(metric === 'kg' ? 'minutes' : 'kg', other)}`} onPress={() => { setMetric(metric === 'kg' ? 'minutes' : 'kg'); setPicked(null); }} tip={4}>
           <Paper color={metric === 'kg' ? c.bluePale : c.blush} seed={metric === 'kg' ? 44 : 45} r={26} style={s.other}>
             <Txt role="number">{grouped(other)}</Txt>
             <View style={s.flip}><Txt role="noteStrong">{metric === 'kg' ? 'minutes' : 'kg lifted'}</Txt><Icon name="arrow-right" size={18} color={c.ink} /></View>

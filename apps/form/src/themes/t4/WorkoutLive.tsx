@@ -65,7 +65,7 @@ export function WorkoutLive() {
   const land = (
     <Land width={out.width} day={day} stops={workout.items.length} reach={out.compact ? 0.5 : 0.8} weather={weather}>
       <Clearing width={out.width} height={out.compact ? 190 : 270} here={weather === 'rest'} />
-      <View style={[s.walker, { width: figure, height: figure }]}><Walker weather={weather} exercise={exerciseOf(row.exerciseId)} size={figure} item={session.item} /></View>
+      <View style={[s.walker, weather === 'mist' && s.sitting, { width: figure, height: figure }]}><Walker weather={weather} exercise={exerciseOf(row.exerciseId)} size={figure} item={session.item} /></View>
       {weather === 'mist' ? <Mist width={out.width} height={LAND - 60} /> : null}
       {fresh ? <Birds key={session.beat} x={out.width * 0.52} y={LAND - 70} /> : null}
     </Land>
@@ -354,7 +354,7 @@ function Arm({ label, icon, left, onPress }: { label: string; icon: IconName; le
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, grow: { flexGrow: 1 },
   ground: { position: 'absolute', left: 0, right: 0, top: 0 }, land: { position: 'absolute', left: 0, bottom: '100%', marginBottom: -sp[56] }, panel: { backgroundColor: c.pine, paddingHorizontal: size.gutter, marginTop: -size.hair },
-  walker: { position: 'absolute', right: -sp[8], bottom: sp[32] },
+  walker: { position: 'absolute', right: -sp[8], bottom: sp[32] }, sitting: { right: -sp[28] },
   words: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: size.gutter }, wordsLarge: { paddingHorizontal: size.gutter },
   landLarge: { overflow: 'hidden' }, landIn: { position: 'absolute', left: 0, bottom: 0 }, groundLarge: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingBottom: sp[24], flexGrow: 1, marginTop: -size.hair },
   footLarge: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingTop: sp[8], paddingBottom: sp[24], marginBottom: -sp[10] },

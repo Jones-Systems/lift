@@ -88,7 +88,7 @@ export function ProgressRidge({ points, height, chosen, onChoose, format, speak,
   const ground = height;
   const most = Math.max(1, ...points.map((p) => Math.max(p.value, p.planned)));
   // A lone peak stays a mountain, not a needle.
-  const tall = Math.min(height - 62 * Math.min(fontScale, 1.6), cell * 2.9);
+  const tall = Math.min(height - 62 * Math.min(fontScale, 1.6), cell * 3.3);
   const values = points.map((p) => p.value);
   const fronts = points.map((p) => p.front);
   const wanted = [...values, ...fronts].map((v) => (v / most) * tall);
@@ -129,7 +129,7 @@ export function ProgressRidge({ points, height, chosen, onChoose, format, speak,
     <ScrollView ref={scroll} horizontal scrollEnabled={wide} showsHorizontalScrollIndicator={false} style={s.scroll} onContentSizeChange={() => { if (wide) scroll.current?.scrollTo({ x: Math.max(0, side + cell * (chosen + 0.5) - width * 0.62), animated: false }); }}>
       <View style={{ width: total, height: height + foot }}>
         <Svg pointerEvents="none" width={total} height={height + 2}>
-          <Path d={mist} fill={c.day} opacity={0.72} />
+          <Path d={mist} fill={c.day} opacity={0.8} stroke={c.fern} strokeWidth={2.2} strokeDasharray="6 6" strokeLinejoin="round" />
           {points.map((p, i) => (p.value || p.planned || p.future ? null : <Path key={p.key} d={`${pinePath(side + cell * (i + 0.36), ground + 1, 20)} ${pinePath(side + cell * (i + 0.62), ground + 1, 28)}`} fill={c.moss} />))}
           <Range heights={back} cell={cell} side={side} ground={ground} rocks={rocks} what="range" fill={colors.back} />
           <Range heights={back} cell={cell} side={side} ground={ground} rocks={rocks} what="shade" fill={colors.shade} />

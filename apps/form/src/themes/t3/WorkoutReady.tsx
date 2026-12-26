@@ -37,7 +37,7 @@ export function ReadyView() {
         <Lay turn={-1.6} from={sp[14]}>
           <Txt role="aside" color={c.terracottaDeep}>{saved ? 'Today’s bouquet is in the vase. Well done!' : 'Ready when you are'}</Txt>
           <Txt role={compact ? 'title' : 'hero'} accessibilityRole="header">{workout.title}</Txt>
-          <Txt role="note" color={c.soft}>{next ? `${next.when}. ` : ''}About {workout.minutes} minutes, {plural(workout.items.length, 'exercise')}, {plural(totalSets(workout), 'set')}</Txt>
+          <Txt role="note" color={c.soft}>{next ? `Next, on ${next.when}. ` : ''}About {workout.minutes} minutes, {next ? '' : `${plural(workout.items.length, 'exercise')}, `}{plural(totalSets(workout), 'set')}</Txt>
         </Lay>
         <Bunch key={workout.id} workout={workout} vase={tall && !large} />
         {large ? edit : null}

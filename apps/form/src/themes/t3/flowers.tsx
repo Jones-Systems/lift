@@ -90,7 +90,7 @@ export function Bouquet({ items, session, width, height, full, currentItem = nul
       </Svg>
       {stems.map(({ row, x, y, dim }, i) => (
         <Land key={row.uid} order={i} style={{ position: 'absolute', left: x - dim / 2, top: y - dim / 2 }}>
-          <Bloom index={flowerOf(row.exerciseId)} size={dim} sets={full ? row.sets.map(() => true) : doneSetsOf(session, row)} current={currentItem === i ? session?.set ?? null : null} />
+          <Bloom index={flowerOf(row.exerciseId)} size={dim} sets={full ? row.sets.map(() => true) : doneSetsOf(session, row)} current={currentItem === i ? session?.set ?? null : null} outlined={!full} />
         </Land>
       ))}
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>

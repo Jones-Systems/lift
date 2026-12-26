@@ -35,7 +35,7 @@ export function PlanRow({ workout, item, index, open, editing, locked, onToggle,
       <Txt role="note" color={c.ink}>{sum.sets}, {sum.reps}, {sum.load.toLowerCase()}</Txt>
     </View>
   );
-  const head = <View style={s.head}><Reanimated.View style={[s.flower, flower]}><Bloom index={kind} sets={sets} size={FLOWER} /></Reanimated.View>{words}</View>;
+  const head = <View style={s.head}><Reanimated.View style={[s.flower, flower]}><Bloom index={kind} sets={sets} size={FLOWER} outlined /></Reanimated.View>{words}</View>;
   return (
     <View ref={node}><Paper color={paint.pale} seed={index + 81} r={28} wander={4} style={{ marginRight: open || editing || fontScale > 1.4 ? 0 : SHORT[index % SHORT.length], marginLeft: size.gutter * 0.5 }}>
       {editing ? (
