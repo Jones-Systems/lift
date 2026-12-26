@@ -17,17 +17,17 @@ const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
 const MARK = 34;
 const DOT = 13;
 const TALL = 60;
-const NAME = 18;
+const NAME = 22;
 /** Width of a letter of a name, near enough to tell whether two names would touch. */
-const LETTER = 6.9;
+const LETTER = 8;
 
-const halfName = (item: SessionItem) => (EXERCISES[item.exerciseId].short.length * LETTER) / 2 + 3;
+const halfName = (item: SessionItem) => (EXERCISES[item.exerciseId].short.length * LETTER) / 2 + 4;
 
 export type TrailProps = {
   session: Pick<Session, 'items' | 'at'>;
   /** Goes to an exercise: its first set still to do, or its first set. Without it the trail is only a drawing. */
   onPick?: (at: Spot) => void;
-  /** Writes short names under the marks: the current one always, the others where they do not touch. Adds 18 to the height. */
+  /** Writes short names under the marks: the current one always, the others where they do not touch. Adds 22 to the height. */
   names?: boolean;
   style?: StyleProp<ViewStyle>;
 };
@@ -110,8 +110,8 @@ export function Trail({ session, onPick, names = false, style }: TrailProps) {
         const left = item.sets.filter((set) => !set.done).length;
         const here = i === at.item;
         const target = { left: stop.mark[0] - size.target / 2, top: stop.mark[1] - size.target / 2 };
-        const mark = <Txt role="tab" maxFontSizeMultiplier={grow}>{i + 1}</Txt>;
-        const label = written.has(i) ? <View pointerEvents="none" style={styles.name}><Txt role="tab" align="center" numberOfLines={1} color={here ? c.ink : c.pencil}>{short}</Txt></View> : null;
+        const mark = <Txt role="day" maxFontSizeMultiplier={grow}>{i + 1}</Txt>;
+        const label = written.has(i) ? <View pointerEvents="none" style={styles.name}><Txt role="day" align="center" numberOfLines={1} color={here ? c.ink : c.pencil}>{short}</Txt></View> : null;
         if (!onPick) return <View key={item.key} pointerEvents="none" style={[styles.mark, target]}>{mark}{label}</View>;
         const open = item.sets.findIndex((set) => !set.done);
         return (

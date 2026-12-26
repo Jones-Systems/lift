@@ -17,8 +17,8 @@ type Asked = { metric: Metric; range: Range; filter: ChartFilter };
 /** The sentence as it was left, so a look at the history does not rub it out. */
 let left: Asked = { metric: 'weight', range: 'month', filter: 'all' };
 
-const RANGE_WORD: Record<Range, string> = { week: 'this week', month: 'this month', lifetime: 'since I began' };
-const RANGE_CHOICE: Record<Range, string> = { week: 'This week', month: 'The past month', lifetime: 'Since I began' };
+const RANGE_WORD: Record<Range, string> = { week: 'this week', month: 'in the past five weeks', lifetime: 'since I began' };
+const RANGE_CHOICE: Record<Range, string> = { week: 'This week', month: 'The past five weeks', lifetime: 'Since I began' };
 
 export default function Progress({ app }: ScreenProps) {
   const { history, plan } = app.state;
@@ -63,8 +63,8 @@ export default function Progress({ app }: ScreenProps) {
         </View>
         {large ? null : (
           <View style={styles.thing}>
-            <Blot key={tone} w={124} h={92} tone={tone} seed={9} strength={0.8} style={styles.thingWash} />
-            {compared.thing ? <Thing key={compared.thing} name={compared.thing} size={112} tone={tone} /> : <Doodle name={total ? 'clock' : 'pencil'} size={60} weight={0.8} />}
+            <Blot key={tone} w={104} h={74} tone={tone} seed={9} strength={0.55} splash={false} style={styles.thingWash} />
+            {compared.thing ? <Thing key={compared.thing} name={compared.thing} size={98} tone={tone} /> : <Doodle name="pencil" size={48} weight={0.7} />}
           </View>
         )}
       </View>
@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
   total: { flexDirection: 'row', alignItems: 'center', gap: sp[6], marginTop: -sp[4] },
   totalWords: { flex: 1, zIndex: 1 },
   sum: { marginLeft: -sp[4] },
-  thing: { alignItems: 'center', justifyContent: 'center', marginRight: -sp[6], minWidth: sp[112], minHeight: sp[80] },
+  thing: { alignItems: 'center', justifyContent: 'center', minWidth: sp[96], minHeight: sp[72] },
   thingWash: { position: 'absolute' },
   key: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sp[16], rowGap: sp[4] },
   pair: { flexDirection: 'row', alignItems: 'center', gap: sp[6] },

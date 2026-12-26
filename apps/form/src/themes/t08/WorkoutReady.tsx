@@ -1,16 +1,17 @@
-// Before a workout: the page for the day, every movement in it drawn along a dotted trail. Nothing starts until Start.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// Before a workout: the first movement drawn large, the day's list beside it, and what to fetch. Nothing starts until Start.
+import { useRef, type RefObject } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { dateOf, longDate } from '../core/history';
 import { EXERCISES } from '../core/library';
 import { useThemeText } from '../core/useFormApp';
-import { doneOn, itemSummary, readyWorkout, workoutMinutes, workoutSets, type PlannedWorkout } from '../core/model';
-import { areaPaint, Blot, BrushButton, c, jitter, Page, PageTurn, paint, PencilCircle, Reveal, size, Sketch, sketchHeight, smooth, sp, Tap, Txt, useBox, useMotion, useShell, type Point, type ScreenProps } from './kit';
+import { doneOn, itemSummary, readyWorkout, workoutMinutes, workoutSets, type PlanItem, type PlannedWorkout } from '../core/model';
+import { areaColor, areaPaint, Blot, blot, BrushButton, c, jitter, Page, PageTurn, paint, PencilCircle, Reveal, size, Sketch, sketchHeight, sp, Tap, Txt, useBox, useGrow, useShell, type ScreenProps } from './kit';
 import { countWord } from './words';
-import { useWide } from './WorkoutParts';
+import { Needs } from './WorkoutKit';
+import { LOW, placeOf, useWide, type Lift } from './WorkoutParts';
 
-export default function WorkoutReady({ app }: ScreenProps) {
+export default function WorkoutReady({ app, lift }: ScreenProps & { lift: Lift }) {
   const { state, act } = app;
   const workout = readyWorkout(state);
   const days = [...state.plan].sort((a, b) => a.day - b.day);
@@ -18,15 +19,18 @@ export default function WorkoutReady({ app }: ScreenProps) {
   const { large } = useThemeText();
   const { top, bottom } = useShell();
   const [head, onHead] = useBox();
+  const compact = height - top - bottom < SHORT;
+  const person = useRef<View | null>(null);
   const was = useRef({ id: workout.id, day: workout.day, way: 1 as 1 | -1 });
   if (was.current.id !== workout.id) was.current = { id: workout.id, day: workout.day, way: workout.day >= was.current.day ? 1 : -1 };
   const again = workout.day === 0 && doneOn(state, 0).some((entry) => entry.kind === 'workout' && entry.title === workout.title);
   // At larger text only Start stays pinned, so the words above it keep their room.
   const notNow = <BrushButton variant="quiet" label="Not now" onPress={() => act({ type: 'tab', to: 'today' })} />;
+  const start = () => { lift.current = placeOf(person.current); act({ type: 'start', now: Date.now() }); };
   return (
     <Page name="workout" style={styles.page} footer={(
       <View style={styles.footer}>
-        <BrushButton label="Start workout" icon={large ? undefined : 'play'} accessibilityHint={`Starts ${workout.title.toLowerCase()}`} onPress={() => act({ type: 'start', now: Date.now() })} style={styles.start} />
+        <BrushButton label="Start workout" icon={large ? undefined : 'play'} accessibilityHint={`Starts ${workout.title.toLowerCase()}`} onPress={start} style={styles.start} />
         {large ? null : notNow}
       </View>
     )}>
@@ -48,9 +52,9 @@ export default function WorkoutReady({ app }: ScreenProps) {
           <View onLayout={onHead}>
             <Txt role="title" heading>{workout.title}</Txt>
             <Txt color={c.inkSoft}>{countWord(workout.items.length, true)} {workout.items.length === 1 ? 'movement' : 'movements'}, {workoutSets(workout.items)} sets, about {workoutMinutes(workout.items)} minutes.</Txt>
-            <Txt role="handSmall" color={c.pencil}>{again ? 'You did this one today. Once is plenty.' : workout.note}</Txt>
+            {again ? <Txt role="handSmall" color={c.pencil}>You did this one today. Once is plenty.</Txt> : null}
           </View>
-          <Movements workout={workout} room={height - top - bottom - (head.h || size.nav) - AROUND} />
+          <Spread workout={workout} person={person} compact={compact} room={height - top - bottom - (head.h || size.nav) - AROUND} />
         </View>
       </PageTurn>
       <BrushButton variant="quiet" icon="pencil" iconSize={20} label="Change this page" accessibilityHint="Opens this day in your plan" onPress={() => { act({ type: 'select-day', day: workout.day }); act({ type: 'tab', to: 'plan' }); }} style={styles.change} />
@@ -59,60 +63,64 @@ export default function WorkoutReady({ app }: ScreenProps) {
   );
 }
 
+/** Page left between the shell's edges below which everything here is a size smaller. */
+const SHORT = 600;
 /** The days above the page's title and the buttons under it, with the space between them. */
-const AROUND = sp[48] + sp[72] + sp[28];
-/** How far the first figure rises above its row, and the last one's feet fall below. */
-const LEAN = sp[36];
-/** The figures stand left and right of a dotted path, and take turns to show their movement. */
-function Movements({ workout, room }: { workout: PlannedWorkout; /** Height left above the buttons. */ room: number }) {
+const AROUND = sp[48] + sp[72] + sp[24];
+
+/** The first movement drawn large with the day's list written beside it, and the things to fetch along the bottom. */
+function Spread({ workout, person, compact, room }: { workout: PlannedWorkout; person: RefObject<View | null>; compact: boolean; /** Height left above the buttons. */ room: number }) {
   const { items } = workout;
   const wide = useWide();
   const { large } = useThemeText();
-  const { reduceMotion } = useMotion();
-  const [box, onLayout] = useBox();
-  const [turn, setTurn] = useState(0);
-  const showing = items[turn % items.length];
-  const lasts = EXERCISES[showing.exerciseId].clip.cycleMs;
-  useEffect(() => {
-    if (reduceMotion) return undefined;
-    const next = setTimeout(() => setTurn((value) => value + 1), Math.max(2400, lasts));
-    return () => clearTimeout(next);
-  }, [turn, lasts, reduceMotion]);
-  // Everything in the workout is in view above the buttons, however short the phone; a long list scrolls.
-  const row = Math.max(sp[60], Math.min(sp[112], (room - LEAN) / items.length));
-  // Neighbours stand on opposite sides, so a figure can be taller than its own row.
-  const art = large ? sp[96] : Math.round(Math.min(row * 1.38, sp[140]));
-  const trail = useMemo(() => {
-    if (!box.h || large) return '';
-    const step = box.h / items.length;
-    return smooth(items.flatMap((_, i): Point[] => {
-      const left = i % 2 === 0;
-      const x = left ? art * 0.6 : wide - art * 0.6;
-      return [[x + (left ? 14 : -14), step * (i + 0.42) + jitter(i, 2) * 6], [x + (left ? 4 : -4), step * (i + 0.92)]];
-    }));
-  }, [box.h, large, items, art, wide]);
+  const [needs, onNeeds] = useBox();
+  const first = items.find((item) => item.sets.length > 0) ?? items[0];
+  const { exerciseId } = first;
+  const low = sketchHeight(exerciseId, wide) < wide * LOW;
+  const tall = Math.max(compact ? sp[180] : sp[220], Math.min(sp[360], room - (needs.h || sp[96]) - sp[16]));
+  const across = Math.round(large || low ? wide * 0.6 : Math.min(wide * 0.5, tall * 0.56));
+  const most = low || large ? sp[200] : tall;
+  const beside = !low && !large;
+  const drawing = (
+    <View style={[beside ? styles.beside : styles.under, { width: across }]}>
+      <Blot w={across * 1.12} h={Math.min(sketchHeight(exerciseId, across, false, most) * 0.94, across * 1.7)} tone={areaPaint(exerciseId)} seed={7} rough={0.13} style={styles.wash} />
+      <View ref={person} collapsable={false}><Sketch exerciseId={exerciseId} size={across} maxHeight={most} playing /></View>
+    </View>
+  );
   return (
-    <View onLayout={onLayout} style={[styles.movements, { marginTop: Math.max(sp[4], (art - row) / 2) }]}>
-      {trail ? <Svg pointerEvents="none" width={wide} height={box.h} style={styles.trail}><Path d={trail} fill="none" stroke={c.pencilPale} strokeWidth={2.4} strokeLinecap="round" strokeDasharray="1 9" /></Svg> : null}
-      {items.map((item, i) => {
-        const left = large || i % 2 === 0;
-        const { exerciseId } = item;
-        const wash = Math.max(art * 0.52, Math.min(art * 0.84, sketchHeight(exerciseId, art) * 0.9));
-        return (
-          <Reveal key={item.key} index={i} tilt={left ? -3 : 3}>
-            <View accessible accessibilityLabel={`${EXERCISES[exerciseId].name}, ${itemSummary(item)}`} style={[styles.stop, left ? null : styles.flip, { minHeight: row }]}>
-              <View style={{ width: art, marginVertical: large ? 0 : (row - art) / 2 }}>
-                <Blot w={art * 1.04} h={wash} tone={areaPaint(exerciseId)} seed={i * 3 + 4} rough={0.14} splash={false} delay={i * 70} style={[styles.wash, { bottom: art * 0.06 }]} />
-                <Sketch exerciseId={exerciseId} size={art} square playing={item === showing} />
-              </View>
-              <View style={styles.words}>
-                <Txt role="bodyStrong">{EXERCISES[exerciseId].name}</Txt>
-                <Txt role="small" color={c.inkSoft}>{itemSummary(item)}</Txt>
-              </View>
-            </View>
-          </Reveal>
-        );
-      })}
+    <View style={styles.spread}>
+      <View style={beside ? { minHeight: tall } : null}>
+        {beside ? drawing : null}
+        <View accessibilityRole="list" style={[styles.list, beside ? { minHeight: tall, paddingRight: across * 0.72 } : null]}>
+          {items.map((item, i) => <Entry key={item.key} item={item} index={i} compact={compact} first={item === first} />)}
+        </View>
+        {beside ? null : drawing}
+      </View>
+      <View onLayout={onNeeds}><Needs items={items} compact={compact} /></View>
+    </View>
+  );
+}
+
+/** One movement in the day's list: its name by hand, a ring to fill for every set, and what to lift. */
+function Entry({ item, index, compact, first }: { item: PlanItem; index: number; compact: boolean; /** The one drawn large beside the list. */ first: boolean }) {
+  const { large } = useThemeText();
+  const grow = useGrow(1.5);
+  const { exerciseId, sets } = item;
+  const color = areaColor(exerciseId);
+  const step = 15 * grow;
+  const load = itemSummary(item).split(', ')[1];
+  return (
+    <View accessible accessibilityLabel={`${EXERCISES[exerciseId].name}, ${itemSummary(item)}`} style={{ marginLeft: large ? 0 : Math.max(0, jitter(8, index)) * sp[14] }}>
+      {first ? <Txt role="smallStrong" color={color.deep}>First</Txt> : null}
+      <Txt role={compact ? 'handSmall' : 'hand'}>{EXERCISES[exerciseId].name}</Txt>
+      <View style={styles.sets}>
+        {sets.length ? (
+          <Svg width={step * sets.length} height={13 * grow} viewBox={`0 0 ${15 * sets.length} 13`}>
+            {sets.map((_, n) => <Path key={n} d={blot(11, 11, index * 5 + n, 0.1, 9)} transform={`translate(${1 + n * 15} 1)`} fill={color.wash} stroke={color.deep} strokeWidth={1.4} />)}
+          </Svg>
+        ) : null}
+        <Txt role="small" color={c.inkSoft}>{load ?? 'No sets yet'}</Txt>
+      </View>
     </View>
   );
 }
@@ -124,11 +132,11 @@ const styles = StyleSheet.create({
   days: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -sp[10], columnGap: sp[4] },
   day: { alignItems: 'center', justifyContent: 'center' },
   dayWords: { paddingHorizontal: sp[12], paddingVertical: sp[6] },
-  movements: { position: 'relative' },
-  trail: { position: 'absolute', left: 0, top: 0 },
-  stop: { flexDirection: 'row', alignItems: 'center', gap: sp[14] },
-  flip: { flexDirection: 'row-reverse' },
+  spread: { gap: sp[12], marginTop: sp[4] },
+  beside: { position: 'absolute', right: -sp[8], bottom: 0, alignItems: 'center', justifyContent: 'flex-end' },
+  under: { alignSelf: 'flex-end', alignItems: 'center', justifyContent: 'flex-end' },
   wash: { position: 'absolute' },
-  words: { flexShrink: 1, backgroundColor: c.paper, borderRadius: sp[12], paddingVertical: sp[4] },
+  list: { justifyContent: 'space-evenly', gap: sp[4] },
+  sets: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: sp[6] },
   change: { alignSelf: 'flex-start', marginLeft: -sp[8], marginTop: sp[24] },
 });

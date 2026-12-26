@@ -8,7 +8,7 @@ import { EXERCISES, type ExerciseId } from '../core/library';
 import { useInView } from '../core/inview';
 import { useMotion } from './base';
 import { jitter, smooth } from './paths';
-import { GROUND, sketchCrop, sketchFrame, type SketchLayer } from './sketchArt';
+import { cueSpot, GROUND, PEOPLE, personFor, sketchCrop, sketchFrame, type Person, type SketchLayer } from './sketchArt';
 import { areaPaint, c, paint, time, type PaintName } from './tokens';
 
 const LOOK_MS = 700;
@@ -56,23 +56,24 @@ const Scenery = memo(function Scenery({ id, x, w, line, tone, cheer }: { id: Exe
   );
 });
 
-function look(layer: SketchLayer['paint'], tone: PaintName, line: number) {
+function look(layer: SketchLayer['paint'], tone: PaintName, line: number, who: Person) {
+  const person = PEOPLE[who];
   const other: PaintName = tone === 'coral' ? 'sky' : 'coral';
   switch (layer) {
     case 'ink': return { fill: c.ink };
     case 'paper': return { fill: c.card };
-    case 'skin': return { fill: c.skin, fillOpacity: 0.92 };
+    case 'skin': return { fill: person.skin, fillOpacity: 0.92 };
     case 'shirt': return { fill: paint[tone].mid, fillOpacity: 0.82 };
-    case 'trousers': return { fill: c.trousers, fillOpacity: 0.86 };
+    case 'trousers': return { fill: person.trousers, fillOpacity: 0.86 };
     case 'shoe': return { fill: paint[other].mid, fillOpacity: 0.95 };
-    case 'hair': return { fill: c.hair };
+    case 'hair': return { fill: person.hair };
+    case 'strand': return { fill: 'none', stroke: person.strand, strokeWidth: line * 0.6, strokeOpacity: 0.85 };
     case 'steel': return { fill: c.steel };
-    case 'blush': return { fill: paint.coral.mid, fillOpacity: 0.6 };
-    case 'band': return { fill: 'none', stroke: paint[other].mid, strokeWidth: 3.6 };
     case 'shade': return { fill: paint[tone].deep, fillOpacity: 0.2 };
     case 'light': return { fill: c.card, fillOpacity: 0.3 };
     case 'hatch': return { fill: 'none', stroke: c.steel, strokeWidth: line * 0.5, strokeOpacity: 0.5 };
     case 'gleam': return { fill: 'none', stroke: c.card, strokeWidth: line * 0.7, strokeOpacity: 0.5 };
+    case 'crease': return { fill: 'none', stroke: c.ink, strokeWidth: line * 0.4, strokeOpacity: 0.6 };
     case 'line': return { fill: 'none', stroke: c.ink, strokeWidth: line * 0.62 };
     default: return { fill: 'none', stroke: c.pencil, strokeWidth: line * 0.46, strokeOpacity: 0.55 };
   }
@@ -97,30 +98,42 @@ export type SketchProps = {
   label?: string;
   style?: StyleProp<ViewStyle>;
 };
+type Fit = { cheer?: boolean; square?: boolean; maxHeight?: number };
+/** The window onto the figure's page that fills a drawing `size` wide. */
+function view(id: ExerciseId, size: number, { cheer = false, square = false, maxHeight }: Fit) {
+  const crop = sketchCrop(id, cheer);
+  let { x, y, w, h } = crop;
+  const height = square ? size : Math.min((size * h) / w, maxHeight ?? size);
+  // Widen or heighten the view so the figure stands centred on the floor, never cropped.
+  const shape = size / height;
+  if (w / h < shape) { x -= (h * shape - w) / 2; w = h * shape; } else { y -= w / shape - h; h = w / shape; }
+  // A narrow figure in a wide drawing gets a floor to match.
+  const ground = Math.max(crop.w, Math.min(w * 0.72, crop.w * 1.9));
+  return { x, y, w, h, height, floorX: crop.x - (ground - crop.w) / 2, floorW: ground, line: Math.max(1.5, 1.15 / (size / w)) };
+}
+/** Where an arrow for the cue ends, in points from the drawing's top left corner; null when the cue has no one place. */
+export function sketchCueSpot(id: ExerciseId, size: number, fit: Fit = {}): { x: number; y: number } | null {
+  const spot = cueSpot(id);
+  if (!spot) return null;
+  const { x, y, w } = view(id, size, fit);
+  return { x: ((spot[0] - x) * size) / w, y: ((spot[1] - y) * size) / w };
+}
+
 export const Sketch = memo(function Sketch({ exerciseId, size, square = false, maxHeight, playing = false, tone, cheer = false, floor = true, label, style }: SketchProps) {
   const { reduceMotion } = useMotion();
   const { ref, onLayout, visible } = useOnScreen((playing || cheer) && !reduceMotion);
   const moving = (playing || cheer) && !reduceMotion && visible;
   const page = useFlip(moving);
   const wash = tone ?? areaPaint(exerciseId);
-  const box = useMemo(() => {
-    const crop = sketchCrop(exerciseId, cheer);
-    let { x, y, w, h } = crop;
-    const height = square ? size : Math.min((size * h) / w, maxHeight ?? size);
-    // Widen or heighten the view so the figure stands centred on the floor, never cropped.
-    const shape = size / height;
-    if (w / h < shape) { x -= (h * shape - w) / 2; w = h * shape; } else { y -= w / shape - h; h = w / shape; }
-    // A narrow figure in a wide drawing gets a floor to match.
-    const ground = Math.max(crop.w, Math.min(w * 0.72, crop.w * 1.9));
-    return { x, y, w, h, height, floorX: crop.x - (ground - crop.w) / 2, floorW: ground, line: Math.max(1.5, 1.15 / (size / w)) };
-  }, [exerciseId, cheer, size, square, maxHeight]);
+  const who = personFor(exerciseId, cheer);
+  const box = useMemo(() => view(exerciseId, size, { cheer, square, maxHeight }), [exerciseId, cheer, size, square, maxHeight]);
   const frame = sketchFrame(exerciseId, reduceMotion && cheer ? 4 : page, cheer ? 'cheer' : moving ? 'play' : 'still', box.line);
   return (
     <View ref={ref} onLayout={onLayout} pointerEvents="none" style={[{ width: size, height: box.height }, style]}
       {...(label ? { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel: label } : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const })}>
       <Svg width={size} height={box.height} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}>
         {floor ? <Scenery id={exerciseId} x={box.floorX} w={box.floorW} line={box.line} tone={wash} cheer={cheer} /> : null}
-        {frame.map((layer, i) => <Path key={i} d={layer.d} strokeLinecap="round" strokeLinejoin="round" {...look(layer.paint, wash, box.line)} />)}
+        {frame.map((layer, i) => <Path key={i} d={layer.d} strokeLinecap="round" strokeLinejoin="round" {...look(layer.paint, wash, box.line, who)} />)}
       </Svg>
     </View>
   );

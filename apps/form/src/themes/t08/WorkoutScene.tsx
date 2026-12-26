@@ -2,7 +2,7 @@
 // sun crosses it and the sky is painted in behind the sun; grass, trees, water and far birds move a drawing at a time.
 import { memo, useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { blot, brushStroke, c, InkDraw, jitter, noise, paint, smooth, useFlip, useMotion, wobbleCircle, type Point } from './kit';
 import { landing, stroke } from './ease';
@@ -101,25 +101,26 @@ function Trees({ w, h, wind, foot = 0, still = true }: { w: number; h: number; w
 
 /* ---------------- a rest ---------------- */
 
-/** Where the sun stands after `spent` (0..1) of the rest: up from the hills on the left, over the top, down on the right. */
-function sunAt(w: number, h: number, spent: number) {
+/** Where the sun stands after `spent` (0..1) of the rest: up from the hills, over the top and down behind the trees, all of it to the right of `clear`, where the time is written. */
+function sunAt(w: number, h: number, spent: number, clear: number) {
   const r = Math.max(13, Math.min(24, h * 0.08));
-  const turn = Math.PI * (0.95 - 0.9 * spent);
-  return { x: w / 2 + Math.cos(turn) * w * 0.4, y: h * 0.64 - Math.sin(turn) * (h * 0.64 - r * 2.4), r };
+  const [from, to] = [Math.min(w * 0.86, Math.max(w * 0.58, clear + r * 2.3)), w * 0.88];
+  const turn = Math.PI * (0.96 - 0.9 * spent);
+  return { x: (from + to) / 2 + Math.cos(turn) * ((to - from) / 2), y: h * 0.62 - Math.sin(turn) * (h * 0.62 - r * 2), r };
 }
 
 /** Pages of the flipbook between one flight of birds and the next, and how many it takes them to cross. */
 const FLOCK_EVERY = 190;
 const FLOCK_CROSS = 120;
 
-export function RestScene({ w, h, spent }: { w: number; h: number; /** 0..1 of the rest gone. */ spent: number }) {
+export function RestScene({ w, h, spent, clear }: { w: number; h: number; /** 0..1 of the rest gone. */ spent: number; /** How far from the left the written time reaches; the sun keeps off it. */ clear: number }) {
   const { reduceMotion } = useMotion();
   const { ref, showing } = useShowing(!reduceMotion);
   const page = useFlip(!reduceMotion && showing);
   // The calm version moves the sun only at each quarter.
   const share = reduceMotion ? Math.floor(spent * 4) / 4 : spent;
   const boil = Math.floor(page / 2) % 3;
-  const { x, y, r } = sunAt(w, h, share);
+  const { x, y, r } = sunAt(w, h, share, clear);
   const land = useMemo(() => landOf(w, h, false), [w, h]);
   const lee = useMemo(() => hatch(w, h, 0.09), [w, h]);
   // One broad loaded brush laid the whole picture down, so its far end runs dry.
@@ -127,8 +128,6 @@ export function RestScene({ w, h, spent }: { w: number; h: number; /** 0..1 of t
   const warm = Math.abs(share * 2 - 1);
   const wind = reduceMotion ? 0.6 : Math.round((Math.sin(page / 9) + Math.sin(page / 23) * 0.8) * 3) / 2;
   const { blades, heads } = grass(w, h, wind);
-  // The sky right of the sun has only its first thin wash; this is the wet edge of the second.
-  const wet = smooth([0, 0.2, 0.4, 0.6, 0.8, 1].map((k, i) => [x + jitter(3, i) * 13 + Math.sin(k * 7) * 7, h * 0.8 * k - 6] as const));
   const glints = Array.from({ length: 7 }, (_, i) => {
     const long = (r * 1.7 - i * 2.2) * (0.7 + noise(boil + 20, i) * 0.5);
     const at: Point = [x + jitter(boil + 30, i) * 5, h * (0.768 + i * 0.02)];
@@ -138,17 +137,21 @@ export function RestScene({ w, h, spent }: { w: number; h: number; /** 0..1 of t
   return (
     <View ref={ref} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width={w} height={h}>
-        <Defs><ClipPath id="t08-study"><Path d={sheet} /></ClipPath></Defs>
+        <Defs>
+          <ClipPath id="t08-study"><Path d={sheet} /></ClipPath>
+          <LinearGradient id="t08-blue" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={paint.sky.mid} stopOpacity={0.62} /><Stop offset="0.5" stopColor={paint.sky.mid} stopOpacity={0.2} /><Stop offset="1" stopColor={paint.sky.mid} stopOpacity={0} /></LinearGradient>
+          <LinearGradient id="t08-glow" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={paint.honey.wash} stopOpacity={0} /><Stop offset="0.7" stopColor={paint.honey.wash} stopOpacity={1} /></LinearGradient>
+        </Defs>
         <G clipPath="url(#t08-study)">
           <Path d={sheet} fill={paint.sky.wash} fillOpacity={0.55} />
-          <Path d={`${wet}L-10 ${h * 0.8}L-10 -10Z`} fill={paint.sky.mid} fillOpacity={0.3} />
-          <Path d={wet} fill="none" stroke={paint.sky.mid} strokeWidth={4} strokeOpacity={0.24} />
-          <Path d={blot(w * 1.2, h * 0.34, 7, 0.1)} transform={`translate(${-w * 0.1} ${h * 0.44})`} fill={paint.honey.wash} fillOpacity={0.35 + warm * 0.55} />
+          {/* The whole sky deepens toward the middle of the rest and warms at either end, too slowly to see it happen. */}
+          <Rect width={w} height={h * 0.72} fill="url(#t08-blue)" fillOpacity={1 - warm * 0.5} />
+          <Rect y={h * 0.2} width={w} height={h * 0.52} fill="url(#t08-glow)" fillOpacity={0.35 + warm * 0.6} />
           <Path d={blot(w * 0.36, h * 0.09, 15, 0.24)} transform={`translate(${drift} ${h * 0.12})`} fill={c.card} fillOpacity={0.8} />
           <Path d={blot(w * 0.24, h * 0.06, 21, 0.24)} transform={`translate(${(drift + w * 0.8) % (w * 1.4) - w * 0.3} ${h * 0.27})`} fill={c.card} fillOpacity={0.65} />
           <G transform={`translate(${x} ${y})`}>
-            <Path d={blot(r * 5.6, r * 5.6, 5, 0.08)} transform={`translate(${-r * 2.8} ${-r * 2.8})`} fill={paint.honey.wash} fillOpacity={0.6} />
-            <Path d={blot(r * 3.4, r * 3.4, 6 + boil, 0.05)} transform={`translate(${-r * 1.7} ${-r * 1.7})`} fill={paint.honey.mid} fillOpacity={0.3} />
+            <Path d={blot(r * 4.4, r * 4.4, 5, 0.08)} transform={`translate(${-r * 2.2} ${-r * 2.2})`} fill={paint.honey.wash} fillOpacity={0.6} />
+            <Path d={blot(r * 3, r * 3, 6 + boil, 0.05)} transform={`translate(${-r * 1.5} ${-r * 1.5})`} fill={paint.honey.mid} fillOpacity={0.3} />
             <Path d={blot(r * 2, r * 2, 8, 0.035, 12)} transform={`translate(${-r} ${-r})`} fill={paint.honey.mid} />
             <Path d={wobbleCircle(r * 2, r * 2, 8 + boil, 1.05)} transform={`translate(${-r + 1} ${-r - 1})`} fill="none" stroke={paint.honey.deep} strokeWidth={1.2} strokeOpacity={0.75} />
           </G>
@@ -166,8 +169,8 @@ export function RestScene({ w, h, spent }: { w: number; h: number; /** 0..1 of t
           <Trees w={w} h={h} wind={wind} foot={0.035} />
           <Path d={blades} fill="none" stroke={paint.sage.deep} strokeWidth={1.7} strokeLinecap="round" />
           <Path d={heads} fill="none" stroke={paint.honey.deep} strokeWidth={3.2} strokeLinecap="round" />
-          {reduceMotion ? <Path d={flock(w, h, 60)} fill="none" stroke={c.ink} strokeWidth={1.7} strokeLinecap="round" />
-            : page % FLOCK_EVERY > 12 && page % FLOCK_EVERY < 12 + FLOCK_CROSS ? <Path d={flock(w, h, (page % FLOCK_EVERY) - 12)} fill="none" stroke={c.ink} strokeWidth={1.7} strokeLinecap="round" /> : null}
+          {reduceMotion ? <Path d={flock(w, h, 30, true)} fill="none" stroke={c.ink} strokeWidth={1.7} strokeLinecap="round" />
+            : page % FLOCK_EVERY > 12 && page % FLOCK_EVERY < 12 + FLOCK_CROSS ? <Path d={flock(w, h, (page % FLOCK_EVERY) - 12, true)} fill="none" stroke={c.ink} strokeWidth={1.7} strokeLinecap="round" /> : null}
         </G>
       </Svg>
     </View>
@@ -182,8 +185,9 @@ function ripples(w: number, h: number, boil: number): string {
   }).join('');
 }
 /** Four far birds going over, wings a drawing at a time, a little out of step with each other. */
-function flock(w: number, h: number, step: number): string {
-  const lead: Point = [w * (1.04 - (step / FLOCK_CROSS) * 1.14), h * (0.24 - Math.sin((step / FLOCK_CROSS) * Math.PI) * 0.1)];
+function flock(w: number, h: number, step: number, /** They climb away over the top instead of crossing. */ away = false): string {
+  const gone = step / FLOCK_CROSS;
+  const lead: Point = away ? [w * (1.04 - gone * 0.62), h * (0.34 - gone * 0.46)] : [w * (1.04 - gone * 1.14), h * (0.24 - Math.sin(gone * Math.PI) * 0.1)];
   return ([[0, 0, 1], [17, 9, 0.85], [30, -3, 0.8], [40, 12, 0.7]] as const).map(([dx, dy, k], i) => {
     // Three beats, then a glide.
     const beat = (step + i * 3) % 14;

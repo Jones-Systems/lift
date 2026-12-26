@@ -1,14 +1,15 @@
 // Today's entry in the journal: the date by hand, the week as seven small marks, what today holds, and the group.
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { dateOf, longDate, mondayOf } from '../core/history';
 import { useThemeText } from '../core/useFormApp';
 import { EXERCISES, SNACKS, type ExerciseId } from '../core/library';
 import { currentItem, currentSet, doneOn, elapsedMs, GROUP, PERSON, plannedOn, setsDone, upcoming, workoutMinutes, workoutSets, type PlannedWorkout, type Session } from '../core/model';
+import { DayMark, dayNote } from './DayMark';
 import { Face, Vine } from './Friends';
 import {
-  areaColor, areaPaint, Arrow, Blot, blot, BrushButton, c, Doodle, Page, paint, PaperCard, PencilCircle, Reveal, size, Sketch, sketchHeight, sp, Stamp, Tap, Txt, Underline, type DoodleName, type PaintName, type ScreenProps,
+  areaColor, areaPaint, Arrow, Blot, blot, BrushButton, c, Doodle, Page, paint, PaperCard, PencilCircle, Reveal, size, Sketch, sketchCueSpot, sp, Stamp, Tap, Txt, Underline, useBox, type DoodleName, type PaintName, type ScreenProps,
 } from './kit';
 import { Trail } from './Trail';
 import { countWord, doneText, listWords } from './words';
@@ -52,23 +53,15 @@ function Week({ app }: ScreenProps) {
     <View style={styles.week}>
       {[-2, -1, 0, 1, 2, 3, 4].map((day) => {
         const date = dateOf(day);
-        const entries = doneOn(state, day);
-        const worked = entries.some((entry) => entry.kind === 'workout');
-        const planned = plannedOn(state, day);
-        const snack = entries.length > 0 && !worked;
-        const said = worked ? 'done' : planned && day >= 0 ? planned.title : snack ? 'an exercise snack' : 'a rest day';
+        const note = dayNote(state, day);
+        const today = day === 0;
         return (
-          <Tap key={day} accessibilityLabel={`${day === 0 ? 'Today, ' : ''}${longDate(day)}, ${said}`} accessibilityHint="Opens this day in your plan"
+          <Tap key={day} accessibilityLabel={`${today ? 'Today, ' : ''}${longDate(day)}, ${note.said}`} accessibilityHint="Opens this day in your plan"
             onPress={() => { act({ type: 'select-day', day }); act({ type: 'tab', to: 'plan' }); }} style={styles.day}>
-            <Txt role="tab" color={day === 0 ? c.ink : c.pencil}>{date.weekdayShort}</Txt>
-            <View style={styles.dayMark}>
-              {worked ? <Stamp on fresh={day === 0 && state.freshEntryId !== null} tilt={day % 2 ? 8 : -6} ring={paint.honey.mid}><Doodle name="sun" size={34} tint="honey" /></Stamp>
-                : planned && day >= 0 ? <Doodle name="dumbbell" size={28} color={day === 0 ? c.ink : c.pencil} />
-                  : snack ? <Doodle name="kettle" size={26} color={c.pencil} tint="sky" />
-                    : <Doodle name="tea" size={24} color={c.pencilPale} />}
-            </View>
-            <PencilCircle on={day === 0} seed={4} spread={5} width={2} color={paint.coral.deep}>
-              <Txt role="smallStrong" color={day === 0 ? c.ink : c.inkSoft} style={styles.dayNumber} align="center">{date.date}</Txt>
+            <Txt role="day" color={today ? c.ink : c.pencil}>{date.weekdayShort}</Txt>
+            <DayMark note={note} strong={today} fresh={today && state.freshEntryId !== null} tilt={day % 2 ? 5 : -5} />
+            <PencilCircle on={today} seed={4} spread={5} width={2} color={paint.coral.deep}>
+              <Txt role="smallStrong" color={today ? c.ink : c.inkSoft} style={styles.dayNumber} align="center">{date.date}</Txt>
             </PencilCircle>
           </Tap>
         );
@@ -90,8 +83,12 @@ function Spread({ exerciseId, playing = true, tone, title, children, note, cheer
   const { large } = useThemeText();
   const wide = Math.min(width, sp[320] + sp[80]) - size.page * 2;
   const art = large ? Math.min(sp[140], wide - TITLE_ROOM) : Math.round(wide * 0.53);
-  // A lying figure reaches the note itself, so its arrow would land on the drawing.
-  const low = !cheer && sketchHeight(exerciseId, art) < art * 0.7;
+  const [body, onBody] = useBox();
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  // Figure and arrow share one frame, so the arrow ends on the body and not somewhere near it.
+  const spot = useMemo(() => (note && !large ? sketchCueSpot(exerciseId, art, { square: true }) : null), [note, large, exerciseId, art]);
+  const tip = spot && body.h ? { x: body.w + sp[8] - art + spot.x, y: (body.h - art) / 2 + spot.y } : null;
+  const run = tip && at ? { across: tip.x - at.x, down: tip.y - at.y } : null;
   const figure = (
     <View pointerEvents="none" style={[large ? styles.artLarge : styles.art, { width: art }]}>
       <Blot w={art * 1.12} h={art} tone={tone ?? areaPaint(exerciseId)} seed={6} rough={0.13} style={styles.artWash} />
@@ -101,13 +98,16 @@ function Spread({ exerciseId, playing = true, tone, title, children, note, cheer
   // At larger text the drawing keeps the title company and the sentence takes the full width.
   if (large) return <View><View style={styles.titleLarge}><View style={styles.titleWords}>{title}</View>{figure}</View>{children}</View>;
   return (
-    <View style={styles.spread}>
+    <View onLayout={onBody} style={styles.spread}>
       <View style={[styles.spreadWords, { paddingRight: art * 0.84 }]}>{title}{children}</View>
       {figure}
       {note ? (
-        <View style={styles.note}>
-          {low ? <Underline seed={7}><Txt role="handSmall">{note}</Txt></Underline> : <><Txt role="handSmall">{note}</Txt><Arrow w={44} h={34} drop={false} seed={3} bend={-1} /></>}
+        <View onLayout={({ nativeEvent: { layout } }) => setAt({ x: layout.x + layout.width + sp[6], y: layout.y + layout.height / 2 })} style={[styles.note, { maxWidth: wide - art * 0.84 }]}>
+          {spot ? <Txt role="handSmall">{note}</Txt> : <Underline seed={7}><Txt role="handSmall">{note}</Txt></Underline>}
         </View>
+      ) : null}
+      {run && at && run.across > sp[14] ? (
+        <Arrow w={run.across + sp[10]} h={Math.abs(run.down) + sp[12]} drop={run.down > 0} seed={3} bend={run.down > 0 ? 1 : -1} style={[styles.arrow, { left: at.x - sp[4], top: Math.min(at.y, at.y + run.down) - sp[6] }]} />
       ) : null}
     </View>
   );
@@ -127,7 +127,7 @@ function Entry({ app, workout }: ScreenProps & { workout: PlannedWorkout }) {
         </Txt>
       </Spread>
       <View style={styles.actions}>
-        <BrushButton label="Open today’s page" accessibilityHint={`Shows ${workout.title.toLowerCase()} before you start`} onPress={() => act({ type: 'ready', id: workout.id })} style={styles.grow} />
+        <BrushButton label="Get ready" accessibilityHint={`Shows what is in ${workout.title.toLowerCase()} before you start`} onPress={() => act({ type: 'ready', id: workout.id })} style={styles.grow} />
         <BrushButton variant="quiet" label="Change it" onPress={() => { act({ type: 'select-day', day: 0 }); act({ type: 'tab', to: 'plan' }); }} />
       </View>
     </View>
@@ -221,8 +221,8 @@ function Group({ app }: ScreenProps) {
         {members.map((member, i) => {
           const here = member.id === who;
           return (
-            <Tap key={member.id} accessibilityLabel={`${member.name}: ${member.done} of ${member.goal} workouts. ${member.line}`} accessibilityState={{ selected: here }} onPress={() => setWho(member.id)} style={styles.person}>
-              <PencilCircle on={here} seed={i + 6} spread={2} width={2}><Face id={member.id} size={54} /></PencilCircle>
+            <Tap key={member.id} accessibilityLabel={`${member.name}: ${member.done} of ${member.goal} workouts. ${member.line}`} accessibilityState={{ selected: here }} onPress={() => setWho(member.id)} style={[styles.person, large && styles.personTall]}>
+              <PencilCircle on={here} seed={i + 6} spread={2} width={2}><Face id={member.id} size={sp[64]} /></PencilCircle>
               <Txt role="smallStrong">{member.name}</Txt>
               <View style={styles.dots}>
                 {Array.from({ length: member.goal }, (_, n) => <PaintDot key={n} filled={n < member.done} seed={i * 3 + n} />)}
@@ -242,7 +242,7 @@ function Group({ app }: ScreenProps) {
 function PaintDot({ filled, seed }: { filled: boolean; seed: number }) {
   return (
     <Svg width={15} height={15} viewBox="-1 -1 15 15">
-      <Path d={blot(13, 13, seed + 2, 0.08, 9)} fill={filled ? paint.honey.mid : 'none'} stroke={filled ? paint.honey.deep : c.pencilPale} strokeWidth={filled ? 1.1 : 1.4} />
+      <Path d={blot(13, 13, seed + 2, 0.08, 9)} fill={filled ? paint.honey.mid : 'none'} stroke={filled ? paint.honey.deep : c.pencil} strokeWidth={filled ? 1.1 : 1} />
     </Svg>
   );
 }
@@ -259,7 +259,7 @@ function SnackScrap({ app }: ScreenProps) {
         <View style={styles.scrapArt}><Sketch exerciseId={snack.exerciseId} size={92} maxHeight={116} square playing /></View>
         <View style={styles.scrapWords}>
           <Underline color={paint.honey.deep}><Txt role="handSmall">{snack.line}</Txt></Underline>
-          <Txt role="bodyStrong" style={styles.gapTop}>{EXERCISES[snack.exerciseId].reps} calf raises, {snack.minutes} minutes</Txt>
+          <Txt role="bodyStrong" style={styles.gapTop}>{`${EXERCISES[snack.exerciseId].reps} calf raises, ${snack.minutes}\u00a0minutes`}</Txt>
           <View style={styles.scrapAction}>
             {did
               ? <Stamp on fresh tilt={-5} ring={paint.sage.mid} style={styles.stamped}><View style={styles.didIt}><Doodle name="check" size={24} color={paint.sage.deep} /><Txt role="label" color={paint.sage.deep}>Counted today</Txt></View></Stamp>
@@ -277,7 +277,6 @@ const styles = StyleSheet.create({
   date: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: sp[10], flexShrink: 1 },
   week: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -sp[8] },
   day: { flex: 1, alignItems: 'center', minWidth: 0, gap: sp[2] },
-  dayMark: { height: sp[36], alignItems: 'center', justifyContent: 'center' },
   dayNumber: { minWidth: sp[24] },
   entry: { gap: sp[12] },
   spread: { justifyContent: 'center' },
@@ -287,7 +286,8 @@ const styles = StyleSheet.create({
   titleLarge: { flexDirection: 'row', alignItems: 'center', gap: sp[4] },
   titleWords: { flex: 1 },
   artWash: { position: 'absolute', left: -sp[6] },
-  note: { flexDirection: 'row', alignItems: 'flex-end', gap: sp[2], marginTop: sp[4] },
+  note: { alignSelf: 'flex-start', marginTop: sp[4] },
+  arrow: { position: 'absolute' },
   gapTop: { marginTop: sp[6] },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp[6], marginTop: sp[10] },
   grow: { flexGrow: 1 },
@@ -298,6 +298,7 @@ const styles = StyleSheet.create({
   people: { flexDirection: 'row', justifyContent: 'space-between' },
   peopleTall: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: sp[14] },
   person: { alignItems: 'center', minWidth: sp[72], gap: sp[2] },
+  personTall: { minWidth: sp[140] },
   dots: { flexDirection: 'row', gap: sp[2] },
   said: { alignSelf: 'center', paddingHorizontal: sp[20], paddingVertical: sp[8], marginTop: sp[8] },
   scrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp[14], padding: sp[16], paddingTop: sp[20], marginTop: sp[14] },

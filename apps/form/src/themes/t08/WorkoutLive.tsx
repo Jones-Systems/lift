@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { currentItem } from '../core/model';
 import { Page, PageTurn, sp, useMotion } from './kit';
 import { Trail } from './Trail';
-import { Top, useRoom, WRITE_MS, type Live } from './WorkoutParts';
+import { Top, useRoom, WRITE_MS, type Lift, type Live } from './WorkoutParts';
 import { RestNumbers, RestPicture } from './WorkoutRest';
 import { SetNumbers, SetPicture } from './WorkoutSet';
 import { Slips } from './WorkoutSlips';
@@ -12,7 +12,7 @@ import { Slips } from './WorkoutSlips';
 /** Everything but the picture before it is measured, so the first frame is already close. */
 const REST_OF_PAGE = 420;
 
-export default function WorkoutLive({ app, session }: Live) {
+export default function WorkoutLive({ app, session, lift }: Live & { lift: Lift }) {
   const { act } = app;
   const { reduceMotion } = useMotion();
   const resting = session.phase === 'rest';
@@ -45,7 +45,7 @@ export default function WorkoutLive({ app, session }: Live) {
       <PageTurn id={id} direction={was.current.way}>
         {atWindow
           ? <RestPicture app={app} session={session} room={held.current} compact={compact} />
-          : <SetPicture item={item} set={back ? back.set : session.at.set} room={held.current} compact={compact} />}
+          : <SetPicture item={item} set={back ? back.set : session.at.set} room={held.current} compact={compact} lift={lift} />}
       </PageTurn>
       <View onLayout={onTail} style={styles.tail}>
         <Slips key={item.key} item={item} at={resting ? null : session.at.set} compact={compact} onPick={(set) => act({ type: 'go-to', at: { item: session.items.indexOf(item), set } })} />

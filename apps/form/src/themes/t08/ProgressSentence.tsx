@@ -1,6 +1,6 @@
 // A sentence with words you can change. It is the filter on Progress and in the history: each coloured word opens a slip
 // of pencilled choices laid over the page, so nothing below it moves.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useThemeText } from '../core/useFormApp';
@@ -21,18 +21,21 @@ export function Sentence({ parts, tone = 'plum' }: { parts: readonly (string | C
   // At large text the heading size is capped, so a choice of two words keeps to one line.
   const role = useThemeText().large ? 'heading' : 'lead';
   const close = () => setOpen(null);
-  // On the web, Escape closes the slip and the keyboard goes back to the word it came from.
+  const place = useRef<View>(null);
+  // On the web, Escape or a press anywhere else closes the slip, and the keyboard goes back to the word it came from.
   useEffect(() => {
     if (!open || Platform.OS !== 'web') return undefined;
     const before = document.activeElement;
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(null); };
+    const press = (event: PointerEvent) => { const here = place.current as unknown as HTMLElement | null; if (event.target instanceof Node && here && !here.contains(event.target)) setOpen(null); };
     window.addEventListener('keydown', key);
-    return () => { window.removeEventListener('keydown', key); if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true }); };
+    window.addEventListener('pointerdown', press);
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('pointerdown', press); if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true }); };
   }, [open]);
   const choice = parts.find((part): part is Choice => typeof part !== 'string' && part.key === open);
   return (
-    <View style={styles.sentence}>
-      {choice ? <Pressable accessible={false} tabIndex={-1} aria-hidden onPress={close} style={[styles.behind, { width, height }]} /> : null}
+    <View ref={place} style={styles.sentence}>
+      {choice ? <Pressable accessible={false} tabIndex={-1} aria-hidden onPress={close} style={[styles.behind, { width, top: -height, height: height * 3 }]} /> : null}
       <View style={styles.words}>
         {parts.map((part) => {
           if (typeof part === 'string') return <Txt key={part} role={role}>{part}</Txt>;
@@ -78,7 +81,7 @@ export function Sentence({ parts, tone = 'plum' }: { parts: readonly (string | C
 
 const styles = StyleSheet.create({
   sentence: { zIndex: layer.nav },
-  behind: { position: 'absolute', left: -size.page, top: 0 },
+  behind: { position: 'absolute', left: -size.page },
   words: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: sp[4] },
   word: { flexDirection: 'row', alignItems: 'center', gap: sp[2], flexShrink: 1, maxWidth: '100%' },
   inked: { alignSelf: 'center', flexShrink: 1 },

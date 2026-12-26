@@ -1,5 +1,5 @@
-// The journal's person, drawn from the app's body points: loose shapes inked round the edge, a wash of paint that never
-// quite stays inside the lines, and a soft pencil line underneath. Pure geometry in, path strings out.
+// The journal's two people, drawn from the app's body points: loose shapes inked round the edge, a wash of paint that
+// never quite stays inside the lines, and a soft pencil line underneath. Pure geometry in, path strings out.
 import { celebrateTargetFor, standingClip } from '../../features/shared/figure/exercises';
 import { mixPoses } from '../../features/shared/figure/clip';
 import { FIGURE_BOX, P, pointsAt, pointsOf, type PointName } from '../core/figure';
@@ -7,9 +7,35 @@ import { EXERCISES, type ExerciseId, type HeldLoad } from '../core/library';
 import { jitter, smooth, type Point } from './paths';
 import { time } from './tokens';
 
-export type SketchLayer = { d: string; paint: 'ink' | 'paper' | 'skin' | 'shirt' | 'trousers' | 'shoe' | 'hair' | 'band' | 'steel' | 'blush' | 'line' | 'pencil' | 'shade' | 'hatch' | 'gleam' | 'light'; };
+export type SketchLayer = { d: string; paint: 'ink' | 'paper' | 'skin' | 'shirt' | 'trousers' | 'shoe' | 'hair' | 'strand' | 'steel' | 'line' | 'crease' | 'pencil' | 'shade' | 'hatch' | 'gleam' | 'light' };
 export type SketchFrame = SketchLayer[];
 export const GROUND = FIGURE_BOX.ground;
+
+/** Two people keep this journal, both past sixty: you, and the friend you train with. */
+export type Person = 'you' | 'friend';
+export const PEOPLE: Readonly<Record<Person, Readonly<{ skin: string; hair: string; strand: string; trousers: string }>>> = {
+  you: { skin: '#C08A62', hair: '#A3A1AB', strand: '#F1EFF2', trousers: '#BFCBDD' },
+  friend: { skin: '#F3D3BA', hair: '#B4B2BB', strand: '#FAF8F8', trousers: '#8FA2C0' },
+};
+/** Each movement always has the same model, so nobody changes in the middle of a set, and most workouts show both. */
+const WITH_FRIEND: ReadonlySet<ExerciseId> = new Set<ExerciseId>(['floor-press', 'romanian-deadlift', 'calf-raise', 'split-squat', 'overhead-press', 'wall-push-up', 'plank']);
+/** Who is drawn. The one cheering at the end of a workout is always you. */
+export const personFor = (id: ExerciseId, cheer = false): Person => (!cheer && WITH_FRIEND.has(id) ? 'friend' : 'you');
+
+type Build = Readonly<{ arm: number; leg: number; sleeve: number; hem: number; tee: readonly Point[]; shade: readonly Point[] }>;
+/** Side views of a loose tee, x forward from the spine and y up from the hem. */
+const BUILDS: Readonly<Record<Person, Build>> = {
+  you: {
+    arm: 1.06, leg: 1, sleeve: 0.56, hem: 0.72,
+    tee: [[-13.4, -5], [-12.8, 8], [-13.8, 28], [-11.6, 45], [-6, 52], [4, 52.6], [11, 46], [14.8, 35], [13.6, 17], [13.8, -4], [6, -6], [-5, -6.6]],
+    shade: [[-13, -4], [-12, 14], [-12.4, 34], [-7, 46], [-6.4, 28], [-8, 10], [-5, -5]],
+  },
+  friend: {
+    arm: 0.9, leg: 0.97, sleeve: 0.48, hem: 0.62,
+    tee: [[-13.6, -7], [-10.6, 9], [-11.6, 28], [-9.6, 44], [-5, 51], [3.4, 51.4], [8.8, 45], [13.4, 32], [9.4, 15], [12.4, -6], [5.6, -8], [-5, -8.6]],
+    shade: [[-13, -6], [-10, 12], [-10.6, 32], [-6, 44], [-5.4, 28], [-6.4, 10], [-4.6, -7]],
+  },
+};
 
 const add = (a: Point, b: Point, k = 1): Point => [a[0] + b[0] * k, a[1] + b[1] * k];
 const mix = (a: Point, b: Point, k: number): Point => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
@@ -42,8 +68,55 @@ const disc = (p: Point, r: number, seed: number, rough = 0.4) => smooth(Array.fr
 const placed = (o: Point, u: Point, v: Point, points: readonly Point[], seed: number, rough = 0.4, closed = true) =>
   smooth(points.map(([x, y], i) => [o[0] + u[0] * x + v[0] * y + jitter(seed, i) * rough, o[1] + u[1] * x + v[1] * y + jitter(seed, i + 20) * rough] as const), closed);
 
+/** The profile, clockwise from the back of the skull: a grown-up's brow, nose, lips and jaw. */
+const PROFILE: readonly Point[] = [[-13.4, 1], [-11.2, 9.6], [-3, 14.6], [6, 13.2], [11.4, 8.4], [12.9, 4], [12.2, 1.5], [16.6, -2.6], [13.7, -4.4], [14.2, -6.4], [12.9, -7.8], [13.2, -10.8], [9, -13.8], [1, -12], [-5, -7.6], [-11.4, -6]];
+const HAIR: Readonly<Record<Person, readonly Point[]>> = {
+  // Cut short and drawing back at the temples.
+  you: [[-3.2, -1], [-1.2, 2.6], [1.6, 5.4], [5.4, 7.2], [6.8, 10.6], [5.6, 14.4], [-2, 16.8], [-10.4, 13.6], [-14.8, 6], [-14.6, -1.4], [-12.2, -7], [-8.8, -6.4], [-7.6, -1.4], [-5.4, 1]],
+  // Drawn back from the forehead and tied at the nape.
+  friend: [[-3.8, 1.8], [-0.4, 1.4], [2.4, 4.8], [7.4, 7.6], [9.6, 10.6], [5.2, 16.2], [-3, 17.8], [-11.4, 14.6], [-15.6, 7.6], [-15.4, 0], [-12.4, -5.4], [-8.6, -6], [-7.4, -1.6], [-6, 0.8]],
+};
+const BEARD: readonly Point[] = [[-2.8, 1.6], [-4.2, -4], [-1.6, -10.6], [4.4, -14.8], [10.6, -15.6], [14.4, -12.2], [14.4, -8], [14.8, -5.4], [11.6, -4.2], [7.8, -5.6], [4.2, -5.6], [1.4, -3], [-0.4, 1.4]];
+
+/** About an eighth of the height. Hair and two or three lines carry the age, as an illustrator would at this size. */
+function drawHead(out: SketchFrame, who: Person, centre: Point, face: Point, up: Point, line: number, s: number) {
+  // Lying down, the back of the head rests on the floor.
+  const h = (list: readonly Point[], seed: number, rough = 0.3, closed = true) => smooth(list.map(([x, y], i) => {
+    const p = add(add(centre, face, x * HEAD), up, y * HEAD);
+    return [p[0] + jitter(s + seed, i) * rough, Math.min(GROUND + 0.6, p[1] + jitter(s + seed, i + 20) * rough)] as const;
+  }), closed);
+  const grown = (list: readonly Point[], g: number) => list.map(([x, y]): Point => { const u = unit([0, 0], [x, y]); return [x + u[0] * g, y + u[1] * g]; });
+  const strokes = (lists: readonly (readonly Point[])[], seed: number) => lists.map((list, i) => h(list, seed + i, 0.14, false)).join('');
+  const hair = HAIR[who];
+  if (who === 'friend') {
+    // The tied end hangs from the nape whichever way the head tips, and lies along the floor rather than through it.
+    const tie = add(add(centre, face, -12.6), up, -1.4);
+    const fall = unit([0, 0], [-face[0] * 0.42 - up[0] * 0.4, 0.8 - face[1] * 0.42 - up[1] * 0.4]);
+    const across: Point = [-fall[1], fall[0]];
+    const tail = (g: number) => smooth([[-1.6, 1.6], [2.4, 4], [8.4, 3.8], [14.2, -0.4], [8.6, -3], [2.6, -2.8], [-1.6, -1.6]].map(([x, y], i) => {
+      const p = add(add(tie, fall, x + Math.sign(x) * g), across, y + Math.sign(y) * g);
+      return [p[0] + jitter(s, i + 40) * 0.4, Math.min(GROUND - 1 + g, p[1])] as const;
+    }), true);
+    out.push({ d: tail(line * 0.7), paint: 'ink' }, { d: tail(0), paint: 'hair' });
+  }
+  out.push({ d: h(grown(PROFILE, line), 90), paint: 'ink' }, { d: h(PROFILE, 93, 0.2), paint: 'paper' }, { d: h(PROFILE, 93, 0.2), paint: 'skin' });
+  if (who === 'you') {
+    out.push({ d: h(grown(BEARD, 0.5), 95, 0.3), paint: 'ink' }, { d: h(BEARD, 96, 0.3), paint: 'hair' });
+    out.push({ d: strokes([[[1, -8.6], [4, -12]], [[5.4, -8.4], [7.6, -13]], [[10, -10.4], [11, -13.6]], [[-2, -3], [-1.4, -7]]], 105), paint: 'strand' });
+  }
+  out.push({ d: h(grown(hair, line * 0.55), 97, 0.3), paint: 'ink' }, { d: h(hair, 98, 0.3), paint: 'hair' });
+  out.push({ d: who === 'you'
+    ? strokes([[[-11.6, 6.6], [-6.8, 12], [0.6, 14.2]], [[-12.6, 0.6], [-11, 5]], [[-9.4, 3], [-4.6, 8.4], [2, 9.6]]], 102)
+    : strokes([[[-13.4, 1], [-10, 9.6], [-3, 14.4], [3.6, 13.8]], [[-11.4, -2.4], [-7.4, 6], [0, 10.4], [5.4, 10.2]], [[-7.4, 2.8], [-3.6, 5.6]]], 102), paint: 'strand' });
+  out.push({ d: h([[-3.6, -2], [-1.6, -0.2], [-1, -3.2], [-3, -5]], 99, 0.2, false), paint: 'line' });
+  // A lid over the eye, the brow and the mouth; then the lines that sixty years leave beside them.
+  out.push({ d: strokes([[[6.8, 1.2], [8.8, 2.5], [11, 1.7]], [[9.4, 1.9], [9.6, 0.9]], [[6.2, 4.4], [8.8, 5.9], [11.8, 5.5]], [[9.8, -7.3], [11.4, -7.7], [13.2, -7.4]]], 100), paint: 'line' });
+  out.push({ d: strokes([hair.slice(0, 5), [[4.8, 1.8], [2.8, 2.8]], [[4.8, 0.6], [2.8, 0.1]], ...(who === 'friend' ? [[[11.4, -3.6], [9, -5.4], [8.6, -8]] as const] : [[[8, 9.4], [11, 8.6]] as const])], 110), paint: 'crease' });
+}
+
 /** Draws one held pose. `line` is the ink's width in figure units; `boil` picks one of three tracings of the same pose. */
-export function drawPose(points: readonly number[], held: HeldLoad, line: number, boil: number): SketchFrame {
+export function drawPose(points: readonly number[], held: HeldLoad, line: number, boil: number, who: Person): SketchFrame {
+  const build = BUILDS[who];
   const at = (name: PointName): Point => [points[P[name] * 2], points[P[name] * 2 + 1]];
   const out: SketchFrame = [];
   const s = boil * 100 + 7;
@@ -72,10 +145,11 @@ export function drawPose(points: readonly number[], held: HeldLoad, line: number
   const leg = (side: 'N' | 'F', seed: number) => {
     const knee = at(`knee${side}`);
     const ankle = at(`ankle${side}`);
-    const hem = mix(knee, ankle, 0.72);
-    part((g, k) => limb(mix(knee, ankle, 0.5), ankle, 6 + g, 4.6 + g, k + seed), 'skin');
+    const hem = mix(knee, ankle, build.hem);
+    const l = build.leg;
+    part((g, k) => limb(mix(knee, ankle, 0.5), ankle, 6 * l + g, 4.6 + g, k + seed), 'skin');
     shoe(ankle, at(`toe${side}`), at(`heel${side}`), seed + 40);
-    part((g, k) => limb(hip, knee, 11.6 + g, 8.6 + g, k + seed, 0.8) + limb(knee, hem, 8.4 + g, 7 + g, k + seed + 5, 1.1), 'trousers');
+    part((g, k) => limb(hip, knee, 11.6 + g, 8.6 * l + g, k + seed, 0.8) + limb(knee, hem, 8.4 * l + g, 7 * l + g, k + seed + 5, 1.1), 'trousers');
     // A few quick strokes of shading on the back of the thigh.
     const u = unit(hip, knee);
     const n: Point = [-u[1], u[0]];
@@ -96,8 +170,9 @@ export function drawPose(points: readonly number[], held: HeldLoad, line: number
   };
   const arm = (side: 'N' | 'F', seed: number) => {
     const { elbow, wrist, hand } = joints(side);
-    part((g, k) => limb(shoulder, elbow, 6.4 + g, 5.2 + g, k + seed) + limb(elbow, wrist, 5.2 + g, 3.9 + g, k + seed + 5, 0.5) + disc(hand, 5.4 + g, k + seed + 9), 'skin');
-    part((g, k) => limb(shoulder, mix(shoulder, elbow, 0.56), 8.6 + g, 8.2 + g, k + seed + 11), 'shirt');
+    const a = build.arm;
+    part((g, k) => limb(shoulder, elbow, 6.4 * a + g, 5.2 * a + g, k + seed) + limb(elbow, wrist, 5.2 * a + g, 3.9 * a + g, k + seed + 5, 0.5) + disc(hand, 5.2 * a + g, k + seed + 9), 'skin');
+    part((g, k) => limb(shoulder, mix(shoulder, elbow, build.sleeve), 8.6 * a + g, 8.2 * a + g, k + seed + 11), 'shirt');
   };
   const bell = (centre: Point, axis: Point, seed: number) => {
     const across: Point = [-axis[1], axis[0]];
@@ -123,24 +198,15 @@ export function drawPose(points: readonly number[], held: HeldLoad, line: number
   part((g, k) => limb(add(neck, up, -4), add(neck, up, 6), 5.4 + g, 5 + g, k + 60), 'skin');
   const hem = add(hip, spine, 5);
   const chest = add(shoulder, spine, -3);
-  part((g, k) => placed(hem, front, spine, [
-    [-13.6 - g, -5 - g], [-12.8 - g, 8], [-13.2 - g, 28], [-11 - g, 45], [-6, 52 + g], [4, 52.6 + g], [10.6 + g, 46], [14 + g, 34], [12.2 + g, 15], [13.6 + g, -4 - g], [6, -6 - g], [-5, -6.6 - g],
-  ], k + 64, 0.6), 'shirt');
-  out.push({ d: placed(hem, front, spine, [[-13, -4], [-12, 14], [-12, 34], [-7, 46], [-6.4, 28], [-8, 10], [-5, -5]], s + 65, 0.8), paint: 'shade' });
+  // Grows away from the middle of the shirt, so the ink shows as an even rim.
+  const swell = (list: readonly Point[], g: number) => list.map(([x, y]): Point => { const u = unit([0, 22], [x * 2, y]); return [x + u[0] * g, y + u[1] * g]; });
+  part((g, k) => placed(hem, front, spine, swell(build.tee, g), k + 64, 0.6), 'shirt');
+  out.push({ d: placed(hem, front, spine, build.shade, s + 65, 0.8), paint: 'shade' });
   out.push({ d: placed(hem, front, spine, [[4, 6], [9, 14], [9.6, 30], [6.6, 38], [4.4, 24]], s + 67, 0.8), paint: 'light' });
   out.push({ d: placed(chest, front, spine, [[2, -22], [6, -29], [6, -37]], s + 66, 0.5, false), paint: 'line' });
   if (raised) { if (held === 'pair' || held === 'single') hold('N', 204); arm('N', 110); }
 
-  // Head: a grown-up's, about an eighth of the height, with a nose, a jaw, an ear and short hair going grey. The face is
-  // only suggested, as an illustrator would at this size.
-  const centre = add(headAt, up, -1.5);
-  const h = (list: readonly Point[], seed: number, rough = 0.3, closed = true) => placed(centre, face, up, list.map(([x, y]) => [x * HEAD, y * HEAD] as const), s + seed, rough, closed);
-  const egg = (g: number): Point[] => [[-13.6 - g, 1], [-11.4 - g, 9.4 + g * 0.6], [-3, 15 + g], [6.4, 13.4 + g], [12.4 + g, 6.4], [13.2 + g, 1.8], [15.7 + g, -1.2], [15.5 + g, -3.4 - g * 0.3], [12.8 + g, -5.2], [11.4 + g, -10 - g * 0.4], [5, -13.6 - g], [-5, -12 - g], [-11.4 - g, -6.6]];
-  out.push({ d: h(egg(line), 90), paint: 'ink' }, { d: h(egg(0), 93), paint: 'paper' }, { d: h(egg(-0.4), 93), paint: 'skin' });
-  out.push({ d: h([[-13.8, -5], [-15.6, 1], [-15, 8.6], [-10.6, 14.6], [-3, 17.6], [5, 16.8], [11, 12.8], [13, 8.2], [8.6, 8.8], [2, 9.8], [-3, 7], [-4.4, 1.6], [-6, -1.4], [-7.6, -6.6], [-11, -9.4]], 97, 0.3), paint: 'hair' });
-  out.push({ d: h([[-12, 7.6], [-6.8, 12.6], [1, 14.2], [7, 12.6]], 102, 0.3, false) + h([[-13.2, 0.8], [-11.6, -5]], 103, 0.3, false) + h([[-9.6, 3.4], [-5.4, 9]], 104, 0.3, false), paint: 'gleam' });
-  out.push({ d: h([[-4.4, -1.4], [-1.6, 0.2], [-0.8, -2.8], [-2.6, -4.8]], 99, 0.2, false), paint: 'line' });
-  out.push({ d: h([[7.4, 2.4], [9, 2.9], [10.6, 2.3]], 100, 0.12, false) + h([[8.8, -8.2], [11.6, -8.3]], 101, 0.12, false), paint: 'line' });
+  drawHead(out, who, add(headAt, up, -1.5), face, up, line, s);
 
   if (hug) bell(add(hug, front, 1), unit([0, 0], [spine[0] * 0.7, spine[1]]), 210);
   if (!raised) { if (held === 'pair' || held === 'single') hold('N', 204); arm('N', 110); }
@@ -181,7 +247,7 @@ export function sketchFrame(id: ExerciseId, step: number, mode: 'play' | 'still'
   if (found) return found;
   const { clip, held } = EXERCISES[id];
   const points = mode === 'play' ? pointsAt(clip, held, page / count) : mode === 'cheer' ? cheerPose(page) : stillPose(id);
-  const frame = drawPose(points, mode === 'cheer' ? 'none' : held, line, page % 3);
+  const frame = drawPose(points, mode === 'cheer' ? 'none' : held, line, page % 3, personFor(id, mode === 'cheer'));
   if (drawn.size > 900) drawn.clear();
   drawn.set(key, frame);
   return frame;
@@ -212,4 +278,20 @@ export function sketchCrop(id: ExerciseId, cheer = false): Crop {
   const crop = { x, y, w: right - x, h: GROUND + 11 - y };
   crops.set(key, crop);
   return crop;
+}
+
+/** The part of the body each cue is about, where it stays close enough to one place for an arrow to rest on it. */
+const CUE_AT: Partial<Record<ExerciseId, readonly [PointName, reach: number]>> = {
+  'goblet-squat': ['heelN', 5], 'split-squat': ['hip', 14], 'wall-push-up': ['heelN', 5], 'one-arm-row': ['hip', 13], 'bicep-curl': ['elbowN', 7], 'romanian-deadlift': ['hip', 13], 'calf-raise': ['heelN', 5],
+};
+/** Where an arrow from the left should end, in figure units: on the body in every drawing of the movement. Null when no point holds still. */
+export function cueSpot(id: ExerciseId): Point | null {
+  const cue = CUE_AT[id];
+  if (!cue) return null;
+  const { clip, held } = EXERCISES[id];
+  const [name, reach] = cue;
+  const pages = Array.from({ length: 24 }, (_, i) => pointsAt(clip, held, i / 24));
+  const ys = pages.map((points) => points[P[name] * 2 + 1]);
+  // A heel is met at the back of the shoe, clear of the floor line.
+  return [Math.max(...pages.map((points) => points[P[name] * 2])) - reach, (Math.min(...ys) + Math.max(...ys)) / 2 - (name === 'heelN' ? 5 : 0)];
 }

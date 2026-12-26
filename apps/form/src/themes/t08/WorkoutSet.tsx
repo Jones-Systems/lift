@@ -6,20 +6,24 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-
 import { useThemeText } from '../core/useFormApp';
 import { EXERCISES, loadText, numberText, repsText } from '../core/library';
 import { canStep, currentItem, currentSet, nextOpen, type SessionItem } from '../core/model';
-import { areaColor, areaPaint, Arrow, Blot, blot, BrushButton, c, Doodle, paint, Reveal, Sketch, sketchHeight, sp, Tap, Txt, useBox, useGrow, useMotion, wobbleCircle, type PaintName } from './kit';
+import { areaColor, areaPaint, Blot, blot, BrushButton, c, Doodle, paint, Reveal, Sketch, sketchHeight, sp, Tap, Txt, useBox, useGrow, useMotion, wobbleCircle, type PaintName } from './kit';
 import { landing } from './ease';
-import { NUMBERS_TALL, useWide, type Live } from './WorkoutParts';
+import { CueArrow, cuePoint, evenLines, jointIn, useLaid } from './WorkoutCue';
+import { LOW, NUMBERS_TALL, Settle, useSteady, useWide, type Lift, type Live } from './WorkoutParts';
 
-/** A movement lower than this share of the page's width is lying down, and gets the full width under the words. */
-const LOW = 0.8;
+/** Letters of handwriting that fit on a line beside a standing figure. */
+const CUE_LINE = 13;
 
-export function SetPicture({ item, set, room, compact }: { item: SessionItem; set: number; room: number; compact: boolean }) {
+export function SetPicture({ item, set, room, compact, lift }: { item: SessionItem; set: number; room: number; compact: boolean; lift?: Lift }) {
   const { exerciseId } = item;
   const exercise = EXERCISES[exerciseId];
   const wide = useWide();
   const { large } = useThemeText();
   const [how, setHow] = useState(false);
   const [words, onWords] = useBox();
+  const [stage, onStage] = useBox();
+  const [row, onRow] = useLaid();
+  const [said, onSaid] = useLaid();
   const low = sketchHeight(exerciseId, wide) < wide * LOW;
   const tone = areaPaint(exerciseId);
   const color = areaColor(exerciseId);
@@ -33,7 +37,7 @@ export function SetPicture({ item, set, room, compact }: { item: SessionItem; se
   const figure = (w: number, h: number, wash = 1) => (
     <View pointerEvents="none" style={[styles.figure, { width: w }]}>
       <Blot key={how ? 'small' : 'big'} w={w * (low ? 0.94 : 1.12)} h={Math.min(h, (low ? sketchHeight(exerciseId, w) * 1.3 : w * 1.26)) * wash} tone={tone} seed={exerciseId.length} rough={0.13} style={styles.wash} />
-      <Sketch exerciseId={exerciseId} size={w} maxHeight={h} playing />
+      <Settle lift={lift} exerciseId={exerciseId}><Sketch exerciseId={exerciseId} size={w} maxHeight={h} playing /></Settle>
     </View>
   );
 
@@ -56,29 +60,34 @@ export function SetPicture({ item, set, room, compact }: { item: SessionItem; se
       </View>
     );
   }
-  const cue = (
-    <View style={styles.cue}>
-      <Txt role={compact || large ? 'handSmall' : 'hand'} style={styles.shrink}>{exercise.cue}</Txt>
-      {large ? null : <Arrow key={exerciseId} w={(compact ? 34 : 46) + (low ? 0 : 12)} h={compact ? 26 : 34} drop={low} seed={4} bend={low ? 1 : -1} style={low ? undefined : styles.near} />}
-    </View>
-  );
+  const cue = <Txt role={compact || large ? 'handSmall' : 'hand'} accessibilityLabel={exercise.cue} onLayout={onSaid} style={styles.said}>{low || large ? exercise.cue : evenLines(exercise.cue, compact ? CUE_LINE + 3 : CUE_LINE)}</Txt>;
+  const about = cuePoint(exerciseId);
+  /** From the last word to the part of the body it is about. `x` and `most` are the sketch's left edge and tallest height. */
+  const arrow = (y: number, x: number, w: number, most: number) => {
+    if (large || !about || !said || !stage.h) return null;
+    const { at, skin, height } = jointIn(exerciseId, w, most, about);
+    const lines = low ? 1 : evenLines(exercise.cue, compact ? CUE_LINE + 3 : CUE_LINE).split('\n').length;
+    return <CueArrow key={exerciseId} from={[said.x + said.w + 9, y + said.y + said.h * (1 - 0.45 / lines)]} to={[x + at[0], stage.h - height + at[1]]} short={skin} w={wide + sp[8]} h={stage.h} />;
+  };
   if (low || large) {
     const left = Math.max(sp[112], room - words.h - sp[6]);
     return (
-      <View style={[styles.stage, { minHeight: room }]}>
+      <View onLayout={onStage} style={[styles.stage, { minHeight: room }]}>
         <View onLayout={onWords}>
           {title}
-          <View style={styles.split}>{cue}{toggle}</View>
+          <View onLayout={onRow} style={styles.split}>{cue}{toggle}</View>
         </View>
         <View style={styles.floor}>{figure(low ? wide : Math.round(wide * 0.6), large ? Math.max(left, sp[180]) : left)}</View>
+        {row ? arrow(row.y, 0, wide, left) : null}
       </View>
     );
   }
   const across = Math.round(Math.min(wide * 0.6, room * 0.84));
   return (
-    <View style={[styles.stage, { minHeight: room }]}>
+    <View onLayout={onStage} style={[styles.stage, { minHeight: room }]}>
       <View style={[styles.right, { width: across }]}>{figure(across, room - sp[4])}</View>
-      <View style={[styles.left, { width: wide - across * 0.92, minHeight: room }]}>{title}<View style={styles.reach}>{cue}</View>{toggle}</View>
+      <View style={[styles.left, { width: wide - across * 0.92, minHeight: room }]}>{title}{cue}{toggle}</View>
+      {arrow(0, wide + sp[8] - across, across, room - sp[4])}
     </View>
   );
 }
@@ -105,6 +114,7 @@ export function SetNumbers({ app, session, compact }: Live & { compact: boolean 
   const exercise = EXERCISES[exerciseId];
   const next = set.done ? nextOpen(session, session.at) : null;
   const n = session.at.set + 1;
+  const log = useSteady(() => act({ type: 'log-set', now: Date.now() }));
   return (
     <View style={compact ? styles.numbers : [styles.numbers, styles.roomy]}>
       <Line label={exercise.unit} value={String(set.reps)} unit={repsText(exerciseId, set.reps).split(' ')[1]} spoken={repsText(exerciseId, set.reps)} canLower={set.reps > 1} compact={compact} tone="sky" seed={3}
@@ -115,7 +125,7 @@ export function SetNumbers({ app, session, compact }: Live & { compact: boolean 
         <BrushButton variant="icon" icon="back" label="Go back one set" disabled={!canStep(session, -1)} color={canStep(session, -1) ? c.ink : c.pencilPale} onPress={() => act({ type: 'step', direction: -1 })} />
         {next
           ? <BrushButton label={next.item === session.at.item ? `Carry on with set ${next.set + 1}` : `Carry on, ${EXERCISES[session.items[next.item].exerciseId].short.toLowerCase()} set ${next.set + 1}`} onPress={() => act({ type: 'go-to', at: next })} style={styles.fill} />
-          : <BrushButton label={`Log set ${n}`} icon="pencil" accessibilityHint={`Writes down ${repsText(exerciseId, set.reps)}, ${loadText(exerciseId, set.kg)}`} onPress={() => act({ type: 'log-set', now: Date.now() })} style={styles.fill} />}
+          : <BrushButton label={`Log set ${n}`} icon="pencil" accessibilityHint={`Writes down ${repsText(exerciseId, set.reps)}, ${loadText(exerciseId, set.kg)}`} onPress={log} style={styles.fill} />}
         <BrushButton variant="icon" icon="forward" label="Go forward one set" disabled={!canStep(session, 1)} color={canStep(session, 1) ? c.ink : c.pencilPale} onPress={() => act({ type: 'step', direction: 1 })} />
       </View>
       {next ? <BrushButton variant="quiet" label={`I haven’t done set ${n} yet`} onPress={() => act({ type: 'undo-set', at: session.at })} style={styles.center} /> : null}
@@ -176,7 +186,6 @@ const styles = StyleSheet.create({
   stage: { gap: sp[4] },
   head: { flexDirection: 'row' },
   fill: { flex: 1 },
-  shrink: { flexShrink: 1 },
   center: { alignSelf: 'center' },
   toggle: { alignSelf: 'flex-start', marginLeft: -sp[8] },
   figure: { alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
@@ -185,10 +194,7 @@ const styles = StyleSheet.create({
   left: { justifyContent: 'center', gap: sp[8] },
   floor: { flexGrow: 1, justifyContent: 'flex-end' },
   split: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: sp[8] },
-  cue: { flexDirection: 'row', alignItems: 'flex-end', gap: sp[4], flexShrink: 1 },
-  /** Wrapped words leave air on their last line: the arrow starts in it, and its tip lands on the paint. */
-  near: { marginLeft: -sp[20] },
-  reach: { marginRight: -sp[16] },
+  said: { alignSelf: 'flex-start', flexShrink: 1 },
   beside: { flexDirection: 'row', alignItems: 'center', gap: sp[12], flexGrow: 1 },
   steps: { gap: sp[8] },
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: sp[10] },

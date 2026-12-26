@@ -6,15 +6,16 @@ import { dateOf, longDate, weightLike, type Feeling } from '../core/history';
 import { EXERCISES, numberText } from '../core/library';
 import { useThemeText } from '../core/useFormApp';
 import { elapsedMs, sessionVolume, setsDone, workoutSets, type Session } from '../core/model';
-import { BrushButton, c, Doodle, jitter, Page, paint, PencilCircle, Reveal, size, Sketch, smooth, sp, Stamp, Tap, Txt, Underline, useGrow, useMotion, wobbleCircle, type DoodleName } from './kit';
-import { useRoom, useWide, type Live } from './WorkoutParts';
+import { BrushButton, c, jitter, Page, paint, PencilCircle, Reveal, size, Sketch, smooth, sp, Stamp, Tap, Txt, Underline, useGrow, useMotion, wobbleCircle } from './kit';
+import { EffortMark } from './EffortMark';
+import { useRoom, useSteady, useWide, type Live } from './WorkoutParts';
 import { FinishScene } from './WorkoutScene';
 import { countWord } from './words';
 
-const FEELINGS: readonly { id: Feeling; icon: DoodleName; label: string; said: string }[] = [
-  { id: 'light', icon: 'cloud', label: 'Easy', said: 'Noted. An easy one.' },
-  { id: 'good', icon: 'sun', label: 'Good', said: 'Noted. A good one.' },
-  { id: 'tough', icon: 'rain', label: 'Tough', said: 'Noted. Tough, and finished.' },
+const FEELINGS: readonly { id: Feeling; label: string; said: string }[] = [
+  { id: 'light', label: 'Easy', said: 'Noted. An easy one.' },
+  { id: 'good', label: 'Good', said: 'Noted. A good one.' },
+  { id: 'tough', label: 'Tough', said: 'Noted. Tough, and finished.' },
 ];
 
 /** The date mark's width, and the cancelling lines that run off it. */
@@ -35,9 +36,10 @@ export default function WorkoutDone({ app, session }: Live) {
   const complete = sets === workoutSets(session.items);
   const did = session.items.filter((item) => item.sets.some((set) => set.done));
   const picked = FEELINGS.find((one) => one.id === feeling);
+  const open = useSteady(() => act({ type: 'save', to: 'history', feeling }));
   const ways = (
     <View style={large ? null : styles.footer}>
-      <BrushButton label="Open it in my history" icon={large ? undefined : 'book'} onPress={() => act({ type: 'save', to: 'history', feeling })} />
+      <BrushButton label="Open it in my history" icon={large ? undefined : 'book'} onPress={open} />
       <BrushButton variant="quiet" label="Back to today" accessibilityHint="Saves this workout first" onPress={() => act({ type: 'save', to: 'today', feeling })} style={styles.center} />
     </View>
   );
@@ -62,12 +64,12 @@ export default function WorkoutDone({ app, session }: Live) {
         </View>
         <Txt role="lead" accessibilityLiveRegion="polite">{picked ? picked.said : 'How did it feel?'}</Txt>
         <View accessibilityRole="radiogroup" accessibilityLabel="How did it feel?" style={styles.feelings}>
-          {FEELINGS.map(({ id, icon, label }, i) => {
+          {FEELINGS.map(({ id, label }, i) => {
             const here = feeling === id;
             return (
               <Tap key={id} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ selected: here, checked: here }} onPress={() => setFeeling(id)} style={styles.feeling}>
                 <PencilCircle on={here} seed={i + 4} spread={3}>
-                  <View style={styles.weather}><Doodle name={icon} size={36} color={here ? c.ink : c.pencil} tint={here ? 'honey' : undefined} /><Txt role="label" color={here ? c.ink : c.inkSoft}>{label}</Txt></View>
+                  <View style={styles.effort}><EffortMark key={String(here)} feeling={id} size={compact ? 40 : 46} color={here ? c.ink : c.pencil} wash={here ? paint.sage.mid : null} fresh={here} /><Txt role="label" color={here ? c.ink : c.inkSoft}>{label}</Txt></View>
                 </PencilCircle>
               </Tap>
             );
@@ -82,13 +84,12 @@ export default function WorkoutDone({ app, session }: Live) {
 /** The day's landscape paints itself, someone stands at the top of it, and the date is stamped across the corner. */
 function Hero({ session, w, h }: { session: Session; w: number; h: number }) {
   const today = dateOf(0);
-  const grow = useGrow(1.25);
+  const grow = useGrow(1.4);
   const tall = Math.round(h * 0.6);
   const mark = STAMP * grow;
   const { reduceMotion } = useMotion();
   const [stamped, setStamped] = useState(reduceMotion);
   useEffect(() => { const press = setTimeout(() => setStamped(true), STAMP_MS); return () => clearTimeout(press); }, []);
-  const letters = { fontSize: sp[14] * grow, lineHeight: sp[16] * grow };
   return (
     <View style={{ height: h }}>
       <FinishScene w={w} h={h} />
@@ -101,9 +102,9 @@ function Hero({ session, w, h }: { session: Session; w: number; h: number }) {
               <Path d={wobbleCircle(STAMP - 2, STAMP - 2, 3, 1)} fill={c.card} fillOpacity={0.9} stroke={paint.coral.deep} strokeWidth={2.6} />
               <Path d={wobbleCircle(STAMP - 14, STAMP - 14, 6, 1)} transform="translate(6 6)" fill="none" stroke={paint.coral.deep} strokeWidth={1.2} />
             </Svg>
-            <Txt role="tab" maxFontSizeMultiplier={1} color={paint.coral.deep} style={letters}>{today.weekdayShort}</Txt>
+            <Txt role="day" maxFontSizeMultiplier={1} color={paint.coral.deep}>{today.weekdayShort}</Txt>
             <Txt role="numberBig" maxFontSizeMultiplier={1} color={paint.coral.deep} style={{ fontSize: sp[32] * grow, lineHeight: sp[32] * grow }}>{today.date}</Txt>
-            <Txt role="tab" maxFontSizeMultiplier={1} color={paint.coral.deep} style={letters}>{today.monthShort}</Txt>
+            <Txt role="day" maxFontSizeMultiplier={1} color={paint.coral.deep}>{today.monthShort}</Txt>
           </View>
         </Stamp>
       </View>
@@ -124,7 +125,7 @@ const styles = StyleSheet.create({
   one: { alignItems: 'center' },
   feelings: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', marginTop: -sp[4] },
   feeling: { alignItems: 'center', justifyContent: 'center' },
-  weather: { flexDirection: 'row', alignItems: 'center', gap: sp[6], paddingHorizontal: sp[10], paddingVertical: sp[6] },
+  effort: { flexDirection: 'row', alignItems: 'center', gap: sp[6], paddingHorizontal: sp[8], paddingVertical: sp[10] },
   hero: { marginHorizontal: -sp[10] },
   stamp: { position: 'absolute', right: sp[8], bottom: sp[4] },
   date: { alignItems: 'center', justifyContent: 'center' },

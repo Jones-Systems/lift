@@ -7,14 +7,17 @@ import { metricText, type Metric } from '../core/history';
 import { useInView } from '../core/inview';
 import { EXERCISES, type ExerciseId } from '../core/library';
 import { useThemeText } from '../core/useFormApp';
-import { areaPaint, brushStroke, c, DECIDED, jitter, paint, PencilCircle, Sketch, smooth, sp, Tap, Txt, useBox, useMotion, type PaintName } from './kit';
+import { areaPaint, blot, c, DECIDED, jitter, paint, PencilCircle, Sketch, sp, Tap, Txt, useBox, useMotion, type PaintName } from './kit';
 import type { Movement } from './ProgressMath';
+import { BRISTLES, dryStroke } from './ProgressPaint';
 
 const TALL = 34;
 const FIGURE = 58;
 const ROOM_FOR_NAME = 150;
 const ROOM_FOR_NUMBER = 120;
 const PAST_NUMBER = 104;
+/** Shorter than this the brush only touched the page. */
+const DAB = 64;
 
 export function MovementStrokes({ list, metric, chosen, onChoose }: { list: readonly Movement[]; metric: Metric; chosen: string; onChoose: (id: ExerciseId) => void }) {
   const [box, measure] = useBox();
@@ -22,7 +25,7 @@ export function MovementStrokes({ list, metric, chosen, onChoose }: { list: read
   const most = list[0]?.value ?? 1;
   return (
     <View onLayout={measure} style={[styles.list, large ? styles.apart : null]}>
-      {box.w ? list.map((one, i) => <Pulled key={one.id} one={one} index={i} metric={metric} here={chosen === one.id} length={Math.max(sp[52], (box.w - FIGURE - sp[6]) * (one.value / most))} onPress={() => onChoose(one.id)} />) : null}
+      {box.w ? list.map((one, i) => <Pulled key={one.id} one={one} index={i} metric={metric} here={chosen === one.id} length={Math.max(sp[28], (box.w - FIGURE - sp[6]) * (one.value / most))} onPress={() => onChoose(one.id)} />) : null}
     </View>
   );
 }
@@ -64,15 +67,17 @@ function Pulled({ one, index, metric, here, length, onPress }: { one: Movement; 
 
 function Pull({ w, seed, tone }: { w: number; seed: number; tone: PaintName }) {
   const { mid, deep } = paint[tone];
-  const d = useMemo(() => brushStroke(w, TALL, seed), [w, seed]);
-  const line = (from: number, to: number, y: number) => smooth([0, 0.4, 0.7, 1].map((t) => [w * (from + (to - from) * t), TALL * y + jitter(seed, t * 10 + y * 7)] as const));
+  const art = useMemo(() => (w < DAB ? null : dryStroke(w - BRISTLES, TALL - 4, seed, (along, across) => [along + 1, across + 2])), [w, seed]);
+  const dab = useMemo(() => blot(w - 2, TALL - 8, seed, 0.07, 14), [w, seed]);
   return (
     <Svg width={w} height={TALL}>
-      <Path d={d} fill={mid} fillOpacity={0.78} />
-      <Path d={line(0.04, 0.9, 0.82)} fill="none" stroke={deep} strokeWidth={TALL * 0.16} strokeOpacity={0.16} strokeLinecap="round" />
-      <Path d={line(0.3, 0.92, 0.3)} fill="none" stroke={c.paper} strokeWidth={2.4} strokeOpacity={0.4} strokeLinecap="round" />
-      <Path d={line(0.55, 0.96, 0.55)} fill="none" stroke={c.paper} strokeWidth={1.5} strokeOpacity={0.42} strokeLinecap="round" />
-      <Path d={d} fill="none" stroke={deep} strokeWidth={1.1} strokeOpacity={0.5} />
+      {art ? (
+        <>
+          <Path d={art.body} fill={mid} fillOpacity={0.8} />
+          <Path d={art.hairs} fill="none" stroke={deep} strokeWidth={1.5} strokeOpacity={0.13} strokeLinecap="round" />
+          <Path d={art.dry} fill="none" stroke={c.paper} strokeWidth={1.4} strokeOpacity={0.6} strokeLinecap="round" />
+        </>
+      ) : <Path d={dab} fill={mid} fillOpacity={0.85} transform="translate(1 6)" />}
     </Svg>
   );
 }

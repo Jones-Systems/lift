@@ -30,20 +30,20 @@ function timeLike(minutes: number): string {
   return 'about as long as a cup of tea';
 }
 
-export type ThingName = 'jet' | 'bus' | 'van' | 'car' | 'grand' | 'upright' | 'fridge' | 'washer' | 'suitcase';
+export type ThingName = 'jet' | 'bus' | 'van' | 'car' | 'grand' | 'upright' | 'fridge' | 'washer' | 'suitcase' | 'watch';
 /** Everyday objects only, each with its own drawing. */
 const HEAVY: readonly [number, ThingName, string][] = [
   [60000, 'jet', 'a loaded passenger jet'], [12000, 'bus', 'a city bus'], [7000, 'van', 'three delivery vans'], [4400, 'van', 'two delivery vans'], [2200, 'van', 'a delivery van'],
   [1200, 'car', 'a small car'], [850, 'grand', 'two grand pianos'], [450, 'grand', 'a grand piano'], [200, 'upright', 'an upright piano'], [100, 'fridge', 'a full-size fridge'], [60, 'washer', 'a washing machine'], [0, 'suitcase', 'a full suitcase'],
 ];
 
-export type Compared = { /** What to draw beside the total; null for time, or when there is nothing yet. */ thing: ThingName | null; text: string };
+export type Compared = { /** What to draw beside the total; null when there is nothing yet. */ thing: ThingName | null; text: string };
 
 /** The total set beside something you can picture, and beside the stretch before it. */
 export function compare(entries: readonly HistoryEntry[], metric: Metric, range: Range, filter: ChartFilter, total: number): Compared {
   if (total <= 0) return { thing: null, text: range === 'week' ? 'This part of the page is still blank, and there’s plenty of week left.' : 'This part of the page is still blank. It fills in as you go.' };
   const heavy = HEAVY.find(([from]) => total >= from) ?? HEAVY[HEAVY.length - 1];
-  const thing = metric === 'weight' ? heavy[1] : null;
+  const thing = metric === 'weight' ? heavy[1] : 'watch';
   const like = metric === 'weight' ? `about as heavy as ${heavy[2]}` : timeLike(total);
   const start = like[0].toUpperCase() + like.slice(1);
   if (range === 'lifetime') {

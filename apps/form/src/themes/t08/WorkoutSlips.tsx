@@ -13,17 +13,26 @@ const SLIP = sp[96];
 
 export function Slips({ item, at, compact, onPick }: { item: SessionItem; /** The set being done, or null while resting. */ at: number | null; compact: boolean; onPick: (set: number) => void }) {
   const row = useRef<ScrollView | null>(null);
-  const many = item.sets.length > 3;
   const { reduceMotion } = useMotion();
+  const [wide, setWide] = useState(0);
+  /** Middle of each slip along the row, once laid out. */
+  const [middles, setMiddles] = useState<readonly number[]>([]);
+  const first = useRef(true);
+  const middle = at === null ? undefined : middles[at];
+  // The chosen slip is always wholly in view, in the middle of the row where there is more to see on either side.
   useEffect(() => {
-    if (many && at !== null) row.current?.scrollTo({ x: Math.max(0, (at - 1) * (SLIP + sp[12])), animated: !reduceMotion });
-  }, [many, at, reduceMotion]);
+    if (middle === undefined || !wide) return;
+    row.current?.scrollTo({ x: Math.max(0, middle - wide / 2), animated: !first.current && !reduceMotion });
+    first.current = false;
+  }, [middle, wide, reduceMotion]);
   return (
-    <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={[styles.row, compact ? styles.rowShort : null]}>
+    <ScrollView ref={row} horizontal onLayout={(event) => setWide(event.nativeEvent.layout.width)} showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={[styles.row, compact ? styles.rowShort : null]}>
       {item.sets.map((set, n) => (
-        <Reveal key={n} index={n} tilt={n % 2 ? -3 : 3} rise={sp[10]}>
-          <Slip item={item} set={set} n={n} here={n === at} compact={compact} onPress={() => onPick(n)} />
-        </Reveal>
+        <View key={n} onLayout={(event) => { const { x, width } = event.nativeEvent.layout; setMiddles((old) => (Math.abs((old[n] ?? 0) - x - width / 2) < 1 ? old : Object.assign([...old], { [n]: x + width / 2 }))); }}>
+          <Reveal index={n} tilt={n % 2 ? -3 : 3} rise={sp[10]}>
+            <Slip item={item} set={set} n={n} here={n === at} compact={compact} onPress={() => onPick(n)} />
+          </Reveal>
+        </View>
       ))}
     </ScrollView>
   );
@@ -90,14 +99,16 @@ function Slip({ item, set, n, here, compact, onPress }: { item: SessionItem; set
 }
 
 const styles = StyleSheet.create({
-  bleed: { marginHorizontal: -sp[20], flexGrow: 0 },
-  row: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: sp[14], paddingHorizontal: sp[20], paddingTop: sp[12], paddingBottom: sp[12] },
-  rowShort: { paddingTop: sp[8], paddingBottom: sp[8] },
+  /** Reaches up over the picture's lower edge, so a stamp can hang off its slip without being cut. */
+  bleed: { marginHorizontal: -sp[20], marginTop: -sp[8], flexGrow: 0 },
+  row: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: sp[14], paddingHorizontal: sp[20], paddingTop: sp[20], paddingBottom: sp[12] },
+  rowShort: { paddingTop: sp[18], paddingBottom: sp[8] },
   slip: { minWidth: SLIP, justifyContent: 'center' },
   words: { minWidth: SLIP, paddingHorizontal: sp[10], paddingVertical: sp[8] },
   wordsShort: { paddingVertical: sp[3] },
   clip: { overflow: 'hidden' },
   fresh: { alignSelf: 'stretch' },
   nib: { position: 'absolute', left: 0, top: sp[2] },
-  stamp: { position: 'absolute', top: -sp[8], right: -sp[8] },
+  /** Off the outer corner, clear of the last letter. */
+  stamp: { position: 'absolute', top: -sp[16], right: -sp[14] },
 });

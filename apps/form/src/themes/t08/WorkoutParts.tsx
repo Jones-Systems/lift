@@ -1,11 +1,17 @@
 // What the pages of a workout share: the row at the top, the room left for the picture, and the choices for a swap.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { EXERCISES, loadText, repsText, type ExerciseId } from '../core/library';
 import { elapsedClock, elapsedMs, type Session } from '../core/model';
-import { areaPaint, Blot, BrushButton, c, Doodle, PaperCard, size, Sketch, sp, Tap, Txt, useBox, useShell, type ScreenProps } from './kit';
+import { areaPaint, Blot, BrushButton, c, Doodle, PaperCard, size, Sketch, sp, Tap, Txt, time, useBox, useMotion, useShell, type ScreenProps } from './kit';
+import { landing } from './ease';
+import { sketchCrop } from './sketchArt';
 
 export type Live = ScreenProps & { session: Session };
+type Place = { x: number; y: number; w: number; h: number };
+/** Where the figure stood on the page before the workout, until the first set has taken it over. */
+export type Lift = RefObject<Place | null>;
 
 /** How long the pen takes to write a set into its slip; the stamp and the turned page wait for it, the controls never do. */
 export const WRITE_MS = 340;
@@ -14,6 +20,8 @@ const SHORT_PAGE = 660;
 const PICTURE_MIN = 150;
 /** Logging and resting keep their controls the same height, so the slips above them stay where they are. */
 export const NUMBERS_TALL = sp[240];
+/** A movement lower than this share of the page's width is lying down, and gets the full width under the words. */
+export const LOW = 0.8;
 /** Widest a page's drawing gets on a large screen. */
 const WIDEST = sp[360] + sp[80];
 
@@ -60,6 +68,39 @@ export function useShowing(watch: boolean) {
     return () => clearInterval(id);
   }, [watch, height]);
   return { ref, showing };
+}
+
+/** Where a view is in the window in this very frame, so a drawing can leave from there without a flicker. Null where the platform cannot say. */
+export function placeOf(view: View | null): Place | null {
+  const box = (view as { getBoundingClientRect?: () => { x: number; y: number; width: number; height: number } } | null)?.getBoundingClientRect?.();
+  return box?.width ? { x: box.x, y: box.y, w: box.width, h: box.height } : null;
+}
+
+/** Carries a sketch from where it was on the page before to its place on this one, its feet kept on one line all the way. */
+export function Settle({ lift, exerciseId, children }: { lift?: Lift; exerciseId: ExerciseId; children: ReactNode }) {
+  const { reduceMotion } = useMotion();
+  const ref = useRef<View | null>(null);
+  const away = useSharedValue({ x: 0, y: 0, k: 1 });
+  const left = useSharedValue(0);
+  useLayoutEffect(() => {
+    const [was, here] = [lift?.current, placeOf(ref.current)];
+    if (lift) lift.current = null;
+    if (!was || !here || reduceMotion) return;
+    const { w, h } = sketchCrop(exerciseId);
+    const k = Math.min(was.w / w, was.h / h) / Math.min(here.w / w, here.h / h);
+    away.value = { x: was.x + was.w / 2 - here.x - here.w / 2, y: was.y + was.h - here.y - here.h / 2 - (k * here.h) / 2, k };
+    left.value = 1;
+    left.value = withTiming(0, { duration: time.draw, easing: landing });
+  }, [lift, exerciseId, reduceMotion, away, left]);
+  const moving = useAnimatedStyle(() => ({ transform: [{ translateX: away.value.x * left.value }, { translateY: away.value.y * left.value }, { scale: 1 + (away.value.k - 1) * left.value }] }));
+  return <View ref={ref} collapsable={false}><Reanimated.View style={moving}>{children}</Reanimated.View></View>;
+}
+
+const SECOND_TAP_MS = 350;
+/** The main button keeps its place from page to page, so a second tap meant for the last page is not taken as the answer to this one. */
+export function useSteady(run: () => void) {
+  const since = useRef(Date.now());
+  return () => { if (Date.now() - since.current > SECOND_TAP_MS) run(); };
 }
 
 /** Other ways to work the same muscles, each one drawn. */

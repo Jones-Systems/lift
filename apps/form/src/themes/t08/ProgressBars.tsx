@@ -1,121 +1,86 @@
-// Bars painted upward with one loaded brush: the bristles leave an uneven top, pigment gathers at the edges, and the
-// number, pencilled in at first, is gone over in ink when the paint reaches it. Exercise snacks sit on top as small blots.
+// Bars painted upward with one loaded brush, dry by the time it reaches the top. The number, pencilled in at first, is gone
+// over in ink when the paint reaches it. Exercise snacks are a thin honey band laid on top.
 import { memo, useEffect, useId, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { barText, metricText, type ChartPoint, type Metric } from '../core/history';
 import { useInView } from '../core/inview';
 import { numberText } from '../core/library';
 import { useThemeText } from '../core/useFormApp';
-import { blot, c, DECIDED, Doodle, InkDraw, jitter, noise, paint, PencilCircle, smooth, sp, Tap, Txt, useBox, useGrow, useMotion, wobbleLine, type PaintName, type Point } from './kit';
+import { c, DECIDED, Doodle, InkDraw, jitter, paint, PencilCircle, smooth, sp, Tap, Txt, useBox, useGrow, useMotion, wobbleLine, type PaintName, type Point } from './kit';
+import { BRISTLES, dryStroke } from './ProgressPaint';
 
-/** Room over the mean height for the bristles, under the baseline for the foot of the stroke, and at the sides for the paint to wander. */
-const BRISTLES = 14;
+/** Room under the baseline for the foot of a stroke, and at the sides for the paint to wander. */
 const FOOT = 10;
-const LOOSE = 5;
+const LOOSE = 3;
 const WIDEST = 48;
 const NARROW = 9;
+/** How far the snack band reaches down over the bar beneath it. */
+const OVER = 4;
 
-/** The outline of one upward stroke `w` wide. `inset` and `drop` make the smaller second layer. */
-function strokeUp(w: number, h: number, seed: number, inset = 0, drop = 0): string {
-  const thin = w < 24;
-  const inner = w - inset * 2;
-  const lean = jitter(seed, 77) * (thin ? 2 : 7);
-  // Bristles lift a few at a time: broad tongues of paint with a narrow gap here and there, lower towards the sides.
-  const tongues = thin ? 2 : inner > 34 ? 4 : 3;
-  const cuts = Array.from({ length: tongues + 1 }, (_, i) => (i === 0 || i === tongues ? i / tongues : (i + jitter(seed, i + 90) * 0.42) / tongues));
-  const at = (t: number, more: number): Point => [inset + inner * t, BRISTLES + drop + Math.abs(t - 0.5) ** 3 * (thin ? 16 : 30) + lean * (t - 0.5) + more];
-  const top = cuts.slice(0, -1).flatMap((from, i): Point[] => {
-    const to = cuts[i + 1];
-    const rise = 1 - noise(seed, i) * (thin ? 3 : 8);
-    return [at(from + (to - from) * 0.3, rise), at(from + (to - from) * 0.72, rise + jitter(seed, i + 6) * 1.6), ...(i === tongues - 1 ? [] : [at(to, rise + 1.4 + noise(seed, i + 12) ** 2 * (thin ? 3 : 10))])];
-  });
-  const steps = Math.max(2, Math.round(h / 26));
-  const loose = thin ? 0.8 : 1.8;
-  const side = (x: number, k: number, up: boolean) => Array.from({ length: steps }, (_, i): Point => [x + jitter(seed + k, i) * loose, BRISTLES + drop + 14 + ((h + FOOT - drop - 14) * (up ? steps - i : i + 1)) / steps]);
-  return smooth([at(0, 5), ...top, at(1, 4), ...side(inset + inner, 11, false), ...side(inset, 23, true)], true);
-}
+const upward = (h: number) => (along: number, across: number): Point => [LOOSE + across, BRISTLES + h - along];
 
 const Stroke = memo(function Stroke({ w, h, seed, tone }: { w: number; h: number; seed: number; tone: PaintName }) {
   const id = `t08-wash-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const { mid, deep, wash } = paint[tone];
-  const thin = w < 24;
-  const art = useMemo(() => {
-    const down = (t: number, from: number, to: number, k: number) => smooth([0, 0.3, 0.62, 1].map((s): Point => [w * (t + jitter(seed + k, s * 9) * 0.05), BRISTLES + from + (h * to - from) * s]));
-    const bloom = (k: number, y: number, wide: number, tall: number) => ({ d: blot(w * wide, h * tall, seed + k, 0.24, 16), at: `translate(${LOOSE + w * (1 - wide) * noise(seed, k + 3)} ${BRISTLES + h * y})` });
-    return {
-      body: strokeUp(w, h, seed), second: strokeUp(w, h, seed + 5, w * (0.1 + noise(seed, 4) * 0.12), 12 + noise(seed, 5) * 18),
-      blooms: [bloom(1, 0.12 + noise(seed, 6) * 0.1, 0.86, 0.3), bloom(2, 0.5 + noise(seed, 7) * 0.12, 0.7, 0.36)],
-      dry: down(0.34 + noise(seed, 8) * 0.3, 9, 0.34 + noise(seed, 9) * 0.2, 1), load: down(noise(seed, 10) > 0.5 ? 0.8 : 0.2, 14, 1, 3),
-      grains: Array.from({ length: thin ? 2 : 6 }, (_, i) => ({ x: w * (0.12 + noise(seed, i + 20) * 0.76), y: BRISTLES + 12 + noise(seed, i + 30) * h * 0.8, r: 0.7 + noise(seed, i + 40) * 1 })),
-      drops: thin ? [] : [0, 1].map((i) => ({ x: i ? w + 2.4 : -2.2, y: BRISTLES + 6 + noise(seed, i + 60) * 40, r: 1.1 + noise(seed, i + 64) * 0.9 })),
-    };
-  }, [w, h, seed, thin]);
-  const at = `translate(${LOOSE} 0)`;
+  const art = useMemo(() => dryStroke(h, w, seed, upward(h), FOOT), [w, h, seed]);
   return (
     <Svg width={w + LOOSE * 2} height={h + BRISTLES + FOOT}>
-      <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={mid} stopOpacity={0.92} /><Stop offset="0.3" stopColor={mid} stopOpacity={0.5} /><Stop offset="0.72" stopColor={mid} stopOpacity={0.34} /><Stop offset="1" stopColor={mid} stopOpacity={0.5} /></LinearGradient></Defs>
-      <G transform={at}>
-        <Path d={art.body} fill={wash} />
-        <Path d={art.body} fill={`url(#${id})`} />
-        <Path d={art.second} fill={mid} fillOpacity={0.38} />
-      </G>
-      {thin ? null : art.blooms.map((one, i) => <G key={i} transform={one.at}><Path d={one.d} fill={c.paper} fillOpacity={0.15} /><Path d={one.d} fill="none" stroke={c.paper} strokeWidth={9} strokeOpacity={0.06} /></G>)}
-      <G transform={at}>
-        <Path d={art.load} fill="none" stroke={deep} strokeWidth={w * 0.2} strokeOpacity={0.1} strokeLinecap="round" />
-        <Path d={art.dry} fill="none" stroke={c.paper} strokeWidth={w * 0.13} strokeOpacity={0.16} strokeLinecap="round" />
-        <Path d={art.body} fill="none" stroke={deep} strokeWidth={thin ? 2.4 : 4.4} strokeOpacity={0.13} />
-        <Path d={art.body} fill="none" stroke={deep} strokeWidth={1.2} strokeOpacity={0.55} />
-        {art.grains.map((grain, i) => <Circle key={i} cx={grain.x} cy={grain.y} r={grain.r} fill={deep} fillOpacity={0.22} />)}
-        {art.drops.map((drop, i) => <Circle key={i} cx={drop.x} cy={drop.y} r={drop.r} fill={mid} fillOpacity={0.7} />)}
-      </G>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={mid} stopOpacity={0.62} /><Stop offset="0.3" stopColor={mid} stopOpacity={0.78} /><Stop offset="1" stopColor={mid} stopOpacity={0.98} /></LinearGradient>
+        <LinearGradient id={`${id}-edge`} gradientUnits="userSpaceOnUse" x1="0" y1={BRISTLES} x2="0" y2={BRISTLES + 46}><Stop offset="0" stopColor={deep} stopOpacity={0} /><Stop offset="1" stopColor={deep} stopOpacity={0.42} /></LinearGradient>
+      </Defs>
+      <Path d={art.body} fill={wash} />
+      <Path d={art.body} fill={`url(#${id})`} />
+      <Path d={art.hairs} fill="none" stroke={deep} strokeWidth={1.5} strokeOpacity={0.13} strokeLinecap="round" />
+      <Path d={art.edges} fill="none" stroke={`url(#${id}-edge)`} strokeWidth={1.3} />
+      <Path d={art.dry} fill="none" stroke={c.paper} strokeWidth={w < 24 ? 0.9 : 1.4} strokeOpacity={0.55} strokeLinecap="round" />
     </Svg>
   );
 });
 
-/** A second coat, brushed up over the chosen bar. */
+/** A second coat, brushed up over the chosen bar and ending where the first one did. */
 function Coat({ w, h, seed, tone }: { w: number; h: number; seed: number; tone: PaintName }) {
   const { reduceMotion } = useMotion();
   const up = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { up.value = reduceMotion ? 1 : withTiming(1, { duration: 420, easing: DECIDED }); }, [reduceMotion, up]);
   const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * h }] }));
-  const { d, dry } = useMemo(() => ({ d: strokeUp(w, h, seed + 3, w * 0.05, 4), dry: smooth([[w * 0.62, BRISTLES + 14], [w * 0.58, BRISTLES + h * 0.2], [w * 0.63, BRISTLES + h * 0.46]]) }), [w, h, seed]);
+  const art = useMemo(() => dryStroke(h, w, seed, upward(h), FOOT), [w, h, seed]);
   return (
     <Reanimated.View style={[StyleSheet.absoluteFill, rise]}>
       <Svg width={w + LOOSE * 2} height={h + BRISTLES + FOOT}>
-        <G transform={`translate(${LOOSE} 0)`}>
-          <Path d={d} fill={paint[tone].deep} fillOpacity={0.44} />
-          <Path d={d} fill="none" stroke={paint[tone].deep} strokeWidth={1.3} strokeOpacity={0.7} />
-          <Path d={dry} fill="none" stroke={c.paper} strokeWidth={w * 0.12} strokeOpacity={0.13} strokeLinecap="round" />
-        </G>
+        <Path d={art.body} fill={paint[tone].deep} fillOpacity={0.56} />
+        <Path d={art.dry} fill="none" stroke={c.paper} strokeWidth={w < 24 ? 0.8 : 1.3} strokeOpacity={0.3} strokeLinecap="round" />
       </Svg>
     </Reanimated.View>
   );
 }
 
-/** Snacks in a second colour: one dab each while there is room, as tall as their minutes once those are taller than a dab. */
-function Snacks({ count, minutes, room, perMinute }: { count: number; minutes: number; room: number; perMinute: number }) {
-  const tall = minutes * perMinute;
-  const wide = Math.max(12, Math.min(18, tall));
-  const shown = Math.max(1, Math.min(count, Math.floor((room + 5) / (wide * 0.82))));
-  const high = Math.max(wide, tall);
-  // A column that is mostly snacks is painted like any other bar.
-  if (tall > wide * 1.8) return <View style={[styles.clip, { width: room + LOOSE * 2, height: tall + BRISTLES }]}><Stroke w={room} h={tall} seed={count + 3} tone="honey" /></View>;
+/** Exercise snacks: honey laid over the end of the bar, as deep as their minutes. */
+function Band({ w, minutes, perMinute, seed }: { w: number; minutes: number; perMinute: number; seed: number }) {
+  const tall = Math.max(5, minutes * perMinute);
+  const { body, foot, dry } = useMemo(() => {
+    const steps = Math.max(4, Math.round(w / 7));
+    const across = (y: number, k: number, loose: number) => Array.from({ length: steps + 1 }, (_, i): Point => [LOOSE - 1 + ((w + 2) * i) / steps, y + jitter(seed + k, i) * loose]);
+    const top = across(2, 1, 0.9);
+    // It runs a little past the end of the bar, and its lower edge wanders where the honey ran.
+    const low = across(2 + tall + OVER, 4, 1.1);
+    const line = (t: number) => `M${LOOSE + w * t} ${3.4 + tall * 0.3}L${LOOSE + w * (t + 0.3)} ${3.2 + tall * 0.3}`;
+    return { body: smooth([...top, ...low.slice().reverse()], true), foot: smooth(low), dry: tall > 8 ? `${line(0.12)}${line(0.56)}` : '' };
+  }, [w, tall, seed]);
   return (
-    <View style={styles.snacks}>
-      {Array.from({ length: shown }, (_, i) => (
-        <Svg key={i} width={wide} height={high} viewBox={`-1 -1 ${wide + 2} ${high + 2}`} style={i ? { marginLeft: -wide * 0.18 } : null}>
-          <Path d={blot(wide, high, i + shown + 4, 0.1, 11)} fill={paint.honey.mid} fillOpacity={0.9} stroke={paint.honey.deep} strokeWidth={1.3} strokeOpacity={0.75} />
-        </Svg>
-      ))}
-    </View>
+    <Svg width={w + LOOSE * 2} height={tall + OVER + 4}>
+      <Path d={body} fill={paint.honey.mid} />
+      <Path d={dry} fill="none" stroke={c.paper} strokeWidth={1.3} strokeOpacity={0.5} strokeLinecap="round" />
+      <Path d={foot} fill="none" stroke={paint.honey.deep} strokeWidth={1} strokeOpacity={0.5} strokeLinecap="round" />
+    </Svg>
   );
 }
 
 function Bar({ point, index, w, h, most, tone, chosen, label, planned, seen }: { point: ChartPoint; index: number; w: number; h: number; most: number; tone: PaintName; chosen: boolean; label: string; /** A workout is pencilled in for a day still to come. */ planned: boolean; seen: boolean }) {
   const { reduceMotion } = useMotion();
-  // Beside workouts, snacks are dabs on top; on their own they are the bar.
+  // Beside workouts, snacks are a band on top; on their own they are the bar.
   const snackMinutes = tone === 'honey' ? 0 : point.parts.find((part) => part.key === 'snacks')?.value ?? 0;
   const share = (point.value - snackMinutes) / most;
   const level = useSharedValue(reduceMotion ? share : 0);
@@ -131,7 +96,7 @@ function Bar({ point, index, w, h, most, tone, chosen, label, planned, seen }: {
     level.value = withDelay(wait, withTiming(share, { duration: long, easing: DECIDED }));
     inked.value = withDelay(wait + long * 0.7, withTiming(1, { duration: 180 }));
   }, [share, seen, reduceMotion, index, level, inked]);
-  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - level.value) * h + (level.value < 0.004 ? BRISTLES : 0) }] }));
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - level.value) * h + (level.value < 0.004 ? BRISTLES + FOOT : 0) }] }));
   const ride = useAnimatedStyle(() => ({ transform: [{ translateY: -level.value * h }] }));
   const write = useAnimatedStyle(() => ({ opacity: inked.value, transform: [{ rotate: `${(1 - inked.value) * -9}deg` }, { scale: 1.22 - inked.value * 0.22 }] }));
   return (
@@ -150,7 +115,7 @@ function Bar({ point, index, w, h, most, tone, chosen, label, planned, seen }: {
             <Reanimated.View style={[StyleSheet.absoluteFill, styles.written, write]}><Txt role="handSmall" align="center" style={styles.number}>{label}</Txt></Reanimated.View>
           </View>
         ) : null}
-        {snackMinutes ? <Snacks count={point.snacks} minutes={snackMinutes} room={w} perMinute={h / most} /> : null}
+        {snackMinutes ? <View style={share > 0 ? styles.band : null}><Band w={w} minutes={snackMinutes} perMinute={h / most} seed={index * 3 + 7} /></View> : null}
       </Reanimated.View>
     </View>
   );
@@ -166,7 +131,7 @@ export function PaintedBars({ points, metric, tone, chosen, onChoose, planned, h
   const w = Math.round(Math.min(WIDEST, slot * (many ? 0.82 : 0.7)));
   const most = Math.max(1, ...points.map((point) => point.value));
   const best = points.reduce((top, point) => (point.value > top.value ? point : top), points[0]);
-  const room = sp[28] * grow + (metric === 'minutes' ? sp[14] : 0);
+  const room = sp[36] * grow + (metric === 'minutes' ? sp[6] : 0);
   const years = many ? points.map((point, i) => (i === 0 || point.id.split('-')[0] !== points[i - 1].id.split('-')[0] ? point.id.split('-')[0].slice(1) : null)) : [];
   // Sixteen numbers in a row would be noise: the fullest month and the chosen one speak for the rest.
   const numberFor = (point: ChartPoint) => (!point.value || (many && point.id !== chosen && point.id !== best.id) ? '' : many || large ? barText(point.value) : numberText(point.value));
@@ -204,11 +169,11 @@ const styles = StyleSheet.create({
   plot: { justifyContent: 'flex-end', alignItems: 'center' },
   bar: { justifyContent: 'flex-end', alignItems: 'center' },
   clip: { overflow: 'hidden' },
-  rider: { position: 'absolute', bottom: sp[4], left: -sp[24], right: -sp[24], alignItems: 'center' },
+  rider: { position: 'absolute', bottom: 0, left: -sp[24], right: -sp[24], alignItems: 'center' },
   planned: { marginBottom: sp[4] },
   written: { alignItems: 'center' },
-  number: { paddingHorizontal: sp[4] },
-  snacks: { flexDirection: 'row', marginTop: -sp[2], marginBottom: -sp[2] },
+  number: { paddingHorizontal: sp[4], marginBottom: sp[8] },
+  band: { marginBottom: -sp[6] },
   tick: { marginTop: sp[8], minWidth: sp[12] },
   year: { alignSelf: 'stretch', minHeight: sp[18], marginTop: sp[4] },
   yearText: { width: sp[60] },
