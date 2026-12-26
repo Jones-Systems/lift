@@ -224,7 +224,7 @@ final class LiveKinematicsEngine {
   private var lastSignalTime: Double?
   private var bodyScale: Double?
   private var restSignal: Double?
-  private var lastRestTime = 0.0
+  private var lastRestTime: Double?
   private var rep: RepAccumulator?
   private var barStartX: Double?
 
@@ -245,6 +245,7 @@ final class LiveKinematicsEngine {
     smoothedSignal = nil
     lastSignalTime = nil
     restSignal = nil
+    lastRestTime = nil
     rep = nil
     barStartX = nil
     phase = framesWithPose > 0 ? .ready : .noPose
@@ -466,6 +467,13 @@ final class LiveKinematicsEngine {
 
   private func advance(signal raw: Double?, timestampSec t: Double, angles: MovementAngles, inZone: Bool,
     bar: BarTrackPoint?, poseConfidence: Double, hasPose: Bool, onRep: ((MovementRepSummary) -> Void)?) {
+    if bar != nil, let previous = lastSignalTime, t - previous > PlateTracker.maximumGapSec + 1e-6 {
+      // Drop the open rep and stale smoothing. Keep only the resting height so
+      // a return partway through a lift cannot start a new rep until we see rest.
+      let rest = restSignal
+      resetLoadSignal()
+      restSignal = rest
+    }
     if let raw {
       // Exponential smoothing with a ~60 ms time constant, independent of the sampling rate.
       let dt = lastSignalTime.map { max(t - $0, 0) } ?? 0
@@ -491,7 +499,7 @@ final class LiveKinematicsEngine {
         restSignal = excursion < 0 ? signal : rest * 0.9 + signal * 0.1
         lastRestTime = t
         if let barX = bar?.x { barStartX = barX }
-      } else if excursion >= Self.startExcursion {
+      } else if excursion >= Self.startExcursion, let lastRestTime {
         var started = RepAccumulator(startSec: lastRestTime, signal: signal)
         started.barStartX = barStartX
         rep = started

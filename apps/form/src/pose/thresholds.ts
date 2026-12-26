@@ -156,6 +156,8 @@ export const BAR_OUTLIER_GATE = 13.8;
 export const BAR_REACQUIRE_AFTER = 3;
 /** A gap longer than this many seconds breaks the track; positions inside it are interpolated. */
 export const BAR_MAX_GAP_S = 0.4;
+/** Longer gaps between measurements interrupt a rep. Matches PlateTracker.maximumGapSec. */
+export const BAR_REP_MAX_GAP_S = 0.5;
 
 /** Bar over mid-foot, as a share of standing height: beyond warn is noted, beyond issue is clear. */
 export const BAR_MIDFOOT_WARN_SHARE_OF_HEIGHT = 0.03;

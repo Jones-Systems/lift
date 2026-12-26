@@ -11,7 +11,7 @@ import {
   midpoint, point, seen, smooth, weakest, type Point,
 } from './geometry';
 import {
-  BAR_CONFIDENCE_GATE, FRONT_MIN_SHOULDER_TO_TORSO, PRE_SET,
+  BAR_CONFIDENCE_GATE, BAR_REP_MAX_GAP_S, FRONT_MIN_SHOULDER_TO_TORSO, PRE_SET,
   BAR_COVERAGE_GATE, BAR_MIDFOOT_ISSUE_SHARE_OF_HEIGHT, BAR_MIDFOOT_WARN_SHARE_OF_HEIGHT, BENCH_TOWARD_FEET_MAX_SHARE_OF_TRAVEL,
   DEPTH_PASS_MAX_THIGH_ABOVE_LEVEL_DEG, DEPTH_WARN_MAX_THIGH_ABOVE_LEVEL_DEG, FRAME_EDGE_MARGIN, HEEL_RISE_ISSUE_SHARE_OF_SHIN,
   HEEL_RISE_WARN_SHARE_OF_SHIN, HIGH_CONFIDENCE_COVERAGE, HIGH_CONFIDENCE_JOINT, HINGE_ISSUE_FACTOR, HINGE_KNEE_TO_HIP_MAX,
@@ -358,7 +358,7 @@ function checkPreSet(frames: readonly PreSetFrame[], exercise: ExerciseKind, { v
 
 // Rep segmentation ---------------------------------------------------------------------------
 
-type Signal = { t: number[]; y: number[] };
+type Signal = { t: number[]; y: number[]; breaks?: number[] };
 
 function landmarkSignal(frames: readonly PoseFrame[], joint: Joint): Signal | null {
   if (coverage(frames, [joint]) < MIN_TRACKED_FRAME_SHARE) return null;
@@ -368,8 +368,22 @@ function landmarkSignal(frames: readonly PoseFrame[], joint: Joint): Signal | nu
 
 function barSignal(track: readonly SmoothedBarPoint[]): Signal | null {
   if (barCoverage(track) < BAR_COVERAGE_GATE) return null;
-  const kept = track.filter(p => p.status !== 'gap');
-  return { t: kept.map(p => p.t), y: kept.map(p => p.y) };
+  // The bridge can omit occluded frames entirely.
+  // Predicted and rejected samples cannot extend the last actual sighting.
+  const kept: SmoothedBarPoint[] = [];
+  const breaks: number[] = [];
+  let measuredCount = 0;
+  for (const point of track) {
+    const previous = kept[measuredCount - 1];
+    if (previous && point.t - previous.t > BAR_REP_MAX_GAP_S + 1e-6) {
+      kept.length = measuredCount;
+      if (point.status !== 'measured') continue;
+      breaks.push(measuredCount);
+    }
+    if (point.status !== 'gap') kept.push(point);
+    if (point.status === 'measured') measuredCount = kept.length;
+  }
+  return { t: kept.map(p => p.t), y: kept.map(p => p.y), breaks };
 }
 
 /** Time where a series falls through a threshold between samples i and i + 1 (linear). */
@@ -408,6 +422,23 @@ export function segmentReps(signal: Signal, preferred: RepStart, minTravel: numb
   const startShare = (startLevel - top) / travel;
   const start: RepStart = startShare <= REP_START_END_SHARE ? 'top' : startShare >= 1 - REP_START_END_SHARE ? 'bottom' : preferred;
   const excursion = y.map(v => (start === 'top' ? (v - top) / travel : (bottom - v) / travel));
+  if (!signal.breaks?.length) return segmentRun(t, excursion, start);
+
+  // Keep the set's direction and range. Never compute speeds or phase bounds
+  // across a loss, and skip a partial return until we see the bar at rest.
+  const reps: Rep[] = [];
+  let from = 0;
+  for (const end of [...signal.breaks, t.length]) {
+    if (from > 0) while (from < end && excursion[from]! > REP_UP_SHARE) from += 1;
+    for (const rep of segmentRun(t.slice(from, end), excursion.slice(from, end), start)) {
+      reps.push({ ...rep, index: reps.length });
+    }
+    from = end;
+  }
+  return reps;
+}
+
+function segmentRun(t: number[], excursion: number[], start: RepStart): Rep[] {
   // Rate of excursion: positive while moving away from the resting position.
   const rate = excursion.map((_, i) => {
     const a = Math.max(0, i - 1); const b = Math.min(excursion.length - 1, i + 1);
