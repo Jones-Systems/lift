@@ -17,8 +17,8 @@ const [{ migrations }, { lifecycleMigration }, guards, { Domain }, { DomainError
 ]);
 const code = expected => error => error instanceof DomainError && error.code === expected;
 
-function fixture(t) {
-  const db = new Database(':memory:'); t.after(() => db.close()); db.pragma('foreign_keys = ON');
+function fixture(t, options = {}) {
+  const db = new Database(':memory:', options); t.after(() => db.close()); db.pragma('foreign_keys = ON');
   for (const migration of migrations.filter(value => value.version <= 7)) db.exec(migration.sql);
   db.exec(lifecycleMigration.sql); db.exec(feedbackMigrationSql);
   const disabled = new Map();
@@ -134,6 +134,85 @@ function blocked(view) {
   for (const output of view.derivations) { assert.equal(output.status, 'blocked'); assert.equal(output.value, null); }
 }
 
+test('one pass over retained events and one projection read per read, correction and retry', t => {
+  let visits = 0, reads = 0;
+  const f = fixture(t, { verbose(sql) { if (/^SELECT .*FROM feedback_projections/i.test(sql)) reads++; } });
+  const actor = f.contexts.A, { accountId } = actor;
+  const initial = confirmed(f, f.content('seed', f.contextScope));
+  const binding = initial.current.sources[0].binding;
+  const insert = f.db.prepare('INSERT INTO feedback_events VALUES(?,?,?,?)');
+  f.db.transaction(() => {
+    for (let sequence = 3; sequence <= 500; sequence++) {
+      const event = { accountId, eventId: `seed-${sequence}`, recordId: 'feedback-one', expectedRevision: sequence - 1,
+        ...(sequence % 2 ? { kind: 'correct', content: f.content(sequence, f.contextScope) } : { kind: 'confirm' }) };
+      insert.run(accountId, sequence, event.eventId, JSON.stringify({ sequence, event, beforeBinding: binding, afterBinding: binding }));
+    }
+    f.db.prepare('UPDATE feedback_state SET ledger_revision=500 WHERE account_id=?').run(accountId);
+  })();
+  const request = f.command('correct', { content: f.content('replacement') });
+  const expected = f.service.read(actor);
+  const service = createFeedbackLedgerService({ ...f.deps, store: { ...f.store, loadWithinWrite(...args) {
+    const state = f.store.loadWithinWrite(...args);
+    for (const entry of state.entries) {
+      const event = entry.event;
+      Object.defineProperty(entry, 'event', { get() { visits++; return event; } });
+    }
+    return state;
+  } } });
+  const counts = [];
+  function measure(operation) {
+    visits = reads = 0;
+    f.calls.length = 0;
+    const result = operation();
+    counts.push({ visits, reads, computes: [...f.calls] });
+    return result;
+  }
+  assert.deepEqual(measure(() => service.read(actor)), expected);
+  const accepted = measure(() => service.mutate(actor, request));
+  assert.deepEqual(accepted.receipt, { eventId: request.event.eventId, recordId: 'feedback-one', cause: 'correct',
+    outcome: 'changed', revision: 501, reason: null, acceptedLedgerRevision: 501 });
+  assert.equal(accepted.current.projectionRevision, expected.projectionRevision + 1);
+  assert.deepEqual(accepted.current.records[0].content, request.event.content);
+  blocked(accepted.current);
+  assert.deepEqual(measure(() => service.mutate(actor, request)), { ...accepted, replayed: true });
+  assert.deepEqual(f.service.read(actor), accepted.current);
+  assert.deepEqual(counts, [
+    { visits: 500, reads: 1, computes: ['observed', 'summary'] },
+    { visits: 500, reads: 1, computes: [] },
+    { visits: 501, reads: 1, computes: [] },
+  ]);
+});
+
+test('unrelated invalidation reuses a current projection but never bypasses authority or source checks', t => {
+  const f = fixture(t), actor = f.contexts.A, expected = confirmed(f).current;
+  const replace = t.mock.method(f.store, 'replaceWithinWrite');
+  const invalidate = () => f.lifecycle.withActiveWrite(actor, () =>
+    f.service.invalidateWithinWrite(actor, [{ kind: 'plan', id: 'unrelated' }]));
+  f.calls.length = 0;
+  assert.deepEqual(invalidate(), expected);
+  assert.deepEqual(f.calls, []);
+  assert.equal(replace.mock.callCount(), 0);
+  f.authority.set('observed', false);
+  blocked(invalidate());
+  f.authority.set('observed', true);
+  assert.equal(observed(invalidate()).status, 'ready');
+  f.domain.patchDocument(actor.accountId, 'profile', { expectedRevision: 0, injuryHistory: 'synthetic update' });
+  blocked(invalidate());
+});
+
+test('an unrelated invalidation still rejects a concurrent revision change inside a guard', t => {
+  const f = fixture(t), actor = f.contexts.A;
+  confirmed(f);
+  const before = f.dump();
+  const service = createFeedbackLedgerService({ ...f.deps, derivationAuthorityWithinWrite(context, recipe) {
+    f.db.prepare('UPDATE feedback_state SET projection_revision=projection_revision+1 WHERE account_id=?').run(context.accountId);
+    return f.deps.derivationAuthorityWithinWrite(context, recipe);
+  } });
+  assert.throws(() => f.lifecycle.withActiveWrite(actor, () =>
+    service.invalidateWithinWrite(actor, [{ kind: 'session', id: 'unrelated' }])), code('feedback_ledger_conflict'));
+  assert.deepEqual(f.dump(), before);
+});
+
 test('durable SQL retains distinct constructs, immutability and source qualifications; canonical writer is entered once', t => {
   const f = fixture(t), content = f.content();
   content.payload.signals = [
@@ -238,7 +317,11 @@ test('confirmation cannot refresh a stale witness; correction can bind fresh sou
 test('client witness, foreign account and mismatched scope/occurrence selection cannot supply authority', t => {
   const f = fixture(t), request = f.command('record', { content: f.content() });
   const forged = structuredClone(request); forged.expectedWitness.profileRevision += 100;
-  assert.equal(f.service.mutate(f.contexts.A, forged).receipt.reason, 'source-witness-conflict');
+  const before = f.service.read(f.contexts.A);
+  const refused = f.service.mutate(f.contexts.A, forged);
+  assert.equal(refused.receipt.reason, 'source-witness-conflict');
+  assert.deepEqual(refused.current, before);
+  assert.deepEqual(f.service.mutate(f.contexts.A, forged), { ...refused, replayed: true });
   assert.throws(() => f.service.mutate(f.contexts.B, request), code('feedback_account_mismatch'));
   const foreign = f.command('record', { content: f.content() }); foreign.selection = f.selections.B;
   assert.equal(f.service.mutate(f.contexts.A, foreign).receipt.reason, 'source-missing');

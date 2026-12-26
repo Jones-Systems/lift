@@ -91,9 +91,10 @@ export type FeedbackLedgerReplacement = Readonly<{
 }>;
 export interface FeedbackLedgerStore {
   loadWithinWrite(context: AccountContext): FeedbackLedgerState;
+  assertVersionsWithinWrite(context: AccountContext, expected: FeedbackVersions): void;
   receiptWithinWrite(context: AccountContext, lookup: { eventId: string } | { idempotencyKey: string }): FeedbackStoredReceipt | null;
   replaceWithinWrite(context: AccountContext, expected: FeedbackVersions, replacement: FeedbackLedgerReplacement): FeedbackVersions;
-  dependsOnWithinWrite(context: AccountContext, sources: readonly FeedbackSourceKey[]): boolean;
+  dependsOnWithinWrite(context: AccountContext, sources: readonly FeedbackSourceKey[], projection?: FeedbackStoredProjection): boolean;
 }
 export type FeedbackStoreDependencies = Readonly<{
   db: Sqlite;

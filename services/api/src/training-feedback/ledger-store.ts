@@ -2,7 +2,7 @@ import { DomainError } from '../errors.js';
 import { prepareCached } from '../lifecycle/guards.js';
 import type { AccountContext } from '../lifecycle/types.js';
 import type { FeedbackLedgerEntry, FeedbackLedgerStore, FeedbackMinimalReceipt, FeedbackSourceKey,
-  FeedbackStoreDependencies, FeedbackStoredProjection } from './ledger-types.js';
+  FeedbackStoreDependencies, FeedbackStoredProjection, FeedbackVersions } from './ledger-types.js';
 
 export function feedbackCanonical(value: unknown): string {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
@@ -26,14 +26,27 @@ export function createSqliteFeedbackLedgerStore(deps: FeedbackStoreDependencies)
   const versions = (accountId: string) => prepareCached(db, `SELECT ledger_revision AS ledgerRevision,
     projection_revision AS projectionRevision FROM feedback_state WHERE account_id=?`).get(accountId) as
       { ledgerRevision: number; projectionRevision: number } | undefined;
+  function checkVersions(context: AccountContext, expected: FeedbackVersions): FeedbackVersions {
+    const actual = versions(context.accountId) ?? { ledgerRevision: 0, projectionRevision: 0 };
+    if (actual.ledgerRevision !== expected.ledgerRevision || actual.projectionRevision !== expected.projectionRevision)
+      throw new DomainError(409, 'feedback_ledger_conflict');
+    return actual;
+  }
+  const projectionData = (accountId: string) => (prepareCached(db, 'SELECT data FROM feedback_projections WHERE account_id=?')
+    .get(accountId) as { data: string } | undefined)?.data;
+  // Keep the exact bytes for the version check, independent of edits to the decoded view.
+  const loaded = new WeakMap<FeedbackVersions, { accountId: string; data: string | undefined }>();
   const store: FeedbackLedgerStore = {
     loadWithinWrite: context => within(context, () => {
       const state = versions(context.accountId) ?? { ledgerRevision: 0, projectionRevision: 0 };
       const entries = (prepareCached(db, 'SELECT data FROM feedback_events WHERE account_id=? ORDER BY sequence')
         .all(context.accountId) as { data: string }[]).map(row => JSON.parse(row.data) as FeedbackLedgerEntry);
-      const projection = prepareCached(db, 'SELECT data FROM feedback_projections WHERE account_id=?').get(context.accountId) as { data: string } | undefined;
-      return { ...state, entries, projection: projection ? JSON.parse(projection.data) as FeedbackStoredProjection : null };
+      const data = projectionData(context.accountId);
+      const snapshot = { ...state, entries, get projection() { return data ? JSON.parse(data) as FeedbackStoredProjection : null; } };
+      loaded.set(snapshot, { accountId: context.accountId, data });
+      return snapshot;
     }),
+    assertVersionsWithinWrite: (context, expected) => within(context, () => { checkVersions(context, expected); }),
     receiptWithinWrite: (context, lookup) => within(context, () => {
       const row = ('eventId' in lookup
         ? prepareCached(db, 'SELECT event_id,intent_digest,data FROM feedback_receipts WHERE account_id=? AND event_id=?').get(context.accountId, lookup.eventId)
@@ -42,21 +55,18 @@ export function createSqliteFeedbackLedgerStore(deps: FeedbackStoreDependencies)
           .get(context.accountId, lookup.idempotencyKey)) as { event_id: string; intent_digest: string; data: string } | undefined;
       return row ? { eventId: row.event_id, intentDigest: row.intent_digest, receipt: JSON.parse(row.data) as FeedbackMinimalReceipt } : null;
     }),
-    dependsOnWithinWrite: (context, sources) => within(context, () => {
-      const row = prepareCached(db, 'SELECT data FROM feedback_projections WHERE account_id=?').get(context.accountId) as { data: string } | undefined;
-      const comparisonKeys = new Set(row ? (JSON.parse(row.data) as FeedbackStoredProjection).derivations
-        .flatMap(node => node.comparisonDependencies ?? []).map(feedbackCanonical) : []);
+    dependsOnWithinWrite: (context, sources, projection) => within(context, () => {
+      const prior = projection ?? JSON.parse(projectionData(context.accountId) ?? 'null') as FeedbackStoredProjection | null;
+      const comparisonKeys = new Set(prior?.derivations.flatMap(node => node.comparisonDependencies ?? []).map(feedbackCanonical));
       return sources.some(source => comparisonKeys.has(feedbackCanonical(source)) || ('id' in source && !!prepareCached(db,
         'SELECT 1 FROM feedback_dependencies WHERE account_id=? AND kind=? AND source_id=? LIMIT 1'
       ).get(context.accountId, source.kind, source.id)));
     }),
     replaceWithinWrite: (context, expected, replacement) => within(context, () => {
-      const actual = versions(context.accountId) ?? { ledgerRevision: 0, projectionRevision: 0 };
-      if (actual.ledgerRevision !== expected.ledgerRevision || actual.projectionRevision !== expected.projectionRevision)
-        throw new DomainError(409, 'feedback_ledger_conflict');
+      const actual = checkVersions(context, expected);
       const encoded = feedbackCanonical(replacement.projection);
-      const prior = prepareCached(db, 'SELECT data FROM feedback_projections WHERE account_id=?').get(context.accountId) as { data: string } | undefined;
-      const changed = encoded !== prior?.data;
+      const snapshot = loaded.get(expected);
+      const changed = encoded !== (snapshot?.accountId === context.accountId ? snapshot.data : projectionData(context.accountId));
       const next = { ledgerRevision: actual.ledgerRevision + (replacement.entry ? 1 : 0),
         projectionRevision: actual.projectionRevision + (changed ? 1 : 0) };
       if (!Number.isSafeInteger(next.ledgerRevision) || !Number.isSafeInteger(next.projectionRevision))

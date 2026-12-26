@@ -213,6 +213,20 @@ test('incomparable and recognized unavailable results stay null and retain reaso
   assert.equal(JSON.stringify(node(unavailable).comparisonLineage).includes('volumeKgRepetitions'), false);
 });
 
+test('unrelated invalidation rechecks comparison association before reusing a ready result', t => {
+  const f = fixture(t), calls = f.calls.length;
+  const invalidate = () => f.lifecycle.withActiveWrite(f.context, () =>
+    f.service.invalidateWithinWrite(f.context, [{ kind: 'plan', id: 'unrelated' }]));
+  const initial = invalidate();
+  assert.equal(node(initial).status, 'ready');
+  assert.equal(f.calls.length, calls);
+  f.denyAssociation();
+  const denied = invalidate();
+  blocked(denied);
+  assert.equal(denied.projectionRevision, initial.projectionRevision + 1);
+  assert.equal(f.calls.length, calls);
+});
+
 test('shared identity invalidation hook replays inside the caller writer and rolls back with the source mutation', t => {
   const f = fixture(t), before = f.dump();
   const source = f.work.baseline.selection;
