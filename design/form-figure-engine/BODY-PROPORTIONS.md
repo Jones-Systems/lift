@@ -270,7 +270,7 @@ about one in twenty has 23° or less. **18° is rare.**
 - **Height hardly changes the angles, but it changes the help.** The same 2 cm under a longer foot is a gentler slope, so a tall person gets less from it.
 - **It agrees with the studies we have, a little on the careful side.** Lean rises 0.44° for each degree the shin test falls short, over readings of 26 to 40° ([studied](https://doi.org/10.1519/JSC.0000000000001872): 0.64°, standard error 0.24). A
   [wider stance](https://pmc.ncbi.nlm.nih.gov/articles/PMC6033510/) and a [2.5 cm heel wedge](https://pubmed.ncbi.nlm.nih.gov/28538320/) both helped in trials.
-- **Simulated builds.** We drew 450 men from the survey's spread, with ankle limits of 10 to 35°. All 5,400 lifts fitted. Previously one lunge failed.
+- **Earlier simulated builds.** We drew 450 men from the survey's spread, with ankle limits of 10 to 35°. All 5,400 lifts fitted. Previously one lunge failed.
   The first 24 builds per seed also went through a full audit of each rep. It passed **1,728 of 1,728**, up from 1,714. On 144 further builds drawn once after the fixes,
   **1,715 of 1,728** passed. The original six seeds start at 11 and the six unseen seeds at 100011. Each set advances by 1,000.
 - **What changed.** A fit at one end of a rep can miss what happens in between. The press now checks the wrist as the bar passes the face.
@@ -279,6 +279,41 @@ about one in twenty has 23° or less. **18° is rare.**
   kept the largest knee change under 3° when a foot grew by 1 cm in the extra deadlift check (178 cm, 20° ankle limit).
 - **When a fit fails.** The fitter checks 13 depths for a finite pose, standing ankle bend and squat limits. It checks starting plate height when stands are specified. If a limit fails, guidance falls back to the scanned figure for that lift with a note.
   The full audit is a separate test. It can still catch faults the fitter misses.
+
+### Fitting men and women after joining the two figures
+
+The earlier grip fix cleared the 152 cm curl. The 180 cm squat also passed. The 152 cm lunge still missed.
+We used the earlier 144 simulated men and 72 simulated women to find out why. The full audit flagged 13 lifts
+for men, 27 for women on the female figure and 33 for the same women on the original figure. After the changes,
+all 73 passed. Rechecking the other changed fits found no new misses.
+
+- In the lunge the old shift followed the difference between two hip widths. That missed where the planted toe
+  was when the back foot lifted. Swapping mass tables on the same pose made little difference. The fit now
+  checks the centre of mass of body and weights against the toe, and the bells against the legs during the step.
+- Lowering the shoulders still let a bar catch the thigh just before standing. This replaces the shoulder
+  adjustment above. Both deadlifts now bring the bar forward near the hip and spread its turn around the knee
+  to keep the hips from jerking.
+  Lunges and calf raises now let the bells move out. The fitted file records that distance in metres as `hands.space`.
+- A squat grip can free the shoulder but bend the wrist. Bring the elbows forward if the grip cannot do both.
+  The bench touch point also has to keep the forearms upright. In a row, check that at the chest and on the way up.
+- Changing the mass shares and centres on the female figure took one index pad from 2.999 to 3.003 mm inside the pull-up bar.
+  Flattening both index pads by 0.25 mm in the sculpt brought that contact to 2.754 mm. The joints did not move.
+
+**Fresh test after freezing the fit.** We drew 24 builds per group at seeds 200011 to 205011 in steps of 1,000.
+Height in cm followed a normal distribution, 175.6 ± 6.9 for men and 162.85 ± 6.42 for women, clipped to
+141–209 and 143–185. We drew parts together from the survey spread at that height and ankles from 33° ± 5°,
+clipped to 10–35°. We replayed each build before and after and counted warnings as misses. The two women's
+rows use the same 144 simulated builds.
+
+| Group and figure | Lifts passing out of 1,728, before → after | All 12 passing out of 144, before → after |
+|---|---:|---:|
+| Men, original | 1,718 → 1,725 | 134 → 141 |
+| Women, female | 1,665 → 1,724 | 86 → 140 |
+| Women, original | 1,647 → 1,723 | 75 → 139 |
+
+Of 154 misses, 142 cleared and 12 remained. No previously passing lift failed. The full audit found
+no thigh contacts past its limit and no sideways balance warnings after the fix. Both figures kept
+their 12 original playback tracks byte for byte against the joined version.
 
 ### Earlier comparison of women on the original model
 
@@ -290,7 +325,7 @@ finding, including a warning, as a miss. Keep the heights, part differences and 
 
 **Adding the women’s measurements exposed a fitting problem.** Of 1,728 lifts on 144 women, 1,685 passed before and 1,502 with those measurements.
 Fifteen misses cleared, 28 remained and 198 appeared. On 144 fresh women, 1,692 passed before and 1,507 with those measurements. The quick check returned
-every lift. Only 30 and 29 women respectively passed all 12. These counts describe this solver on the original skin.
+every lift. Only 30 and 29 women respectively passed all 12. These counts describe the earlier solver on the original skin.
 They tell us nothing about a woman's ability to lift.
 
 Missed lifts in each group of 144 women, with the cause on the build with those measurements unless marked otherwise.
@@ -311,8 +346,8 @@ Missed lifts in each group of 144 women, with the cause on the build with those 
 
 Findings can overlap within one lift. Of 447 misses, 361 involve a dumbbell going into a thigh. On the 152 cm test
 body, the curl starts 2 mm clear and reaches 19 mm inside at 12% depth. Adding 1° at the start still fails.
-Adding 2° clears this example. The lunge starts 9 mm clear and ends 9 mm inside. Check the whole path and
-fit hand spacing to the body before showing these lifts. Keep the weights and the audit limits fixed.
+Adding 2° clears this example. The lunge starts 9 mm clear and ends 9 mm inside. The later fit checks the path and
+changes hand spacing. Equipment and audit limits stay fixed.
 
 **Fixed equipment.** Try the average build at each whole centimetre, 140 through 185, at 35° and 14° limits.
 The first failing height is specific to the build and the audit. It is not a minimum height for the exercise.
@@ -327,16 +362,35 @@ The first failing height is specific to the build and the audit. It is not a min
   with free ankles and 163 cm at 14°. At 143 cm it goes about 11 mm in either way. With individual proportions
   even a 185 cm build can fail. Below 155 cm, 17 of 32 lunges missed, against one deadlift and one bench press.
 
-What is still weak:
+### What is still weak
 
 - **Real people differ more than bones explain.** See the first look at real squats below. The words say "about" and "give or take".
 - **Bones alone change little.** Without the ankle reading, most people see their own size and reach and nearly the usual angles.
 - **An ankle reading is only good to about 5°,** which is worth 3 or 4° of lean. The guidance carries that as a range.
-- **Unseen builds.** All 1,728 lifts passed the fitter’s 13 checks. The full audit found 13 misses. On six Romanian deadlifts, two deadlifts and one lunge,
+- **Fresh builds.** Men still had one squat jolt and two rows with an elbow jolt. Women on the female
+  figure had one row with an elbow jolt and three squats outside arm or wrist limits. One wrist bent
+  20° sideways. On the original figure the same women had three pull-ups with a snapping thumb, one
+  row with a tilted forearm and one bench press with a bent wrist. Every one passed the quick fit.
+- **Uneven builds.** Vary each part independently by up to 12% on 48 builds per group, seed 3.
+  All lifts fitted. The full audit passed 572 of 576 on the original figure for men and 569 on the female
+  figure for women. Two overhead presses on the female figure caught the head. In a separate test at 155, 178 and 195 cm,
+  changing one part by 1 cm moved a joint by at most 2.998° for men and 2.750° for women at five depths.
+- **Drawn contact.** The audit uses outlines. In six rendered builds the bar could still sit about 3 mm
+  inside a shin on a deadlift or 5 mm above the chest on a bench press. The elbows looked round at full bend.
+  Even scaling changed at most 0.006% of foreground pixels by over 20 brightness levels on the original
+  poses and 0.003% on fitted poses.
+  Applying equal input factors to the unscaled female figure changed up to 3.68%. Those factors use the
+  original man's dimensions, so they also change her proportions.
+- **Cost of the joined fit.** Against the previous men's solver on the same machine, median times for all
+  12 guides rose from 58 to 59 ms without a shin reading and 90 to 93 ms at 22°. With the just-in-time
+  compiler off they rose from 734 to 787 ms and 1,195 to 1,223 ms. We alternated the versions on 181
+  and 182 cm builds, four pairs with the compiler on and three with it off. The 181 cm build at 22°
+  needed 8,051 arm solves, up from 7,833. Phone timing remains unknown.
+- **Earlier tests on men.** All 1,728 lifts passed the fitter’s 13 checks. The full audit found 13 misses. On six Romanian deadlifts, two deadlifts and one lunge,
   a weight crossed the skin by 6 to 22 mm. Three squats missed an arm or wrist limit. One deadlift had a jolt.
-- **Extreme builds.** On 48 synthetic bodies with each part varied independently by up to 12%, all 576 lifts fitted and 560 passed the full audit, up from 528.
+- **Earlier extreme builds.** On 48 synthetic bodies with each part varied independently by up to 12%, all 576 lifts fitted and 560 passed the full audit, up from 528.
   One lunge previously failed to fit. Six lifts still put a weight into the skin, seven missed a joint or trunk angle and three had a jolt.
-- **Speed on a phone is unknown.** On a shared Mac, with Node's just-in-time compiler off, all 12 lifts with guidance took 0.81 s instead of 7.82 s
+- **Earlier timings.** On a shared Mac, with Node's just-in-time compiler off, all 12 lifts with guidance took 0.81 s instead of 7.82 s
   without a shin reading and 1.53 s instead of 9.53 s at 22°. These are medians of three paired runs on simulated 181 and 182 cm builds.
   With the compiler on, medians over four runs fell from 434 to 55 ms and from 536 to 89 ms, respectively.
   For a simulated 181 cm man with a 22° shin reading, solving the arms took 7,833 calls, down from 61,622. Guidance shares the checked poses and repeated
