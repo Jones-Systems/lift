@@ -519,8 +519,8 @@ test('a fault the newest checks could not measure is never reported as resolved'
   const faults = (rows: RollupRow[]) => buildMovementCapabilities(rows, new Date('2026-12-15T12:00:00Z'), 500, false).exercises[0]!.cohorts[0]!.faults;
   const old = ['depth', 'eccentric_tempo', 'bar_over_midfoot', 'velocity_loss'];
   const codes = (list: { code: string }[]) => list.map(fault => fault.code);
-  // Two newer checks measured everything and found none of them: all four are resolved.
-  assert.deepEqual(codes(faults([row(1, old), row(2, []), row(3, [])]).resolved), [...old].sort());
+  // Two newer checks measured the other faults. Depth and range scores alone cannot resolve a heel fault.
+  assert.deepEqual(codes(faults([row(1, [...old, 'heel_lift']), row(2, []), row(3, [])]).resolved), [...old].sort());
   // Two newer checks where the legs and the bar were hidden: nothing was measured, so nothing is resolved.
   const hidden = { depthConsistency: null, romScore: null, barPathEfficiency: null };
   assert.deepEqual(codes(faults([row(1, old), row(2, [], hidden, null), row(3, [], hidden, null)]).resolved), ['eccentric_tempo']);

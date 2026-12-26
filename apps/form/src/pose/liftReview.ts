@@ -88,7 +88,7 @@ function checkJoints(id: CheckId, exercise: ExerciseKind, c: Chain): Joint[] {
     case 'depth': return [c.hip, c.knee, c.ankle];
     case 'torsoLean': case 'hingeKnees': return legJoints(c);
     case 'hipsFirst': return [c.shoulder, c.hip];
-    case 'heelLift': return [c.ankle];
+    case 'heelLift': return [c.heel, c.knee, c.ankle];
     case 'lockout': return SPECS[exercise].family === 'press' ? armJoints(c) : SPECS[exercise].family === 'hinge' ? legJoints(c) : [c.hip, c.knee, c.ankle];
     case 'pressDepth': return armJoints(c);
     default: return [];
@@ -368,21 +368,21 @@ function measureRep(ctx: Ctx, rep: Rep): RepMeasures & { bottomShinDeg: number |
     out.hingeHipBendDeg = best.hip; out.hingeKneeBendDeg = best.knee;
     out.hingeKneeToHipRatio = best.hip > 0 ? best.knee / best.hip : null;
   }
-  if (family === 'squat') out.heelRiseShareOfShin = heelRise(ctx.frames, frames, rep, c);
+  if (family === 'squat' && coverage(frames, checkJoints('heelLift', exercise, c)) >= REP_FRAME_COVERAGE_GATE) {
+    out.heelRiseShareOfShin = heelRise(ctx.frames, frames, rep, c);
+  }
   return out;
 }
 
-/** Highest rise of the heel (ankle when heels are not seen) over the rep, as a share of shin length. */
+/** Highest observed heel rise over the rep relative to its starting height, as a share of shin length. */
 function heelRise(all: readonly PoseFrame[], frames: readonly PoseFrame[], rep: Rep, c: Chain): number | null {
-  const heelSeen = coverage(frames, [c.heel]) >= REP_FRAME_COVERAGE_GATE;
-  const joint = heelSeen ? c.heel : c.ankle;
-  const before = inSpan(all, rep.startT - LOCKOUT_WINDOW_S, rep.startT).map(f => seen(f, joint)?.y ?? Number.NaN);
-  const base = median(before.length ? before : [seen(frames[0]!, joint)?.y ?? Number.NaN]);
+  const before = inSpan(all, rep.startT - LOCKOUT_WINDOW_S, rep.startT).map(f => seen(f, c.heel)?.y ?? Number.NaN);
+  const base = median(before.length ? before : [seen(frames[0]!, c.heel)?.y ?? Number.NaN]);
   const shin = median(frames.map(f => {
     const k = seen(f, c.knee); const a = seen(f, c.ankle);
     return k && a ? distance(k, a) : Number.NaN;
   }));
-  const highest = minOf(frames.map(f => seen(f, joint)?.y ?? Number.NaN).filter(Number.isFinite));
+  const highest = minOf(frames.map(f => seen(f, c.heel)?.y ?? Number.NaN).filter(Number.isFinite));
   if (!Number.isFinite(base) || !Number.isFinite(shin) || shin <= 0 || highest === null) return null;
   return Math.max(0, (base - highest) / shin);
 }
