@@ -269,6 +269,76 @@ test('a late clean page cannot release a more recent conflict, even with another
   assert.equal(f.calls.length, 2);
 });
 
+for (const previous of [{ workoutSessionId: 'session-2' }, { setId: 'set-2' }, { exerciseKind: 'deadlift' },
+  { createdAt: '2026-12-14T10:00:01.000Z' }, { schemaVersion: 2 }]) {
+  test(`a receipt cannot reuse a check observed outside the workout: ${JSON.stringify(previous)}`, async t => {
+    t.mock.method(console, 'warn', () => {});
+    const f = fixture(async (path, method) => method === 'POST' ? saved()
+      : { items: path.includes('workoutSessionId') ? [] : [saved(previous)] });
+    await f.store.listMovementAssessments();
+    await f.store.listMovementAssessments({ workoutSessionId: 'session-1' });
+    await assert.rejects(f.store.saveMovementAssessment(input(), 'save'), { code: 'invalid_response' });
+    await assert.rejects(f.store.deleteMovementAssessment(id, 'delete'), { code: 'invalid_response' });
+    assert.equal(f.calls.length, 3);
+    const nextSignIn = fixture(async () => saved());
+    assert.equal((await nextSignIn.store.saveMovementAssessment(input(), 'save')).id, id);
+  });
+}
+
+test('a clean read authorizes the replacement check but never a stale confirmation for the same ID', async t => {
+  t.mock.method(console, 'warn', () => {});
+  let items = [saved()];
+  const f = fixture(async (_, method) => method === 'DELETE' ? { id, deleted: true } : { items });
+  const [original] = (await f.store.listMovementAssessments()).items;
+  items = [saved({ schemaVersion: 2 })];
+  await f.store.listMovementAssessments();
+  items = [saved({ workoutSessionId: 'session-2' })];
+  const [replacement] = (await f.store.listMovementAssessments()).items;
+  await assert.rejects(f.store.deleteMovementAssessment(id, 'stale', original), { code: 'invalid_response' });
+  assert.equal(f.calls.length, 3);
+  await f.store.deleteMovementAssessment(id, 'verified', replacement);
+  assert.equal(f.calls.at(-1)[3], 'verified');
+});
+
+for (const method of ['get', 'save']) {
+  test(`an unreadable ${method} response immediately restricts an earlier check`, async () => {
+    const f = fixture(async (path, verb) => verb === 'DELETE' ? { id, deleted: true }
+      : path.endsWith('/movement-assessments') && verb === 'GET' ? { items: [saved()] } : saved({ schemaVersion: 2 }));
+    const [original] = (await f.store.listMovementAssessments()).items;
+    await assert.rejects(method === 'get' ? f.store.getMovementAssessment(id) : f.store.saveMovementAssessment(input(), 'save'),
+      { code: 'invalid_response' });
+    await assert.rejects(f.store.deleteMovementAssessment(id, 'stale', original), { code: 'invalid_response' });
+    assert.equal(f.calls.length, 2);
+  });
+}
+
+test('an individual read also reserves the identity for this sign-in', async () => {
+  const f = fixture(async (_, method) => method === 'POST' ? saved() : saved({ setRevision: 1 }));
+  await f.store.getMovementAssessment(id);
+  await assert.rejects(f.store.saveMovementAssessment(input(), 'save'), { code: 'invalid_response' });
+});
+
+test('a page waiting for other lifts restricts cached checks immediately, without clearing older disputes', async t => {
+  t.mock.method(console, 'warn', () => {});
+  let items = [saved(), saved({ id: 'other', schemaVersion: 2 })];
+  const f = fixture(async () => ({ items }));
+  await f.store.listMovementAssessments();
+  items = [saved({ schemaVersion: 2 }), saved({ id: 'other' })];
+  await f.store.listMovementAssessments({ exerciseKind: 'squat' }, 'afterMerge');
+  for (const check of [id, 'other']) await assert.rejects(f.store.deleteMovementAssessment(check, 'delete'), { code: 'invalid_response' });
+  assert.equal(f.calls.length, 2);
+});
+
+for (const comparability of [null, { status: ' ' }, { comparableAssessmentCount: -1 }, { excludedAssessmentCount: -1 },
+  { currentProtocolFingerprint: 2 }]) {
+  test(`a lift without cohorts must validate comparability: ${JSON.stringify(comparability)}`, t => {
+    t.mock.method(console, 'warn', () => {});
+    const value = capabilities();
+    value.exercises.push({ exerciseKind: 'lunge', comparability });
+    assert.throws(() => decodeMovementCapabilities(value), { code: 'invalid_response' });
+  });
+}
+
 test('capabilities require distinct lifts across readable and newer rows', t => {
   t.mock.method(console, 'warn', () => {});
   const squat = capabilities().exercises[0], later = { exerciseKind: 'lunge' };

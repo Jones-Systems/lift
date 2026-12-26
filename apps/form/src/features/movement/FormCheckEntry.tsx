@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { WorkoutSession } from '../../api/domain';
-import type { MovementAssessmentRecord } from '../../api/movementAssessments';
+import { matchesAssessment, type MovementAssessmentRecord } from '../../api/movementAssessments';
 import { Icon } from '../shared/icons';
 import { newerItemsCopy } from '../shared/copy';
 import { L, t } from '../shared/tokens';
@@ -71,8 +71,9 @@ export function FormCheckEntry({ ports, target, assessments, sets, testID = 'for
         <Notice kind="info" text={MC.sessionAssessmentsFailed} captureId={`${testID}-error`} action={{ label: MC.tryAgain, onPress: assessments.reload }} />
       ) : null}
       <MovementCaptureFlow visible={checking} target={target} ports={ports} onClose={() => setChecking(false)}
-        onSaved={record => assessments.added(record)} onDeleted={id => assessments.removed(id)} />
-      <SavedAssessmentModal record={open && assessments.items.some(item => item.id === open.id) ? open : null} ports={ports} onClose={() => setOpen(null)} onDeleted={id => assessments.removed(id)} />
+        onSaved={assessments.added} onDeleted={assessments.removed} />
+      <SavedAssessmentModal record={open && ports.assessments && matchesAssessment(ports.assessments.identities.snapshot(), open)
+        && assessments.items.some(item => item.id === open.id) ? open : null} ports={ports} onClose={() => setOpen(null)} onDeleted={assessments.removed} />
     </View>
   );
 }

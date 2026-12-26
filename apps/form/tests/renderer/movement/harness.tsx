@@ -130,13 +130,15 @@ export function record(id: string, input: MovementAssessmentInput, createdAt = '
 
 export function fakeStore(initial: MovementAssessmentRecord[] = [], capabilities: MovementCapabilities | null = null) {
   const items = [...initial];
+  const identities = new AssessmentIdentities();
   let next = 1;
   const store = {
-    identities: new AssessmentIdentities(),
+    identities,
     saveMovementAssessment: jest.fn(async (input: MovementAssessmentInput, key: string) => {
       void key;
       const saved = record(`saved-${next++}`, input, `2026-12-15T11:0${next}:00.000Z`);
       items.push(saved);
+      identities.receipt(saved);
       return saved;
     }),
     listMovementAssessments: jest.fn(async (filters?: { workoutSessionId?: string; exerciseKind?: string }): Promise<MovementAssessmentList> =>

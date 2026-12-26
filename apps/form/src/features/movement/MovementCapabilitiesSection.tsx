@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ApiError } from '../../api/client';
 import {
-  AssessmentConflict, checkAssessmentIds, type MovementAssessmentList, type MovementAssessmentRecord,
+  AssessmentConflict, checkAssessmentIds, matchesAssessment, type MovementAssessmentList, type MovementAssessmentRecord,
   type MovementCapabilities, type MovementCohort, type MovementExerciseCapability,
 } from '../../api/movementAssessments';
 import { EmptyBlock } from '../../variants/a/components';
@@ -14,7 +14,7 @@ import { L, t } from '../shared/tokens';
 import { Notice, Panel, PlainAction, Spinner, Txt } from '../shared/ui';
 import { sessionDate } from '../training/model';
 import { MC } from './copy';
-import { useBlockedChecks } from './useSessionAssessments';
+import { useCheckIdentities } from './useSessionAssessments';
 import { exerciseKindLabel } from './exerciseMapping';
 import { CapabilityStrip } from './MovementReviewView';
 import { MovementCaptureFlow, SavedAssessmentModal } from './MovementCaptureFlow';
@@ -118,7 +118,7 @@ function CapabilityCard({ exercise, recent, onOpen }: {
 
 export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts }) {
   const store = ports.assessments;
-  const blocked = useBlockedChecks(store);
+  const identities = useCheckIdentities(store);
   const [state, setState] = useState<State>({ status: 'loading' });
   const [open, setOpen] = useState<MovementAssessmentRecord | null>(null);
   const [checking, setChecking] = useState(false);
@@ -171,7 +171,7 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
     );
   } else {
     const { capabilities, recent } = state.value;
-    const newest = recent.filter(item => !blocked?.has(item.id)).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    const newest = recent.filter(item => identities && matchesAssessment(identities, item)).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     body = (
       <>
         {newest.length !== recent.length ? (
@@ -193,12 +193,9 @@ export function MovementCapabilitiesSection({ ports }: { ports: MovementPorts })
     <View style={s.section} testID="movement-capabilities">
       <Txt role="sectionTitle" accessibilityRole="header">{MC.capabilitiesTitle}</Txt>
       {body}
-      <SavedAssessmentModal record={open && !blocked?.has(open.id) ? open : null} ports={ports} onClose={() => setOpen(null)} onDeleted={deleted} />
+      <SavedAssessmentModal record={open && identities && matchesAssessment(identities, open) ? open : null} ports={ports} onClose={() => setOpen(null)} onDeleted={deleted} />
       <MovementCaptureFlow visible={checking} target={{ exerciseKind: null }} ports={ports}
-        onClose={() => { setChecking(false); load(); }} onSaved={record => {
-          store.identities.receipt(record, state.status === 'ready' ? state.value.recent.find(item => item.id === record.id) : undefined);
-          load();
-        }} onDeleted={deleted} />
+        onClose={() => { setChecking(false); load(); }} onSaved={load} onDeleted={deleted} />
     </View>
   );
 }

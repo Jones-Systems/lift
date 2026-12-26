@@ -57,7 +57,7 @@ test('Workout: Check form binds the session, movement and last set; saved checks
   await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
     stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={ports({ fake, assessments: store })} />);
   await act(async () => {});
-  expect(store.listMovementAssessments).toHaveBeenCalledWith({ workoutSessionId: 'session-1', limit: 200 });
+  expect(store.listMovementAssessments).toHaveBeenCalledWith({ workoutSessionId: 'session-1', limit: 200 }, 'afterMerge');
   const badge = screen.getByTestId('a-form-check-badge-a-1');
   expect(within(badge).getByText(`Set 1 · Form ${Math.round(existing.capability.overallScore)} · 5 reps`)).toBeTruthy();
 
@@ -81,7 +81,7 @@ test('Workout: Check form binds the session, movement and last set; saved checks
   await press('movement-delete');
   expect(screen.getByText(MC.deleteConfirm)).toBeTruthy();
   await press('movement-delete-confirm-action');
-  expect(store.deleteMovementAssessment).toHaveBeenCalledWith('a-1', expect.any(String));
+  expect(store.deleteMovementAssessment).toHaveBeenCalledWith('a-1', expect.any(String), existing);
   expect(screen.queryByTestId('movement-saved-review')).toBeNull();
   expect(screen.queryByTestId('a-form-check-badge-a-1')).toBeNull();
 });
@@ -124,7 +124,7 @@ test('Workout: deleting a check straight after saving it stops saying Saved, dro
   expect(screen.getByTestId('movement-saved')).toBeTruthy();
   await press('movement-delete');
   await press('movement-delete-confirm-action');
-  expect(store.deleteMovementAssessment).toHaveBeenCalledWith('saved-1', expect.any(String));
+  expect(store.deleteMovementAssessment).toHaveBeenCalledWith('saved-1', expect.any(String), expect.objectContaining({ id: 'saved-1', setId: 'set-2' }));
   expect(screen.queryByTestId('movement-saved')).toBeNull();
   expect(screen.queryByTestId('movement-delete')).toBeNull();
   expect(screen.getByText(MC.deleted)).toBeTruthy();
@@ -280,6 +280,89 @@ const capabilities = decodeMovementCapabilities({
     cohorts: [cohort('v1.2.squat.side.tracker.reference.2-3.p0', true, 'a-1'), cohort('v1.1.squat.side.tracker.reference.2-3.p0', false, 'a-0')] }],
 });
 
+test.each(['Progress', 'Workout'])('%s cannot delete a different check using a reused save ID', async surface => {
+  const fake = fakeNative(), progress = surface === 'Progress';
+  const prior = { ...savedFor('b', 'set-1'), workoutSessionId: progress ? 'session-1' : 'session-2' };
+  const refresh = deferred<unknown>(), deleted: string[] = [];
+  let reads = 0, saves = 0;
+  const store = createMovementAssessmentStore(async (path, method, body) => {
+    if (path.endsWith('/capabilities')) return capabilities;
+    if (method === 'DELETE') { deleted.push(path); return { id: 'b', deleted: true }; }
+    if (method === 'POST') {
+      saves++;
+      return { ...body as object, id: 'b', accountId: prior.accountId, createdAt: at };
+    }
+    if (path.includes('workoutSessionId=session-1')) return { items: [] };
+    if (++reads === 1) return { items: [progress ? { ...prior, schemaVersion: 2 } : prior] };
+    return refresh.promise;
+  }, () => true, prior.accountId);
+  const movement = ports({ fake, assessments: store });
+  await render(<MovementCapabilitiesSection ports={movement} />);
+  await act(async () => {});
+  if (progress) {
+    expect(screen.getByTestId('movement-capabilities-newer')).toBeTruthy();
+    await press('movement-capabilities-start');
+    await press('movement-exercise-squat');
+  } else {
+    expect(screen.getByTestId('movement-recent-b')).toBeTruthy();
+    await cleanup();
+    await render(<WorkoutScreen resources={resources} appMode="basic" workout={workout(session('active'))} exercises={exercises} loadUnit="kg"
+      stats={null} onLeave={() => {}} onOpenCues={() => {}} movement={movement} />);
+    await act(async () => {});
+    await press('a-form-check-start');
+  }
+  await press('movement-choose-video');
+  await press('movement-analyze');
+  await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', true)); });
+  await press('movement-save');
+  expect(saves).toBe(1);
+  if (progress) {
+    expect(reads).toBe(2);
+    expect(screen.queryByTestId('movement-delete')).toBeNull();
+    await act(async () => { refresh.resolve({ items: [prior] }); });
+  }
+  if (screen.queryByTestId('movement-delete')) {
+    await press('movement-delete');
+    await press('movement-delete-confirm-action');
+  }
+  expect(deleted).toEqual([]);
+  expect(screen.queryByTestId('movement-saved')).toBeNull();
+  expect(screen.queryByTestId('movement-delete')).toBeNull();
+  expect(within(screen.getByTestId('movement-review')).getByText(MC.checkConflict)).toBeTruthy();
+  await press('movement-close');
+  if (progress) {
+    await press('movement-recent-b');
+    expect(screen.getByTestId('movement-delete')).toBeTruthy();
+  } else expect(screen.queryByTestId('a-form-check-badge-b')).toBeNull();
+});
+
+test('a capabilities failure cannot leave a newly unreadable cached check deletable', async () => {
+  const first = savedFor('a', 'set-1'), next = savedFor('b', 'set-2'), deleted: string[] = [];
+  const page = deferred<unknown>();
+  const store = createMovementAssessmentStore(async (path, method) => {
+    if (method === 'DELETE') { deleted.push(path); return { id: 'a', deleted: true }; }
+    if (path.endsWith('/capabilities')) {
+      if (deleted.length) throw new Error('synthetic outage');
+      return capabilities;
+    }
+    return deleted.length ? page.promise : { items: [first, next] };
+  }, () => true, first.accountId);
+  await render(<MovementCapabilitiesSection ports={ports({ assessments: store })} />);
+  await act(async () => {});
+  await press('movement-recent-a');
+  await press('movement-delete');
+  await press('movement-delete-confirm-action');
+  expect(screen.getByTestId('movement-capabilities-stale')).toBeTruthy();
+  await press('movement-recent-b');
+  await press('movement-delete');
+  expect(screen.getByTestId('movement-delete-confirm-action')).toBeTruthy();
+  await act(async () => { page.resolve({ items: [{ ...next, schemaVersion: 2 }] }); });
+  if (screen.queryByTestId('movement-delete-confirm-action')) await press('movement-delete-confirm-action');
+  expect(deleted).toEqual(['/v1/movement-assessments/a']);
+  expect(screen.queryByTestId('movement-recent-b', { includeHiddenElements: true })).toBeNull();
+  expect(screen.queryByTestId('movement-delete-confirm-action')).toBeNull();
+});
+
 test('Progress: Movement capabilities show scores, the comparable trend, the protocol notice, faults, and recent checks to open or delete', async () => {
   const { store } = fakeStore([savedFor('a-1', 'set-1')], capabilities);
   await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
@@ -297,7 +380,7 @@ test('Progress: Movement capabilities show scores, the comparable trend, the pro
   expect(screen.getByTestId('movement-saved-review')).toBeTruthy();
   await press('movement-delete');
   await press('movement-delete-confirm-action');
-  expect(store.deleteMovementAssessment).toHaveBeenCalledWith('a-1', expect.any(String));
+  expect(store.deleteMovementAssessment).toHaveBeenCalledWith('a-1', expect.any(String), savedFor('a-1', 'set-1'));
   expect(store.getMovementCapabilities).toHaveBeenCalledTimes(2);
 });
 

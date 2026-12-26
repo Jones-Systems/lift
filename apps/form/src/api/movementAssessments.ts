@@ -1,7 +1,7 @@
 // Account-scoped derived Movement Assessments and longitudinal Movement Capabilities. Only numbers, short coaching
 // text and a downsampled normalized bar path cross this boundary. Video, photos, frames and pose landmarks never do:
 // the request is refused on the device before dispatch, and every response is checked against the same contract.
-import { isReplyWord, newerThanApp, replyFields, replyItems, sentField } from './replyFields';
+import { isNewerThanApp, isReplyWord, newerThanApp, replyFields, replyItems, sentField } from './replyFields';
 import { ApiError } from './transport';
 
 export const MOVEMENT_ASSESSMENT_SCHEMA_VERSION = 1 as const;
@@ -135,7 +135,7 @@ export interface MovementAssessmentStore {
   saveMovementAssessment(input: MovementAssessmentInput, key: string): Promise<MovementAssessmentRecord>;
   listMovementAssessments(filters?: MovementListFilters, resolution?: 'afterMerge'): Promise<MovementAssessmentList>;
   getMovementAssessment(id: string): Promise<MovementAssessmentRecord>;
-  deleteMovementAssessment(id: string, key: string): Promise<void>;
+  deleteMovementAssessment(id: string, key: string, expected?: MovementAssessmentRecord): Promise<void>;
   getMovementCapabilities(filters?: { exerciseKind?: MovementExerciseKind }): Promise<MovementCapabilities>;
 }
 
@@ -145,33 +145,61 @@ export class AssessmentConflict extends ApiError {
   }
 }
 
+type AssessmentIdentity = { state: 'newer' | 'conflict' }
+  | { state: 'readable'; fingerprint: string; disputed: boolean };
+type IdentitySnapshot = ReadonlyMap<string, AssessmentIdentity>;
+
+// The decoder constructs frozen records in a fixed field order, independent of wire order.
+const fingerprint = (record: MovementAssessmentRecord) => JSON.stringify(record);
+export function matchesAssessment(identities: IdentitySnapshot, record: MovementAssessmentRecord) {
+  const known = identities.get(record.id);
+  return known?.state === 'readable' && known.fingerprint === fingerprint(record);
+}
+
 /** Shared by the lists and any reviews still open in this sign-in. A save receipt cannot clear a disputed ID. */
 export class AssessmentIdentities {
-  private blocked = new Map<string, 'newer' | 'conflict'>();
+  private known = new Map<string, AssessmentIdentity>();
   private readonly listeners = new Set<() => void>();
-  snapshot = (): ReadonlyMap<string, 'newer' | 'conflict'> => this.blocked;
+  snapshot = (): IdentitySnapshot => this.known;
   subscribe = (notify: () => void) => {
     this.listeners.add(notify);
     return () => { this.listeners.delete(notify); };
   };
-  private publish(next: typeof this.blocked) {
-    this.blocked = next;
+  private publish(next: typeof this.known) {
+    this.known = next;
     this.listeners.forEach(notify => notify());
   }
   quarantine(ids: readonly string[]) {
-    const next = new Map(this.blocked);
-    for (const id of ids) next.set(id, 'conflict');
+    const next = new Map(this.known);
+    for (const id of ids) next.set(id, { state: 'conflict' });
     this.publish(next);
   }
-  /** Only a clean read started after the conflict and actually containing the ID can make it actionable. */
-  accept(before: ReturnType<AssessmentIdentities['snapshot']>, { items, newer = [] }: MovementAssessmentList) {
-    const next = new Map(this.blocked);
-    if (before === this.blocked) for (const { id } of items) next.delete(id);
-    for (const { id } of newer) if (!next.has(id)) next.set(id, 'newer');
-    if (next.size !== this.blocked.size || [...next.keys()].some(id => !this.blocked.has(id))) this.publish(next);
+  /** Every validated page can restrict an ID, even if another page or the capabilities request fails. */
+  observe({ items, newer = [] }: MovementAssessmentList, before?: IdentitySnapshot) {
+    const next = new Map(this.known);
+    for (const item of items) {
+      const prior = next.get(item.id);
+      if (!prior) next.set(item.id, { state: 'readable', fingerprint: fingerprint(item), disputed: false });
+      else if (prior.state === 'readable' && !matchesAssessment(next, item)) next.set(item.id, { state: 'conflict' });
+      else if (prior.state !== 'readable' && before?.get(item.id) === prior) {
+        // A clean read can verify this record for deletion. A later receipt still cannot claim the disputed ID.
+        next.set(item.id, { state: 'readable', fingerprint: fingerprint(item), disputed: true });
+      }
+    }
+    for (const { id } of newer) next.set(id, { state: next.get(id)?.state === 'conflict' ? 'conflict' : 'newer' });
+    if (newer.length || items.some(({ id }) => next.get(id) !== this.known.get(id))) this.publish(next);
   }
-  receipt(record: MovementAssessmentRecord, prior?: MovementAssessmentRecord) {
-    if (this.blocked.has(record.id) || (prior && JSON.stringify(record) !== JSON.stringify(prior))) this.quarantine([record.id]);
+  /** Only a complete, current read started after the last restriction can verify the exact record it saw. */
+  accept(before: IdentitySnapshot, list: MovementAssessmentList) {
+    this.observe(list, before);
+  }
+  receipt(record: MovementAssessmentRecord) {
+    const prior = this.known.get(record.id);
+    if (!prior) this.observe({ items: [record] });
+    else if (prior.state !== 'readable' || prior.disputed || !matchesAssessment(this.known, record)) {
+      this.quarantine([record.id]);
+      throw new AssessmentConflict([record.id]);
+    }
   }
 }
 
@@ -390,6 +418,14 @@ function decodeCohort(value: unknown, oneOf: ReadWord): MovementCohort {
   });
 }
 
+function decodeComparability(value: unknown, oneOf: ReadWord) {
+  const row = fields(value, ['status', 'currentProtocolFingerprint', 'comparableAssessmentCount', 'excludedAssessmentCount']);
+  return Object.freeze({ status: oneOf(row.status, ['single_protocol', 'protocol_changed'] as const),
+    currentProtocolFingerprint: text(row.currentProtocolFingerprint, 96),
+    comparableAssessmentCount: integer(row.comparableAssessmentCount, 1, 1000),
+    excludedAssessmentCount: integer(row.excludedAssessmentCount, 0, 1000) });
+}
+
 export function decodeMovementCapabilities(value: unknown, asked?: Readonly<{ accountId: string }>): MovementCapabilities {
   const row = fields(value, ['schema', 'generatedAt', 'window', 'exercises'], { asked });
   if (row.schema !== MOVEMENT_CAPABILITIES_SCHEMA) throw invalid();
@@ -397,25 +433,22 @@ export function decodeMovementCapabilities(value: unknown, asked?: Readonly<{ ac
   if (typeof window.truncated !== 'boolean') throw invalid();
   const { items: exercises, newer } = replyItems('lift', array(row.exercises, 100), item => checkWords(oneOf => {
     const exerciseKind = oneOf(sentField(item, 'exerciseKind'), MOVEMENT_EXERCISE_KINDS);
-    if (!MOVEMENT_EXERCISE_KINDS.includes(exerciseKind) && sentField(item, 'cohorts') === undefined) {
-      if (sentField(item, 'assessmentCount') !== undefined) integer(sentField(item, 'assessmentCount'), 1, 1000);
-      if (sentField(item, 'latestAt') !== undefined) instant(sentField(item, 'latestAt'));
+    const exercise = fields(item, ['exerciseKind'], { asked, optional: ['assessmentCount', 'latestAt', 'comparability', 'cohorts'] });
+    if (!MOVEMENT_EXERCISE_KINDS.includes(exerciseKind) && !Object.hasOwn(exercise, 'cohorts')) {
+      if (Object.hasOwn(exercise, 'assessmentCount')) integer(exercise.assessmentCount, 1, 1000);
+      if (Object.hasOwn(exercise, 'latestAt')) instant(exercise.latestAt);
+      if (Object.hasOwn(exercise, 'comparability')) decodeComparability(exercise.comparability, oneOf);
       throw newerThanApp(invalid());
     }
-    const exercise = fields(item, ['exerciseKind', 'assessmentCount', 'latestAt', 'comparability', 'cohorts']);
-    const comparability = fields(exercise.comparability, ['status', 'currentProtocolFingerprint', 'comparableAssessmentCount', 'excludedAssessmentCount']);
+    const comparability = decodeComparability(exercise.comparability, oneOf);
     const assessmentCount = integer(exercise.assessmentCount, 1, 1000);
     const cohorts = array(exercise.cohorts, assessmentCount).map(item => decodeCohort(item, oneOf));
-    const status = oneOf(comparability.status, ['single_protocol', 'protocol_changed'] as const);
+    const { status } = comparability;
     // The server never mixes protocols in a comparison; a response that does is refused rather than displayed.
     if (cohorts.length < 1 || (status === 'single_protocol' && cohorts.length !== 1)
       || (status === 'protocol_changed' && cohorts.length === 1) || cohorts.filter(cohort => cohort.isCurrent).length !== 1
       || cohorts.some(cohort => cohort.isCurrent && cohort.protocolFingerprint !== comparability.currentProtocolFingerprint)) throw invalid();
-    return Object.freeze({ exerciseKind, assessmentCount,
-      latestAt: instant(exercise.latestAt),
-      comparability: Object.freeze({ status, currentProtocolFingerprint: text(comparability.currentProtocolFingerprint, 96),
-        comparableAssessmentCount: integer(comparability.comparableAssessmentCount, 1, 1000),
-        excludedAssessmentCount: integer(comparability.excludedAssessmentCount, 0, 1000) }),
+    return Object.freeze({ exerciseKind, assessmentCount, latestAt: instant(exercise.latestAt), comparability,
       cohorts: Object.freeze(cohorts) as MovementCohort[] });
   }), { id: 'exerciseKind', asked });
   const kinds = [...exercises.map(lift => lift.exerciseKind), ...newer.map(lift => lift.id)];
@@ -473,16 +506,27 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
     if (!isCurrent()) throw changed(method !== 'GET');
     return result;
   };
+  const readOne = (value: unknown) => {
+    try { return decodeMovementAssessment(value, asked); }
+    catch (error) {
+      const id = sentField(value, 'id');
+      if (isNewerThanApp(error) && typeof id === 'string') identities.observe({ items: [], newer: [{ id }] });
+      throw error;
+    }
+  };
   return Object.freeze({
     identities,
     async saveMovementAssessment(input, key) {
       assertDerivedOnly(input);
       const save = async (body: MovementAssessmentInput) => {
-        const saved = decodeMovementAssessment(await call('/v1/movement-assessments', 'POST', body, key), asked);
+        const saved = readOne(await call('/v1/movement-assessments', 'POST', body, key));
         const sent = decodeMovementAssessment({ ...body, id: saved.id, accountId, createdAt: saved.createdAt });
         // The assessment that was sent, apart from its text, which the server may trim.
         if (([...subject, 'captureProtocol', 'summary', 'reps', 'capability'] as const)
-          .some(name => JSON.stringify(saved[name]) !== JSON.stringify(sent[name]))) throw invalid();
+          .some(name => JSON.stringify(saved[name]) !== JSON.stringify(sent[name]))) {
+          identities.quarantine([saved.id]);
+          throw invalid();
+        }
         identities.receipt(saved);
         return saved;
       };
@@ -510,16 +554,23 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
         asked: { ...asked, ...Object.fromEntries(about.map(name => [name, filters?.[name]])) }, needed: ['accountId', ...about], keep: ['setId', 'exerciseOccurrenceId'] });
       if (about.some(name => items.some(item => item[name] !== filters?.[name]))) throw invalid();
       // Progress combines overlapping pages. No single page can resolve a dispute in that combined list.
-      if (resolution !== 'afterMerge') identities.accept(before, { items, newer });
+      if (resolution === 'afterMerge') identities.observe({ items, newer });
+      else identities.accept(before, { items, newer });
       return Object.freeze({ items: Object.freeze(items), ...(newer.length ? { newer: Object.freeze(newer) } : {}) });
     },
     async getMovementAssessment(id) {
-      const result = decodeMovementAssessment(await call(`/v1/movement-assessments/${assessmentId(id)}`), asked);
-      if (result.id !== id) throw invalid();
+      const value = await call(`/v1/movement-assessments/${assessmentId(id)}`);
+      if (sentField(value, 'id') !== id) throw invalid();
+      const result = readOne(value);
+      identities.observe({ items: [result] });
       return result;
     },
-    async deleteMovementAssessment(id, key) {
-      if (identities.snapshot().has(id)) throw new AssessmentConflict([id]);
+    async deleteMovementAssessment(id, key, expected) {
+      const snapshot = identities.snapshot();
+      const prior = snapshot.get(id);
+      if ((prior && prior.state !== 'readable') || (expected && (expected.id !== id || !matchesAssessment(snapshot, expected)))) {
+        throw new AssessmentConflict([id]);
+      }
       fields(await call(`/v1/movement-assessments/${assessmentId(id)}`, 'DELETE', undefined, key), ['deleted', 'id'],
         { asked: { accountId, id, assessmentId: id, deleted: true } });
     },

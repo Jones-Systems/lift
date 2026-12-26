@@ -9518,7 +9518,8 @@
         "default",
         "stale after a failed refresh",
         "a lift or check newer than this app",
-        "conflicting checks hidden until a clean refresh, with Try again"
+        "conflicting checks hidden until a clean refresh, with Try again",
+        "newly unreadable checks hidden even when scores fail to refresh"
       ],
       "variants": {
         "appMode": "n/a",
@@ -9924,7 +9925,7 @@
         "result",
         "could not judge",
         "saving",
-        "conflicting save receipt with a warning and no Delete action",
+        "a reused ID shows a warning and no Delete action, even if another check with that ID loads",
         "saved",
         "save failed",
         "deleted"
@@ -10012,7 +10013,8 @@
       ],
       "states": [
         "default",
-        "confirmation withdrawn if a refresh finds conflicting checks"
+        "confirmation withdrawn if a refresh finds conflicting or unreadable checks",
+        "only the verified check can be deleted after a clean refresh"
       ],
       "variants": {
         "appMode": "n/a",
