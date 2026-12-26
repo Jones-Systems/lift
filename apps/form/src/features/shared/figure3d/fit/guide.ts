@@ -52,6 +52,8 @@ const LEVEL = 80;
 const GAIN = 4;
 
 const DEG = Math.PI / 180, whole = (n: number): number => Math.round(n);
+/** A back this many degrees from upright, in words. Within 2 degrees of level, or past it, is level. */
+const above = (lean: number): string => 90 - lean < 2 ? 'about level' : `about ${whole(90 - lean)}° above level`;
 type Mine = { build: Build; body: Body; usual: Body; limits: Limits; run: (body: Body, limits: Limits, setup?: Setup) => Case; thigh: (sds: number) => Body; ankleError: number; observed: boolean };
 type Told = Omit<Guide, 'lift' | 'fitted' | 'body'>;
 
@@ -108,12 +110,12 @@ function squat(m: Mine): Told {
 
 function deadlift(m: Mine): Told {
   const { run, body, usual, limits } = m, mine = run(body, limits), plain = run(usual, {}), loose = run(body, {}), lean = mine.top.lean, give = unsure(m, (c) => c.top.lean);
-  const facts: Fact[] = [{ what: 'lean', value: lean, low: lean - give, high: lean + give, usual: plain.top.lean, unit: 'degrees', text: `Expect to start with your back about ${whole(90 - lean)}° above level, and your shoulders just ahead of the bar.${lean > loose.top.lean + LEEWAY ? ` In the reference rep the hips start lower, and the back about ${whole(90 - loose.top.lean)}° above level.` : ''}` }];
+  const facts: Fact[] = [{ what: 'lean', value: lean, low: lean - give, high: lean + give, usual: plain.top.lean, unit: 'degrees', text: `Expect to start with your back ${above(lean)}, and your shoulders just ahead of the bar.${lean > loose.top.lean + LEEWAY ? ` In the reference rep the hips start lower, and the back ${above(loose.top.lean)}.` : ''}` }];
   if (lean <= LEVEL) return { facts, ways: [], path: [] };
   const ways = [0.025, 0.05, 0.075, 0.1].map((blocks): Way | undefined => attempt(() => { const c = run(body, limits, { blocks }); return { help: 'blocks', setup: { blocks }, lean: c.top.lean, short: 0, enough: c.top.lean <= LEVEL }; })).filter((w) => w !== undefined), best = ways.find((w) => w.enough) ?? ways[ways.length - 1]; if (!best) return { facts, ways, path: [] };
   const free = loose.top.lean <= LEVEL ? least(5, (ankle) => run(body, { ...limits, ankle }).top.lean <= LEVEL) : undefined;
   const sure = limits.ankle === undefined || !(attempt(() => run(body, bent(limits, m.ankleError)).top.lean <= LEVEL) ?? false);
-  const path: Step[] = [{ when: 'now', ...(sure ? {} : { maybe: true }), setup: best.setup, text: `${sure ? '' : 'If your back starts almost level, try this. '}Raise the plates ${best.setup.blocks! * 100} cm. Your back should then start about ${whole(90 - best.lean)}° above level instead of ${whole(90 - lean)}°.` }];
+  const path: Step[] = [{ when: 'now', ...(sure ? {} : { maybe: true }), setup: best.setup, text: `${sure ? '' : 'If your back starts almost level, try this. '}Raise the plates ${best.setup.blocks! * 100} cm. Your back should then start ${above(best.lean)}.` }];
   if (free && limits.ankle !== undefined) path.push(ankleWork(whole(limits.ankle), free), { when: 'later', text: `At about ${free}° of ankle bend, try it from the floor. You can film the start from the side with your heels in view.` });
   return { facts, ways, path, free };
 }
@@ -145,14 +147,18 @@ function comparison(needs: Reach['needs'], have: Have, lifter: Lifter): Reach {
   if (have.ankle?.heelsRoseAt !== undefined) lines.push(`Your heels came up at about ${whole(have.ankle.heelsRoseAt)}° of ankle bend.`);
   lines.push(`On your build, this ${squat ? 'squat' : 'rep'} asks for about ${whole(needs.ankle.degrees)}° of ankle bend${squat ? ' with your heels down' : ''} and ${whole(needs.hip.degrees)}° of hip bend.`);
   for (const joint of ['ankle', 'hip'] as const) {
-    const seen = have[joint]?.atLeast; if (seen === undefined) continue;
+    const seen = have[joint]?.atLeast, rose = joint === 'ankle' ? have.ankle?.heelsRoseAt : undefined;
+    if (seen === undefined || (rose !== undefined && seen <= rose)) continue; // The heel rise has already said it.
     lines.push(`You have shown at least ${Math.floor(seen)}° of ${joint} bend.`);
-    if (seen < needs[joint].degrees && (joint !== 'ankle' || have.ankle?.heelsRoseAt === undefined)) lines.push('We have not seen the full bend yet.');
+    if (rose === undefined) lines.push(seen < needs[joint].degrees ? 'We have not seen the full bend yet.' : `That is all the ${joint} bend it asks for.`);
   }
   if (squat && lifter.raisedHeels?.deeper === 'yes') lines.push('You went deeper with your heels raised.');
   if (squat && lifter.raisedHeels?.deeper === 'no') lines.push('You went no deeper with your heels raised.');
   if (lifter.holdingOn?.deeper === 'yes') lines.push('You went deeper while holding on. Balance, confidence or the load could all play a part.');
-  lines.push(stuck.joint ? `Your ${stuck.joint} bend ${stuck.sure === 'likely' ? 'likely played' : 'may have played'} a part.` : 'We cannot tell which joint, if any, played a part.');
+  // Someone who only showed a bend has not told us that anything held them back.
+  const heldBack = have.ankle?.heelsRoseAt !== undefined || lifter.limits?.hinge !== undefined || lifter.raisedHeels || lifter.holdingOn || lifter.heelsLift;
+  if (stuck.joint) lines.push(`Your ${stuck.joint} bend ${stuck.sure === 'likely' ? 'likely played' : 'may have played'} a part.`);
+  else if (heldBack) lines.push('We cannot tell which joint, if any, played a part.');
   if (tryWider) lines.push('A wider stance changes how much bend the figure needs.');
   return { needs, have, stuck, tryWider, text: lines.join(' ') };
 }

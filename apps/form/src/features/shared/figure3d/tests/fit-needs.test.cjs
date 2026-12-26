@@ -120,7 +120,11 @@ test('the hip sets hinge depth only in a Romanian deadlift, and a spoken answer 
   assert.deepEqual(passed.reach.stuck, unknown); assert.ok(!passed.path.some(s => s.when === 'now'));
   const seen = guide(squat, { ankle: { atLeast: 19, error: 1 } });
   assert.deepEqual(seen.reach.stuck, unknown); assert.match(seen.reach.text, /at least 19°/);
-  assert.match(seen.reach.text, /not seen.*yet/); assert.ok(!seen.path.some(s => s.when === 'now'));
+  assert.match(seen.reach.text, /not seen.*yet/); assert.doesNotMatch(seen.reach.text, /which joint/, 'nothing held them back');
+  assert.match(guide(squat, { ankle: { atLeast: 40, error: 1 } }).reach.text, /all the ankle bend it asks for/);
+  assert.doesNotMatch(guide(squat, { ankle: { atLeast: 19, heelsRoseAt: 20, error: 1 } }).reach.text, /at least/, 'said once');
+  const level = guide(files.deadlift, { ankle: rose(14) }, person(190, { thigh: 2 })).facts[0];
+  assert.ok(level.value > 88); assert.match(level.text, /back about level/); assert.ok(!seen.path.some(s => s.when === 'now'));
   for (const g of [hinge, other, answer, seen, guide(squat, { ankle: rose(18) })]) {
     const words = [g.note, g.reach.text, ...g.facts.map(f => f.text), ...g.path.map(s => s.text)].join(' ');
     assert.doesNotMatch(words, /\b(long|short|unusual|bad|good|wrong|poor|normal|ideal|optimal|correct|injur\w*|safe\w*)\b|NaN|undefined|null|ankles? (?:stop|cannot|run out)/i);
