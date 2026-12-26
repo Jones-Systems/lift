@@ -8,6 +8,7 @@ import { advance, synchronize, type Clock } from '../../src/journeys/athlete/ren
 import { pngUri } from '../../src/journeys/athlete/render/png';
 import { camera, cross, dot, place, project } from '../../src/journeys/athlete/render/space';
 import { still } from '../../src/journeys/athlete/render/still';
+import { aim, degreesPerPoint, drag, release, startTurn, stepTurn } from '../../src/journeys/athlete/render/turn';
 
 describe('articulated trainer', () => {
   test('every kit fits the GPU budget, with valid surface data and right-handed rigid frames', () => {
@@ -124,10 +125,10 @@ describe('articulated trainer', () => {
   });
 
   test('a single phase survives pause, suspension, reduced motion and scrubbing, then resets on clip change', () => {
-    const props: AthleteProps = { movement: 'bicep-curl', variant: 'harbor', playing: true, speed: 0.5, label: 'Curl' };
+    const props: AthleteProps = { movement: 'bicep-curl', variant: 'harbor', playing: true, label: 'Curl' };
     const clock: Clock = { movement: props.movement, phase: 0.9 };
     const duration = clips[props.movement].durationMs;
-    advance(clock,duration*0.5,synchronize(clock,props,false,true),duration);
+    advance(clock,duration*0.25,synchronize(clock,props,false,true),duration);
     expect(clock.phase).toBeCloseTo(0.15);
     for (const rate of [
       synchronize(clock,{ ...props, playing: false },false,true),
@@ -139,9 +140,53 @@ describe('articulated trainer', () => {
     }
     expect(synchronize(clock,{ ...props, phase: 0.5 },true,true)).toBe(0);
     expect(clock.phase).toBe(0.5);
-    expect(synchronize(clock,props,false,true)).toBe(0.5);
+    expect(synchronize(clock,props,false,true)).toBe(1);
     expect(clock.phase).toBe(0.5);
     synchronize(clock,{ ...props, movement: 'push-up' },false,true);
     expect(clock.phase).toBe(0);
+  });
+
+  test('a figure turns under the finger, keeps the angle it is left at, and still answers a chosen view', () => {
+    const turn = startTurn(0,false);
+    turn.held = true;
+    drag(turn,-100);
+    const left = turn.angle;
+    expect(left).toBeCloseTo(100*degreesPerPoint);
+    expect(stepTurn(turn,400,'harbor')).toBe(true);
+    expect(turn.angle).toBe(left);
+    release(turn,0,false);
+    // Asking again for the view already on screen is a re-render, not a request to turn back.
+    aim(turn,0,false);
+    while (stepTurn(turn,16,'harbor')) { /* settle */ }
+    expect(turn.angle).toBeCloseTo(left);
+    aim(turn,360,false);
+    expect(Math.abs(turn.goal-turn.angle)).toBeLessThanOrEqual(180);
+    while (stepTurn(turn,16,'harbor')) { /* settle */ }
+    expect(turn.angle).toBe(360);
+  });
+
+  test('a flick coasts a bounded way, and reduced motion neither coasts nor turns in', () => {
+    const flick = startTurn(0,false);
+    release(flick,-9000,false);
+    expect(flick.goal).toBeGreaterThan(0);
+    expect(flick.goal).toBeLessThanOrEqual(70);
+    const calm = startTurn(0,false);
+    drag(calm,-50);
+    release(calm,-9000,true);
+    expect(calm.goal).toBe(calm.angle);
+    aim(calm,90,true);
+    expect(calm.angle).toBe(90);
+    expect(startTurn(0,true).angle).not.toBe(0);
+  });
+
+  test('Harbor eases into a view without passing it; Tempo swings past once and returns', () => {
+    const peak = (variant: 'harbor' | 'tempo') => {
+      const turn = startTurn(0,true);
+      let most = turn.angle;
+      while (stepTurn(turn,16,variant)) most = Math.max(most,turn.angle);
+      return most;
+    };
+    expect(peak('harbor')).toBeLessThan(0.5);
+    expect(peak('tempo')).toBeGreaterThan(1);
   });
 });

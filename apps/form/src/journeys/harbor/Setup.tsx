@@ -79,7 +79,7 @@ function Intro({ j }: { j: Journey }) {
   const first = data.sample?.firstVisit;
   return <>
     <Scroll testID="harbor-setup">
-      <Hero testID="setup" heading={'What fits\ntoday?'} quiet={j.quiet} header={<>
+      <Hero testID="setup" heading={'What fits\ntoday?'} header={<>
         {!first && <Round label="Back" icon="back" onPress={j.back} />}
         <View style={s.fill}>
           <Brand><Copy face="detail" style={s.muted}>{dayText(dateToday(j))}</Copy></Brand>

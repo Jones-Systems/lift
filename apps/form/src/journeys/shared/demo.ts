@@ -12,24 +12,21 @@ const portrait = 2;
  */
 export function useDemo(quiet: boolean) {
   const [paused, setPaused] = useState(false);
-  const [slow, setSlow] = useState(false);
   const [pose, setPose] = useState<number | null>(null);
   const [take, setTake] = useState(0);
   const still = quiet ? pose ?? portrait : pose;
   return {
-    quiet, slow, take,
+    quiet, take,
     /** True while the figure holds still, including a stepped key pose. */
     held: quiet || paused || still !== null,
     playing: !quiet && !paused && still === null,
     phase: still === null ? undefined : still / keyPoses.length,
-    speed: slow ? 0.5 : 1,
     pose: still === null ? undefined : keyPoses[still],
     poseText: still === null ? undefined : `${keyPoses[still]}, ${still + 1} of ${keyPoses.length}`,
     toggle() {
       if (pose !== null) { setPose(null); setPaused(false); } else setPaused(value => !value);
     },
     replay() { setPose(null); setPaused(false); setTake(n => n + 1); },
-    slower() { setSlow(value => !value); },
     step() { setPose(current => ((current ?? (quiet ? portrait : -1)) + 1) % keyPoses.length); },
   };
 }

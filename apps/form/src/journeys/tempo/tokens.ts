@@ -177,7 +177,6 @@ export const workoutStyle = StyleSheet.create({
   transport: { ...row, alignSelf: 'center', flexWrap: 'wrap', justifyContent: 'center', gap: 4, padding: 4,
     marginTop: 8, ...round, backgroundColor: color.neutral },
   key: { ...row, ...center, ...round, minWidth: 44, minHeight: 44, paddingHorizontal: 10, gap: 4 },
-  keyOn: { backgroundColor: color.ink },
   poseKey: { backgroundColor: color.surface, paddingLeft: 14, flexShrink: 1 },
   constraints: { gap: 4, paddingBottom: 8, alignItems: 'center' },
   compare: { paddingVertical: 12 },

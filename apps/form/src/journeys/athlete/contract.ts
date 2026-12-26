@@ -30,11 +30,16 @@ export type Clip = {
 export type AthleteProps = {
   movement: Movement;
   playing: boolean;
-  speed?: number;
   mirrored?: boolean;
   /** Override automatic playback for key poses and scrubbing. */
   phase?: number;
   angle?: number;
+  /** Drag sideways to look around the figure. */
+  turnable?: boolean;
+  /** Called when a drag begins, so a view picker can stop claiming a preset. */
+  onTurn?: () => void;
+  /** Turn into place when the figure first appears. */
+  enter?: boolean;
   variant: 'harbor' | 'tempo';
   /** Screen-reader description of the movement. */
   label: string;

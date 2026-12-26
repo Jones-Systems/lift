@@ -14,14 +14,10 @@ import { Action, CircleButton, T, useLayout } from './ui';
 type StageProps = { j: Journey; move: Move; cue: string; set?: ReactNode };
 const widePoses = ['floor-press', 'dead-bug', 'glute-bridge', 'push-up', 'supported-row', 'forearm-plank', 'wall-push-up'];
 
-function Key({ icon, text, label, selected, onPress }: {
-  icon?: SymbolName; text?: string; label: string; selected?: boolean; onPress(): void;
-}) {
+function Key({ icon, label, onPress }: { icon: SymbolName; label: string; onPress(): void }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-    accessibilityState={selected === undefined ? undefined : { selected }}
-    style={({ pressed }) => [w.key, selected && w.keyOn, pressed && s.pressed]}>
-    {icon ? <Icon name={icon} size={20} tint={selected ? color.surface : color.ink} />
-      : <T kind="small" style={selected && s.white}>{text}</T>}
+    style={({ pressed }) => [w.key, pressed && s.pressed]}>
+    <Icon name={icon} size={20} tint={color.ink} />
   </Pressable>;
 }
 
@@ -31,7 +27,6 @@ function Transport({ demo }: { demo: Demo }) {
     {!demo.quiet && <>
       <Key icon={demo.held ? 'play' : 'pause'} label={demo.held ? 'Play movement' : 'Pause movement'} onPress={demo.toggle} />
       <Key icon="replay" label="Replay movement" onPress={demo.replay} />
-      <Key text="½×" label="Half speed" selected={demo.slow} onPress={demo.slower} />
     </>}
     <Pressable accessibilityRole="button" accessibilityLabel="Next key pose"
       accessibilityValue={demo.poseText ? { text: demo.poseText } : undefined}
@@ -76,7 +71,7 @@ export function Stage({ j, move, cue, set }: StageProps) {
     {movement ? <View testID="stage" style={[w.stage, width >= 430 && w.wideStage, !set && w.practice]}>
       <View style={inline ? StyleSheet.absoluteFill : w.athlete}>
         <Athlete key={demo.take} movement={movement} variant="tempo" playing={demo.playing} phase={demo.phase}
-          speed={demo.speed} label={move.name + ' demonstration' + (demo.pose ? ', ' + demo.pose.toLowerCase() + ' pose' : '')} />
+          turnable enter label={move.name + ' demonstration' + (demo.pose ? ', ' + demo.pose.toLowerCase() + ' pose' : '')} />
       </View>
       {!inline && controls}
     </View> : <View style={w.steps}>

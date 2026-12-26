@@ -54,38 +54,39 @@ export function Library({ j, search, set }: { j: Journey; search: Search; set(s:
 
 function Player({ j, guide }: { j: Journey; guide: Guide }) {
   const p = useColors();
-  const [speed, setSpeed] = useState(1);
   const [playing, setPlaying] = useState(!j.quiet);
   const [mirror, setMirror] = useState(false);
   const [phase, setPhase] = useState<number | undefined>(j.quiet ? 0.5 : undefined);
   const [angle, setAngle] = useState(0);
+  const [free, setFree] = useState(false);
   const [replay, setReplay] = useState(0);
   const movement = guide.movement;
   if (!movement) return <Well><Copy>This movement has no 3D demonstration yet. The available cues are below.</Copy></Well>;
   const clip = clips[movement];
-  const view = (degrees: number) => setAngle(degrees === angle ? 0 : degrees);
+  // A full turn asks for the same view again after a drag has moved away from it.
+  const view = (degrees: number) => { setFree(false); setAngle(free && facing(degrees) ? angle + 360 : degrees); };
+  const facing = (degrees: number) => ((angle - degrees) % 360) === 0;
   const play = () => { setPlaying(!playing); setPhase(undefined); };
   return <View style={s.stack}>
     <View style={[s.crop, { backgroundColor: p.light, borderRadius: p.radius }]}>
       <View style={s.trainer}>
         <Athlete key={replay} movement={movement} playing={playing && !j.quiet} mirrored={mirror}
-          label={guide.name + '. ' + guide.steps.join(' ')} variant={j.variant} speed={speed}
-          angle={angle} phase={phase} />
+          label={guide.name + '. ' + guide.steps.join(' ')} variant={j.variant}
+          angle={angle} phase={phase} turnable enter={!replay} onTurn={() => setFree(true)} />
       </View>
       <View style={[s.pair, s.padded]}>
         {!j.quiet ? <>
           <CircleButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause demo' : 'Play demo'} active onPress={play} />
           <CircleButton icon="replay" label="Replay" onPress={() => { setPhase(undefined); setPlaying(true); setReplay(n => n + 1); }} />
-          <Choice selected={speed === 0.5} label="½ speed" onPress={() => setSpeed(speed === 1 ? 0.5 : 1)} />
         </> : <Copy variant="label" muted>Step through the movement</Copy>}
         <CircleButton icon="mirror" label="Mirror movement" active={mirror} onPress={() => setMirror(v => !v)} />
-        <CircleButton icon="replay" label="Rotate view by 30 degrees" onPress={() => setAngle((angle + 30) % 360)} />
+        <CircleButton icon="replay" label="Rotate view by 30 degrees" onPress={() => { setFree(true); setAngle(angle + 30); }} />
       </View>
     </View>
     <View style={s.wrap}>
-      <Choice label="Coach view" selected={angle === 0} onPress={() => setAngle(0)} />
-      <Choice label="Side" selected={angle === -clip.azimuth} onPress={() => view(-clip.azimuth)} />
-      <Choice label="Front" selected={angle === 90 - clip.azimuth} onPress={() => view(90 - clip.azimuth)} />
+      <Choice label="Coach view" selected={!free && facing(0)} onPress={() => view(0)} />
+      <Choice label="Side" selected={!free && facing(-clip.azimuth)} onPress={() => view(-clip.azimuth)} />
+      <Choice label="Front" selected={!free && facing(90 - clip.azimuth)} onPress={() => view(90 - clip.azimuth)} />
     </View>
     <View style={s.wrap}>{['Start', 'Middle', 'Hold', 'Return'].map((name, i) => (
       <Choice key={name} label={name} selected={phase === i / 4}

@@ -123,7 +123,7 @@ export function Today({ j }: { j: Journey }) {
   const resumable = paused ?? active;
   const plan = resumable?.routine ?? j.data.plan;
   return <Scroll testID="harbor-today">
-    <Hero testID="today" heading={withName(greeting(j), name)} quiet={j.quiet} inset={name.trim().length > size.longName}
+    <Hero testID="today" heading={withName(greeting(j), name)} inset={name.trim().length > size.longName}
       header={<>
         <View style={s.fill}><Brand><Copy face="detail" style={s.muted}>{dayText(dateToday(j))}</Copy></Brand></View>
         <Round icon="person" label="Settings" onPress={() => j.go('settings')} />
@@ -192,7 +192,7 @@ export function Receipt({ j }: { j: Journey }) {
   const complete = receipt.routine.moves.every(move => receipt.sets.filter(set => set.key === move.key).length >= move.sets);
   return <>
     <Scroll testID="harbor-receipt">
-      <Hero testID="recap" finished quiet={j.quiet} heading={withName('Well done', name)} inset={name.trim().length > size.longName}
+      <Hero testID="recap" light={1} from={0} sunrise heading={withName('Well done', name)} inset={name.trim().length > size.longName}
         header={<>
           <View style={s.fill}><Brand><Symbol name="check" width={size.small} />
             <Copy face="detail">{complete ? 'Workout complete' : 'Workout saved'}</Copy></Brand></View>

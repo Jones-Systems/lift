@@ -350,7 +350,7 @@ for (const variant of ['harbor', 'tempo'] as const) {
     expect(moved.open).toEqual(paused);
   });
 
-  test(variant + ' demo transport slows, steps key poses and replays, and the cue card marks and changes the active cue', async () => {
+  test(variant + ' demo transport has no speed control, steps key poses and replays, and the cue card marks and changes the active cue', async () => {
     const harbor = variant === 'harbor';
     const noun = harbor ? 'demonstration' : 'movement';
     await render(<MotionProvider reduceMotion={false}><Journeys launch={{ variant, scenario: 'fresh', local: true }} /></MotionProvider>);
@@ -358,9 +358,8 @@ for (const variant of ['harbor', 'tempo'] as const) {
     await press('Start now');
     expect(await screen.findByLabelText('Pause ' + noun)).toBeTruthy();
     const key = (name: string) => screen.getByRole('button', { name });
-    expect(key('Half speed').props.accessibilityState.selected).toBe(false);
-    await fireEvent.press(key('Half speed'));
-    expect(key('Half speed').props.accessibilityState.selected).toBe(true);
+    expect(screen.queryByText(/½|speed/i)).toBeNull();
+    expect(screen.queryByLabelText(/speed/i)).toBeNull();
     await fireEvent.press(key('Next key pose'));
     expect(key('Next key pose').props.accessibilityValue.text).toBe('Start, 1 of 4');
     expect(screen.getByLabelText('Play ' + noun)).toBeTruthy();
@@ -369,7 +368,6 @@ for (const variant of ['harbor', 'tempo'] as const) {
     await fireEvent.press(key('Replay ' + noun));
     expect(screen.getByLabelText('Pause ' + noun)).toBeTruthy();
     expect(key('Next key pose').props.accessibilityValue?.text).toBeUndefined();
-    expect(key('Half speed').props.accessibilityState.selected).toBe(true);
 
     await press('Cue · 1 of 3. Sit back as if you’re finding a chair.');
     await fireEvent.press(await screen.findByText('Keep your heels on the floor.'));
@@ -401,7 +399,7 @@ test('reduced motion holds a still portrait that steps through key poses without
   const step = await screen.findByRole('button', { name: 'Next key pose' });
   expect(step.props.accessibilityValue.text).toBe('Hold, 3 of 4');
   expect(screen.queryByLabelText('Pause demonstration')).toBeNull();
-  expect(screen.queryByLabelText('Half speed')).toBeNull();
+  expect(screen.queryByLabelText(/speed/i)).toBeNull();
   await fireEvent.press(step);
   expect(screen.getByRole('button', { name: 'Next key pose' }).props.accessibilityValue.text).toBe('Return, 4 of 4');
   expect(screen.getByText('Return · still pose')).toBeTruthy();

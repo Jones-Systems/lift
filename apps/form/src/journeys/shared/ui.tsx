@@ -9,6 +9,7 @@ import { palettes, d, type, s } from './tokens';
 
 const Skin = createContext({ variant: 'tempo' as Direction, large: false });
 export const Appearance = Skin.Provider;
+export const useVariant = () => useContext(Skin).variant;
 export function useColors() {
   return palettes[useContext(Skin).variant];
 }

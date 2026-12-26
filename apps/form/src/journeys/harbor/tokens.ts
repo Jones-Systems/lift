@@ -26,7 +26,7 @@ export const color = {
   pressed: '#054335', mist: '#E6F2ED', line: '#D9E3DD', border: '#70867E', sunwash: '#FFE7C9',
   stage: '#F7EED9', sky: '#F5F8F5', faint: '#FFFFFFB8', glass: '#FFFFFFF2',
 };
-export const motion = { light: 280, response: 220, press: 100, out: [0.2, 0.75, 0.25, 1] as const };
+export const motion = { response: 220, press: 100, out: [0.2, 0.75, 0.25, 1] as const };
 export const size = {
   phone: 402, wide: 440, height: 874, compact: 370, smallHeight: 760, largeScale: 1.24,
   tap: 44, icon: 22, small: 18, tab: 24, stroke: 1.8, heavyStroke: 2.8, box: '0 0 24 24',
@@ -168,7 +168,6 @@ export const s = StyleSheet.create({
   transport: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: size.tap, marginTop: 8, marginBottom: 8 },
   control: { height: size.tap, minWidth: size.tap, paddingHorizontal: 4, borderRadius: 100, alignItems: 'center',
     justifyContent: 'center', backgroundColor: color.mist },
-  controlOn: { backgroundColor: color.action },
   onAction: { color: color.white },
   cue: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: size.tap, marginTop: 10, paddingVertical: 8,
     paddingLeft: 12, paddingRight: 4, borderLeftWidth: 4, borderLeftColor: color.action, borderRadius: 4,

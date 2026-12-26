@@ -20,10 +20,9 @@ export function synchronize(clock: Clock, props: AthleteProps, reduced: boolean,
     clock.phase = Number.isFinite(props.phase) ? props.phase - Math.floor(props.phase) : 0;
     return 0;
   }
-  const speed = props.speed ?? 1;
-  return active && props.playing && !reduced && Number.isFinite(speed) && speed > 0 ? speed : 0;
+  return active && props.playing && !reduced ? 1 : 0;
 }
 
-export function advance(clock: Clock, elapsedMs: number, speed: number, durationMs: number) {
-  clock.phase = (clock.phase + Math.max(0,elapsedMs) * speed / durationMs) % 1;
+export function advance(clock: Clock, elapsedMs: number, rate: number, durationMs: number) {
+  clock.phase = (clock.phase + Math.max(0,elapsedMs) * rate / durationMs) % 1;
 }
