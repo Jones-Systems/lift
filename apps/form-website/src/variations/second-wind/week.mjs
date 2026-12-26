@@ -1,7 +1,7 @@
 // Evening. The page's one dark moment: a week of paper lanterns, with the app beside it showing the same
 // days. After it comes the sample workspace, a cloth-bound notebook standing open on the sill.
 // Everything is drawn complete here; buttons are added by the script that makes them work.
-import {days, hang, stringPath, branchArt, stemArt, numberAt, STEM_ROOM} from '../../../public/second-wind-week.mjs';
+import {days, dayLine, hang, stringPath, branchArt, stemArt, numberAt, STEM_ROOM} from '../../../public/second-wind-week.mjs';
 import {phone, screens} from '../../../public/second-wind-app.mjs';
 import {figure} from '../../../public/second-wind-figure.mjs';
 import {BASE} from '../../../public/session-model.mjs';
@@ -31,35 +31,36 @@ const dusk = `<div class="sw-wk-dusk" aria-hidden="true">
 const stars = [[1.6, 9, 5], [31, 3, 3], [58, 7, 4], [71, 15, 3], [83, 6, 5], [94, 17, 4], [90, 30, 3], [1.4, 34, 3]].map(([x, y, size]) => `<i style="left:${x}%;top:${y}%;width:${size}px;height:${size}px"></i>`).join('');
 
 const evening = `<section class="sw-wk-evening" data-sw-week aria-labelledby="sw-evening-title">
-      <svg class="sw-wk-edge" viewBox="0 0 1440 96" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 60C120 18 268 8 420 32s236 50 384 34S1062 2 1212 6s176 34 228 50v40H0z" fill="#3a1731" opacity=".22"/><path d="M0 78c140-34 262-44 412-22s262 38 420 22 238-54 372-52 180 32 236 44v26H0z" fill="#3a1731"/></svg>
+      <svg class="sw-wk-edge" viewBox="0 0 1440 96" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 60C120 18 268 8 420 32s236 50 384 34S1062 2 1212 6s176 34 228 50v40H0z" fill="#9bb3a6"/><path d="M0 78c140-34 262-44 412-22s262 38 420 22 238-54 372-52 180 32 236 44v26H0z" fill="#3a1731"/></svg>
       <div class="sw-wk-stars" data-stars aria-hidden="true">${stars}</div>
       <div class="v-container sw-wk-scene">
-        <div class="sw-wk-line"><p class="sw-kicker">One example week</p><h2 id="sw-evening-title" data-arrive="gust">“My week changed. Can&nbsp;my plan change too?”</h2></div>
+        <div class="sw-wk-line"><p class="sw-kicker">One example week</p><h2 id="sw-evening-title" data-arrive="gust">“My week changed. Can&nbsp;my plan change too?”</h2><p class="sw-wk-promise">Yes. Say what changed, and you will see what stayed, what moved and the reason for each.</p></div>
         <div class="sw-wk-week">${dusk}
           <svg class="sw-wk-string" viewBox="0 0 1000 170" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path data-string d="${stringPath()}"/></svg>
           <svg class="sw-wk-trail" data-trail="near" viewBox="0 0 200 90" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M0 44c30 22 62 24 84 6s10-40-8-34-6 36 22 38 62-12 88-38"/></svg><svg class="sw-wk-trail sw-wk-trail-far" data-trail="far" viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M0 20c70 44 150 60 204 34s24-50-2-42-10 44 38 48 104-14 150-40"/></svg>
           <ol class="sw-wk-days" aria-label="The example week">${days.map(day).join('')}</ol>
         </div>
-        <p class="sw-wk-caption" data-wk-caption role="status" aria-live="polite">Yes. Say what changed, and you will see what stayed, what moved and the reason for each.</p>
-        <div class="sw-wk-choices" data-wk-choices role="group" aria-label="What changed on Wednesday"></div>
         <div class="sw-wk-device">${phone(screens.plan(BASE, {day: 'wed'}), {label: 'The app’s Plan screen, showing Wednesday'})}</div>
+        <div class="sw-wk-choices" data-wk-choices role="group" aria-label="What changed on Wednesday"></div>
+        <p class="sw-wk-caption" data-wk-caption role="status" aria-live="polite">${dayLine('wed')}</p>
         <p class="sw-fine">An illustrative week with written examples. No live coach or AI is connected on this page.</p>
       </div>
       <svg class="sw-wk-edge sw-wk-edge-low" viewBox="0 0 1440 96" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 0h1440v34c-150 34-292 60-470 40S690 8 508 14 210 86 0 58z" fill="#3a1731"/></svg>
       <svg class="sw-wk-paints" width="0" height="0" aria-hidden="true" focusable="false"><defs><radialGradient id="sw-wk-lit" cy=".6" r=".62"><stop offset="0" stop-color="#fff0c4"/><stop offset=".45" stop-color="#f3c768"/><stop offset="1" stop-color="#e0a33b"/></radialGradient><radialGradient id="sw-wk-lit-calm" cy=".6" r=".62"><stop offset="0" stop-color="#f3f7ee"/><stop offset=".5" stop-color="#cfe0d6"/><stop offset="1" stop-color="#9db9ab"/></radialGradient></defs></svg>
     </section>`;
 
-// What the sets add up to: this session as one branch, and the weeks as stems on one scale of sessions.
+// What the sets add up to. This session is a person beside one branch. The weeks stand apart below it, as
+// stems counted in sessions, with a place for this week that stays bare until the sample session is finished.
 // The past weeks are read from the workspace's own fictional table, so the two can never disagree.
 function growth(demo) {
   const weeks = [...demo.matchAll(/<th scope="row">([^<]+)<\/th><td>(\d+)<\/td>/g)].map(([, name, value]) => ({name, value: Number(value)}));
   const unit = STEM_ROOM / Math.max(...weeks.map(week => week.value));
-  const stem = (name, value, place, text, hook, preview = false) => `<li class="sw-wk-stem"${hook}><span class="sw-wk-stem-plot">${stemArt({value, unit, place, leaves: preview ? 0 : value}).replace('<svg', '<svg aria-hidden="true"')}<i class="sw-wk-rise" style="transform:${numberAt(preview ? 0 : value * unit)}"><b>${text}</b></i></span><span>${name}</span></li>`;
+  const stem = (name, value, place, hook, now = false) => `<li class="sw-wk-stem"${hook}><span class="sw-wk-stem-plot">${stemArt({value, unit, place, leaves: now ? 0 : value}).replace('<svg', '<svg aria-hidden="true"')}<i class="sw-wk-rise" style="transform:${numberAt(now ? 0 : value * unit)}"><b>${now ? 0 : value}</b></i></span><span>${name}</span></li>`;
   return `<div class="sw-wk-growth" data-wk-growth>
           <h3>Every set grows a leaf.</h3><p class="sw-wk-branch-note">Twelve sample sets, twelve leaves to come.</p>
-          <div class="sw-wk-branch is-bare" aria-hidden="true">${branchArt(12)}</div>
-          <div class="sw-wk-yard"><div class="sw-wk-person" data-wk-person>${figure('squat', {ground: false})}</div><ol class="sw-wk-stem-bed" aria-label="Sample sessions each week">${weeks.map(({name, value}, place) => stem(name, value, place, value, ` data-wk-week="${value}"`)).join('')}${stem('Today', 1, 3, 0, ` data-wk-preview="${unit}"`, true)}</ol></div>
-          <p class="sw-fine">Sample sessions each week, a pair of leaves for each. Fictional history: illustrative numbers are not customer outcomes.</p>
+          <div class="sw-wk-session" aria-hidden="true"><div class="sw-wk-person">${figure('squat', {ground: false})}</div><div class="sw-wk-branch is-bare">${branchArt(12)}</div></div>
+          <div class="sw-wk-past"><p class="sw-wk-past-title">Sessions each week</p><ol class="sw-wk-stem-bed" aria-label="Sample sessions each week">${weeks.map(({name, value}, place) => stem(name, value, place, ` data-wk-week="${value}"`)).join('')}${stem('This week', 1, 3, ` data-wk-now="${unit}"`, true)}</ol>
+          <p class="sw-fine">Fictional history, a pair of leaves for each sample session. Illustrative numbers are not customer outcomes.</p></div>
         </div>`;
 }
 
@@ -71,6 +72,6 @@ const sill = {
 export const week = ({demo}) => `${evening}
 
     <section class="sw-wk-tour" aria-labelledby="sw-tour-title"><div class="v-container">
-      <header class="sw-wk-tour-head"><h2 id="sw-tour-title" data-arrive>Log a set. Watch&nbsp;it add up.</h2><p>A working sample of the app, with made-up entries. Mark a set and a leaf grows. The day, the plan and the progress are a tab away.</p></header>
+      <header class="sw-wk-tour-head"><h2 id="sw-tour-title" data-arrive>Log a set. Watch&nbsp;it add up.</h2><p>A working sample of the app, with made-up entries. The day, the plan and the progress are a tab away.</p></header>
       <div class="sw-wk-book">${sill.mug}<div class="sw-wk-book-page" id="demo">${demo}</div>${growth(demo)}${sill.plant}</div>
     </div></section>`;

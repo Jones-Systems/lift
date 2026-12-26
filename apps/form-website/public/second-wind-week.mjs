@@ -4,7 +4,7 @@
 import {BASE, applyReply} from './session-model.mjs';
 import {gust, sail, watch, alongside, scatter, centre, countUp, calm, lerp} from './second-wind-breeze.mjs';
 import {screens, show, weekFor} from './second-wind-app.mjs';
-import {figure, play} from './second-wind-figure.mjs';
+import {figure, play, hold} from './second-wind-figure.mjs';
 
 // The string is one curve, shared with the page so the still picture and every moving frame agree.
 // It runs on past both ends of the week, off the left of the screen and away behind the phone.
@@ -20,11 +20,12 @@ const choices = [
   {id: 'short', label: 'I have less time', says: 'Wednesday keeps its three main lifts, in 20 minutes. The carry is the easiest piece to move, so it goes to Friday.'},
   {id: 'calm', label: 'I want a calmer day', says: 'Wednesday turns into 20 minutes of mobility and breath. Strength moves to Thursday, and the week keeps its shape.'}
 ];
-const dayLine = (id, chosen) => ({
+/** The one line under the week for a day the visitor opens. */
+export const dayLine = (id, chosen) => ({
   mon: 'Monday is done, and it stays done whatever happens next.',
   wed: 'Wednesday is today: 35 minutes of full-body strength.',
   thu: chosen === 'calm' ? 'Strength was carried here from Wednesday, all 35 minutes of it.' : 'Thursday is a rest day, with room if Wednesday needs it.',
-  fri: chosen === 'short' ? 'Friday is next, and picks up the carry from Wednesday.' : 'Friday is next: strength again.',
+  fri: chosen === 'short' ? 'Friday is next, and picks up the carry from Wednesday.' : chosen === 'calm' ? 'Friday stays as planned: strength again.' : 'Friday is next: strength again.',
   tue: 'Tuesday is a rest day.', sat: 'Saturday is a rest day.', sun: 'Sunday is a rest day.'
 }[id]);
 
@@ -33,7 +34,6 @@ const make = (tag, className = '', text) => { const node = document.createElemen
 const press = (className, label) => { const node = make('button', className, label); node.type = 'button'; return node; };
 /** Turns this file's own drawing markup into nodes. Never given text from anywhere else. */
 const draw = markup => { const holder = document.createElement('template'); holder.innerHTML = markup; return holder.content.firstElementChild; };
-const SPRING = 'cubic-bezier(.3,1.7,.45,1)';
 
 function evening(section) {
   const find = selector => section.querySelector(selector);
@@ -51,7 +51,7 @@ function evening(section) {
     node.addEventListener('click', () => { touched = true; open(id); gust(.35); });
     spot[id] = node; hook[id] = node.querySelector('[data-hang]');
   }
-  const options = choices.map(({id, label}) => { const node = press('sw-wk-choice', label); node.dataset.choice = id; node.setAttribute('aria-pressed', 'false'); node.addEventListener('click', () => { touched = true; change(chosen === id ? null : id); }); return node; });
+  const options = choices.map(({id, label, says}) => { const node = press('sw-wk-choice', label); node.dataset.choice = id; node.setAttribute('aria-pressed', 'false'); node.addEventListener('click', () => { touched = true; if (chosen === id) open('wed', says); else change(id); }); return node; });
   const back = press('sw-wk-choice sw-wk-back', 'Put it back');
   back.setAttribute('aria-disabled', 'true');
   back.addEventListener('click', () => { touched = true; if (chosen) change(null); });
@@ -123,25 +123,19 @@ function evening(section) {
   const sun = find('[data-dusk-sun]'), stars = find('[data-stars]');
   alongside(section, progress => { sun.style.translate = `0 ${lerp(-56, 74, progress).toFixed(1)}px`; stars.style.opacity = String(Math.min(1, .15 + progress * 1.3).toFixed(2)); });
   section.classList.add('is-waiting');
-  // The gust that lights the lanterns goes on to carry one of them to a new day, once. A tap always comes first.
-  watch(week, () => { section.classList.remove('is-waiting'); gust(1); setTimeout(() => { if (!touched) change('calm'); }, 1500); }, {margin: '0px 0px -34% 0px'});
+  watch(week, () => { section.classList.remove('is-waiting'); gust(1); }, {margin: '0px 0px -34% 0px'});
+  // Once the week has been on screen long enough to read, the air carries one lantern to a new day. It happens
+  // once, waits while the week is out of sight, and never happens after the visitor has chosen something.
+  let soon = 0;
+  watch(week, near => { clearTimeout(soon); if (near && !touched) soon = setTimeout(() => { if (!touched) { touched = true; change('calm'); } }, 4600); }, {margin: '-8% 0px -34% 0px', once: false});
 }
 
-const LEAF = 'M0 0C-10-6-12-20 0-34 12-20 10-6 0 0Z', TIP = 'M0-34C-5-28-8-23-8.5-17-4-21 4-21 8.5-17 8-23 5-28 0-34Z';
-const greens = ['#5f7f73', '#7f9a8c', '#3f6256'];
-const pop = (element, delay = 0, from = 0) => motion(element, [{scale: String(from)}, {scale: '1.22', offset: .5}, {scale: '.94', offset: .75}, {scale: '1'}], {duration: 620, delay, easing: 'ease-out', fill: 'backwards'});
-const sway = (element, size = 9, delay = 0) => motion(element, [{rotate: '0deg'}, {rotate: `${size}deg`, offset: .22}, {rotate: `${-size * .5}deg`, offset: .48}, {rotate: `${size * .28}deg`, offset: .72}, {rotate: '0deg'}], {duration: 1500, delay, easing: 'ease-in-out'});
-const settle = (element, delay = 0, from = '-30px 8px', turn = '-2deg') => motion(element, [{translate: from, rotate: turn}, {translate: '0 0', rotate: '0deg'}], {duration: 720, delay, easing: 'cubic-bezier(.2,1.5,.38,1)', fill: 'backwards'});
-
-/** A cutting in a little bottle: one leaf for each of an exercise's three sample sets. */
-function sprig(grown) {
-  const spots = [[35, 56, -66, .9], [40, 45, 62, .94], [38, 33, -4, .92]];
-  const leaves = spots.map(([x, y, turn, size], index) => `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${size})"><circle r="3.2" cy="-3" fill="#cbb792"/><g class="sw-wk-leaf${index < grown ? ' is-grown' : ''}"><path d="${LEAF}" fill="${greens[index]}"/>${grown === 3 ? `<path class="sw-wk-tip" d="${TIP}" fill="#e0a33b"/>` : ''}</g></g>`).join('');
-  const node = make('span', `sw-wk-sprig${grown === 3 ? ' is-done' : grown ? '' : ' is-bare'}`);
-  node.setAttribute('aria-hidden', 'true');
-  node.append(make('b', 'sw-wk-sprig-count', String(grown)), draw(`<svg viewBox="0 0 78 100" focusable="false"><g class="sw-wk-sprig-stem"><path d="M38 78C35 62 42 50 38 32" fill="none" stroke="#3f6256" stroke-width="3" stroke-linecap="round"/>${leaves}</g><path d="M31 64h15v6c0 4 9 7 9 15v6a8 8 0 0 1-8 8H30a8 8 0 0 1-8-8v-6c0-8 9-11 9-15z" fill="#7a4069"/><path d="M22 88h33v3a8 8 0 0 1-8 8H30a8 8 0 0 1-8-8z" fill="#4a1f3f"/><path d="M29 64h19" stroke="#4a1f3f" stroke-width="4" stroke-linecap="round"/></svg>`));
-  return node;
-}
+const LEAF = 'M0 0C-10-6-12-20 0-34 12-20 10-6 0 0Z';
+const greens = ['#5f7f73', '#7f9a8c', '#3f6256'], golds = ['#e0a33b', '#d3952f', '#e8b558'];
+const EASE = 'cubic-bezier(.2,.9,.3,1)';
+const pop = (element, delay = 0) => motion(element, [{scale: '0'}, {scale: '1.07', offset: .6}, {scale: '1'}], {duration: 560, delay, easing: 'ease-out', fill: 'backwards'});
+const sway = (element, size = 9, delay = 0) => motion(element, [{rotate: '0deg'}, {rotate: `${size}deg`, offset: .25}, {rotate: `${-size * .3}deg`, offset: .6}, {rotate: '0deg'}], {duration: 1400, delay, easing: 'ease-in-out'});
+const settle = (element, delay = 0, from = '-22px 5px', turn = '-1deg') => motion(element, [{translate: from, rotate: turn}, {translate: '0 0', rotate: '0deg'}], {duration: 640, delay, easing: EASE, fill: 'backwards'});
 
 // The session branch is one curve, measured here so the page and the browser can both draw along it.
 const curve = [[[14, 300], [84, 292], [100, 226], [166, 214]], [[166, 214], [232, 202], [274, 232], [326, 186]], [[326, 186], [378, 140], [398, 74], [450, 40]]];
@@ -155,15 +149,15 @@ function along(part) {
 }
 const reach = (count, sets) => .05 + .93 * count / sets;
 const tipAt = (count, sets) => { const {x, y} = along(reach(count, sets)); return `translate(${(x - 30).toFixed(1)}px,${(y - 48).toFixed(1)}px)`; };
-const leafArt = (grown, fill, tip = true) => `<g class="sw-wk-leaf${grown ? ' is-grown' : ''}"><path d="${LEAF}" fill="${fill}"/>${tip ? `<path class="sw-wk-tip" d="${TIP}" fill="#e0a33b"/>` : ''}</g>`;
+const leafArt = (grown, tone, turns = false) => `<g class="sw-wk-leaf${grown ? ' is-grown' : ''}"><path d="${LEAF}" fill="${greens[tone]}"/>${turns ? `<path class="sw-wk-gold" d="${LEAF}" fill="${golds[tone]}"/>` : ''}</g>`;
 /** The whole sample session as one branch: a bud for every set, a leaf for every set marked. */
-export const branchArt = (sets, count = 0) => `<svg viewBox="0 -34 480 346" focusable="false"><path d="${curvePath}" fill="none" stroke="#e4d6bd" stroke-width="6" stroke-linecap="round"/><path class="sw-wk-branch-grown" pathLength="1" style="stroke-dashoffset:${1 - reach(count, sets)}" d="${curvePath}" fill="none" stroke="#3f6256" stroke-width="9" stroke-linecap="round"/>${Array.from({length: sets}, (_, index) => { const {x, y, turn} = along(reach(index + 1, sets) - .02); return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(turn + (index === sets - 1 ? 0 : index % 2 ? 58 : -58)).toFixed(1)}) scale(${(1.72 - index / sets * .55).toFixed(2)})"><circle r="3.4" fill="#d8c6a4"/>${leafArt(index < count, greens[index % 3])}</g>`; }).join('')}<g class="sw-wk-branch-tip" style="transform:${tipAt(count, sets)}"><text text-anchor="middle">${count}</text></g></svg>`;
+export const branchArt = (sets, count = 0) => `<svg viewBox="0 -34 480 346" focusable="false"><path d="${curvePath}" fill="none" stroke="#e4d6bd" stroke-width="6" stroke-linecap="round"/><path class="sw-wk-branch-grown" pathLength="1" style="stroke-dashoffset:${1 - reach(count, sets)}" d="${curvePath}" fill="none" stroke="#3f6256" stroke-width="9" stroke-linecap="round"/>${Array.from({length: sets}, (_, index) => { const {x, y, turn} = along(reach(index + 1, sets) - .02); return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(turn + (index === sets - 1 ? 0 : index % 2 ? 58 : -58)).toFixed(1)}) scale(${(1.72 - index / sets * .55).toFixed(2)})"><circle r="3.4" fill="#d8c6a4"/>${leafArt(index < count, index % 3, true)}</g>`; }).join('')}<g class="sw-wk-branch-tip" style="transform:${tipAt(count, sets)}"><text text-anchor="middle">${count}</text></g></svg>`;
 
 const lean = (place, height) => 60 + [6, -5, 4, -6][place % 4] * Math.sin(height / 60);
 /** One week as a stem, grown to its own number of sessions with a pair of leaves for each. Every stem shares one scale. */
 export function stemArt({value, unit, place, leaves = value}) {
   const high = value * unit, spine = `M60 206${Array.from({length: 9}, (_, index) => { const y = high * (index + 1) / 9; return `L${lean(place, y).toFixed(1)} ${(206 - y).toFixed(1)}`; }).join('')}`;
-  return `<svg viewBox="0 0 120 214" focusable="false"><path class="sw-wk-spine" pathLength="1" d="${spine}" fill="none" stroke="#3f6256" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>${Array.from({length: value}, (_, index) => { const y = (index + 1) * unit; return [-62, 62].map((turn, side) => `<g transform="translate(${lean(place, y).toFixed(1)} ${(206 - y + 8).toFixed(1)}) rotate(${turn}) scale(${1.28 - index * .1})">${leafArt(index < leaves, greens[side], false)}</g>`).join(''); }).join('')}</svg>`;
+  return `<svg viewBox="0 0 120 214" focusable="false"><path class="sw-wk-spine" pathLength="1" d="${spine}" fill="none" stroke="#3f6256" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>${Array.from({length: value}, (_, index) => { const y = (index + 1) * unit; return [-62, 62].map((turn, side) => `<g transform="translate(${lean(place, y).toFixed(1)} ${(206 - y + 8).toFixed(1)}) rotate(${turn}) scale(${1.28 - index * .1})">${leafArt(index < leaves, side)}</g>`).join(''); }).join('')}</svg>`;
 }
 export const STEM_ROOM = 178;
 /** How far up its plot a stem's number stands, as a share of the plot. */
@@ -172,11 +166,21 @@ const growStem = (stem, place, value, high) => {
   const late = place * 170, time = 500 + value * 160, number = stem.querySelector('b');
   motion(stem.querySelector('.sw-wk-spine'), [{strokeDashoffset: 1}, {strokeDashoffset: 0}], {duration: time, delay: late, fill: 'backwards', easing: 'ease-out'});
   stem.querySelectorAll('.sw-wk-leaf.is-grown').forEach((leaf, index) => pop(leaf, late + 160 + Math.floor(index / 2) * 180 + index % 2 * 60));
-  motion(number.parentElement, [{translate: `0 ${(high / 214 * 90).toFixed(1)}%`}, {translate: '0 0'}], {duration: time, delay: late, fill: 'backwards', easing: 'cubic-bezier(.2,1.3,.4,1)'});
+  motion(number.parentElement, [{translate: `0 ${(high / 214 * 90).toFixed(1)}%`}, {translate: '0 0'}], {duration: time, delay: late, fill: 'backwards', easing: EASE});
   countUp(number, {from: 0, to: value, duration: late + time});
 };
 
-/** Keeps one branch in step with the sets marked. The new leaf springs open; a finished branch turns honey at the tips. */
+/** This week's place in the row of weeks. It counts sessions like its neighbours, so it stays bare until one is finished. */
+function thisWeek(stem) {
+  const unit = Number(stem.dataset.wkNow), spine = stem.querySelector('.sw-wk-spine'), number = stem.querySelector('b');
+  return (done, fresh) => {
+    spine.style.strokeDashoffset = done ? '0' : '1';
+    number.textContent = done ? '1' : '0'; number.parentElement.style.transform = numberAt(done ? unit : 0);
+    stem.querySelectorAll('.sw-wk-leaf').forEach((leaf, side) => { leaf.classList.toggle('is-grown', done); if (done && fresh) pop(leaf, 420 + side * 90); });
+  };
+}
+
+/** Keeps one branch in step with the sets marked. Each new leaf opens; a finished branch turns to honey, leaf by leaf. */
 function branch(node) {
   let total = 0;
   return {node, show(count, sets, {from = count, replay = false} = {}) {
@@ -188,10 +192,26 @@ function branch(node) {
     node.querySelectorAll('.sw-wk-leaf').forEach((leaf, index) => {
       leaf.classList.toggle('is-grown', index < count);
       if (index < count && (replay || index >= from)) pop(leaf, replay ? 120 + index * 70 : 60);
-      if (count === sets && !replay && index < from) sway(leaf, 16, index * 45);
+      leaf.style.setProperty('--late', `${index * 70}ms`);
+      if (count === sets && !replay && index < from) sway(leaf, 9, index * 45);
     });
     if (replay && count) motion(stem, [{strokeDashoffset: 1}, {strokeDashoffset: 1 - reach(count, sets)}], {duration: 300 + count * 80, easing: 'ease-out'});
   }};
+}
+
+/** The person beside a branch: one repetition of the movement just marked, then hands on hips when all is done. */
+function person(holder) {
+  let next = 0;
+  const become = name => { if (holder.firstElementChild?.dataset.figure !== name) holder.replaceChildren(draw(figure(name, {ground: false}))); return holder.firstElementChild; };
+  return {
+    rest(done) { clearTimeout(next); become(done ? 'proud' : 'squat'); },
+    move(name, last) {
+      clearTimeout(next);
+      if (last && calm()) { become('proud'); return; }
+      play(become(name), 1);
+      if (last) next = setTimeout(() => play(become('proud'), 1), 900);
+    }
+  };
 }
 
 function notebook(panel, growth) {
@@ -223,95 +243,111 @@ function notebook(panel, growth) {
     right.classList.add('sw-wk-slip-page');
   }
 
+  const exercises = view.workout.querySelector('[data-demo-exercises]'), nameOf = row => row.querySelector('strong').textContent;
+  // The shared sample clears every mark when its length changes. Movements that stay keep theirs: the same
+  // buttons mark those sets again, before anything is drawn.
+  const kept = new Map();
+  let restoring = false;
+  const marksOn = () => [...exercises.children].some(row => rowCount(row) > 0);
+  function lengthen(select, value) {
+    for (const row of exercises.children) kept.set(nameOf(row), rowCount(row));
+    select.value = value; select.dispatchEvent(new Event('change', {bubbles: true}));
+    restoring = true;
+    for (let index = 0; index < exercises.children.length; index += 1) for (let left = kept.get(nameOf(exercises.children[index])) ?? 0; left > 0; left -= 1) exercises.children[index].querySelector('.demo-log').click();
+    restoring = false;
+    status.textContent = `Sample plan changed to ${value} minutes.${marksOn() ? ' Sets you have marked stay with their movements.' : ''}`;
+  }
+  panel.querySelector('[data-demo-reset]').addEventListener('click', () => kept.clear());
+
   // Plan: each day is a small cairn. One stone for each movement, and longer sessions stack taller.
   {
     pages(view.plan, '.demo-plan-list');
     const label = view.plan.querySelector('.demo-select-label'), select = label.querySelector('select'), list = view.plan.querySelector('[data-demo-plan-list]');
     const lengths = make('div', 'sw-wk-lengths');
     lengths.setAttribute('role', 'group'); lengths.setAttribute('aria-label', 'Sample session length');
-    const pebbles = [...select.options].map(option => {
-      const button = press('sw-wk-length'); button.dataset.length = option.value; button.style.setProperty('--grow', String(Number(option.value) / 45));
+    const options = [...select.options].map(option => {
+      const button = press('sw-wk-length'); button.dataset.length = option.value;
       button.append(make('b', '', option.value), ' minutes');
-      button.addEventListener('click', () => { select.value = option.value; select.dispatchEvent(new Event('change', {bubbles: true})); gust(.6); });
+      button.addEventListener('click', () => { if (select.value !== option.value) { lengthen(select, option.value); gust(.4); } });
       return button;
     });
-    lengths.append(...pebbles); label.before(make('p', 'sw-wk-lengths-lead', 'Sample session length'), lengths); label.hidden = true;
-    const tones = ['#4a1f3f', '#7a4069', '#5f7f73', '#e0a33b'], rounds = ['47% 53% 42% 58%/62% 56% 44% 38%', '54% 46% 52% 48%/58% 64% 36% 42%', '45% 55% 56% 44%/66% 56% 44% 34%', '52% 48% 46% 54%/60% 62% 38% 40%'];
-    const widths = [92, 77, 62, 45], shift = [[0, 8, -8, 9], [0, -9, 7, -8], [0, 6, -11, 5]];
+    lengths.append(...options); label.before(make('p', 'sw-wk-lengths-lead', 'Sample session length'), lengths); label.hidden = true;
+    const tones = ['#93836f', '#a99a84', '#bcae98', '#cfc3ae'], rounds = ['46% 54% 44% 56%/58% 52% 48% 42%', '55% 45% 53% 47%/52% 58% 42% 48%', '48% 52% 56% 44%/60% 54% 46% 40%', '52% 48% 47% 53%/54% 58% 42% 46%'];
+    const widths = [94, 82, 69, 54], shift = [[0, 4, -4, 3], [0, -4, 3, -4], [0, 3, -5, 2]];
     let last = null;
     function decorate() {
       const rows = [...list.children], minutes = Number(select.value), before = last, count = rows.length ? Number(rows[0].querySelector('span').textContent.match(/· (\d)/)?.[1] ?? 4) : 0;
       const changed = before && (before.minutes !== minutes || before.count !== count), was = changed ? (before.minutes / before.count) / (minutes / count) : 1;
-      pebbles.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.length === select.value)));
+      options.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.length === select.value)));
       rows.forEach((row, day) => {
         const text = row.querySelector('span'), number = make('p', 'sw-wk-cairn-min'), value = make('b', '', String(minutes)), pile = make('div', 'sw-wk-cairn');
         pile.setAttribute('aria-hidden', 'true');
         pile.style.setProperty('--minutes', String(minutes));
         number.append(value, ' min'); text.textContent = `${count} sample movements`;
         row.prepend(number, pile);
-        for (let index = 0; index < Math.max(count, changed ? before.count : 0); index += 1) {
-          const stone = make('i'), late = day * 70 + index * 40, slid = `${(1 - was) * index * 100}%`;
-          stone.style.cssText = `width:${widths[index] * (.84 + minutes / 260)}%;height:calc(${100 / count}% + 4px);bottom:${100 / count * index}%;translate:${shift[day % 3][index]}% 0;background:${tones[index]};border-radius:${rounds[(index + day) % 4]}`;
+        for (let index = 0; index < count; index += 1) {
+          const stone = make('i'), rest = `${shift[day % 3][index]}% 0`, timing = {duration: 620, delay: day * 60 + index * 30, easing: EASE, fill: 'backwards'};
+          stone.style.cssText = `width:${widths[index] * (.84 + minutes / 260)}%;height:calc(${100 / count}% + 3px);bottom:${100 / count * index}%;translate:${rest};background-color:${tones[index]};border-radius:${rounds[(index + day) % 4]}`;
           pile.append(stone);
           if (!changed) continue;
-          const rest = stone.style.translate, x = rest.split(' ')[0];
-          if (index >= count) { // A stone the shorter day no longer needs: the wind rolls it away.
-            const roll = motion(stone, [{translate: `${x} ${slid}`, rotate: '0deg', opacity: 1}, {translate: `40% calc(${slid} - 40px)`, rotate: '50deg', opacity: 1, offset: .35}, {translate: '170% 60px', rotate: '260deg', opacity: 0}], {duration: 900, delay: day * 70, easing: 'ease-in', fill: 'both'});
-            if (roll) roll.onfinish = roll.oncancel = () => stone.remove(); else stone.remove();
-          } else if (index >= before.count) motion(stone, [{translate: '-50% -130px', rotate: '-70deg'}, {translate: rest, rotate: '6deg', offset: .6}, {translate: `${x} -10px`, rotate: '-3deg', offset: .78}, {translate: rest, rotate: '0deg'}], {duration: 900, delay: late, easing: 'ease-in', fill: 'backwards'});
-          else motion(stone, [{translate: `${x} ${slid}`, scale: `1 ${was}`}, {translate: rest, scale: '1 1'}], {duration: 680, delay: late, easing: SPRING, fill: 'backwards'});
+          if (index >= before.count) motion(stone, [{translate: `${shift[day % 3][index]}% -26px`, opacity: 0}, {translate: rest, opacity: 1}], timing);
+          else motion(stone, [{translate: `${shift[day % 3][index]}% ${(1 - was) * index * 100}%`, scale: `1 ${was}`}, {translate: rest, scale: '1 1'}], timing);
         }
         if (changed) {
-          countUp(value, {from: before.minutes, to: minutes, duration: 700});
-          motion(number, [{translate: `0 calc(var(--k) * ${minutes - before.minutes})`}, {translate: '0 0'}], {duration: 680, delay: day * 70, easing: SPRING, fill: 'backwards'});
+          countUp(value, {from: before.minutes, to: minutes, duration: 600});
+          motion(number, [{translate: `0 calc(var(--k) * ${minutes - before.minutes})`}, {translate: '0 0'}], {duration: 620, delay: day * 60, easing: EASE, fill: 'backwards'});
         }
       });
       last = {minutes, count};
     }
     new MutationObserver(decorate).observe(list, {childList: true});
     decorate();
-    arrive.plan = () => { [...list.children].forEach((row, day) => { [...row.querySelectorAll('.sw-wk-cairn i')].forEach((stone, index) => motion(stone, [{translate: '-24% -160px', rotate: '-24deg'}, {translate: stone.style.translate, rotate: '5deg', offset: .62}, {translate: `${stone.style.translate.split(' ')[0]} -7px`, rotate: '-2deg', offset: .8}, {translate: stone.style.translate, rotate: '0deg'}], {duration: 620, delay: day * 90 + index * 110, easing: 'ease-in', fill: 'backwards'})); const number = row.querySelector('.sw-wk-cairn-min'); motion(number, [{translate: '0 90px'}, {translate: '0 0'}], {duration: 700, delay: day * 90, easing: SPRING, fill: 'backwards'}); }); };
+    // Arriving, the stones come to rest once, from the ground up.
+    arrive.plan = () => [...list.children].forEach((row, day) => { [...row.querySelectorAll('.sw-wk-cairn i'), row.querySelector('.sw-wk-cairn-min')].forEach((stone, index) => motion(stone, [{translate: `${(stone.style.translate || '0').split(' ')[0]} ${-10 - index * 5}px`}, {translate: stone.style.translate || '0 0'}], {duration: 700, delay: day * 80 + index * 40, easing: EASE, fill: 'backwards'})); });
   }
 
-  // Workout: every set marked grows a leaf on the exercise's cutting, on the session's branch and in the week.
-  const here = branch(make('div', 'sw-wk-branch is-bare')), grown = growth && branch(growth.querySelector('.sw-wk-branch'));
-  here.node.setAttribute('aria-hidden', 'true');
-  const notes = [make('p', 'sw-wk-branch-note'), ...(growth ? growth.querySelectorAll('.sw-wk-branch-note') : [])];
+  // Workout: every set marked grows a leaf on the session's branch, and the person beside it does the movement once.
+  // On a wide page the branch grows on the facing page; everywhere else it grows here, above the list.
+  const scene = make('div', 'sw-wk-session'), note = make('p', 'sw-wk-branch-note');
+  scene.setAttribute('aria-hidden', 'true');
+  scene.append(make('div', 'sw-wk-person'), make('div', 'sw-wk-branch is-bare'));
+  const scenes = [scene, growth?.querySelector('.sw-wk-session')].filter(Boolean).map(node => ({node, branch: branch(node.querySelector('.sw-wk-branch')), person: person(node.querySelector('.sw-wk-person'))}));
+  const notes = [{node: note, first: () => 'Every set grows a leaf.'}, ...(growth ? [{node: growth.querySelector('.sw-wk-branch-note'), first: count => count === 9 ? 'Nine sample sets, nine leaves to come.' : 'Twelve sample sets, twelve leaves to come.'}] : [])];
+  scenes[0].person.rest(false);
   let marked = 0, sets = 12;
   {
-    const [left] = pages(view.workout, '.demo-list'), list = view.workout.querySelector('[data-demo-exercises]'), summary = view.workout.querySelector('.demo-summary');
-    left.append(here.node, notes[0]);
-    const person = growth?.querySelector('[data-wk-person]'), moves = {'Goblet squat': 'squat', 'Dumbbell floor press': 'press', 'One-arm row': 'row'};
-    let counts = [], pressed = -1;
-    list.addEventListener('click', event => { pressed = [...list.children].indexOf(event.target.closest('.demo-exercise')); }, true);
+    const [left] = pages(view.workout, '.demo-list');
+    left.append(scene, note);
+    const moves = {'Goblet squat': 'squat', 'Dumbbell floor press': 'press', 'One-arm row': 'row', 'Dead bug': 'deadbug'};
+    let counts = [], pressed = -1, latest = '';
+    exercises.addEventListener('click', event => { if (!restoring) pressed = [...exercises.children].indexOf(event.target.closest('.demo-exercise')); }, true);
     function decorate() {
-      const rows = [...list.children], now = rows.map(rowCount), same = counts.length === now.length, before = marked;
+      const rows = [...exercises.children], now = rows.map(rowCount), same = counts.length === now.length, before = marked;
+      const tapped = same ? now.findIndex((count, index) => count > counts[index]) : -1;
       rows.forEach((row, index) => {
-        const count = now[index], fresh = same && count > counts[index], cutting = sprig(count), button = row.querySelector('.demo-log');
-        row.prepend(cutting); row.classList.toggle('is-done', count === 3);
-        if (!fresh) return;
-        // The person in the yard answers with one repetition of the movement that was marked.
-        if (person) { const name = moves[row.querySelector('strong').textContent] ?? 'stand'; if (person.firstElementChild.dataset.figure !== name) person.replaceChildren(draw(figure(name, {ground: false}))); play(person.firstElementChild, 1); }
-        pop(cutting.querySelectorAll('.sw-wk-leaf')[count - 1]);
-        motion(cutting.firstElementChild, [{translate: '0 14px', scale: '.6'}, {translate: '0 -7px', scale: '1.25', offset: .5}, {translate: '0 0', scale: '1'}], {duration: 520, easing: 'ease-out'});
-        motion(button, [{translate: '0 4px', scale: '.96'}, {translate: '0 -2px', scale: '1.03', offset: .5}, {translate: '0 0', scale: '1'}], {duration: 380, easing: 'ease-out'});
-        sway(cutting.querySelector('.sw-wk-sprig-stem'), count === 3 ? 13 : 6);
-        if (count === 3) cutting.querySelectorAll('.sw-wk-tip').forEach((tip, place) => pop(tip, 260 + place * 90));
-        scatter(...centre(cutting), {count: count === 3 ? 6 : 3, reach: count === 3 ? 420 : 280});
-        gust(count === 3 ? .75 : .45);
+        const picture = make('span', 'sw-wk-move'); picture.setAttribute('aria-hidden', 'true');
+        picture.append(draw(figure(moves[nameOf(row)] ?? 'stand', {ground: false}))); hold(picture.firstElementChild, .92);
+        row.prepend(picture); row.classList.toggle('is-done', now[index] === 3);
       });
       counts = now; marked = now.reduce((sum, count) => sum + count, 0); sets = now.length * 3;
-      const done = marked === sets;
-      here.show(marked, sets, {from: before}); grown?.show(marked, sets, {from: before});
-      for (const note of notes) note.textContent = done ? 'The whole sample session. Enjoy the view.' : marked ? `${marked === 1 ? 'One leaf' : `${marked} leaves`} so far. No hurry.` : 'Mark a set and a leaf grows here.';
+      const done = marked === sets, whole = tapped >= 0 && now[tapped] === 3;
+      if (whole) latest = nameOf(rows[tapped]);
+      if (!now.includes(3)) latest = '';
+      for (const item of scenes) {
+        item.branch.show(marked, sets, {from: before});
+        if (tapped < 0) { if (marked !== before || !same) item.person.rest(done); } else if (item.node.offsetWidth) item.person.move(moves[nameOf(rows[tapped])] ?? 'stand', done); else item.person.rest(done);
+      }
+      for (const {node, first} of notes) node.textContent = done ? 'A whole session. Enjoy the view.' : latest ? `${latest} is done.` : marked ? 'Your branch has started.' : first(sets);
       for (const room of [view.workout, growth]) room?.classList.toggle('is-finished', done);
       for (const update of updates) update(rows, now, before);
-      if (done && marked > before) {
-        gust(1.3); sway(summary, 1.4);
-        for (const note of notes) settle(note, 200);
-        const place = [grown?.node, here.node].find(node => node?.offsetWidth);
-        if (place) scatter(...centre(place), {count: 14, reach: Math.min(720, innerWidth * .8)});
-        status.textContent += ' That was the whole sample session.';
+      if (tapped >= 0) {
+        const button = rows[tapped].querySelector('.demo-log');
+        motion(button, [{translate: '0 3px'}, {translate: '0 0'}], {duration: 260, easing: 'ease-out'});
+        // The air answers every set. Loose leaves are kept for a finished movement and a finished session.
+        gust(done ? 1.1 : whole ? .6 : .3);
+        const place = done ? scenes.map(item => item.branch.node).find(node => node.offsetWidth) : whole ? button : null;
+        if (place) scatter(...centre(place), {count: done ? 12 : 5, reach: Math.min(done ? 680 : 380, innerWidth * .8)});
+        if (done) { for (const {node} of notes) settle(node, 200); status.textContent += ' That was the whole sample session.'; }
       }
       // The list is redrawn on every tap, so hand the keyboard back to the same button or the next one that works.
       if (pressed >= 0 && marked > before) {
@@ -320,9 +356,9 @@ function notebook(panel, growth) {
       }
       pressed = -1;
     }
-    new MutationObserver(decorate).observe(list, {childList: true});
+    new MutationObserver(decorate).observe(exercises, {childList: true});
     queueMicrotask(decorate);
-    arrive.workout = () => { [...list.children].forEach((row, index) => { sway(row.querySelector('.sw-wk-sprig-stem'), 12, index * 90); row.querySelectorAll('.sw-wk-leaf.is-grown').forEach((leaf, place) => pop(leaf, 80 + index * 90 + place * 70)); }); here.show(marked, sets, {replay: true}); };
+    arrive.workout = () => scenes[0].branch.show(marked, sets, {replay: true});
   }
 
   // Coach: three written questions and the note that answers each one.
@@ -345,42 +381,32 @@ function notebook(panel, growth) {
     arrive.coach = () => { buttons.forEach((button, index) => settle(button, index * 80)); sway(response, 2, 160); };
   }
 
-  // Progress: what was marked, movement by movement. Beside the growing week it needs no second chart.
+  // Progress: what was marked, movement by movement, then the weeks. A wide page keeps the weeks on its facing page.
   {
     pages(view.progress, '.demo-table');
     const table = view.progress.querySelector('.demo-table'), tally = make('ul', 'sw-wk-tally');
     table.classList.add('sw-wk-only-read'); table.before(tally);
     updates.push((rows, now) => tally.replaceChildren(...rows.map((row, index) => {
-      const item = make('li'); item.append(make('span', '', row.querySelector('strong').textContent), draw(`<svg viewBox="0 0 96 40" aria-hidden="true" focusable="false">${[0, 1, 2].map(place => `<g transform="translate(${10 + place * 30} 32) rotate(24)"><circle r="3" fill="#d8c6a4"/>${leafArt(place < now[index], greens[place], false)}</g>`).join('')}</svg>`), make('b', '', `${now[index]} of 3`));
+      const item = make('li'); item.append(make('span', '', nameOf(row)), draw(`<svg viewBox="0 0 96 40" aria-hidden="true" focusable="false">${[0, 1, 2].map(place => `<g transform="translate(${10 + place * 30} 32) rotate(24)"><circle r="3" fill="#d8c6a4"/>${leafArt(place < now[index], place)}</g>`).join('')}</svg>`), make('b', 'sw-wk-only-read', `${now[index]} of 3 sets marked`));
       return item;
     })));
-    let grow = () => {};
-    if (!growth) {
-      const rows = [...table.tBodies[0].rows].map(row => ({name: row.cells[0].textContent, value: Number(row.cells[1].textContent)})), unit = STEM_ROOM / Math.max(...rows.map(row => row.value));
-      const chart = make('div', 'sw-wk-stems'), bed = make('div', 'sw-wk-stem-bed');
-      chart.setAttribute('aria-hidden', 'true');
-      chart.append(make('p', 'sw-wk-stems-title', table.caption.textContent), make('p', 'sw-wk-stems-unit', `${table.tHead.rows[0].cells[1].textContent}, one pair of leaves each`), bed);
-      const stems = rows.map(({name, value}, place) => { const stem = make('div', 'sw-wk-stem'), plot = make('div', 'sw-wk-stem-plot'), rise = make('i', 'sw-wk-rise'); rise.append(make('b', '', String(value))); rise.style.transform = numberAt(value * unit); plot.append(draw(stemArt({value, unit, place})), rise); stem.append(plot, make('span', '', name)); bed.append(stem); return stem; });
-      table.before(chart);
-      grow = () => stems.forEach((stem, place) => growStem(stem, place, rows[place].value, rows[place].value * unit));
-    }
-    arrive.progress = () => { [...tally.children].forEach((item, index) => { settle(item, index * 70); item.querySelectorAll('.is-grown').forEach((leaf, place) => pop(leaf, 160 + index * 70 + place * 70)); }); grow(); };
+    const rows = [...table.tBodies[0].rows].map(row => ({name: row.cells[0].textContent, value: Number(row.cells[1].textContent)})), unit = STEM_ROOM / Math.max(...rows.map(row => row.value));
+    const chart = make('div', 'sw-wk-stems'), bed = make('div', 'sw-wk-stem-bed');
+    chart.setAttribute('aria-hidden', 'true');
+    chart.append(make('p', 'sw-wk-stems-title', table.caption.textContent), make('p', 'sw-wk-stems-unit', `${table.tHead.rows[0].cells[1].textContent}, a pair of leaves for each`), bed);
+    const stems = [...rows, {name: 'This week', value: 1, now: true}].map(({name, value, now}, place) => { const stem = make('div', 'sw-wk-stem'), plot = make('div', 'sw-wk-stem-plot'), rise = make('i', 'sw-wk-rise'); if (now) stem.dataset.wkNow = String(unit); rise.append(make('b', '', String(now ? 0 : value))); rise.style.transform = numberAt(now ? 0 : value * unit); plot.append(draw(stemArt({value, unit, place, leaves: now ? 0 : value})), rise); stem.append(plot, make('span', '', name)); bed.append(stem); return stem; });
+    table.before(chart);
+    const week = thisWeek(stems.at(-1));
+    updates.push((list, now, before) => week(marked === sets, marked > before));
+    arrive.progress = () => { [...tally.children].forEach((item, index) => { settle(item, index * 70); item.querySelectorAll('.is-grown').forEach((leaf, place) => pop(leaf, 160 + index * 70 + place * 70)); }); rows.forEach(({value}, place) => growStem(stems[place], place, value, value * unit)); };
   }
-
-  // The week beside the notebook: three fictional weeks and this preview, all on one scale of sessions.
   if (growth) {
-    const preview = growth.querySelector('[data-wk-preview]'), number = preview.querySelector('b'), spine = preview.querySelector('.sw-wk-spine'), past = [...growth.querySelectorAll('[data-wk-week]')];
-    const unit = Number(preview.dataset.wkPreview);
-    updates.push((rows, now, before) => {
-      const part = marked / sets, done = marked === sets;
-      spine.style.strokeDashoffset = String(1 - part);
-      number.textContent = done ? '1' : marked ? `${marked}/${sets}` : '0';
-      number.parentElement.style.transform = numberAt(part * unit);
-      preview.querySelectorAll('.sw-wk-leaf').forEach((leaf, side) => { leaf.classList.toggle('is-grown', done); if (done && marked > before) pop(leaf, 420 + side * 90); });
-      if (marked > before) sway(preview.querySelector('svg'), 3);
-    });
-    watch(growth, () => { past.forEach((stem, place) => { const value = Number(stem.dataset.wkWeek); growStem(stem, place, value, value * unit); }); grown.show(marked, sets, {replay: true}); }, {margin: '0px 0px -25% 0px'});
+    const now = growth.querySelector('[data-wk-now]'), week = thisWeek(now), unit = Number(now.dataset.wkNow), past = [...growth.querySelectorAll('[data-wk-week]')];
+    updates.push((rows, list, before) => week(marked === sets, marked > before));
+    watch(growth, () => { past.forEach((stem, place) => { const value = Number(stem.dataset.wkWeek); growStem(stem, place, value, value * unit); }); scenes.at(-1).branch.show(marked, sets, {replay: true}); }, {margin: '0px 0px -25% 0px'});
   }
+  // What the last tap did is read out, not shown: the button, the branch and the total already say it.
+  status.classList.add('sw-wk-only-read'); status.after(make('p', 'sw-wk-kept', 'Nothing is uploaded or saved.'));
   // The written answers are the last, quiet tab. Beside the growing page the workout opens first.
   const tabs = panel.querySelector('.demo-tabs');
   tabs.append(tabs.querySelector('[data-demo-tab="coach"]'));
