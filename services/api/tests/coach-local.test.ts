@@ -390,11 +390,29 @@ test('Coach respects an exact catalog ID or name even when only a similar exerci
   }
 });
 
+test('Coach keeps leading words that belong to an exact exercise name', async t => {
+  const f = setup(t), account = f.one.accountId;
+  createCustomExercise(f.db, account, 'create', customExerciseCreate.parse({ name: 'My Goblet Squat' }));
+  const [exercise] = listCustomExercises(f.db, account);
+  assert.ok(exercise);
+  const custom = { ...f.plan.items[0]!, id: 'custom-squat', exerciseId: exercise.id };
+  f.domain.patchPlan(account, f.plan.id, { expectedRevision: 1, items: [...f.plan.items, custom] });
+  const message = 'remove "My Goblet Squat"';
+  for (const selection of [{}, { itemId: custom.id }]) {
+    const { proposal } = await f.turn(message, selection);
+    assert.deepEqual(proposal?.operations, [{ kind: 'remove_item', itemId: custom.id }]);
+  }
+  assert.equal((await f.turn(message, { itemId: f.plan.items[0]!.id })).proposal, null);
+  assert.deepEqual((await f.turn('remove the goblet squat')).proposal?.operations,
+    [{ kind: 'remove_item', itemId: f.plan.items[0]!.id }]);
+});
+
 test('Coach asks for whole minutes instead of using the tail of a fractional duration', async t => {
   const f = setup(t);
   for (const message of ['shorten today by ½ minute', 'shorten today to 20½ minutes', 'shorten today to 20 ⅓ minutes',
     'shorten today to 20.5 minutes', 'shorten today by .5 minutes', 'set the workout to 20,5 min',
-    'add 1/5 minutes', 'shorten today by 1 / 2 minute', 'shorten today by 1⁄2 minute']) {
+    'add 1/5 minutes', 'shorten today by 1 / 2 minute', 'shorten today by 1⁄2 minute',
+    'shorten today by ½ a minute', 'shorten today by 1∕2 minute', 'shorten today by 1 ∕ 2 a minute']) {
     const answer = await f.turn(message);
     assert.equal(answer.proposal, null, message);
     assert.match(answer.reply, /whole minutes/i, message);
