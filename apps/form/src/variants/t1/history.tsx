@@ -1,5 +1,6 @@
 // History, kept like a field notebook: each month opens with a strip of pressed stems, one for every workout and as tall as
-// the time it took, set on its day. Below it, workouts are slips you can open and snacks are a light line between them.
+// the time it took, set on its day. The newest workout has a plate of its own; earlier
+// ones are lines on one sheet per week that open where they are, with snacks noted in between.
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -9,11 +10,11 @@ import { useApp } from '../lab/app';
 import { movement, type SetSpec } from '../lab/data';
 import { useDevice } from '../lab/device';
 import { setText } from '../lab/model';
-import { byMonth, dayLabel, dayOfMonth, hoursText, weekdayOf, whole, type Entry } from '../lab/progress';
+import { byMonth, dayLabel, dayOfMonth, hoursText, weekdayOf, weekOf, whole, type Entry } from '../lab/progress';
 import { RevealScroll, useReveal } from '../lab/reveal';
 import { Unfold } from './art';
 import { Figure } from './figure';
-import { bed, history, plainTone, slipTone } from './history.tokens';
+import { bed, history } from './history.tokens';
 import { glide, Lay, Primary, Quiet, RoundBtn, SetLine, Txt } from './kit';
 import { Word } from './progress';
 import { c, move } from './tokens';
@@ -22,6 +23,8 @@ type Show = 'all' | 'workout' | 'snack';
 const SHOWS: readonly { id: Show; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'workout', label: 'Workouts' }, { id: 'snack', label: 'Snacks' }];
 const FIRST_MONTHS = 2;
 const MORE_MONTHS = 3;
+/** Today is a Wednesday, so this week's Monday was two days ago. */
+const MONDAY = 2;
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function History() {
@@ -30,6 +33,7 @@ export function History() {
   const [months, setMonths] = useState(FIRST_MONTHS);
   const all = useMemo(() => byMonth(show === 'all' ? state.history : state.history.filter((e) => e.kind === show)), [state.history, show]);
   const shown = all.slice(0, months);
+  const newest = state.history.find((e) => e.kind === 'workout')?.id;
   return (
     <RevealScroll reduceMotion={reduceMotion} contentContainerStyle={history.page}>
       <View style={history.head}>
@@ -47,11 +51,16 @@ export function History() {
           </View>
           <Bed entries={entries} />
           <View style={history.entries}>
-            {entries.map((e, i) => (e.kind === 'snack' ? <Snack key={e.id} entry={e} /> : (
-              <Lay key={e.id} order={m === 0 && i < 6 ? i * 0.6 : 0} tilt={i % 2 ? 1 : -1}>
-                <Slip entry={e} open={state.entry === e.id} onToggle={() => act({ type: 'open-entry', id: state.entry === e.id ? null : e.id })} />
+            {byWeek(entries).map((week) => (
+              <Lay key={week.id} tilt={0.5}>
+                <View style={history.weekHead}><Txt kind="smallStrong">{week.label}</Txt><Txt kind="small" tone={c.soft}>{hoursText(week.entries.reduce((n, e) => n + e.minutes, 0))}</Txt></View>
+                <View style={history.sheet}>
+                  {week.entries.map((e) => (e.kind === 'snack' ? <Snack key={e.id} entry={e} /> : (
+                    <Workout key={e.id} entry={e} first={e.id === newest} open={state.entry === e.id} onToggle={() => act({ type: 'open-entry', id: state.entry === e.id ? null : e.id })} />
+                  )))}
+                </View>
               </Lay>
-            )))}
+            ))}
           </View>
         </View>
       ))}
@@ -69,22 +78,50 @@ export function History() {
   );
 }
 
-function Slip({ entry, open, onToggle }: { entry: Entry; open: boolean; onToggle: () => void }) {
-  const { large } = useDevice();
-  const tone = entry.title in slipTone ? slipTone[entry.title as keyof typeof slipTone] : plainTone;
+/** Entries by calendar week, newest first. This week runs from Monday to today. */
+function byWeek(entries: readonly Entry[]): { id: number; label: string; entries: Entry[] }[] {
+  const out: { id: number; label: string; entries: Entry[] }[] = [];
+  for (const e of entries) {
+    const id = weekOf(e.ago);
+    const last = out.at(-1);
+    if (last?.id === id) last.entries.push(e);
+    else out.push({ id, label: id === 0 ? 'This week' : id === 1 ? 'Last week' : `Week of ${dayLabel(MONDAY + id * 7).replace(/^\w+, /, '')}`, entries: [e] });
+  }
+  return out;
+}
+
+function Workout({ entry, first, open, onToggle }: { entry: Entry; first: boolean; open: boolean; onToggle: () => void }) {
+  const { large, width } = useDevice();
   const line = `${hoursText(entry.minutes)}, ${entry.kg > 0 ? `${whole(entry.kg)} kg` : 'bodyweight'}`;
+  const press = { testID: `t1-entry-${entry.id}`, accessibilityRole: 'button' as const, 'aria-expanded': open, accessibilityLabel: `${dayLabel(entry.ago)}. ${entry.title}, ${line}`, onPress: onToggle };
+  if (first) {
+    return (
+      <View style={history.plate}>
+        <Pressable {...press} style={history.plateTop}>
+          <View style={history.words}>
+            <Txt kind="small" tone={c.greenDeep}>{dayLabel(entry.ago)}</Txt>
+            <Txt kind="title">{entry.title}</Txt>
+            <Txt tone={c.greenDeep}>{line}</Txt>
+            <View style={history.seeSets}><Txt kind="strong" tone={c.green}>{open ? 'Close' : 'See every set'}</Txt><Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={c.green} /></View>
+          </View>
+          {large || entry.moves.length === 0 ? null : <Figure move={entry.moves[0].move} size={width < 380 ? 108 : 132} mode="still" weight={entry.moves[0].sets.some((s) => s.kg > 0)} />}
+        </Pressable>
+        <Unfold open={open}><Inside entry={entry} /></Unfold>
+      </View>
+    );
+  }
   return (
-    <View style={[history.slipWrap, { backgroundColor: tone }]}>
-      <Pressable testID={`t1-entry-${entry.id}`} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${dayLabel(entry.ago)}. ${entry.title}, ${line}`} onPress={onToggle} style={history.slip}>
+    <View>
+      <Pressable {...press} style={history.row}>
         <View style={[history.date, large && history.dateLarge]}>
-          <Txt kind="title">{dayOfMonth(entry.ago)}</Txt>
-          <Txt kind="small" tone={c.greenDeep}>{entry.ago === 0 ? 'Today' : weekdayOf(entry.ago)}</Txt>
+          <Txt kind="heading">{dayOfMonth(entry.ago)}</Txt>
+          <Txt kind="small" tone={c.soft}>{entry.ago === 0 ? 'Today' : weekdayOf(entry.ago)}</Txt>
         </View>
         <View style={history.words}>
           <Txt kind="lead">{entry.title}</Txt>
-          <Txt kind="small" tone={c.greenDeep}>{line}</Txt>
+          <Txt kind="small" tone={c.soft}>{line}</Txt>
         </View>
-        {large ? null : open ? <View style={history.picture}><Icon name="chevron-up" size={24} color={c.greenDeep} /></View> : entry.moves.length > 0 ? <View style={history.picture}><Figure move={entry.moves[0].move} size={68} mode="still" weight={entry.moves[0].sets.some((s) => s.kg > 0)} /></View> : null}
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={c.greenDeep} />
       </Pressable>
       <Unfold open={open}><Inside entry={entry} /></Unfold>
     </View>
@@ -109,7 +146,7 @@ function Inside({ entry }: { entry: Entry }) {
       {entry.moves.map((m, i) => (
         <View key={`${m.move}${i}`} style={[history.move, large && history.moveLarge]}>
           <Figure move={m.move} size={74} mode="still" weight={m.sets.some((s) => s.kg > 0)} />
-          <View style={history.moveWords}>
+          <View style={large ? history.moveWordsLarge : history.moveWords}>
             <Txt kind="strong">{movement(m.move).name}</Txt>
             <View style={history.sets}>{runs(m.sets).map(({ set, times }, n) => <View key={n} style={history.set}><Txt kind="small" accessibilityLabel={`${count(times, 'set')}: ${setText(m.move, set)}`}>{times > 1 ? <Txt kind="smallStrong">{`${times} sets  `}</Txt> : null}{setText(m.move, set)}</Txt></View>)}</View>
           </View>

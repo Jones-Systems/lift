@@ -55,7 +55,8 @@ export function TabBar() {
   );
 }
 
-const NOTICE_MS = 5000;
+/** Long enough to read, and longer when there is something to press. */
+const noticeMs = (undo: boolean) => (undo ? 5000 : 3500);
 /** A short note about what just changed, with a way back. It drops in from the top, away from the controls. */
 export function Notice() {
   const { state, act, reduceMotion } = useApp();
@@ -66,14 +67,14 @@ export function Notice() {
     if (!notice) return undefined;
     y.value = reduceMotion ? 0 : 1;
     if (!reduceMotion) y.value = withSpring(0, spring('swing'));
-    const timer = setTimeout(() => act({ type: 'dismiss-notice' }), NOTICE_MS);
+    const timer = setTimeout(() => act({ type: 'dismiss-notice' }), noticeMs(notice.undo));
     return () => clearTimeout(timer);
   }, [notice, reduceMotion, act, y]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value * -120 }] }));
   if (!notice || state.finished) return null;
   return (
-    <Reanimated.View accessibilityLiveRegion="polite" style={[shell.notice, { top: top + 6 }, style]}>
-      <Txt kind="strong" tone={c.night} style={shell.noticeText}>{notice.text}</Txt>
+    <Reanimated.View pointerEvents="box-none" accessibilityLiveRegion="polite" style={[shell.notice, { top: top + 6 }, style]}>
+      <Txt kind="strong" tone={c.night} pointerEvents="none" style={shell.noticeText}>{notice.text}</Txt>
       {notice.undo ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Undo" onPress={() => act({ type: 'undo-edit' })} style={shell.noticeAction}><Txt kind="strong" tone={c.lime}>Undo</Txt></Pressable>
       ) : <View style={shell.noticePad} />}

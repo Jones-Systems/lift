@@ -107,7 +107,7 @@ function Reply({ entry }: { entry: ChatEntry }) {
     <Lay tilt={-1.5}>
       <Plate tone={c.page} cut="slab" style={s.reply}>
         <Txt kind="lead" accessibilityLiveRegion="polite" testID="t1-pause-reply">{entry.text}</Txt>
-        {offer ? <Quiet label={entry.taken ? 'Done' : offer.label} icon={entry.taken ? 'check' : undefined} disabled={entry.taken} testID="t1-pause-offer" onPress={() => act({ type: 'offer', id: offer.id, chat: entry.id, now: Date.now() })} /> : null}
+        {offer ? <Quiet label={entry.outcome ?? offer.label} icon={entry.outcome ? 'check' : undefined} disabled={!!entry.outcome} testID="t1-pause-offer" onPress={() => act({ type: 'offer', id: offer.id, chat: entry.id, now: Date.now() })} /> : null}
       </Plate>
     </Lay>
   );

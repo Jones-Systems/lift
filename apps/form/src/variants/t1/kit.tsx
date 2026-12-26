@@ -50,7 +50,7 @@ export function LinkBtn({ label, onPress, icon = 'chevron-right', hint, style, t
   return (
     <Pressable {...pressable(label, hint)} testID={testID} onPress={onPress} style={({ pressed }) => [kit.link, pressed && kit.linkPressed, style]}>
       <Txt kind="strong" tone={c.green} style={{ flexShrink: 1 }}>{label}</Txt>
-      <Icon name={icon} size={18} color={c.green} />
+      <View style={kit.linkIcon}><Icon name={icon} size={18} color={c.green} /></View>
     </Pressable>
   );
 }

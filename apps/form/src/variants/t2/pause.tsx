@@ -49,12 +49,12 @@ export function Pause({ session }: { session: Session }) {
             {reply ? (
               <Swing key={`r${reply.id}`} from="left" style={pause.theirs}>
                 <Txt>{reply.text}</Txt>
-                {reply.offer && !reply.taken ? (
+                {reply.offer && !reply.outcome ? (
                   <Give label={reply.offer.label} testID="t2-offer" onPress={() => reply.offer && act({ type: 'offer', id: reply.offer.id, chat: reply.id, now: Date.now() })} style={pause.offer}>
                     <Txt kind="strong" tone={c.night}>{reply.offer.label}</Txt>
                   </Give>
                 ) : null}
-                {reply.taken ? <Txt kind="strong" tone={c.aqua}>Done. Carry on when you’re ready.</Txt> : null}
+                {reply.outcome ? <Txt kind="strong" tone={c.aqua}>{reply.outcome} Carry on when you’re ready.</Txt> : null}
               </Swing>
             ) : <View style={pause.theirs}><Thinking /></View>}
           </View>

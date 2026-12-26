@@ -9,12 +9,12 @@ import { FILTERS, hoursText, RANGES, series, totalsOf, usual, whole, type Metric
 import { RevealScroll, useReveal } from '../lab/reveal';
 import { Figure } from './figure';
 import { InkChart } from './inkChart';
-import { drawEase, glide, Lay, Primary, SetLine, Txt } from './kit';
+import { drawEase, glide, Lay, Primary, Quiet, SetLine, Txt } from './kit';
 import { chart, progress } from './progress.tokens';
 import { c } from './tokens';
 
-const METRICS: readonly { id: Metric; label: string }[] = [{ id: 'kg', label: 'Weight lifted' }, { id: 'min', label: 'Time moving' }];
-const OVER = { week: 'over the last 8 weeks', month: 'over the last 12 months', life: 'since you began' } as const;
+const METRICS: readonly { id: Metric; label: string }[] = [{ id: 'kg', label: 'Weight' }, { id: 'min', label: 'Time' }];
+const OVER = { week: 'last 8 weeks', month: 'last 12 months', life: 'since you began' } as const;
 
 export function Progress() {
   const { state, act, reduceMotion } = useApp();
@@ -31,12 +31,15 @@ export function Progress() {
   const point = points[Math.min(selected, points.length - 1)];
   return (
     <RevealScroll reduceMotion={reduceMotion} contentContainerStyle={progress.page}>
-      <View style={progress.words} accessibilityRole="radiogroup" accessibilityLabel="What to look at">
-        {METRICS.map((m) => <Word key={m.id} label={m.label} on={metric === m.id} onPress={() => act({ type: 'metric', metric: m.id })} testID={`t1-metric-${m.id}`} />)}
+      <View style={progress.top}>
+        <View style={progress.metrics} accessibilityRole="radiogroup" accessibilityLabel="What to look at">
+          {METRICS.map((m) => <Word key={m.id} label={m.label} on={metric === m.id} onPress={() => act({ type: 'metric', metric: m.id })} testID={`t1-metric-${m.id}`} />)}
+        </View>
+        <Quiet testID="t1-open-history" icon="rotate-ccw-clock" label="History" onPress={() => act({ type: 'go', to: 'history' })} />
       </View>
       <View style={progress.lead} accessible accessibilityRole="header" accessibilityLabel={`${metric === 'kg' ? `${whole(total)} kilograms` : hoursText(total)} ${OVER[range]}`}>
         <SetLine key={`${metric}${range}${shownFilter}`}><Txt kind="figure">{metric === 'kg' ? `${whole(total)} kg` : hoursText(total)}</Txt></SetLine>
-        <Txt kind="aside" tone={c.clayInk}>{range === 'life' ? OVER.life : `${OVER[range]}, usually ${metric === 'kg' ? `${whole(usual(points))} kg` : hoursText(usual(points))} a ${range}`}</Txt>
+        <Txt kind="aside" tone={c.clayInk}>{range === 'life' ? OVER.life : `${OVER[range]}, about ${metric === 'kg' ? `${whole(usual(points))} kg` : hoursText(usual(points))} each`}</Txt>
       </View>
       <InkChart points={points} range={range} metric={metric} selected={selected} onSelect={setSelected} />
       <View style={[progress.caption, large && progress.captionLarge]} accessibilityLiveRegion="polite">
@@ -67,7 +70,6 @@ export function Progress() {
           </View>
           {large ? null : <Figure move="wallpush" size={112} mode="still" />}
         </View>
-        <Primary testID="t1-open-history" icon="rotate-ccw-clock" label="Open your history" onPress={() => act({ type: 'go', to: 'history' })} />
       </Lay>
     </RevealScroll>
   );

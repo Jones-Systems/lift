@@ -6,6 +6,7 @@ export const kit = StyleSheet.create({
   primaryPressed: { backgroundColor: c.greenDeep },
   quiet: { minHeight: 50, borderRadius: 25, paddingHorizontal: 18, backgroundColor: c.sage, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   quietPressed: { backgroundColor: c.sageDeep },
+  linkIcon: { flexShrink: 0 },
   link: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6 },
   linkPressed: { opacity: 0.6 },
   round: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },

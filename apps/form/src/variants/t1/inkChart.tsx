@@ -1,6 +1,6 @@
 // Progress, drawn in ink. Weight is one line over a watercolour wash. Minutes are brush strokes, with the part that came
 // from exercise snacks in clay. Lifetime is a hillside, with you standing on the highest place so far.
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Pressable, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -46,9 +46,8 @@ export function InkChart({ points, range, metric, selected, onSelect }: { points
     return points.map((p, i) => ({ x: chart.side + i * step, y: ground - 6 - (p.value / max) * (ground - 6 - roof), stem: ground - 6 - ((p.value - p.snack) / max) * (ground - 6 - roof) }));
   }, [points, width, ground, life]);
   const whole = useMemo(() => inkLine(spots), [spots]);
-  // Weeks and months end in one that is still going, so ink stops at the last full one and a dotted step leads on.
+  // Weeks and months end in one that is still going. It stands apart on its own stem, so an early Monday never looks like a fall.
   const line = useMemo(() => (life ? whole : inkLine(spots.slice(0, -1))), [life, whole, spots]);
-  const onward = useMemo(() => inkLine(spots.slice(-2)).d, [spots]);
   const draw = useSharedValue(reduceMotion ? 1 : 0);
   // Redraws when it is first scrolled to and whenever the question changes; the numbers are already there to read.
   useEffect(() => {
@@ -61,11 +60,16 @@ export function InkChart({ points, range, metric, selected, onSelect }: { points
   const step = spots.length > 1 ? spots[1].x - spots[0].x : width;
   const at = (x: number) => Math.max(0, Math.min(points.length - 1, Math.round((x - chart.side) / step)));
   const pick = (x: number) => { const next = at(x); if (next !== selected) onSelect(next); };
-  const scrub = Gesture.Pan().activeOffsetX([-8, 8]).failOffsetY([-12, 12]).onUpdate((event) => { runOnJS(pick)(event.x); });
+  // With a mouse, letting go of a drag also clicks the column it began in. That click is not a choice.
+  const dragged = useRef(0);
+  const letGo = () => { dragged.current = Date.now(); };
+  const press = (i: number) => { if (Date.now() - dragged.current > 250) onSelect(i); };
+  const scrub = Gesture.Pan().activeOffsetX([-8, 8]).failOffsetY([-12, 12]).onUpdate((event) => { runOnJS(pick)(event.x); }).onEnd(() => { runOnJS(letGo)(); });
   const first = spots[0] ?? { x: 0, y: ground };
-  const end = spots.at(-1) ?? first;
+  const end = spots[life ? spots.length - 1 : Math.max(0, spots.length - 2)] ?? first;
+  const curve = line.d.includes('C') ? line.d.slice(line.d.indexOf('C')) : '';
   // The wash runs out softly at both sides, the way a wet brush lifts off the page.
-  const area = `M${first.x - 30} ${ground + 4}Q${first.x - 14} ${ground} ${first.x} ${first.y}${whole.d.slice(whole.d.indexOf('C'))}Q${end.x + 14} ${ground} ${end.x + 30} ${ground + 4}Z`;
+  const area = `M${first.x - 30} ${ground + 4}Q${first.x - 14} ${ground} ${first.x} ${first.y}${curve}Q${end.x + 14} ${ground} ${end.x + 30} ${ground + 4}Z`;
   const bleed = `M-4 ${ground + 4}L-4 ${(spots[0]?.y ?? 0) + 5}L${line.d.slice(1)}L${width + 4} ${(spots.at(-1)?.y ?? 0) + 3}L${width + 4} ${ground + 4}Z`;
   const dense = points.length > 8;
   // The climber stands where the last number would go, and the headline already says it.
@@ -96,7 +100,7 @@ export function InkChart({ points, range, metric, selected, onSelect }: { points
       {metric === 'kg' || life ? (
         <Svg pointerEvents="none" aria-hidden width={width} height={height} style={progress.mark}>
           <AnimatedPath animatedProps={ink} d={line.d} stroke={chart.green} strokeWidth={chart.line} strokeLinecap="round" fill="none" strokeDasharray={[line.length + 4, line.length + 4]} />
-          {life ? null : <Path d={onward} stroke={chart.green} strokeWidth={chart.line} strokeLinecap="round" strokeDasharray="1 7" fill="none" />}
+          {life ? null : last ? <Path d={`M${last.x} ${ground - 2}V${last.y}`} stroke={chart.berry} strokeWidth={chart.line} strokeLinecap="round" strokeDasharray="1 7" fill="none" /> : null}
         </Svg>
       ) : null}
       {points.map((p, i) => (metric === 'min' && !life
@@ -117,7 +121,7 @@ export function InkChart({ points, range, metric, selected, onSelect }: { points
       <GestureDetector gesture={scrub}>
         <View style={[progress.mark, { width, height }]}>
           {points.map((p, i) => (
-            <Pressable key={p.key} testID={`t1-point-${i}`} accessibilityRole="button" aria-selected={i === selected} onPress={() => onSelect(i)}
+            <Pressable key={p.key} testID={`t1-point-${i}`} accessibilityRole="button" aria-selected={i === selected} onPress={() => press(i)}
               accessibilityLabel={`${p.long}, ${metric === 'kg' ? `${Math.round(p.value)} kilograms` : `${p.value} minutes${p.snack ? `, ${p.snack} of them snacks` : ''}`}`}
               style={[progress.column, { left: spots[i].x - step / 2, width: step }]} />
           ))}

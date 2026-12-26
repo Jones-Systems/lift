@@ -34,7 +34,7 @@ export function Coach() {
       <RevealScroll reduceMotion={reduceMotion} scrollRef={scroll} style={coach.fill} contentContainerStyle={coach.page}>
         <View style={[coach.head, short && coach.headShort]}>
           <View style={coach.headWords}>
-            <SetLine><Txt kind="cover" accessibilityRole="header">Letters to</Txt></SetLine>
+            <SetLine><Txt kind="cover" accessibilityRole="header">Write to</Txt></SetLine>
             <SetLine order={1}><Txt kind="cover">your coach</Txt></SetLine>
           </View>
           {large ? null : <TeaTable />}
@@ -45,7 +45,7 @@ export function Coach() {
           {fresh ? (
             <View style={coach.slips}>
               <Txt kind="aside" tone={c.clayInk}>You could begin with</Txt>
-              {OPENERS.map((opener, i) => <Lay key={opener.id} order={i + 2} tilt={i % 2 ? 4 : -4} style={coach.slip}><Opener {...opener} index={i} /></Lay>)}
+              {OPENERS.map((opener, i) => <Lay key={opener.id} order={i + 2} tilt={i % 2 ? 0.8 : -0.8} style={coach.slip}><Opener {...opener} index={i} /></Lay>)}
             </View>
           ) : null}
           <Txt kind="small" tone={c.soft}>Sample answers, kept on this device.</Txt>
@@ -63,7 +63,7 @@ export function Coach() {
   );
 }
 
-/** An opening line on a slip of paper. The four slips have their own tint and sit a little askew, as if just put down. */
+/** An opening line on a slip of paper. Two quiet tints, in turn. */
 function Opener({ id, label, index }: { id: string; label: string; index?: number }) {
   const { state, act } = useApp();
   const slip = index === undefined ? null : [coach.slipPaper, { backgroundColor: slipTint[index % slipTint.length] }];
@@ -94,15 +94,15 @@ export function WriteBox({ placeholder = 'Write to your coach' }: { placeholder?
 
 function Letter({ entry }: { entry: ChatEntry }) {
   const { act } = useApp();
-  if (entry.who === 'you') return <Lay tilt={-3} style={coach.mine}><Txt kind="body">{entry.text}</Txt></Lay>;
+  if (entry.who === 'you') return <Lay tilt={-0.8} style={coach.mine}><Txt kind="body">{entry.text}</Txt></Lay>;
   const { offer } = entry;
   return (
     <Lay tilt={0.8} style={coach.letter}>
       <View style={coach.letterMark}><LeafMark /></View>
       <View style={coach.letterWords}>
         <Txt kind="lead">{entry.text}</Txt>
-        {offer && !entry.taken ? <Quiet testID="t1-coach-offer" label={offer.label} onPress={() => act({ type: 'offer', id: offer.id, chat: entry.id, now: Date.now() })} /> : null}
-        {offer && entry.taken ? <View style={coach.taken}><Icon name="check" size={20} color={c.green} /><Txt kind="aside" tone={c.green}>Done. You can undo it in Plan.</Txt></View> : null}
+        {offer && !entry.outcome ? <Quiet testID="t1-coach-offer" label={offer.label} onPress={() => act({ type: 'offer', id: offer.id, chat: entry.id, now: Date.now() })} /> : null}
+        {entry.outcome ? <View style={coach.taken}><Icon name="check" size={20} color={c.green} /><Txt kind="aside" tone={c.green}>{entry.outcome}</Txt></View> : null}
       </View>
     </Lay>
   );

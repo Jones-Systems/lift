@@ -5,6 +5,8 @@ export const progress = StyleSheet.create({
   page: { paddingBottom: sp.xxl },
   lead: { paddingHorizontal: sp.gutter, paddingTop: 10 },
   figureRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 },
+  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingLeft: sp.gutter - 10, paddingRight: sp.gutter },
+  metrics: { flexDirection: 'row', columnGap: 4 },
   words: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: sp.gutter - 10, columnGap: 4 },
   word: { minHeight: 48, paddingHorizontal: 10, justifyContent: 'center' },
   underline: { position: 'absolute', left: 8, right: 8, bottom: 5, height: 8 },

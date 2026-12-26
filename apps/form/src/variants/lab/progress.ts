@@ -40,7 +40,7 @@ export const monthLabel = (ago: number): string => {
   const d = dateOf(ago);
   return `${MONTHS_LONG[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 };
-const weekOf = (ago: number): number => Math.floor((ago + (6 - TODAY_WEEKDAY)) / 7);
+export const weekOf = (ago: number): number => Math.floor((ago + (6 - TODAY_WEEKDAY)) / 7);
 
 export const setKg = (move: PlanItem['move'], set: SetSpec): number => (movement(move).timed ? 0 : set.reps * set.kg * (movement(move).each ? 2 : 1));
 export function kgByArea(moves: readonly LoggedMove[]): Record<Area, number> {

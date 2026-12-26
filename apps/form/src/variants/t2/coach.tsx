@@ -92,8 +92,8 @@ function Message({ entry }: { entry: ChatEntry }) {
   return (
     <Swing from="left" style={coach.theirs}>
       <View style={coach.theirBubble}><Txt>{entry.text}</Txt></View>
-      {offer && !entry.taken ? <Quiet testID="t2-coach-offer" label={offer.label} tone={c.lime} style={coach.offer} onPress={() => act({ type: 'offer', id: offer.id, chat: entry.id, now: Date.now() })} /> : null}
-      {offer && entry.taken ? <View style={coach.taken}><Icon name="check" size={20} color={c.lime} /><Txt kind="strong" tone={c.lime}>Done. You can undo it in Plan.</Txt></View> : null}
+      {offer && !entry.outcome ? <Quiet testID="t2-coach-offer" label={offer.label} tone={c.lime} style={coach.offer} onPress={() => act({ type: 'offer', id: offer.id, chat: entry.id, now: Date.now() })} /> : null}
+      {entry.outcome ? <View style={coach.taken}><Icon name="check" size={20} color={c.lime} /><Txt kind="strong" tone={c.lime}>{entry.outcome}</Txt></View> : null}
     </Swing>
   );
 }

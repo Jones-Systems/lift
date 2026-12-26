@@ -24,14 +24,15 @@ export type Session = {
   logged: Record<string, SetSpec>;
   draft: SetSpec;
   startedAt: number;
-  rest: { endsAt: number; total: number } | null;
+  /** `next` is the set that follows this rest, however far ahead you look meanwhile. */
+  rest: { endsAt: number; total: number; next: Cursor } | null;
   /** Clock and rest both stand still while paused. */
   pausedAt: number | null;
   /** Counts recorded sets, so a design can react once per set. `last` is the set just recorded. */
   beat: number;
   last: Cursor | null;
 };
-export type ChatEntry = { id: number; who: 'you' | 'coach'; text: string; offer?: Offer; taken?: boolean };
+export type ChatEntry = { id: number; who: 'you' | 'coach'; text: string; offer?: Offer; /** What taking the offer did, in words. Set once it is taken. */ outcome?: string };
 export type Notice = { id: number; text: string; undo: boolean };
 export type State = {
   screen: Screen;
@@ -67,7 +68,10 @@ export type Action =
   | { type: 'browse'; by: -1 | 1 }
   | { type: 'goto'; at: Cursor }
   | { type: 'rest-add'; seconds: number; now: number }
+  /** Rest is over: the next set, wherever you were looking. */
   | { type: 'rest-end' }
+  /** Begin the set you are looking at instead of the next one. */
+  | { type: 'start-here' }
   | { type: 'pause'; now: number }
   | { type: 'resume'; now: number }
   | { type: 'finish'; now: number }
@@ -115,6 +119,8 @@ export function nextOpen(session: Session, from: Cursor): Cursor | null {
   }
   return null;
 }
+/** Resting, and looking at another set than the one that comes next. */
+export const lookingAhead = (session: Session): boolean => session.phase === 'rest' && !!session.rest && setId(session.at) !== setId(session.rest.next);
 export function neighbour(session: Session, by: -1 | 1): Cursor | null {
   const all = positions(session.items);
   return all[all.findIndex((p) => p.item === session.at.item && p.set === session.at.set) + by] ?? null;
@@ -173,7 +179,7 @@ function logSet(session: Session, now: number): Session {
   const moved = { ...base, at: next, draft: draftAt(base, next) };
   // Correcting an earlier set never starts another rest; a rest already running carries on.
   if (fixing) return { ...moved, phase: base.rest && base.rest.endsAt > now ? 'rest' : 'work' };
-  return { ...moved, phase: 'rest', rest: { endsAt: now + REST_SECONDS * SECOND, total: REST_SECONDS } };
+  return { ...moved, phase: 'rest', rest: { endsAt: now + REST_SECONDS * SECOND, total: REST_SECONDS, next } };
 }
 
 /** Changes the session's remaining sets, or today's plan when nothing is under way. Recorded sets never change. */
@@ -186,16 +192,25 @@ function editItems(s: State, change: (items: PlanItem[]) => PlanItem[] | null, n
     const at = items[session.at.item]?.sets[session.at.set] && session.phase !== 'done' ? session.at : open ?? { item: 0, set: 0 };
     // An edit can finish the workout (the rest of it was dropped) or reopen it (a set was added).
     const phase = !open ? 'done' : session.phase === 'done' ? 'work' : session.phase;
-    return { ...s, session: { ...session, at, phase, rest: open ? session.rest : null, draft: draftAt(session, at) }, notice: note(s, notice, false) };
+    return { ...s, session: { ...session, at, phase, rest: open && session.rest ? { ...session.rest, next: isSet(session, session.rest.next) ? session.rest.next : open } : null, draft: draftAt(session, at) }, notice: note(s, notice, false) };
   }
   const items = change(cloneItems(s.workout.items));
   if (!items || items.length === 0) return s;
   return { ...s, before: s.workout, workout: { ...s.workout, items }, notice: note(s, notice, true) };
 }
+const isSet = (session: Session, at: Cursor) => !!session.items[at.item]?.sets[at.set] && !isLogged(session, at);
 const note = (s: State, text: string, undo: boolean): Notice => ({ id: (s.notice?.id ?? 0) + 1, text, undo });
-/** A movement with a set already written down stays, so the coach offers lighter weights instead of a swap it cannot make. */
-const fitting = (s: State, reply: CoachReply): CoachReply => (reply.offer?.id === 'swap' && s.session && !untouched(s, s.session.at.item)
-  ? { text: 'Let’s change it, then. We can go lighter from here. If a pain is sharp or new, skip it today and check with someone you trust.', offer: { id: 'lighter', label: 'Make it lighter from here' } } : reply);
+/** Only what can really be done right now is offered: no pause or stop without a workout, no swap once a set is written down. */
+function fitting(s: State, reply: CoachReply): CoachReply {
+  const session = s.session;
+  if (!session && reply.offer?.id === 'stop') return { text: reply.text };
+  if (!session && reply.offer?.id === 'breather') return { text: 'Thank you for saying so. Resting is a good choice, and your plan will keep. If you’d still like to move, we can make today lighter.', offer: { id: 'lighter', label: 'Make today lighter' } };
+  if (reply.offer?.id !== 'swap') return reply;
+  const item = session ? session.at.item : 0;
+  const gentler = movement((session ? session.items : s.workout.items)[item].move).gentler;
+  if (gentler && untouched(s, item)) return { text: `Let’s change it, then. The ${movement(gentler).name.toLowerCase()} is easier on you. If a pain is sharp or new, skip it today and check with someone you trust.`, offer: { id: 'swap', label: `Swap to ${movement(gentler).name.toLowerCase()}` } };
+  return { text: 'Let’s change it, then. We can make it easier from here. If a pain is sharp or new, skip it today and check with someone you trust.', offer: { id: 'lighter', label: 'Make it easier from here' } };
+}
 const untouched = (s: State, item: number) => !s.session || !s.session.items[item].sets.some((_, set) => isLogged(s.session as Session, { item, set }));
 
 const KEEP_SHORT: readonly number[] = [3, 2, 2];
@@ -208,12 +223,13 @@ function shorten(s: State): State {
   }
   return editItems(s, (items) => items.slice(0, 3).map((it, i) => ({ ...it, sets: it.sets.slice(0, KEEP_SHORT[i]) })), 'Today is now about 20 minutes.');
 }
+/** About a fifth less: less weight, or fewer repetitions where there is no weight to take off. */
 function lighter(s: State): State {
-  const soften = (kg: number) => (kg === 0 ? 0 : Math.max(1, clampKg(Math.floor(kg * 0.8))));
+  const soften = (set: SetSpec): SetSpec => (set.kg === 0 ? { ...set, reps: Math.max(1, Math.floor(set.reps * 0.8)) } : { ...set, kg: Math.max(1, clampKg(Math.floor(set.kg * 0.8))) });
   const session = s.session;
   return editItems(s, (items) => items.map((it, item) => ({
-    ...it, sets: it.sets.map((set, i) => (session && isLogged(session, { item, set: i }) ? set : { ...set, kg: soften(set.kg) })),
-  })), session ? 'Lighter weights from here.' : 'Today’s weights are lighter.');
+    ...it, sets: it.sets.map((set, i) => (session && isLogged(session, { item, set: i }) ? set : soften(set))),
+  })), session ? 'Easier from here.' : 'Today is lighter.');
 }
 function swapItem(s: State, item: number, move: MoveId): State {
   return editItems(s, (items) => {
@@ -231,6 +247,22 @@ function finish(s: State, now: number): State {
   const minutes = Math.max(1, Math.round(elapsedSeconds(s.session, now) / 60));
   const entry = workoutEntry(`n${s.history.length}`, s.session.title, 0, minutes, moves);
   return { ...s, session: null, finished: entry, history: [entry, ...s.history], entry: null };
+}
+
+/** Each offer does exactly what its label says, or nothing. */
+function takeOffer(s: State, id: OfferId, now: number): State {
+  const live = s.session;
+  if (id === 'shorten') return shorten(s);
+  if (id === 'lighter') return lighter(s);
+  if (id === 'start') return reducer(s, { type: 'start', now });
+  if (id === 'stop') return live ? finish({ ...s, screen: 'workout' }, now) : s;
+  if (id === 'breather') {
+    const on = live && reducer(s, { type: 'resume', now }).session;
+    return on ? { ...s, screen: 'workout', session: { ...on, phase: 'rest', rest: { endsAt: now + 2 * MINUTE, total: 120, next: on.at } } } : s;
+  }
+  const item = live ? live.at.item : 0;
+  const gentler = movement((live ? live.items : s.workout.items)[item].move).gentler;
+  return gentler && untouched(s, item) ? swapItem(s, item, gentler) : lighter(s);
 }
 
 export function reducer(s: State, a: Action): State {
@@ -259,9 +291,14 @@ export function reducer(s: State, a: Action): State {
       if (!live?.rest) return s;
       const from = live.pausedAt ?? a.now;
       const endsAt = Math.max(from, live.rest.endsAt + a.seconds * SECOND);
-      return { ...s, session: { ...live, rest: { endsAt, total: Math.max(live.rest.total + a.seconds, Math.ceil((endsAt - from) / SECOND), 1) } } };
+      return { ...s, session: { ...live, rest: { ...live.rest, endsAt, total: Math.max(live.rest.total + a.seconds, Math.ceil((endsAt - from) / SECOND), 1) } } };
     }
-    case 'rest-end': return live?.phase === 'rest' ? { ...s, session: { ...live, phase: 'work', rest: null } } : live?.rest ? { ...s, session: { ...live, rest: null } } : s;
+    case 'rest-end': {
+      if (!live?.rest) return s;
+      const at = live.phase === 'rest' ? live.rest.next : live.at;
+      return { ...s, session: { ...live, phase: 'work', rest: null, at, draft: live.phase === 'rest' ? draftAt(live, at) : live.draft } };
+    }
+    case 'start-here': return live?.phase === 'rest' ? { ...s, session: { ...live, phase: 'work', rest: null } } : s;
     case 'pause': return live && live.pausedAt === null ? { ...s, session: { ...live, pausedAt: a.now } } : s;
     case 'resume': {
       if (!live || live.pausedAt === null) return s;
@@ -302,17 +339,10 @@ export function reducer(s: State, a: Action): State {
       return { ...s, asking: null, chat: [...s.chat, { id: s.chat.length, who: 'coach', text: reply.text, offer: reply.offer }] };
     }
     case 'offer': {
-      const done = { ...s, chat: s.chat.map((c) => (c.id === a.chat ? { ...c, taken: true } : c)) };
-      if (a.id === 'shorten') return shorten(done);
-      if (a.id === 'lighter') return lighter(done);
-      if (a.id === 'stop') return live ? finish({ ...done, screen: 'workout' }, a.now) : done;
-      if (a.id === 'start') return reducer(done, { type: 'start', now: a.now });
-      if (a.id === 'breather') {
-        return live ? { ...done, screen: 'workout', session: { ...reducer({ ...done, session: live }, { type: 'resume', now: a.now }).session as Session, phase: 'rest', rest: { endsAt: a.now + 2 * MINUTE, total: 120 } } } : done;
-      }
-      const item = live ? live.at.item : 0;
-      const move = (live ? live.items : s.workout.items)[item].move;
-      return untouched(done, item) ? swapItem(done, item, movement(move).swaps[1] ?? movement(move).swaps[0]) : lighter(done);
+      const next = takeOffer(s, a.id, a.now);
+      // The conversation says what happened, so no separate note is needed.
+      const outcome = next.notice && next.notice !== s.notice ? `${next.notice.text}${next.notice.undo ? ' You can undo it in Plan.' : ''}` : 'Done.';
+      return { ...next, notice: null, chat: next.chat.map((c) => (c.id === a.chat ? { ...c, outcome } : c)) };
     }
     case 'open-entry': return { ...s, screen: 'history', entry: a.id };
     case 'range': return { ...s, range: a.range };

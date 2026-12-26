@@ -28,6 +28,8 @@ export type Movement = {
   timed?: boolean;
   /** Kilograms a dumbbell step changes. */
   swaps: readonly MoveId[];
+  /** The easier one the coach may offer. Left out when nothing here is clearly easier. */
+  gentler?: MoveId;
   /** What a swapped-in or added set starts from. */
   start: SetSpec;
 };
@@ -37,43 +39,43 @@ export type SetSpec = { reps: number; kg: number };
 export const MOVEMENTS: Readonly<Record<MoveId, Movement>> = {
   squat: { id: 'squat', name: 'Goblet squat', short: 'Squat', clip: 'squat', area: 'Legs', cue: 'Sit between your feet.',
     steps: ['Hold the weight close to your chest.', 'Sit down between your feet, chest tall.', 'Press the floor away to stand.'],
-    why: 'Makes stairs and low chairs easier.', each: false, swaps: ['split', 'bridge', 'calf'], start: { reps: 10, kg: 12 } },
+    why: 'Makes stairs and low chairs easier.', each: false, swaps: ['split', 'bridge', 'calf'], gentler: 'bridge', start: { reps: 10, kg: 12 } },
   press: { id: 'press', name: 'Dumbbell floor press', short: 'Floor press', clip: 'press', area: 'Push', cue: 'Lower slowly, press smoothly.',
     steps: ['Lie down with your knees bent.', 'Lower until your upper arms rest on the floor.', 'Press up until your arms are long.'],
-    why: 'Builds the push you use for doors and bags.', each: true, swaps: ['wallpush', 'pushup', 'overhead'], start: { reps: 10, kg: 8 } },
+    why: 'Builds the push you use for doors and bags.', each: true, swaps: ['wallpush', 'pushup', 'overhead'], gentler: 'wallpush', start: { reps: 10, kg: 8 } },
   row: { id: 'row', name: 'One-arm dumbbell row', short: 'Row', clip: 'row', area: 'Pull', cue: 'Pull toward your hip.',
     steps: ['Lean on your support, back long.', 'Pull the weight toward your hip.', 'Lower it slowly, all the way.'],
-    why: 'A stronger back for carrying and posture.', each: false, swaps: ['curl', 'hinge'], start: { reps: 12, kg: 10 } },
+    why: 'A stronger back for carrying and posture.', each: false, swaps: ['curl', 'hinge'], gentler: 'curl', start: { reps: 12, kg: 10 } },
   hinge: { id: 'hinge', name: 'Dumbbell Romanian deadlift', short: 'Deadlift', clip: 'hinge', area: 'Legs', cue: 'Send your hips back.',
     steps: ['Stand tall with soft knees.', 'Send your hips back, weights near your legs.', 'Stand up by squeezing your hips forward.'],
-    why: 'Teaches a safe way to pick things up.', each: true, swaps: ['bridge', 'squat'], start: { reps: 10, kg: 14 } },
+    why: 'Teaches a safe way to pick things up.', each: true, swaps: ['bridge', 'squat'], gentler: 'bridge', start: { reps: 10, kg: 14 } },
   calf: { id: 'calf', name: 'Standing calf raise', short: 'Calf raise', clip: 'calf', area: 'Legs', cue: 'Rise, pause, lower.',
     steps: ['Stand near a wall if you like.', 'Rise onto your toes and pause.', 'Lower slowly until your heels touch.'],
     why: 'Steadier ankles for walking and balance.', each: false, swaps: ['bridge', 'split'], start: { reps: 12, kg: 0 } },
   split: { id: 'split', name: 'Split squat', short: 'Split squat', clip: 'split', area: 'Legs', cue: 'Drop straight down.',
     steps: ['Take one long step and stay there.', 'Bend both knees, straight down.', 'Press through your front foot to rise.'],
-    why: 'One leg at a time, for balance.', each: false, swaps: ['squat', 'bridge'], start: { reps: 8, kg: 0 } },
+    why: 'One leg at a time, for balance.', each: false, swaps: ['squat', 'bridge'], gentler: 'bridge', start: { reps: 8, kg: 0 } },
   bridge: { id: 'bridge', name: 'Glute bridge', short: 'Bridge', clip: 'bridge', area: 'Legs', cue: 'Lift your hips, then pause.',
     steps: ['Lie down with your feet flat.', 'Lift your hips until your body is one line.', 'Pause, then lower gently.'],
     why: 'Strong hips, kind to your knees.', each: false, swaps: ['hinge', 'squat'], start: { reps: 12, kg: 0 } },
   wallpush: { id: 'wallpush', name: 'Wall push-up', short: 'Wall push', clip: 'wallpush', area: 'Push', cue: 'Bring your chest to the wall.',
     steps: ['Hands on the wall at chest height.', 'Bend your elbows, body in one line.', 'Push the wall away.'],
-    why: 'A friendly push you can do anywhere.', each: false, swaps: ['pushup', 'press'], start: { reps: 12, kg: 0 } },
+    why: 'Chest and arms, anywhere there is a wall.', each: false, swaps: ['pushup', 'press'], start: { reps: 12, kg: 0 } },
   pushup: { id: 'pushup', name: 'Push-up', short: 'Push-up', clip: 'push', area: 'Push', cue: 'Keep one long line.',
     steps: ['Hands under your shoulders.', 'Lower as one long line.', 'Push the floor away.'],
-    why: 'A whole-body push with no equipment.', each: false, swaps: ['wallpush', 'press'], start: { reps: 8, kg: 0 } },
+    why: 'A whole-body push with no equipment.', each: false, swaps: ['wallpush', 'press'], gentler: 'wallpush', start: { reps: 8, kg: 0 } },
   overhead: { id: 'overhead', name: 'Dumbbell overhead press', short: 'Overhead', clip: 'overhead', area: 'Push', cue: 'Reach for the ceiling.',
     steps: ['Weights at your shoulders.', 'Press up without leaning back.', 'Lower to your shoulders slowly.'],
-    why: 'For high shelves and heavy hats.', each: true, swaps: ['press', 'wallpush'], start: { reps: 8, kg: 5 } },
+    why: 'For high shelves and overhead lockers.', each: true, swaps: ['press', 'wallpush'], gentler: 'wallpush', start: { reps: 8, kg: 5 } },
   curl: { id: 'curl', name: 'Dumbbell biceps curl', short: 'Curl', clip: 'curl', area: 'Pull', cue: 'Elbows stay by your sides.',
     steps: ['Stand tall, arms long.', 'Curl up without swinging.', 'Lower slowly.'],
-    why: 'For groceries and grandchildren.', each: true, swaps: ['row'], start: { reps: 10, kg: 6 } },
+    why: 'For carrying shopping and lifting bags.', each: true, swaps: ['row'], start: { reps: 10, kg: 6 } },
   deadbug: { id: 'deadbug', name: 'Dead bug', short: 'Dead bug', clip: 'deadbug', area: 'Core', cue: 'Keep your back heavy.',
     steps: ['Lie down, arms and knees up.', 'Reach one arm and the other leg away.', 'Come back and change sides.'],
-    why: 'A calm way to a stronger middle.', each: false, swaps: ['plank', 'bridge'], start: { reps: 8, kg: 0 } },
+    why: 'A calm way to a stronger middle.', each: false, swaps: ['plank', 'bridge'], gentler: 'bridge', start: { reps: 8, kg: 0 } },
   plank: { id: 'plank', name: 'Forearm plank', short: 'Plank', clip: 'plank', area: 'Core', cue: 'Breathe and stay long.',
     steps: ['Elbows under your shoulders.', 'Make one long line, head to heels.', 'Keep breathing until time is up.'],
-    why: 'Steady strength through your middle.', each: false, timed: true, swaps: ['deadbug', 'bridge'], start: { reps: 20, kg: 0 } },
+    why: 'Steady strength through your middle.', each: false, timed: true, swaps: ['deadbug', 'bridge'], gentler: 'deadbug', start: { reps: 20, kg: 0 } },
 };
 export const MOVE_IDS = Object.keys(MOVEMENTS) as MoveId[];
 export const movement = (id: MoveId): Movement => MOVEMENTS[id];
@@ -163,7 +165,7 @@ export const PAUSE_OPENERS: readonly { id: string; label: string }[] = [
 ];
 
 const REPLIES: readonly { match: RegExp; reply: CoachReply }[] = [
-  { match: /chest|dizz|faint|breath/i, reply: { text: 'Please stop and sit down. If you have chest pain, feel faint or can’t catch your breath, get medical help now. The workout can wait.', offer: { id: 'stop', label: 'Stop and save what I did' } } },
+  { match: /chest (?:pain|hurt|tight|feel)|pain in my chest|dizz|\bfaint|short of breath|out of breath|breathless|(?:can.?t|cannot|hard to|trouble|struggling to) (?:catch my breath|breathe|breathing)/i, reply: { text: 'Please stop and sit down. If you have chest pain, feel faint or can’t catch your breath, get medical help now. The workout can wait.', offer: { id: 'stop', label: 'Stop and save what I did' } } },
   { match: /unwell|not feeling|\bsick\b|\bill\b/i, reply: { text: 'Thank you for saying so. Resting is a good choice, and what you’ve done still counts. We can stop here, or take a two-minute breather first.', offer: { id: 'breather', label: 'Take a two-minute breather' } } },
   { match: /knee|sore|hurt|ache|pain|not working|isn.t working|wrong/i, reply: { text: 'Let’s change it, then. We can swap to something gentler. If a pain is sharp or new, skip it today and check with someone you trust.', offer: { id: 'swap', label: 'Swap for something gentler' } } },
   { match: /20 min|\bshort|\btime\b|busy|quick/i, reply: { text: 'Twenty minutes is plenty. We’d keep the squat, the floor press and the row, and save the rest for another day.', offer: { id: 'shorten', label: 'Use the 20-minute version' } } },

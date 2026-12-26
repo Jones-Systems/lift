@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { FULL_BODY, MOVEMENTS, replyFor, SNACKS, UPCOMING } from '../../src/variants/lab/data';
 import {
-  elapsedSeconds, initialState, isLogged, itemSummary, loggedCount, positions, reducer, restLeft, setCount, weightText, type Action, type State,
+  elapsedSeconds, initialState, isLogged, itemSummary, loggedCount, lookingAhead, positions, reducer, restLeft, setCount, weightText, type Action, type State,
 } from '../../src/variants/lab/model';
 import { byMonth, gains, HISTORY, series, snackEntry, totalsOf, usual, workoutEntry } from '../../src/variants/lab/progress';
 import { themeApp } from '../../src/variants/lab/themeApp';
@@ -143,6 +143,39 @@ describe('words', () => {
     expect(replyFor('Every time I sit down it hurts').offer?.id).toBe('swap');
     expect(replyFor('I only have 20 minutes').offer?.id).toBe('shorten');
     expect(replyFor('I feel ill').offer?.id).toBe('breather');
+  });
+
+  test('looking ahead during a rest never skips the next set, unless you choose to', () => {
+    const resting = run(started(), { type: 'log', now: T });
+    const ahead = run(resting, { type: 'browse', by: 1 });
+    expect(lookingAhead(resting.session!)).toBe(false);
+    expect(lookingAhead(ahead.session!)).toBe(true);
+    expect(run(ahead, { type: 'rest-end' }).session?.at).toEqual({ item: 0, set: 1 });
+    expect(run(ahead, { type: 'start-here' }).session?.at).toEqual({ item: 0, set: 2 });
+  });
+
+  test('gentler is always an easier movement, and says so', () => {
+    const asked = (s: State) => run(s, { type: 'ask', text: 'This hurts' }, { type: 'answer' });
+    const at = (item: number) => asked(run(started(), { type: 'goto', at: { item, set: 0 } }));
+    expect(at(1).chat.at(-1)?.offer?.label).toBe('Swap to wall push-up');
+    const press = at(1);
+    const swapped = run(press, { type: 'offer', id: 'swap', chat: press.chat.at(-1)?.id, now: T });
+    expect(swapped.session?.items[1].move).toBe('wallpush');
+    expect(swapped.chat.at(-1)?.outcome).toBe('Wall push-up it is.');
+    expect(swapped.notice).toBeNull();
+    // Nothing here is clearly easier than a calf raise, so it gets shorter instead of swapped.
+    const calf = at(4);
+    expect(calf.chat.at(-1)?.offer?.id).toBe('lighter');
+    expect(run(calf, { type: 'offer', id: 'lighter', now: T }).session?.items[4].sets[0]).toEqual({ reps: 9, kg: 0 });
+  });
+
+  test('the coach offers only what can be done now, and hears a breather as a breather', () => {
+    const say = (s: State, text: string) => run(s, { type: 'ask', text }, { type: 'answer' }).chat.at(-1);
+    const idle = initialState('coach', undefined, T);
+    expect(say(idle, 'I have chest pain')?.offer).toBeUndefined();
+    expect(say(started(), 'I can’t catch my breath')?.offer?.id).toBe('stop');
+    expect(say(idle, 'I’m not feeling well')?.offer?.id).toBe('lighter');
+    expect(say(started(), 'Is a longer breather ok?')?.offer?.id).not.toBe('stop');
   });
 
   test('the coach never offers a swap the workout cannot make', () => {
