@@ -9,7 +9,7 @@ export function normalizePhone(value: string): string {
 const sid = (prefix: string) => z.string().regex(new RegExp(`^${prefix}[a-fA-F0-9]{32}$`));
 export const phoneConfiguration = z.object({
   allowCloudRequests: z.literal(true), accountSid: sid('AC'), serviceSid: sid('VA'),
-  apiKeySid: sid('SK'), apiKeySecret: z.string().min(16).max(8192),
+  apiKeySid: sid('SK'), apiKeySecret: z.string().min(16).max(8192).regex(/\S/),
   allowedPhones: z.array(z.string().transform(normalizePhone)).min(1).max(20),
 }).strict();
 export type PhoneConfiguration = z.input<typeof phoneConfiguration>;
