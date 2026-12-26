@@ -152,6 +152,13 @@ test('with the setting on, an account deletes itself completely and leaves every
   const f = await fixture(t);
   const one = await f.join(first), two = await f.join(second);
   await f.fill(one, first.email); await f.fill(two, second.email);
+  for (const { token } of [one, two]) {
+    const { items: [plan] } = await f.ok(f.request('/v1/plans', token));
+    const { proposal } = await f.ok(f.request('/v1/coach/turn', token, 'POST', { planId: plan.id, message: 'Shorten today to 20 minutes' }));
+    await f.ok(f.request(`/v1/plans/${plan.id}/edits`, token, 'POST', {
+      expectedRevision: proposal.expectedPlanRevision, proposalId: proposal.proposalId, operations: proposal.operations,
+    }, 'coach-edit'));
+  }
   const settings = await f.ok(f.request('/v1/me/settings', one.token));
   assert.equal(settings.capabilities.accountDeletion.supported, true);
   assert.equal(settings.policies.privacy.accountDataDeletion, 'available');
@@ -163,7 +170,7 @@ test('with the setting on, an account deletes itself completely and leaves every
   assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_export', password })).status, 501);
   assert.equal((await f.request('/v1/me/account-export', one.token, 'POST', { grant: 'g'.repeat(43) })).status, 501);
   assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_delete', password: 'wrong-password-1' })).status, 403);
-  for (const table of ['plans', 'workout_sessions', 'performed_sets', 'body_scan_results', 'movement_assessments', 'transcription_attempts', 'session', 'user'])
+  for (const table of ['plans', 'workout_sessions', 'performed_sets', 'coach_turns', 'coach_plan_edits', 'body_scan_results', 'movement_assessments', 'transcription_attempts', 'session', 'user'])
     assert.ok(mentions(f.db, one.accountId, one.authUserId)[table], `seeded ${table}`);
 
   const others = () => mentions(f.db, two.accountId, two.authUserId, second.email);
@@ -175,7 +182,7 @@ test('with the setting on, an account deletes itself completely and leaves every
   assert.deepEqual(others(), before);
   assertErased(f, one);
   assert.deepEqual(Object.fromEntries(confirmed.value.steps.map((step: { category: string; status: string }) => [step.category, step.status])), {
-    activity: 'complete', auth_identity: 'complete', backups: 'retained', bodyScans: 'complete', bugIntake: 'complete', community: 'not_applicable',
+    activity: 'complete', auth_identity: 'complete', backups: 'retained', bodyScans: 'complete', bugIntake: 'complete', coach: 'complete', community: 'not_applicable',
     form_training_history: 'complete', movementAssessments: 'complete', phone_challenges: 'complete', providers: 'not_applicable', purchase_proofs: 'not_applicable', usage_limits: 'complete' });
   assert.deepEqual(await status(), confirmed.value);
   assert.deepEqual(f.events, []);

@@ -6,6 +6,7 @@ const clientId = z.string().trim().min(1).max(512);
 const clientSecret = z.string().min(1).max(8192);
 export const socialProviderConfiguration = z.object({
   google: z.object({ clientId, clientSecret, disableSignUp: z.boolean().optional() }).strict().optional(),
+  facebook: z.object({ clientId, clientSecret: clientSecret.regex(/\S/), disableSignUp: z.boolean().optional() }).strict().optional(),
   apple: z.object({ clientId, clientSecret, appBundleIdentifier: clientId.optional(), disableSignUp: z.boolean().optional() }).strict().optional(),
 }).strict();
 

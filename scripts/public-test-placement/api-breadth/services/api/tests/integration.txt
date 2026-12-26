@@ -15,8 +15,11 @@ services/api/tests/integration/commerce-site.test.ts
 services/api/tests/integration/community-migrations.test.ts
 services/api/tests/integration/credential-server.test.ts
 services/api/tests/integration/domain-read.test.ts
+services/api/tests/integration/form-web-backend-e2e.test.ts
 services/api/tests/integration/manual-retention-source.test.ts
+services/api/tests/integration/persistent-test-commerce.test.ts
 services/api/tests/integration/source-resolution.test.mjs
 services/api/tests/integration/starter.test.ts
 services/api/tests/integration/test-discovery.test.mjs
 services/api/tests/integration/training-context.test.ts
+services/api/tests/integration/web-host.test.ts

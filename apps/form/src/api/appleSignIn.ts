@@ -7,13 +7,16 @@ import { formResources } from './resources';
 
 /** User-initiated only. Provisioning and a real device roundtrip remain separate acceptance gates. */
 export async function signInWithApple(guard?: AuthAttemptGuard) {
+  const context = formApi.captureAuthContext();
   const assertCurrent = () => {
-    if (guard && !guard.isCurrent()) throw new ApiError(409, 'session_changed', 'This sign-in attempt ended.');
+    if (!context.isCurrent() || (guard && !guard.isCurrent()))
+      throw new ApiError(409, 'session_changed', 'This sign-in attempt ended.');
   };
   assertCurrent();
   const capabilities = await formResources.capabilities();
   assertCurrent();
-  if (capabilities.authentication.apple.status === 'unconfigured') {
+  const status = capabilities?.authentication?.apple?.status;
+  if (status !== 'configured_unverified' && status !== 'verified') {
     throw new ApiError(501, 'apple_unconfigured', 'Apple sign-in is not connected yet.');
   }
   if (Platform.OS !== 'ios' || !await AppleAuthentication.isAvailableAsync()) {

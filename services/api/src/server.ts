@@ -36,6 +36,10 @@ import { createManualMeasurements, type ManualMeasurements } from './body/measur
 import { browserOriginsConfiguration, clientAddressReader, type TrustedProxyConfiguration } from './configuration.js';
 import { mountActivityRoutes } from './activity/routes.js';
 import { mountScheduleRoutes } from './schedule/index.js';
+import { mountUiCustomizationRoutes } from './ui-customization/index.js';
+import { mountCustomExerciseRoutes } from './custom-exercises/index.js';
+import { coachDeletion, createCoachLifecycleAdapter, mountCoachRoutes } from './coach/index.js';
+import { mountLiveWebHost, type WebRootConfiguration } from './web/index.js';
 import { createCommunityRoutes, createFeatureBoardRoutes, createCommunityExtensionRoutes } from './community/index.js';
 import { createSourceRequestFactories, createRuntimeRequestFactories, type SourceRequestFactoryConfiguration } from './lifecycle/request-factories.js';
 import { createSourceAccountModules, selectAccountModuleMigrations, createSourceTrainingLifecycleAdapters, hasRetainedFeedbackWithinWrite,
@@ -105,6 +109,7 @@ export type ServerConfig = {
   trustedOrigins?: string[];
   trustedProxy?: TrustedProxyConfiguration;
   socialProviders?: SocialProviders;
+  webRoot?: WebRootConfiguration;
   credentialMail?: CredentialMailPort;
   promos?: s.PromoDefinition[];
   grok?: GrokConfig;
@@ -249,8 +254,11 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       (tableInstalled('community_group_policy') || tableInstalled('community_board_features'))
       ? createSourceRequestFactories({ ...factoryInput, configuration: { mode: 'source-only' } }) : undefined);
     const configuredAdapters = config.lifecycle?.createAdapters?.(db, bindings) ?? config.lifecycle?.adapters ?? [];
+    // Coach creates its tables on the first write. Only the source-only closure host pins an exact schema and adapter set.
+    const coachAdapter = closure ? undefined : writer.guardLifecycleAdapter(createCoachLifecycleAdapter(db));
     // Account deletion owns its modules' categories. An adapter supplied for one of them adds only its export.
     const moduleAdapters = !config.accountDeletion ? [] : moduleDeletions.flatMap((module): LifecycleAdapter[] => {
+      if (module === coachDeletion) return [];
       const exporter = configuredAdapters.find(adapter => adapter.category === module.category);
       if (!exporter) return module.installed(db) ? [module.createAdapter(db)] : [];
       return [{ ...module.createAdapter(db), ...(exporter.exportLast ? { exportLast: true } : {}), export: (context, snapshot) => exporter.export(context, snapshot) }];
@@ -284,7 +292,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
     const factoryAdapters = (lifecycleFactories?.adapters ?? []).map(adapter => config.accountDeletion && adapter.category === 'community' ? createCommunityHoldAdapter(db) : adapter);
     const adapters = [...suppliedAdapters, ...factoryAdapters, ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
-      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...moduleAdapters, ...(commerce ? [commerce.lifecycleAdapter] : [])];
+      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...moduleAdapters,
+      ...(coachAdapter ? [coachAdapter] : []), ...(commerce ? [commerce.lifecycleAdapter] : [])];
     if (new Set(adapters.map(adapter => adapter.category)).size !== adapters.length)
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     const closureHost = closure?.compose(writer, adapters);
@@ -373,6 +382,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
           ? { status: 'configured_unverified', ...(nativeGoogleAvailable(config.socialProviders.google) ? { nativeChallenge: 'nonce-v1' } : {}) }
           : { status: 'unconfigured' },
         apple: { status: config.socialProviders?.apple ? 'configured_unverified' : 'unconfigured' },
+        facebook: { status: config.socialProviders?.facebook ? 'configured_unverified' : 'unconfigured' },
         phone: { status: phone ? 'configured_unverified' : 'unconfigured' },
         session: { transport: 'signed_bearer_or_cookie', expiresInSeconds: 604800 },
       },
@@ -537,6 +547,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       (config.starterFirstPlan === true ? createStarterPreparation(domain) : undefined);
     const firstPlan = createFirstPlanHost(domain, preparation, { writer, afterPlanWriteWithinWrite, starter: !config.sourceFirstPlan });
     mountScheduleRoutes(app, { domain, writer, context: c => c.get('accountContext'), afterPlanWriteWithinWrite });
+    mountUiCustomizationRoutes(app, { domain, writer, context: c => c.get('accountContext') });
+    mountCustomExerciseRoutes(app, { domain, writer, context: c => c.get('accountContext') });
+    if (!closure) mountCoachRoutes(app, { domain, writer, context: c => c.get('accountContext'),
+      afterPlanWriteWithinWrite, listExercises: accountId => domain.exercises(accountId) });
     const changed = <T>(c: ApiContext, effect: () => T, sources: (result: T) => readonly FeedbackSourceKey[]): T => {
       const actor = Object.freeze({ ...c.get('accountContext') });
       writer.assertWithinWrite(actor);
@@ -617,8 +631,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         () => ({ status: 200, body: changed(c, () => domain.completeOnboarding(account(c), input.expectedRevision), () => []) }),
         new Set(['stale_revision', 'onboarding_completed', 'onboarding_incomplete']));
     });
-    app.get('/v1/exercises', c => c.json({ items: domain.exercises() }));
-    app.get('/v1/exercises/:exerciseId', c => c.json(domain.exercise(id(c, 'exerciseId'))));
+    app.get('/v1/exercises', c => c.json({ items: domain.exercises(account(c)) }));
+    app.get('/v1/exercises/:exerciseId', c => c.json(domain.exercise(account(c), id(c, 'exerciseId'))));
     app.get('/v1/plans', c => c.json({ items: domain.plans(account(c)) }));
     // The user can ask for and select a proposal. Neither operation edits the plan.
     const contextPort = config.reviewedAdaptive
@@ -788,6 +802,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(await transcription.transcribe(account(c), c.req.header('idempotency-key'), new Uint8Array(await c.req.arrayBuffer()), c.get('accountContext')), 201);
     });
     app.get('/v1/transcriptions/:attemptId', c => c.json(transcription.get(account(c), id(c, 'attemptId'))));
+    mountLiveWebHost(app, config.webRoot);
     // With limits on or off. Only the runtime owner's exclusive lock proves that no other server is using this database.
     // A failure here holds up neither the start nor a deletion: the same turns are closed again at the next chance.
     const closeAbandonedTurns = (othersStopped: boolean) => {
