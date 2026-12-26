@@ -189,13 +189,17 @@ export const RULES = Object.freeze({
   broadShouldersAbove: 1.5,
 });
 
-// Side-view reach. Distances are fractions of the visible shin or leg, times are seconds.
+// Side-view reach. Minimum segment length is in frame heights. Times are seconds.
 export const REACH = Object.freeze({
-  smoothingS: 0.14, topShare: 0.1, bottomShare: 0.94, minSamples: 3,
+  minSegment: 0.06, segmentVariation: 0.1,
+  smoothingS: 0.14, plateauShare: 0.08, topShare: 0.1, bottomShare: 0.94, minSamples: 3,
   // Allow for ankle jitter when there is no heel and toe. Demand a sustained rise before the turn.
-  riseShin: 0.035, flatShin: 0.01, riseNoise: 3, minRiseReps: 2,
-  ankleMarginDeg: 1, hipMarginDeg: 2, ankleErrorDeg: 2, hipErrorDeg: 5,
+  riseShin: 0.03, bottomRiseShin: 0.03, flatShin: 0.01, riseNoise: 3, minRiseReps: 2,
+  stanceAllowanceDeg: 4, eventAllowanceDeg: 6, stanceDiscount: 0.8,
+  ankleMarginDeg: 0.5, hipMarginDeg: 2, ankleErrorDeg: 5, hipErrorDeg: 10,
   // Comparing two views, leave room between a match and a clear gain.
   matchLeg: 0.018, gainLeg: 0.04,
-  speedWindow: 0.085, isolatedDip: 0.3, dipEdge: 0.08, recovery: 0.12, dipWindow: 0.08, minUpSamples: 9,
+  // Speed windows are fractions of ascent duration. Heights are fractions of travel.
+  speedWindow: 0.05, proxyWindow: 0.11, proxyRecovery: 0.14, isolatedDip: 0.35,
+  dipEdge: 0.08, recovery: 0.1, dipWindow: 0.08, minUpSamples: 9, minUpShare: 0.65,
 });

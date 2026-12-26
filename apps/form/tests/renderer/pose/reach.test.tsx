@@ -24,25 +24,25 @@ function squat({ bend = 30, rises = 0, pan = 0, scale = 1 } = {}): LiftSetInput 
   return { exercise: 'squat', frames };
 }
 
-test('a high stop, camera pan or a single raised heel in a set never establishes a limit', () => {
+test('a high stop, camera pan or a single raised heel in a set do not establish repeated heel rise', () => {
   for (const clip of [squat({ bend: 17 }), squat({ pan: -0.007 }), squat({ rises: 1 })]) {
     const { have } = readReach(clip);
     expect(have.ankle?.atLeast).toBeGreaterThan(12);
-    expect(have.ankle?.stoppedAt).toBeUndefined();
+    expect(have.ankle?.heelsRoseAt).toBeUndefined();
   }
 });
 
-test('repeated rise on descent bounds the ankle and excludes deeper, lifted frames for both joints', () => {
+test('repeated rise on descent records last contact and excludes deeper, lifted frames for both joints', () => {
   const clip = squat({ rises: 2 });
   const result = readReach(clip);
   expect(result).toEqual(readReach(clip));
   const { ankle, hip } = result.have;
-  expect(Math.abs(ankle!.stoppedAt! - 20)).toBeLessThan(3);
+  expect(Math.abs(ankle!.heelsRoseAt! - 20)).toBeLessThan(3);
   expect(ankle!.atLeast).toBeLessThanOrEqual(22);
   expect(hip!.atLeast).toBeLessThan(90);
   expect(ankle!.error).toBeGreaterThan(0);
   expect(hip!.error).toBeGreaterThan(0);
-  expect(hip!.stoppedAt).toBeUndefined();
+  expect(hip!.heelsRoseAt).toBeUndefined();
 });
 
 test('the deepest flat bend survives a pause, a mirror image and a few joint swaps', () => {
@@ -60,9 +60,9 @@ test('the deepest flat bend survives a pause, a mirror image and a few joint swa
 
 test('compare depth in leg lengths across framing changes, only for the same lift', () => {
   const high = squat({ bend: 23 });
-  expect(compareWays(high, squat({ scale: 0.8 })).verdict).toBe('ankles or balance');
-  expect(compareWays(high, squat({ bend: 23, scale: 0.8 })).verdict).toBe('no difference');
-  expect(compareWays(high, { ...high, exercise: 'rdl' }).verdict).toBe('cannot tell');
+  expect(compareWays(high, squat({ scale: 0.8 })).deeper).toBe('yes');
+  expect(compareWays(high, squat({ bend: 23, scale: 0.8 })).deeper).toBe('no');
+  expect(compareWays(high, { ...high, exercise: 'rdl' }).deeper).toBe('cannot tell');
 });
 
 test('cut-off descents, the wrong camera view and hidden joints have reasons', () => {
@@ -72,7 +72,7 @@ test('cut-off descents, the wrong camera view and hidden joints have reasons', (
   expect(readReach({ ...clip, frames: clip.frames.map(f => ({ ...f, joints: {} })) }).abstained).toBeTruthy();
 });
 
-test('the hinge measures thigh against trunk and does not suggest an ankle limit', () => {
+test('the hinge measures thigh against trunk and does not suggest heel rise', () => {
   const result = readReach({ exercise: 'rdl', ...generateClip(MOVEMENTS.hinge, { reps: 2 }) });
   expect(Math.abs(result.have.hip!.atLeast! - 95)).toBeLessThan(5);
   expect(result.have.ankle).toBeUndefined();
@@ -120,7 +120,7 @@ test('a missing bar can fall back to the wrist, even when the lift starts at the
   expect(Math.abs(result.slowest!.at - 0.5)).toBeLessThan(0.08);
 });
 
-test('a low camera and knees moving out of the side plane do not establish an ankle stop', () => {
+test('a low camera and knees moving out of the side plane do not establish heel rise', () => {
   const clip = squat();
   // Project the visible leg from a phone at floor level, tilted up. The plate hides the other leg.
   const tilt = Math.PI / 9;
@@ -136,5 +136,90 @@ test('a low camera and knees moving out of the side plane do not establish an an
   });
   const result = readReach({ ...clip, frames });
   expect(result.have.ankle?.atLeast).toBeDefined();
-  expect(result.have.ankle?.stoppedAt).toBeUndefined();
+  expect(result.have.ankle?.heelsRoseAt).toBeUndefined();
+});
+
+test.each(['brief swap', 'lift during the pause', 'lift on ascent'])('%s is not heel rise on the way down', fault => {
+  const { frames, truth } = generateClip(MOVEMENTS.squat, { fps: 30, reps: 2, feet: false, timing: { pauseS: 1 } });
+  const changed = frames.map(f => {
+    const rep = truth.reps.find(r => f.t >= r.startT && f.t <= r.endT);
+    if (!rep) return f;
+    const t = f.t - rep.turnT;
+    const joints = { ...f.joints };
+    if (fault === 'brief swap' && t < -0.4 && t >= -0.5) {
+      const ankle = joints.rightAnkle!;
+      joints.rightAnkle = { ...joints.leftAnkle!, confidence: 1, y: ankle.y - 0.03 };
+      joints.leftAnkle = ankle;
+    }
+    const from = fault === 'lift during the pause' ? 0.25 : 1.05;
+    const rise = fault === 'brief swap' ? 0 : Math.max(0, Math.min(0.025, (t - from) * 0.1, (from + 0.7 - t) * 0.1));
+    return { ...f, joints: Object.fromEntries(Object.entries(joints).map(([key, p]) => [key, { ...p, y: p.y - rise }])) };
+  });
+  const ankle = readReach({ exercise: 'squat', frames: changed }).have.ankle;
+  expect(ankle?.atLeast).toBeDefined();
+  expect(ankle?.heelsRoseAt).toBeUndefined();
+});
+
+test('two agreeing dips outweigh an outlier, while a split set gives no invented midpoint', () => {
+  const read = (spots: number[]) => {
+    const { frames, truth } = generateClip(MOVEMENTS.squat, { fps: 30, reps: spots.length, timing: { concentricS: 2 } });
+    const bar = frames.map(({ t }) => {
+      const index = truth.reps.findIndex(r => t >= r.startT && t <= r.endT);
+      const rep = truth.reps[index];
+      let down = 0;
+      if (rep) {
+        const x = 1 - (rep.endT - t) / rep.concentricS;
+        // Integrate a single rectangular speed drop with constant travel on both sides.
+        const slowPart = Math.min(0.2, Math.max(0, x - spots[index]! + 0.1));
+        down = x < 0 ? Math.min(1, (t - rep.startT) / rep.eccentricS) : 1 - (x - 0.6 * slowPart) / 0.88;
+      }
+      return { t, x: 0.5, y: 0.22 + down * 0.4, confidence: 1 };
+    });
+    return readReach({ exercise: 'squat', frames, bar });
+  };
+  const group = read([0.3, 0.7, 0.3]).slowest!;
+  expect(group.reps).toBe(2);
+  expect(group.at).toBeLessThan(0.4);
+  expect(read([0.3, 0.7]).slowest).toBeNull();
+});
+
+test('a failed rep that stalls and never recovers gives no dip and explains why', () => {
+  const clip = squat();
+  const frames = clip.frames.slice(0, 108);
+  const last = frames[frames.length - 1]!;
+  for (let i = 1; i <= 20; i++) frames.push({ ...last, t: last.t + i / 30 });
+  const result = readReach({ ...clip, frames });
+  expect(result.slowest).toBeNull();
+  expect(result.abstained).toBe('no_reps');
+});
+
+test('a visible sloping support changes ankle bend without a rise on descent', () => {
+  const clip = squat();
+  const frames = clip.frames.map(f => {
+    const ankle = f.joints.rightAnkle!;
+    const heel = { ...ankle, y: ankle.y + 0.02 };
+    const toe = { ...heel, x: heel.x + 0.1, y: heel.y + 0.1 * f.aspectRatio * Math.tan(8 * Math.PI / 180) };
+    return { ...f, joints: { ...f.joints, rightHeel: heel, rightToe: toe } };
+  });
+  const ankle = readReach({ ...clip, frames }).have.ankle!;
+  expect(Math.abs(ankle.atLeast! - 22)).toBeLessThan(2);
+  expect(ankle.heelsRoseAt).toBeUndefined();
+});
+
+test('a bar recorded outside the clip cannot supply a rep or a dip', () => {
+  const clip = squat();
+  const bar = clip.frames.map(f => ({ t: 20 + f.t, x: 0.5, y: 0.5, confidence: 1 }));
+  expect(readReach({ ...clip, bar })).toEqual(readReach(clip));
+});
+
+test('an obscured ankle is not filled across the entire descent', () => {
+  const clip = squat({ rises: 2 });
+  const frames = clip.frames.map(f => {
+    const joints = { ...f.joints };
+    if (f.t % 5 > 0.7 && f.t % 5 < 3.7) delete joints.rightAnkle;
+    return { ...f, joints };
+  });
+  const result = readReach({ ...clip, frames });
+  expect(result.have).toEqual({});
+  expect(result.abstained).toBe('joints_not_seen');
 });
