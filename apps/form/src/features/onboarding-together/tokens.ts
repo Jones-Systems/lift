@@ -165,7 +165,7 @@ export const bandGeo = {
 /** Steps about company. */
 export const companyGeo = {
   tinyBelow: 600, door: 102, doorShort: 78, doorTiny: 62, doorGap: 10, doorArch: 22, doorBase: 22, doorFace: 84, doorFaceShort: 66, doorFaceTiny: 52,
-  tile: 72, view: 96, viewFace: 72, 
+  tile: 72, view: 96, viewFace: 72, viewFaceShort: 50, 
   noteWidth: '46%', note: 104, noteShort: 88, 
   letterArt: 74, letterPad: 76, doorFaceLarge: 60, fold: 2, tagHole: 18, tagLeft: 44, tagRadius: 16, thread: 3, threadLeft: 31,
   castFace: 62, castRow: 80, castSlot: 56,
@@ -190,6 +190,6 @@ export const planGeo = {
 
 /** The page, header and footer of the flow. */
 export const shellGeo = {
-  welcomeFoot: 196, welcomeTop: 72, arriveStage: 0.5, companyStage: 0.35, readingStage: 0.13, companyShort: 0.27, companyEasy: 0.29, roomyStage: 0.33, insetShare: 0.6, lowStage: 150, heroFit: 390, minStage: 92, contentTop: 34, lift: 0.2,
+  welcomeFoot: 196, welcomeTop: 72, arriveStage: 0.5, arriveNote: 0.4, companyStage: 0.35, readingStage: 0.13, companyShort: 0.27, companyEasy: 0.29, roomyStage: 0.33, insetShare: 0.6, lowStage: 150, heroFit: 390, minStage: 92, contentTop: 34, lift: 0.2,
   footShadow: '0 -14px 18px -6px', pill: 34,
 } as const;

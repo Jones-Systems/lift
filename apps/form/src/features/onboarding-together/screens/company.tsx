@@ -91,9 +91,9 @@ export function SharingStep({ a, set }: StepProps) {
       <Hand index={2}><TheirView a={a} /></Hand>
       <Hand index={3} style={s.tight}>
         <Txt t="label" tone="soft" center>Try each one. Nothing is shared yet.</Txt>
-        <View style={s.wrap}>
+        <View style={[s.wrap, s.close]}>
           {SHARES.map((x) => (
-            <Chip key={x.id} label={x.title} picked={a.share[x.id]} onPress={() => set({ share: { ...a.share, [x.id]: !a.share[x.id] } })} testID={`together-share-${x.id}`} />
+            <Chip tight key={x.id} label={x.title} picked={a.share[x.id]} onPress={() => set({ share: { ...a.share, [x.id]: !a.share[x.id] } })} testID={`together-share-${x.id}`} />
           ))}
         </View>
       </Hand>
@@ -117,7 +117,8 @@ function Tile({ title, detail, picked, onPress, testID }: { title: string; detai
 
 /** A picture of the other person's view. It starts empty and only gains what is tried on. */
 export function TheirView({ a }: { a: Answers }) {
-  const { c } = useLook();
+  const { c, short } = useLook();
+  const face = short ? G.viewFaceShort : G.viewFace;
   const who = a.company === 'group' ? 'Your group' : relationOf(a).noun.replace(/^y/, 'Y');
   const any = a.share.moved || a.share.days || a.share.cheers;
   const seen: { id: string; text: string }[] = [
@@ -126,7 +127,7 @@ export function TheirView({ a }: { a: Answers }) {
   ];
   return (
     <View testID="together-their-view" accessibilityLiveRegion="polite" style={[s.view, { backgroundColor: c.raised, borderColor: c.line }]}>
-      <View style={s.viewFace}><Faces ids={[a.me]} size={G.viewFace} /></View>
+      <View style={{ width: face, alignItems: 'center' }}><Faces ids={[a.me]} size={face} /></View>
       <View style={s.fill}>
         <Txt t="strong">{`${who} would see`}</Txt>
         {any ? (
@@ -325,11 +326,11 @@ const s = StyleSheet.create({
   doorMarkLeft: { right: undefined, left: sp.s2 },
   pair: { flexDirection: 'row', gap: sp.s10 },
   tile: { minHeight: G.tile, borderRadius: round.soft, borderWidth: stroke.pick, padding: sp.s12, justifyContent: 'center', gap: sp.s2 },
+  close: { gap: sp.s6 },
   rail: { gap: sp.s8, paddingHorizontal: geo.gutter },
   railOut: { marginHorizontal: -geo.gutter },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8, justifyContent: 'center' },
   view: { borderRadius: round.card, borderWidth: stroke.line, padding: sp.s14, flexDirection: 'row', alignItems: 'center', gap: sp.s12, minHeight: G.view },
-  viewFace: { width: G.viewFace, alignItems: 'center' },
   patches: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s6, paddingTop: sp.s4 },
   patch: { borderRadius: round.full, paddingHorizontal: sp.s10, paddingVertical: sp.s6 },
   cheer: { flexDirection: 'row', alignItems: 'center', gap: sp.s6 },

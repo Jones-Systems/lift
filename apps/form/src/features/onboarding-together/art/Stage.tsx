@@ -1,4 +1,4 @@
-// The picture behind the whole first run: a colour field, a soft glow, drifting ribbons of thread, and the people who
+// The picture behind the whole first run: a colour field, a soft glow, two fine drifting threads, and the people who
 // lean over the page. It stays mounted; each scene only gives everyone a new place, so the cast moves as one group.
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -31,7 +31,7 @@ export type StageProps = {
 
 const cast: readonly PersonId[] = ['coral', 'sky', 'fern', 'marigold', 'plum'];
 const scenes = Object.keys(fieldFor) as SceneName[];
-/** Laughter belongs to the very end, and care speaks gently whatever the arrangement. */
+/** Everyone is quietly glad at the very end, and care speaks gently whatever the arrangement. */
 const moods: Partial<Record<SceneName, Mood>> = { welcome: 'warm', company: 'warm', feel: 'warm', look: 'warm', plan: 'warm', invite: 'warm', keep: 'warm', door: 'warm', care: 'kind', cheer: 'joy' };
 const nowhere: Mark = { x: 0, rise: 0, k: 1, turn: 0, dip: 0, line: 0 };
 /** You and coral stand in each other's place. */
@@ -160,17 +160,17 @@ function Glow({ x, line, lift, size }: { x: number; line: SharedValue<number>; l
   );
 }
 
-function Drifting({ index, step, still, width, height }: { index: 0 | 1 | 2; step: number; still: boolean; width: number; height: number }) {
-  const [shareX, shareY, degrees] = drift[step === 0 ? 0 : 1 + ((step - 1) % (drift.length - 1))][index];
-  const x = useSharedValue(shareX * width);
-  const y = useSharedValue(shareY * height);
+function Drifting({ step, still, width, height }: { step: number; still: boolean; width: number; height: number }) {
+  const [shareX, shareY, degrees] = drift[step === 0 ? 0 : 1 + ((step - 1) % (drift.length - 1))];
+  const x = useSharedValue<number>(shareX * width);
+  const y = useSharedValue<number>(shareY * height);
   const turn = useSharedValue<number>(degrees);
   useEffect(() => {
-    const go = (value: typeof x, to: number) => { value.value = still ? to : withDelay(index * stageFit.stagger, withSpring(to, stageFit.drift)); };
+    const go = (value: typeof x, to: number) => { value.value = still ? to : withSpring(to, stageFit.drift); };
     go(x, shareX * width); go(y, shareY * height); go(turn, degrees);
-  }, [x, y, turn, shareX, shareY, degrees, width, height, still, index]);
+  }, [x, y, turn, shareX, shareY, degrees, width, height, still]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${turn.value}deg` }] }));
-  return <Animated.View style={[StyleSheet.absoluteFill, { opacity: ribbon.opacity }, style]}><Ribbon index={index} width={width} height={height} /></Animated.View>;
+  return <Animated.View style={[StyleSheet.absoluteFill, { opacity: ribbon.opacity }, style]}><Ribbon width={width} height={height} /></Animated.View>;
 }
 
 type CompanionsProps = { here: boolean; size: number; width: number; line: SharedValue<number>; still: boolean };
@@ -245,7 +245,7 @@ export function Stage({ scene, company, friend = 'sky', me = 'coral', ground, wi
     setCounts((now) => ({ ...now, [lead]: (now[lead] ?? 0) + 1, ...(second ? { [second]: (now[second] ?? 0) + 1 } : {}) }));
   }, [nod, spots]);
 
-  // Skeins run behind the people, never behind words.
+  // The threads run behind the people, never behind words.
   const threads = !calm && (clear === undefined || ground - clear > ribbon.least);
   const all = Object.values(marks);
   const middleShare = all.length ? all.reduce((sum, one) => sum + one.x, 0) / all.length / width : 0.5;
@@ -256,7 +256,7 @@ export function Stage({ scene, company, friend = 'sky', me = 'coral', ground, wi
       style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}
     >
       <Fields name={fieldFor[scene]} calm={calm} still={still} width={width} height={height} />
-      {threads && ([0, 1, 2] as const).map((index) => <Drifting key={index} index={index} step={step} still={still} width={width} height={height} />)}
+      {threads && <Drifting step={step} still={still} width={width} height={height} />}
       <Glow x={width / 2} line={line} lift={width * glow.lift} size={width * glow.size * (solo ? glow.solo : 1)} />
       {cast.map((id) => (
         <Actor

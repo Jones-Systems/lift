@@ -4,7 +4,7 @@ import { Circle, ClipPath, Defs, Ellipse, G, LinearGradient, Path, RadialGradien
 import { mouth, palettes, type Palette } from './cast.tokens';
 
 export type PersonId = 'coral' | 'sky' | 'fern' | 'marigold' | 'plum';
-/** At ease, warmer when something is chosen, gentle for a moment that needs care, and a real laugh at the very end. */
+/** At ease, warmer when something is chosen, gentle for a moment that needs care, and quietly glad at the very end. */
 export type Mood = 'smile' | 'warm' | 'kind' | 'joy';
 type Part = { id: PersonId; uid: string };
 
@@ -31,29 +31,29 @@ type Features = {
   nose: number; mouthY: number; mouthW: number;
   /** How much the years show, 0 to 1. */
   age: number;
-  /** Smiles with the lips a little apart. */
+  /** A warm smile parts the lips a little. */
   open?: boolean;
 };
 const features: Record<PersonId, Features> = {
   coral: {
     outline: 'M87 92C86 68 100 54 120 54C140 54 154 68 153 92C153 105 152 113 149 121C145 133 133 148.5 120 148.5C107 148.5 95 133 91 121C88 113 87 105 87 92Z',
-    eyeX: 15.5, eyeY: 101, eye: 3, brow: 2.2, browY: 91, nose: 8, mouthY: 131.5, mouthW: 13.6, age: 0.75,
+    eyeX: 15.5, eyeY: 101, eye: 2.9, brow: 1.8, browY: 91, nose: 7.8, mouthY: 131.5, mouthW: 13.6, age: 0.75,
   },
   sky: {
     outline: 'M84 90C83 66 98 50 120 50C142 50 157 66 156 90C156 106 154 116 151 125C147 138 134 152 120 152C106 152 93 138 89 125C86 116 84 106 84 90Z',
-    eyeX: 16, eyeY: 100, eye: 3, brow: 3.2, browY: 90, nose: 10, mouthY: 132, mouthW: 13, age: 0.45, open: true,
+    eyeX: 16, eyeY: 100, eye: 2.9, brow: 2.6, browY: 90, nose: 9.8, mouthY: 132, mouthW: 13, age: 0.45, open: true,
   },
   fern: {
     outline: 'M88 92C87 68 100 54 120 54C140 54 153 68 152 92C152 106 150 114 147 122C142 134 131 149 120 149C109 149 98 134 93 122C90 114 88 106 88 92Z',
-    eyeX: 15.5, eyeY: 101, eye: 3.15, brow: 2.3, browY: 90.5, nose: 7.4, mouthY: 132, mouthW: 13.4, age: 0.42,
+    eyeX: 15.5, eyeY: 101, eye: 3, brow: 1.9, browY: 90.5, nose: 7.2, mouthY: 132, mouthW: 13.4, age: 0.42,
   },
   marigold: {
     outline: 'M85 90C84 64 99 47 120 47C141 47 156 64 155 90C155 106 154 117 151 127C147 140 134 153 120 153C106 153 93 140 89 127C86 117 85 106 85 90Z',
-    eyeX: 16, eyeY: 100, eye: 2.8, brow: 3, browY: 88.5, nose: 9.4, mouthY: 135, mouthW: 12.6, age: 1,
+    eyeX: 16, eyeY: 100, eye: 2.7, brow: 2.4, browY: 88.5, nose: 9.4, mouthY: 135, mouthW: 12.6, age: 1,
   },
   plum: {
     outline: 'M88 92C88 70 101 54 120 54C139 54 152 70 152 92C152 106 151 114 148 121C143 134 132 149 120 149C108 149 97 134 92 121C89 114 88 106 88 92Z',
-    eyeX: 15.5, eyeY: 101, eye: 3.2, brow: 2.8, browY: 90.5, nose: 8.2, mouthY: 131.5, mouthW: 13.5, age: 0.15, open: true,
+    eyeX: 15.5, eyeY: 101, eye: 3.05, brow: 2.2, browY: 90.5, nose: 8.2, mouthY: 131.5, mouthW: 13.5, age: 0.15, open: true,
   },
 };
 /** The height at which eyelids meet. */
@@ -67,7 +67,7 @@ function Skin({ id, uid }: Part) {
     <G>
       <Defs>
         <RadialGradient id={`${uid}c`} cx="0.5" cy="0.5" r="0.5">
-          <Stop offset="0" stopColor={p.blush} stopOpacity={0.42} /><Stop offset="1" stopColor={p.blush} stopOpacity={0} />
+          <Stop offset="0" stopColor={p.blush} stopOpacity={0.28} /><Stop offset="1" stopColor={p.blush} stopOpacity={0} />
         </RadialGradient>
         <RadialGradient id={`${uid}l`} cx="0.5" cy="0.5" r="0.5">
           <Stop offset="0" stopColor={p.skinLight} stopOpacity={0.85} /><Stop offset="1" stopColor={p.skinLight} stopOpacity={0} />
@@ -80,8 +80,8 @@ function Skin({ id, uid }: Part) {
       <Path d={f.outline} fill={`url(#${uid}s)`} />
       <Path d="M89 98C92 106 97 111 102 114C99 122 101 131 107 138C110 142 114 146 118 148C107 147 96 134 91.5 121C89 113 88 106 89 98Z" fill={p.skinShade} opacity={0.42} />
       <Path d="M151.5 104C149 113 146 118 143.5 122C141 132 134 141 125 147.6C135 145 144.5 133 148.6 121C150.6 115 151.5 110 151.5 104Z" fill={p.skinShade} opacity={0.35} />
-      <Ellipse cx={120 - f.eyeX} cy={f.eyeY - 2} rx={10.5} ry={7} fill={p.skinShade} opacity={0.3} />
-      <Ellipse cx={120 + f.eyeX} cy={f.eyeY - 2} rx={10.5} ry={7} fill={p.skinShade} opacity={0.22} />
+      <Ellipse cx={120 - f.eyeX} cy={f.eyeY - 2} rx={10.5} ry={7} fill={p.skinShade} opacity={0.2} />
+      <Ellipse cx={120 + f.eyeX} cy={f.eyeY - 2} rx={10.5} ry={7} fill={p.skinShade} opacity={0.15} />
       <Ellipse cx={126} cy={76} rx={22} ry={15} fill={`url(#${uid}l)`} />
       <Ellipse cx={138.5} cy={112} rx={12} ry={8.5} fill={`url(#${uid}l)`} /><Ellipse cx={101.5} cy={112} rx={11} ry={8} fill={`url(#${uid}l)`} opacity={0.6} />
       <Ellipse cx={121} cy={f.mouthY + 12.5} rx={9} ry={5} fill={`url(#${uid}l)`} opacity={0.7} />
@@ -191,7 +191,7 @@ export function Head({ id, uid }: Part) {
 
 function Brow({ x, s, p, f, mood }: { x: number; s: 1 | -1; p: Palette; f: Features; mood: Mood }) {
   const lift = mood === 'kind' ? -1.2 : 0;
-  const y = f.browY + (mood === 'joy' ? -1.4 : mood === 'warm' ? -0.8 : 0);
+  const y = f.browY + (mood === 'joy' ? -1 : mood === 'warm' ? -0.7 : 0);
   const a = r1(x - s * 6.6);
   const b = r1(x + s * 9);
   const m = r1(x + s * 1.6);
@@ -214,26 +214,15 @@ function Nose({ p, w }: { p: Palette; w: number }) {
 function Mouth({ p, f, mood, beard }: { p: Palette; f: Features; mood: Mood; beard: boolean }) {
   const y = f.mouthY;
   const at = (dx: number, dy: number) => `${r1(120 + dx)} ${r1(y + dy)}`;
-  if (mood === 'joy') {
-    const w = f.mouthW;
-    return (
-      <G>
-        <Path d={`M${at(-w, -2.6)}Q${at(0, 1.4)} ${at(w, -3)}Q${at(w * 0.78, 8.6)} ${at(0, 8.8)}Q${at(-w * 0.78, 8.6)} ${at(-w, -2.6)}Z`} fill={mouth.dark} />
-        <Path d={`M${at(-w + 1.6, -1.9)}Q${at(0, 1.6)} ${at(w - 1.6, -2.3)}Q${at(w * 0.6, 3.2)} ${at(0, 3.5)}Q${at(-w * 0.6, 3.2)} ${at(-w + 1.6, -1.9)}Z`} fill={mouth.teeth} />
-        <Path d={`M${at(-w, -2.6)}Q${at(-5, -3)} ${at(-2, -2.2)}Q${at(0, -1.6)} ${at(2, -2.2)}Q${at(5, -3)} ${at(w, -3)}Q${at(0, 1.6)} ${at(-w, -2.6)}Z`} fill={p.lip} />
-        <Path d={`M${at(-w + 2, 3.4)}Q${at(-6.4, 8.6)} ${at(0, 8.6)}Q${at(6.4, 8.6)} ${at(w - 2, 3.2)}Q${at(6.6, 11.4)} ${at(0, 11.4)}Q${at(-6.6, 11.4)} ${at(-w + 2, 3.4)}Z`} fill={p.lip} opacity={0.9} />
-        {!beard && <Path d={marks([[120 - w - 1.6, y - 5, 120 - w - 3, y - 2, 120 - w - 0.6, y + 1.4, 1.2], [120 + w + 1.6, y - 5.4, 120 + w + 3, y - 2.4, 120 + w + 0.6, y + 1, 1.2]])} fill={p.skinDeep} opacity={0.5} />}
-      </G>
-    );
-  }
   // The smile: corners up, the line of the lips running a little past them.
   const kind = mood === 'kind';
-  const w = f.mouthW + (mood === 'warm' ? 1 : kind ? -2.4 : 0);
-  const up = mood === 'warm' ? -7 : kind ? -3.4 : -6;
-  const part = f.open && !kind;
-  const deep = part ? 4.8 : mood === 'warm' ? 9.6 : kind ? 5.6 : 8.4;
+  const joy = mood === 'joy';
+  const w = f.mouthW + (joy ? 1.4 : mood === 'warm' ? 0.8 : kind ? -2.4 : 0);
+  const up = joy ? -7.2 : mood === 'warm' ? -6.6 : kind ? -3.2 : -5.6;
+  const part = f.open && (joy || mood === 'warm');
+  const deep = part ? 6.8 : joy ? 9.6 : mood === 'warm' ? 9 : kind ? 5.4 : 8;
   const mid = (up + deep) / 2;
-  const low = part ? (mood === 'warm' ? 4.6 : 4) : 0;
+  const low = part ? (joy ? 1.9 : 1.2) : 0;
   return (
     <G>
       {part && <Path d={`M${at(-w + 0.6, up + 0.4)}Q${at(0, deep - 1.4)} ${at(w - 0.6, up + 0.2)}Q${at(0, deep + 2 * low + 1.6)} ${at(-w + 0.6, up + 0.4)}Z`} fill={mouth.dark} />}
@@ -277,9 +266,9 @@ export function Face({ id, mood }: { id: PersonId; mood: Mood }) {
           fill={p.skinDeep} opacity={0.14 + f.age * 0.22}
         />
       )}
-{lift > 0 && (
+      {lift > 0 && (
         <G opacity={lift}>
-          <Path d={`M${lx - 9} ${y + 13}C${lx - 7} ${y + 7.4} ${lx + 3} ${y + 7} ${lx + 6.4} ${y + 12}C${lx + 5} ${y + 16.6} ${lx - 7} ${y + 18} ${lx - 9} ${y + 13}ZM${rx + 9} ${y + 13}C${rx + 7} ${y + 7.4} ${rx - 3} ${y + 7} ${rx - 6.4} ${y + 12}C${rx - 5} ${y + 16.6} ${rx + 7} ${y + 18} ${rx + 9} ${y + 13}Z`} fill={p.skinLight} opacity={0.32} />
+          <Path d={`M${lx - 9} ${y + 13}C${lx - 7} ${y + 7.4} ${lx + 3} ${y + 7} ${lx + 6.4} ${y + 12}C${lx + 5} ${y + 16.6} ${lx - 7} ${y + 18} ${lx - 9} ${y + 13}ZM${rx + 9} ${y + 13}C${rx + 7} ${y + 7.4} ${rx - 3} ${y + 7} ${rx - 6.4} ${y + 12}C${rx - 5} ${y + 16.6} ${rx + 7} ${y + 18} ${rx + 9} ${y + 13}Z`} fill={p.skinLight} opacity={0.13} />
           <Path d={marks([[lx - 5.6, y + 5.6, lx + 0.5, y + 8, lx + 6, y + 6, 1], [rx + 5.6, y + 5.6, rx - 0.5, y + 8, rx - 6, y + 6, 1]])} fill={p.skinDeep} opacity={0.32} />
         </G>
       )}
@@ -307,11 +296,9 @@ export function Eyes({ id, uid, mood }: Part & { mood: Mood }) {
   const f = features[id];
   const y = f.eyeY;
   const sides = [[120 - f.eyeX, -1], [120 + f.eyeX, 1]] as const;
-  if (mood === 'joy') {
-    return <Path d={sides.map(([x, s]) => mark(x - s * 6, y + 2, x + s * 0.4, y - 5, x + s * 6.8, y + 1.4, 2)).join('')} fill={p.ink} />;
-  }
-  const h = f.eye * (mood === 'warm' ? 0.86 : 1);
-  const low = mood === 'kind' ? 3.2 : mood === 'warm' ? 1.8 : 2.3;
+  // A smile reaches the eyes: the lower lids come up a little.
+  const h = f.eye * (mood === 'joy' ? 0.86 : mood === 'warm' ? 0.92 : 1);
+  const low = mood === 'kind' ? 3 : mood === 'joy' ? 1.3 : mood === 'warm' ? 1.8 : 2.3;
   const almond = ([x, s]: (typeof sides)[number]) => `M${r1(x - s * 6.2)} ${r1(y + 1.6)}Q${r1(x - s * 1)} ${r1(y - 2 * h + 0.6)} ${r1(x + s * 6.6)} ${r1(y + 0.4)}Q${r1(x + s * 0.4)} ${r1(y + low + 1.2)} ${r1(x - s * 6.2)} ${r1(y + 1.6)}Z`;
   const shape = sides.map(almond).join('');
   return (
@@ -321,12 +308,12 @@ export function Eyes({ id, uid, mood }: Part & { mood: Mood }) {
       <G clipPath={`url(#${uid}l)`}>
         {sides.map(([x]) => (
           <G key={x}>
-            <Circle cx={x} cy={y - 0.2} r={3.8} fill={p.iris} /><Circle cx={x} cy={y - 0.2} r={2.1} fill={p.ink} />
-            <Circle cx={x + 1.2} cy={y - 1.4} r={0.8} fill="#FFFFFF" opacity={0.8} />
+            <Circle cx={x} cy={y - 0.2} r={3.6} fill={p.iris} /><Circle cx={x} cy={y - 0.2} r={1.9} fill={p.ink} />
+            <Circle cx={x + 1.2} cy={y - 1.4} r={0.7} fill="#FFFFFF" opacity={0.7} />
           </G>
         ))}
       </G>
-      <Path d={sides.map(([x, s]) => mark(x - s * 6.6, y + 1.9, x - s * 1, y - 2 * h, x + s * 7.8, y - 0.4, 1.6)).join('')} fill={p.ink} />
+      <Path d={sides.map(([x, s]) => mark(x - s * 6.6, y + 1.9, x - s * 1, y - 2 * h, x + s * 7.6, y - 0.4, 1.3)).join('')} fill={p.ink} />
       <Path d={sides.map(([x, s]) => mark(x - s * 5.4, y - 2.4, x, y - 2 * h - 3.4, x + s * 8, y - 2.6, 0.8)).join('')} fill={p.skinDeep} opacity={0.6} />
       <Path d={sides.map(([x, s]) => mark(x - s * 4.4, y + 2.7, x + s * 1, y + low + 1.7, x + s * 6.2, y + 1.4, 0.7)).join('')} fill={p.skinDeep} opacity={0.45} />
     </G>
@@ -351,10 +338,10 @@ function Neck({ p, wide }: { p: Palette; wide: number }) {
 function Folds({ p }: { p: Palette }) {
   return (
     <G>
-      <Path d="M58 206C62 232 64 262 60 300L60 420L42 420L42 330C40 296 34 262 36 226Z" fill={p.topShade} opacity={0.55} />
-      <Path d="M182 206C178 232 176 262 180 300L180 420L198 420L198 330C200 296 206 262 204 226Z" fill={p.topShade} opacity={0.4} />
-      <Path d={marks([[64, 210, 74, 222, 92, 226, 3], [176, 210, 166, 222, 148, 226, 2.6]])} fill={p.topShade} opacity={0.5} />
-      <Path d={marks([[60, 191, 74, 184, 90, 181, 2.6], [150, 180, 170, 183, 184, 191, 3.4]])} fill={p.topLight} opacity={0.8} />
+      <Path d="M58 206C62 232 64 262 60 300L60 420L42 420L42 330C40 296 34 262 36 226Z" fill={p.topShade} opacity={0.42} />
+      <Path d="M182 206C178 232 176 262 180 300L180 420L198 420L198 330C200 296 206 262 204 226Z" fill={p.topShade} opacity={0.3} />
+      <Path d={marks([[64, 210, 74, 222, 92, 226, 3], [176, 210, 166, 222, 148, 226, 2.6]])} fill={p.topShade} opacity={0.36} />
+      <Path d={marks([[60, 191, 74, 184, 90, 181, 2.6], [150, 180, 170, 183, 184, 191, 3.4]])} fill={p.topLight} opacity={0.5} />
     </G>
   );
 }
@@ -382,10 +369,10 @@ export function Body({ id }: { id: PersonId }) {
         <Path d="M90 170C82 178 64 181 53 187C40 194 31 205 29 222C27 252 34 292 38 330L38 420L202 420L202 330C206 292 213 252 211 222C209 205 200 194 187 187C176 181 158 178 150 170L122 232L118 232Z" fill={p.top} />
         <Folds p={p} />
         <Path d="M96 164C90 168 86 174 85 181L103 208L119 228C112 208 102 188 96 164Z" fill={p.topLight} /><Path d="M144 164C150 168 154 174 155 181L137 208L121 228C128 208 138 188 144 164Z" fill={p.topLight} />
-        <Path d="M85 181L103 208L119 228M155 181L137 208L121 228" {...line} stroke={p.topDeep} strokeWidth={1.2} opacity={0.6} />
+        <Path d="M85 181L103 208L119 228M155 181L137 208L121 228" {...line} stroke={p.topDeep} strokeWidth={0.9} opacity={0.5} />
         <Path d="M120 230L120 420" {...line} stroke={p.topShade} strokeWidth={1.6} /><Path d="M127 236L127 420" {...line} stroke={p.topLight} strokeWidth={1} opacity={0.7} />
         <Circle cx={123.6} cy={248} r={2} fill={p.under} /><Circle cx={123.6} cy={282} r={2} fill={p.under} />
-        <Path d="M66 232L92 232L92 256L79 262L66 256Z" {...line} stroke={p.topShade} strokeWidth={1.4} opacity={0.8} />
+        <Path d="M66 232L92 232L92 256L79 262L66 256Z" {...line} stroke={p.topShade} strokeWidth={1} opacity={0.6} />
       </G>
     );
   }
@@ -443,8 +430,8 @@ export function UpperArm({ id }: { id: PersonId }) {
     <G>
       <Path d="M-19 8C-18.6 -5 -11 -15.6 2 -17C13 -16.6 19 -6 19 8C19 32 16 60 13.5 84C12.5 98 -12.5 98 -13.5 84C-15 62 -19 34 -19 8Z" fill={p.top} />
       <Path d="M18.6 14C18.6 36 16 60 13.5 84C12.8 93 2 97 -5 94C5 74 11 46 18.6 14Z" fill={p.topShade} opacity={0.5} />
-      <Path d={mark(-15, -4, -14, 24, -10.6, 56, 3)} fill={p.topLight} opacity={0.6} />
-      <Path d={marks([[-11, 78, -2, 84, 10, 78, 1.8], [-10, 88, 0, 90, 11, 85, 1.4]])} fill={p.topShade} opacity={0.7} />
+      <Path d={mark(-15, -4, -14, 24, -10.6, 56, 3)} fill={p.topLight} opacity={0.4} />
+      <Path d={marks([[-11, 78, -2, 84, 10, 78, 1.8], [-10, 88, 0, 90, 11, 85, 1.4]])} fill={p.topShade} opacity={0.45} />
     </G>
   );
 }
@@ -462,7 +449,7 @@ export function ForeArm({ id, flat, band }: { id: PersonId; band: boolean; flat?
       {knitted.has(id) ? <Path d={ribs([-6, -2, 2, 6], 60, 66.4)} {...line} stroke={p.topShade} strokeWidth={1} opacity={0.7} />
         : <Path d="M-9.6 59.6C-4 61.4 4 61.4 9.6 59.6" {...line} stroke={p.topShade} strokeWidth={1} opacity={0.7} />}
       {band && <Path d="M-6.8 70.4C-3 72 3 72 6.8 70.4L6.6 75.4C3 77 -3 77 -6.6 75.4Z" fill={p.band[1]} />}
-      {band && <Path d="M-4.4 71.6L-2.4 75.8M0 72L2 76M4.2 71.4L5.8 75.4" {...line} stroke={p.band[0]} strokeWidth={1.5} />}
+      {band && <Path d="M-6 73C-3 74.4 3 74.4 6 73" {...line} stroke={p.band[0]} strokeWidth={0.8} opacity={0.7} />}
     </G>
   );
 }
@@ -512,7 +499,7 @@ export function FoldedArms({ id }: { id: PersonId }) {
       {knitted.has(id) ? <Path d="M109.4 283L118 281.4M107.6 288.4L116.8 287.4M107.6 294L116.8 293.8M109 299.6L118 300" {...line} stroke={p.topShade} strokeWidth={1} opacity={0.7} />
         : <Path d="M118 277C114.6 285 114.6 296 117.4 304" {...line} stroke={p.topShade} strokeWidth={1.1} opacity={0.7} />}
       <Path d="M104.6 279.8C102.6 286 102.6 296 104.6 302.6L99.6 303C97.8 296 97.8 286 99.6 279.6Z" fill={p.band[1]} />
-      <Path d="M98.8 284L103 287M98.4 290L102.8 293M98.8 296L103.2 299" {...line} stroke={p.band[0]} strokeWidth={1.5} />
+      <Path d="M102 281C100.4 287 100.4 296 102 301.6" {...line} stroke={p.band[0]} strokeWidth={0.8} opacity={0.7} />
     </G>
   );
 }

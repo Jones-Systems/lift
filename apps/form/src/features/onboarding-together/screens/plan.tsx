@@ -23,7 +23,7 @@ export function PlanStep({ a, set, today, onReading }: StepProps & { today: numb
     <>
       <Hand index={0} style={s.head}>
         <Txt t="label" tone="soft" center>Made from your answers</Txt>
-        <View style={s.nameRow}><Txt t="hero" center accessibilityRole="header" style={s.shrink}>{w.name}</Txt><InfoDot id="plan" /></View>
+        <View style={s.nameRow}><Txt t={short || large ? 'title' : 'hero'} center accessibilityRole="header" style={s.shrink}>{w.name}</Txt><InfoDot id="plan" /></View>
       </Hand>
       <Hand index={1} style={s.whys}>
         {(more ? why : why.slice(0, lead)).map((r) => (

@@ -139,12 +139,12 @@ export function Choice({ title, detail, picked, onPress, art, multi, testID, rig
 }
 
 /** A short round choice for lists of words. */
-export function Chip({ label, picked, onPress, multi = true, testID, grow }: { label: string; picked: boolean; onPress: () => void; multi?: boolean; testID?: string; grow?: boolean }) {
+export function Chip({ label, picked, onPress, multi = true, testID, grow, tight }: { tight?: boolean; label: string; picked: boolean; onPress: () => void; multi?: boolean; testID?: string; grow?: boolean }) {
   const { c } = useLook();
   return (
     <Knot on={picked} style={grow ? s.grow : undefined}>
       <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: picked }} aria-checked={picked} accessibilityLabel={label} onPress={onPress}
-        style={({ pressed }) => [s.chip, { backgroundColor: picked ? c.action : pressed ? c.sunken : c.raised, borderColor: picked ? c.action : c.edge }]}>
+        style={({ pressed }) => [s.chip, tight && s.chipTight, { backgroundColor: picked ? c.action : pressed ? c.sunken : c.raised, borderColor: picked ? c.action : c.edge }]}>
         <Txt t="strong" center tone={picked ? 'onAction' : 'ink'}>{label}</Txt>
       </Pressable>
     </Knot>
@@ -271,6 +271,7 @@ const s = StyleSheet.create({
   choiceArt: { width: G.choiceArt, alignItems: 'center', justifyContent: 'center' },
   markSlot: { width: G.mark, height: G.mark },
   chip: { minHeight: geo.target, borderRadius: round.chip, borderWidth: stroke.line, paddingHorizontal: sp.s16, paddingVertical: sp.s10, alignItems: 'center', justifyContent: 'center' },
+  chipTight: { paddingHorizontal: sp.s10 },
   info: { minWidth: geo.target, minHeight: geo.target, alignItems: 'center', justifyContent: 'center', marginVertical: -sp.s10 },
   infoApart: { marginLeft: sp.s6 },
   infoDot: { borderRadius: round.full, alignItems: 'center', justifyContent: 'center' },

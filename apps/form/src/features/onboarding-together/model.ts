@@ -136,7 +136,7 @@ export const SKIPPABLE: ReadonlySet<StepId> = new Set<StepId>(['note', 'care', '
 
 export const COMPANY: readonly { id: Company; title: string; brief: string; line: string; faces: readonly PersonId[] }[] = [
   { id: 'friend', title: 'Someone I know', brief: 'Two separate plans', line: 'You each get your own plan. Same days if you like, never the same weights.', faces: ['coral', 'plum'] },
-  { id: 'group', title: 'A small group', brief: 'Support, never rankings', line: 'A few people who support each other. No rankings, no comparing.', faces: ['fern', 'coral', 'marigold'] },
+  { id: 'group', title: 'A small group', brief: 'Support, no rankings', line: 'A few people who support each other. No rankings, no comparing.', faces: ['fern', 'coral', 'marigold'] },
   { id: 'solo', title: 'On my own', brief: 'The same full plan', line: 'The same full plan, at your own pace.', faces: ['coral'] },
 ];
 
@@ -488,7 +488,7 @@ export function changeLine(step: StepId, a: Answers): string {
     case 'company': return a.company === 'friend' ? 'Your plan, with a place beside you' : a.company === 'group' ? 'Your plan, with support around it' : a.company === 'solo' ? 'Your own plan' : 'Your plan starts here';
     case 'sharing': {
       const on = [a.share.moved ? 'moved today' : null, a.share.days ? 'your days' : null, a.share.cheers ? 'kind words' : null].filter((x): x is string => !!x);
-      return on.length ? `Once you say yes: ${listWords(on)}` : 'Nothing shared. Your plan is private';
+      return on.length ? `If you agree: ${on.join(', ')}` : 'Nothing shared. Your plan is private';
     }
     case 'note': return a.note ? 'Your note will be waiting with your plan' : 'Your own plan';
     case 'goal': { const g = GOAL_LIST.find((x) => x.id === a.goals[a.goals.length - 1]); return g ? `“${planName(a)}”: ${g.change.charAt(0).toLowerCase()}${g.change.slice(1)}` : 'Your plan gets its name here'; }

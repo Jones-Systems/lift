@@ -1,8 +1,8 @@
-// Large skeins of thread that sweep across the whole picture behind the people. Each skein is one still SVG: strands
-// that run side by side, then turn over each other like a loose ribbon. The stage drifts them on every scene.
+// Two fine threads that sweep across the picture behind the people: side by side, then over each other. One still SVG,
+// drifted by the stage on every scene.
 import { memo, useMemo } from 'react';
 import Svg, { Path } from 'react-native-svg';
-import { ribbon, weaves } from './cast.tokens';
+import { ribbon } from './cast.tokens';
 
 type Pt = readonly [number, number];
 type Curve = readonly [Pt, Pt, Pt, Pt];
@@ -34,27 +34,19 @@ function strands(c: Curve, count: number, gap: number, turns: number, phase: num
   });
 }
 
-const curves = (w: number, h: number): readonly { c: Curve; turns: number; phase: number }[] => [
-  { c: [[-0.1 * w, 0.52 * h], [0.45 * w, 0.16 * h], [0.75 * w, 0.74 * h], [1.7 * w, 0.24 * h]], turns: 1.9, phase: 0.1 },
-  { c: [[-0.1 * w, 0.78 * h], [0.6 * w, 0.98 * h], [0.7 * w, 0.3 * h], [1.7 * w, 0.66 * h]], turns: 2.3, phase: 0.75 },
-  { c: [[1.15 * w, -0.34 * h], [0.85 * w, 0.32 * h], [1.6 * w, 0.4 * h], [1.35 * w, 1.05 * h]], turns: 1.6, phase: 0.2 },
-];
-
-export const Ribbon = memo(function Ribbon({ index, width, height }: { index: 0 | 1 | 2; width: number; height: number }) {
-  const k = width / ribbon.designWidth;
+export const Ribbon = memo(function Ribbon({ width: w, height: h }: { width: number; height: number }) {
+  const k = w / ribbon.designWidth;
   const m = ribbon.margin;
   const paths = useMemo(() => {
-    const one = curves(width, height)[index];
-    return strands(one.c, ribbon.strands, ribbon.gap * k, one.turns, one.phase);
-  }, [index, width, height, k]);
+    const curve: Curve = [[-0.1 * w, 0.52 * h], [0.45 * w, 0.16 * h], [0.75 * w, 0.74 * h], [1.7 * w, 0.24 * h]];
+    return strands(curve, ribbon.colours.length, ribbon.gap * k, ribbon.turns, ribbon.phase);
+  }, [w, h, k]);
   return (
     <Svg
-      width={width * (1 + 2 * m)} height={height * (1 + 2 * m)} viewBox={`${width * (0.3 - m)} ${-height * m} ${width * (1 + 2 * m)} ${height * (1 + 2 * m)}`}
-      style={{ position: 'absolute', left: -width * m, top: -height * m }}
+      width={w * (1 + 2 * m)} height={h * (1 + 2 * m)} viewBox={`${w * (0.3 - m)} ${-h * m} ${w * (1 + 2 * m)} ${h * (1 + 2 * m)}`}
+      style={{ position: 'absolute', left: -w * m, top: -h * m }}
     >
-      {paths.map((d, i) => (
-        <Path key={i} d={d} fill="none" stroke={weaves[index][i % weaves[index].length]} strokeWidth={ribbon.thread * k} strokeLinecap="round" />
-      ))}
+      {paths.map((d, i) => <Path key={i} d={d} fill="none" stroke={ribbon.colours[i]} strokeWidth={ribbon.thread * k} strokeLinecap="round" />)}
     </Svg>
   );
 });

@@ -8,10 +8,10 @@ import Animated, {
 import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
 import { motion } from '../tokens';
 import { Body, Eyes, eyeLine, Face, FoldedArms, ForeArm, HairBack, Head, longHair, RestingHand, UpperArm, type Mood, type PersonId } from './castArt';
-import { arms, box, ease, foldHidden, foldLine, frames, gazeShift, headPivot, joints, leanBody, life, limb, order, portrait, reach, shoulders, waveSwing } from './cast.tokens';
+import { arms, box, ease, foldHidden, foldLine, frames, gazeShift, headPivot, headSize, joints, leanBody, life, limb, order, portrait, reach, shoulders } from './cast.tokens';
 
 export type { PersonId } from './castArt';
-export type Pose = 'rest' | 'lean' | 'wave' | 'chest' | 'hug';
+export type Pose = 'rest' | 'lean' | 'chest' | 'hug';
 export type Gaze = 'front' | 'left' | 'right' | 'down';
 export type Side = 'left' | 'right';
 
@@ -27,7 +27,7 @@ export type PersonProps = {
   testID?: string;
   /** Units the head sinks towards the folded arms when leaning. */
   dip?: number;
-  /** Which arm waves or reaches round a friend. */
+  /** Which arm lies on the chest or reaches round a friend. */
   side?: Side;
   /** A friend's hand on this person's shoulder. */
   heldBy?: PersonId;
@@ -134,13 +134,7 @@ export const Person = memo(function Person({
     fold.value = still ? (lean ? 0 : foldHidden) : withSpring(lean ? 0 : foldHidden, motion.sheet);
     drop.value = still ? dip : withSpring(dip, motion.sheet);
     go(leftUp, left.up); go(leftBend, left.bend); go(rightUp, right.up); go(rightBend, right.bend);
-    if (pose === 'wave' && !still) {
-      // One quiet wave, then the hand rests.
-      const swing = (by: number) => withTiming(arms.wave.bend + by, { duration: life.wave, easing: Easing.inOut(Easing.quad) });
-      const bend = side === 'left' ? leftBend : rightBend;
-      bend.value = withSequence(withSpring(arms.wave.bend, ease), swing(waveSwing), swing(-waveSwing), swing(0));
-    }
-  }, [pose, side, dip, lean, still, left.up, left.bend, right.up, right.bend, leftUp, leftBend, rightUp, rightBend, fold, drop]);
+  }, [dip, lean, still, left.up, left.bend, right.up, right.bend, leftUp, leftBend, rightUp, rightBend, fold, drop]);
 
   useEffect(() => {
     turn.value = still ? look.turn + tilt : withSpring(look.turn + tilt, ease);
@@ -159,7 +153,7 @@ export const Person = memo(function Person({
   useEffect(() => {
     if (!nod) return undefined;
     if (!still) {
-      const there = { duration: life.nod, easing: Easing.out(Easing.quad) };
+      const there = { duration: life.nod, easing: Easing.inOut(Easing.quad) };
       sway.value = withSequence(withTiming(toward === 'right' ? 1 : -1, there), withDelay(life.nod, withSpring(0, ease)));
       bob.value = withSequence(withTiming(1, there), withSpring(0, ease));
     }
@@ -176,7 +170,7 @@ export const Person = memo(function Person({
   const wholeStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${sway.value * swayBy}deg` }] }));
   const bodyStyle = useAnimatedStyle(() => ({ transform: [{ translateY: (drop.value * leanBody + shoulders) * k }] }));
   const headStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (drop.value + bob.value * life.nodDip) * k }, { rotate: `${turn.value + sway.value * cockBy}deg` }],
+    transform: [{ translateY: (drop.value + bob.value * life.nodDip) * k }, { rotate: `${turn.value + sway.value * cockBy}deg` }, { scale: headSize }],
   }));
   const faceStyle = useAnimatedStyle(() => ({ transform: [{ translateX: faceX.value * k }, { translateY: (faceY.value + bob.value * life.nodDip * 0.6) * k }] }));
   const lidStyle = useAnimatedStyle(() => ({ transform: [{ scaleY: lids.value }] }));
@@ -230,6 +224,7 @@ export const Person = memo(function Person({
   );
 });
 
+const headPlace = `translate(${headPivot.x * (1 - headSize)} ${headPivot.y * (1 - headSize)}) scale(${headSize})`;
 /** Friends close together, as in a photo. No frame: each bust ends in a soft curve. */
 export const Faces = memo(function Faces({ ids, size }: { ids: readonly PersonId[]; size: number }) {
   const uid = useUid();
@@ -249,16 +244,18 @@ export const Faces = memo(function Faces({ ids, size }: { ids: readonly PersonId
         {ordered.map(({ id, x, back }) => (
           <G key={id} transform={`translate(${x} ${(back ? 0 : height - portrait.h) - portrait.y})`}>
             <G clipPath={`url(#${uid}bust)`}>
-              <HairBack id={id} />
+              <G transform={headPlace}><HairBack id={id} /></G>
               <G transform={`translate(0 ${shoulders})`}>
                 <Body id={id} />
                 {([1, -1] as const).map((s) => (
                   <G key={s} transform={`translate(${s > 0 ? joints[id].x : box.w - joints[id].x} ${joints[id].y}) scale(${s * joints[id].arm} ${joints[id].arm}) rotate(${arms.rest.up})`}><UpperArm id={id} /></G>
                 ))}
               </G>
-              <Head id={id} uid={`${uid}${id}h`} />
-              <Face id={id} mood="smile" />
-              <Eyes id={id} uid={`${uid}${id}e`} mood="smile" />
+              <G transform={headPlace}>
+                <Head id={id} uid={`${uid}${id}h`} />
+                <Face id={id} mood="smile" />
+                <Eyes id={id} uid={`${uid}${id}e`} mood="smile" />
+              </G>
             </G>
           </G>
         ))}

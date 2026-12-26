@@ -99,7 +99,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
 
   const cover = step === 'welcome';
   const top = insets.top;
-  const share = reading ? G.readingStage : step === 'company' ? (look.short ? G.companyShort : easy ? G.companyEasy : G.companyStage) : step === 'arrive' && arrival.kind !== 'started' ? G.arriveStage : look.short ? geo.stage.short : ROOMY.has(step) && !easy ? G.roomyStage : geo.stage.tall;
+  const share = reading ? G.readingStage : step === 'company' ? (look.short ? G.companyShort : easy ? G.companyEasy : G.companyStage) : step === 'arrive' && arrival.kind !== 'started' ? (answers.company === 'solo' && answers.note ? G.arriveNote : G.arriveStage) : look.short ? geo.stage.short : ROOMY.has(step) && !easy ? G.roomyStage : geo.stage.tall;
   const ground = cover ? box.height - foot : Math.round(Math.max(G.minStage + top, box.height * (large ? geo.stage.large : share) + top * G.insetShare));
   // On a low stage the step count moves next to Back, so faces can use the rest of that row.
   const low = !cover && ground - top < G.lowStage;
@@ -233,13 +233,13 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
 }
 
 function Cover({ top, onBottom }: { top: number; onBottom: (y: number) => void }) {
-  const { width, scale, short, large } = useLook();
+  const { width, scale, short, large, narrow } = useLook();
   // The title keeps its two short lines on narrow phones and in the larger look by fitting the width first.
   const fit = Math.min(1, width / G.heroFit / Math.min(scale('hero'), easyScale));
   return (
     <View style={[s.cover, { paddingTop: top }]} pointerEvents="none" testID="together-step-welcome" onLayout={(e) => onBottom(Math.round(e.nativeEvent.layout.height))}>
       <Txt t="hero" center accessibilityRole="header" style={{ fontSize: type.hero.fontSize * scale('hero') * fit, lineHeight: type.hero.lineHeight * scale('hero') * fit }}>{'Come as you are.\nBring who you like.'}</Txt>
-      <Txt t={short ? 'body' : 'strong'} center>{large ? 'A strength plan built from your answers.' : 'A strength plan built from your answers. Follow it with someone, or on your own.'}</Txt>
+      <Txt t={short ? 'body' : 'strong'} center>{large || narrow ? 'A strength plan built from your answers.' : 'A strength plan built from your answers. Follow it with someone, or on your own.'}</Txt>
     </View>
   );
 }

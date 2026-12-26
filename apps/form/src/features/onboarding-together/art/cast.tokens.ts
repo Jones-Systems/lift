@@ -9,49 +9,50 @@ export type Palette = {
   hair: string; hairShade: string; hairLight: string; brow: string;
   top: string; topShade: string; topDeep: string; topLight: string;
   under: string; underShade: string;
-  band: readonly [string, string, string];
+  /** A plain strap on the wrist: its stitching and itself. */
+  band: readonly [string, string];
 };
 
 export const palettes = {
   coral: {
-    skin: '#EBBE9B', skinShade: '#D39C78', skinDeep: '#A8694A', skinLight: '#F8D7BA', blush: '#D97B5A', ink: '#3A2C24', iris: '#56707A', lip: '#B8604C',
-    hair: '#D3D2CA', hairShade: '#A5A69D', hairLight: '#EFEEE7', brow: '#8D8A80',
-    top: '#D56C41', topShade: '#B55330', topDeep: '#8F3F23', topLight: '#E28560',
-    under: '#F3E6CD', underShade: '#D8C6A3',
-    band: ['#DDA23A', '#0B6957', '#F7EAD0'],
+    skin: '#E6BD9F', skinShade: '#CD9E80', skinDeep: '#9C6A50', skinLight: '#F3D7C0', blush: '#CC7D64', ink: '#3A302A', iris: '#5C6E75', lip: '#AC6555',
+    hair: '#C5C4BD', hairShade: '#9C9D96', hairLight: '#DEDDD7', brow: '#8A877F',
+    top: '#B4623F', topShade: '#97502F', topDeep: '#784026', topLight: '#C37C5B',
+    under: '#EEE3CF', underShade: '#D0C2A6',
+    band: ['#C9B48A', '#3F5F54'],
   },
   sky: {
-    skin: '#875A41', skinShade: '#6B4431', skinDeep: '#452A1E', skinLight: '#A17255', blush: '#A2553B', ink: '#20140F', iris: '#2E1C14', lip: '#6E3A2E',
-    hair: '#2D2420', hairShade: '#1F1815', hairLight: '#5A4E47', brow: '#2A1F1A',
-    top: '#4C7893', topShade: '#3A6079', topDeep: '#2B4B61', topLight: '#6E98B0',
-    under: '#F3EBD9', underShade: '#D3C8AF',
-    band: ['#D9774C', '#DDA23A', '#F7EAD0'],
+    skin: '#82593F', skinShade: '#684531', skinDeep: '#452C20', skinLight: '#997059', blush: '#94533E', ink: '#201612', iris: '#2E1F18', lip: '#70423A',
+    hair: '#2E2825', hairShade: '#211C1A', hairLight: '#524A45', brow: '#2C2320',
+    top: '#4D6B7D', topShade: '#3D5767', topDeep: '#2F4452', topLight: '#6A8799',
+    under: '#ECE5D7', underShade: '#CBC1AC',
+    band: ['#C9B48A', '#8A5C46'],
   },
   fern: {
-    skin: '#F2CFB3', skinShade: '#DDAC8B', skinDeep: '#AF7455', skinLight: '#FCE4D0', blush: '#DE8566', ink: '#41291D', iris: '#5C6E48', lip: '#BE6350',
-    hair: '#A85A30', hairShade: '#823F1F', hairLight: '#C77C4B', brow: '#8A4D2C',
-    top: '#45795B', topShade: '#336147', topDeep: '#254A36', topLight: '#659678',
-    under: '#F6ECD6', underShade: '#DCCDA9',
-    band: ['#DDA23A', '#D9774C', '#F7EAD0'],
+    skin: '#EBCBB3', skinShade: '#D4A98E', skinDeep: '#A2725A', skinLight: '#F6E0CF', blush: '#CF846C', ink: '#3D2B22', iris: '#5F6C50', lip: '#AF6656',
+    hair: '#8E5A3E', hairShade: '#6D432E', hairLight: '#A67556', brow: '#7C5039',
+    top: '#5A7359', topShade: '#485E48', topDeep: '#374938', topLight: '#758C72',
+    under: '#EFE6D4', underShade: '#D2C5A9',
+    band: ['#C9B48A', '#8A5C46'],
   },
   marigold: {
-    skin: '#DDB48B', skinShade: '#C2946A', skinDeep: '#8F6340', skinLight: '#EED0AE', blush: '#CB7B53', ink: '#382A20', iris: '#4B382A', lip: '#A65F49',
-    hair: '#ECE8DE', hairShade: '#C2BBAC', hairLight: '#FBF9F3', brow: '#C9C2B4',
-    top: '#D9A445', topShade: '#B98530', topDeep: '#8F6420', topLight: '#E8BF70',
-    under: '#F7F1E3', underShade: '#D8CDB4',
-    band: ['#9C4B38', '#4C7893', '#F7EAD0'],
+    skin: '#D6B08B', skinShade: '#BB916C', skinDeep: '#8A6447', skinLight: '#E6CBAD', blush: '#BD7A59', ink: '#372C24', iris: '#4C3D31', lip: '#9B6150',
+    hair: '#E1DDD3', hairShade: '#B9B3A6', hairLight: '#F1EEE7', brow: '#BEB8AB',
+    top: '#BD9650', topShade: '#A07C3E', topDeep: '#7D602F', topLight: '#CCAC72',
+    under: '#F0EADC', underShade: '#CFC5AF',
+    band: ['#C9B48A', '#5B4636'],
   },
   plum: {
-    skin: '#C08A64', skinShade: '#A06D4A', skinDeep: '#6F442B', skinLight: '#D6A680', blush: '#BF6846', ink: '#2F1C13', iris: '#3A2417', lip: '#99503F',
-    hair: '#9E4F3B', hairShade: '#7B392A', hairLight: '#B96D56', brow: '#3F281C',
-    top: '#BCCBAC', topShade: '#9BAF89', topDeep: '#778E66', topLight: '#D4DEC7',
-    under: '#D4DEC7', underShade: '#9BAF89',
-    band: ['#D9774C', '#0B6957', '#F7EAD0'],
+    skin: '#B98863', skinShade: '#9A6C4C', skinDeep: '#6C4530', skinLight: '#CDA280', blush: '#B06A4D', ink: '#2D1E17', iris: '#3A281D', lip: '#935546',
+    hair: '#955B49', hairShade: '#774638', hairLight: '#A9725F', brow: '#3F2B21',
+    top: '#B3BBA6', topShade: '#969F88', topDeep: '#757E68', topLight: '#C8CEBD',
+    under: '#C8CEBD', underShade: '#969F88',
+    band: ['#C9B48A', '#4D6B7D'],
   },
 } as const satisfies Record<string, Palette>;
 
-/** Teeth and the inside of a laugh. */
-export const mouth = { teeth: '#F8F0E2', dark: '#5E2A20', white: '#F3EADC' } as const;
+/** Teeth, the shadow behind them and the white of an eye. */
+export const mouth = { teeth: '#EFE6D8', dark: '#6B4034', white: '#EFE8DC' } as const;
 
 /** Joints per person: shoulders of the viewer's left arm (the right one mirrors) and arm thickness. */
 export const joints = {
@@ -69,14 +70,11 @@ export const arms = {
   rest: { up: 7, bend: -12 },
   /** Upper arms while the forearms lie on the page's edge. */
   tuck: { up: 10, bend: -20 },
-  /** A raised hand beside the face, never in front of it. */
-  wave: { up: 21, bend: 149 },
   /** A hand on the chest. */
   chest: { up: 30, bend: -152 },
   /** Round a neighbour's shoulders. */
   hug: { up: 72, bend: -58 },
 } as const;
-export const waveSwing = 8;
 
 /** Folded arms ride this far below the edge while hidden. */
 export const foldHidden = 84;
@@ -85,9 +83,11 @@ export const foldLine = 302;
 /** When someone leans in, the shoulders come down almost as far as the head. */
 export const leanBody = 0.86;
 /** Shoulders sit this much higher than they are drawn, so necks stay short. */
-export const shoulders = -12;
+export const shoulders = -17;
 
 export const headPivot = { x: 120, y: 170 } as const;
+/** Heads are shown a little smaller than they are drawn, for grown-up proportions. */
+export const headSize = 0.94;
 /** How far the features travel for each gaze, in units, to suggest a turned head. */
 export const gazeShift = {
   front: { x: 0, y: 0, turn: 0 },
@@ -99,15 +99,15 @@ export const gazeShift = {
 export const life = {
   /** A blink now and then, and nothing else while nobody touches the screen. */
   blinkShut: 90, blinkOpen: 150, blinkEvery: 5200, blinkSpread: 1900, narrow: 0.08,
-  settle: 700, wave: 340,
-  /** An answer is met with one small nod towards the others and a warmer smile. */
-  nod: 260, nodDip: 3, sway: 2.2, cock: 3, glad: 1500,
+  settle: 700,
+  /** An answer is met with one small, slow lean towards the others and a warmer smile. */
+  nod: 460, nodDip: 2, sway: 1.4, cock: 2, glad: 1900,
   /** Between two others there is less room to lean before a face goes behind a shoulder. */
-  swayBeside: 1.2, cockBeside: 2.4,
+  swayBeside: 0.9, cockBeside: 1.6,
 } as const;
 
 /** How people move from place to place: they arrive and stop, without a bounce. */
-export const ease = { stiffness: 88, damping: 19, mass: 1 } as const;
+export const ease = { stiffness: 70, damping: 18, mass: 1 } as const;
 
 /** Each person's place in the queue so nobody moves or blinks in step. */
 export const order = { coral: 0, sky: 1, fern: 2, marigold: 3, plum: 4 } as const;
@@ -126,7 +126,7 @@ export const frames = {
 } as const;
 
 /** Portraits: the part of a person shown, spacing between friends, and how much the back row is raised. */
-export const portrait = { x: 36, y: 34, w: 168, h: 176, step: 80, tight: 74, raise: 12 } as const;
+export const portrait = { x: 36, y: 38, w: 168, h: 172, step: 80, tight: 74, raise: 12 } as const;
 /** Room around a person for raised arms, as a share of the box, before the waist is cropped. */
 export const reach = { side: 1, top: 0.2, bleed: 0.3 } as const;
 
@@ -139,7 +139,7 @@ export type Spot = {
   /** Size against the space above the edge: 1 fills it from the header down to the edge. */
   size: number;
   z: number;
-  pose: 'rest' | 'lean' | 'wave' | 'chest' | 'hug';
+  pose: 'rest' | 'lean' | 'chest' | 'hug';
   gaze?: 'front' | 'left' | 'right' | 'down';
   side?: 'left' | 'right';
   line?: number;
@@ -178,7 +178,7 @@ export const stageFit = {
   /** When everyone would be smaller than this, you stand there on your own. */
   lone: 0.36,
   enter: 0.42, gone: 700, stagger: 28, start: 18,
-  drift: { stiffness: 14, damping: 9, mass: 1 },
+  drift: { stiffness: 12, damping: 9, mass: 1 },
 } as const;
 
 export const fieldFor = {
@@ -187,27 +187,19 @@ export const fieldFor = {
 } as const;
 
 export const pale = {
-  apricot: '#FFF1DE', dawn: '#FFF3D6', rose: '#FFEFE6', sky: '#EAF6F7', mint: '#EDF5E8', sand: '#F9F2E1', honey: '#FFF4D3',
+  apricot: '#F8EFE3', dawn: '#FAF3E3', rose: '#F7EEE8', sky: '#EEF3F2', mint: '#F0F3EB', sand: '#F7F2E8', honey: '#FAF4E1',
 } as const;
 
-export const ribbon = { strands: 6, gap: 9.5, thread: 4.6, samples: 26, opacity: 0.4, least: 150, designWidth: 390, margin: 0.15 } as const;
-/** Skein colours: thread tints lighter than anyone's clothes. */
-export const weaves = [
-  ['#FFD98A', '#FFF3D2', '#F9BE94', '#FFE9BF', '#FFD98A', '#FFF3D2', '#F9BE94'],
-  ['#CFE3C0', '#FFF6E0', '#A9D3D8', '#FFF6E0', '#CFE3C0', '#FFE3A2', '#A9D3D8'],
-  ['#FFF3D2', '#F9BE94', '#FFE3A2', '#FFF3D2', '#CFE3C0', '#FFE3A2', '#F9BE94'],
-] as const;
-/** Where the three skeins drift: [x, y] as shares of the window and a turn in degrees. The first row is the welcome, where they stay clear of the words. */
+/** Two fine threads that run side by side and cross, barely there behind the people. */
+export const ribbon = { gap: 9, thread: 1.1, turns: 2.6, phase: 0.1, samples: 26, opacity: 0.45, least: 150, designWidth: 390, margin: 0.15, colours: ['#FFFDF6', '#BC8A6C'] } as const;
+/** Where the threads drift: [x, y] as shares of the window and a turn in degrees. The first row is the welcome, where they stay clear of the words. */
 export const drift = [
-  [[0, 0.06, 0], [0, 0.02, 0], [0.7, 0, 0]],
-  [[-0.08, -0.25, 6], [0.1, -0.46, -4], [-0.04, 0.02, 3]],
-  [[0.1, -0.3, -6], [-0.06, -0.4, 5], [0.08, -0.03, -4]],
-  [[0.02, -0.2, 9], [0.06, -0.5, -7], [-0.1, 0.04, 6]],
+  [0, 0.06, 0], [-0.08, -0.25, 6], [0.1, -0.3, -6], [0.02, -0.2, 9],
 ] as const;
 
-export const glow = { size: 1.5, opacity: 0.85, solo: 1.25, lift: 0.12, colour: '#FFF9EA' } as const;
+export const glow = { size: 1.5, opacity: 0.75, solo: 1.25, lift: 0.12, colour: '#FDF9F0' } as const;
 /** What someone has beside them when they start alone: a mug, and a notebook with reading glasses. Sizes in points, places as shares. */
 export const bits = { mug: 40, book: 64, mugX: 0.105, bookX: 0.885, smallest: 0.62, mugRise: 1.16, bookRise: 0.44, sink: 110 } as const;
 
 /** Unit y of the top of each person's hair. */
-export const crown = { coral: 41, sky: 39, fern: 41, marigold: 40, plum: 38 } as const;
+export const crown = { coral: 49, sky: 47, fern: 49, marigold: 48, plum: 46 } as const;

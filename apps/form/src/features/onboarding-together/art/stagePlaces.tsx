@@ -46,7 +46,6 @@ const pair = {
     stand('coral', 0.35, 0.94, 254, { z: 3, tilt: 3, gaze: 'down', mood: 'kind', held: ['friend', 'left'] }),
     stand('friend', 0.67, 0.92, 256, { z: 2, pose: 'hug', side: 'left', tilt: -4, gaze: 'down', mood: 'kind' }),
   ],
-  hello: [stand('coral', 0.3, 0.94, 256, { z: 3, tilt: 2 }), stand('friend', 0.66, 0.92, 258, { z: 2, pose: 'wave', side: 'right', tilt: -2 })],
 } as const satisfies Record<string, readonly Spot[]>;
 
 // Five faces side by side with every face in view; the two rows only differ in height.
@@ -105,7 +104,7 @@ const plan: Record<Scene, readonly [keyof typeof alone, keyof typeof pair, keyof
   feel: ['front', 'peer', 'read'],
   look: ['aside', 'read', 'close'],
   plan: ['thanks', 'arm', 'arm'],
-  invite: ['front', 'hello', 'close'],
+  invite: ['front', 'close', 'close'],
   keep: ['mug', 'arm', 'close'],
   door: ['front', 'arm', 'arm'],
   cheer: ['thanks', 'arm', 'arm'],
