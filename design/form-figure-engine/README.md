@@ -62,11 +62,12 @@ estimated. The exercise files are unchanged. A number compares a muscle with
 another. The numbers come from the studies listed in that file, laid over our
 figure's own movement.
 
-- Main muscles are red and helping muscles blue, and the colour only gets deeper
-  as a muscle works harder. A second button shows the plain colours as before.
-  The colours are in `view/looks.ts`.
+- Main muscles are red and helping muscles blue: pale while they work lightly,
+  solid while they work, and deep when they push hard. Buttons compare ways to
+  make a pushing muscle stand out: a glow, name tags, swelling, or colour alone.
+  They are listed in `view/looks.ts`.
 - While it plays, one sentence covers each half of the rep. While it stands
-  still, the page also names the muscles at their peak at that moment, and calls
+  still, the page also names the muscles that push hard at that moment, and calls
   the estimated ones likely.
 - One strip per muscle sits in step with the slider, in the same colours as the
   figure. Its top edge is dashed where the curve is our estimate.

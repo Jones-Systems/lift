@@ -268,6 +268,8 @@ const EASE = 0.08;
 /** From this level up a muscle is named as at its peak. At the bottom of a bench press the chest reads 0.86 and the front shoulder
  * 0.91, too close to name one and not the other. */
 const NEAR = 0.85;
+/** A pause may end hard work but never start it: a bar that rests on the floor is not pushed yet. Until it moves, a muscle stays below this. */
+const REST = 0.78;
 /** A muscle that gets this busy in the first third of a half, and stays so to its end, holds. That is worth saying, and not a peak. */
 const BUSY = 0.8;
 /** A curve that changes less than this has no peak to speak of. */
@@ -301,7 +303,7 @@ export function levelsOf(e: Exercise, timing: Timing): Levels {
     const from: 'lift' | 'lower' = (p.phase === 'end') === (first === 'lift') ? 'lift' : 'lower'; return { h, from, to: from === 'lift' ? 'lower' as const : 'lift' as const, x: p.x };
   });
   const smooth = (time: number, f: (i: number) => number) => { const spread = time / seconds * STEPS, reach = Math.ceil(spread * 3); return Float32Array.from({ length: STEPS }, (_, i) => { let s = 0, n = 0; for (let k = -reach; k <= reach; k += 1) { const w = Math.exp(-k * k / (2 * spread * spread)); s += w * f((i + k + STEPS) % STEPS); n += w; } return s / n; }); };
-  const level = muscles.map((m) => { const row = steps.map((s) => at(timing[s.from][m], s.h) * (1 - s.x) + at(timing[s.to][m], s.h) * s.x); return smooth(EASE, (i) => row[i]); });
+  const level = muscles.map((m) => { const row = steps.map((s) => { const was = at(timing[s.from][m], s.h), v = was * (1 - s.x) + at(timing[s.to][m], s.h) * s.x; return s.from !== s.to && was < NEAR ? Math.min(v, REST) : v; }); return smooth(EASE, (i) => row[i]); });
   const peaks = (half: 'lift' | 'lower', m: string) => { const v = timing[half][m].map((p) => p[1]); return Math.max(...v) - Math.min(...v) >= FLAT && !holds(timing, half, m); };
   // A pause can carry a peak from one half into the next, but never start one: a bar resting on the floor is nobody's peak.
   const near = muscles.map((m, k) => Uint8Array.from(steps, (s, i) => level[k][i] >= NEAR && [s.from, s.to].every((half) => peaks(half, m) && (s.from === s.to || at(timing[half][m], s.h) >= NEAR - 0.03)) ? 1 : 0));

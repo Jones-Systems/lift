@@ -68,6 +68,10 @@ test('a muscle is only named at its peak while it is there, and a pause never st
     assert.ok(all[id].level[k][i] >= 0.84, `${id} ${m} named at ${all[id].level[k][i].toFixed(2)}`);
     if (!all[id].near[k][(i + STEPS - 1) % STEPS]) assert.ok(['lift', 'lower'].includes(phaseAt(EXERCISES[id], i / STEPS).phase), `${id} ${m} starts in a pause`);
   } });
+  for (const id of LIFTS) all[id].muscles.forEach((m, k) => { const l = all[id].level[k]; for (let i = 0; i < STEPS; i += 1) if (l[i] >= 0.85 && l[(i + STEPS - 1) % STEPS] < 0.85) {
+    // The smoothing lets a change begin a few hundredths of a second early.
+    const soon = [0, 1, 2, 3, 4, 5, 6].map((n) => phaseAt(EXERCISES[id], (i + n) / STEPS % 1).phase); assert.ok(soon.some((p) => p === 'lift' || p === 'lower'), `${id} ${m} starts to push in a pause`);
+  } });
   // The bar is on the floor at the start of a deadlift, so nothing is at its peak yet, though the quads are about to be.
   for (const row of all.deadlift.near) assert.ok(!row[0] && !row[Math.floor(EXERCISES.deadlift.tempo.start / seconds(EXERCISES.deadlift) * STEPS) - 6]);
 });

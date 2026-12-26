@@ -65,8 +65,8 @@ Under the strips the page sorts the muscles into three words, then says in one l
 - **Worked out:** from the weight, the leverage and computer models.
 - **Estimated:** our best reading, from related movements, a muscle that does the same job, models or one person.
 
-Estimates are set apart in three places: in that list, with a dashed edge on the strip, and in the words, where a measured muscle is at its
-"peak here" and an estimated one is "likely". The one sentence for each half never rests on an estimate alone when a measured muscle can carry it.
+Estimates are set apart in three places: in that list, with a dashed edge on the strip, and in the words, where a measured muscle is
+"pushing hard" and an estimated one is "likely". The one sentence for each half never rests on an estimate alone when a measured muscle can carry it.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#dec.meaning.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.common-claims.001" -->
@@ -229,41 +229,50 @@ timing?: Partial<Record<(typeof MUSCLES)[number], { lift?: TimingHalf; lower?: T
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#dec.look.001" -->
 ## What it looks like
 
-**One red, one blue, and only the depth changes.** Main muscles are red and helping muscles blue from the first moment to the last. As a
-muscle nears its own hardest moment, its colour gets deeper and darker. This is the owner's own mix of two earlier looks: the
-strength of "deeper" and the way "fade in" came up out of the body.
+**One red, one blue, and three clear steps.** Main muscles are red and helping muscles blue from the first moment to the last. The owner liked
+that, and asked for a lighter start and a clearer difference between a muscle that is at work and one that really pushes:
 
-| Tried | Outcome |
-|---|---|
-| **Deeper as it works harder** | Chosen direction. In the deadlift the back of the legs and the low back are dark together, because they do work together |
-| Fade in | Liked, but too soft |
-| The first "deeper", and heat | Turned down. Both changed colour on the way, from peach or yellow to red |
-| A line round each muscle, and a glow | Turned down |
-| As now | Kept as a button, for comparing. Says nothing about timing |
+1. **Lightly working:** pale, and the body shows through.
+2. **Working:** solid colour.
+3. **Pushing hard,** from 0.85 of its own hardest moment: deep colour, and one of the signs below.
 
-- **The scale:** it starts at 0.32 of a muscle's own hardest moment, turns at 0.72 and is full at 0.95. Working muscles hardly ever drop
-  below a third, so a scale from zero would waste most of its range. Darker means harder in light and dark mode alike.
+| To choose from | What a pushing muscle does | For and against |
+|---|---|---|
+| **Glow + tags** (recommended) | Both of the next two | Seen from afar, and says which muscle it is. The busiest picture when five muscles push at once |
+| Glow | Throws light on what is round it | Catches the eye first. Does not say which muscle |
+| Tags | Its name fills with colour. Until then a small meter under the name shows how close it is | The clearest to read, also without telling colours apart. Needs names switched on |
+| Flex | Swells by up to 18 mm and catches the light | The most like a real muscle. The hardest to see in a small picture |
+| Lighter start | Nothing more than the deep colour | Calmest |
+| Last version | One smooth scale, coloured from the start | Kept for comparing |
+
+Turned down earlier: a line round each muscle, a first glow that ran over the muscles and turned them brown, and scales that changed colour from
+peach or yellow to red. In the new glow the light falls only outside the muscle, so its edge stays crisp, and not on a hand or weight in front of it.
+
+- **The scale:** it starts at 0.32 of a muscle's own hardest moment and is full at 0.95. Working muscles hardly ever drop below a third, so a scale
+  from zero would waste most of its range. Darker means harder in light and dark mode alike.
 - **Shadow must not pass for effort.** Since dark now means hard work, muscles that show timing are lit more evenly than the rest of the
   body. Before that, a quiet thigh in shadow looked as dark as a hard-working one in the light.
-- **Can people see it?** Measured on the drawn pixels, as CIEDE2000 colour difference between a quiet and a hardest moment. About 2 is
-  the least an eye can notice side by side.
+- **A pause never starts a push.** While the bar rests on the floor before a deadlift, nothing glows, though the low back works from the first
+  moment the bar moves.
+- **Can people see it?** Measured on the drawn pixels, as CIEDE2000 colour difference, without counting the glow, the tags or the swelling. About 2
+  is the least an eye can notice side by side. "Working" is 0.6 of a muscle's own hardest moment, "light" is 0.35.
 
-  | | Indoors | Bright gym | Outdoors | Dim, at night | Red-green colour-blind |
+  | Main muscles | Indoors | Bright gym | Outdoors | Dim, at night | Red-green colour-blind |
   |---|---|---|---|---|---|
-  | Main, light page | 38 | 29 | 16 | 34 | 40 |
-  | Main, dark page | 37 | 29 | 15 | 34 | 39 |
-  | Helping, light page | 35 | 27 | 14 | 31 | 38 |
-  | Helping, dark page | 34 | 26 | 13 | 30 | 36 |
-  | *Fade in, main, light page* | 31 | 28 | 21 | 30 | 27 |
+  | Working to pushing, light page: glow, *last version* | 31, *23* | 23, *21* | 11, *13* | 28, *22* | 31, *26* |
+  | Working to pushing, dark page: glow, *last version* | 29, *23* | 21, *20* | 10, *12* | 25, *22* | 29, *26* |
+  | Light to pushing, light page: glow, *last version* | 43, *38* | 35, *29* | 19, *16* | 40, *34* | 42, *40* |
+  | Light to pushing, dark page: glow, *last version* | 41, *38* | 33, *29* | 18, *16* | 38, *34* | 40, *40* |
 
-  It is stronger than "fade in" everywhere but in full sun, where glare swallows dark colours first. The strips and words carry it there. The
-  lights are worked out from screen brightness and the light its glass throws back, not measured on a phone.
+  "Lighter start" and "tags" are up to 4 higher, since their hardest colour is a little darker. "Flex" is lower, since it brightens the muscle. In full sun glare swallows dark colours, and there the
+  step from working to pushing is no better than before. The tags, strips and words carry it. The lights are worked out from screen brightness and
+  the light its glass throws back, not measured on a phone.
 - **The muscles themselves:** smooth, full shapes, a little lighter over the belly and darker where one dives under the next. Fibres are
   only hinted at, at about a tenth of the first round's strength at the hardest moment, and no longer grow with effort.
 - **Words while it plays:** one sentence for each half of the rep, with any muscles that hold. *"Quads and inner thigh off the floor,
   then glutes around the knees. Busy to the top: hamstrings, spinal erectors."* A label that changed with every muscle was tried
   and could not be read in time.
-- **Words while it stands still:** the same, and exactly which muscles are at their peak here, with estimated ones apart as "likely".
+- **Words while it stands still:** the same, and exactly which muscles push hard here, with estimated ones apart as "likely".
 - **Strips:** one thin row per muscle, in step with the slider, in the same colours as the figure. Height says the same thing, so colour is
   never needed. The top edge is dashed where the curve is our estimate.
 - **Camera:** each lift opens at the angle that shows its muscles. The old angle hid the muscles that matter in a deadlift.
@@ -303,7 +312,7 @@ continuous trace; averages over thirds fall less.
 **The people looking.** The curves can be right and the picture still misread.
 
 1. Five people first, on a phone, to catch bad wording and hidden muscles.
-2. Then 16 beginners, comparing today's look with the deepening colour, with the words hidden. After each clip they pick the muscle
+2. Then 16 beginners, comparing today's look with the chosen one, with the words hidden. After each clip they pick the muscle
    that was at its peak, from four.
 3. Pass: the chosen look is right at least 80% of the time, and at most two of the 16 read a paler colour as "off", or a dark one as pain
    or injury.
@@ -329,7 +338,7 @@ These pass marks are our choice. No study has tested moving muscle cues on a tur
 - The engine step adds tests to `figure3d/tests/`, which hosted checks do run: good and bad files, old files unchanged, and the acceptance
   checks above.
 - Phone: frame time before and after on a slow phone. So far only a desktop browser at phone size has been tried, at about 60 frames
-  a second in both looks.
+  a second in every version, glow included.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#ctx.test-plan.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.task-plan.001" -->
@@ -350,13 +359,13 @@ per body, and any estimate without its label.
 
 Settled:
 
-1. **The look:** one red for main muscles and one blue for helping muscles, coloured from the start and only getting deeper and darker, with more
-   contrast than "fade in". No change of colour on the way.
+1. **The colours:** one red for main muscles and one blue for helping muscles, getting deeper and darker, with a lighter start. No change of
+   colour on the way.
 2. **Worked-out and estimated patterns are shown,** and gaps are filled with our best estimate from models, other studies and how the
    muscles work. The label always stays.
 3. **Each muscle is compared only with itself.**
 
-Open: **is this version of the look right?** Recommended: yes, then try it with five people on a phone.
+Open: **how should a muscle that really pushes stand out?** Recommended: glow and tags together. Then try it with five people on a phone.
 <!-- codex-section:end id="spec.form-figure-muscle-timing#dec.owner-choices.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-muscle-timing#ctx.research-decision-basis.001" -->

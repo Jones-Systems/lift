@@ -1,7 +1,7 @@
 // Contact-sheet page for looking at poses: ?look=..&ex=a,b&t=0,.5&yaw=0,90
 import header from '../../../apps/form/assets/figure/anatomy.json';
 import { createBody } from '../../../apps/form/src/features/shared/figure3d/body'; import { parseExercise } from '../../../apps/form/src/features/shared/figure3d/exercise'; import { compileTrack, sampleTrack } from '../../../apps/form/src/features/shared/figure3d/track';
-import { readFigure } from './asset'; import { BUILDS, LOOKS } from './looks'; import { FormRenderer, type Treatment } from './renderer';
+import { readFigure } from './asset'; import { BUILDS, LOOKS, PLAIN, SHOWS } from './looks'; import { FormRenderer } from './renderer';
 import { EXERCISE_FILES } from '../../../apps/form/src/features/shared/figure3d/exercises';
 const EXERCISES = EXERCISE_FILES;
 const q = new URLSearchParams(location.search), num = (k: string, d: string) => (q.get(k) ?? d).split(',').map(Number);
@@ -12,7 +12,7 @@ const q = new URLSearchParams(location.search), num = (k: string, d: string) => 
     const cells: { build: string; look: string; ex: string; d: number; yaw: number }[] = []; for (const look of looks) for (const ex of exs) for (const d of ds) for (const yaw of yaws) for (const build of (q.get('build') ?? 'athletic').split(',')) cells.push({ build, look, ex, d, yaw });
     const cols = +(q.get('cols') ?? ds.length * yaws.length), out = document.createElement('canvas'); out.width = cols * W; out.height = Math.ceil(cells.length / cols) * H; const cx = out.getContext('2d')!;
     canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-    const r = new FormRenderer(canvas, fig, body, LOOKS[0], BUILDS[1].shape); r.treatment = (q.get('show') ?? 'flat') as Treatment;
+    const r = new FormRenderer(canvas, fig, body, LOOKS[0], BUILDS[1].shape); r.show = SHOWS.find((s) => s.id === q.get('show')) ?? PLAIN;
     // level=quads:.9,hams:.4 sets how hard each group works.
     const set = (q.get('level') ?? '').split(',').filter(Boolean).map((x) => x.split(':')); if (set.length) { r.level.fill(0); fig.labels.forEach((l, i) => { const at = set.findIndex(([g]) => g === l.group || g === l.over); if (at >= 0) r.level[i] = +set[at][1]; }); }
     cells.forEach((c, i) => {
