@@ -1,5 +1,8 @@
 import type { ManualRetentionAttemptAuthority } from '../body/manualRetentionContract';
 
+// Metro and the standalone CommonJS transport both resolve literal requires synchronously.
+declare function require(name: './abort'): typeof import('./abort');
+
 export type ManualMeasurementAttemptContext = Readonly<{ manualRetention: ManualRetentionAttemptAuthority | null }>;
 export type FormRequestAttemptContext = ManualMeasurementAttemptContext & Readonly<{ assertCurrent(): void }>;
 
@@ -170,6 +173,7 @@ export class FormTransport {
     if (!Number.isSafeInteger(limits.maxEnvelopeBytes) || limits.maxEnvelopeBytes <= 0 || limits.maxEnvelopeBytes > 100_000_000 ||
       !Number.isSafeInteger(limits.deadlineMs) || limits.deadlineMs <= 0 || limits.deadlineMs > 2_147_483_647)
       throw new ApiError(400, 'invalid_transport_limits', 'Explicit transport limits are required.');
+    const { throwIfAborted } = require('./abort');
     const bound = limits.maxEnvelopeBytes, deadline = limits.deadlineMs;
     if (body !== undefined && new TextEncoder().encode(body).byteLength > bound)
       throw new ApiError(413, 'wire_size', 'The encoded turn exceeds its transport bound.');
@@ -179,7 +183,7 @@ export class FormTransport {
     let dispatched = false;
     const current = () => {
       if (this.token !== token || session !== this.sessionGeneration || auth !== this.authGeneration) throw this.changed(dispatched);
-      signal.throwIfAborted(); controller.signal.throwIfAborted();
+      throwIfAborted(signal); throwIfAborted(controller.signal);
     };
     const abort = () => controller.abort();
     const subscription = this.subscribeAuthChanges(abort);

@@ -1,3 +1,4 @@
+import { throwIfAborted } from '../api/abort.ts';
 import type {
   LocalTeardownResult, MicLease, MicOwner, TeardownReason, VoiceAccount, VoiceFence,
   VoiceMode, VoiceTeardown, VoiceTransportTeardown,
@@ -18,7 +19,7 @@ export class ExclusiveMicOwner implements MicOwner {
   constructor(driver: MicOwner) { this.driver = driver; }
 
   async acquire(input: Parameters<MicOwner['acquire']>[0]): Promise<MicLease> {
-    input.signal.throwIfAborted();
+    throwIfAborted(input.signal);
     if (this.occupied) throw new Error('voice_microphone_busy');
     this.occupied = true;
     const fence = Object.freeze({ ...input.fence });
@@ -74,7 +75,7 @@ export class VoiceSessionController {
     signal: AbortSignal;
     transport: VoiceTransportTeardown;
   }>): Promise<VoiceFence> {
-    input.signal.throwIfAborted();
+    throwIfAborted(input.signal);
     if (this.session) throw new Error('voice_session_busy');
     const fence = Object.freeze({
       accountId: input.account.accountId,
@@ -83,13 +84,13 @@ export class VoiceSessionController {
       generation: ++this.generation,
     });
     this.assertAccountCurrent(fence);
-    input.signal.throwIfAborted();
+    throwIfAborted(input.signal);
     const abort = new AbortController();
     const mode = input.mode;
     const session: Session = {
       fence, abort, transport: input.transport, acquisitionStarted: false,
       acquisition: Promise.resolve().then(() => {
-        abort.signal.throwIfAborted();
+        throwIfAborted(abort.signal);
         session.acquisitionStarted = true;
         return this.mic.acquire({ mode, fence, signal: abort.signal });
       }),
@@ -115,7 +116,7 @@ export class VoiceSessionController {
     const session = this.session;
     if (!session || session.teardown || this.generation !== fence.generation
       || !sameVoiceFence(session.fence, fence)) throw new Error('voice_session_stale');
-    session.abort.signal.throwIfAborted();
+    throwIfAborted(session.abort.signal);
     this.assertAccountCurrent(session.fence);
   }
 
