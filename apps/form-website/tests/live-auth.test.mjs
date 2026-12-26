@@ -36,6 +36,45 @@ test('same-origin cookie transport handles errors, headers and unsafe paths', as
   assert.equal(call.cache, 'no-store');
   assert.match(call.headers.get('Idempotency-Key'), /^[\da-f-]{36}$/);
 });
+test('authenticated 401 expires the session before body parsing and fences concurrent responses', async () => {
+  const page = new EventTarget(), pending = Promise.withResolvers(), order = [];
+  const client = createTransport({ page, fetchImpl: async path => {
+    if (path === '/api/auth/get-session') return Response.json({ user: { id: 'first' } });
+    if (path === '/v1/me') return Response.json({ accountId: 'first' });
+    if (path === '/v1/plans') return pending.promise;
+    const response = new Response(null, { status: 401 });
+    response.json = async () => {
+      order.push('body');
+      return { error: { code: 'unauthenticated' } };
+    };
+    return response;
+  } });
+  const session = createSession(client);
+  await session.refresh();
+  const ticket = client.generation();
+  page.addEventListener('sessionexpired', () => order.push([client.generation(), session.account]));
+  const late = client.get('/v1/plans');
+  await assert.rejects(client.get('/v1/stats'), { status: 401, code: 'unauthenticated' });
+  assert.deepEqual(order, [[ticket + 1, null], 'body']);
+  pending.resolve(new Response(null, { status: 401 }));
+  await assert.rejects(late, { code: 'account_changed' });
+  assert.equal(client.generation(), ticket + 1);
+  assert.equal(order.length, 2);
+});
+
+test('failed login, public capabilities and session probes do not signal session expiry', async () => {
+  const page = new EventTarget();
+  let expirations = 0;
+  page.addEventListener('sessionexpired', () => expirations++);
+  const client = createTransport({ page, fetchImpl: async path =>
+    path === '/api/auth/get-session' ? Response.json({ user: {} }) :
+      Response.json({}, { status: 401 }) });
+  await assert.rejects(client.post('/api/auth/sign-in/email', {}), { status: 401 });
+  await assert.rejects(client.get('/v1/capabilities?probe=1'), { status: 401 });
+  assert.equal(await createSession(client).refresh(), null);
+  assert.equal(expirations, 0);
+});
+
 test('sign out and account switches fence even a delayed body parse', async () => {
   let id = 'first';
   const waiting = Promise.withResolvers(),

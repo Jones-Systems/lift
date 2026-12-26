@@ -122,6 +122,11 @@ async function start() {
     dispose = undefined;
   }
   addEventListener('pagehide', cleanup, { once: true });
+  api.onSessionExpired(() => {
+    cleanup();
+    exit.hidden = tabs.hidden = true;
+    message(root, 'Your session expired.', 'Sign in', '/login/?next=' + encodeURIComponent(location.pathname));
+  }, { signal: controller.signal });
   try {
     const me = await session.refresh();
     if (!me) {

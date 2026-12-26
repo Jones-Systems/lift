@@ -3,6 +3,7 @@ import { api, ApiError } from './transport.mjs';
 export function createSession(client = api) {
   let account = null,
     queue = Promise.resolve();
+  client.onSessionExpired(() => { account = null; });
   function invalidate() {
     account = null;
     return client.invalidate();
@@ -28,7 +29,7 @@ export function createSession(client = api) {
         invalidate();
         return null;
       }
-      const me = await client.get('/v1/me');
+      const me = await client.get('/v1/me', { sessionProbe: true });
       client.assertCurrent(ticket);
       if (!me?.accountId) throw new ApiError(0, 'invalid_account');
       if (account && account.accountId !== me.accountId) invalidate();
