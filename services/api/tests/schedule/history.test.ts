@@ -127,6 +127,57 @@ test('a workout finished after midnight protects the day it was finished on', t 
   assert.deepEqual(s.read('2027-03-01', '2027-03-07').days, before);
 });
 
+/** Tuesday 2027-03-02 23:30 UTC: a workout starts, an unrelated edit follows at 23:45, and it is finished on Wednesday at 00:30. */
+function finishedAfterMidnight(f: Fixture, weekdays: number[], edited = true) {
+  const { upper, lower } = plansOf(f), s = driver(f);
+  f.setNow('2027-03-01T09:00:00.000Z');
+  s.save(weekdays.map(weekday => ({ weekday, planId: upper })));
+  const session = f.start(upper, '2027-03-02T23:30:00.000Z');
+  f.setNow('2027-03-02T23:45:00.000Z');
+  if (edited) s.change({ kind: 'add', toDate: '2027-03-10', planId: lower });
+  f.within(() => f.domain.completeSession(s.account, session, f.domain.session(s.account, session).revision));
+  f.db.prepare('UPDATE workout_sessions SET completed_at=? WHERE id=?').run('2027-03-03T00:30:00.000Z', session);
+  f.setNow('2027-03-03T01:00:00.000Z');
+  return { ...s, upper, lower };
+}
+
+test('an unrelated edit during a workout never moves its completion off the day it was finished on', t => {
+  for (const edited of [false, true]) {
+    const f = scheduleFixture(t), s = finishedAfterMidnight(f, [2, 3], edited), days = () => s.brief('2027-03-02', '2027-03-03');
+    assert.deepEqual(days(), ['03-02 Upper planned', '03-03 Upper done'], `edited: ${edited}`);
+    assert.deepEqual(s.brief('2027-03-02', '2027-03-02'), ['03-02 Upper planned']);
+    rejects(() => s.change({ kind: 'skip', fromDate: '2027-03-03' }), 409, 'schedule_session_finished');
+    s.change({ kind: 'add', toDate: '2027-03-11', planId: s.lower });
+    assert.deepEqual(days(), ['03-02 Upper planned', '03-03 Upper done']);
+    f.setNow('2027-03-05T09:00:00.000Z');
+    s.change({ kind: 'add', toDate: '2027-03-12', planId: s.lower });
+    assert.deepEqual(days(), ['03-02 Upper planned', '03-03 Upper done']);
+  }
+});
+
+test('a workout finished after midnight keeps its started session when the next day had none of its plan', t => {
+  const f = scheduleFixture(t), s = finishedAfterMidnight(f, [2]), days = () => s.brief('2027-03-02', '2027-03-03');
+  assert.deepEqual(days(), ['03-02 Upper done']);
+  s.change({ kind: 'add', toDate: '2027-03-03', planId: s.upper }); // added after it was finished
+  assert.deepEqual(days(), ['03-02 Upper done', '03-03 Upper planned']);
+  s.change({ kind: 'skip', fromDate: '2027-03-03' });
+  assert.deepEqual(days(), ['03-02 Upper done', '03-03 Upper skipped']);
+});
+
+test('a completed session stays on its day when a new time zone puts its finish on the next one', t => {
+  const f = scheduleFixture(t, '2027-03-02T09:00:00.000Z'), { upper } = plansOf(f), s = driver(f);
+  const template = [2, 3].map(weekday => ({ weekday, planId: upper }));
+  s.save(template);
+  const session = f.finish(upper, '2027-03-02T23:30:00.000Z');
+  f.db.prepare('UPDATE workout_sessions SET started_at=? WHERE id=?').run('2027-03-02T22:30:00.000Z', session);
+  f.setNow('2027-03-02T23:45:00.000Z');
+  // Started on Tuesday and finished on Wednesday in Berlin, but recorded on Tuesday in UTC.
+  f.within(() => f.service.putTemplate(s.account, { expectedRevision: s.revision(), zone: 'Europe/Berlin', template }));
+  assert.deepEqual(s.brief('2027-03-02', '2027-03-03'), ['03-02 Upper done', '03-03 Upper planned']);
+  s.change({ kind: 'skip', fromDate: '2027-03-03' });
+  assert.deepEqual(s.brief('2027-03-02', '2027-03-03'), ['03-02 Upper done', '03-03 Upper skipped']);
+});
+
 test('a day resolves the same whatever window asks for it', t => {
   const f = scheduleFixture(t, '2027-03-01T09:00:00.000Z'), { upper } = plansOf(f), s = driver(f);
   s.save([1, 3, 5].map(weekday => ({ weekday, planId: upper })));
