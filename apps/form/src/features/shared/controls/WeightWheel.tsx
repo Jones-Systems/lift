@@ -8,6 +8,7 @@ import {
   type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle,
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Arrive, Swap } from '../arrive';
 import { Icon } from '../icons';
 import { haptic } from '../motion';
 import { ControlSheet } from './ControlSheet';
@@ -61,7 +62,7 @@ export function WeightField({ value, unit, onChange, label = 'Weight', exercise,
             onPress={() => setOpen(true)}
             style={s.valueButton}
           >
-            {({ pressed }) => <DialValue text={formatNumber(value)} pressed={pressed} />}
+            {({ pressed }) => <DialValue value={value} pressed={pressed} />}
           </Pressable>
         }
         quick={[
@@ -76,11 +77,12 @@ export function WeightField({ value, unit, onChange, label = 'Weight', exercise,
   );
 }
 
-function DialValue({ text, pressed }: { text: string; pressed: boolean }) {
+/** Heavier rolls up and lighter rolls down, the same way round as the wheel. */
+function DialValue({ value, pressed }: { value: number; pressed: boolean }) {
   const { skin } = useControls();
   return (
     <View style={[s.dial, { borderRadius: skin.radius.small, backgroundColor: pressed ? skin.color.selection : skin.color.transparent }]}>
-      <CText role="value" numberOfLines={1} style={s.valueText}>{text}</CText>
+      <Swap value={value} order={value}>{(n) => <CText role="value" numberOfLines={1} style={s.valueText}>{formatNumber(n)}</CText>}</Swap>
       <View style={s.dialHint}>
         <Icon name="chevrons-up-down" size="status" color={skin.color.action} />
         <CText role="caption" tone="action">Dial</CText>
@@ -112,7 +114,9 @@ export function RepsField({ value, onChange, label = 'Reps', min = 1, max = 99, 
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(event: AccessibilityActionEvent) => set(value + (event.nativeEvent.actionName === 'increment' ? 1 : -1))}
           style={s.valueButton}>
-          <View style={s.dial}><CText role="value" numberOfLines={1} style={s.valueText} testID={`${testID}-value`}>{String(value)}</CText></View>
+          <View style={s.dial}>
+            <Swap value={value} order={value}>{(n) => <CText role="value" numberOfLines={1} style={s.valueText} testID={n === value ? `${testID}-value` : undefined}>{String(n)}</CText>}</Swap>
+          </View>
         </View>
       }
       quick={[
@@ -228,8 +232,8 @@ export function WeightWheelSheet({ visible, unit, value, onCommit, onClose, exer
         })}
       </View>
       {typing ? (
-        <TypedEntry unit={unit} text={typed} error={typedError} onChange={(text) => { setTyped(text); setTypedError(null); }}
-          onSubmit={useTyped} onCancel={() => { setTyping(false); setTypedError(null); }} testID={`${testID}-typed`} />
+        <Arrive><TypedEntry unit={unit} text={typed} error={typedError} onChange={(text) => { setTyped(text); setTypedError(null); }}
+          onSubmit={useTyped} onCancel={() => { setTyping(false); setTypedError(null); }} testID={`${testID}-typed`} /></Arrive>
       ) : (
         <ControlButton kind="quiet" compact icon="type" label="Type an exact weight" onPress={() => { setTyped(formatNumber(draft)); setTyping(true); }}
           testID={`${testID}-type`} />

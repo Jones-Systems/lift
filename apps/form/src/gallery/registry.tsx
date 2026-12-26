@@ -10,8 +10,11 @@ import { FoundationGallery } from '../features/shared/FoundationGallery';
 import type { DirectionId } from '../types';
 import { galleryColor as C, galleryFont as F, galleryLayout as L, galleryType as T } from './tokens';
 
-/** What the shell passes every page: the review bar's direction (skinnable pages restyle) and `&state=`. */
-export type GalleryPageProps = { direction?: DirectionId; state?: string };
+/**
+ * What the shell passes every page: the review bar's direction (skinnable pages restyle), `&state=`, and where a page
+ * with several screens reports the one showing.
+ */
+export type GalleryPageProps = { direction?: DirectionId; state?: string; onScreen?: (name: string) => void };
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -20,10 +23,12 @@ export type GalleryPage = Readonly<{
   Component: ComponentType<GalleryPageProps>;
   /** True when the page restyles for the review bar's Direction control. */
   skinnable?: boolean;
+  /** True when the page has screens of its own and reports each one through `onScreen`. */
+  namesScreens?: boolean;
 }>;
 
-function OnboardingV4Page({ state }: GalleryPageProps) {
-  return <OnboardingV4 initialBeat={state} />;
+function OnboardingV4Page({ state, onScreen }: GalleryPageProps) {
+  return <OnboardingV4 initialBeat={state} onScreen={onScreen} />;
 }
 
 export const galleryPages: readonly GalleryPage[] = [
@@ -42,8 +47,9 @@ export const galleryPages: readonly GalleryPage[] = [
   {
     id: 'onboarding-v4',
     title: 'Onboarding V4',
-    description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
+    description: 'Twelve beats for ages 30–75, walked through one paper landscape: live plan, movement stage, a practice set, account last.',
     Component: OnboardingV4Page,
+    namesScreens: true,
   },
   {
     id: 'workout-controls',
@@ -69,11 +75,11 @@ export function galleryReachable(os: string = Platform.OS, dev: boolean = typeof
 }
 
 /** Renders a registered page, or the page list when `id` is unknown or empty. */
-export function GalleryPageView({ id, onOpen, direction, state }: { id: string; onOpen: (id: string) => void } & GalleryPageProps) {
+export function GalleryPageView({ id, onOpen, direction, state, onScreen }: { id: string; onOpen: (id: string) => void } & GalleryPageProps) {
   const page = findGalleryPage(id);
   if (!page) return <GalleryPageIndex requested={id} onOpen={onOpen} />;
   const Page = page.Component;
-  return <Page direction={direction} state={state} />;
+  return <Page direction={direction} state={state} onScreen={onScreen} />;
 }
 
 export function GalleryPageIndex({ requested, onOpen }: { requested?: string; onOpen: (id: string) => void }) {

@@ -52,18 +52,19 @@ export const INITIAL_ANSWERS: Answers = {
   reminder: null,
 };
 
-export const GOALS: readonly { id: Goal; title: string; detail: string }[] = [
-  { id: 'everyday', title: 'Everyday strength', detail: 'Stairs, groceries, getting up from the floor with ease.' },
-  { id: 'joints', title: 'Look after my joints and back', detail: 'Steady, controlled work that keeps you moving well.' },
-  { id: 'keepUp', title: 'Keep up with the people I love', detail: 'Energy for grandkids, hikes and long days out.' },
-  { id: 'muscle', title: 'Build muscle and shape', detail: 'Progressive work with more sets as you grow.' },
-  { id: 'comeback', title: 'Come back after a break', detail: 'A gentle restart that rebuilds the habit first.' },
+/** `means` is what a choice changes, shown once it is picked. */
+export const GOALS: readonly { id: Goal; title: string; detail: string; means: string }[] = [
+  { id: 'everyday', title: 'Everyday strength', detail: 'Stairs, groceries, getting up from the floor with ease.', means: 'You’ll do more standing up from low seats, carrying and steady stepping.' },
+  { id: 'joints', title: 'Look after my joints and back', detail: 'Steady, controlled work that keeps you moving well.', means: 'You’ll do more slow, controlled reps for hips, knees and back.' },
+  { id: 'keepUp', title: 'Keep up with the people I love', detail: 'Energy for grandkids, hikes and long days out.', means: 'You’ll do more leg work and carries, with a little more pace.' },
+  { id: 'muscle', title: 'Build muscle and shape', detail: 'Progressive work with more sets as you grow.', means: 'You’ll do extra sets, with weight added in small, steady steps.' },
+  { id: 'comeback', title: 'Come back after a break', detail: 'A gentle restart that rebuilds the habit first.', means: 'Your first weeks are short, then build up gently.' },
 ];
 
-export const STARTS: readonly { id: StartingPoint; title: string; detail: string }[] = [
-  { id: 'new', title: 'New to strength training', detail: 'We’ll teach each movement before adding weight.' },
-  { id: 'returning', title: 'I’ve done some, not lately', detail: 'We’ll start lighter than you remember, on purpose.' },
-  { id: 'regular', title: 'I train most weeks', detail: 'We’ll match your current loads after the first session.' },
+export const STARTS: readonly { id: StartingPoint; title: string; detail: string; means: string }[] = [
+  { id: 'new', title: 'New to strength training', detail: 'We’ll teach each movement before adding weight.', means: 'Two sets of each movement while you learn.' },
+  { id: 'returning', title: 'I’ve done some, not lately', detail: 'We’ll start lighter than you remember, on purpose.', means: 'Up to three sets, finishing each with plenty left.' },
+  { id: 'regular', title: 'I train most weeks', detail: 'We’ll match your current loads after the first session.', means: 'Up to three sets, close to what you lift now.' },
 ];
 
 export const EASE_AREAS: readonly { id: EaseArea; label: string }[] = [
@@ -192,8 +193,6 @@ export function adaptFirstWorkout(answers: Answers): { moves: PlannedMove[]; kep
 /* ---------------- week builder ---------------- */
 
 export type WeekCell = Readonly<{ day: DayKey; kind: 'strength' | 'rest' | 'walk'; note?: string }>;
-
-export const RECOMMENDED_DAYS = 3;
 
 /** The ribbon: strength on chosen days, an easy walk the day after a strength day, rest otherwise. */
 export function weekRibbon(days: readonly DayKey[]): WeekCell[] {

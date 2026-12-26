@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactElement } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MotionProvider } from './features/shared/motionProvider';
@@ -38,6 +38,7 @@ const TOKEN_SOURCES: Record<DirectionId, string> = {
 /**
  * `page` opens a registered gallery page (`?gallery=1&page=<id>`); an unknown or empty id lists the pages.
  * `preview` carries the review bar's Experience mode, text scale and motion (`mode`, `text`, `motion` params).
+ * `bare` (`chrome=0`) shows the screen alone, with no review bar, notice or way to bring them back.
  */
 export type Route = {
   direction: DirectionId | null;
@@ -46,6 +47,7 @@ export type Route = {
   state?: string;
   page?: string;
   preview?: PreviewEnvironment;
+  bare?: true;
 };
 
 const HUB: Route = { direction: null, screen: 'today', showcase: false };
@@ -94,11 +96,30 @@ function previewQuery(preview: PreviewEnvironment | undefined): string {
   return `${mode}${text}${motion}`;
 }
 
+function hidesChrome(value: string | undefined): boolean {
+  const lower = (value ?? '').toLowerCase();
+  return lower === '0' || lower === 'false';
+}
+
+/**
+ * Tells the page this preview is framed in which screen is showing, so a review page can keep its own label in step.
+ * Web only, framed only, and the message is nothing but the screen's name.
+ */
+export function announceScreen(screen: string): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined' || window.parent === window) return;
+  window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
+}
+
 // Accepts web URLs (?gallery=1&direction=a&screen=today&showcase=1) and native deep links
 // (form2directions://design-preview/a/today, or Expo Go's exp://host/--/design-preview/a/today).
 // An unknown direction opens the hub; an unknown screen falls back to Today.
 export function parseRoute(url: string | null | undefined): Route {
-  if (!url) return HUB;
+  const { route, bare } = readRoute(url);
+  return bare ? { ...route, bare: true } : route;
+}
+
+function readRoute(url: string | null | undefined): { route: Route; bare: boolean } {
+  if (!url) return { route: HUB, bare: false };
   const [beforeFragment] = url.split('#');
   const queryStart = beforeFragment.indexOf('?');
   const path = queryStart === -1 ? beforeFragment : beforeFragment.slice(0, queryStart);
@@ -118,24 +139,25 @@ export function parseRoute(url: string | null | undefined): Route {
   const preview = parsePreview(query);
   const state = query.get('state') || undefined;
   const page = query.get('page');
+  const bare = hidesChrome(query.get('chrome'));
   if (page !== undefined) {
-    return { ...HUB, page: page.trim().toLowerCase(), direction: isDirectionId(direction) ? direction : null, state, preview };
+    return { route: { ...HUB, page: page.trim().toLowerCase(), direction: isDirectionId(direction) ? direction : null, state, preview }, bare };
   }
   // `&foundation=1` predates the page registry and stays as an alias for `&page=foundation`.
-  if (flag(query.get('foundation')) || direction === 'foundation') return { ...HUB, page: 'foundation', preview };
-  if (!isDirectionId(direction)) return { ...HUB, preview };
-  return {
+  if (flag(query.get('foundation')) || direction === 'foundation') return { route: { ...HUB, page: 'foundation', preview }, bare };
+  if (!isDirectionId(direction)) return { route: { ...HUB, preview }, bare };
+  return { bare, route: {
     direction,
     screen: isScreenId(screen) ? screen : 'today',
     showcase: flag(query.get('showcase')) || segment === 'showcase',
     state,
     preview,
-  };
+  } };
 }
 
 /** The web query for a route. Always keeps `gallery=1`, so in-gallery navigation never drops out of the gallery. */
 export function routeQuery(route: Route): string {
-  const preview = previewQuery(route.preview);
+  const preview = `${previewQuery(route.preview)}${route.bare ? '&chrome=0' : ''}`;
   const state = route.state ? `&state=${encodeURIComponent(route.state)}` : '';
   if (route.page !== undefined) {
     const direction = route.direction ? `&direction=${route.direction}` : '';
@@ -162,9 +184,22 @@ function GalleryShellContent() {
   // The screen the visible variant is on, so switching direction keeps the reviewer on the same screen.
   const [visibleScreen, setVisibleScreen] = useState<ScreenId>(route?.screen ?? 'today');
   const { width, height } = useWindowDimensions();
+  // A page with screens of its own names the one showing; until it has, nothing is announced for it.
+  const [pageScreen, setPageScreen] = useState<string | null>(null);
+  const openPage = findGalleryPage(route?.page);
+  const screenName = !route ? null
+    : openPage ? (openPage.namesScreens ? pageScreen : openPage.title)
+      : route.page === undefined && route.direction ? SCREEN_LABELS[visibleScreen] : 'Gallery';
+  const announced = useRef<string | null>(null);
+  useEffect(() => {
+    if (screenName === null || announced.current === screenName) return;
+    announced.current = screenName;
+    announceScreen(screenName);
+  }, [screenName]);
 
   const show = useCallback((next: Route) => {
     setVisibleScreen(next.screen);
+    setPageScreen(null);
     setRoute(next);
     setMount((value) => value + 1);
   }, []);
@@ -234,10 +269,11 @@ function GalleryShellContent() {
   }, [route, visibleScreen, width, height, preview]);
 
   if (!route) return <View style={styles.fill} />;
-  if (route.page === undefined && !route.direction) return <Hub onOpen={(next) => open({ ...next, preview: route.preview })} />;
+  if (route.page === undefined && !route.direction) return <Hub onOpen={(next) => open({ ...next, preview: route.preview, bare: route.bare })} />;
 
   const frame = (content: ReactElement, options: { direction: DirectionId | null; pageTitle?: string; noteKey: string }) => (
     <ReviewFrame
+      bare={route.bare}
       direction={options.direction}
       pageTitle={options.pageTitle}
       preview={preview}
@@ -257,11 +293,11 @@ function GalleryShellContent() {
 
   if (route.page !== undefined) {
     const page = findGalleryPage(route.page);
-    const onOpen = (id: string) => open({ ...HUB, page: id, preview: route.preview });
+    const onOpen = (id: string) => open({ ...HUB, page: id, preview: route.preview, bare: route.bare });
     if (!page) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={onOpen} />;
     const direction = page.skinnable ? route.direction ?? 'a' : null;
     return frame(
-      <GalleryPageView key={`${route.page}:${direction ?? ''}:${mount}`} id={route.page} onOpen={onOpen} direction={direction ?? 'a'} state={route.state} />,
+      <GalleryPageView key={`${route.page}:${direction ?? ''}:${mount}`} id={route.page} onOpen={onOpen} direction={direction ?? 'a'} state={route.state} onScreen={setPageScreen} />,
       { direction, pageTitle: page.title, noteKey: page.id },
     );
   }

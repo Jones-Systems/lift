@@ -4,6 +4,7 @@
 // heading and its "Change cue" toggle stack, so neither is squeezed into a narrow column.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { Arrive, Wash } from '../arrive';
 import { Icon } from '../icons';
 import type { CueOption } from './fixtures';
 import { ControlButton, CText, useControls } from './skin';
@@ -36,9 +37,11 @@ export function CueSelector({ cues, primaryId, onChange, title = 'Cue for this s
         ) : null}
       </View>
       <View accessibilityRole="radiogroup" accessibilityLabel={title} style={s.list}>
-        {(showAll ? cues : [primary]).map((cue) => (
-          <CueRow key={cue.id} cue={cue} active={cue.id === primary.id} detail={showAll}
-            onPress={() => { onChange(cue.id); if (!advanced) setOpen(false); }} testID={`${testID}-${cue.id}`} />
+        {(showAll ? cues : [primary]).map((cue, index) => (
+          <Arrive key={cue.id} index={index}>
+            <CueRow cue={cue} active={cue.id === primary.id} detail={showAll}
+              onPress={() => { onChange(cue.id); if (!advanced) setOpen(false); }} testID={`${testID}-${cue.id}`} />
+          </Arrive>
         ))}
       </View>
     </View>
@@ -57,23 +60,26 @@ function CueRow({ cue, active, detail, onPress, testID }: { cue: CueOption; acti
       onPress={onPress}
       style={({ pressed }) => [s.row, {
         borderRadius: skin.radius.small,
-        backgroundColor: active ? skin.color.selection : pressed ? skin.color.sunken : skin.color.surface,
+        backgroundColor: pressed && !active ? skin.color.sunken : skin.color.surface,
         borderColor: active ? skin.color.action : skin.color.line,
         borderWidth: active ? selectionStroke : hairline,
       }]}
     >
-      <View style={[s.bar, { backgroundColor: active ? skin.color.action : skin.color.transparent, borderTopLeftRadius: skin.radius.small, borderBottomLeftRadius: skin.radius.small }]} />
+      <Wash on={active} color={skin.color.selection} from="left" inset={L.cue.indicatorWidth} radius={Math.max(0, skin.radius.small - selectionStroke)} />
+      <View style={s.barSlot}>
+        {active ? <Arrive from="grow" style={[s.bar, { backgroundColor: skin.color.action, borderTopLeftRadius: skin.radius.small, borderBottomLeftRadius: skin.radius.small }]} /> : null}
+      </View>
       <View style={[s.radio, { borderColor: active ? skin.color.action : skin.color.controlBorder }]}>
-        {active ? <View style={[s.radioDot, { backgroundColor: skin.color.action }]} /> : null}
+        {active ? <Arrive from="pop" style={[s.radioDot, { backgroundColor: skin.color.action }]} /> : null}
       </View>
       <View style={s.copyText}>
         <CText role="bodyStrong">{cue.text}</CText>
         {detail && cue.why ? <CText role="meta" tone="secondary">{cue.why}</CText> : null}
         {active ? (
-          <View style={[s.tag, { backgroundColor: skin.color.surface, borderColor: skin.color.action, borderRadius: skin.radius.small }]}>
+          <Arrive from="stamp" style={[s.tag, { backgroundColor: skin.color.surface, borderColor: skin.color.action, borderRadius: skin.radius.small }]}>
             <Icon name="check" size="status" color={skin.color.action} />
             <CText role="caption" tone="action">Primary</CText>
-          </View>
+          </Arrive>
         ) : null}
       </View>
     </Pressable>
@@ -87,7 +93,8 @@ const s = StyleSheet.create({
   headText: { flex: 1 },
   list: { gap: space.s8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s12, minHeight: L.cue.rowMinHeight, paddingVertical: space.s12, paddingRight: space.s12, overflow: 'hidden' },
-  bar: { alignSelf: 'stretch', width: L.cue.indicatorWidth, marginVertical: -space.s12 },
+  barSlot: { alignSelf: 'stretch', width: L.cue.indicatorWidth, marginVertical: -space.s12 },
+  bar: { flex: 1 },
   radio: { width: L.cue.indicatorDot * 2, height: L.cue.indicatorDot * 2, borderRadius: L.cue.indicatorDot, borderWidth: selectionStroke, alignItems: 'center', justifyContent: 'center' },
   radioDot: { width: L.cue.indicatorDot, height: L.cue.indicatorDot, borderRadius: L.cue.indicatorDot / 2 },
   copyText: { flex: 1, gap: space.s4, alignItems: 'flex-start' },
