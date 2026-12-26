@@ -175,7 +175,7 @@ export const companyGeo = {
 
 /** The question steps. */
 export const questionGeo = {
-  goalArt: 42, ground: 10, first: 128, firstArt: 116, dot: 12, dotDelay: 70,
+  goalArt: 42, tagFits: 380, ground: 10, first: 128, firstArt: 116, dot: 12, dotDelay: 70,
   dayMax: 46, dayGap: 3, dayTarget: 60, dayThreadTop: 24,
   oval: 36, ovalMin: 66, placeArt: 58, kit: 52, kitArt: 32, feelArt: 56,
   sample: 236, sampleSky: 104, sampleArt: 92, sampleArtBig: 104, sampleWarm: '#FFD793', sampleCalm: '#FFF0D2',

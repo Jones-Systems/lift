@@ -18,9 +18,9 @@ import type { StepProps } from './company';
 const GOAL_ART: Record<GoalId, ThingName> = { independent: 'stairs', 'keep-up-family': 'hands', 'less-pain': 'spark', stronger: 'tree', 'build-muscle': 'barbell' };
 
 export function GoalStep({ a, set }: StepProps) {
-  const { large, narrow, easy } = useLook();
+  const { large, width, easy } = useLook();
   // Little room beside the words: the note goes under them instead.
-  const under = large || narrow || easy;
+  const under = large || easy || width < G.tagFits;
   const leads = (id: GoalId) => a.goals.length > 1 && a.goals[0] === id;
   return (
     <>

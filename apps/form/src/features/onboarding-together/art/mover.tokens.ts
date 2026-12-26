@@ -28,7 +28,7 @@ export type Wardrobe = Readonly<{
 /** Skin, hair and tops match the same people in the cast. */
 export const wardrobe = {
   coral: {
-    skin: '#F5C49C', skinFar: '#DD9D74', skinShade: '#E2A47C', blush: '#EA7B55', hair: '#EBEAE3', hairShade: '#BDBEB2', hairLight: '#FCFBF6',
+    skin: '#F5C49C', skinFar: '#DD9D74', skinShade: '#E2A47C', blush: '#EA7B55', hair: '#DDDCD3', hairShade: '#ADAEA2', hairLight: '#FCFBF6',
     feature: '#3B2A20', lip: '#A8432F',
     top: thread.coral, topFar: '#C4592F', topFarShade: '#A84A26', topShade: '#CD5F33', topLight: '#F4946A', under: '#F4946A',
     legs: '#37617D', legsFar: '#27485E', legsShade: '#2D536C', legsLight: '#54809B',

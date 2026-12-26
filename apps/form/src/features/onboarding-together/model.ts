@@ -376,7 +376,6 @@ export function buildWorkout(a: Answers): Workout {
   const used = new Set<MoveFigure>();
   const moves: PlannedMove[] = [];
   const paused: string[] = [];
-  const areaWord = areasPhrase(a.care.filter((x): x is InjuryArea => x !== 'balance' && x !== 'other'));
   for (const slot of order) {
     if (moves.length >= limit) break;
     if (waiting.has(slot)) { paused.push(SLOT_WORD[slot]); continue; }
@@ -388,10 +387,14 @@ export function buildWorkout(a: Answers): Workout {
     const without = versions(slot, { ...a, care: [] })[0];
     const eased = !!without && a.care.length > 0 && without.id !== def.id && !a.swaps[slot];
     used.add(def.id);
+    // Only the sore spots that version would really have loaded are named; otherwise the floor was the reason.
+    const loaded = without ? a.care.filter((x) => without.hardOn.includes(x)) : [];
+    const areaWord = areasPhrase(loaded.filter((x): x is InjuryArea => x !== 'balance' && x !== 'other'));
+    const why = areaWord ? `kinder to your ${areaWord}` : loaded.length ? 'steadier to do' : 'no getting down needed';
     const sets = setsFor(def, a);
     moves.push({
       slot, id: def.id, name: def.name, cues: def.cues, sets, short: shortSets(sets),
-      gentler: eased ? `Instead of ${without.name.toLowerCase()}${areaWord ? `, kinder to your ${areaWord}` : ', steadier to do'}` : null,
+      gentler: eased ? `Instead of ${without.name.toLowerCase()}, ${why}` : null,
       swapTo: other && other.id !== def.id ? { id: other.id, name: other.name } : null,
     });
   }
@@ -465,7 +468,7 @@ export function reasons(a: Answers): Reason[] {
     const [from, so] = GOAL_LIST.find((g) => g.id === id)!.because.split(', so ');
     out.push({ id, from, so: `so ${so}` });
   });
-  if (!needsCheck(a) && w.moves.some((m) => m.gentler)) out.push({ id: 'care', from: 'You told us what’s sore', so: 'so we picked gentler versions.' });
+  if (!needsCheck(a) && w.moves.some((m) => m.gentler && !m.gentler.endsWith('no getting down needed'))) out.push({ id: 'care', from: 'You told us what’s sore', so: 'so we picked gentler versions.' });
   if (a.experience && w.moves.length) {
     const from = { new: 'You’re new to this', returning: 'You’ve done some before', regular: 'You move most weeks' }[a.experience];
     out.push({ id: 'experience', from, so: `so there are ${setsWords(a, w)}.` });
@@ -496,7 +499,7 @@ export function changeLine(step: StepId, a: Answers): string {
       const eased = w.moves.filter((m) => m.gentler);
       return eased.length ? `${eased[0].name} ${eased[0].gentler!.split(',')[0].replace('Instead', 'instead')}` : a.careNone ? 'No changes needed. All good' : 'We’ll soften anything that’s sore';
     }
-    case 'care-pause': return w.moves.length ? `${w.moves.length} gentle movements stay in for now` : 'Your plan will wait for you';
+    case 'care-pause': return w.moves.length ? `${w.moves.length} ${w.moves.length === 1 ? 'movement stays' : 'movements stay'} in for now` : 'Your plan will wait for you';
     case 'feel': return a.bag ? `First weight to try: ${firstWeight(a)}` : a.floor === 'no' ? 'Everything standing or sitting' : 'We’ll begin light';
     case 'look': return a.look === 'easy' ? 'Bigger and clearer from here on' : 'Looking good as it is';
     case 'plan': return w.moves.length ? 'Tap a movement to see how it goes' : 'It will wait for you';

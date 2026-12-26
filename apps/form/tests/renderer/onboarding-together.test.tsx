@@ -62,6 +62,8 @@ describe('better together model', () => {
     const legs = buildWorkout(knee).moves.find((m) => m.slot === 'legs')!;
     expect(legs.id).toBe('sit-to-stand');
     expect(legs.gentler).toBe('Instead of goblet squat, kinder to your knee');
+    const noFloor = buildWorkout({ ...knee, floor: 'slow' }).moves.find((m) => m.slot === 'push')!;
+    expect(noFloor.gentler).toBe('Instead of floor press, no getting down needed');
     expect(ids({ ...knee, swaps: { legs: 'goblet-squat' } })).not.toContain('goblet-squat');
     expect(buildWorkout(base()).moves[0].swapTo).toEqual({ id: 'sit-to-stand', name: 'Sit to stand' });
   });

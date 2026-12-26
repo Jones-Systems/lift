@@ -72,7 +72,6 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
   const today = useMemo(() => todayIndex(new Date()), []);
   const scroll = useRef<ScrollView | null>(null);
   const offset = useRef(0);
-  const groundRef = useRef(0);
 
   const path = pathFor(answers);
   const at = Math.max(0, path.indexOf(step));
@@ -86,12 +85,6 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
     offset.current = 0;
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [path, at]);
-  const reveal = useCallback((view: View | null) => {
-    // One frame later, so the opened row has its new height.
-    requestAnimationFrame(() => view?.measureInWindow((_x, y) => {
-      scroll.current?.scrollTo({ y: Math.max(0, offset.current + y - groundRef.current - G.contentTop), animated: !still });
-    }));
-  }, [still]);
   const set = useCallback((patch: Partial<Answers>) => {
     setAnswers((a) => answer(a, patch));
     setMissing(false);
@@ -108,13 +101,21 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
   const top = insets.top;
   const share = reading ? G.readingStage : step === 'company' ? (look.short ? G.companyShort : easy ? G.companyEasy : G.companyStage) : step === 'arrive' && arrival.kind !== 'started' ? G.arriveStage : look.short ? geo.stage.short : ROOMY.has(step) && !easy ? G.roomyStage : geo.stage.tall;
   const ground = cover ? box.height - foot : Math.round(Math.max(G.minStage + top, box.height * (large ? geo.stage.large : share) + top * G.insetShare));
-  groundRef.current = ground;
   // On a low stage the step count moves next to Back, so faces can use the rest of that row.
   const low = !cover && ground - top < G.lowStage;
   const beside = low && pillEnd ? { left: pillEnd + sp.s8, right: (SKIPPABLE.has(step) ? skipStart : box.width) - sp.s8 } : undefined;
   const line = useSharedValue(ground);
   useEffect(() => { line.value = still ? withTiming(ground, { duration: motion.calm }) : withSpring(ground, motion.sheet); }, [ground, still, line]);
   const page = useAnimatedStyle(() => ({ transform: [{ translateY: line.value }] }));
+
+  const reveal = useCallback((view: View | null) => {
+    // One frame later, so the opened row has its new height; measured from the edge, which may still be moving.
+    requestAnimationFrame(() => view?.measureInWindow((_x, y) => {
+      scroll.current?.scrollTo({ y: Math.max(0, offset.current + y - line.value - G.contentTop), animated: !still });
+    }));
+  }, [still, line]);
+  // The words ride with the page's edge, so nothing ever crosses the picture.
+  const ride = useAnimatedStyle(() => ({ transform: [{ translateY: line.value - ground }] }), [ground]);
 
   const sway = useSharedValue(0);
   const swayStyle = useAnimatedStyle(() => ({ transform: [{ translateX: sway.value }] }));
@@ -177,12 +178,14 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
           {cover ? (
             <Cover top={top + G.welcomeTop} onBottom={setWords} />
           ) : (
+            <Reanimated.View style={[s.fill, ride]}>
             <ScrollView ref={scroll} key={step} testID={`together-step-${step}`} style={[s.scroll, { marginTop: ground + G.contentTop }]} contentContainerStyle={[s.content, ownActions && { flexGrow: 1, paddingBottom: insets.bottom + sp.s14 }]}
               keyboardShouldPersistTaps="handled" onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} showsVerticalScrollIndicator={false}>
               <RevealContext.Provider value={reveal}>{body()}</RevealContext.Provider>
               {low && swappable ? <Btn kind="plain" label="Change who’s in the picture" onPress={() => setFaces(true)} testID="together-faces" /> : null}
               {large && !ownActions ? <Txt t="label" center tone="soft">{changeLine(step, answers)}</Txt> : null}
             </ScrollView>
+            </Reanimated.View>
           )}
 
           {cover ? (

@@ -207,9 +207,11 @@ const drawings: Record<ThingName, ReactNode> = {
       <Path d="M43 27 C38 27.6 34.6 29.6 33 34 C31 39 29.4 44 28.6 49 L34.6 50 C35.6 46 36.8 43 38 40.4 L38 56 C45 58.4 55 58.4 62 56 L62 40.4 C63.2 43 64.4 46 65.4 50 L71.4 49 C70.6 44 69 39 67 34 C65.4 29.6 62 27.6 57 27 Z" fill={hue.ember} />
       <Path d="M57 27 C62 27.6 65.4 29.6 67 34 C69 39 70.6 44 71.4 49 L65.4 50 C64.4 46 63.2 43 62 40.4 L62 56 C59.8 56.8 57.4 57.3 55 57.6 C58 47 58.6 36 55 27.4 Z" fill={hue.emberDark} opacity={0.55} />
       <Path d="M45.6 20 L54.4 20 L54.4 27 C52 30 48 30 45.6 27 Z" fill={hue.skinShade} />
-      <Path d="M41.6 13 C41.6 6.6 45 4 50 4 C55 4 58.4 6.6 58.4 13 C58.4 19.6 54.6 24 50 24 C45.4 24 41.6 19.6 41.6 13 Z" fill={hue.skin} />
-      <Path d="M41 14 C39.6 6 44 1.6 50.6 1.8 C57 2 60.4 6.4 59 14 C58 11.4 57 9.6 55.6 8.4 C51 9.6 45.6 9.4 43.4 9 C42.2 10.4 41.4 12 41 14 Z" fill={hue.steelDark} />
-      <Path d="M46.8 18.4 C48.6 19.8 51.4 19.8 53.2 18.4" stroke={hue.brick} strokeWidth={1.2} strokeLinecap="round" fill="none" /><Path d="M46.6 13.6 l0.1 0 M53.4 13.6 l0.1 0" stroke={hue.ink} strokeWidth={1.8} strokeLinecap="round" />
+      <G transform="translate(6 3) scale(0.88)">
+        <Path d="M41.6 13 C41.6 6.6 45 4 50 4 C55 4 58.4 6.6 58.4 13 C58.4 19.6 54.6 24 50 24 C45.4 24 41.6 19.6 41.6 13 Z" fill={hue.skin} />
+        <Path d="M41 14 C39.6 6 44 1.6 50.6 1.8 C57 2 60.4 6.4 59 14 C58 11.4 57 9.6 55.6 8.4 C51 9.6 45.6 9.4 43.4 9 C42.2 10.4 41.4 12 41 14 Z" fill={hue.steelDark} />
+        <Path d="M46.8 18.4 C48.6 19.8 51.4 19.8 53.2 18.4" stroke={hue.brick} strokeWidth={1.2} strokeLinecap="round" fill="none" /><Path d="M46.6 13.6 l0.1 0 M53.4 13.6 l0.1 0" stroke={hue.ink} strokeWidth={1.8} strokeLinecap="round" />
+      </G>
     </>
   ),
   home: <><Shade w={43} /><Doorway /></>,
@@ -240,9 +242,9 @@ const drawings: Record<ThingName, ReactNode> = {
   stairs: (
     <>
       <Shade w={44} />
-      <Rect x={61} y={7} width={29} height={39} fill={hue.wall} /><Rect x={64.4} y={11} width={22.2} height={35} fill={hue.fern} /><Path d="M82 11 L86.6 11 L86.6 46 L82 46 Z" fill={hue.fernDark} opacity={0.5} />
+      <Rect x={61} y={7} width={29} height={39} fill={hue.wallShade} /><Rect x={64.4} y={11} width={22.2} height={35} fill={hue.fern} /><Path d="M82 11 L86.6 11 L86.6 46 L82 46 Z" fill={hue.fernDark} opacity={0.5} />
       <Rect x={68} y={15} width={11} height={12} fill={hue.sunLight} /><Circle cx={69} cy={32} r={1.5} fill={hue.sunLight} />
-      <Path d="M8 91 L8 76 L27 76 L27 61 L46 61 L46 46 L94 46 L94 91 Z" fill={hue.wall} /><Path d="M8 91 L8 84 L27 84 L27 69 L46 69 L46 54 L94 54 L94 91 Z" fill={hue.wallShade} opacity={0.6} />
+      <Path d="M8 91 L8 76 L27 76 L27 61 L46 61 L46 46 L94 46 L94 91 Z" fill={hue.wallShade} /><Path d="M8 91 L8 84 L27 84 L27 69 L46 69 L46 54 L94 54 L94 91 Z" fill={hue.clay} opacity={0.45} />
       <Path d="M6 73.6 L29 73.6 L29 78 L6 78 Z M25 58.6 L48 58.6 L48 63 L25 63 Z M44 43.6 L95.6 43.6 L95.6 48 L44 48 Z" fill={hue.ember} />
       <Path d="M16 73.6 L16 51 M35.6 58.6 L35.6 36 M55 43.6 L55 21" stroke={hue.woodDark} strokeWidth={2.8} />
       <Path d="M10 54.6 L55 20.4" stroke={hue.wood} strokeWidth={4.6} strokeLinecap="round" />

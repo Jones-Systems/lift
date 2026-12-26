@@ -35,7 +35,7 @@ export function PlanStep({ a, set, today, onReading }: StepProps & { today: numb
         {why.length > lead ? <Btn kind="plain" label={more ? 'Fewer reasons' : `${why.length - lead} more reasons`} onPress={() => setMore((x) => !x)} testID="together-why-more" /> : null}
       </Hand>
       <Hand index={2} style={s.tight}>
-        <SubHeading title={w.moves.length && needsCheck(a) ? `A short, gentle first one: ${w.moves.length === 1 ? '1 movement' : `${w.moves.length} movements`}, about ${w.minutes} minutes` : w.moves.length ? `First workout: ${w.moves.length} movements, ${w.minutes} minutes` : 'Your first workout'} />
+        <SubHeading title={w.moves.length && needsCheck(a) ? `A short first one: ${w.moves.length === 1 ? '1 movement' : `${w.moves.length} movements`}, about ${w.minutes} minutes` : w.moves.length ? `First workout: ${w.moves.length} movements, ${w.minutes} minutes` : 'Your first workout'} />
         {w.moves.length ? w.moves.map((m) => (
           <MoveRow key={m.slot} move={m} open={open === m.slot} onToggle={() => { setOpen(open === m.slot ? null : m.slot); onReading(open !== m.slot); }}
             onSwap={m.swapTo ? () => set({ swaps: { ...a.swaps, [m.slot]: m.swapTo!.id } }) : undefined} />
@@ -145,7 +145,7 @@ export function DoorStep({ a, today, onArrive, onStart }: { a: Answers; today: n
       ) : null}
       {w.moves.length ? (
         <Hand index={2}>
-          <Choice multi title="A gentle reminder that morning" detail="Your phone will ask you first." picked={nudge} onPress={() => setNudge((x) => !x)} testID="together-nudge" />
+          <Choice multi title="Remind me that morning" detail="Your phone will ask you first." picked={nudge} onPress={() => setNudge((x) => !x)} testID="together-nudge" />
         </Hand>
       ) : null}
       {needsCheck(a) && w.moves.length ? <Txt t="small" tone="soft" center>We’ve left out what needs checking first.</Txt> : null}
