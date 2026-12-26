@@ -1,0 +1,39 @@
+{
+  "code": "F3",
+  "title": "Groups and chat, Dawn",
+  "state": "draft",
+  "summary": "Dawn's groups become a warm morning crew: a real chat with typed replies, workouts you choose to share, and one clear place for check-ins.",
+  "changes": [
+    "Chat now holds the conversation. You type your own messages and replies; the first two replies show and one tap opens the rest.",
+    "Replies are indented, all the same size, and only your own are blue.",
+    "You can log an exercise or share a workout straight into a chat. A shared workout is a small sunrise with one ray for each set.",
+    "Every workout starts private. You pick the groups each time, see exactly what they will see, and can take it back.",
+    "Together is the one place for check-ins and crew news, and each hello lifts the sun.",
+    "Just reading is a full way to belong: it removes every invitation to post or check in."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "Your groups", "path": "?studio=dawn&at=groups&view=groups" },
+    { "title": "Morning Crew chat", "path": "?studio=dawn&at=groups&view=chat" },
+    { "title": "All replies open", "path": "?studio=dawn&at=groups&view=replies" },
+    { "title": "Typing a reply", "path": "?studio=dawn&at=groups&view=reply" },
+    { "title": "A shared workout", "path": "?studio=dawn&at=groups&view=workout" },
+    { "title": "Add to the chat", "path": "?studio=dawn&at=groups&view=add" },
+    { "title": "Log an exercise", "path": "?studio=dawn&at=groups&view=log" },
+    { "title": "Choose who sees a workout", "path": "?studio=dawn&at=groups&view=share" },
+    { "title": "Your workout in the chat", "path": "?studio=dawn&at=groups&view=shared" },
+    { "title": "Together", "path": "?studio=dawn&at=groups&view=together" },
+    { "title": "Together, checked in", "path": "?studio=dawn&at=groups&view=checked-in" },
+    { "title": "People", "path": "?studio=dawn&at=groups&view=people" },
+    { "title": "Just reading", "path": "?studio=dawn&at=groups&view=quiet" },
+    { "title": "Look inside a group", "path": "?studio=dawn&at=groups&view=preview" },
+    { "title": "A sample invite", "path": "?studio=dawn&at=groups&view=invite" },
+    { "title": "Start a group", "path": "?studio=dawn&at=groups&view=create" },
+    { "title": "Manage group", "path": "?studio=dawn&at=groups&view=manage" },
+    { "title": "Safety options", "path": "?studio=dawn&at=groups&view=safety" },
+    { "title": "No groups yet", "path": "?studio=dawn&at=groups&view=fresh" }
+  ]
+}

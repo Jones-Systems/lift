@@ -1,0 +1,94 @@
+import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
+import { useReduceMotion } from '../../../features/shared/motionProvider';
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
+import type { Theme } from '../../contract';
+import { Caption } from '../../groups/ui';
+import { Type } from '../../kit';
+import { crew } from './crew.tokens';
+import { scenery, together } from './horizon.tokens';
+import { goal, visibleCheckIns, type Room } from './model';
+import { lift, useSeen } from './motion';
+
+const { rise, sun, trail, head } = together.week;
+
+function Day({ theme, count, peak, index, seen, today, color }: {
+  theme: Theme; count: number; peak: number; index: number; seen: boolean; today: boolean; color: string;
+}) {
+  const reduced = useReduceMotion();
+  const level = count / peak;
+  const up = useSharedValue(reduced ? level : 0);
+  useEffect(() => {
+    if (reduced) up.value = level;
+    else if (seen) up.value = withDelay(index * 65, withSpring(level, lift));
+    return () => cancelAnimation(up);
+  }, [reduced, seen, level, index, up]);
+  const rising = useAnimatedStyle(() => ({ transform: [{ translateY: -up.value * rise }] }));
+  // The light under each sun is a full-height strip slid up from below the hill, so nothing is ever stretched.
+  const glow = useAnimatedStyle(() => ({ transform: [{ translateY: rise + sun / 2 - up.value * rise }] }));
+  return (
+    <View style={styles.day}>
+      <View style={styles.shaft}><Animated.View style={[styles.trail, { backgroundColor: today ? crew.color.warm : crew.color.warmSoft }, glow]} /></View>
+      <Animated.View style={[styles.riser, rising]}>
+        {count > 0 && <Type theme={theme} role="strong" style={styles.number}>{count}</Type>}
+        <View style={[styles.sun, { backgroundColor: today ? color : crew.color.sun }, today && { borderColor: theme.ink }]} />
+      </Animated.View>
+    </View>
+  );
+}
+
+/** The whole crew's week. It counts hellos, never people by name, and never a run of days. */
+export function TogetherWeek({ theme, room }: { theme: Theme; room: Room }) {
+  const colors = scenery(theme.id, room.group.art);
+  const { ref, seen } = useSeen();
+  const today = visibleCheckIns(room).length;
+  const days = [...room.week, { day: 'Today', count: today }];
+  const peak = Math.max(goal, ...days.map(day => day.count));
+  const quiet = days.every(day => !day.count);
+  const spoken = days.map(({ day, count }) => `${day} ${count}`).join(', ');
+  return (
+    <View style={styles.week}>
+      <View ref={ref} collapsable={false} accessible accessibilityRole="image"
+        accessibilityLabel={quiet ? 'This week’s suns have not come up yet.' : `Hellos from the whole crew each day: ${spoken}.`}>
+        <View style={styles.sky}>
+          {days.map(({ day, count }, i) => (
+            <Day key={day + i} theme={theme} count={count} peak={peak} index={i} seen={seen} today={i === 6} color={colors.sun} />
+          ))}
+          <View style={styles.hill} pointerEvents="none">
+            <Svg width="100%" height="100%" viewBox="0 0 350 22" preserveAspectRatio="none">
+              <Path d="M0 10C50 0 96 8 150 7S270 0 350 9V22H0Z" fill={colors.near} />
+              <Path d="M0 15C70 8 130 18 200 14S310 9 350 15V22H0Z" fill={colors.ink} />
+              <Path d="M0 20C80 13 150 22 230 19S320 15 350 19V23H0Z" fill={theme.paper} />
+            </Svg>
+          </View>
+        </View>
+        <View style={styles.names}>
+          {days.map(({ day }, i) => (
+            <View key={day + i} style={styles.name}>
+              <Type theme={theme} role={i === 6 ? 'strong' : 'caption'} color={i === 6 ? theme.ink : theme.muted} style={styles.dayName}>{day}</Type>
+            </View>
+          ))}
+        </View>
+      </View>
+      <Caption theme={theme}>{quiet ? 'A sun comes up here for every day someone says hello.'
+        : 'Everyone’s hellos together. Shared workouts don’t count here.'}</Caption>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  week: { gap: v3.space.s12, alignSelf: 'center', width: '100%', maxWidth: together.max },
+  sky: { flexDirection: 'row', height: rise + sun + head },
+  day: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
+  shaft: { position: 'absolute', bottom: 0, top: 0, width: trail, overflow: 'hidden', justifyContent: 'flex-end' },
+  trail: { height: rise + sun, borderTopLeftRadius: trail / 2, borderTopRightRadius: trail / 2 },
+  riser: { alignItems: 'center', gap: v3.space.s2, marginBottom: v3.space.s2 },
+  number: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt22 },
+  sun: { width: sun, height: sun, borderRadius: sun, borderWidth: v3.stroke.focus, borderColor: v3.color.transparent },
+  hill: { position: 'absolute', left: -v3.space.s24, right: -v3.space.s24, bottom: 0, height: v3.size.pt22 },
+  names: { flexDirection: 'row' },
+  name: { flex: 1, alignItems: 'center' },
+  dayName: { fontSize: v3.typeSize.pt15, lineHeight: v3.leading.pt20, textAlign: 'center' },
+});

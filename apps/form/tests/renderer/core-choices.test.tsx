@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform, StyleSheet, type ViewStyle } from 'react-native';
 import { CoreLab, type Visit } from '../../src/coreLab';
+import type { Direction } from '../../src/coreLab/contract';
+import { dawn } from '../../src/coreLab/dawn';
 import { Groups } from '../../src/coreLab/groups';
 import { pace } from '../../src/coreLab/pace';
 import * as typeScale from '../../src/coreLab/typeScale';
@@ -12,8 +14,17 @@ const press = (name: string | RegExp, role: 'button' | 'radio' | 'checkbox' | 't
 
 describe('CoreLab groups', () => {
   const win = 'I gave something new a try.';
-  beforeEach(() => { jest.useFakeTimers(); });
-  afterEach(() => { jest.useRealTimers(); });
+  const direction: Direction = dawn;
+  const own = direction.Groups;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    // Dawn has its own group screens, covered in dawn-groups.test.tsx. These cover the shared ones.
+    direction.Groups = undefined;
+  });
+  afterEach(() => {
+    direction.Groups = own;
+    jest.useRealTimers();
+  });
   const settle = () => act(async () => { jest.advanceTimersByTime(500); });
 
   test('a fresh guest can browse groups and decline to join, without inheriting sample membership', async () => {

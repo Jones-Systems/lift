@@ -1,0 +1,174 @@
+// The group screens in Dawn's style. Any edition can mount <Crew /> with its own design: every screen takes its
+// colors and type from the theme it is given, and only crew.tokens.ts holds colors of its own.
+import { useState } from 'react';
+import { View } from 'react-native';
+import { MotionProvider } from '../../../features/shared/motionProvider';
+import { haptic } from '../../../features/shared/motion';
+import type { GroupsProps } from '../../contract';
+import { sampleHistory } from '../../demoStore';
+import { s } from '../../groups/ui';
+import { Create, Directory, Preview } from './Directory';
+import { openingView, useScreenName, type View as Opening } from './entry';
+import { LogExercise } from './LogExercise';
+import { Manage } from './Manage';
+import {
+  answer, checkIn, discover, fromSession, invitation, sampleRoom, say, sessionFrom, summary, trimmed, visibleMessages,
+  type Listing, type Room, type SharedWorkout,
+} from './model';
+import { RoomPage, type Tab } from './Room';
+import { Safety } from './Safety';
+import { ShareWorkout, type ShareChoice } from './ShareWorkout';
+
+/** What the chat should do as it opens. Used by review links and by the way back from a share. */
+export type ChatStart = { open?: string; replyTo?: string; workout?: string; adding?: boolean; arrived?: string };
+type Place =
+  | { at: 'directory' } | { at: 'create' }
+  | { at: 'preview'; group: Listing; creating?: boolean }
+  | { at: 'room'; id: string; tab: Tab; start?: ChatStart; justShared?: { rooms: string[]; receipt: string } }
+  | { at: 'manage'; id: string } | { at: 'safety'; id: string; messageId: string; replyId?: string }
+  | { at: 'log'; id?: string } | { at: 'share'; id?: string; sessionId?: string; done?: { rooms: string[]; receipt: string } };
+
+const names: Record<Place['at'], string> = {
+  directory: 'Your groups', create: 'Start a group', preview: 'Look inside a group', room: 'Chat', manage: 'Manage group',
+  safety: 'Safety options', log: 'Log an exercise', share: 'Share a workout',
+};
+const tabNames: Record<Tab, string> = { chat: 'Chat', together: 'Together', people: 'People' };
+
+export function Crew(props: GroupsProps) {
+  return (
+    <MotionProvider reduceMotion={props.reduced || undefined}>
+      <CrewPages key={props.fresh ? 'guest' : 'sample'} {...props} />
+    </MotionProvider>
+  );
+}
+
+function opening(view: Opening | undefined, fresh: boolean): { rooms: Room[]; place: Place } {
+  if (fresh || view === 'fresh') return { rooms: [], place: { at: 'directory' } };
+  const base = sampleRoom();
+  const id = base.group.id;
+  const [first, , third] = visibleMessages(base);
+  const room = (tab: Tab, start?: ChatStart, value = base) => ({ rooms: [value], place: { at: 'room', id, tab, start } as Place });
+  const at = (place: Place) => ({ rooms: [base], place });
+  switch (view) {
+    case 'preview': return at({ at: 'preview', group: discover[1] });
+    case 'invite': return at({ at: 'preview', group: invitation });
+    case 'create': return at({ at: 'create' });
+    case 'chat': return room('chat');
+    case 'replies': return room('chat', { open: first.id });
+    case 'reply': return room('chat', { replyTo: first.id });
+    case 'workout': return room('chat', { workout: third.id });
+    case 'add': return room('chat', { adding: true });
+    case 'quiet': return room('chat', undefined, { ...base, quiet: true });
+    case 'together': return room('together');
+    case 'checked-in': return room('together', undefined, checkIn(base, 'Taking it easy', 'Tea first, then a stretch.'));
+    case 'people': return room('people');
+    case 'log': return at({ at: 'log', id });
+    case 'share': return at({ at: 'share', id });
+    case 'shared': {
+      const session = sampleHistory(Date.now())[0];
+      const [next, messageId] = say(base, { workout: trimmed(fromSession(session, 'lb'), { weights: false, minutes: true }), text: 'Took it one set at a time.', from: session.id });
+      return room('chat', { arrived: messageId }, answer(next, first.id, 'On my way!'));
+    }
+    case 'manage': return at({ at: 'manage', id });
+    case 'safety': return at({ at: 'safety', id, messageId: first.id });
+    default: return at({ at: 'directory' });
+  }
+}
+
+function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible = true, history, profile, onLogged }: GroupsProps) {
+  const { theme } = design;
+  const [initial] = useState(() => opening(openingView(), !!fresh));
+  const [rooms, setRooms] = useState(initial.rooms);
+  const [place, go] = useState<Place>(initial.place);
+  const [handled, setHandled] = useState<string>();
+  const unit = profile?.unit ?? 'lb';
+  const [sample] = useState(() => sampleHistory(Date.now()));
+  const sessions = history ?? sample;
+
+  // A recap opens straight on its own workout. Leaving that page always returns to the recap.
+  if (shareId !== handled) {
+    setHandled(shareId);
+    if (shareId) go({ at: 'share', sessionId: shareId });
+  }
+  const leaveShare = () => shareId ? back() : undefined;
+
+  function save(next: Room[]) {
+    const shown = next.find(room => !room.muted);
+    setRooms(next);
+    onSummary(shown?.group.title ?? 'Groups', shown ? summary(shown) : next.length ? 'Kept off Today' : 'Here if you ever want company');
+  }
+  const change = (room: Room) => save(rooms.map(old => old.group.id === room.group.id ? room : old));
+  const room = 'id' in place && place.id ? rooms.find(item => item.group.id === place.id) : undefined;
+  const directory = () => go({ at: 'directory' });
+  const enter = (id: string, tab: Tab = 'chat', start?: ChatStart) => go({ at: 'room', id, tab, start });
+
+  /** Posts one workout to exactly the chosen rooms. With none chosen, nothing leaves the person's own history. */
+  function send(workout: SharedWorkout, choice: ShareChoice, from?: string) {
+    const receipt = from ?? 'share-' + Date.now();
+    const posted = new Map<string, string>();
+    save(rooms.map(item => {
+      if (!choice.rooms.includes(item.group.id)) return item;
+      const [next, id] = say(item, { text: choice.note?.trim() || undefined, workout: trimmed(workout, choice), from: receipt });
+      posted.set(item.group.id, id);
+      return next;
+    }));
+    haptic('success');
+    return { receipt, posted };
+  }
+  const unshare = (receipt: string) => save(rooms.map(item => ({ ...item, messages: item.messages.filter(m => m.author !== 'me' || m.from !== receipt) })));
+
+  useScreenName(place.at === 'room' ? tabNames[place.tab] : place.at === 'share' && place.done ? 'Workout shared' : names[place.at], visible);
+
+  const common = { theme, design, reduced };
+  let page;
+  if (place.at === 'room' && room) page = (
+    <RoomPage key={room.group.id} {...common} room={room} tab={place.tab} start={place.start} change={change}
+      select={tab => go({ ...place, tab, start: undefined })}
+      backLabel={shareId ? 'Recap' : 'Groups'} back={shareId ? back : directory} manage={() => go({ at: 'manage', id: room.group.id })}
+      safety={(messageId, replyId) => go({ at: 'safety', id: room.group.id, messageId, replyId })}
+      log={() => go({ at: 'log', id: room.group.id })} share={() => go({ at: 'share', id: room.group.id })} />
+  );
+  else if (place.at === 'manage' && room) page = (
+    <Manage {...common} room={room} change={change} back={() => enter(room.group.id)}
+      leave={() => { save(rooms.filter(item => item !== room)); directory(); }} />
+  );
+  else if (place.at === 'safety' && room) page = (
+    <Safety {...common} room={room} messageId={place.messageId} replyId={place.replyId} change={change} back={() => enter(room.group.id)} />
+  );
+  else if (place.at === 'log') page = (
+    <LogExercise {...common} rooms={rooms} from={place.id} unit={unit}
+      back={() => place.id ? enter(place.id) : directory()}
+      save={(workout, choice) => {
+        const now = Date.now();
+        onLogged?.(sessionFrom(workout, now));
+        const { posted } = send(workout, choice, 'logged-' + now);
+        const target = place.id && posted.has(place.id) ? place.id : choice.rooms[0] ?? place.id;
+        if (target) enter(target, 'chat', { arrived: posted.get(target) }); else directory();
+      }} />
+  );
+  else if (place.at === 'share') page = (
+    <ShareWorkout key={place.sessionId ?? 'pick'} {...common} rooms={rooms} from={place.id} unit={unit} sessions={sessions}
+      sessionId={place.sessionId} recap={!!shareId} done={place.done}
+      send={(session, choice) => {
+        const { receipt, posted } = send(fromSession(session, unit), choice, session.id);
+        go({ ...place, sessionId: session.id, done: { rooms: [...posted.keys()], receipt } });
+      }}
+      undo={receipt => { unshare(receipt); go({ ...place, done: undefined }); }}
+      see={id => enter(id, 'chat', { arrived: rooms.find(r => r.group.id === id)?.messages.findLast(m => m.author === 'me' && !!m.workout)?.id })}
+      discover={directory}
+      back={() => { if (shareId) leaveShare(); else if (place.id) enter(place.id); else directory(); }} />
+  );
+  else if (place.at === 'create') page = <Create {...common} rooms={rooms} back={directory} choose={group => go({ at: 'preview', group, creating: true })} />;
+  else if (place.at === 'preview') page = (
+    <Preview {...common} group={place.group} creating={place.creating} back={() => place.creating ? go({ at: 'create' }) : directory()}
+      admit={joined => {
+        save([joined, ...rooms]);
+        if (shareId) go({ at: 'share', sessionId: shareId }); else enter(joined.group.id);
+      }} />
+  );
+  else page = (
+    <Directory {...common} rooms={rooms} back={shareId ? () => go({ at: 'share', sessionId: shareId }) : back} backLabel={shareId ? 'Back' : 'Today'}
+      open={id => enter(id)} create={() => go({ at: 'create' })} preview={group => go({ at: 'preview', group })} />
+  );
+  return <View style={s.fill} testID="crew">{page}</View>;
+}

@@ -57,6 +57,8 @@ export type Direction = {
   Welcome: ComponentType<WelcomeProps>;
   Today: ComponentType<TodayProps>;
   Recap: ComponentType<RecapProps>;
+  /** An edition's own group screens. The shared ones are used when this is left out. */
+  Groups?: ComponentType<GroupsProps>;
 };
 export type ScreenProps = { design: Direction; reduced: boolean; back(): void };
 export type IntakeProps = ScreenProps & {
@@ -80,6 +82,8 @@ export type ProgressProps = ScreenProps & {
 };
 export type GroupsProps = ScreenProps & {
   fresh?: boolean; shareId?: string; onSummary(title: string, update: string): void;
+  /** For editions whose groups can show a saved workout. Nothing is shared without a choice made there. */
+  visible?: boolean; history?: Session[]; profile?: Profile; onLogged?(session: Session): void;
 };
 export type BodyProps = ScreenProps & { done(): void };
 export type CoachProps = ScreenProps & {

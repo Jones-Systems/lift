@@ -23,7 +23,7 @@ import { StudioOptions } from './options';
 import { Reschedule, scheduleLabel, unmoved, type Schedule } from './Reschedule';
 import type { Launch, Visit } from './launch';
 export { launchOptions, type Visit } from './launch';
-import type { IntakeProps, Profile, Session } from './contract';
+import type { Direction, IntakeProps, Profile, Session } from './contract';
 import {
   canResume, example, insightFor, makePlan, newWorkout, sameDay, sampleHistory, sampleWeighIns, saveRecord, starter, weeklyTotal,
 } from './demoStore';
@@ -65,8 +65,8 @@ function entry(at: Visit) {
 
 // The preview never contacts an account service. Only an explicit exit opens FormRuntime.
 function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void }) {
-  const design = directions[edition];
-  const { theme, Welcome, Today, Recap } = design;
+  const design: Direction = directions[edition];
+  const { theme, Welcome, Today, Recap, Groups: GroupPages = Groups } = design;
   const reduced = useReduceMotion();
   const [initial] = useState(() => entry(at));
   const [profile, update] = useState<Profile>(initial.profile);
@@ -189,8 +189,10 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
         weighIns={initial.weighIns} focus={workoutFocus} start={() => start()} openRecap={openRecap} />}
       {route === 'coach' && <Coach {...shared} profile={profile} update={update} plan={active?.plan ?? plan} active={!!active} />}
       {groupsOpened && <Layer visible={route === 'groups'}>
-        <Groups {...shared} fresh={fresh} reduced={reduced || route !== 'groups'} shareId={sharing} onSummary={(name, note) => setGroup([name, note])}
-          back={() => { share(undefined); back(); }} />
+        <GroupPages {...shared} fresh={fresh} reduced={reduced || route !== 'groups'} shareId={sharing} visible={route === 'groups'}
+          history={history} profile={profile}
+          onLogged={session => setHistory(old => saveRecord(old, session, session.startedAt + session.seconds * 1000))}
+          onSummary={(name, note) => setGroup([name, note])} back={() => { share(undefined); back(); }} />
       </Layer>}
       {route === 'profile' && <ProfilePage {...shared} profile={profile} groups={() => groups()} account={openAccount}
         active={!!active} edit={edit} body={openBody} replay={() => setup('practice')} />}

@@ -1,0 +1,103 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { AccessibilityInfo, findNodeHandle, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedProps, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
+import { tokens as v3 } from '../../../features/shared/editions.tokens';
+import { PaperFigure } from '../../../features/shared/illustration';
+import { PressFeedback } from '../../../features/shared/motionPrimitives';
+import { useReduceMotion } from '../../../features/shared/motionProvider';
+import type { Theme } from '../../contract';
+import { Caption } from '../../groups/ui';
+import { useStudioFontScale } from '../../typeScale';
+import { chat } from './chat.tokens';
+import { crew } from './crew.tokens';
+import { lift, Rise } from './motion';
+
+const Ray = Animated.createAnimatedComponent(Path);
+const lengths = [15, 24, 19, 29, 22, 27, 16];
+const tints = [crew.color.sunDeep, crew.color.ember, crew.color.sun, crew.color.sunDeep, crew.color.ember, crew.color.sun, crew.color.sunDeep];
+
+function FanRay({ index, length, color }: { index: number; length: number; color: string }) {
+  const reduced = useReduceMotion();
+  const p = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    if (reduced) { p.value = 1; return; }
+    p.value = withDelay(140 + index * 45, withSpring(1, lift));
+    return () => cancelAnimation(p);
+  }, [index, reduced, p]);
+  const animatedProps = useAnimatedProps(() => ({ d: `M60 45V${45 - Math.max(0.1, p.value) * length}` }));
+  return <Ray animatedProps={animatedProps} d={`M60 45V${45 - length}`} stroke={color} strokeWidth={9} strokeLinecap="round" transform={`rotate(${-78 + index * 26} 60 74)`} />;
+}
+
+/** A finished workout, tiny: the sun with a ray for each set. */
+function Fan({ height }: { height: number }) {
+  return (
+    <Svg width="100%" height={height} viewBox="0 0 120 84">
+      {lengths.map((length, i) => <FanRay key={i} index={i} length={length} color={tints[i]} />)}
+      <Path d="M36 76a24 24 0 0 1 48 0Z" fill={crew.color.sun} />
+      <Path d="M18 77H102" stroke={crew.color.hill} strokeWidth={3} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function Tile({ theme, label, detail, index, row, art, onPress, children }: {
+  theme: Theme; label: string; detail: string; index: number; row: boolean; art: number; onPress(): void; children: ReactNode;
+}) {
+  return (
+    <Rise index={index} distance={56} tilt={index ? 3 : -3} style={!row && s.fill}>
+      <PressFeedback kind="card" accessibilityLabel={`${label}. ${detail}`} onPress={onPress} style={[s.tile, { backgroundColor: theme.card }]}>
+        <View style={[s.art, { height: art }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{children}</View>
+        <View style={s.words}>
+          <Words theme={theme} style={s.center}>{label}</Words>
+          <Words theme={theme} role="note" color={theme.muted} style={s.center}>{detail}</Words>
+        </View>
+      </PressFeedback>
+    </Rise>
+  );
+}
+
+/** What can be added to the chat. Choosing one only opens its page; nothing is posted from here. */
+export function ComposerTray({ theme, log, share }: { theme: Theme; log(): void; share(): void }) {
+  const stacked = useStudioFontScale() > 1.3;
+  const art = useWindowDimensions().height < 640 ? chat.composer.tileArtShort : chat.composer.tileArt;
+  const disc = art - 6;
+  const group = useRef<View>(null);
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      const node: unknown = group.current;
+      if (node instanceof HTMLElement) node.focus({ preventScroll: true });
+    } else {
+      const node = findNodeHandle(group.current);
+      if (node) AccessibilityInfo.setAccessibilityFocus(node);
+    }
+  }, []);
+  return (
+    <View ref={group} role="group" accessibilityLabel="Add to the chat" {...(Platform.OS === 'web' && { tabIndex: -1 as const })} style={s.tray}>
+      <View style={[s.tiles, stacked && s.stacked]}>
+        <Tile theme={theme} index={0} row={stacked} art={art} label="Log an exercise" detail="One you just did" onPress={log}>
+          <View style={[s.disc, { width: disc, height: disc }]} />
+          <View style={s.figure}><PaperFigure movement="squat" state="demo" size={disc} decorative /></View>
+        </Tile>
+        <Tile theme={theme} index={1} row={stacked} art={art} label="Share a workout" detail="One you’ve finished" onPress={share}><Fan height={art} /></Tile>
+      </View>
+      <Rise index={1} distance={56}><View style={s.note}><Caption theme={theme} icon="lock">Nothing is shared until you choose.</Caption></View></Rise>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  // Clipped at its lower edge, so the tiles come up from behind the message field.
+  tray: {
+    overflow: 'hidden', gap: v3.space.s12, paddingTop: v3.space.s12, paddingBottom: v3.space.s8, paddingHorizontal: chat.gutter.wide, marginHorizontal: -chat.gutter.wide, ...(Platform.OS === 'web' ? { outlineStyle: 'none' as never } : {}),
+  },
+  tiles: { flexDirection: 'row', gap: v3.space.s12 },
+  stacked: { flexDirection: 'column' },
+  fill: { flex: 1, minWidth: 0 },
+  tile: { borderRadius: crew.radius.card, paddingHorizontal: v3.space.s4, paddingTop: v3.space.s8, paddingBottom: v3.space.s12, minHeight: chat.composer.tile, boxShadow: chat.tray.lift },
+  art: { alignItems: 'center', justifyContent: 'flex-end' },
+  disc: { position: 'absolute', bottom: 0, borderRadius: chat.composer.tileArt, backgroundColor: crew.color.warm },
+  figure: { alignItems: 'center' },
+  words: { paddingTop: v3.space.s8, gap: v3.space.s2 },
+  center: { textAlign: 'center' },
+  note: { alignSelf: 'center' },
+});
