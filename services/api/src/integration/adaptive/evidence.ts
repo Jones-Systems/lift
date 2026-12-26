@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { catalogSeed } from '../../catalog.js';
+import { exerciseSeed } from '../../catalog.js';
 import type { Domain } from '../../domain.js';
 import { DomainError } from '../../errors.js';
 import type { AccountContext } from '../../lifecycle/types.js';
@@ -44,7 +44,7 @@ export type AdaptivePort = Readonly<{
   readCurrent?(actor: AccountContext, pin: CapturePin, plan: LegacyPlan): AdaptiveEvidence | AdaptivePreflight | null;
 }>;
 
-const seed = freeze(structuredClone(catalogSeed));
+const seed = freeze(structuredClone(exerciseSeed));
 
 export function needsSafetyReview(preflight: Preflight): boolean {
   return ['urgent', 'same_day', 'clinical_review', 'safety_unknown'].includes(preflight.trainingState) ||

@@ -23,6 +23,7 @@ import {
   displayLoad, formatNumber, kgFromDisplay, keptCues, loadLabel, loadStep, nextSetNumber, orderedOccurrences, plannedSets, plural,
   repsRange, sessionTotals, setsOf, starredCues, toServerError, type Remote,
 } from './model';
+import { loadKind, START_GUIDE, targetLoad } from '../shared/copy';
 import { rowStatus, SetLogRow, TargetTable, type TargetRow } from './parts';
 import type { SetCommand, useWorkout } from './useWorkout';
 import { useWorkoutSpeech } from './workoutSpeech';
@@ -106,6 +107,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
   const entered = draft?.occurrenceId === occurrence.id ? draft : null;
   const current = entered ?? { occurrenceId: occurrence.id, reps: baseReps, weightKg: baseKg };
   const next = occurrences[index + 1];
+  // An unset weight must be chosen, or the first set would be saved as 0 kg.
+  const needsWeight = !!exercise && loadKind(exercise.loadLabel) === 'weight' && target.targetKg === 0 && !last && current.weightKg === 0;
 
   const unknownNotice = notice?.kind === 'warning' ? notice : null;
 
@@ -124,7 +127,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
     if (!active) return null;
     if (reachedTarget && next) return { label: `Next: ${exercises[next.exerciseId]?.name ?? 'Movement'}`, onPress: () => focus(next.id) };
     if (reachedTarget) return { label: 'Finish workout', onPress: () => setFinishOpen(true) };
-    return { label: TC.confirm, onPress: logSet, disabled: finishUnresolved };
+    return { label: TC.confirm, onPress: logSet, disabled: finishUnresolved || needsWeight };
   })();
 
   const stepReps = (d: -1 | 1) => setDraft({ ...current, reps: Math.min(100, Math.max(0, current.reps + d)) });
@@ -229,13 +232,14 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, exercise
             </View>
           ) : null}
           <Txt role="bodyStrong" testID="a-workout-target">
-            {`${plural(target.setTarget, 'set', 'sets')} · ${repsRange(target.repMin, target.repMax)} · ${loadLabel(target.targetKg, loadUnit)}`}
+            {`${plural(target.setTarget, 'set', 'sets')} · ${repsRange(target.repMin, target.repMax)} · ${targetLoad(target.targetKg, loadUnit, exercise?.loadLabel)}`}
           </Txt>
+          {target.targetKg === 0 && doneCount === 0 ? <Txt role="body" testID="a-workout-start-guide">{START_GUIDE[loadKind(exercise?.loadLabel)]}</Txt> : null}
           {advanced && best && best.maxWeightKg > 0 ? (
             <Txt role="meta" tone="secondary">{`Best confirmed: ${loadLabel(best.maxWeightKg, loadUnit)}`}</Txt>
           ) : null}
           {advanced
-            ? <TargetTable target={target} rows={tableRows} unit={loadUnit}
+            ? <TargetTable target={target} rows={tableRows} unit={loadUnit} loadLabel={exercise?.loadLabel}
               onPress={writable ? (row) => row.set && !commandFor(row.set.id) && setEditing(row.set) : undefined}
               onRetry={(row) => {
                 const c = row.set ? commandFor(row.set.id) : queuedAdds.find((q) => q.payload.kind === 'add' && q.payload.set.setNumber === row.n);

@@ -11,7 +11,7 @@ import type { FormResources } from '../../api/resources';
 import { easeOut, useAccessibilityPrefs } from '../../variants/a/theme';
 import type { FirstPlanCommand, PlanDraft, SaveResult, SpeechPort } from '../contract';
 import { equal, guardedSave, suppliedMatches, useBusy, useCommandKey } from '../shared/commands';
-import { COPY, errorCopy, movementWord } from '../shared/copy';
+import { COPY, errorCopy, movementWord, START_GUIDE } from '../shared/copy';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import { BaselineFlow, type BaselineChoice } from '../baseline/BaselineFlow';
@@ -423,7 +423,10 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
         return;
       }
       const starter = receipt.provenance.sources.some(source => source.id === 'form-generic-starter');
-      settle(receipt.plan, starter ? { kind: 'info', text: 'This starter uses editable defaults for sets, reps and weight. Review them before you start.' } : null);
+      const candidate = receipt.provenance.selectedCandidateId;
+      const guide = () => candidate.startsWith('starter-bodyweight-') ? START_GUIDE.body
+        : candidate.startsWith('starter-bands-') ? START_GUIDE.band : START_GUIDE.weight;
+      settle(receipt.plan, starter ? { kind: 'info', text: guide() } : null);
     };
     await send();
   };

@@ -114,9 +114,15 @@ const buttons = (name: string) => screen.queryAllByRole('button', { name, disabl
 const tapNamed = async (name: string) => { await until(`"${name}"`, () => buttons(name).length > 0); await fireEvent.press(buttons(name)[0]!); };
 const shows = (id: string) => until(id, () => screen.queryByTestId(id) !== null);
 const goesWrong = (route: string, failure: Failure) => { failures.push([route, failure]); };
+async function chooseWeight() {
+  await shows('a-workout-start-guide');
+  expect(screen.getByTestId('a-workout-target')).toHaveTextContent(/^[23] sets · 8–12 reps · choose your weight$/);
+  expect(screen.getByTestId('a-workout-primary')).toBeDisabled();
+  await tapNamed('Increase Weight, kg');
+}
 /** Confirms the set on screen, then waits until the app says that this set is saved. */
-async function confirmSet(number: number, recover?: () => Promise<void>) {
-  await until(`set ${number} to confirm`, () => words().includes(`Set ${number} of 2`) && buttons('Confirm set').length > 0);
+async function confirmSet(number: number, total: number, recover?: () => Promise<void>) {
+  await until(`set ${number} to confirm`, () => words().includes(`Set ${number} of ${total}`) && buttons('Confirm set').length > 0);
   await tap('a-workout-primary'); await recover?.();
   await until(`set ${number} to be saved`, () => words().filter(word => word === 'Saved').length === number);
 }
@@ -171,20 +177,23 @@ test('a first day from sign-up to Progress survives lost replies, a crashing ser
   // Today keeps the new plan although it could not load the list.
   await until('the failed plan list', () => failures.length === 0); await tap('a-today-primary'); await tap('a-start');
 
-  await confirmSet(1);
+  await chooseWeight(); await confirmSet(1, 3);
   goesWrong('POST /v1/workout-sessions/:id/sets', 'server killed');
-  await confirmSet(2, async () => { await tapNamed('Try again'); });
-  await tap('a-workout-primary'); await confirmSet(1);
+  await confirmSet(2, 3, async () => { await tapNamed('Try again'); });
+  await confirmSet(3, 3);
+  await tap('a-workout-primary'); await chooseWeight(); await confirmSet(1, 3); await confirmSet(2, 3);
   goesWrong('POST /v1/workout-sessions/:id/sets', 'app closed');
   await tap('a-workout-primary'); await until('the app to close', () => app.closed);
   await cleanup(); await openApp(); await tapNamed('Resume workout');
-  // That set was saved, so the workout goes on with the last movement.
-  await confirmSet(1); await confirmSet(2);
+  // That set was saved, so the workout goes on with the third movement.
+  await chooseWeight(); await confirmSet(1, 2); await confirmSet(2, 2);
+  await tap('a-workout-primary');
+  await chooseWeight(); await confirmSet(1, 2); await confirmSet(2, 2);
   await tap('a-workout-primary');
   goesWrong('POST /v1/workout-sessions/:id/complete', 'reply lost');
   await tap('a-finish-confirm'); await tapNamed('Try again');
   await shows('screen-session'); await tap('a-back'); await shows('screen-stats');
-  await until('1 workout and 6 sets on Progress', () => /\|1\|workout finished\|6\|confirmed sets\|/.test(words().join('|')));
+  await until('1 workout and 10 sets on Progress', () => /\|1\|workout finished\|10\|confirmed sets\|/.test(words().join('|')));
 
   expect(failures).toEqual([]);
   const [account, plans, history, stats] = [await saved<Account>('/v1/me'), await saved<{ items: Plan[] }>('/v1/plans'),
@@ -192,9 +201,9 @@ test('a first day from sign-up to Progress survives lost replies, a crashing ser
   expect(account.profile).toMatchObject({ name: 'Sam', goals: ['stronger'] });
   expect(plans.items).toHaveLength(1);
   expect(history.items.map(({ status, planId }) => [status, planId])).toEqual([['completed', plans.items[0]!.id]]);
-  expect(new Set(history.items[0]!.sets.map(set => `${set.occurrenceId} ${set.setNumber}`)).size).toBe(6);
-  expect(history.items[0]!.sets.map(set => [set.status, set.reps])).toEqual(Array(6).fill(['confirmed', 12]));
-  expect(stats).toMatchObject({ completedSessions: 1, confirmedSets: 6 });
+  expect(new Set(history.items[0]!.sets.map(set => `${set.occurrenceId} ${set.setNumber}`)).size).toBe(10);
+  expect(history.items[0]!.sets.map(set => [set.status, set.reps, set.weightKg])).toEqual(Array(10).fill(['confirmed', 12, 0.5]));
+  expect(stats).toMatchObject({ completedSessions: 1, confirmedSets: 10 });
 }, 120_000);
 
 // Use the authenticated adapter to reach the last question before the check. From there use the actual screens.
@@ -368,7 +377,7 @@ test('only a confirmed training choice crosses from the check into an account’
     { route: firstPlan, body: { profileRevision: savedFirst.profile.revision, preferencesRevision: savedFirst.preferences.revision } }]);
   const plans = (await first.api.plans()).items;
   expect(plans).toHaveLength(1);
-  expect(plans[0]!.items.map(item => item.setTarget)).toEqual([1, 1, 1, 1]);
+  expect(plans[0]!.items.map(item => item.setTarget)).toEqual([2, 2, 2, 2]);
   await cleanup();
   const second = await setupAccount(secondEmail, 30);
   const local = createBaselineStore();
@@ -380,7 +389,7 @@ test('only a confirmed training choice crosses from the check into an account’
   await tap('a-skip'); await build();
   const other = (await second.api.plans()).items;
   expect(other).toHaveLength(1); expect(other[0]!.id).not.toBe(plans[0]!.id);
-  expect(other[0]!.items.map(item => item.setTarget)).toEqual([2, 2, 2]);
+  expect(other[0]!.items.map(item => item.setTarget)).toEqual([3, 3, 2, 2]);
   expect((await first.api.plans()).items).toEqual(plans);
   expect((await second.api.account()).profile.trainingBackground).toBe('regular');
   for (const [method, path] of [['PATCH', '/v1/me/onboarding'], ['POST', '/v1/plans/first']] as const) {

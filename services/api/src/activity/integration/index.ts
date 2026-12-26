@@ -1,3 +1,4 @@
+import { builtInExerciseKind } from '../../catalog.js';
 import { DomainError } from '../../errors.js';
 import { hasLifecycleSchema, suppressionAuthority } from '../../lifecycle/guards.js';
 import type { AccountContext, LifecycleAdapter, LifecycleBindings } from '../../lifecycle/types.js';
@@ -14,13 +15,7 @@ export type ActivityIntegration = Readonly<{
   openOwnerRequest(context: AccountContext): OwnerActivityRequest;
   lifecycleAdapter: LifecycleAdapter;
 }>;
-export function globalActivityExerciseKind(id: string): 'resistance' | null {
-  switch (id) {
-    case 'goblet-squat': case 'floor-press': case 'supported-row': case 'dumbbell-hinge': case 'calf-raise':
-      return 'resistance';
-    default: return null;
-  }
-}
+export const globalActivityExerciseKind = builtInExerciseKind;
 
 // Does not mount routes, migrate storage, grant dataset eligibility, or register a second Activity adapter.
 export function createActivityIntegration(input: Readonly<{

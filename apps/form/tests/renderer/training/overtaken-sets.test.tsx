@@ -1,7 +1,8 @@
 // Another phone changes the same sets while this one has no signal. What was not saved is said for each set, by its movement and
 // number, and the totals follow.
 import 'react-native-gesture-handler/jestSetup';
-import { afterEach, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { AppState } from 'react-native';
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react-native';
 import { TC } from '../../../src/features/training/copy';
 import { openApp, press, savedSet, server, settle, tap } from '../support/trainingHome';
@@ -19,7 +20,10 @@ jest.mock('expo-secure-store', () => ({
   setItemAsync: async (key: string, value: string) => { mockDevice.set(key, value); },
   deleteItemAsync: async (key: string) => { mockDevice.delete(key); },
 }));
-afterEach(async () => { await cleanup(); mockDevice.clear(); });
+// These notices are read on the open workout. An inactive app keeps the edits for review instead.
+const initialState = AppState.currentState;
+beforeEach(() => { AppState.currentState = 'active'; });
+afterEach(async () => { AppState.currentState = initialState; await cleanup(); mockDevice.clear(); });
 
 /** Two movements with one set each: set 1 of either has the same number. */
 function twoMovements() {

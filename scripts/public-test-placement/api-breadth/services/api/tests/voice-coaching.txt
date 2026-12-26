@@ -1,2 +1,3 @@
 services/api/tests/voice-coaching/app-session-controller.test.cjs
 services/api/tests/voice-coaching/request-scope.test.ts
+services/api/tests/voice-coaching/spoken-warning.test.ts

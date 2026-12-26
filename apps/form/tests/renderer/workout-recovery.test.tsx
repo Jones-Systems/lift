@@ -7,6 +7,7 @@ import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../src/api/transport';
 import { FoundationProvider } from '../../src/features/shared/foundation';
+import { START_GUIDE, targetLoad } from '../../src/features/shared/copy';
 import { TC } from '../../src/features/training/copy';
 import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 
@@ -44,10 +45,11 @@ const savedSet = (setNumber: number, reps = 8): PerformedSet =>
 
 type Call = { route: string; key: string | null; body: Record<string, unknown> };
 /** One synthetic server that keeps receipts by key, like the API. `lose` drops the reply before or after the write applies. */
-function server() {
+function server(unset = false) {
+  const target = { ...plan.items[0]!, ...(unset && { targetKg: 0 }) };
   let session: WorkoutSession = { id: 'session', revision: 3, planId: plan.id, planRevision: plan.revision, status: 'active',
-    planSnapshot: { ...plan }, occurrences: [{ id: 'occ', itemId: 'item', exerciseId: 'row', position: 0, target: plan.items[0]! }],
-    sets: [savedSet(1)], startedAt: at, completedAt: null };
+    planSnapshot: { ...plan, items: [target] }, occurrences: [{ id: 'occ', itemId: 'item', exerciseId: 'row', position: 0, target }],
+    sets: unset ? [] : [savedSet(1)], startedAt: at, completedAt: null };
   const receipts = new Map<string, unknown>(), writes: Call[] = [];
   const state = { lose: null as null | 'request' | 'reply', writes, get session() { return session; } };
   const json = (value: unknown, status = 200) => {
@@ -189,3 +191,18 @@ for (const lose of ['request', 'reply'] as const) {
     expect(storedSets()).toBe(0);
   });
 }
+
+test('an unset weight asks the person to find one and says how, until the first set is saved', async () => {
+  expect(targetLoad(0, 'kg', 'Each dumbbell')).toBe('choose your weight');
+  expect(targetLoad(0, 'lb', 'Band')).toBe('choose your band');
+  expect(targetLoad(0, 'kg', 'Bodyweight; added weight')).toBe('body weight');
+  expect(targetLoad(10, 'kg', 'Each dumbbell')).toBe('10 kg');
+  await openWorkout(server(true));
+  expect(screen.getByTestId('a-workout-target')).toHaveTextContent(/choose your weight/);
+  expect(screen.getByTestId('a-workout-start-guide')).toHaveTextContent(START_GUIDE.weight);
+  await press('a-workout-primary');
+  expect(screen.getByTestId('a-workout-start-guide')).toBeTruthy(); // 0 kg is not a chosen weight, so nothing was saved
+  await fireEvent.press(screen.getByRole('button', { name: 'Increase Weight, kg' }));
+  await press('a-workout-primary');
+  expect(screen.queryByTestId('a-workout-start-guide')).toBeNull();
+});

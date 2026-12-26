@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import { migrations } from '../../../src/storage.js';
+import { exerciseSeed } from '../../../src/catalog.js';
 import { DomainError } from '../../../src/errors.js';
 import { assertActive, withActiveWrite, adultEligibility, assertAccountActive, bindSuppressionAuthority } from '../../../src/lifecycle/guards.js';
 import { lifecycleMigration } from '../../../src/lifecycle/migration.js';
@@ -39,7 +40,7 @@ export function fixture(options: Readonly<{ legacy?: boolean; authority?: boolea
       db.prepare('INSERT INTO session(id,expiresAt,token,createdAt,updatedAt,userId) VALUES (?,?,?,0,0,?)')
         .run(context.sessionId, Date.parse('2099-01-01T00:00:00Z'), `synthetic-${key}`, context.authUserId);
     }
-    for (const id of ['goblet-squat', 'floor-press', 'supported-row', 'dumbbell-hinge', 'calf-raise'])
+    for (const { id } of exerciseSeed)
       db.prepare('INSERT INTO exercises(id,data,retired) VALUES (?,?,0)').run(id, JSON.stringify({ id, name: id, cues: [] }));
     const records = new Map<string, DisableRecord>(); let sequence = 0, available = true;
     const ensureAuthority = (): void => { if (!available) throw new Error('synthetic_authority_unavailable'); };
