@@ -21,17 +21,21 @@ const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
 const VS = `#version 300 es
 precision highp float; precision highp sampler2D;
 layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=5) in vec4 aExtra; layout(location=6) in vec2 aTint; layout(location=4) in float aFibre;
-uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2];
+uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2]; uniform float uOwn; uniform mat3 uArm[2];
 out vec3 vPos, vNor, vRest; out float vAo, vEdge, vArm, vHead, vFibre; out vec2 vTint; out vec4 vShadow;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
+/** The turn of a bone with its stretch undone, which is what a direction across the skin needs, so that light falls right on a longer or thinner limb. */
+mat3x4 across(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,1),0),texelFetch(uBones,ivec2(x+1,1),0),texelFetch(uBones,ivec2(x+2,1),0)); }
+float size(mat3x4 b){ return sqrt((dot(b[0].xyz,b[0].xyz)+dot(b[1].xyz,b[1].xyz)+dot(b[2].xyz,b[2].xyz))/3.); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
 vec3 rot(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 void main(){
-  mat3x4 m=bone(aJi.x)*aJw.x+bone(aJi.y)*aJw.y+bone(aJi.z)*aJw.z+bone(aJi.w)*aJw.w;
+  mat3x4 m0=bone(aJi.x), m1=bone(aJi.y), m2=bone(aJi.z), m3=bone(aJi.w), m=m0*aJw.x+m1*aJw.y+m2*aJw.z+m3*aJw.w;
+  mat3x4 mn=uOwn>.5?across(aJi.x)*aJw.x+across(aJi.y)*aJw.y+across(aJi.z)*aJw.z+across(aJi.w)*aJw.w:m;
   vTint=aTint; vec3 at=aPos; vFibre=aFibre;
-  vPos=vec4(at,1.)*m; vNor=normalize(vec4(aNor,0.)*m);
+  vPos=vec4(at,1.)*m; vNor=normalize(vec4(aNor,0.)*mn);
   // A risen shoulder squeezes the trapezius against the neck and the muscle swells. Bones alone would leave a dip there.
-  { vec3 c=(vec3(abs(at.x),at.yz)-SWELL_AT)/SWELL_SIZE, push=uSwell[at.x>0.?0:1]; float g=exp(-dot(c,c)); vec3 slope=vec4(-2.*g*c/SWELL_SIZE*vec3(at.x>0.?1.:-1.,1.,1.),0.)*m;
+  { vec3 c=(vec3(abs(at.x),at.yz)-SWELL_AT)/SWELL_SIZE, push=uSwell[at.x>0.?0:1]; float g=exp(-dot(c,c)); vec3 slope=vec4(-2.*g*c/SWELL_SIZE*vec3(at.x>0.?1.:-1.,1.,1.),0.)*mn;
     vPos+=push*g; vNor=normalize(vNor-slope*dot(push,vNor)/max(1.+dot(push,slope),.3)); }
   // Averaging matrices flattens a twisted limb like a sweet wrapper. The forearm turns its palm by up to 160 degrees,
   // so there the rotations are averaged instead. Its core stays on the straight line from elbow to wrist (uFore): the two
@@ -39,10 +43,11 @@ void main(){
   if(aExtra.z>.5){
     vec3 side=vec3(aPos.x>0.?1.:-1.,1.,1.), E=uElbow*side, A=uWrist*side-E; float t=dot(at-E,A)/dot(A,A), k=smoothstep(.0,.16,t)*(1.-smoothstep(1.,1.12,t));
     if(k>0.){ vec4 a=turn(aJi.x), q=a*aJw.x, b; b=turn(aJi.y); q+=b*aJw.y*(dot(a,b)<0.?-1.:1.); b=turn(aJi.z); q+=b*aJw.z*(dot(a,b)<0.?-1.:1.); b=turn(aJi.w); q+=b*aJw.w*(dot(a,b)<0.?-1.:1.); q=normalize(q);
-      vec3 c=E+A*clamp(t,0.,1.); int s=aPos.x>0.?0:2; vPos=mix(vPos,mix(uFore[s],uFore[s+1],clamp(t,0.,1.))+rot(q,at-c),k); vNor=normalize(mix(vNor,rot(q,aNor),k)); } }
+      vec3 c=E+A*clamp(t,0.,1.), off=at-c, nor=aNor; int s=aPos.x>0.?0:2; if(uOwn>.5){ mat3 own=uArm[s/2]; off=own*off; nor=normalize(inverse(own)*nor); }
+      vPos=mix(vPos,mix(uFore[s],uFore[s+1],clamp(t,0.,1.))+rot(q,off),k); vNor=normalize(mix(vNor,rot(q,nor),k)); } }
   // Skin that lies against skin at rest is open to the light once the bones that hold it turn apart, as in a lifted arm's pit.
-  // Averaging turns that disagree shrinks the matrix, so its size tells how far apart they are.
-  float whole=(dot(m[0].xyz,m[0].xyz)+dot(m[1].xyz,m[1].xyz)+dot(m[2].xyz,m[2].xyz))/3.;
+  // Averaging turns that disagree shrinks the matrix, so its size beside that of the bones themselves tells how far apart they are.
+  float whole=size(m); if(uOwn>.5) whole/=size(m0)*aJw.x+size(m1)*aJw.y+size(m2)*aJw.z+size(m3)*aJw.w; whole*=whole;
   vRest=aPos; vAo=mix(aExtra.x,1.,smoothstep(.0,.35,1.-whole)); vEdge=aExtra.y; vArm=aExtra.z; vHead=aExtra.w; vShadow=uSVP*vec4(vPos+vNor*.007,1.); gl_Position=uVP*vec4(vPos,1.);
 }`.replaceAll('SWELL_AT', vec3(SWELL.at)).replaceAll('SWELL_SIZE', vec3(SWELL.size));
 // vRest is the body standing still, so clothes and face stay put as it moves.
@@ -104,6 +109,14 @@ export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) 
 type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null };
 type Mesh = { vao: WebGLVertexArrayObject; count: number };
 
+/** Rows of three, one after another. */
+const times = (a: readonly number[], b: readonly number[]): number[] => a.map((_, i) => { const r = i - i % 3, k = i % 3; return a[r] * b[k] + a[r + 1] * b[k + 3] + a[r + 2] * b[k + 6]; });
+/** The stretch that takes a stretch back. A stretch is the same read along its rows or its columns, and so is this. */
+function undo(m: readonly number[]): number[] {
+  const [a, b, c, d, e, f, g, h, i] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, all = a * A + b * B + c * C;
+  return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map((x) => x / all);
+}
+
 export class FormRenderer {
   readonly canvas: HTMLCanvasElement;
   private gl!: WebGL2RenderingContext;
@@ -119,6 +132,10 @@ export class FormRenderer {
   private bounds: Bounds = { y0: 0, y1: 1.75, z0: -0.4, z1: 0.4, r: 0.5 };
   private lost = false;
   look: Look; shape: Shape; scale = 1;
+  private own: number[][] | null = null; private back: number[][] | null = null;
+  /** Three rows of three per bone, for a person's own build. See figure3d/fit/shape.ts. The clothes, face and shoulder swell are found on the figure before it is stretched, so they go along. */
+  get stretch(): number[][] | null { return this.own; }
+  set stretch(own: number[][] | null) { this.own = own; this.back = own && own.map(undo); }
   /** The pose version each view last drew. They are always equal; tests assert it. */
   drawn: number[] = [];
   private shown: Track | null = null;
@@ -128,7 +145,7 @@ export class FormRenderer {
   constructor(canvas: HTMLCanvasElement, figure: Figure, body: Body, look: Look, shape: Shape) {
     if (figure.joints.join() !== body.names.join()) throw new Error('The figure does not match the skeleton');
     this.canvas = canvas; this.figure = figure; this.body = body; this.look = look; this.shape = shape;
-    this.palette = new Float32Array(body.names.length * 16);
+    this.palette = new Float32Array(body.names.length * 32);
     this.tint = new Float32Array(figure.count * 2);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
     canvas.addEventListener('webglcontextrestored', () => { this.build(); this.lost = false; this.onRestored?.(); });
@@ -145,7 +162,7 @@ export class FormRenderer {
     this.fibreBuf = buffer(figure.fibre as BufferSource);
     this.indexBuf = gl.createBuffer()!; gl.bindVertexArray(null); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuf); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, figure.indices as BufferSource, gl.STATIC_DRAW);
     this.cyl = this.mesh(cylinder(40)); this.box = this.mesh(cube()); this.quad = this.mesh(plane());
-    this.boneTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, this.body.names.length * 4, 1);
+    this.boneTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, this.body.names.length * 4, 2);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     this.shadowTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -220,14 +237,15 @@ export class FormRenderer {
     for (let n = 0; n < names.length; n += 1) {
       const o = n * STRIDE, [ax, ay, az, aw] = [row[o], row[o + 1], row[o + 2], row[o + 3]], c = bind[n], [bx, by, bz, bw] = [-c[3], -c[4], -c[5], c[6]], q = n * 16;
       const x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz;
-      const m = [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)];
+      const turn = [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)];
+      const m = this.own ? times(turn, this.own[n]) : turn, d = this.back ? times(turn, this.back[n]) : turn, side = (names.length + n) * 16;
       P.set([x, y, z, w], q + 12);
-      for (let r = 0; r < 3; r += 1) { P[q + r * 4] = m[r * 3]; P[q + r * 4 + 1] = m[r * 3 + 1]; P[q + r * 4 + 2] = m[r * 3 + 2]; P[q + r * 4 + 3] = row[o + 4 + r] - (m[r * 3] * c[0] + m[r * 3 + 1] * c[1] + m[r * 3 + 2] * c[2]); }
+      for (let r = 0; r < 3; r += 1) { P[q + r * 4] = m[r * 3]; P[q + r * 4 + 1] = m[r * 3 + 1]; P[q + r * 4 + 2] = m[r * 3 + 2]; P[q + r * 4 + 3] = row[o + 4 + r] - (m[r * 3] * c[0] + m[r * 3 + 1] * c[1] + m[r * 3 + 2] * c[2]); P[side + r * 4] = d[r * 3]; P[side + r * 4 + 1] = d[r * 3 + 1]; P[side + r * 4 + 2] = d[r * 3 + 2]; }
     }
     ['ulnaL', 'handL', 'ulnaR', 'handR'].forEach((n, i) => { const o = names.indexOf(n) * STRIDE + 4; this.fore.set([row[o], row[o + 1], row[o + 2]], i * 3); });
-    ['L', 'R'].forEach((S, i) => this.swell.set(swell(row, bind, names, S), i * 3));
+    ['L', 'R'].forEach((S, i) => this.swell.set(swell(row, bind, names, S, this.own?.[names.indexOf('clav' + S)][4]), i * 3));
     const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, names.length * 4, 1, gl.RGBA, gl.FLOAT, P);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, names.length * 4, 2, gl.RGBA, gl.FLOAT, P);
   }
 
   /** Distance at which the whole rep fits this view. */
@@ -261,7 +279,7 @@ export class FormRenderer {
   project(v: number, view: View): { x: number; y: number; facing: number; depth: number } {
     this.flat ??= normals(this.figure.base, this.figure.indices);
     const { vp, eye } = this.camera(view), p = [0, 0, 0], n = [0, 0, 0], P = this.palette, { bones, weights } = this.figure; this.posed(v, p);
-    for (let k = 0; k < 4; k += 1) { const w = weights[v * 4 + k] / 255, q = bones[v * 4 + k] * 16; for (let r = 0; r < 3; r += 1) n[r] += w * (P[q + r * 4] * this.flat[v * 3] + P[q + r * 4 + 1] * this.flat[v * 3 + 1] + P[q + r * 4 + 2] * this.flat[v * 3 + 2]); }
+    for (let k = 0; k < 4; k += 1) { const w = weights[v * 4 + k] / 255, q = (this.body.names.length + bones[v * 4 + k]) * 16; for (let r = 0; r < 3; r += 1) n[r] += w * (P[q + r * 4] * this.flat[v * 3] + P[q + r * 4 + 1] * this.flat[v * 3 + 1] + P[q + r * 4 + 2] * this.flat[v * 3 + 2]); }
     const c = [0, 1, 3].map((r) => vp[r] * p[0] + vp[r + 4] * p[1] + vp[r + 8] * p[2] + vp[r + 12]), to = norm3([eye[0] - p[0], eye[1] - p[1], eye[2] - p[2]]), m = norm3(n);
     return { x: view.x + (c[0] / c[2] * 0.5 + 0.5) * view.w, y: view.y + (0.5 - c[1] / c[2] * 0.5) * view.h, facing: m[0] * to[0] + m[1] * to[1] + m[2] * to[2], depth: c[2] };
   }
@@ -319,7 +337,8 @@ export class FormRenderer {
   }
   private jointAt(name: string): number[] { return this.figure.bind[this.body.names.indexOf(name)].slice(0, 3); }
   private draw(p: Prog, body: WebGLVertexArrayObject, vp: M4, svp: M4): void {
-    const gl = this.gl; gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), this.jointAt('ulnaL')); gl.uniform3fv(p.u('uWrist'), this.jointAt('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell);
+    const gl = this.gl; gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), this.jointAt('ulnaL')); gl.uniform3fv(p.u('uWrist'), this.jointAt('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell); gl.uniform1f(p.u('uOwn'), this.own ? 1 : 0);
+    if (this.own) gl.uniformMatrix3fv(p.u('uArm'), true, ['L', 'R'].flatMap((S) => this.own![this.body.names.indexOf('ulna' + S)]));
     gl.bindVertexArray(body); gl.drawElements(gl.TRIANGLES, this.figure.indices.length, gl.UNSIGNED_INT, 0);
   }
   private floor(track: Track, row: Float32Array, vp: M4, svp: M4, look: Look): void {
@@ -351,6 +370,10 @@ export class FormRenderer {
     if (track.hasFixedBar) put(this.cyl, placeAlong([0, row[x + 16], row[x + 17]], X, [0.75, 0.014, 0.014]), 1.3);
     for (let i = 0; i < track.bells; i += 1) { const at = [row[x + 3 + i * 3], row[x + 4 + i * 3], row[x + 5 + i * 3]], d = [row[x + 9 + i * 3], row[x + 10 + i * 3], row[x + 11 + i * 3]]; put(this.cyl, placeAlong(at, d, [0.075, 0.014, 0.014]), 1.5); for (const s of [-1, 1]) put(this.cyl, placeAlong([at[0] + d[0] * s * 0.1, at[1] + d[1] * s * 0.1, at[2] + d[2] * s * 0.1], d, [0.034, 0.055, 0.055])); }
     if (track.bench) { const { height: h, from, to } = track.bench, c = (from + to) / 2, l = (to - from) / 2; put(this.box, placeAlong([0, h - 0.035, c], X, [0.14, 0.035, l + 0.09])); for (const z of [from + 0.12, to - 0.05]) put(this.box, placeAlong([0, (h - 0.07) / 2, z], X, [0.03, (h - 0.07) / 2, 0.03]), 1.3); }
+    // What a lifter stands on or lifts from: a small plate under each heel, and blocks under the plates.
+    const { feet, hands } = track.exercise, blocks = hands.mode === 'bar' ? hands.stands ?? 0 : 0, at = (n: string, k: number) => row[this.body.names.indexOf(n) * STRIDE + 4 + k];
+    if (feet.wedge) for (const S of ['L', 'R']) put(this.box, placeAlong([at('foot' + S, 0), feet.wedge * 0.4, at('foot' + S, 2) - 0.012], X, [0.05, feet.wedge * 0.4, 0.045]), 1.2);
+    if (blocks) for (const s of [-1, 1]) put(this.box, placeAlong([s * 0.72, blocks / 2, track.data[x + 2]], X, [0.09, blocks / 2, 0.16]), 1.2);
     if (late.length) { if (!depth) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); } for (const f of late) f(); gl.disable(gl.BLEND); }
   }
 }

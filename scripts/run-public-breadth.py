@@ -111,6 +111,11 @@ APP_BREADTH_DEFAULT_WEIGHT = 1
 APP_BREADTH_WEIGHTS = {
     # Include the emitted API module loading cost, outside the timed test bodies.
     "apps/form/src/integration/tests/manual-progress-http.test.cjs": 77,
+    # Whole reps of every lift, audited on many bodies.
+    "apps/form/src/features/shared/figure3d/tests/fit-bodies.test.cjs": 330,
+    "apps/form/src/features/shared/figure3d/tests/engine.test.cjs": 250,
+    "apps/form/src/features/shared/figure3d/tests/fit-uneven.test.cjs": 270,
+    "apps/form/src/features/shared/figure3d/tests/fit.test.cjs": 80,
     "apps/form/src/api/tests/session-lifetime.test.cjs": 23,
     "apps/form/src/api/tests/source-reported-load.test.cjs": 18,
     "apps/form/src/features/training/__tests__/source-model.test.cjs": 18,

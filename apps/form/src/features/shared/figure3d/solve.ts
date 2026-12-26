@@ -1,7 +1,7 @@
 // Inverse kinematics from contacts. An exercise says where the feet, hands or bar are and how the trunk is
 // held; limbs are solved so contacts are exact. Joint angles are therefore an output, which is what lets
 // validate.ts compare them with published values instead of trusting authored numbers.
-import { BACK, BAR_RADIUS, FINGERS, LITTLE, PAD, SEGMENT_MASS, SIDES, THUMB_PAD, type Body, type Hold, type Side } from './body';
+import { BACK, BAR_RADIUS, FINGERS, LITTLE, PAD, SIDES, THUMB_PAD, type Body, type Hold, type Side } from './body';
 import { RAD, add, angle, clamp, cross, dot, frame, inv, len, mix, mul, reject, rotate, scale, slerp, sub, turn, twist, unit, type Quat, type Vec } from './math';
 
 const X: Vec = [1, 0, 0], Y: Vec = [0, 1, 0], Z: Vec = [0, 0, 1];
@@ -150,7 +150,7 @@ export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, s
     // Pronation carries the wrist around the ulna, so the forearm line is measured after it.
     const wrist0 = add(arm.radHead, rotate(turn(arm.pronAxis, pron), sub(arm.wrist, arm.radHead)));
     const fore = len(sub(arm.elbow, wrist0));
-    const free = middle(gh, wrist, arm.upper, fore, shoulder.pole), e = hand.loaded ? underLoad(gh, free, hand.flat ? add(wrist, scale(hand.flat, FLOOR_LEAN)) : hand.at, hand.trail ?? 0) : free;
+    const free = middle(gh, wrist, arm.upper, fore, shoulder.pole), e = hand.loaded ? underLoad(gh, free, hand.flat ? add(wrist, scale(hand.flat, FLOOR_LEAN * body.grown.fore)) : hand.at, hand.trail ?? 0) : free;
     spare = Math.sqrt(arm.upper ** 2 + fore ** 2 + 2 * arm.upper * fore * Math.cos(Math.max(STRAIGHT, hand.bend ?? 0) * RAD)) - len(sub(wrist, gh));
     const axis = cross(e.dir, e.pole);
     elbow = e.mid;
@@ -282,27 +282,27 @@ const TIP = 0.02;
 const HOLLOW = 0.024;
 /** Where the centre of a bar lies in a closed hand of the resting body. */
 export function seatOf(body: Body, S: Side, hold: 'grip' | 'press', radius = BAR_RADIUS): Vec {
-  const out = (r: number): number => Math.sqrt(r * r - HOLLOW * HOLLOW / 4);
+  const hollow = HOLLOW * body.grown.hand, out = (r: number): number => Math.sqrt(r * r - hollow * hollow / 4);
   return add(body.arm[S][hold], rotate(body.arm[S].hand, [0, 0, out(radius) - out(BAR_RADIUS)]));
 }
 /** Closes a hand round a bar that crosses it at `slant` degrees. Fingers of different length bend differently, and a thicker bar opens them all. */
 export function closeHand(body: Body, S: Side, hold: 'grip' | 'press', slant: number, radius = BAR_RADIUS): Grasp {
-  const arm = body.arm[S], k = S === 'L' ? 1 : -1, q = arm.hand, axis = rotate(q, X), front = rotate(q, Z), out: Grasp = {}, under: [Vec, Vec, number][] = [];
+  const { hand } = body.grown, arm = body.arm[S], k = S === 'L' ? 1 : -1, q = arm.hand, axis = rotate(q, X), front = rotate(q, Z), out: Grasp = {}, under: [Vec, Vec, number][] = [];
   const along = rotate(q, [Math.cos(slant * RAD), Math.sin(slant * RAD), 0]), centre = seatOf(body, S, hold, radius);
   const toBar = (p: Vec): number => len(cross(sub(p, centre), along)) - radius + GIVE;
-  const bonesOf = (names: string[]): Vec[] => { const v = names.slice(1).map((n, i) => sub(body.rest[n], body.rest[names[i]])); return [...v, scale(unit(v[v.length - 1]), TIP)]; };
+  const bonesOf = (names: string[]): Vec[] => { const v = names.slice(1).map((n, i) => sub(body.rest[n], body.rest[names[i]])); return [...v, scale(unit(v[v.length - 1]), TIP * hand)]; };
   for (const f of FINGERS) {
     // The hand was sculpted relaxed, with its fingers apart and a little bent, so that is taken off first.
-    const names = [1, 2, 3].map((n) => f + n + S), rest = arm.fingers[f], pads = f === 'l' ? PAD.map((row) => row.map((r) => r * LITTLE)) : PAD;
+    const names = [1, 2, 3].map((n) => f + n + S), rest = arm.fingers[f], pads = PAD.map((row) => row.map((r) => r * hand * (f === 'l' ? LITTLE : 1)));
     const { joints, turns } = closeDigit(body.rest[names[0]], bonesOf(names), pads, FINGER_LIMIT, (i, bend) => mul(turn(axis, rest[i][1] - bend), turn(front, k * TOGETHER[f] / (i ? 2 : 1) - rest[i][0])), toBar);
-    names.forEach((n, i) => { out[n] = turns[i]; if (f === 'i' || f === 'm') under.push([joints[i], joints[i + 1], BACK[i]]); });
+    names.forEach((n, i) => { out[n] = turns[i]; if (f === 'i' || f === 'm') under.push([joints[i], joints[i + 1], BACK[i] * hand]); });
   }
   // The thumb goes round the bar the other way and closes over the index and middle fingers. Flesh gives on both sides.
   const own = (v: Vec): Vec => rotate(q, [v[0] * k, v[1], v[2]]), across = (v: Vec): Vec => rotate(turn(front, FOLLOW * slant), own(v));
   const { aim, pad, limit } = THUMB[hold], names = ['thA' + S, 'thB' + S, 'thC' + S], [first, ...others] = bonesOf(names), root = body.rest[names[0]];
   const close = mul(frame(across(aim), across(pad)), inv(frame(first, own(THUMB_REST)))), raise = unit(cross(across(aim), front));
   // Its first bone lies as close to the palm as the bar lets it.
-  const aside = until((lift) => Math.max(...BALL.map(([t, flesh]) => flesh - toBar(add(root, scale(rotate(mul(turn(raise, lift), close), first), t))))), 40);
+  const aside = until((lift) => Math.max(...BALL.map(([t, flesh]) => flesh * hand - toBar(add(root, scale(rotate(mul(turn(raise, lift), close), first), t))))), 40);
   const base = mul(turn(raise, aside), close), hinge = unit(cross(first, own(THUMB_REST)));
   const room = (p: Vec): number => Math.min(toBar(p), ...under.map(([a, b, back]) => {
     const d = sub(b, a);
@@ -313,7 +313,7 @@ export function closeHand(body: Body, S: Side, hold: 'grip' | 'press', slant: nu
     let p = add(root, rotate(base, first)), least = Infinity;
     curled(more).forEach((bone, j) => {
       const v = rotate(bone, others[j]);
-      THUMB_PAD[j].forEach((pad, n) => { least = Math.min(least, room(add(p, scale(v, (n + 1) / 4))) - pad); });
+      THUMB_PAD[j].forEach((pad, n) => { least = Math.min(least, room(add(p, scale(v, (n + 1) / 4))) - pad * hand); });
       p = add(p, v);
     });
     return least;
@@ -371,12 +371,12 @@ export function solveHelpers(body: Body, bones: Bones): Bones {
       const r = mul(from, mul(turn(about, bend / 2), turn(limb, spin * (h === 'shoH' ? DELTOID_SPIN : 0.5))));
       let p = bones[b + S].p;
       if (h === 'shoH') {
-        const root: Vec = [S === 'L' ? DELTOID_ROOT[0] : -DELTOID_ROOT[0], DELTOID_ROOT[1], DELTOID_ROOT[2]];
+        const root = scale([S === 'L' ? DELTOID_ROOT[0] : -DELTOID_ROOT[0], DELTOID_ROOT[1], DELTOID_ROOT[2]], body.grown.size);
         p = add(p, sub(rotate(from, root), rotate(r, root)));
       } else if (h === 'elbH') {
         // The point of the elbow is bone: it stands out as the corner where the back of the arm meets the forearm.
         const out = unit(add(unit(sub(p, bones['hum' + S].p)), unit(sub(p, bones['hand' + S].p))));
-        p = add(p, scale(out, Math.min(ELBOW_POINT * (1 / Math.cos(bend / 2 * RAD) - 1), 0.011)));
+        p = add(p, scale(out, body.grown.size * Math.min(ELBOW_POINT * (1 / Math.cos(bend / 2 * RAD) - 1), 0.011)));
       }
       bones[h + S] = { r, p };
     }
@@ -388,8 +388,8 @@ export function solveHelpers(body: Body, bones: Bones): Bones {
 export function centreOfMass(body: Body, bones: Bones, load: readonly { at: Vec; share: number }[] = []): Vec {
   let sum: Vec = [0, 0, 0], total = 0;
   const put = (p: Vec, m: number) => { sum = add(sum, scale(p, m)); total += m; };
-  const m = SEGMENT_MASS;
-  put(add(bones.head.p, rotate(bones.head.r, [0, 0.055, 0.02])), m.head);
+  const { mass: m, size } = body.grown;
+  put(add(bones.head.p, rotate(bones.head.r, [0, 0.055 * size, 0.02 * size])), m.head);
   const hips = scale(add(bones.femL.p, bones.femR.p), 0.5);
   put(mix(at(body, bones, 'thorax', scale(add(body.rest.clavL, body.rest.clavR), 0.5)), hips, 0.4486), m.trunk);
   for (const S of SIDES) {

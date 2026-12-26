@@ -10,14 +10,24 @@ export type AnatomyHeader = {
   landmarks: Record<string, number[]>;
   /** Skin outline of the trunk at rest: [height, front depth, back depth]. */
   outline: readonly number[][];
+  /** Only on a body that was reshaped for a person; see fit/shape.ts. */
+  grown?: Grown;
 };
+/** The share of body mass in each part. */
+export type SegmentMass = Record<'head' | 'trunk' | 'upperArm' | 'forearm' | 'hand' | 'thigh' | 'shank' | 'foot', number>;
+/**
+ * How a person's body differs from the figure the engine's own measurements were read from: `size` for the whole and each
+ * length, all as a multiple of the figure's. `skin` says where a point on the middle of the figure's trunk, neck or head
+ * ends up: height, then forward. A bar, a plate, a bench and a dumbbell never grow.
+ */
+export type Grown = { size: number; trunk: number; upper: number; fore: number; hand: number; thigh: number; shin: number; skin: (y: number, z: number) => [number, number]; mass: SegmentMass };
 /** How a hand meets what it holds: a bar in the fingers, a bar on the heel of the palm, or a flat hand. */
 export type Hold = 'grip' | 'press' | 'palm';
 export const FINGERS = ['i', 'm', 'r', 'l'] as const;
 
 export type Arm = { gh: Vec; elbow: Vec; radHead: Vec; wrist: Vec; elbowAxis: Vec; pronAxis: Vec; hand: Quat; /** Where a bar rests in each hold: hanging from the fingers, or pressed on the heel of the hand. */ grip: Vec; press: Vec; palm: Vec; /** How each finger lies at rest: for its first bone and then the rest, how far it strays sideways and how far it is already bent, in degrees. */ fingers: Record<string, [number, number][]>; upper: number; humerus: Quat };
 export type Leg = { hip: Vec; knee: Vec; ankle: Vec; toe: Vec; kneeAxis: Vec; thigh: number; shank: number; femur: Quat; tibia: Quat; yaw: number; heel: Vec; mid: Vec };
-export type Body = { names: string[]; parent: number[]; rest: Record<string, Vec>; arm: Record<Side, Arm>; leg: Record<Side, Leg>; mark: Record<string, Vec>; biacromial: number; hipWidth: number; /** Depth of the trunk surface at a rest height. */ front: (y: number) => number; back: (y: number) => number };
+export type Body = { names: string[]; parent: number[]; rest: Record<string, Vec>; arm: Record<Side, Arm>; leg: Record<Side, Leg>; mark: Record<string, Vec>; biacromial: number; hipWidth: number; grown: Grown; /** Depth of the trunk surface at a rest height. */ front: (y: number) => number; back: (y: number) => number };
 
 export const BAR_RADIUS = 0.014;
 /**
@@ -33,6 +43,7 @@ export const LITTLE = 0.85;
 export const BACK = [0.0105, 0.0085, 0.0055] as const, THUMB_PAD = [[0.011, 0.01, 0.0095], [0.01, 0.0095, 0.007]] as const;
 
 export function createBody(header: AnatomyHeader): Body {
+  const grown = header.grown ?? ASIS, { size, hand } = grown;
   // The scanned person is a few millimetres uneven side to side. Joint centres are averaged across the midline,
   // so both hands reach a bar at the same elbow angle. Renderers must bind to `rest` here, not to the raw file.
   const even = (raw: Record<string, Vec>): Record<string, Vec> => {
@@ -72,10 +83,10 @@ export function createBody(header: AnatomyHeader): Body {
       hand: frame(y, x),
       // The centre of a held bar, from the wrist toward the knuckles and out of the palm. A hanging bar lies in the crease where
       // the fingers meet the palm, a little to the wrist's side of the knuckles, or the fingers cannot reach round it.
-      grip: add(wrist, add(scale(z, BAR_RADIUS + 0.0138), scale(y, -0.0777))),
+      grip: add(wrist, add(scale(z, BAR_RADIUS + 0.0138 * hand), scale(y, -0.0777 * hand))),
       // A pressed bar lies lower on the palm. With the wrist bent back it is then above the forearm bones.
-      press: add(wrist, add(scale(z, BAR_RADIUS + 0.0165), scale(y, -0.0707))),
-      palm: add(mix(knuckle, wrist, 0.45), scale(z, 0.03)),
+      press: add(wrist, add(scale(z, BAR_RADIUS + 0.0165 * hand), scale(y, -0.0707 * hand))),
+      palm: add(mix(knuckle, wrist, 0.45), scale(z, 0.03 * hand)),
       upper: len(sub(rest['hum' + S], rest['ulna' + S])),
       humerus: frame(sub(rest['hum' + S], rest['ulna' + S]), mark['elbAx' + S]),
     };
@@ -97,13 +108,15 @@ export function createBody(header: AnatomyHeader): Body {
     return o[i][column] + (o[i + 1][column] - o[i][column]) * (y - o[i][0]) / (o[i + 1][0] - o[i][0]);
   };
   return {
-    front: surface(1), back: surface(2),
+    grown, front: surface(1), back: surface(2),
     names: header.joints.map((j) => j.n), parent: header.joints.map((j) => j.p), rest, arm, leg, mark,
-    biacromial: Math.abs(rest.humL[0] - rest.humR[0]) + 0.02, hipWidth: Math.abs(rest.femL[0] - rest.femR[0]),
+    biacromial: Math.abs(rest.humL[0] - rest.humR[0]) + 0.02 * size, hipWidth: Math.abs(rest.femL[0] - rest.femR[0]),
   };
 }
 
 /** de Leva 1996, Table 4 (male): share of body mass and centre of mass along each segment. */
-export const SEGMENT_MASS = {
+export const SEGMENT_MASS: SegmentMass = {
   head: 0.0694, trunk: 0.4346, upperArm: 0.0271, forearm: 0.0162, hand: 0.0061, thigh: 0.1416, shank: 0.0433, foot: 0.0137,
-} as const;
+};
+/** The figure as it was scanned. */
+const ASIS: Grown = { size: 1, trunk: 1, upper: 1, fore: 1, hand: 1, thigh: 1, shin: 1, skin: (y, z) => [y, z], mass: SEGMENT_MASS };

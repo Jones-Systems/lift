@@ -1,0 +1,372 @@
+# Engineering Spec — A figure with your proportions
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.artifact-header.001" -->
+Artifact Type: `engineering-spec`
+
+Artifact ID: `spec.form-figure-body-proportions`
+
+Purpose: Fit the 3D exercise figure and its movement to a person's own proportions.
+
+Governing artifact: `none`
+
+Specification owner: figure body-fit workstream
+
+Integration owner: repository maintainer
+
+Consumers: figure engine, native renderer, lift review, live camera analysis, muscle timing
+
+Authority effect: none
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.artifact-header.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.project-summary.001" -->
+## Project Summary
+
+Every person sees the same 170 cm body, and every exercise file was tuned to that body's bones. This work lets the figure take a
+person's height and proportions, lets each movement adjust so that it still reaches the floor, holds the bar and keeps its
+balance, and says what the person can do about what stops them.
+
+**Status: approved by the owner on 25 December 2026. The male body works in all 12 lifts; nothing here is in the app yet.** The code is
+[`figure3d/fit/`](../../apps/form/src/features/shared/figure3d/fit/). See it on four people in the study viewer: [`bodies/`](bodies/).
+
+What we would promise: *your size, your reach and a suggested setup.* We would not promise an ideal movement. The
+evidence does not support one.
+
+Not included: medical advice, injury claims, and anything that guesses a person's sex.
+
+How sure we are is marked like this. **A**: measured in a controlled study. **B**: measured, but only a link between two things.
+**C**: geometry. **D**: coaching opinion. **X**: no good evidence, so it must not change by itself.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.project-summary.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#req.requirements.001" -->
+## Requirements
+
+1. With nothing known, the figure is the 169.8 cm reference body. Every input is optional.
+2. Size, limb lengths and ankles are solved **together**, on the person's own body. No table looks them up one by one.
+3. A fitted body keeps its skin, hands, muscle map and speed.
+4. Things a body touches come first: feet flat, plates on the floor, bar in the hands, bar over the middle of the foot. Technique
+   that is only suggested comes second and is labelled as suggested.
+5. A limit holds for the whole rep, not only at the bottom.
+6. Real objects never change size: bar, plates, bench and dumbbells.
+7. One rule owns squat lean. The figure, recorded review and live camera analysis all read it.
+8. The app never says a proportion is long, short, unusual, good or bad, and never gives a rank.
+9. Nobody is told to change a lift for a limit that was not measured.
+10. Ankle movement is stored apart from proportions, and for the session only unless the person chooses otherwise.
+<!-- codex-section:end id="spec.form-figure-body-proportions#req.requirements.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.averages.001" -->
+## What is average, and is our figure average?
+
+**Average.** Use [ANSUR II](https://www.openlab.psu.edu/ansur2/), a free public survey that measured 4,082 men and 1,986 women by
+hand. For each sex it gives the usual length of each part at a given height, and how much people of that height differ. Check it
+against [NHANES 2021–2023](https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2021/DataFiles/BMX_L.htm) for the wider public. Body-part
+weights come from [de Leva](https://doi.org/10.1016/0021-9290(95)00178-6), which has separate numbers for men and women.
+
+**No sex given.** Use men and women in equal parts at the person's height. Do not guess sex from height: at 160 cm that would
+quietly call nine in ten people women.
+
+**Our figure is close to an average 170 cm man, except for its feet.** Measured on the skin, the way the survey measures people:
+
+| Part | Figure, cm | Average man of that height | Difference, in usual spreads (SD) |
+|---|---:|---:|---:|
+| Arm span | 175.0 | 175.5 | −0.1 |
+| Elbow to fingertip | 47.1 | 46.5 | +0.4 |
+| Buttock to knee, sitting | 59.7 | 59.7 | 0 |
+| Knee height, sitting | 52.5 | 53.3 | −0.6 |
+| Hip width | 35.5 | 33.8 | +0.8 |
+| **Foot** | **23.8** | **26.3** | **−2.8** |
+
+- **Change:** make the feet 1.9 cm longer, to 26.0 cm. All 12 lifts still pass the audit with the longer feet.
+- **Do not change:** the arm, shoulder, thigh and shin joints. Published joint-centre tables suggest a longer forearm, but the arm
+  built from them is about 187 cm from tip to tip, where people of this height measure 175. It also breaks three lifts.
+- **Women:** narrower shoulders and wider hips on this body still look like a man. Add a real female body from
+  [Human Base Meshes 1.4.1](https://download.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip) (CC0).
+  Its coarse cage has the same 10,582 points as the one our figure was made from, so the muscle map and skin weights should
+  carry over. That is checked for the coarse cage only, not yet for the full 64,142 points.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.averages.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.inputs.001" -->
+## Where the numbers come from
+
+No sliders and no tape measure (owner's decision). The body scan gives the lengths.
+
+| Number | From | How sure |
+|---|---|---|
+| Height | The profile | 1.5 to 3 cm |
+| Hip to ankle | [Body Scan](../../apps/form/src/body/scan/) `lengths` | The scan's own error, about 1.2% |
+| Arm span | Not used yet. Body Scan reads it, but on 15 real people it said little more than their height did | — |
+| How far the ankle bends | Not from a still scan. See below | About 5° |
+
+- **A reading is never taken at its word.** It moves the average for that height as far as its own error allows, and it moves the
+  parts that go with it: a longer reach also makes longer legs a little more likely. When the scan gets better, the figure follows by itself.
+- **Compare like with like.** Body Scan's lengths are already corrected to true lengths, joint to joint as here, so they are set against the
+  average of the person's own group and need no `usual`. Its own average is one line through men and women together, 2.5 cm off for
+  a man of 160 cm. `usual` is for a method that reads with an offset, such as a tape. Use `cm` and `errorCm`, not the scan's
+  `usedLength()`, which is already moved toward the average.
+- **The scan cannot tell thigh from shin.** It reads the whole leg. A leg read 3 cm longer than usual, with an error of 1.1 cm, gives a thigh 1.1 cm
+  longer, give or take 0.9.
+- **The leg's range is 1.2 times wider than its error says.** The scan's pose model also pulls a leg toward the average build. `personFrom` takes
+  the scan's own factor for that, and leaves the arm span out.
+- **Ankles: a phone against the shin.** Push the knee forward over a flat foot until the heel is about to lift, and hold the phone to the shin. Two
+  experienced testers [agreed closely with an iPhone](https://doi.org/10.1186/s13047-019-0347-9) and [moderately with an Android app](https://doi.org/10.7717/peerj.11977). We assume 3° of error; we found no study of people doing it
+  alone.
+- **An ordinary reading changes nothing.** [Lifters read 42°, give or take 5.7](https://doi.org/10.1519/JSC.0000000000001872), and are fitted like anyone who was never measured. Each degree short of that lowers the
+  limit by 0.78°, the share of a phone reading that can be believed. In a loaded squat the same lifters used 11.4° less than they read. We do not take that off as a flat amount, as the first version did: from the study's own
+  spreads, a lifter who reads 10° less uses only 5.6° less, so stiffer lifters hold less back. The limit stays above what they used and meets it at a reading of 25°.
+- **One reading leaves about 5° of doubt.** Help is certain only if ankles 5° freer would need it too. If ankles 5° stiffer would need it, it is offered as "if your heels
+  lift or you tip back, try this". The deepest bend seen in a filmed squat with the heels down can only raise the limit.
+- **Storage.** Height stays in the profile. Lengths live with the saved scan. The ankle reading stays on the phone, with one tap to clear.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.inputs.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.shape.001" -->
+## How the figure changes shape
+
+Each bone gets one stretch. It moves the joints below that bone and the skin the bone holds, so the two cannot come apart. The renderer
+multiplies it into the bone's own matrix, which adds nothing per frame, so the model file is not rebuilt.
+
+- **Legs grow faster than height.** A 190 cm man's legs are about 2 cm longer than an enlarged 170 cm man's, and a 150 cm man's are 2 cm
+  shorter. So tall and short people differ in shape before anything is measured.
+- **The parts add up to the person's height,** whatever each was read as.
+- **Limits:** height 140 to 210 cm, and three standard deviations for any reading. A slip of the camera cannot make a monster.
+- **Skin, mass and outlines move too:** `Body.grown` holds how much larger each part is, and every length in the engine that belongs to the body uses it.
+- **Clothes, face and shoulder swell go along.** The shader finds them on the figure before it is stretched. Light and shade allow for the stretch as well: a man scaled
+  evenly and seen from as much nearer now gives the same picture to within 0.01% of his skin, where 1 to 2.5% was visibly off before.
+- **Mass is a man's for everyone,** until the female body is made. A woman's thighs and shins hold about half a per cent more of her than a man's do of him.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.shape.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#dec.squat-rule.001" -->
+## The squat rule
+
+Keep the feet flat, the bar over the middle of the foot, and the thighs level at the bottom. If a body's bones need more reach:
+
+1. **The ankle takes 60% of the change and the trunk takes 40%,** until the ankle reaches 35°, or the person's own limit.
+2. **Then the trunk leans further,** up to 45° from hip to shoulder.
+3. **Then the squat stops higher,** and the guidance says so. It also stops when lifter and bar together would sit more than 6.6 cm behind mid-foot. That number is our estimate.
+
+This is solved at eight depths, because an ankle can bend further on the way down than at the bottom. An early proof checked the bottom
+only, and its ankle went 3.4° past a 20° limit half way down.
+
+Why not let only the trunk lean? [A study of 50 trained lifters](https://doi.org/10.3390/app15179448) found that the knee goes
+0.73 cm further forward for each extra centimetre of thigh (95% range 0.40 to 1.07). A trunk-only rule gives 0.04. **Grade B.** The
+60/40 split is our own choice inside that range.
+
+**Always measure lean from hip to shoulder.** The engine's `trunk` angle is the tilt of the rib cage: 45° where hip to shoulder is
+31°. Studies and pose trackers measure hip to shoulder.
+<!-- codex-section:end id="spec.form-figure-body-proportions#dec.squat-rule.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.lifts.001" -->
+## How each lift changes
+
+| Lift | Always holds | Worked out for each body | When ankles are stiff | Help offered |
+|---|---|---|---|---|
+| Back squat | Flat feet, bar over mid-foot, level thighs | Ankle, knee and trunk (B) | Leans, then stops higher | Wider stance, 2 cm under the heels, or both (B) |
+| Deadlift | Plates on the floor, bar at the shins, straight arms | Starting hip and knee angles (C) | Hips start higher | Plates raised 2.5 to 10 cm (D) |
+| Reverse lunge | Front foot flat, rear knee near the floor | Drop, balance (C) | Longer step, body further back between the feet | — |
+| Romanian deadlift | Balance, bar against the legs | Stops before the plates reach the floor (C) | — | — |
+| Bench press | Head and hips on the pad, bar to chest | Grip for upright forearms (C) | — | — |
+| Overhead press | Bar clears the face, ends over mid-foot | Grip for upright forearms (C) | — | — |
+| Bent-over row | Balance, bar clears the knees and the floor | Trunk height, if the plates would touch the floor (C) | — | — |
+| Push-up, pull-up | Hands fixed, chest to the floor or chin over the bar | Hand width, elbow bend (C) | — | — |
+| Curl, lateral raise | Dumbbells clear the thighs | Where the hands start (C) | — | — |
+| Calf raise | Front of the foot planted | Size only | — | — |
+
+**Must not change with body shape (X):** any angle by sex, bar position on the back, sumo or conventional, elbow tuck, tempo.
+In 47 new lifters, proportions [did not reliably predict](https://www.jssm.org/tablejssm-18-448.xml/table004.xml) which deadlift style was stronger.
+
+The angle ranges in an exercise file judge only the reference body. A fitted exercise drops the ones that follow from the bones.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.lifts.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.proof.001" -->
+## What it shows
+
+Four men. About one man in twenty has thighs more than 2 cm longer than usual for his height, and as many 2 cm shorter. Under a bar, lifters bent their ankles 30.8°, give or take 4.8, so
+about one in twenty has 23° or less. **18° is rare.**
+
+| | 160 cm, thighs −2 cm | 160 cm, thighs +2 cm | 190 cm, thighs −2 cm | 190 cm, thighs +2 cm |
+|---|---|---|---|---|
+| Squat lean, free ankles | 30° | 33° | 30° | 33° |
+| Squat lean, 23° ankles | 33° | 41° | 34° | 42° |
+| Help at 23° | Wider stance, if heels lift | Heels up 2 cm | Wider stance, if heels lift | Heels up 2 cm |
+| Squat lean, 18° ankles | 36° | 43°, stops 13 cm high | 38° | 43°, stops 15 cm high |
+| Help at 18° | Wider stance, if heels lift | Heels up 2 cm | Heels up 2 cm | Both |
+| Needs no help from | 21° | 28° | 22° | 28° |
+| Deadlift at 18°: back above level at the start | 25° | 16° | 14° | 4°, so try the plates 2.5 cm up |
+| Lunge step, free ankles, then 23° | 80, 81 cm | 86, 89 cm | 99, 100 cm | 105, 108 cm |
+
+- **Ankles matter most, and thighs decide what they do.** On their own, 23° ankles add 6° of lean and these thighs add or take 1.5°. Together they add nearly 3° more, or take
+  over 2° away. That is why one rule for each would be wrong.
+- **Height hardly changes the angles, but it changes the help.** The same 2 cm under a longer foot is a gentler slope, so a tall person gets less from it.
+- **It agrees with the studies we have, a little on the careful side.** Lean rises 0.44° for each degree the shin test falls short, over readings of 26 to 40° ([studied](https://doi.org/10.1519/JSC.0000000000001872): 0.64°, standard error 0.24). A
+  [wider stance](https://pmc.ncbi.nlm.nih.gov/articles/PMC6033510/) and a [2.5 cm heel wedge](https://pubmed.ncbi.nlm.nih.gov/28538320/) both helped in trials.
+- **It holds for real builds.** Of 5,400 lifts on 450 men drawn from the survey's own spread, with ankles of 10 to 35°, all but one lunge could be fitted. On another 144 men the full audit passed 1,714 of 1,728 whole reps.
+  The other 14 missed by a degree or a few millimetres.
+- **When it does not hold, it says so.** Every fit is looked at in 13 places before it is given away. One that breaks a limit is dropped, and that lift is shown on the scanned figure with a plain note, while
+  the other lifts go on. This happened only on bodies far stranger than any in the survey, mostly lunges of men under 160 cm with legs 10% short.
+
+What is still weak:
+
+- **Real people differ more than bones explain.** See the first look at real squats below. The words say "about" and "give or take".
+- **Bones alone change little.** Without the ankle reading, most people see their own size and reach and nearly the usual angles.
+- **An ankle reading is only good to about 5°,** which is worth 3 or 4° of lean. The guidance carries that as a range.
+- **Speed.** All 12 lifts with guidance take 0.4 to 0.5 s on a desktop, and 6 to 8 s there with the compiler off, which is how the app's own engine runs. Not measured on a phone. So the app should fit one lift
+  when it is opened, away from the screen, and keep the result.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.proof.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ac.acceptance.001" -->
+## Acceptance
+
+Run on 12 test bodies from 150 to 200 cm, each part up to 12% longer or shorter by itself (`tests/fit-uneven.test.cjs`). At least nine lifts in ten must pass outright, and the rest may only be strained: a weight a few
+millimetres into the skin, or a wrist just past its limit.
+
+- Deadlift plates within 5 mm of the floor at the start and end.
+- Squat depth within 3° of its target, or a stated reason.
+- Ankle and hip inside their limits. Head on the bench pad. Bar and dumbbells outside the reshaped skin.
+- One centimetre of body change moves no joint by more than 3°.
+- The figure and lift review agree on squat lean within 0.5°.
+
+**Against real people.** Keep at least 30% of people out of all tuning. For each, compare a figure with their own bones, one with average
+bones and one with somebody else's bones. Technique may follow bones by itself only if their own bones win, above all for
+people far from average.
+
+- **First look, 25 December 2026: a hint, not proof.** [Li and others' public markers](https://zenodo.org/records/18377667) (CC BY 4.0) hold squats without a known load from 19 men, about 60 each. The questions
+  and the seven held-out men were fixed before any file was opened, and the held-out men were read once.
+
+  | Mean error, degrees | 12 men we could look at | 7 men held out |
+  |---|---|---|
+  | Lean, from own bones, own depth and own ankle bend | 10.1 | 10.7 |
+  | Lean, from average bones for the height | 11.6 | 14.4 |
+  | Lean, from another man's bones | 14.4 | 16.0 |
+  | Lean, by saying the group's average | 7.1 | 7.7 |
+  | Ankle bend, from depth and own bones by the 60 to 40 rule | 6.2 | 3.6 |
+  | Ankle bend, from depth and average bones | 8.0 | 6.8 |
+
+  Own bones beat average ones for 7 of 12 men and then 5 of 7, by 1.5 ± 2.6° and 3.7 ± 2.8°, which chance can do. A knee marker set too high or low also flatters a man's own bones. Nothing here beats simply saying the
+  group's average lean: men of one build squat several degrees apart. More ankle bend went with less lean, 0.68 ± 0.43° and 0.44 ± 0.45° for each degree, as in the figure. So the figure may show what bones and ankles ask
+  for, but no app may call a person's own lean wrong because it differs.
+- About 75 people of both sexes, lifting a load, are needed to see an effect this small. That is our estimate.
+- The 46 clips in [`match/`](match/README.md) keep guarding the reference body. One camera cannot measure proportions well enough for this.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ac.acceptance.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.claims.001" -->
+## What we say
+
+Each lift gives facts, one thing to do now, something to work on, and the point at which the help can go. `guide.ts` writes these from the solved lift.
+
+- **Now:** the simplest change of setup that gets this person all the way down, with what it gives them.
+- **Meanwhile:** calf stretching, honestly. Trials found [2 to 3° more ankle bend](https://pmc.ncbi.nlm.nih.gov/articles/PMC2465055), and trials of loaded calf work disagree. If a person lacks more than 4°, we say to keep the help.
+- **Later:** the ankle bend at which their own lift needs no help.
+- **Show doubt:** draw the lean as a soft band, not a line, and say when the ankles were not measured.
+- **Never say:** ideal, optimal, correct, safe, injury, long, short, "your thigh bone is X cm", or that a photo measured bone.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.claims.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.change-surface.001" -->
+## Exact Change Surface And Ownership
+
+Where the app keeps body details today:
+
+| Detail | Where | Note |
+|---|---|---|
+| Height, weight, age | `Profile` in `apps/form/src/api/domain.ts` | No field for sex |
+| Waist, hips, chest, thigh and arm girths | `apps/form/src/body/manualMeasurements.ts` | Saved only after consent. Open PR #154 is a gallery version of the same five |
+| Body Scan ratios | `apps/form/src/body/scan/`, `src/api/bodyScans.ts` | Already used by recorded review and by live camera analysis |
+
+Existing faults this work must fix:
+
+- Two different squat rules are live. `pose/liftReview.ts` works lean out one way; `LiveKinematicsEngine.swift` adds 8° or 7° or takes away 5° from a
+  fixed 45°. Review expects 37.5 to 39.4° where the figure leans 31°.
+- `structuralNotes()` tells people "Your legs are long relative to your torso". `body/copy.ts` promises never to say that.
+
+Ownership: this work owns `Body` and how an exercise file adapts. The muscle timing work reads `Body` and a solved rep and gives back effort; it
+keeps no curves per body. It must be told before `load.share` changes meaning. The Body Scan work owns `body/scan/`, so it removes `structuralNotes()`. PR #194 changes other lifts and the audit; land it first.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.change-surface.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#iface.body.001" -->
+## Interface Contracts
+
+```ts
+/** fit/person.ts. A reading with one standard deviation, and what the same method usually reads at this height. `widen` makes only the doubt larger. */
+type Reading = { cm: number; error: number; usual?: number; widen?: number };
+type Person = { heightCm: number; group?: 'men' | 'women' | 'everyone'; readings?: Partial<Record<'armSpan' | 'insideLeg' | 'hipToAnkle' | Part, Reading>> };
+declare function buildOf(person: Person): Build;
+/** What Body Scan saves as `lengths`, as a person. */
+declare function personFrom(scan: { heightCm: number; hipToAnkle?: { cm: number; errorCm: number } }, group?: Group): Person;
+/** fit/shape.ts. The body the engine solves on, and one stretch per bone for the renderer. */
+declare function shapeBody(header: AnatomyHeader, factors: Factors): { body: Body; stretch: number[][] };
+/** fit/fit.ts. `gave` lists what had to give, in order. Never throws. With `failed` set, `exercise` is the file untouched and belongs on the scanned figure. */
+declare function fitExercise(file: Exercise, was: Body, body: Body, limits?: { ankle?: number; hinge?: number }, setup?: { wedge?: number; stance?: number; toeOut?: number; blocks?: number }): { exercise: Exercise; gave: Gave[]; failed?: string };
+/** fit/guide.ts. `body` says which body to draw the lift on. A step marked `maybe` is offered in case, and starts with "If". */
+declare function ankleFrom(reading: { shin?: number; seen?: number }): { limits?: Limits; ankleError?: number };
+declare function guideFor(file: Exercise, header: AnatomyHeader, lifter: { person: Person; limits?: Limits; ankleError?: number }): Guide;
+declare function planFor(files: Exercise[], header: AnatomyHeader, lifter: Lifter): { guides: Guide[]; helped: string[]; free?: number };
+```
+
+Exercise files gained two optional numbers: `feet.wedge`, metres under the heels, and `hands.stands`, metres the plates stand on.
+
+The renderer swaps body, skin and track together, so no frame can mix two bodies.
+<!-- codex-section:end id="spec.form-figure-body-proportions#iface.body.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.test-plan.001" -->
+## Test Plan
+
+- `tests/fit-bodies.test.cjs`: whole reps of every lift on nine bodies, and of squat, lunge and deadlift with stiff ankles.
+- `tests/fit-uneven.test.cjs`: 12 bodies stranger than real ones, and that one centimetre moves no joint more than 3°.
+- `tests/fit.test.cjs`: how readings are weighed, what gives in what order, that size, thighs and ankles are weighed together, that suggested help works
+  on the body it is suggested to, that an ordinary ankle reading changes nothing, that a lift which cannot be fitted leaves the others alone, and that no sentence judges a body. All run in hosted checks.
+- Skin: rest error under 0.5 mm, no visible folds, and close-up pictures of hands, shoulders, hips and knees.
+- Phone: time to fit a person, and frame time before and after, on a slow phone.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.test-plan.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.task-plan.001" -->
+## Parallelization And Task Plan
+
+1. **Male body, all 12 lifts, guidance.** Done here.
+2. **Read the scan.** Take the height and `hipToAnkle` from Body Scan's `lengths`, with its error; it can be missing. That work is in `build/lift`.
+3. **The ankle check in the app.** Needs the owner's choice below.
+4. **One squat rule.** Run the new lean beside the two old ones first, then remove both.
+5. **Compare with real lifters,** at least 30% of them kept out of all tuning.
+6. **Female body.** After the male body is right (owner's decision). The lengths for women are already in `person.ts`; the skin is not.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.task-plan.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#dec.owner-choices.001" -->
+## Owner Decisions
+
+Answered on 25 December 2026:
+
+1. **Build it so that everything combines:** size, femur length, ankles, and how they meet in one person, with guidance and a pathway.
+2. **Female body: yes, after the male body is right.**
+3. **No sliders, and no tape measure.** The body scan gives the numbers.
+
+Open:
+
+4. **How do we learn a person's ankles?** The still scan cannot see them, and they matter most. Recommended: a ten-second check with the phone against
+   the shin, offered before the first squat, and filmed squats used to raise the limit later.
+<!-- codex-section:end id="spec.form-figure-body-proportions#dec.owner-choices.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.research-decision-basis.001" -->
+## Research And Decision Basis
+
+Four independent model reviews read the same evidence without seeing each other's plans. A fifth pass combined them and settled ties. Objections that still stand:
+
+- **Ankle first may come from one sample:** 50 young trained men at about half their best lift. In
+  [one-rep-max squats](https://doi.org/10.3390/jfmk9020075) ankles bent only about 20° and trunks leaned 36 to 43°. Heavy lifting may lean more.
+- **The lean effect of bones alone may be too small to matter.** Thighs far longer than average move it under 2° with free ankles. With stiff ankles they move it 5° or more, and cost depth.
+- **Balance is not settled.** With the bar over mid-foot, body and bar together sit 3.8 cm behind it.
+- **A misplaced elbow could hide inside a correct arm span.**
+- **People may hold a phone to their own shin less well than testers do.** Test 10 to 15 people, twice each, before trusting the 5°.
+- **Skin weights were made for 170 cm.** The female body may need its own.
+
+Other sources: [knee-to-wall repeatability](https://pmc.ncbi.nlm.nih.gov/articles/PMC3362988/) ·
+[home against technician measurements](https://doi.org/10.1016/S0002-8223(02)90381-0) ·
+[thigh bone length in 66,730 scans](https://doi.org/10.1093/bjrai/ubag014) ·
+[ankle range and squat depth](https://doi.org/10.1515/hukin-2015-0007) ·
+[ankle range and squat movement](https://doi.org/10.4085/1062-6050-49.3.29) ·
+[proportions and squat angles](https://doi.org/10.70252/BWZE8275) ·
+[arm span and bench press range](https://casopisi.junis.ni.ac.rs/index.php/FUPhysEdSport/article/download/4003/2610)
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.research-decision-basis.001" -->
+
+<!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.stop-recovery-delivery.001" -->
+## Stop, Recovery, And Delivery Boundaries
+
+- Do not merge or release before the owner has seen the figure on several bodies.
+- If a fitted lift fails the audit or cannot be solved, show the reference body and say so. Never show a half-made one.
+- Never commit videos, pictures of real people, health data or model weights.
+<!-- codex-section:end id="spec.form-figure-body-proportions#ctx.stop-recovery-delivery.001" -->

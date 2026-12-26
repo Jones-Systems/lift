@@ -53,6 +53,13 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
 [`match/`](match/README.md) scores every lift against tracked athletes, in degrees
 per limb, and draws the figure beside real frames.
 
+## Other bodies
+
+`figure3d/fit/` gives the figure a person's build and fits every lift to it: `person.ts` weighs what was measured against the average for
+their height, `shape.ts` reshapes the body, `fit.ts` solves the lift and `guide.ts` says what it means for them.
+[`BODY-PROPORTIONS.md`](BODY-PROPORTIONS.md) is the plan and what it shows. Build the viewer and open `bodies.html` to see any lift on four people.
+`bodies/averages.py` makes the averages from the public ANSUR II survey.
+
 ## Run the viewer
 
 ```sh

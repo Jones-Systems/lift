@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Loading</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#d3e5f0;--top:#eef6fb;--ink:#1d2a33;--dim:#4f616d;--hot:#c8431a}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Instrument Sans',system-ui,sans-serif}
+main{max-width:1480px;margin:auto;padding:16px;display:grid;gap:14px}h1{margin:0;font-size:clamp(26px,4vw,36px);line-height:1.1;letter-spacing:-.02em}p{margin:0}main>p{color:var(--dim)}
+#panes{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}figure{margin:0;background:var(--top);border-radius:14px;overflow:hidden}
+.pane{position:relative;height:min(56svh,520px)}canvas,svg{position:absolute;inset:0;width:100%;height:100%;display:block}svg{pointer-events:none}
+.limbs{fill:none;stroke:#1d2a33;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}.plumb{stroke:var(--hot);stroke-width:2.5;stroke-dasharray:7 6}
+figcaption{padding:12px 14px 14px;display:grid;gap:8px}figcaption>b{font-size:18px;line-height:1.25}.say{display:grid;gap:6px;font-size:15px}.do{font-weight:600}small{color:var(--dim)}small.bad{color:var(--hot)}
+.set{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}.set>span{color:var(--dim);font-size:14px;min-width:92px}.set>div{display:flex;flex-wrap:wrap;gap:4px;flex:1}
+button{font:inherit;font-weight:500;color:inherit;background:none;border:0;border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:#fff}#play{background:var(--hot);color:#fff;min-width:88px;font-weight:600}
+button:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}#scrub{flex:1;min-width:180px;height:44px;accent-color:var(--hot)}#wait{color:var(--ink)}
+@media(max-width:900px){#panes{grid-template-columns:repeat(4,min(78vw,320px));overflow-x:auto;margin-inline:-16px;padding-inline:16px}}
+</style></head><body><main>
+<h1>One lift, four people</h1><p id="wait">Loading the figure</p>
+<div class="set"><span>Lift</span><div id="lifts" role="group" aria-label="Lift"></div></div>
+<div class="set"><span>Ankles</span><div id="ankles" role="group" aria-label="Ankles"></div></div>
+<div class="set"><span>Setup</span><div id="help" role="group" aria-label="Setup"></div></div>
+<div id="panes"></div>
+<div class="set"><button id="play">Play</button><button id="hard">Hardest point</button><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Position in the rep"></div>
+<div class="set"><span>View</span><div id="angles" role="group" aria-label="View"></div></div>
+<p>The dashed line stands on the middle of the foot. Everything written here is worked out on that person's own body. This is a study page.</p>
+</main><script src="bodies.js"></script></body></html>
