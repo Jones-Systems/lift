@@ -1268,7 +1268,8 @@ class StartupOptimizationTests(unittest.TestCase):
             commands = re.split(r'(?m)^- ', (root / path).read_text())
             for command in commands:
                 if command.startswith('scrollUntilVisible:'):
-                    self.assertIn('    speed: 85\n', command, path)
+                    privacy = path == '06-settings.yaml' and '      id: a-row-privacy\n' in command
+                    self.assertIn(f'    speed: {10 if privacy else 85}\n', command, path)
                     if 'id: body-value-input' in command:
                         self.assertIn('    centerElement: true\n', command)
 
