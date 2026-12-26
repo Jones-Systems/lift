@@ -1,6 +1,6 @@
 // Shared pieces of Easy to see: things that settle into focus, big round-ended tiles, the Next button, the small
 // filled question mark and the sheet it opens. Nothing here waits for an animation: content is readable at once.
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -110,7 +110,7 @@ export function Tile({ title, detail, art, on, onPress, testID, role = 'radio', 
   );
 }
 
-export type Explain = Readonly<{ title: string; body: readonly string[]; points?: readonly string[]; after?: string; close?: string; source?: { text: string; url: string } }>;
+export type Explain = Readonly<{ title: string; body: readonly string[]; points?: readonly string[]; after?: string; close?: string; choices?: readonly { label: string; said: string }[]; source?: { text: string; url: string } }>;
 
 /** The small filled question mark. Its words say what it answers. */
 export function Ask({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
@@ -158,6 +158,8 @@ function Rise({ still, children }: { still: boolean; children: ReactNode }) {
 
 export function ExplainSheet({ item, onClose }: { item: Explain | null; onClose: () => void }) {
   const { c } = useLook();
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => { setSaid(null); }, [item]);
   return (
     <BigSheet visible={!!item} title={item?.title ?? ''} onClose={onClose} testID="ets-explain" closeLabel={item?.close}>
       {item?.body.map((line) => <Say key={line} role="body">{line}</Say>)}
@@ -165,6 +167,8 @@ export function ExplainSheet({ item, onClose }: { item: Explain | null; onClose:
         <View key={point} style={s.point}><View style={[s.dot, { backgroundColor: c.ink }]} /><Say role="strong" style={s.fill}>{point}</Say></View>
       ))}
       {item?.after ? <Say role="body">{item.after}</Say> : null}
+      {item?.choices?.map((choice) => <BigButton key={choice.label} label={choice.label} glyph={null} quiet onPress={() => setSaid(choice.said)} testID={`ets-${choice.label.split(' ').pop()?.toLowerCase()}`} />)}
+      {said ? <Settle key={said} from={1.05}><Say role="strong" accessibilityLiveRegion="polite">{said}</Say></Settle> : null}
       {item?.source ? (
         <Pressable accessibilityRole="link" accessibilityLabel={`Open source: ${item.source.text}`} onPress={() => void Linking.openURL(item.source?.url ?? '')} style={s.link}>
           <Say role="small" style={s.under}>{`Source: ${item.source.text}`}</Say>

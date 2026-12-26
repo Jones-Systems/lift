@@ -3,7 +3,7 @@
 import type { StepId } from './model';
 
 export const discAt: Readonly<Record<StepId, { x: number; y: number; r: number }>> = {
-  hello: { x: 0.5, y: 300, r: 130 },
+  hello: { x: 0.508, y: 294, r: 117 },
   light: { x: 0.5, y: 292, r: 186 },
   goal: { x: 0.08, y: 330, r: 210 },
   start: { x: 0.5, y: 150, r: 170 },

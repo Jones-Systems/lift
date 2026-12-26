@@ -3,11 +3,13 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureDetector, type PanGesture } from 'react-native-gesture-handler';
-import Reanimated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { useAnimatedStyle, useDerivedValue, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { lens as L, type ScenePalette } from './scenetokens';
 
-export type GlassAt = Readonly<{ x: SharedValue<number>; y: SharedValue<number>; r: SharedValue<number>; zoom: SharedValue<number>; held: SharedValue<number> }>;
+export type GlassAt = Readonly<{ x: SharedValue<number>; y: SharedValue<number>; r: SharedValue<number>; zoom: SharedValue<number>; held: SharedValue<number>;
+  /** The glass stays below this line while it is moving by itself, so it never crosses the words. */
+  floor: SharedValue<number>; free: SharedValue<boolean> }>;
 
 /** Laid out once at its largest and only ever scaled down, so the picture inside stays sharp while it grows. */
 const MAX_R = L.r[L.r.length - 1];
@@ -15,13 +17,14 @@ export const MAX_ZOOM = L.zoom[L.zoom.length - 1];
 
 export function Glass({ at, p, drag, children }: { at: GlassAt; p: ScenePalette; drag: PanGesture; children: ReactNode }) {
   const box = MAX_R + L.rim + L.pad;
+  const y = useDerivedValue(() => (at.free.value ? at.y.value : Math.max(at.y.value, at.floor.value + (at.r.value / MAX_R) * box)));
   const whole = useAnimatedStyle(() => ({
-    transform: [{ translateX: at.x.value - box }, { translateY: at.y.value - box }, { scale: (at.r.value / MAX_R) * (1 + (L.lift - 1) * at.held.value) }],
+    transform: [{ translateX: at.x.value - box }, { translateY: y.value - box }, { scale: (at.r.value / MAX_R) * (1 + (L.lift - 1) * at.held.value) }],
   }));
   const shadow = useAnimatedStyle(() => ({ transform: [{ translateX: L.shadowX * (1 + at.held.value) }, { translateY: L.shadowY * (1 + at.held.value) }] }));
   const inside = useAnimatedStyle(() => {
     const k = (at.zoom.value * MAX_R) / (MAX_ZOOM * at.r.value);
-    return { transform: [{ translateX: MAX_R - at.x.value * MAX_ZOOM * k }, { translateY: MAX_R - at.y.value * MAX_ZOOM * k }, { scale: k }] };
+    return { transform: [{ translateX: MAX_R - at.x.value * MAX_ZOOM * k }, { translateY: MAX_R - y.value * MAX_ZOOM * k }, { scale: k }] };
   });
   const side = box * 2 + L.handle;
   const arm = (d: number) => box + d * Math.SQRT1_2;

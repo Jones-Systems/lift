@@ -9,7 +9,7 @@ import { discAt } from './disctokens';
 import { Iris } from './Iris';
 import { LookProvider, Say, useLook } from './look';
 import { LookSheet } from './LookSheet';
-import { INITIAL, SAMPLE, STEP_IDS, STEPS, type Answers, type StepId } from './model';
+import { buildPlan, INITIAL, SAMPLE, STEP_IDS, STEPS, type Answers, type StepId } from './model';
 import { BigButton, ExplainSheet, Glyph, RoundButton, Settle, type Explain } from './parts';
 import { CareStep } from './screens/Care';
 import { GoalStep } from './screens/Goal';
@@ -61,6 +61,7 @@ export function EasyToSee({ initialState }: { initialState?: string }) {
 function sampleFor({ step, open }: { step: StepId; open?: string }): Answers {
   if (open === 'care-check') return { ...SAMPLE, worsening: null };
   if (open === 'care-pause' || open === 'plan-resting') return { ...SAMPLE, worsening: 'yes' };
+  if (open === 'plan-waiting' || open === 'ready-waiting') return { ...SAMPLE, areas: ['other'], worsening: 'yes' };
   if (step === 'goal') return { ...SAMPLE, goals: [] };
   return SAMPLE;
 }
@@ -81,6 +82,8 @@ function Shell({ first, a, set }: { first: { step: StepId; open?: string }; a: A
   const [lookOpen, setLookOpen] = useState(false);
   const [sub, setSub] = useState<string | null>(null);
   const [more, setMore] = useState(false);
+  /** Bumped to return a step to its first view; every answer lives in `a`, so nothing is lost. */
+  const [visit, setVisit] = useState(0);
   const scroll = useRef<ScrollView>(null);
   const at = useRef({ y: 0, view: 0, content: 0 });
   /** Scroll offset, so the round behind the picture moves with the page. */
@@ -109,7 +112,7 @@ function Shell({ first, a, set }: { first: { step: StepId; open?: string }; a: A
     at.current.y = 0; drift.value = 0;
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [drift]);
-  const top = useCallback(() => { at.current.y = 0; drift.value = 0; scroll.current?.scrollTo({ y: 0, animated: false }); }, [drift]);
+  const top = useCallback((y = 0) => { at.current.y = y; drift.value = y; scroll.current?.scrollTo({ y, animated: false }); }, [drift]);
   const next = () => {
     // A named sore spot always passes the "new, severe or getting worse" check; an unanswered check counts as unsure.
     if (step === 'care' && a.areas.length && open !== 'care-pause') {
@@ -122,6 +125,7 @@ function Shell({ first, a, set }: { first: { step: StepId; open?: string }; a: A
   const back = () => {
     if (open === 'care-pause') { part('care-check'); return; }
     if (open === 'care-check') { part(undefined); return; }
+    if (step === 'ready' && (sub ?? open)?.startsWith('ready-')) { setVisit((v) => v + 1); part(undefined); return; }
     const to = STEP_IDS[index - 1];
     if (to) go(to);
   };
@@ -136,7 +140,7 @@ function Shell({ first, a, set }: { first: { step: StepId; open?: string }; a: A
   if (step === 'hello') {
     return (
       <View testID="easy-to-see" style={s.root}>
-        <Iris color={c.page[tone]} origin={origin} closing={closing} />
+        <Iris color={c.page[tone]} page={step} origin={origin} closing={closing} />
         <Body {...props} />
         <ExplainSheet item={explain} onClose={() => setExplain(null)} />
       </View>
@@ -144,8 +148,8 @@ function Shell({ first, a, set }: { first: { step: StepId; open?: string }; a: A
   }
   return (
     <View testID="easy-to-see" style={s.root}>
-      <Iris color={c.page[tone]} origin={origin} closing={closing} />
-      <Disc key={step} x={disc.x * width} y={headerHeight + disc.y} r={disc.r} color={look.disc(tone, nextTone)} drift={drift} />
+      <Iris color={c.page[tone]} page={step} origin={origin} closing={closing} />
+      {step === 'ready' ? null : <Disc key={step} x={disc.x * width} y={headerHeight + disc.y} r={disc.r} color={look.disc(tone, nextTone)} drift={drift} />}
       <View style={[s.header, { paddingTop: insets.top + M.tight }]}>
         <RoundButton glyph="back" label="Back" onPress={back} testID="ets-back" size={M.header} />
         <Beads index={index} />
@@ -159,7 +163,7 @@ function Shell({ first, a, set }: { first: { step: StepId; open?: string }; a: A
           scrollEventThrottle={16} onScroll={(e) => { at.current.y = e.nativeEvent.contentOffset.y; drift.value = at.current.y; checkMore(); }}
           onLayout={(e: LayoutChangeEvent) => { at.current.view = e.nativeEvent.layout.height; checkMore(); }}
           onContentSizeChange={(_w, h) => { at.current.content = h; checkMore(); }}>
-          <View key={`${step}-${open?.startsWith('care') ? open : ''}`} testID={`ets-step-${step}`} style={s.page}><Body {...props} /></View>
+          <View key={`${step}-${visit}-${open?.startsWith('care') ? open : ''}`} testID={`ets-step-${step}`} style={s.page}><Body {...props} /></View>
         </ScrollView>
       </View>
       {step === 'ready' ? null : (
@@ -191,7 +195,7 @@ function nextLabel(step: StepId, a: Answers, open?: string, short?: boolean): st
     case 'kit': return a.place ? 'Next' : short ? 'Skip' : 'Skip, use a chair';
     case 'care': return open === 'care-check' && a.worsening === null ? (short ? 'Not sure' : 'I’m not sure, go on') : a.areas.length || a.careNone ? 'Next' : 'Skip this';
     case 'you': return a.name.trim() || a.bodyKg !== null ? short ? 'Next' : 'Make my plan' : short ? 'Skip' : 'Skip, make my plan';
-    case 'plan': return 'I like it';
+    case 'plan': return !buildPlan(a).moves.length ? 'Next' : short ? 'Use this' : 'Use this plan';
     default: return 'Next';
   }
 }

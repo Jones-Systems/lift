@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { EasyToSee, parseState } from '../../src/features/onboarding-easy-to-see/Flow';
 import { resolveLook } from '../../src/features/onboarding-easy-to-see/look';
 import {
-  buildPlan, INITIAL, loadLabel, needsCheck, SAMPLE, SLOTS, spreadDays, STEP_IDS, toggleGoal, type Answers, type SlotId,
+  buildPlan, INITIAL, loadLabel, needsCheck, SAMPLE, SLOTS, soreWords, spreadDays, STEP_IDS, toggleGoal, type Answers, type SlotId,
 } from '../../src/features/onboarding-easy-to-see/model';
 import { LIGHT_IDS, lights, SIZE_STEPS } from '../../src/features/onboarding-easy-to-see/tokens';
 import { contrastRatio } from '../../src/features/shared/contrast';
@@ -57,7 +57,7 @@ describe('easy to see: the first plan', () => {
   });
 
   test('a sore area gets the gentlest version and a care note', () => {
-    const legs = buildPlan(answers({ areas: ['knee'], worsening: 'no', kit: ['dumbbells'] })).moves.find((move) => move.slot === 'legs');
+    const legs = buildPlan(answers({ areas: ['knee'], worsening: 'no', kit: ['chair', 'dumbbells'] })).moves.find((move) => move.slot === 'legs');
     expect(legs).toMatchObject({ name: 'Sit to stand' });
     expect(legs?.care).toContain('knee');
   });
@@ -73,10 +73,37 @@ describe('easy to see: the first plan', () => {
           expect(plan.resting).toContain(slot);
           expect(plan.moves.some((move) => move.slot === slot)).toBe(false);
         }
-        expect(plan.moves.length).toBeGreaterThan(0);
+        // Nothing that is offered, nor any version Swap could bring in, loads the area.
+        for (const move of plan.moves) {
+          for (const option of SLOTS[move.slot].options) if (option.adds?.includes(area)) expect(option.name).not.toBe(move.name);
+        }
+        // "Something else" can't be worked around, so there is nothing to start until it has been checked.
+        if (area === 'other') expect(plan).toMatchObject({ moves: [], minutes: 0 });
+        else { expect(plan.moves.length).toBeGreaterThan(0); }
       }
     }
     expect(needsCheck(answers({ areas: ['knee'], worsening: 'no' }))).toBe(false);
+  });
+
+  test('everything on the shelf can change the plan, and nothing is asked for that is not there', () => {
+    const tools = (kit: Answers['kit']) => buildPlan(answers({ kit, minutes: 45, start: 'returning' })).moves;
+    expect(tools(['kettlebell']).filter((move) => move.tool !== 'none').every((move) => move.tool === 'kettlebell')).toBe(true);
+    expect(tools(['kettlebell']).map((move) => move.name)).toContain('Kettlebell deadlift');
+    expect(tools(['dumbbells', 'bands']).map((move) => move.name)).toContain('Band row');
+    expect(tools(['chair', 'machines']).map((move) => move.name)).toContain('Cable row');
+    expect(tools([]).some((move) => move.chair)).toBe(false);
+    expect(buildPlan(answers({ kit: ['chair'], start: 'new' })).moves.map((move) => move.name)).toContain('Sit to stand');
+    expect(buildPlan(answers({ kit: [], start: 'new' })).moves.map((move) => move.name)).toContain('Small squat');
+  });
+
+  test('a trimmed plan gives the time it really takes, and an unnamed sore spot is a sore area', () => {
+    const plan = buildPlan(answers({ goals: ['steady'], areas: ['knee', 'hip', 'ankle-foot'], worsening: 'yes', minutes: 45, kit: ['dumbbells'] }));
+    expect(plan.moves.length).toBeLessThan(6);
+    expect(plan.minutes).toBeLessThan(45);
+    expect(plan.because.find((item) => item.id === 'goal')?.so).toMatch(/resting/);
+    expect(soreWords(['other'])).toBe('sore area');
+    expect(soreWords(['knee', 'other'])).toBe('sore areas');
+    expect(soreWords(['knee'])).toBe('knee');
   });
 
   test('two reasons at most, "Not sure yet" stands alone, and training days leave rest between them', () => {

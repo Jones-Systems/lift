@@ -5,7 +5,7 @@
   "state": "draft",
   "summary": "A big-print picture book of a first run: choose the word size and the light by looking at them, and every page after that follows.",
   "changes": [
-    "The first page grows its words, and a looking glass over the picture, until they are easy to read.",
+    "The first page grows its own words, under a looking glass, until they are easy to read.",
     "Three lights to choose from, shown side by side as real pages: sunny colours, bold and clear, or soft evening.",
     "One question a page with one large picture that answers back, and every question can be skipped.",
     "Your first plan says what you told it and what it did about it, with a moving figure, sets and a way to swap each move.",
@@ -30,6 +30,8 @@
     { "title": "A plan with moves resting", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-resting" },
     { "title": "Nice work", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-done" },
     { "title": "Before the whole workout", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-start" },
-    { "title": "Saved for a day", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-save" }
+    { "title": "Saved for a day", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-save" },
+    { "title": "See you then", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-bye" },
+    { "title": "Waiting to be checked", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-waiting" }
   ]
 }

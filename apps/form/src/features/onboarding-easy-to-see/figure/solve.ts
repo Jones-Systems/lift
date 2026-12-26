@@ -1,7 +1,9 @@
 // The picture-book figure, solved rather than keyed: every move plants its feet, hands and seat as points on the page
 // and two-bone reach works out the knees and elbows, so nothing planted can slide. Each frame becomes a short list of
 // plain path strings that BigFigure paints. Side view, facing right; the floor is y = 226. Original Form drawing.
-import type { ClipId } from '../model';
+import type { ClipId, PlanMove } from '../model';
+
+export type Tool = PlanMove['tool'];
 
 export const FLOOR = 226;
 const THIGH = 48, SHIN = 46, SPINE = 52, UPPER = 33, FORE = 33;
@@ -23,7 +25,7 @@ export type ClipInfo = Readonly<{
   view: readonly [number, number, number];
   /** Phase of the most telling pose, and of the starting pose. */
   tell: number; start: number;
-  prop: 'chair' | 'wall' | 'post' | 'mat' | 'track' | 'none';
+  prop: 'chair' | 'wall' | 'post' | 'machine' | 'mat' | 'track' | 'none';
   /** Left edge of the prop. */
   propX: number;
   /** What the picture shows, for people who listen instead of look. */
@@ -35,7 +37,7 @@ export const CLIPS: Readonly<Record<ClipId, ClipInfo>> = {
   squat: { ms: 4800, view: [-11, -4, 238], tell: 0.46, start: 0, prop: 'none', propX: 0, says: 'Someone holds a weight to their chest, sits down between their feet and stands tall.' },
   hinge: { ms: 5200, view: [-15, -4, 238], tell: 0.48, start: 0, prop: 'none', propX: 0, says: 'Someone pushes their hips back with a long back, then stands tall.' },
   'wall-push': { ms: 5000, view: [3, -4, 238], tell: 0.45, start: 0, prop: 'wall', propX: 176, says: 'Someone leans on a wall, bends their elbows and pushes the wall away.' },
-  'floor-press': { ms: 4800, view: [4, 62, 210], tell: 0.44, start: 0, prop: 'mat', propX: 12, says: 'Someone lies on their back with bent knees and presses two weights up.' },
+  'floor-press': { ms: 4800, view: [0, 60, 220], tell: 0.44, start: 0, prop: 'mat', propX: 12, says: 'Someone lies on their back with bent knees and presses two weights up.' },
   row: { ms: 4400, view: [-1, -4, 238], tell: 0.44, start: 0, prop: 'chair', propX: 160, says: 'Someone rests one hand on a chair and pulls a weight up beside their ribs.' },
   'band-row': { ms: 4600, view: [7, -4, 238], tell: 0.44, start: 0, prop: 'post', propX: 206, says: 'Someone stands tall and pulls a stretchy band back until their elbows pass their ribs.' },
   'heel-raise': { ms: 4600, view: [-10, -13, 247], tell: 0.45, start: 0, prop: 'chair', propX: 134, says: 'Someone holds a chair, rises onto their toes and lowers slowly.' },
@@ -123,8 +125,17 @@ function ankleOf(foot: Foot): XY {
   return along([foot[0], foot[1]], foot[2], 12, -20);
 }
 
-function poseOf(clip: ClipId, p: number, bare: boolean): Pose {
+/** What the picture shows, in words, with whatever is really in the hands. */
+export function saysOf(clip: ClipId, tool: Tool): string {
+  if (clip === 'squat' && tool === 'none') return 'Someone sits down between their feet and stands tall.';
+  if (clip === 'band-row' && tool === 'none') return 'Someone stands tall and squeezes their elbows back past their ribs.';
+  if (clip === 'band-row' && tool === 'machines') return 'Someone stands tall and pulls a cable handle back until their elbows pass their ribs.';
+  return CLIPS[clip].says;
+}
+
+function poseOf(clip: ClipId, p: number, tool: Tool): Pose {
   'worklet';
+  const bare = tool === 'none';
   const blink = p > 0.93 && p < 0.965;
   const base = { neck: 0, weight: 0 as Pose['weight'], band: null as XY | null, blink };
   if (clip === 'sit-to-stand') {
@@ -215,16 +226,14 @@ function poseOf(clip: ClipId, p: number, bare: boolean): Pose {
 /** Arms up and two happy hops, then a gentle bounce. */
 function cheer(p: number): Pose {
   'worklet';
-  const hops = p < 0.7 ? Math.abs(Math.sin((p / 0.7) * Math.PI * 2)) : 0;
-  const air = Math.max(0, hops - 0.18) * 26 * (p < 0.35 ? 1 : 0.7);
-  const dip = hops < 0.18 ? (1 - hops / 0.18) * 9 * (p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.12)) : 0;
-  const wave = Math.sin(p * Math.PI * 8) * 7;
-  const hip: XY = [103, 121 + dip - air];
-  const chest = along(hip, -2, SPINE, 0);
-  const point = Math.min(26, air * 1.6);
+  // Standing tall, one breath in, both arms opening wide and staying there.
+  const t = Math.min(1, p / 0.55);
+  const open = t * t * (3 - 2 * t);
+  const hip: XY = [103, mix(125, 122, open)];
+  const chest = along(hip, mix(3, -3, open), SPINE, 0);
   return {
-    hip, torso: -2, neck: -8, near: [122, FLOOR - air, point, false], far: [130, FLOOR - air, point, false],
-    nearHand: [chest[0] + 42 + wave, chest[1] - 44], farHand: [chest[0] - 42 - wave, chest[1] - 40], weight: 0, band: null, blink: p > 0.72 && p < 0.96,
+    hip, torso: mix(3, -3, open), neck: mix(4, -9, open), near: [114, FLOOR, 0, true], far: [122, FLOOR, 0, true],
+    nearHand: [chest[0] + mix(8, 47, open), chest[1] + mix(52, -22, open)], farHand: [chest[0] - mix(-6, 46, open), chest[1] + mix(52, -18, open)], weight: 0, band: null, blink: p > 0.62 && p < 0.7,
   };
 }
 
@@ -260,17 +269,32 @@ function plates(at: XY, deg: number, big: number): string {
   return d;
 }
 
+/** The loop of a kettlebell, gripped at the top; the bell hangs below it. */
+function handle(at: XY, deg: number): string {
+  'worklet';
+  const a = along(at, deg, 1, -8), b = along(at, deg, 1, 8), c = along(at, deg, -16, -11), d = along(at, deg, -16, 11);
+  return limb(a, 3.6, b, 3.6) + limb(a, 3.6, c, 3.6) + limb(b, 3.6, d, 3.6);
+}
+/** The plates of a cable machine, rising as the cable is drawn out. */
+function stack(pulley: XY, hand: XY): string {
+  'worklet';
+  const lift = Math.max(0, Math.hypot(pulley[0] - hand[0], pulley[1] - hand[1]) - 61) * 0.9;
+  let d = '';
+  for (let i = 0; i < 4; i += 1) d += limb([pulley[0] + 9, 214 - i * 10 - lift], 4, [pulley[0] + 23, 214 - i * 10 - lift], 4);
+  return d;
+}
+
 /** One frame, as path strings in LAYERS order (an empty string paints nothing). */
-export function frame(clip: ClipId | 'cheer', phase: number, bare: boolean): string[] {
+export function frame(clip: ClipId | 'cheer', phase: number, tool: Tool): string[] {
   'worklet';
   const p = phase - Math.floor(phase);
-  const pose = clip === 'cheer' ? cheer(p) : poseOf(clip, p, bare);
+  const pose = clip === 'cheer' ? cheer(p) : poseOf(clip, p, tool);
   const { hip, torso, near, far } = pose;
   const chest = along(hip, torso, SPINE, 0);
   const tilt = torso + pose.neck;
-  const head = along(chest, tilt, 34, 3);
+  const head = along(chest, tilt, 32, 3);
   const at = (x: number, y: number): XY => {
-    return along(head, tilt, -y, x);
+    return along(head, tilt, -y * HEAD, x * HEAD);
   };
   const q = (x: number, y: number) => {
     const point = at(x, y);
@@ -286,29 +310,30 @@ export function frame(clip: ClipId | 'cheer', phase: number, bare: boolean): str
   const w = pose.weight;
   const grip: XY = w === 2 ? along(pose.nearHand, torso, -7, 1) : pose.nearHand;
   const tip = w === 2 ? torso + 90 : 0;
+  const bell = tool === 'kettlebell';
+  const hang = w === 2 ? torso : 0;
   return [
     leg([hip[0] + 4, hip[1]], far, false),
     shoe(far),
     limb(farChest, 10, farElbow, 9) + limb(farElbow, 9, pose.farHand, 7.5) + disc(pose.farHand, 9),
     limb(farChest, 12.5, sleeve(farChest, farElbow), 11.5),
-    w === 3 ? plates(pose.farHand, 0, 1) : '',
-    limb(along(chest, tilt, 0, 1), 9, along(chest, tilt, 18, 2), 9),
+    tool === 'machines' && pose.band ? stack(pose.band, pose.nearHand) : w === 3 && !bell ? plates(pose.farHand, 0, 1) : '',
+    limb(along(chest, tilt, 0, 1), 8, along(chest, tilt, 22, 2), 7.5),
     limb(along(hip, torso, 7, 0), 18, along(chest, torso, -8, 1), 20) + limb(along(hip, torso, 13, 6), 15, along(chest, torso, -14, 5), 18),
-    disc(head, 22.5) + disc(at(21.5, 3.5), 5.8),
-    disc(at(-13, -24.5), 9.5),
-    `M${q(18, -15)}A25.5 25.5 0 0 0 ${q(-21.5, 13.5)}C${q(-14, 14)} ${q(-9.5, 7)} ${q(-7.5, 0)}C${q(-2, -3)} ${q(10, -6)} ${q(18, -15)}Z`,
-    disc(at(-5, 4), 5.5),
-    disc(at(8, 9), 4.5),
-    pose.blink ? limb(at(8.5, 0), 1.3, at(14.5, 0), 1.3) : limb(at(11.5, -2.2), 2.9, at(11.5, 0.8), 2.9),
-    `M${q(9, 11.5)}Q${q(14, 14.5)} ${q(17.5, 9.5)}`,
+    disc(head, 22.5 * HEAD) + limb(at(20, -3), 2.6, at(24, 4.5), 3.4) + limb(at(2, 16), 8 * HEAD, at(13, 17), 7 * HEAD),
+    disc(at(-21, -15), 8.5 * HEAD),
+    `M${q(18, -15)}A${n(25.5 * HEAD)} ${n(25.5 * HEAD)} 0 0 0 ${q(-21.5, 13.5)}C${q(-14, 14)} ${q(-9.5, 7)} ${q(-7.5, 0)}C${q(-2, -3)} ${q(10, -6)} ${q(18, -15)}Z`,
+    disc(at(-5, 4), 5 * HEAD),
+    pose.blink ? limb(at(9.5, 0), 0.9, at(15, 0), 0.9) : limb(at(12.5, -1.6), 1.6, at(12.5, 0.6), 1.6),
+    `M${q(10, 14)}Q${q(14, 16)} ${q(18.5, 13)}`,
     leg(hip, near, true),
     shoe(near),
     sole(near) + sole(far),
     pose.band ? `M${n(pose.band[0])} ${n(pose.band[1])}L${n(pose.nearHand[0])} ${n(pose.nearHand[1])}` : '',
     limb(chest, 10, nearElbow, 9.5) + limb(nearElbow, 9.5, pose.nearHand, 8),
     limb(chest, 13, sleeve(chest, nearElbow), 12),
-    w ? limb(along(grip, tip, 0, -24), 3.4, along(grip, tip, 0, 24), 3.4) : '',
-    w ? plates(grip, tip, w === 2 ? 1.25 : 1.15) : '',
+    !w ? '' : bell ? handle(pose.nearHand, hang) : limb(along(grip, tip, 0, -24), 3.4, along(grip, tip, 0, 24), 3.4),
+    !w ? '' : bell ? disc(along(pose.nearHand, hang, -23, 0), 14) + limb(along(pose.nearHand, hang, -33, -7), 4, along(pose.nearHand, hang, -33, 7), 4) : plates(grip, tip, w === 2 ? 1.25 : 1.15),
     hand,
   ];
 }

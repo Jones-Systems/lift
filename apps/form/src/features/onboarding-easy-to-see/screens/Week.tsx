@@ -25,7 +25,7 @@ export const WHY_REST: Explain = {
 
 export function daysInWords(days: readonly DayKey[]): string {
   const names = DAY_KEYS.filter((day) => days.includes(day)).map((day) => DAY_NAMES[day]);
-  if (names.length === 0) return 'No days yet. Tap the ones you like.';
+  if (names.length === 0) return 'No days yet, and that’s fine. Tap one when you know.';
   if (names.length === 7) return 'Every day. Easy ones count too.';
   return names.length === 1 ? `${names[0]}s.` : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}.`;
 }

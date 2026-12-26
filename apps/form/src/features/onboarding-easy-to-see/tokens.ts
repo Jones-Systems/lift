@@ -138,6 +138,8 @@ export const focus = {
   spring: { damping: 13, stiffness: 190, mass: 0.8 },
   hop: { damping: 9, stiffness: 260, mass: 0.7 },
   irisMs: 720,
+  lightMs: 280,
+  lightFrom: 0.5,
   calmMs: 180,
   stagger: 55,
   from: 1.14,

@@ -11,8 +11,8 @@ export type StepProps = {
   go: (step: StepId) => void;
   /** Names a sub-view (a sheet, a follow-up question) for the review page, or null when it closes. */
   view: (name: string | null) => void;
-  /** Back to the top of the page, for a step that swaps its whole content. */
-  top?: () => void;
+  /** Moves the page to `y` points from the top of the step, or to the top, when a step swaps or opens content. */
+  top?: (y?: number) => void;
   /** Sub-view asked for in the address, such as `care-pause` or `plan-open`. */
   open?: string;
 };

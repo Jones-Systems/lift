@@ -20,6 +20,10 @@ export const stack = {
   shift: [0, 7, -5, 5, -7, 6, -4, 5, -6],
   slim: [1, 0.96, 0.99, 0.93, 0.97, 0.92, 0.95, 0.9, 0.93],
   drop: 150,
+  /** A tapped cushion grows from this size as it hops onto the stack. */
+  small: 0.5, flyMs: 260, arc: 12,
+  /** Cushions with words on: how the print repeats, and the room kept for the corners. */
+  fabric: { step: 19, thick: 8, ears: 11, hem: 3 },
   squash: 0.72,
   nudge: 0.9,
   each: 26,

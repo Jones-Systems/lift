@@ -8,7 +8,7 @@ import { useLook } from '../look';
 import type { ClipId } from '../model';
 import { figureInk, wear } from './figuretokens';
 import { Prop } from './Prop';
-import { CLIPS, FLOOR, frame, LAYERS, track, type LayerId } from './solve';
+import { CLIPS, FLOOR, frame, LAYERS, saysOf, track, type LayerId, type Tool } from './solve';
 
 const MovingPath = Reanimated.createAnimatedComponent(Path);
 
@@ -23,7 +23,7 @@ const GROUPS: readonly { id: string; layers: readonly LayerId[]; edge: readonly 
 ];
 const LINES: readonly LayerId[] = ['smile', 'sole', 'band'];
 /** Where the floor shadow runs, per prop. */
-const FLOORS: Readonly<Record<string, readonly [number, number]>> = { chair: [36, 150], wall: [56, 170], post: [66, 218], none: [72, 150], track: [28, 190] };
+const FLOORS: Readonly<Record<string, readonly [number, number]>> = { chair: [36, 150], wall: [56, 170], post: [66, 218], machine: [66, 196], none: [72, 150], track: [28, 190] };
 const CHEER_MS = 2800;
 
 export type BigFigureProps = {
@@ -31,12 +31,14 @@ export type BigFigureProps = {
   size: number;
   /** Rest on the telling pose instead of looping. */
   paused?: boolean;
+  /** Shows the move this many times, then rests where it began. Left out, it keeps going. */
+  reps?: number;
   /** Drives the figure by hand: 0 to 1 is one whole repetition, 1 to 2 the next. */
   progress?: SharedValue<number>;
   /** Arms up and a happy hop. */
   celebrate?: boolean;
-  /** The same move without weight or band. */
-  bare?: boolean;
+  /** What is in the hands. Left out, each move uses its own usual kit. */
+  tool?: Tool;
   /** Which pose to rest on. */
   pose?: 'tell' | 'start';
   /** Set when the words beside it already say what the picture shows. */
@@ -44,7 +46,7 @@ export type BigFigureProps = {
   testID?: string;
 };
 
-export function BigFigure({ clip, size, paused, progress, celebrate, bare = false, pose = 'tell', decorative, testID }: BigFigureProps) {
+export function BigFigure({ clip, size, paused, reps, progress, celebrate, tool, pose = 'tell', decorative, testID }: BigFigureProps) {
   const { c, light, still } = useLook();
   const info = CLIPS[clip];
   const phase = useSharedValue(0);
@@ -54,38 +56,42 @@ export function BigFigure({ clip, size, paused, progress, celebrate, bare = fals
   useEffect(() => {
     if (!looping) { cancelAnimation(phase); phase.value = rest; return undefined; }
     phase.value = 0;
-    phase.value = withRepeat(withTiming(1, { duration: ms, easing: Easing.linear, reduceMotion: ReduceMotion.Never }), -1, false);
+    phase.value = withRepeat(withTiming(1, { duration: ms, easing: Easing.linear, reduceMotion: ReduceMotion.Never }), reps ?? -1, false);
     return () => cancelAnimation(phase);
-  }, [looping, ms, phase, rest]);
+  }, [looping, ms, phase, reps, rest]);
 
+  const kit = tool ?? (clip === 'band-row' ? 'bands' : 'dumbbells');
+  const prop = info.prop === 'post' && kit !== 'bands' ? (kit === 'machines' ? 'machine' : 'none') : info.prop;
   const move = celebrate ? 'cheer' : clip;
   const at = useDerivedValue(() => (progress && !celebrate ? progress.value : phase.value));
-  const paths = useDerivedValue(() => frame(move, at.value, bare));
-  const first = useMemo(() => frame(move, looping || progress ? 0 : rest, bare), [bare, looping, move, progress, rest]);
+  const paths = useDerivedValue(() => frame(move, at.value, kit));
+  const first = useMemo(() => frame(move, looping || progress ? 0 : rest, kit), [kit, looping, move, progress, rest]);
 
   const colour = wear[light];
-  const [left, top, side] = celebrate ? [-12, -14, 248] : info.view;
+  const [left, top, side] = celebrate ? [-34, -56, 290] : info.view;
   const edge = c.outlineWidth ? Math.max(figureInk.outline, (figureInk.outlineLeast * side) / size) : 0;
-  const [from, to] = FLOORS[celebrate ? 'none' : info.prop] ?? [0, 0];
-  const label = decorative ? undefined : celebrate ? 'Someone cheers with both arms up.' : info.says;
+  const [from, to] = FLOORS[celebrate ? 'none' : prop] ?? [0, 0];
+  const label = decorative ? undefined : celebrate ? 'Someone cheers with both arms up.' : saysOf(clip, kit);
   return (
     <View testID={testID} pointerEvents="none" style={{ width: size, height: size }} accessible={!decorative} accessibilityRole={decorative ? undefined : 'image'} accessibilityLabel={label}
       aria-hidden={decorative} importantForAccessibility={decorative ? 'no-hide-descendants' : 'yes'}>
       <Svg width={size} height={size} viewBox={`${left} ${top} ${side} ${side}`}>
         {info.prop === 'mat' && !celebrate ? null : <Path d={`M${from} ${FLOOR + 3}H${to}`} stroke={colour.floor} strokeWidth={edge ? edge * 1.6 : 8} strokeLinecap="round" />}
         {info.prop === 'track' && !celebrate ? <Track at={at} color={edge ? c.outline : colour.mark} drop={edge ? 5 : 0} /> : null}
-        {celebrate || (bare && info.prop === 'post') ? null : <Prop prop={info.prop} x={info.propX} right={left + side} colour={colour} edge={c.outline} edgeWidth={edge} />}
+        {celebrate ? null : <Prop prop={prop} x={info.propX} colour={colour} edge={c.outline} edgeWidth={edge} />}
         {GROUPS.map((group) => (
-          <Group key={group.id} group={group} paths={paths} first={first} colour={colour} edge={edge} outline={c.outline} />
+          <Group key={group.id} group={group} paths={paths} first={first} colour={colour} edge={edge} outline={c.outline} cable={prop === 'machine'} />
         ))}
       </Svg>
     </View>
   );
 }
 
-function Group({ group, paths, first, colour, edge, outline }: { group: (typeof GROUPS)[number]; paths: SharedValue<string[]>; first: string[]; colour: (typeof wear)['sunny']; edge: number; outline: string }) {
+function Group({ group, paths, first, colour, edge, outline, cable }: { group: (typeof GROUPS)[number]; paths: SharedValue<string[]>; first: string[]; colour: (typeof wear)['sunny']; edge: number; outline: string; cable: boolean }) {
   // The near arm keeps a thin seam in every light, so a sleeve never melts into the shirt behind it.
   const seam = group.id === 'nearArm';
+  const band = cable ? figureInk.cable : figureInk.band;
+  const bandInk = cable ? colour.frame : colour.band;
   return (
     <>
       {edge && group.edge.length ? <Ink layers={group.edge} paths={paths} first={first} fill={outline} stroke={outline} width={edge * 2} /> : null}
@@ -93,10 +99,10 @@ function Group({ group, paths, first, colour, edge, outline }: { group: (typeof 
       {group.layers.map((layer) => {
         const line = LINES.includes(layer);
         if (layer === 'band' && edge) {
-          return [<Ink key="edge" layers={[layer]} paths={paths} first={first} stroke={outline} width={figureInk.band + edge * 2} />, <Ink key={layer} layers={[layer]} paths={paths} first={first} stroke={colour.band} width={figureInk.band} />];
+          return [<Ink key="edge" layers={[layer]} paths={paths} first={first} stroke={outline} width={band + (cable ? edge : edge * 2)} />, <Ink key={layer} layers={[layer]} paths={paths} first={first} stroke={bandInk} width={band} />];
         }
         return line
-          ? <Ink key={layer} layers={[layer]} paths={paths} first={first} stroke={colour[layer]} width={layer === 'smile' ? figureInk.smile : layer === 'sole' ? figureInk.sole : figureInk.band} />
+          ? <Ink key={layer} layers={[layer]} paths={paths} first={first} stroke={layer === 'band' ? bandInk : colour[layer]} width={layer === 'smile' ? figureInk.smile : layer === 'sole' ? figureInk.sole : band} />
           : <Ink key={layer} layers={[layer]} paths={paths} first={first} fill={colour[layer]} />;
       })}
     </>

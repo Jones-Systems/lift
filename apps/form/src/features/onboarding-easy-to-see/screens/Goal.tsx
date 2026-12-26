@@ -13,11 +13,13 @@ const PICTURE: Record<Goal, ThingName> = { steady: 'stairs', carry: 'bag', play:
 
 export function GoalStep({ a, set }: StepProps) {
   const { roomy, small } = useLook();
-  const first = buildPlan(a).moves[0]?.name.toLowerCase();
+  const leads = buildPlan(a).moves.filter((move) => move.focus).map((move) => move.name.toLowerCase());
+  const [first, second] = leads;
+  const so = a.goals.includes('unsure') ? 'That’s fine. We’ll start with a bit of everything.' : !first ? 'We’ll come back to that once you’ve been checked.' : `First: ${first}.${second ? ` Then: ${second}.` : ''}`;
   return (
     <View>
       <Heading title="What sounds good?" lead={a.goals.length ? undefined : 'Pick one or two.'}>
-        {a.goals.length ? <So text={`First up now: ${first}.`} testID="ets-so" /> : null}
+        {a.goals.length ? <So text={so} testID="ets-so" /> : null}
       </Heading>
       <View style={roomy ? s.column : s.grid}>
         {GOALS.map((goal, i) => (

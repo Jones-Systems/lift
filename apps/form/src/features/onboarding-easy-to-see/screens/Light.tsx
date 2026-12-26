@@ -2,8 +2,9 @@
 // contrast means; they point at the page they would rather read, and the real one turns into it.
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useReduceMotion } from '../../shared/motionProvider';
+import { BigFigure } from '../figure/BigFigure';
 import { Thing } from '../art/Thing';
 import { pages as P } from '../hello/lighttokens';
 import { LookIn, Say, useLook } from '../look';
@@ -59,12 +60,14 @@ function Option({ id, at, on, compact, width, named, onPress }: OptionProps) {
   }));
   return (
     <Pressable testID={`ets-light-${id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${NAMES[id]}. ${NOTES[id]}`} onPress={onPress}
+      // With very large words the name lines below say the same, so a screen reader meets each choice once.
+      focusable={named} aria-hidden={!named} importantForAccessibility={named ? 'yes' : 'no-hide-descendants'} accessibilityElementsHidden={!named}
       style={({ pressed }) => [s.column, on && s.front, { transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
       <Reanimated.View style={[s.cardSlot, motion]}>
         <View style={[s.card, { width, borderColor: c.ink, borderWidth: on ? P.ringOn : P.ring }]}>
           <LookIn light={id}><LittlePage width={width - (on ? P.ringOn : P.ring) * 2} compact={compact} /></LookIn>
         </View>
-        {on ? <View style={s.tick}><Settle from={1.7}><Tick size={M.check + M.tight} color={c.onAction} back={c.action} /></Settle></View> : null}
+        {on ? <View style={[s.tick, at === 2 && s.tickLeft]}><Settle from={1.7}><Tick size={M.check + M.tight} color={c.onAction} back={c.action} /></Settle></View> : null}
       </Reanimated.View>
       {named ? <View style={[s.name, chosen(on, c)]}><Say role="strong" color={on ? c.onChosen : c.ink} align="center">{NAMES[id]}</Say></View> : null}
     </Pressable>
@@ -94,10 +97,12 @@ export function LightPicker({ a, set, compact }: Pick) {
   const look = useLook();
   const column = (look.width - M.gutter * 2) / 3;
   const named = look.px('strong') * P.word <= column;
+  // Shorter pages when words are large or the phone is short, so all three and their names stay in view together.
+  const short = compact || !named || look.small;
   return (
     <View style={s.group} accessibilityRole="radiogroup" accessibilityLabel="How the pages look">
-      <View style={s.hand}>
-        {LIGHT_IDS.map((id, at) => <Option key={id} id={id} at={at} on={a.light === id} compact={compact} named={named} width={column + P.overlap * 2} onPress={() => set({ light: id })} />)}
+      <View style={[s.hand, !named && s.handLow]}>
+        {LIGHT_IDS.map((id, at) => <Option key={id} id={id} at={at} on={a.light === id} compact={short} named={named} width={column + P.overlap * 2} onPress={() => set({ light: id })} />)}
       </View>
       {named
         ? <Settle key={a.light} from={1.05}><Say role="body" align="center">{NOTES[a.light]}</Say></Settle>
@@ -110,7 +115,7 @@ export function LightPicker({ a, set, compact }: Pick) {
 export function MovingPicker({ a, set }: Pick) {
   const look = useLook();
   return (
-    <View style={[s.pair, look.roomy && s.pairTall]} accessibilityRole="radiogroup" accessibilityLabel="Moving pictures">
+    <View style={[s.pair, (look.roomy || look.small) && s.pairTall]} accessibilityRole="radiogroup" accessibilityLabel="Moving pictures">
       <Motion moves label="Moving pictures" on={a.moving} onPress={() => set({ moving: true })} testID="ets-moving-on" />
       <Motion label="Still pictures" on={!a.moving} onPress={() => set({ moving: false })} testID="ets-moving-off" />
     </View>
@@ -121,30 +126,27 @@ function Motion({ moves, label, on, onPress, testID }: { moves?: boolean; label:
   const { c } = useLook();
   // The example keeps moving after "hold still" is chosen, unless the phone itself asks for less movement.
   const calm = useReduceMotion();
-  const sway = useSharedValue(0);
-  useEffect(() => {
-    sway.value = 0;
-    if (!moves || calm) return;
-    const ease = { duration: P.swayMs, easing: Easing.inOut(Easing.sin) };
-    sway.value = withRepeat(withSequence(withTiming(1, ease), withTiming(-1, ease)), -1, true);
-  }, [calm, moves, sway]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: -Math.abs(sway.value) * P.rise }, { rotate: `${sway.value * P.sway}deg` }] }));
   return (
     <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={onPress}
       style={({ pressed }) => [s.motion, { backgroundColor: on ? c.chosen : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
-      <Reanimated.View style={motion}><Thing name="kite" size={P.small} /></Reanimated.View>
+      <View>
+        <View style={[s.frame, { backgroundColor: moves ? c.page.mint : c.page.sky }]}>
+          <LookIn still={!moves || calm}><BigFigure clip="heel-raise" size={P.small} decorative /></LookIn>
+        </View>
+        {on ? <View style={s.motionTick}><Settle from={1.7}><Tick size={P.smallTick} color={c.onTick} back={c.tick} /></Settle></View> : null}
+      </View>
       <Say role="strong" color={on ? c.onChosen : c.tileInk} style={s.shrink}>{label}</Say>
-      {on ? <View style={s.motionTick}><Settle from={1.7}><Tick size={M.check} color={c.onTick} back={c.tick} /></Settle></View> : null}
     </Pressable>
   );
 }
 
 export function LightStep({ a, set }: StepProps) {
+  const { roomy, small } = useLook();
   return (
     <View style={s.page}>
       <View style={s.head}>
         <Say role="title" accessibilityRole="header">Which one is kindest to your eyes?</Say>
-        <Say role="body">Tap one. The eye button changes it any time.</Say>
+        <Say role="body">{roomy || small ? 'Tap one to try it.' : 'Tap one and the whole page follows. The eye button changes it any time.'}</Say>
       </View>
       <LightPicker a={a} set={set} />
       <MovingPicker a={a} set={set} />
@@ -158,6 +160,7 @@ const s = StyleSheet.create({
   head: { gap: M.tight },
   group: { gap: M.tight },
   hand: { flexDirection: 'row', paddingTop: P.lift * 2 },
+  handLow: { paddingBottom: P.sink },
   column: { flex: 1, alignItems: 'center', gap: P.nameTop },
   cardSlot: { marginHorizontal: -P.overlap },
   front: { zIndex: 1 },
@@ -166,6 +169,7 @@ const s = StyleSheet.create({
   disc: { position: 'absolute' },
   go: { width: P.button, height: P.button, borderRadius: P.button / 2, alignItems: 'center', justifyContent: 'center' },
   tick: { position: 'absolute', top: -M.gap, right: -M.tight },
+  tickLeft: { left: -M.tight, right: 'auto' },
   name: { alignSelf: 'stretch', borderRadius: P.nameRadius, paddingVertical: P.namePad, paddingHorizontal: M.tight / 2 },
   line: { minHeight: M.target, borderRadius: M.tileRadius, flexDirection: 'row', alignItems: 'center', gap: M.tight, paddingHorizontal: M.gutter, paddingVertical: M.tight },
   blank: { width: M.check, height: M.check, borderRadius: M.check / 2, borderWidth: M.ring },
@@ -173,5 +177,6 @@ const s = StyleSheet.create({
   pair: { flexDirection: 'row', gap: M.gap },
   pairTall: { flexDirection: 'column' },
   motion: { flex: 1, minHeight: M.button, borderRadius: M.tileRadius, flexDirection: 'row', alignItems: 'center', gap: M.tight, padding: P.smallPad },
-  motionTick: { position: 'absolute', top: -M.tight, right: -M.tight / 2 },
+  frame: { width: P.small, height: P.small, borderRadius: P.small / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  motionTick: { position: 'absolute', top: -M.tight / 2, left: -M.tight / 2 },
 });

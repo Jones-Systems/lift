@@ -1,14 +1,16 @@
 // About you: only what the plan uses. A name badge that writes itself, the weights you think in, and body weight for the
 // one place it counts. Age and height are not asked, because nothing here uses them.
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Say, useLook } from '../look';
-import { loadLabel, type Unit } from '../model';
-import { Ask, BigButton, RoundButton, Settle, type Explain } from '../parts';
+import { loadLabel } from '../model';
+import { Ask, Glyph, RoundButton, Settle, type Explain } from '../parts';
 import { lights, measure as M } from '../tokens';
 import type { StepProps } from '../types';
-import { Chip, Heading, So, Sub } from './bits';
+import { Sub } from './bits';
+import { pick } from './choicetokens';
 import { page as P } from './screentokens';
+import { UnitDumbbell } from './UnitDumbbell';
 
 const WHY: Explain = {
   title: 'Where your weight is used',
@@ -23,6 +25,12 @@ const FIRST_KG = 70;
 /** The badge is printed: it keeps its own colours in every light, so the words on it read the same. */
 const PRINT = lights.sunny.art;
 
+/** The size at which the longest word of `text` still fits on one line, so a long name shows from its first letter. */
+function fit(text: string, size: number, room: number, wide: number): number {
+  const longest = Math.max(1, ...text.split(/[\s-]+/).map((word) => word.length));
+  return Math.max(pick.nameMin, Math.min(size, room / (longest * wide)));
+}
+
 export function YouStep({ a, set, ask }: StepProps) {
   const look = useLook();
   const { c } = look;
@@ -34,35 +42,51 @@ export function YouStep({ a, set, ask }: StepProps) {
     set({ bodyKg: Math.min(500, Math.max(15, raw)) });
   };
   const shown = kg === null ? '–' : String(Math.round(a.unit === 'kg' ? kg : kg / KG_PER_LB));
+  const name = a.name.trim();
+  const page = look.width - M.gutter * 2;
+  const title = look.px('title');
+  const inside = page - (look.small ? M.tight : P.badgePad) * 2 - M.gap * 2;
+  // The box holds one line, so the whole name is made to fit it, spaces and all.
+  const typed = fit(a.name.replace(/[\s-]/g, '_') || 'your name', title, inside, pick.nameWide);
+  const hello = fit(name, title, page, pick.titleWide);
   return (
     <View>
       <View style={[s.badge, look.small && s.badgeSmall, { backgroundColor: PRINT.tomatoDeep, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ rotate: P.badgeTilt }] }]}>
         <Say role="strong" color={PRINT.cream} align="center">Hello, I’m</Say>
-        <TextInput testID="ets-name" value={a.name} onChangeText={(name) => set({ name })} maxLength={P.badgeMaxChars} allowFontScaling={false} autoComplete="given-name"
+        <TextInput testID="ets-name" value={a.name} onChangeText={(next) => set({ name: next })} maxLength={P.badgeMaxChars} allowFontScaling={false} autoComplete="given-name"
           accessibilityLabel="Your first name or a nickname, optional" placeholder="your name" placeholderTextColor={PRINT.woodDeep} returnKeyType="done"
-          style={[s.input, look.type('title'), { backgroundColor: PRINT.cream, color: PRINT.ink }]} />
+          style={[s.input, look.type('title'), { fontSize: typed, backgroundColor: PRINT.cream, color: PRINT.ink }]} />
       </View>
-      <Heading title={a.name.trim() ? `Lovely to meet you, ${a.name.trim()}.` : 'What should we call you?'} lead={a.name.trim() ? undefined : 'A nickname is fine. So is leaving it blank.'} />
+      <View style={s.meet}>
+        <Say role="title" accessibilityRole="header">{name ? <>Lovely to meet you, <Say role="title" style={{ fontSize: hello, lineHeight: title * 1.08 }}>{`${name}.`}</Say></> : 'What should we call you?'}</Say>
+        {name ? null : <Say role="lead">A nickname is fine. So is leaving it blank.</Say>}
+      </View>
       <Sub>Weights in</Sub>
-      <View style={s.row} accessibilityRole="radiogroup">
-        {([['kg', 'Kilograms'], ['lb', 'Pounds']] as const).map(([unit, label]) => (
-          <Chip key={unit} role="radio" label={label} on={a.unit === unit} onPress={() => set({ unit: unit as Unit })} testID={`ets-unit-${unit}`} />
-        ))}
+      <View style={s.units}>
+        <UnitDumbbell unit={a.unit} onPick={(unit) => set({ unit })} width={page} />
+        <Say role="body" align="center" testID="ets-so" accessibilityLiveRegion="polite">{`A light dumbbell will read ${loadLabel(3, a.unit).replace(' ', '\u00A0')}.`}</Say>
       </View>
-      <So text={`A light dumbbell will read ${loadLabel(3, a.unit)}.`} testID="ets-so" />
       {weigh ? (
-        <Settle style={s.weigh}>
+        <Settle style={s.weigh} from={1.04}>
           <View style={s.weighRow}>
-            <RoundButton glyph="minus" label="Less" onPress={() => step(-1)} testID="ets-weight-less" size={M.button} />
+            <RoundButton glyph="minus" label="Less" onPress={() => step(-1)} testID="ets-weight-less" />
             <View accessible accessibilityLiveRegion="polite" accessibilityLabel={kg === null ? 'No body weight entered' : `${shown} ${a.unit}`} style={s.fill}>
-              <Say role="number" align="center" style={{ fontSize: look.px('number') * P.weightNumber, lineHeight: look.px('number') * P.weightNumber }}>{shown}</Say>
-              <Say role="strong" align="center">{a.unit === 'kg' ? 'kilograms' : 'pounds'}</Say>
+              <Say role="title" align="center">{kg === null ? shown : `${shown} ${a.unit}`}</Say>
             </View>
-            <RoundButton glyph="plus" label="More" onPress={() => step(1)} testID="ets-weight-more" size={M.button} />
+            <RoundButton glyph="plus" label="More" onPress={() => step(1)} testID="ets-weight-more" />
           </View>
-          <BigButton quiet glyph={null} label="I’d rather not say" onPress={() => { set({ bodyKg: null }); setWeigh(false); }} testID="ets-weight-skip" />
+          <Pressable testID="ets-weight-skip" accessibilityRole="button" accessibilityLabel="I’d rather not say" onPress={() => { set({ bodyKg: null }); setWeigh(false); }}
+            style={({ pressed }) => [s.plain, { opacity: pressed ? 0.7 : 1 }]}>
+            <Say role="body" align="center" style={s.under}>I’d rather not say</Say>
+          </Pressable>
         </Settle>
-      ) : <BigButton quiet glyph="plus" label="Body weight (optional)" onPress={() => setWeigh(true)} testID="ets-weight-add" />}
+      ) : (
+        <Pressable testID="ets-weight-add" accessibilityRole="button" accessibilityLabel="Body weight (optional)" onPress={() => setWeigh(true)}
+          style={({ pressed }) => [s.quiet, { backgroundColor: c.tile, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+          <Glyph name="plus" size={M.bead * 2} color={c.tileInk} />
+          <Say role="body" color={c.tileInk} style={s.shrink}>Body weight (optional)</Say>
+        </Pressable>
+      )}
       <Ask label="Where is that used?" onPress={() => ask(WHY)} testID="ets-ask-weight" />
     </View>
   );
@@ -73,7 +97,12 @@ const s = StyleSheet.create({
   badge: { borderRadius: P.badgeRadius, padding: P.badgePad, paddingTop: M.gap - 4, gap: M.tight, marginTop: M.tight, marginBottom: M.wide },
   badgeSmall: { padding: M.tight, paddingTop: M.tight, marginBottom: M.gap },
   input: { minHeight: P.badgeInput, borderRadius: P.badgeRadius / 2, textAlign: 'center', paddingHorizontal: M.gap, width: '100%' },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: P.chipGap, paddingTop: M.tight },
-  weigh: { gap: M.gap },
+  shrink: { flexShrink: 1 },
+  under: { textDecorationLine: 'underline' },
+  meet: { gap: P.headGap, paddingBottom: M.gap },
+  units: { gap: M.tight + 2, paddingTop: M.tight, paddingBottom: M.gap },
+  weigh: { maxWidth: M.target * 5 },
   weighRow: { flexDirection: 'row', alignItems: 'center' },
+  plain: { minHeight: pick.footMin, justifyContent: 'center' },
+  quiet: { minHeight: pick.footMin, borderRadius: pick.quietRadius, paddingHorizontal: pick.quietPad, paddingVertical: M.tight, flexDirection: 'row', alignItems: 'center', gap: M.tight, alignSelf: 'flex-start', maxWidth: '100%' },
 });

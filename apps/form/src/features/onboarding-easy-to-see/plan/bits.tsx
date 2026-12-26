@@ -22,7 +22,7 @@ export function useSpot(): (tone: PageTone) => string {
 }
 
 /** The figure standing on a round of colour. Held still, the start and the end of the move stand side by side. */
-export function Show({ clip, bare, tone, size, testID, both = true }: { clip: ClipId; bare: boolean; tone: PageTone; size: number; testID?: string; both?: boolean }) {
+export function Show({ clip, tool, tone, size, reps, testID, both = true }: { clip: ClipId; tool: PlanMove['tool']; tone: PageTone; size: number; reps?: number; testID?: string; both?: boolean }) {
   const { still, c } = useLook();
   const spot = useSpot();
   const back = (side: number) => <View style={[s.under, { width: side * P.disc, height: side * P.disc, borderRadius: side, left: side * (1 - P.disc) * P.half, top: side * (1 - P.disc) * P.half, backgroundColor: spot(tone) }]} />;
@@ -30,13 +30,13 @@ export function Show({ clip, bare, tone, size, testID, both = true }: { clip: Cl
     const side = size * P.showPair;
     return (
       <View style={s.pair}>
-        <View>{back(side)}<BigFigure clip={clip} bare={bare} size={side} pose="start" decorative /></View>
+        <View>{back(side)}<BigFigure clip={clip} tool={tool} size={side} pose="start" decorative /></View>
         <Glyph name="next" size={M.check} color={c.ink} />
-        <View>{back(side)}<BigFigure clip={clip} bare={bare} size={side} testID={testID} /></View>
+        <View>{back(side)}<BigFigure clip={clip} tool={tool} size={side} testID={testID} /></View>
       </View>
     );
   }
-  return <View>{back(size)}<BigFigure clip={clip} bare={bare} size={size} testID={testID} /></View>;
+  return <View>{back(size)}<BigFigure clip={clip} tool={tool} size={size} reps={reps} testID={testID} /></View>;
 }
 
 /** "10", "10", "8": each set is one small step, with its own count. */
@@ -55,19 +55,29 @@ export function countOf(reps: string): { count: number; unit: 'times' | 'steps' 
   return { count: Number.parseInt(reps, 10) || 0, unit: reps.includes('steps') ? 'steps' : 'times' };
 }
 
-/** "Bodyweight", "2 kg" or "2 to 4 kg". */
-export function weightWords(sets: readonly PlanSet[], unit: Unit): string {
+export function many(count: number, word: string): string {
+  return `${count} ${count === 1 ? word.replace(/s$/, '') : word}`;
+}
+
+/** "Bodyweight", "With your band", "2 kg" or "2 to 4 kg". */
+export function weightWords({ sets, tool }: Pick<PlanMove, 'sets' | 'tool'>, unit: Unit): string {
+  if (tool === 'bands') return 'With your band';
   const labels = [...new Set(sets.map((set) => loadLabel(set.kg, unit)))];
   if (labels.length < 2) return labels[0] ?? '';
   return `${labels[0].replace(/ (kg|lb)$/, '')} to ${labels[labels.length - 1]}`;
 }
 
-/** "2 sets of 10, bodyweight", or "10, 10, 8, bodyweight" when the sets differ. */
-export function setsWords(move: Pick<PlanMove, 'sets'>, unit: Unit): string {
-  const counts = move.sets.map((set) => countOf(set.reps).count);
-  const { unit: word } = countOf(move.sets[0]?.reps ?? '');
-  const same = counts.every((count) => count === counts[0]);
-  return `${counts.length} sets${same ? ` of ${counts[0]}` : `: ${counts.slice(0, -1).join(', ')} and ${counts[counts.length - 1]}`}${word === 'steps' ? ' steps' : ''}, ${weightWords(move.sets, unit).toLowerCase()}`;
+/** "2 sets of 10", "2 sets of 30 steps", or "3 sets: 10, 10 and 8" when the sets differ. */
+export function countWords({ sets }: Pick<PlanMove, 'sets'>): string {
+  const counts = sets.map((set) => countOf(set.reps).count);
+  const last = counts[counts.length - 1];
+  const steps = countOf(sets[0]?.reps ?? '').unit === 'steps';
+  const each = counts.every((count) => count === last) ? ` of ${last}` : `: ${counts.slice(0, -1).join(', ')} and ${last}`;
+  return `${many(counts.length, 'sets')}${each}${steps ? (last === 1 ? ' step' : ' steps') : ''}`;
+}
+
+export function setsWords(move: Pick<PlanMove, 'sets' | 'tool'>, unit: Unit): string {
+  return `${countWords(move)}, ${weightWords(move, unit).toLowerCase()}`;
 }
 
 /** A quiet, underlined action with a full-size target. */

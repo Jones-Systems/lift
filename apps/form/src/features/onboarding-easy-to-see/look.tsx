@@ -61,10 +61,11 @@ export function LookProvider({ choice, children }: { choice: LookChoice; childre
   return <LookContext.Provider value={look}>{children}</LookContext.Provider>;
 }
 
-/** A small piece of the page drawn in a light of its own, for choosing between them. */
-export function LookIn({ light, children }: { light: LightId; children: ReactNode }) {
+/** A small piece of the page drawn in a light, or a stillness, of its own, for choosing between them. */
+export function LookIn({ light: own, still, children }: { light?: LightId; still?: boolean; children: ReactNode }) {
   const outer = useLook();
-  const look = useMemo<Look>(() => ({ ...outer, light, c: lights[light], disc: (_tone, next) => (light === 'clear' ? clearDisc[next] : lights[light].page[next]) }), [light, outer]);
+  const light = own ?? outer.light;
+  const look = useMemo<Look>(() => ({ ...outer, still: still ?? outer.still, light, c: lights[light], disc: (_tone, next) => (light === 'clear' ? clearDisc[next] : lights[light].page[next]) }), [light, outer, still]);
   return <LookContext.Provider value={look}>{children}</LookContext.Provider>;
 }
 
