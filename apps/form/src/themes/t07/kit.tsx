@@ -28,9 +28,9 @@ export function Pill({ label, onPress, tone = 'ink', icon, trailing, wide, disab
     <View style={[wide ? s.wide : s.hug, style]}>
       <Squash label={label} hint={hint} onPress={onPress} disabled={disabled} testID={testID}
         style={[s.pill, small && s.pillSmall, large && s.pillLarge, { backgroundColor: fill }, tone === 'white' && s.lift]}>
-        {icon && !(large && wide) ? <Glyph name={icon} size={small ? 20 : 24} color={ink} /> : null}
+        {icon && !(large && wide) ? <View style={s.mark}><Glyph name={icon} size={small ? 20 : 24} color={ink} /></View> : null}
         <Txt role={small ? 'strong' : 'button'} color={ink} align="center" style={s.pillText}>{label}</Txt>
-        {trailing ? <Glyph name={trailing} size={small ? 20 : 24} color={ink} /> : null}
+        {trailing ? <View style={s.mark}><Glyph name={trailing} size={small ? 20 : 24} color={ink} /></View> : null}
       </Squash>
     </View>
   );
@@ -194,6 +194,7 @@ const s = StyleSheet.create({
   shrink: { flexShrink: 1 },
   wide: { alignSelf: 'stretch' },
   hug: { alignSelf: 'flex-start' },
+  mark: { flexShrink: 0 },
   pillLarge: { paddingHorizontal: sp[18] },
   pill: { minHeight: sp[60], paddingHorizontal: sp[28], paddingVertical: sp[14], borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp[10] },
   pillSmall: { minHeight: sp[48], paddingHorizontal: sp[20], paddingVertical: sp[10], gap: sp[8] },

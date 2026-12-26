@@ -9,7 +9,7 @@ import type { ScreenId, VariantProps } from '../../types';
 import { readyWorkout } from '../core/model';
 import { useChrome, useFormApp, useThemeText, type Chrome, type FormApp } from '../core/useFormApp';
 import { Calm, Glyph, Pill, rememberTouch, ShellContext, springOf, Squash, Txt, useCalm, type GlyphName, type Shell } from './kit';
-import { c, hueOf, layer, radius, shadow, sp, type, type Hue } from './tokens';
+import { c, hueOf, layer, radius, shadow, sp, time, type, type Hue } from './tokens';
 import { Coach } from './Coach';
 import { History } from './History';
 import { Plan } from './Plan';
@@ -28,7 +28,7 @@ export default function MotionColor(props: VariantProps) {
   const chrome = useChrome(useSafeAreaInsets());
   const [status, setStatus] = useState<string>(c.ink);
   const [covered, setCovered] = useState(false);
-  const [nav, setNav] = useState(true);
+  const [nav, setNav] = useState(() => !(app.state.tab === 'workout' && app.state.session));
   const [blob, setBlob] = useState<Hue>(() => hueOf(readyWorkout(app.state).items[0].exerciseId));
   const [offsets] = useState<Record<string, number>>({});
   const shell = useMemo<Shell>(() => ({ top: chrome.top, bottom: chrome.bottom + NAV_HEIGHT + sp[12], setStatus, setCovered, setNav, setBlob, offsets }), [chrome.top, chrome.bottom, offsets]);
@@ -44,7 +44,7 @@ export default function MotionColor(props: VariantProps) {
             {tab === 'today' ? <Today app={app} /> : tab === 'plan' ? <Plan app={app} /> : tab === 'workout' ? <Workout app={app} />
               : tab === 'coach' ? <Coach app={app} /> : launch === 'history' ? <History app={app} /> : <Progress app={app} />}
           </KeyboardAvoidingView>
-          <Notice app={app} lift={nav ? shell.bottom : chrome.bottom + sp[16]} />
+          <Notice app={app} place={nav ? { bottom: shell.bottom + sp[8] } : { top: chrome.top + sp[112] }} />
           <Nav app={app} shown={nav} blob={blob} inset={chrome.bottom} />
           {chrome.simulated ? <Simulated chrome={chrome} ink={ink} /> : null}
         </View>
@@ -74,6 +74,14 @@ function Nav({ app, shown, blob, inset }: { app: FormApp; shown: boolean; blob: 
   useEffect(() => { away.value = calm ? Number(!shown) : withSpring(shown ? 0 : 1, springOf('heavy')); }, [shown, calm, away]);
   const slide = useAnimatedStyle(() => ({ left: left.value, width: Math.max(sp[48], right.value - left.value) }));
   const drop = useAnimatedStyle(() => ({ transform: [{ translateY: away.value * (NAV_HEIGHT + inset + sp[32]) }] }));
+  // Off screen it is gone, so a keyboard or screen reader cannot wander into it.
+  const [gone, setGone] = useState(!shown);
+  useEffect(() => {
+    if (shown) { setGone(false); return undefined; }
+    const timer = setTimeout(() => setGone(true), calm ? 0 : time.flood);
+    return () => clearTimeout(timer);
+  }, [shown, calm]);
+  if (gone && !shown) return null;
   return (
     <Reanimated.View style={[s.nav, { width, bottom: Math.max(sp[10], inset) }, drop]} accessibilityRole="tablist" aria-hidden={!shown || undefined} pointerEvents={shown ? 'auto' : 'none'}>
       <Reanimated.View style={[s.blob, { backgroundColor: blob.base }, slide]} />
@@ -92,13 +100,15 @@ function Nav({ app, shown, blob, inset }: { app: FormApp; shown: boolean; blob: 
   );
 }
 
-function Notice({ app, lift }: { app: FormApp; lift: number }) {
+/** Above the tabs, or under the workout's header while the tabs are away, so it never covers the button in use. */
+function Notice({ app, place }: { app: FormApp; place: { top?: number; bottom?: number } }) {
   const { notice } = app.state;
   const { act } = app;
   const calm = useCalm();
   const up = useSharedValue(calm ? 1 : 0);
   const id = notice?.id;
   const undo = !!notice?.undo;
+  const side = place.top === undefined ? 1 : -1;
   useEffect(() => {
     if (id === undefined) return undefined;
     up.value = 0;
@@ -106,11 +116,11 @@ function Notice({ app, lift }: { app: FormApp; lift: number }) {
     const timer = setTimeout(() => act({ type: 'dismiss-notice' }), undo ? 10000 : 5000);
     return () => clearTimeout(timer);
   }, [id, undo, calm, up, act]);
-  const pop = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * sp[60] }, { scale: 0.8 + 0.2 * up.value }] }));
+  const pop = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * side * sp[60] }, { scale: 0.8 + 0.2 * up.value }] }));
   const dismiss = useCallback(() => act({ type: 'dismiss-notice' }), [act]);
   if (!notice) return null;
   return (
-    <Reanimated.View style={[s.notice, { bottom: lift + sp[8] }, pop]}>
+    <Reanimated.View style={[s.notice, place, pop]}>
       <Txt role="strong" color={c.white} live style={s.noticeText}>{notice.text}</Txt>
       {notice.undo ? <Pill small tone="white" label="Undo" onPress={() => act({ type: 'undo' })} />
         : <Squash label="Dismiss" onPress={dismiss} style={s.noticeClose}><Glyph name="close" size={20} color={c.white} /></Squash>}
