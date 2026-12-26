@@ -11,8 +11,8 @@ const never = { reduceMotion: ReduceMotion.Never } as const;
 /** Points per second squared, so a piece thrown at 700 peaks at about 160. */
 const GRAVITY = 1500;
 const FLIGHT_S = 2.6;
-const BALLS = 13;
-const RIBBONS = 11;
+const BALLS = 0;
+const RIBBONS = 16;
 /** The same scatter every time: a cheap repeatable 0..1. */
 const chance = (n: number) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5; return x - Math.floor(x); };
 
@@ -36,10 +36,16 @@ export function Burst({ hues, width, height }: { hues: readonly Hue[]; width: nu
   const inner = figure * 0.62;
   // Both upper corners stay in the first colour, where the status bar's text is.
   const outer = Math.hypot(width / 2 - sp[88], ground - sp[36]);
+  /** Each colour sweeps further up and to the right than the last, like a trail behind the jump, not an arch over it. */
+  const sweep = (n: number) => {
+    const k = (hues.length - 2 - n) / Math.max(1, hues.length - 2);
+    const r = inner + (outer - inner) * k;
+    return { x: width / 2 + (r - inner) * 0.62, y: ground - inner * 0.62 + (r - inner) * 0.42, r };
+  };
   return (
     <View style={[s.art, { height, backgroundColor: hues[0].base }]}>
       {hues.slice(1).map((tone, n) => (
-        <Disc key={`${tone.name}-${again}`} order={n} color={tone.base} x={width / 2} y={ground} r={inner + ((outer - inner) * (hues.length - 2 - n)) / Math.max(1, hues.length - 2)} />
+        <Disc key={`${tone.name}-${again}`} order={n} color={tone.base} {...sweep(n)} />
       ))}
       <View pointerEvents="none" style={StyleSheet.absoluteFill} aria-hidden>
         {Array.from({ length: BALLS + RIBBONS }, (_, n) => (

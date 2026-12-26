@@ -72,7 +72,7 @@ export const GROUP = {
   goal: 12,
   members: [
     { id: 'you', name: 'You', done: 1, goal: 3, line: 'Today is full-body.' },
-    { id: 'kit', name: 'Kit', done: 3, goal: 3, line: 'All three done!' },
+    { id: 'kit', name: 'Kit', done: 3, goal: 3, line: 'All three done.' },
     { id: 'robin', name: 'Robin', done: 2, goal: 3, line: 'Moved this morning.' },
     { id: 'sol', name: 'Sol', done: 2, goal: 3, line: 'Tried split squats.' },
   ],

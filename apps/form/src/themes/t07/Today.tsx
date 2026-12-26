@@ -11,7 +11,7 @@ import { currentItem, currentSet, doneOn, elapsedMs, elapsedClock, GROUP, PERSON
 import { useThemeText, type FormApp } from '../core/useFormApp';
 import { Flood, Glyph, MoveBall, Mover, Page, Pill, Roll, Splash, springOf, Squash, Swing, Txt, useCalm, useShell, useShellLook } from './kit';
 import { Track } from './Track';
-import { c, fade, hue as hues, hueOf, radius, share, sp, time, type Hue } from './tokens';
+import { c, hue as hues, hueOf, radius, share, sp, time, type Hue } from './tokens';
 import { WeekArc } from './Week';
 
 /** How long each movement plays before the field floods to the next one. */
@@ -178,12 +178,12 @@ function Group({ app }: { app: FormApp }) {
           </Swing>
         ))}
       </View>
-      <Txt role="body" color={c.soft} align="center">{left ? `${left} more together and the week is yours.` : 'You all did it. What a week!'}</Txt>
+      <Txt role="body" color={c.soft} align="center">{left ? `${left} more together and the week is yours.` : 'You all did it. A very good week.'}</Txt>
     </View>
   );
 }
 
-/** One workout rolling along the tube to its place; an empty place waits where nobody has been yet. */
+/** One workout sliding along the bar to its place; an empty place waits where nobody has been yet. */
 function Rolling({ order, go, tone }: { order: number; go: boolean; tone: Hue | null }) {
   const calm = useCalm();
   const at = useSharedValue(calm || !tone ? 0 : -(order + 2) * sp[22]);
@@ -248,9 +248,9 @@ const s = StyleSheet.create({
   section: { paddingHorizontal: sp[24], paddingTop: sp[24], gap: sp[14] },
   groupHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: sp[8] },
   count: { flexDirection: 'row', alignItems: 'baseline' },
-  tube: { flexDirection: 'row', justifyContent: 'space-between', padding: sp[4], borderRadius: radius.pill, backgroundColor: c.mist, overflow: 'hidden' },
-  place: { width: sp[24], height: sp[24], borderRadius: sp[12] },
-  empty: { backgroundColor: c.white, opacity: fade.full },
+  tube: { flexDirection: 'row', gap: sp[3], borderRadius: radius.pill, overflow: 'hidden' },
+  place: { flex: 1, height: sp[16], borderRadius: sp[3] },
+  empty: { backgroundColor: c.mistDeep },
   people: { flexDirection: 'row' },
   person: { flex: 1 },
   personIn: { alignItems: 'center', gap: sp[4] },

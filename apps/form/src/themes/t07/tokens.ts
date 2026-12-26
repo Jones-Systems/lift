@@ -1,4 +1,4 @@
-// Motion Color: one flat hue per movement, a deep indigo ink, white, and big round shapes. Every value a screen uses.
+// Motion Color: one flat hue per movement, a deep indigo ink, white, and big round shapes. The hues are printed-poster hues, a shade below pure. Every value a screen uses.
 import type { ExerciseId } from '../core/library';
 
 export const sp = {
@@ -25,14 +25,14 @@ export const c = {
 export type Hue = Readonly<{ name: string; base: string; on: string; deep: string; wash: string; tint: string }>;
 /** base: the field. on: text on the field. deep: text on white or on wash. wash: pale ground. tint: echoes on the field. */
 export const hue = {
-  tangerine: { name: 'tangerine', base: '#FF7A2E', on: c.ink, deep: '#A33700', wash: '#FFE8DA', tint: '#FFC29B' },
-  cobalt: { name: 'cobalt', base: '#2F4DFF', on: c.white, deep: '#1D36CC', wash: '#E2E7FF', tint: '#8FA0FF' },
-  pink: { name: 'pink', base: '#FF5C93', on: c.ink, deep: '#AD0E4C', wash: '#FFE0EB', tint: '#FFB3CD' },
-  green: { name: 'green', base: '#1FC582', on: c.ink, deep: '#08633F', wash: '#D6F6E8', tint: '#9BEBCB' },
-  sun: { name: 'sun', base: '#FFC928', on: c.ink, deep: '#735200', wash: '#FFF2C9', tint: '#FFE9A3' },
-  sky: { name: 'sky', base: '#22BDF0', on: c.ink, deep: '#075E80', wash: '#D8F3FD', tint: '#A6E5FA' },
-  violet: { name: 'violet', base: '#7B4DF2', on: c.white, deep: '#5A2BD0', wash: '#EAE2FF', tint: '#BBA3FA' },
-  red: { name: 'red', base: '#FF6257', on: c.ink, deep: '#A81E17', wash: '#FFE3E0', tint: '#FFB9B3' },
+  tangerine: { name: 'tangerine', base: '#F26A32', on: c.ink, deep: '#9C3608', wash: '#FCE6DA', tint: '#F9B993' },
+  cobalt: { name: 'cobalt', base: '#2C44D6', on: c.white, deep: '#2136B4', wash: '#E1E6FB', tint: '#8E9CF0' },
+  pink: { name: 'pink', base: '#E8678F', on: c.ink, deep: '#9C1549', wash: '#FBE1E9', tint: '#F5B3C7' },
+  green: { name: 'green', base: '#2BAF82', on: c.ink, deep: '#0B5E40', wash: '#D8F1E7', tint: '#97DCC3' },
+  sun: { name: 'sun', base: '#F3BA35', on: c.ink, deep: '#6F5000', wash: '#FCF0CF', tint: '#FAE0A0' },
+  sky: { name: 'sky', base: '#3FADD6', on: c.ink, deep: '#0B5A78', wash: '#DBF0F8', tint: '#A5DAEE' },
+  violet: { name: 'violet', base: '#6A4AD0', on: c.white, deep: '#5230B4', wash: '#E8E2FA', tint: '#B3A2EC' },
+  red: { name: 'red', base: '#EA6156', on: c.ink, deep: '#9C231B', wash: '#FBE3E0', tint: '#F6B7B1' },
 } as const satisfies Record<string, Hue>;
 export type HueName = keyof typeof hue;
 

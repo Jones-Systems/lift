@@ -1,7 +1,7 @@
-// The group, drawn in the margin: four small faces and the vine they are growing together this week.
+// The group, drawn in the margin: four small portraits and the vine they are growing together this week.
 import { useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, G, Path } from 'react-native-svg';
+import Svg, { G, Path } from 'react-native-svg';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useInView } from '../core/inview';
 import { useBox, useMotion } from './base';
@@ -12,7 +12,7 @@ import { c, paint, sp, time, type PaintName } from './tokens';
 type Look = { tone: PaintName; hair: string; hairColor: string; extra?: string; extraWidth?: number };
 /** Hair and one telling detail each, on a 48 grid with the face centred at 24, 26. */
 const LOOKS: Readonly<Record<string, Look>> = {
-  you: { tone: 'honey', hairColor: c.hair, hair: 'M11.4 24C9.6 14.6 15 7.6 19 9.4C21 5.6 25.6 5.4 27 8.4C32.6 6 39 13.4 36.6 23.4C33.6 21 31 18.6 29 16.4C24 18.6 17.6 18.4 14.6 17.4C13.4 19.6 12.4 21.8 11.4 24Z', extra: 'M12 19.4C19 16.4 29 16.4 36.4 18.8', extraWidth: 3 },
+  you: { tone: 'honey', hairColor: c.hair, hair: 'M11.4 24C9.6 14.6 15 7.6 19 9.4C21 5.6 25.6 5.4 27 8.4C32.6 6 39 13.4 36.6 23.4C33.6 21 31 18.6 29 16.4C24 18.6 17.6 18.4 14.6 17.4C13.4 19.6 12.4 21.8 11.4 24Z' },
   kit: { tone: 'sage', hairColor: c.hairChestnut, hair: 'M10.4 32C7.4 20 13 8.4 24 8.4C35 8.4 40.6 20 37.6 32C35 30 34.6 24 33.4 19.4C27 20 21 18 17.4 14.6C15.6 20 14.6 28 10.4 32Z' },
   robin: { tone: 'coral', hairColor: c.hairSilver, hair: 'M11.6 22C11 12.6 17 7.4 24.2 7.4C31.4 7.4 37 12.6 36.4 22C34 18.4 32.6 15.6 24 15.2C15.6 15.6 14 18.4 11.6 22Z', extra: 'M15.4 26.2C15.4 23 21.8 23 21.8 26.2C21.8 29.6 15.4 29.6 15.4 26.2ZM26.4 26.2C26.4 23 32.8 23 32.8 26.2C32.8 29.6 26.4 29.6 26.4 26.2ZM21.8 25.8C23.2 24.8 25 24.8 26.4 25.8', extraWidth: 1.4 },
   sol: { tone: 'plum', hairColor: c.hairDark, hair: 'M12 22C9 18 11 12 14.6 12C14 7.6 19.6 5 22.4 7.4C25 4 31 5.6 31.4 9.4C36 9 39 15 36.2 21.6C34 19.6 32.6 17.6 31 16C26 17.4 20 17.2 16.4 16C14.6 18 13.4 20 12 22Z' },
@@ -28,12 +28,9 @@ export function Face({ id, size = 56 }: { id: string; size?: number }) {
         <Path d="M13 45.6C13.6 39.4 17.4 37.4 24 37.2C30.6 37.4 34.6 39.4 35.2 45.6" fill={paint[tone].mid} stroke={c.ink} strokeWidth={1.5} strokeLinecap="round" />
         <Path d="M12.4 24C12 33.4 17 39.4 24 39.4C31 39.4 36 33.4 35.6 24C35.4 15.4 31 11.4 24 11.4C17 11.4 12.6 15.4 12.4 24Z" fill={c.skin} stroke={c.ink} strokeWidth={1.5} />
         <Path d={hair} fill={hairColor} stroke={c.ink} strokeWidth={1.1} strokeLinejoin="round" />
-        {extra ? <Path d={extra} fill="none" stroke={extraWidth && extraWidth > 2 ? paint.coral.mid : c.ink} strokeWidth={extraWidth} strokeLinecap="round" /> : null}
-        <Circle cx={18.8} cy={26.4} r={1.35} fill={c.ink} />
-        <Circle cx={29.4} cy={26.2} r={1.35} fill={c.ink} />
-        <Path d="M20.2 32C22 34.2 26 34.2 28.2 31.6" fill="none" stroke={c.ink} strokeWidth={1.5} strokeLinecap="round" />
-        <Circle cx={15.6} cy={30.4} r={2} fill={paint.coral.mid} fillOpacity={0.45} />
-        <Circle cx={32.4} cy={30.2} r={2} fill={paint.coral.mid} fillOpacity={0.45} />
+        {extra ? <Path d={extra} fill="none" stroke={c.ink} strokeWidth={extraWidth} strokeLinecap="round" /> : null}
+        <Path d="M24.6 25.4C25 27.6 26 29 25.8 29.8C25.4 30.5 24.2 30.4 23.4 30.2" fill="none" stroke={c.ink} strokeWidth={1.2} strokeLinecap="round" />
+        <Path d="M21.6 34C23 34.6 25.4 34.6 26.8 33.8" fill="none" stroke={c.ink} strokeWidth={1.2} strokeLinecap="round" />
       </Svg>
     </View>
   );

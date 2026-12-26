@@ -15,6 +15,9 @@ const add = (a: Point, b: Point, k = 1): Point => [a[0] + b[0] * k, a[1] + b[1] 
 const mix = (a: Point, b: Point, k: number): Point => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
 const unit = (a: Point, b: Point): Point => { const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / long, (b[1] - a[1]) / long]; };
 
+/** The head's size beside the rig's own, so the figure has a grown-up's proportions. */
+const HEAD = 0.88;
+
 /** A limb: a rounded, tapering sausage from `a` to `b`, fuller at `bulge` along the way. Always wound the same way, so limbs join into one shape. */
 function limb(a: Point, b: Point, ra: number, rb: number, seed: number, bulge = 0, rough = 0.5): string {
   const u = unit(a, b);
@@ -128,17 +131,16 @@ export function drawPose(points: readonly number[], held: HeldLoad, line: number
   out.push({ d: placed(chest, front, spine, [[2, -22], [6, -29], [6, -37]], s + 66, 0.5, false), paint: 'line' });
   if (raised) { if (held === 'pair' || held === 'single') hold('N', 204); arm('N', 110); }
 
-  // Head: a soft egg with a nose, an ear, a dot for an eye and hair that will not lie flat.
-  const h = (list: readonly Point[], seed: number, rough = 0.35, closed = true) => placed(headAt, face, up, list, s + seed, rough, closed);
+  // Head: a grown-up's, about an eighth of the height, with a nose, a jaw, an ear and short hair going grey. The face is
+  // only suggested, as an illustrator would at this size.
+  const centre = add(headAt, up, -1.5);
+  const h = (list: readonly Point[], seed: number, rough = 0.3, closed = true) => placed(centre, face, up, list.map(([x, y]) => [x * HEAD, y * HEAD] as const), s + seed, rough, closed);
   const egg = (g: number): Point[] => [[-13.6 - g, 1], [-11.4 - g, 9.4 + g * 0.6], [-3, 15 + g], [6.4, 13.4 + g], [12.4 + g, 6.4], [13.2 + g, 1.8], [15.7 + g, -1.2], [15.5 + g, -3.4 - g * 0.3], [12.8 + g, -5.2], [11.4 + g, -10 - g * 0.4], [5, -13.6 - g], [-5, -12 - g], [-11.4 - g, -6.6]];
   out.push({ d: h(egg(line), 90), paint: 'ink' }, { d: h(egg(0), 93), paint: 'paper' }, { d: h(egg(-0.4), 93), paint: 'skin' });
-  out.push({ d: disc(add(add(headAt, face, 4), up, -4.4), 2.9, s + 95, 0.4), paint: 'blush' });
-  out.push({ d: h([[-13, -7], [-17.4, -6], [-17.8, 0], [-15.4, 2.2], [-18.2, 6.4], [-17, 11.6], [-13, 12.4], [-13.2, 17.4], [-7.6, 19.8], [-4.2, 17.6], [0.6, 21.8], [6, 21.6], [7.6, 18], [13.4, 19], [16.6, 14.4], [13.4, 9.4], [5, 9.8], [-1, 6.4], [-3.4, 1], [-5.4, -4.6], [-8.6, -9]], 97, 0.35), paint: 'hair' });
-  out.push({ d: h([[-11.6, 9.6], [-7, 14.2], [0, 15.8]], 102, 0.4, false) + h([[-13, 1.6], [-11.4, -4.6]], 103, 0.4, false), paint: 'gleam' });
-  out.push({ d: h([[-14.4, 5.6], [-6, 8.4], [4, 10.6], [13.4, 10.2]], 98, 0.3, false), paint: 'band' });
-  out.push({ d: h([[-3.2, -1.2], [-0.4, 0.6], [0.6, -2.4], [-1.2, -4.6]], 99, 0.2, false), paint: 'line' });
-  out.push({ d: disc(add(add(headAt, face, 8), up, 1.6), Math.max(1.35, line * 0.62), s + 100, 0.12), paint: 'ink' });
-  out.push({ d: h([[6.2, -7.4], [8.6, -8.8], [11.4, -7.2]], 101, 0.15, false), paint: 'line' });
+  out.push({ d: h([[-13.8, -5], [-15.6, 1], [-15, 8.6], [-10.6, 14.6], [-3, 17.6], [5, 16.8], [11, 12.8], [13, 8.2], [8.6, 8.8], [2, 9.8], [-3, 7], [-4.4, 1.6], [-6, -1.4], [-7.6, -6.6], [-11, -9.4]], 97, 0.3), paint: 'hair' });
+  out.push({ d: h([[-12, 7.6], [-6.8, 12.6], [1, 14.2], [7, 12.6]], 102, 0.3, false) + h([[-13.2, 0.8], [-11.6, -5]], 103, 0.3, false) + h([[-9.6, 3.4], [-5.4, 9]], 104, 0.3, false), paint: 'gleam' });
+  out.push({ d: h([[-4.4, -1.4], [-1.6, 0.2], [-0.8, -2.8], [-2.6, -4.8]], 99, 0.2, false), paint: 'line' });
+  out.push({ d: h([[7.4, 2.4], [9, 2.9], [10.6, 2.3]], 100, 0.12, false) + h([[8.8, -8.2], [11.6, -8.3]], 101, 0.12, false), paint: 'line' });
 
   if (hug) bell(add(hug, front, 1), unit([0, 0], [spine[0] * 0.7, spine[1]]), 210);
   if (!raised) { if (held === 'pair' || held === 'single') hold('N', 204); arm('N', 110); }
@@ -157,7 +159,7 @@ export function drawPose(points: readonly number[], held: HeldLoad, line: number
 /* ---------------- flipbooks ---------------- */
 
 const CHEER = celebrateTargetFor(standingClip.keys[0]);
-/** Arms fly up in four drawings, then the figure bobs there, page after page. */
+/** Arms go up in four drawings, then the figure stands there breathing, page after page. */
 const CHEER_STEPS = [0, 0.3, 0.72, 1.08, 1, 0.96, 1.02, 1, 0.94, 1, 1.04, 0.98] as const;
 
 export const frameCount = (id: ExerciseId) => Math.max(8, Math.round(EXERCISES[id].clip.cycleMs / time.flip));
@@ -165,7 +167,7 @@ export const stillPose = (id: ExerciseId): number[] => { const { clip, held } = 
 const cheerPose = (step: number): number[] => {
   const lift = step < CHEER_STEPS.length ? CHEER_STEPS[step] : CHEER_STEPS[4 + ((step - 4) % 8)];
   const points = pointsOf(mixPoses(standingClip.keys[0], CHEER, Math.min(1, lift)), standingClip, 'none');
-  const hop = step > 2 && step % 8 === 3 ? 7 : step > 2 && (step % 8 === 2 || step % 8 === 4) ? 3 : 0;
+  const hop = step === 3 ? 4 : step === 2 || step === 4 ? 2 : 0;
   return points.map((value, i) => (i % 2 ? value - hop : value));
 };
 

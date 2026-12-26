@@ -1,20 +1,18 @@
 // The end of a workout: a celebration in its colours, the totals rolling up, how it felt, and then a place to keep it.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { weightLike, type Feeling } from '../core/history';
 import { InViewScroll } from '../core/inview';
 import { EXERCISES, numberText } from '../core/library';
 import { elapsedMs, PERSON, sessionVolume, setsDone, workoutSets, type Session } from '../core/model';
 import { useThemeText, type FormApp } from '../core/useFormApp';
-import { Bounce, MoveBall, Pill, Roll, Squash, Txt, useShell, useShellLook } from './kit';
+import { Bounce, Glyph, MoveBall, Pill, Roll, springOf, Squash, Txt, useCalm, useShell, useShellLook } from './kit';
 import { c, hue as hues, hueOf, radius, sp, type Hue } from './tokens';
 import { Burst } from './WorkoutBurst';
 
-const FEELINGS: readonly { id: Feeling; name: string; tone: Hue; mouth: string }[] = [
-  { id: 'light', name: 'Easy', tone: hues.sky, mouth: 'M7.4 13.2A4.8 4.8 0 0 0 16.6 13.2Z' },
-  { id: 'good', name: 'Good', tone: hues.green, mouth: 'M7.8 13.8A4.8 4.8 0 0 0 16.2 13.8' },
-  { id: 'tough', name: 'Tough', tone: hues.tangerine, mouth: 'M8 15.6Q10 13.6 12 15.2T16 14.8' },
+const FEELINGS: readonly { id: Feeling; name: string; tone: Hue; level: number }[] = [
+  { id: 'light', name: 'Easy', tone: hues.sky, level: 0.3 }, { id: 'good', name: 'Good', tone: hues.green, level: 0.58 }, { id: 'tough', name: 'Tough', tone: hues.tangerine, level: 0.86 },
 ];
 
 export function WorkoutFinish({ app, session }: { app: FormApp; session: Session }) {
@@ -26,8 +24,11 @@ export function WorkoutFinish({ app, session }: { app: FormApp; session: Session
   const [feeling, setFeeling] = useState<Feeling | undefined>(undefined);
   const items = session.items.filter((item) => item.sets.some((set) => set.done));
   const colours = [...new Map(items.map((item) => [hueOf(item.exerciseId).name, hueOf(item.exerciseId)])).values()];
+  // The dark hues stay near the middle, so the status bar's ink never crosses one.
+  const pale = colours.filter((tone) => tone.on === c.ink);
+  const ordered = [...pale.slice(0, -1), ...colours.filter((tone) => tone.on !== c.ink), ...pale.slice(-1)];
   // One colour alone would make no rings, so its own paler and stronger sides join in.
-  const rings = colours.length > 1 ? colours : [{ ...colours[0], base: colours[0].wash, on: c.ink }, { ...colours[0], base: colours[0].tint, on: c.ink, name: 'tint' }, colours[0]];
+  const rings = ordered.length > 1 ? ordered : [{ ...colours[0], base: colours[0].wash, on: c.ink }, { ...colours[0], base: colours[0].tint, on: c.ink, name: 'tint' }, colours[0]];
   useShellLook({ status: rings[0].on, nav: false, blob: rings[0] });
   const done = setsDone(session);
   const all = workoutSets(session.items);
@@ -40,14 +41,14 @@ export function WorkoutFinish({ app, session }: { app: FormApp; session: Session
         <Burst hues={rings} width={across} height={Math.round(height * (large ? 0.26 : height > 740 ? 0.35 : 0.3))} />
         <View style={s.body}>
           <View>
-            <Txt role="title" header live>{early ? `Lovely work, ${PERSON}` : `You did it, ${PERSON}!`}</Txt>
+            <Txt role="title" header live>{early ? `Lovely work, ${PERSON}` : `Well done, ${PERSON}`}</Txt>
             <Txt role="body" color={c.soft}>{early ? `${done} of ${all} sets, and every one counts.` : `${session.title}, all ${all} sets.`}</Txt>
           </View>
           <Totals session={session} minutes={minutes} sets={done} stacked={large || width < 350} />
           <View style={[s.feel, large && s.feelLarge]} accessibilityRole="radiogroup" accessibilityLabel="How did it feel?">
             <Txt role="lead" style={s.shrink}>How did it feel?</Txt>
             <View style={s.faces}>
-              {FEELINGS.map((face) => <Face key={face.id} {...face} on={face.id === feeling} onPress={() => setFeeling(face.id)} />)}
+              {FEELINGS.map((one) => <Effort key={one.id} {...one} on={one.id === feeling} onPress={() => setFeeling(one.id)} />)}
             </View>
           </View>
           <View style={s.moves}>
@@ -109,19 +110,28 @@ function Total({ value, unit, order, spoken }: { value: number; unit: string; or
   );
 }
 
-function Face({ name, tone, mouth, on, onPress }: { name: string; tone: Hue; mouth: string; on: boolean; onPress: () => void }) {
+/** How much the workout took, as colour filling a glass: the same liquid that drains while resting. */
+function Effort({ name, tone, level, on, onPress }: { name: string; tone: Hue; level: number; on: boolean; onPress: () => void }) {
+  const calm = useCalm();
+  const fill = useSharedValue(level);
+  useEffect(() => {
+    if (!on || calm) { fill.value = level; return; }
+    fill.value = 0;
+    fill.value = withSpring(level, springOf('swing'));
+  }, [on, calm, level, fill]);
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: GLASS * (1 - fill.value) }] }));
   return (
-    <Squash role="radio" label={name} state={{ checked: on }} give={0.18} onPress={onPress} style={s.face}>
-      <Bounce key={on ? 'on' : 'off'}>
-        <View style={[s.head, { backgroundColor: on ? tone.base : tone.wash }, on && s.headOn]}>
-          <Svg width={sp[40]} height={sp[40]} viewBox="0 0 24 24" aria-hidden><Path d={`M8.6 8.6V9.4M15.4 8.6V9.4${mouth}`} stroke={c.ink} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill={mouth.endsWith('Z') ? c.ink : 'none'} /></Svg>
-        </View>
-      </Bounce>
+    <Squash role="radio" label={name} state={{ checked: on }} give={0.12} onPress={onPress} style={s.face}>
+      <View style={[s.glass, { backgroundColor: tone.wash, borderColor: on ? c.ink : tone.wash }]} aria-hidden>
+        <Reanimated.View style={[s.liquid, { backgroundColor: tone.base }, rise]} />
+        {on ? <Glyph name="check" size={24} color={c.ink} weight={3.6} /> : null}
+      </View>
       <Txt role={on ? 'smallStrong' : 'small'} align="center">{name}</Txt>
     </Squash>
   );
 }
 
+const GLASS = sp[56];
 const s = StyleSheet.create({
   /** Its own white from the first frame, so the words never wait for a colour to clear. */
   root: { flex: 1, backgroundColor: c.paper },
@@ -139,8 +149,8 @@ const s = StyleSheet.create({
   feelLarge: { flexDirection: 'column', alignItems: 'flex-start' },
   faces: { flexDirection: 'row', gap: sp[8] },
   face: { minWidth: sp[64], alignItems: 'center', gap: sp[2] },
-  head: { width: sp[60], height: sp[60], borderRadius: sp[30], alignItems: 'center', justifyContent: 'center' },
-  headOn: { transform: [{ rotate: '-8deg' }] },
+  glass: { width: sp[60], height: sp[60], borderRadius: sp[30], borderWidth: sp[3], overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  liquid: { ...StyleSheet.absoluteFill },
   moves: { flexDirection: 'row', flexWrap: 'wrap', rowGap: sp[10] },
   move: { flexGrow: 1, minWidth: sp[64], alignItems: 'center' },
   foot: { paddingHorizontal: sp[24], paddingTop: sp[6], gap: sp[2] },

@@ -8,7 +8,7 @@ import { currentItem, OPENERS, type Session } from '../core/model';
 import { useThemeText, type FormApp } from '../core/useFormApp';
 import { Pill, Swing, Txt, useCalm, useShell, useShellLook } from './kit';
 import { Box } from './CoachBox';
-import { Bubble, Face, Openers } from './CoachTalk';
+import { Bubble, CoachMark, Openers } from './CoachTalk';
 import { c, hue, hueOf, sp } from './tokens';
 
 export function Coach({ app }: { app: FormApp }) {
@@ -45,7 +45,7 @@ export function Coach({ app }: { app: FormApp }) {
   return (
     <View style={s.fill}>
       <View style={[s.head, { paddingTop: top + sp[4] }]}>
-        <Face beat={newest.id} size={roomy && !asked && !live ? sp[96] : roomy ? sp[60] : sp[48]} />
+        <CoachMark beat={newest.id} size={roomy && !asked && !live ? sp[96] : roomy ? sp[60] : sp[48]} />
         <View style={s.fill}>
           <Txt role={roomy ? 'title' : 'heading'} header>Coach</Txt>
           {large ? null : <Txt role="body">{demo}</Txt>}

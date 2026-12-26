@@ -1,7 +1,7 @@
 // The talk itself: two-tone round speech shapes that roll in from the side of whoever is speaking.
 import { useEffect } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { ChatMessage } from '../core/model';
 import { Glyph, Pill, springOf, Squash, Txt, useCalm } from './kit';
@@ -51,27 +51,24 @@ function Opener({ text, order, onPress }: { text: string; order: number; onPress
   );
 }
 
-/** The coach: a round face that hops and blinks each time there is something new, and settles smaller once the talk is going. */
-export function Face({ beat, size }: { beat: number; size: number }) {
+/** The coach's mark: three arcs around a point, like a voice carrying. They sweep round once whenever there is something new. */
+export function CoachMark({ beat, size }: { beat: number; size: number }) {
   const calm = useCalm();
-  const hop = useSharedValue(0);
-  const lids = useSharedValue(1);
+  const turn = useSharedValue(0);
   const wide = useSharedValue(size);
   useEffect(() => { wide.value = calm ? size : withSpring(size, springOf('swing')); }, [size, calm, wide]);
   useEffect(() => {
     if (calm) return;
-    hop.value = withSequence(withTiming(1, { duration: 140, reduceMotion: ReduceMotion.Never }), withSpring(0, springOf('bounce')));
-    lids.value = withDelay(260, withSequence(withTiming(0.1, { duration: 70, reduceMotion: ReduceMotion.Never }), withTiming(1, { duration: 110, reduceMotion: ReduceMotion.Never })));
-  }, [beat, calm, hop, lids]);
-  const jump = useAnimatedStyle(() => ({
-    width: wide.value, height: wide.value,
-    transform: [{ translateY: -hop.value * 9 }, { scaleX: 1 - hop.value * 0.08 }, { scaleY: 1 + hop.value * 0.08 }, { rotate: `${hop.value * -8}deg` }],
-  }));
-  const blink = useAnimatedStyle(() => ({ transform: [{ scaleY: lids.value }] }));
+    turn.value = 0;
+    turn.value = withTiming(1, { duration: 900, easing: Easing.bezier(0.2, 0.7, 0.2, 1), reduceMotion: ReduceMotion.Never });
+  }, [beat, calm, turn]);
+  const box = useAnimatedStyle(() => ({ width: wide.value, height: wide.value }));
+  const outer = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360}deg` }] }));
+  const inner = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * -360}deg` }] }));
   return (
-    <Reanimated.View style={[s.face, jump]} aria-hidden>
-      <View style={s.features}><Svg width="100%" height="100%" viewBox="0 0 60 60"><Path d="M18 35Q30 49 42 35" stroke={c.ink} strokeWidth={5.4} strokeLinecap="round" fill="none" /></Svg></View>
-      <Reanimated.View style={[s.features, blink]}><Svg width="100%" height="100%" viewBox="0 0 60 60"><Circle cx={21} cy={25} r={4.2} fill={c.ink} /><Circle cx={39} cy={25} r={4.2} fill={c.ink} /></Svg></Reanimated.View>
+    <Reanimated.View style={[s.mark, box]} aria-hidden>
+      <Reanimated.View style={[s.features, outer]}><Svg width="100%" height="100%" viewBox="0 0 60 60"><Path d="M12 30A18 18 0 0 1 42.7 17.3" stroke={c.ink} strokeWidth={5} strokeLinecap="round" fill="none" /><Path d="M48 30A18 18 0 0 1 17.3 42.7" stroke={hue.tangerine.base} strokeWidth={5} strokeLinecap="round" fill="none" /></Svg></Reanimated.View>
+      <Reanimated.View style={[s.features, inner]}><Svg width="100%" height="100%" viewBox="0 0 60 60"><Path d="M30 20.5A9.5 9.5 0 0 1 39.5 30" stroke={hue.cobalt.base} strokeWidth={5} strokeLinecap="round" fill="none" /><Circle cx={30} cy={30} r={4.4} fill={c.ink} /></Svg></Reanimated.View>
     </Reanimated.View>
   );
 }
@@ -94,6 +91,6 @@ const s = StyleSheet.create({
   offer: { maxWidth: '100%' },
   done: { flexDirection: 'row', alignItems: 'center', gap: sp[8], minHeight: sp[32] },
   opener: { minHeight: sp[48], paddingHorizontal: sp[18], paddingVertical: sp[10], borderRadius: radius.pill, backgroundColor: hue.cobalt.wash, justifyContent: 'center' },
-  face: { backgroundColor: c.white, borderRadius: radius.pill },
+  mark: { backgroundColor: c.white, borderRadius: radius.pill },
   features: { ...StyleSheet.absoluteFill },
 });
