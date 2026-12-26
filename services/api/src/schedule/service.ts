@@ -4,7 +4,7 @@ import type { Domain } from '../domain.js';
 import { DomainError, revision } from '../errors.js';
 import { assertAccountActive } from '../lifecycle/guards.js';
 import type { Preferences } from '../schemas.js';
-import { assign, changeDates, civilFromDay, dayNumber, derivedWeekdays, idOf, ref, resolveSchedule, timeline, weekdayOf,
+import { assign, changeDates, civilFromDay, dayNumber, derivedWeekdays, idOf, pushedDays, ref, replayDays, resolveSchedule, timeline, weekdayOf,
   type ResolvePlan, type Slot, type Workout } from './resolve.js';
 import { scheduleChangesMax, scheduleDocument, scheduleDocumentKind, scheduleHorizonDays, scheduleMoveMaxDays, scheduleRangeMaxDays, scheduleSavesMax,
   scheduleSessionsMax, scheduleShiftMaxDays, type ChangeCreate, type FixedDays, type ScheduleChange, type ScheduleDay, type ScheduleDocument, type ScheduleView,
@@ -32,7 +32,18 @@ const derivedRevision = (template: readonly TemplateEntry[]) =>
 type WriteOptions = Readonly<{ http?: boolean; installedApp?: boolean }>;
 type Plans = ReadonlyMap<string, ResolvePlan>;
 /** Everything a write needs from one replay: the open sessions before it, and the days it may no longer change. */
-type Opened = Readonly<{ document: ScheduleDocument; fixed: FixedDays; plans: Plans; now: string; last: number; before: Slot[]; line: ReturnType<typeof timeline> }>;
+type Opened = Readonly<{ fixed: FixedDays; now: string; last: number; before: Slot[]; line: ReturnType<typeof timeline>;
+  replay: (log: ScheduleDocument) => ReturnType<typeof timeline> }>;
+
+/** Cover every read that can include a dated change, even after all stored pushes and one pending shift. */
+function validationWindow(document: ScheduleDocument, now: string) {
+  const horizonDay = dayNumber(horizon(now));
+  const margin = pushedDays(document.changes) + scheduleShiftMaxDays + scheduleRangeMaxDays;
+  const named = [...document.changes.flatMap(replayDays), ...(document.saves ?? []).map(save => dayNumber(save.effectiveFrom))];
+  // Older logs can name days years apart. Include nearby weekly origins without expanding the gaps.
+  const distant = named.filter(day => day > horizonDay).map(day => [day - margin, day + margin] as const);
+  return { through: horizonDay + margin, distant, last: Math.max(horizonDay, ...named) + margin };
+}
 
 /**
  * Streaks and statistics never read this document: they count finished workouts only, so moving,
@@ -149,9 +160,9 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
   function openLog(accountId: string, document: ScheduleDocument, plans: Plans, undone?: ScheduleChange): Opened {
     const now = openDay(document), was = document.fixed;
     const from = was ? daysFrom(was.through, 1) : earliest(now, ...document.changes.flatMap(changeDates));
-    // A push back moves everything after its date alike, so days cannot get fuller than one read past the last date it may name.
-    const first = dayNumber(from), last = dayNumber(horizon(now)) + scheduleRangeMaxDays + scheduleShiftMaxDays;
-    const line = timeline(undone ? { ...document, changes: document.changes.slice(0, -1) } : document, plans, first - scheduleShiftMaxDays, last);
+    const first = dayNumber(from), { through, distant, last } = validationWindow(document, now);
+    const replay = (log: ScheduleDocument) => timeline(log, plans, first - scheduleShiftMaxDays, through, distant);
+    const line = replay(undone ? { ...document, changes: document.changes.slice(0, -1) } : document);
     const without = undone ? line.sessions(first, last) : undefined;
     if (undone) line.apply(undone);
     const known = new Set(was?.sessions.map(session => session.sessionId));
@@ -163,7 +174,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
         ...(slot.skipped ? { skipped: true as const } : {}), ...(slot.date !== slot.origin ? { movedFrom: civilFromDay(slot.origin) } : {}),
         ...(slot.time ? { time: slot.time } : {}), ...(slot.changeId ? { changeId: slot.changeId } : {}), ...(slot.addedBy ? { added: true as const } : {}),
         ...(workouts.has(slot) ? { workoutId: workouts.get(slot)!.id } : {}) }))] };
-    return { document, fixed, plans, now, last, before: line.sessions(dayNumber(now), last), line: without ? { ...line, sessions: (a, b) => without.filter(slot => slot.date >= a && slot.date <= b) } : line };
+    return { fixed, now, last, replay, before: line.sessions(dayNumber(now), last), line: without ? { ...line, sessions: (a, b) => without.filter(slot => slot.date >= a && slot.date <= b) } : line };
   }
   /** Sessions a write may still change, on or after today. */
   const openSessions = ({ fixed }: Opened, slots: readonly Slot[]) => {
@@ -240,11 +251,11 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     let kept = [...document.saves ?? []];
     while (kept.length && kept.at(-1)!.after === after && kept.at(-1)!.effectiveFrom >= effectiveFrom) kept.pop();
     let line = opened.line;
-    if (kept.length !== (document.saves?.length ?? 0)) line = timeline({ ...document, saves: kept }, plans, first, opened.last);
+    if (kept.length !== (document.saves?.length ?? 0)) line = opened.replay({ ...document, saves: kept });
     if (kept.length >= scheduleSavesMax) {
       // Saves a later one replaced on days that have all passed decide nothing any more.
       const needed = kept.filter((_, index) => !kept.slice(index + 1).some(save => save.effectiveFrom <= opened.now));
-      const shorter = timeline({ ...document, saves: needed }, plans, first, opened.last);
+      const shorter = opened.replay({ ...document, saves: needed });
       if (needed.length >= scheduleSavesMax || JSON.stringify(shorter.sessions(first, opened.last)) !== JSON.stringify(line.sessions(first, opened.last)))
         throw new DomainError(422, 'schedule_weekly_limit', 'There are too many weekly plans waiting to start.');
       kept = needed; line = shorter;

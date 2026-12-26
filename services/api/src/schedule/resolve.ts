@@ -68,18 +68,23 @@ export const ref = (slot: Slot): SessionRef => ({ sessionId: idOf(slot), date: c
   ...(slot.changeId ? { changeId: slot.changeId } : {}) });
 
 /** How many days push backs can carry one session, in total. */
-const pushedDays = (changes: readonly ScheduleChange[]): number => changes.reduce((total, change) =>
+export const pushedDays = (changes: readonly ScheduleChange[]): number => changes.reduce((total, change) =>
   total + (change.kind === 'shift' ? change.days : change.kind === 'move' && change.onConflict === 'shift' ? 1 : 0), 0);
+
+type OriginSpan = readonly [first: number, last: number];
+/** Replay also needs the end of a bounded shift, which has its own validation on create. */
+export const replayDays = (change: ScheduleChange) =>
+  [...changeDates(change), ...(change.kind === 'shift' && change.until ? [change.until] : [])].map(dayNumber);
 
 /**
  * The original weekly days that can matter to [first, last]: those a push back can carry into it, and those that
  * can be on a day some change names. A session reaches any other day only through such a change, so a wider window
  * never resolves a day differently.
  */
-function weeklyDays(changes: readonly ScheduleChange[], first: number, last: number): number[] {
+function weeklyDays(changes: readonly ScheduleChange[], first: number, last: number, extraOrigins: readonly OriginSpan[]): number[] {
   const reach = pushedDays(changes);
-  const spans = [[first - reach, last], ...changes.map(change => {
-    const named = [...changeDates(change), ...(change.kind === 'shift' && change.until ? [change.until] : [])].map(dayNumber);
+  const spans = [[first - reach, last], ...extraOrigins, ...changes.map(change => {
+    const named = replayDays(change);
     return [Math.min(...named) - reach, Math.max(...named)];
   })].sort((a, b) => a[0]! - b[0]!);
   const days: number[] = [];
@@ -87,9 +92,9 @@ function weeklyDays(changes: readonly ScheduleChange[], first: number, last: num
   return days;
 }
 
-/** The log replayed over the days around [first, last]. More entries can be applied to continue it. */
-export function timeline(log: ScheduleLog, plans: Plans, first: number, last: number) {
-  const days = weeklyDays(log.changes, first, last);
+/** Replay [first, last] and any additional weekly origins needed to validate distant changes. More entries can be applied to continue it. */
+export function timeline(log: ScheduleLog, plans: Plans, first: number, last: number, extraOrigins: readonly OriginSpan[] = []) {
+  const days = weeklyDays(log.changes, first, last, extraOrigins);
   let slots: Slot[] = [], order = 0;
   // Older documents excluded archived plans before replay. On the first write, fixed.before captures
   // that starting week. Later saves and adds were checked when written, so replay them in full:
