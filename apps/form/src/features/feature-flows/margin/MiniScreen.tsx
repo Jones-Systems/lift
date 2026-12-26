@@ -1,6 +1,6 @@
 // A lively paper miniature of the screen someone came from, whose parts can be tapped, plus the pieces the later steps share: a
 // cut-out picture of one part, paper that settles from the way you are heading, and a nod from the base when a piece is touched.
-// It is drawn by us from Form's own colours and figure; it is never a capture of the person's screen.
+// It is drawn by us from the app's own colours and figure; it is never a capture of the person's screen.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, {
@@ -24,8 +24,8 @@ const hidden = { accessibilityElementsHidden: true, importantForAccessibility: '
 
 /* ---------------- shared by the steps ---------------- */
 
-/** Which way the person is heading (1 on, -1 back), and whether this step is on its way out. */
-export const StepScene = createContext<{ dir: 1 | -1; leaving: boolean }>({ dir: 1, leaving: false });
+/** Which way the person is heading (1 on, -1 back), whether this step is on its way out, and a way to bring its last lines into view. */
+export const StepScene = createContext<{ dir: 1 | -1; leaving: boolean; showEnd: () => void }>({ dir: 1, leaving: false, showEnd: () => undefined });
 
 /** A step on its way out gives up its test ids, so an id always means the step that is showing. */
 export function useTag(): (id: string) => string | undefined {
@@ -93,10 +93,10 @@ export function Carry({ from, at, children }: { from: Rect | null; at: Rect | nu
 
 export type MiniLayout = Readonly<{ k: number; width: number; height: number; parts: Record<PartId, Rect> }>;
 
-/** The largest miniature that fits a space, never so small that a part drops under 48 points. A tall space gives the figure more room. */
+/** The largest miniature that fits a space, never so small that a part drops under 48 points. The figure's panel takes up the difference. */
 export function fitMini(width: number, height: number): MiniLayout {
   const k = Math.max(m.minScale, Math.min(width / m.width, height / m.height, m.maxScale));
-  const spare = Math.max(0, Math.min(m.maxSpare, height / k - m.height));
+  const spare = Math.max(m.minSpare, Math.min(m.maxSpare, height / k - m.height));
   const place = (box: { x: number; y: number; w: number; h: number }, down = 0, taller = 0): Rect => ({
     x: box.x * k, y: (box.y + down) * k, w: box.w * k, h: (box.h + taller) * k,
   });
@@ -156,7 +156,7 @@ function MiniPart({ id, name, rect, index, chosen, landed, onPress, children }: 
     <Reanimated.View style={[s.part, { left: rect.x, top: rect.y, width: rect.w, height: rect.h }, touched]}>
       <Reanimated.View style={[s.base, s.fill, steppedOn]}>
         <Reanimated.View style={[s.base, s.fill, wave]}>
-          <Pressable testID={tag(`margin-part-${id}`)} accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{ checked: chosen }}
+          <Pressable testID={tag(`margin-part-${id}`)} accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{ checked: chosen }} aria-checked={chosen}
             onPress={() => { haptic('selection'); setTaps((n) => n + 1); onPress(); }} style={({ pressed }) => [s.fill, s.centre, pressed && s.pressed]}>
             <View {...hidden} style={s.centre}>{children}</View>
             {chosen ? <View {...hidden} style={[s.chosen, { borderRadius: round ? rect.h : m.panelRadius * (rect.w / m.figure.w) }]} /> : null}
@@ -184,7 +184,7 @@ function useWave(index: number) {
 function MiniText({ children, size, k, display, soft, tone }: { children: string; size: number; k: number; display?: boolean; soft?: boolean; tone?: string }) {
   const fontSize = Math.max(report.minText, size * k);
   return (
-    <T fixed role={display ? 'sectionTitle' : 'bodyStrong'} numberOfLines={1}
+    <T fixed role={display ? 'sectionTitle' : 'bodyStrong'}
       style={[{ fontSize, lineHeight: fontSize * 1.2 }, soft ? s.soft : null, tone ? { color: tone } : null]}>{children}</T>
   );
 }

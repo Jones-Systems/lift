@@ -14,7 +14,7 @@ import Reanimated, {
 import { Ladybug, LADYBUG_RATIO, type BugMood } from '../friendly/Ladybug';
 import { fadeTiming, haptic, motionSpring } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { journey } from './outcomeTokens';
+import { journey } from './outcome-tokens';
 
 export type JourneyState = 'sending' | 'sent' | 'failed' | 'offline';
 
@@ -157,7 +157,7 @@ function TallTree({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
 }
 
 /** The workshop's window, which two moving pieces share: the light that comes on and the person who looks out. */
-const WINDOW = { x: 319.5, y: 104, width: 40, height: 32 } as const;
+const WINDOW = journey.window;
 
 function Workshop() {
   const lines = journey.opacity.roofLine;
@@ -175,7 +175,7 @@ function Workshop() {
       <Cut d="M300 154 L300 125 C300.5 113 319 113 319.5 125 L319.5 154 Z" fill={c.door} />
       <Path d="M304 154 L304 127 C304.5 118.5 315 118.5 315.5 127 L315.5 154 Z" fill={c.doorDeep} />
       <Circle cx={313} cy={137} r={1.7} fill={c.sun} />
-      {/* A paper barbell on the roof: this is where Form is made. */}
+      {/* A paper barbell on the roof: this is where the app is made. */}
       <Circle cx={334} cy={86} r={11} fill={c.wall} stroke={c.cut} strokeWidth={cutEdge} />
       <Path d="M327.5 86 H340.500" stroke={c.ink} strokeWidth={1.8} strokeLinecap="round" />
       <Path d="M328.2 82 V90 M339.8 82 V90" stroke={c.ink} strokeWidth={3} strokeLinecap="round" />
@@ -200,12 +200,15 @@ const TUFTS: readonly (readonly [number, number, number])[] = [
   [-60, 260, 1], [-120, 230, 0.9], [440, 240, 1], [500, 215, 0.9], [470, 285, 1.1],
 ];
 
-function Land({ scale, width, height, top }: { scale: number; width: number; height: number; top: number }) {
+/** Where a scene unit lands on screen: `ox`, `oy` is the box's corner in points. */
+type Frame = { scale: number; ox: number; oy: number };
+const viewOf = (f: Frame, width: number, height: number) => `${-f.ox / f.scale} ${-f.oy / f.scale} ${width / f.scale} ${height / f.scale}`;
+
+function Land({ f, width, height }: { f: Frame; width: number; height: number }) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const left = (box.width - width / scale) / 2;
   return (
     <View style={StyleSheet.absoluteFill}>
-      <Svg width={width} height={height} viewBox={`${left} ${top} ${width / scale} ${height / scale}`}>
+      <Svg width={width} height={height} viewBox={viewOf(f, width, height)}>
         <Defs>
           <ClipPath id={`${id}-house`}><Path d={HOUSE_HILL} /></ClipPath>
           <ClipPath id={`${id}-meadow`}><Path d={MEADOW} /></ClipPath>
@@ -246,11 +249,10 @@ function Land({ scale, width, height, top }: { scale: number; width: number; hei
 }
 
 /** The hill in front of everything, in the colour of the page below it, so land and words are one piece of paper. */
-function FrontHill({ scale, width, height, top, color }: { scale: number; width: number; height: number; top: number; color: string }) {
-  const left = (box.width - width / scale) / 2;
+function FrontHill({ f, width, height, color }: { f: Frame; width: number; height: number; color: string }) {
   return (
     <View style={[StyleSheet.absoluteFill, s.noTouch]}>
-      <Svg width={width} height={height} viewBox={`${left} ${top} ${width / scale} ${height / scale}`}>
+      <Svg width={width} height={height} viewBox={viewOf(f, width, height)}>
         <Sheet d={FRONT} fill={color} />
       </Svg>
     </View>
@@ -262,7 +264,7 @@ function Sky({ stops, id }: { stops: readonly [string, string, string]; id: stri
     <Svg width="100%" height="100%">
       <Defs>
         <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={stops[0]} /><Stop offset="0.5" stopColor={stops[1]} /><Stop offset="1" stopColor={stops[2]} />
+          <Stop offset="0" stopColor={stops[0]} /><Stop offset="0.36" stopColor={stops[1]} /><Stop offset="0.66" stopColor={stops[2]} />
         </LinearGradient>
       </Defs>
       <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
@@ -273,7 +275,6 @@ function Sky({ stops, id }: { stops: readonly [string, string, string]; id: stri
 /* ---------------- pieces that move ---------------- */
 
 /** Places a drawing of `w` by `h` scene units with its top left at `x`, `y`. */
-type Frame = { scale: number; ox: number; oy: number };
 const placed = (f: Frame, x: number, y: number, w: number, h: number) => ({
   position: 'absolute' as const, left: f.ox + x * f.scale, top: f.oy + y * f.scale, width: w * f.scale, height: h * f.scale,
 });
@@ -304,7 +305,7 @@ function Phone({ f }: { f: Frame }) {
   );
 }
 
-const NOTE = { width: 40, height: 52 } as const;
+const NOTE = journey.letter;
 
 /** The sheet the person wrote: it slides up out of the phone, folds in half toward us and hops onto the ladybug's back. */
 function Letter({ f, fold, shown }: { f: Frame; fold: SharedValue<number>; shown: SharedValue<number> }) {
@@ -365,14 +366,14 @@ const PEOPLE: readonly Look[] = [
   { shirt: c.canopyDeep, legs: c.ink, skin: '#f0bfa0', hair: '#d9dee0', shape: 'bun', apron: c.wall },
   { shirt: c.roof, legs: c.ink, skin: '#da8c72', hair: '#5a3423', shape: 'short' },
 ];
-const PERSON = { width: 48, height: 70, arm: 25 } as const;
+const PERSON = journey.person;
 const HAIR: Record<Look['shape'], string> = {
   bun: 'M15 13 C13 1 35 1 33 13 C30 7.5 18 7.5 15 13 Z M20.5 1.5 a3.7 3.7 0 1 1 7 0 Z',
   curls: 'M14.5 13 C11 9 14 4.5 17.5 4.5 C18.5 1 24 0.5 26 2.5 C30 1 33.5 4 32.8 7.5 C35.5 9.5 34.5 13 33.2 13.5 C32 9.5 29 8 24 8.2 C19 8 16 9.5 14.5 13 Z',
   short: 'M15 12 C13.5 2 29 -0.5 32.5 6.5 C33.8 9 33.5 11.5 33 13 C31 9.5 28 9.5 25 8.5 C21 10.5 17.5 9 15 12 Z',
 };
 
-/** One of the people who build Form. `cheer` raises the arms; `wag` waves them. */
+/** One of the people who build the app. `cheer` raises the arms; `wag` waves them. */
 function Person({ f, x, y, size, look, cheer, wag, held, reach = 0, delay = 0 }: {
   f: Frame; x: number; y: number; size: number; look: Look; cheer: SharedValue<number>; wag: SharedValue<number>;
   /** 1 while this person holds the note, in the hand nearer the path. */
@@ -509,12 +510,12 @@ function Petal({ f, index, burst }: { f: Frame; index: number; burst: SharedValu
   );
 }
 
-function Cloud({ grey }: { grey?: boolean }) {
+function Cloud({ over }: { over?: boolean }) {
   return (
     <Svg width="100%" height="100%" viewBox="0 0 100 52">
       <Path d="M14 46 C2 46 0 31 12 29 C10 17 26 10 34 18 C39 3 62 3 66 17 C78 11 91 20 87 31 C99 33 97 47 85 47 Z" fill={c.shade} opacity={journey.opacity.shadowNear} transform="translate(2 3)" />
-      <Path d="M14 46 C2 46 0 31 12 29 C10 17 26 10 34 18 C39 3 62 3 66 17 C78 11 91 20 87 31 C99 33 97 47 85 47 Z" fill={grey ? c.cloudGreyDeep : c.cloudShade} />
-      <Path d="M20 43 C10 43 9 32 19 31 C18 22 31 17 37 25 C42 12 59 13 62 24 C72 19 82 26 78 35 C86 37 84 44 76 44 Z" fill={grey ? c.cloudGrey : c.cloud} />
+      <Path d="M14 46 C2 46 0 31 12 29 C10 17 26 10 34 18 C39 3 62 3 66 17 C78 11 91 20 87 31 C99 33 97 47 85 47 Z" fill={over ? c.cloudOverDeep : c.cloudShade} />
+      <Path d="M20 43 C10 43 9 32 19 31 C18 22 31 17 37 25 C42 12 59 13 62 24 C72 19 82 26 78 35 C86 37 84 44 76 44 Z" fill={over ? c.cloudOver : c.cloud} />
     </Svg>
   );
 }
@@ -557,7 +558,7 @@ export function JourneyScene({ state, width, height, ground, testID }: {
   const cheer = useSharedValue(arrived && reduce ? 1 : 0);
   const wag = useSharedValue(0);
   const burst = useSharedValue(0);
-  const dusk = useSharedValue(state === 'offline' ? 1 : 0);
+  const early = useSharedValue(state === 'offline' ? 1 : 0);
   const drift = useSharedValue(reduce ? 1 : 0);
   const appear = useSharedValue(1);
 
@@ -591,8 +592,8 @@ export function JourneyScene({ state, width, height, ground, testID }: {
     const timers: ReturnType<typeof setTimeout>[] = [];
     const later = (ms: number, run: () => void) => { timers.push(setTimeout(run, ms)); };
     const stop = () => { for (const timer of timers) clearTimeout(timer); };
-    const fade = fadeTiming(reduce, journey.ms.dusk);
-    dusk.value = withTiming(state === 'offline' ? 1 : 0, fade);
+    const fade = fadeTiming(reduce, journey.ms.early);
+    early.value = withTiming(state === 'offline' ? 1 : 0, fade);
 
     if (reduce) {
       // Calm version: the ladybug is simply in its new place, after one short fade.
@@ -674,7 +675,7 @@ export function JourneyScene({ state, width, height, ground, testID }: {
     }
 
     if (state === 'sending') {
-      if (last === 'failed') { pick(); amble(1); }
+      if (last === 'failed') { pick(); amble(2); }
       else if (last === 'offline') {
         setMood('idle');
         pillow.value = withTiming(0, { duration: journey.ms.wake, easing: Easing.in(Easing.quad), reduceMotion: LOOP });
@@ -709,7 +710,7 @@ export function JourneyScene({ state, width, height, ground, testID }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, reduce]);
 
-  useEffect(() => () => { for (const value of [p, air, fold, burst, wag, drift, dusk]) cancelAnimation(value); }, [air, burst, drift, dusk, fold, p, wag]);
+  useEffect(() => () => { for (const value of [p, air, fold, burst, wag, drift, early]) cancelAnimation(value); }, [air, burst, drift, early, fold, p, wag]);
 
   /* ---- styles that follow the shared values ---- */
 
@@ -739,12 +740,12 @@ export function JourneyScene({ state, width, height, ground, testID }: {
     };
   });
   const sunRest = top + (100 - top) * 0.42;
-  const sunStyle = useAnimatedStyle(() => ({ transform: [{ translateY: dusk.value * (112 - sunRest) * f.scale }, { scale: 1 + dusk.value * 0.15 }] }));
-  const duskStyle = useAnimatedStyle(() => ({ opacity: dusk.value }));
-  const tintStyle = useAnimatedStyle(() => ({ opacity: dusk.value * journey.opacity.dusk }));
-  const cloudOverPhone = useAnimatedStyle(() => ({ opacity: Math.min(1, dusk.value * 1.6), transform: [{ translateX: (dusk.value - 1) * 70 * f.scale }] }));
+  const sunStyle = useAnimatedStyle(() => ({ transform: [{ translateY: early.value * (112 - sunRest) * f.scale }, { scale: 1 + early.value * 0.15 }] }));
+  const earlyStyle = useAnimatedStyle(() => ({ opacity: early.value }));
+  const tintStyle = useAnimatedStyle(() => ({ opacity: early.value * journey.opacity.early }));
+  const cloudOverPhone = useAnimatedStyle(() => ({ opacity: Math.min(1, early.value * 1.6), transform: [{ translateX: (early.value - 1) * 70 * f.scale }] }));
   const cloudOne = useAnimatedStyle(() => ({ transform: [{ translateX: (drift.value - 1) * 26 * f.scale }] }));
-  const cloudTwo = useAnimatedStyle(() => ({ opacity: 1 - dusk.value, transform: [{ translateX: (1 - drift.value) * 18 * f.scale }] }));
+  const cloudTwo = useAnimatedStyle(() => ({ opacity: 1 - early.value, transform: [{ translateX: (1 - drift.value) * 18 * f.scale }] }));
   const pillowStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, pillow.value * 2) * appear.value, transform: [{ scale: 0.5 + 0.5 * pillow.value }] }));
   const slipStyle = useAnimatedStyle(() => {
     const u = slip.value;
@@ -765,7 +766,7 @@ export function JourneyScene({ state, width, height, ground, testID }: {
   return (
     <View testID={testID} style={[s.scene, { width, height }]} {...still}>
       <View style={StyleSheet.absoluteFill}><Sky id={`${id}-day`} stops={[c.skyTop, c.skyMid, c.skyLow]} /></View>
-      <Reanimated.View style={[StyleSheet.absoluteFill, duskStyle]}><Sky id={`${id}-dusk`} stops={[c.duskTop, c.duskMid, c.duskLow]} /></Reanimated.View>
+      <Reanimated.View style={[StyleSheet.absoluteFill, earlyStyle]}><Sky id={`${id}-early`} stops={[c.dawnTop, c.dawnMid, c.dawnLow]} /></Reanimated.View>
 
       <Reanimated.View style={[placed(f, 156, sunRest - 46, 92, 92), sunStyle]}>
         <Svg width="100%" height="100%" viewBox="0 0 92 92">
@@ -775,7 +776,7 @@ export function JourneyScene({ state, width, height, ground, testID }: {
       <Reanimated.View style={[placed(f, 266, sunRest - 20, 84, 44), cloudOne]}><Cloud /></Reanimated.View>
       <Reanimated.View style={[placed(f, 26, sunRest + 14, 66, 34), cloudTwo]}><Cloud /></Reanimated.View>
 
-      <Land scale={f.scale} width={width} height={height} top={top} />
+      <Land f={f} width={width} height={height} />
 
       <LitWindow f={f} lit={lit} cheer={cheer} wag={wag} />
       <Person f={f} x={262} y={166} size={0.94} look={PEOPLE[1]} cheer={cheer} wag={wag} delay={0.5} />
@@ -785,7 +786,7 @@ export function JourneyScene({ state, width, height, ground, testID }: {
       {FLOWERS.map((flower) => <Flower key={`${flower.x}`} f={f} {...flower} bug={bug} />)}
 
       <Reanimated.View style={[StyleSheet.absoluteFill, s.tint, tintStyle]} />
-      <Reanimated.View style={[placed(f, 14, 96, 104, 54), cloudOverPhone]}><Cloud grey /></Reanimated.View>
+      <Reanimated.View style={[placed(f, 14, 96, 104, 54), cloudOverPhone]}><Cloud over /></Reanimated.View>
 
       <Reanimated.View style={[placed(f, first.x - 34, first.y - 11, 84, 22), pillowStyle]}>
         <Svg width="100%" height="100%" viewBox="0 0 84 22">
@@ -803,7 +804,34 @@ export function JourneyScene({ state, width, height, ground, testID }: {
       <Reanimated.View style={[s.free, slipStyle]}><FoldedNote size={18 * f.scale} /></Reanimated.View>
       {petals ? journey.petals.map((_, index) => <Petal key={index} f={f} index={index} burst={burst} />) : null}
 
-      <FrontHill scale={f.scale} width={width} height={height} top={top} color={ground} />
+      <FrontHill f={f} width={width} height={height} color={ground} />
+    </View>
+  );
+}
+
+/** The workshop end of the same land, for the top of the list of notes: the light is on and somebody is in. */
+export function WorkshopCorner({ width, height, ground }: { width: number; height: number; ground: string }) {
+  const reduce = useReduceMotion();
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  // Kept to the right edge, and small enough to show the whole roof and leave the title its room.
+  const f = useMemo<Frame>(() => {
+    const scale = Math.min(1, height / 190);
+    return { scale, ox: width - (box.width + 4) * scale, oy: height - 196 * scale };
+  }, [height, width]);
+  // The front hill belongs lower down the land; here it comes up to meet the list.
+  const front = useMemo<Frame>(() => ({ ...f, oy: height - (box.height - 2) * f.scale }), [f, height]);
+  const on = useSharedValue(1);
+  const wag = useSharedValue(0);
+  useEffect(() => {
+    if (!reduce) wag.value = withDelay(260, withTiming(2, { duration: journey.ms.settle, easing: Easing.out(Easing.quad), reduceMotion: LOOP }));
+    return () => cancelAnimation(wag);
+  }, [reduce, wag]);
+  return (
+    <View style={[s.scene, { width, height }]} {...still}>
+      <View style={StyleSheet.absoluteFill}><Sky id={`${id}-day`} stops={[c.skyTop, c.skyMid, c.skyLow]} /></View>
+      <Land f={f} width={width} height={height} />
+      <LitWindow f={f} lit={on} cheer={on} wag={wag} />
+      <FrontHill f={front} width={width} height={height} color={ground} />
     </View>
   );
 }
@@ -812,9 +840,9 @@ const s = StyleSheet.create({
   scene: { overflow: 'hidden', pointerEvents: 'none' },
   noTouch: { pointerEvents: 'none' },
   free: { position: 'absolute', left: 0, top: 0 },
-  tint: { backgroundColor: c.duskTint },
+  tint: { backgroundColor: c.dawnTint },
   lit: { backgroundColor: c.glassLit },
-  window: { overflow: 'hidden', borderRadius: 3 },
+  window: { overflow: 'hidden', borderRadius: journey.window.radius },
   inHand: { position: 'absolute' },
   lowerHalf: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   upperHalf: { position: 'absolute', left: 0, right: 0, top: 0 },

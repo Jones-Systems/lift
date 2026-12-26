@@ -10,9 +10,9 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { TextCap, useFlowEnv } from '../kit';
+import { GradientFill, TextCap, useFlowEnv } from '../kit';
 import { flow } from '../tokens';
-import { hill } from './bugTokens';
+import { hill } from './bug-tokens';
 import { friendly } from './tokens';
 
 /** Height of the curved part above the actions. */
@@ -158,7 +158,7 @@ function StepFlower({ x, y, bloom, index, kick }: { x: number; y: number; bloom:
   return (
     <Reanimated.View style={[{ position: 'absolute', left: x - FLOWER_BOX / 2, top: y - FLOWER_BOX, width: FLOWER_BOX, height: FLOWER_BOX }, plant]}>
       <Svg width={FLOWER_BOX} height={FLOWER_BOX} viewBox="-17 -33 34 34">
-        <Path d="M-1.2 1 C-1 -7 -1 -14 -0.8 -22 L0.8 -22 C0.9 -14 1.1 -7 1.2 1 Z" fill={hill.color.leaf} />
+        <Path d="M-1.2 1 C-1 -6 -1 -11 -0.8 -18 L0.8 -18 C0.9 -11 1.1 -6 1.2 1 Z" fill={hill.color.leaf} />
         <Path d="M0.4 -4 C3 -9.6 7.6 -11 10.8 -9.8 C9.4 -5.4 5 -2.8 0.4 -4 Z" fill={hill.color.leaf} />
         <Path d="M-0.4 -1.6 C-2.8 -6 -6.4 -7 -9 -6 C-7.8 -2.4 -4.4 -0.4 -0.4 -1.6 Z" fill={hill.color.grass} />
       </Svg>
@@ -178,9 +178,12 @@ function StepFlower({ x, y, bloom, index, kick }: { x: number; y: number; bloom:
   );
 }
 /** How far the flower's middle sits above the middle of its box. */
-const BLOOM_RISE = 6;
+const BLOOM_RISE = 2;
 
 /* ---------------- the hill ---------------- */
+
+/** The mist ends behind the lowest dip of the near crest, so it never shows below the paper. */
+const MIST_FOOT = 40;
 
 export function Ground({ children, step, steps, onLayout, testID }: {
   children?: ReactNode;
@@ -211,6 +214,9 @@ export function Ground({ children, step, steps, onLayout, testID }: {
       }}>
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
         style={{ position: 'absolute', left: 0, right: 0, top: 0, height: CREST_HEIGHT }}>
+        <View style={{ position: 'absolute', left: 0, right: 0, top: -hill.mist.reach, height: hill.mist.reach + MIST_FOOT }}>
+          <GradientFill stops={hill.mist.stops} />
+        </View>
         <View style={StyleSheet.absoluteFill}>
           <Svg width={width} height={CREST_HEIGHT} viewBox={`0 0 ${width} ${CREST_HEIGHT}`}>
             <Defs><ClipPath id={`far${clip}`}><Path d={paths.far} /></ClipPath></Defs>

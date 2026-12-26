@@ -1,7 +1,7 @@
 // Step 2, “What happened?”: a cut-out picture of the part that was picked, a few ready answers as paper pieces, and a speech bubble
 // for the person's own words. The note's name builds itself beside the picture as they choose.
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type LayoutRectangle } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, View, type LayoutRectangle } from 'react-native';
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { typeStyles } from '../../../variants/a/theme';
@@ -17,6 +17,9 @@ import { report } from './report-tokens';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
 
+/** The bubble itself shows focus, so the browser's own box inside it stays off. */
+const noOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
+
 /** Back, then the step's title. */
 export function StepHead({ title, onBack }: { title: string; onBack: () => void }) {
   const { stacked, width } = useFlowEnv();
@@ -31,7 +34,8 @@ export function StepHead({ title, onBack }: { title: string; onBack: () => void 
 
 /** Size of the cut-out picture, and the scale its art is drawn at, for this column. */
 export function usePictureSize(p: typeof report.picture | typeof report.stamp = report.picture) {
-  const { stacked, height } = useFlowEnv();
+  const { stacked, compact, large, height } = useFlowEnv();
+  if (compact && large) return { width: p.widthSmall, height: p.heightSmall, k: p.artScaleSmall };
   const tight = stacked || height < report.shortScreen;
   return tight ? { width: p.widthTight, height: p.heightTight, k: p.artScaleTight } : { width: p.width, height: p.height, k: p.artScale };
 }
@@ -41,18 +45,19 @@ export const perchOn = (picture: Rect) => ({
   x: picture.x + picture.w * report.picture.bugX, y: picture.y + report.picture.bugY, size: report.picture.bug, facing: 'left' as const,
 });
 
-export function TellStep({ draft, onChange, width, height, onSpot, landed, from, onBack, onRepoint }: StepProps & {
+export function TellStep({ draft, onChange, height, onSpot, landed, from, onBack, onRepoint }: StepProps & {
   /** Where the picture was on the step before. */
   from: Rect | null; onBack: () => void;
   /** Go back and pick another part. */
   onRepoint: () => void;
 }) {
-  const { gutter, stacked, height: screen } = useFlowEnv();
+  const { gutter, stacked, large, height: screen } = useFlowEnv();
   const tag = useTag();
   const size = usePictureSize();
   const [row, setRow] = useState<LayoutRectangle | null>(null);
   const part = partOf(draft.part);
-  const phrases: readonly string[] = part ? part.phrases : ANYWHERE_PHRASES;
+  // Short ones first, so the pieces share a row where they can.
+  const phrases = (part ? part.phrases : ANYWHERE_PHRASES).map((text, index) => ({ text: text as string, index })).sort((a, b) => a.text.length - b.text.length);
   const at: Rect | null = row ? { x: row.x, y: row.y, w: size.width, h: size.height } : null;
   const atX = at?.x ?? null;
   const atY = at?.y ?? null;
@@ -76,23 +81,23 @@ export function TellStep({ draft, onChange, width, height, onSpot, landed, from,
           </Pressable>
         </Carry>
         <Settle index={1} style={s.aboutWords}>
-          <T role="meta" tone="secondary">{part ? SCREEN_NAME : 'Somewhere else in the app'}</T>
+          {large ? null : <T role="meta" tone="secondary">{part ? SCREEN_NAME : 'Somewhere else in the app'}</T>}
           <NoteName text={noteTitle(draft)} />
         </Settle>
       </View>
 
       <View accessibilityRole="radiogroup" accessibilityLabel="What happened" style={s.phrases}>
-        {phrases.map((phrase, index) => (
-          <Settle key={phrase} index={index + 2} style={s.phraseSlot}>
-            <PhrasePiece label={phrase} index={index} picked={draft.phrase === phrase}
-              onPress={() => onChange({ ...draft, phrase: draft.phrase === phrase ? null : phrase })} />
+        {phrases.map(({ text, index }, order) => (
+          <Settle key={text} index={order + 2} style={s.phraseSlot}>
+            <PhrasePiece label={text} index={index} picked={draft.phrase === text}
+              onPress={() => onChange({ ...draft, phrase: draft.phrase === text ? null : text })} />
           </Settle>
         ))}
       </View>
 
       <Settle index={4} style={s.wordsBlock}>
         <T role="bodyStrong">{draft.phrase ? 'Anything to add?' : 'Or in your own words'}</T>
-        <WordsBubble value={draft.words} width={width - 2 * gutter} onChangeText={(words) => onChange({ ...draft, words })} />
+        <WordsBubble value={draft.words} onChangeText={(words) => onChange({ ...draft, words })} />
         <PrivacyLine />
       </Settle>
     </View>
@@ -129,7 +134,7 @@ function PhrasePiece({ label, index, picked, onPress }: { label: string; index: 
   const tilt = report.phrase.tilts[index % report.phrase.tilts.length];
   return (
     <Reanimated.View style={[s.base, nod]}>
-      <Pressable testID={tag(`margin-phrase-${index}`)} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: picked }}
+      <Pressable testID={tag(`margin-phrase-${index}`)} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: picked }} aria-checked={picked}
         accessibilityHint={picked ? 'Tap again to take it off.' : undefined}
         onPress={() => { haptic('selection'); setTaps((n) => n + 1); onPress(); }} style={({ pressed }) => [s.phrase, pressed && s.phrasePressed]}>
         <View {...hidden} style={[s.phrasePaper, cut, picked && s.phrasePicked, { transform: [{ rotate: `${picked ? 0 : tilt}deg` }] }]} />
@@ -140,24 +145,20 @@ function PhrasePiece({ label, index, picked, onPress }: { label: string; index: 
   );
 }
 
-/** A roomy speech bubble to write in. It grows with the words, and takes the room a tall screen has to spare. */
-function WordsBubble({ value, onChangeText, width }: { value: string; onChangeText: (text: string) => void; width: number }) {
+/** A roomy speech bubble to write in. An unseen copy of the words gives it their height in any lettering, and it takes the room a tall screen spares. */
+function WordsBubble({ value, onChangeText }: { value: string; onChangeText: (text: string) => void }) {
   const tag = useTag();
   const [focused, setFocused] = useState(false);
-  const { emulated, fontScale } = useFlowEnv();
+  const { emulated } = useFlowEnv();
   const points = useTextPoints('body');
   const w = report.words;
-  // A web text area does not grow by itself, so its height comes from a guess at how many lines the words fill.
-  const size = (typeStyles.body.fontSize ?? 0) * fontScale;
-  const line = (typeStyles.body.lineHeight ?? 0) * fontScale;
-  const perLine = Math.max(8, (width - 2 * w.paddingX) / (size * w.charEm));
-  const rows = Math.min(w.maxRows, Math.max(w.minRows, value.split('\n').reduce((sum, text) => sum + Math.max(1, Math.ceil(text.length / perLine)), 0)));
-  const min = Math.max(w.minHeight, rows * line + 2 * w.paddingY);
+  const placeholder = 'What did you expect to happen?';
   return (
-    <View style={[s.bubble, { minHeight: min, maxHeight: Math.max(min, w.maxHeight) }, focused && s.bubbleFocused]}>
-      <TextInput testID={tag('margin-words')} value={value} onChangeText={onChangeText} multiline placeholder="What did you expect to happen?"
+    <View style={[s.bubble, focused && s.bubbleFocused]}>
+      <View {...hidden} style={s.measure}><T>{`${value || placeholder}\n`}</T></View>
+      <TextInput testID={tag('margin-words')} value={value} onChangeText={onChangeText} multiline placeholder={placeholder}
         placeholderTextColor={friendly.color.secondary} accessibilityLabel="In your own words" allowFontScaling={!emulated} selectionColor={friendly.color.action}
-        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={[typeStyles.body, s.input, points]} />
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={[typeStyles.body, s.input, points, noOutline]} />
       <View {...hidden} style={s.bubbleTail}>
         <Svg width={w.tailWidth} height={w.tailHeight} viewBox="0 0 26 16">
           <Path d="M0 0 C2 6 1 12 -1 16 C10 15 20 9 25 0 Z" fill={friendly.color.white} />
@@ -204,13 +205,16 @@ const s = StyleSheet.create({
 
   wordsBlock: { flexGrow: 1, gap: report.gapTight },
   bubble: {
-    flexGrow: 1, backgroundColor: friendly.color.white, borderRadius: report.words.radius, borderCurve: 'continuous', paddingHorizontal: report.words.paddingX,
+    flexGrow: 1, minHeight: report.words.minHeight, backgroundColor: friendly.color.white, borderRadius: report.words.radius, borderCurve: 'continuous', paddingHorizontal: report.words.paddingX,
     paddingVertical: report.words.paddingY, borderWidth: report.words.idle, borderColor: friendly.color.white, boxShadow: friendly.shadow.paper,
     marginBottom: report.words.tailHeight,
   },
-  bubbleFocused: { borderColor: friendly.color.grass },
+  bubbleFocused: { borderColor: friendly.color.action },
   bubbleTail: { position: 'absolute', left: report.words.tailLeft, bottom: -report.words.tailHeight, pointerEvents: 'none' },
-  input: { flex: 1, color: friendly.color.ink, padding: 0, minWidth: 0, textAlignVertical: 'top', outlineWidth: 0 },
+  measure: { opacity: 0, pointerEvents: 'none' },
+  input: {
+    ...StyleSheet.absoluteFill, color: friendly.color.ink, paddingHorizontal: report.words.paddingX, paddingVertical: report.words.paddingY, textAlignVertical: 'top',
+  },
   privacy: { flexDirection: 'row', alignItems: 'flex-start', gap: report.gapTight },
   privacyText: { flex: 1, minWidth: 0 },
 });

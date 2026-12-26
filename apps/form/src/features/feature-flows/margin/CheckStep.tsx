@@ -1,29 +1,34 @@
 // Step 3, “Here’s what we’ll get”: one paper letter that gathers the picture, the name and the words, so the person sees exactly what
 // goes. App details stay off unless they turn them on, and what they are is one tap away.
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, View, type LayoutRectangle } from 'react-native';
+import { useContext, useEffect, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Switch, View, type LayoutRectangle } from 'react-native';
 import Reanimated from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
+import { TEAM_NAME } from '../friendly/names';
 import { friendly } from '../friendly/tokens';
-import { LinkAction, T, useFlowEnv, useGlyph } from '../kit';
+import { T, useFlowEnv, useGlyph } from '../kit';
 import { t } from '../tokens';
-import { Carry, PartPicture, Settle, useNod, useTag, type Rect } from './MiniScreen';
+import { Carry, PartPicture, Settle, StepScene, useNod, useTag, type Rect } from './MiniScreen';
 import { DETAILS, noteTitle, partOf } from './noteModel';
 import type { StepProps } from './PointStep';
 import { report } from './report-tokens';
 import { perchOn, StepHead, usePictureSize } from './TellStep';
 
 const l = report.letter;
+/** The web switch takes its colour while on from its own prop. */
+const webThumb = Platform.OS === 'web' ? ({ activeThumbColor: t.color.surface } as object) : null;
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
 
 export function CheckStep({ draft, onChange, height, onSpot, landed, from, onBack, onRepoint }: StepProps & {
   from: Rect | null; onBack: () => void; onRepoint: () => void;
 }) {
-  const { gutter, stacked, height: screen } = useFlowEnv();
+  const { gutter, stacked, large, height: screen } = useFlowEnv();
   const tag = useTag();
-  const size = usePictureSize(report.stamp);
+  const tall = screen >= report.tallScreen && !stacked;
+  const stamp = usePictureSize(report.stamp);
+  const size = tall ? { width: report.stamp.widthTall, height: report.stamp.heightTall, k: report.stamp.artScaleTall } : stamp;
   const pencil = useGlyph('notice');
   const [letter, setLetter] = useState<LayoutRectangle | null>(null);
   const [row, setRow] = useState<LayoutRectangle | null>(null);
@@ -40,17 +45,19 @@ export function CheckStep({ draft, onChange, height, onSpot, landed, from, onBac
   }, [onSpot, pointed, size.height, size.width, x, y]);
   const nod = useNod(landed, report.motion.nodLand, pointed);
   const words = draft.words.trim();
+  const address = <T role="meta" tone="secondary">{`To ${TEAM_NAME}`}</T>;
 
   return (
-    <View style={[s.step, { minHeight: height, paddingHorizontal: gutter, paddingTop: stacked ? report.topTight : report.top }, screen >= report.tallScreen && !stacked && s.stepTall]}>
+    <View style={[s.step, { minHeight: height, paddingHorizontal: gutter, paddingTop: stacked ? report.topTight : report.top }, tall && s.stepTall]}>
       <StepHead title="Here’s what we’ll get" onBack={onBack} />
 
-      <View style={[s.letter, stacked && s.letterTight]} onLayout={(event) => setLetter(event.nativeEvent.layout)}>
+      <View style={[s.letter, stacked && s.letterTight, tall && s.letterTall]} onLayout={(event) => setLetter(event.nativeEvent.layout)}>
         <Settle style={s.paperLayer}><LetterPaper size={letter} /></Settle>
+        {large ? <Settle index={1}>{address}</Settle> : null}
         <View style={s.letterTop} onLayout={(event) => setRow(event.nativeEvent.layout)}>
           <Settle index={1} style={s.letterTo}>
-            <T role="meta" tone="secondary">To the people who build Form</T>
-            <T role="sectionTitle" testID={tag('margin-review-title')}>{noteTitle(draft)}</T>
+            {large ? null : address}
+            <T role={tall ? 'exerciseTitle' : 'sectionTitle'} testID={tag('margin-review-title')}>{noteTitle(draft)}</T>
           </Settle>
           <View onLayout={(event) => setSlot(event.nativeEvent.layout)} style={{ width: size.width, height: size.height }}>
             <Carry from={from} at={at}>
@@ -104,6 +111,8 @@ function LetterPaper({ size }: { size: LayoutRectangle | null }) {
 /** One row with the choice, and the list of what it would add, opened on demand. Both always say whether it goes. */
 function AppDetails({ included, onChange }: { included: boolean; onChange: (included: boolean) => void }) {
   const tag = useTag();
+  const { showEnd } = useContext(StepScene);
+  const chevron = useGlyph('inline');
   const [open, setOpen] = useState(false);
   return (
     <View testID={tag('margin-details')} style={s.details}>
@@ -113,14 +122,19 @@ function AppDetails({ included, onChange }: { included: boolean; onChange: (incl
           <T role="meta" tone={included ? 'ink' : 'secondary'} testID={tag('margin-details-toggle-state')}>{included ? 'On' : 'Off'}</T>
           <Switch testID={tag('margin-details-toggle-switch')} accessibilityLabel="Add app details" value={included}
             onValueChange={(next) => { haptic('selection'); onChange(next); }}
-            trackColor={{ true: t.color.action, false: t.color.controlBorder }} thumbColor={t.color.surface} />
+            trackColor={{ true: t.color.action, false: t.color.controlBorder }} thumbColor={t.color.surface} {...webThumb} />
         </View>
       </View>
-      <LinkAction label="What’s in it?" trailing={open ? 'chevron-up' : 'chevron-down'} expanded={open} testID={tag('margin-details-summary')}
-        accessibilityLabel={`What’s in it? App details are ${included ? 'added' : 'not added'}.`} onPress={() => setOpen(!open)} style={s.detailsLink} />
+      <Pressable testID={tag('margin-details-summary')} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
+        accessibilityLabel={`What’s in it? App details are ${included ? 'added' : 'not added'}.`}
+        onPress={() => { haptic('selection'); setOpen(!open); }} style={({ pressed }) => [s.detailsLink, pressed && s.pressed]}>
+        <T role="bodyStrong" style={s.detailsLinkLabel}>What’s in it?</T>
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={chevron} color={friendly.color.action} />
+      </Pressable>
       {open ? (
-        <View testID={tag('margin-details-body')} style={s.detailsBody}>
-          <T role="meta" tone="secondary" testID={tag('margin-details-state')}>{included ? 'These go with your note.' : 'These are not added. Turn it on to send them.'}</T>
+        // The list opens towards the hill, so the page moves up just enough to show all of it.
+        <View testID={tag('margin-details-body')} style={s.detailsBody} onLayout={showEnd}>
+          <T role="meta" tone="secondary" testID={tag('margin-details-state')}>{included ? 'These go with your note.' : 'Not added. Turn it on to send these with your note.'}</T>
           <View style={s.chips}>
             {DETAILS.map((row, index) => (
               <Settle key={row.label} index={index} style={s.chip}>
@@ -143,6 +157,7 @@ const s = StyleSheet.create({
 
   letter: { marginTop: l.flap - report.gap / 2, marginBottom: l.pocket, padding: l.padding, paddingBottom: l.padding + l.foot, gap: l.gap },
   letterTight: { padding: l.paddingTight, paddingBottom: l.paddingTight + l.foot },
+  letterTall: { minHeight: l.tallMinHeight, paddingTop: l.paddingTall, paddingHorizontal: l.paddingTall, gap: l.gapTall },
   paperLayer: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
   paperFill: { width: '100%', height: '100%' },
   envelope: { position: 'absolute', left: -l.wing, top: -l.flap },
@@ -161,7 +176,8 @@ const s = StyleSheet.create({
   detailsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: report.gap, minHeight: friendly.target },
   detailsLabel: { flexShrink: 1 },
   detailsControl: { flexDirection: 'row', alignItems: 'center', gap: report.gapTight, minHeight: friendly.target },
-  detailsLink: { minHeight: friendly.target },
+  detailsLink: { minHeight: friendly.target, flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: report.gapTight, maxWidth: '100%' },
+  detailsLinkLabel: { color: friendly.color.action, flexShrink: 1 },
   detailsBody: { gap: report.details.gap },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: report.details.rowGap },
   chip: {

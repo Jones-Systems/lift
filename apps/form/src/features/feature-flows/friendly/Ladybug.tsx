@@ -10,7 +10,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { springConfig, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { bug } from './bugTokens';
+import { bug } from './bug-tokens';
 
 export type BugMood = 'idle' | 'walk' | 'fly' | 'nap' | 'puzzled' | 'search' | 'cheer';
 export type LadybugProps = {
@@ -305,30 +305,28 @@ function Head({ v, mood, scale, edge }: { v: Values; mood: BugMood; scale: numbe
   const lids = { fill: 'none', stroke: C.eye, strokeWidth: 2.4, strokeLinecap: 'round' as const };
   return (
     <Piece at={NECK} reach={HEAD_REACH} scale={scale} motion={motion} inner={(
-      <>
-        <View style={{ position: 'absolute', left: 0, top: 0 }}>
-          <Antenna v={v} scale={scale} edge={edge} at={[87, 37]} far bent={mood === 'puzzled'} />
-          <Antenna v={v} scale={scale} edge={edge} at={[77, 36]} />
-          <Piece at={NECK} reach={HEAD_REACH} origin={HEAD_ORIGIN} scale={scale}>
-            <Path d={HEAD} fill={C.ink} stroke={C.cut} strokeWidth={edge} strokeLinejoin="round" />
-            <Ellipse cx={72.8} cy={58.6} rx={3.8} ry={2.8} fill={C.blush} />
-            <Path d={mouth} fill={mood === 'cheer' || mood === 'puzzled' ? C.tongue : 'none'} stroke={C.eye} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
+      <View style={{ position: 'absolute', left: 0, top: 0 }}>
+        <Antenna v={v} scale={scale} edge={edge} at={[87, 37]} far bent={mood === 'puzzled'} />
+        <Antenna v={v} scale={scale} edge={edge} at={[77, 36]} />
+        <Piece at={NECK} reach={HEAD_REACH} origin={HEAD_ORIGIN} scale={scale}>
+          <Path d={HEAD} fill={C.ink} stroke={C.cut} strokeWidth={edge} strokeLinejoin="round" />
+          <Ellipse cx={72.8} cy={58.6} rx={3.8} ry={2.8} fill={C.blush} />
+          <Path d={mouth} fill={mood === 'cheer' || mood === 'puzzled' ? C.tongue : 'none'} stroke={C.eye} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
+        </Piece>
+        <Piece at={EYES} reach={EYES_REACH} origin={HEAD_ORIGIN} scale={scale} motion={eyes} inner={(
+          <Piece at={EYES} reach={EYES_REACH} origin={EYES_ORIGIN} scale={scale} motion={pupils}>
+            <Circle cx={80} cy={49} r={5.4} fill={C.ink} />
+            <Circle cx={82} cy={46.7} r={2} fill={C.eye} />
+            <Ellipse cx={92.6} cy={48.6} rx={3.4} ry={4.8} fill={C.ink} />
+            <Circle cx={93.7} cy={46.6} r={1.4} fill={C.eye} />
           </Piece>
-          <Piece at={EYES} reach={EYES_REACH} origin={HEAD_ORIGIN} scale={scale} motion={eyes} inner={(
-            <Piece at={EYES} reach={EYES_REACH} origin={EYES_ORIGIN} scale={scale} motion={pupils}>
-              <Circle cx={80} cy={49} r={5.4} fill={C.ink} />
-              <Circle cx={82} cy={46.7} r={2} fill={C.eye} />
-              <Ellipse cx={92.6} cy={48.6} rx={3.4} ry={4.8} fill={C.ink} />
-              <Circle cx={93.7} cy={46.6} r={1.4} fill={C.eye} />
-            </Piece>
-          )}>
-            <Ellipse cx={77.8} cy={48.4} rx={8.2} ry={9} fill={C.eye} />
-            <Ellipse cx={91.8} cy={47.8} rx={5} ry={7.6} fill={C.eye} />
-          </Piece>
-          <Piece at={EYES} reach={EYES_REACH} origin={HEAD_ORIGIN} scale={scale} motion={shut}><Path d={EYES_SHUT} {...lids} /></Piece>
-          <Piece at={EYES} reach={EYES_REACH} origin={HEAD_ORIGIN} scale={scale} motion={glad}><Path d={EYES_GLAD} {...lids} /></Piece>
-        </View>
-      </>
+        )}>
+          <Ellipse cx={77.8} cy={48.4} rx={8.2} ry={9} fill={C.eye} />
+          <Ellipse cx={91.8} cy={47.8} rx={5} ry={7.6} fill={C.eye} />
+        </Piece>
+        <Piece at={EYES} reach={EYES_REACH} origin={HEAD_ORIGIN} scale={scale} motion={shut}><Path d={EYES_SHUT} {...lids} /></Piece>
+        <Piece at={EYES} reach={EYES_REACH} origin={HEAD_ORIGIN} scale={scale} motion={glad}><Path d={EYES_GLAD} {...lids} /></Piece>
+      </View>
     )} />
   );
 }
@@ -364,11 +362,13 @@ export function Ladybug({ size, mood = 'idle', carrying, facing = 'right', testI
   // The whole ladybug: turning round, hopping, and squashing against the ground it stands on.
   const whole = useAnimatedStyle(() => {
     const squash = v.squash.value * 0.13;
+    // Never quite edge-on, so it does not blink out while it turns round.
+    const turn = Math.abs(v.turn.value) < 0.16 ? (v.turn.value < 0 ? -0.16 : 0.16) : v.turn.value;
     const bob = v.stride.value * Math.abs(Math.sin(v.step.value * Math.PI * 2)) * 1.6;
     return {
       transform: [
         { translateY: (-v.hop.value * 15 - bob) * scale + height / 2 },
-        { scaleX: v.turn.value * (1 + squash) },
+        { scaleX: turn * (1 + squash) },
         { scaleY: 1 - squash },
         { translateY: -height / 2 },
       ],

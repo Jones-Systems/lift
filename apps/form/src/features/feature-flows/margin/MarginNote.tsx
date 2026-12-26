@@ -1,7 +1,7 @@
 // Report a problem, “Show us where”: point at the part that went wrong, say what happened, see exactly what goes, send. One page of
 // morning light, one paper hill with the action on it and one ladybug stay in place while the steps change, so it feels like a
 // short walk and not a stack of forms. What happens after Send is in Outcome.tsx, earlier notes in SentNotes.tsx.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, Platform, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -182,17 +182,21 @@ const pointRect = (spot: BugPlace): Rect => ({ x: spot.x - report.picture.fromWi
 function Layer({ dir, leaving, height, onScroll, testID, children }: {
   dir: 1 | -1; leaving: boolean; height: number; onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; testID?: string; children: ReactNode;
 }) {
+  const reduce = useReduceMotion();
+  const page = useRef<ScrollView>(null);
+  const showEnd = useCallback(() => page.current?.scrollToEnd({ animated: !reduce }), [reduce]);
+  const scene = useMemo(() => ({ dir, leaving, showEnd }), [dir, leaving, showEnd]);
   const out = useSharedValue(0);
   useEffect(() => {
-    if (leaving) out.value = withTiming(1, timingConfig(report.motion.leaveMs, false, motionEasing.inOut));
+    if (leaving) out.value = withTiming(1, timingConfig(report.motion.leaveMs, false));
     return () => cancelAnimation(out);
   }, [leaving, out]);
   const slip = useAnimatedStyle(() => ({ opacity: 1 - out.value, transform: [{ translateX: -dir * out.value * report.motion.leaveTravel }] }));
   const gone = leaving ? { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, 'aria-hidden': true } : null;
   return (
     <Reanimated.View style={[s.layer, { height }, leaving && s.untouchable, slip]} {...gone}>
-      <StepScene.Provider value={{ dir, leaving }}>
-        <ScrollView testID={testID} style={s.fill} onScroll={onScroll} scrollEventThrottle={16} keyboardShouldPersistTaps="handled"
+      <StepScene.Provider value={scene}>
+        <ScrollView ref={page} testID={testID} style={s.fill} onScroll={onScroll} scrollEventThrottle={16} keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
           {children}
         </ScrollView>
@@ -229,7 +233,7 @@ function Morning({ step }: { step: number }) {
       <Reanimated.View style={[s.clouds, clouds]}>
         <Svg width={sky.cloudWidth} height={sky.cloudHeight} viewBox="0 0 480 180">
           <Path d="M20 150 C6 150 2 130 18 124 C18 104 44 98 54 112 C64 92 98 96 100 118 C122 114 130 146 108 150 Z" fill={c.white} />
-          <Path d="M330 62 C318 62 314 46 328 41 C330 25 350 22 358 33 C368 18 394 24 394 41 C412 40 416 62 400 62 Z" fill={c.white} />
+          <Path d="M388 62 C376 62 372 46 386 41 C388 25 408 22 416 33 C426 18 452 24 452 41 C470 40 474 62 458 62 Z" fill={c.white} />
         </Svg>
       </Reanimated.View>
       <Reanimated.View style={[s.farHill, hill]}>

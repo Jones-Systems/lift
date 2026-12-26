@@ -10,18 +10,19 @@ import { typeStyles } from '../../../variants/a/theme';
 import { semanticIcon } from '../../shared/icons';
 import { fadeTiming, springConfig, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
+import { PLUS_NAME } from '../friendly/names';
 import { friendly } from '../friendly/tokens';
 import { ActionButton, IconButton, QuietButton, T, useFlowEnv } from '../kit';
 import { t } from '../tokens';
 import { BugWalk } from './BugWalk';
 import { page, sheetBug } from './tokens';
-import { SheetGround, TicketArt } from './paperArt';
+import { PaperGround, TicketArt } from './paperArt';
 import { RestingButton } from './PlusDetails';
 
 export type SheetStep = 'menu' | 'running' | 'none' | 'redeem';
 
 const TITLE: Record<SheetStep, string> = {
-  menu: 'Already have Plus?',
+  menu: `Already have ${PLUS_NAME}?`,
   running: 'Restore purchases',
   none: 'We didn’t find a membership',
   redeem: 'Redeem a code',
@@ -41,19 +42,24 @@ function useWebKeyboard(): number {
   return room;
 }
 
-/** On the web a dialog takes the focus when it opens, closes on Escape and gives the focus back. */
-function useWebDialog(onClose: () => void) {
+/** On the web a dialog takes the focus when it opens and when a step replaces the control that had it, closes on Escape and gives the focus back. */
+function useWebDialog(step: SheetStep, onClose: () => void) {
   const dialog = useRef<View>(null);
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
     const from = document.activeElement as { focus?: () => void } | null;
-    (dialog.current as unknown as { focus?: () => void } | null)?.focus?.();
     const onKey = (event: { key: string }) => { if (event.key === 'Escape') close.current(); };
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); from?.focus?.(); };
+    // The page behind is only reachable again once the sheet is gone, so the focus goes back a moment later.
+    return () => { document.removeEventListener('keydown', onKey); setTimeout(() => from?.focus?.(), 0); };
   }, []);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const host = dialog.current as unknown as { focus?: () => void; contains?: (node: unknown) => boolean } | null;
+    if (!host?.contains?.(document.activeElement)) host?.focus?.();
+  }, [step]);
   return dialog;
 }
 
@@ -64,7 +70,7 @@ export function AlreadyMember({ step, onRestore, onRedeem, onClose }: {
   const insets = useSafeAreaInsets();
   const reduced = useReduceMotion();
   const keyboard = useWebKeyboard();
-  const dialog = useWebDialog(onClose);
+  const dialog = useWebDialog(step, onClose);
   const rise = useSharedValue(reduced ? 0 : 1);
   const dim = useSharedValue(0);
   useEffect(() => {
@@ -94,7 +100,7 @@ export function AlreadyMember({ step, onRestore, onRedeem, onClose }: {
         </ScrollView>
         {keyboard > 0 ? null : (
           <View style={{ height: ground + insets.bottom }} pointerEvents="none" {...HIDDEN}>
-            <View style={s.fill}><SheetGround width={width} height={ground + insets.bottom} /></View>
+            <View style={s.fill}><PaperGround width={width} height={ground + insets.bottom} /></View>
             <BugWalk k={1} size={page.sheet.bug} baseY={ground - page.sheet.bugBase} stops={sheetBug(width)} home={1} quick searching={step === 'running'}
               rest={step === 'none' ? 'puzzled' : 'idle'} />
           </View>
@@ -156,8 +162,15 @@ function Redeem({ onCancel }: { onCancel: () => void }) {
     const { width, height } = event.nativeEvent.layout;
     if (width !== box.width || height !== box.height) setBox({ width, height });
   };
-  const scale = emulated ? Math.min(fontScale, compact ? 1 : ticket.maxScale) : 1;
+  const scale = emulated ? Math.min(fontScale, compact ? ticket.compactMaxScale : ticket.maxScale) : 1;
   const font = typeStyles.sectionTitle;
+  const send = (
+    <View style={large ? null : s.wide}>
+      {ready
+        ? <ActionButton label="Redeem code" testID="membership-redeem-send" onPress={() => { Keyboard.dismiss(); setResult(true); }} />
+        : <RestingButton label="Redeem code" reason={NEED} testID="membership-redeem-send" />}
+    </View>
+  );
 
   return (
     <View style={s.stack} testID="membership-redeem">
@@ -167,12 +180,13 @@ function Redeem({ onCancel }: { onCancel: () => void }) {
             <TicketArt width={box.width} height={box.height} stub={ticket.stub} notch={ticket.notch} radius={ticket.radius} tooth={ticket.tooth} sun={ticket.sun} />
           </View>
         ) : null}
-        <T role="meta" tone="secondary">Your code</T>
-        <TextInput testID="membership-code" value={code} onChangeText={type} placeholder="FORM-1234" placeholderTextColor={friendly.color.secondary}
+        <View><T role="meta" tone="secondary">Your code</T></View>
+        {/* In its own view: on the web a bare input paints below the ticket drawn behind it. */}
+        <View><TextInput testID="membership-code" value={code} onChangeText={type} placeholder="FORM-1234" placeholderTextColor={ticket.placeholder}
           accessibilityLabel="Your code" autoCapitalize="characters" autoCorrect={false} spellCheck={false} returnKeyType="done"
           allowFontScaling={!emulated} maxFontSizeMultiplier={ticket.maxScale} selectionColor={t.color.action}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSubmitEditing={() => { if (ready) setResult(true); }}
-          style={[font, s.code, { fontSize: (font.fontSize ?? 0) * scale, lineHeight: undefined }, focused && s.codeFocused]} />
+          style={[font, s.code, { fontSize: (font.fontSize ?? 0) * scale, lineHeight: undefined }, focused && s.codeFocused]} /></View>
         <View style={s.dots} {...HIDDEN}>
           {Array.from({ length: ticket.need }, (_, index) => <Dot key={index} on={index < count} />)}
         </View>
@@ -181,10 +195,9 @@ function Redeem({ onCancel }: { onCancel: () => void }) {
         <T accessibilityLiveRegion="polite" testID="membership-code-result" style={s.result}>This is a preview, so no code was used.</T>
       ) : null}
       <View style={[s.actions, large && s.column]}>
-        <QuietButton label="Cancel" testID="membership-redeem-cancel" onPress={onCancel} style={large ? undefined : s.share} />
-        {ready
-          ? <ActionButton label="Redeem code" testID="membership-redeem-send" onPress={() => { Keyboard.dismiss(); setResult(true); }} style={large ? undefined : s.wide} />
-          : <RestingButton label="Redeem code" reason={NEED} testID="membership-redeem-send" style={large ? undefined : s.wide} />}
+        {large ? send : null}
+        <View style={large ? null : s.share}><QuietButton label="Cancel" testID="membership-redeem-cancel" onPress={onCancel} style={s.snug} /></View>
+        {large ? null : send}
       </View>
       {ready ? null : <T role="meta" tone="secondary" testID="membership-redeem-send-reason">{NEED}</T>}
     </View>
@@ -209,7 +222,7 @@ const s = StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: page.color.scrim },
   sheet: {
     maxHeight: page.sheet.maxHeight, paddingTop: page.sheet.paddingTop, backgroundColor: page.color.sheet, overflow: 'hidden', boxShadow: friendly.shadow.lifted,
-    borderTopLeftRadius: page.sheet.radius, borderTopRightRadius: page.sheet.radius, borderCurve: 'continuous', outlineWidth: 0,
+    borderTopLeftRadius: page.sheet.radius, borderTopRightRadius: page.sheet.radius, borderCurve: 'continuous', outlineStyle: 'solid', outlineWidth: 0,
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: page.sheet.headGap },
   scroll: { flexGrow: 0 },
@@ -220,7 +233,7 @@ const s = StyleSheet.create({
   },
   code: {
     minHeight: ticket.inputMin, minWidth: 0, padding: 0, letterSpacing: ticket.letterSpacing, color: friendly.color.ink,
-    borderBottomWidth: ticket.underline, borderBottomColor: friendly.color.sun, outlineWidth: 0,
+    borderBottomWidth: ticket.underline, borderBottomColor: friendly.color.sun, outlineStyle: 'solid', outlineWidth: 0,
   },
   codeFocused: { borderBottomColor: friendly.color.action },
   dots: { flexDirection: 'row', gap: ticket.dotGap, paddingTop: ticket.dotGap },
@@ -230,4 +243,5 @@ const s = StyleSheet.create({
   actions: { flexDirection: 'row', gap: page.button.gap },
   share: { flex: 2, minWidth: 0 },
   wide: { flex: 3, minWidth: 0 },
+  snug: { paddingHorizontal: page.button.paddingX },
 });

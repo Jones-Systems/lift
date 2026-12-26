@@ -16,6 +16,7 @@ import {
   FLOW_IDS, LIST, mergeQuery, parseSelection, resolveState, selectionQuery,
 } from '../../src/features/feature-flows/galleryModel';
 import { Dock, FlowColumn, T } from '../../src/features/feature-flows/kit';
+import { APP_NAME, PLUS_NAME } from '../../src/features/feature-flows/friendly/names';
 import { friendlyTextPairs } from '../../src/features/feature-flows/friendly/tokens';
 import { MarginNote } from '../../src/features/feature-flows/margin/MarginNote';
 import { DETAILS, EMPTY_NOTE, noteReady, noteTitle } from '../../src/features/feature-flows/margin/noteModel';
@@ -193,7 +194,7 @@ describe('Report a problem', () => {
 describe('Membership', () => {
   test('free members see what they have first; Plus is one tap away, labelled Preview, with no plan chosen and nothing to buy', async () => {
     await render(inColumn(<Membership state="member" />));
-    expect(screen.getByTestId('membership-plan-name').props.children).toBe('Form');
+    expect(screen.getByTestId('membership-plan-name').props.children).toBe(APP_NAME);
     expect(screen.queryByTestId('membership-subscribe')).toBeNull();
     await fireEvent.press(screen.getByTestId('membership-view-plus'));
     expect(screen.getByTestId('membership-preview-tag')).toBeTruthy();
@@ -219,7 +220,7 @@ describe('Membership', () => {
     expect(screen.getByTestId('membership-status-line').props.children).toBe('Checking your membership…');
     await settle(flow.member.checkMs);
     expect(screen.getByTestId('membership-active')).toBeTruthy();
-    expect(screen.getByTestId('membership-plan-name').props.children).toBe('Form Plus');
+    expect(screen.getByTestId('membership-plan-name').props.children).toBe(PLUS_NAME);
     expect(screen.queryByTestId('membership-unknown')).toBeNull();
   });
 
@@ -238,6 +239,17 @@ describe('Membership', () => {
     await fireEvent.press(screen.getByTestId('membership-redeem-send'));
     expect(screen.getByTestId('membership-code-result')).toBeTruthy();
     expect(MEMBERSHIP_STATES.map((item) => item.id)).toContain('redeem');
+  });
+});
+
+describe('The product name', () => {
+  test('is written casually, with a lowercase f, on every screen of both flows', async () => {
+    const spec = FLOWS.find((item) => item.id === 'margin-note-membership')!;
+    for (const item of spec.screens) {
+      const view = await render(inColumn(spec.render(item.id)));
+      expect(JSON.stringify(view.toJSON())).not.toMatch(/Form Plus|(?:build|with|to) Form\b/);
+      await view.unmount();
+    }
   });
 });
 

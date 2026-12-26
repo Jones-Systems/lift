@@ -14,7 +14,7 @@ import { friendly } from '../friendly/tokens';
 import { useFlowEnv } from '../kit';
 import { BugWalk } from './BugWalk';
 import { book, type PieceBox } from './tokens';
-import { BellArt, BubbleArt, CoachArt, GroupArt, HistoryArt, Landscape, PlanArt, ReviewArt, type ArtProps } from './paperArt';
+import { BellArt, BubbleArt, CastShadow, CoachArt, GroupArt, HistoryArt, Landscape, PlanArt, ReviewArt, type ArtProps } from './paperArt';
 
 export type ExtraId = 'coach' | 'review' | 'group';
 export const EXTRA_IDS: readonly ExtraId[] = ['coach', 'review', 'group'];
@@ -33,8 +33,10 @@ export function useStageScale() {
  * One piece hinged along its bottom edge. `up` stands it; otherwise it lies flat, or half raised in blank paper when
  * `unsure`. `nod` replays a small bow each time it changes. Reduced motion swaps the turn for a short fade.
  */
-function Hinged({ box, k, up, unsure = false, delay = 0, foldDelay = 0, nod = 0, shadow, plain, children }: {
+function Hinged({ box, k, up, unsure = false, delay = 0, foldDelay = 0, nod = 0, shadow, showAt = hinge.showAt, plain, children }: {
   box: PieceBox; k: number; up: boolean; unsure?: boolean; delay?: number; foldDelay?: number; nod?: number; shadow?: number;
+  /** How far up it is before it shows in full; a piece hinged in mid-air fades sooner, so no edge hangs there. */
+  showAt?: number;
   plain?: ReactNode; children: ReactNode;
 }) {
   const reduced = useReduceMotion();
@@ -73,7 +75,7 @@ function Hinged({ box, k, up, unsure = false, delay = 0, foldDelay = 0, nod = 0,
   }, [nod, up, reduced, lift]);
 
   const turn = useAnimatedStyle(() => ({
-    opacity: shown.value * interpolate(lift.value, [0, hinge.showAt], [0, 1], 'clamp'),
+    opacity: shown.value * interpolate(lift.value, [showAt / 2, showAt], [0, 1], 'clamp'),
     transform: [{ perspective: hinge.perspective }, { rotateX: `${(1 - lift.value) * hinge.flat}deg` }],
   }));
   const ground = useAnimatedStyle(() => ({
@@ -81,6 +83,7 @@ function Hinged({ box, k, up, unsure = false, delay = 0, foldDelay = 0, nod = 0,
     transform: [{ scaleX: interpolate(lift.value, [0, 1], [0.7, 1]) }],
   }));
   const inked = useAnimatedStyle(() => ({ opacity: colour.value }));
+  const bare = useAnimatedStyle(() => ({ opacity: 1 - colour.value }));
   const width = box.w * k;
   const height = box.h * k;
   const cast = (shadow ?? box.w) * k;
@@ -88,10 +91,12 @@ function Hinged({ box, k, up, unsure = false, delay = 0, foldDelay = 0, nod = 0,
   return (
     <View style={[s.piece, { left: box.x * k, top: box.y * k, width, height }]}>
       {shadow === 0 ? null : (
-        <Reanimated.View style={[s.shadow, ground, { width: cast, left: (width - cast) / 2, bottom: (-hinge.shadowHeight / 2) * k, height: hinge.shadowHeight * k }]} />
+        <Reanimated.View style={[s.piece, ground, { width: cast, left: (width - cast) / 2, bottom: (-hinge.shadowHeight / 2) * k, height: hinge.shadowHeight * k }]}>
+          <CastShadow />
+        </Reanimated.View>
       )}
       <Reanimated.View style={[s.hinge, turn]}>
-        {plain ? <View style={s.fill}>{plain}</View> : null}
+        {plain ? <Reanimated.View style={[s.fill, bare]}>{plain}</Reanimated.View> : null}
         <Reanimated.View style={plain ? [s.fill, inked] : s.fill}>{children}</Reanimated.View>
       </Reanimated.View>
     </View>
@@ -217,7 +222,7 @@ export function PopUpScene({ up, unsure = false, checking = false, cheer = false
         <Hinged box={book.piece.plan} k={k} up delay={0}><PlanArt {...size('plan')} /></Hinged>
         <Hinged box={book.piece.bell} k={k} up delay={hinge.stepMs}><BellArt {...size('bell')} /></Hinged>
         <Hinged box={book.piece.history} k={k} up delay={hinge.stepMs * 2}><HistoryArt {...size('history')} /></Hinged>
-        <Hinged box={book.piece.bubble} {...extra('coach')} delay={rise('coach') + hinge.stepMs} foldDelay={0} shadow={0}
+        <Hinged box={book.piece.bubble} {...extra('coach')} delay={rise('coach') + hinge.stepMs} foldDelay={0} shadow={0} showAt={hinge.airShowAt}
           plain={<BubbleArt {...size('bubble')} plain />}><BubbleArt {...size('bubble')} /></Hinged>
         {unsure ? <BugWalk k={k} quick={checking} /> : null}
       </View>
@@ -231,6 +236,5 @@ const s = StyleSheet.create({
   piece: { position: 'absolute' },
   hinge: { ...StyleSheet.absoluteFill, transformOrigin: 'bottom center' },
   over: { position: 'absolute', left: 0, top: 0 },
-  shadow: { position: 'absolute', backgroundColor: friendly.color.shade, borderRadius: friendly.radius.pill },
   marker: { position: 'absolute', left: 0, top: 0, borderWidth: hinge.markerEdge, borderColor: friendly.color.white },
 });

@@ -11,13 +11,13 @@ import { haptic, springConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { FlowerArt, JourneyScene } from './JourneyScene';
 import { noteTitle, partOf, type NoteDraft } from './noteModel';
-import { outcome } from './outcomeTokens';
+import { outcome } from './outcome-tokens';
 
 export type OutcomeState = 'sending' | 'sent' | 'failed' | 'offline';
 
 const WORDS: Readonly<Record<OutcomeState, { title: string; text: string }>> = {
-  sending: { title: 'On its way…', text: 'Your note is heading over the hills to the people who build Form.' },
-  sent: { title: 'Got it. Thank you!', text: 'Your note is with the people who build Form. That doesn’t mean a fix yet, but it’s a real help.' },
+  sending: { title: 'On its way…', text: 'Your note is heading over the hills to the people who build form.' },
+  sent: { title: 'Got it. Thank you!', text: 'Your note is with the people who build form. That doesn’t mean a fix yet, but it’s a real help.' },
   failed: { title: 'We’re not sure it arrived', text: 'Your note is safe here. Send the same one again and we’ll check whether it’s already in. It won’t be counted twice.' },
   offline: { title: 'You’re offline', text: 'Nothing was sent yet. Your note is safe on this phone.' },
 };
@@ -129,7 +129,7 @@ function NoteSlip({ draft, open, onToggle }: { draft: NoteDraft; open: boolean; 
   return (
     <View style={s.slip}>
       <View style={s.slipPaper} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-      <Pressable testID="margin-outcome-note" accessibilityRole="button" accessibilityLabel={`What you wrote: ${noteTitle(draft)}`} accessibilityState={{ expanded: open }}
+      <Pressable testID="margin-outcome-note" accessibilityRole="button" accessibilityLabel={`What you wrote: ${noteTitle(draft)}`} accessibilityState={{ expanded: open }} aria-expanded={open}
         onPress={onToggle} style={({ pressed }) => [s.slipHead, pressed && s.pressed]}>
         <View style={s.flex}>
           <T role="caption" tone="secondary">What you wrote</T>

@@ -3,11 +3,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { typeStyles } from '../../../variants/a/theme';
 import { useReduceMotion } from '../../shared/motionProvider';
 import type { BugPlace } from '../friendly/BugFlight';
 import { friendly } from '../friendly/tokens';
-import { LinkAction, T, useEffectiveScale, useFlowEnv } from '../kit';
+import { LinkAction, T, useFlowEnv } from '../kit';
 import { fitMini, MiniScreen, onTilt, Settle, useTag, type Rect } from './MiniScreen';
 import { partOf, type NoteDraft, type PartId } from './noteModel';
 import { report } from './report-tokens';
@@ -31,17 +30,15 @@ export type StepProps = Readonly<{
 export function PointStep({ draft, onChange, width, height, onSpot, landed, onNotes }: StepProps & { onNotes: () => void }) {
   const { gutter, stacked, large } = useFlowEnv();
   const tag = useTag();
-  const scale = useEffectiveScale('sectionTitle');
-  const role = stacked ? 'sectionTitle' : 'exerciseTitle';
-  const [measured, setMeasured] = useState<number | null>(null);
-  // A close guess until the heading has been measured: two lines of title and one of help.
-  const headHeight = measured ?? (typeStyles[role].lineHeight ?? 0) * scale * 2 + (large ? 0 : (typeStyles.meta.lineHeight ?? 0) + report.hair);
+  const [headHeight, setHeadHeight] = useState<number>(report.headGuess);
   const top = stacked ? report.topTight : report.top;
   const headEnd = top + headHeight + report.gapTight;
 
-  const layout = useMemo(() => fitMini(width - 2 * (stacked ? m.sideTight : m.side), height - headEnd), [headEnd, height, stacked, width]);
-  // It stands on the hill, so any room left over goes above it. When it is taller than the room, the page scrolls.
-  const miniTop = Math.max(headEnd, height - report.hill.stand - layout.height);
+  // Its feet stand in the mist on the hill, with the lowest part, the button, just above it.
+  const feet = report.hill.clear - (m.height - m.button.y - m.button.h);
+  const layout = useMemo(() => fitMini(width - 2 * (stacked ? m.sideTight : m.side), height - headEnd - feet), [feet, headEnd, height, stacked, width]);
+  // Any room left over goes above it. When it is taller than the room, the page scrolls.
+  const miniTop = headEnd + Math.max(0, height - headEnd - feet - layout.height);
   const miniLeft = (width - layout.width) / 2;
   const fits = miniTop + layout.height <= height + 1;
 
@@ -63,9 +60,9 @@ export function PointStep({ draft, onChange, width, height, onSpot, landed, onNo
 
   return (
     <View style={[s.step, { minHeight: height, paddingBottom: fits ? 0 : report.hill.clear, height: fits ? height : miniTop + layout.height + report.hill.clear }]}>
-      <View style={[s.head, { top, left: gutter, right: gutter }]} onLayout={(event: LayoutChangeEvent) => setMeasured(event.nativeEvent.layout.height)}>
+      <View style={[s.head, { top, left: gutter, right: gutter }]} onLayout={(event: LayoutChangeEvent) => setHeadHeight(event.nativeEvent.layout.height)}>
         <Settle style={[s.headRow, large && s.headStacked]}>
-          <T role={role} accessibilityRole="header" style={s.title}>Where did it go wrong?</T>
+          <T role={stacked ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" style={s.title}>Where did it go wrong?</T>
           <LinkAction label="Your notes" icon="list" tone="ink" testID={tag('margin-open-notes')} onPress={onNotes} style={[s.notes, large && s.notesLarge]} />
         </Settle>
         {large ? null : (

@@ -1,34 +1,34 @@
-// Tokens for the friendly look shared by Report a problem and Membership: a bright paper-cut world built from
-// the paper figure's own colours (yellow shirt, terracotta skin, blue trousers, aqua mat) plus the ladybug's
-// coral. Everything here belongs to these two flows only; the shared feature-flow tokens stay as they are.
+// Tokens for the friendly look shared by Report a problem and Membership: a bright paper-cut world in Form's
+// own colour family (deep green ink and action on warm paper, quiet mint, sunrise gold, ember, clear morning
+// blue) with the paper figure's shirt, skin, trousers and mat. No bright red, pink or purple. Everything here belongs to these two flows only; the shared feature-flow tokens stay as they are.
 // `npm run check:tokens` scans the views and skips token modules, so every visual number lives in one.
 import { t } from '../tokens';
 
 export const friendly = {
   color: {
     /** Page: warm morning light at the top that turns to soft aqua lower down. */
-    dawn: '#fff7e6',
-    day: '#eef9f6',
+    dawn: '#fffaef',
+    day: '#f2f8f5',
     white: '#ffffff',
     /** Rolling paper hills, back to front. The front hill carries the buttons. */
-    hillFar: '#e0f3ec',
-    hillMid: '#cdebdd',
-    hillNear: '#bfe4d1',
-    grass: '#5fae86',
-    leaf: '#2f7d5c',
+    hillFar: '#e6f1ec',
+    hillMid: '#d5e9dc',
+    hillNear: '#c5e0cf',
+    grass: '#65a581',
+    leaf: '#2a7251',
     /** Accents. Soft versions sit behind text; full versions are for artwork. */
     sun: t.color.art.shirt,
-    sunSoft: '#ffeec8',
-    coral: '#e0583f',
-    coralDeep: '#b93d28',
-    coralSoft: '#ffe5dc',
+    sunSoft: '#ffecca',
+    coral: '#d8623f',
+    coralDeep: '#a34e37',
+    coralSoft: '#ffe7d3',
     skin: t.color.art.skin,
     blue: t.color.art.trousers,
-    blueSoft: '#dfecf5',
-    aqua: '#bfe6ea',
+    blueSoft: '#dcebef',
+    aqua: '#b8dfe2',
     aquaSoft: t.color.art.mat,
     ink: t.color.ink,
-    secondary: '#456059',
+    secondary: '#48645e',
     action: t.color.action,
     onAction: t.color.onAction,
     /** Pale cut edge every paper piece shares. */

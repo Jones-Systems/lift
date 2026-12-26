@@ -1,21 +1,26 @@
 // Sizes, colours and springs for Report a problem: the miniature of the screen someone came from, the paper pieces they pick and
 // the letter that goes. Colours come from the friendly set; `npm run check:tokens` scans the views and skips token modules.
+import { hill } from '../friendly/bug-tokens';
 import { friendly } from '../friendly/tokens';
 import { t } from '../tokens';
 
 const c = friendly.color;
+/** How far a page slides in behind the hill's crest. */
+const tuck = 26;
 
 export const report = {
   /** Smallest text anywhere, the drawn screen included. */
   minText: 13,
   top: 12,
+  /** Height of step 1's heading before it has been measured: two lines and the help under them. */
+  headGuess: 96,
   topTight: 8,
   gap: 12,
   gapWide: 18,
-  gapShort: 13,
+  gapShort: 10,
   /** Extra air around the letter on a tall screen. */
   tallScreen: 780,
-  gapTall: 20,
+  gapTall: 26,
   gapTight: 8,
   hair: 4,
   /** Shorter than this (iPhone SE class), pictures step down a size. */
@@ -23,8 +28,11 @@ export const report = {
   /** A title beside Back steps down a size below this width, so it stays on one line. */
   headWidth: 385,
 
-  /** The hill: how far content may slide in behind its crest, and the ladybug's size while it waits there. */
-  hill: { tuck: 26, clear: 34, bug: 46, stand: 12 },
+  /**
+   * The hill: how far a page slides in behind its crest, the room at the page's foot that keeps its last line clear of the mist, and
+   * the ladybug's size while it waits there.
+   */
+  hill: { tuck, clear: tuck + hill.mist.reach + 4, bug: 46 },
 
   /** Page light and the paper shapes in it. */
   sky: {
@@ -43,8 +51,8 @@ export const report = {
    */
   mini: {
     width: 300, height: 452, maxScale: 1.12, minScale: 0.8,
-    /** Extra height the figure's panel may take on a tall screen. */
-    maxSpare: 92,
+    /** Height the figure's panel may gain on a tall screen, or give up on a short one. */
+    maxSpare: 92, minSpare: -26,
     tilt: -2.2,
     side: 26, sideTight: 20,
     radius: 38, rim: 5,
@@ -74,10 +82,12 @@ export const report = {
 
   /** A cut-out picture of one part, used on the later steps. */
   picture: { width: 142, height: 122, widthTight: 112, heightTight: 100, tilt: -4, bug: 46, bugX: 0.78, bugY: 6, rise: 8, artScale: 1.05, artScaleTight: 0.86,
+    /** Large text in a narrow column: the words need the room more. */
+    widthSmall: 88, heightSmall: 80, artScaleSmall: 0.7,
     /** Size it sets off at from the miniature. */
     fromWidth: 84 },
   /** On the letter the picture is its stamp: a size smaller, in the corner a stamp goes in. */
-  stamp: { width: 118, height: 106, widthTight: 98, heightTight: 90, tilt: 5, artScale: 0.96, artScaleTight: 0.82 },
+  stamp: { width: 118, height: 106, widthTall: 136, heightTall: 122, artScaleTall: 1.06, widthTight: 98, heightTight: 90, tilt: 5, artScale: 0.96, artScaleTight: 0.82, widthSmall: 84, heightSmall: 78, artScaleSmall: 0.68 },
   pictureRadius: { borderTopLeftRadius: 30, borderTopRightRadius: 24, borderBottomRightRadius: 32, borderBottomLeftRadius: 22 },
 
   head: { gap: 8, backShift: -10 },
@@ -94,10 +104,7 @@ export const report = {
   },
 
   words: {
-    minHeight: 96, maxHeight: 210, paddingX: 18, paddingY: 14, radius: 28, tailWidth: 26, tailHeight: 16, tailLeft: 34, focus: 2, idle: 2,
-    minRows: 3, maxRows: 10,
-    /** Average character width in ems, to guess how many lines the words need. */
-    charEm: 0.5,
+    minHeight: 96, paddingX: 18, paddingY: 14, radius: 28, tailWidth: 26, tailHeight: 16, tailLeft: 34, focus: 2, idle: 2,
   },
   privacy: { icon: 16, iconTop: 2 },
 
@@ -106,6 +113,8 @@ export const report = {
     /** The envelope behind the sheet: how far its flap, its sides and its front pocket show past the paper. */
     flap: 40, wing: 9, pocket: 40, pocketUp: 18, dip: 26, corner: 26, foot: 14,
     radii: { borderTopLeftRadius: 26, borderTopRightRadius: 20, borderBottomRightRadius: 28, borderBottomLeftRadius: 22 },
+    /** On a tall screen the letter is a full sheet with room to breathe. */
+    tallMinHeight: 344, paddingTall: 24, gapTall: 20,
     /** The paper runs on this far down inside the envelope. */
     tuck: 16,
     slipPaddingX: 12, slipPaddingY: 6, slipRadius: 14, slipTilt: 1.2,
@@ -115,9 +124,9 @@ export const report = {
 
   /** Movement. A piece is laid down from the way you are heading; a touched piece nods from its base like grass. */
   motion: {
-    travel: 46, lift: 14, tilt: 3.2, step: 45, leaveMs: 170, settleMs: 420, leaveTravel: 70,
+    travel: 46, lift: 14, tilt: 3.2, step: 45, leaveMs: 130, settleMs: 420, leaveTravel: 70,
     lay: { stiffness: 210, damping: 21, mass: 1 },
-    carry: { stiffness: 150, damping: 19, mass: 1 },
+    carry: { stiffness: 92, damping: 15.5, mass: 1 },
     nod: { stiffness: 230, damping: 9, mass: 1 },
     pop: { stiffness: 360, damping: 17, mass: 1 },
     nodMs: 90, nodAngle: 5, nodLand: 3.4, wave: 1.7, waveStep: 90, waveDelay: 520,
@@ -134,11 +143,11 @@ export const report = {
     panelHill: c.hillMid,
     track: c.aqua,
     chosen: c.coral,
-    chosenFill: '#e0583f14',
     phrase: c.white,
     picked: c.sun,
-    envelope: '#f3b6a4',
-    envelopeInside: '#e9937c',
+    /** Sunrise-gold paper, a shade deeper on the inside. */
+    envelope: '#ffdc94',
+    envelopeInside: '#f7bd62',
     placeholder: c.secondary,
   },
   opacity: { sunDisc: 0.55, pressed: 0.9 },

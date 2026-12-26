@@ -12,7 +12,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { fadeTiming, springConfig, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
-import { bug } from './bugTokens';
+import { bug } from './bug-tokens';
 import { Ladybug, LADYBUG_RATIO, type BugMood } from './Ladybug';
 
 /** Where its feet land, in the coordinates of the layer's parent. `size` is the ladybug's width there. */
@@ -42,6 +42,8 @@ type Point = { x: number; y: number };
 
 /** A place that moves less than this is the layout settling, not somewhere new to go. */
 const NUDGE = 3;
+/** While a screen is still finding its measurements, the same goes for the ground under it. */
+const SETTLE_MS = 400;
 const CROUCH_MS = 90;
 const GROUND_SAMPLES = 24;
 
@@ -95,6 +97,7 @@ export function BugFlight({ place, travel = 'fly', resting = 'idle', carrying, s
   /** How it is moving right now, if it is. */
   const moving = useRef<'fly' | 'walk' | null>(null);
   const flight = useRef(0);
+  const [opened] = useState(() => ({ current: Date.now() }));
   const landed = useRef(onLand);
   useEffect(() => { landed.current = onLand; }, [onLand]);
 
@@ -131,13 +134,19 @@ export function BugFlight({ place, travel = 'fly', resting = 'idle', carrying, s
       if (pfacing && !moving.current) { setFacing(pfacing); side.value = pfacing === 'left' ? -1 : 1; }
       return;
     }
-    if (next && before && Math.hypot(next.x - before.x, next.y - before.y) < NUDGE && Math.abs(next.size - before.size) < NUDGE) {
-      // The layout settled under it: move the end of the path and nothing else.
-      const now = route.value;
-      const to = { x: next.x, y: next.y, size: next.size };
-      const last = now.ground?.[now.ground.length - 1] ?? to.y;
-      route.value = { ...now, to, ground: now.ground?.map((y) => y + to.y - last), c2: { x: now.c2.x + to.x - now.to.x, y: now.c2.y + to.y - now.to.y } };
-      return;
+    if (next && before && Math.abs(next.x - before.x) < NUDGE && Math.abs(next.size - before.size) < NUDGE) {
+      const shift = next.y - before.y;
+      const onFoot = moving.current !== 'fly' && (travel === 'walk' || Date.now() - opened.current < SETTLE_MS);
+      if (Math.abs(shift) < NUDGE || onFoot) {
+        // The layout settled, or the ground it stands on moved: it goes along, path and all, without setting off.
+        const now = route.value;
+        const lift = <P extends Point>(at: P): P => ({ ...at, x: at.x, y: at.y + shift });
+        route.value = {
+          from: onFoot ? lift(now.from) : now.from, c1: onFoot ? lift(now.c1) : now.c1,
+          c2: lift(now.c2), to: { x: next.x, y: next.y, size: next.size }, ground: now.ground?.map((y) => y + shift),
+        };
+        return;
+      }
     }
 
     const id = flight.current += 1;
