@@ -9,7 +9,7 @@ import PerformanceLab from '../../src/variants/t2';
 jest.mock('expo-font', () => ({ ...(jest.requireActual('expo-font') as object), useFonts: () => [true, null] }));
 afterEach(cleanup);
 
-describe.each([['t1', QuietEditorial], ['t2', PerformanceLab]] as const)('%s', (id, App) => {
+describe.each<[string, typeof QuietEditorial]>([['t1', QuietEditorial], ['t2', PerformanceLab]])('%s', (id, App) => {
   test('opening Workout names it and lists it, and only Start starts it', async () => {
     await render(<App initialScreen="today" />);
     await act(async () => { fireEvent.press(screen.getByTestId(`${id}-tab-workout`)); });
