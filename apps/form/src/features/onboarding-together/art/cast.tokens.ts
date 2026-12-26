@@ -55,11 +55,11 @@ export const mouth = { teeth: '#F8F0E2', dark: '#5E2A20', white: '#F3EADC' } as 
 
 /** Joints per person: shoulders of the viewer's left arm (the right one mirrors) and arm thickness. */
 export const joints = {
-  coral: { x: 57, y: 207, arm: 1 },
-  sky: { x: 49, y: 206, arm: 1.1 },
-  fern: { x: 59, y: 207, arm: 0.97 },
-  marigold: { x: 52, y: 207, arm: 1.06 },
-  plum: { x: 57, y: 207, arm: 1 },
+  coral: { x: 57, y: 209, arm: 1 },
+  sky: { x: 49, y: 208, arm: 1.1 },
+  fern: { x: 59, y: 209, arm: 0.97 },
+  marigold: { x: 52, y: 209, arm: 1.06 },
+  plum: { x: 57, y: 209, arm: 1 },
 } as const;
 
 export const limb = { upper: 84, fore: 76 } as const;
@@ -70,13 +70,13 @@ export const arms = {
   /** Upper arms while the forearms lie on the page's edge. */
   tuck: { up: 10, bend: -20 },
   /** A raised hand beside the face, never in front of it. */
-  wave: { up: 34, bend: 128 },
+  wave: { up: 21, bend: 149 },
   /** A hand on the chest. */
   chest: { up: 30, bend: -152 },
   /** Round a neighbour's shoulders. */
   hug: { up: 72, bend: -58 },
 } as const;
-export const waveSwing = 9;
+export const waveSwing = 8;
 
 /** Folded arms ride this far below the edge while hidden. */
 export const foldHidden = 84;
@@ -84,6 +84,8 @@ export const foldHidden = 84;
 export const foldLine = 302;
 /** When someone leans in, the shoulders come down almost as far as the head. */
 export const leanBody = 0.86;
+/** Shoulders sit this much higher than they are drawn, so necks stay short. */
+export const shoulders = -12;
 
 export const headPivot = { x: 120, y: 170 } as const;
 /** How far the features travel for each gaze, in units, to suggest a turned head. */
@@ -120,11 +122,11 @@ export const frames = {
   upper: [-24, -22, 48, 124],
   fore: [-24, -18, 48, 150],
   fold: [2, 244, 236, 68],
-  hand: [-22, -30, 44, 44],
+  hand: [-32, -8, 44, 44],
 } as const;
 
 /** Portraits: the part of a person shown, spacing between friends, and how much the back row is raised. */
-export const portrait = { x: 36, y: 34, w: 168, h: 186, step: 92, tight: 78, raise: 12 } as const;
+export const portrait = { x: 36, y: 34, w: 168, h: 176, step: 80, tight: 74, raise: 12 } as const;
 /** Room around a person for raised arms, as a share of the box, before the waist is cropped. */
 export const reach = { side: 1, top: 0.2, bleed: 0.3 } as const;
 
@@ -153,24 +155,28 @@ export const stageFit = {
   header: 57, pill: 51, button: 64, half: 44,
   designWidth: 390,
   /** Points per unit for a spot of size 1 on a 390-point-wide screen, and the scale people are drawn at. */
-  full: 1.04, widest: 1.42,
+  full: 1.2, widest: 1.7,
   /** How much one, two or more people may grow when there is room, and the smallest anyone gets. */
-  grow: [1.3, 1.1, 1.04], smallest: 0.3, rounds: 6,
+  grow: [1.25, 1.16, 1.08], smallest: 0.26, rounds: 6,
   /** Share of the width one, two or more people take at scale 1, and the margin above them beside the header text. */
   span: [0.42, 0.74, 0.92], margin: 8,
-  /** On the welcome picture people spread out more than they shrink, so the group still fills the width. */
-  wide: 1.3,
+  /** The group photo keeps its two rows, sits this far under the words, and spreads out more than it shrinks. */
+  photo: 1.12, under: 24, underShare: 0.13, wide: 1.6,
+  /** Unit y down to which someone must show before they lift a hand or have one on their arm. */
+  gesture: 224,
   /** Units from hair to chin that always show, and the points the woven band needs below the chin. */
-  face: 110, band: 13,
+  face: 112, band: 13,
   /** The deepest lean and how far folded arms may sink. */
   dipMost: 80, foldCrop: 20,
   /** Unit y of the edge for someone standing. */
   lineRest: 262,
   press: 5, slope: 0.55, counter: 1.1,
-  /** Below this much room the welcome group is three people. */
-  fewBelow: 150, noneBelow: 40,
+  /** Below this much room the welcome is one row, then three people, then only colour. */
+  rowBelow: 230, fewBelow: 88, noneBelow: 40,
   /** How much bigger faces must get before people move beside the header text instead of under it. */
   worth: 1.15,
+  /** When everyone would be smaller than this, you stand there on your own. */
+  lone: 0.36,
   enter: 0.42, gone: 700, stagger: 28, start: 18,
   drift: { stiffness: 14, damping: 9, mass: 1 },
 } as const;

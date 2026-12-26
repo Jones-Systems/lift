@@ -23,7 +23,7 @@ export function CompanyStep({ a, set }: StepProps) {
   if (large) {
     return (
       <>
-        <Heading title="Begin your way" info="company" />
+        <Heading title="How will you start?" info="company" />
         <View accessibilityRole="radiogroup" style={s.stack}>
           {COMPANY.map((o, i) => (
             <Hand key={o.id} index={i + 1}><Choice title={o.title} detail={o.brief} picked={a.company === o.id} onPress={() => set({ company: o.id })} testID={`together-company-${o.id}`} art={<Faces ids={o.id === 'solo' ? [a.me] : [faceFor(a, o.faces[1] === 'coral' ? 'marigold' : o.faces[1])]} size={G.doorFaceLarge} />} /></Hand>
@@ -34,7 +34,7 @@ export function CompanyStep({ a, set }: StepProps) {
   }
   return (
     <>
-      <Heading title="Begin your way" info="company" />
+      <Heading title="How will you start?" info="company" />
       <View accessibilityRole="radiogroup" style={s.doors}>
         {COMPANY.map((o, i) => <CompanyDoor key={o.id} index={i + 1} a={a} id={o.id} picked={a.company === o.id} onPress={() => set({ company: o.id })} />)}
       </View>
@@ -69,7 +69,7 @@ function CompanyDoor({ a, id, picked, onPress, index }: { a: Answers; id: Compan
 /* ---------------- what they would see ---------------- */
 
 export function SharingStep({ a, set }: StepProps) {
-  const { short, large } = useLook();
+  const { short, large, easy } = useLook();
   const group = a.company === 'group';
   const who = RELATIONS.map((r) => <Chip key={r.id} multi={false} label={r.label} picked={a.relation === r.id} onPress={() => set({ relation: r.id })} testID={`together-relation-${r.id}`} />);
   return (
@@ -83,14 +83,14 @@ export function SharingStep({ a, set }: StepProps) {
         </Hand>
       ) : (
         <Hand index={1}>
-          {short || large ? (
+          {short || large || easy ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.rail} style={s.railOut} accessibilityRole="radiogroup">{who}</ScrollView>
           ) : <View style={s.wrap} accessibilityRole="radiogroup">{who}</View>}
         </Hand>
       )}
       <Hand index={2}><TheirView a={a} /></Hand>
       <Hand index={3} style={s.tight}>
-        <Txt t="label" tone="soft" center>Try things on. Nothing is shared yet.</Txt>
+        <Txt t="label" tone="soft" center>Try each one. Nothing is shared yet.</Txt>
         <View style={s.wrap}>
           {SHARES.map((x) => (
             <Chip key={x.id} label={x.title} picked={a.share[x.id]} onPress={() => set({ share: { ...a.share, [x.id]: !a.share[x.id] } })} testID={`together-share-${x.id}`} />
@@ -132,7 +132,7 @@ export function TheirView({ a }: { a: Answers }) {
         {any ? (
           <View style={s.patches}>
             {seen.map((x) => <Pop soft key={x.id}><View style={[s.patch, { backgroundColor: c.goodWash }]}><Txt t="label" tone="good">{x.text}</Txt></View></Pop>)}
-            {a.share.cheers ? <Pop soft><View style={[s.patch, s.cheer, { backgroundColor: c.careWash }]}><Icon name="heart" size="inline" color={c.care} /><Txt t="label" tone="care">Cheer</Txt></View></Pop> : null}
+            {a.share.cheers ? <Pop soft><View style={[s.patch, s.cheer, { backgroundColor: c.careWash }]}><Icon name="heart" size="inline" color={c.care} /><Txt t="label" tone="care">Well done</Txt></View></Pop> : null}
           </View>
         ) : <Txt t="small" tone="soft">Only the name you choose. Nothing else.</Txt>}
       </View>
@@ -156,7 +156,7 @@ export function NoteStep({ a, set }: StepProps) {
   const { c, short } = useLook();
   return (
     <>
-      <Heading title="Leave yourself a note" lead="It’ll say hello on the days it’s hard to begin." />
+      <Heading title="Leave yourself a note" lead="You’ll see it on days when starting is hard." />
       <View accessibilityRole="radiogroup" style={s.notes}>
         {NOTES.map((n, i) => {
           const picked = a.note === n.id;
@@ -164,8 +164,8 @@ export function NoteStep({ a, set }: StepProps) {
             <Hand key={n.id} index={i + 1} style={s.noteSlot}>
               <Knot on={picked}>
                 <Pressable testID={`together-note-${n.id}`} accessibilityRole="radio" accessibilityState={{ checked: picked }} aria-checked={picked} accessibilityLabel={n.text} onPress={() => set({ note: n.id })}
-                  style={[s.note, { minHeight: short ? G.noteShort : G.note, backgroundColor: G.noteColor[i], borderColor: picked ? c.action : c.clear }]}>
-                  <Txt t="heading" center>{n.text}</Txt>
+                  style={[s.note, { minHeight: short ? G.noteShort : G.note, backgroundColor: picked ? c.pick : c.raised, borderColor: picked ? c.action : c.line }]}>
+                  <Txt t="strong" center tone={picked ? 'pickInk' : 'ink'}>{n.text}</Txt>
                   {picked ? <Pop style={s.doorMark}><TiedMark /></Pop> : null}
                 </Pressable>
               </Knot>
@@ -173,7 +173,7 @@ export function NoteStep({ a, set }: StepProps) {
           );
         })}
       </View>
-      <Hand index={5}><Txt t="small" tone="soft" center>Only you will see it. If you’d ever like company, you can invite someone later.</Txt></Hand>
+      <Hand index={5}><Txt t="small" tone="soft" center>Only you will see it. You can invite someone later.</Txt></Hand>
     </>
   );
 }
@@ -185,7 +185,7 @@ export function InviteStep({ a, set, onNext }: StepProps & { onNext: () => void 
   const group = a.company === 'group';
   const noun = companyNoun(a) ?? 'them';
   const seen = [a.share.moved ? 'that you moved today' : null, a.share.days ? `your days (${daysShort(a.days)})` : null].filter(Boolean).join(' and ');
-  const can = [seen ? `see ${seen}` : null, a.share.cheers ? 'send you a cheer' : null].filter(Boolean).join(', and ');
+  const can = [seen ? `see ${seen}` : null, a.share.cheers ? 'send you kind words' : null].filter(Boolean).join(', and ');
   // Naming the shared days is its own yes, and never goes to a group of people you haven’t met.
   const days = !group && a.together.length ? listWords(a.together.map((d) => `${DAY_NAMES[d]}s`)) : null;
   const sent = a.invite === 'send';
@@ -198,8 +198,8 @@ export function InviteStep({ a, set, onNext }: StepProps & { onNext: () => void 
           <View style={[s.letter, { backgroundColor: c.raised, borderColor: c.line }]}>
             <View style={s.letterArt}><Thing name="letter" size={G.letterArt} /></View>
             <Txt t="label" tone="soft">{group ? 'What the group hears' : 'Your message'}</Txt>
-            {group ? <Txt>“Someone new would like to join. Say hello if you’d like.”</Txt> : (
-              <Txt accessibilityLiveRegion="polite">“I’m starting something good for me, and I’d love your company. You’d get your own plan.
+            {group ? <Txt>“Someone new would like to join. You’re welcome to say hello.”</Txt> : (
+              <Txt accessibilityLiveRegion="polite">“I’m starting a strength plan and I’d like your company. You’d get your own plan.
                 {days && a.suggest ? <Txt t="strong" tone="good">{` Shall we do ${days} together?`}</Txt> : null}”</Txt>
             )}
           </View>
@@ -302,7 +302,7 @@ export function KeepStep({ a, onNext }: { a: Answers; onNext: () => void }) {
         <Btn kind="soft" label="Continue with email" onPress={() => setTold('A short email sign-up opens here. Nothing has been created yet.')} testID="together-email" />
         <Txt t="small" tone="soft" center>If you sign up, you agree to the Terms and Privacy Policy.</Txt>
         {told ? <View accessibilityLiveRegion="polite" style={[s.told, { backgroundColor: c.goodWash }]}>{say(told)}</View> : null}
-        <Btn kind={told ? 'main' : 'plain'} label={told ? 'Continue' : 'Not now, just carry on'} onPress={onNext} testID="together-keep-later" />
+        <Btn kind={told ? 'main' : 'plain'} label={told ? 'Continue' : 'Not now'} onPress={onNext} testID="together-keep-later" />
       </Hand>
     </>
   );
@@ -336,12 +336,12 @@ const s = StyleSheet.create({
   never: { flexDirection: 'row', gap: sp.s8, justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: sp.s8 },
   notes: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s14, justifyContent: 'center' },
   noteSlot: { width: G.noteWidth },
-  note: { borderRadius: round.soft, borderBottomRightRadius: sp.s6, borderWidth: stroke.pick, padding: sp.s14, alignItems: 'center', justifyContent: 'center' },
+  note: { borderRadius: round.soft, borderWidth: stroke.pick, padding: sp.s14, alignItems: 'center', justifyContent: 'center' },
   letter: { borderRadius: sp.s10, borderWidth: stroke.line, paddingVertical: sp.s16, paddingLeft: sp.s20, paddingRight: G.letterPad, gap: sp.s4 },
   letterArt: { position: 'absolute', right: sp.s8, top: -sp.s14 },
   bundle: { gap: sp.s14 },
   tagThread: { position: 'absolute', left: G.threadLeft, top: sp.s48, bottom: sp.s32, width: G.thread, borderRadius: round.full },
-  tag: { minHeight: geo.button, borderRadius: G.tagRadius, borderTopLeftRadius: sp.s28, borderBottomLeftRadius: sp.s28, borderWidth: stroke.pick, paddingVertical: sp.s10, paddingRight: sp.s14, paddingLeft: sp.s20, flexDirection: 'row', alignItems: 'center', gap: sp.s14 },
+  tag: { minHeight: geo.button, borderRadius: G.tagRadius, borderWidth: stroke.pick, paddingVertical: sp.s10, paddingRight: sp.s14, paddingLeft: sp.s20, flexDirection: 'row', alignItems: 'center', gap: sp.s14 },
   tagHole: { width: G.tagHole, height: G.tagHole, borderRadius: round.full, borderWidth: sp.s4 },
   tick: { width: sp.s28, height: sp.s28, borderRadius: round.full, borderWidth: stroke.line, alignItems: 'center', justifyContent: 'center' },
   castRow: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s6, justifyContent: 'center' },

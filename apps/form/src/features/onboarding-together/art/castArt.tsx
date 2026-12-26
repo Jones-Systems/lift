@@ -31,27 +31,29 @@ type Features = {
   nose: number; mouthY: number; mouthW: number;
   /** How much the years show, 0 to 1. */
   age: number;
+  /** Smiles with the lips a little apart. */
+  open?: boolean;
 };
 const features: Record<PersonId, Features> = {
   coral: {
     outline: 'M87 92C86 68 100 54 120 54C140 54 154 68 153 92C153 105 152 113 149 121C145 133 133 148.5 120 148.5C107 148.5 95 133 91 121C88 113 87 105 87 92Z',
-    eyeX: 15.5, eyeY: 101, eye: 3.4, brow: 2.2, browY: 91, nose: 8, mouthY: 131.5, mouthW: 13, age: 0.75,
+    eyeX: 15.5, eyeY: 101, eye: 3, brow: 2.2, browY: 91, nose: 8, mouthY: 131.5, mouthW: 13.6, age: 0.75,
   },
   sky: {
     outline: 'M84 90C83 66 98 50 120 50C142 50 157 66 156 90C156 106 154 116 151 125C147 138 134 152 120 152C106 152 93 138 89 125C86 116 84 106 84 90Z',
-    eyeX: 16, eyeY: 100, eye: 3.3, brow: 3.2, browY: 90, nose: 10, mouthY: 132, mouthW: 12, age: 0.45,
+    eyeX: 16, eyeY: 100, eye: 3, brow: 3.2, browY: 90, nose: 10, mouthY: 132, mouthW: 13, age: 0.45, open: true,
   },
   fern: {
     outline: 'M88 92C87 68 100 54 120 54C140 54 153 68 152 92C152 106 150 114 147 122C142 134 131 149 120 149C109 149 98 134 93 122C90 114 88 106 88 92Z',
-    eyeX: 15.5, eyeY: 101, eye: 3.6, brow: 2.3, browY: 90.5, nose: 7.4, mouthY: 132, mouthW: 13, age: 0.3,
+    eyeX: 15.5, eyeY: 101, eye: 3.15, brow: 2.3, browY: 90.5, nose: 7.4, mouthY: 132, mouthW: 13.4, age: 0.42,
   },
   marigold: {
     outline: 'M85 90C84 64 99 47 120 47C141 47 156 64 155 90C155 106 154 117 151 127C147 140 134 153 120 153C106 153 93 140 89 127C86 117 85 106 85 90Z',
-    eyeX: 16, eyeY: 100, eye: 3.1, brow: 3, browY: 88.5, nose: 9.4, mouthY: 135, mouthW: 11.5, age: 1,
+    eyeX: 16, eyeY: 100, eye: 2.8, brow: 3, browY: 88.5, nose: 9.4, mouthY: 135, mouthW: 12.6, age: 1,
   },
   plum: {
     outline: 'M88 92C88 70 101 54 120 54C139 54 152 70 152 92C152 106 151 114 148 121C143 134 132 149 120 149C108 149 97 134 92 121C89 114 88 106 88 92Z',
-    eyeX: 15.5, eyeY: 101, eye: 3.7, brow: 2.8, browY: 90.5, nose: 8.2, mouthY: 131.5, mouthW: 13, age: 0.15,
+    eyeX: 15.5, eyeY: 101, eye: 3.2, brow: 2.8, browY: 90.5, nose: 8.2, mouthY: 131.5, mouthW: 13.5, age: 0.15, open: true,
   },
 };
 /** The height at which eyelids meet. */
@@ -188,7 +190,7 @@ export function Head({ id, uid }: Part) {
 }
 
 function Brow({ x, s, p, f, mood }: { x: number; s: 1 | -1; p: Palette; f: Features; mood: Mood }) {
-  const lift = mood === 'kind' ? -1.8 : 0;
+  const lift = mood === 'kind' ? -1.2 : 0;
   const y = f.browY + (mood === 'joy' ? -1.4 : mood === 'warm' ? -0.8 : 0);
   const a = r1(x - s * 6.6);
   const b = r1(x + s * 9);
@@ -224,19 +226,24 @@ function Mouth({ p, f, mood, beard }: { p: Palette; f: Features; mood: Mood; bea
       </G>
     );
   }
-  // The closed smile: corners up, the line of the lips running a little past them.
-  const w = f.mouthW + (mood === 'warm' ? 1.4 : mood === 'kind' ? -2 : 0);
-  const up = mood === 'warm' ? -5.4 : mood === 'kind' ? -1.8 : -4;
-  const deep = mood === 'warm' ? 7.8 : mood === 'kind' ? 4 : 6.6;
+  // The smile: corners up, the line of the lips running a little past them.
+  const kind = mood === 'kind';
+  const w = f.mouthW + (mood === 'warm' ? 1 : kind ? -2.4 : 0);
+  const up = mood === 'warm' ? -7 : kind ? -3.4 : -6;
+  const part = f.open && !kind;
+  const deep = part ? 4.8 : mood === 'warm' ? 9.6 : kind ? 5.6 : 8.4;
   const mid = (up + deep) / 2;
+  const low = part ? (mood === 'warm' ? 4.6 : 4) : 0;
   return (
     <G>
-      <Path d={`M${at(-w + 1, up + 0.6)}C${at(-w * 0.6, mid - 1.6)} ${at(-4.4, mid - 2.9)} ${at(-2, mid - 2.8)}Q${at(0, mid - 2.1)} ${at(2, mid - 2.8)}C${at(4.4, mid - 2.9)} ${at(w * 0.6, mid - 1.6)} ${at(w - 1, up + 0.4)}Q${at(0, deep)} ${at(-w + 1, up + 0.6)}Z`} fill={p.lip} opacity={0.9} />
-      <Path d={`M${at(-w + 2.4, up + 1.8)}Q${at(0, deep + 0.6)} ${at(w - 2.4, up + 1.6)}C${at(w * 0.6, mid + 3)} ${at(4, mid + 4.4)} ${at(0, mid + 4.4)}C${at(-4, mid + 4.4)} ${at(-w * 0.6, mid + 3)} ${at(-w + 2.4, up + 1.8)}Z`} fill={p.lip} opacity={0.7} />
-      <Path d={mark(120 - w - 0.4, y + up, 120, y + deep + 0.3, 120 + w + 0.4, y + up - 0.3, 1)} fill={p.skinDeep} />
-      <Path d={mark(115.4, y + mid + 2.8, 121, y + mid + 3.6, 126, y + mid + 2.4, 0.8)} fill={p.skinLight} opacity={0.5} />
-      {!beard && <Path d={mark(114, y + mid + 7.6, 120, y + mid + 6, 126, y + mid + 7.6, 1.5)} fill={p.skinShade} opacity={0.7} />}
-      {!beard && <Path d={marks([[120 - w - 0.6, y + up - 2.4, 120 - w - 2.4, y + up, 120 - w - 0.4, y + up + 1.8, 1], [120 + w + 0.6, y + up - 2.6, 120 + w + 2.4, y + up - 0.3, 120 + w + 0.4, y + up + 1.6, 1]])} fill={p.skinDeep} opacity={0.5} />}
+      {part && <Path d={`M${at(-w + 0.6, up + 0.4)}Q${at(0, deep - 1.4)} ${at(w - 0.6, up + 0.2)}Q${at(0, deep + 2 * low + 1.6)} ${at(-w + 0.6, up + 0.4)}Z`} fill={mouth.dark} />}
+      {part && <Path d={`M${at(-w + 2.8, up + 2)}Q${at(0, deep - 1.6)} ${at(w - 2.8, up + 1.8)}Q${at(0, deep + 2 * low)} ${at(-w + 2.8, up + 2)}Z`} fill={mouth.teeth} />}
+      <Path d={`M${at(-w + 1, up + 0.6)}C${at(-w * 0.6, mid - 1.8)} ${at(-4.4, mid - 2.9)} ${at(-2, mid - 2.7)}Q${at(0, mid - 2)} ${at(2, mid - 2.7)}C${at(4.4, mid - 2.9)} ${at(w * 0.6, mid - 1.8)} ${at(w - 1, up + 0.4)}Q${at(0, deep)} ${at(-w + 1, up + 0.6)}Z`} fill={p.lip} opacity={0.9} />
+      <Path d={`M${at(-w + 2.4, up + 2 + low * 0.4)}Q${at(0, deep + 0.6 + 2 * low)} ${at(w - 2.4, up + 1.8 + low * 0.4)}C${at(w * 0.6, mid + 3 + low)} ${at(4, mid + 4 + low)} ${at(0, mid + 4 + low)}C${at(-4, mid + 4 + low)} ${at(-w * 0.6, mid + 3 + low)} ${at(-w + 2.4, up + 2 + low * 0.4)}Z`} fill={p.lip} opacity={part ? 0.95 : 0.7} />
+      {!part && <Path d={mark(120 - w - 0.4, y + up, 120, y + deep + 0.3, 120 + w + 0.4, y + up - 0.3, 1.1)} fill={p.skinDeep} />}
+      {!part && <Path d={mark(115.4, y + mid + 2.6, 121, y + mid + 3.4, 126, y + mid + 2.2, 0.8)} fill={p.skinLight} opacity={0.5} />}
+      {!beard && <Path d={mark(114, y + mid + 7.4 + low, 120, y + mid + 5.8 + low, 126, y + mid + 7.4 + low, 1.5)} fill={p.skinShade} opacity={0.7} />}
+      {!beard && <Path d={marks([[120 - w - 0.6, y + up - 2.6, 120 - w - 2.8, y + up, 120 - w - 0.4, y + up + 2, 1.1], [120 + w + 0.6, y + up - 2.8, 120 + w + 2.8, y + up - 0.3, 120 + w + 0.4, y + up + 1.8, 1.1]])} fill={p.skinDeep} opacity={0.5} />}
     </G>
   );
 }
@@ -248,7 +255,7 @@ export function Face({ id, mood }: { id: PersonId; mood: Mood }) {
   const lx = 120 - f.eyeX;
   const rx = 120 + f.eyeX;
   const y = f.eyeY;
-  const cheek = mood === 'joy' || mood === 'warm';
+  const lift = mood === 'kind' ? 0 : mood === 'smile' ? 0.75 : 1;
   return (
     <G>
       <Brow x={lx} s={-1} p={p} f={f} mood={mood} />
@@ -256,8 +263,8 @@ export function Face({ id, mood }: { id: PersonId; mood: Mood }) {
       <Nose p={p} w={f.nose} />
       {id !== 'sky' && (
         <Path
-          d={marks([[109.4, 118.6, 102.6, 121.6, 102.4, f.mouthY + 0.4, 1.1], [130.6, 118.4, 137.4, 121.4, 137.6, f.mouthY, 1.1]])}
-          fill={p.skinDeep} opacity={0.14 + f.age * 0.18 + (cheek ? 0.12 : 0)}
+          d={marks([[109.4, 118.4, 101.6, 119.6, 101, f.mouthY - 1.6, 1.2], [130.6, 118.2, 138.4, 119.4, 139, f.mouthY - 2, 1.2]])}
+          fill={p.skinDeep} opacity={0.12 + f.age * 0.16 + lift * 0.14}
         />
       )}
       {f.age > 0.4 && (
@@ -270,7 +277,12 @@ export function Face({ id, mood }: { id: PersonId; mood: Mood }) {
           fill={p.skinDeep} opacity={0.14 + f.age * 0.22}
         />
       )}
-      {cheek && <Path d={marks([[lx - 5, y + 6, lx + 0.5, y + 7.8, lx + 5.6, y + 6.2, 0.9], [rx + 5, y + 6, rx - 0.5, y + 7.8, rx - 5.6, y + 6.2, 0.9]])} fill={p.skinDeep} opacity={0.3} />}
+{lift > 0 && (
+        <G opacity={lift}>
+          <Path d={`M${lx - 9} ${y + 13}C${lx - 7} ${y + 7.4} ${lx + 3} ${y + 7} ${lx + 6.4} ${y + 12}C${lx + 5} ${y + 16.6} ${lx - 7} ${y + 18} ${lx - 9} ${y + 13}ZM${rx + 9} ${y + 13}C${rx + 7} ${y + 7.4} ${rx - 3} ${y + 7} ${rx - 6.4} ${y + 12}C${rx - 5} ${y + 16.6} ${rx + 7} ${y + 18} ${rx + 9} ${y + 13}Z`} fill={p.skinLight} opacity={0.32} />
+          <Path d={marks([[lx - 5.6, y + 5.6, lx + 0.5, y + 8, lx + 6, y + 6, 1], [rx + 5.6, y + 5.6, rx - 0.5, y + 8, rx - 6, y + 6, 1]])} fill={p.skinDeep} opacity={0.32} />
+        </G>
+      )}
       {id === 'marigold' && <Path d="M120 123.4C113.6 122 106.6 125 103.6 131.6C109 132.4 114.6 131.4 120 130C125.4 131.4 131 132.4 136.4 131.6C133.4 125 126.4 122 120 123.4Z" fill={p.hair} />}
       {id === 'marigold' && <Path d={marks([[118, 125.4, 111, 125.6, 106.6, 130.4, 1], [122, 125.4, 129, 125.6, 133.4, 130.4, 1]])} fill={p.hairShade} />}
       <Mouth p={p} f={f} mood={mood} beard={id === 'sky'} />
@@ -296,10 +308,10 @@ export function Eyes({ id, uid, mood }: Part & { mood: Mood }) {
   const y = f.eyeY;
   const sides = [[120 - f.eyeX, -1], [120 + f.eyeX, 1]] as const;
   if (mood === 'joy') {
-    return <Path d={sides.map(([x, s]) => mark(x - s * 6, y + 2, x + s * 0.4, y - 5, x + s * 6.4, y + 1.4, 1.7)).join('')} fill={p.ink} />;
+    return <Path d={sides.map(([x, s]) => mark(x - s * 6, y + 2, x + s * 0.4, y - 5, x + s * 6.8, y + 1.4, 2)).join('')} fill={p.ink} />;
   }
-  const h = f.eye * (mood === 'warm' ? 0.84 : 1);
-  const low = mood === 'warm' ? 2.6 : 3.4;
+  const h = f.eye * (mood === 'warm' ? 0.86 : 1);
+  const low = mood === 'kind' ? 3.2 : mood === 'warm' ? 1.8 : 2.3;
   const almond = ([x, s]: (typeof sides)[number]) => `M${r1(x - s * 6.2)} ${r1(y + 1.6)}Q${r1(x - s * 1)} ${r1(y - 2 * h + 0.6)} ${r1(x + s * 6.6)} ${r1(y + 0.4)}Q${r1(x + s * 0.4)} ${r1(y + low + 1.2)} ${r1(x - s * 6.2)} ${r1(y + 1.6)}Z`;
   const shape = sides.map(almond).join('');
   return (
@@ -430,7 +442,7 @@ export function UpperArm({ id }: { id: PersonId }) {
   return (
     <G>
       <Path d="M-19 8C-18.6 -5 -11 -15.6 2 -17C13 -16.6 19 -6 19 8C19 32 16 60 13.5 84C12.5 98 -12.5 98 -13.5 84C-15 62 -19 34 -19 8Z" fill={p.top} />
-      <Path d="M19 8C19 32 16 60 13.5 84C12.8 93 2 97 -5 94C3 74 7 40 9 10C13 6 17 5 19 8Z" fill={p.topShade} opacity={0.5} />
+      <Path d="M18.6 14C18.6 36 16 60 13.5 84C12.8 93 2 97 -5 94C5 74 11 46 18.6 14Z" fill={p.topShade} opacity={0.5} />
       <Path d={mark(-15, -4, -14, 24, -10.6, 56, 3)} fill={p.topLight} opacity={0.6} />
       <Path d={marks([[-11, 78, -2, 84, 10, 78, 1.8], [-10, 88, 0, 90, 11, 85, 1.4]])} fill={p.topShade} opacity={0.7} />
     </G>
@@ -505,15 +517,17 @@ export function FoldedArms({ id }: { id: PersonId }) {
   );
 }
 
-/** A friend's fingers over a shoulder at 0,0 (viewer's left), from behind. */
+/** A friend's fingers round the upper arm at 0,0 (viewer's left). The rest of the hand is behind it. */
 export function RestingHand({ id }: { id: PersonId }) {
   const p: Palette = palettes[id];
   return (
-    <G transform="rotate(-14)">
-      <Path d="M-11 -17C-7 -21.6 8 -22.4 13 -18L12 -10L-10 -10Z" fill={p.skin} />
-      <Path d="M-8 -16L-9.4 -1M-2.6 -17.4L-3.2 2.4M2.9 -17.4L3.2 2M8.4 -16.4L9.2 -2" {...line} stroke={p.skin} strokeWidth={5.6} />
-      <Path d={marks([[-5.4, -15, -6, -8, -6.4, 0, 0.8], [0.1, -16, 0, -7, 0, 2, 0.8], [5.7, -15, 6, -8, 6.4, 0, 0.8]])} fill={p.skinShade} />
-      <Path d={mark(-11, -12, 0, -7, 13, -13, 2)} fill={p.skinShade} opacity={0.35} />
+    <G>
+      <Path d="M-15 -3C-22 -1 -27.4 7 -27 17C-26.6 25 -23 31 -16 31Z" fill={p.topShade} />
+      <Path d="M-17 0C-22 3 -24.6 10 -23.6 18C-23 24 -20 28 -15 28L-10 27L-10 1Z" fill={p.skin} />
+      <Path d="M-17 3.4C-11 1.4 -3 2.6 3.6 6.8M-19 10.2C-12 8.2 -3 9.6 5.4 14M-18.6 17C-12 15.4 -4 16.8 3.4 20.8M-16 23.6C-11 22.2 -6 23 -1.4 25.8" {...line} stroke={p.skin} strokeWidth={6.2} />
+      <Path d={marks([[-19, 6.6, -8, 4.4, 3.4, 10.4, 0.9], [-20, 13.6, -8, 11.6, 3.6, 17.4, 0.9], [-19, 20.2, -8, 18.6, 1, 23.4, 0.9]])} fill={p.skinShade} />
+      <Path d="M-17 0C-22 3 -24.6 10 -23.6 18C-23 24 -20 28 -15 28C-18.6 22 -19.6 9 -17 0Z" fill={p.skinShade} opacity={0.6} />
+      <Path d={mark(-10, 29.4, -3, 27.8, 5, 23.4, 1.6)} fill={p.skinDeep} opacity={0.25} />
     </G>
   );
 }

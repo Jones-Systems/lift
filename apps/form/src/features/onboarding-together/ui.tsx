@@ -164,7 +164,7 @@ export function InfoDot({ id, label }: { id: InfoId; label?: string }) {
   const open = useContext(InfoContext);
   const size = geo.info * Math.min(scale('heading'), G.infoMaxScale);
   return (
-    <Pressable testID={`together-info-${id}`} accessibilityRole="button" accessibilityLabel={label ?? INFO[id].title} onPress={() => open(id)} hitSlop={sp.s4} style={s.info}>
+    <Pressable testID={`together-info-${id}`} accessibilityRole="button" accessibilityLabel={label ?? INFO[id].title} onPress={() => open(id)} hitSlop={sp.s4} style={[s.info, size > geo.info && s.infoApart]}>
       {({ pressed }) => (
         <View style={[s.infoDot, { width: size, height: size, backgroundColor: pressed ? c.action : c.ink }]}>
           <Txt t="strong" center style={{ color: c.cloth, fontSize: size * G.infoGlyph, lineHeight: size }} allowFontScaling={false}>?</Txt>
@@ -272,6 +272,7 @@ const s = StyleSheet.create({
   markSlot: { width: G.mark, height: G.mark },
   chip: { minHeight: geo.target, borderRadius: round.chip, borderWidth: stroke.line, paddingHorizontal: sp.s16, paddingVertical: sp.s10, alignItems: 'center', justifyContent: 'center' },
   info: { minWidth: geo.target, minHeight: geo.target, alignItems: 'center', justifyContent: 'center', marginVertical: -sp.s10 },
+  infoApart: { marginLeft: sp.s6 },
   infoDot: { borderRadius: round.full, alignItems: 'center', justifyContent: 'center' },
   heading: { gap: sp.s4 },
   words: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' },

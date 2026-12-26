@@ -24,12 +24,12 @@ export function GoalStep({ a, set }: StepProps) {
   const leads = (id: GoalId) => a.goals.length > 1 && a.goals[0] === id;
   return (
     <>
-      <Heading title="What would you like?" info="goal" lead="Pick up to three. Your first pick leads." />
+      <Heading title="What matters most?" info="goal" lead="Pick up to three. Your first choice leads." />
       <View style={s.list}>
         {GOAL_LIST.map((g, i) => (
           <Hand key={g.id} index={i + 1}>
             <Choice multi title={g.title} picked={a.goals.includes(g.id)} onPress={() => set({ goals: toggleGoal(a.goals, g.id) })}
-              art={<Thing name={GOAL_ART[g.id]} size={G.goalArt} />} detail={under && leads(g.id) ? 'This one leads' : undefined} right={!under && leads(g.id) ? <Pop><LeadTag /></Pop> : null} testID={`together-goal-${g.id}`} />
+              art={<Thing name={GOAL_ART[g.id]} size={G.goalArt} />} detail={under && leads(g.id) ? 'Comes first' : undefined} right={!under && leads(g.id) ? <Pop><LeadTag /></Pop> : null} testID={`together-goal-${g.id}`} />
           </Hand>
         ))}
       </View>
@@ -39,7 +39,7 @@ export function GoalStep({ a, set }: StepProps) {
 
 function LeadTag() {
   const { c } = useLook();
-  return <View style={[s.lead, { backgroundColor: c.action }]}><Txt t="label" tone="onAction">Leads</Txt></View>;
+  return <View style={[s.lead, { backgroundColor: c.action }]}><Txt t="label" tone="onAction">First</Txt></View>;
 }
 
 /* ---------------- where you are starting ---------------- */
@@ -49,7 +49,7 @@ export function ExperienceStep({ a, set }: StepProps) {
   const first = useMemo(() => buildWorkout(a).moves[0], [a]);
   return (
     <>
-      <Heading title="New to this?" info="experience" />
+      <Heading title="Your experience" info="experience" />
       <View style={s.list} accessibilityRole="radiogroup">
         {EXPERIENCE_LIST.map((e, i) => (
           <Hand key={e.value} index={i + 1}>
@@ -64,8 +64,8 @@ export function ExperienceStep({ a, set }: StepProps) {
             <Figure figure={a.experience ? first.id : 'march'} size={G.firstArt} playing={!!a.experience} />
           </View>
           <View style={large ? undefined : s.fill}>
-            <Txt t="label" tone="soft">{a.experience ? 'Your first movement' : 'Every start is a good one'}</Txt>
-            <Txt t="heading">{a.experience ? first.name : 'Pick the one that fits'}</Txt>
+            <Txt t="label" tone="soft">{a.experience ? 'Your first movement' : 'Your first movement'}</Txt>
+            <Txt t="heading">{a.experience ? first.name : 'Choose one above'}</Txt>
             {a.experience ? <SetDots count={first.sets.length} text={first.sets.map((x) => x.count.replace(' times', '')).join(', then ')} /> : null}
           </View>
         </View>
@@ -95,7 +95,7 @@ export function WeekStep({ a, set }: StepProps) {
   const bead = Math.min(G.dayMax, (width - geo.gutter * 2) / 7 - G.dayGap);
   return (
     <>
-      <Heading title="Pick your days" info="week" />
+      <Heading title="Choose your days" info="week" />
       <Hand index={1}>
         <View style={large ? s.wrap : s.days}>
           {large ? null : <View style={[s.dayThread, { backgroundColor: c.threadOff }]} />}
@@ -165,7 +165,7 @@ export function PlaceStep({ a, set }: StepProps) {
   const kits = KITS.filter((k) => k.id !== 'machines' || a.place !== 'home');
   return (
     <>
-      <Heading title="Where will you move?" />
+      <Heading title="Where will you train?" />
       <Hand index={1} style={[s.trio, large && s.column]}>
         {PLACES.map((p) => (
           <Oval key={p.id} title={p.title} art={<Thing name={PLACE_ART[p.id]} size={G.placeArt} />} picked={a.place === p.id}
@@ -199,7 +199,7 @@ export function PlaceStep({ a, set }: StepProps) {
 export function CareStep({ a, set }: StepProps) {
   return (
     <>
-      <Heading title="Any sore spots?" info="care" lead="Old injuries, aches or feeling unsteady. Skip it if you’d rather not say." />
+      <Heading title="Any injuries or pain?" info="care" lead="Include old injuries or feeling unsteady. You can skip this." />
       <Hand index={1}>
         <Choice title="Nothing right now" picked={a.careNone} onPress={() => set({ careNone: !a.careNone, care: [] })} testID="together-care-none" />
       </Hand>
@@ -230,7 +230,7 @@ export function CarePauseStep({ a, onUrgent }: StepProps & { onUrgent: () => voi
   const w = buildWorkout(a);
   return (
     <>
-      <Heading title="Let’s get that checked first" />
+      <Heading title="Get this checked first" />
       <Hand index={1}>
         <View style={[s.notice, { borderLeftColor: c.care }]}><Txt tone="care">{CHECK_NOTICE(a.care)}</Txt></View>
       </Hand>
@@ -249,12 +249,12 @@ export function FeelStep({ a, set }: StepProps) {
   const row = [s.trio, large && s.column];
   return (
     <>
-      <Heading title="What feels right?" info="body" />
+      <Heading title="Floor and lifting" info="body" />
       <Hand index={0}><SubHeading title="Getting down to the floor is…" info="floor" /></Hand>
       <Hand index={1} style={row}>
         {FLOORS.map((f) => <Oval key={f.id} title={f.title} art={<Thing name={`floor-${f.id}`} size={G.feelArt} />} picked={a.floor === f.id} onPress={() => set({ floor: a.floor === f.id ? null : f.id })} testID={`together-floor-${f.id}`} />)}
       </Hand>
-      <Hand index={2}><SubHeading title="A comfy bag in one hand has…" info="bag" /></Hand>
+      <Hand index={2}><SubHeading title="Shopping I can carry in one hand" info="bag" /></Hand>
       <Hand index={3} style={row}>
         {BAGS.map((b) => <Oval key={b.id} title={b.title} art={<Thing name={`bag-${b.id}`} size={G.feelArt} />} picked={a.bag === b.id} onPress={() => set({ bag: a.bag === b.id ? null : b.id })} testID={`together-bag-${b.id}`} />)}
       </Hand>
@@ -277,7 +277,7 @@ export function LookStep({ a, set }: StepProps) {
   const { large } = useLook();
   return (
     <>
-      <Heading title="Easy on your eyes?" info="look" lead="Tap one. The whole app changes with it." />
+      <Heading title="How should it look?" info="look" lead="Choose one. The whole app follows." />
       <Hand index={1} style={[s.looks, large && s.column]}>
         <LookSample name="standard" title="Standard" picked={a.look === 'standard'} onPress={() => set({ look: 'standard' })} />
         <LookSample name="easy" title="Easier to see" picked={a.look === 'easy'} onPress={() => set({ look: 'easy' })} />

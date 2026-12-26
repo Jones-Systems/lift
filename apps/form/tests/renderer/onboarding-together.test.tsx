@@ -154,7 +154,7 @@ describe('better together flow', () => {
   test('sensitive questions can be skipped, and explanations open on demand', async () => {
     await render(<OnboardingTogether state="care" />);
     await press('together-info-care');
-    expect(screen.getByText('Why ask about sore spots?')).toBeTruthy();
+    expect(screen.getByText('Why ask about injuries?')).toBeTruthy();
     // The open sheet hides everything behind it until it is closed.
     expect(screen.queryByTestId('together-skip')).toBeNull();
     await press('together-info-sheet-close');
@@ -167,7 +167,7 @@ describe('better together flow', () => {
     await render(<OnboardingTogether state="door" />);
     expect(screen.queryByTestId('together-start-sheet')).toBeNull();
     await press('together-door-start');
-    expect(screen.getByText('Start “Steady On” now?')).toBeTruthy();
+    expect(screen.getByText('Start “Steady Strength” now?')).toBeTruthy();
     const sheet = within(screen.getByTestId('together-start-sheet'));
     for (const move of buildWorkout(readState('door').answers).moves) expect(sheet.getByText(move.name)).toBeTruthy();
     await press('together-start-no');

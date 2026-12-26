@@ -32,8 +32,8 @@ export type StageProps = {
 const cast: readonly PersonId[] = ['coral', 'sky', 'fern', 'marigold', 'plum'];
 const scenes = Object.keys(fieldFor) as SceneName[];
 /** Laughter belongs to the very end, and care speaks gently whatever the arrangement. */
-const moods: Partial<Record<SceneName, Mood>> = { cheer: 'joy', plan: 'warm', care: 'kind' };
-const nowhere: Mark = { x: 0, rise: 0, k: 1, turn: 0, dip: 0 };
+const moods: Partial<Record<SceneName, Mood>> = { welcome: 'warm', company: 'warm', feel: 'warm', look: 'warm', plan: 'warm', invite: 'warm', keep: 'warm', door: 'warm', care: 'kind', cheer: 'joy' };
+const nowhere: Mark = { x: 0, rise: 0, k: 1, turn: 0, dip: 0, line: 0 };
 /** You and coral stand in each other's place. */
 const other = (id: PersonId, me: PersonId): PersonId => (id === me ? 'coral' : id === 'coral' ? me : id);
 const trade = (all: Cast, me: PersonId): Cast => (me === 'coral' ? all : Object.fromEntries(Object.entries(all).map(([id, spot]) => [other(id as PersonId, me), spot])));
@@ -90,14 +90,16 @@ const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, moo
   }));
   if (!here || !now) return null;
   const one = now.spot;
-  const by = one.held?.[0];
+  // A gesture only where there is room to see it whole.
+  const roomy = one.pose !== 'lean' && to.line >= stageFit.gesture;
+  const by = roomy ? one.held?.[0] : undefined;
   // People at the sides lean in; whoever is in the middle leans one way, then the other.
   const aside = to.x / width - middleShare;
   const toward = Math.abs(aside) < 0.06 ? (nod % 2 ? 'right' : 'left') : aside < 0 ? 'right' : 'left';
   return (
     <Animated.View style={[absolute, { zIndex: one.z }, pivot, style]}>
       <Person
-        id={id} height={box.h * base} bleed still={still} nod={nod} pose={one.pose} gaze={one.gaze} side={one.side} dip={to.dip}
+        id={id} height={box.h * base} bleed still={still} nod={nod} pose={roomy || one.pose === 'lean' ? one.pose : 'rest'} gaze={one.gaze} side={one.side} dip={to.dip}
         tilt={(one.tilt ?? 0) - to.turn * stageFit.counter} mood={mood ?? one.mood}
         toward={toward} close={crowded}
         heldBy={by && other(by === 'friend' ? friend : by, me)} heldSide={one.held?.[1]}
@@ -211,12 +213,18 @@ export function Stage({ scene, company, friend = 'sky', me = 'coral', ground, wi
     const free = clear === undefined ? Infinity : ground - clear;
     // When very large words fill the welcome, the picture steps aside for them.
     if (free < stageFit.noneBelow) return { spots: {}, marks: {} };
-    const under = trade(places(scene, company, mate, calm || free < stageFit.fewBelow), me);
-    const below = layout(under, { ground, width, top, clear, tallHeader: from !== undefined });
+    const few = calm || free < stageFit.fewBelow;
+    const under = trade(places(scene, company, mate, few), me);
+    const below = layout(under, { ground, width, top, clear, tallHeader: from !== undefined, photo: !few && free > stageFit.rowBelow && (scene === 'welcome' || (scene === 'cheer' && company === 'group')) });
     if (from === undefined || to === undefined) return { spots: under, marks: below };
     // On a low picture people stand beside the header text when that makes their faces clearly bigger.
-    const next = trade(places(scene, company, mate, true), me);
-    const tall = layout(next, { ground, width, top, beside: { left: from, right: to } });
+    const place = { ground, width, top, beside: { left: from, right: to } };
+    let next = trade(places(scene, company, mate, true), me);
+    let tall = layout(next, place);
+    if ((tall[me]?.k ?? 1) < stageFit.lone) {
+      next = trade(places(scene, 'solo', mate, true), me);
+      tall = layout(next, place);
+    }
     const bigger = (tall[me]?.k ?? 0) > (below[me]?.k ?? 0) * stageFit.worth;
     return bigger ? { spots: next, marks: tall } : { spots: under, marks: below };
   }, [scene, company, mate, me, calm, ground, width, top, clear, from, to]);

@@ -190,7 +190,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
 
           {cover ? (
             <View style={[s.coverFoot, { paddingBottom: insets.bottom + sp.s16 }]} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>
-              <Btn label="Let’s begin" onPress={() => go(1)} testID="together-begin-flow" />
+              <Btn label="Get started" onPress={() => go(1)} testID="together-begin-flow" />
               <Btn kind="plain" label="I already have an account" onPress={() => setSignIn(true)} testID="together-sign-in" />
             </View>
           ) : ownActions ? null : (
@@ -198,7 +198,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
               {large && !missing ? null : <Reanimated.View style={[s.change, swayStyle]} accessibilityLiveRegion="polite">
                 <Txt t="label" center tone={missing ? 'action' : 'soft'} testID="together-change">{missing && ready.reason ? ready.reason : reading ? 'Swap anything that doesn’t suit you' : changeLine(step, answers)}</Txt>
               </Reanimated.View>}
-              <Btn label={step === 'plan' ? 'I like it' : 'Continue'} waiting={!ready.ready} hint={ready.reason} onPress={next} testID="together-next" />
+              <Btn label={step === 'plan' ? 'Use this plan' : 'Continue'} waiting={!ready.ready} hint={ready.reason} onPress={next} testID="together-next" />
             </View>
           )}
 
@@ -239,7 +239,7 @@ function Cover({ top, onBottom }: { top: number; onBottom: (y: number) => void }
   return (
     <View style={[s.cover, { paddingTop: top }]} pointerEvents="none" testID="together-step-welcome" onLayout={(e) => onBottom(Math.round(e.nativeEvent.layout.height))}>
       <Txt t="hero" center accessibilityRole="header" style={{ fontSize: type.hero.fontSize * scale('hero') * fit, lineHeight: type.hero.lineHeight * scale('hero') * fit }}>{'Come as you are.\nBring who you like.'}</Txt>
-      <Txt t={short ? 'body' : 'strong'} center>{large ? 'A strength plan that’s all yours.' : 'A strength plan that’s all yours, shared with someone or kept just for you.'}</Txt>
+      <Txt t={short ? 'body' : 'strong'} center>{large ? 'A strength plan built from your answers.' : 'A strength plan built from your answers. Follow it with someone, or on your own.'}</Txt>
     </View>
   );
 }

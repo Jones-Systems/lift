@@ -186,7 +186,7 @@ export function ArriveStep({ a, arrival, today }: { a: Answers; arrival: Arrival
   if (arrival.kind === 'started' && first) {
     return (
       <>
-        <Heading title={`First up: ${first.name.toLowerCase()}`} lead={`${first.short}. Nothing is timed until you begin.`} />
+        <Heading title={first.name} lead={`${first.short}. Nothing is timed until you begin.`} />
         <Hand index={1} style={s.stage}><Figure figure={first.id} size={G.figure} playing label={`${first.name} demonstration`} /></Hand>
         <View style={s.push} />
         <Hand index={2}><Btn label="Begin when you’re ready" onPress={() => setTold(true)} testID="together-begin" /></Hand>
@@ -196,7 +196,7 @@ export function ArriveStep({ a, arrival, today }: { a: Answers; arrival: Arrival
   }
   return (
     <>
-      <Heading title={arrival.kind === 'saved' ? `See you ${arrival.when}` : 'See you soon'} />
+      <Heading title={arrival.kind === 'saved' ? `Ready for ${arrival.when}` : 'Your plan is ready'} />
       <Hand index={0}><Txt center tone="soft">
         {arrival.kind === 'saved' ? `“${w.name}” is saved for ${arrival.when}.${arrival.nudge ? ' We’ll ask your phone about a reminder.' : ''}` : 'Your plan is on the Today screen, whenever you want it.'}
       </Txt></Hand>

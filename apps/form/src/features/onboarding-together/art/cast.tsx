@@ -6,8 +6,9 @@ import Animated, {
   cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
+import { motion } from '../tokens';
 import { Body, Eyes, eyeLine, Face, FoldedArms, ForeArm, HairBack, Head, longHair, RestingHand, UpperArm, type Mood, type PersonId } from './castArt';
-import { arms, box, ease, foldHidden, foldLine, frames, gazeShift, headPivot, joints, leanBody, life, limb, order, portrait, reach, waveSwing } from './cast.tokens';
+import { arms, box, ease, foldHidden, foldLine, frames, gazeShift, headPivot, joints, leanBody, life, limb, order, portrait, reach, shoulders, waveSwing } from './cast.tokens';
 
 export type { PersonId } from './castArt';
 export type Pose = 'rest' | 'lean' | 'wave' | 'chest' | 'hug';
@@ -129,7 +130,9 @@ export const Person = memo(function Person({
     const go = (value: SharedValue<number>, to: number) => {
       value.value = still ? to : withSpring(to, ease);
     };
-    go(fold, lean ? 0 : foldHidden); go(drop, dip);
+    // The head comes up or down exactly as the page does, so a chin never slips behind its edge.
+    fold.value = still ? (lean ? 0 : foldHidden) : withSpring(lean ? 0 : foldHidden, motion.sheet);
+    drop.value = still ? dip : withSpring(dip, motion.sheet);
     go(leftUp, left.up); go(leftBend, left.bend); go(rightUp, right.up); go(rightBend, right.bend);
     if (pose === 'wave' && !still) {
       // One quiet wave, then the hand rests.
@@ -171,7 +174,7 @@ export const Person = memo(function Person({
   const cockBy = close ? life.cockBeside : life.cock;
   const footing = { transformOrigin: [headPivot.x * k, foldLine * k, 0] };
   const wholeStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${sway.value * swayBy}deg` }] }));
-  const bodyStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drop.value * leanBody * k }] }));
+  const bodyStyle = useAnimatedStyle(() => ({ transform: [{ translateY: (drop.value * leanBody + shoulders) * k }] }));
   const headStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: (drop.value + bob.value * life.nodDip) * k }, { rotate: `${turn.value + sway.value * cockBy}deg` }],
   }));
@@ -241,16 +244,18 @@ export const Faces = memo(function Faces({ ids, size }: { ids: readonly PersonId
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: span * k, height: size }}>
       <Svg width={span * k} height={size} viewBox={`0 0 ${span} ${height}`}>
         <Defs>
-          <ClipPath id={`${uid}bust`}><Path d="M0 0H240V176C240 204 176 220 120 220C64 220 0 204 0 176Z" /></ClipPath>
+          <ClipPath id={`${uid}bust`}><Path d="M36 0H204V160C204 188 172 210 120 210C68 210 36 188 36 160Z" /></ClipPath>
         </Defs>
         {ordered.map(({ id, x, back }) => (
           <G key={id} transform={`translate(${x} ${(back ? 0 : height - portrait.h) - portrait.y})`}>
             <G clipPath={`url(#${uid}bust)`}>
               <HairBack id={id} />
-              <Body id={id} />
-              {([1, -1] as const).map((s) => (
-                <G key={s} transform={`translate(${s > 0 ? joints[id].x : box.w - joints[id].x} ${joints[id].y}) scale(${s * joints[id].arm} ${joints[id].arm}) rotate(${arms.rest.up})`}><UpperArm id={id} /></G>
-              ))}
+              <G transform={`translate(0 ${shoulders})`}>
+                <Body id={id} />
+                {([1, -1] as const).map((s) => (
+                  <G key={s} transform={`translate(${s > 0 ? joints[id].x : box.w - joints[id].x} ${joints[id].y}) scale(${s * joints[id].arm} ${joints[id].arm}) rotate(${arms.rest.up})`}><UpperArm id={id} /></G>
+                ))}
+              </G>
               <Head id={id} uid={`${uid}${id}h`} />
               <Face id={id} mood="smile" />
               <Eyes id={id} uid={`${uid}${id}e`} mood="smile" />

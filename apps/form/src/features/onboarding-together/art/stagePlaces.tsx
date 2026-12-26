@@ -6,19 +6,19 @@ import type { Spot } from './cast.tokens';
 type Company = 'friend' | 'group' | 'solo' | null;
 export type Cast = Partial<Record<PersonId, Spot>>;
 
-/** The welcome photo: everyone close together, two of them with an arm round the woman in the middle. */
+/** The group photo: three in front, two standing behind them, one with an arm round the woman in the middle. */
 const photo: readonly Spot[] = [
-  { id: 'fern', x: 0.13, size: 0.86, z: 3, pose: 'rest', line: 252, tilt: 3 },
-  { id: 'sky', x: 0.31, size: 0.95, z: 1, pose: 'hug', side: 'right', line: 292, tilt: 2 },
-  { id: 'coral', x: 0.51, size: 0.98, z: 4, pose: 'rest', line: 250, tilt: -2, held: ['sky', 'right'] },
-  { id: 'marigold', x: 0.72, size: 0.94, z: 1, pose: 'rest', line: 288, tilt: -2 },
-  { id: 'plum', x: 0.89, size: 0.88, z: 3, pose: 'rest', line: 250, tilt: -3 },
+  { id: 'fern', x: 0.125, size: 1, z: 3, pose: 'rest', line: 226, tilt: 3 },
+  { id: 'sky', x: 0.315, size: 1.02, z: 1, pose: 'hug', side: 'right', line: 292, tilt: 2 },
+  { id: 'coral', x: 0.51, size: 1.05, z: 4, pose: 'rest', line: 232, tilt: -2, held: ['sky', 'right'] },
+  { id: 'marigold', x: 0.7, size: 1.01, z: 1, pose: 'rest', line: 284, tilt: -2 },
+  { id: 'plum', x: 0.88, size: 1, z: 3, pose: 'rest', line: 222, tilt: -3 },
 ];
 /** Three people, for a low picture or the calmer look. */
 const three: readonly Spot[] = [
-  { id: 'sky', x: 0.21, size: 0.96, z: 2, pose: 'hug', side: 'right', line: 270, tilt: 3 },
-  { id: 'coral', x: 0.5, size: 1, z: 4, pose: 'rest', line: 250, tilt: -2, held: ['sky', 'right'] },
-  { id: 'plum', x: 0.8, size: 0.97, z: 3, pose: 'rest', line: 258, tilt: -3 },
+  { id: 'sky', x: 0.22, size: 1.06, z: 2, pose: 'hug', side: 'right', line: 252, tilt: 3 },
+  { id: 'coral', x: 0.5, size: 1.1, z: 4, pose: 'rest', line: 230, tilt: -2, held: ['sky', 'right'] },
+  { id: 'plum', x: 0.79, size: 1.06, z: 3, pose: 'rest', line: 238, tilt: -3 },
 ];
 
 const lean = (id: Spot['id'], x: number, size: number, dip: number, more: Partial<Spot> = {}): Spot => ({ id, x, size, dip, z: 3, pose: 'lean', ...more });
@@ -46,27 +46,27 @@ const pair = {
     stand('coral', 0.35, 0.94, 254, { z: 3, tilt: 3, gaze: 'down', mood: 'kind', held: ['friend', 'left'] }),
     stand('friend', 0.67, 0.92, 256, { z: 2, pose: 'hug', side: 'left', tilt: -4, gaze: 'down', mood: 'kind' }),
   ],
-  hello: [lean('coral', 0.32, 0.94, 58, { side: 'left', tilt: 2 }), stand('friend', 0.66, 0.9, 254, { z: 2, pose: 'wave', side: 'right', tilt: -2 })],
+  hello: [stand('coral', 0.3, 0.94, 256, { z: 3, tilt: 2 }), stand('friend', 0.66, 0.92, 258, { z: 2, pose: 'wave', side: 'right', tilt: -2 })],
 } as const satisfies Record<string, readonly Spot[]>;
 
 // Five faces side by side with every face in view; the two rows only differ in height.
 const crowd = {
   close: [
-    lean('fern', 0.115, 0.7, 50, { side: 'left', tilt: 3 }), stand('sky', 0.29, 0.72, 262, { tilt: 1 }),
-    lean('coral', 0.49, 0.75, 58, { z: 4 }), stand('marigold', 0.69, 0.72, 264, { tilt: -1 }), lean('plum', 0.885, 0.7, 52, { tilt: -3 }),
+    lean('fern', 0.13, 0.7, 50, { side: 'left', tilt: 3 }), stand('sky', 0.297, 0.72, 262, { tilt: 1 }),
+    lean('coral', 0.49, 0.75, 58, { z: 4 }), stand('marigold', 0.688, 0.72, 264, { tilt: -1 }), lean('plum', 0.885, 0.7, 52, { tilt: -3 }),
   ],
   read: [
-    lean('sky', 0.115, 0.7, 52, { side: 'left', gaze: 'right', tilt: 2 }), stand('fern', 0.295, 0.72, 254, { gaze: 'down' }),
+    lean('sky', 0.125, 0.7, 52, { side: 'left', gaze: 'right', tilt: 2 }), stand('fern', 0.295, 0.72, 254, { gaze: 'down' }),
     lean('coral', 0.49, 0.75, 64, { z: 4, gaze: 'down', tilt: 2 }), stand('plum', 0.69, 0.72, 260, { gaze: 'left' }), lean('marigold', 0.885, 0.7, 54, { gaze: 'left', tilt: -2 }),
   ],
   chat: [
-    lean('sky', 0.115, 0.7, 52, { side: 'left', gaze: 'right', tilt: 2 }), stand('fern', 0.295, 0.72, 254, { gaze: 'right' }),
-    lean('coral', 0.49, 0.75, 56, { z: 4, gaze: 'left' }), stand('marigold', 0.69, 0.72, 262, { gaze: 'left' }), lean('plum', 0.885, 0.7, 50, { gaze: 'left', tilt: -2 }),
+    lean('sky', 0.125, 0.7, 52, { side: 'left', gaze: 'right', tilt: 2 }), stand('fern', 0.295, 0.72, 254, { gaze: 'right' }),
+    lean('coral', 0.49, 0.75, 56, { z: 4, gaze: 'left' }), stand('marigold', 0.688, 0.72, 262, { gaze: 'left' }), lean('plum', 0.885, 0.7, 50, { gaze: 'left', tilt: -2 }),
   ],
   kind: [
-    lean('fern', 0.115, 0.7, 54, { side: 'left', tilt: 3, gaze: 'down', mood: 'kind' }), stand('sky', 0.29, 0.72, 260, { pose: 'hug', side: 'right', tilt: 2, gaze: 'down', mood: 'kind' }),
+    lean('fern', 0.13, 0.7, 54, { side: 'left', tilt: 3, gaze: 'down', mood: 'kind' }), stand('sky', 0.297, 0.72, 260, { pose: 'hug', side: 'right', tilt: 2, gaze: 'down', mood: 'kind' }),
     lean('coral', 0.49, 0.75, 60, { z: 4, gaze: 'down', tilt: 2, mood: 'kind', held: ['sky', 'right'] }),
-    stand('marigold', 0.69, 0.72, 262, { tilt: -2, gaze: 'down', mood: 'kind' }), lean('plum', 0.885, 0.7, 54, { tilt: -4, gaze: 'down', mood: 'kind' }),
+    stand('marigold', 0.688, 0.72, 262, { tilt: -2, gaze: 'down', mood: 'kind' }), lean('plum', 0.885, 0.7, 54, { tilt: -4, gaze: 'down', mood: 'kind' }),
   ],
   /** Arms round each other in the middle, the others close at the sides. */
   arm: [
@@ -94,7 +94,7 @@ type Scene = 'welcome' | 'company' | 'sharing' | 'note' | 'goal' | 'experience' 
 /** Arrangement for each scene: alone, with a friend, in a group. */
 const plan: Record<Scene, readonly [keyof typeof alone, keyof typeof pair, keyof typeof crowd]> = {
   welcome: ['front', 'close', 'close'],
-  company: ['front', 'hello', 'close'],
+  company: ['front', 'close', 'close'],
   sharing: ['mug', 'chat', 'chat'],
   note: ['read', 'read', 'read'],
   goal: ['aside', 'peer', 'close'],
@@ -114,7 +114,7 @@ const plan: Record<Scene, readonly [keyof typeof alone, keyof typeof pair, keyof
 export function places(scene: Scene, company: Company, friend: PersonId, few: boolean): Cast {
   const [solo, duo, five] = plan[scene];
   let spots: readonly Spot[] = (few ? trio : crowd)[five];
-  if (scene === 'welcome') spots = few ? three : photo;
+  if (scene === 'welcome' || (scene === 'cheer' && company === 'group')) spots = few ? three : photo;
   else if (company === 'solo') spots = alone[solo];
   else if (company === 'friend') spots = pair[duo];
   const cast: Cast = {};

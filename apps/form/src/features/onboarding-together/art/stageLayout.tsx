@@ -7,9 +7,9 @@ import type { Cast } from './stagePlaces';
 
 /** Free stretch of the header row, in points, where people may stand tall beside the progress text. */
 export type Beside = Readonly<{ left: number; right: number }>;
-export type Frame = { ground: number; width: number; top: number; clear?: number; beside?: Beside; tallHeader?: boolean };
+export type Frame = { ground: number; width: number; top: number; clear?: number; beside?: Beside; tallHeader?: boolean; photo?: boolean };
 /** Where a person's fold line sits (rise is from the page's highest point), their scale, lean and dip. */
-export type Mark = { x: number; rise: number; k: number; turn: number; dip: number };
+export type Mark = { x: number; rise: number; k: number; turn: number; dip: number; line: number };
 
 type Fit = { line: number; dip: number; need: number };
 /** What to show of a person when `room` points are free at scale k; `face` units always stay in view. */
@@ -26,7 +26,7 @@ function crop(spot: Spot, id: PersonId, room: number, k: number, face: number): 
   return { dip: 0, line, need: line - crown[id] };
 }
 
-export function layout(cast: Cast, { ground, width, top, clear, beside, tallHeader }: Frame): Partial<Record<PersonId, Mark>> {
+export function layout(cast: Cast, { ground, width, top, clear, beside, tallHeader, photo }: Frame): Partial<Record<PersonId, Mark>> {
   const unit = stageFit.full * (width / stageFit.designWidth);
   const ids = Object.keys(cast) as PersonId[];
   const size = ids.length > 2 ? 2 : ids.length === 2 ? 1 : 0;
@@ -37,7 +37,7 @@ export function layout(cast: Cast, { ground, width, top, clear, beside, tallHead
   // The edge's height and the size of a face depend on the scale, so settle it in a few rounds.
   for (let round = 0; round < stageFit.rounds; round += 1) {
     const together = Math.min(1, grow * (clear === undefined ? 1 : stageFit.wide));
-    let next: number = Math.min(most, stageFit.grow[size]);
+    let next: number = photo ? stageFit.photo : Math.min(most, stageFit.grow[size]);
     marks = {};
     for (const id of ids) {
       const spot = cast[id]!;
@@ -47,12 +47,12 @@ export function layout(cast: Cast, { ground, width, top, clear, beside, tallHead
       const k = spot.size * unit * grow;
       // Beside the round buttons a face starts lower than under the pill in the middle.
       const side = Math.min(share, 1 - share) * width - stageFit.half * k;
-      const ceiling = clear !== undefined ? clear + stageFit.margin : top + (beside ? stageFit.margin : tallHeader || side < stageFit.button ? stageFit.header : stageFit.pill);
+      const ceiling = clear !== undefined ? clear + Math.min(stageFit.under, (ground - clear) * stageFit.underShare) : top + (beside ? stageFit.margin : tallHeader || side < stageFit.button ? stageFit.header : stageFit.pill);
       const room = ground + edge - ceiling;
-      const { line, dip, need } = crop(spot, id, room, spot.size * unit, stageFit.face + stageFit.band / k);
+      const { line, dip, need } = photo ? { line: spot.line ?? stageFit.lineRest, dip: 0, need: (spot.line ?? stageFit.lineRest) - crown[id] } : crop(spot, id, room, spot.size * unit, stageFit.face + stageFit.band / k);
       next = Math.min(next, room / (need * spot.size * unit));
       const slope = Math.atan((4 * geo.bow * across) / width) * (180 / Math.PI);
-      marks[id] = { x: share * width, rise: edge + (foldLine - line) * k, k, turn: slope * stageFit.slope, dip };
+      marks[id] = { x: share * width, rise: edge + (foldLine - line) * k, k, turn: slope * stageFit.slope, dip, line };
     }
     grow = Math.max(stageFit.smallest, next);
   }
