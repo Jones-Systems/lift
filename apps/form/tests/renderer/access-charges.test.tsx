@@ -48,6 +48,13 @@ test('a promo code beside an App Store subscription does not hide it', async () 
   saysNothingAboutBeingFree();
 });
 
+test('a Plus preview beside an App Store subscription still discloses billing', async () => {
+  await open({ ...grant('preview', null), environment: 'zero_charge' }, grant('apple', SOON));
+  expect(screen.getByText('Form Plus preview, App Store')).toBeTruthy();
+  expect(screen.getByText('Through the App Store')).toBeTruthy();
+  saysNothingAboutBeingFree();
+});
+
 test('an ended subscription does not change what a promo code says', async () => {
   await open(grant('apple', SOON, false), grant('promo', null));
   expect(screen.getByText('Form access is active. You won’t be charged.')).toBeTruthy();

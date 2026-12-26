@@ -80,6 +80,23 @@ function fixture(options = {}, response = async () => ({ ...decision })) {
   return { ...bound, ctx, api, calls, keys: () => keys, replaceAuth: () => { generation++; }, expire: () => { current = false; } };
 }
 
+test('the no-store payment command stays bound to its approved account and original sign-in', async () => {
+  const preview = { accountId: account.accountId, skipped: false };
+  const f = fixture({ configured: false, native: undefined, preview }, async () => ({ ...preview, eligible: true, skipped: true }));
+  const other = fixture({ configured: false, preview: { ...preview, accountId: 'other' } });
+  const ordinary = fixture();
+  try {
+    assert.equal(other.ports.preview, undefined);
+    assert.equal(ordinary.ports.preview, undefined);
+    f.ctx.resources = null;
+    f.ctx.account.accountId = 'other';
+    await f.ports.preview.skip('synthetic-preview-key');
+    f.replaceAuth();
+    await assert.rejects(f.ports.preview.skip('synthetic-preview-key'), changed);
+    assert.deepEqual(f.calls, [['http', '/v1/me/plus-preview', 'POST', { accountId: account.accountId }, 'synthetic-preview-key']]);
+  } finally { f.dispose(); other.dispose(); ordinary.dispose(); }
+});
+
 test('capture freezes identity and account-bound reads and promo dispatch use original resources', async () => {
   const f = fixture({}, async route => route === '/v1/entitlements' ? { ...account, active: [], grants: [] } : { charged: false });
   try {

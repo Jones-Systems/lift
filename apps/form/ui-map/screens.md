@@ -149,7 +149,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in 
 | Workout reminders sheet | Settings > Workout reminders (turning them on); Settings > Days and time | [settings/ReminderSheet.tsx](../src/settings/ReminderSheet.tsx) | Shipped |
 | Privacy & data page | Settings > Privacy & data | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
 | Account | Nothing: the Settings rows that used to open it now open their own sheets | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Nobody can reach it |
-| Form access | Settings > Form access; With the membership switch on: Settings > Redeem a code | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Form access | Settings > Form access; Settings > Redeem a code when Membership is available | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
 | Delete account and deletion status | Settings > Delete account; Settings > Privacy & data > Delete account; Signed-out deletion status, once a request is opened | [account-lifecycle/AccountLifecycleScreen.tsx](../src/account-lifecycle/AccountLifecycleScreen.tsx) | Switch: the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch |
 | Signed-out deletion status | Sign-in screen > Check an account deletion request | [account-lifecycle/SignedOutRecovery.tsx](../src/account-lifecycle/SignedOutRecovery.tsx) | Switch: the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch |
 | Export your data | Settings > Privacy & data > Export your data; Delete account > Continue > Export your data first; Delete account > Check deletion status > Export your data first (unconfirmed request) | [account-lifecycle/AccountExportScreen.tsx](../src/account-lifecycle/AccountExportScreen.tsx) | Switch: a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on |
@@ -192,7 +192,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in 
 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
-| Membership screen | Settings > Form access; Form access > See membership options | [membership/MembershipView.tsx](../src/membership/MembershipView.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only) |
+| Membership screen | Before setup if plans require Plus, otherwise after setup or sign-in for an approved account that has not skipped payment; Settings > Form access; Form access > See membership options | [membership/MembershipView.tsx](../src/membership/MembershipView.tsx) | Switch: iPhone with server preview approval or a complete sandbox configuration in `EXPO_PUBLIC_FORM_MEMBERSHIP` |
 
 ## [Apple Health](wearables-health.md)
 

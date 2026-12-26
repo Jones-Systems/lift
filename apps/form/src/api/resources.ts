@@ -3,7 +3,7 @@ import type { AccountSettings } from './settings';
 import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt } from './firstPlan';
 import type {
   Account, AppMode, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
-  Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, Preferences, Profile, Schedule,
+  Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, PlusPreview, Preferences, Profile, Schedule,
   ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
   StatsBucket, Trends,
 } from './domain';
@@ -13,6 +13,13 @@ type Fields<T> = Omit<T, 'revision'>;
 type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
 type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested' | 'primary'>;
 const resource = (id: string) => encodeURIComponent(id);
+
+function approvedPreview(value: unknown, accountId: string): PlusPreview | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const reply = value as Record<string, unknown>;
+  return accountId && reply.accountId === accountId && reply.eligible === true && typeof reply.skipped === 'boolean'
+    ? { accountId, skipped: reply.skipped, ...(reply.requiresPlus === true ? { requiresPlus: true as const } : {}) } : null;
+}
 
 /** Tells the server this app can take turns between several starter workouts. */
 const starterRequest = (confirmed: FirstPlanConfirmation) => Object.freeze({ ...confirmed, workouts: 'rotation-v1' });
@@ -175,6 +182,13 @@ export class FormResources {
     };
   }
   entitlements = () => this.request<Entitlements>('/v1/entitlements');
+  plusPreview = async (accountId: string): Promise<PlusPreview | null> =>
+    approvedPreview(await this.request<unknown>('/v1/me/plus-preview'), accountId);
+  skipPlusPayment = async (accountId: string, key: string): Promise<void> => {
+    if (!key) throw new Error('missing_command_key');
+    const result = await this.request<unknown>('/v1/me/plus-preview', 'POST', { accountId }, key);
+    if (!approvedPreview(result, accountId)?.skipped) throw new Error('preview_unconfirmed');
+  };
   redeem = (code: string, key: string) => this.request<{ grant: Omit<Entitlements['grants'][number], 'active'>; charged: false }>(
     '/v1/promo-redemptions', 'POST', { code }, key);
 }

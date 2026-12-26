@@ -380,3 +380,62 @@ test('disabled providers, disabled signup, declined consent and matching email c
   assert.equal((await returning.session.refresh()).accountId, me.accountId);
   assert.deepEqual((await returning.api.get('/v1/me/settings')).identity.signInMethods, ['emailPassword']);
 });
+
+test('five invited testers can choose Skip, complete intake and return to separate plans without checkout', async t => {
+  const { offerPreview } = await import('../../live/browser/auth-billing.mjs');
+  const { start, open, signIn, socialProviders } = await fixture(t);
+  const extra = ['fifth', 'standard'].map(name => ({ name, password: random(), email: address(name) }));
+  const viaEmail = credentials => async first => {
+    const client = open();
+    await client.session.email(credentials, first);
+    return client;
+  };
+  const testers = [...methods.map(method => first => signIn(method, first)), viaEmail(extra[0])];
+  const standard = viaEmail(extra[1]);
+  await start({ socialProviders, registration: { ...registration, emails: [...registration.emails, ...extra.map(c => c.email)] } });
+  const ids = [];
+  for (const login of [...testers, standard]) {
+    const client = await login(true);
+    const me = await client.session.refresh();
+    assert.ok(me.accountId);
+    ids.push(me.accountId);
+    await client.session.signOut();
+  }
+  assert.equal(new Set(ids).size, 6);
+  const config = { socialProviders, plusPreviewAccountIds: ids.slice(0, 5), starterFirstPlan: true };
+  await start(config);
+  const planIds = [];
+  for (const [index, login] of testers.entries()) {
+    const client = await login(false);
+    const me = await client.session.refresh();
+    assert.equal(me.accountId, ids[index]);
+    assert.deepEqual((await client.api.get('/v1/entitlements')).active, []);
+    assert.deepEqual(await client.api.get('/v1/me/plus-preview'), {
+      accountId: me.accountId, eligible: true, skipped: false, requiresPlus: true,
+    });
+    await assert.rejects(client.api.get(plans), { status: 402, code: 'subscription_required' });
+    const button = {}, message = {};
+    const panel = { isConnected: true, hidden: true, querySelector: s => s === '#skip-payment' ? button : message };
+    let granted;
+    const offered = await offerPreview(client.api, me.accountId, panel, value => { granted = value; });
+    assert.equal(offered, true);
+    await button.onclick();
+    assert.equal(granted?.accountId, me.accountId);
+    assert.deepEqual(granted.active, ['form_plus']);
+    assert.deepEqual(granted.grants.map(g => g.source), ['preview']);
+    const plan = await createFirstPlan(client, me);
+    planIds.push(plan.id);
+    await client.session.signOut();
+  }
+  assert.equal(new Set(planIds).size, 5);
+  await start(config);
+  for (const [index, login] of testers.entries()) {
+    const { api, session } = await login(false);
+    assert.deepEqual(await api.get('/v1/me/plus-preview'), { accountId: ids[index], eligible: true, skipped: true });
+    assert.deepEqual((await api.get(plans)).items.map(plan => plan.id), [planIds[index]]);
+    await session.signOut();
+  }
+  const { api } = await standard(false);
+  assert.deepEqual(await api.get('/v1/me/plus-preview'), { accountId: ids[5], eligible: false, skipped: false });
+  assert.deepEqual((await api.get('/v1/entitlements')).active, []);
+});

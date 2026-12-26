@@ -5,7 +5,7 @@ import type { ApiError } from '../api/client';
 import type { AuthAttemptGuard } from '../api/transport';
 import type { CredentialsPort } from '../api/credentials';
 import type {
-  Account, AppMode, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan,
+  Account, AppMode, Capabilities, Entitlements, Exercise, Plan, PlusPreview, Preferences, Profile, SourcePlan, StoredPlan,
 } from '../api/domain';
 import type { FormResources } from '../api/resources';
 import type { AccountSettings } from '../api/settings';
@@ -37,8 +37,11 @@ export type FormAccountAppProps = {
   openEdit?: SettingsSlotContext['openEdit'];
   renderAccountSecurity?: (ctx: AccountSecuritySlotContext) => ReactNode;
   renderMembership?: (ctx: FeatureSlotContext) => ReactNode;
+  /** Probe the signed-in server for a no-charge flow, independently of StoreKit. */
+  renderPlusPreview?: (ctx: FeatureSlotContext) => ReactNode;
   /** The transaction observer belongs to a signed-in account, across route changes. */
-  wrapMembership?: (ctx: FeatureSlotContext, changed: (value: Entitlements) => void, children: ReactNode) => ReactNode;
+  wrapMembership?: (ctx: FeatureSlotContext, changed: (value: Entitlements) => void, children: ReactNode,
+    preview: PlusPreview | null) => ReactNode;
   renderHealth?: (ctx: FeatureSlotContext) => ReactNode;
   /** Home root (training leaf). FormRuntime requires it; without one the home is blank. */
   renderHome?: (ctx: HomeSlotContext) => ReactNode;

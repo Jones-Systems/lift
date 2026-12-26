@@ -80,12 +80,12 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Form access
 
 - Map id: `account.access`
-- How you get there: Settings > Form access; With the membership switch on: Settings > Redeem a code
+- How you get there: Settings > Form access; Settings > Redeem a code when Membership is available
 - Reachable: Shipped
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: active; redeem; redeeming; error; code used but access not loaded (Try again)
 - Test ids: `screen-access` `a-access-title` `a-access-active` `a-access-error` `a-code-field` `a-redeem` `a-see-memberships` `a-row-promo`
-- Note: With the membership switch on, Settings > Form access opens the membership screen instead. The back button names the screen it was opened from.
+- Note: When Membership is available, Settings > Form access opens Membership instead. The back button names the screen it was opened from.
 
 ## Delete account and deletion status
 

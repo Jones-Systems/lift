@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { t } from '../features/shared/tokens';
 import {
@@ -54,10 +54,48 @@ function message(state: MembershipState): string | null {
   }
 }
 
-export function MembershipView({ backLabel = 'Settings', onBack, membership }: {
-  backLabel?: string; onBack(): void; membership?: MembershipActions;
+type PreviewActions = { state: MembershipState; skip(isPaymentStep: () => boolean): Promise<void> };
+
+function PlusPreviewView({ preview, backLabel, onBack }: {
+  preview: PreviewActions; backLabel: string; onBack(): void;
+}) {
+  const [payment, setPayment] = useState(false);
+  const visit = useRef(0);
+  const step = visit.current;
+  const busy = preview.state.status === 'verifying';
+  return (
+    <Screen testID="screen-membership" page={payment ? 'payment' : 'plans'} nav={payment
+      ? <Nav back="Membership" onBack={() => { visit.current++; setPayment(false); }} /> : <Nav back={backLabel} onBack={onBack} />}>
+      <Gutter><Title text={payment ? 'Payment' : 'Membership'} testID={payment ? 'membership-payment' : 'membership-title'} /></Gutter>
+      <Section style={s.stack}>
+        <View style={s.intro}>
+          <Txt role="sectionTitle" accessibilityRole="header">Form Plus</Txt>
+          <Txt tone="secondary">{payment
+            ? 'Skip payment to use Form Plus on this account. You don’t need to enter payment details.'
+            : 'Plan your training, follow your workouts and track your progress with full Form Plus access.'}</Txt>
+        </View>
+        {payment ? <>
+          <Txt role="value" testID="membership-price">No charge</Txt>
+          {busy ? <Notice kind="info" text="Checking your access…" captureId="membership-status" announce />
+            : preview.state.status === 'failed' ? <Notice kind="error" captureId="membership-status" announce
+              text="Couldn’t confirm Form Plus access. Tap Skip to try again." /> : null}
+          <PrimaryAction label="Skip" captureId="membership-skip" disabled={busy} loading={busy}
+            onPress={() => { if (!busy) void preview.skip(() => visit.current === step); }} />
+        </> : <>
+          {preview.state.status === 'active' ? <Notice kind="success" captureId="membership-active"
+            text="Form Plus is active on this account." /> : null}
+          <PrimaryAction label="Continue" captureId="membership-continue" onPress={() => setPayment(true)} />
+        </>}
+      </Section>
+    </Screen>
+  );
+}
+
+export function MembershipView({ backLabel = 'Settings', onBack, membership, preview }: {
+  backLabel?: string; onBack(): void; membership?: MembershipActions; preview?: PreviewActions;
 }) {
   const [linkError, setLinkError] = useState(false);
+  if (preview) return <PlusPreviewView preview={preview} backLabel={backLabel} onBack={onBack} />;
   const header = <Gutter><Title text="Membership" testID="membership-title" /></Gutter>;
   const nav = <Nav back={backLabel} onBack={onBack} />;
   if (!membership) return (
