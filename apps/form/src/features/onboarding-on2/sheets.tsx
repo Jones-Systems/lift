@@ -94,5 +94,5 @@ const s = StyleSheet.create({
   cue: { flexDirection: 'row', gap: space.s12, alignItems: 'flex-start' }, grow: { flex: 1 }, foot: { gap: space.s4 },
   stone: { minWidth: size.mark, minHeight: size.mark, borderRadius: size.mark / 2, backgroundColor: color.sun, alignItems: 'center', justifyContent: 'center' },
   seed: { minWidth: size.iconS, minHeight: size.iconS, marginTop: space.s4, borderTopLeftRadius: space.s2 }, alert: { minWidth: space.s10, minHeight: space.s10, marginTop: space.s8, backgroundColor: color.care },
-  sets: { marginTop: space.s4 }, set: { flexGrow: 1, alignItems: 'center', backgroundColor: color.mist, borderRadius: size.sheet, paddingVertical: space.s10, paddingHorizontal: space.s14 },
+  sets: { marginTop: space.s4 }, set: { flexGrow: 1, flexBasis: '27%', minWidth: size.third, alignItems: 'center', backgroundColor: color.mist, borderRadius: size.sheet, paddingVertical: space.s10, paddingHorizontal: space.s6 },
 });

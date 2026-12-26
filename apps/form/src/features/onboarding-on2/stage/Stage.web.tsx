@@ -118,7 +118,7 @@ function run(el: HTMLCanvasElement, renderer: StageRenderer, latest: { current: 
     const key = p.still ? [p.act, p.cue, W, H, p.top, p.bottom, p.side, p.light, p.outfit, p.easy, p.muscles, p.spots?.join(), now.yaw.toFixed(3), scale].join('|') : '';
     if (!p.still || key !== seen) {
       seen = key; renderer.render({ row: host.row, track, opacity: host.opacity, gear: host.gear, ...now, pitch: PITCH, light, outfit: OUTFITS[p.outfit], time: p.still ? 3 : clock, muscles, ring, easy, blink, spots: lit, trails, trailOn, seat, band: !!m.band }, scale);
-      for (const [id, node] of marks) { const place = MARKS[id], at = renderer.project(place.bone, place.at), front = Math.cos(now.yaw) * place.at[2] + Math.sin(now.yaw) * place.at[0] > -0.03; node.style.transform = `translate(${(at.x - M.target / 2).toFixed(1)}px, ${(at.y - M.target / 2).toFixed(1)}px)`; node.style.opacity = front ? '1' : '0.55'; node.style.zIndex = front ? '2' : '1'; }
+      for (const [id, node] of marks) { const place = MARKS[id], at = renderer.project(place.bone, place.at), front = Math.cos(now.yaw) * place.at[2] + Math.sin(now.yaw) * place.at[0] > -0.03; node.style.transform = `translate(${(at.x - M.target / 2).toFixed(1)}px, ${(at.y - M.target / 2).toFixed(1)}px)`; node.style.opacity = front ? '1' : '0'; node.style.pointerEvents = front ? 'auto' : 'none'; }
     }
     p.onBeat?.({ t: host.t, depth: host.depth, rep: host.rep, move: m.id, yaw: now.yaw / RAD }); begun = true;
   };

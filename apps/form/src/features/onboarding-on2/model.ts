@@ -327,7 +327,7 @@ const FACTS: Readonly<Partial<Record<MoveId, Facts>>> = {
   'band-pull': { name: 'Band pull-apart', family: 'pull', gear: 'band', needs: ['bands'], works: [], touches: {
     neck: 'Keep your shoulders low, away from your ears.', shoulder: 'Hands a little lower, and a small opening.',
     'upper-back': 'Your lightest band, and a small opening.', 'elbow-wrist': 'Loop the band round your hands, so no tight grip.' } },
-  'lift-up': { name: 'Big lift', family: 'lift', gear: 'bodyweight', works: ['lower-back'], touches: {
+  'lift-up': { name: 'Pick up and lift', family: 'lift', gear: 'bodyweight', works: ['lower-back'], touches: {
     neck: 'Look straight ahead as your arms go up.', shoulder: 'Lift only as high as is comfortable.',
     'upper-back': 'Lift only as high as feels easy.', 'elbow-wrist': 'Empty hands, elbows soft.',
     hip: 'Start from a small bend, not the floor.', knee: 'Start from a small bend, not the floor.', 'ankle-foot': FLAT } },

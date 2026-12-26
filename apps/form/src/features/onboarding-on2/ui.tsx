@@ -5,6 +5,7 @@ import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, type
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
+import { CREDIT } from './stage/credit';
 import { DISPLAY, DISPLAY_CAP, EASY_SCALE, color, motion, size, space, type as TYPE, type TypeRole } from './tokens';
 
 const native = Platform.OS !== 'web';
@@ -21,7 +22,7 @@ export const useKit = () => useContext(KitContext);
 /** How much larger a role is drawn now: the person's own text size (the gallery's, here) times "easier to see". */
 export function useGrow(): (role: TypeRole) => number {
   const { easy, small } = useKit(), asked = usePreviewTextScale() ?? 1;
-  return (role) => (DISPLAY.includes(role) ? Math.min(asked, DISPLAY_CAP) * (small && role !== 'count' ? 0.9 : 1) : asked) * (easy ? EASY_SCALE : 1);
+  return (role) => (role === 'credit' ? Math.min(asked, 1.3) : DISPLAY.includes(role) ? Math.min(asked, DISPLAY_CAP) * (small && role !== 'count' ? 0.9 : 1) : asked) * (easy ? EASY_SCALE : 1);
 }
 export function useRole(role: TypeRole): TextStyle {
   const grow = useGrow()(role), t = TYPE[role];
@@ -76,19 +77,29 @@ function useBob(on: boolean) {
   };
 }
 
-type PillProps = { label: string; detail?: string; on: boolean; onPress: () => void; many?: boolean; icon?: IconName; lead?: ReactNode; wide?: boolean; round?: number; testID?: string; say?: string };
+type PillProps = { label: string; detail?: string; on: boolean; onPress: () => void; many?: boolean; icon?: IconName; lead?: ReactNode; wide?: boolean; /** One of three equal ones in a line. */ third?: boolean; round?: number; testID?: string; say?: string };
 /** A choice. It swells into place when picked, and keeps time with the host. */
-export function Pill({ label, detail, on, onPress, many, icon, lead, wide, testID, say }: PillProps) {
-  const { skin, easy } = useKit(), bob = useBob(on), role = many ? 'checkbox' : 'radio';
+export function Pill(props: PillProps) {
+  const { still } = useKit(), grow = useGrow()('strong'), at = useRef<View | null>(null), before = useRef(false), { on } = props;
+  // In a sideways strip the chosen one comes into view by itself.
+  useEffect(() => {
+    const node = at.current as unknown as HTMLElement | null, strip = Platform.OS === 'web' && on ? node?.closest?.('[data-strip]') : null; if (!strip || !node) return undefined;
+    const slide = setTimeout(() => { const a = node.getBoundingClientRect(), b = strip.getBoundingClientRect(); (strip as unknown as ScrollView).scrollTo?.({ x: Math.max(0, strip.scrollLeft + a.left + a.width / 2 - b.left - b.width / 2), y: 0, animated: !still && before.current }); before.current = true; }, 60);
+    return () => clearTimeout(slide);
+  }, [on, still]);
+  return <View ref={at} style={[props.wide && s.wide, props.third && (grow > 1.5 ? s.wide : s.ofThree)]}><PillBody {...props} /></View>;
+}
+function PillBody({ label, detail, on, onPress, many, icon, lead, testID, say }: PillProps) {
+  const { skin, easy, small } = useKit(), bob = useBob(on), role = many ? 'checkbox' : 'radio';
   return (
-    <Animated.View style={[wide && s.wide, bob.style]}>
+    <Animated.View style={bob.style}>
       <Pressable testID={testID} accessibilityRole={role} accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={say ?? (detail ? `${label}. ${detail}` : label)} onPress={onPress} onPressIn={() => bob.press(true)} onPressOut={() => bob.press(false)}
-        style={[s.pill, { borderColor: on ? skin.chosen : skin.edge, borderWidth: easy ? size.edgeEasy : size.edge, backgroundColor: on ? skin.chosen : skin.veil }]}>
+        style={[s.pill, small && s.pillSmall, { borderColor: on ? skin.chosen : skin.edge, borderWidth: easy ? size.edgeEasy : size.edge, backgroundColor: on ? skin.chosen : skin.veil }]}>
         {lead ?? null}
         {on && many ? <Icon name="check" size={size.iconS} color={color.onChosen} /> : icon ? <Icon name={icon} size={size.iconS} color={on ? color.onChosen : skin.action} /> : null}
         <View style={detail ? s.pillWords : null}>
           <T role="strong" tone={on ? 'light' : 'ink'}>{label}</T>
-          {detail ? <T role="small" tone={on ? 'light' : 'soft'}>{detail}</T> : null}
+          {detail && !small ? <T role="small" tone={on ? 'light' : 'soft'}>{detail}</T> : null}
         </View>
       </Pressable>
     </Animated.View>
@@ -174,6 +185,9 @@ export function Walk({ n, total, label }: { n: number; total: number; label: str
   );
 }
 
+/** The figure's makers are named on every screen that shows it. */
+export function Credit() { return <T role="credit" tone="soft" center testID="on2-credit">{CREDIT.anatomy}</T>; }
+
 /** A sheet that comes up from the floor. The host stays in view above it. */
 export function Sheet({ title, onClose, onHeight, children, foot, testID }: { title: string; onClose: () => void; onHeight: (h: number) => void; children: ReactNode; foot?: ReactNode; testID?: string }) {
   const { still, skin } = useKit(), up = useRef(new Animated.Value(still ? 0 : 1)).current, close = useRef<View | null>(null);
@@ -195,10 +209,25 @@ export function Sheet({ title, onClose, onHeight, children, foot, testID }: { ti
           <Pressable ref={close} testID="on2-sheet-close" accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[s.round, { backgroundColor: color.mist, borderColor: color.clear }]}><Icon name="x" size={size.icon} color={skin.ink} /></Pressable>
         </View>
         <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody}>{children}</ScrollView>
-        {foot ? <View style={s.sheetFoot}>{foot}</View> : null}
+        <View style={s.sheetFoot}>{foot}<Credit /></View>
       </Animated.View>
     </View>
   );
+}
+
+/** Choices side by side. They wrap when there is room; on a small phone they become a strip that slides sideways. */
+export function Choices({ children, rows = 1, gap = space.s6 }: { children: ReactNode[]; rows?: number; gap?: number }) {
+  const { small } = useKit(), grow = useGrow()('strong');
+  if (!small || grow > 1.5) return <Row middle gap={gap} style={s.rise}>{children}</Row>;
+  const each = Math.ceil(children.length / rows);
+  return (
+    <Strip><View style={s.stripRows}>{Array.from({ length: rows }, (_, r) => <View key={r} style={s.stripLine}>{children.slice(r * each, (r + 1) * each)}</View>)}</View></Strip>
+  );
+}
+const STRIP = { dataSet: { strip: 'yes' } } as object;
+/** Things that slide sideways, out to both edges of the page. */
+export function Strip({ children }: { children: ReactNode }) {
+  return <ScrollView {...STRIP} horizontal showsHorizontalScrollIndicator={false} style={s.strip} contentContainerStyle={s.stripBody}>{children}</ScrollView>;
 }
 
 /** Small things in a line that wraps, so words may grow. */
@@ -207,11 +236,11 @@ export function Row({ children, gap = space.s8, middle, style }: { children: Rea
 }
 
 const s = StyleSheet.create({
-  center: { textAlign: 'center' }, words: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1 }, wordsMid: { justifyContent: 'center' }, shrink: { flexShrink: 1 }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, stretch: { alignSelf: 'stretch' }, wide: { flexGrow: 1 },
-  pill: { minHeight: size.pill, borderRadius: size.pill / 2, paddingHorizontal: space.s16, paddingVertical: space.s10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8 }, pillWords: { flexShrink: 1 },
+  center: { textAlign: 'center' }, words: { flexDirection: 'row', flexWrap: 'wrap', flexShrink: 1 }, wordsMid: { justifyContent: 'center' }, shrink: { flexShrink: 1 }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, stretch: { alignSelf: 'stretch' }, wide: { flexGrow: 1 }, ofThree: { flexGrow: 1, flexBasis: '30%', minWidth: size.third },
+  pill: { minHeight: size.pill, borderRadius: size.pill / 2, paddingHorizontal: space.s14, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s6 }, pillSmall: { minHeight: size.stripRow, paddingVertical: space.s6, paddingHorizontal: space.s12 }, pillWords: { flexShrink: 1 },
   action: { minHeight: size.action, borderRadius: size.action / 2, borderWidth: size.edge, paddingLeft: space.s24, paddingRight: space.s8, paddingVertical: space.s6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s12 },
   arrow: { width: size.pathH * 2, height: size.pathH * 2, borderRadius: size.pathH, alignItems: 'center', justifyContent: 'center' },
-  quiet: { minHeight: size.tap, borderRadius: size.tap / 2, paddingHorizontal: space.s12, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s6 },
+  quiet: { maxWidth: '100%', minHeight: size.tap, borderRadius: size.tap / 2, paddingHorizontal: space.s12, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s6 },
   why: { width: size.tap, height: size.tap, alignItems: 'center', justifyContent: 'center' }, whyDot: { borderRadius: size.round, alignItems: 'center', justifyContent: 'center' },
   whySmall: { minWidth: size.mark, minHeight: size.mark },
   round: { width: size.tap, height: size.tap, borderRadius: size.tap / 2, borderWidth: size.edge, alignItems: 'center', justifyContent: 'center' },
@@ -220,6 +249,7 @@ const s = StyleSheet.create({
   over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' },
   sheet: { maxHeight: '72%', borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, width: '100%', maxWidth: size.column + size.sheet * 2, alignSelf: 'center', boxShadow: `0 -10px 40px ${color.shade}` },
   sheetTop: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingLeft: space.s24, paddingRight: space.s14, paddingTop: space.s16 }, sheetTitle: { flex: 1 }, sheetScroll: { flexShrink: 1 },
-  sheetBody: { paddingHorizontal: space.s24, paddingTop: space.s6, paddingBottom: space.s24, gap: space.s12 }, sheetFoot: { paddingHorizontal: size.gutter, paddingBottom: space.s16, paddingTop: space.s8 },
+  sheetBody: { paddingHorizontal: space.s24, paddingTop: space.s6, paddingBottom: space.s24, gap: space.s12 }, sheetFoot: { paddingHorizontal: size.gutter, paddingBottom: space.s12, paddingTop: space.s8, gap: space.s8 },
+  rise: { rowGap: space.s10 }, strip: { flexGrow: 0, marginHorizontal: -size.gutter }, stripBody: { flexGrow: 1, justifyContent: 'center', gap: space.s6, paddingHorizontal: size.gutter, paddingVertical: space.s6 }, stripRows: { gap: space.s8 }, stripLine: { flexDirection: 'row', gap: space.s6 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }, rowMid: { justifyContent: 'center' },
 });

@@ -33,8 +33,8 @@ export const EASY_SCALE = 1.14;
 
 export const space = { s0: 0, s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s14: 14, s16: 16, s20: 20, s24: 24, s32: 32 } as const;
 export const size = {
-  tap: 48, pill: 50, action: 58, mark: 26, bead: 16, node: 6, pathW: 150, pathH: 22, icon: 22, iconS: 18, column: 460, gutter: 20, gutterS: 16,
-  small: 700, narrow: 350, round: 999, sheet: 34, swatch: 56, day: 44, minStage: 150, edge: 1.5, edgeEasy: 2, ring: 3, thumb: 34,
+  tap: 48, pill: 50, third: 84, stripRow: 44, pair: 84, stone: 72, action: 58, mark: 26, bead: 16, node: 6, pathW: 150, pathH: 22, icon: 22, iconS: 18, column: 460, gutter: 20, gutterS: 16,
+  small: 700, narrow: 350, round: 999, sheet: 34, swatch: 56, day: 44, minStage: 150, minStageSmall: 128, edge: 1.5, edgeEasy: 2, ring: 3, thumb: 34,
 } as const;
 export const mark = { target: 48, dot: 20, dotOn: 28, stroke: 3, fill: '#fffdf8', line: '#a52e32', lineOn: '#a52e32' } as const;
 /** How this design moves: quick to answer, then a small bounce, as a body does when it lands. */

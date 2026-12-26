@@ -9,8 +9,6 @@ import { MOVES, type MoveId } from '../moves';
 import { compileMove } from '../moves/hands';
 import { readFigure, type Figure, type FigureHeader } from './asset';
 
-/** The credit that must stand wherever the figure is shown. */
-export const CREDIT = { anatomy: header.attribution, changes: header.modified, body: header.body } as const;
 let body: Body | null = null, figure: Promise<Figure> | null = null;
 const tracks = new Map<MoveId, Track>();
 export const theBody = (): Body => (body ??= createBody(header as unknown as AnatomyHeader));

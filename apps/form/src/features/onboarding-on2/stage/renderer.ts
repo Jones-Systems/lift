@@ -75,7 +75,7 @@ void main(){
     if(length(vec3(abs(vRest.x),vRest.yz)-EYE3)<EYE_R*1.02){ float r=length(f+vec2(.0004,.0018)), wi=fwidth(r)+.0004, d=f.y-mix(.0060,-.008,uBlink)+15.*f.x*f.x, wl=fwidth(d)+.0003;
       vec3 e=mix(vec3(1.,.97,.93),uHair*.55,1.-smoothstep(.0074-wi,.0074+wi,r)); e=mix(e,vec3(1.),1.-smoothstep(.0012,.0022,length(f-vec2(-.0024,.0022)))); base=mix(e,skin,smoothstep(-wl,wl,d)); base=mix(base,uHair*.7,(1.-smoothstep(.0005,.0014+wl,abs(d)))*.8); } }
   // Working muscles warm up from inside; through cloth they glow more softly.
-  float work=clamp(vTint.x+.55*vTint.y,0.,1.)*uMuscles; base=mix(base,mix(base,uWork,.82),work*mix(1.,.62,cloth));
+  float work=clamp(vTint.x+.55*vTint.y,0.,1.)*uMuscles; base=mix(base,uWork,.84*mix(work,smoothstep(.12,.62,work)*.9,cloth));
   float care=0.; for(int i=0;i<uSpotCount;i++){ float d=length((vec3(abs(vRest.x),vRest.yz)-uSpots[i].xyz)); care=max(care,uSpotOn[i]*(1.-smoothstep(uSpots[i].w*.35,uSpots[i].w,d))); }
   base=mix(base,uCare,care*.78);
   float d=clamp((dot(N,uL)+.45)/1.45,0.,1.)*mix(.60,1.,sh), fr=1.-max(dot(N,V),0.), ao=mix(1.,smoothstep(.05,.9,vAo),.7);
@@ -123,7 +123,7 @@ void main(){
   // Window light: four panes, leaning, with a branch swaying in front of them.
   if(uWindow>0.){ vec2 q=(px-vec2(uSize.x*.50,uHorizon))/unit/390.; q.x+=q.y*.42; vec2 g=(q-vec2(-.02,.62))/vec2(.40,.44); vec2 cell=abs(fract(g*vec2(1.,1.)+.5)-.5); float inside=(1.-smoothstep(.96,1.02,abs(g.x)))*(1.-smoothstep(.96,1.02,abs(g.y))); float bars=smoothstep(.025,.055,abs(g.x))*smoothstep(.022,.05,abs(abs(g.y)-.33));
     float leaves=max(bough(q,vec2(-.66,1.12),-.55,.66,.35,uTime),bough(q,vec2(.62,1.02),-2.75,.50,-.5,uTime+2.));
-    float beam=inside*bars*(1.-leaves*.86); c=mix(c,c+vec3(.16,.13,.06)+(vec3(1.)-c)*.38,beam*uWindow*(1.-bend)*(1.-disc*.55)); c*=1.-.045*leaves*(1.-inside)*uWindow*(1.-bend);
+    float beam=inside*bars*(1.-leaves*.86); c=mix(c,vec3(1.,.975,.905),beam*uWindow*.74*(1.-bend)*(1.-disc*.5)); c*=1.-.045*leaves*(1.-inside)*uWindow*(1.-bend);
     // The same light lies along the floor, longer and softer.
     vec2 fq=vec2((px.x-uSize.x*.62)/unit/390.,(uHorizon-y)/unit/390.); fq.x+=fq.y*1.25; float lay=smoothstep(.42,.30,abs(fq.x))*smoothstep(.0,.05,fq.y)*(1.-smoothstep(.22,.62,fq.y))*smoothstep(.02,.05,abs(fq.x)); c+=vec3(.10,.085,.05)*lay*uWindow*bend; }
   c+=(hash(gl_FragCoord.xy)-.5)/160.; col=vec4(c,1.); }`;

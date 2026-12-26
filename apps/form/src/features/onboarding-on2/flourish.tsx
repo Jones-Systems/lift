@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { color, size, space } from './tokens';
-import { T, useKit } from './ui';
+import { T, useKit, useSpring } from './ui';
 
 const native = Platform.OS !== 'web';
 
@@ -22,6 +22,25 @@ export function TurnHint({ still }: { still: boolean }) {
       </Animated.View>
       <T role="small">Drag to turn me</T>
     </View>
+  );
+}
+
+/** Three stones, one for each time. The one being earned fills while the host moves, then takes its number. */
+export function Stones({ rep, total, turn, still }: { rep: number; total: number; turn: Animated.Value; still: boolean }) {
+  return (
+    <View style={s.stones} pointerEvents="none" accessible accessibilityLiveRegion="polite" accessibilityLabel={`${rep} of ${total}`} testID="on2-stones">
+      {Array.from({ length: total }, (_, i) => <Stone key={i} n={i + 1} full={i < rep} live={i === rep && !still} turn={turn} />)}
+    </View>
+  );
+}
+function Stone({ n, full, live, turn }: { n: number; full: boolean; live: boolean; turn: Animated.Value }) {
+  const { skin } = useKit(), up = useSpring(full), d = size.stone;
+  return (
+    <Animated.View style={[s.stone, { borderColor: full ? skin.chosen : skin.cream, backgroundColor: skin.veil, transform: [{ scale: up.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] }) }, { rotate: up.interpolate({ inputRange: [0, 1], outputRange: ['-14deg', '0deg'] }) }] }]}>
+      {live ? <Animated.View style={[s.pour, { transform: [{ translateY: turn.interpolate({ inputRange: [0, 1], outputRange: [d, 0] }) }] }]} /> : null}
+      {full ? <View style={[s.pour, { backgroundColor: skin.chosen }]} /> : null}
+      <T role="name" tone={full ? 'light' : 'soft'}>{n}</T>
+    </Animated.View>
   );
 }
 
@@ -47,4 +66,6 @@ export function Petals({ on, still, top, bottom }: { on: boolean; still: boolean
     </View>
   );
 }
-const s = StyleSheet.create({ hint: { position: 'absolute', left: size.gutter, bottom: space.s4, alignItems: 'center' }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }, petal: { position: 'absolute', left: '50%' } });
+const s = StyleSheet.create({
+  stones: { flexDirection: 'row', gap: space.s12, paddingHorizontal: size.gutter, paddingTop: space.s14 }, stone: { width: size.stone, height: size.stone, borderRadius: size.stone / 2, borderWidth: size.ring, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }, pour: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: color.sun },
+  hint: { position: 'absolute', left: size.gutter, bottom: space.s4, alignItems: 'center' }, fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }, petal: { position: 'absolute', left: '50%' } });

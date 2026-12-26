@@ -120,7 +120,7 @@ export const bandPull = {
 };
 
 export const liftUp = {
-  ...base, id: 'on2-lift-up', name: 'Big lift', group: 'Everyday',
+  ...base, id: 'on2-lift-up', name: 'Pick up and lift', group: 'Everyday',
   hands: { mode: 'free', elevation: [[0, 56], [0.3, 48], [0.65, 90], [1, 160]], plane: [[0, 82], [0.6, 80], [1, 62]], rotation: [[0, -4], [0.6, 4], [1, 26]], bend: [[0, 12], [0.3, 56], [0.62, 88], [1, 16]], pronation: 84 },
   tempo: { first: 'lift', start: 0.3, out: 2.1, end: 0.6, back: 2.3 },
   pose: { knee: [[0, 104], [0.35, 68], [0.7, 26], [1, 6]], pelvis: [[0, 34], [0.35, 27], [0.7, 11], [1, 0]], lumbar: [[0, 14], [0.7, 2], [1, -6]], neck: [[0, -30], [0.6, -8], [1, -8]], retract: [-4, 5], elevate: [0, 3] },
