@@ -197,8 +197,8 @@ about one in twenty has 23° or less. **18° is rare.**
 - **Height hardly changes the angles, but it changes the help.** The same 2 cm under a longer foot is a gentler slope, so a tall person gets less from it.
 - **It agrees with the studies we have, a little on the careful side.** Lean rises 0.44° for each degree the shin test falls short, over readings of 26 to 40° ([studied](https://doi.org/10.1519/JSC.0000000000001872): 0.64°, standard error 0.24). A
   [wider stance](https://pmc.ncbi.nlm.nih.gov/articles/PMC6033510/) and a [2.5 cm heel wedge](https://pubmed.ncbi.nlm.nih.gov/28538320/) both helped in trials.
-- **It holds for real builds.** Of 300 men drawn from the survey's own spread, with ankles of 10 to 35°, every lift could be fitted. On 144 of them the full audit passed 1,717 of 1,728 whole reps. The other 11
-  missed by a degree or a few millimetres.
+- **It holds for real builds.** Of 5,400 lifts on 450 men drawn from the survey's own spread, with ankles of 10 to 35°, all but one lunge could be fitted. On another 144 men the full audit passed 1,714 of 1,728 whole reps.
+  The other 14 missed by a degree or a few millimetres.
 - **When it does not hold, it says so.** Every fit is looked at in 13 places before it is given away. One that breaks a limit is dropped, and that lift is shown on the scanned figure with a plain note, while
   the other lifts go on. This happened only on bodies far stranger than any in the survey, mostly lunges of men under 160 cm with legs 10% short.
 
