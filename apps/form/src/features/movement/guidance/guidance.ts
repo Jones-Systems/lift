@@ -279,7 +279,7 @@ export function createMovementGuidance(rules: readonly GuidanceRule[]) {
 
     return {
       status: 'suggestion', basis, followUpResult: followUp,
-      why: 'This setup changed the movement in your comparison.',
+      why: 'The attempts differed. The setup, practice or ordinary variation could play a part.',
       practice: option(rule.practice), easier: option(easier), replacesExerciseId: null, retest: GUIDANCE_RETEST,
       confidence: finding.finding.confidence === 'high' && followUp.finding.confidence === 'high' ? 'high' : 'medium',
       evidenceIds: rule.evidenceIds,

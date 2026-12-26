@@ -48,17 +48,17 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     signals: [{ key: 'heel', rows: ['H+', 'H−'] }, { key: 'hipDropCm', rows: ['Q8'] }],
     probe: { factor: 'raised_heels', result: 'depth' },
     question: 'Does a heel wedge change where your squat bottoms out?',
-    alternatives: ['The foot angle may change how you move.', 'Your balance or choice of depth may change.'],
+    alternatives: ['The foot angle may change how you move.', 'Your balance or choice of depth may change.', 'Depth can vary between attempts.'],
     check: check('squat-heel-wedge/v1', 'Compare the squat with a firm heel wedge.',
-      ['stance', 'shoes', 'load', 'depth intention', 'effort', 'view', 'side'],
+      ['stance', 'shoes', 'load', 'depth intention', 'other support', 'effort', 'view', 'side'],
       'More depth gives you a setup to compare.', 'If depth looks the same, leave this option open.'),
     practice: {
       exerciseId: 'back-squat', setup: 'Firm heel wedge', cue: 'Use the wedge from the comparison.',
       equipment: ['barbell', 'heel-wedge'],
     },
     easier: {
-      exerciseId: 'back-squat', setupId: 'squat-shorter-range', setup: 'Shorter range',
-      cue: 'Use your permitted shorter range.', equipment: ['barbell'],
+      exerciseId: 'back-squat', setupId: 'squat-wedge-shorter-range', setup: 'Shorter range with the wedge',
+      cue: 'Keep the wedge and use your permitted shorter range.', equipment: ['barbell', 'heel-wedge'],
     },
   },
   {
@@ -89,7 +89,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     alternatives: ['Your step length may change how you distribute effort.', 'You may have shifted how much weight each leg carries.'],
     check: check('split-squat-step/v1', 'Compare with a longer step at the same depth.',
       ['step width', 'load', 'depth', 'effort', 'view', 'lead leg'],
-      'A smaller bend shows that step length changed the task.', 'A similar bend does not favor the longer step.'),
+      'A smaller bend gives you a reason to compare the longer step again.', 'A similar bend leaves the step length open.'),
     practice: { exerciseId: 'split-squat', setup: 'Longer step', cue: 'Use the step you compared.', equipment: [] },
     easier: {
       exerciseId: 'split-squat', setupId: 'split-squat-shorter-range', setup: 'Shorter range',
@@ -125,7 +125,7 @@ export const GUIDANCE_RULES: readonly GuidanceRule[] = [
     alternatives: ['The load may change the range you use.', 'Grip or timing may change where you finish.'],
     check: check('pull-up-assistance/v1', 'Compare with the permitted assistance.',
       ['start', 'grip', 'end point intention', 'pace', 'effort', 'view', 'side'],
-      'More bend shows how this assistance changes the pull.', 'A similar finish leaves the choice open.'),
+      'More bend gives you a reason to compare the assisted setup again.', 'A similar finish leaves the choice open.'),
     practice: {
       exerciseId: 'pull-up', setup: 'Assisted pull-up', cue: 'Use the assistance you compared.',
       equipment: ['pull-up-assistance'],
