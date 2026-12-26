@@ -109,19 +109,18 @@ function TabMarker({ index, width }: { index: number; width: number }) {
 
 export function Tabs({ j }: { j: Journey }) {
   const insets = useSafeAreaInsets();
-  const { large } = useLayout();
   const [bar, setBar] = useState(0);
   return <View>
     <Fade tint={color.surface} height={measures.fade} />
-    <View testID="tabs" accessibilityRole="tablist" style={[s.nav, large && s.navLarge, { marginBottom: Math.max(12, insets.bottom) }]}
+    <View testID="tabs" accessibilityRole="tablist" style={[s.nav, { marginBottom: Math.max(12, insets.bottom) }]}
       onLayout={event => setBar(event.nativeEvent.layout.width)}>
-      {!large && bar > 0 && <TabMarker index={tabs.findIndex(([tab]) => tab === j.tab)} width={(bar - 12) / tabs.length} />}
+      {bar > 0 && <TabMarker index={tabs.findIndex(([tab]) => tab === j.tab)} width={(bar - 12) / tabs.length} />}
       {tabs.map(([tab, label]) => {
         const active = j.tab === tab;
         return <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }} aria-selected={active}
-          onPress={() => j.select(tab)} style={({ pressed }) => [s.navTab, large && s.navTabLarge, active && (large || !bar) && s.tint, pressed && s.pressed]}>
+          onPress={() => j.select(tab)} style={({ pressed }) => [s.navTab, active && !bar && s.tint, pressed && s.pressed]}>
           <Icon name={tab} size={24} tint={active ? color.action : color.muted} />
-          <T kind="tab" style={[s.centered, active ? s.accent : s.muted]}>{label}</T>
+          <T kind="tab" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[s.centered, active ? s.accent : s.muted]}>{label}</T>
         </Pressable>;
       })}
     </View>

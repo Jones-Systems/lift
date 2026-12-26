@@ -14,7 +14,7 @@ export const show = {
   flight: 1150, sparks: 10, gravity: 260, ribbon: 520, ribbonStep: 110, climb: 480, short: 700,
 } as const;
 /** The band rings once or twice after it is let go, then it is still. */
-export const ringing = { stiffness: 340, damping: 13, mass: 0.7 } as const;
+export const ringing = { stiffness: 340, damping: 20, mass: 0.7 } as const;
 export const tints = [color.done, color.plan, color.done, color.ice, color.done];
 /** Where a few marks come to rest on a 390-point screen: across from the middle and up from the band. */
 export const still = [

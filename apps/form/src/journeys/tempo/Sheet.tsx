@@ -26,7 +26,8 @@ function Panel({ onClose, title, children, footer, name }: Omit<Props, 'open'>) 
       <View style={kit.sheetTail} />
       <View style={kit.grip} />
       <View style={kit.sheetHead}>
-        <T kind="title" accessibilityRole="header" style={{ flexShrink: 1 }}>{title}</T>
+        {/* Focus lands on the title, so a reader hears what opened and no button looks chosen. */}
+        <T kind="title" accessibilityRole="header" {...(Platform.OS === 'web' ? { tabIndex: -1 } : {})} style={{ flexShrink: 1 }}>{title}</T>
         <CircleButton icon="close" label="Close" onPress={onClose} />
       </View>
       <ScrollView style={kit.sheetScroll} contentContainerStyle={kit.sheetBody} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

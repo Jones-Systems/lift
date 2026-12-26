@@ -81,12 +81,12 @@ export const s = StyleSheet.create({
   endSpace: { paddingBottom: 12 },
   header: { ...row, minHeight: 60, gap: 8, justifyContent: 'space-between', paddingVertical: 8 },
   brand: { ...row, gap: 5 },
-  button: { ...row, ...center, ...round, minWidth: 44, minHeight: 44, gap: 8 },
+  button: { ...row, ...center, ...round, minWidth: 48, minHeight: 48, gap: 8 },
   primary: { minHeight: 60, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: color.action, gap: 10 },
   secondary: { minHeight: 60, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: color.tint },
   chip: { paddingHorizontal: 14, paddingVertical: 8, backgroundColor: color.tint },
   link: { paddingVertical: 6 },
-  circle: { ...round, ...center, minWidth: 44, minHeight: 44, backgroundColor: color.neutral },
+  circle: { ...round, ...center, minWidth: 48, minHeight: 48, backgroundColor: color.neutral },
   pressed: { opacity: 0.6 },
   primaryPressed: { backgroundColor: color.pressed },
   disabled: { backgroundColor: color.field, borderColor: color.rule, borderWidth: 1 },
@@ -94,8 +94,6 @@ export const s = StyleSheet.create({
   nav: { flexDirection: 'row', ...round, marginTop: 12, marginHorizontal: 16, padding: 6,
     backgroundColor: color.surface, boxShadow: '0 3px 14px 0 #0F3D3318, 0 0 1px 1px #123C3314' },
   navTab: { ...expand, ...center, ...round, minHeight: 56, paddingVertical: 6, gap: 2 },
-  navLarge: { flexWrap: 'wrap', borderRadius: 28 },
-  navTabLarge: { flexBasis: '50%', borderRadius: 24, paddingHorizontal: 4 },
   tint: { backgroundColor: color.tint },
   track: { ...row, gap: 4 },
   tick: { width: 22, height: 8, ...round, backgroundColor: color.rule },
@@ -182,7 +180,7 @@ export const workoutStyle = StyleSheet.create({
   dotOn: { width: 16, backgroundColor: color.action },
   transport: { ...row, alignSelf: 'center', flexWrap: 'wrap', justifyContent: 'center', gap: 4, padding: 4,
     marginTop: 8, ...round, backgroundColor: color.neutral },
-  key: { ...row, ...center, ...round, minWidth: 44, minHeight: 44, paddingHorizontal: 10, gap: 4 },
+  key: { ...row, ...center, ...round, minWidth: 48, minHeight: 48, paddingHorizontal: 10, gap: 4 },
   keyOn: { backgroundColor: color.ink },
   poseKey: { backgroundColor: color.surface, paddingLeft: 14, flexShrink: 1 },
   constraints: { gap: 4, paddingBottom: 8, alignItems: 'center' },
@@ -220,7 +218,7 @@ export const spring = {
   /** Pages and rows let go after a pull. */
   settle: { stiffness: 230, damping: 21, mass: 0.9 },
   /** Small marks: ticks, day dots, chips. */
-  snap: { stiffness: 420, damping: 17, mass: 0.7 },
+  snap: { stiffness: 420, damping: 23, mass: 0.7 },
   /** Tall things: bars and panels. */
   stretch: { stiffness: 150, damping: 15, mass: 0.9 },
   /** Presses answer at once. */
@@ -254,3 +252,5 @@ export const kit = StyleSheet.create({
   tabPill: { position: 'absolute', top: 6, bottom: 6, left: 6, backgroundColor: color.tint, ...round },
   toastSpace: { height: 8 },
 });
+/** Two-tone, so it shows on paper, evergreen and marigold alike. */
+export const focusRing = `:focus-visible:not([tabindex='-1']) { outline: 3px solid ${color.done} !important; outline-offset: 2px; box-shadow: 0 0 0 7px ${color.ink} !important; } [tabindex='-1'] { outline: none; }`;

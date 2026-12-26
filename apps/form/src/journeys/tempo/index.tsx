@@ -3,11 +3,13 @@ import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Page, PresentationProps } from '../model';
 import { CoachPage } from './Coach';
+import { GuidePage } from './GuidePage';
 import { History } from './History';
 import { Pull } from './motion';
 import { Plan } from './Plan';
 import { Progress } from './Progress';
 import { Receipt } from './Receipt';
+import { FocusRing } from './FocusRing';
 import { useScreenName } from './report';
 import { Settings } from './Settings';
 import { FinishReview, SetsPage } from './Sets';
@@ -19,6 +21,7 @@ import { ExtrasProvider, type Topic } from './store';
 import { Today } from './Today';
 import { measures, s } from './tokens';
 import { Layout, Tabs } from './ui';
+import { WeekPage } from './WeekPage';
 import { Workout } from './Workout';
 
 const initial: SetupState = { step: 'schedule' };
@@ -87,12 +90,15 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
               : page === 'progress' ? <Progress j={j} />
                 : page === 'history' ? <History j={j} />
                   : page === 'coach' ? <CoachPage j={j} />
-                    : page === 'settings' ? <Settings j={j} /> : children;
+                    : page === 'settings' ? <Settings j={j} />
+                      : page === 'week' || page === 'reschedule' || page === 'shorten' ? <WeekPage j={j}>{children}</WeekPage>
+                        : page === 'guide' || page === 'cues' ? <GuidePage j={j}>{children}</GuidePage> : children;
   return <Layout.Provider value={layout}>
     <ExtrasProvider data={j.data} memory={temporary}>
       <Stage.Provider value={stage}>
         <View style={[s.root, { paddingLeft: left, paddingRight: right }]}
           onLayout={event => measure(event.nativeEvent.layout.width)}>
+          <FocusRing />
           <Pull key={page + (j.route.date ?? '')} direction={trail.current.direction} style={s.fill}>{body}</Pull>
           {tabs && !j.data.active && <Tabs j={j} />}
           <StartSheet j={j} open={starting} onClose={() => setStarting(false)} />

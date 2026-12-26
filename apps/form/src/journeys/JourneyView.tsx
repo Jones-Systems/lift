@@ -92,7 +92,8 @@ export function JourneyView({ data, compare, ctx, feedback, temporary = false, o
           contentContainerStyle={[s.alertInset, { paddingBottom: inset.bottom + d.gap }]}>
           <Notice issue={data.problem} />
         </ScrollView>
-          : !!message && <View pointerEvents="none" style={[s.toast, { top: inset.top + d.compact }]}>
+          : !!message && <View pointerEvents="none" style={[s.toast, j.variant === 'tempo'
+            ? { top: 'auto', bottom: inset.bottom + d.short + d.gap } : { top: inset.top + d.compact }]}>
             <View style={[s.notice, { backgroundColor: p.ink, shadowColor: p.shadow }]}>
               <Copy variant="label" color={p.white} center live>{message}</Copy>
             </View>
