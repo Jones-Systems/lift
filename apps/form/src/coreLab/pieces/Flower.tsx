@@ -3,7 +3,6 @@ import { memo, useEffect, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
-import { springConfig } from '../../features/shared/motion';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 
 const art = v3.groveArt;
@@ -20,7 +19,9 @@ export const mixed: readonly FlowerLook[] = [
 
 // The stem pushes up first, then the head opens. A little overshoot, and it is over in under a second.
 const push = { stiffness: 120, damping: 14, mass: 1 };
-const open = { stiffness: 210, damping: 12, mass: 1 };
+const open = { stiffness: 210, damping: 16, mass: 1 };
+// A tap is answered at once: the head swings round past its place and settles.
+const swing = { stiffness: 300, damping: 15, mass: 1 };
 const STEP = 85, OPENING = 210;
 const PETALS = [0, 60, 120, 180, 240, 300];
 
@@ -38,7 +39,8 @@ const Head = memo(function Head({ size, look, bud }: { size: number; look: Flowe
       ) : (
         <G>
           {PETALS.map(turn => (
-            <Path key={turn} d="M-5.5-5C-13-17-7-22 0-21.5C7-22 13-17 5.5-5Z" transform={`rotate(${turn})`} fill={look.petal} />
+            <Path key={turn} d="M-5.5-5C-13-17-7-22 0-21.5C7-22 13-17 5.5-5Z" transform={`rotate(${turn})`} fill={look.petal}
+              stroke={look.line} strokeOpacity={0.16} />
           ))}
           {PETALS.map(turn => (
             <Path key={turn} d="M0-8V-15" transform={`rotate(${turn})`} stroke={look.line} strokeOpacity={0.24} strokeWidth={1.6} strokeLinecap="round" />
@@ -67,10 +69,11 @@ const Stem = memo(function Stem({ width, height, look, order }: { width: number;
 });
 
 type Props = {
-  /** Points from the ground to the middle of the head. */ stem: number;
+  /** Points from the ground to the foot of the head. */ stem: number;
   /** The width of the open head. */ head: number;
-  /** False waits underground. Turning true grows it. */ grown: boolean;
+  /** False waits underground. Turning true grows it. With reduced motion it is always in place. */ grown: boolean;
   /** Its place in the bed. Later ones start a moment later. */ order?: number;
+  /** Milliseconds to wait before the first one, such as while the ground arrives. */ after?: number;
   look?: FlowerLook;
   /** Not open yet, for something planned and not done. */ bud?: boolean;
   /** The one being looked at stands out and turns its face. */ selected?: boolean;
@@ -79,29 +82,39 @@ type Props = {
 };
 
 /** A paper flower that grows out of the ground into its place, with whatever sits on top riding up with it. */
-export const Flower = memo(function Flower({ stem, head, grown, order = 0, look = meadow, bud = false, selected = false, children }: Props) {
+export const Flower = memo(function Flower({
+  stem, head, grown, order = 0, after = 0, look = meadow, bud = false, selected = false, children,
+}: Props) {
   const calm = useReduceMotion();
-  const height = useSharedValue(calm && grown ? 1 : 0);
-  const face = useSharedValue(calm && grown ? 1 : 0);
+  const height = useSharedValue(calm ? 1 : 0);
+  const face = useSharedValue(calm ? 1 : 0);
   const turn = useSharedValue(selected ? 1 : 0);
   useEffect(() => {
-    if (!grown) return undefined;
     if (calm) { height.value = 1; face.value = 1; return undefined; }
-    height.value = withDelay(sowing(order), withSpring(1, push));
-    face.value = withDelay(sowing(order) + OPENING, withSpring(1, open));
+    if (!grown) return undefined;
+    const wait = after + sowing(order);
+    height.value = withDelay(wait, withSpring(1, push));
+    face.value = withDelay(wait + OPENING, withSpring(1, open));
     return () => { cancelAnimation(height); cancelAnimation(face); };
-  }, [calm, face, grown, height, order]);
-  useEffect(() => { turn.value = withSpring(selected ? 1 : 0, springConfig('lively', calm)); }, [calm, selected, turn]);
+  }, [after, calm, face, grown, height, order]);
+  useEffect(() => { turn.value = calm ? Number(selected) : withSpring(Number(selected), swing); }, [calm, selected, turn]);
   const width = Math.max(head, 24);
-  const riding = useAnimatedStyle(() => ({ transform: [{ translateY: stem * (1 - height.value) }] }));
-  const opening = useAnimatedStyle(() => ({
-    transform: [{ scale: (0.12 + 0.88 * face.value) * (1 + 0.2 * turn.value) }, { rotate: `${-70 * (1 - face.value) + 30 * turn.value}deg` }],
-  }));
+  // The middle of the head starts at ground level and stays on the tip of the stem all the way up.
+  const reach = stem + head / 2;
+  const riding = useAnimatedStyle(() => ({ transform: [{ translateY: reach * (1 - height.value) }] }));
+  const opening = useAnimatedStyle(() => {
+    // Nothing shows above the ground until the stem has started.
+    const out = Math.min(1, 12 * Math.max(0, height.value));
+    return { transform: [
+      { scale: out * (0.12 + 0.88 * face.value) * (1 + 0.2 * turn.value) },
+      { rotate: `${-70 * (1 - face.value) + 90 * turn.value}deg` },
+    ] };
+  });
   const rising = useAnimatedStyle(() => ({ transform: [{ scaleY: Math.max(0.001, height.value) }] }));
   return (
     <View style={s.plant}>
-      <Animated.View style={[s.stem, { width, height: stem + head / 2, marginLeft: -width / 2 }, rising]}>
-        <Stem width={width} height={stem + head / 2} look={look} order={order} />
+      <Animated.View style={[s.stem, { width, height: reach, marginLeft: -width / 2 }, rising]}>
+        <Stem width={width} height={reach} look={look} order={order} />
       </Animated.View>
       <Animated.View style={[s.top, riding]}>
         {children}

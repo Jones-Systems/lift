@@ -1,16 +1,18 @@
 import { tokens as v3 } from '../../features/shared/editions.tokens';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import { WEEKDAY_LONG, WEEKDAY_SHORT } from '../../features/onboarding/v3/weekPlacement';
 import { Icon } from '../../features/shared/icons';
-import { loadLabel } from '../../features/training/model';
+import { useReduceMotion } from '../../features/shared/motionProvider';
 import type { Profile, Theme } from '../contract';
-import { liftedKg } from '../demoStore';
 import { Action, Type } from '../kit';
 import { useAdvanced } from '../options';
+import { useSeen } from '../pieces/useSeen';
 import { liftedLabel } from '../RecapParts';
 import { useStudioFontScale } from '../typeScale';
-import { count, duration, heaviestSet, lifted, partial, shortDate, time, weekOf, type Saved } from './model';
+import { dayLabel, record } from './Diary';
+import { count, duration, lifted, partial, shortDate, time, weekOf, type Saved } from './model';
 
 type HistoryProps = {
   theme: Theme;
@@ -19,21 +21,40 @@ type HistoryProps = {
   openRecap(id: string): void;
 };
 
-const dayLabel = (at: number, long = false) => new Date(at).toLocaleDateString('en-US', long
-  ? { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' });
+/** A saved day in Grove. Its date is covered by a check as the week fills in from Monday. */
+function Sown({ theme, date, seen, order, today }: { theme: Theme; date: number; seen: boolean; order: number; today: boolean }) {
+  const calm = useReduceMotion();
+  const full = useSharedValue(calm ? 1 : 0);
+  useEffect(() => {
+    if (calm) full.value = 1;
+    else if (seen) full.value = withDelay(160 * order, withSpring(1, { stiffness: 240, damping: 15, mass: 1 }));
+    return () => cancelAnimation(full);
+  }, [calm, full, order, seen]);
+  const filling = useAnimatedStyle(() => ({ transform: [{ scale: full.value }, { rotate: `${-40 * (1 - full.value)}deg` }] }));
+  return (
+    <>
+      <Type theme={theme} role="caption" style={{ fontFamily: theme.bold }}>{date}</Type>
+      <Animated.View style={[s.sown, today && s.ringed, { backgroundColor: theme.action }, filling]}>
+        <Icon name="check" color={theme.onAction} size={21} />
+      </Animated.View>
+    </>
+  );
+}
 
 export function Week({ theme, workouts, now }: Pick<HistoryProps, 'theme' | 'workouts'> & { now: Date }) {
   const days = weekOf(workouts, now);
+  const grove = theme.id === 'grove';
   const week = days.flatMap(day => day.saved);
   const sets = week.reduce((total, w) => total + w.entries.length, 0);
   const large = useStudioFontScale() > 1.24;
+  const { ref, seen } = useSeen(1);
   return (
     <View style={s.week}>
       <View style={s.between}>
         <Type theme={theme} role="title">This week</Type>
         <Type theme={theme} color={theme.muted}>{shortDate(days[0].date)} – {shortDate(days[6].date)}</Type>
       </View>
-      <View style={large ? s.stack : s.ribbon}>
+      <View ref={ref} style={large ? s.stack : s.ribbon}>
         {days.map(({ date, saved }, day) => {
           const today = date.toDateString() === now.toDateString();
           const label = `${WEEKDAY_LONG[day]}, ${shortDate(date)}${today ? ', today' : ''}`;
@@ -46,10 +67,12 @@ export function Week({ theme, workouts, now }: Pick<HistoryProps, 'theme' | 'wor
               </Type>
               {large ? <Type theme={theme}>{status}</Type> : (
                 <View style={[s.stamp, {
-                  borderRadius: theme.id === 'pace' ? 9 : 20, backgroundColor: saved.length ? theme.action : theme.soft,
+                  borderRadius: theme.id === 'pace' ? 9 : 20, backgroundColor: saved.length && !grove ? theme.action : theme.soft,
                   borderColor: today ? theme.ink : 'transparent',
                 }]}>
-                  {saved.length ? <Icon name="check" color={theme.onAction} size={21} /> :
+                  {saved.length && grove ? (
+                    <Sown theme={theme} date={date.getDate()} seen={seen} today={today} order={days.slice(0, day).filter(item => item.saved.length).length} />
+                  ) : saved.length ? <Icon name="check" color={theme.onAction} size={21} /> :
                     <Type theme={theme} role="caption" style={{ fontFamily: theme.bold }}>{date.getDate()}</Type>}
                 </View>
               )}
@@ -110,16 +133,11 @@ export function WorkoutDetails({ theme, workout, weight, openRecap, inHistory }:
 function HistoryRow(props: WorkoutProps & { unit: Profile['unit']; initiallyOpen?: boolean }) {
   const { theme, workout, unit, initiallyOpen = false } = props;
   const [open, setOpen] = useState(initiallyOpen);
-  const moved = liftedKg(workout);
-  const summary = [count(workout.entries.length, 'set'), moved ? liftedLabel(moved, unit) : '', duration(workout.seconds)]
-    .filter(Boolean).join(' · ');
-  const name = `${workout.plan.name}${partial(workout) ? ' · Partial' : ''}`;
-  const top = useAdvanced() ? heaviestSet(workout.entries) : undefined;
-  const heaviest = top && `Heaviest set ${loadLabel(top.kg, unit)} × ${top.reps}`;
+  const { name, summary, heaviest, spoken } = record(workout, unit, useAdvanced());
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
-        accessibilityLabel={`${dayLabel(workout.savedAt, true)}, ${time(workout.savedAt)}, ${name}, ${summary}${heaviest ? `, ${heaviest}` : ''}`}
+        accessibilityLabel={spoken}
         accessibilityHint={open ? 'Hide workout details' : 'Show saved sets and recap'}
         style={({ pressed }) => [s.row, { borderColor: theme.line }, pressed && s.pressed]}
         onPress={() => setOpen(!open)} testID={`history-${workout.id}`}>
@@ -182,6 +200,10 @@ const s = StyleSheet.create({
   day: { flex: 1, gap: v3.space.s6, alignItems: 'center' },
   dayRow: { borderBottomWidth: v3.stroke.line, paddingVertical: v3.space.s8 },
   stamp: { alignItems: 'center', justifyContent: 'center', width: v3.size.pt36, height: v3.size.pt36, borderWidth: v3.stroke.focus },
+  // Covers the whole stamp, or leaves the ring that marks today.
+  sown: { position: 'absolute', top: -v3.stroke.focus, right: -v3.stroke.focus, bottom: -v3.stroke.focus, left: -v3.stroke.focus,
+    borderRadius: v3.radius.r20, alignItems: 'center', justifyContent: 'center' },
+  ringed: { top: 0, right: 0, bottom: 0, left: 0 },
   details: { borderTopWidth: v3.stroke.line, paddingVertical: v3.space.s16, gap: v3.space.s4 },
   exercise: { marginTop: v3.space.s14, gap: v3.space.s6 },
   result: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s16, rowGap: v3.space.s4 },
