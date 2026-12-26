@@ -58,6 +58,17 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
     ],
     tryThis: ['Equipment: choose “Just my body” and watch the peek.', 'Time: 20 minutes trims two movements.', 'Step 10: tap three reps.'],
   },
+  'onboarding-week': {
+    title: 'Onboarding: your week takes shape',
+    intent: 'One piece of silk is the week, on every screen. Each answer colours, lifts, fills or softens it, so the plan is built rather than revealed.',
+    changed: [
+      'Tap a day, pull it up for longer, slide it to another day. Buttons do the same.',
+      'Rows inside a session are its movements, dots are its sets, the bar is the warm-up.',
+      'The small sun rolls from Monday to Sunday, one day for each question.',
+      'Standard or easier to see, from the Aa button on every screen.',
+    ],
+    tryThis: ['Welcome: pull the silk and let go.', 'Your days: slide Monday onto Tuesday.', 'Go easy on: choose Knees and watch the list.'],
+  },
   'workout-controls': {
     title: 'Workout controls',
     intent: 'The shared precision controls, live, in the skin of the selected direction.',

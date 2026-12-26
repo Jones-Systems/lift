@@ -1,0 +1,279 @@
+// After the questions: the finished week with its reasons, one small taste of movement, a reminder, keeping the
+// week, and a calm goodbye. The first workout is only ever opened by the person, after it has said what is in it.
+import { useEffect, useState } from 'react';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
+import Reanimated, { useSharedValue, withSequence, withTiming, Easing } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
+import { Icon } from '../shared/icons';
+import { MoveFigure } from './art/MoveFigure';
+import type { Note } from './copy';
+import { RED_FLAGS } from './copy';
+import {
+  DAYS, NUDGES, reasonsFor, repsWord, restFor, tasteFor, warmUpFor, type Answers, type PlannedMove, type PlannedSession, type StepId,
+} from './model';
+import { Button, Land, QuietButton, SilkSheet, T, useBounce, useLook } from './parts';
+import { S, silks, space } from './weektokens';
+
+export const tintFor = (answers: Answers) => silks[answers.goals[0] ?? 'comeback'].main;
+
+/* ---------------- the week you built ---------------- */
+
+export function PlanStep({ answers, session, onMove, onReason }: { answers: Answers; session: PlannedSession; onMove: (day: number, slot: string) => void; onReason: (step: StepId) => void }) {
+  const { p, large } = useLook();
+  const reasons = reasonsFor(answers);
+  return (
+    <>
+      <View style={S.bleedHead} accessibilityLiveRegion="polite">
+        <T role="head">{`${DAYS[session.day]}: ${session.name.toLowerCase()}`}</T>
+        <T role="note" tone="soft">{`${session.minutes} minutes, with a ${warmUpFor(answers)} minute warm-up. Tap a movement to see it.`}</T>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={S.strip} style={S.stripBleed} testID="week-strip" key={session.day}>
+        {session.moves.map((planned, i) => (
+          <Land key={planned.slot} at={i} style={S.stripItem}>
+            <MoveMark planned={planned} tint={tintFor(answers)} onPress={() => onMove(session.day, planned.slot)} />
+            {i < session.moves.length - 1 && !large ? <SetSteps count={planned.sets.length} /> : null}
+          </Land>
+        ))}
+      </ScrollView>
+      <View style={S.tight}>
+        <T role="head">Why it looks like this</T>
+        {reasons.map((reason, i) => (
+          <Land key={reason.step} at={i + 2}>
+            <Pressable testID={`week-reason-${reason.step}`} accessibilityRole="button" accessibilityLabel={`${reason.said}. ${reason.so}`} accessibilityHint="Opens this question so you can change it"
+              onPress={() => onReason(reason.step)} style={({ pressed }) => [S.reason, pressed && { backgroundColor: p.quiet }]}>
+              <View style={[S.reasonDot, { backgroundColor: [silks.everyday.main, silks.people.main, silks.joints.main, silks.muscle.main, silks.comeback.main, p.sun][i % 6] }]} />
+              <View style={S.fill}><T role="noteStrong">{reason.said}</T><T role="note" tone="soft">{reason.so}</T></View>
+              <T role="noteStrong" tone="action">Change</T>
+            </Pressable>
+          </Land>
+        ))}
+      </View>
+    </>
+  );
+}
+
+function MoveMark({ planned, tint, onPress }: { planned: PlannedMove; tint: string; onPress: () => void }) {
+  const { p, easier, scale } = useLook();
+  return (
+    <Pressable testID={`week-move-${planned.slot}`} accessibilityRole="button" accessibilityLabel={`${planned.move.name}, ${planned.sets.length} sets`} accessibilityHint="Shows how it goes" onPress={onPress}
+      style={[S.moveMark, { width: 100 * Math.min(1.6, scale) }]}>
+      {({ pressed }) => (
+        <>
+          <View style={[S.moveRound, { backgroundColor: pressed ? p.quietPressed : p.quiet, borderColor: easier ? p.ink : 'transparent' }]}>
+            <MoveFigure move={planned.move.figure} tool={planned.move.tool} width={84} height={84} tint={tint} clear={easier} />
+          </View>
+          <T role="noteStrong" center>{planned.move.name}</T>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+/** Sets as small steps on the way to the next movement. */
+function SetSteps({ count }: { count: number }) {
+  const { p } = useLook();
+  return <View style={S.setSteps} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{Array.from({ length: count }, (_, i) => <View key={i} style={[S.setDot, { backgroundColor: p.action, marginTop: i % 2 ? space.s : 0 }]} />)}</View>;
+}
+
+export function MoveSheet({ planned, answers, onClose, onSwap, colours }: { planned: PlannedMove; answers: Answers; onClose: () => void; onSwap: (id: string) => void; colours: readonly string[] }) {
+  const { p, easier, still, width, large } = useLook();
+  const [swapping, setSwapping] = useState(false);
+  const { move } = planned;
+  const others = planned.options.filter((o) => o.id !== move.id);
+  const size = Math.min(210, width * 0.52);
+  return (
+    <SilkSheet title={move.name} onClose={onClose} colours={colours} testID="week-move-sheet">
+      <View style={large ? S.stack : S.row}>
+        <MoveFigure key={move.id} move={move.figure} tool={move.tool} width={size} height={size} playing={!still} tint={tintFor(answers)} clear={easier} label={`${move.name}, shown from the side`} />
+        <View style={[S.fill, S.tight]}>
+          {move.cues.map((cue, i) => <Land key={cue} at={i}><T role="body">{cue}</T></Land>)}
+        </View>
+      </View>
+      <View style={S.setsRow}>
+        {planned.sets.map((set, i) => (
+          <Land key={i} at={i} style={S.setItem}>
+            <View style={[S.setRound, { backgroundColor: easier ? p.quiet : [silks.everyday.pale, silks.comeback.pale, silks.people.pale, silks.muscle.pale][i % 4] }]}>
+              <T role="number" center>{String(set.reps)}</T>
+              <T role="noteStrong" center>{move.unit === 'steps' ? 'steps' : 'times'}</T>
+            </View>
+            <T role="note" tone="soft" center>{set.load}</T>
+          </Land>
+        ))}
+      </View>
+      <T role="note" tone="soft">{`${planned.why} ${move.unit === 'each side' ? 'Do each side. ' : ''}Rest about ${restFor(answers)} seconds between sets.`}</T>
+      {others.length ? (swapping ? (
+        <View style={S.tight}>
+          <T role="noteStrong">Swap it for</T>
+          {others.map((o) => (
+            <Pressable key={o.id} testID={`week-swap-${o.id}`} accessibilityRole="button" accessibilityLabel={`Swap for ${o.name}`} onPress={() => { onSwap(o.id); setSwapping(false); }}
+              style={({ pressed }) => [S.swap, { backgroundColor: pressed ? p.quietPressed : p.quiet }]}>
+              <MoveFigure move={o.figure} tool={o.tool} width={54} height={54} tint={tintFor(answers)} clear={easier} />
+              <T role="strong" style={S.fill}>{o.name}</T><Icon name="arrow-right" size={20} color={p.action} />
+            </Pressable>
+          ))}
+        </View>
+      ) : <View style={S.selfStart}><QuietButton filled label="Swap this movement" icon="repeat" testID="week-swap" onPress={() => setSwapping(true)} /></View>) : null}
+    </SilkSheet>
+  );
+}
+
+/* ---------------- a taste ---------------- */
+
+const APPLAUSE = ['That’s it.', 'Lovely. Once more?', 'And that’s how it starts.'] as const;
+
+export function FirstStep({ answers, day, reps, onRep }: { answers: Answers; day: number; reps: number; onRep: () => void }) {
+  const { p, easier, width, still, large } = useLook();
+  const move = tasteFor(answers);
+  const progress = useSharedValue(0);
+  const done = reps >= 3;
+  const bounce = useBounce(reps);
+  if (!move) {
+    return <T role="body">{`We’ll leave moving for another day. Your week is ready when you are, and ${DAYS[day]} only starts when you say so.`}</T>;
+  }
+  const go = () => {
+    onRep();
+    if (!still) progress.value = withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: 1900, easing: Easing.inOut(Easing.quad) }));
+  };
+  const size = large ? 150 : Math.min(200, width * 0.5);
+  return (
+    <>
+      <T role="body" tone="soft">{done ? `You’ve just done the first movement of your week. ${DAYS[day]} feels the same, only longer.` : `Three slow ones, if you fancy it. This isn’t the workout. ${DAYS[day]} only starts when you say so.`}</T>
+      <View style={large ? S.stack : S.taste}>
+        <MoveFigure move={move.figure} tool="none" width={size} height={size} tint={tintFor(answers)} progress={still ? undefined : progress} clear={easier} label={`${move.name}, shown from the side`} />
+        <Reanimated.View style={[S.fill, bounce]}>
+          <Pressable testID="week-rep" accessibilityRole="button" accessibilityLabel={done ? 'Three done' : `I did number ${reps + 1}`} accessibilityState={{ disabled: done }} disabled={done} onPress={go}
+            style={({ pressed }) => [S.repButton, { backgroundColor: done ? p.quiet : pressed ? p.quietPressed : easier ? p.quiet : silks.everyday.light, borderColor: easier ? p.ink : 'transparent' }]}>
+            <T role="hero" center>{done ? '3' : String(reps + 1)}</T>
+            <T role="noteStrong" center>{done ? 'All done' : 'Tap when you’ve done it'}</T>
+          </Pressable>
+        </Reanimated.View>
+      </View>
+      <View accessibilityLiveRegion="polite"><T role={reps ? 'head' : 'body'}>{reps ? APPLAUSE[Math.min(2, reps - 1)] : move.cues.join(' ')}</T></View>
+      <T role="note" tone="soft">If anything hurts, stop. That’s always the right call.</T>
+    </>
+  );
+}
+
+/* ---------------- reminders ---------------- */
+
+export function NudgeStep({ answers, onPick }: { answers: Answers; onPick: (id: NonNullable<Answers['nudge']>) => void }) {
+  return (
+    <>
+      <View style={S.trio} accessibilityRole="radiogroup">
+        {NUDGES.map((n, i) => (
+          <Land key={n.id} at={i} style={S.trioItem}><NudgeDrop label={n.title} detail={n.detail} mark={n.id} on={answers.nudge === n.id} tint={[silks.everyday.pale, silks.muscle.pale, null][i]} onPress={() => onPick(n.id)} testID={`week-nudge-${n.id}`} /></Land>
+        ))}
+      </View>
+      <T role="note" tone="soft" center>One quiet nudge on session days. Your phone will ask before we send any.</T>
+    </>
+  );
+}
+
+function NudgeDrop({ label, detail, mark, on, tint, onPress, testID }: { label: string; detail: string; mark: 'morning' | 'evening' | 'none'; on: boolean; tint: string | null; onPress: () => void; testID: string }) {
+  const { p, large } = useLook();
+  const bounce = useBounce(on);
+  return (
+    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${label}, ${detail}`} onPress={onPress} style={S.pick}>
+      <Reanimated.View style={[S.nudge, { backgroundColor: on ? p.action : tint ?? p.quiet }, bounce]}>
+        <NudgeMark mark={mark} color={on ? p.onAction : p.ink} />
+        {large ? null : <T role="noteStrong" tone={on ? 'onAction' : 'ink'}>{detail}</T>}
+      </Reanimated.View>
+      <T role="strong" center>{label}</T>
+    </Pressable>
+  );
+}
+
+/** Sun coming up, moon coming up, and a flat calm. */
+function NudgeMark({ mark, color }: { mark: 'morning' | 'evening' | 'none'; color: string }) {
+  return (
+    <Svg width={44} height={34} viewBox="0 0 44 34">
+      {mark === 'morning' ? <Path d="M12 26a10 10 0 0 1 20 0M22 6v5M7.500 12l3.500 3.500M36.500 12 33 15.500" stroke={color} strokeWidth={3} strokeLinecap="round" fill="none" />
+        : mark === 'evening' ? <Path d="M29.500 19.500A10 10 0 0 1 17 7a10.500 10.500 0 1 0 12.500 12.500Z" fill={color} /> : null}
+      <Path d={mark === 'none' ? 'M6 22c5-5 10-5 16 0s11 5 16 0' : 'M4 29.500c6-2.500 12-2.500 18 0s12 2.500 18 0'} stroke={color} strokeWidth={3} strokeLinecap="round" fill="none" />
+    </Svg>
+  );
+}
+
+/* ---------------- keeping it, and goodbye ---------------- */
+
+export function SaveStep({ choice, onChoose }: { choice: string | null; onChoose: (what: string) => void }) {
+  const { p } = useLook();
+  return (
+    <>
+      <T role="body" tone="soft">An account keeps your week and your history if you change phones. Until you make one, your answers stay on this phone.</T>
+      <View style={S.stack}>
+        <View style={S.row}><Button label="Continue with Apple" testID="week-apple" onPress={() => onChoose('Sign in with Apple would open here.')} /></View>
+        <View style={S.row}><QuietButton filled label="Use my email" icon="mail" testID="week-email" onPress={() => onChoose('Email sign-up would open here.')} /></View>
+      </View>
+      {choice ? <View style={[S.care, { backgroundColor: p.care }]} accessibilityLiveRegion="polite"><T role="note" tone="careInk">{`${choice} This is a preview, so nothing is created or sent.`}</T></View> : null}
+    </>
+  );
+}
+
+export function DoneStep({ answers, day, when, onOpen, onRestart }: { answers: Answers; day: number; when: string; onOpen: () => void; onRestart: () => void }) {
+  return (
+    <>
+      <T role="body" tone="soft">{`Your first session is ${when}. ${answers.nudge === 'morning' ? 'We’ll nudge you at 7:30 that morning.' : answers.nudge === 'evening' ? 'We’ll nudge you at 5:30 that evening.' : 'It’ll be waiting on Today.'} Nothing starts until you press start.`}</T>
+      <View style={S.wrap}>
+        <QuietButton filled label={`What’s in ${DAYS[day]}?`} icon="list" testID="week-open-first" onPress={onOpen} />
+        <QuietButton label="Start over" icon="rotate-ccw" testID="week-restart" onPress={onRestart} />
+      </View>
+    </>
+  );
+}
+
+/** Names the workout and lists what is in it before anything can start. */
+export function FirstWorkoutSheet({ session, answers, onClose, colours, when }: { session: PlannedSession; answers: Answers; onClose: () => void; colours: readonly string[]; when: string }) {
+  const { p, easier, large } = useLook();
+  const [said, setSaid] = useState(false);
+  return (
+    <SilkSheet title={`${DAYS[session.day]}: ${session.name.toLowerCase()}`} onClose={onClose} colours={colours} testID="week-first-sheet"
+      footer={<View style={[S.footerRow, large && S.footerStack]}><QuietButton label="Not now" testID="week-not-now" onPress={onClose} /><Button label="Start when I’m ready" testID="week-start-workout" onPress={() => setSaid(true)} /></View>}>
+      <T role="body" tone="soft">{`${session.minutes} minutes, ${when}. ${session.moves.length} movements after a ${warmUpFor(answers)} minute warm-up.`}</T>
+      <View>
+        {session.moves.map((planned) => (
+          <View key={planned.slot} style={S.listRow}>
+            <MoveFigure move={planned.move.figure} tool={planned.move.tool} width={52} height={52} tint={tintFor(answers)} clear={easier} />
+            <View style={S.fill}><T role="strong">{planned.move.name}</T><T role="note" tone="soft">{`${planned.sets.length} sets of ${repsWord(planned.move, planned.sets[0].reps)}, ${planned.sets[0].load.toLowerCase()}`}</T></View>
+          </View>
+        ))}
+      </View>
+      {said ? <View style={[S.care, { backgroundColor: p.care }]} accessibilityLiveRegion="polite"><T role="note" tone="careInk">Your workout would open here, on its first page. This is a preview, so nothing has started.</T></View> : null}
+    </SilkSheet>
+  );
+}
+
+/* ---------------- explanations ---------------- */
+
+export function NoteSheet({ note, onClose, colours }: { note: Note; onClose: () => void; colours: readonly string[] }) {
+  return (
+    <SilkSheet title={note.title} onClose={onClose} colours={colours} testID="week-note">
+      {note.body.map((text) => <T key={text} role="body">{text}</T>)}
+      {note.sources ? (
+        <View style={S.tight}>
+          <T role="noteStrong">Where this comes from</T>
+          {note.sources.map((source) => (
+            <Pressable key={source.url} accessibilityRole="link" accessibilityLabel={`Open source: ${source.text}`} onPress={() => void Linking.openURL(source.url)} style={S.source}>
+              <T role="note" tone="action" style={S.link}>{source.text}</T>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {note.qualifier ? <T role="note" tone="soft">{note.qualifier}</T> : null}
+    </SilkSheet>
+  );
+}
+
+export function UrgentSheet({ onClose, colours }: { onClose: () => void; colours: readonly string[] }) {
+  return (
+    <SilkSheet title="Get help now" onClose={onClose} colours={colours} testID="week-urgent-sheet">
+      <T role="body">Stop exercising and call 911 or go to an emergency department if you have any one of these:</T>
+      {RED_FLAGS.map((flag) => <View key={flag} style={S.rowTop}><T role="body" accessibilityElementsHidden importantForAccessibility="no">•</T><T role="body" style={S.fill}>{flag}</T></View>)}
+      <T role="note" tone="soft">Form can’t assess symptoms. If you’re unsure, contact a clinician.</T>
+    </SilkSheet>
+  );
+}
+
+export function useOnce(run: () => void, when: boolean) {
+  useEffect(() => { if (when) run(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [when]);
+}

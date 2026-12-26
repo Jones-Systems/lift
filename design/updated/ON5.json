@@ -1,0 +1,78 @@
+{
+  "code": "ON5",
+  "new": true,
+  "title": "Onboarding: Your week takes shape",
+  "state": "draft",
+  "summary": "Your own week is the picture on every screen, and each answer colours, lifts or fills it until the plan is already there.",
+  "changes": [
+    "The week fills the top of every screen as one piece of coloured silk, from the first screen to the last.",
+    "Tap a day to add a session, pull it up for longer, or slide it to another day. Buttons do the same.",
+    "Every answer changes the week: goals colour it, experience adds sets, equipment changes the marks, and sore spots bring kinder movements.",
+    "A small sun rolls from Monday to Sunday, one day for each of the seven questions.",
+    "The finished week says why it looks that way, and tapping a reason takes you back to change that answer.",
+    "An Aa button on every screen switches to a look that is easier to see."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=welcome"
+    },
+    {
+      "title": "What matters most",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=goals"
+    },
+    {
+      "title": "Your days",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=week"
+    },
+    {
+      "title": "Where you start",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=start"
+    },
+    {
+      "title": "Place and equipment",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=place"
+    },
+    {
+      "title": "Go easy on",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=gentle"
+    },
+    {
+      "title": "Go easy on: a check",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=gentle-check"
+    },
+    {
+      "title": "Go easy on: get it checked",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=gentle-pause"
+    },
+    {
+      "title": "About you",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=you"
+    },
+    {
+      "title": "How it looks",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=look"
+    },
+    {
+      "title": "Your finished week",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=plan"
+    },
+    {
+      "title": "A first taste",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=first"
+    },
+    {
+      "title": "Reminders",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=nudge"
+    },
+    {
+      "title": "Keep your week",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=save"
+    },
+    {
+      "title": "Ready",
+      "path": "?gallery=1&page=onboarding-week&chrome=0&state=done"
+    }
+  ]
+}
