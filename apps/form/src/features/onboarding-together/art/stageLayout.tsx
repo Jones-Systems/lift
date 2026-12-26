@@ -7,7 +7,7 @@ import type { Cast } from './stagePlaces';
 
 /** Free stretch of the header row, in points, where people may stand tall beside the progress text. */
 export type Beside = Readonly<{ left: number; right: number }>;
-export type Frame = { ground: number; width: number; top: number; clear?: number; beside?: Beside };
+export type Frame = { ground: number; width: number; top: number; clear?: number; beside?: Beside; tallHeader?: boolean };
 /** Where a person's fold line sits (rise is from the page's highest point), their scale, lean and dip. */
 export type Mark = { x: number; rise: number; k: number; turn: number; dip: number };
 
@@ -28,12 +28,13 @@ function crop(spot: Spot, id: PersonId, room: number, k: number, face: number): 
   return { dip: 0, line, need: line - head };
 }
 
-export function layout(cast: Cast, { ground, width, top, clear, beside }: Frame): Partial<Record<PersonId, Mark>> {
+export function layout(cast: Cast, { ground, width, top, clear, beside, tallHeader }: Frame): Partial<Record<PersonId, Mark>> {
   const unit = stageFit.full * (width / stageFit.designWidth);
   const ids = Object.keys(cast) as PersonId[];
   const size = ids.length > 2 ? 2 : ids.length === 2 ? 1 : 0;
   const middle = beside ? (beside.left + beside.right) / 2 / width : 0.5;
-  const most = beside ? (beside.right - beside.left) / width / stageFit.span[size] : stageFit.grow[size];
+  const raised = ids.some((id) => cast[id]?.pose === 'wave' || cast[id]?.pose === 'cheer');
+  const most = beside ? (beside.right - beside.left) / width / (stageFit.span[size] + (raised ? stageFit.raised : 0)) : stageFit.grow[size];
   let grow = 1;
   let marks: Partial<Record<PersonId, Mark>> = {};
   // The edge's height and the size of a face depend on the scale, so settle it in a few rounds.
@@ -49,7 +50,7 @@ export function layout(cast: Cast, { ground, width, top, clear, beside }: Frame)
       const k = spot.size * unit * grow;
       // Beside the round buttons a face starts lower than under the pill in the middle.
       const side = Math.min(share, 1 - share) * width - stageFit.half * k;
-      const ceiling = clear !== undefined ? clear + stageFit.margin : top + (beside ? stageFit.margin : side < stageFit.button ? stageFit.header : stageFit.pill);
+      const ceiling = clear !== undefined ? clear + stageFit.margin : top + (beside ? stageFit.margin : tallHeader || side < stageFit.button ? stageFit.header : stageFit.pill);
       const room = ground + edge - ceiling;
       const { line, dip, need } = crop(spot, id, room, spot.size * unit, stageFit.face + stageFit.band / k);
       next = Math.min(next, room / (need * spot.size * unit));

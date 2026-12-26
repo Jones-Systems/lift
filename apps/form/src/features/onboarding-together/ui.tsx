@@ -116,7 +116,7 @@ export function Choice({ title, detail, picked, onPress, art, multi, testID, rig
   const { c } = useLook();
   return (
     <Knot on={picked}>
-      <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: picked }}
+      <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: picked }} aria-checked={picked}
         accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={onPress}
         style={({ pressed }) => [s.choice, { backgroundColor: picked ? c.pick : pressed ? c.sunken : c.raised, borderColor: picked ? c.action : c.line }]}>
         {art ? <View style={s.choiceArt}>{art}</View> : null}
@@ -136,7 +136,7 @@ export function Chip({ label, picked, onPress, multi = true, testID, grow }: { l
   const { c } = useLook();
   return (
     <Knot on={picked} style={grow ? s.grow : undefined}>
-      <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: picked }} accessibilityLabel={label} onPress={onPress}
+      <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: picked }} aria-checked={picked} accessibilityLabel={label} onPress={onPress}
         style={({ pressed }) => [s.chip, { backgroundColor: picked ? c.action : pressed ? c.sunken : c.raised, borderColor: picked ? c.action : c.edge }]}>
         <Txt t="strong" center tone={picked ? 'onAction' : 'ink'}>{label}</Txt>
       </Pressable>

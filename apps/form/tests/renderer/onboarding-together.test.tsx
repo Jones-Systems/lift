@@ -29,6 +29,20 @@ describe('better together model', () => {
     expect(answer(yes, { share: { ...yes.share, days: true } }).agreed).toBe(false);
     expect(answer(yes, { company: 'group' }).agreed).toBe(false);
     expect(answer(yes, { bag: 'light' }).agreed).toBe(true);
+    const days = answer(answer(base({ together: ['wed'] }), { share: { moved: false, days: true, cheers: false } }), { agreed: true, suggest: true });
+    expect(answer(days, { days: ['mon'] })).toMatchObject({ agreed: false, suggest: false, together: [] });
+    expect(answer(days, { together: ['mon'] }).suggest).toBe(false);
+  });
+
+  test('every goal picked changes the workout, and a reason is only given when it is true', () => {
+    expect(ids(base())).not.toContain('carry');
+    expect(ids(base({ goals: ['independent', 'keep-up-family'] }))).toContain('carry');
+    expect(buildWorkout(base({ goals: ['independent', 'stronger'] })).moves[0].sets).toHaveLength(3);
+    const waiting = base({ care: ['knee'], careNone: false, worsening: 'yes' });
+    expect(buildWorkout(waiting).moves.length).toBeGreaterThan(0);
+    expect(buildWorkout(waiting).minutes).toBeLessThan(35);
+    expect(reasons(waiting).map((r) => r.id)).not.toContain('independent');
+    expect(reasons(waiting)[0]).toEqual({ id: 'care', from: 'You’re getting your knee checked first', so: 'so anything that loads it will wait for you.' });
   });
 
   test('the workout follows equipment, time, goal, experience and the floor answer', () => {
@@ -66,7 +80,7 @@ describe('better together model', () => {
   });
 
   test('answers explain themselves', () => {
-    expect(reasons(base())[0]).toEqual({ id: 'goal', from: 'You want to stay independent', so: 'so steadiness comes early.' });
+    expect(reasons(base())[0]).toEqual({ id: 'independent', from: 'You want to stay independent', so: 'so steadiness comes early.' });
     expect(changeLine('feel', base())).toBe('First weight to try: 4 kg');
     expect(changeLine('sharing', base())).toBe('Nothing shared. Your plan is private');
     expect(weekLine(['mon', 'wed', 'fri'])).toBe('A day to rest between each one. Lovely.');

@@ -11,7 +11,7 @@ import {
   type GoalId, type Kit, type Place,
 } from '../model';
 import { geo, looks, questionGeo as G, round, sp, stroke, type LookName } from '../tokens';
-import { Btn, Chip, Choice, Hand, Heading, InfoDot, Knot, Pop, SubHeading, TiedMark } from '../ui';
+import { Btn, Chip, Choice, Hand, Heading, Knot, Pop, SubHeading, TiedMark } from '../ui';
 import type { StepProps } from './company';
 
 /* ---------------- what it is for ---------------- */
@@ -19,6 +19,8 @@ import type { StepProps } from './company';
 const GOAL_ART: Record<GoalId, ThingName> = { independent: 'stairs', 'keep-up-family': 'hands', 'less-pain': 'spark', stronger: 'tree', 'build-muscle': 'barbell' };
 
 export function GoalStep({ a, set }: StepProps) {
+  const { large } = useLook();
+  const leads = (id: GoalId) => a.goals.length > 1 && a.goals[0] === id;
   return (
     <>
       <Heading title="What’s it all for?" info="goal" lead="Pick up to three. Your first pick leads." />
@@ -26,7 +28,7 @@ export function GoalStep({ a, set }: StepProps) {
         {GOAL_LIST.map((g, i) => (
           <Hand key={g.id} index={i + 1}>
             <Choice multi title={g.title} picked={a.goals.includes(g.id)} onPress={() => set({ goals: toggleGoal(a.goals, g.id) })}
-              art={<Thing name={GOAL_ART[g.id]} size={G.goalArt} />} testID={`together-goal-${g.id}`} />
+              art={<Thing name={GOAL_ART[g.id]} size={G.goalArt} />} detail={large && leads(g.id) ? 'This one leads' : undefined} right={!large && leads(g.id) ? <Pop><LeadTag /></Pop> : null} testID={`together-goal-${g.id}`} />
           </Hand>
         ))}
       </View>
@@ -34,11 +36,16 @@ export function GoalStep({ a, set }: StepProps) {
   );
 }
 
+function LeadTag() {
+  const { c } = useLook();
+  return <View style={[s.lead, { backgroundColor: c.action }]}><Txt t="label" tone="onAction">Leads</Txt></View>;
+}
+
 /* ---------------- where you are starting ---------------- */
 
 export function ExperienceStep({ a, set }: StepProps) {
   const { c, large } = useLook();
-  const first = useMemo(() => buildWorkout({ ...a, kit: a.kit.length ? a.kit : ['dumbbells'] }).moves[0], [a]);
+  const first = useMemo(() => buildWorkout(a).moves[0], [a]);
   return (
     <>
       <Heading title="New to this?" info="experience" />
@@ -91,7 +98,7 @@ export function WeekStep({ a, set }: StepProps) {
             if (large) return <Chip key={d} label={dayShort(d)} picked={on} onPress={() => set({ days: toggleDay(a.days, d) })} testID={`together-day-${d}`} />;
             return (
               <Knot key={d} on={on}>
-                <Pressable testID={`together-day-${d}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`${DAY_NAMES[d]}${both ? ', a together day' : ''}`}
+                <Pressable testID={`together-day-${d}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${DAY_NAMES[d]}${both ? ', a together day' : ''}`}
                   onPress={() => set({ days: toggleDay(a.days, d) })} style={s.day}>
                   <View style={[s.dayBead, { width: bead, height: bead, backgroundColor: on ? c.action : c.raised, borderColor: on ? c.action : c.edge }]}>
                     <Txt t="strong" tone={on ? 'onAction' : 'ink'} allowFontScaling={false}>{dayShort(d).slice(0, d === 'thu' || d === 'sun' ? 2 : 1)}</Txt>
@@ -129,7 +136,7 @@ function Oval({ title, detail, art, picked, onPress, testID }: { title: string; 
   const { c, large } = useLook();
   return (
     <Knot on={picked} style={large ? undefined : s.fill}>
-      <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: picked }} accessibilityLabel={detail ? `${title}, ${detail}` : title} onPress={onPress}
+      <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: picked }} aria-checked={picked} accessibilityLabel={detail ? `${title}, ${detail}` : title} onPress={onPress}
         style={({ pressed }) => [s.oval, { backgroundColor: picked ? c.pick : pressed ? c.sunken : c.raised, borderColor: picked ? c.action : c.line }]}>
         {art}
         <Txt t="strong" center tone={picked ? 'pickInk' : 'ink'}>{title}</Txt>
@@ -164,7 +171,7 @@ export function PlaceStep({ a, set }: StepProps) {
             const on = a.kit.includes(k.id);
             return (
               <Knot key={k.id} on={on}>
-                <Pressable testID={`together-kit-${k.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={k.title} onPress={() => set({ kit: toggleKit(a.kit, k.id) })}
+                <Pressable testID={`together-kit-${k.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={k.title} onPress={() => set({ kit: toggleKit(a.kit, k.id) })}
                   style={({ pressed }) => [s.kit, { backgroundColor: on ? c.pick : pressed ? c.sunken : c.raised, borderColor: on ? c.action : c.line }]}>
                   <Thing name={KIT_ART[k.id]} size={G.kitArt} />
                   <Txt t="strong" tone={on ? 'pickInk' : 'ink'}>{k.title}</Txt>
@@ -234,7 +241,7 @@ export function FeelStep({ a, set }: StepProps) {
   const row = [s.trio, large && s.column];
   return (
     <>
-      <Heading title="What feels right?" />
+      <Heading title="What feels right?" info="body" />
       <Hand index={0}><SubHeading title="Getting down to the floor is…" info="floor" /></Hand>
       <Hand index={1} style={row}>
         {FLOORS.map((f) => <Oval key={f.id} title={f.title} art={<Thing name={`floor-${f.id}`} size={G.feelArt} />} picked={a.floor === f.id} onPress={() => set({ floor: a.floor === f.id ? null : f.id })} testID={`together-floor-${f.id}`} />)}
@@ -243,18 +250,15 @@ export function FeelStep({ a, set }: StepProps) {
       <Hand index={3} style={row}>
         {BAGS.map((b) => <Oval key={b.id} title={b.title} art={<Thing name={`bag-${b.id}`} size={G.feelArt} />} picked={a.bag === b.id} onPress={() => set({ bag: a.bag === b.id ? null : b.id })} testID={`together-bag-${b.id}`} />)}
       </Hand>
-      <Hand index={4} style={s.units}>
-        <View style={s.unitText}>
-          <Txt t="small" tone="soft">{firstWeight(a) ? `First try: about ${firstWeight(a)}` : 'We never ask what you weigh.'}</Txt>
-          <InfoDot id="body" />
-        </View>
+      {a.bag ? <Hand index={0} style={s.units}>
+        <Txt t="strong" style={s.unitText}>{`First try: about ${firstWeight(a)}`}</Txt>
         <View accessibilityRole="radiogroup" style={[s.unitPair, { backgroundColor: c.sunken }]}>
           {(['kg', 'lb'] as const).map((u) => (
-            <Pressable key={u} testID={`together-unit-${u}`} accessibilityRole="radio" accessibilityState={{ checked: a.unit === u }} accessibilityLabel={u === 'kg' ? 'Kilograms' : 'Pounds'} onPress={() => set({ unit: u })}
+            <Pressable key={u} testID={`together-unit-${u}`} accessibilityRole="radio" accessibilityState={{ checked: a.unit === u }} aria-checked={a.unit === u} accessibilityLabel={u === 'kg' ? 'Kilograms' : 'Pounds'} onPress={() => set({ unit: u })}
               style={[s.unit, { backgroundColor: a.unit === u ? c.raised : c.clear, borderColor: a.unit === u ? c.action : c.clear }]}><Txt t="strong" tone={a.unit === u ? 'pickInk' : 'soft'}>{u}</Txt></Pressable>
           ))}
         </View>
-      </Hand>
+      </Hand> : null}
     </>
   );
 }
@@ -281,7 +285,7 @@ function LookSample({ name, title, picked, onPress }: { name: LookName; title: s
   const big = name === 'easy';
   return (
     <Knot on={picked} style={large ? undefined : s.fill}>
-      <Pressable testID={`together-look-${name}`} accessibilityRole="radio" accessibilityState={{ checked: picked }} accessibilityLabel={title} onPress={onPress}>
+      <Pressable testID={`together-look-${name}`} accessibilityRole="radio" accessibilityState={{ checked: picked }} aria-checked={picked} accessibilityLabel={title} onPress={onPress}>
         <View style={[s.sample, { borderColor: picked ? c.action : c.line, backgroundColor: big ? p.cloth : p.raised }]}>
         <View style={[s.sampleSky, { backgroundColor: big ? G.sampleCalm : G.sampleWarm }]}><Mover figure="sit-to-stand" size={big ? G.sampleArtBig : G.sampleArt} playing={false} /></View>
         <Txt t={big ? 'title' : 'heading'} center style={{ color: p.ink }}>Sit to stand</Txt>
@@ -298,6 +302,7 @@ function LookSample({ name, title, picked, onPress }: { name: LookName; title: s
 const s = StyleSheet.create({
   fill: { flex: 1 },
   list: { gap: sp.s8 },
+  lead: { borderRadius: round.full, paddingHorizontal: sp.s10, paddingVertical: sp.s2 },
   tight: { gap: sp.s6 },
   first: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, borderRadius: round.card, paddingHorizontal: sp.s14, paddingVertical: sp.s8, minHeight: G.first },
   firstLarge: { flexDirection: 'column', paddingVertical: sp.s16 },
@@ -319,7 +324,7 @@ const s = StyleSheet.create({
   kit: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, minHeight: G.kit, borderRadius: round.full, borderWidth: stroke.pick, paddingLeft: sp.s10, paddingRight: sp.s16 },
   notice: { borderRadius: round.card, padding: sp.s20 },
   units: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: sp.s8 },
-  unitText: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
+  unitText: { flexShrink: 1 },
   unitPair: { flexDirection: 'row', borderRadius: round.full, padding: sp.s2 },
   unit: { minWidth: geo.target, minHeight: geo.target - sp.s4, borderRadius: round.full, borderWidth: stroke.line, alignItems: 'center', justifyContent: 'center' },
   looks: { flexDirection: 'row', gap: sp.s12 },

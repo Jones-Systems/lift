@@ -409,13 +409,13 @@ const Backdrop = memo(function Backdrop({ figure: f, size }: { figure: MoveFigur
           <Path d={`M12 ${g} L229 ${g} C230 ${g + 4} 228 ${g + 6} 224 ${g + 6} L17 ${g + 6} C13 ${g + 6} 11 ${g + 4} 12 ${g} Z`} fill={scene.matSide} />
         </>
       )}
-      {f === 'wall-press' && <Path d={`M180 ${g + 1} L180 24 C180 15 184 12 192 12 L240 12 L240 ${g + 1} Z`} fill={`url(#${wall})`} />}
+      {f === 'wall-press' && <Path d={`M177 ${g + 1} L177 24 C177 15 181 12 189 12 L240 12 L240 ${g + 1} Z`} fill={`url(#${wall})`} />}
       {f === 'counter-press' && <Counter />}
       {f === 'band-row' && <Door />}
       {f === 'sit-to-stand' && <Chair x={62} />}
-      {f === 'row' && <Chair x={196} flip />}
+      {f === 'row' && <Chair x={202} flip />}
       {f === 'calf-raise' && <Chair x={140} />}
-      {(f === 'march' || f === 'knee-lift') && <G transform="translate(0 -5)"><Chair x={f === 'march' ? 170 : 144} /></G>}
+      {(f === 'march' || f === 'knee-lift') && <G transform="translate(0 -5)"><Chair x={f === 'march' ? 181 : 144} /></G>}
       {f === 'machine-press' && <PressMachine />}
       {f === 'machine-row' && <RowMachine />}
     </Svg>
@@ -482,10 +482,10 @@ function RowMachine() {
       <Path d={`M46 ${g} L228 ${g}`} stroke={scene.steelDeep} strokeWidth={6} strokeLinecap="round" />
       <Path d={`M206 ${g - 2} L206 40 C206 34 209 30 214 30 L224 30 C230 30 232 34 232 40 L232 ${g - 2}`} stroke={scene.steelDark} strokeWidth={5} strokeLinecap="round" fill="none" />
       <Path d={`M219 34 L219 ${g - 48}`} stroke={scene.steelLight} strokeWidth={2} />
-      <Path d={`M60 ${g - 26} L60 ${g - 2} M112 ${g - 26} L112 ${g - 2} M164 ${g - 26} L182 ${g - 2}`} stroke={scene.steelDark} strokeWidth={6} strokeLinecap="round" />
+      <Path d={`M60 ${g - 26} L60 ${g - 2} M112 ${g - 26} L112 ${g - 2} M161 ${g - 26} L180 ${g - 2}`} stroke={scene.steelDark} strokeWidth={6} strokeLinecap="round" />
       <Path d={`M52 ${g - 32} L118 ${g - 32} C123 ${g - 32} 123 ${g - 22} 118 ${g - 22} L52 ${g - 22} C47 ${g - 22} 47 ${g - 32} 52 ${g - 32} Z`} fill={scene.pad} />
       <Path d={`M54 ${g - 24} L116 ${g - 24}`} stroke={scene.padDark} strokeWidth={3} strokeLinecap="round" />
-      <Path d={`M146 ${g - 9} L170 ${g - 47}`} stroke={scene.iron} strokeWidth={5.4} strokeLinecap="round" />
+      <Path d={`M143.6 ${g - 9} L167.6 ${g - 47}`} stroke={scene.iron} strokeWidth={5.4} strokeLinecap="round" />
       <Circle cx={206} cy={g - 72} r={6.4} fill={scene.steel} /><Circle cx={206} cy={g - 72} r={2.2} fill={scene.collar} />
     </>
   );
@@ -511,7 +511,7 @@ const arrows: Partial<Record<MoveFigure, ArrowMark>> = {
   deadlift: { d: 'M96 88 C84 88 72 92 64 100', tip: [64, 100, 136] },
   bridge: { d: 'M128 142 C130 132 130 124 128 114', tip: [128, 114, -100] },
   'knee-lift': { d: 'M176 146 C181 136 181 124 177 113', tip: [177, 113, -108] },
-  'bird-dog': { d: 'M60 118 C48 112 36 111 24 114 M196 116 C206 114 216 115 225 119', tip: [24, 114, 168], also: [225, 119, 24] },
+  'bird-dog': { d: 'M60 118 C48 112 36 111 24 114 M176 114 C185 107 195 103 206 102', tip: [24, 114, 168], also: [206, 102, -8] },
   'calf-raise': { d: 'M82 194 C77 186 76 176 79 166', tip: [79, 166, -74] },
 };
 

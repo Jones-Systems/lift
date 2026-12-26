@@ -71,6 +71,8 @@ export const arms = {
   wave: { up: 58, bend: 116 },
   cheer: { up: 154, bend: 14 },
   high: { up: 170, bend: 6 },
+  /** The inner arm of a pair whose hands meet above and between their heads. */
+  join: { up: 158, bend: 8 },
   hug: { up: 76, bend: -62 },
 } as const;
 export const waveSwing = 20;
@@ -92,7 +94,13 @@ export const gazeShift = {
 export const life = {
   /** A slow breath, a blink now and then. */
   breath: 2600, breathLift: 1.6, blinkShut: 80, blinkOpen: 130, blinkEvery: 4300, blinkSpread: 1700,
-  settle: 700, wave: 230, nod: 170, hop: 13, nodDip: 9,
+  settle: 700, wave: 230,
+  /** A reaction: a lean towards the others, a tilt of the head, a small nod and happy eyes. Never upward. */
+  nod: 150, nodDip: 5, sway: 6, cock: 7, glad: 1000,
+  /** Between two others there is less room to lean before a face goes behind a shoulder. */
+  swayBeside: 2, cockBeside: 5,
+  /** Raising an arm: the forearm folds up first, so it never sweeps across a neighbour. */
+  foldUp: 130, foldAngle: 172, lower: 220, meet: 520,
 } as const;
 
 /** Each person's place in the queue so nobody moves or blinks in step. */
@@ -136,6 +144,8 @@ export type Spot = {
   mood?: 'joy' | 'kind';
   /** Arm straight up, for a place without room at the side. */
   high?: boolean;
+  /** Hand in hand above the heads with this person. */
+  join?: 'coral' | 'friend';
 };
 
 export const stageFit = {
@@ -147,7 +157,7 @@ export const stageFit = {
   /** How much one, two or more people may grow when there is room, and the smallest anyone gets. */
   grow: [1.3, 1.1, 1.04], smallest: 0.3, rounds: 6,
   /** Share of the width one, two or more people take at scale 1, and the margin above them beside the header text. */
-  span: [0.42, 0.72, 1], margin: 8,
+  span: [0.42, 0.72, 0.9], raised: 0.2, margin: 8,
   /** On the welcome picture people spread out more than they shrink, so the group still fills the width. */
   wide: 1.3,
   /** Units from hair to chin that always show, and the points the woven band needs below the chin. */
@@ -158,7 +168,9 @@ export const stageFit = {
   lineRest: 262, armLength: 197,
   press: 5, slope: 0.55, counter: 1.1,
   /** Below this much room the welcome group is three people. */
-  fewBelow: 150,
+  fewBelow: 150, noneBelow: 40,
+  /** How much bigger faces must get before people move beside the header text instead of under it. */
+  worth: 1.15,
   enter: 0.42, gone: 700, stagger: 28, start: 26, raise: 1500,
   drift: { stiffness: 16, damping: 9, mass: 1 },
 } as const;
@@ -179,12 +191,12 @@ export const weaves = [
   ['#CFE3C0', '#FFF6E0', '#A9D3D8', '#FFF6E0', '#CFE3C0', '#FFE3A2', '#A9D3D8'],
   ['#FFF3D2', '#F9BE94', '#FFE3A2', '#FFF3D2', '#CFE3C0', '#FFE3A2', '#F9BE94'],
 ] as const;
-/** Where the three ribbons drift for each scene: [x, y] as shares of the window and a turn in degrees. */
+/** Where the three skeins drift: [x, y] as shares of the window and a turn in degrees. The first row is the welcome. */
 export const drift = [
   [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
-  [[-0.1, 0.06, 5], [0.12, -0.05, -6], [-0.05, 0.05, 4]],
-  [[0.1, -0.06, -7], [-0.08, 0.04, 5], [0.1, -0.04, -5]],
-  [[0.03, 0.1, 8], [0.06, -0.08, -4], [-0.12, 0.02, 7]],
+  [[-0.08, -0.25, 6], [0.1, -0.46, -4], [-0.04, 0.02, 3]],
+  [[0.1, -0.3, -6], [-0.06, -0.4, 5], [0.08, -0.03, -4]],
+  [[0.02, -0.2, 9], [0.06, -0.5, -7], [-0.1, 0.04, 6]],
 ] as const;
 
 export const glow = { size: 1.5, opacity: 0.85, solo: 1.25, lift: 0.12, colour: '#FFF9EA' } as const;

@@ -41,6 +41,8 @@ export type Answers = Readonly<{
   share: Readonly<Record<ShareKey, boolean>>;
   /** The separate, explicit yes to sharing. Cleared whenever who or what changes. */
   agreed: boolean;
+  /** A separate yes to naming the together days in the invitation. */
+  suggest: boolean;
   note: NoteId | null;
   goals: readonly GoalId[];
   experience: Experience | null;
@@ -63,7 +65,7 @@ export type Answers = Readonly<{
 }>;
 
 export const EMPTY: Answers = {
-  company: null, relation: 'friend', groupKind: null, share: { moved: false, days: false, cheers: false }, agreed: false, note: null,
+  company: null, relation: 'friend', groupKind: null, share: { moved: false, days: false, cheers: false }, agreed: false, suggest: false, note: null,
   goals: [], experience: null, days: ['mon', 'wed', 'fri'], together: [], minutes: 35, place: null, kit: [],
   care: [], careNone: false, worsening: null, floor: null, bag: null, unit: 'kg', look: 'standard', invite: null, swaps: {},
 };
@@ -116,8 +118,9 @@ export function stepReady(step: StepId, a: Answers): { ready: boolean; reason?: 
 export function answer(a: Answers, patch: Partial<Answers>): Answers {
   const next = { ...a, ...patch };
   const shareChanged = 'share' in patch || 'company' in patch || 'relation' in patch || 'groupKind' in patch;
-  if (shareChanged && !('agreed' in patch)) return { ...next, agreed: false, invite: null };
-  if ('days' in patch) return { ...next, together: next.together.filter((d) => next.days.includes(d)) };
+  if (shareChanged && !('agreed' in patch)) return { ...next, agreed: false, suggest: false, invite: null };
+  if ('days' in patch) return { ...next, together: next.together.filter((d) => next.days.includes(d)), suggest: false, agreed: next.share.days ? false : next.agreed };
+  if ('together' in patch) return { ...next, suggest: false };
   if ('care' in patch) return { ...next, worsening: next.care.length && a.care.every((x) => next.care.includes(x)) && next.care.length === a.care.length ? next.worsening : null };
   return next;
 }
@@ -128,9 +131,9 @@ export const SKIPPABLE: ReadonlySet<StepId> = new Set<StepId>(['note', 'care', '
 /* ---------------- company ---------------- */
 
 export const COMPANY: readonly { id: Company; title: string; brief: string; line: string; faces: readonly PersonId[] }[] = [
-  { id: 'friend', title: 'Someone I know', brief: 'Two plans, one good habit', line: 'You each get your own plan. Same days if you like, never the same weights.', faces: ['coral', 'sky'] },
-  { id: 'group', title: 'A small group', brief: 'Cheers, never rankings', line: 'A few people who cheer each other on. No rankings, no comparing.', faces: ['fern', 'coral', 'marigold', 'plum'] },
-  { id: 'solo', title: 'Just me', brief: 'The same full plan, your pace', line: 'Your own good company. The same full plan, at your own pace.', faces: ['coral'] },
+  { id: 'friend', title: 'Someone I know', brief: 'Two plans, one good habit', line: 'You each get your own plan. Same days if you like, never the same weights.', faces: ['coral', 'plum'] },
+  { id: 'group', title: 'A small group', brief: 'Cheers, never rankings', line: 'A few people who cheer each other on. No rankings, no comparing.', faces: ['fern', 'coral', 'marigold'] },
+  { id: 'solo', title: 'On my own', brief: 'The same full plan, your pace', line: 'Your own good company. The same full plan, at your own pace.', faces: ['coral'] },
 ];
 
 export const RELATIONS: readonly { id: Relation; label: string; noun: string; person: PersonId }[] = [
@@ -174,9 +177,12 @@ export const GOAL_LIST: readonly { id: GoalId; title: string; plan: string; chan
   { id: 'keep-up-family', title: 'Keep up with family', plan: 'Keep Up', change: 'Carrying moves near the start', because: 'You want to keep up with family, so carrying comes early.' },
   { id: 'less-pain', title: 'Move with less pain getting in the way', plan: 'Easy Does It', change: 'Fewer repeats to begin with', because: 'You want sore spots in the way less, so it starts with fewer repeats.' },
   { id: 'stronger', title: 'Get stronger', plan: 'Strong Start', change: 'One more set for your legs', because: 'You want to get stronger, so your legs get one more set.' },
-  { id: 'build-muscle', title: 'Build muscle', plan: 'Build & Grow', change: 'One more set for legs and back', because: 'You want to build muscle, so legs and back get one more set.' },
+  { id: 'build-muscle', title: 'Build muscle', plan: 'Build & Grow', change: 'Pulling moves near the start, with one more set', because: 'You want to build muscle, so your back gets one more set.' },
 ];
 const goalOf = (a: Answers) => GOAL_LIST.find((g) => g.id === a.goals[0]) ?? null;
+/** Every goal picked changes the workout: some bring a part forward, some change the sets. The first also names the plan. */
+const GOAL_SLOT: Partial<Record<GoalId, Slot>> = { independent: 'steady', 'keep-up-family': 'carry', 'build-muscle': 'pull' };
+const GOAL_NEEDS: Record<GoalId, Slot | null> = { independent: 'steady', 'keep-up-family': 'carry', stronger: 'legs', 'build-muscle': 'pull', 'less-pain': null };
 export const planName = (a: Answers): string => goalOf(a)?.plan ?? 'First Steps';
 
 export const EXPERIENCE_LIST = EXPERIENCE;
@@ -316,10 +322,10 @@ function versions(slot: Slot, a: Answers): MoveDef[] {
 }
 
 function setsFor(def: MoveDef, a: Answers): PlannedSet[] {
-  const goal = a.goals[0];
+  const has = (id: GoalId) => a.goals.includes(id);
   let reps = a.experience === 'regular' ? [12, 10, 8] : a.experience === 'returning' ? [10, 8] : [8, 8];
-  if (goal === 'less-pain') reps = reps.map((r) => r - 2);
-  const extra = (goal === 'stronger' && def.slot === 'legs') || (goal === 'build-muscle' && (def.slot === 'legs' || def.slot === 'pull'));
+  if (has('less-pain')) reps = reps.map((r) => r - 2);
+  const extra = (has('stronger') && def.slot === 'legs') || (has('build-muscle') && def.slot === 'pull');
   if (extra) reps = [...reps, reps[reps.length - 1]];
   const count = def.count ?? 'reps';
   return reps.map((r, i) => {
@@ -332,20 +338,27 @@ function setsFor(def: MoveDef, a: Answers): PlannedSet[] {
 
 /** One short line for a closed row: "2 sets of 8, bodyweight". */
 function shortSets(sets: readonly PlannedSet[]): string {
-  const counts = [...new Set(sets.map((s) => s.count.replace(' times', '')))];
+  const unit = sets[0].count.replace(/^\d+/, '').replace(' times', '');
+  const counts = [...new Set(sets.map((s) => parseInt(s.count, 10)))];
   const loads = [...new Set(sets.map((s) => s.load))];
-  const load = loads.length === 1 ? loads[0] : `${loads[0]} to ${loads[loads.length - 1]}`;
-  return `${sets.length} sets of ${counts.join(' then ')} · ${load}`;
+  const load = loads.length === 1 ? loads[0] : `${parseInt(loads[0], 10)} to ${loads[loads.length - 1]}`;
+  return `${sets.length} sets of ${counts.join(' then ')}${unit} · ${load}`;
 }
 
-export type Workout = Readonly<{ name: string; minutes: Minutes; moves: readonly PlannedMove[]; paused: readonly string[] }>;
+export type Workout = Readonly<{ name: string; minutes: number; moves: readonly PlannedMove[]; paused: readonly string[] }>;
 
 const SLOT_WORD: Record<Slot, string> = {
   legs: 'legs', push: 'pushing', pull: 'pulling', hinge: 'hips and back', carry: 'carrying', steady: 'balance', middle: 'middle',
 };
 
 export function buildWorkout(a: Answers): Workout {
-  const order = ORDER[a.goals[0] ?? 'none'];
+  const order = [...ORDER[a.goals[0] ?? 'none']];
+  a.goals.slice(1).forEach((id, i) => {
+    const slot = GOAL_SLOT[id];
+    if (!slot || order.indexOf(slot) <= 2 + i) return;
+    order.splice(order.indexOf(slot), 1);
+    order.splice(2 + i, 0, slot);
+  });
   const waiting = new Set<Slot>(needsCheck(a) ? a.care.flatMap((area) => PAUSES[area]) : []);
   const limit = MINUTE_LIST.find((m) => m.id === a.minutes)?.moves ?? 5;
   const used = new Set<MoveFigure>();
@@ -370,7 +383,9 @@ export function buildWorkout(a: Answers): Workout {
       swapTo: other && other.id !== def.id ? { id: other.id, name: other.name } : null,
     });
   }
-  return { name: planName(a), minutes: a.minutes, moves, paused: [...new Set(paused)] };
+  // The time follows what is really in it, to the nearest five minutes.
+  const minutes = Math.max(5, Math.round((a.minutes * moves.length) / limit / 5) * 5);
+  return { name: planName(a), minutes, moves, paused: [...new Set(paused)] };
 }
 
 /* ---------------- the week and the reason ---------------- */
@@ -415,10 +430,16 @@ export type Reason = Readonly<{ id: string; from: string; so: string }>;
 export function reasons(a: Answers): Reason[] {
   const w = buildWorkout(a);
   const out: Reason[] = [];
-  const goal = goalOf(a);
-  if (goal) { const [from, so] = goal.because.split(', so '); out.push({ id: 'goal', from, so: `so ${so}` }); }
-  if (needsCheck(a)) out.push({ id: 'care', from: 'Something needs checking first', so: `so ${w.paused.length ? listWords(w.paused) : 'that part'} will wait for you.` });
-  else if (w.moves.some((m) => m.gentler)) out.push({ id: 'care', from: 'You told us what’s sore', so: 'so we picked gentler versions.' });
+  const area = areasPhrase(a.care.filter((x): x is InjuryArea => x !== 'balance' && x !== 'other'));
+  if (needsCheck(a)) out.push({ id: 'care', from: `You’re getting your ${area || 'sore spot'} checked first`, so: 'so anything that loads it will wait for you.' });
+  // A goal is only given as a reason when its part is really in this workout.
+  a.goals.forEach((id) => {
+    const need = GOAL_NEEDS[id];
+    if (need && !w.moves.some((m) => m.slot === need)) return;
+    const [from, so] = GOAL_LIST.find((g) => g.id === id)!.because.split(', so ');
+    out.push({ id, from, so: `so ${so}` });
+  });
+  if (!needsCheck(a) && w.moves.some((m) => m.gentler)) out.push({ id: 'care', from: 'You told us what’s sore', so: 'so we picked gentler versions.' });
   if (a.experience) {
     const e = { new: ['You’re new to this', 'so there are two short sets of each.'], returning: ['You’ve done some before', 'so the second set is a little shorter.'], regular: ['You move most weeks', 'so there are three sets of each.'] }[a.experience];
     out.push({ id: 'experience', from: e[0], so: e[1] });
@@ -433,16 +454,16 @@ export function reasons(a: Answers): Reason[] {
 /** What the last answer changed, in a few words: the line above the button. */
 export function changeLine(step: StepId, a: Answers): string {
   const w = buildWorkout(a);
-  const size = `${w.moves.length} movements, ${a.minutes} minutes`;
+  const size = `${w.moves.length} movements, ${w.minutes} minutes`;
   switch (step) {
     case 'company': return a.company === 'friend' ? 'Your plan, with a place beside you' : a.company === 'group' ? 'Your plan, with friendly faces around it' : a.company === 'solo' ? 'Your plan, all yours' : 'Your plan starts here';
     case 'sharing': {
-      const on = SHARES.filter((s) => a.share[s.id] && s.id !== 'cheers').length;
-      return on ? `${on === 1 ? 'One thing' : 'Two things'} to share, once you say yes` : 'Nothing shared. Your plan is private';
+      const on = [a.share.moved ? 'moved today' : null, a.share.days ? 'your days' : null, a.share.cheers ? 'cheers' : null].filter((x): x is string => !!x);
+      return on.length ? `Once you say yes: ${listWords(on)}` : 'Nothing shared. Your plan is private';
     }
     case 'note': return a.note ? 'Your note will be waiting with your plan' : 'Your plan, all yours';
-    case 'goal': { const g = goalOf(a); return g ? `“${g.plan}”: ${g.change.charAt(0).toLowerCase()}${g.change.slice(1)}` : 'Your plan gets its name here'; }
-    case 'experience': return a.experience ? `Your first move: ${w.moves[0]?.name.toLowerCase() ?? 'something gentle'}, ${w.moves[0]?.sets.length ?? 2} sets` : `“${planName(a)}” is taking shape`;
+    case 'goal': { const g = GOAL_LIST.find((x) => x.id === a.goals[a.goals.length - 1]); return g ? `“${planName(a)}”: ${g.change.charAt(0).toLowerCase()}${g.change.slice(1)}` : 'Your plan gets its name here'; }
+    case 'experience': return a.experience ? { new: 'Two short sets to begin with', returning: 'Two sets, the second a little shorter', regular: 'Three sets of each to begin with' }[a.experience] : `“${planName(a)}” is taking shape`;
     case 'week': return a.days.length ? `${a.days.length} ${a.days.length === 1 ? 'day' : 'days'} a week, ${size}` : 'Waiting for your days';
     case 'place': return a.kit.length ? `Starts with ${listWords(w.moves.slice(0, 2).map((m) => m.name.toLowerCase()))}` : 'We’ll only use what you have';
     case 'care': case 'care-check': {

@@ -15,7 +15,7 @@
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [
     { "title": "Welcome", "path": "?gallery=1&page=onboarding-together&chrome=0" },
-    { "title": "Who is coming along", "path": "?gallery=1&page=onboarding-together&chrome=0&state=company" },
+    { "title": "Begin your way", "path": "?gallery=1&page=onboarding-together&chrome=0&state=company" },
     { "title": "What a friend would see", "path": "?gallery=1&page=onboarding-together&chrome=0&state=sharing" },
     { "title": "What a group would see", "path": "?gallery=1&page=onboarding-together&chrome=0&state=sharing-group" },
     { "title": "Going alone: a note to yourself", "path": "?gallery=1&page=onboarding-together&chrome=0&state=note" },

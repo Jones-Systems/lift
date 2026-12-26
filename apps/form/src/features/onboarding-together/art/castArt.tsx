@@ -244,8 +244,8 @@ export function Head({ id, uid }: Part) {
         {skin}
         <Path d="M78 88C78 104 78 116 82 128C88 148 102 161 120 161C138 161 152 148 158 128C162 116 162 104 162 88C160 104 157 116 149 121C144 123 140 118 132 117C127 116 123 118 120 120C117 118 113 116 108 117C100 118 96 123 91 121C83 116 80 104 78 88Z" fill={p.hair} />
         <Path d={`${curls(120, 78, 47, 46, 196, -16, 15)}C163 88 161 80 157 72C148 62 134 59 120 60C106 59 92 62 83 72C79 80 77 88 75 92Z`} fill={p.hair} />
-        <Path d={curls(120, 80, 36, 35, 150, 40, 9)} {...line} stroke={p.hairLight} strokeWidth={2.4} opacity={0.9} />
-        <Path d={curls(120, 82, 25, 23, 140, 50, 5)} {...line} stroke={p.hairLight} strokeWidth={2.2} opacity={0.6} />
+        <Path d={curls(120, 78, 36, 35, 150, 30, 9)} {...line} stroke={p.hairLight} strokeWidth={2.4} opacity={0.9} />
+        <Path d={curls(120, 73, 22, 17, 140, 40, 5)} {...line} stroke={p.hairLight} strokeWidth={2.2} opacity={0.6} />
         <Path d="M96 146C102 153 111 156 119 156M141 146C137 151 132 154 127 155" {...line} stroke={p.hairLight} strokeWidth={2.4} strokeDasharray="0.1 6" />
       </G>
     );
@@ -426,13 +426,13 @@ export function UpperArm({ id, uid }: Part) {
 }
 
 /** Forearm and open hand, hanging from an elbow at 0,0. The band sits at the wrist. */
-export function ForeArm({ id, uid, band }: Part & { band: boolean }) {
+export function ForeArm({ id, uid, band, clasp }: Part & { band: boolean; clasp?: PersonId }) {
   const p: Palette = palettes[id];
   return (
     <G>
       <Defs><Cloth uid={uid} p={p} y0={-118} y1={78} /></Defs>
       <Path d="M-9 56C-9 68 -10 76 -10 84L10 84C10 76 9 68 9 56Z" fill={p.skinShade} />
-      <Hand p={p} />
+      {clasp ? <Clasp p={p} other={palettes[clasp]} /> : <Hand p={p} />}
       <Path d="M-18 0C-18 -12 -10 -18 0 -18C10 -18 18 -12 18 0C18 20 16 42 14 58C6 62 -6 62 -14 58C-16 42 -18 20 -18 0Z" fill={`url(#${uid}b)`} />
       <Cuff id={id} p={p} />
       {band && <Band p={p} />}
@@ -467,6 +467,19 @@ function Hand({ p }: { p: Palette }) {
       <Path d="M-10 82C-15 90 -14 104 -11 109C-4 113 6 113 12 108C15 101 13 90 10 82C5 79 -5 79 -10 82Z" fill={p.skin} />
       <Path d="M-8 104L-11.5 121M-2.2 106L-3.2 127M4 106L5.5 126M9.5 103L13.5 118" {...line} stroke={p.skin} strokeWidth={7.4} />
       <Path d={marks([[-5, 107, -6.4, 112, -6.8, 118, 0.9], [0.8, 108, 1, 114, 1, 120, 0.9], [7, 107, 8.4, 112, 9, 117, 0.9], [-7, 95, 0, 100, 8, 94, 1], [-9, 98, -8, 90, -3, 86, 1]])} fill={p.skinShade} />
+    </G>
+  );
+}
+
+/** Two hands held: this person's hand with the other's fingers folded over it. */
+function Clasp({ p, other }: { p: Palette; other: Palette }) {
+  return (
+    <G>
+      <Path d="M-10 80C-16 90 -16 106 -9 114C-1 121 11 120 16 112C19 102 16 90 10 80C5 77 -5 77 -10 80Z" fill={p.skin} />
+      <Path d="M-9 110C-4 118 6 119 13 113" {...line} stroke={p.skin} strokeWidth={9} />
+      <Path d="M21 91L1 88M22 99L-1 97M21 107L0 106M18 114L3 114" {...line} stroke={other.skin} strokeWidth={8} />
+      <Path d={marks([[19, 95, 10, 93, 1, 92.5, 0.9], [19, 103, 10, 102, 1, 101.5, 0.9], [18, 111, 10, 110, 2, 110, 0.9]])} fill={other.skinShade} />
+      <Path d="M-11 92C-13 100 -11 106 -6 110" {...line} stroke={p.skinShade} strokeWidth={1.8} />
     </G>
   );
 }

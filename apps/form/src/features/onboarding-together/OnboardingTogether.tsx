@@ -2,7 +2,7 @@
 // whole way, leaning over the page; the woven band on the page's edge is the progress; and the plan underneath is
 // the person's own whichever company they choose. Preview only: nothing is saved, sent or started.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -44,6 +44,9 @@ const SCENE: Partial<Record<StepId, SceneName>> = { 'care-check': 'care', 'care-
 
 /** Steps with little to read give the space back to the people. */
 const ROOMY: ReadonlySet<StepId> = new Set(['note', 'place', 'care-check', 'care-pause', 'look', 'keep', 'door']);
+
+/** Clipped, not just hidden: moving focus must never be able to scroll the picture away. */
+const CLIP = { overflow: 'clip' } as unknown as ViewStyle;
 
 function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers; setAnswers: (next: (a: Answers) => Answers) => void }) {
   const look = useLook();
@@ -100,7 +103,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
   const cover = step === 'welcome';
   const top = insets.top;
   const share = step === 'company' ? (look.short ? G.companyShort : easy ? G.companyEasy : G.companyStage) : step === 'arrive' && arrival.kind !== 'started' ? G.arriveStage : look.short ? geo.stage.short : ROOMY.has(step) && !easy ? G.roomyStage : geo.stage.tall;
-  const ground = cover ? box.height - foot : Math.round(Math.max(G.minStage + top, box.height * (large ? geo.stage.large : share)));
+  const ground = cover ? box.height - foot : Math.round(Math.max(G.minStage + top, box.height * (large ? geo.stage.large : share) + top * G.insetShare));
   groundRef.current = ground;
   // On a low stage the step count moves next to Back, so faces can use the rest of that row.
   const low = !cover && ground - top < G.lowStage;
@@ -147,7 +150,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
       case 'invite': return <InviteStep {...p} onNext={() => go(at + 1)} />;
       case 'keep': return <KeepStep a={answers} onNext={() => go(at + 1)} />;
       case 'door': return <DoorStep a={answers} today={today} onStart={() => setStarting(true)} onArrive={(x) => { setArrival(x); go(at + 1); }} />;
-      case 'arrive': return <ArriveStep a={answers} arrival={arrival} today={today} onAgain={() => { setAnswers((a) => ({ ...EMPTY, look: a.look })); setDirection(-1); setStep('welcome'); }} />;
+      case 'arrive': return <ArriveStep a={answers} arrival={arrival} today={today} />;
       default: return null;
     }
   };
@@ -155,7 +158,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
   return (
     <DirectionContext.Provider value={direction}>
       <InfoContext.Provider value={setInfo}>
-        <View testID="onboarding-together" style={[s.root, { backgroundColor: c.cloth }]} onLayout={onLayout}>
+        <View testID="onboarding-together" style={[s.root, Platform.OS === 'web' ? CLIP : null, { backgroundColor: c.cloth }]} onLayout={onLayout}>
           <Stage scene={SCENE[step] ?? (step as SceneName)} company={cover || step === 'company' && !answers.company ? null : answers.company} friend={relationOf(answers).person}
             ground={ground} width={w} height={box.height} nod={nod} calm={easy} clear={cover ? words : undefined} beside={beside} />
 
@@ -168,9 +171,10 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
           {cover ? (
             <Cover top={top + G.welcomeTop} onBottom={setWords} />
           ) : (
-            <ScrollView ref={scroll} key={step} testID={`together-step-${step}`} style={[s.scroll, { marginTop: ground + G.contentTop }]} contentContainerStyle={[s.content, ownActions && { paddingBottom: insets.bottom + sp.s24 }]}
+            <ScrollView ref={scroll} key={step} testID={`together-step-${step}`} style={[s.scroll, { marginTop: ground + G.contentTop }]} contentContainerStyle={[s.content, ownActions && { flexGrow: 1, paddingBottom: insets.bottom + sp.s14 }]}
               keyboardShouldPersistTaps="handled" onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} showsVerticalScrollIndicator={false}>
               <RevealContext.Provider value={reveal}>{body()}</RevealContext.Provider>
+              {large && !ownActions ? <Txt t="label" center tone="soft">{changeLine(step, answers)}</Txt> : null}
             </ScrollView>
           )}
 
@@ -180,10 +184,10 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
               <Btn kind="plain" label="I already have an account" onPress={() => setSignIn(true)} testID="together-sign-in" />
             </View>
           ) : ownActions ? null : (
-            <View style={[s.foot, { paddingBottom: insets.bottom + sp.s14, backgroundColor: c.cloth }]}>
-              <Reanimated.View style={[s.change, swayStyle]} accessibilityLiveRegion="polite">
+            <View style={[s.foot, { paddingBottom: insets.bottom + sp.s14, backgroundColor: c.cloth, boxShadow: `${G.footShadow} ${c.cloth}` }]}>
+              {large && !missing ? null : <Reanimated.View style={[s.change, swayStyle]} accessibilityLiveRegion="polite">
                 <Txt t="label" center tone={missing ? 'action' : 'soft'} testID="together-change">{missing && ready.reason ? ready.reason : changeLine(step, answers)}</Txt>
-              </Reanimated.View>
+              </Reanimated.View>}
               <Btn label={step === 'plan' ? 'I like it' : 'Continue'} waiting={!ready.ready} hint={ready.reason} onPress={next} testID="together-next" />
             </View>
           )}
@@ -192,7 +196,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
             {cover ? <View style={s.name}><Txt t="name">form</Txt></View> : <RoundBtn icon="arrow-left" label="Back" onPress={() => go(at - 1)} testID="together-back" />}
             {cover ? null : (
               <View style={[s.pill, { backgroundColor: c.cloth }]} onLayout={(e) => setPillEnd(Math.round(e.nativeEvent.layout.x + e.nativeEvent.layout.width))} accessible accessibilityRole="progressbar" accessibilityLabel={q ? `Question ${q} of ${QUESTION_COUNT}, ${STEP_NAME[step]}` : STEP_NAME[step]}
-                accessibilityValue={{ min: 0, max: QUESTION_COUNT, now: q ?? QUESTION_COUNT }}>
+                accessibilityValue={{ min: 0, max: QUESTION_COUNT, now: q ?? QUESTION_COUNT }} aria-valuemin={0} aria-valuemax={QUESTION_COUNT} aria-valuenow={q ?? QUESTION_COUNT}>
                 <Txt t="label" numberOfLines={1}>{q ? `${q} of ${QUESTION_COUNT}` : STEP_NAME[step]}</Txt>
               </View>
             )}
@@ -207,7 +211,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
             <Txt t="small" tone="soft">form can’t assess symptoms. If you’re unsure, contact a clinician.</Txt>
           </Sheet>
           <Sheet visible={signIn} title="Welcome back" onClose={() => setSignIn(false)} testID="together-sign-in-sheet">
-            <Txt center>Signing in would open here, and take you straight to your plan. This is a preview, so there’s no account to open.</Txt>
+            <Txt center>Signing in opens here, and takes you straight to your plan.</Txt>
           </Sheet>
           <InfoSheet id={info} onClose={() => setInfo(null)} />
         </View>

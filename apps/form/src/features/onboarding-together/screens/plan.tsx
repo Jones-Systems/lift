@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Mover } from '../art/Mover';
 import { useLook, Txt } from '../look';
-import { buildWorkout, needsCheck, nextDay, noteText, reasons, upcoming, type Answers, type PlannedMove } from '../model';
+import { buildWorkout, dayShort, needsCheck, nextDay, noteText, reasons, upcoming, type Answers, type PlannedMove } from '../model';
 import { geo, planGeo as G, round, sp, stroke } from '../tokens';
 import { Btn, Choice, Hand, Heading, InfoDot, Pop, RevealContext, Sheet, SubHeading } from '../ui';
 import type { StepProps } from './company';
@@ -36,7 +36,7 @@ export function PlanStep({ a, set, today }: StepProps & { today: number }) {
         {why.length > lead ? <Btn kind="plain" label={more ? 'Fewer reasons' : `${why.length - lead} more reasons`} onPress={() => setMore((x) => !x)} testID="together-why-more" /> : null}
       </Hand>
       <Hand index={2} style={s.tight}>
-        <SubHeading title={w.moves.length ? `First workout: ${w.moves.length} movements, ${w.minutes} minutes` : 'Your first workout'} />
+        <SubHeading title={w.moves.length && needsCheck(a) ? `A short, gentle first one: ${w.moves.length === 1 ? '1 movement' : `${w.moves.length} movements`}, about ${w.minutes} minutes` : w.moves.length ? `First workout: ${w.moves.length} movements, ${w.minutes} minutes` : 'Your first workout'} />
         {w.moves.length ? w.moves.map((m) => (
           <MoveRow key={m.slot} move={m} open={open === m.slot} onToggle={() => setOpen(open === m.slot ? null : m.slot)}
             onSwap={m.swapTo ? () => set({ swaps: { ...a.swaps, [m.slot]: m.swapTo!.id } }) : undefined} />
@@ -58,8 +58,8 @@ function ComingUp({ a, today, from = 0 }: { a: Answers; today: number; from?: nu
       {upcoming(a.days, today, 3, from).map((n, i) => (
         <Pop key={`${n.day}-${i}`} delay={i * G.cueDelay} style={large ? undefined : s.fill}>
           <View style={[s.nextItem, { backgroundColor: i === 0 ? c.pick : c.sunken }]}>
-            <Txt t="strong" center tone={i === 0 ? 'pickInk' : 'ink'}>{n.when}</Txt>
-            <Txt t="small" center tone="soft">{a.together.includes(n.day) ? 'Together' : i === 0 ? 'First one' : `${a.minutes} min`}</Txt>
+            <Txt t="strong" center tone={i === 0 ? 'pickInk' : 'ink'}>{n.when.startsWith('To') ? n.when : n.when.startsWith('Next') ? `Next ${dayShort(n.day)}` : dayShort(n.day)}</Txt>
+            <Txt t="small" center tone="soft">{a.together.includes(n.day) ? 'Together' : i === 0 ? 'First one' : `${buildWorkout(a).minutes} min`}</Txt>
           </View>
         </Pop>
       ))}
@@ -74,8 +74,8 @@ function MoveRow({ move, open, onToggle, onSwap }: { move: PlannedMove; open: bo
   const toggle = () => { onToggle(); if (!open) reveal(row.current); };
   return (
     <View ref={row} collapsable={false} style={[s.row, { backgroundColor: open ? c.raised : c.clear, borderColor: open ? c.line : c.clear }]}>
-      <Pressable testID={`together-move-${move.slot}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}, ${move.short}`} onPress={toggle}
-        style={({ pressed }) => [s.rowHead, { backgroundColor: pressed ? c.sunken : c.clear }]}>
+      <Pressable testID={`together-move-${move.slot}`} accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${move.name}, ${move.short}`} onPress={toggle}
+        style={({ pressed }) => [s.rowHead, open && s.rowHeadOpen, { backgroundColor: pressed ? c.sunken : c.clear }]}>
         {open ? null : <View style={[s.thumb, { backgroundColor: c.sunken }]}><Mover figure={move.id} size={G.thumb} playing={false} /></View>}
         <View style={s.fill}>
           <Txt t={open ? 'heading' : 'strong'}>{move.name}</Txt>
@@ -104,7 +104,8 @@ function MoveRow({ move, open, onToggle, onSwap }: { move: PlannedMove; open: bo
               </Pop>
             ))}
           </View>
-          {onSwap && move.swapTo ? <Btn kind="soft" icon="repeat" label={`Swap for ${move.swapTo.name.toLowerCase()}`} onPress={onSwap} testID={`together-swap-${move.slot}`} /> : null}
+          {onSwap && move.swapTo ? <Btn kind="soft" icon="repeat" label={`Swap for ${move.swapTo.name.toLowerCase()}`} onPress={() => { onSwap(); reveal(row.current); }} testID={`together-swap-${move.slot}`} />
+            : move.gentler ? <Txt t="small" tone="soft" center>This is the gentlest version we have, so there’s nothing to swap.</Txt> : null}
         </View>
       ) : null}
     </View>
@@ -135,17 +136,18 @@ export function DoorStep({ a, today, onArrive, onStart }: { a: Answers; today: n
           </ScrollView>
         </Hand>
       ) : null}
-      <Hand index={2} style={s.actions}>
-        {w.moves.length ? <Btn label={`Save it for ${when}`} onPress={() => onArrive({ kind: 'saved', when, nudge })} testID="together-door-save" />
-          : <Btn label="Look around" onPress={() => onArrive({ kind: 'later' })} testID="together-door-look" />}
-        {w.moves.length ? <Btn kind="soft" label="I’d like to start today" onPress={onStart} testID="together-door-start" /> : null}
-      </Hand>
       {w.moves.length ? (
-        <Hand index={3}>
+        <Hand index={2}>
           <Choice multi title="A gentle reminder that morning" detail="Your phone will ask you first." picked={nudge} onPress={() => setNudge((x) => !x)} testID="together-nudge" />
         </Hand>
       ) : null}
       {needsCheck(a) && w.moves.length ? <Txt t="small" tone="soft" center>We’ve left out what needs checking first.</Txt> : null}
+      <View style={s.push} />
+      <Hand index={3} style={s.actions}>
+        {w.moves.length ? <Btn label={`Save it for ${when}`} onPress={() => onArrive({ kind: 'saved', when, nudge })} testID="together-door-save" />
+          : <Btn label="Look around" onPress={() => onArrive({ kind: 'later' })} testID="together-door-look" />}
+        {w.moves.length ? <Btn kind="soft" label="I’d like to start today" onPress={onStart} testID="together-door-start" /> : null}
+      </Hand>
     </>
   );
 }
@@ -168,7 +170,7 @@ export function StartSheet({ a, visible, onClose, onConfirm }: { a: Answers; vis
   );
 }
 
-export function ArriveStep({ a, arrival, today, onAgain }: { a: Answers; arrival: Arrival; today: number; onAgain: () => void }) {
+export function ArriveStep({ a, arrival, today }: { a: Answers; arrival: Arrival; today: number }) {
   const { c } = useLook();
   const w = buildWorkout(a);
   const note = a.company === 'solo' ? noteText(a) : null;
@@ -179,9 +181,9 @@ export function ArriveStep({ a, arrival, today, onAgain }: { a: Answers; arrival
       <>
         <Heading title={`First up: ${first.name.toLowerCase()}`} lead={`${first.short}. Nothing is timed until you begin.`} />
         <Hand index={1} style={s.stage}><Mover figure={first.id} size={G.figure} playing label={`${first.name} demonstration`} /></Hand>
+        <View style={s.push} />
         <Hand index={2}><Btn label="Begin when you’re ready" onPress={() => setTold(true)} testID="together-begin" /></Hand>
-        {told ? <Told text="Your workout would open here, on its first set. This is a preview." /> : null}
-        <Hand index={3}><Btn kind="plain" label="Start again from the beginning" onPress={onAgain} testID="together-again" /></Hand>
+        {told ? <Told text="Your first set opens here." /> : null}
       </>
     );
   }
@@ -193,10 +195,16 @@ export function ArriveStep({ a, arrival, today, onAgain }: { a: Answers; arrival
       </Txt></Hand>
       {note ? <Hand index={1}><View style={[s.noteCard, { backgroundColor: c.pick }]}><Txt t="heading" center tone="pickInk">{note}</Txt></View></Hand> : null}
       {w.moves.length ? <Hand index={1}><ComingUp a={a} today={today} from={arrival.kind === 'saved' ? 1 : 0} /></Hand> : null}
-      <Hand index={2} style={s.actions}>
+      {first ? (
+        <Hand index={2} style={s.listed}>
+          <View style={[s.thumb, { backgroundColor: c.sunken }]}><Mover figure={first.id} size={G.thumb} playing={false} /></View>
+          <View style={s.fill}><Txt t="strong">{`Starts with ${first.name.toLowerCase()}`}</Txt><Txt t="small" tone="soft">{`${w.moves.length} ${w.moves.length === 1 ? 'movement' : 'movements'}, about ${w.minutes} minutes`}</Txt></View>
+        </Hand>
+      ) : null}
+      <View style={s.push} />
+      <Hand index={3} style={s.actions}>
         <Btn label="Go to Today" onPress={() => setTold(true)} testID="together-today" />
-        {told ? <Told text="The Today screen would open here. This is a preview." /> : null}
-        <Btn kind="plain" label="Start again from the beginning" onPress={onAgain} testID="together-again" />
+        {told ? <Told text="Your Today screen opens here." /> : null}
       </Hand>
     </>
   );
@@ -218,6 +226,7 @@ const s = StyleSheet.create({
   tight: { gap: sp.s6 },
   row: { borderRadius: round.card, borderWidth: stroke.line },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingVertical: sp.s6, paddingHorizontal: sp.s8, borderRadius: round.card, minHeight: G.row },
+  rowHeadOpen: { paddingHorizontal: sp.s16, paddingTop: sp.s12 },
   thumb: { width: G.thumbBox, height: G.thumbBox, borderRadius: round.full, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   rowBody: { paddingHorizontal: sp.s16, paddingBottom: sp.s16, gap: sp.s10 },
   stage: { alignItems: 'center' },
@@ -234,6 +243,7 @@ const s = StyleSheet.create({
   peek: { width: G.peekBox, gap: sp.s4, alignItems: 'center' },
   peekLarge: { width: G.peekLarge },
   peekArt: { width: G.peekBox, height: G.peekBox, borderRadius: round.card, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  push: { flexGrow: 1 },
   actions: { gap: sp.s10 },
   listed: { flexDirection: 'row', gap: sp.s12, alignItems: 'center' },
   noteCard: { borderRadius: round.soft, padding: sp.s16, transform: [{ rotate: G.noteTurn }] },

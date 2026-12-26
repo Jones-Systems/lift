@@ -22,7 +22,7 @@ export function CompanyStep({ a, set }: StepProps) {
   if (large) {
     return (
       <>
-        <Heading title="Who’s coming?" info="company" />
+        <Heading title="Begin your way" info="company" />
         <View accessibilityRole="radiogroup" style={s.stack}>
           {COMPANY.map((o, i) => (
             <Hand key={o.id} index={i + 1}><Choice title={o.title} detail={o.brief} picked={a.company === o.id} onPress={() => set({ company: o.id })} testID={`together-company-${o.id}`} /></Hand>
@@ -33,7 +33,7 @@ export function CompanyStep({ a, set }: StepProps) {
   }
   return (
     <>
-      <Heading title="Who’s coming?" info="company" />
+      <Heading title="Begin your way" info="company" />
       <View accessibilityRole="radiogroup" style={s.doors}>
         {COMPANY.map((o, i) => <CompanyDoor key={o.id} index={i + 1} id={o.id} picked={a.company === o.id} onPress={() => set({ company: o.id })} />)}
       </View>
@@ -51,7 +51,7 @@ function CompanyDoor({ id, picked, onPress, index }: { id: Company; picked: bool
   return (
     <Hand index={index}>
       <Knot on={picked}>
-        <Pressable testID={`together-company-${id}`} accessibilityRole="radio" accessibilityState={{ checked: picked }} accessibilityLabel={`${o.title}. ${o.line}`} onPress={onPress}
+        <Pressable testID={`together-company-${id}`} accessibilityRole="radio" accessibilityState={{ checked: picked }} aria-checked={picked} accessibilityLabel={`${o.title}. ${o.line}`} onPress={onPress}
           style={({ pressed }) => [s.door, flip ? s.doorRight : s.doorLeft, { minHeight: tiny ? G.doorTiny : short ? G.doorShort : G.door, backgroundColor: picked ? c.pick : pressed ? c.sunken : c.raised, borderColor: picked ? c.action : c.line }]}>
           <View style={s.doorFaces}><Faces ids={o.faces} size={tiny ? G.doorFaceTiny : small ? G.doorFaceShort : G.doorFace} /></View>
           <View style={s.doorWords}>
@@ -105,7 +105,7 @@ function Tile({ title, detail, picked, onPress, testID }: { title: string; detai
   const { c } = useLook();
   return (
     <Knot on={picked}>
-      <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: picked }} accessibilityLabel={`${title}. ${detail}`} onPress={onPress}
+      <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: picked }} aria-checked={picked} accessibilityLabel={`${title}. ${detail}`} onPress={onPress}
         style={({ pressed }) => [s.tile, { backgroundColor: picked ? c.pick : pressed ? c.sunken : c.raised, borderColor: picked ? c.action : c.line }]}>
         <Txt t="strong" center tone={picked ? 'pickInk' : 'ink'}>{title}</Txt>
         <Txt t="small" center tone="soft">{detail}</Txt>
@@ -152,7 +152,7 @@ function Never() {
 /* ---------------- a note to yourself ---------------- */
 
 export function NoteStep({ a, set }: StepProps) {
-  const { c } = useLook();
+  const { c, short } = useLook();
   return (
     <>
       <Heading title="Leave yourself a note" lead="It’ll say hello on the days it’s hard to begin." />
@@ -162,8 +162,8 @@ export function NoteStep({ a, set }: StepProps) {
           return (
             <Hand key={n.id} index={i + 1} style={s.noteSlot}>
               <Knot on={picked} style={{ transform: [{ rotate: `${G.noteTurn[i]}deg` }] }}>
-                <Pressable testID={`together-note-${n.id}`} accessibilityRole="radio" accessibilityState={{ checked: picked }} accessibilityLabel={n.text} onPress={() => set({ note: n.id })}
-                  style={[s.note, { backgroundColor: G.noteColor[i], borderColor: picked ? c.action : c.clear }]}>
+                <Pressable testID={`together-note-${n.id}`} accessibilityRole="radio" accessibilityState={{ checked: picked }} aria-checked={picked} accessibilityLabel={n.text} onPress={() => set({ note: n.id })}
+                  style={[s.note, { minHeight: short ? G.noteShort : G.note, backgroundColor: G.noteColor[i], borderColor: picked ? c.action : c.clear }]}>
                   <Txt t="heading" center>{n.text}</Txt>
                   {picked ? <Pop style={s.doorMark}><TiedMark /></Pop> : null}
                 </Pressable>
@@ -183,35 +183,42 @@ export function InviteStep({ a, set, onNext }: StepProps & { onNext: () => void 
   const { c } = useLook();
   const group = a.company === 'group';
   const noun = companyNoun(a) ?? 'them';
-  const sharing = a.share.moved || a.share.days;
-  const what = [a.share.moved ? 'that you moved today' : null, a.share.days ? `your days (${daysShort(a.days)})` : null].filter(Boolean).join(' and ');
+  const seen = [a.share.moved ? 'that you moved today' : null, a.share.days ? `your days (${daysShort(a.days)})` : null].filter(Boolean).join(' and ');
+  const can = [seen ? `see ${seen}` : null, a.share.cheers ? 'send you a cheer' : null].filter(Boolean).join(', and ');
+  // Naming the shared days is its own yes, and never goes to a group of people you haven’t met.
+  const days = !group && a.together.length ? daysShort(a.together) : null;
+  const sent = a.invite === 'send';
   return (
     <>
-      <Heading title={group ? 'Shall we find your group?' : `Ready to ask ${noun}?`} info="invite" />
+      <Heading title={group ? 'Find your group' : a.relation === 'other' ? 'Ask them along' : a.relation === 'child' || a.relation === 'sibling' ? 'Ask your family along' : `Ask ${noun} along`} info="invite" />
       <Hand index={1}>
         <View style={[s.letter, { backgroundColor: c.raised, borderColor: c.line }]}>
           <View style={s.letterArt}><Thing name="letter" size={G.letterArt} /></View>
           <Txt t="label" tone="soft">{group ? 'What the group hears' : 'Your message'}</Txt>
-          <Txt t="body">{group ? '“Someone new would like to join. Say hello if you’d like.”' : '“I’m starting something good for me, and I’d love your company. You’d get your own plan, made just for you.”'}</Txt>
-          {a.together.length ? <Txt t="label" tone="good">{`Together days: ${daysShort(a.together)}`}</Txt> : null}
+          {group ? <Txt>“Someone new would like to join. Say hello if you’d like.”</Txt> : (
+            <Txt accessibilityLiveRegion="polite">“I’m starting something good for me, and I’d love your company. You’d get your own plan.
+              {days && a.suggest ? <Txt t="strong" tone="good">{` Shall we do ${days} together?`}</Txt> : null}”</Txt>
+          )}
         </View>
       </Hand>
+      {days ? <Hand index={2}><Choice multi title={`Suggest ${days} together`} picked={a.suggest} onPress={() => set({ suggest: !a.suggest })} testID="together-suggest" /></Hand> : null}
       <Hand index={2}>
-        {sharing ? (
-          <Choice multi title="Yes, share this" detail={`After they join, ${noun} can see ${what}.`} picked={a.agreed} onPress={() => set({ agreed: !a.agreed })} testID="together-agree" />
+        {can ? (
+          <Choice multi title="Yes, share this" detail={`After they join, ${noun} can ${can}.`} picked={a.agreed} onPress={() => set({ agreed: !a.agreed })} testID="together-agree" />
         ) : (
           <View style={s.never}><Icon name="lock" size="inline" color={c.good} /><Txt t="small" tone="soft" style={s.shrink}>{`Private: ${noun} will only see the name you choose.`}</Txt></View>
         )}
       </Hand>
-      {sharing && !a.agreed ? <Txt t="small" tone="soft" center>Leave it empty and only your name is shown.</Txt> : null}
+      {can && !a.agreed ? <Txt t="small" tone="soft" center>Leave it empty to show only your name.</Txt> : null}
+      <View style={s.push} />
       <Hand index={3} style={s.actions}>
-        <Btn label={group ? 'Find me a group' : 'Write the invitation'} onPress={() => set({ invite: 'send' })} testID="together-invite-send" />
-        {a.invite === 'send' ? (
+        {sent ? null : <Btn label={group ? 'Find me a group' : 'Write the invitation'} onPress={() => set({ invite: 'send' })} testID="together-invite-send" />}
+        {sent ? (
           <View accessibilityLiveRegion="polite" style={[s.told, { backgroundColor: c.goodWash }]}>
-            <Txt t="small" tone="good" center>{group ? 'We’d let you know when there’s a place for you. This is a preview, so nothing was sent.' : 'Your phone’s share sheet would open here. This is a preview, so nothing was sent.'}</Txt>
+            <Txt t="small" tone="good" center>{group ? 'We’ll let you know when there’s a place for you. Nothing has been shared yet.' : 'Your phone’s share sheet opens here. Nothing has been sent yet.'}</Txt>
           </View>
         ) : null}
-        <Btn kind="soft" label={a.invite === 'send' ? 'Continue' : 'Maybe later'} onPress={() => { if (a.invite !== 'send') set({ invite: 'later' }); onNext(); }} testID="together-invite-later" />
+        <Btn kind={sent ? 'main' : 'soft'} label={sent ? 'Continue' : 'Maybe later'} onPress={() => { if (!sent) set({ invite: 'later' }); onNext(); }} testID="together-invite-later" />
       </Hand>
     </>
   );
@@ -235,11 +242,12 @@ export function KeepStep({ a, onNext }: { a: Answers; onNext: () => void }) {
           {a.company === 'solo' && note ? <Txt t="strong" center tone="pickInk">{`“${note}”`}</Txt> : null}
         </View>
       </Hand>
+      <View style={s.push} />
       <Hand index={2} style={s.actions}>
-        <Btn label="Continue with Apple" onPress={() => setTold('Sign in with Apple would open here. This is a preview, so nothing was created.')} testID="together-apple" />
-        <Btn kind="soft" label="Continue with email" onPress={() => setTold('Email sign-up would open here. This is a preview, so nothing was created.')} testID="together-email" />
+        <Btn kind={told ? 'soft' : 'main'} label="Continue with Apple" onPress={() => setTold('Apple’s sign-in opens here. Nothing has been created yet.')} testID="together-apple" />
+        <Btn kind="soft" label="Continue with email" onPress={() => setTold('A short email sign-up opens here. Nothing has been created yet.')} testID="together-email" />
         {told ? <View accessibilityLiveRegion="polite" style={[s.told, { backgroundColor: c.goodWash }]}>{say(told)}</View> : null}
-        <Btn kind="plain" label={told ? 'Continue' : 'Not now, just carry on'} onPress={onNext} testID="together-keep-later" />
+        <Btn kind={told ? 'main' : 'plain'} label={told ? 'Continue' : 'Not now, just carry on'} onPress={onNext} testID="together-keep-later" />
         <Txt t="small" tone="soft" center>By continuing you agree to the Terms and Privacy Policy.</Txt>
       </Hand>
     </>
@@ -274,9 +282,10 @@ const s = StyleSheet.create({
   never: { flexDirection: 'row', gap: sp.s8, justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: sp.s8 },
   notes: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s14, justifyContent: 'center' },
   noteSlot: { width: G.noteWidth },
-  note: { minHeight: G.note, borderRadius: round.soft, borderBottomRightRadius: sp.s6, borderWidth: stroke.pick, padding: sp.s14, alignItems: 'center', justifyContent: 'center' },
-  letter: { borderRadius: round.card, borderWidth: stroke.line, padding: sp.s20, paddingRight: G.letterPad, gap: sp.s6 },
+  note: { borderRadius: round.soft, borderBottomRightRadius: sp.s6, borderWidth: stroke.pick, padding: sp.s14, alignItems: 'center', justifyContent: 'center' },
+  letter: { borderRadius: round.card, borderWidth: stroke.line, paddingVertical: sp.s16, paddingLeft: sp.s20, paddingRight: G.letterPad, gap: sp.s4 },
   letterArt: { position: 'absolute', right: sp.s8, top: -sp.s14 },
+  push: { flexGrow: 1 },
   actions: { gap: sp.s10 },
   told: { borderRadius: round.soft, padding: sp.s14 },
   keepCard: { borderRadius: round.card, borderWidth: stroke.line, padding: sp.s20, gap: sp.s6 },

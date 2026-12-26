@@ -47,10 +47,10 @@ const pair = {
     { id: 'friend', x: 0.685, size: 0.88, z: 2, pose: 'hug', side: 'left', line: 240, tilt: -7, gaze: 'down', mood: 'kind' },
   ],
   hello: [lean('coral', 0.32, 0.92, 80, { side: 'left' }), { id: 'friend', x: 0.68, size: 0.86, z: 2, pose: 'wave', side: 'right', line: 236, tilt: -4, high: true }],
-  // Outer arms up, inner arms round each other.
+  // Hand in hand, high between their heads.
   hands: [
-    { id: 'coral', x: 0.355, size: 0.9, z: 3, pose: 'wave', side: 'left', line: 252, tilt: 6, high: true, mood: 'joy' },
-    { id: 'friend', x: 0.655, size: 0.9, z: 2, pose: 'wave', side: 'right', line: 258, tilt: -6, high: true, mood: 'joy' },
+    { id: 'coral', x: 0.25, size: 0.86, z: 3, pose: 'wave', side: 'right', line: 246, tilt: -5, join: 'friend', mood: 'joy' },
+    { id: 'friend', x: 0.75, size: 0.86, z: 2, pose: 'wave', side: 'left', line: 246, tilt: 5, join: 'coral', mood: 'joy' },
   ],
 } as const satisfies Record<string, readonly Spot[]>;
 
@@ -84,9 +84,9 @@ const crowd = {
     lean('plum', 0.9, 0.66, 72, { tilt: -4 }),
   ],
   hands: [
-    lean('fern', 0.11, 0.64, 70, { side: 'left', tilt: 6, mood: 'joy' }), lean('sky', 0.285, 0.64, 60, { z: 4, tilt: 5, side: 'left', mood: 'joy' }),
-    { id: 'coral', x: 0.5, size: 0.72, z: 1, pose: 'cheer', line: 262, high: true }, lean('marigold', 0.72, 0.64, 60, { z: 4, tilt: -5, mood: 'joy' }),
-    lean('plum', 0.9, 0.65, 72, { tilt: -6, mood: 'joy' }),
+    lean('fern', 0.09, 0.57, 72, { z: 5, side: 'left', tilt: 2, mood: 'joy' }), lean('sky', 0.245, 0.6, 58, { z: 4, tilt: -3, side: 'left', mood: 'joy' }),
+    { id: 'coral', x: 0.505, size: 0.62, z: 1, pose: 'cheer', line: 262, high: true }, lean('marigold', 0.76, 0.59, 58, { z: 4, tilt: 2, mood: 'joy' }),
+    lean('plum', 0.915, 0.57, 74, { z: 5, tilt: -2, mood: 'joy' }),
   ],
 } as const satisfies Record<string, readonly Spot[]>;
 
@@ -103,8 +103,8 @@ const trio = {
     lean('sky', 0.18, 0.84, 72, { side: 'left', tilt: 6, mood: 'joy' }), lean('coral', 0.5, 0.88, 80, { z: 4 }), lean('plum', 0.82, 0.84, 74, { tilt: -6, mood: 'joy' }),
   ],
   hands: [
-    lean('sky', 0.19, 0.8, 62, { z: 4, side: 'left', tilt: 6, mood: 'joy' }), { id: 'coral', x: 0.5, size: 0.84, z: 1, pose: 'cheer', line: 262, high: true },
-    lean('plum', 0.82, 0.8, 66, { z: 4, tilt: -6, mood: 'joy' }),
+    lean('sky', 0.16, 0.78, 62, { z: 4, side: 'left', tilt: 2, mood: 'joy' }), { id: 'coral', x: 0.5, size: 0.8, z: 1, pose: 'cheer', line: 262, high: true },
+    lean('plum', 0.86, 0.76, 66, { z: 4, tilt: -1, mood: 'joy' }),
   ],
 } as const satisfies Record<string, readonly Spot[]>;
 

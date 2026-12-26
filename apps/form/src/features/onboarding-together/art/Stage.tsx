@@ -11,7 +11,7 @@ import { Person, type PersonId } from './cast';
 import { bits, box, drift, fieldFor, foldLine, glow, order, pale, ribbon, stageFit, type Spot } from './cast.tokens';
 import { Bird, Mug } from './stageBits';
 import { layout, personHeight, type Beside, type Mark } from './stageLayout';
-import { places } from './stagePlaces';
+import { places, type Cast } from './stagePlaces';
 import { Ribbon } from './stageRibbons';
 
 export type SceneName =
@@ -35,10 +35,10 @@ const absolute = { position: 'absolute', left: 0, top: 0 } as const;
 
 type ActorProps = {
   id: PersonId; spot: Spot | null; mark: Mark | null; line: SharedValue<number>; width: number; still: boolean; nod: number; raised: boolean;
-  first: boolean; friend: PersonId;
+  first: boolean; friend: PersonId; middleShare: number; crowded: boolean;
 };
 /** One member of the cast: joins and leaves by the nearest side, and leans over to each new place. */
-const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, raised, first, friend }: ActorProps) {
+const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, raised, first, friend, middleShare, crowded }: ActorProps) {
   const [last, setLast] = useState<{ spot: Spot; mark: Mark } | null>(spot && mark ? { spot, mark } : null);
   const [here, setHere] = useState(spot !== null);
   const present = spot !== null && mark !== null;
@@ -85,11 +85,15 @@ const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, rai
   if (!here || !now) return null;
   const one = now.spot;
   const by = one.held?.[0];
+  // People at the sides lean in; whoever is in the middle leans one way, then the other.
+  const aside = to.x / width - middleShare;
+  const toward = Math.abs(aside) < 0.06 ? (nod % 2 ? 'right' : 'left') : aside < 0 ? 'right' : 'left';
   return (
     <Animated.View style={[absolute, { zIndex: one.z }, pivot, style]}>
       <Person
-        id={id} height={box.h * base} bleed still={still} nod={nod} pose={raised ? 'wave' : one.pose} gaze={one.gaze} side={one.side} dip={to.dip} high={raised || one.high}
+        id={id} height={box.h * base} bleed still={still} nod={nod} pose={raised ? 'wave' : one.pose} gaze={one.gaze} side={one.side} dip={to.dip} high={one.high}
         tilt={(one.tilt ?? 0) - to.turn * stageFit.counter} mood={one.mood}
+        join={one.join === 'friend' ? friend : one.join} holds={id === 'coral'} toward={toward} close={crowded}
         heldBy={by === 'friend' ? friend : by} heldSide={one.held?.[1]}
       />
     </Animated.View>
@@ -149,7 +153,7 @@ function Glow({ x, line, lift, size }: { x: number; line: SharedValue<number>; l
 }
 
 function Drifting({ index, step, still, width, height }: { index: 0 | 1 | 2; step: number; still: boolean; width: number; height: number }) {
-  const [shareX, shareY, degrees] = drift[step % drift.length][index];
+  const [shareX, shareY, degrees] = drift[step === 0 ? 0 : 1 + ((step - 1) % (drift.length - 1))][index];
   const x = useSharedValue(shareX * width);
   const y = useSharedValue(shareY * height);
   const turn = useSharedValue<number>(degrees);
@@ -205,16 +209,23 @@ export function Stage({ scene, company, friend = 'sky', ground, width, height, n
   const { top } = useSafeAreaInsets();
   const from = beside?.left;
   const to = beside?.right;
-  const few = (clear !== undefined && ground - clear < stageFit.fewBelow) || beside !== undefined;
   // Everyone rides on the page's edge: this line moves exactly as the page does.
   const line = useSharedValue(ground);
   useEffect(() => { line.value = still ? withTiming(ground, { duration: motion.calm }) : withSpring(ground, motion.sheet); }, [ground, still, line]);
   const mate = friend === 'coral' ? 'sky' : friend;
-  const spots = useMemo(() => places(scene, company, mate, calm || few), [scene, company, mate, calm, few]);
-  const marks = useMemo(
-    () => layout(spots, { ground, width, top, clear, beside: from !== undefined && to !== undefined ? { left: from, right: to } : undefined }),
-    [spots, ground, width, top, clear, from, to],
-  );
+  const { spots, marks } = useMemo<{ spots: Cast; marks: Partial<Record<PersonId, Mark>> }>(() => {
+    const free = clear === undefined ? Infinity : ground - clear;
+    // When very large words fill the welcome, the picture steps aside for them.
+    if (free < stageFit.noneBelow) return { spots: {}, marks: {} };
+    const under = places(scene, company, mate, calm || free < stageFit.fewBelow);
+    const below = layout(under, { ground, width, top, clear, tallHeader: from !== undefined });
+    if (from === undefined || to === undefined) return { spots: under, marks: below };
+    // On a low picture people stand beside the header text when that makes their faces clearly bigger.
+    const next = places(scene, company, mate, true);
+    const tall = layout(next, { ground, width, top, beside: { left: from, right: to } });
+    const bigger = (tall.coral?.k ?? 0) > (below.coral?.k ?? 0) * stageFit.worth;
+    return bigger ? { spots: next, marks: tall } : { spots: under, marks: below };
+  }, [scene, company, mate, calm, ground, width, top, clear, from, to]);
   const step = scenes.indexOf(scene);
   const [first, setFirst] = useState(true);
   useEffect(() => setFirst(false), []);
@@ -231,12 +242,15 @@ export function Stage({ scene, company, friend = 'sky', ground, width, height, n
     const lead = here[nod % here.length];
     const second = here.length > 2 ? here[(nod + 2) % here.length] : null;
     setCounts((now) => ({ ...now, [lead]: (now[lead] ?? 0) + 1, ...(second ? { [second]: (now[second] ?? 0) + 1 } : {}) }));
-    if (still || nod % 3 || scene === 'care') return undefined;
-    setRaised(here[(nod + 1) % here.length]);
+    // A raised hand only where nobody's face is beside it.
+    if (still || nod % 3 || scene === 'care' || here.length > 1) return undefined;
+    setRaised(here[0]);
     const timer = setTimeout(() => setRaised(null), stageFit.raise);
     return () => { clearTimeout(timer); setRaised(null); };
   }, [nod, spots, still, scene]);
 
+  const all = Object.values(marks);
+  const middleShare = all.length ? all.reduce((sum, one) => sum + one.x, 0) / all.length / width : 0.5;
   const solo = company === 'solo' && scene !== 'welcome';
   return (
     <View
@@ -249,7 +263,7 @@ export function Stage({ scene, company, friend = 'sky', ground, width, height, n
       {cast.map((id) => (
         <Actor
           key={id} id={id} spot={spots[id] ?? null} mark={marks[id] ?? null} line={line} width={width} still={still} nod={counts[id] ?? 0}
-          raised={raised === id} first={first} friend={mate}
+          raised={raised === id} first={first} friend={mate} middleShare={middleShare} crowded={all.length > 2}
         />
       ))}
       <Companions
