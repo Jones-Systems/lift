@@ -8,6 +8,7 @@
 // larger; readings are then kept inside that part. Without a view the whole box is shown.
 //
 // Pure: the same rep, moment and scale always give the same layout. `FormStage` only draws what this returns.
+import { RIG_PARTS } from '../../shared/figure/rig';
 import { flow } from '../tokens';
 import {
   CM_PER_UNIT, hipAgainstKnee, REP_PART_LABEL, REVIEW_LINE_X, repMoment, repSeconds, type Lens, type Point, type RepReview, type ReviewFrame,
@@ -171,8 +172,8 @@ export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: numb
     const text = `${Math.abs(offsetCm).toFixed(1)} cm`;
     const box = pillBox([0, 0], text, calloutSize);
     const lifted = barY - S.plateRadius - Math.max(S.dimLift, box.h / 2 + gap / 2);
-    // Alone on the stage the reading can rise clear of the head too, as far as the view allows.
-    const y = lens ? Math.max(top + inset + box.h / 2, lifted - S.dimLift) : lifted;
+    // Alone on the stage it is measured at the bar's own height, straight across the plate.
+    const y = lens ? barY : lifted;
     const ahead = offsetCm >= 0 ? 1 : -1;
     const reach = S.dimTick + gap;
     const beside = (side: number): Box => ({
@@ -181,8 +182,7 @@ export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: numb
     const centred: Box = { ...box, x: (lineX + barX) / 2 - box.w / 2, y: y - S.dimTick - box.h };
     const fits = (candidate: Box) => candidate.x >= left + inset && candidate.x + candidate.w <= right - inset && candidate.y >= top + inset
       && placed.every((other) => !overlaps(candidate, other, gap / 2));
-    // With the stage to itself it always stays on the bar's side, so it never jumps while a rep plays.
-    const spot = lens ? fit(beside(ahead)) : [beside(ahead), beside(-ahead), centred].find(fits) ?? fit(centred);
+    const spot = [beside(ahead), beside(-ahead), centred].find(fits) ?? fit(centred);
     placed.push(spot);
     drift = { x1: lineX, x2: barX, y, witness: { x: barX, y1: barY - S.plateRadius, y2: y }, pill: { text, size: calloutSize, box: spot } };
   }
@@ -197,23 +197,37 @@ export function stageOverlays(rep: RepReview, frame: ReviewFrame, progress: numb
   };
 }
 
+const ELBOW = RIG_PARTS.findIndex((card) => card.id === 'forearmNear');
+/** Half a card's width at the elbow and behind the hip, in stage units: what a reading has to clear there. */
+const ELBOW_HALF = 8;
+const SEAT_HALF = 14;
+/** The open side of the near elbow, in the rig's own units. */
+export const elbowBack = (frame: ReviewFrame): number => frame.solved[ELBOW * 3] - ELBOW_HALF;
+
 /** Where a word tag about one joint sits: beside the joint, on its open side, in points from the stage's top left. */
 export type JointTag = Readonly<{ key: 'knee' | 'hip' | 'back' | 'bar'; side: 'left' | 'right'; x: number; y: number }>;
 
 /**
  * The four live readings of the angles lens, each beside the part of the body it measures. The figure faces right, so
- * the hip and the back read on the left and the knee and the bar on the right; two tags on one side keep `spacePt` apart.
+ * the bar, the back and the hip read down its open left side and the knee reads in front of it: nothing is ever over
+ * the face, the plate or the clock. Tags on one side keep `spacePt` apart and stay below `topPt`.
  */
-export function jointTags(frame: ReviewFrame, view: StageView, unitsPerPt: number, spacePt: number, plateRadius: number = S.plateRadius): JointTag[] {
+export function jointTags(frame: ReviewFrame, view: StageView, unitsPerPt: number, { spacePt, topPt, plateRadius }: {
+  spacePt: number; topPt: number; plateRadius: number;
+}): JointTag[] {
   const pt = ([x, y]: Point): Point => [(x + S.rigShift - view.x) / unitsPerPt, (y - view.y) / unitsPerPt];
+  const [plateX, barY] = pt([frame.bar[0] - plateRadius, frame.bar[1]]);
+  const [elbowX] = pt([elbowBack(frame), 0]);
+  const [seatX, hipY] = pt([frame.hip[0] - SEAT_HALF, frame.hip[1]]);
   const [kneeX, kneeY] = pt([frame.knee[0] + S.arcRadius, frame.knee[1]]);
-  const [hipX, hipY] = pt([frame.hip[0] - S.arcRadius, frame.hip[1]]);
-  const [backX, backY] = pt([(frame.shoulder[0] * 2 + frame.hip[0]) / 3 - S.arcRadius, (frame.shoulder[1] * 2 + frame.hip[1]) / 3]);
-  const [barX, barY] = pt([frame.bar[0] + plateRadius, frame.bar[1]]);
+  const [, backAt] = pt([0, (frame.shoulder[1] * 2 + frame.hip[1]) / 3]);
+  // Upwards from the hip, then pushed down again if the bar is as high as the view allows.
+  const bar = Math.max(topPt, Math.min(barY, hipY - spacePt * 2));
+  const back = Math.max(bar + spacePt, Math.min(backAt, hipY - spacePt));
   return [
-    { key: 'knee', side: 'right', x: kneeX, y: Math.max(kneeY, barY + spacePt) },
-    { key: 'hip', side: 'left', x: hipX, y: hipY },
-    { key: 'back', side: 'left', x: backX, y: Math.min(backY, hipY - spacePt) },
-    { key: 'bar', side: 'right', x: barX, y: barY },
+    { key: 'knee', side: 'right', x: kneeX, y: kneeY },
+    { key: 'hip', side: 'left', x: seatX, y: Math.max(back + spacePt, hipY) },
+    { key: 'back', side: 'left', x: Math.min(elbowX, plateX), y: back },
+    { key: 'bar', side: 'left', x: plateX, y: bar },
   ];
 }

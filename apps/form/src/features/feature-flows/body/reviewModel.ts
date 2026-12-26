@@ -8,6 +8,8 @@
 // Every number is a hand-authored sample; no motion capture, video or third-party animation data.
 import { JOINTS, RIG_BOX, RIG_PARTS, solveRig, type Joint } from '../../shared/figure/rig';
 
+const NBSP = '\u00a0';
+
 export type RepPart = 'down' | 'pause' | 'up';
 export const REP_PARTS: readonly RepPart[] = ['down', 'pause', 'up'];
 export const REP_PART_LABEL: Record<RepPart, string> = { down: 'Down', pause: 'Pause', up: 'Up' };
@@ -37,7 +39,12 @@ export type RepReview = Readonly<{
   ankleBend: number;
   /** Furthest the bar moved ahead of the mid-foot line on the way up, in rig units. */
   drift: number;
+  /** The same rep of the set before, drawn pale behind this one, when that is where a cue was given. */
+  before?: Readonly<{ set: number; rep: RepReview }>;
 }>;
+
+/** One recorded set: what was lifted, and its reps in order. */
+export type ReviewSet = Readonly<{ exercise: string; set: number; sets: number; load: string; reps: readonly RepReview[] }>;
 
 export type Point = readonly [number, number];
 /** Places on the figure a coach would point at. */
@@ -245,17 +252,17 @@ export const SAMPLE_SET = {
   load: '60 kg',
   context: 'Set 2 of 3 · 60 kg · side view',
   reps: [
-    { id: 1, verdict: 'steady', headline: 'Smooth and steady', detail: 'The bar stayed over mid-foot and you reached your usual depth.', cue: null,
-      good: 'Easy down, a still pause, a strong stand.', focus: 'path', mark: null,
+    { id: 1, verdict: 'steady', headline: 'Smooth all the way', detail: 'The bar stayed over mid-foot and you reached your usual depth.', cue: null,
+      good: 'Controlled on the way down, steady on the way\u00a0up.', focus: 'path', mark: null,
       seconds: { down: 3.0, pause: 0.8, up: 2.1 }, kneeBend: 130, ankleBend: 36, drift: 1.1 },
-    { id: 2, verdict: 'steady', headline: 'Smooth and steady', detail: 'Very close to rep 1: same depth, same pace.', cue: null,
-      good: 'The same again: rep 1’s depth and pace.', focus: 'path', mark: null,
+    { id: 2, verdict: 'steady', headline: 'Smooth again', detail: 'Very close to rep 1: same depth, same pace.', cue: null,
+      good: 'The same depth and pace as rep 1.', focus: 'path', mark: null,
       seconds: { down: 3.1, pause: 0.9, up: 2.2 }, kneeBend: 131, ankleBend: 36, drift: 1.4 },
     { id: 3, verdict: 'look', headline: 'Quick on the way down', detail: 'You lowered in 1.7 seconds. Your other reps took about 3.',
       good: 'Full depth again, and the bar stayed close.', focus: 'pace', mark: { words: 'Count to three', at: 'thigh' },
       cue: 'Count “one, two, three” as you sit down.',
       seconds: { down: 1.7, pause: 0.3, up: 2.0 }, kneeBend: 128, ankleBend: 35, drift: 1.8 },
-    { id: 4, verdict: 'look', headline: 'Bar drifted forward standing up', detail: 'Halfway up, the bar moved ahead of your mid-foot line and your chest dipped.',
+    { id: 4, verdict: 'look', headline: 'The bar drifted forward', detail: 'Halfway up, the bar moved ahead of your mid-foot line and your chest dipped.',
       good: 'You took your time and reached full depth.', focus: 'path', mark: { words: 'Chest tall', at: 'chest' },
       cue: 'Think “chest tall” as you push the floor away.',
       seconds: { down: 2.9, pause: 0.8, up: 2.6 }, kneeBend: 130, ankleBend: 36, drift: 7.2 },
@@ -266,12 +273,49 @@ export const SAMPLE_SET = {
   ] satisfies RepReview[],
 } as const;
 
-/** A cue the person chose to carry into the next set: which rep it came from, and its short words. */
-export type KeptCue = { rep: number; words: string };
+/** The set before, as `SAMPLE_SET` holds it, for the reps of the next set that answer one of its cues. */
+const LAST = SAMPLE_SET.reps as readonly RepReview[];
+
+/**
+ * The set that is filmed next, just as invented. It is mostly smooth and not perfect: rep 4's bar stays much closer to
+ * the line than it did in the set before, rep 5 reaches full depth, and rep 3 is still a little quick.
+ */
+export const NEXT_SET: ReviewSet = {
+  exercise: SAMPLE_SET.exercise,
+  set: 3,
+  sets: SAMPLE_SET.sets,
+  load: SAMPLE_SET.load,
+  reps: [
+    { id: 1, verdict: 'steady', headline: 'Smooth all the way', detail: 'The bar stayed over mid-foot and you reached your usual depth.', cue: null,
+      good: 'Controlled on the way down, steady on the way\u00a0up.', focus: 'path', mark: null,
+      seconds: { down: 3.0, pause: 0.8, up: 2.2 }, kneeBend: 130, ankleBend: 36, drift: 1.2 },
+    { id: 2, verdict: 'steady', headline: 'Smooth again', detail: 'Very close to rep 1: same depth, same pace.', cue: null,
+      good: 'The same depth and pace as rep 1.', focus: 'path', mark: null,
+      seconds: { down: 2.9, pause: 0.8, up: 2.3 }, kneeBend: 130, ankleBend: 36, drift: 1.5 },
+    { id: 3, verdict: 'look', headline: 'A little quick going down', detail: 'You lowered in 2.1 seconds. Your other reps took about 3.',
+      good: 'Full depth, and slower than rep 3 of set 2.', focus: 'pace', mark: { words: 'Count to three', at: 'thigh' },
+      cue: 'Count “one, two, three” as you sit down.',
+      seconds: { down: 2.1, pause: 0.5, up: 2.1 }, kneeBend: 129, ankleBend: 35, drift: 1.6 },
+    { id: 4, verdict: 'steady', headline: 'The bar stayed close', detail: 'Halfway up, where the bar drifted in set 2, it stayed near your mid-foot line.', cue: null,
+      good: 'Within 2\u00a0cm this time. In set 2 it was 6.1\u00a0cm.', focus: 'path', mark: null,
+      seconds: { down: 3.0, pause: 0.8, up: 2.5 }, kneeBend: 130, ankleBend: 36, drift: 2.2, before: { set: 2, rep: LAST[3] } },
+    { id: 5, verdict: 'steady', headline: 'Full depth to finish', detail: 'Your last rep went as deep as the four before it.', cue: null,
+      good: 'Controlled on the way down, steady on the way\u00a0up.', focus: 'depth', mark: null,
+      seconds: { down: 2.8, pause: 0.6, up: 2.4 }, kneeBend: 129, ankleBend: 35, drift: 1.4 },
+  ],
+};
+
+/** The reps that were filmed of the next set: never none, never more than there are. */
+export function filmedSet(filmed: number): ReviewSet {
+  return { ...NEXT_SET, reps: NEXT_SET.reps.slice(0, Math.max(1, Math.min(NEXT_SET.reps.length, filmed))) };
+}
+
+/** A cue the person chose to carry into the next set: the set and rep it came from, and its short words. */
+export type KeptCue = { set: number; rep: number; words: string };
 
 /** The moment a rep is opened at: the one that shows what its headline is about. */
 export function openingProgress(rep: RepReview): number {
-  if (rep.verdict === 'look' && rep.focus === 'path') return partStart(rep, 'up') + (1 - partStart(rep, 'up')) * 0.5;
+  if (rep.focus === 'path' && (rep.verdict === 'look' || rep.before)) return partStart(rep, 'up') + (1 - partStart(rep, 'up')) * 0.5;
   // Halfway down is where a quick descent is at its quickest.
   if (rep.verdict === 'look' && rep.focus === 'pace') return partStart(rep, 'pause') * 0.5;
   return partStart(rep, 'pause') + 0.0001;
@@ -301,12 +345,43 @@ export function listed(ids: readonly number[]): string {
   return ids.length < 2 ? ids.join('') : `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
 }
 
-/** One warm line for the set. It leads with what went well and names a single thing to try. */
-export function setLine(reps: readonly RepReview[]): string {
+/** One warm line for the set. It leads with what went well and names one rep to start with. `short` fits a small phone. */
+export function setLine(reps: readonly RepReview[], short = false): string {
   const steady = reps.filter(isSteady).map((rep) => rep.id);
-  if (steady.length === reps.length) return 'Every rep was smooth. Lovely lifting.';
-  const well = steady.length ? `${steady.length > 1 ? 'Reps' : 'Rep'} ${listed(steady)} ${steady.length > 1 ? 'were' : 'was'} smooth.` : `${reps.length} reps done.`;
-  return `${well} One thing to try on rep\u00a0${reps[openingIndex(reps)].id}.`;
+  if (steady.length === reps.length) return reps.length === 1 ? 'That rep was smooth.' : reps.length === 2 ? 'Both reps were smooth.' : 'Every rep was smooth.';
+  const start = `${short ? 'See' : 'Start with'} rep${NBSP}${reps[openingIndex(reps)].id}.`;
+  if (!steady.length) return `${reps.length} ${reps.length > 1 ? 'reps' : 'rep'} done. ${start}`;
+  if (short && steady.length > 2) return `Reps ${listed(steady)} smooth. ${start}`;
+  return `${steady.length > 1 ? 'Reps' : 'Rep'} ${listed(steady)} ${steady.length > 1 ? 'were' : 'was'} smooth. ${start}`;
+}
+
+/** The rep of this set that shows how a cue kept from the set before went, or null when it was not filmed. */
+const answerTo = (kept: KeptCue, reps: readonly RepReview[]) => reps.find((rep) => rep.id === kept.rep) ?? null;
+
+/** The rep to open on: the one that answers the kept cue if there is one, or the one with the clearest thing to try. */
+export function firstToShow(reps: readonly RepReview[], kept: KeptCue | null): number {
+  const answer = kept ? answerTo(kept, reps) : null;
+  return answer ? reps.indexOf(answer) : openingIndex(reps);
+}
+
+/** The set's line when a cue was carried into it: what was kept, and what the same rep did this time. Only measured things. */
+export function keptLine(kept: KeptCue, reps: readonly RepReview[], short = false): string {
+  const cue = kept.words.charAt(0).toLowerCase() + kept.words.slice(1);
+  const rep = answerTo(kept, reps);
+  const last = LAST.find((item) => item.id === kept.rep);
+  if (!rep || !last) return short ? setLine(reps, true) : `You kept “${cue}”. ${setLine(reps)}`;
+  const on = `rep${NBSP}${rep.id}`;
+  if (last.focus === 'path') {
+    const cm = `${Math.ceil(repReadout(rep).driftCm)}${NBSP}cm`;
+    return short ? `“${kept.words}”: within ${cm} on ${on}.` : `You kept “${cue}”. Rep${NBSP}${rep.id} stayed within ${cm}.`;
+  }
+  if (last.focus === 'pace') {
+    const now = `${rep.seconds.down.toFixed(1)}${NBSP}s`;
+    return short ? `“${kept.words}”: ${now} on ${on}.` : `You kept “${cue}”. Rep${NBSP}${rep.id} went down in ${now}.`;
+  }
+  const deep = repReadout(rep).depth;
+  const where = deep === 'below' ? 'just below your knee' : deep === 'level' ? 'level with your knee' : 'above your knee';
+  return short ? `“${kept.words}”: ${deep} knee on ${on}.` : `You kept “${cue}”. Rep${NBSP}${rep.id} finished ${where}.`;
 }
 
 /* ---------------- frames, ready to draw ---------------- */
@@ -372,13 +447,17 @@ export function paceSteps(rep: RepReview, target: RepPart, step: number): { prog
   return steps;
 }
 
+/** The chest mark: how far down from the shoulder to the hip, and how far out from the spine. */
+const CHEST_DOWN = 0.1;
+const CHEST_OUT = 11.6;
+
 /** A place on the drawn figure, on the side facing the open half of the stage. */
 export function bodyPoint(frame: ReviewFrame, at: BodyPoint): Point {
   const along = (a: Point, b: Point, share: number): Point => [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share];
   if (at === 'hip') return [frame.hip[0] - 6, frame.hip[1] + 2];
   if (at === 'thigh') return along(frame.hip, frame.knee, 0.62);
-  const middle = along(frame.shoulder, frame.hip, 0.42);
+  // High on the front of the chest, out past the thread that runs down through the shoulder.
+  const high = along(frame.shoulder, frame.hip, CHEST_DOWN);
   const length = Math.hypot(frame.shoulder[0] - frame.hip[0], frame.shoulder[1] - frame.hip[1]) || 1;
-  // The front of the chest, a card's half width out from the spine.
-  return [middle[0] + ((frame.hip[1] - frame.shoulder[1]) / length) * 9, middle[1] + ((frame.shoulder[0] - frame.hip[0]) / length) * 9];
+  return [high[0] + ((frame.hip[1] - frame.shoulder[1]) / length) * CHEST_OUT, high[1] + ((frame.shoulder[0] - frame.hip[0]) / length) * CHEST_OUT];
 }

@@ -8,14 +8,11 @@ export const measure = {
     tape: body.color.sun,
     /** The far side of the tape, where it passes behind the body. */
     tapeBack: body.color.sunDeep,
-    /** Paper ground the scenes stand on. */
-    ground: body.color.sand,
     wash: body.color.sunwash,
     tapeInk: t.color.ink,
     cutEdge: t.color.surface,
     needle: t.color.action,
     needleEdge: t.color.surface,
-    glow: body.color.sunSoft,
     pool: body.color.water,
     /** Quiet stitches where the tape can go. */
     stitch: t.color.surface,
@@ -29,7 +26,6 @@ export const measure = {
     shade: t.color.ink,
     lens: t.color.surface,
     metal: t.color.controlBorder,
-    clear: t.color.transparent,
   },
 
   /** Heights that share out the first screen, so the part, the figure, the number, the tape and Save always fit. */
@@ -87,14 +83,14 @@ export const measure = {
     stitchOpacity: 0.9,
     /** How near a tap has to be to a part to choose it, in points. */
     tapReach: 48,
-    tailSamples: 34,
+    tailSamples: 72,
     /** Ticks on the loose end keep the big tape's spacing and slide with it. */
     tailTick: 5,
     tailInset: 0.6,
     tailTickWidth: 1,
     /** How close to the screen's edge the loose end swings, as it leaves the body and as it comes round: a flat, easy fall. */
     tailPull: 26,
-    tailFoot: 2,
+    tailFoot: -10,
     poolRx: 0.27,
     poolRy: 8,
     discR: 0.47,
@@ -129,7 +125,6 @@ export const measure = {
     major: 20,
     tickWidth: 1,
     majorWidth: 1.6,
-    tickInset: 0,
     numberTop: 24,
     numberTopCompact: 20,
     numberBox: 60,
@@ -211,7 +206,6 @@ export const measure = {
     /** Up to this text size a value fits beside the thread. */
     labelRoomy: 1.25,
     unitInset: 6,
-    guideDash: '2 5',
     guide: 1.4,
     grid: 1,
     gridDash: '1 7',
@@ -241,7 +235,6 @@ export const measure = {
     dot: 6,
     dotEdge: 2.6,
     gap: t.space.s12,
-    bin: flow.frame.target,
   },
 
   consent: { icon: 34, rowGap: t.space.s12, gap: t.space.s12, maxHeight: 0.62, maxHeightLarge: 0.38, thread: 2.4 },

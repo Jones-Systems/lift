@@ -5,9 +5,10 @@
 // It moves in three ways and no others: it plays at the rep's true speed, it follows a finger exactly, or it folds the
 // figure from one pose to another by its joints. Anything a person does replaces whatever was moving, at once.
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { review } from './review.tokens';
-import { frameAt, inStep, mixFrames, openingProgress, partStart, repSeconds, reviewFrame, sameSecond, type RepReview, type ReviewFrame } from './reviewModel';
+import { frameAt, inStep, mixFrames, openingProgress, partStart, repMoment, repSeconds, reviewFrame, sameSecond, type RepReview, type ReviewFrame } from './reviewModel';
 
 const TIME = review.time;
 
@@ -21,8 +22,10 @@ export type PlayerState = Readonly<{
   landed: boolean;
   /** How many times this rep has been played to its end since it was picked, so its mark and the floor answer each one. */
   finished: number;
-  /** The rep shown behind for comparison, and how far it has stepped out from behind the figure. */
+  /** The rep to compare with, and how far it has stepped out (0–1) from behind this one to stand beside it. */
   ghost: number | null; ghostOut: number;
+  /** Whether the two are being compared. It turns off at once, while the other rep is still stepping back in. */
+  comparing: boolean;
 }>;
 
 const ease = (u: number) => 1 - (1 - u) ** 3;
@@ -34,14 +37,14 @@ export function createPlayer(reps: readonly RepReview[], start: { index: number;
   const first = start.progress ?? openingProgress(reps[start.index]);
   let state: PlayerState = {
     index: start.index, progress: first, frame: reviewFrame(reps[start.index], first), trail: first, head: first,
-    playing: false, landed: start.landed ?? false, finished: 0, ghost: null, ghostOut: 0,
+    playing: false, landed: start.landed ?? false, finished: 0, ghost: null, ghostOut: 0, comparing: false,
   };
   let calm = false;
   let raf: number | null = null;
   let last: number | null = null;
   /** The fold in hand: where it started, how far along it is, and whether it ends on the rep's moment. */
   let fold: { from: PlayerState; at: number; ms: number; trailFrom: number; landed: boolean } | null = null;
-  let ghostAt: number | null = null;
+  let stride: { from: number; to: number; at: number } | null = null;
   const listeners = new Set<() => void>();
 
   const set = (next: Partial<PlayerState>) => {
@@ -74,14 +77,14 @@ export function createPlayer(reps: readonly RepReview[], start: { index: number;
       over = progress >= 1;
       if (over) { next.playing = false; next.finished = state.finished + 1; }
     }
-    if (ghostAt !== null) {
-      ghostAt += elapsed;
-      next.ghostOut = ease(Math.min(1, ghostAt / TIME.ghostMs));
-      if (ghostAt >= TIME.ghostMs) ghostAt = null;
+    if (stride) {
+      stride.at += elapsed;
+      next.ghostOut = stride.from + (stride.to - stride.from) * ease(Math.min(1, stride.at / TIME.ghostMs));
+      if (stride.at >= TIME.ghostMs) { if (stride.to === 0) next.ghost = null; stride = null; }
     }
     set(next);
     if (over) rest();
-    if (fold || state.playing || ghostAt !== null) { raf ??= requestAnimationFrame(tick); } else last = null;
+    if (fold || state.playing || stride) { raf ??= requestAnimationFrame(tick); } else last = null;
   }
 
   /** Folds from whatever is on screen to a moment of a rep. With Reduce Motion it is simply there. */
@@ -100,9 +103,9 @@ export function createPlayer(reps: readonly RepReview[], start: { index: number;
     wake();
   }
 
-  /** After a rep has played out: a rep with something to try folds back to that moment; a smooth one stays standing. */
+  /** After a rep has played out: one with a moment to look at folds back to it; any other stays standing. */
   function rest() {
-    if (rep().verdict === 'look') foldTo(state.index, openingProgress(rep()), { landed: true });
+    if (rep().verdict === 'look' || rep().before) foldTo(state.index, openingProgress(rep()), { landed: true });
   }
 
   const player = {
@@ -129,7 +132,11 @@ export function createPlayer(reps: readonly RepReview[], start: { index: number;
       set({ progress, head: progress, trail: progress, frame: reviewFrame(rep(), progress), playing: false, landed: false });
     },
     jump(value: number) { foldTo(state.index, clamp01(value), { ms: TIME.restartMs }); },
-    pick(index: number) { foldTo(index, openingProgress(reps[index]), { redraw: true, landed: true }); },
+    pick(index: number) {
+      // A rep is never compared with itself.
+      if (index === state.ghost) { stride = null; set({ ghost: null, ghostOut: 0, comparing: false }); }
+      foldTo(index, openingProgress(reps[index]), { redraw: true, landed: true });
+    },
     /** Reduce Motion's play button: on to the next named moment of the rep, then around again. */
     step() {
       const up = partStart(rep(), 'up');
@@ -139,12 +146,14 @@ export function createPlayer(reps: readonly RepReview[], start: { index: number;
       foldTo(state.index, progress, { landed: Math.abs(progress - moment) < 0.001 });
     },
     compare(ghost: number | null) {
-      ghostAt = ghost === null || calm ? null : 0;
-      set({ ghost, ghostOut: ghost === null || !calm ? 0 : 1 });
-      if (ghostAt !== null) wake();
+      const to = ghost === null ? 0 : 1;
+      if (calm) { stride = null; set({ ghost, ghostOut: to, comparing: ghost !== null }); return; }
+      stride = { from: state.ghostOut, to, at: 0 };
+      set({ ghost: ghost ?? state.ghost, comparing: ghost !== null });
+      wake();
     },
-    stop() { if (raf !== null) cancelAnimationFrame(raf); raf = null; fold = null; },
-    /** The rep behind, at the same point of the lift, or at the same second when it is the pace that is compared. */
+    stop() { if (raf !== null) cancelAnimationFrame(raf); raf = null; fold = null; stride = null; },
+    /** The rep beside it, at the same point of the lift, or at the same second when it is the pace that is compared. */
     ghostFrame(bySecond: boolean): ReviewFrame | null {
       if (state.ghost === null || state.ghost === state.index) return null;
       const other = reps[state.ghost];
@@ -163,6 +172,14 @@ export function useReviewPlayer(reps: readonly RepReview[], start: { index: numb
   useEffect(() => { player.setCalm(reduce); }, [player, reduce]);
   useEffect(() => () => player.stop(), [player]);
   return player;
+}
+
+/** Moves to `value` under a finger, and ticks once when that crosses into another part of the rep. */
+export function scrubTo(player: Player, value: number) {
+  const before = player.get();
+  const rep = player.reps[before.index];
+  if (repMoment(rep, value).part !== repMoment(rep, before.progress).part) haptic('selection');
+  player.seek(value);
 }
 
 /** Listens to one part of the replay. Return a number, a string or a kept object, so unrelated ticks change nothing. */

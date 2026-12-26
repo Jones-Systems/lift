@@ -16,8 +16,10 @@ import { scan } from './scan.tokens';
 
 export type ScanStep = 'guide' | 'frame' | 'live' | 'done';
 
-export function ScanFlow({ step, onStep, onClose, onReview }: {
-  step: ScanStep; onStep: (step: ScanStep) => void; onClose: () => void; onReview: (reps: number) => void;
+export function ScanFlow({ step, onStep, onClose, onReview, onFilmed }: {
+  step: ScanStep; onStep: (step: ScanStep) => void; onClose: () => void; onReview: () => void;
+  /** The set just filmed, by its number of reps; null when that film is deleted. */
+  onFilmed: (reps: number | null) => void;
   /** The cue kept from the last set, if any. */
   kept: KeptCue | null;
 }) {
@@ -32,14 +34,14 @@ export function ScanFlow({ step, onStep, onClose, onReview }: {
   const toFrame = useCallback(() => { lastPose.current = null; onStep('frame'); }, [onStep]);
   const toGuide = useCallback(() => { lastPose.current = null; onStep('guide'); }, [onStep]);
   const toLive = useCallback(() => onStep('live'), [onStep]);
-  const toDone = useCallback((count: number) => { setReps(count); onStep('done'); }, [onStep]);
+  const toDone = useCallback((count: number) => { setReps(count); onFilmed(count); onStep('done'); }, [onFilmed, onStep]);
 
   return (
     <View testID="body-scan" style={s.screen}>
       {step === 'guide' ? <><LightBackdrop /><ScanGuide insetTop={top} insetBottom={bottom} onOpen={toFrame} onClose={onClose} /></> : null}
       {step === 'frame' ? <ScanFrame layout={layout} onStart={toLive} onClose={onClose} /> : null}
       {step === 'live' ? <ScanLive layout={layout} lastPose={lastPose} onDone={toDone} onClose={onClose} onGuide={toGuide} /> : null}
-      {step === 'done' ? <ScanDone layout={layout} reps={reps} lastPose={lastPose} onReview={() => onReview(reps)} onAgain={toFrame} onClose={onClose} /> : null}
+      {step === 'done' ? <ScanDone layout={layout} reps={reps} lastPose={lastPose} onReview={onReview} onAgain={toFrame} onClose={onClose} /> : null}
     </View>
   );
 }

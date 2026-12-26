@@ -11,7 +11,7 @@ import { review } from './review.tokens';
 import { SAMPLE_SET, type Lens, type RepReview } from './reviewModel';
 import { useReviewPlayer } from './reviewPlayer';
 import { LensGlyph } from './ReviewMore';
-import { Ripple } from './ReviewStage';
+import { Light } from './ReviewStage';
 
 /** The three readings of a replay, each with its own little drawing. */
 const SHOWS: readonly [Lens, string][] = [['path', 'Where the bar travels'], ['depth', 'How deep you sit'], ['pace', 'How fast each part is']];
@@ -30,7 +30,8 @@ export function EmptyReview({ onFilm }: { onFilm: () => void }) {
     <View testID="review-empty" style={s.empty}>
       <Pressable testID="review-empty-figure" accessibilityRole="button" accessibilityLabel="Show a sample squat again" onPress={() => { haptic('selection'); player.toggle(); }}
         style={{ width, height: stageHeight(width) }}>
-        <FormStage player={player} lens={null} width={width} label="A paper figure doing one squat, seen from the side, with the bar’s path drawn beside it." under={<Ripple player={player} width={width} />} />
+        <FormStage player={player} lens={null} width={width} label="A paper figure doing one squat, seen from the side, with the bar’s path drawn beside it." />
+        <Light player={player} width={width} />
       </Pressable>
       <Gutter>
         <View style={s.words}>

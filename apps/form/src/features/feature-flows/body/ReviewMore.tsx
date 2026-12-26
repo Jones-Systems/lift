@@ -83,7 +83,7 @@ export function LensGlyph({ lens, order, size = M.glyph }: { lens: Lens; order: 
 /** What stands out across the set, from the numbers alone. */
 export function setWords(reps: readonly RepReview[]): string {
   const base = steadiestRep(reps);
-  if (!base) return 'Your hip through every rep, against the height of your knee.';
+  if (!base || reps.length < 2) return 'Your hip, against the height of your knee.';
   // How far the hip is below the knee at the bottom, in stage units: the same reading the depth lens gives.
   const hip = (rep: RepReview) => { const bottom = frameAt(rep, partStart(rep, 'pause') + 0.0001); return bottom.hip[1] - bottom.knee[1]; };
   const parts: string[] = [];
@@ -91,10 +91,10 @@ export function setWords(reps: readonly RepReview[]): string {
   if (quick) parts.push(`Rep ${quick.id} went down in ${oneDecimal(quick.seconds.down)} s; rep ${base.id} took ${oneDecimal(base.seconds.down)} s.`);
   const high = reps.find((rep) => (hip(base) - hip(rep)) * CM_PER_UNIT > 3);
   if (high) parts.push(`Rep ${high.id} stopped ${Math.round((hip(base) - hip(high)) * CM_PER_UNIT)} cm higher.`);
-  return parts.length ? parts.join(' ') : 'Every rep went down at the same pace, to the same depth.';
+  return parts.length ? parts.join(' ') : `${reps.length === 2 ? 'Both reps' : 'Every rep'} went down at much the same pace, to the same depth.`;
 }
 
-/** The five reps side by side on one time scale and one knee line: how fast each went down, and how far. */
+/** The reps side by side on one time scale and one knee line: how fast each went down, and how far. */
 export function SetWaves({ reps, selected, seen, onPick }: { reps: readonly RepReview[]; selected: number; seen: boolean; onPick: (index: number) => void }) {
   const { width, gutter, large, fontScale } = useFlowEnv();
   // The marks under the reps can only grow as far as the narrowest rep is wide; each one is also a labelled button.
@@ -103,7 +103,7 @@ export function SetWaves({ reps, selected, seen, onPick }: { reps: readonly RepR
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const scene = useMemo(() => {
     const total = reps.reduce((sum, rep) => sum + repSeconds(rep), 0) + W.pause * (reps.length - 1);
-    const perSecond = (width - gutter * 2) / total;
+    const perSecond = (width - gutter * 2) / Math.max(total, W.leastSeconds);
     const frames = reps.map((rep) => Array.from({ length: W.samples + 1 }, (_, index) => frameAt(rep, index / W.samples)));
     const top = frames[0][0].hip[1];
     const low = Math.max(...frames.flat().map((frame) => frame.hip[1]));
@@ -164,6 +164,7 @@ const CANNOT = [
   'It can’t show your knees or feet from the front.',
   'It can’t tell how a rep felt. You know that best.',
   'The figure is flat, so it folds but doesn’t turn.',
+  'Centimetres and degrees are estimates from the video.',
   'Your video stays on your phone and is never shown to anyone.',
 ];
 

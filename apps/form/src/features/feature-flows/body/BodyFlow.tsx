@@ -31,8 +31,8 @@ const SCAN_STATES: Record<ScanStep, BodyState> = { guide: 'scan', frame: 'scan-f
 
 export function BodyFlow({ state }: { state: BodyState }) {
   const [screen, setScreen] = useState<BodyState>(state);
-  // How many reps of the next set have been filmed here; null until one is. `fresh` is the first look at them, when
-  // the reps draw themselves in once.
+  // How many reps of the next set have been filmed here; null until one is, and again if that film is deleted. Leaving
+  // the finish by any door still finds it. `fresh` is the first look, when the reps draw themselves in once.
   const [filmed, setFilmed] = useState<number | null>(null);
   const [fresh, setFresh] = useState(false);
   // The one cue the person chose to carry into the next set. It lives here so every screen of the flow remembers it.
@@ -47,8 +47,8 @@ export function BodyFlow({ state }: { state: BodyState }) {
   const step = SCAN_STEPS[screen];
   if (step) {
     return (
-      <ScanFlow step={step} onStep={(next) => go(SCAN_STATES[next])} onClose={() => go(home)} kept={kept}
-        onReview={(reps) => { setFilmed(reps); setFresh(true); setScreen('review'); }} />
+      <ScanFlow step={step} onStep={(next) => go(SCAN_STATES[next])} onClose={() => go(home)} kept={kept} onFilmed={(reps) => setFilmed(reps || null)}
+        onReview={() => { setFresh(true); setScreen('review'); }} />
     );
   }
   if (screen === 'review' || screen === 'review-empty') {
