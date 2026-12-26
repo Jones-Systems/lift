@@ -175,7 +175,7 @@ export function Stage({ sceneKey, def, p, answers, caption, whyLabel, onWhy, top
       <Reanimated.View style={[s.stageInner, drift]}>
         <View style={{ height: top }} />
         {caption ? (
-          <View style={s.captionRow}>
+          <View style={[s.captionRow, book.small && s.captionSmall]}>
             <T role="caption" style={s.flex}>{caption}</T>
             {onWhy ? <WhyButton label={whyLabel ?? 'Why?'} onPress={onWhy} testID="why-open" /> : null}
           </View>
@@ -450,6 +450,7 @@ const s = StyleSheet.create({
   stage: { width: '100%', overflow: 'hidden', flexGrow: 1 },
   stageInner: { flex: 1, width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center' },
   captionRow: { flexDirection: 'row', alignItems: 'flex-start', gap: sp.s8, paddingHorizontal: geo.gutter },
+  captionSmall: { paddingHorizontal: geo.gutterSmall },
   artBox: { flex: 1, minHeight: geo.artMin, alignItems: 'center', justifyContent: 'flex-end', marginBottom: sp.s8 },
   canvas: { position: 'absolute', bottom: 0, overflow: 'visible' },
   controls: { zIndex: 1 },

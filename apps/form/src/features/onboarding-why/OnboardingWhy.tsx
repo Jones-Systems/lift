@@ -90,7 +90,7 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
         scrollEventThrottle={16} onScroll={(event) => { offset.value = event.nativeEvent.contentOffset.y; }}>
         <Stage sceneKey={topicId} def={scene} p={p} answers={answers} caption={page === 'welcome' ? undefined : topic.caption} whyLabel={topic.ask}
           onWhy={() => openWhy()} top={headerTop + geo.header} hero={page === 'welcome'} scroll={offset} update={update}>
-          {page === 'welcome' ? <View style={s.hero}><T role="hero" accessibilityRole="header">Strong is for everyday things.</T></View> : null}
+          {page === 'welcome' ? <View style={[s.hero, book.small && s.bodySmall]}><T role="hero" accessibilityRole="header">Strong is for everyday things.</T></View> : null}
         </Stage>
         <PageSlide pageKey={page} direction={direction}>
           <View style={[s.body, book.small && s.bodySmall]} testID={`why-page-${page}`}><PageBody {...props} /></View>
