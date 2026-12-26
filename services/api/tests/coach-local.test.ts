@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { Hono } from 'hono';
 import { isoWeekday } from '../src/activity/calendar.js';
-import { catalogSeed } from '../src/catalog.js';
+import { catalogSeed, exerciseSeed } from '../src/catalog.js';
 import { coachDeletion, coachOwnedTables, coachTurn, createCoachLifecycleAdapter, mountCoachRoutes,
   type CoachCompletionPort, type CoachEditResult, type CoachHistory, type CoachProposal } from '../src/coach/index.js';
 import { Domain } from '../src/domain.js';
@@ -355,6 +355,78 @@ test('an exercise missing from the plan never inherits the previous or selected 
     assert.equal(answer.proposal, null, message);
     assert.match(answer.reply, missing);
     assert.match(answer.reply, /\?/);
+  }
+  assert.deepEqual(f.current(), f.plan);
+});
+
+test('Coach asks when a named edit conflicts with the selected row', async t => {
+  const f = setup(t), selection = { itemId: 'item-2' };
+  for (const message of ['remove the goblet squat', 'swap squat for calf raise', 'move squat first',
+    'remove the lunge', 'remove the barbell row', 'remove squat and row']) {
+    const answer = await f.turn(message, selection);
+    assert.equal(answer.proposal, null, message);
+    assert.match(answer.reply, /Which exercise/, message);
+  }
+  for (const message of ['remove it', 'remove this exercise', 'remove the row']) {
+    const { proposal } = await f.turn(message, selection);
+    assert.deepEqual(proposal?.operations, [{ kind: 'remove_item', itemId: selection.itemId }], message);
+  }
+  assert.deepEqual(f.current(), f.plan);
+});
+
+test('Coach respects an exact catalog ID or name even when only a similar exercise is in the plan', async t => {
+  const f = setup(t), pike = { ...f.plan.items[0]!, id: 'pike', exerciseId: 'starter-pike-push-up' };
+  for (const ex of exerciseSeed.filter(ex => ex.id === 'starter-push-up' || ex.id === pike.exerciseId))
+    f.db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)').run(ex.id, JSON.stringify(ex));
+  f.domain.patchPlan(f.one.accountId, f.plan.id, { expectedRevision: 1, items: [pike, ...f.plan.items.slice(1)] });
+  for (const selection of [{ itemId: pike.id }, {}]) {
+    for (const message of ['remove starter-push-up', 'remove the push-up', 'set push-up to 3 sets']) {
+      const answer = await f.turn(message, selection);
+      assert.equal(answer.proposal, null, message);
+      assert.match(answer.reply, /Which exercise/, message);
+    }
+    const { proposal } = await f.turn('remove the pike push-up', selection);
+    assert.deepEqual(proposal?.operations, [{ kind: 'remove_item', itemId: pike.id }]);
+  }
+});
+
+test('Coach keeps leading words that belong to an exact exercise name', async t => {
+  const f = setup(t), account = f.one.accountId;
+  createCustomExercise(f.db, account, 'create', customExerciseCreate.parse({ name: 'My Goblet Squat' }));
+  const [exercise] = listCustomExercises(f.db, account);
+  assert.ok(exercise);
+  const custom = { ...f.plan.items[0]!, id: 'custom-squat', exerciseId: exercise.id };
+  f.domain.patchPlan(account, f.plan.id, { expectedRevision: 1, items: [...f.plan.items, custom] });
+  const message = 'remove "My Goblet Squat"';
+  for (const selection of [{}, { itemId: custom.id }]) {
+    const { proposal } = await f.turn(message, selection);
+    assert.deepEqual(proposal?.operations, [{ kind: 'remove_item', itemId: custom.id }]);
+  }
+  assert.equal((await f.turn(message, { itemId: f.plan.items[0]!.id })).proposal, null);
+  assert.deepEqual((await f.turn('remove the goblet squat')).proposal?.operations,
+    [{ kind: 'remove_item', itemId: f.plan.items[0]!.id }]);
+});
+
+test('Coach asks for whole minutes instead of using the tail of a fractional duration', async t => {
+  const f = setup(t);
+  for (const message of ['shorten today by ½ minute', 'shorten today to 20½ minutes', 'shorten today to 20 ⅓ minutes',
+    'shorten today to 20.5 minutes', 'shorten today by .5 minutes', 'set the workout to 20,5 min',
+    'add 1/5 minutes', 'shorten today by 1 / 2 minute', 'shorten today by 1⁄2 minute',
+    'shorten today by ½ a minute', 'shorten today by 1∕2 minute', 'shorten today by 1 ∕ 2 a minute']) {
+    const answer = await f.turn(message);
+    assert.equal(answer.proposal, null, message);
+    assert.match(answer.reply, /whole minutes/i, message);
+  }
+  assert.deepEqual(f.current(), f.plan);
+});
+
+test('Coach accepts whole minutes after punctuation and in relative and hyphenated requests', async t => {
+  const f = setup(t);
+  for (const message of ['shorten today to 20 minutes', 'shorten today by 20 min', 'make this a 20-minute workout',
+    'Shorten Day 1, 20 minutes', 'Shorten Day 1. 20 minutes', 'Shorten it... 20 minutes', 'Shorten today (quick), 20 minutes']) {
+    const { proposal } = await f.turn(message);
+    assert.deepEqual(proposal?.operations[0], { kind: 'update_minutes', minutes: 20 }, message);
+    assert.ok(proposal?.previewItems.every(item => item.setTarget === 2), message);
   }
   assert.deepEqual(f.current(), f.plan);
 });

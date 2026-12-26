@@ -49,7 +49,10 @@ function validationWindow(document: ScheduleDocument, now: string) {
  * Streaks and statistics never read this document: they count finished workouts only, so moving,
  * skipping or shifting a planned session cannot change them.
  */
-export function createScheduleService(domain: Domain, options: Readonly<{ clock?: () => number }> = {}) {
+export function createScheduleService(domain: Domain, options: Readonly<{
+  clock?: () => number;
+  registerArchiveHook?: boolean;
+}> = {}) {
   const db = domain.db, clock = options.clock ?? Date.now;
 
   const activePlans = (accountId: string): Map<string, ResolvePlan & { legacy: boolean; updatedAt: string }> =>
@@ -234,7 +237,7 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
   }
 
   /** Archiving a plan takes its sessions off the open days, so earlier days are kept first and older requests go stale. */
-  domain.beforePlanArchive = (accountId, planId) => {
+  function beforePlanArchive(accountId: string, planId: string) {
     const row = stored(accountId);
     if (!row?.data.includes(planId)) return;
     const state = current(accountId), opened = openLog(accountId, state.document, activePlans(accountId));
@@ -242,7 +245,8 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
     const recorded = new Set(opened.fixed.sessions.map(session => session.sessionId));
     const after = opened.before.filter(slot => slot.planId !== planId || recorded.has(idOf(slot)));
     store(accountId, state, opened, state.document, after);
-  };
+  }
+  if (options.registerArchiveHook !== false) domain.beforePlanArchive = beforePlanArchive;
 
   /** A derived schedule has no stored revision. Requests that name only a date must show which suggestion they saw. */
   const checkRevision = (state: Current, expected: number, options: WriteOptions, dateOnly = false) => {
