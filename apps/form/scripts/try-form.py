@@ -40,6 +40,7 @@ EMAILS = [f'test{number}@synthetic.invalid' for number in range(1, 11)]
 PASSWORD = 'Made-up-data-only-1'
 PHONE_BUNDLE = 'com.jonessystems.form.private.exp-10'
 LAUNCH_MARKER = '.launch-ready'
+RELEASE_MARKER = '.try-form-release'
 LAUNCHER_ENTRY = Path('Form test server.app/Contents/MacOS/server')
 CANCEL_GRACE_SECONDS = 2
 _sigterm_allowed = False
@@ -215,6 +216,17 @@ def private(path):
     return path
 
 
+def releases_root(home, *, create=False):
+    releases = home / 'api-releases'
+    if create and not releases.is_symlink():
+        private(releases)
+    if releases.is_symlink():
+        raise SystemExit(f'Refusing symlinked release directory: {releases}')
+    if create and not releases.is_dir():
+        raise SystemExit(f'Expected a release directory: {releases}')
+    return releases
+
+
 def extract_legacy_archive(package, source):
     """Copy only files and directories, without applying archive owners or special modes."""
     root = source.resolve()
@@ -274,7 +286,7 @@ def stop_server(target):
 
 def _stop_server(target, *, keep_active_pid=False):
     home = HOME / target
-    releases = (home / 'api-releases').resolve()
+    releases = releases_root(home.resolve())
     pid_file = home / 'server.pid'
     active_release_pid = pid_file.resolve() if pid_file.is_symlink() else None
     if (active_release_pid is not None and active_release_pid.name == pid_file.name
@@ -441,6 +453,7 @@ exec /usr/bin/env -i {shlex.join([*settings, *map(str, command)])} </dev/null >{
 
 
 def prune_previous_runtimes(home, runtime, previous_release_pid):
+    releases = releases_root(home)
     # build/lift expects to recreate the legacy API directory with copytree.
     installed = home / 'api'
     if installed.is_symlink():
@@ -450,9 +463,11 @@ def prune_previous_runtimes(home, runtime, previous_release_pid):
 
     if previous_release_pid is not None:
         previous_release_pid.unlink(missing_ok=True)
-    for older in runtime.parent.iterdir():
+    for older in releases.iterdir():
+        marker = older / RELEASE_MARKER
         # A failed launch can leave an unconfirmed PID without an active link.
-        if (older != runtime and older.is_dir() and not older.is_symlink()
+        if (older != runtime and not older.is_symlink() and older.is_dir()
+                and not marker.is_symlink() and marker.is_file()
                 and not os.path.lexists(older / 'server.pid')):
             shutil.rmtree(older)
 
@@ -462,6 +477,7 @@ def start_server(target):
     sha = capture(['git', 'rev-parse', '--verify', 'HEAD'], cwd=ROOT)
     home_alias = private(private(HOME) / target)
     home = home_alias.resolve()
+    releases_root(home)
     active_pid = home / 'server.pid'
     staging = None
     with install_sigterm_handler():
@@ -480,6 +496,7 @@ def start_server(target):
             ready = private(staging / 'api')
             for name in ('dist', 'node_modules', 'package.json'):
                 (api / name).rename(ready / name)
+            (ready / RELEASE_MARKER).touch(mode=0o600, exist_ok=False)
 
             with server_lock(home):
                 # Keep the previous PID record until the replacement is confirmed and published.
@@ -489,7 +506,7 @@ def start_server(target):
                     existing_health = health(origin)
                 if existing_health:
                     raise SystemExit(f'Another program already answers on {origin}')
-                releases = private(home / 'api-releases').resolve()
+                releases = releases_root(home, create=True)
                 runtime = releases / logs.name
                 # build/lift looks for the caller's literal API path in ps.
                 runtime_alias = home_alias / 'api-releases' / logs.name

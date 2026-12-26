@@ -782,6 +782,65 @@ form.start_server('sim')
         shutil.copytree(runtime / 'dist', installed / 'dist', symlinks=True)
         self.assertEqual((installed / 'dist/src/cli.js').read_text(), 'committed source\n')
 
+    def test_promotion_prunes_only_owned_releases(self):
+        releases = self.home / 'api-releases'
+        older = releases / 'older'
+        older.mkdir(parents=True)
+        (older / '.try-form-release').touch()
+        unrelated = releases / 'unrelated'
+        unrelated.mkdir()
+        contents = unrelated / 'keep.txt'
+        contents.write_text('unrelated data\n')
+        linked = releases / 'linked-marker'
+        linked.mkdir()
+        linked_marker = linked / '.try-form-release'
+        linked_marker.symlink_to(contents)
+
+        with mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}]):
+            form.start_server('sim')
+
+        runtime = (self.home / 'server.pid').resolve().parent
+        self.assertCountEqual(releases.iterdir(), [runtime, unrelated, linked])
+        self.assertEqual(list(unrelated.iterdir()), [contents])
+        self.assertEqual(contents.read_text(), 'unrelated data\n')
+        self.assertEqual(list(linked.iterdir()), [linked_marker])
+        self.assertEqual(linked_marker.readlink(), contents)
+        marker = runtime / '.try-form-release'
+        self.assertTrue(marker.is_file())
+        self.assertFalse(marker.is_symlink())
+        self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+
+    def test_release_operations_refuse_a_symlinked_release_directory(self):
+        legacy = self.previous_install()
+        outside = self.root / 'outside-releases'
+        older = outside / 'older'
+        older.mkdir(parents=True)
+        marker = older / '.try-form-release'
+        marker.touch()
+        launch_marker = older / form.LAUNCH_MARKER
+        launch_marker.write_text('outside data\n')
+        releases = self.home / 'api-releases'
+        releases.symlink_to(outside, target_is_directory=True)
+        operations = (
+            (form.start_server, ('sim',)),
+            (form.stop_server, ('sim',)),
+            (form.prune_previous_runtimes, (self.home, releases / 'current', None)),
+        )
+
+        with mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}]) as health:
+            for operation, args in operations:
+                with self.subTest(operation=operation.__name__):
+                    with self.assertRaises(SystemExit) as refused:
+                        operation(*args)
+                    self.assertEqual(str(refused.exception), f'Refusing symlinked release directory: {releases}')
+                    self.assertEqual(releases.readlink(), outside)
+                    self.assertEqual(list(outside.iterdir()), [older])
+                    self.assertCountEqual(older.iterdir(), [marker, launch_marker])
+                    self.assertEqual(launch_marker.read_text(), 'outside data\n')
+                    self.assertEqual(legacy.read_text(), 'previous install\n')
+            health.assert_not_called()
+        self.run.assert_not_called()
+
     def test_failed_pid_swap_keeps_the_previous_release_and_pid_for_stop(self):
         installed = self.home / 'api'
         previous = Path('api-releases/previous')
@@ -997,6 +1056,7 @@ form.start_server('sim')
     def test_sigterm_during_promotion_allows_the_single_pid_swap(self):
         previous = self.home / 'api-releases/previous'
         previous.mkdir(parents=True)
+        (previous / '.try-form-release').touch()
         previous_pid = previous / 'server.pid'
         previous_pid.write_text('123\n')
         prior_handler = mock.Mock(side_effect=AssertionError('SIGTERM handler restored before promotion'))
