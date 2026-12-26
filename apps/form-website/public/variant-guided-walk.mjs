@@ -1,20 +1,20 @@
 // "What stays, what moves", and the walk through the chosen session, stone by stone.
 // The build uses the same markup, so the page without scripts shows the usual day complete.
 import {buildSession} from './session-model.mjs';
-import {calm, onCalmChange, clamp, mix, onArrive, follow, slideChoice, keepFocus} from './variant-guided-motion.mjs';
+import {calm, onCalmChange, clamp, mix, tween, onArrive, follow, slideChoice, keepFocus} from './variant-guided-motion.mjs';
 
 const tags = {shortened: 'Shorter', swapped: 'Swapped', added: 'Added', moved: 'Moved'};
-const tree = '<svg class="guided-w-tree" viewBox="0 0 30 44" aria-hidden="true" focusable="false"><path d="M15 43V20"/><path d="M15 2C24 4 29 12 26 20 24 28 18 30 15 30S6 28 4 20C1 12 6 4 15 2Z"/></svg>';
 // "3 sets of 8" is three stones, "3 lengths" is three, anything else is one. A part that moved has none.
 const sets = ({detail, minutes}) => { const [, count = 1, kind] = /^(\d+) (set|length)s/.exec(detail) ?? []; return {count: minutes ? Number(count) : 0, kind}; };
 export const stones = session => session.blocks.reduce((sum, block) => sum + sets(block).count, 0);
 
-/** One plain sentence about how this day compares with the usual one. */
-export function dayLine({mode, minutes, equipment}) {
-  if (mode === 'calm') return 'Strength steps aside for mobility and breath.';
-  const tools = {bodyweight: ', with no equipment', gym: ', at the gym'}[equipment] ?? '';
-  if (minutes === 35) return tools ? `The same session${tools}.` : 'On the usual day, the whole session stays. <span class="guided-w-live">Change something and watch what moves.</span>';
-  return `The same day, fifteen minutes ${minutes < 35 ? 'shorter' : 'longer'}${tools}.`;
+/** The answer in one line, for small screens: what stays and what moves, straight from the session. */
+export function dayLine({mode, minutes, equipment, blocks}) {
+  if (mode === 'calm') return 'Your slot in the day stays. Strength moves to Thursday.';
+  const name = id => blocks.find(block => block.id === id).name, tools = {bodyweight: ', with no equipment', gym: ', at the gym'}[equipment] ?? '';
+  if (minutes === 20) return `The three main lifts stay${tools}. The ${name('carry').toLowerCase()} moves to Friday.`;
+  if (minutes === 50) return `The whole session stays${tools}. ${name('single')} and a mobility flow are added.`;
+  return tools ? `The same length and order. Each lift becomes a ${equipment === 'gym' ? 'gym' : 'bodyweight'} version.` : 'The whole session stays, and so does the week.';
 }
 
 /** What the scene says around the app screen. The screen already names every lift, so the words need not. */
@@ -26,13 +26,15 @@ export const told = ({kept, trimmed, why, equipment, mode, label}) => ({
 });
 
 const bell = '<svg viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 60C18 58 18 0 50 0S82 58 100 60Z"/></svg>';
+// On the trail a hill also carries two fine contour lines, as on a walking map.
+const mapped = bell.replace('</svg>', '<path class="guided-w-contour" d="M17 60C31 58 31 13 51 13S72 58 85 60M31 60C41 58 41 27 53 27S66 58 73 60"/></svg>');
 /** Today's session as the app screen lists it. A part that moved to another day is not in it. */
 export const rows = session => session.blocks.map((block, index) => block.minutes ? `<li data-tone="${index + 1}" style="--m:${block.minutes};--i:${index}">${bell}<span>${block.name}</span><b>${block.minutes} min</b></li>` : '').join('');
 
 export const stops = session => session.blocks.map((block, index) => {
   const {count, kind} = sets(block), {name, minutes} = block;
   const list = Array.from({length: count}, (_, set) => `<button type="button" disabled aria-pressed="false" data-mark data-stone="${block.id}${set}" aria-label="${name}, ${kind ? `${kind} ${set + 1} of ${count}` : 'done'}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5.5 12.8 4.3 4.2 8.7-9.6"/></svg><span aria-hidden="true">${kind ? set + 1 : ''}</span></button>`).join('');
-  const hill = count ? `<div class="guided-w-mound"><p><b aria-hidden="true"></b><span>${minutes} min</span></p><div class="guided-w-hill">${bell}</div>${tree.repeat(count)}</div>` : '';
+  const hill = count ? `<div class="guided-w-mound"><p><b aria-hidden="true"></b><span>${minutes} min</span></p><div class="guided-w-hill">${mapped}</div></div>` : '';
   return `<li class="guided-w-stop" data-tone="${index + 1}" style="--m:${minutes};--k:0"><div class="guided-w-stop-text"><strong>${name.replace(/\S+-\S+/g, '<span>$&</span>')}</strong><p>${name.includes(block.role) ? '' : `<b>${block.role}</b> `}${block.detail}</p>${tags[block.change] ? `<em>${tags[block.change]}</em>` : ''}</div><div class="guided-w-spot">${hill}<div class="guided-w-stones">${list || '<i data-mark></i>'}</div></div></li>`;
 }).join('');
 
@@ -52,15 +54,18 @@ function start(section) {
   let route = [], marks = [];
   function measure() {
     const edge = Math.min(field.offsetLeft, 52), points = [];
-    for (const element of list.querySelectorAll('[data-mark]')) {
+    // Stones always read 1, 2, 3 from the left, so on a row that runs left the trail meets the last one first.
+    const way = stop => Number(getComputedStyle(stop).getPropertyValue('--way'));
+    const order = [...list.children].flatMap(stop => { const own = [...stop.querySelectorAll('[data-mark]')]; return way(stop) < 0 ? own.reverse() : own; });
+    for (const element of order) {
       const stop = element.closest('li');
       let x = element.offsetWidth / 2, y = element.offsetHeight / 2;
       for (let node = element; node && node !== field; node = node.offsetParent) { x += node.offsetLeft; y += node.offsetTop; }
-      points.push({x, y, element, stop, way: Number(getComputedStyle(stop).getPropertyValue('--way'))});
+      points.push({x, y, element, stop, way: way(stop)});
     }
-    const {way} = points.at(-1);
-    finish.dataset.from = way > 0 ? 'right' : 'left';
-    points.push({x: finish.offsetLeft + finish.offsetWidth / 2 + way * 28, y: finish.offsetTop + 4});
+    const last = points.at(-1).way;
+    finish.dataset.from = last > 0 ? 'right' : 'left';
+    points.push({x: finish.offsetLeft + finish.offsetWidth / 2 + last * 28, y: finish.offsetTop + 4});
     let a = {x: -field.offsetLeft - 40, y: points[0].y + 34}, d = `M${a.x} ${a.y}`, s = 0;
     route = [{...a, s}]; marks = [];
     for (const b of points) {
@@ -76,56 +81,39 @@ function start(section) {
         const last = route.at(-1), x = curve(a.x, ax, bx, b.x, step / 18), y = curve(a.y, a.y, b.y, b.y, step / 18);
         route.push({x, y, s: s += Math.hypot(x - last.x, y - last.y)});
       }
-      marks.push({s, element: b.element, lift: b.element?.matches('button') ? b.element.offsetHeight / 2 + 12 : 14});
+      const half = (b.element?.offsetHeight ?? 4) / 2;
+      marks.push({s, element: b.element, from: s - half - 26, to: s + half + 26, top: half + 11});
       a = b;
     }
     for (const line of path.children) line.setAttribute('d', d);
     ball.hidden = false;
-    rest(home());
+    if (!stopRolling) place(home().s);
   }
   const at = s => { const next = Math.max(1, route.findIndex(point => point.s >= s)), a = route[next - 1], b = route[next]; return {x: mix(a.x, b.x, (s - a.s) / (b.s - a.s || 1)), y: mix(a.y, b.y, (s - a.s) / (b.s - a.s || 1))}; };
 
-  // One ball, and it is you: on the last stone touched, or waiting just before the first one.
-  let last = null, here = null, moving = null;
-  const home = () => over() ? marks.at(-1) : marks.find(mark => last && mark.element === last) ?? {s: marks[0].s - 62, lift: 14};
-  function rest(mark) { moving?.cancel(); moving = null; here = mark; ball.style.transform = seat(at(mark.s), mark.lift); }
-  function go(goals, landed) {
-    const from = moving && new DOMMatrix(getComputedStyle(ball).transform), origin = at(here.s), frames = [], hops = [];
-    for (const goal of goals) {
-      const before = hops.at(-1) ?? here, back = goal.s < before.s, passed = marks.filter(({s}) => back ? s < before.s && s > goal.s : s > before.s && s < goal.s);
-      if (back) passed.reverse();
-      hops.push(...passed.length > 3 ? [passed[0], passed[passed.length >> 1], passed.at(-1)] : passed, goal);
-    }
-    let a = here;
-    rest(goals.at(-1));
-    if (calm()) return;
-    hops.forEach((b, hop) => {
-      const height = clamp(Math.abs(b.s - a.s) * .34, 16, 62);
-      for (let u = 0; u <= 1; u += .125) {
-        // Caught in mid-air by a quick second tap, it carries on from where it is.
-        const spot = at(mix(a.s, b.s, u)), drift = from && !hop ? 1 - u : 0;
-        if (drift) { spot.x += (from.e - origin.x) * drift; spot.y += (from.f - origin.y + a.lift) * drift; }
-        frames.push({transform: seat(spot, mix(a.lift, b.lift, u) + height * 4 * u * (1 - u))});
-      }
-      a = b;
-    });
-    moving = ball.animate(frames, {duration: 250 + 130 * hops.length});
-    moving.onfinish = () => {
-      moving = null;
-      ball.firstElementChild.animate([{transform: 'scale(1.25,.72)'}, {transform: 'scale(.92,1.1)'}, {transform: 'none'}], {duration: 260, easing: 'ease-out'});
-      landed?.();
-    };
+  // One ball, and it is you. It rolls along the trail and up over the stones, and rests on the last
+  // one touched, or just before the first.
+  let last = null, spot = 0, stopRolling = null;
+  const smooth = amount => amount * amount * (3 - 2 * amount);
+  const lift = s => marks.reduce((high, {from, to, top}) => Math.max(high, 8 + (top - 8) * smooth(clamp(Math.min(s - from, to - s) / 26))), 8);
+  const home = () => over() ? marks.at(-1) : marks.find(mark => last && mark.element === last) ?? {s: marks[0].s - 70};
+  const place = s => { spot = s; ball.style.transform = seat(at(s), lift(s)); };
+  function roll({s: goal}, landed) {
+    stopRolling?.(); stopRolling = null;
+    if (calm()) return place(goal);
+    const from = spot;
+    // A quick second tap simply sends it on from where it is.
+    stopRolling = tween(clamp(420 + Math.abs(goal - from) * .6, 420, 1100), amount => place(mix(from, goal, amount)), {ease: smooth, done() { stopRolling = null; place(home().s); landed?.(); }});
   }
 
-  // One ring and a few pebbles jump out, and are gone in half a second.
-  function cheer(mark, amount) {
+  // One soft ring spreads from the stone, once.
+  function ring(mark) {
     if (calm()) return;
-    const bits = document.createElement('span'), far = 30 + amount * 3.4;
-    bits.className = 'guided-w-cheer'; bits.setAttribute('aria-hidden', 'true');
-    bits.style.cssText = `transform:${seat(at(mark.s), 0)};--ring:${1.4 + amount / 10}`;
-    bits.innerHTML = `<b></b>${Array.from({length: amount}, (_, index) => { const angle = Math.PI * (1.08 + .84 * (index + .5) / amount), reach = far * (.75 + index * 7 % 5 / 8); return `<i style="--x:${Math.cos(angle) * reach}px;--y:${Math.sin(angle) * reach}px"></i>`; }).join('')}`;
-    field.append(bits);
-    setTimeout(() => bits.remove(), 700);
+    const wave = document.createElement('span');
+    wave.className = 'guided-w-ring'; wave.setAttribute('aria-hidden', 'true');
+    wave.style.transform = seat(at(mark.s), 0); wave.append(document.createElement('i'));
+    field.append(wave);
+    setTimeout(() => wave.remove(), 900);
   }
 
   const [count, note] = total.children, quiet = note.textContent;
@@ -135,63 +123,57 @@ function start(section) {
     count.textContent = whole ? `All ${done} done.` : `${done} of ${all().length} done.`;
     note.textContent = whole ? 'This was only an example, so nothing was saved.' : done ? 'Tap a stone again to take it back.' : quiet;
   }
-  /** One step up for every set: the hill, its count and a tree. Returns whether the part is finished. */
+  /** One step up for every set, with the count above the hill. */
   function grow(stop) {
     const sum = stop.querySelectorAll('button').length, done = stop.querySelectorAll('[aria-pressed=true]').length;
-    if (!sum) return false;
+    if (!sum) return;
     stop.style.setProperty('--k', String(done / sum));
-    stop.querySelectorAll('.guided-w-tree').forEach((plant, index) => plant.classList.toggle('is-up', index < done));
     stop.querySelector('b').textContent = !done ? '' : done < sum ? `${done} of ${sum}` : sum > 1 ? `All ${sum}` : 'Done';
-    return done === sum;
   }
   clear.addEventListener('click', () => {
     if (!ready().length) return;
     for (const stone of ready()) stone.setAttribute('aria-pressed', 'false');
     [...list.children].forEach(grow);
-    last = null; tally(); go([home()]);
+    last = null; tally(); roll(home());
   });
   list.addEventListener('click', event => {
     const stone = event.target.closest('button');
     if (!stone) return;
     const on = stone.getAttribute('aria-pressed') !== 'true';
     stone.setAttribute('aria-pressed', String(on));
-    const whole = grow(stone.closest('li'));
-    tally();
+    grow(stone.closest('li')); tally();
     last = on ? stone : ready().at(-1);
-    if (!on) return go([home()]);
-    const mark = marks.find(({element}) => element === stone);
-    cheer(mark, whole ? 9 : 5);
-    if (over()) go([mark, home()], () => cheer(marks.at(-1), 16)); else go([mark]);
+    if (on) ring(marks.find(({element}) => element === stone));
+    roll(home(), on && over() ? () => ring(marks.at(-1)) : undefined);
   });
 
-  // A stop lies flat until it is reached. Then its hill swells and its stones pop up.
+  // Out of sight, a hill waits at half its height. It rises as it is reached, and the ball rolls in with the first.
   const wait = element => element.classList.add('is-waiting'), arrive = (element, play) => {
     element.classList.remove('is-waiting');
-    // The first time round, the ball gives one little hop: this is where you start.
-    if (play && element === list.firstElementChild && !last) ball.firstElementChild.animate([{transform: 'scale(1.2,.75)'}, {transform: 'translateY(-34px) scale(.94,1.08)', easing: 'ease-in'}, {transform: 'scale(1.22,.76)', offset: .72}, {transform: 'none'}], {duration: 620, delay: 380, easing: 'ease-out'});
+    if (play && element === list.firstElementChild && !last) { place(0); roll(home()); }
   };
   const wake = () => all().forEach(stone => { stone.disabled = false; });
   function rebuild() {
-    last = null; list.innerHTML = stops(session());
+    stopRolling?.(); stopRolling = null; last = null; list.innerHTML = stops(session());
     wake(); tally(); measure();
     const fresh = [...list.children];
     fresh.forEach((stop, index) => { stop.style.setProperty('--i', index); if (!calm()) wait(stop); });
     onArrive(fresh, arrive, wait);
   }
 
-  // The app screen answers a choice first: rows pop up, and what leaves today hops to its new day.
+  // The app screen answers a choice first: new rows settle in, and what leaves today lifts over to its new day.
   const read = () => JSON.stringify([scope.dataset.mode, scope.dataset.minutes, scope.dataset.equipment]);
   const part = name => section.querySelector(`[data-walk-part=${name}]`), shapes = ['kept', 'trimmed', 'why'].map(part);
-  const hop = (name, high) => { if (!calm()) part(name).animate([{transform: 'none', easing: 'ease-out'}, {transform: `translateY(${-high}px) scale(.94,1.08)`, easing: 'ease-in'}, {transform: 'scale(1.1,.86)', offset: .8}, {transform: 'none'}], {duration: 560}); };
+  const carryOver = (name, high) => { if (!calm()) part(name).animate([{transform: 'none', easing: 'ease-out'}, {transform: `translateY(${-high}px)`, easing: 'ease-in'}, {transform: 'none'}], {duration: 620}); };
   const where = ({mode, minutes}) => ({calm: mode === 'calm', short: mode !== 'calm' && minutes === 20});
   let shown = read(), was = where(session());
   function react(now) {
     const after = where(now), app = part('rows'), before = [...app.children].map(row => row.textContent);
     app.innerHTML = rows(now);
     for (const row of app.children) row.classList.toggle('is-new', !before.includes(row.textContent));
-    if (after.calm !== was.calm) hop('strength', 30);
-    if (after.short !== was.short) hop('carry', 46);
-    was = after; day.innerHTML = dayLine(now);
+    if (after.calm !== was.calm) carryOver('strength', 20);
+    if (after.short !== was.short) carryOver('carry', 30);
+    was = after; day.textContent = dayLine(now);
   }
   // The shared script writes the full lists. Keep the lines this scene needs, whichever script ran first.
   function tell(now, changed) {

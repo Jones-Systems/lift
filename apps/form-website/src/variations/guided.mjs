@@ -7,7 +7,7 @@ import { wayForward } from './guided/way.mjs';
 export const usual = {mode: 'strength', minutes: 35, equipment: 'dumbbells'};
 export const days = [
   {id: 'short', state: {mode: 'strength', minutes: 20, equipment: 'dumbbells'}, title: 'A shorter session', text: 'Twenty minutes instead of thirty-five.'},
-  {id: 'free', state: {mode: 'strength', minutes: 35, equipment: 'bodyweight'}, title: 'No equipment today', text: 'Same session, just floor space.'},
+  {id: 'free', state: {mode: 'strength', minutes: 35, equipment: 'bodyweight'}, title: 'No equipment today', text: 'Same session, with what you have at home.'},
   {id: 'calm', state: {mode: 'calm', minutes: 20, equipment: 'dumbbells'}, title: 'A calmer day', text: 'Trade strength for mobility and breath.'}
 ];
 

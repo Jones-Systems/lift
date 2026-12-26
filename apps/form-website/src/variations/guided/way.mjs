@@ -27,24 +27,24 @@ const ticks = Array.from({length: 7}, (_, index) => {
 }).join('');
 const rays = Array.from({length: 9}, (_, index) => `<path d="M0-88V-112" transform="rotate(${index * 40})"/>`).join('');
 const dayScene = art('guided-y-scene guided-y-scene-day', '0 0 640 380', `
-  <g class="guided-y-pop" style="--d:.24s;--sink:118px"><g transform="translate(494 170)" stroke="#ff9270" stroke-width="11" stroke-linecap="round"><circle r="66" fill="#ff9270" stroke="none"/>${rays}</g></g>
-  ${hill(74, 260, 138, 380, '#93aef7', 'style="--d:.16s"')}
+  <g class="guided-y-pop" style="--d:.24s;--sink:118px"><g transform="translate(494 170)" stroke="#d98f6c" stroke-width="11" stroke-linecap="round"><circle r="66" fill="#d98f6c" stroke="none"/>${rays}</g></g>
+  ${hill(74, 260, 138, 380, '#8fa5cb', 'style="--d:.16s"')}
   <g class="guided-y-hump"><path d="${dome(290, 452, 250, 380)}" fill="var(--day)"/><path d="${ticks}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
     <g class="guided-y-hand"><path d="M290 372V246" stroke="#14262e" stroke-width="10" stroke-linecap="round"/></g></g>
-  <g class="guided-y-pop" style="--d:0s;--sink:118px"><path d="M196 178V72" stroke="#14262e" stroke-width="7" stroke-linecap="round"/><path d="M200 76C226 62 240 90 272 74V124C240 140 226 112 200 126Z" fill="#9c3413"/></g>
-  ${hill(530, 300, 112, 380, '#7ecb74', 'style="--d:.1s"')}
+  <g class="guided-y-pop" style="--d:0s;--sink:118px"><path d="M196 178V72" stroke="#14262e" stroke-width="7" stroke-linecap="round"/><path d="M200 76C226 62 240 90 272 74V124C240 140 226 112 200 126Z" fill="#84391d"/></g>
+  ${hill(530, 300, 112, 380, '#94b07c', 'style="--d:.1s"')}
   <g class="guided-y-pop" style="--d:.1s;--sink:66px" stroke="#14262e" stroke-linecap="round"><path d="M492 252H568" stroke-width="9"/><path d="M496 230V274M564 230V274" stroke-width="17"/><path d="M478 240V264M582 240V264" stroke-width="13"/></g>`, 'data-spring');
 
 const changeScene = art('guided-y-scene guided-y-scene-change', '0 0 640 380', `
-  ${hill(560, 290, 104, 380, '#7ecb74', 'style="--d:.2s"')}
+  ${hill(560, 290, 104, 380, '#94b07c', 'style="--d:.2s"')}
   <path class="guided-y-ghost" d="${bell(206, 440, 316, 380)}" fill="#fff" fill-opacity=".55" stroke="#46606b" stroke-width="4" stroke-dasharray="3 13" stroke-linecap="round"/>
-  <g class="guided-y-hump guided-y-shrink"><path d="${bell(206, 440, 180, 380)}Z" fill="#93aef7"/></g>
+  <g class="guided-y-hump guided-y-shrink"><path d="${bell(206, 440, 180, 380)}Z" fill="#8fa5cb"/></g>
   <text x="206" y="124" text-anchor="middle" class="guided-y-art-small">35 min</text>
   <text x="206" y="288" text-anchor="middle" class="guided-y-art-big">20 min</text>
   <g class="guided-y-pop guided-y-lean" style="--d:.38s"><path d="M486 380V214" stroke="#14262e" stroke-width="10" stroke-linecap="round"/><path d="M364 116Q364 94 386 94H594Q608 94 616 104L634 138Q642 152 634 166L616 200Q608 210 594 210H386Q364 210 364 188Z" fill="#fff"/><text x="386" y="140" class="guided-y-art-small">Why?</text><text x="386" y="180" class="guided-y-art-mid">Less time today</text></g>
   <g class="guided-y-pop" style="--d:.2s;--sink:30px"><circle cx="560" cy="296" r="34" fill="#14262e"/><path d="M547 283L536 295L548 306M538 295H562A13 13 0 0 1 562 320H552" transform="translate(6 -4)" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>`, 'data-spring');
 
-const days = [[106, 250, 112, '#ff9270'], [262, 270, 172, '#93aef7'], [410, 220, 92, '#fff4da'], [560, 290, 206, '#7ecb74'], [716, 240, 128, '#ff9270']];
+const days = [[106, 250, 112, '#d98f6c'], [262, 270, 172, '#8fa5cb'], [410, 220, 92, '#f6eedd'], [560, 290, 206, '#94b07c'], [716, 240, 128, '#d98f6c']];
 const tops = days.map(([middle, , height]) => [middle, 330 - height]);
 const flank = days[0][1], fall = days[4][1], tail = days[4][0] + fall / 2;
 const thread = `M${days[0][0] - flank / 2} 330C${days[0][0] - flank * .32} 327 ${days[0][0] - flank * .32} ${tops[0][1]} ${tops[0].join(' ')}${tops.slice(1).map(([x, y], index) => `Q${(x + tops[index][0]) / 2} ${Math.min(y, tops[index][1]) - 74} ${x} ${y}`).join('')}C${tail - fall * .18} ${tops[4][1]} ${tail - fall * .18} 327 ${tail} 330`;
@@ -55,9 +55,9 @@ const threadScene = art('guided-y-scene guided-y-scene-thread', '0 0 820 330', `
 // Small company for the long stretches: they stand on the crest and spring up as the ball rolls by.
 const tree = (x, height, fill) => `<path d="M${x} 200V${200 - height * .6}" stroke="#14262e" stroke-width="6" stroke-linecap="round"/><ellipse cx="${x}" cy="${(200 - height * .72).toFixed(1)}" rx="${(height * .27).toFixed(1)}" ry="${(height * .32).toFixed(1)}" fill="${fill}"/>`;
 const bits = [
-  [['3%', 300, `${hill(120, 240, 128, 200, '#7ecb74')}${hill(214, 180, 92, 200, '#5bb8b4', 'style="--d:.1s"')}`], ['39%', 200, `<g class="guided-y-pop">${tree(64, 140, '#7ecb74')}</g><g class="guided-y-pop" style="--d:.12s">${tree(118, 104, '#5bb8b4')}</g>`]],
-  [['66%', 220, `<g class="guided-y-pop">${tree(60, 126, '#22602a')}</g><g class="guided-y-pop" style="--d:.1s">${tree(120, 178, '#5bb8b4')}</g><g class="guided-y-pop" style="--d:.2s">${tree(172, 112, '#22602a')}</g>`]],
-  [['14%', 260, `${hill(130, 250, 118, 200, '#93aef7')}`]]
+  [['3%', 300, `${hill(120, 240, 128, 200, '#94b07c')}${hill(214, 180, 92, 200, '#6aa39e', 'style="--d:.1s"')}`], ['39%', 200, `<g class="guided-y-pop">${tree(64, 140, '#94b07c')}</g><g class="guided-y-pop" style="--d:.12s">${tree(118, 104, '#6aa39e')}</g>`]],
+  [['66%', 220, `<g class="guided-y-pop">${tree(60, 126, '#3b5a30')}</g><g class="guided-y-pop" style="--d:.1s">${tree(120, 178, '#6aa39e')}</g><g class="guided-y-pop" style="--d:.2s">${tree(172, 112, '#3b5a30')}</g>`]],
+  [['14%', 260, `${hill(130, 250, 118, 200, '#8fa5cb')}`]]
 ];
 const company = index => bits[index].map(([left, width, body]) => art('guided-y-bit', `0 0 ${width} 200`, body, `style="left:${left};--w:${width}" data-spring`)).join('');
 
@@ -100,9 +100,9 @@ const example = demo => `<section class="guided-y-demo" id="demo" aria-labelledb
 
 // Covers follow the article they belong to, with the first drawing as the fallback.
 const covers = {
-  clearance: art('guided-y-cover', '0 0 720 380', `<path d="M0 0H720V380H0Z" fill="#ffe6dc"/><g class="guided-y-hump" style="--d:.05s"><path d="${bell(120, 589, 210, 380)}Z" fill="#ff9270"/></g><g class="guided-y-hump" style="--d:.15s"><path d="${bell(590, 666, 270, 380)}Z" fill="#7ecb74"/></g><path d="M360 380C410 340 470 330 500 290S560 210 590 200" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-dasharray="1 30"/><g class="guided-y-hump" style="--d:.1s"><path d="${bell(330, 538, 84, 380)}Z" fill="#5bb8b4"/></g><g class="guided-y-pop" style="--d:.3s"><path d="M306 380V120" stroke="#14262e" stroke-width="13" stroke-linecap="round"/><path d="M214 60Q214 44 230 43L392 36Q408 35 409 51L416 206Q417 222 401 223L240 232Q224 233 223 217Z" fill="#fff"/><circle cx="312" cy="60" r="9" fill="#9c3413"/><path d="M250 106L376 100M252 138L380 132M254 170L322 167" stroke="#46606b" stroke-width="9" stroke-linecap="round"/></g>`, 'preserveAspectRatio="xMidYMax slice"'),
-  week: art('guided-y-cover', '0 0 520 260', `<path d="M0 0H520V260H0Z" fill="#e5ebfe"/>${[70, 128, 46, 168, 58, 104, 34].map((height, index) => `<g class="guided-y-hump" style="--d:${(.05 + index * .05).toFixed(2)}s"><path d="${bell(52 + index * 69, 122, height, 214)}Z" fill="${['#93aef7', '#ff9270', '#c5d2fb', '#5bb8b4', '#c5d2fb', '#7ecb74', '#c5d2fb'][index]}"/></g>`).join('')}<path d="M0 212H520V260H0Z" fill="#fff"/>${[...'MTWTFSS'].map((day, index) => `<text x="${52 + index * 69}" y="246" text-anchor="middle" class="guided-y-art-day">${day}</text>`).join('')}`, 'preserveAspectRatio="xMidYMax slice"'),
-  map: art('guided-y-cover', '0 0 420 320', `<path d="M0 0H420V320H0Z" fill="#d8f1ee"/><g class="guided-y-hump"><path d="${bell(330, 422, 190, 320)}Z" fill="#5bb8b4"/></g><g class="guided-y-pop" style="--d:.2s"><path d="M56 92L156 62V246L56 276Z" fill="#fff"/><path d="M156 62L256 92V276L156 246Z" fill="#e0f4da"/><path d="M256 92L356 62V246L256 276Z" fill="#fff"/><path d="M84 232C120 150 160 236 196 186S250 104 312 122" fill="none" stroke="#14262e" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 17"/><path d="M318 128C292 98 298 70 318 70S344 98 318 128Z" fill="#9c3413"/></g>`, 'preserveAspectRatio="xMidYMid slice"')
+  clearance: art('guided-y-cover', '0 0 720 380', `<path d="M0 0H720V380H0Z" fill="#f5e6da"/><g class="guided-y-hump" style="--d:.05s"><path d="${bell(120, 589, 210, 380)}Z" fill="#d98f6c"/></g><g class="guided-y-hump" style="--d:.15s"><path d="${bell(590, 666, 270, 380)}Z" fill="#94b07c"/></g><path d="M360 380C410 340 470 330 500 290S560 210 590 200" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-dasharray="1 30"/><g class="guided-y-hump" style="--d:.1s"><path d="${bell(330, 538, 84, 380)}Z" fill="#6aa39e"/></g><g class="guided-y-pop" style="--d:.3s"><path d="M306 380V120" stroke="#14262e" stroke-width="13" stroke-linecap="round"/><path d="M214 60Q214 44 230 43L392 36Q408 35 409 51L416 206Q417 222 401 223L240 232Q224 233 223 217Z" fill="#fff"/><circle cx="312" cy="60" r="9" fill="#84391d"/><path d="M250 106L376 100M252 138L380 132M254 170L322 167" stroke="#46606b" stroke-width="9" stroke-linecap="round"/></g>`, 'preserveAspectRatio="xMidYMax slice"'),
+  week: art('guided-y-cover', '0 0 520 260', `<path d="M0 0H520V260H0Z" fill="#e2e8f1"/>${[70, 128, 46, 168, 58, 104, 34].map((height, index) => `<g class="guided-y-hump" style="--d:${(.05 + index * .05).toFixed(2)}s"><path d="${bell(52 + index * 69, 122, height, 214)}Z" fill="${['#8fa5cb', '#d98f6c', '#c3cee2', '#6aa39e', '#c3cee2', '#94b07c', '#c3cee2'][index]}"/></g>`).join('')}<path d="M0 212H520V260H0Z" fill="#fff"/>${[...'MTWTFSS'].map((day, index) => `<text x="${52 + index * 69}" y="246" text-anchor="middle" class="guided-y-art-day">${day}</text>`).join('')}`, 'preserveAspectRatio="xMidYMax slice"'),
+  map: art('guided-y-cover', '0 0 420 320', `<path d="M0 0H420V320H0Z" fill="#dbe9e6"/><g class="guided-y-hump"><path d="${bell(330, 422, 190, 320)}Z" fill="#6aa39e"/></g><g class="guided-y-pop" style="--d:.2s"><path d="M56 92L156 62V246L56 276Z" fill="#fff"/><path d="M156 62L256 92V276L156 246Z" fill="#e5ecda"/><path d="M256 92L356 62V246L256 276Z" fill="#fff"/><path d="M84 232C120 150 160 236 196 186S250 104 312 122" fill="none" stroke="#14262e" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 17"/><path d="M318 128C292 98 298 70 318 70S344 98 318 128Z" fill="#84391d"/></g>`, 'preserveAspectRatio="xMidYMid slice"')
 };
 const coverFor = (href, index) => /clearance/.test(href) ? covers.clearance : /week/.test(href) ? covers.week : /map/.test(href) ? covers.map : Object.values(covers)[index % 3];
 const reading = articles => `<section class="guided-y-reading" aria-labelledby="guided-y-reading-heading">
@@ -112,7 +112,7 @@ const reading = articles => `<section class="guided-y-reading" aria-labelledby="
 </section>`;
 
 const closing = `<section class="guided-y-close" aria-labelledby="guided-y-close-heading">
-  ${art('guided-y-dusk', '0 0 1440 760', `${hill(1330, 900, 330, 760, '#93aef7', 'style="--d:.1s"')}${hill(1120, 940, 600, 760, '#ff9270')}${hill(120, 900, 190, 760, '#5bb8b4', 'style="--d:.14s"')}${hill(620, 760, 150, 760, '#7ecb74', 'style="--d:.22s"')}<path data-crest d="M1120 160C1420.8 160 1420.8 742 1590 760" fill="none"/><path d="M0 706C190 654 420 652 640 694S1090 742 1240 702S1400 670 1440 678V790H0Z" fill="var(--g-ground)"/>`, 'preserveAspectRatio="xMaxYMax slice"')}
+  ${art('guided-y-dusk', '0 0 1440 760', `${hill(1330, 900, 330, 760, '#8fa5cb', 'style="--d:.1s"')}${hill(1120, 940, 600, 760, '#d98f6c')}${hill(120, 900, 190, 760, '#6aa39e', 'style="--d:.14s"')}${hill(620, 760, 150, 760, '#94b07c', 'style="--d:.22s"')}<path data-crest d="M1120 160C1420.8 160 1420.8 742 1590 760" fill="none"/><path d="M0 706C190 654 420 652 640 694S1090 742 1240 702S1400 670 1440 678V790H0Z" fill="var(--g-ground)"/>`, 'preserveAspectRatio="xMaxYMax slice"')}
   <div class="guided-wrap"><h2 id="guided-y-close-heading">Today is a good place to <span class="guided-y-close-end">start<span class="guided-y-you" data-stop aria-hidden="true"><i></i></span></span></h2>
     <p class="guided-lede">Pick the day you are having and see the session change shape.</p>
     <a class="v-button" href="#main">Choose a day <span aria-hidden="true">↑</span></a>

@@ -2,9 +2,10 @@ import { kit } from '../../variation-kit.mjs';
 import { dayLine, rows, stones, stops, told } from '../../../public/variant-guided-walk.mjs';
 
 const items = lines => lines.map(line => `<li>${line}</li>`).join('');
-// The land under "What stays": a hill on the left that runs down to level ground on the right.
+// The land under "What stays": a hill on the left that runs down to level ground on the right,
+// with two fine contour lines.
 // One drawing for wide screens, one for narrow ones; both stretch with the words on them.
-const land = `<svg class="guided-w-land" viewBox="0 0 1440 500" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="guided-w-land-wide" d="M0 96C120 30 270 0 420 0 640 0 700 150 820 300 890 388 980 424 1090 424 1230 424 1330 392 1440 372V500H0Z"/><path class="guided-w-land-narrow" d="M0 40C240 8 480 0 720 0 1000 0 1250 12 1440 52V500H0Z"/></svg>`;
+const land = `<svg class="guided-w-land" viewBox="0 0 1440 500" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="guided-w-land-wide" d="M0 96C120 30 270 0 420 0 640 0 700 150 820 300 890 388 980 424 1090 424 1230 424 1330 392 1440 372V500H0Z"/><path class="guided-w-land-narrow" d="M0 40C240 8 480 0 720 0 1000 0 1250 12 1440 52V500H0Z"/><path class="guided-w-contour guided-w-land-wide" d="M0 128C130 62 272 26 416 26 624 26 688 178 806 326 876 412 966 450 1090 450 1224 450 1330 420 1440 400M0 166C140 98 276 56 410 56 600 56 672 206 788 350"/></svg>`;
 
 const hill = '<svg viewBox="0 0 100 60" preserveAspectRatio="none" focusable="false"><path d="M0 60C18 58 18 0 50 0S82 58 100 60Z"/></svg>';
 const icon = d => `<svg viewBox="0 0 24 24" focusable="false"><path d="${d}"/></svg>`;
@@ -33,22 +34,22 @@ const app = session => `<figure class="guided-w-app" data-walk-part="app">
 export const walkSection = ({ session }) => { const words = told(session); return `<section class="guided-walk" id="guided-walk" aria-labelledby="guided-w-moves-heading">
 <div class="guided-w-moves guided-wrap">
   ${land}
-  <div class="guided-w-moves-head"><h2 id="guided-w-moves-heading"><span>What stays,</span> <span>what moves.</span></h2><p class="guided-lede" data-walk-day>${dayLine(session)}</p></div>
-  <div class="guided-w-mix" role="group" aria-label="Make it your own"><h3>Make it your own</h3>${kit.undo()}${kit.minutes({ state: session })}${kit.equipment()}</div>
+  <div class="guided-w-moves-head"><h2 id="guided-w-moves-heading"><span>What stays,</span> <span>what moves.</span></h2><p class="guided-lede">On the usual day, the whole session stays. <span class="guided-w-live">Change the time or equipment to see what moves.</span></p></div>
+  <div class="guided-w-mix" role="group" aria-label="Make it your own"><h3>Make it your own</h3>${kit.undo()}${kit.minutes({ state: session })}${kit.equipment()}<p class="guided-w-gist" data-walk-day>${dayLine(session)}</p></div>
   ${app(session)}
   <div class="guided-w-stays" data-walk-part="kept"><h3>Stays</h3><ul data-view="kept">${items(words.kept)}</ul></div>
   <div class="guided-w-shifts" data-walk-part="trimmed"><h3>${words.label}</h3><ul data-view="trimmed">${items(words.trimmed)}</ul></div>
-  <div class="guided-w-says" data-walk-part="why"><h3>Form says why</h3><ul data-view="why">${items(words.why)}</ul></div>
+  <div class="guided-w-says" data-walk-part="why"><h3>Why, in Form’s words</h3><ul data-view="why">${items(words.why)}</ul></div>
 </div>
 <div class="guided-w-trail" data-walk>
   <div class="guided-wrap">
-    <div class="guided-w-trail-head"><h2>Take it for a walk.</h2><p class="guided-lede">Every part of the session, in order. <span class="guided-w-live">Tap a stone as you finish it, and its hill grows.</span></p></div>
+    <div class="guided-w-trail-head"><h2>Walk through the session.</h2><p class="guided-lede">Every part, in order. <span class="guided-w-live">Tap a stone for each set you finish, and its hill rises.</span></p></div>
     <div class="guided-w-field" data-walk-field>
       <svg class="guided-w-path" aria-hidden="true" focusable="false" data-walk-path><path class="guided-w-path-bed" d=""/><path class="guided-w-path-line" d="" pathLength="1"/></svg>
       <ol class="guided-w-stops" data-walk-stops>${stops(session)}</ol>
       <div class="guided-w-finish" data-walk-finish>
-        <svg class="guided-w-finish-hill" viewBox="0 0 1440 300" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 300V232C260 214 420 0 720 0S1180 214 1440 232V300Z"/></svg>
-        <svg class="guided-w-flag" viewBox="0 0 80 120" aria-hidden="true" focusable="false"><path class="guided-w-flag-pole" d="M14 116V8"/><g class="guided-w-flag-cloth"><path d="M16 12C34 4 46 22 70 12 64 22 64 34 70 46 46 56 34 38 16 46Z"/></g></svg>
+        <svg class="guided-w-finish-hill" viewBox="0 0 1440 300" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 300V232C260 214 420 0 720 0S1180 214 1440 232V300Z"/><path class="guided-w-contour" d="M0 262C290 244 450 26 720 26S1150 244 1440 262M60 300C330 268 480 56 720 56S1110 268 1380 300"/></svg>
+        <svg class="guided-w-flag" viewBox="0 0 80 120" aria-hidden="true" focusable="false"><path class="guided-w-flag-pole" d="M14 116V8"/><path class="guided-w-flag-cloth" d="M15 10C30 8 44 17 64 24 45 30 30 38 15 40Z"/></svg>
         <p class="guided-w-total" role="status" data-walk-total><strong>0 of ${stones(session)} done.</strong> <span>Nothing you tap here is saved or sent.</span></p>
         <button type="button" class="guided-w-clear" data-walk-clear aria-disabled="true">Clear the stones</button>
         <p class="guided-small">Fictional targets for illustration. This is not exercise instruction or a personal assessment.</p>
