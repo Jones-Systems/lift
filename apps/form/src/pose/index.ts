@@ -18,6 +18,7 @@ export {
 export {
   barCoverage, createBarTracker, measureRepBar, measureRepVelocity, metresPerFrameHeight, smoothBarTrack, splitBarPath, stickingSlowdown,
 } from './barPath';
+export { readReach, compareWays, type Have, type Shown, type Slowest, type Reach, type Comparison } from './reach';
 export { critiqueLiftSet, unseenChecks } from './critique';
 export { capabilitiesComparable, computeMovementCapability, protocolFingerprint } from './capabilities';
 export { createLiveLiftSession } from './live';

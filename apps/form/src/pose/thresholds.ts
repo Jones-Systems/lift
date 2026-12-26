@@ -188,3 +188,14 @@ export const RULES = Object.freeze({
   longUpperArmAbove: 1.25,
   broadShouldersAbove: 1.5,
 });
+
+// Side-view reach. Distances are fractions of the visible shin or leg, times are seconds.
+export const REACH = Object.freeze({
+  smoothingS: 0.14, topShare: 0.1, bottomShare: 0.94, minSamples: 3,
+  // Allow for ankle jitter when there is no heel and toe. Demand a sustained rise before the turn.
+  riseShin: 0.035, flatShin: 0.01, riseNoise: 3, minRiseReps: 2,
+  ankleMarginDeg: 1, hipMarginDeg: 2, ankleErrorDeg: 2, hipErrorDeg: 5,
+  // Comparing two views, leave room between a match and a clear gain.
+  matchLeg: 0.018, gainLeg: 0.04,
+  speedWindow: 0.085, isolatedDip: 0.3, dipEdge: 0.08, recovery: 0.12, dipWindow: 0.08, minUpSamples: 9,
+});
