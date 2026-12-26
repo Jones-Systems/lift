@@ -20,7 +20,8 @@ export function shortForm({ move, sets }: PlannedMove) {
   const reps = sets.map(x => x.reps), loads = sets.map(x => x.load), low = Math.min(...loads), high = Math.max(...loads);
   const same = reps.every(r => r === reps[0]);
   const load = !high ? 'bodyweight' : low === high ? loadText(move, high) : loadText(move, low).replace(' lb', '') + ' to ' + (moves[move].pair ? high / 2 : high) + ' lb';
-  return sets.length + (sets.length === 1 ? ' set of ' : ' sets of ') + (same ? reps[0] : reps.join(', ')) + ' · ' + load;
+  // The weight stays in one piece when the line has to break.
+  return sets.length + (sets.length === 1 ? ' set of ' : ' sets of ') + (same ? reps[0] : reps.join(', ')) + ' · ' + load.replaceAll(' ', '\u00A0');
 }
 /** Weights for a movement new to a workout: what was used last time, or a gentle usual one. */
 export function usualSets(move: MoveId, like: readonly PlannedSet[]): PlannedSet[] {

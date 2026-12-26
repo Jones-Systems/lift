@@ -33,8 +33,8 @@ export function EditWorkout() {
   const plan = items.map(m => m.sets.length), total = plan.reduce((n, x) => n + x, 0);
   return <View style={base.fill}>
     <Page back={finish} title="Edit workout" footer={<View style={e.footer}>
-      {draft.changed && <Button kind="soft" icon="undo" label="Undo" onPress={undo} style={e.footerSide} testID="undo" />}
-      <Button label="Done" onPress={finish} style={e.footerMain} testID="done" feel="success" />
+      {draft.changed && <View style={e.footerSide}><Button kind="soft" icon="undo" label="Undo" onPress={undo} testID="undo" /></View>}
+      <View style={e.footerMain}><Button label="Done" onPress={finish} testID="done" feel="success" /></View>
     </View>}>
       <View style={e.top}>
         <View style={e.topWords}>

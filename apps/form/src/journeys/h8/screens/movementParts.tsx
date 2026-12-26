@@ -27,7 +27,7 @@ export function lately(move: MoveId, months: number) {
   const points = [...byMonth.values()].slice(0, months).reverse(), first = points[0], now = points[points.length - 1];
   const more = now.value - first.value;
   return { points, unit: 'lb', visits, sets, title: 'Heaviest set, month by month',
-    summary: loadText(move, now.value) + ' so far in ' + monthName(now.id + '-01') + (more > 0 ? '. In ' + monthName(first.id + '-01') + ' it was ' + loadText(move, first.value) + '.' : ', the same as in ' + monthName(first.key + '-01') + '.') };
+    summary: loadText(move, now.value) + ' so far in ' + monthName(now.id + '-01') + (more > 0 ? '. In ' + monthName(first.id + '-01') + ' it was ' + loadText(move, first.value) + '.' : ', the same as in ' + monthName(first.id + '-01') + '.') };
 }
 
 /** Columns that rise into place with their values above them. */

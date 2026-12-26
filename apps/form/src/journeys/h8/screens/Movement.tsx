@@ -48,7 +48,7 @@ export function Movement() {
 
     <View style={s.part}>
       <T role="note" tone="soft">What it works</T>
-      <T role="title">{listOf(m.muscles.map((x, i) => i ? x.toLowerCase() : x))}</T>
+      <T role="heading">{listOf(m.muscles.map((x, i) => i ? x.toLowerCase() : x))}</T>
       <T style={s.why}>{m.why}</T>
     </View>
 
