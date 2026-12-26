@@ -106,7 +106,8 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
   useEffect(() => {
     if (!google && !facebook) { setNative(null); return; }
     let current = true;
-    void import('./NativeSignInButtons').then(module => module.loadNativeSignInButtons({ google, facebook }))
+    void Promise.resolve().then(() => (require('./NativeSignInButtons') as typeof import('./NativeSignInButtons'))
+      .loadNativeSignInButtons({ google, facebook }))
       .then(Buttons => { if (current) setNative(Buttons ? { google, facebook, Buttons } : null); })
       .catch(() => { if (current) setNative(null); });
     return () => { current = false; };
