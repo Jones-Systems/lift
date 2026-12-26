@@ -14,7 +14,7 @@ import {
   carePhrase, sentence, slotPhrase, toggle, toggleGear, turnAnswered, yours, type Answers, type Care, type DayKey, type SlotId, type TurnId,
 } from './model';
 import { Answer, AskWhy, Btn, Panel, RoundButton, T, TalkProvider, focusRing, useTalk, wash } from './parts';
-import { WHY, ask, missed, placeholder, reply } from './replies';
+import { WHY, ask, missed, placeholder, reply, replyLook } from './replies';
 import { Flights, Sentence, Spoken, speakTime, useSentenceLine, type Flight } from './Sentence';
 import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke as stroke, talkType, topicColor, type Look } from './tokens';
 import { merge, understand } from './understand';
@@ -86,6 +86,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   const [micAgreed, setMicAgreed] = useState(start.listening);
   const [panel, setPanel] = useState<'why' | 'mic' | 'who' | 'urgent' | 'look' | 'full' | null>(null);
   const [startNote, setStartNote] = useState('');
+  const [moving, setMoving] = useState(false);
   const [draft, setDraft] = useState('');
   const [nod, setNod] = useState(0);
   const [glance, setGlance] = useState<{ x: number; y: number } | null>(null);
@@ -195,9 +196,9 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     later(1300, () => setGlad(false));
   };
   /** Takes an answer: the words fly, the coach nods and asks the next thing, all in the same moment. */
-  const settle = (next: Answers, slots: readonly SlotId[], from: View | null, options: { stay?: boolean; chosen?: boolean } = {}) => {
+  const settle = (next: Answers, slots: readonly SlotId[], from: View | null, options: { stay?: boolean; chosen?: boolean; line?: string } = {}) => {
     const chosen = options.chosen ?? lookChosen;
-    if (turn) setSaid(reply(turn, answers, next));
+    if (turn) setSaid(options.line ?? reply(turn, answers, next));
     launch(slots, from);
     setAnswers(next);
     acknowledge({ x: 0, y: 1 });
@@ -216,6 +217,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
 
   const back = () => {
     if (listening) { setListening(false); return; }
+    if (moving && screen === 'start') { setMoving(false); return; }
     if (fixing) { setAt(fixing.back); setFixing(null); return; }
     const previous = trail[trail.length - 1];
     setSaid('');
@@ -237,8 +239,9 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   const hear = (text: string, from: View | null) => {
     if (!turn || !text.trim()) return;
     const heard = understand(text, turn, answers);
-    if (heard.urgent) { setPanel('urgent'); return; }
-    if (heard.look) { setLook(heard.look); if (turn === 'look') { setLookChosen(true); settle(answers, [], from, { chosen: true }); return; } setLookChosen(true); }
+    // Urgent advice opens at once; anything sore that was named is still kept.
+    if (heard.urgent) { if (heard.slots.length) setAnswers(merge(answers, heard)); setDraft(''); setListening(false); setPanel('urgent'); return; }
+    if (heard.look) { setLook(heard.look); if (turn === 'look') { setLookChosen(true); settle(answers, [], from, { chosen: true, line: replyLook(heard.look) }); return; } setLookChosen(true); }
     if (heard.asksWhy) { setPanel('why'); return; }
     if (heard.skip && (turn === 'care' || turn === 'age')) { skip(from); return; }
     if (!heard.slots.length) {
@@ -251,6 +254,8 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     settle(next, heard.slots.filter((slot) => slotPhrase(slot, next) !== slotPhrase(slot, answers)), from);
   };
   const skip = (from: View | null) => {
+    // Skipping the follow-up never forgets a sore spot already named: it is treated as not sure.
+    if (turn === 'care' && answers.care.areas.length && step !== 'main') { settle({ ...answers, care: { ...answers.care, worsening: 'unsure' } }, [], from); return; }
     if (turn === 'care') settle({ ...answers, care: { state: 'skipped', areas: [], worsening: null } }, ['care'], from);
     if (turn === 'age') settle({ ...answers, age: 'private' }, ['age'], from);
   };
@@ -261,7 +266,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   const line = useSentenceLine();
   const short = size.height < 640;
   const share = screen === 'welcome' ? (short ? 0.38 : large ? 0.42 : L.horizon.welcome)
-    : !turn ? AFTER[screen === 'done' || screen === 'start' || screen === 'save' || screen === 'recap' ? screen : 'plan'] * (short || large ? 0.8 : 1)
+    : !turn ? AFTER[moving && screen === 'start' ? 'plan' : screen === 'done' || screen === 'start' || screen === 'save' || screen === 'recap' ? screen : 'plan'] * (short || large ? 0.8 : 1)
     : large ? 0.17 : listening ? L.horizon.talk : short ? L.horizon.short : step === 'gear' || step === 'check' || step === 'pause' ? L.horizon.talk : L.shot[turn];
   const horizon = Math.round(size.height * share);
   const slide = useSharedValue(0);
@@ -287,12 +292,12 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   const typed = useMemo(() => (turn && draft.trim() ? understand(draft, turn, answers) : null), [draft, turn, answers]);
   const setWord = useCallback((slot: SlotId, view: View | null) => { if (view) wordViews.current.set(slot, view); else wordViews.current.delete(slot); }, []);
   const onLayout = (e: LayoutChangeEvent) => { const { width, height } = e.nativeEvent.layout; if (width && height) setSize({ width, height }); };
-  const restart = () => { setStartNote(''); setAnswers(EMPTY); setTrail([]); setFixing(null); setSaid(''); setPractised(0); setLookChosen(false); setAt({ screen: 'welcome', step: 'main' }); };
+  const restart = () => { setMoving(false); setStartNote(''); setAnswers(EMPTY); setTrail([]); setFixing(null); setSaid(''); setPractised(0); setLookChosen(false); setAt({ screen: 'welcome', step: 'main' }); };
   const covered = panel !== null;
 
   const options = turn && !listening ? (
     <TurnOptions turn={turn} step={step} answers={answers} fixing={!!fixing} look={look}
-      onLook={(next, from) => { setLook(next); setLookChosen(true); settle(answers, [], from, { chosen: true }); }}
+      onLook={(next, from) => { setLook(next); setLookChosen(true); settle(answers, [], from, { chosen: true, line: replyLook(next) }); }}
       onAnswer={(next, slots, from, stay) => settle(next, slots, from, { stay })}
       onOn={(from) => { if (turn && !turnAnswered(turn, answers, 'chosen')) { go(nextStep(turn, answers)); return; } settle(answers, [], from); }}
       onSkip={skip} onUrgent={() => setPanel('urgent')} />
@@ -342,7 +347,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
             ) : screen === 'plan' ? (
               <PlanScreen answers={answers} markRef={setMark} onWord={fix} onOn={() => go({ screen: 'start', step: 'main' })} width={size.width} />
             ) : screen === 'start' ? (
-              <StartScreen answers={answers} practised={practised} setPractised={setPractised} onFull={() => setPanel('full')} note={startNote} onOn={() => go({ screen: 'save', step: 'main' })} width={size.width} />
+              <StartScreen answers={answers} practised={practised} setPractised={setPractised} onFull={() => setPanel('full')} note={startNote} moving={moving} onMove={() => setMoving(true)} onOn={() => go({ screen: 'save', step: 'main' })} width={size.width} />
             ) : screen === 'save' ? (
               <SaveScreen answers={answers} onOn={() => go({ screen: 'done', step: 'main' })} />
             ) : (
@@ -415,7 +420,7 @@ function Header({ canGoBack, onBack, count, answered, top, small, onLook }: { sm
           <TeaMug size={30} level={1 - answered / total} look={look} reduceMotion={reduceMotion} />
           {small ? null : <T role="smallStrong" maxFontSizeMultiplier={1.3} style={s.count}>{`${count} of ${total}`}</T>}
         </View>
-      ) : !canGoBack ? <T role="title" color={c.ink} maxFontSizeMultiplier={1.2} style={s.wordmark} testID="talk-wordmark">form</T> : null}
+      ) : !canGoBack ? <View style={[s.wordmark, small && { backgroundColor: c.paper }]}><T role="title" color={c.ink} maxFontSizeMultiplier={1.2} testID="talk-wordmark">form</T></View> : null}
       <View style={s.fill} />
       <RoundButton text="Aa" label="Text size and look" onPress={onLook} testID="talk-aa" />
     </View>
@@ -685,7 +690,7 @@ const s = StyleSheet.create({
   content: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   header: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: sp.sm, paddingHorizontal: sp.md },
   mugPill: { height: L.target, borderRadius: L.target / 2, paddingLeft: sp.sm, paddingRight: sp.md + 2, flexDirection: 'row', alignItems: 'center', gap: sp.xs },
-  wordmark: { paddingHorizontal: sp.sm },
+  wordmark: { minHeight: L.target, justifyContent: 'center', paddingHorizontal: sp.md, marginLeft: -sp.xs, borderRadius: L.target / 2 },
   mugRound: { width: L.target, paddingLeft: 0, paddingRight: 0, justifyContent: 'center' },
   count: { fontVariant: ['tabular-nums'] },
   welcome: { flexGrow: 1, paddingHorizontal: L.gutter, paddingTop: sp.xxl + sp.xs, paddingBottom: sp.xl, gap: sp.md },

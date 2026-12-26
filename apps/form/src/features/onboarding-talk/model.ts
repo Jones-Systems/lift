@@ -219,7 +219,7 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
   const gearWords: SlotId[] = a.place === 'gym' ? ['place'] : ['gear'];
   const sit: Draft = {
     clip: 'sitstand', name: 'Sit to stand', load: 'Bodyweight', weighted: false, because: ['goal'],
-    cues: ['Sit near the front of the chair, feet flat.', 'Lean forward, press the floor away and stand tall.', 'Lower slowly until you feel the seat.'],
+    cues: [has(a, 'chair', 'bench') ? 'Sit near the front of the chair, feet flat.' : 'Sit near the front of any sturdy seat, feet flat.', 'Lean forward, press the floor away and stand tall.', 'Lower slowly until you feel the seat.'],
     why: 'Getting up with ease is the movement you will use most.',
   };
   const squat: Draft = {
@@ -262,11 +262,14 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     cues: ['Stand tall, elbows bent by your sides.', 'Draw your elbows back and squeeze for two seconds.', 'Relax and repeat.'],
     why: 'No gear needed: your upper back does the work.',
   };
-  const calf: Draft = {
-    clip: 'calf', name: careful(a, 'balance') ? 'Calf raise, two hands on a chair' : 'Calf raise with support', load: 'Bodyweight', weighted: false,
-    because: careful(a, 'balance') ? ['care'] : ['goal'],
+  const calf: Draft = careful(a, 'balance', 'ankles') ? {
+    clip: 'calf', name: careful(a, 'balance') ? 'Calf raise, both hands on a chair' : 'Small calf raise', load: 'Bodyweight', weighted: false, because: ['care'],
+    cues: ['Rest both hands on something steady.', 'Rise only as far as feels easy.', 'Lower as slowly as you can.'],
+    why: careful(a, 'balance') ? 'You mentioned your balance, so both hands stay on the chair.' : 'You said to be careful with your ankles, so this one stays small and supported.',
+  } : {
+    clip: 'calf', name: 'Calf raise with support', load: 'Bodyweight', weighted: false, because: ['goal'],
     cues: ['Rest your fingertips on something steady.', 'Rise up onto your toes.', 'Lower as slowly as you can.'],
-    why: careful(a, 'balance') ? 'You mentioned your balance, so both hands stay on the chair.' : 'Calves help with stairs and walking.',
+    why: 'Calves help with stairs and walking.',
   };
   const carry: Draft = {
     clip: 'carry', name: 'Carry and walk', load: LIGHT, weighted: true, unit: 'steps', because: ['goal'],
@@ -278,23 +281,28 @@ function versions(pattern: Pattern, a: Answers): Draft[] {
     cues: ['Fingertips on something steady.', 'Lift one knee, pause, and set it down.', 'Stay tall and breathe.'],
     why: 'Standing on one leg for a moment, over and over, with support close by.',
   };
-  const weights = has(a, 'dumbbells', 'kettlebell');
+  // Somewhere sore that isn't on the list: the first plan stays without weights everywhere.
+  const unnamed = careful(a, 'other');
+  const weights = has(a, 'dumbbells', 'kettlebell') && !unnamed;
   switch (pattern) {
     case 'sit':
       if (careful(a, 'knees', 'hips')) return [{ ...sit, because: ['care'], why: `You said to be careful with ${yours(carePhrase(a.care.areas.filter((x) => x === 'knees' || x === 'hips')))}. The seat sets the depth, so you stay in charge.` }];
+      if (unnamed) return [{ ...sit, because: ['care'], why: 'You mentioned somewhere sore, so your first plan uses no weights. You can add them when it feels right.' }];
       return weights && a.experience !== 'new' ? [squat, sit] : weights ? [{ ...sit, because: ['experience'], why: 'New to this, so we learn it with a seat behind you. Weight comes later.' }, squat] : [sit];
     case 'hinge':
       if (careful(a, 'back')) return [{ ...hinge, because: ['care'], why: 'You said to be careful with your lower back, so we learn the hinge with no weight at all.' }];
       return weights && a.experience !== 'new' ? [deadlift, hinge] : weights ? [hinge, deadlift] : [hinge];
     case 'push':
       if (careful(a, 'shoulders', 'wrists', 'neck')) return [{ ...wall, because: ['care'], why: `You said to be careful with ${yours(carePhrase(a.care.areas.filter((x) => x === 'shoulders' || x === 'wrists' || x === 'neck')))}. At a wall you choose how far to lean.` }];
-      return has(a, 'dumbbells') ? [press, wall] : [wall];
+      return has(a, 'dumbbells') && !unnamed ? [press, wall] : [wall];
     case 'pull':
       if (weights) return a.gear.includes('bands') ? [row, band, squeeze] : [row, squeeze];
       return a.gear.includes('bands') ? [band, squeeze] : [squeeze];
     case 'calf': return [calf, march];
     case 'carry':
-      return weights && !careful(a, 'balance') ? [carry, march] : [{ ...march, ...(careful(a, 'balance') ? { because: ['care'] as SlotId[], why: 'You mentioned your balance, so this one stays next to a chair.' } : null) }];
+      if (careful(a, 'balance')) return [{ ...march, because: ['care'], why: 'You mentioned your balance, so this one stays next to a chair.' }];
+      if (careful(a, 'back')) return [{ ...march, because: ['care'], why: 'You said to be careful with your lower back, so we leave the carrying for later.' }];
+      return weights ? [carry, march] : [march];
   }
 }
 

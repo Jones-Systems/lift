@@ -193,21 +193,20 @@ const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /* ---------------- a gentle way in ---------------- */
 
-export function StartScreen({ answers, practised, setPractised, onOn, onFull, note, width }: { onFull: () => void; note: string; answers: Answers; practised: number; setPractised: (n: number) => void; onOn: () => void; width: number }) {
+export function StartScreen({ answers, practised, setPractised, onOn, onFull, note, width, moving, onMove }: { moving: boolean; onMove: () => void; onFull: () => void; note: string; answers: Answers; practised: number; setPractised: (n: number) => void; onOn: () => void; width: number }) {
   const { c } = useTalk();
   const plan = useMemo(() => firstPlan(answers), [answers]);
-  const [mode, setMode] = useState<'choose' | 'together'>('choose');
   const [nudge, setNudge] = useState<string | null>(null);
   const first = plan.moves[0];
   const day = DAY_KEYS.find((d) => answers.days.includes(d));
-  if (mode === 'together' && first) return <Together move={first} practised={practised} setPractised={setPractised} onOn={onOn} width={width} />;
+  if (moving && first) return <Together move={first} practised={practised} setPractised={setPractised} onOn={onOn} width={width} />;
   return (
     <>
       <Page testID="talk-begin">
         <Spoken text={first ? 'No rush. How would you like to begin?' : 'No rush at all.'} header />
         {first ? (
           <Bob index={0}>
-            <Pressable testID="talk-try" accessibilityRole="button" accessibilityLabel={`Try one move together: ${first.name}. About a minute.`} onPress={() => setMode('together')}
+            <Pressable testID="talk-try" accessibilityRole="button" accessibilityLabel={`Try one move together: ${first.name}. About a minute.`} onPress={onMove}
               style={(state) => [s.invite, { backgroundColor: state.pressed ? topicColor.goal : c.tableDeep }, (state as { focused?: boolean }).focused && focusRing(c)]}>
               <View style={s.inviteText}><T role="title">Try one move with me</T><T>{`${first.name}, three slow ones. About a minute.`}</T></View>
               <CoachMove clip={first.clip} size={112} playing={false} reduceMotion={false} />
@@ -264,7 +263,7 @@ function Together({ move, practised, setPractised, onOn, width }: { move: Move; 
         {done ? <Confetti /> : null}
       </View>
       <View style={s.beats} accessible accessibilityLabel={`${practised} of 3 done`}>{[1, 2, 3].map((n) => <Beat key={n} on={practised >= n} word={COUNT_WORDS[n]} />)}</View>
-      {done ? <T center>{`Three ${lower(move.name)}s, done. Your first workout opens the same way.`}</T>
+      {done ? <T center>{`${move.name}: three slow ones, done. Your first workout begins just like this.`}</T>
         : <View style={s.cues}>{move.cues.map((cue) => <T key={cue} center>{cue}</T>)}</View>}
     </Page>
   );
@@ -347,13 +346,10 @@ export function DoneScreen({ answers, practised, onAgain, onPlan }: { answers: A
   const day = DAY_KEYS.find((d) => answers.days.includes(d));
   const plan = useMemo(() => firstPlan(answers), [answers]);
   return (
-    <Page testID="talk-finished">
+    <Page testID="talk-finished" footer={<><Btn label="Look at my plan again" onPress={onPlan} testID="talk-plan-again" /><Btn kind="quiet" label="Start the talk over" onPress={onAgain} testID="talk-over" /></>}>
       <Spoken text={day ? `Good talk. See you ${DAY_NAME[day]}.` : 'Good talk. See you soon.'} role="hero" header />
       <T>{plan.onHold ? 'Your answers are ready for when you’ve been seen.' : `“${plan.title}” is waiting on Today. It starts only when you say so.`}{practised ? ` And you’ve already done ${COUNT_WORDS[Math.min(practised, 3)]}.` : ''}</T>
       <TossedWords answers={answers} />
-      <View style={s.fill} />
-      <Btn label="Look at my plan again" onPress={onPlan} testID="talk-plan-again" />
-      <Btn kind="quiet" label="Start the talk over" onPress={onAgain} testID="talk-over" />
     </Page>
   );
 }

@@ -1,6 +1,6 @@
 // The coach's words. Short enough to hear in one breath, and always about what was just said.
 import {
-  CARE_AREAS, DAY_KEYS, GEAR, list, type AgeBand, type Answers, type CareArea, type Experience, type Gear, type Goal, type Minutes, type SlotId, type TurnId,
+  CARE_AREAS, DAY_KEYS, GEAR, daysPhrase, list, type AgeBand, type Answers, type CareArea, type Experience, type Gear, type Goal, type Minutes, type SlotId, type TurnId,
 } from './model';
 
 const LONG_DAY = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' } as const;
@@ -16,17 +16,19 @@ const daysWord = (n: number) => `${NUMBER[n]} ${n === 1 ? 'day' : 'days'}`;
 
 /* ---------------- questions ---------------- */
 
-/** The question for a turn, using what is already known. */
+/** The question for a turn, using what is already known. Coming back to a question invites a new answer, so it is worded that way. */
 export function ask(turn: TurnId, a: Answers): string {
   switch (turn) {
-    case 'goal': return a.goals.length ? 'What else would you like strength for?' : 'What do you want strength for?';
+    case 'goal': return a.goals.length ? `Still ${GOAL_NOUN[a.goals[0]]}, or something else?` : 'What do you want strength for?';
     // "Yes" keeps the standard look and "no" makes it easier to see: understand() reads it that way.
     case 'look': return 'Quick check: is this easy to read?';
-    case 'experience': return a.experience ? 'How much have you really been doing?' : 'How much strength work have you done lately?';
+    case 'experience': return a.experience ? 'How much have you been doing lately?' : 'How much strength work have you done lately?';
     case 'days':
-      if (a.days.length) return `${daysWord(a.days.length)} so far. Which would you change?`;
+      if (a.days.length) return `Still ${a.days.length > 3 ? daysWord(a.days.length).toLowerCase() : daysPhrase(a.days)}, or other days?`;
       return a.experience === 'new' ? 'Fresh start. Which days suit you?' : a.experience === 'returning' ? 'Welcome back. Which days suit you?' : 'Which days suit you best?';
-    case 'minutes': return a.days.length === 1 ? `${LONG_DAY[a.days[0]]}s, then. How long feels right?` : a.days.length ? `${daysWord(a.days.length)}. How long each time?` : 'How long feels right each time?';
+    case 'minutes':
+      if (a.minutes) return `Still ${a.minutes} minutes, or a different length?`;
+      return a.days.length === 1 ? `${LONG_DAY[a.days[0]]}s, then. How long feels right?` : a.days.length ? `${daysWord(a.days.length)}. How long each time?` : 'How long feels right each time?';
     case 'place': {
       const gear = gearWords(a);
       if (a.place === null) return gear ? `You’ve got ${gear}. Where will you train?` : 'Where will you train, and with what?';
@@ -40,8 +42,8 @@ export function ask(turn: TurnId, a: Answers): string {
         if (a.care.worsening !== null) return 'Anything else I should be careful with?';
         return a.care.areas.length > 2 ? 'Is any of it new, severe or getting worse?' : `Your ${bodyWords(a)}: anything new, severe or getting worse?`;
       }
-      return a.care.state === 'none' ? 'Still nothing to be careful with?' : 'Anything I should be careful with?';
-    case 'age': return a.age ? 'Shall I change your age?' : 'Last one, if you like: your age?';
+      return a.care.state === 'none' ? 'Anything to be careful with now?' : 'Anything I should be careful with?';
+    case 'age': return a.age ? 'What age should I plan for?' : 'Last one, if you like: your age?';
   }
 }
 
@@ -107,7 +109,9 @@ function line(slot: SlotId, before: Answers, after: Answers): string {
       if (care.worsening === 'yes' && before.care.worsening !== 'yes') return 'Then let’s get that checked first.';
       if (care.worsening === 'unsure' && before.care.worsening !== 'unsure') return 'Let’s play it safe, then.';
       if (care.worsening === 'no' && same(care.areas, before.care.areas)) return 'Good. We’ll work around it.';
-      return care.areas.length > 2 ? 'Noted, all of them.' : after.care.areas[0] === 'other' ? 'Noted. We’ll take it gently.' : `Noted. Easy on your ${bodyWords(after)}.`;
+      if (care.areas.length > 2) return 'Noted, all of them. We’ll go gently.';
+      if (care.areas.length === 1 && care.areas[0] === 'other') return 'Noted. We’ll take it gently.';
+      return same(care.areas, ['balance']) ? 'We’ll keep something steady close by.' : `We’ll be kind to your ${bodyWords(after)}.`;
     }
     case 'age': return after.age ? AGE_LINE[after.age] : 'Thank you.';
   }
@@ -132,7 +136,8 @@ export function reply(turn: TurnId, before: Answers, after: Answers): string {
   const own = OF_TURN[turn].find((s) => changed.includes(s));
   // Anything new, severe or getting worse is answered first, whatever else was said.
   if (changed.includes('care') && (after.care.worsening === 'yes' || after.care.worsening === 'unsure') && after.care.worsening !== before.care.worsening) return line('care', before, after);
-  if (changed.length > 2) {
+  // Several things at once, or a sore spot mentioned in passing: name them, so it is plain they were heard.
+  if (changed.length > 2 || (changed.length > 1 && turn !== 'care' && changed.includes('care') && after.care.state === 'some')) {
     const nouns = changed.map((s) => noun(s, after)).filter((n): n is string => n !== null).slice(0, 3);
     if (nouns.length > 1) { const all = list(nouns); return `${all[0].toUpperCase()}${all.slice(1)}. Got it.`; }
   }

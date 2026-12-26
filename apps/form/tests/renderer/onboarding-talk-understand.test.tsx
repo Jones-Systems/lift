@@ -58,6 +58,13 @@ describe('what each question hears', () => {
     ['Also better balance', { goals: ['family', 'steady'] }, { goals: ['family'] }],
     ['My wife has a bad hip', {}],
     ['I babysit the grandkids on Tuesdays', { goals: ['family'] }],
+    ['My daughter wants me to be stronger', { goals: ['stronger'] }],
+    ['my balance isn’t what it was', { goals: ['steady'], care: some(['balance']) }],
+    ['I want to stay strong for my grandkids and I have bad knees but good weights at the gym', { goals: ['stronger', 'family'], care: some(['knees']), place: 'gym', gear: ['dumbbells'] }],
+    ['Fifteen minutes a day at home with a chair', { minutes: 15, place: 'home', gear: ['chair'] }],
+    ['I can only do 20 minutes on Tuesdays and Thursdays because of work', { minutes: 20, days: ['tue', 'thu'] }],
+    ['at 7am on Mondays I look after the kids', { goals: ['family'] }],
+    ['I want to lose weight', {}], ['getting out of the car', { goals: ['daily'] }], ['I had a fall last year and I want to feel steady', { goals: ['steady'], care: some(['balance']) }],
   ]);
   table('experience', [
     ['I used to lift years ago', { experience: 'returning' }], ['on and off', { experience: 'returning' }], ['a bit', { experience: 'returning' }], ['some', { experience: 'returning' }],
@@ -67,7 +74,9 @@ describe('what each question hears', () => {
     ['I go twice a week', { experience: 'regular' }], ['most weeks', { experience: 'regular' }], ['three times a week', { experience: 'regular' }], ['I’ve been lifting for years', { experience: 'regular' }],
     ['I used to go three times a week', { experience: 'returning' }],
     ['I’d like to go twice a week', { days: ['mon', 'thu'] }],
-    ['I walk every day', {}],
+    ['I walk every day', {}], ['I do yoga twice a week', {}],
+    ['I go to the gym on Mondays and Thursdays', { experience: 'regular', place: 'gym' }], ['Getting back to it after a knee operation', { experience: 'returning', care: some(['knees']) }],
+    ['Not a lot lately but I used to row', { experience: 'returning' }], ['my back used to hurt', { care: some(['back']) }],
     ['my knee is a bit cranky', { care: some(['knees']) }],
   ]);
   table('days', [
@@ -79,12 +88,14 @@ describe('what each question hears', () => {
     ['I can’t do Mondays, Tuesdays or Fridays, so weekends', { days: ['sat', 'sun'] }], ['I work Monday to Friday so weekends', { days: ['sat', 'sun'] }],
     ['Tuesdays don’t work, but Wednesdays are good', { days: ['wed'] }], ['Monday works for me', { days: ['mon'] }], ['three days but not Monday', { days: ['tue', 'thu', 'sat'] }],
     ['Three days a week, Monday and Wednesday', { days: [...SPREAD] }], ['I don’t mind', { days: [...SPREAD] }], ['Three days, 30 minutes', { days: [...SPREAD], minutes: 30 }], ['Mondays at 6', { days: ['mon'] }],
+    ['any day but Sunday', { days: [...SPREAD] }], ['anything but Mondays', { days: ['tue', 'thu', 'sat'] }], ['drop Friday', { days: ['mon', 'wed'] }, { days: [...SPREAD] }], ['swap Monday for Tuesday', { days: ['tue', 'wed', 'fri'] }, { days: [...SPREAD] }],
+    ['make it 2', { days: ['mon', 'thu'] }, { days: [...SPREAD] }], ['I look after my grandson on Tuesdays, so Wednesday and Friday', { days: ['wed', 'fri'] }], ['what do you think?', { days: [...SPREAD] }], ['once a week', { days: ['mon'] }],
   ]);
   table('minutes', [
     ['30', { minutes: 30 }], ['half an hour', { minutes: 30 }], ['half hour', { minutes: 30 }], ['an hour', { minutes: 45 }], ['quarter of an hour', { minutes: 15 }], ['three quarters of an hour', { minutes: 45 }],
     ['twenty five', { minutes: 20 }], ['thirty-five', { minutes: 30 }], ['45min', { minutes: 45 }], ['ten minutes', { minutes: 15 }], ['20 to 30 minutes', { minutes: 20 }], ['twenty', { minutes: 20 }],
     ['30, actually make it 20', { minutes: 20 }], ['thirty is too long, twenty', { minutes: 20 }], ['not an hour, half an hour', { minutes: 30 }], ['no more than 30', { minutes: 30 }], ['no longer than twenty minutes', { minutes: 20 }], ['no, 20', { minutes: 20 }],
-    ['the shorter the better', { minutes: 15 }], ['up to you', { minutes: 30 }], ['wait a minute', {}],
+    ['the shorter the better', { minutes: 15 }], ['up to you', { minutes: 30 }], ['wait a minute', {}], ['I’ve got 30 mins before work', { minutes: 30 }], ['between twenty and thirty', { minutes: 20 }], ['1/2 hour', { minutes: 30 }], ['I get up at 7', {}], ['twenty minutes three times a week', { minutes: 20, days: [...SPREAD] }],
   ]);
   table('place', [
     ['at home', { place: 'home' }], ['in the garage', { place: 'home' }], ['at the park', { place: 'outdoors' }], ['the Y', { place: 'gym' }], ['The gym has everything', { place: 'gym' }],
@@ -92,13 +103,14 @@ describe('what each question hears', () => {
     ['weights and resistance bands', { gear: ['dumbbells', 'bands'] }], ['just a kitchen chair', { gear: ['chair'] }], ['nothing but a chair', { gear: ['chair'] }], ['no dumbbells', { gear: ['bands'] }, { place: 'home', gear: ['dumbbells', 'bands'] }], ['no dumbbells', {}],
     ['No dumbbells but I have bands', { gear: ['bands'] }], ['Not the gym, at home', { place: 'home' }], ['The gym, no wait, at home', { place: 'home' }], ['I hate gyms, so the back garden', { place: 'outdoors' }],
     ['I used to go to the gym, now at home', { place: 'home', experience: 'returning' }], ['a kettle bell and a bench in the basement', { gear: ['kettlebell', 'bench'], place: 'home' }], ['at home and a chair', { place: 'home', gear: ['dumbbells', 'chair'] }, { gear: ['dumbbells'] }],
+    ['weights, no, bands', { gear: ['bands'] }], ['dumbbells, no kettlebell', { gear: ['dumbbells'] }], ['everything except a bench', { gear: ['chair', 'dumbbells', 'bands', 'kettlebell'] }, { place: 'home' }], ['nothing much, just a chair', { gear: ['chair'] }],
     ['everything', { gear: ['chair', 'dumbbells', 'bands', 'kettlebell', 'bench'] }, { place: 'home' }], ['I have a home gym', { place: 'home' }], ['actually make it 20', { minutes: 20 }, { minutes: 30 }],
   ]);
   table('care', [
     ['my knees', { care: some(['knees']) }], ['bad back', { care: some(['back']) }], ['dodgy shoulder', { care: some(['shoulders']) }], ['hip replacement', { care: some(['hips']) }], ['I had a new hip put in', { care: some(['hips']) }],
     ['arthritis in my hands', { care: some(['wrists']) }], ['a bit wobbly', { care: some(['balance']) }], ['knees, back and neck', { care: some(['knees', 'back', 'neck']) }], ['I have a heart condition', { care: some(['other']) }], ['just arthritis', { care: some(['other']) }],
     ['no', { care: NONE }], ['Nothing really', { care: NONE }], ['nope, all good', { care: NONE }], ['No, my knees are fine', { care: NONE }], ['no back pain or knee problems', { care: NONE }],
-    ['My knees are fine but my back is bad', { care: some(['back']) }], ['my knees are fine and my back is bad', { care: some(['back']) }], ['Nothing except my knees', { care: some(['knees']) }], ['No, my knees hurt', { care: some(['knees']) }],
+    ['My knees are fine but my back is bad', { care: some(['back']) }], ['my knees are fine and my back is bad', { care: some(['back']) }], ['Nothing except my knees', { care: some(['knees']) }], ['fine apart from my shoulder', { care: some(['shoulders']) }], ['my husband has a bad back', {}], ['not my back, my neck', { care: some(['neck']) }], ['no knee, back or shoulder problems', { care: NONE }], ['my left arm', { care: some(['other']) }], ['I tore my rotator cuff last week', { care: some(['shoulders'], 'yes') }], ['No, my knees hurt', { care: some(['knees']) }],
     ['my knees aren’t great', { care: some(['knees']) }], ['My knee is a bit wobbly', { care: some(['knees']) }], ['get back to it', { experience: 'returning' }],
     ['skip', { care: { state: 'skipped', areas: [], worsening: null } }], ['I’d rather not say', { care: { state: 'skipped', areas: [], worsening: null } }], ['none of your business', { care: { state: 'skipped', areas: [], worsening: null } }],
     ['My shoulder is sore and it’s getting worse', { care: some(['shoulders'], 'yes') }], ['An old back injury, it’s not getting worse', { care: some(['back'], 'no') }],
@@ -108,6 +120,8 @@ describe('what each question hears', () => {
     ['no, it’s old', { care: some(['knees'], 'no') }, KNEES], ['no', { care: some(['knees'], 'no') }, KNEES], ['it’s been getting worse', { care: some(['knees'], 'yes') }, KNEES], ['No, but it’s getting worse', { care: some(['knees'], 'yes') }, KNEES],
     ['not sure', { care: some(['knees'], 'unsure') }, KNEES], ['maybe', { care: some(['knees'], 'unsure') }, KNEES], ['yes', { care: some(['knees'], 'yes') }, KNEES], ['it’s new', { care: some(['knees'], 'yes') }, KNEES], ['It isn’t getting any worse', { care: some(['knees'], 'no') }, KNEES],
     ['it’s been like that for years', { care: some(['knees'], 'no') }, KNEES], ['yes, but it’s an old one', { care: some(['knees'], 'unsure') }, KNEES],
+    ['no, it’s an old injury', { care: some(['knees'], 'no') }, KNEES], ['it’s not new', { care: some(['knees'], 'no') }, KNEES], ['it comes and goes', { care: some(['knees'], 'unsure') }, KNEES], ['it hurts more than it used to', { care: some(['knees'], 'yes') }, KNEES],
+    ['nothing', KNEES, KNEES], ['no but my back hurts too', { care: some(['knees', 'back']) }, KNEES], ['it’s my hip, not my knee', { care: some(['hips']) }, KNEES],
     ['my knees are fine now', { care: { state: 'unasked', areas: [], worsening: null } }, KNEES], ['skip', {}, KNEES], ['and my back', { care: some(['knees', 'back']) }, KNEES],
     ['my back too', { care: some(['knees', 'back']) }, { care: some(['knees'], 'no') }], ['my back too', { care: some(['knees', 'back'], 'yes') }, { care: some(['knees'], 'yes') }], ['no', { care: some(['knees'], 'yes') }, { care: some(['knees'], 'yes') }],
   ]);
@@ -130,7 +144,7 @@ describe('things said to the coach and not to the plan', () => {
   ])('skip, on %s: %s', (turn, text, skip) => expect(understand(text, turn, EMPTY).skip).toBe(skip));
 
   test('a skip is never read as "none"', () => {
-    for (const text of ['skip', 'pass', 'rather not say', 'not sure', 'no comment', 'no, I’d rather not say', 'I don’t want to say', 'none of your business', 'next']) {
+    for (const text of ['skip', 'pass', 'rather not say', 'not sure', 'no comment', 'no, I’d rather not say', 'I don’t want to say', 'none of your business', 'nothing I want to share', 'next']) {
       const { patch, skip } = understand(text, 'care', EMPTY);
       expect([text, skip, patch.care?.state]).toEqual([text, true, 'skipped']);
       expect([text, understand(text, 'place', EMPTY).patch.gear]).toEqual([text, undefined]);
@@ -148,12 +162,17 @@ describe('things said to the coach and not to the plan', () => {
   test.each([
     'I have chest pain', 'my chest feels tight', 'there’s a pressure in my chest', 'I can’t catch my breath', 'I’m short of breath just sitting here', 'I fainted yesterday', 'I keep blacking out', 'my left arm has gone numb', 'sudden weakness in my leg',
     'my face is drooping', 'I have trouble speaking', 'I’ve lost control of my bladder', 'numb around my groin', 'my urine is dark brown', 'my pee looks like cola', 'my ankle looks deformed', 'my foot is cold and pale', 'no my chest hurts', 'No, chest pain',
-    'I had chest pain years ago and it’s back again',
+    'I had chest pain years ago and it’s back again', 'can’t feel my toes', 'my leg feels weak all of a sudden', 'I don’t have chest pain but my arm is numb', 'I think I’m having a heart attack',
   ])('urgent: %s', (text) => { for (const turn of TURNS) expect([turn, understand(text, turn, EMPTY).urgent]).toEqual([turn, true]); });
   test.each([
     'no chest pain', 'I’ve never had chest pain', 'I don’t have any chest pain', 'no chest pain or numbness', 'my knee hurts', 'bigger chest', 'I had chest pain years ago', 'my knees are a bit weak', 'I don’t want to get out of breath on the stairs', 'my left knee is cranky',
-    'half an hour', 'bad back', 'cold feet', ...Object.values(SAMPLE_SPEECH),
+    'half an hour', 'never any chest pain or breathlessness', 'I had a heart attack in 2010', 'I can’t talk now, I’m on a train', 'the text is faint', 'bad back', 'cold feet', ...Object.values(SAMPLE_SPEECH),
   ])('not urgent: %s', (text) => { for (const turn of TURNS) expect([turn, understand(text, turn, EMPTY).urgent]).toEqual([turn, false]); });
+
+  test('breathlessness counts as urgent when it is the answer to "anything to be careful with?"', () => {
+    expect(understand('I get out of breath', 'care', EMPTY).urgent).toBe(true);
+    expect(understand('without getting out of breath on the stairs', 'goal', EMPTY).urgent).toBe(false);
+  });
 
   test.each(['', '   ', '?!', 'the weather is lovely today', 'hello coach', 'my name is on the list', 'banana', 'um', 'I’ll have a cup of tea', 'my commute is 30 minutes', 'we moved home in March'])('invents nothing: "%s"', (text) => {
     for (const turn of TURNS) if (!(turn === 'place' && text.includes('home')) && !(turn === 'minutes' && text.includes('30'))) expect([turn, patchOf(text, turn)]).toEqual([turn, {}]);
@@ -230,7 +249,7 @@ describe('the coach’s words', () => {
   test('questions are short, use what is known and never assume a "no"', () => {
     for (const turn of TURNS) for (const a of states) { expect(ask(turn, a)).toMatch(/\?$/); expect([ask(turn, a), words(ask(turn, a)) <= 10]).toEqual([ask(turn, a), true]); }
     expect(ask('care', states[1])).toMatch(/knees.*new, severe or getting worse\?$/);
-    expect(ask('minutes', states[3])).toMatch(/^Three days/);
+    expect(ask('minutes', { ...states[3], minutes: null })).toMatch(/^Three days/);
   });
   test('each answer gets its own short reply', () => {
     const lines = (turn: TurnId, patches: Partial<Answers>[]) => {

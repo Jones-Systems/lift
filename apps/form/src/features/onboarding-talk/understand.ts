@@ -865,6 +865,7 @@ function hearAge({ t, turn, patch, mark, past }: Ctx): void {
 
 type Chain = { from: number; to: number; hits: Hit[] };
 const OWN = words('my a');
+const NOT_THIS = words('not');
 const ANOTHER = words('another also else too');
 const CONNECT = words('and or my the left right lower upper both also plus a bad sore dodgy in');
 
@@ -881,7 +882,9 @@ function hearCare(ctx: Ctx, urgent: boolean): void {
     const joined = !!last && t[h.i].gap < 2 && between.every((x) => CONNECT.has(x.w) && x.gap < 2);
     // "…, and my back is bad" is a new thought even though only small words sit between.
     const fresh = between.some((x) => x.gap === 0 && x.w === 'and' && x.seg !== t[last.to - 1].seg);
-    if (joined && !fresh) { last.hits.push(h); last.to = h.j; } else chains.push({ from: h.i, to: h.j, hits: [h] });
+    // "Not my back, my neck": the "not" stops at the comma.
+    const turned = !!last && t[last.to]?.gap === 1 && some(t, last.from - 2, last.from, NOT_THIS);
+    if (joined && !fresh && !turned) { last.hits.push(h); last.to = h.j; } else chains.push({ from: h.i, to: h.j, hits: [h] });
   }
   const yes = new Set<CareArea>(), no = new Set<CareArea>();
   const segs = new Set<number>();
