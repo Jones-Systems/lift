@@ -36,7 +36,8 @@ export function WorkoutSchedule({ resources, settings, onPlans }: Props & { sett
     {range ? <Txt role="sectionTitle" accessibilityRole="header">{range.title}</Txt> : null}
     {!range || answer === 'error' ? <Notice kind="info" text="Your schedule is unavailable." action={{ label: 'Retry', onPress: () => retry(n => n + 1) }} />
       : !answer ? <Spinner label="Loading schedule" />
-      : answer.days.length ? answer.days.map((day, i) => <AccountRow key={day.date} label={day.planName}
+      // An installed-app response omits session IDs. Even the same workout can appear twice on one day.
+      : answer.days.length ? answer.days.map((day, i) => <AccountRow key={`${day.date}:${day.planId}:${i}`} label={day.planName}
           detail={dayLabel(day.date)} value={day.status} last={i === answer.days.length - 1} />)
       : <Txt tone="secondary">No workouts scheduled for these dates.</Txt>}
     <PlainAction label="View plans" onPress={onPlans} />

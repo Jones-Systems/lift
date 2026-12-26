@@ -3,6 +3,7 @@ import { exerciseSeed } from '../../catalog.js';
 import type { Domain } from '../../domain.js';
 import { DomainError } from '../../errors.js';
 import { adultEligibility, assertActive } from '../../lifecycle/guards.js';
+import type { AccountContext } from '../../lifecycle/types.js';
 import { normalizeFirstPlanInput, normalizePlanningEquipment, type CatalogDecision, type ConstraintDecision,
   type ConstraintRuleTrace, type EvaluationInput, type PlanCandidate, type PlanningContext,
   type SourceReference } from '../../planning/first-plan/index.js';
@@ -10,6 +11,7 @@ import { freeze, key } from '../../planning/first-plan/normalization.js';
 import { strictJson } from '../../runtime-modules/configuration.js';
 import { confirmedCaptureKind } from './confirmed-capture.js';
 import type { FirstPlanPreparationPort, PreparedFirstPlan } from './contracts.js';
+import { starterWeek } from './weekly.js';
 
 const template: SourceReference = freeze({
   id: 'form-generic-starter', revision: '1', locator: 'services/api/src/integration/first-plan/starter.ts',
@@ -23,21 +25,7 @@ const catalogSource: SourceReference = freeze({
   currentness: 'current', qualification: 'Built-in exercise identities only.',
 });
 type StarterEquipment = 'dumbbells' | 'machines' | 'barbell' | 'bands' | 'bodyweight';
-// One movement per pattern, best choice first, from whatever the person ticked.
-// Nobody is asked about a rack or bench, so no barbell movement here needs either.
-const patterns: readonly (readonly (readonly [StarterEquipment, string])[])[] = [
-  [['machines', 'starter-leg-press'], ['dumbbells', 'goblet-squat'], ['bands', 'starter-band-squat'], ['bodyweight', 'starter-squat']],
-  [['machines', 'starter-chest-press'], ['dumbbells', 'floor-press'], ['bands', 'starter-band-press'], ['bodyweight', 'starter-push-up']],
-  [['machines', 'starter-machine-row'], ['dumbbells', 'supported-row'], ['barbell', 'starter-barbell-row'], ['bands', 'starter-band-row'],
-    ['bodyweight', 'starter-glute-bridge']],
-  [['dumbbells', 'dumbbell-hinge'], ['machines', 'starter-leg-curl'], ['barbell', 'starter-barbell-hinge'], ['bands', 'starter-band-hinge'],
-    ['bodyweight', 'starter-bird-dog']],
-];
-const starterNames: Record<StarterEquipment, string> = {
-  dumbbells: 'Dumbbell starter', machines: 'Machine starter', barbell: 'Barbell starter', bands: 'Band starter',
-  bodyweight: 'Bodyweight starter',
-};
-const setupMinutes = 5, setMinutes = 3;
+const starterKits: readonly StarterEquipment[] = ['dumbbells', 'machines', 'barbell', 'bands', 'bodyweight'];
 const generalGoals = new Set(['stronger', 'build-muscle', 'keep-up-family', 'independent']);
 const equipmentKeys = new Set(['dumbbells', 'bodyweight', 'barbell', 'bands', 'machines']);
 
@@ -48,38 +36,22 @@ function noWorkAround(history: string): boolean {
   } catch { return false; }
 }
 
-function starterCandidate({ profile, preferences }: PlanningContext, equipment: StarterEquipment): PlanCandidate {
-  const slots = Math.floor((preferences.sessionMinutes - setupMinutes) / setMinutes);
-  // People who are not training regularly and want everyday function start gently: one set each, plus balance practice.
-  const everyday = profile.goals.some(goal => goal === 'independent' || goal === 'keep-up-family');
-  const gentle = everyday && profile.trainingBackground !== 'regular' && !profile.goals.includes('build-muscle');
-  const most = gentle ? 1 : profile.trainingBackground === 'regular' ? 3 : 2;
-  // A trained lifter can load a barbell hinge further than the alternatives.
-  const barbellHinge = profile.trainingBackground === 'regular' && preferences.equipment.includes('barbell');
-  const main = patterns.map(options => options.find(([id, exercise]) => exercise === 'starter-barbell-hinge' ? preferences.equipment.includes(id)
-    : id === 'bodyweight' || (preferences.equipment.includes(id) && !(barbellHinge && options === patterns[3])))!);
-  const loaded = main.filter(([id]) => id !== 'bodyweight');
-  // Start with a weighted leg movement. Swapping, not sorting, also keeps the hinge and the bent-over row apart.
-  if (main[0]![0] === 'bodyweight' && main[3]![0] !== 'bodyweight') [main[0], main[3]] = [main[3]!, main[0]!];
-  const ordered: string[] = main.map(([, exercise]) => exercise);
-  if (equipment === 'bodyweight') ordered.push('calf-raise');
-  if (gentle && slots > 5) ordered.push('starter-march');
-  // Five minutes for setup, then three per set with its rest and the change to the next movement.
-  const selected = ordered.slice(0, Math.max(3, slots));
-  const total = Math.max(selected.length, Math.min(slots, selected.length * most));
-  // Earlier movements take the spare sets.
-  const sets = selected.map((_, i) => Math.floor(total / selected.length) + (i < total % selected.length ? 1 : 0));
-  return {
-    id: `starter-${equipment}-${sets.join('-')}`, qualification: 'qualified', source: template,
+/** One candidate per workout. Item ids carry the workout's place, so the app can take turns even after an edit. */
+function starterCandidates({ profile, preferences }: PlanningContext, equipment: StarterEquipment, rotation: boolean): PlanCandidate[] {
+  // An app that shows one plan must get a full-body one, never half of an upper and lower week.
+  const week = starterWeek({ goals: profile.goals, background: profile.trainingBackground, equipment: preferences.equipment,
+    minutes: preferences.sessionMinutes, days: rotation ? preferences.trainingDaysPerWeek : Math.min(preferences.trainingDaysPerWeek, 3) });
+  const kept = rotation ? week : week.slice(0, 1);
+  return kept.map((workout, place) => ({
+    id: `starter-${equipment}-${place + 1}of${kept.length}-${workout.items.map(item => item.setTarget).join('-')}`,
+    qualification: 'qualified', source: template,
     plan: {
-      name: new Set(loaded.map(([id]) => id)).size > 1 ? 'Mixed equipment starter' : starterNames[equipment],
-      minutes: setupMinutes + setMinutes * total,
-      // Repetition range only: Physical Activity Guidelines for Americans, 2nd edition, p. 61.
+      name: rotation ? workout.name : 'Full body', minutes: workout.minutes,
       // Zero means no weight was chosen: the app shows body weight, or asks the person to find a weight.
-      items: selected.map((exerciseId, i) => ({ id: `starter-${exerciseId}`, exerciseId, setTarget: sets[i]!,
-        repMin: 8, repMax: 12, targetKg: 0 })),
+      items: workout.items.map(item => ({ id: rotation ? `starter-w${place + 1}of${kept.length}-${item.exerciseId}` : `starter-${item.exerciseId}`,
+        ...item, targetKg: 0 })),
     },
-  };
+  }));
 }
 
 function catalogGap(domain: Domain | undefined, exerciseId: string): string | null {
@@ -116,14 +88,19 @@ function qualifyCatalog(input: EvaluationInput, gaps: (string | null)[]): Catalo
 
 /** A detached seed can establish exercise identities. Eligibility requires the current account on the server. */
 export function createStarterPreparation(domain?: Domain): FirstPlanPreparationPort {
-  return async (actor, context): Promise<PreparedFirstPlan> => {
+  return async (actor, context, options): Promise<PreparedFirstPlan> => {
     if (domain) assertActive(domain.db, actor);
     // Equipment ticked beside "body weight only" is still equipment the person has.
-    const equipment = (Object.keys(starterNames) as StarterEquipment[])
-      .find(id => context.preferences.equipment.includes(id)) ?? 'bodyweight';
+    const equipment = starterKits.find(id => context.preferences.equipment.includes(id)) ?? 'bodyweight';
+    const [first, ...rest] = starterCandidates(context, equipment, options?.rotation === true)
+      .map(candidate => prepareOne(actor, context, equipment, candidate));
+    return rest.length ? { ...first!, siblings: rest } : first!;
+  };
+
+  function prepareOne(actor: AccountContext, context: PlanningContext, equipment: StarterEquipment, wanted: PlanCandidate): PreparedFirstPlan {
     const normalized = normalizeFirstPlanInput({ context, confirmation: { accountId: actor.accountId,
       profileRevision: context.profile.revision, preferencesRevision: context.preferences.revision },
-      candidate: starterCandidate(context, equipment) });
+      candidate: wanted });
     if (normalized.status !== 'valid') throw new DomainError(422, 'invalid_starter_context');
     const expected = normalized.input;
     const { profile, preferences } = expected.context;
@@ -180,5 +157,5 @@ export function createStarterPreparation(domain?: Domain): FirstPlanPreparationP
         },
       },
     };
-  };
+  }
 }

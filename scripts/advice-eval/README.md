@@ -1,5 +1,104 @@
 # Advice check
 
+Two rounds are reported here. Round 2 is first. Round 1's report follows unchanged, and its version is the "before" in round 2.
+
+# Round 2: a week of workouts, and the next step
+
+Tested on 2026-12-24. Every person, workout log and question is made up. Nothing calls a live service.
+
+## What changed in the app
+
+- **A week, not one card.** Two to four workouts take turns. Returning and regular lifters with 4 or 5 days and machines or dumbbells
+  get upper body and lower body days. Everyone else gets two full-body workouts, or three for regular lifters training 3 or more days.
+- **Exercises follow experience.** New people keep simple lifts. On 2 or 3 days, new people and those with everyday goals repeat their
+  main lifts, so they get practice. Regular lifters get harder ones where their equipment allows.
+- **The app says what to do next time.** It shows last time's sets and one target: add a rep, go up a small step, hold after one hard day,
+  go down after two, or start lighter after a break.
+
+Sets stay within round 1's limits, and reps stay at 8 to 12. Injury answers still hold the plan. Older versions of the app still get one full-body workout.
+
+## What the tests found
+
+Two judges (Sol high, Opus medium) compared four weeks of each version blind, in both orders. A win needs three of four votes.
+Judges were told to answer "same" unless the difference would plausibly change results, safety or staying with it.
+
+| Unseen made-up people | Wins | Losses | No decision |
+| --- | --- | --- | --- |
+| First set, workouts only, 48 | 27 | 0 | 21 |
+| First set, whole version, 48 | 47 | 0 | 1 |
+| Sealed set, workouts only, 48 | 30 | 0 | 18 |
+| Sealed set, whole version, 48 | 48 | 0 | 0 |
+
+"Workouts only" shows both sides with the old between-workout text. "Whole version" adds the next-time line.
+
+The sealed set was opened once and passed every comparison bar set beforehand. The first set, workouts only, missed one of them: 27 pairs were decided and 29 were needed.
+So the claim to rely on is the whole version. The workouts alone never lost, but the judges often called them the same.
+
+| One change at a time | Wins | Losses | No decision | |
+| --- | --- | --- | --- | --- |
+| Workouts taking turns | 22 | 1 | 13 | kept |
+| Exercises by experience | 7 | 1 | 12 | kept, then trimmed |
+| Repeating main lifts | 8 | 1 | 5 | kept, then trimmed |
+| Upper and lower days | 7 | 0 | 4 | kept |
+| Next-time line and return advice | 30 | 0 | 6 | kept |
+| Different reps for each goal | 3 | 0 | 33 | dropped |
+
+**Rules checked by script**
+
+| | |
+| --- | --- |
+| Answer sets that get a plan within every limit | 20,832 of 20,832 |
+| Injury answers that hold the plan | 140 of 140 |
+| Different weeks | 310 (round 1 had 47 plans) |
+| Made-up workout histories where the next target was sound | 57 of 60, none unsafe |
+| The same histories, with the old written rule followed perfectly | 45 of 60, 7 unsafe |
+
+**Scored on eleven rules from published guidance.** Of 24 sealed people, Sol put 22 at 70% or more and Opus 23 (the bar was 20 each).
+Both judges marked down all 7 planted faults. One part of the bar was missed: no plan may score 0 for fitting the person's equipment, and Sol gave five a 0.
+The cause was a name. "Band pull-down" sounds like it needs a high anchor, though the app's instructions need none.
+It is now "No-anchor band pull-down". With only that name changed, Sol gave all five full marks for equipment. That rescore came after the fact.
+It is the only change to the judged text since the comparisons above.
+
+**Round 1's own cases, plus four people with mixed equipment.** 20 different pairs, workouts only: 13 wins, 0 losses, 7 undecided.
+
+**Spoken coach: no change.** Round 1's clearer instruction failed on 60 new questions. With Sol it won 11, lost 21 and was undecided on 22.
+With Luna it won 29, lost 17 and was undecided on 8. Six form questions had no research, so the coach stayed silent both ways.
+Identical wording compared with itself still got a decision on 9 of 20, so small differences here can be chance. Today's wording stays.
+On 240 new phrases, today's wording with Sol caught 120 of 120 warning signs, none below the needed urgency, with no false alarms.
+
+## What this does not show
+
+- Votes are from two models, not from people training. No one has used these plans, and a clinician has not reviewed them.
+- Length is not ruled out. Only 7 unseen workouts-only pairs had a new version no longer than the old one (the new one won all 7), and the whole version is always longer.
+- At 2 or 3 days a week the new workouts gain less: 6 wins and 18 undecided in the first set, 12 and 12 in the sealed set.
+- No Groq model was tested, and the app can only call Groq today. On default settings the coach still says nothing when research is attached,
+  because every request is over the 8,000-character limit.
+- Replacing every movement in a starter workout, or archiving one while an older starter week exists, can confuse whose turn it is.
+- A suggested barbell weight can be below the weight of an empty bar.
+
+## Where fixed rules run out
+
+There are only about 310 different weeks, because the app asks six things. More rules would add little. These answers would help more, in this order:
+reps left after the last set; the weights they own; whether there is a rack, bench or cable; current working weights; and when they last trained.
+
+## Run it
+
+Needs Node 24 or later. From the repository root, with `S=scripts/advice-eval`:
+
+```sh
+node $S/weeks.mjs plans $S/cases/weeks-confirmation.json new.json     # the starter week for each person
+python3 $S/check-weeks.py new.json                                    # equipment, time and set limits
+node $S/weeks.mjs show $S/cases/weeks-confirmation.json new.json text.json app   # four weeks as text
+python3 $S/check_weeks_test.py                                        # does the checker catch planted faults?
+python3 $S/judge.py build pairs.json out --weeks                      # prompts for both judges, both orders
+python3 $S/judge.py tally pairs.json out --weeks
+```
+
+`pairs.json` is a list of `{id, group, days, minutes, persona, x, y}`, where `x` is the new text and `y` the old.
+Both `weeks-` case files have now been used, so write new people before trusting them for another change.
+
+# Round 1
+
 Offline test tools for the starter plan and the spoken coach, and what they found on 2026-12-24.
 Every person, answer and symptom phrase here is made up. Nothing calls a live service.
 

@@ -6,18 +6,21 @@ import { createCanonicalAccountWriter } from '../../src/integration/account-modu
 import { createFirstPlanHost } from '../../src/integration/first-plan/index.js';
 import { createStarterPreparation } from '../../src/integration/first-plan/starter.js';
 import { selectFirstPlan } from '../../src/planning/first-plan/index.js';
+import { installedAppView } from '../../src/schedule/installed-app.js';
+import { createScheduleService } from '../../src/schedule/service.js';
+import { decodeSchedule } from '../schedule/installed-app-decoder.js';
 import type { Preferences, Profile } from '../../src/schemas.js';
 import { fixture as accountFixture } from './account-modules/fixture.js';
 
 const injuryHistory = JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: null, note: '' });
 const confirmation = { profileRevision: 1, preferencesRevision: 1 };
 
-function fixture(t: TestContext, mismatch = false) {
+function fixture(t: TestContext, mismatch = '') {
   const { db, one: actor, close } = accountFixture();
   t.after(close);
   const domain = new Domain(db), writer = createCanonicalAccountWriter(db);
   for (const exercise of exerciseSeed) {
-    const row = mismatch && exercise.id === 'floor-press' ? { ...exercise, loadLabel: 'Changed' } : exercise;
+    const row = exercise.id === mismatch ? { ...exercise, loadLabel: 'Changed' } : exercise;
     db.prepare('INSERT INTO exercises(id,data) VALUES(?,?)').run(exercise.id, JSON.stringify(row));
   }
   writer.lifecycle.withActiveWrite(actor, () => {
@@ -39,9 +42,9 @@ test('starter uses confirmed answers, persists a catalog-backed plan and replays
   const { plan, provenance } = await host.create(actor, confirmation, 'first');
   assert.ok(!('schema' in plan));
   assert.equal(plan.minutes, 35);
-  assert.deepEqual(plan.items.map(item => item.exerciseId), ['goblet-squat', 'floor-press', 'supported-row', 'dumbbell-hinge']);
+  assert.deepEqual(plan.items.map(item => item.exerciseId), ['goblet-squat', 'floor-press', 'supported-row', 'dumbbell-hinge', 'starter-dead-bug']);
   // No weight is invented: zero asks the person to find one.
-  assert.deepEqual(plan.items.map(item => [item.setTarget, item.targetKg]), [[3, 0], [3, 0], [2, 0], [2, 0]]);
+  assert.deepEqual(plan.items.map(item => [item.setTarget, item.targetKg]), [[2, 0], [2, 0], [2, 0], [2, 0], [2, 0]]);
   assert.equal(provenance.profileRevision, 1);
   assert.equal(provenance.preferencesRevision, 1);
   assert.deepEqual(provenance.candidates, [{ id: provenance.selectedCandidateId, status: 'eligible', gapCodes: [] }]);
@@ -62,8 +65,105 @@ test('starter uses confirmed answers, persists a catalog-backed plan and replays
   const next = await host.create(actor, { ...confirmation, preferencesRevision: 2 }, 'new');
   assert.ok(!('schema' in next.plan));
   assert.deepEqual(next.plan.items.map(item => [item.exerciseId, item.targetKg]), [['starter-squat', 0], ['starter-push-up', 0],
-    ['starter-glute-bridge', 0], ['starter-bird-dog', 0], ['calf-raise', 0]]);
+    ['starter-prone-pull', 0], ['starter-single-leg-bridge', 0], ['starter-dead-bug', 0]]);
   assert.notEqual(next.provenance.contextKey, provenance.contextKey);
+});
+
+test('an app that can take turns gets the whole week in one save, and a replay adds nothing', async t => {
+  const { domain, actor, host } = fixture(t), request = { ...confirmation, workouts: 'rotation-v1' as const };
+  const first = await host.create(actor, request, 'week'), saved = domain.plans(actor.accountId);
+  assert.ok(!('schema' in first.plan) && saved.length > 1 && saved.length <= 4);
+  // Every item id says which workout it belongs to, so the app can find the next one.
+  const places = saved.map(plan => {
+    assert.ok(!('schema' in plan));
+    const found = new Set(plan.items.map(item => /^starter-w(\d)of(\d)-/.exec(item.id)?.slice(1).join('/')));
+    assert.equal(found.size, 1);
+    return [...found][0];
+  });
+  assert.deepEqual(places.sort(), saved.map((_, place) => `${place + 1}/${saved.length}`));
+  assert.match(first.plan.items[0]!.id, /^starter-w1of/);
+  assert.ok(saved.some(plan => plan.id === first.plan.id));
+  assert.deepEqual(first.provenance.profileRevision, 1);
+  assert.ok(!('workouts' in first.provenance));
+  assert.deepEqual(await host.create(actor, request, 'week'), first);
+  assert.deepEqual(domain.plans(actor.accountId), saved);
+  await assert.rejects(host.create(actor, confirmation, 'week'), { code: 'idempotency_mismatch' });
+  await assert.rejects(host.create(actor, { ...confirmation, workouts: 'other' as 'rotation-v1' }, 'bad'), { code: 'invalid_request' });
+  assert.deepEqual(domain.plans(actor.accountId), saved);
+});
+
+test('a saved starter week keeps a finished session through archive, including on an older app', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-03-03T15:00:00.000Z') });
+  const { db, actor, domain, host } = fixture(t), account = actor.accountId;
+  const schedule = createScheduleService(domain), writer = createCanonicalAccountWriter(db);
+  const write = <T>(effect: () => T) => writer.lifecycle.withActiveWrite(actor, effect);
+  const { plan } = await host.create(actor, { ...confirmation, workouts: 'rotation-v1' }, 'week');
+  const week = domain.plans(account).sort((a, b) => a.name.localeCompare(b.name));
+  assert.deepEqual(week.map(row => row.name), ['Full body A', 'Full body B', 'Full body C']);
+  const from = '2027-03-03', read = () => schedule.read(account, { from, to: '2027-05-03' });
+  assert.equal(read().derived, true);
+  write(() => schedule.putTemplate(account, { zone: 'UTC', expectedRevision: 0,
+    template: week.map((row, i) => ({ planId: row.id, weekday: i + 3 })) }));
+  const workout = write(() => {
+    const started = domain.startSession(account, plan.id, plan.revision);
+    domain.createSet(account, started.id, { occurrenceId: started.occurrences[0]!.id, expectedRevision: started.revision,
+      setNumber: 1, reps: 8, weightKg: 5, status: 'confirmed' });
+    return domain.completeSession(account, started.id, started.revision + 1);
+  });
+  const before = read();
+  assert.deepEqual(before.days.slice(0, 3).map(day => [day.planId, day.status]),
+    [[plan.id, 'done'], [week[1]!.id, 'planned'], [week[2]!.id, 'planned']]);
+  write(() => domain.archivePlan(account, plan.id, plan.revision));
+  const after = read();
+  assert.deepEqual(after.days, before.days.filter(day => day.planId !== plan.id || day.status === 'done'));
+  assert.deepEqual(domain.history(account, 1).items, [workout]);
+  assert.deepEqual(decodeSchedule(installedAppView(after)).days.map(day => [day.planId, day.date, day.status]),
+    after.days.map(day => [day.planId, day.date, day.status]));
+  assert.throws(() => schedule.read(account, { from, to: '2027-05-04' }), { code: 'schedule_range_too_large' });
+});
+
+test('a later workout must verify its sources synchronously before any part of the week is saved', async t => {
+  const { actor, domain, db } = fixture(t);
+  const prepare = createStarterPreparation(domain);
+  const host = createFirstPlanHost(domain, async (...args) => {
+    const prepared = await prepare(...args);
+    assert.ok(!('schema' in prepared) && prepared.siblings?.length);
+    return { ...prepared, siblings: prepared.siblings.map(sibling => ({ ...sibling, assertCurrent: async () => {} })) };
+  });
+  await assert.rejects(host.create(actor, { ...confirmation, workouts: 'rotation-v1' }, 'async-sibling'), {
+    code: 'synchronous_first_plan_source_check_required' });
+  assert.deepEqual(domain.plans(actor.accountId), []);
+  assert.deepEqual(statuses(db), []);
+});
+
+test('one unusable workout stops the whole week, and an older app still gets a single plan', async t => {
+  const reference = fixture(t);
+  await reference.host.create(reference.actor, { ...confirmation, workouts: 'rotation-v1' }, 'week');
+  const plans = reference.domain.plans(reference.actor.accountId);
+  const ids = (place: number) => plans.flatMap(plan => 'schema' in plan ? [] : plan.items)
+    .filter(item => item.id.startsWith(`starter-w${place}of`)).map(item => item.exerciseId);
+  const laterOnly = ids(2).find(id => !ids(1).includes(id))!;
+  const broken = fixture(t, laterOnly);
+  await assert.rejects(broken.host.create(broken.actor, { ...confirmation, workouts: 'rotation-v1' }, 'week'), {
+    code: 'first_plan_blocked', details: { status: 'blocked', gapCodes: ['starter_catalog_mismatch'] } });
+  assert.deepEqual(broken.domain.plans(broken.actor.accountId), []);
+  assert.deepEqual(statuses(broken.db), [422]);
+  assert.equal(broken.host.pending(broken.actor.accountId), false);
+  await assert.rejects(broken.host.create(broken.actor, { ...confirmation, workouts: 'rotation-v1' }, 'week'), {
+    code: 'first_plan_blocked', details: { status: 'blocked', gapCodes: ['starter_catalog_mismatch'] } });
+  assert.deepEqual(statuses(broken.db), [422]);
+  assert.deepEqual(broken.domain.plans(broken.actor.accountId), []);
+  const older = fixture(t);
+  const { plan } = await older.host.create(older.actor, confirmation, 'single');
+  assert.deepEqual(older.domain.plans(older.actor.accountId), [plan]);
+  assert.equal(plan.name, 'Full body');
+  // A regular lifter on four days has an upper and lower week, but one plan alone must still train the whole body.
+  const { revision } = older.domain.patchDocument<Preferences>(older.actor.accountId, 'preferences', { expectedRevision: 1, trainingDaysPerWeek: 4 });
+  const again = await older.host.create(older.actor, { ...confirmation, preferencesRevision: revision }, 'four-days');
+  assert.ok(!('schema' in again.plan));
+  assert.deepEqual([again.plan.name, again.plan.items[0]!.exerciseId], ['Full body', 'goblet-squat']);
+  const week = await older.host.create(older.actor, { ...confirmation, preferencesRevision: revision, workouts: 'rotation-v1' }, 'four-days-week');
+  assert.equal(week.plan.name, 'Upper body A');
 });
 
 test('a skipped, ambiguous or out-of-scope answer never authorizes a generic plan or leaks private text', async t => {
@@ -129,7 +229,7 @@ test('the seed alone cannot authorize a starter and the account-bound preparatio
   assert.deepEqual(unverified.gaps, [{ code: 'starter_adult_eligibility_unavailable' }]);
   const selection = selectFirstPlan(request, prepared.ports);
   assert.ok(selection.status === 'ready');
-  assert.deepEqual(selection.plan.items.map(item => item.setTarget), [1, 1, 1, 1]);
+  assert.deepEqual(selection.plan.items.map(item => item.setTarget), [1, 1, 1, 1, 1]);
   const changed = structuredClone(request);
   changed.candidates[0]!.plan.items[0]!.targetKg++;
   assert.equal(selectFirstPlan(changed, prepared.ports).status, 'blocked');
@@ -163,7 +263,7 @@ test('starter distinguishes insufficient time from unknown catalog identity', as
   await assert.rejects(host.create(actor, { profileRevision: profile.revision, preferencesRevision: 3 }, 'several'), {
     message: /goal of moving with less pain yet\. You skipped the question about injuries/ });
   assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM command_receipts').all()), /less pain|skipped/);
-  const changed = fixture(t, true);
+  const changed = fixture(t, 'floor-press');
   // Nothing the person answered explains this one, so no answer is blamed.
   await assert.rejects(changed.host.create(changed.actor, confirmation, 'mismatch'), {
     code: 'first_plan_blocked', message: 'No qualified plan was saved.', details: { status: 'blocked', gapCodes: ['starter_catalog_mismatch'] },
@@ -205,20 +305,20 @@ test('every equipment answer gets a plan that uses only that equipment, fits the
   const sets = (value: { items: readonly { setTarget: number }[] }) => value.items.map(item => item.setTarget);
 
   assert.deepEqual(ids(await plan(['bands'], ['stronger'], 'new')),
-    ['starter-band-squat', 'starter-band-press', 'starter-band-row', 'starter-band-hinge']);
+    ['starter-band-squat', 'starter-band-press', 'starter-band-row', 'starter-band-hinge', 'starter-dead-bug']);
   assert.deepEqual(ids(await plan(['machines'], ['stronger'], 'new')),
-    ['starter-leg-press', 'starter-chest-press', 'starter-machine-row', 'starter-leg-curl']);
+    ['starter-leg-press', 'starter-chest-press', 'starter-machine-row', 'starter-leg-curl', 'starter-dead-bug']);
   assert.deepEqual(ids(await plan(['barbell'], ['stronger'], 'new')),
-    ['starter-barbell-hinge', 'starter-push-up', 'starter-barbell-row', 'starter-squat']);
+    ['starter-barbell-hinge', 'starter-push-up', 'starter-barbell-row', 'starter-squat', 'starter-dead-bug']);
   assert.deepEqual(ids(await plan(['dumbbells', 'machines', 'barbell'], ['stronger'], 'regular')),
-    ['starter-leg-press', 'starter-chest-press', 'starter-machine-row', 'starter-barbell-hinge']);
+    ['starter-leg-press', 'starter-chest-press', 'starter-machine-row', 'starter-barbell-hinge', 'starter-dead-bug']);
   // "Body weight only" ticked beside dumbbells still means the person has dumbbells.
   assert.deepEqual(await plan(['bodyweight', 'dumbbells'], ['stronger'], 'new'), await plan(['dumbbells'], ['stronger'], 'new'));
 
-  assert.deepEqual(sets(await plan(['dumbbells'], ['stronger'], 'new')), [2, 2, 2, 2]);
-  assert.deepEqual(sets(await plan(['dumbbells'], ['stronger'], 'regular')), [3, 3, 3, 3]);
+  assert.deepEqual(sets(await plan(['dumbbells'], ['stronger'], 'new')), [2, 2, 2, 2, 2]);
+  assert.deepEqual(sets(await plan(['dumbbells'], ['stronger'], 'regular')), [3, 3, 3, 2, 2]);
   const gentle = await plan(['dumbbells'], ['independent'], 'new');
-  assert.deepEqual([ids(gentle).at(-1), sets(gentle)], ['starter-march', [1, 1, 1, 1, 1]]);
+  assert.ok(ids(gentle).includes('starter-march') && sets(gentle).every(count => count === 1));
   for (const value of [await plan(['dumbbells'], ['independent'], 'regular'), await plan(['dumbbells'], ['independent', 'build-muscle'], 'new')])
     assert.ok(!ids(value).includes('starter-march') && sets(value).every(count => count > 1));
 });

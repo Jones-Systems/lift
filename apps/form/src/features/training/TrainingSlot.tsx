@@ -20,6 +20,7 @@ import {
   activeFrom, commandStateFrom, mergeSession, newestOver, plural, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
 } from './model';
 import { CoachUnavailable, HistoryScreen, SessionDetailScreen, StatsScreen, TodayScreen, WorkoutStartScreen } from './screens';
+import { nextWorkout, starterPlace } from './progression';
 import { pendingSetStore } from './pendingSets';
 import { TC } from './copy';
 import { useShortSession } from './shortSession';
@@ -172,7 +173,11 @@ function TrainingHome(ctx: TrainingProps) {
   const startCommand = useRef<TrainingStartCommand | null>(null);
   const startFlight = useRef(false);
   const startKey = useCommandKey();
-  const shortSession = useShortSession(ctx.activePlan);
+  const legacyPages = legacyHistory(history);
+  const activePlan = legacyPages.status === 'ready' ? nextWorkout(ctx.plans, legacyPages.value.items) : ctx.activePlan;
+  // The separate active-workout read may finish before we know which workout is due.
+  const choosing = legacyPages.status === 'loading' && !!activePlan && !!starterPlace(activePlan) && ctx.plans.length > 1;
+  const shortSession = useShortSession(activePlan);
   const [shortExpired, setShortExpired] = useState(false);
   const lastShort = useRef(shortSession.short);
   const acquisition = useRef<Promise<SourceTrainingResources> | null>(null);
@@ -267,7 +272,7 @@ function TrainingHome(ctx: TrainingProps) {
   const refreshAll = useCallback(() => { void loadHistory(); void loadStats(); }, [loadHistory, loadStats]);
   // A set can be confirmed, edited or removed on the server after the person has left the workout for a screen of totals.
   const refreshTrends = useRef(() => {});
-  // Behind the open workout nothing shows the history, and every way from there to a screen that does reads it again.
+  // In-workout advice uses completed history. Saving a set only changes the current session and totals.
   const inWorkout = useRef(false);
   const setsChanged = useCallback((session: StoredWorkoutSession | WorkoutSession) => {
     learn(session); if (inWorkout.current) void loadStats(); else refreshAll(); refreshTrends.current();
@@ -404,7 +409,7 @@ function TrainingHome(ctx: TrainingProps) {
   /** Those workouts as they are known now. */
   const heldNow = held.map((x) => newest.current.get(x.id) ?? x);
   const popProgress = () => { if (isCurrent()) { detailVersion.current++; setProgress((r) => r.length > 1 ? r.slice(0, -1) : r); } };
-  const legacyPages = legacyHistory(history), numericStats = legacyStats(stats), legacySession = legacyDetail(detail);
+  const numericStats = legacyStats(stats), legacySession = legacyDetail(detail);
   const known: Remote<StoredWorkoutSession | null> = current.status !== 'ready' ? current
     : current.value !== undefined ? { ...current, value: current.value }
     : history.status === 'ready' ? { ...history, value: activeFrom(history.value) } : history;
@@ -436,16 +441,16 @@ function TrainingHome(ctx: TrainingProps) {
     return entries.length > 0 || !!finish || unreadable.length > 0;
   } : undefined, [resources, account.accountId, sessionId]);
   // Try again repeats an unanswered start exactly, so until it is answered the screens keep showing what it asked for.
-  const waiting = start && (start.state.status === 'pending' || start.state.status === 'unknown') && start.payload.planId === ctx.activePlan?.id ? start.payload : null;
+  const waiting = start && (start.state.status === 'pending' || start.state.status === 'unknown') && start.payload.planId === activePlan?.id ? start.payload : null;
   const short = !waiting ? shortSession.short : waiting.itemIds ? lastShort.current : null;
   if (!waiting) lastShort.current = shortSession.short;
   const changeShort = (change: () => void, said: string) => () => {
     if (!isCurrent() || waiting) return;
     change(); setShortExpired(false); AccessibilityInfo.announceForAccessibility(said);
   };
-  const offer = ctx.activePlan && shortSession.offer;
+  const offer = !choosing && activePlan && shortSession.offer;
   const shortProps = { short,
-    onRestore: waiting ? null : changeShort(shortSession.clear, `Full workout, ${plural(ctx.activePlan?.items.length ?? 0, 'movement', 'movements')}`) };
+    onRestore: waiting ? null : changeShort(shortSession.clear, `Full workout, ${plural(activePlan?.items.length ?? 0, 'movement', 'movements')}`) };
   const entries = [
     ...(ctx.openContextConfirmation ? [{ label: 'New plan from your details', onPress: ctx.openContextConfirmation, testID: 'a-entry-context-review' }] : []),
     ...(ctx.openActivity ? [{ label: 'Activity', onPress: ctx.openActivity, shortcut: 'activity', testID: 'a-entry-activity' }] : []),
@@ -490,7 +495,7 @@ function TrainingHome(ctx: TrainingProps) {
     coach = <AdaptiveCoach visible={coachVisible} changesEnabled={ctx.adaptiveChanges === true}
       onPlanChanged={() => { if (isCurrent()) void latest.current.reload(); }}
       account={account} appMode={appMode} workoutState={workoutState}
-      plan={selectedSource ?? (selectedPlan === null ? ctx.activePlan : ctx.plans.find(p => p.id === selectedPlan) ?? null)}
+      plan={selectedSource ?? (selectedPlan === null ? activePlan : ctx.plans.find(p => p.id === selectedPlan) ?? null)}
       exercises={ctx.exercises} api={resources.api} sessionGeneration={ctx.sessionGeneration}
       isCurrentSession={isCurrent} onUnauthenticated={unauthenticated} />;
   }
@@ -523,18 +528,18 @@ function TrainingHome(ctx: TrainingProps) {
       </> : null}
     </>;
   } else if (tab === 'today') {
-    screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed} {...waitingProps}
+    screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed} {...waitingProps}
       resources={resources} reportData={reportData} {...recent} onCoach={() => selectTab('coach')}
       scan={ctx.openBodyScan && !scanDismissed ? { accountId: account.accountId, resources, isCurrentSession: isCurrent,
         start: ctx.openBodyScan, dismiss: () => setScanDismissed(true), emptyHistory } : undefined}
       onWorkout={() => selectTab('workout')} onExercises={ctx.openCuesIndex} onCalendar={ctx.openCalendar}
       newerPlans={ctx.newerPlans} trends={trends.trends} onRetryTrends={trends.refresh} onSettings={ctx.openSettings} entries={entries}
-      onStart={() => { if (isCurrent() && ctx.activePlan) { setSelectedPlan(ctx.activePlan.id); setTab('workout'); } }}
+      onStart={() => { if (isCurrent() && activePlan) { setSelectedPlan(choosing ? null : activePlan.id); setTab('workout'); } }}
       onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} exercises={exercises} {...shortProps}
-      onShorten={!offer || waiting ? null : changeShort(shortSession.choose, `${TC.shortMinutes(offer.minutes)}, ${TC.shortCount(offer.items.length, ctx.activePlan!.items.length)}`)} />;
+      onShorten={!offer || waiting ? null : changeShort(shortSession.choose, `${TC.shortMinutes(offer.minutes)}, ${TC.shortCount(offer.items.length, activePlan!.items.length)}`)} />;
   } else if (tab === 'workout') {
     screen = <WorkoutStartScreen appMode={appMode} plans={ctx.plans} plansUnread={ctx.plansUnread} exercises={exercises} active={activeRemote} resumeFailed={resumeFailed} found={found}
-      newerPlans={ctx.newerPlans} selectedId={selectedPlan} start={start} onSelect={id => { if (isCurrent()) setSelectedPlan(id); }}
+      newerPlans={ctx.newerPlans} choosing={choosing && selectedPlan === null} selectedId={selectedPlan ?? activePlan?.id ?? null} start={start} onSelect={id => { if (isCurrent()) setSelectedPlan(id); }}
       onStart={startPlan} onRetryStart={retryStart} onResume={(x) => void resume(x)} onOpenPlans={ctx.openPlans}
       onRetryLoad={() => { void loadHistory(); ctx.plansUnread?.retry(); }}
       {...shortProps} {...waitingProps} shortExpired={shortExpired} />;
@@ -581,7 +586,7 @@ function TrainingHome(ctx: TrainingProps) {
   const completed = (done: StoredWorkoutSession | WorkoutSession, elsewhere: boolean, said: string | null, saving: boolean) => {
     if (!isCurrent()) return;
     const open = activeOwner.current?.id === done.id ? activeOwner.current : null;
-    if (open) { if (saving) hold(open); close(); }
+    if (open) { if (saving) hold(open); close(); setSelectedPlan(null); }
     if (!saving) letGo(done.id);
     if (open && inWorkout.current) showFinished(done);
     else { learn(done); if (elsewhere) finishedElsewhere(done, said); else if (said) setClosed(said); } // the person stays on their page
@@ -604,6 +609,7 @@ function TrainingHome(ctx: TrainingProps) {
             feedback={feedback}
             initial={session} known={newest.current.get(session.id) as SourceWorkoutSession | undefined} {...queueProps(session)} />
         : !isSourceSession(session) ? <ActiveWorkout key={session.id} ctx={ctx} initial={session}
+            history={legacyPages.status === 'ready' ? legacyPages.value : null}
             known={newest.current.get(session.id) as WorkoutSession | undefined}
             stats={numericStats.status === 'ready' ? numericStats.value : null} {...queueProps(session)} movement={movement} /> : null}
     </HiddenScreens></View>; })}
@@ -694,9 +700,9 @@ function ActiveSourceWorkout({ ctx, resources, initial, known, feedback, open, s
   })}{refused}{leaving.sheet}</> : <Notice kind="info" text="Source training display is unavailable." />;
 }
 
-function ActiveWorkout({ ctx, initial, known, stats, movement, open, shown, exercises, loadUnit, unresolved, isCurrent, onUnauthenticated, onChanged, onLeave, onCompleted, onElsewhere, onWaiting, onDone }: {
+function ActiveWorkout({ ctx, initial, known, stats, history, movement, open, shown, exercises, loadUnit, unresolved, isCurrent, onUnauthenticated, onChanged, onLeave, onCompleted, onElsewhere, onWaiting, onDone }: {
   ctx: HomeSlotContext; initial: WorkoutSession; known: WorkoutSession | undefined;
-  stats: Stats | null;
+  stats: Stats | null; history: History | null;
   movement: MovementPorts;
 } & QueueProps<WorkoutSession>) {
   const isWatched = useWatched(shown);
@@ -712,7 +718,7 @@ function ActiveWorkout({ ctx, initial, known, stats, movement, open, shown, exer
   const refused = workout.session.status === 'active' ? <RefusedSets workout={workout} visible={shown} exercises={exercises} loadUnit={loadUnit} /> : null;
   return <><WorkoutScreen resources={ctx.resources} appMode={ctx.appMode} workout={workout} exercises={exercises} loadUnit={loadUnit}
     exerciseCatalogFailed={ctx.exerciseCatalogFailed}
-    stats={stats} onLeave={leaving.onBack} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')} cueEdits={ctx.cueEdits}
+    stats={stats} history={history} onLeave={leaving.onBack} onOpenCues={(exerciseId) => ctx.openCues(exerciseId, 'Workout')} cueEdits={ctx.cueEdits}
     movement={movement} />{refused}{leaving.sheet}</>;
 }
 

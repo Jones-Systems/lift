@@ -21,6 +21,10 @@ const builtInIds = [
   'starter-band-hinge', 'starter-band-press', 'starter-band-row', 'starter-band-squat', 'starter-barbell-hinge',
   'starter-barbell-row', 'starter-bird-dog', 'starter-chest-press', 'starter-glute-bridge', 'starter-leg-curl',
   'starter-leg-press', 'starter-machine-row', 'starter-march', 'starter-push-up', 'starter-squat',
+  'starter-db-shoulder-press', 'starter-db-split-squat', 'starter-db-wide-row', 'starter-pulldown', 'starter-shoulder-press',
+  'starter-leg-extension', 'starter-band-overhead', 'starter-band-pulldown', 'starter-split-squat', 'starter-prone-pull',
+  'starter-dead-bug', 'starter-barbell-deadlift', 'starter-single-leg-bridge', 'starter-pike-push-up', 'starter-db-side-raise',
+  'starter-db-curl', 'starter-db-triceps', 'starter-band-curl',
 ].sort();
 
 const base = '/v1/me/custom-exercises';

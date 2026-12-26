@@ -276,7 +276,7 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, wa
 
 /* ---------------- Workout start (tab root) ---------------- */
 
-export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, found = null, selectedId, start, onSelect, onStart, onRetryStart, onResume,
+export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, found = null, choosing = false, selectedId, start, onSelect, onStart, onRetryStart, onResume,
   onOpenPlans, onRetryLoad, short, shortExpired, onRestore, newerPlans = 0 }: {
   newerPlans?: number;
   appMode: AppMode; plans: Plan[]; plansUnread?: PlansUnread; exercises: Record<string, Exercise>; active: Remote<WorkoutSession | null>; selectedId: string | null;
@@ -287,6 +287,7 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
   onCheck?: (id: string) => void;
   /** The workout the server answered a start with instead of creating one. */
   found?: string | null;
+  choosing?: boolean;
   start: PendingCommand<{ planId: string; expectedPlanRevision: number; itemIds?: readonly string[] }> | null;
   short: ShortSession | null; shortExpired: boolean; onRestore: (() => void) | null;
   onSelect: (planId: string) => void; onStart: (plan: Plan, itemIds?: readonly string[]) => void; onRetryStart: () => void;
@@ -354,9 +355,9 @@ export function WorkoutStartScreen({ appMode, plans, plansUnread, exercises, act
           ) : null}
           {shortExpired ? <Notice kind="info" text={TC.shortExpired} announce /> : null}
           {selected ? (resume
-            ? <PlainAction label={`Start ${selected.name}`} captureId="a-start" disabled={startState?.status === 'pending' || startState?.status === 'unknown'} onPress={begin} />
+            ? <PlainAction label={`Start ${selected.name}`} captureId="a-start" disabled={choosing || startState?.status === 'pending' || startState?.status === 'unknown'} onPress={begin} />
             : <PrimaryAction label="Start" captureId="a-start" loading={startState?.status === 'pending'}
-              disabled={startState?.status === 'unknown'} onPress={begin} />) : null}
+              disabled={choosing || startState?.status === 'unknown'} onPress={begin} />) : null}
           {resume ? <Txt role="meta" tone="secondary">{TC.resumeFootnote}</Txt> : null}
         </Section>
       )}

@@ -114,7 +114,7 @@ test('a confirmed starter uses the saved plan and only leaves once on an explici
   expect(f.generator).not.toHaveBeenCalled();
   expect(f.calls.map(call => call.path)).toEqual(['POST /v1/me/onboarding/complete', 'GET /v1/me', 'POST /v1/plans/first']);
   expect(f.calls[0].body).toEqual({ expectedRevision: 6 });
-  expect(f.calls[2].body).toEqual(confirmation);
+  expect(f.calls[2].body).toEqual({ ...confirmation, workouts: 'rotation-v1' });
   expect(f.calls[2].key).toBeTruthy();
   expect(f.calls[2].key).not.toEqual(f.calls[0].key);
 });
@@ -288,7 +288,7 @@ test('details changed on another device are shown before a plan is built from th
   await press('Build my plan');
   expect(await screen.findByText(starter.plan.name)).toBeTruthy();
   const last = f.calls.at(-1)!;
-  expect(last.body).toEqual({ ...confirmation, profileRevision: 9 });
+  expect(last.body).toEqual({ ...confirmation, profileRevision: 9, workouts: 'rotation-v1' });
   expect(last.key).not.toBe(sent[0]!.key);
   expect(f.onAccount).toHaveBeenCalledWith(expect.objectContaining({ profile: expect.objectContaining({ name: 'Alex' }) }));
 });
@@ -338,7 +338,7 @@ async function setup(replies: Record<string, Reply[]> = {}, step: Account['onboa
     if (path === 'GET /v1/plans') return json({ items: built.map(() => starter.plan) });
     if (path === 'POST /v1/plans/first') {
       const asked = { profileRevision: profile.revision, preferencesRevision: preferences.revision };
-      if (JSON.stringify(changes) !== JSON.stringify(asked)) return failure(409, 'first_plan_confirmation_stale', true);
+      if (JSON.stringify(changes) !== JSON.stringify({ ...asked, workouts: 'rotation-v1' })) return failure(409, 'first_plan_confirmation_stale', true);
       built.push(preferences);
       return json({ ...starter, provenance: { ...starter.provenance, ...asked } }, 201);
     }

@@ -11,7 +11,7 @@ import type { FormResources } from '../../api/resources';
 import { easeOut, useAccessibilityPrefs } from '../../variants/a/theme';
 import type { FirstPlanCommand, PlanDraft, SaveResult, SpeechPort } from '../contract';
 import { equal, guardedSave, suppliedMatches, useBusy, useCommandKey } from '../shared/commands';
-import { COPY, errorCopy, movementWord, START_GUIDE } from '../shared/copy';
+import { COPY, errorCopy, movementWord, startGuide } from '../shared/copy';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import { BaselineFlow, type BaselineChoice } from '../baseline/BaselineFlow';
@@ -376,7 +376,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
     }
     // The same details have the same key, also on another phone or after a restart, so the server makes one plan from them.
     const key = `setup-first-plan-${confirmation.profileRevision}-${confirmation.preferencesRevision}`;
-    const command = firstPlanCommand;
+    const command = firstPlanCommand, attempt = {};
     const settle = (saved: StoredPlan | null | undefined, notice: Banner) => {
       if (!isCurrent() || planSettled.current) return;
       unresolved.current = null;
@@ -391,7 +391,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       if (!isCurrent() || planSettled.current) return;
       let receipt: FirstPlanReceipt;
       try {
-        receipt = decodeFirstPlanReceipt(await command(confirmation, key), confirmation);
+        receipt = decodeFirstPlanReceipt(await command(confirmation, key, attempt), confirmation);
       } catch (error) {
         if (!isCurrent()) return;
         const gap = error instanceof ApiError && (!unknown || provesNothingSaved(error)) && firstPlanGap(error);
@@ -424,8 +424,9 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       }
       const starter = receipt.provenance.sources.some(source => source.id === 'form-generic-starter');
       const candidate = receipt.provenance.selectedCandidateId;
-      const guide = () => candidate.startsWith('starter-bodyweight-') ? START_GUIDE.body
-        : candidate.startsWith('starter-bands-') ? START_GUIDE.band : START_GUIDE.weight;
+      const first = 'schema' in receipt.plan ? undefined : receipt.plan.items[0];
+      const guide = () => startGuide(candidate.startsWith('starter-bodyweight-') ? 'body' : candidate.startsWith('starter-bands-') ? 'band' : 'weight',
+        first?.repMin, first?.repMax);
       settle(receipt.plan, starter ? { kind: 'info', text: guide() } : null);
     };
     await send();

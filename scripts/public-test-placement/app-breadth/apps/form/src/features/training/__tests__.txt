@@ -1,3 +1,4 @@
+apps/form/src/features/training/__tests__/progression.test.cjs
 apps/form/src/features/training/__tests__/source-model.test.cjs
 apps/form/src/features/training/__tests__/source-rest.test.cjs
 apps/form/src/features/training/__tests__/source-training-mount.test.cjs

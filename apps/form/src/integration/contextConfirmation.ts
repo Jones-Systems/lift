@@ -1,6 +1,6 @@
 import type { Preferences, Profile } from '../api/domain';
 import type { FirstPlanConfirmation, FirstPlanReceipt } from '../api/firstPlan';
-import type { FormResources } from '../api/resources';
+import type { FirstPlanAttempt, FormResources } from '../api/resources';
 import { ApiError, type AuthAttemptGuard } from '../api/transport';
 import type { SettingsEditTarget } from '../features/contract';
 import { firstPlanGap, provesNothingSaved, refusedRequest } from '../features/onboarding/firstPlanRecovery';
@@ -98,7 +98,7 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
   let status: ContextConfirmationStatus = configured ? 'idle' : 'unavailable';
   let effect: ContextConfirmationSnapshot['effect'] = 'none';
   let review: ContextReview | undefined, receipt: DeepReadonly<FirstPlanReceipt> | undefined;
-  let command: Readonly<{ confirmation: FirstPlanConfirmation; key: string }> | undefined;
+  let command: Readonly<{ confirmation: FirstPlanConfirmation; key: string; attempt: FirstPlanAttempt }> | undefined;
   let stickyUnknown = false;
   let failure: ApiError | undefined;
   let refused = false;
@@ -146,11 +146,11 @@ export function createContextConfirmation(options: ContextConfirmationOptions) {
         if (!current()) return result();
         if (typeof key !== 'string' || !key.trim()) { status = 'unavailable'; return result(); }
         command = Object.freeze({ confirmation: Object.freeze({ profileRevision: review!.profile.revision,
-          preferencesRevision: review!.preferences.revision }), key });
+          preferencesRevision: review!.preferences.revision }), key, attempt: {} });
       }
       effect = 'pending';
       try {
-        const delivered = await createFirstPlan(command.confirmation, command.key);
+        const delivered = await createFirstPlan(command.confirmation, command.key, command.attempt);
         if (!current()) { stickyUnknown = true; effect = 'unknown'; return result(); }
         receipt = freeze(delivered);
         effect = 'confirmed'; status = 'saved'; review = undefined;

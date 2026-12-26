@@ -20,7 +20,8 @@ describe('mapExerciseKind', () => {
 
   test.each([
     'Bulgarian split squat', 'Split squat', 'Pistol squat', 'Jump squat', 'Leg press', 'Dumbbell bench press', 'DB shoulder press',
-    'Kettlebell deadlift', 'Push-up', 'Cable row', 'Dumbbell row', 'Plank', 'Smith machine squat', 'Single-leg RDL', 'Good morning', '', '   ',
+    'Kettlebell deadlift', 'Push-up', 'Cable row', 'Dumbbell row', 'Plank', 'Smith machine squat', 'Single-leg RDL', 'Good morning',
+    'Shoulder press machine', 'Chest press machine', 'Band overhead press', '', '   ',
   ])('%s is not a reviewed barbell lift', name => {
     expect(mapExerciseKind(name)).toBeNull();
   });

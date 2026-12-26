@@ -116,7 +116,7 @@ const shows = (id: string) => until(id, () => screen.queryByTestId(id) !== null)
 const goesWrong = (route: string, failure: Failure) => { failures.push([route, failure]); };
 async function chooseWeight() {
   await shows('a-workout-start-guide');
-  expect(screen.getByTestId('a-workout-target')).toHaveTextContent(/^[23] sets · 8–12 reps · choose your weight$/);
+  expect(screen.getByTestId('a-workout-target')).toHaveTextContent(/^2 sets · 8–12 reps · choose your weight$/);
   expect(screen.getByTestId('a-workout-primary')).toBeDisabled();
   await tapNamed('Increase Weight, kg');
 }
@@ -177,11 +177,10 @@ test('a first day from sign-up to Progress survives lost replies, a crashing ser
   // Today keeps the new plan although it could not load the list.
   await until('the failed plan list', () => failures.length === 0); await tap('a-today-primary'); await tap('a-start');
 
-  await chooseWeight(); await confirmSet(1, 3);
+  await chooseWeight(); await confirmSet(1, 2);
   goesWrong('POST /v1/workout-sessions/:id/sets', 'server killed');
-  await confirmSet(2, 3, async () => { await tapNamed('Try again'); });
-  await confirmSet(3, 3);
-  await tap('a-workout-primary'); await chooseWeight(); await confirmSet(1, 3); await confirmSet(2, 3);
+  await confirmSet(2, 2, async () => { await tapNamed('Try again'); });
+  await tap('a-workout-primary'); await chooseWeight(); await confirmSet(1, 2);
   goesWrong('POST /v1/workout-sessions/:id/sets', 'app closed');
   await tap('a-workout-primary'); await until('the app to close', () => app.closed);
   await cleanup(); await openApp(); await tapNamed('Resume workout');
@@ -189,6 +188,10 @@ test('a first day from sign-up to Progress survives lost replies, a crashing ser
   await chooseWeight(); await confirmSet(1, 2); await confirmSet(2, 2);
   await tap('a-workout-primary');
   await chooseWeight(); await confirmSet(1, 2); await confirmSet(2, 2);
+  await tap('a-workout-primary');
+  await shows('a-workout-start-guide');
+  expect(screen.getByTestId('a-workout-target')).toHaveTextContent('2 sets · 8–12 reps · body weight');
+  await confirmSet(1, 2); await confirmSet(2, 2);
   await tap('a-workout-primary');
   goesWrong('POST /v1/workout-sessions/:id/complete', 'reply lost');
   await tap('a-finish-confirm'); await tapNamed('Try again');
@@ -199,11 +202,30 @@ test('a first day from sign-up to Progress survives lost replies, a crashing ser
   const [account, plans, history, stats] = [await saved<Account>('/v1/me'), await saved<{ items: Plan[] }>('/v1/plans'),
     await saved<{ items: WorkoutSession[] }>('/v1/history'), await saved<Stats>('/v1/stats')];
   expect(account.profile).toMatchObject({ name: 'Sam', goals: ['stronger'] });
-  expect(plans.items).toHaveLength(1);
-  expect(history.items.map(({ status, planId }) => [status, planId])).toEqual([['completed', plans.items[0]!.id]]);
+  expect(plans.items.map(plan => plan.name).sort()).toEqual(['Full body A', 'Full body B', 'Full body C']);
+  expect(history.items.map(({ status, planId }) => [status, planId])).toEqual([['completed', plans.items.find(plan => plan.name === 'Full body A')!.id]]);
   expect(new Set(history.items[0]!.sets.map(set => `${set.occurrenceId} ${set.setNumber}`)).size).toBe(10);
-  expect(history.items[0]!.sets.map(set => [set.status, set.reps, set.weightKg])).toEqual(Array(10).fill(['confirmed', 12, 0.5]));
+  expect(history.items[0]!.sets.map(set => [set.status, set.reps, set.weightKg])).toEqual([
+    ...Array(8).fill(['confirmed', 12, 0.5]), ...Array(2).fill(['confirmed', 12, 0]),
+  ]);
   expect(stats).toMatchObject({ completedSessions: 1, confirmedSets: 10 });
+
+  // Reopen from the actual saved plans and history, including after another device archives the next workout.
+  const next = async (plan: Plan) => {
+    await cleanup(); await openApp(); await tap('a-today-primary'); await shows('screen-workout-start');
+    await until('the next workout from history', () => {
+      const state = screen.queryByTestId('a-start-plan-' + plan.id)?.props.accessibilityState;
+      return ready('a-start') && (state?.selected ?? state?.checked) === true;
+    });
+  };
+  const second = plans.items.find(plan => plan.name === 'Full body B')!;
+  await next(second);
+  const transport = transportFor({ closed: false });
+  expect(await transport.restore()).toBe(true);
+  expect((await new FormResources(transport).archivePlan(second, 'archive-next')).archived).toBe(true);
+  await next(plans.items.find(plan => plan.name === 'Full body C')!);
+  expect(screen.queryByTestId('a-start-plan-' + second.id)).toBeNull();
+  expect(await saved('/v1/history')).toEqual(history);
 }, 120_000);
 
 // Use the authenticated adapter to reach the last question before the check. From there use the actual screens.
@@ -308,7 +330,7 @@ test('an interrupted start needs a fresh answer without inventing an injury or r
   expect(screen.queryByText('Start the check')).toBeNull();
   await tap('a-continue'); await build();
   expect((await api.account()).profile.injuryHistory).toBe(serializeInjury(EMPTY_INJURY));
-  expect((await api.plans()).items).toHaveLength(1);
+  expect((await api.plans()).items).toHaveLength(3);
 }, 60_000);
 
 test('a completed profile also needs an explicit no-injury answer after an interrupted start', async () => {
@@ -322,7 +344,7 @@ test('a completed profile also needs an explicit no-injury answer after an inter
   expect(writes).toEqual([{ route: 'PATCH /v1/me/profile', body: {
     injuryHistory: serializeInjury(EMPTY_INJURY), expectedRevision: expect.any(Number) } }]);
   expect(await createBaselineStore().load(accountId)).toMatchObject({ pending: false, ended: true });
-  await build(); expect((await api.plans()).items).toHaveLength(1);
+  await build(); expect((await api.plans()).items).toHaveLength(3);
 }, 60_000);
 
 test.each(['kept', 'deleted', 'unsaved'] as const)('a %s warning needs just one final answer after restarting at the worsening question', async reason => {
@@ -374,10 +396,10 @@ test('only a confirmed training choice crosses from the check into an account’
     { route: 'PATCH /v1/me/onboarding', body: { expectedRevision: expect.any(Number), step: 'review',
       preferences: { trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: ['dumbbells'] } } },
     { route: 'POST /v1/me/onboarding/complete', body: { expectedRevision: expect.any(Number) } },
-    { route: firstPlan, body: { profileRevision: savedFirst.profile.revision, preferencesRevision: savedFirst.preferences.revision } }]);
+    { route: firstPlan, body: { profileRevision: savedFirst.profile.revision, preferencesRevision: savedFirst.preferences.revision, workouts: 'rotation-v1' } }]);
   const plans = (await first.api.plans()).items;
-  expect(plans).toHaveLength(1);
-  expect(plans[0]!.items.map(item => item.setTarget)).toEqual([2, 2, 2, 2]);
+  const targets = (week: Plan[]) => week.map(plan => [plan.name, plan.items.map(item => item.setTarget)]).sort();
+  expect(targets(plans)).toEqual([['Full body A', [2, 2, 2, 2, 2]], ['Full body B', [2, 2, 2, 2, 1, 1]]]);
   await cleanup();
   const second = await setupAccount(secondEmail, 30);
   const local = createBaselineStore();
@@ -388,8 +410,8 @@ test('only a confirmed training choice crosses from the check into an account’
   expect((await second.api.plans()).items).toEqual([]);
   await tap('a-skip'); await build();
   const other = (await second.api.plans()).items;
-  expect(other).toHaveLength(1); expect(other[0]!.id).not.toBe(plans[0]!.id);
-  expect(other[0]!.items.map(item => item.setTarget)).toEqual([3, 3, 2, 2]);
+  expect(other.every(plan => plans.every(saved => saved.id !== plan.id))).toBe(true);
+  expect(targets(other)).toEqual([['Full body A', [2, 2, 2, 2, 2]], ['Full body B', [2, 2, 2, 2, 1, 1]], ['Full body C', [2, 2, 2, 2, 1, 1]]]);
   expect((await first.api.plans()).items).toEqual(plans);
   expect((await second.api.account()).profile.trainingBackground).toBe('regular');
   for (const [method, path] of [['PATCH', '/v1/me/onboarding'], ['POST', '/v1/plans/first']] as const) {
@@ -434,7 +456,7 @@ test('a pending first plan still waits for local pain reported before another de
   expect(confirmed.profile.injuryHistory).toBe(injuryHistory);
   expect(confirmed.onboarding).toEqual(completed.onboarding);
   await tap('a-continue'); await build();
-  expect(writes.at(-1)).toEqual({ route: firstPlan, body: { profileRevision: confirmed.profile.revision, preferencesRevision: confirmed.preferences.revision } });
+  expect(writes.at(-1)).toEqual({ route: firstPlan, body: { profileRevision: confirmed.profile.revision, preferencesRevision: confirmed.preferences.revision, workouts: 'rotation-v1' } });
   expect((await api.plans()).items).toEqual([]);
 }, 60_000);
 
@@ -465,10 +487,11 @@ test('hard effort and an uneven count alone leave the same starter as skipping t
   for (let i = 0; i < 3; i++) await tap('a-skip');
   await shows('a-easier'); await tap('a-continue'); await build();
   const reported = (await first.api.plans()).items;
-  expect(reported).toHaveLength(1);
+  expect(reported).toHaveLength(3);
   expect((await first.api.account()).profile.trainingBackground).toBe('regular');
   await cleanup();
   const second = await setupAccount(secondEmail, 30);
   await tap('a-skip'); await build();
-  expect((await second.api.plans()).items[0]!.items).toEqual(reported[0]!.items);
+  const byWorkout = (plans: Plan[]) => plans.map(plan => [plan.name, plan.items]).sort();
+  expect(byWorkout((await second.api.plans()).items)).toEqual(byWorkout(reported));
 }, 60_000);

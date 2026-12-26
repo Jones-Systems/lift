@@ -19,6 +19,7 @@ import { FoundationProvider } from '../../../src/features/shared/foundation';
 import { t } from '../../../src/features/shared/tokens';
 import { ChoiceRow } from '../../../src/features/shared/ui';
 import { FormAccountApp } from '../../../src/features/shell/FormAccountApp';
+import { WorkoutSchedule } from '../../../src/features/training/Schedule';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
 import { ready } from '../../../src/features/training/model';
 import { pendingSetStore } from '../../../src/features/training/pendingSets';
@@ -49,6 +50,23 @@ const current = () => true;
 const saved = (config: UiCustomizationConfig, revision = 1) =>
   ({ revision, config, derived: false, updatedAt: '2026-09-19T12:00:00Z' } as const);
 const derived = (config: UiCustomizationConfig) => ({ revision: 0, config, derived: true, updatedAt: null } as const);
+
+test('Calendar keeps distinct sessions of a starter workout on the same day', async () => {
+  const errors = jest.spyOn(console, 'error');
+  const resources = { schedule: async (from: string) => {
+    const row = { date: from, planId: 'weekly-a', planName: 'Full body A' };
+    return { revision: 2, derived: false, today: from, zone: 'UTC', template: [], changes: [],
+      days: [{ ...row, status: 'done' as const }, { ...row, status: 'planned' as const }] };
+  } };
+  await render(<FoundationProvider reduceMotion>
+    <WorkoutSchedule resources={resources} settings={{ viewMode: 'list', listDays: 7 }} onPlans={() => {}} />
+  </FoundationProvider>);
+  await settle();
+  expect(screen.getAllByText('Full body A')).toHaveLength(2);
+  expect(screen.getByText('done')).toBeTruthy();
+  expect(screen.getByText('planned')).toBeTruthy();
+  expect(errors.mock.calls.filter(args => /same key/.test(String(args[0])))).toEqual([]);
+});
 
 test('gallery and uncustomized usage keep the original five labels, bar height and targets', async () => {
   const select = jest.fn();

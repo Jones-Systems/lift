@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, screen, within } from '@testing-library/react-
 import { AppState, type AppStateStatus } from 'react-native';
 import { TC } from '../../../src/features/training/copy';
 import { pendingSetStore } from '../../../src/features/training/pendingSets';
-import { openApp, press, savedSet, server, settle, tab, tap, workout } from '../support/trainingHome';
+import { openApp, plan, press, savedSet, server, settle, tab, tap, workout } from '../support/trainingHome';
 
 jest.mock('expo-crypto', () => ({
   randomUUID: () => require('node:crypto').randomUUID(),
@@ -201,6 +201,44 @@ test('Leave without it leaves the stored sets waiting', async () => {
 });
 
 /* ---------------- a finish without an answer, and a refusal ---------------- */
+
+async function openStarterWeek(sets: ReturnType<typeof savedSet>[]) {
+  const week = ['A', 'B'].map((id, i) => ({ ...plan, id, name: `Full body ${id}`,
+    items: [{ ...plan.items[0]!, id: `starter-w${i + 1}of2-row` }] }));
+  const backend = recorded(), first = week[0]!, target = first.items[0]!;
+  backend.other({ planId: first.id, planSnapshot: first, sets,
+    occurrences: [{ ...backend.open.occurrences[0]!, itemId: target.id, target }] });
+  await openApp(backend, 'basic', false, 'account-1', week);
+  await press('Resume workout');
+  return backend;
+}
+
+test('a pending then refused set cannot use up a starter turn even if another phone finishes the empty workout', async () => {
+  const backend = await openStarterWeek([]);
+  backend.failing = route => route.startsWith('POST');
+  await press(TC.confirm); await press(BACK);
+  expect(shown(ONE)).toBe(1);
+  expect(screen.getByRole('button', { name: 'Start Full body A' })).toBeEnabled();
+  backend.other({ status: 'completed', completedAt: '2026-01-02T12:30:00.000Z' });
+  backend.failing = online; await later(60); await tab('Today');
+  expect(stored()[0]!.commands).toHaveLength(1);
+  expect(backend.open.sets).toHaveLength(0);
+  expect(screen.getByText('Full body A')).toBeVisible();
+  expect(screen.queryByText('Full body B')).toBeNull();
+});
+
+test('an unanswered finish keeps A until the server confirms it, then Today offers B', async () => {
+  const backend = await openStarterWeek([savedSet(1)]);
+  backend.failing = route => route.endsWith('/complete');
+  await press('Finish'); await tap('a-finish-confirm'); await press(TC.keepGoing); await press(BACK); await inSheet('Leave anyway');
+  expect(shown(FINISH)).toBe(1);
+  expect(screen.getByRole('button', { name: 'Start Full body A' })).toBeEnabled();
+  await tab('Today');
+  expect(screen.getByText('Full body A')).toBeVisible();
+  backend.failing = online; await later(60);
+  expect(backend.open.status).toBe('completed');
+  expect(screen.getByText('Full body B')).toBeVisible();
+});
 
 test('a finish without an answer can be left, stays stored, and is asked about as the same finish', async () => {
   const backend = recorded(); await openApp(backend); await press('Resume workout');
