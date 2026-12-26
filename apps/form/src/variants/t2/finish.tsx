@@ -17,22 +17,16 @@ import { c } from './tokens';
 const NEVER = { reduceMotion: ReduceMotion.Never } as const;
 const FAN = [-5, 5, -4, 4, -3, 3, -2, 2, -1, 1] as const;
 
-/** Something you can picture, only ever rounded down so it stays true. */
-function likened(kg: number): string | null {
-  const things: readonly [number, string][] = [[2200, 'two small cars'], [1000, 'a small car'], [450, 'a grand piano'], [200, 'a motorbike'], [70, 'a washing machine'], [20, 'a full suitcase']];
-  return things.find(([least]) => kg >= least)?.[1] ?? null;
-}
 const NTH = ['', '', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'] as const;
 /** One warm sentence made only from what was recorded. */
 export function warmly(entry: Entry, history: readonly Entry[]): string {
   const before = history.find((e) => e.kind === 'workout' && e.id !== entry.id && e.title === entry.title);
   const week = totalsOf(history.filter((e) => e.ago <= 2)).workouts;
   const more = before ? Math.round(entry.kg - before.kg) : 0;
-  const thing = likened(entry.kg);
   const nth = NTH[week];
-  if (before && more > 0) return `That’s ${whole(more)} kg more than on ${weekdayOf(before.ago) === 'Mon' ? 'Monday' : `your last ${entry.title.toLowerCase()}`}, and you made it look easy.`;
-  if (thing) return `That’s like lifting ${thing}${nth ? `, and it’s your ${nth} workout this week.` : ', one set at a time.'}`;
-  return `${entry.minutes} good ${entry.minutes === 1 ? 'minute' : 'minutes'} just for you${nth ? `, and your ${nth} workout this week.` : '.'}`;
+  if (before && more > 0) return `That’s ${whole(more)} kg more than ${weekdayOf(before.ago) === 'Mon' ? 'on Monday' : `your last ${entry.title.toLowerCase()}`}.${nth ? ` Your ${nth} workout this week.` : ''}`;
+  if (before && entry.kg > 0 && more === 0) return `The same weight as last time, steady and strong.${nth ? ` Your ${nth} workout this week.` : ''}`;
+  return nth ? `Your ${nth} workout this week. Time well spent.` : 'Your first workout this week. A good start.';
 }
 
 export function Finish({ entry }: { entry: Entry }) {
@@ -78,7 +72,7 @@ export function Finish({ entry }: { entry: Entry }) {
     <View style={[f.screen, { height: height - top }]} testID="t2-finished">
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={f.body}>
         {short || large ? null : <View style={f.spacer} />}
-        <View style={f.title}><Txt kind="heading" tone={c.lime} center accessibilityRole="header">{entry.title}, done!</Txt></View>
+        <View style={f.title}><Txt kind="heading" tone={c.lime} center accessibilityRole="header">{entry.title}, done</Txt></View>
         <View style={[f.stage, { width, height: size }]} accessible accessibilityRole="image" accessibilityLabel="Your ring is closed, and the figure is cheering with both arms up.">
           <View style={[f.layer, { width: size, height: size }]}><FloorLight size={size} id="t2done" /></View>
           {FAN.map((step) => <FanImage key={step} step={step} p={fan} size={body} />)}
@@ -87,7 +81,7 @@ export function Finish({ entry }: { entry: Entry }) {
             <Beads plan={plan} items={items} current={-1} isDone={() => closed > 0} short={short} weightOf={(i) => items[i].sets[0].kg > 0} label={() => ''} />
             <Comet plan={plan} beat={beat} from={0} reduceMotion={reduceMotion} ms={show.lightMs} />
           </View>
-          <Sparks size={size} go={jumped} />
+          <Bezel size={size} go={jumped} />
           <Reanimated.View style={[f.layer, jump]}>
             {jumped ? <Figure move="plank" size={body} mode="celebrate" /> : <Stand size={body} />}
           </Reanimated.View>
@@ -147,24 +141,26 @@ const FanImage = memo(function FanImage({ step, p, size }: { step: number; p: Sh
   return <Reanimated.View pointerEvents="none" style={[f.layer, style]}><Exposed solved={solved} size={size} color={show.fanTone[far - 1]} /></Reanimated.View>;
 });
 
-/** Capsules of light, thrown once. They land around the ring and stay there. */
-function Sparks({ size, go }: { size: number; go: boolean }) {
+/** Fine marks of light beside the ring, like the edge of a good watch. They light outward from the middle, once, and stay. */
+function Bezel({ size, go }: { size: number; go: boolean }) {
   const { reduceMotion } = useApp();
   const p = useSharedValue(reduceMotion ? 1 : 0);
-  useEffect(() => { if (go) p.value = reduceMotion ? 1 : withDelay(show.sparks - show.jump, withSpring(1, spring('float'))); }, [go, reduceMotion, p]);
-  return <>{Array.from({ length: show.sparkCount }, (_, i) => <Spark key={i} i={i} size={size} p={p} />)}</>;
+  useEffect(() => { if (go) p.value = reduceMotion ? 1 : withDelay(show.bezel - show.jump, withTiming(1, { duration: show.bezelMs, easing: Easing.out(Easing.quad), ...NEVER })); }, [go, reduceMotion, p]);
+  return <>{Array.from({ length: show.ticks * 2 }, (_, i) => <Tick key={i} i={i} size={size} p={p} />)}</>;
 }
-function Spark({ i, size, p }: { i: number; size: number; p: SharedValue<number> }) {
-  // A fixed scatter to either side, clear of the words above and below, and the same each time.
-  const spread = (((i * 0.618034) % 1) - 0.5) * 2;
-  const angle = (i % 2 ? Math.PI : 0) + spread * 0.95;
-  const reach = size * (0.5 + ((i * 7) % 10) * 0.014);
-  const x = Math.cos(angle) * reach * 1.04;
-  const y = Math.sin(angle) * reach;
-  const long = 9 + ((i * 5) % 4) * 5;
-  const style = useAnimatedStyle(() => ({
-    opacity: Math.min(1, p.value * 3) * 0.95,
-    transform: [{ translateX: x * p.value }, { translateY: y * p.value - Math.sin(Math.min(1, p.value) * Math.PI) * 26 }, { rotate: `${(angle * 180) / Math.PI + (1 - p.value) * 240}deg` }],
-  }));
-  return <Reanimated.View pointerEvents="none" style={[f.spark, { width: long, backgroundColor: show.tones[(i + Math.floor(i / 4) + (i % 3)) % show.tones.length] }, style]} />;
+function Tick({ i, size, p }: { i: number; size: number; p: SharedValue<number> }) {
+  const side = i % 2 ? Math.PI : 0;
+  const step = Math.floor(i / 2) - (show.ticks - 1) / 2;
+  const far = Math.abs(step) / ((show.ticks - 1) / 2);
+  const angle = side + step * show.tickStep;
+  const reach = size * show.tickReach;
+  const long = step % 4 === 0 ? show.tickLong : show.tickShort;
+  const style = useAnimatedStyle(() => {
+    const lit = Math.max(0, Math.min(1, p.value * 2 - far));
+    return {
+      opacity: lit * (1 - far * 0.75),
+      transform: [{ translateX: Math.cos(angle) * reach }, { translateY: Math.sin(angle) * reach }, { rotate: `${angle}rad` }, { scaleX: 0.3 + lit * 0.7 }],
+    };
+  });
+  return <Reanimated.View pointerEvents="none" style={[f.tick, { width: long }, style]} />;
 }

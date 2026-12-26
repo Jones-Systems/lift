@@ -3,9 +3,9 @@ import { c, sp } from './tokens';
 
 /** When each part of the celebration happens, in milliseconds. The buttons work from the first moment. */
 export const show = {
-  close: 90, closeEach: 55, light: 620, lightMs: 1050, jump: 760, fanMs: 900, sparks: 860, numbers: 110,
+  close: 90, closeEach: 55, light: 620, lightMs: 1050, jump: 760, fanMs: 900, bezel: 860, bezelMs: 1100, numbers: 110,
   height: 0.16, spread: 0.075, fanTone: ['#D2FC68', '#B4E04B', '#8FC95A', '#6DB089', '#5C9C9A'] as const, fanOpacity: [0.5, 0.36, 0.26, 0.18, 0.11] as const,
-  tones: [c.lime, c.peach, c.aqua, c.lilac] as const, sparkCount: 28,
+  ticks: 25, tickStep: 0.072, tickReach: 0.525, tickLong: 12, tickShort: 7,
 } as const;
 
 export const finish = StyleSheet.create({
@@ -14,7 +14,7 @@ export const finish = StyleSheet.create({
   title: { paddingHorizontal: sp.gutter, paddingTop: sp.xs, alignItems: 'center' },
   stage: { alignItems: 'center', justifyContent: 'center' },
   layer: { position: 'absolute' },
-  spark: { position: 'absolute', height: 7, borderRadius: 6 },
+  tick: { position: 'absolute', height: 2.5, borderRadius: 2, backgroundColor: c.lime },
   numbers: { alignItems: 'center', marginTop: -10 },
   big: { flexDirection: 'row', alignItems: 'baseline', gap: sp.s, flexWrap: 'wrap', justifyContent: 'center' },
   facts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: sp.xl, paddingHorizontal: sp.gutter },
