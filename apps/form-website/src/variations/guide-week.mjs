@@ -1,7 +1,6 @@
 import {escapeHtml as e} from '../shell.mjs';
 import {buildSession} from '../../public/session-model.mjs';
 import {figure} from '../../public/variant-guide-figures.mjs';
-import {pen} from '../../public/variant-guide-pen.mjs';
 
 const full = buildSession({minutes: 35}), short = buildSession({minutes: 20});
 const part = {warmup: 'mint', cooldown: 'mint', squat: 'amber', pull: 'coral', push: 'sky', carry: 'lilac'};
@@ -19,14 +18,14 @@ const stops = [
   {day: 'Wednesday', title: 'Make the choices easy to follow.', text: 'The idea is a session that tells you its reasons, and lets you put it right when it has the wrong picture.', note: 'only 20 today? It folds.',
     screen: screen('plan', 'Sample screen: Wednesday, folded to 20 minutes. The three main lifts stay, with 2 sets each. The suitcase carry moves to Friday.', `<span>Plan</span><p><b>${short.minutes}</b> min</p>`, `${column(short)}<p class="g-screen-ink">2 sets each, not 3</p>`)},
   {day: 'Friday', title: 'Leave a note for next time.', text: 'What you did and how it felt can give your next session a better place to begin.', note: 'the carry from Wednesday is back',
-    screen: screen('log', 'Sample screen: Friday, three sets logged for each lift and the carry, with a note that rows felt good.', '<span>Workout</span>', `<ul class="g-log">${full.blocks.filter(block => [...lifts, 'carry'].includes(block.id)).map((block, index) => `<li class="g-part-${part[block.id]}" style="--i:${index}"><span>${e(block.name)}</span>${tally}</li>`).join('')}</ul><p class="g-screen-ink g-screen-slip">Rows felt good!</p>`)},
+    screen: screen('log', 'Sample screen: Friday, three sets logged for each lift and the carry, with a note that rows felt good.', '<span>Workout</span>', `<ul class="g-log">${full.blocks.filter(block => [...lifts, 'carry'].includes(block.id)).map((block, index) => `<li class="g-part-${part[block.id]}" style="--i:${index}"><span>${e(block.name)}</span>${tally}</li>`).join('')}</ul><p class="g-screen-ink g-screen-slip">Rows felt good.</p>`)},
   {day: 'Weekend', title: 'Look back at what you did.', text: 'Your history, plainly shown. It counts what happened and does not promise results.', note: 'one fold for each session',
     screen: screen('progress', 'Sample screen: sessions per week. Week 1, 2. Week 2, 3. Week 3, 2. This week, 3.', '<span>Progress</span>', `<ol class="g-stacks">${[['Week 1', 2], ['Week 2', 3], ['Week 3', 2], ['This week', 3]].map(([name, count], index) => `<li style="--n:${count};--i:${index}"><b>${count}</b><div>${'<i></i>'.repeat(count)}</div><span>${name}</span></li>`).join('')}</ol><p class="g-screen-ink">Sessions done</p>`)}
 ];
 
 /** One example week, strung along a single pen line that is drawn as you scroll. */
 export const week = () => `<section id="guide-practice" class="g-week" aria-labelledby="guide-practice-title">
-  <div class="g-week-intro"><h2 id="guide-practice-title">The plan meets ${pen.underline('the person.')}</h2><p>Some days you have a full hour. Some days, a small window. Here is one made-up week, with sample screens to show how Form is meant to keep up.</p></div>
+  <div class="g-week-intro"><h2 id="guide-practice-title">One week, and how the plan keeps up.</h2><p>Some days you have a full hour. Some days, a small window. This is a made-up week, with sample screens to show the idea.</p></div>
   <div class="g-week-walk" data-path><svg class="g-week-line" aria-hidden="true" focusable="false"></svg>
     <ol class="g-week-days">${stops.map(stop => `<li><div class="g-week-words"><p class="g-week-day">${stop.day}</p><h3>${stop.title}</h3><p>${stop.text}</p><p class="g-hand">${stop.note}</p></div>${stop.screen}</li>`).join('')}</ol>
   </div>

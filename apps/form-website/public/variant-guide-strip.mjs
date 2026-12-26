@@ -5,8 +5,12 @@ import {BASE, EQUIPMENT, MINUTES, barSegments, buildSession} from './session-mod
 import {figure, playFigure} from './variant-guide-figures.mjs';
 import {calm} from './variant-guide-pen.mjs';
 
-const FULL = 50;
+const FULL = 50, LEAST = 4.8;
+/** The three main lifts. Other equipment changes the exercise, never the kind of movement. */
 const LIFTS = ['squat', 'pull', 'push'];
+/** How long a part is drawn, in minutes of paper. The shortest keep enough room for their words. */
+const span = minutes => minutes && Math.max(minutes, LEAST);
+const lengthOf = session => slots(session).reduce((sum, slot) => sum + slot.span, 0);
 const esc = value => String(value).replace(/[&<>"']/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
 const upper = text => text.charAt(0).toUpperCase() + text.slice(1);
 const written = buildSession(BASE);
@@ -20,20 +24,22 @@ export function slots(session) {
   return barSegments(session).filter(part => part.id !== 'back' && part.id !== 'free').map(({id, minutes}) => {
     const block = blocks.get(id), left = crease;
     if (minutes) crease = 1 - crease;
-    return {id, minutes, left, right: crease, change: block?.change ?? 'absent', detail: block?.detail ?? '', name: block?.name ?? EQUIPMENT[session.equipment][id] ?? ''};
+    return {id, minutes, span: span(minutes), left, right: crease, same: session.label === 'Swapped' && LIFTS.includes(id), change: block?.change ?? 'absent', detail: block?.detail ?? '', name: block?.name ?? EQUIPMENT[session.equipment][id] ?? ''};
   });
 }
 
-/** What was written first stays visible, struck through, when the number of sets changes. */
+/** Fewer sets than were written says so in words. The reps give way first where the paper is narrow. */
 function detail(slot) {
   const before = written.blocks.find(block => block.id === slot.id)?.detail.match(/^(\d+) sets/)?.[1];
-  const now = slot.detail.match(/^(\d+) sets/)?.[1];
-  return `${before && now && before !== now ? `<s aria-hidden="true">${before}</s> ` : ''}${esc(slot.detail)}`;
+  const [, sets, now, reps] = slot.detail.match(/^((\d+) sets)(.*)$/) ?? [];
+  return before && now && before !== now ? `<span class="gs-whole">${sets}<span class="gs-reps">${esc(reps)}</span>,</span> <span class="gs-whole">not ${before}</span>` : esc(slot.detail);
 }
+/** Words with a hyphen stay in one piece. */
+const whole = text => esc(text).replace(/\S+-\S+/g, '<span class="gs-whole">$&</span>');
 
-const inside = (slot, equipment) => `<span class="gs-name">${esc(slot.name)}</span><span class="gs-min"><b>${slot.minutes}</b> min</span><span class="gs-detail">${detail(slot)}</span>${figure(slot.id, {equipment, className: 'gs-move'})}${slot.change === 'added' ? '<span class="gs-new g-hand">new</span>' : ''}<span class="gs-sr">Show the movement</span>`;
+const inside = (slot, equipment) => `<span class="gs-name">${whole(slot.name)}</span><span class="gs-min"><b>${slot.minutes}</b> min</span><span class="gs-detail">${detail(slot)}</span>${slot.same ? `<span class="gs-still g-hand">still the ${slot.id}</span>` : ''}${figure(slot.id, {equipment, className: 'gs-move'})}${slot.change === 'added' ? '<span class="gs-new g-hand">new</span>' : ''}<span class="gs-sr">Show the movement</span>`;
 
-const fold = (slot, equipment) => `<li class="gs-fold" data-part="${slot.id}" style="--m:${slot.minutes};--l:${slot.left};--r:${slot.right}"${slot.minutes ? '' : ' hidden'}><span class="gs-cast" aria-hidden="true"></span><button type="button" class="gs-panel"><span class="gs-turn"><span class="gs-face" aria-hidden="true"></span><span class="gs-ink">${inside(slot, equipment)}</span></span></button></li>`;
+const fold = (slot, equipment) => `<li class="gs-fold" data-part="${slot.id}" style="--long:${slot.span};--l:${slot.left};--r:${slot.right}"${slot.minutes ? '' : ' hidden'}><span class="gs-cast" aria-hidden="true"></span><button type="button" class="gs-panel"><span class="gs-turn"><span class="gs-face" aria-hidden="true"></span><span class="gs-ink">${inside(slot, equipment)}</span></span></button></li>`;
 
 const circle = '<svg class="gs-ring" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M31 7C56 0 90 5 96 25c5 19-19 32-48 32C20 57 3 46 4 28 5 12 30 3 60 5c12 1 21 3 27 8"/></svg>';
 const pick = (attribute, value, label, said, on) => `<button type="button" data-set-${attribute}="${value}" aria-pressed="${on}"><span>${label}</span>${said ? `<span class="gs-sr"> ${said}</span>` : ''}${circle}</button>`;
@@ -58,21 +64,26 @@ const marks = {
   swapped: 'M4 10C10 5 19 5 25 9M25 9l-7 .6M25 9l-1-6.6M26 20C20 25 11 25 5 21M5 21l7-.6M5 21l1 6.6',
   why: 'M7 9C7 3 23 1 23 10c0 6-8 6-8 12M15 27l.2.2'
 };
-const noteInside = ({label, lead, rest}) => `<div class="gs-say"><h3 class="g-hand"><svg viewBox="0 0 30 30" aria-hidden="true" focusable="false"><path d="${marks[label.toLowerCase()]}"/></svg>${esc(label)}</h3><p class="gs-lead g-hand">${esc(lead)}</p></div>${rest.length ? `<ul data-label="${esc(label)}">${rest.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}`;
+const noteInside = ({label, lead, rest}) => `<div class="gs-say"><h3 class="g-hand"><svg viewBox="0 0 30 30" aria-hidden="true" focusable="false"><path d="${marks[label.toLowerCase()]}"/></svg>${esc(label)}</h3><p class="gs-lead g-hand">${esc(lead)}</p></div>${rest.length ? `<ul>${rest.map(item => `<li>${whole(item)}</li>`).join('')}</ul>` : ''}`;
 const note = part => `<section class="gs-note gs-note-${part.key}" data-note="${part.key}">${noteInside(part)}</section>`;
 
+/** Everything the session has to say, for a narrow page where only the first lines fit beside the plan. */
+const moreInside = session => [['kept', 'Kept'], ['trimmed', session.label], ['why', 'Why']].map(([key, label]) => `<p>${esc(label)}</p><ul>${session[key].map(item => `<li>${whole(item)}</li>`).join('')}</ul>`).join('');
+export const more = session => `<details class="gs-more"><summary>More detail<svg viewBox="0 0 20 12" aria-hidden="true" focusable="false"><path d="M2 3C5 5 8 8 10 10 12 8 15 5 18 2"/></svg></summary><div data-more>${moreInside(session)}</div></details>`;
+
 /** A dotted continuation of the concertina: two more folds that are not there today. */
-const dots = (className, from) => {
+const dots = (className, from, start, end) => {
   const outline = (rise, fall) => { const at = [from, 1 - from, from].map(z => [z * rise, 100 - z * fall]); return [[0, at[0][0]], [50, at[1][0]], [100, at[2][0]], [100, at[2][1]], [50, at[1][1]], [0, at[0][1]]]; };
   const path = points => `M${points.map(point => point.join(' ')).join('L')}Z`;
-  return `<svg class="gs-dots ${className}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="gs-across" vector-effect="non-scaling-stroke" d="${path(outline(4.9, 8.1))}"/><path class="gs-down" vector-effect="non-scaling-stroke" d="${path(outline(2.9, 4.8).map(([a, b]) => [b, a]))}"/></svg>`;
+  return `<svg class="gs-dots ${className}" style="--at:${start.toFixed(1)};--to:${end.toFixed(1)}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="gs-across" vector-effect="non-scaling-stroke" d="${path(outline(4.9, 8.1))}"/><path class="gs-down" vector-effect="non-scaling-stroke" d="${path(outline(2.9, 4.8).map(([a, b]) => [b, a]))}"/></svg>`;
 };
-const slip = session => `<p class="gs-slip"${session.minutes === 20 ? '' : ' hidden'}>${figure('carry', {equipment: session.equipment, className: 'gs-slip-figure'})}<span class="g-hand">Carry, Friday</span></p>`;
+const slipWords = session => `${esc(EQUIPMENT[session.equipment].carry)}, <span class="gs-whole">on Friday</span>`;
+const slip = session => `<p class="gs-slip"${session.minutes === 20 ? '' : ' hidden'}>${figure('carry', {equipment: session.equipment, className: 'gs-slip-figure'})}<span class="g-hand">${slipWords(session)}</span></p>`;
 
-export const stage = session => `<div class="gs-stage" data-fold="${session.minutes}" style="--total:${session.minutes}"><h2 class="gs-sr">A sample session: ${esc(session.title.toLowerCase())}, ${esc(session.day)}</h2>
+export const stage = session => `<div class="gs-stage" data-fold="${session.minutes}" style="--total:${lengthOf(session)}"><h2 class="gs-sr">A sample session: ${esc(session.title.toLowerCase())}, ${esc(session.day)}</h2>
   <p class="gs-measure g-hand"><svg class="gs-measure-line" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path vector-effect="non-scaling-stroke" d="M0 11C18 8 34 13 52 10S84 9 100 11"/></svg><svg class="gs-measure-end gs-measure-start" viewBox="0 0 16 24" aria-hidden="true" focusable="false"><path d="M12 5 3 12l10 7M2 3v18"/></svg><svg class="gs-measure-end" viewBox="0 0 16 24" aria-hidden="true" focusable="false"><path d="M4 5l9 7-10 7M14 3v18"/></svg><span class="gs-total"><b data-count>${session.minutes}</b> min</span></p>
   <div class="gs-plan">
-    ${dots('gs-dots-back', 1)}${dots('gs-dots-more', 0)}
+    ${dots('gs-dots-back', 1, lengthOf(buildSession({...BASE, minutes: 20})), lengthOf(written))}${dots('gs-dots-more', 0, lengthOf(written), FULL)}
     <p class="gs-room gs-room-more g-hand">room for 15 more, if you have it</p>
     <p class="gs-room gs-room-back g-hand"><b>15 min</b> back<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M4 9C52 3 132 4 196 7M30 16C82 10 128 10 176 13"/></svg></p>
     <ol class="gs-folds">${slots(session).map(slot => fold(slot, session.equipment)).join('')}</ol>
@@ -90,7 +101,7 @@ const tiny = () => {
     return `<path data-part="${slot.id}" d="M${from} ${high(slot.left)}L${to} ${high(slot.right)}V${low(slot.right)}L${from} ${low(slot.left)}Z"/>`;
   }).join('')}</svg>`;
 };
-export const caption = session => `<p class="gs-fig"><span class="gs-fig-a">${tiny()}<span>Fig. 1a, the plan as written: 35 minutes.</span></span> <span>Fig. 1b, today: <span data-today>${session.minutes}</span> minutes. A fictional example, not exercise instruction.</span></p>`;
+export const caption = session => `<p class="gs-fig"><span class="gs-fig-a">${tiny()}<span>Fig. 1a, the plan as written: 35 minutes.</span></span> <span class="gs-fig-b">Fig. 1b, today: <span data-today>${session.minutes}</span> minutes.</span> <span>A fictional example, not exercise instruction. Nothing is saved or sent.</span></p>`;
 
 /* ---- Folding ---------------------------------------------------------------------------------- */
 
@@ -103,6 +114,10 @@ const settled = (state, target, near, slow) => Math.abs(state.x - target) < near
 const at = x => ({x, v: 0});
 /** The first of these from a visitor ends the demonstration. */
 const signs = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
+/** How hard a panel folds on its way to a new length, in creases per second. */
+const KICK = 17;
+/** The page's own easing: it arrives, and settles once. */
+const SETTLE = 'cubic-bezier(.25,1.12,.4,1)';
 const mix = (from, to, amount) => from + (to - from) * amount;
 
 function liveStrip(root) {
@@ -111,6 +126,7 @@ function liveStrip(root) {
   const count = root.querySelector('[data-count]'), today = root.querySelector('[data-today]'), card = root.querySelector('.gs-slip');
   if (!plan || !list || !layer || !measure || !card) return;
   const lineOfMeasure = measure.querySelector('.gs-measure-line'), endOfMeasure = measure.querySelector('.gs-measure-end:not(.gs-measure-start)'), total = measure.querySelector('.gs-total');
+  const details = root.querySelector('[data-more]');
   let trial = 0, hello = 0;
   const read = () => buildSession({mode: 'strength', minutes: trial || root.dataset.minutes, equipment: root.dataset.equipment});
   let session = read(), upright = false, unit = 1;
@@ -118,14 +134,17 @@ function liveStrip(root) {
     const el = list.children[index];
     return {
       slot, index, el, turn: el.querySelector('.gs-turn'), face: el.querySelector('.gs-face'), cast: el.querySelector('.gs-cast'), ink: el.querySelector('.gs-ink'), old: null,
-      size: at(slot.minutes), aim: slot.minutes, room: slot.minutes, bend: at(0), spin: at(0), goal: 0, goalNow: 0, due: 0, kick: 0, spinDue: 0
+      size: at(slot.span), aim: slot.span, room: slot.span, bend: at(0), spin: at(0), goal: 0, goalNow: 0, due: 0, kick: 0, spinDue: 0
     };
   });
   // Creases belong to the gaps between places, so neighbours always share an edge while they move.
   const creases = [at(0), ...folds.map(fold => at(fold.slot.right))];
   const creaseAims = creases.map(crease => crease.x);
   const paper = {way: at(session.minutes === 20 ? 1 : 0), aim: session.minutes === 20 ? 1 : 0, due: 0};
-  let frame = 0, last = 0, drawnAt = '', opening = list.getAnimations?.()[0] ?? null;
+  // What the measure reads while the paper moves: from one number to the next, in step with its length.
+  const tally = {from: session.minutes, to: session.minutes, start: 0, end: lengthOf(session)};
+  const longNow = () => folds.reduce((sum, fold) => sum + fold.size.x, 0);
+  let frame = 0, last = 0, covered = 0, drawnAt = '', opening = list.getAnimations?.()[0] ?? null;
 
   const measureUnit = () => {
     upright = getComputedStyle(list).flexDirection === 'column';
@@ -157,15 +176,16 @@ function liveStrip(root) {
         ink.style.opacity = showsOld ? '0' : ''; old.style.opacity = showsOld ? '' : '0';
         el.style.zIndex = lift > .02 ? '3' : '';
       }
-      place += seen; rest += fold.slot.minutes; length += fold.size.x;
+      place += seen; rest += fold.slot.span; length += fold.size.x;
     }
-    const goal = session.minutes, gap = upright ? 0 : (place - goal) * unit;
+    const goal = tally.end, gap = upright ? 0 : (place - goal) * unit;
     lineOfMeasure.style.transform = `scaleX(${(upright ? 1 : place / goal).toFixed(4)})`;
     endOfMeasure.style.transform = `translateX(${gap.toFixed(2)}px)`;
     total.style.transform = `translateX(${(gap / 2).toFixed(2)}px)`;
-    const now = String(Math.abs(length - goal) < 1.2 ? goal : Math.round(length));
+    const done = Math.abs(goal - tally.start) < .5 ? 1 : Math.min(1, Math.max(0, (length - tally.start) / (goal - tally.start) * 1.05));
+    const now = String(Math.round(mix(tally.from, tally.to, done)));
     if (count.textContent !== now) count.textContent = now;
-    if (plan.dataset.was && length > goal - .8 && length > plan.dataset.was) delete plan.dataset.was;
+    if (plan.dataset.was && length > goal - .8 && length > covered) delete plan.dataset.was;
     drawSlip();
   }
 
@@ -177,16 +197,16 @@ function liveStrip(root) {
     for (const fold of folds) { if (fold.slot.id === 'carry') break; crease += fold.size.x * (1 - .36 * fold.bend.x); }
     const home = upright ? card.offsetTop + card.offsetHeight / 2 : card.offsetLeft + card.offsetWidth / 2;
     const across = upright ? card.offsetLeft + card.offsetWidth / 2 : card.offsetTop + card.offsetHeight / 2, middle = (upright ? plan.offsetWidth : plan.offsetHeight) / 2;
-    const main = mix(crease * unit - home, 0, way), side = mix(middle - across, 0, way) - Math.sin(Math.min(1, Math.max(0, way)) * Math.PI) * (upright ? 12 : 46);
+    const main = mix(crease * unit - home, 0, way), side = mix(middle - across, 0, way) - Math.sin(Math.min(1, Math.max(0, way)) * Math.PI) * (upright ? 6 : 14);
     const thin = Math.max(.02, mix(.02, 1, way)), tall = mix(upright ? plan.offsetWidth / card.offsetWidth : plan.offsetHeight / card.offsetHeight, 1, Math.min(1, way * 1.3));
-    card.style.transform = `translate(${(upright ? side : main).toFixed(2)}px,${(upright ? main : side).toFixed(2)}px) rotate(${(mix(0, -7, way) + Math.sin(Math.min(1, Math.max(0, way)) * Math.PI) * 11).toFixed(2)}deg) scale(${(upright ? tall : thin).toFixed(3)},${(upright ? thin : tall).toFixed(3)})`;
+    card.style.transform = `translate(${(upright ? side : main).toFixed(2)}px,${(upright ? main : side).toFixed(2)}px) rotate(${(mix(0, -2, way) + Math.sin(Math.min(1, Math.max(0, way)) * Math.PI) * 2).toFixed(2)}deg) scale(${(upright ? tall : thin).toFixed(3)},${(upright ? thin : tall).toFixed(3)})`;
   }
 
   function rest() {
     for (const fold of folds) {
       const {el, face, cast, ink, turn, slot} = fold;
       fold.old?.remove(); fold.old = null; fold.spin = at(0); fold.goal = fold.goalNow = 0;
-      fold.size = at(slot.minutes); fold.bend = at(0); fold.room = slot.minutes; fold.kick = 0;
+      fold.size = at(slot.span); fold.bend = at(0); fold.room = slot.span; fold.kick = 0;
       for (const node of [el, face, cast, ink, turn]) node.style.transform = '';
       for (const node of [face, cast, ink]) node.style.width = node.style.height = '';
       ink.style.opacity = el.style.zIndex = '';
@@ -206,13 +226,13 @@ function liveStrip(root) {
     while (left > 0) {
       const dt = Math.min(left, 1 / 120); left -= dt;
       for (const fold of folds) {
-        if (now >= fold.due) { fold.aim = fold.slot.minutes; if (fold.kick) { fold.bend.v += fold.kick; fold.size.v += (fold.aim - fold.size.x) * 4; fold.kick = 0; } }
+        if (now >= fold.due) { fold.aim = fold.slot.span; if (fold.kick) { fold.bend.v += fold.kick; fold.size.v += (fold.aim - fold.size.x) * 4; fold.kick = 0; } }
         if (now >= fold.spinDue && fold.goalNow !== fold.goal) { fold.spin.v += Math.sign(fold.goal - fold.spin.x) * 420; fold.goalNow = fold.goal; }
-        spring(fold.size, fold.aim, 11.5, .74, dt); spring(fold.bend, 0, 10, .5, dt); spring(fold.spin, fold.goalNow, 9.5, .78, dt);
+        spring(fold.size, fold.aim, 11, .9, dt); spring(fold.bend, 0, 9.5, .74, dt); spring(fold.spin, fold.goalNow, 9, .94, dt);
       }
       creases.forEach((crease, index) => { const gate = folds[Math.min(index, folds.length - 1)]; if (now >= gate.due) spring(crease, creaseAims[index], 14, 1, dt); });
       if (!paper.aim && paper.way.x < .08) { card.hidden = true; paper.way = at(0); }
-      if (now >= paper.due) spring(paper.way, paper.aim, paper.aim ? 9 : 13, paper.aim ? .68 : 1, dt);
+      if (now >= paper.due) spring(paper.way, paper.aim, paper.aim ? 9 : 13, paper.aim ? .92 : 1, dt);
     }
     for (const fold of folds) busy ||= now < fold.due || now < fold.spinDue || !settled(fold.size, fold.aim, .025, .3) || !settled(fold.bend, 0, .015, .15) || !settled(fold.spin, fold.goal, .5, 8);
     busy ||= creases.some((crease, index) => !settled(crease, creaseAims[index], .02, .2)) || now < paper.due || !settled(paper.way, paper.aim, .006, .08);
@@ -224,7 +244,7 @@ function liveStrip(root) {
     if (!opening || opening.playState !== 'running') { opening = null; return; }
     const style = getComputedStyle(list), ratio = new DOMMatrix(style.transform)[upright ? 'd' : 'a'] || 1;
     opening.cancel(); opening = null;
-    for (const fold of folds) fold.size.x = fold.slot.minutes * ratio;
+    for (const fold of folds) fold.size.x = fold.slot.span * ratio;
   }
 
   function change() {
@@ -240,11 +260,11 @@ function liveStrip(root) {
     const from = Math.max(0, planned.findIndex(slot => slot.id === arrivals[0]));
     planned.forEach((slot, index) => {
       const fold = folds[index], {el, ink} = fold, was = fold.slot;
-      if (!slot.minutes && was.minutes) { for (const node of [ink, fold.face, fold.cast]) node.style[upright ? 'height' : 'width'] = `${was.minutes * unit}px`; el.classList.add('is-leaving'); }
+      if (!slot.minutes && was.minutes) { for (const node of [ink, fold.face, fold.cast]) node.style[upright ? 'height' : 'width'] = `${was.span * unit}px`; el.classList.add('is-leaving'); }
       else if (slot.minutes) {
         for (const node of [ink, fold.face, fold.cast]) node.style.width = node.style.height = '';
         el.classList.remove('is-leaving'); if (el.hidden || !was.minutes) greet.push(fold);
-        el.hidden = false; fold.room = slot.minutes;
+        el.hidden = false; fold.room = slot.span;
         const words = inside(slot, next.equipment);
         if (words !== fold.words) {
           if (!still && swaps && was.name !== slot.name && was.minutes) {
@@ -257,20 +277,21 @@ function liveStrip(root) {
           stopMove(fold); ink.innerHTML = words; fold.words = words;
         }
       }
-      fold.slot = slot; for (const [name, value] of [['--m', slot.minutes], ['--l', slot.left], ['--r', slot.right]]) el.style.setProperty(name, value);
+      fold.slot = slot; for (const [name, value] of [['--long', slot.span], ['--l', slot.left], ['--r', slot.right]]) el.style.setProperty(name, value);
       el.inert = !slot.minutes;
-      if (resized) { fold.due = now + Math.abs(index - from) * 27; fold.kick = 15 + Math.max(0, was.minutes - slot.minutes) * 1.2; }
+      if (resized) { fold.due = now + Math.abs(index - from) * 27; fold.kick = KICK + Math.max(0, was.span - slot.span); }
       creaseAims[index + 1] = slot.right;
     });
-    stageBox.style.setProperty('--total', next.minutes);
+    Object.assign(tally, {from: Number(count.textContent), to: next.minutes, start: longNow(), end: lengthOf(next)});
+    stageBox.style.setProperty('--total', tally.end);
     stageBox.dataset.fold = next.minutes;
     if (!trial) today.textContent = root.dataset.minutes;
     paper.aim = next.minutes === 20 ? 1 : 0;
-    if (paper.aim) { card.querySelector('.gs-slip-figure').outerHTML = figure('carry', {equipment: next.equipment, className: 'gs-slip-figure'}); if (card.hidden) { card.hidden = false; paper.due = now + 110; } }
+    if (paper.aim) { card.querySelector('.gs-slip-figure').outerHTML = figure('carry', {equipment: next.equipment, className: 'gs-slip-figure'}); card.querySelector('.g-hand').innerHTML = slipWords(next); if (card.hidden) { card.hidden = false; paper.due = now + 110; } }
     writeNotes(still);
     if (still) { cancelAnimationFrame(frame); frame = 0; rest(); mark(false); return; }
     list.classList.add('is-folding');
-    if (resized) { plan.dataset.was = before.minutes; writeRoom(); }
+    if (resized) { plan.dataset.was = before.minutes; covered = lengthOf(before); writeRoom(); }
     draw();
     if (!frame) { last = now; frame = requestAnimationFrame(tick); }
     mark(true, 260);
@@ -281,15 +302,13 @@ function liveStrip(root) {
 
   /* The pen. Old marks lift off the page, new ones are drawn towards the real panels. */
   function writeNotes(still) {
+    if (details && !trial) details.innerHTML = moreInside(session);
     for (const part of notes(session)) {
       const el = noteBox.querySelector(`[data-note="${part.key}"]`), html = noteInside(part);
       if (el.dataset.html === html) continue;
       el.dataset.html = html;
-      const list = el.querySelector('ul');
       el.innerHTML = html;
-      // While the plan shows its trick by itself, the small print stays, so nothing below it moves.
-      if (trial && small()) { el.querySelector('ul')?.remove(); if (list) el.append(list); el.dataset.html = ''; }
-      if (!still) for (const [index, piece] of [...el.children].entries()) piece.animate([{transform: `translateY(${9 + index * 5}px) rotate(-2.2deg)`}, {transform: 'none'}], {duration: 420, easing: 'cubic-bezier(.3,1.5,.5,1)'});
+      if (!still) for (const [index, piece] of [...el.children].entries()) piece.animate([{transform: `translateY(${9 + index * 5}px) rotate(-.8deg)`}, {transform: 'none'}], {duration: 420, easing: SETTLE});
     }
   }
 
@@ -306,42 +325,48 @@ function liveStrip(root) {
     const lines = [];
     layer.setAttribute('viewBox', drawnAt = sizeOfStage());
     const starts = {}; let sum = 0;
-    for (const fold of folds) { starts[fold.slot.id] = {from: sum, to: sum += fold.slot.minutes}; }
+    for (const fold of folds) { starts[fold.slot.id] = {from: sum, to: sum += fold.slot.span}; }
     const mid = id => (starts[id].from + starts[id].to) / 2 * unit;
     const box = el => { let x = 0, y = 0, node = el; while (node && node !== stageBox) { x += node.offsetLeft; y += node.offsetTop; node = node.offsetParent; } return {x, y, w: el.offsetWidth, h: el.offsetHeight}; };
     const area = box(plan), head = key => box(noteBox.querySelector(`[data-note="${key}"] h3`));
+    const {minutes} = session, swapped = session.label === 'Swapped', kept = head('kept'), changed = head('trimmed'), why = head('why');
+    const slipBox = box(card), end = lengthOf(session) * unit;
+    // A brace gathers several panels; an arrow only ever points at the one thing its note is about.
     if (!upright) {
-      const floor = area.y + area.h, kept = head('kept'), changed = head('trimmed'), why = head('why');
-      const from = starts.squat.from * unit + 8, to = starts.push.to * unit - 8, tip = Math.min(to - 60, Math.max(from + 60, kept.x + 92));
-      lines.push(brace(from, to, floor + 9, tip, kept.x + 66, kept.y - 5));
-      const target = session.minutes === 20 ? [box(card).x + box(card).w * .5, box(card).y + box(card).h + 12] : session.minutes === 50 ? [mid('single'), floor + 10] : [mid('carry'), floor + 10];
-      lines.push(arrow(changed.x + 40, changed.y - 6, target[0], target[1], .22));
-      const reason = session.minutes === 20 ? [area.w * .79, area.y + area.h * .66] : session.minutes === 50 ? [mid('mobility'), floor + 10] : [starts.cooldown.to * unit + 8, floor - 12];
-      lines.push(arrow(why.x + 40, why.y - 6, reason[0], reason[1], -.24));
+      const floor = area.y + area.h, from = starts.squat.from * unit + 8, to = (swapped ? starts.carry : starts.push).to * unit - 8;
+      const about = swapped ? changed : kept, tip = Math.min(to - 60, Math.max(from + 60, about.x + 92));
+      lines.push(brace(from, to, floor + 9, tip, about.x + 66, about.y - 5));
+      if (minutes === 20) lines.push(arrow(changed.x + 40, changed.y - 6, slipBox.x + slipBox.w * .5, slipBox.y + slipBox.h + 10, .22));
+      if (minutes === 50) lines.push(arrow(changed.x + 40, changed.y - 6, mid('single'), floor - 22, .2));
+      if (swapped) lines.push(arrow(why.x - 10, why.y + 20, changed.x + changed.w + 16, changed.y + 19, .07));
+      else {
+        const [x, y] = minutes === 20 ? [area.w * .8, area.y + area.h * .66] : minutes === 50 ? [mid('mobility'), floor - 22] : [end + 8, floor - 12];
+        lines.push(arrow(why.x + 40, why.y - 6, x, y, minutes === 50 ? .2 : -.24));
+      }
     } else {
-      const edge = area.x + area.w + 5, top = area.y, kept = head('kept'), changed = head('trimmed'), why = head('why');
-      const from = top + starts.squat.from * unit + 6, to = top + starts.push.to * unit - 6;
-      lines.push(standingBrace(from, to, edge, Math.min(to - 34, Math.max(from + 34, kept.y + 13)), kept.x - 6));
-      const paperSlip = box(card);
-      const target = session.minutes === 20 ? [paperSlip.x + paperSlip.w + 8, paperSlip.y + paperSlip.h * .55] : [edge + 2, top + mid(session.minutes === 50 ? 'single' : 'carry')];
-      lines.push(arrow(changed.x - 4, changed.y + 15, target[0], target[1], session.minutes === 50 ? .28 : .24));
-      const back = box(plan.querySelector('.gs-room-back'));
-      const reason = session.minutes === 20 ? [Math.min(back.x + back.w - 8, why.x - 34), back.y - 3] : session.minutes === 50 ? [edge + 2, top + mid('mobility')] : [area.w * .74, top + starts.cooldown.to * unit + 14];
-      lines.push(arrow(why.x - 4, why.y + 15, reason[0], reason[1], session.minutes === 50 ? .13 : session.minutes === 20 ? .3 : -.2));
+      const edge = area.x + area.w + 5, top = area.y, from = top + starts.squat.from * unit + 6, to = top + (swapped ? starts.carry : starts.push).to * unit - 6;
+      const about = swapped ? changed : kept;
+      lines.push(standingBrace(from, to, edge, Math.min(to - 34, Math.max(from + 34, about.y + 13)), about.x - 6));
+      if (minutes === 20) lines.push(arrow(changed.x - 4, changed.y + 15, slipBox.x + slipBox.w + 5, slipBox.y + slipBox.h * .42, .24));
+      if (minutes === 50) lines.push(arrow(changed.x - 4, changed.y + 15, edge - 9, top + mid('single'), .2));
+      if (!swapped) {
+        const back = box(plan.querySelector('.gs-room-back'));
+        const [x, y, bend] = minutes === 20 ? [Math.min(back.x + back.w - 8, why.x - 34), back.y - 3, .3] : minutes === 50 ? [edge - 9, top + mid('mobility'), .16] : [area.w * .74, top + end + 14, -.2];
+        lines.push(arrow(why.x - 4, why.y + 15, x, y, bend));
+      }
     }
     const old = [...layer.children];
     for (const path of old) {
       if (!drawn || !path.animate) { path.remove(); continue; }
       path.animate([{strokeDashoffset: 0, transform: 'none'}, {strokeDashoffset: -1.02, transform: 'translateY(-10px)'}], {duration: 170, easing: 'ease-in', fill: 'forwards'}).onfinish = () => path.remove();
     }
-    lines.forEach((d, index) => {
+    // Each mark is one or two strokes of the pen: the line first, then its head or tail.
+    lines.forEach((d, index) => d.split(/(?=M)/).forEach((stroke, second) => {
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', d); path.setAttribute('pathLength', '1'); layer.append(path);
-      if (drawn) path.animate([{strokeDashoffset: 1.03}, {strokeDashoffset: 0}], {duration: 400, delay: wait + index * 110, easing: 'cubic-bezier(.5,.1,.3,1)', fill: 'backwards'});
-    });
+      path.setAttribute('d', stroke); path.setAttribute('pathLength', '1'); layer.append(path);
+      if (drawn) path.animate([{strokeDashoffset: 1.03}, {strokeDashoffset: 0}], {duration: second ? 150 : 330, delay: wait + index * 110 + second * 320, easing: second ? 'ease-out' : 'cubic-bezier(.5,.1,.4,1)', fill: 'backwards'});
+    }));
   }
-
-  const small = () => getComputedStyle(noteBox).position === 'static';
 
   /**
    * Once, a moment after the page opens, the plan folds to twenty minutes and back, so its idea is
@@ -360,6 +385,7 @@ function liveStrip(root) {
       if (trial) timer = setTimeout(() => act(0), 160);
     };
     // Someone already reaching for the plan does not need to be shown it.
+    endTrick = stop;
     const reach = event => { if (event.pointerType === 'mouse' && !trial) stop(); };
     if (calm() || !twenty || root.dataset.minutes !== '35' || touched || scrollY > 4) return;
     for (const sign of signs) addEventListener(sign, stop, {capture: true, passive: true});
@@ -369,6 +395,28 @@ function liveStrip(root) {
       if (document.hidden || box.top + unit * 12 > innerHeight || root.dataset.minutes !== '35') return stop();
       act(20); timer = setTimeout(() => { act(0); stop(); }, 2500);
     }, 1500);
+  }
+
+  /**
+   * Folds the plan to twenty minutes once more, as soon as it can be seen. It is the visitor's own
+   * choice made again: undo works, and focus stays where it is.
+   */
+  function foldAgain() {
+    touched = true; endTrick?.();
+    const twenty = root.querySelector('[data-set-minutes="20"]');
+    const fold = () => {
+      if (root.dataset.minutes !== '20') return twenty.click();
+      if (calm()) return;
+      // Already folded: open it out first, without touching the choice or its history.
+      trial = 35; change();
+      setTimeout(() => { if (trial) { trial = 0; change(); } }, 1000);
+    };
+    const eye = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio < .5) return;
+      eye.disconnect(); clearTimeout(late); setTimeout(fold, calm() ? 0 : 320);
+    }, {threshold: [0, .5, .8]});
+    const late = setTimeout(() => eye.disconnect(), 6000);
+    eye.observe(plan);
   }
 
   /* A panel lifts and shows one repetition. */
@@ -394,13 +442,14 @@ function liveStrip(root) {
 
   measureUnit();
   new MutationObserver(() => { if (trial) { trial = 0; root.removeAttribute('data-trying'); root.querySelector('.is-tried')?.classList.remove('is-tried'); } change(); }).observe(root, {attributes: true, attributeFilter: ['data-minutes', 'data-equipment']});
-  let ready = false, touched = false;
+  let ready = false, touched = false, endTrick = null;
   // Anyone who has started to read, scroll or tap is already on their way: the plan then stays still.
   const early = () => { touched = true; };
   if (!calm()) for (const sign of signs) addEventListener(sign, early, {capture: true, passive: true, once: true});
   new ResizeObserver(() => { if (drawnAt === sizeOfStage()) return; measureUnit(); if (ready) mark(false); }).observe(stageBox);
   const first = () => { ready = true; mark(!calm()); showTrick(); };
   if (opening && opening.playState === 'running') opening.finished.then(first, first); else first();
+  return foldAgain;
 }
 
 /* Hand-drawn lines. A little too long, never quite straight. */
@@ -419,6 +468,9 @@ const standingBrace = (y1, y2, x, cy, x3) => {
   return `M${n(x)} ${n(y1)}c5 1 7 4 7 12Q${n(x + 9)} ${n((y1 + cy) / 2)} ${n(x + 7)} ${n(cy - 12)}c0 7 2 11 ${n(tip)} 12c-${n(tip - 1)} 2-6 6-5 13Q${n(x + 6)} ${n((y2 + cy) / 2)} ${n(x + 7)} ${n(y2 - 12)}c0 8-2 11-8 12${x3 - x > 24 ? `M${n(x + 7 + tip)} ${n(cy)}Q${n((x + x3) / 2 + 6)} ${n(cy - 5)} ${n(x3)} ${n(cy - 1)}` : ''}`;
 };
 
+let again = null;
 export function start(root = document) {
-  root.querySelectorAll('.g-strip[data-session-scope]').forEach(liveStrip);
+  root.querySelectorAll('.g-strip[data-session-scope]').forEach(strip => { again = liveStrip(strip) ?? again; });
 }
+/** For a button elsewhere on the page: once the plan is in view, fold it to twenty minutes again. */
+export const replay = () => again?.();

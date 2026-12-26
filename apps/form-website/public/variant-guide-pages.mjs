@@ -26,31 +26,30 @@ function leaflet(root) {
   });
 }
 
-/** The choice itself works in the stylesheet. This lets the new plan fold on from where the last one stood. */
+/** The choice itself works in the stylesheet. This only adds the movement each screen is about:
+ *  a session slides to another day, a movement folds over to its replacement, a note is laid on top. */
 function picker(root) {
   const section = root.querySelector('[data-pick]');
   if (!section) return;
   const takes = new Map([...section.querySelectorAll('[data-take]')].map(take => [take.dataset.take, take]));
-  let shown = takes.get(section.querySelector('input:checked')?.value) ?? [...takes.values()][0];
   section.addEventListener('change', event => {
     const next = takes.get(event.target.value);
-    if (!next || next === shown) return;
-    const height = part => part.offsetTop + part.parentNode.offsetTop;
-    const before = new Map([...shown.querySelectorAll('.gp-fold li')].map(part => [part.dataset.part, height(part)]));
-    shown = next;
-    if (calm() || !next.animate) return;
+    if (!next || calm() || !next.animate) return;
     for (const running of section.getAnimations({subtree: true})) if (running.id === 'pick') running.cancel();
-    const move = (node, frames, options) => node?.animate(frames, {id: 'pick', fill: 'backwards', easing: 'cubic-bezier(.3,1.35,.5,1)', ...options});
-    next.querySelectorAll('.gp-fold li').forEach((part, index) => {
-      const from = (before.get(part.dataset.part) ?? height(part)) - height(part), still = getComputedStyle(part).transform;
-      move(part, [{transform: `translateY(${from}px) rotateX(${index % 2 ? -58 : 58}deg)`}, {transform: still === 'none' ? 'none' : still}], {duration: 620, delay: index * 22});
+    const move = (node, frames, duration, delay, easing = 'cubic-bezier(.25,1.12,.4,1)') => node?.animate(frames, {id: 'pick', fill: 'backwards', duration, delay, easing});
+    const draw = (stroke, duration, delay) => move(stroke, [{strokeDashoffset: 1.01}, {strokeDashoffset: 0}], duration, delay, 'ease-out');
+    const day = next.querySelector('[data-day=Sat]');
+    if (day) {
+      move(day.querySelector('.gp-strip'), [{transform: `translateY(${-day.offsetHeight}px)`}, {transform: 'none'}], 880, 200, 'cubic-bezier(.4,.1,.2,1)');
+      next.querySelectorAll('.gp-week .gp-doodle path').forEach((stroke, order) => draw(stroke, order ? 200 : 520, 360 + order * 500));
+    }
+    next.querySelectorAll('.gp-swaps li').forEach((part, index) => {
+      move(part, [{transform: `rotateX(${index % 2 ? 48 : -48}deg)`}, {transform: 'none'}], 600, index * 90);
+      move(part.querySelector('s'), [{backgroundSize: '0 9px'}, {backgroundSize: '100% 9px'}], 320, 380 + index * 130, 'ease-out');
     });
-    move(next.querySelector('.gp-care'), [{transform: 'translateY(-54px) rotate(-11deg)'}, {transform: 'rotate(-2deg)'}], {duration: 560, delay: 60});
-    move(next.querySelector('.gp-paperclip'), [{transform: 'translateY(-22px) rotate(15deg)'}, {transform: 'none'}], {duration: 340, delay: 420});
-    next.querySelectorAll('.gp-take-notes dl > div').forEach((note, index) => {
-      move(note.querySelector('dd span'), [{transform: 'rotate(-4deg)'}, {transform: 'none'}], {duration: 420, delay: 90 + index * 110});
-      note.querySelectorAll('.gp-point path').forEach((stroke, order) => move(stroke, [{strokeDashoffset: 1.01}, {strokeDashoffset: 0}], {duration: 300, delay: 180 + index * 110 + order * 190, easing: 'ease-out'}));
-    });
+    move(next.querySelector('.gp-care'), [{transform: 'translateY(44px) rotate(-4deg)'}, {transform: 'rotate(-1.2deg)'}], 560, 40);
+    move(next.querySelector('.gp-paperclip'), [{transform: 'translateY(-20px) rotate(6deg)'}, {transform: 'none'}], 340, 400);
+    next.querySelectorAll('.gp-reach path').forEach((stroke, order) => draw(stroke, order % 2 ? 180 : 320, 520 + order * 200));
   });
 }
 
