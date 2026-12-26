@@ -13,6 +13,7 @@ import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import { TrendsScreen } from '../progress/TrendsScreen';
 import { useTrends } from '../progress/useTrends';
 import { useCommandKey } from '../shared/commands';
+import { useScreenHidden } from '../shared/screenFocus';
 import { HiddenScreens, Notice, PlainAction, WorkoutLayoutGuard, useUiCustomization } from '../shared/ui';
 import { t } from '../shared/tokens';
 import {
@@ -619,7 +620,8 @@ function useFinishedAway<S>({ session, left, elsewhere, said }: { session: S; le
 }
 /** Whether the person can read what this workout says now. */
 function useWatched(shown: boolean) {
-  const latest = useRef(shown); latest.current = shown;
+  const hidden = useScreenHidden();
+  const latest = useRef(shown); latest.current = shown && !hidden;
   return () => latest.current && AppState.currentState !== 'background';
 }
 /** What both kinds of workout get from the training home. */
@@ -635,7 +637,7 @@ function ActiveSourceWorkout({ ctx, resources, initial, known, feedback, open, s
   ctx: HomeSlotContext; resources: SourceTrainingResources; initial: SourceWorkoutSession; known: SourceWorkoutSession | undefined;
   feedback: TrainingFeedbackControls;
 } & QueueProps<SourceWorkoutSession>) {
-  const isWatched = useWatched(shown);
+  const isWatched = useWatched(shown && !!ctx.renderSourceTraining);
   const [pending] = useState(() => pendingSetStore({ baseURL: ctx.resources.api.baseURL, accountId: ctx.account.accountId, sessionId: initial.id }));
   const finished = (session: SourceWorkoutSession, elsewhere: boolean, said: WorkoutNotice): void => onCompleted(session, elsewhere, unseen.current(said), workout.storagePending());
   const workout = useSourceWorkout({ resources, initial, known, isCurrent, isWatched, onUnauthenticated, onCompleted: finished, onChanged, pending, restTiming: foregroundRestTiming });

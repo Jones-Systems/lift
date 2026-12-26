@@ -50,11 +50,25 @@ export function KeptSets({ sessions, openIds, onFound, unread, onRefresh, closed
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const open = openIds.join();
   const [holds, setHolds] = useState(false);
+  // Before a queue is mounted it has no retry timer of its own. Keep the warning until every failed read recovers.
+  const failures = useRef(new Set<string>());
+  const [unavailable, setUnavailable] = useState(false), [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt(n => n + 1);
+  const recordRead = (key: string, result: 'failed' | 'ready') => {
+    if (!alive.current || !shared.isCurrent()) return;
+    if (result === 'failed') failures.current.add(key);
+    else if (!failures.current.delete(key)) return;
+    setUnavailable(failures.current.size > 0);
+  };
+  useAskingAgain(retry, unavailable ? 'discovery' : null, shared.isCurrent, false);
   useEffect(() => {
-    if (!unread) { setHolds(false); return; }
+    if (!unread) { setHolds(false); recordRead('index', 'ready'); return; }
+    let current = true;
     holdsForOthers({ baseURL: resources.api.baseURL, accountId }, [...sessions.map(({ id }) => id), ...openIds])
-      .then((any) => { if (alive.current) setHolds(any); }, () => {});
-  }, [unread, sessions, open, accountId, resources]);
+      .then(any => { if (current && shared.isCurrent()) { setHolds(any); recordRead('index', 'ready'); } },
+        () => { if (current) recordRead('index', 'failed'); });
+    return () => { current = false; };
+  }, [unread, sessions, open, accountId, resources, attempt]);
   useAskingAgain(onRefresh, holds ? 'unread' : null, shared.isCurrent);
   // The workout can be further back than what is loaded. Older pages are read once, and only while something here belongs to none of the others.
   useEffect(() => {
@@ -68,32 +82,41 @@ export function KeptSets({ sessions, openIds, onFound, unread, onRefresh, closed
         for (const session of page.items) all.set(session.id, session);
         before = page.nextBefore;
       }
-      if (alive.current) setOlder([...all.values()]);
-    })().catch(() => { searched.current = false; }); // the next refresh asks again
-  }, [sessions, open, source, accountId, resources]);
+      if (alive.current && shared.isCurrent()) { setOlder([...all.values()]); recordRead('history', 'ready'); }
+    })().catch(() => { searched.current = false; recordRead('history', 'failed'); });
+  }, [sessions, open, source, accountId, resources, attempt]);
   // A workout can be known in two versions. Once one of them is finished, it is.
   const known = new Map<string, StoredWorkoutSession>();
   for (const session of [...sessions, ...older]) if (!known.has(session.id) || (session.status === 'completed' && known.get(session.id)!.status !== 'completed')) known.set(session.id, session);
   const latest = useRef({ known, openIds, onFound }); latest.current = { known, openIds, onFound };
   useEffect(() => {
     for (const { id, status } of known.values()) {
-      const look = `${status}:${id}`;
+      const look = `${status}:${id}`, key = `workout:${id}`;
       // Its own queue looks after it, and once that lets go, it is looked at again.
-      if (openIds.includes(id)) { looked.current.delete(`active:${id}`); looked.current.delete(`completed:${id}`); continue; }
+      if (openIds.includes(id)) {
+        looked.current.delete(`active:${id}`); looked.current.delete(`completed:${id}`); recordRead(key, 'ready'); continue;
+      }
       if (looked.current.has(look)) continue;
       looked.current.add(look);
       pendingSetStore({ baseURL: resources.api.baseURL, accountId, sessionId: id }).load().then(({ entries, finish, unreadable }) => {
         // This can come back late. One workout has one queue, so who has it, and whether it is finished, is asked now.
-        const { known: all, openIds: owned, onFound: hold } = latest.current, session = all.get(id)!;
-        if (!alive.current || owned.includes(id) || !(entries.length || finish || unreadable.length)) return;
+        const { known: all, openIds: owned, onFound: hold } = latest.current, session = all.get(id);
+        if (!alive.current || !shared.isCurrent() || owned.includes(id) || !session) return;
+        recordRead(key, 'ready');
+        if (!(entries.length || finish || unreadable.length)) return;
         if (session.status === 'completed') setFound((list) => (list.some((x) => x.id === id) ? list : [...list, session])); else hold(session);
-      }, () => { looked.current.delete(look); }); // the phone could not read it, so the next refresh asks again
+      }, () => {
+        looked.current.delete(look);
+        if (!latest.current.openIds.includes(id) && latest.current.known.get(id)?.status === status) recordRead(key, 'failed');
+      });
     }
-  }, [sessions, older, open, accountId, resources]);
-  if (!found.length && !((closed || holds) && shared.visible)) return null;
+  }, [sessions, older, open, accountId, resources, attempt]);
+  if (!found.length && !((closed || holds || unavailable) && shared.visible)) return null;
   // The notices share the screen with the page and the tabs. Large text or several workouts scroll here instead of pushing those away.
   return <ScrollView style={[s.area, { maxHeight: height / 3 }]} alwaysBounceVertical={false}>
     {closed && shared.visible ? <Gutter style={s.notice}><Notice kind="info" text={closed} announce /></Gutter> : null}
+    {unavailable && shared.visible ? <Gutter style={s.notice}><Notice kind="warning" text="This phone can’t read what it kept for your workouts yet. Form will try again."
+      announce action={{ label: TC.tryAgain, onPress: retry }} /></Gutter> : null}
     {holds && shared.visible ? <Gutter style={s.notice}><Notice kind="info" text={TC.keptUnread} announce action={{ label: TC.tryAgain, onPress: onRefresh }} /></Gutter> : null}
     {found.filter(({ id }) => !openIds.includes(id)).map((session) => {
     const owned = { ...shared, accountId, baseURL: resources.api.baseURL };

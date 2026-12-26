@@ -7,6 +7,7 @@ import { FormResources } from '../../../src/api/resources';
 import { createSourceTrainingResources } from '../../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../../src/api/transport';
 import { FoundationProvider } from '../../../src/features/shared/foundation';
+import { HiddenScreens } from '../../../src/features/shared/screenFocus';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
 
 const at = '2026-01-02T12:00:00.000Z';
@@ -112,13 +113,15 @@ export async function openApp(backend: ReturnType<typeof server>, appMode: 'basi
     if (!auth.isCurrent()) throw new Error('Expired synthetic session');
   });
   let signedIn = true;
-  await render(<TrainingSlot account={{ ...account, accountId }} resources={resources} appMode={appMode} adaptiveCoach={adaptiveCoach} sessionGeneration="first"
+  const training = <TrainingSlot account={{ ...account, accountId }} resources={resources} appMode={appMode} adaptiveCoach={adaptiveCoach} sessionGeneration="first"
     isCurrentSession={() => signedIn && auth.isCurrent()} plans={[plan]} storedPlans={[plan]} activePlan={plan}
     exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
     entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}
-    savedFirstPlanDestination={() => null} reload={async () => {}} />, {
+    savedFirstPlanDestination={() => null} reload={async () => {}} />;
+  const home = (covered: boolean) => <HiddenScreens hidden={covered}>{training}</HiddenScreens>;
+  const app = await render(home(false), {
     wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider>,
   });
   await settle();
-  return { signOut() { signedIn = false; } };
+  return { signOut() { signedIn = false; }, async cover(covered: boolean) { await app.rerender(home(covered)); await settle(); } };
 }

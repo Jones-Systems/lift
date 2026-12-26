@@ -3349,6 +3349,7 @@
         "trying again",
         "removing unsaved sets",
         "removal failed",
+        "couldn’t store the server’s refusal",
         "finish not confirmed",
         "refused by a finished workout",
         "refused in a workout in progress"
@@ -3362,7 +3363,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "When every waiting set is stored on this phone, Back leaves without asking and Today shows how many wait. If Try again is still writing, Leave without it waits for removal. If removal fails, stay to keep the set or try leaving without it again."
+      "notes": "Back leaves without asking when this phone holds every waiting set and there are no other warnings. Today shows how many wait. If the phone still holds a request without its refusal, Back offers Try again and Stay until the answer is stored. During a retry, Leave without it waits for removal. If removal fails, stay to keep the set or try leaving without it again. A restart during removal leaves that set for review and never sends it automatically."
     },
     {
       "id": "workout.kept-sets",
@@ -3419,6 +3420,8 @@
         "checking",
         "not confirmed yet",
         "storage temporarily unavailable",
+        "couldn’t check for stored changes",
+        "interrupted leave",
         "refused and kept",
         "unreadable",
         "discard confirmation",
@@ -3433,7 +3436,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "It stays after a restart, for example when another phone finished the workout first. Form retries a failed read or an unconfirmed change at increasing intervals and when the app returns to the foreground. On the page of a workout in progress it lists only what was refused or cannot be read. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available for a refused command only when no request can still arrive."
+      "notes": "It stays after a restart, for example when another phone finished the workout first. Form warns if it can’t check for stored changes. It retries failed reads and unconfirmed changes at increasing intervals and when the app returns to the foreground. An open workout lists refusals, unreadable changes and sets left for review. A conflicting edit stays here if another page covered the workout when the answer arrived. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available only when no request can still arrive."
     },
     {
       "id": "workout.source-workout-seam",

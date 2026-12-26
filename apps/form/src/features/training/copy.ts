@@ -15,6 +15,7 @@ export const TC = {
   notSaved: (what: string) => `${what} not saved`,
   refusedStored: (what: string) => `Not saved, but kept on this phone: ${what}.`,
   refusedUnstored: (what: string) => `Not saved, and this phone couldn’t store: ${what}. Keep the app open until you’ve checked what saved.`,
+  storeRefusal: 'This phone couldn’t store the server’s answer. Keep the app open while Form tries again. If you restart now, Form may resend the request.',
   checkSaved: 'Check what saved',
   setLimit: 'A movement can have 100 sets at most.',
   leaveUnstored: (n: number) => (n === 1 ? 'This set isn’t saved yet.' : 'These sets aren’t saved yet.'),

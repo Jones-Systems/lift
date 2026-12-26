@@ -96,7 +96,7 @@ export function useLeaving(workout: Queue, open: boolean, onLeave: (keep: boolea
     retried.current = false;
     // A set or a finish from just now is still being stored, and nothing may claim that it is.
     const first = latest.current.workout.holds(), storing = first?.why === 'finish' && !first.stored;
-    if (first?.why === 'unstored' || storing) await latest.current.workout.written();
+    if (first?.why === 'unstored' || first?.why === 'storingRefusal' || storing) await latest.current.workout.written();
     if (!latest.current.open) return;
     const hold = latest.current.workout.beginLeave();
     // Without a hold, the phone could not store the finish. The page says that nothing changed, so the person stays to read it.
@@ -133,6 +133,7 @@ function LeaveSheet({ hold, trying, removal, onStay, onRetry, onLeave }: {
   const what = hold.why === 'unstored' && hold.sets === 1 ? 'this set' : 'these sets';
   const { title, text } = removal === 'failed' ? { title: 'Couldn’t leave yet', text: `This phone couldn’t remove ${what}. Stay to keep saving or try leaving again.` }
     : removal === 'pending' ? { title: 'Removing…', text: `Keep the app open until this phone finishes removing ${what}.` }
+    : hold.why === 'storingRefusal' ? { title: 'Couldn’t leave yet', text: TC.storeRefusal }
     : hold.why === 'unstored' ? { title: TC.leaveUnstored(hold.sets), text: TC.leaveUnstoredWhy(hold.sets, hold.asked) }
     : hold.why === 'finish' ? { title: TC.leaveFinish, text: TC.leaveFinishWhy }
       : { title: hold.finished ? TC.leaveRefused : TC.leaveRefusedOpen,
@@ -141,11 +142,13 @@ function LeaveSheet({ hold, trying, removal, onStay, onRetry, onLeave }: {
     <Sheet visible title={title} onClose={onStay} testID="a-leave-sheet"
       actions={(
         <>
-          {hold.why === 'unstored' && !removal
+          {(hold.why === 'unstored' || hold.why === 'storingRefusal') && !removal
             ? <PrimaryAction label={TC.tryAgain} captureId="a-leave-retry" loading={trying} onPress={onRetry} />
             : <PrimaryAction label={TC.leaveStay} captureId="a-leave-stay" loading={removal === 'pending'} onPress={onStay} />}
-          <PlainAction label={hold.why === 'unstored' ? TC.leaveWithout(hold.sets) : TC.leaveAnyway} captureId="a-leave-anyway" tone="ink" chevron={null}
-            placement="centered" disabled={removal === 'pending'} onPress={onLeave} />
+          {hold.why === 'storingRefusal'
+            ? <PlainAction label={TC.leaveStay} captureId="a-leave-stay" tone="ink" chevron={null} placement="centered" onPress={onStay} />
+            : <PlainAction label={hold.why === 'unstored' ? TC.leaveWithout(hold.sets) : TC.leaveAnyway} captureId="a-leave-anyway" tone="ink" chevron={null}
+              placement="centered" disabled={removal === 'pending'} onPress={onLeave} />}
         </>
       )}>
       <Txt role="body">{text}</Txt>

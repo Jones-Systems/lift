@@ -680,6 +680,48 @@ test('a definite rejection is reported, kept through restarts and does not block
 
 const rejected = async () => { throw new ApiError(422, 'invalid_set', 'Rejected'); };
 
+test('a legacy queue protects its first unresolved request but a first rejection behind it releases later sets', async () => {
+  const items = device(), first = await launch(items, 'first', offline);
+  first.read().logSet(draft(2)); await drain(); first.read().logSet(tail); await drain(); first.unmount();
+  const [name] = setItems(items), record = JSON.parse(items.values.get(name));
+  const [a, b] = record.commands.map(entry => entry.key);
+  for (const entry of record.commands) delete entry.dispatched;
+  // An earlier refusal still in the list doesn't count as the head.
+  const kept = uuid('refused');
+  record.commands.unshift({ ...record.commands[0], key: kept });
+  record.refused = { [kept]: { status: 422, code: 'invalid_set', message: 'Rejected' } };
+  items.values.set(name, JSON.stringify(record));
+  let late = true;
+  const again = await launch(items, 'second', { addSet: async (value, set, key) => late || key === b ? rejected()
+    : { set: { ...set, id: key, revision: 1 }, sessionRevision: value.revision + 1 } });
+  assert.deepEqual(again.calls.add.map(args => args[2]), [a]);
+  assert.equal(again.read().commands[0].state.status, 'unknown');
+  late = false;
+  await again.read().reconcile(); await drain();
+  again.read().logSet(draft(3)); await drain();
+  assert.deepEqual(again.calls.add.map(args => args[2]), [a, a, b, uuid('second-1')]);
+  assert.deepEqual(again.read().entries.map(({ entry, state }) => [entry.key, state.status]), [[kept, 'conflict'], [b, 'conflict']]);
+  await again.read().discard(b);
+  assert.deepEqual(stored(items).map(entry => entry.key), [kept]);
+});
+
+test('a completed workout rules out late additions after a 422 and releases the next entry for review', async () => {
+  const items = device(), first = await launch(items, 'first', offline);
+  first.read().logSet(draft(2)); await drain(); first.read().logSet(tail); await drain(); first.unmount();
+  const keys = stored(items).map(entry => entry.key);
+  const again = await launch(items, 'second', { workout: async () => completed(),
+    addSet: async () => { throw new ApiError(422, 'invalid_request', 'Check the submitted fields.'); } });
+  assert.equal(again.read().commands[0].state.status, 'unknown');
+  await again.read().askAgain(); await drain();
+  assert.equal(again.read().session.status, 'completed');
+  assert.deepEqual(again.read().entries.map(({ entry, state }) => [entry.key, state.status]), keys.map(key => [key, 'conflict']));
+  const sent = again.calls.add.length;
+  for (let i = 0; i < 3; i++) { await again.read().askAgain(); await drain(); }
+  assert.equal(again.calls.add.length, sent);
+  for (const key of keys) await again.read().discard(key);
+  assert.deepEqual(stored(items), []);
+});
+
 test('after restart a first 422 for the unsent second set releases the third, Discard and Finish', async () => {
   const items = device(), first = await launch(items, 'first', offline);
   first.read().logSet(draft(2)); await drain(); first.read().logSet(tail); await drain();

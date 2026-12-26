@@ -17,12 +17,12 @@ const mockDevice = new Map<string, string>(); let mockFull = false;
 /** While set, what the phone keeps is read or written only once this is over. */
 let mockSlowRead: Promise<void> | null = null, mockSlowWrite: Promise<void> | null = null, mockReads = 0;
 let mockDelete: (() => Promise<void>) | null = null;
-let mockRead: ((key: string) => void) | null = null, mockWrite: ((value: string) => void) | null = null;
+let mockRead: ((key: string) => void | Promise<void>) | null = null, mockWrite: ((value: string) => void) | null = null;
 const mockItem = /pending-sets\.v1/;
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
   isAvailableAsync: async () => true,
-  getItemAsync: async (key: string) => { if (mockItem.test(key)) { mockReads++; mockRead?.(key); await mockSlowRead; } return mockDevice.get(key) ?? null; },
+  getItemAsync: async (key: string) => { if (mockItem.test(key)) { mockReads++; await mockRead?.(key); await mockSlowRead; } return mockDevice.get(key) ?? null; },
   setItemAsync: async (key: string, value: string) => { if (mockItem.test(key)) { await mockSlowWrite; mockWrite?.(value); } if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.set(key, value); },
   deleteItemAsync: async (key: string) => { if (mockItem.test(key)) await mockDelete?.(); if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.delete(key); },
 }));
@@ -254,6 +254,81 @@ const retryTop = async () => {
   await settle();
 };
 const pending = () => pendingSetStore({ baseURL: 'https://form.renderer.invalid', accountId: 'account-1', sessionId: 'open' });
+
+test('a failed refusal write warns on Back and retries only storage with backoff until a restart is safe', async () => {
+  const backend = recorded(); await openApp(backend); await press('Resume workout');
+  let attempts = 0;
+  mockWrite = value => {
+    if (JSON.parse(value).refused && ++attempts <= 2) throw new Error('Synthetic refusal write failure');
+  };
+  backend.refusing = () => true; await press(TC.confirm); backend.refusing = online;
+  const key = backend.sent[0]!.key;
+  expect((await pending().load()).refused).toBeUndefined();
+  expect(shown(/kept on this phone/)).toBe(0);
+  expect(shown(/Keep the app open/)).toBeGreaterThan(0);
+  await press(BACK);
+  expect(within(sheet()!).getByRole('button', { name: 'Try again' })).toBeTruthy();
+  expect(within(sheet()!).queryByText(/stays on this phone/)).toBeNull();
+  await later(5); expect(attempts).toBe(2);
+  await later(5); expect(attempts).toBe(2);
+  await later(5); expect(attempts).toBe(3);
+  expect((await pending().load()).refused?.[key]?.status).toBe(422);
+  await inSheet('Leave anyway'); await openApp(backend); await later(120);
+  expect(backend.sent.map(call => call.key)).toEqual([key]);
+  expect(shown('1 set not saved')).toBe(1);
+  await press('Resume workout'); await press(TC.confirm);
+  expect(backend.open.sets.map(set => set.id)).toEqual(['set-1', backend.sent[1]!.key]);
+});
+
+test('a restart during Removing never sends the set the person chose to leave behind', async () => {
+  const backend = recorded(); await logOffline(backend);
+  const first = stored()[0]!.commands[0]!.key;
+  mockFull = true; await press(TC.confirm); await press(BACK);
+  const retry = slow(), removal = slow(); mockFull = false; mockSlowWrite = retry.wait;
+  mockWrite = () => { mockSlowWrite = removal.wait; };
+  await inSheet('Try again'); await inSheet('Leave without it'); await retry.end();
+  const snapshot = new Map(mockDevice);
+  const removing = shown('Removing…');
+  // Drain the original process, then relaunch with exactly what was durable at the interruption.
+  mockWrite = null; mockSlowWrite = null; await removal.end(); await cleanup();
+  expect(removing).toBe(1);
+  mockDevice.clear(); for (const [key, value] of snapshot) mockDevice.set(key, value);
+  backend.failing = online; backend.sent.length = 0; await openApp(backend); await later(120); await toFront();
+  expect(backend.sent.map(call => call.key)).toEqual([first]);
+  expect(backend.open.sets.map(set => set.id)).toEqual(['set-1', first]);
+});
+
+test('a delayed first discovery failure warns and retries with backoff and on foreground without a tab change', async () => {
+  const backend = recorded(); await logOffline(backend); backend.other(finished); backend.failing = online;
+  const name = [...mockDevice.keys()].find(key => mockItem.test(key)), read = slow();
+  let attempts = 0;
+  mockRead = async key => {
+    if (key !== name) return;
+    attempts++; await read.wait; throw new Error('Synthetic discovery failure');
+  };
+  await openApp(backend); expect(attempts).toBe(1); await read.end();
+  expect(shown(/can’t read.*try again/i)).toBe(1);
+  await later(5); expect(attempts).toBe(2);
+  await later(5); expect(attempts).toBe(2);
+  await later(5); expect(attempts).toBe(3);
+  mockRead = null; await toFront();
+  expect(shown(/can’t read/)).toBe(0); expect(screen.getByText(KEPT)).toBeTruthy();
+  await tap('a-kept-open'); await inReview(/^Discard/); await tap('a-kept-discard');
+  expect(stored()).toEqual([]);
+});
+
+test('a stale edit answered while the shell covers Training stays for review when the workout returns', async () => {
+  const backend = recorded(), app = await openApp(backend); await press('Resume workout');
+  await tap('a-setlog-1'); await fireEvent.press(screen.getAllByRole('button', { name: 'Decrease Reps' })[1]!);
+  backend.other({ sets: [savedSet(1, { reps: 5, revision: 2 })] });
+  const release = backend.hold('PATCH /v1/workout-sessions/open/sets/set-1');
+  await tap('a-set-save'); await app.cover(true); release(); await settle(); await app.cover(false);
+  expect(stored()[0]?.commands.map(entry => entry.key)).toEqual([backend.sent[0]!.key]);
+  await tap('a-kept-open');
+  expect(screen.getByText('Yours: 7 reps · 10 kg')).toBeTruthy();
+  expect(screen.getByText('Saved: 5 reps · 10 kg')).toBeTruthy();
+  await inReview(/^Discard/); await tap('a-kept-discard'); expect(stored()).toEqual([]);
+});
 
 for (const fails of [false, true]) test(`Leave without it waits for the retry write and durable removal (removal fails: ${fails})`, async () => {
   const backend = recorded(); await logOffline(backend);

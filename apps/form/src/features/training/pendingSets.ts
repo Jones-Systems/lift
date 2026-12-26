@@ -15,11 +15,11 @@ export type PendingEntry<T extends SavedSet = SavedSet, D extends SetDraft = Set
   | { readonly key: string; readonly kind: 'edit'; readonly base: T; readonly changes: C }
   | { readonly key: string; readonly kind: 'void'; readonly base: T }
 ) & {
-  /** Only an explicit false proves no request could have left. Older records have no marker. */
+  /** Older records have no marker. On restore only their first non-refused entry could have been sent. */
   readonly dispatched?: boolean;
 };
 export type PendingFinish = { readonly key: string; readonly expectedRevision: number };
-/** Why the server did not take an entry. It is not sent again by itself, also after a restart. */
+/** Why an entry needs a decision before sending, including a server refusal or an interrupted leave. */
 export type Refusal = { readonly status: number; readonly code: string; readonly message: string };
 export type PendingRecord<E = PendingEntry> = {
   readonly entries: readonly E[]; readonly finish: PendingFinish | null;
