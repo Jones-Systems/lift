@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
 import { StyleSheet } from 'react-native';
 import { findGalleryPage, galleryPages, GalleryPageView } from '../../src/gallery/registry';
@@ -19,6 +19,8 @@ import { Dock, FlowColumn, T } from '../../src/features/feature-flows/kit';
 import { MarginNote } from '../../src/features/feature-flows/margin/MarginNote';
 import { Membership, MEMBERSHIP_STATES } from '../../src/features/feature-flows/membership/Membership';
 import { flow, flowTextPairs, light, t } from '../../src/features/feature-flows/tokens';
+import { INTENTS, intentById, logSet, readRequest, sampleApp } from '../../src/features/feature-flows/voice/model';
+import { voice } from '../../src/features/feature-flows/voice/tokens';
 import { VoiceCoach, VOICE_STATES } from '../../src/features/feature-flows/voice/VoiceCoach';
 import { typeStyles } from '../../src/variants/a/theme';
 
@@ -228,67 +230,116 @@ describe('Membership v2', () => {
 });
 
 describe('Voice coaching v3', () => {
-  test('the dock is fixed in every state, and the disc is green only while the microphone is live', async () => {
+  /** Runs a sample conversation forward: thinking, every step of the change, and its finish. */
+  const settleChange = async (steps: number) => {
+    await settle(voice.pace.think);
+    for (let step = 0; step < steps; step += 1) await settle(voice.pace.step);
+    await settle(voice.pace.land + voice.pace.finish);
+  };
+
+  test('the coach is on every page and in every state, green only while the microphone is live', async () => {
     for (const { id } of VOICE_STATES) {
+      if (id === 'places') continue;
       const view = await render(inColumn(<VoiceCoach state={id} />));
-      expect(screen.getByTestId('voice-dock')).toBeTruthy();
-      expect(screen.queryByTestId('voice-disc-glow') !== null).toBe(id === 'listening');
+      expect(within(screen.getByTestId('voice-dock')).getByTestId('voice-disc')).toBeTruthy();
+      expect(screen.queryByTestId('voice-disc-glow', { includeHiddenElements: true }) !== null).toBe(id === 'listening');
       expect(screen.queryByTestId('voice-disc-halo', { includeHiddenElements: true }) !== null).toBe(id === 'listening');
       await view.unmount();
     }
   });
 
-  test('asks by voice, thinks, then answers above the words it answers', async () => {
-    await render(inColumn(<VoiceCoach state="ready" />));
-    await fireEvent.press(screen.getByTestId('voice-disc'));
-    expect(screen.getByTestId('voice-meter', { includeHiddenElements: true })).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('voice-disc'));
-    expect(screen.getByTestId('voice-thinking')).toBeTruthy();
-    await settle(flow.disc.answerMs);
-
-    expect(screen.getByTestId('voice-answer')).toBeTruthy();
-    expect(screen.getByTestId('voice-asked')).toBeTruthy();
-    // Reading order is tree order: the answer comes before the words it answers.
-    const order = testIdsInOrder(screen.toJSON());
-    expect(order.indexOf('voice-answer')).toBeGreaterThanOrEqual(0);
-    expect(order.indexOf('voice-answer')).toBeLessThan(order.indexOf('voice-asked'));
-    expect(screen.getByTestId('voice-answer-headline').props.children).toMatch(/60 kg/);
+  test('typing is always offered while the coach is open', async () => {
+    for (const id of ['listening', 'thinking', 'doing', 'done', 'pause', 'typed', 'denied', 'offline'] as const) {
+      const view = await render(inColumn(<VoiceCoach state={id} />));
+      expect(screen.getByTestId('voice-input')).toBeTruthy();
+      await view.unmount();
+    }
   });
 
-  test('typing is one tap away, including when the microphone is off', async () => {
+  test('hears a request, thinks, changes the page in steps, then offers undo', async () => {
+    await render(inColumn(<VoiceCoach state="workout" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    expect(screen.getByTestId('voice-listening')).toBeTruthy();
+    await settle(voice.pace.firstWord + voice.pace.word * 3);
+    expect(screen.getByTestId('voice-partial')).toBeTruthy();
+    // A tap while listening means "I’m done".
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    expect(screen.getByTestId('voice-thinking')).toBeTruthy();
+    await settle(voice.pace.think);
+    expect(screen.getByTestId('voice-doing')).toBeTruthy();
+    await settleChange(2);
+    expect(screen.getByTestId('voice-done')).toBeTruthy();
+    expect(screen.getByTestId('voice-answer-headline').props.children).toMatch(/hip hinges/);
+    await fireEvent.press(screen.getByTestId('voice-undo'));
+    expect(screen.getByTestId('voice-undone')).toBeTruthy();
+  });
+
+  test('undo is still there after the coach has closed', async () => {
+    await render(inColumn(<VoiceCoach state="done" />));
+    await fireEvent.press(screen.getByTestId('voice-keep'));
+    expect(screen.queryByTestId('voice-done')).toBeNull();
+    await fireEvent.press(screen.getByTestId('voice-note-undo'));
+    expect(screen.getByTestId('voice-undone')).toBeTruthy();
+    expect(screen.queryByTestId('voice-note')).toBeNull();
+  });
+
+  test('with the microphone off, typing still reaches the coach', async () => {
     await render(inColumn(<VoiceCoach state="denied" />));
     expect(screen.getByTestId('voice-denied')).toBeTruthy();
-    expect(disabled('voice-disc')).toBe(true);
-    await fireEvent.press(screen.getByTestId('voice-type'));
-    expect(screen.getByTestId('voice-composer')).toBeTruthy();
-    expect(disabled('voice-send')).toBe(true);
-    await fireEvent.changeText(screen.getByTestId('voice-input'), 'Should I rest longer?');
-    expect(disabled('voice-send')).toBe(false);
-    await fireEvent.press(screen.getByTestId('voice-send'));
+    await fireEvent.changeText(screen.getByTestId('voice-input'), 'Should I add weight?');
+    expect(screen.getByTestId('voice-disc').props.accessibilityLabel).toBe('Send to your coach');
+    await fireEvent.press(screen.getByTestId('voice-disc'));
     expect(screen.getByTestId('voice-thinking')).toBeTruthy();
+    await settle(voice.pace.think);
+    expect(screen.getByTestId('voice-answer')).toBeTruthy();
+    expect(screen.getByTestId('voice-answer-headline').props.children).toMatch(/16 kg/);
   });
 
-  test('at large text the dock stays one compact band: a smaller disc, and a two-row field beside one column of speak and send', async () => {
-    const standard = await render(inColumn(<VoiceCoach state="ready" />, flow.textScale.standard));
-    expect(screen.queryByTestId('voice-dock-compact')).toBeNull();
-    await standard.unmount();
-
-    const large = await render(inColumn(<VoiceCoach state="ready" />, flow.textScale.ax2));
-    expect(screen.getByTestId('voice-dock-compact')).toBeTruthy();
-    const disc = StyleSheet.flatten(screen.getByTestId('voice-disc').props.style);
-    expect(disc.width).toBe(flow.disc.sizeLarge);
-    await large.unmount();
-
-    await render(inColumn(<VoiceCoach state="typed" />, flow.textScale.ax2));
-    expect(screen.getByTestId('voice-composer-controls')).toBeTruthy();
-    expect(screen.getByTestId('voice-input').props.numberOfLines).toBe(flow.disc.composerRowsLarge);
-    expect(flow.disc.composerRowsLarge).toBe(2);
+  test('a request for another page goes there first', async () => {
+    await render(inColumn(<VoiceCoach state="today" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await fireEvent.changeText(screen.getByTestId('voice-input'), 'Move Friday to Saturday');
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await settleChange(1);
+    expect(screen.getByTestId('voice-answer-headline').props.children).toMatch(/Saturday/);
+    await fireEvent.press(screen.getByTestId('voice-keep'));
+    expect(screen.getByTestId('voice-tab-plan').props.accessibilityState).toEqual({ selected: true });
   });
 
-  test('at the system size the typed composer is one row of speak, field and send', async () => {
-    await render(inColumn(<VoiceCoach state="typed" />, flow.textScale.standard));
-    expect(screen.getByTestId('voice-composer')).toBeTruthy();
-    expect(screen.queryByTestId('voice-composer-controls')).toBeNull();
+  test('each change can be undone, and a set logged since the change stays logged', () => {
+    const before = sampleApp('workout', true);
+    const reply = intentById('swap-sets').reply(before);
+    const swapped = reply.steps.reduce((app, step) => step.apply(app), before);
+    const moves = (app: typeof before) => app.workout.blocks[0].sets.map((item) => item.move);
+    expect(moves(swapped)).toEqual(['goblet-squat', 'goblet-squat', 'hip-hinge', 'hip-hinge']);
+    expect(swapped.workout.blocks[0].sets[2].kg).toBeNull();
+    const logged = logSet(swapped, swapped.workout.blocks[0].sets[2].id);
+    const undone = reply.undo!(logged, before);
+    expect(moves(undone)).toEqual(['goblet-squat', 'goblet-squat', 'hip-hinge', 'goblet-squat']);
+    expect(undone.workout.blocks[0].sets[2].done).toBe(true);
+
+    for (const { id, page } of INTENTS) {
+      const app = sampleApp(page ?? 'workout', page === 'workout' || page === null);
+      const made = intentById(id).reply(app);
+      if (made.steps.length) expect(made.undo!(made.steps.reduce((now, step) => step.apply(now), app), app)).toEqual(app);
+    }
+  });
+
+  test('reads requests in the person’s own words, and feeling unwell always comes first', () => {
+    expect(readRequest('can we swap these out', 'workout').id).toBe('swap-sets');
+    expect(readRequest('I’m not feeling well, swap this', 'workout').id).toBe('unwell');
+    expect(readRequest('I don’t really feel up to doing these last two sets', 'workout').id).toBe('swap-sets');
+    expect(readRequest('should I go heavier?', 'workout').id).toBe('add-weight');
+    expect(readRequest('only 20 minutes today', 'today').id).toBe('shorter');
+    expect(readRequest('sing me a song', 'plan').id).toBe('unknown');
+  });
+
+  test('shows both places for the coach, and opens the one that is tapped', async () => {
+    await render(inColumn(<VoiceCoach state="places" />));
+    expect(screen.getByTestId('voice-place-corner')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-place-bar'));
+    expect(screen.queryByTestId('voice-places')).toBeNull();
+    expect(screen.getByTestId('voice-dock')).toBeTruthy();
   });
 });
 

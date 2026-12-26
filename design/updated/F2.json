@@ -1,0 +1,68 @@
+{
+  "code": "F2",
+  "title": "Voice coaching",
+  "state": "draft",
+  "summary": "A small, friendly coach sits in the same corner of every page, and what you ask for happens on the page while you watch.",
+  "changes": [
+    "The coach is now a little character that floats in one spot on every page, instead of a page of its own.",
+    "Ask to swap your last two sets and the set cards turn over in front of you, one at a time, with Undo right there.",
+    "It turns green only while the microphone is on, and has a different face for listening, thinking, working and done.",
+    "A text box and suggested openers are there every time you open it, even with the microphone off.",
+    "It works on Today, Plan, Workout and Progress, and changes something real on each one.",
+    "Our pick is the bottom right corner, and you can try the other place, in the middle of the tab bar."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Mid-workout",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=workout"
+    },
+    {
+      "title": "Listening",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=listening"
+    },
+    {
+      "title": "Thinking",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=thinking"
+    },
+    {
+      "title": "Doing",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=doing"
+    },
+    {
+      "title": "Done, with undo",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=done"
+    },
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=today"
+    },
+    {
+      "title": "Pause and ask",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=pause"
+    },
+    {
+      "title": "Typing instead",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=typed"
+    },
+    {
+      "title": "Mic off",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=denied"
+    },
+    {
+      "title": "Offline",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=offline"
+    },
+    {
+      "title": "Two places for the coach",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=places"
+    },
+    {
+      "title": "Alternative: in the tab bar",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=bar"
+    }
+  ]
+}

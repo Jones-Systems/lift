@@ -1,0 +1,184 @@
+// Today's exercises as a hand of paper cards. They are dealt in, sit fanned on the tray, and close up when one
+// leaves: the card folds down and tucks behind the others, then the rest spread into the room it left. Putting it
+// back deals it in again. A narrow column lays them two by two; large text lays them one under another.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { Icon } from '../../../shared/icons';
+import { PaperFigure } from '../../../shared/illustration';
+import { fadeTiming, motionEasing, timingConfig } from '../../../shared/motion';
+import { useReduceMotion } from '../../../shared/motionProvider';
+import { T, useFlowEnv } from '../../kit';
+import { Target } from '../contract';
+import { MOVES, targets, type Block } from '../model';
+import { t } from '../tokens';
+import { Turn } from '../turn';
+import { today } from './today.tokens';
+import { decor } from './todayParts';
+
+const h = today.hand;
+const m = today.motion;
+
+type Slot = Readonly<{ x: number; y: number; w: number; h: number; tilt: number; covered: number }>;
+type Mode = 'fan' | 'pairs' | 'list';
+
+/** Where each card lies for this many cards. `tall` holds measured heights for the one-under-another layout. */
+function layOut(ids: readonly string[], width: number, mode: Mode, tall: Readonly<Record<string, number>>): readonly Slot[] {
+  const count = ids.length;
+  if (mode === 'list') {
+    let y = 0;
+    return ids.map((id, index) => {
+      const height = tall[id] ?? h.height;
+      const slot = { x: 0, y, w: width, h: height, tilt: index % 2 ? h.listTilt : -h.listTilt, covered: 0 };
+      y += height + h.listGap;
+      return slot;
+    });
+  }
+  if (mode === 'pairs') {
+    const w = (width - h.pairGap) / 2;
+    return ids.map((_id, index) => ({
+      x: (index % 2) * (w + h.pairGap), y: Math.floor(index / 2) * (h.pairHeight + h.pairGap), w, h: h.pairHeight,
+      tilt: (index % 2 ? 1 : -1) * h.pairTilt, covered: 0,
+    }));
+  }
+  const open = count > 0 ? Math.min(h.pairMax, (width - (count - 1) * h.openGap) / count) : width;
+  const w = Math.max(h.fanWidth, open);
+  const step = count > 1 ? Math.min(w + h.openGap, (width - w) / (count - 1)) : 0;
+  const start = (width - (w + step * (count - 1))) / 2;
+  return ids.map((_id, index) => {
+    const side = index - (count - 1) / 2;
+    return { x: start + index * step, y: Math.abs(side) ** 2 * h.fanDrop, w, h: h.height, tilt: side * h.fanTilt, covered: index < count - 1 ? Math.max(0, w - step) : 0 };
+  });
+}
+
+export function useHand(blocks: readonly Block[], width: number) {
+  const { compact, large } = useFlowEnv();
+  const mode: Mode = large ? 'list' : compact ? 'pairs' : 'fan';
+  const [seen, setSeen] = useState(blocks);
+  const [leaving, setLeaving] = useState<readonly Block[]>([]);
+  const [tall, setTall] = useState<Readonly<Record<string, number>>>({});
+  // A block that has just been taken out stays for one fold, so the change is seen and the coach's mark has somewhere to land.
+  if (seen !== blocks) {
+    const now = new Set(blocks.map((block) => block.id));
+    setSeen(blocks);
+    setLeaving([...leaving, ...seen].filter((block, index, all) => !now.has(block.id) && all.findIndex((other) => other.id === block.id) === index));
+  }
+  useEffect(() => {
+    if (!leaving.length) return undefined;
+    const id = setTimeout(() => setLeaving([]), m.tuck);
+    return () => clearTimeout(id);
+  }, [leaving]);
+  const measure = useCallback((id: string, height: number) => setTall((now) => (Math.abs((now[id] ?? 0) - height) < 1 ? now : { ...now, [id]: height })), []);
+  const slots = layOut(blocks.map((block) => block.id), width, mode, tall);
+  const height = slots.reduce((most, slot) => Math.max(most, slot.y + slot.h), 0);
+  return { mode, slots, leaving, measure, height };
+}
+
+export function Hand({ blocks, hand, current, finished }: { blocks: readonly Block[]; hand: ReturnType<typeof useHand>; current: string | null; finished: boolean }) {
+  const { mode, slots, leaving, measure, height } = hand;
+  const cards = [...blocks.map((block, index) => ({ block, index, slot: slots[index] })), ...leaving.map((block) => ({ block, index: -1, slot: null }))];
+  return (
+    <View style={{ height }}>
+      {cards.map(({ block, index, slot }) => (
+        <HandCard key={block.id} block={block} index={index} slot={slot} mode={mode} current={current === block.id} finished={finished} onMeasure={measure} />
+      ))}
+    </View>
+  );
+}
+
+const ORDER = ['squat', 'push', 'hinge', 'chair'];
+
+function HandCard({ block, index, slot: given, mode, current, finished, onMeasure }: {
+  block: Block; index: number; slot: Slot | null; mode: Mode; current: boolean; finished: boolean; onMeasure: (id: string, height: number) => void;
+}) {
+  const reduce = useReduceMotion();
+  const last = useRef<Slot | null>(given);
+  if (given) last.current = given;
+  const slot = given ?? last.current ?? layOut([block.id], 0, mode, {})[0];
+  const gone = !given;
+  const x = useSharedValue(slot.x);
+  const y = useSharedValue(slot.y);
+  const w = useSharedValue(slot.w);
+  const tilt = useSharedValue(slot.tilt);
+  const dealt = useSharedValue(1);
+  const out = useSharedValue(0);
+  const lift = useSharedValue(current ? 1 : 0);
+  const ready = useRef(false);
+  /** Holds the small figure at the deepest point of the movement, where one exercise looks different from another. */
+  const pose = useSharedValue(h.pose);
+  useLayoutEffect(() => {
+    if (reduce) return;
+    dealt.value = 0;
+    dealt.value = withDelay(Math.max(0, index) * m.deal, withSpring(1, m.spring));
+    // Dealt once, when the card joins the hand.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useLayoutEffect(() => {
+    const first = !ready.current;
+    ready.current = true;
+    if (first || reduce) { x.value = slot.x; y.value = slot.y; w.value = slot.w; tilt.value = slot.tilt; return; }
+    x.value = withSpring(slot.x, m.spring);
+    y.value = withSpring(slot.y, m.spring);
+    w.value = withSpring(slot.w, m.soft);
+    tilt.value = withSpring(slot.tilt, m.spring);
+  }, [slot.x, slot.y, slot.w, slot.tilt, reduce, x, y, w, tilt]);
+  useEffect(() => { out.value = gone ? withTiming(1, reduce ? fadeTiming(true) : timingConfig(m.tuck, false, motionEasing.inOut)) : withTiming(0, fadeTiming(reduce)); }, [gone, reduce, out]);
+  useEffect(() => { lift.value = reduce ? (current ? 1 : 0) : withSpring(current ? 1 : 0, m.hop); }, [current, reduce, lift]);
+  const moving = useAnimatedStyle(() => ({
+    width: w.value,
+    opacity: reduce ? 1 - out.value : Math.min(1, (1 - out.value) * 4),
+    transformOrigin: 'bottom',
+    transform: [
+      { translateX: x.value },
+      { translateY: y.value - lift.value * h.raise + (1 - dealt.value) * m.dealFrom + (reduce ? 0 : out.value * m.tuckDrop) },
+      { perspective: 700 },
+      { rotate: `${tilt.value + (1 - dealt.value) * m.dealTilt + (reduce ? 0 : out.value * m.tuckTilt)}deg` },
+      { rotateX: `${reduce ? 0 : out.value * m.tuckTurn}deg` },
+    ],
+  }));
+  const move = MOVES[block.move];
+  const total = block.sets.length;
+  const done = block.sets.filter((item) => item.done).length;
+  const complete = finished ? done > 0 : done === total;
+  const progress = done > 0 && !complete ? `${done} of ${total} done` : `${total} sets`;
+  const list = mode === 'list';
+  const disc = h.discs[Math.max(0, ORDER.indexOf(block.id)) % h.discs.length];
+  const name = <T role="meta" style={s.name}>{move.name}</T>;
+  const amount = <T role="meta" tone="secondary" style={list ? null : s.centred}>{progress}</T>;
+  return (
+    <Animated.View style={[s.slot, { zIndex: gone ? 0 : index + 1 }, moving]} pointerEvents="none">
+      <Target id={targets.block(block.id)} radius={h.radius}>
+        <Turn face={`${block.move}|${progress}`}>
+          <View accessible accessibilityLabel={`${move.name}, ${progress}`} onLayout={list ? (event) => onMeasure(block.id, event.nativeEvent.layout.height) : undefined}
+            style={[s.card, list ? s.cardList : { height: slot.h, paddingRight: h.padX + slot.covered }, current && s.cardNow]}>
+            <View style={s.art}>
+              <View style={[s.disc, { backgroundColor: disc }]} />
+              <PaperFigure movement={move.movement} state="demo" progress={pose} size={list ? h.listFigure : h.figure} />
+            </View>
+            {list ? <View style={s.words}><T role="bodyStrong">{move.name}</T>{amount}</View> : <>{name}{amount}</>}
+          </View>
+        </Turn>
+        {complete ? <View style={s.tick} {...decor}><Icon name="check" size="inline" color={today.week.doneInk} /></View> : null}
+      </Target>
+    </Animated.View>
+  );
+}
+
+const s = StyleSheet.create({
+  slot: { position: 'absolute', left: 0, top: 0 },
+  card: {
+    borderRadius: h.radius, borderCurve: 'continuous', backgroundColor: h.fill, boxShadow: h.shadow, alignItems: 'center', paddingTop: h.padTop,
+    paddingHorizontal: h.padX, borderWidth: h.ring, borderColor: h.fill,
+  },
+  cardNow: { borderColor: today.week.now },
+  cardList: { flexDirection: 'row', gap: t.space.s12, paddingVertical: h.listPadY, paddingHorizontal: h.listPadY },
+  art: { alignItems: 'center', justifyContent: 'center' },
+  disc: { position: 'absolute', width: h.disc, height: h.disc, borderRadius: h.disc },
+  words: { flex: 1, minWidth: 0 },
+  name: { fontFamily: t.font.textSemibold, textAlign: 'center' },
+  centred: { textAlign: 'center' },
+  tick: {
+    position: 'absolute', top: h.tickInset, right: h.tickInset, width: h.tick, height: h.tick, borderRadius: h.tick, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: today.week.done,
+  },
+});
