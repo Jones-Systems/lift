@@ -1,24 +1,42 @@
 /**
- * The schedule decoder of apps already installed, copied unchanged from apps/form/src/api/schedule.ts at b11dddf2.
- * It refuses any key it does not know. Do not update it with the app: it stands for phones that have not updated.
+ * Frozen from apps/form/src/api at c3cada89. The decoder in schedule.ts rejects unknown keys.
+ * Its domain.ts types and transport.ts error are inlined so updates to the app cannot change this test.
  */
-type ScheduleTime = { kind: 'any' | 'morning' | 'afternoon' | 'evening' } | { kind: 'exact'; at: string };
-type ScheduleConflictChoice = 'swap' | 'shift';
-type ScheduleTemplateEntry = { weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7; planId: string; time?: ScheduleTime };
-type ScheduleChange = { id: string; createdAt: string; fromDate: string } & (
-  | { kind: 'move'; toDate: string; onConflict?: ScheduleConflictChoice; time?: ScheduleTime }
-  | { kind: 'skip' } | { kind: 'shift'; days: number } | { kind: 'time'; time: ScheduleTime });
-type ScheduleDay = { date: string; planId: string; planName: string; status: 'planned' | 'done' | 'skipped';
-  movedFrom?: string; time?: ScheduleTime; changeId?: string };
-type Schedule = { revision: number; derived: boolean; zone: string; today: string;
-  template: ScheduleTemplateEntry[]; changes: ScheduleChange[]; days: ScheduleDay[] };
-type ScheduleTemplateReceipt = { revision: number; zone: string; template: ScheduleTemplateEntry[] };
-type ScheduleChangeReceipt = { revision: number; change: ScheduleChange };
-type ScheduleUndoReceipt = { revision: number; removed: ScheduleChange };
-class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+export type Revision = { revision: number };
+export type ScheduleWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type ScheduleTime = { kind: 'any' | 'morning' | 'afternoon' | 'evening' } | { kind: 'exact'; at: string };
+export type ScheduleTemplateEntry = { weekday: ScheduleWeekday; planId: string; time?: ScheduleTime };
+export type ScheduleConflictChoice = 'swap' | 'shift';
+export type ScheduleChangeInput =
+  | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice }
+  | { kind: 'skip'; fromDate: string }
+  | { kind: 'shift'; fromDate: string; days: number };
+export type ScheduleChange = ScheduleChangeInput & { id: string; createdAt: string };
+export type ScheduleDay = {
+  date: string; planId: string; planName: string; status: 'planned' | 'done' | 'skipped';
+  movedFrom?: string; time?: ScheduleTime; changeId?: string;
+};
+export type Schedule = Revision & {
+  derived: boolean; zone: string; today: string;
+  template: ScheduleTemplateEntry[]; changes: ScheduleChange[]; days: ScheduleDay[];
+};
+export type ScheduleTemplateReceipt = Revision & { zone: string; template: ScheduleTemplateEntry[] };
+export type ScheduleChangeReceipt = Revision & { change: ScheduleChange };
+export type ScheduleUndoReceipt = Revision & { removed: ScheduleChange };
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string, public effectUnknown = false,
+    public originalEffectUnknown = false) {
+    super(message);
+    this.name = 'ApiError';
+  }
 }
-const SCHEDULE_CONFLICT_CHOICES: readonly ScheduleConflictChoice[] = Object.freeze(['swap', 'shift']);
+/** A move onto an occupied day returns 409 with exactly these choices. */
+export const SCHEDULE_CONFLICT_CODE = 'schedule_date_occupied';
+export const SCHEDULE_CONFLICT_CHOICES: readonly ScheduleConflictChoice[] = Object.freeze(['swap', 'shift']);
+export const SCHEDULE_RANGE_MAX_DAYS = 62;
+export function isScheduleConflict(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 409 && error.code === SCHEDULE_CONFLICT_CODE;
+}
 
 const invalid = (): never => {
   throw new ApiError(502, 'invalid_response', 'The server result could not be confirmed. Refresh before changing this action.');
@@ -50,18 +68,16 @@ function entry(value: unknown): ScheduleTemplateEntry {
     ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}) };
 }
 export function decodeScheduleChange(value: unknown): ScheduleChange {
-  const base = record(value, ['id', 'createdAt', 'kind', 'fromDate'], ['toDate', 'onConflict', 'days', 'time']);
+  const base = record(value, ['id', 'createdAt', 'kind', 'fromDate'], ['toDate', 'onConflict', 'days']);
   const common = { id: text(base.id), createdAt: text(base.createdAt), fromDate: date(base.fromDate) };
   if (base.kind === 'move') {
-    const row = record(value, ['id', 'createdAt', 'kind', 'fromDate', 'toDate'], ['onConflict', 'time']);
+    const row = record(value, ['id', 'createdAt', 'kind', 'fromDate', 'toDate'], ['onConflict']);
     if (Object.hasOwn(row, 'onConflict') && !SCHEDULE_CONFLICT_CHOICES.includes(row.onConflict as ScheduleConflictChoice)) return invalid();
     return { ...common, kind: 'move', toDate: date(row.toDate),
-      ...(Object.hasOwn(row, 'onConflict') ? { onConflict: row.onConflict as ScheduleConflictChoice } : {}),
-      ...(Object.hasOwn(row, 'time') ? { time: time(row.time) } : {}) };
+      ...(Object.hasOwn(row, 'onConflict') ? { onConflict: row.onConflict as ScheduleConflictChoice } : {}) };
   }
   if (base.kind === 'skip') { record(value, ['id', 'createdAt', 'kind', 'fromDate']); return { ...common, kind: 'skip' }; }
   if (base.kind === 'shift') return { ...common, kind: 'shift', days: count(record(value, ['id', 'createdAt', 'kind', 'fromDate', 'days']).days, 1, 7) };
-  if (base.kind === 'time') return { ...common, kind: 'time', time: time(record(value, ['id', 'createdAt', 'kind', 'fromDate', 'time']).time) };
   return invalid();
 }
 function day(value: unknown): ScheduleDay {

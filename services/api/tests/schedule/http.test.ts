@@ -113,7 +113,7 @@ test('schedule HTTP surface: one-day time changes use a strict body, replay by k
   const everyDay = [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, planId: plan.body.id }));
   assert.equal((await request('/v1/schedule/template', { token, method: 'PUT', body: { expectedRevision: 0, zone: 'UTC', template: everyDay } })).status, 200);
   const range = `from=${day(0)}&to=${day(13)}&zone=UTC`;
-  const before = (await request(`/v1/schedule?${range}`, { token })).body;
+  const before = (await request(`/v1/schedule?${range}&include=sessions`, { token })).body;
 
   const body = { expectedRevision: 1, kind: 'time', fromDate: day(2), time: { kind: 'exact', at: '18:30' } };
   assert.equal((await request('/v1/schedule/changes', { token, body })).body.error.code, 'idempotency_key_required');
@@ -130,27 +130,30 @@ test('schedule HTTP surface: one-day time changes use a strict body, replay by k
   }
   assert.equal((await request(`/v1/schedule?${range}`, { token })).body.revision, 1, 'rejected bodies write nothing');
 
-  const created = await request('/v1/schedule/changes', { token, body, key: 'time-change' });
+  const created = await request('/v1/schedule/changes?include=sessions', { token, body, key: 'time-change' });
   assert.equal(created.status, 201); assert.equal(created.body.revision, 2); assert.equal(created.body.change.kind, 'time');
-  assert.deepEqual(await request('/v1/schedule/changes', { token, body, key: 'time-change' }).then(reply => [reply.status, reply.body]), [201, created.body],
+  assert.deepEqual(await request('/v1/schedule/changes?include=sessions', { token, body, key: 'time-change' }).then(reply => [reply.status, reply.body]), [201, created.body],
     'the same key returns the same change');
-  const changed = (await request(`/v1/schedule?${range}`, { token })).body;
+  const changed = (await request(`/v1/schedule?${range}&include=sessions`, { token })).body;
   const target = changed.days.find((entry: { date: string }) => entry.date === day(2));
   assert.deepEqual(target.time, { kind: 'exact', at: '18:30' }); assert.equal(target.changeId, created.body.change.id); assert.equal(target.movedFrom, undefined);
   assert.deepEqual(changed.days.filter((entry: { date: string }) => entry.date !== day(2)), before.days.filter((entry: { date: string }) => entry.date !== day(2)));
 
-  const moved = await request('/v1/schedule/changes', { token, key: 'move-time', body: { expectedRevision: 2, kind: 'move', fromDate: day(3), toDate: day(4),
+  const moved = await request('/v1/schedule/changes?include=sessions', { token, key: 'move-time', body: { expectedRevision: 2, kind: 'move', fromDate: day(3), toDate: day(4),
     onConflict: 'swap', time: { kind: 'morning' } } });
   assert.equal(moved.status, 201, JSON.stringify(moved.body));
-  assert.equal((await request('/v1/schedule/changes', { token, key: 'past-time', body: { expectedRevision: 3, kind: 'time', fromDate: day(-1), time: { kind: 'any' } } })).body.error.code,
+  assert.equal((await request('/v1/schedule/changes?include=sessions', { token, key: 'past-time', body: { expectedRevision: 3, kind: 'time', fromDate: day(-1), time: { kind: 'any' } } })).body.error.code,
     'schedule_date_in_past');
   assert.equal((await request(`/v1/schedule/changes/${moved.body.change.id}?expectedRevision=3`, { token, method: 'DELETE' })).status, 200);
-  const undo = await request(`/v1/schedule/changes/${created.body.change.id}?expectedRevision=4`, { token, method: 'DELETE' });
-  assert.equal(undo.status, 200); assert.equal(undo.body.removed.kind, 'time');
-  assert.deepEqual((await request(`/v1/schedule?${range}`, { token })).body.days, before.days, 'undo restores the previous resolution exactly');
+  const undoPath = `/v1/schedule/changes/${created.body.change.id}?expectedRevision=4`;
+  const refused = await request(undoPath, { token, method: 'DELETE' });
+  assert.deepEqual([refused.status, refused.body.error?.code], [409, 'schedule_update_required']);
+  const undo = await request(`${undoPath}&include=sessions`, { token, method: 'DELETE' });
+  assert.equal(undo.status, 200); assert.deepEqual(undo.body.removed, created.body.change);
+  assert.deepEqual((await request(`/v1/schedule?${range}&include=sessions`, { token })).body.days, before.days, 'undo restores the previous resolution exactly');
 }));
 
-test('schedule HTTP surface: the exact bodies the installed app build a3811115 sends are accepted', () => fixture(async ({ request }) => {
+test('schedule HTTP surface: build a3811115 needs an update for time changes but can still move a session with a time', () => fixture(async ({ request }) => {
   const signup = await request('/api/auth/sign-up/email', { body: { name: 'Synthetic member', email: emails[0], password } });
   assert.equal(signup.status, 200); const token = signup.headers.get('set-auth-token')!; assert.ok(token);
   assert.equal((await request('/v1/me', { token })).status, 200);
@@ -163,17 +166,22 @@ test('schedule HTTP surface: the exact bodies the installed app build a3811115 s
 
   // That build's `intentFor` makes the change and `FormResources.changeSchedule` appends the loaded revision and zone.
   // It always sends `zone`, so these literals keep the build's keys and key order.
-  const time = await request('/v1/schedule/changes', { token, key: 'installed-time',
-    body: { kind: 'time', fromDate: day(2), time: { kind: 'exact', at: '18:30' }, expectedRevision: 1, zone: 'UTC' } });
+  const input = { token, key: 'installed-time',
+    body: { kind: 'time', fromDate: day(2), time: { kind: 'exact', at: '18:30' }, expectedRevision: 1, zone: 'UTC' } };
+  const refused = await request('/v1/schedule/changes', input);
+  assert.deepEqual([refused.status, refused.body.error?.code], [409, 'schedule_update_required']);
+  const time = await request('/v1/schedule/changes?include=sessions', input);
   assert.equal(time.status, 201, JSON.stringify(time.body));
   assert.deepEqual(Object.keys(time.body).sort(), ['change', 'revision']);
-  const { id, createdAt, ...stored } = time.body.change;
+  const { id, createdAt, sessionId, ...stored } = time.body.change;
   assert.ok(id && createdAt);
+  assert.equal(sessionId, `t:${day(2)}:${plan.body.id}`);
   assert.deepEqual(stored, { kind: 'time', fromDate: day(2), time: { kind: 'exact', at: '18:30' } });
 
   const move = await request('/v1/schedule/changes', { token, key: 'installed-move',
     body: { kind: 'move', fromDate: day(3), toDate: day(4), time: { kind: 'evening' }, onConflict: 'swap', expectedRevision: 2, zone: 'UTC' } });
   assert.equal(move.status, 201, JSON.stringify(move.body));
+  assert.equal(Object.hasOwn(move.body.change, 'time'), false);
   const days = (await request(`/v1/schedule?from=${day(0)}&to=${day(6)}&zone=UTC`, { token })).body.days as Record<string, unknown>[];
   assert.deepEqual(days.find(entry => entry.date === day(2))!.time, { kind: 'exact', at: '18:30' });
   assert.deepEqual(days.find(entry => entry.date === day(4))!.time, { kind: 'evening' });
