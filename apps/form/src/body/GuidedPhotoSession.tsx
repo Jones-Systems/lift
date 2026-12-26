@@ -5,6 +5,7 @@ import {
   SCAN_VIEWS, createPhotoCaptureLifecycle, type CaptureCloseReason, type CaptureFence, type PhotoAnalysisConsent,
   type PhotoAnalysisResult, type PhotoCaptureLifecycle,
 } from './capture';
+import type { SavedHeight } from './capture/savedHeight';
 import { GuidedPhoto, type TypedHeight } from './GuidedPhoto';
 import { qualifiedCapture, type PhotoSession } from './qualifiedCapture';
 import type { SavedBodyScan } from './scan/proportions';
@@ -25,6 +26,8 @@ export type SavedScanState = Readonly<
   | { status: 'ready'; scan: SavedBodyScan | null }>;
 export type SavedScanControls = Readonly<{
   saved: SavedScanState;
+  /** The profile's height, read only when the saved scan has lengths. They were scaled by the height of that day. */
+  profileHeight: SavedHeight | null;
   remove: (() => Promise<boolean>) | undefined;
   reload: () => void;
 }>;
@@ -102,6 +105,15 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
   const [message, setMessage] = useState<string | null>(null);
   const [cleanup, setCleanup] = useState<'pending' | 'unknown' | null>(null);
   const { saved, remember, remove, reload } = useSavedScan(session, accountId, store);
+  const scaled = saved.scan?.lengths !== undefined;
+  const [profileHeight, setProfileHeight] = useState<SavedHeight | null>(null);
+  useEffect(() => {
+    setProfileHeight(null);
+    if (!scaled || !session || !binding?.savedHeight) return;
+    let live = true;
+    void binding.savedHeight(session).then(height => { if (live && valid(session, accountId)) setProfileHeight(height); }, () => {});
+    return () => { live = false; };
+  }, [scaled, session, binding, accountId]);
   const finish = useCallback((reason: CaptureCloseReason, issue?: string) => {
     // Background, account change and unmount also clear a finished result held on screen.
     const original = owner.current;
@@ -209,7 +221,7 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
       onRetake={() => { setFinished(null); setRetake(true); }}
       onDone={() => setFinished(null)} />
   ) : null;
-  const controls: SavedScanControls = { saved, remove, reload };
+  const controls: SavedScanControls = { saved, profileHeight, remove, reload };
   return {
     screen, finish, inactive, allowed, savedScan: controls,
     start: allowed && !cleanup ? () => start(false) : undefined,
