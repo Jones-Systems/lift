@@ -17,7 +17,7 @@ export const plan = {
   /** First workout: leaves on both sides of one vine. */
   vine: { column: 40, drop: 34, gap: 12, stem: 4.5, leaf: 30, pad: 12, tail: 26 },
   /** The guided first set. */
-  set1: { flowerShare: 0.64, flowerShareLarge: 0.48, flowerTall: 252, flowerMedium: 196, flowerShort: 150, act: 72, bow: 0.94, away: 1500, poseLabel: 0.2, timed: 8000 },
+  set1: { flowerShare: 0.64, flowerShareLarge: 0.48, flowerTall: 252, flowerMedium: 196, flowerShort: 150, act: 72, bow: 0.94, away: 1500, poseLabel: 0.1, timed: 8000 },
   /** A second choice in smaller letters, with a full-size target. */
   link: { padX: 14, radius: 24 },
   help: { input: 88, inputRadius: 20, inputPad: 14 },

@@ -44,7 +44,7 @@ export function MovePanel({ move, answers, playing, width, onSwap }: { move: Mov
         <View style={s.swap}>
           <Txt role="label" accessibilityRole="header">Swap it for something that suits you</Txt>
           <View style={s.options} accessibilityRole="radiogroup">
-            {move.options.map((name, i) => <Seed key={name} compact index={i + 1} title={name} chosen={i === chosen} onPress={() => onSwap(i)} testID={`garden-swap-${move.id}-${i}`} />)}
+            {move.options.map((name, i) => <Seed key={name} compact style={s.fits} index={i + 1} title={name} chosen={i === chosen} onPress={() => onSwap(i)} testID={`garden-swap-${move.id}-${i}`} />)}
           </View>
         </View>
       ) : null}
@@ -54,6 +54,8 @@ export function MovePanel({ move, answers, playing, width, onSwap }: { move: Mov
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
+  /** Long names wrap inside the seed instead of running off the edge. */
+  fits: { flexShrink: 1 },
   full: { alignSelf: 'stretch' },
   stack: { gap: P.panel.gap },
   beside: { flexDirection: 'row', alignItems: 'center', gap: space.s10 },

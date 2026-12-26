@@ -13,6 +13,7 @@ import { ActButton, QuietButton, RoundButton, Txt, useGardenUi } from '../ui';
 import { Arch } from './Arch';
 import { figureFor } from './figures';
 import { MoveFigure } from './MoveFigure';
+import { corners } from './parts';
 import { plan as P, planMotion as M } from './plantokens';
 import { easySet, firstWithMoves, flowerOf, type EasySet } from './words';
 
@@ -79,7 +80,7 @@ function Timer({ running }: { running: boolean }) {
 /* ---------------- on the ground: the figure ---------------- */
 
 function Over(props: StepProps) {
-  const { reduceMotion, clear } = useGardenUi();
+  const { reduceMotion, clear, color } = useGardenUi();
   const now = current(props);
   const { width, windowHeight } = props.size;
   if (!now || props.session.reps >= now.set.total) return null;
@@ -89,7 +90,7 @@ function Over(props: StepProps) {
   const show = (across: number, hold?: 'start' | 'finish') => (
     <View key={hold ?? 'moving'} style={s.under}>
       <View style={[s.arch, { bottom: -across * 0.012 }]}><Arch width={across * 1.12} kind={now.flower} open={props.session.reps} total={now.set.total} clear={clear} /></View>
-      {hold ? <View style={[s.pose, { top: across * P.set1.poseLabel }]}><Txt role="label" align="center">{hold === 'start' ? 'Start' : 'Finish'}</Txt></View> : null}
+      {hold ? <View style={[s.pose, corners([12, 8, 14, 9]), { top: -across * P.set1.poseLabel, backgroundColor: color.paper, borderColor: clear ? color.ink : color.seedEdge }]}><Txt role="label" align="center">{hold === 'start' ? 'Start' : 'Finish'}</Txt></View> : null}
       <View style={{ marginBottom: -across * 0.055 }}>
         <MoveFigure bare playing={!hold} hold={hold} figure={figure} size={across} label={`${now.move.name}, ${hold ?? 'shown moving'}`} />
       </View>
@@ -244,7 +245,7 @@ const s = StyleSheet.create({
   stage: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   under: { alignItems: 'center' },
   poses: { flexDirection: 'row', gap: space.s20 },
-  pose: { position: 'absolute', zIndex: 1 },
+  pose: { position: 'absolute', zIndex: 1, borderWidth: P.hair, paddingHorizontal: P.stake.padX, paddingVertical: P.stake.padY },
   arch: { position: 'absolute', alignSelf: 'center' },
   earth: { alignItems: 'center', gap: space.s8 },
   flowerRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', justifyContent: 'center' },

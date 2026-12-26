@@ -34,9 +34,9 @@ export function HelpSheet({ visible, onClose, answers, update, go }: { visible: 
       {view === 'change' ? (
         <>
           <View style={s.scatter}>
-            <Seed kind="checkbox" compact index={2} title={answers.minutes === short.minutes ? `Shorter: ${short.minutes} minutes` : `Make it ${short.minutes} minutes`} chosen={answers.minutes === short.minutes}
+            <Seed kind="checkbox" compact style={s.fits} index={2} title={answers.minutes === short.minutes ? `Shorter: ${short.minutes} minutes` : `Make it ${short.minutes} minutes`} chosen={answers.minutes === short.minutes}
               onPress={() => { update({ minutes: answers.minutes === short.minutes ? 30 : short.minutes }); setShorter(true); }} testID="garden-help-shorter" />
-            <Seed kind="checkbox" compact index={3} title="Swap a movement" chosen={false} onPress={() => { close(); go('plan'); }} testID="garden-help-swap" />
+            <Seed kind="checkbox" compact style={s.fits} index={3} title="Swap a movement" chosen={false} onPress={() => { close(); go('plan'); }} testID="garden-help-swap" />
           </View>
           {shorter ? <Txt role="small" tone="soft" accessibilityLiveRegion="polite">{answers.minutes === short.minutes ? `Done. Every workout is now ${short.minutes} minutes, with up to ${movements(short.moves)}.` : 'Back to 30 minutes.'}</Txt> : null}
           <AskCoach />
@@ -76,7 +76,7 @@ function AskCoach() {
     <View style={s.coach}>
       <Txt role="heading" accessibilityRole="header">Ask the coach</Txt>
       <View style={s.scatter}>
-        {OPENERS.map((opener, i) => <Seed key={opener} compact index={i + 1} title={opener} chosen={text === opener} onPress={() => { setText(opener); setSaid(false); }} testID={`garden-opener-${i}`} />)}
+        {OPENERS.map((opener, i) => <Seed key={opener} compact style={s.fits} index={i + 1} title={opener} chosen={text === opener} onPress={() => { setText(opener); setSaid(false); }} testID={`garden-opener-${i}`} />)}
       </View>
       <TextInput testID="garden-coach-text" accessibilityLabel="Your question for the coach" placeholder="Or say it in your own words" placeholderTextColor={color.inkSoft}
         value={text} onChangeText={(next) => { setText(next); setSaid(false); }} multiline allowFontScaling={!forced}
@@ -88,6 +88,8 @@ function AskCoach() {
 }
 
 const s = StyleSheet.create({
+  /** Long words wrap inside the seed instead of running off the edge. */
+  fits: { flexShrink: 1 },
   fill: { flex: 1 },
   scatter: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
   sign: { flexDirection: 'row', gap: space.s10 },
