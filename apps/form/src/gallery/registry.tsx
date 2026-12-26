@@ -3,6 +3,7 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { OnboardingON2 } from '../features/onboarding-on2/OnboardingON2';
 import { OnboardingV4 } from '../features/onboarding-v4/OnboardingV4';
 import { WorkoutControlsGallery } from '../features/shared/controls/WorkoutControlsGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
@@ -21,6 +22,10 @@ export type GalleryPage = Readonly<{
   /** True when the page restyles for the review bar's Direction control. */
   skinnable?: boolean;
 }>;
+
+function OnboardingON2Page({ state }: GalleryPageProps) {
+  return <OnboardingON2 state={state} />;
+}
 
 function OnboardingV4Page({ state }: GalleryPageProps) {
   return <OnboardingV4 initialBeat={state} />;
@@ -44,6 +49,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding V4',
     description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
     Component: OnboardingV4Page,
+  },
+  {
+    id: 'onboarding-on2',
+    title: 'ON2 · The moving body',
+    description: 'A 3D host you can turn shows every choice by moving, then does the first exercise with you.',
+    Component: OnboardingON2Page,
   },
   {
     id: 'workout-controls',

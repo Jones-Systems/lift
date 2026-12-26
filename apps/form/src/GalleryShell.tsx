@@ -46,6 +46,8 @@ export type Route = {
   state?: string;
   page?: string;
   preview?: PreviewEnvironment;
+  /** `&chrome=0`: only the page itself, without the review bar. */
+  bare?: boolean;
 };
 
 const HUB: Route = { direction: null, screen: 'today', showcase: false };
@@ -118,8 +120,9 @@ export function parseRoute(url: string | null | undefined): Route {
   const preview = parsePreview(query);
   const state = query.get('state') || undefined;
   const page = query.get('page');
+  const bare = query.get('chrome') === '0' ? { bare: true } : {};
   if (page !== undefined) {
-    return { ...HUB, page: page.trim().toLowerCase(), direction: isDirectionId(direction) ? direction : null, state, preview };
+    return { ...HUB, page: page.trim().toLowerCase(), direction: isDirectionId(direction) ? direction : null, state, preview, ...bare };
   }
   // `&foundation=1` predates the page registry and stays as an alias for `&page=foundation`.
   if (flag(query.get('foundation')) || direction === 'foundation') return { ...HUB, page: 'foundation', preview };
@@ -130,13 +133,14 @@ export function parseRoute(url: string | null | undefined): Route {
     showcase: flag(query.get('showcase')) || segment === 'showcase',
     state,
     preview,
+    ...bare,
   };
 }
 
 /** The web query for a route. Always keeps `gallery=1`, so in-gallery navigation never drops out of the gallery. */
 export function routeQuery(route: Route): string {
   const preview = previewQuery(route.preview);
-  const state = route.state ? `&state=${encodeURIComponent(route.state)}` : '';
+  const state = `${route.state ? `&state=${encodeURIComponent(route.state)}` : ''}${route.bare ? '&chrome=0' : ''}`;
   if (route.page !== undefined) {
     const direction = route.direction ? `&direction=${route.direction}` : '';
     return `?gallery=1&page=${encodeURIComponent(route.page)}${direction}${state}${preview}`;
@@ -236,7 +240,11 @@ function GalleryShellContent() {
   if (!route) return <View style={styles.fill} />;
   if (route.page === undefined && !route.direction) return <Hub onOpen={(next) => open({ ...next, preview: route.preview })} />;
 
-  const frame = (content: ReactElement, options: { direction: DirectionId | null; pageTitle?: string; noteKey: string }) => (
+  const frame = (content: ReactElement, options: { direction: DirectionId | null; pageTitle?: string; noteKey: string }) => route.bare ? (
+    <PreviewEnvironmentProvider value={preview}>
+      <MotionProvider reduceMotion={motionOverride}>{content}</MotionProvider>
+    </PreviewEnvironmentProvider>
+  ) : (
     <ReviewFrame
       direction={options.direction}
       pageTitle={options.pageTitle}

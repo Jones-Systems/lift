@@ -1,0 +1,109 @@
+{
+  "code": "ON2",
+  "new": true,
+  "title": "Onboarding: The moving body",
+  "state": "draft",
+  "summary": "A friendly 3D figure greets you, answers every choice by moving, and does your first exercise with you.",
+  "changes": [
+    "One sunlit room and one host fill every screen, and you can drag to turn the host.",
+    "Every answer gets a movement: a goal, a weekday, a dumbbell or a sore spot is shown on the body.",
+    "Your chosen buttons dip and rise in time with the host.",
+    "You can point to a sore spot on the host, or use a list, and skipping is always fine.",
+    "The first plan gives its reasons, shows the working muscles and lets you swap any move.",
+    "You try three repeats together, and nothing starts until you have seen what is in the workout."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Hello",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=welcome"
+    },
+    {
+      "title": "Why movement matters",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=welcome-why-movement"
+    },
+    {
+      "title": "Your look",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=look"
+    },
+    {
+      "title": "Easier to see",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=goal-easy"
+    },
+    {
+      "title": "What you want",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=goal"
+    },
+    {
+      "title": "Where you are",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=experience"
+    },
+    {
+      "title": "Your week",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=week"
+    },
+    {
+      "title": "Place and kit",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=kit"
+    },
+    {
+      "title": "Take care of",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=care"
+    },
+    {
+      "title": "A quick check",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=care-check"
+    },
+    {
+      "title": "Checked first",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=care-pause"
+    },
+    {
+      "title": "About you",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=about"
+    },
+    {
+      "title": "Your plan",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=plan"
+    },
+    {
+      "title": "How to do a move",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=plan-howto"
+    },
+    {
+      "title": "Swap a move",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=plan-swap"
+    },
+    {
+      "title": "Why this plan",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=plan-reasons"
+    },
+    {
+      "title": "Try one",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=try"
+    },
+    {
+      "title": "Moving together",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=try-going"
+    },
+    {
+      "title": "Well done",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=try-done"
+    },
+    {
+      "title": "Ready",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=ready"
+    },
+    {
+      "title": "Before anything starts",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=ready-confirm"
+    },
+    {
+      "title": "Save your plan",
+      "path": "?gallery=1&page=onboarding-on2&chrome=0&state=ready-account"
+    }
+  ]
+}
