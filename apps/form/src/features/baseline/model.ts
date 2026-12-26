@@ -61,15 +61,15 @@ export type Baseline = {
   /** The person asked for an easier first plan. `easierFrom` is their training answer before that, so it can be put back. */
   easier: boolean;
   easierFrom: 'regular' | null;
-  /** The injury question was opened for the pain or warning signs reported so far. New ones open it again. */
-  injuryAsked: boolean;
+  /** A follow-up answer or explicit skip was saved. The old injuryAsked flag only meant the screen opened. */
+  injuryReviewed: boolean;
 };
 
 /** "Not sure" counts as pain until the person says otherwise. */
 export const isPainful = (step: StepResult): boolean => (step.pain !== null && step.pain !== 'none') || step.stop === 'pain';
 
 export const emptyBaseline = (protocol: Protocol = STARTING_CHECK, now = new Date()): Baseline =>
-  ({ version: 1, protocol: protocol.version, updatedAt: now.toISOString(), steps: {}, warnings: [], easier: false, easierFrom: null, injuryAsked: false });
+  ({ version: 1, protocol: protocol.version, updatedAt: now.toISOString(), steps: {}, warnings: [], easier: false, easierFrom: null, injuryReviewed: false });
 export const emptyResult = (way: Way): StepResult =>
   ({ way, amount: null, source: null, interrupted: false, sensation: null, effortAt: null, effort: null, pain: null, painAreas: [], stop: null });
 
@@ -77,13 +77,13 @@ const touch = (baseline: Baseline, change: Partial<Baseline>, now: Date): Baseli
 const painKey = (step: StepResult | 'skipped' | undefined) => (step && step !== 'skipped' && isPainful(step) ? `${step.pain}:${step.painAreas.join()}` : '');
 export const withStep = (baseline: Baseline, id: StepId, result: StepResult | 'skipped', now = new Date()): Baseline =>
   touch(baseline, { steps: { ...baseline.steps, [id]: result },
-    ...(painKey(result) && painKey(result) !== painKey(baseline.steps[id]) ? { injuryAsked: false } : {}) }, now);
-export const withInjuryAsked = (baseline: Baseline, now = new Date()): Baseline => touch(baseline, { injuryAsked: true }, now);
+    ...(painKey(result) && painKey(result) !== painKey(baseline.steps[id]) ? { injuryReviewed: false } : {}) }, now);
+export const withInjuryReviewed = (baseline: Baseline, now = new Date()): Baseline => touch(baseline, { injuryReviewed: true }, now);
 export const withEasierStart = (baseline: Baseline, easier: boolean, now = new Date()): Baseline =>
   touch(baseline, { easier, easierFrom: easier ? 'regular' : baseline.easierFrom }, now);
 /** Adds a warning sign. There is no way to take one back except deleting the check. */
 export const withWarning = (baseline: Baseline, warning: Warning, now = new Date()): Baseline =>
-  touch(baseline, { warnings: baseline.warnings.includes(warning) ? baseline.warnings : [...baseline.warnings, warning], injuryAsked: false }, now);
+  touch(baseline, { warnings: baseline.warnings.includes(warning) ? baseline.warnings : [...baseline.warnings, warning], injuryReviewed: false }, now);
 
 /** A number the person did, or null. Zero is a try that did not happen, never a measurement. */
 export const amountFor = (step: Step, value: number): number | null => Math.min(step.most, Math.max(0, Math.round(value))) || null;
@@ -170,23 +170,24 @@ export function planInput(baseline: Baseline, background: Profile['trainingBackg
   const stopped = results.some((step) => step.stop === 'tired' || step.stop === 'unsteady');
   const painful = results.filter(isPainful);
   return {
-    easierStart: (background === 'regular' || baseline.easierFrom === 'regular') && (hard || stopped),
+    easierStart: (background === 'regular' && (hard || stopped)) || (background === 'returning' && baseline.easierFrom === 'regular'),
     because: hard ? 'You found part of this hard.' : stopped ? 'You got tired or felt unsteady.' : null,
-    askInjury: (painful.length > 0 || baseline.warnings.length > 0) && !(baseline.injuryAsked && hasInjuryDetail(injury)),
+    askInjury: (painful.length > 0 || baseline.warnings.length > 0) &&
+      !(baseline.injuryReviewed && (injury.skipped || (hasInjuryDetail(injury) && injury.worsening !== null))),
     painToAdd: AREAS.map((area) => area.key).filter((key) => !injury.areas.includes(key) && painful.some((step) => step.painAreas.includes(key))),
   };
 }
 
 /** The training answer the first plan should use, or null to leave it alone. Turning the easier start off puts the old answer back. */
 export function trainingAnswer(baseline: Baseline, background: Profile['trainingBackground'] | undefined, input: PlanInput): 'regular' | 'returning' | null {
-  if (baseline.easier && input.easierStart) return background === 'regular' ? 'returning' : null;
+  if (baseline.easier) return input.easierStart && background === 'regular' ? 'returning' : null;
   return baseline.easierFrom === 'regular' && background === 'returning' ? 'regular' : null;
 }
 
 /** The injury answer with the named places added. The person still checks it, and answers "is it getting worse?" again. */
 export function injuryWithPain(injury: InjuryAnswer, input: PlanInput): InjuryAnswer {
   const areas = [...injury.areas, ...input.painToAdd];
-  return { ...injury, skipped: false, worsening: null, areas: areas.length || injury.note.trim() ? areas : ['other'] };
+  return { ...injury, skipped: false, worsening: null, areas: areas.length ? areas : ['other'] };
 }
 
 /* ---------------- reading a saved check ---------------- */
@@ -226,5 +227,5 @@ export function readBaseline(value: unknown, protocol: Protocol = STARTING_CHECK
   const warnings = Array.isArray(value.warnings)
     ? value.warnings.filter((item): item is Warning => typeof item === 'string' && Object.hasOwn(symptoms, item) && isWarning(item as Warning)) : [];
   return { version: 1, protocol: typeof value.protocol === 'number' ? value.protocol : protocol.version, updatedAt: value.updatedAt, steps, warnings,
-    easier: value.easier === true && value.easierFrom === 'regular', easierFrom: value.easierFrom === 'regular' ? 'regular' : null, injuryAsked: value.injuryAsked === true };
+    easier: value.easier === true && value.easierFrom === 'regular', easierFrom: value.easierFrom === 'regular' ? 'regular' : null, injuryReviewed: value.injuryReviewed === true };
 }

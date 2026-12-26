@@ -4,8 +4,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { Account, Onboarding } from '../../../src/api/domain';
 import { FormResources } from '../../../src/api/resources';
 import { FormTransport } from '../../../src/api/transport';
-import { emptyBaseline, emptyResult, withStep, withWarning } from '../../../src/features/baseline/model';
-import { createBaselineStore } from '../../../src/features/baseline/store';
+import { emptyBaseline, emptyResult, withEasierStart, withStep, withWarning } from '../../../src/features/baseline/model';
+import { baselineKey, createBaselineStore } from '../../../src/features/baseline/store';
 import type { SpeechPort } from '../../../src/features/contract';
 import { OnboardingFlow } from '../../../src/features/onboarding/OnboardingFlow';
 import { serializeInjury } from '../../../src/features/onboarding/model';
@@ -29,7 +29,7 @@ const press = async (id: string) => { await fireEvent.press(screen.getByTestId(i
 const shows = async (id: string) => { expect(await screen.findByTestId(id)).toBeTruthy(); };
 
 /** Setup against a server that keeps what it is sent. */
-async function mount(answers: Onboarding['answers'] = {}, step: Onboarding['step'] = 'injuries') {
+async function mount(answers: Onboarding['answers'] = {}, step: Onboarding['step'] = 'injuries', rejectOnce = false) {
   let draft: Onboarding = { revision: 1, step, status: 'draft', completedAt: null, preferences: {},
     answers: { name: 'Sam', age: 30, goals: ['stronger'], trainingBackground: 'regular', injuryHistory: '', ...answers } };
   const account: Account = { accountId: 'synthetic-check', appAccountToken: 'synthetic-token', onboarding: draft,
@@ -40,6 +40,10 @@ async function mount(answers: Onboarding['answers'] = {}, step: Onboarding['step
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, async (url, init) => {
     expect(new URL(String(url)).pathname).toBe('/v1/me/onboarding');
     const patch = JSON.parse(String(init?.body)) as Patch; patches.push(patch);
+    if (rejectOnce) {
+      rejectOnce = false;
+      return new Response(JSON.stringify({ error: { code: 'invalid_request', message: 'Synthetic refusal' } }), { status: 422 });
+    }
     draft = { ...draft, step: patch.step, revision: draft.revision + 1, answers: { ...draft.answers, ...patch.answers }, preferences: { ...draft.preferences, ...patch.preferences } };
     return new Response(JSON.stringify(draft));
   });
@@ -89,4 +93,75 @@ test('reopening the app after a warning sign does not go straight to a plan', as
   await press('a-continue'); await shows('screen-onboarding-injury');
   await cleanup(); await store.save('someone-else', withWarning(emptyBaseline(), 'worsening')); await store.clear('synthetic-check');
   await mount({}, 'preferences'); await shows('screen-onboarding-plan');
+});
+
+test('opening or failing to save a follow-up never treats the old injury note as the new answer', async () => {
+  const answers = { injuryHistory: serializeInjury({ areas: [], note: 'Earlier note', worsening: 'no', skipped: false }) };
+  await store.save('synthetic-check', withWarning(emptyBaseline(), 'worsening'));
+  const first = await mount(answers, 'preferences', true);
+  await shows('screen-baseline-review'); await press('a-continue'); await shows('screen-onboarding-injury');
+  expect(first.patches).toEqual([]);
+  await press('a-continue'); await shows('a-onboarding-notice');
+  await cleanup(); await mount(answers, 'preferences');
+  expect(screen.queryByTestId('a-build')).toBeNull();
+  await shows('screen-baseline-review'); await press('a-continue');
+  expect(screen.getByTestId('a-injury-note-input').props.value).toBe('Earlier note');
+  expect(screen.getByTestId('a-area-other').props.accessibilityState?.checked ?? screen.getByTestId('a-area-other').props['aria-checked']).toBe(true);
+});
+
+test('a refused easier start still needs its own confirmed save, even after reopening', async () => {
+  await store.save('synthetic-check', hard());
+  const first = await mount();
+  await press('a-continue'); await shows('screen-baseline-review');
+  await fireEvent(within(screen.getByTestId('a-easier')).getByRole('switch'), 'valueChange', true);
+  await cleanup();
+  const retry = await mount(first.draft().answers, 'preferences', true);
+  expect(screen.queryByTestId('a-build')).toBeNull();
+  await shows('screen-baseline-review'); await press('a-continue'); await shows('a-onboarding-notice');
+  expect(retry.draft().answers.trainingBackground).toBe('regular');
+  await press('a-continue'); await shows('screen-onboarding-plan');
+  expect(retry.patches.map(patch => patch.answers)).toEqual([{ trainingBackground: 'returning' }, { trainingBackground: 'returning' }]);
+  expect(retry.draft().answers.trainingBackground).toBe('returning');
+});
+
+test('an interrupted switch back to regular also needs confirmation', async () => {
+  await store.save('synthetic-check', withEasierStart(withEasierStart(hard(), true), false));
+  const { draft } = await mount({ trainingBackground: 'returning' }, 'review');
+  expect(screen.queryByTestId('a-build')).toBeNull();
+  await shows('screen-baseline-review'); await press('a-continue'); await shows('screen-onboarding-plan');
+  expect(draft().answers.trainingBackground).toBe('regular');
+});
+
+test('a missing answer reopens the injury question, and only an explicit skip saves the empty string', async () => {
+  const { patches } = await mount({ injuryHistory: undefined }, 'review');
+  expect(!!screen.queryByTestId('screen-onboarding-injury')).toBe(true);
+  expect(screen.queryByTestId('a-build')).toBeNull();
+  expect(patches).toEqual([]);
+  await press('a-skip'); await shows('screen-onboarding-coach');
+  expect(patches[0]!.answers).toEqual({ injuryHistory: '' });
+  await cleanup(); await mount({ injuryHistory: '' }, 'review'); await shows('screen-onboarding-plan');
+});
+
+test.each(['preferences', 'review'] as const)('reopening at %s with a saved area and no follow-up asks before Build', async step => {
+  const injuryHistory = serializeInjury({ areas: ['knee'], note: '', worsening: null, skipped: false });
+  const { patches } = await mount({ injuryHistory }, step);
+  expect(!!screen.queryByTestId('screen-onboarding-injury-check')).toBe(true);
+  expect(!!screen.queryByTestId('a-build')).toBe(false);
+  await press('a-continue'); expect(patches).toEqual([]);
+  await press('a-check-yes'); await press('a-continue'); await shows('screen-onboarding-injury-pause');
+  expect(JSON.parse(patches[0]!.answers!.injuryHistory!)).toMatchObject({ areas: ['knee'], worsening: 'yes' });
+});
+
+test('a stop before plan still needs an answer when an older version only opened the injury question', async () => {
+  const key = await baselineKey('synthetic-check');
+  const previous = { ...withWarning(emptyBaseline(), 'worsening'), injuryAsked: true };
+  mockItems.set(key, JSON.stringify(previous));
+  const { patches } = await mount({ injuryHistory: serializeInjury({ areas: ['knee'], note: '', worsening: 'no', skipped: false }) }, 'review');
+  expect(!!screen.queryByTestId('a-stopped')).toBe(true);
+  expect(!!screen.queryByTestId('a-build')).toBe(false);
+  await press('a-continue'); await shows('screen-onboarding-injury');
+  expect(patches).toEqual([]);
+  await press('a-skip'); await shows('screen-onboarding-coach');
+  expect(patches[0]!.answers).toEqual({ injuryHistory: '' });
+  await cleanup(); await mount({ injuryHistory: '' }, 'review'); await shows('screen-onboarding-plan');
 });

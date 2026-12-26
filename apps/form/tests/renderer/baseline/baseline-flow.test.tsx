@@ -11,7 +11,7 @@ import type { MovementPorts } from '../../../src/features/movement/ports';
 import type { MovementReview } from '../../../src/features/movement/review';
 import { EMPTY_INJURY } from '../../../src/features/onboarding/model';
 
-type CameraScreen = { ports: MovementPorts; onReviewed: (review: MovementReview) => void; onClose: () => void };
+type CameraScreen = { ports: MovementPorts; onLiveCountReview: (review: MovementReview) => void; onClose: () => void };
 let mockCamera: CameraScreen | null = null;
 jest.mock('../../../src/features/movement/MovementCaptureFlow', () => ({
   MovementCaptureFlow: (props: CameraScreen) => { mockCamera = props; return null; },
@@ -168,7 +168,7 @@ test('feeling unwell ends the check with the app’s own safety message, for goo
   await press('a-note-side-hold-left'); expect(has('screen-baseline-after')).toBe(true); expect(has('a-again')).toBe(false); await press('a-back');
   await press('a-note-side-hold-right'); expect(has('screen-baseline-review')).toBe(true);
   await press('a-continue'); expect(onDone).toHaveBeenCalledWith({ injury: { areas: ['other'], worsening: null, note: '', skipped: false }, background: null });
-  expect(writes.at(-1)!.injuryAsked).toBe(true);
+  expect(writes.at(-1)!.injuryReviewed).toBe(false);
 });
 
 test('new pain ends the check, and its place goes to the injury question', async () => {
@@ -193,8 +193,8 @@ const cameraPorts = (permission: 'granted' | 'denied', liveTracking = true): Mov
   vision: { getCapabilities: () => ({ available: true, liveTracking, exerciseKinds: ['squat'], cameraPermission: 'undetermined' }), requestCameraPermission: async () => permission } as never,
   cameraView: () => null, assessments: { saveMovementAssessment: async () => { throw new Error('nothing may be saved'); } } as never, bodyScans: {} as never,
 });
-const seen = (reps: readonly string[], change: Partial<MovementReview> = {}) => ({ source: 'live_summary', sample: false, status: 'reviewed', reps: reps.map((status, i) => ({ rep: i + 1, status })), ...change }) as unknown as MovementReview;
-const film = async (review: MovementReview | null) => { await act(async () => { if (review) mockCamera!.onReviewed(review); else mockCamera!.onClose(); }); };
+const seen = (reps: readonly string[], change: Partial<MovementReview> = {}) => ({ source: 'live_summary', exercise: 'squat', captureMode: 'live', sample: false, status: 'reviewed', reps: reps.map((status, i) => ({ rep: i + 1, status })), ...change }) as unknown as MovementReview;
+const film = async (review: MovementReview | null) => { await act(async () => { if (review) mockCamera!.onLiveCountReview(review); else mockCamera!.onClose(); }); };
 
 test('the camera is asked for only on side-on squats, and refusing it leaves counting by hand', async () => {
   await mount({ saved: notes, camera: cameraPorts('denied') }); await press('a-note-squat-front'); expect(has('a-camera')).toBe(false);
@@ -211,7 +211,8 @@ test('a camera count is checked by the person, and an unclear or sample one is n
   const open = async () => { mockCamera = null; await press('a-camera'); await press('a-camera-allow'); await act(async () => undefined); expect(mockCamera!.ports).toMatchObject({ assessments: null, bodyScans: null }); };
   await open(); await film(null); expect(has('screen-baseline-setup')).toBe(true);
   await open(); await film(seen(['pass'], { sample: true })); expect(has('screen-baseline-setup')).toBe(true); expect(screen.queryByText(/The camera/)).toBeNull(); await film(null);
-  for (const unclear of [seen([]), seen(['pass', 'withheld']), seen(['pass'], { status: 'abstained' })]) {
+  for (const unclear of [seen([]), seen(['pass', 'withheld']), seen(['pass'], { status: 'abstained' }),
+    seen(['pass'], { captureMode: 'post_clip' }), seen(['pass'], { exercise: 'deadlift' }), seen(['pass'], { source: 'saved' })]) {
     await open(); await film(unclear); expect(screen.getByText(/couldn’t see that set clearly enough/)).toBeTruthy();
   }
   await open(); await film(seen(['pass', 'warn', 'pass']));
@@ -227,6 +228,20 @@ test('another account or session never receives these notes, and a failed save c
   expect(screen.getByText('These notes aren’t saved on this phone yet.')).toBeTruthy(); broken = false;
   await fireEvent.press(screen.getByText('Try again')); await act(async () => undefined);
   expect(has('a-baseline-unsaved')).toBe(false); expect(writes.at(-1)!.steps).toEqual({ 'sit-stand': 'skipped' });
+});
+
+test('a failed read cannot start a new check over a stop, and retry recovers the warning', async () => {
+  let broken = true;
+  const store: BaselineStore = { load: async () => {
+    if (broken) throw new Error('synthetic read failure');
+    return withWarning(notes, 'worsening', DAY);
+  }, save: jest.fn(async () => undefined), clear: jest.fn(async () => undefined) };
+  const { onDone } = await mount({ store });
+  expect(has('a-baseline-unreadable')).toBe(true);
+  expect(has('a-skip')).toBe(false); expect(screen.queryByText('Start the check')).toBeNull();
+  broken = false; await press('a-continue');
+  expect(has('a-stopped')).toBe(true); expect(onDone).not.toHaveBeenCalled();
+  expect(store.save).not.toHaveBeenCalled(); expect(store.clear).not.toHaveBeenCalled();
 });
 
 test('saved notes open for review, keep a warning sign, and can be deleted', async () => {

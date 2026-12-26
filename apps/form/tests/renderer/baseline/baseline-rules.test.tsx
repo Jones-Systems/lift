@@ -1,6 +1,6 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo, Platform } from 'react-native';
-import { emptyBaseline, emptyResult, extrasOffered, injuryWithPain, isAdult, mustStop, pick, nextStep, planInput, readBaseline, trainingAnswer, withEasierStart, withInjuryAsked, withStep,
+import { emptyBaseline, emptyResult, extrasOffered, injuryWithPain, isAdult, mustStop, pick, nextStep, planInput, readBaseline, trainingAnswer, withEasierStart, withInjuryReviewed, withStep,
   withWarning, EFFORTS, PAINS, SENSATIONS, STOPS, WARNING_CHOICES, warningMessage, type Baseline, type StepResult } from '../../../src/features/baseline/model';
 import { DRAFT_LIMITS, EFFORT_PLACES, STARTING_CHECK, firstWay, setupLines, startingCheck, stepOf, type Way } from '../../../src/features/baseline/protocol';
 import { BASELINE_MAX_BYTES, baselineKey, createBaselineStore, writeText } from '../../../src/features/baseline/store';
@@ -120,7 +120,7 @@ describe('what may change the first plan', () => {
     const input = planInput(sore, 'regular', injury);
     expect(input).toMatchObject({ askInjury: true, painToAdd: ['shoulder'] });
     expect(injuryWithPain(injury, input)).toEqual({ areas: ['knee', 'shoulder'], worsening: null, note: '', skipped: false });
-    const asked = withInjuryAsked(sore);
+    const asked = withInjuryReviewed(sore);
     expect(planInput(asked, 'regular', EMPTY_INJURY).askInjury).toBe(true);
     expect(planInput(asked, 'regular', injury).askInjury).toBe(false);
     // New pain or a new sign asks again. Changing how it felt does not.
@@ -287,9 +287,14 @@ describe('notes on this phone', () => {
       sensation: SENSATIONS.map((option) => option.key), effortAt: EFFORT_PLACES.map((place) => place.key), effort: longest(EFFORTS), pain: longest(PAINS), painAreas: AREAS.map((area) => area.key), stop: longest(STOPS) }, DAY);
     expect(new TextEncoder().encode(writeText(full)).length).toBeLessThanOrEqual(BASELINE_MAX_BYTES);
   });
-  test('damaged notes are dropped piece by piece and never invent an answer', async () => {
+  test('an unreadable item is distinct from no notes, and damaged fields never invent an answer', async () => {
     const { items, port } = memory(), store = createBaselineStore(port), key = await baselineKey('account-a');
-    for (const text of ['', '{', 'null', '[]', '{"version":2}', '{"version":1,"updatedAt":"soon"}']) { items.set(key, text); expect(await store.load('account-a')).toBeNull(); }
+    expect(await store.load('account-a')).toBeNull();
+    for (const text of ['', '{', 'null', '[]', '{"version":2}', '{"version":1,"updatedAt":"soon"}']) {
+      items.set(key, text);
+      await expect(store.load('account-a')).rejects.toThrow();
+      expect(items.get(key)).toBe(text);
+    }
     items.set(key, JSON.stringify({ version: 1, updatedAt: DAY.toISOString(), warnings: ['none', 'made_up', 'worsening'], easier: true, steps: {
       'side-hold-left': { way: 'wall', amount: 0, source: 'timer' }, 'push-up': { way: 'wall', amount: -4, source: 'timer', effort: 'heroic', pain: 'maybe', painAreas: [99, 'knee'], sensation: 'x', stop: 7 }, 'sit-stand': { way: 'floor' }, other: 'skipped' } }));
     expect(await store.load('account-a')).toEqual({ ...emptyBaseline(undefined, DAY), warnings: ['worsening'], steps: { 'push-up': emptyResult('wall'), 'side-hold-left': emptyResult('wall') } });

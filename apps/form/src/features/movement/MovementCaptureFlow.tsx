@@ -153,20 +153,20 @@ export type MovementCaptureFlowProps = {
   onClose: () => void;
   onSaved?: (record: MovementAssessmentRecord) => void;
   onDeleted?: (id: string) => void;
-  /** Hands over each new review as it is shown, including a sample one, which says so. */
-  onReviewed?: (review: MovementReview) => void;
+  /** The starting check only counts the requested live set. No library, recording or saved review. */
+  onLiveCountReview?: (review: MovementReview) => void;
 };
 
 /** Full-screen Form Check. Content mounts only while visible, so closing always runs the clip cleanup. */
-export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved, onDeleted, onReviewed }: MovementCaptureFlowProps) {
+export function MovementCaptureFlow({ visible, target, ports, onClose, onSaved, onDeleted, onLiveCountReview }: MovementCaptureFlowProps) {
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} onDeleted={onDeleted} onReviewed={onReviewed} /> : null}
+      {visible ? <FormCheck target={target} ports={ports} onClose={onClose} onSaved={onSaved} onDeleted={onDeleted} onLiveCountReview={onLiveCountReview} /> : null}
     </Modal>
   );
 }
 
-export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onReviewed }: Omit<MovementCaptureFlowProps, 'visible'>) {
+export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onLiveCountReview }: Omit<MovementCaptureFlowProps, 'visible'>) {
   const insets = useSafeAreaInsets();
   const { vision } = ports;
   const caps = useMemo(() => vision.getCapabilities(), [vision]);
@@ -176,7 +176,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onReview
   const [plate, setPlate] = useState<PlateChoice>('standard');
   const [customMm, setCustomMm] = useState<number>(PLATE_DIAMETER_MM.standard);
   const [record, setRecord] = useState(true);
-  const [step, setStep] = useState<Step>({ name: 'setup' });
+  const [step, setStep] = useState<Step>(onLiveCountReview ? { name: 'live' } : { name: 'setup' });
   const [notice, setNotice] = useState<{ kind: 'info' | 'error' | 'warning'; text: string } | null>(null);
   // Live session state.
   const [liveFrame, setLiveFrame] = useState<LiveFrameSummary | null>(null);
@@ -227,8 +227,6 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onReview
     session.current = null;
     if (live?.active) void live.stop().catch(() => undefined);
   }, [cancelAnalysis, release]);
-
-  useEffect(() => { if (step.name === 'review') onReviewed?.(step.review); }, [step]);
 
   const runAnalysis = async (clipId: string, anchor: Anchor | null, captureMode: Mode, frameTimeSec?: number) => {
     if (!exercise) return;
@@ -327,6 +325,11 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onReview
       if (finished.recordedClip) dispose(finished.recordedClip.clipId);
       return;
     }
+    if (onLiveCountReview) {
+      if (finished.recordedClip) dispose(finished.recordedClip.clipId);
+      onLiveCountReview(reviewFromLiveSummary(finished.summary, { exerciseLabel: label, proportionAdjusted: false }));
+      return;
+    }
     if (finished.recordedClip && finished.summary.repCount > 0) {
       clip.current = finished.recordedClip.clipId;
       void runAnalysis(finished.recordedClip.clipId, liveAnchorRef.current, 'live');
@@ -346,7 +349,7 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onReview
     const gen = generation.current;
     setNotice(null); setLiveReps([]); setLiveFrame(null);
     try {
-      const live = await vision.startLiveSession({ exerciseKind: exercise, proportions: nativeProportions(proportions), record, summaryHz: 5 }, {
+      const live = await vision.startLiveSession({ exerciseKind: exercise, proportions: nativeProportions(proportions), record: !onLiveCountReview && record, summaryHz: 5 }, {
         onFrame: frame => { if (gen === generation.current) setLiveFrame(frame); },
         onRep: rep => { if (gen === generation.current) setLiveReps(reps => [...reps, rep]); },
         onFinished: finished => finishLive(finished, gen),
@@ -425,27 +428,33 @@ export function FormCheck({ target, ports, onClose, onSaved, onDeleted, onReview
     content = (
       <View style={s.block} testID="movement-live">
         <View style={[s.camera, { height: LIVE_HEIGHT }]}>
-          <CameraView testID="movement-camera" style={StyleSheet.absoluteFill} anchorOnTap showSkeleton showGuides showBarPath
-            plateDiameterMm={plateMm ?? undefined} plateDiameterConfirmed={plateMm !== null}
+          <CameraView testID="movement-camera" style={StyleSheet.absoluteFill} anchorOnTap={!onLiveCountReview} showSkeleton showGuides showBarPath={!onLiveCountReview}
+            plateDiameterMm={onLiveCountReview ? undefined : plateMm ?? undefined} plateDiameterConfirmed={!onLiveCountReview && plateMm !== null}
             onPlateAnchored={event => {
               const anchor = { x: event.nativeEvent.x, y: event.nativeEvent.y };
               liveAnchorRef.current = anchor; setLiveAnchor(anchor); plateMarked();
             }} />
         </View>
-        <LiveHud frame={liveFrame} lastRep={liveReps.at(-1) ?? null} repCount={liveReps.length} />
-        <StepText role="meta" tone="secondary" testID="movement-live-anchor">{liveAnchor ? MC.anchorSet : MC.liveAnchor}</StepText>
+        {onLiveCountReview ? <HudItem label={MC.hud.reps} value={String(Math.max(liveReps.length, liveFrame?.repCount ?? 0))} testID="movement-hud-reps" /> : <>
+          <LiveHud frame={liveFrame} lastRep={liveReps.at(-1) ?? null} repCount={liveReps.length} />
+          <StepText role="meta" tone="secondary" testID="movement-live-anchor">{liveAnchor ? MC.anchorSet : MC.liveAnchor}</StepText>
+        </>}
         {liveRunning ? (
           <PrimaryAction label={MC.liveStop} captureId="movement-live-stop" onPress={() => void stopLive()} />
         ) : (
           <>
-            <PlateChoiceField plate={plate} customMm={customMm} onPlate={setPlate} onCustom={setCustomMm} />
-            <ToggleRow label={MC.liveRecord} detail={MC.liveRecordHelp} value={record} onValueChange={setRecord} testID="movement-live-record" />
+            {!onLiveCountReview && <>
+              <PlateChoiceField plate={plate} customMm={customMm} onPlate={setPlate} onCustom={setCustomMm} />
+              <ToggleRow label={MC.liveRecord} detail={MC.liveRecordHelp} value={record} onValueChange={setRecord} testID="movement-live-record" />
+            </>}
             <PrimaryAction label={MC.liveStart} captureId="movement-live-start" onPress={() => void startLive()} />
-            <PlainAction label={MC.cancel} chevron={null} tone="ink" onPress={retake} />
+            <PlainAction label={MC.cancel} chevron={null} tone="ink" onPress={onLiveCountReview ? onClose : retake} />
           </>
         )}
       </View>
     );
+  } else if (onLiveCountReview) {
+    content = <Notice kind="info" text={MC.unavailable.live} captureId="movement-live-unavailable" />;
   } else {
     content = (
       <View style={s.block} testID="movement-setup">
