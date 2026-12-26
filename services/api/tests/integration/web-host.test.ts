@@ -38,7 +38,7 @@ test('manifest-only GET and HEAD, CSP, cache and microphone boundaries', async t
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     assert.equal(response.headers.get('X-Frame-Options'), 'DENY');
     assert.equal(response.headers.get('X-Content-Type-Options'), 'nosniff');
-    assert.equal(response.headers.get('Referrer-Policy'), 'no-referrer');
+    assert.equal(response.headers.get('Referrer-Policy'), 'same-origin');
   }
   const head = await app.request('/main-abcdef12.js', { method: 'HEAD' });
   assert.equal(head.status, 200); assert.equal(await head.text(), '');

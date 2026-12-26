@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { api, createTransport } from '../live/browser/transport.mjs';
 import { createSession, session } from '../live/browser/session.mjs';
 import { social, nextPath, redeem, offerFor, checkout } from '../live/browser/auth-billing.mjs';
+import { createExport, deleteAccount } from '../live/browser/account-actions.mjs';
 import { navigation, applyTheme } from '../live/browser/app-shell.mjs';
 import { exportDraft, saveDraft } from '../live/browser/blog-composer.mjs';
 import { validateArticle, publicationStatus } from '../src/editorial.mjs';
@@ -177,6 +178,103 @@ test('promo reads back access and checkout requires a matching test offer and ho
     checkout(mock(() => ({ url: 'https://checkout.stripe.com/c/pay/cs_live_1' })).client, offer, 'stable'),
   );
 });
+function membershipPage(t, location, extras = {}) {
+  const page = new EventTarget(), requests = [];
+  const accountId = 'member';
+  let paid = false;
+  const nodes = {
+    '#checkout': { elements: { plan: { value: 'monthly' }, consent: {} }, querySelector: () => ({ setAttribute() {} }) },
+    '#availability': {}, '#terms': {}, ...extras,
+  };
+  t.mock.method(session, 'refresh', async () => ({ accountId }));
+  t.mock.method(api, 'get', async path => {
+    requests.push(path);
+    return { accountId, grants: [], active: paid ? ['form_plus'] : [], purchases: { status: 'unconfigured' } };
+  });
+  globalThis.addEventListener = page.addEventListener.bind(page);
+  globalThis.document = Object.assign(new EventTarget(), { querySelector: selector => nodes[selector] });
+  globalThis.location = location;
+  t.after(() => {
+    page.dispatchEvent(new Event('pagehide'));
+    delete globalThis.addEventListener;
+    delete globalThis.document;
+    delete globalThis.location;
+  });
+  return { nodes, requests, page, activate() { paid = true; } };
+}
+
+test('a locked Studio deep link checks only membership and reopens when payment clears', async t => {
+  const gate = {};
+  let mounted, reloads = 0;
+  const { nodes, requests, page, activate } = membershipPage(t, { pathname: '/studio/', reload() { reloads++; } }, {
+    '#app': {}, '#exit': { hidden: true }, '#tabs': { hidden: true }, '#studio': { hidden: true },
+    '#workspace': { classList: { add() {} }, replaceChildren(node) { mounted = node; } },
+    '#subscription': { content: { cloneNode: () => gate } },
+  });
+  await import('../live/browser/app-shell.mjs?subscription');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(mounted, gate);
+  assert.ok(nodes['#tabs'].hidden && nodes['#studio'].hidden && !nodes['#exit'].hidden);
+  assert.equal(reloads, 0);
+  activate();
+  page.dispatchEvent(new Event('focus'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reloads, 1);
+  assert.deepEqual(requests, ['/v1/entitlements', '/v1/entitlements']);
+});
+
+test('a checkout return waits for Form Plus before reopening the original workspace', async t => {
+  const opened = [];
+  const { activate } = membershipPage(t, { pathname: '/account/', replace: path => opened.push(path) });
+  let destination = '/app/reports/';
+  const storage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: {
+    getItem: () => destination, removeItem() { destination = null; },
+  } });
+  t.after(() => {
+    if (storage) Object.defineProperty(globalThis, 'sessionStorage', storage);
+    else delete globalThis.sessionStorage;
+  });
+  await import('../live/browser/auth-billing.mjs?checkout-return');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(destination, null);
+  assert.deepEqual(opened, []);
+  activate();
+  document.dispatchEvent(new Event('visibilitychange'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(opened, ['/app/reports/']);
+});
+
+test('account export requests each continuation once and refuses a stalled cursor', async () => {
+  const cursor = { category: 'documents', after: 1, version: 'a'.repeat(64) };
+  const { client, calls } = mock((path, { body }) => {
+    if (path.endsWith('/account-action-grants')) return { grant: 'export' };
+    const next = body.next || cursor;
+    return { manifest: { scope: { accountId: 'member' } },
+      records: [{ category: 'documents', value: { kind: 'manifest', next } }] };
+  });
+  const take = createExport(client, 'member');
+  assert.equal((await take('password')).more, true);
+  await assert.rejects(take(), /invalid_continuation/);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls[2].body, { grant: 'export', next: cursor });
+});
+
+test('lost deletion confirmation checks its receipt without repeating the deletion', async () => {
+  const { client, calls } = mock(path => {
+    if (path.endsWith('/confirm')) return new Response(null, { status: 503 });
+    if (path.endsWith('/status')) return { disabled: true, complete: true };
+    return { grant: 'deletion' };
+  });
+  assert.equal((await deleteAccount(client, 'password')).complete, true);
+  const { requestId, statusSecret } = calls[0].body;
+  assert.equal(calls.length, 4);
+  assert.equal(calls[2].path, '/v1/me/deletion-requests/' + requestId + '/confirm');
+  assert.equal(calls[3].path, '/v1/account-deletion/status');
+  assert.deepEqual(calls[3].body, { requestId });
+  assert.equal(calls[3].headers.get('authorization'), 'DeletionReceipt ' + statusSecret);
+});
+
 test('a delayed yearly checkout resume requires fresh consent to the yearly terms', async (t) => {
   const catalog = Promise.withResolvers();
   const plan = { value: 'monthly' }, consent = { checked: false };
@@ -210,6 +308,43 @@ test('a delayed yearly checkout resume requires fresh consent to the yearly term
   assert.equal(consent.checked, false);
   assert.equal(button['aria-disabled'], 'true');
 });
+test('checkout locks plan and consent during POST and never redirects a stale selection', async t => {
+  const plan = { value: 'monthly' }, consent = { checked: false };
+  const controls = [{}, {}, {}, consent], redirects = [];
+  const button = { setAttribute(key, value) { this[key] = value; }, getAttribute(key) { return this[key]; } };
+  const form = { elements: { plan, consent }, querySelector: () => button, querySelectorAll: () => controls };
+  const nodes = { '#checkout': form, '#availability': {}, '#terms': {} };
+  const accountId = 'member';
+  t.mock.method(session, 'refresh', async () => ({ accountId }));
+  t.mock.method(api, 'get', async path => path === '/v1/entitlements' ? { accountId, active: [], grants: [] } :
+    { accountId, environment: 'test', plans: [{ plan: 'monthly', intent: 'b'.repeat(64), priceLabel: '$20.00 USD / month' }] });
+  let pending;
+  t.mock.method(api, 'post', async () => pending.promise);
+  const original = globalThis.FormData;
+  globalThis.FormData = class { *[Symbol.iterator]() { yield ['plan', plan.value]; yield ['consent', 'on']; } };
+  globalThis.document = { querySelector: selector => nodes[selector] };
+  globalThis.location = { assign: url => redirects.push(url) };
+  t.after(() => { globalThis.FormData = original; delete globalThis.document; delete globalThis.location; });
+  await import('../live/browser/auth-billing.mjs?checkout-in-flight');
+  await new Promise(resolve => setImmediate(resolve));
+  for (const change of ['plan', 'consent', 'none']) {
+    plan.value = 'monthly';
+    form.onchange();
+    consent.checked = true;
+    form.onchange();
+    pending = Promise.withResolvers();
+    const submitted = form.onsubmit({ preventDefault() {} });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(controls.every(control => control.disabled));
+    if (change === 'plan') plan.value = 'weekly';
+    if (change === 'consent') consent.checked = false;
+    pending.resolve({ url: 'https://checkout.stripe.com/c/pay/cs_test_OK' });
+    await submitted;
+    assert.equal(redirects.length, change === 'none' ? 1 : 0);
+    assert.ok(controls.every(control => !control.disabled));
+  }
+});
+
 test('draft identity survives blank, duplicate and edited slugs without evicting older work', () => {
   const store = new Map();
   const storage = { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) };

@@ -6,6 +6,7 @@ const suggestions = {
   explain_plan: 'Explain my plan', log_help: 'Help me log',
 };
 const undoConflict = 'Your plan changed after this, so Undo would overwrite newer edits. Open the plan to change it back.';
+const retired = 'Undo would restore a retired exercise. Open the plan and choose an active replacement instead.';
 const stale = 'Your plan changed after Coach suggested this. Ask for a new comparison.';
 function showDiff(card, plan, proposal, el, names) {
   const name = item => item.exerciseName ?? names.get(item.exerciseId) ?? item.exerciseId;
@@ -134,7 +135,7 @@ export function mountCoachView(container, {
         if (plan.revision !== p.expectedPlanRevision) { card.append(el('p', stale)); continue; }
         showDiff(card, plan, p, el, names);
       }
-      if ([undoConflict, stale].includes(notice)) continue;
+      if ([undoConflict, retired, stale].includes(notice)) continue;
       const action = button(change ? 'Undo' : 'Apply to plan', () => edit(p, change), 'fc-primary');
       action.disabled = busy || workoutInProgress;
       if (workoutInProgress) card.append(el('p', 'Finish your workout first, then apply this.'));
@@ -167,7 +168,7 @@ export function mountCoachView(container, {
       const { plan, ...receipt } = await request(path, { method: 'POST', body, headers: { 'Idempotency-Key': keys.get(attempt) } });
       if (signal.aborted) return;
       // A replay identifies the edit, but its plan snapshot may predate a later write.
-      const current = retry && !change ? await request(planPath) : plan;
+      const current = retry ? await request(planPath) : plan;
       if (signal.aborted) return;
       if (current.id !== p.planId || !Number.isSafeInteger(current.revision) || current.revision < receipt.toRevision)
         throw new Error('Plan revision unavailable');
@@ -205,7 +206,8 @@ export function mountCoachView(container, {
         } catch { /* Keep the original key for a user-initiated retry. */ }
         if (signal.aborted) return;
       }
-      const message = error.code === 'workout_in_progress' ? 'Finish your workout first, then apply this.' :
+      const message = change && error.status === 422 && error.code === 'exercise_retired' ? retired :
+        error.code === 'workout_in_progress' ? 'Finish your workout first, then apply this.' :
         error.status === 409 || error.code === 'plan_changed_since_coach_edit' ? (change ? undoConflict : stale) :
           'Could not confirm the save. Try the same action again.';
       notices.set(id, message);
