@@ -15,10 +15,10 @@ import { T, useEffectiveScale, useFlowEnv, useGlyph, useTextPoints } from '../..
 import { Target, useStage, type PageProps } from '../contract';
 import { targets, type LiftId, type RangeId } from '../model';
 import { Turn } from '../turn';
-import { progress as p, t, voice } from './progress.tokens';
+import { lettering, progress as p, t, voice } from './progress.tokens';
 import { ProgressHistory } from './ProgressHistory';
 import {
-  amount, bucketsOf, daysOf, grouped, headlineOf, hideHistory, hoursWords, plateOf, showHistory, useHistoryOpen, valueOf,
+  amount, bucketsOf, daysOf, grouped, headlineOf, hideHistory, hoursWords, plateOf, platesFor, showHistory, useHistoryOpen, valueOf,
   type Bucket, type Day,
 } from './progressModel';
 
@@ -36,7 +36,7 @@ export function ProgressPage(props: PageProps) {
 
 export function ProgressSeat(_props: PageProps) {
   const open = useHistoryOpen();
-  const { large, compact } = useFlowEnv();
+  const { large } = useFlowEnv();
   const glyph = useGlyph('standard');
   const label = open ? 'Back to charts' : 'See history';
   return (
@@ -45,7 +45,7 @@ export function ProgressSeat(_props: PageProps) {
       style={({ pressed }) => [s.seat, pressed && s.seatPressed]}>
       <Icon name={open ? 'trending-up' : 'calendar-days'} size={glyph} color={t.color.action} />
       <Turn face={label} style={s.shrink}>
-        <T role="button" tone="action" numberOfLines={1}>{large || compact ? (open ? 'Charts' : 'History') : label}</T>
+        <T role="button" tone="action" numberOfLines={1}>{large ? (open ? 'Charts' : 'History') : label}</T>
       </Turn>
     </Pressable>
   );
@@ -86,7 +86,7 @@ function Headline({ title, value, unit, fact, face }: { title: string; value: nu
   const { large, compact } = useFlowEnv();
   const role = large ? 'pageTitle' : 'stat';
   const points = useTextPoints(role);
-  const factRole = compact ? 'meta' : 'body';
+  const factRole = compact || large ? 'meta' : 'body';
   const line = useTextPoints(factRole);
   // Two lines are kept for the sentence, so the chart below never jumps when the words change.
   const room = { minHeight: 2 * Number(line?.lineHeight ?? t.type[factRole].lineHeight) };
@@ -118,7 +118,7 @@ function RangeControl({ value, onChange }: { value: RangeId; onChange: (range: R
         return (
           <Pressable key={item.id} testID={`progress-range-${item.id}`} accessibilityRole="radio" accessibilityLabel={item.name} accessibilityState={{ checked: on }}
             onPress={() => { haptic('selection'); onChange(item.id); }} style={[s.rangeItem, large ? [s.rangeItemLarge, on && s.rangeOn] : s.rangeShare]}>
-            <T role="bodyStrong" tone={on ? 'ink' : 'secondary'}>{item.label}</T>
+            <T role={large ? 'meta' : 'bodyStrong'} tone={on ? 'ink' : 'secondary'} style={s.strong}>{item.label}</T>
           </Pressable>
         );
       })}
@@ -145,13 +145,15 @@ function LiftChoice({ item, on, onPress }: { item: (typeof LIFTS)[number]; on: b
     if (first.current) { first.current = false; return; }
     if (on && !reduce) hop.value = withSequence(withTiming(1, timingConfig(voice.motion.turnOut, false)), withSpring(0, voice.motion.hop));
   }, [on, reduce, hop]);
+  // Off, the figure rests half-way through its move, so a squat and a hinge can be told apart at a glance.
+  const middle = useSharedValue<number>(p.lift.pose);
   const hopping = useAnimatedStyle(() => ({ transform: [{ translateY: hop.value * -voice.coach.bob }] }));
   return (
     <Pressable testID={`progress-lift-${item.id}`} accessibilityRole="radio" accessibilityLabel={item.label} accessibilityState={{ checked: on }} onPress={onPress}
       style={({ pressed }) => [s.lift, large && s.liftLarge, on && s.liftOn, pressed && !on && s.liftPressed]}>
       <View style={s.liftArt} {...hidden}>
         <Animated.View style={hopping}>
-          {item.movement ? <PaperFigure movement={item.movement} size={p.lift.figure} state={on ? 'demo' : 'still'} /> : <MiniStacks />}
+          {item.movement ? <PaperFigure movement={item.movement} size={p.lift.figure} state="demo" progress={on ? undefined : middle} /> : <MiniStacks />}
         </Animated.View>
         <View style={[s.swatch, item.id === 'all' ? s.swatchAll : fills[item.id]]} />
       </View>
@@ -173,7 +175,7 @@ function MiniStacks() {
 type Series = Exclude<LiftId, 'all'>;
 
 function PlateChart({ buckets, range, lift, picked, onPick }: { buckets: readonly Bucket[]; range: RangeId; lift: LiftId; picked: number | null; onPick: (index: number) => void }) {
-  const { width, height, gutter, large } = useFlowEnv();
+  const { width, height, gutter, large, compact } = useFlowEnv();
   const reduce = useReduceMotion();
   const plate = plateOf(range, lift);
   const plot = large ? p.chart.plotLarge : Math.min(p.chart.plotMax, Math.max(p.chart.plotMin, height - p.chart.chrome));
@@ -183,9 +185,15 @@ function PlateChart({ buckets, range, lift, picked, onPick }: { buckets: readonl
   // A plate always stands for the same amount within a range; when fewer are shown they are drawn thicker.
   const thick = Math.min(p.plate.pitchMax, plot / Math.max(1, Math.ceil(tallest)));
   const pitch = useSharedValue(thick);
-  useEffect(() => { pitch.value = withTiming(thick, timingConfig(p.motion.morph, reduce, motionEasing.inOut)); }, [thick, reduce, pitch]);
+  const before = useRef(thick);
+  useEffect(() => {
+    // Plates leave before the rest grow thicker, so a stack never rises past the top of the chart.
+    const thicker = thick > before.current;
+    before.current = thick;
+    pitch.value = withDelay(thicker && !reduce ? p.motion.thicken : 0, withTiming(thick, timingConfig(thicker ? p.motion.morph : p.motion.clear, reduce, thicker ? motionEasing.inOut : motionEasing.out)));
+  }, [thick, reduce, pitch]);
   const focus = picked ?? buckets.length - 1;
-  const legend = `Each plate is ${amount(plate, lift)}.${planned ? ' Outlined ones are still to come.' : ''}`;
+  const legend = `Each plate is ${amount(plate, lift)}.${planned ? (compact || large ? ' Outlined: to come.' : ' Outlined ones are still to come.') : ''}`;
   const numbers = large ? p.chart.numberLarge : p.chart.number;
   return (
     <View>
@@ -193,7 +201,7 @@ function PlateChart({ buckets, range, lift, picked, onPick }: { buckets: readonl
         <View style={[s.mat, large && s.matLarge]} {...hidden} />
         {buckets.map((bucket, index) => (
           <Stack key={index} bucket={bucket} index={index} left={index * column} width={column} lift={lift} plate={plate} pitch={pitch}
-            focus={index === focus} selected={index === picked} last={index === buckets.length - 1} onPress={() => onPick(index)} />
+            focus={index === focus} selected={index === picked} onPress={() => onPick(index)} />
         ))}
       </View>
       <Turn face={legend} style={s.legend}><T role="meta" tone="secondary">{legend}</T></Turn>
@@ -204,27 +212,30 @@ function PlateChart({ buckets, range, lift, picked, onPick }: { buckets: readonl
 const SERIES: readonly Series[] = ['squat', 'hinge', 'push'];
 const shows = (lift: LiftId, series: Series) => (lift === 'all' ? series !== 'push' : lift === series);
 
-function Stack({ bucket, index, left, width, lift, plate, pitch, focus, selected, last, onPress }: {
+function Stack({ bucket, index, left, width, lift, plate, pitch, focus, selected, onPress }: {
   bucket: Bucket; index: number; left: number; width: number; lift: LiftId; plate: number; pitch: SharedValue<number>;
-  focus: boolean; selected: boolean; last: boolean; onPress: () => void;
+  focus: boolean; selected: boolean; onPress: () => void;
 }) {
   const { large, compact } = useFlowEnv();
   const reduce = useReduceMotion();
   const target = { squat: 0, hinge: 0, push: 0 };
-  for (const series of SERIES) if (shows(lift, series)) target[series] = bucket.sum[series] / plate;
-  const planned = bucket.planned ? valueOf(bucket.planned, lift) / plate : 0;
+  for (const series of SERIES) if (shows(lift, series)) target[series] = platesFor(bucket.sum[series], plate);
+  const planned = bucket.planned ? platesFor(valueOf(bucket.planned, lift), plate) : 0;
   // Plates that have been drawn once stay mounted, so they can fly off and come back.
   const most = useRef({ squat: 0, hinge: 0, push: 0, planned: 0 });
   for (const series of SERIES) most.current[series] = Math.max(most.current[series], Math.ceil(target[series]));
   most.current.planned = Math.max(most.current.planned, Math.ceil(planned));
 
-  const squat = useSharedValue(reduce ? target.squat : 0);
-  const hinge = useSharedValue(reduce ? target.hinge : 0);
-  const push = useSharedValue(reduce ? target.push : 0);
+  // The chart is there from the first frame, part grown, and the rest of the plates drop onto it.
+  const start = reduce ? 1 : p.motion.from;
+  const squat = useSharedValue(target.squat * start);
+  const hinge = useSharedValue(target.hinge * start);
+  const push = useSharedValue(target.push * start);
   const ghost = useSharedValue(reduce ? planned : 0);
   const hop = useSharedValue(0);
   const lit = useSharedValue(focus ? 1 : 0);
   const started = useRef(false);
+  const lastPlanned = useRef(0);
   useEffect(() => {
     const wait = reduce ? 0 : started.current ? index * p.motion.morphStagger : p.motion.arrive + index * p.motion.stagger;
     const time = started.current ? p.motion.morph : p.motion.grow;
@@ -233,7 +244,9 @@ function Stack({ bucket, index, left, width, lift, plate, pitch, focus, selected
     squat.value = go(target.squat);
     hinge.value = go(target.hinge);
     push.value = go(target.push);
-    ghost.value = go(planned, reduce ? 0 : time * p.motion.landShare);
+    const fewer = planned < lastPlanned.current;
+    lastPlanned.current = planned;
+    ghost.value = fewer ? withTiming(planned, timingConfig(p.motion.clear, reduce)) : go(planned, reduce ? 0 : time * p.motion.landShare);
     // The whole stack gives a little as its last plate lands.
     if (!reduce) hop.value = withDelay(wait + time * p.motion.landShare, withSequence(withTiming(1, timingConfig(voice.motion.turnOut, false)), withSpring(0, p.motion.bounce)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -247,10 +260,12 @@ function Stack({ bucket, index, left, width, lift, plate, pitch, focus, selected
   const squash = p.motion.squash;
   const body = useAnimatedStyle(() => ({ opacity: quiet + (1 - quiet) * lit.value, transform: [{ scaleY: 1 - hop.value * squash }, { scaleX: 1 + hop.value * squash }] }));
   const gap = p.chart.numberGap;
-  const riding = useAnimatedStyle(() => ({ transform: [{ translateY: -(squat.value + hinge.value + push.value + ghost.value) * pitch.value * (1 - hop.value * squash) - gap }] }));
+  const riding = useAnimatedStyle(() => ({ transform: [{ translateY: -(squat.value + hinge.value + push.value) * pitch.value * (1 - hop.value * squash) - gap }] }));
   const wide = Math.min(p.plate.widthMax, width * p.plate.widthShare);
   const value = valueOf(bucket.sum, lift);
   const showNumber = !large || focus;
+  // Fewer labels, never smaller ones: long dates skip every other stack on a narrow phone, and large text names the ends.
+  const named = focus || (large ? index === 0 : !compact || bucket.label.length < 5 || index % 2 === 0);
   const role = compact ? 'caption' : 'meta';
   const points = useTextPoints(role);
   const mat = large ? p.chart.matLarge : p.chart.mat;
@@ -270,14 +285,16 @@ function Stack({ bucket, index, left, width, lift, plate, pitch, focus, selected
       </Animated.View>
       {showNumber ? (
         <Animated.View style={[s.numberTag, { bottom: mat }, riding]} {...hidden}>
-          <AnimatedNumber value={value} from={reduce ? undefined : 0} format={grouped} role={role} tone={focus ? 'ink' : 'secondary'} style={[points, s.oneLine, focus && s.strong]} durationMs={p.motion.number} />
+          <View style={planned > 0 ? s.numberOver : null}>
+            <AnimatedNumber value={value} from={reduce ? undefined : value * start} format={grouped} role={role} tone={focus ? 'ink' : 'secondary'} style={[points, s.oneLine, focus && s.strong]} durationMs={p.motion.number} />
+          </View>
         </Animated.View>
       ) : null}
       <View style={[s.labelSeat, { height: mat }]} {...hidden}>
-        {!large || focus || (index === 0 && !last) ? (
-          <Turn face={bucket.label} delay={reduce ? 0 : index * p.motion.labelStagger}>
-            <View style={[s.label, focus && s.labelOn]}>
-              <T role="caption" tone={focus ? 'onAction' : 'ink'} style={s.oneLine}>{bucket.label}</T>
+        {named ? (
+          <Turn face={bucket.label} delay={reduce ? 0 : index * p.motion.labelStagger} style={{ width }}>
+            <View style={[s.label, compact && s.labelCompact, large && s.labelLarge, large && index === 0 && s.labelFirst, focus && s.labelOn]}>
+              <T role="caption" tone={focus ? 'onAction' : 'ink'} numberOfLines={1} ellipsizeMode="clip" style={s.oneLine}>{bucket.label}</T>
             </View>
           </Turn>
         ) : null}
@@ -293,19 +310,22 @@ function Plate({ order, seat, squat, hinge, push, own, pitch, series, seed }: {
 }) {
   const lean = p.plate.lean[seed % p.plate.lean.length];
   const side = seed % 2 ? 1 : -1;
-  const { thick, gap, drop, toss, turn } = p.plate;
+  const { thick, gap, drop, toss, turn, fallThick } = p.plate;
+  const strength = series ? 1 : p.opacity.planned;
   const placed = useAnimatedStyle(() => {
     const here = Math.min(1, Math.max(0, own.value - order));
     const below = (seat > 0 ? squat.value : 0) + (seat > 1 ? hinge.value : 0) + (seat > 2 ? push.value : 0) + Math.min(order, own.value);
     // How far through its fall it is. A part plate (the last few kilograms) is thinner, not still falling.
     const fall = 1 - Math.min(1, here * 3);
+    // A falling plate is a whole plate, not a sliver growing.
+    const body = Math.max(here, fallThick * Math.min(1, fall * 3));
     return {
-      opacity: Math.min(1, here * 6),
+      opacity: Math.min(1, here * 6) * strength,
       transform: [
         { translateX: lean + fall * toss * side },
         { translateY: -below * pitch.value - fall * drop },
         { rotate: `${fall * turn * side}deg` },
-        { scaleY: Math.max(0.06, (here * pitch.value - gap) / thick) },
+        { scaleY: Math.max(0.06, (body * pitch.value - gap) / thick) },
       ],
     };
   });
@@ -338,7 +358,7 @@ function Minutes({ days }: { days: readonly Day[] }) {
   const day = days.find((item) => item.at === picked) ?? null;
   const words = day ? `${day.words}. ${day.done || 'A rest day.'}` : `${snacks.length} exercise snacks added ${snacks.reduce((sum, item) => sum + item, 0)} of those. Little ones count too.`;
   const cell = (width - 2 * gutter + 2 * p.jar.bleed) / days.length;
-  const size = Math.min(p.jar.max, cell - p.jar.gap);
+  const size = Math.min(p.jar.max, cell - p.jar.clear);
   return (
     <View ref={node} collapsable={false} style={s.minutes}>
       <View style={s.minutesHead}>
@@ -414,7 +434,7 @@ const s = StyleSheet.create({
   page: { gap: p.gap },
   block: { gap: p.gap },
   shrink: { flexShrink: 1, minWidth: 0 },
-  strong: { fontFamily: p.font.strong },
+  strong: lettering.strong,
   oneLine: { textAlign: 'center', flexShrink: 0 },
 
   seat: {
@@ -430,7 +450,7 @@ const s = StyleSheet.create({
   thumb: { position: 'absolute', top: p.range.pad, bottom: p.range.pad, left: p.range.pad, borderRadius: p.range.inner, borderCurve: 'continuous', backgroundColor: p.color.surface, boxShadow: p.shadow.card },
   rangeItem: { minHeight: p.range.height - 2 * p.range.pad, alignItems: 'center', justifyContent: 'center' },
   rangeShare: { flex: 1, minWidth: 0 },
-  rangeItemLarge: { flexGrow: 1, paddingHorizontal: p.gap, borderRadius: p.range.inner, minHeight: p.range.height },
+  rangeItemLarge: { flexGrow: 1, paddingHorizontal: p.small, borderRadius: p.range.inner, minHeight: p.range.height },
   rangeOn: { backgroundColor: p.color.surface, boxShadow: p.shadow.card },
 
   lifts: { flexDirection: 'row', gap: p.tight },
@@ -458,7 +478,11 @@ const s = StyleSheet.create({
   planned: { borderWidth: p.plate.outline, borderBottomWidth: p.plate.outline, borderColor: p.color.planned, backgroundColor: p.color.surface },
   numberTag: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   labelSeat: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  label: { paddingHorizontal: p.chart.labelX, paddingVertical: p.chart.labelY, borderRadius: p.chart.labelRadius },
+  label: { alignSelf: 'center', paddingHorizontal: p.chart.labelX, paddingVertical: p.chart.labelY, borderRadius: p.chart.labelRadius },
+  labelCompact: { paddingHorizontal: p.tight },
+  labelLarge: { borderRadius: p.chart.matLargeRadius, paddingHorizontal: p.tight },
+  labelFirst: { alignSelf: 'flex-start', width: 'auto' },
+  numberOver: { backgroundColor: p.color.page, borderRadius: p.chart.labelRadius, paddingHorizontal: p.tight, boxShadow: p.shadow.card },
   labelOn: { backgroundColor: p.color.pill },
   legend: { marginTop: p.small },
 

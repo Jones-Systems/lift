@@ -8,13 +8,13 @@ export const plan = {
 
   /** Free days are small round stones; workouts are big tickets; today is the biggest. */
   week: {
-    stone: 88, stoneCompact: 74, gap: t.space.s12, gapCompact: t.space.s8, stagger: 5,
-    done: 92, planned: 112, today: 148, walk: 126, listFree: 60, openGuess: 396,
+    stone: 86, stoneCompact: 74, gap: t.space.s8, gapCompact: t.space.s8, stagger: 5,
+    done: 92, planned: 104, today: 138, walk: 126, listFree: 60, openGuess: 396,
     path: { width: 20, color: t.color.atmosphere, dash: t.color.controlBorder, dashWidth: 2, dashes: '1 9', bend: 0.5 },
   },
   ticket: {
     radius: 30, stoneRadius: 60, padding: t.space.s16, paddingCompact: t.space.s12, gap: t.space.s2, rowGap: t.space.s4,
-    figure: 108, figureToday: 158, figureCompact: 84, figureTodayCompact: 128, figureRight: -4, figureBottom: 0, textRoom: 88, textRoomToday: 132, textRoomCompact: 64, textRoomTodayCompact: 104,
+    figure: 104, figureToday: 154, figureCompact: 84, figureTodayCompact: 128, figureRight: -4, figureBottom: 0, textRoom: 88, textRoomToday: 132, textRoomCompact: 64, textRoomTodayCompact: 104, sealRoom: 60,
     shadow: light.elevation.e1, raised: light.elevation.e2, seal: 48, glyph: 22, chevron: 20,
     stone: light.color.surface, stoneEdge: t.color.controlBorder, stoneStroke: 1.5,
     done: t.color.selection, walk: light.color.glowWarm,

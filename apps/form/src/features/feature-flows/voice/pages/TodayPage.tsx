@@ -9,7 +9,7 @@ import { useReduceMotion } from '../../../shared/motionProvider';
 import { GradientFill, OverFill, T, useFlowEnv, useGlyph } from '../../kit';
 import { Target, type PageProps } from '../contract';
 import { currentSet, MOVES, setTotals, targets, type AppState, type PlanDay } from '../model';
-import { t } from '../tokens';
+import { lettering, t } from '../tokens';
 import { Deal, Turn } from '../turn';
 import { today } from './today.tokens';
 import { Group } from './todayGroup';
@@ -25,7 +25,10 @@ export function TodayPage({ app, go }: PageProps) {
   return (
     <View style={[s.page, compact && s.pageCompact]}>
       <View style={s.head}>
-        <T role="meta" tone="secondary">{day ? `${day.long}, October ${day.date}` : 'Today'}</T>
+        <View style={s.first}>
+          <T role="sectionTitle" tone="action" testID="today-name">{lettering.name}</T>
+          <T role="meta" tone="secondary">{day ? `${day.long}, October ${day.date}` : 'Today'}</T>
+        </View>
         <Turn face={app.workout.status}><T role={compact || large ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{HELLO[app.workout.status]}</T></Turn>
       </View>
       <Week week={app.week} finished={app.workout.status === 'finished'} onOpen={() => go('plan')} />
@@ -44,7 +47,7 @@ function Week({ week, finished, onOpen }: { week: readonly PlanDay[]; finished: 
     <Pressable testID="today-week" accessibilityRole="button" accessibilityLabel={`Your week. ${week.map(dayWords).join('. ')}`} accessibilityHint="Opens your plan" onPress={onOpen} style={s.week}>
       {week.map((day, index) => (
         <Deal key={day.id} index={index} style={large ? s.dayLarge : s.day}>
-          <T role="meta" tone={day.today ? 'ink' : 'secondary'} style={day.today ? s.strong : null}>{day.label}</T>
+          <T role="meta" tone={day.today ? 'ink' : 'secondary'} style={day.today ? lettering.bold : null}>{day.label}</T>
           <View style={[s.markBox, { height: w.today * scale, transform: [{ translateY: Math.sin(index * 1.25) * w.rise }] }]}>
             <Turn face={`${day.item?.id ?? 'free'}|${day.done || (day.today && finished)}`}><DayMark day={day} done={day.done || (day.today && finished)} scale={scale} /></Turn>
           </View>
@@ -152,13 +155,13 @@ const s = StyleSheet.create({
   page: { gap: today.gap },
   pageCompact: { gap: today.gapCompact },
   head: { gap: today.headGap },
+  first: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: today.gapCompact },
   week: { flexDirection: 'row' },
   weekScroll: { flexGrow: 0, overflow: 'visible' },
   weekContent: { paddingVertical: today.week.paddingY },
   day: { flex: 1, alignItems: 'center', gap: today.week.gap },
   dayLarge: { width: today.week.column, alignItems: 'center', gap: today.week.gap },
   markBox: { alignItems: 'center', justifyContent: 'center' },
-  strong: { fontFamily: t.font.textBold },
 
   tray: { borderRadius: today.tray.radius, borderCurve: 'continuous', padding: today.tray.padding, gap: today.tray.textGap, boxShadow: today.tray.shadow },
   trayCompact: { gap: today.tray.gap, borderRadius: today.tray.radiusCompact, padding: today.tray.paddingCompact },

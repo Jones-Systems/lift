@@ -11,7 +11,7 @@ import { useReduceMotion } from '../../../shared/motionProvider';
 import { T, useFlowEnv } from '../../kit';
 import { Target } from '../contract';
 import { MOVES, targets, type Block } from '../model';
-import { t } from '../tokens';
+import { lettering, t } from '../tokens';
 import { Turn } from '../turn';
 import { today } from './today.tokens';
 import { decor } from './todayParts';
@@ -22,7 +22,7 @@ const m = today.motion;
 type Slot = Readonly<{ x: number; y: number; w: number; h: number; tilt: number; covered: number }>;
 type Mode = 'fan' | 'pairs' | 'list';
 
-/** Where each card lies for this many cards. `tall` holds measured heights for the one-under-another layout. */
+/** Where each card lies for this many cards. `tall` holds measured heights, so a card grows with its words in any typeface or size. */
 function layOut(ids: readonly string[], width: number, mode: Mode, tall: Readonly<Record<string, number>>): readonly Slot[] {
   const count = ids.length;
   if (mode === 'list') {
@@ -34,10 +34,11 @@ function layOut(ids: readonly string[], width: number, mode: Mode, tall: Readonl
       return slot;
     });
   }
+  const tallest = ids.reduce<number>((most, id) => Math.max(most, tall[id] ?? 0), mode === 'pairs' ? h.pairHeight : h.height);
   if (mode === 'pairs') {
     const w = (width - h.pairGap) / 2;
     return ids.map((_id, index) => ({
-      x: (index % 2) * (w + h.pairGap), y: Math.floor(index / 2) * (h.pairHeight + h.pairGap), w, h: h.pairHeight,
+      x: (index % 2) * (w + h.pairGap), y: Math.floor(index / 2) * (tallest + h.pairGap), w, h: tallest,
       tilt: (index % 2 ? 1 : -1) * h.pairTilt, covered: 0,
     }));
   }
@@ -47,13 +48,13 @@ function layOut(ids: readonly string[], width: number, mode: Mode, tall: Readonl
   const start = (width - (w + step * (count - 1))) / 2;
   return ids.map((_id, index) => {
     const side = index - (count - 1) / 2;
-    return { x: start + index * step, y: Math.abs(side) ** 2 * h.fanDrop, w, h: h.height, tilt: side * h.fanTilt, covered: index < count - 1 ? Math.max(0, w - step) : 0 };
+    return { x: start + index * step, y: Math.abs(side) ** 2 * h.fanDrop, w, h: tallest, tilt: side * h.fanTilt, covered: index < count - 1 ? Math.max(0, w - step) : 0 };
   });
 }
 
 export function useHand(blocks: readonly Block[], width: number) {
-  const { compact, large } = useFlowEnv();
-  const mode: Mode = large ? 'list' : compact ? 'pairs' : 'fan';
+  const { compact, large, fontScale } = useFlowEnv();
+  const mode: Mode = large ? 'list' : compact || fontScale > h.fanMaxScale ? 'pairs' : 'fan';
   const [seen, setSeen] = useState(blocks);
   const [leaving, setLeaving] = useState<readonly Block[]>([]);
   const [tall, setTall] = useState<Readonly<Record<string, number>>>({});
@@ -105,7 +106,7 @@ function HandCard({ block, index, slot: given, mode, current, finished, onMeasur
   const lift = useSharedValue(current ? 1 : 0);
   const ready = useRef(false);
   /** Holds the small figure at the deepest point of the movement, where one exercise looks different from another. */
-  const pose = useSharedValue(h.pose);
+  const pose = useSharedValue<number>(h.pose);
   useLayoutEffect(() => {
     if (reduce) return;
     dealt.value = 0;
@@ -143,19 +144,20 @@ function HandCard({ block, index, slot: given, mode, current, finished, onMeasur
   const progress = done > 0 && !complete ? `${done} of ${total} done` : `${total} sets`;
   const list = mode === 'list';
   const disc = h.discs[Math.max(0, ORDER.indexOf(block.id)) % h.discs.length];
-  const name = <T role="meta" style={s.name}>{move.name}</T>;
+  const name = <T role="meta" style={[lettering.strong, s.name]}>{move.name}</T>;
   const amount = <T role="meta" tone="secondary" style={list ? null : s.centred}>{progress}</T>;
   return (
     <Animated.View style={[s.slot, { zIndex: gone ? 0 : index + 1 }, moving]} pointerEvents="none">
       <Target id={targets.block(block.id)} radius={h.radius}>
         <Turn face={`${block.move}|${progress}`}>
-          <View accessible accessibilityLabel={`${move.name}, ${progress}`} onLayout={list ? (event) => onMeasure(block.id, event.nativeEvent.layout.height) : undefined}
-            style={[s.card, list ? s.cardList : { height: slot.h, paddingRight: h.padX + slot.covered }, current && s.cardNow]}>
-            <View style={s.art}>
-              <View style={[s.disc, { backgroundColor: disc }]} />
-              <PaperFigure movement={move.movement} state="demo" progress={pose} size={list ? h.listFigure : h.figure} />
+          <View accessible accessibilityLabel={`${move.name}, ${progress}`} style={[s.card, list ? null : { minHeight: slot.h, paddingRight: h.padX + slot.covered }, current && s.cardNow]}>
+            <View style={list ? s.row : s.column} onLayout={(event) => onMeasure(block.id, event.nativeEvent.layout.height + (h.padTop + h.ring) * 2)}>
+              <View style={s.art}>
+                <View style={[s.disc, { backgroundColor: disc }]} />
+                <PaperFigure movement={move.movement} state="demo" progress={pose} size={list ? h.listFigure : h.figure} />
+              </View>
+              {list ? <View style={s.words}><T role="bodyStrong">{move.name}</T>{amount}</View> : <>{name}{amount}</>}
             </View>
-            {list ? <View style={s.words}><T role="bodyStrong">{move.name}</T>{amount}</View> : <>{name}{amount}</>}
           </View>
         </Turn>
         {complete ? <View style={s.tick} {...decor}><Icon name="check" size="inline" color={today.week.doneInk} /></View> : null}
@@ -167,15 +169,16 @@ function HandCard({ block, index, slot: given, mode, current, finished, onMeasur
 const s = StyleSheet.create({
   slot: { position: 'absolute', left: 0, top: 0 },
   card: {
-    borderRadius: h.radius, borderCurve: 'continuous', backgroundColor: h.fill, boxShadow: h.shadow, alignItems: 'center', paddingTop: h.padTop,
+    borderRadius: h.radius, borderCurve: 'continuous', backgroundColor: h.fill, boxShadow: h.shadow, paddingVertical: h.padTop,
     paddingHorizontal: h.padX, borderWidth: h.ring, borderColor: h.fill,
   },
   cardNow: { borderColor: today.week.now },
-  cardList: { flexDirection: 'row', gap: t.space.s12, paddingVertical: h.listPadY, paddingHorizontal: h.listPadY },
+  column: { alignItems: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: t.space.s12, padding: h.listPad },
   art: { alignItems: 'center', justifyContent: 'center' },
   disc: { position: 'absolute', width: h.disc, height: h.disc, borderRadius: h.disc },
   words: { flex: 1, minWidth: 0 },
-  name: { fontFamily: t.font.textSemibold, textAlign: 'center' },
+  name: { textAlign: 'center' },
   centred: { textAlign: 'center' },
   tick: {
     position: 'absolute', top: h.tickInset, right: h.tickInset, width: h.tick, height: h.tick, borderRadius: h.tick, alignItems: 'center', justifyContent: 'center',

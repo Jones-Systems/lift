@@ -30,7 +30,7 @@ const REST: Talk = { phase: 'rest', heard: 0, intent: null, asked: '', byVoice: 
 export type Undoable = Readonly<{ reply: Reply; before: AppState; page: PageId }>;
 export type Coach = ReturnType<typeof useCoach>;
 /** The state a deep link opens on. It holds there, alive, until the person taps on. */
-export type Opening = Readonly<{ phase: Phase; intent?: IntentId; mic?: Mic; draft?: string; line?: string; openers?: readonly IntentId[] }>;
+export type Opening = Readonly<{ phase: Phase; intent?: IntentId; mic?: Mic; draft?: string; line?: string; openers?: readonly IntentId[]; /** Plays the page's sample request by itself, once. */ plays?: boolean }>;
 
 export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppState) => void, opening: Opening) {
   const latest = useRef(app);
@@ -90,6 +90,10 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     after(voice.pace.firstWord + total * voice.pace.word + voice.pace.settle, () => think(intent, intent.say, true));
   }, [after, clear, mic, think]);
 
+  useEffect(() => {
+    if (opening.plays) after(voice.pace.curtain, listen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   /** A listening deep link hears its sentence, then waits for a tap instead of sending. */
   useEffect(() => {
     if (opening.phase !== 'listening' || !opening.intent) return;

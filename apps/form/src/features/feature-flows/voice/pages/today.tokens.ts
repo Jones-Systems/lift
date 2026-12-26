@@ -32,11 +32,11 @@ export const today = {
   hand: {
     height: 156, radius: 24, figure: 72, disc: 62, padTop: t.space.s8, padX: t.space.s8, textGap: t.space.s2,
     /** Fanned: neighbours overlap a little. Open: a small gap once there is room. */
-    fanWidth: 100, openGap: 10, pairMax: 176, fanTilt: 1.7, fanDrop: 4,
+    fanWidth: 100, fanMaxScale: 1.15, openGap: 10, pairMax: 176, fanTilt: 1.7, fanDrop: 4,
     /** A column under `compactWidth`: two by two. */
     pairHeight: 132, pairGap: t.space.s8, pairTilt: 1.2,
     /** Large text: one under another, figure at the start. */
-    listFigure: 64, listGap: t.space.s8, listPadY: t.space.s12, listTextLines: 3, listTilt: 0.7,
+    listFigure: 64, listGap: t.space.s8, listPad: t.space.s4, listTilt: 0.7,
     pose: 0.5, raise: 10, ring: 3, tick: 26, tickInset: -6,
     fill: light.color.surface, shadow: light.elevation.e2,
     discs: [light.color.glowWarm, light.color.glowAqua, t.color.selection, light.color.glowSun],
@@ -44,7 +44,7 @@ export const today = {
 
   group: {
     hillTop: 84, hillTopCompact: 70, person: 76, personCompact: 62, paddingX: t.space.s20, paddingBottom: t.space.s14, radius: 30,
-    hill: t.color.selection, peek: 42, inset: 12, sink: 9, swell: 12,
+    hill: t.color.selection, peek: 58, inset: 12, sink: 9, swell: 12,
     waiting: t.color.line, waitingEdge: t.color.controlBorder, stroke: 1.5,
     /** Drawn colours only: the paper figure's own tones and the Open Mat greens. */
     shirts: [t.color.art.shirt, t.color.action, t.color.art.trousers, t.color.art.skin, t.color.art.shirt],

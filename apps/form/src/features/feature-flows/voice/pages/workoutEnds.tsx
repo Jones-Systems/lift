@@ -13,6 +13,7 @@ import { Target, type PageProps } from '../contract';
 import { currentSet, loadWords, MOVES, setTotals, targets, type AppState } from '../model';
 import { Deal, Turn } from '../turn';
 import { unlogSet } from './workoutActive';
+import { HeldFigure } from './workoutFigure';
 import { carryOn, elapsedMs, useRun } from './workoutRest';
 import { workout as w } from './workout.tokens';
 
@@ -26,7 +27,7 @@ export function ReadyWorkout({ app }: PageProps) {
   const stone = compact ? r.stoneCompact : r.stone;
   const { blocks, title, minutes } = app.workout;
   const [heights, setHeights] = useState<Readonly<Record<string, number>>>({});
-  const weave = (index: number) => (index % 2 && !large ? r.weave : 0);
+  const weave = (index: number) => (index % 2 && !large ? (compact ? r.weaveCompact : r.weave) : 0);
   const gap = compact ? w.gap.pageCompact : w.gap.page;
   // The path runs from stone to stone, down the left-hand side.
   const path = useMemo(() => {
@@ -55,7 +56,8 @@ export function ReadyWorkout({ app }: PageProps) {
         </View>
         {large ? null : (
           <View style={[s.hero, { width: hero, height: hero }]}>
-            <PaperFigure decorative movement={MOVES[blocks[0]?.move ?? 'goblet-squat'].movement} state="demo" size={hero} />
+            <Svg {...hidden} width={hero} height={hero} viewBox={`0 0 ${w.stage.box} ${w.stage.box}`} style={StyleSheet.absoluteFill}><Path d={w.stage.blobs.hinge} fill={w.color.blob} /></Svg>
+            <PaperFigure decorative movement={MOVES[blocks[0]?.move ?? 'goblet-squat'].movement} state="demo" size={hero * r.heroFigure} />
           </View>
         )}
       </View>
@@ -74,7 +76,7 @@ export function ReadyWorkout({ app }: PageProps) {
                   <Turn face={`${block.move}|${sets}|${first.kg}`}>
                     <View accessible accessibilityLabel={`${move.name}, ${sets}, ${loadWords(first.kg)}`} style={s.readyRow}>
                       <View style={[s.stone, { width: stone, height: stone, borderTopLeftRadius: topLeft, borderTopRightRadius: topRight, borderBottomRightRadius: bottomRight, borderBottomLeftRadius: bottomLeft }, index % 2 ? s.stoneAqua : s.stoneWarm]}>
-                        <PaperFigure decorative movement={move.movement} size={stone * r.figure} />
+                        <HeldFigure movement={move.movement} size={stone * r.figure} />
                       </View>
                       <View style={s.readyWords}>
                         <T role="bodyStrong">{move.name}</T>
@@ -96,28 +98,33 @@ export function ReadyWorkout({ app }: PageProps) {
 
 /** Fixed scatter, so the pieces always land in the same friendly heap (and stay put under Reduce Motion). */
 const SCATTER = Array.from({ length: w.finish.pieces }, (_unused, index) => {
-  const turn = (index * 137.5) % 360;
-  const side = index % 2 ? 1 : -1;
-  const far = 0.24 + ((index * 37) % 76) / 100;
-  return { x: side * far, up: 0.55 + ((index * 53) % 46) / 100, rest: ((index * 29) % 34) / 100, spin: side * (220 + turn), tone: index % w.color.paper.length, shape: index % 3, late: ((index * 19) % 10) / 100 };
+  // Two unrelated steps through the unit interval: evenly spread, never in rows.
+  const across = (index * 0.618) % 1;
+  const other = (index * 0.755 + 0.3) % 1;
+  return { x: across * 2 - 1, up: 0.45 + other * 0.55, rest: (index * 0.382) % 1, spin: (across < 0.5 ? -1 : 1) * (200 + other * 260), tone: index % w.color.paper.length, shape: index % 3, late: other * 0.16 };
 });
 
-function Piece({ p, piece }: { p: SharedValue<number>; piece: (typeof SCATTER)[number] }) {
+function Piece({ p, piece, width, height }: { p: SharedValue<number>; piece: (typeof SCATTER)[number]; width: number; height: number }) {
   const f = w.finish;
+  const far = piece.x * width * f.spread;
+  const high = piece.up * height * f.rise;
+  const floor = height * (f.floor - piece.rest * f.band);
   const flown = useAnimatedStyle(() => {
     const at = Math.min(1, Math.max(0, (p.value - piece.late) / (1 - piece.late)));
-    const out = 1 - (1 - at) * (1 - at);
-    // Up fast, then a slower paper fall to its own spot by the figure's feet.
-    const up = Math.sin(Math.min(1, at * 1.02) * Math.PI);
-    const drop = at * at;
-    const flutter = Math.sin(at * Math.PI * 5) * (1 - at) * 10;
+    const out = 1 - Math.pow(1 - at, 3);
+    // Up fast in the first third, then a slower, fluttering fall to its own spot by the figure's feet.
+    const rising = Math.min(1, at / 0.3);
+    const fall = Math.max(0, (at - 0.3) / 0.7);
+    const eased = fall * fall * (3 - 2 * fall);
+    const y = -high * (1 - (1 - rising) * (1 - rising)) + (high + floor) * eased;
+    const flutter = Math.sin(at * Math.PI * 6 + piece.x * 4) * (1 - at) * 12;
     return {
       opacity: Math.min(1, at * 12),
       transform: [
-        { translateX: piece.x * f.spreadX * out + flutter },
-        { translateY: -piece.up * f.rise * up + drop * (f.floor - piece.rest * 40) },
-        { rotate: `${piece.spin * out}deg` },
-        { rotateX: `${(1 - at) * 540 * piece.x}deg` },
+        { translateX: far * out + flutter },
+        { translateY: y },
+        { rotate: `${piece.spin * at}deg` },
+        { rotateX: `${(1 - at) * 620}deg` },
       ],
     };
   });
@@ -126,15 +133,16 @@ function Piece({ p, piece }: { p: SharedValue<number>; piece: (typeof SCATTER)[n
 
 function Stone({ index, value, unit, size, drop, tone, format }: { index: number; value: number; unit: string; size: number; drop: number; tone: string; format?: (n: number) => string }) {
   const reduce = useReduceMotion();
-  const { fontScale } = useFlowEnv();
-  const points = useTextPoints(index === 0 ? 'exerciseTitle' : 'sectionTitle');
+  const { fontScale, compact } = useFlowEnv();
+  const role = index > 0 ? 'sectionTitle' : compact ? 'exerciseTitle' : 'pageTitle';
+  const points = useTextPoints(role);
   const grow = 1 + Math.max(0, fontScale - 1) * w.finish.growWithText;
   const p = useSharedValue(reduce ? 1 : 0);
   useEffect(() => { p.value = reduce ? 1 : withDelay(w.finish.stonePause + index * w.finish.stoneStep, withSpring(1, w.motion.hop)); }, [p, reduce, index]);
-  const landed = useAnimatedStyle(() => ({ transform: [{ scale: 0.4 + p.value * 0.6 }, { rotate: `${(1 - p.value) * (index % 2 ? 24 : -24)}deg` }] }));
+  const landed = useAnimatedStyle(() => ({ transform: [{ scale: p.value }, { rotate: `${(1 - p.value) * (index % 2 ? 24 : -24)}deg` }] }));
   return (
-    <Animated.View accessible accessibilityLabel={`${format ? format(value) : value} ${unit}`} style={[s.number, { width: size * grow, height: size * grow, marginTop: drop, backgroundColor: tone }, landed]}>
-      <AnimatedNumber value={value} from={0} durationMs={w.finish.count} role={index === 0 ? 'exerciseTitle' : 'sectionTitle'} format={format} style={points} />
+    <Animated.View accessible accessibilityLabel={`${format ? format(value) : value} ${unit}`} style={[s.number, { minWidth: size * grow, minHeight: size * grow, marginTop: drop, backgroundColor: tone }, landed]}>
+      <AnimatedNumber value={value} from={0} durationMs={w.finish.count} role={role} format={format} style={points} />
       <T role="meta">{unit}</T>
     </Animated.View>
   );
@@ -148,7 +156,7 @@ const lifted = (app: AppState) => app.workout.blocks.flatMap((block) => block.se
 export function FinishedWorkout({ app, update }: PageProps) {
   const reduce = useReduceMotion();
   const run = useRun();
-  const { compact } = useFlowEnv();
+  const { compact, width: column, gutter } = useFlowEnv();
   const f = w.finish;
   const { done } = setTotals(app);
   const early = currentSet(app) !== null;
@@ -185,7 +193,7 @@ export function FinishedWorkout({ app, update }: PageProps) {
           <View style={[s.party, { height: stage }]}>
             <Animated.View {...hidden} style={[s.partySun, { width: sunSize, height: sunSize }, risen]} />
             <PaperFigure movement="stand" state="celebrate" size={compact ? f.figureCompact : f.figure} label="The paper figure cheers with both arms up" />
-            <View {...hidden} style={s.burst}>{SCATTER.map((piece, index) => <Piece key={index} p={p} piece={piece} />)}</View>
+            <View {...hidden} style={s.burst}>{SCATTER.map((piece, index) => <Piece key={index} p={p} piece={piece} width={column - gutter} height={stage} />)}</View>
           </View>
           <View style={s.finishWords}>
             <T role={compact ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header" style={s.middle}>{title}</T>
@@ -201,7 +209,7 @@ export function FinishedWorkout({ app, update }: PageProps) {
       <View style={s.finishWords}>
         {upcoming?.item ? <T role="meta" tone="secondary" style={s.middle}>Next up: {upcoming.item.title}, {upcoming.long}</T> : null}
         {early || lastLogged ? (
-          <LinkAction testID="voice-finish-back" label={early ? 'Go back to my workout' : 'Undo that last set'} icon="undo-2" tone="secondary"
+          <LinkAction testID="voice-finish-back" label={early ? 'Go back to my workout' : 'Undo that last set'} icon="undo-2" tone="secondary" style={s.middleLink}
             onPress={() => { update((now) => (early || !lastLogged ? { ...now, workout: { ...now.workout, status: 'active' } } : unlogSet(now, lastLogged))); carryOn(); }} />
         ) : null}
       </View>
@@ -225,6 +233,7 @@ const s = StyleSheet.create({
   pieceStrip: { height: w.finish.piece / 2 },
   finishWords: { alignItems: 'center', gap: w.gap.hair },
   middle: { textAlign: 'center' },
+  middleLink: { alignSelf: 'center' },
   numbers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'flex-start', gap: w.gap.hair },
-  number: { borderRadius: w.capsule, alignItems: 'center', justifyContent: 'center' },
+  number: { padding: w.gap.tight, borderRadius: w.capsule, alignItems: 'center', justifyContent: 'center' },
 });

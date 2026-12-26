@@ -67,14 +67,14 @@ export function DayMark({ day, done = day.done, scale = 1 }: { day: PlanDay; don
 }
 
 /** Text that follows the reader's size up to `max`, for a band of fixed height such as the seat row. */
-export function CappedText({ role, max, children, tone, center, lines }: {
-  role: TypeRole; max: number; children: string; tone?: 'ink' | 'onAction' | 'secondary'; center?: boolean; lines?: number;
+export function CappedText({ role, max, children, tone, center }: {
+  role: TypeRole; max: number; children: string; tone?: 'ink' | 'onAction' | 'secondary'; center?: boolean;
 }) {
   const { fontScale, emulated } = useFlowEnv();
   const factor = Math.min(fontScale, max);
   const base = typeStyles[role];
   return (
-    <T role={role} tone={tone} maxFontSizeMultiplier={max} numberOfLines={lines}
+    <T role={role} tone={tone} maxFontSizeMultiplier={max}
       style={[emulated ? { fontSize: (base.fontSize ?? 0) * factor, lineHeight: (base.lineHeight ?? 0) * factor } : null, center ? s.centered : null]}>
       {children}
     </T>
@@ -91,7 +91,7 @@ export function SeatAction({ label, hint, icon, onPress, testID }: { label: stri
         <>
           <GradientFill stops={pressed ? today.seat.press : today.seat.fill} radius={today.seat.radius} />
           {icon && !(large && compact) ? <OverFill><Icon name={icon} size={today.seat.glyph} color={today.week.doneInk} /></OverFill> : null}
-          <View style={s.seatLabel}><CappedText role="button" max={today.seat.textMax} tone="onAction" center lines={1}>{label}</CappedText></View>
+          <View style={s.seatLabel}><CappedText role="button" max={today.seat.textMax} tone="onAction" center>{label}</CappedText></View>
         </>
       )}
     </Pressable>
@@ -117,7 +117,7 @@ const s = StyleSheet.create({
   mark: { alignItems: 'center', justifyContent: 'center' },
   centered: { textAlign: 'center' },
   seat: {
-    flex: 1, height: today.seat.height, borderRadius: today.seat.radius, paddingHorizontal: today.seat.paddingX, flexDirection: 'row', alignItems: 'center',
+    flex: 1, minHeight: today.seat.height, borderRadius: today.seat.radius, paddingHorizontal: today.seat.paddingX, flexDirection: 'row', alignItems: 'center',
     justifyContent: 'center', gap: today.seat.gap, boxShadow: today.seat.shadow,
   },
   seatLabel: { flexShrink: 1 },

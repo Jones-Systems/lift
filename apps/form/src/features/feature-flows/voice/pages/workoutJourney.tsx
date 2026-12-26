@@ -6,12 +6,12 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../../../shared/icons';
-import { PaperFigure } from '../../../shared/illustration';
 import { springConfig, timingConfig } from '../../../shared/motion';
 import { PressFeedback } from '../../../shared/motionPrimitives';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { useFlowEnv } from '../../kit';
 import { MOVES, type Block } from '../model';
+import { HeldFigure } from './workoutFigure';
 import { workout as w } from './workout.tokens';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, pointerEvents: 'none' as const };
@@ -40,11 +40,13 @@ function layTrail(blocks: readonly Block[], width: number, mark: number, height:
   blocks.forEach((block, index) => {
     const from = centers[index];
     const last = index === blocks.length - 1;
-    const to: Point = last ? [width - j.step, middle + j.offset] : centers[index + 1];
+    // The last stones trail off level with their mark instead of arriving at another one.
+    const to: Point = last ? [width - j.step, from[1] + (index % 2 ? j.tail : -j.tail)] : centers[index + 1];
     const side = index % 2 ? 1 : -1;
     const lean = (to[0] - from[0]) * 0.32;
-    const a: Point = [from[0] + lean, from[1] + side * arc];
-    const b: Point = [to[0] - lean, to[1] + side * arc];
+    const high = arc * Math.min(1, (to[0] - from[0]) / j.arcPer);
+    const a: Point = [from[0] + lean, from[1] + side * high];
+    const b: Point = [to[0] - lean, to[1] + side * high];
     const curve: Point[] = Array.from({ length: j.samples + 1 }, (_unused, step) => {
       const p = step / j.samples;
       const q = 1 - p;
@@ -96,7 +98,7 @@ function Mark({ block, number, now, seen, size, onPress }: { block: Block; numbe
     <PressFeedback testID={`voice-mark-${block.id}`} accessibilityLabel={`Exercise ${number}, ${move.name}, ${block.sets.length} sets, ${where}`}
       accessibilityHint={now ? undefined : 'Shows this exercise. Your workout stays where it is.'} accessibilityState={{ selected: seen }} onPress={onPress} haptic="selection">
       <Animated.View style={[s.mark, { width: size, height: size }, done ? s.markDone : now ? s.markNow : s.markNext, seen && s.markSeen, grown]}>
-        {done ? <Icon name="check" color={w.color.onStamp} /> : <PaperFigure decorative movement={move.movement} size={size * w.journey.figure} />}
+        <View style={s.inside}>{done ? <Icon name="check" color={w.color.onStamp} /> : <HeldFigure movement={move.movement} size={size * w.journey.figure} />}</View>
       </Animated.View>
     </PressFeedback>
   );
@@ -145,6 +147,7 @@ export function Journey({ blocks, currentId, currentSetId, viewing, width, onLoo
 const s = StyleSheet.create({
   at: { position: 'absolute' },
   mark: { alignItems: 'center', justifyContent: 'center', borderRadius: w.capsule, borderWidth: w.journey.edge, boxShadow: w.shadow.round },
+  inside: { ...StyleSheet.absoluteFill, borderRadius: w.capsule, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   markDone: { backgroundColor: w.color.markDone, borderColor: w.color.markDone },
   markNow: { backgroundColor: w.color.markNow, borderColor: w.color.markNow },
   markNext: { backgroundColor: w.color.markNext, borderColor: w.color.markEdge },

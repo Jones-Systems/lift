@@ -5,13 +5,14 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon } from '../../../shared/icons';
-import { PaperFigure } from '../../../shared/illustration';
 import { timingConfig } from '../../../shared/motion';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { T, useFlowEnv } from '../../kit';
 import { Target } from '../contract';
 import { loadWords, MOVES, targets, type Block, type SetItem } from '../model';
+import { lettering } from '../tokens';
 import { Deal, Turn } from '../turn';
+import { HeldFigure } from './workoutFigure';
 import { workout as w } from './workout.tokens';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, pointerEvents: 'none' as const };
@@ -20,7 +21,7 @@ const c = w.sets;
 type Lay = Readonly<{ widths: readonly number[]; lefts: readonly number[]; total: number; scrolls: boolean; grow: number }>;
 
 function lay(sets: readonly SetItem[], currentId: string | null, width: number, grow: number): Lay {
-  const natural = sets.map((set) => (set.done ? (set.kg === null ? c.doneWords : c.done) : set.id === currentId ? c.now : c.next) * grow);
+  const natural = sets.map((set) => (set.done ? (set.kg === null ? c.doneWords : c.done) : set.id === currentId ? c.now : set.kg === null ? c.nextWords : c.next) * grow);
   const gaps = c.gap * (sets.length - 1);
   const fit = (width - gaps) / natural.reduce((sum, value) => sum + value, 0);
   const scrolls = fit < c.minFit;
@@ -86,11 +87,11 @@ function Ticket({ set, number, now, swapped, fresh, height, cut }: {
       minHeight: height, borderTopLeftRadius: topLeft, borderTopRightRadius: topRight, borderBottomRightRadius: bottomRight, borderBottomLeftRadius: bottomLeft,
     }]}>
       <T role={now ? 'bodyStrong' : 'meta'} tone={now ? 'ink' : 'secondary'} style={s.centre}>Set {number}</T>
-      {set.done ? <Stamp fresh={fresh} /> : swapped ? <PaperFigure decorative movement={move.movement} size={c.figure} /> : null}
+      {set.done ? <Stamp fresh={fresh} /> : swapped ? <HeldFigure movement={move.movement} size={c.figure} style={s.drawn} /> : null}
       {swapped ? <T role="meta" style={[s.centre, s.strong]}>{move.name}</T> : null}
       {set.done || swapped ? <T role="meta" style={s.centre}>{set.reps} reps</T> : (
         <View style={s.reps}>
-          <T role={now ? 'value' : 'sectionTitle'} style={s.centre}>{set.reps}</T>
+          <T role={now ? 'exerciseTitle' : 'sectionTitle'} style={s.centre}>{set.reps}</T>
           <T role="meta" style={s.centre}>reps</T>
         </View>
       )}
@@ -124,8 +125,8 @@ export function SetRow({ block, currentId, freshId, width }: { block: Block; cur
                     <Turn face={`${set.move}|${set.reps}|${set.kg}`}>
                       <Ticket set={set} number={index + 1} now={now} swapped={swapped} fresh={set.id === freshId} height={height} cut={index} />
                       {swapped ? <View style={s.badge} {...hidden}><Icon name="repeat" size="inline" color={w.color.onBadge} /></View> : null}
+                      {now ? <View style={s.tape} {...hidden} /> : null}
                     </Turn>
-                    {now ? <View style={s.tape} {...hidden} /> : null}
                   </Press>
                 </Target>
               </View>
@@ -156,9 +157,10 @@ const s = StyleSheet.create({
   swapped: { backgroundColor: w.color.cardSwapped },
   nowSwapped: { boxShadow: `${w.shadow.warm}, ${w.shadow.now}` },
   centre: { textAlign: 'center' },
-  strong: { fontFamily: w.strongFont },
+  strong: lettering.strong,
   reps: { alignItems: 'center' },
   stamp: { width: c.stamp, height: c.stamp, borderRadius: w.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: w.color.stamp },
+  drawn: { marginTop: c.figureTop, marginBottom: c.figureBottom },
   tape: { position: 'absolute', top: c.tapeTop, alignSelf: 'center', width: c.tapeW, height: c.tapeH, backgroundColor: w.color.tape, transform: [{ rotate: c.tapeTurn }] },
   badge: { position: 'absolute', top: c.badgeTop, right: c.badgeRight, width: c.badge, height: c.badge, borderRadius: w.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: w.color.badge },
 });

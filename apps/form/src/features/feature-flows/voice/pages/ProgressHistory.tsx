@@ -1,8 +1,9 @@
 // History, in place of the charts: everything done, week by week, newest first. Workouts are the big cards with
 // the move that led them; walks and short exercise snacks sit between them as small pebbles. A card opens to
 // show every set, dealt out sideways.
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import { Icon } from '../../../shared/icons';
 import { PaperFigure } from '../../../shared/illustration';
 import { haptic } from '../../../shared/motion';
@@ -10,8 +11,8 @@ import { PressFeedback } from '../../../shared/motionPrimitives';
 import { QuietButton, T, useEffectiveScale, useFlowEnv, useGlyph } from '../../kit';
 import { loadWords, MOVES, type AppState } from '../model';
 import { Deal, Turn } from '../turn';
-import { progress as p, t } from './progress.tokens';
-import { dayWords, entriesOf, grouped, hideHistory, movesSum, WEEKS, weekEntries, weekWords, type Entry, type LoggedMove } from './progressModel';
+import { lettering, progress as p, t } from './progress.tokens';
+import { dayWords, entriesOf, grouped, hideHistory, movesSum, NB, WEEKS, weekEntries, weekWords, type Entry, type LoggedMove } from './progressModel';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, 'aria-hidden': true };
 /** Weeks shown before "Show earlier". */
@@ -21,9 +22,15 @@ export function ProgressHistory({ app }: { app: AppState }) {
   const entries = entriesOf(app);
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(entries[0]?.fresh ? entries[0].id : null);
+  const top = useRef<View>(null);
+  // Opens at its top. On web the frame's scroller keeps the charts' position otherwise.
+  useLayoutEffect(() => {
+    let node = top.current as unknown as { parentElement?: unknown; scrollTop?: number } | null;
+    while (node) { if (node.scrollTop) node.scrollTop = 0; node = (node.parentElement ?? null) as typeof node; }
+  }, []);
   const weeks = Array.from({ length: WEEKS }, (_unused, index) => WEEKS - 1 - index).slice(0, all ? WEEKS : FIRST);
   return (
-    <View style={s.page} testID="progress-history">
+    <View ref={top} style={s.page} testID="progress-history">
       <View style={s.head}>
         <Pressable testID="progress-history-back" accessibilityRole="button" accessibilityLabel="Back to charts" onPress={() => { haptic('light'); hideHistory(); }}
           style={({ pressed }) => [s.back, pressed && s.backPressed]}>
@@ -59,7 +66,7 @@ function Week({ week, entries, open, onOpen, first }: { week: number; entries: r
               <View style={[s.seed, entry.kind === 'walk' && s.seedWalk]} {...hidden} />
               <View style={s.shrink}>
                 <T role="meta" style={s.strong}>{entry.title}</T>
-                <T role="caption" tone="secondary">{`${dayWords(entry.at)}, ${entry.minutes} min`}</T>
+                <T role="caption" tone="secondary">{`${dayWords(entry.at)}, ${entry.minutes}${NB}min`}</T>
               </View>
             </View>
           </Deal>
@@ -70,21 +77,23 @@ function Week({ week, entries, open, onOpen, first }: { week: number; entries: r
 }
 
 function Workout({ entry, open, onPress }: { entry: Entry; open: boolean; onPress: () => void }) {
-  const { large } = useFlowEnv();
+  const { large, stacked } = useFlowEnv();
+  const middle = useSharedValue<number>(p.lift.pose);
   const glyph = useGlyph('notice');
   const check = useGlyph('inline');
   const sum = movesSum(entry.moves);
   const kg = sum.squat + sum.hinge;
   const total = kg > 0 ? `${grouped(kg)} kg` : `${entry.moves.flatMap((item) => item.sets).reduce((reps, set) => reps + set.reps, 0)} reps`;
-  const lead = MOVES[entry.moves[0].move].movement;
-  const when = `${dayWords(entry.at)}, ${entry.minutes} min`;
+  // The move that carried clearly the most weight stands for the workout.
+  const lead = kg === 0 ? MOVES[entry.moves[0].move].movement : sum.hinge > sum.squat * p.history.leadShare ? 'hinge' : 'squat';
+  const when = `${dayWords(entry.at)}, ${entry.minutes}${NB}min`;
   return (
     <View style={[s.card, entry.fresh && s.cardFresh]}>
       <PressFeedback kind="row" testID={`progress-entry-${entry.id}`} haptic="selection" accessibilityLabel={`${entry.title}. ${when}. ${total}.${entry.fresh ? ' Just finished.' : ''}`}
         accessibilityState={{ expanded: open }} accessibilityHint={open ? 'Hides the sets' : 'Shows every set'} onPress={onPress} style={s.row}>
         {large ? null : (
           <View style={s.art} {...hidden}>
-            <PaperFigure movement={lead} size={p.history.figure} state={entry.fresh ? 'celebrate' : open ? 'demo' : 'still'} />
+            <PaperFigure movement={lead} size={p.history.figure} state={entry.fresh ? 'celebrate' : 'demo'} progress={open || entry.fresh ? undefined : middle} />
             <View style={[s.plate, lead === 'hinge' ? s.plateHinge : lead === 'push' ? s.platePush : s.plateSquat]} />
           </View>
         )}
@@ -97,9 +106,9 @@ function Workout({ entry, open, onPress }: { entry: Entry; open: boolean; onPres
           ) : null}
           <T role="bodyStrong">{entry.title}</T>
           <T role="meta" tone="secondary">{when}</T>
-          {large ? <T role="bodyStrong">{total}</T> : null}
+          {stacked ? <T role="bodyStrong">{total}</T> : null}
         </View>
-        {large ? null : <T role="bodyStrong">{total}</T>}
+        {stacked ? null : <T role="bodyStrong">{total}</T>}
         <Turn face={open ? 'open' : 'closed'}><Icon name={open ? 'chevron-up' : 'chevron-down'} size={glyph} color={t.color.secondary} /></Turn>
       </PressFeedback>
       {open ? <View style={s.moves}>{entry.moves.map((item, index) => <Sets key={index} item={item} from={index} />)}</View> : null}
@@ -133,7 +142,7 @@ function Sets({ item, from }: { item: LoggedMove; from: number }) {
 const s = StyleSheet.create({
   page: { gap: p.history.group },
   shrink: { flexShrink: 1, minWidth: 0 },
-  strong: { fontFamily: p.font.strong },
+  strong: lettering.strong,
   head: { flexDirection: 'row', alignItems: 'center', gap: p.gap },
   back: { width: p.history.back, height: p.history.back, borderRadius: p.history.back, alignItems: 'center', justifyContent: 'center', backgroundColor: p.color.surface, boxShadow: p.shadow.card },
   backPressed: { backgroundColor: t.color.selection },

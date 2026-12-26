@@ -26,6 +26,7 @@ import { useCoach, type Coach, type Opening, type Phase } from './useCoach';
 
 export const VOICE_STATES = [
   { id: 'workout', label: 'Mid-workout' },
+  { id: 'watch', label: 'Watch it happen' },
   { id: 'listening', label: 'Listening' },
   { id: 'thinking', label: 'Thinking' },
   { id: 'doing', label: 'Doing' },
@@ -48,6 +49,7 @@ const atRest: Opening = { phase: 'rest' };
 const scene = (page: PageId, opening: Opening = atRest, active = page === 'workout', placement: Placement = 'corner'): Scene => ({ page, active, opening, placement });
 const SCENES: Readonly<Record<Exclude<VoiceState, 'places'>, Scene>> = {
   workout: scene('workout'),
+  watch: scene('workout', { phase: 'rest', plays: true }),
   listening: scene('workout', { phase: 'listening', intent: 'swap-sets' }),
   thinking: scene('workout', { phase: 'thinking', intent: 'swap-sets' }),
   doing: scene('workout', { phase: 'doing', intent: 'swap-sets' }),

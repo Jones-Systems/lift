@@ -11,7 +11,7 @@ import { fadeTiming, haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { T, useFlowEnv, type TProps } from '../kit';
 import { intentById, type IntentId } from './model';
-import { t, voice } from './tokens';
+import { lettering, t, voice } from './tokens';
 import { Turn } from './turn';
 import type { Coach, Phase } from './useCoach';
 
@@ -61,7 +61,7 @@ export function Bubble({ coach, short, tail, extra, onLayout }: {
             {phase === 'listening' ? <View style={s.liveDot} /> : null}
             <Said role="caption" tone="secondary" accessibilityLiveRegion="polite" style={s.flex}>{STATUS[phase]}</Said>
           </View>
-          {yours ? <Words words={coach.words} role={short ? 'button' : 'sectionTitle'} /> : <Turn face={phase}><View style={s.body}><Body coach={coach} short={short} /></View></Turn>}
+          {yours ? <Words words={coach.words} role={short ? 'button' : 'sectionTitle'} /> : <View style={s.said}><Turn face={phase}><View style={s.body}><Body coach={coach} short={short} /></View></Turn></View>}
           {extra ?? null}
           <CloseButton coach={coach} />
         </View>
@@ -91,6 +91,9 @@ const CLOSE_LABEL: Partial<Record<Phase, string>> = { listening: 'Stop listening
 
 function Body({ coach, short }: { coach: Coach; short: boolean }) {
   const { phase, reply } = coach;
+  const { large } = useFlowEnv();
+  /** Large words on a short screen: the hints step aside so the page being changed keeps its room. */
+  const tight = short && large;
   const lead: TypeRole = short ? 'button' : 'sectionTitle';
   if (phase === 'listening') {
     return (
@@ -104,12 +107,12 @@ function Body({ coach, short }: { coach: Coach; short: boolean }) {
     return coach.mic === 'off' ? (
       <>
         <Said role={lead} testID="voice-denied">I can’t hear you, but I can read.</Said>
-        <Said role="meta" tone="secondary">The microphone is off for Form. Type to me below, or pick one.</Said>
+        <Said role="meta" tone="secondary">{tight ? `The microphone is off for ${lettering.name}.` : `The microphone is off for ${lettering.name}. Type to me below, or pick one.`}</Said>
       </>
     ) : (
       <>
         <Said role={lead}>{coach.greeting}</Said>
-        <Said role="meta" tone="secondary">Type it, pick one, or tap me and talk.</Said>
+        {tight ? null : <Said role="meta" tone="secondary">Type it, pick one, or tap me and talk.</Said>}
       </>
     );
   }
@@ -137,8 +140,19 @@ function Body({ coach, short }: { coach: Coach; short: boolean }) {
   return (
     <>
       <Said role={lead} accessibilityRole="header" accessibilityLiveRegion="polite" testID="voice-answer-headline">{reply?.headline}</Said>
-      <Said role="meta" tone="secondary">{reply?.why}</Said>
+      {phase === 'done' ? <Why text={reply?.why ?? ''} folded={tight} /> : <Said role="meta" tone="secondary">{reply?.why}</Said>}
     </>
+  );
+}
+
+/** The coach's reason. On a short screen with large words it opens on demand, so the change itself stays in view. */
+function Why({ text, folded }: { text: string; folded: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!folded || open) return <Said role="meta" tone="secondary">{text}</Said>;
+  return (
+    <Pressable testID="voice-why" accessibilityRole="button" accessibilityLabel="Why?" accessibilityState={{ expanded: false }} onPress={() => { haptic('selection'); setOpen(true); }} style={s.why}>
+      <Said role="bodyStrong" tone="action">Why?</Said>
+    </Pressable>
   );
 }
 
@@ -255,10 +269,13 @@ function Dealt({ index, children }: { index: number; children: ReactNode }) {
 }
 
 export function Chip({ action, grow, testID }: { action: Action; grow?: boolean; testID?: string }) {
+  const { compact, large } = useFlowEnv();
+  // Two actions side by side on a small phone with large words: the words matter more than the glyph.
+  const glyph = action.icon && !(grow && compact && large);
   return (
     <Pressable testID={testID ?? `voice-${action.id}`} accessibilityRole="button" accessibilityLabel={action.label} onPress={() => { haptic('selection'); action.run(); }}
       style={({ pressed }) => [s.chip, action.strong ? s.chipStrong : null, grow ? s.flex : null, pressed && (action.strong ? s.chipStrongPressed : s.chipPressed)]}>
-      {action.icon ? <Icon name={action.icon} size="notice" color={action.strong ? t.color.onAction : t.color.ink} /> : null}
+      {glyph && action.icon ? <Icon name={action.icon} size="notice" color={action.strong ? t.color.onAction : t.color.ink} /> : null}
       <Said role="bodyStrong" numberOfLines={1} style={action.strong ? s.chipStrongText : null}>{action.label}</Said>
     </Pressable>
   );
@@ -288,6 +305,8 @@ const s = StyleSheet.create({
     paddingHorizontal: voice.bubble.paddingX, paddingTop: voice.bubble.paddingTop, paddingBottom: voice.bubble.paddingBottom, gap: voice.bubble.gap,
     borderRadius: voice.bubble.radius, borderCurve: 'continuous', backgroundColor: voice.color.cream, boxShadow: voice.shadow.bubble,
   },
+  /** The words on their way out are cut at the bubble's edge, so a bubble that gets shorter never spills them. */
+  said: { overflow: 'hidden', marginHorizontal: -voice.bubble.paddingX, paddingHorizontal: voice.bubble.paddingX },
   body: { gap: voice.bubble.gap },
   bubbleYours: { backgroundColor: t.color.selection },
   bubbleShort: { paddingTop: voice.frame.top, paddingBottom: voice.frame.top, gap: voice.frame.hair },
@@ -302,6 +321,7 @@ const s = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   closePressed: { backgroundColor: t.color.line },
+  why: { minHeight: voice.close.size, justifyContent: 'center', alignSelf: 'flex-start' },
   words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: voice.bubble.wordGap },
   dots: { flexDirection: 'row', alignItems: 'center', gap: voice.dots.gap, paddingVertical: voice.frame.hair },
   dot: { width: voice.dots.size, height: voice.dots.size, borderRadius: voice.dots.size, backgroundColor: t.color.line },

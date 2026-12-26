@@ -188,8 +188,18 @@ export const valueOf = (sum: Pick<Sum, 'squat' | 'hinge' | 'push'>, lift: LiftId
 /** What one drawn plate stands for. Push-ups are bodyweight, so their plates are counted in repetitions. */
 export const plateOf = (range: RangeId, lift: LiftId) => (lift === 'push' ? { week: 10, month: 25, lifetime: 100 }[range] : { week: 200, month: 500, lifetime: 2000 }[range]);
 
+/** Keeps a number and its unit on one line. */
+export const NB = '\u00a0';
+
+/** Whole plates and one thinner one for the rest. The rest is never so thin that it reads as a stray line. */
+export const platesFor = (value: number, plate: number) => {
+  const whole = Math.floor(value / plate);
+  const rest = value / plate - whole;
+  return whole + (rest < 0.2 ? 0 : Math.max(0.4, rest));
+};
+
 export const grouped = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-export const amount = (n: number, lift: LiftId) => (lift === 'push' ? `${grouped(n)} push-up${Math.round(n) === 1 ? '' : 's'}` : `${grouped(n)} kg`);
+export const amount = (n: number, lift: LiftId) => (lift === 'push' ? `${grouped(n)}${NB}push-up${Math.round(n) === 1 ? '' : 's'}` : `${grouped(n)}${NB}kg`);
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 const ELEPHANT_KG = 5000;
@@ -210,7 +220,9 @@ export function headlineOf(buckets: readonly Bucket[], range: RangeId, lift: Lif
   }
   const name = { all: '', squat: 'Squats, ', push: 'Push-ups, ', hinge: 'Hinges, ' }[lift];
   if (range === 'lifetime') {
-    return { title: lift === 'all' ? 'Since you started in February' : `${name}since February`, value: values[last], unit, fact: lift === 'push' ? 'Bodyweight, so these are counted in reps.' : `That’s ${elephants(values[last])} elephants. Really.` };
+    return { title: lift === 'all' ? 'Since you started in February' : `${name}since February`, value: values[last], unit, 
+      fact: `${lift === 'push' ? 'Bodyweight, so we count reps.' : `That’s ${elephants(values[last])} elephants. Really.`} You got here in ${buckets[last].sum.workouts} workouts.`,
+    };
   }
   const title = `${lift === 'all' ? 'The last' : `${name}last`} ${values.length} ${range === 'week' ? 'weeks' : 'months'}`;
   const value = values.reduce((sum, item) => sum + item, 0);
@@ -224,7 +236,10 @@ export function headlineOf(buckets: readonly Bucket[], range: RangeId, lift: Lif
   // The week in progress is left out: it still has workouts to come.
   const rises = values.slice(1, last).filter((item, index) => item > values[index]).length;
   const climbing = rises * 2 > last - 1;
-  return { title, value, unit, fact: `${climbing ? 'Climbing most weeks. ' : ''}${amount(values[last], lift)} so far this week.` };
+  const ahead = buckets[last].planned;
+  if (lift === 'push') return { title, value, unit, fact: `Bodyweight, so we count reps. ${climbing ? 'Climbing most weeks, ' : ''}${values[last]} so far this week.` };
+  const toCome = ahead?.workouts ?? 0;
+  return { title, value, unit, fact: `${climbing ? 'Climbing most weeks. ' : ''}${amount(values[last], lift)} so far this week${toCome ? `, with ${toCome === 1 ? 'one workout' : `${toCome === 2 ? 'two' : toCome} workouts`} to come` : ''}.` };
 }
 
 /* ---------------- minutes ---------------- */
@@ -241,7 +256,7 @@ export function daysOf(app: AppState): readonly Day[] {
     const snacks = mine.filter((entry) => entry.kind === 'snack');
     return {
       at, label: dayShort(at), words: dayWords(at), today: at === TODAY, minutes: add(mine), long: add(mine.filter((entry) => entry.kind !== 'snack')),
-      snacks: snacks.map((entry) => entry.minutes), done: mine.map((entry) => `${entry.title}, ${entry.minutes} min`).join('. '),
+      snacks: snacks.map((entry) => entry.minutes), done: mine.map((entry) => `${entry.title}, ${entry.minutes}${NB}min`).join('. '),
     };
   });
 }

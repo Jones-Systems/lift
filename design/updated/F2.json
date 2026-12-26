@@ -21,6 +21,10 @@
       "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=workout"
     },
     {
+      "title": "Watch it happen",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=watch"
+    },
+    {
       "title": "Listening",
       "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=listening"
     },
@@ -39,6 +43,14 @@
     {
       "title": "Today",
       "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=today"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=plan"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=progress"
     },
     {
       "title": "Pause and ask",

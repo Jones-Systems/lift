@@ -5,6 +5,17 @@ import { flow, L, light, t, type GradientStops } from '../tokens';
 
 export { flow, L, light, t };
 
+/**
+ * Lettering. Headlines and text come from the shared type roles that `T` and `Said` draw (Open Mat's Bricolage and
+ * Atkinson by default). These are the only extra weights any page may ask for, so a change of typeface is made here
+ * and in the roles, never screen by screen. The app writes its own name in lowercase.
+ */
+export const lettering = {
+  name: 'form',
+  strong: { fontFamily: t.font.textSemibold },
+  bold: { fontFamily: t.font.textBold },
+} as const;
+
 export const voice = {
   /** Widest the phone column grows in a desktop browser. */
   columnMax: flow.columnMaxWidth,
@@ -22,7 +33,7 @@ export const voice = {
   seat: { height: 80, gap: t.space.s12, button: 56, right: t.space.s16 },
   bar: { height: 60, icon: 24, pillW: 56, pillH: 30, pillRadius: t.radius.tabPill, labelGap: t.space.s2 },
   /** Alternative placement: the coach stands in the middle of the tab bar and rises above it. */
-  centre: { rise: 22, slot: 84, bottom: 8 },
+  centre: { rise: 22, slot: 84, slotCompact: 72, bottom: 8 },
 
   coach: {
     size: 66,
@@ -97,6 +108,8 @@ export const voice = {
 
   /** Conversation pace in milliseconds: how long a sample state lasts, not how long anything animates. */
   pace: {
+    /** The self-playing screen waits this long before it taps the coach. */
+    curtain: 1500,
     firstWord: 650, word: 190, settle: 1100, think: 2100,
     /** From one tossed seed to the next. A step's change lands `land` after its toss. */
     step: 1250, land: 460, finish: 650,

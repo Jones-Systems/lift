@@ -1,6 +1,6 @@
 // The running workout, top to bottom: time and pause, the path through the exercises, the movement on its stage,
 // this exercise's sets, and the length of a rest. Everything the coach can change sits on a `Target`.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../../shared/icons';
 import { PressFeedback } from '../../../shared/motionPrimitives';
@@ -8,6 +8,7 @@ import { T, useFlowEnv, useGlyph } from '../../kit';
 import { Target, useStage, type PageProps } from '../contract';
 import { clock, currentSet, MOVES, PAUSE_OPENERS, targets, type AppState } from '../model';
 import { Turn } from '../turn';
+import { HeldFigure } from './workoutFigure';
 import { Journey } from './workoutJourney';
 import { carryOn, changeRest, elapsedMs, endRest, hold, look, useNow, useRun } from './workoutRest';
 import { MoveStage, RestStage } from './workoutStage';
@@ -64,12 +65,22 @@ export function ActiveWorkout({ app, update, askCoach }: PageProps) {
   }, [restSeconds]);
   // The coach works on the current exercise, so a peek at another one closes when it starts looking.
   useEffect(() => { if (looking.length) look(null); }, [looking]);
+  // After an exercise's last set, its tickets stay long enough to see the stamp land; then the next ones are dealt.
+  const here = now?.block.id ?? null;
+  const [dealt, setDealt] = useState(here);
+  const restingNow = run.rest !== null;
+  useEffect(() => {
+    if (here === dealt) return undefined;
+    const id = setTimeout(() => setDealt(here), restingNow ? w.sets.linger : 0);
+    return () => clearTimeout(id);
+  }, [here, dealt, restingNow]);
 
   if (!now) return null;
   const viewed = blocks.find((block) => block.id === run.viewing) ?? null;
   const block = viewed ?? now.block;
   const blockIndex = blocks.indexOf(block);
-  const next = blocks[now.blockIndex + 1];
+  const row = viewed ?? blocks.find((item) => item.id === dealt) ?? now.block;
+  const next = blocks[(viewed ? blockIndex : now.blockIndex) + 1];
   const resting = run.rest && !viewed ? run.rest : null;
   const from = resting ? blocks.flatMap((item) => item.sets.map((set, index) => ({ set, index, item }))).find(({ set }) => set.id === resting.after) : null;
   const pause = () => { hold(); askCoach('Taking a breather? I’m here if something’s not right.', PAUSE_OPENERS); };
@@ -81,14 +92,14 @@ export function ActiveWorkout({ app, update, askCoach }: PageProps) {
       <Turn face={resting && from ? `rest|${resting.after}` : 'move'}>
         {resting && from ? (
           <RestStage rest={resting} heldAt={run.heldAt} doneNumber={from.index + 1} width={width}
-            next={{ move: now.set.move, set: now.set, number: now.setIndex + 1, sameMove: now.set.move === from.set.move }}
+            next={{ move: now.set.move, number: now.setIndex + 1, sameMove: now.set.move === from.set.move }}
             onUndo={() => { update((state) => unlogSet(state, resting.after)); endRest(); }} />
         ) : (
           <MoveStage moveId={shown.move} block={block} set={shown} setIndex={viewed ? 0 : now.setIndex} paused={held} width={width}
             peek={viewed ? (blockIndex < now.blockIndex ? 'earlier' : 'later') : null} />
         )}
       </Turn>
-      <SetRow key={block.id} block={block} currentId={viewed ? null : now.set.id} freshId={run.lastLogged} width={width} />
+      <SetRow key={row.id} block={row} currentId={viewed ? null : now.set.id} freshId={run.lastLogged} width={width} />
       <View style={large ? s.extrasLarge : s.extras}>
         <Target id={targets.rest} radius={w.extras.minHeight / 2}>
           <Turn face={restSeconds}>
@@ -98,7 +109,15 @@ export function ActiveWorkout({ app, update, askCoach }: PageProps) {
             </View>
           </Turn>
         </Target>
-        <T role="meta" tone="secondary" style={large ? null : s.after}>{next ? `After this: ${MOVES[next.move].name}` : 'This is your last exercise'}</T>
+        {next ? (
+          <View style={[s.after, !large && s.fill]} accessible accessibilityLabel={`After this, ${MOVES[next.move].name}, ${next.sets.length} sets of ${next.sets[0].reps}`}>
+            <View style={s.nextStone}><HeldFigure movement={MOVES[next.move].movement} size={w.extras.stone * w.extras.figure} /></View>
+            <View style={s.afterWords}>
+              <T role="meta" tone="secondary">After this</T>
+              <T role="bodyStrong">{MOVES[next.move].name}</T>
+            </View>
+          </View>
+        ) : <T role="meta" tone="secondary" style={large ? null : s.fill}>This is your last exercise. Nearly there.</T>}
       </View>
     </View>
   );
@@ -116,5 +135,9 @@ const s = StyleSheet.create({
   extras: { flexDirection: 'row', alignItems: 'center', gap: w.gap.page },
   extrasLarge: { alignItems: 'flex-start', gap: w.gap.tight },
   rest: { flexDirection: 'row', alignItems: 'center', gap: w.gap.tight, minHeight: w.extras.minHeight, paddingHorizontal: w.extras.padX, borderRadius: w.capsule, backgroundColor: w.color.pill },
-  after: { flex: 1 },
+  after: { flexDirection: 'row', alignItems: 'center', gap: w.gap.tight },
+  fill: { flex: 1 },
+  afterWords: { flexShrink: 1 },
+  nextStone: { width: w.extras.stone, height: w.extras.stone, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: w.color.stoneGreen,
+    borderTopLeftRadius: w.extras.cut[0], borderTopRightRadius: w.extras.cut[1], borderBottomRightRadius: w.extras.cut[2], borderBottomLeftRadius: w.extras.cut[3] },
 });

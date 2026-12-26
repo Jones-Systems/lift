@@ -11,18 +11,19 @@ import { haptic, motionEasing, timingConfig } from '../../../shared/motion';
 import { PressFeedback } from '../../../shared/motionPrimitives';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { T, useFlowEnv, useGlyph } from '../../kit';
-import { clock, loadWords, MOVES, type Block, type MoveId, type SetItem } from '../model';
+import { clock, MOVES, type Block, type MoveId, type SetItem } from '../model';
 import { Turn } from '../turn';
 import { changeRest, restLeft, useNow, type Rest } from './workoutRest';
+import { amountWords, HeldFigure } from './workoutFigure';
 import { workout as w } from './workout.tokens';
 
 const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, pointerEvents: 'none' as const };
 
 /** Small rounded action used on the stage. */
-export function Pill({ label, icon, onPress, testID }: { label: string; icon: IconName; onPress: () => void; testID: string }) {
+export function Pill({ label, full, icon, onPress, testID }: { label: string; full?: string; icon: IconName; onPress: () => void; testID: string }) {
   const glyph = useGlyph('inline');
   return (
-    <PressFeedback testID={testID} accessibilityLabel={label} onPress={onPress} haptic="selection" style={s.pill}>
+    <PressFeedback testID={testID} accessibilityLabel={full ?? label} onPress={onPress} haptic="selection" style={s.pill}>
       <Icon name={icon} size={glyph} />
       <T role="bodyStrong" style={s.pillLabel}>{label}</T>
     </PressFeedback>
@@ -41,7 +42,7 @@ function Split({ picture, words, art }: { picture: ReactNode; words: ReactNode; 
   );
 }
 
-const artSize = (width: number, compact: boolean, large: boolean) => (large ? Math.min(width, w.stage.height) : width * (compact ? w.stage.shareCompact : w.stage.share));
+const artSize = (width: number, compact: boolean, large: boolean) => (large ? (compact ? w.stage.largeCompact : w.stage.large) : width * (compact ? w.stage.shareCompact : w.stage.share));
 
 /* ---------------- moving ---------------- */
 
@@ -51,24 +52,31 @@ export function MoveStage({ moveId, block, set, setIndex, peek, paused, width }:
   peek: 'earlier' | 'later' | null; paused: boolean; width: number;
 }) {
   const { compact, large } = useFlowEnv();
+  const reduce = useReduceMotion();
   const move = MOVES[moveId];
   const art = artSize(width, compact, large);
   const paper = art + (large ? 0 : w.stage.bleed);
   const k = w.stage;
-  const amount = peek ? `${block.sets.length} sets of ${set.reps} · ${loadWords(set.kg)}` : `${set.reps} reps · ${loadWords(set.kg)}`;
+  const kind = move.movement === 'hinge' || move.movement === 'push' ? move.movement : 'squat';
+  const tall = art * k.figure[kind];
+  const label = `${move.name}, shown by the paper figure`;
+  const amount = amountWords(peek ? `${block.sets.length} sets of ${set.reps}` : `${set.reps} reps`, set.kg, peek !== null);
   const above = peek === 'earlier' ? 'You’ve finished this' : peek === 'later' ? 'Coming up' : `Set ${setIndex + 1} of ${block.sets.length}`;
   return (
     <Turn face={`${moveId}|${peek ? block.id : ''}`}>
       <Split art={art}
         picture={(
-          <View style={large ? s.centred : null}>
+          <View style={[{ width: art, height: art }, large && s.centred]}>
             <View {...hidden} style={[s.paper, { width: paper, height: art, left: large ? 0 : -k.bleed }]}>
               <View style={[s.sunSpot, { width: k.sun.size, height: k.sun.size, left: paper * k.sun.left, top: k.sun.top }]} />
               <Svg width={paper} height={art} viewBox={`0 0 ${k.box} ${k.box}`} preserveAspectRatio="none">
-                <Path d={k.blobs[move.movement === 'hinge' || move.movement === 'push' ? move.movement : 'squat']} fill={paused ? w.color.blobCalm : w.color.blob} />
+                <Path d={k.blobs[kind]} fill={paused ? w.color.blobCalm : w.color.blob} />
               </Svg>
             </View>
-            <PaperFigure testID="voice-stage-figure" movement={move.movement} state="demo" paused={paused} size={art * k.figure} label={`${move.name}, shown by the paper figure`} style={large ? null : s.figure} />
+            <View style={[s.figure, { left: (art - tall) / 2 }]}>
+              {reduce ? <HeldFigure movement={move.movement} size={tall} label={label} />
+                : <PaperFigure testID="voice-stage-figure" movement={move.movement} state="demo" paused={paused} size={tall} label={label} />}
+            </View>
           </View>
         )}
         words={(
@@ -124,7 +132,20 @@ function Light({ rest, heldAt, size }: { rest: Rest; heldAt: number | null; size
   );
 }
 
-/** Two paper suns and the figure, all on one breath. The outer one follows a little behind. */
+/** A sun cut from paper: a round with soft points, as one path. */
+const RAYS = (() => {
+  const { box, points, pointDepth } = w.rest;
+  const middle = box / 2;
+  const reach = middle / (1 + pointDepth);
+  const edge = Array.from({ length: points * 14 }, (_unused, index) => {
+    const angle = (index / (points * 14)) * Math.PI * 2;
+    const far = reach * (1 + pointDepth * Math.cos(angle * points));
+    return `${index ? 'L' : 'M'}${(middle + Math.sin(angle) * far).toFixed(1)} ${(middle - Math.cos(angle) * far).toFixed(1)}`;
+  });
+  return `${edge.join(' ')} Z`;
+})();
+
+/** The sun opens and turns a little on each breath in; the round paper on it and the figure follow. */
 function Breathing({ still, size }: { still: boolean; size: number }) {
   const r = w.rest;
   const breath = useSharedValue(0);
@@ -135,16 +156,18 @@ function Breathing({ still, size }: { still: boolean; size: number }) {
     breath.value = 0;
     trail.value = 0;
     breath.value = cycle();
-    trail.value = withDelay(240, cycle());
+    trail.value = withDelay(160, cycle());
     return () => { cancelAnimation(breath); cancelAnimation(trail); };
   }, [still, breath, trail, r]);
-  const halo = useAnimatedStyle(() => ({ transform: [{ scale: r.sunRest + trail.value * r.haloGrow }] }));
+  const rays = useAnimatedStyle(() => ({ transform: [{ scale: r.raysRest + trail.value * r.raysGrow }, { rotate: `${trail.value * r.raysTurn}deg` }] }));
   const sun = useAnimatedStyle(() => ({ transform: [{ scale: r.sunRest + breath.value * r.sunGrow }] }));
   const figure = useAnimatedStyle(() => ({ transformOrigin: 'bottom', transform: [{ scaleY: 1 + breath.value * r.figureGrow }, { scaleX: 1 + breath.value * r.figureGrow * 0.6 }] }));
   const disc = (share: number) => ({ width: size * share, height: size * share, left: (size * (1 - share)) / 2, top: (size * (1 - share)) / 2 });
   return (
     <>
-      <Animated.View {...hidden} style={[s.disc, s.halo, disc(r.halo), halo]} />
+      <Animated.View {...hidden} style={[s.disc, disc(r.rays), rays]}>
+        <Svg width="100%" height="100%" viewBox={`0 0 ${r.box} ${r.box}`}><Path d={RAYS} fill={w.color.sunCore} /></Svg>
+      </Animated.View>
       <Animated.View {...hidden} style={[s.disc, s.sun, disc(r.sun), sun]} />
       <Animated.View {...hidden} style={[s.breather, figure]}><PaperFigure decorative movement="stand" size={size * r.figure} /></Animated.View>
     </>
@@ -166,7 +189,7 @@ function Ready({ on, children }: { on: boolean; children: ReactNode }) {
 
 export function RestStage({ rest, heldAt, doneNumber, next, width, onUndo }: {
   rest: Rest; heldAt: number | null; doneNumber: number;
-  next: { move: MoveId; set: SetItem; number: number; sameMove: boolean }; width: number; onUndo: () => void;
+  next: { move: MoveId; number: number; sameMove: boolean }; width: number; onUndo: () => void;
 }) {
   const { compact, large } = useFlowEnv();
   const reduce = useReduceMotion();
@@ -194,15 +217,12 @@ export function RestStage({ rest, heldAt, doneNumber, next, width, onUndo }: {
         <View style={s.lines}>
           <Turn face={line}><T role="bodyStrong" tone="action">{line}</T></Turn>
           {over ? <T>Take a little longer if you like.</T> : (
-            <T role={compact ? 'pageTitle' : 'display'} accessibilityRole="timer" accessibilityLabel={`${clock(Math.ceil(left / 1000))} of rest left`} style={s.count}>{clock(Math.ceil(left / 1000))}</T>
+            <T role={compact || large ? 'pageTitle' : 'stat'} accessibilityRole="timer" accessibilityLabel={`${clock(Math.ceil(left / 1000))} of rest left`} style={s.count}>{clock(Math.ceil(left / 1000))}</T>
           )}
-          <Turn face={`${next.set.id}|${next.move}|${next.set.reps}|${next.set.kg}`}>
-            <T role="bodyStrong">{then}</T>
-            <T role="meta" tone="secondary">{next.set.reps} reps · {loadWords(next.set.kg)}</T>
-          </Turn>
+          <Turn face={then}><T role="bodyStrong">{then}</T></Turn>
           <View style={s.pills}>
-            <Pill testID="voice-rest-add" label="+30 seconds" icon="timer" onPress={() => changeRest(w.rest.add)} />
-            <Pill testID="voice-rest-undo" label={`Undo set ${doneNumber}`} icon="undo-2" onPress={onUndo} />
+            <Pill testID="voice-rest-add" label="+30 sec" full="Add 30 seconds of rest" icon="timer" onPress={() => changeRest(w.rest.add)} />
+            <Pill testID="voice-rest-undo" label={compact && !large ? 'Undo' : `Undo set ${doneNumber}`} full={`Undo set ${doneNumber}`} icon="undo-2" onPress={onUndo} />
           </View>
         </View>
       )} />
@@ -219,10 +239,9 @@ const s = StyleSheet.create({
   lines: { gap: w.gap.hair },
   paper: { position: 'absolute', top: 0 },
   sunSpot: { position: 'absolute', borderRadius: w.capsule, backgroundColor: w.color.sun },
-  figure: { alignSelf: 'center' },
+  figure: { position: 'absolute', bottom: 0 },
   cue: { marginTop: w.gap.hair },
   disc: { position: 'absolute', borderRadius: w.capsule },
-  halo: { backgroundColor: w.color.sunSoft },
   sun: { backgroundColor: w.color.sun },
   breather: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   ringBox: { position: 'absolute' },
