@@ -7,7 +7,8 @@ import { billingPage } from '../live/src/auth-billing-pages.mjs';
 const path = '/v1/me/plus-preview';
 const eligible = { accountId: 'tester', eligible: true, skipped: false };
 const skipped = { ...eligible, skipped: true };
-const access = { accountId: 'tester', active: ['form_plus'], grants: [{ source: 'preview' }] };
+const grant = { entitlement: 'form_plus', source: 'preview', environment: 'zero_charge', active: true, expiresAt: null };
+const access = { accountId: 'tester', active: ['form_plus'], grants: [grant] };
 
 async function setup(...responses) {
   const calls = [], accepted = [], button = {}, message = {};
@@ -52,6 +53,21 @@ test('one tap confirms account-bound access without sending payment or calling c
   assert.deepEqual(JSON.parse(calls[1].body), { accountId: 'tester' });
   assert.ok(calls[1].headers.get('Idempotency-Key'));
   assert.deepEqual(accepted, [access]);
+});
+
+test('Skip only confirms an active zero-charge Form Plus preview even with mixed grants', async () => {
+  const other = { ...grant, source: 'promo' };
+  for (const grants of [[], [null], [other], [{ ...grant, active: false }], [{ ...grant, environment: 'sandbox' }],
+    [{ ...grant, entitlement: 'other' }], [{ ...grant, expiresAt: '2027-01-01' }]]) {
+    const state = await setup(eligible, skipped, { ...access, grants });
+    await state.button.onclick();
+    assert.deepEqual(state.accepted, []);
+    assert.equal(state.button.disabled, false);
+  }
+  const mixed = { ...access, grants: [other, grant] };
+  const state = await setup(eligible, skipped, mixed);
+  await state.button.onclick();
+  assert.deepEqual(state.accepted, [mixed]);
 });
 
 test('a failed confirmation keeps the same request key and requires a fresh entitlement', async () => {

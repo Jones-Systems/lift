@@ -206,6 +206,9 @@ export async function offerPreview(client, accountId, panel, onAccess) {
       if (access?.accountId !== accountId || !Array.isArray(access.active) ||
           !access.active.includes('form_plus') || !Array.isArray(access.grants))
         throw new Error('access_unconfirmed');
+      if (!access.grants.some(grant => grant?.source === 'preview' && grant.entitlement === 'form_plus' &&
+          grant.environment === 'zero_charge' && grant.active === true && grant.expiresAt === null))
+        throw new Error('preview_unconfirmed');
       onAccess(access);
     } catch {
       if (!current()) return;
