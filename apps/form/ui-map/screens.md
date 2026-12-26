@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in the shipped setup, 37 need a switch, 12 are in the web design gallery and 2 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 127 in all. 76 are in the shipped setup, 37 need a switch, 12 are in the web design gallery and 2 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -78,7 +78,8 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in 
 | Edit set sheet | Active workout > a logged set | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | Remove set confirmation | Edit set sheet > remove | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | Finish sheet | Active workout > Finish; Finish workout after the last movement | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
-| Sets still on this phone: notice and “Check what saved” sheet | A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved | [features/training/keptSets.tsx](../src/features/training/keptSets.tsx) | Shipped |
+| Leave workout sheet | Active workout > Back, when a set is not stored on this phone, a finish is not confirmed, or refused sets are kept | [features/training/leaving.tsx](../src/features/training/leaving.tsx) | Shipped |
+| Sets still on this phone: notice and “Check what saved” sheet | A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved; Active workout, when the server refused a set or a change > Check what saved | [features/training/keptSets.tsx](../src/features/training/keptSets.tsx) | Shipped |
 
 ## [Plans and plan edit](plans.md)
 

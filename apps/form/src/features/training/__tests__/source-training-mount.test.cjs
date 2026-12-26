@@ -53,6 +53,7 @@ function loader(react, key, appState) {
       if (specifier === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ bottom: 0 }) };
       if (specifier.endsWith('/api/client') || (specifier === './client' && name.startsWith('api/'))) return { ...load('api/transport.ts'), commandKey: key, formApi: null };
       if (specifier.endsWith('/shared/tokens')) return { t: { color: { canvas: 'canvas' } } };
+      if (specifier.endsWith('/shared/screenFocus')) return { useScreenHidden: () => false };
       if (specifier.endsWith('/shared/ui')) return { Notice: 'Notice', HiddenScreens: 'HiddenScreens', useUiCustomization: () => ({ config: null }), WorkoutLayoutGuard: 'WorkoutLayoutGuard' };
       if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar' };
       if (specifier === './screens') return Object.fromEntries(['CoachUnavailable', 'HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
@@ -61,7 +62,7 @@ function loader(react, key, appState) {
       if (specifier === './pendingSets') return { pendingSetStore: () => null };
       if (specifier === '../movement/ports') return { movementPortsFor: () => null };
       if (specifier === '../cues/CuesScreen') return { normalizeCues: unexpected };
-      if (specifier === './keptSets') return { KeptSets: 'KeptSets' };
+      if (specifier === './keptSets') return { KeptSets: 'KeptSets', RefusedSets: 'RefusedSets' };
       if (!specifier.startsWith('.')) return unexpected(specifier);
       const target = path.resolve(path.dirname(filename), specifier);
       const file = fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx';
@@ -264,16 +265,17 @@ test('without a presenter, an older page with a source workout is dropped at the
 });
 
 test('source queue survives tabs, pushed-route hiding and presenter removal while stale renderer actions expire', async () => {
-  let sets = 0; const f = fixture({ respond(call, { ApiError }) {
-    if (call.url.endsWith('/sets') && ++sets === 1) throw new ApiError(0, 'network_unavailable', 'Lost', true);
+  let lost = true; const f = fixture({ respond(call, { ApiError }) {
+    if (call.url.endsWith('/sets') && lost) throw new ApiError(0, 'network_unavailable', 'Lost', true);
   } });
   await f.ready(); const started = await f.start(); const old = started;
-  started.workout.logSet(practice()); old.onLeave(); await drain();
+  started.workout.logSet(practice()); await drain();
   let mounted = f.workout(); assert.equal(mounted.workout.commands.length, 1);
   const retained = mounted.workout.commands[0]; assert.equal(retained.state.status, 'unknown');
   const tab = find(f.read(), 'TabBar'); tab.props.onSelect('progress'); f.readActive();
   const routeKey = find(f.read(), f.activeType).key;
   tab.props.onSelect('plan'); await drain(); f.readActive(); assert.equal(find(f.read(), f.activeType).key, routeKey);
+  await drain(); lost = false; // out of sight it was asked about again, and has no answer yet
   const presenter = f.ctx.renderSourceTraining; f.ctx.renderSourceTraining = undefined;
   assert.ok(find(f.readActive(), 'Notice')); const count = f.calls.length;
   old.workout.logSet(practice()); old.workout.retryCommand(retained.key); old.onLeave(); await drain(); assert.equal(f.calls.length, count);
@@ -281,8 +283,41 @@ test('source queue survives tabs, pushed-route hiding and presenter removal whil
   old.workout.retryCommand(retained.key); await drain(); assert.equal(f.calls.length, count, 'Removed renderer callbacks never revive');
   assert.equal(mounted.workout.commands[0].key, retained.key); mounted.workout.retryCommand(retained.key); await drain();
   const writes = f.calls.filter(call => call.url.endsWith('/sets'));
-  assert.equal(writes.length, 2); assert.deepEqual(writes[0], writes[1]);
+  assert.equal(writes.length, 3); for (const write of writes) assert.deepEqual(write, writes[0]);
   assert.equal(f.workout().workout.commands.length, 0); f.unmount();
+});
+
+test('leaving a source workout keeps its queue without a page, which sends the same set again and then goes', async () => {
+  let lost = true; const f = fixture({ respond(call, { ApiError }) {
+    if (call.url.endsWith('/sets') && lost) throw new ApiError(0, 'network_unavailable', 'Lost', true);
+  } });
+  await f.ready(); const old = await f.start(); const { key } = find(f.read(), f.activeType);
+  old.workout.logSet(practice()); await drain(); f.workout().onLeave(); await drain();
+  assert.equal(f.readActive(), null); assert.equal(find(f.read(), f.activeType).key, key); await drain();
+  const count = f.calls.filter(call => call.url.endsWith('/sets')).length;
+  old.workout.logSet(practice()); old.onLeave(); await drain(); assert.equal(f.calls.filter(call => call.url.endsWith('/sets')).length, count, 'A page that was left cannot act');
+  lost = false; f.appState('active'); await drain(); await drain(); f.readActive(); await drain();
+  assert.equal(find(f.read(), f.activeType), undefined, 'Nothing is left to send');
+  const writes = f.calls.filter(call => call.url.endsWith('/sets')); assert.ok(writes.length > 1);
+  for (const write of writes) assert.deepEqual(write, writes[0]);
+  f.unmount();
+});
+
+test('a source set refused after the person left stays with its queue, is not sent again by itself, and does not hold up the next', async () => {
+  const answer = deferred(), sent = [], f = fixture({ respond(call) {
+    if (!call.url.endsWith('/sets')) return;
+    sent.push(call.key); if (call.key === sent[0]) return answer.promise;
+  } });
+  await f.ready(); await f.start(); f.workout().workout.logSet(practice()); await drain(); f.workout().workout.logSet(practice()); await drain();
+  f.workout().onLeave(); await drain(); f.readActive(); await drain();
+  assert.equal(sent.length, 1); answer.reject(new f.ApiError(422, 'invalid_set', 'Rejected')); await drain();
+  for (let i = 0; i < 4; i++) { f.appState('active'); await drain(); f.readActive(); await drain(); }
+  const [first] = sent, after = sent.slice(sent.lastIndexOf(first) + 1), count = sent.length;
+  assert.equal(count, 2);
+  assert.equal(new Set(after).size, 1, 'the next set went'); assert.notEqual(after[0], first);
+  assert.ok(find(f.read(), f.activeType), 'its queue stays');
+  for (let i = 0; i < 3; i++) { f.appState('active'); await drain(); f.readActive(); await drain(); }
+  assert.equal(sent.length, count); f.unmount();
 });
 
 test('source completion retains the full practice session and refreshes mixed history and null statistics', async () => {

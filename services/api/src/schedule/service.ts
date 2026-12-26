@@ -1,17 +1,49 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { assertCivilDate, assertTimeZone, dayBoundaries, localDate } from '../activity/calendar.js';
 import type { Domain } from '../domain.js';
 import { DomainError, revision } from '../errors.js';
 import { assertAccountActive } from '../lifecycle/guards.js';
 import type { Preferences } from '../schemas.js';
-import { dayNumber, derivedWeekdays, plannedOn, resolveSchedule, type ResolvePlan } from './resolve.js';
-import { scheduleChangesMax, scheduleDocument, scheduleDocumentKind, scheduleMoveMaxDays, scheduleRangeMaxDays,
-  type ChangeCreate, type ScheduleChange, type ScheduleDocument, type ScheduleView, type TemplateEntry, type TemplatePut } from './schemas.js';
+import { assign, changeDates, civilFromDay, dayNumber, derivedWeekdays, idOf, pushedDays, ref, replayDays, resolveSchedule, timeline, weekdayOf,
+  type ResolvePlan, type Slot, type Workout } from './resolve.js';
+import { scheduleChangesMax, scheduleDocument, scheduleDocumentKind, scheduleHorizonDays, scheduleMoveMaxDays, scheduleRangeMaxDays, scheduleSavesMax,
+  scheduleSessionsMax, scheduleShiftMaxDays, type ChangeCreate, type FixedDays, type ScheduleChange, type ScheduleDay, type ScheduleDocument, type ScheduleView,
+  type TemplateEntry, type TemplatePut } from './schemas.js';
 
 type Row = { revision: number; data: string };
 type Current = { revision: number; derived: boolean; document: ScheduleDocument };
 export type ScheduleQuery = Readonly<{ from: string; to: string; zone?: string | undefined }>;
 export type ScheduleService = ReturnType<typeof createScheduleService>;
+
+const daysFrom = (date: string, days: number) => civilFromDay(dayNumber(date) + days);
+const latest = (...dates: string[]) => dates.reduce((a, b) => a > b ? a : b);
+const earliest = (...dates: string[]) => dates.reduce((a, b) => a < b ? a : b);
+const horizon = (now: string) => daysFrom(now, scheduleHorizonDays);
+/** The most sessions any one read could return, from session days in order. */
+function fullestRead(days: readonly number[]): number {
+  let start = 0, most = 0;
+  days.forEach((day, index) => { while (day - days[start]! >= scheduleRangeMaxDays) start++; most = Math.max(most, index - start + 1); });
+  return most;
+}
+/** Derived schedules have no stored revision, so this stands in for one: it changes whenever the suggestion does. */
+const derivedRevision = (template: readonly TemplateEntry[]) =>
+  template.length ? 1_000_000_000 + createHash('sha256').update(JSON.stringify(template)).digest().readUInt32BE() : 0;
+/** Requests over HTTP: reads give a derived schedule a revision that follows the suggested plan, and writes check it. */
+type WriteOptions = Readonly<{ http?: boolean; installedApp?: boolean }>;
+type Plans = ReadonlyMap<string, ResolvePlan>;
+/** Everything a write needs from one replay: the open sessions before it, and the days it may no longer change. */
+type Opened = Readonly<{ fixed: FixedDays; now: string; last: number; before: Slot[]; line: ReturnType<typeof timeline>;
+  replay: (log: ScheduleDocument) => ReturnType<typeof timeline> }>;
+
+/** Cover every read that can include a dated change, even after all stored pushes and one pending shift. */
+function validationWindow(document: ScheduleDocument, now: string) {
+  const horizonDay = dayNumber(horizon(now));
+  const margin = pushedDays(document.changes) + scheduleShiftMaxDays + scheduleRangeMaxDays;
+  const named = [...document.changes.flatMap(replayDays), ...(document.saves ?? []).map(save => dayNumber(save.effectiveFrom))];
+  // Older logs can name days years apart. Include nearby weekly origins without expanding the gaps.
+  const distant = named.filter(day => day > horizonDay).map(day => [day - margin, day + margin] as const);
+  return { through: horizonDay + margin, distant, last: Math.max(horizonDay, ...named) + margin };
+}
 
 /**
  * Streaks and statistics never read this document: they count finished workouts only, so moving,
@@ -70,81 +102,269 @@ export function createScheduleService(domain: Domain, options: Readonly<{ clock?
   };
 
   const today = (zone: string) => localDate(clock(), zone);
-  const notPast = (zone: string, ...dates: string[]) => {
-    const now = today(zone);
-    for (const date of dates) if (assertCivilDate(date) < now) throw new DomainError(422, 'schedule_date_in_past');
-  };
-  const finishedOn = (accountId: string, zone: string, from: string, to: string): Set<string> => {
+  /** Workouts by civil day in one zone, without those a record already holds or a zone change left behind. */
+  const workoutsOn = (accountId: string, zone: string, from: string, to: string, fixed?: FixedDays): Workout[] => {
+    if (to < from) return [];
     const start = dayBoundaries(from, zone).dayStartAt, end = dayBoundaries(to, zone).dayEndAt;
-    const rows = db.prepare("SELECT plan_id,completed_at FROM workout_sessions WHERE account_id=? AND status='completed' AND completed_at>=? AND completed_at<?")
-      .all(accountId, start, end) as { plan_id: string; completed_at: string }[];
-    return new Set(rows.map(row => `${localDate(row.completed_at, zone)}|${row.plan_id}`));
+    const held = new Set(fixed?.sessions.flatMap(session => session.workoutId ?? []));
+    return (db.prepare(`SELECT id,plan_id,status,completed_at AS at FROM workout_sessions WHERE account_id=? AND status='completed' AND completed_at>=? AND completed_at<?
+      UNION ALL SELECT id,plan_id,status,started_at AS at FROM workout_sessions WHERE account_id=? AND status='active' AND started_at>=? AND started_at<? ORDER BY at,id`)
+      .all(accountId, start, end, accountId, start, end) as { id: string; plan_id: string; status: string; at: string }[])
+      .filter(row => !held.has(row.id) && !(fixed?.workoutsFrom && row.at < fixed.workoutsFrom))
+      .map(row => ({ id: row.id, planId: row.plan_id, date: localDate(row.at, zone), ...(row.status === 'active' ? { active: true } : {}) }));
+  };
+  const completed = (accountId: string, workoutId: string) =>
+    (db.prepare('SELECT status FROM workout_sessions WHERE account_id=? AND id=?').get(accountId, workoutId) as { status: string } | undefined)?.status === 'completed';
+  /** The first day the log still decides: today, unless a zone change moved the calendar back onto a passed day. */
+  const openDay = (document: ScheduleDocument) => {
+    const now = today(document.zone);
+    return document.fixed ? latest(now, daysFrom(document.fixed.through, 1)) : now;
   };
 
-  function read(accountId: string, query: ScheduleQuery): ScheduleView {
+  const requireActive = (accountId: string, plans: ReadonlyMap<string, unknown>, planId: string) => {
+    if (plans.has(planId)) return;
+    const known = db.prepare('SELECT archived FROM plans WHERE account_id=? AND id=?').get(accountId, planId) as { archived: number } | undefined;
+    throw known ? new DomainError(409, 'plan_archived') : new DomainError(422, 'unknown_schedule_plan');
+  };
+
+  function read(accountId: string, query: ScheduleQuery, options: WriteOptions = {}): ScheduleView {
     const from = assertCivilDate(query.from), to = assertCivilDate(query.to);
     if (to < from) throw new DomainError(422, 'invalid_schedule_range');
     if (dayNumber(to) - dayNumber(from) + 1 > scheduleRangeMaxDays) throw new DomainError(422, 'schedule_range_too_large');
     if (query.zone !== undefined) assertTimeZone(query.zone);
-    const state = current(accountId, query.zone), { zone, template, changes } = state.document;
-    const plans = activePlans(accountId);
-    const days = resolveSchedule({ template, changes, plans, finished: finishedOn(accountId, zone, from, to), from, to });
-    return { revision: state.revision, derived: state.derived, zone, today: today(zone), template, changes, days };
-  }
-
-  function putTemplate(accountId: string, input: TemplatePut) {
-    const zone = assertTimeZone(input.zone);
-    const state = current(accountId, zone);
-    revision(state.revision, input.expectedRevision);
-    const plans = activePlans(accountId);
-    for (const entry of input.template) {
-      if (!plans.has(entry.planId)) {
-        const known = db.prepare('SELECT archived FROM plans WHERE account_id=? AND id=?').get(accountId, entry.planId) as { archived: number } | undefined;
-        throw known ? new DomainError(409, 'plan_archived') : new DomainError(422, 'unknown_schedule_plan');
-      }
+    const state = current(accountId, query.zone), { document } = state, { zone, changes, fixed } = document, plans = activePlans(accountId);
+    const save = document.saves?.at(-1);
+    let days: ScheduleDay[];
+    if (!fixed) days = resolveSchedule({ ...document, plans, workouts: workoutsOn(accountId, zone, from, to), from, to, shared: true });
+    else {
+      const all = new Map<string, ResolvePlan>(domain.plans(accountId).map(plan => [plan.id, { name: plan.name }]));
+      const beforeTo = earliest(to, daysFrom(fixed.from, -1)), openFrom = latest(from, daysFrom(fixed.through, 1));
+      const earlier = from > beforeTo ? [] : resolveSchedule({ template: fixed.before, changes: [], plans: all,
+        workouts: workoutsOn(accountId, fixed.zone, from, beforeTo), from, to: beforeTo, shared: true });
+      const records = fixed.sessions.filter(session => session.date >= from && session.date <= to).map((session): ScheduleDay => {
+        const { workoutId, skipped, ...day } = session as FixedDays['sessions'][number] & Pick<ScheduleDay, 'added'>;
+        return { ...day, planName: all.get(day.planId)!.name, status: workoutId && completed(accountId, workoutId) ? 'done' : skipped ? 'skipped' : 'planned' } as ScheduleDay;
+      });
+      const open = openFrom > to ? [] : resolveSchedule({ ...document, plans, hidden: new Set(fixed.sessions.map(session => session.sessionId)),
+        workouts: workoutsOn(accountId, zone, openFrom, to, fixed), from: openFrom, to });
+      const order = new Map(changes.map((change, index) => [`a:${change.id}`, index + 1]));
+      const position = (day: ScheduleDay) => order.get(day.sessionId) ?? 0;
+      days = [...earlier, ...records, ...open].sort((a, b) => a.date.localeCompare(b.date) || position(a) - position(b)
+        || (a.movedFrom ?? a.date).localeCompare(b.movedFrom ?? b.date) || a.planId.localeCompare(b.planId));
     }
-    const template = [...input.template].sort((a, b) => a.weekday - b.weekday);
-    const next = write(accountId, state, { ...state.document, zone, template });
-    return { revision: next, zone, template };
+    return { revision: options.http && state.derived ? derivedRevision(document.template) : state.revision, derived: state.derived, zone, today: today(zone),
+      template: save?.template ?? document.template, ...(save ? { effectiveFrom: save.effectiveFrom } : {}), changes, days };
   }
 
-  function addChange(accountId: string, input: ChangeCreate) {
-    const state = current(accountId, input.zone);
-    revision(state.revision, input.expectedRevision);
-    const { zone, template, changes } = state.document;
-    if (changes.length >= scheduleChangesMax) throw new DomainError(422, 'schedule_change_limit');
+  /** Replays the log once and writes down every day that has passed and every session whose workout has started. */
+  function openLog(accountId: string, document: ScheduleDocument, plans: Plans, undone?: ScheduleChange): Opened {
+    const now = openDay(document), was = document.fixed;
+    const from = was ? daysFrom(was.through, 1) : earliest(now, ...document.changes.flatMap(changeDates));
+    const first = dayNumber(from), { through, distant, last } = validationWindow(document, now);
+    const replay = (log: ScheduleDocument) => timeline(log, plans, first - scheduleShiftMaxDays, through, distant);
+    const line = replay(undone ? { ...document, changes: document.changes.slice(0, -1) } : document);
+    const without = undone ? line.sessions(first, last) : undefined;
+    if (undone) line.apply(undone);
+    const known = new Set(was?.sessions.map(session => session.sessionId));
+    const sessions = line.sessions(first, last).filter(slot => !known.has(idOf(slot)));
+    const today = sessions.filter(slot => slot.date <= dayNumber(now)), workouts = assign(today, workoutsOn(accountId, document.zone, from, now, was), !was);
+    const records = today.filter(slot => slot.date < dayNumber(now) || workouts.has(slot));
+    const fixed: FixedDays = { ...was ?? { from, zone: document.zone, before: document.template.filter(entry => plans.has(entry.planId)) }, through: daysFrom(now, -1),
+      sessions: [...was?.sessions ?? [], ...records.map(slot => ({ date: civilFromDay(slot.date), sessionId: idOf(slot), planId: slot.planId,
+        ...(slot.skipped ? { skipped: true as const } : {}), ...(slot.date !== slot.origin ? { movedFrom: civilFromDay(slot.origin) } : {}),
+        ...(slot.time ? { time: slot.time } : {}), ...(slot.changeId ? { changeId: slot.changeId } : {}), ...(slot.addedBy ? { added: true as const } : {}),
+        ...(workouts.has(slot) ? { workoutId: workouts.get(slot)!.id } : {}) }))] };
+    return { fixed, now, last, replay, before: line.sessions(dayNumber(now), last), line: without ? { ...line, sessions: (a, b) => without.filter(slot => slot.date >= a && slot.date <= b) } : line };
+  }
+  /** Sessions a write may still change, on or after today. */
+  const openSessions = ({ fixed }: Opened, slots: readonly Slot[]) => {
+    const kept = new Set(fixed.sessions.map(session => session.sessionId));
+    return slots.filter(slot => !kept.has(idOf(slot)));
+  };
+
+  /** Stores a log whose open days are `after`. Refused when that would displace a session whose workout has started. */
+  function store(accountId: string, state: Current, opened: Opened, next: ScheduleDocument, after: readonly Slot[]): number {
+    const { fixed, now, before } = opened;
+    for (const session of fixed.sessions) {
+      if (!session.workoutId || session.date < now) continue;
+      const old = before.find(slot => idOf(slot) === session.sessionId), slot = after.find(entry => idOf(entry) === session.sessionId);
+      if (!old || (slot && slot.date === old.date && slot.skipped === old.skipped && JSON.stringify(slot.time) === JSON.stringify(old.time))) continue;
+      refuseWorkout(accountId, session.workoutId);
+    }
+    const first = daysFrom(now, 1 - scheduleRangeMaxDays);
+    const past = fixed.sessions.filter(session => session.date >= first).map(session => dayNumber(session.date));
+    // Before the first fixed record, reads still include the old weekly plan, even for archived plans.
+    const weekdays = new Set(fixed.before.map(entry => entry.weekday));
+    for (let day = dayNumber(first), end = dayNumber(fixed.from); day < end; day++) {
+      if (weekdays.has(weekdayOf(day))) past.push(day);
+    }
+    const rows = (slots: readonly Slot[]) => fullestRead([...past, ...openSessions(opened, slots).map(slot => slot.date)].sort((a, b) => a - b));
+    const count = rows(after);
+    if (count > scheduleSessionsMax && count > rows(before)) throw new DomainError(422, 'schedule_session_limit', 'There are too many sessions around that day.');
+    return write(accountId, state, { ...next, fixed: { ...fixed, ...next.fixed?.workoutsFrom ? { workoutsFrom: next.fixed.workoutsFrom } : {} } });
+  }
+  function refuseWorkout(accountId: string, workoutId: string): never {
+    throw completed(accountId, workoutId) ? new DomainError(409, 'schedule_session_finished', 'That would change a completed session.')
+      : new DomainError(409, 'schedule_session_started', 'That would change a session in progress.');
+  }
+
+  /** Archiving a plan takes its sessions off the open days, so earlier days are kept first and older requests go stale. */
+  domain.beforePlanArchive = (accountId, planId) => {
+    const row = stored(accountId);
+    if (!row?.data.includes(planId)) return;
+    const state = current(accountId), opened = openLog(accountId, state.document, activePlans(accountId));
+    // The archive only removes open sessions. Started workouts stay in the fixed records.
+    const recorded = new Set(opened.fixed.sessions.map(session => session.sessionId));
+    const after = opened.before.filter(slot => slot.planId !== planId || recorded.has(idOf(slot)));
+    store(accountId, state, opened, state.document, after);
+  };
+
+  /** A derived schedule has no stored revision. Requests that name only a date must show which suggestion they saw. */
+  const checkRevision = (state: Current, expected: number, options: WriteOptions, dateOnly = false) => {
+    if (!options.http || !state.derived || (expected === 0 && !dateOnly)) return revision(state.revision, expected);
+    revision(derivedRevision(state.document.template), expected);
+  };
+
+  /**
+   * Plans the weeks from `effectiveFrom` (default today); every earlier day stays as it was. Once any workout was
+   * started or completed today, today stays too and the new plan starts tomorrow. An installed app cannot show or
+   * send a start date, so its edit of a plan that is still waiting to start keeps that date.
+   */
+  function putTemplate(accountId: string, input: TemplatePut, options: WriteOptions = {}) {
+    const zone = assertTimeZone(input.zone);
+    const state = current(accountId, zone), { document } = state;
+    checkRevision(state, input.expectedRevision, options);
     const plans = activePlans(accountId);
-    const dates = input.kind === 'move' ? [input.fromDate, input.toDate] : [input.fromDate];
-    notPast(zone, ...dates);
-    const now = today(zone);
+    for (const entry of input.template) requireActive(accountId, plans, entry.planId);
+    const now = today(zone), waiting = options.installedApp ? document.saves?.at(-1)?.effectiveFrom : undefined;
+    const wanted = input.effectiveFrom === undefined ? latest(now, waiting ?? now) : assertCivilDate(input.effectiveFrom);
+    if (wanted < now) throw new DomainError(422, 'schedule_date_in_past');
+    if (wanted > horizon(now)) throw new DomainError(422, 'schedule_effective_too_far');
+    // A new zone may already be on another date; neither zone's today may lose what happened on it.
+    const effectiveFrom = latest(wanted, openDay(document), ...[document.zone, zone].map(place => {
+      const day = today(place);
+      return playedOn(accountId, place, day) ? daysFrom(day, 1) : day;
+    }));
+    const template = [...input.template].sort((a, b) => a.weekday - b.weekday), after = document.changes.at(-1)?.id ?? null;
+    const opened = openLog(accountId, document, plans), first = dayNumber(opened.now);
+    // With no change in between, a save replaces waiting ones it starts before.
+    let kept = [...document.saves ?? []];
+    while (kept.length && kept.at(-1)!.after === after && kept.at(-1)!.effectiveFrom >= effectiveFrom) kept.pop();
+    let line = opened.line;
+    if (kept.length !== (document.saves?.length ?? 0)) line = opened.replay({ ...document, saves: kept });
+    if (kept.length >= scheduleSavesMax) {
+      // Saves a later one replaced on days that have all passed decide nothing any more.
+      const needed = kept.filter((_, index) => !kept.slice(index + 1).some(save => save.effectiveFrom <= opened.now));
+      const shorter = opened.replay({ ...document, saves: needed });
+      if (needed.length >= scheduleSavesMax || JSON.stringify(shorter.sessions(first, opened.last)) !== JSON.stringify(line.sessions(first, opened.last)))
+        throw new DomainError(422, 'schedule_weekly_limit', 'There are too many weekly plans waiting to start.');
+      kept = needed; line = shorter;
+    }
+    line.save(template, effectiveFrom);
+    const next: ScheduleDocument = { ...document, zone, saves: [...kept, { template, effectiveFrom, after }],
+      ...(zone !== document.zone ? { fixed: { ...opened.fixed, workoutsFrom: new Date(clock()).toISOString() } } : {}) };
+    return { revision: store(accountId, state, opened, next, line.sessions(first, opened.last)), zone, template, effectiveFrom };
+  }
+
+  /** Whether any workout was started or completed on one civil date. */
+  const playedOn = (accountId: string, zone: string, date: string): boolean => {
+    const { dayStartAt: a, dayEndAt: b } = dayBoundaries(date, zone);
+    return db.prepare('SELECT 1 FROM workout_sessions WHERE account_id=? AND ((started_at>=? AND started_at<?) OR (completed_at>=? AND completed_at<?)) LIMIT 1')
+      .get(accountId, a, b, a, b) !== undefined;
+  };
+
+  function addChange(accountId: string, input: ChangeCreate, options: WriteOptions = {}) {
+    const state = current(accountId, input.zone), { document } = state, { changes } = document;
+    const dateOnly = input.kind === 'shift' ||
+      ((input.kind === 'move' || input.kind === 'skip' || input.kind === 'time') && input.sessionId === undefined);
+    checkRevision(state, input.expectedRevision, options, dateOnly);
+    if (changes.length >= scheduleChangesMax) throw new DomainError(422, 'schedule_change_limit');
+    const plans = activePlans(accountId), now = openDay(document);
+    if (input.kind !== 'putBack') for (const date of changeDates(input)) {
+      if (assertCivilDate(date) < now) throw new DomainError(422, 'schedule_date_in_past');
+      if (date > horizon(now)) throw new DomainError(422, input.kind === 'add' ? 'schedule_add_too_far' : 'schedule_date_too_far');
+    }
+    if (input.kind === 'add') requireActive(accountId, plans, input.planId);
     if (input.kind === 'move') {
       const distance = Math.abs(dayNumber(input.toDate) - dayNumber(input.fromDate));
       if (distance === 0) throw new DomainError(422, 'schedule_move_same_date');
       if (distance > scheduleMoveMaxDays) throw new DomainError(422, 'schedule_move_too_far');
     }
-    const source = plannedOn(template, changes, plans, input.fromDate);
-    if (input.kind !== 'shift' && !source.length) throw new DomainError(409, 'schedule_no_session_on_date');
-    // A session already finished today stays where it was done.
-    if (input.fromDate === now && source.length && finishedOn(accountId, zone, now, now).has(`${now}|${source[0]!.planId}`))
-      throw new DomainError(409, 'schedule_session_finished');
-    if (input.kind === 'move' && input.onConflict === undefined) {
-      const occupant = plannedOn(template, changes, plans, input.toDate)[0];
-      if (occupant) throw new DomainError(409, 'schedule_date_occupied', 'That day already has a session.',
-        { date: input.toDate, planId: occupant.planId, choices: ['swap', 'shift'] });
+    if (input.kind === 'shift' && input.until !== undefined) {
+      if (assertCivilDate(input.until) < input.fromDate) throw new DomainError(422, 'schedule_shift_until_before_start');
+      if (input.until > horizon(now)) throw new DomainError(422, 'schedule_shift_until_too_far');
     }
+    const opened = openLog(accountId, document, plans), { before, fixed } = opened;
+    const held = new Map(fixed.sessions.flatMap(session => session.workoutId && session.date >= now ? [[session.sessionId, session.workoutId]] : []));
+    const plannedOn = (date: string) => before.filter(slot => !slot.skipped && slot.date === dayNumber(date));
     const { expectedRevision: _expected, zone: _zone, ...fields } = input;
-    const change = { id: randomUUID(), createdAt: new Date(clock()).toISOString(), ...fields } as ScheduleChange;
-    const next = write(accountId, state, { zone, template, changes: [...changes, change] });
+    let filled: Record<string, unknown> = fields;
+    if (input.kind === 'putBack') filled = { kind: 'putBack', ...putBack(input, before, held) };
+    else if (input.kind === 'shift' && input.until !== undefined) {
+      // Nothing is dropped or spilled: the person chooses the unbounded shift instead.
+      const until = dayNumber(input.until), sessions = before.filter(slot => !slot.skipped && slot.date >= dayNumber(input.fromDate) && slot.date <= until && slot.date + input.days > until);
+      if (sessions.length) throw new DomainError(422, 'shift_overflow', 'Some sessions would move past the end date.',
+        { until: input.until, sessions: sessions.map(slot => ({ ...ref(slot), toDate: civilFromDay(slot.date + input.days) })) });
+    } else if (input.kind === 'move' || input.kind === 'skip' || input.kind === 'time') {
+      const onDate = plannedOn(input.fromDate), source = input.sessionId === undefined ? onDate[0] : onDate.find(slot => idOf(slot) === input.sessionId);
+      if (!source) throw new DomainError(409, 'schedule_no_session_on_date');
+      // Installed apps name only a date. Guessing which of several sessions they mean would change the wrong one.
+      const single = (sessions: readonly unknown[], date: string) => {
+        if (dateOnly && sessions.length > 1) throw new DomainError(409, 'schedule_session_ambiguous',
+          'That day has more than one session. Update the app to change one of them.', { date });
+      };
+      single(onDate, input.fromDate);
+      if (held.has(idOf(source))) refuseWorkout(accountId, held.get(idOf(source))!);
+      // The change records the session it is for, so it keeps meaning that one whatever is saved later.
+      filled = { ...fields, sessionId: idOf(source) };
+      if (input.kind === 'move') {
+        const occupants = plannedOn(input.toDate);
+        if (input.onConflict !== undefined) single(occupants, input.toDate);
+        else if (occupants[0]) throw new DomainError(409, 'schedule_date_occupied', 'That day already has a session.',
+          { date: input.toDate, planId: occupants[0].planId, choices: ['swap', 'shift'] });
+        if (!occupants.length) delete filled.onConflict;
+      }
+    }
+    const change = { id: randomUUID(), createdAt: new Date(clock()).toISOString(), ...filled } as ScheduleChange;
+    opened.line.apply(change);
+    const next = store(accountId, state, opened, { ...document, changes: [...changes, change] }, opened.line.sessions(dayNumber(now), opened.last));
     return { revision: next, change };
+
+    /** Put back restores a skipped session or takes a one-off off, wherever that session is now. */
+    function putBack(target: Extract<ChangeCreate, { kind: 'putBack' }>, slots: readonly Slot[], workouts: ReadonlyMap<string, string>) {
+      const named = 'sessionId' in target ? slots.find(slot => idOf(slot) === target.sessionId) : undefined;
+      if ('sessionId' in target && !named) throw new DomainError(404, 'schedule_session_not_found');
+      const prior = changes.find(entry => entry.id === ('changeId' in target ? target.changeId : named!.skipped ? named!.changeId : named!.addedBy));
+      if (!prior && 'changeId' in target) throw new DomainError(404, 'schedule_change_not_found');
+      if (!prior || (prior.kind !== 'skip' && prior.kind !== 'add')) throw new DomainError(422, 'put_back_unsupported');
+      const session = slots.find(slot => prior.kind === 'add' ? slot.addedBy === prior.id : slot.skipped && slot.changeId === prior.id);
+      if (!session) {
+        if ((prior.kind === 'add' ? prior.toDate : prior.fromDate) < now) throw new DomainError(422, 'schedule_date_in_past');
+        const altered = prior.kind === 'skip' ? slots.find(slot => idOf(slot) === prior.sessionId)?.changeId : undefined;
+        const conflictingChangeId = altered ?? changes.findLast(change => change.kind === 'putBack' && change.changeId === prior.id)?.id;
+        throw new DomainError(409, 'put_back_conflict', 'That session has changed since.',
+          { changeId: prior.id, reason: 'superseded', ...(conflictingChangeId ? { conflictingChangeId } : {}) });
+      }
+      const workout = workouts.get(idOf(session));
+      if (workout) {
+        const reason = completed(accountId, workout) ? 'logged' : 'started';
+        throw new DomainError(409, 'put_back_conflict', `That session has been ${reason}.`, { changeId: prior.id, reason });
+      }
+      return { changeId: prior.id, fromDate: civilFromDay(session.date) };
+    }
   }
 
+  /** Only the newest change can be undone, so nothing later was ever built on it. Older ones are reversed by a new change. */
   function removeChange(accountId: string, changeId: string, expectedRevision: number) {
-    const state = current(accountId);
+    const state = current(accountId), { document } = state, now = openDay(document);
     revision(state.revision, expectedRevision);
-    const change = state.document.changes.find(entry => entry.id === changeId);
+    const change = document.changes.find(entry => entry.id === changeId);
     if (!change) throw new DomainError(404, 'schedule_change_not_found');
-    notPast(state.document.zone, ...(change.kind === 'move' ? [change.fromDate, change.toDate] : [change.fromDate]));
-    const next = write(accountId, state, { ...state.document, changes: state.document.changes.filter(entry => entry !== change) });
+    for (const date of changeDates(change)) if (date < now) throw new DomainError(422, 'schedule_date_in_past');
+    if (change !== document.changes.at(-1) || document.saves?.at(-1)?.after === changeId)
+      throw new DomainError(409, 'schedule_undo_not_latest', 'Only the latest change can be undone. Make a new change instead.');
+    const opened = openLog(accountId, document, activePlans(accountId), change);
+    const next = store(accountId, state, opened, { ...document, changes: document.changes.slice(0, -1) }, opened.line.sessions(dayNumber(now), opened.last));
     return { revision: next, removed: change };
   }
 
