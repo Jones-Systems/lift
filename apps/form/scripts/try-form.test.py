@@ -825,22 +825,34 @@ form.start_server('sim')
         assert_unrelated_releases_are_untouched()
 
     def test_active_pid_link_does_not_claim_an_unowned_release(self):
-        unrelated = self.home / 'api-releases/unrelated'
-        unrelated.mkdir(parents=True)
-        marker = unrelated / form.LAUNCH_MARKER
-        marker.write_text('unrelated launch data\n')
-        pid = unrelated / 'server.pid'
-        pid.write_text('not-a-pid\n')
         active_pid = self.home / 'server.pid'
-
-        with mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}]):
+        for link_kind in ('direct', 'indirect'):
+            unrelated = self.home / 'api-releases' / link_kind
+            unrelated.mkdir(parents=True)
+            marker = unrelated / form.LAUNCH_MARKER
+            marker.write_text('unrelated launch data\n')
+            pid = unrelated / 'server.pid'
+            data = unrelated / 'other.txt' if link_kind == 'indirect' else pid
+            data.write_text('not-a-pid\n')
+            if data != pid:
+                pid.symlink_to(data.name)
             for operation in (form.stop_server, form.start_server):
-                active_pid.symlink_to(pid)
-                operation('sim')
-                self.assertCountEqual(unrelated.iterdir(), [marker, pid])
-                self.assertEqual(marker.read_text(), 'unrelated launch data\n')
-                self.assertEqual(pid.read_text(), 'not-a-pid\n')
-        self.assertNotEqual(active_pid.readlink(), pid)
+                with self.subTest(link=link_kind, operation=operation.__name__), \
+                        mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}]):
+                    active_pid.symlink_to(pid)
+                    try:
+                        operation('sim')
+                        self.assertCountEqual(unrelated.iterdir(), {marker, pid, data})
+                        self.assertEqual(marker.read_text(), 'unrelated launch data\n')
+                        self.assertEqual(data.read_text(), 'not-a-pid\n')
+                        if data != pid:
+                            self.assertEqual(pid.readlink(), Path(data.name))
+                        if operation is form.stop_server:
+                            self.assertFalse(os.path.lexists(active_pid))
+                        else:
+                            self.assertNotEqual(active_pid.readlink(), pid)
+                    finally:
+                        active_pid.unlink(missing_ok=True)
 
     def test_release_operations_refuse_a_symlinked_release_directory(self):
         legacy = self.previous_install()
@@ -1546,6 +1558,8 @@ form.start_server('sim')
         outside = self.root / 'outside-release'
         outside.mkdir()
         (outside / form.LAUNCH_MARKER).touch()
+        outside_pid_data = outside / 'other.txt'
+        outside_pid_data.write_text('not-a-pid\n')
         (releases / 'linked').symlink_to(outside, target_is_directory=True)
 
         def inspect(command, **_):
@@ -1568,6 +1582,11 @@ form.start_server('sim')
                 dangling.mkdir()
                 (dangling / form.RELEASE_MARKER).touch()
                 (dangling / 'server.pid').symlink_to('missing.pid')
+                redirected = releases / f'redirected-{active}'
+                redirected.mkdir()
+                (redirected / form.RELEASE_MARKER).touch()
+                redirected_pid = redirected / 'server.pid'
+                redirected_pid.symlink_to(outside_pid_data)
 
                 pids = (123, 456) if active else (456,)
                 with mock.patch.object(form.subprocess, 'run', side_effect=inspect), \
@@ -1582,6 +1601,8 @@ form.start_server('sim')
                 self.assertFalse((failed / form.LAUNCH_MARKER).exists())
                 self.assertTrue(dangling.is_dir())
                 self.assertFalse(os.path.lexists(dangling / 'server.pid'))
+                self.assertFalse(os.path.lexists(redirected_pid))
+                self.assertEqual(outside_pid_data.read_text(), 'not-a-pid\n')
                 self.assertTrue(installed.is_dir())
                 self.assertFalse((installed / 'server.pid').exists())
                 self.assertFalse((installed / form.LAUNCH_MARKER).exists())

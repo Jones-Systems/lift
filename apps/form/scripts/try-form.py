@@ -293,10 +293,12 @@ def _stop_server(target, *, keep_active_pid=False):
     home = HOME / target
     releases = releases_root(home.resolve())
     pid_file = home / 'server.pid'
-    active_release_pid = pid_file.resolve() if pid_file.is_symlink() else None
-    if (active_release_pid is not None and active_release_pid.name == pid_file.name
-            and active_release_pid.parent.parent == releases):
-        if is_owned_release(active_release_pid.parent):
+    if pid_file.is_symlink():
+        target_pid = pid_file.parent / os.readlink(pid_file)
+        resolved = target_pid.parent.resolve() / target_pid.name
+        if (resolved.name == pid_file.name and resolved.parent.parent == releases
+                and not target_pid.is_symlink() and is_owned_release(resolved.parent)):
+            active_release_pid = resolved
             (active_release_pid.parent / LAUNCH_MARKER).unlink(missing_ok=True)
             _stop_pid_file(active_release_pid, home, keep_pid=keep_active_pid)
         else:
@@ -314,8 +316,10 @@ def _stop_server(target, *, keep_active_pid=False):
             release_pid = release / 'server.pid'
             if release_pid != active_release_pid:
                 (release / LAUNCH_MARKER).unlink(missing_ok=True)
-                if os.path.lexists(release_pid):
+                if os.path.lexists(release_pid) and not release_pid.is_symlink():
                     _stop_pid_file(release_pid, home)
+                elif release_pid.is_symlink():
+                    release_pid.unlink(missing_ok=True)
     return active_release_pid
 
 
