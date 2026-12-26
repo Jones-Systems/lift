@@ -19,26 +19,33 @@ function bindTransport(transport) {
 export function createStudioSync(model, { transport, onSaved, onChange = () => {}, signal }) {
   const api = bindTransport(transport);
   let retry, conflict = null, status = 'idle';
+  const resetExpired = () => retry?.operation === 'reset' && retry.draftVersion !== model.draftVersion;
   const merge = () => mergeConflictingConfigs(model.saved.config, model.draft, conflict.config);
   function update(next, message) {
     status = next;
     if (!signal?.aborted) onChange(message);
   }
   async function send(operation) {
-    if (signal?.aborted || status === 'saving' || conflict) return false;
+    if (signal?.aborted || model.resetting || status === 'saving' || conflict) return false;
     if (operation === 'save' && (!model.dirty || model.errors.length)) return false;
     const expectedRevision = model.saved.revision, draft = model.draft;
     const body = operation === 'save' ? { expectedRevision, config: draft } : { expectedRevision };
     const fingerprint = JSON.stringify([operation, body]);
-    if (retry?.fingerprint !== fingerprint) retry = { operation, fingerprint, idempotencyKey: crypto.randomUUID() };
-    update('saving', 'Syncing changes…');
+    if (retry?.fingerprint !== fingerprint || resetExpired())
+      retry = { operation, fingerprint, draftVersion: model.draftVersion, idempotencyKey: crypto.randomUUID() };
+    model.resetting = operation === 'reset';
     let result;
     try {
-      result = await api[operation](body, { idempotencyKey: retry.idempotencyKey, signal });
+      try {
+        update('saving', model.resetting ? 'Resetting to defaults. Editing is paused.' : 'Syncing changes…');
+        result = await api[operation](body, { idempotencyKey: retry.idempotencyKey, signal });
+      } finally {
+        model.resetting = false;
+      }
       if (signal?.aborted) return false;
       if (result.revision !== expectedRevision + 1) throw new Error('Unexpected revision');
-      // An acknowledgement must not swallow edits made while the request was in flight.
-      model.acceptSaved(result, model.draft === draft ? result.config : model.draft);
+      // Only ordinary saves allow further edits while the request is in flight.
+      model.acceptSaved(result, operation === 'save' && model.draft !== draft ? model.draft : result.config);
     } catch (error) {
       if (signal?.aborted) return false;
       if (error?.code === 'stale_revision' || (error?.status === 409 && !error.code)) {
@@ -64,8 +71,10 @@ export function createStudioSync(model, { transport, onSaved, onChange = () => {
     return true;
   }
   return {
-    get status() { return status; }, get conflict() { return conflict; }, get merge() { return conflict && merge(); },
-    save: () => send('save'), reset: () => send('reset'), retry: () => retry ? send(retry.operation) : false,
+    get status() { return resetExpired() ? 'idle' : status; },
+    get conflict() { return conflict; }, get merge() { return conflict && merge(); },
+    save: () => send('save'), reset: () => send('reset'),
+    retry: () => retry && !resetExpired() ? send(retry.operation) : false,
     resolve(combine) {
       if (!conflict) return;
       const latest = conflict;
@@ -235,6 +244,7 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
     const active = focusRoot.activeElement, key = focusKey(active);
     const inspectorScroll = inspector.scrollTop, railScroll = rail.scrollTop;
     const expanded = !!inspector.querySelector('details[open]');
+    chrome.inert = model.resetting;
     find('header').innerHTML = renderHeader(model, sync, ui);
     find('.tools').innerHTML = renderToolbar(model, ui);
     rail.innerHTML = renderRail(model, ui.target);
@@ -271,7 +281,7 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
   }
   function click(event) {
     const target = event.target.closest('[data-act]');
-    if (!target || target.disabled) return;
+    if (!target || target.disabled || model.resetting) return;
     const { act, val } = target.dataset, { flow } = model;
     const item = target.closest('[data-id]')?.dataset;
     const index = Number(item?.index), id = item?.id;
@@ -330,12 +340,14 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
   }
   for (const scope of [root, preview]) scope.addEventListener('click', click, { signal });
   root.addEventListener('change', event => {
+    if (model.resetting) return;
     const input = event.target;
     if (!input.dataset.field || input.dataset.field === 'label') return;
     updateField(model, ui, input);
     render();
   }, { signal });
   root.addEventListener('input', event => {
+    if (model.resetting) return;
     const input = event.target;
     if (input.dataset.field === 'label' || input.type === 'color') {
       updateField(model, ui, input);
@@ -344,6 +356,7 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
   }, { signal });
 
   function reorder(el, index) {
+    if (model.resetting) return;
     const item = el.closest('[data-id]').dataset;
     if (el.getRootNode() === preview) {
       const screen = model.flow.overlay ?? model.flow.currentScreen;

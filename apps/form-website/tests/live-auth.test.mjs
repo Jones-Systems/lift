@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTransport } from '../live/browser/transport.mjs';
-import { createSession } from '../live/browser/session.mjs';
+import { api, createTransport } from '../live/browser/transport.mjs';
+import { createSession, session } from '../live/browser/session.mjs';
 import { social, nextPath, redeem, offerFor, checkout } from '../live/browser/auth-billing.mjs';
 import { navigation, applyTheme } from '../live/browser/app-shell.mjs';
 import { exportDraft, saveDraft } from '../live/browser/blog-composer.mjs';
@@ -137,6 +137,39 @@ test('promo reads back access and checkout requires a matching test offer and ho
   await assert.rejects(
     checkout(mock(() => ({ url: 'https://checkout.stripe.com/c/pay/cs_live_1' })).client, offer, 'stable'),
   );
+});
+test('a delayed yearly checkout resume requires fresh consent to the yearly terms', async (t) => {
+  const catalog = Promise.withResolvers();
+  const plan = { value: 'monthly' }, consent = { checked: false };
+  const button = { setAttribute(key, value) { this[key] = value; } };
+  const form = { elements: { plan, consent }, querySelector: () => button };
+  const nodes = { '#checkout': form, '#availability': {}, '#terms': {} };
+  t.mock.method(session, 'refresh', async () => ({ accountId: 'member' }));
+  t.mock.method(api, 'get', async (path) => {
+    if (path === '/v1/entitlements') return { accountId: 'member', active: [], grants: [] };
+    assert.equal(path, '/v1/purchases/web/catalog');
+    return catalog.promise;
+  });
+  globalThis.document = { querySelector: (selector) => nodes[selector] };
+  t.after(() => { delete globalThis.document; });
+  await import('../live/browser/auth-billing.mjs?delayed-catalog');
+  assert.match(nodes['#terms'].textContent, /^\$20\.00 today/);
+  consent.checked = true;
+  consent.onchange?.({ stopPropagation() {} });
+  catalog.resolve({ accountId: 'member', environment: 'test', resume: 'yearly',
+    plans: [{ plan: 'yearly', intent: 'a'.repeat(64), priceLabel: '$150.00 USD / year' }] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(plan.value, 'yearly');
+  assert.match(nodes['#terms'].textContent, /^\$150\.00 today/);
+  assert.equal(consent.checked, false);
+  assert.equal(button['aria-disabled'], 'true');
+  consent.checked = true;
+  form.onchange();
+  assert.equal(button['aria-disabled'], 'false');
+  plan.value = 'monthly';
+  form.onchange();
+  assert.equal(consent.checked, false);
+  assert.equal(button['aria-disabled'], 'true');
 });
 test('draft identity survives blank, duplicate and edited slugs without evicting older work', () => {
   const store = new Map();

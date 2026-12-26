@@ -31,7 +31,7 @@ function proposed(context: CoachContext, plan: EditablePlan, operations: CoachOp
   const valid = coachEditRequest.safeParse({ expectedRevision: plan.revision, operations });
   if (!valid.success) return bounds;
   try {
-    const next = previewEdit(plan, valid.data.operations, context.exercises);
+    const next = previewEdit(plan, valid.data.operations, context.catalog);
     return { proposalId: randomUUID(), kind: operations[0]!.kind, planId: plan.id, planName: plan.name,
       expectedPlanRevision: plan.revision, summary, kept, changed, why, operations: valid.data.operations, previewItems: next.items };
   } catch (error) {
@@ -133,7 +133,7 @@ export function propose(input: CoachTurnRequest, context: CoachContext): CoachPr
     'Create a plan first so I can show you a preview of the changes.';
   if ('schema' in plan) return 'This plan uses a source prescription. Choose an editable plan to make changes.';
   const name = (item: PlanItem) => context.exerciseName(item.exerciseId);
-  const inPlan = context.exercises.filter(exercise => plan.items.some(item => item.exerciseId === exercise.id));
+  const inPlan = context.catalog.filter(exercise => plan.items.some(item => item.exerciseId === exercise.id));
   const uniqueItem = (exercise?: CoachExercise, selected?: string) => {
     const matches = plan.items.filter(item => selected ? item.id === selected : item.exerciseId === exercise?.id);
     return matches.length === 1 ? matches[0] : undefined;

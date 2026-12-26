@@ -12,12 +12,8 @@ export type CoachExercise = Readonly<{
 }>;
 export type ListExercises = (accountId: string) => readonly CoachExercise[];
 
-function catalog(domain: Domain, accountId: string, list?: ListExercises): readonly CoachExercise[] {
+export function catalog(domain: Domain, accountId: string, list?: ListExercises): readonly CoachExercise[] {
   return list ? list(accountId) : domain.exercises(accountId);
-}
-
-export function availableExercises(domain: Domain, accountId: string, list?: ListExercises) {
-  return catalog(domain, accountId, list).filter(exercise => !exercise.retired);
 }
 
 export function words(value: string) {
@@ -66,7 +62,7 @@ export function readCoachContext(domain: Domain, accountId: string, input: Coach
       preferences: domain.document<Preferences>(accountId, 'preferences'),
       plans, plan, activeSession, recent,
       stats: domain.stats(accountId), weeks: series.items, streak: series.streak,
-      schedule, upcoming, exercises, exerciseName,
+      schedule, upcoming, catalog: current, exercises, exerciseName,
     };
   }).deferred();
 }
