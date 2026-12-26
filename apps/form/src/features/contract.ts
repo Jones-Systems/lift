@@ -2,7 +2,7 @@
 // Mirrors docs/workstreams/form-accounts-onboarding/continuation/mobile/onboarding/integration-contract.md.
 import type { ReactNode } from 'react';
 import type { ApiError } from '../api/client';
-import type { AuthAttemptGuard } from '../api/transport';
+import type { AuthAttemptGuard, IdentityProvider } from '../api/transport';
 import type { CredentialsPort } from '../api/credentials';
 import type {
   Account, AppMode, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan,
@@ -275,8 +275,8 @@ export type FeatureSlotContext = {
 export type BodySlotContext = FeatureSlotContext;
 
 export type IdentityPorts = {
-  apple?: (guard?: AuthAttemptGuard) => Promise<unknown>;
-  google?: (guard?: AuthAttemptGuard) => Promise<unknown>;
+  [provider in IdentityProvider]?: (guard?: AuthAttemptGuard) => Promise<unknown>;
+} & {
   /** Construct a disposable attempt that fences session issuance with the supplied auth guard. */
   phoneFactory?: (guard: AuthAttemptGuard) => PhoneAuthPort & { dispose(): void };
 };

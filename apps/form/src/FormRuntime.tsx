@@ -9,6 +9,8 @@ import type { AppMode } from './api/domain';
 import { formResources } from './api/resources';
 import { signInWithGoogle } from './api/googleSignIn';
 import { googleSignInAvailable } from './native/googleSignIn';
+import { signInWithFacebook } from './api/facebookSignIn';
+import { facebookSignInAvailable } from './native/facebookSignIn';
 import { signInWithApple } from './api/appleSignIn';
 import { BodyFlow, bodyPrivacySummary } from './body';
 import type { PhotoSession } from './body/qualifiedCapture';
@@ -184,6 +186,7 @@ export function FormRuntime({ resources = formResources, guidedPhotos, standardN
   const runtimeIdentity = useMemo(() => identity ?? (resources === formResources ? {
     apple: signInWithApple,
     ...(googleSignInAvailable() ? { google: signInWithGoogle } : {}),
+    ...(facebookSignInAvailable() ? { facebook: signInWithFacebook } : {}),
     phoneFactory: (guard: import('./api/transport').AuthAttemptGuard) => createPhoneSignInAttempt(resources.api, {
       randomBytes32: () => Crypto.getRandomBytesAsync(32), isCurrentSession: guard.isCurrent,
     }),
