@@ -184,12 +184,55 @@ class RunTest(unittest.TestCase):
                 spawned.kill()
                 spawned.wait(timeout=5)
 
+    def test_cancellation_allows_build_gate_to_reap_its_worker(self):
+        wrapper = '''
+import signal
+import subprocess
+import sys
+
+signal.alarm(10)
+with subprocess.Popen(['/bin/cat'], stdin=subprocess.PIPE, start_new_session=True) as worker:
+    def stop(_signum, _frame):
+        sys.stdin.read()
+        worker.terminate()
+        raise SystemExit(0 if worker.wait(timeout=5) == -signal.SIGTERM else 1)
+
+    signal.signal(signal.SIGTERM, stop)
+    print('ready', flush=True)
+    signal.pause()
+'''
+        with subprocess.Popen([sys.executable, '-B', '-c', wrapper], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, start_new_session=True) as process:
+            try:
+                ready, _, _ = select.select([process.stdout], [], [], 5)
+                self.assertTrue(ready, 'The wrapper did not report readiness')
+                self.assertEqual(process.stdout.readline(), b'ready\n')
+                elapsed = 0
+
+                def advance_clock(_seconds):
+                    nonlocal elapsed
+                    elapsed += 5
+                    if elapsed == 10:
+                        process.stdin.close()
+                        process.wait(timeout=5)
+
+                # Hold the wrapper in its SIGTERM handler for ten simulated seconds.
+                clock = types.SimpleNamespace(monotonic=lambda: elapsed, sleep=advance_clock)
+                with mock.patch.object(form, 'time', clock):
+                    form._cancel_process_group(process)
+                self.assertEqual(process.returncode, 0)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+        self.assertGreater(form.CANCEL_GRACE_SECONDS, 10)
+
     def test_process_group_cancellation_rechecks_macos_permission_errors(self):
         for error in (ProcessLookupError(), PermissionError()):
             process = mock.Mock(pid=123)
             with self.subTest(error=type(error)), mock.patch.object(sys, 'platform', 'darwin'), \
                     mock.patch.object(os, 'killpg', side_effect=[None, PermissionError(), error]) as kill, \
-                    mock.patch.object(time, 'monotonic', side_effect=[0, 0, 1, 2]), mock.patch.object(time, 'sleep'):
+                    mock.patch.object(time, 'monotonic', side_effect=[0, 0, 1, form.CANCEL_GRACE_SECONDS]), \
+                    mock.patch.object(time, 'sleep'):
                 if isinstance(error, ProcessLookupError):
                     form._cancel_process_group(process)
                     process.wait.assert_called_once_with()
@@ -246,6 +289,7 @@ class RunTest(unittest.TestCase):
 
             try:
                 with mock.patch.object(subprocess.Popen, 'wait', cancel_when_ready), \
+                        mock.patch.object(form, 'CANCEL_GRACE_SECONDS', 0.3), \
                         self.assertRaisesRegex(error, message):
                     form.run(command, log=log)
                 self.assertIsNotNone(shell)

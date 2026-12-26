@@ -41,6 +41,8 @@ PASSWORD = 'Made-up-data-only-1'
 PHONE_BUNDLE = 'com.jonessystems.form.private.exp-10'
 LAUNCH_MARKER = '.launch-ready'
 LAUNCHER_ENTRY = Path('Form test server.app/Contents/MacOS/server')
+# Give build-gate time to finish its 10-second shutdown of a separate-session worker.
+CANCEL_GRACE_SECONDS = 15
 _sigterm_allowed = False
 _sigterm_pending = False
 
@@ -164,7 +166,7 @@ def run(command, *, cwd=None, env=None, log=None):
 
 def _cancel_process_group(process):
     with contextlib.suppress(ProcessLookupError):
-        for signum, timeout in ((signal.SIGTERM, 2), (signal.SIGKILL, 1)):
+        for signum, timeout in ((signal.SIGTERM, CANCEL_GRACE_SECONDS), (signal.SIGKILL, 1)):
             deadline = time.monotonic() + timeout
             next_signal = signum
             while True:
