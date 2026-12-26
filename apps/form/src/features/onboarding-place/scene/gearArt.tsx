@@ -11,7 +11,7 @@ export type Art = Readonly<{ box: Box; draw: (p: Palette, id: string) => ReactNo
 const b = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h });
 const light = (p: Palette, c: string, k = 0.4) => mix(c, p.wallLight, k);
 const dark = (p: Palette, c: string, k = 0.25) => mix(c, p.shadow, k);
-const iron = (p: Palette) => mix(p.metalShade, p.shadow, 0.45);
+const iron = (p: Palette) => mix(mix(p.metalShade, p.shadow, 0.45), p.metal, 0.75 * p.lamp);
 
 /* ---------------- equipment ---------------- */
 
@@ -301,15 +301,15 @@ export const AREA_ART: Readonly<Record<InjuryArea, Art>> = {
 
 /* ---------------- the mat ---------------- */
 
-export const MAT = { left: 104, right: 286 } as const;
-const SHEET = 'M116 31 H272 a5 5 0 0 1 4.5 3 L287 84 a5 5 0 0 1 -5 6 H108 a5 5 0 0 1 -5 -6 L111.5 34 a5 5 0 0 1 4.5 -3 Z';
+export const MAT = { left: 122, right: 270 } as const;
+const SHEET = 'M134 31 H256 a5 5 0 0 1 4.5 3 L269 84 a5 5 0 0 1 -5 6 H126 a5 5 0 0 1 -5 -6 L129.5 34 a5 5 0 0 1 4.5 -3 Z';
 export const MAT_ART: Art = {
-  box: b(98, 24, 196, 74),
+  box: b(116, 24, 158, 74),
   draw: (p) => (
     <>
       <Path d={SHEET} fill={dark(p, p.teal, 0.4)} transform="translate(0 3.5)" />
       <Path d={SHEET} fill={p.teal} {...edge(p)} />
-      <Path d="M121 37 H268 L277 83 H112 Z" fill="none" stroke={light(p, p.teal)} strokeWidth={1.8} strokeLinejoin="round" opacity={0.8} />
+      <Path d="M138 37 H252 L260 83 H130 Z" fill="none" stroke={light(p, p.teal)} strokeWidth={1.8} strokeLinejoin="round" opacity={0.8} />
       {soft(p) ? <Path d="M164 60 C174 52 184 52 194 60 C204 68 214 68 224 60" stroke={light(p, p.teal)} strokeWidth={2.2} strokeLinecap="round" fill="none" opacity={0.7} /> : null}
     </>
   ),

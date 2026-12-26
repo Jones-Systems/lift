@@ -42,11 +42,11 @@ function ground(p: Palette, id: string) {
 }
 
 const SHADE: readonly (readonly [number, number, number, number])[] = [
-  [28, 34, 44, 9], [84, 52, 26, 6], [10, 74, 50, 11], [66, 88, 30, 6], [118, 30, 18, 4], [356, 36, 42, 8], [310, 54, 24, 5], [384, 78, 48, 11], [326, 92, 28, 5], [-60, 50, 60, 12], [450, 56, 60, 12], [276, 32, 16, 4],
+  [20, 32, 46, 9], [58, 40, 24, 6], [4, 66, 40, 11], [42, 74, 20, 5], [84, 30, 14, 3.5], [30, 96, 30, 6], [368, 34, 42, 9], [330, 42, 22, 5], [386, 70, 40, 11], [348, 78, 18, 4.5], [360, 98, 28, 5], [308, 31, 12, 3], [-60, 50, 60, 12], [450, 56, 60, 12],
 ];
 function dapples(p: Palette) {
   if (!soft(p)) return null;
-  return <>{SHADE.map(([x, y, rx, ry]) => <Ellipse key={x} cx={x} cy={y} rx={rx} ry={ry} fill={mix(p.leafDeep, p.shadow, 0.25)} opacity={0.17 * (1 - p.lamp * 0.6)} />)}</>;
+  return <>{SHADE.map(([x, y, rx, ry]) => <Ellipse key={`${x}-${y}`} cx={x} cy={y} rx={rx} ry={ry} fill={mix(p.leafDeep, p.shadow, 0.25)} opacity={0.12 * (1 - p.lamp * 0.6)} />)}</>;
 }
 
 /* ---------------- the wall ---------------- */

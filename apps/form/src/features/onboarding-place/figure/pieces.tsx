@@ -153,8 +153,8 @@ const Warmth = memo(function Warmth({ frame, area, on, palette, unit, calm }: { 
       <Reanimated.View style={style}>
         <Svg width={r * 2 * unit} height={r * 2 * unit} viewBox="0 0 100 100">
           <Defs><RadialGradient id={id} cx="50%" cy="50%" rx="50%" ry="50%">
-            <Stop offset="0" stopColor={palette.sun} stopOpacity={whole ? 0.7 : 0.96} /><Stop offset="0.34" stopColor={mix(palette.marigold, palette.sun, 0.35)} stopOpacity={whole ? 0.5 : 0.84} />
-            <Stop offset="0.66" stopColor={palette.marigold} stopOpacity={whole ? 0.24 : 0.4} /><Stop offset="1" stopColor={palette.marigold} stopOpacity={0} />
+            <Stop offset="0" stopColor={mix(palette.sun, palette.marigold, 0.16)} stopOpacity={whole ? 0.7 : 1} /><Stop offset="0.32" stopColor={mix(palette.marigold, palette.sun, 0.35)} stopOpacity={whole ? 0.5 : 0.9} />
+            <Stop offset="0.66" stopColor={palette.marigold} stopOpacity={whole ? 0.24 : 0.42} /><Stop offset="1" stopColor={palette.marigold} stopOpacity={0} />
           </RadialGradient></Defs>
           <Ellipse cx={50} cy={50} rx={50} ry={50} fill={`url(#${id})`} />
         </Svg>

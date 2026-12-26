@@ -14,7 +14,7 @@ import { BOARD } from './figure/solve';
 import { Lab } from './Lab';
 import { PERSON_FEET, PERSON_HEIGHT, PERSON_OUTDOORS, s, size } from './layout.tokens';
 import {
-  areaWords, buildFirstWorkout, DAY_NAMES, FIRST_ANSWERS, nextDay, onHold, ready, SAMPLE_ANSWERS, STEPS, STEP_IDS, type Answers, type MoveId, type FirstWorkout, type Slot, type StepId, usesWeight,
+  areaWords, buildFirstWorkout, DAY_NAMES, FIRST_ANSWERS, nextDay, onHold, ready, SAMPLE_ANSWERS, STEPS, STEP_IDS, type Answers, type GearId, type MoveId, type Prop, type FirstWorkout, type Slot, type StepId, usesWeight,
 } from './model';
 import { AboutYou, Evening, GearShelf, Gentle, GentleCheck, Hopes, Keep, LanternRow, LightChoice, PlaceChoice, PlanStage, Trail, Week, daysLine } from './moments';
 import { groundOf, paletteAt, wallOf, type Palette } from './paletteTokens';
@@ -203,7 +203,7 @@ function Flow({ initialStep }: { initialStep?: string }) {
           <View style={[s.scene, CLIP]} pointerEvents="none">
           <Landscape goals={index >= 2 ? a.goals : NONE} trail={index >= 3 ? a.experience : null} moment={index} rain={rain} />
           <Rooms place={place} />
-          <Gear place={place} gear={index >= 6 ? a.gear : NONE} areas={index >= 7 ? a.areas : NONE} mat={step.id === 'evening'} />
+          <Gear place={place} gear={index < 6 ? NONE : step.id === 'plan' ? a.gear.filter((g) => !inUse(plan.moves[Math.min(at, plan.moves.length - 1)]).includes(g)) : a.gear} areas={index >= 7 ? a.areas : NONE} mat={step.id === 'evening'} />
           <EarlyBird here={step.id === 'welcome'} room={bottomLine - topLine} feet={bottomLine - shot.horizon - size.feetAbove} />
           <Person step={step.id} sub={sub} a={a} plan={plan} at={at} zoom={shot.roomZoom} />
           </View>
@@ -255,6 +255,13 @@ const CLIP = Platform.OS === 'web' ? ({ overflow: 'clip' } as unknown as ViewSty
 
 /** Moments with the most to choose from give the picture a little less room on small phones. */
 const DENSE: ReadonlySet<StepId> = new Set<StepId>(['gear', 'gentle', 'you', 'hopes', 'evening']);
+
+/** What the person has picked up or is using, so the room does not show it twice. */
+function inUse(move: FirstWorkout['moves'][number] | undefined): GearId[] {
+  const held: Partial<Record<Prop, GearId>> = { dumbbells: 'dumbbells', kettlebell: 'kettlebell', barbell: 'barbell', band: 'bands', cable: 'machines' };
+  const using = move ? held[move.prop] : undefined;
+  return [...(using ? [using] : []), ...(move?.support === 'chair' || move?.support === 'bench' ? [move.support] : [])];
+}
 
 /** Answers a reviewer sees when a link opens a later moment; the first moments start blank. */
 function sampleFor(step: StepId, sub: Sub): Answers {

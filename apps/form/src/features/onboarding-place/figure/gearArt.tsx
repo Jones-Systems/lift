@@ -131,7 +131,7 @@ const wall: GearArt = {
   box: [-6, -205, 42, 210],
   draw: (p) => <>
     <Ground p={p} x={13} r={19} />
-    <Path fill={mix(p.wallShade, p.wood, 0.2)} d="M0 0 L0 -196 L22 -196 L22 0 Z" />
+    <Path fill={mix(p.wallShade, p.wood, 0.2 + 0.2 * p.lamp)} d="M0 0 L0 -196 L22 -196 L22 0 Z" />
     <Rect x={0} y={-196} width={4} height={196} fill={mix(p.wallLight, p.wallShade, 0.25)} />
     <Path fill={mix(p.wood, p.wallLight, 0.32)} d="M-2.5 -196 L-2.5 -200 Q-2.5 -203 0.5 -203 L22 -203 Q24.5 -203 24.5 -200 L24.5 -196 Z" />
     <Path fill={mix(p.wood, p.wallLight, 0.32)} d="M-2 0 L-2 -11 Q-2 -13.5 0.5 -13.5 L22 -13.5 Q24 -13.5 24 -11 L24 0 Z" />

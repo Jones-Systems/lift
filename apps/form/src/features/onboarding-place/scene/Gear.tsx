@@ -23,9 +23,9 @@ export type GearProps = {
 type Spot = readonly [number, number];
 /** Where each thing stands: x, and the y of its foot or hook. The middle (135..255) is kept free for a person. */
 const GEAR_AT: Readonly<Record<Place, Partial<Record<GearId, Spot>>>> = {
-  home: { chair: [38, 20], kettlebell: [98, 32], barbell: [68, 90], bands: [18, -228], bench: [320, 28], dumbbells: [343, 88] },
+  home: { chair: [38, 20], kettlebell: [98, 32], barbell: [60, 90], bands: [18, -228], bench: [320, 28], dumbbells: [343, 88] },
   outside: { bench: [320, 30], bands: [36, -196], dumbbells: [62, 88], kettlebell: [100, 36] },
-  gym: { bench: [66, 32], barbell: [68, 92], machines: [343, 6], kettlebell: [298, 38], dumbbells: [343, 90], bands: [17, -212] },
+  gym: { bench: [66, 32], barbell: [60, 92], machines: [343, 6], kettlebell: [298, 38], dumbbells: [343, 90], bands: [17, -212] },
 };
 const AREA_AT: Readonly<Record<Place, Record<InjuryArea, Spot>>> = {
   home: { neck: [146, -61], shoulder: [370, -224], 'upper-back': [250, 8], 'lower-back': [114, -61], 'elbow-wrist': [240, -61], hip: [122, 12], knee: [270, 95], 'ankle-foot': [276, 52], other: [272, -61] },

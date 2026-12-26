@@ -59,9 +59,8 @@ export const amount = {
   kiteTilt: 5,
   flag: 7,
   peakRest: 0.7,
-  veil: 0.5,
-  rainFar: 0.4,
-  rainNear: 0.62,
+  rainFar: 0.3,
+  rainNear: 0.72,
   rainbow: 0.5,
   star: 0.95,
 } as const;

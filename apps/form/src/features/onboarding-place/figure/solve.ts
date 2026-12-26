@@ -92,6 +92,10 @@ export function mixPose(from: readonly number[], to: readonly number[], amount: 
   return out;
 }
 
+/** The far arm and leg are drawn this much further away, so both sides show and both knees stay equally straight. */
+const DEPTH = [4.5, -2] as const;
+const FAR_ROWS = [6, 7, 8, 12, 13, 14];
+
 /** How the held thing follows the body. */
 export type Hold = 'each' | 'both' | 'chest' | 'back';
 
@@ -105,6 +109,10 @@ export function frameOf(p: readonly number[], hold: Hold, anchorX: number, ancho
   const knee = turn(0, THIGH, thigh);
   const ankle = turn(0, SHIN, thigh + angles[10]);
   const out = solveRig(angles, 'nearAnkle', [p[0] + socket[0] + knee[0] + ankle[0], p[1] + socket[1] + knee[1] + ankle[1]]);
+  for (const row of FAR_ROWS) {
+    out[row * 3] += DEPTH[0];
+    out[row * 3 + 1] += DEPTH[1];
+  }
   // Toes lie flat while the ball of the foot is on the floor and follow the foot once it has left.
   for (const part of [11, 14]) {
     const [bx, by] = contactPoint(out, part, BALL);

@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
-import { Group, Sprite, Wash, useIdle, usePresence } from './landscapeParts';
+import { Group, Holder, span, Sprite, Wash, useIdle, usePresence } from './landscapeParts';
 import { cumulus, dot, glint, hand } from './landscapeShapes';
 import { amount, BY_MOMENT, sky as S, SUN, time as T } from './landscapeTokens';
 import { Timed, useStage } from './stage';
@@ -194,20 +194,26 @@ const Cloud = memo(function Cloud({ spec }: { spec: CloudSpec }) {
   );
 });
 export const Clouds = memo(function Clouds({ few }: { few: boolean }) {
-  return <Group depth={0.14}><Sprite box={wispBox}>{wisps}</Sprite>{(few ? CLOUDS.slice(0, 1) : CLOUDS).map((c) => <Cloud key={c.from} spec={c} />)}</Group>;
+  const { cam } = useStage();
+  // On a small phone the words come down among the clouds, so the clouds thin out there.
+  const thin = useAnimatedStyle(() => ({ opacity: 0.25 + 0.75 * span(cam.zoom.value, 0.76, 0.96) }));
+  return <Group depth={0.14}><Holder style={thin}><Sprite box={wispBox}>{wisps}</Sprite>{(few ? CLOUDS.slice(0, 1) : CLOUDS).map((c) => <Cloud key={c.from} spec={c} />)}</Holder></Group>;
 });
 
 /* ---------------- rain ---------------- */
 
 const rainClouds = {
-  left: cumulus(40, -196, 330, 74, 14) + cumulus(-90, -176, 260, 60, 9),
-  right: cumulus(352, -204, 320, 70, 31) + cumulus(470, -180, 260, 62, 12),
-  low: cumulus(196, -168, 300, 44, 25),
+  left: cumulus(30, -172, 300, 74, 14), leftBack: cumulus(-60, -196, 300, 62, 9),
+  right: cumulus(356, -178, 300, 78, 31), rightBack: cumulus(430, -204, 300, 60, 12),
+  low: cumulus(188, -156, 250, 42, 25),
 };
-const greyOf = (p: Palette, k: number) => mix(mix(p.cloud, p.cloudShade, 0.72), p.skyMid, k);
-const bankLeft = (p: Palette) => <Wash d={rainClouds.left} top={greyOf(p, 0.35)} bottom={greyOf(p, 0)} fadeBottom={0.5} />;
-const bankRight = (p: Palette) => <Wash d={rainClouds.right} top={greyOf(p, 0.35)} bottom={greyOf(p, 0)} fadeBottom={0.5} />;
-const bankLow = (p: Palette) => <Wash d={rainClouds.low} top={greyOf(p, 0.2)} bottom={mix(p.cloudShade, p.hillFar, 0.25)} fadeBottom={0.25} />;
+/** Rain light: soft and pale by day, deep by evening, so words stay easy to read over it. */
+const wetTone = (p: Palette) => mix(p.cloudShade, p.skyTop, p.lamp * 0.75);
+const heap = (p: Palette, k: number) => mix(mix(p.cloud, p.cloudShade, 0.55), wetTone(p), k + p.lamp * 0.35);
+const Bank = ({ p, d, k }: { p: Palette; d: string; k: number }) => <Wash d={d} top={heap(p, k)} mid={[0.5, heap(p, k + 0.2)]} bottom={wetTone(p)} fadeBottom={0} />;
+const bankLeft = (p: Palette) => <><Bank p={p} d={rainClouds.leftBack} k={0.45} /><Bank p={p} d={rainClouds.left} k={0.1} /></>;
+const bankRight = (p: Palette) => <><Bank p={p} d={rainClouds.rightBack} k={0.45} /><Bank p={p} d={rainClouds.right} k={0.1} /></>;
+const bankLow = (p: Palette) => <Wash d={rainClouds.low} top={mix(heap(p, 0.2), p.hillFar, 0.2)} mid={[0.5, mix(wetTone(p), p.hillFar, 0.25)]} bottom={mix(wetTone(p), p.hillFar, 0.25)} fadeBottom={0} />;
 
 function Veil({ p }: { p: Palette }) {
   const id = `veil${useId36()}${p.cloudShade.slice(1)}`;
@@ -215,9 +221,9 @@ function Veil({ p }: { p: Palette }) {
     <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
       <Defs>
         <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={p.cloudShade} stopOpacity={0.62} />
-          <Stop offset="0.72" stopColor={mix(p.cloudShade, p.haze, 0.3)} stopOpacity={0.72} />
-          <Stop offset="1" stopColor={mix(p.cloudShade, p.haze, 0.5)} stopOpacity={0.6} />
+          <Stop offset="0" stopColor={wetTone(p)} stopOpacity={0.62} />
+          <Stop offset="0.72" stopColor={mix(wetTone(p), p.haze, 0.2)} stopOpacity={0.74} />
+          <Stop offset="1" stopColor={mix(wetTone(p), p.haze, 0.35)} stopOpacity={0.66} />
         </LinearGradient>
       </Defs>
       <Rect width={100} height={100} fill={`url(#${id})`} />
@@ -237,9 +243,9 @@ export const RainSky = memo(function RainSky({ wet, on }: { wet: SharedValue<num
     <>
       <Reanimated.View pointerEvents="none" style={[s.dome, { height: high }, veil]}><Timed>{(p) => <Veil p={p} />}</Timed></Reanimated.View>
       <Group depth={0.12}>
-        <Sprite box={{ x: -240, y: -290, w: 480, h: 130 }} style={left}>{bankLeft}</Sprite>
-        <Sprite box={{ x: 170, y: -290, w: 450, h: 130 }} style={right}>{bankRight}</Sprite>
-        <Sprite box={{ x: 30, y: -230, w: 340, h: 80 }} style={lowBank}>{bankLow}</Sprite>
+        <Sprite box={{ x: -240, y: -270, w: 450, h: 116 }} style={left}>{bankLeft}</Sprite>
+        <Sprite box={{ x: 180, y: -276, w: 430, h: 120 }} style={right}>{bankRight}</Sprite>
+        <Sprite box={{ x: 46, y: -208, w: 284, h: 64 }} style={lowBank}>{bankLow}</Sprite>
       </Group>
     </>
   );
@@ -257,11 +263,10 @@ function streaks(count: number, long: number, wide: number): string {
   }
   return d;
 }
-const FAR_RAIN = streaks(26, 17, 0.7);
-const NEAR_RAIN = streaks(13, 30, 1.1);
-const drops = (p: Palette) => mix(p.lakeShine, p.skyTop, 0.35);
-const farRain = (p: Palette) => <Path d={FAR_RAIN} fill={drops(p)} opacity={amount.rainFar} />;
-const nearRain = (p: Palette) => <Path d={NEAR_RAIN} fill={drops(p)} opacity={amount.rainNear} />;
+const FAR_RAIN = streaks(38, 17, 0.8);
+const NEAR_RAIN = streaks(20, 30, 1.2);
+const farRain = (p: Palette) => <Path d={FAR_RAIN} fill={mix(p.hillMid, p.lake, 0.4)} opacity={amount.rainFar} />;
+const nearRain = (p: Palette) => <Path d={NEAR_RAIN} fill={mix(p.lakeShine, p.lake, 0.18)} opacity={amount.rainNear} />;
 const rainBox = { x: -80, y: 0, w: 560, h: RAIN_H * 2 + 40 };
 
 function Sheet({ wet, speed, near }: { wet: SharedValue<number>; speed: number; near: boolean }) {
@@ -273,13 +278,29 @@ function Sheet({ wet, speed, near }: { wet: SharedValue<number>; speed: number; 
   }));
   return <Sprite box={rainBox} style={style}>{near ? nearRain : farRain}</Sprite>;
 }
+function Damp({ p }: { p: Palette }) {
+  const id = `damp${useId36()}${p.cloudShade.slice(1)}`;
+  return (
+    <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={wetTone(p)} stopOpacity={0} /><Stop offset="0.45" stopColor={wetTone(p)} stopOpacity={0.4} />
+          <Stop offset="0.72" stopColor={wetTone(p)} stopOpacity={0.34} /><Stop offset="1" stopColor={wetTone(p)} stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      <Rect width={100} height={100} fill={`url(#${id})`} />
+    </Svg>
+  );
+}
 /** The part of the weather in front: soft slanting rain between the clouds and the water. */
 export const RainFall = memo(function RainFall({ wet, on }: { wet: SharedValue<number>; on: boolean }) {
   const { cam, unit, width } = useStage();
   const frame = useAnimatedStyle(() => ({ transform: [{ translateY: cam.horizon.value - 172 * unit }] }));
+  const damp = useAnimatedStyle(() => ({ opacity: wet.value }));
   if (!on) return null;
   return (
     <Reanimated.View pointerEvents="none" style={[s.dome, r.window, { height: (RAIN_H - 24) * unit }, frame]}>
+      <Reanimated.View style={[StyleSheet.absoluteFill, damp]}><Timed>{(p) => <Damp p={p} />}</Timed></Reanimated.View>
       <View style={{ position: 'absolute', left: width / 2, top: 0 }}>
         <Sprite box={{ x: 195, y: 0, w: 1, h: 1 }}>{() => null}</Sprite>
         <Sheet wet={wet} speed={1.35} near={false} />
