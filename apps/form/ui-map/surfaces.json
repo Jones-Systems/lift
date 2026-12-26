@@ -3015,6 +3015,7 @@
         "refresh error",
         "no movements",
         "starred cues",
+        "Show cues off",
         "no star yet (Choose your cue)"
       ],
       "variants": {
@@ -3026,7 +3027,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "Both modes show up to two starred cues, or the first kept one. Advanced also lists the other cues."
+      "notes": "By default both modes show up to two starred cues or the first kept cue. Advanced also lists the other cues. Turn off Show cues and sync before starting or resuming a workout to hide optional cues. Required constraints stay visible."
     },
     {
       "id": "workout.movements-sheet",
