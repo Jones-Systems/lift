@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Reanimated, { Easing, ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { Easing, ReduceMotion, cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { useApp, useTheme } from '../app';
 import { gradient, mix, shadow } from '../parts/paint';
@@ -52,9 +52,9 @@ const SLOTS = 15;
  * Columns counted from the right, so the current period keeps its place while the others
  * re-form around it. Fifteen always exist; the ones a span does not need fold away.
  */
-export function Columns({ list, width, height, max, on, chosen, onChoose, label, summary, tones, valueRole, axisHeight, headroom, children, tag }: {
+export function Columns({ list, width, height, max, on, chosen, onChoose, label, summary, tones, valueRole, axisHeight, headroom, children, tag, aim }: {
   list: Column[]; width: number; height: number; max: number; on: boolean; chosen: number | null; onChoose: (n: number | null) => void;
-  label: string; summary: string; tones: string[]; valueRole: 'subheading' | 'note'; axisHeight: number; headroom: number; children?: ReactNode; tag?: { title: string; note: string } | null;
+  label: string; summary: string; tones: string[]; valueRole: 'subheading' | 'note'; axisHeight: number; headroom: number; children?: ReactNode; tag?: { title: string; note: string } | null; /** Where the tag points, when that is not the top of its column. */ aim?: [number, number];
 }) {
   const { c, composed } = useTheme();
   const n = list.length, slot = width / n, bar = Math.min(plot.most, slot * plot.share);
@@ -76,7 +76,7 @@ export function Columns({ list, width, height, max, on, chosen, onChoose, label,
       {Array.from({ length: SLOTS }, (_, r) => { const i = n - 1 - r, col = i >= 0 ? list[i] : undefined;
         return <Upright key={r} col={col} x={slot * i + slot / 2} slot={slot} bar={bar} heights={col ? col.parts.map(v => max > 0 ? v / max * height : 0) : tones.map(() => 0)}
           floor={axisHeight} on={on} delay={Math.max(0, i) * (composed ? 60 : 45)} tones={tones} dim={chosen !== null && chosen !== i} lit={chosen === i} valueRole={valueRole} />; })}
-      {tag && chosen !== null && <Tag x={slot * chosen + slot / 2} width={width} {...tag} drop={Math.max(0, headroom + height - tall(chosen))} />}
+      {tag && chosen !== null && <Tag x={aim?.[0] ?? slot * chosen + slot / 2} width={width} {...tag} drop={Math.max(0, headroom + (aim?.[1] ?? height - tall(chosen)))} dot={!!aim} />}
     </View>
   </GestureDetector>;
 }
@@ -92,7 +92,7 @@ function Upright({ col, x, slot, bar, heights, floor, on, delay, tones, dim, lit
   const X = useEased(x), W = useEased(bar), A = useEased(heights[0] ?? 0), B = useEased(heights[1] ?? 0), D = useEased(dim ? 0.34 : 1, 160);
   const shown = useEased(col ? 1 : 0);
   const place = useAnimatedStyle(() => ({ width: slot, transform: [{ translateX: X.value - slot / 2 }], opacity: shown.value }));
-  const up = (v: number) => { 'worklet'; return composed ? 1 - (1 - Math.min(1, v / 0.72)) ** 2 : Math.max(0, v); };
+  const up = (v: number) => { 'worklet'; return composed ? 1 - (1 - Math.min(1, v / 0.72)) ** 2 : v > 1 ? 1 + (v - 1) * 0.3 : Math.max(0, v); };
   const side = (v: number) => { 'worklet'; return composed ? plot.stem + (W.value - plot.stem) * Math.max(0, Math.min(1, (v - 0.4) / 0.6)) : W.value; };
   const first = useAnimatedStyle(() => ({ height: A.value * up(grow.value), width: side(grow.value), left: (slot - side(grow.value)) / 2, opacity: D.value }));
   const second = useAnimatedStyle(() => ({ height: Math.max(0, B.value * up(grow.value) - (A.value > 0 ? plot.gap : 0)), bottom: floor + A.value * up(grow.value) + (A.value > 0 ? plot.gap : 0), width: side(grow.value), left: (slot - side(grow.value)) / 2, opacity: D.value }));
@@ -128,14 +128,14 @@ export function useEased(to: number, ms?: number): SharedValue<number> {
 }
 
 /** What a finger is on, read above it where the hand cannot cover it. */
-function Tag({ x, width, title, note, drop }: { x: number; width: number; title: string; note: string; drop: number }) {
+function Tag({ x, width, title, note, drop, dot }: { x: number; width: number; title: string; note: string; drop: number; dot: boolean }) {
   const { c, shape, composed } = useTheme();
   const wide = Math.min(plot.tagWidth, width), left = Math.max(0, Math.min(width - wide, x - wide / 2));
   const L = useEased(left, 180), X = useEased(x, 120);
   const box = useAnimatedStyle(() => ({ transform: [{ translateX: L.value }] }));
   const thread = useAnimatedStyle(() => ({ transform: [{ translateX: X.value - 0.75 }] }));
   return <>
-    <Reanimated.View pointerEvents="none" style={[s.thread, { top: 0, height: drop, backgroundColor: composed ? c.deep : c.action }, thread]} />
+    <Reanimated.View pointerEvents="none" style={[s.thread, { top: 0, height: drop, backgroundColor: composed ? c.deep : c.action }, thread]}>{dot && <View style={[s.aim, { backgroundColor: c.page, borderColor: composed ? c.deep : c.action }]} />}</Reanimated.View>
     <Reanimated.View pointerEvents="none" style={[s.tag, composed ? shape.small : shape.small, { width: wide, backgroundColor: composed ? c.deep : c.action }, shadow('0 6px 18px #2B1D1333'), box]}>
       <T role="subheading" color={composed ? c.onDeep : c.onAction}>{title}</T>
       <T role="note" color={composed ? c.onDeepSoft : c.onAction}>{note}</T>
@@ -153,8 +153,15 @@ function smooth(points: [number, number][]) {
     return path + `C${a[0] + h} ${a[1] + m[i - 1] * h} ${p[0] - h} ${p[1] - m[i] * h} ${p[0]} ${p[1]}`;
   }, '');
 }
-/** A line drawn from left to right by a small nib that rests at its end. */
-export function PenLine({ points, width, height, on, delay = 0, tone, wash, ms = 1500 }: { points: [number, number][]; width: number; height: number; on: boolean; delay?: number; tone: string; wash?: string; ms?: number }) {
+type Passing = { x: number; y: number; title: string; note?: string };
+/**
+ * A line drawn from left to right by a small nib that rests at its end. `carry` rides above the
+ * nib and counts as it goes; each of the `stops` appears as the nib passes it.
+ */
+export function PenLine({ points, width, height, on, delay = 0, tone, wash, ms = 1500, carry, stops, quiet }: {
+  points: [number, number][]; width: number; height: number; on: boolean; delay?: number; tone: string; wash?: string; ms?: number;
+  carry?: (part: number) => string; stops?: Passing[]; /** Steps back while something else is being read. */ quiet?: boolean;
+}) {
   const { calm } = useApp(), { c } = useTheme();
   const v = useSharedValue(calm ? 1 : 0);
   useEffect(() => {
@@ -164,22 +171,45 @@ export function PenLine({ points, width, height, on, delay = 0, tone, wash, ms =
     return () => cancelAnimation(v);
   }, [on, calm, delay, ms, v]);
   const line = smooth(points), end = points[points.length - 1], xs = points.map(p => p[0]), ys = points.map(p => p[1]);
-  const shown = useAnimatedStyle(() => ({ width: xs[0] + (width - xs[0]) * v.value }));
-  const nib = useAnimatedStyle(() => {
-    const x = Math.min(end[0], xs[0] + (width - xs[0]) * v.value);
+  const at = (part: number) => {
+    'worklet';
+    const x = Math.min(end[0], xs[0] + (width - xs[0]) * part);
     let i = 1; while (i < xs.length - 1 && xs[i] < x) i += 1;
-    const u = (x - xs[i - 1]) / Math.max(1, xs[i] - xs[i - 1]);
-    return { transform: [{ translateX: x }, { translateY: ys[i - 1] + (ys[i] - ys[i - 1]) * u }, { scale: 0.7 + 0.3 * v.value }], opacity: v.value > 0.01 ? 1 : 0 };
-  });
-  const id = 'pen' + tone.slice(1) + Math.round(height);
+    return [x, ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / Math.max(1, xs[i] - xs[i - 1])];
+  };
+  const shown = useAnimatedStyle(() => ({ width: xs[0] + (width - xs[0]) * v.value }));
+  const nib = useAnimatedStyle(() => { const [x, y] = at(v.value); return { transform: [{ translateX: x }, { translateY: y }, { scale: 0.7 + 0.3 * v.value }], opacity: v.value > 0.01 ? 1 : 0 }; });
+  const ride = useAnimatedStyle(() => { const [x, y] = at(v.value); return { transform: [{ translateX: Math.max(plot.carry, x + plot.dot) - width }, { translateY: y }] }; });
+  const id = 'pen' + tone.slice(1) + Math.round(height) + (wash ?? '').slice(1);
   return <View pointerEvents="none" style={{ width, height }}>
     <Reanimated.View style={[s.clipLeft, shown]}>
       <Svg width={width} height={height}>
-        {wash && <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={wash} stopOpacity={0.34} /><Stop offset="1" stopColor={wash} stopOpacity={0.05} /></LinearGradient></Defs>}
+        {wash && <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={wash} stopOpacity={0.36} /><Stop offset="1" stopColor={wash} stopOpacity={0.05} /></LinearGradient></Defs>}
         {wash && <Path d={line + `L${end[0]} ${height}L${xs[0]} ${height}Z`} fill={`url(#${id})`} />}
         <Path d={line} stroke={tone} strokeWidth={plot.line} fill="none" strokeLinecap="round" strokeLinejoin="round" />
       </Svg>
     </Reanimated.View>
+    {stops?.map(stop => <Passed key={stop.title} {...stop} v={v} width={width} height={height} tone={tone} quiet={quiet} />)}
     <Reanimated.View style={[s.nib, { backgroundColor: c.chart2 }, shadow(`0 0 0 2.5px ${c.page}`), nib]} />
+    {carry && !quiet && <Reanimated.View style={[s.carry, { width }, ride]}><Carried v={v} say={carry} /></Reanimated.View>}
   </View>;
+}
+function Carried({ v, say }: { v: SharedValue<number>; say: (part: number) => string }) {
+  const { calm } = useApp();
+  const [part, set] = useState(calm ? 1 : 0);
+  useAnimatedReaction(() => Math.round(v.value * 60) / 60, (now, before) => { if (now !== before) runOnJS(set)(now); });
+  return <T role="subheading" aria-hidden>{say(part)}</T>;
+}
+function Passed({ x, y, title, note, v, width, height, tone, quiet }: Passing & { v: SharedValue<number>; width: number; height: number; tone: string; quiet?: boolean }) {
+  const { c } = useTheme();
+  // The dot lands with the nib; its words wait until the number riding on the nib has gone by.
+  const clear = Math.min(x + plot.carry * 0.9, width - 26);
+  const style = useAnimatedStyle(() => { const u = Math.max(0, Math.min(1, (v.value * width - x) / 14)); return { opacity: u, transform: [{ scale: 0.4 + 0.6 * u }] }; });
+  const words = useAnimatedStyle(() => { const u = Math.max(0, Math.min(1, (v.value * width - clear) / 26)); return { opacity: u, transform: [{ translateY: 5 * (1 - u) }] }; });
+  return <>
+    <Reanimated.View style={[s.mileDot, { left: x - 4.5, top: y - 4.5, backgroundColor: c.page, borderColor: tone }, style]} />
+    {!quiet && <Reanimated.View style={[s.milestone, { right: width - x + 9, bottom: height - y - 1, }, words]}>
+      <T role="note" numberOfLines={1}>{title}</T>{note && <T role="note" tone="soft" numberOfLines={1}>{note}</T>}
+    </Reanimated.View>}
+  </>;
 }

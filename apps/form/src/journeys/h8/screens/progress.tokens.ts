@@ -1,6 +1,6 @@
 /** Sizes for Progress and its charts. Colours come from the version's own palette. */
 export const plot = {
-  headroom: 62, axis: 46, axisSmall: 26, most: 30, share: 0.66, least: 118, gap: 2, stem: 3, dot: 6, line: 2.6, tagWidth: 214, minutes: 168, gutter: 92,
+  headroom: 62, axis: 46, axisSmall: 26, most: 30, share: 0.66, least: 118, gap: 2, stem: 3, dot: 6, line: 2.6, tagWidth: 246, minutes: 168, gutter: 92, carry: 84,
 } as const;
 export const s = {
   fill: { flex: 1 },
@@ -22,10 +22,11 @@ export const s = {
   baseline: { position: 'absolute', left: 0, right: 0, height: 1.5, borderRadius: 1 },
   tag: { position: 'absolute', left: 0, top: 0, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 8, minHeight: 58, justifyContent: 'center' },
   thread: { position: 'absolute', left: 0, width: 1.5 },
+  aim: { position: 'absolute', left: -5, bottom: -6, width: 12, height: 12, borderRadius: 6, borderWidth: 2.5 },
   clipLeft: { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' },
   nib: { position: 'absolute', left: -6, top: -6, width: 12, height: 12, borderRadius: 6 }, milestone: { position: 'absolute', alignItems: 'flex-end' }, mileDot: { position: 'absolute', width: 9, height: 9, borderRadius: 5, borderWidth: 2 },
   over: { position: 'absolute', left: 0 }, axisStart: { alignSelf: 'flex-start', marginLeft: 22 },
-  total: { position: 'absolute', right: 0 },
+  carry: { position: 'absolute', left: 0, bottom: '100%', marginBottom: 10, alignItems: 'flex-end' },
   links: { marginTop: 14, flexDirection: 'row', flexWrap: 'wrap', gap: 4 }, linkLeft: { paddingHorizontal: 0, marginRight: 22 },
   deep: { overflow: 'hidden', paddingTop: 34, paddingBottom: 30, marginTop: 26 }, deepFigures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 34, rowGap: 14, marginTop: 4 },
   garden: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', rowGap: 10, marginTop: 12 }, stem: { alignItems: 'center', justifyContent: 'flex-end', minHeight: 52, paddingTop: 10 }, stemClip: { overflow: 'hidden', justifyContent: 'flex-end' },

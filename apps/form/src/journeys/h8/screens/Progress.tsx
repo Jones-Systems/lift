@@ -11,7 +11,7 @@ import { Button, Page, Sheet, T, Tap } from '../parts/ui';
 import { base } from '../theme.tokens';
 import { Garden, Minutes, Muscles, StrengthLines } from './progressMore';
 import { Choice, Columns, PenLine, useKept, useWidth, type Column } from './progressParts';
-import { axisOf, caption, finding, milestones, named, plural, thousands, weightSummary, workoutsIn } from './progressWords';
+import { axisOf, caption, finding, milestones, monthYear, named, plural, thousands, weightSummary, workoutsIn } from './progressWords';
 import { plot, s } from './progress.tokens';
 
 const spans: Span[] = ['week', 'month', 'lifetime'];
@@ -92,30 +92,22 @@ function Weight({ list, span, width, height, chosen, onChoose, best, what, entri
     value: life ? undefined : thousands(b.weight), soft: b.current && !life ? 'so far' : undefined }));
   const done = chosen === null ? 0 : workoutsIn(entries, list[chosen], span, workout);
   const upTo = chosen === null ? 0 : list.slice(0, chosen + 1).reduce((n, b) => n + b.weight, 0);
-  const tag = chosen === null ? null : life ? { title: number(upTo) + ' lb', note: 'by ' + (list[chosen].current ? 'today' : 'the end of ' + axisMonth(list[chosen])) + ', with ' + number(list[chosen].weight) + ' added' }
+  const tag = chosen === null ? null : life ? { title: number(upTo) + ' lb in all', note: monthYear(list[chosen].key + '-01') + ' added ' + number(list[chosen].weight) }
     : { title: number(list[chosen].weight) + ' lb', note: named(list[chosen], span) + ', ' + plural(done, 'workout') };
   const edge = width - plot.dot;
   let sum = 0;
   const points: [number, number][] = [[0, height], ...list.map((b, i): [number, number] => { sum += b.weight; return [Math.min(edge, slot * (i + 1)), height * (1 - (total ? sum / total : 0))]; })];
+  const totalAt = (part: number) => { const at = part * list.length, whole = Math.floor(at); return part >= 1 ? total : list.slice(0, whole).reduce((n, b) => n + b.weight, 0) + (list[whole]?.weight ?? 0) * (at - whole); };
   return <View ref={ref}>
     <Columns list={columns} width={width} height={height} max={max} on={seen} chosen={chosen} onChoose={onChoose} label="Chart. Swipe across it to read each mark." summary={weightSummary(list, span, what.toLowerCase())}
-      tones={[c.chart]} valueRole={roomy ? 'subheading' : 'note'} axisHeight={span === 'month' ? plot.axisSmall * scale : plot.axis * scale} headroom={plot.headroom} tag={tag}>
+      tones={[c.chart]} valueRole={roomy ? 'subheading' : 'note'} axisHeight={span === 'month' ? plot.axisSmall * scale : plot.axis * scale} headroom={plot.headroom} tag={tag} aim={life && chosen !== null ? points[chosen + 1] : undefined}>
       {life && total > 0 && <View style={[s.over, { top: plot.headroom, width, height }]}>
-        <PenLine points={points} width={width} height={height} on={seen} tone={c.chart} wash={composed ? c.chart2 : c.chart} delay={260} />
-        {chosen === null && <T role="subheading" style={[s.total, { bottom: height + 10 }]} aria-hidden>{number(total)}</T>}
-        {milestones(list).filter(m => m.value < total * 0.93).map(m => { const x = slot * m.at, y = height * (1 - m.value / total);
-          return <View key={m.value} style={base.cover}>
-            <View style={[s.mileDot, { left: x - 4.5, top: y - 4.5, backgroundColor: c.page, borderColor: c.chart }]} />
-            {chosen === null && <View style={[s.milestone, { right: width - x + 9, bottom: height - y - 1 }]}>
-              <T role="note" numberOfLines={1}>{number(m.value)}</T>{height > 200 && <T role="note" tone="soft" numberOfLines={1}>{m.month}</T>}
-            </View>}
-          </View>; })}
+        <PenLine points={points} width={width} height={height} on={seen} tone={c.chart} wash={composed ? c.chart2 : c.chart} delay={260} quiet={chosen !== null}
+          carry={part => number(totalAt(part))} stops={milestones(list).filter(m => m.value < total * 0.93).map(m => ({ x: slot * m.at, y: height * (1 - m.value / total), title: number(m.value), note: height > 200 ? m.month : undefined }))} />
       </View>}
     </Columns>
   </View>;
 }
-const axisMonth = (b: Bucket) => new Intl.DateTimeFormat('en-US', { month: 'long' }).format(new Date(b.key + '-01T12:00:00'));
-
 /** The way on: the most recent page, and the whole history behind it. */
 function Latest({ entry }: { entry: Entry }) {
   const { go, state } = useApp(), { c } = useTheme();
