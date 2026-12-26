@@ -8,7 +8,7 @@
   },
   "hands": {
     "mode": "floor",
-    "grip": 1.55
+    "grip": 1.42
   },
   "load": {
     "kind": "none",
@@ -28,9 +28,9 @@
   "pose": {
     "elbow": [
       4,
-      122
+      119
     ],
-    "pelvis": -3,
+    "pelvis": -2,
     "lumbar": 0,
     "neck": [
       8,
@@ -39,11 +39,15 @@
     "retract": [
       -16,
       16
+    ],
+    "elevate": [
+      0,
+      10
     ]
   },
   "elbows": [
     [
-      1,
+      1.5,
       -0.86,
       -0.05
     ],
