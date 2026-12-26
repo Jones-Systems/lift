@@ -756,7 +756,7 @@ function liveFixture(t) {
     assert.equal((await result).status, 'connected');
     assert.equal(track.enabled, true);
   }
-  return { ...shared, host, media, requests, states, speech, message, start, connected, microphone, track, captured, clock, connection,
+  return { ...shared, host, liveNative: native, media, requests, states, speech, message, start, connected, microphone, track, captured, clock, connection,
     invalidate: reason => invalidate(reason), changeAuth() { valid = false; authChanged(); },
     failSpeech() { failSpeech = true; },
     delayStop() { return finalStatus = deferred(); },
@@ -791,6 +791,43 @@ test('unconfigured Live has no host, and configured Live owns the same microphon
 });
 
 const warning = { id: 'warning-1', reply: 'Exact synthetic safety text.' };
+for (const outcome of ['finishes', 'fails']) {
+  test('escalation waits for the first utterance and stays muted when that utterance ' + outcome, async t => {
+    const f = liveFixture(t), emergency = { id: 'warning-2', reply: 'Exact synthetic emergency text.' };
+    const second = deferred(), spoken = [];
+    let busy = false;
+    t.after(() => second.resolve());
+    f.liveNative.speakSafety = async text => {
+      if (busy) throw new Error('speech_unavailable');
+      busy = true;
+      spoken.push(text);
+      try { await (text === warning.reply ? f.speech : second).promise; }
+      finally { busy = false; }
+    };
+    await f.connected();
+    await f.update({ warning });
+    await f.update({ warning: emergency });
+    await f.update({ warning: emergency });
+    assert.deepEqual(spoken, [warning.reply]);
+    assert.equal(f.host.snapshot().safetyReply, emergency.reply);
+    assert.equal(f.host.snapshot().speech, 'speaking');
+    if (outcome === 'finishes') f.speech.resolve();
+    else f.speech.reject(new Error('speech_incomplete'));
+    await turn();
+    assert.deepEqual(spoken, [warning.reply, emergency.reply]);
+    assert.equal(f.host.snapshot().speech, 'speaking');
+    assert.equal(f.states.some(s => s.safetyReply === emergency.reply && s.speech !== 'speaking'), false);
+    assert.equal(f.track.enabled, false);
+    assert.equal(f.microphone.enabled, false);
+    assert.equal(await f.host.resume(), false);
+    second.resolve();
+    await turn();
+    assert.equal(f.host.snapshot().speech, 'finished');
+    assert.equal(await f.host.resume(), true);
+    assert.equal(f.requests.find(r => r.action === 'resume').warningId, emergency.id);
+  });
+}
+
 test('safety mutes both directions before exact local speech and continues only after explicit resume', async t => {
   const f = liveFixture(t);
   await f.connected();

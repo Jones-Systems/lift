@@ -1,4 +1,4 @@
-import { safetyReply } from '../../coach/rules.js';
+import { safetyWarning } from '../../coach/rules.js';
 import type { CoachingRequestScope } from '../contracts.js';
 import { createGroundedCompletionPreparation } from '../grounded-preparation.js';
 
@@ -20,6 +20,7 @@ export async function lookup(scope: CoachingRequestScope, transcript: string, bi
     if (!prepare) return unavailable;
     const prepared = await prepare(scope, { transcript });
     scope.assertCurrent();
+    if (prepared.screenOnly) return unavailable;
     const text = binding.commentary(prepared.text);
     // Conservative bound for a 500-token append. Never truncate away qualifications.
     return text.trim() && Buffer.byteLength(text) <= 500 ? text : unavailable;
@@ -32,20 +33,49 @@ export class LiveScreen {
   output = '';
   inputThrough = 0;
   outputThrough = 0;
-  warning: { id: string; reply: string } | null = null;
+  private delegationComplete = false;
+  private outputBoundaryMs = Infinity;
+  private active: { id: string; priority: number; reply: string } | null = null;
 
-  append(speaker: 'input' | 'output', delta: string, endMs: number, id: string) {
+  get warning() {
+    return this.active && { id: this.active.id, reply: this.active.reply };
+  }
+
+  get hasEmergency() {
+    return this.active?.priority === 2;
+  }
+
+  finishInput() {
+    // A delegation can arrive after the assistant has already started speaking.
+    this.delegationComplete = true;
+  }
+
+  append(speaker: 'input' | 'output', delta: string, startMs: number, endMs: number, id: string) {
+    if (speaker === 'input') {
+      // Late fragments can still escalate a warning until it is acknowledged.
+      if (!this.active && (this.delegationComplete || startMs >= this.outputBoundaryMs)) this.input = '';
+      this.delegationComplete = false;
+      this.inputThrough = Math.max(this.inputThrough, endMs);
+      // A delayed fragment spanning the assistant's start makes that caption overlapping speech.
+      if (this.inputThrough >= this.outputBoundaryMs) this.outputBoundaryMs = Infinity;
+    } else {
+      if (startMs > this.inputThrough) this.outputBoundaryMs = Math.min(this.outputBoundaryMs, startMs);
+      this.outputThrough = Math.max(this.outputThrough, endMs);
+    }
     const text = this[speaker] + delta;
     this[speaker] = text.slice(-8192);
-    if (speaker === 'input') this.inputThrough = Math.max(this.inputThrough, endMs);
-    else this.outputThrough = Math.max(this.outputThrough, endMs);
-    const reply = safetyReply(text);
-    if (reply && !this.warning) this.warning = { id, reply };
+    const warning = safetyWarning(text);
+    if (!warning || (this.active && warning.priority <= this.active.priority)) return false;
+    this.active = { id, ...warning };
+    return true;
   }
 
   resume(id: string) {
-    if (id !== this.warning?.id) return;
-    this.warning = null;
+    if (id !== this.active?.id) return false;
+    this.active = null;
+    this.delegationComplete = false;
+    this.outputBoundaryMs = Infinity;
     this.input = this.output = '';
+    return true;
   }
 }
