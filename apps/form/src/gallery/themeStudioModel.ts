@@ -120,8 +120,8 @@ export const STUDIO_NOTES: Record<StudioThemeId, string> = {
   '04': 'Every set number clears 4.5:1, the ochre rings gave way to forest ones, and the workout nav sits inside the forest stage.',
   '05': 'Hard-shadow blocks, logged sets as solid ink, and a set that failed to save can never look logged.',
   '06': 'A ruled grid with tabular figures: red is the one primary colour, and the destructive action is black.',
-  '07': 'Saved is blue with a check, a change is tangerine with arrows, a problem is crimson with a bar, and the focus ring is ink.',
-  '08': 'A ruled logbook with darker ink, a distinct rust problem state and the editorial Progress.',
+  '07': 'Whole fields of colour that flood as you move. Saved is blue with a check, a change is tangerine, a problem is crimson with a bar, and the focus ring is ink.',
+  '08': 'A hand-drawn journal: ink and brush colour on loose pages, a honey wash for changes and a rust mark for problems.',
   '09': 'Crisper control edges, larger hit targets and a thicker focus ring, checked at 200% text.',
   '10': 'Twilight depth with a soft glow instead of neon, and warning and problem states with their own hues.',
 };
