@@ -26,7 +26,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Plans > Create a plan, Edit plan or a plan row
 - Reachable: Shipped
 - Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
-- States: new plan; existing plan; done disabled; banner (stale, unknown, failed); advanced detail; leaving with unsaved changes; merged with another phone’s changes; draft kept with saving disabled when a list or stale edit readback shows a newer, archived, replaced or missing plan, even if exercises fail to load; highest confirmed revision survives a delayed list or save reply; saving one plan leaves another plan unavailable if a refresh shows it is incompatible, archived or missing; Plans reflects the readback after discarding the draft; unconfirmed edit after a reply for another plan
+- States: new plan; existing plan; done disabled; banner (stale, unknown, failed); advanced detail; leaving with unsaved changes; merged with another phone’s changes; draft kept with saving disabled when a list or stale edit readback shows a newer, archived, replaced or missing plan, even if exercises fail to load; highest confirmed revision survives a delayed list or save reply; saving one plan leaves another plan unavailable if a refresh shows it is incompatible, archived or missing; Plans reflects the readback after discarding the draft; unconfirmed edit after a reply for another plan; Done stays disabled after an unverified save reply. Try again reuses the original creation key or edit revision
 - Test ids: `screen-plan-edit` `a-plan-done` `a-plan-title` `a-plan-move-*` `a-plan-add`
 
 ## Movement picker sheet

@@ -24,7 +24,7 @@ type EditPlan = FormResources['editPlan'];
 type CreatePlan = FormResources['createPlan'];
 
 async function mount(initial: Plan | null = plan, over: { editPlan?: EditPlan; createPlan?: CreatePlan; latest?: () => Plan } = {}) {
-  const onBack = jest.fn(), onSaved = jest.fn();
+  const onBack = jest.fn(), onSaved = jest.fn(() => true);
   const editPlan = jest.fn<EditPlan>(over.editPlan ?? (async (base, body) => ({ ...base, ...body, revision: base.revision + 1 }) as Plan));
   const createPlan = jest.fn<CreatePlan>(over.createPlan ?? (async (fields) => ({ ...plan, ...fields, revision: 1 }) as Plan));
   const resources = { api: { captureAuthContext: () => ({ isCurrent: () => true }) }, editPlan, createPlan,

@@ -1010,20 +1010,21 @@ export function FormAccountApp(props: FormAccountAppProps) {
           exercises={data.exercises} appMode={appMode} loadUnit={account.preferences.loadUnit}
           defaultMinutes={account.preferences.sessionMinutes} onUnauthenticated={unauthenticated}
           onBack={(outdated) => { pop(); if (outdated) void loadPlans(who); }}
-          onSaved={bind(who, (plan: Plan) => {
-            if (!currentView()) return;
+          onSaved={(plan: Plan) => {
+            if (!isCurrent(who) || !currentView()) return false;
             let decoded: StoredPlan;
-            try { decoded = decodePlan(plan); } catch { return; }
-            if (!isLegacyPlan(decoded) || decoded.archived || (route.planId !== null && decoded.id !== route.planId)) return;
+            try { decoded = decodePlan(plan); } catch { return false; }
+            if (!isLegacyPlan(decoded) || decoded.archived || (route.planId !== null && decoded.id !== route.planId)) return false;
             const canAccept = (d: Data) => {
               const existing = d.plans.find(p => p.id === decoded.id);
               return !d.newerPlans.includes(decoded.id) && (existing ? isLegacyPlan(existing) && !existing.archived : route.planId === null);
             };
-            if (!canAccept(latest.current)) return;
+            if (!canAccept(latest.current)) return false;
             markPlanSaved(decoded.id);
             commitFor(who, d => currentView() && canAccept(d) ? withSavedPlan(d, decoded, d.plansError) : d);
             pop();
-          })} />
+            return true;
+          }} />
       );
       break;
     }

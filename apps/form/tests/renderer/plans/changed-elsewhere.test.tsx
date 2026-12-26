@@ -20,7 +20,7 @@ const shown = (name: RegExp) => screen.queryByRole('button', { name }) !== null;
 /** The other phone's items are saved while this phone is editing. */
 async function open(theirs: PlanItem[], newer = false) {
   let saved: Plan = plan;
-  const onSaved = jest.fn<(value: Plan) => void>();
+  const onSaved = jest.fn<(value: Plan) => boolean>(() => true);
   const resources = { api: { captureAuthContext: () => ({ isCurrent: () => true }) },
     editPlan: async (base: Plan, change: Partial<Plan>) => {
       if (base.revision !== saved.revision) throw new ApiError(409, 'stale_revision', 'Changed');

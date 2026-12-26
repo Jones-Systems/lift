@@ -96,7 +96,8 @@ export function PlanEditScreen({ resources, plan, accountId, unavailable, beginP
   defaultMinutes: number;
   /** `outdated`: the saved plan is, or may be, newer than the one this screen was given. */
   onBack: (outdated: boolean) => void;
-  onSaved: (plan: Plan) => void;
+  /** Only an accepted receipt settles the original write. */
+  onSaved: (plan: Plan) => boolean;
   onUnauthenticated: () => void;
 }) {
   const [current, setCurrent] = useState<Plan | null>(plan);
@@ -170,13 +171,17 @@ export function PlanEditScreen({ resources, plan, accountId, unavailable, beginP
   };
 
   const showUnknown = (command: PlanCommand) => {
+    command.wasUnknown = true;
     setBanner({ kind: 'error', text: 'The result could not be confirmed. Retry this same action without changing it.',
       retry: () => void perform(command) });
   };
 
   const settle = (result: SaveResult<Plan>, command: PlanCommand) => {
     switch (result.status) {
-      case 'saved': release(command); onSaved(result.value); return;
+      case 'saved':
+        if (onSaved(result.value)) release(command);
+        else showUnknown(command);
+        return;
       case 'stale':
         if (command.kind === 'create' && command.wasUnknown) { showUnknown(command); return; }
         release(command);
@@ -185,7 +190,6 @@ export function PlanEditScreen({ resources, plan, accountId, unavailable, beginP
         setBanner({ kind: 'info', text: COPY.stale });
         return;
       case 'unknown':
-        command.wasUnknown = true;
         command.retry = result.retry;
         showUnknown(command);
         return;

@@ -58,10 +58,12 @@ async function openSetup({ finished = false } = {}) {
   if (finished) account.onboarding = { ...account.onboarding, status: 'completed', completedAt: at };
   const next: Record<string, (() => Promise<Response>)[]> = {};
   const server = { plans: [] as object[], next, settings: null as SettingsSlotContext | null, writes: [] as string[],
+    creates: [] as { key: string | null; body: object }[],
     lose: (route: string) => { (next[route] ??= []).push(async () => { throw new TypeError('Network request failed'); }); } };
   const api = new FormTransport(origin, { async load() { return stored; }, async save(value) { stored = value; }, async clear() { stored = null; } },
     async (url, init) => {
       const route = `${init?.method ?? 'GET'} ${new URL(String(url)).pathname}`, planned = next[route]?.shift();
+      if (route === 'POST /v1/plans') server.creates.push({ key: new Headers(init?.headers).get('Idempotency-Key'), body: JSON.parse(String(init?.body)) });
       if (route.startsWith('PATCH /v1/plans/')) server.writes.push(route);
       if (route === 'POST /v1/workout-sessions') server.writes.push(JSON.parse(String(init?.body)).planId);
       if (planned) return planned();
@@ -357,6 +359,45 @@ test.each([{}, { accountId: 'ada' }])('stale readback of a newer plan %j blocks 
   await press('a-plan-leave-discard');
   expect(screen.getByTestId('a-plans-newer')).toBeTruthy();
   expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Second plan', { exact: false });
+});
+
+test('a rejected create receipt keeps the original command through Done and Try again', async () => {
+  const server = await openSetup({ finished: true });
+  server.next['GET /v1/exercises'] = [async () => json({ items: [{ id: 'goblet-squat', name: 'Goblet squat', retired: false }] })];
+  server.next['POST /v1/plans'] = [
+    async () => json({ ...starter, ...server.creates[0]!.body, addedLater: true }, 201),
+    async () => json({ ...starter, ...server.creates[0]!.body }, 201),
+  ];
+  await server.open();
+  await openPlans(server);
+  await press('a-plan-create');
+  await fireEvent.press(screen.getByText('Goblet squat'));
+  await press('a-move-save');
+  await press('a-plan-done');
+  const original = server.creates[0]!;
+  expect(original.key).toBeTruthy();
+  await press('a-plan-done');
+  expect(server.creates).toEqual([original]);
+  expect(screen.getByTestId('a-plan-done')).toBeDisabled();
+  await tryAgain();
+  expect(server.creates).toEqual([original, original]);
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent('New plan', { exact: false });
+});
+
+test('a rejected edit receipt leaves the original edit available for retry', async () => {
+  const server = await openSetup({ finished: true });
+  server.plans = [starter];
+  const saved = { ...starter, revision: 1, name: 'My draft' };
+  server.next['PATCH /v1/plans/starter'] = [async () => json({ ...saved, addedLater: true }), async () => json(saved)];
+  await server.open();
+  await openPlans(server);
+  await press('a-plan-edit');
+  await fireEvent.changeText(screen.getByLabelText('Plan name'), saved.name);
+  await press('a-plan-done');
+  expect(screen.getByTestId('a-plan-done')).toBeDisabled();
+  await tryAgain();
+  expect(server.writes).toEqual(['PATCH /v1/plans/starter', 'PATCH /v1/plans/starter']);
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent(saved.name, { exact: false });
 });
 
 test.each(['readable', 'newer'])('a wrong edit reply never redirects a retry to a %s plan', async other => {

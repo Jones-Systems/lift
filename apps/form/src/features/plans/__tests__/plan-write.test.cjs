@@ -97,7 +97,7 @@ function fixture(initial = plan(), overrides = {}) {
   const read = () => {
     cursor = 0;
     return PlanEditScreen({ resources, plan: initial, exercises: [exercise], appMode: 'advanced', loadUnit: 'kg', defaultMinutes: 30,
-      onBack: () => calls.back++, onSaved: value => calls.saved.push(value), onUnauthenticated: () => calls.unauthenticated++ });
+      onBack: () => calls.back++, onSaved: value => { calls.saved.push(value); return true; }, onUnauthenticated: () => calls.unauthenticated++ });
   };
   return { read, calls, expireAuth: () => { authCurrent = false; }, unmount: () => cleanups.forEach(cleanup => cleanup?.()) };
 }

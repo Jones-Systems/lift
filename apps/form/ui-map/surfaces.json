@@ -3549,7 +3549,8 @@
         "highest confirmed revision survives a delayed list or save reply",
         "saving one plan leaves another plan unavailable if a refresh shows it is incompatible, archived or missing",
         "Plans reflects the readback after discarding the draft",
-        "unconfirmed edit after a reply for another plan"
+        "unconfirmed edit after a reply for another plan",
+        "Done stays disabled after an unverified save reply. Try again reuses the original creation key or edit revision"
       ],
       "variants": {
         "appMode": "supported",
