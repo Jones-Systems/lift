@@ -11,7 +11,9 @@ Nothing here contacts Apple. BUILD.md, "Try Form with made-up data", has the who
 """
 
 import argparse
+import contextlib
 import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -73,12 +75,34 @@ def private(path):
     return path
 
 
+def extract_legacy_archive(package, source):
+    """Copy only files and directories, without applying archive owners or special modes."""
+    root = source.resolve()
+    for member in package:
+        name = Path(member.name)
+        destination = root / name
+        if (name.is_absolute() or '..' in name.parts or not (member.isfile() or member.isdir())
+                or not destination.resolve().is_relative_to(root)):
+            raise ValueError(f'Unsafe archive member: {member.name!r}')
+        if member.isdir():
+            destination.mkdir(mode=0o755, parents=True, exist_ok=True)
+        else:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with package.extractfile(member) as contents, destination.open('wb') as output:
+                shutil.copyfileobj(contents, output)
+            destination.chmod((member.mode & 0o755) | 0o600)
+
+
 def extract_commit(sha, archive, source, *paths):
     archive = archive.absolute()
     try:
         run(['git', 'archive', '--format=tar', '-o', archive, sha, '--', *paths], cwd=ROOT)
+        source.mkdir()
         with tarfile.open(archive) as package:
-            package.extractall(source, filter='data')
+            if hasattr(tarfile, 'data_filter'):
+                package.extractall(source, filter='data')
+            else:
+                extract_legacy_archive(package, source)
     finally:
         archive.unlink(missing_ok=True)
 
@@ -91,7 +115,22 @@ def health(origin):
         return None
 
 
+@contextlib.contextmanager
+def server_lock(home):
+    fd = os.open(home / 'server.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def stop_server(target):
+    with server_lock(private(private(HOME) / target)):
+        _stop_server(target)
+
+
+def _stop_server(target):
     pid_file = HOME / target / 'server.pid'
     if not pid_file.exists():
         return
@@ -137,10 +176,12 @@ exec /usr/bin/env -i {shlex.join([*settings, *map(str, command)])} </dev/null >{
 def start_server(target):
     listen, origin = address(target)
     sha = capture(['git', 'rev-parse', '--verify', 'HEAD'], cwd=ROOT)
-    commit = sha[:12]
     home = private(private(HOME) / target)
-    with tempfile.TemporaryDirectory(prefix='api-build-', dir=home) as temporary:
-        staging = Path(temporary)
+    installed = home / 'api'
+    staging = Path(tempfile.mkdtemp(prefix='api-build-', dir=home))
+    backup = staging / 'previous-api'
+    confirmed = False
+    try:
         source = staging / 'source'
         extract_commit(sha, staging / 'source.tar', source, 'services/api')
         api = source / 'services/api'
@@ -151,11 +192,32 @@ def start_server(target):
         ready = private(staging / 'api')
         for name in ('dist', 'node_modules', 'package.json'):
             (api / name).rename(ready / name)
-        stop_server(target)
-        if health(origin):
-            raise SystemExit(f'Another program already answers on {origin}')
-        shutil.rmtree(home / 'api', ignore_errors=True)
-        ready.rename(home / 'api')
+
+        with server_lock(home), contextlib.ExitStack() as rollback:
+            _stop_server(target)
+            if health(origin):
+                raise SystemExit(f'Another program already answers on {origin}')
+            # On failure, stop the replacement before moving it aside and restoring the old install.
+            if os.path.lexists(installed):
+                installed.rename(backup)
+                rollback.callback(backup.rename, installed)
+            ready.rename(installed)
+            rollback.callback(installed.rename, ready)
+            rollback.callback(_stop_server, target)
+            launch_server(target, listen, origin, sha)
+            rollback.pop_all()
+            confirmed = True
+    finally:
+        if confirmed or not os.path.lexists(backup):
+            shutil.rmtree(staging)
+        else:
+            print(f'Previous API install retained at {backup}', file=sys.stderr)
+    print(f'Test server is ready on {origin}\nCreate an account with test1@synthetic.invalid to '
+          f'test10@synthetic.invalid and a password of 12 characters or more, such as {PASSWORD}')
+
+
+def launch_server(target, listen, origin, sha):
+    home = HOME / target
     secret = home / 'secret'
     if not secret.exists():
         secret.touch(mode=0o600)
@@ -163,16 +225,14 @@ def start_server(target):
     # Only these settings: nothing from the caller's environment can add a real provider or database.
     env = {'PATH': os.environ['PATH'], 'HOME': os.environ['HOME'], 'BETTER_AUTH_SECRET': secret.read_text(),
            'FORM_DATABASE_PATH': str(private(home / 'data') / 'made-up.sqlite'), 'FORM_BASE_URL': origin,
-           'FORM_HOST': listen, 'FORM_PORT': str(PORTS[target]), 'FORM_RELEASE_ID': commit,
+           'FORM_HOST': listen, 'FORM_PORT': str(PORTS[target]), 'FORM_RELEASE_ID': sha,
            'FORM_REGISTRATION': json.dumps({'mode': 'allowlist', 'emails': EMAILS}),
            'FORM_STARTER_FIRST_PLAN': 'true'}
     log = home / 'server.log'
     log.write_text('')
     run(['open', '-g', '-n', launcher(target, [shutil.which('node'), home / 'api/dist/src/cli.js'], env)])
     for _ in range(60):
-        if (health(origin) or {}).get('release') == commit:
-            print(f'Test server is ready on {origin}\nCreate an account with test1@synthetic.invalid to '
-                  f'test10@synthetic.invalid and a password of 12 characters or more, such as {PASSWORD}')
+        if (health(origin) or {}).get('release') == sha:
             return
         time.sleep(0.5)
     raise SystemExit(f'The test server did not start:\n{log.read_text()[-2000:]}')

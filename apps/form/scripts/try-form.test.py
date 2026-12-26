@@ -2,6 +2,7 @@
 
 import contextlib
 import datetime
+import fcntl
 import hashlib
 import importlib.util
 import io
@@ -9,6 +10,7 @@ import json
 from pathlib import Path
 import plistlib
 import subprocess
+import tarfile
 import tempfile
 import types
 import unittest
@@ -73,9 +75,68 @@ class EntitlementsTest(unittest.TestCase):
             form.signing_entitlements({'com.apple.developer.healthkit': True}, ALLOWED)
 
 
+class LegacyArchiveTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix='try form archive ')
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.source = self.root / 'source'
+        self.source.mkdir()
+
+    def extract(self, *members):
+        with io.BytesIO() as buffer:
+            with tarfile.open(fileobj=buffer, mode='w') as package:
+                for member in members:
+                    if member.isfile():
+                        contents = b'committed bytes\n'
+                        member.size = len(contents)
+                        package.addfile(member, io.BytesIO(contents))
+                    else:
+                        package.addfile(member)
+            buffer.seek(0)
+            with tarfile.open(fileobj=buffer) as package:
+                form.extract_legacy_archive(package, self.source)
+
+    def test_regular_files_keep_their_contents_and_safe_permissions(self):
+        directory = tarfile.TarInfo('api')
+        directory.type = tarfile.DIRTYPE
+        program = tarfile.TarInfo('api/build.sh')
+        for member in (directory, program):
+            member.mode = 0o7777
+
+        self.extract(directory, program)
+
+        installed = self.source / program.name
+        self.assertEqual(installed.read_bytes(), b'committed bytes\n')
+        self.assertEqual(installed.stat().st_mode & 0o7777, 0o755)
+        self.assertEqual(installed.parent.stat().st_mode & 0o7022, 0)
+
+    def test_absolute_paths_traversal_links_and_special_files_are_refused(self):
+        members = [tarfile.TarInfo(name) for name in (str(self.root / 'outside'), '../outside', 'api/../file')]
+        for kind in (tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.CHRTYPE, tarfile.BLKTYPE, tarfile.FIFOTYPE):
+            entry = tarfile.TarInfo('api')
+            entry.type = kind
+            entry.linkname = 'other'
+            members.append(entry)
+        for member in members:
+            with self.subTest(name=member.name, type=member.type), self.assertRaisesRegex(ValueError, 'Unsafe archive member'):
+                self.extract(member)
+
+        self.assertFalse((self.root / 'outside').exists())
+        self.assertEqual(list(self.source.iterdir()), [])
+
+    def test_paths_resolving_outside_the_destination_are_refused(self):
+        (self.source / 'alias').symlink_to(self.root, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'Unsafe archive member'):
+            self.extract(tarfile.TarInfo('alias/outside'))
+        self.assertFalse((self.root / 'outside').exists())
+
+
 class ServerTest(unittest.TestCase):
     def setUp(self):
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='try form ')))
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        self.root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='try form ')))
         self.repo = self.root / 'repo'
         self.api = self.repo / 'services/api'
         self.home = self.root / 'preview/sim'
@@ -87,10 +148,10 @@ class ServerTest(unittest.TestCase):
         self.git('-c', 'user.name=Form Test', '-c', 'user.email=test@synthetic.invalid',
                  '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'preview source')
         self.sha = self.git('rev-parse', 'HEAD')
-        self.enterContext(mock.patch.multiple(form, ROOT=self.repo, HOME=self.home.parent))
-        self.capture = self.enterContext(mock.patch.object(form, 'capture', wraps=form.capture))
-        self.run = self.enterContext(mock.patch.object(form, 'run', side_effect=self.fake_command))
-        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        stack.enter_context(mock.patch.multiple(form, ROOT=self.repo, HOME=self.home.parent))
+        self.capture = stack.enter_context(mock.patch.object(form, 'capture', wraps=form.capture))
+        self.run = stack.enter_context(mock.patch.object(form, 'run', side_effect=self.fake_command))
+        stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
 
     def git(self, *args):
         return subprocess.check_output(['git', *map(str, args)], cwd=self.repo, text=True).strip()
@@ -123,21 +184,33 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(archive.parent.is_relative_to(self.home))
         self.assertFalse(archive.parent.exists())
 
+    def previous_install(self):
+        previous = self.home / 'api/dist/src/cli.js'
+        previous.parent.mkdir(parents=True)
+        previous.write_text('previous install\n')
+        return previous
+
     def test_dirty_checkout_builds_and_stamps_only_the_committed_source(self):
+        self.previous_install()
         changed = self.api / 'src/cli.ts'
         changed.write_text('dirty source\n')
         untracked = self.api / 'src/untracked.ts'
         untracked.write_text('untracked source\n')
         status = self.git('status', '--porcelain', '--untracked-files=all')
 
+        self.assertEqual(len(self.sha), 40)
+        responses = [None, {'release': self.sha[:12]}, {'release': self.sha}]
         with mock.patch.object(form, 'launcher', wraps=form.launcher) as launcher, \
-                mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha[:12]}]):
+                mock.patch.object(form, 'health', side_effect=responses) as health, \
+                mock.patch.object(form.time, 'sleep') as sleep:
             form.start_server('sim')
 
+        self.assertEqual(health.call_count, len(responses))
+        sleep.assert_called_once_with(0.5)
         self.assertEqual(self.build_sources, {'cli.ts': 'committed source\n'})
         self.capture.assert_called_once_with(['git', 'rev-parse', '--verify', 'HEAD'], cwd=self.repo)
         self.assert_build_cleaned()
-        self.assertEqual(launcher.call_args.args[2]['FORM_RELEASE_ID'], self.sha[:12])
+        self.assertEqual(launcher.call_args.args[2]['FORM_RELEASE_ID'], self.sha)
         self.assertEqual((self.home / 'api/dist/src/cli.js').read_text(), 'committed source\n')
         self.assertTrue((self.home / 'api/node_modules').is_dir())
         self.assertEqual((self.home / 'api/package.json').read_text(), '{"type":"module"}\n')
@@ -146,9 +219,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(untracked.read_text(), 'untracked source\n')
 
     def test_build_failure_cleans_the_archive_and_keeps_the_previous_install(self):
-        previous = self.home / 'api/dist/src/cli.js'
-        previous.parent.mkdir(parents=True)
-        previous.write_text('previous install\n')
+        previous = self.previous_install()
 
         def fail_after_build(command, **kwargs):
             self.fake_command(command, **kwargs)
@@ -156,19 +227,132 @@ class ServerTest(unittest.TestCase):
                 raise SystemExit('test build failure')
 
         self.run.side_effect = fail_after_build
-        with mock.patch.object(form, 'health') as health, self.assertRaisesRegex(SystemExit, 'test build failure'):
+        with mock.patch.object(form, '_stop_server') as stop, mock.patch.object(form, 'health') as health, \
+                self.assertRaisesRegex(SystemExit, 'test build failure'):
             form.start_server('sim')
 
+        stop.assert_not_called()
         health.assert_not_called()
         self.assert_build_cleaned()
         self.assertEqual(previous.read_text(), 'previous install\n')
+
+    def test_failed_promotion_restores_the_previous_install(self):
+        previous = self.previous_install()
+        rename = Path.rename
+
+        def fail_promotion(source, destination):
+            if source.name == 'api' and destination == self.home / 'api':
+                raise OSError('test promotion failure')
+            return rename(source, destination)
+
+        with mock.patch.object(Path, 'rename', fail_promotion), mock.patch.object(form, 'health', return_value=None), \
+                self.assertRaisesRegex(OSError, 'test promotion failure'):
+            form.start_server('sim')
+
+        self.assertEqual(previous.read_text(), 'previous install\n')
+        self.assertNotIn('open', [call.args[0][0] for call in self.run.call_args_list])
+        self.assert_build_cleaned()
+
+    def test_launch_or_readiness_failure_stops_the_replacement_before_restoring(self):
+        previous = self.previous_install()
+
+        for fail_open in (True, False):
+            with self.subTest(fail_open=fail_open):
+                stops = []
+
+                def stop(target):
+                    self.assertEqual(target, 'sim')
+                    stops.append(previous.read_text())
+
+                def run(command, **kwargs):
+                    if fail_open and command[0] == 'open':
+                        raise OSError('test launch failure')
+                    self.fake_command(command, **kwargs)
+
+                self.run.reset_mock()
+                self.run.side_effect = run
+                error, message = (OSError, 'test launch failure') if fail_open else (SystemExit, 'did not start')
+                with mock.patch.object(form, '_stop_server', side_effect=stop), \
+                        mock.patch.object(form, 'health', return_value=None), mock.patch.object(form.time, 'sleep'), \
+                        self.assertRaisesRegex(error, message):
+                    form.start_server('sim')
+
+                self.assertEqual(stops, ['previous install\n', 'committed source\n'])
+                self.assertEqual(previous.read_text(), 'previous install\n')
+                self.assert_build_cleaned()
+
+    def test_failed_restore_leaves_the_previous_install_in_staging(self):
+        self.previous_install()
+        rename = Path.rename
+
+        def fail_replacement(source, destination):
+            if destination == self.home / 'api':
+                raise OSError(f'test failure moving {source.name}')
+            return rename(source, destination)
+
+        with mock.patch.object(Path, 'rename', fail_replacement), mock.patch.object(form, 'health', return_value=None), \
+                contextlib.redirect_stderr(io.StringIO()) as diagnostic, \
+                self.assertRaisesRegex(OSError, 'test failure moving previous-api'):
+            form.start_server('sim')
+
+        backup, = self.home.glob('api-build-*/previous-api')
+        self.assertEqual((backup / 'dist/src/cli.js').read_text(), 'previous install\n')
+        self.assertIn(str(backup), diagnostic.getvalue())
+
+    def test_start_and_stop_share_the_target_lock_through_readiness(self):
+        self.previous_install()
+        events = []
+        lock_path = self.home / 'server.lock'
+        flock = fcntl.flock
+        rename = Path.rename
+
+        def try_lock(fd, operation):
+            # Fail promptly if start tries to acquire its own lock again.
+            return flock(fd, operation | fcntl.LOCK_NB)
+
+        def check_lock(event):
+            with lock_path.open('r+b') as other, self.assertRaises(BlockingIOError):
+                try_lock(other, fcntl.LOCK_EX)
+            events.append(event)
+
+        def check_stop(target):
+            self.assertEqual(target, 'sim')
+            check_lock('stop')
+
+        def check_rename(source, destination):
+            if source == self.home / 'api':
+                check_lock('backup')
+            if destination == self.home / 'api':
+                check_lock('promote')
+            return rename(source, destination)
+
+        def check_open(command, **kwargs):
+            if command[0] == 'open':
+                check_lock('open')
+            self.fake_command(command, **kwargs)
+
+        responses = iter([None, {'release': self.sha}])
+
+        def check_health(_origin):
+            check_lock('health')
+            return next(responses)
+
+        self.run.side_effect = check_open
+        with mock.patch.object(fcntl, 'flock', side_effect=try_lock), \
+                mock.patch.object(form, '_stop_server', side_effect=check_stop), \
+                mock.patch.object(form, 'health', side_effect=check_health), mock.patch.object(Path, 'rename', check_rename):
+            form.start_server('sim')
+            form.stop_server('sim')
+
+        self.assertEqual(events, ['stop', 'health', 'backup', 'promote', 'open', 'health', 'stop'])
+        self.assertEqual(lock_path.stat().st_mode & 0o777, 0o600)
 
     def test_the_server_is_opened_as_an_app_with_only_its_own_settings(self):
         node = self.root / 'node'
         node.write_text('#!/bin/sh\necho "pid=$$"\n/usr/bin/env\n')
         node.chmod(0o700)
         with mock.patch.object(form.shutil, 'which', return_value=str(node)), \
-                mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha[:12]}]):
+                mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}]):
             form.start_server('sim')
         # Started by macOS, not by this process: Jones Code kills what an agent's session started.
         command = self.run.call_args.args[0]
