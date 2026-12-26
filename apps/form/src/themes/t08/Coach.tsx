@@ -13,7 +13,7 @@ import { countWord } from './words';
 export default function Coach({ app }: ScreenProps) {
   const { state, act } = app;
   const { large } = useThemeText();
-  const send = (text: string) => act({ type: 'say', text });
+  const send = (text: string) => act({ type: 'say', text, now: Date.now() });
   const asked = new Set(state.chat.filter((message) => message.from === 'you').map((message) => message.text));
   const latest = state.chat[state.chat.length - 1]?.id;
   const today = plannedOn(state, 0);

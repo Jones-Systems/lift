@@ -46,7 +46,7 @@ export function History({ app }: { app: FormApp }) {
   const thisYear = dateOf(0).year;
   const back = () => app.act({ type: 'view', launch: null });
   return (
-    <Page name="history" field={field}>
+    <Page name="history" field={field} ground={ground.base}>
       <Flood color={ground.base} style={s.field}>
         <View style={[s.head, { paddingTop: top + sp[4] }]} onLayout={(e) => setField(e.nativeEvent.layout.height)}>
           <View style={s.title}>
@@ -61,8 +61,9 @@ export function History({ app }: { app: FormApp }) {
       </Flood>
       <Filters picked={move ?? 'all'} onPick={(next: Pick) => { setMove(next === 'all' || next === move ? null : (next as ExerciseId)); }}
         items={[{ key: 'all', name: 'All', label: 'Every movement' }, ...moves.map((id) => ({ key: id, name: EXERCISES[id].short, label: `Only ${EXERCISES[id].name.toLowerCase()}` }))]} />
+      {/* A narrowed list is a new list: its rows arrive again, also those that were below the screen before. */}
       {groups.slice(0, months).map((group) => (
-        <View key={group.key} style={s.month}>
+        <View key={`${group.key} ${kind} ${move}`} style={s.month}>
           <View style={s.monthHead}>
             <Txt role="heading" header>{group.year === thisYear ? group.month : `${group.month} ${group.year}`}</Txt>
             <Txt role="body" color={c.soft}>{totals(group.entries, move)}</Txt>
@@ -70,7 +71,9 @@ export function History({ app }: { app: FormApp }) {
           {group.entries.map((entry, i) => {
             const fresh = entry.id === freshEntryId;
             const row = <Entry entry={entry} open={open === entry.id} fresh={fresh} focus={move} onToggle={() => setOpen(open === entry.id ? null : entry.id)} />;
-            return fresh && !calm ? <Bounce key={entry.id} order={3}>{row}</Bounce> : <Swing key={entry.id} from={i % 2 ? 'right' : 'left'} distance={sp[18]} order={Math.min(i, 5)}>{row}</Swing>;
+            // Just after a workout only the new entry moves; the rest of the list holds still around it.
+            if (freshEntryId) return fresh && !calm ? <Bounce key={entry.id} order={3}>{row}</Bounce> : <View key={entry.id}>{row}</View>;
+            return <Swing key={entry.id} from={i % 2 ? 'right' : 'left'} distance={sp[18]} order={Math.min(i, 5)}>{row}</Swing>;
           })}
         </View>
       ))}

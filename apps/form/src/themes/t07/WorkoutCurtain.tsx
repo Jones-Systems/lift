@@ -26,9 +26,10 @@ function Sheet({ bands, up = false, from = 0, top, onGone }: Cover & { top: numb
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const deep = bands[bands.length - 1].to;
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: (deep + CREST) * at.value * (up ? -1 : 1) }] }));
-  const run = useAnimatedStyle(() => ({ transform: [{ translateX: -RUN * at.value }, { scaleY: up ? -1 : 1 }] }));
-  const long = (Math.min(width, 402) * 0.9);
+  // Never below 0: a first frame that is early would move the sheet the wrong way.
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: (deep + CREST) * Math.max(0, at.value) * (up ? -1 : 1) }] }));
+  const run = useAnimatedStyle(() => ({ transform: [{ translateX: -RUN * Math.max(0, at.value) }, { scaleY: up ? -1 : 1 }] }));
+  const long = Math.min(width, 402) * 0.9;
   const waves = Math.ceil((width + RUN) / long) + 1;
   return (
     <View pointerEvents="none" aria-hidden style={[s.window, { top: top + from }]}>

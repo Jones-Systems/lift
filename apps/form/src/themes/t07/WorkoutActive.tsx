@@ -2,7 +2,7 @@
 import { useState, type RefObject } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { keyPoints, travelOf } from '../core/figure';
+import { keyPoints } from '../core/figure';
 import { EXERCISES, type ExerciseId } from '../core/library';
 import { canStep, currentItem, currentSet, nextOpen, type Session } from '../core/model';
 import type { FormApp } from '../core/useFormApp';
@@ -10,6 +10,7 @@ import { Mover, Pill, Round, Swing, Txt, useShell } from './kit';
 import { c, hueOf, radius, share, sp, type Hue } from './tokens';
 import type { Launch } from './Track';
 import { Dials } from './WorkoutDials';
+import { reachOf } from './WorkoutFigure';
 import { SetBalls } from './WorkoutSets';
 
 export function WorkoutActive({ app, session, launch, large, onSwap }: { app: FormApp; session: Session; launch: RefObject<Launch | null>; large: boolean; onSwap: () => void }) {
@@ -43,23 +44,27 @@ export function WorkoutActive({ app, session, launch, large, onSwap }: { app: Fo
 }
 
 /** What the poster and its words measured last time, so the next movement starts at its full size instead of growing into it. */
-let lastRoom: number = sp[240];
+let lastRoom = 0;
 let lastWords: number = sp[112];
+/** "Wall push-up" goes to its second line whole. */
+const broken = (name: string) => name.replace(/ (\S+-\S+)$/, '\n$1');
 /** Clear space between the words and anything that moves under them. */
 const AIR = sp[12];
 
 /** The poster: name and cue on the left, the figure moving on the right. "How to" turns it into the three steps in place. */
 function Stage({ id, tone, across, large, onSwap }: { id: ExerciseId; tone: Hue; across: number; large: boolean; onSwap: () => void }) {
   const [steps, setSteps] = useState(false);
-  const [room, setRoom] = useState(lastRoom);
+  const { height } = useWindowDimensions();
+  const [room, setRoom] = useState(lastRoom || Math.max(sp[210], height - sp[440]));
   const [words, setWords] = useState(lastWords);
   const exercise = EXERCISES[id];
   // A lying figure is wide and low, so it takes the full width under the words, with the buttons in the empty corner; a
   // standing one stands beside them.
   const lying = wideOf(id);
   const beside = lying && !large && !steps;
-  // A lying one may be as tall as what is left under the words, measured to the highest point it or its weights reach.
-  const size = lying ? Math.min(across * 1.02, room * 1.3, Math.max(sp[112], room - Math.max(words, beside ? sp[112] : 0) - AIR) / (1 - reachOf(id) / 240)) : Math.min(across * 0.96, Math.max(sp[180], room * 1.03));
+  // As tall as what is left under the words, or under the track, measured to the highest point it or its weights reach.
+  const free = room - (lying ? Math.max(words, beside ? sp[112] : 0) + AIR : sp[4]);
+  const size = Math.min(across * (lying ? 1.02 : 0.96), Math.max(sp[112], free) / (1 - reachOf(id) / 240));
   const actions = (
     <View style={[s.actions, beside && s.actionsBeside]}>
       <Pill small wide={beside} tone="white" label={steps ? 'Hide steps' : 'How to'} onPress={() => setSteps(!steps)} />
@@ -102,7 +107,7 @@ function Stage({ id, tone, across, large, onSwap }: { id: ExerciseId; tone: Hue;
       </View>
       <Swing from="left" distance={sp[18]} style={s.words}>
         <View onLayout={(e) => { lastWords = e.nativeEvent.layout.height + sp[8]; setWords(lastWords); }}>
-          <Txt role="title" color={tone.on} header>{exercise.name}</Txt>
+          <Txt role="title" color={tone.on} header>{broken(exercise.name)}</Txt>
           <Txt role="lead" color={tone.on} style={s.cue}>{exercise.cue}</Txt>
         </View>
       </Swing>
@@ -118,10 +123,6 @@ function Sunrise({ size }: { size: number }) {
       <Path d="M12 233A108 108 0 0 1 228 233Z" fill={c.white} fillOpacity={0.12} /><Path d="M48 233A72 72 0 0 1 192 233Z" fill={c.white} fillOpacity={0.14} />
     </Svg>
   );
-}
-/** The highest the body or a weight in its hands gets in a repetition, in the figure's own 240 units from its top. */
-function reachOf(id: ExerciseId): number {
-  return Math.min(...travelOf(id, 'head').map(([, y]) => y - 15), ...travelOf(id, 'handN').map(([, y]) => y - (EXERCISES[id].held === 'none' ? 7 : 9)), ...travelOf(id, 'kneeN').map(([, y]) => y - 8));
 }
 function wideOf(id: ExerciseId): boolean {
   const points = keyPoints(id);

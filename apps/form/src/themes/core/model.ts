@@ -204,7 +204,7 @@ export function coachReply(text: string, state: State): Reply {
     return {
       stop: true,
       text: 'Please stop and sit down for a moment. If it doesn’t pass soon, or you have chest pain or trouble breathing, call for medical help now. Your workout can wait.',
-      ...(live ? { offer: { kind: 'finish', label: 'Save and stop here' } } : null),
+      ...(live ? { offer: { kind: 'finish', label: state.session && setsDone(state.session) > 0 ? 'Save and stop here' : 'Stop for today' } } : null),
     };
   }
   if (has('hurt', 'pain', 'sore', 'injur')) {
@@ -215,6 +215,9 @@ export function coachReply(text: string, state: State): Reply {
   }
   if (has('20 min', 'short on time', 'quick', 'busy', 'less time')) {
     return { text: 'Let’s keep the three that do the most: squat, press and row, two sets each. That’s about 20 minutes.', offer: { kind: 'shorter', label: 'Make it 20 minutes' } };
+  }
+  if (has('how heavy', 'which weight', 'what weight', 'how much weight')) {
+    return { text: 'Pick a weight where the last two reps take some effort but still look tidy. If you could easily do five more, go up a little next time. If your form slips, come down one.' };
   }
   if (has('tired', 'lighter', 'too hard', 'heavy', 'stiff', 'slept', 'easier')) {
     return { text: 'A lighter day still counts. I can take about a fifth off every weight you haven’t lifted yet. If a joint feels stiff, make the movement smaller too.', offer: { kind: 'lighter', label: 'Make it lighter' } };
@@ -320,7 +323,7 @@ export type Action =
   | { type: 'snack'; snack: Snack }
   /** Opens the coach about something. From a workout it pauses first. */
   | { type: 'ask'; reason: CoachReason; now: number }
-  | { type: 'say'; text: string }
+  | { type: 'say'; text: string; now: number }
   | { type: 'take-offer'; id: number; now: number };
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -490,7 +493,10 @@ export function reducer(state: State, action: Action): State {
       const text = action.text.trim().slice(0, 280);
       if (!text) return state;
       const id = state.chat.reduce((max, m) => Math.max(max, m.id), 0) + 1;
-      return { ...state, chat: [...state.chat, { id, from: 'you', text }, { id: id + 1, from: 'coach', ...coachReply(text, state) }] };
+      const reply = coachReply(text, state);
+      const next: State = { ...state, chat: [...state.chat, { id, from: 'you', text }, { id: id + 1, from: 'coach', ...reply }] };
+      // Someone told to stop has stopped: the clock should not keep running behind the advice.
+      return reply.stop ? reducer(next, { type: 'pause', now: action.now }) : next;
     }
     case 'take-offer': {
       const message = state.chat.find((m) => m.id === action.id);

@@ -1,19 +1,22 @@
 // Paused: the lights go down on the movement's colour, the weight is put on the floor and the figure comes to stand still.
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { keyPoints } from '../core/figure';
 import { EXERCISES, type ExerciseId } from '../core/library';
 import { currentItem, setsDone, toldToStop, workoutSets, type Session } from '../core/model';
 import { useThemeText, type FormApp } from '../core/useFormApp';
 import { Glyph, Pill, Squash, Txt, useShell, type GlyphName } from './kit';
-import { c, fade, hueOf, radius, sp, type Hue } from './tokens';
+import { c, fade, hueOf, radius, share, sp, type Hue } from './tokens';
 import { BENT, Posed, STANDING } from './WorkoutFigure';
 
 export function WorkoutPaused({ app, session, onSwap }: { app: FormApp; session: Session; onSwap: () => void }) {
   const { act, state } = app;
   const { bottom } = useShell();
   const { large } = useThemeText();
+  const { height } = useWindowDimensions();
+  // On a short screen the figure stands beside the words instead of under them.
+  const short = height < 740 && !large;
   const { exerciseId } = currentItem(session);
   const tone = hueOf(exerciseId);
   const done = setsDone(session);
@@ -25,12 +28,12 @@ export function WorkoutPaused({ app, session, onSwap }: { app: FormApp; session:
   const kept = done ? `${done} of ${workoutSets(session.items)} sets done. ${done === 1 ? 'It goes' : 'They go'} in your history.` : 'No sets logged yet, so there is nothing to save.';
   return (
     <ScrollView style={s.fill} contentContainerStyle={[s.page, { paddingBottom: bottom - sp[72] }]} showsVerticalScrollIndicator={false}>
-      <View style={s.top}>
-        <View style={s.words}>
+      <View style={[s.top, short && s.topShort]}>
+        <View style={[s.words, short && s.wordsShort]}>
           <Txt role="title" color={c.white} header>Paused</Txt>
           <Txt role="lead" color={c.white}>{stop ? 'Rest first. Your sets are safe, and you can stop here.' : 'Your place is saved. Take all the time you need.'}</Txt>
         </View>
-        {large ? null : <Still id={exerciseId} tone={tone} fresh={session.pausedAt !== null && now() - session.pausedAt < 900} />}
+        {large ? null : <Still short={short} id={exerciseId} tone={tone} fresh={session.pausedAt !== null && now() - session.pausedAt < 900} />}
       </View>
       {stop ? <Pill wide tone="white" icon="check" label="Finish here" hint={kept} onPress={finish} />
         : <Pill wide tone="white" icon="play" label="Resume" onPress={resume} testID="t07-resume" />}
@@ -52,7 +55,7 @@ export function WorkoutPaused({ app, session, onSwap }: { app: FormApp; session:
 /** How long the figure takes to bend and to stand up again. */
 const MOVE_MS = 560;
 /** Puts the weight down and stands. Just paused, it is seen doing so; coming back later it is already standing. */
-function Still({ id, tone, fresh }: { id: ExerciseId; tone: Hue; fresh: boolean }) {
+function Still({ id, tone, fresh, short }: { id: ExerciseId; tone: Hue; fresh: boolean; short: boolean }) {
   const { held } = EXERCISES[id];
   const [start] = useState(() => (fresh ? keyPoints(id) : STANDING));
   const [bending, setBending] = useState(fresh && held !== 'none');
@@ -63,10 +66,10 @@ function Still({ id, tone, fresh }: { id: ExerciseId; tone: Hue; fresh: boolean 
     return () => clearTimeout(timer);
   }, [bending]);
   return (
-    <View style={s.still} onLayout={(e) => setSize(Math.min(sp[300], e.nativeEvent.layout.height * 1.06))}>
+    <View style={[s.still, short && s.stillShort]} onLayout={(e) => setSize(Math.min(sp[300], e.nativeEvent.layout.height * 1.06))}>
       <View style={[s.figure, { width: size, height: size }]}>
         <Svg width={size} height={size} viewBox="0 0 240 240" style={s.behind} aria-hidden><Path d="M22 233A98 98 0 0 1 218 233Z" fill={tone.base} fillOpacity={0.5} /></Svg>
-        <Posed pose={bending ? BENT : STANDING} start={start} load={held} down={!bending} size={size} ms={MOVE_MS} look={{ body: c.white, shirt: tone.tint, behind: tone.deep, plate: tone.tint, echo: tone.tint }} />
+        <Posed pose={bending ? BENT : STANDING} start={start} load={held} down={!bending} size={size} ms={MOVE_MS} look={{ body: c.white, shirt: tone.tint, behind: tone.deep, plate: c.white, echo: tone.tint }} />
       </View>
     </View>
   );
@@ -92,8 +95,11 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   page: { flexGrow: 1, paddingHorizontal: sp[20], paddingTop: sp[8], gap: sp[14] },
   top: { flexGrow: 1, minHeight: sp[180] },
+  topShort: { minHeight: sp[132] },
   words: { paddingHorizontal: sp[4], gap: sp[4] },
+  wordsShort: { maxWidth: share.words },
   still: { flex: 1, minHeight: sp[112], justifyContent: 'flex-end', alignItems: 'center' },
+  stillShort: { ...StyleSheet.absoluteFill, alignItems: 'flex-end' },
   figure: { position: 'absolute', bottom: 0 },
   behind: { position: 'absolute' },
   group: { gap: sp[10] },

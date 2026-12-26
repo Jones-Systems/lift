@@ -5,25 +5,37 @@ import { View } from 'react-native';
 import Reanimated, { Easing, ReduceMotion, useAnimatedProps, useDerivedValue, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { standingClip } from '../../features/shared/figure/exercises';
-import { FIGURE_BOX, keyPoints, P, pointsOf } from '../core/figure';
-import type { HeldLoad } from '../core/library';
+import { FIGURE_BOX, keyPoints, P, pointsOf, travelOf } from '../core/figure';
+import { EXERCISES, type ExerciseId, type HeldLoad } from '../core/library';
 import { useCalm } from './kit';
 
 const APath = Reanimated.createAnimatedComponent(Path);
 const never = { reduceMotion: ReduceMotion.Never } as const;
 type Points = SharedValue<number[]>;
 
+/** At ease, both arms hanging together. */
 export const STANDING: number[] = pointsOf(standingClip.keys[0], standingClip, 'none');
+for (const [far, near] of [[P.elbowF, P.elbowN], [P.wristF, P.wristN], [P.handF, P.handN]]) STANDING.splice(far * 2, 2, STANDING[near * 2], STANDING[near * 2 + 1]);
 /** Bent at the hips with the hands low: where a weight is put down from. */
 export const BENT: number[] = keyPoints('romanian-deadlift');
 const FLOOR = 216;
 
+/** The highest the body or a weight in its hands gets in a repetition, in the figure's own 240 units from its top. */
+export function reachOf(id: ExerciseId): number {
+  return Math.min(...travelOf(id, 'head').map(([, y]) => y - 15), ...travelOf(id, 'handN').map(([, y]) => y - (EXERCISES[id].held === 'none' ? 7 : 9)), ...travelOf(id, 'kneeN').map(([, y]) => y - 8));
+}
+
 /** Bones from the hip outward, so each one hangs from a joint already placed. */
 const BONES: readonly (readonly [number, number])[] = [
   [P.hip, P.shoulder], [P.shoulder, P.neck], [P.neck, P.head], [P.shoulder, P.elbowN], [P.elbowN, P.wristN], [P.wristN, P.handN],
-  [P.shoulder, P.elbowF], [P.elbowF, P.wristF], [P.wristF, P.handF], [P.hip, P.kneeN], [P.kneeN, P.ankleN], [P.ankleN, P.toeN], [P.ankleN, P.heelN],
+  [P.shoulder, P.elbowF], [P.elbowF, P.wristF], [P.wristF, P.handF],
+  // Legs from here on.
+  [P.hip, P.kneeN], [P.kneeN, P.ankleN], [P.ankleN, P.toeN], [P.ankleN, P.heelN],
   [P.hip, P.kneeF], [P.kneeF, P.ankleF], [P.ankleF, P.toeF], [P.ankleF, P.heelF],
 ];
+
+const ARMS_FROM = 3;
+const LEGS_FROM = 9;
 
 /** Between two poses the limbs turn and keep their length, and the body stays on the floor. */
 function turn(from: readonly number[], to: readonly number[], t: number): number[] {
@@ -39,6 +51,8 @@ function turn(from: readonly number[], to: readonly number[], t: number): number
     let sweep = Math.atan2(y1, x1) - start;
     if (sweep > Math.PI) sweep -= Math.PI * 2;
     if (sweep < -Math.PI) sweep += Math.PI * 2;
+    // Arms going from overhead to the sides, or back, pass in front of the body, both of them.
+    if (i >= ARMS_FROM && i < LEGS_FROM && Math.abs(sweep) > 1.6 && Math.cos(start + sweep / 2) < 0) sweep -= Math.sign(sweep) * Math.PI * 2;
     const length = Math.hypot(x0, y0) * (1 - t) + Math.hypot(x1, y1) * t;
     out[b * 2] = out[a * 2] + Math.cos(start + sweep * t) * length;
     out[b * 2 + 1] = out[a * 2 + 1] + Math.sin(start + sweep * t) * length;
@@ -87,9 +101,10 @@ function Weight({ points, hand, drop, load, plate, bar }: { points: Points; hand
   const [dx, dy] = load === 'goblet' ? [0, 12] : [load === 'single' ? 13 : 9, 0];
   const at = useDerivedValue(() => {
     const x = points.value[hand * 2]; const y = points.value[hand * 2 + 1];
-    // Let go of while bent over, so it only falls straight down.
+    // Let go of while bent over, and rolls clear of the feet as it lands, the far one a little behind.
     if (drop.value <= 0) return [x, y];
-    return [BENT[hand * 2] + (hand === P.handF ? 30 : 0) * drop.value, BENT[hand * 2 + 1] + (FLOOR - dy - BENT[hand * 2 + 1]) * drop.value];
+    const [aside, back] = hand === P.handF ? [46, 7] : [24, 0];
+    return [BENT[hand * 2] + aside * drop.value, BENT[hand * 2 + 1] + (FLOOR - back - dy - BENT[hand * 2 + 1]) * drop.value];
   });
   const rod = useAnimatedProps(() => ({ d: `M${at.value[0] - dx} ${at.value[1] - dy}L${at.value[0] + dx} ${at.value[1] + dy}` }));
   const ends = useAnimatedProps(() => { const [x, y] = at.value; return { d: `M${x - dx} ${y - dy}L${x - dx} ${y - dy}M${x + dx} ${y + dy}L${x + dx} ${y + dy}` }; });
@@ -117,7 +132,7 @@ export const Posed = memo(function Posed({ pose, start = pose, load, down = fals
   const drop = useSharedValue(down ? 1 : 0);
   useEffect(() => { drop.value = calm || !down ? Number(down) : withTiming(1, { duration: 260, easing: Easing.in(Easing.quad), ...never }); }, [down, calm, drop]);
   const { body, shirt, behind, plate } = look;
-  const weight = (hand: number) => <Weight points={points} hand={hand} drop={drop} load={load} plate={plate} bar={body} />;
+  const weight = (hand: number) => <Weight points={points} hand={hand} drop={drop} load={load} plate={down && hand === P.handF ? look.echo : plate} bar={body} />;
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       <Svg width={size} height={size} viewBox={`0 0 ${FIGURE_BOX.width} ${FIGURE_BOX.height}`}>

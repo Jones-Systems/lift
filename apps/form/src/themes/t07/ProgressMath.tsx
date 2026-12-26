@@ -102,19 +102,15 @@ export function draw(morph: Morph, clock: number, base: number): Drawing {
     for (const part of bar.parts) total += part;
     tops.push({ x: bar.x, y: base - total });
     const wide = bar.w * (1 - bar.rush);
-    const snacks = bar.parts[series - 1];
     let low = 0;
-    for (let k = 0; k < series - 1; k += 1) {
+    for (let k = 0; k < series - 2; k += 1) {
       const high = low + bar.parts[k];
       // The gap comes off the top of every part that has another on it, so all of them stay true to each other.
       if (bar.parts[k] > 0.5) d[k] += slice(bar.x, base, wide, total, low, high < total - 0.5 && bar.parts[k] > GAP * 2 ? high - GAP : high);
       low = high;
     }
-    if (snacks > 0.5) {
-      const workouts = bar.parts[series - 2];
-      d[series - 2] = `${d[series - 2]}${slice(bar.x, base, wide, total, low - workouts, total)}`;
-      d[series - 1] += slice(bar.x, base, wide, total, low, total, EDGE);
-    }
+    d[series - 2] += slice(bar.x, base, wide, total, low, total);
+    d[series - 1] += slice(bar.x, base, wide, total, low + bar.parts[series - 2], total, EDGE);
   }
   return { d, tops };
 }

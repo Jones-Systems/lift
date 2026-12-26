@@ -71,6 +71,8 @@ export const type = {
   button: { fontFamily: FACE.bold, fontSize: 18, lineHeight: 24 },
   small: { fontFamily: FACE.body, fontSize: 15, lineHeight: 20 },
   smallStrong: { fontFamily: FACE.strong, fontSize: 15, lineHeight: 20 },
+  day: { fontFamily: FACE.strong, fontSize: 15, lineHeight: 19, cap: 1.4 },
+  /** The tab row only. */
   tab: { fontFamily: FACE.strong, fontSize: 13, lineHeight: 16, cap: 1.35 },
   axis: { fontFamily: FACE.strong, fontSize: 13, lineHeight: 16, cap: 1.5 },
   number: { fontFamily: FACE.bold, fontSize: 24, lineHeight: 28, cap: 1.7 },

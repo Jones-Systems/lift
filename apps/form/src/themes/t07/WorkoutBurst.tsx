@@ -1,6 +1,6 @@
 // The celebration: the workout's colours swing out as circles behind the figure as its arms go up, and round each circle
-// runs the ribbon of that movement: the real path of the body, one wave for every set done. The waves sweep out from the
-// figure's feet and quieten into the edge of their circle. Tap to see it again.
+// runs the ribbon of that movement: the real path of the body, one wave for every repetition done. The waves sweep out
+// from the figure's feet and quieten into the edge of their circle, like a seal. Tap to see it again.
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -13,10 +13,12 @@ const APath = Reanimated.createAnimatedComponent(Path);
 const never = { reduceMotion: ReduceMotion.Never } as const;
 const SHOW_S = 2.4;
 /** The ribbon starts and ends below the ground on either side of the figure. */
-const FROM = Math.PI - 0.7;
-const TO = Math.PI * 2 + 0.7;
-/** How much of its wave a ribbon keeps once it has settled. */
-const KEPT = 0.42;
+const FROM = Math.PI - 0.9;
+const TO = Math.PI * 2 + 0.9;
+/** How much taller the waves are as they sweep out than once they have settled. */
+const WILD = 4;
+/** Points along one wave; the curve goes through their middles. */
+const GRAIN = 6;
 
 export function Burst({ hues, moves, width, height }: { hues: readonly Hue[]; moves: readonly Move[]; width: number; height: number }) {
   const calm = useCalm();
@@ -43,7 +45,7 @@ export function Burst({ hues, moves, width, height }: { hues: readonly Hue[]; mo
     const r = inner + (outer - inner) * k;
     return { x: width / 2 + (r - inner) * 0.62, y: ground - inner * 0.62 + (r - inner) * 0.42, r };
   };
-  const tall = Math.min(sp[26], ((outer - inner) / Math.max(1, rings - 1)) * 0.8);
+  const tall = Math.min(sp[6], ((outer - inner) / Math.max(1, rings - 1)) * 0.3);
   return (
     <View style={[s.art, { height, backgroundColor: hues[0].base }]}>
       {hues.slice(1).map((tone, n) => <Disc key={`${tone.name}-${again}`} order={n} color={tone.base} {...sweep(n)} />)}
@@ -69,24 +71,32 @@ function Disc({ order, color, x, y, r }: { order: number; color: string; x: numb
 
 /** One movement's ribbon, drawn round its circle. */
 function Trace({ move, t, order, tall, color, x, y, r }: { move: Move; t: SharedValue<number>; order: number; tall: number; color: string; x: number; y: number; r: number }) {
-  const beat = useMemo(() => beatOf(move.id), [move.id]);
-  const steps = Math.min(120, move.sets * beat.length);
+  const beat = useMemo(() => { const all = beatOf(move.id); return Array.from({ length: GRAIN }, (_, i) => all[Math.floor((i * all.length) / GRAIN)]); }, [move.id]);
+  // Repetitions done; on a small circle a very long count is thinned so its waves stay waves.
+  const waves = Math.min(move.reps ?? 0, Math.floor((r * (TO - FROM)) / sp[14]));
+  const steps = Math.max(48, waves * GRAIN);
+  const flat = waves === 0;
   const props = useAnimatedProps(() => {
-    const at = Math.max(0, t.value - 0.12 - order * 0.12);
+    const at = t.value - 0.12 - order * 0.12;
+    if (at <= 0) return { d: '' };
     const drawn = 1 - (1 - Math.min(1, at / 1.15)) ** 3;
-    const wild = KEPT + (1.5 - KEPT) * Math.max(0, 1 - at / 1.9) ** 2;
+    const wild = flat ? 0 : 1 + (WILD - 1) * Math.max(0, 1 - at / 1.9) ** 2;
     // Follows its circle out, so the two arrive together.
     const reach = r * (0.55 + 0.45 * Math.min(1, drawn * 1.05));
     const count = Math.max(1, Math.round(steps * drawn));
     let d = '';
+    let [px, py] = [0, 0];
     for (let i = 0; i <= count; i += 1) {
       const angle = FROM + ((TO - FROM) * i) / steps;
       const far = reach + (beat[i % beat.length] - 0.45) * tall * wild;
-      d += `${i ? 'L' : 'M'}${(x + Math.cos(angle) * far).toFixed(1)} ${(y + Math.sin(angle) * far).toFixed(1)}`;
+      const [ax, ay] = [x + Math.cos(angle) * far, y + Math.sin(angle) * far];
+      // Curves through the middles, so a long arc shows no corners.
+      d += i ? `Q${px.toFixed(1)} ${py.toFixed(1)} ${((px + ax) / 2).toFixed(1)} ${((py + ay) / 2).toFixed(1)}` : `M${ax.toFixed(1)} ${ay.toFixed(1)}`;
+      px = ax; py = ay;
     }
     return { d };
   });
-  return <APath animatedProps={props} d="" stroke={color} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" fill="none" />;
+  return <APath animatedProps={props} d="" stroke={color} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" fill="none" />;
 }
 
 const s = StyleSheet.create({

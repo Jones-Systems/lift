@@ -51,7 +51,7 @@ export function WorkoutLive({ app, session, white }: { app: FormApp; session: Se
   const coverOf = (was: Scene): Cover | null => {
     if (was.phase !== 'rest') return phase === 'rest' && was.ground === rested.base ? null : { bands: [{ color: was.ground, to: room }], up: was.phase === 'paused' };
     const { old, next } = levels(session, was.rested === was.tone, room);
-    const bands = [{ color: was.ground, to: old }, { color: was.rested.base, to: next }];
+    const bands = [{ color: was.ground, to: old }, ...(next > old ? [{ color: was.rested.base, to: next }] : [])];
     return phase === 'paused' ? { bands: [...bands, { color: was.tone.base, to: room }] } : { bands, up: true };
   };
   const scene: Scene = { key: `${phase} ${ground}`, phase, ground, tone, rested };

@@ -63,7 +63,7 @@ export function Progress({ app }: { app: FormApp }) {
     return `${p.longLabel}, ${metricText(metric, p.value)}. ${parts}.`;
   };
   return (
-    <Page name="progress" field={field}>
+    <Page name="progress" field={field} ground={tone.base}>
       <Flood color={ground.base} style={[s.field, { paddingTop: top + sp[4] }]}>
         <View onLayout={(e) => setField(e.nativeEvent.layout.height + top)}>
           <View style={s.bar}>

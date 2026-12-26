@@ -36,7 +36,7 @@ export function Switch<Key extends string>({ options, value, onChange, ink, grou
         const on = option.key === value;
         return (
           <Squash key={option.key} role="tab" give={0.08} label={option.label ?? option.name} state={{ selected: on }} onPress={() => onChange(option.key)}
-            style={[s.option, large ? s.free : { width: cell }, on && (large || !width) && { backgroundColor: ink }]}>
+            style={[s.option, large ? s.free : s.even, on && (large || !width) && { backgroundColor: ink }]}>
             <Txt role="strong" align="center" color={on ? ground : ink}>{option.name}</Txt>
           </Squash>
         );
@@ -51,5 +51,6 @@ const s = StyleSheet.create({
   rail: { ...StyleSheet.absoluteFill, borderRadius: radius.card, opacity: fade.faint },
   blob: { position: 'absolute', top: sp[4], bottom: sp[4], borderRadius: radius.pill },
   option: { minHeight: sp[48], borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  even: { flex: 1 },
   free: { paddingHorizontal: sp[18] },
 });

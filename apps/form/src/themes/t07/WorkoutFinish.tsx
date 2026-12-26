@@ -36,8 +36,12 @@ export function WorkoutFinish({ app, session }: { app: FormApp; session: Session
   const all = workoutSets(session.items);
   const early = done < all;
   const minutes = Math.max(1, Math.round(elapsedMs(session, now) / 60000));
-  const moves: Move[] = items.map((item) => ({ key: item.key, id: item.exerciseId, sets: item.sets.filter((set) => set.done).length }));
-  const cell = moves.length > 4 && width < 380 ? sp[52] : sp[60];
+  const moves: Move[] = items.map((item) => {
+    const logged = item.sets.filter((set) => set.done);
+    // A hold has seconds, not repetitions, so its ribbon stays smooth.
+    return { key: item.key, id: item.exerciseId, sets: logged.length, reps: EXERCISES[item.exerciseId].unit === 'reps' ? logged.reduce((sum, set) => sum + set.reps, 0) : 0 };
+  });
+  const cell = moves.length > 4 && width < 380 ? sp[52] : sp[56];
   const ways = (
     <View style={[s.ways, large && s.waysLarge]}>
       <Way small={width < 380} label="Back to today" onPress={() => act({ type: 'save', to: 'today', feeling })} />
@@ -65,7 +69,7 @@ export function WorkoutFinish({ app, session }: { app: FormApp; session: Session
               const count = `${sets} ${sets === 1 ? 'set' : 'sets'}`;
               return (
                 <View key={key} style={s.move} accessible accessibilityLabel={`${EXERCISES[id].name}, ${count}`}>
-                  <Ribbon moves={[moves[n]]} width={(cell * (sets + 1)) / (Math.max(...moves.map((one) => one.sets)) + 1)} height={sp[24]} stroke={6} />
+                  <Ribbon moves={[moves[n]]} width={(cell * (sets + 1)) / (Math.max(...moves.map((one) => one.sets)) + 1)} height={sp[24]} />
                   <Txt role="smallStrong">{EXERCISES[id].short}</Txt>
                   <Txt role="small" color={c.soft}>{count}</Txt>
                 </View>
@@ -128,7 +132,7 @@ function Effort({ name, level, on, onPress }: { name: string; level: number; on:
     <View style={s.fill}>
       <Squash role="radio" label={name} state={{ checked: on }} give={0.08} onPress={onPress} style={[s.level, on && s.levelOn]}>
         <Reanimated.View aria-hidden style={[s.liquid, { backgroundColor: on ? c.soft : c.mistDeep }, rise]} />
-        {on ? <Glyph name="check" size={20} color={c.white} weight={3.4} /> : null}
+        {on ? <View><Glyph name="check" size={20} color={c.white} weight={3.4} /></View> : null}
         <Txt role="strong" color={on ? c.white : c.ink}>{name}</Txt>
       </Squash>
     </View>
@@ -158,7 +162,7 @@ const s = StyleSheet.create({
   level: { minHeight: TALL, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp[6], borderRadius: radius.chip, overflow: 'hidden', backgroundColor: c.mist },
   levelOn: { backgroundColor: c.ink },
   liquid: { ...StyleSheet.absoluteFill },
-  moves: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[8], rowGap: sp[12] },
+  moves: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sp[4], rowGap: sp[12] },
   move: { flex: 1, minWidth: sp[56], gap: sp[2] },
   foot: { paddingHorizontal: sp[24], paddingTop: sp[6], gap: sp[2] },
   ways: { flexDirection: 'row', justifyContent: 'space-between' },

@@ -36,7 +36,7 @@ export function Coach({ app }: { app: FormApp }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newest.id]);
 
-  const say = (text: string) => app.act({ type: 'say', text });
+  const say = (text: string) => app.act({ type: 'say', text, now: Date.now() });
   const stop = toldToStop(app.state);
   const openers = stop ? [] : OPENERS[coachReason].filter((text) => !chat.some((message) => message.from === 'you' && message.text === text));
   const live = session && session.phase !== 'finished' ? session : null;

@@ -25,15 +25,21 @@ const SOURCE: readonly (readonly [number, readonly [number, number]])[] = [
   [10, [0, 0]], [11, [0, 0]], [11, [22, 3]], [11, [-5, 3]], [13, [0, 0]], [14, [0, 0]], [14, [22, 3]], [14, [-5, 3]],
 ];
 const J = (name: (typeof JOINTS)[number]) => JOINTS.indexOf(name);
+const TRUNK = { pelvis: J('pelvis'), neck: J('neck'), hipN: J('hipNear'), hipF: J('hipFar') };
+/** Share of the clip's forward lean a goblet squat keeps: a load at the chest lets the chest stay tall. */
+const GOBLET_LEAN = 0.5;
 const ARMS = { shoulderN: J('shoulderNear'), elbowN: J('elbowNear'), wristN: J('wristNear'), shoulderF: J('shoulderFar'), elbowF: J('elbowFar'), wristF: J('wristFar') };
 
-/** The body's points for a set of joint angles. A goblet load folds both arms so the dumbbell sits at the chest. */
+/** The body's points for a set of joint angles. A goblet load straightens the trunk and folds both arms so the dumbbell sits at the chest. */
 export function pointsOf(angles: readonly number[], clip: Pick<CompiledClip, 'anchor' | 'at'>, held: HeldLoad): number[] {
   'worklet';
   const pose = clampAngles(angles);
   if (held === 'goblet') {
-    pose[ARMS.shoulderN] = 38; pose[ARMS.elbowN] = 118; pose[ARMS.wristN] = 0;
-    pose[ARMS.shoulderF] = 44; pose[ARMS.elbowF] = 112; pose[ARMS.wristF] = 0;
+    // The thighs hang from the pelvis, so they give back what the trunk gains.
+    const upright = Math.max(0, pose[TRUNK.pelvis]) * (1 - GOBLET_LEAN);
+    pose[TRUNK.pelvis] -= upright; pose[TRUNK.hipN] -= upright; pose[TRUNK.hipF] -= upright; pose[TRUNK.neck] *= GOBLET_LEAN;
+    pose[ARMS.shoulderN] = 46; pose[ARMS.elbowN] = 112; pose[ARMS.wristN] = 0;
+    pose[ARMS.shoulderF] = 52; pose[ARMS.elbowF] = 106; pose[ARMS.wristF] = 0;
   }
   const solved = solveRig(pose, clip.anchor, clip.at);
   const out: number[] = [];

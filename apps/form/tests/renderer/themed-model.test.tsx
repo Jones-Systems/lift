@@ -104,16 +104,21 @@ describe('themed app model', () => {
     const asked = run(begun(), { type: 'log-set', now: T }, { type: 'ask', reason: 'unwell', now: T + 1000 });
     expect(asked.tab).toBe('coach');
     expect(asked.session!.phase).toBe('paused');
-    const told = run(asked, { type: 'say', text: 'Make the rest lighter' });
+    const told = run(asked, { type: 'say', text: 'Make the rest lighter', now: T + 1500 });
     const offer = told.chat[told.chat.length - 1];
     expect(offer.offer?.kind).toBe('lighter');
     const lighter = run(told, { type: 'take-offer', id: offer.id, now: T + 2000 });
     expect(lighter.session!.phase).toBe('work');
     expect(lighter.session!.items[0].sets.map((set) => set.kg)).toEqual([10, 9.5, 11]);
-    const dizzy = run(asked, { type: 'say', text: 'I feel dizzy' });
+    const dizzy = run(asked, { type: 'say', text: 'I feel dizzy', now: T + 1500 });
     expect(dizzy.chat[dizzy.chat.length - 1].text).toMatch(/stop and sit down/);
     expect(toldToStop(dizzy)).toBe(true);
     expect(toldToStop(told)).toBe(false);
+    // Said while the workout is still running, it pauses the clock too, and only offers to save when there is something to save.
+    const running = run(begun(), { type: 'say', text: 'I feel dizzy', now: T + 5000 });
+    expect(running.session).toMatchObject({ phase: 'paused', pausedAt: T + 5000 });
+    expect(running.chat[running.chat.length - 1].offer?.label).toBe('Stop for today');
+    expect(dizzy.chat[dizzy.chat.length - 1].offer?.label).toBe('Save and stop here');
   });
 
   test('plan edits change the workout and can be undone', () => {

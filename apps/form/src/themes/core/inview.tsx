@@ -10,12 +10,13 @@ const LINE = 0.9;
 /** What sits below the line but on the screen gets its turn after this, since a page that fits may never scroll. */
 const PATIENCE_MS = 900;
 
-export function InViewScroll({ children, onScroll, innerRef, ...rest }: ScrollViewProps & { children: ReactNode; innerRef?: React.Ref<ScrollView> }) {
+export function InViewScroll({ children, onScroll, onContentSizeChange, innerRef, ...rest }: ScrollViewProps & { children: ReactNode; innerRef?: React.Ref<ScrollView> }) {
   const checks = useRef(new Set<Check>());
   const watch = useMemo(() => ({ add: (check: Check) => { checks.current.add(check); return () => { checks.current.delete(check); }; } }), []);
   return (
     <Watch.Provider value={watch}>
       <ScrollView ref={innerRef} scrollEventThrottle={32} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" {...rest}
+        onContentSizeChange={(w, h) => { checks.current.forEach((check) => check()); onContentSizeChange?.(w, h); }}
         onScroll={(event) => { checks.current.forEach((check) => check()); onScroll?.(event); }}>
         {children}
       </ScrollView>

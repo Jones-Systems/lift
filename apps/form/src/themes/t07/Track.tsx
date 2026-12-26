@@ -18,6 +18,11 @@ const DOWN = 150;
 /** How far above its place a flying ball peaks before it drops in. */
 const PEAK = -30;
 const FLYING = 6;
+/** Quick, then slower. Holds still if the first frame comes early, or the ball would start by jumping back. */
+const away = (t: number) => {
+  'worklet';
+  return 1 - (1 - Math.max(0, t)) ** 2;
+};
 
 export type Launch = { x: number; y: number };
 
@@ -39,7 +44,7 @@ export function Track({ session, ink, onItem, from }: { session: Session; ink: s
         const logged = item.sets.filter((set) => set.done).length;
         const inside = (
           <>
-            <View style={[s.slot, tight && s.slotTight]}><Ball item={item} current={current} finished={logged === item.sets.length} tight={tight} /></View>
+            <View style={[s.slot, tight && (screen < 350 ? s.slotSmall : s.slotTight)]}><Ball item={item} current={current} finished={logged === item.sets.length} tight={tight} /></View>
             <View style={s.dots}>
               {item.sets.map((set, m) => <Dot key={m} done={set.done} here={current && m === session.at.set} ink={ink} from={from} />)}
             </View>
@@ -95,13 +100,12 @@ function Dot({ done, here, ink, from }: { done: boolean; here: boolean; ink: str
     const never = { reduceMotion: ReduceMotion.Never } as const;
     const land = () => setLanded((n) => n + 1);
     const fly = (dx: number, dy: number, start: number) => {
-      const ease = Easing.out(Easing.quad);
       x.value = dx;
       y.value = dy;
       size.value = start;
-      x.value = withTiming(0, { duration: UP + DOWN, easing: Easing.out(Easing.sin), ...never });
-      y.value = withSequence(withTiming(PEAK, { duration: UP, easing: ease, ...never }), withTiming(0, { duration: DOWN, easing: Easing.in(Easing.quad), ...never }, (end) => { if (end) runOnJS(land)(); }));
-      size.value = withSequence(withTiming(2, { duration: UP, easing: ease, ...never }), withTiming(1.5, { duration: DOWN, ...never }), withSpring(1, springOf('bounce')));
+      x.value = withTiming(0, { duration: UP + DOWN, easing: away, ...never });
+      y.value = withSequence(withTiming(PEAK, { duration: UP, easing: away, ...never }), withTiming(0, { duration: DOWN, easing: Easing.in(Easing.quad), ...never }, (end) => { if (end) runOnJS(land)(); }));
+      size.value = withSequence(withTiming(2, { duration: UP, easing: away, ...never }), withTiming(1.5, { duration: DOWN, ...never }), withSpring(1, springOf('bounce')));
       flat.value = withDelay(UP + DOWN, withSequence(withTiming(1, { duration: 70, ...never }), withSpring(0, springOf('bounce'))));
     };
     const start = from?.current;
@@ -125,10 +129,11 @@ const s = StyleSheet.create({
   group: { minWidth: sp[48] },
   target: { flexDirection: 'row', alignItems: 'center', minHeight: sp[48] },
   slot: { width: SLOT, alignItems: 'center', justifyContent: 'center' },
-  slotTight: { width: sp[32] },
+  slotTight: { width: sp[36] },
+  slotSmall: { width: sp[32] },
   ball: { width: BIG, height: BIG, borderRadius: BIG / 2, alignItems: 'center', justifyContent: 'center', borderWidth: sp[3], borderColor: c.white, overflow: 'hidden' },
   dots: { flex: 1, minWidth: DOT, flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center' },
   place: { width: DOT, height: DOT, alignItems: 'center', justifyContent: 'center' },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: sp[2] },
-  here: { width: sp[16], height: sp[16], borderRadius: sp[8], borderWidth: sp[4], backgroundColor: c.white },
+  here: { width: sp[14], height: sp[14], borderRadius: sp[8], borderWidth: sp[4], backgroundColor: c.white },
 });

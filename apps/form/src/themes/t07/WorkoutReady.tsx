@@ -11,7 +11,7 @@ import { useThemeText, type FormApp } from '../core/useFormApp';
 import { Page, Pill, Squash, Swing, Txt, useCalm, useShell, useShellLook } from './kit';
 import { c, hueOf, radius, share, sp, type Hue } from './tokens';
 import { useCurtain } from './WorkoutCurtain';
-import { Posed } from './WorkoutFigure';
+import { Posed, reachOf } from './WorkoutFigure';
 import { Ribbon } from './WorkoutRibbon';
 
 /** How long the figure spends on each movement as it goes through them, and on getting there. */
@@ -31,15 +31,14 @@ export function WorkoutReady({ app, onEdge }: { app: FormApp; onEdge: (y: number
   const roomy = height > 740;
   const trained = doneOn(state, 0).some((entry) => entry.kind === 'workout');
   useShellLook({ status: tone.on, blob: tone });
-  const line = workout.day === 0 ? workout.note
-    : `Planned for ${dateOf(workout.day).weekday}. ${trained ? 'You’ve already trained today, so there’s no rush.' : 'Today is fine too.'}`;
+  const line = workout.day === 0 ? null : `Planned for ${dateOf(workout.day).weekday}. ${trained ? 'You’ve already trained today, so there’s no rush.' : 'Today is fine too.'}`;
   const [tall, setTall] = useState<number>(sp[340]);
   const [picks, setPicks] = useState<number>(top + sp[64]);
   const curtain = useCurtain({ key: tone.base }, picks, (was) => ({ bands: [{ color: was.key, to: tall }] }));
   const notNow = <Pill small wide={large} tone="soft" label="Not now" style={large ? s.after : s.level} onPress={() => act({ type: 'tab', to: 'today' })} />;
   // What the list needs under the poster; the poster takes the rest of the screen.
-  const listed = items.length * (roomy ? sp[56] : sp[48]) + sp[52];
-  const poster = Math.max(roomy ? sp[320] : sp[240], height - bottom - sp[80] - listed);
+  const listed = items.length * (roomy ? sp[52] : sp[44]) + sp[52];
+  const poster = Math.max(roomy ? sp[320] : sp[200], height - bottom - sp[80] - listed);
   const reached = useWalk(workout);
   return (
     <Page name="workout" field={tall} ground={tone.base} style={{ paddingBottom: bottom + (large ? sp[104] : sp[88]) }} footer={(
@@ -52,10 +51,10 @@ export function WorkoutReady({ app, onEdge }: { app: FormApp; onEdge: (y: number
         <View style={[s.picks, { paddingTop: top + sp[4] }]} onLayout={(e) => setPicks(e.nativeEvent.layout.height)}>
           <Choices plan={state.plan} chosen={workout.id} tone={tone} onChoose={(id) => act({ type: 'ready', id })} />
         </View>
-        {large ? null : <Walker items={items} at={reached} tone={tone} size={Math.min(across * 0.72, (poster - top - sp[52]) * (roomy ? 0.86 : 1))} />}
-        <Swing key={workout.id} from="left" style={[s.words, large && s.wordsLarge]}>
-          <Txt role="title" color={tone.on} header>{workout.title}</Txt>
-          {roomy || workout.day > 0 ? <Txt role="body" color={tone.on} style={s.line}>{line}</Txt> : null}
+        {large ? null : <Walker items={items} at={reached} tone={tone} size={Math.min((across - sp[210]) / 0.8, (poster - top - sp[64]) / (1 - Math.min(...items.map((item) => reachOf(item.exerciseId))) / 240))} />}
+        <Swing key={workout.id} from="left" style={[s.words, large && s.wordsWide]}>
+          <Txt role={roomy || large ? 'title' : 'heading'} color={tone.on} header>{workout.title}</Txt>
+          {line ? <Txt role="body" color={tone.on} style={s.line}>{line}</Txt> : null}
         </Swing>
         <View style={s.time} accessible accessibilityLabel={`About ${workoutMinutes(items)} minutes, ${items.length} ${items.length === 1 ? 'movement' : 'movements'}, ${sets} ${sets === 1 ? 'set' : 'sets'}`}>
           <View style={s.minutes}><Txt role={roomy ? 'giant' : 'number'} color={tone.on}>{workoutMinutes(items)}</Txt><Txt role="heading" color={tone.on}>{' minutes'}</Txt></View>
@@ -134,8 +133,9 @@ const s = StyleSheet.create({
   picks: { zIndex: 2 },
   choices: { paddingHorizontal: sp[20], paddingBottom: sp[8], gap: sp[8] },
   choice: { minHeight: sp[48], justifyContent: 'center', paddingHorizontal: sp[18], borderRadius: radius.pill },
-  words: { flexGrow: 1, maxWidth: share.words, marginLeft: sp[24] },
-  wordsLarge: { maxWidth: share.full, marginRight: sp[24] },
+  /** The figure has the rest of the width, whichever way it lies or stands. */
+  words: { flexGrow: 1, maxWidth: sp[220], marginLeft: sp[24] },
+  wordsWide: { maxWidth: share.full, marginRight: sp[24] },
   line: { marginTop: sp[4] },
   time: { paddingHorizontal: sp[24] },
   minutes: { flexDirection: 'row', alignItems: 'baseline' },
@@ -143,8 +143,8 @@ const s = StyleSheet.create({
   behind: { position: 'absolute' },
   list: { paddingHorizontal: sp[24] },
   ribbon: { paddingTop: sp[12], paddingBottom: sp[6] },
-  row: { flexDirection: 'row', alignItems: 'center', gap: sp[12], minHeight: sp[48] },
-  rowRoomy: { minHeight: sp[56] },
+  row: { flexDirection: 'row', alignItems: 'center', gap: sp[12], minHeight: sp[44] },
+  rowRoomy: { minHeight: sp[52] },
   tick: { width: sp[5], height: sp[32], borderRadius: sp[3] },
   footer: {
     position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: sp[6], paddingHorizontal: sp[12], paddingTop: sp[8], backgroundColor: c.paper,

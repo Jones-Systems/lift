@@ -107,7 +107,7 @@ export const Liquid = memo(function Liquid({ session, from, to, head, stir }: { 
   }, [stir, calm]);
 
   // Both levels follow from the same few numbers, so they can never drift apart.
-  const oldLevel = useDerivedValue(() => head + REST_GAP * (1 - drop.value * 0.7) + (1 - left.value) * room * LOW);
+  const oldLevel = useDerivedValue(() => head + REST_GAP * (1 - Math.min(1, drop.value) * 0.7) + (1 - left.value) * room * LOW);
   // Between two sets of one movement there is no new colour to meet, so it waits out of sight until the end.
   const nextLevel = useDerivedValue(() => interpolate(ready.value, [0, 1], [head + REST_GAP + room * (same ? 1.2 : interpolate(left.value, [0, 1], [HIGH, 1.06])), head + REST_GAP]));
   const lean = useAnimatedStyle(() => ({ transform: [{ rotate: `${tilt.value}deg` }] }));
