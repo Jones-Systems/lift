@@ -1,7 +1,7 @@
 // Side-view observations. A heel leaving the floor and the load slowing then
 // gaining speed are separate events. Neither identifies why it happened.
 import { barCoverage, smoothBarTrack } from './barPath';
-import { angleAboveLevel, angleAt, angleFromVertical, clamp, distance, mean, median, seen, smooth } from './geometry';
+import { angleAboveLevel, angleAt, angleFromVertical, clamp, distance, median, seen, smooth } from './geometry';
 import { barTrackFromPose, checkClipSetup, findReps, nearSideOfClip, type LiftSetInput } from './liftReview';
 import {
   BAR_COVERAGE_GATE, BAR_MAX_GAP_S, LOCKOUT_WINDOW_S, REACH as R, REP_FRAME_COVERAGE_GATE,
@@ -14,8 +14,13 @@ export type Shown = { atLeast?: number; heelsRoseAt?: number; error: number };
 export type Have = Partial<Record<'ankle' | 'hip', Shown>>;
 /** Fraction of upward travel from the bottom, fraction of earlier speed lost, and contributing reps. */
 export type Slowest = { at: number; slowdown: number; reps: number };
-/** abstained explains missing joint evidence. A separate load track may still show a dip. */
-export type Reach = { have: Have; slowest: Slowest | null; abstained: WithheldReason | null };
+/** A smooth ascent has a null slowest and slowestReason. Angles can be usable without the bar. */
+export type Reach = {
+  have: Have;
+  abstained: WithheldReason | null;
+  slowest: Slowest | null;
+  slowestReason: WithheldReason | null;
+};
 export type Ways = { deeper: 'yes' | 'no' | 'cannot tell'; by?: number };
 
 type Side = 'left' | 'right';
@@ -131,7 +136,7 @@ function bendInRep(rows: (Sample | null)[], frames: readonly PoseFrame[], rep: R
   // Estimate the transition from the last planted samples only.
   const contact = points.slice(Math.max(0, limit + 1 - R.minSamples), limit + 1);
   const riseAngle = rose ? median(contact.map(p => p.ankle)) : undefined;
-  const stance = hasFoot ? 0 : median(points.map(p => p.ankle).sort((a, b) => a - b).slice(0, edge));
+  const stance = hasFoot ? 0 : median(top.map(p => p.ankle));
   // Hip height is relative to the floor. Measuring from the raised ankle
   // would credit a deeper squat even when only the foot moved.
   const floorHeight = hasFoot ? lowest : median(heights.map((h, i) =>
@@ -148,17 +153,14 @@ function shown(values: number[], margin: number, error: number): Shown {
 
 // A real dip needs a peak on both sides. Compare speeds in frame heights per second,
 // then divide by the peak and by the distance travelled. Neither ratio needs a plate.
-function dipInRep(track: readonly SmoothedBarPoint[], rep: Rep, tracker: boolean, range: number) {
+function dipInRep(track: readonly SmoothedBarPoint[], rep: Rep) {
   const { startT, endT } = rep.phases.concentric;
   const up = track.filter(p => p.t >= startT && p.t <= endT);
   if (up.length < R.minUpSamples || barCoverage(up) < BAR_COVERAGE_GATE
-    || up.some((p, i) => p.status === 'gap' || (i > 0 && p.t - up[i - 1]!.t > BAR_MAX_GAP_S))) return null;
+    || up.some((p, i) => p.status === 'gap' || (i > 0 && p.t - up[i - 1]!.t > BAR_MAX_GAP_S))) return undefined;
   const bottom = up[0]!.y; const travel = bottom - up[up.length - 1]!.y;
-  if (!(travel > 0) || (!tracker && travel < R.minUpShare * range)) return null;
-  // The joint proxy gets two extra centred passes to reduce jitter without shifting the dip.
-  const width = Math.round((tracker ? R.speedWindow : R.proxyWindow) * up.length);
-  const first = smooth(up.map(p => -p.vy), width);
-  const speed = tracker ? first : smooth(smooth(first, width), width);
+  if (!(travel > 0)) return undefined;
+  const speed = smooth(up.map(p => -p.vy), Math.round(R.speedWindow * up.length));
   const later = speed.slice();
   for (let i = later.length - 2; i >= 0; i--) later[i] = Math.max(later[i]!, later[i + 1]!);
   let peak = 0; let best = null; let prominence = 0;
@@ -170,27 +172,27 @@ function dipInRep(track: readonly SmoothedBarPoint[], rep: Rep, tracker: boolean
     const slowdown = (peak - v) / peak;
     const recovery = (later[i]! - v) / peak;
     const score = Math.min(slowdown, recovery);
-    if (score >= (tracker ? R.recovery : R.proxyRecovery) && score > prominence) {
+    if (score >= R.recovery && score > prominence) {
       prominence = score; best = { at, slowdown, prominence };
     }
   }
   return best;
 }
 
-function slowestIn(track: readonly SmoothedBarPoint[], reps: Rep[], tracker: boolean): Slowest | null {
-  const measured = track.filter(p => p.status === 'measured').map(p => p.y);
-  if (!measured.length) return null;
-  const range = Math.max(...measured) - Math.min(...measured);
-  const dips = reps.map(rep => dipInRep(track, rep, tracker, range)).filter(d => d !== null);
-  if (!dips.length) return null;
+function slowestIn(track: readonly SmoothedBarPoint[], reps: Rep[]): Pick<Reach, 'slowest' | 'slowestReason'> {
+  const reads = reps.map(rep => dipInRep(track, rep));
+  const dips = reads.filter(d => d != null);
+  const none = { slowest: null, slowestReason: null };
+  if (!dips.length) return { ...none, slowestReason: reads.every(d => d === undefined) ? 'bar_not_seen' : null };
   // A majority at one height outweighs a deeper dip elsewhere. Never average
   // conflicting groups into a third location that none of the reps showed.
   dips.sort((a, b) => a.at - b.at);
   const groups = dips.map((d, i) => dips.slice(i).filter(p => p.at - d.at <= R.dipWindow));
   const same = groups.reduce((a, b) => a.length >= b.length ? a : b);
-  if (same.length * 2 <= dips.length) return null;
-  if (same.length === 1 && same[0]!.prominence < (tracker ? STICKING_REPORT_MIN_SLOWDOWN : R.isolatedDip)) return null;
-  return { at: median(same.map(d => d.at)), slowdown: median(same.map(d => d.slowdown)), reps: same.length };
+  if (same.length * 2 <= dips.length) return { ...none, slowestReason: 'too_few_reps' };
+  if (same.length === 1 && same[0]!.prominence < STICKING_REPORT_MIN_SLOWDOWN) return none;
+  const slowest = { at: median(same.map(d => d.at)), slowdown: median(same.map(d => d.slowdown)), reps: same.length };
+  return { slowest, slowestReason: null };
 }
 
 // A shoulder moving across the body can look like a front view. Confirm the
@@ -205,32 +207,25 @@ function hipsSideOn(frames: readonly PoseFrame[], side: Side): boolean {
   return widths.length >= R.minSamples && median(widths) <= SIDE_MAX_SHOULDER_TO_TORSO;
 }
 
-// Keep the primary landmark's position. Average velocities only for joints
-// carried together, so a change of which side is visible cannot jump the path.
-function loadPath({ frames, exercise, bar }: LiftSetInput, side: Side) {
+// Joint motion can locate a rep even when it cannot reliably locate a speed dip.
+function repPath({ frames, exercise, bar }: LiftSetInput, side: Side) {
   const aspectRatio = frames[0]!.aspectRatio;
   const inClip = (bar ?? []).filter(p => p.t >= frames[0]!.t && p.t <= frames[frames.length - 1]!.t);
   const tracked = smoothBarTrack(inClip, { aspectRatio });
-  if (barCoverage(tracked) >= BAR_COVERAGE_GATE) return { path: tracked, tracker: true };
+  // One well-seen sample can have 100% coverage of the supplied track.
+  const duration = frames[frames.length - 1]!.t - frames[0]!.t;
+  if (tracked.length >= R.minUpSamples && barCoverage(tracked) >= BAR_COVERAGE_GATE
+    && tracked[tracked.length - 1]!.t - tracked[0]!.t >= BAR_COVERAGE_GATE * duration) {
+    return { path: tracked, tracker: true };
+  }
 
-  const other = side === 'left' ? 'right' : 'left';
-  const raw = (joint: Joint) => frames.map(f => {
-    const p = f.joints[joint];
+  const proxy = exercise === 'hack_squat' ? frames.map(f => {
+    const p = f.joints[`${side}Hip`];
     return { t: f.t, x: p?.x ?? 0, y: p?.y ?? 0, confidence: p?.confidence ?? 0 };
-  });
-  const proxy = exercise === 'hack_squat' ? raw(`${side}Hip`) : barTrackFromPose(frames, exercise);
+  }) : barTrackFromPose(frames, exercise);
   const primary = smoothBarTrack(proxy, { aspectRatio });
-  const cues: Joint[] = exercise === 'squat' ? ['neck', `${other}Shoulder`]
-    : exercise === 'hack_squat' ? ['root', `${other}Hip`] : [`${other}Wrist`];
-  const extra = cues.map(key => smoothBarTrack(raw(key), { aspectRatio })).filter(a => barCoverage(a) >= BAR_COVERAGE_GATE);
-  // A short centred window on the proxy position keeps tracker jitter from
-  // breaking a single continuous ascent into several short phases.
   const y = smooth(primary.map(p => p.status === 'gap' ? Number.NaN : p.y), windowSize(frames.map(f => f.t)));
-  const path = primary.map((p, i) => {
-    const speeds = extra.flatMap(a => a[i]!.status === 'measured' ? [a[i]!.vy] : []);
-    return { ...p, y: y[i]!, vy: mean([p.vy, ...speeds]) };
-  });
-  return { path, tracker: false };
+  return { path: primary.map((p, i) => ({ ...p, y: y[i]! })), tracker: false };
 }
 
 // Nose-to-ankle extent can be short when crouched or lying down. For ratios
@@ -247,48 +242,47 @@ function resolvedSegment(frames: readonly PoseFrame[], side: Side, press: boolea
 
 function measure(input: LiftSetInput): Reach & { heights: number[]; scatter: number } {
   const { exercise, frames } = input;
-  const withhold = (abstained: WithheldReason) => ({ abstained, have: {}, slowest: null, scatter: 0, heights: [] });
+  const withhold = (abstained: WithheldReason) => ({ abstained, have: {}, slowest: null, slowestReason: abstained, scatter: 0, heights: [] });
   if (frames.some((f, i) => !Number.isFinite(f.t) || (i > 0 && f.t <= frames[i - 1]!.t))) return withhold('setup');
   const issues = checkClipSetup(frames, exercise);
   if (input.protocol?.view && input.protocol.view !== 'side') return withhold('camera_angle');
   if (issues.includes('too_short') || issues.includes('body_cut_off') || issues.includes('frame_shape_unknown')) return withhold('setup');
 
   const side = nearSideOfClip(frames, exercise);
-  const { path: bar, tracker } = loadPath(input, side);
+  const { path: bar, tracker } = repPath(input, side);
   const reps = findReps(frames, exercise, { bar });
   if (!reps?.length) return withhold(!reps || issues.includes('hard_to_see') ? 'joints_not_seen' : 'no_reps');
-  const slowest = slowestIn(bar, reps, tracker);
+  const speed = tracker ? slowestIn(bar, reps) : { slowest: null, slowestReason: 'bar_not_seen' as const };
   // A load track can show a change of speed even when the angle cannot be read.
-  if (issues.includes('not_side_on') && !hipsSideOn(frames, side)) return { ...withhold('camera_angle'), slowest };
+  if (issues.includes('not_side_on') && !hipsSideOn(frames, side)) return { ...withhold('camera_angle'), ...speed };
   const press = exercise === 'bench_press' || exercise === 'overhead_press';
-  if (issues.includes('too_far') && !resolvedSegment(frames, side, press)) return { ...withhold('setup'), slowest };
+  if (issues.includes('too_far') && !resolvedSegment(frames, side, press)) return { ...withhold('setup'), ...speed };
   const have: Have = {};
-  if (press) return { have, slowest, scatter: 0, heights: [], abstained: null };
+  if (press) return { have, ...speed, scatter: 0, heights: [], abstained: speed.slowestReason };
 
   const squat = exercise === 'squat' || exercise === 'hack_squat';
   const rows = legs(frames, side);
   const bends = reps.map(rep => bendInRep(rows, frames, rep, squat)).filter(b => b !== null);
-  if (!bends.length) return { ...withhold('joints_not_seen'), slowest };
+  if (!bends.length) return { ...withhold('joints_not_seen'), ...speed };
   const hips = bends.map(b => b.hip).filter(Number.isFinite);
   if (hips.length) have.hip = shown(hips, R.hipMarginDeg, R.hipErrorDeg);
   if (squat) {
-    // A shin already inclined at the top may include camera roll or a raised
-    // support. Do not count all that inclination as demonstrated travel.
+    // Do not add unseen travel when the shin looks unusually upright at rest.
     const stance = median(bends.map(b => b.stance));
-    const extra = Math.max(0, stance - R.stanceAllowanceDeg);
-    have.ankle = shown(bends.map(b => b.ankle), R.ankleMarginDeg + extra * R.stanceDiscount, R.ankleErrorDeg);
+    const offset = Math.max(0, stance - R.standingShinDeg) * R.stanceDiscount;
+    have.ankle = shown(bends.map(b => b.ankle), R.ankleMarginDeg + offset, R.ankleErrorDeg);
     const events = bends.flatMap(b => b.riseAngle === undefined ? [] : [b.riseAngle]);
     if (events.length >= Math.min(reps.length, R.minRiseReps)) {
-      have.ankle.heelsRoseAt = Math.max(0, median(events) - Math.max(0, stance - R.eventAllowanceDeg));
+      have.ankle.heelsRoseAt = Math.max(0, median(events) - offset);
     }
   }
   const heights = bends.map(b => b.height).filter(Number.isFinite);
-  return { have, slowest, abstained: null, heights, scatter: median(bends.map(b => b.scatter)) };
+  return { have, ...speed, abstained: null, heights, scatter: median(bends.map(b => b.scatter)) };
 }
 
 export function readReach(input: LiftSetInput): Reach {
-  const { have, slowest, abstained } = measure(input);
-  return { have, slowest, abstained };
+  const { have, slowest, slowestReason, abstained } = measure(input);
+  return { have, slowest, slowestReason, abstained };
 }
 
 /** Two views of the same person's squat. Positive gain means deeper, in leg lengths. */

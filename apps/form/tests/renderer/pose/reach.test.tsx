@@ -4,14 +4,14 @@ import { generateClip, MOVEMENTS } from '../../../src/pose/fixtures';
 
 // Two descents to a chosen angle, a pause, then a return. With no heel or toe points the
 // only sign of the foot rolling forward is the ankle lifting past 20 degrees of shin lean.
-function squat({ bend = 30, rises = 0, pan = 0, scale = 1 } = {}): LiftSetInput {
+function squat({ bend = 30, standing = 0, rises = 0, pan = 0, scale = 1 } = {}): LiftSetInput {
   const frames: PoseFrame[] = [];
   for (let i = 0; i <= 300; i++) {
     const t = i / 30; const phase = t % 5;
     const d = Math.max(0, Math.min(1, (phase - 0.3) / 2, (4.5 - phase) / 1.6));
     const radians = Math.PI / 180;
-    const shin = bend * d;
-    const thigh = 3 * shin;
+    const shin = standing + (bend - standing) * d;
+    const thigh = 3 * bend * d;
     const lift = t < 5 * rises ? Math.max(0, shin - 20) * 0.002 : 0;
     const point = (x: number, y: number) => ({ x: 0.5 + x * scale / 0.8, y: 0.5 + scale * (y - lift) + pan * t, confidence: 1 });
     const x = 0.2 * Math.sin(shin * radians); const y = 0.3 - 0.2 * Math.cos(shin * radians);
@@ -36,6 +36,9 @@ test('repeated rise on descent records last contact and excludes deeper, lifted 
   const clip = squat({ rises: 2 });
   const result = readReach(clip);
   expect(result).toEqual(readReach(clip));
+  expect(result.abstained).toBeNull();
+  expect(result.slowest).toBeNull();
+  expect(result.slowestReason).toBe('bar_not_seen');
   const { ankle, hip } = result.have;
   expect(Math.abs(ankle!.heelsRoseAt! - 20)).toBeLessThan(3);
   expect(ankle!.atLeast).toBeLessThanOrEqual(22);
@@ -98,14 +101,16 @@ test.each(lifts)('%s locates a recovered dip in upward travel without a plate', 
     }
     return { t, y: 0.75 - 0.35 * up, x: 0.45, confidence: 1 };
   });
-  expect(readReach({ exercise, frames, bar: track(0) }).slowest).toBeNull();
+  const smooth = readReach({ exercise, frames, bar: track(0) });
+  expect(smooth.slowest).toBeNull();
+  expect(smooth.slowestReason).toBeNull();
   const dip = readReach({ exercise, frames, bar: track(0.3) }).slowest!;
   expect(Math.abs(dip.at - 0.5)).toBeLessThan(0.08);
   expect(Math.abs(dip.slowdown - 0.6 / 1.3)).toBeLessThan(0.1);
   expect(dip.reps).toBe(2);
 });
 
-test('a missing bar can fall back to the wrist, even when the lift starts at the bottom', () => {
+test('a wrist dip in an overhead press needs confirmation from a tracked bar', () => {
   const { frames, truth } = generateClip(MOVEMENTS.overheadPress, { fps: 30, reps: 2, timing: { concentricS: 2 } });
   const dip = frames.map(f => {
     const rep = truth.reps.find(r => f.t >= r.startT && f.t <= r.turnT);
@@ -117,7 +122,14 @@ test('a missing bar can fall back to the wrist, even when the lift starts at the
   });
   const result = readReach({ exercise: 'overhead_press', frames: dip, bar: frames.map(({ t }) => ({ t, x: 0, y: 0, confidence: 0 })) });
   expect(result.have).toEqual({});
-  expect(Math.abs(result.slowest!.at - 0.5)).toBeLessThan(0.08);
+  expect(result.slowest).toBeNull();
+  expect(result.slowestReason).toBe('bar_not_seen');
+  expect(result.abstained).toBe('bar_not_seen');
+  // Supply a separate track that follows the same motion.
+  const tracked = dip.map(f => ({ t: f.t, ...f.joints.rightWrist! }));
+  const confirmed = readReach({ exercise: 'overhead_press', frames: dip, bar: tracked });
+  expect(Math.abs(confirmed.slowest!.at - 0.5)).toBeLessThan(0.08);
+  expect(confirmed.slowestReason).toBeNull();
 });
 
 test('a low camera and knees moving out of the side plane do not establish heel rise', () => {
@@ -181,6 +193,7 @@ test('two agreeing dips outweigh an outlier, while a split set gives no invented
   expect(group.reps).toBe(2);
   expect(group.at).toBeLessThan(0.4);
   expect(read([0.3, 0.7]).slowest).toBeNull();
+  expect(read([0.3, 0.7]).slowestReason).toBe('too_few_reps');
 });
 
 test('a failed rep that stalls and never recovers gives no dip and explains why', () => {
@@ -191,6 +204,7 @@ test('a failed rep that stalls and never recovers gives no dip and explains why'
   const result = readReach({ ...clip, frames });
   expect(result.slowest).toBeNull();
   expect(result.abstained).toBe('no_reps');
+  expect(result.slowestReason).toBe('no_reps');
 });
 
 test('a visible sloping support changes ankle bend without a rise on descent', () => {
@@ -222,4 +236,29 @@ test('an obscured ankle is not filled across the entire descent', () => {
   const result = readReach({ ...clip, frames });
   expect(result.have).toEqual({});
   expect(result.abstained).toBe('joints_not_seen');
+});
+
+test('a few bar samples cannot establish a dip or hide demonstrated motion', () => {
+  const clip = squat();
+  const bar = clip.frames.filter((_, i) => i % 50 === 0).map(f => ({
+    t: f.t, x: 0.5, y: f.joints.rightShoulder!.y, confidence: 1,
+  }));
+  const result = readReach({ ...clip, bar });
+  expect(result.slowest).toBeNull();
+  expect(result.slowestReason).toBe('bar_not_seen');
+  expect(result.have).toEqual(readReach(clip).have);
+});
+
+test('standing lean is expected and a shared angle offset is only partly removed', () => {
+  const natural = readReach(squat({ standing: 8, bend: 30 })).have.ankle!.atLeast!;
+  const shifted = readReach(squat({ standing: 14, bend: 36 })).have.ankle!.atLeast!;
+  expect(Math.abs(natural - 30)).toBeLessThan(2);
+  expect(shifted).toBeGreaterThan(natural);
+  expect(shifted - natural).toBeLessThan(3);
+});
+
+test('a single sighting does not replace a full set of joint measurements', () => {
+  const clip = squat({ rises: 2 });
+  const bar = [{ t: 3, x: 0.5, y: 0.4, confidence: 1 }];
+  expect(readReach({ ...clip, bar })).toEqual(readReach(clip));
 });

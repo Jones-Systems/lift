@@ -195,11 +195,13 @@ export const REACH = Object.freeze({
   smoothingS: 0.14, plateauShare: 0.08, topShare: 0.1, bottomShare: 0.94, minSamples: 3,
   // Allow for ankle jitter when there is no heel and toe. Demand a sustained rise before the turn.
   riseShin: 0.03, bottomRiseShin: 0.03, flatShin: 0.01, riseNoise: 3, minRiseReps: 2,
-  stanceAllowanceDeg: 4, eventAllowanceDeg: 6, stanceDiscount: 0.8,
+  // Six lifters in the open squat marker data (doi:10.5281/zenodo.18377667)
+  // stood with about 8° shin lean, with roughly 2° variation. Correct only
+  // part of the offset because a person's own stance also varies.
+  standingShinDeg: 8, stanceDiscount: 0.73,
   ankleMarginDeg: 0.5, hipMarginDeg: 2, ankleErrorDeg: 5, hipErrorDeg: 10,
   // Comparing two views, leave room between a match and a clear gain.
   matchLeg: 0.018, gainLeg: 0.04,
   // Speed windows are fractions of ascent duration. Heights are fractions of travel.
-  speedWindow: 0.05, proxyWindow: 0.11, proxyRecovery: 0.14, isolatedDip: 0.35,
-  dipEdge: 0.08, recovery: 0.1, dipWindow: 0.08, minUpSamples: 9, minUpShare: 0.65,
+  speedWindow: 0.05, dipEdge: 0.08, recovery: 0.1, dipWindow: 0.08, minUpSamples: 9,
 });
