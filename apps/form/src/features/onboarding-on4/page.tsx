@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { QUESTIONS, questionNumber, STEP_NAMES, type Answers, type Step } from './model';
 import { goalColors, HERO } from './bandShapes';
-import { edge, size, sp, state, stripe, white } from './tokens';
+import { edge, phone, size, sp, state, stripe, white } from './tokens';
 import { Button, Tap, Txt, useUi, type Ui } from './ui';
 
 export type ScreenProps = {
@@ -52,9 +52,11 @@ export function Header({ step, answers, onBack, onLook, back = true }: { step: S
 function Beads({ n, answers }: { n: number; answers: Answers }) {
   const ui = useUi();
   const colors = goalColors(answers);
+  // Very large words on a narrow phone: the words say how far along, whole, and the beads step aside.
+  const tight = ui.large && ui.width < phone.width - sp.s24;
   return (
     <View style={s.beads}>
-      {QUESTIONS.map((q, i) => (
+      {tight ? null : QUESTIONS.map((q, i) => (
         <View key={q} style={[s.bead, i + 1 === n && s.beadNow, { backgroundColor: i + 1 === n ? ui.ink : i + 1 < n ? stripe[colors[i % colors.length]] : white, borderColor: ui.ink }]} />
       ))}
       <Txt role="meta" numberOfLines={1} style={s.count}>{`${n} of ${QUESTIONS.length}`}</Txt>

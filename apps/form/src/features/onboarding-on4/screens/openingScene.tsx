@@ -92,7 +92,7 @@ function Piece({ i, count, p, reach, color }: { i: number; count: number; p: Sha
   const spin = ((i % 5) - 2) * 130;
   const motion = useAnimatedStyle(() => {
     const out = 1 - Math.pow(1 - Math.min(1, p.value * 1.5), 3);
-    return { transform: [{ translateX: Math.cos(angle) * far * out }, { translateY: Math.sin(angle) * far * 0.9 * out - reach * 0.16 * out + p.value * p.value * reach * 0.55 }, { rotate: `${(angle * 180) / Math.PI + 90 + spin * p.value}deg` }, { scale: Math.min(1, p.value * 9) * Math.min(1, (1 - p.value) * 3.2) }] };
+    return { transform: [{ translateX: Math.cos(angle) * far * out }, { translateY: Math.sin(angle) * far * 0.56 * out - reach * 0.1 * out + p.value * p.value * reach * 0.26 }, { rotate: `${(angle * 180) / Math.PI + 90 + spin * p.value}deg` }, { scale: Math.min(1, p.value * 9) * Math.min(1, (1 - p.value) * 3.2) }] };
   });
   return <Reanimated.View style={[s.piece, { height: i % 2 ? pops.long : pops.short, backgroundColor: color }, motion]} />;
 }

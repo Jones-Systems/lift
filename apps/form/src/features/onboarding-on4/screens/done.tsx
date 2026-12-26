@@ -15,9 +15,9 @@ import { Burst, disc, Hop, Out, Scene } from './openingScene';
 import { card } from './opening.tokens';
 
 const FEELS: readonly { id: Feel; title: string; reply: string; swell: number; band: keyof typeof stripe }[] = [
-  { id: 'easy', title: 'Easy', reply: 'We’ll add a little', swell: 5, band: 'lagoon' },
-  { id: 'right', title: 'Just right', reply: 'We’ll start here', swell: 14, band: 'gold' },
-  { id: 'hard', title: 'Hard work', reply: 'Fewer, more rest', swell: 26, band: 'ember' },
+  { id: 'easy', title: 'Easy', reply: 'A bit more', swell: 5, band: 'lagoon' },
+  { id: 'right', title: 'Just right', reply: 'Start here', swell: 14, band: 'gold' },
+  { id: 'hard', title: 'Hard work', reply: 'More rest', swell: 26, band: 'ember' },
 ];
 const NUMBERS = ['', 'One', 'Two', 'Three', 'Four', 'Five'] as const;
 
@@ -109,7 +109,7 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: sp.s8, alignItems: 'stretch' },
   stack: { flexDirection: 'column' },
   feel: { flexGrow: 1, backgroundColor: white, borderRadius: round.l, borderWidth: edge.thin, minHeight: sp.s88, alignItems: 'center', justifyContent: 'center', padding: sp.s8, gap: sp.s2 },
-  slim: { paddingVertical: sp.s4, gap: 0 },
+  slim: { paddingVertical: sp.s4, paddingHorizontal: sp.s2, gap: 0 },
   left: { left: sp.s12 },
   right: { right: sp.s12 },
   medal: { position: 'absolute', top: 0, borderRadius: round.pill, borderWidth: edge.bold, padding: sp.s8 },

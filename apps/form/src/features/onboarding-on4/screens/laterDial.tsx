@@ -21,7 +21,7 @@ export function Dial({ id, name, spoken, value, start, min, max, jump = 1, onCha
   const dragging = useRef(false);
   const from = useRef(now);
 
-  useEffect(() => { if (!dragging.current) at.value = ui.reduce ? now : withSpring(now, { stiffness: 260, damping: 18, mass: 1, reduceMotion: ReduceMotion.Never }); }, [now, ui.reduce, at]);
+  useEffect(() => { if (!dragging.current) at.value = ui.reduce ? now : withSpring(now, { stiffness: 260, damping: 26, mass: 1, reduceMotion: ReduceMotion.Never }); }, [now, ui.reduce, at]);
   // The first touch on an empty dial only shows where it starts.
   const move = (by: number) => { const l = latest.current; const to = l.unset ? l.now : Math.min(max, Math.max(min, l.now + by)); if (l.unset || to !== l.now) l.onChange(to); latest.current = { ...l, now: to, unset: false }; };
   const slide = useMemo(() => PanResponder.create({
@@ -34,7 +34,7 @@ export function Dial({ id, name, spoken, value, start, min, max, jump = 1, onCha
       const to = Math.round(raw);
       if (to !== latest.current.now || latest.current.unset) { latest.current.onChange(to); latest.current = { ...latest.current, now: to, unset: false }; }
     },
-    onPanResponderRelease: () => { dragging.current = false; at.value = withSpring(latest.current.now, { stiffness: 300, damping: 16, mass: 1, reduceMotion: ReduceMotion.Never }); },
+    onPanResponderRelease: () => { dragging.current = false; at.value = withSpring(latest.current.now, { stiffness: 300, damping: 27, mass: 1, reduceMotion: ReduceMotion.Never }); },
     onPanResponderTerminate: () => { dragging.current = false; at.value = latest.current.now; },
   }), [at, max, min]);
 
@@ -65,7 +65,7 @@ function Hold({ label, icon, onStep, testID }: { label: string; icon: 'minus' | 
   const step = useRef(onStep);
   step.current = onStep;
   const press = useSharedValue(0);
-  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; if (!ui.reduce) press.value = withSpring(0, { stiffness: 420, damping: 12, mass: 1, reduceMotion: ReduceMotion.Never }); };
+  const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; if (!ui.reduce) press.value = withSpring(0, { stiffness: 420, damping: 32, mass: 1, reduceMotion: ReduceMotion.Never }); };
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const run = (gap: number) => { step.current(); timer.current = setTimeout(() => run(Math.max(36, gap * 0.93)), gap); };
   const motion = useAnimatedStyle(() => ({ transform: [{ scale: 1 - press.value * 0.1 }] }));

@@ -77,7 +77,7 @@ function Flow({ start, answers, setAnswers }: { start: Step; answers: Answers; s
     drive.value = withTiming(0, { duration: 300, reduceMotion: ReduceMotion.Never });
     setTrail((t) => [...t, to]);
   }, [drive, scrollY]);
-  const next = useCallback((patch?: Partial<Answers>) => { if (patch) set(patch); go(after(step, latest.current)); }, [go, set, step]);
+  const next = useCallback((patch?: Partial<Answers>) => { if (patch) set(patch); go(onward(trail, latest.current)); }, [go, set, trail]);
   const back = useCallback(() => {
     scrollY.value = 0;
     // Going back never drops an answer. The minute itself is not replayed by accident: back from it means hello.
@@ -104,13 +104,21 @@ function Flow({ start, answers, setAnswers }: { start: Step; answers: Answers; s
         <Bands shape={shape} width={ui.width} height={ui.height} drive={full ? drive : undefined} reduce={ui.reduce} />
       </Reanimated.View>
       <SheetHost>
-        <Header step={step} answers={answers} back={step !== 'hello'} onBack={back} onLook={() => set({ look: answers.look === 'easy' ? 'standard' : 'easy' })} />
+        <Header step={step} answers={answers} back={step !== 'hello' || trail.length > 1} onBack={back} onLook={() => set({ look: answers.look === 'easy' ? 'standard' : 'easy' })} />
         <View key={step} style={s.fill} testID={`on4-${step}`}>
           <Screen step={step} answers={answers} set={set} next={next} back={back} go={go} drive={drive} setReps={setReps} setStage={setStage} scrollY={scrollY} restart={restart} />
         </View>
       </SheetHost>
     </View>
   );
+}
+
+/** Someone who opened a question from their plan goes straight back to the plan, once any safety check is answered. */
+function onward(trail: readonly Step[], a: Answers): Step {
+  const step = trail[trail.length - 1];
+  const to = after(step, a);
+  const asked = STEPS.indexOf(step) >= STEPS.indexOf('want') && STEPS.indexOf(step) < STEPS.indexOf('plan');
+  return trail.includes('plan') && asked && to !== 'care-check' && to !== 'care-pause' ? 'plan' : to;
 }
 
 function previous(step: Step, a: Answers): Step {

@@ -21,8 +21,8 @@ export const stripe = {
 } as const;
 
 export const person = {
-  skin: '#C97B52', skinFar: '#AD6541', cheek: '#E48C68', hair: '#F6F1E4', hairShade: '#D8CFBC', top: '#FFFDF6', topFar: '#E8E0CC',
-  legs: '#345E78', legsFar: '#274A60', shoe: '#F0643A', shoeFar: '#C54C27', sole: '#FFF8E4', iron: '#193D38',
+  skin: '#C27A54', skinFar: '#A56443', cheek: '#B86F4A', hair: '#EFECE4', hairShade: '#BFBFB2', top: '#FFFDF6', topFar: '#E4DCC9',
+  legs: '#2F566F', legsFar: '#234357', shoe: '#C95A33', shoeFar: '#9E4124', sole: '#FFF8E4', iron: '#193D38',
   chair: '#0F7A65', chairDark: '#0A5B4C', seat: '#FFF3D9',
 } as const;
 

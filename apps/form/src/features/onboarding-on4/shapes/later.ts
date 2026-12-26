@@ -78,21 +78,23 @@ function careShape(a: Answers, f: Frame): BandShape {
 export const CHECK_TITLE = 'Is any of it new, severe or getting worse?';
 export const PAUSE_TITLE = 'Let’s get that checked first.';
 export function checkHero(f: Frame): number { return Math.round(clamp(room(f, FOOT_ONE) - wordsHeight(CHECK_TITLE, 'title', inside(f), f) - wordsHeight('About your lower back. If it is, we’ll suggest getting it checked first.', 'lead', inside(f), f) - (f.width < 350 ? 164 : 150) * Math.max(1, f.scale * 0.9) - 18, 92, 400)); }
-export function pauseHero(f: Frame): number { return Math.round(clamp(room(f, FOOT_ONE) - wordsHeight(PAUSE_TITLE, 'title', inside(f), f) - wordsHeight(`New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your lower back.`, 'body', inside(f), f) - wordsHeight('We’ve left those out of your plan. You can change this any time.', 'strong', inside(f), f) - 108, 100, 400)); }
+export function pauseHero(f: Frame): number { return Math.round(clamp(room(f, FOOT_ONE) - wordsHeight(PAUSE_TITLE, 'title', inside(f), f) - wordsHeight(`New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your lower back.`, 'body', inside(f), f) - wordsHeight('We’ve left those out of your plan. You can change this any time.', 'strong', inside(f), f) - 108, 116, 400)); }
 function checkShape(a: Answers): BandShape {
   // Level when it has been like this a while; a soft hollow to rest in when it needs a look.
   const dip = a.worsening === 'no' ? 0 : a.worsening ? 0.26 : 0.1;
   return { colors: goalColors(a), thick: 17, points: [-0.12, 0.5 - dip * 0.6, 0.08, 0.5 - dip * 0.5, 0.28, 0.5 + dip * 0.7, 0.5, 0.5 + dip, 0.72, 0.5 + dip * 0.7, 0.92, 0.5 - dip * 0.5, 1.12, 0.5 - dip * 0.6] };
 }
-/** A round arch to sit under. */
+/** The seat's floor: how much room the stripe takes under the chair. */
+export function pauseFloor(a: Answers, f: Frame): { thick: number; deep: number } {
+  const n = goalColors(a).length, thick = Math.min(16, 40 / n);
+  return { thick, deep: Math.round(thick * n * (f.short ? 0.72 : 1)) + 8 };
+}
+/** A wide, level hollow to sit in for a while. */
 function pauseShape(a: Answers, f: Frame): BandShape {
-  const h = pauseHero(f);
-  const colors = goalColors(a);
-  const r = Math.min(f.width * 0.37, h * 0.8), ry = Math.min(h * 0.8, r * 1.5);
-  const cy = h * 0.9 / h;
-  const x = (deg: number) => 0.5 + (Math.cos((deg * Math.PI) / 180) * r) / f.width;
-  const y = (deg: number) => cy - (Math.sin((deg * Math.PI) / 180) * ry) / h;
-  return { colors, thick: Math.min(18, (h * 0.18) / colors.length + 6), points: [-0.14, cy + 0.02, x(180) - 0.09, cy + 0.02, x(172), y(172) - 0.02, ...[150, 120, 90, 60, 30].flatMap((d) => [x(d), y(d)]), x(8), y(8) - 0.02, x(0) + 0.09, cy + 0.02, 1.14, cy + 0.02] };
+  const h = pauseHero(f), p = pauseFloor(a, f);
+  const floor = 1 - (p.deep / 2) / h, rise = Math.min(0.46, 150 / h);
+  const at = [-0.14, 0.02, 0.14, 0.27, 0.4, 0.5, 0.6, 0.73, 0.86, 0.98, 1.14], up = [1.04, 0.86, 0.42, 0.08, 0, 0, 0, 0.08, 0.42, 0.86, 1.04];
+  return { colors: goalColors(a), thick: p.thick, points: at.flatMap((x, i) => [x, floor - up[i] * rise]) };
 }
 
 /* ---------------- body details: a rest bubble and a first weight, both resting on the stripe ---------------- */
@@ -108,7 +110,7 @@ export function bodyLayout(f: Frame, weights: boolean): BodyLayout {
   const stage = Math.round(clamp((room(f, FOOT_TWO) - words - rows * (dial + gap * 2)) / rows, least, weights ? 204 : 400));
   const hero = words + rows * (stage + dial + gap * 2);
   const bubble = Math.min(stage - 2, f.width * (weights ? 0.44 : 0.56));
-  return { hero, words, stage, dial, gap, bubble, bubbleX: f.width - size.gutter - bubble / 2 - (weights ? 6 : 0), ageY: words + stage / 2, weightY: words + stage + dial + gap * 2 + stage / 2, weightX: size.gutter + f.width * (f.large ? 0.15 : 0.22) };
+  return { hero, words, stage, dial, gap, bubble, bubbleX: f.width - size.gutter - bubble / 2 - (weights ? 6 : 0), ageY: words + stage / 2, weightY: words + stage + dial + gap * 2 + stage / 2, weightX: size.gutter + f.width * (f.large ? 0.15 : f.width < 350 ? 0.17 : 0.22) };
 }
 /** 0–1: how heavy the first weight is, for its size and how far the stripe gives under it. */
 export function heft(a: Answers): number {
@@ -134,6 +136,9 @@ function bodyShape(a: Answers, f: Frame): BandShape {
 /* ---------------- look: one stripe running through both previews ---------------- */
 
 export const LOOK_TITLE = 'Which is nicer?';
+/** On a short phone the two windows lie one above the other, each with its picture beside its words. */
+export function lookRows(f: Frame): boolean { return f.short && !f.large; }
+export const LOOK_PICTURE = 122;
 export function lookHero(f: Frame): number { return f.large ? lookTop(f) + 812 : Math.max(300, Math.round(room(f, FOOT_ONE) - 28 * f.scale)); }
 export function lookTop(f: Frame): number { return Math.round(wordsHeight(LOOK_TITLE, 'title', inside(f), f)) + 12; }
 const LOOK_LINE: readonly number[] = [-0.12, 0.2, 0.06, 0.1, 0.22, 0.17, 0.36, 0.33, 0.5, 0.35, 0.64, 0.22, 0.8, 0.13, 0.94, 0.24, 1.12, 0.4];
@@ -141,6 +146,8 @@ const LOOK_LINE: readonly number[] = [-0.12, 0.2, 0.06, 0.1, 0.22, 0.17, 0.36, 0
 export function lookLine(f: Frame): number[] {
   // Stacked windows are wide and short, so there the line keeps to the top of the first one.
   const top = lookTop(f) / lookHero(f), deep = f.large ? 0.3 : 1;
+  // On a short phone the windows are two rows, and the line winds down through their pictures.
+  if (lookRows(f)) { const x = (size.gutter + LOOK_PICTURE / 2) / f.width; return [-0.14, 0.16, x - 0.1, 0.1, x + 0.06, 0.16, x + 0.1, 0.34, x, 0.5, x - 0.1, 0.66, x - 0.04, 0.86, x + 0.14, 0.92, x + 0.34, 0.86].map((v, i) => (i % 2 ? top + v * (1 - top) : v)); }
   return LOOK_LINE.map((v, i) => (i % 2 ? top + v * deep * (1 - top) : v));
 }
 
@@ -164,29 +171,32 @@ function planShape(a: Answers, f: Frame): BandShape {
   return { colors, thick: p.thick, points: [1.12, y(p.topY - 6), x(w * 0.86), y(p.topY + 3), x(w * 0.62), y(p.topY), x(p.x + r + 40), y(p.topY), x(p.x + r), y(p.topY), x(p.x + r * 0.29), y(p.topY + r * 0.29), x(p.x), y(turn), ...down] };
 }
 
-/* ---------------- save: the stripe as the ribbon a badge hangs from ---------------- */
+/* ---------------- save: the stripe runs level, ties one loop around what was done, and climbs on ---------------- */
 
 export const SAVE_TITLE = 'Want to keep it?';
 export const SAVE_NOTE = 'Save it with an account. Until then, your answers stay on this phone.';
-export function saveBadge(f: Frame): { hero: number; badge: number; y: number } {
+/** The loop: `seal` across, its middle at `y`, in a picture `hero` tall. */
+export function saveLoop(f: Frame): { hero: number; seal: number; y: number } {
   const words = wordsHeight(SAVE_TITLE, 'title', inside(f) - size.dot, f) + wordsHeight(SAVE_NOTE, 'body', inside(f), f) + 108 * f.scale;
-  const least = 118 * Math.min(1.6, f.scale);
-  const badge = Math.min(Math.max(least, (room(f, f.short && !f.large ? 160 : 228) - words) * 0.72), f.width * 0.64);
-  const hero = Math.round(badge * (f.short || f.large ? 1.2 : 1.36));
-  return { hero, badge, y: hero - badge / 2 - 4 };
+  const space = (room(f, f.short && !f.large ? 160 : 228) - words) * 0.98, under = f.short ? 6 : 16;
+  const seal = Math.round(Math.min(Math.max(f.large ? 184 : 122, space - under - 14), f.width * 0.6));
+  const hero = Math.round(Math.max(seal + under + 4, Math.min(space, seal + 70)));
+  return { hero, seal, y: hero - under - seal / 2 };
 }
+/** One band's thickness here, as the flow draws it. */
+export function saveBand(a: Answers, f: Frame): number { return saveThick(a) * (f.short ? 0.72 : 1); }
+function saveThick(a: Answers): number { return Math.min(16, 38 / goalColors(a).length); }
 function saveShape(a: Answers, f: Frame): BandShape {
-  const s = saveBadge(f);
-  const y = s.y / s.hero, colors = goalColors(a);
-  // The ribbon leans towards the time of day the person picked.
-  const lean = a.reminder === 'morning' ? -0.03 : a.reminder === 'evening' ? 0.03 : 0;
-  const top = -(size.header + 40) / s.hero;
-  return { colors, thick: Math.min(20, 54 / colors.length), points: [0.22 + lean, top, 0.28 + lean, y * 0.1, 0.37 + lean * 0.5, y * 0.56, 0.455, y * 0.88, 0.5, y, 0.545, y * 0.88, 0.63 + lean * 0.5, y * 0.56, 0.72 + lean, y * 0.1, 0.78 + lean, top] };
+  const s = saveLoop(f), colors = goalColors(a), n = colors.length;
+  // Level where the loop touches it, so ring and line share every band there.
+  const line = s.y + s.seal / 2 - (saveBand(a, f) * (1 + (n - 1) * 0.97)) / 2;
+  const at = [-0.14, 0.04, 0.2, 0.34, 0.5, 0.64, 0.76, 0.87, 0.97, 1.14], up = [0, 0, 0, 0, 0, 0.006, 0.06, 0.2, 0.45, 0.95];
+  return { colors, thick: saveThick(a), points: at.flatMap((x, i) => [x, (line - up[i] * s.seal) / s.hero]) };
 }
 
 /** Height of the picture area on each later screen. */
 export const laterHero: Partial<Record<Step, HeroHeight>> = {
-  care: (f) => careLayout(f).hero, 'care-check': checkHero, 'care-pause': pauseHero, look: lookHero, plan: (f) => planLayout(f, 2).hero, save: (f) => saveBadge(f).hero,
+  care: (f) => careLayout(f).hero, 'care-check': checkHero, 'care-pause': pauseHero, look: lookHero, plan: (f) => planLayout(f, 2).hero, save: (f) => saveLoop(f).hero,
   // Both rows are laid out from this height; without a weighted movement the screen uses its own, shorter one.
   body: (f) => bodyLayout(f, true).hero,
 };

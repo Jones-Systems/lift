@@ -10,7 +10,7 @@ import { AREAS, careWords, ready, toggle, type Answers, type Area } from '../mod
 import { heroHeight, NextBar, Page, type ScreenProps } from '../page';
 import { Person } from '../person';
 import { careReply } from '../plan';
-import { careLayout, CARE_TITLE, CHECK_TITLE, FRONT, PAUSE_TITLE, pauseHero, SPOTS } from '../shapes/later';
+import { careLayout, CARE_TITLE, CHECK_TITLE, FRONT, PAUSE_TITLE, pauseFloor, pauseHero, SPOTS } from '../shapes/later';
 import { easy, round, shadow, size, sp, white } from '../tokens';
 import { Button, Pill, Pop, Tap, Txt, useSheet, useUi, Why, type Ui } from '../ui';
 import { late, paint } from './later.tokens';
@@ -121,8 +121,8 @@ function Bead({ index, tuck, drop, children }: { index: number; tuck: number; dr
   const { reduce } = useUi();
   const y = useSharedValue(drop);
   const grow = useSharedValue(reduce ? 1 : 0.4);
-  useEffect(() => { y.value = reduce ? drop : withSpring(drop, { stiffness: 90, damping: 11, mass: 1, reduceMotion: ReduceMotion.Never }); }, [drop, reduce, y]);
-  useEffect(() => { if (!reduce) grow.value = withDelay(80 + index * 60, withSpring(1, { stiffness: 190, damping: 12, mass: 1, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never); }, [grow, index, reduce]);
+  useEffect(() => { y.value = reduce ? drop : withSpring(drop, { stiffness: 90, damping: 16, mass: 1, reduceMotion: ReduceMotion.Never }); }, [drop, reduce, y]);
+  useEffect(() => { if (!reduce) grow.value = withDelay(80 + index * 60, withSpring(1, { stiffness: 190, damping: 22, mass: 1, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never); }, [grow, index, reduce]);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { scale: grow.value }] }));
   return <Reanimated.View style={[{ marginHorizontal: -Math.max(0, tuck) / 2 }, motion]}>{children}</Reanimated.View>;
 }
@@ -133,10 +133,10 @@ export function CarePauseScreen({ answers, next, scrollY }: ScreenProps) {
   const ui = useUi();
   const sheet = useSheet();
   const h = pauseHero(ui);
-  const figure = Math.min(h * 0.66, ui.width * 0.56);
+  const figure = Math.min((h - pauseFloor(answers, ui).deep) * 0.94, ui.width * 0.6);
   return (
     <Page heroH={heroHeight('care-pause', ui)} scrollY={scrollY} footer={<NextBar label="Carry on without it" onNext={() => next()} />}
-      hero={<View style={[s.under, { height: h }]}><Pop from={-figure * 0.2}><Person move="reach" size={figure} reduce playing={false} t={useRestPose()} style={s.sit} label="A person sitting comfortably under an arch" /></Pop></View>}>
+      hero={<View style={[s.under, { height: h, paddingBottom: pauseFloor(answers, ui).deep }]}><Pop from={-figure * 0.2}><Person move="reach" size={figure} reduce playing={false} t={useRestPose()} label="A person sitting comfortably" /></Pop></View>}>
       <Txt role="title" accessibilityRole="header">{PAUSE_TITLE}</Txt>
       <View style={s.say}><Txt>{`New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${careWords(answers.care) || 'sore area'}.`}</Txt>
         <Txt role="strong">We’ve left those out of your plan. You can change this any time.</Txt></View>
@@ -152,5 +152,5 @@ const s = StyleSheet.create({
   chip: { minHeight: late.target, borderRadius: round.m, paddingHorizontal: sp.s6, paddingVertical: sp.s6, justifyContent: 'center', boxShadow: shadow.low },
   options: { gap: sp.s10 }, pair: { flexDirection: 'row', gap: sp.s10 }, option: { minHeight: size.option, borderRadius: round.l, paddingHorizontal: sp.s16, paddingVertical: sp.s12, justifyContent: 'center' },
   beads: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  under: { alignItems: 'center', justifyContent: 'flex-end' }, sit: { marginBottom: sp.s4 }, say: { gap: sp.s10 },
+  under: { alignItems: 'center', justifyContent: 'flex-end' }, say: { gap: sp.s10 },
 });

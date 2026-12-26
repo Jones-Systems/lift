@@ -126,6 +126,17 @@ describe('the flow', () => {
     expect(screen.getByTestId('on4-want')).toBeTruthy();
   });
 
+  test('changing an answer or trying the minute from the plan leads back to the plan', async () => {
+    await open('plan');
+    await press('on4-plan-days');
+    expect(screen.getByTestId('on4-week')).toBeTruthy();
+    await press('on4-day-sat');
+    await press('on4-next');
+    expect(screen.getByTestId('on4-plan')).toBeTruthy();
+    expect(after('hello', { ...DEMO_ANSWERS, minute: 'skipped' })).toBe('plan');
+    expect(after('hello', { ...START_ANSWERS, minute: 'skipped' })).toBe('want');
+  });
+
   test('going back keeps answers', async () => {
     await open();
     await press('on4-skip-minute');

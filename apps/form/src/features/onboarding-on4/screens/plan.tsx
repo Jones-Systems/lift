@@ -15,6 +15,7 @@ import { planLayout } from '../shapes/later';
 import { easy, edge, round, shadow, size, sp, state, stripe, white } from '../tokens';
 import { Button, Pop, Tap, Txt, useUi } from '../ui';
 import { late, paint } from './later.tokens';
+import { earned } from './laterBadge';
 import { MoveFigure } from './laterMove';
 
 export function PlanScreen({ answers, set, next, go, scrollY }: ScreenProps) {
@@ -34,7 +35,7 @@ export function PlanScreen({ answers, set, next, go, scrollY }: ScreenProps) {
   // A row that is opening or closing changes size at once; only its neighbours glide to their new places.
   const [was, setWas] = useState<string | null>(null);
   const toggle = (id: string) => { setWas(open); setOpen(open === id ? null : id); };
-  const settle = ui.reduce ? undefined : LinearTransition.springify().stiffness(210).damping(20).mass(1).reduceMotion(ReduceMotion.Never);
+  const settle = ui.reduce ? undefined : LinearTransition.springify().stiffness(210).damping(24).mass(1).reduceMotion(ReduceMotion.Never);
   // Behind the button the flow's stripe is enough until the page moves; then this piece takes its place.
   const below = useAnimatedStyle(() => ({ opacity: scrollY.value > 1 ? 1 : 0 }));
   return (
@@ -76,12 +77,14 @@ function Days({ plan, y, from, onPress }: { plan: Plan; y: number; from: number;
   const ui = useUi();
   const n = plan.days.length;
   const left = from + sp.s72, span = ui.width - left - sp.s16;
-  const d = Math.max(late.beadSmall, Math.min(late.bead * Math.min(1.25, ui.scale), span / n - 2));
+  const d = Math.max(ui.large ? late.beadSmall : late.beadTiny, Math.min(late.bead * Math.min(1.25, ui.scale), span / n - 2));
+  // Seven days on a narrow phone overlap a little, like links, instead of running off the edge.
+  const lap = n > 1 ? Math.max(0, (d * n - span) / (n - 1)) : 0;
   const letters = d < late.bead || ui.large ? (n > 5 || ui.large ? 1 : 3) : 3;
   return (
     <View style={{ position: 'absolute', left, top: y - Math.max(d, late.target) / 2 }}>
       <Tap label={`${listWords(plan.days.map(dayName))}. Change your days`} onPress={onPress} testID="on4-plan-days" style={[s.days, { width: span, minHeight: Math.max(d, late.target) }]}>
-        {plan.days.map((day, i) => <Pop key={day} index={i} from={-26}><View style={[s.day, { minWidth: d, minHeight: d, borderRadius: d, borderColor: ui.ink }]}><Txt role="meta">{dayName(day).slice(0, letters)}</Txt></View></Pop>)}
+        {plan.days.map((day, i) => <Pop key={day} index={i} from={-26}><View style={[s.day, { marginLeft: i ? -lap : 0, minWidth: d, minHeight: d, borderRadius: d, borderColor: ui.ink }]}><Txt role="meta">{dayName(day).slice(0, letters)}</Txt></View></Pop>)}
       </Tap>
     </View>
   );
@@ -99,11 +102,13 @@ function LeftOut({ plan, indent, onCheck }: { plan: Plan; indent: number; onChec
 /** Why this plan, in tags: what you said, and what it did. Tapping one goes back to that question. */
 function Reasons({ reasons, indent, bleed, onPick }: { reasons: readonly Reason[]; indent: number; bleed: number; onPick: ScreenProps['go'] }) {
   const ui = useUi();
+  // With very large words one whole card fits beside the stripe, with the edge of the next one showing.
+  const wide = ui.large ? ui.width - bleed * 2 - indent : late.reason * Math.max(1, ui.scale);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -bleed, marginTop: sp.s10 }} contentContainerStyle={[s.reasons, { paddingLeft: bleed + indent, paddingRight: bleed }]} testID="on4-reasons">
       {reasons.map((r, i) => (
         <Pop key={r.from} index={i + 1} from={14}>
-          <Tap label={`${r.because}, so: ${r.so}. Change this answer`} onPress={() => onPick(r.from)} testID={`on4-reason-${r.from}`} style={[s.reason, { width: late.reason * Math.min(1.85, Math.max(1, ui.scale)), borderColor: ui.ink, borderWidth: ui.easier ? easy.edge : 0 }]}>
+          <Tap label={`${r.because}, so: ${r.so}. Change this answer`} onPress={() => onPick(r.from)} testID={`on4-reason-${r.from}`} style={[s.reason, { width: wide, borderColor: ui.ink, borderWidth: ui.easier ? easy.edge : 0 }]}>
             <Txt role="meta" tone="soft">{r.because}</Txt>
             <Txt role="strong">{r.so}</Txt>
           </Tap>
@@ -116,9 +121,8 @@ function Reasons({ reasons, indent, bleed, onPick }: { reasons: readonly Reason[
 function Minute({ answers, mark, onOffer }: { answers: Answers; mark: number; onOffer: () => void }) {
   const ui = useUi();
   const did = answers.minute === 'done' || answers.minute === 'some';
-  const what = answers.move === 'stand' ? ['stand', 'stands'] : ['reach', 'reaches'];
   const lines = <><Txt role="heading">{answers.minute === 'done' ? 'Your minute: done' : did ? 'Your first try: done' : 'Your one minute'}</Txt>
-    <Txt role="meta" tone="soft">{did ? (answers.reps ? `${answers.reps} ${what[answers.reps === 1 ? 0 : 1]}, already in your history` : 'Already in your history') : 'It’s here whenever you fancy it'}</Txt></>;
+    <Txt role="meta" tone="soft">{did ? earned(answers).line : 'It’s here whenever you want it'}</Txt></>;
   const badge = <View style={{ width: mark, alignItems: 'center' }}><Ticked did={did} /></View>;
   if (did) return <View style={s.minute} testID="on4-plan-minute">{badge}<View style={s.fill}>{lines}</View></View>;
   return <Tap label="Your one minute. Try it now" onPress={onOffer} testID="on4-plan-minute" style={s.minute}>{badge}<View style={s.fill}>{lines}</View><Icon name="chevron-right" color={ui.ink} /></Tap>;
@@ -126,7 +130,7 @@ function Minute({ answers, mark, onOffer }: { answers: Answers; mark: number; on
 function Ticked({ did }: { did: boolean }) {
   const ui = useUi();
   const v = useSharedValue(ui.reduce ? 1 : 0.2);
-  useEffect(() => { if (!ui.reduce) v.value = withDelay(320, withSpring(1, { stiffness: 220, damping: 9, mass: 1, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never); }, [ui.reduce, v]);
+  useEffect(() => { if (!ui.reduce) v.value = withDelay(320, withSpring(1, { stiffness: 220, damping: 23, mass: 1, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never); }, [ui.reduce, v]);
   const motion = useAnimatedStyle(() => ({ transform: [{ scale: v.value }, { rotate: `${(1 - v.value) * -50}deg` }] }));
   return <Reanimated.View style={[s.tick, { backgroundColor: did ? ui.action : white, borderColor: did ? white : ui.ink }, motion]}><Icon name={did ? 'check' : 'plus'} size={28} color={did ? white : ui.ink} /></Reanimated.View>;
 }
@@ -137,7 +141,7 @@ type RowProps = { move: PlanMove; open: boolean; onOpen: () => void; onSwap: (in
 function Row({ move, open, onOpen, onSwap, mark }: RowProps) {
   const ui = useUi();
   const pop = useSharedValue(0);
-  useEffect(() => { if (!ui.reduce && open) pop.value = withSequence(withTiming(1, { duration: 90, reduceMotion: ReduceMotion.Never }), withSpring(0, { stiffness: 260, damping: 9, mass: 1, reduceMotion: ReduceMotion.Never })); }, [open, move.chosen, pop, ui.reduce]);
+  useEffect(() => { if (!ui.reduce && open) pop.value = withSequence(withTiming(1, { duration: 90, reduceMotion: ReduceMotion.Never }), withSpring(0, { stiffness: 260, damping: 25, mass: 1, reduceMotion: ReduceMotion.Never })); }, [open, move.chosen, pop, ui.reduce]);
   const motion = useAnimatedStyle(() => ({ transform: [{ scaleX: 1 + pop.value * 0.1 }, { scaleY: 1 - pop.value * 0.12 }] }));
   return (
     <View testID={`on4-row-${move.id}`}>
@@ -146,7 +150,7 @@ function Row({ move, open, onOpen, onSwap, mark }: RowProps) {
         <View style={s.fill}>
           <Txt role="heading">{move.name}</Txt>
           <Txt role="meta" tone="soft">{moveWords(move)}</Txt>
-          {move.easier ? <Txt role="meta" tone="good">A gentler version for you</Txt> : null}
+          {move.easier ? <Txt role="meta" tone="good">A gentler version</Txt> : null}
         </View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} color={ui.ink} />
       </Tap>
@@ -161,7 +165,7 @@ function Detail({ move, onSwap }: { move: PlanMove; onSwap: (index: number) => v
   const ui = useUi();
   const v = useSharedValue(ui.reduce ? 1 : 0);
   // Unrolls from the stripe's side. Everything is there and tappable from the first frame.
-  useEffect(() => { if (!ui.reduce) v.value = withSpring(1, { stiffness: 210, damping: 15, mass: 1, reduceMotion: ReduceMotion.Never }); }, [ui.reduce, v]);
+  useEffect(() => { if (!ui.reduce) v.value = withSpring(1, { stiffness: 210, damping: 23, mass: 1, reduceMotion: ReduceMotion.Never }); }, [ui.reduce, v]);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - v.value) * -34 }, { scaleX: 0.86 + v.value * 0.14 }, { scaleY: 0.94 + v.value * 0.06 }] }));
   const [w, setW] = useState(0);
   const figure = Math.min(w * 0.78, 210);
@@ -189,7 +193,7 @@ function Swapped({ name, children }: { name: string; children: React.ReactNode }
   const { reduce } = useUi();
   const v = useSharedValue(1);
   const [first] = useState(name);
-  useEffect(() => { if (reduce || name === first) return; v.value = 0; v.value = withSpring(1, { stiffness: 240, damping: 11, mass: 1, reduceMotion: ReduceMotion.Never }); }, [name, first, reduce, v]);
+  useEffect(() => { if (reduce || name === first) return; v.value = 0; v.value = withSpring(1, { stiffness: 240, damping: 24, mass: 1, reduceMotion: ReduceMotion.Never }); }, [name, first, reduce, v]);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - v.value) * -38 }, { scaleX: 1.12 - v.value * 0.12 }, { scaleY: 0.86 + v.value * 0.14 }] }));
   return <Reanimated.View style={motion}>{children}</Reanimated.View>;
 }
@@ -205,7 +209,7 @@ function Ahead({ plan, mark }: { plan: Plan; mark: number }) {
       {plan.days.map((day, i) => (
         <View key={day} style={s.aheadRow}>
           <View style={{ width: mark, alignItems: 'center' }}><View style={[s.aheadBead, { backgroundColor: i ? white : ui.action, borderColor: i ? ui.ink : white }]}><Txt role="meta" tone={i ? 'ink' : 'white'}>{dayName(day).slice(0, 1)}</Txt></View></View>
-          <View style={s.fill}><Txt role="strong">{dayName(day)}</Txt><Txt role="meta" tone="soft">{i === 0 ? `${plan.name}, ${plan.minutes} minutes` : i === later.length && later.length > 1 ? 'Once more, a little more sure of it' : `Again, adjusted to how ${dayName(plan.days[i - 1])} felt`}</Txt></View>
+          <View style={s.fill}><Txt role="strong">{dayName(day)}</Txt><Txt role="meta" tone="soft">{i === 0 ? `${plan.name}, ${plan.minutes} minutes` : i === later.length && later.length > 1 ? 'Once more, a little more sure of it' : i > 1 ? 'And again, at your own pace' : `Again, adjusted to how ${dayName(plan.days[0])} felt`}</Txt></View>
         </View>
       ))}
     </View>

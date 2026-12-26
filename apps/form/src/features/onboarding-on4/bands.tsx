@@ -41,10 +41,11 @@ export function Bands({ shape, width, height, drive, reduce, opacity = 1 }: Band
   const reveal = useSharedValue(reduce ? 1 : 0);
   const colors = shape.colors.join();
   const order = useOrder(useMemo(() => colors.split(',') as StripeColor[], [colors]));
-  const weightOf = () => COLORS.map((c) => (shape.colors.includes(c) ? 1 : 0));
+  const weightOf = () => COLORS.map((c) => { const i = shape.colors.indexOf(c); return i < 0 ? 0 : shape.widths?.[i] ?? 1; });
   const weightFrom = useSharedValue<number[]>(weightOf());
   const weightTo = useSharedValue<number[]>(weightOf());
   const weightMix = useSharedValue(1);
+  const widths = shape.widths?.join() ?? '';
   const key = shape.points.join() + (shape.lifted?.join() ?? '');
 
   const line = useDerivedValue(() => {
@@ -75,19 +76,19 @@ export function Bands({ shape, width, height, drive, reduce, opacity = 1 }: Band
     weightMix.value = 0;
     weightMix.value = reduce ? 1 : withSpring(1, { stiffness: 70, damping: 13, mass: 1, reduceMotion: ReduceMotion.Never });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [colors, reduce]);
+  }, [colors, widths, reduce]);
 
   const weights = useDerivedValue(() => weightFrom.value.map((v, i) => Math.max(0, v + (weightTo.value[i] - v) * weightMix.value)));
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width={width} height={height}>
-        {order.map((c) => <Band key={c} color={c} order={order} line={line} band={band} weights={weights} reveal={reveal} width={width} height={height} />)}
+        {order.map((c) => <Band key={c} color={c} order={order} line={line} band={band} weights={weights} full={weightTo} reveal={reveal} width={width} height={height} />)}
       </Svg>
     </View>
   );
 }
 
-function Band({ color, order, line, band, weights, reveal, width, height }: { color: StripeColor; order: readonly StripeColor[]; line: SharedValue<number[]>; band: SharedValue<number>; weights: SharedValue<number[]>; reveal: SharedValue<number>; width: number; height: number }) {
+function Band({ color, order, line, band, weights, full, reveal, width, height }: { color: StripeColor; order: readonly StripeColor[]; line: SharedValue<number[]>; band: SharedValue<number>; weights: SharedValue<number[]>; full: SharedValue<number[]>; reveal: SharedValue<number>; width: number; height: number }) {
   const slots = order.map((c) => COLORS.indexOf(c));
   const mine = order.indexOf(color);
   const props = useAnimatedProps(() => {
@@ -99,9 +100,10 @@ function Band({ color, order, line, band, weights, reveal, width, height }: { co
       total += w;
     }
     const wide = band.value * own;
+    const whole = full.value[slots[mine]] || 1;
     if (wide < 0.3) return { d: 'M0 0', strokeWidth: 0 };
     // A joining band shoots in along the line at nearly full width; a leaving one runs back the way it came.
-    return { d: bandPath(line.value, width, height, (before + own / 2 - total / 2) * band.value * 0.97, Math.min(reveal.value, own)), strokeWidth: Math.min(band.value * 1.02, wide * 1.5 + 2) };
+    return { d: bandPath(line.value, width, height, (before + own / 2 - total / 2) * band.value * 0.97, Math.min(reveal.value, own / whole)), strokeWidth: Math.min(band.value * whole * 1.02, wide * 1.5 + 2) };
   }, [slots.join(), mine, width, height]);
   return <APath animatedProps={props} stroke={stripe[color]} fill="none" strokeLinejoin="round" strokeLinecap="butt" />;
 }

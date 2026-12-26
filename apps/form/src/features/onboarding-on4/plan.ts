@@ -159,7 +159,7 @@ function build(slot: Slot, order: readonly number[], a: Answers): PlanMove {
   const weighted = o.needs === 'weight';
   const name = (x: Option) => (x.needs === 'weight' && heldFor(a) === 'kettlebell' && x.kettlebellName ? x.kettlebellName : x.name);
   const spared = overlap(slot.options[0].strain, a.care);
-  const familiar = didMinute(a) && slot.id === a.move;
+  const familiar = didMinute(a) && a.reps > 0 && slot.id === a.move;
   const easier = !!o.kinder && spared.length > 0;
   const why = easier ? `${o.kinder}, so it’s easier on your ${careWords(spared)}.`
     : familiar ? 'You already know this one. You did it today.'
@@ -225,7 +225,7 @@ function reasonsFor(a: Answers, moves: readonly PlanMove[]): Reason[] {
   const out: Reason[] = [];
   if (a.feel && didMinute(a)) {
     const reps = moves.find((m) => m.unit === 'reps')?.sets[0].reps;
-    out.push({ from: 'done', because: a.feel === 'easy' ? 'Your minute felt easy' : a.feel === 'hard' ? 'Your minute was hard work' : 'Your minute felt just right',
+    out.push({ from: 'done', because: `Your ${a.minute === 'done' ? 'minute' : 'first try'} ${a.feel === 'easy' ? 'felt easy' : a.feel === 'hard' ? 'was hard work' : 'felt just right'}`,
       so: a.feel === 'easy' ? 'Two more in every set' : a.feel === 'hard' ? 'Shorter sets, longer rests' : reps ? `Sets of about ${reps}` : 'The same easy pace' });
   }
   if (a.care.length && !isHeld(a)) {

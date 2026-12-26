@@ -149,7 +149,8 @@ export function ready(step: Step, a: Answers): string | null {
 }
 /** The next screen; the care check appears only when an area was named. */
 export function after(step: Step, a: Answers): Step {
-  if (step === 'hello' && a.minute === 'skipped') return 'want';
+  // Someone who came back from the plan to look at the minute returns to that plan, not to the questions.
+  if (step === 'hello' && a.minute === 'skipped') return a.start ? 'plan' : 'want';
   if (step === 'care') return a.care.length ? 'care-check' : 'body';
   if (step === 'care-check') return a.worsening === 'no' ? 'body' : 'care-pause';
   return STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(step) + 1)];
