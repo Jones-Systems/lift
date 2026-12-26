@@ -1,0 +1,266 @@
+import 'react-native-gesture-handler/jestSetup';
+import React from 'react';
+import { afterEach, expect, jest, test } from '@jest/globals';
+import { AppState, StyleSheet, type AppStateStatus } from 'react-native';
+import { act, cleanup, render, screen } from '@testing-library/react-native';
+import type { StoredPlan } from '../../../src/api/domain';
+import { FormResources } from '../../../src/api/resources';
+import { createSourceTrainingResources } from '../../../src/api/sourceTrainingResources';
+import { FormTransport } from '../../../src/api/transport';
+import type { NavigationItem, UiCustomizationConfig } from '../../../src/api/uiCustomization';
+import { trendsAnswer } from '../../../src/features/progress/fixtures';
+import { civilToday, deviceZone, periodStart } from '../../../src/features/progress/model';
+import { defaultUiConfig } from '../../../src/features/shared/customization/defaults';
+import { UiCustomizationProvider, useUiCustomization } from '../../../src/features/shared/customization/provider';
+import { themePresets } from '../../../src/features/shared/customization/tokens';
+import { FoundationProvider } from '../../../src/features/shared/foundation';
+import { t } from '../../../src/features/shared/tokens';
+import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
+import { ready } from '../../../src/features/training/model';
+import { pendingSetStore } from '../../../src/features/training/pendingSets';
+import { ReportBlock } from '../../../src/features/training/ReportBlock';
+import { TabBar } from '../../../src/variants/a/frame';
+import { account, plan, press, savedSet, server, settle, tab, tap, workout } from '../support/trainingHome';
+
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => require('node:crypto').randomUUID(),
+  CryptoDigestAlgorithm: { SHA256: 'sha256' },
+  digestStringAsync: async (algorithm: string, value: string) => require('node:crypto').createHash(algorithm).update(value).digest('hex'),
+}));
+const mockDevice = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
+  isAvailableAsync: async () => true,
+  getItemAsync: async (key: string) => mockDevice.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => { mockDevice.set(key, value); },
+  deleteItemAsync: async (key: string) => { mockDevice.delete(key); },
+}));
+afterEach(async () => { await cleanup(); mockDevice.clear(); jest.restoreAllMocks(); });
+
+const item = (destination: NavigationItem['destination'], label: string | null = null): NavigationItem =>
+  ({ destination, label, icon: null });
+const labels = () => screen.getAllByRole('tab').map(node => node.props.accessibilityLabel);
+const styleOf = (node: { props: Record<string, unknown> }) => StyleSheet.flatten(node.props.style as object) as Record<string, unknown>;
+const current = () => true;
+const saved = (config: UiCustomizationConfig, revision = 1) => ({ revision, config, derived: false, updatedAt: '2026-09-19T12:00:00Z' });
+
+test('gallery and uncustomized usage keep the original five labels, bar height and targets', async () => {
+  const select = jest.fn();
+  await render(<TabBar current="today" bottomInset={8} onSelect={select} />);
+  expect(labels()).toEqual(['Today', 'Plan', 'Workout', 'Coach', 'Progress']);
+  expect(styleOf(screen.getByTestId('a-tabbar')).height).toBe(t.layout.frame.tabHeight + 8);
+  await tab('Plan');
+  expect(select).toHaveBeenCalledWith('plan');
+});
+
+test('two and three tabs preserve selection, order, custom labels and icons', async () => {
+  const select = jest.fn();
+  const items: NavigationItem[] = [{ ...item('home', 'My day'), icon: 'sun' }, item('reports')];
+  const view = await render(<TabBar current="progress" bottomInset={0} items={items} onSelect={select} />);
+  expect(labels()).toEqual(['My day', 'Progress']);
+  expect(screen.getByRole('tab', { selected: true }).props.accessibilityLabel).toBe('Progress');
+  await tab('My day');
+  expect(select).toHaveBeenCalledWith('today');
+  await view.rerender(<TabBar current="today" bottomInset={0} items={[...items, item('coach')]} onSelect={select} />);
+  expect(labels()).toEqual(['My day', 'Progress', 'Coach']);
+  await tab('Coach');
+  expect(select).toHaveBeenLastCalledWith('coach');
+});
+
+function currentTrends(bucket: 'week' | 'month') {
+  const answer = trendsAnswer({ bucket });
+  answer.zone = deviceZone()!;
+  answer.today = civilToday(answer.zone, new Date());
+  answer.series.items.at(-1)!.start = periodStart(bucket, answer.today);
+  return answer;
+}
+
+async function open(config: UiCustomizationConfig, storedPlans: StoredPlan[] = [plan]) {
+  const backend = server();
+  const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
+  const resources = new FormResources(api);
+  resources.sourceTraining = async () => createSourceTrainingResources(api.request.bind(api), () => undefined);
+  resources.trends = async args => currentTrends(args.bucket === 'month' ? 'month' : 'week');
+  const schedule = jest.fn<FormResources['schedule']>(async from => ({
+    revision: 0, derived: true, zone: 'UTC', today: from, template: [], changes: [],
+    days: [{ date: from, planId: plan.id, planName: 'Scheduled session', status: 'planned' }],
+  }));
+  resources.schedule = schedule;
+  let next = saved(config);
+  resources.uiCustomization = async () => next;
+  const listeners = new Set<(state: AppStateStatus) => void>();
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((event, listener) => {
+    const change = listener as (state: AppStateStatus) => void;
+    if (event === 'change') listeners.add(change);
+    return { remove() { listeners.delete(change); } } as ReturnType<typeof AppState.addEventListener>;
+  });
+  const actions = { openSettings: jest.fn(), openPlans: jest.fn(), openCuesIndex: jest.fn(), openCalendar: jest.fn() };
+  await render(<FoundationProvider reduceMotion>
+    <UiCustomizationProvider scopeKey="session" resources={resources} isCurrentSession={current} appMode="basic">
+      <TrainingSlot account={account} resources={resources} appMode="basic" sessionGeneration="session" isCurrentSession={current}
+        plans={[plan]} storedPlans={storedPlans} activePlan={plan} exercises={[]} entitlements={null} openAccount={() => undefined}
+        openPlan={() => undefined} openCues={() => undefined} savedFirstPlanDestination={() => null} reload={async () => undefined} {...actions} />
+    </UiCustomizationProvider>
+  </FoundationProvider>);
+  await settle();
+  return { ...actions, backend, schedule, refresh: async (config: UiCustomizationConfig) => {
+    next = saved(config, next.revision + 1);
+    await act(async () => { for (const listener of listeners) listener('active'); });
+    await settle();
+  } };
+}
+
+test('six flexible tabs send actions to the existing shell and leave the previous screen selected', async () => {
+  const config = defaultUiConfig('basic');
+  config.navigation.items = [item('home'), item('reports', 'Milestones'), item('plans'), item('profile'), item('calendar'), item('exercises')];
+  const { openSettings, openPlans, openCuesIndex, openCalendar } = await open(config);
+  expect(labels()).toEqual(['Today', 'Milestones', 'Plan', 'You', 'Calendar', 'Exercises']);
+  const long = screen.getByRole('tab', { name: 'Milestones' });
+  expect(styleOf(long)).toMatchObject({ height: 'auto', minWidth: t.layout.frame.minimumTarget });
+  expect(screen.getByText('Milestones').props.numberOfLines).toBeUndefined();
+  await tab('Milestones');
+  expect(screen.getByTestId('screen-stats')).toBeTruthy();
+  await tab('Plan'); await tab('You'); await tab('Calendar'); await tab('Exercises');
+  for (const action of [openSettings, openPlans, openCalendar, openCuesIndex]) expect(action).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('tab', { selected: true }).props.accessibilityLabel).toBe('Milestones');
+});
+
+test('ordered Home hides the card, keeps a pinned Resume action, and holds foreground changes until workout completion', async () => {
+  const config = defaultUiConfig('basic');
+  config.navigation.items = [item('home'), item('reports')];
+  config.home.blocks = [
+    { id: 'talk', type: 'coach_prompt', hidden: false, settings: { style: 'compact' } },
+    { id: 'hello', type: 'greeting', hidden: false, settings: { showIllustration: false } },
+    { ...config.home.blocks[1]!, hidden: true },
+  ];
+  config.theme = { ...config.theme, colors: { ...config.theme.colors, surface: '#fffafc' }, preset: 'grape', corners: 'sharp', fontScale: 'large' };
+  const { refresh } = await open(config);
+  const text = screen.getAllByText(/Ask Coach|Hello, Sam/).map(n => n.props.children);
+  expect(text).toEqual(['Ask Coach', 'Hello, Sam.']);
+  expect(screen.queryByTestId('a-open-mat-art')).toBeNull();
+  expect(screen.queryByTestId('a-today-primary')).toBeNull();
+  expect(styleOf(screen.getByTestId('a-today-title'))).toMatchObject({ color: themePresets.grape.ink, fontSize: t.type.display.fontSize * 1.12 });
+  const bar = screen.getByRole('tab', { name: 'Today' }).parent!;
+  expect(bar.props.accessibilityRole).toBe('tablist');
+  expect(styleOf(bar).backgroundColor).toBe('#fffafc');
+  expect(screen.getByTestId('screen-today-footer')).toBeTruthy();
+  await press('Ask Coach'); await press('Back to Today');
+  await press('Workout in progress · Resume');
+  expect(screen.getByTestId('a-workout-target')).toBeTruthy();
+  await refresh(defaultUiConfig('basic'));
+  expect(labels()).toEqual(['Today', 'Progress']);
+  await press('Finish'); await tap('a-finish-confirm');
+  expect(screen.getByText('Completed')).toBeTruthy();
+  expect(labels()).toEqual(['Today', 'Plan', 'Workout', 'Coach', 'Progress']);
+  expect(t.color.ink).toBe(themePresets.open_mat.ink);
+});
+
+test('Today returns to the local unsaved workout when a newer session takes over Resume and Workout is hidden', async () => {
+  const config = defaultUiConfig('basic');
+  config.navigation.items = [item('home'), item('coach')];
+  const { backend } = await open(config);
+  expect(labels()).toEqual(['Today', 'Coach']);
+  await press('Resume workout');
+  backend.failing = route => !route.startsWith('GET');
+  await press('Confirm set');
+  expect(screen.getByRole('button', { name: 'Try again, set 2' })).toBeTruthy();
+  backend.add(workout('newer', 'Later session', { startedAt: '2026-01-02T13:00:00.000Z' }));
+  await tab('Today');
+  expect(screen.getByText('Later session')).toBeTruthy();
+  await press('Return to open workout');
+  expect(screen.getByText('Morning session')).toBeTruthy();
+  backend.failing = () => false;
+  await press('Try again, set 2');
+  expect(backend.open.sets).toHaveLength(2);
+});
+
+test('source-unavailable Today keeps Settings and Plan reachable with only Today and Coach', async () => {
+  const config = defaultUiConfig('basic');
+  config.navigation.items = [item('home'), item('coach')];
+  const { openSettings, openPlans } = await open(config, [plan, {
+    ...plan, id: 'source', schema: 'form.source-prescription-plan/v1', items: [],
+    origin: { kind: 'form-adaptation', id: 'synthetic-origin', revision: '1' },
+    duration: { kind: 'estimated-range', minMinutes: 20, maxMinutes: 30 },
+  }]);
+  expect(labels()).toEqual(['Today', 'Coach']);
+  expect(screen.getByText('Source training display is unavailable.')).toBeTruthy();
+  await press('Settings');
+  expect(openSettings).toHaveBeenCalledTimes(1);
+  await press('Plan');
+  expect(openPlans).toHaveBeenCalledTimes(1);
+});
+
+test('a cold start with a queued set keeps the current layout until that workout is idle', async () => {
+  const pending = pendingSetStore({ baseURL: 'https://form.renderer.invalid', accountId: account.accountId, sessionId: 'open' });
+  await pending.save({ entries: [{ key: '00000000-0000-4000-8000-000000000001', kind: 'add',
+    set: { occurrenceId: 'occ', status: 'confirmed', reps: 6, weightKg: 10 } }], finish: null, unreadable: [] });
+  const config = defaultUiConfig('basic');
+  config.navigation.items = [item('home'), item('coach')];
+  await open(config);
+  expect(labels()).toHaveLength(5);
+  await press('Resume workout');
+  expect(labels()).toHaveLength(5);
+  await press('Finish'); await tap('a-finish-confirm');
+  expect(labels()).toEqual(['Today', 'Coach']);
+  await press('Back to Today');
+  expect(screen.getByTestId('screen-today')).toBeTruthy();
+});
+
+test('a list uses its inclusive date window and Reports orders monthly metrics before totals and caps their count', async () => {
+  const config = defaultUiConfig('basic');
+  config.home.blocks = [{ id: 'list', type: 'workout', hidden: false, settings: { viewMode: 'list', listDays: 14 } }];
+  config.reports.blocks = [
+    { id: 'stats', type: 'report', hidden: false, settings: { range: 'monthly', viewMode: 'cards', reportTypes: ['confirmed_sets', 'repetitions'], maxReports: 1 } },
+    config.reports.blocks[0]!,
+  ];
+  const { schedule } = await open(config);
+  const [from, to] = schedule.mock.calls[0]!;
+  expect(Date.parse(to) - Date.parse(from)).toBe(13 * 86400000);
+  expect(screen.getByText('Scheduled session')).toBeTruthy();
+  await tab('Progress');
+  expect(screen.getAllByText(/This month|Confirmed sets ·|workout finished/).map(x => x.props.children))
+    .toEqual(['This month', 'Confirmed sets · 90', 'workout finished']);
+  expect(screen.queryByText(/^Repetitions ·/)).toBeNull();
+  expect(screen.queryByText('Recent workouts')).toBeNull();
+});
+
+test('the 90-day window counts confirmed sets and completions on their own dates in the account zone', async () => {
+  const trends = { ...trendsAnswer(), today: '2026-03-31', zone: 'America/New_York' };
+  const items = [workout('done', 'Completed', {
+    status: 'completed', completedAt: '2026-01-01T05:01:00Z',
+    sets: [
+      savedSet(1, { createdAt: '2026-01-01T04:59:00Z' }),
+      savedSet(2, { createdAt: '2026-01-01T05:00:00Z' }),
+    ],
+  }), workout('open', 'Active', { sets: [
+    savedSet(3, { createdAt: '2026-04-01T03:59:00Z' }),
+    savedSet(4, { createdAt: '2026-04-01T04:00:00Z' }),
+    savedSet(5, { status: 'draft' }),
+  ] })];
+  await render(<ReportBlock settings={{ range: '90d', viewMode: 'compact',
+    reportTypes: ['workouts_completed', 'confirmed_sets', 'repetitions'], maxReports: 3 }}
+    weeks={ready(trends)} data={{ months: { status: 'loading' }, loadUnit: 'kg',
+      history: ready({ items, nextBefore: null }), onLoadMore: jest.fn(), onRetry: jest.fn() }} />);
+  expect(screen.getByText('Workouts finished · 1')).toBeTruthy();
+  expect(screen.getByText('Confirmed sets · 2')).toBeTruthy();
+  expect(screen.getByText('Repetitions · 16')).toBeTruthy();
+});
+
+function BoundTabs() {
+  return <TabBar current="today" bottomInset={0} items={useUiCustomization().config?.navigation.items} onSelect={() => undefined} />;
+}
+test('a new scope resets immediately while its first response is pending and revision zero ignores overridden values', async () => {
+  const config = defaultUiConfig('basic');
+  config.navigation.items = [item('home'), item('coach')];
+  const request = jest.fn<FormResources['uiCustomization']>().mockResolvedValueOnce(saved(config));
+  let finish = () => {};
+  request.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(saved(config, 0)); }));
+  const view = (scopeKey: string) => <UiCustomizationProvider scopeKey={scopeKey} resources={{ uiCustomization: request }}
+    isCurrentSession={current} appMode="basic"><BoundTabs /></UiCustomizationProvider>;
+  const mounted = await render(view('A'));
+  await settle(); expect(labels()).toEqual(['Today', 'Coach']);
+  await mounted.rerender(view('B'));
+  expect(labels()).toHaveLength(5);
+  finish(); await settle();
+  expect(labels()).toHaveLength(5);
+});

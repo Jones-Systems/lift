@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
+import { signInMethodLabel } from '../api/settings';
 import type { SettingsSlotContext } from '../features/contract';
 import { activeGrant, sourceLabel } from '../features/account/AccountScreens';
 import { EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, areasList, coachStyleOf, heightLabel, parseInjury, weightLabel } from '../features/onboarding/model';
@@ -241,8 +242,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
           </> : snapshot.settings.status === 'error' ? <Notice kind="error" announce text={snapshot.settings.error.message}
             action={{ label: 'Try again', onPress: model.onRefresh }} /> : <>
             <View>{facts.signInMethods.map((method, index) => <AccountRow key={method}
-              label={method === 'emailPassword' ? 'Email and password' : method === 'apple' ? 'Apple' : method === 'google' ? 'Google'
-                : facts.phoneSuffix ? `Phone · ending ${facts.phoneSuffix}` : 'Phone'}
+              label={signInMethodLabel(method, facts.phoneSuffix)}
               value={method === 'emailPassword' ? facts.email : method === 'phone' ? undefined : 'Connected'}
               testID={`a-row-sign-in-${method}`} onPress={method === 'emailPassword' ? openSecurity : undefined}
               last={index === facts.signInMethods.length - 1} />)}</View>

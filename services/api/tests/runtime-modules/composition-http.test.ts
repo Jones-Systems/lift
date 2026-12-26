@@ -45,7 +45,7 @@ test('maintained auth plus durable witness actual16 supports useful isolated Act
  const row=await submitted.json() as {id:string;featureId:string;revision:number;visibility:string};assert.equal(row.visibility,'pending');
  assert.equal((await request(server,'/v1/community/board/features/'+row.featureId,b)).status,404);
  assert.deepEqual((await (await request(server,'/v1/community/board/features',b)).json() as {features:unknown[]}).features,[]);
- assert.equal(owner.ledger.currentSequence(),0);assert.deepEqual(server.lifecycle!.adapters.map(a=>a.category).sort(),['activity','bugIntake','community','usage_limits']);
+ assert.equal(owner.ledger.currentSequence(),0);assert.deepEqual(server.lifecycle!.adapters.map(a=>a.category).sort(),['activity','bugIntake','coach','community','usage_limits']);
  assert.equal((await request(server,'/v1/community/me/matching',a)).status,200);
  assert.equal((await request(server,'/v1/community/me/blocks',a)).status,200);
 });

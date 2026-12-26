@@ -1,7 +1,8 @@
 import { importedHealthDeletion } from '../wearables/persistence/deletion.js';
+import { coachDeletion, coachOwnedTables } from '../coach/storage.js';
 
 export type LifecycleCoverageCohort = 'runtime16' | 'source17' | 'source18' | 'source20' | 'source21' | 'source23' | 'source24' | 'source25' | 'source26' | 'source27' |
-  'optional-account-deletion' | 'optional-body-scans' | 'optional-movement-assessments' | 'optional-family' | 'optional-wearables' | 'optional-wearable-auth' | 'optional-purchase-reconciliation';
+  'optional-account-deletion' | 'optional-body-scans' | 'optional-movement-assessments' | 'optional-coach' | 'optional-family' | 'optional-wearables' | 'optional-wearable-auth' | 'optional-purchase-reconciliation';
 export type LifecycleTableCoverage = Readonly<{
   table: string;
   cohort: LifecycleCoverageCohort;
@@ -47,6 +48,10 @@ const body = { owner: 'Body manual measurements/retention', attribution: 'accoun
 
 // Qualification inventory only: no SQL, adapter registration, startup gate or deletion authority is derived from these rows.
 export const lifecycleTableCoverage: readonly LifecycleTableCoverage[] = Object.freeze([
+  ...rows(coachOwnedTables, { cohort: 'optional-coach', owner: 'Coach', attribution: 'account_id FK on every turn and edit',
+    limits: 'Created on first write. Undo adds an event without rewriting the original edit.', disposition: 'account-purge',
+    mechanism: 'The Coach adapter exports validated turns and edits, deletes both tables by account_id and checks for remaining rows.',
+    residual: 'Local history only. Backups and external providers are separate.', evidence: 'coach/storage.ts; coach-local.test.ts' }),
   ...rows(['account_deletion_ledger'], { cohort: 'optional-account-deletion', owner: 'Account lifecycle', attribution: 'One row naming the ledger file; no account',
     limits: 'Created when account deletion is first turned on.', disposition: 'operational', mechanism: 'AccountDeletionExecutor writes it once and refuses another ledger.',
     residual: 'Holds a random ledger ID only.', evidence: 'lifecycle/account-deletion.ts; lifecycle/deletion-composition.ts' }),
@@ -250,4 +255,4 @@ export const lifecycleSeparateAuthorities = Object.freeze([
 
 /** Modules whose stored records must stay inside the module. Account deletion asks them to delete by account ID and gets
  *  back only counts and yes or no, so nothing in lifecycle or the server reads a record or names one of their tables. */
-export const moduleDeletions = Object.freeze([importedHealthDeletion]);
+export const moduleDeletions = Object.freeze([importedHealthDeletion, coachDeletion]);

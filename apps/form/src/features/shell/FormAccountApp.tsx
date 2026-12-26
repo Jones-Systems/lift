@@ -33,11 +33,12 @@ import { asApiError, guardedSave, suppliedMatches } from '../shared/commands';
 import { COPY, errorCopy } from '../shared/copy';
 import { t } from '../shared/tokens';
 import {
-  AccountRow, Gutter, HiddenScreens, Nav, Notice, Screen, Section, Spinner, Subtitle, Title, Wordmark,
+  AccountRow, Gutter, HiddenScreens, Nav, Notice, Screen, Section, Spinner, Subtitle, Title, UiCustomizationProvider, Wordmark,
 } from '../shared/ui';
 
 type Route =
   | { name: 'home' }
+  | { name: 'calendar' }
   | { name: 'account' }
   | { name: 'plans'; back: string }
   | { name: 'plan-edit'; planId: string | null; verifiedPlan?: Plan }
@@ -800,6 +801,8 @@ export function FormAccountApp(props: FormAccountAppProps) {
       } } : {}),
     }),
     ...(openContextConfirmation ? { openContextConfirmation } : {}),
+    openCuesIndex: () => push({ name: 'cues-index', back: 'Back' }),
+    openCalendar: () => push({ name: 'calendar' }),
     openCues: (exerciseId, back) => push({ name: 'cues', exerciseId, back }),
     cueEdits,
     openSettings: () => push({ name: 'settings' }),
@@ -975,6 +978,11 @@ export function FormAccountApp(props: FormAccountAppProps) {
       screen = currentView() && route.context.isCurrentSession() && props.renderSourcePlanDetail === route.render
         ? route.render(route.context) : null;
       break;
+    case 'calendar': {
+      const { CalendarPage } = require('../training/Schedule') as typeof import('../training/Schedule');
+      screen = <CalendarPage resources={scopedResources} onBack={pop} onPlans={homeCtx.openPlans} />;
+      break;
+    }
     case 'cues-index':
       screen = <CuesIndex plans={legacyPlans} exercises={data.exercises} backLabel={route.back} onBack={pop}
         onOpen={(exerciseId) => push({ name: 'cues', exerciseId, back: 'Cues' })} />;
@@ -1037,13 +1045,16 @@ export function FormAccountApp(props: FormAccountAppProps) {
   }
   const covered = screen !== null;
   const content = (
-    <View style={s.fill}>
-      <View key={`home:${sessionKey}`} style={[s.fill, covered && s.hidden]}
-        accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
-        <HiddenScreens hidden={covered}>{home}</HiddenScreens>
+    <UiCustomizationProvider scopeKey={`${account.accountId}:${sessionKey}`} resources={scopedResources}
+      isCurrentSession={currentView} appMode={appMode}>
+      <View style={s.fill}>
+        <View key={`home:${sessionKey}`} style={[s.fill, covered && s.hidden]}
+          accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+          <HiddenScreens hidden={covered}>{home}</HiddenScreens>
+        </View>
+        {covered ? <View key={`feature:${sessionKey}:${route.name}`} style={s.layer}>{screen}</View> : null}
       </View>
-      {covered ? <View key={`feature:${sessionKey}:${route.name}`} style={s.layer}>{screen}</View> : null}
-    </View>
+    </UiCustomizationProvider>
   );
   if (!props.wrapMembership || !props.renderMembership) return content;
   return props.wrapMembership(featureCtx, entitlements => {

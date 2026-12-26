@@ -13,11 +13,18 @@ export function deviceZone(): string | null {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
 }
 
-/** The civil date now in the zone; the week and month it falls in name the periods a loaded answer was for. */
+/** Reuse one formatter when a report needs the civil dates of many individual sets. */
+export function civilDateIn(zone: string) {
+  const formatter = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  return (instant: Date) => {
+    const parts = formatter.formatToParts(instant);
+    const part = (type: string) => parts.find(x => x.type === type)?.value;
+    return `${part('year')}-${part('month')}-${part('day')}`;
+  };
+}
+/** The week and month containing this date name the periods a loaded answer was for. */
 export function civilToday(zone: string, now: Date): string {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
-  const part = (type: string) => parts.find(x => x.type === type)?.value;
-  return `${part('year')}-${part('month')}-${part('day')}`;
+  return civilDateIn(zone)(now);
 }
 /** The first day of the week (Monday), month or year a civil date falls in, as the server names its periods. */
 export function periodStart(bucket: StatsBucket, today: string): string {

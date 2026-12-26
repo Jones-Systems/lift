@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 import { confirmedCaptureKind, confirmedCaptureOperation, confirmedCaptureReceiptSchema, exportConfirmedCapture } from '../integration/first-plan/confirmed-capture.js';
 import { z } from 'zod';
-import { sourcePrescriptionPlanFields, sourcePrescriptionItem, savedSourcePlan, savedPlanRevision, savedSourceSet, sourcePerformance, resourceId } from '../schemas.js';
+import { planItem, sourcePrescriptionPlanFields, sourcePrescriptionItem, savedSourcePlan, savedPlanRevision, savedSourceSet, sourcePerformance, resourceId } from '../schemas.js';
+import { UI_CUSTOMIZATION_DOCUMENT_KIND, projectUiCustomizationDocument, projectUiCustomizationReceipt } from '../ui-customization/service.js';
+import { CUSTOM_EXERCISE_RECEIPT_FIELDS, CUSTOM_EXERCISE_REF_ID, isCustomDocument, projectCustomExerciseDocument } from '../custom-exercises/schemas.js';
+import { isCustomId, retainedExerciseId } from '../custom-exercises/resolution.js';
+import { coachEditReceipt } from '../coach/contracts.js';
 import { DomainError } from '../errors.js';
 import { firstPlanOperation, firstPlanReceiptSchema } from '../integration/first-plan/contracts.js';
 import type { Sqlite } from '../storage.js';
@@ -199,6 +203,11 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           if (total++ < start || output.bytes >= partBytes!) continue;
         }
         delete row.oversized;
+        if (source.category === 'planItemIdentities' && row.exerciseId === CUSTOM_EXERCISE_REF_ID) {
+          const id = retainedExerciseId(db, context.accountId, row.planId as string, row.id as string);
+          if (!id || !isCustomId(id)) throw new DomainError(503, 'account_export_invalid_data');
+          row.exerciseId = id;
+        }
         if (performanceColumn) {
           const performance = row.performance; delete row.performance;
           if (performance !== null) {
@@ -219,12 +228,15 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           if (typeof serialized !== 'string') throw new DomainError(503, 'account_export_invalid_data');
           if (Buffer.byteLength(serialized, 'utf8') > maxBytes - output.bytes) packagingRequired();
           let shape = source.shape;
+          let projectDocument: ((raw: unknown) => unknown) | undefined;
           if (source.category === 'documents' || source.category === 'documentRevisions') {
             const kind = row.kind;
             shape = kind === 'profile' ? profile : kind === 'preferences' ? preferences : kind === 'onboarding'
               ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? schedule
               : typeof kind === 'string' && kind.startsWith('cues:') ? cues : undefined;
-            if (!shape && kind !== confirmedCaptureKind) {
+            if (kind === UI_CUSTOMIZATION_DOCUMENT_KIND) projectDocument = projectUiCustomizationDocument;
+            else if (typeof kind === 'string' && isCustomDocument(kind)) projectDocument = raw => projectCustomExerciseDocument(kind, raw);
+            if (!shape && !projectDocument && kind !== confirmedCaptureKind) {
               entry.status = 'pending'; entry.reason = 'document_kind_requires_safe_projection';
               entry.omittedCount = (entry.omittedCount ?? 0) + 1; continue;
             }
@@ -232,6 +244,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           let parsed: unknown;
           try { parsed = JSON.parse(serialized) as unknown; }
           catch { throw new DomainError(503, 'account_export_invalid_data'); }
+          if (projectDocument) parsed = projectDocument(parsed);
           if ((source.category === 'documents' || source.category === 'documentRevisions') && row.kind === confirmedCaptureKind) {
             try {
               const capture = exportConfirmedCapture(parsed);
@@ -250,14 +263,31 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
             parsed = receipt.data; shape = undefined;
             captureBindingPath = ['capture', 'contentBinding', 'bindingDigest'];
           }
-          if (source.category === 'sessionOccurrences' && parsed && typeof parsed === 'object' && 'registeredDomain' in parsed) {
+          if (source.category === 'sessionOccurrences' && row.exerciseId === CUSTOM_EXERCISE_REF_ID) {
+            const target = planItem.safeParse(parsed);
+            if (!target.success || target.data.id !== row.itemId || !isCustomId(target.data.exerciseId))
+              throw new DomainError(503, 'account_export_invalid_data');
+            row.exerciseId = target.data.exerciseId;
+            parsed = target.data;
+          } else if (source.category === 'sessionOccurrences' && parsed && typeof parsed === 'object' && 'registeredDomain' in parsed) {
             const target = sourcePrescriptionItem.safeParse(parsed);
             if (!target.success) throw new DomainError(503, 'account_export_invalid_data');
             parsed = target.data; shape = undefined;
           }
-          const refused = source.category === 'operationHistory' && (row.status as number) >= 400;
-          if (refused) shape = ['error', 'code', 'message', 'final', 'details', 'status', 'gapCodes', 'revision'];
-          else if (source.category === 'operationHistory' && row.operation === firstPlanOperation) {
+          const operation = source.category === 'operationHistory' ? row.operation : undefined;
+          if (source.category === 'operationHistory' && (row.status as number) >= 400) shape = ['error', 'code', 'message', 'final', 'details', 'status', 'gapCodes', 'revision'];
+          else if (operation === 'ui-customization.put' || operation === 'ui-customization.patch' || operation === 'ui-customization.reset') {
+            parsed = projectUiCustomizationReceipt(parsed);
+            shape = undefined;
+          } else if (operation === 'custom-exercise.create' || (typeof operation === 'string' &&
+            (operation.startsWith('custom-exercise.patch:') || operation.startsWith('custom-exercise.retire:')))) {
+            shape = CUSTOM_EXERCISE_RECEIPT_FIELDS;
+          } else if (operation === 'plan.coach_edit' || operation === 'plan.coach_undo') {
+            const receipt = coachEditReceipt.safeParse(parsed);
+            if (!receipt.success) throw new DomainError(503, 'account_export_invalid_data');
+            parsed = receipt.data;
+            shape = undefined;
+          } else if (operation === firstPlanOperation) {
             const receipt = firstPlanReceiptSchema.safeParse(parsed);
             if (!receipt.success) throw new DomainError(503, 'account_export_invalid_data');
             parsed = receipt.data;

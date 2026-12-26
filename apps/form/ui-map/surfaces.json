@@ -86,7 +86,7 @@
       "gotchas": [
         "`a-today-primary` is one id with three meanings: Create a plan, Start and Resume workout.",
         "The Community row under Today is never shown, and the Activity row needs `EXPO_PUBLIC_FORM_ACTIVITY=1`.",
-        "Accounts with source-format plans get a \"Source training display is unavailable.\" notice.",
+        "Accounts with source-format plans get a \"Source training display is unavailable.\" notice. Today still offers Settings and Plan.",
         "A notice about sets this phone still holds (`workout.kept-sets`) can sit above the tab bar on any tab."
       ]
     },
@@ -245,7 +245,8 @@
         "activity": "activity.screen",
         "context-confirmation": "plans.context-review",
         "feature-requests": "feature-board.lane",
-        "baseline": "onboarding.baseline"
+        "baseline": "onboarding.baseline",
+        "calendar": "shell.calendar"
       },
       "excluded": []
     },
@@ -713,6 +714,9 @@
         ],
         "apps/form/src/features/baseline/BaselineFlow.tsx": [
           "onboarding.baseline"
+        ],
+        "apps/form/src/features/training/Schedule.tsx": [
+          "shell.calendar"
         ]
       },
       "excluded": []
@@ -901,6 +905,10 @@
         {
           "path": "apps/form/src/variants/a/frame.tsx",
           "symbol": "export function TabBar"
+        },
+        {
+          "path": "apps/form/src/features/shared/customization/provider.tsx",
+          "symbol": "function UiCustomizationProvider"
         }
       ],
       "selectors": [
@@ -916,23 +924,23 @@
       "accessibleNames": [
         {
           "name": "Today",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         },
         {
           "name": "Plan",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         },
         {
           "name": "Workout",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         },
         {
           "name": "Coach",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         },
         {
           "name": "Progress",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         }
       ],
       "entryPoints": [
@@ -942,7 +950,9 @@
         "today",
         "workout",
         "coach",
-        "progress"
+        "progress",
+        "2–6 configured tabs",
+        "Back to Today when the current screen has no tab"
       ],
       "variants": {
         "appMode": "n/a",
@@ -952,7 +962,7 @@
       "mounted": "yes",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/shell-navigation.md",
-      "notes": "In the product the bar renders without testIDs (`register={false}`); the ids exist only in gallery variant A."
+      "notes": "In the product the bar renders without testIDs (`register={false}`); the ids exist only in gallery variant A. The authenticated shell reads customization on entry and foreground. Revision zero keeps the original five tabs. Opening a workout holds layout changes until it closes."
     },
     {
       "id": "shell.cues-index",
@@ -973,7 +983,8 @@
       ],
       "accessibleNames": [],
       "entryPoints": [
-        "Settings > Cues"
+        "Settings > Cues",
+        "Configured Exercises tab or Today shortcut"
       ],
       "states": [
         "list"
@@ -987,6 +998,44 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/shell-navigation.md",
       "screen": true
+    },
+    {
+      "id": "shell.calendar",
+      "kind": "surface",
+      "title": "Workout calendar",
+      "area": "shell-navigation",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/training/Schedule.tsx",
+          "symbol": "function CalendarPage"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "screen-training-calendar",
+          "file": "apps/form/src/features/training/Schedule.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Configured Calendar tab or Today shortcut"
+      ],
+      "states": [
+        "loading",
+        "current month",
+        "empty",
+        "unavailable with retry"
+      ],
+      "variants": {
+        "appMode": "n/a",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "yes",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/shell-navigation.md",
+      "screen": true,
+      "notes": "Back returns to the originating screen. View plans opens the plan list."
     },
     {
       "id": "auth.sign-in",
@@ -2574,6 +2623,14 @@
         {
           "path": "apps/form/src/features/training/TrainingSlot.tsx",
           "symbol": "export function TrainingSlot"
+        },
+        {
+          "path": "apps/form/src/features/training/Schedule.tsx",
+          "symbol": "function WorkoutSchedule"
+        },
+        {
+          "path": "apps/form/src/features/training/ReportBlock.tsx",
+          "symbol": "function ReportBlock"
         }
       ],
       "selectors": [
@@ -2591,6 +2648,14 @@
         },
         {
           "testID": "a-today-primary",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-today-resume",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-today-secondary",
           "file": "apps/form/src/features/training/screens.tsx"
         }
       ],
@@ -2620,7 +2685,10 @@
         "advanced week summary",
         "shortened session",
         "resume failed",
-        "week figures unavailable or stale"
+        "week figures unavailable or stale",
+        "ordered or hidden sections",
+        "pinned Resume when the workout card is hidden",
+        "week, month or upcoming schedule"
       ],
       "variants": {
         "appMode": "supported",
@@ -2631,7 +2699,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/today.md",
       "screen": true,
-      "notes": "The advanced week summary comes from the same server figures as Trends."
+      "notes": "The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action opens the reported workout. With Workout hidden from the tab bar, Return to open workout goes directly to the local session even if Resume shows a newer one."
     },
     {
       "id": "today.entry-rows",
@@ -2660,11 +2728,24 @@
         {
           "testID": "a-entry-body",
           "file": "apps/form/src/features/training/TrainingSlot.tsx"
+        },
+        {
+          "testID": "a-entry-plans",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-entry-exercises",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-entry-calendar",
+          "file": "apps/form/src/features/training/screens.tsx"
         }
       ],
       "accessibleNames": [],
       "entryPoints": [
-        "Today, below the primary action"
+        "Today, below the primary action",
+        "Configured shortcuts in the saved block order"
       ],
       "states": [
         "body only (shipped)",
@@ -2680,7 +2761,7 @@
       "mounted": "partial",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/today.md",
-      "notes": "The shipped app supplies only `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on."
+      "notes": "The default layout supplies `a-entry-body`. `a-entry-context-review` needs `EXPO_PUBLIC_FORM_NEW_PLAN=1`, and `a-entry-activity` needs `EXPO_PUBLIC_FORM_ACTIVITY=1` and a server with activity on."
     },
     {
       "id": "today.short-session",
@@ -2771,7 +2852,7 @@
       "accessibleNames": [
         {
           "name": "Coach",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         }
       ],
       "entryPoints": [
@@ -2872,7 +2953,7 @@
         },
         {
           "name": "Workout",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         }
       ],
       "entryPoints": [
@@ -3359,7 +3440,7 @@
         },
         {
           "name": "Plan",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         }
       ],
       "entryPoints": [
@@ -3908,6 +3989,10 @@
         {
           "path": "apps/form/src/features/training/screens.tsx",
           "symbol": "export function StatsScreen"
+        },
+        {
+          "path": "apps/form/src/features/training/ReportBlock.tsx",
+          "symbol": "function ReportBlock"
         }
       ],
       "selectors": [
@@ -3947,7 +4032,7 @@
         },
         {
           "name": "Progress",
-          "file": "apps/form/src/variants/a/frame.tsx"
+          "file": "apps/form/src/features/shared/customization/defaults.ts"
         }
       ],
       "entryPoints": [
@@ -3959,7 +4044,9 @@
         "empty",
         "populated",
         "stale",
-        "advanced"
+        "advanced",
+        "ordered or hidden sections",
+        "weekly, monthly or rolling 90-day reports"
       ],
       "variants": {
         "appMode": "supported",
@@ -3970,7 +4057,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/progress.md",
       "screen": true,
-      "notes": "Recent workouts is left out when there are none. The advanced weekly bars come from the Trends figures."
+      "notes": "Recent workouts is left out when there are none. The advanced weekly bars come from the Trends figures. The 90-day report asks for older history before calculating totals when more pages exist."
     },
     {
       "id": "progress.trends",
@@ -5362,7 +5449,8 @@
         }
       ],
       "entryPoints": [
-        "Today > the account button, top of screen"
+        "Today > the account button, top of screen",
+        "Configured profile tab"
       ],
       "states": [
         "loading settings",
@@ -5375,7 +5463,8 @@
         "other devices signed out",
         "reminders on, off or not available",
         "notifications turned off for Form",
-        "account deletion offered or explained"
+        "account deletion offered or explained",
+        "Facebook listed as a connected sign-in method"
       ],
       "variants": {
         "appMode": "supported",
@@ -8671,6 +8760,10 @@
         {
           "path": "apps/form/src/features/shared/ui.tsx",
           "symbol": "export function Screen"
+        },
+        {
+          "path": "apps/form/src/features/shared/customization/resolver.ts",
+          "symbol": "function resolveTheme"
         }
       ],
       "selectors": [
@@ -8743,7 +8836,8 @@
         "rows",
         "sheet",
         "fields",
-        "notice"
+        "notice",
+        "account theme, spacing, corners and font scale"
       ],
       "variants": {
         "appMode": "n/a",
