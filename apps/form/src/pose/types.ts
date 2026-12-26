@@ -2,6 +2,13 @@
 // Photos, clips and landmarks never leave the device; nothing in src/pose performs I/O, and no result
 // here comes from a language model: every number and sentence is computed from the landmarks by rules.
 
+import type { BarSample } from './movementAssessment';
+
+export type {
+  BarSample, Confidence, Film, FilmingCheckResult, Fix, FramingTarget, MeasurementFraming, Metric,
+  PreviewPoseEvent, PreviewSignals, Reason, UnavailableFraming, UnknownResult,
+} from './movementAssessment';
+
 export type Joint =
   | 'nose' | 'neck'
   | 'leftShoulder' | 'rightShoulder' | 'leftElbow' | 'rightElbow' | 'leftWrist' | 'rightWrist'
@@ -17,7 +24,11 @@ export const JOINTS: readonly Joint[] = Object.freeze([
 export const FOOT_JOINTS: readonly Joint[] = Object.freeze(['leftHeel', 'rightHeel', 'leftToe', 'rightToe']);
 
 /** x and y are 0..1 of the image width and height, origin top left. confidence is 0..1. */
-export type Landmark = { x: number; y: number; confidence: number };
+export type Landmark = {
+  x: number; y: number; confidence: number;
+  /** Omitted for raw detector output. Mark any point filled in by the caller. */
+  source?: 'observed' | 'inferred' | 'interpolated';
+};
 
 /**
  * One analysed image or video frame. t is seconds from the clip start (0 for a still).
@@ -154,6 +165,44 @@ export const EXERCISE_KINDS: readonly ExerciseKind[] = Object.freeze(
 export type ReviewLift = Extract<ExerciseKind, 'squat' | 'rdl' | 'deadlift'>;
 
 export type CameraView = 'side' | 'front' | 'oblique';
+
+/** Raw pose and plate observations from the same camera frame. */
+export type PreSetFrame = {
+  frame: PoseFrame;
+  bar: BarSample | null;
+  sequence?: number;
+  sessionId?: string;
+  view?: CameraView | 'unknown';
+};
+
+export type PreSetBodyPart = 'shoulder' | 'elbow' | 'wrist' | 'hip' | 'knee' | 'ankle' | 'foot';
+export type PreSetIssue =
+  | { code: 'joint_not_seen' | 'body_cut_off'; part: PreSetBodyPart; side: 'left' | 'right' }
+  | { code: 'wrong_angle'; view: CameraView }
+  | { code: 'too_close' | 'too_far' | 'bar_not_seen' | 'bar_cut_off' };
+
+export type PreSetUncertainty =
+  | { code: 'joint_uncertain'; part: PreSetBodyPart; side: 'left' | 'right' }
+  | { code: 'angle_uncertain' | 'side_unresolved' | 'bar_unavailable' | 'bar_uncertain'
+      | 'window_too_short' | 'frame_shape_unknown' | 'visibility_changes' };
+
+export type PreSetDecision =
+  | { status: 'ready'; reasons: readonly [] }
+  | { status: 'not_ready'; reasons: readonly [PreSetIssue, ...PreSetIssue[]] }
+  | { status: 'cant_tell'; reasons: readonly [PreSetUncertainty, ...PreSetUncertainty[]] };
+
+export type PreSetMeasurement =
+  | 'rep_count' | 'knee_angle' | 'hip_angle' | 'trunk_angle' | 'elbow_angle' | 'upper_arm_angle'
+  | 'shin_angle' | 'thigh_angle' | 'hip_height'
+  | 'bar_path' | 'heel_lift' | 'midfoot_alignment';
+
+/** Overall readiness covers the core body view. A measurement's result covers its own inputs. */
+export type PreSetSetup = PreSetDecision & {
+  measurements: Readonly<Partial<Record<PreSetMeasurement, PreSetDecision>>>;
+};
+
+/** All currently reviewed lifts default to a side view. */
+export type PreSetSetupOptions = { view?: CameraView; footPoints?: boolean };
 
 /**
  * How the clip was captured. 'offline' is a finished clip analysed after the set; 'live' is camera

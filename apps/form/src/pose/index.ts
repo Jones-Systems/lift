@@ -7,7 +7,7 @@ import { PoseUnavailableError } from './types';
 
 export * from './types';
 export {
-  POSE_COPY, PROHIBITED_CLAIM_TERMS, describeRatio, findProhibitedClaims, withConfidence as confidenceSentence, withheldSentence,
+  POSE_COPY, PROHIBITED_CLAIM_TERMS, describeRatio, findProhibitedClaims, preSetIssueText, withConfidence as confidenceSentence, withheldSentence,
 } from './copy';
 export { checkStill, estimateProportions, rangeHalfShare } from './proportions';
 export { SUGGESTION_RULES, suggestVariations } from './suggestions';
@@ -19,6 +19,7 @@ export {
   barCoverage, createBarTracker, measureRepBar, measureRepVelocity, metresPerFrameHeight, smoothBarTrack, splitBarPath, stickingSlowdown,
 } from './barPath';
 export { critiqueLiftSet, unseenChecks } from './critique';
+export { checkFilming } from './filming';
 export { capabilitiesComparable, computeMovementCapability, protocolFingerprint } from './capabilities';
 export { createLiveLiftSession } from './live';
 export { FIXTURE_CLIPS, FIXTURE_STILLS, createFixturePoseProvider } from './fixtures';
