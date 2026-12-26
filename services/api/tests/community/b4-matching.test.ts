@@ -49,6 +49,17 @@ function assignedFixture(t: TestContext) {
  return { ...f, people, assignedGroup: group.id, owner, member, enrollmentKey: receipt.key };
 }
 
+test('owner deletion redacts more than 200 match snapshots without losing other candidates', t => {
+ const f = assignedFixture(t);
+ f.db.exec(`WITH RECURSIVE copies(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM copies WHERE n<200)
+  INSERT INTO community_match_runs
+  SELECT id||n,policy_version,zone,cutoff_local_date||n,intent,language,policy,input_digest,snapshot,state,attempt_id,created_at,finished_at
+  FROM community_match_runs CROSS JOIN copies`);
+ f.db.transaction(() => f.extension.suppressAccount(f.owner.accountId, 1)).immediate();
+ assert.equal(f.db.prepare('SELECT count(*) FROM community_match_runs WHERE instr(snapshot,?)>0').pluck().get(f.owner.accountId), 0);
+ assert.equal(f.db.prepare("SELECT count(*) FROM community_match_runs WHERE instr(snapshot,?)>0 AND state='applied'").pluck().get(f.member.accountId), 201);
+});
+
 test('matching projection exposes only the current own assignment and refreshes enrollment replay', t => {
  const f = assignedFixture(t);
  const view = f.extension.readMatching(f.member); assert.equal(view.state, 'assigned'); assert.equal(view.assignedGroupId, f.assignedGroup);

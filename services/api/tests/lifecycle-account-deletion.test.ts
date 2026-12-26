@@ -1368,6 +1368,7 @@ async function communityDeletionFixture(t: TestContext, enabled = true) {
     f.db.prepare("INSERT INTO community_posts VALUES(?,?,1,?,1,1,'win',NULL,?,'published','community-v1',?,?)")
       .run(id, group.id, person.accountId, text, new Date(now).toISOString(), expiry);
     f.db.prepare("INSERT INTO community_reactions VALUES(?,?,1,'cheer',1,1,?)").run(id, person.accountId, new Date(now).toISOString());
+    if (person === owner) f.db.prepare("INSERT INTO community_reactions VALUES(?,?,1,'thanks',1,1,?)").run(id, member.accountId, new Date(now).toISOString());
   }
   const offer = () => post(owner, path + '/ownership-offer', { memberId: joined.memberId, expectedRevision: group.revision }, 'offer');
   const accept = (person: Person, expectedRevision: number) => post(person, path + '/ownership-offer/accept', { expectedRevision }, 'accept');
@@ -1379,7 +1380,8 @@ async function communityDeletionFixture(t: TestContext, enabled = true) {
     assert.deepEqual(Object.keys(mentions(f.db, owner.accountId, owner.authUserId)).filter(name => name.startsWith('community_')), []);
     assert.deepEqual(f.db.pragma('foreign_key_check'), []);
     assert.deepEqual(f.db.prepare('SELECT text,expires_at FROM community_posts').all(), [{ text: 'Member post', expires_at: expiry }]);
-    assert.deepEqual(f.db.prepare('SELECT account_id,active FROM community_reactions').all(), [{ account_id: member.accountId, active: 1 }]);
+    assert.deepEqual(f.db.prepare('SELECT account_id,reaction,active FROM community_reactions ORDER BY reaction').all(),
+      [{ account_id: member.accountId, reaction: 'cheer', active: 1 }, { account_id: member.accountId, reaction: 'thanks', active: 1 }]);
     assert.equal(f.db.prepare('SELECT account_id FROM community_share_settings').pluck().get(), member.accountId);
     assert.equal(f.db.prepare('SELECT 1 FROM community_invitations WHERE id=?').get(pending.id), undefined);
   };
@@ -1433,6 +1435,29 @@ test('Community deletion leaves a matched group open without appointing a new ma
   await erase();
   assert.equal((await f.ok(f.request('/v1/community' + path, member.token))).role, 'member');
   assert.equal((await f.ok(f.request('/v1/community' + path + '/policy', member.token))).kind, 'matched');
+});
+
+test('Community deletion closes the owned group despite 1,001 historical memberships', async t => {
+  const { f, owner, member, group, path, post } = await communityDeletionFixture(t);
+  const at = new Date().toISOString();
+  const closed = f.db.prepare("INSERT INTO community_groups VALUES(?,'History',?,'closed',2,1,?,?)");
+  const left = f.db.prepare("INSERT INTO community_members VALUES(?,?,?,'','member','left',2,2,?,?)");
+  f.db.transaction(() => {
+    for (let i = 0; i < 1001; i++) {
+      const id = randomUUID();
+      closed.run(id, member.accountId, at, at);
+      left.run(id, owner.accountId, randomUUID(), at, at);
+    }
+  }).immediate();
+  assert.equal((await f.ok(f.request('/v1/me/settings', owner.token))).capabilities.accountDeletion.supported, true);
+  const { status } = await f.erase(owner);
+  assert.equal((await f.request('/v1/me', owner.token)).status, 401);
+  assert.deepEqual(f.db.prepare('SELECT state,owner_account_id FROM community_groups WHERE id=?').get(group.id),
+    { state: 'closed', owner_account_id: '' });
+  assert.equal((await post(member, path + '/posts', { kind: 'win', text: 'New', policyVersion: 'community-v1', audiencePreviewAccepted: true })).status, 404);
+  assert.equal((await status()).complete, true);
+  assert.equal(f.db.prepare('SELECT 1 FROM community_members WHERE account_id=?').get(owner.accountId), undefined);
+  assert.equal(f.db.prepare('SELECT count(*) FROM community_groups WHERE owner_account_id=?').pluck().get(member.accountId), 1001);
 });
 
 test('Community deletion routes stay off with the ordinary account deletion setting', async t => {

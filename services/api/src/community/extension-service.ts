@@ -714,8 +714,17 @@ export class CommunityExtensionService {
  }
  suppressAccount(accountId: string, epoch: number): void {
   this.serialization(); s.parse(s.id, accountId); if (!Number.isSafeInteger(epoch) || epoch < 0) throw new DomainError(422, 'community_invalid_input');
-  const groups = this.rows<{ group_id: string }>('SELECT group_id FROM community_members WHERE account_id=? LIMIT 1001', accountId); if (groups.length > 1000) throw new DomainError(413, 'community_lifecycle_capacity');
-  for (const group of groups) this.endMember(group.group_id, accountId, false);
+  // Historical memberships have no lifetime cap. Page the account index under
+  // the same writer so a later failure still rolls back the whole suppression.
+  let state = '', groupId = '';
+  for (;;) {
+   const groups = this.rows<{ state: string; group_id: string }>(`SELECT state,group_id FROM community_members
+    WHERE account_id=? AND (state,group_id)>(?,?) ORDER BY state,group_id LIMIT 100`, accountId, state, groupId);
+   if (!groups.length) break;
+   for (const group of groups) this.endMember(group.group_id, accountId, false);
+   state = groups.at(-1)!.state;
+   groupId = groups.at(-1)!.group_id;
+  }
   this.write("UPDATE community_match_enrollments SET state='cancelled',preferences=NULL,revision=revision+1 WHERE account_id=?", accountId);
   this.write('UPDATE community_motion_electorate SET active=0 WHERE account_id=?', accountId); this.write('DELETE FROM community_ballots WHERE account_id=?', accountId);
   this.write('UPDATE community_reactions SET active=0,revision=revision+1 WHERE account_id=?', accountId);
@@ -724,15 +733,24 @@ export class CommunityExtensionService {
   this.redactRunCandidates(accountId);
  }
  private redactRunCandidates(accountId: string): void {
-  const bound = this.get<{ n: number; bytes: number }>('SELECT count(*) n,coalesce(sum(length(CAST(snapshot AS BLOB))),0) bytes FROM community_match_runs WHERE instr(snapshot,?)>0', accountId)!;
-  if (bound.n > 200 || bound.bytes > 2097152) throw new DomainError(413, 'community_lifecycle_capacity');
-  for (const run of this.rows<{ id: string; snapshot: string }>('SELECT id,snapshot FROM community_match_runs WHERE instr(snapshot,?)>0 LIMIT 201', accountId)) {
-   const snapshot = s.parse(s.snapshot, this.bounded(run.snapshot, 524288)); const redacted: BatchSnapshot = { ...snapshot, candidates: snapshot.candidates.filter(c => c.accountId !== accountId), excludedPairs: snapshot.excludedPairs.filter(([a, b]) => a !== accountId && b !== accountId) };
-   const encoded = canonical(redacted);
-   // Invalidate a frozen input without rewriting a completed match for everyone else.
-   this.write(`UPDATE community_match_runs SET snapshot=?,input_digest=?,
-    state=CASE WHEN state='frozen' THEN 'missed' ELSE state END,
-    finished_at=CASE WHEN state='frozen' THEN ? ELSE finished_at END WHERE id=?`, encoded, digest(encoded), this.now(), run.id);
+  // Four SQL12 snapshots occupy at most 2 MiB. Advance by ID because redaction
+  // changes which snapshots match the predicate.
+  let after = '';
+  for (;;) {
+   const runs = this.rows<{ id: string; snapshot: string }>(`SELECT id,snapshot FROM community_match_runs
+    WHERE id>? AND instr(snapshot,?)>0 ORDER BY id LIMIT 4`, after, accountId);
+   if (!runs.length) break;
+   for (const run of runs) {
+    const snapshot = s.parse(s.snapshot, this.bounded(run.snapshot, 524288));
+    const redacted: BatchSnapshot = { ...snapshot, candidates: snapshot.candidates.filter(c => c.accountId !== accountId),
+     excludedPairs: snapshot.excludedPairs.filter(([a, b]) => a !== accountId && b !== accountId) };
+    const encoded = canonical(redacted);
+    // Invalidate a frozen input without rewriting a completed match for everyone else.
+    this.write(`UPDATE community_match_runs SET snapshot=?,input_digest=?,
+     state=CASE WHEN state='frozen' THEN 'missed' ELSE state END,
+     finished_at=CASE WHEN state='frozen' THEN ? ELSE finished_at END WHERE id=?`, encoded, digest(encoded), this.now(), run.id);
+    after = run.id;
+   }
   }
  }
  verifySuppressed(accountId: string, epoch: number): boolean {

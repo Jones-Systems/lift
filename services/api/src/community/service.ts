@@ -23,6 +23,7 @@ function missing(): never { throw new DomainError(404, 'community_not_found'); }
 function unavailableInvite(): never { throw new DomainError(404, 'community_invitation_unavailable'); }
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const tokenHash = (token: string) => digest(`form.community.invite.v1:${token}`);
+const resetSharing = `UPDATE community_share_settings SET ${shareFields.flatMap(f => [`${f}=0`, `${f}_enabled_at=NULL`]).join(',')},revision=revision+1,updated_at=?`;
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b))
@@ -125,8 +126,7 @@ export class CommunityService {
       member.revision, ...shareFields.flatMap(() => [0, null]), now);
   }
   private clearShare(groupId: string, accountId: string, now: string): void {
-    this.write(`UPDATE community_share_settings SET ${shareFields.flatMap(f => [`${f}=0`, `${f}_enabled_at=NULL`]).join(',')},
-      revision=revision+1,updated_at=? WHERE group_id=? AND account_id=?`, now, groupId, accountId);
+    this.write(`${resetSharing} WHERE group_id=? AND account_id=?`, now, groupId, accountId);
   }
   private receipt(actor: AccountContext, operation: string, key: string, intent: unknown): Receipt | undefined {
     s.parse(s.commandKey, key); const hash = digest(canonical(intent));
@@ -784,10 +784,18 @@ export class CommunityService {
       WHERE owner_account_id=? AND state='active'
       AND NOT EXISTS (SELECT 1 FROM community_group_policy p WHERE p.group_id=community_groups.id AND p.kind='matched')`, now, accountId);
     this.write("UPDATE community_groups SET owner_account_id='' WHERE owner_account_id=?", accountId);
-    for (const member of this.rows<Member>("SELECT * FROM community_members WHERE account_id=? AND state='active'", accountId)) this.endMember(member, 'left', now);
+    // Closed groups can retain active authors beyond the open-group limit.
+    let after = '';
+    for (;;) {
+      const members = this.rows<Member>(`SELECT * FROM community_members WHERE account_id=? AND state='active'
+        AND group_id>? ORDER BY group_id LIMIT 100`, accountId, after);
+      if (!members.length) break;
+      for (const member of members) this.endMember(member, 'left', now);
+      after = members.at(-1)!.group_id;
+    }
     this.write("UPDATE community_members SET alias='' WHERE account_id=?", accountId);
     this.write('DELETE FROM community_removal_snapshots WHERE account_id=?', accountId);
-    for (const share of this.rows<{ group_id: string }>('SELECT group_id FROM community_share_settings WHERE account_id=?', accountId)) this.clearShare(share.group_id, accountId, now);
+    this.write(`${resetSharing} WHERE account_id=?`, now, accountId);
     this.write("UPDATE community_invitations SET state='revoked',revision=revision+1 WHERE issuer_account_id=? AND state='pending'", accountId);
     return this.counts(accountId);
   }
@@ -828,7 +836,7 @@ export class CommunityService {
     this.write('DELETE FROM community_command_receipts');
     if (this.get('SELECT 1 FROM community_command_receipts LIMIT 1')) throw new DomainError(503, 'community_restore_integrity_failed');
     const revoked = this.write("UPDATE community_invitations SET state='revoked',revision=revision+1 WHERE state='pending'").changes;
-    const reset = this.write(`UPDATE community_share_settings SET ${shareFields.flatMap(f => [`${f}=0`, `${f}_enabled_at=NULL`]).join(',')},revision=revision+1,updated_at=?`, this.now()).changes;
+    const reset = this.write(resetSharing, this.now()).changes;
     this.write("UPDATE community_groups SET generation=generation+1,revision=revision+1 WHERE state='active'");
     this.write("UPDATE community_members SET generation=generation+1,revision=revision+1 WHERE state='active'");
     this.write(`UPDATE community_share_settings SET membership_generation=(SELECT generation FROM community_members m WHERE m.group_id=community_share_settings.group_id AND m.account_id=community_share_settings.account_id)`);

@@ -255,6 +255,35 @@ test('owner suppression preserves only each author’s own posts on the closed g
   assert.deepEqual(extension.listPosts(f.c, f.group.id).map(p => p.id), [theirs]);
 });
 
+for (const kind of ['owner-managed', 'matched']) test(`owner deletion preserves cross-author reactions in ${kind} groups`, t => {
+  const f = integratedFixture(); t.after(() => f.db.close());
+  if (kind === 'matched') match(f);
+  const { community, extension, lifecycleAdapter } = f.module;
+  const post = extension.createPost(f.a, f.group.id, { kind: 'win', text: 'Departing author', policyVersion: 'community-v1', audiencePreviewAccepted: true }, 'post');
+  extension.reviewPost(post.id, 1, 'publish');
+  extension.setReaction(f.b, f.group.id, post.id, { reaction: 'cheer', active: true, expectedRevision: 0 }, 'react');
+  const reactions = () => f.db.prepare('SELECT * FROM community_reactions').all();
+  const before = reactions();
+  assert.equal(before.length, 1);
+  const erase = (accountId: string) => f.db.transaction(() => {
+    assert.equal(lifecycleAdapter.suppress(accountId, 1).status, 'complete');
+    extension.purgeAccount(accountId);
+    community.purgeAccountCommunity(randomUUID(), accountId);
+  }).immediate();
+  erase(f.a.accountId);
+  assert.deepEqual(reactions(), before);
+  assert.deepEqual(f.db.prepare('SELECT * FROM community_posts').all(), []);
+  assert.deepEqual(f.db.pragma('foreign_key_check'), []);
+  const sections: unknown[] = [];
+  f.db.transaction(() => extension.exportAccount(f.b, (_, value) => sections.push(value))).immediate();
+  assert.deepEqual((sections[0] as { reactions: unknown[] }).reactions,
+    [{ post_id: post.id, reaction: 'cheer', active: 1, revision: 1, updated_at: f.clock.value }]);
+  assert.doesNotMatch(JSON.stringify(sections), /Departing author/);
+  assert.equal(JSON.stringify(sections).includes(f.a.accountId), false);
+  erase(f.b.accountId);
+  assert.deepEqual(reactions(), []);
+});
+
 test('owner suppression keeps matching policy, active peers and posting in a governed group', t => {
   const f = integratedFixture(); t.after(() => f.db.close()); match(f);
   const { community, extension, lifecycleAdapter } = f.module;
