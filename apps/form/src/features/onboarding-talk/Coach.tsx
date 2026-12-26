@@ -246,7 +246,7 @@ function Coach({ mood, speakKey, speakMs, nodKey, gaze, waving, look, reduceMoti
     if (still) { arm.value = waving ? 1 : 0; hand.value = 0; return; }
     if (!waving) { hand.value = go(0, 160); arm.value = go(0, motion.armDown, swing); return; }
     const s = motion.waveSwing; const half = motion.waveHalf;
-    hand.value = withDelay(motion.waveIn, withSequence(go(-s, half, swing), go(s * 0.7, half, swing), go(-s, half, swing), go(s * 0.7, half, swing), go(-s * 0.8, half, swing), go(0, half, swing)));
+    hand.value = withDelay(motion.waveIn, withSequence(go(-s, half, swing), go(s * 0.5, half, swing), go(-s, half, swing), go(s * 0.5, half, swing), go(-s * 0.8, half, swing), go(0, half, swing)));
     arm.value = withSequence(go(1, motion.waveIn, swing), withDelay(half * 6 + motion.waveWait, go(0, motion.armDown, swing)));
   }, [waving, still, arm, hand]);
 

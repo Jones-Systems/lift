@@ -36,14 +36,14 @@ export function setsLine(move: Move): string {
 
 /* ---------------- what I heard ---------------- */
 
-export function RecapScreen({ answers, onWord, onPlan, setAnswers }: { answers: Answers; onWord: (slot: SlotId) => void; onPlan: () => void; setAnswers: (a: Answers) => void }) {
+export function RecapScreen({ answers, onWord, onPlan, setAnswers, wordRef }: { wordRef?: (slot: SlotId, view: View | null) => void; answers: Answers; onWord: (slot: SlotId) => void; onPlan: () => void; setAnswers: (a: Answers) => void }) {
   const { c, forced, scale } = useTalk();
   const segments = useMemo(() => sentence(answers, null), [answers]);
   const [naming, setNaming] = useState(false);
   return (
     <Page testID="talk-recap" footer={<Btn label="That’s me. Make my plan" onPress={onPlan} testID="talk-make-plan" />}>
       <Spoken text="So here’s what I heard." header />
-      <Sentence segments={segments} active={null} onWord={onWord} landing={[]} role="title" />
+      <Sentence segments={segments} active={null} onWord={onWord} wordRef={wordRef} landing={[]} role="title" />
       <T role="small" color={c.soft}>Not quite? Tap any colored words to change them.</T>
       {naming || answers.name ? (
         <View style={s.nameRow}>
@@ -59,7 +59,9 @@ export function RecapScreen({ answers, onWord, onPlan, setAnswers }: { answers: 
 
 /* ---------------- the first plan ---------------- */
 
-export function PlanScreen({ answers, onWord, onOn, width }: { answers: Answers; onWord: (slot: SlotId) => void; onOn: () => void; width: number }) {
+/** Tells the talk where each of the person's words sits in the plan, so the words can travel there. */
+export type MarkRef = (key: string, slot: SlotId, text: string, view: View | null) => void;
+export function PlanScreen({ answers, onWord, onOn, width, markRef }: { markRef?: MarkRef; answers: Answers; onWord: (slot: SlotId) => void; onOn: () => void; width: number }) {
   const { c, reduceMotion } = useTalk();
   const plan = useMemo(() => firstPlan(answers), [answers]);
   const [open, setOpen] = useState<string | null>(null);
@@ -91,14 +93,14 @@ export function PlanScreen({ answers, onWord, onOn, width }: { answers: Answers;
         <Spoken text={plan.title} role="hero" header />
         <T>{plan.reason}</T>
       </View>
-      <Sessions answers={answers} />
+      <Sessions answers={answers} markRef={markRef} />
       <View style={s.tight}>
         <T role="title" accessibilityRole="header">{`${moves.length} moves, in this order`}</T>
         <T role="small" color={c.soft}>{`Starts with a ${plan.warmup}-minute warm-up. Rest about ${plan.restSeconds} seconds between sets.`}</T>
       </View>
       <View style={s.moves} onLayout={(e) => { tops.current.list = e.nativeEvent.layout.y; }}>
         {moves.map((move, i) => (
-          <View key={move.pattern} onLayout={(e) => { tops.current[move.pattern] = e.nativeEvent.layout.y; }}><MoveRow move={move} index={i} answers={answers} open={open === move.pattern} width={width} onWord={onWord}
+          <View key={move.pattern} onLayout={(e) => { tops.current[move.pattern] = e.nativeEvent.layout.y; }}><MoveRow move={move} index={i} answers={answers} open={open === move.pattern} markRef={markRef} width={width} onWord={onWord}
             onToggle={() => setOpen(open === move.pattern ? null : move.pattern)} onSwap={(next) => setSwapped((all) => ({ ...all, [move.pattern]: next }))} /></View>
         ))}
       </View>
@@ -113,7 +115,7 @@ export function PlanScreen({ answers, onWord, onOn, width }: { answers: Answers;
 }
 
 const STAGES = ['First workout', 'Same moves, smoother', 'One small step up', 'Your favorites again', 'Steady practice', 'Easy version', 'Easy version'] as const;
-function Sessions({ answers }: { answers: Answers }) {
+function Sessions({ answers, markRef }: { answers: Answers; markRef?: MarkRef }) {
   const { c } = useTalk();
   const days = DAY_KEYS.filter((d) => answers.days.includes(d));
   if (!days.length) return null;
@@ -121,7 +123,7 @@ function Sessions({ answers }: { answers: Answers }) {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.sessions} contentContainerStyle={s.sessionsRow} testID="talk-upcoming" accessibilityLabel="Coming up">
       {days.map((d, i) => (
         <Bob key={d} index={i}>
-          <View style={[s.session, { backgroundColor: i === 0 ? topicColor.days : c.tableDeep }]} accessible accessibilityLabel={`${DAY_NAME[d]}: ${STAGES[i]}`}>
+          <View ref={i === 0 ? (v) => markRef?.('sessions', 'days', slotPhrase('days', answers) ?? '', v) : undefined} collapsable={false} style={[s.session, { backgroundColor: i === 0 ? topicColor.days : c.tableDeep }]} accessible accessibilityLabel={`${DAY_NAME[d]}: ${STAGES[i]}`}>
             <T role="title">{DAY_SHORT[d]}</T>
             <T role="small">{STAGES[i]}</T>
           </View>
@@ -136,12 +138,12 @@ function Bob({ index, children, style }: { index: number; children: ReactNode; s
   const { reduceMotion } = useTalk();
   const drop = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { drop.value = reduceMotion ? 1 : withDelay(80 + index * 60, withSpring(1, M.land)); }, [drop, index, reduceMotion]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - drop.value) * -18 }, { rotate: `${(1 - drop.value) * (index % 2 ? -3 : 3)}deg` }] }));
+  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - drop.value) * -M.drop }, { rotate: `${(1 - drop.value) * (index % 2 ? -3 : 3)}deg` }] }));
   return <Reanimated.View style={[style, motion]}>{children}</Reanimated.View>;
 }
 
-function MoveRow({ move, index, open, onToggle, onSwap, onWord, answers, width }: {
-  move: Move; index: number; open: boolean; onToggle: () => void; onSwap: (move: Move) => void; onWord: (slot: SlotId) => void; answers: Answers; width: number;
+function MoveRow({ move, index, open, onToggle, onSwap, onWord, answers, width, markRef }: {
+  markRef?: MarkRef; move: Move; index: number; open: boolean; onToggle: () => void; onSwap: (move: Move) => void; onWord: (slot: SlotId) => void; answers: Answers; width: number;
 }) {
   const { c, reduceMotion, large } = useTalk();
   const others = swapsFor(move.pattern, answers).filter((m) => m.id !== move.id);
@@ -159,7 +161,7 @@ function MoveRow({ move, index, open, onToggle, onSwap, onWord, answers, width }
           <View style={s.moveText}>
             <T role="strong">{move.name}</T>
             <T role="small" color={c.soft}>{setsLine(move)}</T>
-            {said ? <View style={s.because}><T role="small" color={c.soft}>you said</T><Mark slot={said.slot} text={said.text} /></View> : null}
+            {said ? <View style={s.because}><T role="small" color={c.soft}>you said</T><View ref={(v) => markRef?.(move.pattern, said.slot, said.text, v)} collapsable={false} style={s.markBox}><Mark slot={said.slot} text={said.text} /></View></View> : null}
           </View>
           <Icon name={open ? 'chevron-up' : 'chevron-down'} size={sp.xl + 2} color={c.action} />
         </Pressable>
@@ -366,8 +368,8 @@ const s = StyleSheet.create({
   footerLoose: { paddingHorizontal: 0 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: sp.md },
   name: { flex: 1, minWidth: 0, minHeight: L.target, borderWidth: stroke.hair, borderRadius: L.radius.button, paddingHorizontal: sp.lg },
-  sessions: { flexGrow: 0, marginHorizontal: -L.gutter, overflow: 'visible' },
-  sessionsRow: { paddingHorizontal: L.gutter, gap: sp.sm + 2 },
+  sessions: { flexGrow: 0, marginHorizontal: -L.gutter, marginVertical: -M.drop },
+  sessionsRow: { paddingHorizontal: L.gutter, paddingVertical: M.drop, gap: sp.sm + 2 },
   session: { borderRadius: L.radius.tile, paddingHorizontal: sp.lg, paddingVertical: sp.md },
   moves: { gap: sp.sm, marginHorizontal: -sp.sm },
   move: { borderRadius: L.radius.sheet },
@@ -376,6 +378,7 @@ const s = StyleSheet.create({
   thumb: { width: L.thumb, height: L.thumb, borderRadius: L.thumb / 2, alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' },
   moveText: { flex: 1, minWidth: L.target * 3, gap: sp.xs / 2 },
   because: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: sp.sm, rowGap: sp.xs / 2 },
+  markBox: { flexShrink: 1 },
   detail: { paddingHorizontal: sp.lg, paddingBottom: sp.lg, gap: sp.md },
   figure: { alignItems: 'center' },
   cues: { gap: sp.sm },

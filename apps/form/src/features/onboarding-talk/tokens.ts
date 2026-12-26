@@ -76,7 +76,7 @@ export const talkLayout = {
 export const talkMotion = {
   /** Per-word step when the coach speaks, and the longest any line may take to finish arriving. */
   wordStep: 34, lineMax: 420, wordIn: 180,
-  flight: 420, underline: 320, chipIn: 220, chipStep: 26, camera: { stiffness: 150, damping: 23, mass: 1 },
+  flight: 420, planStep: 110, drop: 18, underline: 320, chipIn: 220, chipStep: 26, camera: { stiffness: 150, damping: 23, mass: 1 },
   toss: { wait: 180, step: 90, time: 760, from: 150, height: 170 },
   land: { stiffness: 420, damping: 22, mass: 1 }, calm: 120,
 } as const;

@@ -126,7 +126,7 @@ function Blank({ slot, role }: { slot: SlotId; role: TalkTypeRole }) {
   );
 }
 
-export type Flight = Readonly<{ id: number; text: string; slot: SlotId; from: { x: number; y: number; w: number; h: number }; to: { x: number; y: number; h: number } }>;
+export type Flight = Readonly<{ id: number; text: string; slot: SlotId; from: { x: number; y: number; w: number; h: number }; to: { x: number; y: number; h: number }; /** Milliseconds it waits where it was said before setting off. */ wait?: number }>;
 
 /** Words on their way from where you said them to their place in the sentence. Purely decorative: taps pass through. */
 export function Flights({ flights, onDone }: { flights: readonly Flight[]; onDone: (id: number) => void }) {
@@ -141,10 +141,11 @@ function FlyingWords({ flight, onDone }: { flight: Flight; onDone: (id: number) 
   const done = useRef(onDone);
   done.current = onDone;
   useEffect(() => {
-    at.value = withTiming(1, { duration: M.flight, easing: Easing.bezier(0.3, 0, 0.15, 1) });
-    const timer = setTimeout(() => done.current(flight.id), M.flight);
+    const wait = flight.wait ?? 0;
+    at.value = withDelay(wait, withTiming(1, { duration: M.flight, easing: Easing.bezier(0.3, 0, 0.15, 1) }));
+    const timer = setTimeout(() => done.current(flight.id), wait + M.flight);
     return () => clearTimeout(timer);
-  }, [at, flight.id]);
+  }, [at, flight.id, flight.wait]);
   const { from, to } = flight;
   const style = useAnimatedStyle(() => {
     const p = at.value;

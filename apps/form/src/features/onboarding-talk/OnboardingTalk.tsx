@@ -151,6 +151,34 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [landing]);
 
+  // The plan is made of what was said: each word leaves the sentence and lands beside the movement it shaped.
+  const lifting = useRef(new Map<SlotId, Origin>());
+  const marks = useRef(new Map<string, { slot: SlotId; text: string; view: View }>());
+  const setMark = useCallback((key: string, slot: SlotId, text: string, view: View | null) => { if (view) marks.current.set(key, { slot, text, view }); else marks.current.delete(key); }, []);
+  const liftWords = () => { lifting.current.clear(); wordViews.current.forEach((view, slot) => measure(view, (o) => { if (o.y > 0 && o.y < size.height) lifting.current.set(slot, o); })); };
+  useLayoutEffect(() => {
+    if (screen !== 'plan' || !lifting.current.size) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const drift = slide.value;
+      let n = 0;
+      marks.current.forEach(({ slot, text, view }) => {
+        const from = lifting.current.get(slot);
+        if (!from) return;
+        measure(view, (seen) => {
+          const y = seen.y - drift + M.drop; // rows are still settling onto the table
+          if (y > size.height - L.gutter * 5) return;
+          const id = (flightId.current += 1);
+          const wait = (n += 1) * M.planStep;
+          setFlights((all) => [...all, { id, slot, text, wait, from: { ...from, x: Math.min(from.x, size.width - L.gutter * 6) }, to: { x: seen.x, y, h: seen.h } }]);
+        });
+      });
+      lifting.current.clear();
+    });
+    return () => cancelAnimationFrame(frame);
+    // Runs once as the plan is laid out.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
+
   /* ---------------- moving through the talk ---------------- */
 
   const go = (next: Place) => { setTrail((t) => [...t, at]); setAt(next); setListening(false); setDraft(''); };
@@ -310,9 +338,9 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
                 ) : null}
               </>
             ) : screen === 'recap' ? (
-              <RecapScreen answers={answers} onWord={fix} setAnswers={setAnswers} onPlan={() => { setSaid(''); go({ screen: 'plan', step: 'main' }); }} />
+              <RecapScreen answers={answers} onWord={fix} setAnswers={setAnswers} wordRef={setWord} onPlan={() => { liftWords(); setSaid(''); go({ screen: 'plan', step: 'main' }); }} />
             ) : screen === 'plan' ? (
-              <PlanScreen answers={answers} onWord={fix} onOn={() => go({ screen: 'start', step: 'main' })} width={size.width} />
+              <PlanScreen answers={answers} markRef={setMark} onWord={fix} onOn={() => go({ screen: 'start', step: 'main' })} width={size.width} />
             ) : screen === 'start' ? (
               <StartScreen answers={answers} practised={practised} setPractised={setPractised} onFull={() => setPanel('full')} note={startNote} onOn={() => go({ screen: 'save', step: 'main' })} width={size.width} />
             ) : screen === 'save' ? (

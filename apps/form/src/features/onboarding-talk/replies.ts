@@ -174,15 +174,15 @@ export const SAMPLE_SPEECH: Readonly<Record<TurnId, string>> = {
 export type Why = Readonly<{ title: string; body: string; source?: Readonly<{ title: string; publisher: string; url: string }> }>;
 /** The question-mark explanation: why it is asked, and exactly what it changes (see firstPlan in model.ts). */
 export const WHY: Readonly<Record<TurnId, Why>> = {
-  goal: { title: 'Why ask what it’s for?', body: 'It decides which movements come first, so the ones that matter most to you never get squeezed out. If you name a few, the first one leads. You can change it whenever you like.' },
+  goal: { title: 'Why ask what it’s for?', body: 'It decides which movements come first, so the ones that matter most to you stay in when time is short. If you name a few, the first one leads. You can change it whenever you like.' },
   look: { title: 'What does this change?', body: 'Only how the app looks: larger words and stronger contrast. Your plan stays exactly the same, and you can switch at any time.' },
-  experience: { title: 'Why ask what you’ve done?', body: 'If it’s new to you, we learn the movements before adding weight and take a longer warm-up. If you train most weeks and have half an hour or more, you get a third set.' },
+  experience: { title: 'Why ask what you’ve done?', body: 'If it’s new to you, squats and hinges start without weight and the warm-up is longer. If you train most weeks and have half an hour or more, you get a third set.' },
   days: {
     title: 'Why ask about days?', body: 'Your days shape the week in your plan. CDC describes a general adult target that includes muscle-strengthening activity on at least two days a week. That is guidance for everyone, not a rule for starting.',
     source: { title: 'Adult Activity: An Overview', publisher: 'CDC', url: 'https://www.cdc.gov/physical-activity-basics/guidelines/adults.html' },
   },
   minutes: { title: 'Why ask how long?', body: 'It sets how many movements fit without rushing: three in 15 minutes, four in 20, five in 30 and six in 45. The ones that suit your goal come first.' },
-  place: { title: 'Why ask where, and with what?', body: 'You only get movements you can do with what’s there. Weights bring presses, rows and carries. With nothing at all, a wall and your own bodyweight do the work.' },
+  place: { title: 'Why ask where, and with what?', body: 'It decides which version of each movement you get. Weights can bring presses, rows and carries. With no gear, a wall, a seat and your own bodyweight do the work.' },
   care: { title: 'Why ask about sore spots?', body: 'This isn’t a diagnosis. It changes which movements are chosen. If something is new, severe or getting worse, the movements that load it wait until it’s been checked. You can skip this.' },
   age: { title: 'Why ask my age?', body: 'It sets only your warm-up and rest. From 60, that’s a five-minute warm-up and 90 seconds between sets. You can keep it private.' },
 };
