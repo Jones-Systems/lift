@@ -15,8 +15,17 @@ import { FoundationProvider } from '../../src/features/shared/foundation';
 import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 
 jest.mock('expo-crypto', () => ({
-  ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
   randomUUID: () => require('node:crypto').randomUUID(),
+  CryptoDigestAlgorithm: { SHA256: 'sha256' },
+  digestStringAsync: async (algorithm: string, value: string) => require('node:crypto').createHash(algorithm).update(value).digest('hex'),
+}));
+// A set must be stored locally before the server can receive it and hold its reply.
+const mockDevice = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only', isAvailableAsync: async () => true,
+  getItemAsync: async (key: string) => mockDevice.get(key) ?? null,
+  setItemAsync: async (key: string, value: string) => { mockDevice.set(key, value); },
+  deleteItemAsync: async (key: string) => { mockDevice.delete(key); },
 }));
 
 type Kind = 'full' | 'one' | 'none';
@@ -62,8 +71,9 @@ async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', mis
     if (path === '/v1/workout-sessions/active') return json({ session: history.find(item => (item as { status: string }).status === 'active') ?? null });
     if (path === '/v1/workout-sessions/session/sets') {
       await new Promise<void>(resolve => { state.answerSet = resolve; });
-      const { expectedRevision: _, ...sent } = JSON.parse(String(init!.body));
-      return json({ set: { ...sent, id: 'logged', revision: 1, createdAt: at, updatedAt: at }, sessionRevision: 2 });
+      const { expectedRevision: _, next, ...sent } = JSON.parse(String(init!.body));
+      return json({ set: { ...sent, id: sent.id ?? 'logged', setNumber: next ? 1 : sent.setNumber,
+        revision: 1, createdAt: at, updatedAt: at }, sessionRevision: 2 });
     }
     throw new Error(`Unexpected request ${path}`);
   });
@@ -87,7 +97,7 @@ async function open() {
 beforeEach(() => { jest.useFakeTimers({ now: new Date('2026-12-25T17:00:00.000Z'), doNotFake: ['hrtime', 'nextTick', 'performance', 'queueMicrotask',
   'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval',
   'setTimeout', 'clearTimeout'] }); });
-afterEach(async () => { await cleanup(); jest.useRealTimers(); });
+afterEach(async () => { await cleanup(); mockDevice.clear(); jest.useRealTimers(); });
 
 test('Progress opens Trends with one request that names the phone zone', async () => {
   const { calls } = await mount();
