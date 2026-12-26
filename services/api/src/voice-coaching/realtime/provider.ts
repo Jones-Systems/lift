@@ -52,6 +52,7 @@ export interface LiveControl {
 
 export interface RealtimeProvider {
   readonly capability: { available: boolean; provider: 'openai-live'; reason?: string };
+  /** Once dispatch is possible, report uncertain effects as an unknown outcome. Only pre-dispatch failures may throw. */
   createCall(scope: CoachingRequestScope, input: { safetyId: string; offer: string },
     remember: (providerId: string) => void): Promise<ProviderOutcome<string>>;
   attach(providerId: string, listener: LiveListener): LiveControl;
@@ -84,7 +85,8 @@ export function createLiveProvider(settings: LiveSettings, network: LiveNetwork 
   return {
     capability: { available: true, provider: 'openai-live' },
     async createCall(scope, { safetyId, offer }, remember) {
-      scope.assertCurrent();
+      try { scope.assertCurrent(); }
+      catch { return classifyRealtimeFailure({ dispatch: 'not_sent' }); }
       try {
         const response = await network.post(sessions, {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),

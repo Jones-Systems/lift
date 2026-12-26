@@ -6,6 +6,10 @@ import type { CoachContext } from './context.js';
 import { mentionedExercise } from './proposals.js';
 
 export function safetyReply(message: string): string | null {
+  return safetyWarning(message)?.reply ?? null;
+}
+
+export function safetyWarning(message: string): { priority: 1 | 2; reply: string } | null {
   const text = message.toLowerCase()
     .replace(/\bcan\s*['\u2018\u2019\u02bc\u02b9\u2032\uff07\u0060]\s*t\b/g, 'cant')
     .replace(/[’']/g, '')
@@ -13,9 +17,9 @@ export function safetyReply(message: string): string | null {
   const emergency = /\b(?:medical emergency|emergency|heart attack|stroke|passed out|blacked out|fainted|cant breathe|can ?not breathe|difficulty breathing|shortness of breath|trouble breathing)\b/;
   const chest = /\bchest\b.{0,35}\b(pains?|pressure|ache|aches|hurt|hurts|tight|tightness|burning|discomfort|heavy|heaviness|squeezing)\b|\b(pains?|pressure|burning|tightness|discomfort|ache)\b.{0,35}\bchest\b/;
   if (emergency.test(text) || chest.test(text))
-    return 'Stop exercising now and call your local emergency services immediately. Do not drive yourself. I can’t assess this safely here. Your plan is unchanged.';
+    return { priority: 2, reply: 'Stop exercising now and call your local emergency services immediately. Do not drive yourself. I can’t assess this safely here. Your plan is unchanged.' };
   if (/\b(pain\w*|aches?|aching|sharp|radiat\w+|shooting|dizz\w*|light ?headed\w*|faint\w*|numb\w*|tingl\w*|hurts?|hurting|injur\w*|diagnos\w*|torn|tear|tore|sprain\w*|fractur\w*|strain(?:ed)?|swelling|swollen|dislocat\w*|did i break|broken)\b/.test(text))
-    return 'Stop exercising and get to a safe resting position. Seek medical evaluation before resuming. If symptoms are severe or worsening, call emergency services now. I can’t diagnose an injury or recommend training through it. Your plan is unchanged.';
+    return { priority: 1, reply: 'Stop exercising and get to a safe resting position. Seek medical evaluation before resuming. If symptoms are severe or worsening, call emergency services now. I can’t diagnose an injury or recommend training through it. Your plan is unchanged.' };
   return null;
 }
 

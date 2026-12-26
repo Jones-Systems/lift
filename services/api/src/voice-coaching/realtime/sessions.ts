@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DomainError } from '../../errors.js';
 import type { AccountContext, LifecycleBindings } from '../../lifecycle/types.js';
+import type { ProviderOutcome } from '../contracts.js';
 import { CoachingSessionController } from '../session-controller.js';
 import type { LiveJournal } from './journal.js';
 import type { LiveControl, LiveEvent, RealtimeProvider } from './provider.js';
@@ -24,7 +25,7 @@ type Call = {
   screen: LiveScreen;
   control?: LiveControl;
   expires: number;
-  presence: number;
+  presence?: number;
   seen: Set<string>;
   ending: boolean;
   confirmed: boolean;
@@ -47,7 +48,7 @@ export function createLiveSessions(bindings: Bindings) {
   const calls = new Map<string, Call>();
   let draining = false;
   const make = (operation: string): Call => ({
-    operation, expires: now() + hour, presence: now() + lease,
+    operation, expires: now() + hour,
     screen: new LiveScreen(), seen: new Set(), ending: false, confirmed: false,
     lastContact: now(), revision: 0, generation: 0, nextCheck: 0, attempts: 0, seconds: 0, started: false,
   });
@@ -56,7 +57,7 @@ export function createLiveSessions(bindings: Bindings) {
     try {
       call.owner.scope.assertCurrent();
       bindings.authorize(call.owner.scope.actor);
-      if (!draining && now() < Math.min(call.expires, call.presence, call.reconnect?.until ?? Infinity)) return true;
+      if (!draining && now() < Math.min(call.expires, call.presence ?? Infinity, call.reconnect?.until ?? Infinity)) return true;
     } catch { /* Revocation, deletion and unavailable authorization all end the call. */ }
     end(call);
     return false;
@@ -125,11 +126,9 @@ export function createLiveSessions(bindings: Bindings) {
     if (event.type === 'session.input_transcript.delta' || event.type === 'session.output_transcript.delta') {
       // Late fragments during close still matter. An hour ending cannot revoke a safety reply.
       if (!call.owner) return;
-      const warned = call.screen.warning;
       const input = event.type === 'session.input_transcript.delta';
       if (input) call.generation++;
-      call.screen.append(input ? 'input' : 'output', event.delta, event.end_ms, event.event_id);
-      if (!warned && call.screen.warning) {
+      if (call.screen.append(input ? 'input' : 'output', event.delta, event.end_ms, event.event_id)) {
         changed(call);
         if (current(call) && !call.reconnect) call.control!.instruct(randomUUID(),
           'Stop speaking. The app is giving a fixed safety warning. Do not repeat it or advise through symptoms. Wait for another question.');
@@ -159,6 +158,7 @@ export function createLiveSessions(bindings: Bindings) {
         if (!owner || screen.warning) return;
         void lookup(owner.scope, screen.input, bindings.grounding).then(content => {
           if (!current(call) || screen.warning || call.reconnect || generation !== call.generation) return;
+          screen.finishInput();
           call.control!.answer(event.delegation.id, content);
         }).catch(() => end(call));
         break;
@@ -221,29 +221,28 @@ export function createLiveSessions(bindings: Bindings) {
     calls.set(operation, call);
     const cancel = () => end(call);
     signal.addEventListener('abort', cancel, { once: true });
-    let refused = false;
+    let result: ProviderOutcome<string> | undefined;
     try {
-      const result = await provider.createCall(owner.scope, { safetyId, offer }, id => {
+      result = await provider.createCall(owner.scope, { safetyId, offer }, id => {
         call.providerId = id;
         journal.remember(operation, id);
       });
-      if (result.kind === 'rejected' && !call.providerId) {
-        refused = true;
-        journal.refuse(operation);
-        call.confirmed = true;
-      }
       if (result.kind !== 'succeeded' || !call.providerId || !current(call)) throw new Error('live_creation_failed');
       const ready = new Promise<boolean>(resolve => { call.attached = resolve; });
       attach(call);
       if (!await ready || !current(call)) throw new Error('live_attach_failed');
+      // The phone cannot renew presence until it receives the negotiated answer.
       call.presence = now() + lease;
       return { sdp: result.value, remainingMs: Math.floor(call.expires - now()) };
     } catch {
       end(call);
       if (calls.has(operation) && call.providerId && !call.control && !call.attempts && !call.confirmed) attach(call);
-      if (refused) {
+      if (!call.providerId && (!result || result.kind === 'rejected' || result.kind === 'not_dispatched')) {
+        try {
+          journal.refuse(operation);
+          call.confirmed = true;
+        } catch { report('live_journal_failed'); }
         if (call.confirmed) throw new DomainError(503, 'live_start_refused', 'The call did not start. Try again.');
-        report('live_journal_failed');
       } else if (!call.providerId) report('live_create_unknown');
       throw new DomainError(503, 'live_start_unconfirmed');
     } finally {
@@ -261,11 +260,8 @@ export function createLiveSessions(bindings: Bindings) {
     if (action === 'stop') end(call);
     const listening = current(call);
     if (listening) {
-      call.presence = now() + lease;
-      if (action === 'resume' && !call.reconnect && call.screen.warning?.id === warningId) {
-        call.screen.resume(warningId);
-        changed(call);
-      }
+      if (call.presence !== undefined) call.presence = now() + lease;
+      if (action === 'resume' && !call.reconnect && call.screen.resume(warningId)) changed(call);
     }
     // Media ends immediately. The independent stop request can still collect a final
     // warning when the data channel or hour clock beats the last sideband fragment.

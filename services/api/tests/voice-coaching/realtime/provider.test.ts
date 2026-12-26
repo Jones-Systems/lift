@@ -32,6 +32,8 @@ class Sideband extends EventEmitter {
   terminate() { this.readyState = 3; this.emit('close'); }
   receive(type: string, fields = {}) { this.emit('message', Buffer.from(JSON.stringify({ type, event_id: randomUUID(), ...fields })), false); }
   input(delta: string, fields = {}) { this.receive('session.input_transcript.delta', { delta, start_ms: 10, end_ms: 100, ...fields }); }
+  output(delta: string) { this.receive('session.output_transcript.delta', { delta, start_ms: 100, end_ms: 200 }); }
+  delegate(id: string) { this.receive('session.delegation.created', { delegation: { id, target: 'client' }, offset_ms: 125 }); }
   closed() {
     this.receive('session.closed', { event_id: 'final', session, reason: 'close_requested',
       usage: { seconds: 33, active_seconds: 30, paused_seconds: 3 } });
@@ -44,6 +46,7 @@ function fixture(t: TestContext, path = ':memory:') {
   const sockets: Sideband[] = [], posts: RequestInit[] = [], reports: string[] = [];
   const state = {
     now: 0, valid: true, allowed: true, grounded: true, disclosed: true, requests: 0,
+    autoOpen: true, gap: false, transcripts: [] as string[], commentaries: 0,
     respond: async () => Response.json(accepted, { status: 201 }),
   };
   const provider = createLiveProvider(settings, {
@@ -57,7 +60,7 @@ function fixture(t: TestContext, path = ':memory:') {
       assert.deepEqual(options.headers, { Authorization: 'Bearer synthetic' });
       const socket = new Sideband();
       sockets.push(socket);
-      queueMicrotask(() => socket.emit('open'));
+      if (state.autoOpen) queueMicrotask(() => socket.emit('open'));
       return socket as unknown as WebSocket;
     },
   });
@@ -65,15 +68,23 @@ function fixture(t: TestContext, path = ':memory:') {
     provider, journal, now: () => state.now, report: reason => reports.push(reason),
     lifecycle: { assertActive() { if (!state.valid) throw new DomainError(401, 'revoked'); } },
     authorize() { if (!state.allowed) throw new DomainError(403, 'forbidden'); },
-    grounding: () => state.grounded ? {
+    grounding: (_scope, transcript) => state.grounded ? {
       grounding: {
-        host: { configured: true, answer() { state.requests++; return { status: 'informative' } as GroundedAnswer; } },
+        host: { configured: true, answer() {
+          state.requests++;
+          state.transcripts.push(transcript);
+          return { status: state.gap ? 'gap' : 'informative' } as GroundedAnswer;
+        } },
         request: { retrieval: { query: 'synthetic', topic: 'EXU-B5', access: 'full', limit: 1 },
           context: { revision: 'one', facts: [], supersedesRevision: null } },
         assertAuthorized() {}, assertDisclosureAllowed() { assert.ok(state.disclosed); },
         maxTextCharacters: 1024, maxProviderTextBytes: 4096,
       },
-      commentary(text) { assert.match(text, /informative/); return 'Approved reply.'; },
+      commentary(text) {
+        state.commentaries++;
+        if (!state.gap) assert.match(text, /informative/);
+        return 'Approved reply.';
+      },
     } : undefined,
   });
   t.after(() => sessions.close());
@@ -84,7 +95,7 @@ function fixture(t: TestContext, path = ':memory:') {
     active().receive('session.started', { session });
     return active();
   };
-  return { sessions, journal, key, operation, sockets, posts, reports, state, active, start,
+  return { sessions, provider, journal, key, operation, sockets, posts, reports, state, active, start,
     advance(ms: number) { state.now += ms; sessions.tick(); },
     status: (action: 'events' | 'stop' | 'resume' = 'events', revision = -1, warningId = '') =>
       sessions.status(actor, key, action, signal, revision, warningId) };
@@ -110,6 +121,56 @@ test('possible dispatch remains unknown without documented rejection evidence', 
   });
   assert.equal(classifyRealtimeFailure({ dispatch: 'not_sent' }).kind, 'not_dispatched');
   assert.equal(classifyRealtimeFailure({ dispatch: 'may_have_been_sent', rejection: 'documented_no_effect' }).kind, 'rejected');
+});
+
+test('a failed scope check before dispatch produces a not-sent outcome without a POST', async t => {
+  const f = fixture(t);
+  const scope = { actor, signal, assertCurrent() { throw new Error('revoked'); } };
+  const result = await f.provider.createCall(scope, { safetyId: 'synthetic', offer }, () => assert.fail());
+  assert.equal(result.kind, 'not_dispatched');
+  assert.equal(f.posts.length, 0);
+});
+
+for (const failure of ['not_dispatched', 'revoked scope', 'pre-dispatch throw']) {
+  test(failure + ' frees the account for a new operation and retains the duplicate guard', async t => {
+    const f = fixture(t), create = f.provider.createCall;
+    f.provider.createCall = async (...args) => {
+      if (failure === 'not_dispatched') return { kind: 'not_dispatched', reason: 'not_sent' };
+      if (failure === 'pre-dispatch throw') throw new Error('not sent');
+      f.state.valid = false;
+      return create(...args);
+    };
+    await assert.rejects(f.start(), (e: unknown) => e instanceof DomainError && e.status === 503);
+    assert.equal(f.posts.length, 0);
+    assert.deepEqual(f.journal.pending(), []);
+    assert.equal(f.sessions.pending, false);
+    assert.deepEqual(f.reports, []);
+    f.provider.createCall = create;
+    f.state.valid = true;
+    await assert.rejects(f.start(), /already_requested/);
+    const next = await f.sessions.start(actor, randomUUID(), offer, signal);
+    assert.equal(next.sdp, accepted.transport.sdp);
+    assert.equal(f.posts.length, 1);
+  });
+}
+
+test('presence starts after an 8s creation and 3s attach, while the hour includes both', async t => {
+  const f = fixture(t);
+  f.state.autoOpen = false;
+  f.state.respond = async () => {
+    f.advance(8000);
+    return Response.json(accepted, { status: 201 });
+  };
+  const starting = f.sessions.start(actor, f.key, offer, signal);
+  await flush();
+  const socket = f.active();
+  f.advance(3000);
+  socket.emit('open');
+  assert.deepEqual(await starting, { sdp: accepted.transport.sdp, remainingMs: 3600000 - 11000 });
+  f.advance(9999);
+  assert.deepEqual(socket.sent, []);
+  f.advance(1);
+  assert.deepEqual(socket.sent, [{ type: 'session.close' }]);
 });
 
 test('authenticated route binds one account, filters capabilities and never sends account data or credentials through SDP', async t => {
@@ -301,6 +362,93 @@ test('exclusive owner recovers interrupted calls only to close and wait for fina
   assert.ok(second.journal.final(first.operation));
   second.sessions.close();
   t.after(() => rmSync(root, { recursive: true, force: true }));
+});
+
+test('a split emergency replaces a weaker warning, wakes the poll and requires a fresh acknowledgement', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('I have pain', { event_id: 'pain' });
+  const first = await f.status();
+  assert.deepEqual(first.warning, { id: 'pain', reply: safetyReply('I have pain') });
+  const waiting = f.status('events', first.revision);
+  socket.input(' in my chest', { event_id: 'chest' });
+  const next = await Promise.race([waiting, flush()]);
+  assert.ok(next, 'poll was not woken');
+  assert.equal(next.revision, first.revision + 1);
+  assert.deepEqual(next.warning, { id: 'chest', reply: safetyReply('I have pain in my chest') });
+  assert.notEqual(next.warning?.reply, first.warning?.reply);
+  socket.input(' now');
+  socket.output('My arm hurts');
+  const stale = await f.status('resume', -1, 'pain');
+  assert.deepEqual(stale.warning, next.warning);
+  assert.equal(stale.revision, next.revision);
+  assert.equal((await f.status('resume', -1, 'chest')).warning, null);
+});
+
+test('late input can escalate an active warning even if the assistant was still speaking', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('I have pain', { event_id: 'first' });
+  socket.output('…');
+  socket.input(' in my chest', { event_id: 'second' });
+  const result = await f.status('resume', -1, 'first');
+  assert.deepEqual(result.warning, { id: 'second', reply: safetyReply('I have pain in my chest') });
+});
+
+test('a gap gives no commentary and warning screening stays active', async t => {
+  const f = fixture(t), socket = await f.start();
+  f.state.gap = true;
+  socket.input('How can I train?');
+  socket.delegate('gap');
+  await flush();
+  assert.equal(f.state.requests, 1);
+  assert.equal(f.state.commentaries, 0);
+  assert.deepEqual(socket.sent, [{ type: 'session.commentary.append', delegation_id: 'gap', content: unavailable }]);
+  socket.input('I have chest pain');
+  socket.delegate('warning');
+  await flush();
+  assert.equal((await f.status()).warning?.reply, safetyReply('I have chest pain'));
+  assert.equal(socket.sent.at(-1)?.type, 'session.instructions.append');
+  assert.equal(f.state.requests, 1);
+  assert.equal(f.state.commentaries, 0);
+});
+
+for (const boundary of ['assistant output', 'completed delegation']) {
+  test(boundary + ' isolates the next grounding query without splitting streamed words', async t => {
+    const f = fixture(t), socket = await f.start();
+    socket.input('How should I program chest day?');
+    if (boundary === 'assistant output') socket.output('Let’s see.');
+    else { socket.delegate('first'); await flush(); }
+    socket.input('What about pro');
+    socket.input('tein timing?');
+    socket.delegate('second');
+    await flush();
+    assert.equal(f.state.transcripts.at(-1), 'What about protein timing?');
+    assert.equal(socket.sent.at(-1)?.content, 'Approved reply.');
+  });
+}
+
+test('a superseded delegation cannot answer or erase the rest of a streamed question', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('What about pro');
+  socket.delegate('premature');
+  socket.input('tein timing?');
+  await flush();
+  assert.equal(socket.sent.length, 0);
+  socket.delegate('complete');
+  await flush();
+  assert.equal(f.state.transcripts.at(-1), 'What about protein timing?');
+  assert.equal(socket.sent.at(-1)?.delegation_id, 'complete');
+});
+
+test('chest day in a previous turn cannot turn a later mention of pain into an emergency', async t => {
+  const f = fixture(t), socket = await f.start();
+  socket.input('chest day');
+  socket.output('Okay.');
+  socket.input('I have no pain');
+  const result = await f.status();
+  assert.equal(result.warning?.reply ?? null, safetyReply('I have no pain'));
+  assert.notEqual(result.warning?.reply, safetyReply('chest pain'));
+  assert.equal(result.inputThrough, 100);
+  assert.equal(result.outputThrough, 200);
 });
 
 test('a split warning during speech wakes a pending request and a new question is possible after acknowledgement', async t => {
