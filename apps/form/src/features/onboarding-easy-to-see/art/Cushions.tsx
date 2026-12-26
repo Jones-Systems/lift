@@ -1,8 +1,8 @@
-// A soft stack: one cushion for every thing to go gently with. A new one drops on top and squashes; when one goes, the
-// rest settle down onto each other. They get flatter together so the stack always fits, with a warm bottle beside it.
+// A soft stack: one cushion for every thing to go gently with. A new one settles on top; when one goes, the rest come
+// down onto each other. They get flatter together so the stack always fits, with a warm bottle beside it.
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { G } from 'react-native-svg';
 import { useLook } from '../look';
 import { Hop } from '../parts';
@@ -24,37 +24,27 @@ function restack(before: readonly Place[], labels: readonly string[], all: reado
   return next.slice(0, COVERS.length);
 }
 
-function Cushion({ place, index, count, thick, width, height, from }: { place: Place | null; index: number; count: number; thick: number; width: number; height: number; from?: Point }) {
+function Cushion({ place, index, count, thick, width, height }: { place: Place | null; index: number; count: number; thick: number; width: number; height: number }) {
   const { c, still } = useLook();
   const unit = width / S.width;
   const boxHeight = height / unit;
   const lift = index * thick * (1 - S.overlap) * unit;
-  // A cushion that was just tapped comes from where it lay; otherwise it drops from above.
-  const [origin] = useState(still || !place ? undefined : from);
-  const flies = !!origin;
-  const x = useSharedValue(origin ? origin.x - S.middle * unit : 0);
-  const grow = useSharedValue(flies ? S.small : 1);
-  const y = useSharedValue(still || !place ? -lift : origin ? origin.y - height + (S.foot + thick / 2) * unit : -lift - S.drop * unit);
+  // A new cushion settles into its place from just above it; the others only make room.
+  const y = useSharedValue(still || !place ? -lift : -lift - S.drop * unit);
+  const grow = useSharedValue(still || !place ? 1 : S.big);
   const squash = useSharedValue(1);
   const first = useRef(true);
   useEffect(() => {
     const fresh = first.current && !!place;
     first.current = false;
-    if (still) { y.value = -lift; x.value = 0; grow.value = 1; squash.value = 1; return; }
-    if (fresh && flies) {
-      x.value = withTiming(0, { duration: S.flyMs });
-      grow.value = withTiming(1, { duration: S.flyMs });
-      y.value = withSequence(withTiming(-lift - S.arc * unit, { duration: S.flyMs, easing: Easing.out(Easing.quad) }), withSpring(-lift, S.fall));
-    } else {
-      x.value = withTiming(0, { duration: S.flyMs });
-      grow.value = 1;
-      y.value = withSpring(-lift, S.fall);
-    }
-    squash.value = withDelay(fresh ? (flies ? S.flyMs + S.each * 3 : S.each * 5) : index * S.each, withSequence(withTiming(fresh ? S.squash : S.nudge, { duration: 90 }), withSpring(1, S.wobble)));
-  }, [count, flies, grow, index, lift, place, squash, still, unit, x, y]);
+    if (still) { y.value = -lift; grow.value = 1; squash.value = 1; return; }
+    y.value = withSpring(-lift, S.fall);
+    grow.value = withSpring(1, S.fall);
+    squash.value = withDelay(fresh ? S.each * 4 : index * S.each, withSequence(withTiming(fresh ? S.squash : S.nudge, { duration: 90 }), withSpring(1, S.wobble)));
+  }, [count, grow, index, lift, place, squash, still, y]);
   // Squash towards the cushion's own foot, not the middle of the box.
   const motion = useAnimatedStyle(() => ({ transform: [
-    { translateX: x.value }, { translateY: y.value + (1 - squash.value) * (height / 2) }, { scaleY: squash.value * grow.value }, { scaleX: (1 + (1 - squash.value) * 0.32) * grow.value },
+    { translateY: y.value + (1 - squash.value) * (height / 2) }, { scaleY: squash.value * grow.value }, { scaleX: (1 + (1 - squash.value) * 0.32) * grow.value },
   ] }));
   const cover = place ? COVERS[place.cover] : PLAIN;
   const foot = boxHeight - S.foot;
@@ -92,7 +82,7 @@ function WarmBottle({ width, height, count }: { width: number; height: number; c
             <Cut d={block(-9, -112, 18, 16, 5)} fill={art.skyDeep} />
             <Cut d="M-20 -103 Q0 -108 20 -103 Q24 -97 17 -92 Q11 -86 14 -80 Q32 -76 34 -58 L36 -14 Q36 0 22 0 H-22 Q-36 0 -36 -14 L-34 -58 Q-32 -76 -14 -80 Q-11 -86 -17 -92 Q-24 -97 -20 -103 Z" fill={art.tomato}>
               <Mark d="M20 -120 H50 V10 H12 Q26 -40 20 -120 Z" color={art.tomatoDeep} />
-              <Mark d="M-22 -58 V-16 M-11 -62 V-13 M0 -63 V-12 M11 -62 V-13 M22 -58 V-16" color={art.tomatoDeep} thick={4} />
+              <Mark d="M-24 -56 V-16 M-16 -60 V-13 M-8 -62 V-12 M0 -63 V-12 M8 -62 V-12 M16 -60 V-13 M24 -56 V-16" color={art.tomatoDeep} thick={2.2} />
             </Cut>
           </At>
         </PenProvider>
@@ -101,11 +91,8 @@ function WarmBottle({ width, height, count }: { width: number; height: number; c
   );
 }
 
-type Point = Readonly<{ x: number; y: number }>;
-
-/** `all` lists every label there can be, so each keeps its own cover on every page. `from` says where a label's cushion lay
- *  before it was tapped, in points from this picture's top left. */
-export function Cushions({ labels, width, height, all, from }: { labels: readonly string[]; width: number; height: number; all?: readonly string[]; from?: (label: string) => Point | undefined }) {
+/** `all` lists every label there can be, so each keeps its own cover on every page. */
+export function Cushions({ labels, width, height, all }: { labels: readonly string[]; width: number; height: number; all?: readonly string[] }) {
   const key = labels.join('|');
   const [places, setPlaces] = useState(() => ({ key, list: restack([], labels, all) }));
   let list = places.list;
@@ -120,7 +107,7 @@ export function Cushions({ labels, width, height, all, from }: { labels: readonl
     <View style={{ width, height }} testID={`cushions-${count}`} pointerEvents="none">
       {count === 0
         ? <Cushion key="plain" place={null} index={0} count={0} thick={thick} width={width} height={height} />
-        : list.map((place, index) => <Cushion key={place.id} place={place} index={index} count={count} thick={thick} width={width} height={height} from={from?.(place.label)} />)}
+        : list.map((place, index) => <Cushion key={place.id} place={place} index={index} count={count} thick={thick} width={width} height={height} />)}
       <WarmBottle width={width} height={height} count={count} />
     </View>
   );

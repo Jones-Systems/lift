@@ -77,7 +77,8 @@ export function PlanStep({ a, set, ask, go, view, top, open }: StepProps) {
         {moves.map((move, i) => (
           <View key={move.slot} ref={(card) => { cards.current[move.slot] = card; }} style={half[i] ? s.half : s.whole} onLayout={() => bring(move.slot)}>
             <Move move={move} index={i} tone={TONES[i % TONES.length]} unit={a.unit} half={half[i]} open={opened.includes(move.slot)} onOpen={(on) => setOpen(move.slot, on)}
-              onSwap={() => { wants.current = move.slot; set({ swaps: { ...a.swaps, [move.slot]: (a.swaps[move.slot] ?? 0) + 1 } }); }} onSets={(sets) => set({ edits: { ...a.edits, [move.name]: sets } })} />
+              onSwap={() => { wants.current = move.slot; set({ swaps: { ...a.swaps, [move.slot]: (a.swaps[move.slot] ?? 0) + 1 } }); }} onSets={(sets) => set({ edits: { ...a.edits, [move.name]: sets } })}
+              onSuggested={a.edits[move.name] ? () => set({ edits: Object.fromEntries(Object.entries(a.edits).filter(([key]) => key !== move.name)) }) : undefined} />
           </View>
         ))}
       </View>

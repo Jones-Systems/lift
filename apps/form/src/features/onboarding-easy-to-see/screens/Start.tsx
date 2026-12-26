@@ -1,4 +1,4 @@
-// Experience. Each answer is the end of a bar with one, two or three plates on; choosing one loads the big bar the same way.
+// Experience. Each answer has one, two or three plates beside it; choosing one loads the bar in the rack the same way.
 import { StyleSheet, View } from 'react-native';
 import { GrowingBar } from '../art/GrowingBar';
 import { useLook } from '../look';
@@ -19,7 +19,7 @@ export function StartStep({ a, set }: StepProps) {
       <View style={[s.hero, look.small && s.heroSmall]}>
         <GrowingBar level={level} width={look.small ? P.barSmall : look.width * P.barWide} />
       </View>
-      <Heading title="Lifted weights before?" />
+      <Heading title="Have you trained with weights?" />
       <View accessibilityRole="radiogroup" style={s.list}>
         {STARTS.map((start, i) => (
           <PlateChoice key={start.id} plates={PLATES[i]} title={start.title} detail={start.detail} on={a.start === start.id} onPress={() => set({ start: start.id })} testID={`ets-start-${start.id}`} />

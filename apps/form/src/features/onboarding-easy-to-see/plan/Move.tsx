@@ -5,13 +5,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { BigFigure } from '../figure/BigFigure';
 import { Say, useLook } from '../look';
 import type { PlanMove, PlanSet, Unit } from '../model';
-import { BigButton, Glyph, Hop, RoundButton, Settle } from '../parts';
+import { BigButton, Glyph, RoundButton, Settle } from '../parts';
 import { measure as M, type PageTone } from '../tokens';
 import { Big, countOf, countWords, many, Note, setsWords, SetSteps, Show, useSpot, weightWords } from './bits';
 import { plan as P } from './plantokens';
 import { SetEditor } from './SetEditor';
 
-type Props = { move: PlanMove; index: number; tone: PageTone; unit: Unit; half: boolean; open: boolean; onOpen: (open: boolean) => void; onSwap: () => void; onSets: (sets: readonly PlanSet[]) => void };
+type Props = { move: PlanMove; index: number; tone: PageTone; unit: Unit; half: boolean; open: boolean; onOpen: (open: boolean) => void; onSwap: () => void; onSets: (sets: readonly PlanSet[]) => void; onSuggested?: () => void };
 
 export function Move(props: Props) {
   return props.open ? <Opened {...props} /> : <Closed {...props} />;
@@ -33,7 +33,7 @@ function Closed({ move, index, tone, unit, half, onOpen }: Props) {
   const word = countOf(move.sets[0]?.reps ?? '').unit;
   return (
     <Settle index={index} from={1.05}>
-      <Pressable testID={`ets-move-${move.slot}`} accessibilityRole="button" accessibilityState={{ expanded: false }} accessibilityHint="Shows how to do it, every set, and a swap"
+      <Pressable testID={`ets-move-${move.slot}`} accessibilityRole="button" accessibilityState={{ expanded: false }} aria-expanded={false} accessibilityHint="Shows how to do it, every set, and a swap"
         accessibilityLabel={`${move.focus ? 'Main move. ' : ''}${move.name}. ${setsWords(move, unit)}`} onPress={() => onOpen(true)}
         style={({ pressed }) => [half ? s.half : s.closed, { transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
         <View style={{ width: figure, height: figure }}>
@@ -60,11 +60,11 @@ function Closed({ move, index, tone, unit, half, onOpen }: Props) {
   );
 }
 
-function Opened({ move, tone, unit, onOpen, onSwap, onSets }: Props) {
+function Opened({ move, tone, unit, onOpen, onSwap, onSets, onSuggested }: Props) {
   const look = useLook();
   const { c } = look;
   const size = Math.min(P.showMax, look.width * P.show, look.height * P.half);
-  // Swapping replaces the figure: the new one hops in and a line under its name says what changed.
+  // Swapping replaces the figure: the new one settles in and a line under its name says what changed.
   const [swapped, setSwapped] = useState(false);
   return (
     <Settle from={1.03}>
@@ -77,7 +77,7 @@ function Opened({ move, tone, unit, onOpen, onSwap, onSets }: Props) {
           </View>
           <RoundButton glyph="close" label={`Close ${move.name}`} onPress={() => onOpen(false)} testID="ets-close-move" />
         </View>
-        <Hop on={move.name} lift={24} style={s.show}><Show clip={move.clip} tool={move.tool} tone={look.light === 'sunny' ? 'cream' : tone} size={size} testID="ets-figure" /></Hop>
+        <Settle key={`show-${move.name}`} from={1.05} style={s.show}><Show clip={move.clip} tool={move.tool} tone={look.light === 'sunny' ? 'cream' : tone} size={size} testID="ets-figure" /></Settle>
         <View style={s.cues}>
           {move.cues.map((cue, i) => (
             <View key={cue} style={s.cue}>
@@ -88,7 +88,7 @@ function Opened({ move, tone, unit, onOpen, onSwap, onSets }: Props) {
         </View>
         <Say role="body">{`Where you’ll feel it: ${move.feel.charAt(0).toLowerCase()}${move.feel.slice(1)}.`}</Say>
         {move.care ? <Note><Say role="strong" color={c.onCare}>{move.care}</Say></Note> : null}
-        <SetEditor key={move.name} sets={move.sets} tool={move.tool} unit={unit} onChange={onSets} name={move.name} />
+        <SetEditor key={move.name} sets={move.sets} tool={move.tool} unit={unit} onChange={onSets} onSuggested={onSuggested} name={move.name} />
         {move.swapCount > 1 ? <BigButton label="Swap this move" glyph="swap" quiet onPress={() => { setSwapped(true); onSwap(); }} testID="ets-swap" /> : null}
       </View>
     </Settle>

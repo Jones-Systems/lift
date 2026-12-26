@@ -1,12 +1,12 @@
-// How often and how long. One enormous number, seven days where training days come up as suns and rest days as small
-// moons, and three clock faces. The sentence below reads the week back in words.
+// How often and how long. One enormous number, seven days where training days come up as suns and rest days stay
+// quiet rings, and three clock faces. The sentence below reads the week back in words.
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, G, Path } from 'react-native-svg';
 import { DAY_NAMES } from '../../shared/controls/model';
 import { Say, useLook } from '../look';
-import { DAY_KEYS, MINUTE_CHOICES, spreadDays, type DayKey, type Minutes } from '../model';
+import { DAY_KEYS, MINUTE_CHOICES, addDay, dropDay, type DayKey, type Minutes } from '../model';
 import { Ask, RoundButton, Settle, type Explain } from '../parts';
 import { focus, measure as M } from '../tokens';
 import type { StepProps } from '../types';
@@ -14,10 +14,10 @@ import { Heading, Sub } from './bits';
 import { page as P } from './screentokens';
 
 export const WHY_REST: Explain = {
-  title: 'How much is enough?',
+  title: 'How much is enough?', picture: 'armchair',
   body: [
     'Two or three days is a good, steady start. Rest days are part of the plan: they are when you recover.',
-    'CDC describes a general adult target of 150 minutes of moderate activity weekly and muscle-strengthening activity on at least two days. You don’t have to begin there.',
+    'CDC’s general adult target includes muscle-strengthening activity on at least two days a week. You don’t have to begin there.',
     'General information, not medical advice.',
   ],
   source: { text: 'CDC, Adult Activity: An Overview', url: 'https://www.cdc.gov/physical-activity-basics/guidelines/adults.html' },
@@ -33,22 +33,25 @@ export function daysInWords(days: readonly DayKey[]): string {
 export function WeekStep({ a, set, ask }: StepProps) {
   const look = useLook();
   const count = a.days.length;
-  const change = (d: number) => set({ days: spreadDays(Math.min(5, Math.max(1, count + d))) });
+  const rows = look.small || look.roomy ? [DAY_KEYS.slice(0, 4), DAY_KEYS.slice(4)] : [DAY_KEYS];
   const flip = (day: DayKey) => set({ days: DAY_KEYS.filter((d) => (d === day ? !a.days.includes(day) : a.days.includes(d))) });
   return (
     <View>
       <Heading title="How often feels right?" />
       <View style={s.count}>
-        <RoundButton glyph="minus" label="Fewer days" onPress={() => change(-1)} testID="ets-days-less" size={M.button} />
+        <RoundButton glyph="minus" label="Fewer days" off={count === 0} onPress={() => set({ days: dropDay(a.days) })} testID="ets-days-less" size={M.button} />
         <View style={s.number} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${count} ${count === 1 ? 'day' : 'days'} a week`}>
-          <Settle key={count} from={1.35}><Say role="number" align="center">{String(count)}</Say></Settle>
+          <Settle key={count} from={1.12}><Say role="number" align="center">{String(count)}</Say></Settle>
           <Say role="strong" align="center">{count === 1 ? 'day a week' : 'days a week'}</Say>
         </View>
-        <RoundButton glyph="plus" label="More days" onPress={() => change(1)} testID="ets-days-more" size={M.button} />
+        <RoundButton glyph="plus" label="More days" off={count === 7} onPress={() => set({ days: addDay(a.days) })} testID="ets-days-more" size={M.button} />
       </View>
-      <View style={s.days}>
-        {DAY_KEYS.map((day) => <Day key={day} day={day} on={a.days.includes(day)} onPress={() => flip(day)} />)}
-      </View>
+      {rows.map((row) => (
+        <View key={row[0]} style={s.days}>
+          {row.map((day) => <Day key={day} day={day} short={rows.length > 1} on={a.days.includes(day)} onPress={() => flip(day)} />)}
+          {rows.length > 1 && row.length < rows[0].length ? <View style={s.day} /> : null}
+        </View>
+      ))}
       <Say role="body" accessibilityLiveRegion="polite" style={s.words}>{daysInWords(a.days)}</Say>
       <Sub>How long each time?</Sub>
       <View accessibilityRole="radiogroup" style={[s.dials, look.roomy && s.dialsRoomy]}>
@@ -62,27 +65,27 @@ export function WeekStep({ a, set, ask }: StepProps) {
   );
 }
 
-function Day({ day, on, onPress }: { day: DayKey; on: boolean; onPress: () => void }) {
+function Day({ day, short, on, onPress }: { day: DayKey; short: boolean; on: boolean; onPress: () => void }) {
   const { c, still } = useLook();
   const up = useSharedValue(on ? 1 : 0);
   useEffect(() => { up.value = still ? (on ? 1 : 0) : withSpring(on ? 1 : 0, focus.hop); }, [on, still, up]);
-  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 16 }, { scale: 0.52 + up.value * 0.48 }] }));
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 8 }, { scale: 0.6 + up.value * 0.4 }] }));
   return (
-    <Pressable testID={`ets-day-${day}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={DAY_NAMES[day]}
+    <Pressable testID={`ets-day-${day}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={DAY_NAMES[day]}
       accessibilityHint={on ? 'Makes it a rest day' : 'Makes it a training day'} onPress={onPress} style={s.day}>
       <Reanimated.View style={rise}>
         <Svg width={P.sunMax} height={P.sunMax} viewBox="0 0 46 46">
           {on ? (
             <G>
-              <G stroke={c.outlineWidth ? c.ink : c.art.sunDeep} strokeWidth={4.6} strokeLinecap="round">
-                {[0, 45, 90, 135, 180, 225, 270, 315].map((turn) => <Path key={turn} d="M23 2.8 V6.4" transform={`rotate(${turn} 23 23)`} />)}
+              <G stroke={c.ink} strokeWidth={1.8} strokeLinecap="round">
+                {Array.from({ length: 12 }, (_, i) => <Path key={i} d="M23 3 V6.6" transform={`rotate(${i * 30} 23 23)`} />)}
               </G>
-              <Circle cx={23} cy={23} r={13} fill={c.outlineWidth ? c.art.sun : c.art.tomato} stroke={c.ink} strokeWidth={c.outlineWidth ? 3.4 : 0} />
+              <Circle cx={23} cy={23} r={12.5} fill={c.outlineWidth ? c.art.sun : c.art.tomato} stroke={c.ink} strokeWidth={c.outlineWidth ? 2 : 0} />
             </G>
-          ) : <Path d="M30 7.5 A17 17 0 1 0 39.5 31 A14.5 14.5 0 0 1 30 7.5 Z" fill={c.ink} />}
+          ) : <Circle cx={23} cy={23} r={12.5} fill="none" stroke={c.ink} strokeWidth={2.6} />}
         </Svg>
       </Reanimated.View>
-      <Say role={on ? 'strong' : 'body'} align="center">{DAY_NAMES[day].charAt(0)}</Say>
+      <Say role={on ? 'strong' : 'body'} align="center">{DAY_NAMES[day].slice(0, short ? 3 : 1)}</Say>
     </Pressable>
   );
 }
@@ -96,7 +99,7 @@ function Dial({ minutes, moves, size, on, onPress }: { minutes: Minutes; moves: 
   const y = 50 - 43 * Math.cos(angle);
   const ink = on ? c.onChosen : c.tileInk;
   return (
-    <Pressable testID={`ets-minutes-${minutes}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${minutes} minutes, ${moves} moves`} onPress={onPress} style={s.dial}>
+    <Pressable testID={`ets-minutes-${minutes}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${minutes} minutes, ${moves} moves`} onPress={onPress} style={s.dial}>
       <Settle key={on ? 'on' : 'off'} from={on ? 1.12 : 1}>
         <View style={[s.face, { width: size, height: size }]}>
           <Svg width={size} height={size} viewBox="0 0 100 100" style={StyleSheet.absoluteFill}>

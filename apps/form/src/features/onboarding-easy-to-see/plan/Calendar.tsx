@@ -27,6 +27,9 @@ export function Calendar({ band, day, line, week, bell, ring }: { band: string; 
   }, [ring, still, swing]);
   const motion = useAnimatedStyle(() => ({ transform: [{ rotate: `${swing.value}deg` }] }));
   const high = look.roomy || look.small;
+  // The name of a day never breaks: on a narrow page it is set as large as its longest word allows.
+  const longest = Math.max(...day.split(' ').map((word) => word.length));
+  const k = Math.min(R.calDay, (look.width * R.calendar - M.gutter * 2) / (longest * R.calLetter * look.px('title')));
   const ink = light === 'evening' ? c.ink : c.tileInk;
   const edge = { borderColor: c.edge, borderWidth: c.edgeWidth };
   return (
@@ -35,7 +38,7 @@ export function Calendar({ band, day, line, week, bell, ring }: { band: string; 
       <View style={[s.sheet, edge, { backgroundColor: paper }]}>
         <View style={[s.band, { backgroundColor: c.action }]}><Say role="strong" align="center" color={c.onAction}>{band}</Say></View>
         <View style={s.words}>
-          <Settle key={day}><Big k={R.calDay} align="center" color={ink}>{day}</Big></Settle>
+          <Settle key={day}><Big k={k} align="center" color={ink}>{day}</Big></Settle>
           <Settle key={line} from={1.12}><Say role="strong" align="center" color={ink} accessibilityLiveRegion="polite">{line}</Say></Settle>
           {week.length && !high ? (
             <View style={s.week}>
@@ -55,7 +58,7 @@ export function Calendar({ band, day, line, week, bell, ring }: { band: string; 
 
 const s = StyleSheet.create({
   all: { alignSelf: 'center', marginTop: R.hole, marginBottom: M.tight },
-  back: { position: 'absolute', top: R.calDrop, right: 0, bottom: -R.calDrop, left: 0, borderRadius: R.calRadius, transform: [{ rotate: R.calBack }] },
+  back: { position: 'absolute', top: R.calDrop, right: R.calDrop, bottom: -R.calDrop, left: R.calDrop, borderRadius: R.calRadius },
   sheet: { borderRadius: R.calRadius, overflow: 'hidden' },
   band: { paddingTop: M.gap, paddingBottom: R.calBand, paddingHorizontal: M.gutter },
   words: { paddingHorizontal: M.gutter, paddingTop: M.gap, paddingBottom: M.gutter },

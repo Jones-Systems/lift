@@ -15,10 +15,10 @@ import type { StepProps } from '../types';
 
 type Pick = { a: Answers; set: (patch: Partial<Answers>) => void; compact?: boolean };
 
-const NAMES: Readonly<Record<LightId, string>> = { sunny: 'Sunny colours', clear: 'Bold and clear', evening: 'Soft evening' };
+const NAMES: Readonly<Record<LightId, string>> = { sunny: 'Warm daylight', clear: 'Bold and clear', evening: 'Soft evening' };
 const NOTES: Readonly<Record<LightId, string>> = {
-  sunny: 'Our standard look: warm, flat colour.',
-  clear: 'Our easiest to see: white page, strong outlines.',
+  sunny: 'Our standard look: warm and quiet.',
+  clear: 'Easiest to see: dark lines on white.',
   evening: 'Dark and warm, for dim rooms.',
 };
 
@@ -47,19 +47,17 @@ type OptionProps = { id: LightId; at: number; on: boolean; compact?: boolean; wi
 
 function Option({ id, at, on, compact, width, named, onPress }: OptionProps) {
   const { c, still } = useLook();
-  const side = at - 1;
   const up = useSharedValue(on ? 1 : 0);
   useEffect(() => { up.value = still ? (on ? 1 : 0) : withSpring(on ? 1 : 0, P.spring); }, [on, still, up]);
-  // The three lie like a hand of cards; the chosen one straightens and comes to the front.
+  // The chosen page comes forward and overlaps its neighbours a little.
   const motion = useAnimatedStyle(() => ({
     transform: [
-      { translateY: Math.abs(side) * P.sink * (1 - up.value) - P.lift * up.value },
-      { rotate: `${side * P.fan * (1 - up.value)}deg` },
+      { translateY: -P.lift * up.value },
       { scale: P.scaleOff + (P.scaleOn - P.scaleOff) * up.value },
     ],
   }));
   return (
-    <Pressable testID={`ets-light-${id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${NAMES[id]}. ${NOTES[id]}`} onPress={onPress}
+    <Pressable testID={`ets-light-${id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${NAMES[id]}. ${NOTES[id]}`} onPress={onPress}
       // With very large words the name lines below say the same, so a screen reader meets each choice once.
       focusable={named} aria-hidden={!named} importantForAccessibility={named ? 'yes' : 'no-hide-descendants'} accessibilityElementsHidden={!named}
       style={({ pressed }) => [s.column, on && s.front, { transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
@@ -67,7 +65,7 @@ function Option({ id, at, on, compact, width, named, onPress }: OptionProps) {
         <View style={[s.card, { width, borderColor: c.ink, borderWidth: on ? P.ringOn : P.ring }]}>
           <LookIn light={id}><LittlePage width={width - (on ? P.ringOn : P.ring) * 2} compact={compact} /></LookIn>
         </View>
-        {on ? <View style={[s.tick, at === 2 && s.tickLeft]}><Settle from={1.7}><Tick size={M.check + M.tight} color={c.onAction} back={c.action} /></Settle></View> : null}
+        {on ? <View style={[s.tick, at === 2 && s.tickLeft]}><Settle from={1.12}><Tick size={M.check + M.tight} color={c.onAction} back={c.action} /></Settle></View> : null}
       </Reanimated.View>
       {named ? <View style={[s.name, chosen(on, c)]}><Say role="strong" color={on ? c.onChosen : c.ink} align="center">{NAMES[id]}</Say></View> : null}
     </Pressable>
@@ -82,13 +80,13 @@ function NameLine({ id, on, onPress }: { id: LightId; on: boolean; onPress: () =
   const { c } = useLook();
   const ink = on ? c.onChosen : c.tileInk;
   return (
-    <Pressable testID={`ets-light-name-${id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${NAMES[id]}. ${NOTES[id]}`} onPress={onPress}
+    <Pressable testID={`ets-light-name-${id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${NAMES[id]}. ${NOTES[id]}`} onPress={onPress}
       style={({ pressed }) => [s.line, { backgroundColor: on ? c.chosen : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
       <View style={s.fill}>
         <Say role="strong" color={ink}>{NAMES[id]}</Say>
         {on ? <Say role="small" color={ink}>{NOTES[id]}</Say> : null}
       </View>
-      {on ? <Settle from={1.6}><Tick size={M.check} color={c.onTick} back={c.tick} /></Settle> : <View style={[s.blank, { borderColor: c.tileInk }]} />}
+      {on ? <Settle from={1.12}><Tick size={M.check} color={c.onTick} back={c.tick} /></Settle> : <View style={[s.blank, { borderColor: c.tileInk }]} />}
     </Pressable>
   );
 }
@@ -101,11 +99,11 @@ export function LightPicker({ a, set, compact }: Pick) {
   const short = compact || !named || look.small;
   return (
     <View style={s.group} accessibilityRole="radiogroup" accessibilityLabel="How the pages look">
-      <View style={[s.hand, !named && s.handLow]}>
+      <View style={s.hand}>
         {LIGHT_IDS.map((id, at) => <Option key={id} id={id} at={at} on={a.light === id} compact={short} named={named} width={column + P.overlap * 2} onPress={() => set({ light: id })} />)}
       </View>
       {named
-        ? <Settle key={a.light} from={1.05}><Say role="body" align="center">{NOTES[a.light]}</Say></Settle>
+        ? <Settle key={a.light} from={1.03}><Say role="body" align="center">{NOTES[a.light]}</Say></Settle>
         : LIGHT_IDS.map((id) => <NameLine key={id} id={id} on={a.light === id} onPress={() => set({ light: id })} />)}
     </View>
   );
@@ -127,13 +125,13 @@ function Motion({ moves, label, on, onPress, testID }: { moves?: boolean; label:
   // The example keeps moving after "hold still" is chosen, unless the phone itself asks for less movement.
   const calm = useReduceMotion();
   return (
-    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={label} onPress={onPress}
       style={({ pressed }) => [s.motion, { backgroundColor: on ? c.chosen : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
       <View>
         <View style={[s.frame, { backgroundColor: moves ? c.page.mint : c.page.sky }]}>
           <LookIn still={!moves || calm}><BigFigure clip="heel-raise" size={P.small} decorative /></LookIn>
         </View>
-        {on ? <View style={s.motionTick}><Settle from={1.7}><Tick size={P.smallTick} color={c.onTick} back={c.tick} /></Settle></View> : null}
+        {on ? <View style={s.motionTick}><Settle from={1.12}><Tick size={P.smallTick} color={c.onTick} back={c.tick} /></Settle></View> : null}
       </View>
       <Say role="strong" color={on ? c.onChosen : c.tileInk} style={s.shrink}>{label}</Say>
     </Pressable>
@@ -160,7 +158,6 @@ const s = StyleSheet.create({
   head: { gap: M.tight },
   group: { gap: M.tight },
   hand: { flexDirection: 'row', paddingTop: P.lift * 2 },
-  handLow: { paddingBottom: P.sink },
   column: { flex: 1, alignItems: 'center', gap: P.nameTop },
   cardSlot: { marginHorizontal: -P.overlap },
   front: { zIndex: 1 },

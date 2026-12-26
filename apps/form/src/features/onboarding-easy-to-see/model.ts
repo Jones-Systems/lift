@@ -62,20 +62,20 @@ export const SAMPLE: Answers = {
   areas: ['knee'], worsening: 'no',
 };
 
-export const GOALS: readonly { id: Goal; title: string; echo: string }[] = [
-  { id: 'steady', title: 'Steady on stairs', echo: 'steady on the stairs' },
-  { id: 'carry', title: 'Carry it all', echo: 'able to carry it all in one go' },
-  { id: 'play', title: 'Keep up and join in', echo: 'ready to keep up and join in' },
-  { id: 'ease', title: 'Move with less pain', echo: 'moving with less pain in the way' },
-  { id: 'strong', title: 'Get properly strong', echo: 'properly strong' },
-  { id: 'unsure', title: 'Not sure yet', echo: 'a bit stronger every week' },
+export const GOALS: readonly { id: Goal; title: string }[] = [
+  { id: 'steady', title: 'Steady on stairs' },
+  { id: 'carry', title: 'Carry the shopping' },
+  { id: 'play', title: 'Keep up and join in' },
+  { id: 'ease', title: 'Move with less pain' },
+  { id: 'strong', title: 'Get stronger' },
+  { id: 'unsure', title: 'Not sure yet' },
 ];
 export const MAX_GOALS = 2;
 
 export const STARTS: readonly { id: Start; title: string; detail: string }[] = [
   { id: 'new', title: 'New to this', detail: 'Fewer sets, and we show you every move.' },
-  { id: 'returning', title: 'Done some before', detail: 'We start lighter than you remember.' },
-  { id: 'regular', title: 'Most weeks', detail: 'Three sets, and a little more weight.' },
+  { id: 'returning', title: 'Done some before', detail: 'An easier start than you may remember.' },
+  { id: 'regular', title: 'Most weeks', detail: 'More sets, and more weight if you have it.' },
 ];
 
 export const MINUTE_CHOICES: readonly { minutes: Minutes; moves: number }[] = [{ minutes: 20, moves: 4 }, { minutes: 30, moves: 5 }, { minutes: 45, moves: 6 }];
@@ -127,15 +127,15 @@ export const SLOTS: Readonly<Record<SlotId, { plain: string; loads: readonly Inj
   calves: { plain: 'Ankles and balance', loads: ['ankle-foot'], options: [
     { name: 'Heel raise', clip: 'heel-raise', tool: 'none', cues: ['One hand on the chair or a wall.', 'Rise onto your toes, then lower slowly.'], feel: 'Your calves' },
   ] },
-  carry: { plain: 'Walking tall', loads: ['hip', 'knee', 'ankle-foot'], options: [
+  carry: { plain: 'Carrying and marching', loads: ['hip', 'knee', 'ankle-foot'], options: [
     { name: 'Suitcase walk', clip: 'carry', tool: 'dumbbells', or: 'kettlebell', adds: [...HELD, 'lower-back', 'neck'], cues: ['One weight at your side, like a suitcase.', 'Walk slowly without leaning.'], feel: 'Your sides and grip', timed: '30 steps' },
     { name: 'Slow march', clip: 'march', tool: 'none', cues: ['Hold a chair or the wall if you want to.', 'Lift one knee, pause, then the other.'], feel: 'Hips and middle', timed: '20 steps' },
   ] },
 };
 
 const ORDER: readonly SlotId[] = ['legs', 'push', 'hinge', 'pull', 'calves', 'carry'];
-/** The part each reason puts first. */
-const FOCUS: Readonly<Record<Goal, SlotId>> = { steady: 'calves', carry: 'carry', play: 'legs', ease: 'hinge', strong: 'push', unsure: 'legs' };
+/** The part each reason puts first. "Get stronger" looks for one that uses a weight; see `weighted`. */
+const FOCUS: Readonly<Record<Goal, SlotId>> = { steady: 'calves', carry: 'carry', play: 'legs', ease: 'hinge', strong: 'legs', unsure: 'legs' };
 
 export type PlanSet = Readonly<{ reps: string; kg: number | null }>;
 export type PlanMove = Readonly<{ slot: SlotId; part: string; name: string; clip: ClipId; tool: Tool; chair: boolean; cues: readonly [string, string]; feel: string; sets: readonly PlanSet[]; focus: boolean; care: string | null; swapCount: number }>;
@@ -145,7 +145,7 @@ export type Plan = Readonly<{ title: string; minutes: number; moves: readonly Pl
 
 const START_KG: Readonly<Record<'dumbbells' | 'kettlebell' | 'machines', Readonly<Record<Start, readonly number[]>>>> = {
   dumbbells: { new: [2, 3], returning: [3, 4, 4], regular: [6, 8, 8] },
-  kettlebell: { new: [4, 4], returning: [6, 6, 8], regular: [8, 8, 12] },
+  kettlebell: { new: [4], returning: [6], regular: [8] },
   machines: { new: [5, 5], returning: [10, 10, 15], regular: [15, 20, 20] },
 };
 
@@ -170,52 +170,81 @@ export function needsCheck(a: Answers): boolean {
 export function buildPlan(a: Answers): Plan {
   const start = a.start ?? 'new';
   const goals = a.goals.length ? a.goals : (['unsure'] as const);
-  const focusSlots = goals.map((goal) => FOCUS[goal]);
   const rest = needsCheck(a);
   // "Something else" gives no area to work around, so an unchecked problem there rests everything.
   const other = a.areas.includes('other');
   const loadsSlot = (slot: SlotId) => other || SLOTS[slot].loads.some((area) => a.areas.includes(area));
   const adds = (option: Option) => !!option.adds?.some((area) => a.areas.includes(area));
+  /** The version a slot opens with, or the one Swap has reached. */
+  const pickFor = (slot: SlotId, swap: number) => {
+    // A version that loads a sore area is never offered, not even by Swap, while a gentler one exists.
+    const usable = SLOTS[slot].options.filter((option) => toolFor(a, option) && !adds(option));
+    // Sore areas, less pain as the reason, and first-timers' legs begin with the gentlest version; Swap offers the others.
+    const gentle = loadsSlot(slot) || (start === 'new' && (slot === 'legs' || (slot === 'hinge' && a.goals.includes('ease'))));
+    const ranked = gentle ? [...usable].reverse() : usable;
+    return { pick: ranked[swap % ranked.length], swapCount: usable.length };
+  };
+  const weighted = (['legs', 'push', 'hinge', 'pull'] as const).find((slot) => {
+    const tool = toolFor(a, pickFor(slot, 0).pick);
+    return !loadsSlot(slot) && tool !== 'none' && tool !== 'bands';
+  });
+  const focusSlots = goals.map((goal) => (goal === 'strong' ? weighted ?? FOCUS.strong : FOCUS[goal]));
   const order = [...new Set([...focusSlots, ...ORDER])];
   const resting = rest ? order.filter(loadsSlot) : [];
   const count = MINUTE_CHOICES.find((choice) => choice.minutes === a.minutes)?.moves ?? 4;
   const moves = order.filter((slot) => !resting.includes(slot)).slice(0, count).map((slot): PlanMove => {
-    const { options, plain } = SLOTS[slot];
-    // A version that loads a sore area is never offered, not even by Swap, while a gentler one exists.
-    const usable = options.filter((option) => toolFor(a, option) && !adds(option));
     const sore = loadsSlot(slot);
-    // Sore areas, less pain as the reason, and first-timers' legs begin with the gentlest version; Swap offers the others.
-    const gentle = sore || (start === 'new' && (slot === 'legs' || (slot === 'hinge' && goals.includes('ease'))));
-    const ranked = gentle ? [...usable].reverse() : usable;
-    const pick = ranked[(a.swaps[slot] ?? 0) % ranked.length];
+    const { pick, swapCount } = pickFor(slot, a.swaps[slot] ?? 0);
     const tool = toolFor(a, pick) ?? 'none';
     const isFocus = focusSlots.includes(slot);
     const setCount = (start === 'new' ? 2 : 3) + (isFocus && !sore && a.minutes > 20 ? 1 : 0);
     const kgs = tool === 'dumbbells' || tool === 'kettlebell' || tool === 'machines' ? START_KG[tool][start] : null;
     const sets = Array.from({ length: setCount }, (_, i): PlanSet => ({
       reps: pick.timed ?? String(i === setCount - 1 && setCount > 2 ? 8 : 10),
-      kg: kgs ? kgs[Math.min(i, kgs.length - 1)] : null,
+      // At home one weight does every set; a gym has the next one up.
+      kg: kgs ? kgs[a.place === 'gym' ? Math.min(i, kgs.length - 1) : 0] : null,
     }));
     const care = sore ? `Kept small and slow for your ${soreWords(a.areas.filter((area) => area === 'other' || SLOTS[slot].loads.includes(area)))}. Stop if it hurts.` : null;
-    return { slot, part: plain, name: pick.name, clip: pick.clip, tool, chair: !!pick.chair, cues: pick.cues, feel: pick.feel, sets: a.edits[pick.name] ?? sets, focus: isFocus, care, swapCount: usable.length };
+    return { slot, part: SLOTS[slot].plain, name: pick.name, clip: pick.clip, tool, chair: !!pick.chair, cues: pick.cues, feel: pick.feel, sets: a.edits[pick.name] ?? sets, focus: isFocus, care, swapCount };
   });
-  const minutes = moves.length < count ? (moves.length ? Math.max(5, Math.round((a.minutes * moves.length) / count / 5) * 5) : 0) : a.minutes;
+  // Time follows the sets: about two minutes for each with its rest (a little longer while the moves are new), and one to set up.
+  const takes = moves.reduce((sum, move) => sum + 1 + move.sets.length * (start === 'new' ? 2.2 : 1.6), 0);
+  const minutes = Math.abs(takes - a.minutes) < 6 ? a.minutes : Math.round(takes / 5) * 5;
   return { title: a.place === 'gym' ? 'Your first gym workout' : 'Your first workout', minutes, moves, resting, because: reasons(a, moves, resting, minutes) };
+}
+
+/** Why the move that goes first suits the reason behind it, in plain movement words. */
+function suits(a: Answers, move: PlanMove): string {
+  if (move.slot === 'calves') return 'It’s the push you use on every step.';
+  if (move.slot === 'carry') return move.name === 'Suitcase walk' ? 'It’s carrying practice, one side at a time.' : move.care ? 'It stands in for carrying while you’re sore.' : 'Steady on each leg first, then add a weight.';
+  if (move.slot === 'legs') return a.goals.includes('unsure') || !a.goals.length ? 'You use your legs all day.' : 'Getting down and up again is where it starts.';
+  if (move.slot === 'hinge') return 'It’s how you bend to pick things up.';
+  return 'It’s a simple base to build on.';
+}
+
+const TOOL_WORD: Readonly<Record<Exclude<Kit, 'chair'>, string>> = { dumbbells: 'dumbbells', kettlebell: 'kettlebell', bands: 'band', machines: 'machines' };
+const listed = (words: readonly string[]) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words[0]);
+
+/** What the kit does in these very moves, and why any of it is left out. */
+function kitWords(a: Answers, moves: readonly PlanMove[]): string {
+  const own = a.kit.filter((item): item is Exclude<Kit, 'chair'> => item !== 'chair');
+  const used = own.filter((item) => moves.some((move) => move.tool === item));
+  if (used.length) return `Your ${listed(used.map((item) => TOOL_WORD[item]))} where ${used.length > 1 || used[0] === 'dumbbells' || used[0] === 'machines' ? 'they help' : 'it helps'}${moves.some((move) => move.tool === 'none') ? ', bodyweight for the rest' : ''}.`;
+  if (!own.length) return 'All bodyweight. No kit to buy.';
+  return a.areas.length ? `All bodyweight. Your ${listed(own.map((item) => TOOL_WORD[item]))} can wait until nothing is sore.` : `All bodyweight to begin with. Swap brings your ${listed(own.map((item) => TOOL_WORD[item]))} in.`;
 }
 
 function reasons(a: Answers, moves: readonly PlanMove[], resting: readonly SlotId[], minutes: number): Because[] {
   const out: Because[] = [];
   const first = moves[0];
-  const goal = GOALS.find((g) => g.id === a.goals[0]);
-  if (goal && first) {
+  if (a.goals.length && first) {
     const chosen = GOALS.filter((g) => a.goals.includes(g.id)).map((g) => g.title);
     const leads = moves.filter((move) => move.focus);
-    const extra = first.sets.length > moves[moves.length - 1].sets.length;
     out.push({
       id: 'goal', said: chosen.join(' and '),
       so: !leads.length ? `Its move is resting for now. ${first.name} goes first instead.`
         : leads.length > 1 ? `${leads[0].name} and ${leads[1].name.toLowerCase()} come first.`
-        : `${first.name} comes first${extra ? ' and gets an extra set' : ''}.`,
+        : `${first.name} comes first. ${a.goals.includes('strong') && first.sets.some((set) => set.kg !== null) ? 'It’s a move you can add weight to.' : suits(a, first)}`,
     });
   }
   const phrase = soreWords(a.areas);
@@ -223,11 +252,13 @@ function reasons(a: Answers, moves: readonly PlanMove[], resting: readonly SlotI
   else if (phrase) out.push({ id: 'care', said: `Your ${phrase}`, so: moves.some((m) => m.care) ? 'The gentlest version of those moves, kept small and slow.' : 'Nothing here loads it directly.' });
   if (!moves.length) return out;
   const start = a.start ?? 'new';
-  out.push({ id: 'start', said: STARTS.find((s) => s.id === start)?.title ?? 'New to this', so: start === 'new' ? 'Two sets for most moves, so you finish with some left.' : start === 'returning' ? 'Three sets, lighter than you remember.' : 'Three sets with a little more weight.' });
   const loaded = moves.some((m) => m.sets.some((set) => set.kg !== null));
-  const band = moves.some((m) => m.tool === 'bands');
-  out.push({ id: 'kit', said: a.place === 'gym' ? 'At the gym' : a.place === 'both' ? 'Home and gym' : 'At home', so: loaded ? `Light weights${band ? ' and your band' : ''} where they help, bodyweight for the rest.` : band ? 'Your band and your own bodyweight.' : 'All bodyweight. No kit to buy.' });
-  out.push({ id: 'time', said: `${a.minutes} minutes`, so: minutes < a.minutes ? `About ${minutes} for now, while the other moves rest.` : `${moves.length} moves fit, with time to rest.` });
+  const of = moves.every((move) => move.sets.length === moves[0].sets.length) ? 'each move' : 'most moves';
+  out.push({ id: 'start', said: STARTS.find((s) => s.id === start)?.title ?? 'New to this', so: start === 'new' ? `Two sets of ${of}, so you finish with some left.`
+    : `Three sets of ${of}${!loaded ? ', all without weights' : start === 'returning' ? ', starting light' : ', starting a little heavier'}.` });
+  out.push({ id: 'kit', said: a.place === 'gym' ? 'At the gym' : a.place === 'both' ? 'Home and gym' : 'At home', so: kitWords(a, moves) });
+  out.push({ id: 'time', said: `${a.minutes} minutes`, so: minutes >= a.minutes ? `${moves.length} ${moves.length === 1 ? 'move fits' : 'moves fit'}, with time to rest.`
+    : resting.length ? `About ${minutes} for now, while the other moves rest.` : `These ${moves.length} moves take about ${minutes}, so rest as long as you like.` });
   return out;
 }
 
@@ -237,12 +268,21 @@ export function loadLabel(kg: number | null, unit: Unit): string {
   return unit === 'kg' ? `${kg} kg` : `${Math.max(2, Math.round((kg * LB) / 2.5) * 2.5)} lb`;
 }
 
-/** Spreads a number of training days so there is a rest day between them where the week allows. */
-export function spreadDays(count: number): DayKey[] {
-  const patterns: Record<number, readonly DayKey[]> = {
-    1: ['mon'], 2: ['mon', 'thu'], 3: ['mon', 'wed', 'fri'], 4: ['mon', 'tue', 'thu', 'sat'], 5: ['mon', 'tue', 'wed', 'fri', 'sat'],
-  };
-  return [...(patterns[Math.min(5, Math.max(1, count))])];
+/** Days between two weekdays, the short way round. */
+const between = (x: DayKey, y: DayKey) => { const d = Math.abs(DAY_KEYS.indexOf(x) - DAY_KEYS.indexOf(y)); return Math.min(d, 7 - d); };
+const nearest = (day: DayKey, others: readonly DayKey[]) => Math.min(7, ...others.filter((other) => other !== day).map((other) => between(day, other)));
+
+/** One more training day, as far from the chosen ones as the week allows. The chosen ones stay. */
+export function addDay(days: readonly DayKey[]): DayKey[] {
+  const free = DAY_KEYS.filter((day) => !days.includes(day));
+  const best = free.reduce<DayKey | null>((pick, day) => (pick === null || nearest(day, days) > nearest(pick, days) ? day : pick), null);
+  return DAY_KEYS.filter((day) => days.includes(day) || day === best);
+}
+
+/** One training day fewer: the one closest to another goes first. */
+export function dropDay(days: readonly DayKey[]): DayKey[] {
+  const crowded = days.reduce<DayKey | null>((pick, day) => (pick === null || nearest(day, days) <= nearest(pick, days) ? day : pick), null);
+  return days.filter((day) => day !== crowded);
 }
 
 export function toggle<T>(list: readonly T[], item: T): T[] {

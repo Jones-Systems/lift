@@ -60,10 +60,10 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
   },
   'onboarding-easy-to-see': {
     title: 'Onboarding: Easy to see',
-    intent: 'A big-print picture book. The first two pages ask how you like to see things by showing it; everything after follows.',
+    intent: 'Easy on the eyes first. The first two pages ask how you like to see things by showing it; everything after follows.',
     changed: [
       'Words and a looking glass grow together on the first page until they are easy to read.',
-      'Three lights (sunny, clear, evening) recolour every page and every picture.',
+      'Three lights (sunny, clear, evening) change every page and every picture.',
       'One question a page, one large picture that answers back, and nothing that blocks the way.',
       'A first plan that says what you told it and what it did about it, with a moving figure, sets and Swap.',
     ],

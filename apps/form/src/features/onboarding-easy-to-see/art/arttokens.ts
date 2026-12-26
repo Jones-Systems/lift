@@ -1,14 +1,18 @@
 // Measures for the two pictures that answer back: the bar that gains plates and the stack of cushions.
 
-/** The bar is drawn in a 340 × 180 box. Each plate has a height and thickness per level; a thickness of 0 is off the bar. */
+/** Bare metal: the same in every light. */
+export const steel = { light: '#D6DBD6', main: '#AEB9B5', deep: '#7C8B87', dark: '#5A6B67' } as const;
+
+/** The bar is drawn in a 340 × 180 box, resting in a rack. Each plate has a height per level; a thickness of 0 is off the bar. */
 export const bar = {
-  width: 340, height: 180, mid: 90,
-  /** Distance from the middle to the inner face of the first plate. */
-  collar: 52,
-  tall: [[52, 112, 140, 166], [52, 80, 112, 132], [52, 60, 72, 96]],
-  thick: [[15, 34, 36, 38], [0, 0, 30, 32], [0, 0, 0, 26]],
-  slide: { damping: 23, stiffness: 190, mass: 0.9 },
-  dip: 6,
+  width: 340, height: 180, mid: 80,
+  /** Distance from the middle to the inner face of the first plate, just outside the rack. */
+  collar: 101,
+  tall: [[92, 104, 124, 144], [72, 72, 100, 116], [60, 60, 60, 84]],
+  thick: [[0, 15, 15, 15], [0, 0, 13, 13], [0, 0, 0, 11]],
+  gap: 1.5,
+  slide: { damping: 26, stiffness: 190, mass: 0.9 },
+  dip: 2.5,
   dipMs: 110,
   landMs: 190,
 } as const;
@@ -19,11 +23,10 @@ export const stack = {
   lean: [-2.5, 3, -1.5, 2.5, -3.5, 1.5, -2, 3.5, -1],
   shift: [0, 7, -5, 5, -7, 6, -4, 5, -6],
   slim: [1, 0.96, 0.99, 0.93, 0.97, 0.92, 0.95, 0.9, 0.93],
-  drop: 150,
-  /** A tapped cushion grows from this size as it hops onto the stack. */
-  small: 0.2, flyMs: 260, arc: 12,
+  /** A new cushion settles from just above its place, a touch too big. */
+  drop: 14, big: 1.05,
   /** Repeats and stroke widths of the textiles, in points. */
-  textile: { ticking: 26, stripe: 4.6, line: 1.9, herring: 8.5, weave: 13, leaf: 19, piping: 3, stackScale: 0.95, swatchScale: 0.85 },
+  textile: { ticking: 16, stripe: 2, line: 1.1, herring: 6.5, weave: 9, leaf: 15, piping: 2.4, stackScale: 1, swatchScale: 1 },
   squash: 0.88,
   nudge: 0.97,
   each: 26,

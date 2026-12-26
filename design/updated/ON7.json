@@ -5,33 +5,94 @@
   "state": "draft",
   "summary": "A first run that is easy on the eyes: choose the word size and the light by looking at them, and every page after that follows.",
   "changes": [
-    "The first page grows its own words, under a looking glass, until they are easy to read.",
-    "Three lights to choose from, shown side by side as real pages: sunny colours, bold and clear, or soft evening.",
-    "One question a page with one large picture that answers back, and every question can be skipped.",
-    "Your first plan says what you told it and what it did about it, with a moving figure, sets and a way to swap each move.",
-    "The first workout never starts by itself: try one move, look through the whole workout, or save it for a day you chose."
+    "The first page asks for the word size by growing its own words, and the second asks for the light by showing three real pages.",
+    "Every page and picture after that follows those two choices, and the eye button changes them at any time.",
+    "Each question has one large picture that answers back: plates slide onto a bar, the week fills with training days, and the shelf shows what you have.",
+    "Anything sore passes a check before the plan, and moves that load it rest until it has been looked at.",
+    "The plan gives its reasons in your own answers, shows every set, and opens to a moving figure, cues and a swap.",
+    "Nothing starts by itself: the last page offers one move to try, the whole workout after a confirmation, or a day to save it for."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [
-    { "title": "Hello and word size", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0" },
-    { "title": "Choose the light", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=light" },
-    { "title": "What sounds good", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=goal" },
-    { "title": "Experience", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=start" },
-    { "title": "Days and minutes", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=week" },
-    { "title": "Place and equipment", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=kit" },
-    { "title": "Anything sore", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care" },
-    { "title": "New, severe or getting worse", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care-check" },
-    { "title": "Get it checked first", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care-pause" },
-    { "title": "About you", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=you" },
-    { "title": "Your first plan", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan" },
-    { "title": "One move opened", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-open" },
-    { "title": "Ready when you are", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready" },
-    { "title": "Try one move", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-try" },
-    { "title": "A plan with moves resting", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-resting" },
-    { "title": "Nice work", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-done" },
-    { "title": "Before the whole workout", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-start" },
-    { "title": "Saved for a day", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-save" },
-    { "title": "See you then", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-bye" },
-    { "title": "Waiting to be checked", "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-waiting" }
+    {
+      "title": "Hello and word size",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0"
+    },
+    {
+      "title": "Choose the light",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=light"
+    },
+    {
+      "title": "What sounds good",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=goal"
+    },
+    {
+      "title": "Experience",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=start"
+    },
+    {
+      "title": "Days and minutes",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=week"
+    },
+    {
+      "title": "Place and equipment",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=kit"
+    },
+    {
+      "title": "Anything sore",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care"
+    },
+    {
+      "title": "New, severe or getting worse",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care-check"
+    },
+    {
+      "title": "Get it checked first",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=care-pause"
+    },
+    {
+      "title": "About you",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=you"
+    },
+    {
+      "title": "Your first plan",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan"
+    },
+    {
+      "title": "One move opened",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-open"
+    },
+    {
+      "title": "Ready when you are",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready"
+    },
+    {
+      "title": "Try one move",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-try"
+    },
+    {
+      "title": "A plan with moves resting",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-resting"
+    },
+    {
+      "title": "Nice work",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-done"
+    },
+    {
+      "title": "Before the whole workout",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-start"
+    },
+    {
+      "title": "Saved for a day",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-save"
+    },
+    {
+      "title": "See you then",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=ready-bye"
+    },
+    {
+      "title": "Waiting to be checked",
+      "path": "?gallery=1&page=onboarding-easy-to-see&chrome=0&state=plan-waiting"
+    }
   ]
 }

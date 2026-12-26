@@ -1,5 +1,5 @@
-// The word-size control: one fat wedge that thickens the way the words grow, a round button at each end and a thumb to
-// drag between four stops. Dragging changes the words while the thumb is still moving; the words are the example.
+// The word-size control: a fine scale that thickens the way the words grow, a button at each end and a marker to drag
+// between four stops. Dragging changes the words while the thumb is still moving; the words are the example.
 import { useCallback, useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -19,10 +19,9 @@ const clampStep = (n: number) => Math.min(LAST, Math.max(0, n)) as SizeStep;
 export function SizeSlider({ a, set, width }: { a: Answers; set: (patch: Partial<Answers>) => void; width: number }) {
   const { c, still, light } = useLook();
   const size = a.size;
-  // On narrow phones the thumb and the dots slim down so the four stops stay apart.
-  const track = width - S.button - S.small - S.big - S.reach * 2;
-  const narrow = (track - S.thumb[LAST]) / LAST < S.narrow;
-  const slim = narrow ? S.narrowThumb : 1;
+  // On narrow phones the marker slims down so the four stops stay apart.
+  const track = width - S.button * 2 - S.reach * 2 - S.side * 2;
+  const slim = (track - S.thumb[LAST]) / LAST < S.narrow ? S.narrowThumb : 1;
   const half = (S.thumb[LAST] / 2) * slim;
   const gap = (track - half * 2) / LAST;
   const pos = useSharedValue(size * gap);
@@ -53,28 +52,31 @@ export function SizeSlider({ a, set, width }: { a: Answers; set: (patch: Partial
   }, [choose, chosen, gap, half, held, pos, press]);
 
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: pos.value }, { scale: 1 + press.value * S.press }] }));
+  const filled = useAnimatedStyle(() => ({ width: half + pos.value }));
   const mid = S.height / 2;
-  const line = c.edgeWidth;
-  const thin = S.small - line / 2;
-  const thick = S.big - line / 2;
-  const wedge = `M${S.small} ${mid - thin} L${width - S.big} ${mid - thick} A${thick} ${thick} 0 0 1 ${width - S.big} ${mid + thick} L${S.small} ${mid + thin} A${thin} ${thin} 0 0 1 ${S.small} ${mid - thin} Z`;
   const box = S.thumb[size] * slim;
   const letter = S.letter[size] * slim;
-  const dots = SIZE_STEPS.map((n) => S.dot[n] * (narrow ? S.narrowDot : 1));
+  const colors = slideColors[light];
+  // The scale runs a little past the first and last stop. It is drawn twice; the filled copy shows up to the marker.
+  const from = half - S.scaleEnd;
+  const end = half + LAST * gap + S.scaleEnd;
+  const wedge = `M${from} ${mid - S.thin / 2} L${end} ${mid - S.thick / 2} A${S.thick / 2} ${S.thick / 2} 0 0 1 ${end} ${mid + S.thick / 2} L${from} ${mid + S.thin / 2} A${S.thin / 2} ${S.thin / 2} 0 0 1 ${from} ${mid - S.thin / 2} Z`;
+  const scale = (color: string, rule: string) => (
+    <Svg width={track} height={S.height}>
+      <Path d={wedge} fill={color} />
+      {SIZE_STEPS.map((n) => <Path key={n} d={`M${half + n * gap} ${mid - S.rule[n] / 2} V${mid + S.rule[n] / 2}`} stroke={rule} strokeWidth={S.ruleWidth} strokeLinecap="round" />)}
+    </Svg>
+  );
   return (
-    <View style={[s.row, { width, height: S.height }]}>
-      <View style={s.under}>
-        <Svg width={width} height={S.height}><Path d={wedge} fill={slideColors[light].track} stroke={line ? c.edge : 'none'} strokeWidth={line} /></Svg>
-      </View>
+    <View style={[s.row, { width, height: S.height, borderRadius: S.height / 2, backgroundColor: colors.track, borderColor: c.edge, borderWidth: c.edgeWidth ? S.ruleWidth : 0 }]}>
       <End glyph="minus" label="Smaller words" testID="ets-smaller" onPress={() => choose(size - 1)} off={size === 0} />
       <GestureDetector gesture={gesture}>
-        <View testID="ets-size" accessible accessibilityRole="adjustable" accessibilityLabel="Word size" style={s.track}
+        <View testID="ets-size" accessible accessibilityRole="adjustable" accessibilityLabel="Word size" style={[s.track, { width: track }]}
           aria-valuemin={0} aria-valuemax={LAST} aria-valuenow={size} aria-valuetext={NAMES[size]}
           accessibilityActions={[{ name: 'increment', label: 'Bigger words' }, { name: 'decrement', label: 'Smaller words' }]}
           onAccessibilityAction={(e) => choose(size + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}>
-          {dots.map((dot, n) => (
-            <View key={dot} style={[s.dot, { left: half + n * gap - dot / 2, top: mid - dot / 2, width: dot, height: dot, borderRadius: dot / 2, borderColor: c.soft, backgroundColor: n < size ? c.soft : 'transparent' }]} />
-          ))}
+          {scale(colors.scale, colors.rule)}
+          <Reanimated.View style={[s.filled, filled]}>{scale(c.action, c.action)}</Reanimated.View>
           <Reanimated.View style={[s.thumb, { left: half - box / 2, top: mid - box / 2, width: box, height: box, borderRadius: box / 2, backgroundColor: c.action }, thumb]}>
             <Say role="title" color={c.onAction} style={{ fontSize: letter, lineHeight: letter * S.leading }}>A</Say>
           </Reanimated.View>
@@ -88,18 +90,21 @@ export function SizeSlider({ a, set, width }: { a: Answers; set: (patch: Partial
 function End({ glyph, label, testID, onPress, off }: { glyph: 'minus' | 'plus'; label: string; testID: string; onPress: () => void; off: boolean }) {
   const { c, light } = useLook();
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: off }} onPress={onPress}
-      style={({ pressed }) => [s.end, { backgroundColor: off ? 'transparent' : slideColors[light].end, borderColor: c.edge, borderWidth: off ? 0 : c.edgeWidth, transform: [{ scale: pressed ? 0.9 : 1 }] }]}>
-      <Glyph name={glyph} size={S.glyph} color={off ? c.soft : c.ink} weight={off ? 2 : 3.2} />
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: off }} onPress={onPress} style={s.end}>
+      {({ pressed }) => (
+        <View style={[s.ring, { borderColor: off ? 'transparent' : slideColors[light].end, backgroundColor: pressed ? slideColors[light].scale : 'transparent' }]}>
+          <Glyph name={glyph} size={S.glyph} color={off ? slideColors[light].rule : c.ink} weight={2.2} />
+        </View>
+      )}
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: S.small - S.button / 2, paddingRight: S.big - S.button / 2 },
-  under: { position: 'absolute', left: 0, top: 0 },
-  track: { flex: 1, height: S.height, marginHorizontal: S.reach },
-  end: { width: S.button, height: S.button, borderRadius: S.button / 2, alignItems: 'center', justifyContent: 'center' },
-  dot: { position: 'absolute', borderWidth: S.stroke },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: S.side },
+  track: { height: S.height },
+  end: { width: S.button, height: S.button, alignItems: 'center', justifyContent: 'center' },
+  ring: { width: S.ring, height: S.ring, borderRadius: S.ring / 2, borderWidth: S.stroke, alignItems: 'center', justifyContent: 'center' },
+  filled: { position: 'absolute', left: 0, top: 0, height: S.height, overflow: 'hidden' },
   thumb: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
 });

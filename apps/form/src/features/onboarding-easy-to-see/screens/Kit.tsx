@@ -45,7 +45,7 @@ export function KitStep({ a, set }: StepProps) {
   };
   return (
     <View>
-      <Heading title="Where will it be?" />
+      <Heading title="Where will you train?" />
       <View accessibilityRole="radiogroup" style={look.roomy ? s.column : s.places}>
         {PLACES.map((place) => (
           <Tile key={place.id} title={place.title} on={a.place === place.id} across={look.roomy} testID={`ets-place-${place.id}`} style={look.roomy ? null : s.place}
@@ -57,7 +57,7 @@ export function KitStep({ a, set }: StepProps) {
         <View style={s.column}>
           {KIT.map((item) => (
             <Tile key={item.id} title={item.label} on={a.kit.includes(item.id)} role="checkbox" across testID={`ets-kit-${item.id}`} onPress={() => pick(item.id)}
-              art={<Thing name={PICTURE[item.id]} size={P.placeArt * (look.small ? 0.8 : 1)} />} />
+              art={<Thing name={PICTURE[item.id]} size={P.placeArt * (look.small ? 0.5 : 1)} />} />
           ))}
         </View>
       ) : [KIT.slice(0, 3), KIT.slice(3)].map((row, i) => (
@@ -77,10 +77,10 @@ function OnShelf({ label, picture, on, width, onPress, testID }: { label: string
   const { c, small } = useLook();
   const size = Math.min(width - M.tight, small ? P.shelfItem * 0.8 : P.shelfItem);
   return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.item, { width, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.item, { width, transform: [{ scale: pressed ? 0.96 : 1 }] }]}>
       <View>
         <Hop on={on} lift={on ? 16 : 0}><View style={on ? null : s.away}><Thing name={picture} size={size} /></View></Hop>
-        <View style={s.mark}>{on ? <Settle from={1.5}><Tick size={P.shelfTick} color={c.onAction} back={c.action} /></Settle> : <View style={[s.ring, { borderColor: c.ink }]} />}</View>
+        <View style={s.mark}>{on ? <Settle from={1.12}><Tick size={P.shelfTick} color={c.onAction} back={c.action} /></Settle> : <View style={[s.ring, { borderColor: c.ink }]} />}</View>
       </View>
       <View style={[s.board, { backgroundColor: c.art.wood, borderColor: c.outline, borderTopWidth: c.edgeWidth, borderBottomWidth: c.edgeWidth }]} />
       <Say role="strong" color={c.ink} align="center" style={s.label}>{label}</Say>

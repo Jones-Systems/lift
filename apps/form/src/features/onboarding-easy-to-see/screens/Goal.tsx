@@ -1,4 +1,4 @@
-// "What would feel good?" Six pictures of ordinary life. The line under the title says what each choice does.
+// "What would you like to do better?" Six pictures of ordinary life. The line under the title says what each choice does.
 import { StyleSheet, View } from 'react-native';
 import { Thing, type ThingName } from '../art/Thing';
 import { useLook } from '../look';
@@ -18,7 +18,7 @@ export function GoalStep({ a, set }: StepProps) {
   const so = a.goals.includes('unsure') ? 'That’s fine. We’ll start with a bit of everything.' : !first ? 'We’ll come back to that once you’ve been checked.' : `First: ${first}.${second ? ` Then: ${second}.` : ''}`;
   return (
     <View>
-      <Heading title="What sounds good?" lead={a.goals.length ? undefined : 'Pick one or two.'}>
+      <Heading title="What would you like to do better?" lead={a.goals.length ? undefined : 'Pick one or two.'}>
         {a.goals.length ? <So text={so} testID="ets-so" /> : null}
       </Heading>
       <View style={roomy ? s.column : s.grid}>

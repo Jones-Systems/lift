@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { EasyToSee, parseState } from '../../src/features/onboarding-easy-to-see/Flow';
 import { resolveLook } from '../../src/features/onboarding-easy-to-see/look';
 import {
-  buildPlan, INITIAL, loadLabel, needsCheck, SAMPLE, SLOTS, soreWords, spreadDays, STEP_IDS, toggleGoal, type Answers, type SlotId,
+  addDay, buildPlan, dropDay, INITIAL, loadLabel, needsCheck, SAMPLE, SLOTS, soreWords, STEP_IDS, toggleGoal, type Answers, type SlotId,
 } from '../../src/features/onboarding-easy-to-see/model';
 import { LIGHT_IDS, lights, SIZE_STEPS } from '../../src/features/onboarding-easy-to-see/tokens';
 import { contrastRatio } from '../../src/features/shared/contrast';
@@ -110,7 +110,32 @@ describe('easy to see: the first plan', () => {
     expect(toggleGoal(['steady', 'carry'], 'play')).toEqual(['carry', 'play']);
     expect(toggleGoal(['steady'], 'unsure')).toEqual(['unsure']);
     expect(toggleGoal(['unsure'], 'strong')).toEqual(['strong']);
-    expect(spreadDays(3)).toEqual(['mon', 'wed', 'fri']);
+  });
+
+  test('one more or one fewer day leaves the chosen days alone and keeps rest between them', () => {
+    expect(addDay([])).toEqual(['mon']);
+    expect(addDay(['mon'])).toEqual(['mon', 'thu']);
+    expect(addDay(['mon', 'thu'])).toEqual(['mon', 'thu', 'sat']);
+    expect(addDay(['tue', 'sat'])).toEqual(expect.arrayContaining(['tue', 'sat']));
+    let days = addDay([]);
+    for (let i = 0; i < 9; i += 1) { const more = addDay(days); expect(more).toEqual(expect.arrayContaining([...days])); days = more; }
+    expect(days).toHaveLength(7);
+    for (let i = 7; i > 0; i -= 1) days = dropDay(days);
+    expect(days).toEqual([]);
+    expect(dropDay([])).toEqual([]);
+  });
+
+  test('the reasons say only what the plan holds', () => {
+    const so = (a: Answers, id: string) => buildPlan(a).because.find((item) => item.id === id)?.so ?? '';
+    const band = answers({ start: 'regular', kit: ['bands'], minutes: 45 });
+    expect(so(band, 'start')).toMatch(/without weights/);
+    expect(so(answers({ start: 'returning', kit: ['chair'] }), 'start')).not.toMatch(/light/);
+    expect(so(answers({ start: 'new', kit: ['dumbbells'], areas: ['shoulder'], worsening: 'no' }), 'kit')).toMatch(/dumbbells/);
+    expect(so(answers({ kit: [] }), 'kit')).toMatch(/No kit to buy/);
+    const strong = buildPlan(answers({ goals: ['strong'], start: 'regular', kit: ['kettlebell'], minutes: 45 }));
+    expect(strong.moves[0].sets.every((set) => set.kg === 8)).toBe(true);
+    for (const minutes of [20, 30] as const) for (const start of ['new', 'returning', 'regular'] as const) expect(buildPlan(answers({ start, minutes, kit: ['dumbbells', 'chair'] })).minutes).toBe(minutes);
+    expect(buildPlan(answers({ start: 'new', minutes: 45, kit: ['dumbbells', 'chair'] })).minutes).toBeLessThan(45);
   });
 });
 

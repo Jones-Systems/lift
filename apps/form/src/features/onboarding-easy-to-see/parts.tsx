@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { Thing, type ThingName } from './art/Thing';
 import { Say, useLook } from './look';
 import { focus, measure as M } from './tokens';
 
@@ -20,7 +21,7 @@ export function Settle({ index = 0, from = focus.from, children, style }: { inde
 }
 
 /** Hops once whenever `on` changes: the picture's answer to an answer. */
-export function Hop({ on, children, style, lift = 14 }: { on: unknown; children: ReactNode; style?: StyleProp<ViewStyle>; lift?: number }) {
+export function Hop({ on, children, style, lift = 7 }: { on: unknown; children: ReactNode; style?: StyleProp<ViewStyle>; lift?: number }) {
   const { still } = useLook();
   const y = useSharedValue(0);
   const first = useRef(true);
@@ -58,11 +59,11 @@ export function Glyph({ name, size, color, weight = 2.8 }: { name: GlyphName; si
   );
 }
 
-export function RoundButton({ glyph, label, onPress, testID, filled, size = M.target }: { glyph: GlyphName; label: string; onPress: () => void; testID?: string; filled?: boolean; size?: number }) {
+export function RoundButton({ glyph, label, onPress, testID, filled, off, size = M.target }: { glyph: GlyphName; label: string; onPress: () => void; off?: boolean; testID?: string; filled?: boolean; size?: number }) {
   const { c } = useLook();
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={({ pressed }) => [s.round, {
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!off }} aria-disabled={!!off} onPress={off ? undefined : onPress}
+      style={({ pressed }) => [s.round, off && s.off, {
         width: size, height: size, borderRadius: size / 2, backgroundColor: filled ? c.action : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth,
         transform: [{ scale: pressed ? 0.93 : 1 }],
       }]}>
@@ -94,23 +95,25 @@ export function Tile({ title, detail, art, on, onPress, testID, role = 'radio', 
   const look = useLook();
   const { c } = look;
   const ink = on ? c.onChosen : c.tileInk;
+  const longest = Math.max(...title.split(' ').map((word) => word.length));
+  const fits = Math.min(look.px('strong'), (look.width - M.gutter * 2 - (look.small ? M.besideSmall : M.besideWords)) / (longest * M.letter));
   return (
-    <Pressable testID={testID} accessibilityRole={role} accessibilityState={{ checked: on }} accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole={role} accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={onPress}
       style={({ pressed }) => [s.tile, across && s.across, across && look.small && look.roomy && s.snug, {
         backgroundColor: on ? c.chosen : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth ? (on ? c.edgeWidth + 2 : c.edgeWidth) : 0,
         transform: [{ scale: pressed ? 0.97 : 1 }],
       }, style]}>
       {art ? <Hop on={on}>{art}</Hop> : null}
       <View style={across ? s.fill : null}>
-        <Say role="strong" color={ink} align={across ? 'left' : 'center'}>{title}</Say>
+        <Say role="strong" color={ink} align={across ? 'left' : 'center'} style={across && look.roomy ? { fontSize: fits, lineHeight: fits * M.wordLine } : null}>{title}</Say>
         {detail ? <Say role="small" color={ink} align={across ? 'left' : 'center'}>{detail}</Say> : null}
       </View>
-      {on ? <View style={across ? null : s.tick}><Settle from={1.6}><Tick size={M.check} color={c.onTick} back={c.tick} /></Settle></View> : across ? <View style={[s.blank, { borderColor: c.tileInk }]} /> : null}
+      {on ? <View style={across ? null : s.tick}><Settle from={1.12}><Tick size={M.check} color={c.onTick} back={c.tick} /></Settle></View> : across ? <View style={[s.blank, { borderColor: c.tileInk }]} /> : null}
     </Pressable>
   );
 }
 
-export type Explain = Readonly<{ title: string; body: readonly string[]; points?: readonly string[]; after?: string; close?: string; choices?: readonly { label: string; said: string }[]; source?: { text: string; url: string } }>;
+export type Explain = Readonly<{ title: string; picture?: ThingName; body: readonly string[]; points?: readonly string[]; after?: string; close?: string; choices?: readonly { label: string; said: string }[]; source?: { text: string; url: string } }>;
 
 /** The small filled question mark. Its words say what it answers. */
 export function Ask({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
@@ -162,6 +165,7 @@ export function ExplainSheet({ item, onClose }: { item: Explain | null; onClose:
   useEffect(() => { setSaid(null); }, [item]);
   return (
     <BigSheet visible={!!item} title={item?.title ?? ''} onClose={onClose} testID="ets-explain" closeLabel={item?.close}>
+      {item?.picture ? <View style={s.shown}><Thing name={item.picture} size={M.shown} /></View> : null}
       {item?.body.map((line) => <Say key={line} role="body">{line}</Say>)}
       {item?.points?.map((point) => (
         <View key={point} style={s.point}><View style={[s.dot, { backgroundColor: c.ink }]} /><Say role="strong" style={s.fill}>{point}</Say></View>
@@ -184,6 +188,7 @@ const s = StyleSheet.create({
   keep: { flexShrink: 0 },
   snug: { gap: M.tight, paddingHorizontal: M.tight + M.tight / 2 },
   under: { textDecorationLine: 'underline' },
+  off: { opacity: M.off },
   round: { alignItems: 'center', justifyContent: 'center' },
   button: { minHeight: M.button, borderRadius: M.button / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: M.tight, paddingHorizontal: M.wide, paddingVertical: M.tight },
   tile: { borderRadius: M.tileRadius, padding: M.gap, minHeight: M.button, alignItems: 'center', justifyContent: 'flex-end', gap: M.tight },
@@ -199,5 +204,6 @@ const s = StyleSheet.create({
   sheetBody: { paddingHorizontal: M.gutter, paddingBottom: M.wide, gap: M.gap },
   point: { flexDirection: 'row', gap: M.gap, alignItems: 'flex-start' },
   dot: { width: M.bead, height: M.bead, borderRadius: M.bead / 2, marginTop: M.bead * 0.7 },
+  shown: { alignItems: 'center' },
   link: { minHeight: M.target, justifyContent: 'center' },
 });

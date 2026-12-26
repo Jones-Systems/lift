@@ -16,7 +16,8 @@ const MovingPath = Reanimated.createAnimatedComponent(Path);
 const GROUPS: readonly { id: string; layers: readonly LayerId[]; edge: readonly LayerId[] }[] = [
   { id: 'farLeg', layers: ['farLeg', 'farShoe'], edge: ['farLeg', 'farShoe'] },
   { id: 'farArm', layers: ['farWeight', 'farArm', 'farSleeve'], edge: ['farWeight', 'farArm', 'farSleeve'] },
-  { id: 'body', layers: ['neck', 'torso', 'bun', 'head', 'hair', 'ear', 'eye', 'smile'], edge: ['neck', 'torso', 'bun', 'head', 'hair'] },
+  { id: 'body', layers: ['neck', 'torso', 'head', 'hair', 'ear', 'eye', 'smile'], edge: ['neck', 'torso', 'head', 'hair'] },
+  { id: 'middle', layers: ['midBar', 'midPlates'], edge: ['midBar', 'midPlates'] },
   { id: 'nearLeg', layers: ['nearLeg', 'nearShoe', 'sole'], edge: ['nearLeg', 'nearShoe'] },
   { id: 'band', layers: ['band'], edge: [] },
   { id: 'nearArm', layers: ['nearArm', 'nearSleeve', 'bar', 'plates', 'hand'], edge: ['nearArm', 'nearSleeve', 'bar', 'plates', 'hand'] },
@@ -24,7 +25,7 @@ const GROUPS: readonly { id: string; layers: readonly LayerId[]; edge: readonly 
 const LINES: readonly LayerId[] = ['smile', 'sole', 'band'];
 /** Where the floor shadow runs, per prop. */
 const FLOORS: Readonly<Record<string, readonly [number, number]>> = { chair: [36, 150], wall: [56, 170], post: [66, 218], machine: [66, 196], none: [72, 150], track: [28, 190] };
-const CHEER_MS = 2800;
+const CHEER_MS = 2400;
 
 export type BigFigureProps = {
   clip: ClipId;
@@ -35,7 +36,7 @@ export type BigFigureProps = {
   reps?: number;
   /** Drives the figure by hand: 0 to 1 is one whole repetition, 1 to 2 the next. */
   progress?: SharedValue<number>;
-  /** Stands tall and opens both arms, once. */
+  /** Stands tall with a hand on the hip and takes one calm breath, once. */
   celebrate?: boolean;
   /** What is in the hands. Left out, each move uses its own usual kit. */
   tool?: Tool;
@@ -68,11 +69,13 @@ export function BigFigure({ clip, size, paused, reps, progress, celebrate, tool,
   const paths = useDerivedValue(() => frame(move, at.value, kit));
   const first = useMemo(() => frame(move, looping || progress ? 0 : rest, kit), [kit, looping, move, progress, rest]);
 
-  const colour = wear[light];
-  const [left, top, side] = celebrate ? [-12, 8, 226] : info.prop === 'post' && prop === 'none' ? [-27, 10, 224] : info.view;
+  // The kettlebell in the hand is the one from the shelf.
+  const iron = c.art.plumDeep;
+  const colour = kit === 'kettlebell' ? { ...wear[light], bar: iron, plates: iron, midBar: iron, midPlates: iron } : wear[light];
+  const [left, top, side] = celebrate ? [-9, 8, 226] : info.prop === 'post' && prop === 'none' ? [-27, 10, 224] : info.view;
   const edge = c.outlineWidth ? Math.max(figureInk.outline, (figureInk.outlineLeast * side) / size) : 0;
   const [from, to] = FLOORS[celebrate ? 'none' : prop] ?? [0, 0];
-  const label = decorative ? undefined : celebrate ? 'Someone stands tall with both arms open.' : saysOf(clip, kit);
+  const label = decorative ? undefined : celebrate ? 'Someone stands tall, one hand on their hip.' : saysOf(clip, kit);
   return (
     <View testID={testID} pointerEvents="none" style={{ width: size, height: size }} accessible={!decorative} accessibilityRole={decorative ? undefined : 'image'} accessibilityLabel={label}
       aria-hidden={decorative} importantForAccessibility={decorative ? 'no-hide-descendants' : 'yes'}>
@@ -104,7 +107,7 @@ function Group({ group, paths, first, colour, edge, outline, cable }: { group: (
         }
         return line
           ? <Ink key={layer} layers={[layer]} paths={paths} first={first} stroke={layer === 'band' ? bandInk : colour[layer]} width={layer === 'smile' ? figureInk.smile : layer === 'sole' ? figureInk.sole : band} />
-          : <Ink key={layer} layers={[layer]} paths={paths} first={first} fill={colour[layer]} />;
+          : <Ink key={layer} layers={[layer]} paths={paths} first={first} fill={layer === 'farWeight' && cable ? colour.stack : colour[layer]} />;
       })}
     </>
   );

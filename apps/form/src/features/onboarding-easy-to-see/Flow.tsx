@@ -137,6 +137,16 @@ function Shell({ first, a, set }: { first: { step: StepId; open?: string }; a: A
   const nextTone = STEPS[Math.min(index + 1, STEPS.length - 1)].tone;
   const disc = discAt[step];
 
+  const pill = (
+    <Settle from={0.9}>
+      <Pressable testID="ets-more" accessibilityRole="button" accessibilityLabel="More below" onPress={() => scroll.current?.scrollTo({ y: at.current.y + at.current.view * 0.75, animated: !look.still })}
+        style={({ pressed }) => [s.more, step === 'ready' && s.moreRow, { backgroundColor: c.tile, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.94 : 1 }] }]}>
+        <Say role="small" align="center" style={[s.moreWord, { fontSize: Math.min(look.px('small'), M.moreMax), lineHeight: M.moreMax * 1.2 }]}>More</Say>
+        <Glyph name="down" size={24} color={c.ink} />
+      </Pressable>
+    </Settle>
+  );
+
   if (step === 'hello') {
     return (
       <View testID="easy-to-see" style={s.root}>
@@ -166,18 +176,10 @@ function Shell({ first, a, set }: { first: { step: StepId; open?: string }; a: A
           <View key={`${step}-${visit}-${open?.startsWith('care') ? open : ''}`} testID={`ets-step-${step}`} style={s.page}><Body {...props} /></View>
         </ScrollView>
       </View>
-      {step === 'ready' ? null : (
+      {step === 'ready' ? (more ? <View style={[s.over, { paddingBottom: insets.bottom + M.tight }]}>{pill}</View> : null) : (
         <View style={[s.footer, { paddingBottom: insets.bottom + M.gap }]}>
-          {more ? (
-            <Settle from={0.7}>
-              <Pressable testID="ets-more" accessibilityRole="button" accessibilityLabel="More below" onPress={() => scroll.current?.scrollTo({ y: at.current.y + at.current.view * 0.75, animated: !look.still })}
-                style={({ pressed }) => [s.more, { backgroundColor: c.tile, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.94 : 1 }] }]}>
-                <Say role="small" align="center" style={[s.moreWord, { fontSize: Math.min(look.px('small'), M.moreMax), lineHeight: M.moreMax * 1.2 }]}>More</Say>
-                <Glyph name="down" size={24} color={c.ink} />
-              </Pressable>
-            </Settle>
-          ) : null}
-          <View style={s.fill}><BigButton label={nextLabel(step, a, open, look.small || look.roomy)} onPress={next} testID="ets-next" /></View>
+          {more ? pill : null}
+          <View style={s.fill}><BigButton label={nextLabel(step, a, open, look.small || look.roomy)} glyph={more && look.small && look.roomy ? null : 'next'} onPress={next} testID="ets-next" /></View>
         </View>
       )}
       <LookSheet visible={lookOpen} a={a} set={set} onClose={() => setLookOpen(false)} />
@@ -236,6 +238,9 @@ const s = StyleSheet.create({
   page: { flexGrow: 1, paddingHorizontal: M.gutter },
   disc: { position: 'absolute' },
   more: { minWidth: M.button, height: M.button, borderRadius: M.button / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: M.tight },
+  /** The last pages carry their own buttons, so the hint has a slim row to itself until the end is in view. It never lies over a button. */
+  over: { alignItems: 'center', paddingTop: M.tight },
+  moreRow: { flexDirection: 'row', height: M.more, paddingHorizontal: M.gutter, gap: M.tight },
   moreWord: { marginBottom: -M.tight / 2 },
   footer: { flexDirection: 'row', alignItems: 'center', gap: M.tight, paddingHorizontal: M.gutter, paddingTop: M.tight },
 });

@@ -29,11 +29,11 @@ export function Prop({ prop, x, colour, edge, edgeWidth }: { prop: ClipInfo['pro
   if (prop === 'chair') {
     const seat = 186, floor = FLOOR - 4;
     return <>
-      {line(bar(x + 52, seat, x + 55, floor), 8, colour.woodDeep, 'far-leg')}
-      {line(bar(x, 124, x - 2, floor), 9, colour.wood, 'post')}
-      {line(bar(x, 124, x, 150), 13, colour.wood, 'back')}
-      {line(bar(x + 2, seat, x + 52, seat), 8, colour.wood, 'seat')}
-      {line(bar(x + 6, seat - 6, x + 50, seat - 6), 8, colour.cushion, 'cushion')}
+      {line(bar(x + 52, seat, x + 55, floor), 6, colour.woodDeep, 'far-leg')}
+      {line(bar(x, 124, x - 2, floor), 6.5, colour.wood, 'post')}
+      {line(bar(x, 124, x, 150), 8.5, colour.wood, 'back')}
+      {line(bar(x + 2, seat, x + 52, seat), 6, colour.wood, 'seat')}
+      {line(bar(x + 6, seat - 5, x + 50, seat - 5), 7, colour.cushion, 'cushion')}
     </>;
   }
   if (prop === 'wall') {
@@ -44,18 +44,18 @@ export function Prop({ prop, x, colour, edge, edgeWidth }: { prop: ClipInfo['pro
   }
   if (prop === 'post') {
     return <>
-      {line(bar(x + 6, 44, x + 6, FLOOR - 4), 12, colour.wood, 'post')}
-      {line(bar(x - 6, FLOOR - 2, x + 16, FLOOR - 2), 9, colour.woodDeep, 'foot')}
-      {line(bar(x + 1, 86, x + 11, 86), 9, colour.band, 'knot')}
+      {line(bar(x + 6, 44, x + 6, FLOOR - 4), 9, colour.wood, 'post')}
+      {line(bar(x - 6, FLOOR - 2, x + 16, FLOOR - 2), 7, colour.woodDeep, 'foot')}
+      {line(bar(x + 1, 86, x + 11, 86), 7, colour.band, 'knot')}
     </>;
   }
   if (prop === 'machine') {
     return <>
-      {line(`M${x} ${FLOOR - 4}V42H${x + 26}V${FLOOR - 4}`, 8, colour.frame, 'frame')}
-      {line(bar(x - 6, FLOOR - 1, x + 29, FLOOR - 1), 8, colour.frame, 'base')}
-      {line(bar(x, 86, x, 86), 17, colour.plates, 'pulley')}
+      {line(`M${x} ${FLOOR - 4}V42H${x + 26}V${FLOOR - 4}`, 6, colour.frame, 'frame')}
+      {line(bar(x - 6, FLOOR - 1, x + 29, FLOOR - 1), 6.5, colour.frame, 'base')}
+      {line(bar(x, 86, x, 86), 14, colour.stack, 'pulley')}
     </>;
   }
-  if (prop === 'mat') return line(bar(x + 4, FLOOR + 6, x + 198, FLOOR + 6), 11, colour.mat, 'mat');
+  if (prop === 'mat') return line(bar(x + 4, FLOOR + 5, x + 198, FLOOR + 5), 8, colour.mat, 'mat');
   return null;
 }

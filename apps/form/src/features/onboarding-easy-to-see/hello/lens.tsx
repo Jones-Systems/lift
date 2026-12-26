@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 import Reanimated, { useAnimatedStyle, useDerivedValue, type SharedValue } from 'react-native-reanimated';
-import Svg, { Circle, G, Path } from 'react-native-svg';
-import { lens as L, type ScenePalette } from './scenetokens';
+import Svg, { Circle, Defs, G, LinearGradient, Path, Stop } from 'react-native-svg';
+import { lens as L, type Material, type ScenePalette } from './scenetokens';
 
 export type GlassAt = Readonly<{ x: SharedValue<number>; y: SharedValue<number>; r: SharedValue<number>; zoom: SharedValue<number>; held: SharedValue<number>;
   /** The glass stays below this line while it is moving by itself, so it never crosses the words. */
@@ -14,6 +14,11 @@ export type GlassAt = Readonly<{ x: SharedValue<number>; y: SharedValue<number>;
 /** Laid out once at its largest and only ever scaled down, so the picture inside stays sharp while it grows. */
 const MAX_R = L.r[L.r.length - 1];
 export const MAX_ZOOM = L.zoom[L.zoom.length - 1];
+
+/** Turned wood or metal: lit along one edge, dark along the other. */
+function Turned({ id, of }: { id: string; of: Material }) {
+  return <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={of[0]} /><Stop offset="0.4" stopColor={of[1]} /><Stop offset="1" stopColor={of[2]} /></LinearGradient>;
+}
 
 export function Glass({ at, p, drag, children }: { at: GlassAt; p: ScenePalette; drag: PanGesture; children: ReactNode }) {
   const box = MAX_R + L.rim + L.pad;
@@ -27,40 +32,45 @@ export function Glass({ at, p, drag, children }: { at: GlassAt; p: ScenePalette;
     return { transform: [{ translateX: MAX_R - at.x.value * MAX_ZOOM * k }, { translateY: MAX_R - y.value * MAX_ZOOM * k }, { scale: k }] };
   });
   const side = box * 2 + L.handle;
-  const arm = (d: number) => box + d * Math.SQRT1_2;
-  const from = arm(MAX_R + L.rim * 0.4);
-  const to = arm(MAX_R + L.rim + L.handle);
-  const ferrule = arm(MAX_R + L.rim + L.handle * 0.24);
-  const handle = `M${from} ${from} L${to} ${to}`;
+  // The handle is drawn pointing right and turned to the lower right.
+  const from = MAX_R + L.rim * 0.6;
+  const neck = from + L.ferrule;
+  const end = MAX_R + L.rim + L.handle;
+  const w = L.handleWidth / 2;
+  const handle = `M${neck} ${-w * 0.62} C${neck + 20} ${-w * 0.7} ${end - 34} ${-w} ${end - w} ${-w} A${w} ${w} 0 0 1 ${end - w} ${w} C${end - 34} ${w} ${neck + 20} ${w * 0.7} ${neck} ${w * 0.62} Z`;
+  const ferrule = `M${from} ${-w * 0.62} H${neck + 2} V${w * 0.62} H${from} Z`;
   const edge = p.lineWidth;
+  const pen = { stroke: edge ? p.line : 'none', strokeWidth: edge, strokeLinejoin: 'round' as const };
   return (
     <GestureDetector gesture={drag}>
     <Reanimated.View testID="ets-glass" style={[s.at, { width: side, height: side, transformOrigin: [box, box, 0] }, whole]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       <Reanimated.View style={[s.at, shadow]}>
         <Svg width={side} height={side}>
-          <Path d={handle} stroke={p.lensShadow} strokeWidth={L.handleWidth} strokeLinecap="round" />
+          <G transform={`translate(${box} ${box}) rotate(45)`}><Path d={handle} fill={p.lensShadow} /><Path d={ferrule} fill={p.lensShadow} /></G>
           <Circle cx={box} cy={box} r={MAX_R + L.rim * 0.5} stroke={p.lensShadow} strokeWidth={L.rim} fill="none" />
         </Svg>
       </Reanimated.View>
       <View style={s.at}>
         <Svg width={side} height={side}>
-          {edge ? <Path d={handle} stroke={p.line} strokeWidth={L.handleWidth + edge * 2.4} strokeLinecap="round" /> : null}
-          <Path d={handle} stroke={p.handleDeep} strokeWidth={L.handleWidth} strokeLinecap="round" />
-          <G transform="translate(2.5 -2.5)"><Path d={handle} stroke={p.handle} strokeWidth={L.handleWidth - 7} strokeLinecap="round" /></G>
-          <Path d={`M${from} ${from} L${ferrule} ${ferrule}`} stroke={p.ferrule} strokeWidth={L.handleWidth + 3} />
+          <Defs><Turned id="ets-handle" of={p.handle} /><Turned id="ets-ferrule" of={p.ferrule} /></Defs>
+          <G transform={`translate(${box} ${box}) rotate(45)`}>
+            <Path d={ferrule} fill="url(#ets-ferrule)" {...pen} />
+            <Path d={`M${from + 8} ${-w * 0.62} V${w * 0.62} M${neck - 3} ${-w * 0.62} V${w * 0.62}`} stroke={p.ferrule[2]} strokeWidth={1.2} strokeOpacity={0.7} />
+            <Path d={handle} fill="url(#ets-handle)" {...pen} />
+          </G>
         </Svg>
       </View>
-      <View style={[s.window, { left: L.rim + L.pad, top: L.rim + L.pad, width: MAX_R * 2, height: MAX_R * 2, borderRadius: MAX_R, backgroundColor: p.sky }]}>
+      <View style={[s.window, { left: L.rim + L.pad, top: L.rim + L.pad, width: MAX_R * 2, height: MAX_R * 2, borderRadius: MAX_R, backgroundColor: p.wall }]}>
         <Reanimated.View style={[s.at, s.corner, inside]}>{children}</Reanimated.View>
       </View>
       <View style={s.at}>
         <Svg width={box * 2} height={box * 2}>
           {edge ? <Circle cx={box} cy={box} r={MAX_R + L.rim * 0.5} stroke={p.line} strokeWidth={L.rim + edge * 1.6} fill="none" /> : null}
           <Circle cx={box} cy={box} r={MAX_R + L.rim * 0.5} stroke={p.rimDeep} strokeWidth={L.rim} fill="none" />
-          <Circle cx={box - 1.5} cy={box - 1.5} r={MAX_R + L.rim * 0.52} stroke={p.rim} strokeWidth={L.rim * 0.62} fill="none" />
-          <Path d={arcAt(box, MAX_R + L.rim * 0.55, 198, 250)} stroke={p.rimLit} strokeWidth={L.rim * 0.3} strokeLinecap="round" fill="none" />
-          <Path d={arcAt(box, MAX_R * 0.86, 198, 232)} stroke={p.shine} strokeWidth={L.rim * 0.5} strokeLinecap="round" fill="none" />
-          <Path d={arcAt(box, MAX_R * 0.86, 241, 246)} stroke={p.shine} strokeWidth={L.rim * 0.5} strokeLinecap="round" fill="none" />
+          <Circle cx={box - 0.8} cy={box - 0.8} r={MAX_R + L.rim * 0.56} stroke={p.rim} strokeWidth={L.rim * 0.58} fill="none" />
+          <Circle cx={box} cy={box} r={MAX_R + L.bezel * 0.5} stroke={p.bezel} strokeWidth={L.bezel} fill="none" />
+          <Path d={arcAt(box, MAX_R + L.rim * 0.62, 192, 256)} stroke={p.rimLit} strokeWidth={L.rim * 0.16} strokeLinecap="round" fill="none" />
+          <Path d={arcAt(box, MAX_R * 0.89, 200, 232)} stroke={p.shine} strokeWidth={L.rim * 0.36} strokeLinecap="round" fill="none" />
         </Svg>
       </View>
     </Reanimated.View>

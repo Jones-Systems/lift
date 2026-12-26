@@ -1,7 +1,6 @@
 // Anything to go gently with. Optional, says why it is asked, and never diagnoses. Naming an area leads to the
 // "new, severe or getting worse" check; if it is, or might be, the plan rests the moves that load it.
-import { useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Cushions } from '../art/Cushions';
 import { COVERS } from '../art/pillow';
 import { Say, useLook } from '../look';
@@ -30,24 +29,12 @@ const CHECKS = [
 /** Every sore spot keeps its own cushion cover, wherever it turns up. */
 const KEYS: readonly InjuryArea[] = AREAS.map((area) => area.key);
 const coverOf = (area: InjuryArea) => COVERS[KEYS.indexOf(area) % COVERS.length];
-type Box = Readonly<{ x: number; y: number; width: number; height: number }>;
 
 export function CareStep({ a, set, ask, open }: StepProps) {
   const look = useLook();
   const { c } = look;
   const phrase = soreWords(a.areas);
   const pile = look.small ? P.pileSmall : P.pile;
-  /** Where each chip lies, so a tapped swatch goes to the stack from its own place. */
-  const [spots, setSpots] = useState<Readonly<Partial<Record<InjuryArea | 'grid', Box>>>>({});
-  const place = (key: InjuryArea | 'grid') => (e: LayoutChangeEvent) => {
-    const { x, y, width, height } = e.nativeEvent.layout;
-    setSpots((now) => (now[key] && now[key].x === x && now[key].y === y ? now : { ...now, [key]: { x, y, width, height } }));
-  };
-  const from = (label: string) => {
-    const area = KEYS.find((key) => key === label);
-    const spot = area && spots[area];
-    return spot && spots.grid ? { x: spot.x + P.chipLeft + P.swatch / 2, y: spots.grid.y + spot.y + spot.height / 2 } : undefined;
-  };
 
   if (open === 'care-check') {
     return (
@@ -77,12 +64,12 @@ export function CareStep({ a, set, ask, open }: StepProps) {
   }
   return (
     <View>
-      <View style={s.stack}><Cushions labels={a.areas} all={KEYS} from={from} width={look.width * P.pileWide} height={pile} /></View>
-      <Heading title="Anything sore?" lead="Old injuries, sore spots or surgeries. We’ll go gently there." />
-      <View style={s.heap} onLayout={place('grid')}>
+      <View style={s.stack}><Cushions labels={a.areas} all={KEYS} width={look.width * P.pileWide} height={pile} /></View>
+      <Heading title="Anything to be careful with?" lead="Old injuries, sore spots or surgeries. We’ll go gently there." />
+      <View style={s.heap}>
         <CareChip label="Nothing right now" on={a.careNone} testID="ets-area-none" onPress={() => set({ careNone: !a.careNone, areas: [], worsening: null })} />
         {AREAS.map((area, i) => (
-          <CareChip key={area.key} label={area.label} cover={COVERS[i % COVERS.length]} on={a.areas.includes(area.key)} testID={`ets-area-${area.key}`} onLayout={place(area.key)}
+          <CareChip key={area.key} label={area.label} cover={COVERS[i % COVERS.length]} on={a.areas.includes(area.key)} testID={`ets-area-${area.key}`}
             onPress={() => set({ areas: toggle(a.areas, area.key), careNone: false, worsening: null })} />
         ))}
       </View>
@@ -92,11 +79,10 @@ export function CareStep({ a, set, ask, open }: StepProps) {
 }
 
 const s = StyleSheet.create({
-  /** Over the words, so a cushion on its way up is not cut off by them. */
-  stack: { zIndex: 1, alignItems: 'flex-start' },
+  stack: { alignItems: 'flex-start' },
   answers: { paddingTop: M.gap, gap: P.answerGap },
   heap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: P.chipGapX, rowGap: P.chipGapY },
-  why: { paddingTop: M.tight / 2 },
+  why: { paddingTop: M.tight / 4 },
   notice: { borderRadius: P.notice, padding: M.gutter, marginBottom: M.gap },
   rest: { paddingTop: M.wide },
   para: { paddingBottom: M.gap },

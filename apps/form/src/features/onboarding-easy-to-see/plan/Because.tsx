@@ -39,14 +39,15 @@ export function BecauseReel({ reasons, a }: { reasons: readonly Reason[]; a: Ans
   const [now, setNow] = useState(0);
   const [big, setBig] = useState(false);
   const reel = useRef<ScrollView>(null);
-  const width = look.width - M.gutter * 2 - (reasons.length > 1 ? (big ? P.peek : P.slimPeek) : 0);
+  const short = look.small && look.roomy && !big;
+  const width = look.width - M.gutter * 2 - (reasons.length > 1 && !short ? (big ? P.peek : P.slimPeek) : 0);
   const step = width + P.panelGap;
   const show = (index: number) => reel.current?.scrollTo({ x: index * step, animated: !look.still });
   return (
     <View testID="ets-because">
       <ScrollView ref={reel} horizontal showsHorizontalScrollIndicator={false} snapToInterval={step} decelerationRate="fast" scrollEventThrottle={32} style={s.reel}
         contentContainerStyle={s.reelInner} onScroll={(e) => setNow(Math.min(reasons.length - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.x / step))))}>
-        {reasons.map((reason, i) => big ? (
+        {(short ? reasons.slice(0, 1) : reasons).map((reason, i) => big ? (
           <Panel key={reason.id} reason={reason} a={a} width={width} on={now === i} last={i === reasons.length - 1} index={i} count={reasons.length}
             onPress={() => show(i === reasons.length - 1 ? 0 : i + 1)} />
         ) : <Slim key={reason.id} reason={reason} a={a} width={width} on={now === i} onPress={() => setBig(true)} />)}
@@ -58,16 +59,20 @@ export function BecauseReel({ reasons, a }: { reasons: readonly Reason[]; a: Ans
 
 function Slim({ reason, a, width, on, onPress }: { reason: Reason; a: Answers; width: number; on: boolean; onPress: () => void }) {
   const look = useLook();
+  // On a small page with large words it is one line, so the first move still shows below it.
+  const short = look.small && look.roomy;
   const { c } = look;
   const spot = useSpot();
   return (
-    <Pressable testID={`ets-slim-${reason.id}`} accessibilityRole="button" accessibilityState={{ expanded: false }} accessibilityHint="Shows the reasons large" onPress={onPress}
+    <Pressable testID={`ets-slim-${reason.id}`} accessibilityRole="button" accessibilityState={{ expanded: false }} aria-expanded={false} accessibilityHint="Shows the reasons large" onPress={onPress}
       accessibilityLabel={`${leadIn(reason.id, a)}: ${reason.said}. So: ${reason.so}`}
       style={({ pressed }) => [s.slim, { width, backgroundColor: spot(TONE[reason.id]), borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
-      {look.roomy || look.small ? null : <Hop on={on} lift={8}><Thing name={thingFor(reason.id, a)} size={P.slimThing} /></Hop>}
+      {look.roomy || look.small ? null : <Hop on={on}><Thing name={thingFor(reason.id, a)} size={P.slimThing} /></Hop>}
       <View style={s.fill}>
-        <Say role="small">{quote(reason)}</Say>
-        <Say role="strong">{reason.so}</Say>
+        {short ? <Say role="strong">Why this plan?</Say> : <>
+          <Say role="small">{quote(reason)}</Say>
+          <Say role="strong">{reason.so}</Say>
+        </>}
       </View>
     </Pressable>
   );

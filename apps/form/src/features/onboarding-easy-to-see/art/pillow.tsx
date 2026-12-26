@@ -6,20 +6,20 @@ import { stack as S } from './arttokens';
 import { Cut, Mark, PenProvider } from './pen';
 import { round } from './shapes';
 
-/** Household textiles: ticking stripe, herringbone, a linen basket weave and a small leaf block print. */
+/** Quiet household textiles, mostly tone on tone: ticking stripe, herringbone, a linen basket weave and a small leaf block print. */
 type Print = 'plain' | 'ticking' | 'herringbone' | 'weave' | 'leaf';
 export type Cover = Readonly<{ main: keyof ArtPalette; deep: keyof ArtPalette; pop: keyof ArtPalette; print: Print }>;
 /** Neighbours are easy to tell apart, in the stack and on the page. */
 export const COVERS: readonly Cover[] = [
-  { main: 'plum', deep: 'plumDeep', pop: 'cream', print: 'leaf' },
-  { main: 'sun', deep: 'sunDeep', pop: 'tomatoDeep', print: 'ticking' },
-  { main: 'leafDeep', deep: 'plumDeep', pop: 'cream', print: 'herringbone' },
+  { main: 'plum', deep: 'plumDeep', pop: 'plumDeep', print: 'leaf' },
   { main: 'creamDeep', deep: 'wood', pop: 'tomatoDeep', print: 'ticking' },
-  { main: 'skyDeep', deep: 'plumDeep', pop: 'cream', print: 'weave' },
-  { main: 'sunDeep', deep: 'tomatoDeep', pop: 'cream', print: 'leaf' },
-  { main: 'plumDeep', deep: 'ink', pop: 'sun', print: 'ticking' },
-  { main: 'tomatoDeep', deep: 'woodDeep', pop: 'cream', print: 'herringbone' },
-  { main: 'sky', deep: 'skyDeep', pop: 'cream', print: 'weave' },
+  { main: 'leaf', deep: 'leafDeep', pop: 'leafDeep', print: 'herringbone' },
+  { main: 'tomato', deep: 'tomatoDeep', pop: 'tomatoDeep', print: 'weave' },
+  { main: 'skyDeep', deep: 'shade', pop: 'sky', print: 'ticking' },
+  { main: 'sun', deep: 'sunDeep', pop: 'sunDeep', print: 'leaf' },
+  { main: 'plumDeep', deep: 'shade', pop: 'creamDeep', print: 'ticking' },
+  { main: 'wood', deep: 'woodDeep', pop: 'woodDeep', print: 'herringbone' },
+  { main: 'sky', deep: 'skyDeep', pop: 'skyDeep', print: 'weave' },
 ];
 export const PLAIN: Cover = { main: 'plum', deep: 'plumDeep', pop: 'cream', print: 'plain' };
 

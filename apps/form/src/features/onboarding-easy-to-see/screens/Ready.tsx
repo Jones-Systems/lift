@@ -1,23 +1,21 @@
 // The way into the first workout. Nothing here starts by itself: try one move, open the whole workout behind a clear
 // question, or keep it for the first training day. Each is a full page of its own, with a way back.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { DAY_NAMES } from '../../shared/controls/model';
 import { Thing, type ThingName } from '../art/Thing';
 import { Say, useLook } from '../look';
-import { buildPlan, INITIAL, soreWords, type Answers } from '../model';
+import { buildPlan, INITIAL, type Answers } from '../model';
 import { BigButton, Glyph, Settle, Tile } from '../parts';
 import { Big, many, Show, TextButton } from '../plan/bits';
 import { Calendar } from '../plan/Calendar';
 import { Celebrate } from '../plan/Celebrate';
 import { plan as P, ready as R } from '../plan/plantokens';
-import { Standing, Table } from '../plan/Table';
+import { Low, Table } from '../plan/Table';
 import { Trail } from '../plan/Trail';
 import { TRY_COUNT, TryMove } from '../plan/TryMove';
 import { tryables } from '../plan/tryable';
-import { Waiting } from '../plan/Waiting';
-import { focus, measure as M } from '../tokens';
+import { measure as M } from '../tokens';
 import type { StepProps } from '../types';
 import { URGENT } from '../urgent';
 
@@ -36,20 +34,20 @@ export function ReadyStep({ a, set, ask, go, view, top, open }: StepProps) {
   const show = (next: Part | null) => { setAt(next); view(next ? `ready-${next}` : null); top?.(); };
   const save = day ? `Save it for ${day}` : 'Save it for later';
 
-  if (at === 'save') return <SavePage a={a} set={set} day={day} empty={!moves.length} onBye={() => show('bye')} />;
+  if (at === 'save' && moves.length) return <SavePage a={a} set={set} day={day} empty={false} onBye={() => show('bye')} />;
   if (at === 'bye') return <Goodbye a={a} day={day} empty={!moves.length} onOver={() => { set(INITIAL); go('hello'); }} />;
-  // With every move resting there is nothing to try or start, whichever page was asked for.
-  if (!moves.length) return <Waiting sore={soreWords(a.areas) || 'sore area'} ask={ask} onChange={() => go('care')} onSave={() => show('save')} />;
+  // With every move resting there is nothing to try or start, whichever page was asked for: only the answers to keep.
+  if (!moves.length) return <SavePage a={a} set={set} day={day} empty onBye={() => show('bye')} onChange={() => go('care')} />;
 
   const move = moves[pick % moves.length];
   if (at === 'try') {
     const other = moves.length > 1 ? moves[(pick + 1) % moves.length].name : null;
-    return <TryMove key={move.name} move={move} other={other} onDone={() => show('done')} onStop={() => show(null)} onOther={() => setPick(pick + 1)} onUrgent={() => ask(URGENT)} />;
+    return <TryMove key={move.name} move={move} other={other} onDone={() => show('done')} onStop={() => show(null)} onOther={() => setPick(pick + 1)} onUrgent={() => ask(URGENT)} onTop={() => top?.()} />;
   }
   if (at === 'done') {
     return (
       <View style={s.page}>
-        <Celebrate clip={move.clip} />
+        <Celebrate clip={move.clip} parts={TRY_COUNT} />
         <Big k={1.1} header align="center">{`That’s your first ${COUNT_WORDS[TRY_COUNT]}.`}</Big>
         <Say role="lead" align="center">{`${move.name}, ${TRY_COUNT} times. A solid start.`}</Say>
         <BigButton label={day ? `Save the rest for ${day}` : 'Save the rest for later'} onPress={() => show('save')} testID="ets-done-save" />
@@ -57,7 +55,7 @@ export function ReadyStep({ a, set, ask, go, view, top, open }: StepProps) {
       </View>
     );
   }
-  if (at === 'start') return <StartPage a={a} plan={plan} onNo={() => show(null)} />;
+  if (at === 'start') return <StartPage a={a} plan={plan} onNo={() => show(null)} top={top} />;
 
   const hero = Math.min(R.heroMax, look.width * R.hero, look.height * (look.small || look.zoom > 1.5 ? R.heroShort : look.roomy ? R.heroMid : R.heroTall));
   return (
@@ -86,24 +84,26 @@ export function ReadyStep({ a, set, ask, go, view, top, open }: StepProps) {
 }
 
 /** The question before anything starts: what it is, how long it takes, and a path through every move in it. */
-function StartPage({ a, plan, onNo }: { a: Answers; plan: ReturnType<typeof buildPlan>; onNo: () => void }) {
+function StartPage({ a, plan, onNo, top }: { a: Answers; plan: ReturnType<typeof buildPlan>; onNo: () => void; top: StepProps['top'] }) {
   const { c } = useLook();
   const [asked, setAsked] = useState(false);
+  const page = useRef<View>(null), said = useRef<View>(null);
+  // The answer stands where the button was; if it is taller than the room left, the page moves up to show all of it.
+  const bring = () => said.current?.measureInWindow((_x, y) => page.current?.measureInWindow((_px, from) => top?.(y - from - M.wide * 2)));
   return (
-    <View style={s.page} testID="ets-start">
+    <View ref={page} style={s.page} testID="ets-start">
       <View>
         <Big header>{`Start ${plan.title.charAt(0).toLowerCase()}${plan.title.slice(1)}?`}</Big>
         <Say role="lead">{`${plan.minutes} minutes, ${many(plan.moves.length, 'moves')}. Rest whenever you like.`}</Say>
       </View>
+      <Trail moves={plan.moves} unit={a.unit} />
       {asked ? (
-        <Settle from={1.06}><View style={[s.said, { backgroundColor: c.tile, borderColor: c.edge, borderWidth: c.edgeWidth }]} accessibilityLiveRegion="polite" testID="ets-start-said">
+        <View ref={said} onLayout={bring}><Settle from={1.03}><View style={[s.said, { backgroundColor: c.tile, borderColor: c.edge, borderWidth: c.edgeWidth }]} accessibilityLiveRegion="polite" testID="ets-start-said">
           <Say role="strong" color={c.tileInk}>This is a preview, so nothing has started.</Say>
           <Say role="body" color={c.tileInk}>{`In the app, ${plan.moves[0].name.toLowerCase()} would open now and wait for you.`}</Say>
-        </View></Settle>
-      ) : null}
-      <Trail moves={plan.moves} unit={a.unit} />
-      <BigButton label="Start now" onPress={() => setAsked(true)} testID="ets-start-now" />
-      <BigButton label="Not yet" quiet glyph={null} onPress={onNo} testID="ets-start-no" />
+        </View></Settle></View>
+      ) : <BigButton label="Start now" onPress={() => setAsked(true)} testID="ets-start-now" />}
+      <BigButton label={asked ? 'Go back' : 'Not yet'} quiet glyph={null} onPress={onNo} testID="ets-start-no" />
     </View>
   );
 }
@@ -116,13 +116,13 @@ const REMIND: readonly { id: 'morning' | 'evening' | 'none'; title: string; deta
 const PREVIEW = 'This is a preview, so no account was made.';
 
 /** A big calendar page with the day on it, and a reminder if they like. */
-function SavePage({ a, set, day, empty, onBye }: { a: Answers; set: StepProps['set']; day: string | null; empty: boolean; onBye: () => void }) {
+function SavePage({ a, set, day, empty, onBye, onChange }: { a: Answers; set: StepProps['set']; day: string | null; empty: boolean; onBye: () => void; onChange?: () => void }) {
   const { roomy, small } = useLook();
   // Three narrow tiles only while a whole word fits in each; otherwise they lie across the page, one under another.
   const across = roomy || small;
   const nudge = a.reminder === 'morning' ? '7:30 in the morning' : a.reminder === 'evening' ? '5:30 in the evening' : a.reminder === 'none' ? 'No reminder' : 'Your first workout';
   return (
-    <View style={s.page} testID="ets-save">
+    <View style={[s.page, empty && s.grow]} testID="ets-save">
       <Calendar band={empty ? 'Save my answers for' : 'Save it for'} day={day && !empty ? day : 'later'} line={day && !empty ? nudge : 'Whenever suits you'} week={empty ? [] : a.days} bell={!!day && !empty && a.reminder !== 'none'} ring={a.reminder} />
       {day && !empty ? <>
         <Big k={P.name} header>Would a reminder help?</Big>
@@ -135,25 +135,30 @@ function SavePage({ a, set, day, empty, onBye }: { a: Answers; set: StepProps['s
           ))}
         </View>
       </> : null}
-      <BigButton label={empty ? 'Save my answers' : 'Save it'} onPress={onBye} testID="ets-save-done" />
+      {empty ? <>
+        <Say role="lead" align="center">Nothing to start today. We’ll build your plan once you’ve been checked.</Say>
+        <View style={s.fill} />
+        <Table low things={small || roomy ? [] : ['mug']}><View style={s.last}>
+          <BigButton label="Save my answers" onPress={onBye} testID="ets-save-done" />
+          {onChange ? <TextButton label="Change my answer" onPress={onChange} testID="ets-waiting-change" /> : null}
+        </View></Table>
+      </> : <BigButton label="Save it" onPress={onBye} testID="ets-save-done" />}
     </View>
   );
 }
 
-/** The last page: the sun or the moon coming up behind the table, with everything standing ready. An account is offered, never needed. */
+/** The last page: shoes, bottle and towel standing ready on the table in low light. An account is offered, never needed. */
 function Goodbye({ a, day, empty, onOver }: { a: Answers; day: string | null; empty: boolean; onOver: () => void }) {
   const look = useLook();
   const [sure, setSure] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   const time = a.reminder === 'morning' ? ' at 7:30' : a.reminder === 'evening' ? ' at 5:30' : '';
-  const size = Math.min(look.width * R.sky, look.height * (look.small || look.roomy ? R.sky * R.skyShort : R.skyShort));
-  const thing = look.small ? R.thingSmall : R.thing;
   return (
     <View style={s.bye} testID="ets-bye">
       <Big k={1.1} header align="center">{empty ? 'See you when you’ve been checked.' : day ? `See you ${day}${time}.` : 'See you soon.'}</Big>
       <Say role="lead" align="center">{empty ? 'Your answers will be waiting.' : time ? 'Your phone asks you first before any reminder.' : 'Your plan is ready when you are.'}</Say>
-      <View style={[s.sky, { marginBottom: size * R.skySink }]}><Risen><Thing name={a.reminder === 'evening' ? 'moon' : 'sun'} size={size} /></Risen></View>
-      <Table low things={(['shoes', 'bottle', 'towel'] as const).map((name) => <Standing key={name} name={name} size={thing} />)}>
+      <Low night={a.reminder === 'evening'} />
+      <Table low things={['bottle', 'shoes', 'towel']}>
         <View style={s.last}>
           {sure ? (
             <Settle from={1.03} style={s.last}>
@@ -173,17 +178,10 @@ function Goodbye({ a, day, empty, onOver }: { a: Answers; day: string | null; em
   );
 }
 
-function Risen({ children }: { children: ReactNode }) {
-  const { still } = useLook();
-  const low = useSharedValue(still ? 0 : 1);
-  useEffect(() => { low.value = still ? 0 : withSpring(0, focus.spring); }, [low, still]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: R.rise * low.value }] }));
-  return <Reanimated.View style={motion}>{children}</Reanimated.View>;
-}
-
 const s = StyleSheet.create({
   fill: { flex: 1 },
   page: { gap: M.gap },
+  grow: { flexGrow: 1 },
   shrink: { flexShrink: 1 },
   line: { textDecorationLine: 'underline' },
   hero: { alignItems: 'center' },
@@ -193,6 +191,5 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: M.tight },
   column: { gap: M.tight },
   bye: { flexGrow: 1, gap: M.tight },
-  sky: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-end' },
   last: { gap: M.tight, paddingTop: M.tight },
 });

@@ -36,9 +36,9 @@ export function So({ text, testID }: { text: string; testID?: string }) {
 export function Chip({ label, on, onPress, testID, role = 'checkbox' }: { label: string; on: boolean; onPress: () => void; testID?: string; role?: 'checkbox' | 'radio' }) {
   const { c } = useLook();
   return (
-    <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityState={{ checked: on }} aria-checked={on} onPress={onPress}
       style={({ pressed }) => [s.chip, { backgroundColor: on ? c.chosen : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.95 : 1 }] }]}>
-      {on ? <Settle from={1.5}><Tick size={M.bead * 2.4} color={c.onTick} back={c.tick} /></Settle> : null}
+      {on ? <Settle from={1.12}><Tick size={M.bead * 2.4} color={c.onTick} back={c.tick} /></Settle> : null}
       <Say role="strong" color={on ? c.onChosen : c.tileInk} style={s.shrink}>{label}</Say>
     </Pressable>
   );

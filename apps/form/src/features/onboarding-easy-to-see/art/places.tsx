@@ -1,19 +1,20 @@
-// Pictures for where someone moves: at home, at a gym, or both.
+// Pictures for where someone moves: at home, at a gym, or both. Plain fronts, drawn straight on.
 import type { ArtPalette } from '../tokens';
+import { steel } from './arttokens';
 import { At, Cut, Mark } from './pen';
 import { block, snip } from './shapes';
 
 type Draw = { a: ArtPalette };
 
-/** A window with a sill, two panes across. */
-function Pane({ a, x, y, w, h }: Draw & { x: number; y: number; w: number; h: number }) {
+/** A sash window with a stone sill. */
+function Sash({ a, x, y, h = 30 }: Draw & { x: number; y: number; h?: number }) {
   return (
     <>
-      <Cut d={block(x, y, w, h, 2)} fill={a.skyDeep}>
-        <Mark d={`M${x} ${y + h} L${x + w * 0.7} ${y} H${x + w} L${x + w * 0.3} ${y + h} Z`} color={a.sky} />
-        <Mark d={`M${x + w / 2} ${y} V${y + h} M${x} ${y + h * 0.42} H${x + w}`} color={a.cream} thick={3} />
+      <Cut d={block(x, y, 20, h, 1)} fill={a.skyDeep}>
+        <Mark d={`M${x} ${y + h} L${x + 14} ${y} H${x + 20} L${x + 7} ${y + h} Z`} color={a.sky} />
+        <Mark d={`M${x + 10} ${y} V${y + h} M${x} ${y + h / 2} H${x + 20}`} color={a.cream} thick={1.6} />
       </Cut>
-      <Cut d={block(x - 4, y + h - 1, w + 8, 6, 2)} fill={a.wood} />
+      <Cut d={block(x - 2.5, y + h - 0.5, 25, 3.5, 0.8)} fill={a.cream} />
     </>
   );
 }
@@ -21,17 +22,18 @@ function Pane({ a, x, y, w, h }: Draw & { x: number; y: number; w: number; h: nu
 export function House({ a }: Draw) {
   return (
     <>
-      <Cut d={block(46, 18, 20, 46, 3)} fill={a.woodDeep}><Mark d="M40 14 H72 V25 H40 Z" color={a.wood} /></Cut>
-      <Cut d={snip([[24, 92], [176, 92], [175, 190], [25, 190]], 3)} fill={a.creamDeep}><Mark d="M20 88 H180 V108 H20 Z M156 88 H180 V194 H152 Z" color={a.wood} /></Cut>
-      <Cut d={snip([[46, 42], [154, 42], [193, 98], [7, 98]], 6)} fill={a.tomatoDeep}>
-        <Mark d="M38 58 H162 M28 72 H172 M18 86 H182" color={a.tomato} thick={3} />
-      </Cut>
-      <Pane a={a} x={38} y={120} w={34} h={34} />
-      <Pane a={a} x={128} y={120} w={34} h={34} />
-      <Cut d={block(85, 120, 30, 70, 3)} fill={a.plum}><Mark d="M104 114 H120 V196 H104 Z" color={a.plumDeep} /><Mark d="M92 128 H108 V142 H92 Z" color={a.sun} /><Mark d="M108 160 V163" color={a.sun} thick={5} /></Cut>
-      <Cut d={block(78, 184, 44, 8, 2)} fill={a.wood} />
-      <Cut d="M24 191 Q20 172 34 170 Q46 164 56 170 Q70 172 68 191 Z" fill={a.leafDeep}><Mark d="M30 180 Q40 174 50 177" color={a.leaf} thick={4} /></Cut>
-      <Cut d="M132 191 Q130 174 142 172 Q154 164 166 171 Q180 172 178 191 Z" fill={a.leafDeep}><Mark d="M140 181 Q150 174 162 178" color={a.leaf} thick={4} /></Cut>
+      <Cut d={block(130, 14, 15, 30, 1)} fill={a.woodDeep}><Mark d="M126 12 H150 V18 H126 Z" color={a.wood} /></Cut>
+      <Cut d={block(42, 62, 116, 126, 1)} fill={a.creamDeep}><Mark d="M40 60 H160 V70 H40 Z M146 60 H160 V190 H146 Z" color={a.wood} /></Cut>
+      <Cut d={snip([[58, 30], [142, 30], [166, 64], [34, 64]], 2)} fill={a.tomatoDeep}><Mark d="M50 41 H150 M44 50 H156" color={a.tomato} thick={1.4} /></Cut>
+      <Cut d={block(34, 62, 132, 4.5, 1)} fill={a.cream} />
+      <Sash a={a} x={55} y={80} /><Sash a={a} x={90} y={80} /><Sash a={a} x={125} y={80} />
+      <Sash a={a} x={55} y={132} h={34} /><Sash a={a} x={125} y={132} h={34} />
+      <Cut d={block(86, 124, 28, 64, 1)} fill={a.cream} />
+      <Cut d={block(89.5, 138, 21, 50, 0.8)} fill={a.plumDeep}><Mark d="M94 143 H106 V156 H94 Z M94 161 H106 V180 H94 Z" color={a.plum} thick={1.4} /><Mark d="M107.5 164 V165" color={a.sun} thick={2.4} /></Cut>
+      <Mark d="M91 134 V130 Q100 122 109 130 V134 Z" color={a.skyDeep} />
+      <Cut d={block(80, 186, 40, 5, 1)} fill={steel.main} />
+      <Cut d={block(40, 172, 36, 18, 4)} fill={a.leafDeep}><Mark d="M38 170 H80 V176 H38 Z" color={a.leaf} /></Cut>
+      <Cut d={block(124, 172, 36, 18, 4)} fill={a.leafDeep}><Mark d="M120 170 H164 V176 H120 Z" color={a.leaf} /></Cut>
     </>
   );
 }
@@ -39,19 +41,20 @@ export function House({ a }: Draw) {
 export function Gym({ a }: Draw) {
   return (
     <>
-      <Cut d={snip([[14, 44], [186, 44], [185, 190], [15, 190]], 3)} fill={a.plum}><Mark d="M168 40 H200 V200 H164 Z M0 40 H200 V56 H0 Z" color={a.plumDeep} /></Cut>
-      <Cut d={block(8, 34, 184, 14, 3)} fill={a.wood} />
-      <Cut d={block(56, 62, 88, 28, 4)} fill={a.cream}>
-        <Mark d="M78 76 H122" color={a.tomatoDeep} thick={5} /><Mark d="M84 69 V83 M116 69 V83" color={a.tomatoDeep} thick={7} /><Mark d="M76 72 V80 M124 72 V80" color={a.tomatoDeep} thick={5} />
+      <Cut d={block(14, 52, 172, 138, 1)} fill={a.plumDeep}><Mark d="M172 50 H190 V192 H172 Z" color={a.shade} /></Cut>
+      <Cut d={block(10, 46, 180, 8, 1)} fill={a.creamDeep} />
+      <Mark d="M82 72 H118" color={a.creamDeep} thick={3} />
+      <Mark d="M84 64 V80 M89 61 V83 M111 61 V83 M116 64 V80" color={a.creamDeep} thick={3.4} />
+      <Cut d={block(26, 94, 96, 78, 1)} fill={a.skyDeep}>
+        <Mark d="M20 180 L74 90 H100 L46 180 Z" color={a.sky} />
+        <Mark d="M48 108 V176 M98 108 V176" color={a.cream} thick={2.4} /><Mark d="M34 122 H112" color={a.cream} thick={2} />
+        <Mark d="M38 108 V136 M43 112 V132 M103 112 V132 M108 108 V136" color={a.sun} thick={2.8} />
+        <Mark d="M74 90 V176" color={a.creamDeep} thick={1.6} />
       </Cut>
-      <Cut d={block(27, 102, 90, 68, 3)} fill={a.skyDeep}>
-        <Mark d="M20 176 L76 96 H106 L50 176 Z" color={a.sky} />
-        <Mark d="M46 116 V180 M98 116 V180" color={a.cream} thick={4} /><Mark d="M32 130 H112" color={a.cream} thick={4} />
-        <Mark d="M37 118 V142 M107 118 V142" color={a.sun} thick={7} />
-      </Cut>
-      <Cut d={block(22, 168, 100, 7, 2)} fill={a.wood} />
-      <Cut d={block(130, 102, 42, 88, 3)} fill={a.skyDeep}><Mark d="M124 196 L158 96 H180 L146 196 Z" color={a.sky} /><Mark d="M151 98 V194" color={a.cream} thick={4} /><Mark d="M144 144 V156 M158 144 V156" color={a.sun} thick={4} /></Cut>
-      <Cut d={block(122, 184, 58, 8, 2)} fill={a.wood} />
+      <Mark d="M26 94 H122 V172 H26 Z" color={a.creamDeep} thick={2} />
+      <Cut d={block(134, 94, 38, 95, 1)} fill={a.skyDeep}><Mark d="M130 192 L160 90 H176 L146 192 Z" color={a.sky} /><Mark d="M153 94 V190" color={a.creamDeep} thick={2} /><Mark d="M149 138 V150 M157 138 V150" color={a.sun} thick={2.2} /></Cut>
+      <Mark d="M134 188 V94 H172 V188" color={a.creamDeep} thick={2} />
+      <Cut d={block(20, 187, 160, 4, 1)} fill={steel.main} />
     </>
   );
 }
@@ -59,8 +62,8 @@ export function Gym({ a }: Draw) {
 export function HouseAndGym({ a }: Draw) {
   return (
     <>
-      <At x={10} y={11} s={0.94}><Gym a={a} /></At>
-      <At x={-4} y={66} s={0.65}><House a={a} /></At>
+      <At x={82} y={64} s={0.63}><Gym a={a} /></At>
+      <At x={-22} y={42} s={0.745}><House a={a} /></At>
     </>
   );
 }

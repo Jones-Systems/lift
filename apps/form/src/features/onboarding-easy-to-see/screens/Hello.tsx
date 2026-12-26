@@ -1,12 +1,12 @@
-// The first page. A sunny breakfast table fills the screen, a looking glass lies on it, and the words grow until they
-// feel easy. Nothing is called a setting: the words, the glass and the button all answer the same fat control at once.
+// The first page. A breakfast table in window light fills the screen, a looking glass lies on it, and the words grow
+// until they feel easy. Nothing is called a setting: words, glass and button all answer the same control at once.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Easing, runOnJS, useSharedValue, withDelay, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Glass, MAX_ZOOM } from '../hello/lens';
-import { Backdrop, FRONT_SPOT, LOW_SPOT, SPOTS } from '../hello/scene';
+import { Backdrop } from '../hello/scene';
 import { lens as L, scenes, slide, stage, wordsAt as W } from '../hello/scenetokens';
 import { SizeSlider } from '../hello/slider';
 import { Say, useLook } from '../look';
@@ -34,13 +34,17 @@ const BACK: Explain = {
 /** `by` enlarges the copy that lies under the looking glass. */
 function Words({ by = 1 }: { by?: number }) {
   const look = useLook();
-  const hello = look.small ? W.helloSmall : W.hello;
-  const sized = (role: 'title' | 'lead', times: number, leading: number) => ({ fontSize: look.px(role) * times * by, lineHeight: look.px(role) * times * leading * by });
+  const { roomy, small, c } = look;
+  const hello = small ? (roomy ? W.helloTight : W.helloSmall) : roomy ? W.helloRoomy : W.hello;
+  const sized = (role: 'title' | 'lead' | 'small', times: number, leading: number) => ({ fontSize: look.px(role) * times * by, lineHeight: look.px(role) * times * leading * by });
   return (
     <View style={{ gap: W.gap * by }}>
-      <Say role="title" color={look.c.soft} style={sized('title', W.name, W.nameLeading)}>form</Say>
+      <View style={{ gap: W.tight * by }}>
+        <Say role="title" color={c.soft} style={sized('title', W.name, W.nameLeading)}>form</Say>
+        <Say role="small" color={c.soft} style={sized('small', 1, W.line)}>{roomy || small ? 'Strength and movement.' : 'Strength and movement, at your pace.'}</Say>
+      </View>
       <Say role="title" accessibilityRole={by === 1 ? 'header' : undefined} style={[sized('title', hello, W.leading), { letterSpacing: look.px('title') * hello * W.tracking * by }]}>{'Good to\nsee you.'}</Say>
-      <Say role="lead" style={sized('lead', 1, W.lead)}>Make the words bigger until they feel easy.</Say>
+      <Say role="lead" style={sized('lead', 1, W.lead)}>{roomy && small ? 'Make the words\neasy to read.' : 'Make the words bigger until they feel easy.'}</Say>
     </View>
   );
 }
@@ -109,14 +113,8 @@ export function HelloStep({ a, set, next, ask }: StepProps) {
     if (!still) drift.value = withDelay(L.arriveMs, withRepeat(withTiming(1, { duration: L.steamMs, easing: Easing.inOut(Easing.sin) }), -1, true));
   }, [drift, still]);
 
-  // While the glass is elsewhere the ladybird walks on, so there is always someone to find again.
-  const [bug, setBug] = useState(0);
   const { drag, tap } = useMemo(() => {
     const mark = (on: boolean) => { moved.current = true; setHeld(on); };
-    const left = (toX: number, toY: number) => setBug((now) => {
-      if (Math.hypot(toX / scale - SPOTS[now][0], (toY - table) / scale - SPOTS[now][1]) < L.near) return now;
-      return (now + 1) % (front ? FRONT_SPOT + 1 : FRONT_SPOT);
-    });
     const low = { x: width * L.edge, y: insets.top + r * 0.5 };
     const high = { x: width * (1 - L.edge), y: control - r * 0.2 };
     // It may be held over the words to read them larger; let go there and it slides back below them.
@@ -131,7 +129,6 @@ export function HelloStep({ a, set, next, ask }: StepProps) {
           const toY = clamp(y.value + e.velocityY * L.throw, under, high.y);
           x.value = withSpring(toX, L.settle);
           y.value = withSpring(toY, L.settle);
-          runOnJS(left)(toX, toY);
         })
         .onFinalize(() => { hold.value = withSpring(0, L.settle); runOnJS(mark)(false); }),
       // A tap does the same as a drag, for anyone who would rather not hold on.
@@ -141,13 +138,12 @@ export function HelloStep({ a, set, next, ask }: StepProps) {
         x.value = withSpring(to.x, L.glide);
         y.value = withSpring(to.y, L.glide);
         runOnJS(mark)(false);
-        runOnJS(left)(to.x, to.y);
       }),
     };
-  }, [control, free, from, front, hold, insets.top, outer, r, scale, table, width, words, x, y]);
+  }, [control, free, from, hold, insets.top, outer, r, width, words, x, y]);
 
   const head = (table - words) / scale;
-  const setting = { p, scale, line, away, drift, head, bug: bug === 0 && head < stage.lowHead ? LOW_SPOT : bug };
+  const setting = { p, scale, line, away, drift, head };
   const account = (label: string, style: StyleProp<ViewStyle>) => (
     <Pressable testID="ets-account" accessibilityRole="link" accessibilityLabel="I already have an account" onPress={() => ask(BACK)} style={[s.link, style]}>
       <Say role="small" color={c.ink} align="center" style={s.under}>{label}</Say>
@@ -158,7 +154,7 @@ export function HelloStep({ a, set, next, ask }: StepProps) {
       <ScrollView style={s.fill} scrollEnabled={!held && page > view + 1} showsVerticalScrollIndicator={false} bounces={false}>
         <View style={{ height: page }}>
           <GestureDetector gesture={tap} touchAction="pan-y">
-            <View style={s.behind} accessible accessibilityRole="image" accessibilityLabel="A sunny breakfast table with lemons, a steaming mug, flowers, trainers, a rolled towel and a dumbbell, seen through a looking glass">
+            <View style={s.behind} accessible accessibilityRole="image" accessibilityLabel="A breakfast table in window light: a bowl of lemons, a mug of tea, tulips, a folded towel, trainers and a dumbbell, seen through a looking glass">
               <Backdrop {...setting} height={page} reach={Math.max(stage.front, (page - table) / scale + stage.spare)} />
             </View>
           </GestureDetector>

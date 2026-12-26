@@ -1,7 +1,7 @@
-// The plain, even answers on the care pages. A sore spot carries a small swatch of its own cushion: tapped, the swatch
-// goes to the stack as that cushion and leaves a tick in its place.
+// The plain, even answers on the care pages. A sore spot carries a small swatch of its own cushion: tapped, that
+// cushion joins the stack and a tick takes the swatch's place.
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { type Cover, Swatch } from '../art/pillow';
 import { Say, useLook } from '../look';
 import { Settle, Tick } from '../parts';
@@ -12,12 +12,12 @@ import { pick as P } from './choicetokens';
 type Choice = Readonly<{ label: string; on: boolean; onPress: () => void; testID: string }>;
 
 /** `cover` is missing for "Nothing right now": no cushion needed, so it has a plain ring. */
-export function CareChip({ label, on, onPress, testID, cover, onLayout }: Choice & { cover?: Cover; onLayout?: (e: LayoutChangeEvent) => void }) {
+export function CareChip({ label, on, onPress, testID, cover }: Choice & { cover?: Cover }) {
   const { c } = useLook();
   let mark: ReactNode = <Hub on={on} size={P.swatch} hole="transparent" />;
-  if (cover) mark = on ? <Settle from={1.4}><Tick size={P.swatch} color={c.onTick} back={c.tick} /></Settle> : <Swatch cover={cover} size={P.swatch} />;
+  if (cover) mark = on ? <Settle from={1.12}><Tick size={P.swatch} color={c.onTick} back={c.tick} /></Settle> : <Swatch cover={cover} size={P.swatch} />;
   return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress} onLayout={onLayout}
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: on }} aria-checked={on} onPress={onPress}
       style={({ pressed }) => [s.chip, { backgroundColor: on ? c.chosen : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.97 : 1 }] }]}>
       <View style={s.mark}>{mark}</View>
       <Say role="strong" color={on ? c.onChosen : c.tileInk} style={s.shrink}>{label}</Say>
@@ -28,7 +28,7 @@ export function CareChip({ label, on, onPress, testID, cover, onLayout }: Choice
 export function CheckAnswer({ label, on, onPress, testID }: Choice) {
   const { c } = useLook();
   return (
-    <Pressable testID={testID} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: on }} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: on }} aria-checked={on} onPress={onPress}
       style={({ pressed }) => [s.answer, { backgroundColor: on ? c.chosen : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.98 : 1 }] }]}>
       <Hub on={on} size={P.hub} hole="transparent" />
       <Say role="strong" color={on ? c.onChosen : c.tileInk} style={s.shrink}>{label}</Say>

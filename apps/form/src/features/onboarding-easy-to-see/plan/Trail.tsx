@@ -25,7 +25,8 @@ export function Trail({ moves, unit }: { moves: readonly PlanMove[]; unit: Unit 
         const x = middle(i), from = (middle(i - 1) + x) / 2, to = (middle(i + 1) + x) / 2;
         const d = `${i ? `M${from} 0Q${x} 14 ${x} 50` : `M${x} 50`}${i < moves.length - 1 ? `Q${x} 86 ${to} 100` : ''}`;
         return (
-          <View key={move.slot} style={s.stop}>
+          // An earlier stop lies over the ribbon of the next one, so nobody’s feet are covered.
+          <View key={move.slot} style={[s.stop, { zIndex: moves.length - i }]}>
             <Svg width={size + sway} height="100%" viewBox={`0 0 ${size + sway} 100`} preserveAspectRatio="none" style={s.path}>
               {c.outlineWidth ? <Path d={d} stroke={c.outline} strokeWidth={R.ribbon + c.outlineWidth * 2} strokeLinecap="butt" fill="none" /> : null}
               <Path d={d} stroke={ground} strokeWidth={R.ribbon} strokeLinecap={c.outlineWidth ? 'butt' : 'round'} fill="none" />

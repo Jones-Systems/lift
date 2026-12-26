@@ -1,5 +1,4 @@
-// Cut-paper outlines. Shapes are given as a few corner points with soft corners, never quite square, so the pictures
-// look snipped rather than ruled.
+// Outlines for the pictures. Shapes are given as a few corner points, each corner eased by a small radius.
 
 /** x, y and, when a corner is softer or sharper than the rest, its own radius. */
 export type Corner = readonly [number, number, number?];

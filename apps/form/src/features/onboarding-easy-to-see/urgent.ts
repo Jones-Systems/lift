@@ -11,6 +11,6 @@ export const URGENT: Explain = {
     'Severe or unexpected muscle pain, marked weakness, or dark tea- or cola-colored urine',
     'A limb that looks deformed, or is cold, pale or numb',
   ],
-  after: 'Form can’t assess symptoms. If you’re unsure, contact a clinician.',
+  after: 'This app can’t assess symptoms. If you’re unsure, contact a clinician.',
   close: 'Close',
 };

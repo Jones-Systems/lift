@@ -81,7 +81,7 @@ export function Resting({ names, covers, labels, all }: Pile & { names: readonly
         <Bench wide={P.restWide} />
       </View>
       <View style={[s.names, short ? null : s.fill]}>
-        <Say role="lead" accessibilityRole="header">Resting for now</Say>
+        <Say role="lead" accessibilityRole="header">Resting for now:</Say>
         {names.map((name, i) => <Settle key={name} index={i} from={1.05}><Say role="title" style={{ fontSize: size, lineHeight: size * P.restLead }}>{name}</Say></Settle>)}
       </View>
     </View>

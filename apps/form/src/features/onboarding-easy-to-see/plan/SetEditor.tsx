@@ -21,7 +21,7 @@ function write(count: number, word: 'times' | 'steps'): string {
   return word === 'steps' ? `${count} steps` : String(count);
 }
 
-export function SetEditor({ sets, tool, unit, onChange, name }: { sets: readonly PlanSet[]; tool: PlanMove['tool']; unit: Unit; onChange: (sets: readonly PlanSet[]) => void; name: string }) {
+export function SetEditor({ sets, tool, unit, onChange, onSuggested, name }: { sets: readonly PlanSet[]; tool: PlanMove['tool']; unit: Unit; onChange: (sets: readonly PlanSet[]) => void; onSuggested?: () => void; name: string }) {
   const { c } = useLook();
   const [picked, setPicked] = useState(0);
   const at = Math.min(picked, sets.length - 1);
@@ -38,11 +38,11 @@ export function SetEditor({ sets, tool, unit, onChange, name }: { sets: readonly
           const on = i === at;
           const ink = on ? c.onChosen : c.tileInk;
           return (
-            <Pressable key={i} testID={`ets-set-${i + 1}`} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => setPicked(i)}
+            <Pressable key={i} testID={`ets-set-${i + 1}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} onPress={() => setPicked(i)}
               accessibilityLabel={`Set ${i + 1}, ${many(countOf(item.reps).count, word)}, ${tool === 'bands' ? 'with your band' : loadLabel(item.kg, unit)}`}
               style={({ pressed }) => [s.set, { backgroundColor: on ? c.chosen : c.tile, borderColor: c.edge, borderWidth: c.edgeWidth, transform: [{ scale: pressed ? 0.95 : 1 }] }]}>
               <Say role="small" color={ink}>{`Set ${i + 1}`}</Say>
-              <Settle key={item.reps} from={1.3}><Big k={P.setNumber} color={ink}>{String(countOf(item.reps).count)}</Big></Settle>
+              <Settle key={item.reps} from={1.12}><Big k={P.setNumber} color={ink}>{String(countOf(item.reps).count)}</Big></Settle>
               {word === 'steps' ? <Say role="small" color={ink}>{count === 1 ? 'step' : 'steps'}</Say> : null}
               {item.kg === null ? null : <Say role="small" color={ink}>{loadLabel(item.kg, unit)}</Say>}
             </Pressable>
@@ -54,6 +54,7 @@ export function SetEditor({ sets, tool, unit, onChange, name }: { sets: readonly
         ? <Say role="strong" align="center">{tool === 'bands' ? 'With your band' : 'Bodyweight, nothing to hold'}</Say>
         : <Stepper value={loadLabel(set.kg, unit)} less={`Lighter in set ${at + 1} of ${name}`} more={`Heavier in set ${at + 1} of ${name}`} onLess={() => change({ kg: heavier(set.kg ?? 1, unit, -1) })} onMore={() => change({ kg: heavier(set.kg ?? 1, unit, 1) })} testID="load" />}
       {same ? null : <TextButton label={`Make every set like set ${at + 1}`} testID="ets-same" onPress={() => onChange(sets.map(() => set))} />}
+      {onSuggested ? <TextButton label="Back to the suggested sets" testID="ets-suggested" onPress={onSuggested} /> : null}
     </View>
   );
 }
@@ -63,7 +64,7 @@ function Stepper({ value, word, less, more, onLess, onMore, testID }: { value: s
     <View style={s.stepper}>
       <RoundButton glyph="minus" label={less} onPress={onLess} testID={`ets-${testID}-less`} />
       <View style={s.value} accessibilityLiveRegion="polite">
-        <Settle key={value} from={1.22}><Big align="center">{value}</Big></Settle>
+        <Settle key={value} from={1.12}><Big align="center">{value}</Big></Settle>
         {word ? <Say role="body">{word}</Say> : null}
       </View>
       <RoundButton glyph="plus" label={more} onPress={onMore} testID={`ets-${testID}-more`} />
