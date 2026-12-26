@@ -221,11 +221,17 @@ export function createLiveSessions(bindings: Bindings) {
     calls.set(operation, call);
     const cancel = () => end(call);
     signal.addEventListener('abort', cancel, { once: true });
+    let refused = false;
     try {
       const result = await provider.createCall(owner.scope, { safetyId, offer }, id => {
         call.providerId = id;
         journal.remember(operation, id);
       });
+      if (result.kind === 'rejected' && !call.providerId) {
+        refused = true;
+        journal.refuse(operation);
+        call.confirmed = true;
+      }
       if (result.kind !== 'succeeded' || !call.providerId || !current(call)) throw new Error('live_creation_failed');
       const ready = new Promise<boolean>(resolve => { call.attached = resolve; });
       attach(call);
@@ -235,7 +241,10 @@ export function createLiveSessions(bindings: Bindings) {
     } catch {
       end(call);
       if (calls.has(operation) && call.providerId && !call.control && !call.attempts && !call.confirmed) attach(call);
-      if (!call.providerId) report('live_create_unknown');
+      if (refused) {
+        if (call.confirmed) throw new DomainError(503, 'live_start_refused', 'The call did not start. Try again.');
+        report('live_journal_failed');
+      } else if (!call.providerId) report('live_create_unknown');
       throw new DomainError(503, 'live_start_unconfirmed');
     } finally {
       delete call.attached;

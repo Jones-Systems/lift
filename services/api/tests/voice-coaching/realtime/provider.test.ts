@@ -203,7 +203,7 @@ test('uncertain dispatch survives restart without an automatic retry or a replac
   const root = mkdtempSync(join(tmpdir(), 'live-unknown-'));
   const path = join(root, 'calls');
   const first = fixture(t, path);
-  first.state.respond = async () => Response.json({}, { status: 429 });
+  first.state.respond = async () => Response.json({}, { status: 500 });
   await assert.rejects(first.start(), /unconfirmed/);
   assert.deepEqual(first.reports, ['live_create_unknown']);
   first.sessions.close();
@@ -212,6 +212,78 @@ test('uncertain dispatch survives restart without an automatic retry or a replac
   assert.equal(second.posts.length, 0);
   second.sessions.close();
   t.after(() => rmSync(root, { recursive: true, force: true }));
+});
+
+for (const status of [400, 401, 403, 404, 429]) {
+  test('a documented ' + status + ' refusal frees the account but never repeats the same request', async t => {
+    const f = fixture(t);
+    f.state.respond = async () => Response.json({ error: { message: 'Refused', type: 'invalid_request_error', param: 'session.model', code: null } }, { status });
+    await assert.rejects(f.start(), (e: unknown) => e instanceof DomainError && e.status === 503 && e.code === 'live_start_refused');
+    assert.deepEqual(f.reports, []);
+    assert.deepEqual(f.journal.pending(), []);
+    assert.equal(f.sessions.pending, false);
+    assert.equal((await f.status('stop')).state, 'closed');
+    f.state.respond = async () => Response.json(accepted, { status: 201 });
+    await assert.rejects(f.start(), /already_requested/);
+    assert.equal(f.posts.length, 1);
+    const next = randomUUID();
+    assert.equal((await f.sessions.start(actor, next, offer, signal)).sdp, accepted.transport.sdp);
+    assert.equal(f.posts.length, 2);
+    assert.equal(f.journal.pending()[0]?.operation, f.journal.operation(actor.accountId, next));
+  });
+}
+
+test('a refusal survives restart without holding the account or repeating the request', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'live-refused-')), path = join(root, 'calls');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const first = fixture(t, path);
+  first.state.respond = async () => new Response('Too many requests', { status: 429 });
+  await assert.rejects(first.start(), /did not start/);
+  first.sessions.close();
+  const second = fixture(t, path);
+  await assert.rejects(second.sessions.start(actor, first.key, offer, signal), /already_requested/);
+  await second.start();
+  assert.equal(second.posts.length, 1);
+  assert.deepEqual([...first.reports, ...second.reports], []);
+  second.sessions.close();
+});
+
+const error = { error: { message: 'Failed' } };
+const dropped = (status: number) => new Response(new ReadableStream({
+  start(controller) { controller.enqueue(new TextEncoder().encode('{"error":')); controller.error(new Error('dropped')); },
+}), { status });
+for (const [name, respond] of Object.entries<() => Response>({
+  'a server error': () => Response.json(error, { status: 500 }),
+  'an overloaded server': () => Response.json(error, { status: 503 }),
+  'an undocumented conflict': () => Response.json(error, { status: 409 }),
+  'an undocumented 422': () => Response.json(error, { status: 422 }),
+  'a request timeout status': () => Response.json(error, { status: 408 }),
+  'a local timeout': () => { throw new DOMException('timeout', 'TimeoutError'); },
+  'a dropped connection': () => { throw new TypeError('fetch failed'); },
+  'a refusal cut off mid-body': () => dropped(429),
+  'a success without an ID': () => Response.json({}, { status: 201 }),
+  'a success that is not JSON': () => new Response('created', { status: 201 }),
+  'a refusal naming an unusable session': () => Response.json({ ...error, session: { id: 'not usable!' } }, { status: 400 }),
+})) {
+  test(name + ' keeps the account reserved for reconciliation', async t => {
+    const f = fixture(t);
+    f.state.respond = async () => respond();
+    await assert.rejects(f.start(), /unconfirmed/);
+    assert.deepEqual(f.reports, ['live_create_unknown']);
+    assert.deepEqual(f.journal.pending(), [{ operation: f.operation, provider: null }]);
+    await assert.rejects(f.sessions.start(actor, randomUUID(), offer, signal), /already_requested/);
+    assert.equal(f.posts.length, 1);
+  });
+}
+
+test('a client error that carries a session ID is saved and closed, not released', async t => {
+  const f = fixture(t);
+  f.state.respond = async () => Response.json({ ...error, session: { id: session.id } }, { status: 429 });
+  await assert.rejects(f.start(), /unconfirmed/);
+  await flush();
+  assert.deepEqual(f.active().sent, [{ type: 'session.close' }]);
+  assert.equal(f.journal.pending()[0]?.provider, session.id);
+  assert.deepEqual(f.reports, []);
 });
 
 test('exclusive owner recovers interrupted calls only to close and wait for final provider evidence', async t => {
