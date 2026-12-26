@@ -1,7 +1,7 @@
 // Account-scoped derived Movement Assessments and longitudinal Movement Capabilities. Only numbers, short coaching
 // text and a downsampled normalized bar path cross this boundary. Video, photos, frames and pose landmarks never do:
 // the request is refused on the device before dispatch, and every response is checked against the same contract.
-import { newerThanApp, replyFields, replyItems, sentField } from './replyFields';
+import { isReplyWord, newerThanApp, replyFields, replyItems, sentField } from './replyFields';
 import { ApiError } from './transport';
 
 export const MOVEMENT_ASSESSMENT_SCHEMA_VERSION = 1 as const;
@@ -162,12 +162,13 @@ const identifier = (value: unknown): string => {
   if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(value)) throw invalid();
   return value;
 };
+const optionalIdentifier = (value: unknown) => value === undefined ? undefined : identifier(value);
 const instant = (value: unknown): string => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T/.test(value) || !Number.isFinite(Date.parse(value))) throw invalid();
   return value;
 };
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T => {
-  if (typeof value !== 'string' || !value) throw invalid();
+  if (!isReplyWord(value)) throw invalid();
   if (!(allowed as readonly string[]).includes(value)) throw newerThanApp(invalid());
   return value as T;
 };
@@ -221,13 +222,16 @@ const subject = ['exerciseKind', 'captureMode', 'workoutSessionId', 'exerciseOcc
 
 export function decodeMovementAssessment(value: unknown, asked?: Readonly<{ accountId: string }>): MovementAssessmentRecord {
   // Looked at before the fields, because a newer version or lift can have others.
-  const version = sentField(value, 'schemaVersion');
-  if (Number.isSafeInteger(version) && (version as number) > MOVEMENT_ASSESSMENT_SCHEMA_VERSION) throw newerThanApp(invalid());
+  const version = integer(sentField(value, 'schemaVersion'), MOVEMENT_ASSESSMENT_SCHEMA_VERSION, Number.MAX_SAFE_INTEGER);
+  const id = sentField(value, 'id');
+  if (typeof id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(id)) throw invalid();
+  const exerciseOccurrenceId = optionalIdentifier(sentField(value, 'exerciseOccurrenceId'));
+  const setId = optionalIdentifier(sentField(value, 'setId'));
+  if (version > MOVEMENT_ASSESSMENT_SCHEMA_VERSION) throw newerThanApp(invalid());
   oneOf(sentField(value, 'exerciseKind'), MOVEMENT_EXERCISE_KINDS);
   const row = fields(value, ['id', 'accountId', 'createdAt', 'schemaVersion', 'exerciseKind', 'captureMode', 'captureProtocol', 'summary',
     'reps', 'critique', 'capability'], { asked, optional: ['exerciseLabel', 'barPathSummary', ...subject] });
-  if (row.schemaVersion !== MOVEMENT_ASSESSMENT_SCHEMA_VERSION || typeof row.id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.id)
-    || typeof row.accountId !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.accountId)) throw invalid();
+  if (typeof row.accountId !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.accountId)) throw invalid();
   const protocol = decodeProtocol(row.captureProtocol), summary = decodeSummary(row.summary);
   const reps = array(row.reps, MOVEMENT_LIMITS.reps).map(decodeRep);
   // Physical units never appear without a calibrated plate, in any layer of the saved result.
@@ -244,12 +248,12 @@ export function decodeMovementAssessment(value: unknown, asked?: Readonly<{ acco
     return Object.freeze({ x: number(item.x, 0, 1), y: number(item.y, 0, 1), phase: oneOf(item.phase, ['eccentric', 'concentric'] as const), repIndex });
   });
   return Object.freeze({
-    id: row.id, accountId: row.accountId, createdAt: instant(row.createdAt), schemaVersion: MOVEMENT_ASSESSMENT_SCHEMA_VERSION,
+    id, accountId: row.accountId, createdAt: instant(row.createdAt), schemaVersion: MOVEMENT_ASSESSMENT_SCHEMA_VERSION,
     exerciseKind: oneOf(row.exerciseKind, MOVEMENT_EXERCISE_KINDS), captureMode: oneOf(row.captureMode, ['post_clip', 'live'] as const),
     ...(row.exerciseLabel === undefined ? {} : { exerciseLabel: text(row.exerciseLabel, 80) }),
     ...(row.workoutSessionId === undefined ? {} : { workoutSessionId: identifier(row.workoutSessionId) }),
-    ...(row.exerciseOccurrenceId === undefined ? {} : { exerciseOccurrenceId: identifier(row.exerciseOccurrenceId) }),
-    ...(row.setId === undefined ? {} : { setId: identifier(row.setId) }),
+    ...(exerciseOccurrenceId === undefined ? {} : { exerciseOccurrenceId }),
+    ...(setId === undefined ? {} : { setId }),
     ...(row.setRevision === undefined ? {} : { setRevision: integer(row.setRevision, 0, Number.MAX_SAFE_INTEGER) }),
     ...(row.bodyScanId === undefined ? {} : { bodyScanId: identifier(row.bodyScanId) }),
     captureProtocol: protocol, summary, reps: Object.freeze(reps) as MovementRep[],
@@ -335,6 +339,8 @@ export function decodeMovementCapabilities(value: unknown, asked?: Readonly<{ ac
         excludedAssessmentCount: integer(comparability.excludedAssessmentCount, 0, 1000) }),
       cohorts: Object.freeze(cohorts) as MovementCohort[] });
   }, { id: 'exerciseKind', asked });
+  const kinds = [...exercises.map(lift => lift.exerciseKind), ...newer.map(lift => lift.id)];
+  if (new Set(kinds).size !== kinds.length) throw invalid();
   return Object.freeze({ schema: MOVEMENT_CAPABILITIES_SCHEMA, generatedAt: instant(row.generatedAt),
     window: Object.freeze({ assessmentCount: integer(window.assessmentCount, 0, 1000), limit: integer(window.limit, 1, 1000), truncated: window.truncated }),
     exercises: Object.freeze(exercises) as MovementExerciseCapability[], ...(newer.length ? { newer: newer.map(lift => lift.id) } : {}) });
@@ -413,6 +419,8 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
       const { items, newer } = replyItems('form check', array(row.items, MOVEMENT_LIMITS.listMax), item => decodeMovementAssessment(item, asked), {
         asked: { ...asked, ...Object.fromEntries(about.map(name => [name, filters?.[name]])) }, needed: ['accountId', ...about], keep: ['setId', 'exerciseOccurrenceId'] });
       if (about.some(name => items.some(item => item[name] !== filters?.[name]))) throw invalid();
+      const ids = [...items, ...newer].map(item => item.id);
+      if (new Set(ids).size !== ids.length) throw invalid();
       return Object.freeze({ items: Object.freeze(items), ...(newer.length ? { newer: Object.freeze(newer) } : {}) });
     },
     async getMovementAssessment(id) {

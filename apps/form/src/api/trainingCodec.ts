@@ -1,4 +1,4 @@
-import { isNewerThanApp, newerThanApp, replyFields, replyItems } from './replyFields';
+import { isNewerThanApp, isReplyWord, newerThanApp, replyFields, replyItems, sentField } from './replyFields';
 import { ApiError } from './transport';
 import type {
   PlanItem, NativePrescription, SourcePrescriptionItem, SourceUnknownLoad, SourcePerformance, SourceReportedLoad,
@@ -84,8 +84,10 @@ function instant(value: unknown): string {
 }
 function bool(value: unknown): boolean { return typeof value === 'boolean' ? value : invalid(); }
 function literal<T extends string>(value: unknown, values: readonly T[]): T {
-  if (typeof value !== 'string' || !value) return invalid();
-  if (!values.includes(value as T)) throw newerThanApp(new Error('newer_training_value'));
+  if (!values.includes(value as T)) {
+    if (!isReplyWord(value)) return invalid();
+    throw newerThanApp(new Error('newer_training_value'));
+  }
   return value as T;
 }
 /** The word that says which variant `value` is. Read before its fields, because a newer variant can have others. */
@@ -149,7 +151,16 @@ function legacyItem(value: unknown, object: Read): PlanItem {
   return result.repMin <= result.repMax ? result : invalid();
 }
 function plan(value: unknown, object: Read): StoredPlan {
-  variant(value, 'schema', ['form.source-prescription-plan/v1']);
+  const schema = sentField(value, 'schema');
+  if (schema !== undefined && schema !== 'form.source-prescription-plan/v1') {
+    const version = typeof schema === 'string' && /^form\.source-prescription-plan\/v([1-9]\d*)$/.exec(schema);
+    if (!version || !Number.isSafeInteger(Number(version[1]))) return invalid();
+    // Even when the plan shape changes, the list still uses its ID and archive flag.
+    id(sentField(value, 'id'));
+    const archived = sentField(value, 'archived');
+    if (archived !== undefined) bool(archived);
+    throw newerThanApp(new Error('newer_training_value'));
+  }
   const base = ['id', 'revision', 'archived', 'createdAt', 'updatedAt', 'name', 'items'];
   const probe = object(value, base, ['schema', 'origin', 'duration', 'minutes']);
   const source = has(probe, 'schema');
@@ -340,9 +351,10 @@ function statsSeries(value: unknown): StatsSeries {
     units: { load: literal(units.load, ['kg']), volume: literal(units.volume, ['kg-repetitions']) }, includesActiveConfirmedSets: true };
 }
 function statsRecord(value: unknown): StatsRecord {
+  const setId = id(sentField(value, 'setId'));
   variant(value, 'kind', ['weight', 'e1rm']);
   const row = object(value, ['exerciseId', 'date', 'sessionId', 'setId', 'kind', 'weightKg', 'reps', 'e1rmKg', 'previousKg']);
-  return { exerciseId: id(row.exerciseId), date: civilDate(row.date), sessionId: id(row.sessionId), setId: id(row.setId),
+  return { exerciseId: id(row.exerciseId), date: civilDate(row.date), sessionId: id(row.sessionId), setId,
     kind: literal(row.kind, ['weight', 'e1rm']), weightKg: kg(row.weightKg), reps: num(row.reps, 1, 100),
     e1rmKg: nullable(row.e1rmKg, value => kg(value, 5000)), previousKg: nullable(row.previousKg, value => kg(value, 5000)) };
 }

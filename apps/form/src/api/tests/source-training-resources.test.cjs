@@ -222,6 +222,16 @@ test('empty, duplicate, unknown or source-plan itemIds reject before dispatch', 
   assert.equal(f.calls.length, 0);
 });
 
+for (const change of [{ schema: 'form.source-prescription-plan/v0' }, { schema: 'form.other/v2' },
+  { schema: 'form.source-prescription-plan/v02' }, { origin: { kind: ' ' } }, { duration: { kind: 'two words' } },
+  { schema: 'form.source-prescription-plan/v2', id: 'bad:id' }, { schema: 'form.source-prescription-plan/v2', archived: 'true' }]) {
+  test(`damaged plan is not a newer plan: ${JSON.stringify(change)}`, async t => {
+    t.mock.method(console, 'warn', () => {});
+    const f = await fixture(() => ({ items: [legacyPlan(), { ...plan(), ...change }] }));
+    await assert.rejects(f.source.plans(), { code: 'training_response_invalid' });
+  });
+}
+
 test('one plan newer than the app leaves the other plans readable, and a reply that confirms a write stays strict', async t => {
   t.mock.method(console, 'warn', () => {});
   const changed = change => { const value = { ...plan(), id: 'plan_new' }; change(value); return value; };

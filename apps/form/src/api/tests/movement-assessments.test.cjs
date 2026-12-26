@@ -218,6 +218,32 @@ test('one check newer than the app leaves the others readable, and saving, openi
   for (const broken of [later({ schemaVersion: '2' }), later({ schemaVersion: 0 }), later({ exerciseKind: 7 }), later({ summary: { ...input().summary, repCount: 0 } })]) await refused(broken);
 });
 
+test('duplicate check IDs refuse the whole list before a badge or Delete can use them', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const known = saved(), later = saved({ schemaVersion: 2 });
+  for (const items of [[known, later], [later, known], [known, known], [later, later]]) {
+    await assert.rejects(fixture(async () => ({ items })).store.listMovementAssessments(), { code: 'invalid_response' });
+  }
+});
+
+for (const change of [{ exerciseKind: ' ' }, { captureMode: 'two words' }, { schemaVersion: 0, exerciseKind: 'lunge' },
+  { schemaVersion: 2, setId: ' ' }, { schemaVersion: 2, exerciseOccurrenceId: 42 }, { schemaVersion: 2, id: 'bad:id' }]) {
+  test(`damaged check is not a newer check: ${JSON.stringify(change)}`, async t => {
+    t.mock.method(console, 'warn', () => {});
+    const store = fixture(async () => ({ items: [saved(change)] })).store;
+    await assert.rejects(store.listMovementAssessments({ workoutSessionId: 'session-1' }), { code: 'invalid_response' });
+  });
+}
+
+test('capabilities require distinct lifts across readable and newer rows', t => {
+  t.mock.method(console, 'warn', () => {});
+  const squat = capabilities().exercises[0], later = { exerciseKind: 'lunge' };
+  const changed = { ...squat, comparability: { ...squat.comparability, status: 'later' } };
+  for (const exercises of [Array(7).fill(squat), [squat, changed], [later, later]]) {
+    assert.throws(() => decodeMovementCapabilities(capabilities({ exercises })), { code: 'invalid_response' });
+  }
+});
+
 test('a lift newer than the app leaves the other lifts of the summary readable', async t => {
   t.mock.method(console, 'warn', () => {});
   const squat = capabilities().exercises[0], store = exercises => fixture(async () => capabilities({ exercises })).store;

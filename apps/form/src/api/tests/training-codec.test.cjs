@@ -314,6 +314,13 @@ test('a record of a kind this app has never heard of leaves the other records an
     assert.throws(() => read(broken), unknown, JSON.stringify(broken));
   assert.throws(() => read(later, later), unknown);
 });
+test('an invalid record kind or set ID cannot count as a newer record', t => {
+  t.mock.method(console, 'warn', () => {});
+  for (const item of [{ kind: ' ', setId: 'set' }, { kind: 'most reps', setId: 'set' }, { kind: 'volume', setId: 'bad:id' }]) {
+    const value = trends(); value.records.items.push(item);
+    assert.throws(() => decodeTrends(value), unknown);
+  }
+});
 test('a muscle group this app has no name for is left out of trends, and its sets are not denied', () => {
   const core = { group: 'core', confirmedSets: 3, status: 'below', intensity: 0.1 };
   const newer = change => { const value = trends(); value.groups.items.push({ ...core, ...change }); return decodeTrends(value).groups; };

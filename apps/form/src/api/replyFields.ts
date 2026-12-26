@@ -45,6 +45,10 @@ const newer = new WeakSet<object>();
 export const newerThanApp = <E extends object>(error: E): E => { newer.add(error); return error; };
 export const isNewerThanApp = (error: unknown): boolean => typeof error === 'object' && error !== null && newer.has(error);
 
+/** Unknown enum values can be words like "most-reps" or "bench_press". */
+export const isReplyWord = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9]*(?:[-_][a-zA-Z0-9]+)*$/.test(value);
+
 /** Reads a list one item at a time. An item newer than this app is left out, logged and named in `newer` by its ID and the
  *  fields to `keep`, unchecked. Nothing else in it is trusted: it still needs an ID, must be about what was `asked` for where
  *  it says so, and must say so for every name in `needed`. Any other fault refuses the whole list. */
