@@ -137,15 +137,15 @@ describe('Core first run', () => {
     await press('Start workout');
     expect(screen.getByText('Supported row')).toBeTruthy();
     expect(screen.getByText('Set 1 of 2')).toBeTruthy();
-    expect(screen.getByText('0 of 3 sets')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Confirmed sets', value: { min: 0, now: 0, max: 3 } })).toBeTruthy();
     expect(button('10 reps')).toBeTruthy();
     expect(button('Weight, 5 kg')).toBeTruthy();
     expect(button('Confirm set')).toBeTruthy();
     await press('Back');
     expect(screen.getByText('Hi, Rowan')).toBeTruthy();
     await fireEvent.press(screen.getByRole('tab', { name: 'Progress' }));
-    expect(screen.getByText('Start with one set.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Workout history' })).toBeNull();
+    expect(screen.getByText('Your first ray is waiting')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'History' })).toBeNull();
     await fireEvent.press(screen.getByRole('tab', { name: 'Today' }));
     await press('Resume workout');
     await press('Confirm set');

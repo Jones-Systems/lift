@@ -29,7 +29,10 @@ export function Today() {
   const gutter = useGutter();
   const small = large || page.height < d.today.short;
   const { hero } = d.today;
-  const heroHeight = large ? hero.large : Math.round(Math.max(hero.least, Math.min(page.width * hero.wide, page.height - (small ? hero.restSmall : hero.rest))));
+  // The art takes the room that is left once everything meant for the first screen has its own.
+  const spare = page.height - (small ? hero.restSmall : hero.rest);
+  const heroHeight = large ? Math.min(hero.large, page.height * hero.largeShare)
+    : Math.round(Math.max(hero.least, Math.min(page.width * hero.wide, spare)));
   const inset = { marginHorizontal: gutter };
 
   const saved = active ? null : latest;
@@ -48,7 +51,9 @@ export function Today() {
   };
 
   const title = paused ? 'Training is paused' : standingNow ? standingNow.move?.name ?? 'Every set is in' : (saved?.plan ?? plan).name;
-  const kicker = active ? 'In progress' : saved ? partial ? 'Saved today' : 'Completed today' : scheduleText ? `Moved to ${scheduleText}` : 'Today’s workout';
+  const kicker = active ? 'In progress'
+    : saved ? partial ? 'Saved today' : 'Completed today'
+      : scheduleText ? `Moved to ${scheduleText}` : 'Today’s workout';
   const visits = weeklyTotal(history, now);
   const name = profile.name.trim();
 
@@ -100,8 +105,8 @@ export function Today() {
           </>
         ) : saved ? (
           <>
-            {again && <Button wide label="Resume workout" onPress={() => go.start(saved)} testID="dawn-workout" />}
-            <Button wide={again} style={again ? undefined : s.full} kind={again ? 'soft' : 'main'} label={again ? 'View recap' : 'View workout recap'}
+            {again && <Button style={large ? undefined : s.start} label="Resume workout" onPress={() => go.start(saved)} testID="dawn-workout" />}
+            <Button style={!again ? s.full : large ? undefined : s.edit} kind={again ? 'soft' : 'main'} label={again ? 'View recap' : 'View workout recap'}
               onPress={() => go.finish(saved.id)} testID={again ? undefined : 'dawn-workout'} />
             {!!plan.total && <Button style={s.full} kind="plain" label={again ? 'Start another' : 'Start another workout'} onPress={() => go.start()} />}
           </>

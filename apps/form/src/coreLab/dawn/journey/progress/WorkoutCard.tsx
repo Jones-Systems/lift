@@ -44,7 +44,7 @@ export function WorkoutCard({ workout, unit, index, open, lit, toggle, recap, re
   return (
     <Card cut={(['a', 'b', 'c'] as const)[index % 3]} color={lit ? light.butter : theme.card} style={s.card}>
       <Tap depth={0.985} testID={`history-${workout.id}`} onPress={toggle} style={[s.row, large && s.rowLarge]}
-        accessibilityLabel={`${fullDate(workout.savedAt)}, ${time(workout.savedAt)}, ${workout.plan.name}${part ? ', Partial' : ''}, ${facts}`}
+        accessibilityLabel={`${fullDate(workout.savedAt)}, ${time(workout.savedAt)}, ${workout.plan.name}${part ? ', Partial' : ''}, ${countOf(workout.entries.length, 'set')}, ${facts}`}
         accessibilityHint={open ? 'Hides the sets' : 'Shows every set'} accessibilityState={{ expanded: open }} {...webChoice('button', { expanded: open })}>
         <View style={s.words}>
           <Txt role="title">{shortDay(workout.savedAt)}</Txt>

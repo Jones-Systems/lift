@@ -20,7 +20,7 @@ function before(history: readonly Session[], session: Session, moveId: string, n
   return sets?.[number - 1] ?? sets?.at(-1);
 }
 
-export type Note = { text: string; undo(): void };
+type Note = { text: string; undo(): void };
 
 /** Logging a set: how to do it at the top, the sets side by side, the numbers, and one green action. */
 export function Log({ state, set, draft, session, history, main, note, short, covered, type, wheel, ask }: {

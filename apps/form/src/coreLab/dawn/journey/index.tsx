@@ -208,7 +208,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
           <Intake {...shared} profile={profile} update={setProfile} plan={plans.a} initialStep={intake}
             openBody={() => push('body')} openAccount={() => push('account')} finish={train => train ? start() : root('today')} />
         </Layer>}
-        {active && inWorkout && <Layer visible={route === 'workout'}><Workout key={active.id} open={initial.inside} /></Layer>}
+        {active && inWorkout && <Layer visible={route === 'workout'}><Workout key={active.id} open={active.id === initial.active?.id ? initial.inside : undefined} /></Layer>}
         {groupsOpened && <Layer visible={route === 'groups'}>
           <Groups {...shared} fresh={fresh} reduced={reduced || route !== 'groups'} shareId={sharing}
             onSummary={(title, update) => setGroup({ title, update })} back={() => { share(undefined); back(); }} />

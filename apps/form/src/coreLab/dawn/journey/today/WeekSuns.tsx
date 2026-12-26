@@ -9,12 +9,13 @@ import { Rise, Tap } from '../motion';
 import { d, light, theme, Txt, useLarge } from '../ui';
 
 const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const sum = (values: readonly (string | false)[]) => values.filter(Boolean).join(', ');
+/** A sun cut from paper by hand, so never quite round. */
+const disc = 'M21 4.5C31 4 37.6 11.6 37.5 21C37.4 31 30 37.6 21 37.5C11 37.4 4.4 30 4.5 21C4.6 11.4 12 4.9 21 4.5Z';
 
 /** What a day holds, in words. */
 export function dayWords({ done, planned, snack, today }: DayMark) {
-  return sum([done && 'workout done', !done && planned && (today ? 'workout today' : 'workout planned'), snack && 'movement snack'])
-    || 'rest day';
+  const parts = [done ? 'workout done' : planned && (today ? 'workout today' : 'workout planned'), snack && 'movement snack'];
+  return parts.filter(Boolean).join(', ') || 'rest day';
 }
 export const longDate = (date: Date) => date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -74,9 +75,9 @@ export function DaySun({ day, size = d.today.day }: { day: DayMark; size?: numbe
         {done && Array.from({ length: 10 }, (_, i) => (
           <Path key={i} transform={`translate(21 21) rotate(${i * 36 + 8})`} d="M-2.6 -16L-1.2 -20.4Q0 -21 1.2 -20.4L2.6 -16Z" fill={light.goldDeep} />
         ))}
-        {bright && <Path d="M21 4.5C31 4 37.6 11.6 37.5 21C37.4 31 30 37.6 21 37.5C11 37.4 4.4 30 4.5 21C4.6 11.4 12 4.9 21 4.5Z" fill={done ? light.sun : light.butter} />}
+        {bright && <Path d={disc} fill={done ? light.sun : light.butter} />}
         {done && <Path d="M4.6 23Q20 28 37.4 19C38 30 30 37.6 21 37.5C11.4 37.4 5 31 4.6 23Z" fill={light.sunDeep} />}
-        {!done && planned && <Path d="M21 4.5C31 4 37.6 11.6 37.5 21C37.4 31 30 37.6 21 37.5C11 37.4 4.4 30 4.5 21C4.6 11.4 12 4.9 21 4.5Z"
+        {!done && planned && <Path d={disc}
           fill={today ? 'none' : theme.paper} stroke={today ? light.goldDeep : light.unlitEdge} strokeWidth={today ? 2.6 : 2} strokeDasharray={today ? undefined : '4 4'} />}
       </Svg>
       <Txt role={bright ? 'strong' : 'body'} tone={bright || planned ? 'ink' : 'muted'} center>{day.date.getDate()}</Txt>

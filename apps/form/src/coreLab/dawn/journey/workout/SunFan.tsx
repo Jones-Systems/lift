@@ -7,7 +7,7 @@ import { fan, light, petals } from './tokens';
 
 const most = 24;
 
-export type FanProps = {
+type FanProps = {
   /** Points per art unit. */
   unit: number; entries: readonly Entry[]; total: number;
   /** The ray that has just been earned. It shoots out from under the sun and settles. */

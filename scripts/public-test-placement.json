@@ -359,6 +359,7 @@
         "apps/form/tests/renderer/core-live-workout.test.tsx",
         "apps/form/tests/renderer/core-training.test.tsx",
         "apps/form/tests/renderer/dawn-coach.test.tsx",
+        "apps/form/tests/renderer/dawn-journey.test.tsx",
         "apps/form/tests/renderer/flow-step.test.tsx",
         "apps/form/tests/renderer/signed-out-recovery.test.tsx",
         "apps/form/tests/renderer/foundation-core.test.tsx",

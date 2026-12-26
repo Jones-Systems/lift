@@ -103,6 +103,17 @@ const gentle = ['Stop where you are. You don’t have to finish.', 'Sit down som
 
 /** Calm steps first, the warning signs in plain sight, then what to do with the workout. */
 export function Unwell({ sets, close, save, coach }: { sets: number; close(): void; save(): void; coach(): void }) {
+  // The warning signs must be seen without scrolling, so larger text puts them first.
+  const large = useLarge();
+  const warning = (
+    <View style={[s.alert, d.cut.b]} accessibilityRole="alert">
+      <Icon name="heart" size={24} color={theme.accent} />
+      <View style={s.words}>
+        <Txt role="strong">When to get medical help now</Txt>
+        <Txt>If you have chest pain, trouble breathing, or feel faint, call your local emergency number.</Txt>
+      </View>
+    </View>
+  );
   return (
     <Sheet title="Let’s stop for now" detail="Looking after yourself comes first." close={close} testID="help-unwell" footer={(
       <>
@@ -110,18 +121,13 @@ export function Unwell({ sets, close, save, coach }: { sets: number; close(): vo
         {sets > 0 && <Button label={sets === 1 ? 'Save the set I’ve done' : `Save the ${sets} sets I’ve done`} kind="soft" onPress={save} />}
       </>
     )}>
+      {large && warning}
       <View style={s.steps}>
         {gentle.map((step, i) => (
           <Rise key={step} index={i}><View style={s.step}><StepSun number={i + 1} on /><Txt style={s.words}>{step}</Txt></View></Rise>
         ))}
       </View>
-      <View style={[s.alert, d.cut.b]} accessibilityRole="alert">
-        <Icon name="heart" size={24} color={theme.accent} />
-        <View style={s.words}>
-          <Txt role="strong">When to get medical help now</Txt>
-          <Txt>If you have chest pain, trouble breathing, or feel faint, call your local emergency number.</Txt>
-        </View>
-      </View>
+      {!large && warning}
     </Sheet>
   );
 }
@@ -141,6 +147,7 @@ function Choice({ icon, label, detail, onPress }: { icon: IconName; label: strin
 /** Movements that could stand in, shown moving-figure first. One tap swaps, and it can be changed back. */
 export function Swaps({ move, session, profile, choose }: { move: Move; session: Session; profile: Profile; choose(session: Session, text: string): void }) {
   const gutter = useGutter();
+  const large = useLarge();
   const options = swapsFor(move, session.plan, profile).slice(0, 6);
   if (!options.length) return null;
   return (
@@ -148,7 +155,7 @@ export function Swaps({ move, session, profile, choose }: { move: Move; session:
       {options.map((option, i) => (
         <Tap key={option.id} accessibilityLabel={`Swap to ${option.name}`} accessibilityHint={option.cue}
           onPress={() => choose(swapMove(session, move.id, option), `${option.name} is in.`)}
-          style={[s.swap, i % 2 ? d.cut.a : d.cut.b]}>
+          style={[s.swap, large && s.swapLarge, i % 2 ? d.cut.a : d.cut.b]}>
           <View pointerEvents="none" style={s.swapArt}>
             <PlannedGrip move={option}><PaperFigure movement={option.movement} size={w.help.swapFigure} decorative /></PlannedGrip>
           </View>
@@ -165,7 +172,6 @@ export function NotWorking({ move, number, session, profile, unit, close, coach,
   move: Move; number: number; session: Session; profile: Profile; unit: Profile['unit']; close(): void; coach(): void;
   choose(session: Session, text: string): void;
 }) {
-  const large = useLarge();
   const target = targetsOf(move)[number - 1];
   const left = move.sets - number + 1;
   const eased = lighter(target, unit);
@@ -177,7 +183,7 @@ export function NotWorking({ move, number, session, profile, unit, close, coach,
       footer={<Button label="Ask the coach" icon="message-circle" kind="soft" onPress={coach} />}>
       <Txt role="strong" header>Swap it for another</Txt>
       <Swaps move={move} session={session} profile={profile} choose={choose} />
-      <View style={[s.choices, large && s.column]}>
+      <View>
         {move.weighted && target.kg > 0 && (
           <Choice icon="chevrons-down" label="Make it lighter" detail={`${loadText(eased.kg, unit)} for ${rest}`}
             onPress={() => choose(retarget(session, move.id, set => lighter(set, unit)), `Now ${loadText(eased.kg, unit)}. Lighter still counts.`)} />
@@ -210,11 +216,10 @@ const s = StyleSheet.create({
   steps: { gap: d.gap.md, paddingBottom: d.gap.sm },
   step: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md },
   alert: { flexDirection: 'row', gap: d.gap.md, padding: d.gap.lg, backgroundColor: light.peach },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm },
-  column: { flexDirection: 'column' },
-  choice: { flexGrow: 1, flexBasis: '100%', flexDirection: 'row', alignItems: 'center', gap: d.gap.md, minHeight: d.touch + d.gap.md, paddingVertical: d.gap.xs },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, minHeight: d.touch + d.gap.md, paddingVertical: d.gap.xs },
   badge: { width: d.touch, height: d.touch, borderRadius: d.round.lg, backgroundColor: theme.soft, alignItems: 'center', justifyContent: 'center' },
   swaps: { gap: d.gap.md, paddingVertical: d.gap.xs },
   swap: { width: w.help.swap, padding: d.gap.md, backgroundColor: theme.card, borderWidth: v3.stroke.outline, borderColor: light.glow },
+  swapLarge: { width: w.help.swapLarge },
   swapArt: { alignItems: 'center', marginTop: -d.gap.sm, marginBottom: d.gap.xs },
 });

@@ -82,9 +82,9 @@ export function Review({ state, session, landing, short }: { state: State; sessi
           </View>
         )}
         <View style={beside ? s.beside : s.rows}>
-          <Button label={state.saveFailed ? 'Retry save' : 'Save workout'} icon={state.saveFailed ? 'rotate-cw' : undefined} testID="workout-save"
+          <Button label={state.saveFailed ? 'Retry save' : 'Save workout'} icon={state.saveFailed && !beside ? 'rotate-cw' : undefined} testID="workout-save"
             disabled={!state.canSave} onPress={state.finish} wide={beside} />
-          {!complete && <Button label="Keep going" kind="soft" onPress={state.cancelReview} wide={beside} />}
+          {!complete && <Button label="Keep going" kind={count ? 'soft' : 'main'} onPress={state.cancelReview} wide={beside} />}
         </View>
         {!count && <Button label="Leave for now" kind="plain" onPress={state.leave} />}
       </View>

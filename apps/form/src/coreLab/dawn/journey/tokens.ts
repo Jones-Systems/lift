@@ -29,7 +29,7 @@ export const d = {
     /** One day of the week strip, and how far its ends dip below its middle. */
     short: 640, day: 42, dayLetter: 20, arc: 20, badge: 17, snack: 11,
     /** The hero gives its height back to whatever must stay above the tab bar. */
-    hero: { least: 148, large: 184, rest: 500, restSmall: 302, wide: 0.73 },
+    hero: { least: 148, large: 184, largeShare: 0.3, rest: 500, restSmall: 302, wide: 0.73 },
     figure: 70, hill: 78, chip: 104, face: 32, card: 222, cardArt: 104, porthole: 88, sheetArt: 190, sheetArtSmall: 136,
   },
   schedule: { sky: 196, sun: 46, step: 16, dip: 24, peek: 31, lift: 18, words: 62, length: 86, lengths: { 10: 44, 20: 62, 35: 82 }, day: 40, row: 50 },

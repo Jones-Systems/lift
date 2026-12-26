@@ -138,7 +138,8 @@ export function moveLabel(move: Move, unit: Profile['unit']) {
   const sets = targetsOf(move);
   const span = (values: number[]) => { const low = Math.min(...values), high = Math.max(...values); return low === high ? `${low}` : `${low} to ${high}`; };
   const heaviest = Math.max(...sets.map(set => set.kg));
-  const load = !heaviest ? 'bodyweight' : `${span(sets.map(set => displayLoad(set.kg, unit)))} ${unit}`;
+  const lightest = Math.min(...sets.map(set => set.kg));
+  const load = !heaviest ? 'bodyweight' : lightest ? `${span(sets.map(set => displayLoad(set.kg, unit)))} ${unit}` : `bodyweight to ${loadLabel(heaviest, unit)}`;
   return `${countOf(move.sets, 'set')} · ${span(sets.map(set => set.reps))} reps · ${load}`;
 }
 export const countOf = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;

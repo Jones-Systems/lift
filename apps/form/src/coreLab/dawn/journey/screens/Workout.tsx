@@ -58,7 +58,7 @@ function Live({ session, open }: { session: Session; open?: 'rest' | 'pause' }) 
 
   const first = useRef(open);
   useEffect(() => {
-    if (first.current === 'rest') state.confirm();
+    if (first.current === 'rest' && !entries.length) state.confirm();
     if (first.current === 'pause') state.pause();
     first.current = undefined;
     // Only the address that opened this page asks for a state, and only once.

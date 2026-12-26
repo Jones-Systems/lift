@@ -69,7 +69,7 @@ export function useDemo(move: Move, reps: number, enabled: boolean) {
     again: () => { cancelAnimation(played); played.value = 0; setRep(0); setRound(count => count + 1); },
   };
 }
-export type Demo = ReturnType<typeof useDemo>;
+type Demo = ReturnType<typeof useDemo>;
 
 /** The moving figure on Dawn's sunrise. The rays behind it are the sets logged so far. */
 export function Stage({ move, kg, entries, total, demo, least, overlap = 0, children, style }: {

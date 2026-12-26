@@ -49,7 +49,7 @@ export function Schedule() {
         <DayHills days={profile.days} toggle={toggle} />
         <View style={[inset, s.said]} accessibilityLiveRegion="polite">
           <Txt role="title">{joined(profile.days.map(day => profile.days.length > 3 ? dayNames[day].slice(0, 3) : dayNames[day]))}</Txt>
-          <Txt tone="muted">{last ? 'Keep at least one day. You can always move a workout.' : `${countOf(profile.days.length, 'workout')} a week. Saved as you go.`}</Txt>
+          <Txt tone="muted">{last ? 'Let’s keep at least one day a week.' : `${countOf(profile.days.length, 'workout')} a week. Saved as you go.`}</Txt>
         </View>
 
         <Rise tilt={-0.6} style={[inset, s.section]}>

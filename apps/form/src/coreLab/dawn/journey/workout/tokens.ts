@@ -10,17 +10,16 @@ export const w = {
     valueSmall: { fontSize: 24, lineHeight: 34, letterSpacing: -0.6 },
     stat: { fontSize: 27, lineHeight: 32, letterSpacing: -0.9 },
   },
-  path: { sun: 40, sunSmall: 32, step: 12, stepNow: 16, rise: 9, height: 62, compact: 46, pitch: 22, tightPitch: 13 },
+  path: { sun: 40, sunSmall: 32, step: 12, stepNow: 16, rise: 9, tightPitch: 13 },
   stage: { least: 128, leastSmall: 112, cue: 30, overlap: 30 },
   tile: { width: 104, height: 56 },
   stepper: { side: 52, sideSmall: 46, value: 44 },
   rest: { least: 236, pill: 52, pillWide: 128, figure: 104, figureSmall: 82 },
-  help: { art: 52, swap: 146, swapFigure: 108 },
+  help: { art: 52, swap: 146, swapLarge: 212, swapFigure: 108 },
   finish: { least: 188, tallest: 430, overlap: 18 },
-  round: { chip: 20, tile: { borderTopLeftRadius: 18, borderTopRightRadius: 13, borderBottomLeftRadius: 13, borderBottomRightRadius: 20 } },
+  round: { tile: { borderTopLeftRadius: 18, borderTopRightRadius: 13, borderBottomLeftRadius: 13, borderBottomRightRadius: 20 } },
   /** The card of controls is cut unevenly, like a hill in front of the landscape. */
   hill: { borderTopLeftRadius: 38, borderTopRightRadius: 28 },
-  tilt: '-1.2deg',
 } as const;
 
 /** The sun's fan is drawn in the same box as Dawn's studio, with the sun's centre at x, y. */

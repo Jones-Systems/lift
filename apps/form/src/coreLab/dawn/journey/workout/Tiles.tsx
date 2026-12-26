@@ -10,7 +10,7 @@ import { settle } from '../motion';
 import { theme, Txt, useLarge } from '../ui';
 import { d, light, w } from './tokens';
 
-export type SetState = 'done' | 'now' | 'next';
+type SetState = 'done' | 'now' | 'next';
 
 /** One movement's sets, side by side: what was lifted, the one waiting now, and what comes after. */
 export function SetTiles({ move, entries, unit, live, draft }: {
