@@ -166,12 +166,16 @@ export function TodayScreen({ name, appMode, activePlan, plansUnread, active, re
                 <SessionSummary title={activePlan.name} meta={short
                   ? [TC.shortMinutes(short.minutes), TC.shortCount(short.items.length, activePlan.items.length)]
                   : [`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />
-                <PrimaryAction label="Start" captureId={primaryId} onPress={onStart} />
+                {block === firstCard
+                  ? <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
+                  : <PrimaryAction label="Start" captureId="a-today-secondary" onPress={onStart} />}
                 {short ? <ShortMovements short={short} exercises={exercises} onRestore={onRestore} captureId="a-today-restore" />
                   : onShorten ? <PlainAction label={TC.shortOffer} captureId="a-today-short" chevron={null} placement="centered" onPress={onShorten} /> : null}
               </>
             ) : plansUnread ? <UnreadPlans {...plansUnread} /> : (
-              <PrimaryAction label="Create a plan" icon="plus" captureId={primaryId} onPress={onCreatePlan} />
+              block === firstCard
+                ? <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={onCreatePlan} />
+                : <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-secondary" onPress={onCreatePlan} />
             )}
           </Section>
         );
