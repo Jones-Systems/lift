@@ -138,7 +138,7 @@ export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, s
   let elbow: Vec = arm.elbow;
   let spare = 0;
   // Shoulder blade, wrist and forearm twist all depend on each other. Repeat until they agree.
-  for (let i = 0; i < 48; i += 1) {
+  for (let i = 0; ; i += 1) {
     const gh = solveGirdle(body, bones, S, elevation, shoulder);
     bones['hum' + S] = { r: bones['scap' + S].r, p: gh };
     // The bar may lie a little diagonally across the palm, as in any real grip, so the hand turns part of the way to
@@ -154,20 +154,23 @@ export function solveArm(body: Body, bones: Bones, S: Side, hand: HandContact, s
     spare = Math.sqrt(arm.upper ** 2 + fore ** 2 + 2 * arm.upper * fore * Math.cos(Math.max(STRAIGHT, hand.bend ?? 0) * RAD)) - len(sub(wrist, gh));
     const axis = cross(e.dir, e.pole);
     elbow = e.mid;
-    bones['hum' + S] = { r: mul(frame(sub(gh, elbow), axis), inv(arm.humerus)), p: gh };
     const ulna = mul(frame(sub(elbow, e.end), axis), inv(frame(sub(arm.elbow, wrist0), arm.elbowAxis)));
-    bones['ulna' + S] = { r: ulna, p: elbow };
     let next = twist(mul(inv(ulna), handR), arm.pronAxis);
     if (next * k < -60) next += 360 * k;
     pron = next;
-    bones['rad' + S] = { r: mul(ulna, turn(arm.pronAxis, pron)), p: at(body, bones, 'ulna' + S, arm.radHead) };
-    bones['hand' + S] = { r: handR, p: e.end };
     // Near straight, a hair of reach swings the elbow by many degrees, and a wrist that chased the forearm would
     // feed that swing back in. There the hand and shoulder blade follow the shoulder-to-hold line, which barely moves.
     const x = clamp((len(sub(hand.at, gh)) / (arm.upper + fore + len(sub(hold, arm.wrist))) - 0.94) / 0.055, 0, 1), taut = x * x * (3 - 2 * x);
     const line = unit(mix(unit(sub(elbow, e.end)), unit(sub(gh, hand.at)), taut)), raised = armElevation(bones, S, elbow) * (1 - taut) + armElevation(bones, S, hand.at) * taut;
     const change = len(sub(line, toward)) + Math.abs(raised - elevation) * RAD;
-    if (i > 2 && change < 1e-5) break;
+    // The next step only needs the socket, elbow and forearm twist. Finish the bones once.
+    if ((i > 2 && change < 1e-5) || i === 47) {
+      bones['hum' + S] = { r: mul(frame(sub(gh, elbow), axis), inv(arm.humerus)), p: gh };
+      bones['ulna' + S] = { r: ulna, p: elbow };
+      bones['rad' + S] = { r: mul(ulna, turn(arm.pronAxis, pron)), p: at(body, bones, 'ulna' + S, arm.radHead) };
+      bones['hand' + S] = { r: handR, p: e.end };
+      break;
+    }
     // Full steps settle most grips in a few rounds; half steps after that stop the rare one that swings.
     const step = i < 6 ? 1 : 0.5;
     toward = unit(mix(toward, line, step));
