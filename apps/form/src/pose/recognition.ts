@@ -78,10 +78,16 @@ function observe(frame: PoseFrame, side: Side, tracked?: Landmark) {
 type Sample = NonNullable<ReturnType<typeof observe>>;
 type Signal = (s: Sample) => number;
 
+// Count supported time windows instead of requiring simultaneous visibility
+// in most individual frames. Each sample still comes from one frame and one side.
 function covered(samples: Sample[], frames: readonly PoseFrame[]) {
-  return samples.length >= MIN_TRACKED_FRAME_SHARE * frames.length &&
-    samples[0].t - frames[0].t <= 0.2 && frames[frames.length - 1].t - samples[samples.length - 1].t <= 0.2 &&
-    samples.every((s, i) => !i || s.t - samples[i - 1].t <= 0.35);
+  if (samples.length < 7) return false;
+  const start = frames[0].t, end = frames[frames.length - 1].t;
+  const windows = Math.ceil((end - start) / 0.2);
+  const occupied = new Set(samples.map(s => Math.min(windows - 1, Math.floor((s.t - start) / 0.2))));
+  return occupied.size >= MIN_TRACKED_FRAME_SHARE * windows &&
+    samples[0].t - start <= 0.35 && end - samples[samples.length - 1].t <= 0.35 &&
+    samples.every((s, i) => !i || s.t - samples[i - 1].t <= 0.5);
 }
 
 // A whole-clip excursion and return, independent of any rep finder or exercise.
@@ -180,7 +186,8 @@ function classify(rows: Sample[], frames: readonly PoseFrame[]): RecognitionResu
   }
   const tilt = mid(bottom, s => s.lean);
   const handsLow = mid(bottom, s => s.wrist ? (s.wrist.y - s.hip.y) / size : NaN) > 0.38;
-  if (tilt > 42 && handsLow && covered(arms, frames) && mid(arms, s => s.elbowAngle) > 145 &&
+  const hangingAtTop = mid(top, s => s.wrist ? s.wrist.y - s.shoulder.y : NaN) > 0.55 * size;
+  if (tilt > 42 && handsLow && hangingAtTop && covered(arms, frames) && mid(arms, s => s.elbowAngle) > 145 &&
       (kneeTravel < 60 || startsLow)) {
     const floorGap = mid(bottom, s => s.wrist ? (s.ankle!.y - s.wrist.y) / size : NaN);
     if (follows(legs, 'wrist', size) && follows(top, 'wrist', size) && follows(bottom, 'wrist', size)) {
@@ -208,6 +215,53 @@ function classify(rows: Sample[], frames: readonly PoseFrame[]): RecognitionResu
   return unsure('ambiguous');
 }
 
+// The plate and the hand can project to different places in the image. Check that
+// they move together between the same three postures, without treating gaps as tracks.
+function loadMovesWithHands(phases: Sample[][], size: number) {
+  const pairs = phases.map(phase => phase.filter(s => s.bar && s.wrist));
+  if (pairs.some((p, i) => p.length < 2 || p.length < BAR_COVERAGE_GATE * phases[i].length)) return false;
+  const heights = pairs.map(p => mid(p, s => s.bar!.y));
+  const hands = pairs.map(p => mid(p, s => s.wrist!.y));
+  // A nearer plate can travel farther in the image. Require comparable excursions
+  // in both directions and a return to the original level for both signals.
+  return Math.abs(heights[0] - heights[2]) < 0.25 * size && Math.abs(hands[0] - hands[2]) < 0.25 * size &&
+    [0, 2].every(i => {
+      const handTravel = hands[i] - hands[1], loadTravel = heights[i] - heights[1];
+      return handTravel > 0.45 * size && loadTravel > 0.45 * size &&
+        loadTravel > 0.7 * handTravel && loadTravel < 1.5 * handTravel;
+    }) &&
+    pairs.every(p => mid(p, s => Math.abs(s.bar!.x - s.wrist!.x)) < 0.65 * size) &&
+    pairs.every(p => mid(p, s => Math.abs(s.bar!.y - s.wrist!.y)) < size);
+}
+
+// A full floor-to-standing-to-floor motion can be visible without a continuous
+// knee or elbow trace. Never use a single detection or a lockout alone.
+function floorPull(rows: Sample[]): RecognitionResult | null {
+  const size = mid(rows, s => s.torso);
+  if (!(size > 0.05)) return null;
+  if (rows.some((s, i) => i && distance(s.hip, rows[i - 1].hip) > 0.7 * size) ||
+      rows.filter(s => s.wrist && distance(s.wrist, s.shoulder) < 0.45 * size).length > 0.12 * rows.length) return null;
+  const direct = rows.filter(s => s.wrist && s.ankle && s.torso > 0.6 * size && s.torso < 1.4 * size);
+  if (direct.length < 9) return null;
+  const tops = direct.filter(s => s.lean < 25 && s.wrist!.y - s.shoulder.y > 0.55 * size &&
+    s.ankle!.y - s.wrist!.y > 0.8 * size);
+  if (tops.length < 3) return null;
+  const bottom = direct.filter(s => s.lean > 42 && s.wrist!.y - s.hip.y > 0.38 * size &&
+    s.wrist!.y - s.shoulder.y > 0.55 * size && s.ankle!.y - s.wrist!.y >= -0.1 * size &&
+    s.ankle!.y - s.wrist!.y < 0.82 * size);
+  const first = bottom.filter(s => s.t < tops[0].t - 0.18);
+  const last = bottom.filter(s => s.t > tops[tops.length - 1].t + 0.18);
+  const phases = [first, tops, last];
+  if (phases.some(p => p.length < 3 || span(p, s => s.t) < 0.1)) return null;
+  if (span(direct, s => s.ankle!.x) > 0.3 * size || span(direct, s => s.ankle!.y) > 0.2 * size ||
+      span(direct, s => s.wrist!.x) > 0.55 * size ||
+      phases.some(p => !(mid(p, s => s.elbowAngle) >= 145)) || !(mid(tops, s => s.kneeAngle) >= 145) ||
+      rows.some((s, i) => i && s.t - rows[i - 1].t > 0.5)) return null;
+  const shoulderAtTop = mid(tops, s => s.shoulder.y);
+  if ([first, last].some(p => mid(p, s => s.shoulder.y) - shoulderAtTop <= 0.45 * size)) return null;
+  return loadMovesWithHands(phases, size) ? identify('deadlift') : patternOnly('hinge');
+}
+
 /** Pure pre-confirmation guess. No review state is read, cached or written. */
 export function recognize(film: Film): RecognitionResult {
   const reason = validate(film);
@@ -219,8 +273,22 @@ export function recognize(film: Film): RecognitionResult {
     }
   }
   const results = (['left', 'right'] as const).map(side => {
-    const rows = film.frames.map(f => observe(f, side, tracked.get(f.t))).filter((s): s is Sample => !!s);
-    return classify(rows, film.frames);
+    const raw = film.frames.map(f => observe(f, side, tracked.get(f.t))).filter((s): s is Sample => !!s);
+    // Drop implausible torso lengths only when shoulder and ankle stay put.
+    // A sustained shift of the whole subject still vetoes the recording.
+    const size = mid(raw, s => s.torso);
+    const rows = raw.filter((s, i) => {
+      const before = raw[i - 1], after = raw[i + 1];
+      if (before && s.ankle && before.ankle && s.t - before.t <= 0.25 &&
+          (s.torso < 0.6 * size || s.torso > 1.4 * size) &&
+          distance(before.shoulder, s.shoulder) < 0.25 * size &&
+          distance(before.ankle, s.ankle) < 0.2 * size) return false;
+      return !before || !after || after.t - before.t > 0.25 ||
+        distance(before.hip, after.hip) > 0.25 * size || distance(s.hip, before.hip) <= 0.7 * size;
+    });
+    const result = classify(rows, film.frames);
+    if (result.status === 'identified' || (result.status === 'pattern_only' && result.pattern !== 'hinge')) return result;
+    return floorPull(rows) ?? result;
   });
   const [a, b] = results;
   if (results.some(r => r.status === 'not_sure' && r.reason === 'identity_uncertain')) return unsure('identity_uncertain');

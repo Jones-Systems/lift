@@ -4,7 +4,7 @@ import type { Film } from '../../../src/pose/movementAssessment';
 import type { PoseFrame } from '../../../src/pose/types';
 import { currentGuess, movementRecognition, movementRecognitionEnabled, recognize } from '../../../src/pose/recognition';
 
-function film(frames: PoseFrame[], bar: Film['bar'] = []): Film {
+function film(frames: Film['frames'], bar: Film['bar'] = []): Film {
   return {
     frames, bar, singleSubject: true, protocol: { view: 'side', nominalFps: 15, mode: 'offline' },
     support: 'unknown', calibration: { calibrated: false },
@@ -149,5 +149,72 @@ describe('whole-film movement recognition', () => {
     expect(currentGuess(guess, 7, 8)).toBeNull();
     const corrected = { ...f, confirmed: 'rdl' };
     expect(recognize(corrected)).toEqual(guess);
+  });
+
+  test('intermittent observations can cover a motion, an extended gap cannot', () => {
+    const input = lift(MOVEMENTS.squat, 30);
+    const dropout = (missing: (frame: PoseFrame, index: number) => boolean) =>
+      recognize(film(input.frames.map((frame, i) => missing(frame, i) ? { ...frame, joints: {} } : frame)));
+    expect(dropout((_, i) => i % 2 === 0)).toMatchObject({ status: 'pattern_only', pattern: 'squat' });
+    expect(dropout(f => f.t > 1 && f.t < 2)).toMatchObject({ status: 'not_sure' });
+  });
+
+  test('a single hip spike can recover, a sustained subject shift cannot', () => {
+    const input = lift(MOVEMENTS.deadlift);
+    const oneSpike = input.frames.map((f, i) => i !== 10 ? f :
+      { ...f, joints: { ...f.joints, rightHip: mark(0.95, 0.2) } });
+    expect(recognize(film(oneSpike, input.bar))).toMatchObject({ exercise: 'deadlift' });
+    const shifted = input.frames.map((f, i) => i < 10 ? f : {
+      ...f, joints: Object.fromEntries(Object.entries(f.joints).map(([k, p]) => [k, { ...p, y: p.y - 0.16 }])),
+    });
+    expect(recognize(film(shifted))).toMatchObject({ status: 'not_sure', reason: 'identity_uncertain' });
+  });
+
+  test('an offset plate must rise and return with the hand', () => {
+    const input = lift(MOVEMENTS.deadlift);
+    const track = (height: (y: number, t: number) => number) => input.bar.map(b => b.source !== 'tracked' ? b :
+      { ...b, point: { ...b.point, y: height(b.point.y, b.point.t) } });
+    expect(recognize(film(input.frames, track(y => y + 0.08)))).toMatchObject({ exercise: 'deadlift' });
+    for (const bar of [track(() => 0.7), track((y, t) => t > 2 ? 0.5 : y + 0.08)]) {
+      expect(recognize(film(input.frames, bar))).toMatchObject({ status: 'pattern_only', pattern: 'hinge' });
+    }
+  });
+
+  test.each(Array.from({ length: 12 }, (_, i) => i))('look-alikes and incomplete cycles, variation %i', i => {
+    const fps = 12 + i * 2;
+    const options = { fps, reps: 1, mirror: i % 2 === 0, seed: 21 + i,
+      timing: { eccentricS: 1.6 + i * 0.08, concentricS: 1.2 + i * 0.04 } };
+    const generate = (movement: Movement) => generateClip(movement, options);
+    const refuse = (frames: PoseFrame[]) => expect(recognize(film(frames)).status).toBe('not_sure');
+    const squat = generate(MOVEMENTS.squat);
+    const seated = Math.round(squat.truth.reps[0].turnT * fps);
+    refuse(squat.frames.slice(0, seated));
+    refuse(squat.frames.slice(seated));
+    const pull = generate(MOVEMENTS.deadlift);
+    refuse(pull.frames.slice(0, Math.round(pull.truth.reps[0].turnT * fps) + 1));
+    const step = generate({ ...MOVEMENTS.squat, start: 'bottom' });
+    refuse(step.frames.map(f => {
+      const y = f.joints.rightHip!.y;
+      return { ...f, joints: { ...f.joints, leftKnee: mark(0.52, y + 0.1), leftAnkle: mark(0.5, Math.min(0.98, y + 0.34)) } };
+    }));
+    for (const kind of ['swing', 'good morning']) {
+      const clip = generate({
+        ...MOVEMENTS.hinge, anchorX: 0.31,
+        at(d, context) {
+          const { body } = MOVEMENTS.hinge.at(d, context);
+          const { x, y } = body.shoulder;
+          const angle = (1 - d) * Math.PI / 2;
+          if (kind === 'swing') {
+            body.wrist = { x: x + 0.29 * Math.sin(angle), y: y + 0.29 * Math.cos(angle) };
+            body.elbow = { x: (body.wrist.x + x) / 2, y: (body.wrist.y + y) / 2 };
+          } else {
+            body.wrist = { x: x + 0.02, y: y + 0.04 };
+            body.elbow = { x: x - 0.08, y: y + 0.12 };
+          }
+          return { body, bar: null };
+        },
+      });
+      refuse(clip.frames);
+    }
   });
 });
