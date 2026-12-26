@@ -310,3 +310,16 @@ test('bounded wire exchange excludes ambient cookies while retaining its bearer 
   assert.equal(f.calls[0].headers.Authorization, 'Bearer original');
   assert.equal(JSON.parse(f.storage.value).token, 'original');
 });
+
+test('live voice posts once to the session endpoint and never retries an uncertain creation or reads a quota', async () => {
+  const f = await fixture(async (init, url) => {
+    assert.equal(url, 'https://form.example.invalid/v1/coaching/live/session');
+    assert.equal(init.headers.Authorization, 'Bearer original');
+    assert.equal(init.method, 'POST');
+    assert.equal(init.redirect, 'error');
+    return new Response('lost', { status: 503 });
+  });
+  await assert.rejects(f.api.exchangeLiveVoice('{"action":"start"}', new AbortController().signal, 3000),
+    { code: 'wire_response_rejected', effectUnknown: true });
+  assert.equal(f.calls.length, 1);
+});

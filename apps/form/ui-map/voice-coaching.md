@@ -29,6 +29,6 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Map id: `voice.standard-realtime`
 - How you get there: none
 - Reachable: Nobody can reach it
-- Source: [voice-coaching/session-controller.ts](../src/voice-coaching/session-controller.ts), [voice-coaching/standard/index.ts](../src/voice-coaching/standard/index.ts)
+- Source: [voice-coaching/session-controller.ts](../src/voice-coaching/session-controller.ts), [voice-coaching/standard/index.ts](../src/voice-coaching/standard/index.ts), [voice-coaching/realtime/live.ts](../src/voice-coaching/realtime/live.ts)
 - States: no screen of their own
-- Note: The standard engine’s panel is `coach.spoken`, which nothing wires up.
+- Note: The standard engine’s panel is `coach.spoken`, which nothing wires up. GPT-Live has no native binding or screen. Its host exposes time, control and safety state only when configured.

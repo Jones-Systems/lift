@@ -7142,6 +7142,10 @@
         {
           "path": "apps/form/src/voice-coaching/standard/index.ts",
           "symbol": "createStandardVoiceConsumer"
+        },
+        {
+          "path": "apps/form/src/voice-coaching/realtime/live.ts",
+          "symbol": "createLiveHost"
         }
       ],
       "selectors": [],
@@ -7160,7 +7164,7 @@
       "mounted": "no",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/voice-coaching.md",
-      "notes": "The standard engine’s panel is `coach.spoken`, which nothing wires up."
+      "notes": "The standard engine’s panel is `coach.spoken`, which nothing wires up. GPT-Live has no native binding or screen. Its host exposes time, control and safety state only when configured."
     },
     {
       "id": "activity.screen",

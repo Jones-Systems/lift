@@ -2,10 +2,11 @@ import { FormSpeechAdapter } from '../native/speech';
 import { FormNativeError, type NativeBinding } from '../native/runtime';
 import type { FormSpeechNative, SpeechSessionHook } from '../native/speech.types';
 import { ExclusiveMicOwner, VoiceSessionController, sameVoiceFence } from '../voice-coaching/session-controller';
+import { createLiveHost, type LiveConfiguration, type LiveState } from '../voice-coaching/realtime/live';
 import { createDictationDriver } from '../voice-coaching/native/dictation-driver';
 import { createFormVoiceDriver } from '../voice-coaching/native/driver';
 import type { FormVoiceNative, VoiceNativeLimits, VoiceProviderBounds } from '../voice-coaching/native/contracts';
-import type { LocalTeardownResult, TeardownReason, VoiceAccount, VoiceFence, VoiceMode, VoiceTeardown } from '../voice-coaching/contracts';
+import type { LocalTeardownResult, TeardownReason, VoiceAccount, VoiceFence, VoiceMode, VoiceTeardown, VoiceTransportTeardown } from '../voice-coaching/contracts';
 
 /** Client teardown coordinates only; these values are never server authority or credentials. */
 export type SharedVoiceScope = Readonly<{
@@ -40,6 +41,7 @@ const sameAccount = (a: VoiceAccount, b: VoiceAccount) => a.accountId === b.acco
 export function createSharedVoice(options: Readonly<{
   speech: NativeBinding<FormSpeechNative>;
   standard?: SharedVoiceStandardConfiguration;
+  live?: LiveConfiguration;
   onStandardInvalidated?: (input: SharedVoiceStandardInvalidation) => void;
 }>) {
   let disposed = false;
@@ -88,6 +90,7 @@ export function createSharedVoice(options: Readonly<{
   }) : null;
   const owner = new ExclusiveMicOwner({ acquire: input => {
     if (input.mode === 'dictation') return dictation.micOwner.acquire(input);
+    if (input.mode === 'realtime' && options.live) return options.live.native.acquire(input);
     if (input.mode === 'standard' && standard) return standard.micOwner.acquire(input);
     return Promise.reject(fail('voice_mode_unavailable'));
   } });
@@ -104,13 +107,15 @@ export function createSharedVoice(options: Readonly<{
     if (result.status === 'released' && active === record) active = null;
     return result;
   }
-  async function begin(scope: SharedVoiceScope | null, mode: VoiceMode, sessionId: string, locale?: string, signal?: AbortSignal): Promise<Record> {
+  async function begin(scope: SharedVoiceScope | null, mode: VoiceMode, sessionId: string, locale?: string, signal?: AbortSignal,
+    live?: { transport: VoiceTransportTeardown; capture(record: Record): void }): Promise<Record> {
     signal?.throwIfAborted();
     const supplied = assertScope(scope);
     const original = Object.freeze({ account: Object.freeze({ ...supplied.account }), isCurrent: supplied.isCurrent });
     const startedIn = stopGeneration;
-    if (mode === 'realtime') throw fail('realtime_disabled');
-    if (mode === 'dictation') {
+    if (mode === 'realtime') {
+      if (!live || !options.live?.native.ready()) throw fail('realtime_disabled');
+    } else if (mode === 'dictation') {
       if (!raw) throw fail(options.speech.reason ?? 'native_module_missing');
       const availability = await raw.availability(locale!);
       assertScope(original);
@@ -125,9 +130,10 @@ export function createSharedVoice(options: Readonly<{
     if (active) throw fail('voice_microphone_busy');
     const record: Record = { scope: original, mode, sessionId, abort: new AbortController(), callerSignal: signal };
     active = record;
+    live?.capture(record);
     try {
       const starting = controller.start({ mode, account: original.account, signal: record.abort.signal,
-        transport: { abortPending() {}, closeTransport() {}, async requestServerStop() { throw fail('server_stop_unavailable'); } } });
+        transport: live?.transport ?? { abortPending() {}, closeTransport() {}, async requestServerStop() { throw fail('server_stop_unavailable'); } } });
       if (signal) {
         const abort = () => { if (active === record) void stopRecord(record, 'aborted').catch(() => {}); };
         record.detachAbort = () => signal.removeEventListener('abort', abort);
@@ -183,6 +189,28 @@ export function createSharedVoice(options: Readonly<{
   }
   return {
     speech,
+    liveHost(scope: SharedVoiceScope, observe: (state: LiveState) => void) {
+      const config = options.live;
+      if (!config) return undefined;
+      const captured = assertScope(scope);
+      return createLiveHost(captured, config, () => {
+        let owned: Record | undefined;
+        return {
+          async start(input) {
+            const record = await begin(captured, 'realtime', 'live', undefined, input.signal,
+              { transport: input.transport, capture(record) { owned = record; } });
+            return record.fence!;
+          },
+          assertCurrent: assertFence,
+          stop(reason) {
+            if (!owned) return { local: Promise.resolve({ status: 'released', failedSteps: [] }),
+              server: Promise.resolve({ status: 'unknown' }) };
+            if (!owned.teardown) void stopRecord(owned, reason).catch(() => {});
+            return owned.teardown!;
+          },
+        };
+      }, observe);
+    },
     /** Whether a spoken question could be recorded now. False until native recording is qualified on this device. */
     async standardReady(): Promise<boolean> {
       try { return !disposed && (await standard?.availability())?.available === true; } catch { return false; }
