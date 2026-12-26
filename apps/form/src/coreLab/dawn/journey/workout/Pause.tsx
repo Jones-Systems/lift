@@ -5,11 +5,11 @@ import { Icon, type IconName } from '../../../../features/shared/icons';
 import { PaperFigure } from '../../../../features/shared/illustration';
 import { formatRest } from '../../../../features/training/workoutView';
 import { PlannedGrip } from '../../../athlete/PlannedGrip';
-import type { Move, Profile, Session } from '../../../contract';
-import { countOf, loadText, swapsFor, targetsOf } from '../model';
+import type { Entry, Move, Profile, Session } from '../../../contract';
+import { countOf, loadText, swapsFor } from '../model';
 import { Rise, Tap } from '../motion';
 import { Button, Sheet, theme, Txt, useGutter, useLarge } from '../ui';
-import { canSkip, fewer, lighter, retarget, skipMove, swapMove } from './change';
+import { canSkip, fewer, lighter, raysOf, retarget, skipMove, swapMove } from './change';
 import { StepSun } from './Cues';
 import { Landscape, Sky } from './Stage';
 import { SunFan } from './SunFan';
@@ -49,13 +49,14 @@ function HelpArt({ kind }: { kind: Help | 'coach' }) {
 function HelpCard({ kind, label, detail, cut, index, short, onPress }: {
   kind: Help | 'coach'; label: string; detail: string; cut: keyof typeof d.cut; index: number; short: boolean; onPress(): void;
 }) {
+  const large = useLarge();
   return (
     <Rise index={index} tilt={index % 2 ? -1 : 1}>
       <Tap accessibilityLabel={label} accessibilityHint={detail} onPress={onPress} style={[s.help, short && s.helpShort, d.cut[cut]]}>
-        <HelpArt kind={kind} />
+        {!large && <HelpArt kind={kind} />}
         <View style={s.words}>
           <Txt role="strong">{label}</Txt>
-          {!short && <Txt role="small" tone="muted">{detail}</Txt>}
+          {!short && !large && <Txt role="small" tone="muted">{detail}</Txt>}
         </View>
         <Icon name="chevron-right" size={22} color={theme.muted} />
       </Tap>
@@ -68,32 +69,37 @@ export function Pause({ session, seconds, short, resume, leave, help, coach }: {
   session: Session; seconds: number; short: boolean; resume(): void; leave(): void; help(kind: Help): void; coach(): void;
 }) {
   const gutter = useGutter();
+  const large = useLarge();
   const { width } = useWindowDimensions();
   const done = session.entries.length;
-  // On a small phone the three ways to get help come before the picture and their second lines.
+  const later = <Button label="Leave for now" hint="Your workout is kept for later" kind="plain" onPress={leave} />;
+  // On a small phone, and with large words, the three ways to get help come before the picture and their second lines.
   const height = short ? 56 : 168;
   const unit = short ? 0.28 : 0.72;
   return (
     <View style={s.page}>
       <ScrollView testID="workout-break" contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        <View style={{ height, overflow: 'hidden' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Sky width={width} height={height} />
-          <View style={[s.sun, { left: (width - fan.width * unit) / 2, top: height * 0.84 - fan.y * unit }]}><SunFan unit={unit} entries={session.entries} total={session.plan.total} still /></View>
-          <View style={[s.ground, { height: height * 0.46 }]}><Landscape width={width} height={height * 0.46} /></View>
-        </View>
-        <View style={[s.body, short && s.bodyShort, { paddingHorizontal: gutter }]}>
+        {!large && (
+          <View style={{ height, overflow: 'hidden' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <Sky width={width} height={height} />
+            <View style={[s.sun, { left: (width - fan.width * unit) / 2, top: height * 0.84 - fan.y * unit }]}><SunFan unit={unit} entries={session.entries} total={raysOf(session.plan)} still /></View>
+            <View style={[s.ground, { height: height * 0.46 }]}><Landscape width={width} height={height * 0.46} /></View>
+          </View>
+        )}
+        <View style={[s.body, (short || large) && s.bodyShort, { paddingHorizontal: gutter }]}>
           <View>
-            <Txt role="big" header>Take your time.</Txt>
-            <Txt tone="muted">{done ? `${done === 1 ? 'Your set is' : `Your ${done} sets are`} safe. ${formatRest(seconds * 1000)} so far.` : 'Your workout waits right here.'}</Txt>
+            <Txt role={large ? 'title' : 'big'} header>Take your time.</Txt>
+            {!large && <Txt tone="muted">{done ? `${done === 1 ? 'Your set is' : `Your ${done} sets are`} safe. ${formatRest(seconds * 1000)} so far.` : 'Your workout waits right here.'}</Txt>}
           </View>
           <HelpCard short={short} index={0} cut="a" kind="unwell" label="I’m not feeling well" detail="Gentle steps, and when to get help" onPress={() => help('unwell')} />
           <HelpCard short={short} index={1} cut="b" kind="not-working" label="This isn’t working for me" detail="Swap it, make it lighter or skip it" onPress={() => help('not-working')} />
           <HelpCard short={short} index={2} cut="c" kind="coach" label="Ask the coach" detail="About this exercise or anything else" onPress={coach} />
+          {large && later}
         </View>
       </ScrollView>
       <View testID="workout-actions" style={[s.dock, { paddingHorizontal: gutter }]}>
         <Button label="Resume workout" onPress={resume} />
-        <Button label="Leave for now" hint="Your workout is kept for later" kind="plain" onPress={leave} />
+        {!large && later}
       </View>
     </View>
   );
@@ -101,33 +107,24 @@ export function Pause({ session, seconds, short, resume, leave, help, coach }: {
 
 const gentle = ['Stop where you are. You don’t have to finish.', 'Sit down somewhere steady and loosen anything tight.', 'Sip some water and let your breath slow down.'];
 
-/** Calm steps first, the warning signs in plain sight, then what to do with the workout. */
+/** The warning signs come first at every size, in plain sight. Then calm steps, and what to do with the workout. */
 export function Unwell({ sets, close, save, coach }: { sets: number; close(): void; save(): void; coach(): void }) {
-  // The warning signs must be seen without scrolling, so larger text puts them first.
   const large = useLarge();
-  const warning = (
-    <View style={[s.alert, d.cut.b]} accessibilityRole="alert">
-      <Icon name="heart" size={24} color={theme.accent} />
-      <View style={s.words}>
-        <Txt role="strong">When to get medical help now</Txt>
-        <Txt>If you have chest pain, trouble breathing, or feel faint, call your local emergency number.</Txt>
-      </View>
-    </View>
-  );
   return (
-    <Sheet title="Let’s stop for now" detail="Looking after yourself comes first." close={close} testID="help-unwell" footer={(
-      <>
-        <Button label="Ask the coach" icon="message-circle" onPress={coach} />
-        {sets > 0 && <Button label={sets === 1 ? 'Save the set I’ve done' : `Save the ${sets} sets I’ve done`} kind="soft" onPress={save} />}
-      </>
-    )}>
-      {large && warning}
+    <Sheet title="Let’s stop for now" close={close} testID="help-unwell" footer={<Button label="Ask the coach" icon="message-circle" onPress={coach} />}>
+      <View style={[s.alert, large && s.alertLarge, d.cut.b]} accessibilityRole="alert">
+        {!large && <Icon name="heart" size={24} color={theme.accent} />}
+        <View style={s.words}>
+          <Txt role="strong">When to get medical help now</Txt>
+          <Txt>If you have chest pain, trouble breathing, or feel faint, call your local emergency number.</Txt>
+        </View>
+      </View>
       <View style={s.steps}>
         {gentle.map((step, i) => (
           <Rise key={step} index={i}><View style={s.step}><StepSun number={i + 1} on /><Txt style={s.words}>{step}</Txt></View></Rise>
         ))}
       </View>
-      {!large && warning}
+      {sets > 0 && <Button label={sets === 1 ? 'Save the set I’ve done' : `Save the ${sets} sets I’ve done`} kind="soft" onPress={save} />}
     </Sheet>
   );
 }
@@ -154,7 +151,7 @@ export function Swaps({ move, session, profile, choose }: { move: Move; session:
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -gutter }} contentContainerStyle={[s.swaps, { paddingHorizontal: gutter }]}>
       {options.map((option, i) => (
         <Tap key={option.id} accessibilityLabel={`Swap to ${option.name}`} accessibilityHint={option.cue}
-          onPress={() => choose(swapMove(session, move.id, option), `${option.name} is in.`)}
+          onPress={() => choose(swapMove(session, move.id, option), `Swapped to ${option.name}.`)}
           style={[s.swap, large && s.swapLarge, i % 2 ? d.cut.a : d.cut.b]}>
           <View pointerEvents="none" style={s.swapArt}>
             <PlannedGrip move={option}><PaperFigure movement={option.movement} size={w.help.swapFigure} decorative /></PlannedGrip>
@@ -168,14 +165,13 @@ export function Swaps({ move, session, profile, choose }: { move: Move; session:
 }
 
 /** Ways to make the exercise fit today. Each one says what will change before it is chosen. */
-export function NotWorking({ move, number, session, profile, unit, close, coach, choose }: {
-  move: Move; number: number; session: Session; profile: Profile; unit: Profile['unit']; close(): void; coach(): void;
+export function NotWorking({ move, number, draft, session, profile, unit, close, coach, choose }: {
+  move: Move; number: number; draft: Entry; session: Session; profile: Profile; unit: Profile['unit']; close(): void; coach(): void;
   choose(session: Session, text: string): void;
 }) {
-  const target = targetsOf(move)[number - 1];
   const left = move.sets - number + 1;
-  const eased = lighter(target, unit);
-  const shorter = fewer(target);
+  const eased = lighter(draft, unit);
+  const shorter = fewer(draft);
   const after = session.plan.moves[session.plan.moves.findIndex(item => item.id === move.id) + 1];
   const rest = left === 1 ? 'the last set' : `the next ${left} sets`;
   return (
@@ -184,17 +180,17 @@ export function NotWorking({ move, number, session, profile, unit, close, coach,
       <Txt role="strong" header>Swap it for another</Txt>
       <Swaps move={move} session={session} profile={profile} choose={choose} />
       <View>
-        {move.weighted && target.kg > 0 && (
+        {move.weighted && draft.kg > 0 && (
           <Choice icon="chevrons-down" label="Make it lighter" detail={`${loadText(eased.kg, unit)} for ${rest}`}
-            onPress={() => choose(retarget(session, move.id, set => lighter(set, unit)), `Now ${loadText(eased.kg, unit)}. Lighter still counts.`)} />
+            onPress={() => choose(retarget(session, move.id, draft, set => lighter(set, unit)), `Changed to ${loadText(eased.kg, unit)}.`)} />
         )}
-        {target.reps > 1 && (
+        {draft.reps > 1 && (
           <Choice icon="minus" label="Fewer reps" detail={`${countOf(shorter.reps, 'rep')} for ${rest}`}
-            onPress={() => choose(retarget(session, move.id, fewer), `Now ${countOf(shorter.reps, 'rep')}. Plenty.`)} />
+            onPress={() => choose(retarget(session, move.id, draft, fewer), `Changed to ${countOf(shorter.reps, 'rep')}.`)} />
         )}
         {canSkip(session, move.id) && (
           <Choice icon="skip-forward" label="Skip this exercise" detail={after ? `On to ${after.name}` : 'That finishes today’s workout'}
-            onPress={() => choose(skipMove(session, move.id), `${move.name} can wait for another day.`)} />
+            onPress={() => choose(skipMove(session, move), `${move.name} can wait for another day.`)} />
         )}
       </View>
     </Sheet>
@@ -215,6 +211,7 @@ const s = StyleSheet.create({
   dock: { paddingTop: d.gap.sm, paddingBottom: d.gap.sm, gap: d.gap.xs },
   steps: { gap: d.gap.md, paddingBottom: d.gap.sm },
   step: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md },
+  alertLarge: { padding: d.gap.md },
   alert: { flexDirection: 'row', gap: d.gap.md, padding: d.gap.lg, backgroundColor: light.peach },
   choice: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, minHeight: d.touch + d.gap.md, paddingVertical: d.gap.xs },
   badge: { width: d.touch, height: d.touch, borderRadius: d.round.lg, backgroundColor: theme.soft, alignItems: 'center', justifyContent: 'center' },

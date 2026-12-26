@@ -1,0 +1,89 @@
+{
+  "id": "biceps-curl",
+  "version": 2,
+  "name": "Biceps curl",
+  "group": "Arms",
+  "root": {
+    "mode": "stand",
+    "over": 0
+  },
+  "hands": {
+    "mode": "free",
+    "elevation": [
+      14,
+      16
+    ],
+    "plane": [
+      10,
+      60
+    ],
+    "bend": [
+      6,
+      128
+    ],
+    "pronation": [
+      80,
+      5
+    ],
+    "rotation": 2
+  },
+  "load": {
+    "kind": "dumbbells",
+    "share": 0.2
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.3,
+    "out": 1.6,
+    "end": 0.25,
+    "back": 1.9
+  },
+  "feet": {
+    "width": 1.4,
+    "toeOut": 8
+  },
+  "pose": {
+    "knee": 14,
+    "pelvis": 3,
+    "lumbar": -1,
+    "neck": -8,
+    "retract": 4,
+    "wrist": 10
+  },
+  "muscles": {
+    "primary": [
+      "biceps"
+    ],
+    "secondary": [
+      "forearm"
+    ],
+    "stabilizer": [
+      "deltFront",
+      "abs",
+      "erectors",
+      "trapMid"
+    ]
+  },
+  "cues": [
+    "Elbows stay beside the ribs",
+    "Turn the palms up as you lift",
+    "Lower slower than you lift"
+  ],
+  "targets": {
+    "elbow": {
+      "range": [
+        125,
+        145
+      ],
+      "basis": "estimate"
+    },
+    "shoulder": {
+      "range": [
+        0,
+        20
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

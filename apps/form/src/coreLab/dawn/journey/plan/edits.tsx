@@ -1,75 +1,95 @@
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { haptic } from '../../../../features/shared/motion';
 import type { Move } from '../../../contract';
-import { areaOf, loadText, moveFor, moveLabel, swapsFor, withMoves, withTargets, type Slot } from '../model';
-import { Rise, Tap } from '../motion';
+import { withTargets, type Slot } from '../model';
 import { useDawn } from '../state';
-import { Button, Card, d, IconButton, light, Sheet, Txt, useGutter, useLarge } from '../ui';
-import { MoveRow } from './MoveRow';
-import { Spot, useSlipRise } from './paper';
+import { d } from '../ui';
+import { MoveRow, type Fresh } from './MoveRow';
+import { foldTime } from './paper';
+import { useSteps } from './steps';
 
 type Picking = { slot: Slot; index?: number; place: string };
-type Said = { id: number; text: string; undo(): void };
-type Fresh = { id: string; how: 'swapped' | 'added' };
+type Leaving = { place: string; index: number; move: Move };
+const places = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
 
-/** The one open row, the swap sheet and the way back from the last change, shared by every list on a screen. */
+/** The one open row, the choice sheet and every change to a workout, shared by the lists on a screen. */
 export function useEdits() {
-  const { plans, setPlan, resetPlan, edited, profile } = useDawn();
+  const { plans, profile, reduced } = useDawn();
+  const { change, reset, adjust } = useSteps();
   const [open, setOpen] = useState<string>();
   const [picking, pick] = useState<Picking>();
-  const [said, say] = useState<Said>();
   const [fresh, setFresh] = useState<Fresh>();
-  const write = (slot: Slot, moves: Move[]) => { say(undefined); setPlan(slot, withMoves(plans[slot], moves)); };
-  /** Remembers a workout as it is now, so one tap can bring it back. */
-  const remember = (slot: Slot) => {
-    const before = plans[slot], had = edited(slot);
-    return () => { if (had) setPlan(slot, before); else resetPlan(slot); };
-  };
-  const tell = (text: string, undo: () => void) => say(old => ({ id: (old?.id ?? 0) + 1, text, undo }));
+  const [leaving, leave] = useState<Leaving>();
+  const still = useFolding(open);
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(() => leave(undefined), foldTime);
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  const arrive = (id: string, how: Fresh['how']) => setFresh(old => ({ id, how, at: (old?.at ?? 0) + 1 }));
+
   const choose = (next: Move) => {
     if (!picking) return;
-    const { slot, index, place } = picking, { moves } = plans[slot], undo = remember(slot);
+    const { slot, index, place } = picking, { moves } = plans[slot];
     const gone = index === undefined ? undefined : moves[index];
-    write(slot, gone ? moves.map(move => move === gone ? next : move) : [...moves, next]);
-    setFresh({ id: next.id, how: gone ? 'swapped' : 'added' });
-    setOpen(gone ? `${place}/${next.id}` : undefined);
+    change(slot, gone ? moves.map(move => move === gone ? next : move) : [...moves, next], gone ? `${gone.name} swapped for ${next.name}.` : `${next.name} added.`);
+    arrive(next.id, gone ? 'swapped' : 'added');
+    setOpen(old => gone && old === `${place}/${gone.id}` ? `${place}/${next.id}` : undefined);
     pick(undefined);
     haptic('success');
-    tell(gone ? `Swapped to ${next.name}.` : `${next.name} is in your workout.`, undo);
   };
-  return { plans, profile, open, setOpen, picking, pick, said, say, fresh, write, remember, tell, choose };
-}
-type Edits = ReturnType<typeof useEdits>;
-
-/** The movements of one workout as rows. `place` keeps the same workout apart when it shows twice. */
-export function MoveList({ edits, slot, place, editing }: { edits: Edits; slot: Slot; place: string; editing?: boolean }) {
-  const { plans, profile, open, setOpen, pick, fresh, write, remember, tell } = edits;
-  const { moves } = plans[slot];
-  const shift = (from: number, to: number) => {
-    const next = [...moves];
-    next.splice(to, 0, ...next.splice(from, 1));
+  const shift = (slot: Slot, from: number, to: number) => {
+    const next = [...plans[slot].moves], [move] = next.splice(from, 1);
+    next.splice(to, 0, move);
     haptic('light');
-    write(slot, next);
+    // Closed, the two rows can be seen passing each other.
+    setOpen(undefined);
+    change(slot, next, `${move.name} is now ${places[to] ?? `number ${to + 1}`}.`);
+    arrive(move.id, 'moved');
   };
+  const remove = (slot: Slot, place: string, index: number) => {
+    const { moves } = plans[slot], move = moves[index];
+    haptic('light');
+    setOpen(undefined);
+    if (!reduced) leave({ place, index, move });
+    change(slot, moves.filter(item => item !== move), `${move.name} removed.`);
+  };
+  const toggle = (key: string) => setOpen(old => old === key ? undefined : key);
+  return { plans, profile, open, setOpen, toggle, picking, pick, fresh, leaving, still, choose, shift, remove, reset, adjust };
+}
+export type Edits = ReturnType<typeof useEdits>;
+
+/** On a phone, blocks slide by themselves only while no sheet is opening or closing, because then the page already moves them. */
+function useFolding(open?: string) {
+  const [folding, setFolding] = useState(false);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    if (open) { setFolding(true); return; }
+    const timer = setTimeout(() => setFolding(false), foldTime);
+    return () => clearTimeout(timer);
+  }, [open]);
+  return folding;
+}
+
+/** The exercises of one workout as rows. `place` keeps the same workout apart when it shows twice. */
+export function MoveList({ edits, slot, place, editing }: { edits: Edits; slot: Slot; place: string; editing?: boolean }) {
+  const { plans, profile, open, toggle, picking, pick, fresh, leaving, still, shift, remove, adjust } = edits;
+  const { moves } = plans[slot];
+  const gone = leaving?.place === place && !moves.some(move => move.id === leaving.move.id) ? leaving : undefined;
+  const rows = gone ? [...moves.slice(0, gone.index), gone.move, ...moves.slice(gone.index)] : moves;
   return (
-    <View style={s.list}>
-      {moves.map((move, i) => {
-        const key = `${place}/${move.id}`;
+    <View style={editing ? s.cards : s.list}>
+      {rows.map((move, row) => {
+        const key = `${place}/${move.id}`, i = moves.indexOf(move), last = moves.length - 1;
         return (
-          <MoveRow key={move.id} move={move} unit={profile.unit} index={i} open={open === key} toggle={() => setOpen(open === key ? undefined : key)}
-            fresh={fresh?.id === move.id ? fresh.how : undefined} swap={() => pick({ slot, index: i, place })}
-            change={targets => write(slot, moves.map((item, at) => at === i ? withTargets(item, targets) : item))}
+          <MoveRow key={move.id} move={move} unit={profile.unit} index={row} open={open === key} toggle={() => toggle(key)}
+            fresh={fresh?.id === move.id ? fresh : undefined} leaving={move === gone?.move} covered={!!picking} still={still}
+            swap={() => pick({ slot, index: i, place })} change={targets => adjust(slot, withTargets(move, targets))}
             editing={editing ? {
-              earlier: i > 0 ? () => shift(i, i - 1) : undefined,
-              later: i < moves.length - 1 ? () => shift(i, i + 1) : undefined,
-              remove: moves.length > 1 ? () => {
-                const undo = remember(slot);
-                haptic('light');
-                write(slot, moves.filter((_, at) => at !== i));
-                tell(`${move.name} is out for now.`, undo);
-              } : undefined,
+              up: i > 0 ? () => shift(slot, i, i - 1) : undefined,
+              down: i >= 0 && i < last ? () => shift(slot, i, i + 1) : undefined,
+              remove: last > 0 ? () => remove(slot, place, i) : undefined,
             } : undefined} />
         );
       })}
@@ -77,83 +97,7 @@ export function MoveList({ edits, slot, place, editing }: { edits: Edits; slot: 
   );
 }
 
-/** Movements to swap in or add. The closest ones come first, with the figure large enough to recognise. */
-export function PickSheet({ edits }: { edits: Edits }) {
-  const { plans, profile, picking, pick, choose } = edits;
-  const [all, showAll] = useState(false);
-  const large = useLarge();
-  if (!picking) return null;
-  const plan = plans[picking.slot];
-  const from = picking.index === undefined ? undefined : plan.moves[picking.index];
-  // A new movement can come from anywhere, so the ones for areas this workout does not touch yet lead.
-  const covered = new Set(plan.moves.map(areaOf));
-  const choices = from ? swapsFor(from, plan, profile)
-    : swapsFor(plan.moves[0] ?? moveFor('squat', profile), plan, profile).map(move => ({ ...move, sets: 2 }))
-      .sort((a, b) => Number(covered.has(areaOf(a))) - Number(covered.has(areaOf(b))));
-  const first = choices.slice(0, 4), rest = choices.slice(4);
-  const amount = (move: Move) => moveLabel(move, profile.unit).split(' · ').slice(0, 2).join(' · ');
-  const load = (move: Move) => loadText(move.kg, profile.unit);
-  const close = () => { showAll(false); pick(undefined); };
-  const take = (move: Move) => { showAll(false); choose(move); };
-  return (
-    <Sheet title={from ? `Swap ${from.name}` : 'Add an exercise'} close={close} testID="dawn-pick"
-      detail={from ? 'These work the same or a nearby area.' : 'Something your workout doesn’t have yet.'}>
-      <View style={s.grid}>
-        {first.map((move, i) => (
-          <Rise key={move.id} index={i} tilt={i % 2 ? -2 : 2} style={large ? s.whole : s.half}>
-            <Tap accessibilityLabel={`${move.name}. ${areaOf(move)}. ${moveLabel(move, profile.unit)}`} onPress={() => take(move)} style={s.choice}>
-              <Card cut={(['a', 'b', 'c', 'a'] as const)[i]} style={s.choiceCard}>
-                <Spot move={move} size={d.plan.pick} patch={i} />
-                <Txt role="strong" center>{move.name}</Txt>
-                <Txt role="small" center tone="accent">{areaOf(move)}</Txt>
-                <Txt role="small" center tone="muted">{amount(move)}</Txt>
-                <Txt role="small" center tone="muted">{load(move)}</Txt>
-              </Card>
-            </Tap>
-          </Rise>
-        ))}
-      </View>
-      {!!rest.length && !all && <Button kind="soft" label="Show more" icon="chevron-down" onPress={() => showAll(true)} />}
-      {all && rest.map((move, i) => (
-        <Rise key={move.id} index={i} tilt={i % 2 ? -1 : 1}>
-          <Tap accessibilityLabel={`${move.name}. ${areaOf(move)}. ${moveLabel(move, profile.unit)}`} onPress={() => take(move)} style={s.more}>
-            <Spot move={move} size={d.plan.pickSmall} patch={i + 1} />
-            <View style={s.words}>
-              <Txt role="strong">{move.name}</Txt>
-              <Txt role="small" tone="muted"><Txt role="small" tone="accent">{areaOf(move)}</Txt>{` · ${moveLabel(move, profile.unit)}`}</Txt>
-            </View>
-          </Tap>
-        </Rise>
-      ))}
-    </Sheet>
-  );
-}
-
-/** Says what just changed, with the way back beside it. It waits for the person and never covers the list. */
-export function Slip({ edits }: { edits: Edits }) {
-  const { said } = edits;
-  return said ? <SlipPaper key={said.id} edits={edits} said={said} /> : null;
-}
-function SlipPaper({ edits, said }: { edits: Edits; said: Said }) {
-  const gutter = useGutter();
-  const motion = useSlipRise();
-  return (
-    <Animated.View accessibilityLiveRegion="polite" style={[s.slip, { marginHorizontal: gutter }, motion]}>
-      <Txt style={s.words}>{said.text}</Txt>
-      <Button kind="sun" icon="undo-2" label="Undo" onPress={() => { haptic('light'); said.undo(); edits.say(undefined); }} />
-      <IconButton label="Dismiss" icon="x" fillColor={light.butter} onPress={() => edits.say(undefined)} />
-    </Animated.View>
-  );
-}
-
 const s = StyleSheet.create({
   list: { gap: d.gap.xs, paddingBottom: d.gap.md },
-  words: { flex: 1 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.md },
-  half: { flexGrow: 1, flexShrink: 1, flexBasis: '45%' },
-  whole: { width: '100%' },
-  choice: { flex: 1 },
-  choiceCard: { flex: 1, alignItems: 'center', padding: d.gap.md },
-  more: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, minHeight: d.plan.pickSmall },
-  slip: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: d.gap.sm, padding: d.gap.sm, paddingLeft: d.gap.lg, marginVertical: d.gap.sm, backgroundColor: light.butter, ...d.cut.b },
+  cards: { gap: d.gap.md, paddingBottom: d.gap.md },
 });

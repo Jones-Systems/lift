@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import type { Move } from '../../../contract';
-import { hop } from '../motion';
+import { lift } from '../motion';
 import { theme, Txt, useGutter } from '../ui';
 import { d, light, w } from './tokens';
 
@@ -14,7 +14,7 @@ export function stepsOf(move: Move, main?: string) {
   return main && cues.includes(main) ? [main, ...cues.filter(cue => cue !== main)] : [...cues];
 }
 
-/** A numbered sun for one step. The step the figure is showing hops and lights up. */
+/** A numbered sun for one step. The step the figure is showing swells once and lights up. */
 export function StepSun({ number, on, size = w.stage.cue }: { number: number; on: boolean; size?: number }) {
   const reduced = useReduceMotion();
   const up = useSharedValue(0);
@@ -23,10 +23,10 @@ export function StepSun({ number, on, size = w.stage.cue }: { number: number; on
     const lit = on && !before.current;
     before.current = on;
     if (!lit || reduced) return;
-    up.value = withSequence(withTiming(1, { duration: 130 }), withSpring(0, hop));
+    up.value = withSequence(withTiming(1, { duration: 200, easing: lift }), withTiming(0, { duration: 420, easing: lift }));
     return () => { cancelAnimation(up); up.value = 0; };
   }, [on, reduced, up]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: -5 * up.value }, { scale: 1 + 0.14 * up.value }] }));
+  const motion = useAnimatedStyle(() => ({ transform: [{ scale: 1 + 0.12 * up.value }] }));
   return (
     <Animated.View style={[{ width: size, height: size }, motion]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width={size} height={size} viewBox="0 0 30 30">

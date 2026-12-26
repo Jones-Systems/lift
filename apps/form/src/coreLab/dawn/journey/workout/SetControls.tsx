@@ -73,9 +73,9 @@ export function SetControls({ draft, weighted, unit, update, setUnit, openReps, 
           less={{ label: 'Decrease weight', add: false, off: draft.kg <= 0, onPress: () => weight(-1) }}
           more={{ label: 'Increase weight', add: true, off: draft.kg >= 500, onPress: () => weight(1) }} />
       ) : (
-        <View style={[s.dial, large && s.wide]}>
+        <View style={[s.dial, large && s.line]}>
           <View style={s.head}><Txt role="strong">Weight</Txt></View>
-          <View style={[s.row, s.none]}><Txt role="lead" tone="muted" center>bodyweight</Txt></View>
+          <View style={[s.row, !large && s.none]}><Txt role="lead" tone="muted" center>bodyweight</Txt></View>
         </View>
       )}
     </View>
@@ -117,6 +117,7 @@ const s = StyleSheet.create({
   stack: { flexDirection: 'column', gap: d.gap.sm },
   dial: { flex: 1 },
   wide: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  line: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: d.gap.md },
   // The label keeps a full touch height. It tucks under its neighbours so the row stays low.
   head: { minHeight: v3.size.touchMinimum, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: d.gap.xs, marginTop: -d.gap.xs, marginBottom: -d.gap.sm },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

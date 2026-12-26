@@ -1,35 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { haptic } from '../../../../features/shared/motion';
 import { useAppActive } from '../../../../features/training/useAppActive';
 import { unbroken } from '../../../kit';
 import { duration } from '../../common';
-import { countOf, dayFrom, snackIdeas, weekday } from '../model';
-import { Rise } from '../motion';
+import { countOf, dayFrom, snacksFor, weekday } from '../model';
 import { useDawn } from '../state';
 import { snackChoice } from '../today/snackChoice';
 import { SnackSky } from '../today/SnackSky';
 import { SnackWindows } from '../today/strips';
-import { Button, d, Head, IconButton, light, Sun, theme, Txt } from '../ui';
+import { Button, d, Head, IconButton, theme, Txt, useLarge } from '../ui';
 
 /** Shorter than this is a false start, not a break. */
 const least = 5;
 const encouragement = ['Nice and easy.', 'That’s it. Keep breathing.', 'Halfway there.', 'Nearly there.'];
+/** `1 minute added`, or the exact time for anything between whole minutes. */
+const added = (seconds: number) => `${seconds < 60 ? countOf(seconds, 'second') : seconds % 60 ? duration(seconds) : countOf(seconds / 60, 'minute')} added`;
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 export function SnackBreak() {
-  const { snacks, addSnack, now, go } = useDawn();
+  const { profile, snacks, addSnack, now, go } = useDawn();
   const active = useAppActive();
   const [id, choose] = useState(snackChoice.id);
   const [step, turn] = useState<'pick' | 'going' | 'done'>('pick');
   const [held, hold] = useState(false);
   const [moved, setMoved] = useState(0);
+  const [early, setEarly] = useState(false);
+  const large = useLarge();
+  const roomy = useWindowDimensions().height > d.snack.tall && !large;
   const spent = useRef(0);
-  const idea = snackIdeas.find(item => item.id === id) ?? snackIdeas[0];
+  const ideas = snacksFor(profile);
+  const idea = ideas.find(item => item.id === id) ?? ideas[0];
   const running = step === 'going' && !held && active;
 
   const finish = (seconds: number) => {
-    if (seconds < least) { spent.current = 0; setMoved(0); turn('pick'); return; }
+    if (seconds < least) { spent.current = 0; setMoved(0); setEarly(true); turn('pick'); return; }
     addSnack({ id: `snack-${Date.now()}`, at: Date.now(), seconds, name: idea.name, movement: idea.movement });
     setMoved(seconds);
     turn('done');
@@ -50,13 +55,14 @@ export function SnackBreak() {
   }, [running, idea.seconds]);
 
   const pick = (next: string) => {
-    if (next === id) return;
+    setEarly(false);
+    if (next === idea.id) return;
     snackChoice.id = next;
     choose(next);
     spent.current = 0;
     setMoved(0);
   };
-  const begin = () => { hold(false); turn('going'); haptic('light'); };
+  const begin = () => { setEarly(false); hold(false); turn('going'); haptic('light'); };
   const again = () => { spent.current = 0; setMoved(0); turn('pick'); };
 
   const left = Math.max(0, idea.seconds - moved);
@@ -67,8 +73,10 @@ export function SnackBreak() {
     <>
       <Head title="Exercise snack" back={go.back} />
       <ScrollView style={s.pick} showsVerticalScrollIndicator={false}>
-        <Txt tone="muted" style={s.inset}>It all counts toward your minutes.</Txt>
-        <SnackWindows chosen={id} open={pick} />
+        <View style={s.inset} accessibilityLiveRegion="polite">
+          <Txt tone="muted">{early ? 'No problem. It’s here whenever you’re ready.' : 'It all counts toward your minutes.'}</Txt>
+        </View>
+        <SnackWindows chosen={idea.id} open={pick} />
         <View style={[s.inset, s.words]} accessibilityLiveRegion="polite">
           <Txt role="big" center>{unbroken(idea.name)}</Txt>
           <Txt role="lead" center>{idea.cue}</Txt>
@@ -83,19 +91,16 @@ export function SnackBreak() {
         <Txt role="title" header style={s.name}>{unbroken(idea.name)}</Txt>
       </View>
       <View accessible accessibilityRole="timer" accessibilityLabel={`${duration(left)} left${held ? ', paused' : ''}`}>
-        <Txt role="clock" center>{clock(left)}</Txt>
+        <Txt role="clock" center style={roomy && d.snack.clock}>{clock(left)}</Txt>
       </View>
-      <View accessibilityLiveRegion="polite"><Txt role="lead" center>{held ? 'Take your time.' : encouragement[Math.min(3, Math.floor(share * 4))]}</Txt></View>
+      {/* Read from a step away, with the phone set down. */}
+      <Txt role={roomy ? 'big' : 'title'} center style={s.inset}>{idea.cue}</Txt>
+      <View accessibilityLiveRegion="polite" style={s.beside}><Txt role="lead" tone="muted" center>{held ? 'Take your time.' : encouragement[Math.min(3, Math.floor(share * 4))]}</Txt></View>
     </>
   ) : (
     <View style={[s.inset, s.well]} accessibilityLiveRegion="polite">
-      <Txt role="huge" header center>Lovely.</Txt>
-      <Txt role="lead" center>{`${duration(moved)} added to your minutes.`}</Txt>
-      <View accessible accessibilityLabel={`${countOf(week.length, 'exercise snack')} this week`} style={s.tally}>
-        {week.slice(1, 7).map(item => <Sun key={item.id} size={d.snack.seed} level={1} />)}
-        <Rise index={5} distance={d.snack.seed * 2} tilt={40}><Sun size={d.snack.seed} level={1} /></Rise>
-        <Txt>{`${countOf(week.length, 'snack')} this week`}</Txt>
-      </View>
+      <Txt role={large ? 'big' : 'huge'} header center>{added(moved)}</Txt>
+      <Txt role="lead" center>{`${countOf(week.length, 'short break')} this week`}</Txt>
     </View>
   );
   const foot = (
@@ -121,10 +126,10 @@ const s = StyleSheet.create({
   inset: { marginHorizontal: d.gap.page },
   pick: { flexGrow: 0, flexShrink: 1 },
   words: { marginTop: d.gap.xs },
+  beside: { marginHorizontal: d.gap.page, marginTop: d.gap.xs },
   top: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, paddingTop: d.gap.sm },
   name: { flex: 1 },
   grow: { flexGrow: 1, flexShrink: 1 },
   foot: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm, paddingTop: d.gap.sm, paddingBottom: d.gap.lg },
   well: { gap: d.gap.sm, paddingTop: d.gap.xxl },
-  tally: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: d.gap.xs, alignSelf: 'center', backgroundColor: light.rim, borderRadius: d.round.full, paddingHorizontal: d.gap.md, paddingVertical: d.gap.sm },
 });

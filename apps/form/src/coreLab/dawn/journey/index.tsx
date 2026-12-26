@@ -12,7 +12,7 @@ import { Intake } from '../../intake';
 import { Notice } from '../../kit';
 import type { Launch } from '../../launch';
 import { Account } from '../../Profile';
-import { Reschedule, scheduleLabel, unmoved, type Schedule as Moved } from '../../Reschedule';
+import { scheduleLabel, unmoved, type Schedule as Moved } from '../../Reschedule';
 import type { Tab } from '../../Tabs';
 import { ahead, planFor, sampleSnacks, weekMarks, type Slot } from './model';
 import { PageRise } from './motion';
@@ -30,7 +30,9 @@ import { SnackBreak } from './screens/Snack';
 import { Today } from './screens/Today';
 import { Workout } from './screens/Workout';
 import { DawnProvider, screens, type CoachTopic, type DawnState, type Screen } from './state';
+import { Slip } from './Slip';
 import { Tabs } from './Tabs';
+import { MoveDay } from './today/MoveDay';
 import { Button, d, theme, Txt } from './ui';
 
 const { Welcome } = dawn;
@@ -82,11 +84,14 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
   const [group, setGroup] = useState(() => initial.fresh
     ? { title: 'Groups', update: 'Find a group or start your own' } : { title: 'Morning Crew', update: '4 of 5 group check-ins' });
   const [groupsOpened, setOpened] = useState(name === 'groups');
-  const [edits, setEdits] = useState<Partial<Record<Slot, Plan>>>({});
+  const [edits, setEdits] = useState<Record<Slot, Plan>>({});
   const [editing, setEditing] = useState<Slot>('a');
   const [cues, setCues] = useState<Record<string, string>>({});
   const [moved, setMoved] = useState<Moved>(unmoved);
   const [moving, setMoving] = useState(false);
+  /** What the person was going easy on before a pause. */
+  const eased = useRef<Profile['avoid']>('none');
+  const [said, say] = useState<{ id: number; text: string; undo(): void }>();
   const [notice, setNotice] = useState<{ route: Screen; title: string; detail?: string }>();
   const saved = useRef<string | null>(null);
   // One rehearsed failure. The next attempt at the same action succeeds.
@@ -99,18 +104,34 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
   const push = (to: Screen) => navigate(old => old.at(-1) === to ? old : [...old, to]);
   const back = () => navigate(old => old.length > 1 ? old.slice(0, -1) : ['today']);
   const root = (to: Screen) => navigate(to === 'today' ? ['today'] : ['today', to]);
-  const setProfile = (next: Profile) => {
-    // New time, equipment, comfort or goal means new workouts, so earlier edits no longer fit.
-    const same = (['minutes', 'equipment', 'avoid', 'goal', 'experience', 'unit'] as const).every(key => next[key] === profile[key]);
-    if (!same) setEdits({});
+  const tell = (text: string, undo: () => void) => say(old => ({ id: (old?.id ?? 0) + 1, text, undo }));
+  const hush = () => say(undefined);
+  const setProfile = (next: Profile, quiet = false) => {
+    // New time, equipment, comfort or goal means new workouts, so earlier edits no longer fit. Weights keep in either unit.
+    const same = (['minutes', 'equipment', 'avoid', 'goal', 'experience'] as const).every(key => next[key] === profile[key]);
+    if (next.avoid === 'pause' && profile.avoid !== 'pause') eased.current = profile.avoid;
+    const before = profile, kept = edits;
+    const undo = () => { storeProfile(before); setEdits(kept); };
+    hush();
     storeProfile(next);
+    if (!same) {
+      setEdits({});
+      if (!quiet && Object.keys(kept).length) tell('New workouts for your new choice. Your own changes are set aside.', undo);
+    }
+    return undo;
   };
-  const plans = useMemo(() => ({
-    a: edits.a ?? planFor('a', profile), b: edits.b ?? planFor('b', profile), c: edits.c ?? planFor('c', profile),
-  }), [edits, profile]);
+  const resumeTraining = () => {
+    const undo = setProfile({ ...profile, avoid: eased.current }, true);
+    tell(eased.current === 'none' ? 'Welcome back. Your workouts are here again.' : `Welcome back. Still going easy on your ${eased.current}.`, undo);
+  };
   const day = new Date(now).toDateString();
-  const upcoming = useMemo(() => ahead(profile, plans, new Date(day).getTime()), [profile, plans, day]);
-  const week = useMemo(() => weekMarks(profile, history, snacks, new Date(day).getTime() + 1), [profile, history, snacks, day]);
+  const coming = useMemo(() => ahead(profile, edits, new Date(day).getTime(), 14, moved.day), [profile, edits, day, moved.day]);
+  const plans = useMemo<Record<Slot, Plan>>(() => ({
+    ...Object.fromEntries(coming.map(item => [item.slot, item.plan])), a: edits.a ?? planFor('a', profile),
+  }), [coming, edits, profile]);
+  const week = useMemo(() => weekMarks(profile, history, snacks, new Date(day).getTime() + 1, moved.day), [profile, history, snacks, day, moved.day]);
+  // Changing the training days can take away the day that was being edited.
+  const slot = plans[editing] ? editing : 'a';
   const latest = history.find(item => sameDay(item.savedAt!, now)) ?? null;
   const setup = (step: IntakeProps['initialStep']) => { begin(step); push('intake'); };
 
@@ -148,10 +169,10 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
   };
 
   const state: DawnState = {
-    design: dawn, reduced, now, profile, setProfile, plan: plans.a, plans,
+    design: dawn, reduced, now, profile, setProfile, resumeTraining, tell, hush, plan: plans.a, plans,
     setPlan: (slot, plan) => setEdits(old => ({ ...old, [slot]: plan })),
-    resetPlan: slot => setEdits(({ [slot]: _gone, ...rest }) => rest), edited: slot => !!edits[slot], editing,
-    upcoming, week, active, setActive, history, latest, snacks, addSnack: snack => setSnacks(old => [snack, ...old]),
+    resetPlan: slot => setEdits(({ [slot]: _gone, ...rest }) => rest), edited: which => which ? !!edits[which] : Object.keys(edits).length > 0,
+    editing: slot, editingDate: coming.find(item => item.slot === slot)?.date, coming, upcoming: coming.slice(0, moved.day ? 5 : 4), week, active, setActive, history, latest, snacks, addSnack: snack => setSnacks(old => [snack, ...old]),
     group, schedule: moved, scheduleText: moved.day !== 0 || moved.period !== 'any' ? scheduleLabel(moved, now) : undefined,
     reschedule: plans.a.total > 0 && !(latest && !active) ? () => setMoving(true) : undefined,
     focus, topic, cues, pickCue: (id, cue) => setCues(old => ({ ...old, [id]: cue })), report, save,
@@ -161,7 +182,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
       schedule: () => push('schedule'), snack: () => push('snack'), account: () => push('account'), body: () => push('body'),
       setup: () => setup('practice'), ready: () => root('ready'), start,
       groups: id => { setOpened(true); share(id); push('groups'); },
-      edit: (slot = 'a') => { setEditing(slot); push('edit'); },
+      edit: (which = 'a') => { setEditing(which); push('edit'); },
       coach: (next = 'open') => { setTopic(next); push('coach'); },
       history: id => { setFocus(id); navigate(['today', 'progress', 'history']); },
       finish: id => { setFocus(id); push('finish'); },
@@ -214,10 +235,10 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
             onSummary={(title, update) => setGroup({ title, update })} back={() => { share(undefined); back(); }} />
         </Layer>}
         {page[route] && <PageRise key={route}>{page[route]}</PageRise>}
+        {said && <Slip key={said.id} text={said.text} undo={() => { said.undo(); hush(); }} close={hush} />}
         {tab && <Tabs current={tab} select={select} />}
         <Liftoff />
-        {moving && <Reschedule theme={theme} now={now} name={(active?.plan ?? plans.a).name} current={moved}
-          logged={active?.entries.length ?? 0} save={reschedule} close={() => setMoving(false)} />}
+        {moving && <MoveDay save={reschedule} close={() => setMoving(false)} />}
       </SafeAreaView>
     </DawnProvider>
   );

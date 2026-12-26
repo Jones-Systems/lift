@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import Svg, { G, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { haptic } from '../../../../features/shared/motion';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import { webChoice } from '../../../../features/shared/webChoice';
@@ -38,21 +38,15 @@ function LengthSun({ size, on }: { size: number; on: boolean }) {
     up.value = reduced ? Number(on) : withSpring(Number(on), hop);
     return () => cancelAnimation(up);
   }, [on, reduced, up]);
-  const rays = useAnimatedStyle(() => ({ transform: [{ scale: 0.7 + up.value * 0.3 }, { rotate: `${(up.value - 1) * 24}deg` }] }));
+  // The others wait low behind the line. The chosen one comes all the way up.
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * size * 0.16 }] }));
   return (
-    <View style={{ width: size * 1.3, height: size * 1.3, marginBottom: -size * 0.65 }}>
-      <Animated.View style={[StyleSheet.absoluteFill, rays]}>
-        <Svg width="100%" height="100%" viewBox="-65 -65 130 130">
-          {on && [-75, -50, -25, 0, 25, 50, 75].map(turn => (
-            <G key={turn} transform={`rotate(${turn})`}><Path d="M-5 -50L-2.4 -64H2.4L5 -50Z" fill={light.goldDeep} /></G>
-          ))}
-        </Svg>
-      </Animated.View>
-      <Svg width="100%" height="100%" viewBox="-65 -65 130 130" style={StyleSheet.absoluteFill}>
-        <Path d="M-46 0C-46 -27 -25 -46 0 -46C26 -46 46 -26 46 0V20H-46Z" fill={on ? light.sun : light.unlit} />
-        <Path d="M-46 0Q0 8 45 -11L46 20H-46Z" fill={on ? light.sunDeep : light.glow} />
+    <Animated.View style={[{ width: size, height: size, marginBottom: -size * 0.5 }, rise]}>
+      <Svg width="100%" height="100%" viewBox="-46 -46 92 92">
+        <Path d="M-46 0C-46 -27 -25 -46 0 -46C26 -46 46 -26 46 0V46H-46Z" fill={on ? light.sun : light.unlit} />
+        <Path d="M-46 0Q0 8 45 -11L46 46H-46Z" fill={on ? light.sunDeep : light.glow} />
       </Svg>
-    </View>
+    </Animated.View>
   );
 }
 

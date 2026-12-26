@@ -12,20 +12,20 @@ import { Button, d, Glow, Head, light, Sheet, Sun, theme, Txt, useGutter, useLar
 
 type Key = 'goal' | 'experience' | 'equipment' | 'avoid' | 'unit' | 'name';
 const dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const tiles: { key: Key; title: string; icon: IconName; ask: string; color: string; cut: keyof typeof d.cut }[] = [
-  { key: 'goal', title: 'Working toward', icon: 'target', ask: 'What are you working toward?', color: light.butter, cut: 'a' },
-  { key: 'equipment', title: 'Equipment', icon: 'dumbbell', ask: 'What do you have?', color: light.sky, cut: 'b' },
-  { key: 'avoid', title: 'Go easy on', icon: 'heart', ask: 'Anything to go easy on?', color: light.peach, cut: 'c' },
-  { key: 'experience', title: 'Experience', icon: 'footprints', ask: 'Where are you starting from?', color: light.leaf, cut: 'a' },
-  { key: 'unit', title: 'Weights in', icon: 'weight', ask: 'How do you count weight?', color: light.cream, cut: 'b' },
-  { key: 'name', title: 'Nickname', icon: 'user-round', ask: 'What should we call you?', color: light.foam, cut: 'c' },
+const tiles: { key: Key; title: string; icon: IconName; ask: string; cut: keyof typeof d.cut }[] = [
+  { key: 'goal', title: 'Working toward', icon: 'target', ask: 'What are you working toward?', cut: 'a' },
+  { key: 'equipment', title: 'Equipment', icon: 'dumbbell', ask: 'What do you have?', cut: 'b' },
+  { key: 'avoid', title: 'Go easy on', icon: 'heart', ask: 'Anything to go easy on?', cut: 'c' },
+  { key: 'experience', title: 'Experience', icon: 'footprints', ask: 'Where are you starting from?', cut: 'a' },
+  { key: 'unit', title: 'Weights in', icon: 'weight', ask: 'How do you count weight?', cut: 'b' },
+  { key: 'name', title: 'Nickname', icon: 'user-round', ask: 'What should we call you?', cut: 'c' },
 ];
 const equipment = gear.map(item => item.value === 'bodyweight' ? { ...item, title: 'Bodyweight only' } : item);
-const options = { goal: goals, equipment, avoid: areas, experience, unit: units };
+const avoid = areas.map(item => item.value === 'none' ? { ...item, title: 'Nothing right now' } : item);
+const options = { goal: goals, equipment, avoid, experience, unit: units };
 
 function valueOf(key: Key, profile: Profile) {
   if (key === 'name') return profile.name.trim() || 'Add one';
-  if (key === 'avoid' && profile.avoid === 'none') return 'Nothing right now';
   return optionTitle<string>(options[key], profile[key]);
 }
 
@@ -55,10 +55,10 @@ function Chooser({ open, close }: { open: Key; close(): void }) {
       </Sheet>
     );
   }
-  const rebuilt = open !== 'unit' && (['a', 'b', 'c'] as const).some(edited);
+  const rebuilt = open !== 'unit' && edited();
   return (
     <Sheet title={ask} close={close} testID="settings-sheet"
-      detail={rebuilt ? 'A new choice builds fresh workouts, so your edits to them start over.' : open === 'unit' ? undefined : 'Your next workouts follow this.'}>
+      detail={rebuilt ? 'This builds new workouts, so your own changes are set aside. You can undo it.' : open === 'unit' ? undefined : 'Your next workouts follow this.'}>
       <View accessibilityRole="radiogroup" accessibilityLabel={ask} style={s.picks}>
         {(options[open] as Option<string>[]).map(option => (
           <Pick key={option.value} option={option} checked={profile[open] === option.value} onPress={() => {
@@ -93,7 +93,7 @@ export function Settings() {
         <Glow x={0.9} color={light.peach} />
         <Head title="Settings" back={go.back} />
         <View style={[s.body, { paddingHorizontal: gutter }]}>
-          <Rise tilt={-1}>
+          <Rise tilt={0} distance={d.gap.md}>
             <Tap accessibilityLabel={`Schedule. ${count} ${count === 1 ? 'day' : 'days'} a week, ${profile.minutes} minutes`} onPress={go.schedule} style={s.week}>
               <View style={s.weekHead}>
                 <View style={s.fill}>
@@ -111,10 +111,10 @@ export function Settings() {
           </Rise>
           <Txt role="title" header style={s.section}>About you</Txt>
           <View style={s.tiles} onLayout={event => setRow(event.nativeEvent.layout.width)}>
-            {tiles.map(({ key, title, icon, color, cut }, i) => (
-              <Rise key={key} index={i} tilt={i % 2 ? 2 : -2} style={tile ? { width: tile } : s.wide}>
-                <Tap accessibilityLabel={`${title}. ${valueOf(key, profile)}`} onPress={() => setOpen(key)} style={[s.tile, d.cut[cut], { backgroundColor: color }]}>
-                  <Icon name={icon} size={24} color={theme.ink} />
+            {tiles.map(({ key, title, icon, cut }, i) => (
+              <Rise key={key} index={i} tilt={0} distance={d.gap.md} style={[s.cell, tile ? { width: tile } : s.wide]}>
+                <Tap accessibilityLabel={`${title}. ${valueOf(key, profile)}`} onPress={() => setOpen(key)} style={[s.tile, d.cut[cut], s.paper]}>
+                  <View style={[s.badge, key === 'avoid' && s.badgeCare]}><Icon name={icon} size={22} color={key === 'avoid' ? theme.accent : theme.ink} /></View>
                   <View>
                     <Txt role="small" tone="muted">{title}</Txt>
                     <Txt role="strong">{valueOf(key, profile)}</Txt>
@@ -126,7 +126,7 @@ export function Settings() {
           <Txt role="title" header style={s.section}>More</Txt>
           <View style={s.ways}>
             {ways.map(({ label, icon, press }, i) => (
-              <Rise key={label} index={i} tilt={i % 2 ? 1 : -1}><Button kind="soft" icon={icon} label={label} onPress={press} /></Rise>
+              <Rise key={label} index={i} tilt={0} distance={d.gap.md}><Button kind="soft" icon={icon} label={label} onPress={press} /></Rise>
             ))}
           </View>
           <Txt role="small" tone="muted">Looking for the exercises, sets or weights? They’re under Edit workout, on Today and Plan.</Txt>
@@ -148,7 +148,11 @@ const s = StyleSheet.create({
   day: { alignItems: 'center', gap: d.gap.xs },
   section: { marginTop: d.gap.md },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.md },
-  tile: { minHeight: d.settings.tile, padding: d.gap.lg, justifyContent: 'space-between', gap: d.gap.md },
+  cell: { alignSelf: 'stretch' },
+  tile: { flexGrow: 1, minHeight: d.settings.tile, padding: d.gap.lg, justifyContent: 'space-between', gap: d.gap.md },
+  paper: { backgroundColor: theme.card, shadowColor: light.shadow, shadowOpacity: d.solid, shadowRadius: d.gap.lg, shadowOffset: { width: 0, height: d.gap.xs } },
+  badge: { width: d.settings.badge, height: d.settings.badge, borderRadius: d.settings.badge, alignItems: 'center', justifyContent: 'center', backgroundColor: light.butter },
+  badgeCare: { backgroundColor: light.peach },
   wide: { width: '100%' },
   ways: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm },
   picks: { gap: d.gap.sm },

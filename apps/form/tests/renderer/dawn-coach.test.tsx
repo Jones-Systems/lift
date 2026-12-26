@@ -26,18 +26,51 @@ describe('Dawn Coach', () => {
   test.each([
     'my chest feels tight', 'I feel lightheaded', 'I’m a bit light-headed', 'not feeling well', 'I feel really weird',
     'my back hurts after the row', 'I had to throw up', 'I’m short of breath and in a hurry', 'I nearly passed out', 'sharp pain when I swap legs',
+    'I fell over this morning', 'no pain, but my chest feels tight', 'it doesn’t hurt unless I bend', 'I find it hard to breathe when I squat',
   ])('puts safety before any other reading of “%s”', words => {
     const reply = answer(words, facts);
     expect(reply.alert).toBe(true);
-    expect(reply.text).toBe('Stop exercising now.');
-    expect(reply.offer).toBeUndefined();
+    expect(reply.text).toBe('Please don’t exercise right now.');
+    expect(reply.more).toMatch(/emergency number/);
+    expect(reply.offer).toEqual({ kind: 'rest' });
+    expect(reply.next).toEqual([]);
   });
 
   test.each([
     ['I only have ten minutes', 'choices'], ['the weights are too heavy', 'lighter'], ['how do I do a squat?', 'move'], ['I’m at a hotel', 'choices'],
-    ['can I change my days', 'ways'], ['I’m bored of this', 'ways'],
+    ['can I change my days', 'ways'], ['I’m bored of this', 'ways'], ['I can’t do squats', 'ways'], ['swap the squat for something else', 'ways'], ['how do I row?', 'move'],
+    ['can I go heavier? these are too easy', 'ways'],
   ])('answers “%s” with something to do', (words, kind) => {
     expect(answer(words, facts)).toMatchObject({ offer: { kind } });
+  });
+
+  test.each([
+    ['No pain today, feeling great!', /glad/], ['How should I breathe when I squat?', /Breathe out/], ['I want to lose weight', /doctor or a dietitian/],
+    ['Should I eat before I exercise?', /doctor or a dietitian/], ['I fell behind this week', /^(?!Please don’t)/],
+  ])('does not read “%s” as a symptom or a wish for less', (words, expected) => {
+    const reply = answer(words, facts);
+    expect(reply.alert).toBeFalsy();
+    expect(reply.offer?.kind).not.toBe('lighter');
+    expect(reply.text).toMatch(expected);
+  });
+
+  test('during a workout, a symptom says to stop first', () => {
+    expect(answer('my chest hurts', { ...facts, active: newWorkout(facts.plan, 0) }).text).toBe('Stop exercising now.');
+  });
+
+  test('after a symptom it offers rest, and a pause can be ended with the old comfort choice kept', async () => {
+    await open('settings');
+    await press(/^Go easy on/);
+    await pick('Knees');
+    await press('Back');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Coach' }));
+    await press('I have pain or feel unwell');
+    expect(screen.queryByRole('button', { name: /snack|lighter|shorter/i })).toBeNull();
+    await press('Pause training for now');
+    expect(screen.getByText('Training is paused.')).toBeTruthy();
+    await say('I feel ready again');
+    await press('Resume training');
+    expect(screen.getByText('Welcome back. Still going easy on your knees.')).toBeTruthy();
   });
 
   test('asks before treating a joint as sore, and never as a schedule question', () => {
@@ -54,7 +87,7 @@ describe('Dawn Coach', () => {
     expect(screen.getByText(/I’m not sure I followed that/)).toBeTruthy();
     expect(screen.getByLabelText('Message to Coach').props.value).toBe('');
     await press('I have pain or feel unwell');
-    expect(screen.getByText('Stop exercising now.')).toBeTruthy();
+    expect(screen.getByText('Please don’t exercise right now.')).toBeTruthy();
     expect(screen.getByLabelText('Message to Coach')).toBeTruthy();
   });
 

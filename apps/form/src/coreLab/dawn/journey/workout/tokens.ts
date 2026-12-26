@@ -10,13 +10,16 @@ export const w = {
     valueSmall: { fontSize: 24, lineHeight: 34, letterSpacing: -0.6 },
     stat: { fontSize: 27, lineHeight: 32, letterSpacing: -0.9 },
   },
-  path: { sun: 40, sunSmall: 32, step: 12, stepNow: 16, rise: 9, tightPitch: 13 },
-  stage: { least: 128, leastSmall: 112, cue: 30, overlap: 30 },
+  /** With more than `open` exercises only the current one shows its set steps, so nothing touches or is cut off. */
+  path: { sun: 40, sunSmall: 32, step: 12, stepNow: 16, rise: 9, tightPitch: 14, open: 3 },
+  stage: { least: 128, leastSmall: 112, leastLarge: 228, cue: 30, overlap: 30 },
   tile: { width: 104, height: 56 },
   stepper: { side: 52, sideSmall: 46, value: 44 },
-  rest: { least: 236, pill: 52, pillWide: 128, figure: 104, figureSmall: 82 },
+  rest: { least: 236, leastLarge: 128, pill: 52, pillWide: 128, figure: 104, figureSmall: 82 },
   help: { art: 52, swap: 146, swapLarge: 212, swapFigure: 108 },
-  finish: { least: 188, tallest: 430, overlap: 18 },
+  finish: { least: 188, leastLarge: 132, tallest: 430, overlap: 18 },
+  /** The least room the words of a note keep before its button drops to a line of its own. */
+  noteWords: 148,
   round: { tile: { borderTopLeftRadius: 18, borderTopRightRadius: 13, borderBottomLeftRadius: 13, borderBottomRightRadius: 20 } },
   /** The card of controls is cut unevenly, like a hill in front of the landscape. */
   hill: { borderTopLeftRadius: 38, borderTopRightRadius: 28 },
@@ -30,12 +33,11 @@ export const sea = {
   dayHigh: light.sky, dayLow: light.butter, duskHigh: '#e9c3b4', duskLow: '#fbd9b4',
   far: '#a9d6d8', near: '#c4e6e6', deep: '#8fc6ca', duskWater: '#79a9b8',
   cloud: '#ffffff', cloudShade: '#dcebea', hill: '#f3b98f', hillFar: '#f8d2ae', sand: '#f8e9d2', glint: '#fff6d8',
-  bird: '#24524c', boat: '#fffaf0', boatShade: '#ecd3b2', boatHull: light.coral,
+  bird: '#4f7f7c', sail: '#fffaf0', sailShade: '#e6d6bd',
 } as const;
 
-export const petals = [
+export const rays = [
   [light.ember, light.emberDeep], [light.gold, light.goldDeep], [light.sun, light.sunDeep], [light.horizon, light.emberDeep], [light.gold, light.horizon],
 ] as const;
-export const flecks = [light.gold, light.sun, light.horizon, light.ember] as const;
 
 export { d, light };

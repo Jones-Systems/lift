@@ -16,12 +16,12 @@ const skies = [light.butter, light.peach, light.sky, light.dusk];
 const hills = [light.blush, light.coral, light.water, light.blush];
 
 /** A morning still to come: its movements wait on a hill, and the nearer the day, the higher its sun. */
-export function DayCard({ ahead: { date, plan }, index, open, press }: { ahead: Ahead; index: number; open: boolean; press(): void }) {
+export function DayCard({ ahead: { date, plan, moved }, index, open, press }: { ahead: Ahead; index: number; open: boolean; press(): void }) {
   const large = useLarge();
   const when = dayTitle(date);
   return (
     <Tap accessibilityLabel={`${when}. ${plan.name}. ${plan.minutes} min, ${countOf(plan.moves.length, 'exercise')}`}
-      accessibilityHint={open ? 'Folds this workout away' : 'Shows what is in this workout'}
+      accessibilityHint={open ? 'Closes this workout' : 'Shows what is in this workout'}
       accessibilityState={{ expanded: open }} {...webChoice('button', { expanded: open })} onPress={press}>
       <Card cut={(['a', 'b', 'c'] as const)[index % 3]} color={skies[index % skies.length]} style={[s.card, large && s.large, open && s.open]}>
         <Txt role="strong" style={s.when}>{when}</Txt>
@@ -35,7 +35,7 @@ export function DayCard({ ahead: { date, plan }, index, open, press }: { ahead: 
         </View>
         <View style={s.words}>
           <Txt role="strong">{plan.name}</Txt>
-          <Txt role="small" tone="muted">{`${plan.minutes} min`}</Txt>
+          <Txt role="small" tone="muted">{`${plan.minutes} min${moved ? ' · moved' : ''}`}</Txt>
         </View>
       </Card>
     </Tap>

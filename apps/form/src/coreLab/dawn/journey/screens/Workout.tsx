@@ -7,6 +7,7 @@ import { SetPath } from '../SetPath';
 import { useDawn, type CoachTopic } from '../state';
 import { DawnScroll } from '../motion';
 import { Button, d, Head, theme, Txt, useGutter } from '../ui';
+import type { Carry } from '../workout/carry';
 import { Log } from '../workout/Log';
 import { MoveSheet } from '../workout/MoveSheet';
 import { NotWorking, Pause, Unwell, type Help } from '../workout/Pause';
@@ -48,6 +49,8 @@ function Live({ session, open }: { session: Session; open?: 'rest' | 'pause' }) 
   const [over, setOver] = useState<Over>();
   const [note, setNote] = useState<{ text: string; count: number; before: Session }>();
   const close = () => setOver(undefined);
+  const carry = useRef<Carry>({ boxes: {} }).current;
+  const [began] = useState(entries.length);
 
   // The newest set arrives with a flourish once. Coming back to a rest or a review shows it already in place.
   const [arrival, setArrival] = useState<{ count: number; landing?: number }>({ count: entries.length });
@@ -84,14 +87,23 @@ function Live({ session, open }: { session: Session; open?: 'rest' | 'pause' }) 
     close();
     if (screen === 'paused') state.resume();
   };
+  const reopening = useRef(false);
   const changeBack = () => {
     if (!note) return;
+    reopening.current = screen === 'review';
     const { pending: _draft, ...record } = note.before;
     state.setEdit(undefined);
     setActive({ ...record, seconds: session.seconds });
     setNote(undefined);
   };
-  const fits = note && note.count === entries.length ? note : undefined;
+  // Taking back a change that had ended the workout leads to the set it brings back, not to the look before saving.
+  const { cancelReview } = state;
+  useEffect(() => {
+    if (!reopening.current || !next || screen !== 'review') return;
+    reopening.current = false;
+    cancelReview();
+  }, [cancelReview, next, screen]);
+  const changed = note && note.count === entries.length ? { text: note.text, undo: changeBack } : undefined;
   const shown = typeof over === 'object' ? plan.moves.find(move => move.id === over.move) : undefined;
 
   return (
@@ -100,19 +112,19 @@ function Live({ session, open }: { session: Session; open?: 'rest' | 'pause' }) 
       {showing !== 'review' && (
         <View style={{ paddingHorizontal: gutter }}><SetPath plan={plan} entries={entries} onMove={move => setOver({ move })} /></View>
       )}
-      {showing === 'review' ? <Review state={state} session={session} landing={landing} short={short} />
+      {showing === 'review' ? <Review state={state} session={session} landing={landing} note={changed} short={short} />
         : showing === 'pause' ? (
           <Pause session={session} seconds={state.elapsed()} short={short} resume={state.resume} leave={state.leave} help={setOver} coach={() => ask('open')} />
-        ) : showing === 'rest' ? <Rest state={state} session={session} landing={landing} short={short} preview={move => setOver({ move })} />
+        ) : showing === 'rest' ? <Rest state={state} session={session} landing={landing} note={changed} carry={carry} short={short} preview={move => setOver({ move })} />
           : next && draft && (
             <Log key={`${next.move.id}-${entries.length}`} state={state} set={next} draft={draft} session={session} history={history} main={cues[next.move.id]} short={short} covered={!!over}
-              note={fits && { text: fits.text, undo: changeBack }} type={setOver} wheel={() => setOver('wheel')} ask={() => ask('open')} />
+              note={changed} teach={entries.length === began} carry={carry} type={setOver} wheel={() => setOver('wheel')} ask={() => ask('open')} />
           )}
       {over === 'unwell' && <Unwell sets={entries.length} close={close} save={() => { close(); state.review(); }} coach={() => ask('unwell')} />}
-      {over === 'not-working' && next && (
-        <NotWorking move={next.move} number={next.number} session={session} profile={profile} unit={unit} close={close} coach={() => ask('not-working')} choose={choose} />
+      {over === 'not-working' && next && draft && (
+        <NotWorking move={next.move} number={next.number} draft={draft} session={session} profile={profile} unit={unit} close={close} coach={() => ask('not-working')} choose={choose} />
       )}
-      {shown && <MoveSheet move={shown} session={session} profile={profile} unit={unit} main={cues[shown.id]} live={shown.id === next?.move.id} close={close} choose={choose} />}
+      {shown && <MoveSheet move={shown} session={session} profile={profile} unit={unit} main={cues[shown.id]} draft={shown.id === next?.move.id ? draft : undefined} close={close} choose={choose} />}
       {draft && (over === 'reps' || over === 'kg') && <TypeNumber field={over} draft={draft} unit={unit} close={close} update={state.setEdit} />}
       {draft && over === 'wheel' && (
         <WeightWheel theme={theme} unit={unit} kg={draft.kg} onCancel={close} onType={() => setOver('kg')} onDone={kg => { state.setEdit({ ...draft, kg }); close(); }} />

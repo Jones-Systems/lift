@@ -15,4 +15,7 @@ if (edition) config.cacheVersion = `${config.cacheVersion}:form-edition=${editio
 
 if (process.env.EXPO_PUBLIC_FORM_INSPECTION === '1') config.cacheVersion += ':form-inspection';
 
+// The 3D figure's mesh ships as one binary file.
+config.resolver.assetExts.push('bin');
+
 module.exports = config;

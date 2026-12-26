@@ -2,16 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { tokens as v3 } from '../../../../features/shared/editions.tokens';
-import { Icon } from '../../../../features/shared/icons';
 import { haptic } from '../../../../features/shared/motion';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import { webChoice } from '../../../../features/shared/webChoice';
-import { displayLoad, formatNumber, kgFromDisplay, loadStep } from '../../../../features/training/model';
+import { displayLoad, formatNumber, kgFromDisplay } from '../../../../features/training/model';
 import type { Move, Profile } from '../../../contract';
-import { countOf, loadText, targetsOf, type Target } from '../model';
+import { countOf, dumbbellStep, loadText, targetsOf, type Target } from '../model';
 import { hop, Rise, Tap } from '../motion';
 import { Button, d, light, Stepper, theme, Txt, useLarge } from '../ui';
-import { Hop, Leaf, Revealed, Unfold } from './paper';
+import { Fold, Hop, Leaf, useFold } from './paper';
 
 const reps = { least: 1, most: 100 }, kg = { least: 0, most: 500 }, sets = { least: 1, most: 6 };
 
@@ -46,47 +45,51 @@ function SetWindow({ number, target, unit, level, on, large, press }: {
 export function SetWindows({ move, unit, change }: { move: Move; unit: Profile['unit']; change(targets: Target[]): void }) {
   const large = useLarge();
   const targets = targetsOf(move);
+  const reduced = useReduceMotion();
   const [chosen, choose] = useState<number>();
   const at = chosen !== undefined && chosen < targets.length ? chosen : undefined;
+  const editor = useFold(at !== undefined);
+  // The editor keeps showing its last set while it folds away.
+  const last = useRef(0);
+  if (at !== undefined) last.current = at;
+  const shown = Math.min(last.current, targets.length - 1);
+  const strip = useRef<ScrollView>(null);
+  const grown = useRef(false);
   const effort = targets.map(target => target.reps * (target.kg || 1));
   const hardest = Math.max(...effort);
   const put = (index: number, next: Partial<Target>) => change(targets.map((target, i) => i === index ? { ...target, ...next } : target));
   const add = () => {
     haptic('selection');
+    grown.current = true;
     choose(targets.length);
     change([...targets, { ...targets[targets.length - 1] }]);
   };
   return (
     <View>
       <View style={s.words}>
-        <Txt role="strong">{countOf(targets.length, 'set')}</Txt>
-        <Txt role="small" tone="muted">Tap a set to change it</Txt>
+        <View style={s.count}>
+          <Txt role="strong">{countOf(targets.length, 'set')}</Txt>
+          <Txt role="small" tone="muted">Tap a set to change it</Txt>
+        </View>
+        {targets.length < sets.most && <Button kind="soft" icon="plus" label="Add a set" onPress={add} style={s.add} />}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.strip} style={s.bleed}>
+      <ScrollView ref={strip} onContentSizeChange={() => { if (grown.current) { grown.current = false; strip.current?.scrollToEnd({ animated: !reduced }); } }} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.strip} style={s.bleed}>
         {targets.map((target, i) => (
           <Rise key={i} index={i} tilt={i % 2 ? -1.5 : 1.5} distance={d.gap.xl}>
             <SetWindow number={i + 1} target={target} unit={unit} on={at === i} large={large} level={0.3 + 0.42 * (effort[i] / hardest) ** 2}
               press={() => { haptic('selection'); choose(at === i ? undefined : i); }} />
           </Rise>
         ))}
-        {targets.length < sets.most && (
-          <Tap accessibilityLabel="Add a set" depth={0.94} onPress={add} style={[s.window, s.add, large && s.windowLarge]}>
-            <Icon name="plus" size={26} color={theme.action} />
-            <Txt role="small" center tone="action">Add a set</Txt>
-          </Tap>
-        )}
       </ScrollView>
-      {at !== undefined && (
-        <Unfold key={`${move.id}-${at}`}>
-          <Revealed><Leaf at={0} style={s.editor}>
-            <SetEditor number={at + 1} target={targets[at]} weighted={move.weighted} unit={unit}
-              put={next => put(at, next)}
-              same={targets.some(target => target.reps !== targets[at].reps || target.kg !== targets[at].kg)
-                ? () => { haptic('light'); change(targets.map(() => ({ ...targets[at] }))); } : undefined}
-              remove={targets.length > sets.least ? () => { haptic('light'); choose(undefined); change(targets.filter((_, i) => i !== at)); } : undefined} />
-          </Leaf></Revealed>
-        </Unfold>
-      )}
+      <Fold fold={editor}>
+        <Leaf at={0} style={s.editor}>
+          <SetEditor number={shown + 1} target={targets[shown]} weighted={move.weighted} unit={unit}
+            put={next => put(shown, next)}
+            same={targets.some(target => target.reps !== targets[shown].reps || target.kg !== targets[shown].kg)
+              ? () => { haptic('light'); change(targets.map(() => ({ ...targets[shown] }))); } : undefined}
+            remove={targets.length > sets.least ? () => { haptic('light'); choose(undefined); change(targets.filter((_, i) => i !== shown)); } : undefined} />
+        </Leaf>
+      </Fold>
     </View>
   );
 }
@@ -104,9 +107,11 @@ function SetEditor({ number, target, weighted, unit, put, same, remove }: {
     ticks.current = { at, run: at - ticks.current.at < 200 ? ticks.current.run + 1 : 0 };
     if (ticks.current.run < 3) haptic('selection');
   };
-  const step = (by: number) => {
+  /** On to the next dumbbell, up or down, also from a weight between two. */
+  const step = (way: 1 | -1) => {
     feel();
-    put({ kg: Math.min(kg.most, Math.max(kg.least, kgFromDisplay(Math.max(0, shown + by), unit))) });
+    const size = dumbbellStep(unit), next = (way > 0 ? Math.floor(shown / size) + 1 : Math.ceil(shown / size) - 1) * size;
+    put({ kg: Math.min(kg.most, Math.max(kg.least, kgFromDisplay(Math.max(0, next), unit))) });
   };
   const count = (by: number) => { feel(); put({ reps: Math.min(reps.most, Math.max(reps.least, target.reps + by)) }); };
   return (
@@ -119,7 +124,7 @@ function SetEditor({ number, target, weighted, unit, put, same, remove }: {
         {weighted && (
           <View style={[s.stepper, large && s.stepperLarge]}>
             <Stepper hold label={target.kg ? `Weight in ${unit}` : 'Weight · bodyweight'} noun="weight" value={formatNumber(shown)} spoken={loadText(target.kg, unit)}
-              onLess={() => step(-loadStep(unit))} onMore={() => step(loadStep(unit))} lessOff={target.kg <= kg.least} moreOff={target.kg >= kg.most} />
+              onLess={() => step(-1)} onMore={() => step(1)} lessOff={target.kg <= kg.least} moreOff={target.kg >= kg.most} />
           </View>
         )}
       </View>
@@ -135,7 +140,8 @@ function SetEditor({ number, target, weighted, unit, put, same, remove }: {
 
 const arch = { borderTopLeftRadius: d.round.full, borderTopRightRadius: d.round.full, borderBottomLeftRadius: d.round.sm, borderBottomRightRadius: d.round.md };
 const s = StyleSheet.create({
-  words: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: d.gap.md },
+  words: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: d.gap.md, rowGap: d.gap.xs, minHeight: d.touch },
+  count: { flexShrink: 1 },
   bleed: { marginHorizontal: -d.gap.lg },
   strip: { gap: d.gap.sm, paddingHorizontal: d.gap.lg, paddingTop: d.gap.sm, paddingBottom: d.gap.xs },
   window: { ...arch, width: d.plan.window.width, minHeight: d.plan.window.height, alignItems: 'center', justifyContent: 'flex-end', paddingTop: d.gap.lg, paddingBottom: d.gap.sm, borderWidth: d.gap.hair, borderColor: v3.color.transparent },
@@ -145,7 +151,7 @@ const s = StyleSheet.create({
   sun: { position: 'absolute', top: 0, width: d.plan.window.sun, height: d.plan.window.height * 2, borderRadius: d.plan.window.sun },
   sunLarge: { width: d.plan.window.sun * 2 },
   load: { fontFamily: theme.bold },
-  add: { justifyContent: 'center', gap: d.gap.xs, borderStyle: 'dashed', borderColor: light.unlitEdge, backgroundColor: light.cream },
+  add: { minHeight: d.touch },
   editor: { paddingTop: d.gap.md },
   steppers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: d.gap.md },
   stepper: { flexGrow: 1, flexBasis: v3.size.pt68 * 2, minWidth: v3.size.pt68 * 2, maxWidth: d.plan.day * 1.4 },

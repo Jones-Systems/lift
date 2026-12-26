@@ -5,25 +5,29 @@ import type { Profile } from '../../../contract';
 import { dayNames } from '../../../intake/model';
 import { countOf } from '../model';
 import { DawnScroll, Rise } from '../motion';
-import { DayCard, dayTitle } from '../plan/DayCard';
-import { MoveList, PickSheet, Slip, useEdits } from '../plan/edits';
+import { DayCard } from '../plan/DayCard';
+import { DayDetail } from '../plan/DayDetail';
+import { MoveList, useEdits } from '../plan/edits';
 import { useLiftoff } from '../plan/Liftoff';
-import { Hop, Leaf, OneRep, Revealed, Slab, Unfold } from '../plan/paper';
+import { Hop, OneRep, Slab } from '../plan/paper';
+import { PickSheet } from '../plan/PickSheet';
 import { Resting } from '../plan/Resting';
 import { Hills, SetSun, sunHeight } from '../plan/SetSun';
 import { useDawn } from '../state';
 import { Button, d, Glow, Segments, theme, Txt, useGutter, useLarge } from '../ui';
 
-const lengths = ([10, 20, 35] as const).map(value => ({ value, label: `${value} min` }));
+type Length = Profile['minutes'] | 0;
+const lengths = ([10, 20, 35] as const).map((value): { value: Length; label: string } => ({ value, label: `${value} min` }));
 
 export function Plan() {
-  const { active, edited, go, latest, plan, plans, profile, scheduleText, setPlan, setProfile, upcoming } = useDawn();
+  const { active, go, latest, plan, profile, scheduleText, setProfile, upcoming } = useDawn();
   const edits = useEdits();
   const { width, height } = useWindowDimensions();
   const gutter = useGutter();
   const large = useLarge();
   const [day, setDay] = useState<string>();
   const { sun: sunRef, aim, leave } = useLiftoff(plan);
+  const chosen = upcoming.find(item => item.key === day);
   const inset = { paddingHorizontal: gutter };
   const narrow = width < 360;
   const short = height < 620;
@@ -31,15 +35,12 @@ export function Plan() {
 
   const sun = Math.max(d.plan.sunNarrow, Math.min(d.plan.sun, width - d.plan.counts));
   const woman = Math.round(sun * d.plan.woman);
-  const chosen = upcoming.find(item => item.key === day);
-  const setMinutes = (minutes: Profile['minutes']) => {
-    const before = profile, kept = (['a', 'b', 'c'] as const).filter(edited).map(slot => [slot, plans[slot]] as const);
-    setProfile({ ...profile, minutes });
+  // The person's own changes can make another length. Then none of the three is lit, and any of them starts afresh.
+  const own = plan.minutes !== profile.minutes;
+  const setMinutes = (minutes: Length) => {
+    if (!minutes) return;
     edits.setOpen(undefined);
-    if (kept.length) edits.tell(`Fresh ${minutes} minute workouts. Your own changes were set aside.`, () => {
-      setProfile(before);
-      kept.forEach(([slot, workout]) => setPlan(slot, workout));
-    });
+    if (minutes === profile.minutes) edits.reset('a'); else setProfile({ ...profile, minutes });
   };
   const when = scheduleText ? `Moved to ${scheduleText}` : latest && !active ? 'Done today' : 'Today';
   const held = plan.moves.find(move => edits.open === `today/${move.id}`)?.id;
@@ -50,7 +51,7 @@ export function Plan() {
         <View style={large ? s.heroLarge : { height: short ? d.plan.heroShort : d.plan.hero }}>
           <Glow height={d.plan.hero} x={0.78} />
           <View style={[s.head, inset]}>
-            <Txt role="big" header style={s.fill}>Your plan</Txt>
+            <Txt role="big" header style={large ? s.whole : s.fill}>Your plan</Txt>
             <Button kind="soft" icon="calendar-days" label="Schedule" onPress={go.schedule} style={s.schedule} testID="dawn-schedule" />
           </View>
           <View pointerEvents="none" style={[s.sky, { width: sun, height: sunHeight(sun), right: gutter - d.gap.md }, large && s.off]}>
@@ -73,7 +74,10 @@ export function Plan() {
           {active ? (
             <Txt>Your open workout stays just as it was when you started. Changes here are for next time.</Txt>
           ) : (
-            <Segments label="Workout length" options={lengths} value={profile.minutes} onChange={setMinutes} />
+            <>
+              <Segments label="Workout length" options={lengths} value={own ? 0 : profile.minutes} onChange={setMinutes} />
+              {own && <Txt role="small" tone="muted">{`Your own version takes about ${plan.minutes} min. Pick a length for the original workout.`}</Txt>}
+            </>
           )}
           <View style={large ? s.stack : s.pair}>
             <Button label={active ? 'Resume workout' : 'Start workout'} onPressIn={aim} onPress={() => { leave(); go.start(); }} wide={!large} testID="dawn-start" />
@@ -85,34 +89,24 @@ export function Plan() {
 
         {!!upcoming.length && (
           <>
-            <Slab style={[inset, s.next]}>
+            <Slab still={edits.still} style={[inset, s.next]}>
               <Txt role="title" header>Coming up</Txt>
               <Txt role="small" tone="muted">{dayNames(profile.days)}</Txt>
             </Slab>
-            <Slab>
+            <Slab still={edits.still}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.days, inset]}>
                 {upcoming.map((item, i) => (
                   <Rise key={item.key} index={i} tilt={i % 2 ? -2 : 2}>
                     <DayCard ahead={item} index={i} open={item.key === day}
-                      press={() => { haptic('selection'); setDay(item.key === day ? undefined : item.key); }} />
+                      press={() => { haptic('selection'); edits.setOpen(undefined); setDay(item.key === day ? undefined : item.key); }} />
                   </Rise>
                 ))}
               </ScrollView>
             </Slab>
-            {chosen && (
-              <Unfold key={chosen.key}><Revealed>
-                <Leaf at={0} style={[inset, s.detail]}>
-                  <Txt role="title" header>{chosen.plan.name}</Txt>
-                  <Txt tone="muted">{`${dayTitle(chosen.date)} · ${chosen.plan.minutes} min · ${countOf(chosen.plan.total, 'set')}`}</Txt>
-                  <MoveList edits={edits} slot={chosen.slot} place={chosen.key} />
-                  <Slab><Button kind="soft" label="Edit workout" hint={`Opens ${chosen.plan.name} to edit`} onPress={() => go.edit(chosen.slot)} /></Slab>
-                </Leaf>
-              </Revealed></Unfold>
-            )}
+            <DayDetail day={chosen} edits={edits} />
           </>
         )}
       </DawnScroll>
-      <Slip edits={edits} />
       <PickSheet edits={edits} />
     </View>
   );
@@ -120,6 +114,7 @@ export function Plan() {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
+  whole: { flexBasis: '100%' },
   off: { display: 'none' },
   page: { paddingBottom: d.gap.xxl },
   heroLarge: { paddingBottom: d.gap.md },
@@ -134,5 +129,4 @@ const s = StyleSheet.create({
   stack: { gap: d.gap.sm },
   next: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: d.gap.md, paddingTop: d.gap.sm, paddingBottom: d.gap.sm, backgroundColor: theme.paper },
   days: { gap: d.gap.md, paddingBottom: d.gap.lg },
-  detail: { gap: d.gap.xs, paddingVertical: d.gap.sm, backgroundColor: theme.paper },
 });

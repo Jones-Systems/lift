@@ -12,6 +12,7 @@ import { workoutGrip, AthleteGrip } from '../../../athlete/grip';
 import { settle, Tap, useCount } from '../motion';
 import { d, light, theme, Txt, useGutter, useLarge } from '../ui';
 import type { Measure, Mover } from './data';
+import { papers } from './SunChart';
 
 type Figure = { measure: Measure; icon: IconName; label: string; value: number; unit: string; spoken: string };
 
@@ -106,9 +107,9 @@ export function Legend({ workouts, snacks }: { workouts: string; snacks: string 
   const gutter = useGutter();
   return (
     <View style={[s.strip, s.legend, { paddingHorizontal: gutter }]}>
-      {[['Workouts', workouts, light.gold, light.horizon], ['Snacks', snacks, light.mat, light.matDeep]].map(([name, text, lit, fold]) => (
+      {([['Workouts', workouts, papers.sun], ['Snacks', snacks, papers.water]] as const).map(([name, text, paper]) => (
         <View key={name} accessible accessibilityLabel={`${name}, ${text}`} style={s.key}>
-          <View style={[s.swatch, { backgroundColor: lit }]}><View style={[s.fold, { backgroundColor: fold }]} /></View>
+          <View style={[s.swatch, { backgroundColor: paper.lit, borderColor: paper.edge }]}><View style={[s.fold, { backgroundColor: paper.fold }]} /></View>
           <Txt><Txt role="strong">{name}</Txt>{`  ${text}`}</Txt>
         </View>
       ))}
@@ -131,6 +132,6 @@ const s = StyleSheet.create({
   on: { backgroundColor: light.sun, borderColor: light.sun },
   legend: { flexWrap: 'wrap', columnGap: d.gap.xxl, rowGap: d.gap.xs },
   key: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm },
-  swatch: { width: d.progress.swatch, height: d.progress.swatch + d.gap.xs, borderTopLeftRadius: d.gap.sm, borderTopRightRadius: d.gap.xs, overflow: 'hidden' },
+  swatch: { width: d.progress.swatch, height: d.progress.swatch + d.gap.xs, borderTopLeftRadius: d.gap.sm, borderTopRightRadius: d.gap.xs, borderWidth: v3.stroke.outline, overflow: 'hidden' },
   fold: { position: 'absolute', right: 0, top: 0, bottom: 0, width: d.progress.swatch / 2 },
 });

@@ -4,70 +4,57 @@ import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import { formatRest } from '../../../../features/training/workoutView';
 import type { Session } from '../../../contract';
 import type { useSession } from '../../../training/useSession';
-import { countOf, setLabel } from '../model';
-import { Rise } from '../motion';
-import { Button, Sun, theme, Txt, useGutter, useLarge } from '../ui';
-import { Petals } from './paper';
+import { countOf } from '../model';
+import { Button, theme, Txt, useGutter, useLarge } from '../ui';
+import { raysOf, waiting } from './change';
+import { Changed, type Note } from './Changed';
+import { SetList } from './SetList';
 import { Landscape, Sky } from './Stage';
 import { SunFan } from './SunFan';
-import { brief } from './Tiles';
-import { d, fan, light, w } from './tokens';
+import { d, fan, light } from './tokens';
 
 type State = ReturnType<typeof useSession>;
 
-/** A friendly look before saving. With every set in, it opens warm and ready to save. */
-export function Review({ state, session, landing, short }: { state: State; session: Session; landing?: number; short: boolean }) {
+/** A calm look before saving. The celebration waits until the workout is saved. */
+export function Review({ state, session, landing, note, short }: { state: State; session: Session; landing?: number; note?: Note; short: boolean }) {
   const { plan, entries } = session;
   const reduced = useReduceMotion();
   const gutter = useGutter();
   const { width } = useWindowDimensions();
   const count = entries.length;
   const complete = count === plan.total && count > 0;
+  const left = waiting(plan);
   const large = useLarge();
-  const beside = short && !large && !complete;
-  const height = short ? 84 : complete ? 224 : 150;
-  const unit = height / (complete ? 236 : 210);
-  const centre = height * (complete ? 0.94 : 1.02);
+  const beside = short && !large && !complete && count > 0;
+  const height = short ? 84 : 150;
+  const unit = height / 210;
+  const centre = height * 1.02;
+  const time = formatRest(state.elapsed() * 1000);
+  const [title, words] = !count ? ['Finish workout?', 'No sets yet. Log one to save this workout, or leave and come back whenever you like.']
+    : !complete ? ['Finish early?', `${count} of ${countOf(plan.total, 'set')} in ${time}. What you’ve done counts, and you can pick up the rest later.`]
+      : left ? ['Ready to save?', `${countOf(count, 'set')} done in ${time}. ${left}`]
+        : ['All sets confirmed', `${countOf(count, 'set')} in ${time}. Have a look, then save your workout.`];
+  const save = (
+    <Button label={state.saveFailed ? 'Retry save' : 'Save workout'} icon={state.saveFailed && !beside ? 'rotate-cw' : undefined} testID="workout-save"
+      kind={count ? 'main' : 'soft'} disabled={!state.canSave} onPress={state.finish} wide={beside} />
+  );
   return (
     <View style={s.page}>
       <ScrollView testID="workout-review" contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={{ height, overflow: 'hidden' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Sky width={width} height={height} />
           <View style={[s.sun, { left: (width - fan.width * unit) / 2, top: centre - fan.y * unit }]}>
-            <SunFan unit={unit} entries={entries} total={plan.total} landing={landing} still={reduced} delay={120} />
+            <SunFan unit={unit} entries={entries} total={raysOf(plan)} landing={landing} still={reduced} delay={120} />
           </View>
           <View style={[s.ground, { height: height * 0.3 }]}><Landscape width={width} height={height * 0.3} /></View>
-          {complete && landing !== undefined && !reduced && <Petals x={width / 2} y={centre - 60 * unit} count={7} size={10} reach={height * 0.85} spread={170} delay={260} />}
         </View>
         <View style={[s.body, { paddingHorizontal: gutter }]}>
           <View>
-            <Txt role="big" header>{complete ? 'All sets confirmed' : count ? 'Finish early?' : 'Finish workout?'}</Txt>
-            <Txt tone="muted">{complete ? `${plan.name}, every set of it. ${formatRest(state.elapsed() * 1000)} well spent.`
-              : count ? `${count} of ${countOf(plan.total, 'set')} in ${formatRest(state.elapsed() * 1000)}. What you’ve done counts, and you can pick up the rest later.`
-                : 'No sets yet. Log one to save this workout, or leave and come back whenever you like.'}</Txt>
+            <Txt role={large ? 'title' : 'big'} header>{title}</Txt>
+            <Txt tone="muted">{words}</Txt>
           </View>
-          {plan.moves.map((move, index) => {
-            const sets = entries.filter(entry => entry.moveId === move.id);
-            if (!sets.length) return null;
-            return (
-              <Rise key={move.id} index={index} tilt={index % 2 ? -1 : 1}>
-                <View style={[s.move, d.cut[index % 2 ? 'b' : 'a']]}>
-                  <Sun size={38} level={sets.length / move.sets} check={sets.length === move.sets} />
-                  <View style={s.words}>
-                    <View style={s.name}>
-                      <Txt role="strong">{move.name}</Txt>
-                      {sets.every(entry => !entry.kg) && <Txt role="small" tone="muted">bodyweight</Txt>}
-                    </View>
-                    <View style={s.sets}>
-                      {sets.map((entry, i) => (
-                        <View key={i} style={s.set} accessible accessibilityLabel={`Set ${i + 1}, ${setLabel(entry, state.unit)}`}><Txt role="small">{brief(entry, state.unit)}</Txt></View>
-                      ))}
-                    </View>
-                  </View>
-                </View>
-              </Rise>
-            );
-          })}
+          {note && <Changed text={left ? 'Changed your mind?' : note.text} undo={note.undo} />}
+          <SetList session={session} unit={state.unit} />
           {count > 0 && <Button label="Undo last set" icon="undo-2" kind="plain" onPress={state.undo} style={s.start} />}
         </View>
       </ScrollView>
@@ -82,9 +69,9 @@ export function Review({ state, session, landing, short }: { state: State; sessi
           </View>
         )}
         <View style={beside ? s.beside : s.rows}>
-          <Button label={state.saveFailed ? 'Retry save' : 'Save workout'} icon={state.saveFailed && !beside ? 'rotate-cw' : undefined} testID="workout-save"
-            disabled={!state.canSave} onPress={state.finish} wide={beside} />
+          {count > 0 && save}
           {!complete && <Button label="Keep going" kind={count ? 'soft' : 'main'} onPress={state.cancelReview} wide={beside} />}
+          {!count && save}
         </View>
         {!count && <Button label="Leave for now" kind="plain" onPress={state.leave} />}
       </View>
@@ -98,12 +85,7 @@ const s = StyleSheet.create({
   sun: { position: 'absolute' },
   ground: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   body: { gap: d.gap.md, paddingTop: d.gap.lg, paddingBottom: d.gap.lg },
-  move: { flexDirection: 'row', gap: d.gap.md, padding: d.gap.md, backgroundColor: theme.card,
-    shadowColor: light.shadow, shadowOpacity: d.solid, shadowRadius: d.gap.md, shadowOffset: { width: 0, height: d.gap.xs } as const, elevation: d.gap.hair },
-  words: { flex: 1, gap: d.gap.xs },
-  name: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: d.gap.sm },
-  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.xs },
-  set: { ...w.round.tile, backgroundColor: light.butter, paddingHorizontal: d.gap.md, paddingVertical: d.gap.xs },
+  words: { flex: 1 },
   start: { alignSelf: 'flex-start' },
   failed: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, padding: d.gap.md, backgroundColor: light.peach },
   dock: { paddingTop: d.gap.sm, paddingBottom: d.gap.md, gap: d.gap.sm },

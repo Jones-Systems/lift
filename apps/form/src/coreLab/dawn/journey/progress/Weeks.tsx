@@ -9,10 +9,10 @@ import { hop, useFirstSight } from '../motion';
 import { d, light, Txt, useGutter } from '../ui';
 import { minutesText, type WeekTotal } from './data';
 
-const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const reach = d.progress.glint;
 
-/** Half a sun. Above the line it is this week; turned over in the water it is the same day last week. */
+/** Half a sun. Above the line it is the week on show; turned over in the water it is the same day one week earlier. */
 function Half({ share, index, mirrored, begun }: { share: number; index: number; mirrored?: boolean; begun: boolean }) {
   const reduced = useReduceMotion();
   const up = useSharedValue(reduced ? 1 : 0);
@@ -44,33 +44,35 @@ function Half({ share, index, mirrored, begun }: { share: number; index: number;
   );
 }
 
-/** This week stands on the water and last week lies under it, day for day. */
-export function Weeks({ week, last, words, today }: { week: WeekTotal; last: WeekTotal; words: readonly [string, string]; today: number }) {
+/** The week on show stands on the water and the one before it lies under it, day for day. `today` is -1 when it is another week. */
+export function Weeks({ week, last, names, words, today }: {
+  week: WeekTotal; last: WeekTotal; names: readonly [string, string]; words: readonly [string, string]; today: number;
+}) {
   const reduced = useReduceMotion();
   const [begun, begin] = useState(reduced);
   const ref = useFirstSight(() => begin(true), !reduced);
   const scale = useStudioFontScale();
   const gutter = useGutter();
-  const most = Math.max(1, ...week.days.map(day => day.seconds), ...last.days.map(day => day.seconds));
-  const spell = (name: string, total: WeekTotal) => `${name}: ${total.days.map((day, i) => day.seconds ? `${names[i]} ${minutesText(day.seconds)}` : '').filter(Boolean).join(', ') || 'no minutes yet'}`;
+  const most = Math.max(1, ...week.days.map(day => day.minutes), ...last.days.map(day => day.minutes));
+  const spell = (name: string, total: WeekTotal) => `${name}: ${total.days.map((day, i) => day.minutes ? `${weekdays[i]} ${minutesText(day.minutes)}` : '').filter(Boolean).join(', ') || 'no minutes yet'}`;
   return (
     <View style={s.wrap}>
       <Txt role="title" header>{words[0]}</Txt>
       <Txt>{words[1]}</Txt>
-      <View ref={ref} collapsable={false} accessible accessibilityRole="image" accessibilityLabel={`Minutes by day. ${spell('This week', week)}. ${spell('Last week', last)}.`} style={s.days}>
+      <View ref={ref} collapsable={false} accessible accessibilityRole="image" accessibilityLabel={`Minutes by day. ${spell(names[0], week)}. ${spell(names[1], last)}.`} style={s.days}>
         <View style={[s.water, { left: -gutter, right: -gutter }]} />
         {week.days.map((day, i) => (
-          <View key={i} style={s.day}>
-            <Half share={day.seconds / most} index={i} begun={begun} />
+          <View key={`${week.start}-${i}`} style={s.day}>
+            <Half share={day.minutes / most} index={i} begun={begun} />
             <View style={s.gap} />
-            <Half share={last.days[i].seconds / most} index={i} mirrored begun={begun} />
-            <Txt role={i === today ? 'strong' : 'small'} center lines={1} tone={i === today ? 'ink' : 'muted'} style={d.type.small}>{scale > 1.25 ? names[i][0] : names[i]}</Txt>
+            <Half share={last.days[i].minutes / most} index={i} mirrored begun={begun} />
+            <Txt role={i === today ? 'strong' : 'small'} center lines={1} tone={i === today ? 'ink' : 'muted'} style={d.type.small}>{scale > 1.25 ? weekdays[i][0] : weekdays[i]}</Txt>
           </View>
         ))}
       </View>
       <View style={s.key}>
-        <View style={s.item}><View style={[s.chip, { backgroundColor: light.sun }]} /><Txt role="small">{`This week, ${minutesText(week.seconds)}`}</Txt></View>
-        {!!last.seconds && <View style={s.item}><View style={[s.chip, s.under]} /><Txt role="small">{`Last week, ${minutesText(last.seconds)}`}</Txt></View>}
+        <View style={s.item}><View style={[s.chip, { backgroundColor: light.sun }]} /><Txt role="small">{`${names[0]}, ${minutesText(week.minutes)}`}</Txt></View>
+        {!!last.minutes && <View style={s.item}><View style={[s.chip, s.under]} /><Txt role="small">{`${names[1]}, ${minutesText(last.minutes)}`}</Txt></View>}
       </View>
     </View>
   );

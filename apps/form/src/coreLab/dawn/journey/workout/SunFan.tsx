@@ -1,19 +1,28 @@
 import { memo, useEffect, useId } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
-import Svg, { Circle, Defs, G, Path, RadialGradient, Stop } from 'react-native-svg';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import type { Entry } from '../../../contract';
-import { fan, light, petals } from './tokens';
+import { settle } from '../motion';
+import { fan, light, rays } from './tokens';
 
 const most = 24;
+const root = 95;
+/** The length of the light that runs along a ray. */
+const glint = 46;
+
+/** Rays from the first to the last set named here, both included. */
+export type Span = readonly [from: number, to: number];
 
 type FanProps = {
   /** Points per art unit. */
   unit: number; entries: readonly Entry[]; total: number;
-  /** The ray that has just been earned. It shoots out from under the sun and settles. */
+  /** The ray that has just been earned. It comes out from under the sun and settles. */
   landing?: number;
-  /** Opens every earned ray, one after the other. */
+  /** Opens every earned ray, one after the other, those in `lead` first. */
   inTurn?: boolean;
+  /** Light runs out once along these rays. */
+  lead?: Span;
   /** Milliseconds before the first moving ray sets off. */
   delay?: number;
   still?: boolean;
@@ -23,12 +32,23 @@ type FanProps = {
 function ray(index: number, slots: number, reps?: number) {
   const breadth = Math.min(27, 180 / slots);
   const length = reps === undefined ? 62 : 42 + 46 * reps / (reps + 5);
-  const [face, fold] = petals[index % petals.length];
+  const [face, fold] = rays[index % rays.length];
   return {
     turn: (index + 0.5) * 166 / slots - 83, face, fold, breadth, length,
     path: `M${-breadth * 0.36} 0L${-breadth} ${-length + 6}Q${-breadth * 0.64} ${-length - 2} ${breadth} ${-length}L${breadth * 0.34} 0Z`,
     crease: `M0 0L0 ${-length + 1}L${breadth} ${-length}L${breadth * 0.34} 0Z`,
   };
+}
+
+/** How far, in art units, the lowest earned ray stands above the sun's centre. */
+export function clearance(count: number, total: number) {
+  const slots = Math.min(most, Math.max(1, count, total));
+  const lit = Math.min(slots, count);
+  return Math.min(...[0, Math.max(0, lit - 1)].map(index => {
+    const { turn, breadth } = ray(index, slots);
+    const lean = Math.abs(turn) * Math.PI / 180;
+    return Math.max(0, root * Math.cos(lean) - breadth * 0.36 * Math.sin(lean));
+  }));
 }
 
 function LitRay({ index, slots, reps }: { index: number; slots: number; reps?: number }) {
@@ -43,18 +63,21 @@ function LitRay({ index, slots, reps }: { index: number; slots: number; reps?: n
   );
 }
 
-function MovingRay({ index, slots, reps, unit, wait, far }: { index: number; slots: number; reps?: number; unit: number; wait: number; far: boolean }) {
+type Moving = { index: number; slots: number; reps?: number; unit: number; wait: number };
+const boxOf = (unit: number) => ({ left: unit * (fan.x - 34), top: unit * (fan.y - 184), width: unit * 68, height: unit * 368 });
+
+function MovingRay({ index, slots, reps, unit, wait }: Moving) {
   const out = useSharedValue(0);
   useEffect(() => {
-    out.value = withDelay(wait, withSpring(1, far ? { stiffness: 210, damping: 11, mass: 0.8 } : { stiffness: 170, damping: 13, mass: 0.9 }));
+    out.value = withDelay(wait, withSpring(1, settle));
     return () => cancelAnimation(out);
-  }, [far, out, wait]);
+  }, [out, wait]);
   const { turn } = ray(index, slots, reps);
   const motion = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${turn - (1 - out.value) * 9}deg` }, { translateY: (1 - out.value) * 92 * unit }],
+    transform: [{ rotate: `${turn - (1 - out.value) * 7}deg` }, { translateY: (1 - out.value) * 92 * unit }],
   }));
   return (
-    <Animated.View style={[s.ray, { left: unit * (fan.x - 34), top: unit * (fan.y - 184), width: unit * 68, height: unit * 368 }, motion]}>
+    <Animated.View style={[s.ray, boxOf(unit), motion]}>
       <Svg width="100%" height="100%" viewBox="0 0 68 368">
         <G transform="translate(34 89)"><LitRay index={index} slots={slots} reps={reps} /></G>
       </Svg>
@@ -62,17 +85,56 @@ function MovingRay({ index, slots, reps, unit, wait, far }: { index: number; slo
   );
 }
 
+/** Light that runs out along one earned ray, from the sun to its tip, and is gone. */
+function Shine({ index, slots, reps, unit, wait }: Moving) {
+  const id = `shine${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
+  const along = useSharedValue(0);
+  useEffect(() => {
+    along.value = withDelay(wait, withTiming(1, { duration: 950, easing: Easing.inOut(Easing.quad) }));
+    return () => cancelAnimation(along);
+  }, [along, wait]);
+  const { turn, breadth, length } = ray(index, slots, reps);
+  const motion = useAnimatedStyle(() => ({
+    opacity: Math.sin(Math.PI * along.value),
+    // A ray widens on its way out, and the light with it.
+    transform: [{ rotate: `${turn}deg` }, { translateY: -along.value * (length - glint / 2) * unit }, { scaleX: 0.42 + 0.5 * along.value }],
+  }));
+  return (
+    <Animated.View style={[s.ray, boxOf(unit), motion]}>
+      <Svg width="100%" height="100%" viewBox="0 0 68 368">
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={light.rim} stopOpacity={0} />
+            <Stop offset="0.35" stopColor={light.rim} stopOpacity={0.9} />
+            <Stop offset="1" stopColor={light.rim} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={34 - breadth} y={184 - root - glint / 2} width={breadth * 2} height={glint} fill={`url(#${id})`} />
+      </Svg>
+    </Animated.View>
+  );
+}
+
 /** Dawn's sun with its fan of rays: lit for each logged set, pale for the ones still to come. */
-export const SunFan = memo(function SunFan({ unit, entries, total, landing, inTurn, delay = 0, still }: FanProps) {
+export const SunFan = memo(function SunFan({ unit, entries, total, landing, inTurn, lead, delay = 0, still }: FanProps) {
   const planned = Math.max(1, entries.length, total);
   const slots = Math.min(most, planned);
   // Very long workouts share rays between sets.
   const lit = planned > slots ? Math.floor(entries.length / planned * slots) : entries.length;
   const repsAt = (index: number) => entries[Math.min(entries.length - 1, Math.round(index * planned / slots))]?.reps;
   const moves = (index: number) => !still && (inTurn || (landing === index && planned === slots));
+  const led = (index: number) => {
+    const set = index * planned / slots;
+    return !!lead && set >= lead[0] && set <= lead[1];
+  };
   const id = useId().replace(/[^A-Za-z0-9_-]/g, '');
   const box = { width: fan.width * unit, height: fan.height * unit };
   const turns = Array.from({ length: slots }, (_, index) => index);
+  const earned = turns.slice(0, lit);
+  const leading = earned.filter(led);
+  const order = [...leading, ...earned.filter(index => !led(index))];
+  const pace = Math.min(130, 1500 / Math.max(1, lit));
+  const waitFor = (index: number) => delay + (inTurn ? order.indexOf(index) * pace : 0);
   return (
     <View style={box}>
       <Svg {...box} viewBox={`0 0 ${fan.width} ${fan.height}`} style={s.art}>
@@ -87,16 +149,19 @@ export const SunFan = memo(function SunFan({ unit, entries, total, landing, inTu
         {turns.map(index => {
           const { turn, path } = ray(index, slots, repsAt(index));
           return (
-            <G key={index} transform={`translate(${fan.x} ${fan.y}) rotate(${turn}) translate(0 -95)`}>
+            <G key={index} transform={`translate(${fan.x} ${fan.y}) rotate(${turn}) translate(0 ${-root})`}>
               {index < lit && !moves(index) ? <LitRay index={index} slots={slots} reps={repsAt(index)} />
                 : index >= lit ? <Path d={path} fill={light.unlit} stroke={light.unlitEdge} strokeWidth={1.5} strokeDasharray="4 4" /> : null}
             </G>
           );
         })}
       </Svg>
-      {turns.filter(index => index < lit && moves(index)).map(index => (
-        <MovingRay key={index} index={index} slots={slots} reps={repsAt(index)} unit={unit} far={!inTurn}
-          wait={delay + (inTurn ? index * Math.min(130, 1500 / lit) : 0)} />
+      {earned.filter(moves).map(index => (
+        <MovingRay key={index} index={index} slots={slots} reps={repsAt(index)} unit={unit} wait={waitFor(index)} />
+      ))}
+      {!still && leading.map((index, i) => (
+        <Shine key={`${lead?.join()}-${index}`} index={index} slots={slots} reps={repsAt(index)} unit={unit}
+          wait={inTurn ? waitFor(index) + 380 : delay + (landing === undefined ? 0 : 420) + i * 110} />
       ))}
       <Svg {...box} viewBox={`0 0 ${fan.width} ${fan.height}`} style={s.art}>
         <Defs>

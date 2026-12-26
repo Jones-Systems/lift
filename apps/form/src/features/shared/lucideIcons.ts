@@ -75,6 +75,7 @@ export const lucideIcons = {
   "refresh-ccw": [{ tag: "path", d: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }, { tag: "path", d: "M3 3v5h5" }, { tag: "path", d: "M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" }, { tag: "path", d: "M16 16h5v5" }],
   "refresh-cw": [{ tag: "path", d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" }, { tag: "path", d: "M21 3v5h-5" }, { tag: "path", d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" }, { tag: "path", d: "M8 16H3v5" }],
   "repeat": [{ tag: "path", d: "m17 2 4 4-4 4" }, { tag: "path", d: "M3 11v-1a4 4 0 0 1 4-4h14" }, { tag: "path", d: "m7 22-4-4 4-4" }, { tag: "path", d: "M21 13v1a4 4 0 0 1-4 4H3" }],
+  "rotate-3d": [{ tag: "path", d: "m15.194 13.707 3.814 1.86-1.86 3.814" }, { tag: "path", d: "M16.47214 7.52786 A 5 10 0 1 0 13 21.79796" }, { tag: "path", d: "M21.79796 11 A 10 5 0 1 0 19 15.57071" }],
   "rotate-ccw-clock": [{ tag: "path", d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }, { tag: "path", d: "M3 3v5h5" }, { tag: "path", d: "M12 7v5l4 2" }],
   "rotate-cw": [{ tag: "path", d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" }, { tag: "path", d: "M21 3v5h-5" }],
   "ruler": [{ tag: "path", d: "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" }, { tag: "path", d: "m14.5 12.5 2-2" }, { tag: "path", d: "m11.5 9.5 2-2" }, { tag: "path", d: "m8.5 6.5 2-2" }, { tag: "path", d: "m17.5 15.5 2-2" }],

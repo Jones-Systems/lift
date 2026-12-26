@@ -144,7 +144,7 @@ describe('Core first run', () => {
     await press('Back');
     expect(screen.getByText('Hi, Rowan')).toBeTruthy();
     await fireEvent.press(screen.getByRole('tab', { name: 'Progress' }));
-    expect(screen.getByText('Your first ray is waiting')).toBeTruthy();
+    expect(screen.getByText('Your progress starts here')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'History' })).toBeNull();
     await fireEvent.press(screen.getByRole('tab', { name: 'Today' }));
     await press('Resume workout');

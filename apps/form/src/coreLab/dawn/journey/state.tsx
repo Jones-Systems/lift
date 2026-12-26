@@ -14,14 +14,27 @@ export type CoachTopic = 'unwell' | 'not-working' | 'open';
 
 export type DawnState = {
   design: Direction; reduced: boolean; now: number;
-  profile: Profile; setProfile(next: Profile): void;
+  profile: Profile;
+  /**
+   * Saves a new choice and returns the way back. A choice that needs new workouts sets the person's own edits
+   * aside and says so with Undo, unless `quiet` because the caller says it itself. A new unit keeps every edit.
+   */
+  setProfile(next: Profile, quiet?: boolean): () => void;
+  /** Ends a pause and brings back what the person was going easy on before it. */
+  resumeTraining(): void;
+  /** One line about what just changed, with Undo. It shows on whichever screen is open until the next change. */
+  tell(text: string, undo: () => void): void;
+  hush(): void;
   /** Today's workout as the person has edited it. */
   plan: Plan;
-  /** Every workout in the rotation, edits included. */
-  plans: Record<Slot, Plan>; setPlan(slot: Slot, plan: Plan): void; resetPlan(slot: Slot): void; edited(slot: Slot): boolean;
-  /** The workout the Edit screen shows. */
-  editing: Slot;
-  upcoming: Ahead[]; week: DayMark[];
+  /** Today's workout and the coming two weeks, edits included, by slot. */
+  plans: Readonly<Record<Slot, Plan>>; setPlan(slot: Slot, plan: Plan): void; resetPlan(slot: Slot): void;
+  /** Whether the person changed this workout, or any workout when no slot is named. */
+  edited(slot?: Slot): boolean;
+  /** The workout the Edit screen shows, and its day when it is not today. */
+  editing: Slot; editingDate?: Date;
+  /** The next few coming workouts, and the longer list for two weeks. A moved workout is in both. */
+  upcoming: Ahead[]; coming: Ahead[]; week: DayMark[];
   active: Session | null; setActive(session: Session): void;
   history: Session[]; latest: Session | null; snacks: Snack[]; addSnack(snack: Snack): void;
   group: { title: string; update: string };

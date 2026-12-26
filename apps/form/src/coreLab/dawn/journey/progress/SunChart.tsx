@@ -18,8 +18,11 @@ const grow = { stiffness: 120, damping: 14, mass: 0.9 };
 const slide = { stiffness: 170, damping: 26 };
 /** Paper settles a touch past its height, so every ray carries spare length below the horizon. */
 const SPARE = 60;
+/** An empty bar waits this far under the horizon, so a leaning corner never shows. */
+const UNDER = -4;
 const LEAN = 8;
 const INSET = 1.5;
+const EDGE = 2;
 /** The outermost rays lean this far, in radians. */
 const FAN = 0.06;
 
@@ -28,24 +31,25 @@ export type Ray = {
   whole: number; part: number; value: number; tick: readonly [string, string]; name: string; ahead: boolean; busy: boolean;
 };
 
-const papers = {
-  sun: { lit: light.gold, fold: light.horizon },
-  water: { lit: light.mat, fold: light.matDeep },
+/** The edge is dark enough to give each bar a clear shape against the pale sky, at least 3 to 1. */
+export const papers = {
+  sun: { lit: light.gold, fold: light.ember, edge: light.emberDeep },
+  water: { lit: light.mat, fold: light.matDeep, edge: light.matDeep },
 };
 
-/** One hand-cut strip of light: a lit side, a folded side and a bright edge. Its top is the value; its foot stays under the horizon. */
+/** One hand-cut strip of light: a lit side, a folded side and a deeper edge. Its top is the value; its foot stays under the horizon. */
 const PaperRay = memo(function PaperRay({ width, height, lean, paper }: { width: number; height: number; lean: number; paper: keyof typeof papers }) {
-  const { lit, fold } = papers[paper];
-  const foot = width * 0.13, curl = Math.min(11, width * 0.3);
-  const outline = `M${foot} ${height}L0 ${curl + 4}Q${curl * 0.3} ${LEAN - 2} ${curl + 2} ${LEAN - 3}L${width - 3} 0.5Q${width} 0 ${width} 4L${width - foot} ${height}Z`;
+  const { lit, fold, edge } = papers[paper];
+  const foot = width * 0.13, curl = Math.min(11, width * 0.3), right = width - EDGE / 2, left = EDGE / 2;
+  const outline = `M${foot} ${height}L${left} ${curl + 4}Q${curl * 0.3} ${LEAN - 2} ${curl + 2} ${LEAN - 3}L${right - 3} ${left}Q${right} ${left} ${right} 4L${width - foot} ${height}Z`;
   return (
     <Svg width={width + 6} height={height}>
       <G transform={lean > 0 ? undefined : `translate(${width} 0) scale(-1 1)`}>
         <G transform={`translate(${lean * 3} 5)`}><Path d={outline} fill={light.shade} opacity={0.7} /></G>
         <Path d={outline} fill={lit} />
-        <Path d={`M${width * 0.5} ${height}L${width * 0.6} ${LEAN * 0.42}L${width - 3} 0.5Q${width} 0 ${width} 4L${width - foot} ${height}Z`} fill={fold} />
-        <Path d={`M${foot * 0.7 + 2} ${height * 0.72}L2.4 ${curl + 7}`} stroke={light.rim} strokeWidth={1.8} strokeLinecap="round" opacity={0.85} />
-        <Path d={`M${curl * 0.7} ${LEAN - 0.5}Q${curl} ${LEAN - 2} ${curl + 4} ${LEAN - 2.4}L${width - 3} 1.8`} fill="none" stroke={light.rim} strokeWidth={2.4} strokeLinecap="round" />
+        <Path d={`M${width * 0.5} ${height}L${width * 0.6} ${LEAN * 0.42}L${right - 3} ${left}Q${right} ${left} ${right} 4L${width - foot} ${height}Z`} fill={fold} />
+        <Path d={outline} fill="none" stroke={edge} strokeWidth={EDGE} strokeLinejoin="round" />
+        <Path d={`M${foot * 0.7 + 3.6} ${height * 0.72}L4 ${curl + 7}`} stroke={light.rim} strokeWidth={1.8} strokeLinecap="round" opacity={0.85} />
       </G>
     </Svg>
   );
@@ -55,10 +59,10 @@ type ColumnProps = { ray?: Ray; index: number; order: number; x: number; turn: n
 
 function Column({ ray, index, order, x, turn, step, bar, plot, head, lit, quiet, begun, press }: ColumnProps) {
   const reduced = useReduceMotion();
-  const tall = (share = 0) => begun && share > 0 ? Math.max(size.barLeast, share * plot) : 0;
+  const tall = (share = 0) => begun && share > 0 ? Math.max(size.barLeast, share * plot) : UNDER;
   const whole = tall(ray?.whole), part = Math.min(whole, tall(ray?.part));
-  const back = useSharedValue(reduced ? whole : 0);
-  const front = useSharedValue(reduced ? part : 0);
+  const back = useSharedValue(reduced ? whole : UNDER);
+  const front = useSharedValue(reduced ? part : UNDER);
   const place = useSharedValue(x);
   const angle = useSharedValue(turn);
   const wide = useSharedValue(1);

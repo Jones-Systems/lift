@@ -15,17 +15,18 @@ export const settle = { stiffness: 150, damping: 19, mass: 0.9 };
 export const hop = { stiffness: 260, damping: 22, mass: 0.8 };
 export const lift = Easing.bezier(0.16, 1, 0.3, 1);
 
-type Sky = { watch(look: () => void): () => void; bottom(): number; top(): number; reveal(view: View | null): void };
+type Sky = { watch(look: () => void): () => void; bottom(): number; top(): number; reveal(view: View | null, jump?: boolean): void };
 const SkyContext = createContext<Sky | null>(null);
 
 /** A scroll view whose <Rise> children come up as they are reached. Use it for every Dawn page that scrolls. */
-export function DawnScroll({ children, onScroll, onLayout, ...rest }: ScrollViewProps & { children: ReactNode; ref?: Ref<ScrollView> }) {
+export function DawnScroll({ children, onScroll, onLayout, onContentSizeChange, ...rest }: ScrollViewProps & { children: ReactNode; ref?: Ref<ScrollView> }) {
   const { height } = useWindowDimensions();
   const looks = useRef(new Set<() => void>());
   const box = useRef<View>(null);
   const edge = useRef(height);
   const roof = useRef(0);
   const offset = useRef(0);
+  const length = useRef(Infinity);
   const scroller = useRef<ScrollView>(null);
   const reduced = useReduceMotion();
   const sky = useMemo<Sky>(() => ({
@@ -33,9 +34,12 @@ export function DawnScroll({ children, onScroll, onLayout, ...rest }: ScrollView
     bottom: () => edge.current,
     top: () => roof.current,
     // Measured afresh, because the page may still have been rising when it was first laid out.
-    reveal: view => box.current?.measureInWindow((_x, top, _w, tall) => view?.measureInWindow((_vx, y, _vw, h) => {
+    reveal: (view, jump) => box.current?.measureInWindow((_x, top, _w, tall) => view?.measureInWindow((_vx, y, _vw, h) => {
       const move = Math.min(y - top, Math.max(0, y + h - top - tall));
-      if (h && move) scroller.current?.scrollTo({ y: offset.current + move, animated: !reduced });
+      if (!h || Math.abs(move) < 1) return;
+      const to = Math.max(0, Math.min(offset.current + move, length.current - tall));
+      scroller.current?.scrollTo({ y: to, animated: !jump && !reduced });
+      if (jump) offset.current = to;
     })),
   }), [reduced]);
   const lookAll = useCallback(() => looks.current.forEach(look => look()), []);
@@ -45,6 +49,7 @@ export function DawnScroll({ children, onScroll, onLayout, ...rest }: ScrollView
         box.current?.measureInWindow((_x, y, _w, h) => { if (h) { edge.current = y + h; roof.current = y; } lookAll(); });
       }}>
         <ScrollView ref={scroller} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} {...rest} onLayout={onLayout}
+          onContentSizeChange={(w, h) => { length.current = h; offset.current = Math.max(0, Math.min(offset.current, h - (edge.current - roof.current))); onContentSizeChange?.(w, h); }}
           onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; onScroll?.(event); lookAll(); }}>
           {children}
         </ScrollView>
@@ -169,8 +174,8 @@ export function useOnScreen() {
   return [ref, seen] as const;
 }
 
-/** Scrolls the surrounding DawnScroll just far enough to show a view that has opened. */
+/** Scrolls the surrounding DawnScroll just far enough to show a view that has opened. `jump` keeps up with one still growing. */
 export function useReveal() {
   const sky = useContext(SkyContext);
-  return useCallback((view: View | null) => sky?.reveal(view), [sky]);
+  return useCallback((view: View | null, jump?: boolean) => sky?.reveal(view, jump), [sky]);
 }

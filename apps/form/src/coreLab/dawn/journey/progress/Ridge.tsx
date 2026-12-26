@@ -49,17 +49,17 @@ function Dawnlet({ point, share, drawn, last }: { point: Point; share: number; d
 function told(line: readonly Step[], mover: Mover, unit: Unit): readonly [string, string] {
   const text = (step: Step) => mover.weighted ? loadText(step.kg, unit) : countOf(step.reps, 'rep');
   const first = line[0], last = line[line.length - 1];
-  if (line.length === 1) return [text(last), 'Your first marker. The line begins with your next workout.'];
+  if (line.length === 1) return [text(last), 'Your first one. The line begins with your next workout.'];
   const since = monthDay(first.at);
   if (last.value > first.value) {
     const gain = mover.weighted ? `${formatNumber(displayLoad(last.kg, unit) - displayLoad(first.kg, unit))} ${unit}` : countOf(last.reps - first.reps, 'rep');
     return [text(last), `Up ${gain} since ${since}.`];
   }
   if (last.value === first.value) {
-    return [text(last), mover.weighted && last.reps > first.reps ? `Same weight, ${countOf(last.reps - first.reps, 'more rep')} since ${since}.` : `Strong and steady since ${since}.`];
+    return [text(last), mover.weighted && last.reps > first.reps ? `Same weight, ${countOf(last.reps - first.reps, 'more rep')} since ${since}.` : `Steady since ${since}.`];
   }
   const best = line.reduce((top, step) => step.value > top.value ? step : top);
-  return [text(last), `Your best here is ${text(best)}. It will be there when you want it.`];
+  return [text(last), `Your best is ${text(best)}, on ${monthDay(best.at)}.`];
 }
 
 /** One movement's heaviest set, or best reps, workout by workout: a ridge line that draws itself, a sun for each workout. */

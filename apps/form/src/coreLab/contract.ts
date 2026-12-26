@@ -24,7 +24,9 @@ export type Move = {
   /** What each planned set asks for, when sets differ. Without it every set is `reps` at `kg`. */
   targets?: readonly { reps: number; kg: number }[];
 };
-export type Plan = { name: string; minutes: number; moves: Move[]; total: number; reason: string };
+export type Plan = { name: string; minutes: number; moves: Move[]; total: number; reason: string;
+  /** Sets the person chose to leave out during the workout. They stay out of `total`. */
+  skipped?: readonly { id: string; name: string; sets: number }[] };
 /** `split` is the seconds from the previous confirmation to this one, when the set was logged live. */
 export type Entry = { moveId: string; reps: number; kg: number; split?: number };
 export type Session = {

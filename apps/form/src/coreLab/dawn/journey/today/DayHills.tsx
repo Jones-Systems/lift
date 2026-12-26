@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
-import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { haptic } from '../../../../features/shared/motion';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import { webChoice } from '../../../../features/shared/webChoice';
@@ -92,9 +92,6 @@ function WeekSun({ index, on, x }: { index: number; on: boolean; x: number }) {
   return (
     <Animated.View pointerEvents="none" style={[s.sun, { left: x - g.sun / 2 }, motion]}>
       <Svg width="100%" height="100%" viewBox="0 0 46 46">
-        {on && Array.from({ length: 10 }, (_, i) => (
-          <G key={i} transform={`translate(23 23) rotate(${i * 36})`}><Path d="M-2.6 -17L-1.1 -22.4H1.1L2.6 -17Z" fill={light.goldDeep} /></G>
-        ))}
         <Path d="M23 6C32.8 5.8 40 13.6 40 23C40 33 32.6 40 23 40C13.2 40 6 32.6 6 23C6 13.4 13.6 6.2 23 6Z" fill={on ? light.sun : light.rim}
           stroke={on ? undefined : light.unlitEdge} strokeWidth={2} strokeDasharray="4 4" />
         {on && <Path d="M6.2 25Q22 31 39.8 21C41 32.6 32.6 40 23 40C13.4 40 6.6 33 6.2 25Z" fill={light.sunDeep} />}

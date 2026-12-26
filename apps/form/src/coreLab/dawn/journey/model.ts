@@ -4,9 +4,11 @@ import type { Entry, Move, Plan, Profile, Session } from '../../contract';
 import { library, makePlan, more, sameDay, skip, type Choice, type Drill } from '../../demoStore';
 
 export type Target = { reps: number; kg: number };
-/** Today's workout is `a`. The next training days rotate through `b` and `c`. */
-export type Slot = 'a' | 'b' | 'c';
-export type Ahead = { key: string; date: Date; slot: Slot; plan: Plan };
+/** The three workouts a week rotates through. */
+type Kind = 'a' | 'b' | 'c';
+/** One workout on one day. Today's is `a`, and a coming one is known by its date, so editing it changes that day only. */
+export type Slot = string;
+export type Ahead = { key: string; date: Date; slot: Slot; plan: Plan; /** Today's workout, moved to this day. */ moved?: boolean };
 /** A short burst of movement outside a workout. It counts toward minutes, never toward weight. */
 export type Snack = { id: string; at: number; seconds: number; name: string; movement: FigureMovement };
 export type SnackIdea = { id: string; name: string; movement: FigureMovement; seconds: number; cue: string; rounds: string };
@@ -63,6 +65,9 @@ export function swapsFor(move: Move, plan: Plan, profile: Profile): Move[] {
 export const targetsOf = (move: Move): Target[] =>
   Array.from({ length: move.sets }, (_, i) => move.targets?.[i] ?? { reps: move.reps, kg: move.weighted ? move.kg : 0 });
 
+/** The dumbbells people own step by 5 lb or 2.5 kg, so planned weights do too. */
+export const dumbbellStep = (unit: Profile['unit']) => unit === 'lb' ? 5 : 2.5;
+
 /** Writes a movement's sets. The headline numbers follow the first set. */
 export function withTargets(move: Move, targets: readonly Target[]): Move {
   return { ...move, targets, sets: targets.length, reps: targets[0].reps, kg: targets[0].kg };
@@ -75,12 +80,12 @@ export function withMoves(plan: Plan, moves: Move[]): Plan {
   return { ...plan, moves, total, minutes };
 }
 
-const themed: Record<Exclude<Slot, 'a'>, { name: string; reason: string; ids: readonly MoveId[] }> = {
+const themed: Record<Exclude<Kind, 'a'>, { name: string; reason: string; ids: readonly MoveId[] }> = {
   b: { name: 'Legs and balance', reason: 'Steady legs, easy hips.', ids: ['split', 'hinge', 'calf', 'bridge', 'squat', 'core'] },
   c: { name: 'Back, arms and middle', reason: 'A tall back and a strong middle.', ids: ['row', 'press', 'plank', 'curl', 'push', 'core', 'bridge'] },
 };
 
-export function planFor(slot: Slot, profile: Profile): Plan {
+export function planFor(slot: Kind, profile: Profile): Plan {
   if (slot === 'a' || profile.avoid === 'pause') return makePlan(profile);
   const sets = profile.minutes === 10 ? [2, 1] : profile.minutes === 20 ? [3, 2, 2] : [3, 3, 2, 2, 2];
   const { name, reason, ids } = themed[slot];
@@ -96,23 +101,26 @@ export function dayFrom(now: number, days: number) {
   return date;
 }
 
-/** The next training days after today, with the workout each one holds. */
-export function ahead(profile: Profile, plans: Partial<Record<Slot, Plan>>, now: number, count = 4): Ahead[] {
-  if (profile.avoid === 'pause' || !profile.days.length) return [];
-  const order: Slot[] = ['b', 'c', 'a'];
+/** The coming workouts, day by day. A workout moved from today takes its place among them. */
+export function ahead(profile: Profile, edits: Readonly<Record<Slot, Plan>>, now: number, count = 4, moved = 0): Ahead[] {
+  if (profile.avoid === 'pause') return [];
+  const order: Kind[] = ['b', 'c', 'a'];
   const found: Ahead[] = [];
-  for (let day = 1; found.length < count && day < 60; day++) {
+  for (let day = 1; profile.days.length && found.length < count && day < 60; day++) {
     const date = dayFrom(now, day);
     if (!profile.days.includes(weekday(date))) continue;
-    const slot = order[found.length % order.length];
-    found.push({ key: date.toDateString(), date, slot, plan: plans[slot] ?? planFor(slot, profile) });
+    const key = date.toDateString();
+    found.push({ key, date, slot: key, plan: edits[key] ?? planFor(order[found.length % order.length], profile) });
   }
-  return found;
+  if (!moved) return found;
+  const date = dayFrom(now, moved);
+  return [...found, { key: 'moved', date, slot: 'a', plan: edits.a ?? planFor('a', profile), moved: true }]
+    .sort((a, b) => a.date.getTime() - b.date.getTime() || Number(!!b.moved) - Number(!!a.moved));
 }
 
 export type DayMark = { date: Date; today: boolean; done: boolean; planned: boolean; snack: boolean };
 /** This calendar week, Monday first. */
-export function weekMarks(profile: Profile, history: readonly Session[], snacks: readonly Snack[], now: number): DayMark[] {
+export function weekMarks(profile: Profile, history: readonly Session[], snacks: readonly Snack[], now: number, moved = 0): DayMark[] {
   const today = new Date(now);
   return Array.from({ length: 7 }, (_, i) => {
     const date = dayFrom(now, i - weekday(today));
@@ -122,7 +130,7 @@ export function weekMarks(profile: Profile, history: readonly Session[], snacks:
       date, today: isToday,
       done: history.some(item => item.savedAt && sameDay(item.savedAt, at)),
       snack: snacks.some(item => sameDay(item.at, at)),
-      planned: profile.avoid !== 'pause' && (isToday || (at > now && profile.days.includes(i))),
+      planned: profile.avoid !== 'pause' && (isToday ? !moved : at > now && (profile.days.includes(i) || (!!moved && sameDay(at, dayFrom(now, moved).getTime())))),
     };
   });
 }
@@ -160,6 +168,12 @@ export const snackIdeas: readonly SnackIdea[] = [
   { id: 'sit', name: 'Sit to stand', movement: 'squat', seconds: 120, cue: 'Use a chair. Stand tall each time.', rounds: 'Two gentle minutes' },
   { id: 'hips', name: 'Hip lifts', movement: 'bridge', seconds: 120, cue: 'Lift, breathe out, lower slowly.', rounds: 'Two gentle minutes' },
 ];
+
+/** Snacks that respect what this person goes easy on. */
+export function snacksFor({ avoid }: Pick<Profile, 'avoid'>) {
+  const away: Partial<Record<Profile['avoid'], readonly string[]>> = { knees: ['sit'], shoulders: ['wall'], back: ['hips'] };
+  return snackIdeas.filter(idea => !away[avoid]?.includes(idea.id));
+}
 
 /** Sample snacks for the returning-person tour. A first run has none. */
 export function sampleSnacks(now: number): Snack[] {

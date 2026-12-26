@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, type ScrollView } from 'react-native';
-import { fullDate, minutesText, mondayOf, rangeText, savedWorkouts, shortDay, tally, type Saved } from '../progress/data';
+import { Platform, StyleSheet, View, type ScrollView } from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
+import { fullDate, minutesOf, minutesText, mondayOf, rangeText, savedWorkouts, shortDay, tally, type Saved } from '../progress/data';
 import { MoverFigure } from '../progress/Figures';
 import { Waiting } from '../progress/Waiting';
 import { WorkoutCard } from '../progress/WorkoutCard';
 import type { Snack } from '../model';
-import { DawnScroll, Tap } from '../motion';
+import { DawnScroll, lift, Tap } from '../motion';
 import { useDawn } from '../state';
 import { Button, d, Head, IconButton, light, Segments, Sheet, theme, Txt, useGutter, useLarge } from '../ui';
 
@@ -15,6 +16,8 @@ type Run = { key: string; workout: Saved } | { key: string; snacks: Snack[] };
 type Week = { start: number; title: string; range: string; workouts: number; snacks: number; runs: Run[] };
 /** Weeks shown at once. Older ones open on request, so a long history stays quick. */
 const PAGE = 8;
+/** What stands below a card that opens or closes slides to its new place instead of jumping. */
+const slide = LinearTransition.duration(380).easing(lift);
 const nbsp = '\u00a0';
 
 function weeksOf(workouts: readonly Saved[], snacks: readonly Snack[], now: number): Week[] {
@@ -44,7 +47,7 @@ function weeksOf(workouts: readonly Saved[], snacks: readonly Snack[], now: numb
 
 function Bite({ snack }: { snack: Snack }) {
   const large = useLarge();
-  const minutes = minutesText(snack.seconds);
+  const minutes = minutesText(minutesOf(snack.seconds));
   return (
     <View accessible accessibilityLabel={`${fullDate(snack.at)}, snack, ${snack.name}, ${minutes}`} style={[s.bite, large && s.biteLarge]}>
       <MoverFigure mover={{ ...snack, kg: 0 }} size={d.history.bite} />
@@ -61,6 +64,7 @@ export function History() {
   const gutter = useGutter();
   const [kind, setKind] = useState<Kind>('all');
   const [open, setOpen] = useState<readonly string[]>(focus ? [focus] : []);
+  const [turned, setTurned] = useState<string>();
   const [jumping, setJumping] = useState(false);
   const today = new Date(now).toDateString();
   const workouts = useMemo(() => savedWorkouts(history), [history]);
@@ -105,6 +109,13 @@ export function History() {
     setTarget({ key: `${weeks[at].start}`, room: 0 });
   };
 
+  const toggle = (key: string) => {
+    setTurned(key);
+    setOpen(old => old.includes(key) ? old.filter(id => id !== key) : [...old, key]);
+  };
+  // The web stretches a sliding block that also changes size, so there the turned card itself stays out of it.
+  const follow = (key: string) => reduced || (Platform.OS === 'web' && (!turned || turned === key)) ? undefined : slide;
+
   const empty = !workouts.length && !snacks.length;
   let order = 0;
   return (
@@ -117,30 +128,28 @@ export function History() {
       ) : (
         <View ref={frame} collapsable={false} style={s.fill}>
           <DawnScroll ref={scroll} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} contentContainerStyle={[s.page, { paddingHorizontal: gutter }]}>
-            <Segments label="Show" options={kinds} value={kind} onChange={next => setKind(next)} />
+            <Segments label="Show" options={kinds} value={kind} onChange={next => { setTurned(undefined); setKind(next); }} />
             {!weeks.length && (
               <View style={s.none}>
                 <Txt role="title" center>{kind === 'snacks' ? 'No snacks yet' : 'No workouts yet'}</Txt>
-                <Txt center tone="muted">{kind === 'snacks' ? 'One easy minute is all it takes to add the first.' : 'Your first one will appear here.'}</Txt>
+                <Txt center tone="muted">{kind === 'snacks' ? 'One easy minute is enough to add the first.' : 'Your first one will appear here.'}</Txt>
               </View>
             )}
-            {weeks.slice(0, shown).map(week => (
-              <View key={week.start} ref={mark(`${week.start}`)} collapsable={false} style={s.week}>
-                <View style={s.weekHead}>
-                  <Txt role="title" header>{week.title}</Txt>
-                  <Txt role="small" tone="muted">{week.range || tally(week.workouts, week.snacks)}</Txt>
-                </View>
-                {week.runs.map(run => 'snacks' in run
-                  ? <View key={run.key} style={s.bites}>{run.snacks.map(snack => <Bite key={snack.id} snack={snack} />)}</View>
-                  : (
-                    <View key={run.key} ref={mark(run.key)} collapsable={false} onLayout={run.key === focus && !target ? () => { setTarget({ key: run.key, room: d.touch }); } : undefined}>
-                      <WorkoutCard workout={run.workout} unit={unit} index={order++} open={open.includes(run.key)} lit={run.key === focus}
-                        toggle={() => setOpen(old => old.includes(run.key) ? old.filter(id => id !== run.key) : [...old, run.key])}
-                        recap={() => go.finish(run.key)} resume={resumable(run.workout) ? () => go.start(run.workout) : undefined} />
-                    </View>
-                  ))}
-              </View>
-            ))}
+            {weeks.slice(0, shown).flatMap(week => [
+              <Animated.View key={week.start} ref={mark(`${week.start}`)} collapsable={false} layout={follow(`${week.start}`)} style={s.weekHead}>
+                <Txt role="title" header>{week.title}</Txt>
+                <Txt role="small" tone="muted">{week.range || tally(week.workouts, week.snacks)}</Txt>
+              </Animated.View>,
+              ...week.runs.map(run => 'snacks' in run
+                ? <Animated.View key={run.key} layout={follow(run.key)} style={s.bites}>{run.snacks.map(snack => <Bite key={snack.id} snack={snack} />)}</Animated.View>
+                : (
+                  <Animated.View key={run.key} ref={mark(run.key)} collapsable={false} layout={follow(run.key)} style={s.run}
+                    onLayout={run.key === focus && !target ? () => { setTarget({ key: run.key, room: d.touch }); } : undefined}>
+                    <WorkoutCard workout={run.workout} unit={unit} index={order++} open={open.includes(run.key)} lit={run.key === focus} toggle={() => toggle(run.key)}
+                      recap={() => go.finish(run.key)} resume={resumable(run.workout) ? () => go.start(run.workout) : undefined} />
+                  </Animated.View>
+                )),
+            ])}
             {weeks.length > shown && <Button kind="soft" label="Show earlier weeks" onPress={() => setShown(shown + PAGE)} style={s.more} />}
           </DawnScroll>
         </View>
@@ -163,9 +172,9 @@ export function History() {
 const s = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   page: { flexGrow: 1, paddingTop: d.gap.sm, paddingBottom: d.gap.xxl },
-  week: { gap: d.gap.md, paddingTop: d.gap.xl },
-  weekHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: d.gap.md },
-  bites: { flexDirection: 'row', flexWrap: 'wrap', columnGap: d.gap.xs, rowGap: d.gap.xs },
+  weekHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: d.gap.md, marginTop: d.gap.xl, backgroundColor: theme.paper },
+  run: { marginTop: d.gap.md },
+  bites: { flexDirection: 'row', flexWrap: 'wrap', columnGap: d.gap.xs, rowGap: d.gap.xs, marginTop: d.gap.md, backgroundColor: theme.paper },
   bite: { flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, flexGrow: 1, flexShrink: 1, flexBasis: d.history.biteLeast, minHeight: d.touch },
   biteLarge: { flexBasis: '100%' },
   biteWords: { flexGrow: 1, flexShrink: 1 },

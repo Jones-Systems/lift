@@ -58,9 +58,9 @@ export function spanOf(period: Period, back: number, now: number, workouts: read
     const start = month(today, -back), end = month(start, 1);
     for (let edge = start; edge < end; edge = day(weekStart(edge), 7)) edges.push(edge);
     edges.push(end);
-    const range = say(start, { month: 'long', year: 'numeric' });
-    const title = back === 0 ? 'This month' : back === 1 ? 'Last month' : say(start, { month: 'long' });
-    head = { title, range, spoken: `${title.toLowerCase()}, ${range}` };
+    const full = say(start, { month: 'long', year: 'numeric' });
+    const near = back === 0 ? 'This month' : back === 1 ? 'Last month' : '';
+    head = near ? { title: near, range: full, spoken: `${near.toLowerCase()}, ${full}` } : { title: full, range: '', spoken: full };
   } else {
     // A brand new history still gets a few months of horizon ahead of it.
     const start = month(first), months = Math.max(3, (today.getFullYear() - start.getFullYear()) * 12 + today.getMonth() - start.getMonth() + 1);
@@ -89,48 +89,45 @@ export function spanOf(period: Period, back: number, now: number, workouts: read
   return { ...head, buckets, earlier: period !== 'life' && first < edges[0], later: period !== 'life' && back > 0 };
 }
 
-/** What the chart counts: weight in kg, plain reps for movements that never use added weight, or seconds. */
-export type Count = 'kg' | 'reps' | 'seconds';
+/** What the chart counts: weight, plain reps for movements that never use added weight, or minutes. */
+export type Count = 'weight' | 'reps' | 'minutes';
 export type Amount = { main: number; extra: number };
 const entriesOf = (workout: Session, only: string | null) => only ? workout.entries.filter(entry => entry.moveId === only) : workout.entries;
 
+// Each workout and snack is rounded once, here. Everything else adds these whole numbers, so bars, totals and History always agree.
+export const minutesOf = (seconds: number) => seconds > 0 ? Math.max(1, Math.round(seconds / 60)) : 0;
+export const weightOf = (workout: Session, unit: Unit, only: string | null = null) =>
+  Math.round(displayLoad(entriesOf(workout, only).reduce((sum, entry) => sum + entry.reps * entry.kg, 0), unit));
+const sumOf = <T,>(items: readonly T[], value: (item: T) => number) => items.reduce((sum, item) => sum + value(item), 0);
+
 export function countFor(measure: Measure, only: string | null, workouts: readonly Saved[]): Count {
-  if (measure === 'minutes') return 'seconds';
-  return workouts.some(workout => entriesOf(workout, only).some(entry => entry.kg > 0)) ? 'kg' : 'reps';
+  if (measure === 'minutes') return 'minutes';
+  return workouts.some(workout => entriesOf(workout, only).some(entry => entry.kg > 0)) ? 'weight' : 'reps';
 }
 
-export function amountOf(count: Count, only: string | null, workouts: readonly Saved[], snacks: readonly Snack[]): Amount {
-  if (count === 'seconds') return { main: workouts.reduce((sum, item) => sum + item.seconds, 0), extra: snacks.reduce((sum, item) => sum + item.seconds, 0) };
-  return {
-    main: workouts.reduce((sum, item) => sum + entriesOf(item, only).reduce((n, entry) => n + entry.reps * (count === 'kg' ? entry.kg : 1), 0), 0), extra: 0,
-  };
+export function amountOf(count: Count, only: string | null, workouts: readonly Saved[], snacks: readonly Snack[], unit: Unit): Amount {
+  if (count === 'minutes') return { main: sumOf(workouts, item => minutesOf(item.seconds)), extra: sumOf(snacks, item => minutesOf(item.seconds)) };
+  return { main: sumOf(workouts, item => count === 'weight' ? weightOf(item, unit, only) : sumOf(entriesOf(item, only), entry => entry.reps)), extra: 0 };
 }
 
 /** The tallest bar in the whole history, so stepping back compares like with like. */
-export function peakOf(period: Period, count: Count, only: string | null, workouts: readonly Saved[], snacks: readonly Snack[]) {
+export function peakOf(period: Period, count: Count, only: string | null, workouts: readonly Saved[], snacks: readonly Snack[], unit: Unit) {
   const totals = new Map<number, number>();
   const add = (at: number, amount: Amount) => {
     const key = borderOf(period, at);
     totals.set(key, (totals.get(key) ?? 0) + amount.main + amount.extra);
   };
-  for (const item of workouts) add(item.savedAt, amountOf(count, only, [item], []));
-  for (const item of snacks) add(item.at, amountOf(count, only, [], [item]));
+  for (const item of workouts) add(item.savedAt, amountOf(count, only, [item], [], unit));
+  for (const item of snacks) add(item.at, amountOf(count, only, [], [item], unit));
   return Math.max(0, ...totals.values());
 }
 
-/** Half units matter in a set and only clutter a total in the thousands. */
-const totalOf = (kg: number, unit: Unit) => { const total = displayLoad(kg, unit); return total >= 1000 ? Math.round(total) : total; };
-
-/** The number people read: whole minutes, or weight the way the rest of the app rounds it. */
-export function shown(count: Count, amount: number, unit: Unit) {
-  if (!amount) return 0;
-  return count === 'seconds' ? Math.max(1, Math.round(amount / 60)) : count === 'kg' ? totalOf(amount, unit) : amount;
-}
-export const unitOf = (count: Count, value: number, unit: Unit) => count === 'seconds' ? 'min' : count === 'kg' ? unit : value === 1 ? 'rep' : 'reps';
-export const spokenUnit = (count: Count, value: number, unit: Unit) => count === 'seconds' ? value === 1 ? 'minute' : 'minutes' : unitOf(count, value, unit);
+export const unitOf = (count: Count, value: number, unit: Unit) => count === 'minutes' ? 'min' : count === 'weight' ? unit : value === 1 ? 'rep' : 'reps';
+export const spokenUnit = (count: Count, value: number, unit: Unit) => count === 'minutes' ? value === 1 ? 'minute' : 'minutes' : unitOf(count, value, unit);
 /** Numbers above bars stay narrow: `12.6k` past ten thousand. */
-export const compact = (value: number) => value >= 10000 ? `${formatNumber(Math.round(value / 100) / 10)}k` : formatNumber(value >= 100 ? Math.round(value) : value);
-export const minutesText = (seconds: number) => `${formatNumber(shown('seconds', seconds, 'lb'))} min`;
+export const compact = (value: number) => value >= 10000 ? `${formatNumber(Math.round(value / 100) / 10)}k` : formatNumber(value);
+export const minutesText = (minutes: number) => `${formatNumber(minutes)} min`;
+export const weightText = (weight: number, unit: Unit) => weight ? `${formatNumber(weight)} ${unit}` : 'bodyweight';
 
 export const tally = (workouts: number, snacks: number) =>
   [workouts ? countOf(workouts, 'workout') : '', snacks ? countOf(snacks, 'snack') : ''].filter(Boolean).join(', ');
@@ -165,49 +162,53 @@ export function steps(mover: Mover, workouts: readonly Saved[]): Step[] {
   }).sort((a, b) => a.at - b.at).slice(-RECENT);
 }
 
-/** The movement to open on: one whose line has come up, and among those the most practised. */
+/** The movement to open on: the one whose line has climbed most often, then one with weight, then the most practised. */
 export function brightest(all: readonly Mover[], workouts: readonly Saved[]): Mover | undefined {
-  const climbed = (mover: Mover) => {
+  const climbs = (mover: Mover) => {
     const line = steps(mover, workouts);
-    return line.length > 1 && line[line.length - 1].value > line[0].value;
+    return line.filter((step, i) => i > 0 && line.slice(0, i).every(before => before.value < step.value)).length;
   };
-  return all.find(mover => mover.weighted && climbed(mover)) ?? all.find(climbed) ?? all.find(mover => mover.weighted) ?? all[0];
+  return all.map(mover => ({ mover, score: climbs(mover) + (mover.weighted ? 0.5 : 0) })).sort((a, b) => b.score - a.score)[0]?.mover;
 }
 
-export type DayTotal = { date: Date; seconds: number };
-export type WeekTotal = { start: number; days: DayTotal[]; workouts: number; snacks: number; seconds: number };
+export type DayTotal = { date: Date; minutes: number };
+export type WeekTotal = { start: number; days: DayTotal[]; workouts: number; snacks: number; minutes: number };
 export function weekTotal(monday: Date, workouts: readonly Saved[], snacks: readonly Snack[]): WeekTotal {
   const end = day(monday, 7).getTime(), start = monday.getTime();
   const own = within(workouts, item => item.savedAt, start, end), bites = within(snacks, item => item.at, start, end);
-  const days = Array.from({ length: 7 }, (_, i) => ({ date: day(monday, i), seconds: 0 }));
-  for (const item of own) days[weekday(new Date(item.savedAt))].seconds += item.seconds;
-  for (const item of bites) days[weekday(new Date(item.at))].seconds += item.seconds;
-  return { start, days, workouts: own.length, snacks: bites.length, seconds: days.reduce((sum, item) => sum + item.seconds, 0) };
+  const days = Array.from({ length: 7 }, (_, i) => ({ date: day(monday, i), minutes: 0 }));
+  for (const item of own) days[weekday(new Date(item.savedAt))].minutes += minutesOf(item.seconds);
+  for (const item of bites) days[weekday(new Date(item.at))].minutes += minutesOf(item.seconds);
+  return { start, days, workouts: own.length, snacks: bites.length, minutes: sumOf(days, item => item.minutes) };
 }
 export const mondayOf = (now: number, back = 0) => day(weekStart(new Date(now)), -7 * back);
 
-/** How this week stands beside the last one. Always kind, never a score. */
-export function kindWords(week: WeekTotal, last: WeekTotal, left: number, first: boolean): readonly [string, string] {
+/** How the week on show stands beside the one before it. Always kind, never a score. `left` is the days still to come. */
+export function kindWords(week: WeekTotal, last: WeekTotal, back: number, left: number, first: boolean): readonly [string, string] {
   const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
-  const workouts = `${words[week.workouts] ?? week.workouts} workout${week.workouts === 1 ? '' : 's'}`;
-  const before = last.workouts || last.snacks ? `Last week held ${tally(last.workouts, last.snacks)}.` : '';
-  if (!week.seconds) return ['A fresh week', before ? `${before} Begin anywhere you like.` : 'Begin anywhere you like, even with one minute.'];
-  if (!week.workouts) return ['Moving already', `${countOf(week.snacks, 'snack')} so far. Every minute counts.`];
-  if (first) return [`${workouts} in`, 'This is how it starts. Lovely to have you here.'];
-  if (!last.seconds) return [`${workouts} this week`, 'That is a lovely way back in.'];
-  if (week.workouts > last.workouts) return ['Brighter than last week', `${workouts} so far, up from ${(words[last.workouts] ?? `${last.workouts}`).replace('No', 'none').toLowerCase()}.`];
+  const said = (n: number) => words[n] ?? `${n}`;
+  const workouts = `${said(week.workouts)} workout${week.workouts === 1 ? '' : 's'}`;
+  const past = back > 0, before = past ? 'the week before' : 'last week';
+  const held = last.minutes ? `${past ? 'The week before' : 'Last week'} held ${tally(last.workouts, last.snacks)}.` : '';
+  if (!week.minutes) return past ? ['A quiet week', held || 'Rest is part of getting stronger.'] : ['A new week', `${held} Begin anywhere you like.`.trim()];
+  if (!week.workouts) return [countOf(week.snacks, 'snack'), held || 'Every minute counts.'];
+  if (first) return [`${workouts}${past ? '' : ' so far'}`, past ? 'Your first week, and a good start.' : 'A good start.'];
+  if (!last.minutes) return [`${workouts} ${past ? 'that' : 'this'} week`, 'Good to be moving again.'];
+  if (week.workouts > last.workouts) return [`More than ${before}`, `${workouts}${past ? '' : ' so far'}, up from ${last.workouts ? said(last.workouts).toLowerCase() : 'none'}.`];
   if (week.workouts === last.workouts) {
-    return week.seconds > last.seconds
-      ? ['A little more than last week', `${workouts} again, and ${minutesText(week.seconds - last.seconds)} more movement.`]
-      : ['In step with last week', `${workouts} again. Steady is what makes you stronger.`];
+    return week.minutes > last.minutes
+      ? [`A little more than ${before}`, `${workouts} again, and ${minutesText(week.minutes - last.minutes)} more movement.`]
+      : [`Level with ${before}`, `${workouts} again. Steady is what makes you stronger.`];
   }
   const gap = last.workouts - week.workouts;
+  if (past) return [`${workouts} that week`, held];
   return left >= gap
-    ? [`${workouts} so far`, `${words[gap] ?? gap} more would match last week. No hurry.`]
-    : [`${workouts} this week`, 'Rest is part of getting stronger. You showed up.'];
+    ? [`${workouts} so far`, `${said(gap)} more would match last week. No hurry.`]
+    : [`${workouts} this week`, `${held} Rest is part of getting stronger.`];
 }
 
-export type News = { kind: 'set' | 'week' | 'total' | 'snacks'; big: string; words: string; mover?: Mover; days?: DayTotal[] };
+/** `weeks` holds the weight of the last six weeks, oldest first. */
+export type News = { kind: 'set' | 'week' | 'total' | 'snacks'; big: string; words: string; mover?: Mover; days?: DayTotal[]; weeks?: number[] };
 export function goodNews(workouts: readonly Saved[], snacks: readonly Snack[], all: readonly Mover[], unit: Unit, now: number): News[] {
   const news: News[] = [];
   const top = workouts.reduce<{ set: Entry; at: number } | undefined>((best, item) => {
@@ -218,15 +219,19 @@ export function goodNews(workouts: readonly Saved[], snacks: readonly Snack[], a
   if (top && mover) news.push({ kind: 'set', big: `${loadText(top.set.kg, unit)} × ${top.set.reps}`, words: `Your best set yet: ${mover.name}, ${shortDay(top.at)}.`, mover });
   const mondays = new Set([...workouts.map(item => item.savedAt), ...snacks.map(item => item.at)].map(at => mondayOf(at).getTime()));
   if (mondays.size > 1) {
-    const full = [...mondays].map(start => weekTotal(new Date(start), workouts, snacks)).reduce((best, week) => week.seconds > best.seconds ? week : best);
+    const full = [...mondays].map(start => weekTotal(new Date(start), workouts, snacks)).reduce((best, week) => week.minutes > best.minutes ? week : best);
     news.push({
-      kind: 'week', big: minutesText(full.seconds), days: full.days,
+      kind: 'week', big: minutesText(full.minutes), days: full.days,
       words: `Your fullest week: ${rangeText(full.days[0].date, full.days[6].date, new Date(now))}, ${tally(full.workouts, full.snacks)}.`,
     });
   }
-  const kg = amountOf('kg', null, workouts, []).main;
-  if (kg) news.push({ kind: 'total', big: `${formatNumber(totalOf(kg, unit))} ${unit}`, words: `Lifted so far, over ${countOf(workouts.length, 'workout')}.` });
-  const bites = snacks.reduce((sum, item) => sum + item.seconds, 0);
+  const weight = sumOf(workouts, item => weightOf(item, unit));
+  if (weight) {
+    const weeks = Array.from({ length: 6 }, (_, i) => mondayOf(now, 5 - i))
+      .map(monday => sumOf(within(workouts, item => item.savedAt, monday.getTime(), day(monday, 7).getTime()), item => weightOf(item, unit)));
+    news.push({ kind: 'total', big: weightText(weight, unit), words: `Lifted so far, over ${countOf(workouts.length, 'workout')}. The bars show your last six weeks.`, weeks });
+  }
+  const bites = sumOf(snacks, item => minutesOf(item.seconds));
   if (bites) news.push({ kind: 'snacks', big: minutesText(bites), words: `Gained from ${countOf(snacks.length, 'snack')}, a little at a time.` });
   return news;
 }

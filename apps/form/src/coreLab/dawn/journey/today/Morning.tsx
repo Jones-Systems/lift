@@ -15,7 +15,7 @@ import {
   Curtain, Equipment, Mat, PlantLeaves, PlantPot, PlantShadow, StudioFloor, WindowHills, WindowSky, WindowSun,
 } from '../../Studio';
 import { Sunrise } from '../../Sunrise';
-import { hop, Tap } from '../motion';
+import { settle, Tap } from '../motion';
 import { light } from '../ui';
 
 const room = { w: 400, h: 312 };
@@ -38,22 +38,23 @@ export function Morning({ move, width, height }: { move: Move; width: number; he
   const sun = useSharedValue(waking ? 0 : 1);
   const bounce = useSharedValue(0);
   const beam = useSharedValue(waking ? 0 : 1);
+  const pane = useSharedValue(waking ? 0 : 1);
   const leaf = useSharedValue(waking ? 1 : 0);
-  const bird = useSharedValue(0);
   const reps = useSharedValue(0);
   const seen = useRef(0);
   const cycle = figureCycleMs(move.movement);
 
   useEffect(() => {
     lit = true;
-    if (still) { sun.value = beam.value = 1; leaf.value = bounce.value = bird.value = 0; return; }
+    if (still) { sun.value = beam.value = pane.value = 1; leaf.value = bounce.value = 0; return; }
     if (waking) {
       sun.value = withSpring(1, slowRise);
       beam.value = withDelay(260, withTiming(1, { duration: 1500, easing: Easing.out(Easing.cubic) }));
+      pane.value = withDelay(260, withTiming(1, { duration: 1500, easing: Easing.out(Easing.cubic) }));
       leaf.value = withDelay(420, withSpring(0, breeze));
     }
-    return () => [sun, beam, leaf, bounce, bird].forEach(cancelAnimation);
-  }, [still, waking, sun, beam, leaf, bounce, bird]);
+    return () => [sun, beam, pane, leaf, bounce].forEach(cancelAnimation);
+  }, [still, waking, sun, beam, pane, leaf, bounce]);
   useEffect(() => {
     seen.current = 0;
     reps.value = 0;
@@ -66,31 +67,25 @@ export function Morning({ move, width, height }: { move: Move; width: number; he
   const play = () => {
     haptic('light');
     if (still) return;
-    bounce.value = withSequence(withTiming(1, { duration: 150, easing: Easing.out(Easing.quad) }), withSpring(0, hop));
-    leaf.value = withSequence(withTiming(-0.7, { duration: 130 }), withSpring(0, breeze));
-    bird.value = 0;
-    bird.value = withTiming(1, { duration: 2100, easing: Easing.inOut(Easing.sin) });
+    // The light crosses the room again, and the plant feels it.
+    bounce.value = withSequence(withTiming(1, { duration: 420, easing: Easing.out(Easing.quad) }), withSpring(0, settle));
+    leaf.value = withSequence(withTiming(-0.5, { duration: 260 }), withSpring(0, breeze));
+    beam.value = 0;
+    beam.value = withTiming(1, { duration: 1500, easing: Easing.inOut(Easing.sin) });
     seen.current += 1;
     reps.value = withTiming(seen.current, { duration: cycle, easing: Easing.linear });
   };
 
   const sunMotion = useAnimatedStyle(() => ({
-    transform: [{ translateY: ((1 - sun.value) * 92 - bounce.value * 12) * unit }, { scale: 1 + bounce.value * 0.05 }],
+    transform: [{ translateY: ((1 - sun.value) * 92 - bounce.value * 12) * unit }, { scale: 1 + bounce.value * 0.03 }],
   }));
   // A shaft of light swings across the room and thins out. What stays is the window's own light on the mat.
   const beamMotion = useAnimatedStyle(() => ({
     opacity: Math.sin(beam.value * Math.PI) * 0.9, transform: [{ rotate: `${(0.5 - beam.value) * 62}deg` }],
   }));
-  const paneMotion = useAnimatedStyle(() => ({ transform: [{ translateX: (beam.value - 1) * 150 * unit }, { scaleX: 0.4 + beam.value * 0.6 }] }));
+  const paneMotion = useAnimatedStyle(() => ({ transform: [{ translateX: (pane.value - 1) * 150 * unit }, { scaleX: 0.4 + pane.value * 0.6 }] }));
   const leafMotion = useAnimatedStyle(() => ({ transform: [{ rotate: `${leaf.value * -9}deg` }] }));
   const curtainMotion = useAnimatedStyle(() => ({ transform: [{ rotate: `${leaf.value * -2.4}deg` }] }));
-  const birdMotion = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: (bird.value * 250 - 34) * unit },
-      { translateY: (70 - Math.sin(bird.value * Math.PI) * 46) * unit },
-      { scaleY: 0.55 + 0.45 * Math.cos(bird.value * 44) },
-    ],
-  }));
 
   return (
     <Tap accessibilityLabel={`Show one ${move.name.toLowerCase()}`} onPress={play} depth={0.985} testID="dawn-scene"
@@ -100,9 +95,6 @@ export function Morning({ move, width, height }: { move: Move; width: number; he
         <View style={[s.glass, { left: glass.x * unit, top: glass.y * unit, width: glass.w * unit, height: glass.h * unit }]}>
           <Animated.View style={[StyleSheet.absoluteFill, sunMotion]}>
             <Svg width="100%" height="100%" viewBox={`${glass.x} ${glass.y} ${glass.w} ${glass.h}`}><WindowSun /></Svg>
-          </Animated.View>
-          <Animated.View style={[{ position: 'absolute', width: 26 * unit, height: 13 * unit }, birdMotion]}>
-            <Svg width="100%" height="100%" viewBox="0 0 26 13"><Path d="M0 4Q7 -3 13 6Q19 -3 26 4Q18 4 13 13Q8 4 0 4Z" fill={light.night} /></Svg>
           </Animated.View>
         </View>
         <Svg {...frame}><WindowHills /></Svg>
@@ -116,18 +108,21 @@ export function Morning({ move, width, height }: { move: Move; width: number; he
               fill={light.rim} opacity={0.8} />
           </Svg>
         </Animated.View>
-        <Animated.View style={[StyleSheet.absoluteFill, s.beam, beamMotion]}>
-          <Svg {...frame}>
-            <Defs>
-              <LinearGradient id="dawn-first-light" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={light.glow} stopOpacity={0.15} />
-                <Stop offset="0.45" stopColor={light.sun} stopOpacity={0.6} />
-                <Stop offset="1" stopColor={light.glow} stopOpacity={0.35} />
-              </LinearGradient>
-            </Defs>
-            <Path d="M150 60L214 56L268 292L112 300Z" fill="url(#dawn-first-light)" />
-          </Svg>
-        </Animated.View>
+        {/* Kept inside the room: a turned layer would otherwise make the page wider than the screen. */}
+        <View style={[StyleSheet.absoluteFill, s.kept]}>
+          <Animated.View style={[StyleSheet.absoluteFill, s.beam, beamMotion]}>
+            <Svg {...frame}>
+              <Defs>
+                <LinearGradient id="dawn-first-light" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={light.glow} stopOpacity={0.15} />
+                  <Stop offset="0.45" stopColor={light.sun} stopOpacity={0.6} />
+                  <Stop offset="1" stopColor={light.glow} stopOpacity={0.35} />
+                </LinearGradient>
+              </Defs>
+              <Path d="M150 60L214 56L268 292L112 300Z" fill="url(#dawn-first-light)" />
+            </Svg>
+          </Animated.View>
+        </View>
         <Figure move={move} unit={unit} reps={reps} />
       </Room>
     </Tap>
@@ -178,6 +173,7 @@ function Figure({ move, unit, reps }: { move: Move; unit: number; reps: { value:
 const s = StyleSheet.create({
   scene: { alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   sunrise: { overflow: 'hidden' },
+  kept: { overflow: 'hidden' },
   glass: { position: 'absolute', overflow: 'hidden' },
   // Pivots, as shares of the room: the curtain hangs from its rail, the leaves turn at the pot, the light enters at the window.
   curtain: { transformOrigin: '75% 14%' },

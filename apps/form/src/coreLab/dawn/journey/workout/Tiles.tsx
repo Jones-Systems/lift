@@ -5,32 +5,26 @@ import { tokens as v3 } from '../../../../features/shared/editions.tokens';
 import { Icon } from '../../../../features/shared/icons';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import type { Entry, Move, Profile } from '../../../contract';
-import { countOf, loadText, setLabel, targetsOf } from '../model';
+import { countOf, loadText, setLabel } from '../model';
 import { settle } from '../motion';
 import { theme, Txt, useLarge } from '../ui';
+import { setsOf, type SetState } from './change';
 import { d, light, w } from './tokens';
 
-type SetState = 'done' | 'now' | 'next';
-
 /** One movement's sets, side by side: what was lifted, the one waiting now, and what comes after. */
-export function SetTiles({ move, entries, unit, live, draft }: {
+export function SetTiles({ move, entries, unit, draft }: {
   move: Move; entries: readonly Entry[]; unit: Profile['unit'];
-  /** True while this movement is the one being logged, so one tile is marked as now. */
-  live: boolean; draft?: Entry;
+  /** The numbers in hand. They mark one set as now when they are for this movement. */
+  draft?: Entry;
 }) {
   const large = useLarge();
-  const done = entries.filter(entry => entry.moveId === move.id);
-  const sets = targetsOf(move).map((target, i) => {
-    const state: SetState = i < done.length ? 'done' : live && i === done.length ? 'now' : 'next';
-    return { state, reps: done[i]?.reps ?? target.reps, kg: done[i]?.kg ?? target.kg };
-  });
+  const sets = setsOf(move, entries, draft);
   const list = useRef<ScrollView>(null);
   const sideways = sets.length > 3 || large;
-  const at = done.length;
+  const at = sets.filter(set => set.state === 'done').length;
   useEffect(() => { if (sideways) list.current?.scrollTo({ x: Math.max(0, at - 1) * (w.tile.width + d.gap.sm), animated: false }); }, [at, sideways]);
   const tiles = sets.map((set, i) => (
-    <Tile key={i} index={i} state={set.state} label={setLabel(set.state === 'now' && draft ? draft : set, unit)}
-      numbers={brief(set.state === 'now' && draft ? draft : set, unit)} fill={!sideways} />
+    <Tile key={i} index={i} state={set.state} label={setLabel(set, unit)} numbers={brief(set, unit)} fill={!sideways} />
   ));
   if (!sideways) return <View style={s.row}>{tiles}</View>;
   return <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} style={s.scroll} contentContainerStyle={s.row}>{tiles}</ScrollView>;

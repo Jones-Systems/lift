@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
@@ -136,6 +136,32 @@ export function Stepper({ label, value, spoken, onLess, onMore, lessOff, moreOff
   );
 }
 
+/** In a browser, takes the keyboard into the sheet, keeps it there, closes on Escape and gives focus back at the end. */
+function useDialog(close: () => void) {
+  const panel = useRef<View>(null);
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const box = panel.current as unknown as HTMLElement | null;
+    const before = document.activeElement as HTMLElement | null;
+    if (box && !box.contains(before)) box.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (!box) return;
+      if (event.key === 'Escape') { event.stopPropagation(); latest.current(); return; }
+      if (event.key !== 'Tab') return;
+      const stops = [...box.querySelectorAll<HTMLElement>('[tabindex="0"], button, input, a[href]')].filter(item => item.offsetParent !== null);
+      const edge = event.shiftKey ? stops[0] : stops.at(-1);
+      if (!edge || (document.activeElement !== edge && box.contains(document.activeElement) && document.activeElement !== box)) return;
+      event.preventDefault();
+      (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); if (before?.isConnected) before.focus({ preventScroll: true }); };
+  }, []);
+  return panel;
+}
+
 /** Comes up from the bottom edge and settles. Actions stay in the footer; only the body scrolls. */
 export function Sheet({ title, detail, children, footer, close, testID }: {
   title: string; detail?: string; children: ReactNode; footer?: ReactNode; close(): void; testID?: string;
@@ -148,8 +174,10 @@ export function Sheet({ title, detail, children, footer, close, testID }: {
     return () => cancelAnimation(up);
   }, [reduced, up]);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 180 }] }));
+  const panel = useDialog(close);
   return (
-    <View style={[StyleSheet.absoluteFill, s.layer]} testID={testID} accessibilityViewIsModal onAccessibilityEscape={close}>
+    <View ref={panel} style={[StyleSheet.absoluteFill, s.layer]} testID={testID} accessibilityViewIsModal onAccessibilityEscape={close}
+      {...(Platform.OS === 'web' ? { role: 'dialog', 'aria-modal': true, 'aria-label': title, tabIndex: -1 } as const : undefined)}>
       <Pressable accessible={false} importantForAccessibility="no" onPress={close} style={[StyleSheet.absoluteFill, s.scrim]} />
       <Animated.View style={[s.sheet, motion]}>
         <View style={[s.sheetHead, { paddingHorizontal: gutter }]}>

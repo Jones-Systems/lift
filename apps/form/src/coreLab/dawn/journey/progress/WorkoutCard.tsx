@@ -1,35 +1,40 @@
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../../../features/shared/icons';
 import { webChoice } from '../../../../features/shared/webChoice';
 import { partial, time, type Saved } from '../../../progress/model';
-import { liftedKg } from '../../../demoStore';
 import { countOf, loadText, setLabel } from '../model';
 import { Rise, Tap } from '../motion';
 import { Button, Card, d, light, theme, Txt, useLarge } from '../ui';
-import { fullDate, minutesText, shortDay, type Unit } from './data';
+import { fullDate, minutesOf, minutesText, shortDay, weightOf, weightText, type Unit } from './data';
 import { MoverFigure } from './Figures';
 import { beamsOf, Rising } from './RaySun';
 
-function Sets({ workout, unit }: { workout: Saved; unit: Unit }) {
+function Sets({ workout, unit, narrow }: { workout: Saved; unit: Unit; narrow: boolean }) {
   const done = workout.plan.moves.map(move => ({ move, sets: workout.entries.filter(entry => entry.moveId === move.id) })).filter(({ sets }) => sets.length);
-  return done.map(({ move, sets }, i) => (
-    <Rise key={move.id} index={i} distance={-18} tilt={i % 2 ? -0.6 : 0.6}>
-      <View style={s.move}>
-        <MoverFigure mover={{ ...move, kg: Math.max(...sets.map(set => set.kg)) }} size={d.history.figure} />
-        <View style={s.fill}>
-          <Txt role="strong" style={s.moveName}>{move.name}</Txt>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sets}>
-            {sets.map((set, n) => (
-              <View key={n} accessible accessibilityLabel={`${move.name}, set ${n + 1}, ${setLabel(set, unit)}`} style={[s.set, n % 2 ? d.cut.b : d.cut.a]}>
-                <Txt role="strong" center>{countOf(set.reps, 'rep')}</Txt>
-                <Txt role="small" tone="muted" center>{loadText(set.kg, unit)}</Txt>
-              </View>
-            ))}
-          </ScrollView>
+  return done.map(({ move, sets }, i) => {
+    const same = sets.every(set => set.kg === sets[0].kg);
+    return (
+      <Rise key={move.id} index={i} distance={-18} tilt={i % 2 ? -0.6 : 0.6}>
+        <View style={s.move}>
+          <MoverFigure mover={{ ...move, kg: Math.max(...sets.map(set => set.kg)) }} size={narrow ? d.history.figureNarrow : d.history.figure} />
+          <View style={s.fill}>
+            <View style={s.moveName}>
+              <Txt role="strong">{move.name}</Txt>
+              {same && <Txt role="small" tone="muted">{loadText(sets[0].kg, unit)}</Txt>}
+            </View>
+            <View style={[s.sets, narrow && s.close]}>
+              {sets.map((set, n) => (
+                <View key={n} accessible accessibilityLabel={`${move.name}, set ${n + 1}, ${setLabel(set, unit)}`} style={[s.set, n % 2 ? d.cut.b : d.cut.a]}>
+                  <Txt role="strong" center>{countOf(set.reps, 'rep')}</Txt>
+                  {!same && <Txt role="small" tone="muted" center>{loadText(set.kg, unit)}</Txt>}
+                </View>
+              ))}
+            </View>
+          </View>
         </View>
-      </View>
-    </Rise>
-  ));
+      </Rise>
+    );
+  });
 }
 
 /** One saved workout: its day, its facts and a sunrise with a ray for every set. It opens where it stands. */
@@ -39,8 +44,7 @@ export function WorkoutCard({ workout, unit, index, open, lit, toggle, recap, re
   const large = useLarge();
   const narrow = useWindowDimensions().width < 360;
   const part = partial(workout);
-  const kg = liftedKg(workout);
-  const facts = `${minutesText(workout.seconds)}, ${loadText(kg, unit)}`;
+  const facts = `${minutesText(minutesOf(workout.seconds))}, ${weightText(weightOf(workout, unit), unit)}`;
   return (
     <Card cut={(['a', 'b', 'c'] as const)[index % 3]} color={lit ? light.butter : theme.card} style={s.card}>
       <Tap depth={0.985} testID={`history-${workout.id}`} onPress={toggle} style={[s.row, large && s.rowLarge]}
@@ -63,8 +67,8 @@ export function WorkoutCard({ workout, unit, index, open, lit, toggle, recap, re
       </Tap>
       {open && (
         <View style={s.details}>
-          {part && <Txt style={s.note}>{`${workout.entries.length} of ${countOf(workout.plan.total, 'set')} done. A shorter one still counts.`}</Txt>}
-          <Sets workout={workout} unit={unit} />
+          {part && <Txt>{`${workout.entries.length} of ${countOf(workout.plan.total, 'set')} done. A shorter one still counts.`}</Txt>}
+          <Sets workout={workout} unit={unit} narrow={narrow} />
           <View style={s.actions}>
             {resume && <Button label="Resume workout" onPress={resume} wide={!large} />}
             <Button kind="soft" label="View recap" onPress={recap} wide={!large && !resume} />
@@ -85,11 +89,11 @@ const s = StyleSheet.create({
   nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: d.gap.sm },
   factLine: { flexDirection: 'row', alignItems: 'center', gap: d.gap.xs },
   part: { backgroundColor: light.peach, borderRadius: d.round.sm, paddingHorizontal: d.gap.sm },
-  details: { backgroundColor: light.foam, paddingLeft: d.gap.lg, paddingVertical: d.gap.md, gap: d.gap.md },
-  note: { paddingRight: d.gap.lg },
+  details: { backgroundColor: light.foam, paddingHorizontal: d.gap.lg, paddingVertical: d.gap.md, gap: d.gap.md },
   move: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm },
-  moveName: { marginBottom: d.gap.xs },
-  sets: { gap: d.gap.sm, paddingRight: d.gap.lg },
-  set: { minWidth: d.history.set, backgroundColor: theme.card, paddingHorizontal: d.gap.md, paddingVertical: d.gap.sm },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm, marginTop: d.gap.xs, paddingRight: d.gap.lg },
+  moveName: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: d.gap.sm, marginBottom: d.gap.xs },
+  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm },
+  close: { gap: d.gap.xs },
+  set: { minWidth: d.history.set, backgroundColor: theme.card, paddingHorizontal: d.gap.sm, paddingVertical: d.gap.sm },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm, marginTop: d.gap.xs },
 });
