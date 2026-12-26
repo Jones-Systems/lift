@@ -1,0 +1,11 @@
+/* The Field Guide: what each movement works. */
+.gb-person{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.gb-line{stroke:var(--g-pen)}
+.gb-paper{stroke:var(--g-paper)}
+.gb-shade{stroke:#dfe7f8}
+.gb-fill{fill:var(--g-paper)}
+.gb-shaded{fill:#dfe7f8}
+.gb-solid{fill:var(--g-pen);stroke:var(--g-pen)}
+.gb-shine{stroke:#8ea3ee}
+.gb-cheek{stroke:#ffb6c9}
+.gb-mark{stroke:var(--tone,var(--g-sun));stroke-linecap:butt;stroke-dasharray:1 1.2;stroke-dashoffset:1.1;transition:stroke-dashoffset .45s cubic-bezier(.4,.1,.3,1)}

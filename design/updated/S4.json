@@ -1,0 +1,48 @@
+{
+  "code": "S4",
+  "title": "Guide",
+  "state": "draft",
+  "summary": "The plan is now a strip of folded paper that really folds to fit your time, with a blue pen explaining every change beside it.",
+  "changes": [
+    "The first screen shows the idea at once: pick 20, 35 or 50 minutes and the paper plan folds or opens, with pen notes saying what stayed, what changed and why.",
+    "Small pen figures show each movement, and logging a set draws a mark and adds to a hand-drawn tally.",
+    "A made-up week runs along one pen line, with sample plan, workout and progress screens you can see without a click.",
+    "Pick the line that sounds like you and the sample plan changes right beside it.",
+    "Every inner page has its own look and plain, warm words, and the header no longer has the switcher between designs."
+  ],
+  "build": "cd apps/form-website && node build.mjs /tmp/form-guide-site (output folder: /tmp/form-guide-site)",
+  "screens": [
+    {
+      "title": "Home",
+      "path": "variations/guide/"
+    },
+    {
+      "title": "How it works",
+      "path": "variations/guide/how-it-works/"
+    },
+    {
+      "title": "Use cases",
+      "path": "variations/guide/use-cases/"
+    },
+    {
+      "title": "Use case: strength around real life",
+      "path": "variations/guide/use-cases/everyday-strength/"
+    },
+    {
+      "title": "Journal",
+      "path": "variations/guide/journal/"
+    },
+    {
+      "title": "Journal article",
+      "path": "variations/guide/journal/a-movement-week-that-fits/"
+    },
+    {
+      "title": "Accounts",
+      "path": "variations/guide/account/"
+    },
+    {
+      "title": "Privacy",
+      "path": "variations/guide/privacy/"
+    }
+  ]
+}
