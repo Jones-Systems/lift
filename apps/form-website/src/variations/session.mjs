@@ -60,7 +60,7 @@ export function renderVariant({ demo, articles = [] }) {
       <section class="sx-adapt" id="session-how" aria-labelledby="session-how-title" ${kit.scope()}>
         <div class="sx-adapt-head"><h2 id="session-how-title">Keep the purpose.<br>Adjust the plan.</h2><p>Life gets in the way, and that’s fine. Say what changed and watch the same workout make room.</p></div>
         <div class="sx-says" role="group" aria-label="What changed today?">${days.map(([id, state, text]) => `<button type="button" class="sx-say sx-say-${id}" ${kit.preset(state)} aria-pressed="${state === BASE}" data-arrive="${id === 'home' ? 'right' : 'left'}">“${text}”</button>`).join('')}</div>
-        <div class="sx-adapt-bar"><p class="sx-adapt-total"><strong data-view="total">${session.minutes}</strong> minutes, <span data-view="day">${session.day}</span></p>${sessionBar(session, { size: 'full' })}</div>
+        <div class="sx-adapt-bar"><p class="sx-adapt-total"><strong data-view="total">${session.minutes}</strong> minutes, <span data-view="day">${session.day}</span><b class="sx-back" data-back hidden></b></p>${sessionBar(session, { size: 'full' })}</div>
         <div class="sx-adapt-tools">${kit.minutes()}${kit.equipment()}<div class="sx-adapt-back">${kit.undo()}${kit.reset({ label: 'Back to 35 minutes' })}</div>${kit.status('Try it. This is a sample plan, and nothing is saved.')}</div>
         ${kit.ledger({ level: 3 })}
         <p class="sx-adapt-more"><a class="sx-link" href="${base}use-cases/">Find your own starting point</a><a class="sx-link" href="${base}how-it-works/">See how Form works</a></p>

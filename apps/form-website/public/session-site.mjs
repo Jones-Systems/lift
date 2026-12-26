@@ -70,10 +70,15 @@ new MutationObserver(() => lifter.setWeight(reading('kg'))).observe($('[data-uni
 
 // Adapting: the same bar makes room whenever the shared sample session changes.
 const scope = $('[data-session-scope]'), planBar = mountBar($('.sx-adapt-bar [data-sbar]'));
+const backNote = $('[data-back]');
 const carryTitle = $('[data-carry-title]'), carryText = $('[data-carry-text]'), carryCopy = [carryTitle.textContent, carryText.textContent];
 new MutationObserver(() => {
   const session = buildSession({mode: 'strength', minutes: scope.dataset.minutes, equipment: scope.dataset.equipment});
   planBar.update(session);
+  const back = 35 - session.minutes, wasHidden = backNote.hidden;
+  backNote.hidden = back <= 0;
+  if (back > 0) backNote.textContent = `${back} min given back`;
+  if (back > 0 && wasHidden && !calm.matches) backNote.animate([{transform: 'translateX(70px)'}, {transform: 'translateX(-7px)', offset: .6}, {transform: 'none'}], {duration: 420, easing: 'ease-out'});
   const carry = session.blocks.find(item => item.id === 'carry'), moved = carry.change === 'moved';
   carryTitle.textContent = moved ? 'See you Friday.' : carryCopy[0];
   carryText.textContent = moved ? `You cut today to 20 minutes, so the ${carry.name.toLowerCase()} moved. Nothing lost.` : carry.change === 'swapped' ? `${carry.name}, ${carry.detail}. A swap that keeps the same purpose.` : carryCopy[1];

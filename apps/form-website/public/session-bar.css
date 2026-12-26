@@ -34,7 +34,7 @@
 .sbar-num b{font-weight:700;font-size:clamp(23px,3.4cqw,42px);letter-spacing:-.04em}
 .sbar-num small{font-family:'Atkinson Hyperlegible Next',sans-serif;font-size:15px;color:var(--s-muted,#545a61)}
 .sbar-hero .sbar-num b{font-size:clamp(28px,4.4cqw,64px)}
-.sbar-name{position:absolute;left:calc(var(--l,0)*var(--H)*var(--turn));right:calc(var(--r,0)*var(--H)*var(--turn));top:calc(50% + var(--h)*var(--H)/2 + 10px);display:flex;justify-content:center;font-family:Atkinson,'Atkinson Hyperlegible Next',sans-serif;font-weight:600;font-size:clamp(13px,1.3cqw,17px);line-height:1.2;white-space:nowrap}
+.sbar-name{position:absolute;left:calc(var(--l,0)*var(--H)*var(--turn));right:calc(var(--r,0)*var(--H)*var(--turn));top:calc(50% + var(--h)*var(--H)/2 + 10px);display:flex;justify-content:center;font-family:Atkinson,'Atkinson Hyperlegible Next',sans-serif;font-weight:600;font-size:clamp(13px,1.25cqw,17px);line-height:1.2;white-space:nowrap}
 .sbar-name span{display:block;flex:none}
 /* The outer plates have open space on one side, so a label too wide for its plate runs that way. */
 .sbar-plate[data-end] .sbar-num,.sbar-plate[data-end] .sbar-name{min-width:calc(100% - (var(--l,0) + var(--r,0))*var(--H)*var(--turn))}
@@ -57,7 +57,7 @@
 @container (max-width:959px){
   .sbar .sbar-num .sbar-pop{flex-direction:column;align-items:center;gap:0}
   .sbar .sbar-num small{font-size:clamp(12px,1.7cqw,15px);line-height:1.1}
-  .sbar .sbar-plate .sbar-name{top:50%;right:auto;min-width:0;left:calc(50% - (var(--h) + var(--n))/2*var(--H)*var(--turn)*.95);transform:translate(-50%,-50%) rotate(180deg);writing-mode:vertical-rl;font-size:clamp(13px,3.9cqw,17px);line-height:1}
+  .sbar .sbar-plate .sbar-name{top:50%;right:auto;min-width:0;left:calc(50% - (var(--h) + var(--n))/2*var(--H)*var(--turn)*.95);transform:translate(-50%,-50%) rotate(180deg);writing-mode:vertical-rl;font-size:clamp(13px,3.9cqw,16px);line-height:1}
   .sbar [data-id=pull]{--c:#5f94ec}
   .sbar [data-id=carry]{--c:#45b180}
   .sbar [data-id=squat]{--c:#f26c55}
@@ -98,24 +98,26 @@ button.sbar-plate::before{content:'';position:absolute;inset:calc(-1*var(--top))
 .setbar .sbar-num small{font-size:15px;line-height:1.05;color:var(--s-ink,#1c1e24)}
 @container (min-width:520px){.setbar .sbar-rig{--top:42px}.setbar .sbar-pop{flex-direction:row;align-items:baseline;gap:.3em}.setbar .sbar-num b{font-size:30px}.setbar .sbar-num small{font-size:18px}}
 .setbar-clip{--c:var(--s-steel,#aeb6bd);--h:.3;position:absolute;top:var(--top);height:var(--H);left:calc(var(--inner) + var(--H)*.045 + (100% - var(--inner) - var(--H)*.045 - var(--tip))*var(--x)/var(--span));width:14px}
-.chalk{position:absolute;pointer-events:none;z-index:5}
-.chalk i{position:absolute;display:block;border-radius:50%;background:radial-gradient(closest-side,#fff 56%,#fbf7f3 70%,rgba(196,176,162,.62) 84%,rgba(196,176,162,0))}
+.chalk{position:absolute;z-index:0;pointer-events:none}
+.chalk i{position:absolute;display:block;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(130,100,84,.45)}
+.chalk-puff{filter:drop-shadow(0 2px 4px rgba(120,84,66,.5))}
+.chalk-puff i{background:radial-gradient(closest-side,#fff 66%,rgba(255,255,255,0));box-shadow:none}
+.setbar-plates,.setbar-clip{z-index:1}
 
 /* Weeks on pegs. */
 .pegs{position:relative;container-type:inline-size}
 .pegs-row{--t:clamp(24px,6.4cqw,44px);--post:20px;display:grid;grid-template-columns:repeat(var(--weeks),minmax(0,1fr));margin:0;padding:0 5%;list-style:none}
 .peg{position:relative;display:flex;flex-direction:column;align-items:center;margin:0;padding:0}
-.peg-stack{position:relative;display:block;width:min(90%,180px);height:calc((var(--room) + .3)*var(--t) + var(--post) + 54px)}
+.peg-stack{position:relative;z-index:1;display:block;width:min(90%,180px);height:calc((var(--room) + .3)*var(--t) + var(--post) + 54px)}
 .peg-post{position:absolute;left:50%;bottom:-8px;width:12px;margin-left:-6px;height:calc(var(--n)*var(--t) + var(--post) + 8px);border-radius:6px 6px 0 0;background:linear-gradient(90deg,#8a949c,#fff 35%,var(--s-steel,#aeb6bd) 65%,var(--s-steel-deep,#79838c))}
 .flat{--ry:calc(var(--t)*.34);position:absolute;left:calc((1 - var(--w))*50%);right:calc((1 - var(--w))*50%);height:var(--t);bottom:calc(var(--i)*var(--t))}
 .flat i{position:absolute;inset:calc(-1*var(--ry)) 0;border-radius:50%/calc(var(--ry)*1.02);background:linear-gradient(90deg,rgba(40,20,60,.16),rgba(255,255,255,.42) 16%,rgba(255,255,255,.12) 40%,rgba(255,255,255,0) 60%,rgba(40,20,60,.22)),var(--c);box-shadow:0 3px 5px -1px rgba(38,30,60,.28)}
 .flat::after{content:'';position:absolute;z-index:1;left:0;right:0;top:calc(-1*var(--ry));height:calc(var(--ry)*2);border-radius:50%;background:radial-gradient(closest-side,rgba(40,20,60,.2) 18%,rgba(255,255,255,.2) 19%,rgba(255,255,255,.2) 62%,rgba(255,255,255,.55) 64%,rgba(255,255,255,.36) 74%),var(--c)}
 .peg-ghost{position:absolute;left:4%;right:4%;bottom:calc(var(--i)*var(--t) - var(--t)*.3);height:calc(var(--t)*1.6);border:2px dashed #b98f58;border-radius:50%/calc(var(--t)*.34);background:rgba(255,255,255,.35)}
-.peg-num{position:absolute;z-index:2;left:0;right:0;text-align:center;bottom:calc(var(--n)*var(--t) + var(--post) + 62px);font-family:'Schibsted Grotesk',sans-serif;line-height:1}
+.peg-num{position:absolute;z-index:0;left:0;right:0;text-align:center;bottom:calc(var(--n)*var(--t) + var(--post) + 62px);font-family:'Schibsted Grotesk',sans-serif;line-height:1}
 .peg-num b{display:inline-block;font-size:clamp(24px,7cqw,38px);letter-spacing:-.04em}
 .peg-label{order:3;display:block;padding-top:34px;font-family:Atkinson,'Atkinson Hyperlegible Next',sans-serif;font-weight:600;font-size:15px;line-height:20px}
 .pegs-base{position:absolute;left:0;right:0;bottom:28px;height:22px;border-radius:11px;background:linear-gradient(180deg,#f2d6a8,#e0b67c 60%,#c99a5c);box-shadow:0 12px 18px -10px rgba(90,60,20,.5)}
-.pegs.is-parked .flat,.pegs.is-parked .peg-num{opacity:0}
 
 /* The hero bar loads itself from first paint: a plate slides in from the open end, knocks the ones before it and settles. */
 @media (prefers-reduced-motion:no-preference){

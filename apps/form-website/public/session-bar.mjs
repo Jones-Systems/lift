@@ -158,6 +158,8 @@ function draw(plate) {
 const TRIPS = {
   slide: {ms: 330, path: p => ({along: p * (1.5 - .5 * p), fade: clamp(p * 7)})},
   drop: {ms: 340, path: p => ({along: 1 - (1 - p) ** 2, up: 1 - p * p, tilt: 1 - p, fade: clamp(p * 5)})},
+  // Out along the bar and home again, for plates the visitor can already see.
+  fan: {ms: 380, path: p => p < .4 ? {along: (1 - p / .4) ** 2, fade: 1} : {along: (p - .4) / .6 * (1.5 - .5 * (p - .4) / .6), fade: 1}},
   back: {ms: 220, path: p => ({along: 1 - (1 - p) ** 2, up: 1 - p * p, tilt: 1 - p, fade: 1})},
   leave: {ms: 330, path: p => ({along: p ** 1.8, fade: clamp((1 - p) * 4)})},
   tip: {ms: 520, path: p => ({along: p, toss: p, tilt: p, fade: clamp((1 - p) * 2.6)})}
@@ -188,7 +190,7 @@ function rig(root) {
     if (trip.time < 0) return;
     plate.parked = false;
     const {ms, path} = TRIPS[trip.kind];
-    const share = Math.min(1, trip.time / ms), now = path(share);
+    const share = Math.min(1, trip.time / (trip.ms ?? ms)), now = path(share);
     plate.x.value = mix(trip.x, trip.to ?? plate.x.rest, now.along);
     plate.y = now.toss === undefined ? trip.y * (now.up ?? 0) : trip.y - trip.lift * 4 * now.toss * (.62 - now.toss);
     plate.tilt = now.toss === undefined ? trip.tilt * (now.tilt ?? 0) : trip.tilt * now.tilt;
@@ -234,8 +236,8 @@ function rig(root) {
     start() { root.classList.add('is-moving'); wake(step); },
     after(ms, run) { later.push({at: clock + ms, run}); },
     forget() { later.length = 0; },
-    send(plate, kind, {wait = 0, x, to, y = 0, tilt = 0, lift = 0, force = 1} = {}) {
-      plate.trip = {kind, time: -wait, x: x ?? plate.x.value, to, y, tilt, lift, force, fade: kind === 'leave' || kind === 'tip' ? 1 : 0};
+    send(plate, kind, {wait = 0, ms, x, to, y = 0, tilt = 0, lift = 0, force = 1} = {}) {
+      plate.trip = {kind, ms, time: -wait, x: x ?? plate.x.value, to, y, tilt, lift, force, fade: kind === 'slide' || kind === 'drop' ? 0 : 1};
       if (wait > 0) plate.parked = kind === 'slide' || kind === 'drop';
     },
     hop(plate, power = 1) {
@@ -262,28 +264,6 @@ function rig(root) {
   };
 }
 
-/**
- * Calls `park` while an element is still just below the screen, so the visitor never sees it finished and then empty.
- * If nobody starts the arrival soon after it shows, `arrive` runs anyway: content never waits on another script.
- */
-function onApproach(element, park, arrive) {
-  if (calm() || !('IntersectionObserver' in window) || element.dataset.arrive === 'off') return;
-  const near = new IntersectionObserver(entries => {
-    const entry = entries.at(-1);
-    if (!entry.isIntersecting) return;
-    near.disconnect();
-    if (entry.boundingClientRect.top < innerHeight - 8) return;
-    park();
-    const seen = new IntersectionObserver(shown => {
-      if (!shown.at(-1).isIntersecting) return;
-      seen.disconnect();
-      setTimeout(arrive, 260);
-    }, {threshold: .3});
-    seen.observe(element);
-  }, {rootMargin: '0px 0px 160px 0px'});
-  near.observe(element);
-}
-
 const mounted = new WeakMap();
 
 /** Brings a session bar to life. Without it the static bar is already complete. */
@@ -293,7 +273,7 @@ export function mountBar(root) {
   const track = root.querySelector('.sbar-plates');
   const machine = rig(root);
   const listeners = new Set();
-  let selected = null, armed = false, width = 0, height = 0, turn = 0;
+  let selected = null, width = 0, height = 0, turn = 0;
 
   function measure() {
     width = track.clientWidth; height = track.clientHeight;
@@ -334,42 +314,19 @@ export function mountBar(root) {
     Promise.allSettled(running.map(animation => animation.finished)).then(arrived);
   }
 
-  function park() {
-    settle(measure());
-    armed = true;
-    for (const plate of inOrder()) { plate.parked = true; draw(plate); }
-  }
-
-  function load({from = 'right'} = {}) {
+  // The plates spread along the bar and knock back together one after another. They start from where they are,
+  // so a visitor who already sees the bar never sees it empty.
+  function load() {
     if (calm() || mini) { machine.still(); return; }
-    if (hero) {
-      if (!root.hasAttribute('data-arrived')) return;
-      settle(measure());
-      inOrder().forEach((plate, index) => machine.after(index * 60, () => machine.hop(plate, .4)));
-      machine.start();
-      return;
-    }
+    if (hero && !root.hasAttribute('data-arrived')) return;
     const unit = measure();
     settle(unit);
-    const row = inOrder(), fresh = armed;
-    armed = false;
-    const gap = Math.min(135, 760 / Math.max(1, row.length - 1));
+    const row = inOrder(), last = row.at(-1);
+    if (!last) return;
+    const gap = Math.min(110, 560 / Math.max(1, row.length - 1)), room = Math.max(width * .04, width - last.x.rest - last.m.rest);
     row.forEach((plate, index) => {
-      const label = plate.element.querySelector('.sbar-pop');
-      if (label) label.style.opacity = 0;
-      plate.landed = popNumber;
-      if (fresh) {
-        if (from === 'top') machine.send(plate, 'drop', {wait: index * gap, x: plate.x.rest + 40, y: -height * .5, tilt: 9});
-        else machine.send(plate, 'slide', {wait: index * gap, x: width + 50 + plate.m.rest * .3});
-      } else {
-        // Already on screen: the plates that are there spread along the bar first, so it never looks empty.
-        const room = Math.max(0, width - (row.at(-1).x.rest + row.at(-1).m.rest)) + width * .12;
-        plate.landed = null;
-        if (label) label.style.removeProperty('opacity');
-        plate.x.rest = plate.x.rest;
-        machine.send(plate, 'slide', {wait: 0, x: plate.x.rest + room * (index + 1) / row.length});
-        plate.trip.time = 0;
-      }
+      plate.landed = () => bump(plate.element.querySelector('.sbar-pop'));
+      machine.send(plate, 'fan', {ms: 400 + index * gap, x: plate.x.rest + room * (index + 1) / row.length});
     });
     machine.start();
   }
@@ -444,6 +401,12 @@ export function mountBar(root) {
         plate.gone = false; element.hidden = false; element.style.zIndex = '';
         arriving.push({plate, next, returning});
       }
+    }
+    // The scale can change with the session. Plates on their way out keep the size they had.
+    for (const plate of machine.bodies) if (plate.gone && !plate.element.hidden) {
+      plate.m.snap(plate.m.value);
+      plate.element.style.setProperty('--m', plate.m.value / unit);
+      plate.element.style.setProperty('--x', plate.x.rest / unit);
     }
     settle(unit, {snap: false});
     const stays = Math.max(-1, ...machine.bodies.filter(plate => !plate.gone && !arriving.some(item => item.plate === plate)).map(plate => plate.x.rest));
@@ -536,29 +499,34 @@ export function mountBar(root) {
     onSelect(listener) { listeners.add(listener); return () => listeners.delete(listener); }
   };
   mounted.set(root, api);
-  if (!mini && !hero) onApproach(root, park, () => { if (armed) load(); });
   return api;
 }
 
-/** A small burst of chalk where two plates meet. */
-function chalk(host, x, y, {count = 11, reach = 52} = {}) {
+/** A burst of chalk where two plates meet: soft puffs and a few flecks, all behind the plates so labels stay clear. */
+function chalk(host, x, y, {count = 10, reach = 60, down = false} = {}) {
   if (calm() || !host.animate) return;
-  const cloud = document.createElement('span');
-  cloud.className = 'chalk'; cloud.setAttribute('aria-hidden', 'true');
-  cloud.style.cssText = `left:${x}px;top:${y}px`;
-  for (let index = 0; index < count; index += 1) {
-    const grain = document.createElement('i'), angle = -Math.PI * (index + .5) / count + (Math.random() - .5) * .5, far = reach * (.45 + Math.random() * .75), wide = 20 + Math.random() * 26;
-    const across = Math.cos(angle) * far, up = Math.sin(angle) * far * .8;
-    grain.style.cssText = `width:${wide}px;height:${wide}px;margin:${-wide / 2}px`;
-    cloud.append(grain);
-    grain.animate([
-      {transform: 'scale(.35)', opacity: 1, easing: 'cubic-bezier(.1,.8,.3,1)'},
-      {transform: `translate(${across * .85}px,${up * .85}px) scale(1)`, opacity: 1, offset: .45, easing: 'ease-in'},
-      {transform: `translate(${across}px,${up - 10}px) scale(1.35)`, opacity: 0}
-    ], {duration: 440 + Math.random() * 140, fill: 'forwards'});
-  }
-  host.append(cloud);
-  setTimeout(() => cloud.remove(), 640);
+  const side = down ? -1 : 1;
+  const burst = (name, total, size, far, ms) => {
+    const cloud = document.createElement('span');
+    cloud.className = `chalk ${name}`; cloud.setAttribute('aria-hidden', 'true');
+    cloud.style.cssText = `left:${x}px;top:${y}px`;
+    for (let index = 0; index < total; index += 1) {
+      const grain = document.createElement('i'), angle = Math.PI * (index + .5) / total + (Math.random() - .5) * .5;
+      const wide = size * (.6 + Math.random() * .8), away = far * (.55 + Math.random() * .6);
+      const across = Math.max(wide / 2 + 6 - x, Math.cos(angle) * away), up = -Math.sin(angle) * away * .72 * side;
+      grain.style.cssText = `width:${wide}px;height:${wide}px;margin:${-wide / 2}px`;
+      cloud.append(grain);
+      grain.animate([
+        {transform: 'scale(.4)', opacity: 1, easing: 'cubic-bezier(.1,.8,.3,1)'},
+        {transform: `translate(${across * .88}px,${up * .88}px) scale(1)`, opacity: 1, offset: .42, easing: 'ease-in'},
+        {transform: `translate(${across}px,${up - 6}px) scale(${name ? 1.3 : .5})`, opacity: 0}
+      ], {duration: ms * (.85 + Math.random() * .25), fill: 'forwards'});
+    }
+    host.append(cloud);
+    setTimeout(() => cloud.remove(), ms * 1.15);
+  };
+  burst('chalk-puff', count, 42, reach, 520);
+  burst('', count, 7, reach * 1.45, 480);
 }
 
 const setSize = ({reps, kg}) => ({m: mix(.62, 1, clamp((reps - 5) / 10)), h: mix(.6, 1, clamp(((kg || 4) - 4) / 26))});
@@ -584,11 +552,18 @@ export function mountSetBar(root) {
       if (!root.classList.contains('is-moving')) { set.x.snap(set.x.rest); set.m.snap(set.m.rest); }
       at += set.m0;
     }
+  }
+  // Outlines wait where they are until a plate lands in one, then the empty ones close up behind it.
+  function closeUp(unit) {
+    let at = sets.reduce((sum, set) => sum + set.m0, 0);
     ghosts.forEach((ghost, index) => {
       ghost.toggleAttribute('data-filled', index < sets.length);
-      if (index >= sets.length) { ghost.style.setProperty('--x', at.toFixed(3)); at += Math.min(1, (target - at) / Math.max(1, target - index)); }
+      if (index < sets.length) return;
+      const from = Number(ghost.style.getPropertyValue('--x')) - at;
+      ghost.style.setProperty('--x', at.toFixed(3));
+      if (from && !calm()) ghost.animate([{transform: `translateX(${from * unit}px)`}, {transform: 'translateX(-4px)', offset: .7}, {transform: 'none'}], {duration: 260, easing: 'ease-out'});
+      at += 1;
     });
-    return at;
   }
 
   function add({reps, kg}) {
@@ -608,14 +583,17 @@ export function mountSetBar(root) {
     const last = number === target;
     if (last) clip.hidden = false;
     clip.style.setProperty('--x', sets.reduce((sum, each) => sum + each.m0, 0).toFixed(3));
-    if (calm()) return;
+    if (calm()) { closeUp(unit); return; }
     item.querySelector('.sbar-pop').style.opacity = 0;
-    const high = frameElement.clientHeight, plateHigh = h * track.clientHeight;
+    const plateHigh = h * track.clientHeight;
     set.landed = () => {
       const label = item.querySelector('.sbar-pop');
       label.style.removeProperty('opacity'); pop(label, {size: 1.3});
-      const left = track.offsetLeft + set.x.rest;
-      chalk(frameElement, left, high / 2 - plateHigh / 2 + 8, {count: last ? 15 : 11, reach: last ? 74 : 54});
+      if (set.gone) return;
+      const left = track.offsetLeft + set.x.rest, middle = track.offsetTop + track.clientHeight / 2;
+      chalk(frameElement, left, middle - plateHigh / 2 + 4, {count: last ? 14 : 10, reach: last ? 88 : 64});
+      chalk(frameElement, left, middle + plateHigh / 2 - 4, {count: 5, reach: 34, down: true});
+      closeUp(unit);
       if (last) celebrate();
     };
     machine.send(set, 'slide', {x: track.clientWidth + 60, force: 1.25});
@@ -624,11 +602,11 @@ export function mountSetBar(root) {
   }
 
   function celebrate() {
-    sets.forEach((set, index) => machine.after(110 + index * 70, () => { machine.hop(set, .95); bump(set.element.querySelector('.sbar-pop')); }));
-    machine.after(300, () => {
+    sets.forEach((set, index) => machine.after(50 + index * 65, () => { machine.hop(set, .95); bump(set.element.querySelector('.sbar-pop')); }));
+    machine.after(130, () => {
       clip.style.opacity = '';
-      clipped = clip.animate([{transform: 'translateX(140px)', opacity: 0}, {transform: 'translateX(60px)', opacity: 1, offset: .3}, {transform: 'translateX(-4px)', offset: .72}, {transform: 'none'}], {duration: 320, easing: 'cubic-bezier(.4,.1,.6,1)'});
-      clipped.finished.then(() => { machine.dip.speed += 90; machine.start(); chalk(frameElement, track.offsetLeft + clip.offsetLeft, frameElement.clientHeight / 2 - 24, {count: 11, reach: 60}); }, () => {});
+      clipped = clip.animate([{transform: 'translateX(140px)', opacity: 0}, {transform: 'translateX(60px)', opacity: 1, offset: .3}, {transform: 'translateX(-4px)', offset: .72}, {transform: 'none'}], {duration: 290, easing: 'cubic-bezier(.4,.1,.6,1)'});
+      clipped.finished.then(() => { machine.dip.speed += 90; machine.start(); chalk(frameElement, clip.offsetLeft + 8, track.offsetTop + track.clientHeight * .36, {count: 6, reach: 40}); }, () => {});
     });
   }
 
@@ -643,7 +621,7 @@ export function mountSetBar(root) {
       if (calm()) set.left();
       else machine.send(set, 'leave', {to: track.clientWidth + 40 + index * 30});
     });
-    arrange(unit);
+    closeUp(unit);
     if (leaving.length && !calm()) machine.start();
   }
 
@@ -656,38 +634,37 @@ export function mountSetBar(root) {
 export function mountPegs(root) {
   if (mounted.has(root)) return mounted.get(root);
   const columns = [...root.querySelectorAll('.peg')];
-  let armed = false;
-  const parts = column => ({number: column.querySelector('.peg-num'), figure: column.querySelector('.peg-num b'), plates: [...column.querySelectorAll('.flat')], post: column.querySelector('.peg-post')});
+  const parts = column => ({number: column.querySelector('.peg-num'), figure: column.querySelector('.peg-num b'), plates: [...column.querySelectorAll('.flat')]});
 
-  const FALL = [{transform: 'translateY(-170px) rotate(-7deg)', opacity: 0}, {opacity: 1, offset: .2}, {transform: 'translateY(0) rotate(0)', offset: .55, easing: 'cubic-bezier(.2,.7,.4,1)'}, {transform: 'translateY(-11px) rotate(1.6deg)', offset: .74, easing: 'cubic-bezier(.6,0,.8,.4)'}, {transform: 'translateY(0) rotate(0)', offset: .9}, {transform: 'none'}];
-  const drop = (plate, delay) => plate.animate(FALL, {duration: 520, delay, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'backwards'});
+  const FALL = [{transform: 'translateY(-150px) rotate(-7deg)', opacity: 0}, {opacity: 1, offset: .1}, {transform: 'none', offset: .52, easing: 'cubic-bezier(.2,.7,.4,1)'}, {transform: 'translateY(-12px) rotate(1.6deg)', offset: .72, easing: 'cubic-bezier(.6,0,.8,.4)'}, {transform: 'none', offset: .9}, {transform: 'none'}];
+  const drop = (plate, delay) => plate.animate(FALL, {duration: 500, delay, easing: 'cubic-bezier(.4,.15,.85,.65)', fill: 'backwards'});
 
-  function park() { armed = true; root.classList.add('is-parked'); }
-
+  // The stacks jump off their pegs, top plate first, and drop back one by one while the numbers count them in.
   function load() {
-    root.classList.remove('is-parked');
-    armed = false;
     if (calm()) return;
-    let order = 0;
     columns.forEach((column, across) => {
-      const {number, figure, plates} = parts(column), final = Number(column.dataset.count), live = column.querySelector('.peg-ghost');
-      const high = plates[0]?.offsetHeight ?? 0;
+      const {figure, plates} = parts(column), final = Number(column.dataset.count);
       if (!plates.length) return;
-      const frames = [], starts = plates.map((_, index) => across * 90 + index * 130);
-      const total = starts.at(-1) + 520;
-      starts.forEach((start, index) => {
-        frames.push({transform: `translateY(${(final - index) * high}px)`, offset: clamp((start + 260) / total)});
-        frames.push({transform: `translateY(${(final - index - 1) * high - 5}px)`, offset: clamp((start + 330) / total)});
-        frames.push({transform: `translateY(${(final - index - 1) * high}px)`, offset: clamp((start + 420) / total)});
-      });
-      frames.sort((a, b) => a.offset - b.offset);
-      if (!live) number.animate([{...frames[0], offset: 0}, ...frames, {transform: 'none', offset: 1}], {duration: total});
-      plates.forEach((plate, index) => {
-        drop(plate, starts[index]);
-        setTimeout(() => { if (Number(column.dataset.count) === final) figure.textContent = index + 1; }, starts[index] + 290);
-      });
+      const leave = 150, rise = plates[0].offsetHeight * plates.length + 30;
       figure.textContent = 0;
-      order += plates.length;
+      plates.forEach((plate, index) => {
+        const up = across * 40 + (plates.length - 1 - index) * 25, down = across * 80 + leave + 120 + index * 125, total = down + 400;
+        const high = `translateY(${-rise - index * 7}px) rotate(${index % 2 ? 6 : -6}deg)`;
+        plate.animate([
+          {transform: 'none', offset: 0},
+          {transform: 'none', offset: up / total, easing: 'cubic-bezier(.1,.7,.4,1)'},
+          {transform: high, offset: Math.min(up + leave, down) / total},
+          {transform: high, offset: down / total, easing: 'cubic-bezier(.5,.05,.9,.6)'},
+          {transform: 'none', offset: (down + 180) / total, easing: 'cubic-bezier(.2,.7,.4,1)'},
+          {transform: 'translateY(-11px) rotate(1.5deg)', offset: (down + 270) / total, easing: 'cubic-bezier(.6,0,.8,.4)'},
+          {transform: 'none', offset: (down + 350) / total},
+          {transform: 'none', offset: 1}
+        ], {duration: total});
+        setTimeout(() => {
+          if (Number(column.dataset.count) === final) figure.textContent = index + 1;
+          bump(figure);
+        }, down + 180);
+      });
     });
   }
 
@@ -704,12 +681,11 @@ export function mountPegs(root) {
     if (calm()) return;
     const plate = stack.lastElementChild;
     drop(plate, 0);
-    if (climbs) number.animate([{transform: `translateY(${plate.offsetHeight}px)`}, {transform: `translateY(${plate.offsetHeight}px)`, offset: .45}, {transform: 'translateY(-8px)', offset: .7}, {transform: 'none'}], {duration: 520});
-    bump(figure);
+    if (climbs) number.animate([{transform: `translateY(${plate.offsetHeight}px)`}, {transform: `translateY(${plate.offsetHeight}px)`, offset: .5}, {transform: 'translateY(-8px)', offset: .72}, {transform: 'none'}], {duration: 500});
+    figure.animate([{transform: 'none'}, {transform: 'none', offset: .5}, {transform: 'translateY(-10%) scale(1.25)', offset: .72}, {transform: 'none'}], {duration: 560});
   }
 
   const api = {load, add};
   mounted.set(root, api);
-  onApproach(root, park, () => { if (armed) load(); });
   return api;
 }

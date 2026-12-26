@@ -148,6 +148,8 @@ body[data-site=session]{
 .sx-adapt .k-why .k-col-icon{background:var(--s-blue);color:#fff}
 [data-site=session] .sx-adapt-more{display:flex;flex-wrap:wrap;gap:4px 32px;max-width:none;margin:34px 0 0}
 
+[data-site=session] .sx-back{display:inline-block;margin-left:14px;padding:6px 16px;border-radius:99px 99px 99px 6px;background:var(--s-green-soft);color:#17573a;font-size:18px;line-height:1.3;letter-spacing:0;vertical-align:.3em}
+
 /* Carry: someone walks the width of the page as you scroll */
 .sx-carry{position:relative;overflow:clip;background:var(--s-green-soft);border-radius:clamp(48px,7vw,110px) clamp(48px,7vw,110px) 0 0}
 .sx-carry-copy{max-width:1504px;margin-inline:auto;padding:clamp(70px,7vw,110px) var(--s-gutter) 0}
@@ -254,3 +256,8 @@ body[data-site=session]{
   [data-site=session] .v-footer nav{grid-template-columns:1fr}[data-site=session] .v-footer-top{gap:22px}[data-site=session] .v-footer-top p{margin-bottom:0}
 }
 @media(prefers-reduced-motion:reduce){.sx-shelf a:hover,.sx-say:hover{transform:none}}
+@media(max-width:380px){
+  [data-site=session] .v-header nav{gap:6px}[data-site=session] .v-header nav a{font-size:14.5px;white-space:nowrap}
+  [data-site=session] .demo-panel{padding:14px}
+  [data-site=session] .demo-panel .demo-tabs button{padding:8px 3px;font-size:12.5px;letter-spacing:-.01em}
+}

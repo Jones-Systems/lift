@@ -4,6 +4,9 @@ import {BASE, MINUTES, buildSession} from '../../public/session-model.mjs';
 import {figure} from '../../public/session-figure.mjs';
 import {sessionBar} from '../../public/session-bar.mjs';
 
+// A title may wrap between words, never inside "weight-loss".
+const title = article => e(article.title).replace(/\w+(?:-\w+)+/g, '<span class="sp-whole">$&</span>');
+
 export const pageScript = '/assets/session-pages.mjs';
 
 const plate = (colour, extra = '') => `<i class="sp-plate sp-${colour}${extra ? ` ${extra}` : ''}"></i>`;
@@ -23,7 +26,7 @@ const covers = {
   'a-routine-map-without-a-weight-promise': {colour: 'blue', move: 'hinge'},
   'ask-about-access-before-a-visit': {colour: 'cool', move: 'carry'},
   'a-clearance-note-is-not-a-training-program': {colour: 'lilac', move: 'breathe'},
-  'keep-your-discharge-instructions-readable': {colour: 'prep', move: 'breathe'}
+  'keep-your-discharge-instructions-readable': {colour: 'coral', move: 'breathe'}
 };
 const coverOf = slug => covers[slug] ?? {colour: 'amber', move: 'breathe'};
 
@@ -40,7 +43,7 @@ function howPage() {
     <header class="sp-top v-container"><h1>A plan you can understand.</h1><p class="sp-lede">Form is developing a more personal approach to strength and movement. Walk along the bar to see what this working preview shows, then try it. Further down is what isn’t here yet.</p></header>
     <section class="sp-walk" aria-labelledby="how-walk-title" data-walk>
       <div class="v-container"><h2 id="how-walk-title">One connected practice.</h2></div>
-      <div class="sp-walk-stage v-container" aria-hidden="true"><b class="sp-rod"></b><div class="sp-walk-plates sp-arrive">${stops.map(([id, , , colour], index) => `<span style="--i:${index}" data-plate-for="${id}">${plate(colour)}</span>`).join('')}</div><div class="sp-walker" data-walker>${figure('carry', {t: 0.15})}</div></div>
+      <div class="sp-walk-stage v-container" aria-hidden="true"><b class="sp-rod"></b><div class="sp-walk-plates">${stops.map(([id, , , colour], index) => `<span class="sp-mv${index === stops.length - 1 ? ' sp-last' : ''}" style="--i:${index}" data-plate-for="${id}">${plate(colour)}</span>`).join('')}</div><div class="sp-walker" data-walker>${figure('carry', {t: 0.15})}</div></div>
       <div class="sp-ground"><ol class="sp-stops v-container">${stops.map(([id, name, text, colour]) => `<li><a class="sp-stop sp-${colour}" href="#demo" data-demo-jump="${id}"><strong>${name}</strong><span>${text}</span></a></li>`).join('')}</ol></div>
     </section>
     <section class="sp-try" aria-labelledby="how-try-title">
@@ -63,7 +66,7 @@ function usesPage({base, useCases}) {
     <header class="sp-top v-container"><h1>Room for real life.</h1><p class="sp-lede">Three people, three different starting points, with context and clear limits. The examples illustrate a product in development.</p></header>
     <div class="sp-lineup v-container sp-arrive"><b class="sp-rod" aria-hidden="true"></b>${useCases.map((item, index) => {
       const look = looks[item.id];
-      return `<article class="sp-start sp-${look.colour}" style="--i:${index}"><div class="sp-start-stage" aria-hidden="true"><span class="sp-field"></span>${person(look.move, {t: look.t})}</div><div class="sp-start-copy"><h2>${e(item.name)}</h2><p>${e(item.text)}</p><a class="sp-go" href="${base}use-cases/${item.id}/">Explore this starting point<span class="sp-hidden">: ${e(item.name)}</span></a></div></article>`;
+      return `<article class="sp-start sp-${look.colour}" style="--i:${index}"><div class="sp-start-stage" aria-hidden="true"><span class="sp-field sp-mv${index === useCases.length - 1 ? ' sp-last' : ''}"></span>${person(look.move, {t: look.t})}</div><div class="sp-start-copy"><h2>${e(item.name)}</h2><p>${e(item.text)}</p><a class="sp-go" href="${base}use-cases/${item.id}/">Explore this starting point<span class="sp-hidden">: ${e(item.name)}</span></a></div></article>`;
     }).join('')}</div>
   </div>`;
 }
@@ -74,7 +77,7 @@ function lengths() {
   return `<section class="sp-lengths v-container" aria-labelledby="lengths-title" data-lengths>
     <div class="sp-lengths-head"><h2 id="lengths-title">One Wednesday, three lengths.</h2><div class="sp-lengths-pick" role="group" aria-label="Sample session length">${MINUTES.strength.map(minutes => `<button type="button" data-length="${minutes}" aria-pressed="${minutes === BASE.minutes}">${minutes} min</button>`).join('')}</div></div>
     ${sessionBar(session, {size: 'full'})}
-    <p class="sp-lengths-why" role="status" data-length-why>${e(session.why[0])}</p>
+    <div class="sp-lengths-why" role="status"><p data-length-change><strong>${session.label}:</strong> ${e(session.trimmed.join('. '))}</p><p data-length-why>${e(session.why[0])}</p></div>
   </section>`;
 }
 
@@ -83,11 +86,11 @@ function usePage({base, useCases, articles, item}) {
   const reading = articles.find(article => article.slug === item.reading);
   const others = useCases.filter(other => other.id !== item.id);
   return `<div class="sp sp-use sp-${look.colour}">
-    <header class="sp-use-top v-container"><div class="sp-use-field sp-arrive" aria-hidden="true"><b class="sp-rod"></b><span class="sp-field" style="--i:0"></span>${person(look.move, {t: look.t})}</div><div class="sp-use-copy"><h1>${e(item.name)}</h1><p class="sp-lede">${e(item.text)}</p><a class="v-button" href="#demo">Explore the sample</a></div></header>
+    <header class="sp-use-top v-container"><div class="sp-use-field sp-arrive" aria-hidden="true"><b class="sp-rod"></b><span class="sp-field sp-mv sp-last"></span>${person(look.move, {t: look.t})}</div><div class="sp-use-copy"><h1>${e(item.name)}</h1><p class="sp-lede">${e(item.text)}</p><a class="v-button" href="#demo">Explore the sample</a></div></header>
     ${item.id === 'everyday-strength' ? lengths() : ''}
     <section class="sp-context v-container" aria-labelledby="context-title">
       <div class="sp-context-copy"><h2 id="context-title">Context comes first.</h2>${item.detail.split(/(?<=\.) (?=The working|The preview|Follow the|Form does not)/).map(text => `<p>${e(text)}</p>`).join('')}
-        ${reading ? `<a class="sp-slab sp-${coverOf(reading.slug).colour}" href="${reading.href}"><small>Related reading</small><strong>${e(reading.title)}</strong></a>` : `<p><a class="sp-go" href="${base}journal/${item.reading}/">Related reading</a></p>`}</div>
+        ${reading ? `<a class="sp-slab sp-${coverOf(reading.slug).colour}" href="${reading.href}"><small>Related reading</small><strong>${title(reading)}</strong></a>` : `<p><a class="sp-go" href="${base}journal/${item.reading}/">Related reading</a></p>`}</div>
       <div id="demo" class="sp-demo">${demoPanel()}</div>
     </section>
     <nav class="sp-others v-container" aria-label="Other starting points"><h2>Or start somewhere else.</h2>${others.map(other => `<a class="sp-other sp-${looks[other.id].colour}" href="${base}use-cases/${other.id}/">${person(looks[other.id].move, {t: looks[other.id].t})}<strong>${e(other.name)}</strong></a>`).join('')}</nav>
@@ -100,7 +103,7 @@ const pileOrder = ['review-your-week-without-chasing-a-streak', 'before-your-fir
 const week = () => {
   const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   const block = (day, row, fill, extra = '') => `<rect${extra} x="${day * 62 + 14}" y="${118 - row * 25}" width="50" height="23" rx="10" style="fill:var(--${fill})"/>`;
-  return `<svg class="sp-week" viewBox="0 0 448 190" aria-hidden="true" focusable="false" data-week>${days.map((_, day) => `<rect x="${day * 62 + 34}" y="38" width="10" height="106" rx="5" style="fill:var(--s-steel)"/>`).join('')}<rect x="2" y="141" width="444" height="14" rx="7" style="fill:var(--s-steel-deep)"/>${block(0, 0, 's-red')}${block(0, 1, 's-blue')}${block(4, 0, 's-green')}${block(4, 1, 's-red')}${block(4, 2, 's-amber')}${block(5, 0, 's-cool')}<g data-week-move transform="translate(62 0)">${block(2, 0, 's-blue')}${block(2, 1, 's-lilac')}</g>${days.map((day, index) => `<text x="${index * 62 + 39}" y="182" text-anchor="middle">${day}</text>`).join('')}</svg>`;
+  return `<svg class="sp-week" viewBox="0 0 448 190" aria-hidden="true" focusable="false" data-week>${days.map((_, day) => `<rect x="${day * 62 + 34}" y="38" width="10" height="106" rx="5" style="fill:var(--s-steel)"/>`).join('')}<rect x="2" y="141" width="444" height="14" rx="7" style="fill:var(--s-steel-deep)"/>${block(0, 0, 's-red')}${block(0, 1, 's-blue')}${block(4, 0, 's-green')}${block(4, 1, 's-red')}${block(4, 2, 's-amber')}${block(5, 0, 's-cool')}<g data-week-move>${block(2, 0, 's-blue')}${block(2, 1, 's-lilac')}</g>${days.map((day, index) => `<text x="${index * 62 + 39}" y="182" text-anchor="middle">${day}</text>`).join('')}</svg>`;
 };
 
 function journalPage({articles}) {
@@ -109,8 +112,8 @@ function journalPage({articles}) {
   const pile = articles.filter(article => article !== lead).sort((a, b) => place(a) - place(b));
   return `<div class="sp sp-journal"><div class="v-container sp-journal-in">
     <header class="sp-journal-top"><h1>The Form journal</h1><p class="sp-lede">Something to read on a rest day. General information with its sources linked, and practical planning prompts.</p></header>
-    <article class="sp-lead sp-${coverOf(lead.slug).colour}">${week()}<h2><a href="${lead.href}">${e(lead.title)}</a></h2><p>${e(lead.description)}</p><span class="sp-go" aria-hidden="true">Read the full article</span></article>
-    <section class="sp-pile" aria-label="More articles"><div class="sp-pile-reader" aria-hidden="true">${person('breathe', {t: 0})}</div><ul class="sp-arrive">${pile.map((article, index) => `<li style="--i:${index}"><a class="sp-slab sp-${coverOf(article.slug).colour}" href="${article.href}"><strong>${e(article.title)}</strong><span>${e(article.description)}</span></a></li>`).join('')}</ul></section>
+    <article class="sp-lead sp-${coverOf(lead.slug).colour}">${week()}<h2><a href="${lead.href}">${title(lead)}</a></h2><p>${e(lead.description)}</p><span class="sp-go" aria-hidden="true">Read the full article</span></article>
+    <section class="sp-pile" aria-label="More articles"><div class="sp-pile-reader" aria-hidden="true">${person('breathe', {t: 0})}</div><ul>${pile.map((article, index) => `<li class="sp-mv${index ? '' : ' sp-last'}" style="--i:${pile.length - 1 - index}"><a class="sp-slab sp-${coverOf(article.slug).colour}" href="${article.href}"><strong>${title(article)}</strong><span>${e(article.description)}</span></a></li>`).join('')}</ul></section>
     <p class="sp-review-note">An editorial review is not a clinical review. Each article says which one it has had.</p>
   </div></div>`;
 }
@@ -128,7 +131,7 @@ function articlePage({articles, html, slug}) {
   return `<div class="sp sp-read sp-${cover.colour}">
     <div class="sp-progress" data-progress aria-hidden="true"><b class="sp-rod"></b>${Array.from({length: parts}, (_, index) => plate(['red', 'blue', 'amber', 'green', 'lilac', 'cool'][index % 6])).join('')}</div>
     <article class="sp-article">${head ? `<header class="sp-article-head"><div class="v-container"><div class="sp-article-title">${head}</div>${person(cover.move, {t: 0})}</div></header>` : ''}<div class="sp-article-body v-container">${rest}</div></article>
-    <nav class="sp-next v-container" aria-label="More to read"><h2>One more?</h2>${next.map(article => `<a class="sp-slab sp-${coverOf(article.slug).colour}" href="${article.href}"><strong>${e(article.title)}</strong><span>${e(article.description)}</span></a>`).join('')}</nav>
+    <nav class="sp-next v-container" aria-label="More to read"><h2>One more?</h2>${next.map(article => `<a class="sp-slab sp-${coverOf(article.slug).colour}" href="${article.href}"><strong>${title(article)}</strong><span>${e(article.description)}</span></a>`).join('')}</nav>
   </div>`;
 }
 
@@ -150,7 +153,7 @@ function privacyPage() {
   return `<div class="sp sp-privacy">
     <header class="sp-top v-container"><h1>A clear preview.</h1><p class="sp-lede">These sample workspaces collect no credentials, no photos, no microphone audio and no health answers.</p></header>
     <section class="sp-forget" aria-labelledby="privacy-temp-title"><div class="v-container sp-forget-in" data-forget>
-      <div><h2 id="privacy-temp-title">Demo data stays temporary.</h2><p>Three things exist while you play, and only in this page’s memory. They are not sent to an account, kept in browser storage or used for analytics. Reloading clears them.</p><button type="button" class="v-button" data-forget-toggle hidden>Show me a reload</button><p class="sp-hidden" role="status" data-forget-status></p></div>
+      <div><h2 id="privacy-temp-title">Demo data stays temporary.</h2><p>Three things exist while you play, and only in this page’s memory. They are not sent to an account, kept in browser storage or used for analytics. Reloading clears them.</p><button type="button" class="v-button" data-forget-toggle hidden>Show me a reload</button><p class="sp-forget-status" role="status" data-forget-status></p></div>
       <ul class="sp-forget-bar" data-line><li class="sp-red" style="--i:0">Sample set counts</li><li class="sp-blue" style="--i:1">The length you chose</li><li class="sp-green" style="--i:2">The example you picked</li></ul>
     </div></section>
     <section class="sp-choices v-container" aria-labelledby="privacy-choices-title"><div><h2 id="privacy-choices-title">Later features get separate choices.</h2><p>Each of these needs its own clear choice, and a version that has been checked to work that way. This website doesn’t turn any of them on, and we don’t claim their privacy in production has been verified.</p><p><a class="sp-go" href="/privacy/">Read the product privacy readiness notes</a></p></div>
