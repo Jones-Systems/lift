@@ -3,7 +3,7 @@
 .sbar,.setbar,.pegs{--turn:.07;box-sizing:border-box;width:100%;min-width:0;color:var(--s-ink,#1c1e24);font-family:'Atkinson Hyperlegible Next',sans-serif}
 .sbar *,.setbar *,.pegs *{box-sizing:border-box}
 .sbar [hidden],.setbar [hidden]{display:none}
-.sbar,.setbar{container-type:inline-size;overflow-x:clip;overflow-y:visible}
+.sbar,.setbar{isolation:isolate;container-type:inline-size;overflow-x:clip;overflow-y:visible}
 .sbar-hero{margin-right:calc(-1*var(--sbar-bleed,0px));width:auto}
 
 .sbar-rig{--H:var(--sbar-h,clamp(190px,27cqw,320px));--top:clamp(50px,6cqw,74px);--bottom:14px;--inner:clamp(18px,4cqw,54px);--tip:clamp(14px,3cqw,36px);--steel:calc(var(--H)*.09);position:relative;height:calc(var(--H) + var(--top) + var(--bottom));transform-origin:0 50%}
@@ -13,7 +13,8 @@
 .sbar-steel i{position:absolute;top:calc(var(--top) + var(--H)/2);height:var(--steel);margin-top:calc(var(--steel)/-2);background:linear-gradient(180deg,#e9edf0,#fff 22%,var(--s-steel,#aeb6bd) 58%,var(--s-steel-deep,#79838c))}
 .sbar-steel .sbar-shaft{left:0;width:var(--inner);height:calc(var(--steel)*.62);margin-top:calc(var(--steel)*-.31)}
 .sbar-steel .sbar-sleeve{left:var(--inner);right:0;border-radius:0 calc(var(--steel)/2) calc(var(--steel)/2) 0;box-shadow:0 10px 16px -8px rgba(40,46,60,.35)}
-.sbar-hero .sbar-steel .sbar-sleeve{right:-40px}
+/* Give --sbar-bleed the distance to the edge of the screen and the open end runs off it; otherwise it ends rounded. */
+.sbar-hero .sbar-steel .sbar-sleeve{right:calc(-1*min(var(--sbar-bleed,0px),40px))}
 .sbar-steel .sbar-collar{left:calc(var(--inner) - var(--H)*.012);width:calc(var(--H)*.06);height:calc(var(--H)*.24);margin-top:calc(var(--H)*-.12);border-radius:calc(var(--H)*.02)/50%;box-shadow:inset 2px 0 0 rgba(255,255,255,.6),0 8px 14px -6px rgba(40,46,60,.4)}
 
 .sbar-plate{position:absolute;top:0;bottom:0;left:calc(var(--x)/var(--span)*100%);width:calc(var(--m)/var(--span)*100%);margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:center}
@@ -38,7 +39,7 @@
 .sbar-name span{display:block;flex:none}
 /* The outer plates have open space on one side, so a label too wide for its plate runs that way. */
 .sbar-plate[data-end] .sbar-num,.sbar-plate[data-end] .sbar-name{min-width:calc(100% - (var(--l,0) + var(--r,0))*var(--H)*var(--turn))}
-.sbar-plate[data-end=first] .sbar-num,.sbar-plate[data-end=first] .sbar-name{left:auto}
+.sbar-plate[data-end=first] .sbar-num,.sbar-plate[data-end=first] .sbar-name{left:auto;margin-right:4px}
 .sbar-plate[data-end=last] .sbar-num,.sbar-plate[data-end=last] .sbar-name{right:auto}
 .sbar-said{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
@@ -58,6 +59,7 @@
   .sbar .sbar-num .sbar-pop{flex-direction:column;align-items:center;gap:0}
   .sbar .sbar-num small{font-size:clamp(12px,1.7cqw,15px);line-height:1.1}
   .sbar .sbar-plate .sbar-name{top:50%;right:auto;min-width:0;left:calc(50% - (var(--h) + var(--n))/2*var(--H)*var(--turn)*.95);transform:translate(-50%,-50%) rotate(180deg);writing-mode:vertical-rl;font-size:clamp(13px,3.9cqw,16px);line-height:1}
+  .sbar .sbar-plate[data-end=first] .sbar-name{margin:0 0 0 -1.5px}
   .sbar [data-id=pull]{--c:#5f94ec}
   .sbar [data-id=carry]{--c:#45b180}
   .sbar [data-id=squat]{--c:#f26c55}
@@ -75,9 +77,12 @@
 button.sbar-plate{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button.sbar-plate::before{content:'';position:absolute;inset:calc(-1*var(--top)) 0 calc(-1*var(--bottom))}
 .sbar button.sbar-plate:focus-visible{outline:none}
-.sbar button.sbar-plate:focus-visible .disc{outline:3px solid var(--s-ink,#1c1e24);outline-offset:5px;border-radius:10px;z-index:2}
-@media (hover:hover){button.sbar-plate:hover .disc{transform:translateY(-6px)}}
-.sbar .sbar-plate[data-selected] .disc{transform:scale(1,1.05)}
+/* The ring follows the plate's own outline and stays clear of its labels. */
+.sbar-plate[data-selected] .disc,.sbar button.sbar-plate:focus-visible .disc{z-index:2}
+.sbar-plate[data-selected] .disc:not(.disc-lit)::before,.sbar button.sbar-plate:focus-visible .disc:not(.disc-lit)::before{content:'';position:absolute;inset:0 calc(-1*var(--rx));border-radius:calc(var(--rx)*1.05)/50%;box-shadow:0 0 0 3px var(--s-ink,#1c1e24)}
+.sbar button.sbar-plate:focus-visible .disc:not(.disc-lit)::before{box-shadow:0 0 0 2px #fff,0 0 0 5px var(--s-ink,#1c1e24)}
+.sbar-plate[data-selected] .disc-face::after,.sbar button.sbar-plate:focus-visible .disc-face::after{content:none}
+@media (hover:hover){button.sbar-plate:not([data-selected]):hover .disc{transform:translateY(-5px)}}
 
 /* Small progress strip. */
 .sbar-mini{--sbar-h:32px;min-width:120px}
@@ -116,13 +121,20 @@ button.sbar-plate::before{content:'';position:absolute;inset:calc(-1*var(--top))
 .peg-ghost{position:absolute;left:4%;right:4%;bottom:calc(var(--i)*var(--t) - var(--t)*.3);height:calc(var(--t)*1.6);border:2px dashed #b98f58;border-radius:50%/calc(var(--t)*.34);background:rgba(255,255,255,.35)}
 .peg-num{position:absolute;z-index:0;left:0;right:0;text-align:center;bottom:calc(var(--n)*var(--t) + var(--post) + 62px);font-family:'Schibsted Grotesk',sans-serif;line-height:1}
 .peg-num b{display:inline-block;font-size:clamp(24px,7cqw,38px);letter-spacing:-.04em}
-.peg-label{order:3;display:block;padding-top:34px;font-family:Atkinson,'Atkinson Hyperlegible Next',sans-serif;font-weight:600;font-size:15px;line-height:20px}
+.peg-label{order:3;display:block;padding-top:34px;font-family:Atkinson,'Atkinson Hyperlegible Next',sans-serif;font-weight:600;font-size:clamp(13px,4.2cqw,16px);line-height:20px;white-space:nowrap}
 .pegs-base{position:absolute;left:0;right:0;bottom:28px;height:22px;border-radius:11px;background:linear-gradient(180deg,#f2d6a8,#e0b67c 60%,#c99a5c);box-shadow:0 12px 18px -10px rgba(90,60,20,.5)}
 
 /* The hero bar loads itself from first paint: a plate slides in from the open end, knocks the ones before it and settles. */
 @media (prefers-reduced-motion:no-preference){
-  .sbar-hero:not([data-arrived]) .disc{animation:plate-in .5s calc(var(--k)*var(--gap)) backwards,plate-give var(--gap) calc(var(--k)*var(--gap) + .3s + var(--gap)),plate-give-far var(--gap) calc(var(--k)*var(--gap) + .3s + 2*var(--gap))}
-  .sbar-hero:not([data-arrived]) [data-end=last] .disc{animation:plate-in .5s calc(var(--k)*var(--gap)) backwards}
+  /* Under a wide bar the names wait in place, so only the discs travel. On a narrow bar the names are printed on the
+     plates: there one animation moves the whole plate, because two that start together can still drift apart on screen. */
+  .sbar-hero .sbar-plate{--arrive:plate-in .5s calc(var(--k)*var(--gap)) backwards,plate-give var(--gap) calc(var(--k)*var(--gap) + .3s + var(--gap)),plate-give-far var(--gap) calc(var(--k)*var(--gap) + .3s + 2*var(--gap))}
+  .sbar-hero .sbar-plate[data-end=last]{--arrive:plate-in .5s calc(var(--k)*var(--gap)) backwards}
+  @container (min-width:960px){
+    .sbar-hero:not([data-arrived]) .disc{animation:var(--arrive)}
+    .sbar-hero:not([data-arrived]) .sbar-name{z-index:-1}
+  }
+  @container (max-width:959px){.sbar-hero:not([data-arrived]) .sbar-plate{animation:var(--arrive)}}
   .sbar-hero:not([data-arrived]) .sbar-pop{animation:number-pop .32s calc(var(--k)*var(--gap) + .28s) cubic-bezier(.2,.8,.3,1) backwards}
   .sbar-hero:not([data-arrived]) .sbar-rig{animation:bar-dip var(--gap) .3s calc(var(--count) - 1),bar-settle .42s calc(.3s + (var(--count) - 1)*var(--gap))}
 }
@@ -132,7 +144,6 @@ button.sbar-plate::before{content:'';position:absolute;inset:calc(-1*var(--top))
 @keyframes bar-dip{45%{rotate:.16deg}100%{rotate:0deg}}
 @keyframes bar-settle{25%{rotate:.34deg}58%{rotate:-.12deg}82%{rotate:.04deg}100%{rotate:0deg}}
 @keyframes number-pop{0%{transform:translateY(40%) scale(.4);opacity:0}50%{transform:translateY(-10%) scale(1.22);opacity:1}100%{transform:none;opacity:1}}
-@media (prefers-reduced-motion:no-preference){@container (max-width:959px){.sbar-hero:not([data-arrived]) .sbar-name{animation:plate-in .5s calc(var(--k)*var(--gap)) backwards}}}
 
 .is-moving .sbar-rig,.is-moving .sbar-plate{will-change:transform}
 @media (prefers-reduced-motion:reduce){.disc,.setbar-ghost{transition:none}}

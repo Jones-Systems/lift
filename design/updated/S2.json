@@ -2,28 +2,64 @@
   "code": "S2",
   "title": "Your Session",
   "state": "draft",
-  "summary": "The whole page is now one workout: you scroll through a 35-minute session drawn as a loaded barbell, with people doing the lifts.",
+  "summary": "The whole page is now one workout: you scroll through a 35-minute session drawn as a loaded barbell, with app screens and people doing each movement beside it.",
   "changes": [
-    "The first screen shows the idea: one session, drawn as coloured plates on a bar. A wider plate takes longer, and you can tap each one.",
-    "People now do the movements. They hinge, row, press and walk as you scroll, and squat when you log a set.",
+    "The first screen shows how the app works: today's workout on an app screen, the same session as plates on a bar, and a person who does each movement in turn.",
+    "Each movement says which part of the body it is for. People hinge, row, press and walk as you scroll, and squat when you log a set.",
     "Logging a set puts a plate on the bar with a puff of chalk, and the dumbbell grows with the weight you choose.",
-    "Say “I have a little less time” and the plates slide to make room, showing what stayed, what changed and why.",
+    "The plan changes by itself once as you arrive: less time, then no equipment. The plates and the app screen change together, and you can take over at any moment.",
     "The grey dashboard, numbered lists and ruled rows are gone. Each part of the page has its own colour, shape and pace.",
     "The inner pages match: how it works, use cases, the journal, account and privacy."
   ],
   "build": "cd apps/form-website && node build.mjs build/s2 (output folder: apps/form-website/build/s2)",
   "screens": [
-    {"title": "Home: the session", "path": "/variations/session/"},
-    {"title": "Log a set", "path": "/variations/session/#session-wheel"},
-    {"title": "Adjust the plan", "path": "/variations/session/#session-how"},
-    {"title": "Cool-down and weeks", "path": "/variations/session/#session-cool"},
-    {"title": "Look around the sample", "path": "/variations/session/#demo"},
-    {"title": "How it works", "path": "/variations/session/how-it-works/"},
-    {"title": "Use cases", "path": "/variations/session/use-cases/"},
-    {"title": "One use case", "path": "/variations/session/use-cases/everyday-strength/"},
-    {"title": "Journal", "path": "/variations/session/journal/"},
-    {"title": "A journal article", "path": "/variations/session/journal/a-movement-week-that-fits/"},
-    {"title": "Account", "path": "/variations/session/account/"},
-    {"title": "Privacy", "path": "/variations/session/privacy/"}
+    {
+      "title": "Home: the session",
+      "path": "/variations/session/"
+    },
+    {
+      "title": "Log a set",
+      "path": "/variations/session/#session-wheel"
+    },
+    {
+      "title": "Adjust the plan",
+      "path": "/variations/session/#session-how"
+    },
+    {
+      "title": "Cool-down and weeks",
+      "path": "/variations/session/#session-cool"
+    },
+    {
+      "title": "Look around the sample",
+      "path": "/variations/session/#demo"
+    },
+    {
+      "title": "How it works",
+      "path": "/variations/session/how-it-works/"
+    },
+    {
+      "title": "Use cases",
+      "path": "/variations/session/use-cases/"
+    },
+    {
+      "title": "One use case",
+      "path": "/variations/session/use-cases/everyday-strength/"
+    },
+    {
+      "title": "Journal",
+      "path": "/variations/session/journal/"
+    },
+    {
+      "title": "A journal article",
+      "path": "/variations/session/journal/a-movement-week-that-fits/"
+    },
+    {
+      "title": "Account",
+      "path": "/variations/session/account/"
+    },
+    {
+      "title": "Privacy",
+      "path": "/variations/session/privacy/"
+    }
   ]
 }

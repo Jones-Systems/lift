@@ -78,10 +78,12 @@ export function setBar({target = 3} = {}) {
 const PEG_COLOURS = ['red', 'amber', 'blue', 'green', 'lilac'];
 const pegPlate = (column, index) => `<span class="flat" style="--i:${index};--c:var(--s-${PEG_COLOURS[(column * 2 + index * 3) % PEG_COLOURS.length]});--w:${[1, .9, .96, .84, .92][(column + index * 2) % 5]}"><i></i></span>`;
 
+const pegGhost = index => `<span class="peg-ghost" style="--i:${index}"></span>`;
+
 /** Weeks as pegs with one plate for each sample session. */
 export function pegs(weeks) {
   const room = Math.max(2, ...weeks.map(week => week.count + (week.live ? 1 : 0)));
-  const columns = weeks.map((week, column) => `<li class="peg"${week.live ? ' data-live' : ''} data-count="${week.count}" style="--n:${week.count + (week.live ? 1 : 0)}"><span class="peg-num"><b>${week.count}</b></span><span class="peg-stack" aria-hidden="true"><i class="peg-post"></i>${week.live ? `<span class="peg-ghost" style="--i:${week.count}"></span>` : ''}${Array.from({length: week.count}, (_, index) => pegPlate(column, index)).join('')}</span><span class="peg-label">${esc(week.label)}</span></li>`).join('');
+  const columns = weeks.map((week, column) => `<li class="peg"${week.live ? ' data-live' : ''} data-count="${week.count}" style="--n:${week.count + (week.live ? 1 : 0)}"><span class="peg-num"><b>${week.count}</b></span><span class="peg-stack" aria-hidden="true"><i class="peg-post"></i>${week.live ? pegGhost(week.count) : ''}${Array.from({length: week.count}, (_, index) => pegPlate(column, index)).join('')}</span><span class="peg-label">${esc(week.label)}</span></li>`).join('');
   return `<div class="pegs" data-pegs style="--room:${room};--weeks:${weeks.length}"><ol class="pegs-row">${columns}</ol><span class="pegs-base" aria-hidden="true"></span></div>`;
 }
 
@@ -517,13 +519,14 @@ function chalk(host, x, y, {count = 10, reach = 60, down = false} = {}) {
       grain.style.cssText = `width:${wide}px;height:${wide}px;margin:${-wide / 2}px`;
       cloud.append(grain);
       grain.animate([
-        {transform: 'scale(.4)', opacity: 1, easing: 'cubic-bezier(.1,.8,.3,1)'},
-        {transform: `translate(${across * .88}px,${up * .88}px) scale(1)`, opacity: 1, offset: .42, easing: 'ease-in'},
-        {transform: `translate(${across}px,${up - 6}px) scale(${name ? 1.3 : .5})`, opacity: 0}
+        {transform: 'scale(.4)', easing: 'cubic-bezier(.1,.8,.3,1)'},
+        {transform: `translate(${across * .88}px,${up * .88}px) scale(1)`, offset: .42, easing: 'ease-in'},
+        {transform: `translate(${across}px,${up - 6}px) scale(${name ? 1.3 : .5})`}
       ], {duration: ms * (.85 + Math.random() * .25), fill: 'forwards'});
     }
     host.append(cloud);
-    setTimeout(() => cloud.remove(), ms * 1.15);
+    cloud.animate([{opacity: 1}, {opacity: 1, offset: .42, easing: 'ease-in'}, {opacity: 0}], {duration: ms, fill: 'forwards'});
+    setTimeout(() => cloud.remove(), ms + 20);
   };
   burst('chalk-puff', count, 42, reach, 520);
   burst('', count, 7, reach * 1.45, 480);
@@ -634,7 +637,20 @@ export function mountSetBar(root) {
 export function mountPegs(root) {
   if (mounted.has(root)) return mounted.get(root);
   const columns = [...root.querySelectorAll('.peg')];
-  const parts = column => ({number: column.querySelector('.peg-num'), figure: column.querySelector('.peg-num b'), plates: [...column.querySelectorAll('.flat')]});
+  const parts = column => ({number: column.querySelector('.peg-num'), figure: column.querySelector('.peg-num b'), plates: [...column.querySelectorAll('.flat:not([data-leaving])')]});
+  const live = columns.find(column => column.hasAttribute('data-live')) ?? columns.at(-1), at = columns.indexOf(live);
+  const first = Number(live.dataset.count), room = Number(root.style.getPropertyValue('--room'));
+  const height = () => Number(live.style.getPropertyValue('--n'));
+
+  // Sets the live week's count and returns how many plates its number has to climb (or, below zero, come down).
+  function count(total) {
+    const before = height(), after = Math.max(total, live.hasAttribute('data-live') ? first + 1 : first);
+    live.dataset.count = total;
+    live.style.setProperty('--n', after);
+    root.style.setProperty('--room', Math.max(room, total));
+    parts(live).figure.textContent = total;
+    return after - before;
+  }
 
   const FALL = [{transform: 'translateY(-150px) rotate(-7deg)', opacity: 0}, {opacity: 1, offset: .1}, {transform: 'none', offset: .52, easing: 'cubic-bezier(.2,.7,.4,1)'}, {transform: 'translateY(-12px) rotate(1.6deg)', offset: .72, easing: 'cubic-bezier(.6,0,.8,.4)'}, {transform: 'none', offset: .9}, {transform: 'none'}];
   const drop = (plate, delay) => plate.animate(FALL, {duration: 500, delay, easing: 'cubic-bezier(.4,.15,.85,.65)', fill: 'backwards'});
@@ -669,15 +685,10 @@ export function mountPegs(root) {
   }
 
   function add() {
-    const column = root.querySelector('.peg[data-live]') ?? columns.at(-1), at = columns.indexOf(column), count = Number(column.dataset.count) + 1;
-    const {number, figure} = parts(column), stack = column.querySelector('.peg-stack');
-    stack.insertAdjacentHTML('beforeend', pegPlate(at, count - 1));
-    column.dataset.count = count;
-    const ghost = column.querySelector('.peg-ghost'), climbs = !ghost;
-    ghost?.remove();
-    column.style.setProperty('--n', Math.max(count, Number(column.style.getPropertyValue('--n'))));
-    root.style.setProperty('--room', Math.max(Number(root.style.getPropertyValue('--room')), count));
-    figure.textContent = count;
+    const total = Number(live.dataset.count) + 1, {number, figure} = parts(live), stack = live.querySelector('.peg-stack');
+    stack.insertAdjacentHTML('beforeend', pegPlate(at, total - 1));
+    live.querySelector('.peg-ghost')?.remove();
+    const climbs = count(total);
     if (calm()) return;
     const plate = stack.lastElementChild;
     drop(plate, 0);
@@ -685,7 +696,30 @@ export function mountPegs(root) {
     figure.animate([{transform: 'none'}, {transform: 'none', offset: .5}, {transform: 'translateY(-10%) scale(1.25)', offset: .72}, {transform: 'none'}], {duration: 560});
   }
 
-  const api = {load, add};
+  // Undoes one add(): the top plate lifts off from wherever it is, and an emptied week shows its outline again.
+  function remove() {
+    const total = Number(live.dataset.count) - 1;
+    if (total < first) return;
+    const {number, figure, plates} = parts(live), plate = plates.at(-1), still = calm();
+    const {transform, opacity} = getComputedStyle(plate), high = plate.offsetHeight;
+    plate.setAttribute('data-leaving', '');
+    const falls = count(total);
+    if (total === first && live.hasAttribute('data-live')) {
+      live.querySelector('.peg-post').insertAdjacentHTML('afterend', pegGhost(first));
+      if (!still) live.querySelector('.peg-ghost').animate([{opacity: 0}, {opacity: 1}], {duration: 180, delay: 120, fill: 'backwards'});
+    }
+    if (still) { plate.remove(); return; }
+    plate.getAnimations().forEach(animation => animation.cancel());
+    plate.animate([
+      {transform, opacity, easing: 'cubic-bezier(.15,.7,.4,1)'},
+      {transform: `translateY(${-high * 2.4}px) rotate(9deg)`, opacity: 1, offset: .6, easing: 'ease-in'},
+      {transform: `translate(26px,${-high * 2.7}px) rotate(20deg)`, opacity: 0}
+    ], {duration: 340, fill: 'forwards'}).finished.then(() => plate.remove(), () => plate.remove());
+    if (falls) number.animate([{transform: `translateY(${falls * high}px)`}, {transform: 'translateY(4px)', offset: .7}, {transform: 'none'}], {duration: 320, easing: 'ease-out'});
+    bump(figure);
+  }
+
+  const api = {load, add, remove};
   mounted.set(root, api);
   return api;
 }
