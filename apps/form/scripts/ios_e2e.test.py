@@ -857,6 +857,18 @@ class JourneyContractTests(unittest.TestCase):
         self.assertRegex(destination, r'(?m)^    visible:\n      id: screen-email$')
         self.assertRegex(destination, r'(?m)^    timeout: 30000$')
 
+    def test_account_creation_dismisses_delayed_password_prompt_before_name_entry(self):
+        flow = (REPO / 'apps/form/e2e/maestro/01-account-first-plan.yaml').read_text()
+        after_switch = flow.split('- tapOn:\n    id: a-email-mode\n', 1)[1]
+        before_name, name_tap, _ = after_switch.partition('- tapOn:\n    id: a-name-field-input\n')
+        self.assertTrue(name_tap)
+        self.assertIn(
+            '- extendedWaitUntil:\n    visible: "Save Password.*"\n    timeout: 10000\n    optional: true\n'
+            '- runFlow:\n    when:\n      visible: "Save Password.*"\n    commands:\n'
+            '      - tapOn: "Not Now"\n'
+            '      - extendedWaitUntil:\n          notVisible: "Save Password.*"\n          timeout: 10000\n',
+            before_name)
+
     def test_single_contract_names_order_and_screenshots(self):
         contract = e2e.load_contract(REPO / 'apps/form/e2e/journeys.json')
         flows = REPO / 'apps/form/e2e/maestro'
