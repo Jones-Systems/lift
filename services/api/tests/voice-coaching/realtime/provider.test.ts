@@ -242,6 +242,9 @@ test('a split warning during speech wakes a pending request and a new question i
   assert.equal(result.warning?.reply, safetyReply('My chest hurts'));
   assert.equal(result.state, 'live');
   assert.equal(socket.sent[0]?.type, 'session.instructions.append');
+  socket.receive('session.output_transcript.delta', { delta: '…', start_ms: 100, end_ms: 250 });
+  assert.equal((await f.status()).outputThrough, 250);
+  assert.equal(socket.sent.length, 1);
   assert.ok((await f.status('resume', 0, 'stale')).warning);
   assert.equal((await f.status('resume', 0, 'second')).warning, null);
   socket.input('Hello again');
@@ -254,7 +257,11 @@ test('output screening also catches a warning, and hour expiry cannot erase a wa
   for (let i = 1; i < 720; i++) { f.advance(5000); await f.status(); }
   socket.receive('session.output_transcript.delta', { delta: 'You are inj', start_ms: 10, end_ms: 30 });
   f.advance(5000);
+  assert.equal((await f.status()).state, 'ending');
+  const tail = f.status('stop');
+  await flush();
   socket.receive('session.output_transcript.delta', { delta: 'ured', start_ms: 25, end_ms: 40 });
+  assert.equal((await tail).warning?.reply, safetyReply('You are injured'));
   socket.closed();
   const result = await f.status();
   assert.equal(result.warning?.reply, safetyReply('You are injured'));

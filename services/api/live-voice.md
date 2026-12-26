@@ -31,6 +31,9 @@ On detection, wake the pending phone request, mute both tracks on the device
 and speak the exact fixed text locally. Keep it on screen through teardown.
 An explicit resume referencing that warning permits another question.
 The clock keeps running during a warning. Only live media ends at the deadline.
+Independently of local teardown, the stop request waits up to two seconds for
+a late warning or terminal event. A fragment that never arrives, arrives after
+that window, or is lost with connectivity cannot be guaranteed delivery.
 
 ## What to supply
 
