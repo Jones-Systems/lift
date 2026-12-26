@@ -126,7 +126,7 @@ export function clipFrame(clip: CompiledClip): { x: number; y: number; size: num
 }
 
 /** The stand-in clock and battery shown in web previews on tall phones. */
-export function PreviewChrome({ ink }: { ink: string }) {
+export function PreviewChrome({ ink, foot = ink }: { ink: string; foot?: string }) {
   const { chrome } = useStage();
   if (!chrome) return null;
   return (
@@ -139,7 +139,7 @@ export function PreviewChrome({ ink }: { ink: string }) {
           <Rect x={24.5} y={1.5} width={19} height={10.5} rx={3.2} fill="none" stroke={ink} strokeWidth={1.2} opacity={0.6} /><Rect x={26.2} y={3.2} width={15.6} height={7.1} rx={2} fill={ink} />
         </Svg>
       </View>
-      <View style={[chromeStyle.home, { backgroundColor: ink }]} />
+      <View style={[chromeStyle.home, { backgroundColor: foot }]} />
     </View>
   );
 }

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 import Reanimated, { useAnimatedProps, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
-import { about, buckets, compact, highlight, number, RANGES, totals, type Bucket, type Range } from '../t09t10core/charts';
+import { about, buckets, compact, highlight, measured, number, RANGES, totals, type Bucket, type Range } from '../t09t10core/charts';
 import { smooth } from '../t09t10core/curve';
 import type { Area } from '../t09t10core/data';
 import { useArrived, useStage } from '../t09t10core/stage';
@@ -26,16 +26,16 @@ export function ProgressScreen() {
   const [area, setArea] = useState<Area | null>(null);
   // The week is drawn as a running total, so a rest day holds the line up instead of dropping it to nothing.
   const lifted = useMemo(() => {
-    const list = buckets(state.history, range, area).filter((item) => !item.future);
+    const { list, unit } = measured(buckets(state.history, range, area).filter((item) => !item.future));
     let sum = 0;
-    if (range !== 'week' || !list.length) return list;
-    return [{ ...list[0], id: 'start', label: 'Start', long: 'the start of the week', kg: 0, current: false }, ...list.map((item) => ({ ...item, kg: (sum += item.kg) }))];
+    if (range !== 'week' || !list.length) return { list, unit };
+    return { unit, list: [{ ...list[0], id: 'start', label: 'Start', long: 'the start of the week', kg: 0, current: false }, ...list.map((item) => ({ ...item, kg: (sum += item.kg) }))] };
   }, [state.history, range, area]);
   const standout = useMemo(() => highlight(buckets(state.history, range, area), range), [state.history, range, area]);
   const spent = useMemo(() => buckets(state.history, range), [state.history, range]);
   return (
     <ScrollView style={k.fill} contentContainerStyle={{ paddingTop: top + 8, paddingBottom: size10.dock + bottom + 32 }} showsVerticalScrollIndicator={false}>
-      <Ribbon key={`${range}:${area}`} list={lifted} standout={standout} plain={!!area} range={range} color={area ? areaLight[area] : g.mint} />
+      <Ribbon key={`${range}:${area}`} list={lifted.list} unit={lifted.unit} standout={standout} plain={!!area} range={range} color={area ? areaLight[area] : g.mint} />
       <View style={ps.tabs} accessibilityRole="radiogroup" accessibilityLabel="Show">
         {RANGES.map((item) => <RangeTab key={item.id} label={item.label} on={item.id === range} onPress={() => setRange(item.id)} />)}
       </View>
@@ -71,7 +71,7 @@ function RangeTab({ label, on, onPress }: { label: string; on: boolean; onPress:
   );
 }
 
-function Ribbon({ list, range, color, standout, plain }: { list: readonly Bucket[]; range: Range; color: string; standout: string; /** With a filter on, the workout count would not match the weight, so it is left out. */ plain: boolean }) {
+function Ribbon({ list, unit, range, color, standout, plain }: { list: readonly Bucket[]; unit: 'kg' | 'sets'; range: Range; color: string; standout: string; /** With a filter on, the workout count would not match the weight, so it is left out. */ plain: boolean }) {
   const { width, compact: small } = useStage();
   const { of } = useScale10();
   const [ref, arrived] = useArrived(0.2);
@@ -90,14 +90,15 @@ function Ribbon({ list, range, color, standout, plain }: { list: readonly Bucket
   const ahead = open ? smooth(points.slice(-2), 0.8, true).d : null;
   const sum = range === 'week' ? list[list.length - 1]?.kg ?? 0 : totals(list).kg;
   const bucket = list.find((item) => item.id === chosen);
+  const words = unit === 'kg' ? 'kg lifted' : 'bodyweight sets';
   const under = useAnimatedProps(() => ({ opacity: Math.max(0, lit.value * 1.6 - 0.6) }));
   const last = points[points.length - (open ? 2 : 1)];
   return (
     <View ref={ref}>
       <View style={ps.headline}>
         <Txt role="heading" heading color={g.soft}>{bucket ? (range === 'week' ? `By ${bucket.long}` : bucket.long) : range === 'week' ? 'This week, adding up' : SPAN[range]}</Txt>
-        <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${number(bucket ? bucket.kg : sum)} kilograms lifted`}>
-          <Txt role="number">{number(bucket ? bucket.kg : sum)}<Txt role="heading" color={g.soft}> kg lifted</Txt></Txt>
+        <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${number(bucket ? bucket.kg : sum)} ${unit === 'kg' ? 'kilograms lifted' : words}`}>
+          <Txt role="number">{number(bucket ? bucket.kg : sum)}<Txt role="heading" color={g.soft}> {words}</Txt></Txt>
         </View>
         <View style={{ minHeight: tall }} onLayout={(event) => setTall(Math.max(tall, event.nativeEvent.layout.height))}><Txt color={g.soft}>{bucket && !plain && range !== 'week' ? `${about(bucket)}${bucket.current ? ' so far' : ''}.` : `${standout}.`}</Txt></View>
       </View>
@@ -116,7 +117,7 @@ function Ribbon({ list, range, color, standout, plain }: { list: readonly Bucket
           const share = points.length > 1 ? index / (points.length - 1) : 0;
           return (
             <View key={item.id} style={[ps.hit, { left: x - Math.max(26, step / 2), width: Math.max(52, step), height: plot }]}>
-              <Press role="radio" checked={item.id === chosen} label={`${item.long}, ${number(item.kg)} kilograms`} ring={g.clear} radius={20} onPress={() => setChosen(item.id === chosen ? null : item.id)} style={ps.hitBody}>
+              <Press role="radio" checked={item.id === chosen} label={`${item.long}, ${number(item.kg)} ${unit === 'kg' ? 'kilograms' : words}`} ring={g.clear} radius={20} onPress={() => setChosen(item.id === chosen ? null : item.id)} style={ps.hitBody}>
                 <ValueLabel lit={lit} share={share} y={under10(points, index) ? y + 12 : y - 18 - 18 * of('label')} strong={item.id === chosen || (!open && index === list.length - 1)} text={item.kg ? compact(item.kg) : '0'} />
               </Press>
             </View>
@@ -145,7 +146,7 @@ function ValueLabel({ lit, share, y, strong, text }: { lit: SharedValue<number>;
     return { transform: [{ scale: 1 + near * 0.35 }], opacity: 0.75 + 0.25 * Math.min(1, Math.max(0, (lit.value - share) * 8 + 1)) };
   });
   const { of } = useScale10();
-  return <Reanimated.View style={[ps.valueLabel, { top: y }, pass]}><Txt role={strong ? 'strong' : 'label'} color={strong ? g.ink : g.soft} lines={1} style={{ fontSize: Math.min(type10.label.fontSize * (strong ? 1.15 : 1) * of('label'), chart10.edge / text.length) }}>{text}</Txt></Reanimated.View>;
+  return <Reanimated.View style={[ps.valueLabel, { top: y }, pass]}><Txt role={strong ? 'strong' : 'label'} color={strong ? g.ink : g.soft} lines={1} style={{ fontSize: Math.min(type10.label.fontSize * (strong ? 1.15 : 1) * of('label'), chart10.edge / Math.max(4, text.length)) }}>{text}</Txt></Reanimated.View>;
 }
 
 /** One ray per day, week or month around the total. Length is minutes; an ember spark at its tip is snack time. */

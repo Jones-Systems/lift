@@ -4,7 +4,7 @@ import { memo, useMemo } from 'react';
 import { View } from 'react-native';
 import Svg, { G, Path, Rect } from 'react-native-svg';
 import { clampAngles, RIG_PAINT_ORDER, RIG_PARTS, solveRig } from '../../features/shared/figure/rig';
-import { EXERCISES, type Exercise } from '../t09t10core/data';
+import { EXERCISE_LIST, EXERCISES, type Exercise } from '../t09t10core/data';
 import { clipFrame, useStage } from '../t09t10core/stage';
 import { Closer, Icon, Press, Scene, Txt, useScale09 } from './kit';
 import { c, k, size09 } from './kit.tokens';
@@ -68,8 +68,11 @@ export function SwapList({ exerciseId, taken = [], onPick }: { exerciseId: strin
   const { width } = useStage();
   const { scale } = useScale09();
   const from = EXERCISES[exerciseId];
-  const free = from.swaps.filter((id) => !taken.includes(id));
-  const [best, ...others] = (free.length ? free : from.swaps).map((id) => EXERCISES[id]);
+  const free = (id: string) => id !== from.id && !taken.includes(id);
+  const known = from.swaps.filter(free);
+  // When a good stand-in is already in the workout, another move for the same muscles takes its place.
+  const more = EXERCISE_LIST.filter((one) => free(one.id) && !known.includes(one.id)).sort((a, b) => Number(b.area === from.area) - Number(a.area === from.area));
+  const [best, ...others] = [...known.map((id) => EXERCISES[id]), ...more].slice(0, Math.max(2, known.length));
   const inner = width - size09.gutter * 2;
   const sideBySide = others.length > 1 && scale < 1.15 && inner > 300;
   const otherWidth = sideBySide ? (inner - swapSize.gap) / 2 : inner;
@@ -105,5 +108,5 @@ export function SwapList({ exerciseId, taken = [], onPick }: { exerciseId: strin
 }
 /** The word on the choice itself, so it is clear that tapping picks it. */
 function PickMark() {
-  return <View style={w.choose}><Icon name="repeat" size={size09.iconSmall} color={c.blue} /><View style={k.row}><Txt role="label" color={c.blue}>Use this</Txt></View></View>;
+  return <View style={w.choose}><Icon name="repeat" size={size09.iconSmall} color={c.blueDeep} /><View style={k.row}><Txt role="label" color={c.blueDeep}>Use this</Txt></View></View>;
 }

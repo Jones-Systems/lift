@@ -71,9 +71,9 @@ function Entry({ record }: { record: HistoryRecord }) {
   const { large } = useScale09();
   const kg = recordKg(record);
   const tone = areaTone[EXERCISES[record.items[0].exerciseId].area];
-  const facts = [`${record.minutes} min`, plural(recordSets(record), 'set'), kg ? `${number(kg)} kg` : 'bodyweight'].join(' · ');
+  const facts = [`${record.minutes} min`, plural(recordSets(record), 'set'), kg ? `${number(kg)} kg` : 'bodyweight'];
   return (
-    <Press onPress={() => act({ type: 'page', page: 'record', recordId: record.id })} label={`${longDate(record.date)}, ${record.title}, ${facts}`} style={[ps.entry, large && ps.entryLarge]} sink={0.985}>
+    <Press onPress={() => act({ type: 'page', page: 'record', recordId: record.id })} label={`${longDate(record.date)}, ${record.title}, ${facts.join(', ')}`} style={[ps.entry, large && ps.entryLarge]} sink={0.985}>
       <View style={large ? [ps.dateWide, { backgroundColor: record.snack ? c.sunWash : tone.shape }] : record.snack ? [ps.dateSnack, { backgroundColor: c.sunWash }] : [ps.dateDisc, { backgroundColor: tone.shape }]}>
         {record.snack || large ? <Txt role="strong">{dayLabel(record.date)} {parseDate(record.date).getUTCDate()}</Txt> : (
           <><Txt role="label" style={ps.weekday}>{dayLabel(record.date)}</Txt><Txt role="heading">{parseDate(record.date).getUTCDate()}</Txt></>
@@ -81,10 +81,10 @@ function Entry({ record }: { record: HistoryRecord }) {
       </View>
       <View style={large ? ps.entryWords : k.fill}>
         <View style={[k.row, { gap: sp.s6 }]}>
+          {record.snack ? <View style={ps.bolt}><Icon name="zap" size={size09.iconSmall} color="#7A5200" /></View> : null}
           <Txt role="strong" style={{ flexShrink: 1 }}>{record.title}</Txt>
-          {record.snack ? <Icon name="zap" size={size09.iconSmall} color="#7A5200" /> : null}
         </View>
-        <Txt role="label" color={c.soft}>{facts}</Txt>
+        <View style={ps.facts}>{facts.map((fact) => <Txt key={fact} role="label" color={c.soft}>{fact}</Txt>)}</View>
       </View>
       {large ? null : <Icon name="chevron-right" size={size09.icon} color={c.soft} />}
     </Press>
@@ -94,6 +94,7 @@ function Entry({ record }: { record: HistoryRecord }) {
 function Record({ record }: { record: HistoryRecord }) {
   const { act } = useDemo();
   const { top, width, compact } = useStage();
+  const { large } = useScale09();
   const lead = EXERCISES[record.items[0].exerciseId];
   const kg = recordKg(record);
   const poster = compact ? 170 : 220;
@@ -121,9 +122,9 @@ function Record({ record }: { record: HistoryRecord }) {
           const tone = areaTone[exercise.area];
           return (
             <Closer key={`${item.exerciseId}:${index}`}>
-              <View style={ps.recordMove}>
+              <View style={[ps.recordMove, large && ps.recordTall]}>
                 <View style={[ps.moveDisc, { backgroundColor: tone.shape }]} aria-hidden><Figure exerciseId={item.exerciseId} size={82} playing={false} /></View>
-                <View style={k.fill}>
+                <View style={large ? ps.entryWords : k.fill}>
                   <Txt role="heading" heading>{exercise.name}</Txt>
                   <View style={[k.wrap, { gap: sp.s6, marginTop: sp.s6 }]}>
                     {item.sets.map((set, at) => (

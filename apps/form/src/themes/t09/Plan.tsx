@@ -8,7 +8,7 @@ import { AREAS, EXERCISE_LIST, EXERCISES, recordKg, recordSets, UPCOMING, WEEK, 
 import { useSheet } from '../t09t10core/sheet';
 import { useStage } from '../t09t10core/stage';
 import { itemText, kgText, plural, repsText, setText, useDemo, workoutSets } from '../t09t10core/store';
-import { AaButton, Btn, Bump, Closer, Icon, Press, RoundBtn, Scene, Tick, Txt, useCloser, useScale09, useTopShade, type IconName } from './kit';
+import { Figure, AaButton, Notice09, Btn, Bump, Closer, Icon, Press, RoundBtn, Scene, Tick, Txt, useCloser, useScale09, useTopShade, type IconName } from './kit';
 import { areaTone, c, k, size09, spring09 } from './kit.tokens';
 import { p, planSize } from './Plan.tokens';
 import { Pose, SwapList } from './Swap';
@@ -46,7 +46,7 @@ export function PlanScreen() {
         <View style={p.head}>
           <View style={k.fill}>
             <Txt role="hero" heading>Your plan</Txt>
-            {large ? null : <Txt role="strong" color={c.soft}>{later ? 'Next week' : 'October 5 to 11'}</Txt>}
+            {large ? null : <Txt role="strong" color={c.soft}>October 5 to 11</Txt>}
           </View>
           <AaButton />
         </View>
@@ -77,14 +77,20 @@ function DayWorkout({ workout, when, isToday, onEdit, scrollTo }: {
   const running = isToday && !!state.session;
   const size = narrow ? planSize.head.figureSmall : planSize.head.figure;
   const sun = narrow ? planSize.head.sunSmall : planSize.head.sun;
+  const openMove = workout.items.find((entry) => entry.key === openKey)?.exerciseId;
+  const changed = useRef<{ key: string | null; move?: string }>({ key: null });
+  // A move that was swapped in is brought up too, below the message that says so.
   // Closing a tall row above the tapped one would carry it off the screen, so the opened row is brought back into view.
   useEffect(() => {
     if (!openKey) return undefined;
     const frame = requestAnimationFrame(() => rows.current[openKey]?.measureInWindow((_x, y) => {
-      if (y < top || y > planSize.openAt * 2) scrollTo(y - top - planSize.rowGap, !reduce);
+      const fresh = changed.current.key === openKey && changed.current.move !== openMove;
+      changed.current = { key: openKey, move: openMove };
+      if (fresh) scrollTo(y - top - planSize.noteRoom, !reduce);
+      else if (y < top || y > planSize.openAt * 2) scrollTo(y - top - planSize.rowGap, !reduce);
     }));
     return () => cancelAnimationFrame(frame);
-  }, [openKey, scrollTo, top, reduce]);
+  }, [openKey, openMove, scrollTo, top, reduce]);
   // A row is drawn afresh when it opens or closes, so keyboard focus moves with it.
   useEffect(() => {
     if (Platform.OS !== 'web' || !touched.current) return;
@@ -253,6 +259,7 @@ function EditWorkout({ workout, onDone }: { workout: Workout; onDone: () => void
   const [openKey, setOpenKey] = useState<string | null>(workout.items[0].key);
   const [moved, setMoved] = useState<Moved>(null);
   const count = useRef(workout.items.length);
+  useEffect(() => { act({ type: 'editing', on: true }); return () => act({ type: 'editing', on: false }); }, [act]);
   // A move that was just added opens straight away, and the page follows it.
   useEffect(() => {
     if (workout.items.length > count.current) {
@@ -280,6 +287,7 @@ function EditWorkout({ workout, onDone }: { workout: Workout; onDone: () => void
         </View>
         <Btn small tone="leaf" icon="check" label="Done" onPress={onDone} testID="t09-edit-done" />
       </View>
+      <Notice09 inline />
       <ScrollView ref={scroller} style={k.fill} contentContainerStyle={p.page} showsVerticalScrollIndicator={false}>
         <View style={p.rows}>
           {workout.items.map((entry, index) => {
@@ -486,7 +494,7 @@ function AreaChip({ label, shape, on, onPress }: { label: string; shape: string;
 /* ---------------- rest days and finished days ---------------- */
 
 /** The sun behind two soft hills. */
-function Scenery({ sky, near, far, mood }: { sky: string; near: string; far: string; mood: 'done' | 'asleep' }) {
+function Scenery({ sky, near, far, mood, figure }: { sky: string; near: string; far: string; mood: 'done' | 'asleep'; /** The move that stands on the hill in front of the sun. */ figure?: string }) {
   const { width, compact } = useStage();
   const wide = width - planSize.side * 2;
   const high = compact ? planSize.scenerySmall : planSize.scenery;
@@ -497,11 +505,12 @@ function Scenery({ sky, near, far, mood }: { sky: string; near: string; far: str
   const asleep = mood === 'asleep';
   return (
     <View style={{ width: wide, height: high, backgroundColor: sky }}>
-      <Reanimated.View style={[k.absolute, { left: (wide - face) / 2, top: asleep ? high * 0.2 : high * 0.08 }, move]}><DaySun size={face} done={!asleep} /></Reanimated.View>
+      <Reanimated.View style={[k.absolute, { left: (wide - face) / 2, top: asleep ? high * 0.2 : high * 0.08 }, move]}><DaySun size={face} done={false} /></Reanimated.View>
       <Svg pointerEvents="none" width={wide} height={high} style={k.absolute}>
         <Ellipse cx={wide * 0.12} cy={high * 1.12} rx={wide * 0.6} ry={high * 0.4} fill={far} />
         <Ellipse cx={wide * 0.72} cy={high * 1.22} rx={wide * 0.72} ry={high * 0.42} fill={near} />
       </Svg>
+      {figure ? <Closer from={0.8} delay={90} style={[k.absolute, { left: (wide - face) / 2, bottom: high * 0.08 }]}><Figure exerciseId={figure} size={face} /></Closer> : null}
     </View>
   );
 }
@@ -531,7 +540,7 @@ function FinishedDay({ record, when }: { record: HistoryRecord; when: string }) 
   const numbers: [value: string, word: string][] = [[`${record.minutes}`, 'minutes'], [`${recordSets(record)}`, 'sets'], ...(kg ? [[kg.toLocaleString('en-US'), 'kg lifted'] as [string, string]] : [])];
   return (
     <View>
-      <View style={[p.scenery, { backgroundColor: c.leafWash }]}><Scenery sky={c.leafWash} near={areaTone.Pull.shape} far="#B7DDC4" mood="done" /></View>
+      <View style={[p.scenery, { backgroundColor: c.leafWash }]}><Scenery sky={c.leafWash} near={areaTone.Pull.shape} far="#B7DDC4" mood="done" figure={record.items[0].exerciseId} /></View>
       <View style={p.numbers}>
         {numbers.map(([value, word], index) => <Closer key={word} from={0.74} lift={16} delay={120 + index * 90}><View style={p.number}><Txt role="title">{value}</Txt><Txt role="label">{word}</Txt></View></Closer>)}
       </View>

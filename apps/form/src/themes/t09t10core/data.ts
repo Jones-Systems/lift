@@ -237,7 +237,7 @@ export const OPENERS: readonly Opener[] = [
 ];
 export const PAUSE_OPENERS: readonly Opener[] = [
   { id: 'unwell', label: 'I’m not feeling well',
-    reply: 'Let’s stop there and look after you. Sit down, sip some water and breathe slowly. If you have chest pain, feel faint or short of breath, call for medical help now. Your sets so far are safe.' },
+    reply: 'Let’s stop there and look after you. Sit down, sip some water and breathe slowly. If you have chest pain, feel faint or short of breath, call for medical help now.' },
   { id: 'notworking', label: 'This isn’t working for me', offer: 'swap',
     reply: 'No problem at all. We can swap this move for one that suits you better, or make it lighter. Which sounds better?' },
 ];
@@ -245,5 +245,18 @@ export const COACH_SORE: Pick<Opener, 'reply' | 'offer'> = { offer: 'swap',
   reply: 'Thanks for telling me. Leave out anything that hurts today and keep the rest light. You can swap any move in your plan. If the pain is sharp, new or getting worse, please stop and check with a professional.' };
 export const COACH_NEXT: Pick<Opener, 'reply' | 'offer'> = { offer: 'swap',
   reply: 'Friday is Push and pull, about 30 minutes. Sunday is Legs and balance, about 28. You can look through both in your plan.' };
-export const COACH_FALLBACK = 'I hear you. This preview keeps me to a few topics, but I can shorten today, swap a move or explain the plan.';
+type Reply = Pick<Opener, 'reply' | 'offer'>;
+export const COACH_URGENT: Reply = {
+  reply: 'Please stop and sit down now. Trouble breathing, chest pain, sudden numbness or a racing heart that won’t settle need medical help right away. Call for help now, and stay near someone if you can.' };
+export const COACH_FELL: Reply = {
+  reply: 'I’m sorry, that’s a shock. Please rest today. If you hit your head, feel dizzy or can’t put weight on something, get medical help now. Otherwise, check with a professional before we train again.' };
+export const COACH_HARDER: Reply = { offer: 'swap',
+  reply: 'Good to hear you’re ready for more. Try one or two extra reps first, then a little more weight. You can change both in your plan.' };
+export const COACH_TINY: Reply = { offer: 'snack',
+  reply: 'That still counts. A short exercise snack fits nicely, and it goes in your history like any workout. Two minutes for your legs?' };
+export const COACH_ROOM: Reply = { offer: 'swap',
+  reply: 'Then there’s time for all of today’s workout. Take as long as you like between sets.' };
+export const COACH_FITS = 'Today’s workout already fits in that, so there’s nothing to cut. Take it gently.';
+export const COACH_SAFE = ' Your sets so far are safe.';
+export const COACH_FALLBACK = 'I hear you. This preview keeps me to a few topics, but I can shorten today, swap a move or explain the plan. If you feel unwell, please stop and check with a professional.';
 export const COACH_HELLO = 'Hello, I’m your Form coach. What would help today?';

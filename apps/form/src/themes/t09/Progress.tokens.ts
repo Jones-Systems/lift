@@ -9,12 +9,11 @@ export const ps = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp.s12, paddingHorizontal: size09.gutter },
   // The total sits on a great blue hill that the chart grows out of.
   hill: { backgroundColor: c.blue, borderBottomLeftRadius: 56, borderBottomRightRadius: 56, paddingBottom: sp.s24 },
-  hillClip: { ...StyleSheet.absoluteFill, overflow: 'hidden', borderBottomLeftRadius: 56, borderBottomRightRadius: 56 },
   discLow: { marginLeft: 4, marginTop: 18 },
   keyMark: { width: 20, height: 14, borderRadius: 7 },
   weekday: { marginBottom: -4 },
-  // A disc of light around the Aa button, clear of the clock and the heading.
-  hillSun: { position: 'absolute', width: 84, height: 84, borderRadius: 42, backgroundColor: c.sun, right: 6 },
+  // A ring of light around the Aa button.
+  hillSun: { position: 'absolute', width: 84, height: 84, borderRadius: 42, backgroundColor: c.sun, left: -14, top: -14 },
   range: { flexDirection: 'row', marginHorizontal: size09.gutter, backgroundColor: c.blueDeep, borderRadius: round09.pill, padding: sp.s4, minHeight: 60 },
   rangeThumb: { position: 'absolute', top: sp.s4, bottom: sp.s4, left: sp.s4, borderRadius: round09.pill, backgroundColor: c.white },
   rangeItem: { minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s4 },
@@ -40,6 +39,11 @@ export const ps = StyleSheet.create({
   dateDisc: { width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center' },
   dateSnack: { minWidth: 62, paddingHorizontal: sp.s8, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   entryLarge: { flexDirection: 'column', alignItems: 'flex-start', gap: sp.s6, paddingVertical: sp.s12 },
+  bolt: { flexShrink: 0 },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sp.s16 },
+  recordTall: { flexDirection: 'column', alignItems: 'flex-start' },
+  ghost: { opacity: 0 },
+  onTop: { position: 'absolute', left: 0, right: 0, top: 0 },
   entryWords: { alignSelf: 'stretch' },
   dateWide: { borderRadius: 999, paddingHorizontal: sp.s16, paddingVertical: sp.s4 },
   recordTop: { paddingBottom: sp.s24, borderBottomLeftRadius: 56, borderBottomRightRadius: 56, overflow: 'hidden' },

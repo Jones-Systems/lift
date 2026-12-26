@@ -82,11 +82,16 @@ export const number = (value: number) => Math.round(value).toLocaleString('en-US
 /** "4.2k" for a mark's label when the full number would not fit. */
 export const compact = (value: number) => (value < 1000 ? String(Math.round(value)) : `${(value / 1000).toFixed(value < 9950 ? 1 : 0)}k`);
 
+/** When nothing in view was weighed, the chart counts bodyweight sets instead of showing an empty week. */
+export function measured(list: readonly Bucket[]): { list: readonly Bucket[]; unit: 'kg' | 'sets' } {
+  const sum = totals(list);
+  return sum.kg || !sum.bodySets ? { list, unit: 'kg' } : { list: list.map((item) => ({ ...item, kg: item.bodySets })), unit: 'sets' };
+}
 const count = (value: number, word: string) => `${value} ${word}${value === 1 ? '' : 's'}`;
 /** What stands out in the person's own numbers: their biggest day, week or month, or their bodyweight work when nothing was weighed. */
 export function highlight(list: readonly Bucket[], range: Range): string {
   const sum = totals(list);
-  if (!sum.kg) return sum.bodySets ? `${count(sum.bodySets, 'bodyweight set')} done` : 'Nothing here yet';
+  if (!sum.kg) return sum.bodySets ? 'All done without weights' : 'Nothing here yet';
   const best = list.reduce((top, item) => (item.kg > top.kg ? item : top));
   return range === 'week' ? `${best.long.split(',')[0]} was your biggest day` : range === 'month' ? `Your biggest week began ${best.long.replace('Week of ', '')}` : `${best.long.split(' ')[0]} was your biggest month`;
 }

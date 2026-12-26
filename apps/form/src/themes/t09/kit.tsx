@@ -266,7 +266,7 @@ export function Sheet09({ title, open, onClose, onGone, children }: SheetFramePr
     </View>
   );
 }
-export function Notice09() {
+export function Notice09({ inline }: { /** Among the plan's rows while editing, so nothing is covered. */ inline?: boolean }) {
   const { state, act } = useDemo();
   const { top } = useStage();
   const { large } = useScale09();
@@ -277,9 +277,9 @@ export function Notice09() {
     const timer = setTimeout(() => act({ type: 'dismiss-notice' }), 9000);
     return () => clearTimeout(timer);
   }, [notice, act]);
-  if (!notice) return null;
+  if (!notice || state.editing !== !!inline) return null;
   return (
-    <Closer key={notice.id} style={[k.absolute, { left: 0, right: 0, top: top + 4 }]}>
+    <Closer key={notice.id} style={inline ? k.noticeInline : [k.absolute, { left: 0, right: 0, top: top + 4 }]}>
       <View style={[k.notice, large && k.noticeTall]} accessibilityLiveRegion="polite">
         <View style={large ? null : k.fill}><Txt role="strong" color={c.white}>{notice.text}</Txt></View>
         <View style={[k.row, k.noticeEnd]}>

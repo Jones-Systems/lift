@@ -20,7 +20,7 @@ export function CoachScreen() {
   return (
     <KeyboardAvoidingView style={k.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[cs.top, { paddingTop: top + 8, minHeight: top + (compact || !fresh ? 84 : 150) }, !fresh && cs.topTalking]}>
-        {large || !fresh ? null : <View style={cs.coachArt} pointerEvents="none" aria-hidden><Figure exerciseId="bicep-curl" size={compact ? 120 : 176} playing={false} shirt={c.coralDeep} /></View>}
+        {large ? null : <View style={[cs.coachArt, !fresh && cs.coachNear]} pointerEvents="none" aria-hidden><Figure exerciseId="bicep-curl" size={compact || !fresh ? 120 : 176} playing={false} shirt={c.coralDeep} /></View>}
         <View style={k.between}><View style={k.fill}><Txt role={fresh ? 'hero' : 'title'} heading>Coach</Txt></View><AaButton /></View>
         {compact || !fresh ? null : <Txt role="body" style={{ maxWidth: large ? undefined : 190 }}>Let’s make today fit you.</Txt>}
       </View>

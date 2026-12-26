@@ -6,6 +6,7 @@ export const cs = StyleSheet.create({
   top: { backgroundColor: c.sun, borderBottomLeftRadius: 56, borderBottomRightRadius: 120, paddingHorizontal: size09.gutter, paddingBottom: sp.s16, overflow: 'hidden' },
   topTalking: { borderBottomLeftRadius: 40, borderBottomRightRadius: 40 },
   coachArt: { position: 'absolute', right: 64, bottom: -34 },
+  coachNear: { bottom: -58 },
   thread: { padding: size09.gutter, gap: sp.s12 },
   bubble: { maxWidth: '86%', borderRadius: 30, paddingHorizontal: sp.s20, paddingVertical: sp.s12 },
   coach: { alignSelf: 'flex-start', backgroundColor: c.white, borderBottomLeftRadius: 8, transformOrigin: 'bottom left' },

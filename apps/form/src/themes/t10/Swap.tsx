@@ -1,12 +1,14 @@
 // Stand-ins for one move, best first, each shown moving with a few plain words on why it suits.
 import { View } from 'react-native';
 import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
-import { EXERCISES } from '../t09t10core/data';
+import { EXERCISE_LIST, EXERCISES } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
 import { Figure, Halo, Icon, Press, Txt, useLight, useScale10 } from './kit';
 import { areaLight, g, k, size10 } from './kit.tokens';
 import { sw, swap } from './Swap.tokens';
 
+/** A move's name inside a sentence. */
+const inWords = (name: string) => name.toLowerCase().replace('romanian', 'Romanian');
 /** What each move is good for when it stands in for another. */
 const WHY: Record<string, string> = {
   'goblet-squat': 'One dumbbell held close keeps you tall and steady.',
@@ -31,6 +33,7 @@ function Option({ id, from, index, onPick }: { id: string; from: string; index: 
   const exercise = EXERCISES[id];
   const color = areaLight[exercise.area];
   const best = index === 0;
+  const closest = best && EXERCISES[from].swaps.includes(id);
   const right = index % 2 === 1 && !large;
   const size = (best ? swap.first : swap.other) * (narrow ? swap.narrow : 1);
   const same = exercise.feel === EXERCISES[from].feel;
@@ -41,14 +44,14 @@ function Option({ id, from, index, onPick }: { id: string; from: string; index: 
   const glow = useAnimatedStyle(() => ({ opacity: 0.25 + near.value * 0.75, transform: [{ scale: 0.5 + near.value * 0.5 }] }));
   const align = right ? 'right' : 'left';
   return (
-    <Press onPress={onPick} label={`Swap in ${exercise.name}. ${best ? 'Closest match. ' : ''}${why} ${place}`} radius={40} ring={color} testID={`t10-pick-${id}`}
+    <Press onPress={onPick} label={`Swap in ${exercise.name}. ${closest ? 'Closest match. ' : ''}${why} ${place}`} radius={40} ring={color} testID={`t10-pick-${id}`}
       style={[sw.option, right && sw.back, large && sw.tall]}>
       <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[sw.art, { height: size }]}>
         <Reanimated.View style={[k.absolute, glow]}><Halo size={size * swap.halo} color={color} opacity={0.5} /></Reanimated.View>
         <Figure exerciseId={id} size={size} turnable={false} start={right ? -0.4 : 0.35} />
       </View>
       <View style={large ? sw.tallWords : sw.words}>
-        {best ? <Txt role="label" color={g.mint} align={align}>Closest match</Txt> : null}
+        {closest ? <Txt role="label" color={g.mint} align={align}>Closest match</Txt> : null}
         <Txt role="heading" align={align}>{exercise.name}</Txt>
         <Txt color={g.soft} align={align}>{why}</Txt>
         <Txt role="label" color={color} align={align}>{place}</Txt>
@@ -60,12 +63,20 @@ function Option({ id, from, index, onPick }: { id: string; from: string; index: 
     </Press>
   );
 }
-/** Good stand-ins for one move, shown moving, best first. */
-export function SwapList({ exerciseId, onPick }: { exerciseId: string; onPick: (id: string) => void }) {
+/** The best stand-ins that are not in the workout yet. When those run out, others of the same kind take their place. */
+function choices(exerciseId: string, inside: readonly string[]): string[] {
+  const free = (id: string) => id !== exerciseId && !inside.includes(id);
+  const best = EXERCISES[exerciseId].swaps.filter(free);
+  const alike = EXERCISE_LIST.filter((one) => one.area === EXERCISES[exerciseId].area && free(one.id) && !best.includes(one.id)).map((one) => one.id);
+  return best.length >= swap.least ? best : [...best, ...alike].slice(0, swap.least);
+}
+/** Good stand-ins for one move, shown moving, best first. `inside` lists the moves the workout already has. */
+export function SwapList({ exerciseId, inside = [], onPick }: { exerciseId: string; inside?: readonly string[]; onPick: (id: string) => void }) {
+  const list = choices(exerciseId, inside);
   return (
     <View style={sw.list}>
-      <Txt color={g.soft}>{`In place of ${EXERCISES[exerciseId].name.toLowerCase()}. Your set count stays the same.`}</Txt>
-      {EXERCISES[exerciseId].swaps.map((id, index) => <Option key={id} id={id} from={exerciseId} index={index} onPick={() => onPick(id)} />)}
+      <Txt color={g.soft}>{list.length ? `In place of ${inWords(EXERCISES[exerciseId].name)}. Your set count stays the same.` : 'Every move like this one is already in your workout.'}</Txt>
+      {list.map((id, index) => <Option key={id} id={id} from={exerciseId} index={index} onPick={() => onPick(id)} />)}
     </View>
   );
 }

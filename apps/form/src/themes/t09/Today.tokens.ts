@@ -5,7 +5,7 @@ import { c, round09, size09, sp } from './kit.tokens';
 /** The week follows the sun's path: it climbs to Thursday and comes down again. Discs are drawn big and rest smaller. */
 export const weekSize = {
   regular: { disc: 66, rest: 0.68, arc: 9, number: 25 }, narrow: { disc: 54, rest: 0.72, arc: 6, number: 22.5 }, large: { disc: 80, rest: 0.76, arc: 8, number: 30 },
-  largeCell: 96, inset: 6, badge: 22, band: 26, labelBleed: 10, scrollFrom: 1.4,
+  largeCell: 96, inset: 6, badge: 22, band: 26, labelBleed: 10, labelFit: 1.9, scrollFrom: 1.4,
 } as const;
 export const weekTone = {
   done: { fill: c.leafWash, ink: c.leafDeep, edge: c.leaf }, today: { fill: c.sun, ink: c.ink, edge: c.ink },
@@ -36,6 +36,7 @@ export const s = StyleSheet.create({
   weekBadge: { position: 'absolute', right: -7, bottom: -4, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: c.day },
   /* poster */
   poster: { marginHorizontal: 10, borderRadius: 46, overflow: 'hidden' },
+  doneTick: { position: 'absolute', left: 22, top: 30 },
   posterWords: { paddingHorizontal: sp.s20, gap: sp.s2, zIndex: 1 },
   posterFoot: { paddingBottom: 48 },
   posterPill: { ...pill, alignSelf: 'flex-start', gap: sp.s8, backgroundColor: c.ink, paddingVertical: sp.s4, paddingHorizontal: sp.s12, marginBottom: sp.s4 },

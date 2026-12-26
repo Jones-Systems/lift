@@ -6,7 +6,7 @@ export const planSize = {
   side: 16, head: { figure: 138, figureSmall: 112, sun: 116, sunSmall: 94 },
   disc: 84, discEdit: 72, sway: 14, swaySmall: 6, scene: 216, sceneCompact: 168, rowGap: 10, pad: 16,
   token: 100, tokenGap: 6, tokenDisc: 96, tokenLeast: 0.84, tokenGround: 0.5, editToken: 76, editGround: 0.48,
-  next: 226, nextFigure: 176, restFace: 170, restFaceSmall: 128, scenery: 236, scenerySmall: 180,
+  noteRoom: 92, next: 226, nextFigure: 176, restFace: 170, restFaceSmall: 128, scenery: 236, scenerySmall: 180,
   library: 118, largeFrom: 1.4, openAt: 86, columns: 14, stepDisc: 36,
 } as const;
 

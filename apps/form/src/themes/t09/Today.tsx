@@ -7,7 +7,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-
 import { smooth } from '../t09t10core/curve';
 import { EXERCISES, GROUP, TODAY_ID, UPCOMING, WEEK, type Area, type Day, type HistoryRecord, type PlanItem, type Workout } from '../t09t10core/data';
 import { useArrived, useStage } from '../t09t10core/stage';
-import { elapsedSeconds, isShort, itemText, logKey, plural, repsText, sessionCounts, kgText, useDemo, useNow, workoutSets, type Session } from '../t09t10core/store';
+import { elapsedSeconds, isShort, itemText, longMinutes, logKey, plural, repsText, sessionCounts, kgText, useDemo, useNow, workoutSets, type Session } from '../t09t10core/store';
 import { AaButton, Btn, Bump, Closer, Figure, Icon, Press, Scene, Tick, Txt, useCloser, useScale09, useTopShade, type IconName } from './kit';
 import { areaTone, c, k, size09, spring09, type09, type Role09 } from './kit.tokens';
 import { Pose } from './Swap';
@@ -37,14 +37,20 @@ export function TodayScreen() {
   );
 }
 
+/** Where words are large for the phone, the greeting is one short line, so Start stays on the first screen. */
+function useBrief(): boolean {
+  const { narrow } = useStage();
+  const { scale, large } = useScale09();
+  return large || (narrow && scale > 1.1);
+}
 function Greeting({ done }: { done: boolean }) {
   const { narrow } = useStage();
-  const { large } = useScale09();
+  const brief = useBrief();
   return (
     <View style={s.greeting}>
       <View style={k.fill}>
-        <Txt role={narrow ? 'title' : 'hero'} heading>{done ? 'Well done today' : large ? 'Hello' : 'Good morning'}</Txt>
-        {large ? null : <Txt role="strong" color={c.soft}>Wednesday, October 7</Txt>}
+        <Txt role={narrow ? 'title' : 'hero'} heading>{done ? brief && narrow ? 'Well done' : 'Well done today' : brief ? 'Hello' : 'Good morning'}</Txt>
+        {brief ? null : <Txt role="strong" color={c.soft}>Wednesday, October 7</Txt>}
       </View>
       <AaButton />
     </View>
@@ -93,6 +99,7 @@ function DayCell({ day, kind, on, ring, size, cell, drop, detail, onPress }: {
   day: Day; kind: Day['kind']; on: boolean; ring: boolean; size: (typeof weekSize)['regular' | 'narrow' | 'large']; cell: number; drop: number; detail?: string; onPress: () => void;
 }) {
   const near = useCloser(on, 90);
+  const { of } = useScale09();
   const { disc, rest, number } = size;
   const swell = useAnimatedStyle(() => ({ transform: [{ scale: rest + (1 - rest) * near.value }] }));
   const isToday = day.kind === 'today';
@@ -110,7 +117,7 @@ function DayCell({ day, kind, on, ring, size, cell, drop, detail, onPress }: {
           <Txt role="heading" color={isToday ? c.ink : tone.ink} style={{ fontSize: number, lineHeight: number * 1.2 }}>{day.date}</Txt>
           {icon ? <View style={[s.weekBadge, { backgroundColor: kind === 'done' ? c.leaf : c.blue }]}><Icon name={icon} size={weekSize.badge - 4} color={c.white} /></View> : null}
         </Reanimated.View>
-        <Txt role="label" lines={1} align="center" color={on || isToday ? c.ink : c.soft} style={{ width: cell + weekSize.labelBleed * 2, marginHorizontal: -weekSize.labelBleed }}>{isToday ? 'Today' : day.label}</Txt>
+        <Txt role="label" lines={1} align="center" color={on || isToday ? c.ink : c.soft} style={{ width: cell + weekSize.labelBleed * 2, marginHorizontal: -weekSize.labelBleed, fontSize: Math.min(type09.label.fontSize * of('label'), (cell / (isToday ? 5 : 3)) * weekSize.labelFit) }}>{isToday ? 'Today' : day.label}</Txt>
       </Press>
     </View>
   );
@@ -132,8 +139,9 @@ function useStageHeight(words: number, foot: number): number {
   const { height, top, bottom, compact, narrow } = useStage();
   const { scale, large } = useScale09();
   const { line } = useTextRoom();
+  const brief = useBrief();
   const week = scale >= weekSize.scrollFrom ? weekSize.large : narrow ? weekSize.narrow : weekSize.regular;
-  const above = Math.max(size09.target, line(narrow ? 'title' : 'hero') + (large ? 0 : line('strong'))) + week.disc + week.arc + line('label');
+  const above = Math.max(size09.target, line(narrow ? 'title' : 'hero') + (brief ? 0 : line('strong'))) + week.disc + week.arc + line('label');
   const button = Math.max(size09.big, line('button') + 24) + size09.lip - posterSize.overlap;
   const free = height - top - bottom - (compact ? size09.tabCompact : size09.tab) - above - words - foot - posterSize.footPad - button - (compact ? 14 : 20) - (large || compact ? posterSize.peekSmall : posterSize.peek);
   return Math.round(Math.min(posterSize.maxStage, Math.max(compact ? posterSize.minStageCompact : posterSize.minStage, free)));
@@ -201,13 +209,13 @@ function StepUp({ size, children }: { size: number; children: ReactNode }) {
 }
 function MinutesBadge({ value, unit, stage }: { value: string | number; unit: string; stage: number }) {
   const { compact } = useStage();
-  const { scale } = useScale09();
+  const { scale, of } = useScale09();
   const size = Math.min(stage * 0.94, (compact ? posterSize.badgeSmall : posterSize.badge) * Math.min(1.3, scale));
   return (
     <Closer from={0.86} lift={0} delay={120} style={[k.absolute, { left: compact ? 14 : 20, top: (stage - size) * 0.3 }]}>
       <View style={[s.badge, k.absolute, { width: size, height: size, borderRadius: size / 2 }]}>
         <Bump beat={value}><Txt role="title" align="center" style={{ lineHeight: size * 0.36 }}>{value}</Txt></Bump>
-        <Txt role={compact ? 'label' : 'strong'} align="center">{unit}</Txt>
+        <Txt role={compact ? 'label' : 'strong'} align="center" lines={1} style={{ fontSize: Math.min(type09[compact ? 'label' : 'strong'].fontSize * of(compact ? 'label' : 'strong'), (size / unit.length) * 1.5) }}>{unit}</Txt>
       </View>
     </Closer>
   );
@@ -293,7 +301,7 @@ function LivePoster({ session }: { session: Session }) {
   const status = session.phase === 'done' ? 'Every set is in' : session.pausedAt !== null ? 'Paused' : session.phase === 'rest' ? 'Having a rest' : 'Under way now';
   const target = `${repsText(exercise, session.draft.reps)}, ${kgText(exercise, session.draft.kg)}`;
   // A small phone puts the figure beside the words; the largest text keeps the move, its set and the minutes.
-  const beside = compact && scale < 1.15;
+  const beside = compact;
   const role = compact ? 'heading' : exercise.name.length > 17 || scale > 1.1 ? 'title' : 'hero';
   const pill = !compact && !large;
   const mark = narrow ? posterSize.liveMarkSmall : posterSize.liveMark;
@@ -359,10 +367,12 @@ function DonePoster({ record }: { record: HistoryRecord }) {
   const { act } = useDemo();
   const { line } = useTextRoom();
   const stage = useStageHeight(line('hero') + line('strong') * 2, 0);
+  const lead = EXERCISES[record.items[0].exerciseId];
   return (
-    <Poster area="Pull" replay="done" stage={stage} sunless
+    <Poster area={lead.area} replay="done" stage={stage}
       words={<><Txt role="hero" heading>Workout complete</Txt><Txt role="strong">{`${record.title}, ${plural(record.minutes, 'minute')}`}</Txt></>}
-      figure={<StepUp size={stage}><DaySun size={stage * 0.96} done /></StepUp>}
+      figure={<StepUp size={stage}><Figure exerciseId={lead.id} size={stage} /></StepUp>}
+      badge={<Closer from={0.7} delay={260} style={s.doneTick}><Tick size={64} delay={260} /></Closer>}
       button={<Btn label="See today’s workout" onPress={() => act({ type: 'page', page: 'record', recordId: record.id })} testID="t09-see-today" />} />
   );
 }
@@ -389,7 +399,7 @@ function ShortOnTime({ workout }: { workout: Workout }) {
   const { state, act } = useDemo();
   const { scale } = useScale09();
   const short = !!state.fullToday;
-  const long = state.fullToday?.minutes ?? workout.minutes;
+  const long = short ? longMinutes(state) : workout.minutes;
   if (!short && isShort(state)) return null;
   return (
     <View style={[s.choice, scale >= 1.4 && s.choiceStack]}>

@@ -44,7 +44,7 @@ function Shell() {
       <View style={k.fill}><Screen /></View>
       {focused || state.finishedId ? null : <TabBar />}
       <Notice09 />
-      <PreviewChrome ink={tab === 'progress' && page === 'main' ? c.white : c.ink} />
+      <PreviewChrome ink={tab === 'progress' && page === 'main' ? c.white : c.ink} foot={c.ink} />
     </View>
   );
 }

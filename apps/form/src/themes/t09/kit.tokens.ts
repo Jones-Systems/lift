@@ -77,6 +77,7 @@ export const k = StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: c.scrim },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: c.day, borderTopLeftRadius: 36, borderTopRightRadius: 36, paddingTop: sp.s20, boxShadow: '0 -12px 40px rgba(17,35,60,0.25)' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingHorizontal: size09.gutter, paddingBottom: sp.s12 },
+  noticeInline: { paddingTop: 10 },
   noticeEnd: { gap: sp.s4 },
   noticeTall: { flexDirection: 'column', alignItems: 'stretch', gap: sp.s6, paddingRight: sp.s20, paddingVertical: sp.s16 },
   notice: { marginHorizontal: sp.s16, flexDirection: 'row', alignItems: 'center', gap: sp.s12, backgroundColor: c.ink, borderRadius: round09.soft, paddingVertical: sp.s8, paddingLeft: sp.s20, paddingRight: sp.s8, minHeight: 64, boxShadow: '0 10px 28px rgba(17,35,60,0.3)' },

@@ -131,7 +131,7 @@ function NotWorking() {
       <View><Txt role="heading" heading>Or swap it for…</Txt>
         {logged ? <Txt role="label" color={g.soft}>The {logged === 1 ? 'set' : plural(logged, 'set')} you did here {logged === 1 ? 'stays' : 'stay'} in your workout. The new move takes over from there.</Txt> : null}
       </View>
-      <SwapList exerciseId={exercise.id} onPick={(id) => { act({ type: 'swap-now', exerciseId: id }); back(); }} />
+      <SwapList exerciseId={exercise.id} inside={session.items.map((item) => item.exerciseId)} onPick={(id) => { act({ type: 'swap-now', exerciseId: id }); back(); }} />
     </View>
   );
 }

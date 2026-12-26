@@ -2,7 +2,7 @@
 import { StyleSheet } from 'react-native';
 import { g, glow, size10, sp } from './kit.tokens';
 
-export const swap = { first: 172, other: 132, narrow: 0.76, halo: 1.5 } as const;
+export const swap = { first: 172, other: 132, narrow: 0.76, halo: 1.5, least: 2 } as const;
 export const sw = StyleSheet.create({
   list: { gap: sp.s16, paddingBottom: sp.s8 },
   option: { borderRadius: 40, flexDirection: 'row', alignItems: 'center', gap: sp.s12 },
