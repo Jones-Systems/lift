@@ -55,7 +55,7 @@ def survey(folder):
 
 
 def group(person):
-    """'dev' or 'held', from a hash of the survey number. Fixed before anything was tuned; held people never enter tuning."""
+    """The original survey split. See scans.choose for the people excluded from the follow-up."""
     digest = hashlib.sha256(('body-scan-bench:' + person['sex'] + person['id']).encode()).hexdigest()
     return 'held' if int(digest, 16) % 2 else 'dev'
 

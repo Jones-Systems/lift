@@ -233,6 +233,76 @@ function standing({ leg = 0.95, chain = 1.0, away = 2.4, pitch = 0, roll = 0, st
 }
 const scan = (frames, options = { heightCm: HEIGHT_CM }) => estimateBodyScanFromFrames(frames, [], 'vision', options);
 
+// Distances to the front of the nose, ankles and wrists in the same 2.4 m setup. A positive sweep brings both
+// wrists toward the camera, which increases their apparent separation even when the person's reach is unchanged.
+function swept(sweep, stand = 1) {
+  const frame = standing({ stand }), height = HEIGHT_CM / 100;
+  frame.jointDepthM = { nose: 2.4 - 0.095 * height };
+  for (const side of ['left', 'right']) {
+    frame.jointDepthM[side + 'Ankle'] = 2.4 + 0.025 * height;
+    frame.jointDepthM[side + 'Wrist'] = 2.4 - 0.015 * height - sweep;
+    const wrist = frame.joints[side + 'Wrist'];
+    wrist.x = 0.5 + (wrist.x - 0.5) * 2.4 / (2.4 - sweep);
+    wrist.y = 0.5 + (wrist.y - 0.5) * 2.4 / (2.4 - sweep);
+  }
+  return frame;
+}
+
+test('surface depth corrects part of the perspective error in either direction, on arm span only', () => {
+  const reference = scan([standing()]).lengths.armSpan.cm;
+  for (const sweep of [0.10, -0.10]) {
+    const frame = swept(sweep), plain = scan([{ ...frame, jointDepthM: undefined }]);
+    const result = scan([frame]), { armSpan, hipToAnkle, depth, correction } = result.lengths;
+    assert.equal(depth, 'lidar');
+    assert.notEqual(correction.version, plain.lengths.correction.version);
+    assert.equal(correction.testedOn, 'public_data');
+    assert.ok(Math.abs(armSpan.cm - reference) < Math.abs(plain.lengths.armSpan.cm - reference));
+    assert.ok(Math.abs(armSpan.cm / plain.lengths.armSpan.cm - (1 - 0.40 * sweep / 2.4)) < 0.001);
+    assert.equal(armSpan.errorCm, plain.lengths.armSpan.errorCm);
+    assert.deepEqual(hipToAnkle, plain.lengths.hipToAnkle);
+    assert.deepEqual(result.ranges, plain.ranges);
+    const saved = bodyScanSaveInput(result, new Date('2026-12-15T10:00:00.000Z'));
+    assert.deepEqual(saved.lengths, result.lengths);
+    assert.match(saved.lengths.correction.version, /^[A-Za-z0-9._-]{1,32}$/);
+    assert.doesNotMatch(JSON.stringify(saved), /joint|photo|frame|wrist|nose|leftAnkle|rightAnkle/i);
+  }
+});
+
+test('unusable depth leaves the full camera-only result alone, including its provenance', () => {
+  const frame = swept(0.08), plain = scan([{ ...frame, jointDepthM: undefined }]);
+  for (const part of Object.keys(frame.jointDepthM)) {
+    for (const value of [undefined, NaN, Infinity, 0, 10, 4]) {
+      assert.deepEqual(scan([{ ...frame, jointDepthM: { ...frame.jointDepthM, [part]: value } }]), plain);
+    }
+  }
+  const scaled = Object.fromEntries(Object.entries(frame.jointDepthM).map(([k, v]) => [k, v * 2]));
+  assert.deepEqual(scan([{ ...frame, jointDepthM: scaled }]), plain);
+  assert.deepEqual(scan([frame], {}), scan([{ ...frame, jointDepthM: undefined }], {}));
+  const bad = swept(0.08);
+  bad.joints.leftWrist.confidence = 0.1;
+  assert.deepEqual(scan([bad, standing()]), scan([standing()]));
+});
+
+test('a mixed scan corrects only the supported stand and never uses depth to rescue an implausible arm', () => {
+  const first = swept(-0.09), second = standing({ stand: 2 });
+  const both = scan([first, first, second]).lengths;
+  assert.equal(both.depth, 'lidar');
+  assert.ok(Math.abs(both.armSpan.cm - (scan([first]).lengths.armSpan.cm + scan([second]).lengths.armSpan.cm) / 2) <= 0.1);
+  const wrong = standing({ chain: 1.3 });
+  assert.deepEqual(scan([{ ...wrong, jointDepthM: swept(0.10).jointDepthM }]), scan([wrong]));
+});
+
+test('depth has a bounded effect and cannot invalidate a plausible arm reading', () => {
+  const depth = swept(-0.18).jointDepthM;
+  const plain = scan([standing()]).lengths.armSpan.cm;
+  const capped = scan([{ ...standing(), jointDepthM: depth }]).lengths;
+  assert.equal(capped.depth, 'lidar');
+  assert.ok(Math.abs(capped.armSpan.cm / plain - 1.028) < 0.0005);
+  const nearLimit = standing({ chain: 1.08 });
+  assert.ok(scan([nearLimit]).lengths.armSpan);
+  assert.deepEqual(scan([{ ...nearLimit, jointDepthM: depth }]), scan([nearLimit]));
+});
+
 test('tilt and distance are undone before a length is given', () => {
   const plain = scan([standing()]).lengths;
   assert.deepEqual(Object.keys(plain).sort(), ['armSpan', 'correction', 'depth', 'heightCm', 'hipToAnkle', 'method', 'rounds', 'shotsPerView']);

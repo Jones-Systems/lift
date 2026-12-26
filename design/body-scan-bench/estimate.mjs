@@ -1,5 +1,5 @@
 // Runs the app's own estimator over one set of read photos, exactly as the app would call it.
-// usage: node estimate.mjs <set folder> <out.jsonl> [--source bodyScan.ts] [--reading whole|crop|mirror]... [--rescue] [--first] [--no-lens]
+// usage: node estimate.mjs <set folder> <out.jsonl> [--source bodyScan.ts] [--reading whole|crop|mirror]... [--rescue] [--first] [--no-lens] [--depth sensor.json]
 //
 // Without --source it uses the estimator in this checkout. --first gives it one frame per view. --no-lens hides the lens data.
 // --rescue reads a photo from its copy with lifted shadows when the plain one lacks a point or scores too low.
@@ -10,8 +10,11 @@ import { parseArgs } from 'node:util';
 
 const { positionals: [folder, out], values: options } = parseArgs({ allowPositionals: true, options: {
   source: { type: 'string', default: fileURLToPath(new URL('../../apps/form/src/body/scan/bodyScan.ts', import.meta.url)) },
-  reading: { type: 'string', multiple: true, default: ['crop'] }, first: { type: 'boolean' }, rescue: { type: 'boolean' }, 'no-lens': { type: 'boolean' } } });
+  reading: { type: 'string', multiple: true, default: ['crop'] }, first: { type: 'boolean' }, rescue: { type: 'boolean' },
+  'no-lens': { type: 'boolean' }, depth: { type: 'string' } } });
 const app = await import(pathToFileURL(resolve(options.source)));
+// Only the follow-up supplies simulated surface depths. Never pass the synthetic body's true joint centres.
+const depth = options.depth && JSON.parse(readFileSync(options.depth, 'utf8'));
 const rows = prefix => readdirSync(folder).filter(name => name.startsWith(prefix) && name.endsWith('.jsonl')).sort()
   .flatMap(name => readFileSync(`${folder}/${name}`, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)));
 const seen = new Map(rows('seen').map(row => [row.id, row]));
@@ -28,6 +31,7 @@ function observation(photo, reading) {
   const joints = Object.fromEntries(Object.entries(found.joints ?? {}).map(([name, [px, py, score]]) =>
     [name, { x: px, y: py, confidence: score }]));
   return { view: photo.view, stand: photo.stand ?? 1, personCount: found.personCount, poseCount: found.poseCount,
+    ...(depth?.[photo.id] ? { jointDepthM: depth[photo.id] } : {}),
     personAligned: found.personAligned ?? false, aspectRatio: widthPx / heightPx, joints,
     capture: { widthPx, heightPx, zoomFactor: 1, lensType: 'rear_wide', motion: 'measured', pitchDeg: photo.pitch, rollDeg: photo.roll,
       opticalCenter: { x: Math.min(Math.max(intrinsics.cx / widthPx, 0), 1), y: Math.min(Math.max(intrinsics.cy / heightPx, 0), 1) },

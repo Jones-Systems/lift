@@ -175,8 +175,17 @@ def score(work):
                     joints[name] = [.5 + FOCAL*((p - phone) @ left)/far/WIDTH, .5 - FOCAL*(p - phone)[2]/far/HEIGHT, score_]
                 row[reading] = dict(joints=joints, personCount=1, poseCount=1, personAligned=True, revision=1, box=[0, 0, WIDTH, HEIGHT], size=[768, 1024])
             if len(row) == 2: continue
-            shown.append(row)
             scan = scans.setdefault(job['person'], dict(scan=job['person'], heightCm=height[job['person']], photos=[]))
+            if kind == 'arms out':
+                scan['spanCm'] = float(truth[job['person']]['arm'] * per_chain)
+                # No LiDAR in COMFI. Approximate visible surfaces for a sensitivity check only. These use
+                # the same markers as the reference, so cannot independently validate a sensor on a person.
+                h = height[job['person']]/100
+                row['surface'] = {'nose': AHEAD_M - NOSE_AHEAD*h}
+                for side in ('left', 'right'):
+                    for part, radius in (('Ankle', .020), ('Wrist', .015)):
+                        row['surface'][side + part] = float((phone - true[side + part]) @ ahead - radius*h)
+            shown.append(row)
             scan['photos'].append(dict(id=job['id'], view='front', pitch=0, roll=0, f=FOCAL))
         for name, rows in (('scans', scans.values()), ('seen', shown)): (out/f'{name}-0.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
         for label, readings in (('new', ['crop']), ('new + mirror', ['crop', 'mirror']), ('new, whole photo', ['whole'])):
