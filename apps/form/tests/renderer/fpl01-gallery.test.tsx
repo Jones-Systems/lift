@@ -218,6 +218,19 @@ describe('the web viewport', () => {
     expect(pushState).toHaveBeenLastCalledWith(null, '', '?gallery=1&direction=b&screen=progress&text=ax2');
   });
 
+  test('a framing page hears which screen shows, by name only, on load and on each change', async () => {
+    const { GalleryShell } = loadWebShell('?gallery=1&direction=a&screen=today');
+    const postMessage = jest.fn();
+    (window as unknown as { parent: unknown }).parent = { postMessage };
+    await render(<GalleryShell />);
+    await settle();
+    expect(postMessage.mock.calls).toEqual([[{ type: 'form-preview:screen', screen: 'Today' }, '*']]);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Progress' }));
+    await settle();
+    expect(postMessage).toHaveBeenLastCalledWith({ type: 'form-preview:screen', screen: 'Progress' }, '*');
+    expect(postMessage).toHaveBeenCalledTimes(2);
+  });
+
   test('the bar switches directions and pages instantly, carrying gallery=1 and the shell toggles', async () => {
     const { GalleryShell, pushState, replaceState } = loadWebShell('?gallery=1&direction=a&screen=today');
     await render(<GalleryShell />);
