@@ -1041,31 +1041,33 @@ class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
         self.assertEqual(job_ids, ["public-checks"])
         self.assertEqual(PUBLIC.count("name: Public app, API and portable checks"), 1)
         self.assertNotIn("cache-mode:", PUBLIC)
-        job_guard = re.search(r"^    if: (.+)$", jobs_block, re.M).group(1)
-        home, trunk = "Jones-Systems/lift", "refs/heads/build/lift"
-        cases = [
-            ("same-repo PR", {"event_name": "pull_request", "repository": home, "ref": "refs/pull/7/merge",
-                              "event": {"pull_request": {"head": {"repo": {"full_name": home}}}}}, True),
-            ("fork PR", {"event_name": "pull_request", "repository": home, "ref": "refs/pull/7/merge",
-                         "event": {"pull_request": {"head": {"repo": {"full_name": "fork/lift"}}}}}, False),
-            ("push to build/lift", {"event_name": "push", "repository": home, "ref": trunk,
-                                    "event": {"pull_request": {}}}, True),
-            ("workflow_dispatch", {"event_name": "workflow_dispatch", "repository": home, "ref": trunk,
-                                   "event": {"pull_request": {}}}, True),
-        ]
-        script = (
-            "const fs = require('node:fs'), vm = require('node:vm');"
-            "const {guard, cases} = JSON.parse(fs.readFileSync(0, 'utf8'));"
-            "process.stdout.write(JSON.stringify(cases.map(({github}) => Boolean(vm.runInNewContext(guard, {github})))));"
-        )
-        out = subprocess.check_output(["node", "-e", script],
-                                      input=json.dumps({"guard": job_guard, "cases": [{"github": g} for _, g, _ in cases]}),
-                                      text=True, timeout=10)
-        for (label, _, expected), actual in zip(cases, json.loads(out), strict=True):
-            with self.subTest(case=label):
-                self.assertEqual(actual, expected)
-        # Tier 0 ordering: checkout -> exact source -> public boundary -> setup-node -> placement -> restores -> run -> upload -> saves.
-        steps = jobs_block.split("\n    steps:\n", 1)[1].split("\n      - ")
+        job, body = jobs_block.split("\n    steps:\n", 1)
+        self.assertNotRegex(job, r"(?m)^    (?:if|continue-on-error):")
+        self.assertIn("    runs-on: ubuntu-latest\n", job)
+        steps = body.removeprefix("      - ").split("\n      - ")
+        header, gate = steps[0].split("        run: |\n", 1)
+        self.assertEqual(header.splitlines(), [
+            "name: Require a trusted source",
+            "        id: source_policy",
+            "        shell: bash",
+            "        env:",
+            "          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}",
+        ])
+        home = "Jones-Systems/lift"
+        for event, head, expected in [
+            ("pull_request", home, 0),
+            ("pull_request", "fork/lift", 1),
+            ("pull_request", "", 1),
+            ("push", "", 0),
+            ("workflow_dispatch", "", 0),
+        ]:
+            with self.subTest(event=event, head=head):
+                result = subprocess.run(["bash", "-e", "-c", gate], env={
+                    "GITHUB_EVENT_NAME": event, "GITHUB_REPOSITORY": home, "HEAD_REPOSITORY": head,
+                }, text=True, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, expected)
+                if expected:
+                    self.assertIn("::error::", result.stdout)
 
         def step_index(marker):
             matches = [i for i, step in enumerate(steps) if marker in step]
@@ -1082,12 +1084,16 @@ class PublicWorkflowCacheAndTmpfsContractTests(unittest.TestCase):
         run_step = step_index("python3 -B scripts/run-public-checks.py")
         upload = step_index("uses: actions/upload-artifact@")
         saves = [i for i, step in enumerate(steps) if "uses: actions/cache/save@" in step]
+        # Only the source gate may run before checkout. A failure must skip all actions.
+        self.assertEqual(checkout, 1)
+        for step in steps[1:upload]:
+            self.assertNotRegex(step, r"(?m)^(?:        )?if:")
         self.assertEqual(boundary, identity + 1)
         self.assertIn("python3 -B scripts/public-boundary.test.py", steps[boundary])
         self.assertEqual(len(saves), 2)
         self.assertEqual([checkout, identity, boundary, setup_node, placement, npm_restore, jest_restore, run_step, upload, *saves],
                          sorted([checkout, identity, boundary, setup_node, placement, npm_restore, jest_restore, run_step, upload, *saves]))
-        self.assertIn("if: always()", steps[upload])
+        self.assertIn("if: always() && steps.source_policy.outcome == 'success'\n", steps[upload])
         self.assertIn("permissions:\n  contents: read\n", PUBLIC)
         self.assertNotIn("secrets.", PUBLIC)
         self.assertNotIn("pull_request_target", PUBLIC)
