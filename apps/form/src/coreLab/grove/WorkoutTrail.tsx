@@ -5,6 +5,7 @@ import { Icon } from '../../features/shared/icons';
 import { loadLabel } from '../../features/training/model';
 import type { Plan, Profile, Session } from '../contract';
 import { Type } from '../kit';
+import { SetStrip } from '../pieces/SetStrip';
 import { useStudioFontScale } from '../typeScale';
 import { quantity, styles } from './elements';
 import { theme } from './theme';
@@ -37,10 +38,18 @@ export function WorkoutTrail({ plan, session, unit, label }: TrailProps) {
           </View>
         </View>
       </Pressable>
-      {expanded && (
+      {expanded && session && (
+        <View style={s.trail}>
+          {moves.map((move, index) => (
+            <SetStrip key={move.id} theme={theme} name={move.name} order={index * 2} grown
+              sets={session.entries.filter(entry => entry.moveId === move.id)}
+              weight={kg => kg ? loadLabel(kg, unit) : move.weighted ? 'No added weight' : 'Body weight'} />
+          ))}
+        </View>
+      )}
+      {expanded && !session && (
         <View style={s.trail}>
           {moves.map((move, index) => {
-            const recorded = session?.entries.filter(entry => entry.moveId === move.id);
             const target = `${quantity(move.sets, 'set')} of ${quantity(move.reps, 'rep')}`;
             return (
               <View key={move.id} style={s.row}>
@@ -50,15 +59,9 @@ export function WorkoutTrail({ plan, session, unit, label }: TrailProps) {
                 </View>
                 <View style={s.description}>
                   <Type theme={theme} role="strong">{move.name}</Type>
-                  {recorded ? recorded.map((entry, i) => (
-                    <Type key={i} theme={theme} color={theme.muted}>
-                      Set {i + 1}   {quantity(entry.reps, 'rep')}{entry.kg > 0 ? ` at ${loadLabel(entry.kg, unit)}` : move.weighted ? ', No added weight' : ', Body weight'}
-                    </Type>
-                  )) : (
-                    <Type theme={theme} color={theme.muted}>
-                      {target}{move.weighted && move.kg > 0 ? ` at ${loadLabel(move.kg, unit)}` : move.weighted ? ', No added weight' : ''}
-                    </Type>
-                  )}
+                  <Type theme={theme} color={theme.muted}>
+                    {target}{move.weighted && move.kg > 0 ? ` at ${loadLabel(move.kg, unit)}` : move.weighted ? ', No added weight' : ', Body weight'}
+                  </Type>
                 </View>
               </View>
             );

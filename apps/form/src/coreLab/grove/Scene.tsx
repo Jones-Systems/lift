@@ -1,8 +1,8 @@
 import { tokens as v3 } from '../../features/shared/editions.tokens';
-import { memo, useEffect, useRef } from 'react';
-import { View } from 'react-native';
+import { memo, useEffect, useRef, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
-  cancelAnimation, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withTiming,
+  cancelAnimation, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { figureCycleMs, figureDemoCycles, PaperFigure, type FigureMovement } from '../../features/shared/illustration';
 import { MotionProvider, useReduceMotion } from '../../features/shared/motionProvider';
@@ -28,6 +28,31 @@ function Flight({ height, glide, orchard }: { height: number; glide: boolean; or
       <Swifts />
     </Animated.View>
   );
+}
+
+/** The tree of a finished workout shoots up from a sapling, rooted where it stands. */
+function Growing({ at, children }: { at: string; children: ReactNode }) {
+  const size = useSharedValue(0.4);
+  useEffect(() => {
+    size.value = withDelay(120, withSpring(1, { stiffness: 62, damping: 11, mass: 1 }));
+    return () => cancelAnimation(size);
+  }, [size]);
+  const grow = useAnimatedStyle(() => ({ transform: [{ scale: size.value }] }));
+  return <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${at} 77%` }, grow]}>{children}</Animated.View>;
+}
+
+/** Someone comes walking up the path, rocking a little with each step, and stops by the tree. */
+function Arriving({ from, children }: { from: number; children: ReactNode }) {
+  const way = useSharedValue(1);
+  useEffect(() => {
+    way.value = withDelay(250, withTiming(0, { duration: 2100, easing: Easing.out(Easing.quad) }));
+    return () => cancelAnimation(way);
+  }, [way]);
+  const walk = useAnimatedStyle(() => {
+    const step = Math.sin(way.value * Math.PI * 7), going = Math.min(1, way.value * 5);
+    return { transform: [{ translateX: from * way.value }, { translateY: -4 * Math.abs(step) * going }, { rotate: `${2.2 * step * going}deg` }] };
+  });
+  return <Animated.View style={[StyleSheet.absoluteFill, walk]}>{children}</Animated.View>;
 }
 
 function Exercise({ movement, kind, reduced, height, count }: SceneProps & { movement: FigureMovement }) {
@@ -74,6 +99,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
   const recap = kind === 'recap';
   const scenic = kind === 'welcome' || kind === 'community';
   const orchard = recap || kind === 'progress';
+  const alive = recap && count > 0 && !reduced;
   const time = recap ? 'evening' : scenic || kind === 'ready' ? 'morning' : 'noon';
   const exercise = !scenic && !orchard && (movement || (kind === 'practice' ? 'squat' : undefined));
 
@@ -82,18 +108,17 @@ export const Scene = memo(function Scene(props: SceneProps) {
       style={{ height, width: '100%', overflow: 'hidden' }}>
       <Sky time={time} height={height} />
       <Valley time={time} />
-      <Flight height={height} glide={kind === 'welcome' && !reduced} orchard={orchard} />
+      <Flight height={height} glide={(kind === 'welcome' || recap) && !reduced} orchard={orchard} />
       {scenic ? <Tree height={height} center="4%" growth={0.95} /> : null}
-      {orchard ? (
-        <Tree height={height} center={recap ? '29%' : '38%'} growth={growth} glow={recap ? growth : 0}
-          animate={recap && count > 0 && !reduced} />
-      ) : null}
+      {orchard && !alive ? <Tree height={height} center={recap ? '29%' : '38%'} growth={growth} glow={recap ? growth : 0} /> : null}
+      {alive ? <Growing at="29%"><Tree height={height} center="29%" growth={growth} glow={growth} animate /></Growing> : null}
       {!scenic && !orchard ? (
         <Tree height={height} center={kind === 'workout' ? '4%' : '13%'} growth={growth} />
       ) : null}
       {kind === 'community' ? <Walker companion height={height * 0.54} center="36%" /> : null}
       {scenic ? <Walker center={kind === 'community' ? '59%' : '48%'} height={height * 0.64} /> : null}
-      {recap ? <Walker center="62%" height={height * 0.46} /> : null}
+      {recap && !alive ? <Walker center="62%" height={height * 0.46} /> : null}
+      {alive ? <Arriving from={-height * 1.1}><Walker center="62%" height={height * 0.46} /></Arriving> : null}
       {kind === 'ready' && !movement ? <Walker center="52%" height={height * 0.64} /> : null}
       <MeadowEdge lush={scenic || growth >= 0.5} />
       {exercise ? <Exercise {...props} movement={exercise} reduced={reduced} /> : null}

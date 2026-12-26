@@ -9,6 +9,7 @@ import { formatRest } from '../../features/training/workoutView';
 import type { Direction, Session, Theme } from '../contract';
 import { Action, Notice, Pair, Type } from '../kit';
 import { useStudioFontScale } from '../typeScale';
+import { Bed } from './GroveFinish';
 import { dialFrame, RestDial } from './RestDial';
 import { performanceLabel, type useSession } from './useSession';
 
@@ -58,7 +59,7 @@ function Confirmation({ session, design: { theme }, state, compact }: Props & { 
   );
 }
 
-function Countdown({ theme, rest, viewport, compact, sets }: Frame & {
+export function Countdown({ theme, rest, viewport, compact, sets }: Frame & {
   theme: Theme; rest: State['rest']; sets: { count: number; total: number };
 }) {
   const { store } = rest;
@@ -182,6 +183,13 @@ export function BreakAction({ state, theme }: { state: State; theme: Theme }) {
     </>
   );
   const undo = <Action theme={theme} kind="tonal" icon={large ? undefined : 'undo-2'} label="Undo" onPress={state.undo} fill />;
+  if (!next && theme.id === 'grove') return (
+    <>
+      <Pair>{undo}</Pair>
+      <Action theme={theme} label={state.saveFailed ? 'Retry save' : 'Save workout'} icon={state.saveFailed ? 'rotate-cw' : undefined}
+        testID="workout-save" disabled={!state.canSave} onPress={state.finish} />
+    </>
+  );
   if (!next) return (
     <>
       <Pair>{undo}</Pair>
@@ -216,7 +224,8 @@ export function Review({ session, design: { theme }, state }: Props) {
         <Type theme={theme} color={theme.muted}>{count
           ? `${count} of ${plan.total} sets confirmed in ${formatRest(state.elapsed() * 1000)}. ${complete ? 'You’ve logged every set.' : 'Only these sets will be saved.'}`
           : 'Confirm at least one set to save this workout. You can also leave and come back later.'}</Type>
-        {plan.moves.map(move => {
+        {theme.id === 'grove' && count > 0 && <Bed theme={theme} session={session} unit={state.unit} planned grown />}
+        {theme.id !== 'grove' && plan.moves.map(move => {
           const sets = entries.filter(e => e.moveId === move.id);
           if (!sets.length) return null;
           return (

@@ -26,7 +26,8 @@ export function Intake(props: IntakeProps) {
   const step = path[path.length - 1];
   const followUp = step === 'check' || step === 'pause';
   const caller = path[path.length - (followUp ? 3 : 2)];
-  const editing = (step === 'week' || isQuestion(step) || followUp || step === 'name')
+  // The weekly schedule can be opened by itself. Done then goes back to where it was opened.
+  const editing = initialStep === 'week' || (step === 'week' || isQuestion(step) || followUp || step === 'name')
     && (caller === 'review' || caller === 'profile' || caller === 'week');
   const quick = initialStep === 'review';
   const paused = profile.avoid === 'pause';
@@ -137,7 +138,7 @@ export function Intake(props: IntakeProps) {
         const profileOnly = step === 'profile';
         return {
           quickPlan: quick,
-          title: profileOnly ? 'Your profile' : quick ? 'Try a sample plan.' : 'Does this fit?',
+          title: profileOnly ? theme.id === 'grove' ? 'Training settings' : 'Your profile' : quick ? 'Try a sample plan.' : 'Does this fit?',
           art: quick && playable ? { kind: 'today', movement: plan.moves[0].movement } : undefined,
           lead: paused ? 'Training is paused. Your schedule is here for later.'
             : profileOnly ? 'Edit a choice to see your plan update.'

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { usePressGuard } from '../usePressGuard';
 import { haptic } from '../../features/shared/motion';
@@ -40,7 +40,7 @@ function sessionClock(seconds: number, running: boolean) {
   };
 }
 
-export function useSession({ session, history, profile, setUnit: saveUnit, change, back, openCoach, save, reduced }: WorkoutProps) {
+export function useSession({ session, history, profile, setUnit: saveUnit, change, back, openCoach, save, reduced, startResting }: WorkoutProps) {
   const { entries } = session;
   const next = nextSet(session);
   const [clock] = useState(() => sessionClock(session.seconds, !!next));
@@ -64,6 +64,11 @@ export function useSession({ session, history, profile, setUnit: saveUnit, chang
     item.id !== session.id && item.entries.some(entry => entry.moveId === next.move.id)) : undefined;
   const lastTime = priorSession?.entries.filter(entry => entry.moveId === next?.move.id).at(-1);
   const rest = useRestTimer({ enabled: !!next, timing: foregroundRestTiming, restFor: () => LEGACY_REST_SECONDS });
+  useEffect(() => {
+    if (startResting && next && entries.length) rest.start(next.move.id);
+    // Only the opening of this visit may start a rest by itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const resumeRest = useRef(false);
   const fromPause = useRef(false);
   const exited = useRef(false);
@@ -143,7 +148,11 @@ export function useSession({ session, history, profile, setUnit: saveUnit, chang
   };
   const canSave = isSavable(session);
   const finish = () => {
-    if (screen !== 'review' || exited.current || !canSave || count.current !== entries.length) return;
+    // Grove saves straight from its celebration, once every set is logged.
+    const complete = screen === 'workout' && !next;
+    if ((screen !== 'review' && !complete) || exited.current || !canSave || count.current !== entries.length) return;
+    // Save takes the place of Confirm there, so the tap that logged the last set must not save as well.
+    if (complete && !takePress()) return;
     exited.current = true;
     rest.skip();
     const { pending: _pending, ...record } = session;

@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo, Dimensions } from 'react-native';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { CoreLab } from '../../src/coreLab';
 import type { Edition } from '../../src/coreLab/contract';
 import * as motion from '../../src/features/shared/motion';
@@ -20,6 +20,15 @@ const welcome = (edition: Edition) => render(<CoreLab launch={{ edition, at: 'we
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const press = (name: string | RegExp) => fireEvent.press(button(name));
 const choose = (name: string | RegExp) => fireEvent.press(screen.getByRole('radio', { name }));
+
+/** Grove names the workout on its Ready page. The start there is a second, separate press. */
+async function startFromReady() {
+  await press('Start workout');
+  expect(screen.getByTestId('studio-ready')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Confirm set' })).toBeNull();
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  await press('Start workout');
+}
 
 function expectChoice(group: string, name: string) {
   const options = screen.getByLabelText(group);
@@ -238,6 +247,7 @@ describe('Core first run', () => {
     expect(screen.queryByText('Squat')).toBeNull();
     expect(button('Wall push-up, 3 sets of 8 reps, No added weight')).toBeTruthy();
 
+    // The end of the setup lists the workout itself, so it starts from there.
     await press('Start workout');
     expect(screen.getByText('Wall push-up')).toBeTruthy();
     expect(screen.getByText('Set 1 of 3')).toBeTruthy();
@@ -297,8 +307,8 @@ describe('Core first run', () => {
     await choose('No preference');
     await press('Done');
     await press('Done');
-    await press('Start workout');
-    expect(screen.getByText('0 of 7 sets')).toBeTruthy();
+    await startFromReady();
+    expect(screen.getByText('0 of 7 sets done')).toBeTruthy();
     expect(button('Confirm set')).toBeTruthy();
   });
 });

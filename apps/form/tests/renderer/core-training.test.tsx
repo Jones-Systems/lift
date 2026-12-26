@@ -243,6 +243,11 @@ test('Grove protects a different workout in progress when an earlier partial is 
   await press('Done');
   await advance(60);
   await press('Start another');
+  // The Ready page names the workout first. Nothing has started yet.
+  expect(screen.queryByRole('button', { name: 'Confirm set' })).toBeNull();
+  await advance(1);
+  await press('Start workout');
+  await advance(1);
   await press('Increase reps');
   await press('Confirm set');
   await press('Back');
@@ -522,4 +527,47 @@ test.each(['dawn', 'pace', 'grove'] as const)('%s keeps every confirmed set when
   // One save, not two: today holds a single workout in history.
   expect(screen.getAllByRole('button', { name: /^Monday, December 7, 2026, / })).toHaveLength(1);
   expect(screen.getByRole('button', { name: /, Full-body strength · Partial, 1 set · /, expanded: true })).toBeTruthy();
+});
+
+test('Grove celebrates the last set and saves from there, and the tap that logged it never saves', async () => {
+  await render(<CoreLab launch={{ edition: 'grove', at: 'workout', still: true }} />);
+  expect(screen.getByLabelText('Weight, body weight')).toBeTruthy();
+  for (let i = 0; i < 6; i++) {
+    await press('Confirm set');
+    await advance(1);
+    await press('Skip rest');
+    await advance(1);
+  }
+  await press('Confirm set');
+  expectSets(7, 7);
+  expect(screen.getByText('You did it!')).toBeTruthy();
+  // One flower for each logged set, across the workout's three exercises.
+  expect(screen.getAllByLabelText(/^Set \d, 8 reps, /)).toHaveLength(7);
+  await advance(0.1);
+  await press('Save workout'); // the second half of a double tap on Confirm
+  expect(screen.getByText('You did it!')).toBeTruthy();
+  await advance(1);
+  await press('Undo');
+  expectSets(6, 7);
+  await press('Confirm set');
+  await advance(1);
+  await press('Save workout');
+  expect(screen.getByText(/^Workout complete/)).toBeTruthy();
+});
+
+test('Grove keeps a finished workout on its celebration when the save fails, then saves on retry', async () => {
+  await render(<CoreLab launch={{ edition: 'grove', at: 'workout', still: true, fault: 'save' }} />);
+  for (let i = 0; i < 6; i++) {
+    await press('Confirm set');
+    await advance(1);
+    await press('Skip rest');
+    await advance(1);
+  }
+  await press('Confirm set');
+  await advance(1);
+  await press('Save workout');
+  expect(screen.getByTestId('workout-save-failed')).toBeTruthy();
+  await advance(1);
+  await press('Retry save');
+  expect(screen.getByText(/^Workout complete/)).toBeTruthy();
 });

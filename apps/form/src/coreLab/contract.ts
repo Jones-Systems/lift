@@ -39,7 +39,11 @@ export type WelcomeProps = { reduced: boolean; onStart(): void; onQuick(): void;
 export type TodayProps = {
   reduced: boolean; profile: Profile; plan: Plan; active: Session | null; latest: Session | null;
   week: number; groupTitle: string; groupUpdate: string;
-  onStart(): void; onChange(): void; onPlan(): void; onGroups(): void; onProgress(): void;
+  /** True on the first visit and when the week has grown since, for a short welcome. */
+  greeting?: boolean;
+  onStart(): void; /** Opens the training settings. */ onChange(): void;
+  /** Opens the workout itself for editing. Without it the edition only offers the settings. */
+  onEdit?(): void; onPlan(): void; onGroups(): void; onProgress(): void;
   onProfile(): void; onRecap(): void; onResumeSaved?(): void;
   /** Where the workout was moved to, when it is no longer set for today at any time. */
   schedule?: string;
@@ -61,7 +65,8 @@ export type Direction = {
 export type ScreenProps = { design: Direction; reduced: boolean; back(): void };
 export type IntakeProps = ScreenProps & {
   profile: Profile; update(profile: Profile): void; plan: Plan;
-  initialStep?: 'practice' | 'profile' | 'review';
+  /** `week` opens the weekly schedule by itself. */
+  initialStep?: 'practice' | 'profile' | 'review' | 'week';
   finish(startNow: boolean): void; openBody(): void; openAccount(): void;
 };
 export type WorkoutProps = ScreenProps & {
@@ -69,6 +74,8 @@ export type WorkoutProps = ScreenProps & {
   change(session: Session): void; setUnit(unit: Profile['unit']): void; openCoach(): void;
   /** Returns false when nothing was written, so the workout can offer the same action again. */
   save(session: Session): boolean | void;
+  /** Opens on the rest after the last logged set. */
+  startResting?: boolean;
   cues?: Readonly<Record<string, string>>; pickCue?(moveId: string, cue: string): void;
 };
 export type ProgressProps = ScreenProps & {
@@ -84,4 +91,5 @@ export type GroupsProps = ScreenProps & {
 export type BodyProps = ScreenProps & { done(): void };
 export type CoachProps = ScreenProps & {
   profile: Profile; plan: Plan; active: boolean; update(profile: Profile): void;
+  /** The workout other settings would give, with the person's own edits in it. */ planFor?(profile: Profile): Plan;
 };

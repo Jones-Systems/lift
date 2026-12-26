@@ -5,19 +5,25 @@ import { Action, Back, Type } from './kit';
 import type { Direction, Profile, ScreenProps } from './contract';
 import { goals } from './demoStore';
 
-function Row({ design: { theme }, icon, label, press }: {
-  design: Direction; icon: IconName; label: string; press(): void;
+/** One way in to another page, with what is chosen there now. */
+export function Row({ design: { theme }, icon, label, detail, press }: {
+  design: Direction; icon: IconName; label: string; detail?: string; press(): void;
 }) {
   return <Pressable accessibilityRole="button" onPress={press}
     style={({ pressed }) => [s.row, { borderBottomColor: theme.line, opacity: pressed ? 0.65 : 1 }]}>
     <Icon name={icon} size={21} color={theme.action} />
-    <Type theme={theme} role="strong" style={s.fill}>{label}</Type>
+    <View style={s.fill}>
+      <Type theme={theme} role="strong">{label}</Type>
+      {!!detail && <Type theme={theme} role="caption" color={theme.muted}>{detail}</Type>}
+    </View>
     <Icon name="chevron-right" color={theme.muted} size={19} />
   </Pressable>;
 }
 
-export function ProfilePage({ design, back, profile, edit, body, groups, account, replay, active }: ScreenProps & {
-  profile: Profile; edit(): void; body(): void; groups(): void; account(): void; replay(): void; active: boolean;
+export function ProfilePage({ design, back, profile, edit, schedule, body, groups, account, replay, active }: ScreenProps & {
+  profile: Profile; edit(): void;
+  /** Gives the weekly schedule a way in of its own. */ schedule?(): void;
+  body(): void; groups(): void; account(): void; replay(): void; active: boolean;
 }) {
   const { theme } = design;
   return <ScrollView contentContainerStyle={s.page}>
@@ -26,7 +32,10 @@ export function ProfilePage({ design, back, profile, edit, body, groups, account
     <Type theme={theme} color={theme.muted}>{goals[profile.goal]} · {profile.days.length} days a week</Type>
     <View>
       {active ? <Type role="body" theme={theme}>Finish your current workout to edit the plan.</Type> :
-        <Row design={design} icon="pencil" label="Edit profile and plan" press={edit} />}
+        schedule ? <>
+          <Row design={design} icon="settings-2" label="Training settings" press={edit} />
+          <Row design={design} icon="calendar-days" label="Weekly schedule" press={schedule} />
+        </> : <Row design={design} icon="pencil" label="Edit profile and plan" press={edit} />}
       <Row design={design} icon="person-standing" label="Body proportions" press={body} />
       <Row design={design} icon="users-round" label="Groups" press={groups} />
       <Row design={design} icon="user-round" label="Account" press={account} />

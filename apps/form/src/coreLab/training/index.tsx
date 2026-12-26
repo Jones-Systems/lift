@@ -4,11 +4,19 @@ import {
   KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 import { Icon } from '../../features/shared/icons';
+import { useAppActive } from '../../features/training/useAppActive';
 import { formatRest } from '../../features/training/workoutView';
+import { moveFor } from '../athlete3d/moves';
+import { warmAthlete } from '../athlete3d/Turntable';
 import type { Session, Theme, WorkoutProps } from '../contract';
 import { Action, Back, DockEdge, Type, useScrollEdge } from '../kit';
+import { Meadow } from '../pieces/Meadow';
+import { SetTrail } from '../pieces/SetTrail';
+import { reportWorkout } from '../previewScreen';
 import { useStudioFontScale } from '../typeScale';
 import { Break, BreakAction, LinkButton, Review } from './Breaks';
+import { GroveFinish } from './GroveFinish';
+import { GroveRest, restingHeight } from './GroveRest';
 import { CueLine, CuePicker, cuesFor } from './CuePicker';
 import { SetMarks } from './Marks';
 import { Movement } from './Movement';
@@ -68,6 +76,9 @@ function Header({ session, state, theme, iconOnly, short }: {
 }) {
   const { entries, plan } = session;
   const review = state.screen === 'review';
+  const grove = theme.id === 'grove';
+  // Grove's celebration saves the workout itself.
+  const complete = grove && !state.next && state.screen === 'workout';
   return (
     <View>
       {review ? <Back theme={theme} onPress={state.cancelReview} /> : (
@@ -78,15 +89,18 @@ function Header({ session, state, theme, iconOnly, short }: {
             {!iconOnly && <Type theme={theme} role="strong">Back</Type>}
           </Pressable>
           <Elapsed state={state} theme={theme} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Finish" accessibilityHint="Review your confirmed sets"
-            testID="workout-finish" onPress={state.review} style={({ pressed }) => [s.finish, pressed && s.pressed]}>
-            <Type theme={theme} role="strong" color={theme.action}>Finish</Type>
-          </Pressable>
+          {complete ? <View style={s.finish} /> : (
+            <Pressable accessibilityRole="button" accessibilityLabel="Finish" accessibilityHint="Review your confirmed sets"
+              testID="workout-finish" onPress={state.review} style={({ pressed }) => [s.finish, pressed && s.pressed]}>
+              <Type theme={theme} role="strong" color={theme.action}>Finish</Type>
+            </Pressable>
+          )}
         </View>
       )}
       <View accessible accessibilityRole="progressbar" accessibilityLabel="Confirmed sets"
         accessibilityValue={{ min: 0, now: entries.length, max: plan.total }}>
-        <SetMarks theme={theme} plan={plan} entries={entries} short={short} />
+        {grove ? <SetTrail theme={theme} sets={plan.moves.map(move => move.sets)} done={entries.length} short={short} />
+          : <SetMarks theme={theme} plan={plan} entries={entries} short={short} />}
       </View>
     </View>
   );
@@ -264,14 +278,24 @@ function WorkoutSession(props: WorkoutProps) {
   const working = screen === 'workout' && !!next && !rest.status;
   const showReview = screen === 'review';
   const breakEdge = useScrollEdge(screen);
+  const active = useAppActive();
+  const gutter = viewport.width < 360 ? v3.space.s16 : v3.space.s22;
+  const grove = theme.id === 'grove' && screen === 'workout' && !working;
+  const resting = grove && !!next, finished = grove && !next;
+  // Work out the athlete's next movements while nothing else happens, so each one starts at once.
+  useEffect(() => {
+    warmAthlete([...session.plan.moves.flatMap(move => moveFor(move.movement, false) ?? []), 'breathe', 'cheer']);
+  }, [session.plan]);
+  const part = showReview ? 'Review' : screen === 'paused' ? 'Paused' : !next ? 'Finished' : working ? 'Workout' : 'Rest';
+  useEffect(() => reportWorkout(part), [part]);
   const metadata = !showReview && (
     <View style={[s.metadata, short && s.metadataShort]}>
       <Type theme={theme} role="caption" color={theme.muted} style={{ fontFamily: theme.bold }}>
-        {next ? `Move ${next.index + 1} of ${session.plan.moves.length}` : 'Workout'}
+        {next ? `${theme.id === 'grove' ? 'Exercise' : 'Move'} ${next.index + 1} of ${session.plan.moves.length}` : 'Workout'}
       </Type>
       {theme.id === 'pace' && !large && working && <Split state={state} theme={theme} />}
       <Type theme={theme} role="caption" color={theme.muted}>
-        {`${session.entries.length} of ${session.plan.total} sets`}
+        {`${session.entries.length} of ${session.plan.total} sets${theme.id === 'grove' ? ' done' : ''}`}
       </Type>
     </View>
   );
@@ -282,7 +306,7 @@ function WorkoutSession(props: WorkoutProps) {
           setViewport({ width: layout.width, height: layout.height });
         }
       }}
-      style={[s.page, { paddingHorizontal: viewport.width < 360 ? v3.space.s16 : v3.space.s22, backgroundColor: theme.paper }]} testID="workout">
+      style={[s.page, { paddingHorizontal: gutter, backgroundColor: theme.paper }]} testID="workout">
       <Header state={state} theme={theme} session={session} iconOnly={large || viewport.width < 350} short={short} />
       {working ? (
         <ActiveSet key={session.entries.length} state={state} theme={theme} reduced={reduced} metadata={metadata}
@@ -291,12 +315,20 @@ function WorkoutSession(props: WorkoutProps) {
       ) : (
         <>
           {metadata}
-          <ScrollView key={screen} testID="workout-break" style={s.page} contentContainerStyle={[s.secondary, short && s.compact]}
-            {...breakEdge.scrollProps}>
-            {showReview ? <Review design={design} state={state} session={session} />
-              : <Break design={design} state={state} session={session} viewport={viewport} compact={compact} />}
-          </ScrollView>
-          {!showReview && <View testID="workout-actions" style={[s.dock, short && s.dockShort]}>
+          <View style={[s.page, { marginHorizontal: -gutter }]}>
+            {(resting || finished || (theme.id === 'grove' && showReview)) && <Meadow width={viewport.width} paper={theme.paper} alive={active} sun={finished && !large}
+              // Large words fill the page, so nothing hangs behind them.
+              clouds={large ? null : showReview ? [viewport.height * 0.52, viewport.height * 0.46] : undefined}
+              ground={resting ? restingHeight(viewport, fontScale) * 0.62 : 0} />}
+            <ScrollView key={screen} testID="workout-break" style={s.page} {...breakEdge.scrollProps}
+              contentContainerStyle={[s.secondary, grove && s.scenic, short && s.compact, resting && s.standing, { paddingHorizontal: gutter }]}>
+              {showReview ? <Review design={design} state={state} session={session} />
+                : resting ? <GroveRest theme={theme} state={state} session={session} viewport={viewport} compact={compact} />
+                  : finished ? <GroveFinish theme={theme} state={state} session={session} viewport={viewport} />
+                    : <Break design={design} state={state} session={session} viewport={viewport} compact={compact} />}
+            </ScrollView>
+          </View>
+          {!showReview && <View testID="workout-actions" style={[s.dock, short && s.dockShort, { marginHorizontal: -gutter, paddingHorizontal: gutter }]}>
             <DockEdge theme={theme} beneath={breakEdge.beneath} />
             <BreakAction theme={theme} state={state} />
           </View>}
@@ -343,6 +375,8 @@ const s = StyleSheet.create({
   active: { flexGrow: 1 },
   dock: { paddingTop: v3.space.s8, paddingBottom: v3.space.s12, gap: v3.space.s8 },
   dockShort: { paddingTop: v3.space.s6, paddingBottom: v3.space.s6, gap: v3.space.s6 },
+  scenic: { gap: v3.space.s12, paddingTop: v3.space.s8 },
+  standing: { paddingBottom: v3.space.s6 },
   secondary: { flexGrow: 1, justifyContent: 'space-between', gap: v3.space.s24, paddingBottom: v3.space.s16, paddingTop: v3.space.s16 },
   title: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: v3.space.s12 },
   setHeading: { paddingVertical: v3.space.s4 },

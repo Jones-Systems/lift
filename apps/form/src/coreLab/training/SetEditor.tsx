@@ -7,6 +7,7 @@ import { displayLoad, kgFromDisplay, loadLabel, loadStep } from '../../features/
 import { maxLoadDisplay, parseLoadEntry, parseRepsEntry } from '../../features/training/workoutView';
 import type { Entry, Theme } from '../contract';
 import { Action, Type } from '../kit';
+import { Tick } from '../pieces/Tick';
 import { useStudioFontScale } from '../typeScale';
 import type { Unit } from './useSession';
 
@@ -138,7 +139,8 @@ export function SetEditor({
             accessibilityHint={!reps && onWheel ? 'Opens the weight wheel' : 'Type a number'}
             onPress={() => !reps && onWheel ? onWheel() : type(field)}
             style={({ pressed }) => [s.number, compact && s.numberCompact, pressed && { backgroundColor: theme.soft }]}>
-            <Text style={[...numberStyle, compact && s.valueCompact]}>{shown}</Text>
+            {theme.id === 'grove' ? <Tick value={shown}><Text style={[...numberStyle, compact && s.valueCompact]}>{shown}</Text></Tick>
+              : <Text style={[...numberStyle, compact && s.valueCompact]}>{shown}</Text>}
           </Pressable>
           <Adjust theme={theme} compact={compact} add noun={noun} onPress={() => step(1)} disabled={draft[field] >= (reps ? 100 : 500)} />
         </View>
@@ -149,7 +151,12 @@ export function SetEditor({
   return (
     <View>
       {row('reps')}
-      {weighted && row('kg')}
+      {weighted ? row('kg') : theme.id === 'grove' && (
+        <View style={[s.bodyWeight, { borderColor: theme.line }]} accessible accessibilityLabel="Weight, body weight">
+          <Type theme={theme} role="strong">Weight</Type>
+          <Type theme={theme} role="strong" color={theme.muted}>Body weight</Type>
+        </View>
+      )}
     </View>
   );
 }
@@ -159,6 +166,8 @@ const s = StyleSheet.create({
   fieldLabel: { flexDirection: 'row', flexWrap: 'wrap', columnGap: v3.space.s8, alignItems: 'center', justifyContent: 'space-between' },
   input: { minHeight: v3.size.pt60, padding: v3.space.s8, borderWidth: v3.stroke.focus },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: v3.size.pt60, columnGap: v3.space.s4, justifyContent: 'space-between' },
+  bodyWeight: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between', columnGap: v3.space.s8,
+    minHeight: v3.size.touchMinimum, borderTopWidth: v3.stroke.line },
   rowCompact: { minHeight: v3.size.pt48 },
   stack: { paddingVertical: v3.space.s8, gap: v3.space.s4 },
   wrapRow: { flexWrap: 'wrap', paddingVertical: v3.space.s4, rowGap: v3.space.s2 },
