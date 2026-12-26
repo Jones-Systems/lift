@@ -247,7 +247,7 @@ const LEANS: Record<GoalId, readonly Pattern[]> = {
 };
 /** The plain words a session is named with, taken from what is really in it. */
 const PATTERNS = A_ORDER;
-const WORD: Record<Pattern, string> = { sit: 'legs', step: 'legs', calf: 'legs', hinge: 'hips', bridge: 'hips', push: 'push', pull: 'pull', reach: 'reach', core: 'middle', carry: 'carry' };
+const WORD: Record<Pattern, string> = { sit: 'legs', step: 'legs', calf: 'legs', hinge: 'hips', bridge: 'hips', push: 'push', pull: 'pull', reach: 'reach', core: 'core', carry: 'carry' };
 /** What each pattern can trade with when its own versions run out. */
 const NEAR: Record<Pattern, readonly Pattern[]> = {
   sit: ['step', 'bridge'], hinge: ['bridge', 'sit'], push: ['reach'], pull: ['bridge', 'hinge'], reach: ['push', 'calf'],
@@ -337,7 +337,9 @@ export function sessionFor(answers: Answers, day: number): PlannedSession | null
     const near = planned.options.filter((o) => o.id === planned.move.id || !used.has(o.id));
     return { ...planned, options: (near.length > 1 ? near : [planned.move, ...spare]).slice(0, 4) };
   });
-  const present = (kind === 'A' ? A_ORDER : B_ORDER).filter((pattern) => moves.some((planned) => planned.move.pattern === pattern));
+  const naming = kind === 'A' ? A_ORDER : B_ORDER;
+  // Named for its main work; carrying and core only lend their name when there is little else.
+  const present = [...naming.filter((pattern) => pattern !== 'carry' && pattern !== 'core'), 'core' as const, 'carry' as const].filter((pattern) => moves.some((planned) => planned.move.pattern === pattern));
   const name = list([...new Set(present.map((pattern) => WORD[pattern]))].slice(0, 3));
   return { day, minutes, kind, name: name.charAt(0).toUpperCase() + name.slice(1), moves: settled };
 }
@@ -400,7 +402,7 @@ export function reasonsFor(answers: Answers): Reason[] {
     out.push({ step: 'start', said: STARTS.find((s) => s.id === answers.start)!.title,
       so: answers.start === 'new' ? 'So it’s two easy sets of each movement.' : answers.start === 'returning' ? 'So the first set is always a light one.' : 'So the first two movements of each session get an extra set.' });
   }
-  if (answers.kit.length) out.push({ step: 'place', said: phrase(KIT.filter((k) => answers.kit.includes(k.id)).map((k) => k.label)), so: 'So you already have all you need.' });
+  if (answers.kit.length) out.push({ step: 'place', said: phrase(KIT.filter((k) => answers.kit.includes(k.id)).map((k) => (k.id === 'body' ? 'Bodyweight' : k.label))), so: 'So you already have all you need.' });
   if (answers.areas.length) {
     const spots = areasPhrase(answers.areas);
     out.push({ step: 'gentle', said: `Easy on your ${spots}`, so: answers.check === 'skipped' ? `You skipped the check, so nothing here loads your ${spots} for now.` : waiting(answers) ? `So nothing here loads your ${spots} until you’ve been seen.` : 'So the kinder movements come first.' });

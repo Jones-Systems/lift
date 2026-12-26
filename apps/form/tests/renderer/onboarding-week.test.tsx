@@ -175,7 +175,7 @@ describe('the first run', () => {
     await press('week-skip');
     await press('week-next');
     expect(screen.getByText('Here it is. You built this.')).toBeTruthy();
-    expect(screen.getByText('Friday: hips, reach and pull')).toBeTruthy();
+    expect(screen.getByText('Friday: hips, reach and legs')).toBeTruthy();
   });
 
   test('Back keeps what was answered', async () => {
