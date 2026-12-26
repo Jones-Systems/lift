@@ -83,9 +83,9 @@ function setup(options: { records?: PhoneRecord[]; availability?: HealthAvailabi
   const clock = { now: new Date(), ahead: 0, zone: options.zone ?? ZONE, server: () => new Date(clock.now.getTime() - clock.ahead) };
   const phone = createFakeHealthPhone({ records: options.records ?? SYNTHETIC_HEALTH }), server = fakeServer(clock);
   const device = { saved: null as HealthDeviceRecord | null, unreadable: false, failSave: false, beforeSave: null as Promise<void> | null };
-  function open() {
+  function open(visit = { current: () => true, request: server.request }) {
     const connection = createHealthConnection({
-      accountId: 'synthetic-health', sessionGeneration: 'visit', isCurrentSession: () => true, api: { request: server.request },
+      accountId: 'synthetic-health', sessionGeneration: 'visit', isCurrentSession: visit.current, api: { request: visit.request },
       source: new FormHealthQuerySource({ module: phone.module as unknown as FormHealthQueryNative }, { currentState: 'active', addEventListener: () => ({ remove() {} }) }),
       store: inOrder('synthetic-health', {
         load: async () => { if (device.unreadable) throw Object.assign(new Error('x'), { code: 'health_record_unreadable' }); return structuredClone(device.saved); },
@@ -216,6 +216,25 @@ test('an unconfirmed disconnect stays visible after reopening, never syncs and r
   await press('health-disconnect-retry'); await label('health-disconnected', 'disconnected');
   const keys = h.server.writes().filter(call => call.path.endsWith('/disconnect')).map(call => call.key);
   expect(new Set(keys).size).toBe(1); expect(keys).toHaveLength(3); expect(h.device.saved).toBeNull();
+});
+
+test('a disconnect nobody answered is still sent later, even when somebody else signed in meanwhile', async () => {
+  const h = setup(); await connected(h);
+  let signedIn = 'first', giveUp = () => {}, asked = () => {};
+  const lost = new Promise<void>(done => { giveUp = done; }), sent = new Promise<void>(done => { asked = done; });
+  // As in Form, a request goes out for whoever is signed in when it is made.
+  const request: typeof h.server.request = async (path, method, body, key) => {
+    if (signedIn === 'second') return { items: [], now: h.clock.now.toISOString() } as never;
+    if (path.endsWith('/disconnect')) { asked(); await lost; throw new ApiError(409, 'session_changed', 'changed', true); }
+    return h.server.request(path, method, body, key);
+  };
+  const connection = h.open({ current: () => signedIn === 'first', request }); await connection.load();
+  const disconnecting = connection.disconnect(); await sent;
+  signedIn = 'second'; connection.dispose(); giveUp(); await disconnecting;
+  // The first person comes back after Form was closed.
+  stoppedConnections.clear(); signedIn = 'first'; await h.open().load();
+  expect(h.server.state.connections[0]!.connected).toBe(false); expect(h.server.state.measures.size).toBe(0);
+  expect(h.device.saved).toBeNull();
 });
 
 test('a disconnect whose reply was lost is recognised as done', async () => {

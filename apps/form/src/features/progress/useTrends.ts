@@ -18,14 +18,14 @@ export type TrendsView = ReturnType<typeof useTrends>;
 export function useTrends({ resources, shown, isCurrent, onUnauthenticated, zone = deviceZone, now = () => new Date() }: {
   resources: Pick<FormResources, 'trends'>;
   /** The screen in front: Trends itself, another screen with this week's or the last weeks' totals, or neither. */
-  shown: 'trends' | 'weeks' | null;
+  shown: 'trends' | 'weeks' | 'months' | null;
   isCurrent: () => boolean; onUnauthenticated: () => void; zone?: () => string | null; now?: () => Date;
 }) {
   const [range, selectRange] = useState<TrendRange>('week');
   const [exercise, selectLift] = useState<string | undefined>(undefined);
   const [records, setRecords] = useState(RECORD_PAGE);
   const [loaded, setLoaded] = useState<Remote<Trends>>({ status: 'loading' });
-  const bucket: StatsBucket = shown === 'trends' ? bucketFor(range) : 'week';
+  const bucket: StatsBucket = shown === 'trends' ? bucketFor(range) : shown === 'months' ? 'month' : 'week';
   const version = useRef(0);
   const port = useRef({ resources, isCurrent, onUnauthenticated, zone, now }); port.current = { resources, isCurrent, onUnauthenticated, zone, now };
 

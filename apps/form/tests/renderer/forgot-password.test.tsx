@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { FormRuntime } from '../../src/FormRuntime';
 import { FormResources } from '../../src/api/resources';
 import { FormTransport } from '../../src/api/transport';
+import { testHome } from './testHome';
 
 const email = 'member@synthetic.invalid', password = 'Synthetic replacement password', code = '12345678';
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
@@ -43,7 +44,7 @@ async function mount(passwordRecovery: string) {
       if (!reply) throw new Error(`Unexpected synthetic request: ${path}`);
       return reply();
     });
-  await render(<FormRuntime resources={new FormResources(api)} renderSettings={() => null} />);
+  await render(<FormRuntime renderHome={testHome} resources={new FormResources(api)} renderSettings={() => null} />);
   await waitFor(() => expect(screen.queryByText('Couldn’t reach Form. Check your connection, then try again.')).toBeNull());
   await press('Continue with email');
   return { calls, replies, announced,

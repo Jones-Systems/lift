@@ -33,7 +33,9 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_RELEASE_ID` | Optional name of the running release, such as a commit ID: up to 64 letters, digits, dots, underscores, plus signs or hyphens. `/health` returns it as `release`, or `unknown` when unset |
 | `FORM_REGISTRATION` | Strict JSON `{"mode":"closed"}` (default), or `{"mode":"allowlist","emails":["approved@example.invalid"]}` |
 | `FORM_PROMOS` | Strict JSON array of `{code,entitlement:"form_plus",days,maxRedemptions,expiresAt}`; default empty |
-| `FORM_SOCIAL_PROVIDERS` | Strict JSON with optional `google:{clientId,clientSecret,disableSignUp?}` and `apple:{clientId,clientSecret,appBundleIdentifier?,disableSignUp?}`; default `{}` |
+| `FORM_SOCIAL_PROVIDERS` | Strict JSON with optional `google`, `facebook` and `apple` entries. Each requires `clientId` and `clientSecret` and accepts `disableSignUp`. Apple also accepts `appBundleIdentifier`. Defaults to `{}`. |
+| `FORM_WEB_ROOT` | Optional absolute directory path. At startup the server reads `live-manifest.json` and serves only the listed files and routes. The API and health routes take priority. |
+| `FORM_WEB_TEST_COMMERCE` | Optional [persistent test configuration](src/integration/commerce/persistent-test-admission.ts). Startup validates the JSON and `--check-config` reports readiness without values. This setting enables neither checkout nor charges. |
 | `FORM_BROWSER_ORIGINS` | Strict JSON array of up to20 unique exact canonical HTTPS browser origins; default `[]`; no credentials/path/query/fragment/wildcard. HTTPS browser/API transport and actual cookie behavior must be qualified before web credentials are enabled |
 | `FORM_TRUSTED_PROXY` | Optional strict `{addresses,header?}` for a reverse proxy in front of the server, e.g. `{"addresses":["127.0.0.1"]}`. `addresses` is 1 to 8 exact IPs the proxy connects from; `header` is `x-forwarded-for` (default) or `x-real-ip`. Absent means limits use the direct peer address, so everyone behind one proxy shares them. When set, a request from a listed address is counted by the last address in that header, and that visitor address is also stored on the session row (`session.ipAddress`) when they sign in; anything else, or a missing or malformed value, uses the direct peer. The proxy must append to or overwrite the header itself; if it passes a visitor’s own header through unchanged, visitors can choose their address. Behind several proxies only the last hop is read. Any process that can connect from a listed address is trusted |
 | `FORM_PHONE` | Optional strict server-only managed Verify configuration; see [phone contract](phone.md). Absent means no SMS/check effects |
@@ -42,19 +44,24 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_USAGE_LIMITS` | Optional strict `{policy,grants}` for coaching usage limits; see [usage limits](usage-limits.md). Needs `FORM_ACCOUNT_DELETION` or `FORM_RUNTIME_MODULES`. Absent means nothing is counted or limited and `GET /v1/usage` does not exist |
 | `FORM_GROK_STT_ENABLED` | Default disabled; only literal `true` enables the supplied Grok adapter. Enabling is a separately authorized provider-usage effect |
 | `FORM_ACCOUNT_DELETION` | Absent by default, which leaves account deletion off. Strict JSON `{"ledgerPath":"/absolute/path/ledger.sqlite","acceptRequests":true}` lets people with a password delete their account in the app; see [Account deletion](#account-deletion) |
+| `FORM_STARTER_FIRST_PLAN` | `true` or `false` (default). `true` lets the app ask for a starter plan made from a person's details. While it is off, every attempt ends with a message that starter plans are unavailable |
+| `FORM_RUNTIME_MODULES` | Optional strict `{"version":1,"mode":"private-modules","authorityDirectory":"/absolute/path/authority","authorityId":"<UUID>","ownerUid":1000,"publicLifecycle":"disabled","communityLimiter":"bounded-single-process-v1"}`, with an optional `"activity":"on"` or `"off"`. Absent means the runtime modules are off. `authorityDirectory` is outside the server's folder and apart from the database and its backups. `ownerUid` has to be 1000, and that user has to run the server and own the database and that folder. After a kill or a restore, see [Unlocking a server with runtime modules](#unlocking-a-server-with-runtime-modules) |
+| `FORM_APPLE_SANDBOX_CHECKOUT` | `true` or `false` (default). `true` turns on Apple Sandbox checkout and also needs `FORM_APPLE_PURCHASES` and `FORM_RUNTIME_MODULES` |
 | `FORM_GROK_STT_KEY` | Explicitly supplied xAI key, only needed when Grok is enabled; never sent to the app |
 
 When a setting is wrong, `node dist/src/cli.js --check-config` and startup name the first one and what it accepts, never its value.
 
-`--check-config` also makes the server's own checks on what the settings point to: the database path, an existing database's history and integrity, the account deletion ledger, and whether `FORM_HOST` is an address of this computer. It opens files read-only, creates nothing and works while the server runs. With account deletion on it refuses until the [set-up](#account-deletion) is done, just as the server does. It does not look for a port that is already in use, and it checks only the settings of runtime modules.
+`--check-config` also makes the server's own checks on what the settings point to: the database path, the `backups` folder if an upgrade is due, an existing database's history, tables and integrity, whether `FORM_PROMOS` gives a known code other terms, the account deletion ledger, and whether `FORM_HOST` is an address of this computer. It changes nothing, leaves no file behind and works while the server runs. With account deletion on it refuses until the [set-up](#account-deletion) is done, just as the server does. It does not look for a port that is already in use, and it checks only the settings of runtime modules.
 
 A name that starts with `FORM_` and is not a setting, such as a misspelled one, gets a warning at startup and in the check. The server still starts.
+
+When the server does not start, `Form did not start:` gives the reason in Form's own words. Anything else, such as an error from SQLite, is a `Form stopped` line with only its code and place, because its message could repeat a value.
 
 When it is ready, the server prints `Form is ready on http://127.0.0.1:8766` with the address it really listens on. If it cannot listen, `Form listener failed:` says why. `/health` answers from the same moment.
 
 An unexpected error writes one line to standard error: `Form unexpected error` and JSON with `time`, a random `reference`, `method`, the `route` pattern and the `error` code or class. It never holds the message, address, body or anything about the person. An `internal_error` answer carries the same `reference`. Each kind of failure logs at most 5 times a minute and the server at most 60; `skippedBefore` on the next line counts what was left out, and an answer whose line was left out has no `reference`.
 
-Better Auth prints raw errors to the console, so its calls run inside `errorLog.quietly`, which turns them into the same line. Wrap any new Better Auth call the same way, and write Form's own lines with `writeLine`. If the server can't start or stops on an unhandled error, it prints one `Form stopped` line with the time, the error code or class and, when known, `at`: where in `dist` Form's code failed.
+Better Auth prints raw errors to the console, so its calls run inside `errorLog.quietly`, which turns them into the same line. Wrap any new Better Auth call the same way, and write Form's own lines with `writeLine`. If the server stops on an unhandled error, it prints one `Form stopped` line with the time, the error code or class and, when known, `at`: where in `dist` Form's code failed.
 
 No promo is invented or enabled by default. Promo terms are immutable once configured, code comparison is case-insensitive, and capacity and grant insertion commit together. A matching replay returns the original grant; a new key cannot redeem the same promo twice for one account. Removing a promo from configuration does not revoke previously retained terms or grants; operational revocation needs an explicit future contract. No payment is charged.
 
@@ -95,7 +102,7 @@ Never add a field to a reply that confirms a purchase, an account deletion, a co
 | Routes | Request/response contract |
 | --- | --- |
 | `GET /v1/capabilities` | Public readiness report; source configuration alone never reports a provider as verified |
-| `GET /v1/me` | `{accountId,appAccountToken,profile,preferences,onboarding}` |
+| `GET /v1/me` | `{accountId,appAccountToken,profile,preferences,onboarding}`, plus `firstPlanPending: true` while the starter plan is on, setup is finished, and the account has no plan and no final refusal of one for its current details |
 | `GET /v1/me/settings` | Sanitized own identity/methods and supported Form-session actions; deletion unavailable unless [configured](#account-deletion), reminders preference-only, body privacy awaiting separate contract |
 | `GET/PATCH /v1/me/profile` | `{revision,name,age,heightCm,weightKg,trainingBackground,injuryHistory,goals}`; PATCH sparse fields plus `expectedRevision` |
 | `GET/PATCH /v1/me/preferences` | `{revision,appMode:"basic"|"advanced",loadUnit,heightUnit,coachVoice,communication,trainingDaysPerWeek,sessionMinutes,equipment,remindersEnabled}`; PATCH sparse fields plus `expectedRevision` |
@@ -110,7 +117,7 @@ Never add a field to a reply that confirms a purchase, an account deletion, a co
 | `PATCH /v1/workout-sessions/:sessionId/sets/:setId` | `{expectedRevision:setRevision,reps,weightKg,status}` returns `{set,sessionRevision}` |
 | `POST /v1/workout-sessions/:sessionId/sets/:setId/void` | `{expectedRevision:setRevision}` returns `{set,sessionRevision}`; retains the original and corrected revisions |
 | `POST /v1/workout-sessions/:sessionId/complete` | `{expectedRevision:sessionRevision}` returns session; never implicitly confirms drafts |
-| `GET /v1/history?limit=20&before=...` | `{items,nextBefore}`; `nextBefore` is an opaque compound cursor, passed unchanged as `before`; limit 1–50 |
+| `GET /v1/history?limit=20&before=...` | `{items,nextBefore}`; `nextBefore` is an opaque compound cursor, passed unchanged as `before`; limit 1–50; compressed with gzip for a client that accepts it |
 | `GET /v1/stats` | Confirmed-set totals and per-exercise volume; only `confirmed` counts, including active sessions. Volume is kg-repetitions; completed-session count is separate |
 | `GET/PATCH /v1/exercises/:exerciseId/cue-preferences` | Personal `{revision,kept,rejected,order,replacementRequested}` plus immutable `requiredConstraints` and `availableCues`; request cannot rewrite/reject required constraints |
 | `GET /v1/entitlements`, `POST /v1/promo-redemptions` | Redemption `{code}` returns `{grant,charged:false}`; entitlement response `{accountId,appAccountToken,grants,active,purchases}`; active grants are server-authoritative and Apple non-consumable expiry is nullable |
@@ -123,7 +130,7 @@ Catalog names come only from Open Mat `apps/form/src/variants/a/generatedfixture
 
 ## External seams and remaining qualification
 
-Google and Apple are wired to Better Auth through bounded configuration, including its provider-token lifecycle. Configuration reports `configured_unverified`; actual native OAuth/client audience, Apple bundle/nonce checks, callback provisioning and on-device flows require separate activation tests. Automatic email account linking is disabled. Private allowlist provisioning remains applicable. The managed [phone login module](phone.md) is composed into the actual auth handler, including durable bound challenges and the strict approved-subject creation guard. Its default is `unconfigured`; strict explicit provider configuration reports only `configured_unverified`. There is no fake OTP endpoint, real SMS qualification or automatic identity linking. Email recovery is also unconfigured by default; `FORM_CREDENTIAL_MAIL` reports only `configured_unverified`, and real delivery needs its own qualification. A reset answers every wrong, expired, exhausted or ineligible attempt with the same `INVALID_OTP`, so it never shows which emails have a password. Asking again while a code is live resends that same code for another 10 minutes, up to 30 minutes after it was first issued, and keeps its used attempts, so limited, refused or late mail cannot cancel a code already received. Requests for one person run in turn, so simultaneous ones send the same code. One that waits more than 10 seconds is refused with 503 `credential_request_busy` and never runs. Changing `BETTER_AUTH_SECRET` ends live codes; asking again issues a new one.
+Google, Apple and Facebook are wired to Better Auth through bounded configuration, including its provider-token lifecycle. Configuration reports `configured_unverified`; actual native OAuth/client audience, Apple bundle/nonce checks, callback provisioning and on-device flows require separate activation tests. Automatic email account linking is disabled. Private allowlist provisioning remains applicable. The managed [phone login module](phone.md) is composed into the actual auth handler, including durable bound challenges and the strict approved-subject creation guard. Its default is `unconfigured`; strict explicit provider configuration reports only `configured_unverified`. There is no fake OTP endpoint, real SMS qualification or automatic identity linking. Email recovery is also unconfigured by default; `FORM_CREDENTIAL_MAIL` reports only `configured_unverified`, and real delivery needs its own qualification. A reset answers every wrong, expired, exhausted or ineligible attempt with the same `INVALID_OTP`, so it never shows which emails have a password. Asking again while a code is live resends that same code for another 10 minutes, up to 30 minutes after it was first issued, and keeps its used attempts, so limited, refused or late mail cannot cancel a code already received. Requests for one person run in turn, so simultaneous ones send the same code. One that waits more than 10 seconds is refused with 503 `credential_request_busy` and never runs. Changing `BETTER_AUTH_SECRET` ends live codes; asking again issues a new one.
 
 `POST /v1/transcriptions` accepts an authenticated `audio/wav` body and an idempotency key. The dormant adapter validates RIFF/WAVE, mono signed 16-bit PCM at a permitted sample rate, 2 MiB maximum and 60 seconds maximum, then claims a durable attempt before upload. It sends one multipart request to `https://api.x.ai/v1/stt` with `model=grok-voice-transcribe-2.0`, `language=en`, `file`, bounded response and a 30-second deadline. It stores text/outcome, never audio or provider keys. Success returns `{id,status:"succeeded",text,errorCode:null}`. `GET /v1/transcriptions/:attemptId` is private. Ambiguous send/response produces `409 transcription_outcome_unknown` with `attemptId`; restart or replay cannot upload the same attempt again. Tests use an injected synthetic fetch only. Key, usage authorization, budget and a real bounded transcription are absent; activation is unproved.
 
@@ -146,6 +153,86 @@ node dist/src/storage-cli.js backup /path/to/Form /new/backup/file
 
 `check` accepts a database only if the server would: the exact migration history, every table, index and trigger those migrations make, and SQLite's own integrity and foreign-key checks. `backup` makes the same check first, copies into a private folder, verifies the copy, and only then gives it its name. It never replaces anything, even if two backups want the same name at once. A database with [account deletion](#account-deletion) on needs its ledger in both commands; see [Backing up](#backing-up). Other databases newer than version 7 belong to the runtime modules, and these commands refuse them. Do not copy just a live WAL-mode database file as a backup. There is no live restore/reset endpoint or destructive migration helper. On startup/migration failure keep the service stopped, preserve the database and backups, and reconcile state. Recovery requires a parent-selected backup, stopped API, new isolated destination, integrity/foreign-key checks and synthetic auth/profile/history readback with outbound provider work disabled. Switching a service to a restored database or reverting source is a separately bound operational effect; the builder does not replace/delete live state or assume old source can read a newer schema. Keep the auth secret and source revision binding stable for meaningful session recovery.
 
+Going back to a server from before saved refusals (`final: true`, December 2026) loses nothing, but that server can't read a saved refusal of a first plan. For an account that has one, repeating that request gives `503 first_plan_receipt_invalid`, and exporting the account's data gives `503 account_export_invalid_data`. Both work again once the newer server is back. These are the accounts concerned:
+
+```sql
+SELECT DISTINCT account_id FROM command_receipts WHERE operation='plan.first' AND status>=400;
+```
+
+### Unlocking a server with runtime modules
+
+With `FORM_RUNTIME_MODULES`, the server records in `authorityDirectory` which database it uses and how it closed. After a hard kill or a power cut it stays locked on purpose, and it refuses a database file that was put in place of the one it knows. `prepare-admission` tells it that you have checked this and that it may start.
+
+1. Make sure the old server is stopped and cannot come back by itself. The command cannot check that: `oldWriterStopped` below is your statement.
+2. Copy the database, its `-wal` and `-shm` files and `authorityDirectory` to a safe place. Leave the originals where they are.
+3. Only to go back to a backup: put it at the path in `FORM_DATABASE_PATH`, owned by the server's user, with `chmod 600` and no `-wal`, `-shm` or `-journal` file beside it. Do this after a normal stop; after a kill, unlock the current database first. Keep today's `authorityDirectory`, because it lists the closed accounts. The server refuses to start with a backup that does not have one of those accounts at all.
+4. Run this in `services/api` as the server's user, with the server's own `FORM_DATABASE_PATH` and `FORM_RUNTIME_MODULES` exported. `MODE` is `recovery` after a kill and `restore` for a backup. Write your own `REASON` and `PROVENANCE`.
+
+```sh
+export MODE=recovery REASON='The server was killed' PROVENANCE='The same database as before'
+input=$(node --input-type=module <<'EOF'
+import { createHash, randomUUID } from 'node:crypto';
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import Database from 'better-sqlite3';
+
+const { FORM_DATABASE_PATH: mainPath, MODE: mode, REASON: reason, PROVENANCE: provenance } = process.env;
+const configuration = JSON.parse(process.env.FORM_RUNTIME_MODULES), folder = configuration.authorityDirectory;
+const json = path => JSON.parse(readFileSync(path, 'utf8'));
+const digest = path => createHash('sha256').update(readFileSync(path)).digest('hex');
+const identity = path => {
+  const { dev, ino, uid } = lstatSync(path, { bigint: true });
+  return { device: String(dev), inode: String(ino), uid: Number(uid) };
+};
+const previous = json(join(folder, 'admission.json')), signature = join(folder, 'owner.lock', 'owner.json');
+const wal = `${mainPath}-wal`, shm = `${mainPath}-shm`;
+
+// What the database will be once its log is written into it, worked out on a private copy.
+let expectedCandidateDigest = digest(mainPath);
+if (existsSync(wal)) {
+  const room = mkdtempSync(join(dirname(mainPath), '.unfinished-')), copy = join(room, 'copy.sqlite');
+  try {
+    copyFileSync(mainPath, copy);
+    copyFileSync(wal, `${copy}-wal`);
+    const db = new Database(copy);
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    db.close();
+    expectedCandidateDigest = digest(copy);
+  } finally { rmSync(room, { recursive: true, force: true }); }
+}
+console.log(JSON.stringify({
+  configuration, mainPath, mode, operationId: randomUUID(), reason, provenance, oldWriterStopped: true,
+  expectedRevision: previous.revision, expectedGeneration: previous.databaseGeneration,
+  expectedPredecessorDigest: previous.closedDigest, expectedCandidateDigest,
+  ...(existsSync(signature) && lstatSync(signature).size ? { priorLock: json(signature) } : {}),
+  ...(existsSync(wal) ? { recoverySource: {
+    mainDigest: digest(mainPath), main: identity(mainPath), walDigest: digest(wal), wal: identity(wal),
+    ...(existsSync(shm) ? { shm: identity(shm) } : {}),
+  } } : {}),
+}));
+EOF
+) && node dist/src/storage-cli.js prepare-admission "$input"
+```
+
+It prints `{"action":"prepare-admission","prepared":true,"listener":false}`. Then start the server as usual. That start signs everyone out and ends sign-in codes and confirmations that were under way.
+
+| Input | What it is |
+| --- | --- |
+| `configuration`, `mainPath` | What `FORM_RUNTIME_MODULES` and `FORM_DATABASE_PATH` hold |
+| `mode` | `recovery` for the same database after a kill, `restore` for a backup in its place |
+| `operationId` | A new UUID |
+| `expectedRevision`, `expectedGeneration`, `expectedPredecessorDigest` | `revision`, `databaseGeneration` and `closedDigest` from `admission.json`, so an outdated input is refused |
+| `expectedCandidateDigest` | SHA-256 of the database, once its `-wal` file is written into it |
+| `reason`, `provenance` | Why, and where the database comes from: up to 256 characters each, without names or email addresses |
+| `oldWriterStopped` | Only `true`: you made sure that the old server is stopped |
+| `priorLock` | What `owner.lock/owner.json` holds; leave it out if that file is missing or empty |
+| `recoverySource` | Only if there is a `-wal` file: SHA-256 and identity (device, inode and user) of the database and of that file, and the identity of the `-shm` file if there is one. Only for `recovery` |
+
+If the command refuses, the server stays locked. Look at the reason, then run the whole block again, because it reads everything anew. `Unknown lock content retained` names a file in the lock that the server did not make. Nothing in the lock is removed until you have looked at that file and moved it away.
+
+### Schedule documents
+
+A schedule is one revisioned `documents` row. Passed days, and sessions whose workout has started, are written into it as records before each change; the dated changes and weekly saves decide only later days. Schedules written by the previous server open unchanged. **The previous server cannot open a schedule this one has written** (`503 stored_schedule_invalid`). Deploy the API before the app, and read [Schedule rollout and rollback](../../BUILD.md#schedule-rollout-and-rollback) before rolling back.
 
 ## First-user cohort report
 
@@ -182,7 +269,7 @@ A week is printed only if it has at least 5 accounts. Smaller weeks are still in
   - Deletion was on before, and the note beside the database is gone: put the newest ledger in place and run `node dist/src/cli.js --set-up-account-deletion --ledger ID --closed-accounts NUMBER`, with the ID and number from the last ledger line you kept. It never makes a ledger, and refuses one that has another ID or lists fewer accounts. Never use that ledger with the other database again.
   - Without either option, setup only repeats one that is already recorded beside the database. A database from before deletion was turned on looks the same as one that never used it, so setup never guesses.
 - **It is a one-way database change.** The next start applies the numbered migrations up to 16, and an earlier server refuses that database afterwards. Take a backup first. That start also rebuilds the database file, so rows removed before then can no longer be read from it. That start needs free disk space of about 12 times the size of the database. Nine copies made before the upgrades stay in the `backups` folder beside it. The rest is only needed for the rebuild: the database's log, beside it, and one more copy in SQLite's temporary folder, `/var/tmp` unless `SQLITE_TMPDIR` or `TMPDIR` names another. If it is interrupted, the next start does it again.
-- **The ledger is a second file to keep.** `ledgerPath` must be an absolute path outside the API source and in a different directory from the database. Give the ledger a folder of its own: only the user that runs the server may open the folder (`chmod 700`) and the file (`chmod 600`), or the server refuses to start. Set-up makes both that way if the folder does not exist yet. It records which accounts were closed, so a restored database backup cannot reopen them. A small note beside the database, `<database>.deletion-ledger.json`, names the ledger and counts its closed accounts. The server refuses to start if the ledger is missing, belongs to another database, or is older than the note or the database. At every start and after each deletion the operator log says `Account deletion ledger <ID> lists <number> closed accounts. Keep this line and a new copy of the ledger somewhere else.` Do both, on another computer: losing the ledger stops the server, and recovering without the note asks for the ID and number. If the ledger becomes unusable while the server runs, everyone is refused and the log says `The account deletion ledger cannot be used`, once, with the reason.
+- **The ledger is a second file to keep.** `ledgerPath` must be an absolute path outside the API source and in a different directory from the database. Give the ledger a folder of its own: only the user that runs the server may open the folder (`chmod 700`) and the file (`chmod 600`), or the server refuses to start. That user must also be able to change the file and make files in the folder. Set-up makes both that way if the folder does not exist yet. It records which accounts were closed, so a restored database backup cannot reopen them. A small note beside the database, `<database>.deletion-ledger.json`, names the ledger and counts its closed accounts. The server refuses to start if the ledger is missing, belongs to another database, or is older than the note or the database. It also refuses to start with an empty database when the ledger lists closed accounts, because then the real database is missing. At every start and after each deletion the operator log says `Account deletion ledger <ID> lists <number> closed accounts. Keep this line and a new copy of the ledger somewhere else.` Do both, on another computer: losing the ledger stops the server, and recovering without the note asks for the ID and number. If the ledger becomes unusable while the server runs, everyone is refused and the log says `The account deletion ledger cannot be used`, once, with the reason. If it can still be read but not changed, only deleting an account fails, and the log says `The account deletion ledger cannot be changed`.
 - **To pause, set `acceptRequests` to `false`.** New requests stop and requests already made still finish. Do not remove the setting once it has been used: the server refuses to start without it while the note is there, even on a database from before deletion was turned on, because that could reopen closed accounts.
 - `FORM_RUNTIME_MODULES` and this setting cannot be used together: each keeps its own list of closed accounts. [Usage limits](usage-limits.md) work with this setting alone.
 
@@ -213,11 +300,11 @@ node dist/src/storage-cli.js check /path/to/Form /path/to/ledger
 node dist/src/storage-cli.js backup /path/to/Form /new/folder /path/to/ledger
 ```
 
-Both work while the server runs. `check` also makes sure that the ledger belongs to the database and knows every closure that the database and the note know. `backup` makes a new folder with `database.sqlite` and `ledger/closed-accounts.sqlite`. It copies the database first and the ledger second, checks the two copies together, and only then gives the folder its name, so there is never half a backup. It prints the ledger ID and the number of closed accounts. Keep a copy of the folder away from this computer. Make backups on the computer's own disk and copy them from there: a file system without hard links, such as exFAT, cannot take them directly.
+Both work while the server runs. `check` also makes sure that the ledger belongs to the database and knows every closure that the database and the note know. `backup` makes a new folder with `database.sqlite` and `ledger/closed-accounts.sqlite`. It copies the database first and the ledger second, checks the two copies together, and only then gives the folder its name, so there is never half a backup. A folder on the way to the new one may be a link; `restore` prints the real path, which is the one the server accepts. It prints the ledger ID and the number of closed accounts. Keep a copy of the folder away from this computer. Make backups on the computer's own disk and copy them from there: a file system without hard links, such as exFAT, cannot take them directly.
 
 A copy from before account deletion was turned on records no ledger, so check it without one. Of the copies the server made while turning it on, `before-8` is the one to keep; `before-9` to `before-16` hold the same data in the middle of the upgrade, and these commands refuse them.
 
-Stopping a backup or restore with Ctrl-C or `SIGTERM` removes what it had made. After a power cut or `kill -9`, a folder whose name starts with `.unfinished-` can stay beside the new backup, in the new folder's parent, or in the `backups` folder beside the database. It can hold everyone's data. Delete it when no backup or restore is running and the server is not starting.
+Stopping a backup or restore with Ctrl-C or `SIGTERM`, or by closing its terminal, removes what it had made. After a power cut or `kill -9`, a folder whose name starts with `.unfinished-` can stay beside the new backup, in the new folder's parent, or in the `backups` folder beside the database. It can hold everyone's data. Delete it when no backup or restore is running and the server is not starting.
 
 ### Restoring a backup
 
@@ -226,7 +313,7 @@ node dist/src/storage-cli.js restore /path/to/backup/database.sqlite /new/folder
 ```
 
 1. Stop the server. Use today's ledger, not the copy made with the backup.
-2. Run the command. It takes the `database.sqlite` inside a backup, not the backup's folder, and makes a new folder with a checked and upgraded copy. It never replaces a file. After a crash, reading the previous database and the ledger first finishes their last interrupted write, as the next start would. `--previous` names the database used until now: the command refuses if that database or the note beside it knows a closure that the ledger does not list, because the ledger is then too old. It also refuses a file that records nothing about account deletion, because that cannot be the one used last. If that database no longer exists or cannot be read, say `--previous-gone` instead. The command then says what it could not check.
+2. Run the command. It takes the `database.sqlite` inside a backup, not the backup's folder, and makes a new folder with a checked and upgraded copy. It never replaces a file. After a crash, reading the previous database and the ledger first finishes their last interrupted write, as the next start would. `--previous` names the database used until now: the command refuses if that database or the note beside it knows a closure that the ledger does not list, because the ledger is then too old. It also refuses a file that records nothing about account deletion, because that cannot be the one used last. If that database no longer exists or cannot be read, say `--previous-gone` instead. The command then prints `Not checked` and what it could not check. It prints the same when there is no note beside the previous database: every database the server has used has one, so this can be an older copy.
 3. Set `FORM_DATABASE_PATH` to the `database` path it prints, leave the ledger path as it is, and start the server. Accounts closed since that backup are closed again and their data is deleted again, even if the backup was made before the person asked. Accounts the backup never had are skipped.
 4. Keep the previous database until you are sure. It holds personal data, so remove it and old backups when you no longer need them. Never run a server on both.
 

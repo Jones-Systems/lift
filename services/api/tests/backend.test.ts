@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { serve } from '@hono/node-server';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { request as httpRequest, Server as HttpServer } from 'node:http';
 import Database from 'better-sqlite3';
@@ -14,7 +15,7 @@ import { DomainError } from '../src/errors.js';
 import { ApplePurchaseService } from '../src/purchases/service.js';
 import type { VerifiedAppleTransaction } from '../src/purchases/types.js';
 import { validateWav } from '../src/transcription.js';
-import { browserOriginsConfiguration, socialProviderConfiguration } from '../src/configuration.js';
+import { authSecretConfiguration, browserOriginsConfiguration, socialProviderConfiguration } from '../src/configuration.js';
 import { bodyOperations } from '../src/body/index.js';
 import { planFields, profilePatch } from '../src/schemas.js';
 import { copySeededStorageTemplate, copySeededStorageTemplateWithState } from './template-db.js';
@@ -388,7 +389,7 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
         request('/v1/promo-redemptions', second, 'POST', { code: 'ONE-ZERO' }, 'race-two'),
       ]); assert.deepEqual(race.map(x => x.status).sort(), [201, 422]);
       const capabilities = (await request('/v1/capabilities')).body;
-      for (const provider of ['google', 'apple', 'phone']) assert.equal(capabilities.authentication[provider].status, 'unconfigured');
+      for (const provider of ['google', 'apple', 'facebook', 'phone']) assert.equal(capabilities.authentication[provider].status, 'unconfigured');
       assert.equal((await request('/v1/purchases/apple/verify', first, 'POST', { transactionId: '10001', productId: 'form.plus.month', jwsRepresentation: 'opaque.payload.signature', idempotencyKey: 'storekit-delivery:10001' })).status, 501);
       assert.equal((await request('/v1/transcriptions', first, 'POST', {})).status, 501);
       assert.ok((await request('/v1/entitlements', first)).body.grants.every((grant: any) => grant.environment === 'zero_charge'));
@@ -488,6 +489,30 @@ test('compound history cursor retains sessions sharing exactly the same timestam
   }, {}, true);
 });
 
+test('a page of history travels compressed to a client that takes it, and says the same', async () => {
+  await fixture(async f => {
+    const token = f.tokens![0], { id } = (await f.request('/v1/plans', token, 'POST', planBody, 'plan')).body;
+    for (let index = 0; index < 20; index++) assert.equal((await f.request('/v1/workout-sessions', token, 'POST', { planId: id, expectedPlanRevision: 1 }, `session-${index}`)).status, 201);
+    const read = (path: string, accepts: Record<string, string>, bearer = token) => new Promise<{ status: number; encoding: string | undefined; caching: string | undefined; bytes: Buffer }>((done, fail) => {
+      httpRequest(`${f.base}${path}`, { agent: false, headers: { authorization: `Bearer ${bearer}`, ...accepts } }, answer => {
+        const parts: Buffer[] = [];
+        answer.on('data', part => parts.push(part)).on('error', fail).on('end', () => done({ status: answer.statusCode!, encoding: answer.headers['content-encoding'],
+          caching: answer.headers['cache-control'], bytes: Buffer.concat(parts) }));
+      }).on('error', fail).end();
+    });
+    const gzip = { 'accept-encoding': 'gzip, deflate, br' };
+    const plain = await read('/v1/history', {}), small = await read('/v1/history', gzip);
+    assert.deepEqual([plain.status, plain.encoding, small.status, small.encoding, small.caching], [200, undefined, 200, 'gzip', 'no-store']);
+    assert.equal(JSON.parse(plain.bytes.toString()).items.length, 20);
+    assert.ok(gunzipSync(small.bytes).equals(plain.bytes));
+    // Every workout repeats its whole plan, so most of the page is the same text again.
+    assert.ok(small.bytes.length * 4 < plain.bytes.length, `${small.bytes.length} of ${plain.bytes.length} bytes`);
+    const refused = await read('/v1/history', gzip, 'invalid');
+    assert.equal(refused.status, 401);
+    assert.equal(JSON.parse((refused.encoding === 'gzip' ? gunzipSync(refused.bytes) : refused.bytes).toString()).error.code, 'unauthenticated');
+  }, {}, true);
+});
+
 function wav(): Buffer {
   const samples = 1600, bytes = samples * 2, result = Buffer.alloc(44 + bytes);
   result.write('RIFF', 0); result.writeUInt32LE(36 + bytes, 4); result.write('WAVE', 8);
@@ -542,7 +567,21 @@ test('WAV and provider configuration reject broad/invalid inputs', () => {
   assert.equal(socialProviderConfiguration.safeParse({ phone: { code: '123456' } }).success, false);
 });
 
-test('server configuration rejects a short auth secret and a non-origin base URL before opening storage', async () => {
+test('auth secret validation preserves surrounding whitespace', () => {
+  const padded = ' ' + secret + '\t';
+  assert.equal(authSecretConfiguration.parse(padded), padded);
+});
+
+for (const provider of ['apple', 'google', 'facebook']) {
+  test(provider + ' rejects whitespace-only client secrets and preserves surrounding whitespace', () => {
+    const config = (clientSecret: string) => ({ [provider]: { clientId: 'synthetic', clientSecret } });
+    assert.equal(socialProviderConfiguration.safeParse(config(' \t\n ')).success, false);
+    const padded = config(' synthetic-only\t');
+    assert.deepEqual(socialProviderConfiguration.parse(padded), padded);
+  });
+}
+
+test('server configuration rejects short or blank auth secrets and a non-origin base URL before opening storage', async () => {
   mkdirSync(scratchParent, { recursive: true });
   const root = mkdtempSync(join(scratchParent, 'config-')), storage = join(root, 'unopened');
   const dispose = () => rmSync(root, { recursive: true, force: true });
@@ -555,6 +594,9 @@ test('server configuration rejects a short auth secret and a non-origin base URL
   try {
     const valid: ServerConfig = { dbPath: join(storage, 'durable.sqlite'), baseURL: 'http://127.0.0.1:9', secret };
     await refused({ ...valid, secret: secret.slice(0, 31) }, /high-entropy auth secret of at least 32 characters/);
+    for (const provider of ['apple', 'google', 'facebook'])
+      await refused({ ...valid, socialProviders: { [provider]: { clientId: 'synthetic', clientSecret: ' \t' } } }, /nonblank client secret/);
+    await refused({ ...valid, secret: ' \t'.repeat(16) }, /high-entropy auth secret of at least 32 characters/);
     for (const baseURL of ['http://127.0.0.1:9/api', 'http://user:password@127.0.0.1:9', 'http://127.0.0.1:9/?query=1',
       'http://127.0.0.1:9/#fragment', 'ftp://127.0.0.1:9']) await refused({ ...valid, baseURL }, /exact HTTP\(S\) origin/);
     assert.equal(existsSync(storage), false, 'rejected configuration opens no storage');

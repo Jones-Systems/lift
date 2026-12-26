@@ -1,20 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, renameSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, readFileSync, readdirSync, renameSync, statSync } from 'node:fs';
 import { connect, createServer as listen, type AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { localDate, type ActivityEntry } from '../../src/activity/index.js';
-import { createSubjectEligibilityProvider } from '../../src/server.js';
+import { createServer, createSubjectEligibilityProvider } from '../../src/server.js';
+import { RuntimeOwner } from '../../src/runtime-modules/admission.js';
 import { createSourceRequestFactories } from '../../src/lifecycle/request-factories.js';
 import { assertActive, withActiveWrite, adultEligibility } from '../../src/lifecycle/guards.js';
 import { personalFields, unknownLoad } from '../activity/fixture.js';
-import { deployment, provision, start, users, request, boardInput, origin, readAdmission, secret, type Deployment, type User } from './fixture.js';
+import { deployment, provision, start, users, login, request, boardInput, origin, readAdmission, secret, emails, type Deployment, type User } from './fixture.js';
 import {usefulActivity,paused} from './http-fixture.js';
+test('Activity can be turned off after use, keeps every entry, and shows them again when it is back on',async t=>{
+ const d=await deployment(t);await provision(d);const first=await start(d);const [a]=await users(first.server);
+ const {entry}=await usefulActivity(first.server,a);await first.server.close();
+ const off={...d,configuration:{...d.configuration,activity:'off' as const}};
+ const owner=new RuntimeOwner(off.configuration,d.path);
+ const server=await createServer({dbPath:d.path,baseURL:origin,secret,registration:{mode:'allowlist',emails:[...emails]},runtimeOwner:owner});
+ let open=true;t.after(()=>{if(open)server.close(false);});
+ const again=await login(server,emails[0]);
+ const unavailable=await request(server,'/v1/activity/calendar',again);assert.equal(unavailable.status,503);
+ assert.equal((await unavailable.json() as {error:{code:string}}).error.code,'activity_persistability_unavailable');
+ assert.equal((await request(server,'/v1/activity/entries/'+entry.id+'/void',again,'POST',{expectedRevision:entry.revision},'off-void')).status,503);
+ assert.equal((await request(server,'/v1/plans',again)).status,200);
+ // Deletion and export still cover what was logged.
+ assert.ok(server.lifecycle!.adapters.some(adapter=>adapter.category==='activity'));
+ await server.close();open=false;
+ const on=await start(d);const back=await login(on.server,emails[0]);
+ const kept=await request(on.server,'/v1/activity/entries/'+entry.id,back);assert.equal(kept.status,200);
+ assert.equal((await kept.json() as ActivityEntry).revision,entry.revision);
+});
 test('maintained auth plus durable witness actual16 supports useful isolated Activity and private pending board',async t=>{
  const d=await deployment(t);await provision(d);const {server,owner}=await start(d);const [a,b]=await users(server);
  const {entry,exerciseId}=await usefulActivity(server,a);
@@ -25,7 +45,7 @@ test('maintained auth plus durable witness actual16 supports useful isolated Act
  const row=await submitted.json() as {id:string;featureId:string;revision:number;visibility:string};assert.equal(row.visibility,'pending');
  assert.equal((await request(server,'/v1/community/board/features/'+row.featureId,b)).status,404);
  assert.deepEqual((await (await request(server,'/v1/community/board/features',b)).json() as {features:unknown[]}).features,[]);
- assert.equal(owner.ledger.currentSequence(),0);assert.deepEqual(server.lifecycle!.adapters.map(a=>a.category).sort(),['activity','bugIntake','community','usage_limits']);
+ assert.equal(owner.ledger.currentSequence(),0);assert.deepEqual(server.lifecycle!.adapters.map(a=>a.category).sort(),['activity','bugIntake','coach','community','usage_limits']);
  assert.equal((await request(server,'/v1/community/me/matching',a)).status,200);
  assert.equal((await request(server,'/v1/community/me/blocks',a)).status,200);
 });
@@ -54,6 +74,14 @@ test('B4 real durable actor dispatch can block/unblock independently of parent i
  await first.server.close();const {server}=await start(d);
  assert.equal((await request(server,`/v1/community/groups/${populated.group.id}/members/${member}/block`,a,'POST',{},'block')).status,200);
  const block=server.db.prepare('SELECT id,active,revision FROM community_blocks WHERE owner_account_id=? AND subject_account_id=?').get(a.actor.accountId,b.actor.accountId) as {id:string;active:number;revision:number};assert.equal(block.active,1);
+ const targets=()=>request(server,`/v1/community/groups/${populated.group.id}/removal-targets`,a);
+ assert.equal((await targets()).status,403);
+ const since=new Date(Date.now()-8*86400000).toISOString();
+ server.db.prepare('UPDATE community_members SET joined_at=? WHERE group_id=?').run(since,populated.group.id);
+ assert.equal((await targets()).status,403,'membership tenure alone is insufficient');
+ server.db.prepare('UPDATE form_accounts SET created_at=? WHERE id=?').run(since,a.actor.accountId);
+ const available=await targets();assert.equal(available.status,200);
+ assert.deepEqual(await available.json(),[],'two members cannot supply three independent electors');
  assert.equal((await request(server,`/v1/community/me/blocks/${block.id}/unblock`,a,'POST',{expectedRevision:block.revision},'unblock')).status,200);
  assert.equal((server.db.prepare('SELECT active FROM community_blocks WHERE id=?').get(block.id) as {active:number}).active,0);
 });
@@ -139,6 +167,30 @@ test('a server whose listener fails after it has served ends without a clean sto
   const server = await serve(t, d, { preload: [failsOnSignal] }); server.signal('SIGUSR2');
   assert.equal(await server.exited, 1); assert.equal(server.errors(), 'Form listener failed: Error\n', 'only the kind of an unknown error');
   assert.equal(readAdmission(d).state, 'running'); assert.equal(existsSync(join(d.configuration.authorityDirectory, 'owner.lock')), true);
+});
+test('the commands in the README unlock a server that was killed, and one whose database was replaced by a backup', { timeout: 90_000 }, async t => {
+  const api = fileURLToPath(new URL('../../../', import.meta.url));
+  const block = /^```sh\n(export MODE=recovery [\s\S]*?)^```$/m.exec(readFileSync(join(api, 'README.md'), 'utf8'))?.[1];
+  assert.ok(block, 'the README has no commands for prepare-admission');
+  const d = await deployment(t); await provision(d); const lock = join(d.configuration.authorityDirectory, 'owner.lock');
+  const unlock = (mode: string) => {
+    const done = spawnSync('bash', ['-e'], { cwd: api, encoding: 'utf8', timeout: 20_000, input: block.replace('MODE=recovery', `MODE=${mode}`), env: {
+      PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, NODE_OPTIONS: `--import=${new URL('./any-owner.js', import.meta.url).href}`,
+      FORM_DATABASE_PATH: d.path, FORM_RUNTIME_MODULES: JSON.stringify(d.configuration) } });
+    assert.equal(done.stderr, ''); assert.deepEqual(JSON.parse(done.stdout), { action: 'prepare-admission', prepared: true, listener: false });
+    assert.equal(existsSync(lock), false); assert.equal(readAdmission(d).state, `prepared_${mode}`);
+  };
+  const refuses = async () => { assert.equal(await (await launch(t, d)).exited, 1); assert.equal(existsSync(lock), true); };
+
+  const killed = await serve(t, d); killed.signal('SIGKILL'); await killed.exited;
+  assert.ok(statSync(`${d.path}-wal`).size > 0, 'the last changes are still in the log'); await refuses();
+  unlock('recovery'); assert.deepEqual(readdirSync(d.root).sort(), ['authority', 'backups', 'main.sqlite']);
+  assert.equal(await (await serve(t, d)).stop(), 0);
+
+  // Renamed over the old one, the copy is another file for certain. A new file can get the number of one just removed.
+  const backup = join(d.root, 'backups', 'copy.sqlite'); copyFileSync(d.path, backup); chmodSync(backup, 0o600);
+  renameSync(backup, d.path); await refuses();
+  unlock('restore'); assert.equal(await (await serve(t, d)).stop(), 0);
 });
 test('a stop refuses new requests, lets a running save finish and does not wait forever for a stuck one', async t => {
   const d = await deployment(t); await provision(d);

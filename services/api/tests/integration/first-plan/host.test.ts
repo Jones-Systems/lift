@@ -12,7 +12,7 @@ import { buildAccountExport } from '../../../src/lifecycle/export.js';
 import { createFirstPlanHost } from '../../../src/integration/first-plan/index.js';
 import { firstPlanOperation } from '../../../src/integration/first-plan/contracts.js';
 import { command } from '../../../src/storage.js';
-import type { Profile } from '../../../src/schemas.js';
+import type { Preferences, Profile } from '../../../src/schemas.js';
 import { cloneMemoryDatabase } from '../../template-db.js';
 import { install, suppressionLedger } from '../account-modules/fixture.js';
 import { candidate, prepared } from './fixture.js';
@@ -176,6 +176,54 @@ test('a refusal after the plan was written saves the refusal and none of the pla
   await assert.rejects(host.create(f.one, input, 'late'), refusal('first_plan_confirmation_stale', true));
   for (const table of ['plans', 'plan_revisions', 'plan_item_ids'] as const) assert.equal(f.count(table), 0);
   assert.equal(f.count('command_receipts'), 1);
+});
+
+// While this is true, the app opens on the first-plan step again and asks for the plan.
+test('after setup, the first plan stays open until there is a plan or a final refusal for the details as they are now', async t => {
+  const finished = () => { const f = fixture(t); f.domain.completeOnboarding(f.one.accountId, 0); return f; };
+  const details = { profileRevision: 1, preferencesRevision: 1 }, changed = { ...details, profileRevision: 2 };
+  for (const refuse of [failing, () => unqualified('unknown'), () => unqualified('excluded')]) {
+    const f = finished(), refusing = createFirstPlanHost(f.domain, async () => refuse()), host = createFirstPlanHost(f.domain, async () => prepared());
+    assert.equal(host.pending(f.one.accountId), true); assert.equal(host.pending(f.two.accountId), false);
+    await assert.rejects(refusing.create(f.one, details, 'details-1')); assert.equal(host.pending(f.one.accountId), false);
+    f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: 1, trainingContext: 'corrected' });
+    assert.equal(host.pending(f.one.accountId), true);
+    await host.create(f.one, changed, 'details-2'); assert.equal(host.pending(f.one.accountId), false);
+    f.domain.patchDocument<Profile>(f.one.accountId, 'profile', { expectedRevision: 2, trainingContext: 'changed later' });
+    assert.equal(host.pending(f.one.accountId), false); assert.equal(f.count('plans'), 1);
+  }
+  const f = finished(), host = createFirstPlanHost(f.domain, async () => prepared());
+  await assert.rejects(createFirstPlanHost(f.domain, async () => prepared(() => { throw Error('Synthetic source change'); })).create(f.one, details, 'sources'));
+  await assert.rejects(host.create(f.one, input, 'stale')); await assert.rejects(createFirstPlanHost(f.domain).create(f.one, details, 'off'));
+  assert.equal(host.pending(f.one.accountId), true); assert.equal(createFirstPlanHost(f.domain).pending(f.one.accountId), false);
+});
+
+test('after a final refusal, only a change to what a plan is made from opens the first plan again', async t => {
+  const refused = async () => {
+    const f = fixture(t), host = createFirstPlanHost(f.domain, async () => unqualified('unknown')); f.domain.completeOnboarding(f.one.accountId, 0);
+    await assert.rejects(host.create(f.one, { profileRevision: 1, preferencesRevision: 1 }, 'refused'), refusal('first_plan_blocked', true));
+    const change = (kind: 'profile' | 'preferences', patch: Partial<Profile & Preferences>) => {
+      f.domain.patchDocument(f.one.accountId, kind, { expectedRevision: f.domain.document(f.one.accountId, kind).revision, ...patch });
+      return host.pending(f.one.accountId);
+    };
+    return { ...f, host, change };
+  };
+  const f = await refused(), saved = f.domain.document<Preferences>(f.one.accountId, 'preferences');
+  assert.equal(f.change('preferences', { loadUnit: 'lb' }), false);
+  assert.equal(f.change('profile', { name: 'Synthetic name', weightKg: 80 }), false);
+  assert.equal(f.change('preferences', { coachVoice: 'direct', remindersEnabled: !saved.remindersEnabled }), false);
+  assert.equal(f.change('profile', { trainingContext: 'Synthetic note' }), true);
+  assert.equal(f.change('profile', { trainingContext: '' }), false); // The refused details again.
+  for (const patch of [{ goals: ['Synthetic goal'] }, { trainingBackground: 'returning' }, { injuryHistory: 'Synthetic injury' }] as const)
+    assert.equal((await refused()).change('profile', patch as Partial<Profile>), true, JSON.stringify(patch));
+  for (const patch of [{ equipment: ['Synthetic equipment'] }, { sessionMinutes: saved.sessionMinutes + 5 }, { trainingDaysPerWeek: saved.trainingDaysPerWeek % 7 + 1 }])
+    assert.equal((await refused()).change('preferences', patch), true, JSON.stringify(patch));
+
+  // A request overtaken by a change of units was never answered for these details, although they are the same.
+  const overtaken = fixture(t), host = createFirstPlanHost(overtaken.domain, async () => prepared()); overtaken.domain.completeOnboarding(overtaken.one.accountId, 0);
+  overtaken.domain.patchDocument<Preferences>(overtaken.one.accountId, 'preferences', { expectedRevision: 1, loadUnit: 'lb' });
+  await assert.rejects(host.create(overtaken.one, { profileRevision: 1, preferencesRevision: 1 }, 'overtaken'), refusal('first_plan_confirmation_stale', true));
+  assert.equal(host.pending(overtaken.one.accountId), true);
 });
 
 test('context/session/epoch changes during preparation prevent save, including error settlement', async t => {

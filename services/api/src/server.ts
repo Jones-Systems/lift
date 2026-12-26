@@ -4,6 +4,7 @@ import { communityNamespace, requiresTextPort } from './runtime-modules/dispatch
 import { setTimeout as delay } from 'node:timers/promises';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { compress } from 'hono/compress';
 import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { getMigrations } from 'better-auth/db/migration';
@@ -32,9 +33,13 @@ import { createBodyMeasurementRoutes, createBodyScanRoutes, createManualRetentio
 import { createBodyScans } from './body/scans.js';
 import { createMovementAssessmentRoutes, createMovementAssessments, isMovementAssessmentPath } from './movement-assessments/index.js';
 import { createManualMeasurements, type ManualMeasurements } from './body/measurements.js';
-import { browserOriginsConfiguration, clientAddressReader, type TrustedProxyConfiguration } from './configuration.js';
+import { authSecretConfiguration, browserOriginsConfiguration, clientAddressReader, nonBlankSecret, type TrustedProxyConfiguration } from './configuration.js';
 import { mountActivityRoutes } from './activity/routes.js';
 import { mountScheduleRoutes } from './schedule/index.js';
+import { mountUiCustomizationRoutes } from './ui-customization/index.js';
+import { mountCustomExerciseRoutes } from './custom-exercises/index.js';
+import { coachDeletion, createCoachLifecycleAdapter, mountCoachRoutes } from './coach/index.js';
+import { mountLiveWebHost, type WebRootConfiguration } from './web/index.js';
 import { createCommunityRoutes, createFeatureBoardRoutes, createCommunityExtensionRoutes } from './community/index.js';
 import { createSourceRequestFactories, createRuntimeRequestFactories, type SourceRequestFactoryConfiguration } from './lifecycle/request-factories.js';
 import { createSourceAccountModules, selectAccountModuleMigrations, createSourceTrainingLifecycleAdapters, hasRetainedFeedbackWithinWrite,
@@ -104,6 +109,7 @@ export type ServerConfig = {
   trustedOrigins?: string[];
   trustedProxy?: TrustedProxyConfiguration;
   socialProviders?: SocialProviders;
+  webRoot?: WebRootConfiguration;
   credentialMail?: CredentialMailPort;
   promos?: s.PromoDefinition[];
   grok?: GrokConfig;
@@ -149,7 +155,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   if (config.reviewedAdaptive && (config.sourceAdaptive || config.runtimeOwner)) {
     throw new Error('Adaptive review requires a single context owner');
   }
-  if (config.starterFirstPlan === true && (config.sourceFirstPlan || config.runtimeOwner)) {
+  if (config.starterFirstPlan === true && config.sourceFirstPlan) {
     throw new Error('A starter plan requires a single planning owner');
   }
   const runtime = config.runtimeOwner;
@@ -164,11 +170,15 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     config = {...config, moduleMigrations, lifecycle:{ledger:runtime.ledger}, publicStagedLifecycleEnabled:false};
   }
   const groundedAnswers = createGroundedAnswerHost(groundedConfiguration);
-  if (config.accountDeletion && (!config.lifecycle || config.sourceAccountClosure || config.publicStagedLifecycleEnabled))
+  if (config.accountDeletion && (!config.lifecycle || config.sourceAccountClosure))
     throw new Error('Account deletion requires its own lifecycle ledger');
   const publicExport = config.publicStagedLifecycleEnabled === true, publicLifecycle = publicExport || !!config.accountDeletion;
   if (publicLifecycle && !config.lifecycle) throw new Error('Public lifecycle requires internal lifecycle');
-  if (config.secret.length < 32) throw new Error('Supply a high-entropy auth secret of at least 32 characters');
+  if (!authSecretConfiguration.safeParse(config.secret).success) throw new Error('Supply a high-entropy auth secret of at least 32 characters');
+  for (const provider of Object.values(config.socialProviders ?? {})) {
+    if (typeof provider === 'object' && provider?.clientSecret !== undefined && !nonBlankSecret.safeParse(provider.clientSecret).success)
+      throw new Error('Supply a nonblank client secret for social sign-in');
+  }
   const url = new URL(config.baseURL);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
     throw new Error('baseURL must be an exact HTTP(S) origin');
@@ -248,8 +258,11 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       (tableInstalled('community_group_policy') || tableInstalled('community_board_features'))
       ? createSourceRequestFactories({ ...factoryInput, configuration: { mode: 'source-only' } }) : undefined);
     const configuredAdapters = config.lifecycle?.createAdapters?.(db, bindings) ?? config.lifecycle?.adapters ?? [];
+    // Coach creates its tables on the first write. Only the source-only closure host pins an exact schema and adapter set.
+    const coachAdapter = closure ? undefined : writer.guardLifecycleAdapter(createCoachLifecycleAdapter(db));
     // Account deletion owns its modules' categories. An adapter supplied for one of them adds only its export.
     const moduleAdapters = !config.accountDeletion ? [] : moduleDeletions.flatMap((module): LifecycleAdapter[] => {
+      if (module === coachDeletion) return [];
       const exporter = configuredAdapters.find(adapter => adapter.category === module.category);
       if (!exporter) return module.installed(db) ? [module.createAdapter(db)] : [];
       return [{ ...module.createAdapter(db), ...(exporter.exportLast ? { exportLast: true } : {}), export: (context, snapshot) => exporter.export(context, snapshot) }];
@@ -283,7 +296,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
     const factoryAdapters = (lifecycleFactories?.adapters ?? []).map(adapter => config.accountDeletion && adapter.category === 'community' ? createCommunityHoldAdapter(db) : adapter);
     const adapters = [...suppliedAdapters, ...factoryAdapters, ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
-      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...moduleAdapters, ...(commerce ? [commerce.lifecycleAdapter] : [])];
+      ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...moduleAdapters,
+      ...(coachAdapter ? [coachAdapter] : []), ...(commerce ? [commerce.lifecycleAdapter] : [])];
     if (new Set(adapters.map(adapter => adapter.category)).size !== adapters.length)
       throw new DomainError(503, 'duplicate_module_lifecycle_adapter');
     const closureHost = closure?.compose(writer, adapters);
@@ -372,6 +386,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
           ? { status: 'configured_unverified', ...(nativeGoogleAvailable(config.socialProviders.google) ? { nativeChallenge: 'nonce-v1' } : {}) }
           : { status: 'unconfigured' },
         apple: { status: config.socialProviders?.apple ? 'configured_unverified' : 'unconfigured' },
+        facebook: { status: config.socialProviders?.facebook ? 'configured_unverified' : 'unconfigured' },
         phone: { status: phone ? 'configured_unverified' : 'unconfigured' },
         session: { transport: 'signed_bearer_or_cookie', expiresInSeconds: 604800 },
       },
@@ -534,8 +549,12 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     };
     const preparation = config.sourceFirstPlan ??
       (config.starterFirstPlan === true ? createStarterPreparation(domain) : undefined);
-    const firstPlan = createFirstPlanHost(domain, preparation, { writer, afterPlanWriteWithinWrite });
+    const firstPlan = createFirstPlanHost(domain, preparation, { writer, afterPlanWriteWithinWrite, starter: !config.sourceFirstPlan });
     mountScheduleRoutes(app, { domain, writer, context: c => c.get('accountContext'), afterPlanWriteWithinWrite });
+    mountUiCustomizationRoutes(app, { domain, writer, context: c => c.get('accountContext') });
+    mountCustomExerciseRoutes(app, { domain, writer, context: c => c.get('accountContext') });
+    if (!closure) mountCoachRoutes(app, { domain, writer, context: c => c.get('accountContext'),
+      afterPlanWriteWithinWrite, listExercises: accountId => domain.exercises(accountId) });
     const changed = <T>(c: ApiContext, effect: () => T, sources: (result: T) => readonly FeedbackSourceKey[]): T => {
       const actor = Object.freeze({ ...c.get('accountContext') });
       writer.assertWithinWrite(actor);
@@ -545,7 +564,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       const result = bindings.withActiveWrite(c.get('accountContext'), () => command(db, account(c), operation, c.req.header('idempotency-key'), intent, authorize, effect, refusals));
       return c.json(result.body as Record<string, unknown>, result.status);
     };
-    app.get('/v1/me', c => c.json({ accountId: account(c), appAccountToken: account(c), profile: domain.document(account(c), 'profile'), preferences: domain.document(account(c), 'preferences'), onboarding: domain.onboarding(account(c)) }));
+    app.get('/v1/me', c => c.json({ accountId: account(c), appAccountToken: account(c), profile: domain.document(account(c), 'profile'), preferences: domain.document(account(c), 'preferences'), onboarding: domain.onboarding(account(c)),
+      ...(firstPlan.pending(account(c)) ? { firstPlanPending: true } : {}) }));
     app.get('/v1/me/settings', c => {
       const offer = deletionOffer(account(c), c.get('authUserId')), initiation = publicExport || offer === 'offered';
       return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
@@ -556,7 +576,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, actionGrantRequest);
       if (input.purpose === 'account_export' && !publicExport) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
-      assertDeletable(c.get('accountContext'));
+      if (input.purpose === 'account_delete') assertDeletable(c.get('accountContext'));
       const activeLifecycle = staged;
       return c.json(await activeLifecycle.issueGrant(c.get('accountContext'), input, async () => {
         const result = await errorLog.quietly(c, () => auth.api.verifyPassword({ headers: c.req.raw.headers, body: { password: input.password } }));
@@ -615,8 +635,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         () => ({ status: 200, body: changed(c, () => domain.completeOnboarding(account(c), input.expectedRevision), () => []) }),
         new Set(['stale_revision', 'onboarding_completed', 'onboarding_incomplete']));
     });
-    app.get('/v1/exercises', c => c.json({ items: domain.exercises() }));
-    app.get('/v1/exercises/:exerciseId', c => c.json(domain.exercise(id(c, 'exerciseId'))));
+    app.get('/v1/exercises', c => c.json({ items: domain.exercises(account(c)) }));
+    app.get('/v1/exercises/:exerciseId', c => c.json(domain.exercise(account(c), id(c, 'exerciseId'))));
     app.get('/v1/plans', c => c.json({ items: domain.plans(account(c)) }));
     // The user can ask for and select a proposal. Neither operation edits the plan.
     const contextPort = config.reviewedAdaptive
@@ -698,6 +718,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return receipt(c, `session.complete:${sessionId}`, input, () => { domain.session(account(c), sessionId); },
         () => ({ status: 200, body: changed(c, () => domain.completeSession(account(c), sessionId, input.expectedRevision), () => [{ kind: 'session', id: sessionId }]) }));
     });
+    // Every workout in a page repeats its whole plan, and apps already installed refuse a page without that. Compressed, a page is
+    // about a seventh of the size, which counts because Today and Progress read it each time they are opened.
+    app.use('/v1/history', compress({ encoding: 'gzip' }));
     app.get('/v1/history', c => {
       const limit = z.coerce.number().int().min(1).max(50).parse(c.req.query('limit') ?? '20');
       const before = c.req.query('before'); if (before) z.string().min(1).max(256).parse(before);
@@ -783,6 +806,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(await transcription.transcribe(account(c), c.req.header('idempotency-key'), new Uint8Array(await c.req.arrayBuffer()), c.get('accountContext')), 201);
     });
     app.get('/v1/transcriptions/:attemptId', c => c.json(transcription.get(account(c), id(c, 'attemptId'))));
+    mountLiveWebHost(app, config.webRoot);
     // With limits on or off. Only the runtime owner's exclusive lock proves that no other server is using this database.
     // A failure here holds up neither the start nor a deletion: the same turns are closed again at the next chance.
     const closeAbandonedTurns = (othersStopped: boolean) => {
@@ -797,6 +821,18 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     };
     closeAbandonedTurns(runtime !== undefined);
     deletion?.resume();
+    // Only the admitted test commerce host can send. Recover committed work on
+    // startup and pick up new cancellations outside webhook and lifecycle writes.
+    const cancellations = new AbortController();
+    const sendCancellations = () => {
+      void commerce?.sendStripeCancellations(cancellations.signal).catch(() => {
+        if (!cancellations.signal.aborted) writeLine('Stripe cancellations could not be checked. The server will try again.');
+      });
+    };
+    const cancellationTimer = commerce ? setInterval(sendCancellations, 60_000) : undefined;
+    cancellationTimer?.unref();
+    sendCancellations();
+    const stopCancellations = () => { clearInterval(cancellationTimer); cancellations.abort(); };
     const deletionTimer = deletion ? setInterval(() => { closeAbandonedTurns(false); deletion.resume(); }, deletionRetryMs) : undefined;
     deletionTimer?.unref();
     return { ...(lifecycle?{lifecycle}:{}), ...(deletion?{accountDeletion:deletion}:{}), ...(accountModules?{sourceAccountModules:accountModules}:{}), ...(lifecycleFactories?{reconcileModulesRestore:lifecycleFactories.reconcileRestore}:{}), app, auth, domain, db, migrationBackups: storage.migrationBackups,
@@ -815,13 +851,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         };
         return app.fetch(new Request(request.url, init));
       }, stop: async waitMs => {
-        stopping=true;
+        stopping=true; stopCancellations();
         for(const end=performance.now()+waitMs; activeRequests && performance.now()<end;) await delay(20);
         // A request that never ends must not keep the server from starting again. Once the database is closed it can save nothing.
         if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close(); finishOwnTurns();
         if(runtime) runtime.close(true); else if(db.open) db.close();
       }, close: (clean=true) => {
-        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close(); if(clean) finishOwnTurns();
+        if(closing) return; closing=true; stopCancellations(); clearInterval(deletionTimer); nutrition?.close(); if(clean) finishOwnTurns();
         if(activeRequests) { runtime?.close(false); if(db.open) db.close(); throw new Error('Requests must drain before clean close'); }
         if(runtime) runtime.close(clean); else if(db.open) db.close();
       } };

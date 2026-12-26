@@ -40,32 +40,38 @@ async function place(t: TestContext) {
 const contents = (root: string): Record<string, string> => Object.fromEntries((readdirSync(root, { recursive: true }) as string[]).sort()
   .filter(name => !/-(wal|shm)$/.test(name) && statSync(join(root, name)).isFile()).map(name => [name, readFileSync(join(root, name)).toString('base64')]));
 
+/** Puts one fault in place, asks the check and then the server, and takes the fault away. */
+const refusals = (f: Awaited<ReturnType<typeof place>>) => async (what: string, reason: RegExp, fault: () => (() => void) | void, extra: Extra = {}) => {
+  const undo = fault();
+  try {
+    const before = contents(f.root), check = await f.run(extra, '--check-config');
+    assert.equal(check.code, 1, `${what}: the check said ${check.stdout}`); assert.equal(check.stdout, '');
+    assert.deepEqual(contents(f.root), before, `${what}: the check changed a file`);
+    const said = check.stderr.replace('Form startup config preflight failed: ', ''); assert.match(said, reason, what);
+    const start = await f.run(extra);
+    assert.equal(start.code, 1, what); assert.equal(start.stdout, '', `${what}: the server said it was ready`);
+    // The ledger's own line comes before listening.
+    assert.equal(start.stderr.replace(/^Account deletion ledger .*\n/, '').replace(/^Form (did not start|listener failed): /, ''), said, what);
+    assert.doesNotMatch(said, new RegExp(`${secret}|${f.root}|synthetic|PLANTED`), 'no key, path or address');
+  } finally { undo?.(); }
+};
+/** Moves a file or folder out of the way until it is taken back. */
+const away = (path: string) => { renameSync(path, `${path}.away`); return () => { rmSync(path, { recursive: true, force: true }); renameSync(`${path}.away`, path); }; };
+const mode = (path: string, value: number) => { const old = statSync(path).mode & 0o777; chmodSync(path, value); return () => chmodSync(path, old); };
+/** Changes a copy of a stopped server's database, and puts the original back afterwards. */
+const altered = (path: string, sql: string) => { const undo = away(path); cpSync(`${path}.away`, path); const db = new Database(path); try { db.pragma('foreign_keys = OFF'); db.exec(sql); } finally { db.close(); } return undo; };
+
 test('the check refuses whatever the server refuses, for the same reason, and changes nothing', { timeout: 180_000 }, async t => {
   const f = await place(t), stranger = await place(t);
-  /** Puts one fault in place, asks the check and then the server, and takes the fault away. */
-  const refused = async (what: string, reason: RegExp, fault: () => (() => void) | void, extra: Extra = {}) => {
-    const undo = fault();
-    try {
-      const before = contents(f.root), check = await f.run(extra, '--check-config');
-      assert.equal(check.code, 1, `${what}: the check said ${check.stdout}`); assert.equal(check.stdout, '');
-      assert.deepEqual(contents(f.root), before, `${what}: the check changed a file`);
-      const said = check.stderr.replace('Form startup config preflight failed: ', ''); assert.match(said, reason, what);
-      const start = await f.run(extra);
-      assert.equal(start.code, 1, what); assert.equal(start.stdout, '', `${what}: the server said it was ready`);
-      // The ledger's own line comes before listening.
-      assert.equal(start.stderr.replace(/^Account deletion ledger .*\n/, '').replace(/^Form (did not start|listener failed): /, ''), said, what);
-      assert.doesNotMatch(said, new RegExp(`${secret}|${f.root}|synthetic`), 'no key, path or address');
-    } finally { undo?.(); }
-  };
+  const refused = refusals(f);
   await refused('not set up', /is not set up for this database.*--set-up-account-deletion/, () => {});
   assert.deepEqual(readdirSync(f.root), []);
+  await refused('no place for the first copies', /folder backups beside FORM_DATABASE_PATH cannot be used/, () => { mkdirSync(dirname(f.dbPath)); writeFileSync(join(dirname(f.dbPath), 'backups'), ''); return () => rmSync(dirname(f.dbPath), { recursive: true }); }, { FORM_ACCOUNT_DELETION: undefined });
   for (const each of [f, stranger]) assert.equal((await each.run({}, '--set-up-account-deletion', '--first-time')).code, 0);
   const good = await f.run({}, '--check-config'); assert.equal(good.code, 0, good.stderr); assert.equal(good.stderr, '');
   assert.equal(existsSync(f.dbPath), false, 'the check leaves making the database to the server');
   await (await f.serve()).stop();
 
-  const away = (path: string) => { renameSync(path, `${path}.away`); return () => { rmSync(path, { recursive: true, force: true }); renameSync(`${path}.away`, path); }; };
-  const mode = (path: string, value: number) => { const old = statSync(path).mode & 0o777; chmodSync(path, value); return () => chmodSync(path, old); };
   await refused('missing ledger', /ledger is missing\. Restore it/, () => away(f.ledgerPath));
   await refused('ledger from another server', /does not match this database/, () => { const undo = away(f.ledgerPath); cpSync(stranger.ledgerPath, f.ledgerPath); return undo; });
   await refused('open ledger folder', /folder of the account deletion ledger.*chmod 700/, () => mode(dirname(f.ledgerPath), 0o755));
@@ -74,13 +80,18 @@ test('the check refuses whatever the server refuses, for the same reason, and ch
   await refused('database is a folder', /regular non-symlink file/, () => { const undo = away(f.dbPath); mkdirSync(f.dbPath); return undo; });
   await refused('database is a link', /regular non-symlink file/, () => { const undo = away(f.dbPath); symlinkSync(`${f.dbPath}.away`, f.dbPath); return undo; });
   await refused('setting taken away', /FORM_ACCOUNT_DELETION must be set/, () => {}, { FORM_ACCOUNT_DELETION: undefined });
+  await refused('setting and note taken away', /^FORM_ACCOUNT_DELETION must be set/, () => away(`${f.dbPath}.deletion-ledger.json`), { FORM_ACCOUNT_DELETION: undefined });
   await refused('address of another computer', /^FORM_HOST must be an address of this computer/, () => {}, { FORM_HOST: '192.0.2.7' });
   await refused('address with its port', /^FORM_HOST must be an address of this computer/, () => {}, { FORM_HOST: '127.0.0.1:8766' });
+  await refused('an empty address, which would listen on every one', /^FORM_HOST must be an address of this computer/, () => {}, { FORM_HOST: '' });
   // Root may use every folder, so these two say nothing there.
   if (process.getuid?.() !== 0) {
     await refused('locked folder', /folder of FORM_DATABASE_PATH cannot be used/, () => mode(dirname(f.dbPath), 0o500));
     await refused('locked database', /must belong to the user/, () => mode(f.dbPath, 0o400));
+    await refused('locked ledger', /must be able to change the account deletion ledger/, () => mode(f.ledgerPath, 0o400));
+    await refused('locked ledger folder', /must be able to change the account deletion ledger/, () => mode(dirname(f.ledgerPath), 0o500));
   }
+  await refused('a database path that ends in a slash', /^FORM_DATABASE_PATH must be an absolute path to the database file/, () => {}, { FORM_DATABASE_PATH: `${join(f.root, 'data', 'other.sqlite')}/`, FORM_ACCOUNT_DELETION: undefined });
   await refused('a file where the folder should be', /folder of FORM_DATABASE_PATH cannot be used/, () => {}, { FORM_DATABASE_PATH: join(f.root, 'data', 'main.sqlite', 'more', 'main.sqlite'), FORM_ACCOUNT_DELETION: undefined });
   await refused('database from another version', /Unknown or modified migration history/, () => {
     const edit = (sql: string) => { const db = new Database(f.dbPath); try { db.exec(sql); } finally { db.close(); } };
@@ -96,6 +107,31 @@ test('the check refuses whatever the server refuses, for the same reason, and ch
   assert.equal(joined.status, 200); await crashed.kill();
   const unfinished = () => [readFileSync(f.dbPath).toString('base64'), readFileSync(`${f.dbPath}-wal`).toString('base64')], left = unfinished(); assert.ok(left[1]);
   const after = await f.run({}, '--check-config'); assert.equal(after.code, 0, after.stderr); assert.deepEqual(unfinished(), left);
+});
+
+test('the check also refuses what only the database can show, and the server names the cause', { timeout: 180_000 }, async t => {
+  const f = await place(t), refused = refusals(f), promo = { code: 'PLANTED-CODE', entitlement: 'form_plus', days: 30, maxRedemptions: 5, expiresAt: '2099-01-01T00:00:00.000Z' };
+  const off = { FORM_ACCOUNT_DELETION: undefined }, promos = (...list: object[]) => ({ ...off, FORM_PROMOS: JSON.stringify(list) });
+  await refused('one code with two meanings', /^FORM_PROMOS gives promo 2 other terms/, () => {}, promos(promo, { ...promo, days: 31 }));
+  rmSync(dirname(f.dbPath), { recursive: true, force: true });
+  await (await f.serve(promos(promo))).stop();
+  await refused('a promo with other terms', /^FORM_PROMOS gives promo 1 other terms/, () => {}, promos({ ...promo, days: 60 }));
+  for (const list of [[promo, promo], []]) assert.equal((await f.run(promos(...list), '--check-config')).code, 0);
+  await refused('a missing history', /not a Form database/, () => altered(f.dbPath, 'DROP TABLE form_migrations'), off);
+  await refused('a missing table', /not complete: verification is missing/, () => altered(f.dbPath, 'DROP TABLE verification'), off);
+  await refused('a missing trigger', /not complete: immutable_plan_history is missing/, () => altered(f.dbPath, 'DROP TRIGGER immutable_plan_history'), off);
+  await refused('a missing column', /not complete: plans has no updated_at/, () => altered(f.dbPath, 'ALTER TABLE plans DROP COLUMN updated_at'), off);
+
+  // Turning account deletion on upgrades this database, and each upgrade first keeps a copy.
+  assert.equal((await f.run({}, '--set-up-account-deletion', '--first-time')).code, 0);
+  const backups = join(dirname(f.dbPath), 'backups');
+  await refused('a file where the copies should go', /folder backups beside FORM_DATABASE_PATH cannot be used/, () => { const undo = away(backups); writeFileSync(backups, ''); return undo; });
+  if (process.getuid?.() !== 0) await refused('a locked folder for the copies', /folder backups beside FORM_DATABASE_PATH cannot be used/, () => mode(backups, 0o500));
+  const names = readdirSync(dirname(f.dbPath)).sort(); assert.equal((await f.run({}, '--check-config')).code, 0);
+  assert.deepEqual(readdirSync(dirname(f.dbPath)).sort(), names, 'no log is left beside a database that was closed');
+  await (await f.serve()).stop();
+  // With nothing left to upgrade, the folder is not needed.
+  const undo = mode(backups, 0o500); try { assert.equal((await f.run({}, '--check-config')).code, 0); await (await f.serve()).stop(); } finally { undo(); }
 });
 
 test('a ledger folder that others can open is refused before set-up makes anything', async t => {
@@ -133,6 +169,45 @@ test('the log says once that the ledger became unusable, and once that it works 
   assert.equal(server.stderr().slice(before.length), `${[lost, back, lost, back].join('\n')}\n`);
 });
 
+test('web settings are opt-in, preflight is redacted and the manifest host leaves API routes intact', async t => {
+  const f = await place(t), root = join(f.root, 'web');
+  mkdirSync(root);
+  writeFileSync(join(root, 'index.html'), 'Web home');
+  writeFileSync(join(root, 'live-manifest.json'), JSON.stringify({ version: 1, files: ['index.html'], routes: { '/': 'index.html' } }));
+  const extra = {
+    FORM_ACCOUNT_DELETION: undefined, FORM_WEB_ROOT: root,
+    FORM_SOCIAL_PROVIDERS: JSON.stringify({ facebook: { clientId: 'synthetic-facebook', clientSecret: secret } }),
+    FORM_WEB_TEST_COMMERCE: JSON.stringify({
+      mode: 'persistent-test', livemode: false, stripeAccount: 'acct_synthetic', secretKey: 'sk_test_' + 'a'.repeat(24),
+      webhookSecret: 'whsec_' + 'b'.repeat(24), prices: { week: 'price_w', month: 'price_m', year: 'price_y' },
+      successUrl: 'https://synthetic.invalid/success', cancelUrl: 'https://synthetic.invalid/cancel',
+      authorityDirectory: join(f.root, 'authority'), backupDirectory: join(f.root, 'backup'),
+    }),
+  };
+  const check = await f.run(extra, '--check-config');
+  assert.equal(check.code, 0, check.stderr);
+  assert.equal(check.stderr, '');
+  const status = JSON.parse(check.stdout);
+  assert.equal(status.facebookConfigured, true);
+  assert.equal(status.webRootConfigured, true);
+  assert.deepEqual(status.webTestCommerce, { configured: true, chargesEnabled: false, missing: [] });
+  assert.doesNotMatch(check.stdout, /synthetic|sk_test_|whsec_|price_/);
+  assert.ok(!check.stdout.includes(root));
+  const server = await f.serve(extra);
+  try {
+    assert.equal(await (await fetch(f.base)).text(), 'Web home');
+    assert.equal((await fetch(f.base + '/live-manifest.json')).status, 404);
+    assert.equal((await fetch(f.base + '/health')).status, 200);
+    const capabilities = await (await fetch(f.base + '/v1/capabilities')).json();
+    assert.deepEqual(capabilities.authentication.facebook, { status: 'configured_unverified' });
+    assert.equal(capabilities.purchases.chargesEnabled, false);
+    assert.equal((await fetch(f.base + '/v1/me')).status, 401);
+  } finally { await server.stop(); }
+  const refuse = refusals(f);
+  await refuse('bad web root', /FORM_WEB_ROOT/, () => {}, { ...extra, FORM_WEB_ROOT: 'PLANTED' });
+  await refuse('bad commerce', /FORM_WEB_TEST_COMMERCE/, () => {}, { ...extra, FORM_WEB_TEST_COMMERCE: '{"PLANTED":true}' });
+});
+
 test('a misspelled setting is pointed out and never stops the server', async t => {
   const f = await place(t), extra = { FORM_ACCOUNT_DELETION: undefined, FORM_ACOUNT_DELETION: 'planted-value', FORM_HOST: '127.0.0.1' };
   const warning = 'Warning: FORM_ACOUNT_DELETION is not a setting of this server and does nothing. Check its spelling.\n';
@@ -142,5 +217,9 @@ test('a misspelled setting is pointed out and never stops the server', async t =
   // Every name the command line reads is known, and a name that could hold something else is not repeated.
   const read = [...new Set(readFileSync(cli, 'utf8').match(/FORM_[A-Z_]+/g))]; assert.ok(read.length > 15);
   assert.deepEqual(unknownSettings(Object.fromEntries(read.map(name => [name, '']))), []);
+  // The README's table has one row for each of them.
+  const readme = readFileSync(fileURLToPath(new URL('../../README.md', import.meta.url)), 'utf8');
+  const rows = [...readme.matchAll(/^\| `(FORM_[A-Z_]+)` \|/gm)].map(match => match[1]!);
+  assert.deepEqual(rows.sort(), read.sort());
   assert.deepEqual(unknownSettings({ 'form_port': '1', 'FORM_{"apiKey":"planted"}': '', PATH: '' }), ['form_port', 'A name that starts with FORM_']);
 });

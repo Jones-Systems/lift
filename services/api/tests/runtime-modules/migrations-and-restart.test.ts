@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { migrations, openStorage, integrity } from '../../src/storage.js';
+import { checkDatabase, migrations, openStorage, integrity } from '../../src/storage.js';
 import { runtimeMigrations, migrationDigests } from '../../src/runtime-modules/migrations.js';
 import { deployment, provision, start, users, login, emails, readAdmission } from './fixture.js';
 
@@ -40,7 +40,10 @@ test('populated maintained-auth two-account actual7 upgrades through16 with exac
  assert.equal((server.db.prepare('SELECT count(*) n FROM session').get() as {n:number}).n,0);
  await login(server,emails[0]);await login(server,emails[1]);integrity(server.db);await server.close();
  const restarted=await start(d);assert.deepEqual(restarted.server.migrationBackups,[]);await restarted.server.close();
- await assert.rejects(()=>openStorage(d.path,migrations),/Unknown or modified migration history/);
+ // The operator's check says the same as the server, and both accept the newest version.
+ const refusal={name:'SettingError',message:'FORM_RUNTIME_MODULES must be set, because this database has used Activity. To keep Activity off, add "activity":"off" to it'};
+ await assert.rejects(()=>openStorage(d.path,migrations),refusal);await assert.rejects(()=>checkDatabase(d.path,migrations,()=>{}),refusal);
+ await checkDatabase(d.path,runtimeMigrations,()=>{});
 });
 for(const failingVersion of [12,16])test(`real per-migration runner retains earlier commits and backup receipts on step${failingVersion} failure; admission stays held`,async t=>{
  const d=await deployment(t);await provision(d);

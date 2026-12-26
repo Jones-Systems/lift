@@ -1,5 +1,6 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { ApiError } from '../../../src/api/client';
 import type { Exercise, Stats, WorkoutSession } from '../../../src/api/domain';
 import { decodeMovementCapabilities, type MovementAssessmentRecord } from '../../../src/api/movementAssessments';
 import type { FormResources } from '../../../src/api/resources';
@@ -281,6 +282,16 @@ test('Progress: a failed load offers a retry', async () => {
   await fireEvent.press(screen.getByText(MC.tryAgain));
   await act(async () => {});
   expect(screen.getByText(MC.emptyTitle)).toBeTruthy();
+});
+
+test('Progress: a server that doesn’t keep form checks shows no section and no error', async () => {
+  const { store } = fakeStore();
+  store.getMovementCapabilities.mockRejectedValue(new ApiError(501, 'movement_assessment_persistence_unavailable', 'Not set up'));
+  await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
+    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
+  await act(async () => {});
+  expect(screen.queryByTestId('movement-capabilities')).toBeNull();
+  expect(screen.queryByText(MC.capabilitiesFailed)).toBeNull();
 });
 
 test('Progress: a failed refresh keeps the last loaded scores, says so and offers a retry', async () => {

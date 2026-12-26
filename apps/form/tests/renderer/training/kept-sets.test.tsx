@@ -3,7 +3,7 @@
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Dimensions, StyleSheet } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { SourceWorkoutSession } from '../../../src/api/domain';
 import type { FormResources } from '../../../src/api/resources';
@@ -12,7 +12,7 @@ import { FoundationProvider } from '../../../src/features/shared/foundation';
 import { TC } from '../../../src/features/training/copy';
 import { KeptSets } from '../../../src/features/training/keptSets';
 import { pendingSetStore, type PendingEntry } from '../../../src/features/training/pendingSets';
-import { openApp, press, savedSet, server, settle, tab, tap } from '../support/trainingHome';
+import { openApp, press, savedSet, server, settle, tab, tap, workout } from '../support/trainingHome';
 
 jest.mock('expo-crypto', () => ({
   randomUUID: () => require('node:crypto').randomUUID(),
@@ -60,6 +60,16 @@ test('sets that were still waiting when another phone finished the workout stay 
   expect(backend.open.sets).toHaveLength(1); expect(stored()[0]!.commands).toHaveLength(2);
 });
 
+test('they stay in sight when another phone has finished more workouts since than the first page of history holds', async () => {
+  const backend = server(); await leftover(backend, logTwo, async () => {});
+  backend.add(...Array.from({ length: 41 }, (_, i) => workout(`later-${i}`, `Later session ${i}`, finished)));
+  let pages = 0; const from = (lost: number) => { pages = 0; backend.failing = route => route === 'GET /v1/history' && ++pages === lost; };
+  from(3); await openApp(backend); expect(screen.queryByTestId('a-kept-open')).toBeNull(); // the signal drops on the way back
+  from(0); await tab('Progress'); expect(screen.getByText(KEPT('2 sets'))).toBeTruthy();
+  await tap('a-kept-open'); for (const _ of [1, 2]) { await inSheet('Discard, Dumbbell row, set 2'); await tap('a-kept-discard'); }
+  from(0); await openApp(backend); expect(screen.queryByTestId('a-kept-open')).toBeNull(); expect(pages).toBe(1); // nothing left to look for
+});
+
 test('they are shown after leaving the workout too, and not over a workout that is open', async () => {
   const backend = server(); await leftover(backend, logTwo, () => press('Check what saved'));
   expect(screen.getByText(/already finished.*kept on this phone: movement 1, set 2; movement 1, set 3\.$/)).toBeTruthy(); expect(screen.queryByTestId('a-kept-open')).toBeNull();
@@ -67,11 +77,50 @@ test('they are shown after leaving the workout too, and not over a workout that 
   await press('Back to Workout'); expect(screen.getByText(KEPT('2 sets'))).toBeTruthy();
 });
 
+test('the other tabs say so when a set is refused after the person left the workout by tab', async () => {
+  const backend = server(); await leftover(backend, () => press(TC.confirm), async () => {});
+  await tab('Today'); await tab('Progress');
+  // Nothing is lost, and the workout does not come back as if it were open.
+  await tab('Workout'); expect(screen.queryByTestId('screen-workout')).toBeNull();
+  for (const page of ['Today', 'Progress']) { await tab(page); expect(screen.getByText(KEPT('1 set'))).toBeTruthy(); }
+  expect(stored()[0]!.commands).toHaveLength(1);
+});
+
+test('they also say so when the person has seen the refusal in the workout and then leaves it by tab', async () => {
+  const backend = server(); await leftover(backend, () => press(TC.confirm), () => press('Check what saved'));
+  await tab('Today'); expect(screen.getByText(KEPT('1 set'))).toBeTruthy();
+  await tap('a-kept-open'); await inSheet('Discard, Dumbbell row, set 2'); await tap('a-kept-discard');
+  expect(stored()).toHaveLength(0);
+});
+
+test('a refused set that the phone could not store stays with its workout, and the other tab says that it was finished', async () => {
+  const backend = server(); mockFull = true; await leftover(backend, () => press(TC.confirm), async () => {});
+  await press('Check what saved'); expect(screen.getByText(/this phone couldn’t store: movement 1, set 2\.$/)).toBeTruthy();
+  await tab('Today'); expect(screen.getByText('Morning session was finished on another device.')).toBeTruthy();
+  await tab('Workout'); expect(screen.getByText(/this phone couldn’t store: movement 1, set 2\.$/)).toBeTruthy();
+});
+
 test('sets kept from an earlier workout stay out of the way of an open one', async () => {
   await keep('done', { key, kind: 'add', set: { occurrenceId: 'occ', reps: 5, weightKg: 10, status: 'confirmed' } });
   await openApp(server()); const text = 'Not saved, but kept on this phone: 1 set from Evening session.'; expect(screen.getByText(text)).toBeTruthy();
   await press('Resume workout'); expect(screen.queryByText(text)).toBeNull();
   await press('Back to Workout'); expect(screen.getByText(text)).toBeTruthy();
+});
+
+test('the notices leave room for the page and the tabs, however large the text is and however many workouts have one', async () => {
+  const backend = server(); await leftover(backend, logTwo, async () => {});
+  await keep('done', { key, kind: 'add', set: { occurrenceId: 'occ', reps: 5, weightKg: 10, status: 'confirmed' } });
+  await openApp(backend);
+  /** What scrolls, and never gets higher than its share of the screen. */
+  const area = (node: ReturnType<typeof screen.getByTestId>) => {
+    let at: typeof node | null = node;
+    while (at && !(at.type === 'RCTScrollView' && (StyleSheet.flatten(at.props.style as object) as { maxHeight?: unknown }).maxHeight)) at = at.parent;
+    return at;
+  };
+  const [first, second] = screen.getAllByTestId('a-kept-open').map(area);
+  expect(first).toBeTruthy(); expect(second).toBe(first);
+  expect(StyleSheet.flatten(first!.props.style as object)).toMatchObject({ flexGrow: 0, maxHeight: Dimensions.get('window').height / 3 });
+  expect(within(first!).queryByRole('tab')).toBeNull(); expect(screen.getByRole('tab', { name: 'Today' })).toBeTruthy();
 });
 
 test('a phone that cannot read its storage yet is asked again', async () => {
@@ -107,6 +156,16 @@ test('while an answer is missing the change is only called unconfirmed, and cann
   expect(speak.mock.calls).toEqual([['Dumbbell row: Set 1 saved. 1 of 3 sets done.']]);
   expect(backend.open.sets[0]).toMatchObject({ reps: 7, revision: 2 }); expect(screen.queryByTestId('a-kept-open')).toBeNull(); expect(stored()).toEqual([]);
   expect(screen.getByLabelText(/^Set 1\..*Done 7 × 10 kg/)).toBeTruthy(); // the page behind it follows
+});
+
+test('a removal kept from a finished workout is called a removal while it waits and while it is sent', async () => {
+  const backend = server(); backend.other({ sets: [savedSet(1), savedSet(2)] });
+  await leftover(backend, async () => { await editFirst(); await tap('a-setlog-2'); await tap('a-set-remove'); await tap('a-set-remove-confirm'); }, async () => {});
+  backend.failing = route => route.startsWith('PATCH'); await openApp(backend); await tap('a-kept-open');
+  expect(sheet().getByText('Dumbbell row, change to set 2')).toBeTruthy(); expect(sheet().getByText('Waiting to remove')).toBeTruthy(); expect(sheet().queryByText(TC.waiting)).toBeNull();
+  const late = backend.hold('POST /v1/workout-sessions/open/sets/set-2/void'); backend.failing = () => false;
+  await inSheet(/^Try again/); expect(sheet().getByText(TC.removing)).toBeTruthy(); expect(sheet().queryByText(TC.saving)).toBeNull();
+  late(); await settle(); expect(backend.open.sets[1]!.status).toBe('voided'); expect(stored()).toEqual([]);
 });
 
 test('a kept change is only made again on the version the person sees', async () => {
@@ -167,4 +226,13 @@ test('a kept change to a source workout shows both performances', async () => {
   await settle(); expect(sent).toHaveLength(1); await tap('a-kept-open');
   expect(sheet().getByText('Movement 1, change to set 1')).toBeTruthy();
   expect(sheet().getByText('Yours: 7 reps · 10 kg each side')).toBeTruthy(); expect(sheet().getByText('Saved: 6 reps · 12 kg each side')).toBeTruthy();
+});
+
+test('the question before a kept set is discarded is spoken, because it replaces the button that was pressed', async () => {
+  const backend = server(); await leftover(backend, logTwo); await tap('a-kept-open');
+  const speak = jest.spyOn(AccessibilityInfo, 'announceForAccessibility'); speak.mockClear();
+  await inSheet('Discard, Dumbbell row, set 2');
+  expect(speak.mock.calls).toEqual([[TC.discardConfirm]]);
+  await inSheet('Keep'); await inSheet('Discard, Dumbbell row, set 3');
+  expect(speak.mock.calls).toEqual([[TC.discardConfirm], [TC.discardConfirm]]);
 });

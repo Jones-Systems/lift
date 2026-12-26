@@ -2,20 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Runs the commands printed in first-server.md, in order, in a made-up home folder. systemd is replaced by a stand-in that
-// writes down what it was asked, and the server is started from the service file the guide made.
+// Run the setup commands against the compiled API. Use a real path, as the ledger requires, even if the system's
+// temporary directory is a symlink. A stand-in records systemd commands and we start the server from the generated unit.
 const api = fileURLToPath(new URL('../../', import.meta.url)), guide = readFileSync(join(api, 'first-server.md'), 'utf8');
 const section = (title: string) => { const text = guide.split(/^## /m).find(part => part.startsWith(title)); assert.ok(text, `no section ${title}`);
   return [...text.matchAll(/^```sh\n([\s\S]*?)^```$/gm)].map(match => match[1]!); };
 
-test('the commands in the first-server guide build a server that starts, backs up and restores', { timeout: 60_000 }, async t => {
-  const home = mkdtempSync(join(tmpdir(), 'form-first-server-')), bin = join(home, 'bin'), asked = join(home, 'asked');
+test('the first-server guide sets up, starts, backs up and restores the compiled API', { timeout: 60_000 }, async t => {
+  const home = mkdtempSync(join(realpathSync(tmpdir()), 'form-first-server-')), bin = join(home, 'bin'), asked = join(home, 'asked');
   t.after(() => rmSync(home, { recursive: true, force: true }));
   mkdirSync(bin);
   for (const name of ['systemctl', 'loginctl']) writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "${asked}"\n`, { mode: 0o755 });
@@ -33,8 +33,13 @@ test('the commands in the first-server guide build a server that starts, backs u
   assert.equal(readFileSync(settings, 'utf8'), written);
   writeFileSync(settings, `${written}FORM_PORT='${port}'\n`);
 
+  const preflight = spawnSync('sh', ['-ec', 'set -a; . ~/lift/server.env; node dist/src/cli.js --check-config'], { cwd: api, env, encoding: 'utf8', timeout: 30_000 });
+  assert.equal(preflight.status, 1);
+  assert.match(preflight.stderr, /not set up for this database.*--set-up-account-deletion/);
   const [setUp, check] = run(section('3.')[0]!).trim().split('\n').map(line => JSON.parse(line));
   for (const name of ['valid', 'credentialMailConfigured', 'accountDeletionConfigured', 'starterPlanEnabled', 'trustedProxyConfigured']) assert.equal(check[name], true, name);
+  assert.equal(check.registration, 'allowlist');
+  assert.equal(check.runtimeModulesConfigured, false);
   assert.equal(check.usageLimitsConfigured, false); assert.equal(setUp.created, true);
 
   const [service, health] = section('4.');
@@ -51,11 +56,21 @@ test('the commands in the first-server guide build a server that starts, backs u
   };
   const stop = await start();
   assert.ok(health!.includes('http://127.0.0.1:8766/health'));
+  const ready = JSON.parse(run(health!.replace(':8766/', `:${port}/`)));
+  assert.equal(ready.status, 'ok');
+  assert.equal(ready.service, 'form-api');
   const post = async (path: string, body: object, token?: string) => { const reply = await fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', body: JSON.stringify(body),
     headers: { 'content-type': 'application/json', 'x-forwarded-for': '192.0.2.7', ...(token ? { authorization: `Bearer ${token}` } : { origin: 'https://lift.example.com' }) } });
     return { status: reply.status, token: reply.headers.get('set-auth-token') }; };
   const account = { email: 'you@example.com', password: 'synthetic-guide-password-1' };
-  assert.equal((await post('/api/auth/sign-up/email', { ...account, name: 'Synthetic Owner' })).status, 200);
+  const signup = await post('/api/auth/sign-up/email', { ...account, name: 'Synthetic Owner' });
+  assert.equal(signup.status, 200);
+  assert.ok(signup.token);
+  const reply = await fetch(`http://127.0.0.1:${port}/v1/me/settings`, { headers: { authorization: `Bearer ${signup.token}` } });
+  assert.equal(reply.status, 200);
+  const lifecycle = JSON.parse(await reply.text()).stagedAccountLifecycle;
+  assert.equal(lifecycle.wholeAccountDeletionComplete, true);
+  assert.equal(lifecycle.export, false, 'the CLI enables account deletion without enabling export');
 
   const backups = join(home, 'lift/backups'), expired = [join(backups, '2020-01-01-000000'), join(backups, '.unfinished-made-up')];
   for (const folder of expired) { mkdirSync(folder, { recursive: true, mode: 0o700 }); writeFileSync(join(folder, 'database.sqlite'), ''); utimesSync(folder, 0, 0); }
@@ -74,11 +89,15 @@ test('the commands in the first-server guide build a server that starts, backs u
   writeFileSync(settings, before); rmSync(dirname(JSON.parse(lost.stdout).database), { recursive: true });
   const restored = JSON.parse(run(restore!)); run(startLift!);
   assert.equal(restored.verified, true);
+  assert.equal(statSync(settings).mode & 0o077, 0, 'restoring keeps the settings private');
+  assert.deepEqual(readdirSync(dirname(settings)).filter(name => name.startsWith('server.env.')), []);
   assert.ok(readFileSync(settings, 'utf8').includes(`FORM_DATABASE_PATH='${restored.database}'\n`), 'the server and the daily backup use the restored database');
   const stopAgain = await start();
   assert.equal((await post('/api/auth/sign-in/email', account)).status, 200, 'the account is in the restored database');
   rmSync(join(home, 'lift/data'), { recursive: true });
   assert.equal(JSON.parse(run('~/lift/backup.sh')).verified, true, 'the next daily backup copies the restored database');
+  assert.equal(readdirSync(backups).length, 2, 'successive backups have distinct destinations');
+  assert.ok(existsSync(join(backups, backup!, 'database.sqlite')), 'the original backup is still available');
   await stopAgain();
   assert.deepEqual(readFileSync(asked, 'utf8').trim().split('\n'), ['systemctl --user daemon-reload', 'systemctl --user enable --now lift', 'loginctl enable-linger',
     'systemctl --user daemon-reload', 'systemctl --user enable --now lift-backup.timer', 'systemctl --user stop lift', 'systemctl --user stop lift', 'systemctl --user start lift']);

@@ -38,11 +38,12 @@ function json(value: unknown) {
 async function mount({ kind = 'full', appMode = 'advanced', loadUnit = 'kg', missing = false, history = [], groups }: {
   kind?: Kind; appMode?: AppMode; loadUnit?: 'kg' | 'lb'; missing?: boolean; history?: unknown[]; groups?: unknown;
 } = {}) {
-  const state = { offline: false, today: '2026-12-25', kind, answerSet: null as (() => void) | null };
+  const state = { offline: false, today: '2026-12-25', kind, answerSet: null as (() => void) | null, reads: [] as string[] };
   const calls: URL[] = [];
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, async (url, init) => {
     const target = new URL(String(url)), path = target.pathname;
     if (path.startsWith('/v1/stats/')) calls.push(target);
+    if (!init?.method || init.method === 'GET') state.reads.push(path);
     if (state.offline) throw new Error('Synthetic network loss');
     if (path === '/v1/history') return json({ items: history, nextBefore: null });
     if (missing && path.startsWith('/v1/stats/')) return new Response(JSON.stringify({ error: { code: 'not_found', message: 'not_found' } }), { status: 404 });
@@ -206,6 +207,25 @@ test('a set confirmed after leaving the workout refreshes the week on Today', as
   expect(await screen.findByText(/9 confirmed sets/)).toBeTruthy();
 });
 
+test('a saved set does not download the history again behind the open workout; leaving the workout does', async () => {
+  const { state } = await mount();
+  await tab('Workout');
+  await fireEvent.press(await screen.findByTestId('a-start'));
+  await fireEvent.press(await screen.findByTestId('a-workout-primary'));
+  await waitFor(() => expect(state.answerSet).not.toBeNull());
+  state.reads = [];
+  await act(async () => { state.answerSet!(); });
+  await waitFor(() => expect(state.reads).toContain('/v1/stats'));
+  await act(async () => {});
+  expect(state.reads).toEqual(['/v1/stats']);
+  for (const name of ['Today', 'Progress']) {
+    state.reads = [];
+    await tab(name); await act(async () => {});
+    expect(state.reads.filter(path => path === '/v1/history')).toHaveLength(1);
+    await tab('Workout');
+  }
+});
+
 test('Show more replaces every figure with one newer answer, so a set removed meanwhile is gone everywhere', async () => {
   const best = (kg: number) => ({ ...trendRecords('one').items[0]!, setId: `set-${kg}`, weightKg: kg });
   let kept = Array.from({ length: 15 }, (_, i) => 40 + i); // 40 to 54 kg, each a record
@@ -347,6 +367,16 @@ test('returning to Trends rereads, so an edited or removed set cannot leave old 
   state.kind = 'one';
   await tab('Progress');
   expect(await screen.findByLabelText('This week: 1 workout finished')).toBeTruthy();
+});
+
+test('going back from a record’s workout keeps the choices made on Trends', async () => {
+  await mount();
+  await open();
+  await fireEvent.press(await screen.findByTestId('a-trends-metric-sets'));
+  await fireEvent.press(screen.getAllByTestId(/^a-record-/)[0]!); await act(async () => {});
+  expect(screen.queryByTestId('screen-trends')).toBeNull();
+  await fireEvent.press(screen.getByTestId('a-back')); await act(async () => {});
+  expect(screen.getByTestId('a-trends-metric-sets')).toBeChecked();
 });
 
 test('Basic leaves out the movement chart and metric choices', async () => {

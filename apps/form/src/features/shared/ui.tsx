@@ -14,6 +14,9 @@ import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
 import { ScreenTitleFocus, useScreenTitle } from './screenFocus';
 import { L, t } from './tokens';
+import { useUiCustomization } from './customization/provider';
+
+export { UiCustomizationProvider, WorkoutLayoutGuard, useUiCustomization } from './customization/provider';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
 export { FoundationProvider, ShellStack } from './foundation';
@@ -42,11 +45,13 @@ export function Screen({ page, focusTitle, ...props }: ScreenProps & { page?: st
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
 function ScreenFrame({ nav, children, footer, testID }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const { theme } = useUiCustomization();
+  const paper = theme && { backgroundColor: theme.paper };
   // The footer floats over the page, and grows with text size and extra buttons, so the page's end has to clear its real height.
   const [footerHeight, setFooterHeight] = useState(0);
   return (
-    <KeyboardAvoidingView testID={testID} style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={s.fill} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
+    <KeyboardAvoidingView testID={testID} style={[s.fill, paper]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView style={[s.fill, paper]} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
         keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never">
         {nav === undefined ? <View style={s.navSpacer} /> : nav}
         {children}
@@ -54,7 +59,7 @@ function ScreenFrame({ nav, children, footer, testID }: ScreenProps) {
       </ScrollView>
       {footer ? (
         <View testID={testID ? `${testID}-footer` : undefined} onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
-          style={[s.footer, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>{footer}</View>
+          style={[s.footer, paper, { paddingBottom: insets.bottom + L.footer.paddingBottom }]}>{footer}</View>
       ) : null}
     </KeyboardAvoidingView>
   );
@@ -63,13 +68,14 @@ function ScreenFrame({ nav, children, footer, testID }: ScreenProps) {
 /** OB-05 BackNav: chevron + previous title; with a trailing action, large text collapses Back to a 44 pt chevron. */
 export function Nav({ back, onBack, trailing, leading }: { back?: string; onBack?: () => void; trailing?: ReactNode; leading?: ReactNode }) {
   const { large } = useTextScale();
+  const { theme } = useUiCustomization();
   const collapse = large && !!trailing;
   return (
     <View style={[s.nav, collapse && s.navCollapsed]}>
       {back ? (
         <Pressable testID="a-back" accessibilityRole="button" accessibilityLabel={back === 'Back' || back === 'Cancel' ? back : `Back to ${back}`} onPress={onBack}
           style={({ pressed }) => [s.back, collapse && s.backCollapsed, pressed && s.pressed]}>
-          <Icon name="chevron-left" size={L.icon.standard} color={t.color.action} />
+          <Icon name="chevron-left" size={L.icon.standard} color={theme?.actionText ?? t.color.action} />
           {collapse ? null : <Txt role="body" tone="action">{back}</Txt>}
         </Pressable>
       ) : leading ?? <View />}
@@ -108,7 +114,11 @@ export function Eyebrow({ text }: { text: string }) {
 }
 
 export function Section({ children, tight, style }: { children: ReactNode; tight?: boolean; style?: StyleProp<ViewStyle> }) {
-  return <View style={[s.gutter, tight ? s.sectionTight : s.section, style]}>{children}</View>;
+  const { theme } = useUiCustomization();
+  const spacing = tight ? s.sectionTight : s.section;
+  return <View style={[s.gutter, spacing, theme && {
+    marginTop: spacing.marginTop * theme.spacing, gap: spacing.gap * theme.spacing,
+  }, style]}>{children}</View>;
 }
 
 export function Art({ style }: { style?: StyleProp<ViewStyle> }) {
@@ -135,12 +145,13 @@ export function OutlineAction({ label, onPress, disabled, loading, testID, icon 
   label: string; onPress?: () => void; disabled?: boolean; loading?: boolean; testID?: string; icon?: IconName;
 }) {
   const outline = useEssentialOutline();
+  const { theme } = useUiCustomization();
   const inactive = !!disabled || !!loading;
   const glyph: IconName | undefined = loading ? 'loader-circle' : icon;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: inactive, busy: !!loading }}
       disabled={inactive} onPress={onPress}
-      style={({ pressed }) => [s.outline, outline, disabled && s.outlineDisabled, pressed && s.pressed]}>
+      style={({ pressed }) => [s.outline, outline, theme && { backgroundColor: theme.surface, borderColor: theme.controlBorder, borderRadius: theme.radius.button }, disabled && s.outlineDisabled, pressed && s.pressed]}>
       {glyph ? <Icon name={glyph} size={L.icon.standard} color={disabled ? t.color.secondary : t.color.ink} /> : null}
       <Txt role="button" tone={disabled ? 'secondary' : 'ink'}>{label}</Txt>
     </Pressable>
@@ -219,18 +230,23 @@ export function TextAnswer(props: TextAnswerProps) {
 
 /* ---------------- OB-03 ChoiceRow ---------------- */
 
+// Choices say what is chosen with `aria-checked`: phones and browsers both read it, and browsers ignore `accessibilityState`.
+
 export function ChoiceRow({ title, detail, selected, onPress, multi, testID, disabled, state }: {
   title: string; detail?: string | null; selected: boolean; onPress: () => void; multi?: boolean; testID?: string;
   disabled?: boolean; state?: 'pending' | 'unknown';
 }) {
   const outline = useEssentialOutline();
+  const { theme } = useUiCustomization();
   const pending = state === 'pending';
   const inactive = !!disabled || pending;
   return (
     <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'}
-      accessibilityState={{ checked: selected, disabled: inactive, busy: pending }} disabled={inactive}
+      aria-checked={selected} aria-busy={pending} disabled={inactive}
       onPress={() => { if (inactive) return; selectionHaptic(); onPress(); }}
-      style={({ pressed }) => [s.choice, outline, selected && s.choiceSelected, pressed && !selected && s.pressed]}>
+      style={({ pressed }) => [s.choice, outline, selected && s.choiceSelected,
+        theme && { borderRadius: theme.radius.card, borderColor: selected ? theme.actionText : theme.controlBorder,
+          backgroundColor: selected ? theme.selection : theme.surface }, pressed && !selected && s.pressed]}>
       <View style={s.choiceText}>
         <Txt role="bodyStrong">{title}</Txt>
         {detail ? <Txt role="meta" tone="secondary">{detail}</Txt> : null}
@@ -258,7 +274,7 @@ export function ChipChoice({ label, selected, onPress, testID }: { label: string
   const outline = useEssentialOutline();
   const group = useContext(ChipGroup);
   return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={inGroup(label, group)} accessibilityState={{ checked: selected }}
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={inGroup(label, group)} aria-checked={selected}
       onPress={() => { selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.chip, outline, selected && s.chipSelected, pressed && s.pressed]}>
       {selected ? <Icon name="check" size={L.icon.inline} color={t.color.ink} /> : null}
@@ -289,7 +305,7 @@ export function Segmented<T extends string>({ items, selected, onSelect, testID,
         const on = item.value === selected;
         return (
           <Pressable key={item.value} testID={testID ? `${testID}-${item.value}` : undefined} accessibilityLabel={inGroup(item.label, label)} disabled={disabled}
-            accessibilityRole="radio" accessibilityState={{ checked: on }}
+            accessibilityRole="radio" aria-checked={on}
             onPress={() => { selectionHaptic(); onSelect(item.value); }}
             style={[s.segment, fill && (scaled ? s.segmentFillScaled : s.segmentFill), scaled && s.segmentScaled, on && s.segmentSelected]}>
             <Txt role="bodyStrong">{item.label}</Txt>
@@ -418,6 +434,8 @@ export function AccountRow({ label, value, detail, onPress, danger, testID, last
   label: string; value?: string | null; detail?: string | null; onPress?: () => void; danger?: boolean; testID?: string; last?: boolean;
 }) {
   const { large } = useTextScale();
+  const { theme } = useUiCustomization();
+  const row = theme && { borderBottomColor: theme.line, paddingVertical: t.space.s12 * theme.spacing };
   // Always label, detail, value: a pressable row is read as one line, in this order.
   const texts = (
     <>
@@ -434,9 +452,9 @@ export function AccountRow({ label, value, detail, onPress, danger, testID, last
       {onPress ? <Icon name="chevron-right" size={L.icon.inline} color={t.color.secondary} /> : null}
     </>
   );
-  if (!onPress) return <View testID={testID} style={[s.arow, last && s.arowLast]}>{body}</View>;
+  if (!onPress) return <View testID={testID} style={[s.arow, row, last && s.arowLast]}>{body}</View>;
   return (
-    <Pressable testID={testID} accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [s.arow, last && s.arowLast, pressed && s.pressed]}>
+    <Pressable testID={testID} accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [s.arow, row, last && s.arowLast, pressed && (theme ? { backgroundColor: theme.selection } : s.pressed)]}>
       {body}
     </Pressable>
   );

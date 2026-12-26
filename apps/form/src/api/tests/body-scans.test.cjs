@@ -30,6 +30,10 @@ const input = () => ({
   capture: { motion: 'measured', maxTiltDeg: 1.2, shortEdgePx: 3024, lensType: 'rear_wide', zoomFactor: 1, visionRevision: 1 },
   consentedAt: '2026-12-15T10:00:00.000Z',
 });
+const lengths = (changes = {}) => ({
+  method: 'height_scaled_pose_v1', heightCm: 178, armSpan: { cm: 181.4, errorCm: 3.1 }, hipToAnkle: { cm: 84.2, errorCm: 1.9 },
+  rounds: 2, shotsPerView: 10, depth: 'none', correction: { version: 'pose-2026-12', testedOn: 'public_data' }, ...changes,
+});
 const saved = (changes = {}) => ({ ...input(), id: '0b6f8a2e-1c1d-4c55-9f00-000000000001', createdAt: '2026-12-15T10:00:01.000Z', ...changes });
 function fixture(respond) {
   const calls = [], state = { current: true };
@@ -55,14 +59,14 @@ test('save, latest, list and delete use the exact derived-only contract and keys
   assert.equal(/photo|image|joint|frame|pixel/i.test(JSON.stringify(f.calls)), false);
 });
 
-test('latest proportions expose the normalized critique input with structural notes', async () => {
+test('latest proportions expose the normalized critique input without labelling the build', async () => {
   const f = fixture(async () => ({ scan: saved() }));
   const proportions = await f.store.latestProportions();
   assert.equal(proportions.schema, 'form.body-proportions/v1');
   assert.deepEqual(proportions.torsoToLegRange, { low: 0.55, high: 0.68 });
   assert.equal(proportions.torsoToLegMidpoint, 0.615);
   assert.equal(proportions.femurToTibiaRatio, 1.2);
-  assert.deepEqual(proportions.structuralNotes.map(note => note.expectation), ['more_hip_travel']);
+  assert.equal(/long|short|note|unusual/i.test(JSON.stringify(proportions)), false);
   assert.equal(await fixture(async () => ({ scan: null })).store.latestProportions(), null);
 });
 
@@ -105,13 +109,27 @@ test('a scan is saved only when the reply holds the scan that was sent', async (
     await assert.rejects(run(fixture(async () => reply).store), { code: 'invalid_response' });
 });
 
+test('lengths are saved and read back, and a reply that changes or drops them is refused', async () => {
+  const sent = { ...input(), minimumConfidence: 0.43, disagreement: 0.053, lengths: lengths() };
+  const reply = changes => saved({ ...sent, ...changes });
+  assert.deepEqual(await fixture(async () => reply()).store.save(sent, 'intent'), reply());
+  assert.deepEqual(decodeSavedBodyScan(newerReply(reply())), reply());
+  assert.equal('lengths' in decodeSavedBodyScan(saved()), false);
+  assert.ok(Object.isFrozen(decodeSavedBodyScan(reply()).lengths.armSpan));
+  for (const changed of [undefined, lengths({ heightCm: 180 }), lengths({ armSpan: undefined }), lengths({ armSpan: { cm: 182, errorCm: 3.1 } })])
+    await assert.rejects(fixture(async () => reply({ lengths: changed })).store.save(sent, 'intent'), { code: 'invalid_response' });
+});
+
 test('malformed server results are rejected rather than displayed', () => {
   const incomplete = saved(); delete incomplete.consentedAt;
   for (const value of [
     incomplete, { ...saved(), ranges: { ...input().ranges, torsoToLeg: range(0.7, 0.55, 0.68) } },
-    saved({ disagreement: 0.031 }), saved({ confidence: 'low' }), saved({ schema: 'other' }),
+    saved({ disagreement: 0.101 }), saved({ confidence: 'low' }), saved({ schema: 'other' }),
     saved({ capture: { ...input().capture, zoomFactor: 2 } }), saved({ capture: { ...input().capture, motion: 'unavailable' } }),
-    saved({ id: '../other' }), saved({ createdAt: 'yesterday' }), saved({ femurToTibiaRatio: -1 }),
+    ...[{ armSpan: undefined, hipToAnkle: undefined }, { armSpan: { cm: 99, errorCm: 3 } }, { armSpan: { cm: 180, errorCm: 0 } },
+      { armSpan: { cm: 180 } }, { insideLeg: { cm: 131, errorCm: 2 } }, { heightCm: '178' }, { rounds: 4 }, { shotsPerView: 1.5 },
+      { depth: 'guess' }, { method: 'other' }, { correction: { version: 'v1', testedOn: 'nobody' } }].map(changes => saved({ lengths: lengths(changes) })),
+    saved({ lengths: null }), saved({ id: '../other' }), saved({ createdAt: 'yesterday' }), saved({ femurToTibiaRatio: -1 }),
   ]) assert.throws(() => decodeSavedBodyScan(value), { code: 'invalid_response' });
   assert.equal(decodeSavedBodyScan(saved()).id, saved().id);
   assert.ok(Object.isFrozen(decodeSavedBodyScan(saved()).ranges));

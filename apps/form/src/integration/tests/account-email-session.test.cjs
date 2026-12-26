@@ -117,7 +117,7 @@ async function fixture() {
     '../../api/client': { ...transport, commandKey: () => 'synthetic-key-' + (++keys) }, './transport': transport,
     '../../integration/sharedVoice': { captureSharedVoiceScope: (_api, account, isCurrent) => ({ account, isCurrent }) },
     '../../native/speech': { FormSpeechAdapter: function () { return speech; } },
-    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names,
+    '../account/AccountScreens': names, '../auth/AuthFlow': names, '../cues/CuesScreen': names, '../baseline/BaselineFlow': names,
     '../onboarding/OnboardingFlow': names, '../plans/PlansScreens': names,
     '../shared/copy': { COPY: {}, errorCopy: error => error.message }, '../shared/tokens': { t: tokens, L: tokens }, '../shared/ui': names };
   const { FormAccountApp } = loader(mocks)('features/shell/FormAccountApp.tsx');

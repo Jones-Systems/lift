@@ -12,10 +12,10 @@ import { formatNumber, loadLabel, plural, repsRange, weekLabel, type CommandStat
 
 type LoadUnit = Preferences['loadUnit'];
 
-export type RowStatus = 'saved' | 'pending' | 'waiting' | 'removing' | 'unknown' | 'draft' | 'voided';
+export type RowStatus = 'saved' | 'pending' | 'waiting' | 'waiting-to-remove' | 'removing' | 'unknown' | 'draft' | 'voided';
 
 export function rowStatus(set: PerformedSet | null, command: CommandState | null, removing: boolean): RowStatus {
-  if (command?.status === 'idle') return 'waiting';
+  if (command?.status === 'idle') return removing ? 'waiting-to-remove' : 'waiting';
   if (command?.status === 'pending') return removing ? 'removing' : 'pending';
   if (command?.status === 'unknown' || command?.status === 'conflict') return 'unknown';
   if (set?.status === 'voided') return 'voided';
@@ -35,6 +35,7 @@ export function SetLogRow({ n, reps, weightKg, unit, status, onPress, onRetry, o
     switch (status) {
       case 'pending': return <State icon="loader-circle" tone="secondary" text={TC.saving} />;
       case 'waiting': return <State icon="loader-circle" tone="secondary" text={TC.waiting} />;
+      case 'waiting-to-remove': return <State icon="loader-circle" tone="secondary" text={TC.waitingToRemove} />;
       case 'removing': return <State icon="loader-circle" tone="secondary" text={TC.removing} />;
       case 'unknown': return (
         <View style={s.stateCol}>
@@ -53,7 +54,8 @@ export function SetLogRow({ n, reps, weightKg, unit, status, onPress, onRetry, o
     }
   })();
   const label = `${text}, ${status === 'saved' ? TC.saved : status === 'voided' ? TC.removed
-    : status === 'unknown' || status === 'draft' ? TC.unconfirmed : status === 'removing' ? TC.removing : status === 'waiting' ? TC.waiting : TC.saving}`;
+    : status === 'unknown' || status === 'draft' ? TC.unconfirmed : status === 'removing' ? TC.removing
+    : status === 'waiting' ? TC.waiting : status === 'waiting-to-remove' ? TC.waitingToRemove : TC.saving}`;
   // An accessible row hides its buttons from VoiceOver. With one inside, the text speaks for the set and the button stands alone.
   const split = (status === 'unknown' && !!onRetry) || (status === 'draft' && !!onConfirm);
   const spoken = { accessibilityLabel: label, ...(onPress ? { accessibilityRole: 'button' as const } : {}) };
@@ -107,7 +109,8 @@ export function TargetTable({ target, rows, unit, onPress, onRetry }: {
         const done = reps === undefined || kg === undefined ? '—' : `${formatNumber(reps)} × ${loadLabel(kg, unit)}`;
         const struck = row.status === 'voided';
         const note = row.status === 'voided' ? TC.removed : row.status === 'draft' || row.status === 'unknown' ? TC.unconfirmed
-          : row.status === 'pending' ? TC.saving : row.status === 'waiting' ? TC.waiting : row.status === 'removing' ? TC.removing : null;
+          : row.status === 'pending' ? TC.saving : row.status === 'waiting' ? TC.waiting
+          : row.status === 'waiting-to-remove' ? TC.waitingToRemove : row.status === 'removing' ? TC.removing : null;
         const label = `Set ${row.n}. Target ${targetText}. Done ${done}${note ? `, ${note}` : ''}`;
         const content = large ? (
           <View style={s.tCard}>

@@ -4,7 +4,7 @@ import { DomainError } from './errors.js';
 import { isPhoneEmail } from './phone/challenges.js';
 import type { Sqlite } from './storage.js';
 
-export type SignInMethod = 'emailPassword' | 'google' | 'apple' | 'phone';
+export type SignInMethod = 'emailPassword' | 'google' | 'apple' | 'facebook' | 'phone';
 
 type SessionAction<Scope extends string> = {
   supported: true;
@@ -99,6 +99,7 @@ export function readAccountSettings(db: Sqlite, authenticatedAccountId: string, 
     if (providers.has('credential')) signInMethods.push('emailPassword');
     if (providers.has('google')) signInMethods.push('google');
     if (providers.has('apple')) signInMethods.push('apple');
+    if (providers.has('facebook')) signInMethods.push('facebook');
     if (phoneNumber !== null) signInMethods.push('phone');
 
     return {

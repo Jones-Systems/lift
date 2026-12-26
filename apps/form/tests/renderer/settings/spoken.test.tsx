@@ -40,6 +40,12 @@ async function mount(over: Partial<Record<keyof SettingsSlotContext, unknown>> =
   await act(async () => {});
 }
 
+test('Facebook and Phone have distinct sign-in labels in Settings', async () => {
+  await mount({ settings: { ...settings, identity: { ...settings.identity, signInMethods: ['facebook', 'phone'] } } });
+  expect(screen.getByText('Facebook')).toBeTruthy();
+  expect(screen.getByText('Phone')).toBeTruthy();
+});
+
 test('while a change is being saved, the reminder rows say they have to wait', async () => {
   await mount();
   const times = () => screen.getByTestId('a-reminders-times').props;
@@ -108,4 +114,13 @@ test('progress says when its numbers could not be updated', async () => {
     stats={{ status: 'ready', value, refreshing: false, refreshError: { code: 'unavailable', message: 'Synthetic', status: 503 } } as never}
     onRefresh={none} onOpenHistory={none} onOpenSession={none} onStartWorkout={none} />);
   expect(spoken()).toEqual([TC.statsStale]);
+});
+
+test('the warning to get an injury checked is spoken when an answer brings it up', async () => {
+  await mount(); await press('a-row-injury');
+  await act(async () => { await fireEvent.press(screen.getByRole('checkbox', { name: 'Knee' })); });
+  expect(spoken()).toEqual([]);
+  await press('a-check-yes');
+  expect(screen.getByTestId('a-injury-pause')).toBeTruthy();
+  expect(spoken()).toEqual([expect.stringMatching(/^New, severe or worsening pain should be checked by a clinician.*your knee/)]);
 });

@@ -38,8 +38,9 @@ async function fixture(t: TestContext, configured = true, options: { realTiming?
   const base = `http://127.0.0.1:${(listener.address() as AddressInfo).port}`;
   const config = { dbPath: join(root, 'synthetic.sqlite'), baseURL: base, secret: 'synthetic-only-credential-test-secret-123456', registration };
   backend = await createServer(config);
-  const sent: CredentialMailInput[] = [];
-  auth = createAuth(backend.db, { ...config, trustedOrigins: [base], ...(configured ? { credentialMail: { status: () => 'verified' as const, dispatch: (input: CredentialMailInput) => { sent.push(input); } } } : {}) });
+  const sent: CredentialMailInput[] = [], noticed: string[] = [];
+  auth = createAuth(backend.db, { ...config, trustedOrigins: [base], ...(configured ? { credentialMail: { status: () => 'verified' as const, dispatch: (input: CredentialMailInput) => { sent.push(input); },
+    emailChanged: (previousEmail: string) => { noticed.push(previousEmail); } } } : {}) });
   const request = async (path: string, input?: unknown, token?: string) => {
     const response = await fetch(base + path, { method: input === undefined ? 'GET' : 'POST', headers: { origin: base, 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(input === undefined ? {} : { body: JSON.stringify(input) }) });
     const text = await response.text(); return { status: response.status, headers: response.headers, text, body: text ? JSON.parse(text) : null };
@@ -47,7 +48,7 @@ async function fixture(t: TestContext, configured = true, options: { realTiming?
   const signup = async (email = emails[0]!) => { const result = await request('/api/auth/sign-up/email', { email, password, name: 'Synthetic member' }); assert.equal(result.status, 200, result.text); const token = result.headers.get('set-auth-token')!; assert.ok(token); await request('/v1/me', undefined, token); return { ...result, token }; };
   const signin = async (email = emails[0]!, secret = password) => { const result = await request('/api/auth/sign-in/email', { email, password: secret }); assert.equal(result.status, 200, result.text); return result.headers.get('set-auth-token')!; };
   const clearRate = () => backend!.db.prepare('DELETE FROM rateLimit').run();
-  return { backend, auth, registration, sent, waits, request, signup, signin, clearRate, base };
+  return { backend, auth, registration, sent, noticed, waits, request, signup, signin, clearRate, base };
 }
 
 test('auth allowlist and unchanged auth schema, unconfigured recovery is independent of account', async t => {
@@ -124,8 +125,12 @@ test('email change reauthenticates, hides occupied targets, preserves account an
   assert.equal(occupied.status, 200); assert.equal(f.sent.length, 0);
   const issued = await f.request('/api/auth/email-otp/request-email-change', { newEmail: 'new@synthetic.invalid', currentPassword: password }, first.token);
   assert.equal(issued.status, 200, issued.text); assert.equal(issued.text, occupied.text);
+  assert.equal((await f.request('/api/auth/email-otp/change-email', { newEmail: 'new@synthetic.invalid', otp: '00000000' }, first.token)).status, 400);
+  assert.deepEqual(f.noticed, []);
   const changed = await f.request('/api/auth/email-otp/change-email', { newEmail: 'new@synthetic.invalid', otp: f.sent[0]!.otp }, first.token);
   assert.equal(changed.status, 200, changed.text);
+  // Only the address the account just left is told, once, so a change nobody made is noticed.
+  assert.deepEqual(f.noticed, [emails[0]]);
   const after = await f.request('/v1/me/settings', undefined, first.token);
   // The app tells people exactly this: the new address is confirmed and other devices stay signed in.
   assert.equal(before.body.identity.emailVerified, false); assert.equal(after.body.identity.emailVerified, true);

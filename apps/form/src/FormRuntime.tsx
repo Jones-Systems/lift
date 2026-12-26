@@ -42,6 +42,8 @@ import {
 type RuntimeProps = Omit<FormAccountAppProps,
   'commandOwnerForSession' | 'lifecycleSession' | 'speech' | 'scopedSpeech' | 'appMode' | 'resources' | 'renderBody' | 'renderActivity' | 'renderCommunity' | 'renderFeatureRequests' | 'onSessionAction'> & {
   resources?: FormAccountAppProps['resources'];
+  /** Every build passes a home: the shell draws nothing there without one. */
+  renderHome: NonNullable<FormAccountAppProps['renderHome']>;
   guidedPhotos?: boolean;
   standardNative?: SharedVoiceStandardConfiguration;
   standardTurn?: StandardClientTurnPort;

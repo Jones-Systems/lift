@@ -7,7 +7,7 @@ const { transpileCached } = require('../../integration/tests/fixtures/transpile-
 
 const modules = new Map();
 function load(name) {
-  if (!/^(\.\/(adapter|analysis|choices|lifecycle|native|types)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error('Unexpected dependency');
+  if (!/^(\.\/(adapter|analysis|choices|estimate|lifecycle|limits|native|observation|types|viewCheck)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error('Unexpected dependency');
   if (modules.has(name)) return modules.get(name);
   const filename = join(__dirname, '../capture', name + '.ts');
   const code = transpileCached(ts, filename, readFileSync(filename, 'utf8'), {
@@ -22,7 +22,7 @@ const { createPhotoCaptureLifecycle } = load('./lifecycle');
 
 const scan = require('./scanFixture.cjs');
 const pair = (decision, options) => scan.pair(decision, options);
-const observation = (view, frameId, options) => scan.observation(view, frameId, options);
+const { observation } = scan;
 const fence = { accountId: 'synthetic', generation: 1 };
 const session = { choice: 'session_only', consentVersion: null };
 const source = { ...fence, choices: { photos: session, derived: session } };
@@ -34,7 +34,7 @@ async function fixture({ port = {}, context = {}, choices = source, oneView = fa
   const lifecycle = createPhotoCaptureLifecycle({
     bodyFence: fence, shellSessionGeneration: 'synthetic-shell', signal: new AbortController().signal,
     isCurrentShellSession: () => current.shell, isCurrentBodySession: () => current.body, isCurrentAuth: () => current.auth,
-    createRequestId: () => 'synthetic-request', isAnalysisConsentCurrent: () => current.consent, ...context,
+    views: ['front', 'side'], createRequestId: () => 'synthetic-request', isAnalysisConsentCurrent: () => current.consent, ...context,
   }, {
     synthetic: true,
     availability: async () => ({ ready: true, reason: 'ready' }),
@@ -61,7 +61,7 @@ test('projected ranges survive aspect changes and mirroring, without returning h
     const result = await lifecycle.analyze(decision);
     const { ranges, capture, ...rest } = result;
     assert.deepEqual(rest, { status: 'estimated', source: 'synthetic', basis: 'projected_2d',
-      minimumConfidence: 0.95, confidence: 'high', disagreement: 0, femurToTibiaRatio: 1 });
+      minimumConfidence: 0.95, confidence: 'medium', disagreement: 0, femurToTibiaRatio: 1.04 });
     const expected = { shoulderToHip: 0.2 / 0.14, upperArmToForearm: 1, armSpanToHeight: 0.6 / 0.7, torsoToLeg: 0.6 };
     assert.deepEqual(Object.keys(ranges).sort(), Object.keys(expected).sort());
     for (const [name, value] of Object.entries(expected)) {
@@ -78,33 +78,33 @@ test('projected ranges survive aspect changes and mirroring, without returning h
   }
 });
 
-test('the weaker view controls confidence and both views contribute to the torso ÷ leg midpoint', async () => {
+test('the weaker view sets the reported score, and only the front view is measured', async () => {
   const { lifecycle, decision } = await fixture({ port: { analyze: async (_, consent) =>
     pair(consent, { sideScore: 0.85, sideTorso: scan.sideTorsoFor(0.62) }) } });
   const result = await lifecycle.analyze(decision);
   assert.equal(result.confidence, 'medium');
   assert.equal(result.minimumConfidence, 0.85);
-  assert.ok(Math.abs(result.ranges.torsoToLeg.value - 0.61) < 1e-9);
-  assert.ok(Math.abs(result.disagreement - 0.02) < 1e-9);
+  assert.ok(Math.abs(result.ranges.torsoToLeg.value - 0.6) < 1e-9);
+  assert.equal(result.disagreement, 0);
   await lifecycle.close('cancel');
 });
 
 test('quality failures withhold all numbers, name the view, give retake guidance and allow a retake', async () => {
   const counts = (poseCount, personCount) => value => {
-    const { view, frameId, capture } = value.side;
-    value.side = { view, frameId, poseCount, personCount, capture };
+    const { stand, capture } = value.side.frames[0];
+    value.side.frames = [{ stand, poseCount, personCount, capture }];
   };
   for (const [view, reason, change] of [
     ['side', 'no_person', counts(0, 0)], ['side', 'multiple_people', counts(1, 2)],
     ['side', 'multiple_people', counts(2, 1)], ['side', 'uncertain_person', counts(1, 0)],
-    ['front', 'uncertain_person', v => { v.front.personAligned = false; }],
-    ['front', 'missing_landmarks', v => { delete v.front.joints.leftElbow; }],
-    ['side', 'low_confidence', v => { v.side.joints.rightAnkle.confidence = 0.79; }],
-    ['front', 'out_of_frame', v => { v.front.joints.leftWrist.x = 0.99; }],
-    ['side', 'not_level', v => { v.side.capture.rollDeg = 4; }],
-    ['side', 'capture_geometry', v => { v.side.capture.zoomFactor = 2; }],
-    ['front', 'arms_position', v => { v.front.joints.leftWrist.y = 0.6; }],
-    ['pair', 'views_disagree', v => { v.side = observation('side', v.side.frameId, { torso: scan.sideTorsoFor(0.64) }); }],
+    ['front', 'uncertain_person', v => { v.front.frames[0].personAligned = false; }],
+    ['front', 'missing_landmarks', v => { delete v.front.frames[0].joints.leftElbow; }],
+    ['side', 'low_confidence', v => { v.side.frames[0].joints.rightAnkle.confidence = 0.39; v.side.frames[0].joints.leftAnkle.confidence = 0.1; }],
+    ['front', 'out_of_frame', v => { v.front.frames[0].joints.leftWrist.x = 0.995; }],
+    ['side', 'not_level', v => { v.side.frames[0].capture.rollDeg = 4; }],
+    ['side', 'capture_geometry', v => { v.side.frames[0].capture.zoomFactor = 2; }],
+    ['front', 'arms_position', v => { v.front.frames[0].joints.leftWrist.y = 0.6; }],
+    ['pair', 'capture_geometry', v => { v.side.frames[0].capture.deviceModel = 'iPhone15,2'; }],
   ]) {
     const { lifecycle, decision } = await fixture({ port: { analyze: async (_, consent) => {
       const value = pair(consent); change(value); return value;
@@ -150,9 +150,9 @@ test('capability, session-only choices, both frames and separate current consent
 test('malformed or cross-operation replies retire the original lease and never expose provider payloads', async () => {
   for (const change of [
     v => { v.leaseId = 'another'; }, v => { v.operationId = 'old'; }, v => { v.front.frameId = v.side.frameId; },
-    v => { v.side.view = 'front'; }, v => { v.front.uri = 'unexpected'; }, v => { v.side.joints.nose.bytes = []; },
-    v => { v.side.aspectRatio = NaN; }, v => { v.front.joints.leftHip.x = Infinity; },
-    v => { v.front.joints.nose.confidence = 1.1; }, v => { v.front.personCount = '1'; },
+    v => { v.side.view = 'front'; }, v => { v.front.uri = 'unexpected'; }, v => { v.side.frames[0].joints.nose.bytes = []; },
+    v => { v.side.frames[0].aspectRatio = NaN; }, v => { v.front.frames[0].joints.leftHip.x = Infinity; },
+    v => { v.front.frames[0].joints.nose.confidence = 1.1; }, v => { v.front.frames[0].personCount = '1'; },
   ]) {
     const f = await fixture({ port: { analyze: async (_, consent) => {
       const value = pair(consent); change(value); return value;

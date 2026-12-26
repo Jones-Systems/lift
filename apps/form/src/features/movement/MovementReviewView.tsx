@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { MovementAssessmentRecord, MovementAssessmentStore } from '../../api/movementAssessments';
+import { useTextScale } from '../../variants/a/theme';
 import { useAnnounce } from '../shared/announce';
 import { useCommandKey } from '../shared/commands';
 import { Icon } from '../shared/icons';
@@ -26,7 +27,7 @@ const STATUS_STYLE: Record<ReviewStatus, { bg: string; fg: 'success' | 'warning'
 
 const minus = '−';
 const deg = (v: number | null) => (v === null ? '—' : `${Math.round(v)}°`);
-const signedDeg = (v: number | null) => (v === null ? '—' : `${v < 0 ? minus : ''}${Math.abs(Math.round(v))}°`);
+const signedDeg = (v: number | null) => (v === null ? '—' : `${Math.round(v) < 0 ? minus : ''}${Math.abs(Math.round(v))}°`);
 const secs = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)} s`);
 
 /** The angle that says most about depth for the lift: thigh for squats, knee for hinges, elbow for presses. */
@@ -44,6 +45,10 @@ export function speedText(rep: ReviewRep, calibrated: boolean): string {
   if (!calibrated) return MC.uncalibrated;
   return rep.velocityMps === null ? '—' : `${rep.velocityMps.toFixed(2)} m/s`;
 }
+
+/** Every number shown for a rep, in words. VoiceOver has no word for the dash that stands for a missing one. */
+const repText = (rep: ReviewRep, family: 'squat' | 'hinge' | 'press', calibrated: boolean) => [angleText(rep, family), `down ${secs(rep.eccentricS)}`,
+  `up ${secs(rep.concentricS)}`, `drift ${driftText(rep, calibrated)}`, `speed ${speedText(rep, calibrated)}`].join(', ').replaceAll('—', MC.notMeasured.toLowerCase());
 
 export function StatusPill({ status, testID }: { status: ReviewStatus; testID?: string }) {
   const spec = STATUS_STYLE[status];
@@ -94,6 +99,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
 }) {
   const family = review.replay?.family ?? (review.exercise === 'bench_press' || review.exercise === 'overhead_press' ? 'press'
     : review.exercise === 'rdl' || review.exercise === 'deadlift' ? 'hinge' : 'squat');
+  const { large } = useTextScale();
   const [selectedRep, setSelectedRep] = useState<number | null>(review.reps[0]?.rep ?? null);
   const [save, setSave] = useState<SaveState>({ status: 'idle' });
   const [remove, setRemove] = useState<DeleteState>('idle');
@@ -164,7 +170,7 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
           ) : null}
           {selected ? (
             <View style={s.readout} testID="movement-readout" accessible
-              accessibilityLabel={`${MC.rep(selected.rep)}: ${angleText(selected, family)}, down ${secs(selected.eccentricS)}, up ${secs(selected.concentricS)}`}>
+              accessibilityLabel={`${MC.rep(selected.rep)}: ${repText(selected, family, calibrated)}`}>
               <Txt role="bodyStrong">{MC.rep(selected.rep)}</Txt>
               <View style={s.readoutRow}>
                 <Readout label="Angle" value={angleText(selected, family)} />
@@ -179,26 +185,37 @@ export function MovementReviewView({ review, store, onSaved, onDeleted, onRetake
           <View style={s.block}>
             <Txt role="bodyStrong" accessibilityRole="header">{MC.breakdown}</Txt>
             <View style={s.table} testID="movement-table">
-              <View style={[s.tr, s.th]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              {large ? null : <View style={[s.tr, s.th]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <Txt role="caption" tone="secondary" style={s.cRep}>{MC.columns.rep}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cWide}>{MC.columns.angle}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cWide}>{MC.columns.tempo}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cWide}>{MC.columns.drift}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cWide}>{MC.columns.speed}</Txt>
                 <Txt role="caption" tone="secondary" style={s.cStatus}>{MC.columns.status}</Txt>
-              </View>
+              </View>}
               {review.reps.map(rep => {
-                const on = rep.rep === selectedRep;
+                const on = rep.rep === selectedRep, tempo = `${secs(rep.eccentricS)} / ${secs(rep.concentricS)}`;
                 return (
                   <Pressable key={rep.rep} testID={`movement-row-${rep.rep}`} accessibilityRole="button" accessibilityState={{ selected: on }}
-                    accessibilityLabel={`${MC.rep(rep.rep)}, ${MC.status[rep.status]}, ${angleText(rep, family)}, ${speedText(rep, calibrated)}`}
-                    onPress={() => setSelectedRep(rep.rep)} style={({ pressed }) => [s.tr, (on || pressed) && s.trOn]}>
-                    <Txt role="meta" style={s.cRep}>{String(rep.rep)}</Txt>
-                    <Txt role="meta" style={s.cWide}>{angleText(rep, family)}</Txt>
-                    <Txt role="meta" style={s.cWide}>{`${secs(rep.eccentricS)} / ${secs(rep.concentricS)}`}</Txt>
-                    <Txt role="meta" style={s.cWide}>{driftText(rep, calibrated)}</Txt>
-                    <Txt role="meta" style={s.cWide} testID={`movement-row-${rep.rep}-speed`}>{speedText(rep, calibrated)}</Txt>
-                    <View style={s.cStatus}><StatusPill status={rep.status} testID={`movement-row-${rep.rep}-status`} /></View>
+                    accessibilityLabel={`${MC.rep(rep.rep)}, ${MC.status[rep.status]}, ${repText(rep, family, calibrated)}`}
+                    onPress={() => setSelectedRep(rep.rep)} style={({ pressed }) => [s.tr, large && s.trLarge, (on || pressed) && s.trOn]}>
+                    {large ? <>
+                      <Txt role="bodyStrong">{MC.rep(rep.rep)}</Txt>
+                      <StatusPill status={rep.status} testID={`movement-row-${rep.rep}-status`} />
+                      <View style={s.readoutRow}>
+                        <Readout label={MC.columns.angle} value={angleText(rep, family)} />
+                        <Readout label={MC.columns.tempo} value={tempo} />
+                        <Readout label={MC.columns.drift} value={driftText(rep, calibrated)} />
+                        <Readout label={MC.columns.speed} value={speedText(rep, calibrated)} testID={`movement-row-${rep.rep}-speed`} />
+                      </View>
+                    </> : <>
+                      <Txt role="meta" style={s.cRep}>{String(rep.rep)}</Txt>
+                      <Txt role="meta" style={s.cWide}>{angleText(rep, family)}</Txt>
+                      <Txt role="meta" style={s.cWide}>{tempo}</Txt>
+                      <Txt role="meta" style={s.cWide}>{driftText(rep, calibrated)}</Txt>
+                      <Txt role="meta" style={s.cWide} testID={`movement-row-${rep.rep}-speed`}>{speedText(rep, calibrated)}</Txt>
+                      <View style={s.cStatus}><StatusPill status={rep.status} testID={`movement-row-${rep.rep}-status`} /></View>
+                    </>}
                   </Pressable>
                 );
               })}
@@ -293,6 +310,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: t.space.s8, minHeight: L.targetTable.rowMinHeight, paddingVertical: t.space.s8,
     borderBottomWidth: t.stroke.divider, borderBottomColor: t.color.line,
   },
+  trLarge: { flexDirection: 'column', alignItems: 'flex-start' },
   th: { minHeight: L.frame.minimumTarget },
   trOn: { backgroundColor: t.color.selection },
   cRep: { width: L.targetTable.setColumn },

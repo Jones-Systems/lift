@@ -19,7 +19,8 @@ function load(relative, requireModule) {
 }
 const unexpected = name => { throw new Error(`Unexpected runtime import: ${name}`); };
 const { ApiError } = load('../../api/transport.ts', unexpected);
-const codec = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : unexpected(name));
+const codec = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError }
+  : name === './replyFields' ? load('../../api/replyFields.ts', unexpected) : unexpected(name));
 const model = load('model.ts', name => name === '../../api/client' ? { ApiError }
   : name === '../cues/CuesScreen' ? { normalizeCues: unexpected } : unexpected(name));
 const copy = load('copy.ts', unexpected);
@@ -145,21 +146,23 @@ function world(pick = n => n % 2) {
   const open = async () => {
     w.close(); w.view = null;
     if (net.signal !== 'good') return;
-    const initial = read(), slots = [], cleanups = [], run = ++runs; let cursor = 0, key = 0, alive = true, due = false;
+    const initial = read(), slots = [], cleanups = [], run = ++runs; let known, cursor = 0, key = 0, alive = true, due = false;
     if (w.finished = initial.status !== 'active') if (disk.state === 'locked' || !w.item()) return;
     const render = () => {
       due = false; if (!alive) return;
       cursor = 0;
-      w.view = useWorkout({ resources, initial, pending, onCompleted: session => { w.ended++; w.endedWith = session; }, onChanged: session => { w.known = session; }, onUnauthenticated() { w.signedOut = true; } });
+      w.view = useWorkout({ resources, initial, known, pending, onCompleted: session => { w.ended++; w.endedWith = session; }, onChanged: session => { w.known = session; }, onUnauthenticated() { w.signedOut = true; } });
       const text = w.view.notice?.text ?? '';
       if (w.told.at(-1) !== text) w.told.push(text);
     };
+    const soon = () => { if (!due) { due = true; queueMicrotask(render); } };
+    w.page = () => { resources.workout().then(value => { known = value; soon(); }, () => {}); };
     const { useWorkout } = load('useWorkout.ts', name => {
       if (name === 'react') return {
         useRef(value) { return slots[cursor++] ??= { current: value }; },
         useReducer(reducer, value) { const index = cursor++; slots[index] ??= value;
-          return [slots[index], () => { if (!due) { due = true; queueMicrotask(render); } }]; },
-        useEffect(effect) { const index = cursor++; if (!slots[index]) { slots[index] = true; cleanups.push(effect()); } },
+          return [slots[index], soon]; },
+        useEffect(effect, deps) { const index = cursor++; if (slots[index]?.every((value, at) => value === deps[at])) return; slots[index] = deps; cleanups.push(effect()); },
       };
       if (name === '../../api/client') return { ApiError, commandKey: () => (w.lastKey = `${String(run).padStart(8, '0')}-0000-4000-8000-${String(++key).padStart(12, '0')}`) };
       if (name === './model') return model;
@@ -203,6 +206,8 @@ function world(pick = n => n % 2) {
       if (key) view.retryCommand(key); else if (view.complete?.state.status === 'unknown') w.acts.finish();
     },
     check() { void w.view?.reconcile(); },
+    /** Another page of the app reads the workout. */
+    otherPage() { w.page?.(); },
     /** The person gives up what the server refused. */
     discard() {
       const { entry } = keptItem() ?? {}; if (!entry) return;
@@ -358,7 +363,7 @@ test('a change stays open until the server answers it, whatever the set looks li
   for (const name of ['change', 'remove']) { await w.act(name); assert.equal(w.changes.length, 1, 'no second change can depend on an open one'); }
   await w.act('lag'); await w.act('again'); assert.equal(w.view.commands.length, 1);
   await w.act('good'); await w.act('arriveLast'); await w.act('check'); assert.deepEqual(w.view.commands, []);
-  assert.ok(w.told.includes(copy.TC.removeConflict)); await w.act('remove'); assert.equal(w.server.sets[0].status, 'voided');
+  assert.ok(w.told.includes(copy.TC.setChanged(1))); await w.act('remove'); assert.equal(w.server.sets[0].status, 'voided');
   await w.act('arrive'); assert.equal(w.server.changes.filter(item => item.by === 'phone').length, 1, 'the first request, at last, changes nothing');
 });
 
@@ -373,11 +378,12 @@ test('a change is refused once the set has changed, and the person sees what is 
   for (const change of ['change', 'remove']) for (const middle of [[], ['restart']]) {
     const w = await play(['log', 'none', change, 'good', 'otherChange', ...middle, 'again']);
     assert.ok(w.server.changes.every(item => item.by === 'other')); assert.deepEqual(w.view.session.sets, w.server.sets);
-    assert.equal(text(w), copy.TC.removeConflict); assert.deepEqual(w.stored(), []);
+    assert.equal(text(w), copy.TC.setChanged(1)); assert.deepEqual(w.stored(), []);
     await w.act(change); assert.equal(w.server.changes.at(-1).by, 'phone', 'made again on that version, it applies');
   }
   const gone = await play(['log', 'none', 'remove', 'good', 'otherRemove', 'again']);
   assert.equal(gone.view.notice, null, 'a set that is already removed needs no second removal');
+  assert.deepEqual(gone.known.sets, gone.server.sets, 'the rest of the app hears of it');
 });
 
 test('a change or a finish the phone cannot store is not sent, and the person is told', async () => {
@@ -499,6 +505,14 @@ test('sets a finished workout no longer takes stay on the phone, and the person 
   for (const name of ['good', 'otherFinish', 'check']) await full.act(name);
   assert.match(text(full), /Not saved, and this phone couldn’t store: movement 1, set 2\.$/);
   await full.act('free'); await full.act('again'); assert.match(text(full), /Not saved, but kept on this phone: movement 1, set 2\.$/); assertPhone(full);
+});
+
+test('a workout another phone finished is closed once any page has read that, unless this phone still has something for it', async () => {
+  const w = await play(['log', 'otherFinish']); assert.equal(w.ended, 0);
+  await w.act('otherPage'); assert.equal(w.ended, 1); assert.equal(w.endedWith.status, 'completed');
+  const kept = await play(['log', 'none', 'log']); await kept.act('good');
+  const opening = kept.open(); await kept.act('otherFinish', 2); kept.page(); await opening; // read before the phone found what it kept
+  assert.equal(kept.ended, 0); assert.match(text(kept), /Not saved, but kept on this phone: movement 1, set 2\.$/); assertPhone(kept);
 });
 
 const states = w => w.view.entries.map(item => item.state.status);

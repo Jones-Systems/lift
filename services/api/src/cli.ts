@@ -6,13 +6,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
-import { accountDeletionConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration, witnessPath } from './configuration.js';
+import { accountDeletionConfiguration, authSecretConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration, witnessPath } from './configuration.js';
 import { createCredentialMail, credentialMailConfiguration } from './credentials/https-mail.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { parseUsageLimitsSettings } from './usage-limits/settings.js';
+import { parseWebRootConfiguration } from './web/configuration.js';
+import { describeWebCommerceReadiness, parsePersistentWebTestCommerceConfig } from './integration/commerce/persistent-test-admission.js';
 import { assertDatabasePath, assertExternalRuntimeDatabase } from './runtime-path.js';
-import { operatorReason, reportCrashes, writeLine } from './safe-output.js';
+import { operatorReason, reportCrashes, startupReason, writeLine } from './safe-output.js';
 import { checkStartup, listenerReason } from './startup-check.js';
 import type { LedgerSetUp } from './lifecycle/deletion-composition.js';
 import { SettingError, StartupError, setting, unknownSettings, type SettingName } from './startup-settings.js';
@@ -39,13 +41,19 @@ function readStartupConfiguration() {
       url.pathname !== '/' || url.search || url.hash) throw new Error('Exact base origin required');
     return value;
   });
-  const secret = setting('BETTER_AUTH_SECRET', () => z.string().min(32).parse(process.env.BETTER_AUTH_SECRET));
+  const secret = setting('BETTER_AUTH_SECRET', () => authSecretConfiguration.parse(process.env.BETTER_AUTH_SECRET));
   const release = setting('FORM_RELEASE_ID', () => z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/).optional().parse(process.env.FORM_RELEASE_ID || undefined));
-  const hostname = process.env.FORM_HOST ?? '127.0.0.1';
+  // Node takes an empty address for every address of this computer.
+  const hostname = setting('FORM_HOST', () => z.string().min(1).parse(process.env.FORM_HOST ?? '127.0.0.1'));
   const port = setting('FORM_PORT', () => z.coerce.number().int().min(1).max(65535).parse(process.env.FORM_PORT ?? '8766'));
   const registrationConfig = setting('FORM_REGISTRATION', () => registration.parse(jsonConfiguration('FORM_REGISTRATION', { mode: 'closed' })));
   const promos = setting('FORM_PROMOS', () => z.array(promoDefinition).max(100).parse(jsonConfiguration('FORM_PROMOS', [])));
   const socialProviders = setting('FORM_SOCIAL_PROVIDERS', () => socialProviderConfiguration.parse(jsonConfiguration('FORM_SOCIAL_PROVIDERS', {})));
+  const webRoot = setting('FORM_WEB_ROOT', () => parseWebRootConfiguration(process.env.FORM_WEB_ROOT));
+  const webCommerce = setting('FORM_WEB_TEST_COMMERCE', () => {
+    const testConfig = parsePersistentWebTestCommerceConfig(process.env.FORM_WEB_TEST_COMMERCE);
+    return testConfig && describeWebCommerceReadiness(testConfig);
+  });
   const grok = process.env.FORM_GROK_STT_ENABLED === 'true' ? {
     apiKey: setting('FORM_GROK_STT_KEY', () => z.string().min(1).max(8192).parse(process.env.FORM_GROK_STT_KEY)), allowCloudRequests: true as const,
   } : undefined;
@@ -85,7 +93,8 @@ function readStartupConfiguration() {
   });
   // Either one adds the usage tables and the list of closed accounts that limits need.
   if (usageLimits && !modules && !accountDeletion) setting('FORM_USAGE_LIMITS', () => { throw new Error('Usage limits require account storage'); });
-  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion };
+  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, webRoot, webCommerce,
+    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion };
 }
 
 async function openDeletion(configuration: NonNullable<ReturnType<typeof readStartupConfiguration>['accountDeletion']>, dbPath: string) {
@@ -97,7 +106,7 @@ async function openDeletion(configuration: NonNullable<ReturnType<typeof readSta
 async function compose(configuration = readStartupConfiguration()) {
   const { RuntimeOwner } = await import('./runtime-modules/admission.js');
   const { createServer } = await import('./server.js');
-  const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders,
+  const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, webRoot,
     grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion } = configuration;
 
   assertDatabasePath(dbPath);
@@ -109,7 +118,8 @@ async function compose(configuration = readStartupConfiguration()) {
       starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
-      }, ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}),
+        ...(socialProviders.facebook ? { facebook: socialProviders.facebook } : {}),
+      }, ...(webRoot ? { webRoot } : {}), ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}),
       ...(credentialMail ? { credentialMail: createCredentialMail(credentialMail) } : {}), ...(applePurchases ? { applePurchases } : {}),
       ...(usageLimits ? { usageLimits } : {}) });
   } catch (error) {
@@ -168,9 +178,10 @@ const args = process.argv.slice(2);
 const setUp = args[0] === '--set-up-account-deletion' ? ledgerSetUp(args.slice(1)) : null;
 if (args.length === 0) {
   try { await start(); } catch (error) {
-    if (!(error instanceof StartupError)) throw error;
-    process.stderr.write(`Form did not start: ${error.message}\n`);
-    process.exitCode = 1;
+    const reason = startupReason(error);
+    if (!reason) throw error;
+    writeLine(`Form did not start: ${reason}`);
+    process.exit(1);
   }
 } else if (args.length === 1 && args[0] === '--check-config') {
   try {
@@ -187,6 +198,9 @@ if (args.length === 0) {
       starterPlanEnabled: config.starterFirstPlan,
       googleConfigured: config.socialProviders.google !== undefined,
       appleSignInConfigured: config.socialProviders.apple !== undefined,
+      ...(config.socialProviders.facebook ? { facebookConfigured: true } : {}),
+      ...(config.webRoot ? { webRootConfigured: true } : {}),
+      ...(config.webCommerce ? { webTestCommerce: config.webCommerce } : {}),
       grokTranscriptionConfigured: config.grok !== undefined,
       phoneConfigured: config.phone !== undefined,
       credentialMailConfigured: config.credentialMail !== undefined,

@@ -54,10 +54,12 @@ function message(state: MembershipState): string | null {
   }
 }
 
-export function MembershipView({ onBack, membership }: { onBack(): void; membership?: MembershipActions }) {
+export function MembershipView({ backLabel = 'Settings', onBack, membership }: {
+  backLabel?: string; onBack(): void; membership?: MembershipActions;
+}) {
   const [linkError, setLinkError] = useState(false);
   const header = <Gutter><Title text="Membership" testID="membership-title" /></Gutter>;
-  const nav = <Nav back="Settings" onBack={onBack} />;
+  const nav = <Nav back={backLabel} onBack={onBack} />;
   if (!membership) return (
     <Screen nav={nav} testID="screen-membership">
       {header}

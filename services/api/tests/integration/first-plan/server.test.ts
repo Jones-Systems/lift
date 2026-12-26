@@ -196,6 +196,29 @@ test('finishing setup ahead of the server stays refused under its key once the s
   assert.equal((await f.request(complete, token, { expectedRevision: 1 }, 'again')).status, 200);
 }));
 
+test('an account that finished setup has an open first plan until it has a plan, and never while the starter plan is off', async () => {
+  const pending = async (f: Parameters<Parameters<typeof fixture>[0]>[0], token: string) =>
+    (await f.request<{ firstPlanPending?: boolean }>('/v1/me', token)).body.firstPlanPending;
+  const finishSetup = async (f: Parameters<Parameters<typeof fixture>[0]>[0], token: string) => {
+    const draft = await f.request<{ revision: number }>('/v1/me/onboarding', token, { expectedRevision: 0, step: 'review',
+      answers: { injuryHistory: '', trainingBackground: 'regular', goals: ['Synthetic goal'] } }, 'draft', 'PATCH');
+    assert.equal(await pending(f, token), undefined);
+    assert.equal((await f.request('/v1/me/onboarding/complete', token, { expectedRevision: draft.body.revision }, 'finish')).status, 200);
+  };
+  await fixture(async f => {
+    const one = await f.signup('one'), two = await f.signup('two'), confirmation = { profileRevision: 1, preferencesRevision: 1 };
+    await finishSetup(f, one); await finishSetup(f, two);
+    assert.equal(await pending(f, one), true); assert.equal(await pending(f, two), true);
+    assert.equal((await f.request('/v1/plans/first', one, confirmation, 'setup')).status, 201);
+    assert.equal(await pending(f, one), undefined); assert.equal(await pending(f, two), true);
+    const byHand = await f.request<{ id: string; revision: number }>('/v1/plans', two, { name: 'Synthetic own plan', minutes: 20, items: candidate.plan.items }, 'by-hand');
+    assert.equal(byHand.status, 201); assert.equal(await pending(f, two), undefined);
+    assert.equal((await f.request(`/v1/plans/${byHand.body.id}/archive`, two, { expectedRevision: byHand.body.revision }, 'archive')).status, 200);
+    assert.equal(await pending(f, two), undefined);
+  });
+  await fixture(async f => { const one = await f.signup('one'); await finishSetup(f, one); assert.equal(await pending(f, one), undefined); }, false);
+});
+
 test('first-plan source injection requires lifecycle authority and cannot mix with RuntimeOwner', async () => {
   const base = { dbPath: 'unused-first-plan.sqlite', baseURL: origin, secret, sourceFirstPlan: async () => prepared() };
   await assert.rejects(createServer(base), /first_plan_lifecycle_bindings_required/);

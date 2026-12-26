@@ -348,7 +348,7 @@ test('selected server migrates genuine 13 to 16 and reopening without public sel
   assert.equal(privateOnly.sourceAccountModules, undefined);
   assert.equal(privateOnly.migrationBackups.length, 0);
   assert.deepEqual(privateOnly.db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all(), expected);
-  assert.deepEqual(privateOnly.lifecycle!.adapters.map(adapter => adapter.category).sort(), ['activity', 'bugIntake', 'community', 'usage_limits']);
+  assert.deepEqual(privateOnly.lifecycle!.adapters.map(adapter => adapter.category).sort(), ['activity', 'bugIntake', 'coach', 'community', 'usage_limits']);
   const privateClient = client(privateOnly), user = await privateClient.signup('one');
   assert.equal((await privateClient.request('/v1/bug-reports', user.token)).status, 404);
 }, true, undefined, 13));
@@ -437,7 +437,7 @@ test('current 16 schema supplies complete private lifecycle inventory without en
   assert.equal(f.server.migrationBackups.length, 0);
   assert.equal(f.server.sourceAccountModules, undefined);
   assert.ok(f.server.reconcileModulesRestore);
-  assert.deepEqual(f.server.lifecycle!.adapters.map(adapter => adapter.category).sort(), ['activity', 'bugIntake', 'community', 'usage_limits']);
+  assert.deepEqual(f.server.lifecycle!.adapters.map(adapter => adapter.category).sort(), ['activity', 'bugIntake', 'coach', 'community', 'usage_limits']);
   for (const path of ['/v1/bug-reports', '/v1/usage'])
     assert.equal((await f.request(path, user.token)).status, 404, path);
   for (const [path, code] of [['/v1/activity/entries', 'activity_persistability_unavailable'], ['/v1/community/groups', 'community_unavailable'],
@@ -551,7 +551,7 @@ test('explicit schema18 reopens with lifecycle adapters but no TRAIN callbacks a
   assert.equal(f.server.migrationBackups.length, 2);
   assert.equal(f.server.sourceAccountModules!.trainingFeedback, undefined);
   assert.deepEqual(f.server.lifecycle!.adapters.map(adapter => adapter.category).sort(),
-    ['activity', 'bugIntake', 'community', 'progressComparison', 'trainingFeedback', 'usage_limits']);
+    ['activity', 'bugIntake', 'coach', 'community', 'progressComparison', 'trainingFeedback', 'usage_limits']);
   const original = f.server.db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all();
   const reopened = await f.reopen(); assert.equal(reopened.migrationBackups.length, 0);
   assert.deepEqual(reopened.db.prepare('SELECT version,checksum FROM form_migrations ORDER BY version').all(), original);

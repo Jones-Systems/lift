@@ -7,6 +7,8 @@ import type { FormResources } from '../../../src/api/resources';
 import type { SpeechPort } from '../../../src/features/contract';
 import { OnboardingFlow } from '../../../src/features/onboarding/OnboardingFlow';
 
+jest.mock('../../../src/features/baseline/store', () => ({ createBaselineStore: () => ({ load: async () => null }) }));
+
 let clock = 0;
 beforeEach(() => { jest.spyOn(performance, 'now').mockImplementation(() => clock); });
 afterEach(async () => { await cleanup(); jest.restoreAllMocks(); });
@@ -15,7 +17,7 @@ afterEach(async () => { await cleanup(); jest.restoreAllMocks(); });
 async function open(step: Onboarding['step']) {
   const account: Account = {
     accountId: 'synthetic', appAccountToken: 'synthetic-token',
-    onboarding: { revision: 1, step, answers: { age: 44 }, preferences: {}, status: 'draft', completedAt: null },
+    onboarding: { revision: 1, step, answers: { age: 44, ...(step === 'review' ? { injuryHistory: '' } : {}) }, preferences: {}, status: 'draft', completedAt: null },
     profile: { revision: 1, name: 'Sam', age: null, heightCm: null, weightKg: null, trainingBackground: 'returning', injuryHistory: '', goals: ['stronger'] },
     preferences: { revision: 1, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
       coachVoice: 'direct', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: ['dumbbells'], remindersEnabled: false },
@@ -52,8 +54,6 @@ test('a double-tap on Continue does not refuse the next question, and a later ta
 
 test('a double-tap on Continue does not skip a page that only has something to read', async () => {
   await open('measurements');
-  await touch('a-continue');
-  clock += 1000;
   on('body');
   await touch('a-continue');
   clock += 300;

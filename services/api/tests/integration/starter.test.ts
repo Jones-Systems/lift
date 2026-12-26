@@ -26,7 +26,7 @@ function fixture(t: TestContext, mismatch = false) {
       preferences: { equipment: ['dumbbells', 'bands'], trainingDaysPerWeek: 3, sessionMinutes: 35 } });
     domain.completeOnboarding(actor.accountId, draft.revision);
   });
-  const host = createFirstPlanHost(domain, createStarterPreparation(domain), { writer,
+  const host = createFirstPlanHost(domain, createStarterPreparation(domain), { writer, starter: true,
     afterPlanWriteWithinWrite(current) { writer.assertWithinWrite(current); } });
   return { db, domain, actor, host };
 }
@@ -67,21 +67,28 @@ test('starter uses confirmed answers, persists a catalog-backed plan and replays
 test('a skipped, ambiguous or out-of-scope answer never authorizes a generic plan or leaks private text', async t => {
   const { db, domain, actor, host } = fixture(t);
   let revision = 1;
-  for (const patch of [
-    { injuryHistory: '' }, { injuryHistory: 'private note' },
-    { injuryHistory: '{"format":"form.injury.v1","areas":["knee"],"areas":[],"worsening":null,"note":""}' },
-    { injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: ['knee'], worsening: 'no', note: '' }) },
-    { injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: 'unsure', note: '' }) },
-    { injuryHistory, trainingContext: 'private note' },
-  ]) {
+  const skipped = 'You skipped the question about injuries, and a starter plan needs an answer to it.';
+  const noted = 'You told us about something to work around, and starter plans can’t adjust for that yet.';
+  for (const [patch, message] of [
+    [{ injuryHistory: '' }, skipped], [{ injuryHistory: 'private note' }, noted],
+    [{ injuryHistory: '{"format":"form.injury.v1","areas":["knee"],"areas":[],"worsening":null,"note":""}' }, noted],
+    [{ injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: ['knee'], worsening: 'no', note: '' }) }, noted],
+    [{ injuryHistory: JSON.stringify({ format: 'form.injury.v1', areas: [], worsening: 'unsure', note: '' }) }, noted],
+    [{ injuryHistory, trainingContext: 'private note' },
+      'You added a note about your training, and starter plans can’t take notes into account yet.'],
+  ] as const) {
     revision = domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: revision, ...patch }).revision;
     await assert.rejects(host.create(actor, { ...confirmation, profileRevision: revision }, `blocked-${revision}`), {
-      code: 'first_plan_blocked', details: { status: 'blocked', gapCodes: ['starter_context_requires_review'] },
+      code: 'first_plan_blocked', message, details: { status: 'blocked', gapCodes: ['starter_context_requires_review'] },
     });
   }
   assert.deepEqual(domain.plans(actor.accountId), []);
   assert.deepEqual(statuses(db), Array(6).fill(422));
-  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM command_receipts').all()), /knee|unsure|private/);
+  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM command_receipts').all()), /knee|unsure|private|skipped|work around|note/);
+  // A saved refusal is explained again only while the answers are still the ones it was about.
+  const again = (profileRevision: number) => host.create(actor, { ...confirmation, profileRevision }, `blocked-${profileRevision}`);
+  await assert.rejects(again(revision), { code: 'first_plan_blocked', message: 'You added a note about your training, and starter plans can’t take notes into account yet.' });
+  await assert.rejects(again(revision - 1), { code: 'first_plan_blocked', message: 'No qualified plan was saved.' });
 });
 
 test('starter requires current adult eligibility and saves only the refusal when blocked', async t => {
@@ -90,7 +97,8 @@ test('starter requires current adult eligibility and saves only the refusal when
   for (const age of [17, null]) {
     profileRevision = domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: profileRevision, age }).revision;
     await assert.rejects(host.create(actor, { ...confirmation, profileRevision }, `blocked-${profileRevision}`), {
-      code: 'first_plan_blocked', details: { status: 'blocked', gapCodes: ['starter_adult_eligibility_unavailable'] },
+      code: 'first_plan_blocked', message: 'Starter plans need an age of 18 or over, and your answers don’t give one.',
+      details: { status: 'blocked', gapCodes: ['starter_adult_eligibility_unavailable'] },
     });
   }
   assert.deepEqual(domain.plans(actor.accountId), []);
@@ -136,20 +144,27 @@ test('the seed alone cannot authorize a starter and the account-bound preparatio
 });
 
 test('starter distinguishes unsupported equipment and insufficient time from unknown catalog identity', async t => {
-  const { domain, actor, host } = fixture(t);
-  for (const [index, { equipment, sessionMinutes, gap }] of [
-    { equipment: ['bands'], sessionMinutes: 35, gap: 'equipment_missing' },
-    { equipment: ['dumbbells'], sessionMinutes: 15, gap: 'time_exceeded' },
+  const { db, domain, actor, host } = fixture(t);
+  for (const [index, { equipment, sessionMinutes, gap, message }] of [
+    { equipment: ['bands'], sessionMinutes: 35, gap: 'equipment_missing',
+      message: 'Starter plans use dumbbells or body weight, and your equipment answer has neither.' },
+    { equipment: ['dumbbells'], sessionMinutes: 15, gap: 'time_exceeded',
+      message: 'The shortest starter plan is longer than the session you asked for.' },
   ].entries()) {
     const { revision } = domain.patchDocument<Preferences>(actor.accountId, 'preferences',
       { expectedRevision: index + 1, equipment, sessionMinutes });
     await assert.rejects(host.create(actor, { ...confirmation, preferencesRevision: revision }, `excluded-${revision}`), {
-      code: 'first_plan_infeasible', details: { status: 'infeasible', gapCodes: [gap] },
+      code: 'first_plan_infeasible', message, details: { status: 'infeasible', gapCodes: [gap] },
     });
   }
+  const profile = domain.patchDocument<Profile>(actor.accountId, 'profile', { expectedRevision: 1, goals: ['less-pain'], injuryHistory: '' });
+  await assert.rejects(host.create(actor, { profileRevision: profile.revision, preferencesRevision: 3 }, 'several'), {
+    message: /goal of moving with less pain yet\. You skipped the question about injuries/ });
+  assert.doesNotMatch(JSON.stringify(db.prepare('SELECT * FROM command_receipts').all()), /less pain|skipped/);
   const changed = fixture(t, true);
+  // Nothing the person answered explains this one, so no answer is blamed.
   await assert.rejects(changed.host.create(changed.actor, confirmation, 'mismatch'), {
-    code: 'first_plan_blocked', details: { status: 'blocked', gapCodes: ['starter_catalog_mismatch'] },
+    code: 'first_plan_blocked', message: 'No qualified plan was saved.', details: { status: 'blocked', gapCodes: ['starter_catalog_mismatch'] },
   });
   assert.deepEqual(domain.plans(actor.accountId), []);
   assert.deepEqual(changed.domain.plans(changed.actor.accountId), []);

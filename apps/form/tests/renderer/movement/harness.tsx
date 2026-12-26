@@ -160,7 +160,7 @@ export function emptyCapabilities(): MovementCapabilities {
 export const SAVED_PROPORTIONS: SavedBodyProportions = Object.freeze({
   schema: 'form.body-proportions/v1', scanId: 'scan-1', savedAt: '2026-12-14T10:00:00.000Z',
   torsoToLegRange: Object.freeze({ low: 0.5, high: 0.6 }), torsoToLegMidpoint: 0.55, femurToTibiaRatio: 1.15,
-  shoulderToHip: 1.4, upperArmToForearm: 1.15, armSpanToHeight: 1.02, confidence: 'high', structuralNotes: [],
+  shoulderToHip: 1.4, upperArmToForearm: 1.15, armSpanToHeight: 1.02, confidence: 'high',
 });
 
 export function bodyScans(proportions: SavedBodyProportions | null = null) {

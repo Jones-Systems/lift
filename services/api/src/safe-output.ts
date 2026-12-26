@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { DomainError } from './errors.js';
 import { StartupError } from './startup-settings.js';
 
 /** Form's own log lines. Never console, which is closed while a library handles a request. */
@@ -37,15 +38,25 @@ export function guardConsole(): void {
 
 export const withClosedConsole = <T>(report: (error: Error) => void, run: () => T): T => libraryCall.run(report, run);
 
-/** Where Form's own code failed, such as src/server.js:120. The message is cut out first, because it can look like a frame. */
-function location(error: Error): string | undefined {
+/** Where an error came from. The message is cut out first, because it can look like a frame. */
+function frames(error: Error): string {
   const stack = String(error.stack ?? ''), message = String(error.message), start = message ? stack.indexOf(message) : -1;
-  return /\/dist\/(src\/[\w./-]+\.js:\d+)/.exec(start < 0 ? stack : stack.slice(start + message.length))?.[1];
+  return start < 0 ? stack : stack.slice(start + message.length);
 }
+/** Where Form's own code failed, such as src/server.js:120. */
+const location = (error: Error): string | undefined => /\/dist\/(src\/[\w./-]+\.js:\d+)/.exec(frames(error))?.[1];
 
 /** For operator commands: Form's own fixed text, or only the code or class of anything else. */
 export function operatorReason(error: unknown): string {
   return error instanceof StartupError || (error instanceof Error && error.constructor === Error && !('code' in error)) ? error.message : errorName(error);
+}
+
+/** Why a start failed, when Form's own code refused in its own fixed words. A library's message could repeat a value. */
+export function startupReason(error: unknown): string | undefined {
+  if (error instanceof StartupError) return error.message;
+  if (error instanceof DomainError) return error.code;
+  const own = error instanceof Error && error.constructor === Error && !('code' in error) && /^\n +at [^\n]*\/dist\/src\//.test(frames(error));
+  return own ? error.message : undefined;
 }
 
 /** Replaces Node's crash output, which prints the whole error, with one line. The process still exits with 1. */

@@ -9,6 +9,7 @@ import { captureRemovalSnapshot } from './removal-snapshots.js';
 import { batchIdentity, pairRelaxations, planCommunityBatch, sundayPolicy } from './matching.js';
 import { DAY_MS, motionOutcome, requiredYes, reserveCapacity } from './governance.js';
 import { privateProfile, profileProjection } from './profiles.js';
+import { pairHistory } from './block-history.js';
 import { postExpiry, postReadable } from './posts.js';
 import type { BatchCandidate, BatchSnapshot, CommunityExtensionCapabilities, ExtensionDependencies, ExtensionMember, GroupPolicyView, GroupPostView,
  FriendInvitationView, FriendReservationView, GroupProfileShare, MatchBatchPolicy, MatchEnrollmentView, MatchIntent, MotionView, SafetyCaseView, SafetyReferenceView } from './extension-types.js';
@@ -39,7 +40,8 @@ export class CommunityExtensionService {
  private active<T>(actor: AccountContext, effect: () => T): T { this.session(actor); return this.deps.lifecycle!.withActiveWrite(actor, () => { this.session(actor); const value = effect(); this.session(actor); return value; }); }
  private adult(actor: AccountContext): void { this.session(actor); const value = this.deps.lifecycle!.adultEligibility(actor); if (!this.eligible(value)) throw new DomainError(403, 'community_adult_eligibility_unavailable'); }
  private eligible(value: ReturnType<NonNullable<ExtensionDependencies['subjectEligibility']>> | undefined): boolean { return value?.policy === 'self_reported_adult_v1' && value.status === 'eligible' && Number.isSafeInteger(value.profileRevision) && (value.profileRevision ?? -1) >= 0; }
- private subject(member: ExtensionMember): boolean { try { return this.eligible(this.deps.subjectEligibility?.(member.account_id)); } catch { return false; } }
+ private subjectEligible(accountId: string): boolean { try { return this.eligible(this.deps.subjectEligibility?.(accountId)); } catch { return false; } }
+ private subject(member: ExtensionMember): boolean { return this.subjectEligible(member.account_id); }
  private access(actor: AccountContext, groupId: string, adult = true): { group: Group; member: ExtensionMember } {
   s.parse(s.id, groupId); if (adult) this.adult(actor); else this.session(actor);
   const group = this.get<Group>("SELECT * FROM community_groups WHERE id=? AND state='active'", groupId);
@@ -53,7 +55,7 @@ export class CommunityExtensionService {
   this.serialization(); this.session(viewer); s.parse(s.id, authorAccountId);
   const result = this.blocked(viewer.accountId, authorAccountId); this.session(viewer); return result;
  }
- private blocked(a: string, b: string): boolean { return !!this.get("SELECT 1 FROM community_blocks WHERE active=1 AND ((owner_account_id=? AND subject_account_id=?) OR (owner_account_id=? AND subject_account_id=?))", a, b, b, a); }
+ private blocked(a: string, b: string): boolean { return pairHistory(this.deps.db, a, b).blocked; }
  private limit(actor: AccountContext, action: 'post' | 'reaction' | 'report' | 'motion'): void { if (!this.deps.assertRateLimit) throw new DomainError(503, 'community_limiter_unavailable'); this.deps.assertRateLimit(actor, action); }
  private count(sql: string, ...args: unknown[]): number { return this.get<{ n: number }>(sql, ...args)?.n ?? 0; }
  private bounded(raw: string, max = 8192): unknown { if (Buffer.byteLength(raw) > max) throw new DomainError(413, 'community_stored_value_too_large'); try { return JSON.parse(raw); } catch { throw new DomainError(503, 'community_integrity_unavailable'); } }
@@ -192,7 +194,7 @@ export class CommunityExtensionService {
   const author = this.get<ExtensionMember>("SELECT * FROM community_members WHERE group_id=? AND account_id=? AND state='active'", group.id, post.author_account_id);
   if (!author || author.generation !== post.membership_generation || (authorOnly && author.account_id !== actor.accountId)) missing();
   if (author.account_id !== actor.accountId && !this.subject(author)) missing();
-  if (!postReadable({ state: post.state, expiresAt: post.expires_at, createdAt: post.created_at, now: this.now(), author: actor.accountId === author.account_id, viewerJoinedAt: viewer.joined_at, blocked: this.blocked(actor.accountId, author.account_id) })) missing();
+  if (!postReadable({ state: post.state, expiresAt: post.expires_at, createdAt: post.created_at, now: this.now(), author: actor.accountId === author.account_id, viewerJoinedAt: viewer.joined_at, ...pairHistory(this.deps.db, actor.accountId, author.account_id) })) missing();
   return { post, author };
  }
  private postView(post: Post, author: ExtensionMember): GroupPostView {
@@ -251,47 +253,105 @@ export class CommunityExtensionService {
    const state = decision === 'publish' ? 'published' : 'rejected'; this.write('UPDATE community_posts SET state=?,revision=revision+1,expires_at=? WHERE id=?', state, postExpiry(post.created_at, decision === 'publish'), postId); return { id: postId, state };
   });
  }
- private motionSubjectMemberId(actor: AccountContext, motion: Motion): string | null {
-  if (motion.kind !== 'removal') return null;
+ private motionVisible(actor: AccountContext, motion: Motion): boolean {
+  if (!motion.subject_account_id || !this.blocked(actor.accountId, motion.subject_account_id)) return true;
+  // Only the original, still-active voter may cross a block for a removal decision.
+  return motion.kind === 'removal' && !!this.get(`SELECT 1 FROM community_motion_electorate e
+   JOIN community_members v ON v.account_id=e.account_id AND v.generation=e.membership_generation AND v.state='active'
+   JOIN community_groups g ON g.id=v.group_id AND g.state='active' AND g.generation=?
+   WHERE e.motion_id=? AND e.active=1 AND e.account_id=? AND v.group_id=?`,
+   motion.group_generation, motion.id, actor.accountId, motion.group_id);
+ }
+ private motionSubject(actor: AccountContext, motion: Motion): Pick<MotionView, 'subjectMemberId' | 'subjectAlias' | 'removalReason'> {
+  if (motion.kind !== 'removal') return { subjectMemberId: null };
   const subject = this.get<ExtensionMember>(`SELECT m.* FROM community_members m
    JOIN community_groups g ON g.id=m.group_id AND g.state='active' AND g.generation=?
    JOIN community_members viewer ON viewer.group_id=m.group_id AND viewer.account_id=? AND viewer.state='active'
    WHERE m.group_id=? AND m.account_id=? AND m.generation=? AND m.state='active' AND m.role='member'`,
    motion.group_generation, actor.accountId, motion.group_id, motion.subject_account_id, motion.subject_generation);
-  if (!subject || this.blocked(actor.accountId, subject.account_id) || !this.subject(subject)) return null;
+  if (!subject || !this.subject(subject)) return { subjectMemberId: null };
+  if (this.blocked(actor.accountId, subject.account_id)) {
+   // The motion schema has no user-authored reason. Never substitute a report or review note.
+   return { subjectMemberId: null, subjectAlias: subject.alias, removalReason: 'Group membership review' };
+  }
   if (!s.id.safeParse(subject.member_id).success) throw new DomainError(503, 'community_integrity_unavailable');
-  return subject.member_id;
+  return { subjectMemberId: subject.member_id };
  }
  private motionPlaces(motion: Motion): number | null {
   if (motion.kind !== 'growth') return null;
   if (!Number.isSafeInteger(motion.places) || motion.places < 1 || motion.places > 4) throw new DomainError(503, 'community_integrity_unavailable');
   return motion.places;
  }
- private motionView(actor: AccountContext, motion: Motion): MotionView { const ballot = this.get<{ choice: 'yes' | 'no' | 'abstain'; revision: number }>('SELECT b.choice,b.revision FROM community_ballots b JOIN community_motion_electorate e ON e.motion_id=b.motion_id AND e.account_id=b.account_id WHERE b.motion_id=? AND b.account_id=? AND e.active=1', motion.id, actor.accountId); return { id: motion.id, kind: motion.kind, places: this.motionPlaces(motion), subjectMemberId: this.motionSubjectMemberId(actor, motion), revision: motion.revision, state: motion.state === 'open' && motion.expires_at <= this.now() ? 'awaiting_finalization' : motion.state, expiresAt: motion.expires_at, electorateSize: motion.electorate_size, requiredYes: motion.required_yes, ownBallot: ballot?.choice ?? null, ballotRevision: ballot?.revision ?? 0 }; }
- listMotions(actor: AccountContext, groupId: string): MotionView[] { return this.active(actor, () => { this.access(actor, groupId); this.policy(groupId); return this.rows<Motion>('SELECT * FROM community_motions WHERE group_id=? ORDER BY created_at DESC LIMIT 50', groupId).filter(m => !m.subject_account_id || !this.blocked(actor.accountId, m.subject_account_id)).map(m => this.motionView(actor, m)); }); }
+ private motionView(actor: AccountContext, motion: Motion): MotionView {
+  return this.visibleMotionView(actor, motion) ?? missing();
+ }
+ private visibleMotionView(actor: AccountContext, motion: Motion): MotionView | undefined {
+  if (!this.motionVisible(actor, motion)) return undefined;
+  const ballot = this.get<{ choice: 'yes' | 'no' | 'abstain'; revision: number }>(`SELECT b.choice,b.revision FROM community_ballots b
+   JOIN community_motion_electorate e ON e.motion_id=b.motion_id AND e.account_id=b.account_id
+   WHERE b.motion_id=? AND b.account_id=? AND e.active=1`, motion.id, actor.accountId);
+  return { id: motion.id, kind: motion.kind, places: this.motionPlaces(motion), ...this.motionSubject(actor, motion),
+   revision: motion.revision, state: motion.state === 'open' && motion.expires_at <= this.now() ? 'awaiting_finalization' : motion.state,
+   expiresAt: motion.expires_at, electorateSize: motion.electorate_size, requiredYes: motion.required_yes,
+   ownBallot: ballot?.choice ?? null, ballotRevision: ballot?.revision ?? 0 };
+ }
+ listMotions(actor: AccountContext, groupId: string): MotionView[] { return this.active(actor, () => {
+  this.access(actor, groupId); this.policy(groupId);
+  return this.rows<Motion>('SELECT * FROM community_motions WHERE group_id=? ORDER BY created_at DESC LIMIT 50', groupId)
+   .flatMap(m => this.visibleMotionView(actor, m) ?? []);
+ }); }
+ private motionParticipants(sponsor: ExtensionMember, kind: Motion['kind'], tenure: string) {
+  const createdAt = this.deps.accountCreatedAt ?? (kind === 'removal' ? this.deps.removalAccountCreatedAt : undefined);
+  if (!createdAt) throw new DomainError(503, 'community_account_tenure_unavailable');
+  const threshold = Date.parse(tenure);
+  const oldEnough = (member: ExtensionMember) => {
+   try {
+    const created = createdAt(member.account_id);
+    return Date.parse(member.joined_at) <= threshold && typeof created === 'string' && Date.parse(created) <= threshold;
+   } catch { return false; }
+  };
+  if (!oldEnough(sponsor)) throw new DomainError(403, 'community_motion_tenure_required');
+  const members = this.rows<ExtensionMember>("SELECT * FROM community_members WHERE group_id=? AND state='active' ORDER BY member_id LIMIT 21", sponsor.group_id);
+  if (members.length > 20) throw new DomainError(409, 'community_electorate_unavailable');
+  const eligible = members.filter(m => this.subject(m));
+  const voters = eligible.filter(oldEnough);
+  if (!voters.some(m => m.account_id === sponsor.account_id)) missing();
+  return { eligible, voters };
+ }
+ private removalTargets(actor: AccountContext, groupId: string) {
+  const { member } = this.access(actor, groupId); this.policy(groupId);
+  const tenure = new Date(Date.parse(this.now()) - 7 * DAY_MS).toISOString();
+  const { eligible, voters } = this.motionParticipants(member, 'removal', tenure);
+  // A target cannot vote on their own removal. No general roster or sharing access is granted here.
+  return eligible.filter(m => m.role === 'member' && m.account_id !== actor.accountId &&
+    voters.filter(v => v.account_id !== m.account_id).length >= 3)
+   .map(m => ({ memberId: m.member_id, alias: m.alias, sharingLabel: 'Nothing shared with you' as const }));
+ }
+ listRemovalTargets(actor: AccountContext, groupId: string) {
+  const read = () => this.removalTargets(actor, groupId);
+  return this.active(actor, () => this.deps.aroundRead ? this.deps.aroundRead(read) : read());
+ }
  createMotion(actor: AccountContext, groupId: string, raw: unknown, key: string): MotionView { const input = s.parse(s.motion, raw); return this.active(actor, () => {
   const { group, member } = this.access(actor, groupId), policy = this.policy(groupId), intent = { groupId, ...input };
   const target = input.kind === 'removal' ? this.target(groupId, input.memberId) : null;
-  if (target && (target.account_id === actor.accountId || target.role !== 'member' || this.blocked(actor.accountId, target.account_id) || !this.subject(target))) missing();
+  if (target && (target.account_id === actor.accountId || target.role !== 'member' || !this.subject(target))) missing();
   const prior = this.replay(actor, 'motion', key, intent); if (prior) { const row = this.get<Motion>('SELECT * FROM community_motions WHERE id=?', prior); if (!row) missing(); return this.motionView(actor, row); }
   revision(policy.revision, input.expectedRevision); this.limit(actor, 'motion'); const now = this.now(), tenure = new Date(Date.parse(now) - 7 * DAY_MS).toISOString();
-  if (!this.deps.accountCreatedAt) throw new DomainError(503, 'community_account_tenure_unavailable');
-  if (member.joined_at > tenure || !this.accountOldEnough(member, tenure)) throw new DomainError(403, 'community_motion_tenure_required');
+  const { voters } = this.motionParticipants(member, input.kind, tenure);
   if (this.count("SELECT count(*) n FROM community_motions WHERE group_id=? AND state='open'", groupId) >= 2 || this.get("SELECT 1 FROM community_motions WHERE sponsor_account_id=? AND (state='open' OR created_at>?)", actor.accountId, tenure)) throw new DomainError(429, 'community_motion_quota');
   if (this.get("SELECT 1 FROM community_motions WHERE group_id=? AND kind=? AND subject_account_id IS ? AND state<>'open' AND coalesce(finalized_at,created_at)>?", groupId, input.kind, target?.account_id ?? null, new Date(Date.parse(now) - 28 * DAY_MS).toISOString())) throw new DomainError(409, 'community_motion_cooldown');
   if (input.kind === 'growth' && (policy.capacity + input.places > 20 || (policy.last_growth_at && policy.last_growth_at > new Date(Date.parse(now) - 28 * DAY_MS).toISOString()))) throw new DomainError(409, 'community_growth_unavailable');
-  const electors = this.rows<ExtensionMember>("SELECT * FROM community_members WHERE group_id=? AND state='active' AND joined_at<=? ORDER BY member_id LIMIT 21", groupId, tenure).filter(m => this.subject(m) && this.accountOldEnough(m, tenure) && (input.kind !== 'friend' || m.account_id !== actor.accountId) && m.account_id !== target?.account_id);
+  const electors = voters.filter(m => (input.kind !== 'friend' || m.account_id !== actor.accountId) && m.account_id !== target?.account_id);
   if (electors.length < 3 || electors.length > 20) throw new DomainError(409, 'community_electorate_unavailable');
   const id = randomUUID(), expires = new Date(Date.parse(now) + 72 * 3600000).toISOString();
   this.write("INSERT INTO community_motions VALUES(?,?,?,?,?,?,?,?,?,1,?,?,'open',?,?,NULL)", id, groupId, group.generation, actor.accountId, member.generation, input.kind, target?.account_id ?? null, target?.generation ?? null, input.kind === 'growth' ? input.places : 1, electors.length, requiredYes(electors.length), now, expires);
   for (const elector of electors) this.write('INSERT INTO community_motion_electorate VALUES(?,?,?,1)', id, elector.account_id, elector.generation);
   this.receipt(actor, 'motion', key, intent, id); return this.motionView(actor, this.get<Motion>('SELECT * FROM community_motions WHERE id=?', id)!);
  }); }
- private accountOldEnough(member: ExtensionMember, at: string): boolean { try { const created = this.deps.accountCreatedAt?.(member.account_id); return typeof created === 'string' && Number.isFinite(Date.parse(created)) && created <= at; } catch { return false; } }
  setBallot(actor: AccountContext, groupId: string, motionId: string, raw: unknown, key: string): MotionView { const input = s.parse(s.ballot, raw); s.parse(s.id, motionId); return this.active(actor, () => {
   const { group, member } = this.access(actor, groupId), motion = this.get<Motion>('SELECT * FROM community_motions WHERE id=? AND group_id=?', motionId, groupId); if (!motion || motion.group_generation !== group.generation) missing();
   const elector = this.get<{ membership_generation: number; active: number }>('SELECT * FROM community_motion_electorate WHERE motion_id=? AND account_id=?', motionId, actor.accountId);
-  if (!elector?.active || elector.membership_generation !== member.generation || (motion.subject_account_id && this.blocked(actor.accountId, motion.subject_account_id))) missing();
+  if (!elector?.active || elector.membership_generation !== member.generation) missing();
   const intent = { groupId, motionId, ...input }; if (this.replay(actor, 'ballot', key, intent)) return this.motionView(actor, motion);
   if (motion.state !== 'open' || motion.expires_at <= this.now()) throw new DomainError(409, 'community_motion_expired');
   const prior = this.get<{ revision: number }>('SELECT revision FROM community_ballots WHERE motion_id=? AND account_id=?', motionId, actor.accountId); revision(prior?.revision ?? 0, input.expectedRevision);
@@ -313,6 +373,7 @@ export class CommunityExtensionService {
  }
  private finalizeMotionInside(actor: AccountContext, groupId: string, motionId: string): MotionView {
   const { group } = this.access(actor, groupId), policy = this.policy(groupId), motion = this.get<Motion>('SELECT * FROM community_motions WHERE id=? AND group_id=?', motionId, groupId); if (!motion || motion.group_generation !== group.generation) missing();
+  if (!this.motionVisible(actor, motion)) missing();
   if (motion.state !== 'open') return this.motionView(actor, motion); const now = this.now(); if (now < motion.expires_at) throw new DomainError(409, 'community_motion_not_due');
   const sponsor = this.get<ExtensionMember>("SELECT * FROM community_members WHERE group_id=? AND account_id=? AND state='active'", groupId, motion.sponsor_account_id);
   const electors = this.rows<{ account_id: string; membership_generation: number; active: number }>('SELECT * FROM community_motion_electorate WHERE motion_id=?', motionId);
@@ -370,16 +431,28 @@ export class CommunityExtensionService {
  authorizeGroupText(actor: AccountContext, purpose: 'alias' | 'profile', text: string): void { this.serialization(); this.session(actor); s.parse(s.plainText(80), text); this.checkText(purpose, text, true); }
  guardLegacy(actor: AccountContext, groupId: string, action: 'issue_invitation' | 'join' | 'remove' | 'role' | 'reinvite' | 'rename' | 'read', targetAccountId?: string): void {
   this.serialization(); this.session(actor); s.parse(s.id, groupId);
-  if (targetAccountId && this.blocked(actor.accountId, targetAccountId)) missing();
+  // A manager can always remove somebody. Otherwise blocking the owner would keep a member in the group for good.
+  if (targetAccountId && action !== 'remove' &&
+    (this.blocked(actor.accountId, targetAccountId) || !this.subjectEligible(targetAccountId))) missing();
   const policy = this.get<Policy>('SELECT * FROM community_group_policy WHERE group_id=?', groupId);
   if (policy && ['issue_invitation', 'remove', 'role', 'reinvite'].includes(action)) throw new DomainError(409, 'community_governed_action_required');
   if (policy && action === 'join') throw new DomainError(409, 'community_reserved_join_required');
   if (action === 'join') { const people = this.rows<ExtensionMember>("SELECT * FROM community_members WHERE group_id=? AND state='active' LIMIT 51", groupId); if (people.length > 50 || people.some(m => this.blocked(actor.accountId, m.account_id) || !this.subject(m))) missing(); }
   // The parent rename path separately requires currently allowed text before replay.
  }
- assertPairVisible(actor: AccountContext, groupId: string, subjectAccountId: string): void {
+ assertPairVisible(actor: AccountContext, groupId: string, subjectAccountId: string): string | null {
   this.serialization(); const { member } = this.access(actor, groupId); const subject = this.get<ExtensionMember>("SELECT * FROM community_members WHERE group_id=? AND account_id=? AND state='active'", groupId, subjectAccountId);
-  if (!subject || this.blocked(member.account_id, subject.account_id) || (subject.account_id !== actor.accountId && !this.subject(subject))) missing();
+  const pair = pairHistory(this.deps.db, member.account_id, subjectAccountId);
+  if (!subject || pair.blocked || (subject.account_id !== actor.accountId && !this.subject(subject))) missing();
+  return pair.unblockedAt;
+ }
+ hasSharedProfileOrPost(actor: AccountContext, groupId: string, memberId: string): boolean {
+  const { group, member } = this.access(actor, groupId), subject = this.target(groupId, memberId);
+  const cutoff = this.assertPairVisible(actor, groupId, subject.account_id);
+  if (Object.keys(profileProjection(this.ownProfile(subject))).length) return true;
+  return !!this.get(`SELECT 1 FROM community_posts WHERE author_account_id=? AND group_id=? AND group_generation=?
+   AND membership_generation=? AND state='published' AND expires_at>? AND created_at>=? AND created_at>? LIMIT 1`,
+   subject.account_id, groupId, group.generation, subject.generation, this.now(), member.joined_at, cutoff ?? '');
  }
  beforeFriendIssue(actor: AccountContext, groupId: string, reservationId: string): void {
   this.serialization(); const { group, member } = this.access(actor, groupId); s.parse(s.id, reservationId); this.policy(groupId);
@@ -447,24 +520,22 @@ export class CommunityExtensionService {
   if (this.replay(actor, 'block', key, intent) && old) return { id: old.id, revision: old.revision, active: old.active === 1 };
   if (this.count('SELECT count(*) n FROM community_blocks WHERE owner_account_id=?', actor.accountId) >= 500 && !old) throw new DomainError(413, 'community_block_capacity');
   const id = old?.id ?? randomUUID(), rev = (old?.revision ?? 0) + 1;
-  this.write('INSERT INTO community_blocks VALUES(?,?,?, ?,1,?) ON CONFLICT(owner_account_id,subject_account_id) DO UPDATE SET active=1,revision=revision+1', id, actor.accountId, target.account_id, rev, this.now());
-  for (const person of [actor.accountId, target.account_id]) this.write("UPDATE community_invitations SET state='revoked',revision=revision+1 WHERE group_id=? AND issuer_account_id=? AND state='pending'", groupId, person);
-  this.write("UPDATE community_seat_reservations SET state='cancelled' WHERE group_id=? AND sponsor_account_id IN(?,?) AND state='available'", groupId, actor.accountId, target.account_id);
-  this.write("UPDATE community_motions SET state='cancelled',revision=revision+1,finalized_at=? WHERE group_id=? AND state='open' AND subject_account_id IN(?,?)", this.now(), groupId, actor.accountId, target.account_id);
-  this.write('UPDATE community_reactions SET active=0,revision=revision+1 WHERE (account_id=? AND post_id IN(SELECT id FROM community_posts WHERE author_account_id=?)) OR (account_id=? AND post_id IN(SELECT id FROM community_posts WHERE author_account_id=?))', actor.accountId, target.account_id, target.account_id, actor.accountId);
+  this.write(`INSERT INTO community_blocks(id,owner_account_id,subject_account_id,revision,active,created_at) VALUES(?,?,?,?,1,?)
+   ON CONFLICT(owner_account_id,subject_account_id) DO UPDATE SET active=1,revision=revision+1`, id, actor.accountId, target.account_id, rev, this.now());
+  this.write(`UPDATE community_reactions SET active=0,revision=revision+1 WHERE active=1 AND (
+   (account_id=? AND post_id IN(SELECT id FROM community_posts WHERE author_account_id=?)) OR
+   (account_id=? AND post_id IN(SELECT id FROM community_posts WHERE author_account_id=?)))`,
+   actor.accountId, target.account_id, target.account_id, actor.accountId);
   this.receipt(actor, 'block', key, intent, id); return { id, revision: rev, active: true };
  }); }
  listBlocks(actor: AccountContext): { id: string; revision: number; active: boolean }[] { return this.active(actor, () => this.rows<{ id: string; revision: number; active: number }>('SELECT id,revision,active FROM community_blocks WHERE owner_account_id=? ORDER BY created_at DESC LIMIT 500', actor.accountId).map(r => ({ id: r.id, revision: r.revision, active: r.active === 1 }))); }
  unblock(actor: AccountContext, blockId: string, raw: unknown, key: string): { id: string; revision: number; active: boolean } { s.parse(s.id, blockId); const input = s.parse(s.revisionInput, raw); return this.active(actor, () => {
-  const block = this.get<{ id: string; revision: number; subject_account_id: string; active: number }>('SELECT * FROM community_blocks WHERE id=? AND owner_account_id=?', blockId, actor.accountId); if (!block) missing(); const intent = { blockId, ...input };
+  const block = this.get<{ id: string; revision: number; active: number }>('SELECT * FROM community_blocks WHERE id=? AND owner_account_id=?', blockId, actor.accountId); if (!block) missing(); const intent = { blockId, ...input };
   if (this.replay(actor, 'unblock', key, intent)) return { id: blockId, revision: block.revision, active: block.active === 1 }; revision(block.revision, input.expectedRevision);
-  const groups = this.rows<{ group_id: string }>('SELECT a.group_id FROM community_members a JOIN community_members b ON b.group_id=a.group_id WHERE a.account_id=? AND b.account_id=?', actor.accountId, block.subject_account_id);
-  for (const group of groups) for (const accountId of [actor.accountId, block.subject_account_id]) {
-   this.write('DELETE FROM community_profile_shares WHERE group_id=? AND account_id=?', group.group_id, accountId);
-   this.write(`UPDATE community_share_settings SET ${shareFields.flatMap(f => [`${f}=0`, `${f}_enabled_at=NULL`]).join(',')},revision=revision+1 WHERE group_id=? AND account_id=?`, group.group_id, accountId);
-   this.write("UPDATE community_posts SET state='hidden',text=NULL,revision=revision+1 WHERE group_id=? AND author_account_id=?", group.group_id, accountId);
-  }
-  this.write('UPDATE community_blocks SET active=0,revision=revision+1 WHERE id=?', blockId); this.receipt(actor, 'unblock', key, intent, blockId); return { id: blockId, revision: block.revision + 1, active: false };
+  if (block.active) this.write(`UPDATE community_blocks SET active=0,revision=revision+1,
+   unblocked_at=max(coalesce(unblocked_at,''),?) WHERE id=?`, this.now(), blockId);
+  this.receipt(actor, 'unblock', key, intent, blockId);
+  return { id: blockId, revision: block.active ? block.revision + 1 : block.revision, active: false };
  }); }
  createSafetyReference(actor: AccountContext, groupId: string, raw: unknown, key: string): SafetyReferenceView {
   const input = s.parse(s.safetyReference, raw); s.parse(s.keySchema, key);

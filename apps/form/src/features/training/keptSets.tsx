@@ -2,15 +2,16 @@
 // sight, also after a restart. Each workout gets the queue it had while it was open (`useWorkout`), so the same rules hold:
 // the server is asked again under the same keys, and only what it refused can be discarded or made again.
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { Exercise, SavedSet, SourceWorkoutSession, StoredWorkoutSession, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
+import { useAnnounce } from '../shared/announce';
 import { t } from '../shared/tokens';
 import { Gutter, Notice, PlainAction, PrimaryAction, Sheet, Txt } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
 import { loadLabel, orderedOccurrences, plural, sessionDate, type CommandState, type SetChanges } from './model';
-import { pendingSetStore, type PendingEntry, type PendingSetStore } from './pendingSets';
+import { holdsForOthers, pendingSetStore, type PendingEntry, type PendingSetStore } from './pendingSets';
 import { UNREADABLE, useSourceWorkout, useWorkout, type WorkoutNotice } from './useWorkout';
 import { useWorkoutSpeech } from './workoutSpeech';
 
@@ -27,17 +28,36 @@ type Props = Shared & {
   sessions: readonly StoredWorkoutSession[];
   /** The workout whose screen still looks after its own sets, also once it is finished. */
   openId: string | null;
+  /** What to say about a workout that another device finished while the person was on another page. */
+  closed?: string | null;
   accountId: string; resources: FormResources; source: SourceTrainingResources | null;
 };
 type Owned<S, R> = Shared & { initial: S; resources: R; pending: PendingSetStore };
 const isSource = (session: StoredWorkoutSession): session is SourceWorkoutSession => 'schema' in session.planSnapshot;
 
-export function KeptSets({ sessions, openId, accountId, resources, source, ...shared }: Props) {
+export function KeptSets({ sessions, openId, closed, accountId, resources, source, ...shared }: Props) {
   const [found, setFound] = useState<readonly { session: StoredWorkoutSession; pending: PendingSetStore }[]>([]);
-  const looked = useRef(new Set<string>()), alive = useRef(true);
+  const looked = useRef(new Set<string>()), alive = useRef(true), searched = useRef(false);
+  const [older, setOlder] = useState<readonly StoredWorkoutSession[]>([]);
+  const { height } = useWindowDimensions();
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  // The workout can be further back than what is loaded. Older pages are read once, and only while something here belongs to none of the others.
   useEffect(() => {
-    for (const session of sessions) {
+    if (searched.current || !source || !sessions.length) return;
+    searched.current = true;
+    const all = new Map(sessions.map((session) => [session.id, session])), { baseURL } = resources.api;
+    const more = () => holdsForOthers({ baseURL, accountId }, [...all.keys(), ...(openId ? [openId] : [])]);
+    void (async () => {
+      for (let before: string | null | undefined; before !== null && await more() && alive.current && shared.isCurrent();) {
+        const page = await source.history(before);
+        for (const session of page.items) all.set(session.id, session);
+        before = page.nextBefore;
+      }
+      if (alive.current) setOlder([...all.values()]);
+    })().catch(() => { searched.current = false; }); // the next refresh asks again
+  }, [sessions, openId, source, accountId, resources]);
+  useEffect(() => {
+    for (const session of [...sessions, ...older]) {
       const { id } = session;
       if (session.status !== 'completed' || id === openId || looked.current.has(id)) continue;
       looked.current.add(id);
@@ -46,11 +66,16 @@ export function KeptSets({ sessions, openId, accountId, resources, source, ...sh
         if (alive.current && (entries.length || finish || unreadable.length)) setFound((all) => [...all, { session, pending }]);
       }, () => { looked.current.delete(id); }); // the phone could not read it, so the next refresh asks again
     }
-  }, [sessions, openId, accountId, resources]);
-  return <>{found.map(({ session, pending }) => {
+  }, [sessions, older, openId, accountId, resources]);
+  if (!found.length && !(closed && shared.visible)) return null;
+  // The notices share the screen with the page and the tabs. Large text or several workouts scroll here instead of pushing those away.
+  return <ScrollView style={[s.area, { maxHeight: height / 3 }]} alwaysBounceVertical={false}>
+    {closed && shared.visible ? <Gutter style={s.notice}><Notice kind="info" text={closed} announce /></Gutter> : null}
+    {found.map(({ session, pending }) => {
     if (isSource(session)) return source ? <KeptFromSource key={session.id} initial={session} pending={pending} resources={source} {...shared} /> : null;
     return <KeptFromLegacy key={session.id} initial={session as WorkoutSession} pending={pending} resources={resources} {...shared} />;
-  })}</>;
+  })}
+  </ScrollView>;
 }
 const done = () => {};
 function KeptFromLegacy({ initial, resources, pending, ...shared }: Owned<WorkoutSession, FormResources>) {
@@ -86,6 +111,8 @@ function Kept({ workout, visible, exercises, loadUnit, onSession }: Shared & { w
   const [discarding, setDiscarding] = useState<string | null | undefined>(undefined);
   useEffect(() => { onSession(session); }, [session]);
   useWorkoutSpeech(session as WorkoutSession, [], exercises, undefined);
+  // The question takes the place of the button that was pressed.
+  useAnnounce(discarding === undefined ? null : TC.discardConfirm);
   if (!visible || (!entries.length && !unreadable && !said)) return null;
 
   const kept = entries.filter(({ state }) => state.status === 'conflict'), asked = entries.filter((item) => !kept.includes(item));
@@ -100,7 +127,8 @@ function Kept({ workout, visible, exercises, loadUnit, onSession }: Shared & { w
     const saved = entry.kind === 'add' ? null : session.sets.find(({ id }) => id === entry.base.id) ?? null, refused = state.status === 'conflict';
     const again = refused ? (saved && saved.status !== 'voided' ? () => void workout.redo(entry.key, saved) : null)
       : state.status === 'unknown' ? () => workout.retryCommand(entry.key) : null;
-    const why = !refused ? (state.status === 'pending' ? TC.saving : state.status === 'unknown' ? TC.unconfirmed : TC.waiting)
+    const removal = entry.kind === 'void';
+    const why = !refused ? (state.status === 'unknown' ? TC.unconfirmed : state.status === 'pending' ? (removal ? TC.removing : TC.saving) : removal ? TC.waitingToRemove : TC.waiting)
       : entry.kind === 'add' ? TC.keptSet : again ? TC.removeConflict : trainingErrorCopy({ status: 409, code: 'set_voided', message: '', effectUnknown: false }, true);
     return (
       <View key={entry.key}>
@@ -142,4 +170,4 @@ function Kept({ workout, visible, exercises, loadUnit, onSession }: Shared & { w
   );
 }
 
-const s = StyleSheet.create({ notice: { paddingVertical: t.space.s12 } });
+const s = StyleSheet.create({ area: { flexGrow: 0 }, notice: { paddingVertical: t.space.s12 } });

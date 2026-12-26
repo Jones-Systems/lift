@@ -20,7 +20,9 @@ export type Onboarding = Revision & {
   answers: Partial<Omit<Profile, 'revision'>>; preferences: Partial<Omit<Preferences, 'revision'>>;
   status: 'draft' | 'completed'; completedAt: string | null;
 };
-export type Account = { accountId: string; appAccountToken: string; profile: Profile; preferences: Preferences; onboarding: Onboarding };
+export type Account = { accountId: string; appAccountToken: string; profile: Profile; preferences: Preferences; onboarding: Onboarding;
+  /** Setup is finished, but there is no plan yet and no final refusal of one for the details as they are now. */
+  firstPlanPending?: boolean };
 export type Cue = { id: string; text: string; required: boolean };
 export type Exercise = {
   id: string; name: string; loadLabel: string; retired: boolean; provenance: Record<string, unknown>;
@@ -114,7 +116,7 @@ export type Entitlements = {
 export type Capabilities = {
   authentication: {
     emailPassword: { status: string; registration: 'closed' | 'allowlist'; passwordRecovery: string };
-    google: { status: string; nativeChallenge?: string }; apple: { status: string }; phone: { status: string };
+    google: { status: string; nativeChallenge?: string }; apple: { status: string }; facebook?: { status: string }; phone: { status: string };
     session: { transport: string; expiresInSeconds: number };
   };
   transcription: { grok: { status: string }; appleOnDevice: { status: string } };

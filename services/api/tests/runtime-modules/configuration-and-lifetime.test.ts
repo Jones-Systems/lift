@@ -13,7 +13,8 @@ import { canonicalPath, fileDigest } from '../../src/runtime-modules/files.js';
 import { runtimeMigrations } from '../../src/runtime-modules/migrations.js';
 import { migrations } from '../../src/storage.js';
 import { createServer } from '../../src/server.js';
-import { deployment, login, provision, request, start, readAdmission, origin, secret, emails } from './fixture.js';
+import { deployment, login, provision, request, start, users, readAdmission, origin, secret, emails } from './fixture.js';
+import { usefulActivity } from './http-fixture.js';
 import { usageSettings } from '../usage-limits/policy-fixture.js';
 
 test('startup config preflight reports sanitized config and rejects invalid inputs without runtime effects', t => {
@@ -61,6 +62,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     assert.deepEqual(JSON.parse(result.stdout), expected);
   }
   assertSuccess(check(), defaults);
+  assertSuccess(check({ BETTER_AUTH_SECRET: ' ' + secret.slice(0, 30) + ' ' }), defaults);
 
   assertSuccess(check({ FORM_STARTER_FIRST_PLAN: 'true' }), { ...defaults, starterPlanEnabled: true });
 
@@ -120,6 +122,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   rejects('FORM_DATABASE_PATH', 'relative.sqlite', /absolute path/);
   rejects('FORM_DATABASE_PATH', fileURLToPath(new URL('./preflight.sqlite', cli)), /outside the server/);
   rejects('BETTER_AUTH_SECRET', 'too-short-secret', /at least 32 characters/);
+  rejects('BETTER_AUTH_SECRET', ' \t'.repeat(16), /at least 32 characters/);
   for (const url of ['', 'not a url', 'https://user:hidden-word@form.invalid', 'https://form.invalid/path'])
     rejects('FORM_BASE_URL', url, /http:\/\/ or https:\/\//, {}, ['hidden-word']);
   rejects('FORM_HOST', '192.0.2.7', /address of this computer/);
@@ -191,6 +194,22 @@ test('usage limits are off by default and turn on for the runtime only through t
  assert.equal((await request(on.server,'/v1/usage')).status,401);
  const after=await (await request(on.server,'/v1/usage',user)).json() as {configured:boolean;metrics:{coach_messages:object}};assert.equal(after.configured,true);assert.deepEqual(after.metrics.coach_messages,{limit:2,settled:0,reserved:0,unknown:0,remaining:2});
  await on.server.close();
+});
+test('starter plans and Activity work together, and each keeps what it saved after a restart',async t=>{
+ const d=await deployment(t);await provision(d);const first=await start(d,{starterFirstPlan:true});const [a]=await users(first.server);
+ const {entry}=await usefulActivity(first.server,a);
+ const send=async<T>(path:string,method:string,value:unknown,key?:string)=>{const response=await request(first.server,path,a,method,value,key);assert.ok(response.ok,await response.clone().text());return await response.json() as T;};
+ const injuryHistory=JSON.stringify({format:'form.injury.v1',areas:[],worsening:null,note:''});
+ const draft=await send<{revision:number}>('/v1/me/onboarding','PATCH',{expectedRevision:0,step:'review',answers:{age:30,trainingBackground:'regular',goals:['stronger'],injuryHistory},
+  preferences:{equipment:['dumbbells','bands'],trainingDaysPerWeek:3,sessionMinutes:35}});
+ await send('/v1/me/onboarding/complete','POST',{expectedRevision:draft.revision},'complete');
+ const me=await (await request(first.server,'/v1/me',a)).json() as {profile:{revision:number};preferences:{revision:number}};
+ const {plan}=await send<{plan:{id:string}}>('/v1/plans/first','POST',{profileRevision:me.profile.revision,preferencesRevision:me.preferences.revision},'starter');
+ await first.server.close();
+ const again=await start(d,{starterFirstPlan:true}),back=await login(again.server,emails[0]);
+ const plans=await (await request(again.server,'/v1/plans',back)).json() as {items:{id:string}[]};assert.deepEqual(plans.items.map(item=>item.id),[plan.id]);
+ assert.equal((await request(again.server,'/v1/activity/entries/'+entry.id,back)).status,200);
+ await again.server.close();
 });
 test('runtime and raw source injection cannot be mixed; acquired owner is closed as failed',async t=>{
  const d=await deployment(t);await provision(d);const owner=new RuntimeOwner(d.configuration,d.path);

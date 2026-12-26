@@ -40,6 +40,9 @@ function fixture(reply: (request: AdaptiveRequest, call: number) => unknown = of
   change?: (command: ChangeCommand) => unknown) {
   let current = true, auth = true;
   const calls: Parameters<Request>[] = [];
+  /** The check made before any answer exists. It carries none, so it is kept apart from what the person sends. */
+  const opening = { count: 0, reply: (): unknown => ({ status: 'clarify', applied: false, field: 'symptoms', evidenceIds: [],
+    message: 'Synthetic opening.', question: 'Any symptoms?' }) };
   const props: AdaptiveCoachProps = {
     plan, appMode: 'basic', workoutState: 'idle', exercises: [{ id: 'row', name: 'Dumbbell row' }],
     account: { accountId: 'synthetic', profile: { revision: 2, goals: ['stronger'] },
@@ -48,6 +51,7 @@ function fixture(reply: (request: AdaptiveRequest, call: number) => unknown = of
     api: {
       captureAuthContext: () => ({ isCurrent: () => auth }),
       async request(...args: Parameters<Request>) {
+        if (args[0] === '/v1/adaptive/propose' && args[2].turns.length === 0) { opening.count++; return opening.reply(); }
         calls.push(args);
         if (args[0] === '/v1/adaptive/apply' || args[0] === '/v1/adaptive/undo') return change?.(args);
         const body = args[2];
@@ -55,7 +59,7 @@ function fixture(reply: (request: AdaptiveRequest, call: number) => unknown = of
       },
     },
   };
-  return { props, calls, expire() { current = false; }, replaceAuth() { auth = false; } };
+  return { props, calls, opening, expire() { current = false; }, replaceAuth() { auth = false; } };
 }
 
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
@@ -70,6 +74,34 @@ async function confirm(symptom = 'No symptoms') {
   await press('Confirm and check');
 }
 afterEach(async () => { await cleanup(); });
+
+const missing = (code: string) => ({ status: 'unavailable', applied: false, evidenceIds: [], codes: [code], excluded: [],
+  message: 'Synthetic hold.' });
+
+test.each(['confirmed_capture_required', 'capture_not_current'])(
+  'a check-in that could never finish (%s) says so instead of asking, and warnings still work', async code => {
+    const { props, calls, opening } = fixture();
+    opening.reply = () => missing(code);
+    await render(<AdaptiveCoach {...props} />);
+    expect(await screen.findByText(/^Coach can’t check in yet\./)).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'No symptoms' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Review answers' })).toBeNull();
+    expect(opening.count).toBe(1);
+    expect(calls).toHaveLength(0);
+    await report('Severe breathlessness');
+    expect(screen.getByText('Don’t wait for Form. You don’t need to finish this check-in.')).toBeTruthy();
+  });
+
+test.each<[string, () => unknown]>([
+  ['a gap that answers may change', () => missing('adaptive_preflight_required')],
+  ['a failed check', () => { throw new ApiError(503, 'unavailable', 'Synthetic failure'); }],
+])('%s still opens the normal check-in', async (_name, reply) => {
+  const { props, opening } = fixture();
+  opening.reply = reply;
+  await render(<AdaptiveCoach {...props} />);
+  await act(async () => {});
+  expect(screen.getByRole('radio', { name: 'No symptoms' })).toBeTruthy();
+});
 
 test('only confirmed input is sent, corrections keep earlier turns and the choice binds the exact reviewed request', async () => {
   const { props, calls } = fixture((request, call) => {

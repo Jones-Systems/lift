@@ -14,7 +14,7 @@ python3 -B scripts/run-public-checks.py --list
 python3 -B scripts/run-public-checks.py --install --output public-check-evidence
 ```
 
-`--install` runs `npm ci` in both copied projects, serially. Without it, the
+`--install` runs `npm ci` in both copied projects. Without it, the
 runner reuses existing `services/api/node_modules` and `apps/form/node_modules`
 through read-only-use dependency links; it does not install or change those
 trees. Node 24 is required for the selected TypeScript source tests, hooks and
@@ -34,25 +34,30 @@ portable runner contract also needs Node 24, without installed npm dependencies.
 | `grounding-synthetic` | API `tests/grounding/ranked-matching.test.ts` after compilation | Ranked question matching, abstention, filters, repeatable order and unchanged keyword lookup over invented entries; no private corpus, retrieval-quality or clinical claim |
 | `cohort-report` | API `tests/cohort-report.test.ts` after compilation | Cohort counts against a made-up database, including a real server deletion, unfinished workouts, time limits and read-only access; no live database |
 | `api-compile` | `node node_modules/typescript/bin/tsc -p tsconfig.json` in `services/api` | TypeScript compilation and fresh emitted API/test modules |
+| `web-api` | Compiled API tests for UI customization, custom exercises, local Coach, social sign-in, test commerce, web hosting and the web backend journey | Synthetic accounts, account export, SQLite checks, backup and local purge |
+| `web-live` | Website tests for auth, build, Coach, Studio, workouts, PCM capture and the live journey | Node exercises the website modules and in-process API with synthetic data. Browser and live provider behavior remain unverified. |
 | `app-static` | `node --test` on `scripts/ship-config.test.cjs`, `scripts/app-config.test.cjs` and `scripts/check-token-styles.test.cjs`; `npm run typecheck`; `npm run check:tokens` in `apps/form` | Expo config for development, internal and release builds, without a prebuild or native build; App TypeScript; token styles across `App.tsx` and `src/` with strict `src/variants`, ratcheted product debt in `scripts/token-style-baseline.json` and a planted-canary contract |
 | `form104-139` | Every `*.test.mjs` recursively in API `tests/wearables/` and `tests/direct-provider-transport/` | Synthetic wearable ingestion/providers/suggestions, persistence/checkpoints, upload/purge, canonical consumer and provider transport/auth coverage present at this SHA |
 | `form196` | API board `correction`, `board`, `persistence-races`; APP feature-board `controller` | Board correction and controller state, persistence and race regressions |
 | `form203` | APP API `community-group-role-controller`; community matching `controller` | Community role and matching controller regressions |
 | `form208` | API voice `standard-wire`, `turn-controller`; usage `standard-observation`, `standard-composition`, `live-composition`, `ledger`, `policy`; coaching route `standard-coaching-usage`; APP Standard `wire-codec` | Wire bounds and app/API interoperability, turn and synthetic usage accounting, including last-unit races, retries, failed and cancelled turns and per-account monthly resets |
-| `simulator-portable` | `python3 -B scripts/ci-ios-simulator.test.py`; `python3 -B scripts/ios_e2e.test.py` in `apps/form` | Portable build-driver and E2E helper lifecycle, evidence and diagnostic checks, without native compilation |
+| `simulator-portable` | `python3 -B scripts/ci-ios-simulator.test.py`; `python3 -B scripts/ios_e2e.test.py`; `python3 -B scripts/try-form.test.py` in `apps/form` | Portable build-driver and E2E helper lifecycle, evidence and diagnostic checks; the signing and test-server rules of `try-form.py`; without native compilation |
 | `native-e2e-backend` | API `tests/e2e/native-backend.test.ts` after compilation | Real local no-Origin authentication, allowlist, onboarding, deterministic legacy first plan, persisted workout/profile state, session revocation and owned-backend cleanup |
 | `native-e2e-app` | APP integration `account-switch-session`, `settings-mode-http`, `manual-progress-session`, `runtime-lifecycle-composition`; renderer `tests/renderer/onboarding-save.test.tsx` | App authentication, settings/manual-session lifecycle and injury save/navigation concurrency regressions affected by native journeys |
 | `app-journey` | Renderer `tests/renderer/journey.test.tsx` after `api-compile` | One person's first day through the app's own screens over a real local server process, from sign-up to Progress, with lost replies, a killed server and the app closing on the way; synthetic account, no device |
 
-To run a group, use `--group GROUP_ID` (repeatable). Board, Standard interop and
-both native E2E groups, `app-journey`, `lifecycle-runtime`, `lifecycle-wire-v2`, `plan-revision`, `grounding-synthetic` and `cohort-report` automatically include `api-compile` first: workers and app tests load
-fresh emitted JavaScript. Tests execute serially; intentional worker races
-remain intact. The only exception is `lifecycle-runtime`: it starts right after `api-compile` as
-duration-balanced whole-file shards beside the serial groups. Each shard runs its files with
+To run a group, use `--group GROUP_ID` (repeatable). Board, Standard interop,
+both native E2E groups, `app-journey`, `lifecycle-runtime`, `lifecycle-wire-v2`,
+`plan-revision`, `grounding-synthetic`, `cohort-report` and `web-api` automatically
+include `api-compile` to load fresh emitted JavaScript. The `web-live` group
+uses the API source hook and locked API dependencies without waiting for compilation.
+The runner can start independent groups together. After `api-compile`,
+`lifecycle-runtime` runs as duration-balanced whole-file shards. Each shard runs its files with
 `--test-concurrency=1`, and the receipt sums every shard's test, pass and skip counts. The exact argv and selected source paths are available through
-`--list` and each run's receipt. API source tests use the existing integration
-source hook, `--experimental-transform-types`, `--test-isolation=none` and
-`--test-concurrency=1`. That hook resolves missing relative `.js` imports to
+`--list` and each run's receipt. Both `web-live` and `form104-139` use the integration
+source hook, `--experimental-transform-types` and `--test-concurrency=1`.
+Only `form104-139` also disables test isolation for these source tests.
+The hook resolves missing relative `.js` imports to
 their canonical `.ts` files inside either the API or app source root, preserving
 native resolution when JavaScript exists. Its source resolver refuses symlinks
 and out-of-root fallback. Both loader files are included in receipt input digests.
@@ -162,10 +167,10 @@ corpus roots identified in `SOURCE-SNAPSHOT.json`. API `npm run build` also runs
 `build-projection.py` and `build-form-coverage.py`, which require that corpus;
 the public workflow deliberately invokes the TypeScript compiler separately.
 It does not invoke blanket API `npm test`, the full app runner, research
-projection/grounding/catalog qualification, website or adapter suites. Those
-existing tests remain unchanged, and full private Form qualification still
-belongs in the canonical private repository. This contract provides no live
-provider, medical, deployment, native build or visual acceptance claim. The
+projection/grounding/catalog qualification, the full website suite or adapter suites.
+Full private Form qualification still belongs in the canonical private repository.
+This contract provides no live provider, medical, deployment, native build
+or visual acceptance claim. The
 native backend group proves synthetic local HTTP behavior, not installed-app
 interaction. Native simulator compilation and launch evidence are separately
 provided by `Lift iOS simulator`; installed-app synthetic journeys are provided

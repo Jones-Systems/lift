@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
+import { signInMethodLabel } from '../api/settings';
 import type { SettingsSlotContext } from '../features/contract';
 import { activeGrant, sourceLabel } from '../features/account/AccountScreens';
 import { EQUIPMENT, EXPERIENCE, GOALS, MAX_GOALS, areasList, coachStyleOf, heightLabel, parseInjury, weightLabel } from '../features/onboarding/model';
@@ -66,7 +67,7 @@ export function SettingsScreen(ctx: SettingsScreenProps) {
 
 function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
   const model = useSettingsScreenModel(ctx);
-  const [page, setPage] = useState<'settings' | 'privacy'>('settings');
+  const [page, setPage] = useState<'settings' | 'privacy' | 'body-choices'>('settings');
   const [showClosure, setShowClosure] = useState(false);
   const [showExport, setShowExport] = useState(false);
   const [confirmation, setConfirmation] = useState<SessionCommand | null>(null);
@@ -118,6 +119,10 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
     return <AccountLifecycleScreen context={closure} backLabel={page === 'privacy' ? 'Privacy & data' : 'Settings'}
       onBack={() => setShowClosure(false)} />;
   }
+  if (page === 'body-choices') {
+    const { BodyFlow } = require('../body/BodyFlow') as typeof import('../body/BodyFlow');
+    return <BodyFlow accountId={account.accountId} appMode={ctx.appMode} entry="choices" onClose={() => setPage('privacy')} />;
+  }
   const exporter = facts.accountExport && ctx.lifecycle?.accountExport?.isCurrent() ? ctx.lifecycle.accountExport : null;
   if (showExport && exporter) {
     const { AccountExportScreen } = require('../account-lifecycle/AccountExportScreen') as typeof import('../account-lifecycle/AccountExportScreen');
@@ -132,7 +137,8 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
       {exporter ? <PlainAction label="Export your data" captureId="a-row-export" disabled={blocked}
         onPress={() => { if (!blocked && exporter.isCurrent()) setShowExport(true); }} /> : null}
       {deletion}
-    </>} onBack={() => setPage('settings')} /> : (
+    </>} onBack={() => setPage('settings')}
+      onBodyChoices={ctx.openBody ? () => setPage('body-choices') : undefined} /> : (
       <Screen testID="screen-settings" nav={<Nav back="Today" onBack={model.onBack} />}>
         <Gutter>
           <Title text="Settings" testID="a-settings-title" />
@@ -181,7 +187,8 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
             <AccountRow label="Equipment" value={preferences.equipment.map(key => EQUIPMENT.find(item => item.key === key)?.label ?? key).join(', ') || 'Not set'}
               testID="a-row-equipment" onPress={() => openDetail('training.equipment', 'equipment')} />
             <AccountRow label="Coach style" value={coachStyleOf(preferences)?.title ?? 'Not set'} testID="a-row-coach"
-              onPress={() => openDetail('training.coach', 'coach')} last={!ctx.openCuesIndex} />
+              onPress={() => openDetail('training.coach', 'coach')} last={!ctx.openCuesIndex && !ctx.openBaseline} />
+            {ctx.openBaseline ? <AccountRow label="Starting check" testID="a-row-baseline" onPress={ctx.openBaseline} last={!ctx.openCuesIndex} /> : null}
             {ctx.openCuesIndex ? <AccountRow label="Cues" value="By movement" testID="a-row-cues" onPress={() => model.onRow('training.cues')} last /> : null}
           </View>
         </SettingsGroup>
@@ -235,8 +242,7 @@ function SessionSettings({ ctx }: { ctx: SettingsSlotContext }) {
           </> : snapshot.settings.status === 'error' ? <Notice kind="error" announce text={snapshot.settings.error.message}
             action={{ label: 'Try again', onPress: model.onRefresh }} /> : <>
             <View>{facts.signInMethods.map((method, index) => <AccountRow key={method}
-              label={method === 'emailPassword' ? 'Email and password' : method === 'apple' ? 'Apple' : method === 'google' ? 'Google'
-                : facts.phoneSuffix ? `Phone · ending ${facts.phoneSuffix}` : 'Phone'}
+              label={signInMethodLabel(method, facts.phoneSuffix)}
               value={method === 'emailPassword' ? facts.email : method === 'phone' ? undefined : 'Connected'}
               testID={`a-row-sign-in-${method}`} onPress={method === 'emailPassword' ? openSecurity : undefined}
               last={index === facts.signInMethods.length - 1} />)}</View>
@@ -323,7 +329,9 @@ function PrivacyFacts({ facts }: { facts: readonly PrivacyFact[] }) {
     <AccountRow key={fact.label} label={fact.label} detail={fact.detail} last={index === facts.length - 1} />)}</View>;
 }
 
-function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; onBack: () => void; deletion: ReactNode }) {
+function PrivacyScreen({ model, onBack, onBodyChoices, deletion }: {
+  model: SettingsViewModel; onBack: () => void; onBodyChoices?: () => void; deletion: ReactNode;
+}) {
   const body = model.bodyPrivacy, links = policyLinks();
   return <Screen testID="screen-settings-privacy" nav={<Nav back="Settings" onBack={onBack} />}>
     <Gutter><Title text="Privacy & data" testID="a-privacy-title" /></Gutter>
@@ -342,8 +350,10 @@ function PrivacyScreen({ model, onBack, deletion }: { model: SettingsViewModel; 
           const choice = body[row];
           const available = !!model.openBodyChoice && !/not available|not offered|unavailable/i.test(choice.value);
           return <AccountRow key={row} label={choice.label} value={choice.value} testID={`a-body-${row}`}
-            onPress={available ? () => model.onBodyChoice(row) : undefined} last={index === rows.length - 1} />;
-        })}</View>
+            onPress={available ? () => model.onBodyChoice(row) : undefined} last={!onBodyChoices && index === rows.length - 1} />;
+        })}
+          {onBodyChoices ? <AccountRow label="About these choices" testID="a-body-choices-page" onPress={onBodyChoices} last /> : null}
+        </View>
         <Footnote text={PRIVACY.body} />
       </> : body?.status === 'loading' ? <LoadingSkeleton />
         : body?.status === 'error' ? <Notice kind="error" announce text={body.error.message} />

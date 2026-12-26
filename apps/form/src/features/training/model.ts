@@ -141,6 +141,14 @@ export const refreshing = <T,>(remote: Remote<T>): Remote<T> =>
 export const refreshFailed = <T,>(remote: Remote<T>, error: ServerError): Remote<T> =>
   (remote.status === 'ready' ? { ...remote, refreshing: false, refreshError: error } : { status: 'error', error });
 
+/** The newest page over the pages loaded before. If the two do not meet, the list starts again, so that nothing is missing between them. */
+export function newestOver(page: StoredHistory, loaded: StoredHistory): StoredHistory {
+  const met = page.nextBefore === null ? -1 : loaded.items.findIndex((x) => x.id === page.items.at(-1)?.id);
+  if (met < 0) return page;
+  const older = loaded.items.slice(met + 1).filter((x) => !page.items.some((y) => y.id === x.id));
+  return older.length ? { items: [...page.items, ...older], nextBefore: loaded.nextBefore } : page;
+}
+
 /* ---------------- loads (every API value stays in kg) ---------------- */
 
 export const KG_PER_LB = 0.45359237;

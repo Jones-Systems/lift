@@ -1,8 +1,8 @@
 // workout (settings-training v2 DESIGN #training, #remove-set; contracts.md#mode-matrix). Logs one active server session.
 // Both modes log sets as confirmed. Required-constraint cues and unknown/conflict notices look the same in both modes.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { AppMode, CuePreferences, Exercise, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
+import type { AppMode, Cue, CuePreferences, Exercise, PerformedSet, Preferences, Stats, WorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import { SetChips, type ChipState } from '../../variants/a/components';
 import { useTextScale, usePrefs } from '../../variants/a/theme';
@@ -11,10 +11,12 @@ import { mapExerciseKind } from '../movement/exerciseMapping';
 import type { MovementPorts } from '../movement/ports';
 import { useSessionAssessments } from '../movement/useSessionAssessments';
 import { useAnnounce } from '../shared/announce';
+import { movementWord } from '../shared/copy';
 import { Icon } from '../shared/icons';
+import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import {
-  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt, useScreenTitle,
+  Art, Fields, Gutter, MetaLine, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, Sheet, Spinner, StepperField, Txt, useScreenTitle, useUiCustomization,
 } from '../shared/ui';
 import { TC, trainingErrorCopy } from './copy';
 import {
@@ -29,11 +31,12 @@ type Workout = ReturnType<typeof useWorkout>;
 type LoadUnit = Preferences['loadUnit'];
 type Draft = { occurrenceId: string; reps: number; weightKg: number };
 
-export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit, stats, onLeave, onOpenCues, cueEdits = 0, movement = null }: {
+export function WorkoutScreen({ resources, appMode, workout, exercises, exerciseCatalogFailed, loadUnit, stats, onLeave, onOpenCues, cueEdits = 0, movement = null }: {
   resources: FormResources;
   appMode: AppMode;
   workout: Workout;
   exercises: Record<string, Exercise>;
+  exerciseCatalogFailed?: boolean;
   loadUnit: LoadUnit;
   stats: Stats | null;
   onLeave: () => void;
@@ -57,7 +60,12 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const [editing, setEditing] = useState<PerformedSet | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
-  const cues = useCues(resources, occurrence?.exerciseId ?? null, cueEdits);
+  // The set on the screen can be logged once. Every drawing shows what is next, so it starts over.
+  const tapped = useRef(false);
+  useLayoutEffect(() => { tapped.current = false; });
+  const showCues = useUiCustomization().config?.workouts.session.showCues ?? true;
+  const cues = useCues(resources, showCues && occurrence ? occurrence.exerciseId : null, cueEdits);
+  const { required, unavailable } = useRequiredConstraints(occurrences, exercises, occurrence?.exerciseId, exerciseCatalogFailed, cues);
   const voidAvailable = typeof resources.voidSet === 'function';
   const formChecks = useSessionAssessments(movement?.assessments ?? null, movement ? session.id : null);
   const active = session.status === 'active';
@@ -76,29 +84,39 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
     );
   }
 
-  const performed = setsOf(session, occurrence.id);
+  const commandFor = (setId: string) => commands.find((c) => c.payload.kind !== 'add' && c.payload.setId === setId) ?? null;
+  // A change that still has to be saved shows the numbers it changes the set to.
+  const performed = setsOf(session, occurrence.id).map((set) => {
+    const change = commandFor(set.id)?.payload;
+    return change?.kind === 'edit' ? { ...set, reps: change.changes.reps, weightKg: change.changes.weightKg } : set;
+  });
   const confirmed = performed.filter((s) => s.status === 'confirmed');
   const queuedAdds = commands.filter((c) => c.payload.kind === 'add' && c.payload.set.occurrenceId === occurrence.id);
+  const queuedSets = queuedAdds.flatMap((c) => (c.payload.kind === 'add' ? [c.payload.set] : []));
   const target = occurrence.target;
   const doneCount = confirmed.length;
-  const reachedTarget = doneCount >= target.setTarget;
+  // A set that still has to be saved is logged too: the screen moves on with the tap, not with the server's answer.
+  const loggedCount = doneCount + queuedSets.length;
+  const reachedTarget = loggedCount >= target.setTarget;
   const last = confirmed.at(-1);
-  // Prefill from the last confirmed set of this occurrence, otherwise the snapshot target.
-  const baseReps = last?.reps ?? target.repMax;
-  const baseKg = last?.weightKg ?? target.targetKg;
-  const current = draft && draft.occurrenceId === occurrence.id ? draft : { occurrenceId: occurrence.id, reps: baseReps, weightKg: baseKg };
+  // Prefill from the last logged set of this occurrence, otherwise the snapshot target.
+  const lastLogged = queuedSets.at(-1) ?? last;
+  const baseReps = lastLogged?.reps ?? target.repMax;
+  const baseKg = lastLogged?.weightKg ?? target.targetKg;
+  const entered = draft?.occurrenceId === occurrence.id ? draft : null;
+  const current = entered ?? { occurrenceId: occurrence.id, reps: baseReps, weightKg: baseKg };
   const next = occurrences[index + 1];
 
-  const commandFor = (setId: string) => commands.find((c) => c.payload.kind !== 'add' && c.payload.setId === setId) ?? null;
   const unknownNotice = notice?.kind === 'warning' ? notice : null;
 
   const logSet = () => {
+    if (tapped.current) return;
     const queued = commands.flatMap((c) => (c.payload.kind === 'add' ? [c.payload.set] : []));
     const accepted = workout.logSet({
       occurrenceId: occurrence.id, setNumber: nextSetNumber(session, occurrence.id, queued),
       reps: current.reps, weightKg: current.weightKg, status: 'confirmed',
     });
-    if (accepted) setDraft(null);
+    if (accepted) { tapped.current = true; setDraft(null); }
   };
   const focus = (id: string) => { setFocusId(id); setDraft(null); setListOpen(false); };
 
@@ -117,7 +135,6 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
 
   const best = advanced ? stats?.byExercise.find((b) => b.exerciseId === occurrence.exerciseId) : undefined;
   const totals = sessionTotals(session);
-  const required = exercise?.requiredConstraints ?? [];
   const kept = cues.status === 'ready' ? keptCues(cues.value) : [];
   const starred = cues.status === 'ready' ? starredCues(cues.value) : [];
   // Without a star the first kept cue stands in, and the person is invited to choose.
@@ -125,7 +142,8 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const otherCues = kept.filter((text) => !shownCues.includes(text));
   const chooseCue = cues.status === 'ready' && !!cues.value.primary && !starred.length && kept.length > 0;
 
-  const fields = finishUnresolved ? (
+  // With every planned set logged, only numbers the person entered are a set that is not logged.
+  const fields = finishUnresolved ? (entered || !reachedTarget) && (
     <Txt role="bodyStrong" testID="a-workout-held">
       {TC.notLogged(`${plural(current.reps, 'rep', 'reps')} · ${loadLabel(current.weightKg, loadUnit)}`)}
     </Txt>
@@ -169,9 +187,9 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   if (active && !reachedTarget) tableRows.push({ n: nextN, set: null, status: 'saved', current: true });
 
   const chips: ChipState[] = Array.from({ length: target.setTarget }, (_, i) =>
-    (i < doneCount ? 'done' : i === doneCount ? 'current' : 'not-started'));
+    (i < doneCount ? 'done' : i < loggedCount ? 'waiting' : i === loggedCount ? 'current' : 'not-started'));
 
-  const requiredBlock = required.length ? (
+  const requiredBlock = required?.length ? (
     <View style={s.cues} testID="a-workout-required">
       {required.map((c) => (
         <View key={c.id} style={s.locked}>
@@ -196,6 +214,10 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         </Gutter>
         {!advanced && !large ? <Gutter style={s.gap24}><Art /></Gutter> : null}
         <Section tight>
+          {active && unavailable ? (
+            <Notice kind="warning" captureId="a-workout-constraints-unavailable" announce
+              text="Current safety constraints are unavailable for this movement." />
+          ) : null}
           {requiredBlock}
           {shownCues.length ? (
             <View style={s.cues} testID="a-workout-cues">
@@ -217,9 +239,9 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
                 const c = row.set ? commandFor(row.set.id) : queuedAdds.find((q) => q.payload.kind === 'add' && q.payload.set.setNumber === row.n);
                 if (c) workout.retryCommand(c.key);
               }} />
-            : <SetChips label={`Set ${Math.min(doneCount + 1, target.setTarget)} of ${target.setTarget}`} chips={chips} reduceMotion={reduceMotion} register={false} />}
+            : <SetChips label={`Set ${Math.min(loggedCount + 1, target.setTarget)} of ${target.setTarget}`} chips={chips} reduceMotion={reduceMotion} register={false} />}
         </Section>
-        {active ? <Section tight>{fields}</Section> : null}
+        {active && fields ? <Section tight>{fields}</Section> : null}
         {workout.notice && workout.notice.kind !== 'warning' ? (
           <Section tight>
             <Notice kind={workout.notice.kind} text={workout.notice.text} announce
@@ -246,10 +268,13 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
           </Section>
         ) : null}
         {primary ? (
-          <Section tight>
-            <PrimaryAction label={primary.label} captureId="a-workout-primary" onPress={primary.onPress} disabled={primary.disabled} />
-            {reachedTarget ? <PlainAction label="Log another set" captureId="a-log-another" chevron={null} disabled={finishUnresolved} onPress={logSet} /> : null}
-          </Section>
+          // The same button asks for the next set, movement or step, and can lie under a sheet that closes.
+          <Settled page={[occurrence.id, loggedCount, listOpen, finishOpen, !!editing].join()}>
+            <Section tight>
+              <PrimaryAction label={primary.label} captureId="a-workout-primary" onPress={primary.onPress} disabled={primary.disabled} />
+              {reachedTarget ? <PlainAction label="Log another set" captureId="a-log-another" chevron={null} disabled={finishUnresolved} onPress={logSet} /> : null}
+            </Section>
+          </Settled>
         ) : null}
         {advanced ? (
           <Section tight>
@@ -279,7 +304,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         ) : null}
         <Section tight>
           <Txt role="meta" tone="secondary">{TC.confirmedOnly}</Txt>
-          <PlainAction label={`See all ${occurrences.length} movements`} captureId="a-all-movements" onPress={() => setListOpen(true)} />
+          <PlainAction label={`See ${occurrences.length === 1 ? '' : 'all '}${movementWord(occurrences.length)}`} captureId="a-all-movements" onPress={() => setListOpen(true)} />
         </Section>
         {workout.refresh.error ? (
           <Section tight>
@@ -288,7 +313,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         ) : null}
       </Screen>
 
-      <Sheet visible={listOpen} title={`${occurrences.length} movements`} onClose={() => setListOpen(false)}>
+      <Sheet visible={listOpen} title={movementWord(occurrences.length)} onClose={() => setListOpen(false)}>
         {occurrences.map((o) => {
           const done = setsOf(session, o.id).filter((x) => x.status === 'confirmed').length;
           return (
@@ -316,6 +341,35 @@ function firstOpen(session: WorkoutSession): string | null {
   const open = orderedOccurrences(session).find((o) =>
     setsOf(session, o.id).filter((x) => x.status === 'confirmed').length < o.target.setTarget);
   return open?.id ?? null;
+}
+
+function mergeConstraints(cached: Cue[] = [], catalog: Cue[] = [], fromCues: Cue[] = []) {
+  const byId = new Map(cached.map(c => [c.id, c]));
+  for (const c of catalog) byId.set(c.id, c);
+  for (const c of fromCues) if (!byId.has(c.id)) byId.set(c.id, c);
+  return [...byId.values()];
+}
+
+/** Keep this workout's known constraints through partial reads. Only a current catalog can clear them. */
+function useRequiredConstraints(occurrences: WorkoutSession['occurrences'], exercises: Record<string, Exercise>,
+  exerciseId: string | undefined, catalogFailed: boolean | undefined, cues: Remote<CuePreferences>) {
+  const known = useRef(new Map<string, Exercise['requiredConstraints']>());
+  const catalog = exerciseId ? exercises[exerciseId]?.requiredConstraints : undefined;
+  const unavailable = catalogFailed || !catalog;
+  const cached = exerciseId ? known.current.get(exerciseId) : undefined;
+  const fromCues = cues.status === 'ready' && cues.value.exerciseId === exerciseId ? cues.value.requiredConstraints : undefined;
+  const required = unavailable ? mergeConstraints(cached, catalog, fromCues) : catalog;
+  useLayoutEffect(() => {
+    for (const item of occurrences) {
+      const constraints = exercises[item.exerciseId]?.requiredConstraints;
+      if (constraints) known.current.set(item.exerciseId, catalogFailed
+        ? mergeConstraints(known.current.get(item.exerciseId), constraints) : constraints);
+    }
+  }, [occurrences, exercises, catalogFailed]);
+  useLayoutEffect(() => {
+    if (unavailable && exerciseId && required) known.current.set(exerciseId, required);
+  }, [unavailable, exerciseId, required]);
+  return { required, unavailable };
 }
 
 /** Cue preferences for the focused movement, fetched lazily. A failed load simply shows no personal cue. */
@@ -403,8 +457,10 @@ function FinishSheet({ visible, session, commands, complete, notice, onRetry, on
     <Sheet visible={visible} title={TC.finishTitle} onClose={onClose} testID="a-finish-sheet"
       actions={(
         <>
-          <PrimaryAction label="Finish workout" captureId="a-finish-confirm" disabled={settling}
-            loading={state?.status === 'pending'} onPress={onFinish} />
+          <Settled page={visible}>
+            <PrimaryAction label="Finish workout" captureId="a-finish-confirm" disabled={settling}
+              loading={state?.status === 'pending'} onPress={onFinish} />
+          </Settled>
           <PlainAction label={TC.keepGoing} chevron={null} placement="centered" onPress={onClose} />
         </>
       )}>
@@ -416,7 +472,7 @@ function FinishSheet({ visible, session, commands, complete, notice, onRetry, on
       {settling ? (
         <View style={s.row}><Spinner /><Txt role="meta" tone="secondary" style={s.flex}>{WAITING}</Txt></View>
       ) : null}
-      {state?.status === 'unknown' ? <Notice kind="warning" text={TC.writeUnknown} announce /> : null}
+      {state?.status === 'unknown' ? <Notice kind="warning" text={TC.finishUnknownSheet} announce /> : null}
       {state?.status === 'failed' || state?.status === 'conflict' ? <Notice kind="error" text={trainingErrorCopy(state.error, true)} announce /> : null}
     </Sheet>
   );

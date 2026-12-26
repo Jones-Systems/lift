@@ -158,11 +158,13 @@ function expectDetail(context: ActivityRuntimeContext, id: string, revision: num
   expect(screen.queryByText(new RegExp(id))).toBeNull();
 }
 afterEach(async () => {
+  jest.useRealTimers();
   await cleanup();
   for (const dispose of pendingCleanup.splice(0)) await dispose();
 });
 
 test('actual controls complete Basic manual backdate/review/save/server detail/fresh correction/reviewed void', async () => {
+  jest.useFakeTimers({ now: NEW_YORK_EVENING });
   const f = await mount(); await draft();
   expect(f.writes()).toHaveLength(0);
   expect(screen.queryByLabelText('Exercise 1 sets (optional)')).toBeNull();
@@ -247,6 +249,16 @@ test('Activity opened again the next morning shows and logs the new day', async 
     expect(day()).toBe('2026-11-15');
   } finally { jest.useRealTimers(); }
 });
+test('a day from another year says its year on every page, so a mistyped year is seen before saving', async () => {
+  jest.useFakeTimers({ now: new Date('2027-01-05T15:00:00Z') });
+  const f = await mount(); await openDay();
+  expect(screen.getByText('Tue, Nov 10, 2026')).toBeTruthy();
+  await tap('Log activity'); await tap('Press'); await tap('I don’t remember');
+  expect(screen.getByText('Tuesday, November 10, 2026')).toBeTruthy();
+  await tap('Review'); expect(screen.getByText('Tuesday, November 10, 2026')).toBeTruthy();
+  await tap('Save activity'); expect(screen.getByText('Saved to Tue, Nov 10, 2026.')).toBeTruthy();
+  expect((f.writes()[0]!.body as ActivityWrite).date.localDate).toBe('2026-11-10');
+});
 test('Activity left open moves on at midnight and on return to the app, but a day someone picked stays', async () => {
   jest.useFakeTimers({ now: NEW_YORK_EVENING });
   const { calls } = jest.mocked(AppState.addEventListener).mock, earlier = calls.length;
@@ -309,6 +321,7 @@ test('authoritative null calendar requires zone review and explicit confirmation
   expect(f.writes()[0]).toMatchObject({ path: '/v1/activity/calendar', body: { timeZone: 'America/New_York', confirmed: true } });
 });
 test('saved then failed detail read retains actual receipt and reports latest detail unavailable', async () => {
+  jest.useFakeTimers({ now: NEW_YORK_EVENING });
   const f = await mount({ failedDetail: true }); await draft(); await tap('Review'); await tap('Save activity');
   expect(screen.getByText('Saved to Tue, Nov 10.')).toBeTruthy();
   expect(screen.getByText('Saved, but the latest details didn’t load.')).toBeTruthy();
@@ -700,4 +713,21 @@ test('with two exercises, no two weight choices or number fields sound the same'
   expect(chips.length).toBeGreaterThanOrEqual(12);
   expect(new Set(chips).size).toBe(chips.length);
   expect(new Set(fields).size).toBe(fields.length);
+});
+test('adding or removing a set or an exercise says how many there are now', async () => {
+  const said = spoken();
+  await mount(); await draft(); await tap('Add sets, time or distance'); said.length = 0;
+  await tap('Add a set'); await tap('Add a set');
+  expect(said).toEqual(['1 set', '2 sets']);
+  await tap('Remove set 1');
+  expect(said.slice(2)).toEqual(['1 set']);
+  await tap('Add another exercise');
+  expect(said.slice(3)).toEqual(['2 exercises']);
+  await act(async () => { await fireEvent.press(screen.getByRole('button', { name: 'Add a set, Exercise 1' })); });
+  expect(said.slice(4)).toEqual(['2 sets, Exercise 1']);
+  await tap('Remove exercise 2');
+  expect(said.slice(5)).toEqual(['1 exercise']);
+  await tap('Review');
+  await act(async () => { await fireEvent.press(screen.getByLabelText('Back to Edit')); });
+  expect(said.slice(6)).toEqual([]);
 });
