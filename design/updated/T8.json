@@ -2,13 +2,14 @@
   "code": "T8",
   "title": "Training Journal",
   "state": "draft",
-  "summary": "A notebook that draws itself as you train.",
+  "summary": "A grown-up's sketchbook: ink, watercolour and handwriting that draw themselves as you train.",
   "changes": [
-    "The journal is now a hand-drawn sketchbook with watercolour and handwriting, not a ledger of ruled rows.",
-    "Today is written as a sentence beside a sketched person who shows your first movement.",
-    "Your group is a vine that grows a leaf for every workout you do together.",
-    "Opening the Workout tab shows the day's page and waits for you to press start.",
-    "Workout, Plan, Progress and Coach are first versions that are still being drawn."
+    "The ruled logbook is gone. Every page is now drawn by hand, with its own layout.",
+    "Today is written as a sentence beside a sketched figure, and your group grows a vine with a leaf for every workout.",
+    "Plan is a wandering trail of sketches, and a movement opens as a larger piece taped into the page, with every set and a swap.",
+    "The Workout tab shows the day's page and waits for you to press start, and each logged set is written in and stamped.",
+    "Rest is a painted landscape where the sun crosses the sky as your minute passes, and you can step back and forth.",
+    "Progress is a sentence you can change, with painted bars that grow, and History reads like a diary."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
