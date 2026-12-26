@@ -317,12 +317,19 @@ test('a delayed first discovery failure warns and retries with backoff and on fo
   expect(stored()).toEqual([]);
 });
 
-test('a stale edit answered while the shell covers Training stays for review when the workout returns', async () => {
+for (const cover of ['shell', 'inactive']) test(`a stale edit answered while covered (${cover}) stays for review when the workout returns`, async () => {
   const backend = recorded(), app = await openApp(backend); await press('Resume workout');
   await tap('a-setlog-1'); await fireEvent.press(screen.getAllByRole('button', { name: 'Decrease Reps' })[1]!);
   backend.other({ sets: [savedSet(1, { reps: 5, revision: 2 })] });
   const release = backend.hold('PATCH /v1/workout-sessions/open/sets/set-1');
-  await tap('a-set-save'); await app.cover(true); release(); await settle(); await app.cover(false);
+  await tap('a-set-save');
+  if (cover === 'shell') {
+    await app.cover(true); release(); await settle(); await app.cover(false);
+  } else {
+    const previous = AppState.currentState;
+    AppState.currentState = 'inactive';
+    try { release(); await settle(); } finally { AppState.currentState = previous; }
+  }
   expect(stored()[0]?.commands.map(entry => entry.key)).toEqual([backend.sent[0]!.key]);
   await tap('a-kept-open');
   expect(screen.getByText('Yours: 7 reps · 10 kg')).toBeTruthy();

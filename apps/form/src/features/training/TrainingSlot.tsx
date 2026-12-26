@@ -622,7 +622,7 @@ function useFinishedAway<S>({ session, left, elsewhere, said }: { session: S; le
 function useWatched(shown: boolean) {
   const hidden = useScreenHidden();
   const latest = useRef(shown); latest.current = shown && !hidden;
-  return () => latest.current && AppState.currentState !== 'background';
+  return () => latest.current && AppState.currentState === 'active';
 }
 /** What both kinds of workout get from the training home. */
 type QueueProps<S> = {
