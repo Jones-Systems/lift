@@ -1098,6 +1098,10 @@
           "file": "apps/form/src/features/auth/NativeSignInButtons.tsx"
         },
         {
+          "testID": "a-signin-facebook",
+          "file": "apps/form/src/features/auth/NativeSignInButtons.tsx"
+        },
+        {
           "testID": "a-signin-phone",
           "file": "apps/form/src/features/auth/AuthFlow.tsx"
         },
@@ -1153,7 +1157,7 @@
     {
       "id": "auth.social-buttons",
       "kind": "action",
-      "title": "Continue with Apple and Google",
+      "title": "Continue with Apple, Google and Facebook",
       "area": "auth",
       "sourceAnchors": [
         {
@@ -1168,6 +1172,10 @@
         },
         {
           "testID": "a-signin-google",
+          "file": "apps/form/src/features/auth/NativeSignInButtons.tsx"
+        },
+        {
+          "testID": "a-signin-facebook",
           "file": "apps/form/src/features/auth/NativeSignInButtons.tsx"
         }
       ],
@@ -1185,7 +1193,7 @@
       "mounted": "switch",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/auth.md",
-      "switch": "server offers Apple or Google sign-in (and the iPhone module is present)"
+      "switch": "server offers Apple, Google or Facebook sign-in (Google and Facebook also need their iPhone module set up in the build)"
     },
     {
       "id": "auth.email",
@@ -1429,6 +1437,7 @@
       "states": [
         "apple",
         "google",
+        "facebook",
         "phone"
       ],
       "variants": {

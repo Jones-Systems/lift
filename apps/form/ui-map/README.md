@@ -41,7 +41,7 @@ What a person can see in the Form app (`apps/form`): every screen, sheet and in-
 | `EXPO_PUBLIC_FORM_ACTIVITY=1` (with a server that has activity on) | Logging activity done outside a Form session |
 | `EXPO_PUBLIC_FORM_NEW_PLAN=1` (with a server that has starter plans on) | New plan from your details, on Today |
 
-Phone, Apple and Google sign-in, password reset, changing email, account deletion and account export depend on what the server says it offers, not on a build switch.
+Phone, Apple, Google and Facebook sign-in, password reset, changing email, account deletion and account export depend on what the server says it offers, not on a build switch. Google and Facebook also need their iPhone module set up in the build.
 
 On iPhone, [Membership](membership.md) also opens for accounts the server approves for a no-charge Form Plus preview, even without the sandbox switch.
 

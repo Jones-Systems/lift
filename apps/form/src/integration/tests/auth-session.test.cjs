@@ -80,9 +80,9 @@ test('unknown remote effects are preserved on stale phone callbacks and never au
  wait.resolve({challengeId:'old'});await assert.rejects(pending,{code:'session_changed',originalEffectUnknown:true});assert.equal(count,1);
 });
 
-const googleNonce = Buffer.alloc(32, 7).toString('base64url');
+const nativeNonce = Buffer.alloc(32, 7).toString('base64url');
 const configured = { status: 'configured_unverified' };
-const challengePath = '/api/auth/google/challenge', socialPath = '/api/auth/sign-in/social';
+const socialPath = '/api/auth/sign-in/social';
 const { isUserCancel } = load('features/shared/copy.ts', { '../../api/client': load('api/transport.ts') });
 
 function appleFixture(capabilities, waitForSheet) {
@@ -144,108 +144,178 @@ test('an Apple sheet cannot displace a newer sign-in on the same route', async (
   assert.equal(JSON.parse(f.storage.value).token, 'signed-new');
 });
 
-function googleFixture({ available = true, appleAvailable = true, google = { ...configured, nativeChallenge: 'nonce-v1' }, apple = configured,
-  identity = { token: 'native-proof' }, pauseAt } = {}) {
+const provisioned = { ...configured, nativeChallenge: 'nonce-v1' };
+const origin = 'https://form.example.invalid';
+function nativeFixture(provider, { available = true, appleAvailable = true, capability = provisioned, apple = configured,
+  identity = { token: 'native-proof' }, pauseAt, base = origin, challenge = { nonce: nativeNonce }, signed = true } = {}) {
   const calls = [], revoked = [], entered = deferred(), resume = deferred();
-  const storage = { value: null, async save(value) { this.value = JSON.parse(value).token; },
-    async clear() { this.value = null; }, async load() { return null; } };
+  const storage = { value: null, async save(value) { this.value = value; },
+    async clear() { this.value = null; }, async load() { return this.value; } };
   async function step(name) {
     calls.push(name);
     if (name === pauseAt) { entered.resolve(); await resume.promise; }
   }
-  const api = new FormTransport('https://form.example.invalid', storage, async (url, init) => {
+  const api = new FormTransport(base, storage, async (url, init) => {
     const route = new URL(url).pathname;
     await step(route);
-    if (route === '/v1/capabilities') return Response.json({ authentication: { google, apple } });
-    if (route === challengePath) return Response.json({ nonce: googleNonce });
+    if (route === '/v1/capabilities') return Response.json({ authentication: { [provider]: capability, apple } });
     if (route === '/api/auth/sign-out') {
       revoked.push(init.headers.Authorization);
       return Response.json({ success: true });
     }
     if (route === '/api/auth/sign-in/email') return Response.json({}, { headers: { 'set-auth-token': 'signed-new' } });
+    assert.equal(init.method, 'POST');
+    assert.equal(init.headers.Authorization, undefined);
+    assert.equal(init.credentials, 'omit');
+    assert.equal(init.redirect, 'error');
+    if (route === `/api/auth/${provider}/challenge`) {
+      assert.deepEqual(JSON.parse(init.body), {});
+      return Response.json(challenge);
+    }
     assert.equal(route, socialPath);
-    assert.deepEqual(JSON.parse(init.body), { provider: 'google', idToken: { token: 'native-proof', nonce: googleNonce } });
-    return Response.json({ token: 'raw-server-token', user: { id: 'synthetic' } }, { headers: { 'set-auth-token': 'signed-google' } });
+    assert.deepEqual(JSON.parse(init.body), { provider, idToken: { token: 'native-proof', nonce: nativeNonce } });
+    return Response.json({ token: 'raw-server-token', user: { id: 'synthetic' } },
+      { headers: signed ? { 'set-auth-token': `signed-${provider}` } : {} });
   });
-  const { signInWithGoogle } = load('api/googleSignIn.ts', {
+  async function requestIdentity(nonce) {
+    assert.equal(nonce, nativeNonce);
+    await step('native');
+    if (identity instanceof Error) throw identity;
+    return identity;
+  }
+  const mocks = {
     './client': { ...load('api/transport.ts'), formApi: api },
     './resources': { formResources: { capabilities: () => api.request('/v1/capabilities') } },
     'expo-apple-authentication': { isAvailableAsync: async () => appleAvailable },
-    '../native/googleSignIn': { googleSignInAvailable: () => available, requestGoogleIdentity: async nonce => {
-      assert.equal(nonce, googleNonce);
-      await step('native');
-      if (identity instanceof Error) throw identity;
-      return identity;
-    } },
-  });
-  const auth = createAuthSession(api, { google: signInWithGoogle });
+  };
+  const action = provider === 'google'
+    ? load('api/googleSignIn.ts', { ...mocks,
+      '../native/googleSignIn': { googleSignInAvailable: () => available, requestGoogleIdentity: requestIdentity },
+    }).signInWithGoogle
+    : load('api/facebookSignIn.ts', { ...mocks,
+      '../native/facebookSignIn': { facebookSignInAvailable: () => available, requestFacebookIdentity: requestIdentity },
+    }).signInWithFacebook;
+  const auth = createAuthSession(api, { [provider]: action });
   auth.activate();
   return { auth, api, storage, calls, revoked, entered: entered.promise, resume: resume.resolve };
 }
 
-test('Google exchanges the server challenge only on explicit sign-in and adopts the signed session', async () => {
-  const f = googleFixture();
-  assert.deepEqual(f.calls, []);
-  await f.auth.identity('google');
-  assert.deepEqual(f.calls, ['/v1/capabilities', challengePath, 'native', socialPath]);
-  assert.equal(f.storage.value, 'signed-google');
-});
+for (const [provider, name] of [['google', 'Google'], ['facebook', 'Facebook']]) {
+  const challengePath = `/api/auth/${provider}/challenge`;
+  test(`${name} exchanges the server challenge only on explicit sign-in and adopts the signed session`, async () => {
+    const f = nativeFixture(provider, { identity: { token: 'native-proof', user: {}, accessToken: 'unused' } });
+    assert.deepEqual(f.calls, []);
+    await f.auth.identity(provider);
+    assert.deepEqual(f.calls, ['/v1/capabilities', challengePath, 'native', socialPath]);
+    assert.deepEqual(JSON.parse(f.storage.value), { version: 1, baseURL: origin, token: `signed-${provider}` });
+  });
 
-test('Google requires native support and current server and device support for both providers', async () => {
-  for (const options of [{ available: false }, { appleAvailable: false }, { google: { status: 'unconfigured' } },
-    { apple: { status: 'unconfigured' } }, { google: { status: 'unknown' } }, { apple: null },
-    { google: configured }, { google: { ...configured, nativeChallenge: 'unsupported' } }]) {
-    const f = googleFixture(options);
-    const code = 'google' in options || 'apple' in options ? 'google_unconfigured' : 'google_unavailable';
-    await assert.rejects(f.auth.identity('google'), { code });
-    assert.deepEqual(f.calls, options.available === false ? [] : ['/v1/capabilities']);
+  test(`${name} requires native support, HTTPS, current server provisioning and Apple availability`, async () => {
+    for (const options of [{ available: false }, { appleAvailable: false }, { base: 'http://127.0.0.1:9' },
+      { capability: { ...provisioned, status: 'unconfigured' } }, { capability: { ...provisioned, status: 'unknown' } },
+      { apple: { status: 'unconfigured' } }, { apple: null }, { capability: null },
+      { capability: configured }, { capability: { ...configured, nativeChallenge: 'unsupported' } }]) {
+      const f = nativeFixture(provider, options);
+      const code = 'capability' in options || 'apple' in options ? `${provider}_unconfigured` : `${provider}_unavailable`;
+      await assert.rejects(f.auth.identity(provider), { code });
+      assert.deepEqual(f.calls, options.available === false || options.base ? [] : ['/v1/capabilities']);
+      assert.equal(f.storage.value, null);
+    }
+  });
+
+  test(`${name} sheet cancellation follows the silent Apple cancellation path without a session exchange`, async () => {
+    const f = nativeFixture(provider, { identity: null });
+    await assert.rejects(f.auth.identity(provider), isUserCancel);
+    assert.deepEqual(f.calls, ['/v1/capabilities', challengePath, 'native']);
     assert.equal(f.storage.value, null);
-  }
-});
+  });
 
-test('Google sheet cancellation follows the silent Apple cancellation path without a session exchange', async () => {
-  const f = googleFixture({ identity: null });
-  await assert.rejects(f.auth.identity('google'), isUserCancel);
-  assert.deepEqual(f.calls, ['/v1/capabilities', challengePath, 'native']);
-  assert.equal(f.storage.value, null);
-});
+  test(`native ${name} failures do not expose SDK details or send a proof`, async () => {
+    const f = nativeFixture(provider, { identity: new Error('synthetic private SDK detail') });
+    await assert.rejects(f.auth.identity(provider), { code: `invalid_${provider}_response`, message: `${name} sign-in could not be verified.` });
+    assert.deepEqual(f.calls, ['/v1/capabilities', challengePath, 'native']);
+    assert.equal(f.storage.value, null);
+  });
 
-test('native Google failures are distinct from cancellation and do not expose SDK details or send a proof', async () => {
-  const f = googleFixture({ identity: new Error('synthetic private SDK detail') });
-  await assert.rejects(f.auth.identity('google'), { code: 'invalid_google_response', message: 'Google sign-in could not be verified.' });
-  assert.deepEqual(f.calls, ['/v1/capabilities', challengePath, 'native']);
-  assert.equal(f.storage.value, null);
-});
+  test(`backgrounding during ${name} sign-in fences each stage, including cleanup of a late signed session`, async () => {
+    const stages = ['/v1/capabilities', challengePath, 'native', socialPath];
+    for (const pauseAt of stages) {
+      const f = nativeFixture(provider, { pauseAt });
+      const pending = f.auth.identity(provider);
+      await f.entered;
+      f.auth.deactivate(); f.auth.activate();
+      f.resume();
+      await assert.rejects(pending, { code: 'session_changed' });
+      const expected = stages.slice(0, stages.indexOf(pauseAt) + 1);
+      if (pauseAt === socialPath) expected.push('/api/auth/sign-out');
+      assert.deepEqual(f.calls, expected);
+      assert.deepEqual(f.revoked, pauseAt === socialPath ? [`Bearer signed-${provider}`] : []);
+      assert.equal(f.storage.value, null);
+    }
+  });
 
-test('backgrounding during Google sign-in fences each stage, including cleanup of a late signed session', async () => {
-  const stages = ['/v1/capabilities', challengePath, 'native', socialPath];
-  for (const pauseAt of stages) {
-    const f = googleFixture({ pauseAt });
-    const pending = f.auth.identity('google');
+  test(`a ${name} sheet cannot displace a newer session even when the route stays mounted`, async () => {
+    const f = nativeFixture(provider, { pauseAt: 'native' });
+    const pending = f.auth.identity(provider);
     await f.entered;
-    f.auth.deactivate(); f.auth.activate();
+    await f.api.signIn('later@example.invalid', 'synthetic-password');
     f.resume();
     await assert.rejects(pending, { code: 'session_changed' });
-    const expected = stages.slice(0, stages.indexOf(pauseAt) + 1);
-    if (pauseAt === socialPath) expected.push('/api/auth/sign-out');
-    assert.deepEqual(f.calls, expected);
-    assert.deepEqual(f.revoked, pauseAt === socialPath ? ['Bearer signed-google'] : []);
+    assert.equal(f.calls.includes(socialPath), false);
+    assert.equal(JSON.parse(f.storage.value).token, 'signed-new');
+  });
+}
+
+test('Facebook rejects unusable challenges before prompting and never stores an unsigned server token', async () => {
+  for (const challenge of [{ nonce: 'short' }, { nonce: 'A'.repeat(42) + 'B' }, { nonce: nativeNonce, session: {} }]) {
+    const f = nativeFixture('facebook', { challenge });
+    await assert.rejects(f.auth.identity('facebook'), { code: 'invalid_facebook_challenge' });
+    assert.deepEqual(f.calls, ['/v1/capabilities', '/api/auth/facebook/challenge']);
     assert.equal(f.storage.value, null);
   }
+  const f = nativeFixture('facebook', { signed: false });
+  await assert.rejects(f.auth.identity('facebook'), { code: 'missing_session' });
+  assert.equal(f.storage.value, null);
 });
 
-test('a Google sheet cannot displace a newer session even when the route stays mounted', async () => {
-  const f = googleFixture({ pauseAt: 'native' });
-  const pending = f.auth.identity('google');
-  await f.entered;
-  await f.api.signIn('later@example.invalid', 'synthetic-password');
-  f.resume();
-  await assert.rejects(pending, { code: 'session_changed' });
-  assert.equal(f.calls.includes(socialPath), false);
-  assert.equal(f.storage.value, 'signed-new');
+test('Facebook transport requires HTTPS and a canonical nonce even outside the sign-in screen', async () => {
+  const insecure = fixture();
+  const proof = { token: 'native-proof', nonce: nativeNonce, user: { email: 'extra@example.invalid' }, accessToken: 'unused' };
+  await assert.rejects(insecure.api.facebookChallenge(), { code: 'facebook_unavailable' });
+  await assert.rejects(insecure.api.signInIdentity('facebook', proof), { code: 'facebook_unavailable' });
+  assert.deepEqual(insecure.calls, []);
+
+  const f = nativeFixture('facebook');
+  await assert.rejects(f.api.signInIdentity('facebook', { token: proof.token }), { code: 'invalid_identity_proof' });
+  await f.api.signIn('existing@example.invalid', 'synthetic-password');
+  await f.api.facebookChallenge();
+  await f.api.signInIdentity('facebook', proof);
+  assert.deepEqual(f.calls, ['/api/auth/sign-in/email', '/api/auth/facebook/challenge', socialPath]);
 });
 
-test('native provider buttons require both SDKs and block either action during a pending sheet', async () => {
+test('a Facebook account restores and signs out with just the Form session when the provider is unavailable', async () => {
+  const f = nativeFixture('facebook', { capability: { ...provisioned, status: 'verified' } });
+  await f.auth.identity('facebook');
+  const calls = [];
+  const restored = new FormTransport(origin, f.storage, async (url, init) => {
+    const route = new URL(url).pathname;
+    calls.push([route, init.headers.Authorization]);
+    if (route === '/v1/me') return Response.json({ accountId: 'returning' });
+    if (route === '/v1/me/settings') return Response.json({ identity: { signInMethods: ['facebook'] } });
+    assert.equal(route, '/api/auth/sign-out');
+    return Response.json({ success: true });
+  });
+  const auth = createAuthSession(restored);
+  auth.activate();
+  assert.equal(await restored.restore(), true);
+  assert.deepEqual((await restored.request('/v1/me/settings')).identity.signInMethods, ['facebook']);
+  await assert.rejects(auth.identity('facebook'), { code: 'identity_unavailable' });
+  await restored.signOut();
+  assert.equal(f.storage.value, null);
+  assert.deepEqual(calls, ['/v1/me', '/v1/me/settings', '/api/auth/sign-out'].map(route => [route, 'Bearer signed-facebook']));
+});
+
+test('native provider buttons require Apple and block other actions during any pending sheet', async () => {
   const jsx = (type, props) => ({ type, props });
   let google = false, apple = false;
   const bindings = [], pressed = [];
@@ -257,22 +327,40 @@ test('native provider buttons require both SDKs and block either action during a
     '../../native/googleSignIn': { googleSignInAvailable: () => google },
     '../shared/announce': { useAnnounce() {} },
     '../shared/tokens': { t: { space: { s48: 48 } } },
-    '../shared/ui': { Stack: 'Stack', Txt: 'Txt' },
+    '../shared/ui': { Stack: 'Stack', Txt: 'Txt', OutlineAction: 'OutlineAction' },
   });
   assert.equal(await loadNativeSignInButtons(), null);
+  assert.equal(await loadNativeSignInButtons({ google: false, facebook: true }), null);
   google = true;
   assert.equal(await loadNativeSignInButtons(), null);
   assert.deepEqual(bindings, []);
   apple = true;
+  const FacebookButtons = await loadNativeSignInButtons({ google: false, facebook: true });
+  const [, absent, facebook] = FacebookButtons({ active: null, onPress: provider => pressed.push(provider) }).props.children;
+  assert.deepEqual(bindings, []);
+  assert.equal(absent, null);
+  assert.equal(facebook.props.label, 'Continue with Facebook');
+  facebook.props.onPress();
+  assert.deepEqual(pressed.splice(0), ['facebook']);
   const Buttons = await loadNativeSignInButtons();
   assert.deepEqual(bindings, ['FormGoogleSignIn']);
   for (const active of ['google', 'apple', null]) {
-    const [appleButton, googleButton] = Buttons({ active, onPress: provider => pressed.push(provider) }).props.children;
+    const [appleButton, googleButton, noFacebook] = Buttons({ active, onPress: provider => pressed.push(provider) }).props.children;
     assert.equal(appleButton.type, 'AppleButton');
     assert.equal(googleButton.type, 'GoogleButton');
+    assert.equal(noFacebook, null);
     assert.equal(googleButton.props.disabled, active !== null);
     appleButton.props.onPress();
     googleButton.props.onPress();
-    assert.deepEqual(pressed, active ? [] : ['apple', 'google']);
+    assert.deepEqual(pressed.splice(0), active ? [] : ['apple', 'google']);
+  }
+  const All = await loadNativeSignInButtons({ google: true, facebook: true });
+  for (const active of ['google', 'apple', 'facebook']) {
+    const [appleButton, googleButton, facebookButton, waiting] = All({ active, onPress: provider => pressed.push(provider) }).props.children;
+    assert.equal(facebookButton.props.disabled, true);
+    assert.equal(facebookButton.props.loading, active === 'facebook');
+    if (active === 'facebook') assert.equal(waiting.props.children, 'Waiting for Facebook…');
+    for (const button of [appleButton, googleButton, facebookButton]) button.props.onPress();
+    assert.deepEqual(pressed, []);
   }
 });

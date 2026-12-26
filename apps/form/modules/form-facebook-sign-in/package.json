@@ -1,0 +1,12 @@
+{
+  "name": "form-facebook-sign-in",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Optional Facebook Limited Login identity proof for Form on iOS",
+  "license": "UNLICENSED",
+  "swiftPackage": {
+    "url": "https://github.com/meta/facebook-ios-sdk.git",
+    "version": "19.1.0",
+    "products": ["FacebookCore", "FacebookLogin"]
+  }
+}

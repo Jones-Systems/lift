@@ -124,6 +124,7 @@ async function fixture(options = {}) {
     'api/transport.ts': transport,
     'api/client.ts': { ...transport, formApi: null, commandKey: () => 'synthetic-command-' + (++keys) },
     'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false },
+    './api/facebookSignIn': {}, './native/facebookSignIn': { facebookSignInAvailable: () => false },
     'body/index.ts': { bodyPrivacySummary: () => ({ status: 'unavailable', reason: 'synthetic' }) },
     'native/runtime.ts': { FormNativeError, bindFormNativeModule: () => ({ module: speechNative }) },
     'account-lifecycle/native.ts': {},

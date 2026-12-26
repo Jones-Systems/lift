@@ -9,6 +9,7 @@ import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { getMigrations } from 'better-auth/db/migration';
 import { createAuth, type SocialProviders } from './auth.js';
+import { nativeFacebookAvailable } from './credentials/facebook.js';
 import { nativeGoogleAvailable } from './credentials/google.js';
 import { credentialAuthProxy } from './credentials/proxy.js';
 import { credentialMailFor, type CredentialMailPort } from './credentials/mail.js';
@@ -331,6 +332,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(config.socialProviders ? { socialProviders: config.socialProviders } : {}), ...(phone ? { phone } : {}),
       ...(config.credentialMail ? { credentialMail: config.credentialMail } : {}) });
     const providers = Object.entries(config.socialProviders ?? {}).filter(([, provider]) => !!provider).map(([name]) => name);
+    const nativeFacebook = config.socialProviders?.facebook && nativeFacebookAvailable(await auth.$context);
     runtime?.stage('server:auth-schema');
     const schema = await getMigrations(auth.options);
     if (schema.toBeCreated.length || schema.toBeAdded.length || schema.unsafeChanges.length || schema.schemaProblems.length)
@@ -403,7 +405,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
           ? { status: 'configured_unverified', ...(nativeGoogleAvailable(config.socialProviders.google) ? { nativeChallenge: 'nonce-v1' } : {}) }
           : { status: 'unconfigured' },
         apple: { status: config.socialProviders?.apple ? 'configured_unverified' : 'unconfigured' },
-        facebook: { status: config.socialProviders?.facebook ? 'configured_unverified' : 'unconfigured' },
+        facebook: { status: config.socialProviders?.facebook ? 'configured_unverified' : 'unconfigured',
+          ...(nativeFacebook ? { nativeChallenge: 'nonce-v1' } : {}) },
         phone: { status: phone ? 'configured_unverified' : 'unconfigured' },
         session: { transport: 'signed_bearer_or_cookie', expiresInSeconds: 604800 },
       },
