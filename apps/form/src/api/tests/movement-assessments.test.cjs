@@ -18,7 +18,7 @@ function load(relative) {
   }, module, module.exports);
   return module.exports;
 }
-const { createMovementAssessmentStore, decodeMovementAssessment, decodeMovementCapabilities } = load('api/movementAssessments.ts');
+const { createMovementAssessmentStore, decodeMovementAssessment, decodeMovementCapabilities, matchesAssessment } = load('api/movementAssessments.ts');
 const { ApiError } = load('api/transport.ts');
 
 const id = '0b6f8a2e-1c1d-4c55-9f00-000000000001';
@@ -294,6 +294,25 @@ test('a failed page restricts all changed, unreadable and duplicate IDs without 
   await f.store.deleteMovementAssessment('changed', 'verified', verified);
   assert.equal(f.calls.at(-1)[1], 'DELETE');
 });
+
+for (const [reason, failed] of [
+  ['a replacement at row 201', { items: [saved(), ...Array.from({ length: 199 }, (_, n) => saved({ id: `other-${n}` })), saved({ schemaVersion: 2 })] }],
+  ['an echoed workout filter', { workoutSessionId: 'session-1', items: [saved({ schemaVersion: 2 })] }],
+  ['an invalid envelope with identical duplicates', { accountId: 'other', items: [saved(), saved()] }],
+  ['an invalid envelope with a changed record', { deleted: true, items: [saved({ setRevision: 3 })] }],
+]) {
+  test(`a rejected page with ${reason} revokes the cached Delete before dispatch`, async () => {
+    let page = { items: [saved()] };
+    const f = fixture(async (_, method) => method === 'DELETE' ? { id, deleted: true } : page);
+    const [cached] = (await f.store.listMovementAssessments()).items;
+    assert.equal(matchesAssessment(f.store.identities.snapshot(), cached), true);
+    page = failed;
+    await assert.rejects(f.store.listMovementAssessments({ workoutSessionId: 'session-1' }), { code: 'invalid_response' });
+    await assert.rejects(f.store.deleteMovementAssessment(id, 'blocked', cached), { code: 'invalid_response' });
+    assert.equal(matchesAssessment(f.store.identities.snapshot(), cached), false);
+    assert.equal(f.calls.some(([, method]) => method === 'DELETE'), false);
+  });
+}
 
 test('a disputed check cannot be deleted until a clean read confirms that ID', async t => {
   t.mock.method(console, 'warn', () => {});

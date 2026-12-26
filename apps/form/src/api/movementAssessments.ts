@@ -522,6 +522,24 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
       throw error;
     }
   };
+  // Even a rejected envelope or oversized page can revoke permission. No failed page can grant it.
+  const restrictFailedPage = (raw: unknown) => {
+    const items = record(raw) && sentField(raw, 'items');
+    if (!Array.isArray(items)) return;
+    const known = identities.snapshot(), seen = new Set<string>(), restricted = new Set<string>();
+    for (let i = 0; i < items.length; i++) {
+      const item = sentField(items, String(i));
+      const id = sentAssessmentId(item);
+      if (!id) continue;
+      if (seen.has(id)) { restricted.add(id); continue; }
+      seen.add(id);
+      try {
+        if (known.get(id)?.state === 'readable' && matchesAssessment(known, decodeMovementAssessment(item, asked))) continue;
+      } catch { /* An unreadable replacement also invalidates an open confirmation. */ }
+      restricted.add(id);
+    }
+    if (restricted.size) identities.quarantine([...restricted]);
+  };
   return Object.freeze({
     identities,
     async saveMovementAssessment(input, key) {
@@ -549,28 +567,18 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
     async listMovementAssessments(filters, resolution) {
       const before = identities.snapshot();
       const path = `/v1/movement-assessments${listQuery(filters)}`;
-      const row = fields(await call(path), ['items'], { asked });
-      const about = (['workoutSessionId', 'exerciseKind'] as const).filter(name => filters?.[name] !== undefined);
-      const sent = array(row.items, MOVEMENT_LIMITS.listMax);
+      const raw = await call(path);
       let page: MovementAssessmentList;
       try {
+        const row = fields(raw, ['items'], { asked });
+        const about = (['workoutSessionId', 'exerciseKind'] as const).filter(name => filters?.[name] !== undefined);
+        const sent = array(row.items, MOVEMENT_LIMITS.listMax);
         checkAssessmentIds(sent);
         page = replyItems('form check', sent, item => decodeMovementAssessment(item, asked), {
           asked: { ...asked, ...Object.fromEntries(about.map(name => [name, filters?.[name]])) }, needed: ['accountId', ...about], keep: ['setId', 'exerciseOccurrenceId'] });
         if (about.some(name => page.items.some(item => item[name] !== filters?.[name]))) throw invalid();
       } catch (error) {
-        // A failed page can revoke permission but never grant it. Inspect even siblings after the first bad row.
-        const restricted = new Set(error instanceof AssessmentConflict ? error.ids : []);
-        const known = identities.snapshot();
-        for (const item of sent) {
-          const id = sentAssessmentId(item);
-          if (!id || restricted.has(id)) continue;
-          try {
-            if (matchesAssessment(known, decodeMovementAssessment(item, asked))) continue;
-          } catch { /* An unreadable replacement also invalidates an open confirmation. */ }
-          restricted.add(id);
-        }
-        if (restricted.size) identities.quarantine([...restricted]);
+        restrictFailedPage(raw);
         throw error;
       }
       // Progress combines overlapping pages. No single page can resolve a dispute in that combined list.
