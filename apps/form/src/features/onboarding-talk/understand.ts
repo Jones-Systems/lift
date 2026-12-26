@@ -1,7 +1,7 @@
 // What the coach hears: ordinary spoken or typed English in, the answers in model.ts out. Local, deterministic and small,
 // because it runs on every word as it arrives. It only reports what was said: nothing here guesses, scores or diagnoses.
 import {
-  CARE_AREAS, DAY_KEYS, GEAR, MAX_GOALS, NO_CARE, suggestDays,
+  CARE_AREAS, DAY_KEYS, GEAR, GOALS, MAX_GOALS, list, NO_CARE, suggestDays,
   type AgeBand, type Answers, type Care, type CareArea, type DayKey, type Experience, type Gear, type Goal, type Minutes,
   type Place, type SlotId, type TurnId, type Worsening,
 } from './model';
@@ -19,6 +19,10 @@ export type Heard = Readonly<{
   /** Words that match the "get help now" list. Errs towards true. */
   urgent: boolean;
   asksWhy: boolean;
+  /** One honest line when the answer had to be changed to fit: "25? I’ll plan for 20." */
+  note?: string;
+  /** These words say that something is new, severe or getting worse. */
+  worse?: boolean;
 }>;
 
 const SLOT_ORDER: readonly SlotId[] = ['goal', 'experience', 'days', 'minutes', 'place', 'gear', 'care', 'age'];
@@ -174,11 +178,11 @@ const PHRASES = phraseBook({
     '(kid|toddler|toddlers|nieces|nephews|niece|nephew)', 'little (ones|one)', 'family', '(keep|keeping) up with (my|our) (wife|husband|partner|spouse)',
   ],
   'goal daily': [
-    '(stairs|staircase|groceries|grocery|shopping|luggage|suitcase|suitcases|housework|gardening|chores|errands|jars|everyday|mobility|independent|independence)',
+    '(stairs|staircase|groceries|grocery|shopping|luggage|suitcase|suitcases|housework|chores|errands|jars|everyday|mobility|independent|independence)',
     '(heavy|shopping|grocery)? bags', '(get|getting|stand|standing) (up|back up)', '(get|getting) down (on|to)? (the)? (floor|ground)?', '(get|getting) (around|about)',
     '(out of|up from|off|up off|down to|up out of|in and out of) (a|the|my)? (chair|chairs|sofa|couch|seat|bed|floor|ground|toilet|car|bath)', '(low|deep) (chair|sofa|seat)',
     '(everyday|daily|every day) (life|things|stuff|tasks|jobs|living|activities)', 'day to day (life|things|stuff)?', '(live|living|manage|managing|cope|coping) on my own',
-    '(look|looking) after myself', '(jobs|things)? around the house', '(walk|walking) the dog', '(stay|staying|keep|keeping|be|being) (mobile|active)', '(stay|keep|keeping) moving', 'in my own home',
+    '(look|looking) after myself', '(jobs|things)? around the house', '(stay|staying|keep|keeping|be|being) (mobile|active)', '(stay|keep|keeping) moving', 'in my own home',
     '(carry|carrying|lift|lifting) (heavy)? (things|stuff|boxes)',
   ],
   'goal steady': [
@@ -187,11 +191,33 @@ const PHRASES = phraseBook({
     "(don't|not|never) want to (fall|be falling|have a fall|end up falling)", '(avoid|prevent|stop) (a|having a|any) (fall|falls)',
   ],
   'goal stronger': [
-    '(stronger|strengthen|strengthening|fitter|healthier|fitness)', '(get|getting|be|being|become|feel|feeling|stay|staying|keep|keeping|grow) (really|properly|big and|fit and)? strong',
-    '(more|build|building|gain|gaining|improve|improving|regain|get my|overall|general|some) strength (back)?', 'my strength back', '(get|getting|be|stay|staying|keep|keeping|feel) (fit|healthy)',
-    '(in|into) (better|good)? shape', '(my|strong|better|healthy) bones', 'bone (density|health|strength)',
+    '(stronger|strengthen|strengthening)', '(get|getting|be|being|become|feel|feeling|stay|staying|keep|keeping|grow) (really|properly|big and|fit and)? strong',
+    '(more|build|building|gain|gaining|improve|improving|regain|get my|overall|general|some) strength (back)?', 'my strength back',
   ],
-  'goal stronger weak': ['strength', 'strong', 'strength (training|work|workouts|workout|exercises)', 'feel (better|good|great)', '(golf|tennis|hiking|hikes|skiing|running|cycling|sport|sports|pickleball|swimming|dancing)', '(push|pull|press) ups'],
+  // Ordinary reasons that are not on a button: each goes to the nearest goal and keeps the person's own words (see OWN).
+  'own socks': ['(put|putting|pull|pulling) (on)? (my)? (own)? (socks|shoes|tights|boots) (on)?'],
+  'own laces': ['(tie|tying) my (own)? (shoes|laces|shoelaces)'],
+  'own weight': ['(lose|losing|drop|dropping|shed) (some|a bit of|a little|the|my)? (weight|pounds|fat|belly)', '(slim|slimming) (down)?', 'weight loss', 'trim down'],
+  'own fit': ['(get|getting|be|keep|keeping|stay|staying|feel) (fit|fitter)', 'fitter', 'fitness'],
+  'own reshape': ['(get|getting) back (in|into|to) (better|good)? shape'],
+  'own shape': ['(in|into) (better|good)? shape'],
+  'own energy': ['(more|some|better) energy', 'less tired', '(feel|be|feeling) more energetic', 'energy'],
+  'own sleep': ['(sleep|sleeping) (better|well|through)', '(better|good) sleep'],
+  'own feel': ['(feel|feeling) (better|good|great|well|like myself again)', '(feel|feeling) (better|good) about myself'],
+  'own fivek': ['(run|running|do|doing) (a|my first)? (5k|# k|parkrun|race)', '# k'], 'own marathon': ['(run|running|do|doing)? (a|half|a half)? marathon'],
+  'own run': ['(run|running|jog|jogging|runner)'], 'own golf': ['(golf|golfing|golfer)'], 'own tennis': ['tennis'], 'own pickleball': ['pickleball'], 'own sport': ['(sport|sports|football|soccer|basketball|badminton|squash)'],
+  'own swim': ['(swim|swimming|swimmer)'], 'own cycle': ['(cycling|cycle)'], 'own hike': ['(hike|hikes|hiking)'], 'own ski': ['(ski|skiing|skier)'], 'own dance': ['(dance|dancing|dancer)'],
+  'own garden': ['gardening', "can't garden", '(to|and) garden', '(work|working|dig|digging) in (the|my) (garden|yard)', '(the|my) garden', 'yard work'],
+  'own travel': ['(travel|traveling|travelling|trips|vacation|vacations|holidays)', '(go|going) (on|away) (on)? (holiday|vacation)', 'see the world'],
+  'own doctor': ['(doctor|gp|physio|nurse|therapist|cardiologist) (said|says|told|wants|recommended|recommends|thinks|suggested|suggests|advised|insists)', 'doctor (orders|advice)'],
+  'own walkdog': ['(walk|walking) (the|my|our) (dog|dogs)'], 'own dog': ['(play|playing|keep up|keeping up|run|running) (with|around with) (the|my|our) (dog|dogs|puppy)', '(the|my) (dog|puppy)'],
+  'own bones': ['bone (density|health|strength)', '(my|strong|stronger|better|healthy|weak|brittle) bones'],
+  'own health': ['(get|getting|be|stay|staying|keep|keeping|feel) (healthy|healthier|well)', 'healthier', '(my|better|good|general|overall) health'],
+  'own posture': ['(better|my|improve my) posture', '(stand|standing) (up)? (straight|straighter|taller)'], 'own confident': ['(more|feel|feeling) (confident|confidence)'], 'own stress': ['(less|reduce) (stress|stressed)', 'my stress'],
+  'own exercise': ['(exercise|exercising) more', '(more|some) exercise', '(need|want|have) to exercise', '(get|getting) (some|more)? exercise'], 'own moving': ['(get|getting) moving', '(move|moving) (more|better)', '(get|getting) off (the|my) (couch|sofa)'],
+  'own older': ['(age|aging|ageing) well', '(getting|growing|grow) (old|older)'], 'own longer': ['(live|living) longer', 'longevity'], 'own mind': ['(my)? mental health', '(my)? mood'], 'own looks': ['(look|looking) (good|better|great)'], 'own pushups': ['(push|press|pull) ups', '(pushups|pressups|pullups)'],
+  'own carer': ['(care|caring|look|looking) (for|after) my (husband|wife|partner|mom|mother|dad|father|parents)', '(carer|caregiver)'],
+  'goal stronger weak': ['strength', 'strong', 'strength (training|work|workouts|workout|exercises)'],
   'goal muscle': [
     '(muscle|muscles|muscular|bulk|toned|tone|toning|physique|gains|biceps|abs)', '(get|getting|be) (big|bigger|ripped|buff)', 'bigger (arms|shoulder|chest|legs|muscles)', 'six pack',
     '(bulk|bulking|tone|toning) up',
@@ -225,6 +251,7 @@ const PHRASES = phraseBook({
     '(never|zero|zilch|none|nothing|barely|hardly)', '(hardly|barely) (any|ever|anything)', 'not (much|a lot|any|at all|yet|really|a thing|lately|recently)', 'very little', 'little to none', 'next to nothing', 'almost (none|nothing)',
   ],
   'exp returning': [
+    '(get|getting) back (in|into|to) (better|good)? shape',
     'used to', '(years|decades|ages|a while|months|long) ago', '(a|very)? long time ago', 'back in the day', '(back)? when i was (younger|young|in|at|a)', '(in|at) (college|school|high school|the army|the navy|the military|university)',
     '(get|getting|got|come|coming|ease|easing) back (into|to|in) (it|shape|lifting|training|exercise|strength|weights|working|the gym|things)', 'back into it', '(on and off|off and on)', '(rusty|lapsed)', 'out of practice',
     'not (in|for|since) (a|many|some|a few|#)? (years|ages|while|months|decades|long|school|college|then)', "haven't (lifted|done it|done any|done anything|done much|trained|exercised|worked out|been) (in|for|since)",
@@ -239,7 +266,7 @@ const PHRASES = phraseBook({
   'x train': ['(lift|lifting|lifted|do|doing|did|use|using) weights', 'weight (training|lifting)', 'strength (training|work|workouts|workout|exercises)', 'chair yoga', 'bench press'],
   'x x': [
     '(get|getting|be|being|feel|stay)? (strong|fit) enough', 'strength (for|to)', '(nursing|care|retirement|old folks) home', 'work life balance', 'balanced diet', 'muscle (pain|pains|ache|aches|spasm|spasms|strain|cramps)',
-    '(pulled|tore|torn|strained) (a|my)? muscle', 'never (mind|too)', 'nothing (fancy|special|heavy|much|major|big|serious|crazy|else|wrong|new)', '(falling|fall) (asleep|apart|behind)', '(lose|losing|lost) (some)? weight', 'get up (early|at)',
+    '(pulled|tore|torn|strained) (a|my)? muscle', 'never (mind|too)', 'nothing (fancy|special|heavy|much|major|big|serious|crazy|else|wrong|new)', '(falling|fall) (asleep|apart|behind)', '(run|running|walking) (around)? after', '(running|run) (out|late|low|errands)', 'lost weight', 'get up (early|at)',
     '(a|no) (bit|little) (of)? (better|worse)', '(living|play|playing|music) band', 'used to (it|this|that)', '(like|than|as|what) i used to', 'what (it|they) used to', 'in the fall',
   ],
 });
@@ -303,12 +330,16 @@ const TRIM = words('my our the a of and with from on up down i more run after go
 /* ---------------- listening ---------------- */
 
 type Draft = { -readonly [K in keyof Answers]?: Answers[K] };
+type Told = { note?: string; worse?: boolean };
 type Ctx = {
   t: Token[]; flat: string; turn: TurnId; current: Answers; hits: Hit[]; body: Hit[]; patch: Draft;
   mark: (slot: SlotId, i: number, j: number) => void; past: ReadonlySet<number>;
+  told: Told;
   /** A short answer, to be read in the light of the question. */ whole: boolean;
   /** "None of your business" holds a "none" that is not one. */ pass: boolean;
 };
+
+const SAME_AGAIN = /^(yes|yeah|yep|yup|still|same|the same|correct|that's (right|it|fine)|no change|unchanged|keep (it|that|those|them)|leave (it|that|them)|as (it is|they are|before))\b(?!.*\b(but|except|no|not|different|other|change)\b)/;
 
 export function understand(text: string, turn: TurnId, current: Answers): Heard {
   const all = tokenize(text);
@@ -321,8 +352,9 @@ export function understand(text: string, turn: TurnId, current: Answers): Heard 
   const marks: { i: number; j: number; slot: SlotId }[] = [];
   const mark = (slot: SlotId, i: number, j: number) => { marks.push({ slot, i, j }); };
 
+  const told: Told = {};
   if (t.length) {
-    const ctx: Ctx = { t, flat, turn, current, hits: lookUp(PHRASES, t), body: lookUp(BODY, t), patch, mark, past: pastSegments(t), whole: t.length <= 4, pass: PASS.test(flat) };
+    const ctx: Ctx = { t, flat, turn, current, hits: lookUp(PHRASES, t), body: lookUp(BODY, t), patch, mark, told, past: pastSegments(t), whole: t.length <= 4, pass: PASS.test(flat) };
     hearCare(ctx, urgent);
     hearGoals(ctx);
     hearPlace(ctx);
@@ -341,8 +373,16 @@ export function understand(text: string, turn: TurnId, current: Answers): Heard 
     if (turn === 'age') patch.age = 'private';
     if (turn === 'care' && current.care.state !== 'some') patch.care = { state: 'skipped', areas: [], worsening: null };
   }
+  // "Yes", "still that": the coach asked "Still Monday and Friday, or other days?".
+  if (!answered && !skip && !asksWhy && SAME_AGAIN.test(flat)) {
+    if (turn === 'goal' && current.goals.length) { patch.goals = current.goals; patch.goalWords = current.goalWords; }
+    if (turn === 'experience' && current.experience) patch.experience = current.experience;
+    if (turn === 'days' && current.days.length) patch.days = current.days;
+    if (turn === 'minutes' && current.minutes) patch.minutes = current.minutes;
+    if (turn === 'place' && current.place && (current.place === 'gym' || current.gear.length)) patch.place = current.place;
+  }
   const slots = heardSlots();
-  return { patch, look, skip, urgent, asksWhy, slots, spans: toSpans(marks.filter((m) => slots.includes(m.slot)), t) };
+  return { patch, look, skip, urgent, asksWhy, ...told, slots, spans: toSpans(marks.filter((m) => slots.includes(m.slot)), t) };
 }
 
 const flatten = (t: readonly Token[]) => t.map((x, i) => (i && x.gap ? (x.gap === 2 ? '. ' : ', ') : i ? ' ' : '') + (x.n !== null ? String(x.n) : x.w)).join('');
@@ -408,23 +448,91 @@ function settle<T>(t: readonly Token[], found: readonly { i: number; j: number; 
 
 const ADDS = words('also and plus too add well another');
 const ALSO_AFTER = words('too well');
-const DISLIKE = words("not don't no never without rather instead");
+const DISLIKE = words("not don't no never without rather instead hate dislike");
 const HELPS = words('help helps helping easier');
 const MESSENGER = words('says said say told gave bought has have wants thinks think keeps');
 
-function hearGoals({ t, turn, current, hits, patch, mark, past }: Ctx): void {
+/** The goal nearest to an ordinary reason, and how it reads after "I want strength for …". Their aim, never our promise. */
+const OWN: Readonly<Record<string, readonly [Goal, string]>> = {
+  socks: ['daily', 'putting on my own socks'], laces: ['daily', 'tying my own shoes'], weight: ['stronger', 'losing weight'], fit: ['stronger', 'getting fit'], shape: ['stronger', 'getting in shape'], reshape: ['stronger', 'getting back in shape'], energy: ['stronger', 'having more energy'], sleep: ['stronger', 'sleeping better'],
+  feel: ['stronger', 'feeling better'], fivek: ['stronger', 'running a 5k'], marathon: ['stronger', 'running a marathon'], run: ['stronger', 'running'], golf: ['stronger', 'playing golf'], tennis: ['stronger', 'playing tennis'],
+  pickleball: ['stronger', 'playing pickleball'], sport: ['stronger', 'playing sports'], swim: ['stronger', 'swimming'], cycle: ['stronger', 'cycling'], hike: ['stronger', 'hiking'], ski: ['stronger', 'skiing'], dance: ['stronger', 'dancing'],
+  garden: ['daily', 'gardening'], travel: ['daily', 'travel'], doctor: ['stronger', 'following my doctor’s advice'], walkdog: ['daily', 'walking the dog'], dog: ['daily', 'playing with the dog'], bones: ['stronger', 'my bone health'],
+  health: ['stronger', 'staying healthy'], posture: ['stronger', 'better posture'], confident: ['stronger', 'feeling more confident'], stress: ['stronger', 'feeling less stressed'], exercise: ['stronger', 'getting more exercise'],
+  moving: ['daily', 'moving more'], older: ['stronger', 'growing older well'], longer: ['stronger', 'living longer'], mind: ['stronger', 'my mental health'], looks: ['muscle', 'looking good'], pushups: ['stronger', 'doing push-ups'], carer: ['daily', 'looking after someone I love'],
+};
+/** Things somebody can say they don't want. "I don't sleep well" is the opposite: a reason. */
+const PURSUITS = words('weight fivek marathon run golf tennis pickleball sport swim cycle hike ski dance garden travel looks pushups walkdog longer');
+const PLAIN_GOAL: Readonly<Record<Goal, string>> = {
+  family: 'keeping up with my family', daily: 'everyday things', steady: 'staying steady on my feet', stronger: 'getting stronger', muscle: 'building muscle', sore: 'moving with less pain',
+};
+type Wording = readonly (readonly [RegExp, string])[];
+const WITH_THEM: Wording = [[/\bplay/, 'playing with'], [/\b(chas|run)/, 'running around after'], [/\bpick/, 'picking up'], [/\blift/, 'lifting'], [/\bcarry/, 'carrying']];
+const WORDING: Readonly<Record<Goal, Wording>> = {
+  family: [], stronger: [[/back$/, 'getting my strength back']], muscle: [[/ton(e|ing)/, 'toning up'], [/arms|biceps/, 'bigger arms']], steady: [[/balance/, 'better balance'], [/fall|trip|stumbl/, 'not falling']], sore: [],
+  daily: [
+    [/stair/, 'climbing the stairs'], [/grocer/, 'carrying the groceries'], [/shopping/, 'carrying the shopping'], [/bags/, 'carrying bags'], [/luggage|suitcase/, 'lifting my suitcase'], [/housework|chores|house/, 'jobs around the house'], [/jars/, 'opening jars'],
+    [/floor|ground|get.* down/, 'getting up off the floor'], [/chair|sofa|couch|seat/, 'getting out of a chair'], [/\bbed\b/, 'getting out of bed'], [/\bbath\b/, 'getting in and out of the bath'], [/\bcar\b/, 'getting in and out of the car'], [/independen/, 'staying independent'],
+    [/on my own/, 'living on my own'], [/own home/, 'staying in my own home'], [/after myself/, 'looking after myself'], [/mobil/, 'staying mobile'], [/active/, 'staying active'], [/moving/, 'keeping on the move'], [/up$/, 'getting up easily'],
+  ],
+};
+const pick = (table: Wording, text: string) => table.find(([p]) => p.test(text))?.[1] ?? null;
+
+/** How a goal was put, or null when it says no more than the button does. */
+function goalPhrase(t: readonly Token[], id: Goal, i: number, j: number): string | null {
+  const text = joinWords(t, i, j);
+  if (id !== 'family') return pick(WORDING[id], text);
+  const who = text.replace(/^keep(ing)? up with (my|our) /, '');
+  const phrase = `${pick(WITH_THEM, joinWords(t, Math.max(segStart(t, i), i - 5), i)) ?? 'keeping up with'} my ${who}`;
+  return phrase === PLAIN_GOAL.family ? null : phrase;
+}
+
+// Things people want to be able to do. "I'd like to kneel in church" becomes "kneeling in church".
+const EVERYDAY = words('kneel reach bend squat stand walk climb clean cook drive open push pull bathe dress paint build fix sew vacuum drag');
+const ACTIVE = words('ride sail fish bowl camp row paddle surf skate box throw catch jump kick sing play do lift fight work train wrestle compete coach');
+const NEEDS_MORE = words('do work play fix build open lift drag push pull');
+const ENDS = words('without because and but so again better like when while if with for more than easily well');
+const UNFINISHED = words('my the a an our some to in on at of up with and this that');
+const STEMS: readonly string[] = [...EVERYDAY, ...ACTIVE];
+const gerund = (w: string) => (/[^e]e$/.test(w) ? `${w.slice(0, -1)}ing` : `${w}ing`);
+function activity(t: readonly Token[]): { goal: Goal; words: string; i: number; j: number } | null {
+  for (let i = 0; i < t.length; i += 1) {
+    // "Fishing" and "to fish" are the same wish.
+    const w = /ing$/.test(t[i].w) ? STEMS.find((x) => gerund(x) === t[i].w) ?? t[i].w : t[i].w;
+    if (!(EVERYDAY.has(w) || ACTIVE.has(w)) || !(i === 0 || /^(to|can|and|able|just)$/.test(t[i - 1].w)) || t[i - 2]?.w === 'used' || negated(t, i, DISLIKE)) continue;
+    let j = i + 1;
+    while (j < t.length && j < i + 5 && t[j].gap === 0 && !ENDS.has(t[j].w)) j += 1;
+    // Still being said: "lift my…"
+    while (j > i + 1 && (UNFINISHED.has(t[j - 1].w) || t[j - 1].n !== null)) j -= 1;
+    if (j === i + 1 && NEEDS_MORE.has(w)) continue;
+    return { goal: EVERYDAY.has(w) ? 'daily' : 'stronger', words: [gerund(w), ...t.slice(i + 1, j).map((x) => x.w)].join(' ').replace(/'/g, '’'), i, j };
+  }
+  return null;
+}
+
+const lettersOnly = (x: string) => x.toLowerCase().replace(/[^a-z ]/g, '');
+const ON_BUTTONS: ReadonlySet<string> = new Set(GOALS.flatMap((g) => [lettersOnly(g.say), lettersOnly(g.phrase)]));
+
+function hearGoals({ t, flat, turn, current, hits, patch, mark, past, told }: Ctx): void {
   const mine = turn === 'goal';
-  const found: { id: Goal; i: number; j: number; weak: boolean }[] = [];
+  const found: { id: Goal; i: number; j: number; weak: boolean; words: string | null }[] = [];
   for (const h of hits) {
-    if (h.kind !== 'goal') continue;
-    const id = h.id as Goal;
-    if ((id === 'muscle' || id === 'stronger' || id === 'family') && negated(t, h.i, DISLIKE)) continue;
-    if (!mine && (h.weak || past.has(t[h.i].seg) || !inSeg(t, h.i, WANT) || inSeg(t, h.i, BAD))) continue;
+    if (h.kind !== 'goal' && h.kind !== 'own') continue;
+    const own = h.kind === 'own' ? OWN[h.id] : null;
+    const id = own ? own[0] : (h.id as Goal);
+    if ((h.kind === 'goal' ? /^(muscle|stronger|family)$/.test(id) : PURSUITS.has(h.id)) && negated(t, h.i, DISLIKE)) continue;
+    if (!mine && (h.weak || past.has(t[h.i].seg) || !inSeg(t, h.i, WANT) || inSeg(t, h.i, BAD) || h.id === 'doctor' || h.id === 'dog')) continue;
     // "My son says…", "the kids gave me dumbbells": family is the messenger, not the reason.
     if (id === 'family' && some(t, h.j, h.j + 2, MESSENGER)) continue;
+    // "My daughter's wedding" is an occasion, not somebody to keep up with.
+    if (id === 'family' && t[h.j]?.gap === 0 && t[h.j - 1].end - t[h.j - 1].start === t[h.j - 1].w.length + 2 && !/^(the|my|a|why)$/.test(t[h.j].w)) continue;
     // A shaky balance is something to be careful with; wanting a better one is a goal.
     if (id === 'steady' && turn === 'care') continue;
-    found.push({ id, i: h.i, j: h.j, weak: h.weak });
+    let said = own ? own[1] : goalPhrase(t, id, h.i, h.j);
+    if (h.id === 'carer') { const who = t.slice(h.i).find((x) => /^(husband|wife|partner|mom|mother|dad|father|parents)$/.test(x.w)); if (who) said = `looking after my ${who.w}`; }
+    if (h.id === 'fivek') { const k = t.slice(h.i, h.j).find((x) => x.n !== null)?.n; if (k) said = `running a ${k}k`; }
+    if (h.id === 'doctor') said = `following my ${t[h.i].w === 'gp' ? 'GP' : t[h.i].w}’s advice`;
+    found.push({ id, i: h.i, j: h.j, weak: h.weak, words: said });
   }
   // "Less pain", "without my knees hurting", "so my back stops aching".
   t.forEach((x, i) => {
@@ -432,15 +540,26 @@ function hearGoals({ t, turn, current, hits, patch, mark, past }: Ctx): void {
     const s = segStart(t, i), e = segEnd(t, i);
     const relief = some(t, s, e, RELIEF) || (x.w === 'pain' && t[i + 1]?.w === 'free') || /\bno more\b/.test(joinWords(t, s, i)) || (mine && some(t, s, i, HELPS))
       || (t[s].w === 'so' && some(t, s, i, NOT)) || (mine && x.w === 'aches' && t[i + 1]?.w === 'and' && t[i + 2]?.w === 'pains');
-    if (relief) found.push({ id: 'sore', i, j: i + 1, weak: false });
+    const said = /^stiff/.test(x.w) ? 'feeling less stiff' : x.w === 'aches' ? 'fewer aches' : x.w === 'pain' && t[i - 1]?.w === 'back' ? 'less back pain' : null;
+    if (relief) found.push({ id: 'sore', i, j: i + 1, weak: false, words: said });
   });
   const firm = found.filter((f) => !f.weak);
-  const kept = (firm.length ? firm : found).sort((a, b) => a.i - b.i);
+  let kept = (firm.length ? firm : found).sort((a, b) => a.i - b.i);
+  if (mine && !firm.length) {
+    const act = activity(t);
+    if (act) kept = [{ id: act.goal, i: act.i, j: act.j, weak: false, words: act.words }];
+  }
   if (!kept.length) return;
-  const goals = [...new Set(kept.map((f) => f.id))].slice(0, MAX_GOALS);
-  const adds = !mine || some(t, 0, 1, ADDS) || some(t, kept[0].j, t.length, ALSO_AFTER);
-  const before = current.goals.filter((g) => !goals.includes(g));
-  patch.goals = adds && current.goals.length ? [...before.slice(0, Math.max(0, MAX_GOALS - goals.length)), ...goals] : goals;
+  const all = [...new Set(kept.map((f) => f.id))], goals = all.slice(0, MAX_GOALS);
+  if (all.length > MAX_GOALS) told.note = 'That’s plenty to go on. I’ll start with the first three.';
+  const adds = (!mine || some(t, 0, 1, ADDS) || some(t, kept[0].j, t.length, ALSO_AFTER)) && current.goals.length > 0;
+  const before = adds ? current.goals.filter((g) => !goals.includes(g)).slice(0, MAX_GOALS - goals.length) : [];
+  patch.goals = [...before, ...goals];
+  // Keep how they put it, unless it is exactly what a button says.
+  const own = goals.map((g) => [...new Set(kept.filter((f) => f.id === g).map((f) => f.words).filter((x): x is string => x !== null))].slice(0, 2));
+  const theirs = !ON_BUTTONS.has(lettersOnly(flat)) && own.some((o) => o.length > 0);
+  const earlier = before.length ? [current.goalWords ?? list(before.map((g) => PLAIN_GOAL[g]))] : [];
+  patch.goalWords = theirs || (before.length > 0 && current.goalWords) ? list([...earlier, ...goals.flatMap((g, k) => (own[k].length ? own[k] : [PLAIN_GOAL[g]]))]) : null;
   for (const f of kept) if (goals.includes(f.id)) mark('goal', f.i, f.j);
 }
 
@@ -495,7 +614,7 @@ function hearGear({ t, flat, turn, current, hits, patch, mark, past, whole, pass
     yes.push({ ...h, id: gear });
   }
   // A plain "no" to "anything there to lift?"
-  if (!nothing && mine && whole && !yes.length && !no.size && !patch.place && current.place !== null && /^no\b/.test(flat) && !UNSURE.test(flat) && !pass) {
+  if (!nothing && mine && whole && !yes.length && !no.size && !patch.place && current.place !== null && !current.gear.length && /^no\b/.test(flat) && !UNSURE.test(flat) && !pass) {
     nothing = { kind: 'gear', id: 'none', weak: true, i: 0, j: 1 };
   }
   const kept = current.gear.filter((g) => g !== 'none' && !no.has(g));
@@ -573,18 +692,19 @@ for (const [w, d] of [['tues', 'tue'], ['weds', 'wed'], ['thur', 'thu'], ['thurs
 const DAY_UNIT = words('day days morning mornings evening evenings afternoon afternoons night nights time times session sessions workout workouts x');
 const COUNT_WORD = new Map([['once', 1], ['twice', 2], ['thrice', 3]]);
 
-type Count = { i: number; j: number; n: number; per: 'week' | 'other' | null; unit: string };
+type Count = { i: number; j: number; n: number; /** The top of a range. */ to?: number; per: 'week' | 'other' | null; unit: string };
 /** "three mornings a week", "2 or 3 times", "twice a week", "a couple of days". The smaller number of a range. */
 function counts(t: readonly Token[]): Count[] {
   const out: Count[] = [];
   for (let i = 0; i < t.length; i += 1) {
     let n = COUNT_WORD.get(t[i].w) ?? null, k = i + 1, unit = 'times';
-    if (n) { if (/^(or|to)$/.test(t[k]?.w ?? '') && COUNT_WORD.has(t[k + 1]?.w ?? '')) k += 2; } else {
+    let to: number | undefined;
+    if (n) { if (/^(or|to)$/.test(t[k]?.w ?? '') && COUNT_WORD.has(t[k + 1]?.w ?? '')) { to = COUNT_WORD.get(t[k + 1].w); k += 2; } } else {
       const own = t[i].n;
       if (own !== null && own >= 1 && own <= 7) n = own;
       else if (t[i].w === 'couple' || (t[i].w === 'few' && t[i - 1]?.w === 'a')) { n = t[i].w === 'couple' ? 2 : 3; if (t[k]?.w === 'of') k += 1; }
       if (!n) continue;
-      if (/^(or|to|and|maybe)$/.test(t[k]?.w ?? '') || t[k]?.hyphen) { const step = t[k].n === null ? k + 1 : k; if ((t[step]?.n ?? 0) > 0 && t[step].gap === 0) k = step + 1; }
+      if (/^(or|to|and|maybe)$/.test(t[k]?.w ?? '') || t[k]?.hyphen) { const step = t[k].n === null ? k + 1 : k; if ((t[step]?.n ?? 0) > 0 && t[step].gap === 0) { to = t[step].n ?? undefined; k = step + 1; } }
       if (/^(good|short|full|solid|separate|different|weekday)$/.test(t[k]?.w ?? '')) k += 1;
       if (!t[k] || t[k].gap > 0 || !DAY_UNIT.has(t[k].w)) continue;
       unit = t[k].w; k += 1;
@@ -595,7 +715,7 @@ function counts(t: readonly Token[]): Count[] {
       if (span === 'week' || span === 'wk') { per = 'week'; k += 2; } else if (/^(month|year|day|night|fortnight)$/.test(span)) per = 'other';
     } else if (t[k]?.w === 'weekly') { per = 'week'; k += 1; }
     if (/^(ago|old|later|away|straight|off)$/.test(t[k]?.w ?? '')) per = 'other';
-    out.push({ i, j: k, n, per, unit });
+    out.push({ i, j: k, n, to, per, unit });
     i = k - 1;
   }
   return out;
@@ -662,7 +782,7 @@ function dayWords(t: readonly Token[], mine: boolean): FoundDays[] {
   return found;
 }
 
-function hearDays({ t, flat, turn, current, patch, mark, past, whole }: Ctx): void {
+function hearDays({ t, flat, turn, current, patch, mark, past, whole, told }: Ctx): void {
   const mine = turn === 'days';
   const found = dayWords(t, mine);
   let live: FoundDays[] = [];
@@ -673,8 +793,10 @@ function hearDays({ t, flat, turn, current, patch, mark, past, whole }: Ctx): vo
     const busy = inSeg(t, f.i, BUSY) || /\blook(ing)? after\b/.test(joinWords(t, segStart(t, f.i), segEnd(t, f.i)));
     if (!mine && (past.has(seg) || busy || describesHabit(t, f.i, false) || inSeg(t, f.i, BAD) || inSeg(t, f.i, OTHER_SPORT))) return;
     const chained = !!prev && t.slice(prev.j, f.i).every((x) => LIST_WORD.has(x.w) || x.w === 'on');
-    const fix = prev && !chained ? corrected(t, prev.j, f.i) : null;
-    const plainNo = !!prev && just === 'no' && t[f.i].gap === 0 && !t[f.i].w.endsWith('days'); // "Monday no Tuesday"
+    // "Monday no Tuesday" is a slip of the tongue; after a list, "Tuesday Thursday no Friday" leaves Friday out.
+    const bareNo = !!prev && just === 'no' && t[f.i].gap === 0, leftOut = bareNo && live.length > 1;
+    const plainNo = bareNo && !leftOut && !t[f.i].w.endsWith('days');
+    const fix = prev && !chained && !leftOut ? corrected(t, prev.j, f.i) : null;
     const lead = `${joinWords(t, segStart(t, f.i), f.i)} `;
     const free = /\b(don't work|off|free)( on)? $/.test(lead); // "I don't work Fridays"
     const atWork = /\bi work (?!out)/.test(lead);
@@ -682,6 +804,7 @@ function hearDays({ t, flat, turn, current, patch, mark, past, whole }: Ctx): vo
     if (SWAP.test(just) || afterwards(t, f.j, found[k + 1]?.i ?? t.length)) off = true;
     carried = off && (carried || some(t, segStart(t, f.i), f.i, LEFT_OUT) || t[f.j]?.w === 'or');
     if (off) {
+      if (leftOut) told.note = `No ${capital(LONG_DAY[f.days[0]])}, then.`;
       f.days.forEach((d) => no.add(d));
       live = live.map((l) => ({ ...l, days: l.days.filter((d) => !f.days.includes(d)) })).filter((l) => l.days.length);
       return;
@@ -711,9 +834,12 @@ function hearDays({ t, flat, turn, current, patch, mark, past, whole }: Ctx): vo
   }
   if (!days) return;
   if (picked) mark('days', picked.i, picked.j);
+  if (picked?.to && picked.to > picked.n && picked.to < 8 && !said.length) told.note = `${capital(UNITS[picked.n])} or ${UNITS[picked.to]}? We’ll start with ${UNITS[picked.n]}.`;
   if (anyDay && !said.length && !picked) markPhrase(t, ANY_DAY, flat, (i, j) => mark('days', i, j));
   patch.days = days;
 }
+
+const capital = (x: string) => `${x[0].toUpperCase()}${x.slice(1)}`;
 
 /** How many days, when a number is given instead of names. */
 function dayCount(t: readonly Token[], turn: TurnId, current: Answers, past: ReadonlySet<number>, whole: boolean, named: boolean): Count | null {
@@ -770,30 +896,30 @@ const LONG = /\b(longest|as long as (possible|you)|the full)\b/;
 const NOT_THAT_LONG = words("not can't don't never won't");
 const ELSEWHERE = words('commute drive stand standing sleep bus hurts');
 
-function hearMinutes({ t, flat, turn, current, patch, mark }: Ctx): void {
+function hearMinutes({ t, flat, turn, current, patch, mark, told: tell }: Ctx): void {
   const mine = turn === 'minutes';
-  const found: { i: number; j: number; value: number }[] = [];
+  const found: { i: number; j: number; value: { n: number; to: number } }[] = [];
   const at = (k: number) => t[k]?.w ?? '';
   const unitAt = (k: number) => at(k) === 'minutes' || (at(k) === 'm' && t[k].start === t[k - 1].end) || (at(k) === 'ish' && at(k + 1) === 'minutes');
   for (let i = 0; i < t.length; i += 1) {
     const { w, n } = t[i], before = at(i - 1);
-    let value: number | null = null, start = i, j = i + 1;
+    let value: number | null = null, start = i, j = i + 1, to = 0;
     if (w === 'half' && /^hours?$/.test(at(i + 1))) { value = 30; j = i + 2; }
     else if (w === 'half' && /^an?$/.test(at(i + 1)) && at(i + 2) === 'hour') { value = 30; j = i + 3; }
     else if (/^quarters?$/.test(w) && at(i + 1) === 'of' && at(i + 3) === 'hour') {
       const three = t[i - 1]?.n === 3;
       value = three ? 45 : 15; j = i + 4; if (three) start = i - 1;
     } else if (w === 'quarter' && at(i + 1) === 'hour') { value = 15; j = i + 2; }
-    else if (w === 'hour' || (w === 'hours' && (t[i - 1]?.n ?? 0) > 0)) { value = 60; if (/^an?$/.test(before) || t[i - 1]?.n) start = i - 1; }
+    else if (w === 'hour' || (w === 'hours' && (t[i - 1]?.n ?? 0) > 0)) { value = w === 'hours' || /^and a half$/.test(joinWords(t, i + 1, i + 4)) ? 90 : 60; if (/^an?$/.test(before) || t[i - 1]?.n) start = i - 1; }
     else if (n !== null && !t[i].percent) {
       const second = t[i + 1]?.hyphen && t[i + 1].n !== null ? i + 1 : /^(to|or|and)$/.test(at(i + 1)) ? i + 2 : -1;
       const top = second > 0 ? t[second]?.n ?? 0 : 0;
       if (n >= 3 && unitAt(i + 1)) { value = n; j = i + 2; }
-      else if (n >= 3 && top > n && unitAt(second + 1)) { value = n; j = second + 2; }
+      else if (n >= 3 && top > n && unitAt(second + 1)) { value = n; to = top; j = second + 2; }
       else if (n >= 10 && n <= 180) {
         const told = /^(it|that)$/.test(before) && at(i - 2) === 'make' && current.minutes !== null && n <= 90 && !(turn === 'age' && current.age !== null);
         const other = /^(am|pm|times|days|x|years|year|s|sets|reps|pounds|lbs|kg|kilos|hour|hours|percent)$/.test(at(i + 1)) || /^(at|past|i'm|turned|until|by)$/.test(before);
-        if ((mine || told) && !other) value = n;
+        if ((mine || told) && !other) { value = n; if (top > n && top <= 60) to = top; }
       }
     }
     if (value === null) continue;
@@ -801,12 +927,16 @@ function hearMinutes({ t, flat, turn, current, patch, mark }: Ctx): void {
     const tooMuch = /\btoo (long|much)\b/.test(t.slice(j, j + 5).filter((x) => x.gap < 2).map((x) => x.w).join(' '));
     const limit = before === 'than' || before === 'over' || at(i - 2) === 'than';
     const refused = !limit && (negated(t, i, NOT_THAT_LONG) || (before === 'no' && t[i].gap === 0 && !found.length));
-    if (!elsewhere && !tooMuch && !refused) found.push({ i: start, j, value });
+    if (!elsewhere && !tooMuch && !refused) found.push({ i: start, j, value: { n: value, to } });
     i = j - 1;
   }
   const chosen = settle(t, found);
   if (chosen) {
-    patch.minutes = nearest(chosen.value);
+    const { n, to } = chosen.value;
+    const plan = nearest(n);
+    patch.minutes = plan;
+    if (to > n) tell.note = `${n} to ${to}? I’ll start with ${plan}.`;
+    else if (n !== plan) tell.note = n === 60 ? `An hour? We’ll start with ${plan}.` : n > 60 ? `That long? We’ll start with ${plan}.` : `${n}? I’ll plan for ${plan}.`;
     mark('minutes', chosen.i, chosen.j);
     return;
   }
@@ -824,11 +954,23 @@ const NOT_YET = words('nearly almost approaching pushing under below turning');
 const FILLER = words('about around only just now over past nearly almost approaching pushing under aged age turned turning already still a an in my early mid late the of');
 const ME = words("i'm i me");
 
+/** "Born in 1958", "born in 58", "1958 vintage", or only "1958" when age is the question. */
+function birthYear(t: readonly Token[], i: number, mine: boolean): number | null {
+  const { n } = t[i], now = new Date().getFullYear();
+  if (n === null) return null;
+  const born = /\bborn (in |back in |way back in |around )?$/.test(`${joinWords(t, Math.max(0, i - 4), i)} `) || (mine && /^(vintage|model|baby)$/.test(t[i + 1]?.w ?? '')) || (mine && t.length <= 3 && n > 1900);
+  if (!born) return null;
+  const year = n >= 1900 ? n : n >= 10 && n < 100 ? (n > now % 100 ? 1900 : 2000) + n : 0;
+  return year && now - year >= 13 && now - year <= 115 ? year : null;
+}
+
 function hearAge({ t, turn, patch, mark, past }: Ctx): void {
   const mine = turn === 'age';
   const found: { i: number; j: number; value: number }[] = [];
   const at = (k: number) => t[k]?.w ?? '';
   for (let i = 0; i < t.length; i += 1) {
+    const born = birthYear(t, i, mine);
+    if (born !== null) { found.push({ i, j: i + 1, value: new Date().getFullYear() - born }); continue; }
     const spoken = DECADE.get(t[i].w);
     const n = spoken ?? t[i].n;
     const digits = spoken === undefined && n !== null && n % 10 === 0 && at(i + 1) === 's';
@@ -864,13 +1006,13 @@ function hearAge({ t, turn, patch, mark, past }: Ctx): void {
 /* ---------------- anything to be careful about ---------------- */
 
 type Chain = { from: number; to: number; hits: Hit[] };
-const OWN = words('my a');
+const HAS_ONE = words('my a');
 const NOT_THIS = words('not');
 const ANOTHER = words('another also else too');
 const CONNECT = words('and or my the left right lower upper both also plus a bad sore dodgy in');
 
 function hearCare(ctx: Ctx, urgent: boolean): void {
-  const { t, flat, turn, current, body, hits, patch, mark, whole, pass } = ctx;
+  const { t, flat, turn, current, body, hits, patch, mark, whole, pass, told } = ctx;
   const mine = turn === 'care';
   const known = current.care.state === 'some' ? current.care.areas : [];
   const asked = mine && known.length > 0;
@@ -908,7 +1050,7 @@ function hearCare(ctx: Ctx, urgent: boolean): void {
       // "My knee is a bit wobbly" is about the knee.
       if (h.kind === 'sick' && area === 'balance' && prior && t[h.i].seg === t[prior.to - 1].seg && prior.hits.some((p) => p.kind === 'area')) continue;
       if (verdict === 'fine' && !wished) { no.add(area); used.push(h); continue; }
-      const plain = mine && (area !== 'other' || some(t, h.i - 2, h.i, OWN));
+      const plain = mine && (area !== 'other' || some(t, h.i - 2, h.i, HAS_ONE));
       if (!(plain || h.kind === 'sick' || verdict === 'bad' || wished)) continue;
       yes.add(area); used.push(h); segs.add(t[h.i].seg); segs.add(t[after - 1].seg);
     }
@@ -931,6 +1073,7 @@ function hearCare(ctx: Ctx, urgent: boolean): void {
     const said = worse && (!added.length || worse.how === 'said' || worse.value !== 'no') ? worse.value : null;
     const care: Care = { state: 'some', areas, worsening: said ?? kept };
     patch.care = care;
+    if (said === 'yes') { told.worse = true; markPhrase(t, WORSE_WORDS, flat, (i, j) => mark('care', i, j)); }
   } else if (touched && known.length) {
     patch.care = mine && NO_TROUBLE.test(flat) ? { state: 'none', areas: [], worsening: null } : NO_CARE;
   } else if (mine && known.length && !passes && /^(no|nothing|none|that's (it|all|everything))\b/.test(flat)) {
@@ -990,8 +1133,8 @@ function judge(t: readonly Token[], before: number, from: number, to: number, af
 
 const NO_TROUBLE = /^((oh|well|um|uh|er|hmm|honestly|actually|luckily|thankfully),? )*(no|none|nothing|never|not (really|that i|at all|right now|at the moment|especially|particularly|currently)|all (good|fine|clear|ok|okay)|i'm (all |totally |perfectly |pretty |very )?(good|fine|ok|okay|healthy|great)|fit|healthy|(i )?don't think so)\b|\bno (injuries|problems|issues|aches|pains|pain|trouble|conditions|concerns)\b|\bnothing (hurts|wrong|comes to mind)\b|\bdon't have (any|anything)\b|\beverything (is |works |feels )?(fine|good|ok|okay|great|works)\b/;
 
-const WORSE = /\b(worse|worsening|worsened|severe|severely|excruciating|unbearable|agony|agonizing|agonising|(really|very|so|pretty) (bad|painful|sore)|new (pain|injury|problem|thing|1)|brand new|(is|it's|are|they're|quite|fairly|very|pretty|or) new|recent|recently|sudden|suddenly|just (started|happened|hurt|injured|pulled|tweaked|had)|started (hurting|aching|last|this|recently|yesterday)|yesterday|this (week|morning)|last (week|night)|(few|couple of|several|2|3) (days|weeks) ago|flared|flaring|more than (it|they) (did|used)|hurts more|getting (really |very |more )?(bad|painful|sore|stiffer))\b/g;
-const OLD = /\b(old|years|ages|decades|long time|forever|always (been|had|like)|the same|same as|stable|settled|healed|better|improving|improved|chronic|childhood|lifelong|just how it is)\b/;
+const WORSE = /\b(worse|worsening|worsened|severe|severely|excruciating|unbearable|agony|agonizing|agonising|(really|very|so) (bad|painful|sore)|new (pain|injury|problem|thing|1)|brand new|(is|it's|are|they're|quite|fairly|very|pretty|or) new|recent|recently|sudden|suddenly|just (started|happened|hurt|injured|pulled|tweaked|had)|started (hurting|aching|last|this|recently|yesterday)|yesterday|this (week|morning)|last (week|night)|(few|couple of|several|2|3) (days|weeks) ago|flared|flaring|more than (it|they) (did|used)|hurts more|getting (really |very |more )?(bad|painful|sore|stiffer))\b/g;
+const OLD = /\b(old|years|ages|decades|long time|forever|always|the same|same as|stable|settled|healed|better|improving|improved|chronic|childhood|lifelong|just how it is)\b/;
 
 const WORSE_WORDS = new RegExp(WORSE.source);
 
@@ -1003,6 +1146,8 @@ function gettingWorse(flat: string, asked: boolean): { value: Worsening; how: 's
     const lead = flat.slice(0, m.index).split(/[.,]|\bbut\b|\band (?=it|my|i\b)/).pop() ?? '';
     const tail = flat.slice(m.index + m[0].length);
     if (/\b(not|no|isn't|hasn't|never|nothing|don't|doesn't|wasn't|aren't|haven't|none|without|nor|neither)\b/.test(lead)) { denied = true; continue; }
+    // "My really bad knee" says how it is, not that it is changing.
+    if (/^(really|very|so) /.test(m[0]) && !asked) continue;
     if (/ new$/.test(m[0]) && /^ (knee|hip|shoulder|joint)/.test(tail)) continue;
     if (m[0] === 'worse' && /^ (in|on|when|after|with|at|if)\b/.test(tail) && !/\b(getting|got|gotten)( \w+){0,2} $/.test(lead)) { depends = true; continue; }
     return { value: 'yes', how: 'said' };
@@ -1012,7 +1157,7 @@ function gettingWorse(flat: string, asked: boolean): { value: Worsening; how: 's
   if (/^(yes,? )?(it's )?(a bit )?new\b/.test(flat) && !/\bnew (knee|hip|shoulder)/.test(flat)) return { value: 'yes', how: 'said' };
   if (UNSURE.test(flat) || /\b(maybe|perhaps|possibly|can't tell|hard to tell|might be|could be|not (getting )?(any )?better)\b/.test(flat)) return { value: 'unsure', how: 'said' };
   const old = OLD.test(flat);
-  if (/^((well|um|uh|i think),? )*(yes|it is|they are|definitely|afraid so|i think so|probably|all of|unfortunately)\b/.test(flat)) return { value: old || denied ? 'unsure' : 'yes', how: 'bare' };
+  if (/^((well|um|uh|i think),? )*(yes|(it is|they are)(?=[.,]|$)|definitely|afraid so|i think so|probably|all of|unfortunately)\b/.test(flat)) return { value: old || denied ? 'unsure' : 'yes', how: 'bare' };
   if (denied) return { value: 'no', how: 'said' };
   if (old || /^((well|um|uh|oh),? )*(no\b(?! (more|idea|comment))|none|nothing (new|like that|recent|of the sort)|neither|not (really|at all|that i|new|any more)|(i )?don't think so)/.test(flat)) return { value: 'no', how: old ? 'old' : 'bare' };
   if (/\b(comes|come) and (goes|go)\b/.test(flat) || (/\b(a bit|a little|sometimes|kind of|sort of)\b/.test(flat) && !/\b(my|and|also)\b/.test(flat))) return { value: 'unsure', how: 'said' };

@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSh
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
-import { CoachLab, CoachScene, TeaMug, type CoachMood } from './Coach';
+import { CoachLab, CoachScene, STAND_DROP, TeaMug, type CoachMood } from './Coach';
 import { HeardWords, Listening } from './Listen';
 import { MovesLab } from './Moves';
 import { DoneScreen, PlanScreen, RecapScreen, SaveScreen, SignInScreen, StartScreen, ConfirmPanel } from './PlanScreens';
@@ -13,7 +13,7 @@ import {
   AGES, CARE_AREAS, CLAUSES, DAY_KEYS, DAY_SHORT, EMPTY, EXPERIENCES, GEAR, GOALS, MAX_GOALS, MINUTE_CHOICES, NO_CARE, PLACES, TURNS,
   sentence, slotPhrase, sore, toggle, toggleGear, turnAnswered, type Answers, type Care, type DayKey, type SlotId, type TurnId,
 } from './model';
-import { Answer, AskWhy, Btn, Panel, RoundButton, T, TalkProvider, focusRing, useTalk, usingKeyboard, wash } from './parts';
+import { Answer, AskWhy, Btn, Fade, Panel, RoundButton, T, TalkProvider, focusRing, useTalk, usingKeyboard, wash } from './parts';
 import { WHY, ask, missed, placeholder, reply, replyLook } from './replies';
 import { Flights, Sentence, Spoken, speakTime, useSentenceLine, type Flight } from './Sentence';
 import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke as stroke, talkType, topicColor, type Look } from './tokens';
@@ -205,10 +205,10 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   /** What was known before a question that takes several taps, so the reply covers all of them. */
   const before = useRef<Answers | null>(null);
   /** Takes an answer: the words fly, the coach nods and asks the next thing, all in the same moment. */
-  const settle = (next: Answers, slots: readonly SlotId[], from: View | null, options: { stay?: boolean; chosen?: boolean; line?: string } = {}) => {
+  const settle = (next: Answers, slots: readonly SlotId[], from: View | null, options: { stay?: boolean; chosen?: boolean; line?: string; note?: string } = {}) => {
     const chosen = options.chosen ?? lookChosen;
     // While several things can be chosen the coach waits; the reply comes with the next question.
-    if (turn) setSaid(options.stay ? '' : options.line ?? reply(turn, before.current ?? answers, next));
+    if (turn) setSaid(options.stay ? '' : options.line ?? options.note ?? reply(turn, before.current ?? answers, next));
     if (!options.stay) before.current = null; else before.current ??= answers;
     launch(slots, from);
     setAnswers(next);
@@ -262,7 +262,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     }
     setDraft('');
     const next = merge(answers, heard);
-    settle(next, heard.slots.filter((slot) => slotPhrase(slot, next) !== slotPhrase(slot, answers)), from);
+    settle(next, heard.slots.filter((slot) => slotPhrase(slot, next) !== slotPhrase(slot, answers)), from, { note: heard.note });
   };
   const skip = (from: View | null) => {
     // Skipping the follow-up never forgets a sore spot already named: it is treated as not sure.
@@ -277,12 +277,15 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   const line = useSentenceLine();
   const short = size.height < 640;
   const tight = short || large;
+  /** The coach has got up to do a movement with you. */
+  const up = moving && screen === 'start';
   const share = (() => {
     if (screen === 'welcome') return short ? 0.38 : large ? 0.42 : L.horizon.welcome;
-    if (!isTurn(screen)) return AFTER[moving && screen === 'start' ? 'plan' : screen] * (tight ? (screen === 'plan' || screen === 'done' ? 0.7 : 0.8) : 1);
+    if (up) return large ? L.horizon.floorLarge : short ? L.horizon.floorShort : L.horizon.floor;
+    if (!isTurn(screen)) return AFTER[screen] * (tight ? (screen === 'plan' || screen === 'done' ? 0.7 : 0.8) : 1);
     if (step === 'pause') return tight ? L.horizon.near : L.horizon.short;
     if (large) return L.horizon.near;
-    if (short) return L.horizon.short;
+    if (short) return step === 'main' && screen !== 'days' ? L.horizon.small : L.horizon.near;
     if (listening) return L.horizon.listen;
     return step === 'main' ? L.shot[screen] : L.horizon.talk;
   })();
@@ -338,7 +341,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     <View ref={root} collapsable={false} testID="onboarding-talk" onLayout={onLayout} style={[s.root, { backgroundColor: c.table }]}>
       <View style={StyleSheet.absoluteFill} aria-hidden={covered || undefined} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} accessibilityElementsHidden={covered}>
         <CoachScene width={size.width} height={size.height} horizon={horizon} mood={mood} speakKey={`${screen}-${step}-${said}`} speakMs={speakTime(`${said} ${question}`) + 500}
-          nodKey={nod} gaze={listening ? null : glance ?? (draft ? { x: 0, y: 1 } : null)} waving={screen === 'welcome' || screen === 'done'} look={look} reduceMotion={reduceMotion} />
+          nodKey={nod} gaze={listening ? null : glance ?? (draft ? { x: 0, y: 1 } : null)} waving={screen === 'welcome' || screen === 'done'} away={up} look={look} reduceMotion={reduceMotion} />
         <Header canGoBack={screen !== 'welcome' && screen !== 'done'} onBack={back} count={turn ? TURNS.indexOf(turn) + 1 : null} answered={answered} top={insets.top} small={short || large}
           onLook={() => setPanel('look')} />
         <Reanimated.View style={[s.content, { top: horizon }, contentStyle]}>
@@ -370,7 +373,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
                 </ScrollView>
                 {!listening && step !== 'pause' ? (
                   <Composer ref={input} draft={draft} setDraft={setDraft} placeholder={step === 'check' ? 'No, it’s an old one' : step === 'gear' ? 'Dumbbells and a chair' : placeholder(turn)} onMic={startListening} bottom={insets.bottom}
-                    onSend={() => hear(draft, input.current as unknown as View)} preview={typed?.slots.length ? <HeardWords heard={typed} answers={answers} /> : null} />
+                    onSend={() => hear(draft, input.current as unknown as View)} preview={typed ? <HeardWords heard={typed} answers={answers} /> : null} />
                 ) : null}
               </>
             ) : screen === 'signin' ? (
@@ -378,9 +381,9 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
             ) : screen === 'recap' ? (
               <RecapScreen answers={answers} onWord={fix} setAnswers={setAnswers} wordRef={setWord} onPlan={() => { liftWords(); setSaid(''); go({ screen: 'plan', step: 'main' }); }} />
             ) : screen === 'plan' ? (
-              <PlanScreen onSwap={(move) => setAnswers((all) => ({ ...all, swaps: { ...all.swaps, [move.pattern]: move.id } }))} answers={answers} markRef={setMark} onWord={fix} onOn={() => go({ screen: 'start', step: 'main' })} width={size.width} />
+              <PlanScreen small={short} onSwap={(move) => setAnswers((all) => ({ ...all, swaps: { ...all.swaps, [move.pattern]: move.id } }))} answers={answers} markRef={setMark} onWord={fix} onOn={() => go({ screen: 'start', step: 'main' })} width={size.width} />
             ) : screen === 'start' ? (
-              <StartScreen answers={answers} practised={practised} setPractised={setPractised} onFull={() => setPanel('full')} note={startNote} moving={moving} onMove={() => setMoving(true)} onOn={() => go({ screen: 'save', step: 'main' })} width={size.width} />
+              <StartScreen brief={short || large} answers={answers} practised={practised} setPractised={setPractised} onFull={() => setPanel('full')} note={startNote} moving={moving} onMove={() => setMoving(true)} onOn={() => go({ screen: 'save', step: 'main' })} stage={Math.min(L.stage, size.width * 0.8, (horizon + STAND_DROP - L.headroom) / L.feet.standing)} />
             ) : screen === 'save' ? (
               <SaveScreen answers={answers} onOn={() => go({ screen: 'done', step: 'main' })} />
             ) : (
@@ -422,7 +425,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
 const AFTER = { recap: 0.24, plan: L.horizon.plan, start: 0.3, save: 0.46, done: 0.42, signin: 0.5 } as const;
 
 function stepLine(turn: TurnId, step: Step, a: Answers): string {
-  if (step === 'gear') return a.place === 'home' ? 'Nice. What have you got at home?' : 'What could you bring along?';
+  if (step === 'gear') return ask('place', a);
   if (step === 'pause') return 'Let’s get that checked first.';
   return ask(turn, a);
 }
@@ -665,6 +668,7 @@ function Composer({ ref, draft, setDraft, placeholder: example, onMic, onSend, p
   const size = Math.min(scale, 1.5);
   return (
     <View style={[s.composer, { backgroundColor: c.table, paddingBottom: bottom + sp.md }]}>
+      <Fade />
       {preview}
       <View style={s.composerRow}>
         <TextInput ref={ref} testID="talk-input" value={draft} onChangeText={setDraft} placeholder={example} placeholderTextColor={c.soft} accessibilityLabel="Type your answer"

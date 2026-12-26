@@ -64,10 +64,10 @@ export const talkStroke = { hair: 1.5, strong: 2 } as const;
 export const talkLayout = {
   gutter: 20, maxWidth: 560, target: 48, chipHeight: 50, mic: 60, buttonHeight: 58, helpDot: 28, thumb: 84, sheetMax: '88%',
   /** Widths as shares of the row, and the row seven day names need at the usual text size. */
-  full: '100%', quarter: '23%', dayRoom: 345, letter: 9.4, frame: 390,
+  full: '100%', quarter: '23%', dayRoom: 345, letter: 9.4, feet: { standing: 0.935, lying: 0.77 }, stage: 280, headroom: 24, fade: 28, frame: 390,
   radius: { look: 34, chip: 26, button: 29, sheet: 32, word: 9, tile: 22 },
   /** Share of the screen height that belongs to the coach (the table edge), by framing. */
-  horizon: { welcome: 0.6, talk: 0.3, listen: 0.36, near: 0.17, short: 0.24, plan: 0.2 },
+  horizon: { welcome: 0.6, talk: 0.3, listen: 0.36, near: 0.17, small: 0.21, floor: 0.46, floorShort: 0.3, floorLarge: 0.34, short: 0.24, plan: 0.2 },
   /** How close the camera sits for each question on a tall phone: few answers, closer coach. */
   shot: { goal: 0.31, look: 0.37, experience: 0.4, days: 0.35, minutes: 0.4, place: 0.4, care: 0.25, age: 0.33 },
 } as const;
@@ -77,6 +77,7 @@ export const talkMotion = {
   /** Per-word step when the coach speaks, and the longest any line may take to finish arriving. */
   wordStep: 34, lineMax: 420, wordIn: 180,
   flight: 420, planStep: 110, drop: 18, underline: 320, chipIn: 220, chipStep: 26, camera: { stiffness: 150, damping: 23, mass: 1 },
+  arrive: { wait: 420, time: 220, from: 18 },
   toss: { wait: 260, step: 110, time: 620, from: 70, height: 26 },
   land: { stiffness: 420, damping: 22, mass: 1 }, calm: 120,
 } as const;

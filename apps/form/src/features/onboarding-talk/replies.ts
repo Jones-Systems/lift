@@ -1,6 +1,6 @@
 // The coach's words. Short enough to hear in one breath, and always about what was just said.
 import {
-  CARE_AREAS, DAY_KEYS, GEAR, daysPhrase, list, type AgeBand, type Answers, type CareArea, type Experience, type Gear, type Goal, type Minutes, type SlotId, type TurnId,
+  CARE_AREAS, DAY_KEYS, GEAR, TURNS, daysPhrase, list, turnAnswered, yours, type AgeBand, type Answers, type CareArea, type Experience, type Gear, type Goal, type Minutes, type SlotId, type TurnId,
 } from './model';
 
 const LONG_DAY = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' } as const;
@@ -10,31 +10,36 @@ const BODY: Readonly<Record<CareArea, string>> = {
 };
 const GEAR_WORD: Readonly<Record<Gear, string>> = { chair: 'a chair', dumbbells: 'dumbbells', bands: 'bands', kettlebell: 'a kettlebell', bench: 'a bench', none: 'just you' };
 
+const WHERE = { home: 'at home', gym: 'at the gym', outdoors: 'outdoors' } as const;
+
 const bodyWords = (a: Answers) => list(CARE_AREAS.map((o) => o.id).filter((id) => a.care.areas.includes(id)).map((id) => BODY[id]));
 const gearWords = (a: Answers) => list(GEAR.map((o) => o.id).filter((id) => id !== 'none' && a.gear.includes(id)).map((id) => GEAR_WORD[id]));
+const capital = (x: string) => `${x[0].toUpperCase()}${x.slice(1)}`;
 const daysWord = (n: number) => `${NUMBER[n]} ${n === 1 ? 'day' : 'days'}`;
+/** Who they want to keep up with, in their word for them. */
+const people = (a: Answers) => /\b((great )?grand\w+|kids|children|toddlers?|little ones?|sons?|daughters?|niece|nephew|nieces|nephews)\b/.exec(a.goalWords ?? '')?.[0] ?? 'family';
+/** The same without "your" in front: "grandkids", but "your grandson". */
+const company = (a: Answers) => (/(son|daughter|child|niece|nephew|one|toddler)$/.test(people(a)) ? `your ${people(a)}` : people(a));
 
 /* ---------------- questions ---------------- */
 
-/** The question for a turn, using what is already known. Coming back to a question invites a new answer, so it is worded that way. */
+/**
+ * The question for a turn. Short and plain, because the reply above it has already said the friendly part: together they
+ * are one person talking. Coming back to a question invites a new answer, so it is worded that way.
+ */
 export function ask(turn: TurnId, a: Answers): string {
   switch (turn) {
-    case 'goal': return a.goals.length ? `Still ${GOAL_NOUN[a.goals[0]]}, or something else?` : 'What do you want strength for?';
+    case 'goal': return a.goals.length ? `Still ${a.goalWords && a.goalWords.split(' ').length < 6 ? yours(a.goalWords) : GOAL_NOUN[a.goals[0]]}, or something else?` : 'What do you want strength for?';
     // "Yes" keeps the standard look and "no" makes it easier to see: understand() reads it that way.
     case 'look': return 'Quick check: is this easy to read?';
     case 'experience': return a.experience ? 'How much have you been doing lately?' : 'How much strength work have you done lately?';
-    case 'days':
-      if (a.days.length) return `Still ${a.days.length > 3 ? daysWord(a.days.length).toLowerCase() : daysPhrase(a.days)}, or other days?`;
-      return a.experience === 'new' ? 'Fresh start. Which days suit you?' : a.experience === 'returning' ? 'Welcome back. Which days suit you?' : 'Which days suit you best?';
-    case 'minutes':
-      if (a.minutes) return `Still ${a.minutes} minutes, or a different length?`;
-      return a.days.length === 1 ? `${LONG_DAY[a.days[0]]}s, then. How long feels right?` : a.days.length ? `${daysWord(a.days.length)}. How long each time?` : 'How long feels right each time?';
+    case 'days': return a.days.length ? `Still ${a.days.length > 3 ? daysWord(a.days.length).toLowerCase() : daysPhrase(a.days)}, or other days?` : 'Which days suit you?';
+    case 'minutes': return a.minutes ? `Still ${a.minutes} minutes, or a different length?` : 'How long would you like each time?';
     case 'place': {
-      const gear = gearWords(a);
-      if (a.place === null) return gear ? `You’ve got ${gear}. Where will you train?` : 'Where will you train, and with what?';
-      if (a.place === 'gym') return 'Still the gym, or somewhere else?';
-      if (a.gear.length) return 'Anything else to train with?';
-      return a.place === 'home' ? 'At home, lovely. Anything there to lift?' : 'Outdoors, lovely. Bringing anything along?';
+      if (a.place === 'gym' || (a.place && a.gear.length)) return `Still ${WHERE[a.place]}, or somewhere else?`;
+      if (a.place) return a.place === 'home' ? 'What do you have at home to train with?' : 'What could you bring along?';
+      const gear = a.gear.filter((g) => g !== 'none');
+      return gear.length === 1 ? `Where will you use the ${GEAR_WORD[gear[0]].replace(/^a /, '')}?` : a.gear.length ? 'Where will you train?' : 'Where will you train, and with what?';
     }
     case 'care':
       // One question at a time: a "no" here must only ever answer "new, severe or getting worse".
@@ -50,68 +55,108 @@ export function ask(turn: TurnId, a: Answers): string {
 /* ---------------- replies ---------------- */
 
 const GOAL_LINE: Readonly<Record<Goal, string>> = {
-  family: 'They’ll have to keep up with you.', daily: 'Stairs won’t know what hit them.', steady: 'Steady feet. A fine thing to want.',
-  stronger: 'Straight to the point. I like it.', muscle: 'Muscle it is. Sleeves, be warned.', sore: 'Gently does it, then.',
+  family: 'That’s one of the best reasons there is.', daily: 'The useful kind of strong. We’ll start there.', steady: 'A very good thing to practice.',
+  stronger: 'Good. We’ll build it step by step.', muscle: 'Good. That one rewards patience.', sore: 'Understood. We’ll start gently.',
 };
-const GOAL_NOUN: Readonly<Record<Goal, string>> = { family: 'family', daily: 'stairs and bags', steady: 'steady feet', stronger: 'strength', muscle: 'muscle', sore: 'an easier body' };
+/** For reasons in their own words. Said back, or simply taken in; never a promise about the outcome. */
+const OWN_LINE: readonly (readonly [RegExp, string])[] = [
+  [/weight/, 'Thank you for telling me.'], [/fit$|shape/, 'Good. We’ll start from where you are.'], [/energy/, 'Understood. We’ll set a comfortable pace.'], [/sleep/, 'Understood. Calm and unhurried, then.'],
+  [/feeling better/, 'That’s reason enough for anyone.'], [/\d+k$/, 'Good to have something to aim for.'], [/marathon/, 'A marathon. Something to build towards.'], [/gardening/, 'Gardening. Plenty of lifting and bending.'],
+  [/travel/, 'Travel. Good to have something ahead.'], [/advice/, 'Good to know. We’ll take it steadily.'], [/dog/, 'Good. A dog keeps you to it.'], [/bone/, 'Understood. We’ll build up gradually.'],
+  [/looking after (my |someone)(?!self)/, 'They’re fortunate to have you.'], [/stairs/, 'Stairs. Then your legs come first.'], [/balance|falling/, 'Understood. Balance will be part of it.'], [/independent|on my own|own home|myself/, 'That matters. I’ll keep it in mind.'],
+];
+const GOAL_NOUN: Readonly<Record<Goal, string>> = { family: 'family', daily: 'everyday strength', steady: 'steadiness', stronger: 'strength', muscle: 'muscle', sore: 'moving more easily' };
 const EXPERIENCE_LINE: Readonly<Record<Experience, string>> = {
-  new: 'Lovely. No bad habits to undo.', returning: 'Welcome back. We’ll dust things off.', regular: 'Good rhythm. Let’s keep it going.',
+  new: 'Good. We’ll begin with the basics.', returning: 'Welcome back. We’ll ease into it.', regular: 'Good. You’ll know how this goes.',
 };
-const MINUTES_LINE: Readonly<Record<Minutes, string>> = {
-  15: 'Fifteen. Shorter than a sitcom.', 20: 'Twenty. We’ll make them count.', 30: 'Half an hour. Nicely judged.', 45: 'Forty-five. Room for everything.',
-};
-const DAYS_LINE = [
-  '', '', 'Two days. Easy to keep.', 'Three days, with room to breathe.', 'Four days. The sofa will miss you.', 'Five days. You’re keen. I’m impressed.', 'Six days. Save one for the sofa.', 'Every day. You’re keener than me.',
-] as const;
+const MINUTES_WORD: Readonly<Record<Minutes, string>> = { 15: 'Fifteen minutes', 20: 'Twenty minutes', 30: 'Half an hour', 45: 'Forty-five minutes' };
+const MINUTES_FIT: Readonly<Record<Minutes, string>> = { 15: 'Enough for three movements.', 20: 'Enough for four movements.', 30: 'Enough for five movements.', 45: 'Room for all six movements.' };
 const GEAR_LINE: Readonly<Record<Gear, string>> = {
-  none: 'Just you. Walls are free.', chair: 'That chair just got a job.', dumbbells: 'Dumbbells. They’ve been waiting for you.', bands: 'Bands. Small, light, surprisingly stubborn.',
-  kettlebell: 'A kettlebell. The teapot of weights.', bench: 'A bench. Sitting is allowed.',
+  none: 'Bodyweight it is. That’s plenty.', chair: 'A chair. More useful than it looks.', dumbbells: 'Dumbbells. We’ll put them to good use.', bands: 'Bands. Light, and harder than they look.',
+  kettlebell: 'A kettlebell. Good for rows and carries.', bench: 'A bench. Good support to have.',
+};
+/** What each one changes in the first plan (see versions in model.ts). */
+const CARE_CHANGE: Readonly<Record<CareArea, string>> = {
+  knees: 'We’ll squat to a seat.', hips: 'A seat will set the depth.', back: 'We’ll learn to hinge without weight.', shoulders: 'We’ll push against a wall.', wrists: 'We’ll keep the pushing gentle.',
+  neck: 'We’ll do our pushing standing up.', ankles: 'We’ll keep heel raises small.', balance: 'Support stays close by.', other: 'Weights can wait for now.',
 };
 const AGE_LINE: Readonly<Record<AgeBand | 'private', string>> = {
-  under40: 'Thanks. A minute’s rest between sets, then.', '40s': 'Forties. A fine time for this.', '50s': 'Fifties. You’ve earned a good plan.', '60s': 'Sixties. We’ll take longer rests.',
-  '70s': 'Seventies. Long rests, no rush.', '80plus': 'Eighty plus. You set the pace.', private: 'Fair enough. That’s yours to keep.',
+  under40: 'Thank you. A minute’s rest between sets.', '40s': 'Thank you. That helps me set the pace.', '50s': 'Thank you. I’ll set the rests to suit.', '60s': 'Thank you. We’ll take longer rests.',
+  '70s': 'Thank you. Longer rests, and no hurry.', '80plus': 'Thank you. We’ll go at your pace.', private: 'Of course. That stays with you.',
 };
 
 const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
 const SLOTS: readonly SlotId[] = ['goal', 'experience', 'days', 'minutes', 'place', 'gear', 'care', 'age'];
-const valueOf = (slot: SlotId, a: Answers) => (slot === 'goal' ? a.goals : a[slot]);
+const valueOf = (slot: SlotId, a: Answers) => (slot === 'goal' ? [a.goals, a.goalWords] : a[slot]);
 const OF_TURN: Readonly<Record<TurnId, readonly SlotId[]>> = {
   goal: ['goal'], look: [], experience: ['experience'], days: ['days'], minutes: ['minutes'], place: ['gear', 'place'], care: ['care'], age: ['age'],
 };
 
+function goalLine(before: Answers, after: Answers): string {
+  const goal = after.goals.find((g) => !before.goals.includes(g)) ?? after.goals[0];
+  const theirs = after.goalWords;
+  if (!goal) return 'Tell me what matters to you.';
+  if (!theirs || goal === 'muscle' || goal === 'sore') return GOAL_LINE[goal];
+  if (goal === 'family') return `Your ${people(after)}. A very good reason.`;
+  const known = OWN_LINE.find(([p]) => p.test(theirs))?.[1];
+  const sport = /^playing (\w+)$/.exec(theirs)?.[1] ?? /^(\w+ing)$/.exec(theirs)?.[1];
+  return known ?? (sport && sport !== 'sports' ? `${capital(sport)}. Good to have a reason like that.` : 'Good. I’ll plan with that in mind.');
+}
+
+function daysLine({ days, experience }: Answers): string {
+  if (!days.length) return 'We’ll find a day that works.';
+  if (days.length === 1) return `${LONG_DAY[days[0]]}s it is.`;
+  if (days.length === 7) return 'Every day. We can always ease off later.';
+  if (days.length === 2 && days.includes('sat') && days.includes('sun')) return 'Weekends, then. No need to rush.';
+  const spaced = days.every((d) => !days.includes(DAY_KEYS[(DAY_KEYS.indexOf(d) + 1) % 7]));
+  const start = daysWord(days.length);
+  if (days.length < 4 && experience === 'new') return `${start}. A sensible beginning.`;
+  if (days.length < 4 && experience === 'returning') return `${start}. A good way back in.`;
+  if (days.length === 2) return `${start}. Very manageable.`;
+  if (days.length === 3) return spaced ? `${start}, with rest in between.` : `${start}. That gives us room to work.`;
+  return days.length === 4 ? `${start}. A solid week.` : days.length === 5 ? `${start}. A real commitment.` : `${start}, and one to rest.`;
+}
+
+/** Time and purpose together: the first goal decides the order of the movements. */
+function minutesLine(a: Answers): string {
+  if (!a.minutes) return 'We’ll find a length that works.';
+  const time = MINUTES_WORD[a.minutes], goal = a.goals[0];
+  if (a.minutes === 20 || a.minutes === 30) {
+    if (goal === 'daily' && (!a.goalWords || /stairs/.test(a.goalWords))) return `${time}, with the stairs in mind.`;
+    if (goal === 'steady') return `${time}, with your balance in mind.`;
+    // Family comes back with the dumbbells instead, when that answer is still to come.
+    if (goal === 'family' && a.gear.length) return `${time}, with your ${people(a)} in mind.`;
+  }
+  return `${time}. ${MINUTES_FIT[a.minutes]}`;
+}
+
 function line(slot: SlotId, before: Answers, after: Answers): string {
   switch (slot) {
-    case 'goal': {
-      const fresh = after.goals.filter((g) => !before.goals.includes(g));
-      return GOAL_LINE[fresh[0] ?? after.goals[0]] ?? 'All right. Tell me what matters.';
-    }
+    case 'goal': return goalLine(before, after);
     case 'experience': return after.experience ? EXPERIENCE_LINE[after.experience] : 'We’ll find your level.';
-    case 'days': {
-      const { days } = after;
-      if (days.length === 1) return `${LONG_DAY[days[0]]}s are ours, then.`;
-      if (days.length === 2 && days.includes('sat') && days.includes('sun')) return 'Weekends. Strength before brunch.';
-      return DAYS_LINE[days.length] || 'We’ll find a day.';
-    }
-    case 'minutes': return after.minutes ? MINUTES_LINE[after.minutes] : 'We’ll find a length.';
-    case 'place': return after.place === 'gym' ? 'The gym has all we need.' : after.place === 'home' ? 'Home it is. No parking needed.' : 'Outdoors. I’ll hope for sun.';
+    case 'days': return daysLine(after);
+    case 'minutes': return minutesLine(after);
+    case 'place': return after.place === 'gym' ? 'A gym. Everything we need is there.' : after.place === 'home' ? 'Good. That keeps it simple.' : 'Good. Fresh air is a bonus.';
     case 'gear': {
-      if (after.gear.includes('none')) return after.place === 'outdoors' ? 'You, fresh air and gravity. Enough.' : GEAR_LINE.none;
-      const fresh = after.gear.filter((g) => !before.gear.includes(g));
-      if (after.gear.length > 2) return 'That’s a proper little gym.';
-      const both = after.gear.length === 2 ? gearWords(after) : '';
-      return both ? `${both[0].toUpperCase()}${both.slice(1)}. We can work with that.` : GEAR_LINE[fresh[0] ?? after.gear[0]] ?? 'Noted. We’ll work without.';
+      const { gear } = after;
+      if (gear.includes('none')) return after.place === 'outdoors' ? 'You and the open air. That’s plenty.' : GEAR_LINE.none;
+      if (gear.length > 2) return 'Good. Plenty to work with.';
+      // "Where will you use the dumbbells?" comes next and names it.
+      if (gear.length === 1 && !after.place) return 'Good to know. That gives us choices.';
+      if (gear.length === 2) return `${capital(gearWords(after))}. We can work with that.`;
+      // The one light touch in the whole conversation.
+      if (gear[0] === 'dumbbells' && after.goals[0] === 'family') return `Dumbbells and ${company(after)}. Good company.`;
+      return gear.length ? GEAR_LINE[gear[0]] : 'Noted. We’ll do without.';
     }
     case 'care': {
-      const { care } = after;
-      if (care.state === 'none') return 'Good to hear. Tell me anytime.';
-      if (care.state === 'skipped') return 'That’s fine. It stays with you.';
-      if (care.state === 'unasked') return 'Good. I’ll take that off.';
-      if (care.worsening === 'yes' && before.care.worsening !== 'yes') return 'Then let’s get that checked first.';
-      if (care.worsening === 'unsure' && before.care.worsening !== 'unsure') return 'Let’s play it safe, then.';
-      if (care.worsening === 'no' && same(care.areas, before.care.areas)) return 'Good. We’ll work around it.';
-      if (care.areas.length > 2) return 'Noted, all of them. We’ll go gently.';
-      if (care.areas.length === 1 && care.areas[0] === 'other') return 'Noted. We’ll take it gently.';
-      return same(care.areas, ['balance']) ? 'We’ll keep something steady close by.' : `We’ll be kind to your ${bodyWords(after)}.`;
+      const { state, areas, worsening } = after.care;
+      if (state === 'none') return 'Good to hear. Tell me if that changes.';
+      if (state === 'skipped') return 'That’s fine. You can add it later.';
+      if (state === 'unasked') return 'Good to hear. I’ll take that off.';
+      // The next question names the sore spot, so this only says what changes in the plan.
+      if (worsening === null) return areas.length > 1 ? `Thank you. I’ll choose around ${areas.length > 2 ? 'all of them' : 'both'}.` : `Thank you. ${CARE_CHANGE[areas[0]]}`;
+      if (same(areas, before.care.areas)) return 'Understood. We’ll work around it.';
+      return areas.length > 1 || areas[0] === 'other' ? 'Noted. I’ll choose with care.' : `${capital(BODY[areas[0]])} noted. I’ll choose with care.`;
     }
     case 'age': return after.age ? AGE_LINE[after.age] : 'Thank you.';
   }
@@ -120,45 +165,50 @@ function line(slot: SlotId, before: Answers, after: Answers): string {
 /** One or two words for each topic, for when somebody says a lot at once. */
 function noun(slot: SlotId, a: Answers): string | null {
   switch (slot) {
-    case 'goal': return a.goals[0] ? GOAL_NOUN[a.goals[0]] : null;
+    case 'goal': return a.goals[0] === 'family' ? company(a) : a.goals[0] ? GOAL_NOUN[a.goals[0]] : null;
     case 'days': return a.days.length ? daysWord(a.days.length).toLowerCase() : null;
     case 'minutes': return a.minutes ? `${a.minutes} minutes` : null;
     case 'gear': return gearWords(a) || null;
-    case 'care': return a.care.areas.length ? `careful ${bodyWords(a)}` : null;
+    case 'care': return a.care.areas.length ? (a.care.areas.length > 1 ? 'a few sore spots' : a.care.areas[0] === 'other' ? 'one sore spot' : `${BODY[a.care.areas[0]]} to look after`) : null;
     default: return null;
   }
 }
 
-/** What the coach says on hearing it. */
+/** What the coach says on hearing it. Empty when there is nothing to add: nothing changed, or the next screen speaks for itself. */
 export function reply(turn: TurnId, before: Answers, after: Answers): string {
   const changed = SLOTS.filter((s) => !same(valueOf(s, before), valueOf(s, after)));
-  if (!changed.length) return turn === 'look' ? 'Good. On we go.' : 'Same as before. Good.';
+  if (!changed.length) return '';
+  // Anything new, severe or getting worse has a screen of its own, with its own heading.
+  const { worsening } = after.care;
+  if (worsening !== before.care.worsening && (worsening === 'yes' || worsening === 'unsure')) return '';
   const own = OF_TURN[turn].find((s) => changed.includes(s));
-  // Anything new, severe or getting worse is answered first, whatever else was said.
-  if (changed.includes('care') && (after.care.worsening === 'yes' || after.care.worsening === 'unsure') && after.care.worsening !== before.care.worsening) return line('care', before, after);
-  // Several things at once, or a sore spot mentioned in passing: name them, so it is plain they were heard.
+  // Several answers in one breath: say how many questions that spares them, or name what was heard.
+  const saved = TURNS.filter((x) => x !== turn && x !== 'look' && !turnAnswered(x, before, null) && turnAnswered(x, after, null)).length;
+  if (saved > 1) return `Well, that’s ${NUMBER[saved].toLowerCase()} questions you’ve saved us.`;
   if (changed.length > 2 || (changed.length > 1 && turn !== 'care' && changed.includes('care') && after.care.state === 'some')) {
-    const nouns = changed.map((s) => noun(s, after)).filter((n): n is string => n !== null).slice(0, 3);
-    if (nouns.length > 1) { const all = list(nouns); return `${all[0].toUpperCase()}${all.slice(1)}. Got it.`; }
+    // When the check on a sore spot comes next, that question names it.
+    const checkNext = after.care.worsening === null && TURNS.every((x) => x === 'look' || x === 'care' || x === 'age' || turnAnswered(x, after, null));
+    const nouns = changed.filter((s) => !(s === 'care' && (checkNext || turn === 'care'))).map((s) => noun(s, after)).filter((n): n is string => n !== null);
+    if (nouns.length > 1) return `${capital(list(nouns.length > 3 ? nouns.slice(-3) : nouns))}.`;
   }
   return line(own ?? changed[0], before, after);
 }
 
 /** `look` changes the app and not the answers, so it has its own reply. */
 export function replyLook(look: 'standard' | 'clear'): string {
-  return look === 'clear' ? 'Bigger and bolder. Easy on the eyes.' : 'Good. We’ll keep it like this.';
+  return look === 'clear' ? 'Larger and clearer, from here on.' : 'Good. I’ll leave it as it is.';
 }
 
 /* ---------------- help with answering ---------------- */
 
 const PLACEHOLDER: Readonly<Record<TurnId, string>> = {
   goal: 'Keeping up with my grandkids', look: 'It’s fine, or make it bigger', experience: 'I used to lift, years ago', days: 'Mon, Wed and Fri',
-  minutes: 'Half an hour', place: 'At home, with dumbbells', care: 'My left knee is cranky', age: '67, or in my sixties',
+  minutes: 'Half an hour', place: 'At home, with dumbbells', care: 'My left knee is a bit sore', age: '67, or in my sixties',
 };
 export function placeholder(turn: TurnId): string { return PLACEHOLDER[turn]; }
 
 const MISSED: Readonly<Record<TurnId, string>> = {
-  goal: 'I missed that. Is it one of these?', look: 'I missed that. Fine as it is, or bigger?', experience: 'I didn’t catch that. Which is closest?',
+  goal: 'I missed that. Is it one of these?', look: 'I missed that. Fine as it is, or larger?', experience: 'I didn’t catch that. Which is closest?',
   days: 'I didn’t catch a day. Tap a few below?', minutes: 'I didn’t catch a time. Which is closest?', place: 'I missed that. One of these, perhaps?',
   care: 'I didn’t catch that. Tap any that fit.', age: 'I missed that. A rough age is plenty.',
 };

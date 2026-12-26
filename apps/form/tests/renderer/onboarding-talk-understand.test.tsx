@@ -1,6 +1,6 @@
 import { describe, expect, test } from '@jest/globals';
 import {
-  AGES, CARE_AREAS, EMPTY, EXPERIENCES, GEAR, GOALS, MINUTE_CHOICES, PLACES, TURNS, turnAnswered, type Answers, type Care, type CareArea, type TurnId, type Worsening,
+  AGES, CARE_AREAS, EMPTY, EXPERIENCES, GEAR, GOALS, MINUTE_CHOICES, PLACES, TURNS, turnAnswered, type Answers, type Care, type CareArea, type Goal, type TurnId, type Worsening,
 } from '../../src/features/onboarding-talk/model';
 import { ask, missed, placeholder, reply, replyLook, SAMPLE_SPEECH, WHY } from '../../src/features/onboarding-talk/replies';
 import { merge, understand } from '../../src/features/onboarding-talk/understand';
@@ -12,9 +12,14 @@ const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 const SPREAD = ['mon', 'wed', 'fri'] as const;
 const patchOf = (text: string, turn: TurnId, current: Answers = EMPTY) => understand(text, turn, current).patch;
 
+/** The words kept for a goal have a table of their own, so the others can stay about the plan. */
+const planOnly = ({ goalWords: _words, ...rest }: Partial<Answers>): Partial<Answers> => rest;
+
 type Row = readonly [text: string, patch: Partial<Answers>, current?: Partial<Answers>];
 const table = (turn: TurnId, rows: readonly Row[]) => test.each(rows.map((r) => [r[0], r] as const))(`${turn}: %s`, (_, [text, patch, current]) => {
-  expect(patchOf(text, turn, with_(current ?? {}))).toEqual(patch);
+  const heard = patchOf(text, turn, with_(current ?? {}));
+  expect(planOnly(heard)).toEqual(patch);
+  expect('goalWords' in heard).toBe('goals' in heard);
 });
 
 describe('several topics in one breath', () => {
@@ -64,7 +69,7 @@ describe('what each question hears', () => {
     ['Fifteen minutes a day at home with a chair', { minutes: 15, place: 'home', gear: ['chair'] }],
     ['I can only do 20 minutes on Tuesdays and Thursdays because of work', { minutes: 20, days: ['tue', 'thu'] }],
     ['at 7am on Mondays I look after the kids', { goals: ['family'] }],
-    ['I want to lose weight', {}], ['getting out of the car', { goals: ['daily'] }], ['I had a fall last year and I want to feel steady', { goals: ['steady'], care: some(['balance']) }],
+    ['I want to lose weight', { goals: ['stronger'] }], ['getting out of the car', { goals: ['daily'] }], ['I had a fall last year and I want to feel steady', { goals: ['steady'], care: some(['balance']) }],
   ]);
   table('experience', [
     ['I used to lift years ago', { experience: 'returning' }], ['on and off', { experience: 'returning' }], ['a bit', { experience: 'returning' }], ['some', { experience: 'returning' }],
@@ -127,9 +132,89 @@ describe('what each question hears', () => {
   ]);
   table('age', [
     ['I’m 67', { age: '60s' }], ['67', { age: '60s' }], ['sixty-seven', { age: '60s' }], ['sixty', { age: '60s' }], ['in my fifties', { age: '50s' }], ['just turned 70', { age: '70s' }], ['nearly seventy', { age: '60s' }], ['the 40s', { age: '40s' }],
-    ['twenty nine', { age: 'under40' }], ['82 years young', { age: '80plus' }], ['60, no, 61', { age: '60s' }], ['a hundred and proud', { age: '80plus' }], ['6', {}], ['born in 1958', {}],
+    ['twenty nine', { age: 'under40' }], ['82 years young', { age: '80plus' }], ['60, no, 61', { age: '60s' }], ['a hundred and proud', { age: '80plus' }], ['6', {}], ['born in 3', {}],
     ['rather not say', { age: 'private' }], ['pass', { age: 'private' }], ['a lady never tells', { age: 'private' }],
   ]);
+});
+
+describe('ordinary reasons, kept in their own words', () => {
+  test.each<[string, Goal, string]>([
+    ['lose weight', 'stronger', 'losing weight'], ['I’d like to lose a bit of weight', 'stronger', 'losing weight'], ['get fit', 'stronger', 'getting fit'], ['I need to be in shape', 'stronger', 'getting in shape'],
+    ['more energy', 'stronger', 'having more energy'], ['I want to sleep better', 'stronger', 'sleeping better'], ['just to feel better', 'stronger', 'feeling better'], ['run a 5k', 'stronger', 'running a 5k'],
+    ['running my first 10k', 'stronger', 'running a 10k'], ['Not to lose weight, just to feel better', 'stronger', 'feeling better'], ['I don’t sleep well, I want to sleep better', 'stronger', 'sleeping better'],
+    ['play golf better', 'stronger', 'playing golf'], ['Better tennis', 'stronger', 'playing tennis'], ['gardening', 'daily', 'gardening'], ['working in my garden', 'daily', 'gardening'], ['travel', 'daily', 'travel'],
+    ['I love to dance', 'stronger', 'dancing'], ['dance at my daughter’s wedding', 'stronger', 'dancing'], ['My doctor told me to', 'stronger', 'following my doctor’s advice'], ['The physio said I should', 'stronger', 'following my physio’s advice'],
+    ['play with the dog', 'daily', 'playing with the dog'], ['bone health', 'stronger', 'my bone health'], ['stronger bones', 'stronger', 'my bone health'], ['stay healthy', 'stronger', 'staying healthy'], ['fishing', 'stronger', 'fishing'],
+    ['I want to be able to kneel in church', 'daily', 'kneeling in church'], ['put my own socks on', 'daily', 'putting on my own socks'], ['look after my husband', 'daily', 'looking after my husband'],
+    ['keep up with my grandkids', 'family', 'keeping up with my grandkids'], ['I want to pick up my grandson', 'family', 'picking up my grandson'], ['the stairs', 'daily', 'climbing the stairs'], ['better balance', 'steady', 'better balance'],
+  ])('%s', (text, goal, words) => expect(patchOf(text, 'goal')).toEqual({ goals: [goal], goalWords: words }));
+  test('half a phrase is never kept', () => {
+    expect(patchOf('I want to lift my', 'goal')).toEqual({});
+    expect(patchOf('I want to kneel in', 'goal').goalWords).toBe('kneeling');
+  });
+  test('"back in shape" is a reason and an answer about experience', () => {
+    expect(patchOf('I need to get back in shape', 'goal')).toEqual({ goals: ['stronger'], goalWords: 'getting back in shape', experience: 'returning' });
+  });
+  test('the words on a button keep no words of their own, and clear earlier ones', () => {
+    const before = with_({ goals: ['stronger'], goalWords: 'losing weight' });
+    for (const o of GOALS) for (const text of [o.say, o.phrase, `${o.say}.`]) expect([text, patchOf(text, 'goal', before)]).toEqual([text, expect.objectContaining({ goals: [o.id], goalWords: null })]);
+  });
+  test('a second reason joins the first; a new one replaces it', () => {
+    const before = with_({ goals: ['family'], goalWords: 'keeping up with my grandkids' });
+    expect(patchOf('Also golf', 'goal', before)).toEqual({ goals: ['family', 'stronger'], goalWords: 'keeping up with my grandkids and playing golf' });
+    expect(patchOf('losing weight', 'goal', before)).toEqual({ goals: ['stronger'], goalWords: 'losing weight' });
+    expect(patchOf('getting fit and gardening', 'goal')).toEqual({ goals: ['stronger', 'daily'], goalWords: 'getting fit and gardening' });
+  });
+});
+
+describe('nothing changes in silence', () => {
+  test.each<[TurnId, string, string | undefined]>([
+    ['minutes', '25', '25? I’ll plan for 20.'], ['minutes', '10', '10? I’ll plan for 15.'], ['minutes', 'an hour', 'An hour? We’ll start with 45.'], ['minutes', '2 hours', 'That long? We’ll start with 45.'], ['minutes', '20 to 30 minutes', '20 to 30? I’ll start with 20.'],
+    ['minutes', 'half an hour', undefined], ['minutes', '45', undefined], ['minutes', 'not long', undefined], ['days', 'two or three days', 'Two or three? We’ll start with two.'], ['days', 'three days', undefined], ['days', 'Tuesday Thursday no Friday', 'No Friday, then.'],
+    ['days', 'Monday no Tuesday', undefined], ['goal', 'stairs, grandkids, balance and muscle', 'That’s plenty to go on. I’ll start with the first three.'], ['goal', 'stairs and balance', undefined],
+  ])('%s: %s', (turn, text, note) => expect(understand(text, turn, EMPTY).note).toBe(note));
+
+  test('a list of days can leave one out, with or without commas', () => {
+    for (const text of ['Tuesday Thursday no Friday', 'Tuesday, Thursday, no Friday', 'Tuesday and Thursday not Friday']) expect([text, patchOf(text, 'days').days]).toEqual([text, ['tue', 'thu']]);
+    expect(patchOf('Monday no Tuesday', 'days').days).toEqual(['tue']);
+  });
+
+  test('a year of birth is an age', () => {
+    const year = new Date().getFullYear();
+    for (const [age, band] of [[34, 'under40'], [45, '40s'], [52, '50s'], [68, '60s'], [73, '70s'], [84, '80plus']] as const) {
+      const born = year - age;
+      for (const text of [`born in ${born}`, `I was born in ${born}`, `I’m ${born} vintage`, `${born}`]) expect([text, patchOf(text, 'age')]).toEqual([text, { age: band }]);
+    }
+    expect(patchOf('I moved here in 1958', 'age')).toEqual({});
+    expect(patchOf(`born in ${year + 2}`, 'age')).toEqual({});
+  });
+
+  test('"yes" keeps what the coach just read back', () => {
+    const known = with_({ goals: ['stronger'], goalWords: 'losing weight', days: ['mon', 'fri'], minutes: 20, place: 'home', gear: ['chair'] });
+    for (const text of ['yes', 'still that', 'same as before', 'No change']) {
+      expect(patchOf(text, 'goal', known)).toEqual({ goals: ['stronger'], goalWords: 'losing weight' });
+      expect(patchOf(text, 'days', known)).toEqual({ days: ['mon', 'fri'] });
+      expect(patchOf(text, 'minutes', known)).toEqual({ minutes: 20 });
+      expect(patchOf(text, 'place', known)).toEqual({ place: 'home' });
+      for (const turn of ['goal', 'days', 'minutes', 'place'] as const) expect(patchOf(text, turn)).toEqual({});
+    }
+  });
+});
+
+describe('new, severe or getting worse', () => {
+  const knees = with_({ care: some(['knees']) });
+  test.each<[string, boolean]>([
+    ['my knee is getting worse', true], ['the pain is severe', true], ['it’s new', true], ['yes', true], ['they are', true], ['They are really bad', true], ['worse every week', true],
+    ['They are always bad', false], ['they’re always like that', false], ['It is an old thing', false], ['no', false], ['not getting worse', false], ['not sure', false],
+  ])('when asked: %s', (text, worse) => {
+    const heard = understand(text, 'care', knees);
+    expect(Boolean(heard.worse)).toBe(worse);
+    expect(heard.patch.care?.worsening === 'yes').toBe(worse);
+  });
+  test('said on any question, it shows at once', () => {
+    for (const turn of TURNS) expect([turn, understand('and my back is getting worse', turn, EMPTY).worse]).toEqual([turn, true]);
+    expect(understand('my bad knee', 'care', EMPTY).worse).toBeUndefined();
+  });
 });
 
 describe('things said to the coach and not to the plan', () => {
@@ -204,7 +289,7 @@ describe('every button and sample can also be said', () => {
     expect(count).toBeGreaterThanOrEqual(6); expect(count).toBeLessThanOrEqual(26);
     for (const current of [EMPTY, after]) {
       const heard = understand(SAMPLE_SPEECH[turn], turn, current);
-      expect(heard.patch).toEqual(SAMPLE_PATCH[turn]);
+      expect(planOnly(heard.patch)).toEqual(SAMPLE_PATCH[turn]);
       expect(turnAnswered(turn, merge(current, heard), heard.look)).toBe(true);
       expect([heard.skip, heard.asksWhy]).toEqual([false, false]);
     }
@@ -225,6 +310,7 @@ describe('every button and sample can also be said', () => {
           expect([piece, key, final !== undefined]).toEqual([piece, key, true]);
           if (key === 'care') expect([piece, (final as Care).areas]).toEqual([piece, expect.arrayContaining([...(value as Care).areas])]);
           else if (Array.isArray(value)) expect([piece, key, final]).toEqual([piece, key, expect.arrayContaining([...value])]);
+          // Their own words may only grow: "keeping up with my" is not kept until it says who.
           else expect([piece, key, value]).toEqual([piece, key, final]);
           seen.set(key, JSON.stringify(value));
         }
@@ -249,7 +335,8 @@ describe('the coach’s words', () => {
   test('questions are short, use what is known and never assume a "no"', () => {
     for (const turn of TURNS) for (const a of states) { expect(ask(turn, a)).toMatch(/\?$/); expect([ask(turn, a), words(ask(turn, a)) <= 10]).toEqual([ask(turn, a), true]); }
     expect(ask('care', states[1])).toMatch(/knees.*new, severe or getting worse\?$/);
-    expect(ask('minutes', { ...states[3], minutes: null })).toMatch(/^Three days/);
+    for (const area of CARE_AREAS) expect(ask('care', with_({ care: some([area.id]) }))).toMatch(/new, severe or getting worse\?$/);
+    expect(ask('goal', with_({ goals: ['family'], goalWords: 'keeping up with my grandkids' }))).toBe('Still keeping up with your grandkids, or something else?');
   });
   test('each answer gets its own short reply', () => {
     const lines = (turn: TurnId, patches: Partial<Answers>[]) => {
@@ -261,12 +348,82 @@ describe('the coach’s words', () => {
     lines('experience', EXPERIENCES.map((o) => ({ experience: o.id })));
     lines('days', WEEK.map((_, n) => ({ days: WEEK.slice(0, n + 1) })));
     lines('minutes', MINUTE_CHOICES.map((o) => ({ minutes: o.id })));
-    lines('place', [...PLACES.map((o) => ({ place: o.id })), ...GEAR.map((o) => ({ gear: [o.id] }))]);
-    lines('care', [...CARE_AREAS.map((o) => ({ care: some([o.id]) })), { care: NONE }, { care: { state: 'skipped', areas: [], worsening: null } }, { care: some(['knees'], 'yes') }, { care: some(['knees'], 'unsure') }]);
+    lines('place', [...PLACES.map((o) => ({ place: o.id })), ...GEAR.map((o) => ({ place: 'home' as const, gear: [o.id] }))]);
+    lines('care', [...CARE_AREAS.map((o) => ({ care: some([o.id]) })), { care: NONE }, { care: { state: 'skipped', areas: [], worsening: null } }]);
     lines('age', [...AGES.map((o) => ({ age: o.id })), { age: 'private' }]);
     expect(replyLook('clear')).not.toBe(replyLook('standard'));
-    expect(reply('goal', EMPTY, merge(EMPTY, understand(SAMPLE_SPEECH.goal, 'goal', EMPTY)))).toBe('Family, dumbbells and careful knees. Got it.');
   });
+
+  test('says nothing when nothing changed, or when the next screen says it', () => {
+    for (const turn of TURNS) for (const a of states) expect(reply(turn, a, a)).toBe('');
+    for (const worsening of ['yes', 'unsure'] as const) {
+      expect(reply('care', states[1], with_({ ...states[1], care: some(['knees'], worsening) }))).toBe('');
+      expect(reply('goal', EMPTY, with_({ goals: ['steady'], care: some(['back'], worsening) }))).toBe('');
+    }
+  });
+
+  test('remembers what was said, and only what was said', () => {
+    const grandkids = with_({ goals: ['family'], goalWords: 'keeping up with my grandkids', place: 'home' });
+    expect(reply('place', grandkids, { ...grandkids, gear: ['dumbbells'] })).toBe('Dumbbells and grandkids. Good company.');
+    expect(reply('place', { ...grandkids, goalWords: null }, { ...grandkids, goalWords: null, gear: ['dumbbells'] })).toBe('Dumbbells and family. Good company.');
+    expect(reply('place', { ...grandkids, goalWords: 'picking up my grandson' }, { ...grandkids, goalWords: 'picking up my grandson', gear: ['dumbbells'] })).toBe('Dumbbells and your grandson. Good company.');
+    expect(reply('minutes', with_({ goals: ['daily'] }), with_({ goals: ['daily'], minutes: 20 }))).toBe('Twenty minutes, with the stairs in mind.');
+    expect(reply('minutes', with_({ goals: ['daily'], goalWords: 'gardening' }), with_({ goals: ['daily'], goalWords: 'gardening', minutes: 20 }))).not.toMatch(/stairs/);
+    expect(reply('goal', EMPTY, merge(EMPTY, understand(SAMPLE_SPEECH.goal, 'goal', EMPTY)))).toBe('Grandkids, dumbbells and knees to look after.');
+    expect(reply('goal', EMPTY, with_({ goals: ['stronger'], goalWords: 'losing weight' }))).toBe('Thank you for telling me.');
+  });
+
+  test('counts the questions it was spared', () => {
+    const lots = with_({ goals: ['stronger'], experience: 'new', days: ['mon'], minutes: 20, place: 'gym' });
+    expect(reply('goal', EMPTY, lots)).toBe('Well, that’s four questions you’ve saved us.');
+    expect(reply('goal', EMPTY, { ...lots, place: 'home' })).toBe('Well, that’s three questions you’ve saved us.'); // what is at home is still to be asked
+    expect(reply('goal', EMPTY, { ...lots, care: some(['knees']) })).toBe('Well, that’s four questions you’ve saved us.'); // and so is whether the knees are getting worse
+    expect(reply('goal', EMPTY, { ...lots, care: NONE, age: '60s' })).toBe('Well, that’s six questions you’ve saved us.');
+  });
+
+  test('a reply and the question after it sound like one person', () => {
+    const WORDS: (string | null)[] = [null, 'losing weight', 'getting fit', 'getting in shape', 'having more energy', 'sleeping better', 'feeling better', 'running a 5k', 'playing golf', 'gardening', 'travel', 'following my doctor’s advice', 'playing with the dog', 'my bone health', 'climbing the stairs', 'better balance', 'staying independent', 'keeping up with my grandkids', 'fishing'];
+    const place: Partial<Answers>[] = [...PLACES.map((o) => ({ place: o.id })), ...GEAR.flatMap((o) => [{ place: 'home' as const, gear: [o.id] }, { place: 'outdoors' as const, gear: [o.id] }, { gear: [o.id] }]), { place: 'home', gear: ['chair', 'dumbbells'] }, { gear: ['dumbbells', 'bands'] }, { place: 'home', gear: ['chair', 'bands', 'bench'] }];
+    const care: Partial<Answers>[] = [{ care: NONE }, { care: { state: 'skipped', areas: [], worsening: null } }, ...[...CARE_AREAS.map((o) => [o.id]), ['knees', 'back'] as CareArea[], ['knees', 'back', 'neck'] as CareArea[]].flatMap((areas) => [{ care: some(areas) }, { care: some(areas, 'no') }])];
+    const answers: Record<TurnId, Partial<Answers>[]> = {
+      goal: [...GOALS.map((o) => ({ goals: [o.id] })), ...WORDS.flatMap((goalWords) => (['stronger', 'daily', 'family', 'steady'] as const).map((g) => ({ goals: [g], goalWords })))], look: [], experience: EXPERIENCES.map((o) => ({ experience: o.id })),
+      days: [...WEEK.map((_, n) => ({ days: WEEK.slice(0, n + 1) })), { days: [...SPREAD] }, { days: ['sat', 'sun'] }], minutes: MINUTE_CHOICES.map((o) => ({ minutes: o.id })), place, care, age: [...AGES.map((o) => ({ age: o.id })), { age: 'private' }],
+    };
+    const FULL = with_({ goals: ['family'], goalWords: 'keeping up with my grandkids', experience: 'returning', days: ['mon', 'thu'], minutes: 20, place: 'home', gear: ['dumbbells'], care: NONE, age: '60s' });
+    const without = (a: Answers, turns: readonly TurnId[]): Answers => turns.reduce<Answers>((x, turn) => ({
+      ...x, ...(turn === 'goal' ? { goals: [], goalWords: null } : turn === 'days' ? { days: [] } : turn === 'place' ? { place: null, gear: [] } : turn === 'care' ? { care: EMPTY.care } : turn === 'look' ? {} : { [turn]: null }),
+    }), a);
+    const plain = (x: string) => x.toLowerCase().replace(/[^a-z’ ]/g, ' ').split(/\s+/).filter(Boolean);
+    const pairs = (w: string[]) => w.slice(1).map((x, i) => `${w[i]} ${x}`);
+    const SMALL = new Set(['with', 'your', 'that', 'there', 'have', 'will', 'you', 'what', 'would', 'train', 'like']);
+    let count = 0;
+    const echoes = new Set<string>();
+    const check = (said: string, next: string) => {
+      if (!said) return;
+      const [x, y] = [plain(said), plain(next)];
+      const echo = x[0] === y[0] || pairs(x).some((p) => pairs(y).includes(p)) || x.some((w) => w.length > 3 && !SMALL.has(w) && y.includes(w));
+      if (echo) echoes.add(`${said} / ${next}`);
+      expect([said, said.length <= 48]).toEqual([said, true]);
+      count += 1;
+    };
+    TURNS.forEach((turn, n) => {
+      for (const goals of [{ goals: FULL.goals, goalWords: FULL.goalWords }, { goals: ['daily'] as Goal[], goalWords: null }, { goals: ['steady'] as Goal[], goalWords: 'better balance' }]) for (const kept of [[], ['place'], ['care'], ['place', 'care'], ['days', 'minutes'], ['experience']] as TurnId[][]) {
+        // Everything before this question is known; of what follows, only what was volunteered earlier.
+        const before = without({ ...FULL, ...(turn === 'goal' ? {} : goals), care: kept.includes('care') ? some(['knees']) : NONE }, TURNS.slice(n).filter((x) => x === turn || !kept.includes(x)));
+        const nextAsk = (a: Answers) => { const next = TURNS.find((x) => x !== 'look' && !turnAnswered(x, a, 'chosen')); return next ? ask(next, a) : null; };
+        for (const patch of answers[turn]) {
+          const after = { ...before, ...patch };
+          const said = reply(turn, before, after), next = nextAsk(after);
+          if (next) check(said, next);
+          if (turn === 'goal') check(said, ask('look', after));
+        }
+        if (turn === 'look') for (const look of ['clear', 'standard'] as const) { const next = nextAsk(before); if (next) check(replyLook(look), next); }
+      }
+    });
+    expect([...echoes]).toEqual([]);
+    expect(count).toBeGreaterThan(500);
+  });
+
   test('explanations are brief, say what changes, and carry one source at most', () => {
     for (const turn of TURNS) { expect([turn, words(WHY[turn].body) <= 46]).toEqual([turn, true]); expect(missed(turn).length).toBeGreaterThan(10); }
     expect(TURNS.filter((turn) => WHY[turn].source)).toEqual(['days']);

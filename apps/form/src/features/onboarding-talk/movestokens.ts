@@ -34,10 +34,12 @@ export const moveLook = {
   shadow: '#8A5A20', shadowOpacity: [0.08, 0.1, 0.12],
   /** When the demonstration stops, the coach takes the shorter way to the still pose at this share of the normal time. */
   settle: 0.65,
+  /** A counted rep: this long to finish it (less when it is within `finishReach` of a rep from done), then a moment for the smile and nod. */
+  finish: 450, finishReach: 0.12, moment: 520, warm: 180, nod: 460,
 } as const;
 
 /** Only for the development sheet at `lab-moves`. */
-export const labLook = { page: '#FFF3D6', ink: '#193D38', gap: 10, pad: 12, label: 13 } as const;
+export const labLook = { page: '#FFF3D6', ink: '#193D38', gap: 10, pad: 12, label: 13, wall: '#FFD79A', floor: '#FFFEFA', floorShare: '17%' } as const;
 
 /* ---------------- drawing helpers ---------------- */
 
@@ -238,8 +240,8 @@ const head: Shape[] = [
 /** A warmer smile, drawn over the resting one when a rep is finished. */
 const smile: Shape[] = [
   { d: curve([[7.2, -16.4], [10.4, -16.6], [13.2, -15.8], [13.3, -13], [11.6, -11], [8.4, -11.4], [6.8, -14]], true, 0.9), fill: 'skin' }, { d: oval(7, -17.4, 2.9, 2.2, -14), fill: 'blush', o: 0.4 },
-  { d: curve([[7.9, -15.5], [10.4, -14.8], [13.8, -15.1], [13.4, -13.5], [11.8, -12.3], [9.6, -13]], true, 0.8), fill: 'line' },
-  { d: curve([[9, -14.8], [11, -14.4], [13.5, -14.7], [13, -13.8], [11.4, -13.4], [10, -13.7]], true, 0.8), fill: 'teeth' },
+  { d: curve([[7.8, -15.5], [10.4, -14.5], [13.8, -14.9], [13.3, -13.6], [11.6, -13], [9.4, -13.7]], true, 0.8), fill: 'line' },
+  { d: curve([[9.8, -14.4], [11.4, -14.1], [13.3, -14.4], [12.8, -13.9], [11.4, -13.7]], true, 0.8), fill: 'teeth' },
   { d: brush([[7.2, -16.8], [6.9, -15.6], [7.7, -14.4]], 1), fill: 'skinDeep' }, { d: brush([[6.2, -22.9], [5, -23.4]], 0.7), fill: 'skinDeep' }, { d: brush([[6.2, -21.6], [5, -21.4]], 0.7), fill: 'skinDeep' },
 ];
 
@@ -256,14 +258,14 @@ const facing: Shape[] = [
   ...([[0, 1], [8.7, 0.86]] as const).flatMap(([x, k]): Shape[] => {
     const at = (u: number, v: number): Pt => [x + u * k, -21.6 + v];
     return [
-      { d: curve([at(-2.6, 0.2), at(-1, -1.2), at(1, -1.2), at(2.6, 0.2), at(1, 0.9), at(-1, 0.9)], true, 0.9), fill: 'teeth' }, { d: oval(x + 0.2, -21.75, 1.12 * k, 1.12), fill: 'line' },
-      { d: brush([at(-3.1, 0.4), at(-1.4, -1.4), at(0.4, -1.8), at(2, -1.2), at(3.1, 0.3)], 1.25), fill: 'line' }, { d: brush([at(-2, 2), at(0, 2.4), at(2, 1.9)], 0.7), fill: 'skinDeep', o: 0.7 },
-      { d: brush([at(-3.4, -4), at(-1.2, -5.5), at(1.2, -5.5), at(3.2, -4.3)], 1.5), fill: 'brow' },
+      { d: curve([at(-2.6, 0.3), at(-1, -0.9), at(1, -0.9), at(2.6, 0.3), at(1, 0.6), at(-1, 0.6)], true, 0.9), fill: 'teeth' }, { d: oval(x + 0.2, -21.75, 1.05 * k, 0.86), fill: 'line' },
+      { d: brush([at(-3.1, 0.6), at(-1.4, -0.9), at(0.4, -1.3), at(2, -0.8), at(3.1, 0.5)], 1.25), fill: 'line' }, { d: brush([at(-2, 2), at(0, 2.4), at(2, 1.9)], 0.7), fill: 'skinDeep', o: 0.7 },
+      { d: brush([at(-3.4, -3.8), at(-1.2, -5), at(1.2, -5), at(3.2, -3.9)], 1.5), fill: 'brow' },
     ];
   }),
   { d: brush([[5.7, -22], [6.9, -18.6], [6.5, -17], [4.8, -16.7]], 1.1), fill: 'skinShade' }, { d: brush([[3.4, -17.4], [3.6, -16.7], [4.6, -16.5]], 0.8), fill: 'skinDeep' },
-  { d: curve([[0.4, -14], [2.6, -13.7], [5, -13.5], [7.6, -13.7], [9.4, -14.1], [7.8, -11.7], [5, -10.7], [2.2, -11.6]], true, 0.85), fill: 'line' },
-  { d: curve([[1.4, -13.5], [3, -13.2], [5, -13], [7.4, -13.2], [8.7, -13.5], [7.2, -12.2], [5, -11.8], [2.9, -12.2]], true, 0.85), fill: 'teeth' },
+  { d: curve([[0.7, -14.1], [2.8, -13.4], [5, -13.1], [7.4, -13.4], [9.1, -14.2], [7.6, -12.4], [5, -11.8], [2.5, -12.3]], true, 0.85), fill: 'line' },
+  { d: curve([[2.6, -13.2], [3.6, -12.9], [5, -12.7], [6.7, -12.9], [7.6, -13.2], [6.6, -12.6], [5, -12.3], [3.5, -12.6]], true, 0.85), fill: 'teeth' },
   { d: brush([[-0.6, -16.4], [-1.2, -14.8], [-0.5, -13.4]], 0.9), fill: 'skinDeep', o: 0.8 }, { d: brush([[10.4, -16], [10.8, -14.8], [10.3, -13.5]], 0.8), fill: 'skinDeep', o: 0.8 },
   { d: brush([[3.4, -8.9], [5, -8.4], [6.4, -9]], 0.8), fill: 'skinShade' },
   // Curls over the forehead.

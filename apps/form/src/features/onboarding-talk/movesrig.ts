@@ -386,7 +386,7 @@ export function solve(clip: MoveClip, phase: number, weighted: boolean, kettle =
 
 /** The phase where each movement is done: standing tall, arms long, or heels down. */
 export const FINISH: Readonly<Record<MoveClip, number>> = {
-  sitstand: 0.52, squat: 0, hinge: 0, wallpush: 0, floorpress: 0, row: 0, bandrow: 0, squeeze: 0, calf: 0, carry: 0, march: 0,
+  sitstand: 0.5, squat: 0, hinge: 0, wallpush: 0, floorpress: 0, row: 0, bandrow: 0, squeeze: 0, calf: 0, carry: 0, march: 0,
 };
 const stays = (clip: MoveClip): boolean => {
   'worklet';
@@ -437,7 +437,7 @@ export function rest(clip: MoveClip, t: number, weighted: boolean, kettle: boole
 
   // The lowest point: how far down depends on what has to reach the floor.
   const inBell = bellSlot(clip, weighted, kettle);
-  const reach = clip === 'squat' ? (kettle ? -16.6 : -13.6) : kettle ? -30.5 : clip === 'hinge' ? -14 : -12.6;
+  const reach = clip === 'squat' ? (kettle ? -31 : -28.6) : kettle ? -30.5 : clip === 'hinge' ? -14 : -12.6;
   const k = Math.min(1, Math.max(0, (reach + 12.6) / -17.9));
   const lowX = tallX - lerp(23, 21, k); const lowY = lerp(-42, -52, k); const lowLean = lerp(57, 45, k);
   const down = loaded ? track(t, [0, 0, 0.75, 1, 0.92, 1, 1.75, 0]) : 0;
@@ -451,6 +451,8 @@ export function rest(clip: MoveClip, t: number, weighted: boolean, kettle: boole
   const lean = mixed(v(SLOT.trunk, 2), 0.5 - 1.6 * Math.max(0, air), lowLean);
   const pelvis = mixed(v(SLOT.hips, 2), 0, lowLean * 0.8);
   const look = track(t - t0, [0.95, 0, 1.3, 1]); const nod = Math.sin(Math.PI * Math.min(1, Math.max(0, (t - t0 - 1.5) / 0.55)));
+  // Where the shoulders sat at the end of the rep, against where the trunk alone would put them; that eases away.
+  const s0 = body(out, v(SLOT.hips, 0), v(SLOT.hips, 1), v(SLOT.hips, 2), v(SLOT.trunk, 2), 0);
   const s = body(out, hx, hy, pelvis, lean, mixed(v(SLOT.head, 2), 0, 24));
   out[SLOT.trunk * 5 + 3] = 1.01 + 0.03 * air;
   plantLeg(out, SLOT.nearThigh, hx, hy, nx, lerp(v(SLOT.nearToe, 1), BALL_Y, step), lerp(v(SLOT.nearFoot, 2), 0, step), lerp(v(SLOT.nearToe, 2), 0, step));
@@ -458,14 +460,16 @@ export function rest(clip: MoveClip, t: number, weighted: boolean, kettle: boole
     lerp(v(SLOT.farFoot, 2), 0, step), lerp(v(SLOT.farToe, 2), 0, step));
 
   // Arms: down to the floor with the weight, then loose at the sides as the shoulders drop.
-  const sy = s[1] - 1.5 * air; const sway = -1.5 * air;
+  const sy = s[1] - 1.5 * air; const sway = -1.5 * air; const held = (1 - up) * (1 - down);
+  const nsx = held * (v(SLOT.nearUpper, 0) - s0[0]); const nsy = held * (v(SLOT.nearUpper, 1) - s0[1]);
+  const fsx = held * (v(SLOT.farUpper, 0) - s0[0] - FAR_ARM_X); const fsy = held * (v(SLOT.farUpper, 1) - s0[1] - FAR_ARM_Y);
   const c = Math.cos(lowLean * RAD); const n = Math.sin(lowLean * RAD); const cp = Math.cos(lowLean * 0.8 * RAD); const np = Math.sin(lowLean * 0.8 * RAD);
   const lx = lowX + np * BONE.waist - 0.5 * c + 35 * n; const ly = lowY - cp * BONE.waist - 0.5 * n - 35 * c;
   const wx = lx + 2; const both = clip !== 'row' && !(clip === 'carry' && kettle);
   const a = bones(lx, ly, wx, reach, BONE.upperArm, BONE.forearm, -1);
   const f = bones(lx + FAR_ARM_X, ly + FAR_ARM_Y, wx + 5, reach - 2, BONE.upperArm, BONE.forearm, -1);
-  freeArm(out, SLOT.nearUpper, s[0], sy, mixed(v(SLOT.nearUpper, 2), 5 + sway, a[0]), mixed(v(SLOT.nearFore, 2), -9 + sway, a[1]), mixed(v(SLOT.nearHand, 2), -8, clip === 'squat' ? -30 : 0));
-  freeArm(out, SLOT.farUpper, s[0] + FAR_ARM_X, sy + FAR_ARM_Y, mixed(v(SLOT.farUpper, 2), 1 + sway, both ? f[0] : -8), mixed(v(SLOT.farFore, 2), -13 + sway, both ? f[1] : -34), mixed(v(SLOT.farHand, 2), -12, both ? (clip === 'squat' ? -30 : 0) : -30));
+  freeArm(out, SLOT.nearUpper, s[0] + nsx, sy + nsy, mixed(v(SLOT.nearUpper, 2), 5 + sway, a[0]), mixed(v(SLOT.nearFore, 2), -9 + sway, a[1]), mixed(v(SLOT.nearHand, 2), -8, clip === 'squat' ? -30 : 0));
+  freeArm(out, SLOT.farUpper, s[0] + FAR_ARM_X + fsx, sy + FAR_ARM_Y + fsy, mixed(v(SLOT.farUpper, 2), 1 + sway, both ? f[0] : -8), mixed(v(SLOT.farFore, 2), -13 + sway, both ? f[1] : -34), mixed(v(SLOT.farHand, 2), -12, both ? (clip === 'squat' ? -30 : 0) : -30));
 
   // Hands open once the weight is on the floor, or as they leave whatever they were resting on.
   const open = loaded ? after : t > 0.3;
@@ -477,7 +481,7 @@ export function rest(clip: MoveClip, t: number, weighted: boolean, kettle: boole
   };
   swap(SLOT.nearHand, SLOT.nearOpen); swap(SLOT.farHand, SLOT.farOpen);
   if (inBell) {
-    const ox = clip === 'squat' ? 7.6 : 2; const oy = clip === 'squat' ? -3 : 0;
+    const ox = clip === 'squat' ? 5 : 2; const oy = clip === 'squat' ? 12 : 0;
     const x = v(SLOT.bell, 0) - v(SLOT.nearHand, 0); const y = v(SLOT.bell, 1) - v(SLOT.nearHand, 1);
     if (after) put(out, SLOT.bell, a[4] + ox, a[5] + oy, 0);
     else put(out, SLOT.bell, out[SLOT.nearHand * 5] + lerp(x, ox, down), out[SLOT.nearHand * 5 + 1] + lerp(y, oy, down), lerp(v(SLOT.bell, 2), 0, down));
@@ -487,12 +491,14 @@ export function rest(clip: MoveClip, t: number, weighted: boolean, kettle: boole
   }
   if (clip === 'bandrow') {
     // Let go, the band swings down and hangs from its post.
-    const fall = track(t, [0.25, 0, 0.75, 1]); const px = 88; const py = -102;
+    const fall = track(t, [0.25, 0, 0.8, 1]);
     for (let i = 0; i < 2; i += 1) {
       const from = i === 0 ? SLOT.bandNear : SLOT.bandFar;
-      const turn = lerp(v(from, 2) + 180, 0, fall); const len = lerp(v(from, 4), 1, fall) * 40;
-      const ex = px - Math.sin(turn * RAD) * len + i * 2.4; const ey = py + Math.cos(turn * RAD) * len;
-      put(out, from, ex, ey, turn - 180, lerp(v(from, 3), 1, fall), len / 40);
+      const a0 = (v(from, 2) + 180) * RAD; const long = v(from, 4) * 40;
+      const turn = lerp(v(from, 2) + 180, 0, fall); const len = lerp(long, 40, fall);
+      // Turn about the end that is looped round the post, not the end the hand let go of.
+      const px = lerp(v(from, 0) + Math.sin(a0) * long, 88 + i * 2.4, fall); const py = lerp(v(from, 1) - Math.cos(a0) * long, -102, fall);
+      put(out, from, px - Math.sin(turn * RAD) * len, py + Math.cos(turn * RAD) * len, turn - 180, lerp(v(from, 3), 1, fall), len / 40);
     }
   }
 

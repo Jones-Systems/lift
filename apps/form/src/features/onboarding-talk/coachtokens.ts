@@ -101,7 +101,7 @@ export const coachInk: Readonly<Record<Look, CoachInk>> = { standard: standardIn
 
 /* ---------------- the drawing ---------------- */
 
-export const MOUTHS = ['smile', 'keen', 'soft', 'grin', 'aside', 'ah', 'ee', 'oh', 'mm'] as const;
+export const MOUTHS = ['smile', 'keen', 'soft', 'beam', 'grin', 'aside', 'ah', 'ee', 'oh', 'mm'] as const;
 export type Mouth = (typeof MOUTHS)[number];
 export const EYES = ['open', 'soft', 'down', 'happy', 'shut'] as const;
 export type Eye = (typeof EYES)[number];
@@ -163,13 +163,15 @@ function mouth(kind: Mouth, c: CoachInk): Shape[] {
     // Listening: lips just parted in a pleased, interested smile. Caring: closed, corners well up.
     case 'keen': return [...fold(36, -4, 0.7), ...open(25, -1, 7, -8, 6, false), chin(20.5)];
     case 'soft': return [...fold(36, -5, 0.7), ...closed(28.5, 5.2, 9.6, [[-29.5, -9.6], [-14, -2], [0, 0.4], [14, -2], [29.5, -9.6]]), chin(18.5)];
-    case 'grin': return [...fold(41, -4, 1), ...open(32.5, -4, 20, -12, 10, true), chin(32)];
+    // A pleased smile that can be held; the laugh above it only passes through.
+    case 'beam': return [...fold(39.5, -4, 0.85), ...open(30, -1.6, 12.4, -10, 8.6, false), chin(26)];
+    case 'grin': return [...fold(40, -4, 0.95), ...open(31, -3, 16, -11, 9.4, true), chin(29)];
     case 'aside': return [...fold(33, -4, 0.5), ...closed(24, 5, 8.4, [[-20, 0.4], [-8, 0.8], [4, 0], [16, -3], [28, -9]]), chin(17)];
-    case 'ah': return [...fold(36, 0, 0.65), ...open(21, -2, 15, -3.4, 6, true, 1), chin(28)];
-    case 'ee': return [...fold(37, -1, 0.7), ...open(26, -1, 9, -5, 8, false), chin(22)];
-    case 'oh': return [...fold(32, 1, 0.55),
-      { d: curve(m([[-14, 1], [-9, -7.6], [-3.4, -10.4], [0, -9.2], [3.4, -10.4], [9, -7.6], [14, 1], [9.6, 12], [0, 16], [-9.6, 12]])), fill: c.lip }, { d: curve(m([[-7, 10.6], [0, 11.4], [7, 10.6], [4.6, 14], [0, 14.8], [-4.6, 14]])), fill: c.lipLight },
-      { d: oval(0, -187.6, 8.6, 7.8), fill: c.mouth }, chin(25)];
+    case 'ah': return [...fold(36, 0, 0.65), ...open(21.5, -1, 9.6, -4.4, 5.4, false, 0.7), chin(23)];
+    case 'ee': return [...fold(37, -1, 0.7), ...open(25.5, -0.6, 6.6, -6, 6, false), chin(20)];
+    case 'oh': return [...fold(34, 0, 0.55),
+      { d: curve(m([[-18.6, -3.2], [-10, -6.4], [-3.6, -8], [0, -7], [3.6, -8], [10, -6.4], [18.6, -3.2], [11.4, 5.8], [0, 8.8], [-11.4, 5.8]])), fill: c.lip }, { d: curve(m([[-8, 5], [0, 5.8], [8, 5], [5.2, 7.2], [0, 8], [-5.2, 7.2]])), fill: c.lipLight },
+      { d: curve(m([[-12.4, -2.4], [-6, -3.8], [0, -3.4], [6, -3.8], [12.4, -2.4], [6.8, 2.8], [0, 4], [-6.8, 2.8]])), fill: c.mouth }, chin(19)];
     case 'mm': return [...fold(34, -2, 0.6), ...closed(25, 3.6, 6.6, [[-26, -5.6], [-12, -0.4], [0, 0.8], [12, -0.4], [26, -5.6]]), chin(16)];
   }
 }
@@ -224,12 +226,12 @@ function build(look: Look) {
     { d: curve([[-45, -214], [-43, -164], [-32, -150], [-8, -142], [14, -130], [34, -108], [52, -104], [62, -120], [47, -140], [43, -160], [45, -214]]), fill: c.skinDeep, o: 0.72 },
     { d: stroke([[-30, -116], [-16, -108], [-5, -106]], 2.6), fill: c.skinShade }, { d: stroke([[34, -116], [18, -108], [6, -106]], 2.6), fill: c.skinDeep },
     { d: stroke([[-26, -148], [-21, -132], [-9, -114]], 2.4), fill: c.skinShade },
-    { d: curve([[-55, -134], [-64, -126], [-104, -114], [-150, -100], [-186, -74], [-206, -34], [-213, 16], [-212, 54], [-208, 92], [-190, 110], [190, 110], [208, 92], [212, 54], [213, 16], [206, -34], [186, -74], [150, -100], [104, -114], [64, -126], [55, -134], [44, -110], [0, -88], [-44, -110]]), fill: c.shirt },
-    { d: curve([[60, -130], [104, -114], [150, -100], [186, -74], [206, -34], [213, 16], [212, 54], [208, 92], [190, 110], [130, 110], [122, 90], [128, 40], [132, -10], [118, -52], [84, -82], [44, -92], [30, -96], [44, -110]]), fill: c.shirtShade },
+    { d: curve([[-55, -134], [-64, -126], [-104, -114], [-150, -100], [-186, -74], [-206, -34], [-213, 16], [-212, 54], [-200, 78], [-176, 84], [-156, 77], [-138, 72], [-126, 92], [-122, 112], [0, 116], [122, 112], [126, 92], [138, 72], [156, 77], [176, 84], [200, 78], [212, 54], [213, 16], [206, -34], [186, -74], [150, -100], [104, -114], [64, -126], [55, -134], [44, -110], [0, -88], [-44, -110]]), fill: c.shirt },
+    { d: curve([[60, -130], [104, -114], [150, -100], [186, -74], [206, -34], [213, 16], [212, 54], [200, 78], [176, 84], [156, 77], [138, 72], [128, 80], [122, 74], [128, 40], [132, -10], [118, -52], [84, -82], [44, -92], [30, -96], [44, -110]]), fill: c.shirtShade },
     { d: curve([[-66, -126], [-104, -114], [-150, -100], [-186, -74], [-206, -34], [-213, 6], [-203, -20], [-186, -52], [-158, -76], [-110, -94]]), fill: c.shirtLight },
     // raglan seams and the pull of the cloth at the arms
     { d: stroke([[-58, -118], [-96, -84], [-128, -36], [-142, 10]], 2.6, 0.5, 0), fill: c.shirtShade }, { d: stroke([[58, -118], [96, -84], [128, -36], [142, 10]], 2.6, 0.5, 0), fill: c.shirtDeep },
-    { d: stroke([[-142, 4], [-150, 40], [-152, 90]], 6, 0, 1), fill: c.shirtDeep }, { d: stroke([[142, 4], [150, 40], [152, 90]], 6, 0, 1), fill: c.shirtDeep },
+    { d: stroke([[-142, 4], [-149, 40], [-150, 80]], 6, 0, 0.6), fill: c.shirtDeep }, { d: stroke([[142, 4], [149, 40], [150, 80]], 6, 0, 0.6), fill: c.shirtDeep },
     { d: stroke([[-140, 6], [-122, 12], [-98, 8]], 4), fill: c.shirtShade }, { d: stroke([[-146, 16], [-124, 30], [-100, 32]], 4), fill: c.shirtShade },
     { d: stroke([[140, 6], [120, 13], [98, 8]], 4), fill: c.shirtDeep }, { d: stroke([[-146, 8], [-166, -8], [-190, -14]], 4), fill: c.shirtShade }, { d: stroke([[146, 8], [168, -8], [192, -12]], 4), fill: c.shirtDeep },
     { d: stroke([[-52, 14], [-20, 24], [24, 20]], 3.4), fill: c.shirtShade },
@@ -240,6 +242,14 @@ function build(look: Look) {
       const g = Math.atan2(y + 142, x); const [i, j] = [Math.cos(g) * 5, Math.sin(g) * 5];
       return { d: stroke([[d * (x - i), y - j], [d * x, y], [d * (x + i), y + j]], 1.8, 0.4, 0.4), fill: d < 0 ? c.shirt : c.shirtShade, o: 0.7 };
     })),
+  ];
+  // Hidden behind the table until the coach stands: the hem of the sweatshirt and denim trousers.
+  const lower: Shape[] = [
+    { d: curve([[-138, 40], [138, 40], [144, 120], [142, 168], [0, 178], [-142, 168], [-144, 120]], true, 0.7), fill: c.shirt },
+    { d: curve([[126, 30], [138, 40], [144, 120], [142, 168], [106, 174], [112, 120]], true, 0.7), fill: c.shirtShade },
+    { d: 'M-140 168C-60 180 60 180 140 168L146 440H6L0 262L-6 440H-146Z', fill: c.iron }, { d: 'M96 173L140 168L146 440H92C104 340 108 250 96 173Z', fill: c.ironDeep }, { d: stroke([[0, 196], [2, 232], [0, 268]], 3), fill: c.ironDeep },
+    { d: limb([[-141, 164], [-70, 173], [0, 176], [70, 173], [141, 164]], [17, 18, 18, 18, 17]), fill: c.shirtLight }, { d: stroke([[-140, 154], [-70, 163], [0, 166], [70, 163], [140, 154]], 2.4), fill: c.shirtDeep, o: 0.7 },
+    { d: stroke([[-120, 96], [-70, 116], [-10, 120]], 4), fill: c.shirtShade }, { d: stroke([[116, 104], [74, 122], [30, 124]], 4), fill: c.shirtDeep },
   ];
   const hoop = (x: number, fill: string): Shape => ({ d: `${oval(x, -212, 8.4, 9.4)}${oval(x, -212.6, 5, 6)}`, fill, rule: 'evenodd' });
   const head: Shape[] = [
@@ -286,16 +296,19 @@ function build(look: Look) {
     { d: limb(move(pts.slice(1), dx, dy), w.slice(1).map((v) => v + 0.6)), fill: c.skinDeep, o: 0.85 }, { d: limb(pts, w), fill: c.skin },
   ];
   const armLeft: Shape[] = [
-    contact(-1),
     { d: limb([[-168, -21], [-146, -23], [-112, -21]], [56, 53, 39]), fill: c.skin }, { d: stroke([[-152, 3], [-130, 1], [-104, -4]], 9), fill: c.skinShade }, { d: stroke([[-148, -46], [-128, -45], [-108, -38]], 4), fill: c.skinLight },
     ...sleeve(-1),
     // the mug sits in the hand: palm behind it, fingers round the front
     { d: curve([[-122, -40], [-104, -55], [-86, -56], [-72, -40], [-74, -8], [-96, 3], [-122, -2]]), fill: c.skin },
+  ];
+  const mug: Shape[] = [
     { d: 'M-40 -62C-24 -66 -14 -60 -14 -46C-14 -32 -24 -26 -41 -23L-41 -31C-28 -34 -22 -38 -22 -47C-22 -55 -29 -58 -40 -54Z', fill: c.mugShade },
     { d: 'M-92 -75C-91.4 -44 -89.6 -14 -86 3Q-84 8.4 -77 8.6H-51Q-44 8.4 -42 3C-38.4 -14 -36.6 -44 -36 -75Z', fill: c.mug },
     { d: 'M-51 -75H-36C-36.6 -44 -38.4 -14 -42 3Q-44 8.4 -51 8.6H-57C-52 -8 -49 -34 -51 -75Z', fill: c.mugShade, o: 0.75 },
     { d: 'M-91.6 -66C-76 -62.6 -52 -62.6 -36.4 -66L-36.8 -57.6C-52 -54.2 -76 -54.2 -91.2 -57.6Z', fill: c.mugBand },
     { d: oval(-64, -75, 28, 5.4), fill: c.mugShade }, { d: oval(-64, -74.2, 24.4, 3.9), fill: c.tea }, { d: stroke([[-82, -74], [-68, -72.6], [-52, -73.4]], 1.8), fill: MUG.teaTop, o: 0.9 },
+  ];
+  const grip: Shape[] = [
     ...([[-43, 14, -45], [-29.6, 14.6, -40], [-15.8, 14, -42], [-3.2, 12, -50]] as const).flatMap(([y, w, tip], i): Shape[] => [
       ...finger([[-104, y + 3], [-90, y - 1], [-70, y - 2], [tip, y + 1]], [w + 3, w + 2.4, w, w - 2], 0.6, i === 0 ? 1.2 : -1.6),
       { d: stroke([[-96, y - w / 2 + 3], [-84, y - w / 2 + 1.6], [-68, y - w / 2 + 1]], 2.6), fill: c.skinLight }, nail(tip - 0.6, y - 0.2, 0, i === 3 ? 0.8 : 1),
@@ -303,7 +316,6 @@ function build(look: Look) {
     { d: stroke([[-120, -38], [-106, -50], [-90, -52]], 3.4), fill: c.skinLight },
   ];
   const armRight: Shape[] = [
-    contact(1),
     { d: limb([[168, -21], [142, -23], [100, -20]], [56, 53, 39]), fill: c.skin }, { d: stroke([[158, 1], [128, 1], [92, -1]], 12), fill: c.skinShade }, { d: stroke([[146, -46], [124, -45], [102, -38]], 3.4), fill: c.skinLight },
     ...sleeve(1),
     { d: limb([[92, -31], [74, -38], [55, -33]], [18, 15, 11]), fill: c.skinShade },
@@ -389,7 +401,9 @@ function build(look: Look) {
     nose: { box: faceBox, shapes: nose },
     hairFront: { box: headBox, shapes: hair.front },
     table: { box: [-760, -4, 1520, 64], shapes: table },
-    armLeft: { box: [-250, -90, 270, 130], shapes: armLeft },
+    lower: { box: [-160, 30, 320, 410], shapes: lower },
+    contactLeft: { box: [-250, -10, 270, 50], shapes: [contact(-1)] }, contactRight: { box: [-10, -10, 260, 50], shapes: [contact(1)] },
+    armLeft: { box: [-250, -90, 270, 130], shapes: armLeft }, mug: { box: [-100, -84, 100, 100], shapes: mug }, grip: { box: [-130, -70, 100, 90], shapes: grip },
     armRight: { box: [-10, -90, 260, 130], shapes: armRight },
     forearm: { box: [140, -200, 100, 230], shapes: forearm },
     hand: { box: [115, -325, 120, 175], shapes: hand },
@@ -406,13 +420,15 @@ export function coachArt(look: Look): CoachArt { return (made[look] ??= build(lo
 
 /* ---------------- how the coach looks in each mood ---------------- */
 
+/** A laugh passes over the delighted face for a moment, then settles into the smile in its pose. */
+export const LAUGH = { eye: 'happy', mouth: 'grin', ms: 620 } as const satisfies { eye: Eye; mouth: Mouth; ms: number };
 /** Brow and head offsets are world units and degrees; `gx`/`gy` add to where the eyes point. */
 export type Pose = Readonly<{ eye: Eye; mouth: Mouth; browL: number; browLTurn: number; browR: number; browRTurn: number; tilt: number; lean: number; gx: number; gy: number }>;
 export const POSES = {
   warm: { eye: 'soft', mouth: 'smile', browL: 0, browLTurn: 0, browR: 0, browRTurn: 0, tilt: -1.5, lean: 0, gx: 0, gy: 0 },
   listening: { eye: 'open', mouth: 'keen', browL: -5, browLTurn: 0, browR: -5, browRTurn: 0, tilt: 5, lean: 7, gx: 0, gy: 0 },
   thinking: { eye: 'open', mouth: 'aside', browL: 1, browLTurn: 4, browR: -7, browRTurn: 3, tilt: -4, lean: -2, gx: 0.8, gy: -0.75 },
-  delighted: { eye: 'happy', mouth: 'grin', browL: -7, browLTurn: -2, browR: -7, browRTurn: 2, tilt: 2, lean: 2, gx: 0, gy: 0 },
+  delighted: { eye: 'soft', mouth: 'beam', browL: -4, browLTurn: -1, browR: -4, browRTurn: 1, tilt: 2, lean: 2, gx: 0, gy: 0 },
   caring: { eye: 'soft', mouth: 'soft', browL: -2, browLTurn: -9, browR: -2, browRTurn: 9, tilt: 6, lean: 5, gx: 0, gy: 0 },
   settled: { eye: 'soft', mouth: 'soft', browL: 1, browLTurn: 0, browR: 1, browRTurn: 0, tilt: 0, lean: 0, gx: 0, gy: 0 },
 } as const satisfies Record<string, Pose>;
@@ -446,12 +462,57 @@ export const SHELF_TOP = 414; export const SHELF_CLEAR = 70;
 /** How much nearer the coach moves than the room when the camera travels. */
 export const ROOM_DEPTH = 0.8;
 
+/* ---------------- the coach gets up ---------------- */
+
+/** How far below the horizon the feet of someone standing on the rug belong, in points. */
+export const STAND_DROP = 26;
+/** The knuckles, where the fingers open from as they leave the mug; the foot of the mug; and where it waits on the window sill. */
+export const KNUCKLES: Pt = [-108, -20]; export const MUG_FOOT: Pt = [-64, 8.6]; export const SILL: Pt = [-139, -171]; export const SILL_MUG = 0.5;
+
+/** The floor as the table leaves: skirting board, warm light along the wall and a round rug. In points, from the horizon. */
+export function floorArt(look: Look, width: number): Layer {
+  const c = coachInk[look]; const p = talkPalette[look];
+  const mid = width / 2; const rx = Math.min(width * 0.36, 150); const ry = rx * 0.135; const y = STAND_DROP;
+  const ring = (k: number, fill: string, o = 1): Shape => ({ d: oval(mid, y, rx * k, ry * k), fill, o });
+  return {
+    box: [0, -SKIRT, width, 90],
+    grads: [{ id: 'talkFloor', from: [0, 0], to: [0, 44], stops: [[0, p.tableDeep, 1], [1, p.tableDeep, 0]] }],
+    shapes: [
+      { d: `M0 0H${width}V${90 - SKIRT}H0Z`, fill: p.table }, { d: `M0 0H${width}V44H0Z`, fill: 'url(#talkFloor)' },
+      { d: `M0 ${-SKIRT}H${width}V0H0Z`, fill: c.frame }, { d: `M0 ${-SKIRT}H${width}V${1.6 - SKIRT}H0Z`, fill: c.light }, { d: `M0 ${4.4 - SKIRT}H${width}V${5.8 - SKIRT}H0Z`, fill: c.frameShade, o: 0.8 }, { d: `M0 -1H${width}V0.8H0Z`, fill: p.tableEdge, o: look === 'clear' ? 0.9 : 0.75 },
+      { d: oval(mid, y + 3.4, rx * 1.01, ry * 1.02), fill: p.tableEdge, o: 0.45 },
+      ring(1, c.leaf), ring(0.955, c.leafLight), ring(0.8, c.frame, 0.9), ring(0.765, c.leafLight), ring(0.5, c.leaf, 0.22),
+    ],
+  };
+}
+export const SKIRT = 15;
+/** How far the elbows lift before the hands leave the table, and how high the coach sits in the body once standing tall. */
+export const PLANTED = 66; export const TALL = 68;
+
+/**
+ * Standing up, as shares of one clock from 0 (seated) to 1 (gone): fingers leave the mug, weight comes forward over the
+ * hands, the hands push, the body rises and steps out to the side, and the table is left behind. Run back, the coach sits.
+ */
+export function standing(t: number): { grip: number; lean: number; up: number; tall: number; armL: number; armR: number; out: number; glance: number; floor: number; table: number; cup: number; sill: number } {
+  'worklet';
+  const part = (a: number, b: number) => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const up = part(0.13, 0.84) * 280;
+  // Each hand stays where it is on the table while its elbow lifts; past `PLANTED` it leaves and the arm hangs.
+  const swing = (reach: number) => { const from = (Math.asin(Math.min(up, PLANTED) / reach) * 180) / Math.PI; return from + (84 - from) * Math.max(0, Math.min(1, (up - PLANTED) / 140)); };
+  const step = Math.max(0, Math.min(1, (t - 0.42) / 0.5));
+  return {
+    grip: part(0, 0.13), lean: part(0, 0.22) * (1 - part(0.28, 0.66)), up, tall: part(0.2, 0.6), armL: swing(90), armR: swing(118),
+    out: step ** 1.7, glance: part(0.16, 0.44), floor: part(0.3, 0.62), table: part(0.5, 1), cup: 1 - part(0.62, 0.84), sill: part(0.84, 1),
+  };
+}
+
 /* ---------------- timing ---------------- */
 
 export const coachMotion = {
   pose: 300, eyes: 130, headDelay: 80, head: 460, lip: 55, blinkDown: 45, blinkHold: 85, blinkMin: 2300, blinkSpread: 3400,
   nodDown: 150, nodUp: 170, nodSettle: 190, breath: 2400, breathLift: 1.8, breathSwell: 0.008,
   waveIn: 380, waveWait: 260, waveHalf: 250, waveSwing: 12, waveArm: 4, armDown: 520, armFlat: -58, armShort: 0.7,
+  stand: 600, standClear: 240, standTurn: 3, leanDip: 15, leanNear: 0.035, gripOpen: 0.6, mugAside: 10, tableFall: 116,
   steam: 4600, steamRise: 16, steamShow: 0.5, sway: 5200, swayTurn: 1.5, calm: 120,
 } as const;
 

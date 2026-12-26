@@ -1,8 +1,9 @@
 // Shared pieces of "A talk with the coach": the look (standard or easier to see), text, buttons, answers to tap,
 // the filled question mark and the panel that slides up from the table.
-import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
 import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
@@ -184,7 +185,22 @@ export function Panel({ title, onClose, children, actions, testID }: { title: st
   );
 }
 
+/** What scrolls under a bottom bar melts into the table instead of being cut off by it. */
+export function Fade() {
+  const { c } = useTalk();
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  return (
+    <View style={s.fade} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Svg width={L.full} height={L.fade} preserveAspectRatio="none">
+        <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.table} stopOpacity="0" /><Stop offset="1" stopColor={c.table} stopOpacity="1" /></LinearGradient></Defs>
+        <Rect width={L.full} height={L.fade} fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
 export const s = StyleSheet.create({
+  fade: { position: 'absolute', left: 0, right: 0, top: -L.fade, height: L.fade, pointerEvents: 'none' },
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
   within: { maxWidth: L.full },

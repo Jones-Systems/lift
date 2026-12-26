@@ -37,11 +37,13 @@ export function LitText({ text, heard, testID }: { text: string; heard: Heard; t
 export function HeardWords({ heard, answers }: { heard: Heard; answers: Answers }) {
   const next = useMemo(() => merge(answers, heard), [answers, heard]);
   const words = heard.slots.map((slot) => ({ slot, text: slotPhrase(slot, next) })).filter((w): w is { slot: SlotId; text: string } => !!w.text);
-  if (!words.length) return null;
+  if (!words.length && !heard.worse && !heard.note) return null;
   return (
     <View style={s.words} testID="talk-heard" accessibilityLiveRegion="polite">
       <T role="small">I hear</T>
       {words.map((w) => <Mark key={w.slot} slot={w.slot} text={w.text} />)}
+      {heard.worse ? <Mark slot="care" text="new or getting worse" /> : null}
+      {heard.note ? <T role="small">{heard.note}</T> : null}
     </View>
   );
 }
@@ -67,7 +69,7 @@ export function Listening({ turn, answers, onUse, onType, onAgain }: {
   return (
     <View style={s.listen} testID="talk-listening">
       <T role="smallStrong" color={c.soft}>{done ? 'Did I get that right?' : 'Listening…'}</T>
-      <View style={{ minHeight: room }}>{text ? <LitText text={text} heard={heard} testID="talk-transcript" /> : <T role="title" color={c.soft}>Go ahead, I’m all ears.</T>}</View>
+      <View style={{ minHeight: room }}>{text ? <LitText text={text} heard={heard} testID="talk-transcript" /> : <T role="title" color={c.soft}>Go ahead, I’m listening.</T>}</View>
       <Ribbon level={done ? 0 : 1} beat={count} />
       <Btn label={done ? 'That’s right' : 'Use what you have'} disabled={!count} onPress={() => onUse(text)} testID="talk-use" />
       <View style={s.pair}>
