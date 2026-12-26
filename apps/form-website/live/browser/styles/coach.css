@@ -1,0 +1,78 @@
+.fc-coach {
+  --fc-gap: var(--form-space-16);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fc-gap);
+  color: var(--form-ink);
+  font: var(--form-type-body);
+  overflow-wrap: anywhere;
+}
+.fc-coach[data-density="compact"] { --fc-gap: var(--form-space-8); }
+.fc-coach[data-density="spacious"] { --fc-gap: var(--form-space-24); }
+.fc-coach [hidden] { display: none; }
+.fc-coach :is(p, h2, h3) { margin: 0; white-space: pre-wrap; }
+.fc-coach h2 { font: var(--form-type-card-title); }
+.fc-coach h3 { font: var(--form-type-small-title); }
+.fc-coach :is(button, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--form-size-target);
+  padding: var(--form-space-8) var(--form-space-16);
+  border: var(--form-stroke-control) solid var(--form-control-border);
+  border-radius: var(--form-radius-small, var(--form-space-12));
+  color: inherit;
+  background: var(--form-surface);
+  font: inherit;
+}
+.fc-coach :is(button, select) { cursor: pointer; font: var(--form-type-button); }
+.fc-coach select { justify-self: start; }
+.fc-coach :focus-visible { outline: var(--form-stroke-focus) solid var(--form-focus); outline-offset: var(--form-stroke-focus-offset); }
+.fc-coach button:hover { background: var(--form-selection); }
+.fc-coach :is(.fc-primary, [aria-pressed="true"]) { background: var(--form-action); color: var(--form-on-action); }
+.fc-coach .fc-primary:hover { background: var(--form-action-pressed); }
+.fc-coach button[data-recording="true"] { color: var(--form-error); background: var(--form-error-surface); }
+.fc-coach button:disabled { background: var(--form-disabled-surface); color: var(--form-secondary); cursor: wait; }
+.fc-column, .fc-thread, .fc-card, .fc-dock, .fc-alert { display: grid; gap: var(--fc-gap); grid-template-columns: minmax(0, 1fr); }
+.fc-thread { align-content: start; }
+.fc-thread > :is(p, .fc-user) { max-width: var(--form-size-measure); }
+.fc-user {
+  justify-self: end;
+  padding: var(--form-space-12) var(--form-space-20);
+  background: var(--form-selection);
+  border-radius: var(--form-radius-message, var(--form-space-16));
+}
+.fc-card, .fc-dock, .fc-alert {
+  padding: var(--fc-gap);
+  border-radius: var(--form-radius-card, var(--form-space-16));
+  background: var(--form-surface);
+  box-shadow: var(--form-e2);
+}
+.fc-card :is(del, ins) { display: block; }
+.fc-card ins { color: var(--form-success); }
+.fc-alert { background: var(--form-warning-surface); color: var(--form-warning); }
+.fc-dock { position: sticky; bottom: var(--form-space-16); }
+.fc-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--form-space-8); }
+.fc-compose textarea { resize: vertical; }
+.fc-voice, .fc-chips, .fc-voice label { display: flex; gap: var(--form-space-8); align-items: center; flex-wrap: wrap; }
+.fc-voice label { min-height: var(--form-size-target); }
+.fc-chips { flex-wrap: nowrap; overflow-x: auto; padding: var(--form-space-8); }
+.fc-chips button { flex: none; border-radius: var(--form-radius-capsule); font: var(--form-type-meta); }
+.fc-meta, .fc-voice { color: var(--form-secondary); font: var(--form-type-meta); }
+.fc-meta:empty { display: none; }
+@media (min-width: 1080px) {
+  .fc-coach:has(.fc-card) { grid-template-columns: minmax(0, 1fr) minmax(0, var(--form-size-form-measure)); }
+  .fc-column { align-content: start; }
+}
+.fc-rail:empty { display: none; }
+@media (max-width: 1079px) {
+  .fc-dock { position: static; }
+}
+@media (max-height: 640px) { .fc-dock { position: static; } }
+@media (forced-colors: active) { .fc-card, .fc-dock, .fc-alert { border: var(--form-stroke-divider) solid ButtonText; } }
+.fc-meter { display: flex; align-items: center; gap: var(--form-space-2); }
+.fc-meter i { width: var(--form-space-4); height: var(--form-space-16); background: var(--form-line); }
+.fc-meter i[data-active="true"] { background: var(--form-action); }
+@media (prefers-reduced-motion: reduce) {
+  .fc-meter i:first-child { width: var(--form-space-24); }
+  .fc-meter i:not(:first-child) { display: none; }
+}

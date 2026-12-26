@@ -40,6 +40,12 @@ async function mount(over: Partial<Record<keyof SettingsSlotContext, unknown>> =
   await act(async () => {});
 }
 
+test('Facebook and Phone have distinct sign-in labels in Settings', async () => {
+  await mount({ settings: { ...settings, identity: { ...settings.identity, signInMethods: ['facebook', 'phone'] } } });
+  expect(screen.getByText('Facebook')).toBeTruthy();
+  expect(screen.getByText('Phone')).toBeTruthy();
+});
+
 test('while a change is being saved, the reminder rows say they have to wait', async () => {
   await mount();
   const times = () => screen.getByTestId('a-reminders-times').props;
