@@ -1,3 +1,5 @@
+import { CUSTOM_EXERCISE_REF_ID } from '../custom-exercises/schemas.js';
+import { listCustomExercises } from '../custom-exercises/service.js';
 import type { Sqlite } from '../storage.js';
 import { addCalendarDays } from '../activity/calendar.js';
 import { MOVEMENT_GROUPS, MOVEMENT_GROUP_BASIS, PATTERN_GROUPS, TYPICAL_WEEKLY_SETS, assertWeeklySetRange, movementPatternOf,
@@ -17,8 +19,9 @@ export function createMovementGroupStats(db: Sqlite, options: { now?: () => numb
     week(accountId: string, query: { zone: string; week?: string | undefined }): GroupsResponse {
       return db.transaction(() => {
         const week = query.week ?? weekStart(civilDates(query.zone)(now()));
-        const patterns = new Map((db.prepare('SELECT id,data FROM exercises').all() as { id: string; data: string }[])
+        const patterns = new Map((db.prepare('SELECT id,data FROM exercises WHERE id<>?').all(CUSTOM_EXERCISE_REF_ID) as { id: string; data: string }[])
           .map(row => [row.id, movementPatternOf(JSON.parse(row.data))]));
+        for (const exercise of listCustomExercises(db, accountId)) patterns.set(exercise.id, movementPatternOf(exercise));
         const groups = new Map<MovementGroup, number>(MOVEMENT_GROUPS.map(group => [group, 0])), unmapped = new Map<string, number>();
         for (const { exerciseId, confirmedSets } of countSetsByExercise(db, accountId, instantOf(week, query.zone), instantOf(addCalendarDays(week, 7), query.zone))) {
           const pattern = patterns.get(exerciseId) ?? null;
