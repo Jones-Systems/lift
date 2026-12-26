@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } fro
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { chart, p, type Inks } from './progress.tokens';
+import { chosenState } from './todayBand';
 import { color, spring } from './tokens';
 import { T } from './ui';
 
@@ -70,7 +71,7 @@ export function ChartLine({ points, layers, dots, low, high, inks, seen, picked,
       </Animated.View>}
       <View style={p.lineColumns}>
         {points.map(point => <Pressable key={point.key} accessibilityRole="button" accessibilityLabel={point.spoken}
-          accessibilityState={{ selected: point.key === picked }} style={p.lineColumn}
+          {...chosenState(point.key === picked)} style={p.lineColumn}
           onPress={() => onPick(point.key === picked ? undefined : point.key)} />)}
       </View>
     </View>

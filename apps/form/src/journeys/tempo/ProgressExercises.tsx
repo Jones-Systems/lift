@@ -28,7 +28,7 @@ function Lane({ j, exercise, share, index, open, toggle, starred }: {
   return <Arrive index={index} from={index % 2 ? 'left' : 'right'}>
     <View ref={ref}>
       <Squeeze accessibilityRole="button" accessibilityLabel={`${move.name}${starred ? ', favourite' : ''}, ${total} in all, ${said(story.headline)}. ${story.line}`}
-        accessibilityState={{ expanded: open }} onPress={toggle} style={p.lane}>
+        accessibilityState={{ expanded: open }} aria-expanded={open} onPress={toggle} style={p.lane}>
         <View style={p.laneBox}><Fill value={share} seen={seen} index={index} style={[p.laneFill, open ? p.laneOn : p.laneOff]} /></View>
         <View style={p.laneText}>
           <View style={p.laneName}>

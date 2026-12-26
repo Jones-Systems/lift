@@ -60,6 +60,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
   const day = days.find(item => item.date === date) ?? days[0];
   const editing = stage.editing && !paused;
   const changes = useChanges(j, plan);
+  const { last } = changes;
   // Later days follow the weekly plan. Changes made for today stay with today.
   const shown = day.today ? plan : routineFor(sample.setup, prefs.restSeconds, data.history, day.date);
   const [open, setOpen] = useState<string | null>(stage.opening === 'exercise' ? plan.moves[0]?.key ?? null : null);
@@ -95,19 +96,18 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
     const settle = setTimeout(() => {
       const node = drawer.current;
       if (node && page.current) node.measureLayout(page.current, (_x, y, _w, tall) => node.measureInWindow((_wx, wy) => {
-        const below = wy + tall - height + (large ? planMotion.dockLarge : planMotion.dock);
+        const below = wy + tall - height + (large ? planMotion.dockLarge : planMotion.dock) + (last ? planMotion.strip : 0);
         if (below > 0) scroll.current?.scrollTo({ y: y - wy + top + below, animated: !quiet });
       }));
     }, planMotion.beat);
     return () => clearTimeout(settle);
-  }, [set, swap]);
+  }, [set, swap, !last]);
 
   const toggle = (key: string) => { changes.clear(); setPanel(closed); setOpen(open === key ? null : key); };
   const logged = (key: string): Entry[] => day.today ? paused?.sets.filter(entry => entry.key === key) ?? [] : [];
   const options = (key?: string) => alternatives(data.catalog, plan, sample.setup, plan.moves.find(move => move.key === key));
   const fixed = !day.today ? 'You can fine-tune these on the day' : paused ? 'Resume to log your next set' : undefined;
   const reason = pending(data);
-  const { last } = changes;
 
   return <Page id="tempo-plan" tab scrollRef={scroll} footer={editing || last ? <>
     {last && <Rise mark={last.text}><View style={!editing && p.footSpace}><View style={p.undo}>
@@ -124,7 +124,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
       </View>
 
       {editing ? <Unroll>
-        <T style={s.muted}>For today only. Your week stays the same.</T>
+        <T style={s.muted}>Exercises change just for today. Weights you set are remembered.</T>
         <Lengths now={plan.minutes} choose={changes.length} />
       </Unroll> : <>
         <PlanDays days={days} chosen={day.date} choose={next => { changes.clear(); setPanel(closed); setOpen(null); setDate(next); }} />

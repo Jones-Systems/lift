@@ -1,4 +1,4 @@
-import { StyleSheet, type TextProps } from 'react-native';
+import { Platform, StyleSheet, type TextProps } from 'react-native';
 
 /** Evergreen, warm paper and sun: the family Form's designs share, with Tempo's own evergreen-and-marigold bands. */
 export const color = {
@@ -47,7 +47,8 @@ const expand = { flexGrow: 1, flexBasis: 0, minWidth: 0 } as const;
 
 export const s = StyleSheet.create({
   root: { flex: 1, width: '100%', maxWidth: 440, alignSelf: 'center', backgroundColor: color.surface },
-  page: { flexGrow: 1, paddingHorizontal: 22 },
+  // Rows waiting beside the screen must never make the page wider.
+  page: { flexGrow: 1, paddingHorizontal: 22, ...(Platform.OS === 'web' && { overflowX: 'clip' } as object) },
   flush: { paddingHorizontal: 0 },
   pinned: { paddingHorizontal: 22, paddingTop: 8, backgroundColor: color.surface },
   scroll: { flex: 1, minHeight: 0 },

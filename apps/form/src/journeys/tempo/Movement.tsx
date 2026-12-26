@@ -109,22 +109,31 @@ function Loops({ part, at, count, floor, top }: {
   })}</>;
 }
 
-/** Movements that fill the width, so notes sit above them instead of beside them. */
+/** Movements that fill the width, so there is no free room beside them for a note. */
 const wide = new Set<Movement>(['floor-press', 'dead-bug', 'glute-bridge', 'push-up', 'supported-row', 'forearm-plank', 'wall-push-up']);
 // Once someone has turned the figure they no longer need to be told how.
 let turned = false;
 
 /** The figure people can turn, standing inside one loop for every set already done. */
-export function FigureStage({ j, move, loops = 0, howTo = true, style }: {
-  j: Journey; move: Move; loops?: number; howTo?: boolean; style?: StyleProp<ViewStyle>;
+export function FigureStage({ j, move, loops = 0, howTo = true, after = 0, style }: {
+  j: Journey; move: Move; loops?: number; howTo?: boolean;
+  /** Milliseconds to let a transition finish first, so building the figure never makes it stutter. */
+  after?: number; style?: StyleProp<ViewStyle>;
 }) {
   const quiet = useReduceMotion();
   const short = useShort();
+  const { large } = useLayout();
   const demo = useDemo(quiet);
   const [open, setOpen] = useState(false);
   const [hint, setHint] = useState(!turned);
   const [box, measure] = useState({ width: 0, height: 0 });
   const from = useRef(0);
+  const [ready, setReady] = useState(quiet || !after);
+  useEffect(() => {
+    if (ready) return;
+    const wait = setTimeout(() => setReady(true), after);
+    return () => clearTimeout(wait);
+  }, [after, ready]);
   const at = useSharedValue(quiet ? 1 : 0);
   useEffect(() => {
     if (quiet) { at.value = 1; return; }
@@ -164,7 +173,7 @@ export function FigureStage({ j, move, loops = 0, howTo = true, style }: {
       onLayout={({ nativeEvent: { layout } }) => measure({ width: layout.width, height: layout.height })}
       onStartShouldSetResponderCapture={event => watch(event, true)} onMoveShouldSetResponderCapture={event => watch(event, false)}>
       {floor && <Loops part="back" at={at} count={loops} floor={floor} top={top} />}
-      <Figure movement={movement} name={move.name} playing={demo.playing} phase={demo.phase} style={[w.athlete, { top }]} />
+      {ready && <Figure movement={movement} name={move.name} playing={demo.playing} phase={demo.phase} style={[w.athlete, { top }]} />}
       {floor && <Loops part="front" at={at} count={loops} floor={floor} top={top} />}
       {short && how}
       <View style={[w.corner, w.bottomRight]}>
@@ -177,11 +186,11 @@ export function FigureStage({ j, move, loops = 0, howTo = true, style }: {
         </Pressable>}
       </View>
       {hint && !open && !short && <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={[w.corner, wide.has(movement) ? w.hintUnder : w.hintSide]}>
+        style={[w.corner, large || wide.has(movement) ? w.hintUnder : w.hintSide]}>
         <View style={w.hint}><Icon name="turn" size={18} tint={color.action} /><T kind="small">Drag to turn</T></View>
       </View>}
     </View>
-    {open && short && <View style={w.stepsBelow}><Steps steps={move.steps} /><Constraints move={move} /></View>}
+    {open && short && <View style={w.stepsBelow}><Steps steps={move.steps} />{foldsNote(j, move, short) && <Constraints move={move} />}</View>}
   </View>;
 }
 
@@ -229,11 +238,12 @@ export function Constraints({ move }: { move: Move }) {
 
 /** The demonstration used outside a workout, for example while practising during setup. */
 export function Stage({ j, move, cue, set }: { j: Journey; move: Move; cue: string; set?: ReactNode }) {
+  const short = useShort();
   return <>
     {set}
-    <FigureStage j={j} move={move} style={w.practice} />
+    <FigureStage j={j} move={move} style={!short && w.practice} />
     {!!cue && <T kind="label" style={[s.centered, s.top8]}>{cue}</T>}
-    <Constraints move={move} />
+    {!foldsNote(j, move, short) && <Constraints move={move} />}
   </>;
 }
 

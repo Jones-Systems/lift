@@ -26,13 +26,15 @@ function Weight({ j, body, today }: { j: Journey; body: BodyLog; today: string }
   const unit = j.data.prefs.unit;
   const ref = useRef<View>(null);
   const seen = useSeen(ref);
+  const number = useRef<View>(null);
+  const reached = useSeen(number);
   const [draft, setDraft] = useState<number | null>(null);
   const [picked, pick] = useState<string>();
   const entries = body.entries.slice(-16), values = entries.map(entry => shown(entry.kg, unit));
   const latest = entries[entries.length - 1], first = entries[0];
   const open = entries.findIndex(entry => entry.date === picked);
   const at = open < 0 ? values.length - 1 : open;
-  const counted = useCount(values[at] ?? 0, seen);
+  const counted = useCount(values[at] ?? 0, reached);
   const checked = latest?.date === today;
   const value = draft ?? (latest ? values[values.length - 1] : unit === 'kg' ? chart.startKg : chart.startLb);
   const gap = Number(((values[at] ?? 0) - (values[0] ?? 0)).toFixed(1));
@@ -47,7 +49,7 @@ function Weight({ j, body, today }: { j: Journey; body: BodyLog; today: string }
   return <View ref={ref}>
     {latest ? <View style={p.weight}>
       <View>
-        <View style={p.weightNow} accessible accessibilityLabel={`${displayNumber(values[at])} ${unit}`}>
+        <View ref={number} style={p.weightNow} accessible accessibilityLabel={`${displayNumber(values[at])} ${unit}`}>
           <T kind="display">{counted === values[at] ? displayNumber(values[at]) : counted.toFixed(1)}</T>
           <T kind="label">{unit}</T>
         </View>
@@ -75,7 +77,7 @@ function Weight({ j, body, today }: { j: Journey; body: BodyLog; today: string }
           j.notify('Body weight saved for today.');
         }} /></Pop>
     </View>
-    <T kind="detail" style={[s.muted, s.top12]}>Weight moves from day to day. The line shows the slower story.{j.data.sample ? ' Kept on this device with your sample.' : ''}</T>
+    <T kind="detail" style={[s.muted, s.top12]}>{entries.length > 1 ? 'Weight moves from day to day. The line shows the slower story.' : 'Weight moves from day to day, so one number is never the whole story.'}{j.data.sample ? ' Kept on this device with your sample.' : ''}</T>
   </View>;
 }
 /** Body weight over time, with today's check-in right below it. */

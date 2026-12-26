@@ -163,6 +163,8 @@ export type Exercise = {
 };
 
 /** Keeps the first moment and the latest few, so a long climb still fits. */
+/** A stair needs no hundredths: 9.07 kg reads as 9.1. */
+const plain = (value: number) => weightText(Math.round(value * 10) / 10);
 const trimmed = (steps: Step[], keep: number) => steps.length <= keep ? steps : [steps[0], ...steps.slice(1 - keep)];
 export const stepLimit = 5;
 
@@ -172,11 +174,11 @@ function storyOf({ history, series }: MovementHistory, unit: Unit): Story {
   const loads = [...series.values()].filter(row => row.metric.key.endsWith('"heaviest"]')).sort((a, b) => b.points.length - a.points.length)[0];
   const raises: Step[] = [];
   for (const { row, value } of loads?.points ?? []) {
-    if (!raises.length || value > raises[raises.length - 1].value) raises.push({ day: row.day, value, text: weightText(value) + ' ' + unit });
+    if (!raises.length || value > raises[raises.length - 1].value) raises.push({ day: row.day, value, text: plain(value) + ' ' + unit });
   }
   if (raises.length > 1) {
     const top = raises[raises.length - 1];
-    return { kind: 'load', steps: trimmed(raises, stepLimit), headline: `${weightText(raises[0].value)} → ${top.text}`,
+    return { kind: 'load', steps: trimmed(raises, stepLimit), headline: `${plain(raises[0].value)} → ${top.text}`,
       line: `The weight went up ${raises.length === 2 ? 'once' : raises.length === 3 ? 'twice' : raises.length - 1 + ' times'} ${from}` };
   }
   const best: Step[] = [];

@@ -11,7 +11,7 @@ import { CelebrateWeek } from './CelebrateWeek';
 import { Icon } from './Icon';
 import { Squeeze, useCount } from './motion';
 import { bigNumber } from './progress.tokens';
-import { Field } from './ProgressParts';
+import { Field, Star } from './ProgressParts';
 import { r, show } from './receipt.tokens';
 import { useStage } from './stage';
 import { heavyAs, useRows } from './stats';
@@ -52,10 +52,10 @@ function Celebration({ j, receipt }: { j: Journey; receipt: Finished }) {
     {like && roomy && <T kind="detail" style={[r.headline, r.ice]}>{`That’s ${like}.`}</T>}
     <View style={r.ribbons}>
       {records.slice(0, 3).map((mark, i) => <CelebrateRibbon key={mark.name + mark.basis} index={i} label={`Personal record, ${mark.name}, ${setText(mark)}`}>
-        <Icon name="star" size={18} /><T kind="label" style={s.shrink}>{`New best · ${mark.name} · ${setText(mark)}`}</T>
+        <Star on size={18} tint={color.ink} /><T kind="label" style={s.shrink}>{`New best · ${mark.name} · ${setText(mark)}`}</T>
       </CelebrateRibbon>)}
       {!records.length && biggest && <CelebrateRibbon index={0}>
-        <Icon name="star" size={18} /><T kind="label" style={s.shrink}>Your biggest workout yet</T>
+        <Star on size={18} tint={color.ink} /><T kind="label" style={s.shrink}>Your biggest workout yet</T>
       </CelebrateRibbon>}
       {!records.length && top && (first ? <CelebrateRibbon index={0}><T kind="label" style={s.shrink}>{`First saved workout · ${top.name} · ${setText(top)}`}</T></CelebrateRibbon>
         : <T kind="detail" style={r.headline}>{`Heaviest set · ${top.name} · ${setText(top)}`}</T>)}

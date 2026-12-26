@@ -46,7 +46,7 @@ export function Page({ children, tab, id, footer, flush, scrollRef }: {
       contentContainerStyle={[s.page, flush && s.flush, { paddingBottom: tab ? measures.fade : footer ? 16 : Math.max(12, insets.bottom) }]}>
       {children}
     </ScrollView>
-    {footer && <View style={[s.pinned, { paddingBottom: Math.max(12, insets.bottom) }]}>
+    {footer && <View style={[s.pinned, { paddingBottom: tab ? measures.fade : Math.max(12, insets.bottom) }]}>
       <Fade tint={color.surface} height={measures.fade} />{footer}
     </View>}
   </ScrollTicks.Provider>;

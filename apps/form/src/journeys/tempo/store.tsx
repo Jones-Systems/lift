@@ -19,13 +19,15 @@ type Extras = {
   targets: Record<string, SetTarget[]>; snacks: Snack[]; feel: Record<string, string>; cheers: Record<string, number>; chat: Message[];
   /** Starred exercise ids, in the person's own order. */
   favourites: string[];
+  /** How Progress was last left: period, measure and hidden exercises. */
+  views: Record<string, unknown>;
 };
 type Store = Extras & {
   setTargets(move: Move, targets: SetTarget[]): void;
   addSnack(snack: Omit<Snack, 'id'>): void; removeSnack(id: string): void;
   setFeel(session: string, feel: string): void; cheer(member: string): void;
   say(...messages: Omit<Message, 'id'>[]): void; clear(): void;
-  star(id: string): void; orderFavourites(ids: string[]): void;
+  star(id: string): void; orderFavourites(ids: string[]): void; setView(name: string, value: unknown): void;
 };
 
 export const snackMenu: { name: string; movement: Movement; minutes: number; line: string }[] = [
@@ -46,7 +48,7 @@ function sampleSnacks(today: string): Snack[] {
   }
   return rows;
 }
-const blank: Extras = { targets: {}, snacks: [], feel: {}, cheers: {}, chat: [], favourites: [] };
+const blank: Extras = { targets: {}, snacks: [], feel: {}, cheers: {}, chat: [], favourites: [], views: {} };
 /** Only the sample week carries a name, and only it gets example snacks and an example crew. */
 export const isWeekSample = (data: JourneyPort) => !!data.sample && !!data.name;
 const Context = createContext<Store | null>(null);
@@ -86,6 +88,7 @@ export function ExtrasProvider({ data, memory, children }: { data: JourneyPort; 
       star: exercise => put({ favourites: latest.current.favourites.includes(exercise)
         ? latest.current.favourites.filter(item => item !== exercise) : [...latest.current.favourites, exercise] }),
       orderFavourites: favourites => put({ favourites }),
+      setView: (name, view) => put({ views: { ...latest.current.views, [name]: view } }),
       clear: () => {
         latest.current = start();
         setValue(latest.current);

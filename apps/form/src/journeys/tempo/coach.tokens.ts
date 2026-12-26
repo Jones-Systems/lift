@@ -46,7 +46,7 @@ export const ideaTints = [color.limeSoft, color.tint, color.peachSoft, color.ice
 export const coachMotion = {
   /** A short beat, so a reply feels considered but never keeps anyone waiting. */
   beat: 700, calm: 250, lean: -14, rest: -4, reach: 11, start: 0.35, launch: 74, squash: 0.3,
-  pluck: { stiffness: 320, damping: 6.5, mass: 0.7 }, sway: 0.55, drop: 2.4, artRoom: 72, bow: 180, rise: 46, shrink: 0.18,
+  pluck: { stiffness: 320, damping: 6.5, mass: 0.7 }, sway: 0.55, drop: 2.4, artRoom: 72, bow: 110, rise: 46, shrink: 0.18,
 } as const;
 /** The elastic band across the top of the writing area. */
 export const string = { width: 390, height: 26, mid: 11, sag: 6, weight: 7, edge: 1.5 } as const;

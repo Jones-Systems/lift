@@ -1,18 +1,19 @@
-import React, { useCallback, useEffect, useState, type ReactNode } from 'react';
+import React, { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import Svg, { Path } from 'react-native-svg';
 import { p } from './progress.tokens';
+import { chosenState } from './todayBand';
+import { useExtras } from './store';
 import { color, s, spring } from './tokens';
 import { T, useLayout } from './ui';
 
-const kept = new Map<string, unknown>();
-/** Like useState, but the choice is still there after a visit to another page. */
+/** Like useState, but the choice is still there after a visit to another page or a reload. */
 export function useKept<V>(name: string, initial: V) {
-  const [value, setValue] = useState<V>(() => kept.has(name) ? kept.get(name) as V : initial);
-  const change = useCallback((next: V) => { kept.set(name, next); setValue(next); }, [name]);
-  return [value, change] as const;
+  const { views, setView } = useExtras();
+  const change = (next: V) => setView(name, next);
+  return [name in views ? views[name] as V : initial, change] as const;
 }
 
 /** Filled when it is a favourite, an outline when it is not. */
@@ -56,7 +57,7 @@ export function Switch<V extends string>({ options, value, onChange, names, fiel
     {!large && width > 0 && <Animated.View pointerEvents="none" style={[p.marker, moving]} />}
     {options.map(option => {
       const on = option === value;
-      return <Pressable key={option} accessibilityRole="button" accessibilityLabel={names?.[option] ?? option} accessibilityState={{ selected: on }}
+      return <Pressable key={option} accessibilityRole="button" accessibilityLabel={names?.[option] ?? option} {...chosenState(on)}
         onPress={() => onChange(option)} style={({ pressed }) => [p.option, large && p.optionTall, on && (large || !width) && p.optionOn, pressed && s.pressed]}>
         <T kind="label" style={[s.centered, on ? s.accent : field ? p.ice : s.muted]}>{names?.[option] ?? option}</T>
       </Pressable>;

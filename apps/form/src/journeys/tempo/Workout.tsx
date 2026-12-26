@@ -23,7 +23,7 @@ import { targetsFor, useExtras } from './store';
 import { color, s } from './tokens';
 import { setLine, SetChips, setsOf, Track, WorkoutClock } from './Track';
 import { Action, Brand, CircleButton, Page, pending, T, useLayout } from './ui';
-import { w } from './workout.tokens';
+import { beat, w } from './workout.tokens';
 
 type Numbers = Draft;
 // Remembered while the app is open, so visiting another page never replays an opening or overrides a choice.
@@ -80,7 +80,7 @@ function Heading({ j, move, finish, children }: { j: Journey; move: Move; finish
 }
 
 /** Everything one set needs, in one view: how to do it, the numbers and the button. */
-function LogSet({ j, run, numbers }: { j: Journey; run: Training; numbers: Numbers }) {
+function LogSet({ j, run, numbers, after }: { j: Journey; run: Training; numbers: Numbers; after?: number }) {
   const { move, editing, draft } = run;
   const reason = pending(j.data);
   const source = move.kind.startsWith('source-');
@@ -98,7 +98,7 @@ function LogSet({ j, run, numbers }: { j: Journey; run: Training; numbers: Numbe
     <Arrive key={move.key} style={s.grow}>
       <Heading j={j} move={move} finish={!editing}>{short && cancel}</Heading>
       {!!run.cue && <Cue j={j} move={move} cue={run.cue} />}
-      <FigureStage j={j} move={move} loops={done} />
+      <FigureStage j={j} move={move} loops={done} after={after} />
       {!foldsNote(j, move, short) && <Constraints move={move} />}
     </Arrive>
     <SetChips j={j} run={run} numbers={numbers} />
@@ -231,7 +231,7 @@ export function Workout({ j }: { j: Journey }) {
             : rest && look.at === 'ahead' ? <LookAhead j={j} run={run} numbers={numbers} close={close} />
               : rest ? <RestView key={rest.entry.id} j={j} run={run} rest={rest} next={numbers}
                   back={() => setLook({ at: 'back', id: rest.entry.id })} ahead={() => setLook({ at: 'ahead' })} />
-                : <LogSet key="log" j={j} run={run} numbers={numbers} />}
+                : <LogSet key="log" j={j} run={run} numbers={numbers} after={wasResting.current ? beat.retreat : 0} />}
       {drops > 0 && !rest && <Retreat key={drops} />}
     </View></SafeAreaInsetsContext.Provider>
     <PauseSheet j={j} run={run} open={pausing} onClose={carryOn} lighten={lighten}

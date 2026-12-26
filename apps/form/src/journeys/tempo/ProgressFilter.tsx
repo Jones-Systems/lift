@@ -11,6 +11,7 @@ import { Grip, Star, Switch } from './ProgressParts';
 import { Sheet } from './Sheet';
 import type { Exercise } from './stats';
 import { useExtras } from './store';
+import { chosenState } from './todayBand';
 import { color, s, spring } from './tokens';
 import { Action, T } from './ui';
 
@@ -32,10 +33,10 @@ function Row({ item, y, held, drag, favourite, on, arranging, first, last, measu
   return <Animated.View style={[p.rosterRow, place]}>
     <View onLayout={event => measured(event.nativeEvent.layout.height)} style={p.rosterSlot}>
       <View style={[p.rosterCard, favourite && p.rosterFavourite, held && p.rosterHeld]}>
-        <Squeeze accessibilityRole="button" accessibilityLabel={`Favourite ${item.move.name}`} accessibilityState={{ selected: favourite }} onPress={star} style={p.small}>
+        <Squeeze accessibilityRole="button" accessibilityLabel={`Favourite ${item.move.name}`} {...chosenState(favourite)} onPress={star} style={p.small}>
           <Pop mark={favourite}><Star on={favourite} /></Pop>
         </Squeeze>
-        <Pressable accessibilityRole="button" accessibilityLabel={item.move.name} accessibilityState={{ selected: on }}
+        <Pressable accessibilityRole="button" accessibilityLabel={item.move.name} {...chosenState(on)}
           accessibilityHint={favourite ? 'Shows or hides it on Progress. Press and hold to reorder.' : 'Shows or hides it on Progress.'}
           accessibilityActions={favourite ? [{ name: 'up', label: 'Move up' }, { name: 'down', label: 'Move down' }] : undefined}
           onAccessibilityAction={event => nudge(event.nativeEvent.actionName === 'up' ? -1 : 1)}
@@ -43,11 +44,11 @@ function Row({ item, y, held, drag, favourite, on, arranging, first, last, measu
           <T kind="label">{item.move.name}</T>
           <T kind="small" style={s.muted}>{`Done ${item.times === 1 ? 'once' : count(item.times, 'time')}`}</T>
         </Pressable>
-        {favourite && <Squeeze accessibilityRole="button" accessibilityLabel={`Move ${item.move.name}`} accessibilityState={{ expanded: arranging }}
+        {favourite && <Squeeze accessibilityRole="button" accessibilityLabel={`Move ${item.move.name}`} accessibilityState={{ expanded: arranging }} aria-expanded={arranging}
           onLongPress={hold} delayLongPress={160} onPressOut={letGo} onPress={arrange} style={p.small}>
           <Grip />
         </Squeeze>}
-        <Squeeze accessibilityRole="checkbox" accessibilityLabel={`Show ${item.move.name} on Progress`} accessibilityState={{ checked: on }} onPress={show} style={p.small}>
+        <Squeeze accessibilityRole="checkbox" accessibilityLabel={`Show ${item.move.name} on Progress`} accessibilityState={{ checked: on }} aria-checked={on} onPress={show} style={p.small}>
           <Pop mark={on} style={[p.tick, on && p.tickOn]}>{on && <Icon name="check" size={16} tint={color.surface} />}</Pop>
         </Squeeze>
       </View>

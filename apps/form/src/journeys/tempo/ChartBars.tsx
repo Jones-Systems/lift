@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } fro
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { Squeeze } from './motion';
 import { chart, p, type Inks } from './progress.tokens';
+import { chosenState } from './todayBand';
 import { spring } from './tokens';
 import { T, useLayout } from './ui';
 
@@ -61,7 +62,7 @@ export function ChartBars({ columns, inks, seen, picked, onPick, height = chart.
       const on = picked === column.key;
       const look = on || column.now;
       return <Squeeze key={column.key} accessibilityRole={onPick ? 'button' : 'image'} accessibilityLabel={column.spoken}
-        accessibilityState={onPick ? { selected: on } : undefined} disabled={!onPick}
+        {...(onPick ? chosenState(on) : {})} disabled={!onPick}
         onPress={() => onPick?.(on ? undefined : column.key)} style={[p.column, large && [p.columnWide, { minWidth: least }]]}>
         <View style={[p.stand, { height }]}>
           {total > 0 ? <Slant height={total} top={snack} index={index} seen={seen} width={wide} tint={inks.main} topTint={inks.snack}

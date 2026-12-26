@@ -4,6 +4,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { Arrive, Pop, Squeeze } from './motion';
 import { r } from './receipt.tokens';
 import { useExtras } from './store';
+import { chosenState } from './todayBand';
 import { color, s } from './tokens';
 import { T, useLayout } from './ui';
 
@@ -34,7 +35,7 @@ export function CelebrateFeel({ session }: { session: string }) {
     <View style={[r.faces, large && s.wrap]}>
       {feelings.map(item => {
         const on = item === chosen;
-        return <Squeeze key={item.id} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: on }}
+        return <Squeeze key={item.id} accessibilityRole="button" accessibilityLabel={item.label} {...chosenState(on)}
           onPress={() => setFeel(session, item.id)} style={[r.face, large && r.faceWide]}>
           <Pop mark={on}><Face mouth={item.mouth} on={on} /></Pop>
           <T kind="small" style={s.centered}>{item.label}</T>

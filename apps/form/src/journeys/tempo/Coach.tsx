@@ -60,7 +60,7 @@ function Said({ message, fresh, buttons }: { message: Message; fresh: boolean; b
       <View style={c.words} accessible accessibilityLabel={'Coach said, ' + message.text} accessibilityLiveRegion={fresh ? 'polite' : 'none'}><T>{message.text}</T></View>
     </Release>
     {buttons.length > 0 && <View style={c.actions}>
-      {buttons.map((button, i) => <Arrive key={button.label} index={i + 1} from="left"><Action kind="chip" icon={button.icon} label={button.label} onPress={button.run} /></Arrive>)}
+      {buttons.map((button, i) => <Arrive key={button.label} index={i + 1} from="below"><Action kind="chip" icon={button.icon} label={button.label} onPress={button.run} /></Arrive>)}
     </View>}
   </View>;
 }

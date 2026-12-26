@@ -11,14 +11,15 @@ import { Squeeze, useCount, useSeen } from './motion';
 import { bigNumber, chart, inks, p } from './progress.tokens';
 import { Field, Switch, useKept } from './ProgressParts';
 import { amountOf, amountText, bestSpan, compared, heavyAs, metricName, metrics, spanOf, spans, whole, type Act, type Bucket, type Metric, type SpanName } from './stats';
+import { chosenState } from './todayBand';
 import { color, s, spring } from './tokens';
 import { T, useLayout } from './ui';
 
 const digits = (value: number, metric: Metric) => metric === 'lifted' ? weightText(value) : Math.round(value).toLocaleString('en-US');
 
-function BigNumber({ value, metric, unit, seen }: { value: number; metric: Metric; unit: string; seen: boolean }) {
+function BigNumber({ value, metric, unit }: { value: number; metric: Metric; unit: string }) {
   const { width, scale } = useLayout();
-  const shown = useCount(value, seen);
+  const shown = useCount(value);
   const text = digits(value, metric);
   const size = bigNumber(text, width - 44 - 64 * scale, scale);
   return <View style={p.figureRow} accessible accessibilityLabel={`${text} ${unit}`}>
@@ -127,7 +128,7 @@ export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; tod
         </Squeeze>)}
       </View>}
     </View>
-    <BigNumber value={value} metric={metric} unit={metric === 'lifted' ? unit : metric === 'minutes' ? 'min' : Math.round(value) === 1 ? 'session' : 'sessions'} seen={seen} />
+    <BigNumber value={value} metric={metric} unit={metric === 'lifted' ? unit : metric === 'minutes' ? 'min' : Math.round(value) === 1 ? 'session' : 'sessions'} />
     <View style={p.compare}>
       {!row && !lifetime && versus.trend !== 'none' && <View style={[p.trend, versus.trend === 'up' ? p.trendUp : p.trendCalm]}>
         <Icon name={versus.trend === 'up' ? 'up' : versus.trend === 'level' ? 'check' : 'down'} size={14} tint={versus.trend === 'up' ? color.ink : color.surface} />
@@ -146,7 +147,7 @@ export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; tod
       {metrics.map(item => {
         const on = item === metric, size = digits(whole(amountOf(inside, item)), item);
         return <Squeeze key={item} accessibilityRole="button" accessibilityLabel={`${metricName[item]}, ${amountText(whole(amountOf(inside, item)), item, unit)}`}
-          accessibilityState={{ selected: on }} onPress={() => { setMetric(item); pick(undefined); }} style={[p.pick, on && p.pickOn]}>
+          {...chosenState(on)} onPress={() => { setMetric(item); pick(undefined); }} style={[p.pick, on && p.pickOn]}>
           <T kind="label" style={on ? s.accent : p.white}>{size + (item === 'lifted' ? ' ' + unit : '')}</T>
           <T kind="small" style={on ? p.ink : p.ice}>{metricName[item]}</T>
         </Squeeze>;

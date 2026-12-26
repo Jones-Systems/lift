@@ -16,9 +16,7 @@ export const planStyle = StyleSheet.create({
   dayPair: { flexDirection: 'row' },
   ring: { width: 72, height: 92, ...center },
   ringLarge: { width: 92, height: 116 },
-  ringArt: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
   dayWords: { alignItems: 'center' },
-  dayNote: { ...center, minHeight: 36 },
   between: { flexDirection: 'row', gap: 3, height: 92, alignItems: 'center', justifyContent: 'center', minWidth: 14 },
   betweenLarge: { height: 116 },
   restMark: { width: 5, height: 15, borderRadius: 3, backgroundColor: color.rule, transform: [{ skewX: '-20deg' }] },
@@ -52,7 +50,6 @@ export const planStyle = StyleSheet.create({
 
   open: { paddingBottom: 14 },
   stage: { flexDirection: 'row', alignItems: 'stretch', height: 232 },
-  stageLarge: { flexDirection: 'column', height: 'auto' },
   stageWide: { flexDirection: 'column', height: 'auto' },
   figureBox: { width: '56%' },
   figureWide: { width: '100%', height: 178 },
@@ -70,7 +67,6 @@ export const planStyle = StyleSheet.create({
   chip: { ...center, minWidth: 92, minHeight: 68, paddingHorizontal: 18, paddingVertical: 8 },
   chipBack: { position: 'absolute', top: 0, bottom: 0, left: 6, right: 6, borderRadius: 20, borderCurve: 'continuous',
     backgroundColor: color.tint, transform: [{ skewX: '-9deg' }] },
-  chosen: { backgroundColor: color.ice },
   chipOn: { backgroundColor: color.action },
   chipDone: { backgroundColor: color.done },
   addSet: { ...center, minWidth: 68, minHeight: 68, paddingHorizontal: 14 },
@@ -85,7 +81,6 @@ export const planStyle = StyleSheet.create({
   stepValue: { ...center, flexShrink: 1, minWidth: 40 },
   still: { ...center, flex: 1, minHeight: 60 },
   links: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  chipButton: { minHeight: 46 },
   how: { marginTop: 12, gap: 10 },
   step: { flexDirection: 'row', gap: 12 },
   stepMark: { minWidth: 26 },
@@ -125,10 +120,9 @@ export const planMotion = {
   /** A chosen day's band is pulled taller and a little narrower. */
   tall: 1.13, thin: 0.95, slack: 0.9,
   /** The list settles before the page scrolls to an opened row. */
-  beat: 60, dock: 112, dockLarge: 176, hold: 220, slip: 8, lift: 1.03, away: 190, dayStep: 100, unroll: 0.72, tilt: -7, gone: 190,
+  beat: 60, dock: 112, dockLarge: 176, strip: 60, hold: 220, slip: 8, lift: 1.03, away: 190, dayStep: 100, unroll: 0.72, tilt: -7, gone: 190,
 } as const;
 /** The band around a day, drawn in its own small canvas. */
 export const ring = { width: 72, height: 92, x: 7, y: 7, w: 58, h: 78, r: 29, band: 11, rim: 1.4 } as const;
-export const portraitScale = 1.12;
 export const upcoming = 7;
 export const step = { lb: 5, kg: 2.5, repMax: 50, loadMin: { lb: 2.5, kg: 1 }, loadMax: 500, setMax: 5, moveMax: 14 } as const;
