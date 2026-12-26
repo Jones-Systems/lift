@@ -91,8 +91,8 @@ const cues: FormResources['cues'] = async exerciseId => ({
   kept: ['steady', 'brace'], order: ['steady', 'brace'], primary: ['brace'], rejected: [], replacementRequested: [],
 });
 
-async function open(config: UiCustomizationConfig | null, storedPlans: StoredPlan[] = [plan], appMode: AppMode = 'basic', catalog = [exercise]) {
-  const backend = server();
+async function open(config: UiCustomizationConfig | null, storedPlans: StoredPlan[] = [plan], appMode: AppMode = 'basic',
+  catalog = [exercise], backend = server()) {
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
   const resources = new FormResources(api);
   resources.cues = cues;
@@ -121,7 +121,7 @@ async function open(config: UiCustomizationConfig | null, storedPlans: StoredPla
   </FoundationProvider>;
   const view = await render(app(catalog));
   await settle();
-  return { ...actions, backend, schedule, updateCatalog: (items: Exercise[]) => view.rerender(app(items)), refresh: async (config: UiCustomizationConfig) => {
+  return { ...actions, backend, resources, schedule, updateCatalog: (items: Exercise[]) => view.rerender(app(items)), refresh: async (config: UiCustomizationConfig) => {
     next = saved(config, next.revision + 1);
     await act(async () => { for (const listener of listeners) listener('active'); });
     await settle();
@@ -216,7 +216,7 @@ for (const mode of ['basic', 'advanced'] as const) {
     expect(screen.getByText(unavailable)).toBeVisible();
     expect(!!screen.queryByText('Brace first')).toBe(showCues);
     expect(!!screen.queryByText('Steady tempo')).toBe(showCues && mode === 'advanced');
-    if (showCues) expect(screen.getByText('Comfortable range')).toBeVisible();
+    expect(screen.getByText('Comfortable range')).toBeVisible();
     await press('Confirm set');
     expect(backend.open.sets).toHaveLength(2);
     expect(screen.getByText(unavailable)).toBeVisible();
@@ -346,17 +346,50 @@ test('opening two recent workouts from Today returns to Progress in one Back', a
   expect(screen.getByTestId('screen-stats')).toBeVisible();
 });
 
-test('a cold start applies cue visibility but keeps the layout and queued set until the workout is idle', async () => {
+async function openWithQueuedSet(config: UiCustomizationConfig, mode: AppMode, catalog = [exercise]) {
   const pending = pendingSetStore({ baseURL: 'https://form.renderer.invalid', accountId: account.accountId, sessionId: 'open' });
   const entry = { key: '00000000-0000-4000-8000-000000000001', kind: 'add',
     set: { occurrenceId: 'occ', status: 'confirmed', reps: 6, weightKg: 10 } } as const;
   await pending.save({ entries: [entry], finish: null, unreadable: [] });
+  const backend = server();
+  backend.failing = route => !route.startsWith('GET');
+  return { pending, entry, ...await open(config, [plan], mode, catalog, backend) };
+}
+
+test('a restored workout keeps late required constraints when Show cues turns off with a queued set', async () => {
+  const { pending, entry, resources, refresh } = await openWithQueuedSet(defaultUiConfig('advanced'), 'advanced', []);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const request = jest.spyOn(resources, 'cues').mockImplementation(async exerciseId => {
+    await held;
+    return { ...await cues(exerciseId), requiredConstraints: [{ id: 'range', text: 'Comfortable range.', required: true }] };
+  });
+  await press('Resume workout');
+  expect(request).toHaveBeenCalledWith('row');
+  expect(screen.getByText(unavailable)).toBeVisible();
+  expect(screen.queryByTestId('a-workout-required')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Try again, set 2' })).toBeVisible();
+
+  const updated = defaultUiConfig('advanced');
+  updated.workouts.session.showCues = false;
+  await refresh(updated);
+  await act(async () => { release(); });
+  await settle();
+  expect(screen.getByText('Comfortable range.')).toBeVisible();
+  expect(screen.getByText(unavailable)).toBeVisible();
+  expect(screen.queryByText('Brace first')).toBeNull();
+  expect(screen.queryByText('Steady tempo')).toBeNull();
+  expect(screen.queryByTestId('a-workout-cues')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(1);
+  expect((await pending.load()).entries).toEqual([entry]);
+});
+
+test('a cold start applies cue visibility but keeps the layout and queued set until the workout is idle', async () => {
   const config = defaultUiConfig('basic');
   config.navigation.items = [item('home'), item('coach')];
   config.workouts.session.showCues = false;
-  const { backend, refresh } = await open(config);
+  const { pending, entry, backend, refresh } = await openWithQueuedSet(config, 'basic');
   expect(labels()).toHaveLength(5);
-  backend.failing = route => !route.startsWith('GET');
   await press('Resume workout');
   expect(labels()).toHaveLength(5);
   expect(screen.getByText('Comfortable range')).toBeVisible();
