@@ -10,6 +10,7 @@ import { createSourceTrainingResources } from '../../../src/api/sourceTrainingRe
 import { FormTransport } from '../../../src/api/transport';
 import { FormRuntime } from '../../../src/FormRuntime';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
+import { workout } from '../support/trainingHome';
 
 // The plan setup just made has to stay on Today and in Plans, whatever happens to the refresh that follows.
 jest.mock('expo-crypto', () => ({
@@ -229,6 +230,25 @@ test.each([
 
   await fireEvent.press(screen.getByRole('tab', { name: 'Today' })); await settle();
   expect(screen.getByTestId('a-today-primary')).toHaveTextContent('Start');
+});
+
+test('a failed exercise refresh warns on resume alongside the last known constraints', async () => {
+  const server = await openSetup({ finished: true });
+  const session = workout('open', 'Morning session');
+  server.next['GET /v1/exercises'] = [async () => json({ items: [{
+    id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, cues: [],
+    requiredConstraints: [{ id: 'range', text: 'Comfortable range', required: true }],
+  }] })];
+  server.next['GET /v1/workout-sessions/active'] = [async () => json({ session })];
+  server.next['GET /v1/workout-sessions/open'] = [async () => json(session), async () => json(session)];
+  await server.open();
+  await press('a-account-entry');
+  server.lose('GET /v1/exercises');
+  await act(async () => { await server.settings!.reload(); server.settings!.close(); });
+  await settle();
+  await press('a-today-primary');
+  expect(screen.getByText('Comfortable range')).toBeVisible();
+  expect(screen.getByText('Current safety constraints are unavailable for this movement.')).toBeVisible();
 });
 
 test('plans still being read are not shown as none, and an account without any is still offered one', async () => {

@@ -31,11 +31,12 @@ type Workout = ReturnType<typeof useWorkout>;
 type LoadUnit = Preferences['loadUnit'];
 type Draft = { occurrenceId: string; reps: number; weightKg: number };
 
-export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit, stats, onLeave, onOpenCues, cueEdits = 0, movement = null }: {
+export function WorkoutScreen({ resources, appMode, workout, exercises, exerciseCatalogFailed, loadUnit, stats, onLeave, onOpenCues, cueEdits = 0, movement = null }: {
   resources: FormResources;
   appMode: AppMode;
   workout: Workout;
   exercises: Record<string, Exercise>;
+  exerciseCatalogFailed?: boolean;
   loadUnit: LoadUnit;
   stats: Stats | null;
   onLeave: () => void;
@@ -64,6 +65,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   useLayoutEffect(() => { tapped.current = false; });
   const showCues = useUiCustomization().config?.workouts.session.showCues ?? true;
   const cues = useCues(resources, showCues && occurrence ? occurrence.exerciseId : null, cueEdits);
+  const { required, unavailable } = useRequiredConstraints(occurrences, exercises, occurrence?.exerciseId, exerciseCatalogFailed, cues);
   const voidAvailable = typeof resources.voidSet === 'function';
   const formChecks = useSessionAssessments(movement?.assessments ?? null, movement ? session.id : null);
   const active = session.status === 'active';
@@ -133,7 +135,6 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
 
   const best = advanced ? stats?.byExercise.find((b) => b.exerciseId === occurrence.exerciseId) : undefined;
   const totals = sessionTotals(session);
-  const required = exercise?.requiredConstraints ?? [];
   const kept = cues.status === 'ready' ? keptCues(cues.value) : [];
   const starred = cues.status === 'ready' ? starredCues(cues.value) : [];
   // Without a star the first kept cue stands in, and the person is invited to choose.
@@ -188,7 +189,7 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
   const chips: ChipState[] = Array.from({ length: target.setTarget }, (_, i) =>
     (i < doneCount ? 'done' : i < loggedCount ? 'waiting' : i === loggedCount ? 'current' : 'not-started'));
 
-  const requiredBlock = required.length ? (
+  const requiredBlock = required?.length ? (
     <View style={s.cues} testID="a-workout-required">
       {required.map((c) => (
         <View key={c.id} style={s.locked}>
@@ -213,6 +214,10 @@ export function WorkoutScreen({ resources, appMode, workout, exercises, loadUnit
         </Gutter>
         {!advanced && !large ? <Gutter style={s.gap24}><Art /></Gutter> : null}
         <Section tight>
+          {active && unavailable ? (
+            <Notice kind="warning" captureId="a-workout-constraints-unavailable" announce
+              text="Current safety constraints are unavailable for this movement." />
+          ) : null}
           {requiredBlock}
           {shownCues.length ? (
             <View style={s.cues} testID="a-workout-cues">
@@ -336,6 +341,30 @@ function firstOpen(session: WorkoutSession): string | null {
   const open = orderedOccurrences(session).find((o) =>
     setsOf(session, o.id).filter((x) => x.status === 'confirmed').length < o.target.setTarget);
   return open?.id ?? null;
+}
+
+/** Keep this workout's known constraints through partial reads. Only a current catalog can clear them. */
+function useRequiredConstraints(occurrences: WorkoutSession['occurrences'], exercises: Record<string, Exercise>,
+  exerciseId: string | undefined, catalogFailed: boolean | undefined, cues: Remote<CuePreferences>) {
+  const known = useRef(new Map<string, Exercise['requiredConstraints']>());
+  const catalog = exerciseId ? exercises[exerciseId]?.requiredConstraints : undefined;
+  const unavailable = catalogFailed || !catalog;
+  const cached = exerciseId ? known.current.get(exerciseId) : undefined;
+  let required = unavailable ? cached ?? catalog : catalog;
+  if (unavailable && cues.status === 'ready' && cues.value.exerciseId === exerciseId) {
+    const extra = cues.value.requiredConstraints?.filter(c => !required?.some(saved => saved.id === c.id));
+    if (extra?.length) required = [...(required ?? []), ...extra];
+  }
+  useLayoutEffect(() => {
+    for (const item of occurrences) {
+      const constraints = exercises[item.exerciseId]?.requiredConstraints;
+      if (constraints && (!catalogFailed || !known.current.has(item.exerciseId))) known.current.set(item.exerciseId, constraints);
+    }
+  }, [occurrences, exercises, catalogFailed]);
+  useLayoutEffect(() => {
+    if (unavailable && exerciseId && required) known.current.set(exerciseId, required);
+  }, [unavailable, exerciseId, required]);
+  return { required, unavailable };
 }
 
 /** Cue preferences for the focused movement, fetched lazily. A failed load simply shows no personal cue. */

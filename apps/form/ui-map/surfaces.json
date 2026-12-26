@@ -2922,6 +2922,10 @@
           "file": "apps/form/src/features/training/WorkoutScreen.tsx"
         },
         {
+          "testID": "a-workout-constraints-unavailable",
+          "file": "apps/form/src/features/training/WorkoutScreen.tsx"
+        },
+        {
           "testID": "a-workout-finish",
           "file": "apps/form/src/features/training/WorkoutScreen.tsx"
         },
@@ -3010,6 +3014,7 @@
         "basic",
         "advanced",
         "required constraints",
+        "safety constraints unavailable",
         "target reached",
         "write unknown",
         "refresh error",
@@ -3027,7 +3032,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "By default both modes show up to two starred cues or the first kept cue. Advanced also lists the other cues. Turn off Show cues and sync before starting or resuming a workout to hide optional cues. Required constraints stay visible."
+      "notes": "By default both modes show up to two starred cues or the first kept cue. Advanced also lists the other cues. Turn off Show cues and sync before starting or resuming a workout to hide optional cues. Required constraints stay visible. If the catalog refresh fails or the movement is missing, a warning stays alongside any known constraints until current data arrives."
     },
     {
       "id": "workout.movements-sheet",

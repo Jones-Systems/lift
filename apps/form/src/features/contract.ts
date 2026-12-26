@@ -208,6 +208,7 @@ export type HomeSlotContext = {
   /** Register the persistent Home owner for selection only; disposal must unregister this exact owner. */
   registerSourceTraining?: (selectExactPlan: (plan: SourcePlan) => boolean) => () => void;
   exercises: Exercise[];
+  exerciseCatalogFailed?: boolean;
   entitlements: Entitlements | null;
   openAccount(): void;
   openPlans(): void;

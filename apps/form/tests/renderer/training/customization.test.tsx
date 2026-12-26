@@ -75,15 +75,16 @@ function currentTrends(bucket: 'week' | 'month') {
   return answer;
 }
 
-async function open(config: UiCustomizationConfig | null, storedPlans: StoredPlan[] = [plan], appMode: AppMode = 'basic') {
+const exercise: Exercise = {
+  id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {},
+  requiredConstraints: [{ id: 'range', text: 'Comfortable range', required: true }],
+  cues: [{ id: 'steady', text: 'Steady tempo', required: false }, { id: 'brace', text: 'Brace first', required: false }],
+};
+
+async function open(config: UiCustomizationConfig | null, storedPlans: StoredPlan[] = [plan], appMode: AppMode = 'basic', catalog = [exercise]) {
   const backend = server();
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
   const resources = new FormResources(api);
-  const exercise: Exercise = {
-    id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {},
-    requiredConstraints: [{ id: 'range', text: 'Comfortable range', required: true }],
-    cues: [{ id: 'steady', text: 'Steady tempo', required: false }, { id: 'brace', text: 'Brace first', required: false }],
-  };
   resources.cues = async exerciseId => ({
     exerciseId, revision: 1, requiredConstraints: exercise.requiredConstraints, availableCues: exercise.cues,
     kept: ['steady', 'brace'], order: ['steady', 'brace'], primary: ['brace'], rejected: [], replacementRequested: [],
@@ -104,15 +105,16 @@ async function open(config: UiCustomizationConfig | null, storedPlans: StoredPla
     return { remove() { listeners.delete(change); } } as ReturnType<typeof AppState.addEventListener>;
   });
   const actions = { openSettings: jest.fn(), openPlans: jest.fn(), openCuesIndex: jest.fn(), openCalendar: jest.fn() };
-  await render(<FoundationProvider reduceMotion>
+  const app = (exercises: Exercise[]) => <FoundationProvider reduceMotion>
     <UiCustomizationProvider scopeKey="session" resources={resources} isCurrentSession={current} appMode={appMode}>
       <TrainingSlot account={account} resources={resources} appMode={appMode} sessionGeneration="session" isCurrentSession={current}
-        plans={[plan]} storedPlans={storedPlans} activePlan={plan} exercises={[exercise]} entitlements={null} openAccount={() => undefined}
+        plans={[plan]} storedPlans={storedPlans} activePlan={plan} exercises={exercises} entitlements={null} openAccount={() => undefined}
         openPlan={() => undefined} openCues={() => undefined} savedFirstPlanDestination={() => null} reload={async () => undefined} {...actions} />
     </UiCustomizationProvider>
-  </FoundationProvider>);
+  </FoundationProvider>;
+  const view = await render(app(catalog));
   await settle();
-  return { ...actions, backend, schedule, refresh: async (config: UiCustomizationConfig) => {
+  return { ...actions, backend, schedule, updateCatalog: (items: Exercise[]) => view.rerender(app(items)), refresh: async (config: UiCustomizationConfig) => {
     next = saved(config, next.revision + 1);
     await act(async () => { for (const listener of listeners) listener('active'); });
     await settle();
@@ -138,6 +140,39 @@ test.each(['basic', 'advanced'] as const)('%s workout keeps required constraints
   expect(screen.queryByTestId('a-workout-cues')).toBeNull();
   expect(screen.queryByText('Other cues')).toBeNull();
   expect(screen.queryByText('Steady tempo')).toBeNull();
+});
+
+const unavailable = 'Current safety constraints are unavailable for this movement.';
+for (const mode of ['basic', 'advanced'] as const) {
+  test.each([true, false])(`${mode} warns through set confirmation without a catalog entry when Show cues is %s`, async showCues => {
+    const config = defaultUiConfig(mode);
+    config.workouts.session.showCues = showCues;
+    const { backend, updateCatalog } = await open(config, [plan], mode, []);
+    await press('Resume workout');
+    expect(screen.getByText(unavailable)).toBeVisible();
+    expect(!!screen.queryByText('Brace first')).toBe(showCues);
+    expect(!!screen.queryByText('Steady tempo')).toBe(showCues && mode === 'advanced');
+    if (showCues) expect(screen.getByText('Comfortable range')).toBeVisible();
+    await press('Confirm set');
+    expect(backend.open.sets).toHaveLength(2);
+    expect(screen.getByText(unavailable)).toBeVisible();
+    await updateCatalog([exercise]);
+    expect(screen.queryByText(unavailable)).toBeNull();
+    expect(screen.getByText('Comfortable range')).toBeVisible();
+  });
+}
+
+test('a partial catalog keeps known constraints until a loaded movement reports none', async () => {
+  const config = defaultUiConfig('basic');
+  config.workouts.session.showCues = false;
+  const { updateCatalog } = await open(config);
+  await press('Resume workout');
+  await updateCatalog([{ ...exercise, id: 'press' }]);
+  expect(screen.getByText(unavailable)).toBeVisible();
+  expect(screen.getByText('Comfortable range')).toBeVisible();
+  await updateCatalog([{ ...exercise, requiredConstraints: [] }]);
+  expect(screen.queryByText(unavailable)).toBeNull();
+  expect(screen.queryByTestId('a-workout-required')).toBeNull();
 });
 
 test('six flexible tabs send actions to the existing shell and leave the previous screen selected', async () => {
