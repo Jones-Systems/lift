@@ -202,18 +202,38 @@ class RunTest(unittest.TestCase):
                                                        mock.call(123, 0), mock.call(123, 0)])
 
     def test_cancelling_a_build_kills_the_child_even_when_the_shell_exits_first(self):
+        def interrupt():
+            raise KeyboardInterrupt
+
+        self.assert_wait_cancelled(interrupt, KeyboardInterrupt, '^$')
+
+    def test_sigterm_during_standalone_run_kills_the_process_group_and_restores_the_handler(self):
+        signal = form.signal
+        prior_handler = mock.Mock()
+        previous = signal.signal(signal.SIGTERM, prior_handler)
+        self.addCleanup(signal.signal, signal.SIGTERM, previous)
+
+        self.assert_wait_cancelled(lambda: os.kill(os.getpid(), signal.SIGTERM),
+                                   SystemExit, '^Interrupted by SIGTERM$')
+
+        self.assertIs(signal.getsignal(signal.SIGTERM), prior_handler)
+        prior_handler.assert_not_called()
+
+    def assert_wait_cancelled(self, interrupt, error, message):
         with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
             log = Path(temporary) / 'build.log'
             # The child inherits SIGTERM ignore while the shell resets its own handler.
             command = ['/bin/sh', '-c', 'trap "" TERM; /bin/sleep 30 & child=$!; '
                        'trap - TERM; echo "$child"; wait "$child"']
             wait = subprocess.Popen.wait
+            shell = None
             child_pid = None
 
             def cancel_when_ready(process, *args, **kwargs):
-                nonlocal child_pid
-                if process.args != command or child_pid is not None:
+                nonlocal shell, child_pid
+                if process.args != command or shell is not None:
                     return wait(process, *args, **kwargs)
+                shell = process
                 deadline = time.monotonic() + 5
                 record = log.read_text()
                 while not record.endswith('\n'):
@@ -221,13 +241,21 @@ class RunTest(unittest.TestCase):
                     time.sleep(0.01)
                     record = log.read_text()
                 child_pid = int(record)
-                raise KeyboardInterrupt
+                interrupt()
+                self.fail('The interruption did not reach run()')
 
             try:
                 with mock.patch.object(subprocess.Popen, 'wait', cancel_when_ready), \
-                        self.assertRaises(KeyboardInterrupt):
+                        self.assertRaisesRegex(error, message):
                     form.run(command, log=log)
+                self.assertIsNotNone(shell)
+                self.assertEqual(shell.returncode, -form.signal.SIGTERM)
+                self.assertIsNotNone(child_pid)
             finally:
+                if shell is not None and shell.returncode is None:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(shell.pid, form.signal.SIGKILL)
+                    shell.wait(timeout=5)
                 state = ''
                 if child_pid is not None:
                     state = subprocess.run(['ps', '-o', 'stat=', '-p', str(child_pid)],

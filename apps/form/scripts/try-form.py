@@ -60,8 +60,36 @@ def _handle_sigterm(_signum, _frame):
 
 
 @contextlib.contextmanager
+def install_sigterm_handler():
+    """Defer SIGTERM until an interruptible scope or until cleanup finishes."""
+    global _sigterm_allowed, _sigterm_pending
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    previous_handler = signal.getsignal(signal.SIGTERM)
+    # An untracked native handler (None) cannot be restored by signal.signal().
+    if previous_handler in (_handle_sigterm, signal.SIG_IGN, None):
+        yield
+        return
+
+    previous_state = _sigterm_allowed, _sigterm_pending
+    try:
+        _sigterm_allowed = _sigterm_pending = False
+        signal.signal(signal.SIGTERM, _handle_sigterm)
+        yield
+    finally:
+        try:
+            signal.signal(signal.SIGTERM, previous_handler)
+        finally:
+            pending = _sigterm_pending
+            _sigterm_allowed, _sigterm_pending = previous_state
+    if pending:
+        raise _SigtermInterrupt()
+
+
+@contextlib.contextmanager
 def allow_sigterm():
-    """Allow SIGTERM to interrupt work while startup has installed its handler."""
+    """Allow SIGTERM to interrupt work while its handler is installed."""
     global _sigterm_allowed
     previous = _sigterm_allowed
     try:
@@ -106,7 +134,7 @@ def run(command, *, cwd=None, env=None, log=None):
     global _sigterm_allowed
     command = list(map(str, command))
     print('+ ' + ' '.join(command[:6]), flush=True)
-    with (log.open('w') if log is not None else contextlib.nullcontext()) as stream:
+    with install_sigterm_handler(), (log.open('w') if log is not None else contextlib.nullcontext()) as stream:
         process = None
         previous = _sigterm_allowed
         try:
@@ -420,79 +448,67 @@ def prune_previous_runtimes(home, runtime, previous_release_pid):
 
 
 def start_server(target):
-    global _sigterm_allowed, _sigterm_pending
     listen, origin = address(target)
     sha = capture(['git', 'rev-parse', '--verify', 'HEAD'], cwd=ROOT)
     home_alias = private(private(HOME) / target)
     home = home_alias.resolve()
     active_pid = home / 'server.pid'
     staging = None
-    previous_sigterm = signal.getsignal(signal.SIGTERM)
-    _sigterm_allowed = _sigterm_pending = False
-    try:
-        signal.signal(signal.SIGTERM, _handle_sigterm)
-        staging = Path(tempfile.mkdtemp(prefix='api-build-', dir=home))
-
-        logs = Path(tempfile.mkdtemp(prefix=f'{sha[:12]}-', dir=private(home / 'logs')))
-        source = staging / 'source'
-        with allow_sigterm():
-            extract_commit(sha, staging / 'source.tar', source, 'services/api')
-        api = source / 'services/api'
-        run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=api, log=logs / 'install.log')
-        run(['npm', 'run', 'build:server'], cwd=api, log=logs / 'build.log')
-
-        # Keep the complete runtime together so it works after this worktree is removed.
-        ready = private(staging / 'api')
-        for name in ('dist', 'node_modules', 'package.json'):
-            (api / name).rename(ready / name)
-
-        with server_lock(home):
-            # Keep the previous PID record until the replacement is confirmed and published.
-            with allow_sigterm():
-                previous_release_pid = _stop_server(target, keep_active_pid=True)
-            with allow_sigterm():
-                existing_health = health(origin)
-            if existing_health:
-                raise SystemExit(f'Another program already answers on {origin}')
-            releases = private(home / 'api-releases').resolve()
-            runtime = releases / logs.name
-            # build/lift looks for the caller's literal API path in ps.
-            runtime_alias = home_alias / 'api-releases' / logs.name
-            runtime_pid = runtime / 'server.pid'
-            next_pid = staging / 'next-server.pid'
-            armed = runtime / LAUNCH_MARKER
-
-            def finish_launch():
-                # The PID swap commits the promotion even if interrupted just after the syscall.
-                if active_pid.is_symlink() and active_pid.readlink() == runtime_pid:
-                    prune_previous_runtimes(home, runtime, previous_release_pid)
-                else:
-                    armed.unlink(missing_ok=True)
-                    _stop_pid_file(runtime_pid, home)
-                    if runtime.is_dir():
-                        shutil.rmtree(runtime)
-
-            try:
-                ready.rename(runtime)
-                armed.touch(mode=0o600)
-                with allow_sigterm():
-                    launch_server(target, listen, origin, sha, runtime_alias)
-                next_pid.symlink_to(runtime_pid)
-                os.replace(next_pid, active_pid)
-            finally:
-                finish_launch()
-    finally:
+    with install_sigterm_handler():
         try:
+            staging = Path(tempfile.mkdtemp(prefix='api-build-', dir=home))
+
+            logs = Path(tempfile.mkdtemp(prefix=f'{sha[:12]}-', dir=private(home / 'logs')))
+            source = staging / 'source'
+            with allow_sigterm():
+                extract_commit(sha, staging / 'source.tar', source, 'services/api')
+            api = source / 'services/api'
+            run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=api, log=logs / 'install.log')
+            run(['npm', 'run', 'build:server'], cwd=api, log=logs / 'build.log')
+
+            # Keep the complete runtime together so it works after this worktree is removed.
+            ready = private(staging / 'api')
+            for name in ('dist', 'node_modules', 'package.json'):
+                (api / name).rename(ready / name)
+
+            with server_lock(home):
+                # Keep the previous PID record until the replacement is confirmed and published.
+                with allow_sigterm():
+                    previous_release_pid = _stop_server(target, keep_active_pid=True)
+                with allow_sigterm():
+                    existing_health = health(origin)
+                if existing_health:
+                    raise SystemExit(f'Another program already answers on {origin}')
+                releases = private(home / 'api-releases').resolve()
+                runtime = releases / logs.name
+                # build/lift looks for the caller's literal API path in ps.
+                runtime_alias = home_alias / 'api-releases' / logs.name
+                runtime_pid = runtime / 'server.pid'
+                next_pid = staging / 'next-server.pid'
+                armed = runtime / LAUNCH_MARKER
+
+                def finish_launch():
+                    # The PID swap commits the promotion even if interrupted just after the syscall.
+                    if active_pid.is_symlink() and active_pid.readlink() == runtime_pid:
+                        prune_previous_runtimes(home, runtime, previous_release_pid)
+                    else:
+                        armed.unlink(missing_ok=True)
+                        _stop_pid_file(runtime_pid, home)
+                        if runtime.is_dir():
+                            shutil.rmtree(runtime)
+
+                try:
+                    ready.rename(runtime)
+                    armed.touch(mode=0o600)
+                    with allow_sigterm():
+                        launch_server(target, listen, origin, sha, runtime_alias)
+                    next_pid.symlink_to(runtime_pid)
+                    os.replace(next_pid, active_pid)
+                finally:
+                    finish_launch()
+        finally:
             if staging is not None:
                 shutil.rmtree(staging)
-        finally:
-            try:
-                signal.signal(signal.SIGTERM, previous_sigterm)
-            finally:
-                sigterm_pending = _sigterm_pending
-                _sigterm_allowed = _sigterm_pending = False
-    if sigterm_pending:
-        raise _SigtermInterrupt()
     print(f'Test server is ready on {origin}\nCreate an account with test1@synthetic.invalid to '
           f'test10@synthetic.invalid and a password of 12 characters or more, such as {PASSWORD}')
 
