@@ -1,5 +1,5 @@
 // T9 Progress: a blue hill of weight lifted whose bars swell toward you, then minutes as pebbles you could count, with the
-// little sunny dots of exercise snacks among them. Recent entries live on their own History screen.
+// amber ones for exercise snacks among them. Recent entries live on their own History screen.
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
@@ -31,7 +31,7 @@ export function ProgressScreen() {
       <View style={[ps.hill, { paddingTop: top + 8 }]}>
         <View style={ps.hillClip} pointerEvents="none"><View style={[ps.hillSun, { top: top - 46 }, small && ps.hillSunSmall]} /></View>
         <View style={ps.head}>
-          <View style={k.fill}><Txt role="title" heading color={c.white}>Look how strong</Txt></View>
+          <View style={k.fill}><Txt role="title" heading color={c.white}>What you’ve lifted</Txt></View>
           <AaButton />
         </View>
         <Weight key={`${range}:${area}`} list={lifted} range={range} />
@@ -50,9 +50,9 @@ export function ProgressScreen() {
       </ScrollView>
       <Minutes key={range} list={spent} range={range} />
       <View style={ps.suns}>
-        <Closer from={0.6} delay={0}><Disc size={124} color={c.sun} value={String(all.workouts)} words={all.workouts === 1 ? 'workout' : 'workouts'} /></Closer>
-        <Closer from={0.6} delay={90} style={ps.discLow}><Disc size={112} color="#6FD39A" value={String(all.snacks)} words={all.snacks === 1 ? 'snack' : 'snacks'} /></Closer>
-        <Closer from={0.6} delay={180} style={ps.discNext}><Disc size={124} color="#FF9A80" value={compact(all.minutes)} words="minutes" /></Closer>
+        <Closer from={0.6} delay={0}><Disc size={124} color={c.sunWash} value={String(all.workouts)} words={all.workouts === 1 ? 'workout' : 'workouts'} /></Closer>
+        <Closer from={0.6} delay={90} style={ps.discLow}><Disc size={112} color={c.blueWash} value={String(all.snacks)} words={all.snacks === 1 ? 'snack' : 'snacks'} /></Closer>
+        <Closer from={0.6} delay={180} style={ps.discNext}><Disc size={124} color={c.sunWash} value={compact(all.minutes)} words="minutes" /></Closer>
       </View>
       <View style={[k.gutter, { marginTop: sp.s24 }]}>
         <Btn tone="white" label="See your history" icon="list" iconEnd="chevron-right" onPress={() => act({ type: 'page', page: 'history' })} testID="t09-history" />
@@ -113,7 +113,7 @@ function Weight({ list, range }: { list: readonly Bucket[]; range: Range }) {
         <Bump beat={chosen ?? 'all'} style={{ alignSelf: 'flex-start', transformOrigin: 'left' }}>
           <Txt color={c.white} role="number">{number(shown)}<Txt role="heading" color={c.white}> kg</Txt></Txt>
         </Bump>
-        <Txt role="body" color={c.white}>{bucket ? bucket.long : `lifted ${SPAN[range]}. ${picture(sum)}.`}</Txt>
+        <Txt role="body" color={c.white}>{bucket ? bucket.long : `${SPAN[range]}. ${picture(sum)}.`}</Txt>
       </View>
       <View style={ps.bars} accessibilityRole="radiogroup" accessibilityLabel="Weight lifted, choose a bar for its total">
         {list.map((item, index) => (
@@ -161,7 +161,7 @@ function Minutes({ list, range }: { list: readonly Bucket[]; range: Range }) {
       <View ref={ref} style={ps.minutes}>
         <View style={{ paddingHorizontal: sp.s20 }}>
           <Txt role="heading" heading>{number(sum.minutes)} minutes moving</Txt>
-          <Txt color={c.soft}>{sum.snacks ? `${sum.snackMinutes} of them came from quick snacks. Every one counts.` : 'Little exercise snacks count here too.'}</Txt>
+          <Txt color={c.soft}>{sum.snacks ? `${sum.snackMinutes} of them came from quick snacks. They all count.` : 'Short exercise snacks count here too.'}</Txt>
         </View>
         <View style={[k.row, { alignItems: 'flex-end', paddingHorizontal: sp.s12, marginTop: sp.s12 }]}>
           {list.map((item, column) => {

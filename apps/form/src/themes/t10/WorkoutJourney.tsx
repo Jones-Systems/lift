@@ -1,4 +1,4 @@
-// The whole workout as one curved thread: a large orb for each exercise, its sets as steps after it, and a star at the end.
+// The whole workout as one curved thread: a large orb for each exercise, its sets as steps after it, and one last mark at the end.
 // The exercise you are on opens out, so its steps read at a glance: ticked is done, white is now, a hollow ring is to come.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -49,7 +49,7 @@ export function journeyMap(items: readonly PlanItem[], view: number, compact: bo
   const beads = items.map((item, index) => {
     const open = index === now;
     const from = walked[index * perPiece] + (open ? big + jt.nowClear : orb) + jt.clear;
-    const to = walked[(index + 1) * perPiece] - (index === items.length - 1 ? jt.star / 2 : orb) - jt.clear - (open ? jt.nowClear : 0);
+    const to = walked[(index + 1) * perPiece] - (index === items.length - 1 ? jt.end / 2 : orb) - jt.clear - (open ? jt.nowClear : 0);
     return item.sets.map((_, set) => {
       const share = (item.sets.length === 1 ? (from + to) / 2 : from + ((to - from) * set) / (item.sets.length - 1)) / length;
       const [bx, by] = at(share);
@@ -132,7 +132,7 @@ export function Journey({ session, view, onScroll }: { session: Session; view: n
             })}
           </Trail>
         </Svg>
-        <Rider spots={spots} at={end} size={jt.star}><Icon name="star" size={jt.star} color={shown.full ? g.gold : tint.bead} /></Rider>
+        <Rider spots={spots} at={end} size={jt.end}><Icon name="circle-check" size={jt.end} color={shown.full ? g.gold : tint.bead} /></Rider>
         {items.map((entry, index) => {
           const exercise = EXERCISES[entry.exerciseId];
           const count = entry.sets.filter((_, order) => done(entry, order)).length;

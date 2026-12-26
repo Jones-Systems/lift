@@ -31,6 +31,8 @@ export function SetBody({ session, turned, onTurned }: { session: Session; turne
   const beside = !!exercise.clip.prop && !compact;
   const howTo = () => openSheet({ title: exercise.name, body: <HowTo exerciseId={exercise.id} /> });
 
+  // On a small phone with the largest text the reps come before the cue, so they are reachable without scrolling.
+  const brief = large && compact;
   const words = (
     <View style={w.words}>
       <View style={w.setLine} accessible accessibilityRole="text" accessibilityLiveRegion="polite">
@@ -38,7 +40,7 @@ export function SetBody({ session, turned, onTurned }: { session: Session; turne
         {logged ? <><Icon name="circle-check" size={size10.iconSmall} color={color} /><Txt role="strong" color={color}>logged</Txt></> : null}
       </View>
       <Txt role={compact && !large ? 'heading' : 'title'} heading>{exercise.name}</Txt>
-      <Txt color={g.soft}>{exercise.cue}</Txt>
+      {brief ? null : <Txt color={g.soft}>{exercise.cue}</Txt>}
     </View>
   );
   const figure = (size: number) => <Turnable onTurned={onTurned}><View pointerEvents="none" style={[w.behind, k.cover]}><Halo size={size * 1.3} color={color} opacity={live.glowOpacity} /></View><Figure exerciseId={exercise.id} size={size} /></Turnable>;
@@ -61,6 +63,7 @@ export function SetBody({ session, turned, onTurned }: { session: Session; turne
       <Room scroll>
         {words}
         <View style={w.rowLarge}>{figure(inner - dial)}{reps}</View>
+        {brief ? <Txt color={g.soft}>{exercise.cue}</Txt> : null}
         <View style={w.dialsLarge}>{weight}</View>
         <Btn small tone="veil" icon="list" label="How to" onPress={howTo} testID="t10-how" />
       </Room>

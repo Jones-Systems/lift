@@ -149,7 +149,7 @@ export const WORKOUTS: readonly Workout[] = [
     item('c', 'supported-row', [12, 10], [12, 12], [10, 12]),
     item('d', 'dead-bug', [10, 0], [10, 0]),
   ] },
-  { id: 'snack-legs', name: 'Two-minute legs', note: 'A tiny boost, no kit needed.', dayId: TODAY_ID, minutes: 2, snack: true, items: [
+  { id: 'snack-legs', name: 'Two-minute legs', note: 'Quick, and no kit needed.', dayId: TODAY_ID, minutes: 2, snack: true, items: [
     item('a', 'squat', [10, 0]), item('b', 'calf-raise', [15, 0]),
   ] },
   { id: 'snack-wall', name: 'Kitchen-wall reset', note: 'Shoulders and arms, three minutes.', dayId: TODAY_ID, minutes: 3, snack: true, items: [
@@ -165,7 +165,7 @@ export const UPCOMING: readonly { workoutId: string; when: string; day: string; 
 
 /** Nicknames only; nobody real. `done` counts this week's workouts, `goal` what each person set for themselves. */
 export const GROUP = {
-  name: 'Morning Movers',
+  name: 'Morning group',
   goal: 14,
   people: [
     { id: 'you', name: 'You', done: 2, goal: 3, note: '' },
@@ -227,19 +227,19 @@ export const HISTORY: readonly HistoryRecord[] = buildHistory();
 export type Opener = { id: string; label: string; reply: string; offer?: 'short' | 'swap' | 'gentle' | 'snack' };
 export const OPENERS: readonly Opener[] = [
   { id: 'short', label: 'I only have 20 minutes', offer: 'short',
-    reply: 'Lovely, 20 minutes is plenty. Let’s keep the three big moves and save the rest for another day.' },
+    reply: '20 minutes is plenty. Let’s keep the three big moves and save the rest for another day.' },
   { id: 'sore', label: 'My knees are a bit sore', offer: 'gentle',
     reply: 'Thanks for telling me. Try a glute bridge instead of the squat today. It’s kind to knees. If pain is sharp or new, please stop and check with a professional.' },
   { id: 'why', label: 'Why these moves?',
     reply: 'A squat, a press and a row cover your whole body. The last two give your legs a little extra. Simple, and it adds up.' },
   { id: 'tired', label: 'I’m low on energy', offer: 'snack',
-    reply: 'That happens to all of us. How about a two-minute boost? You can always stop there and feel good about it.' },
+    reply: 'That happens to all of us. How about two minutes for your legs? You can always stop there and feel good about it.' },
 ];
 export const PAUSE_OPENERS: readonly Opener[] = [
   { id: 'unwell', label: 'I’m not feeling well',
     reply: 'Let’s stop there and look after you. Sit down, sip some water and breathe slowly. If you have chest pain, feel faint or short of breath, call for medical help now. Your sets so far are safe.' },
   { id: 'notworking', label: 'This isn’t working for me', offer: 'swap',
-    reply: 'No problem at all. We can swap this move for a friendlier one, or make it lighter. Which sounds better?' },
+    reply: 'No problem at all. We can swap this move for one that suits you better, or make it lighter. Which sounds better?' },
 ];
 export const COACH_FALLBACK = 'I hear you. This preview keeps me to a few topics, but I can shorten today, swap a move or explain the plan.';
-export const COACH_HELLO = 'Hi! I’m your Form coach. What would help today?';
+export const COACH_HELLO = 'Hello, I’m your Form coach. What would help today?';

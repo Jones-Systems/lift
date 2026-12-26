@@ -1,4 +1,4 @@
-// T9 Clear Access: measurements and shapes for Today, the week strip and the small faces.
+// T9 Clear Access: measurements and shapes for Today, the week strip and the group.
 import { StyleSheet } from 'react-native';
 import { c, round09, size09, sp } from './kit.tokens';
 
@@ -17,11 +17,11 @@ export const posterSize = {
   /** Average letter width as a share of the type size, for planning line wraps. */
   letter: 0.47,
   /** The sun and its beams stay inside the stage, clear of the words above. */
-  sunShare: 0.78, beamCount: 16, ground: 320, figureX: 0.6, figureXTuck: 0.76, badge: 96, badgeSmall: 84,
+  sunShare: 0.76, lightInner: 1.17, lightOuter: 1.34, lightNear: 0.3, lightFar: 0.22, ground: 320, figureX: 0.6, figureXTuck: 0.76, badge: 96, badgeSmall: 84,
   mark: 56, markSmall: 48, markGap: 4, markArc: 7, ringOut: 3, tickOut: -4,
   liveMark: 50, liveMarkSmall: 42, pip: 11, pipGap: 3, pipRise: 15, pipClimb: 9, unitGap: 12, trailSide: 8,
 } as const;
-export const groupSize = { sun: 148, sunSmall: 128, litBeam: 38, dimBeam: 20, beamWide: 13, beamGap: 11, face: 62, faceCell: 70, faceLarge: 88, large: 1.25, nameWide: 56, sunGrow: 1.25, cap: 46, arc: 16, faceInset: 8 } as const;
+export const groupSize = { sun: 148, sunSmall: 128, litBeam: 34, dimBeam: 22, beamWide: 7, beamGap: 11, face: 62, faceCell: 70, faceLarge: 88, large: 1.25, nameWide: 56, sunGrow: 1.25, cap: 46, arc: 16, faceInset: 8 } as const;
 export const biteSize = { drop: 34, badge: 66, gap: 14, next: 116, nextNarrow: 96 } as const;
 export const choiceSize = { big: 92, small: 80 } as const;
 
@@ -65,8 +65,9 @@ export const s = StyleSheet.create({
   group: { marginTop: sp.s28 },
   groupBody: { backgroundColor: c.blue, paddingHorizontal: sp.s20, alignItems: 'center' },
   beam: { position: 'absolute', borderRadius: 999 },
-  beamDim: { backgroundColor: c.clear, borderWidth: 3, borderColor: c.sky },
+  beamDim: { backgroundColor: '#5C7FDD' },
   beamLit: { backgroundColor: c.sun },
+  daySun: { backgroundColor: c.sun },
   groupSun: { backgroundColor: c.sun, alignItems: 'center', justifyContent: 'center' },
   people: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', marginTop: -sp.s8 },
   peopleRows: { marginTop: sp.s8, rowGap: sp.s8 },
@@ -76,7 +77,6 @@ export const s = StyleSheet.create({
   bubbleTip: { position: 'absolute', top: -9, width: 26, height: 26, borderRadius: 6, backgroundColor: c.white, marginLeft: -13 },
   bubbleFoot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp.s12, marginTop: sp.s8 },
   bubbleFootStack: { flexDirection: 'column', alignItems: 'flex-start' },
-  heart: { position: 'absolute' },
   /* snacks */
   bites: { flexDirection: 'row', justifyContent: 'center', gap: 14, paddingTop: sp.s16, paddingHorizontal: sp.s16 },
   bitesStack: { flexDirection: 'column', alignItems: 'center', gap: sp.s28 },
@@ -92,31 +92,5 @@ export const s = StyleSheet.create({
   space: { height: sp.s28 },
 });
 
-/* ---------------- faces ---------------- */
-
-export type HairStyle = 'crop' | 'bun' | 'long' | 'curls' | 'hat';
-export const people: Record<string, { back: string; skin: string; hair: string; top: string; style: HairStyle; glasses?: boolean }> = {
-  you: { back: c.sky, skin: c.skin, hair: c.hair, top: c.coral, style: 'crop' },
-  maple: { back: '#FFD3C4', skin: '#8A5233', hair: '#1F1512', top: c.leafBright, style: 'curls' },
-  robin: { back: '#C9F0D6', skin: '#F2C6A0', hair: '#9AA3AE', top: c.blueDeep, style: 'crop', glasses: true },
-  juniper: { back: '#FFE7A3', skin: '#E7AE82', hair: '#7A3B1C', top: '#7D2410', style: 'bun' },
-  sunny: { back: '#DDE8FF', skin: '#F0BD94', hair: '#C98A2B', top: c.leaf, style: 'hat' },
-};
-export const facePaint = { ink: c.ink, mouth: '#7D2410', cheek: '#FF9A80', hat: c.sun, band: c.sunDeep } as const;
-export const HAIR_FRONT: Record<HairStyle, string> = {
-  crop: 'M17 30 C14 15 24 9 33 9 C45 9 50 18 47 30 C45 24 42 21 36 21 C29 21 21 21 17 30 Z',
-  bun: 'M17 31 C13 15 24 10 32 10 C42 10 51 16 47 31 C44 23 38 20 32 20 C25 20 20 24 17 31 Z',
-  long: 'M17 31 C13 15 24 10 32 10 C42 10 51 16 47 31 C44 23 38 20 32 20 C25 20 20 24 17 31 Z',
-  curls: 'M16 31 C9 27 11 18 17 17 C18 9 27 7 32 9 C38 6 47 10 47 17 C54 19 54 28 48 31 C47 25 42 21 37 22 C32 24 26 20 22 22 C18 24 18 28 16 31 Z',
-  hat: 'M17 29 C17 25 20 23 22 23 L42 23 C45 23 47 25 47 29 C46 27 44 26 42 26 L22 26 C20 26 18 27 17 29 Z',
-};
-
-/** A sun with a scalloped edge, so today is a different shape as well as a different colour. */
-export function scallop(radius: number, bumps = 12, depth = 0.055): string {
-  const steps = bumps * 8;
-  return `${Array.from({ length: steps }, (_, i) => {
-    const angle = (i / steps) * Math.PI * 2;
-    const r = radius * (1 - depth + depth * Math.cos(angle * bumps));
-    return `${i ? 'L' : 'M'}${(radius + r * Math.sin(angle)).toFixed(1)} ${(radius - r * Math.cos(angle)).toFixed(1)}`;
-  }).join(' ')} Z`;
-}
+/** Each person's quiet colour, always with their initial and name. */
+export const peopleTone: Record<string, string> = { you: c.sunWash, maple: c.coralWash, robin: c.leafWash, juniper: '#E9E0F5', sunny: c.blueWash };

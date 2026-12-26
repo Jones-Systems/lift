@@ -27,14 +27,14 @@ export function PauseBody({ session }: { session: Session }) {
     { id: 'unwell', icon: 'heart', label: 'I’m not feeling well', color: g.rose, onPress: () => openSheet({ title: 'Let’s look after you', body: <Unwell /> }) },
     { id: 'notworking', icon: 'repeat', label: 'This isn’t working for me', color: g.gold, onPress: () => openSheet({ title: 'Let’s change it', body: <NotWorking /> }) },
     { id: 'coach', icon: 'message-circle', label: 'Ask the coach', color: g.violet, onPress: () => openSheet({ title: 'Ask the coach', body: <CoachPanel openers={PAUSE_OPENERS} /> }) },
-    ...(done ? [{ id: 'finish', icon: 'sparkles' as const, label: 'Finish here and save', note: compact ? `${plural(done, 'set')} so far` : `${plural(done, 'set')} so far, and every one counts`, color: g.mint, onPress: () => act({ type: 'finish', now: Date.now() }) }] : []),
+    ...(done ? [{ id: 'finish', icon: 'circle-check' as const, label: 'Finish here and save', note: compact ? `${plural(done, 'set')} so far` : `${plural(done, 'set')} so far, and every one counts`, color: g.mint, onPress: () => act({ type: 'finish', now: Date.now() }) }] : []),
     { id: 'leave', icon: 'log-out', label: 'Leave without saving', color: g.soft, onPress: () => openSheet({ title: 'Leave without saving?', body: <Leave /> }) },
   ];
   return (
     <Room scroll={large}>
       <View style={p.words}>
         <Txt role={compact ? 'title' : 'hero'} heading live>Paused</Txt>
-        <Txt color={g.soft}>The clock has stopped.{compact ? '' : ' Take your time.'}</Txt>
+        {large && compact ? null : <Txt color={g.soft}>The clock has stopped.{compact ? '' : ' Take your time.'}</Txt>}
       </View>
       {large ? <View style={p.waysLarge}>{ways.map((way) => <WayRow key={way.id} way={way} shift={0} />)}</View> : <Bend ways={ways} />}
     </Room>
@@ -143,7 +143,7 @@ function Leave() {
   return (
     <View style={p.sheet}>
       <Txt>{done ? `Your ${plural(done, 'set')} from today won’t go into your history. You can save them instead.` : 'Nothing is logged yet, so there is nothing to lose. It will be here when you want it.'}</Txt>
-      {done ? <Btn label="Save and finish" icon="sparkles" onPress={() => { closeSheet(); act({ type: 'finish', now: Date.now() }); }} /> : null}
+      {done ? <Btn label="Save and finish" icon="circle-check" onPress={() => { closeSheet(); act({ type: 'finish', now: Date.now() }); }} /> : null}
       <Btn tone={done ? 'veil' : 'mint'} label="Stay with my workout" onPress={closeSheet} />
       <Btn tone="clear" label="Leave without saving" onPress={() => { closeSheet(); act({ type: 'discard' }); }} testID="t10-discard" style={{ minHeight: size10.target }} />
     </View>

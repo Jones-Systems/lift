@@ -11,7 +11,7 @@ export const r = StyleSheet.create({
   did: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, minHeight: 52, borderRadius: 26 },
   didLarge: { gap: sp.s2 },
   scene: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  orb: { alignItems: 'center', justifyContent: 'center' },
+  orb: { alignItems: 'center', justifyContent: 'center', paddingTop: sp.s12 },
   layer: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   ripple: { position: 'absolute', borderWidth: 2.5, borderColor: warm.ring },
   words: { alignItems: 'center', justifyContent: 'center', padding: sp.s12 },

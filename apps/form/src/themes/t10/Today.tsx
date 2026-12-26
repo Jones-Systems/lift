@@ -133,16 +133,12 @@ function DayLight({ day, done, y, share, lit, chosen }: { day: Day; done: boolea
       <Reanimated.View style={core}><Svg width={44} height={44} viewBox="-22 -22 44 44">
         <Defs><RadialGradient id={id} cx="-5" cy="-6" r="26" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={g.white} /><Stop offset="0.6" stopColor={g.mint} /><Stop offset="1" stopColor={tints.moonEdge} /></RadialGradient></Defs>
         {glows ? <Circle r={r} fill={today ? `url(#${id})` : g.mint} /> : day.kind === 'planned' ? <Circle r={r} fill={g.dusk} stroke={g.violet} strokeWidth={2.4} /> : <Circle r={r} fill={g.soft} />}
-        {today && !done ? <Seas /> : null}
         {done ? <Path d={today ? 'M-6.5 0.5 L-2 5 L7 -4.5' : 'M-4.4 0.3 L-1.4 3.4 L4.6 -3'} stroke={g.dark} strokeWidth={today ? 3 : 2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" /> : null}
         {chosen && !today ? <Circle r={r + 5} fill="none" stroke={g.white} strokeWidth={1.6} strokeOpacity={0.9} /> : null}
       </Svg></Reanimated.View>
     </View>
   );
 }
-/** Two soft seas on today's moon. */
-const Seas = () => <><Circle cx={4.5} cy={3} r={4.6} fill={tints.moonShade} opacity={0.55} /><Circle cx={-6} cy={6.5} r={2.6} fill={tints.moonShade} opacity={0.5} /></>;
-
 /** A ball of light with an edge you can see. `full` is bright enough for dark words; otherwise it is a dim glass bead for light ones. */
 export function Ball({ size, color, full = true, children }: { size: number; color: string; full?: boolean; children?: ReactNode }) {
   const id = useSvgId();
@@ -345,7 +341,7 @@ function Centre() {
         {session && !allDone ? <Txt role="heading" color={g.mint} align="center">{setWords}</Txt> : null}
       </View>
       {session ? <StartLight compact={compact} icon="play" label={allDone ? 'Finish up' : 'Keep going'} a11y={allDone ? 'Finish up' : `Keep going. ${name}, ${setWords.toLowerCase()}`} onPress={() => act({ type: 'tab', to: 'workout' })} />
-        : record ? <StartLight compact={compact} icon="sparkles" label="See what you did" a11y={`See today’s ${record.title} in your history`} onPress={() => act({ type: 'page', page: 'record', recordId: record.id })} />
+        : record ? <StartLight compact={compact} icon="check" label="See what you did" a11y={`See today’s ${record.title} in your history`} onPress={() => act({ type: 'page', page: 'record', recordId: record.id })} />
           : <StartLight compact={compact} icon="play" label="Start" a11y={`Start ${plan.name}. You will see what is in it first.`} onPress={() => act({ type: 'choose', workoutId: 'full' })} />}
       {large ? (
         <View style={st.facts}>
@@ -371,7 +367,6 @@ const cheerTime = (hops: number) => 420 + hops * 260;
 /** Cheers already sent, so leaving Today and coming back does not take them away. */
 const cheers = new Set<string>();
 
-const sparkle = (r: number) => { const c = r * 0.17; return `M0 ${-r} Q${c} ${-c} ${r} 0 Q${c} ${c} 0 ${r} Q${-c} ${c} ${-r} 0 Q${-c} ${-c} 0 ${-r} Z`; };
 
 function Moon({ share, arrived, r = sky.moon, halo = sky.moonHalo, delay = 1250 }: { share: number; arrived: boolean; r?: number; halo?: number; delay?: number }) {
   const { reduce } = useStage();
@@ -390,7 +385,6 @@ function Moon({ share, arrived, r = sky.moon, halo = sky.moonHalo, delay = 1250 
         <Defs><RadialGradient id={id} cx={r * 0.15} cy={-r * 0.25} r={r * 1.5} gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={g.white} /><Stop offset="1" stopColor={g.gold} /></RadialGradient></Defs>
         <Circle r={r} fill={tints.moonDark} />
         <APath animatedProps={lit} fill={`url(#${id})`} transform="rotate(-18)" />
-        <Circle cx={r * 0.35} cy={r * 0.3} r={r * 0.17} fill={g.gold} opacity={0.5} /><Circle cx={r * 0.5} cy={-r * 0.25} r={r * 0.1} fill={g.gold} opacity={0.45} />
       </Svg>
     </View>
   );
@@ -401,14 +395,14 @@ function StarArt({ person, chosen, cheered }: { person: Person; chosen: boolean;
   useEffect(() => { if (cheered && !reduce) flare.value = withDelay(cheerTime(ROUTES[person.id]?.length ?? 1) - 320, withSequence(withTiming(1, { duration: 220 }), withTiming(0, { duration: 1100, easing: ease }))); }, [cheered, reduce, flare, person.id]);
   const near = useLight(chosen, 300);
   const halo = useAnimatedStyle(() => ({ transform: [{ scale: 1 + near.value * 0.25 + flare.value * 0.7 }], opacity: Math.min(1, 0.8 + near.value * 0.2 + flare.value) }));
-  const core = useAnimatedStyle(() => ({ transform: [{ scale: 1 + near.value * 0.16 + flare.value * 0.4 }, { rotate: `${flare.value * 45}deg` }] }));
+  const core = useAnimatedStyle(() => ({ transform: [{ scale: 1 + near.value * 0.16 + flare.value * 0.4 }] }));
   const full = person.done >= person.goal;
   const r = sky.spark + person.done * sky.sparkStep;
   const color = person.id === 'you' ? g.mint : full ? g.gold : g.violet;
   return (
     <View pointerEvents="none" style={st.starArt}>
       <Reanimated.View style={[k.absolute, halo]}><Halo size={sky.haloBase + person.done * sky.haloStep} color={color} opacity={0.85} /></Reanimated.View>
-      <Reanimated.View style={core}><Svg width={52} height={52} viewBox="-26 -26 52 52"><Path d={sparkle(r)} fill={g.white} /><Circle r={r * 0.3} fill={color} /></Svg></Reanimated.View>
+      <Reanimated.View style={core}><Svg width={52} height={52} viewBox="-26 -26 52 52"><Circle r={r * 0.62} fill={color} /><Circle r={r * 0.34} fill={g.white} /></Svg></Reanimated.View>
     </View>
   );
 }
@@ -472,17 +466,17 @@ function Group() {
   const person = people.find((one) => one.id === chosen);
   const cheer = (id: string) => { cheers.add(id); setFresh(id); setSent(new Set(cheers)); };
   const open = (id: string) => setChosen(id === chosen ? null : id);
-  const words = (one: Person) => `${one.name}, ${one.done} of ${one.goal} workouts${sent.has(one.id) ? ', cheer sent' : ''}`;
+  const words = (one: Person) => `${one.name}, ${one.done} of ${one.goal} workouts${sent.has(one.id) ? ', encouragement sent' : ''}`;
   const note = person ? (
     <View style={st.note} accessibilityLiveRegion="polite">
       <View style={large ? st.noteTall : st.noteRow}>
         <View style={large ? undefined : st.noteWords}>
           <Txt role="strong">{person.id === 'you' ? 'That’s you' : person.note}</Txt>
-          <Txt color={g.soft}>{person.id === 'you' ? (person.done >= person.goal ? 'Your week is full. Lovely.' : `${plural(person.goal - person.done, 'more workout')} and your week is full.`)
-            : sent.has(person.id) ? `Your cheer reached ${person.name}.` : person.done >= person.goal ? `${person.name} has a full week.` : `${person.name} would love a cheer.`}</Txt>
+          <Txt color={g.soft}>{person.id === 'you' ? (person.done >= person.goal ? 'Your week is complete.' : `${plural(person.goal - person.done, 'more workout')} to complete your week.`)
+            : sent.has(person.id) ? `Sent to ${person.name}.` : person.done >= person.goal ? `${person.name} has completed the week.` : `A kind word helps ${person.name} along.`}</Txt>
         </View>
         {person.id === 'you' ? null : sent.has(person.id) ? <View style={st.hint}><Icon name="check" size={size10.icon} color={g.mint} /><Txt role="strong" color={g.mint}>Sent</Txt></View>
-          : <Btn small icon="sparkles" label="Send a cheer" a11y={`Send ${person.name} a cheer`} onPress={() => cheer(person.id)} testID="t10-cheer" />}
+          : <Btn small icon="heart" label={`Encourage ${person.name}`} onPress={() => cheer(person.id)} testID="t10-cheer" />}
       </View>
     </View>
   ) : null;
@@ -490,7 +484,7 @@ function Group() {
     <View style={st.section}>
       <View onLayout={(event) => setHeadHeight(event.nativeEvent.layout.height)} style={[st.groupHead, { paddingRight: large ? size10.gutter : sky.moonHalo * 0.62 }]}>
         <Txt role="title" heading>{GROUP.name}</Txt>
-        <Txt color={g.soft}><Txt role="strong">{`${gathered} of ${GROUP.goal}`}</Txt>{left ? ` workouts this week. ${left} more make a full moon.` : ' workouts. A full moon!'}</Txt>
+        <Txt color={g.soft}><Txt role="strong">{`${gathered} of ${GROUP.goal}`}</Txt>{left ? ` workouts this week. ${left} more to reach the goal.` : ' workouts. You reached the goal together.'}</Txt>
       </View>
       <View ref={large ? ref : undefined} pointerEvents="none" style={large ? k.center : [k.absolute, { right: -sky.moonHalo * 0.2, top: -sky.moonHalo * 0.07 }]}><Moon share={gathered / GROUP.goal} arrived={arrived} /></View>
       {large ? people.map((one) => (
@@ -519,7 +513,7 @@ function Group() {
               );
             })}
           </View>
-          {note ?? <View style={st.note}><Txt color={g.soft}>Tap a star to read their news and send a cheer.</Txt></View>}
+          {note ?? <View style={st.note}><Txt color={g.soft}>Tap someone to see how their week is going.</Txt></View>}
         </>
       )}
     </View>
@@ -554,7 +548,7 @@ function SnackLight({ workoutId, back }: { workoutId: string; back: boolean }) {
     </Press>
   );
 }
-export function Snacks({ title = 'A little spark' }: { title?: string }) {
+export function Snacks({ title = 'Exercise snacks' }: { title?: string }) {
   return (
     <View style={st.section}>
       <View style={st.head}><Txt role="title" heading>{title}</Txt><Txt color={g.soft}>Tiny workouts that still count.</Txt></View>
@@ -607,13 +601,13 @@ function Next() {
 
 function Hello({ onGroup }: { onGroup: () => void }) {
   const { state } = useDemo();
-  const { compact } = useStage();
+  const { compact, narrow } = useStage();
   const { large } = useScale10();
   const finished = !!useDoneToday();
   const day = WEEK[TODAY_INDEX];
   // Short phones and large text say it in one line; the arc right below already shows the day.
   const short = compact || large;
-  const words = large ? 'Hello' : state.session ? 'You’re in it now' : finished ? 'Lovely work today' : 'Good to see you';
+  const words = large ? (narrow ? 'Hi' : 'Hello') : state.session ? 'You’re in it now' : finished ? 'Well done today' : 'Good to see you';
   return (
     <View style={[st.hello, compact && st.helloShort]}>
       <View style={k.fill}>

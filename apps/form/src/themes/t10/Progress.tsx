@@ -176,7 +176,7 @@ function Orbit({ list, range }: { list: readonly Bucket[]; range: Range }) {
         <View style={[k.row, { gap: sp.s8 }]}><View style={[ps.keyMark, { backgroundColor: g.mint }]} /><Txt role="label" color={g.soft}>Workouts</Txt></View>
         <View style={[k.row, { gap: sp.s8 }]}><View style={[ps.keyDot, { backgroundColor: g.ember }]} /><Txt role="label" color={g.soft}>{sum.snacks ? `Snacks, ${sum.snackMinutes} min` : 'Snacks'}</Txt></View>
       </View>
-      <Txt align="center" color={g.soft} style={{ marginTop: sp.s10, paddingHorizontal: large ? 16 : 40 }}>{plural(sum.workouts, 'workout')} and {plural(sum.snacks, 'little snack')}. All of it is yours.</Txt>
+      <Txt align="center" color={g.soft} style={{ marginTop: sp.s10, paddingHorizontal: large ? 16 : 40 }}>{plural(sum.workouts, 'workout')} and {plural(sum.snacks, 'snack')}. It all counts.</Txt>
     </View>
   );
 }

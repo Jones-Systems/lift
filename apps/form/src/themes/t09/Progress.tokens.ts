@@ -2,7 +2,7 @@
 import { StyleSheet } from 'react-native';
 import { c, round09, size09, sp } from './kit.tokens';
 
-export const chart09 = { plot: 190, plotCompact: 150, minBar: 10, barMax: 54, pebble: 15, pebbleGap: 3, minutesPlot: 150, snack: '#F5B51E' } as const;
+export const chart09 = { plot: 190, plotCompact: 150, minBar: 10, barMax: 54, pebble: 15, pebbleGap: 3, minutesPlot: 150, snack: '#C98612' } as const;
 
 export const ps = StyleSheet.create({
   content: { paddingBottom: sp.s32 },
@@ -10,8 +10,8 @@ export const ps = StyleSheet.create({
   // The total sits on a great blue hill that the chart grows out of.
   hill: { backgroundColor: c.blue, borderBottomLeftRadius: 56, borderBottomRightRadius: 56, paddingBottom: sp.s24 },
   hillClip: { ...StyleSheet.absoluteFill, overflow: 'hidden', borderBottomLeftRadius: 56, borderBottomRightRadius: 56 },
-  discNext: { marginLeft: -14 },
-  discLow: { marginLeft: -14, marginTop: 26 },
+  discNext: { marginLeft: 4 },
+  discLow: { marginLeft: 4, marginTop: 18 },
   keyPebble: { width: 28, height: 15, marginTop: 0 },
   keySnack: { width: 18, height: 18, marginTop: 0 },
   snackSize: { width: 18, height: 18 },
@@ -32,7 +32,7 @@ export const ps = StyleSheet.create({
   column: { minHeight: 60, alignItems: 'center', justifyContent: 'flex-end' },
   key: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s20, paddingHorizontal: sp.s20, paddingTop: sp.s16 },
   pebble: { borderRadius: 8, backgroundColor: c.blue, marginTop: chart09.pebbleGap },
-  snack: { borderRadius: 999, backgroundColor: chart09.snack, borderWidth: 2, borderColor: '#8A5A00', marginTop: chart09.pebbleGap },
+  snack: { borderRadius: 999, backgroundColor: chart09.snack, marginTop: chart09.pebbleGap },
   suns: { flexDirection: 'row', justifyContent: 'center', marginTop: sp.s28 },
   sunDisc: { alignItems: 'center', justifyContent: 'center', padding: sp.s8 },
   // History

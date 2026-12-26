@@ -2,7 +2,7 @@
 // already is, a press pushes down onto its lip, and nothing readable ever waits for an animation.
 import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View, type AccessibilityRole, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path, Rect } from 'react-native-svg';
+import Svg, { ClipPath, Defs, Ellipse, G, Path, Rect } from 'react-native-svg';
 import Reanimated, { runOnJS, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Icon, type IconName } from '../../features/shared/icons';
 import { RIG_BOX, RIG_PAINT_ORDER, RIG_PARTS, solveRig } from '../../features/shared/figure/rig';
@@ -269,8 +269,9 @@ export function Sheet09({ title, open, onClose, onGone, children }: SheetFramePr
 export function Notice09({ bottom }: { bottom: number }) {
   const { state, act } = useDemo();
   const { top } = useStage();
-  // Over the coach it sits at the top, so the text box stays free.
-  const place = state.tab === 'coach' ? { top: top + 4 } : { bottom: bottom + 92 };
+  const { large } = useScale09();
+  // Over the coach and the workout it sits at the top, so the text box and the main button stay free.
+  const place = state.tab === 'coach' || state.tab === 'workout' ? { top: top + 4 } : { bottom: bottom + 92 };
   const { notice } = state;
   useEffect(() => {
     if (!notice) return undefined;
@@ -280,8 +281,8 @@ export function Notice09({ bottom }: { bottom: number }) {
   if (!notice) return null;
   return (
     <Closer key={notice.id} style={[k.absolute, { left: 0, right: 0 }, place]}>
-      <View style={k.notice} accessibilityLiveRegion="polite">
-        <View style={k.fill}><Txt role="strong" color={c.white}>{notice.text}</Txt></View>
+      <View style={[k.notice, large && k.noticeTall]} accessibilityLiveRegion="polite">
+        <View style={large ? null : k.fill}><Txt role="strong" color={c.white}>{notice.text}</Txt></View>
         {notice.undo ? <Btn small tone="sun" label="Undo" icon="undo-2" onPress={() => act({ type: 'undo' })} /> : <RoundBtn icon="x" label="Dismiss" tint={c.ink} ink={c.white} onPress={() => act({ type: 'dismiss-notice' })} />}
       </View>
     </Closer>

@@ -43,24 +43,27 @@ export function RestBody({ session }: { session: Session }) {
       <Press onPress={() => more(15)} label="Fifteen seconds more" style={r.more} testID="t10-rest-more"><Txt role="strong">+15 s</Txt></Press>
     </View>
   );
+  // With the largest text the breathing light comes first, whole, and the words follow it.
+  const logged = last && did ? (
+    <Press onPress={toLast} label={`Set ${last.set + 1} logged: ${setText(did, last)}. Change it`} style={[large ? r.didLarge : r.did]} radius={26} testID="t10-change-last">
+      {large ? null : <Ball size={rt.tick} color={areaLight[did.area]}><Icon name="check" size={size10.iconSmall} color={tint.onMint} /></Ball>}
+      <View style={large ? null : k.fill}>
+        <Txt role="strong">Set {last.set + 1} logged</Txt>
+        <Txt role="label" color={g.soft}>{compact || large ? '' : `${did.short} · `}{setText(did, last)}</Txt>
+      </View>
+      <Txt role="strong" color={g.mint}>Change</Txt>
+    </Press>
+  ) : null;
   return (
     <>
       <Room scroll={large}>
-        {last && did ? (
-          <Press onPress={toLast} label={`Set ${last.set + 1} logged: ${setText(did, last)}. Change it`} style={[large ? r.didLarge : r.did]} radius={26} testID="t10-change-last">
-            {large ? null : <Ball size={rt.tick} color={areaLight[did.area]}><Icon name="check" size={size10.iconSmall} color={tint.onMint} /></Ball>}
-            <View style={large ? null : k.fill}>
-              <Txt role="strong">Set {last.set + 1} logged</Txt>
-              <Txt role="label" color={g.soft}>{compact || large ? '' : `${did.short} · `}{setText(did, last)}</Txt>
-            </View>
-            <Txt role="strong" color={g.mint}>Change</Txt>
-          </Press>
-        ) : null}
+        {large ? null : logged}
         <View style={large ? r.orb : r.scene} onLayout={large ? undefined : (event) => setRoom(event.nativeEvent.layout)}>
           <BreathingOrb session={session} left={left} size={size} />
           {tight ? line : null}
         </View>
         {tight ? null : line}
+        {large ? logged : null}
         <View style={r.next}>
           <Figure exerciseId={exercise.id} size={compact ? rt.nextCompact : rt.next} turnable={false} />
           <View style={k.fill} accessibilityLiveRegion="polite">
@@ -231,10 +234,10 @@ export function AllSetBody({ session }: { session: Session }) {
         <View style={[r.orb, { width: size, height: size }]}>
           <Circlet colors={lights} size={size} />
           <Txt role="number">{lights.length}</Txt>
-          <Txt role="strong">{lights.length === 1 ? 'set, all lit' : 'sets, all lit'}</Txt>
+          <Txt role="strong">{lights.length === 1 ? 'set done' : 'sets done'}</Txt>
         </View>
         <Txt role="title" align="center" heading live>That’s every set.</Txt>
-        <Txt color={g.soft} align="center">Take a breath. When you’re happy with it, let’s finish {session.name.toLowerCase()}.</Txt>
+        <Txt color={g.soft} align="center">Take a breath, then finish when you’re ready.</Txt>
       </View>
     </Room>
   );

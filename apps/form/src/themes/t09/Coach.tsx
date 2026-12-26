@@ -60,7 +60,7 @@ function Bubble({ message }: { message: Chat }) {
         {offer && !busy ? (
           <View style={{ marginTop: sp.s12 }}>
             {done ? <View style={[k.row, { gap: sp.s8 }]}><Tick size={28} /><Txt role="strong">Today is 20 minutes</Txt></View> : offer === 'short' ? <Btn small tone="sun" label="Make today 20 minutes" onPress={() => act({ type: 'shorten' })} />
-              : offer === 'snack' ? <Btn small tone="sun" label="Show me the boost" onPress={() => act({ type: 'choose', workoutId: 'snack-legs' })} />
+              : offer === 'snack' ? <Btn small tone="sun" label="Show me the two minutes" onPress={() => act({ type: 'choose', workoutId: 'snack-legs' })} />
                 : offer === 'gentle' ? <Btn small tone="sun" label="Swap in a glute bridge" onPress={() => {
                   const squat = state.workouts.full.items.find((item) => item.exerciseId === 'goblet-squat');
                   if (squat) act({ type: 'swap', workoutId: 'full', key: squat.key, exerciseId: 'glute-bridge' });

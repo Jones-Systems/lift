@@ -36,10 +36,10 @@ export function ReadyBody() {
     <View style={k.fill}>
       <ScrollView style={[k.fill, dissolve(0, start + 2), { marginBottom: dock + 14 }]} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: top + 6, paddingBottom: start + 22 }}>
         <View style={[k.gutter, d.head]} onLayout={(event) => setHeadHeight(event.nativeEvent.layout.height)}>
-          <Txt role="strong" color={g.mint}>{doneToday ? 'Done today' : when(workout)} · {facts(workout)}</Txt>
+          <Txt role="strong" color={g.mint}>{doneToday ? 'Done today' : when(workout)} · {large ? `${workout.minutes} min` : facts(workout)}</Txt>
           <Txt role={narrow ? 'title' : 'hero'} heading>{workout.name}</Txt>
           <View style={d.actions}>
-            <Btn small tone="veil" label="Choose another" icon={narrow || large ? undefined : 'repeat'} onPress={() => openSheet({ title: 'Choose a workout', body: <Choices /> })} testID="t10-choose" />
+            <Btn small tone="veil" label={large ? 'Switch' : 'Choose another'} a11y="Choose another workout" icon={narrow || large ? undefined : 'repeat'} onPress={() => openSheet({ title: 'Choose a workout', body: <Choices /> })} testID="t10-choose" />
             <Btn small tone="veil" label="Edit" icon={narrow || large ? undefined : 'pencil'} a11y={`Edit ${workout.name}`} onPress={() => { act({ type: 'day', id: workout.dayId }); act({ type: 'tab', to: 'plan' }); }} testID="t10-edit" />
           </View>
         </View>

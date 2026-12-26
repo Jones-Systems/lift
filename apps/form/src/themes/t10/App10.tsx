@@ -16,7 +16,7 @@ import { TodayScreen } from './Today';
 import { WorkoutScreen } from './Workout';
 
 const TABS: readonly { id: ScreenId; label: string; icon: IconName }[] = [
-  { id: 'today', label: 'Today', icon: 'sparkles' }, { id: 'plan', label: 'Plan', icon: 'calendar-days' }, { id: 'workout', label: 'Workout', icon: 'activity' },
+  { id: 'today', label: 'Today', icon: 'sunrise' }, { id: 'plan', label: 'Plan', icon: 'calendar-days' }, { id: 'workout', label: 'Workout', icon: 'activity' },
   { id: 'coach', label: 'Coach', icon: 'message-circle' }, { id: 'progress', label: 'Progress', icon: 'trending-up' },
 ];
 

@@ -1,11 +1,11 @@
-// The celebration. Every set you did is a light: they rise, spiral together, burst, and settle as a constellation around you
-// while your arms go up and an aurora opens behind. It plays once and is then still; touch the sky to see it again.
+// The celebration. Every set you did is a light: they rise one after another, a single thread joins them in the order you did
+// them, and the sky opens slowly behind while your arms go up. It plays once and is then still; touch the sky to see it again.
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 import Reanimated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { number, picture } from '../t09t10core/charts';
-import { smooth, type Point } from '../t09t10core/curve';
+import { smooth, type Curve, type Point } from '../t09t10core/curve';
 import { EXERCISES, GROUP, recordKg, recordSets, WEEK, type HistoryRecord } from '../t09t10core/data';
 import { useStage } from '../t09t10core/stage';
 import { plural, useDemo } from '../t09t10core/store';
@@ -27,14 +27,14 @@ export function FinishBody({ record }: { record: HistoryRecord }) {
   const kg = recordKg(record);
   const week = state.history.filter((item) => item.date >= WEEK[0].id).length;
   const goal = GROUP.people[0].goal;
-  const warm = record.snack ? 'Small and mighty. It all counts.'
-    : week >= goal ? `${week} of ${goal} this week. Your week is complete.` : `${week} of ${goal} this week. Lovely going.`;
+  const warm = record.snack ? 'A few minutes well spent. It all counts.'
+    : week >= goal ? `${week} of ${goal} this week. Your week is complete.` : `${week} of ${goal} this week. Good going.`;
   const reps = record.items.reduce((sum, item) => sum + item.sets.reduce((total, set) => total + set.reps, 0), 0);
   const body = (
     <>
       <View style={f.words}>
-        <Txt role="strong" color={g.mint}>{record.title}, done</Txt>
-        <Txt role={compact ? 'title' : 'hero'} heading live>You lit up the sky</Txt>
+        <Txt role="strong" color={g.mint}>{record.title} complete</Txt>
+        <Txt role={compact ? 'title' : 'hero'} heading live>Well done</Txt>
         <Txt>{warm}</Txt>
       </View>
       <View style={large ? f.statsLarge : f.stats}>
@@ -42,7 +42,7 @@ export function FinishBody({ record }: { record: HistoryRecord }) {
         <Stat to={sets} unit={sets === 1 ? 'set' : 'sets'} color={g.violet} />
         {kg ? <Stat to={kg} unit="kg lifted" color={g.gold} /> : <Stat to={reps} unit="reps" color={g.gold} />}
       </View>
-      {kg ? <Txt color={g.gold}>{picture(kg)}!</Txt> : null}
+      {kg ? <Txt color={g.gold}>{picture(kg)}</Txt> : null}
     </>
   );
   const home = <Btn small tone="clear" label="Back to today" onPress={() => act({ type: 'leave-finish', to: 'today' })} testID="t10-back-today" />;
@@ -77,43 +77,34 @@ function Stat({ to, unit, color }: { to: number; unit: string; color: string }) 
   );
 }
 
-type Star = { from: Point; to: Point; color: string; delay: number };
-/** Stars spread over an arch above the person, each exercise its own little group, joined in the order you did them. */
-function constellation(record: HistoryRecord, width: number, height: number, top: number, center: Point): { stars: Star[]; links: { d: string; length: number; color: string }[] } {
-  const total = recordSets(record);
-  const gaps = record.items.length - 1;
-  const spread = Math.min(212, 60 + total * 14);
-  const slot = spread / Math.max(1, total - 1 + gaps * ft.gap);
-  const wave = [0.8, 1, 0.72, 0.94, 0.84];
-  const wide = width / 2 - 24;
+type Light = { from: Point; to: Point; color: string; delay: number; wake: number };
+/** The lights hang evenly in one clean arch above the person, left to right in the order the sets were done, all on one thread. */
+function archOf(record: HistoryRecord, width: number, height: number, top: number, center: Point): { lights: Light[]; thread: Curve } {
+  const colors = record.items.flatMap((item) => item.sets.map(() => areaLight[EXERCISES[item.exerciseId].area]));
+  const total = colors.length;
+  const spread = Math.min(196, 60 + total * 14);
+  const wide = width / 2 - 28;
   const tall = center[1] - top - 16;
-  let turn = 270 - spread / 2;
-  let order = 0;
-  const stars: Star[] = [];
-  const links = record.items.map((item) => {
-    const color = areaLight[EXERCISES[item.exerciseId].area];
-    const points = item.sets.map((): Point => {
-      const angle = (turn * Math.PI) / 180;
-      const reach = wave[order % wave.length];
-      const to: Point = [center[0] + Math.cos(angle) * wide * reach, center[1] + Math.sin(angle) * tall * reach];
-      stars.push({ to, color, from: [(width * (order + 0.5)) / total, height - 12], delay: total > 1 ? (order / (total - 1)) * 0.1 : 0 });
-      turn += slot;
-      order += 1;
-      return to;
-    });
-    turn += slot * ft.gap;
-    const length = points.reduce((sum, [x, y], index) => (index ? sum + Math.hypot(x - points[index - 1][0], y - points[index - 1][1]) : 0), 0);
-    return { d: points.map(([x, y], index) => `${index ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' '), length, color };
+  const arch = smooth(Array.from({ length: 25 }, (_, step): Point => {
+    const angle = ((270 + (step / 24 - 0.5) * spread) * Math.PI) / 180;
+    return [center[0] + Math.cos(angle) * wide, center[1] + Math.sin(angle) * tall];
+  }), 1);
+  const places = colors.map((_, order): Point => arch.at(total > 1 ? order / (total - 1) : 0.5));
+  const thread = smooth(places, 1);
+  const lights = places.map((to, order): Light => {
+    const share = total > 1 ? order / (total - 1) : 0;
+    return { to, color: colors[order], from: [(width * (order + 0.5)) / total, height - 12], delay: share * beat.stagger, wake: beat.thread + share * beat.threadFor };
   });
-  return { stars, links };
+  return { lights, thread };
 }
 
 function Sky({ record, height, top }: { record: HistoryRecord; height: number; top: number }) {
   const { width, reduce, compact } = useStage();
+  const id = useSvgId();
   const t = useSharedValue(0);
   const person = Math.round(height * ft.person);
   const center = useMemo((): Point => [width / 2, height - person * 0.68], [width, height, person]);
-  const { stars, links } = useMemo(() => constellation(record, width, height, compact ? 6 : top - 14, center), [record, width, height, top, compact, center]);
+  const { lights, thread } = useMemo(() => archOf(record, width, height, compact ? 6 : top - 14, center), [record, width, height, top, compact, center]);
   const again = () => {
     if (reduce) return;
     t.value = 0;
@@ -123,107 +114,78 @@ function Sky({ record, height, top }: { record: HistoryRecord; height: number; t
     t.value = 0;
     t.value = reduce ? 1 : withTiming(1, { duration: beat.ms, easing: Easing.linear });
   }, [reduce, t]);
-  const flash = useAnimatedStyle(() => {
-    const u = Math.min(1, Math.max(0, (t.value - beat.gather + 0.05) / 0.32));
-    return { opacity: u > 0 && u < 1 ? Math.sin(Math.min(1, u * 1.25) * Math.PI) : 0, transform: [{ scale: 0.25 + u * 1.3 }] };
+  const warmth = useAnimatedStyle(() => {
+    const u = Math.min(1, Math.max(0, (t.value - beat.arms) / 0.5));
+    return { opacity: u, transform: [{ scale: 0.7 + 0.3 * u * (2 - u) }] };
   });
-  const big = width * 1.3;
+  const run = useAnimatedProps(() => ({ strokeDashoffset: thread.length * (1 - Math.min(1, Math.max(0, (t.value - beat.thread) / beat.threadFor))) }));
+  const glow = width * 0.9;
   return (
-    <Pressable onPress={again} accessibilityRole="button" accessibilityLabel={`Your workout as ${plural(stars.length, 'star')}, one for every set`} accessibilityHint="Touch to watch it again" style={[f.stage, { height }]} testID="t10-sky">
+    <Pressable onPress={again} accessibilityRole="button" accessibilityLabel={`Your workout as ${plural(lights.length, 'light')} on one thread, one for every set`} accessibilityHint="Touch to watch it again" style={[f.stage, { height }]} testID="t10-sky">
       {curtains.map((curtain, index) => <Curtain key={curtain.color} index={index} t={t} width={width} height={height} />)}
-      <View pointerEvents="none" style={k.cover}>
-        <Svg width={width} height={height}>
-          {links.map((link, index) => <Link key={index} {...link} t={t} start={beat.links + (index / links.length) * 0.2} />)}
-        </Svg>
-      </View>
-      <Reanimated.View pointerEvents="none" style={[k.absolute, { left: center[0] - big / 2, top: center[1] - big / 2 }, flash]}><Halo size={big} color={g.white} opacity={0.95} /></Reanimated.View>
+      <Reanimated.View pointerEvents="none" style={[k.absolute, { left: center[0] - glow / 2, top: center[1] - glow / 2 }, warmth]}><Halo size={glow} color={g.mint} opacity={0.26} /></Reanimated.View>
+      {thread.length ? (
+        <View pointerEvents="none" style={k.cover}>
+          <Svg width={width} height={height}>
+            <Defs>
+              <LinearGradient id={id} x1={0} x2={width} y1={0} y2={0} gradientUnits="userSpaceOnUse">
+                {[...lights].sort((a, b) => a.to[0] - b.to[0]).map((light, index) => <Stop key={index} offset={light.to[0] / width} stopColor={light.color} />)}
+              </LinearGradient>
+            </Defs>
+            {[ft.threadGlow, ft.thread].map((thick) => (
+              <APath key={thick} d={thread.d} fill="none" stroke={`url(#${id})`} strokeOpacity={thick === ft.thread ? 0.9 : 0.2} strokeWidth={thick} strokeLinecap="round" strokeDasharray={`${thread.length} ${thread.length + 20}`} animatedProps={run} />
+            ))}
+          </Svg>
+        </View>
+      ) : null}
       <View pointerEvents="none" style={[f.person, { left: width / 2 - person / 2, top: height - person * ft.tall }]}><Cheer size={person} t={t} /></View>
-      {stars.map((star, index) => <StarLight key={index} star={star} index={index} center={center} width={width} floor={height - 10} t={t} />)}
+      {lights.map((light, index) => <SetLight key={index} light={light} width={width} t={t} />)}
     </Pressable>
   );
 }
 
-type Route = { to: Point; center: Point; reach: number; start: number; delay: number; settled: number };
-/** Where a light is at time `t`, and how big: up and round into the middle, out with the burst, then one glint on landing. */
-function lightAt(t: number, path: Route): [x: number, y: number, scale: number] {
-  'worklet';
-  const { to, center, reach, start, delay, settled } = path;
-  if (t < beat.burst) {
-    const raw = Math.min(1, Math.max(0, (t - delay) / (beat.gather - 0.09)));
+/** One set's light. It rises in a slow bow to its place, and swells once as the thread reaches it. */
+function SetLight({ light, width, t }: { light: Light; width: number; t: SharedValue<number> }) {
+  const { from, to, color, delay, wake } = light;
+  // Each one bows outward on its own side, clear of the person in the middle.
+  const bow = (from[0] + to[0]) / 2 + (from[0] < width / 2 ? -1 : 1) * width * ft.bow;
+  const middle = (from[1] + to[1]) / 2;
+  const style = useAnimatedStyle(() => {
+    const raw = Math.min(1, Math.max(0, (t.value - delay) / beat.rise));
     const u = raw * raw * (3 - 2 * raw);
-    const far = reach * (1 - u) + 6 * u;
-    const angle = start + u * ft.turns * 2 * Math.PI;
-    return [center[0] + Math.cos(angle) * far * (1 - 0.2 * u), center[1] + Math.sin(angle) * far * (1 - 0.35 * Math.sin(u * Math.PI)), 0.7 + u * 0.4];
-  }
-  const land = beat.land + delay;
-  if (t < land) {
-    const out = 1 - (1 - Math.min(1, (t - beat.burst) / (land - beat.burst))) ** 3;
-    return [center[0] + (to[0] - center[0]) * out, center[1] + (to[1] - center[1]) * out - Math.sin(out * Math.PI) * 26, 1.1 + (settled - 1.1) * out];
-  }
-  return [to[0], to[1], settled + Math.sin(Math.min(1, (t - land) / 0.14) * Math.PI) * 0.7];
-}
-
-function StarLight({ star, index, center, width, floor, t }: { star: Star; index: number; center: Point; width: number; floor: number; t: SharedValue<number> }) {
-  const { from, to, color, delay } = star;
-  const path = useMemo((): Route => ({
-    to, center, delay, settled: 0.72 + (index % 3) * 0.2,
-    reach: Math.hypot(from[0] - center[0], from[1] - center[1]), start: Math.atan2(from[1] - center[1], from[0] - center[0]),
-  }), [from, to, center, delay, index]);
-  const edge = width + 20;
-  const style = useAnimatedStyle(() => {
-    const [x, y, scale] = lightAt(t.value, path);
-    return { transform: [{ translateX: Math.max(-20, Math.min(edge, x)) - ft.star / 2 }, { translateY: Math.min(floor, y) - ft.star / 2 }, { scale }] };
+    const v = 1 - u;
+    const x = v * v * from[0] + 2 * v * u * bow + u * u * to[0];
+    const y = v * v * from[1] + 2 * v * u * middle + u * u * to[1];
+    const awake = Math.min(1, Math.max(0, (t.value - wake) / beat.wake));
+    return { transform: [{ translateX: Math.max(4, Math.min(width - 4, x)) - ft.light / 2 }, { translateY: y - ft.light / 2 }, { scale: 0.62 + u * 0.12 + awake * 0.2 + Math.sin(awake * Math.PI) * 0.32 }] };
   });
   return (
-    <>
-      <Spark path={path} color={color} lag={0.012} edge={edge} floor={floor} t={t} />
-      <Spark path={path} color={color} lag={0.024} edge={edge} floor={floor} t={t} />
-      <Reanimated.View pointerEvents="none" style={[f.star, { width: ft.star, height: ft.star }, style]}>
-        <Svg width={ft.star} height={ft.star} viewBox="0 0 34 34">
-          <Circle cx={17} cy={17} r={16} fill={color} fillOpacity={0.12} />
-          <Circle cx={17} cy={17} r={10} fill={color} fillOpacity={0.28} />
-          <Path d="M17 4 Q18 16 30 17 Q18 18 17 30 Q16 18 4 17 Q16 16 17 4 Z" fill={color} />
-          <Circle cx={17} cy={17} r={3.6} fill={g.white} />
-        </Svg>
-      </Reanimated.View>
-    </>
-  );
-}
-/** A bead of light left behind a moving star, gone once it lands. */
-function Spark({ path, color, lag, edge, floor, t }: { path: Route; color: string; lag: number; edge: number; floor: number; t: SharedValue<number> }) {
-  const style = useAnimatedStyle(() => {
-    const [x, y] = lightAt(Math.max(0, t.value - lag), path);
-    const moving = t.value > 0.02 && t.value < beat.land + path.delay ? 1 : 0;
-    return { opacity: moving * (0.75 - lag * 18), transform: [{ translateX: Math.max(-20, Math.min(edge, x)) - ft.spark / 2 }, { translateY: Math.min(floor, y) - ft.spark / 2 }, { scale: 1.1 - lag * 22 }] };
-  });
-  return <Reanimated.View pointerEvents="none" style={[f.spark, { backgroundColor: color }, style]} />;
-}
-function Link({ d, length, color, t, start }: { d: string; length: number; color: string; t: SharedValue<number>; start: number }) {
-  const line = useAnimatedProps(() => ({ strokeDashoffset: length * (1 - Math.min(1, Math.max(0, (t.value - start) / 0.2))) }));
-  if (!length) return null;
-  return (
-    <>
-      <APath d={d} stroke={color} strokeOpacity={0.18} strokeWidth={ft.link * 4} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={`${length} ${length + 20}`} animatedProps={line} />
-      <APath d={d} stroke={color} strokeOpacity={0.8} strokeWidth={ft.link} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={`${length} ${length + 20}`} animatedProps={line} />
-    </>
+    <Reanimated.View pointerEvents="none" style={[f.light, { width: ft.light, height: ft.light }, style]}>
+      <Svg width={ft.light} height={ft.light} viewBox="0 0 34 34">
+        <Circle cx={17} cy={17} r={16} fill={color} fillOpacity={0.12} />
+        <Circle cx={17} cy={17} r={11.5} fill={color} fillOpacity={0.24} />
+        <Circle cx={17} cy={17} r={7.4} fill={color} />
+        <Circle cx={17} cy={17} r={3.6} fill={g.white} />
+      </Svg>
+    </Reanimated.View>
   );
 }
 
-/** One curtain of the aurora. With the burst a thread of light runs along its hem and the curtain rises from it, then hangs still. */
+/** One curtain of the aurora. A thread of light runs along its hem and the curtain opens slowly above it, then hangs still. */
 function Curtain({ index, t, width, height }: { index: number; t: SharedValue<number>; width: number; height: number }) {
   const { color, left, width: share, top, tall, sway, phase, folds, strength } = curtains[index];
   const id = useSvgId();
   const wide = share * width;
   const high = tall * height;
-  const hem = useMemo(() => (u: number) => height * (top + Math.sin(u * Math.PI * 2 * folds + phase) * sway + Math.sin(u * 13 + phase * 3) * sway * 0.14), [height, top, sway, folds, phase]);
+  const hem = (u: number) => height * (top + Math.sin(u * Math.PI * 2 * folds + phase) * sway);
   const thread = useMemo(() => smooth(Array.from({ length: silk.points }, (_, point): Point => { const u = point / (silk.points - 1); return [u * wide, hem(u)]; }), 1), [wide, hem]);
-  const start = beat.burst + index * 0.05;
+  const start = beat.aurora + index * beat.auroraNext;
   const rise = useAnimatedStyle(() => {
-    const u = Math.min(1, Math.max(0, (t.value - start) / 0.45));
-    const open = 1 - (1 - u) ** 3;
-    return { opacity: open, transform: [{ translateY: (1 - open) * high * 0.4 }] };
+    const u = Math.min(1, Math.max(0, (t.value - start) / beat.auroraFor));
+    const open = u * u * (3 - 2 * u);
+    return { opacity: open, transform: [{ translateY: (1 - open) * high * 0.3 }] };
   });
-  const run = useAnimatedProps(() => { const u = Math.min(1, Math.max(0, (t.value - start) / 0.36)); return { strokeDashoffset: thread.length * (1 - u * (2 - u)), opacity: u > 0 ? 1 : 0 }; });
+  const run = useAnimatedProps(() => { const u = Math.min(1, Math.max(0, (t.value - start) / beat.auroraFor)); return { strokeDashoffset: thread.length * (1 - u * u * (3 - 2 * u)), opacity: u > 0 ? 1 : 0 }; });
   const box = [k.absolute, { left: left * width, top: 0, width: wide, height }];
   return (
     <>
@@ -262,17 +224,16 @@ function Night() {
   );
 }
 
-/** You, facing us, arms going up as the lights burst. The same body of light as the exercise figure. */
+/** You, facing us, arms going up as the lights take their places. The same body of light as the exercise figure. */
 function Cheer({ size, t }: { size: number; t: SharedValue<number> }) {
   const id = useSvgId();
   const limb = (side: 1 | -1) => () => {
     'worklet';
-    const u = Math.min(1, Math.max(0, (t.value - beat.gather) / 0.2));
+    const u = Math.min(1, Math.max(0, (t.value - beat.arms) / beat.armsFor));
     const up = u * u * (3 - 2 * u);
-    const sway = t.value > beat.land && t.value < 1 ? Math.sin((t.value - beat.land) * 32) * (1 - t.value) * 0.28 : 0;
-    // From resting at the sides to wide open overhead.
-    const upper = 1.28 - up * 2.25 + sway * side;
-    const lower = 1.42 - up * 2.72 + sway * side * 1.6;
+    // From resting at the sides to wide open overhead, once, and held there.
+    const upper = 1.28 - up * 2.1;
+    const lower = 1.42 - up * 2.5;
     const sx = 100 + side * 18;
     const ex = sx + side * Math.cos(upper) * 27;
     const ey = 78 + Math.sin(upper) * 27;
@@ -281,8 +242,8 @@ function Cheer({ size, t }: { size: number; t: SharedValue<number> }) {
   const left = useAnimatedProps(limb(-1));
   const right = useAnimatedProps(limb(1));
   // A small lift on the light, held.
-  const rise = useAnimatedProps(() => { const u = Math.min(1, Math.max(0, (t.value - beat.gather) / 0.3)); return { y: -8 * (1 - (1 - u) ** 3) }; });
-  const ground = useAnimatedProps(() => { const u = Math.min(1, Math.max(0, (t.value - beat.gather) / 0.3)); return { r: 58 + u * 34, opacity: 0.4 + u * 0.6 }; });
+  const rise = useAnimatedProps(() => { const u = Math.min(1, Math.max(0, (t.value - beat.arms) / beat.armsFor)); return { y: -5 * u * u * (3 - 2 * u) }; });
+  const ground = useAnimatedProps(() => { const u = Math.min(1, Math.max(0, (t.value - beat.arms) / 0.5)); return { r: 58 + u * 34, opacity: 0.4 + u * 0.6 }; });
   const line = { strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' } as const;
   const legs = 'M92 124 L87 154 L84 186 L76 190 M108 124 L113 154 L116 186 L124 190';
   const torso = 'M83 78 L117 78 L109 120 L91 120 Z';

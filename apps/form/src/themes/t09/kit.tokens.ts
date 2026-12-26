@@ -4,20 +4,20 @@
 import { StyleSheet, type TextStyle } from 'react-native';
 
 export const c = {
-  day: '#FFF9EC', white: '#FFFFFF', ink: '#11233C', soft: '#3B4C61', line: '#D9CFB8',
-  blue: '#1B45C4', blueDeep: '#10307F', blueWash: '#DDE8FF', sky: '#A9C8FF',
-  sun: '#FFC838', sunDeep: '#D99400', sunWash: '#FFEDB5',
-  leaf: '#125C39', leafDeep: '#0B4027', leafBright: '#3DBB74', leafWash: '#D2F1DC',
-  coral: '#F0684A', coralDeep: '#B53A20', coralWash: '#FFE1D7',
+  day: '#FBF7EE', white: '#FFFFFF', ink: '#11233C', soft: '#3B4C61', line: '#D9CFB8',
+  blue: '#1B45C4', blueDeep: '#10307F', blueWash: '#DDE8FF', sky: '#B3CAF5',
+  sun: '#F6BC45', sunDeep: '#C08A1C', sunWash: '#FBEBC8',
+  leaf: '#125C39', leafDeep: '#0B4027', leafBright: '#3DBB74', leafWash: '#DDEEE1',
+  coral: '#D9694C', coralDeep: '#B53A20', coralWash: '#F8E3D9',
   skin: '#B8734C', hair: '#2B1B14', scrim: '#11233C99', clear: '#11233C00',
 } as const;
 
 /** Each kind of movement has its own daylight: wash, bright shape, and a deep tone that holds text at 7:1 on the wash. */
 export const areaTone = {
   Legs: { wash: c.sunWash, shape: c.sun, deep: '#5E3F00' },
-  Push: { wash: c.blueWash, shape: '#7FA9FF', deep: c.blueDeep },
-  Pull: { wash: c.leafWash, shape: '#6FD39A', deep: c.leafDeep },
-  Core: { wash: c.coralWash, shape: '#FF9A80', deep: '#7D2410' },
+  Push: { wash: c.blueWash, shape: '#92B3F3', deep: c.blueDeep },
+  Pull: { wash: c.leafWash, shape: '#8CCBA5', deep: c.leafDeep },
+  Core: { wash: c.coralWash, shape: '#EDA68F', deep: '#7D2410' },
 } as const;
 
 const face = { regular: 'AtkinsonNext400', strong: 'AtkinsonNext600', bold: 'AtkinsonNext700' } as const;
@@ -40,7 +40,7 @@ export type Role09 = keyof typeof type09;
 export const cap09: Partial<Record<Role09, number>> = { button: 1.6, hero: 1.35, title: 1.45, number: 1.3, giant: 1.15, tab: 1.25 };
 
 export const sp = { s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s16: 16, s20: 20, s24: 24, s28: 28, s32: 32, s40: 40 } as const;
-export const size09 = { target: 56, big: 66, lip: 5, icon: 26, iconSmall: 22, gutter: 20, tab: 74, tabCompact: 64, tabFit: 22.5 } as const;
+export const size09 = { target: 56, big: 66, lip: 3, icon: 26, iconSmall: 22, gutter: 20, tab: 74, tabCompact: 64, tabFit: 22.5 } as const;
 export const round09 = { pebble: 32, soft: 24, pill: 999 } as const;
 /** Things come closer: a quick, springy approach with one small overshoot. */
 export const spring09 = {
@@ -76,6 +76,7 @@ export const k = StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: c.scrim },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: c.day, borderTopLeftRadius: 36, borderTopRightRadius: 36, paddingTop: sp.s20, boxShadow: '0 -12px 40px rgba(17,35,60,0.25)' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingHorizontal: size09.gutter, paddingBottom: sp.s12 },
+  noticeTall: { flexDirection: 'column', alignItems: 'stretch', gap: sp.s6, paddingRight: sp.s20, paddingVertical: sp.s16 },
   notice: { marginHorizontal: sp.s16, flexDirection: 'row', alignItems: 'center', gap: sp.s12, backgroundColor: c.ink, borderRadius: round09.soft, paddingVertical: sp.s8, paddingLeft: sp.s20, paddingRight: sp.s8, minHeight: 64, boxShadow: '0 10px 28px rgba(17,35,60,0.3)' },
   scene: { overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' },
   absolute: { position: 'absolute' },

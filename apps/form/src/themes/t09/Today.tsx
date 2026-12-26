@@ -1,9 +1,9 @@
 // T9 Clear Access: Today. The week is the sun's path, today's workout is one big poster you can start from, and the group
 // fills a sun together. Whatever is chosen swells toward you; nothing readable waits for a movement.
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path, Rect } from 'react-native-svg';
-import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ScrollView, View } from 'react-native';
+import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { smooth } from '../t09t10core/curve';
 import { EXERCISES, GROUP, TODAY_ID, UPCOMING, WEEK, type Area, type Day, type HistoryRecord, type PlanItem, type Workout } from '../t09t10core/data';
 import { useArrived, useStage } from '../t09t10core/stage';
@@ -11,7 +11,7 @@ import { elapsedSeconds, itemText, logKey, plural, repsText, sessionCounts, kgTe
 import { AaButton, Btn, Bump, Closer, Figure, Icon, Press, Scene, Tick, Txt, useCloser, useScale09, useTopShade, type IconName } from './kit';
 import { areaTone, c, k, size09, spring09, type09, type Role09 } from './kit.tokens';
 import { Pose } from './Swap';
-import { biteSize, choiceSize, facePaint, groupSize, HAIR_FRONT, people, posterSize, s, scallop, weekSize, weekTone } from './Today.tokens';
+import { biteSize, choiceSize, groupSize, peopleTone, posterSize, s, weekSize, weekTone } from './Today.tokens';
 
 /** The full workout finished today, if there is one. Snacks do not count as today's workout. */
 export const doneToday = (history: readonly HistoryRecord[]): HistoryRecord | undefined => history.find((record) => record.date === TODAY_ID && !record.snack);
@@ -43,7 +43,7 @@ function Greeting({ done }: { done: boolean }) {
   return (
     <View style={s.greeting}>
       <View style={k.fill}>
-        <Txt role={narrow ? 'title' : 'hero'} heading>{done ? 'Lovely work!' : narrow && large ? 'Hello!' : 'Hello there!'}</Txt>
+        <Txt role={narrow ? 'title' : 'hero'} heading>{done ? 'Well done today' : narrow && large ? 'Hello' : 'Good morning'}</Txt>
         {large ? null : <Txt role="strong" color={c.soft}>Wednesday, October 7</Txt>}
       </View>
       <AaButton />
@@ -104,7 +104,7 @@ function DayCell({ day, kind, on, ring, size, cell, drop, detail, onPress }: {
       <Press onPress={onPress} selected={on} label={`${isToday ? 'Today, ' : ''}${day.long}. ${words}`} testID={`t09-day-${day.id}`} style={[s.weekCell, { paddingTop: drop }]}>
         <Reanimated.View style={[s.weekDisc, { width: disc, height: disc }, swell]}>
           <Svg width={disc} height={disc} style={k.absolute}>
-            {isToday ? <Path d={scallop(disc / 2)} fill={c.sun} stroke={ring && on ? c.ink : 'none'} strokeWidth={3} />
+            {isToday ? <Circle cx={disc / 2} cy={disc / 2} r={disc / 2 - 2} fill={c.sun} stroke={ring && on ? c.ink : 'none'} strokeWidth={4} />
               : <Circle cx={disc / 2} cy={disc / 2} r={disc / 2 - 2.5} fill={tone.fill} stroke={ring && on ? c.ink : kind === 'rest' ? 'none' : tone.edge} strokeWidth={ring && on ? 4 : 3.4} />}
           </Svg>
           <Txt role="heading" color={isToday ? c.ink : tone.ink} style={{ fontSize: number, lineHeight: number * 1.2 }}>{day.date}</Txt>
@@ -174,26 +174,25 @@ function Poster({ area, replay, stage, tuck = 0, sunless, words, figure, badge, 
     </View>
   );
 }
-/** The sun climbs into place and its beams turn open. */
+/** The sun climbs into place and its light opens around it in two soft rings. */
 export function RisingSun({ size, color, delay = 40 }: { size: number; color: string; delay?: number }) {
   const rise = useCloser(true, delay);
   const up = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - rise.value) * size * 0.5 }, { scale: 0.7 + rise.value * 0.3 }] }));
-  const open = useAnimatedStyle(() => ({ transform: [{ scale: 0.72 + rise.value * 0.28 }, { rotate: `${(rise.value - 1) * 70}deg` }] }));
-  const box = size * 1.4;
-  const mid = box / 2;
+  const open = useAnimatedStyle(() => ({ transform: [{ scale: 0.6 + rise.value * 0.4 }] }));
+  const box = size * posterSize.lightOuter;
   return (
     <Reanimated.View style={[{ width: size, height: size }, up]}>
-      <Reanimated.View style={[k.absolute, { left: (size - box) / 2, top: (size - box) / 2 }, open]}>
-        <Svg width={box} height={box}>
-          {Array.from({ length: posterSize.beamCount }, (_, index) => (
-            <Path key={index} d={`M${mid} ${mid - size * 0.56} L${mid} ${mid - size * (index % 2 ? 0.61 : 0.665)}`} stroke={color} strokeWidth={size * 0.05} strokeLinecap="round" transform={`rotate(${(index * 360) / posterSize.beamCount} ${mid} ${mid})`} />
-          ))}
-        </Svg>
-      </Reanimated.View>
+      <Reanimated.View style={[k.absolute, { left: (size - box) / 2, top: (size - box) / 2 }, open]}><SunLight box={box} size={size} color={color} /></Reanimated.View>
       <Svg width={size} height={size}><Circle cx={size / 2} cy={size / 2} r={size / 2} fill={color} /></Svg>
     </Reanimated.View>
   );
 }
+const SunLight = ({ box, size, color }: { box: number; size: number; color: string }) => (
+  <Svg width={box} height={box}>
+    <Circle cx={box / 2} cy={box / 2} r={box / 2} fill={color} opacity={posterSize.lightFar} />
+    <Circle cx={box / 2} cy={box / 2} r={(size * posterSize.lightInner) / 2} fill={color} opacity={posterSize.lightNear} />
+  </Svg>
+);
 /** Steps up from the ground toward you. */
 function StepUp({ size, children }: { size: number; children: ReactNode }) {
   const near = useCloser(true, 80);
@@ -362,30 +361,24 @@ function DonePoster({ record }: { record: HistoryRecord }) {
   const stage = useStageHeight(line('hero') + line('strong') * 2, 0);
   return (
     <Poster area="Pull" replay="done" stage={stage} sunless
-      words={<><Txt role="hero" heading>You did it!</Txt><Txt role="strong">{`${record.title}, ${plural(record.minutes, 'minute')}`}</Txt></>}
-      figure={<StepUp size={stage}><SunFace size={stage * 0.96} mood="happy" /></StepUp>}
+      words={<><Txt role="hero" heading>Workout complete</Txt><Txt role="strong">{`${record.title}, ${plural(record.minutes, 'minute')}`}</Txt></>}
+      figure={<StepUp size={stage}><DaySun size={stage * 0.96} done /></StepUp>}
       button={<Btn label="See today’s workout" onPress={() => act({ type: 'page', page: 'record', recordId: record.id })} testID="t09-see-today" />} />
   );
 }
 
-/** The sun itself, with a face: happy when something is finished, asleep on a rest day. */
-export function SunFace({ size, mood, style }: { size: number; mood: 'happy' | 'asleep'; style?: StyleProp<ViewStyle> }) {
+/** The sun as a sign of the day: high with a tick when something is finished, low and quiet on a rest day. */
+export function DaySun({ size, done }: { size: number; done: boolean }) {
   const open = useCloser(true, 140);
-  const wake = useAnimatedStyle(() => ({ transform: [{ rotate: `${(open.value - 1) * 45}deg` }, { scale: 0.82 + open.value * 0.18 }] }));
-  const asleep = mood === 'asleep';
+  const light = useAnimatedStyle(() => ({ transform: [{ scale: 0.7 + open.value * 0.3 }] }));
+  const disc = size / posterSize.lightOuter;
+  const inset = (size - disc) / 2;
   return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={[{ width: size, height: size }, style]}>
-      <Reanimated.View style={[k.absolute, wake]}>
-        <Svg width={size} height={size} viewBox="0 0 200 200">
-          {Array.from({ length: 14 }, (_, index) => <Path key={index} d={index % 2 ? 'M100 23 L100 13' : 'M100 23 L100 6'} stroke={c.sun} strokeWidth={13} strokeLinecap="round" transform={`rotate(${(index * 360) / 14} 100 100)`} />)}
-        </Svg>
-      </Reanimated.View>
-      <Svg width={size} height={size} viewBox="0 0 200 200">
-        <Circle cx={100} cy={100} r={66} fill={c.sun} />
-        <Ellipse cx={66} cy={116} rx={10} ry={7} fill={facePaint.cheek} /><Ellipse cx={134} cy={116} rx={10} ry={7} fill={facePaint.cheek} />
-        <Path d={asleep ? 'M68 96 C72 104 84 104 88 96 M112 96 C116 104 128 104 132 96' : 'M68 98 C72 88 84 88 88 98 M112 98 C116 88 128 88 132 98'} stroke={c.ink} strokeWidth={5.5} strokeLinecap="round" fill="none" />
-        {asleep ? <Path d="M92 122 C96 127 104 127 108 122" stroke={c.ink} strokeWidth={5.5} strokeLinecap="round" fill="none" /> : <Path d="M80 114 L120 114 C118 136 82 136 80 114 Z" fill={facePaint.mouth} stroke={c.ink} strokeWidth={5} strokeLinejoin="round" />}
-      </Svg>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={{ width: size, height: size }}>
+      <Reanimated.View style={[k.absolute, light]}><SunLight box={size} size={disc} color={c.sun} /></Reanimated.View>
+      <View style={[k.absolute, k.center, s.daySun, { left: inset, top: inset, width: disc, height: disc, borderRadius: disc / 2 }]}>
+        {done ? <Tick size={disc * 0.46} delay={220} /> : null}
+      </View>
     </View>
   );
 }
@@ -421,7 +414,7 @@ function TimeSun({ minutes, on, disabled, onPress, testID }: { minutes: number; 
   return (
     <Press role="radio" checked={on} disabled={disabled} label={`${minutes} minutes`} onPress={onPress} testID={testID}>
       <Reanimated.View style={[s.sunDisc, { width: size, height: size }, swell]}>
-        <Svg width={size} height={size} style={k.absolute}><Path d={scallop(size / 2)} fill={on ? c.sun : c.sunWash} /></Svg>
+        <Svg width={size} height={size} style={k.absolute}><Circle cx={size / 2} cy={size / 2} r={size / 2 - 1} fill={on ? c.sun : c.sunWash} /></Svg>
         <Txt role="title" style={{ lineHeight: size * 0.29 }}>{minutes}</Txt>
         <Txt role="strong">min</Txt>
         {on ? <View style={s.choiceTick}><Tick size={30} /></View> : null}
@@ -440,7 +433,7 @@ function GroupSun({ done }: { done: boolean }) {
   const [cheers, setCheers] = useState<Record<string, number>>({});
   const [ref, arrived] = useArrived(0.2);
   const members = GROUP.people.map((person) => (person.id === 'you' ? { ...person, done: person.done + (done ? 1 : 0),
-    note: done ? 'That’s your week complete!' : 'One more to go. Today would do it!' } : person));
+    note: done ? 'That’s your week complete' : 'One more to go, and today is a good day for it' } : person));
   const total = members.reduce((sum, person) => sum + person.done, 0);
   const chosen = members.find((person) => person.id === who) ?? members[0];
   // One beam per workout, kept together by person, so choosing a face brings that person's beams forward.
@@ -457,7 +450,7 @@ function GroupSun({ done }: { done: boolean }) {
       <Curve width={width} edge="top" />
       <View style={s.groupBody}>
         <Txt role="title" heading color={c.white} align="center">{GROUP.name}</Txt>
-        <Txt color={c.white} align="center">{`Every workout adds a beam.${narrow ? '\n' : ' '}${GROUP.goal - total > 0 ? `${GROUP.goal - total} to go!` : 'The sun is full!'}`}</Txt>
+        <Txt color={c.white} align="center">{GROUP.goal - total > 0 ? `${GROUP.goal - total} more workouts to reach this week’s goal` : 'You reached this week’s goal together'}</Txt>
         <View accessible accessibilityRole="image" accessibilityLabel={`${total} of ${GROUP.goal} workouts done together this week`} style={{ width: reach * 2, height: reach * 2 }}>
           {beams.map((owner, index) => <GroupBeam key={index} index={index} count={beams.length} lit={!!owner} near={owner === who} go={arrived} sun={sun} reach={reach} />)}
           <Bump beat={Object.values(cheers).reduce((sum, count) => sum + count, 0)} style={[k.absolute, { left: reach - sun / 2, top: reach - sun / 2 }]}>
@@ -471,7 +464,7 @@ function GroupSun({ done }: { done: boolean }) {
           {members.map((person, index) => (
             <View key={person.id} style={{ width: cell, marginTop: oneRow ? groupSize.arc * (1 - ((index - 2) / 2) ** 2) : 0 }}>
               <Press onPress={() => setWho(person.id)} selected={person.id === who} label={`${person.name}, ${person.done} of ${person.goal} workouts`} testID={`t09-person-${person.id}`} style={s.person}>
-                <Person id={person.id} done={person.done} goal={person.goal} on={person.id === who} beat={cheers[person.id] ?? 0} size={(oneRow ? cell : groupSize.faceLarge) - 4} />
+                <Person id={person.id} name={person.name} done={person.done} goal={person.goal} on={person.id === who} beat={cheers[person.id] ?? 0} size={(oneRow ? cell : groupSize.faceLarge) - 4} />
                 <Txt role="label" lines={1} color={c.white}>{person.name}</Txt>
               </Press>
             </View>
@@ -483,8 +476,8 @@ function GroupSun({ done }: { done: boolean }) {
           <Txt>{`${first ? 'You have' : `${chosen.name} has`} done ${chosen.done} of ${plural(chosen.goal, 'workout')} this week.`}</Txt>
           <View style={[s.bubbleFoot, !oneRow && s.bubbleFootStack]}>
             {first ? <Btn small tone="sun" label={done ? 'See your week' : 'Go to today’s workout'} onPress={() => act(done ? { type: 'tab', to: 'progress' } : { type: 'choose', workoutId: 'full' })} />
-              : <Btn small tone="sun" icon="heart" label={beat ? 'Cheer again' : `Cheer for ${chosen.name}`} onPress={() => setCheers((old) => ({ ...old, [chosen.id]: (old[chosen.id] ?? 0) + 1 }))} testID="t09-cheer" />}
-            {beat && !first ? <Txt role="strong" live color={c.leafDeep}>{`${chosen.name} will feel that!`}</Txt> : null}
+              : <Btn small tone="sun" icon="heart" label={beat ? 'Send again' : `Encourage ${chosen.name}`} onPress={() => setCheers((old) => ({ ...old, [chosen.id]: (old[chosen.id] ?? 0) + 1 }))} testID="t09-cheer" />}
+            {beat && !first ? <Txt role="strong" live color={c.leafDeep}>{`Sent to ${chosen.name}`}</Txt> : null}
           </View>
         </View>
       </View>
@@ -522,9 +515,8 @@ function BubbleTip({ x }: { x: number }) {
   return <Reanimated.View pointerEvents="none" style={[s.bubbleTip, move]} />;
 }
 
-/** One person: a small face inside a ring with one piece per planned workout. A cheer makes them beam. */
-function Person({ id, done, goal, on, beat, size }: { id: string; done: number; goal: number; on: boolean; beat: number; size: number }) {
-  const { reduce } = useStage();
+/** One person: their initial inside a ring with one piece per planned workout. Encouragement makes them swell. */
+function Person({ id, name, done, goal, on, beat, size }: { id: string; name: string; done: number; goal: number; on: boolean; beat: number; size: number }) {
   const near = useCloser(on);
   const swell = useAnimatedStyle(() => ({ transform: [{ scale: 0.86 + near.value * 0.16 }] }));
   const mid = size / 2;
@@ -540,49 +532,14 @@ function Person({ id, done, goal, on, beat, size }: { id: string; done: number; 
             strokeDasharray={`${piece} ${around - piece}`} transform={`rotate(${-90 + ((index + 0.12) * 360) / goal} ${mid} ${mid})`} />
         ))}
       </Svg>
-      <View style={[k.absolute, { left: groupSize.faceInset, top: groupSize.faceInset }]}><Bump beat={beat}><Face id={id} size={size - groupSize.faceInset * 2} happy={beat > 0} /></Bump></View>
+      <View style={[k.absolute, { left: groupSize.faceInset, top: groupSize.faceInset }]}><Bump beat={beat}><Initial id={id} name={name} size={size - groupSize.faceInset * 2} /></Bump></View>
       {done >= goal ? <View style={s.personTick}><Tick size={22} /></View> : null}
-      {beat > 0 && !reduce ? <Hearts key={beat} size={size} /> : null}
     </Reanimated.View>
   );
 }
-export const Face = memo(function Face({ id, size, happy }: { id: string; size: number; happy?: boolean }) {
-  const look = people[id];
-  const hat = look.style === 'hat';
-  return (
-    <Svg width={size} height={size} viewBox="0 0 64 64">
-      <Defs><ClipPath id={`t09-face-${id}`}><Circle cx={32} cy={32} r={32} /></ClipPath></Defs>
-      <G clipPath={`url(#t09-face-${id})`}>
-        <Rect width={64} height={64} fill={look.back} />
-        {look.style === 'long' || hat ? <Rect x={15} y={18} width={34} height={36} rx={14} fill={look.hair} /> : null}
-        {look.style === 'bun' ? <Circle cx={32} cy={9} r={7.5} fill={look.hair} /> : null}
-        <Rect x={26} y={42} width={12} height={12} rx={4} fill={look.skin} />
-        <Ellipse cx={32} cy={66} rx={24} ry={15} fill={look.top} />
-        <Ellipse cx={32} cy={32} rx={15} ry={17} fill={look.skin} />
-        <Path d={HAIR_FRONT[look.style]} fill={look.hair} />
-        {hat ? <><Path d="M20 23 C20 8 44 8 44 23 Z" fill={facePaint.hat} /><Rect x={20} y={19} width={24} height={4.5} fill={facePaint.band} /><Ellipse cx={32} cy={24} rx={23} ry={4.2} fill={facePaint.hat} /></> : null}
-        <Circle cx={22.5} cy={38} r={2.6} fill={facePaint.cheek} opacity={0.75} /><Circle cx={41.5} cy={38} r={2.6} fill={facePaint.cheek} opacity={0.75} />
-        {happy ? <Path d="M23.5 33.5 C24.5 30 28 30 29 33.5 M35 33.5 C36 30 39.5 30 40.5 33.5" stroke={facePaint.ink} strokeWidth={2.2} strokeLinecap="round" fill="none" /> : <><Circle cx={26.3} cy={32.5} r={2.1} fill={facePaint.ink} /><Circle cx={37.7} cy={32.5} r={2.1} fill={facePaint.ink} /></>}
-        {look.glasses ? <Path d="M20.8 32.5 A5.4 5.4 0 1 0 31.6 32.5 A5.4 5.4 0 1 0 20.8 32.5 M32.4 32.5 A5.4 5.4 0 1 0 43.2 32.5 A5.4 5.4 0 1 0 32.4 32.5" stroke={facePaint.ink} strokeWidth={1.7} fill="none" /> : null}
-        {happy ? <Path d="M26 39 L38 39 C37.5 46.5 26.5 46.5 26 39 Z" fill={facePaint.mouth} /> : <Path d="M27 40 C29 43.4 35 43.4 37 40" stroke={facePaint.ink} strokeWidth={2.2} strokeLinecap="round" fill="none" />}
-      </G>
-    </Svg>
-  );
-});
-const HEARTS = [-64, -36, -10, 16, 44, 70] as const;
-/** A handful of hearts jump out and are gone. */
-function Hearts({ size }: { size: number }) {
-  const out = useSharedValue(0);
-  useEffect(() => { out.value = withTiming(1, { duration: 1100, easing: Easing.out(Easing.quad) }); }, [out]);
-  return <View pointerEvents="none" style={[k.absolute, { left: size / 2 - 13, top: size / 2 - 13 }]}>{HEARTS.map((angle, index) => <Heart key={angle} out={out} angle={angle} far={size * (index % 2 ? 1.05 : 1.5)} />)}</View>;
-}
-function Heart({ out, angle, far }: { out: SharedValue<number>; angle: number; far: number }) {
-  const turn = (angle * Math.PI) / 180;
-  const move = useAnimatedStyle(() => {
-    const at = out.value;
-    return { opacity: at > 0.96 ? 0 : 1, transform: [{ translateX: Math.sin(turn) * far * at }, { translateY: -Math.cos(turn) * far * at }, { scale: at < 0.4 ? at * 3.4 : Math.max(0, 1.36 * (1 - ((at - 0.4) / 0.6) ** 3)) }, { rotate: `${angle * 0.4}deg` }] };
-  });
-  return <Reanimated.View style={[s.heart, move]}><Svg width={26} height={26} viewBox="0 0 24 24"><Path d="M12 21 C4 14.6 2 11 2 7.8 C2 4.8 4.3 2.7 7 2.7 C9 2.7 11 3.8 12 5.8 C13 3.8 15 2.7 17 2.7 C19.7 2.7 22 4.8 22 7.8 C22 11 20 14.6 12 21 Z" fill={facePaint.cheek} stroke={c.white} strokeWidth={1.6} /></Svg></Reanimated.View>;
+/** A person's initial on their own quiet colour. */
+function Initial({ id, name, size }: { id: string; name: string; size: number }) {
+  return <View style={[k.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: peopleTone[id] }]}><Txt role="heading" style={{ fontSize: size * 0.42, lineHeight: size * 0.54 }}>{name[0]}</Txt></View>;
 }
 
 /* ---------------- snacks and next up ---------------- */
@@ -597,7 +554,7 @@ function Snacks() {
   return (
     <View>
       <View style={s.space} />
-      <View style={s.sectionHead}><Txt role="title" heading>Exercise snacks</Txt><Txt>A tiny boost, any time today.</Txt></View>
+      <View style={s.sectionHead}><Txt role="title" heading>Exercise snacks</Txt><Txt>Two or three minutes, any time today.</Txt></View>
       <View style={[s.bites, stacked && s.bitesStack]}>
         {(['snack-legs', 'snack-wall'] as const).map((id, index) => {
           const snack = state.workouts[id];

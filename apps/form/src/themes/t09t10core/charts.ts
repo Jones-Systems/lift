@@ -81,7 +81,7 @@ export const compact = (value: number) => (value < 1000 ? String(Math.round(valu
 
 /** A friendly comparison that makes a big total easy to picture. */
 export function picture(kg: number): string {
-  const things: readonly [number, string, string][] = [[5400, 'an elephant', 'elephants'], [1300, 'a small car', 'small cars'], [420, 'a grand piano', 'grand pianos'], [70, 'a washing machine', 'washing machines'], [5, 'a house cat', 'house cats']];
+  const things: readonly [number, string, string][] = [[11000, 'a city bus', 'city buses'], [1300, 'a small car', 'small cars'], [420, 'a grand piano', 'grand pianos'], [70, 'a washing machine', 'washing machines'], [8, 'a full toolbox', 'full toolboxes']];
   for (const [weight, one, many] of things) {
     const count = Math.round(kg / weight);
     if (count >= 1) return count === 1 ? `About the weight of ${one}` : `About the weight of ${count} ${many}`;

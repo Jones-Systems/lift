@@ -12,7 +12,7 @@ import { AaButton, Btn, Bump, Closer, Icon, Press, RoundBtn, Scene, Tick, Txt, u
 import { areaTone, c, k, size09, spring09 } from './kit.tokens';
 import { p, planSize } from './Plan.tokens';
 import { Pose, SwapList } from './Swap';
-import { doneToday, MoveDisc, SunFace, WeekStrip } from './Today';
+import { DaySun, doneToday, MoveDisc, WeekStrip } from './Today';
 
 export function PlanScreen() {
   const { state, act } = useDemo();
@@ -484,7 +484,7 @@ function AreaChip({ label, shape, on, onPress }: { label: string; shape: string;
 /* ---------------- rest days and finished days ---------------- */
 
 /** The sun behind two soft hills. */
-function Scenery({ sky, near, far, mood }: { sky: string; near: string; far: string; mood: 'happy' | 'asleep' }) {
+function Scenery({ sky, near, far, mood }: { sky: string; near: string; far: string; mood: 'done' | 'asleep' }) {
   const { width, compact } = useStage();
   const wide = width - planSize.side * 2;
   const high = compact ? planSize.scenerySmall : planSize.scenery;
@@ -495,20 +495,12 @@ function Scenery({ sky, near, far, mood }: { sky: string; near: string; far: str
   const asleep = mood === 'asleep';
   return (
     <View style={{ width: wide, height: high, backgroundColor: sky }}>
-      <Reanimated.View style={[k.absolute, { left: (wide - face) / 2, top: asleep ? high * 0.2 : high * 0.08 }, move]}><SunFace size={face} mood={mood} /></Reanimated.View>
-      {asleep ? <><Zed x={wide * 0.72} y={high * 0.24} size={30} delay={500} /><Zed x={wide * 0.8} y={high * 0.1} size={42} delay={680} /></> : null}
+      <Reanimated.View style={[k.absolute, { left: (wide - face) / 2, top: asleep ? high * 0.2 : high * 0.08 }, move]}><DaySun size={face} done={!asleep} /></Reanimated.View>
       <Svg pointerEvents="none" width={wide} height={high} style={k.absolute}>
         <Ellipse cx={wide * 0.12} cy={high * 1.12} rx={wide * 0.6} ry={high * 0.4} fill={far} />
         <Ellipse cx={wide * 0.72} cy={high * 1.22} rx={wide * 0.72} ry={high * 0.42} fill={near} />
       </Svg>
     </View>
-  );
-}
-function Zed({ x, y, size, delay }: { x: number; y: number; size: number; delay: number }) {
-  return (
-    <Closer from={0} lift={24} delay={delay} style={[p.zed, { left: x, top: y }]}>
-      <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Txt role="title" color={c.blue} style={{ fontSize: size, lineHeight: size * 1.1 }}>z</Txt></View>
-    </Closer>
   );
 }
 function RestDay({ when, onPick }: { when: string; onPick: (workoutId: string) => void }) {
@@ -537,7 +529,7 @@ function FinishedDay({ record, when }: { record: HistoryRecord; when: string }) 
   const numbers: [value: string, word: string][] = [[`${record.minutes}`, 'minutes'], [`${recordSets(record)}`, 'sets'], ...(kg ? [[kg.toLocaleString('en-US'), 'kg lifted'] as [string, string]] : [])];
   return (
     <View>
-      <View style={[p.scenery, { backgroundColor: c.leafWash }]}><Scenery sky={c.leafWash} near={areaTone.Pull.shape} far="#A9E5BF" mood="happy" /></View>
+      <View style={[p.scenery, { backgroundColor: c.leafWash }]}><Scenery sky={c.leafWash} near={areaTone.Pull.shape} far="#B7DDC4" mood="done" /></View>
       <View style={p.numbers}>
         {numbers.map(([value, word], index) => <Closer key={word} from={0.74} lift={16} delay={120 + index * 90}><View style={p.number}><Txt role="title">{value}</Txt><Txt role="label">{word}</Txt></View></Closer>)}
       </View>

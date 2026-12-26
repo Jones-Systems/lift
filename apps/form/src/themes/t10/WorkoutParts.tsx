@@ -34,7 +34,7 @@ export function barFor(session: Session, act: (action: Action) => void, log: () 
   const { before, after } = neighbours(session);
   const toLast: Way = last && { label: `Back to ${setName(session, last)}`, onPress: () => act({ type: 'goto', ex: last.ex, set: last.set }) };
   if (session.pausedAt !== null) return { label: 'Keep going', icon: 'play', testID: 't10-resume', onPress: () => act({ type: 'resume', now: Date.now() }) };
-  if (session.phase === 'done') return { label: 'Finish workout', icon: 'sparkles', glowing: true, testID: 't10-finish', back: toLast, onPress: () => act({ type: 'finish', now: Date.now() }) };
+  if (session.phase === 'done') return { label: 'Finish workout', icon: 'circle-check', glowing: true, testID: 't10-finish', back: toLast, onPress: () => act({ type: 'finish', now: Date.now() }) };
   const on: Way = after && { label: `On to ${setName(session, after)}`, onPress: () => act({ type: 'step', delta: 1 }) };
   if (session.phase === 'rest') return { label: 'I’m ready', a11y: `I’m ready for ${setName(session, session)}`, testID: 't10-ready', back: toLast, on, onPress: () => act({ type: 'rest-done' }) };
   const entry = session.items[session.ex];

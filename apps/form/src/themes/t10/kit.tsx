@@ -366,8 +366,9 @@ export function Sheet10({ title, open, onClose, onGone, children }: SheetFramePr
 export function Notice10({ bottom }: { bottom: number }) {
   const { state, act } = useDemo();
   const { top } = useStage();
-  // Over the coach it sits at the top, so the text box stays free.
-  const place = state.tab === 'coach' ? { top: top + 4 } : { bottom: bottom + size10.dock + 20 };
+  const { large } = useScale10();
+  // Over the coach and the workout it sits at the top, so the text box and the main button stay free.
+  const place = state.tab === 'coach' || state.tab === 'workout' ? { top: top + 4 } : { bottom: bottom + size10.dock + 20 };
   const { notice } = state;
   useEffect(() => {
     if (!notice) return undefined;
@@ -378,8 +379,8 @@ export function Notice10({ bottom }: { bottom: number }) {
   return (
     <View key={notice.id} style={[k.absolute, { left: 0, right: 0 }, place]}>
       <Beam radius={32} color={g.mint} strength={0.4}>
-        <View style={k.notice} accessibilityLiveRegion="polite">
-          <View style={k.fill}><Txt role="strong">{notice.text}</Txt></View>
+        <View style={[k.notice, large && k.noticeTall]} accessibilityLiveRegion="polite">
+          <View style={large ? null : k.fill}><Txt role="strong">{notice.text}</Txt></View>
           {notice.undo ? <Btn small tone="mint" label="Undo" icon="undo-2" onPress={() => act({ type: 'undo' })} /> : <RoundBtn icon="x" label="Dismiss" onPress={() => act({ type: 'dismiss-notice' })} />}
         </View>
       </Beam>

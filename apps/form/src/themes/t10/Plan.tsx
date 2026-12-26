@@ -555,7 +555,7 @@ function RestDay({ day, scrollTo }: { day: Day; scrollTo: DayProps['scrollTo'] }
         <Txt color={g.soft}>Rest day. This is when your body turns the work into strength. Sleep well, drink some water, maybe take a slow walk.</Txt>
       </View>
       <StillWater width={width} />
-      <Snacks title="Feel like a little?" />
+      <Snacks title="Something short?" />
       <Lane rows={soonRows} litTo={soonRows[1]?.id} from={-lane.gap} focus={null} onFocus={scrollTo} />
     </View>
   );
@@ -573,7 +573,6 @@ function StillWater({ width }: { width: number }) {
           <Defs><RadialGradient id={id} cx={cx - 14} cy={quiet.moon} r={quiet.moon * 1.2} gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor={g.white} /><Stop offset="0.7" stopColor="#DAD5FF" /><Stop offset="1" stopColor={g.violet} /></RadialGradient></Defs>
           {quiet.stars.map(([x, y, r]) => <Circle key={x} cx={x * width} cy={y * quiet.height} r={r} fill={g.white} opacity={0.8} />)}
           <Circle cx={cx} cy={quiet.moon + 18} r={quiet.moon * 0.86} fill={`url(#${id})`} />
-          <Circle cx={cx + 17} cy={quiet.moon + 2} r={11} fill={g.violet} opacity={0.35} /><Circle cx={cx - 20} cy={quiet.moon + 36} r={7} fill={g.violet} opacity={0.3} /><Circle cx={cx + 8} cy={quiet.moon + 44} r={5} fill={g.violet} opacity={0.3} />
           {[0, 1, 2, 3].map((i) => <Ripple key={i} index={i} cx={cx} breath={breath} />)}
         </Svg>
       </View>

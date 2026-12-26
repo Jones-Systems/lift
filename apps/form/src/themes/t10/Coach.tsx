@@ -73,7 +73,7 @@ function Message({ message }: { message: Chat }) {
       {offer && !state.session ? (
         <View style={{ marginTop: sp.s12, alignItems: 'flex-start' }}>
           {done ? <View style={[k.row, { gap: sp.s8 }]}><Icon name="check" size={size10.icon} color={g.mint} /><Txt role="strong" color={g.mint}>Today is 20 minutes</Txt></View> : offer === 'short' ? <Btn small tone="violet" label="Make today 20 minutes" onPress={() => act({ type: 'shorten' })} />
-            : offer === 'snack' ? <Btn small tone="violet" label="Show me the boost" onPress={() => act({ type: 'choose', workoutId: 'snack-legs' })} />
+            : offer === 'snack' ? <Btn small tone="violet" label="Show me the two minutes" onPress={() => act({ type: 'choose', workoutId: 'snack-legs' })} />
               : offer === 'gentle' ? <Btn small tone="violet" label="Swap in a glute bridge" onPress={() => {
                 const squat = state.workouts.full.items.find((item) => item.exerciseId === 'goblet-squat');
                 if (squat) act({ type: 'swap', workoutId: 'full', key: squat.key, exerciseId: 'glute-bridge' });
