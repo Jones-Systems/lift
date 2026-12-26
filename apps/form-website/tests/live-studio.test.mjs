@@ -2,10 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultUiConfig, validateUiConfig, layoutPresets, layoutConfig, createBlock, screenRules, uiConfigMaxBytes } from '../live/browser/studio/schema.mjs';
 import { themePresets, contrastPairs, contrast, contrastFailures, resolveUiTheme, suggestReadableColor } from '../live/browser/studio/theme.mjs';
-import { StudioModel, mergeConflictingConfigs } from '../live/browser/studio/model.mjs';
+import { StudioModel, mergeConflictingConfigs, page } from '../live/browser/studio/model.mjs';
 import { renderPreview } from '../live/browser/studio/preview.mjs';
-import { renderHeader, renderInspector, renderRail, renderToolbar } from '../live/browser/studio/controls.mjs';
+import { renderPanel, renderHeader, renderInspector, renderRail, renderToolbar } from '../live/browser/studio/controls.mjs';
 import { createStudioSync, mountStudioView, mountStudio } from '../live/browser/studio/studio.mjs';
+
+import { v2SchemaId, validUiConfig, createCustomizationSync } from '../live/browser/customization.mjs';
+import { draftStorage } from '../live/browser/studio/sync.mjs';
+import { loadNumbers, measurement } from '../live/browser/studio/numbers.mjs';
 
 const config = () => defaultUiConfig('advanced');
 const saved = () => ({ revision: 7, config: config() });
@@ -135,7 +139,8 @@ test('both derived defaults and all five layout presets obey the v1 contract', (
   for (const layout of [config(), ...Object.keys(layoutPresets).map(name => layoutConfig(name))]) {
     assert.deepEqual(validateUiConfig(layout), []);
   }
-  assert.equal(mountStudio, mountStudioView);
+  assert.equal(typeof mountStudioView, 'function');
+  assert.notEqual(mountStudioView, mountStudio, 'registered view bypasses the legacy shell projection');
 });
 
 test('Studio preserves mobile shortcuts and labels web support in the inspector and preview', () => {
@@ -164,7 +169,7 @@ test('all 22 pairs of each palette and the studio save control meet contrast thr
     assert.ok(pairs.every(pair => pair.ratio >= pair.required), preset);
     assert.equal(resolveUiTheme(theme).primary, themePresets[preset].primary);
   }
-  assert.ok(contrast('#15171a', '#e3a03a') >= 8);
+  assert.ok(contrast(themePresets.open_mat.primary, themePresets.open_mat.surface) >= 4.5);
   assert.equal(contrast('#000000', '#ffffff'), 21);
 });
 
@@ -399,14 +404,14 @@ test('preview and controls escape account text, expose edit affordances and rend
   }
   assert.match(html(m), /draggable="true"/);
   assert.match(html(m), /--primary:#0b6957/);
-  assert.match(renderRail(m, ui.target), /Add block/);
-  assert.match(renderToolbar(m, ui), /Preview My Flow/);
-  assert.match(renderHeader(m, {}, ui), /Save &amp; Sync/);
+  assert.match(renderRail(m, ui.target), /Other pieces/);
+  assert.match(renderToolbar(m, ui), /Try it/);
+  assert.match(renderHeader(m, {}, ui), /data-act="save"[^>]*>Save<\/button>/);
   for (const screen of Object.keys(screenRules)) {
     for (const type of Object.keys(screenRules[screen].allowed)) {
       const example = model();
       const id = example.draft[screen].blocks.find(block => block.type === type)?.id ?? example.addBlock(screen, type);
-      assert.match(renderInspector(example, { screen, id }), /Inspector/);
+      assert.match(renderInspector(example, { screen, id }), /This piece/);
     }
   }
   m.flow.surface = 'web';
@@ -624,4 +629,205 @@ test('an interrupted mount cannot commit a late response into a different accoun
   assert.equal(await pending, false);
   assert.equal(m.saved.revision, 7);
   assert.deepEqual(events, []);
+});
+
+function v2() {
+  return { ...config(), schema: v2SchemaId, screens: [],
+    appearance: { experience: 'friendly', figure: 'illustrated', lettering: 'casual' } };
+}
+const editor = () => new StudioModel({ config: v2(), revision: 2 });
+
+test('v2 keeps independent looks out of v1 and detail out of both wire documents', () => {
+  const m = editor(), ui = { step: 0, target: { screen: 'home' } };
+  assert.equal((renderPanel(m, ui).match(/Coming soon/g) ?? []).length, 3);
+  assert.doesNotMatch(renderPanel(model(), ui), /Coming soon|data-act="detail"/);
+  assert.doesNotMatch(renderPanel(model(), { ...ui, step: 1 }), /New page|History/);
+  assert.match(renderPanel(m, { ...ui, step: 1 }), /New page/);
+  for (const [key, value] of Object.entries({ experience: 'clinical', lettering: 'formal', figure: 'anatomy' })) {
+    const before = m.draft.appearance;
+    assert.ok(m.setLook(key, value));
+    assert.deepEqual(m.draft.appearance, { ...before, [key]: value });
+  }
+  assert.doesNotMatch(renderPanel(m, ui), /data-act="theme"/);
+  m.setDetail('advanced');
+  assert.doesNotMatch(JSON.stringify(m.draft), /detail|appMode/);
+  assert.match(renderPreview({ config: m.draft, detail: m.detail }),
+    /data-experience="clinical" data-figure="anatomy" data-lettering="formal" data-detail="advanced".*form-look/);
+  m.undo();
+  assert.equal(m.detail, 'basic');
+  assert.equal(m.draft.appearance.lettering, 'formal');
+});
+
+test('blank starter cannot be sent until filled, cross-page transfers preserve order, size and unique IDs', () => {
+  const m = editor();
+  const key = m.addScreen('  Weekly  ', 'sun', 'blank');
+  assert.match(key, /^screen:s_[a-z0-9]{1,16}$/);
+  assert.equal(page(m.draft, key).title, 'Weekly');
+  assert.equal(m.errors[0].message, 'blank_page');
+  const id = m.addMetric('home', 'volume');
+  m.updateSettings('home', id, { viewMode: 'chart' });
+  assert.equal(m.transfer('home', id, key), id);
+  assert.deepEqual(m.errors, []);
+  assert.equal(page(m.draft, key).blocks[0].settings.viewMode, 'chart');
+  const again = m.addMetric('home', 'volume');
+  assert.notEqual(m.transfer('home', again, key), id);
+  assert.equal(page(m.draft, key).blocks.length, 2);
+  assert.ok(m.undo());
+  assert.equal(page(m.draft, key).blocks.length, 1);
+  assert.ok(m.redo());
+  assert.ok(m.moveBlock(key, id, 1));
+  assert.ok(m.removeBlock(key, id));
+  assert.equal(m.transfer(key, page(m.draft, key).blocks[0].id, 'reports'), false);
+  assert.equal((renderRail(m, { screen: key }).match(/data-act="metric"/g) ?? []).length, 8);
+  assert.match(renderRail(m, { screen: key }), /On Weekly/);
+});
+
+test('page titles count graphemes, tabs follow changes, and deleting the only other screen repairs navigation atomically', () => {
+  const m = editor();
+  const key = m.addScreen('👩‍💻'.repeat(20), 'heart', 'numbers');
+  assert.ok(key);
+  assert.equal(m.updateScreen(key, { title: '👩‍💻'.repeat(21) }), false);
+  assert.equal(m.updateScreen(key, { icon: 'unknown' }), false);
+  assert.ok(m.updateScreen(key, { title: '<week>', icon: 'zap' }));
+  assert.ok(m.addTab(key));
+  assert.match(html(m), /&lt;week&gt;/);
+  assert.ok(m.addScreen('Second', 'star', 'week'));
+  assert.ok(m.moveScreen(0, 1));
+  assert.equal(m.draft.screens[1].title, '<week>');
+  assert.ok(m.addScreen('Third', 'heart', 'numbers'));
+  assert.ok(m.addScreen('Fourth', 'heart', 'numbers'));
+  assert.equal(m.addScreen('Fifth', 'heart', 'numbers'), false);
+  while (m.draft.navigation.items.length > 2) assert.ok(m.removeTab(1));
+  assert.ok(m.updateTab(0, { label: 'Progress' }));
+  const before = m.draft;
+  assert.ok(m.deleteScreen(key));
+  assert.equal(m.hasTab(key), false);
+  assert.ok(m.hasTab('reports'));
+  assert.ok(validUiConfig(m.draft));
+  m.undo();
+  assert.deepEqual(m.draft, before);
+  assert.ok(m.addTab('history'));
+  assert.ok(m.navigate('history'));
+  assert.match(html(m), /Recent workouts/);
+});
+
+test('v2 enforces report, stack and byte limits, preserving the last valid draft', () => {
+  const m = editor();
+  const key = m.addScreen('Week', 'star', 'blank');
+  m.removeBlock('reports', 'recent');
+  for (const [screen, count] of [['home', 5], ['reports', 11], [key, 8]]) {
+    for (let i = 0; i < count; i++) assert.ok(m.addMetric(screen, 'streak'));
+    assert.equal(m.addMetric(screen, 'volume'), false);
+  }
+  assert.equal(m.draft.reports.blocks.length, 16);
+  assert.equal(m.addBlock('reports', 'recent_workouts'), false);
+  assert.equal(m.updateScreen(key, { title: 'a' + '\u0301'.repeat(17000) }), false);
+  assert.ok(validUiConfig(m.draft));
+});
+
+test('a failed preference write retries only detail with the original identity after the layout succeeds', async () => {
+  const m = editor(), keys = [];
+  let layouts = 0;
+  const sync = createStudioSync(m, { preferences: { revision: 4 }, transport: {
+    async put(path, body) {
+      layouts++;
+      assert.doesNotMatch(JSON.stringify(body), /appMode|detail/);
+      return { revision: 3, config: body.config };
+    },
+    async patch(path, body, options) {
+      assert.equal(path, '/v1/me/preferences');
+      assert.deepEqual(body, { appMode: 'advanced', expectedRevision: 4 });
+      keys.push(options.idempotencyKey);
+      if (keys.length === 1) throw new Error('offline');
+      return { revision: 5, appMode: 'advanced' };
+    },
+  } });
+  m.setLook('experience', 'muted');
+  m.setDetail('advanced');
+  assert.equal(await sync.save(), false);
+  assert.match(sync.detailError, /Layout saved/);
+  assert.ok(m.detailDirty && !m.layoutDirty);
+  assert.ok(await sync.retry());
+  assert.equal(keys[0], keys[1]);
+  assert.equal(layouts, 1);
+  assert.equal(m.dirty, false);
+});
+
+test('restore is account scoped, reuses a pending save key, and excludes report data', async t => {
+  const records = new Map();
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: k => records.get(k) ?? null, setItem: (k, v) => records.set(k, v), removeItem: k => records.delete(k),
+  } });
+  t.after(() => { if (old) Object.defineProperty(globalThis, 'localStorage', old); else delete globalThis.localStorage; });
+  const storage = draftStorage('account-a'), keys = [], m = editor();
+  const transport = { async put(path, body, options) {
+    keys.push(options.idempotencyKey);
+    if (keys.length === 1) throw new Error('expired');
+    return { revision: 3, config: body.config };
+  } };
+  m.flow.numbers = { privateValue: 687231 };
+  m.addMetric('home', 'repetitions');
+  assert.equal(await createStudioSync(m, { storage, transport }).save(), false);
+  assert.doesNotMatch([...records.values()][0], /privateValue|687231/);
+  assert.equal(draftStorage('account-b').load(), null);
+  const next = editor(), sync = createStudioSync(next, { storage, transport });
+  assert.ok(sync.restored);
+  assert.deepEqual(next.draft, m.draft);
+  assert.ok(await sync.retry());
+  assert.equal(keys[0], keys[1]);
+  assert.equal(records.size, 0);
+  m.setDetail('advanced');
+  createStudioSync(m, { storage, transport }).persist();
+  storage.clear();
+  assert.equal(storage.load(), null);
+});
+
+test('stale restored drafts require a decision before saving against a newer revision', async () => {
+  const m = editor();
+  m.setLook('figure', 'anatomy');
+  const record = { base: m.saved, config: m.draft, detail: 'basic', savedDetail: 'basic' };
+  const remote = v2();
+  remote.theme.preset = 'lagoon';
+  const other = new StudioModel({ revision: 3, config: remote });
+  const sync = createStudioSync(other, { storage: { load: () => record, write() {} } });
+  assert.equal(sync.status, 'conflict');
+  assert.equal(await sync.save(), false);
+  sync.resolve(true);
+  assert.equal(other.draft.appearance.figure, 'anatomy');
+  assert.equal(other.draft.theme.preset, 'lagoon');
+  assert.equal(other.saved.revision, 3);
+});
+
+test('negotiated v1 fallback still saves and resets via the unversioned endpoint', async () => {
+  const paths = [];
+  const view = revision => ({ revision, derived: false, updatedAt: new Date().toISOString(), config: config() });
+  const wire = createCustomizationSync({
+    generation: () => 1, assertCurrent() {},
+    async get(path) {
+      paths.push(path);
+      if (path.includes('?')) throw Object.assign(new Error(), { status: 404 });
+      return view(1);
+    },
+    async put(path, body) { paths.push(path); return { ...view(2), config: body.config }; },
+    async post(path) { paths.push(path); return view(3); },
+  });
+  const m = new StudioModel(await wire.load());
+  const sync = createStudioSync(m, { customizationSync: wire });
+  assert.equal(wire.serverSupportsV2, false);
+  m.applyTheme('berry');
+  assert.ok(await sync.save());
+  assert.ok(await sync.reset());
+  assert.deepEqual(paths, ['?version=2', '', '', '/reset'].map(suffix => '/v1/me/ui-customization' + suffix));
+});
+
+test('empty history selects samples, transport failures propagate and missing measurements stay empty', async () => {
+  assert.equal(await loadNumbers({ stats: async () => ({ completedSessions: 0, confirmedSets: 0 }) }), null);
+  await assert.rejects(loadNumbers({ stats: async () => { throw new Error('offline'); } }), /offline/);
+  const data = { series: { items: [{ volumeKg: null, confirmedSets: 31 }] }, exercise: null };
+  const flow = { sample: 'real', numbers: { weekly: data, unit: 'kg' } };
+  assert.equal(measurement(flow, 'estimated_strength').display, '—');
+  assert.equal(measurement(flow, 'confirmed_sets').display, '31');
+  assert.equal(measurement(flow, 'volume').display, '—');
+  assert.match(renderToolbar({ flow: { sample: 'error' } }, {}), /Couldn't load your numbers.*Try again.*Use samples/);
 });

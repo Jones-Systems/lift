@@ -1,117 +1,51 @@
-import { StudioModel, createFlow, mergeConflictingConfigs } from './model.mjs';
-import { renderPreview } from './preview.mjs';
-import { renderHeader, renderInspector, renderRail, renderToolbar } from './controls.mjs';
-import { screenRules } from './schema.mjs';
+import { StudioModel, createFlow, page, ruleFor, targets } from './model.mjs';
+import { renderPreview, pieceName } from './preview.mjs';
+import { renderHeader, renderPanel, renderToolbar, mobileControls, footer } from './controls.mjs';
+import { createCustomizationSync } from '../customization.mjs';
+import { createReportDataAdapter } from '../training/pieces.mjs';
+import { loadNumbers } from './numbers.mjs';
+import { createStudioSync, draftStorage } from './sync.mjs';
+export { createStudioSync };
 
-const endpoint = '/v1/me/ui-customization';
-
-// WEB-1 also supplies its same-origin transport directly when mounting registered views.
-function bindTransport(transport) {
-  return {
-    get: () => transport.getUiCustomization ? transport.getUiCustomization() : transport.get(endpoint),
-    save: (body, options) => transport.putUiCustomization ? transport.putUiCustomization(body, options) :
-      transport.put(endpoint, body, options),
-    reset: (body, options) => transport.resetUiCustomization ? transport.resetUiCustomization(body, options) :
-      transport.post(endpoint + '/reset', body, options),
-  };
-}
-
-export function createStudioSync(model, { transport, onSaved, onChange = () => {}, signal }) {
-  const api = bindTransport(transport);
-  let retry, conflict = null, status = 'idle';
-  const resetExpired = () => retry?.operation === 'reset' && retry.draftVersion !== model.draftVersion;
-  const merge = () => mergeConflictingConfigs(model.saved.config, model.draft, conflict.config);
-  function update(next, message) {
-    status = next;
-    if (!signal?.aborted) onChange(message);
-  }
-  async function send(operation) {
-    if (signal?.aborted || model.resetting || status === 'saving' || conflict) return false;
-    if (operation === 'save' && (!model.dirty || model.errors.length)) return false;
-    const expectedRevision = model.saved.revision, draft = model.draft;
-    const body = operation === 'save' ? { expectedRevision, config: draft } : { expectedRevision };
-    const fingerprint = JSON.stringify([operation, body]);
-    if (retry?.fingerprint !== fingerprint || resetExpired())
-      retry = { operation, fingerprint, draftVersion: model.draftVersion, idempotencyKey: crypto.randomUUID() };
-    model.resetting = operation === 'reset';
-    let result;
-    try {
-      try {
-        update('saving', model.resetting ? 'Resetting to defaults. Editing is paused.' : 'Syncing changes…');
-        result = await api[operation](body, { idempotencyKey: retry.idempotencyKey, signal });
-      } finally {
-        model.resetting = false;
-      }
-      if (signal?.aborted) return false;
-      if (result.revision !== expectedRevision + 1) throw new Error('Unexpected revision');
-      // Only ordinary saves allow further edits while the request is in flight.
-      model.acceptSaved(result, operation === 'save' && model.draft !== draft ? model.draft : result.config);
-    } catch (error) {
-      if (signal?.aborted) return false;
-      if (error?.code === 'stale_revision' || (error?.status === 409 && !error.code)) {
-        try {
-          const latest = await api.get();
-          if (signal?.aborted) return false;
-          if (latest.revision <= expectedRevision) throw new Error('Expected newer revision');
-          conflict = new StudioModel(latest).saved;
-          retry = null;
-          update('conflict', 'A newer layout is available. Review your changes.');
-          return false;
-        } catch {
-          update('error', 'Could not load the newer layout. Retry to check again.');
-          return false;
-        }
-      }
-      update('error', 'Could not sync your changes. Retry when connected.');
-      return false;
-    }
-    retry = null;
-    update('saved', 'Saved to your account · rev ' + result.revision);
-    onSaved?.(result);
-    return true;
-  }
-  return {
-    get status() { return resetExpired() ? 'idle' : status; },
-    get conflict() { return conflict; }, get merge() { return conflict && merge(); },
-    save: () => send('save'), reset: () => send('reset'),
-    retry: () => retry && !resetExpired() ? send(retry.operation) : false,
-    resolve(combine) {
-      if (!conflict) return;
-      const latest = conflict;
-      model.acceptSaved(latest, combine ? merge().config : latest.config);
-      conflict = null;
-      update('idle', combine ? 'Combined changes. Review and save the draft.' : 'Loaded saved layout.');
-      onSaved?.(latest);
-    },
-  };
-}
+const boundExits = new WeakSet();
 
 function installRoot(element, base, filename) {
   const root = element.attachShadow({ mode: 'open' });
-  const css = document.createElement('link');
-  css.rel = 'stylesheet';
-  css.href = new URL(filename, new URL(String(base).replace(/\/?$/, '/'), document.baseURI)).href;
-  root.append(css);
+  for (const file of ['tokens.css', 'app-look.css', filename]) {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = new URL(file, new URL(String(base).replace(/\/?$/, '/'), document.baseURI)).href;
+    root.append(css);
+  }
   return root;
 }
 
 function updateField(model, ui, input) {
   const { field } = input.dataset;
   const { screen, id } = ui.target;
-  const { flow, draft } = model;
+  const { draft, flow } = model;
   let value = input.type === 'checkbox' ? input.checked : input.value;
+  if (field === 'scenario') {
+    model.flow = { ...createFlow(draft, flow.surface, value), currentScreen: flow.currentScreen, mode: flow.mode };
+    return;
+  }
   if (field === 'layout') { ui.layout = value; return; }
-  if (field === 'sample') {
-    model.flow = { ...createFlow(draft, flow.surface, value), currentScreen: flow.currentScreen,
-      mode: flow.mode, overlay: flow.overlay === 'plans' ? 'plans' : null };
-    return;
-  }
+  if (field.startsWith('new-')) { ui.newPage[field.slice(4)] = value; return; }
   if (field === 'selected') { ui.target.id = value; return; }
-  if (screen === 'navigation') {
-    model.updateTab(Number(input.closest('[data-index]').dataset.index), { [field]: value || null });
+  if (field.startsWith('page-')) {
+    const key = input.closest('[data-screen]').dataset.screen;
+    const patch = field === 'page-title' ? { title: value.trim() } : { icon: value };
+    if (!model.updateScreen(key, patch) && page(draft, key).title !== value.trim())
+      ui.warning = 'Choose a unique page name with 1–20 characters.';
     return;
   }
-  if (screen === 'theme') {
+  if (['destination', 'label', 'icon'].includes(field)) {
+    const index = Number(input.closest('[data-index]').dataset.index);
+    if (!model.updateTab(index, { [field]: value || null }) && draft.navigation.items[index][field] !== (value || null))
+      ui.warning = 'Use a different tab name, up to 10 characters.';
+    return;
+  }
+  if (ui.step === 0) {
     if (field.includes('-')) {
       if (!/^#[0-9a-f]{6}$/i.test(value)) return input.reportValidity();
       model.updateTheme({ colors: { [field.split('-')[1]]: value.toLowerCase() } });
@@ -121,12 +55,20 @@ function updateField(model, ui, input) {
   if (['showRestTimer', 'showCues'].includes(field)) return model.updateSession({ [field]: value });
   if (['count', 'maxReports', 'listDays'].includes(field)) value = Number(value);
   if (['quickChips', 'items', 'reportTypes'].includes(field)) {
-    const settings = screen === 'coach' ? draft.coach : draft[screen].blocks.find(b => b.id === id).settings;
+    const settings = screen === 'coach' ? draft.coach : page(draft, screen).blocks.find(b => b.id === id).settings;
     const list = settings[field];
     value = input.checked ? [...list, input.value] : list.filter(item => item !== input.value);
   }
   if (screen === 'coach') model.updateCoach({ [field]: value });
-  else model.updateSettings(screen, id, { [field]: value });
+  else {
+    const patch = { [field]: value };
+    if (field === 'reportTypes') {
+      const settings = page(draft, screen).blocks.find(b => b.id === id).settings;
+      patch.maxReports = Math.min(settings.maxReports, value.length);
+      if (value.includes('movement_balance')) patch.range = 'weekly';
+    }
+    if (!model.updateSettings(screen, id, patch)) ui.warning = 'Balance uses weekly numbers.';
+  }
 }
 
 function previewAction(model, action, value, screen, id, root) {
@@ -158,13 +100,17 @@ function previewAction(model, action, value, screen, id, root) {
 function focusKey(element) {
   if (!element) return '';
   const { act, val, field } = element.dataset;
-  return [element.closest('[data-id]')?.dataset.id, act, val, field, element.type === 'checkbox' ? element.value : ''].join('|');
+  return [element.closest('[data-screen]')?.dataset.screen, element.closest('[data-id]')?.dataset.id, act, val, field, element.type === 'checkbox' ? element.value : ''].join('|');
 }
 
-export async function mountStudio(container, { transport, savedEnvelope, customization, onSaved, signal: parent,
-  stylesBaseUrl = new URL('../styles/', import.meta.url) } = {}) {
+export async function mountStudio(container, context = {}) {
+  const { api = context.transport, transport = api, savedEnvelope, customization, onSaved, signal: parent, preferences,
+    me, reportData, navigate, stylesBaseUrl = new URL('../styles/', import.meta.url) } = context;
+  const customizationSync = context.customizationSync ?? (api?.generation && createCustomizationSync(api));
+  const storage = draftStorage(me?.accountId ?? context.account?.accountId);
   const controller = new AbortController(), { signal } = controller;
   const host = document.createElement('div');
+  host.setAttribute('data-studio', '');
   const root = installRoot(host, stylesBaseUrl, 'studio.css');
   container.replaceChildren(host);
   const destroy = () => { controller.abort(); host.remove(); };
@@ -177,9 +123,13 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
   root.append(live);
   let model;
   try {
-    const envelope = savedEnvelope ?? customization ?? await bindTransport(transport).get();
+    const envelope = savedEnvelope ?? customization ?? customizationSync?.current ??
+      await (customizationSync ? customizationSync.load({ signal }) : transport.getUiCustomization
+        ? transport.getUiCustomization() : transport.get('/v1/me/ui-customization', { signal }));
     if (signal.aborted) return;
-    model = new StudioModel(envelope);
+    model = new StudioModel(envelope, preferences?.appMode);
+    if (customizationSync && customizationSync.serverSupportsV2 !== !!model.draft.screens)
+      throw new Error('Incompatible layout');
   } catch {
     if (!signal.aborted) {
       live.textContent = 'Couldn’t load your layout. ';
@@ -187,7 +137,7 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
       retry.textContent = 'Retry';
       retry.addEventListener('click', () => {
         destroy();
-        void mountStudio(container, { transport, onSaved, stylesBaseUrl, signal: parent });
+        void mountStudio(container, context);
       }, { once: true });
       live.append(retry);
     }
@@ -195,27 +145,35 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
   }
   live.className = 'sr';
   live.textContent = '';
-  const ui = { panel: null, layout: 'form_default', target: { screen: 'home' }, actual: false };
-  const sync = createStudioSync(model, { transport, onSaved, onChange: render, signal });
+  const exit = document.querySelector('#exit');
+  const ui = { canSignOut: !!exit, step: 0, inspect: false, panel: null, layout: 'form_default', target: { screen: 'home' }, actual: false };
+  const sync = createStudioSync(model, { transport, onSaved, onChange: render, signal, customizationSync, preferences, storage });
   const chrome = document.createElement('div');
   chrome.className = 'studio';
+  chrome.setAttribute('data-form-theme', 'daylight');
   chrome.innerHTML = `<header></header><div class="panes">
-    <aside class="rail"></aside><section class="stage" aria-label="Live preview">
-    <div class="tools"></div><div class="viewport"><div class="preview"></div></div>
-    <small>Sample data · Workouts and prompts stay in this preview</small></section>
-    <aside class="inspector" aria-label="Inspector"></aside></div>`;
+    <section class="stage" aria-label="Live preview">
+      <div class="tools"></div><div class="viewport"><div class="preview"></div>
+      <button class="expand-tap" data-act="size" aria-label="Expand preview"></button></div>
+    </section><div class="mobile-tools"></div><aside class="inspector" aria-label="Customize Form"></aside></div>
+    <footer></footer>`;
   root.append(chrome);
   const find = selector => chrome.querySelector(selector);
-  const inspector = find('.inspector'), rail = find('.rail'), viewport = find('.viewport');
+  const inspector = find('.inspector'), viewport = find('.viewport');
   const preview = installRoot(find('.preview'), stylesBaseUrl, 'studio-preview.css');
   const canvas = document.createElement('div');
   preview.append(canvas);
 
   function scale() {
     const web = model.flow.surface === 'web';
-    const factor = ui.actual ? 1 : Math.min(1, viewport.clientWidth / (web ? 1120 : 402),
-      viewport.clientHeight / (web ? 760 : 874));
-    canvas.style.zoom = String(factor || 1);
+    const width = web ? 1120 : 402, height = web ? 760 : 874;
+    const factor = ui.actual ? 1 : Math.min(1, viewport.clientWidth / width, viewport.clientHeight / height) || 1;
+    find('.preview').inert = !ui.actual && !!globalThis.matchMedia?.('(max-width: 52rem)').matches;
+    // The device is scaled, but its editing controls still need full-size hit areas.
+    const hit = find('.preview').inert ? 44 : Math.ceil(44 / factor);
+    canvas.style.setProperty?.('--hit', hit + 'px');
+    canvas.style.transform = `scale(${factor})`;
+    Object.assign(find('.preview').style, { width: width * factor + 'px', height: height * factor + 'px' });
   }
   const observer = new ResizeObserver(scale);
   observer.observe(viewport);
@@ -238,22 +196,24 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
     cancelDrag();
     const { flow, draft } = model;
     const { screen, id } = ui.target;
-    if (screenRules[screen] && !draft[screen].blocks.some(block => block.id === id)) ui.target.id = draft[screen].blocks[0].id;
+    sync.persist();
+    if (!targets(draft)[screen] || !targets(draft)[flow.currentScreen]) selectScreen('home');
+    if (ui.inspect && !page(draft, screen)?.blocks?.some(block => block.id === id)) ui.inspect = false;
     const current = flow.overlay ?? flow.currentScreen;
     const top = current === lastScreen ? preview.querySelector('.stack')?.scrollTop : 0;
     const focusRoot = preview.activeElement ? preview : root;
     const active = focusRoot.activeElement, key = focusKey(active);
-    const inspectorScroll = inspector.scrollTop, railScroll = rail.scrollTop;
-    const expanded = !!inspector.querySelector('details[open]');
+    const inspectorScroll = inspector.scrollTop;
     chrome.inert = model.resetting;
+    chrome.className = 'studio' + (ui.actual ? ' expanded' : '');
     find('header').innerHTML = renderHeader(model, sync, ui);
     find('.tools').innerHTML = renderToolbar(model, ui);
-    rail.innerHTML = renderRail(model, ui.target);
-    if (!keepInspector) inspector.innerHTML = renderInspector(model, ui.target);
-    if (expanded && inspector.querySelector('details')) inspector.querySelector('details').open = true;
+    find('.mobile-tools').innerHTML = mobileControls(model, ui);
+    find('footer').innerHTML = footer(ui);
+    if (!keepInspector) inspector.innerHTML = renderPanel(model, ui);
     inspector.scrollTop = inspectorScroll;
-    rail.scrollTop = railScroll;
-    canvas.innerHTML = renderPreview({ config: draft, flow, selectedTarget: ui.target });
+    canvas.innerHTML = renderPreview({ config: draft, flow, selectedTarget: ui.inspect ? ui.target : null, detail: model.detail });
+    context.applyLook?.(canvas.querySelector('.device'), draft.theme, draft.appearance, model.detail);
     scale();
     const stack = preview.querySelector('.stack');
     if (top) stack.scrollTop = top;
@@ -268,17 +228,99 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
   }
 
   function selectScreen(screen, id) {
+    if (screen === 'navigation') { ui.step = 1; return; }
     ui.target = { screen, id };
+    ui.step = screen === 'history' ? 1 : 2;
+    ui.inspect = !!id;
     model.setMode('edit');
     if (screen === 'plans') model.flow.overlay = screen;
-    else if (screenRules[screen] || screen === 'coach') model.flow.currentScreen = screen;
+    else model.flow.currentScreen = screen;
     inspector.scrollTop = 0;
   }
-  function focusLibrary() {
-    const library = rail.querySelector('.library');
-    if (!library) return;
-    library.open = true;
-    (library.querySelector('button:enabled') ?? library.querySelector('summary')).focus();
+
+  function step(next) {
+    if (next === 3) {
+      ui.editStep = ui.step;
+      model.setMode('try_flow');
+    } else {
+      selectScreen(ui.target.screen === 'history' && next === 2 ? 'home' : ui.target.screen);
+    }
+    ui.step = next;
+    inspector.scrollTop = 0;
+    find('.panes').scrollTop = 0;
+  }
+
+  const data = reportData ?? (api?.get && createReportDataAdapter(api, { signal, zone: preferences?.zone }));
+  let request = 0;
+  async function numbers(source) {
+    const ticket = ++request, { flow } = model;
+    ui.empty = false;
+    flow.numbers = null;
+    if (flow.overlay === 'session') flow.overlay = null;
+    flow.workoutState = createFlow(model.draft).workoutState;
+    flow.sample = source === 'typical' ? 'typical' : 'loading';
+    render();
+    if (source === 'typical') return;
+    try {
+      const result = await loadNumbers(data, preferences);
+      if (signal.aborted || ticket !== request) return;
+      ui.empty = !result;
+      flow.numbers = result;
+      flow.sample = result ? 'real' : 'typical';
+    } catch {
+      if (signal.aborted || ticket !== request) return;
+      flow.sample = 'error';
+    }
+    render();
+  }
+
+  function position(screen, index) {
+    const blocks = page(model.draft, screen).blocks;
+    return `${pieceName(blocks[index])}, ${index + 1} of ${blocks.length}`;
+  }
+
+  function addMetric(metric, index) {
+    const { screen } = ui.target;
+    const key = model.addMetric(screen, metric, index);
+    if (!key) return 'This page is full.';
+    selectScreen(screen, key);
+    return position(screen, index ?? page(model.draft, screen).blocks.length - 1);
+  }
+
+  function leave() {
+    return !model.dirty || window.confirm('Leave Studio with unsaved changes?');
+  }
+  if (typeof window !== 'undefined') {
+    // The workspace header survives route changes. A later explicit sign-out
+    // must clear the current account's draft even after leaving Studio.
+    if (exit && context.session && !boundExits.has(exit)) {
+      const { session } = context;
+      boundExits.add(exit);
+      exit.addEventListener('click', () => {
+        try { draftStorage(session.account?.accountId)?.clear(); } catch { /* Storage can be disabled. */ }
+      }, { capture: true });
+    }
+    window.addEventListener('beforeunload', event => {
+      if (model.dirty) { event.preventDefault(); event.returnValue = true; }
+    }, { signal });
+    window.addEventListener('popstate', event => {
+      if (leave()) return;
+      event.stopImmediatePropagation();
+      history.pushState(null, '', '/studio/');
+    }, { capture: true, signal });
+    document.addEventListener('click', event => {
+      if (event.target.closest('#exit')) {
+        if (model.dirty && !window.confirm('Sign out and discard your unsaved changes?')) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        } else if (!boundExits.has(exit)) {
+          try { storage?.clear(); } catch { live.textContent = 'Couldn’t clear the draft on this device.'; }
+        }
+      } else if (event.target.closest('a[href]') && !event.metaKey && !event.ctrlKey && !leave()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }, { signal, capture: true });
   }
   function click(event) {
     const target = event.target.closest('[data-act]');
@@ -288,27 +330,63 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
     const index = Number(item?.index), id = item?.id;
     const screen = item?.owner ?? flow.overlay ?? flow.currentScreen;
     let message;
+    ui.warning = '';
     switch (act) {
+      case 'sign-out': exit.click(); return;
+      case 'exit':
+        if (leave()) navigate ? navigate('/app/') : location.assign('/app/');
+        return;
+      case 'numbers': void numbers(val); return;
+      case 'step': step(Number(val)); break;
       case 'screen': selectScreen(val); break;
+      case 'pieces': case 'library': selectScreen(ui.target.screen); break;
       case 'tab':
         if (flow.mode === 'try_flow') model.navigate(val);
-        else selectScreen(screenRules[val] || val === 'coach' ? val : 'navigation');
+        else if (ruleFor(model.draft, val) || ['coach', 'history'].includes(val)) selectScreen(val);
+        else { step(3); model.navigate(val); }
         break;
       case 'inspect-coach': selectScreen('coach'); break;
+      case 'inspect': selectScreen(ui.target.screen, val); break;
       case 'select': selectScreen(screen, id); break;
-      case 'library': selectScreen(screen); render(); focusLibrary(); return;
+      case 'experience': case 'figure': case 'lettering': model.setLook(act, val); break;
+      case 'detail': model.setDetail(val); break;
+      case 'new-page':
+        ui.newPage = ui.newPage ? null : { title: '', icon: 'star', starter: 'blank' };
+        break;
+      case 'create-page': {
+        const { title, icon, starter } = ui.newPage;
+        const key = model.addScreen(title, icon, starter);
+        if (!key) { ui.warning = 'Choose a page name with 1–20 characters.'; break; }
+        ui.newPage = null;
+        selectScreen(key);
+        break;
+      }
+      case 'page-move': case 'delete-page': {
+        const key = target.closest('[data-screen]').dataset.screen;
+        const from = model.draft.screens.indexOf(page(model.draft, key));
+        if (act === 'page-move') model.moveScreen(from, from + Number(val));
+        else if (window.confirm('Delete this page and its tab?')) {
+          model.deleteScreen(key);
+          if (key === ui.target.screen) { selectScreen('home'); ui.step = 1; }
+        }
+        break;
+      }
+      case 'shape': model.updateSettings(ui.target.screen, ui.target.id, { viewMode: val }); break;
+      case 'metric': message = addMetric(val); break;
       case 'add': {
         const key = model.addBlock(ui.target.screen, val);
         if (key) selectScreen(ui.target.screen, key);
-        message = 'Block added.';
+        message = key ? 'Piece added.' : 'This page is full.';
         break;
       }
-      case 'move': model.moveBlock(screen, id, index + Number(val)); selectScreen(screen, id); break;
-      case 'hide': model.setHidden(screen, id, !model.draft[screen].blocks[index].hidden); break;
-      case 'remove': model.removeBlock(screen, id); break;
+      case 'move':
+        if (model.moveBlock(screen, id, index + Number(val))) message = position(screen, index + Number(val));
+        break;
+      case 'hide': model.setHidden(screen, id, !page(model.draft, screen).blocks[index].hidden); break;
+      case 'remove': model.removeBlock(screen, id); selectScreen(screen); break;
       case 'tab-move': model.moveTab(index, index + Number(val)); break;
       case 'tab-remove': model.removeTab(index); break;
-      case 'add-tab': model.addTab(val); break;
+      case 'add-tab': if (!model.addTab(val)) ui.warning = 'Choose a different name for the matching tab first.'; break;
       case 'theme': model.applyTheme(val); break;
       case 'clear-color': model.updateTheme({ colors: { [val]: null } }); break;
       case 'fix': model.fixContrast(); break;
@@ -316,7 +394,7 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
       case 'redo': model.redo(); break;
       case 'revert': if (!model.revertChange(val)) message = 'Keep required tabs and blocks. Revert related changes first.'; break;
       case 'layout': model.applyLayout(ui.layout, val === 'both'); ui.panel = null; selectScreen('home'); break;
-      case 'layouts': case 'changes': ui.panel = ui.panel === act ? null : act; break;
+      case 'changes': ui.panel = ui.panel === act ? null : act; break;
       case 'close': ui.panel = null; break;
       case 'reset':
         if (window.confirm('Reset your account layout and theme to Form defaults? This replaces your unsaved changes.')) void sync.reset();
@@ -325,32 +403,63 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
       case 'retry': void sync.retry(); return;
       case 'load': case 'combine': sync.resolve(act === 'combine'); return;
       case 'surface': flow.surface = val; break;
-      case 'size': ui.actual = !ui.actual; break;
+      case 'size':
+        ui.actual = !ui.actual;
+        find('.panes').scrollTop = 0;
+        break;
       case 'mode':
-        if (val === 'edit') selectScreen(ui.target.screen, ui.target.id);
-        else model.setMode(val);
+        step(val === 'edit' ? ui.editStep ?? 2 : 3);
         break;
       case 'tour': model.tour(Number(val)); message = flow.tourMessage || (flow.tourStep ? 'Step ' + val : 'Tour ended.'); break;
       case 'grip': return;
       default: message = previewAction(model, act, val, screen, id, preview);
     }
+    if (message && act === 'revert') ui.warning = message;
     render(message);
-    if (['add', 'move'].includes(act)) preview.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
-    if (['layouts', 'changes'].includes(act) && ui.panel) find('.popover').querySelector('select,button').focus();
+    if (['add', 'metric', 'inspect', 'move'].includes(act))
+      preview.querySelector('.selected')?.scrollIntoView?.({ block: 'nearest' });
+    if (['select', 'inspect', 'library', 'create-page', 'metric', 'add', 'pieces'].includes(act))
+      inspector.scrollIntoView?.({ block: 'start' });
+    if (['select', 'inspect', 'metric', 'add', 'create-page'].includes(act))
+      inspector.querySelector('[data-act="pieces"],[data-field="screen"]')?.focus?.({ preventScroll: true });
+    if (act === 'screen') inspector.scrollIntoView?.({ block: 'start' });
+    if (act === 'new-page' && ui.newPage) inspector.querySelector('[data-field="new-title"]').focus();
+    if (act === 'changes' && ui.panel) find('.popover').querySelector('select,button').focus();
     if (act === 'close') find('[data-act="changes"]').focus();
   }
   for (const scope of [root, preview]) scope.addEventListener('click', click, { signal });
   root.addEventListener('change', event => {
     if (model.resetting) return;
     const input = event.target;
-    if (!input.dataset.field || input.dataset.field === 'label') return;
-    updateField(model, ui, input);
-    render();
+    const field = input.dataset.field;
+    if (!field) return;
+    if (field === 'new-title') { ui.newPage.title = input.value; return; }
+    if (['label', 'page-title'].includes(field)) {
+      const { screen } = input.closest('[data-screen]')?.dataset ?? {};
+      updateField(model, ui, input);
+      input.value = screen ? page(model.draft, screen).title :
+        model.draft.navigation.items[Number(input.closest('[data-index]').dataset.index)].label ?? '';
+      render(null, true);
+      return;
+    }
+    ui.warning = '';
+    let message;
+    if (field === 'screen') selectScreen(input.value);
+    else if (field === 'transfer') {
+      const key = model.transfer(ui.target.screen, ui.target.id, input.value);
+      if (key) {
+        selectScreen(input.value, key);
+        message = position(input.value, page(model.draft, input.value).blocks.length - 1);
+      } else ui.warning = 'Choose a page with room for this piece.';
+    } else updateField(model, ui, input);
+    render(message);
   }, { signal });
   root.addEventListener('input', event => {
     if (model.resetting) return;
     const input = event.target;
-    if (input.dataset.field === 'label' || input.type === 'color') {
+    if (input.dataset.field === 'new-title') { ui.newPage.title = input.value; return; }
+    if (['label', 'page-title'].includes(input.dataset.field) || input.type === 'color') {
+      ui.warning = '';
       updateField(model, ui, input);
       render(null, true);
     }
@@ -362,9 +471,9 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
     if (!item?.id) return;
     const scope = handle.getRootNode(), { flow, draft } = model;
     const screen = flow.overlay ?? flow.currentScreen;
-    if (scope === preview && flow.mode === 'edit' && draft[screen]?.blocks?.[item.index]?.id === item.id)
+    if (scope === preview && flow.mode === 'edit' && page(draft, screen)?.blocks?.[item.index]?.id === item.id)
       return { domain: 'block', screen };
-    if (scope === root && ui.target.screen === 'navigation' && draft.navigation.items[item.index]?.destination === item.id)
+    if (scope === root && ui.step === 1 && draft.navigation.items[item.index]?.destination === item.id)
       return { domain: 'tab', screen: 'navigation' };
   }
   function reorder({ domain, screen, origin }, index) {
@@ -373,8 +482,24 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
       model.moveBlock(screen, id, index);
       selectScreen(screen, id);
     } else if (domain === 'tab') model.moveTab(Number(from), index);
-    render('Moved to position ' + (index + 1));
+    render(domain === 'block' ? position(screen, index) : 'Tab ' + (index + 1) + ' of ' + model.draft.navigation.items.length);
   }
+  let metric;
+  root.addEventListener('dragstart', event => {
+    const button = event.target.closest('[data-act="metric"]');
+    if (!button || button.disabled) return;
+    metric = button.dataset.val;
+    event.dataTransfer.setData('text/plain', metric);
+  }, { signal });
+  root.addEventListener('dragend', () => { metric = null; }, { signal });
+  preview.addEventListener('dragover', event => { if (metric) event.preventDefault(); }, { signal });
+  preview.addEventListener('drop', event => {
+    if (!metric) return;
+    event.preventDefault();
+    const row = event.target.closest('[data-index]');
+    render(addMetric(metric, row ? Number(row.dataset.index) : undefined));
+    metric = null;
+  }, { signal });
   const cancelDrag = installDrag([root, preview], owner, reorder, live, signal);
   document.addEventListener('keydown', event => {
     if (event.defaultPrevented || !host.isConnected) return;
@@ -397,11 +522,15 @@ export async function mountStudio(container, { transport, savedEnvelope, customi
       preview.querySelector('[data-act="ask"][data-val=""]').click();
     }
   }, { signal });
-  render();
+  if (data) void numbers('real'); else render();
+  if (sync.restored) live.textContent = 'Restored your unsaved changes.';
   return { model, sync, destroy };
 }
 
-export const mountStudioView = mountStudio;
+// A distinct registered view opts out of the shell's legacy v1 projection.
+export function mountStudioView(container, context) {
+  return mountStudio(container, context);
+}
 
 function installDrag(scopes, owner, reorder, live, signal) {
   let drag;
