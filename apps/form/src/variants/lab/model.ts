@@ -217,8 +217,9 @@ function fitting(s: State, reply: CoachReply): CoachReply {
   if (!session && reply.offer?.id === 'breather') return { text: 'Thank you for saying so. Resting is a good choice, and your plan will keep. If you’d still like to move, we can make today lighter.', offer: { id: 'lighter', label: 'Make today lighter' } };
   if (reply.offer?.id !== 'swap') return reply;
   const item = session ? session.at.item : 0;
-  const gentler = movement((session ? session.items : s.workout.items)[item].move).gentler;
-  if (gentler && untouched(s, item)) return { text: `Let’s change it, then. The ${movement(gentler).name.toLowerCase()} is easier on you. If a pain is sharp or new, skip it today and check with someone you trust.`, offer: { id: 'swap', label: `Swap to ${movement(gentler).name.toLowerCase()}` } };
+  const now = movement((session ? session.items : s.workout.items)[item].move);
+  const { gentler } = now;
+  if (gentler && untouched(s, item)) return { text: `Let’s change it, then. We can swap the ${now.name.toLowerCase()} for a ${movement(gentler).name.toLowerCase()}, which is gentler. If a pain is sharp or new, skip it today and check with someone you trust.`, offer: { id: 'swap', label: `Swap to ${movement(gentler).name.toLowerCase()}` } };
   return { text: 'Let’s change it, then. We can make it easier from here. If a pain is sharp or new, skip it today and check with someone you trust.', offer: { id: 'lighter', label: 'Make it easier from here' } };
 }
 const untouched = (s: State, item: number) => !s.session || !s.session.items[item].sets.some((_, set) => isLogged(s.session as Session, { item, set }));
