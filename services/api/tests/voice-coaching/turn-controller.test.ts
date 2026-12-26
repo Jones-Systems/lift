@@ -125,6 +125,32 @@ function fixture() {
 
 const delivery = { deliveredEvidenceId: 'delivered-1', undeliveredEvidenceId: 'undelivered-1' };
 
+test('delivery checks a fitting answer once and retries only after dropping oversized speech', async () => {
+  for (const fitsSpeech of [true, false]) {
+    const f = fixture();
+    const checked: string[] = [];
+    const closed: string[] = [];
+    const controller = createStandardTurnController({ ...f, policy: { ...f.policy, delivery },
+      trusted: { ...f.trusted, assertDeliverable() {}, reconcile(_, decision) {
+        closed.push(decision.outcome);
+        return f.snapshot;
+      } },
+      canDeliver({ outcome }) {
+        checked.push(outcome.kind);
+        return fitsSpeech || outcome.kind !== 'succeeded';
+      },
+    });
+    const result = await controller.run(f.scope, audio());
+    assert.deepEqual(checked, fitsSpeech ? ['succeeded'] : ['succeeded', 'unknown']);
+    assert.deepEqual(result.outcome, fitsSpeech ? { kind: 'succeeded', value: speech }
+      : { kind: 'unknown', reason: 'standard_speech_undeliverable' });
+    assert.deepEqual(result.review, fullReview);
+    assert.equal(result.accounting, 'delivered');
+    result.delivery!.abandoned();
+    assert.deepEqual(closed, ['not_consumed']);
+  }
+});
+
 test('one reservation, three ordered one-use permits, one aggregate configured settlement', async () => {
   const f = fixture();
   const result = await createStandardTurnController(f).run(f.scope, audio());

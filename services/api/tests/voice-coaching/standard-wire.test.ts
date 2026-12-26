@@ -36,19 +36,51 @@ test('all result and accounting discriminants preserve exact optional review', (
   }
 });
 
-test('strict schema rejects versions, extra authority/private fields, media and invalid base64', () => {
+test('only canonical base64 round-trips, including both padding widths', () => {
+  for (const length of [1, 2, 3, 4, 5, 6]) {
+    const input = { mediaType: 'audio/wav' as const, audio: bytes.subarray(bytes.length - length) };
+    const decoded = codec.decodeRequest(codec.encodeRequest(input));
+    assert.deepEqual(decoded, input);
+    assert.equal(decoded.audio.buffer.byteLength, length);
+  }
+  for (const value of ['', 'A', 'AA', 'AAA', 'A===', '====', 'AA=A', 'AA==AAAA', 'AB==', 'AAB=', 'AA-_',
+    'AA==\n', ' AA=', 'AA\nA', 'A\tAA', 'AAA!', 'éAAA', 'ŁAAA', '\u007fAAA']) {
+    const wire = request.replace('"AAEC/f7/"', JSON.stringify(value));
+    assert.throws(() => codec.decodeRequest(wire), (error: unknown) =>
+      error instanceof StandardWireError && error.tag === 'standard_wire_error' && error.code === 'base64', JSON.stringify(value));
+  }
+});
+
+test('strict schema rejects versions, extra authority/private fields and media', () => {
   for (const wire of ['', '{', 'null', '[]', request.replace('"version":1', '"version":2'),
     request.replace('"audio/wav"', '"audio/mp3"'), request.replace('"version":1', '"actor":{},"version":1'),
     request.replace('"mediaType"', '"grants":[],"mediaType"')]) rejected(() => codec.decodeRequest(wire));
-  for (const value of ['', 'A', 'AA', 'AAA', 'A===', '====', 'AA=A', 'AB==', 'AAB=', 'AA-_', 'AA==\n', ' AA=', 'éAAA']) {
-    rejected(() => codec.decodeRequest(request.replace('AAEC/f7/', value)));
-  }
   const result = { version: 1, kind: 'result', outcome: { kind: 'unknown', reason: '' }, accounting: 'unknown' };
   for (const value of [{ ...result, metadata: {} }, { ...result, accounting: 'invented' },
     { ...result, outcome: { kind: 'invented', reason: '' } },
     { ...result, outcome: { kind: 'unknown', reason: '', value: {} } },
     { ...result, review: { transcript: '', preparation: {} } }, { ...result, review: { transcript: '', reply: null } }]) {
     rejected(() => codec.decodeResult(JSON.stringify(value)));
+  }
+});
+
+test('delivery matches the exact encoded UTF-8 size with padded audio, JSON escapes and text-only fallback', () => {
+  const review = { transcript: 'É漢🧘\u0000\ud800', reply: 'a\n"\\\t\b\f\r' };
+  const outcomes: StandardWireResult['outcome'][] = [
+    { kind: 'unknown', reason: 'é\n"\\\udfff' },
+    ...[4, 5, 6].map(length => ({ kind: 'succeeded' as const,
+      value: { mediaType: 'audio/wav' as const, audio: bytes.subarray(0, length) } })),
+  ];
+  for (const outcome of outcomes) {
+    const result = { outcome, accounting: 'delivered' as const, review };
+    const wire = codec.encodeResult(result);
+    const size = Buffer.byteLength(wire, 'utf8');
+    for (const maxEnvelopeBytes of [size - 1, size, size + 1]) {
+      const bounded = createStandardWireCodec({ ...limits, maxEnvelopeBytes });
+      assert.equal(bounded.canDeliver(result), maxEnvelopeBytes >= size);
+      if (maxEnvelopeBytes >= size) assert.equal(bounded.encodeResult(result), wire);
+      else assert.throws(() => bounded.encodeResult(result), { code: 'size' });
+    }
   }
 });
 

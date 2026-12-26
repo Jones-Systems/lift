@@ -21,6 +21,8 @@ export class StandardWireError extends Error {
 }
 const bad = (code: StandardWireError['code']): never => { throw new StandardWireError(code); };
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const sextets = new Int8Array(128).fill(-1);
+for (let i = 0; i < alphabet.length; i++) sextets[alphabet.charCodeAt(i)] = i;
 const accounting = ['not_reserved', 'replay', 'released', 'settled', 'not_consumed', 'unknown', 'unresolved', 'delivered'];
 const owns = (value: object, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
 function shape(value: unknown, required: string[], optional: string[] = []): Record<string, unknown> {
@@ -40,38 +42,28 @@ function text(value: unknown, maximum: number): string {
   return value;
 }
 // Count UTF-8 and JSON escaping before allocation/stringify, including lone surrogates.
-function stringBytes(value: string, json: boolean): number {
-  let bytes = json ? 2 : 0;
+function jsonStringBytes(value: string): number {
+  let bytes = 2;
   for (let i = 0; i < value.length; i++) {
     const c = value.charCodeAt(i);
-    if (json && (c === 34 || c === 92)) bytes += 2;
-    else if (json && c < 32) bytes += [8, 9, 10, 12, 13].includes(c) ? 2 : 6;
+    if (c === 34 || c === 92) bytes += 2;
+    else if (c < 32) bytes += [8, 9, 10, 12, 13].includes(c) ? 2 : 6;
     else if (c < 128) bytes++;
     else if (c < 2048) bytes += 2;
     else if (c >= 0xd800 && c <= 0xdbff && i + 1 < value.length
       && value.charCodeAt(i + 1) >= 0xdc00 && value.charCodeAt(i + 1) <= 0xdfff) { bytes += 4; i++; }
-    else bytes += json && c >= 0xd800 && c <= 0xdfff ? 6 : 3;
+    else bytes += c >= 0xd800 && c <= 0xdfff ? 6 : 3;
   }
   return bytes;
 }
 function jsonBytes(value: unknown): number {
-  if (typeof value === 'string') return stringBytes(value, true);
+  if (typeof value === 'string') return jsonStringBytes(value);
   if (typeof value === 'number') return String(value).length;
   const entries = Object.entries(value as Record<string, unknown>);
-  return 2 + Math.max(0, entries.length - 1) + entries.reduce((sum, [key, item]) => sum + stringBytes(key, true) + 1 + jsonBytes(item), 0);
+  return 2 + Math.max(0, entries.length - 1) + entries.reduce((sum, [key, item]) => sum + jsonStringBytes(key) + 1 + jsonBytes(item), 0);
 }
 function encode64(bytes: Uint8Array): string {
-  const chunks: string[] = [];
-  let chunk = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const n = (bytes[i]! << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
-    chunk += alphabet[(n >>> 18) & 63]! + alphabet[(n >>> 12) & 63]!
-      + (i + 1 < bytes.length ? alphabet[(n >>> 6) & 63]! : '=')
-      + (i + 2 < bytes.length ? alphabet[n & 63]! : '=');
-    if (chunk.length >= 8192) { chunks.push(chunk); chunk = ''; }
-  }
-  chunks.push(chunk);
-  return chunks.join('');
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
 }
 function decode64(value: unknown, maximum: number): Uint8Array {
   if (typeof value !== 'string' || !value.length || value.length % 4 !== 0) return bad('base64');
@@ -79,19 +71,16 @@ function decode64(value: unknown, maximum: number): Uint8Array {
   const length = value.length / 4 * 3 - padding;
   if (length < 1 || length > maximum) return bad('size');
   const end = value.length - padding;
-  for (let i = 0; i < end; i++) if (alphabet.indexOf(value[i]!) < 0) return bad('base64');
-  if ((padding === 2 && (alphabet.indexOf(value[end - 1]!) & 15) !== 0)
-    || (padding === 1 && (alphabet.indexOf(value[end - 1]!) & 3) !== 0)) return bad('base64');
-  const result = new Uint8Array(length);
-  let offset = 0;
-  for (let i = 0; i < value.length; i += 4) {
-    const n = (alphabet.indexOf(value[i]!) << 18) | (alphabet.indexOf(value[i + 1]!) << 12)
-      | (Math.max(0, alphabet.indexOf(value[i + 2]!)) << 6) | Math.max(0, alphabet.indexOf(value[i + 3]!));
-    result[offset++] = n >>> 16;
-    if (offset < length) result[offset++] = (n >>> 8) & 255;
-    if (offset < length) result[offset++] = n & 255;
+  // Buffer accepts whitespace, URL-safe characters and noncanonical padding.
+  for (let i = 0; i < end; i++) {
+    const code = value.charCodeAt(i);
+    if (code >= sextets.length || sextets[code]! < 0) return bad('base64');
   }
-  return result;
+  const last = sextets[value.charCodeAt(end - 1)]!;
+  if ((padding === 2 && (last & 15) !== 0) || (padding === 1 && (last & 3) !== 0)) return bad('base64');
+  const decoded = Buffer.from(value, 'base64');
+  // Preserve an exact-sized Uint8Array even when Node used a shared pool for a small decode.
+  return decoded.buffer.byteLength === length ? new Uint8Array(decoded.buffer) : new Uint8Array(decoded);
 }
 
 /** Version 1 is private in-memory JSON. Scope, session and authority never enter this envelope. */
@@ -102,7 +91,7 @@ export function createStandardWireCodec(configured: StandardWireLimits) {
   }
   function parse(wire: string, kind: 'request' | 'result'): Record<string, unknown> {
     if (typeof wire !== 'string') return bad('shape');
-    if (wire.length > limits.maxEnvelopeBytes || stringBytes(wire, false) > limits.maxEnvelopeBytes) return bad('size');
+    if (wire.length > limits.maxEnvelopeBytes || Buffer.byteLength(wire, 'utf8') > limits.maxEnvelopeBytes) return bad('size');
     let value: unknown;
     try { value = JSON.parse(wire); } catch { return bad('json'); }
     const envelope = kind === 'request' ? shape(value, ['version', 'kind', 'audio'])
@@ -111,17 +100,22 @@ export function createStandardWireCodec(configured: StandardWireLimits) {
     if (envelope.kind !== kind) return bad('shape');
     return envelope;
   }
-  function serialize(value: object): string {
-    if (jsonBytes(value) > limits.maxEnvelopeBytes) return bad('size');
-    return JSON.stringify(value);
-  }
-  function encodedAudio(value: unknown): { mediaType: 'audio/wav'; base64: string } {
+  function prepareAudio(value: unknown) {
     const audio = shape(value, ['audio', 'mediaType']);
     if (audio.mediaType !== 'audio/wav') return bad('media');
     if (!(audio.audio instanceof Uint8Array)) return bad('shape');
-    if (!audio.audio.byteLength || audio.audio.byteLength > limits.maxAudioBytes
-      || 4 * Math.ceil(audio.audio.byteLength / 3) > limits.maxEnvelopeBytes) return bad('size');
-    return { mediaType: 'audio/wav', base64: encode64(audio.audio) };
+    const payloadBytes = 4 * Math.ceil(audio.audio.byteLength / 3);
+    if (!audio.audio.byteLength || audio.audio.byteLength > limits.maxAudioBytes || payloadBytes > limits.maxEnvelopeBytes) return bad('size');
+    return { bytes: audio.audio, payloadBytes, wire: { mediaType: 'audio/wav' as const, base64: '' } };
+  }
+  function checkedEnvelope(envelope: object, audio?: ReturnType<typeof prepareAudio>) {
+    // The empty base64 field includes its quotes. Padded base64 adds only unescaped ASCII.
+    if (jsonBytes(envelope) + (audio?.payloadBytes ?? 0) > limits.maxEnvelopeBytes) return bad('size');
+    return { envelope, audio };
+  }
+  function serialize({ envelope, audio }: ReturnType<typeof checkedEnvelope>): string {
+    if (audio) audio.wire.base64 = encode64(audio.bytes);
+    return JSON.stringify(envelope);
   }
   function decodedAudio(value: unknown): StandardWireAudio {
     const audio = shape(value, ['mediaType', 'base64']);
@@ -133,28 +127,39 @@ export function createStandardWireCodec(configured: StandardWireLimits) {
     return Object.freeze({ transcript: text(item.transcript, limits.maxTextCharacters),
       ...(owns(item, 'reply') ? { reply: text(item.reply, limits.maxTextCharacters) } : {}) });
   }
+  function prepareResult(value: StandardWireResult) {
+    const result = shape(value, ['outcome', 'accounting'], ['review']);
+    if (typeof result.accounting !== 'string' || !accounting.includes(result.accounting)) return bad('shape');
+    const outcome = shape(result.outcome, ['kind'], ['value', 'reason']);
+    let audio: ReturnType<typeof prepareAudio> | undefined;
+    let encoded;
+    if (outcome.kind === 'succeeded') {
+      shape(outcome, ['kind', 'value']);
+      audio = prepareAudio(outcome.value);
+      encoded = { kind: 'succeeded', value: audio.wire };
+    } else {
+      shape(outcome, ['kind', 'reason']);
+      if (!['not_dispatched', 'rejected', 'unknown'].includes(outcome.kind as string)) return bad('shape');
+      encoded = { kind: outcome.kind, reason: text(outcome.reason, limits.maxTextCharacters) };
+    }
+    return checkedEnvelope({ version: 1, kind: 'result', outcome: encoded, accounting: result.accounting,
+      ...(owns(result, 'review') ? { review: review(result.review) } : {}) }, audio);
+  }
   return Object.freeze({
     limits,
     encodeRequest(audio: StandardWireAudio): string {
-      return serialize({ version: 1, kind: 'request', audio: encodedAudio(audio) });
+      const prepared = prepareAudio(audio);
+      return serialize(checkedEnvelope({ version: 1, kind: 'request', audio: prepared.wire }, prepared));
     },
     decodeRequest(wire: string): StandardWireAudio { return decodedAudio(parse(wire, 'request').audio); },
-    encodeResult(value: StandardWireResult): string {
-      const result = shape(value, ['outcome', 'accounting'], ['review']);
-      if (typeof result.accounting !== 'string' || !accounting.includes(result.accounting)) return bad('shape');
-      const outcome = shape(result.outcome, ['kind'], ['value', 'reason']);
-      let encoded;
-      if (outcome.kind === 'succeeded') {
-        shape(outcome, ['kind', 'value']);
-        encoded = { kind: 'succeeded', value: encodedAudio(outcome.value) };
-      } else {
-        shape(outcome, ['kind', 'reason']);
-        if (!['not_dispatched', 'rejected', 'unknown'].includes(outcome.kind as string)) return bad('shape');
-        encoded = { kind: outcome.kind, reason: text(outcome.reason, limits.maxTextCharacters) };
+    canDeliver(value: StandardWireResult): boolean {
+      try { prepareResult(value); return true; }
+      catch (error) {
+        if (error instanceof StandardWireError) return false;
+        throw error;
       }
-      return serialize({ version: 1, kind: 'result', outcome: encoded, accounting: result.accounting,
-        ...(owns(result, 'review') ? { review: review(result.review) } : {}) });
     },
+    encodeResult(value: StandardWireResult): string { return serialize(prepareResult(value)); },
     decodeResult(wire: string): StandardWireResult {
       const result = parse(wire, 'result');
       if (typeof result.accounting !== 'string' || !accounting.includes(result.accounting)) return bad('shape');
