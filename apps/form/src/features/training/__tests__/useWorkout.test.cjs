@@ -705,43 +705,54 @@ for (const count of [1, 2]) test(`legacy restart with ${count} saved predecessor
   assert.deepEqual(again.calls.add.map(args => args[2]), [late, uuid('again-1')]);
 });
 
-for (const saved of [false, true]) test(`legacy restart waits for fresh creation before releasing an unsent successor (saved prefix: ${saved})`, async () => {
+for (const saved of [false, true]) test(`a fresh legacy receipt cannot rule out a late successor (saved prefix: ${saved})`, async () => {
+  // A was refused. The old app sent B before it finished removing A from storage, then stopped.
   const prefix = saved ? [uuid('saved')] : [], a = uuid('a'), b = uuid('b'), receipt = deferred();
   const items = await legacyQueue(...prefix, a, b);
   const initial = saved ? session({ revision: 5, sets: [performed, added(prefix[0], 2)] }) : session();
-  const again = await launch(items, 'again', { workout: async () => initial, addSet: async (value, set, key) =>
+  let server = initial;
+  const again = await launch(items, 'again', { workout: async () => server, addSet: async (value, set, key) =>
     key === a ? receipt.promise : key === b ? rejected() : { set: added(key, set.setNumber), sessionRevision: value.revision + 1 } }, { initial });
   assert.deepEqual(again.calls.add.map(args => args[2]), [a]);
   again.read().logSet(draft(4)); await drain();
-  const before = stored(items).find(entry => entry.key === b);
+  assert.equal(stored(items).find(entry => entry.key === b).dispatched, undefined);
   receipt.resolve({ set: added(a, saved ? 3 : 2), sessionRevision: initial.revision + 1 }); await drain();
+  assert.deepEqual(again.calls.add.map(args => args[2]), [a, b]);
+  assert.deepEqual(again.read().commands.map(c => [c.key, c.state.status]), [[b, 'unknown'], [uuid('again-1'), 'idle']]);
+  await again.read().discard(b); await drain();
+  assert.deepEqual(stored(items).map(entry => [entry.key, entry.dispatched]), [[b, undefined], [uuid('again-1'), false]]);
+  assert.deepEqual(again.calls.add.map(args => args[2]), [a, b]);
+  // The original B arrives after the retry's 422. Only B's own readback releases the queue.
+  const current = again.read().session;
+  server = { ...current, sets: [...current.sets, added(b, saved ? 4 : 3)], revision: current.revision + 1 };
+  await again.read().reconcile(); await drain();
   assert.deepEqual(again.calls.add.map(args => args[2]), [a, b, uuid('again-1')]);
-  assert.equal(again.read().entries[0].state.status, 'conflict');
-  await again.read().discard(b); assert.deepEqual(stored(items), []);
-  assert.notEqual(before.dispatched, false, 'an intervening save must not certify B before A is confirmed');
+  assert.deepEqual(again.read().session.sets.map(set => set.id), ['set-1', ...prefix, a, b, uuid('again-1')]);
+  assert.deepEqual(stored(items), []);
 });
 
 for (const evidence of ['voided', 'failed read', 'old receipt', 'revision gap', 'idempotency mismatch']) {
   test(`legacy restart cannot rule out a prior commit after ${evidence}`, async () => {
     const a = uuid('a'), b = uuid('b'), items = await legacyQueue(a, b);
+    const initial = evidence === 'voided' ? session({ revision: 6, sets: [performed, { ...added(a, 2), revision: 2, status: 'voided' }] }) : session();
     const again = await launch(items, 'again', {
       workout: async () => {
         if (evidence === 'failed read') throw unknown();
-        if (evidence === 'voided') return session({ revision: 6, sets: [performed, { ...added(a, 2), revision: 2, status: 'voided' }] });
-        return session();
+        return initial;
       },
       addSet: async (_value, _set, key) => {
         if (key === b) return rejected();
         if (evidence === 'idempotency mismatch') throw new ApiError(409, 'idempotency_mismatch', 'Earlier format');
-        return { set: added(a, 2), sessionRevision: evidence === 'old receipt' ? 4 : evidence === 'revision gap' ? 6 : 5 };
+        return { set: added(a, 2), sessionRevision: evidence === 'old receipt' ? 4 : 6 };
       },
-    });
+    }, { initial });
+    if (evidence === 'failed read') assert.equal(again.read().refresh.error.code, 'network_unavailable');
     assert.deepEqual(again.read().commands.map(c => [c.key, c.state.status]), [[b, 'unknown']]);
     assert.deepEqual(again.calls.add.map(args => args[2]), evidence === 'voided' ? [b] : [a, b]);
   });
 }
 
-test('a legacy queue protects its first unresolved request but a first rejection behind it releases later sets', async () => {
+test('a legacy queue with a stored refusal still protects every unresolved request across retries', async () => {
   const items = device(), first = await launch(items, 'first', offline);
   first.read().logSet(draft(2)); await drain(); first.read().logSet(tail); await drain(); first.unmount();
   const [name] = setItems(items), record = JSON.parse(items.values.get(name));
@@ -760,10 +771,11 @@ test('a legacy queue protects its first unresolved request but a first rejection
   late = false;
   await again.read().reconcile(); await drain();
   again.read().logSet(draft(3)); await drain();
-  assert.deepEqual(again.calls.add.map(args => args[2]), [a, a, b, uuid('second-1')]);
-  assert.deepEqual(again.read().entries.map(({ entry, state }) => [entry.key, state.status]), [[kept, 'conflict'], [b, 'conflict']]);
+  assert.deepEqual(again.calls.add.map(args => args[2]), [a, a, b]);
+  assert.deepEqual(again.read().entries.map(({ entry, state }) => [entry.key, state.status]),
+    [[kept, 'conflict'], [b, 'unknown'], [uuid('second-1'), 'idle']]);
   await again.read().discard(b);
-  assert.deepEqual(stored(items).map(entry => entry.key), [kept]);
+  assert.deepEqual(stored(items).map(entry => entry.key), [kept, b, uuid('second-1')]);
 });
 
 test('a completed workout rules out late additions after a 422 and releases the next entry for review', async () => {

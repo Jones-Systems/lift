@@ -180,8 +180,6 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const states = useRef(new Map<string, CommandState>());
   /** An earlier attempt may still arrive. A read that doesn't show it yet cannot rule that out. */
   const unanswered = useRef(new Set<string>());
-  /** The first outstanding request after reading the workout, before replay. Null means there's no reliable baseline. */
-  const legacyHead = useRef<'unread' | { entry: Entry; revision: number } | null>('unread');
   const complete = useRef<CompleteCommand | null>(null);
   /** What happened last, and the one on the screen: a tap clears what the person could read, nothing newer. */
   const message = useRef<WorkoutNotice>(null), drawn = useRef<WorkoutNotice>(null);
@@ -360,26 +358,6 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       && (now.revision > base.revision || (now.revision === base.revision && setValuesMatch(now, base)));
   };
 
-  // The old queue could send the next request before removing this one from storage. Only a fresh creation
-  // proves it hadn't advanced. Voided sets still appear in reads and replays return the original revision.
-  const settleReceipt = (entry: Entry, { set, sessionRevision }: { set: T; sessionRevision: number }, setNumber: number) => {
-    const before = legacyHead.current;
-    const created = before && before !== 'unread' && before.entry === entry && has(entry)
-      && session.current.status === 'active' && session.current.revision === before.revision && sessionRevision === before.revision + 1
-      && entry.kind === 'add' && entry.dispatched === undefined && !setOf(set.id) && (older.current || set.id === entry.key)
-      && set.revision === 1 && set.occurrenceId === entry.set.occurrenceId && set.setNumber === setNumber
-      && setValuesMatch(set, numbered(entry, setNumber));
-    if (!created) return settle(entry);
-
-    // Persist the proof with the removal. Each unsent successor still needs its own write before dispatch.
-    const entries = journal.current.entries.filter(e => e !== entry).map(e => {
-      if (e.dispatched !== undefined || isRefused(e)) return e;
-      unanswered.current.delete(e.key);
-      return Object.freeze({ ...e, dispatched: false });
-    });
-    change({ entries });
-  };
-
   const send = async (entry: Entry) => {
     const { current } = session;
     mark(entry, { status: 'pending' });
@@ -395,7 +373,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
         : entry.kind === 'edit' ? await resources.editSet(current.id, entry.base, entry.changes, entry.key)
           : await resources.voidSet(current.id, entry.base, entry.key);
       if (!isCurrent()) return;
-      settleReceipt(entry, result, setNumber);
+      settle(entry);
       // The answer is about one set. If the workout moved further than that, something else changed too: until it is read,
       // the phone keeps the revision it has seen in full, so the server refuses a finish for a workout nobody saw.
       const { revision } = session.current, more = result.sessionRevision > revision + 1;
@@ -428,7 +406,6 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       return;
     }
     if (error.status !== 409) { unknown(entry, error); return; }
-    if (entry.dispatched === undefined) legacyHead.current = null;
     // A set of another kind of workout: no retry can save it.
     if (code === 'set_format_mismatch' || code === 'set_performance_kind_mismatch') { setAside(entry); return; }
 
@@ -467,14 +444,6 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     const next = () => (isCurrent() && loaded.current === 'ready' && !leaveSelection.current.length && !finishing()
       ? journal.current.entries.find((e) => !isRefused(e)) : undefined);
     for (let entry = next(); entry && stateOf(entry).status === 'idle'; entry = next()) {
-      // Only a legacy addition with legacy successors needs a fresh read. Do it before any replay, even when
-      // the screen opened from a cached workout. A failed read leaves all those requests possibly sent.
-      if (legacyHead.current === 'unread' && session.current.status === 'active' && entry.kind === 'add' && entry.dispatched === undefined
-        && journal.current.entries.some(e => e !== entry && !isRefused(e) && e.dispatched === undefined)) {
-        const before = await reload(), head = next();
-        legacyHead.current = before?.status === 'active' && head ? { entry: head, revision: before.revision } : null;
-        continue;
-      }
       if (!storedExactly(entry)) {
         await written();
         if (next() !== entry) continue; // taken back, or no longer first
@@ -730,6 +699,9 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       if (sent) complete.current = { key: sent.key, payload: { expectedRevision: sent.expectedRevision },
         state: { status: 'unknown', error: LOST } };
       for (const [key, reason] of Object.entries(found.refused ?? {})) states.current.set(key, { status: 'conflict', error: { ...reason, effectUnknown: false } });
+      // Older apps could send the next request before removing a saved or refused predecessor from disk.
+      // Even a fresh receipt for that predecessor leaves every unmarked successor possibly in flight.
+      // We store dispatched: false at enqueue and durably write true before the first send. Only false proves unsent.
       for (const entry of entries) if (!isRefused(entry) && entry.dispatched !== false) unanswered.current.add(entry.key);
       if (unreadable.length) message.current = unreadableNotice();
       full.current = false;
