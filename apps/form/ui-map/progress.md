@@ -11,10 +11,10 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Map id: `progress.stats`
 - How you get there: Tab Progress
 - Reachable: Shipped
-- Source: [features/training/screens.tsx](../src/features/training/screens.tsx)
-- States: loading; error; empty; populated; stale; advanced
+- Source: [features/training/screens.tsx](../src/features/training/screens.tsx), [features/training/ReportBlock.tsx](../src/features/training/ReportBlock.tsx)
+- States: loading; error; empty; populated; stale; advanced; ordered or hidden sections; weekly, monthly or rolling 90-day reports
 - Test ids: `screen-stats` `a-progress-heading` `a-progress-empty` `a-progress-primary` `a-progress-stat` `a-history-all` `a-progress-trends`
-- Note: Recent workouts is left out when there are none. The advanced weekly bars come from the Trends figures.
+- Note: Recent workouts is left out when there are none. The advanced weekly bars come from the Trends figures. The 90-day report asks for older history before calculating totals when more pages exist.
 
 ## Trends and records
 

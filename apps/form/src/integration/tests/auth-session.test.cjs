@@ -85,6 +85,65 @@ const configured = { status: 'configured_unverified' };
 const challengePath = '/api/auth/google/challenge', socialPath = '/api/auth/sign-in/social';
 const { isUserCancel } = load('features/shared/copy.ts', { '../../api/client': load('api/transport.ts') });
 
+function appleFixture(capabilities, waitForSheet) {
+  const calls = [], entered = deferred(), resume = deferred();
+  const storage = { value: null, async load() { return this.value; }, async save(value) { this.value = value; }, async clear() { this.value = null; } };
+  const api = new FormTransport('https://form.example.invalid', storage, async (url, init) => {
+    const route = new URL(url).pathname;
+    calls.push(route);
+    if (route === '/v1/capabilities') return Response.json(capabilities);
+    if (route === '/api/auth/sign-in/email') return Response.json({}, { headers: { 'set-auth-token': 'signed-new' } });
+    assert.equal(route, socialPath);
+    assert.equal(JSON.parse(init.body).provider, 'apple');
+    return Response.json({}, { headers: { 'set-auth-token': 'signed-apple' } });
+  });
+  const { signInWithApple } = load('api/appleSignIn.ts', {
+    './client': { ...load('api/transport.ts'), formApi: api },
+    './resources': { formResources: { capabilities: () => api.request('/v1/capabilities') } },
+    'react-native': { Platform: { OS: 'ios' } },
+    'expo-crypto': { randomUUID: () => 'synthetic' },
+    'expo-apple-authentication': {
+      AppleAuthenticationScope: { FULL_NAME: 0, EMAIL: 1 }, isAvailableAsync: async () => true,
+      signInAsync: async ({ state }) => {
+        calls.push('native');
+        entered.resolve();
+        if (waitForSheet) await resume.promise;
+        return { state, identityToken: 'native-proof' };
+      },
+    },
+  });
+  const auth = createAuthSession(api, { apple: signInWithApple });
+  auth.activate();
+  return { auth, calls, storage, entered: entered.promise, resume: resume.resolve };
+}
+
+test('Apple needs an explicit current capability before prompting or exchanging a proof', async () => {
+  for (const capabilities of [{ authentication: { apple: { status: 'unknown' } } }, { authentication: { apple: {} } },
+    { authentication: { apple: { status: 'unconfigured' } } }, { authentication: {} }, {}]) {
+    const f = appleFixture(capabilities);
+    await assert.rejects(f.auth.identity('apple'), { code: 'apple_unconfigured' });
+    assert.deepEqual(f.calls, ['/v1/capabilities']);
+    assert.equal(f.storage.value, null);
+  }
+  for (const status of ['configured_unverified', 'verified']) {
+    const f = appleFixture({ authentication: { apple: { status } } });
+    await f.auth.identity('apple');
+    assert.deepEqual(f.calls, ['/v1/capabilities', 'native', socialPath]);
+    assert.equal(JSON.parse(f.storage.value).token, 'signed-apple');
+  }
+});
+
+test('an Apple sheet cannot displace a newer sign-in on the same route', async () => {
+  const f = appleFixture({ authentication: { apple: configured } }, true);
+  const pending = f.auth.identity('apple');
+  await f.entered;
+  await f.auth.signIn('later@example.invalid', 'synthetic-password');
+  f.resume();
+  await assert.rejects(pending, { code: 'session_changed' });
+  assert.equal(f.calls.includes(socialPath), false);
+  assert.equal(JSON.parse(f.storage.value).token, 'signed-new');
+});
+
 function googleFixture({ available = true, appleAvailable = true, google = { ...configured, nativeChallenge: 'nonce-v1' }, apple = configured,
   identity = { token: 'native-proof' }, pauseAt } = {}) {
   const calls = [], revoked = [], entered = deferred(), resume = deferred();

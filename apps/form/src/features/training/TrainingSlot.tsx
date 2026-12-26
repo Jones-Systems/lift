@@ -7,14 +7,13 @@ import type { Exercise, History, Stats, WorkoutSession, SourcePlan, SourceWorkou
   StoredPlan, StoredWorkoutSession, StoredHistory, StoredStats } from '../../api/domain';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
 import { decodePlan } from '../../api/trainingCodec';
-import { TabBar } from '../../variants/a/frame';
-import type { ScreenId } from '../../types';
+import { TabBar, tabIds, type TabId } from '../../variants/a/frame';
 import type { HomeSlotContext } from '../contract';
 import { movementPortsFor, type MovementPorts } from '../movement/ports';
 import { TrendsScreen } from '../progress/TrendsScreen';
 import { useTrends } from '../progress/useTrends';
 import { useCommandKey } from '../shared/commands';
-import { HiddenScreens, Notice } from '../shared/ui';
+import { HiddenScreens, Notice, PlainAction, WorkoutLayoutGuard, useUiCustomization } from '../shared/ui';
 import { t } from '../shared/tokens';
 import {
   activeFrom, commandStateFrom, mergeSession, newestOver, plural, ready, refreshFailed, refreshing, toServerError, type PendingCommand, type Remote, type ResumeFailure, type ServerError,
@@ -103,6 +102,7 @@ export function TrainingSlot(ctx: TrainingProps) {
 
 function TrainingHome(ctx: TrainingProps) {
   const { resources, appMode, account } = ctx;
+  const { config } = useUiCustomization();
   const loadUnit = account.preferences.loadUnit;
   const insets = useSafeAreaInsets();
   const alive = useRef(true);
@@ -354,9 +354,12 @@ function TrainingHome(ctx: TrainingProps) {
     return ctx.registerSourceTraining(selectSource);
   }, [ctx.registerSourceTraining, ctx.renderSourceTraining, presentationEpoch, isCurrent]);
 
-  const selectTab = (id: ScreenId) => {
+  const selectTab = (id: TabId) => {
     if (!isCurrent()) return;
     if (id === 'plan') { ctx.openPlans(); return; }
+    if (id === 'profile') { ctx.openSettings(); return; }
+    if (id === 'exercises') { ctx.openCuesIndex?.(); return; }
+    if (id === 'calendar') { ctx.openCalendar?.(); return; }
     if (tab !== 'coach' || !ctx.adaptiveCoach) setClosed(null); // the check-in shows no notices, so it was not seen there
     setTab(id); setResumeFailed(null); if (id === 'progress' || id === 'today') refreshAll();
   };
@@ -381,7 +384,15 @@ function TrainingHome(ctx: TrainingProps) {
     : history.status === 'ready' ? { ...history, value: activeFrom(history.value) } : history;
   const activeRemote: Remote<WorkoutSession | null> = active.status !== 'ready' ? active
     : active.value && isSourceSession(active.value) ? { status: 'error', error: sourceUnavailable() } : { ...active, value: active.value };
-  const activeSession = activeRemote.status === 'ready' ? activeRemote.value : null;
+  const activeSession = activeRemote.status === 'ready' ? activeRemote.value
+    : config && openSession && !isSourceSession(openSession) ? openSession : null;
+  const sessionId = active.status === 'ready' ? active.value?.id : undefined;
+  const hasPending = useMemo(() => sessionId ? async () => {
+    const { entries, finish, unreadable } = await pendingSetStore({
+      baseURL: resources.api.baseURL, accountId: account.accountId, sessionId,
+    }).load();
+    return entries.length > 0 || !!finish || unreadable.length > 0;
+  } : undefined, [resources, account.accountId, sessionId]);
   // Try again repeats an unanswered start exactly, so until it is answered the screens keep showing what it asked for.
   const waiting = start && (start.state.status === 'pending' || start.state.status === 'unknown') && start.payload.planId === ctx.activePlan?.id ? start.payload : null;
   const short = !waiting ? shortSession.short : waiting.itemIds ? lastShort.current : null;
@@ -395,14 +406,26 @@ function TrainingHome(ctx: TrainingProps) {
     onRestore: waiting ? null : changeShort(shortSession.clear, `Full workout, ${plural(ctx.activePlan?.items.length ?? 0, 'movement', 'movements')}`) };
   const entries = [
     ...(ctx.openContextConfirmation ? [{ label: 'New plan from your details', onPress: ctx.openContextConfirmation, testID: 'a-entry-context-review' }] : []),
-    ...(ctx.openActivity ? [{ label: 'Activity', onPress: ctx.openActivity, testID: 'a-entry-activity' }] : []),
-    ...(ctx.openCommunity ? [{ label: 'Community', onPress: ctx.openCommunity, testID: 'a-entry-community' }] : []),
-    ...(ctx.openBody ? [{ label: 'Body assessment', onPress: ctx.openBody, testID: 'a-entry-body' }] : []),
+    ...(ctx.openActivity ? [{ label: 'Activity', onPress: ctx.openActivity, shortcut: 'activity', testID: 'a-entry-activity' }] : []),
+    ...(ctx.openCommunity ? [{ label: 'Community', onPress: ctx.openCommunity, shortcut: 'community', testID: 'a-entry-community' }] : []),
+    ...(ctx.openBody ? [{ label: 'Body assessment', onPress: ctx.openBody, shortcut: 'body', testID: 'a-entry-body' }] : []),
   ];
   const route = progress[progress.length - 1];
+  const blocks = tab === 'today' ? config?.home.blocks : tab === 'progress' && route.name === 'stats' ? config?.reports.blocks : undefined;
+  const reports = blocks?.filter(block => !block.hidden && block.type === 'report');
+  const showWeeks = reports ? reports.some(b => b.type === 'report' && b.settings.range !== 'monthly')
+    : appMode === 'advanced' && (tab === 'today' || (tab === 'progress' && route.name === 'stats'));
+  const showMonths = reports?.some(b => b.type === 'report' && b.settings.range === 'monthly');
   const trends = useTrends({ resources, isCurrent, onUnauthenticated: unauthenticated,
-    shown: tab === 'progress' && route.name === 'trends' ? 'trends' : appMode === 'advanced' && (tab === 'today' || (tab === 'progress' && route.name === 'stats')) ? 'weeks' : null });
-  refreshTrends.current = trends.refreshShown.current;
+    shown: tab === 'progress' && route.name === 'trends' ? 'trends' : showWeeks ? 'weeks' : null });
+  const months = useTrends({ resources, isCurrent, onUnauthenticated: unauthenticated, shown: showMonths ? 'months' : null });
+  refreshTrends.current = () => { trends.refreshShown.current(); months.refreshShown.current(); };
+  const reportData = { months: months.trends, loadUnit, history: legacyPages, onLoadMore: () => void loadMore(),
+    onRetry: () => { refreshAll(); refreshTrends.current(); } };
+  const recent = {
+    onOpenSession: (id: string) => openDetail(id, 'Progress'),
+    onOpenHistory: () => { setTab('progress'); setProgress([{ name: 'stats' }, { name: 'history' }]); },
+  };
   inWorkout.current = tab === 'workout' && !!openSession;
   const openTrends = () => { if (isCurrent()) { setTab('progress'); setProgress(r => [...r, { name: 'trends' }]); } };
   const needsSource = ctx.storedPlans.some(isSourcePlan) || !!selectedSource
@@ -450,9 +473,17 @@ function TrainingHome(ctx: TrainingProps) {
       openSession: id => { if (canPresent()) openDetail(id, 'History'); },
       back: () => { if (canPresent()) popProgress(); }, refresh: () => { if (canPresent()) refreshAll(); },
       loadMore: () => { if (canPresent()) void loadMore(); }, openPlans: () => { if (canPresent()) ctx.openPlans(); },
-    }) : <Notice kind="info" text="Source training display is unavailable." />;
+    }) : <>
+      <Notice kind="info" text="Source training display is unavailable." />
+      {tab === 'today' ? <>
+        <PlainAction label="Settings" onPress={ctx.openSettings} />
+        <PlainAction label="Plan" onPress={ctx.openPlans} />
+      </> : null}
+    </>;
   } else if (tab === 'today') {
     screen = <TodayScreen name={account.profile.name} appMode={appMode} activePlan={ctx.activePlan} plansUnread={ctx.plansUnread} active={activeSession} resumeFailed={resumeFailed}
+      resources={resources} reportData={reportData} {...recent} onCoach={() => selectTab('coach')}
+      onWorkout={() => selectTab('workout')} onExercises={ctx.openCuesIndex} onCalendar={ctx.openCalendar}
       newerPlans={ctx.newerPlans} trends={trends.trends} onRetryTrends={trends.refresh} onSettings={ctx.openSettings} entries={entries}
       onStart={() => { if (isCurrent() && ctx.activePlan) { setSelectedPlan(ctx.activePlan.id); setTab('workout'); } }}
       onResume={(x) => void resume(x)} onCreatePlan={ctx.openPlans} exercises={exercises} {...shortProps}
@@ -471,8 +502,7 @@ function TrainingHome(ctx: TrainingProps) {
       onBack={popProgress} onResume={(x) => void resume(x)} onRetry={() => { popProgress(); openDetail(route.id, route.back); }} movement={movement} />;
   } else {
     screen = <StatsScreen appMode={appMode} stats={numericStats} trends={trends.trends} history={legacyPages} active={activeSession} exercises={exercises} loadUnit={loadUnit}
-      onRefresh={refreshAll} onOpenTrends={openTrends} onOpenHistory={() => setProgress((r) => [...r, { name: 'history' }])}
-      onOpenSession={(id) => openDetail(id, 'Progress')} onStartWorkout={() => setTab('workout')} movement={movement} />;
+      reportData={reportData} onRefresh={refreshAll} onOpenTrends={openTrends} {...recent} onStartWorkout={() => setTab('workout')} movement={movement} />;
   }
   // A workout opened from a long page covers it instead of replacing it, so going back finds the page as it was left: the same
   // place in the list, the same choices. Until then it is the element last shown, so nothing in it is drawn or said aloud.
@@ -520,7 +550,13 @@ function TrainingHome(ctx: TrainingProps) {
     <KeptSets sessions={known} openId={openSession?.id ?? null} visible={!workoutShown && !coachVisible} accountId={account.accountId} resources={resources}
       source={port.current} exercises={exercises} loadUnit={loadUnit} isCurrent={isCurrent} onUnauthenticated={unauthenticated} onChanged={setsChanged}
       onSession={learn} closed={closed} />
-    <TabBar current={tab} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
+    <WorkoutLayoutGuard hasPending={hasPending} open={!!openSession || active.status === 'loading'
+      || (active.status === 'ready' && !!active.value?.sets.some(set => set.status === 'draft'))} />
+    {tab === 'today' && openSession && config && !config.navigation.items.some(item => item.destination === 'workouts')
+      ? <PlainAction label="Return to open workout" onPress={() => selectTab('workout')} /> : null}
+    {config && !config.navigation.items.some(item => tabIds[item.destination] === tab)
+      ? <PlainAction lead="chevron-left" chevron={null} label="Back to Today" onPress={() => selectTab('today')} /> : null}
+    <TabBar current={tab} items={config?.navigation.items} bottomInset={insets.bottom} onSelect={selectTab} register={false} />
   </View>;
 }
 
