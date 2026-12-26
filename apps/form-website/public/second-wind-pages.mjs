@@ -1,9 +1,12 @@
 // Paper, plants and the last sunrise of Second Wind. As with the curtain, one drawing function
 // makes both the still picture in the page and every moving frame, so the two always meet.
 import {alongside, calm, centre, clamp, gust, lerp, sail, scatter, watch} from './second-wind-breeze.mjs';
-import {screens, show} from './second-wind-app.mjs';
-import {play} from './second-wind-figure.mjs';
+import {confirming, screens, show} from './second-wind-app.mjs';
+import {figure, play} from './second-wind-figure.mjs';
 import {BASE, buildSession} from './session-model.mjs';
+
+/** The first thing the returning page shows. */
+export const clinicianFirst = {title: 'Your clinician’s guidance comes first.', lines: ['Follow the instructions and restrictions you were given.', 'Form does not replace clinical care, or judge whether you are ready to exercise.']};
 
 const round = value => Math.round(value * 10) / 10;
 const pair = ([x, y]) => `${round(x)} ${round(y)}`;
@@ -32,13 +35,13 @@ export function paper(width, height, lift = 0, force = 0, time = 0) {
   return {page, flap, shade};
 }
 
-/** One of five birds. Along runs from 0, down by the washing line, to 1, scattered in the morning sky. */
+/** One of three birds. Along runs from 0, down by the washing line, to 1, away over the hills. The far wing is a little shorter. */
 export function bird(index, along, beat = 0) {
-  const home = [[930, 540], [1058, 462], [1126, 388], [1216, 446], [1300, 366]][index], size = [20, 15, 18, 13, 16][index];
-  const part = clamp(along * 1.24 - index * .06), x = lerp(978 + index * 12, home[0], part), y = lerp(668 - index * 5, home[1], 1 - (1 - part) ** 1.7) + 26 * Math.sin(part * Math.PI);
-  const wing = part < 1 || beat ? Math.sin(part * 34 + beat + index * 1.3) : .55;
-  const tip = -size * (.35 + .5 * wing), elbow = -size * (.62 + .16 * wing);
-  return `M${round(x - size * 1.25)} ${round(y + tip)}Q${round(x - size * .5)} ${round(y + elbow)} ${round(x)} ${round(y)}Q${round(x + size * .5)} ${round(y + elbow)} ${round(x + size * 1.25)} ${round(y + tip)}`;
+  const home = [[944, 512], [1092, 416], [1192, 470]][index], size = [17, 21, 14][index];
+  const part = clamp(along * 1.16 - index * .08), x = lerp(990 + index * 14, home[0], part), y = lerp(664 - index * 5, home[1], 1 - (1 - part) ** 1.7) + 26 * Math.sin(part * Math.PI);
+  const wing = part < 1 || beat ? Math.sin(part * 30 + beat + index * 1.3) : .4, tip = -size * (.3 + .5 * wing), elbow = -size * (.52 + .2 * wing), deep = elbow + size * .42;
+  const at = (dx, dy) => pair([x + dx * size, y + dy]);
+  return `M${at(-1.4, tip)}Q${at(-.62, elbow)} ${at(-.05, -size * .1)}Q${at(.5, elbow - size * .06)} ${at(1.05, tip - size * .12)}Q${at(.56, deep)} ${at(.2, size * .14)}L${at(.02, size * .34)}L${at(-.16, size * .16)}Q${at(-.7, deep)} ${at(-1.4, tip)}Z`;
 }
 
 /** Sheets lift a corner in a gust, and turn it up further for a pointer or the keyboard. */
@@ -108,46 +111,86 @@ function sunrise(dawn) {
 }
 
 const press = (buttons, chosen) => { for (const button of buttons) button.setAttribute('aria-pressed', String(button === chosen)); };
-const nothingSaved = 'Nothing is saved.';
+const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-/** How it works: a branch grows with the scroll, and the phone turns to the part being read. Its buttons change the screen in place. */
+/**
+ * One phone and the controls beside it. A set can be logged on the phone or with the button next to it:
+ * both are the same press. A day in the little week and the Start button can be tapped as well.
+ */
+function working(device, {log, state, say, open, day}) {
+  const order = ['squat', 'pull', 'push'];
+  let move = 0, done = 0;
+  const lift = () => buildSession({...state(), mode: 'strength'}).blocks.find(block => block.id === order[move]);
+  const sets = () => Number(lift().detail.match(/^\d+/)[0]), last = () => move === order.length - 1;
+  const live = () => device.querySelector('.sw-app:not(.is-leaving) [data-app-set]');
+  const name = () => { log.textContent = done < sets() ? 'Log a set' : last() ? 'Start again' : 'Next movement'; };
+  confirming(device, {
+    set(count, all) {
+      done = count; name();
+      say(`${lift().name}: ${count} of ${all} example sets logged.`);
+      const screen = live().closest('.sw-app');
+      // The whole example is logged: the person stands tall for a moment.
+      if (count === all && last()) {
+        live().textContent = 'Start again';
+        const holder = document.createElement('div');
+        holder.innerHTML = figure('proud', {bare: state().equipment === 'bodyweight'}); // Fixed drawing, no outside data.
+        screen.querySelector('.sw-figure').replaceWith(holder.firstElementChild);
+        play(screen.querySelector('.sw-figure'), 1);
+      }
+      if (calm()) return;
+      gust(.6);
+      leavesFrom(...centre(screen.querySelectorAll('.sw-app-chips span')[count - 1]), {count: 4, reach: 180});
+    },
+    next() {
+      const held = device.contains(document.activeElement);
+      move = (move + 1) % order.length; done = 0; name(); open();
+      say(`Next in the example: ${lift().name}.`);
+      if (held) live().focus({preventScroll: true});
+    }
+  });
+  log.addEventListener('click', () => { if (!live()) open(); live().click(); });
+  device.addEventListener('click', ({target}) => {
+    const spot = target.closest('.sw-app-week span');
+    if (spot) day(days[[...spot.parentElement.children].indexOf(spot)]);
+    else if (target.closest('.sw-app-today .sw-app-go')) { open(); say(`The example starts with ${lift().name}.`); }
+  });
+  device.classList.add('is-live');
+  name();
+  return {view: () => screens.workout(state(), {move: order[move], done, live: true}), restart() { move = 0; done = 0; name(); }};
+}
+
+/** How it works: a branch grows with the scroll, and the phone turns to the part being read. */
 function walk(root) {
   const find = selector => [...root.querySelectorAll(selector)];
-  const [device] = find('.sw-phone'), [stem] = find('.sw-limb path'), [path] = find('.sw-walk-path'), [status] = find('[data-walk-status]'), [log] = find('[data-walk-log]'), steps = find('[data-step]');
-  const order = ['squat', 'pull', 'push'], days = {mon: 'Monday', wed: 'Wednesday', fri: 'Friday'}, state = {...BASE, minutes: 20};
-  let day = 'wed', move = 0, done = 0, near = 'today', furthest = 0;
-  const lift = () => buildSession(state).blocks.find(block => block.id === order[move]), sets = () => Number(lift().detail.match(/^\d+/)[0]);
-  // Coach has no screen of its own in this preview: it is one line of text, and the phone stays as it was.
-  const views = {today: () => screens.today(state), plan: () => screens.plan(state, {day}), workout: () => screens.workout(state, {move: order[move], done}), progress: () => screens.progress()};
+  const [device] = find('.sw-phone'), [stage] = find('.sw-walk-hold'), [stem] = find('.sw-limb path'), [path] = find('.sw-walk-path'), [status] = find('[data-now]'), [log] = find('[data-walk-log]'), steps = find('[data-step]');
+  const minutes = find('[data-walk-minutes]'), week = find('[data-walk-day]'), state = {...BASE, minutes: 20};
+  let day = 'wed', near = '', furthest = 0;
+  const say = words => { status.textContent = words; };
   const mark = id => { for (const step of steps) step.classList.toggle('is-here', step.dataset.step === id); };
-  const turn = (id, how) => { mark(id); if (!views[id]) return null; root.dataset.at = id; return show(device, views[id](), how); };
-  const label = () => { log.textContent = done < sets() ? 'Log a set' : move < order.length - 1 ? 'Next movement' : 'Start again'; };
-  const choices = (kind, choose) => {
-    const buttons = find(`[data-walk-${kind}]`);
-    for (const button of buttons) button.addEventListener('click', () => { press(buttons, button); status.textContent = `${choose(button.getAttribute(`data-walk-${kind}`))} ${nothingSaved}`; gust(.5); });
-  };
-  choices('minutes', value => { state.minutes = Number(value); done = 0; label(); turn('today'); return `The example day is now ${value} minutes.`; });
-  choices('day', value => { day = value; turn('plan'); return `The example plan now shows ${days[value]}.`; });
-  log.addEventListener('click', () => {
-    // A logged set changes the same screen where it is. Only a new movement turns the page.
-    const logged = done < sets();
-    if (logged) done += 1; else { move = (move + 1) % order.length; done = 0; }
-    const fresh = turn('workout', {move: !logged}); label();
-    status.textContent = done ? `${lift().name}: ${done} of ${sets()} example sets logged. ${nothingSaved}` : `Next in the example: ${lift().name}.`;
-    if (!logged || calm()) return;
-    play(fresh.querySelector('.sw-figure'), 1);
-    const leaf = fresh.querySelectorAll('.sw-app-chips span')[done - 1];
-    leaf.animate([{scale: .2}, {scale: 1.4, offset: .5}, {scale: 1}], {duration: 520, easing: 'cubic-bezier(.3,1.4,.4,1)'});
-    gust(.8);
-    leavesFrom(...centre(leaf), {count: 6, reach: 220});
+  const turn = id => { mark(id); root.dataset.at = id; show(device, views[id]()); };
+  const lookAt = id => { day = id; press(week, week.find(button => button.dataset.walkDay === id)); turn('plan'); say(`The example plan now shows ${dayNames[days.indexOf(id)]}.`); };
+  const book = working(device, {log, state: () => state, say, open: () => turn('workout'), day: lookAt});
+  // Coach has no screen in this preview. The plan shows the written reason it would talk about.
+  const views = {today: () => screens.today(state), plan: () => screens.plan(state, {day}), workout: () => book.view(), progress: () => screens.progress(), coach: () => screens.plan({...state, minutes: 20})};
+  for (const button of minutes) button.addEventListener('click', () => {
+    press(minutes, button); state.minutes = Number(button.dataset.walkMinutes); book.restart();
+    turn('today'); say(`The example day is now ${state.minutes} minutes.`); gust(.5);
   });
+  for (const button of week) button.addEventListener('click', () => { lookAt(button.dataset.walkDay); gust(.5); });
   for (const group of find('.sw-choices')) group.hidden = false;
   mark('today');
   if (!calm()) path.classList.add('is-growing');
   alongside(path, () => {
-    const view = document.documentElement.clientHeight, line = view * (matchMedia('(max-width:760px)').matches ? .78 : .5);
-    const here = steps.findLast(step => step.getBoundingClientRect().top < line)?.dataset.step ?? 'today';
-    if (here !== near) { near = here; turn(here); }
+    // On a phone the text is read below the pinned screen, so the turning point sits in the upper part of that strip.
+    const view = document.documentElement.clientHeight, narrow = matchMedia('(max-width:760px)').matches;
+    const line = narrow ? stage.offsetHeight + Math.min(170, (view - stage.offsetHeight) * .5) : view * .5;
+    const here = steps.findLast(step => step.getBoundingClientRect().top < line)?.dataset.step ?? '';
+    if (here !== near) {
+      const part = here || 'today';
+      // The page opens on Today, so reaching that part only moves the picture. Any other part brings its own screen.
+      if (part === 'today' && [undefined, 'top', 'today'].includes(root.dataset.at)) mark(part); else turn(part);
+      root.dataset.at = here || 'top'; near = here; say('');
+    }
     if (calm()) return;
     const box = path.getBoundingClientRect(), grown = clamp((view * .86 - box.top) / box.height);
     if (grown <= furthest) return;
@@ -157,16 +200,33 @@ function walk(root) {
   });
 }
 
-/** A starting point: each choice changes the app screen where it stands. */
+/** A starting point: each choice changes the app screen where it stands, and a set can be logged on it. */
 function looks(root) {
-  const device = document.querySelector('.sw-look .sw-phone'), buttons = [...root.querySelectorAll('[data-look]')], status = root.querySelector('[data-look-status]');
+  const frame = document.querySelector('.sw-look'), device = frame.querySelector('.sw-phone'), status = root.querySelector('[data-now]');
+  const buttons = [...root.querySelectorAll('[data-look]')], said = button => JSON.parse(button.dataset.look);
+  const settle = ({minutes = BASE.minutes, equipment = BASE.equipment}) => ({...BASE, minutes, equipment});
+  let state = settle(said(buttons.find(button => button.getAttribute('aria-pressed') === 'true')));
+  const say = words => { status.textContent = words; };
+  const turn = (at, html) => { frame.dataset.at = at; show(device, html); };
+  const byDay = buttons.some(button => said(button).day === 'mon');
+  const plan = day => { if (byDay) press(buttons, buttons.find(button => said(button).day === day)); turn('plan', screens.plan(state, {day})); say(`The example plan now shows ${dayNames[days.indexOf(day)]}.`); };
+  const book = working(device, {
+    log: root.querySelector('[data-look-log]'), state: () => state, say, day: plan,
+    open() {
+      // The set belongs to Wednesday, so the day beside the phone says so too. The note is no longer on the screen.
+      if (byDay) press(buttons, buttons.find(button => said(button).day === 'wed'));
+      else if (said(buttons[0]).screen === 'note') press(buttons, null);
+      turn('workout', book.view());
+    }
+  });
   root.hidden = false;
   for (const button of buttons) button.addEventListener('click', () => {
-    const {screen, day, ...change} = JSON.parse(button.dataset.look);
+    const view = said(button);
+    state = settle(view); book.restart(); gust(.5);
+    if (byDay) { plan(view.day); return; }
     press(buttons, button);
-    show(device, screens[screen]({...BASE, ...change}, day ? {day} : undefined));
-    status.textContent = `The example screen now shows: ${button.textContent}. ${nothingSaved}`;
-    gust(.6);
+    turn(view.screen, view.screen === 'note' ? screens.note(clinicianFirst) : view.screen === 'today' ? screens.today(state) : screens.plan(state, view.day ? {day: view.day} : undefined));
+    say(view.say ?? '');
   });
 }
 
