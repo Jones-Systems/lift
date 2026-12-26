@@ -9,7 +9,7 @@ import { Icon } from '../shared/icons';
 import { haptic } from '../shared/motion';
 import { s, size } from './layout.tokens';
 import {
-  AREAS, DAY_NAMES, EXPERIENCE, GEAR, GEAR_FOR, GOALS, KG_PER_LB, MAX_GOALS, PLACES, buildFirstWorkout, doseText, loadText, restSecondsFor, toggle, usesWeight,
+  AREAS, DAY_NAMES, EXPERIENCE, GEAR, GEAR_FOR, GOALS, KG_PER_LB, MAX_GOALS, PLACES, areaWords, buildFirstWorkout, doseText, loadText, restSecondsFor, toggle, usesWeight,
   warmupMinutesFor, withJustMe, withPlace, type Answers, type Experience, type FirstWorkout, type GoalKey, type Place, type Weekday,
 } from './model';
 import { mix, type Look } from './paletteTokens';
@@ -26,8 +26,8 @@ type Part = { a: Answers; update: Update };
 export function LightChoice({ a, update }: Part) {
   const { p, big } = useMood();
   const options: readonly { id: Look; title: string; detail: string }[] = [
-    { id: 'soft', title: 'Soft light', detail: 'The standard look' },
-    { id: 'clear', title: 'Bright and clear', detail: 'Bigger words, stronger contrast' },
+    { id: 'soft', title: 'Standard', detail: 'Softer color' },
+    { id: 'clear', title: 'Easier to see', detail: 'Larger text, stronger contrast' },
   ];
   return (
     <View accessibilityRole="radiogroup" style={big ? s.stack : s.pair}>
@@ -37,7 +37,7 @@ export function LightChoice({ a, update }: Part) {
           <Pebble key={o.id} testID={`place-light-${o.id}`} on={on} shape={i} label={`${o.title}. ${o.detail}`} style={big ? s.row : s.half} onPress={() => update({ look: o.id })}>
             {(ink) => (
               <>
-                <View style={big ? undefined : s.between}><LampGlyph bright={o.id === 'clear'} color={on ? p.onLit : p.onGround} glow={p.marigold} />{big ? null : <Tick on={on} />}</View>
+                <View style={big ? undefined : s.between}><SizeGlyph bright={o.id === 'clear'} color={on ? p.onLit : p.onGround} />{big ? null : <Tick on={on} />}</View>
                 <View style={big ? s.rowWords : undefined}><Words role="strong" ink={ink}>{o.title}</Words><Words role="small" ink={ink}>{o.detail}</Words></View>
               </>
             )}
@@ -47,14 +47,9 @@ export function LightChoice({ a, update }: Part) {
     </View>
   );
 }
-function LampGlyph({ bright, color, glow }: { bright: boolean; color: string; glow: string }) {
-  return (
-    <Svg width={size.glyph} height={size.glyph} viewBox="0 0 40 40">
-      <Circle cx={20} cy={20} r={bright ? 9 : 8} fill={glow} stroke={bright ? color : 'none'} strokeWidth={2.4} />
-      {bright ? [0, 45, 90, 135, 180, 225, 270, 315].map((d) => <Path key={d} d="M20 3 V8" stroke={color} strokeWidth={3} strokeLinecap="round" transform={`rotate(${d} 20 20)`} />)
-        : <Path d="M4 29 C10 26 14 32 20 29 S30 26 36 29 M9 35 C14 33 17 37 22 35 S28 33 32 35" stroke={color} strokeWidth={2.4} strokeLinecap="round" fill="none" />}
-    </Svg>
-  );
+/** The difference itself: a letter as it will look. */
+function SizeGlyph({ bright, color }: { bright: boolean; color: string }) {
+  return <Words role={bright ? 'number' : 'title'} color={color} accessibilityElementsHidden importantForAccessibility="no">Aa</Words>;
 }
 
 /* ---------------- hopes ---------------- */
@@ -68,7 +63,7 @@ export function Hopes({ a, update, replies }: Part & { replies: Readonly<Record<
         const full = !on && a.goals.length >= MAX_GOALS;
         return (
           <Pebble key={g.key} testID={`place-hope-${g.key}`} multi on={on} shape={i} style={s.row} label={`${g.title}. ${g.detail}`}
-            onPress={() => (full ? update({}, 'Three is plenty to start. Tap one to let it go.') : update({ goals: toggle(a.goals, g.key) }, on ? undefined : replies[g.key]))}>
+            onPress={() => (full ? update({}, 'Three is the most. Tap one to remove it.') : update({ goals: toggle(a.goals, g.key) }, on ? undefined : replies[g.key]))}>
             {(ink) => (
               <>
                 <HopeGlyph id={g.key} />
@@ -85,12 +80,14 @@ export function Hopes({ a, update, replies }: Part & { replies: Readonly<Record<
 /** Small versions of what each hope adds to the view. */
 function HopeGlyph({ id }: { id: GoalKey }) {
   const { p } = useMood();
+  const line = { stroke: p.onGround, strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' } as const;
+  const soft = { ...line, stroke: p.clay } as const;
   const art: Record<GoalKey, ReactNode> = {
-    'less-pain': <><Path d="M6 34 C6 24 34 26 28 16 C24 10 16 12 19 6" stroke={p.path} strokeWidth={8} strokeLinecap="round" fill="none" /><Path d="M6 34 C6 24 34 26 28 16 C24 10 16 12 19 6" stroke={p.clay} strokeWidth={1.8} strokeDasharray="3 4" strokeLinecap="round" fill="none" /></>,
-    stronger: <><Ellipse cx={20} cy={32} rx={14} ry={6} fill={p.stoneShade} /><Ellipse cx={21} cy={21.5} rx={10} ry={5.4} fill={p.stone} /><Ellipse cx={19} cy={12.5} rx={6.8} ry={4.4} fill={p.coral} /></>,
-    'keep-up-family': <><Path d="M26 3 L36 14 L25 25 L16 12 Z" fill={p.coral} /><Path d="M26 3 L25 25 M36 14 L16 12" stroke={p.lit} strokeWidth={1.4} /><Path d="M25 25 C22 30 14 26 11 32 S6 36 4 37" stroke={p.onGround} strokeWidth={1.8} fill="none" strokeLinecap="round" /></>,
-    independent: <><Path d="M4 36 H12 V29 H20 V22 H28 V15 H37 V37 H4 Z" fill={p.wood} /><Path d="M6 25 L30 5" stroke={p.woodShade} strokeWidth={2.4} strokeLinecap="round" /><Rect x={28} y={4} width={9} height={11} rx={3} fill={p.teal} /></>,
-    'build-muscle': <><Path d="M2 35 L15 12 L25 28 L29 21 L38 35 Z" fill={p.teal} /><Path d="M15 12 L10.4 20 L14 18 L16.5 21 L19.6 19.2 Z" fill={p.lit} /></>,
+    'less-pain': <><Path d="M4 33 C13 33 24 31 24 24 C24 18 13 19 13 13 C13 8 20 7 27 7" {...soft} /><Path d="M27 33 H36 M30 28.5 H36" {...line} /></>,
+    stronger: <><Path d="M6 34 C5 29 10 27.6 20 27.6 S35 29 34 34 Z" {...line} /><Path d="M10 27.4 C9 22.6 13 21 20.5 21 S31 22.8 30 27.6" {...line} /><Path d="M14 20.8 C13.4 16.6 16 15 20 15 S26.8 16.8 26 20.9" {...soft} /></>,
+    'keep-up-family': <><Path d="M13 13.4 A3.2 3.2 0 1 0 12.9 13.4 M13 16 V25 L9 35 M13 25 L17 35 M8.6 22 L13 17 L18 21.6" {...line} /><Path d="M27 14.4 A3 3 0 1 0 26.9 14.4 M27 17 V25.4 L23.4 35 M27 25.4 L31 35 M22.6 22.4 L27 18 L31.4 22.6" {...soft} /></>,
+    independent: <><Path d="M4 35 H12 V29 H20 V23 H28 V17 H36" {...line} /><Path d="M8 23 L32 5 M8 23 V29 M32 5 V11" {...soft} /></>,
+    'build-muscle': <><Path d="M3 34 L15 11 L24 27 L28.4 20.6 L37 34 Z" {...line} /><Path d="M11.2 18.6 L15 21.4 L18.6 17.6" {...soft} /></>,
   };
   return <Svg width={size.glyph} height={size.glyph} viewBox="0 0 40 40" accessibilityElementsHidden importantForAccessibility="no">{art[id]}</Svg>;
 }
@@ -131,9 +128,9 @@ export function Week({ a, update }: Part) {
   const sag = (i: number) => 8 + 22 * (1 - ((i - 3) / 3.5) ** 2);
   const flip = (d: Weekday) => {
     const on = a.days.includes(d);
-    if (!on && a.days.length >= 5) { update({}, 'Five is plenty. Rest is part of it.'); return; }
+    if (!on && a.days.length >= 5) { update({}, 'Five is the most we plan. Rest days matter too.'); return; }
     const days = DAYS.filter((x) => (x === d ? !on : a.days.includes(x)));
-    update({ days }, days.length >= 2 ? daysLine(days) : 'Light at least two.');
+    update({ days }, days.length >= 2 ? daysLine(days) : 'Choose at least two.');
   };
   return (
     <View style={s.stack}>
@@ -161,7 +158,7 @@ function Lantern({ day, on, drop, index, onPress }: { day: Weekday; on: boolean;
     light.value = withTiming(on ? 1 : 0, { duration: calm ? M.calm : M.arrive, reduceMotion: ReduceMotion.Never });
     if (first.current) { first.current = false; return; }
     if (!calm) {
-      swing.value = withSequence(withTiming(index % 2 ? 11 : -11, { duration: M.press * 2, reduceMotion: ReduceMotion.Never }), withSpring(0, { stiffness: 120, damping: 4, mass: 0.8, reduceMotion: ReduceMotion.Never }));
+      swing.value = withSequence(withTiming(index % 2 ? 4 : -4, { duration: M.press * 3, reduceMotion: ReduceMotion.Never }), withSpring(0, { stiffness: 60, damping: 7, mass: 1, reduceMotion: ReduceMotion.Never }));
     }
   }, [on, calm, index, light, swing]);
   const hang = useAnimatedStyle(() => ({ transform: [{ translateY: -size.lantern / 2 }, { rotate: `${swing.value}deg` }, { translateY: size.lantern / 2 }] }));
@@ -169,16 +166,16 @@ function Lantern({ day, on, drop, index, onPress }: { day: Weekday; on: boolean;
   const lit = useAnimatedStyle(() => ({ opacity: light.value }));
   const body = (paper: string, edge: string, core?: string) => (
     <Svg width={size.lantern} height={size.lantern * 1.32} viewBox="0 0 40 53">
-      <Path d="M20 0 V8" stroke={p.woodShade} strokeWidth={2} />
-      <Path d="M13 8 H27 V12 H13 Z" fill={p.woodShade} />
-      <Path d="M9 13 C2 20 2 36 9 43 H31 C38 36 38 20 31 13 Z" fill={paper} stroke={edge} strokeWidth={1.6} />
-      <Path d="M20 13 V43 M12.5 13 C8.5 22 8.5 34 12.5 43 M27.5 13 C31.5 22 31.5 34 27.5 43" stroke={edge} strokeWidth={1.1} fill="none" />
-      {core ? <Ellipse cx={20} cy={29} rx={7} ry={9} fill={core} /> : null}
-      <Path d="M14 43 H26 V47 H14 Z" fill={p.woodShade} />
+      <Path d="M20 0 V9" stroke={p.woodShade} strokeWidth={1.4} />
+      <Path d="M15 9 H25 V11 H15 Z" fill={p.woodShade} />
+      <Path d="M14 11 C8.4 17 8.4 39 14 45 H26 C31.6 39 31.6 17 26 11 Z" fill={paper} />
+      <Path d="M11.4 18 H28.6 M10.1 24.6 H29.9 M10.1 31.4 H29.9 M11.4 38 H28.6" stroke={edge} strokeWidth={0.8} opacity={0.7} />
+      {core ? <Ellipse cx={20} cy={29} rx={5} ry={9} fill={core} opacity={0.85} /> : null}
+      <Path d="M15 45 H25 V47 H15 Z" fill={p.woodShade} />
     </Svg>
   );
   return (
-    <Pressable testID={`place-day-${day}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={DAY_NAMES[day]} accessibilityHint={on ? 'Puts this day’s lantern out' : 'Lights a lantern for this day'}
+    <Pressable testID={`place-day-${day}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={DAY_NAMES[day]} accessibilityHint={on ? 'Removes this day' : 'Adds this day'}
       onPress={() => { haptic('selection'); onPress(); }} style={[s.lantern, { paddingTop: drop }]}>
       <Reanimated.View style={[s.center, hang]}>
         <Reanimated.View style={[s.lanternHalo, glow]} pointerEvents="none">
@@ -241,11 +238,13 @@ export function PlaceChoice({ a, update, replies }: Part & { replies: Readonly<R
 }
 function PlaceGlyph({ id }: { id: Place }) {
   const { p } = useMood();
+  const line = { stroke: p.onGround, strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' } as const;
+  const soft = { ...line, stroke: p.clay } as const;
   return (
     <Svg width={size.placeArt} height={size.placeArt} viewBox="0 0 46 46" accessibilityElementsHidden importantForAccessibility="no">
-      {id === 'home' ? <><Path d="M4 22 L23 5 L42 22 V40 C42 42 41 43 39 43 H7 C5 43 4 42 4 40 Z" fill={p.coral} /><Path d="M15 43 V27 C15 18 31 18 31 27 V43 Z" fill={p.haze} /></>
-        : id === 'outside' ? <><Path d="M14 44 V24" stroke={p.woodShade} strokeWidth={4} strokeLinecap="round" /><Circle cx={14} cy={17} r={12} fill={p.leaf} /><Path d="M33 44 V30" stroke={p.woodShade} strokeWidth={3.4} strokeLinecap="round" /><Circle cx={33} cy={26} r={9} fill={p.leafDeep} /><Path d="M2 44 H44" stroke={p.leafDeep} strokeWidth={3} strokeLinecap="round" /></>
-          : <><Path d="M4 23 H42" stroke={p.metalShade} strokeWidth={3.6} strokeLinecap="round" /><Rect x={7} y={11} width={6.5} height={24} rx={3} fill={p.teal} /><Rect x={32.5} y={11} width={6.5} height={24} rx={3} fill={p.teal} /><Rect x={2} y={16} width={5} height={14} rx={2.4} fill={p.marigold} /><Rect x={39} y={16} width={5} height={14} rx={2.4} fill={p.marigold} /></>}
+      {id === 'home' ? <><Path d="M5 22 L23 7 L41 22 M9.4 19 V40 H36.6 V19" {...line} /><Path d="M18.6 40 V28 H27.4 V40" {...soft} /></>
+        : id === 'outside' ? <><Path d="M23 41 V20 M23 31 L30 25 M23 27 L17 22.4" {...line} /><Path d="M23 34 C12 35 8 28 11.4 21.4 C10.6 12 17 5.4 23 5 C30 5.6 36 12 34.8 21.6 C38 28.6 33.4 35 23 34" {...soft} /><Path d="M12 41 H34" {...line} /></>
+          : <><Path d="M14.6 23 H31.4" {...line} /><Path d="M10 12.6 H14.6 V33.4 H10 Z M31.4 12.6 H36 V33.4 H31.4 Z" {...line} /><Path d="M6 17.6 V28.4 M40 17.6 V28.4" {...soft} /></>}
     </Svg>
   );
 }
@@ -269,8 +268,8 @@ export function GearShelf({ a, update, replies }: Part & { replies: Readonly<Rec
         })}
       </View>
       <View style={s.wrap}>
-        <Pebble testID="place-gear-none" multi on={a.gearNone} style={s.chip} label="Just me, no equipment" onPress={() => update(withJustMe(a, !a.gearNone), a.gearNone ? undefined : 'Just you, and that’s plenty.')}>
-          {(ink) => <Words role="strong" ink={ink}>Just me</Words>}
+        <Pebble testID="place-gear-none" multi on={a.gearNone} style={s.chip} label="No equipment" onPress={() => update(withJustMe(a, !a.gearNone), a.gearNone ? undefined : 'Everything will use your own body weight.')}>
+          {(ink) => <Words role="strong" ink={ink}>No equipment</Words>}
         </Pebble>
       </View>
     </View>
@@ -279,10 +278,6 @@ export function GearShelf({ a, update, replies }: Part & { replies: Readonly<Rec
 
 /* ---------------- go gently ---------------- */
 
-const KIND: Readonly<Record<string, string>> = {
-  neck: 'A soft pillow for your neck.', shoulder: 'A warm shawl for your shoulders.', 'upper-back': 'A roller for your upper back.', 'lower-back': 'A cushion for your lower back.',
-  'elbow-wrist': 'Soft wraps, on the shelf.', hip: 'A low stool, for your hips.', knee: 'A cushion, for your knees.', 'ankle-foot': 'Slippers by the wall.', other: 'A warm cup of tea, and we’ll take it slowly.',
-};
 export function Gentle({ a, update }: Part) {
   return (
     <View style={s.wrap}>
@@ -290,14 +285,14 @@ export function Gentle({ a, update }: Part) {
         const on = a.areas.includes(area.key);
         return (
           <Pebble key={area.key} testID={`place-area-${area.key}`} multi on={on} shape={i} style={s.chip} label={area.label}
-            onPress={() => update({ areas: toggle(a.areas, area.key), areasNone: false, areasSkipped: false, worsening: null, swaps: {} }, on ? undefined : KIND[area.key])}>
+            onPress={() => update({ areas: toggle(a.areas, area.key), areasNone: false, areasSkipped: false, worsening: null, swaps: {} }, on ? undefined : area.key === 'other' ? 'Noted. We’ll ask one more thing about it.' : `Noted. We’ll go easy on ${areaWords([area.key])}.`)}>
             {(ink) => <Words role="strong" ink={ink}>{area.label}</Words>}
           </Pebble>
         );
       })}
-      <Pebble testID="place-area-none" multi on={a.areasNone} shape={2} style={s.chip} label="All good, nothing to work around"
-        onPress={() => update({ areasNone: !a.areasNone, areas: [], areasSkipped: false, worsening: null, swaps: {} }, a.areasNone ? undefined : 'Good to hear. Tell us any time if that changes.')}>
-        {(ink) => <Words role="strong" ink={ink}>All good</Words>}
+      <Pebble testID="place-area-none" multi on={a.areasNone} shape={2} style={s.chip} label="None, nothing to work around"
+        onPress={() => update({ areasNone: !a.areasNone, areas: [], areasSkipped: false, worsening: null, swaps: {} }, a.areasNone ? undefined : 'Good. You can change this any time.')}>
+        {(ink) => <Words role="strong" ink={ink}>None</Words>}
       </Pebble>
     </View>
   );
@@ -452,8 +447,8 @@ export function Keep({ onChoose, said, verb = 'Continue' }: { onChoose: (what: '
 
 export function Evening({ a, update, day, onPeek }: Part & { day: string; onPeek: (() => void) | null }) {
   const { p } = useMood();
-  const options = [['tomorrow', day, 'Your next lit day'], ['today', 'A little later today', 'We’ll leave the mat out']] as const;
-  const said: Readonly<Record<string, string>> = { tomorrow: 'The mat waits by the wall until then.', today: 'The mat’s out. No clock is running.' };
+  const options = [['tomorrow', day, 'Your next training day'], ['today', 'Later today', 'The mat stays out for you']] as const;
+  const said: Readonly<Record<string, string>> = { tomorrow: `Set for ${day}.`, today: 'Set for later today. No clock is running.' };
   return (
     <View style={s.stack}>
       <View accessibilityRole="radiogroup" style={s.stack}>
@@ -463,11 +458,11 @@ export function Evening({ a, update, day, onPeek }: Part & { day: string; onPeek
           </Pebble>
         ))}
       </View>
-      <Pressable testID="place-nudge" accessibilityRole="switch" accessibilityState={{ checked: a.nudge }} accessibilityLabel="A gentle reminder on your days. Your phone will ask first." onPress={() => { haptic('selection'); update({ nudge: !a.nudge }, a.nudge ? undefined : 'A small bell, just for your days.'); }} style={[s.between, s.row, s.clear]}>
+      <Pressable testID="place-nudge" accessibilityRole="switch" accessibilityState={{ checked: a.nudge }} accessibilityLabel="A reminder on your days. Your phone will ask first." onPress={() => { haptic('selection'); update({ nudge: !a.nudge }, a.nudge ? undefined : 'We’ll remind you on those days only.'); }} style={[s.between, s.row, s.clear]}>
         <View style={s.rowWords}><Words role="strong">A reminder on your days</Words><Words role="small" ink="groundSoft">Your phone will ask first</Words></View>
         <View style={[s.switch, { borderColor: a.nudge ? p.action : p.pebbleEdge, backgroundColor: a.nudge ? p.action : p.pebble }]}><View style={[s.knob, a.nudge && s.knobOn, { backgroundColor: a.nudge ? p.onAction : p.pebbleEdge }]} /></View>
       </Pressable>
-      {onPeek ? <QuietButton testID="place-peek" label="Or take a look at it now" onPress={onPeek} /> : null}
+      {onPeek ? <QuietButton testID="place-peek" label="See the first workout" onPress={onPeek} /> : null}
     </View>
   );
 }

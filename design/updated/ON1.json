@@ -6,7 +6,7 @@
   "summary": "One continuous scene runs from first light to evening, and every answer changes the place itself.",
   "changes": [
     "The picture fills the whole screen, and the questions sit right on the ground of it.",
-    "Every answer changes the place: hopes shape the view, longer sessions row a boat further, and home, outside or a gym is built around you.",
+    "Every answer changes the place: hopes shape the view, longer sessions row a boat further, and home, outside or a gym is set around you.",
     "One person walks in, sits with you through the questions, shows each movement and is still there in the evening.",
     "Small question marks explain why each thing is asked, and every sensitive question can be skipped.",
     "What you hope for decides where your first plan starts, a sore spot that needs checking is rested, and you can swap movements.",
@@ -26,7 +26,7 @@
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=welcome-signin"
     },
     {
-      "title": "How’s the light? Standard or easier to see",
+      "title": "Standard, or easier to see",
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=light"
     },
     {
@@ -34,7 +34,7 @@
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=hopes"
     },
     {
-      "title": "Your experience, on the trail",
+      "title": "Your experience",
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=trail"
     },
     {
@@ -42,7 +42,7 @@
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=week"
     },
     {
-      "title": "Where you’ll move",
+      "title": "Where you’ll train",
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=place"
     },
     {
@@ -62,7 +62,7 @@
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=gear"
     },
     {
-      "title": "Any sore spots",
+      "title": "Injuries or pain",
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=gentle"
     },
     {
@@ -82,7 +82,7 @@
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=plan"
     },
     {
-      "title": "Keep it, or not now",
+      "title": "Save your plan, or not now",
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=keep"
     },
     {
@@ -90,7 +90,7 @@
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=evening"
     },
     {
-      "title": "All set for the evening",
+      "title": "Ready for the evening",
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=evening-done"
     },
     {

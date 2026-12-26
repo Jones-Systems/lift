@@ -124,14 +124,14 @@ export function daysFor(count: TrainingDays): Weekday[] {
 export function ready(step: StepId, a: Answers, check: boolean): { ok: true } | { ok: false; hint: string } {
   const no = (hint: string) => ({ ok: false as const, hint });
   switch (step) {
-    case 'hopes': return a.goals.length ? { ok: true } : no('Pick at least one');
-    case 'trail': return a.experience ? { ok: true } : no('Pick your spot');
-    case 'week': return a.days.length >= 2 ? { ok: true } : no('Light at least two days');
-    case 'place': return a.place ? { ok: true } : no('Pick a place');
-    case 'gear': return a.gear.length || a.gearNone ? { ok: true } : no('Tap what you have');
+    case 'hopes': return a.goals.length ? { ok: true } : no('Choose at least one');
+    case 'trail': return a.experience ? { ok: true } : no('Choose one');
+    case 'week': return a.days.length >= 2 ? { ok: true } : no('Choose at least two days');
+    case 'place': return a.place ? { ok: true } : no('Choose a place');
+    case 'gear': return a.gear.length || a.gearNone ? { ok: true } : no('Choose any, or none');
     case 'gentle':
-      if (check) return a.worsening ? { ok: true } : no('Pick the closest answer');
-      return a.areas.length || a.areasNone ? { ok: true } : no('Tap any that fit');
+      if (check) return a.worsening ? { ok: true } : no('Choose the closest answer');
+      return a.areas.length || a.areasNone ? { ok: true } : no('Choose any that apply');
     default: return { ok: true };
   }
 }
@@ -242,9 +242,9 @@ function orderFor(a: Answers): readonly Slot[] {
   const lead = first ? [...GOAL_SLOTS[first], ...others.flatMap((g) => GOAL_SLOTS[g].slice(0, 1))] : [];
   return [...new Set([...lead, ...(a.experience === 'new' ? ORDER_NEW : ORDER)])];
 }
-/** The hardest level we choose: a step easier when less pain comes first. */
+/** The hardest level we choose: a step easier when less pain is one of the hopes. */
 function topLevel(a: Answers): number {
-  return Math.max(1, TOP_LEVEL[a.experience ?? 'new'] - (a.goals[0] === 'less-pain' ? 1 : 0));
+  return Math.max(1, TOP_LEVEL[a.experience ?? 'new'] - (a.goals.includes('less-pain') ? 1 : 0));
 }
 /** Says only what the first hope really did to the plan. */
 function hopeReason(a: Answers, moves: readonly PlannedMove[]): string {
@@ -392,7 +392,7 @@ export function buildFirstWorkout(a: Answers): FirstWorkout {
   reasons.push(a.gear.length ? `It only uses what you have ${a.place === 'gym' ? 'at the gym' : a.place === 'outside' ? 'outside' : 'at home'}.` : 'It needs nothing but you.');
   reasons.push(`It takes about ${minutes} minutes, with a ${warmupMinutesFor(a)}-minute warm-up.`);
   return {
-    name: onHold(a) ? 'A gentle beginning' : a.minutes === 20 ? 'Short and steady' : 'Whole body, easy start', moves, minutes, warmupMinutes: warmupMinutesFor(a),
+    name: onHold(a) ? 'A gentle start' : a.minutes === 20 ? 'Short and steady' : 'Whole body, easy start', moves, minutes, warmupMinutes: warmupMinutesFor(a),
     restSeconds: restSecondsFor(a), reasons, heldBack: onHold(a) ? areaWords(a.areas) : null,
   };
 }

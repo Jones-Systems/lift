@@ -91,8 +91,8 @@ describe('a place that changes: what the answers do', () => {
   });
 
   test('says what is missing before going on', () => {
-    expect(ready('hopes', FIRST_ANSWERS, false)).toEqual({ ok: false, hint: 'Pick at least one' });
-    expect(ready('gentle', { ...FIRST_ANSWERS, areas: ['knee'] }, true)).toEqual({ ok: false, hint: 'Pick the closest answer' });
+    expect(ready('hopes', FIRST_ANSWERS, false)).toEqual({ ok: false, hint: 'Choose at least one' });
+    expect(ready('gentle', { ...FIRST_ANSWERS, areas: ['knee'] }, true)).toEqual({ ok: false, hint: 'Choose the closest answer' });
     expect(ready('you', FIRST_ANSWERS, false)).toEqual({ ok: true });
   });
 });
@@ -133,7 +133,7 @@ describe('a place that changes: the flow', () => {
 
   test('waits for an answer, and going back keeps every answer', async () => {
     await render(<OnboardingPlace initialStep="hopes" />);
-    expect(screen.getByText('Pick at least one')).toBeTruthy();
+    expect(screen.getByText('Choose at least one')).toBeTruthy();
     expect(screen.getByTestId('place-continue').props.accessibilityState).toMatchObject({ disabled: true });
     await press('place-hope-stronger');
     await press('place-continue');

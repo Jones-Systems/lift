@@ -1,4 +1,4 @@
-// Every size, gap and radius of the flow. Shapes are pebble-like on purpose: no two corners match.
+// Every size, gap and radius of the flow. One soft corner throughout.
 import { StyleSheet } from 'react-native';
 import { layout as L } from './tokens';
 
@@ -8,11 +8,7 @@ export const size = {
   sheetGrip: 44, figureRow: 172, arc: 9, beam: 54, fade: 16, placeArt: 46,
 } as const;
 
-export const pebbles = [
-  { borderTopLeftRadius: 28, borderTopRightRadius: 22, borderBottomRightRadius: 30, borderBottomLeftRadius: 24 },
-  { borderTopLeftRadius: 22, borderTopRightRadius: 30, borderBottomRightRadius: 24, borderBottomLeftRadius: 28 },
-  { borderTopLeftRadius: 30, borderTopRightRadius: 26, borderBottomRightRadius: 22, borderBottomLeftRadius: 30 },
-] as const;
+export const pebbles = [{ borderRadius: 20 }] as const;
 
 export const s = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden' },
@@ -35,7 +31,7 @@ export const s = StyleSheet.create({
   footer: { paddingHorizontal: L.gutter, paddingTop: 6, gap: 2 },
   veil: { position: 'absolute', left: 0, right: 0, top: 0 },
   fade: { position: 'absolute', left: 0, right: 0, top: -size.fade, height: size.fade },
-  button: { minHeight: size.button, borderRadius: 32, borderTopLeftRadius: 28, borderBottomRightRadius: 26, paddingHorizontal: 26, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  button: { minHeight: size.button, borderRadius: 28, paddingHorizontal: 26, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   waiting: { borderWidth: 1.5, borderStyle: 'dashed' },
   fadeBelow: { top: undefined, bottom: -size.fade },
   beside: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -90,7 +86,7 @@ export const s = StyleSheet.create({
   scene: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
   cover: { ...StyleSheet.absoluteFill },
   scrim: { ...StyleSheet.absoluteFill, opacity: 0.42 },
-  sheet: { maxHeight: '88%', borderTopLeftRadius: 38, borderTopRightRadius: 30, paddingTop: 10 },
+  sheet: { maxHeight: '88%', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 10 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: L.gutter, paddingRight: 12, paddingBottom: 4 },
   sheetBody: { paddingHorizontal: L.gutter, paddingBottom: 26, gap: 14 },
   sheetFoot: { paddingHorizontal: L.gutter, paddingBottom: 12, paddingTop: 4 },
@@ -101,7 +97,7 @@ export const s = StyleSheet.create({
   planFloor: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 46 },
   planRug: { position: 'absolute', bottom: 3, alignSelf: 'center' },
   planOpen: { gap: 12, paddingBottom: 10 },
-  planFigure: { alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden', borderTopLeftRadius: 34, borderTopRightRadius: 26, borderBottomRightRadius: 34, borderBottomLeftRadius: 28 },
+  planFigure: { alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden', borderRadius: 20 },
   sets: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   set: { paddingHorizontal: 14, paddingVertical: 9, minWidth: 92, gap: 1 },
   bullet: { flexDirection: 'row', gap: 10 },

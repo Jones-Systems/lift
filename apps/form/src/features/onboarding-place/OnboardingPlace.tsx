@@ -120,7 +120,7 @@ export function OnboardingPlace({ initialStep }: { initialStep?: string }) {
   /* ---------------- what each moment says ---------------- */
 
   function moment(): { title: string; lead: string; info?: InfoId; infoLabel?: string; controls: ReactNode; footer: ReactNode } {
-    const go = (label = 'Carry on', extra?: ReactNode, beside = false) => beside && short && !big ? (
+    const go = (label = 'Continue', extra?: ReactNode, beside = false) => beside && short && !big ? (
       <View style={s.beside}>{extra}<View style={s.fill}><PrimaryButton testID="place-continue" label={open.ok ? label : open.hint} disabled={!open.ok} onPress={onward} /></View></View>
     ) : (
       <>
@@ -132,68 +132,68 @@ export function OnboardingPlace({ initialStep }: { initialStep?: string }) {
     switch (step.id) {
       case 'welcome':
         if (sub === 'signin') return {
-          title: 'Welcome back.', lead: 'Sign in, and your place and your plan come with you.',
+          title: 'Welcome back.', lead: 'Sign in to pick up where you left off.',
           controls: <Keep verb="Sign in" said={said} onChoose={(what) => setSaid(what === 'apple' ? 'Apple’s sign-in would open here. This is a preview, so nothing happens yet.' : 'Email sign-in would open here. This is a preview, so nothing happens yet.')} />,
           footer: <PrimaryButton testID="place-start-new" icon={null} label="I’m new here" onPress={() => show(index)} />,
         };
         return {
-        title: 'A place to get strong, at your pace.', lead: 'Answer a few easy questions and watch it become yours.',
+        title: 'A place to get strong, at your pace.', lead: 'Answer a few questions and we’ll build a first plan that fits you.',
         controls: <View style={s.wrap}><InfoButton testID="place-why-movement" ink="ground" about="Why movement matters" label="Why movement matters" onPress={() => setSheet({ kind: 'info', id: 'movement' })} /></View>,
-        footer: go('Step inside', <QuietButton testID="place-sign-in" label="I already have an account" onPress={() => show(index, 'signin')} />),
+        footer: go('Get started', <QuietButton testID="place-sign-in" label="I already have an account" onPress={() => show(index, 'signin')} />),
       };
-      case 'light': return { title: 'How’s the light?', lead: 'Pick what’s easy on your eyes. The sun up top changes it any time.', info: 'light', infoLabel: 'About the two looks', controls: <LightChoice {...part} />, footer: go() };
-      case 'hopes': return { title: 'What matters to you?', lead: 'Pick up to three, and watch the view.', info: 'hopes', controls: <Hopes {...part} replies={HOPE_REPLY} />, footer: go() };
-      case 'trail': return { title: 'How far along are you?', lead: 'With strength training. Any place on the trail is a good one.', info: 'trail', controls: <Trail {...part} replies={TRAIL_REPLY} />, footer: go() };
-      case 'week': return { title: 'Light the days that suit you.', lead: a.days.length >= 2 ? daysLine(a.days) : 'Light at least two.', info: 'week', infoLabel: 'How many days?', controls: <Week {...part} />, footer: go() };
-      case 'place': return { title: 'Where will you move?', lead: a.place ? PLACE_REPLY[a.place] : 'Pick one and we’ll build it around you.', controls: <PlaceChoice {...part} replies={PLACE_REPLY} />, footer: go() };
-      case 'gear': return { title: a.place === 'gym' ? 'What do you like to use?' : 'What’s already there?', lead: a.place === 'gym' ? 'Tap your favorites, and they’ll find their spot.' : 'Tap what you have, and it’ll find its spot.', info: 'gear', infoLabel: 'What this changes', controls: <GearShelf {...part} replies={GEAR_REPLY} />, footer: go() };
+      case 'light': return { title: 'Which is easier to read?', lead: 'You can switch any time with the sun at the top.', info: 'light', infoLabel: 'About the two looks', controls: <LightChoice {...part} />, footer: go() };
+      case 'hopes': return { title: 'What matters to you?', lead: 'Choose up to three. The first one leads your plan.', info: 'hopes', controls: <Hopes {...part} replies={HOPE_REPLY} />, footer: go() };
+      case 'trail': return { title: 'How experienced are you?', lead: 'With strength training, so your plan starts at the right level.', info: 'trail', controls: <Trail {...part} replies={TRAIL_REPLY} />, footer: go() };
+      case 'week': return { title: 'Which days suit you?', lead: a.days.length >= 2 ? daysLine(a.days) : 'Choose at least two.', info: 'week', infoLabel: 'How many days?', controls: <Week {...part} />, footer: go() };
+      case 'place': return { title: 'Where will you train?', lead: a.place ? PLACE_REPLY[a.place] : 'Your plan will fit the place you choose.', controls: <PlaceChoice {...part} replies={PLACE_REPLY} />, footer: go() };
+      case 'gear': return { title: a.place === 'gym' ? 'What would you like to use?' : 'What equipment do you have?', lead: 'We only plan movements these allow.', info: 'gear', infoLabel: 'What this changes', controls: <GearShelf {...part} replies={GEAR_REPLY} />, footer: go() };
       case 'gentle':
         if (sub === 'check') return { title: 'Is it new, severe or getting worse?', lead: `For ${areaWords(a.areas)}. If it is, we’ll suggest getting it checked first.`, info: 'gentle', controls: <GentleCheck {...part} />, footer: go() };
         if (sub === 'rest') return {
-          title: 'Let’s get that checked first.', lead: 'New, severe or worsening pain should be checked by a clinician before you train it.',
+          title: 'Please get that checked first.', lead: 'New, severe or worsening pain should be checked by a clinician before you train it.',
           controls: (
             <View style={s.stack}>
               <Words role="strong" style={s.textCenter}>{a.areas.includes('other') ? 'Until then, your plan keeps to the gentlest movements.' : `Until then, your plan rests ${areaWords(a.areas)} and keeps everything else gentle.`}</Words>
               <QuietButton testID="place-urgent" icon="info" label="When to get urgent care" onPress={() => setSheet({ kind: 'info', id: 'urgent' })} />
             </View>
-          ), footer: go('Carry on gently'),
+          ), footer: go(),
         };
         return {
-          title: 'Any sore spots?', lead: 'Old injuries and surgeries count too. This isn’t a diagnosis.', info: 'gentle', controls: <Gentle {...part} />,
-          footer: go('Carry on', <QuietButton testID="place-skip" label={short && !big ? 'Skip' : 'Skip this'} onPress={() => { setA((c) => ({ ...c, areas: [], areasNone: false, areasSkipped: true, worsening: null, swaps: {} })); show(index + 1); }} />, true),
+          title: 'Any injuries or pain?', lead: 'Include old injuries and surgeries. This isn’t a diagnosis.', info: 'gentle', controls: <Gentle {...part} />,
+          footer: go('Continue', <QuietButton testID="place-skip" label={short && !big ? 'Skip' : 'Skip this'} onPress={() => { setA((c) => ({ ...c, areas: [], areasNone: false, areasSkipped: true, worsening: null, swaps: {} })); show(index + 1); }} />, true),
         };
       case 'you': return {
         title: 'A little about you.', lead: usesWeight(a) ? 'Both optional. Each one says what it changes.' : 'Optional. We don’t need your weight, because nothing in your plan uses it.', info: 'you',
         controls: <AboutYou {...part} />,
-        footer: go(a.age === null && a.weightKg === null ? 'I’d rather not say' : 'Carry on'),
+        footer: go(a.age === null && a.weightKg === null ? 'I’d rather not say' : 'Continue'),
       };
       case 'plan': return {
-        title: plan.moves.length ? 'Here’s your first plan.' : 'Let’s wait a little.', lead: plan.reasons[0],
+        title: plan.moves.length ? 'Here’s your first plan.' : 'This needs a check first.', lead: plan.reasons[0],
         controls: <PlanStage plan={plan} a={a} at={Math.min(at, plan.moves.length - 1)} onAt={setAt} onOpen={() => setSheet({ kind: 'plan', slot: null })} onReasons={() => setSheet({ kind: 'reasons' })} />,
-        footer: go(plan.moves.length ? 'Looks good' : 'Carry on'),
+        footer: go(plan.moves.length ? 'Looks good' : 'Continue'),
       };
       case 'keep': return {
-        title: 'Keep this place?', lead: 'Saving makes an account, so it’s all here next time. Until then your answers stay on this phone.', info: 'keep', infoLabel: 'What saving does',
+        title: 'Save your plan?', lead: 'An account keeps your plan for next time. Until then, your answers stay on this phone.', info: 'keep', infoLabel: 'What saving does',
         controls: <Keep said={said} onChoose={(what) => setSaid(what === 'apple' ? 'Apple’s sign-in would open here. This is a preview, so nothing was made.' : 'Email sign-up would open here. This is a preview, so nothing was made.')} />,
-        footer: go(said ? 'Carry on' : 'Not now'),
+        footer: go(said ? 'Continue' : 'Not now'),
       };
       default: {
         const first = DAY_NAMES[nextDay(a.days, weekdayOf(new Date()))];
         const some = plan.moves.length > 0;
         if (sub === 'begin') return {
-          title: 'Ready when you are.', lead: 'Your workout would open here with the warm-up on screen and no clock running. This preview stops at the door.',
+          title: 'Ready when you are.', lead: 'Your workout would open here with the warm-up on screen and no clock running. This preview ends here.',
           controls: some ? <Words role="strong" style={s.textCenter}>{`First up: ${plan.warmupMinutes} easy minutes to warm up, then ${plan.moves[0].name.toLowerCase()}.`}</Words> : null,
           footer: <PrimaryButton testID="place-back-evening" icon={null} label="Back to choosing a time" onPress={() => show(index)} />,
         };
         if (sub === 'done') return {
-          title: a.start === 'tomorrow' ? `See you ${first}.` : a.start === 'today' ? 'See you in a bit.' : 'It’s here when you are.',
-          lead: a.start === 'tomorrow' ? 'Your mat is by the wall, and your lanterns are lit.' : a.start === 'today' ? 'The mat is out, and your lanterns are lit.' : 'Your lanterns are lit. Come by whenever it suits you.',
+          title: a.start === 'tomorrow' ? `See you ${first}.` : a.start === 'today' ? 'See you later today.' : 'Whenever you’re ready.',
+          lead: 'Your plan is ready. Nothing starts until you do.',
           controls: <Words role="strong" style={s.textCenter}>{`${a.days.length} days a week. ${some ? `About ${plan.minutes} minutes to begin, with ${plan.moves.length} movements.` : 'Your first workout waits until that’s been checked.'}`}</Words>,
-          footer: <><PrimaryButton testID="place-finish" label="Go to Today" onPress={() => setReply('Today would open here, with this plan on it.')} /><QuietButton testID="place-again" label="Walk through it again" onPress={() => { setA({ ...FIRST_ANSWERS, unit: a.unit }); show(0); }} /></>,
+          footer: <><PrimaryButton testID="place-finish" label="Go to Today" onPress={() => setReply('Today would open here, with this plan on it.')} /><QuietButton testID="place-again" label="Go through it again" onPress={() => { setA({ ...FIRST_ANSWERS, unit: a.unit }); show(0); }} /></>,
         };
         return {
-          title: 'When’s good for you?', lead: 'Your first workout waits for you. It never starts by itself.', controls: <Evening {...part} day={first} onPeek={some ? () => setSheet({ kind: 'door' }) : null} />,
-          footer: <PrimaryButton testID="place-continue" label={a.start && a.start !== 'later' ? 'That suits me' : 'Decide later'} onPress={() => { if (!a.start) setA((c) => ({ ...c, start: 'later' })); onward(); }} />,
+          title: 'When would you like to start?', lead: 'Your first workout never starts by itself.', controls: <Evening {...part} day={first} onPeek={some ? () => setSheet({ kind: 'door' }) : null} />,
+          footer: <PrimaryButton testID="place-continue" label={a.start && a.start !== 'later' ? 'Continue' : 'Decide later'} onPress={() => { if (!a.start) setA((c) => ({ ...c, start: 'later' })); onward(); }} />,
         };
       }
     }

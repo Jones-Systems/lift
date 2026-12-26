@@ -95,7 +95,7 @@ function PlanRow({ move, n, a, open, onOpen, onSwap }: { move: PlannedMove; n: n
               ))}</View>
             </View>
           ) : <View style={s.wrapLeft}><Pebble testID={`place-swap-open-${move.slot}`} on={false} style={s.chip} role="checkbox" label={`Swap ${move.name}`} onPress={() => setSwap(true)}>{(ink) => <><Icon name="repeat" size="inline" color={p.onGround} /><Words role="strong" ink={ink}>Swap this one</Words></>}</Pebble></View>)
-            : <Words role="small" ink="groundSoft">{a.areas.length ? `This is the kindest one here for ${areaWords(a.areas)}.` : 'This is the one that fits what you have.'}</Words>}
+            : <Words role="small" ink="groundSoft">{a.areas.length ? `This is the gentlest option for ${areaWords(a.areas)}.` : 'This is the one that fits what you have.'}</Words>}
         </View>
       ) : null}
     </View>

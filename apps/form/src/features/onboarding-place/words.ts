@@ -14,13 +14,13 @@ export const INFO: Readonly<Record<InfoId, { title: string; body: readonly strin
     sources: true, foot: 'General information, not medical advice.',
   },
   light: {
-    title: 'Two kinds of light',
-    body: ['Soft light is the standard look. Bright and clear has bigger words, stronger contrast and a calmer picture.', 'Tap the sun at the top to switch, any time. Your phone’s own text size works with both.'],
+    title: 'Two ways to see it',
+    body: ['Standard uses softer color. Easier to see has larger text, stronger contrast and a quieter picture.', 'Tap the sun at the top to switch, any time. Your phone’s own text size works with both.'],
   },
-  hopes: { title: 'Why we ask', body: ['Your first pick decides what your workout starts with. The others shape the rest of it.', 'You can change these whenever life changes.'] },
-  trail: { title: 'Why we ask', body: ['It sets how many sets you start with, how light the first weights are, and which version of each movement you see first.', 'Everyone starts a little lighter than they need to. That’s on purpose.'] },
-  week: { title: 'How many days?', body: ['Two or three is a friendly start. We leave a day between them whenever the week allows it.', 'You can move days around later. Missing one is fine.'] },
-  gear: { title: 'What it changes', body: ['We only plan movements you can do with what’s there. Pick “Just me” and everything uses your own body.', 'Buy nothing for this. You can add things later.'] },
+  hopes: { title: 'Why we ask', body: ['Your first pick decides what your workout starts with. The others shape the rest of it.', 'You can change these at any time.'] },
+  trail: { title: 'Why we ask', body: ['It sets how many sets you start with, how light the first weights are, and which version of each movement you see first.', 'We start a little lighter than you may need, on purpose.'] },
+  week: { title: 'How many days?', body: ['Two or three is a good start. We leave a day between them whenever the week allows it.', 'You can move days around later. Missing one is fine.'] },
+  gear: { title: 'What it changes', body: ['We only plan movements you can do with what’s there. Choose “No equipment” and everything uses your own body weight.', 'Buy nothing for this. You can add things later.'] },
   gentle: {
     title: 'Why we ask',
     body: ['We use this to choose movements that go easy on those areas. It isn’t a diagnosis, and you can skip it.', 'It stays with your answers on this phone unless you choose to save your plan.'],
@@ -52,26 +52,26 @@ export const SOURCES = [
 
 /** Experience, in plain words. */
 export const TRAIL_DETAIL: Readonly<Record<Experience, string>> = {
-  new: 'We’ll start with the basics', returning: 'Comfortable with a few movements', regular: 'Ready for a bit more',
+  new: 'Little or none so far', returning: 'Comfortable with a few movements', regular: 'Ready for a bit more',
 };
 
-/** What the view says back when a hope is added. */
+/** What each answer does to the plan, said as it is chosen. */
 export const HOPE_REPLY: Readonly<Record<GoalKey, string>> = {
-  'less-pain': 'A smooth path, down to the water.',
-  stronger: 'Solid stones, one on another.',
-  'keep-up-family': 'Out on the grass together, kite and all.',
-  independent: 'Steps up to your own front door.',
-  'build-muscle': 'The mountains stand a little taller.',
+  'less-pain': 'We’ll begin with easier versions.',
+  stronger: 'Leg work will come early in your plan.',
+  'keep-up-family': 'We’ll plan for getting down and back up.',
+  independent: 'Leg strength will come early in your plan.',
+  'build-muscle': 'Pushing work will come early in your plan.',
 };
 export const TRAIL_REPLY: Readonly<Record<Experience, string>> = {
-  new: 'The foot of the trail. Everyone starts here.',
-  returning: 'Part way up. Your legs remember more than you think.',
-  regular: 'Nearly at the top. Let’s keep it interesting.',
+  new: 'We’ll start with the basics, two sets of each.',
+  returning: 'We’ll start lighter than you may remember.',
+  regular: 'We’ll plan three sets of most movements.',
 };
 export const PLACE_REPLY: Readonly<Record<Place, string>> = {
-  home: 'A good window and room to move.', outside: 'Fresh air, and trees for company.', gym: 'High ceilings and plenty of space.',
+  home: 'We’ll plan for the space you have at home.', outside: 'We’ll plan for open ground.', gym: 'We’ll plan around the equipment you like.',
 };
 export const GEAR_REPLY: Readonly<Record<GearId, string>> = {
-  chair: 'The most useful thing in the room.', bench: 'A bench. Good for more than sitting.', bands: 'Bands, hung up and ready.', dumbbells: 'Dumbbells. We’ll start light.',
-  kettlebell: 'A kettlebell, for lifting from the hips.', barbell: 'The bar’s on its stand.', machines: 'A cable machine, for smooth pulls.',
+  chair: 'A sturdy chair, for sitting, standing and support.', bench: 'A bench, for step-ups and support.', bands: 'Bands, for pulling work.', dumbbells: 'Dumbbells. The first weights will be light.',
+  kettlebell: 'A kettlebell. The first weight will be light.', barbell: 'A barbell, for squats and hip hinges.', machines: 'A cable machine, for rows.',
 };
