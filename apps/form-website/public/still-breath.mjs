@@ -1,8 +1,8 @@
 // The breath: a gentle count inside the pearl, petals that remember which breaths were
-// finished, and one more breath at dusk. The shared pacer keeps the time and the words.
+// finished, the way on to today's session, and one more breath at dusk. The shared pacer keeps the time and the words.
 import {arrive, reduced, whileVisible} from './still-motion.mjs';
 
-const shut = 'rotate(-26deg) scale(.24,var(--shut))';
+const folded = 'rotate(-9deg) scale(.62,.8)';
 
 /** Shows one number a second. The spoken words change once a breath, so this stays silent. */
 function counter(element) {
@@ -38,7 +38,7 @@ function pacer(root) {
       delete root.dataset.done;
       root.style.removeProperty('--n');
       // Beginning again: the old flower folds away and its first petal grows afresh.
-      if (breath === 1 && petals > 0 && !reduced()) first.animate([{transform: 'none', easing: 'ease-in'}, {transform: shut, offset: .16, easing: 'cubic-bezier(.4,.05,.3,1)'}, {transform: 'none'}], 4000);
+      if (breath === 1 && petals > 0 && !reduced()) first.animate([{transform: 'none', easing: 'ease-in'}, {transform: folded, offset: .18, easing: 'cubic-bezier(.4,.05,.3,1)'}, {transform: 'none'}], 4000);
       petals = breath; count.run([1, 2, 3, 4]);
     } else if (phase === 'out') {
       outAt = performance.now(); count.run([6, 5, 4, 3, 2, 1]);
@@ -46,6 +46,7 @@ function pacer(root) {
       count.stop();
       // Paused part-way through an in-breath: that petal folds back, the finished ones stay.
       if (before === 'in') { petals = breath - 1; root.style.setProperty('--n', petals); }
+      // Five finished, not paused: the stylesheet now shows the link to today's session in the place kept for it.
       else if (breath === 5 && performance.now() - outAt > 5800) root.dataset.done = '';
     }
   }).observe(root, {attributes: true, attributeFilter: ['data-phase']});

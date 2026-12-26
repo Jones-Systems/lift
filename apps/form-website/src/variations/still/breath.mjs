@@ -1,27 +1,29 @@
 /** The first screen with its breath pacer, and the closing scene. One flower of light: it opens at dawn and floats at dusk. */
 import {kit} from '../../variation-kit.mjs';
 
-const five = [1, 2, 3, 4, 5];
 const stop = (at, colour, alpha = 1) => `<stop offset="${at}" style="stop-color:${colour};stop-opacity:${alpha}"/>`;
 const light = '#fffdf4';
 
-// One petal, five tints: deep at the heart, pale at the tip. Defined once in the hero and reused at dusk.
-const tints = [['var(--st-sage)', '#6fa583'], ['var(--st-water)', '#6aaab8'], ['var(--st-gold)', '#e8a93f'], ['var(--st-apricot)', '#ea8a57'], ['var(--st-rose)', '#d47f7b']];
+// One pointed lotus petal in four quiet tints: thin at the heart, clear at the tip. Defined once in the hero and reused at dusk.
+const tints = {sage: ['var(--st-sage)', '#7fa892'], water: ['var(--st-water)', '#86b6bf'], pearl: ['#fae9cf', '#efcfa8'], apricot: ['var(--st-apricot)', '#ec9d73']};
+const atDawn = ['apricot', 'water', 'sage', 'pearl', 'water'], atDusk = ['sage', 'water', 'pearl', 'apricot', 'sage'];
 const petalArt = `<svg class="st-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
-        <path id="st-petal-edge" d="M140 300C92 268 14 218 10 136 8 74 72 26 124 8c11-4 22-4 33 0 53 20 115 66 113 130-3 80-82 130-130 162Z"/>
-        <linearGradient id="st-side" x1="0" y1=".3" x2="1" y2=".7">${stop(0, light, .66)}${stop(.46, light, 0)}${stop(1, light, .12)}</linearGradient>
-        <linearGradient id="st-vein" x1="0" y1="300" x2="0" y2="0" gradientUnits="userSpaceOnUse">${stop(.36, light, .7)}${stop(.8, light, 0)}</linearGradient>
-        ${tints.map(([tint, heart], index) => `<radialGradient id="st-tint-${index + 1}" cx="140" cy="300" r="300" gradientUnits="userSpaceOnUse">${stop(.34, heart, .86)}${stop(.62, tint, .84)}${stop(.86, tint, .6)}${stop(1, light, .66)}</radialGradient>`).join('')}
+        <path id="st-petal-edge" d="M140 300C104 268 38 214 34 146 31 90 104 62 140 4 176 62 249 90 246 146 242 214 176 268 140 300Z"/>
+        <path id="st-petal-fold" d="M140 300C116 262 84 220 84 164 84 118 122 92 140 48 158 92 196 118 196 164 196 220 164 262 140 300Z"/>
+        <linearGradient id="st-side" x1="0" y1=".3" x2="1" y2=".7">${stop(0, light, .5)}${stop(.46, light, 0)}${stop(1, light, .1)}</linearGradient>
+        ${Object.entries(tints).map(([name, [tint, heart]]) => `<radialGradient id="st-tint-${name}" cx="140" cy="300" r="300" gradientUnits="userSpaceOnUse">${stop(.3, heart, .74)}${stop(.62, tint, .62)}${stop(.86, tint, .44)}${stop(1, light, .6)}</radialGradient>`).join('')}
       </defs></svg>`;
-const petal = i => `<svg class="st-petal" style="--i:${i}" viewBox="0 0 280 300" focusable="false"><use href="#st-petal-edge" fill="url(#st-tint-${i})"/><use href="#st-petal-edge" fill="url(#st-side)" stroke="${light}" stroke-opacity=".9" stroke-width="1.5"/><path d="M140 300C126 214 122 130 130 56M140 300C104 236 72 172 66 110M140 300C176 238 206 176 212 116M140 300C146 220 156 136 172 66" fill="none" stroke="url(#st-vein)" stroke-width="1.2"/></svg>`;
-const petals = five.map(petal).join('');
+const petal = (tint, index) => `<svg class="st-petal" style="--i:${index + 1}" viewBox="0 0 280 300" focusable="false"><use href="#st-petal-edge" fill="url(#st-tint-${tint})"/><use href="#st-petal-edge" fill="url(#st-side)" stroke="${light}" stroke-opacity=".85" stroke-width="1.3"/><use href="#st-petal-fold" fill="${light}" fill-opacity=".2"/></svg>`;
 
 /** The petals to come, as faint outlines. They promise the whole flower before the first breath, and without a script. */
-const promise = `<svg class="st-promise" viewBox="-300 -300 600 600" focusable="false">${five.map(i => `<use href="#st-petal-edge" fill="url(#st-tint-${i})" transform="rotate(${(i - 1) * 72}) translate(-140 -300)"/>`).join('')}</svg>`;
+const promise = `<svg class="st-promise" viewBox="-300 -300 600 600" focusable="false">${atDawn.map((tint, index) => `<use href="#st-petal-edge" fill="url(#st-tint-${tint})" transform="rotate(${index * 72}) translate(-140 -300)"/>`).join('')}</svg>`;
 
-/** Today's example session, small on the water: one pearl a part, as large as its minutes. The full one is the next section. */
+/** What the light leads to: the main movements of today's example, named, each a stone as large as its minutes. */
 const today = kit.session();
-const todayLine = `<div class="st-today"><p id="st-today-title">${today.day}: <span>${today.title.toLowerCase()}, ${today.minutes} min</span></p><ol aria-labelledby="st-today-title">${today.blocks.map((block, index) => `<li data-part="${block.id}" style="--i:${index};--m:${block.minutes}"><b aria-hidden="true">${block.minutes}</b><i aria-hidden="true"></i><span class="st-sr">${block.name}, ${block.minutes} minutes</span></li>`).join('')}</ol><p class="st-fine">A fictional example. Change it just below.</p></div>`;
+const moves = today.blocks.filter(block => ['squat', 'pull', 'push', 'carry'].includes(block.id));
+const strength = `<div class="st-today"><p class="st-today-title" id="st-today-title">Today: ${today.title.toLowerCase()}, ${today.minutes} min</p>
+          <ol aria-labelledby="st-today-title">${moves.map((block, index) => `<li data-part="${block.id}" style="--i:${index};--m:${block.minutes}"><span class="st-today-min"><b>${block.minutes}</b> min</span> <i aria-hidden="true"></i><span>${block.name}</span></li>`).join('')}</ol>
+          <p class="st-today-more"><a class="st-link" href="#today">See today’s session change</a><span class="st-fine">A fictional example. The whole session is just below.</span></p></div>`;
 
 export const hero = () => `<section class="st-hero" data-breath data-phase="rest" aria-labelledby="st-title">
       ${petalArt}
@@ -34,13 +36,14 @@ export const hero = () => `<section class="st-hero" data-breath data-phase="rest
         <div class="st-water"><i></i><i></i></div>
       </div>
       <div class="st-stage">
-        <p class="st-kicker st-hero-kicker">Form is a strength and movement app. Its breath pacer works right here.</p>
+        <p class="st-kicker st-hero-kicker"><strong>Form is a strength and movement app.</strong> <span>It fits today’s session to how you feel.</span></p>
         <h1 id="st-title"><span>Be still.</span> <em>Then move.</em></h1>
-        <div class="st-flower" data-flower aria-hidden="true"><i class="st-halo"></i>${promise}<div class="st-petals">${petals}</div><i class="st-ring"></i><i class="st-pearl"><i></i></i>${five.map(i => `<i class="st-mote" style="--i:${i};--tint:${tints[i - 1][0]}"></i>`).join('')}</div>
+        <div class="st-flower" data-flower aria-hidden="true"><i class="st-halo"></i>${promise}<div class="st-petals">${atDawn.map(petal).join('')}</div><i class="st-ring"></i><i class="st-pearl"><i></i></i></div>
         <div class="st-say"><p class="st-say-phase" data-breath-phase role="status" aria-live="polite">In for four. Out for six.</p><span class="st-say-number" data-breath-number aria-hidden="true"></span><p class="st-say-count" data-breath-count></p></div>
-        <div class="st-act"><button type="button" class="v-button st-begin" data-breath-toggle aria-pressed="false">Begin five slow breaths</button><p class="st-fine">A simple pacing aid, not breathing instruction.<span class="st-reduced-note"> With reduced motion on, the words and petals change and the light stays still.</span></p></div>
-        <div class="st-lede st-lede-still"><p><span>Some days ask for strength.</span> <span>Some ask for something slower.</span></p>${todayLine}</div>
-        <div class="st-lede st-lede-move"><p>Form is being built to hear the difference, and to change the session without losing the week.</p><a class="st-link" href="#today">See today’s session change</a></div>
+        <div class="st-act"><button type="button" class="v-button st-begin" data-breath-toggle aria-pressed="false">Begin five slow breaths</button>
+          <div class="st-after"><p class="st-fine">A simple pacing aid, not breathing instruction.<span class="st-reduced-note"> With reduced motion on, the light stays still.</span></p><a class="v-button st-next" href="#today">Then move: see today’s session</a></div></div>
+        ${strength}
+        <p class="st-lede"><span>Some days ask for strength.</span> <span>Some ask for something slower.</span> Form is being built to hear the difference, and to change the session without losing the week.</p>
       </div>
     </section>`;
 
@@ -58,8 +61,8 @@ export const closing = () => `<section class="st-closing" aria-labelledby="st-cl
       </div>
       <div class="st-closing-words v-container"><h2 id="st-closing-title">Take a breath. <em>Look around.</em></h2><p>No account is needed. Real memberships are not open yet.</p><a class="v-button st-closing-go" href="#today">Try today’s session</a></div>
       <div class="st-lotus" data-lotus>
-        <div class="st-lotus-mirror" aria-hidden="true"><div class="st-lotus-flip"><div class="st-petals">${petals}</div><i class="st-pearl"></i></div></div>
-        <div class="st-lotus-bloom" aria-hidden="true"><i class="st-halo"></i><div class="st-petals">${petals}</div><i class="st-ring"></i><i class="st-pearl"><i></i></i></div>
+        <div class="st-lotus-mirror" aria-hidden="true"><div class="st-lotus-flip"><div class="st-petals">${atDusk.map(petal).join('')}</div><i class="st-pearl"></i></div></div>
+        <div class="st-lotus-bloom" aria-hidden="true"><i class="st-halo"></i><div class="st-petals">${atDusk.map(petal).join('')}</div><i class="st-ring"></i><i class="st-pearl"><i></i></i></div>
         <p class="st-lotus-say" data-once-say role="status" aria-live="polite"></p>
         <button type="button" class="st-once" data-once hidden>One more breath</button>
       </div>
