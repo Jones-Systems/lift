@@ -1,0 +1,82 @@
+// "A talk with the coach": colour, type and geometry for this onboarding only. Colours stay in the
+// family Open Mat, Harbor, Dawn and Grove share (cream paper, pine ink, emerald actions, honey light, aqua and denim),
+// used here as morning light on a honey wall with a cream table between you and the coach. Each topic has one
+// highlighter, so a word keeps its colour from the moment it is heard to the reason it gives in the plan.
+import type { SlotId } from './model';
+
+export type Look = 'standard' | 'clear';
+
+export type TalkPalette = Readonly<{
+  wallTop: string; wallLow: string; table: string; tableDeep: string; tableEdge: string;
+  ink: string; soft: string; action: string; actionPressed: string; onAction: string;
+  chip: string; chipPressed: string; chipLine: string; line: string; paper: string; blank: string;
+  help: string; onHelp: string; carefulFill: string; carefulInk: string; scrim: string; focus: string;
+}>;
+
+const standard: TalkPalette = {
+  wallTop: '#FFF3D6', wallLow: '#FFD79A', table: '#FFFEFA', tableDeep: '#F7EED9', tableEdge: '#E3BE84',
+  ink: '#193D38', soft: '#49665E', action: '#0B6957', actionPressed: '#084F42', onAction: '#FFFFFF',
+  chip: '#FFFFFF', chipPressed: '#E6F2ED', chipLine: '#A9C2B8', line: '#D9E3DD', paper: '#FFFFFF', blank: '#E39A4B',
+  help: '#0B6957', onHelp: '#FFFFFF', carefulFill: '#FFF0E4', carefulInk: '#7F3A16', scrim: 'rgba(25,61,56,0.42)', focus: '#315977',
+};
+
+const clear: TalkPalette = {
+  ...standard,
+  wallTop: '#FFF8E8', wallLow: '#FFE7BF', table: '#FFFFFF', tableDeep: '#FBF4E4', tableEdge: '#7A5A2C',
+  ink: '#0C2622', soft: '#24433D', action: '#064838', actionPressed: '#03301F',
+  chipLine: '#3F6359', line: '#70867E', blank: '#064838', help: '#064838', carefulInk: '#5C2508', scrim: 'rgba(12,38,34,0.6)',
+};
+
+export const talkPalette: Readonly<Record<Look, TalkPalette>> = { standard, clear };
+
+/** Highlighter per topic: always behind ink text, never the only carrier of meaning. */
+export const topicColor: Readonly<Record<SlotId, string>> = {
+  goal: '#FFD66E', experience: '#BCE3D1', days: '#BDE6EC', minutes: '#C7DBEE',
+  place: '#FFCDA0', gear: '#F1E39B', care: '#FBC8B4', age: '#D6E7AE',
+};
+
+export const talkFont = { display: 'Bricolage700', body: 'AtkinsonNext400', strong: 'AtkinsonNext600', bold: 'AtkinsonNext700' } as const;
+
+/**
+ * Every piece of text takes one of these shared styles; screens never name a typeface. Swapping the lettering (Open
+ * Mat's here, or a more formal pair) means changing `talkFont` only: lines wrap and boxes grow with whatever is set.
+ */
+export const talkType = {
+  hero: { fontFamily: talkFont.display, fontSize: 38, lineHeight: 42, letterSpacing: -0.6, cap: 1.35 },
+  ask: { fontFamily: talkFont.display, fontSize: 27, lineHeight: 32, letterSpacing: -0.3, cap: 1.45 },
+  title: { fontFamily: talkFont.display, fontSize: 22, lineHeight: 27, letterSpacing: -0.2, cap: 1.5 },
+  said: { fontFamily: talkFont.strong, fontSize: 19, lineHeight: 30, letterSpacing: 0, cap: 2 },
+  body: { fontFamily: talkFont.body, fontSize: 17, lineHeight: 24, letterSpacing: 0, cap: 2 },
+  strong: { fontFamily: talkFont.strong, fontSize: 17, lineHeight: 24, letterSpacing: 0, cap: 2 },
+  small: { fontFamily: talkFont.body, fontSize: 15, lineHeight: 21, letterSpacing: 0, cap: 2 },
+  smallStrong: { fontFamily: talkFont.strong, fontSize: 15, lineHeight: 21, letterSpacing: 0, cap: 2 },
+  button: { fontFamily: talkFont.bold, fontSize: 18, lineHeight: 24, letterSpacing: 0, cap: 1.7 },
+} as const;
+export type TalkTypeRole = keyof typeof talkType;
+
+/** "Easier to see" multiplies text by this on top of any system or preview size. */
+export const CLEAR_SCALE = 1.18;
+
+export const talkSpace = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28 } as const;
+
+export const talkStroke = { hair: 1.5, strong: 2 } as const;
+
+export const talkLayout = {
+  gutter: 20, maxWidth: 560, target: 48, chipHeight: 50, mic: 60, buttonHeight: 58, helpDot: 28, thumb: 84, sheetMax: '88%',
+  /** Widths as shares of the row, and the row seven day names need at the usual text size. */
+  full: '100%', quarter: '23%', dayRoom: 345, frame: 390,
+  radius: { look: 34, chip: 26, button: 29, sheet: 32, word: 9, tile: 22 },
+  /** Share of the screen height that belongs to the coach (the table edge), by framing. */
+  horizon: { welcome: 0.6, talk: 0.3, short: 0.24, plan: 0.2 },
+  /** How close the camera sits for each question on a tall phone: few answers, closer coach. */
+  shot: { goal: 0.31, look: 0.37, experience: 0.4, days: 0.35, minutes: 0.4, place: 0.4, care: 0.25, age: 0.33 },
+} as const;
+
+/** This design's own motion: words travel, land and get underlined; the camera moves; nothing waits for either. */
+export const talkMotion = {
+  /** Per-word step when the coach speaks, and the longest any line may take to finish arriving. */
+  wordStep: 34, lineMax: 420, wordIn: 180,
+  flight: 420, underline: 320, chipIn: 220, chipStep: 26, camera: { stiffness: 150, damping: 23, mass: 1 },
+  toss: { wait: 180, step: 90, time: 760, from: 150, height: 170 },
+  land: { stiffness: 420, damping: 22, mass: 1 }, calm: 120,
+} as const;

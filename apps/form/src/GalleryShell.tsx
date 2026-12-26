@@ -51,6 +51,12 @@ export type Route = {
 const HUB: Route = { direction: null, screen: 'today', showcase: false };
 const IS_WEB = Platform.OS === 'web' && typeof window !== 'undefined';
 
+/** Pages that honour `&chrome=0`: only the app shows, with no review bar. Every other page keeps its bar. */
+const BARE_PAGES: readonly string[] = ['onboarding-talk'];
+function bareRequested(page: string | undefined): boolean {
+  return IS_WEB && page !== undefined && BARE_PAGES.includes(page) && new URLSearchParams(window.location.search).get('chrome') === '0';
+}
+
 export function isDirectionId(value: unknown): value is DirectionId {
   return typeof value === 'string' && (DIRECTIONS as readonly string[]).includes(value);
 }
@@ -236,7 +242,11 @@ function GalleryShellContent() {
   if (!route) return <View style={styles.fill} />;
   if (route.page === undefined && !route.direction) return <Hub onOpen={(next) => open({ ...next, preview: route.preview })} />;
 
-  const frame = (content: ReactElement, options: { direction: DirectionId | null; pageTitle?: string; noteKey: string }) => (
+  const frame = (content: ReactElement, options: { direction: DirectionId | null; pageTitle?: string; noteKey: string }) => bareRequested(route.page) ? (
+    <PreviewEnvironmentProvider value={preview}>
+      <MotionProvider reduceMotion={motionOverride}>{content}</MotionProvider>
+    </PreviewEnvironmentProvider>
+  ) : (
     <ReviewFrame
       direction={options.direction}
       pageTitle={options.pageTitle}

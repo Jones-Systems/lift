@@ -1,0 +1,1104 @@
+// What the coach hears: ordinary spoken or typed English in, the answers in model.ts out. Local, deterministic and small,
+// because it runs on every word as it arrives. It only reports what was said: nothing here guesses, scores or diagnoses.
+import {
+  CARE_AREAS, DAY_KEYS, GEAR, MAX_GOALS, NO_CARE, suggestDays,
+  type AgeBand, type Answers, type Care, type CareArea, type DayKey, type Experience, type Gear, type Goal, type Minutes,
+  type Place, type SlotId, type TurnId, type Worsening,
+} from './model';
+
+export type HeardSpan = Readonly<{ start: number; end: number; slot: SlotId }>;
+export type Heard = Readonly<{
+  /** Only what was said, ready to merge. `care` is always the whole Care value. */
+  patch: Partial<Answers>;
+  /** The words behind the patch, as offsets in the original text: sorted, never overlapping. */
+  spans: readonly HeardSpan[];
+  slots: readonly SlotId[];
+  look: 'standard' | 'clear' | null;
+  /** The person passed on the current question. Never set when they also answered it. */
+  skip: boolean;
+  /** Words that match the "get help now" list. Errs towards true. */
+  urgent: boolean;
+  asksWhy: boolean;
+}>;
+
+const SLOT_ORDER: readonly SlotId[] = ['goal', 'experience', 'days', 'minutes', 'place', 'gear', 'care', 'age'];
+const TURN_SLOTS: Readonly<Record<TurnId, readonly SlotId[]>> = {
+  goal: ['goal'], look: [], experience: ['experience'], days: ['days'], minutes: ['minutes'], place: ['place', 'gear'], care: ['care'], age: ['age'],
+};
+
+export function merge(current: Answers, heard: Heard): Answers {
+  return { ...current, ...heard.patch };
+}
+
+/* ---------------- words ---------------- */
+
+type Token = {
+  /** Lower case, contractions repaired, a trailing 's removed from nouns. */
+  w: string; start: number; end: number; n: number | null;
+  /** Punctuation in front of it: 0 none, 1 a comma or dash, 2 the end of a sentence. */
+  gap: 0 | 1 | 2; hyphen: boolean; seg: number; percent: boolean;
+};
+
+const words = (list: string): ReadonlySet<string> => new Set(list.split(' '));
+const REPAIR: Readonly<Record<string, string>> = {
+  dont: "don't", cant: "can't", cannot: "can't", wont: "won't", isnt: "isn't", arent: "aren't", doesnt: "doesn't", didnt: "didn't",
+  havent: "haven't", hasnt: "hasn't", wasnt: "wasn't", im: "i'm", ive: "i've", theyre: "they're", thats: "that's",
+  yeah: 'yes', yep: 'yes', yup: 'yes', yea: 'yes', aye: 'yes', nope: 'no', nah: 'no', naw: 'no', wanna: 'want', mum: 'mom', gyms: 'gym',
+  dumbell: 'dumbbells', dumbells: 'dumbbells', dumbbell: 'dumbbells', kettlebells: 'kettlebell', kettlebel: 'kettlebell', grandkid: 'grandkids',
+  sholder: 'shoulder', sholders: 'shoulder', wensday: 'wednesday', wednsday: 'wednesday', tuseday: 'tuesday', thrusday: 'thursday',
+  knees: 'knee', hips: 'hip', shoulders: 'shoulder', mins: 'minutes', min: 'minutes', minute: 'minutes', hr: 'hour', hrs: 'hours', '½': 'half', '1/2': 'half',
+};
+const KEEP_S = words("it's that's there's let's what's he's she's here's who's");
+const UNITS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen',
+  'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const NUMBER = new Map<string, number>();
+UNITS.forEach((w, n) => { if (w) NUMBER.set(w, n); });
+TENS.forEach((w, n) => { if (w) NUMBER.set(w, n * 10); });
+NUMBER.set('fourty', 40).set('hundred', 100);
+const DECADE = new Map<string, number>([
+  ['teens', 15], ['twenties', 20], ['thirties', 30], ['forties', 40], ['fifties', 50], ['sixties', 60], ['seventies', 70], ['eighties', 80], ['nineties', 90],
+]);
+
+const WORD = /1\/2|½|[0-9]+|[a-z]+(?:'[a-z]+)*/g;
+
+function tokenize(text: string): Token[] {
+  // Length-preserving, so every offset is also an offset in the original text.
+  const low = text.replace(/[A-Z‘’`]/g, (c) => (c >= 'A' && c <= 'Z' ? c.toLowerCase() : "'"));
+  const out: Token[] = [];
+  WORD.lastIndex = 0;
+  let last = 0;
+  for (let m = WORD.exec(low); m; m = WORD.exec(low)) {
+    const between = low.slice(last, m.index);
+    const start = m.index, end = m.index + m[0].length;
+    last = end;
+    let w = REPAIR[m[0]] ?? m[0];
+    if (w.endsWith("'s") && !KEEP_S.has(w)) w = REPAIR[w.slice(0, -2)] ?? w.slice(0, -2);
+    const n = /^[0-9]+$/.test(m[0]) ? Number(m[0]) : NUMBER.get(w) ?? null;
+    const gap = /\.\.|…/.test(between) ? 1 : /[!?;\n]|\.(?:\s|$)/.test(between) ? 2 : /[,:()–—]|\s-+\s/.test(between) ? 1 : 0;
+    const prev = out[out.length - 1];
+    // "sixty seven" and "sixty-seven" are one number.
+    if (prev && gap === 0 && n !== null && prev.n !== null && !/[0-9]/.test(prev.w + w) && prev.n >= 20 && prev.n < 100 && prev.n % 10 === 0 && n > 0 && n < 10) {
+      prev.n += n; prev.end = end;
+      continue;
+    }
+    if (prev && w === 'hundred' && gap === 0 && (prev.w === 'a' || prev.n === 1)) { prev.n = 100; prev.end = end; continue; }
+    out.push({ w, start, end, n, gap, hyphen: between === '-' || between === '/', seg: 0, percent: low[end] === '%' });
+  }
+  const at = (i: number) => out[i]?.w ?? '';
+  let seg = 0;
+  out.forEach((t, i) => {
+    if (i > 0 && (t.gap > 0 || opensClause(i, at))) seg += 1;
+    t.seg = seg;
+  });
+  return out;
+}
+
+const SUBJECT = words("i i'm i've i'd i'll we we've we're it it's they they're there's that's he she maybe there");
+const TURN_WORD = words('but though although however whereas because cos cause except besides excluding then otherwise plus');
+const VERBISH = words("is are has hurts hurt aches feels feel gives isn't aren't doesn't don't gets plays bad fine");
+
+/** Where one thought ends and the next begins, with or without punctuation. */
+function opensClause(i: number, at: (i: number) => string): boolean {
+  const w = at(i), next = at(i + 1);
+  if (TURN_WORD.has(w)) return true;
+  if (w === 'apart' || w === 'instead' || (w === 'other' && next === 'than')) return true;
+  if (w === 'while') return at(i - 1) !== 'a' && at(i - 1) !== 'little';
+  if (w === 'so') return SUBJECT.has(next) || next === 'my' || next === 'that';
+  if (w === 'and' || w === 'or') return SUBJECT.has(next) || (next === 'my' && [2, 3, 4, 5].some((k) => VERBISH.has(at(i + k))));
+  return false;
+}
+
+/* ---------------- a small phrase book ---------------- */
+
+type Leaf = { code: string; next: Map<string, Leaf> };
+/** "(a|b c)? d" → every way to say it, stored word by word so one pass finds the longest phrase at each word. "#" is a number. */
+function phraseBook(rules: Readonly<Record<string, readonly string[]>>): Leaf {
+  const root: Leaf = { code: '', next: new Map() };
+  for (const code of Object.keys(rules)) {
+    for (const rule of rules[code]) {
+      let ways: string[][] = [[]];
+      for (const part of rule.match(/\([^)]*\)\??|[^\s()]+/g) ?? []) {
+        const optional = part.endsWith('?');
+        const options = part.replace(/^\(|\)?\??$/g, '').split('|').map((o) => o.split(' '));
+        ways = ways.flatMap((way) => [...(optional ? [way] : []), ...options.map((o) => [...way, ...o])]);
+      }
+      for (const way of ways) {
+        let node = root;
+        for (const w of way) {
+          let next = node.next.get(w);
+          if (!next) { next = { code: '', next: new Map() }; node.next.set(w, next); }
+          node = next;
+        }
+        if (way.length && !node.code) node.code = code;
+      }
+    }
+  }
+  return root;
+}
+
+type Hit = { kind: string; id: string; weak: boolean; i: number; j: number };
+
+function lookUp(book: Leaf, t: readonly Token[]): Hit[] {
+  const hits: Hit[] = [];
+  for (let i = 0; i < t.length;) {
+    let code = '', j = i;
+    const walk = (node: Leaf, k: number) => {
+      if (node.code && k > j) { code = node.code; j = k; }
+      if (k >= t.length || (k > i && t[k].gap > 0)) return;
+      const next = node.next.get(t[k].w);
+      if (next) walk(next, k + 1);
+      const number = t[k].n !== null ? node.next.get('#') : undefined;
+      if (number) walk(number, k + 1);
+    };
+    walk(book, i);
+    if (!code) { i += 1; continue; }
+    const [kind, id, weak] = code.split(' ');
+    hits.push({ kind, id, weak: weak === 'weak', i, j });
+    i = j;
+  }
+  return hits;
+}
+
+// Kind "x" is a false friend: it is matched so that its words cannot mean anything else.
+const PHRASES = phraseBook({
+  'goal family': [
+    'grand? (kids|children|babies|son|sons|daughter|daughters)', '(grandkids|grandchild|grandchildren|grandson|grandsons|granddaughter|granddaughters|grandbaby|grandbabies)',
+    '(kid|toddler|toddlers|nieces|nephews|niece|nephew)', 'little (ones|one)', 'family', '(keep|keeping) up with (my|our) (wife|husband|partner|spouse)',
+  ],
+  'goal daily': [
+    '(stairs|staircase|groceries|grocery|shopping|luggage|suitcase|suitcases|housework|gardening|chores|errands|jars|everyday|mobility|independent|independence)',
+    '(heavy|shopping|grocery)? bags', '(get|getting|stand|standing) up', '(get|getting) (around|about)',
+    '(out of|up from|off|up off|down to|up out of|in and out of) (a|the|my|that|this)? (low|deep)? (chair|chairs|sofa|couch|seat|bed|floor|ground|toilet|car|bath)',
+    '(everyday|daily|every day) (life|things|stuff|tasks|jobs|living|activities)', 'day to day (life|things|stuff)?', '(live|living|manage|managing|cope|coping) on my own',
+    '(look|looking) after myself', '(jobs|things)? around the house', '(walk|walking) the dog', '(stay|staying|keep|keeping|be|being) (mobile|active)',
+    '(carry|carrying|lift|lifting) (heavy)? (things|stuff|boxes)',
+  ],
+  'goal steady': [
+    '(steady|steadier|steadiness|balance|stability|falls|tripping|stumbling)', '(stay|staying|keep|keeping) on my feet', '(steady|steadier|stable|safe|safer|confident|sure) on my feet',
+    'falling (over|down)?', '(fall|trip|fallen) over', "(not|don't|won't|without|avoid|stop|never|i'll|might|could|will) (fall|falling) (over|down)?", 'more stable',
+  ],
+  'goal stronger': [
+    '(stronger|strengthen|strengthening|fitter|healthier|fitness)', '(get|getting|be|being|become|feel|feeling|stay|staying|keep|keeping|grow) (really|properly|big and|fit and)? strong',
+    '(more|build|building|gain|gaining|improve|improving|regain|get my|overall|general|some) strength (back)?', 'my strength back', '(get|getting|be|stay|staying|keep|keeping|feel) (fit|healthy)',
+    '(in|into) (better|good)? shape', 'strong bones', 'bone (density|health|strength)',
+  ],
+  'goal stronger weak': ['strength', 'strong', 'feel better', '(golf|tennis|hiking|hikes|skiing|running|cycling|sport|sports|pickleball|swimming|climbing|dancing)'],
+  'goal muscle': [
+    '(muscle|muscles|muscular|bulk|toned|tone|toning|physique|gains|biceps|abs)', '(get|getting|be) (big|bigger|ripped|buff)', 'bigger (arms|shoulder|chest|legs|muscles)', 'six pack',
+    '(bulk|bulking|tone|toning) up',
+  ],
+  'place home': [
+    'home', 'home gym', 'gym (at|from) home', 'gym in (my|the|our) (garage|basement|house|home|shed)', '(garage|basement) gym',
+    '(living|front|sitting|spare|dining|family|bed) room', '(garage|basement|bedroom|lounge|kitchen|house|flat|apartment|condo|conservatory|den|hallway|indoors)',
+  ],
+  'place gym': ['gym', '(the|my|our|local) y', '(ymca|ywca)', '(fitness|leisure|sports|rec|recreation|health|community|wellness) (center|centre|club|studio)'],
+  'place outdoors': [
+    '(outdoors|outdoor|outside|garden|yard|backyard|park|beach|patio|porch|deck|balcony|driveway|terrace|woods|field|playground|trail)', 'back (yard|garden)', '(open|fresh) air',
+  ],
+  'gear chair': ['(kitchen|dining|sturdy|solid|wooden|folding|desk|office)? (chair|chairs|stool)'],
+  'gear dumbbells': ['dumbbells', 'dumb (bell|bells)', '(hand|free|small|light)? weights'],
+  'gear kettlebell': ['kettlebell', 'kettle (bell|bells|ball|balls)'],
+  'gear bands': ['(resistance|exercise|stretchy|elastic|stretch|rubber|workout)? bands', '(resistance|exercise|stretchy|elastic|stretch|rubber|workout) (band|tubes|loops)', '(theraband|therabands)', 'thera (band|bands)'],
+  'gear band weak': ['band'],
+  'gear bench': ['(weight|weights|workout|exercise|gym|park)? bench'],
+  'gear none': [
+    '(just|only) (myself|my body|my own body|my bodyweight|my body weight|bodyweight|body weight|gravity)', 'my (own)? body', '(bodyweight|body weight)', '(no|without|without any|zero) (equipment|gear|kit)',
+    "(don't|haven't) (have|got|own) (any)? (equipment|gear|kit)",
+  ],
+  'gear none weak': ['(just|only) me', '(nothing|none) (at all)?', "(don't|haven't) (have|got|own) (anything|a thing|any of that|any of those)", 'without anything', 'not a thing'],
+  'gear all weak': ['everything', 'all of (it|them|that|those|the above)', 'the (lot|works)', 'full set'],
+  'exp new': [
+    "(never|haven't ever|not) (really|actually|ever)? (done|lifted|tried|touched|used|trained|exercised|worked)", 'never (really|actually)? been (to|in|inside|near) (a|the)? gym',
+    'new to (this|it|strength|lifting|weights|exercise|training|working|the gym|all this|all of this)', '(beginner|newbie|novice|rookie|newcomer)', 'no experience', '(my|a|the)? first time',
+    '(start|starting) (from|at) (scratch|zero|nothing)', "haven't (really)? (done|lifted) (any|much|anything|a thing|it before|this before)", '(just|only|mostly) (walking|yoga|running|swimming|cardio|cycling|golf)',
+  ],
+  'exp new weak': [
+    '(never|zero|zilch|none|nothing|barely|hardly)', '(hardly|barely) (any|ever|anything)', 'not (much|a lot|any|at all|yet|really|a thing|lately|recently)', 'very little', 'little to none', 'next to nothing', 'almost (none|nothing)',
+  ],
+  'exp returning': [
+    'used to', '(years|decades|ages|a while|months|long) ago', '(a|very)? long time ago', 'back in the day', '(back)? when i was (younger|young|in|at|a)', '(in|at) (college|school|high school|the army|the navy|the military|university)',
+    '(get|getting|got|come|coming|ease|easing) back (into|to|in) (it|shape|lifting|training|exercise|strength|weights|working|the gym|things)', 'back into it', '(on and off|off and on)', '(rusty|lapsed)', 'out of practice',
+    "(haven't|not) (lifted|done it|done any|done anything|trained|exercised|worked out|been)? (in|for|since) (a|many|some|a few|a good few|#)? (years|ages|while|months|decades|long|school|college|covid|then)",
+    "(it's|it has|has) been (a|many|a few|too|a good)? (long time|while|years|ages|months|long|decades)", '(in|from) the past', '(a while|years) back', 'in my (twenties|thirties)', 'in my # s',
+  ],
+  'exp returning weak': [
+    '(some|sometimes|occasionally|dabbled)', '(a|just a) (bit|little|few)', 'a little bit', 'now and (then|again)', 'once in a while', 'here and there', 'a (few|couple of) times', 'from time to time', 'every (so often|now and then|once in a while)',
+    'not (very|that|so)? (regularly|often|consistently|consistent|regular)', 'not (every|most) (week|weeks)', '(once|twice|# times|a few times|a couple of times) a (month|year)', '(in|on) phases',
+  ],
+  'exp regular': ['most weeks', '(regularly|consistently)', 'never (really)? stopped', "(i|i've|we) (still|already|currently) (lift|train|go|exercise|do|work)", 'all my life', 'my whole life', 'been (lifting|training|going|doing it|doing this|at it) for (years|ages|decades|# years|months)'],
+  'exp regular weak': ['(regular|often|weekly|loads|plenty|tons)', 'a lot', 'a fair (bit|amount)', 'all the time', 'every week', 'most days', 'quite a (bit|lot)', '(always|still) (have|do)'],
+  'x train': ['(lift|lifting|lifted|do|doing|did|use|using) weights', 'weight (training|lifting)', 'strength (training|work|workouts|workout|exercises)', 'chair yoga', 'bench press'],
+  'x x': [
+    '(get|getting|be|being|feel|stay)? (strong|fit) enough', 'strength (for|to)', '(nursing|care|retirement|old folks) home', 'work life balance', 'balanced diet', 'muscle (pain|pains|ache|aches|spasm|spasms|strain|cramps)',
+    '(pulled|tore|torn|strained) (a|my)? muscle', 'never (mind|too)', 'nothing (fancy|special|heavy|much|major|big|serious|crazy|else|wrong|new)', '(falling|fall) (asleep|apart|behind)', '(lose|losing|lost) (some)? weight', 'get up (early|at)',
+    '(a|no) (bit|little) (of)? (better|worse)', '(living|play|playing|music) band', 'used to (it|this|that)', '(like|than|as|what) i used to', 'what (it|they) used to', 'in the fall',
+  ],
+});
+
+const BODY = phraseBook({
+  'area knees': ['(knee|kneecap|kneecaps|meniscus|acl|patella)'],
+  'area back': ['(lower|upper)? back', '(spine|lumbar)'],
+  'sick back': ['(sciatica|lumbago|scoliosis|stenosis|sciatic)', '(slipped|herniated|bulging|bad) (disc|disk|discs|disks)', '(disc|disk|discs|disks)'],
+  'area shoulders': ['shoulder', 'rotator cuff'],
+  'area hips': ['hip'],
+  'area wrists': ['(wrist|wrists|elbow|elbows|hand|hands|finger|fingers|thumb|thumbs|knuckles)'],
+  'sick wrists': ['carpal tunnel', '(tennis|golfers|golfer) elbow'],
+  'area neck': ['neck'], 'sick neck': ['whiplash'],
+  'area ankles': ['(ankle|ankles|foot|feet|heel|heels|toe|toes|achilles)'],
+  'sick ankles': ['plantar fasciitis', '(bunion|bunions)'],
+  'area balance': ['balance'],
+  'sick balance': ['(wobbly|unsteady|dizzy|dizziness|vertigo|lightheaded)', '(light headed|off balance)', 'had (a|a few|some|a couple of|a bad)? (fall|falls)', "(i|i've) (fell|fallen|fell over)"],
+  'area other': ['(hamstring|hamstrings|groin|rib|ribs|calf|calves|thigh|thighs|shin|shins|quad|quads|jaw|stomach|tummy|abdomen|pelvis|tailbone|glutes|collarbone|leg|legs|arm|arms|joints|joint)'],
+  'sick other': [
+    'heart (condition|disease|problem|problems|trouble|failure|attack|murmur|surgery)', '(pacemaker|stent|stents|hypertension|hernia|pregnant|pregnancy|postpartum|diabetes|diabetic|osteoporosis|osteopenia|asthma|copd|emphysema)',
+    '(high|low)? blood pressure', '(fibromyalgia|parkinson|parkinsons|stroke|cancer|chemo|epilepsy|seizures|lupus|neuropathy|gout|migraine|migraines|prolapse|dialysis|rheumatoid)', 'multiple sclerosis', '(long covid|chronic fatigue|pelvic floor|blood thinners)',
+    '(pulled|tore|torn|strained) (a|my)? muscle',
+  ],
+  // Only "something else" when no part of the body is named with it.
+  'vague other': ['(arthritis|arthritic|surgery|operation|injury|injuries)', '(medical|health|a) condition'],
+  'x x': [
+    'hip (hop|hinge|hinges)', '(other|second|on|by|in) hand', 'hand weights', '(on|to) (my|your|both|two) feet', '# (foot|feet)', '(avoid|prevent|avoiding|without|no) (injury|injuries)', 'injury (free|prevention)', 'balanced diet', 'work life balance',
+    'back (to|into|in|when|then|at|up|yard|garden|on|home|again|down|out|from)', '(get|getting|got|come|comes|coming|came|go|going|gone|been|way|strength|fitness|it|her|him|them|bounce|bouncing|years|while|right|straight|call|look|looking|sit|sitting) back',
+    '(a|the) hand',
+  ],
+});
+
+/* ---------------- shared word lists ---------------- */
+
+const NOT = words("not no don't doesn't didn't isn't aren't wasn't never without can't won't haven't hasn't nor neither hate avoid except excluding minus instead skip apart besides rather");
+const STOP_SCAN = words("i i've i'm i'd i'll we it it's there's just only");
+const PEOPLE = words('wife husband partner mom mother dad father son daughter friend sister brother grandson granddaughter grandma grandpa dog neighbor neighbour boss boyfriend girlfriend');
+const WANT = words("want wants like love hope hoping need help able goal aim looking can keep i'd would so wish");
+const TRAIN = words('lift lifting lifted train training trained gym weights workout workouts work working worked exercise exercising exercised strength');
+const OTHER_SPORT = words('walk walking walked run running swim swimming cycle cycling bike yoga golf dance dancing hike pilates garden gardening jog jogging');
+const HAVE = words("have got own use with i've there's we've has using bought");
+const PAIN = words('pain pains ache aches aching achy hurt hurts hurting sore soreness stiff stiffness discomfort');
+const RELIEF = words('less without reduce ease easing relieve stop rid fewer manage loosen fix free');
+const BAD = words(
+  'bad dodgy cranky sore hurt hurts hurting ache aches aching achy pain pains painful stiff stiffness arthritis arthritic trouble problem problems issue issues injury injured injuries replacement replaced '
+  + 'surgery operation weak tricky tender torn tore tear sprained sprain strained twisted bum wonky creaky creaks clicks clicking grumbles grumble grumbling grumpy gives playing plays acting careful gentle gently easy '
+  + 'protect watch slipped broke broken fracture fractured fused frozen swollen swells inflamed tendonitis tendinitis bursitis sciatica worn shot gone rubbish terrible awful worse worsening shaky poor delicate iffy '
+  + 'temperamental twinge twinges twingy niggle niggles niggling niggly throbs bother bothers bothering complains complaining complain moans seizes locks buckles unstable dislocated gammy knackered messed wrecked touchy wobbly funny pulled',
+);
+const FINE = words('fine good ok okay great alright perfect healthy strong solid excellent normal happy better');
+const LIST_WORD = words('and or my the left right lower upper both also plus a bad sore dodgy');
+
+const LEAD: Readonly<Record<SlotId, ReadonlySet<string>>> = {
+  goal: words('keep keeping up down with my our the a play playing chase chasing run after lift lifting carry carrying climb climbing get getting be being feel feeling stay staying build building more less better of off from and on pick picking go going'),
+  experience: words('i'), days: words('three on'), minutes: words('about around'),
+  place: words('at in the my our from a local'), gear: words('some a my pair of two light set couple few'),
+  care: words('left right lower upper both bad dodgy sore weak stiff cranky achy creaky tricky old'), age: words("i'm in my early mid late turned"),
+};
+const TRIM = words('my our the a of and with from on up down i more run after go be');
+
+/* ---------------- listening ---------------- */
+
+type Draft = { -readonly [K in keyof Answers]?: Answers[K] };
+type Ctx = {
+  t: Token[]; flat: string; turn: TurnId; current: Answers; hits: Hit[]; body: Hit[]; patch: Draft;
+  mark: (slot: SlotId, i: number, j: number) => void; past: ReadonlySet<number>; whole: boolean;
+};
+
+export function understand(text: string, turn: TurnId, current: Answers): Heard {
+  const all = tokenize(text);
+  const flatAll = flatten(all);
+  const asksWhy = WHY_ASK.test(flatAll) && !WHY_NOT.test(flatAll);
+  const urgent = soundsUrgent(all);
+  const t = asksWhy ? withoutWhy(all) : all;
+  const flat = asksWhy ? flatten(t) : flatAll;
+  const patch: Draft = {};
+  const marks: { i: number; j: number; slot: SlotId }[] = [];
+  const mark = (slot: SlotId, i: number, j: number) => { marks.push({ slot, i, j }); };
+
+  if (t.length) {
+    const ctx: Ctx = { t, flat, turn, current, hits: lookUp(PHRASES, t), body: lookUp(BODY, t), patch, mark, past: pastSegments(t), whole: t.length <= 4 };
+    hearCare(ctx, urgent);
+    hearGoals(ctx);
+    hearPlace(ctx);
+    hearGear(ctx);
+    hearExperience(ctx);
+    hearDays(ctx);
+    hearMinutes(ctx);
+    hearAge(ctx);
+  }
+  const look = hearLook(flat, turn);
+  const heardSlots = () => SLOT_ORDER.filter((s) => (s === 'goal' ? 'goals' : s) in patch);
+  const answered = heardSlots().some((s) => TURN_SLOTS[turn].includes(s)) || (turn === 'look' && look !== null);
+  const skip = !answered && !asksWhy && (PASS.test(flat) || UNSURE.test(flat));
+  if (skip) {
+    // Passing on these two is an answer of its own, and never the same as "none".
+    if (turn === 'age') patch.age = 'private';
+    if (turn === 'care' && current.care.state !== 'some') patch.care = { state: 'skipped', areas: [], worsening: null };
+  }
+  const slots = heardSlots();
+  return { patch, look, skip, urgent, asksWhy, slots, spans: toSpans(marks.filter((m) => slots.includes(m.slot)), t) };
+}
+
+const flatten = (t: readonly Token[]) => t.map((x, i) => (i && x.gap ? (x.gap === 2 ? '. ' : ', ') : i ? ' ' : '') + (x.n !== null ? String(x.n) : x.w)).join('');
+const some = (t: readonly Token[], from: number, to: number, set: ReadonlySet<string>) => {
+  for (let k = Math.max(0, from); k < Math.min(t.length, to); k += 1) if (set.has(t[k].w)) return true;
+  return false;
+};
+const segStart = (t: readonly Token[], i: number) => { let k = i; while (k > 0 && t[k - 1].seg === t[i].seg) k -= 1; return k; };
+const segEnd = (t: readonly Token[], i: number) => { let k = i; while (k < t.length && t[k].seg === t[i].seg) k += 1; return k; };
+const inSeg = (t: readonly Token[], i: number, set: ReadonlySet<string>) => some(t, segStart(t, i), segEnd(t, i), set);
+
+/** Clauses about how things used to be: they say something about experience, and nothing about the plan. */
+function pastSegments(t: readonly Token[]): ReadonlySet<number> {
+  const past = new Set<number>();
+  t.forEach((x, i) => {
+    const next = t[i + 1]?.w;
+    if ((x.w === 'used' && next === 'to') || x.w === 'ago' || (x.w === 'when' && next === 'i' && t[i + 2]?.w === 'was')) past.add(x.seg);
+  });
+  return past;
+}
+
+/** Neutral words that look like a "no" but are not one. */
+const notReallyNo = (t: readonly Token[], k: number) => {
+  const w = t[k].w, next = t[k + 1]?.w ?? '';
+  if (w === 'not') return /^(sure|only|just|certain)$/.test(next);
+  if (w === "don't") return /^(mind|know|care)$/.test(next);
+  if (w === 'no') return (t[k + 1]?.gap ?? 0) > 0 || /^(idea|worries|more|longer|my)$/.test(next);
+  if (w === 'rather') return next !== 'than';
+  if (w === 'instead') return next !== 'of';
+  return false;
+};
+
+/** Is the word at `i` inside a "no / not / don't have / except" that has not ended yet? */
+function negated(t: readonly Token[], i: number, denials: ReadonlySet<string> = NOT): boolean {
+  for (let k = i - 1; k >= 0 && t[k].seg === t[i].seg; k -= 1) {
+    if (denials.has(t[k].w) && !notReallyNo(t, k)) return true;
+    if (STOP_SCAN.has(t[k].w)) return false;
+  }
+  return false;
+}
+
+const FIRM_FIX = words('actually scratch make instead prefer rather change');
+const SOFT_FIX = words('no sorry wait mean oops correction');
+/** Did the person correct themselves between these two words? */
+function corrected(t: readonly Token[], from: number, to: number): 'all' | 'last' | null {
+  let soft = false;
+  for (let k = from; k < to; k += 1) {
+    if (FIRM_FIX.has(t[k].w) && !(t[k].w === 'instead' && t[k + 1]?.w === 'of')) return 'all';
+    if (SOFT_FIX.has(t[k].w)) soft = true;
+  }
+  return soft ? 'last' : null;
+}
+
+/** For topics with one answer: the first thing said, unless a later one corrects it. */
+function settle<T>(t: readonly Token[], found: readonly { i: number; j: number; value: T }[]): { i: number; j: number; value: T } | null {
+  let chosen = found[0] ?? null;
+  for (let k = 1; k < found.length; k += 1) if (corrected(t, found[k - 1].j, found[k].i)) chosen = found[k];
+  return chosen;
+}
+
+/* ---------------- goals ---------------- */
+
+const ADDS = words('also and plus too add well another');
+const ALSO_AFTER = words('too well');
+const DISLIKE = words("not don't no never without rather instead");
+const HELPS = words('help helps helping easier');
+const MESSENGER = words('says said say told gave bought has have');
+
+function hearGoals({ t, turn, current, hits, patch, mark, past }: Ctx): void {
+  const mine = turn === 'goal';
+  const found: { id: Goal; i: number; j: number; weak: boolean }[] = [];
+  for (const h of hits) {
+    if (h.kind !== 'goal') continue;
+    const id = h.id as Goal;
+    if ((id === 'muscle' || id === 'stronger' || id === 'family') && negated(t, h.i, DISLIKE)) continue;
+    if (!mine && (h.weak || past.has(t[h.i].seg) || !inSeg(t, h.i, WANT) || inSeg(t, h.i, BAD))) continue;
+    // "My son says…", "the kids gave me dumbbells": family is the messenger, not the reason.
+    if (id === 'family' && some(t, h.j, h.j + 2, MESSENGER)) continue;
+    // A shaky balance is something to be careful with; wanting a better one is a goal.
+    if (id === 'steady' && turn === 'care') continue;
+    found.push({ id, i: h.i, j: h.j, weak: h.weak });
+  }
+  // "Less pain", "without my knees hurting", "so my back stops aching".
+  t.forEach((x, i) => {
+    if (!PAIN.has(x.w) || (!mine && !inSeg(t, i, WANT))) return;
+    const s = segStart(t, i), e = segEnd(t, i);
+    const relief = some(t, s, e, RELIEF) || (x.w === 'pain' && t[i + 1]?.w === 'free') || (t[i - 1]?.w === 'more' && t[i - 2]?.w === 'no') || (mine && some(t, s, i, HELPS))
+      || (t[s].w === 'so' && some(t, s, i, NOT)) || (mine && x.w === 'aches' && t[i + 1]?.w === 'and' && t[i + 2]?.w === 'pains');
+    if (relief) found.push({ id: 'sore', i, j: i + 1, weak: false });
+  });
+  const firm = found.filter((f) => !f.weak);
+  const kept = (firm.length ? firm : found).sort((a, b) => a.i - b.i);
+  if (!kept.length) return;
+  const goals = [...new Set(kept.map((f) => f.id))].slice(0, MAX_GOALS);
+  const adds = !mine || some(t, 0, 1, ADDS) || some(t, kept[0].j, t.length, ALSO_AFTER);
+  const before = current.goals.filter((g) => !goals.includes(g));
+  patch.goals = adds && current.goals.length ? [...before.slice(0, Math.max(0, MAX_GOALS - goals.length)), ...goals] : goals;
+  for (const f of kept) if (goals.includes(f.id)) mark('goal', f.i, f.j);
+}
+
+/* ---------------- place and gear ---------------- */
+
+const PREP = words('at in from to');
+const HOMEWARD = words('get go walk come way going coming getting walking carry carrying bring drive driving back');
+const ONLY = words('just only instead');
+
+function hearPlace({ t, turn, hits, patch, mark, past }: Ctx): void {
+  const mine = turn === 'place';
+  const found: { i: number; j: number; value: Place }[] = [];
+  for (const h of hits) {
+    if (h.kind !== 'place') continue;
+    const { seg, w } = t[h.i];
+    if (past.has(seg) || negated(t, h.i)) continue;
+    if (w === 'home' && HOMEWARD.has(t[h.i - 1]?.w ?? '')) continue;
+    if (!mine) {
+      const placed = some(t, h.i - 2, h.i, PREP) || h.id === 'gym' || w === 'outdoors' || t[h.i + 1]?.w === 'gym';
+      const doing = hits.some((g) => (g.kind === 'gear' || (g.kind === 'x' && g.id === 'train')) && t[g.i].seg === seg) || inSeg(t, h.i, TRAIN);
+      const aboutGoal = hits.some((g) => g.kind === 'goal' && t[g.i].seg === seg);
+      if (!placed || (aboutGoal && !doing) || (h.id === 'outdoors' && !doing && w !== 'outdoors') || (inSeg(t, h.i, BAD) && !doing)) continue;
+    }
+    found.push({ i: h.i, j: h.j, value: h.id as Place });
+  }
+  const chosen = settle(t, found);
+  if (!chosen) return;
+  patch.place = chosen.value;
+  mark('place', chosen.i, chosen.j);
+}
+
+function hearGear({ t, flat, turn, current, hits, patch, mark, past, whole }: Ctx): void {
+  const mine = turn === 'place';
+  const place = patch.place ?? current.place;
+  const yes: Hit[] = [];
+  const no = new Set<Gear>();
+  let nothing: Hit | null = null, lot: Hit | null = null;
+  for (const h of hits) {
+    const activity = h.kind === 'x' && h.id === 'train' && t[h.j - 1].w === 'weights';
+    if (h.kind !== 'gear' && !(activity && mine)) continue;
+    if (past.has(t[h.i].seg)) continue;
+    const id = activity ? 'dumbbells' : h.id;
+    if (id === 'none') { if (mine || !h.weak) nothing = h; continue; }
+    if (id === 'all') { if (mine) lot = h; continue; }
+    if (id === 'band' && !mine && !inSeg(t, h.i, HAVE)) continue;
+    const gear = (id === 'band' ? 'bands' : id) as Gear;
+    if (negated(t, h.i)) { no.add(gear); continue; }
+    if (!mine && (gear === 'chair' || gear === 'bench') && !inSeg(t, h.i, HAVE)) continue;
+    yes.push({ ...h, id: gear });
+  }
+  // A plain "no" to "anything there to lift?"
+  if (!nothing && mine && whole && !yes.length && !patch.place && current.place !== null && /^no\b/.test(flat) && !UNSURE.test(flat) && !PASS.test(flat)) {
+    nothing = { kind: 'gear', id: 'none', weak: true, i: 0, j: 1 };
+  }
+  const kept = current.gear.filter((g) => g !== 'none' && !no.has(g));
+  if (yes.length) {
+    const said = [...new Set(yes.map((h) => h.id as Gear))].filter((g) => !no.has(g));
+    const only = some(t, segStart(t, yes[0].i), yes[0].i, ONLY);
+    patch.gear = only ? said : [...kept, ...said.filter((g) => !kept.includes(g))];
+    for (const h of yes) mark('gear', h.i, h.j);
+  } else if (lot && place && place !== 'gym') {
+    patch.gear = GEAR.map((g) => g.id).filter((g) => g !== 'none' && !no.has(g));
+    mark('gear', lot.i, lot.j);
+  } else if (nothing && place !== 'gym') {
+    patch.gear = ['none'];
+    mark('gear', nothing.i, nothing.j);
+  } else if (no.size && current.gear.some((g) => no.has(g))) {
+    patch.gear = kept;
+    for (const h of hits) if (h.kind === 'gear' && no.has(h.id as Gear)) mark('gear', h.i, h.j);
+  }
+}
+
+/* ---------------- experience ---------------- */
+
+function hearExperience({ t, flat, turn, hits, patch, mark, whole, body }: Ctx): void {
+  const mine = turn === 'experience';
+  const found: { i: number; j: number; value: Experience; firm: boolean }[] = [];
+  const hurtIn = (seg: number) => body.some((b) => b.kind !== 'x' && t[b.i].seg === seg);
+  for (const h of hits) {
+    if (h.kind !== 'exp' || (h.weak && !mine)) continue;
+    const { seg } = t[h.i];
+    if (hurtIn(seg)) continue;
+    const training = inSeg(t, h.i, TRAIN) || hits.some((g) => g.kind === 'x' && g.id === 'train' && t[g.i].seg === seg);
+    if (!mine) {
+      // Away from its own question, "used to" and "never done" only count when they are about training.
+      const plain = /^(new to|beginner|newbie|novice|rookie|no experience|back into|get back|getting back|coming back|come back)/.test(t.slice(h.i, h.j).map((x) => x.w).join(' '));
+      if (!training && !plain) continue;
+    } else if (h.id === 'regular' && !training && inSeg(t, h.i, OTHER_SPORT)) continue;
+    const next = t[h.j];
+    if (h.weak && h.id === 'returning' && next && next.gap === 0 && (BAD.has(next.w) || FINE.has(next.w))) continue;
+    found.push({ i: h.i, j: h.j, value: h.id as Experience, firm: !h.weak });
+  }
+  // "I go twice a week": a habit that is already there, so experience and not a wish for the days.
+  for (const c of counts(t)) {
+    if (c.per === 'week' && describesHabit(t, c.i, mine)) found.push({ i: c.i, j: c.j, value: 'regular', firm: true });
+  }
+  if (mine && !found.length && whole && /^no\b/.test(flat) && !UNSURE.test(flat) && !PASS.test(flat)) found.push({ i: 0, j: 1, value: 'new', firm: false });
+  if (!found.length) return;
+  found.sort((a, b) => a.i - b.i);
+  let from = 0;
+  for (let k = 1; k < found.length; k += 1) if (corrected(t, found[k - 1].j, found[k].i)) from = k;
+  const live = found.slice(from);
+  // Anyone who used to train is coming back to it, whatever they do or do not do today.
+  const chosen = live.find((f) => f.value === 'returning' && f.firm) ?? live.find((f) => f.firm) ?? live.find((f) => f.value === 'returning') ?? live[0];
+  patch.experience = chosen.value;
+  mark('experience', chosen.i, chosen.j);
+}
+
+const WISH = words("could can want like maybe would i'd i'll will hope manage let's try aim");
+const HABIT = words('go lift train exercise work do going lifting training doing been already currently usually gym');
+const SELF = words("i i've we already currently");
+function describesHabit(t: readonly Token[], i: number, mine: boolean): boolean {
+  if (inSeg(t, i, WISH) || inSeg(t, i, OTHER_SPORT) || pastSegments(t).has(t[i].seg)) return false;
+  const s = segStart(t, i);
+  return mine || (some(t, s, i, HABIT) && some(t, s, i, SELF));
+}
+
+/* ---------------- days ---------------- */
+
+const DAY_NAME = new Map<string, DayKey>();
+const LONG_DAY: Readonly<Record<DayKey, string>> = { mon: 'monday', tue: 'tuesday', wed: 'wednesday', thu: 'thursday', fri: 'friday', sat: 'saturday', sun: 'sunday' };
+for (const d of DAY_KEYS) for (const w of [d, LONG_DAY[d], `${LONG_DAY[d]}s`]) DAY_NAME.set(w, d);
+for (const [w, d] of [['tues', 'tue'], ['weds', 'wed'], ['thur', 'thu'], ['thurs', 'thu'], ['mons', 'mon'], ['fris', 'fri']] as const) DAY_NAME.set(w, d);
+const DAY_UNIT = words('day days morning mornings evening evenings afternoon afternoons night nights time times session sessions workout workouts x');
+const COUNT_WORD = new Map([['once', 1], ['twice', 2], ['thrice', 3]]);
+
+type Count = { i: number; j: number; n: number; per: 'week' | 'other' | null; unit: string };
+/** "three mornings a week", "2 or 3 times", "twice a week", "a couple of days". The smaller number of a range. */
+function counts(t: readonly Token[]): Count[] {
+  const out: Count[] = [];
+  for (let i = 0; i < t.length; i += 1) {
+    let n = COUNT_WORD.get(t[i].w) ?? null, k = i + 1, unit = 'times';
+    if (n) { if (/^(or|to)$/.test(t[k]?.w ?? '') && COUNT_WORD.has(t[k + 1]?.w ?? '')) k += 2; } else {
+      const own = t[i].n;
+      if (own !== null && own >= 1 && own <= 7) n = own;
+      else if (t[i].w === 'couple' || (t[i].w === 'few' && t[i - 1]?.w === 'a')) { n = t[i].w === 'couple' ? 2 : 3; if (t[k]?.w === 'of') k += 1; }
+      if (!n) continue;
+      if (/^(or|to|and|maybe)$/.test(t[k]?.w ?? '') || t[k]?.hyphen) { const step = t[k].n === null ? k + 1 : k; if ((t[step]?.n ?? 0) > 0 && t[step].gap === 0) k = step + 1; }
+      if (/^(good|short|full|solid|separate|different|weekday)$/.test(t[k]?.w ?? '')) k += 1;
+      if (!t[k] || t[k].gap > 0 || !DAY_UNIT.has(t[k].w)) continue;
+      unit = t[k].w; k += 1;
+    }
+    let per: Count['per'] = null;
+    if (/^(a|per|each|every)$/.test(t[k]?.w ?? '') && t[k + 1]) {
+      const span = t[k + 1].w;
+      if (span === 'week' || span === 'wk') { per = 'week'; k += 2; } else if (/^(month|year|day|night|fortnight)$/.test(span)) per = 'other';
+    } else if (t[k]?.w === 'weekly') { per = 'week'; k += 1; }
+    if (/^(ago|old|later|away|straight|off)$/.test(t[k]?.w ?? '')) per = 'other';
+    out.push({ i, j: k, n, per, unit });
+    i = k - 1;
+  }
+  return out;
+}
+
+/** The kindest spread for a number of days, around days already chosen and days that will not work. */
+function spread(count: number, keep: readonly DayKey[], avoid: ReadonlySet<DayKey>): DayKey[] {
+  if (count >= 7 - avoid.size) return DAY_KEYS.filter((d) => !avoid.has(d));
+  if (!keep.length && !avoid.size) {
+    if (count === 2 || count === 3 || count === 4) return suggestDays(count);
+    if (count === 5) return DAY_KEYS.slice(0, 5);
+  }
+  let best: DayKey[] = [...keep], top = -Infinity;
+  for (let bits = 1; bits < 128; bits += 1) {
+    const days = DAY_KEYS.filter((_, d) => bits & (1 << d));
+    if (days.length !== count || days.some((d) => avoid.has(d)) || keep.some((d) => !days.includes(d))) continue;
+    const at = days.map((d) => DAY_KEYS.indexOf(d));
+    const rest = Math.min(...at.map((d, k) => (k + 1 < at.length ? at[k + 1] : at[0] + 7) - d));
+    const score = rest * 100 - (days.includes('sun') ? 8 : 0) - (days.includes('sat') ? 3 : 0) - at[0];
+    if (score > top) { top = score; best = days; }
+  }
+  return best;
+}
+
+const BUSY = words('babysit babysitting busy church physio bowling bingo choir appointment appointments booked volunteer volunteering working');
+const NO_DAY = words('good work great possible free option ideal easy suit best happening');
+const LEFT_OUT = words("can't don't won't except");
+const ANY_DAY = /\b(any days?( at all)?|whenever|you (choose|pick|decide)|up to you|(don't|do not) mind|surprise me|i'm (pretty |very |quite )?flexible|doesn't matter|no preference|whatever (suits|works|you))\b/;
+const TO = /^(to|through|thru|till|until)$/;
+const SWAP = /^(swap|move|switch|change)$/;
+
+type FoundDays = { i: number; j: number; days: readonly DayKey[]; set: boolean };
+
+function dayWords(t: readonly Token[], mine: boolean): FoundDays[] {
+  const found: FoundDays[] = [];
+  const names = t.filter((x) => DAY_NAME.has(x.w)).length;
+  const at = (k: number) => t[k]?.w ?? '';
+  const add = (i: number, j: number, days: readonly DayKey[], set = true) => { found.push({ i, j, days, set }); return j - 1; };
+  for (let i = 0; i < t.length; i += 1) {
+    const w = t[i].w, before = at(i - 1);
+    const day = DAY_NAME.get(w);
+    if (day) {
+      if (!mine && w.length < 5 && names < 2) continue; // "sat", "sun" and "wed" are ordinary words too
+      if ((w === 'sun' && before === 'the') || (w === 'sat' && !mine && /^(i|we|just)$/.test(before))) continue;
+      if (/^(start|starting|from|since|next|last|until)$/.test(before === 'on' || before === 'this' ? at(i - 2) : before) && !TO.test(at(i + 1))) continue;
+      const dash = t[i + 1]?.hyphen === true && names === 2;
+      const end = dash ? DAY_NAME.get(at(i + 1)) : TO.test(at(i + 1)) ? DAY_NAME.get(at(i + 2)) : undefined;
+      if (end && !SWAP.test(before)) {
+        const days: DayKey[] = [day];
+        for (let k = DAY_KEYS.indexOf(day); DAY_KEYS[k] !== end;) { k = (k + 1) % 7; days.push(DAY_KEYS[k]); }
+        i = add(i, i + (dash ? 2 : 3), days);
+      } else add(i, i + 1, [day], false);
+      continue;
+    }
+    if (w === 'weekday' || w === 'weekdays') { add(i, i + 1, DAY_KEYS.slice(0, 5)); continue; }
+    if (w === 'weekend' || w === 'weekends') { add(i, i + 1, ['sat', 'sun']); continue; }
+    if (w === 'alternate' && /^days?$/.test(at(i + 1))) { i = add(i, i + 2, suggestDays(3)); continue; }
+    if (w === 'every' && /^(other|second)$/.test(at(i + 1)) && at(i + 2) === 'day') { if (mine || !describesHabit(t, i, false)) i = add(i, i + 3, suggestDays(3)); continue; }
+    if (!mine) continue;
+    if ((w === 'every' || w === 'each') && /^(day|single|morning|evening)$/.test(at(i + 1)) && !/^(life|things|stuff|tasks|jobs|living|activities)$/.test(at(i + 2))) i = add(i, i + (at(i + 1) === 'single' && at(i + 2) === 'day' ? 3 : 2), DAY_KEYS);
+    else if (w === 'daily' || w === 'everyday') add(i, i + 1, DAY_KEYS);
+    else if (w === 'mwf') add(i, i + 1, suggestDays(3));
+  }
+  return found;
+}
+
+function hearDays({ t, flat, turn, current, patch, mark, past, whole }: Ctx): void {
+  const mine = turn === 'days';
+  const found = dayWords(t, mine);
+  let live: FoundDays[] = [];
+  const no = new Set<DayKey>();
+  let carried = false; // "can't do Mondays, Tuesdays or Fridays" keeps its "can't" across the commas
+  found.forEach((f, k) => {
+    const { seg } = t[f.i], prev = found[k - 1], just = t[f.i - 1]?.w ?? '';
+    if (!mine && (past.has(seg) || describesHabit(t, f.i, false) || inSeg(t, f.i, BAD) || inSeg(t, f.i, BUSY) || inSeg(t, f.i, OTHER_SPORT))) return;
+    const chained = !!prev && t.slice(prev.j, f.i).every((x) => LIST_WORD.has(x.w) || x.w === 'on');
+    const fix = prev && !chained ? corrected(t, prev.j, f.i) : null;
+    const plainNo = !!prev && just === 'no' && t[f.i].gap === 0 && !t[f.i].w.endsWith('days'); // "Monday no Tuesday"
+    const lead = `${t.slice(segStart(t, f.i), f.i).map((x) => x.w).join(' ')} `;
+    const free = /\b(don't work|off|free)( on)? $/.test(lead); // "I don't work Fridays"
+    const atWork = /\bi work (?!out)/.test(lead);
+    let off = !free && ((!plainNo && negated(t, f.i)) || atWork || inSeg(t, f.i, BUSY) || (just === 'but' && prev?.set === true) || (chained && carried));
+    if (SWAP.test(just) || afterwards(t, f.j, found[k + 1]?.i ?? t.length)) off = true;
+    carried = off && (carried || some(t, segStart(t, f.i), f.i, LEFT_OUT) || t[f.j]?.w === 'or');
+    if (off) {
+      f.days.forEach((d) => no.add(d));
+      live = live.map((l) => ({ ...l, days: l.days.filter((d) => !f.days.includes(d)) })).filter((l) => l.days.length);
+      mark('days', f.i, f.j);
+      return;
+    }
+    if (fix === 'all') live = [];
+    else if (fix === 'last' || plainNo) live = chainLength(t, found, k) >= 2 ? [] : live.slice(0, -1);
+    f.days.forEach((d) => no.delete(d));
+    live.push(f);
+  });
+
+  const picked = dayCount(t, turn, current, past, whole, live.length > 0);
+  const anyDay = mine && ANY_DAY.test(flat);
+  const said = DAY_KEYS.filter((d) => live.some((l) => l.days.includes(d)));
+  let days: DayKey[] | null = null;
+  if (said.length) {
+    const last = live[live.length - 1];
+    const adds = current.days.length > 0 && (some(t, segStart(t, live[0].i), live[0].i, ADDS) || some(t, last.j, last.j + 2, ALSO_AFTER));
+    if (picked && picked.n < said.length && live.some((l) => l.set)) days = spread(picked.n, [], new Set(DAY_KEYS.filter((d) => !said.includes(d))));
+    else if (picked && picked.n > said.length) days = spread(picked.n, said, no);
+    else days = adds || current.days.some((d) => no.has(d)) ? DAY_KEYS.filter((d) => (current.days.includes(d) && !no.has(d)) || said.includes(d)) : said;
+    for (const l of live) mark('days', l.i, l.j);
+  } else if (picked) days = spread(picked.n, [], no);
+  else if (anyDay) days = spread(3, [], no);
+  else if (current.days.some((d) => no.has(d))) days = current.days.filter((d) => !no.has(d));
+  if (!days) return;
+  if (picked) mark('days', picked.i, picked.j);
+  if (anyDay && !said.length && !picked) markPhrase(t, ANY_DAY, flat, (i, j) => mark('days', i, j));
+  patch.days = days;
+}
+
+/** How many days, when a number is given instead of names. */
+function dayCount(t: readonly Token[], turn: TurnId, current: Answers, past: ReadonlySet<number>, whole: boolean, named: boolean): Count | null {
+  const mine = turn === 'days';
+  let count: Count | null = null;
+  for (const c of counts(t)) {
+    const before = t[c.i - 1]?.w ?? '';
+    if (c.per === 'other' || (t[c.i].w === 'once' && c.per !== 'week' && !(mine && whole))) continue;
+    if (turn === 'experience' && describesHabit(t, c.i, true)) continue;
+    if (!mine) {
+      if (describesHabit(t, c.i, false) || past.has(t[c.i].seg) || inSeg(t, c.i, BAD) || inSeg(t, c.i, OTHER_SPORT)) continue;
+      if (c.per !== 'week' && (c.n === 1 || t[c.i].w === 'few' || !/^(days|mornings|evenings|afternoons)$/.test(c.unit) || /^(for|last|past|in|few|every)$/.test(before))) continue;
+    }
+    if (count && !corrected(t, count.j, c.i)) continue;
+    if (negated(t, c.i) && !/^(more|than|only)$/.test(before)) continue;
+    count = c;
+  }
+  if (count) return count;
+  // A bare number, read in the light of the question; "make it 3" once days are already known.
+  for (let i = 0; i < t.length; i += 1) {
+    const { n, w } = t[i], next = t[i + 1]?.w ?? '', before = t[i - 1]?.w ?? '';
+    if (n === null || n < 1 || n > 7) continue;
+    const told = turn !== 'age' && !next && /^(it|that)$/.test(before) && t[i - 2]?.w === 'make' && current.days.length > 0;
+    if (!(mine && !named) && !told) continue;
+    if (/^(minutes|hour|hours|am|pm|o|years|weeks|months|of|kids|s)$/.test(next) || /^(at|by|after|before|past|around|the|this|that|no|which|each|any)$/.test(before) || (w === 'one' && !whole)) continue;
+    if (count && !corrected(t, count.j, i)) continue;
+    count = { i, j: i + 1, n, per: null, unit: '' };
+  }
+  return count;
+}
+
+/** "Tuesday doesn't work", "Tuesdays are no good", "Tuesday is tricky". */
+function afterwards(t: readonly Token[], from: number, to: number): boolean {
+  let not = false;
+  for (let k = from; k < Math.min(to, from + 6); k += 1) {
+    if (t[k].gap === 2 || (t[k].gap === 1 && !not && k > from)) break;
+    if (/^(busy|tricky|impossible|out|taken)$/.test(t[k].w) && t[k - 1]?.w !== 'work') return !not;
+    if (not && NO_DAY.has(t[k].w)) return true;
+    if (NOT.has(t[k].w) && !notReallyNo(t, k)) not = true;
+  }
+  return false;
+}
+function chainLength(t: readonly Token[], found: readonly { i: number; j: number }[], from: number): number {
+  let n = 1;
+  for (let k = from + 1; k < found.length && t.slice(found[k - 1].j, found[k].i).every((x) => LIST_WORD.has(x.w)); k += 1) n += 1;
+  return n;
+}
+
+/* ---------------- minutes ---------------- */
+
+const nearest = (n: number): Minutes => (n < 18 ? 15 : n <= 25 ? 20 : n <= 37 ? 30 : 45);
+const SHORT = /\b(short|shorter|shortest|quick|quickest|as little as|not (too )?long)\b/;
+const LONG = /\b(longest|as long as (possible|you)|the full)\b/;
+const NOT_THAT_LONG = words("not can't don't never won't");
+const ELSEWHERE = words('commute drive stand standing sleep bus hurts');
+
+function hearMinutes({ t, flat, turn, current, patch, mark }: Ctx): void {
+  const mine = turn === 'minutes';
+  const found: { i: number; j: number; value: number }[] = [];
+  const at = (k: number) => t[k]?.w ?? '';
+  const unitAt = (k: number) => at(k) === 'minutes' || (at(k) === 'm' && t[k].start === t[k - 1].end) || (at(k) === 'ish' && at(k + 1) === 'minutes');
+  for (let i = 0; i < t.length; i += 1) {
+    const { w, n } = t[i], before = at(i - 1);
+    let value: number | null = null, start = i, j = i + 1;
+    if (w === 'half' && /^hours?$/.test(at(i + 1))) { value = 30; j = i + 2; }
+    else if (w === 'half' && /^an?$/.test(at(i + 1)) && at(i + 2) === 'hour') { value = 30; j = i + 3; }
+    else if (/^quarters?$/.test(w) && at(i + 1) === 'of' && at(i + 3) === 'hour') {
+      const three = t[i - 1]?.n === 3;
+      value = three ? 45 : 15; j = i + 4; if (three) start = i - 1;
+    } else if (w === 'quarter' && at(i + 1) === 'hour') { value = 15; j = i + 2; }
+    else if (w === 'hour' || (w === 'hours' && (t[i - 1]?.n ?? 0) > 0)) value = 60;
+    else if (n !== null && !t[i].percent) {
+      const second = t[i + 1]?.hyphen && t[i + 1].n !== null ? i + 1 : /^(to|or|and)$/.test(at(i + 1)) ? i + 2 : -1;
+      const top = second > 0 ? t[second]?.n ?? 0 : 0;
+      if (n >= 3 && unitAt(i + 1)) { value = n; j = i + 2; }
+      else if (n >= 3 && top > n && unitAt(second + 1)) { value = n; j = second + 2; }
+      else if (n >= 10 && n <= 180) {
+        const told = /^(it|that)$/.test(before) && at(i - 2) === 'make' && current.minutes !== null && n <= 90 && !(turn === 'age' && current.age !== null);
+        const other = /^(am|pm|times|days|x|years|year|s|sets|reps|pounds|lbs|kg|kilos|hour|hours|percent)$/.test(at(i + 1)) || /^(at|past|i'm|turned|until|by)$/.test(before);
+        if ((mine || told) && !other) value = n;
+      }
+    }
+    if (value === null) continue;
+    const elsewhere = /^(ago|away|drive|late|early|before|walk|sleep)$/.test(at(j)) || (!mine && (inSeg(t, i, OTHER_SPORT) || inSeg(t, i, ELSEWHERE)));
+    const tooMuch = /\btoo (long|much)\b/.test(t.slice(j, j + 5).filter((x) => x.gap < 2).map((x) => x.w).join(' '));
+    const limit = before === 'than' || before === 'over' || at(i - 2) === 'than';
+    const refused = !limit && (negated(t, i, NOT_THAT_LONG) || (before === 'no' && t[i].gap === 0 && !found.length));
+    if (!elsewhere && !tooMuch && !refused) found.push({ i: start, j, value });
+    i = j - 1;
+  }
+  const chosen = settle(t, found);
+  if (chosen) {
+    patch.minutes = nearest(chosen.value);
+    mark('minutes', chosen.i, chosen.j);
+    return;
+  }
+  if (!mine || t.length > 9) return;
+  const by = (pattern: RegExp, minutes: Minutes) => { patch.minutes = minutes; markPhrase(t, pattern, flat, (i, j) => mark('minutes', i, j)); };
+  if (ANY_DAY.test(flat)) by(ANY_DAY, 30);
+  else if (SHORT.test(flat) && !/not (too )?(short|quick)/.test(flat)) by(SHORT, 15);
+  else if (LONG.test(flat)) by(LONG, 45);
+}
+
+/* ---------------- age ---------------- */
+
+const band = (n: number): AgeBand => (n < 40 ? 'under40' : n < 50 ? '40s' : n < 60 ? '50s' : n < 70 ? '60s' : n < 80 ? '70s' : '80plus');
+const NOT_YET = words('nearly almost approaching pushing under below turning');
+const FILLER = words('about around only just now over past nearly almost approaching pushing under aged age turned turning already still a an in my early mid late the of');
+const ME = words("i'm i me");
+
+function hearAge({ t, turn, patch, mark, past }: Ctx): void {
+  const mine = turn === 'age';
+  const found: { i: number; j: number; value: number }[] = [];
+  const at = (k: number) => t[k]?.w ?? '';
+  for (let i = 0; i < t.length; i += 1) {
+    const spoken = DECADE.get(t[i].w);
+    const n = spoken ?? t[i].n;
+    const digits = spoken === undefined && n !== null && n % 10 === 0 && at(i + 1) === 's';
+    if (n === null || n < 13 || n > 115 || t[i].percent) continue;
+    let k = i - 1;
+    while (k >= 0 && t[k].seg === t[i].seg && FILLER.has(t[k].w)) k -= 1;
+    const lead = k >= 0 && t[k].seg === t[i].seg ? t[k].w : '';
+    if (/^(was|at|since)$/.test(lead)) continue; // "when I was 20"
+    const between = t.slice(k + 1, i);
+    const iAm = lead === "i'm" || (lead === 'am' && at(k - 1) === 'i');
+    const self = iAm || between.some((x) => /^(turned|turning|aged)$/.test(x.w));
+    const next = at(i + 1);
+    const old = /^years?$/.test(next) && /^(old|young|of)$/.test(at(i + 2));
+    const j = digits ? i + 2 : old ? i + 3 : i + 1;
+    if (spoken !== undefined || digits) {
+      const inMy = between.some((x) => x.w === 'my');
+      if (!mine && !(inMy && !past.has(t[i].seg) && (iAm || (turn !== 'experience' && !inSeg(t, i, TRAIN))))) continue;
+    } else {
+      if (/^(minutes|days|times|pounds|lbs|kg|kilos|stone|percent|weeks|months|reps|cm|inches|hour|hours|am|pm|feet)$/.test(next) || (/^years?$/.test(next) && !old && !self)) continue;
+      if (old && !self && inSeg(t, i, PEOPLE)) continue;
+      if (!mine && !self && !(old && inSeg(t, i, ME))) continue;
+    }
+    const early = between.some((x) => NOT_YET.has(x.w)) || (some(t, i - 3, i, words('not')) && (next === 'yet' || some(t, i - 2, i, words('quite yet'))));
+    found.push({ i, j, value: early && spoken === undefined && !digits ? n - 1 : n });
+    i = j - 1;
+  }
+  const chosen = settle(t, found);
+  if (!chosen) return;
+  patch.age = band(chosen.value);
+  mark('age', chosen.i, chosen.j);
+}
+
+/* ---------------- anything to be careful about ---------------- */
+
+type Chain = { from: number; to: number; hits: Hit[] };
+const CONNECT = words('and or my the left right lower upper both also plus a bad sore dodgy in');
+
+function hearCare(ctx: Ctx, urgent: boolean): void {
+  const { t, flat, turn, current, body, hits, patch, mark, whole } = ctx;
+  const mine = turn === 'care';
+  const known = current.care.state === 'some' ? current.care.areas : [];
+  const chains: Chain[] = [];
+  for (const h of body) {
+    if (h.kind === 'x' || ownedByGear(h, hits)) continue;
+    const last = chains[chains.length - 1];
+    const between = last ? t.slice(last.to, h.i) : [];
+    const joined = !!last && t[h.i].gap < 2 && between.every((x) => CONNECT.has(x.w) && x.gap < 2);
+    // "…, and my back is bad" is a new thought even though only small words sit between.
+    const fresh = between.some((x) => x.gap === 0 && x.w === 'and' && x.seg !== t[last.to - 1].seg);
+    if (joined && !fresh) { last.hits.push(h); last.to = h.j; } else chains.push({ from: h.i, to: h.j, hits: [h] });
+  }
+  const yes = new Set<CareArea>(), no = new Set<CareArea>();
+  const segs = new Set<number>();
+  const used: Hit[] = [];
+  const vague: Hit[] = [];
+  chains.forEach((c, k) => {
+    const before = Math.max(segStart(t, c.from), chains[k - 1]?.to ?? 0);
+    const limit = chains[k + 1]?.from ?? t.length;
+    let after = Math.min(segEnd(t, c.to - 1), limit);
+    // "My left knee, it's a bit cranky"
+    if (after < limit && /^(it|it's|they|they're|which|that's|is|are)$/.test(t[after].w) && t[after].seg === t[c.to - 1].seg + 1) after = Math.min(segEnd(t, after), limit);
+    if (someoneElse(t, c.from)) return;
+    const verdict = judge(t, before, c.from, c.to, after);
+    const wished = relieved(ctx, c);
+    for (const h of c.hits) {
+      const area = h.id as CareArea;
+      if (h.kind === 'vague') { if (verdict !== 'fine') vague.push(h); continue; }
+      const prior = chains[k - 1];
+      // "My knee is a bit wobbly" is about the knee.
+      if (h.kind === 'sick' && area === 'balance' && prior && t[h.i].seg === t[prior.to - 1].seg && prior.hits.some((p) => p.kind === 'area')) continue;
+      if (verdict === 'fine' && !wished) { no.add(area); used.push(h); continue; }
+      const plain = mine && (area !== 'other' || /^(my|a)$/.test(t[h.i - 1]?.w ?? ''));
+      if (!(plain || h.kind === 'sick' || verdict === 'bad' || wished)) continue;
+      yes.add(area); used.push(h); segs.add(t[h.i].seg); segs.add(t[after - 1].seg);
+    }
+  });
+  if (vague.length && !yes.size) { yes.add('other'); used.push(vague[0]); segs.add(t[vague[0].i].seg); }
+  for (const a of yes) no.delete(a);
+
+  const asked = mine && known.length > 0;
+  const worse = asked ? gettingWorse(flat, true) : yes.size ? gettingWorse(mine ? flat : flatten(t.filter((x) => segs.has(x.seg))), false) : null;
+  const passes = PASS.test(flat) || (UNSURE.test(flat) && !asked);
+  if (urgent && mine && !yes.size && !known.length) yes.add('other');
+
+  const added = [...yes].filter((a) => !known.includes(a));
+  const areas = CARE_AREAS.map((o) => o.id).filter((a) => (known.includes(a) && !no.has(a)) || yes.has(a));
+  const touched = yes.size > 0 || known.some((a) => no.has(a)) || (asked && worse !== null);
+  if (touched && areas.length) {
+    // A new sore spot reopens the question; a plain "no" about the old one does not cover it.
+    const kept: Worsening | null = current.care.state !== 'some' || (added.length > 0 && current.care.worsening === 'no') ? null : current.care.worsening;
+    const said = worse && (!added.length || worse.firm || worse.value !== 'no') ? worse.value : null;
+    const care: Care = { state: 'some', areas, worsening: said ?? kept };
+    patch.care = care;
+  } else if (touched && known.length) {
+    patch.care = mine && NO_TROUBLE.test(flat) ? { state: 'none', areas: [], worsening: null } : NO_CARE;
+  } else if (mine && known.length && !passes && /^(no|nothing|none|that's (it|all|everything))\b/.test(flat)) {
+    patch.care = current.care; // "nothing else"
+  } else if (mine && !known.length && !passes && NO_TROUBLE.test(flat) && !/\b(except|apart from|other than|besides|but|just|only)( for)? my\b/.test(flat)) {
+    patch.care = { state: 'none', areas: [], worsening: null };
+  } else if (!mine && current.care.state === 'unasked' && /\b(no (injuries|health problems|aches or pains)|nothing hurts|don't have any (injuries|health problems))\b/.test(flat)) {
+    patch.care = { state: 'none', areas: [], worsening: null };
+  } else return;
+  for (const h of used) mark('care', h.i, h.j);
+  if (!used.length && whole) mark('care', 0, t.length);
+}
+
+const ownedByGear = (h: Hit, hits: readonly Hit[]) => hits.some((g) => ((g.kind === 'gear' && g.id !== 'none') || (g.kind === 'x' && g.id === 'train')) && g.i < h.j && g.j > h.i);
+
+/** Away from the care question, "without my knees hurting" names both a goal and something to be careful with. */
+function relieved({ t, turn }: Ctx, c: Chain): boolean {
+  const s = segStart(t, c.from), e = segEnd(t, c.to - 1);
+  const relief = some(t, s, e, RELIEF) || (t[s].w === 'so' && some(t, s, e, NOT)) || /\bno more\b/.test(t.slice(s, c.from).map((x) => x.w).join(' '));
+  return turn !== 'care' && relief && some(t, s, e, PAIN);
+}
+
+function someoneElse(t: readonly Token[], i: number): boolean {
+  for (let k = i - 1; k >= 0 && t[k].seg === t[i].seg; k -= 1) {
+    if (PEOPLE.has(t[k].w) || /^(his|her|their|your|he|she|she's|he's)$/.test(t[k].w)) return true;
+    if (/^(my|i|i've|i'm|i'd)$/.test(t[k].w)) return false;
+  }
+  return false;
+}
+
+/** What is said about a body part: trouble, fine, or nothing either way. */
+function judge(t: readonly Token[], before: number, from: number, to: number, after: number): 'bad' | 'fine' | null {
+  // In front: "no back pain", "nothing wrong with my knees", "not my knees", "don't have a bad back".
+  for (let k = from - 1; k >= before; k -= 1) {
+    const w = t[k].w, next = t[k + 1]?.w ?? '';
+    if (w === 'no' && t[k + 1].gap === 0 && !/^(more|my|i|it's|it|i've|longer)$/.test(next)) return 'fine';
+    if (w === 'not' && /^(my|the|a|in)$/.test(next) && k + 3 >= from) return 'fine';
+    if (w === 'nothing' && next === 'wrong') return 'fine';
+    if (/^(don't|never|haven't|without)$/.test(w) && /^(have|had|got|any)$/.test(next)) return 'fine';
+  }
+  // Behind: "is a bit cranky", "are fine", "don't hurt", "isn't great".
+  let not = false;
+  for (let k = to; k < Math.min(after, to + 9); k += 1) {
+    const w = t[k].w, prev = t[k - 1]?.w ?? '';
+    if (w === 'what' && /^(it|they)$/.test(t[k + 1]?.w ?? '')) return 'bad';
+    if (w === 'right' && not) return 'bad';
+    if (w === 'better') { if (not || /^(is|are|all|much|now|been|they're|it's|feel|feels|gotten|got)$/.test(prev)) return 'bad'; continue; }
+    if (FINE.has(w)) return not ? 'bad' : 'fine';
+    if (BAD.has(w)) return not && !/^(too|that|so|as)$/.test(prev) ? 'fine' : 'bad';
+    if (NOT.has(w) && w !== "can't") not = true;
+  }
+  return some(t, before, to, BAD) ? 'bad' : null;
+}
+
+const NO_TROUBLE = /^((oh|well|um|uh|er|hmm|honestly|actually|luckily|thankfully),? )*(no|none|nothing|never|not (really|that i|at all|right now|at the moment|especially|particularly|currently)|all (good|fine|clear|ok|okay)|i'm (all |totally |perfectly |pretty |very )?(good|fine|ok|okay|healthy|great)|fit|healthy|(i )?don't think so)\b|\bno (injuries|problems|issues|aches|pains|pain|trouble|conditions|concerns)\b|\bnothing (hurts|wrong|comes to mind)\b|\bdon't have (any|anything)\b|\beverything (is |works |feels )?(fine|good|ok|okay|great|works)\b/;
+
+const WORSE = /\b(worse|worsening|worsened|severe|severely|excruciating|unbearable|agony|agonizing|agonising|(really|very|so|pretty) (bad|painful|sore)|new (pain|injury|problem|thing|one)|brand new|(is|it's|are|they're|quite|fairly|very|pretty|or) new|recent|recently|sudden|suddenly|just (started|happened|hurt|injured|pulled|tweaked|had)|started (hurting|aching|last|this|recently|yesterday)|yesterday|this (week|morning)|last (week|night)|(few|couple of|several|2|3) (days|weeks) ago|flared|flaring|more than (it|they) (did|used)|hurts more|getting (really |very |more )?(bad|painful|sore|stiffer))\b/g;
+const OLD = /\b(old|years|ages|decades|long time|forever|always (been|had|like)|the same|same as|stable|settled|healed|better|improving|improved|chronic|childhood|lifelong|just how it is)\b/;
+
+/** The answer to "is any of it new, severe or getting worse?". `firm` when the words themselves say so, not only a "no". */
+function gettingWorse(flat: string, asked: boolean): { value: Worsening; firm: boolean } | null {
+  let denied = false, depends = false;
+  WORSE.lastIndex = 0;
+  for (let m = WORSE.exec(flat); m; m = WORSE.exec(flat)) {
+    const lead = flat.slice(0, m.index).split(/[.,]|\bbut\b|\band (?=it|my|i\b)/).pop() ?? '';
+    const tail = flat.slice(m.index + m[0].length);
+    if (/\b(not|no|isn't|hasn't|never|nothing|don't|doesn't|wasn't|aren't|haven't|none|without|nor|neither)\b/.test(lead)) { denied = true; continue; }
+    if (/ new$/.test(m[0]) && /^ (knee|hip|shoulder|joint)/.test(tail)) continue;
+    if (m[0] === 'worse' && /^ (in|on|when|after|with|at|if)\b/.test(tail) && !/\b(getting|got|gotten)( \w+){0,2} $/.test(lead)) { depends = true; continue; }
+    return { value: 'yes', firm: true };
+  }
+  if (depends) return asked ? { value: 'unsure', firm: true } : null;
+  if (!asked) return denied ? { value: 'no', firm: true } : null;
+  if (/^(yes,? )?(it's )?(a bit )?new\b/.test(flat) && !/\bnew (knee|hip|shoulder)/.test(flat)) return { value: 'yes', firm: true };
+  if (UNSURE.test(flat) || /\b(maybe|perhaps|possibly|can't tell|hard to tell|might be|could be|not (getting )?(any )?better)\b/.test(flat)) return { value: 'unsure', firm: true };
+  const old = OLD.test(flat);
+  if (/^((well|um|uh|i think),? )*(yes|it is|they are|definitely|afraid so|i think so|probably|all of|unfortunately)\b/.test(flat)) return { value: old || denied ? 'unsure' : 'yes', firm: true };
+  if (denied) return { value: 'no', firm: true };
+  if (old || /^((well|um|uh|oh),? )*(no\b(?! (more|idea|comment))|none|nothing|neither|not (really|at all|that i|new|any more)|(i )?don't think so)/.test(flat)) return { value: 'no', firm: false };
+  if (/\b(a bit|a little|sometimes|kind of|sort of|comes and goes)\b/.test(flat) && !/\b(my|and|also)\b/.test(flat)) return { value: 'unsure', firm: false };
+  return null;
+}
+
+/* ---------------- the other things people say ---------------- */
+
+const PASS = /^((ok|okay|um|uh|well|please|i'll|i'd|let's|can we|can i|could we|could i|just|yes|no|like to|i want to|want to|maybe),? )*(skip|pass|next)\b(?! (out|week|to))|\b(rather|prefer) not( to)?( (say|share|answer|tell|talk|discuss|get into|go into|mention|disclose)\b|[.,]|$)|\b(don't|not going to|won't|not)( really)?( want to| wish to| like to| care to)? (say|share|answer|tell you|discuss|telling|saying|sharing)\b|\bno comment\b|\bnone of your\b|\bmind your own\b|\b(it's|that's|is|keep (it|that|this)|a bit)( \w+)? (private|personal|to myself|a secret|my secret)\b|^(private|personal)\b|\bnever tells?\b|\bleave (it|that|this) (blank|out)\b|\bmove on\b|\bcome back to (it|that|this)\b|\bask me later\b/;
+const UNSURE = /\b(not (really |quite |too |entirely |so |that )?(sure|certain)|unsure|don't (really )?know|dunno|no (idea|clue)|haven't (a clue|decided|thought)|hard to say|can't (decide|say)|couldn't say|you tell me)\b/;
+const WHY_ASK = /(^|[.,] |\b(but|so|and|um|sorry|ok|okay|wait|hang on) )why\b(?! not\b)|\bwhy (do|does|are|would|is|should|did) (you|it|that|this|we|i)\b|(^|[.,] )(what for|what's (that|this|it) for|how come)\b|\bwhat do you (need|want) (that|this|it|my \w+)( for)?\b|\bdoes (it|that|this) (really )?matter\b/;
+const WHY_NOT = /\b(that's|that is|which is|reason|know|sure|this is) why\b/;
+
+/** The question about the question is not an answer: drop its sentence and listen to the rest. */
+function withoutWhy(t: Token[]): Token[] {
+  let from = t.findIndex((x) => x.w === 'why');
+  if (from < 0) from = t.findIndex((x) => /^(what|what's|how|does)$/.test(x.w));
+  if (from < 0) return t;
+  while (from > 0 && t[from].gap === 0) from -= 1;
+  let to = from + 1;
+  while (to < t.length && t[to].gap < 2) to += 1;
+  return [...t.slice(0, from), ...t.slice(to)];
+}
+
+const HARD_TO_SEE = /\b(bigger|larger|big|large) (text|words|letters|writing|print|font|type|button|buttons)\b|\b(text|words|letters|writing|print|font|type|it|this|things|screen|everything)( \w+){0,4} (bigger|larger|clearer|too small|tiny|blurry|fuzzy|faint|hard to (read|see))\b|\b(can't|hard to|difficult to|struggle to|struggling to|trouble|couldn't|barely) (really |quite |even |actually )?(read|see|reading|seeing)\b(?! (myself|why|how|the point|any|a |doing))|\bsquint|\bhigh(er)? contrast\b|\b(poor|bad|failing|low|terrible) (eyesight|vision|sight|eyes)\b|\b(eyesight|vision|sight|eyes) (isn't|aren't|is|are) (bad|poor|going|great|what|not|terrible|failing|good)\b|\beasier to (see|read)\b/;
+const AS_IT_WAS = /\b(back to (normal|standard)|make (it|this|the text|the words) smaller|too big|(standard|normal|regular) (look|text|size|one))\b/;
+
+function hearLook(flat: string, turn: TurnId): Heard['look'] {
+  if (/\b(no need|don't|doesn't|not|needn't|won't)( \w+){0,5} (bigger|larger|easier)\b/.test(flat)) return turn === 'look' ? 'standard' : null;
+  if (HARD_TO_SEE.test(flat) && !/\b(no trouble|eyes are (good|great)|sight is (good|great))\b/.test(flat)) return 'clear';
+  if (AS_IT_WAS.test(flat)) return 'standard';
+  if (turn !== 'look') return null;
+  if (/\b(bigger|larger|easier|clearer|big one|large one|zoom|(clear|second) (one|look|version))\b/.test(flat)) return 'clear';
+  if (/\b(not|isn't|aren't) (very |so |that |too |really )?(good|great|easy|comfortable|fine|ok|okay|clear)\b/.test(flat)) return 'clear';
+  if (/\b(yes|fine|good|ok|okay|great|perfect|perfectly|comfortable|happy|easy|clear|normal|standard|leave it|keep|as (it )?is|like this|no (problem|trouble)|alright|clearly|(can|could) (read|see))\b/.test(flat)) return 'standard';
+  if (/^(no|not (really|quite|very|much))\b|\b(glasses|small|squinting|tiny|eyes|struggle|hard)\b/.test(flat)) return 'clear';
+  return null;
+}
+
+/* ---------------- get help now ---------------- */
+
+const CHEST = words('pain pains pressure tight tightness tightening hurts hurting hurt heavy heaviness squeezing crushing ache aches aching burning discomfort');
+const LIMB = words('arm arms leg legs foot hand ankle wrist finger limb knee face elbow toe toes fingers feet hands shoulder side');
+const LIMB_WRONG = words('deformed misshapen crooked blue pale numb dead');
+const DENY = words("no not never without don't haven't isn't doesn't didn't hasn't none aren't wasn't nor neither");
+
+/** Present-tense words that match the red flags the app already lists. A false alarm is better than a miss. */
+function soundsUrgent(t: readonly Token[]): boolean {
+  for (let s = 0; s < t.length;) {
+    const e = segEnd(t, s);
+    if (urgentClause(t, s, e)) return true;
+    s = e;
+  }
+  return false;
+}
+
+function urgentClause(t: readonly Token[], s: number, e: number): boolean {
+  const part = t.slice(s, e).map((x) => x.w), line = part.join(' ');
+  const now = /\b(now|today|still|again|keep|keeps)\b/.test(line);
+  if (!now && /\b(years ago|used to|when i was|in the past|decades ago|as a (kid|child)|history of|months ago|long time ago)\b/.test(line)) return false;
+  const find = (set: ReadonlySet<string>) => part.findIndex((w) => set.has(w));
+  /** Denied when a "no" comes before the first word, or between the two. */
+  const denied = (a: number, b = a) => {
+    for (let k = Math.max(a, b) - 1; k >= 0; k -= 1) {
+      if (DENY.has(part[k]) && !(part[k] === 'no' && /^(my|i|i've|i'm)$/.test(part[k + 1] ?? ''))) return true;
+      if (k < Math.min(a, b) && /^(my|i|i'm|it|it's|just)$/.test(part[k])) return false;
+    }
+    return false;
+  };
+  const says = (pattern: RegExp) => { const m = pattern.exec(line); return !!m && !denied(line.slice(0, m.index).split(' ').filter(Boolean).length); };
+
+  const chest = part.indexOf('chest'), chestSign = find(CHEST);
+  if (chest >= 0 && chestSign >= 0 && !denied(chest, chestSign)) return true;
+  if (says(/\bhaving a (heart attack|stroke)\b/)) return true;
+  if (/\b(can't|couldn't|struggling to|struggle to|hard to|difficult to|unable to|barely) (even |really |hardly |properly )?(breathe|catch my breath|get my breath|get (enough )?air)\b/.test(line)) return true;
+  if (says(/\b(short(ness)? of breath|trouble breathing|difficulty breathing|problems breathing|gasping|breathing is (hard|difficult|bad))\b/)) return true;
+  if (says(/\b(out of breath|breathless|breathlessness|winded)\b/) && /\b(very|really|severe|severely|sudden|suddenly|sitting|resting|rest|lying|nothing|always|constantly|unusual|unusually|lately|now|keep|extremely|badly|time)\b/.test(line)) return true;
+  if (says(/\b(fainted|fainting|(feel|feeling|going to|might|nearly|almost|about to) faint|pass(ed|ing) out|pass out|black(ed|ing)? out|blackouts?|collapsed)\b/)) return true;
+  if (says(/\b(numb|numbness|paralysed|paralyzed|paralysis)\b/)) return true;
+  if (/\bcan't (feel|move) my (face|arm|arms|leg|legs|foot|feet|hand|hands|side)\b(?! (above|over|past|much|very|as|behind|higher))/.test(line) || /\b(no feeling|lost (all )?feeling) in (my|one|half)\b/.test(line)) return true;
+  if (says(/\b(sudden|suddenly)\b/) && /\b(weak|weakness)\b/.test(line)) return true;
+  if (says(/\b(weak|weakness)\b/) && /\b(one side|one arm|one leg|my face|down (my|one) (left |right )?side)\b/.test(line)) return true;
+  if (says(/\bmarked weakness\b/) || says(/\b(droop|drooping|droopy|drooped)\b/)) return true;
+  if (says(/\b(slurred|slurring|trouble (speaking|talking)|difficulty (speaking|talking))\b/) || /\bcan't (speak|talk|get my words out)\b(?! (right now|now|long|about|here|at|to|for))/.test(line)) return true;
+  if (says(/\b(bladder|bowel|bowels)\b/) && !/\b(years|always|old)\b/.test(line)) return true;
+  if (says(/\b(incontinent|incontinence|wet myself|soiled)\b/) || /\bcan't (pee|wee|urinate|pass urine|hold my (pee|urine|bladder))\b/.test(line) || says(/\blost control of my\b/)) return true;
+  if (says(/\b(urine|pee|wee)\b/) && /\b(dark|brown|cola|tea|coke|black|red|blood|bloody)\b/.test(line)) return true;
+  if (says(/\b(severe|extreme|unexpected|unbearable|excruciating) muscle pain\b/)) return true;
+  const limb = find(LIMB), wrong = find(LIMB_WRONG);
+  if (limb >= 0 && wrong >= 0 && !denied(limb, wrong) && !(part[wrong] === 'dead' && wrong < limb)) return true;
+  if (limb >= 0 && !/\bcold (feet|hands)\b|\balways\b/.test(line) && says(/\b(is|has gone|gone|feels|looks|went|turned) (very |really |all |ice |stone |freezing )?cold\b/)) return true;
+  if (limb >= 0 && says(/\b(wrong (way|angle)|sticking out|out of place|is dislocated|looks (wrong|bent))\b/)) return true;
+  return false;
+}
+
+/* ---------------- where the words are ---------------- */
+
+/** Finds the tokens behind a match in the flattened text. */
+function markPhrase(t: readonly Token[], pattern: RegExp, flat: string, mark: (i: number, j: number) => void): void {
+  const m = pattern.exec(flat);
+  if (!m) return;
+  const from = flat.slice(0, m.index).split(' ').filter(Boolean).length;
+  mark(from, Math.min(t.length, from + m[0].split(' ').length));
+}
+
+function toSpans(marks: readonly { i: number; j: number; slot: SlotId }[], t: readonly Token[]): HeardSpan[] {
+  const taken = new Uint8Array(t.length);
+  for (const m of marks) taken.fill(1, m.i, m.j);
+  const spans = marks.map((m) => {
+    let i = m.i;
+    // Take the small words that belong to it: "keep up with my grandkids", "bad back", "in the garage".
+    while (i > 0 && t[i].gap === 0 && !taken[i - 1] && LEAD[m.slot].has(t[i - 1].w)) i -= 1;
+    while (i < m.i && m.slot !== 'place' && TRIM.has(t[i].w)) i += 1;
+    return { start: t[i].start, end: t[Math.max(m.j, m.i + 1) - 1].end, slot: m.slot };
+  }).sort((a, b) => a.start - b.start || b.end - a.end);
+  const out: HeardSpan[] = [];
+  for (const s of spans) {
+    const last = out[out.length - 1];
+    if (last && s.start < last.end) continue;
+    out.push(s);
+  }
+  return out;
+}

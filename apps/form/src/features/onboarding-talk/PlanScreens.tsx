@@ -1,0 +1,401 @@
+// What the talk turns into: your words read back, the first plan with the word behind each choice, one gentle move
+// together, and keeping it. The first workout is always confirmed by name and never starts by itself.
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Icon } from '../shared/icons';
+import { CoachMove } from './Moves';
+import { DAY_KEYS, DAY_SHORT, firstPlan, saidFor, sentence, slotPhrase, swapsFor, yours, type Answers, type Move, type SlotId } from './model';
+import { Btn, Panel, T, focusRing, useTalk } from './parts';
+import { Mark, Sentence, Spoken } from './Sentence';
+import { talkLayout as L, talkMotion as M, talkSpace as sp, talkStroke as stroke, talkType, topicColor } from './tokens';
+
+const DAY_NAME = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' } as const;
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five'] as const;
+
+function Page({ children, footer, testID, scroller }: { children: ReactNode; footer?: ReactNode; testID: string; scroller?: Ref<ScrollView> }) {
+  const { c, large } = useTalk();
+  const insets = useSafeAreaInsets();
+  const foot = footer ? <View style={[s.footer, { backgroundColor: c.table, paddingBottom: insets.bottom + sp.md }, large && s.footerLoose]}>{footer}</View> : null;
+  return (
+    <>
+      <ScrollView ref={scroller} style={s.fill} contentContainerStyle={s.page} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" testID={testID}>
+        {children}
+        {large ? foot : null}
+      </ScrollView>
+      {large ? null : foot}
+    </>
+  );
+}
+
+export function setsLine(move: Move): string {
+  const same = move.sets.every((n) => n === move.sets[0]);
+  return `${move.sets.length} sets · ${same ? move.sets[0] : move.sets.join(', then ')} ${move.unit}`;
+}
+
+/* ---------------- what I heard ---------------- */
+
+export function RecapScreen({ answers, onWord, onPlan, setAnswers }: { answers: Answers; onWord: (slot: SlotId) => void; onPlan: () => void; setAnswers: (a: Answers) => void }) {
+  const { c, forced, scale } = useTalk();
+  const segments = useMemo(() => sentence(answers, null), [answers]);
+  const [naming, setNaming] = useState(false);
+  return (
+    <Page testID="talk-recap" footer={<Btn label="That’s me. Make my plan" onPress={onPlan} testID="talk-make-plan" />}>
+      <Spoken text="So here’s what I heard." header />
+      <Sentence segments={segments} active={null} onWord={onWord} landing={[]} role="title" />
+      <T role="small" color={c.soft}>Not quite? Tap any colored words to change them.</T>
+      {naming || answers.name ? (
+        <View style={s.nameRow}>
+          <T role="strong">And I’m</T>
+          <TextInput testID="talk-name" value={answers.name} onChangeText={(name) => setAnswers({ ...answers, name })} placeholder="your first name" placeholderTextColor={c.soft} maxLength={40}
+            accessibilityLabel="What should I call you? Optional" autoFocus={naming && !answers.name} allowFontScaling={!forced}
+            style={[s.name, { color: c.ink, borderColor: c.chipLine, backgroundColor: c.paper, fontFamily: talkType.strong.fontFamily, fontSize: talkType.strong.fontSize * Math.min(scale, 1.5) }]} />
+        </View>
+      ) : <Btn kind="quiet" icon="plus" label="Add my name, if I like" onPress={() => setNaming(true)} testID="talk-add-name" style={s.start} />}
+    </Page>
+  );
+}
+
+/* ---------------- the first plan ---------------- */
+
+export function PlanScreen({ answers, onWord, onOn, width }: { answers: Answers; onWord: (slot: SlotId) => void; onOn: () => void; width: number }) {
+  const { c, reduceMotion } = useTalk();
+  const plan = useMemo(() => firstPlan(answers), [answers]);
+  const [open, setOpen] = useState<string | null>(null);
+  const page = useRef<ScrollView>(null);
+  const tops = useRef<Record<string, number>>({});
+  // An opened movement comes up under the picture, once the row that closed has let go of its space.
+  useEffect(() => {
+    if (!open) return undefined;
+    const t = setTimeout(() => page.current?.scrollTo({ y: Math.max(0, (tops.current.list ?? 0) + (tops.current[open] ?? 0) - sp.sm), animated: !reduceMotion }), 60);
+    return () => clearTimeout(t);
+  }, [open, reduceMotion]);
+  const [swapped, setSwapped] = useState<Readonly<Record<string, Move>>>({});
+  const moves = plan.moves.map((m) => swapped[m.pattern] ?? m);
+  const name = answers.name.trim();
+  if (plan.onHold) {
+    return (
+      <Page testID="talk-plan" footer={<Btn label="Carry on" onPress={onOn} testID="talk-plan-on" />}>
+        <Spoken text="Your workout can wait a little." header />
+        <T>{`You told me something is new, severe or getting worse, so I haven’t given you movements that load ${yours(slotPhrase('care', answers) ?? 'the sore area')}.`}</T>
+        <T>Once a clinician has had a look, come back and tell me. Everything else you said is still here.</T>
+        <Btn kind="second" label="Change what I said" onPress={() => onWord('care')} testID="talk-plan-care" />
+      </Page>
+    );
+  }
+  return (
+    <Page testID="talk-plan" scroller={page} footer={<Btn label="I like it" onPress={onOn} testID="talk-plan-on" />}>
+      <View style={s.tight}>
+        <T role="strong" color={c.action}>{name ? `${name}, this is your first plan` : 'Your first plan'}</T>
+        <Spoken text={plan.title} role="hero" header />
+        <T>{plan.reason}</T>
+      </View>
+      <Sessions answers={answers} />
+      <View style={s.tight}>
+        <T role="title" accessibilityRole="header">{`${moves.length} moves, in this order`}</T>
+        <T role="small" color={c.soft}>{`Starts with a ${plan.warmup}-minute warm-up. Rest about ${plan.restSeconds} seconds between sets.`}</T>
+      </View>
+      <View style={s.moves} onLayout={(e) => { tops.current.list = e.nativeEvent.layout.y; }}>
+        {moves.map((move, i) => (
+          <View key={move.pattern} onLayout={(e) => { tops.current[move.pattern] = e.nativeEvent.layout.y; }}><MoveRow move={move} index={i} answers={answers} open={open === move.pattern} width={width} onWord={onWord}
+            onToggle={() => setOpen(open === move.pattern ? null : move.pattern)} onSwap={(next) => setSwapped((all) => ({ ...all, [move.pattern]: next }))} /></View>
+        ))}
+      </View>
+      {plan.leftOut.length ? (
+        <View style={[s.left, { backgroundColor: c.carefulFill }]}>
+          <T role="strong" color={c.carefulInk}>Waiting for now</T>
+          <T color={c.carefulInk}>{`${plan.leftOut.map((l) => l.name.toLowerCase()).join(', ')}. ${plan.leftOut[0].why}`}</T>
+        </View>
+      ) : null}
+    </Page>
+  );
+}
+
+const STAGES = ['First workout', 'Same moves, smoother', 'One small step up', 'Your favorites again', 'Steady practice', 'Easy version', 'Easy version'] as const;
+function Sessions({ answers }: { answers: Answers }) {
+  const { c } = useTalk();
+  const days = DAY_KEYS.filter((d) => answers.days.includes(d));
+  if (!days.length) return null;
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.sessions} contentContainerStyle={s.sessionsRow} testID="talk-upcoming" accessibilityLabel="Coming up">
+      {days.map((d, i) => (
+        <Bob key={d} index={i}>
+          <View style={[s.session, { backgroundColor: i === 0 ? topicColor.days : c.tableDeep }]} accessible accessibilityLabel={`${DAY_NAME[d]}: ${STAGES[i]}`}>
+            <T role="title">{DAY_SHORT[d]}</T>
+            <T role="small">{STAGES[i]}</T>
+          </View>
+        </Bob>
+      ))}
+    </ScrollView>
+  );
+}
+
+/** Arrives like something set down on a table: a small drop and a settle. */
+function Bob({ index, children, style }: { index: number; children: ReactNode; style?: object }) {
+  const { reduceMotion } = useTalk();
+  const drop = useSharedValue(reduceMotion ? 1 : 0);
+  useEffect(() => { drop.value = reduceMotion ? 1 : withDelay(80 + index * 60, withSpring(1, M.land)); }, [drop, index, reduceMotion]);
+  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - drop.value) * -18 }, { rotate: `${(1 - drop.value) * (index % 2 ? -3 : 3)}deg` }] }));
+  return <Reanimated.View style={[style, motion]}>{children}</Reanimated.View>;
+}
+
+function MoveRow({ move, index, open, onToggle, onSwap, onWord, answers, width }: {
+  move: Move; index: number; open: boolean; onToggle: () => void; onSwap: (move: Move) => void; onWord: (slot: SlotId) => void; answers: Answers; width: number;
+}) {
+  const { c, reduceMotion, large } = useTalk();
+  const others = swapsFor(move.pattern, answers).filter((m) => m.id !== move.id);
+  const said = saidFor(move, answers);
+  const grow = useSharedValue(open ? 1 : 0);
+  useEffect(() => { grow.value = reduceMotion ? (open ? 1 : 0) : withSpring(open ? 1 : 0, M.land); }, [open, grow, reduceMotion]);
+  const figure = useAnimatedStyle(() => ({ transform: [{ scale: 0.72 + grow.value * 0.28 }] }));
+  const big = Math.min(width - L.gutter * 4, 250);
+  return (
+    <Bob index={index}>
+      <View style={[s.move, open && { backgroundColor: c.paper }]} testID={`talk-move-${move.pattern}`}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${move.name}. ${setsLine(move)}. ${move.weighted ? move.load : 'Bodyweight'}`} accessibilityHint={open ? 'Closes the details' : 'Shows how to do it, every set and the reason'}
+          onPress={onToggle} testID={`talk-move-${move.pattern}-open`} style={(state) => [s.moveHead, large && s.moveHeadLarge, state.pressed && { backgroundColor: c.tableDeep }, (state as { focused?: boolean }).focused && focusRing(c)]}>
+          <View style={[s.thumb, { backgroundColor: topicColor[move.because[0] ?? 'goal'] }]}><CoachMove clip={move.clip} size={76} playing={false} reduceMotion={false} weighted={move.weighted} /></View>
+          <View style={s.moveText}>
+            <T role="strong">{move.name}</T>
+            <T role="small" color={c.soft}>{setsLine(move)}</T>
+            {said ? <View style={s.because}><T role="small" color={c.soft}>you said</T><Mark slot={said.slot} text={said.text} /></View> : null}
+          </View>
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={sp.xl + 2} color={c.action} />
+        </Pressable>
+        {open ? (
+          <View style={s.detail}>
+            <Reanimated.View style={[s.figure, figure]}><CoachMove clip={move.clip} size={big} playing reduceMotion={reduceMotion} weighted={move.weighted} /></Reanimated.View>
+            <T role="small" color={c.soft} center>Shown from the side. This figure doesn’t turn.</T>
+            <View style={s.cues}>
+              {move.cues.map((cue, i) => <View key={cue} style={s.cue}><View style={[s.cueDot, { backgroundColor: topicColor.experience }]}><T role="smallStrong" allowFontScaling={false}>{String(i + 1)}</T></View><T style={s.fill}>{cue}</T></View>)}
+            </View>
+            <View style={s.sets} accessible accessibilityLabel={move.sets.map((n, i) => `Set ${i + 1}, ${n} ${move.unit}`).join('. ')}>
+              {move.sets.map((n, i) => (
+                <Bob key={i} index={i + 1}><View style={[s.set, { backgroundColor: c.tableDeep }]}><T role="title">{String(n)}</T><T role="small">{i === 0 ? `${move.unit}, set 1` : `set ${i + 1}`}</T></View></Bob>
+              ))}
+              <T role="small" style={s.load}>{move.weighted ? `Use ${move.load}.` : move.load === 'Bodyweight' ? 'Bodyweight only.' : `Use ${move.load}.`}</T>
+            </View>
+            <View style={s.tight}><T role="strong">Why this one</T><T>{move.why}</T></View>
+            <View style={s.pair}>
+              {others[0] ? <Btn kind="second" icon="repeat" label={`Swap for ${lower(others[0].name)}`} onPress={() => onSwap(others[0])} testID={`talk-swap-${move.pattern}`} /> : null}
+              {move.because[0] ? <Btn kind="quiet" label="Change what I said" onPress={() => onWord(move.because[0])} testID={`talk-because-${move.pattern}`} /> : null}
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </Bob>
+  );
+}
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/* ---------------- a gentle way in ---------------- */
+
+export function StartScreen({ answers, practised, setPractised, onOn, onFull, note, width }: { onFull: () => void; note: string; answers: Answers; practised: number; setPractised: (n: number) => void; onOn: () => void; width: number }) {
+  const { c } = useTalk();
+  const plan = useMemo(() => firstPlan(answers), [answers]);
+  const [mode, setMode] = useState<'choose' | 'together'>('choose');
+  const [nudge, setNudge] = useState<string | null>(null);
+  const first = plan.moves[0];
+  const day = DAY_KEYS.find((d) => answers.days.includes(d));
+  if (mode === 'together' && first) return <Together move={first} practised={practised} setPractised={setPractised} onOn={onOn} width={width} />;
+  return (
+    <>
+      <Page testID="talk-begin">
+        <Spoken text={first ? 'No rush. How would you like to begin?' : 'No rush at all.'} header />
+        {first ? (
+          <Bob index={0}>
+            <Pressable testID="talk-try" accessibilityRole="button" accessibilityLabel={`Try one move together: ${first.name}. About a minute.`} onPress={() => setMode('together')}
+              style={(state) => [s.invite, { backgroundColor: state.pressed ? topicColor.goal : c.tableDeep }, (state as { focused?: boolean }).focused && focusRing(c)]}>
+              <View style={s.inviteText}><T role="title">Try one move with me</T><T>{`${first.name}, three slow ones. About a minute.`}</T></View>
+              <CoachMove clip={first.clip} size={112} playing={false} reduceMotion={false} />
+            </Pressable>
+          </Bob>
+        ) : null}
+        {day ? (
+          <View style={s.tight}>
+            <T role="strong">{`Or meet me on ${DAY_NAME[day]}`}</T>
+            <T role="small" color={c.soft}>One quiet reminder on workout days. Rest days stay quiet.</T>
+            <View style={s.pair}>
+              {['Morning', 'Evening', 'No reminder'].map((label) => (
+                <Pressable key={label} testID={`talk-nudge-${label.split(' ')[0].toLowerCase()}`} accessibilityRole="radio" accessibilityState={{ checked: nudge === label }} aria-checked={nudge === label} onPress={() => setNudge(label)}
+                  style={(state) => [s.nudge, { backgroundColor: nudge === label ? topicColor.days : c.chip, borderColor: nudge === label ? c.ink : c.chipLine }, (state as { focused?: boolean }).focused && focusRing(c)]}><T role="strong">{label}</T></Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
+        {note ? <T role="strong" color={c.action} accessibilityLiveRegion="polite" testID="talk-start-note">{note}</T> : null}
+        <View style={s.fill} />
+        <Btn label={nudge && day ? `See you ${DAY_NAME[day]}` : 'Keep it for later'} onPress={onOn} testID="talk-later" />
+        {first ? <Btn kind="quiet" label="Start the whole workout now" onPress={onFull} testID="talk-full" /> : null}
+      </Page>
+    </>
+  );
+}
+
+/** Names the workout and everything in it. Nothing begins until someone says so here. */
+export function ConfirmPanel({ answers, onStart, onClose }: { answers: Answers; onStart: () => void; onClose: () => void }) {
+  const { c } = useTalk();
+  const plan = useMemo(() => firstPlan(answers), [answers]);
+  return (
+    <Panel title={`Start “${plan.title}”?`} onClose={onClose} testID="talk-confirm"
+      actions={<><Btn label="Start workout" onPress={onStart} testID="talk-confirm-start" /><Btn kind="quiet" label="Not yet" onPress={onClose} testID="talk-confirm-no" /></>}>
+      <T>{`About ${plan.minutes} minutes, with a ${plan.warmup}-minute warm-up first.`}</T>
+      {plan.moves.map((m) => <View key={m.id} style={s.confirmRow}><T role="strong" style={s.fill}>{m.name}</T><T role="small" color={c.soft}>{setsLine(m)}</T></View>)}
+    </Panel>
+  );
+}
+
+const TOGETHER = ['Ready when you are.', 'Lovely. Slow is good.', 'Two. Keep breathing.', 'That’s it. You’ve started.'] as const;
+/** Three reps at your own pace. Tap after each one; stop whenever you like. */
+function Together({ move, practised, setPractised, onOn, width }: { move: Move; practised: number; setPractised: (n: number) => void; onOn: () => void; width: number }) {
+  const { c, reduceMotion, large } = useTalk();
+  const done = practised >= 3;
+  const pop = useSharedValue(1);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  const count = () => { if (done) return; setPractised(practised + 1); if (!reduceMotion) pop.value = withSequence(withTiming(1.07, { duration: 90 }), withSpring(1, M.land)); };
+  return (
+    <Page testID="talk-together" footer={done ? <Btn label="Carry on" onPress={onOn} testID="talk-together-on" /> : <><Btn label={`That’s ${COUNT_WORDS[practised + 1]}`} onPress={count} testID="talk-rep" /><Btn kind="quiet" label="That’s enough for now" onPress={onOn} testID="talk-enough" /></>}>
+      <Spoken text={TOGETHER[Math.min(practised, 3)]} header />
+      <View style={s.together}>
+        <Reanimated.View style={popStyle}><CoachMove clip={move.clip} size={Math.min(width * (large ? 0.6 : 0.62), 260)} playing={!done} reduceMotion={reduceMotion} /></Reanimated.View>
+        {done ? <Confetti /> : null}
+      </View>
+      <View style={s.beats} accessible accessibilityLabel={`${practised} of 3 done`}>{[1, 2, 3].map((n) => <Beat key={n} on={practised >= n} word={COUNT_WORDS[n]} />)}</View>
+      {done ? <T center>{`Three ${lower(move.name)}s, done. Your first workout opens the same way.`}</T>
+        : <View style={s.cues}>{move.cues.map((cue) => <T key={cue} center>{cue}</T>)}</View>}
+    </Page>
+  );
+}
+function Beat({ on, word }: { on: boolean; word: string }) {
+  const { c, reduceMotion } = useTalk();
+  const fill = useSharedValue(on ? 1 : 0);
+  useEffect(() => { fill.value = reduceMotion ? (on ? 1 : 0) : withSpring(on ? 1 : 0, M.land); }, [on, fill, reduceMotion]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }], transformOrigin: 'left center' }));
+  return <View style={[s.beat, { backgroundColor: c.tableDeep }]}><Reanimated.View style={[StyleSheet.absoluteFill, { backgroundColor: topicColor.experience }, style]} /><T role="strong">{word}</T></View>;
+}
+
+/** The words of the talk, tossed in the air once. */
+const TOSS: readonly SlotId[] = ['goal', 'days', 'care', 'experience', 'minutes', 'place', 'age', 'gear', 'goal', 'days'];
+export function Confetti() {
+  const { reduceMotion } = useTalk();
+  if (reduceMotion) return null;
+  return <View style={s.confetti} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>{TOSS.map((slot, i) => <Scrap key={i} slot={slot} i={i} />)}</View>;
+}
+function Scrap({ slot, i }: { slot: SlotId; i: number }) {
+  const t = useSharedValue(0);
+  useEffect(() => { t.value = withTiming(1, { duration: 1300 + (i % 4) * 160 }); }, [t, i]);
+  const angle = (-160 + i * 15.5) * (Math.PI / 180);
+  const reach = 150 + (i % 3) * 34;
+  const style = useAnimatedStyle(() => {
+    const p = t.value;
+    return { opacity: p > 0.75 ? (1 - p) * 4 : 1, transform: [{ translateX: Math.cos(angle) * reach * p }, { translateY: Math.sin(angle) * reach * p + 190 * p * p }, { rotate: `${(i % 2 ? 1 : -1) * p * 220}deg` }] };
+  });
+  return <Reanimated.View style={[s.scrap, { width: 18 + (i % 4) * 10, backgroundColor: topicColor[slot] }, style]} />;
+}
+
+/* ---------------- keep it ---------------- */
+
+export function SaveScreen({ answers, onOn }: { answers: Answers; onOn: () => void }) {
+  const { c } = useTalk();
+  const [note, setNote] = useState('');
+  const name = answers.name.trim();
+  return (
+    <Page testID="talk-save">
+      <Spoken text={name ? `Shall I remember this, ${name}?` : 'Shall I remember this for you?'} header />
+      <T>Saving creates your account so your plan and history follow you. Until then, your answers stay on this phone.</T>
+      <View style={s.fill} />
+      {note ? <T role="strong" color={c.action} accessibilityLiveRegion="polite" testID="talk-save-note">{note}</T> : null}
+      <Btn label="Continue with Apple" icon="lock-keyhole" onPress={() => setNote('Sign in with Apple would open here. This preview creates nothing.')} testID="talk-apple" />
+      <Btn kind="second" label="Continue with email" icon="mail" onPress={() => setNote('Email sign-up would open here. This preview creates nothing.')} testID="talk-email" />
+      <Btn kind="quiet" label="Not now, take me in" onPress={onOn} testID="talk-not-now" />
+    </Page>
+  );
+}
+
+/** The celebration: the words you said today go up from the table and come down where you can read them. Tap one to toss it again. */
+const KEPT: readonly SlotId[] = ['goal', 'days', 'minutes', 'place', 'gear'];
+function TossedWords({ answers }: { answers: Answers }) {
+  const words = KEPT.flatMap((slot) => { const text = slotPhrase(slot, answers); return text ? [{ slot, text }] : []; });
+  return (
+    <View style={s.tossed} testID="talk-tossed" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      {words.map((w, i) => <Tossed key={w.slot} slot={w.slot} text={w.text} i={i} />)}
+    </View>
+  );
+}
+function Tossed({ slot, text, i }: { slot: SlotId; text: string; i: number }) {
+  const { reduceMotion } = useTalk();
+  const p = useSharedValue(reduceMotion ? 1 : 0);
+  const tilt = [-2.5, 2, -1.5, 3, -2][i % 5];
+  const far = useSharedValue<number>(M.toss.from);
+  useEffect(() => { p.value = reduceMotion ? 1 : withDelay(M.toss.wait + i * M.toss.step, withTiming(1, { duration: M.toss.time })); }, [p, i, reduceMotion]);
+  const style = useAnimatedStyle(() => {
+    const up = Math.sin(p.value * Math.PI);
+    return { transform: [{ translateY: (1 - p.value) * -far.value - up * M.toss.height }, { rotate: `${tilt + (1 - p.value) * (i % 2 ? 40 : -40)}deg` }, { scale: 1 + up * 0.12 }] };
+  });
+  const again = () => { if (reduceMotion) return; far.value = 0; p.value = withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: M.toss.time })); };
+  return (
+    <Reanimated.View style={[s.tossedWord, { backgroundColor: topicColor[slot] }, style]}>
+      <Pressable onPress={again} accessible={false} tabIndex={-1} style={s.tossedPress}><T role="strong">{text}</T></Pressable>
+    </Reanimated.View>
+  );
+}
+
+export function DoneScreen({ answers, practised, onAgain, onPlan }: { answers: Answers; practised: number; onAgain: () => void; onPlan: () => void }) {
+  const day = DAY_KEYS.find((d) => answers.days.includes(d));
+  const plan = useMemo(() => firstPlan(answers), [answers]);
+  return (
+    <Page testID="talk-finished">
+      <Spoken text={day ? `Good talk. See you ${DAY_NAME[day]}.` : 'Good talk. See you soon.'} role="hero" header />
+      <T>{plan.onHold ? 'Your answers are ready for when you’ve been seen.' : `“${plan.title}” is waiting on Today. It starts only when you say so.`}{practised ? ` And you’ve already done ${COUNT_WORDS[Math.min(practised, 3)]}.` : ''}</T>
+      <TossedWords answers={answers} />
+      <View style={s.fill} />
+      <Btn label="Look at my plan again" onPress={onPlan} testID="talk-plan-again" />
+      <Btn kind="quiet" label="Start the talk over" onPress={onAgain} testID="talk-over" />
+    </Page>
+  );
+}
+
+const s = StyleSheet.create({
+  fill: { flex: 1 },
+  start: { alignSelf: 'flex-start', marginLeft: -sp.lg },
+  center: { alignItems: 'center' },
+  tight: { gap: sp.xs },
+  page: { flexGrow: 1, paddingHorizontal: L.gutter, paddingTop: sp.xxl, paddingBottom: sp.lg, gap: sp.lg },
+  footer: { paddingHorizontal: L.gutter, paddingTop: sp.sm },
+  footerLoose: { paddingHorizontal: 0 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: sp.md },
+  name: { flex: 1, minWidth: 0, minHeight: L.target, borderWidth: stroke.hair, borderRadius: L.radius.button, paddingHorizontal: sp.lg },
+  sessions: { flexGrow: 0, marginHorizontal: -L.gutter, overflow: 'visible' },
+  sessionsRow: { paddingHorizontal: L.gutter, gap: sp.sm + 2 },
+  session: { borderRadius: L.radius.tile, paddingHorizontal: sp.lg, paddingVertical: sp.md },
+  moves: { gap: sp.sm, marginHorizontal: -sp.sm },
+  move: { borderRadius: L.radius.sheet },
+  moveHead: { flexDirection: 'row', alignItems: 'center', gap: sp.md, padding: sp.sm, borderRadius: L.radius.sheet },
+  moveHeadLarge: { flexWrap: 'wrap' },
+  thumb: { width: L.thumb, height: L.thumb, borderRadius: L.thumb / 2, alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' },
+  moveText: { flex: 1, minWidth: L.target * 3, gap: sp.xs / 2 },
+  because: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: sp.sm, rowGap: sp.xs / 2 },
+  detail: { paddingHorizontal: sp.lg, paddingBottom: sp.lg, gap: sp.md },
+  figure: { alignItems: 'center' },
+  cues: { gap: sp.sm },
+  cue: { flexDirection: 'row', alignItems: 'flex-start', gap: sp.md },
+  cueDot: { width: L.helpDot, height: L.helpDot, borderRadius: L.helpDot / 2, alignItems: 'center', justifyContent: 'center' },
+  sets: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp.sm + 2 },
+  set: { minWidth: L.target + sp.xxl, borderRadius: L.radius.tile, paddingHorizontal: sp.md, paddingVertical: sp.sm, alignItems: 'center' },
+  load: { flexGrow: 1, flexShrink: 1, flexBasis: L.target * 2 },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp.sm },
+  left: { borderRadius: L.radius.tile, padding: sp.lg, gap: sp.xs },
+  invite: { flexDirection: 'row', alignItems: 'center', borderRadius: L.radius.sheet, paddingLeft: sp.xl, paddingRight: sp.sm, paddingVertical: sp.md },
+  inviteText: { flex: 1, gap: sp.xs },
+  nudge: { minHeight: L.target, borderRadius: L.radius.chip, borderWidth: stroke.hair, paddingHorizontal: sp.lg, justifyContent: 'center' },
+  confirmRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: sp.sm },
+  together: { alignItems: 'center' },
+  beats: { flexDirection: 'row', justifyContent: 'center', gap: sp.sm },
+  beat: { minWidth: L.target * 1.6, minHeight: L.target - sp.sm, borderRadius: L.radius.chip, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.md },
+  tossed: { zIndex: -1, flexDirection: 'row', flexWrap: 'wrap', gap: sp.sm, paddingVertical: sp.sm },
+  tossedWord: { borderRadius: L.radius.word, maxWidth: L.full },
+  tossedPress: { paddingHorizontal: sp.md, paddingVertical: sp.xs + 2 },
+  confetti: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
+  scrap: { position: 'absolute', height: sp.md + 2, borderRadius: L.radius.word },
+});

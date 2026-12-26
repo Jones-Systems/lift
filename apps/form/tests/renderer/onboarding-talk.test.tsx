@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { OnboardingTalk, SCREENS } from '../../src/features/onboarding-talk/OnboardingTalk';
+import { EMPTY, firstPlan, sentence, slotPhrase, swapsFor, toggleGear, turnAnswered, type Answers } from '../../src/features/onboarding-talk/model';
+
+const full: Answers = {
+  goals: ['family'], experience: 'returning', days: ['mon', 'wed', 'fri'], minutes: 30, place: 'home', gear: ['chair', 'dumbbells'],
+  care: { state: 'none', areas: [], worsening: null }, age: '50s', name: '',
+};
+const spoken = (a: Answers, active: Parameters<typeof sentence>[1] = null) => sentence(a, active).map((x) => `${x.before}${x.word ?? '____'}${x.after}`).join('');
+
+describe('the sentence', () => {
+  test('starts with one blank and reads as ordinary English as answers arrive in any order', () => {
+    expect(spoken(EMPTY, 'goal')).toBe('I want strength for ____. ');
+    expect(spoken(full)).toBe('I want strength for keeping up with my family. I’ve done strength work: some, on and off. I can make time on Mon, Wed and Fri for 30 minutes. I’ll train at home with a sturdy chair and dumbbells. Please be careful with nothing right now. I’m in my 50s.');
+    expect(spoken({ ...EMPTY, minutes: 20 })).toBe('I can make time for 20 minutes. ');
+    expect(spoken({ ...EMPTY, place: 'gym' })).toBe('I’ll train at a gym. ');
+    expect(spoken({ ...EMPTY, gear: ['bands'] })).toBe('I’ll train with bands. ');
+  });
+  test('a skipped sensitive question is never read as "nothing"', () => {
+    const skipped: Answers = { ...full, care: { state: 'skipped', areas: [], worsening: null } };
+    expect(slotPhrase('care', skipped)).not.toBe(slotPhrase('care', full));
+    expect(turnAnswered('care', skipped, null)).toBe(true);
+    expect(turnAnswered('care', { ...full, care: { state: 'some', areas: ['knees'], worsening: null } }, null)).toBe(false);
+  });
+});
+
+describe('the first plan', () => {
+  const names = (a: Answers) => firstPlan(a).moves.map((m) => m.name);
+  test('every answer changes something', () => {
+    const base = JSON.stringify(firstPlan(full));
+    const changes: Partial<Answers>[] = [{ goals: ['steady'] }, { experience: 'new' }, { days: ['tue'] }, { minutes: 15 }, { gear: ['bands'] }, { care: { state: 'some', areas: ['back'], worsening: 'no' } }, { age: '70s' }];
+    for (const change of changes) expect(JSON.stringify(firstPlan({ ...full, ...change }))).not.toBe(base);
+  });
+  test('time sets how many moves, gear sets which, and care explains itself', () => {
+    expect(names({ ...full, minutes: 15 })).toHaveLength(3);
+    expect(names({ ...full, minutes: 45 })).toHaveLength(6);
+    expect(firstPlan({ ...full, gear: ['none'] }).moves.every((m) => m.load === 'Bodyweight')).toBe(true);
+    const sit = firstPlan({ ...full, care: { state: 'some', areas: ['knees'], worsening: 'no' } }).moves.find((m) => m.pattern === 'sit');
+    expect(sit).toMatchObject({ name: 'Sit to stand', because: ['care'] });
+    expect(sit?.why).toContain('your knees');
+  });
+  test('something new, severe or worse keeps the movements that load it out, or holds the workout', () => {
+    for (const worsening of ['yes', 'unsure'] as const) {
+      const plan = firstPlan({ ...full, care: { state: 'some', areas: ['shoulders'], worsening } });
+      expect(plan.moves.some((m) => m.pattern === 'push' || m.pattern === 'pull')).toBe(false);
+      expect(plan.leftOut.map((l) => l.pattern)).toEqual(expect.arrayContaining(['push', 'pull']));
+      expect(firstPlan({ ...full, care: { state: 'some', areas: ['other'], worsening } })).toMatchObject({ onHold: true, moves: [] });
+    }
+  });
+  test('swaps stay within what was said', () => {
+    const sore: Answers = { ...full, care: { state: 'some', areas: ['back'], worsening: 'no' } };
+    expect(swapsFor('hinge', sore).every((m) => !m.weighted)).toBe(true);
+    expect(toggleGear(['chair', 'bands'], 'none')).toEqual(['none']);
+    expect(toggleGear(['none'], 'bands')).toEqual(['bands']);
+  });
+});
+
+const reactNative = require('react-native') as typeof import('react-native');
+beforeEach(() => { jest.spyOn(reactNative, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 }); });
+const tap = (id: string) => fireEvent.press(screen.getByTestId(id));
+const label = (id: string) => String(screen.getByTestId(id).props.accessibilityLabel);
+
+describe('the talk', () => {
+  test('one tap answers and moves on, the word can be corrected, and nothing else is lost', async () => {
+    await render(<OnboardingTalk />);
+    await tap('talk-start');
+    await tap('talk-goal-family');
+    expect(screen.getByTestId('talk-turn-look')).toBeTruthy();
+    await tap('talk-look-standard');
+    await tap('talk-experience-new');
+    expect(screen.getByTestId('talk-turn-days')).toBeTruthy();
+    await tap('talk-word-goal');
+    expect(screen.getByTestId('talk-turn-goal')).toBeTruthy();
+    await tap('talk-goal-steady');
+    await tap('talk-goal-family');
+    await tap('talk-done');
+    expect(screen.getByTestId('talk-turn-days')).toBeTruthy();
+    expect(label('talk-sentence')).toContain('staying steady on my feet');
+    expect(label('talk-sentence')).toContain('hardly any');
+    await tap('talk-back');
+    expect(screen.getByTestId('talk-turn-experience')).toBeTruthy();
+    await tap('talk-keep');
+    expect(screen.getByTestId('talk-turn-days')).toBeTruthy();
+  });
+
+  test('typing one sentence answers several questions, and the coach skips them', async () => {
+    await render(<OnboardingTalk initialScreen="experience" />);
+    await fireEvent.changeText(screen.getByTestId('talk-input'), 'on and off, Monday and Thursday for half an hour, at home with dumbbells');
+    expect(screen.getByTestId('talk-heard')).toBeTruthy();
+    await tap('talk-send');
+    expect(screen.getByTestId('talk-turn-care')).toBeTruthy();
+    expect(label('talk-sentence')).toContain('Mon and Thu for 30 minutes');
+  });
+
+  test('the microphone asks first, shows what it heard and waits for a yes', async () => {
+    await render(<OnboardingTalk initialScreen="minutes" />);
+    await tap('talk-mic');
+    expect(screen.getByTestId('talk-mic-consent')).toBeTruthy();
+    expect(screen.queryByTestId('talk-listening')).toBeNull();
+    await tap('talk-mic-ok');
+    expect(screen.getByTestId('talk-listening')).toBeTruthy();
+    expect(screen.getByTestId('talk-turn-minutes')).toBeTruthy();
+  });
+
+  test('something getting worse shows the check-up advice before carrying on', async () => {
+    await render(<OnboardingTalk initialScreen="care" />);
+    await tap('talk-care-knees');
+    await tap('talk-done');
+    await tap('talk-check-yes');
+    expect(screen.getByText(/should be checked by a clinician before you train it/)).toBeTruthy();
+    await tap('talk-urgent-open');
+    expect(screen.getByText(/call 911/)).toBeTruthy();
+    await tap('talk-urgent-close');
+    await tap('talk-pause-on');
+    expect(screen.getByTestId('talk-turn-age')).toBeTruthy();
+  });
+
+  test('sensitive questions can be skipped, and the workout is confirmed by name before anything starts', async () => {
+    await render(<OnboardingTalk initialScreen="age" />);
+    await tap('talk-skip');
+    await tap('talk-make-plan');
+    await tap('talk-move-sit-open');
+    expect(screen.getByText('Why this one')).toBeTruthy();
+    await tap('talk-plan-on');
+    expect(screen.queryByTestId('talk-confirm')).toBeNull();
+    await tap('talk-full');
+    expect(screen.getByText('Start “Ready for anything”?')).toBeTruthy();
+    expect(screen.getAllByText('Sit to stand').length).toBeGreaterThan(0);
+    await tap('talk-confirm-no');
+    await tap('talk-later');
+    await tap('talk-not-now');
+    expect(screen.getByTestId('talk-finished')).toBeTruthy();
+  });
+
+  test.each(SCREENS.map((name) => [name]))('opens %s on its own', async (name) => {
+    await render(<OnboardingTalk initialScreen={name} />);
+    expect(screen.getByTestId('onboarding-talk')).toBeTruthy();
+  });
+});

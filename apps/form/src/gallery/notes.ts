@@ -58,6 +58,16 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
     ],
     tryThis: ['Equipment: choose “Just my body” and watch the peek.', 'Time: 20 minutes trims two movements.', 'Step 10: tap three reps.'],
   },
+  'onboarding-talk': {
+    title: 'A talk with the coach',
+    intent: 'Onboarding as a real conversation, in one continuous shot across a table. Your words fill a sentence you can correct at any time.',
+    changed: [
+      'Answer by speaking, typing or tapping; one tap answers and moves on.',
+      'What the coach heard stays on screen as highlighted words. Tap one to change it.',
+      'The first plan shows which of your words each movement came from.',
+    ],
+    tryThis: ['Tap the microphone on the first question: one sentence can answer several.', 'Type “weekday mornings, half an hour, bad knee”.', 'On the plan, open a movement and swap it.'],
+  },
   'workout-controls': {
     title: 'Workout controls',
     intent: 'The shared precision controls, live, in the skin of the selected direction.',
