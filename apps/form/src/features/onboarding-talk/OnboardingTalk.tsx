@@ -267,7 +267,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   const short = size.height < 640;
   const share = screen === 'welcome' ? (short ? 0.38 : large ? 0.42 : L.horizon.welcome)
     : !turn ? AFTER[moving && screen === 'start' ? 'plan' : screen === 'done' || screen === 'start' || screen === 'save' || screen === 'recap' ? screen : 'plan'] * (short || large ? 0.8 : 1)
-    : large ? 0.17 : listening ? L.horizon.talk : short ? L.horizon.short : step === 'gear' || step === 'check' || step === 'pause' ? L.horizon.talk : L.shot[turn];
+    : large ? 0.17 : listening ? (short ? L.horizon.short : L.horizon.listen) : short ? L.horizon.short : step === 'gear' || step === 'check' || step === 'pause' ? L.horizon.talk : L.shot[turn];
   const horizon = Math.round(size.height * share);
   const slide = useSharedValue(0);
   const lastHorizon = useRef(horizon);

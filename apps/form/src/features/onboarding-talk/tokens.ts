@@ -67,7 +67,7 @@ export const talkLayout = {
   full: '100%', quarter: '23%', dayRoom: 345, frame: 390,
   radius: { look: 34, chip: 26, button: 29, sheet: 32, word: 9, tile: 22 },
   /** Share of the screen height that belongs to the coach (the table edge), by framing. */
-  horizon: { welcome: 0.6, talk: 0.3, short: 0.24, plan: 0.2 },
+  horizon: { welcome: 0.6, talk: 0.3, listen: 0.36, short: 0.24, plan: 0.2 },
   /** How close the camera sits for each question on a tall phone: few answers, closer coach. */
   shot: { goal: 0.31, look: 0.37, experience: 0.4, days: 0.35, minutes: 0.4, place: 0.4, care: 0.25, age: 0.33 },
 } as const;

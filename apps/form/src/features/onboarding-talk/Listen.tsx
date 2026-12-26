@@ -5,10 +5,10 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import Reanimated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { slotPhrase, type Answers, type SlotId, type TurnId } from './model';
-import { Btn, T, useTalk } from './parts';
+import { Btn, T, useTalk, useTypeScale } from './parts';
 import { SAMPLE_SPEECH } from './replies';
 import { Mark } from './Sentence';
-import { talkLayout as L, talkSpace as sp, topicColor } from './tokens';
+import { talkLayout as L, talkSpace as sp, talkType, topicColor } from './tokens';
 import { merge, understand, type Heard } from './understand';
 
 const WORD_MS = 135;
@@ -62,10 +62,12 @@ export function Listening({ turn, answers, onUse, onType, onAgain }: {
   const text = words.slice(0, count).join(' ');
   const heard = useMemo(() => understand(text, turn, answers), [text, turn, answers]);
   const done = count >= words.length;
+  // Room for four lines from the start, so the buttons never slide away from a finger.
+  const room = useTypeScale('title') * talkType.title.lineHeight * 4;
   return (
     <View style={s.listen} testID="talk-listening">
       <T role="smallStrong" color={c.soft}>{done ? 'Did I get that right?' : 'Listening…'}</T>
-      <View style={s.transcript}>{text ? <LitText text={text} heard={heard} testID="talk-transcript" /> : <T role="title" color={c.soft}>Go ahead, I’m all ears.</T>}</View>
+      <View style={{ minHeight: room }}>{text ? <LitText text={text} heard={heard} testID="talk-transcript" /> : <T role="title" color={c.soft}>Go ahead, I’m all ears.</T>}</View>
       <Ribbon level={done ? 0 : 1} beat={count} />
       <Btn label={done ? 'That’s right' : 'Use what you have'} disabled={!count} onPress={() => onUse(text)} testID="talk-use" />
       <View style={s.pair}>
@@ -112,7 +114,6 @@ function Band({ slot, ms, tall, back, level, beat }: { slot: SlotId; ms: number;
 
 const s = StyleSheet.create({
   listen: { gap: sp.md, paddingTop: sp.sm },
-  transcript: { minHeight: L.target * 2 },
   pair: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: sp.xs },
   words: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp.sm },
   ribbon: { height: L.mic, overflow: 'hidden', marginHorizontal: -L.gutter },
