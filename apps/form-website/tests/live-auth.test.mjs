@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { api, createTransport } from '../live/browser/transport.mjs';
+import { api, createTransport, randomId } from '../live/browser/transport.mjs';
 import { createSession, session } from '../live/browser/session.mjs';
 import { social, nextPath, redeem, offerFor, checkout } from '../live/browser/auth-billing.mjs';
 import { createExport, deleteAccount } from '../live/browser/account-actions.mjs';
@@ -427,4 +427,24 @@ test('shell keeps two to six unique destinations, theme overrides and scale', ()
   assert.equal(values.get('--form-action'), '#123456');
   assert.equal(root.dataset.corners, 'sharp');
   assert.equal(root.ownerDocument.documentElement.style.fontSize, '125%');
+});
+
+test('ids work where the browser has no crypto.randomUUID', () => {
+  const source = { getRandomValues: (bytes) => crypto.getRandomValues(bytes) };
+  const ids = Array.from({ length: 50 }, () => randomId(source));
+  for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('requests still get an id when the browser has no crypto.randomUUID', async (t) => {
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  const { webcrypto } = await import('node:crypto');
+  Object.defineProperty(globalThis, 'crypto', { configurable: true,
+    value: { getRandomValues: (bytes) => webcrypto.getRandomValues(bytes) } });
+  t.after(() => Object.defineProperty(globalThis, 'crypto', real));
+  const fresh = await import('../live/browser/transport.mjs?plain-http');
+  let sent;
+  const client = fresh.createTransport({ fetchImpl: async (path, init) => { sent = init.headers; return Response.json({}); } });
+  await client.post('/api/auth/sign-in/email', {});
+  assert.match(sent.get('Idempotency-Key'), /^[0-9a-f]{8}-[0-9a-f]{4}-4/);
 });
