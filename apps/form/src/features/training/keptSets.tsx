@@ -142,7 +142,8 @@ type Item = { entry: PendingEntry; number: number; state: CommandState; stored: 
 type KeptWorkout = {
   session: WorkoutSession | SourceWorkoutSession; entries: readonly Item[]; unreadable: number; said: WorkoutNotice;
   kept: 'loading' | 'ready' | 'failed'; caution: string | null; unfinished(): boolean; askAgain(): Promise<void>;
-  retryCommand(key: string): void; discard(key: string | null): Promise<void>; redo(key: string, set: SavedSet): Promise<void>; dismissNotice(): void;
+  retryCommand(key: string): void; addToWorkout(key: string): void;
+  discard(key: string | null): Promise<void>; redo(key: string, set: SavedSet): Promise<void>; dismissNotice(): void;
 };
 const what = (items: readonly Item[]) => {
   const sets = items.filter(({ entry }) => entry.kind === 'add').length;
@@ -201,11 +202,12 @@ function Review({ workout, visible, exercises, loadUnit, onPage = false }: Pick<
     const removal = entry.kind === 'void', retry = removal ? 'Retry removal' : TC.tryAgain;
     const title = `${exercises[occurrences[at]?.exerciseId ?? '']?.name ?? `Movement ${at + 1}`}, ${removal ? 'removal of ' : entry.kind === 'edit' ? 'change to ' : ''}set ${number}`;
     const saved = entry.kind === 'add' ? null : session.sets.find(({ id }) => id === entry.base.id) ?? null, refused = state.status === 'conflict' ? state.error : null;
+    const canAdd = entry.kind === 'add' && session.status === 'completed' && refused?.code === 'session_completed';
     const again = refused ? (saved && saved.status !== 'voided' ? () => void workout.redo(entry.key, saved)
       : entry.kind === 'add' && session.status === 'active' ? () => workout.retryCommand(entry.key) : null)
       : state.status === 'unknown' ? () => workout.retryCommand(entry.key) : null;
     const why = !refused ? (state.status === 'unknown' ? TC.unconfirmed : state.status === 'pending' ? (removal ? TC.removing : TC.saving) : removal ? TC.waitingToRemove : TC.waiting)
-      : entry.kind === 'add' && session.status === 'completed' ? TC.keptSet
+      : canAdd ? TC.keptSet
         : entry.kind === 'add' || !['stale_revision', 'set_voided', 'session_completed'].includes(refused.code) ? trainingErrorCopy(refused, true)
           : again ? TC.removeConflict : trainingErrorCopy({ status: 409, code: 'set_voided', message: '', effectUnknown: false }, true);
     return (
@@ -214,6 +216,7 @@ function Review({ workout, visible, exercises, loadUnit, onPage = false }: Pick<
         <Txt role="body">{`Yours: ${entry.kind === 'void' ? TC.removed : valuesOf(entry.kind === 'add' ? entry.set : entry.changes, loadUnit)}`}</Txt>
         {saved ? <Txt role="body">{`${TC.saved}: ${valuesOf(saved, loadUnit)}`}</Txt> : null}
         <Txt role="meta" tone="secondary">{why}</Txt>
+        {canAdd ? <PlainAction label={TC.addToWorkout} accessibilityLabel={`${TC.addToWorkout}, ${title}`} chevron={null} onPress={() => workout.addToWorkout(entry.key)} /> : null}
         {again ? <PlainAction label={retry} accessibilityLabel={`${retry}, ${title}`} chevron={null} onPress={again} /> : null}
         {refused ? <PlainAction label={TC.discard} accessibilityLabel={`${TC.discard}, ${title}`} chevron={null} tone="ink" onPress={() => setDiscarding(entry.key)} /> : null}
       </Settled>

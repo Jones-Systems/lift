@@ -40,6 +40,7 @@ export function server(older: readonly WorkoutSession[] = []) {
     failing: (_route: string) => false,
     /** How many changes arrived. */
     writes: 0,
+    adds: [] as { key: string; body: Record<string, unknown> }[],
     /** Changes arrive, but their answers do not. */
     losing: false,
     /** New sets that the server never takes, by key. */
@@ -70,11 +71,12 @@ export function server(older: readonly WorkoutSession[] = []) {
     const [, setId, voids] = /^sets\/([^/]+)(\/void)?$/.exec(rest!) ?? [], old = session.sets.find(set => set.id === setId);
     if (old && body.expectedRevision !== old.revision) return refuse('stale_revision');
     if (!old && !body.next && body.expectedRevision !== session.revision) return refuse('stale_revision');
-    if (!old && session.status !== 'active') return refuse('session_completed');
+    if (rest === 'sets') state.adds.push({ key, body });
+    if (!old && session.status !== 'active' && !(rest === 'sets' && body.version === 2 && body.allowCompleted === true)) return refuse('session_completed');
     if (rest === 'complete') { sessions.set(session.id, { ...session, status: 'completed', completedAt: at, revision }); return read(`/v1/workout-sessions/${session.id}`); }
     if (!old && state.refusing(key)) return { status: 422, body: { error: { code: 'invalid_set', message: 'That set can’t be saved.' } } };
     if (!old && session.sets.length >= 100) return refuse('set_limit_reached');
-    const { next: _, expectedRevision: __, ...fields } = body;
+    const { next: _, expectedRevision: __, version, performedAt, clientNow, allowCompleted, ...fields } = body;
     const set = old ? { ...old, ...fields, ...(voids ? { status: 'voided' as const } : {}), revision: old.revision + 1 }
       : { ...savedSet(session.sets.length + 1), ...fields, id: key } as PerformedSet;
     sessions.set(session.id, { ...session, revision, sets: old ? session.sets.map(item => item.id === setId ? set : item) : [...session.sets, set] });

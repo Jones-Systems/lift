@@ -12,15 +12,15 @@
 //   asked again. One change to a set at a time, so nothing ever depends on an answer that is still missing.
 // - A stored entry is sent only if it is complete and fits the workout. Otherwise it is set aside and mentioned.
 // - Sessions are merged set by set (`mergeSession`), so a late read cannot take anything back.
-// - What a finished workout does not take stays on the phone until the person discards it or, for a change, makes it again on
-//   the version they see now. Until the server has answered, neither is offered, because the request may still arrive.
+// - A finished workout takes a new set only after the person chooses it. Until the server has answered, neither Add nor
+//   Discard is offered, because the request may still arrive.
 // - What the server refuses stays too, with its key and the reason, also after a restart. It is not sent again by itself and holds
 //   up nothing, until the person asks again or discards it (`keptSets.tsx`).
 // - Only a new set the phone could not store and that cannot arrive can be left behind (`leaving.tsx`). When the phone
 //   still holds a replayable request for a refused set, Back waits for the refusal to be stored.
 import { useEffect, useReducer, useRef } from 'react';
 import { ApiError, commandKey } from '../../api/client';
-import type { PerformedSet, WorkoutSession, SavedSet, SourcePerformedSet, SourceWorkoutSession, StoredWorkoutSession } from '../../api/domain';
+import type { PerformedSet, WorkoutSession, SavedSet, SetCreateOptions, SourcePerformedSet, SourceWorkoutSession, StoredWorkoutSession } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
 import {
@@ -83,7 +83,7 @@ type QueueSession<T extends SavedSet> = Omit<WorkoutSession, 'sets' | 'occurrenc
 };
 type WorkoutPort<S, T, D, C> = {
   workout(id: string): Promise<S>;
-  addSet(session: S, set: D, key: string, next: boolean): Promise<{ set: T; sessionRevision: number }>;
+  addSet(session: S, set: D, key: string, next: boolean, options?: SetCreateOptions): Promise<{ set: T; sessionRevision: number }>;
   editSet(sessionId: string, current: T, changes: C, key: string): Promise<{ set: T; sessionRevision: number }>;
   voidSet(sessionId: string, current: T, key: string): Promise<{ set: T; sessionRevision: number }>;
   completeWorkout(session: S, key: string): Promise<S>;
@@ -142,6 +142,7 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
     editSet: (set: SourcePerformedSet, changes: SourceSetChanges) => current() && workout.editSet(set, changes),
     voidSet: (set: SourcePerformedSet) => current() && workout.voidSet(set),
     retryCommand: (key: string) => { if (current()) workout.retryCommand(key); },
+    addToWorkout: (key: string) => { if (current()) workout.addToWorkout(key); },
     discard: async (key: string | null) => { if (current()) await workout.discard(key); },
     redo: async (key: string, set: SourcePerformedSet) => { if (current()) await workout.redo(key, set); },
     reconcile: async () => { if (current()) await workout.reconcile(); },
@@ -187,8 +188,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const reads = useRef(0), checking = useRef(false), working = useRef(false), ended = useRef(initial.status === 'completed');
   /** A finish from this phone was on its way when the workout turned out to be finished. */
   const finishedHere = useRef(false);
-  /** The server is from before "add as the next set": the phone sends the number, still under the set's one key. */
-  const older = useRef(false);
+  /** Older servers accept the original next-set request, or only numbered sets. Every form uses the same key. */
+  const older = useRef<'next' | 'numbered' | null>(null);
   const store = useRef(pending ?? null);
   const loaded = useRef<'loading' | 'ready' | 'failed'>(store.current ? 'loading' : 'ready');
   const loading = useRef(false);
@@ -283,10 +284,10 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
 
   /* ---------------- what the server says ---------------- */
 
-  // An older server validates "next" before looking for a numbered receipt, even on a finished workout.
-  const tryNumbered = (entry: Entry, error: ServerError) => {
-    if (entry.kind !== 'add' || error.code !== 'invalid_request' || older.current) return false;
-    older.current = true;
+  // Older servers validate before looking for a receipt. Never downgrade an explicit addition.
+  const tryOlder = (entry: Entry, error: ServerError) => {
+    if (entry.kind !== 'add' || entry.allowCompleted || error.code !== 'invalid_request' || older.current === 'numbered') return false;
+    older.current = !older.current && entry.performedAt ? 'next' : 'numbered';
     mark(entry, idle);
     return true;
   };
@@ -294,12 +295,12 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     session.current = mergeSession(session.current, fresh);
     if (session.current.status === 'completed') { finishedHere.current ||= finishing(); complete.current = null; if (journal.current.finish) change({ finish: null }); }
     settle(...journal.current.entries.filter((e) => e.kind === 'add' && setOf(e.key))); // saved: the key is also the set's ID
-    // A missing addition cannot arrive late after completion. A format error still needs the numbered receipt check.
+    // Only automatic additions are ruled out by completion. A format error still needs the older receipt check.
     if (session.current.status === 'completed') for (const entry of journal.current.entries) {
-      if (entry.kind !== 'add' || isRefused(entry)) continue;
+      if (entry.kind !== 'add' || entry.allowCompleted || isRefused(entry)) continue;
       const state = stateOf(entry);
       if (state.status === 'unknown' && state.error.status === 422) {
-        if (!tryNumbered(entry, state.error)) keepRefused(entry, state.error);
+        if (!tryOlder(entry, state.error)) keepRefused(entry, state.error);
       } else if (entry.dispatched === false && !isStored(entry)) {
         keepRefused(entry, { status: 409, code: 'session_completed', message: '', effectUnknown: false });
       }
@@ -358,6 +359,13 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       && (now.revision > base.revision || (now.revision === base.revision && setValuesMatch(now, base)));
   };
 
+  const addSet = (current: S, entry: Extract<Entry, { kind: 'add' }>, setNumber: number) => {
+    const { performedAt, allowCompleted } = entry;
+    const options: SetCreateOptions | undefined = performedAt && (!older.current || allowCompleted)
+      ? { version: 2, performedAt, clientNow: new Date().toISOString(), ...(allowCompleted ? { allowCompleted } : {}) }
+      : allowCompleted ? { version: 2, allowCompleted } : undefined;
+    return resources.addSet(current, numbered(entry, setNumber), entry.key, allowCompleted || older.current !== 'numbered', options);
+  };
   const send = async (entry: Entry) => {
     const { current } = session;
     mark(entry, { status: 'pending' });
@@ -369,7 +377,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     }
     const setNumber = entry.kind === 'add' ? Math.min(100, nextNumber(entry.set.occurrenceId)) : entry.base.setNumber;
     try {
-      const result = entry.kind === 'add' ? await resources.addSet(current, numbered(entry, setNumber), entry.key, !older.current)
+      const result = entry.kind === 'add' ? await addSet(current, entry, setNumber)
         : entry.kind === 'edit' ? await resources.editSet(current.id, entry.base, entry.changes, entry.key)
           : await resources.voidSet(current.id, entry.base, entry.key);
       if (!isCurrent()) return;
@@ -390,8 +398,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     const { code } = error;
     if (error.status === 401) cb.current.onUnauthenticated();
     if (error.effectUnknown || error.status === 401) { unknown(entry, error); return; }
-    if (tryNumbered(entry, error)) return;
-    if (entry.kind === 'add' && error.status === 422 && session.current.status === 'completed') {
+    if (tryOlder(entry, error)) return;
+    if (entry.kind === 'add' && !entry.allowCompleted && error.status === 422 && session.current.status === 'completed') {
       // absorb has already settled every addition present in the completed workout.
       keepRefused(entry, error); return;
     }
@@ -399,7 +407,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     if (full100 || isRejected(error)) {
       // A full movement cannot accept a late set (removed sets retain their number). Otherwise a rejection only answers this retry.
       if (!full100 && unanswered.current.has(entry.key)) { unknown(entry, error); return; }
-      older.current = false; // both forms were refused, so that says nothing about the server
+      older.current = null; // all forms were refused, so that says nothing about the server
       const reason = full100 ? { ...error, code: 'set_limit_reached' } : error;
       keepRefused(entry, reason);
       say({ kind: 'error', text: trainingErrorCopy(reason, true) });
@@ -479,7 +487,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     void restore();
     if (confirmsNoReps(draft)) return refuse(NEEDS_A_REP);
     if (nextNumber(set.occurrenceId) + journal.current.entries.filter((e) => e.kind === 'add' && e.set.occurrenceId === set.occurrenceId && !isRefused(e)).length > 100) return refuse(TC.setLimit);
-    return enqueue({ key: commandKey(), kind: 'add', set: Object.freeze(set) } as unknown as Entry);
+    return enqueue({ key: commandKey(), kind: 'add', performedAt: new Date().toISOString(), set: Object.freeze(set) } as unknown as Entry);
   };
   /** What the phone holds may already change this set or finish the workout, so it must be read first. */
   const canChange = (set: T): boolean => {
@@ -495,7 +503,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const voidSet = (set: T): boolean => canChange(set) && enqueue({ key: commandKey(), kind: 'void', base: freezeSavedSet(set) });
 
   /** A refused set keeps its key. Until the phone has forgotten the refusal, a restart would still offer Discard. */
-  const retryCommand = async (key: string) => {
+  const retry = async (key: string, addToCompleted: boolean) => {
     if (!isCurrent()) return;
     void restore();
     if (key === 'stored') { retryStorage(); return; }
@@ -503,10 +511,12 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     if (!entry) return;
     const state = stateOf(entry);
     if (state.status !== 'unknown' && state.status !== 'conflict') return;
+    if (addToCompleted && (entry.kind !== 'add' || session.current.status !== 'completed' ||
+      state.status !== 'conflict' || state.error.code !== 'session_completed' || setOf(key))) return;
     seen();
     if (state.status === 'conflict') {
       // A retry is a new turn in line. It must not jump ahead of a later request still awaiting an answer.
-      const retry = Object.freeze({ ...entry, dispatched: false });
+      const retry = Object.freeze({ ...entry, dispatched: false, ...(addToCompleted ? { allowCompleted: true as const } : {}) });
       mark(entry, { status: 'pending' });
       change({ entries: [...journal.current.entries.filter(e => e !== entry), retry] });
       if (store.current) await written();
@@ -521,6 +531,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     mark(entry, idle);
     void work();
   };
+  const retryCommand = (key: string) => retry(key, false);
+  const addToWorkout = (key: string) => retry(key, true);
 
   /** The phone could not store that, so it still has the earlier record. */
   const takeBack = (earlier: Partial<PendingRecord<Entry>>) => {
@@ -765,7 +777,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     left, elsewhere: session.current.status === 'completed' && !finishedHere.current,
     notice: notice(),
     refresh: reading.current,
-    logSet, editSet, voidSet, retryCommand, discard, redo, reconcile, finish: () => finish(), resetFinish,
+    logSet, editSet, voidSet, retryCommand, addToWorkout, discard, redo, reconcile, finish: () => finish(), resetFinish,
     dismissNotice: () => say(null),
     /** What this phone kept for the workout: read, being read, or not readable yet. */
     kept: loaded.current, storing: !!writing.current,

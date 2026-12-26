@@ -3418,6 +3418,10 @@
           "file": "apps/form/src/features/training/copy.ts"
         },
         {
+          "name": "Add to this workout",
+          "file": "apps/form/src/features/training/copy.ts"
+        },
+        {
           "name": "Retry removal",
           "file": "apps/form/src/features/training/keptSets.tsx"
         }
@@ -3433,6 +3437,7 @@
         "couldn’t check for stored changes",
         "interrupted leave",
         "refused and kept",
+        "add to a finished workout",
         "unreadable",
         "discard confirmation",
         "this phone holds something but the workouts did not load"
@@ -3446,7 +3451,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "It stays after a restart, for example when another phone finished the workout first. Form warns if it can’t check for stored changes. It retries failed reads and unconfirmed changes at increasing intervals and when the app returns to the foreground. An open workout lists refusals, unreadable changes and sets left for review. A conflicting edit stays here if another page covered the workout or the app was inactive or in the background when the answer arrived. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available only when no request can still arrive."
+      "notes": "If another phone finished the workout, a new set refused for that reason offers Add to this workout or Discard. Adding it keeps the workout finished and updates totals and records. The choice survives a restart. Form warns if it can’t check for stored changes. It retries failed reads and unconfirmed changes at increasing intervals and when the app returns to the foreground. An open workout lists refusals, unreadable changes and sets left for review. A conflicting edit stays here if another page covered the workout or the app was inactive or in the background when the answer arrived. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available only when no request can still arrive."
     },
     {
       "id": "workout.source-workout-seam",

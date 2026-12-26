@@ -130,7 +130,9 @@ function fixture(options = {}) {
         return clone(body.ifNoneActive ? { started: true, session: storedSession } : storedSession);
       }
       if (url.endsWith('/sets')) {
-        const { next, id, ...set } = body; assert.equal(next, true);
+        const { next, id, version, performedAt, clientNow, ...set } = body;
+        assert.equal(next, true); assert.equal(version, 2);
+        assert.ok(Date.parse(clientNow) >= Date.parse(performedAt));
         const saved = { ...set, id, setNumber: storedSession.sets.length + 1, revision: 1, createdAt: date, updatedAt: date };
         storedSession = { ...storedSession, revision: storedSession.revision + 1, sets: [...storedSession.sets, saved] };
         return clone({ set: saved, sessionRevision: storedSession.revision });
@@ -264,7 +266,8 @@ test('without a presenter, an older page with a source workout is dropped at the
   assert.ok(find(f.read(), 'TodayScreen')); f.unmount();
 });
 
-test('source queue survives tabs, pushed-route hiding and presenter removal while stale renderer actions expire', async () => {
+test('source queue survives tabs, pushed-route hiding and presenter removal while stale renderer actions expire', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(date) });
   let lost = true; const f = fixture({ respond(call, { ApiError }) {
     if (call.url.endsWith('/sets') && lost) throw new ApiError(0, 'network_unavailable', 'Lost', true);
   } });
@@ -287,7 +290,8 @@ test('source queue survives tabs, pushed-route hiding and presenter removal whil
   assert.equal(f.workout().workout.commands.length, 0); f.unmount();
 });
 
-test('leaving a source workout keeps its queue without a page, which sends the same set again and then goes', async () => {
+test('leaving a source workout keeps its queue without a page, which sends the same set again and then goes', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(date) });
   let lost = true; const f = fixture({ respond(call, { ApiError }) {
     if (call.url.endsWith('/sets') && lost) throw new ApiError(0, 'network_unavailable', 'Lost', true);
   } });
@@ -470,7 +474,8 @@ test('mounted feedback pending acknowledgement and callbacks are fenced by resou
   }
 });
 
-test('mounted v2 uncertain create and correction retain exact intent until matching fresh readback', async () => {
+test('mounted v2 uncertain create and correction retain exact intent until matching fresh readback', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(date) });
   // Send every load variant, but sample readback mismatches by axis. source-model.test.cjs covers all pairs.
   const cases = [
     {
@@ -523,7 +528,8 @@ test('mounted v2 uncertain create and correction retain exact intent until match
       f.workout().workout.retryCommand(command.key); await drain();
       const creates = f.calls.filter(call => call.url.endsWith('/sets'));
       assert.equal(creates.length, 2); assert.deepEqual(creates[1], creates[0]);
-      const { setNumber, ...values } = original; assert.deepEqual(creates[0].body, { ...values, next: true, id: command.key });
+      const { setNumber, ...values } = original;
+      assert.deepEqual(creates[0].body, { ...values, next: true, id: command.key, version: 2, performedAt: date, clientNow: date });
       const saved = { ...original, id: command.key, revision: 1, createdAt: date, updatedAt: date };
       for (const other of mismatches) {
         readback = { ...sessionFor(), revision: 2, sets: [{ ...saved, id: 'other_set', performance: { ...saved.performance, load: other } }] };

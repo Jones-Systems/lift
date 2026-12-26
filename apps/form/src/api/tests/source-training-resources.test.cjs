@@ -141,6 +141,11 @@ test('source command getters, unknown fields, mixed branches and invalid bounds 
     const value = draft(8); alter(value);
     await assert.rejects(f.source.addSet(session(), value, 'key'), error => error.code === 'invalid_source_training_command' && !error.effectUnknown);
   }
+  for (const options of [{ version: 2, get allowCompleted() { getters++; return true; } },
+    { version: 2, allowCompleted: true, occurrenceId: 'other' }, { version: 2, performedAt: date }]) {
+    await assert.rejects(f.source.addSet(session(), draft(8), 'key', true, options),
+      error => error.code === 'invalid_source_training_command' && !error.effectUnknown);
+  }
   assert.equal(getters, 0); assert.equal(f.calls.length, 0);
 });
 
@@ -306,4 +311,13 @@ test('one plan newer than the app leaves the other plans readable, and a reply t
     const f = await fixture(() => session({ planSnapshot: value, planId: value.id }));
     await assert.rejects(f.source.startWorkout(plan(), 'start-key'), invalidWrite);
   }
+});
+
+test('source set time and explicit completion permission travel outside the performance and receipt', async () => {
+  const answer = { set: saved(draft(8), { id: 'key-1', setNumber: 4 }), sessionRevision: 9 };
+  const f = await fixture(() => answer);
+  const timing = { version: 2, performedAt: date, clientNow: '2026-10-12T04:15:00.000Z', allowCompleted: true };
+  assert.deepEqual(await f.source.addSet(session(), draft(8), 'key-1', true, timing), answer);
+  const { setNumber, ...values } = draft(8);
+  assert.deepEqual(JSON.parse(f.calls[0].body), { ...values, next: true, id: 'key-1', ...timing });
 });
