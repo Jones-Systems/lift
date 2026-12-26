@@ -47,7 +47,10 @@ export function noteTitle(draft: NoteDraft): string {
   if (part) return `A problem with the ${part.name.toLowerCase()}`;
   if (draft.phrase) return draft.phrase;
   const first = draft.words.trim().split(/[.!?\n]/)[0].trim();
-  return first.length > 44 ? `${first.slice(0, 42).trimEnd()}…` : first;
+  if (first.length <= 44) return first;
+  const cut = first.slice(0, 43);
+  // End on a whole word, unless the first word alone is longer than the line.
+  return `${cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : 42)}…`;
 }
 
 /** A note can go once it says something: a phrase or some words. */

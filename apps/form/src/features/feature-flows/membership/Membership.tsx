@@ -2,24 +2,23 @@
 // and history that form gives everyone. Turning to form plus stands three more pieces up out of the page, and turning back
 // folds them flat. Paying is described plainly and nothing is chosen for the person; this build has no store prices and says
 // so once. When the status can't be confirmed the plans stay away, so nobody starts a second purchase.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import Reanimated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { semanticIcon } from '../../shared/icons';
 import { haptic, springConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { Ladybug } from '../friendly/Ladybug';
 import { APP_NAME, PLUS_NAME } from '../friendly/names';
 import { usePreviewScreen } from '../friendly/preview';
 import { friendly } from '../friendly/tokens';
 import { ActionButton, GradientFill, QuietButton, T, useFlowEnv } from '../kit';
 import { flow } from '../tokens';
 import { AlreadyMember, type SheetStep } from './AlreadyMember';
-import { book, page } from './tokens';
-import { ExtraGlyph, PaperGround } from './paperArt';
-import { PlusDetails, Unfold, type PlanId } from './PlusDetails';
-import { EXTRA_IDS, PopUpScene, type ExtraId } from './PopUpScene';
+import { book, page, sceneFor, type SceneMode } from './tokens';
+import { ExtraGlyph, PaperGround, SkyArt } from './paperArt';
+import { Fold, PlusDetails, Reach, Unfold, type PlanId } from './PlusDetails';
+import { EXTRA_IDS, PopUpScene, roomTiming, type ExtraId } from './PopUpScene';
 
 export const MEMBERSHIP_STATES = [
   { id: 'member', label: 'Member' },
@@ -39,47 +38,55 @@ type ViewId = 'form' | 'plus';
 const EXTRAS: Record<ExtraId, { phrase: string; name: string; rest: string; about: string }> = {
   coach: {
     phrase: 'Ask your coach by voice or text', name: 'Your coach', rest: 'by voice or text',
-    about: 'Say your question out loud or type it, and your coach answers.',
+    about: 'Ask your coach out loud, or type your question.',
   },
   review: {
     phrase: 'Form review for your recorded sets', name: 'Form review', rest: 'for your sets',
-    about: 'Look back at a set you recorded, with its path drawn over the movement.',
+    about: 'Form review is for the sets you have recorded.',
   },
   group: {
     phrase: 'Small groups in Community', name: 'Small groups', rest: 'in Community',
-    about: 'Share what you choose with a few people in a small group.',
+    about: 'You will find small groups in Community.',
   },
 };
 
-const STATUS_WORDS: Record<Status, { plan: string; line: string; tag: string }> = {
-  free: { plan: APP_NAME, line: 'Plan, workouts and history are yours either way.', tag: 'Free' },
-  active: { plan: PLUS_NAME, line: 'form plus is active on this account.', tag: 'Active' },
-  unknown: { plan: APP_NAME, line: 'We couldn’t confirm your membership just now.', tag: 'Not confirmed' },
-  checking: { plan: APP_NAME, line: 'Checking your membership…', tag: 'Checking' },
+/** `plan` is left out while we don't know: a name there would claim something we haven't confirmed. */
+const STATUS_WORDS: Record<Status, { plan?: string; line: string; tag: string }> = {
+  free: { plan: APP_NAME, line: 'Your plan, workouts and history are included.', tag: 'Free' },
+  active: { plan: PLUS_NAME, line: `${PLUS_NAME} is active on this account.`, tag: 'Active' },
+  unknown: { line: 'We couldn’t confirm your membership just now.', tag: 'Not confirmed' },
+  checking: { line: 'Checking your membership…', tag: 'Not confirmed' },
 };
 
 const ALL_UP = { coach: true, review: true, group: true } as const;
+const HIDDEN = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, 'aria-hidden': true };
 const BASE_LABEL = 'A paper figure doing a squat in a pop-up book, with your plan, workouts and history around it';
 
 export function Membership({ state }: { state: MembershipState }) {
-  const { gutter, stacked, width } = useFlowEnv();
+  const { gutter, stacked, large, width, height } = useFlowEnv();
   const insets = useSafeAreaInsets();
+  const reduced = useReduceMotion();
   const [status, setStatus] = useState<Status>(state === 'active' ? 'active' : state === 'unknown' ? 'unknown' : 'free');
   const [view, setView] = useState<ViewId>(state === 'plus' ? 'plus' : 'form');
+  /** The plans stay on the page a moment longer than the view, while they fold away. */
+  const [plans, setPlans] = useState(state === 'plus');
   const [about, setAbout] = useState<ExtraId | null>(null);
   const [nod, setNod] = useState<Record<ExtraId, number>>({ coach: 0, review: 0, group: 0 });
   const [plan, setPlan] = useState<PlanId | null>(null);
   const [sheet, setSheet] = useState<SheetStep | null>(state === 'restore-none' ? 'none' : state === 'redeem' ? 'redeem' : null);
-  /** Room a short page leaves at its foot, for the hills. */
-  const [foot, setFoot] = useState(0);
+  const [leaving, setLeaving] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scroll = useRef<ScrollView>(null);
+  const reveal = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clear = useCallback(() => { if (timer.current) clearTimeout(timer.current); timer.current = null; }, []);
-  useEffect(() => clear, [clear]);
+  useEffect(() => () => { clear(); if (reveal.current) clearTimeout(reveal.current); }, [clear]);
 
   const plus = view === 'plus';
+  /** Nothing has changed yet, so nothing needs to arrive. */
+  const settled = useRef(true);
   const active = status === 'active';
   const unsure = status === 'unknown' || status === 'checking';
+  const mode: SceneMode = active ? 'active' : unsure ? 'unknown' : plus ? 'plus' : 'form';
+  const { lift, ...scene } = sceneFor(mode, width, height, large);
   usePreviewScreen(`membership-${sheet === 'none' ? 'restore-none' : sheet === 'redeem' ? 'redeem' : active ? 'active' : unsure ? 'unknown' : plus ? 'plus' : 'member'}`);
 
   const retry = () => {
@@ -87,118 +94,167 @@ export function Membership({ state }: { state: MembershipState }) {
     setStatus('checking');
     timer.current = setTimeout(() => setStatus('active'), flow.member.checkMs);
   };
+  const open = (step: SheetStep) => { clear(); setLeaving(false); setSheet(step); };
   const restore = () => {
-    clear();
-    setSheet('running');
-    timer.current = setTimeout(() => setSheet('none'), flow.member.checkMs);
+    open('running');
+    timer.current = setTimeout(() => setSheet(active ? 'found' : 'none'), flow.member.checkMs);
   };
-  const closeSheet = () => { if (sheet === 'running') clear(); setSheet(null); };
+  const closeSheet = () => { clear(); setLeaving(true); };
+  const sheetGone = () => { setSheet(null); setLeaving(false); };
 
   const turnTo = (next: ViewId) => {
     if (next === view) return;
+    settled.current = false;
     setView(next);
+    if (next === 'plus') setPlans(true);
     setAbout(null);
-    // The change happens in the scene, so bring it back into view when it is off screen.
-    scroll.current?.scrollTo({ y: 0, animated: true });
   };
   const show = (id: ExtraId) => {
     haptic('selection');
-    if (about === id && !plus && !active) { setAbout(null); return; }
+    if (about === id && mode === 'form') { setAbout(null); return; }
     setAbout(id);
     setNod((all) => ({ ...all, [id]: all[id] + 1 }));
   };
 
-  const up = useMemo(() => (active || (plus && !unsure) ? ALL_UP
-    : { coach: !unsure && about === 'coach', review: !unsure && about === 'review', group: !unsure && about === 'group' }), [active, plus, unsure, about]);
-  const words = STATUS_WORDS[status];
-  const label = active || plus ? `${BASE_LABEL}. A coach, a form review and a small group stand beside it.`
-    : unsure ? 'A paper figure standing in a pop-up book. Three blank pieces wait half raised while a ladybug looks for your membership.' : `${BASE_LABEL}.`;
+  /* A change of view changes the size of the book. The page is laid out for the new size at once, so everything can be read and
+     tapped, and then slides there from where it was. The change happens in the book, so a scrolled page also comes back up to it. */
+  const scroll = useRef<ScrollView>(null);
+  const scrolled = useRef(0);
+  const slide = useSharedValue(0);
+  const shift = useSharedValue(0);
+  /** The room below the page's last words, and how far the hills still have to travel to suit it. */
+  const room = useSharedValue(0);
+  const lag = useSharedValue(0);
+  const hills = height < page.scene.short ? page.foot.short : page.foot.height;
+  const sunk = (free: number) => { 'worklet'; return interpolate(free, [hills * page.foot.goneAt, hills], [hills * page.foot.sink, 0], 'clamp'); };
+  /** Where the page's words start, below the scene. */
+  const start = lift + scene.height;
+  const shown = useRef({ mode, start });
+  const moved = useRef(true);
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = { mode, start };
+    if (before.mode === mode) return;
+    moved.current = true;
+    const from = scrolled.current;
+    if (from > 0) { scrolled.current = 0; scroll.current?.scrollTo({ y: 0, animated: false }); }
+    if (reduced) return;
+    if (from > 0) { slide.value = -from; slide.value = withTiming(0, roomTiming()); }
+    shift.value += before.start - start;
+    shift.value = withTiming(0, roomTiming());
+  }, [mode, start, reduced, slide, shift]);
+  const measure = ({ nativeEvent: { layout } }: LayoutChangeEvent) => {
+    const free = height - layout.y - layout.height + page.bottom;
+    if (moved.current && !reduced) {
+      lag.value += sunk(room.value) - sunk(free);
+      lag.value = withTiming(0, roomTiming());
+    }
+    moved.current = false;
+    room.value = free;
+  };
+  const scrolling = useAnimatedStyle(() => ({ transform: [{ translateY: slide.value }] }));
+  const shifting = useAnimatedStyle(() => ({ transform: [{ translateY: shift.value }] }));
+  const settling = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, sunk(room.value) + lag.value) }] }));
+  const revealEnd = () => {
+    if (reveal.current) clearTimeout(reveal.current);
+    reveal.current = setTimeout(() => scroll.current?.scrollToEnd({ animated: !reduced }), reduced ? 0 : page.good.revealMs);
+  };
 
-  const extras = <Extras about={about} onShow={show} heading={active ? `Included with ${PLUS_NAME}` : `${PLUS_NAME} adds`} still={!active && !plus} />;
-  const already = <Already onPress={() => setSheet('menu')} wide={stacked} />;
-  const ground = Math.min(foot, page.foot.maxHeight);
-  const behind = sheet ? { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, 'aria-hidden': true } : null;
+  const up = useMemo(() => (mode === 'active' || mode === 'plus' ? ALL_UP
+    : { coach: mode === 'form' && about === 'coach', review: mode === 'form' && about === 'review', group: mode === 'form' && about === 'group' }), [mode, about]);
+  const words = STATUS_WORDS[status];
+  const label = up === ALL_UP ? `${BASE_LABEL}. A coach, a form review and a small group stand beside it.`
+    : unsure ? 'A paper figure standing in a pop-up book. Three blank pieces of paper lie on the page around it.' : `${BASE_LABEL}.`;
+
+  const extras = <Extras about={about} onShow={show} heading={active ? `Included with ${PLUS_NAME}` : `${PLUS_NAME} adds`} still={mode === 'form'} />;
+  const already = <Already onPress={() => open('menu')} wide={stacked} />;
+  const covered = !!sheet && !leaving;
 
   return (
     <View testID="membership" style={s.screen}>
-      <GradientFill stops={book.sky} />
-      <Behind covered={!!sheet} {...behind}>
-        <ScrollView ref={scroll} testID="membership-scroll" style={s.flex} contentContainerStyle={s.content}>
-          <View style={[s.head, { paddingHorizontal: gutter }]}>
-            <View style={s.headRow}>
-              <View style={s.flex}>
-                <T role="exerciseTitle" accessibilityRole="header" testID="membership-title">Membership</T>
-                <View style={s.planRow} testID="membership-card" accessible accessibilityLabel={`You have ${words.plan}. ${words.tag}. ${words.line}`}>
-                  <T>You have</T>
-                  <T role="bodyStrong" testID="membership-plan-name">{words.plan}</T>
-                  <View style={[s.tag, active && s.tagActive]} testID="membership-status-tag"><T role="caption">{words.tag}</T></View>
+      <Reanimated.View style={[s.hills, { height: hills }, settling]} pointerEvents="none" {...HIDDEN}><PaperGround width={width} height={hills} /></Reanimated.View>
+      <Reach gone={covered} style={s.flex}>
+        <ScrollView ref={scroll} testID="membership-scroll" style={s.flex} scrollEventThrottle={16} onScroll={(event) => { scrolled.current = event.nativeEvent.contentOffset.y; }}>
+          <Reanimated.View style={scrolling}>
+            <View style={[s.light, { height: book.light.over + height * book.light.reach }]} pointerEvents="none"><GradientFill stops={book.light.stops} /></View>
+            <View style={[s.head, { paddingHorizontal: gutter }]}>
+              <View style={s.headRow}>
+                <View style={s.flex}>
+                  <T role="exerciseTitle" accessibilityRole="header" testID="membership-title">Membership</T>
+                  <View style={s.planRow} testID="membership-card" accessible accessibilityLabel={`${words.plan ? `You have ${words.plan}. ` : ''}${words.tag}. ${words.line}`}>
+                    {words.plan ? <><T>You have</T><T role="bodyStrong" testID="membership-plan-name">{words.plan}</T></> : null}
+                    <View style={[s.tag, active && s.tagActive]} testID="membership-status-tag"><T role="caption">{words.tag}</T></View>
+                  </View>
                 </View>
+                {status === 'free' && !stacked ? already : null}
               </View>
-              {status === 'free' && !stacked ? already : null}
+              <T role="meta" tone="secondary" accessibilityLiveRegion="polite" testID="membership-status-line">{words.line}</T>
             </View>
-            <T role="meta" tone="secondary" accessibilityLiveRegion="polite" testID="membership-status-line">{words.line}</T>
-          </View>
 
-          <View style={s.scene}>
-            <PopUpScene up={up} unsure={unsure} checking={status === 'checking'} cheer={active} nod={nod} label={label} />
-          </View>
+            <View style={{ marginTop: lift }}>
+              <View style={[s.sky, { top: page.skyClear - lift }]} pointerEvents="none" {...HIDDEN}><SkyArt width={width} height={(width * book.heaven.height) / book.stage.width} /></View>
+              <Reanimated.View style={shifting}>
+                <PopUpScene {...scene} width={width} up={up} unsure={unsure} active={active} bug={state === 'unknown'} checking={status === 'checking'} nod={nod} label={label} />
+              </Reanimated.View>
+            </View>
 
-          <View style={[s.body, { paddingHorizontal: gutter, paddingBottom: page.bottom + insets.bottom }]}>
-            {status === 'free' ? (
-              <>
-                <TurnPage view={view} onTurn={turnTo} />
-                {extras}
-                {stacked ? already : null}
-                {plus ? <PlusDetails plan={plan} onPlan={setPlan} onStay={() => turnTo('form')} /> : null}
-              </>
-            ) : null}
+            <Reanimated.View onLayout={measure} style={[s.body, plus ? s.bodyPlus : null, { paddingHorizontal: gutter, paddingBottom: (plus ? page.plusBottom : page.bottom) + insets.bottom }, shifting]}>
+              {status === 'free' ? (
+                <>
+                  <TurnPage view={view} onTurn={turnTo} />
+                  {extras}
+                  {plans ? (
+                    <PlusDetails plan={plan} leaving={!plus} still={state === 'plus'} onPlan={setPlan} onStay={() => turnTo('form')} onGone={() => setPlans(false)}
+                      onReveal={revealEnd} />
+                  ) : null}
+                  {/* The plans fold away over this spot, so it waits for them. */}
+                  {stacked && plans === plus ? <Unfold still={settled.current}>{already}</Unfold> : null}
+                </>
+              ) : null}
 
-            {unsure ? (
-              <View style={s.block} testID="membership-unknown">
-                <View style={s.words}>
-                  <T role="sectionTitle" accessibilityRole="header">Let’s find your membership</T>
-                  <T tone="secondary">Nothing new was charged, and it’s safe to check again.</T>
+              {unsure ? (
+                <View style={s.block} testID="membership-unknown">
+                  <View style={s.words}>
+                    <T role="sectionTitle" accessibilityRole="header">{'Your purchase isn’t confirmed\u00A0yet'}</T>
+                    <T tone="secondary">Nothing new was charged. Check again without starting another purchase.</T>
+                  </View>
+                  <ActionButton label="Check again" icon={semanticIcon.retry} loading={status === 'checking'} accessibilityLabel="Check again. Check your membership again."
+                    testID="membership-retry" onPress={retry} />
+                  <QuietButton label="Restore purchases" disabled={status === 'checking'} testID="membership-unknown-restore" onPress={restore} />
+                  <T role="meta" tone="secondary" testID="membership-plans-hidden">Plans are hidden until your status is confirmed, so a purchase can’t be started twice.</T>
+                  <QuietLink label="Redeem a code" testID="membership-unknown-redeem" disabled={status === 'checking'} onPress={() => open('redeem')} />
                 </View>
-                <ActionButton label="Check again" icon={semanticIcon.retry} loading={status === 'checking'} accessibilityLabel="Check again. Check your membership again."
-                  testID="membership-retry" onPress={retry} />
-                <QuietButton label="Restore purchases" disabled={status === 'checking'} testID="membership-unknown-restore" onPress={restore} />
-                <T role="meta" tone="secondary" testID="membership-plans-hidden">Plans are tucked away until we know, so you can’t pay twice.</T>
-              </View>
-            ) : null}
+              ) : null}
 
-            {active ? (
-              <View style={s.block} testID="membership-active">
-                {extras}
-                <T role="meta" tone="secondary">Billed by the App Store. You can change or cancel it in your Apple account settings.</T>
-                <QuietButton label="Manage in the App Store" icon="external-link" testID="membership-manage" />
-              </View>
-            ) : null}
-          </View>
-          <View style={s.foot} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
-            onLayout={(event) => setFoot(event.nativeEvent.layout.height)}>
-            {foot < page.foot.minRoom ? null : (
-              <View style={[s.hills, { height: ground }]}>
-                <PaperGround width={width} height={ground} />
-                {unsure ? null : (
-                  <View style={[s.napper, { left: width * page.foot.bugAt, bottom: page.foot.bugBase }]}><Ladybug size={page.foot.bug} mood={active ? 'cheer' : 'nap'} /></View>
-                )}
-              </View>
-            )}
-          </View>
+              {active ? (
+                <Unfold still={state === 'active'} style={s.block}>
+                  <View style={s.block} testID="membership-active">
+                    {extras}
+                    <T role="meta" tone="secondary">Billed by the App Store. You can change or cancel it in your Apple account settings.</T>
+                    <QuietButton label="Manage in the App Store" icon="external-link" testID="membership-manage" />
+                    <QuietLink label="Restore or use a code" testID="membership-active-already" onPress={() => open('menu')} />
+                  </View>
+                </Unfold>
+              ) : null}
+            </Reanimated.View>
+          </Reanimated.View>
         </ScrollView>
-      </Behind>
-      {sheet ? <AlreadyMember step={sheet} onRestore={restore} onRedeem={() => { clear(); setSheet('redeem'); }} onClose={closeSheet} /> : null}
+      </Reach>
+      {sheet ? (
+        <AlreadyMember step={sheet} member={active} leaving={leaving} onRestore={restore} onRedeem={() => open('redeem')} onClose={closeSheet} onGone={sheetGone} />
+      ) : null}
     </View>
   );
 }
 
-/** The page under the sheet: out of reach of assistive tech, and of the Tab key on the web, while the sheet is open. */
-function Behind({ covered, children, ...rest }: { covered: boolean; children: ReactNode }) {
-  const host = useRef<View>(null);
-  useEffect(() => {
-    if (Platform.OS === 'web' && host.current) (host.current as unknown as { inert: boolean }).inert = covered;
-  }, [covered]);
-  return <View ref={host} style={s.flex} {...rest}>{children}</View>;
+/** A small way in at the foot of the page, for someone who has already paid. */
+function QuietLink({ label, onPress, testID, disabled }: { label: string; onPress: () => void; testID: string; disabled?: boolean }) {
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} aria-disabled={!!disabled} aria-haspopup="dialog"
+      disabled={disabled} onPress={() => { haptic('selection'); onPress(); }} style={({ pressed }) => [s.link, pressed && s.linkPressed]}>
+      <T role="bodyStrong" tone={disabled ? 'secondary' : 'action'} style={s.centered}>{label}</T>
+    </Pressable>
+  );
 }
 
 /* ---------------- turning the page ---------------- */
@@ -242,9 +298,15 @@ function TurnPage({ view, onTurn }: { view: ViewId; onTurn: (view: ViewId) => vo
  * underneath says one thing about the chosen piece and points up at it.
  */
 function Extras({ about, onShow, heading, still }: { about: ExtraId | null; onShow: (id: ExtraId) => void; heading: string; still: boolean }) {
-  const { stacked, gutter } = useFlowEnv();
+  const { stacked, large, height, gutter } = useFlowEnv();
+  // On a short phone the book above already shows the drawings, so the pieces keep only their words.
+  const bare = !large && height < page.scene.short;
   const row = useRef<ScrollView>(null);
   const [middles, setMiddles] = useState<Partial<Record<ExtraId, number>>>({});
+  // Folding away it keeps its last words; swapping one for another turns the new slip in over the old.
+  const last = useRef<ExtraId | null>(null);
+  const swapped = about !== null && last.current !== null && last.current !== about;
+  useEffect(() => { last.current = about; }, [about]);
   const choose = (id: ExtraId) => {
     onShow(id);
     if (stacked) row.current?.scrollTo({ x: Math.max(0, (middles[id] ?? 0) - page.extras.sideKeep), animated: true });
@@ -255,8 +317,8 @@ function Extras({ about, onShow, heading, still }: { about: ExtraId | null; onSh
       <Pressable key={id} testID={`membership-extra-${id}`} accessibilityRole="button" accessibilityLabel={EXTRAS[id].phrase} accessibilityState={{ expanded: on }} aria-expanded={on}
         accessibilityHint={still ? 'Stands it up in the book.' : 'Points it out in the book.'} onPress={() => choose(id)}
         onLayout={({ nativeEvent: { layout } }) => setMiddles((all) => ({ ...all, [id]: layout.x + layout.width / 2 }))}
-        style={({ pressed }) => [s.extra, page.extraShape[id], { backgroundColor: page.extraFill[id] }, stacked ? s.extraSide : s.extraShare, on && s.extraOn, pressed && s.extraPressed]}>
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ExtraGlyph id={id} size={page.extras.art} /></View>
+        style={({ pressed }) => [s.extra, page.extraShape[id], { backgroundColor: page.extraFill[id] }, stacked ? s.extraSide : s.extraShare, bare && s.extraBare, on && s.extraOn, pressed && s.extraPressed]}>
+        {bare ? null : <View {...HIDDEN}><ExtraGlyph id={id} size={page.extras.art} /></View>}
         <View>
           <T role="bodyStrong" style={s.centered}>{EXTRAS[id].name}</T>
           <T role="caption" tone="secondary" style={s.centered}>{EXTRAS[id].rest}</T>
@@ -271,17 +333,21 @@ function Extras({ about, onShow, heading, still }: { about: ExtraId | null; onSh
         <T role="bodyStrong" accessibilityRole="header">{heading}</T>
         <T role="caption" tone="secondary">{still ? 'Tap one to see it' : 'Tap one for more'}</T>
       </View>
-      {stacked ? (
-        <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={[s.extraScroll, { marginHorizontal: -gutter }]}
-          contentContainerStyle={[s.extraRow, s.extraRowSide, { paddingHorizontal: gutter }]}>{pieces}</ScrollView>
-      ) : <View style={s.extraRow}>{pieces}</View>}
-      <View accessibilityLiveRegion="polite">
-        {about ? (
-          <Unfold key={about} style={[s.about, { backgroundColor: page.extraFill[about] }]}>
-            {stacked || middle === undefined ? null : <View style={[s.pointer, { backgroundColor: page.extraFill[about], left: middle }]} />}
-            <T role="meta" testID="membership-extra-about">{EXTRAS[about].about}</T>
-          </Unfold>
-        ) : null}
+      <View>
+        {stacked ? (
+          <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={[s.extraScroll, { marginHorizontal: -gutter }]}
+            contentContainerStyle={[s.extraRow, s.extraRowSide, { paddingHorizontal: gutter }]}>{pieces}</ScrollView>
+        ) : <View style={s.extraRow}>{pieces}</View>}
+        <View accessibilityLiveRegion="polite">
+          <Fold open={about !== null}>{(live) => (about ? (
+            <View style={s.aboutRoom}>
+              <Unfold key={about} still={!swapped} style={[s.about, { backgroundColor: page.extraFill[about] }]}>
+                {stacked || middle === undefined ? null : <View style={[s.pointer, { backgroundColor: page.extraFill[about], left: middle }]} />}
+                <T role="meta" testID={live ? 'membership-extra-about' : undefined}>{EXTRAS[about].about}</T>
+              </Unfold>
+            </View>
+          ) : null)}</Fold>
+        </View>
       </View>
     </View>
   );
@@ -303,14 +369,15 @@ const s = StyleSheet.create({
   column: { flexDirection: 'column' },
   centered: { textAlign: 'center' },
   screen: { flex: 1, backgroundColor: friendly.color.day, overflow: 'hidden' },
-  content: { flexGrow: 1 },
   head: { paddingTop: page.top, gap: page.headGap, zIndex: 1 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: page.headRow },
   planRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: page.planRow.gap },
   tag: { paddingHorizontal: page.tag.paddingX, paddingVertical: page.tag.paddingY, borderRadius: page.tag.radius, backgroundColor: friendly.color.aqua },
   tagActive: { backgroundColor: friendly.color.sun },
-  scene: { marginTop: page.sceneLift },
-  body: { gap: page.bodyGap, paddingTop: page.bodyTop, backgroundColor: friendly.color.day },
+  sky: { position: 'absolute', left: 0 },
+  light: { position: 'absolute', left: 0, right: 0, top: -book.light.over },
+  body: { gap: page.bodyGap, paddingTop: page.bodyTop },
+  bodyPlus: { gap: page.plusGap },
   turn: {
     flexDirection: 'row', padding: page.switch.padding, borderRadius: page.switch.radius, borderCurve: 'continuous', backgroundColor: friendly.color.white,
     boxShadow: friendly.shadow.paper,
@@ -338,7 +405,9 @@ const s = StyleSheet.create({
   extraSide: { paddingHorizontal: page.extras.sidePadding, maxWidth: page.extras.sideMaxWidth },
   extraOn: { boxShadow: friendly.shadow.lifted, transform: [{ translateY: page.extras.liftOn }] },
   extraPressed: { transform: [{ scale: page.extras.pressScale }] },
-  about: { padding: page.about.padding, borderRadius: page.about.radius, borderCurve: 'continuous', marginTop: page.about.gapTop },
+  extraBare: { minHeight: page.extras.bareHeight, paddingVertical: page.extras.barePaddingY },
+  aboutRoom: { paddingTop: page.about.gapTop },
+  about: { padding: page.about.padding, borderRadius: page.about.radius, borderCurve: 'continuous' },
   pointer: {
     position: 'absolute', top: page.about.pointerTop, width: page.about.pointer, height: page.about.pointer, marginLeft: -page.about.pointer / 2,
     borderRadius: friendly.space.hair, transform: [{ rotate: '45deg' }],
@@ -350,7 +419,7 @@ const s = StyleSheet.create({
   alreadyPressed: { backgroundColor: friendly.color.hillFar },
   block: { gap: page.bodyGap },
   words: { gap: page.sheet.textGap },
-  napper: { position: 'absolute' },
-  foot: { flexGrow: 1, justifyContent: 'flex-end', backgroundColor: friendly.color.day },
+  link: { minHeight: friendly.target, paddingHorizontal: page.button.paddingX, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', borderRadius: friendly.radius.pill },
+  linkPressed: { backgroundColor: friendly.color.hillFar },
   hills: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

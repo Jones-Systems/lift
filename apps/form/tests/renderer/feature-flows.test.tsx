@@ -254,6 +254,8 @@ describe('Note model', () => {
   test('the note is named from what the person picked, or from their own words', () => {
     expect(noteTitle({ ...EMPTY_NOTE, part: 'timer', phrase: 'won’t stop' })).toBe('Rest timer won’t stop');
     expect(noteTitle({ ...EMPTY_NOTE, words: 'It froze. Twice.' })).toBe('It froze');
+    expect(noteTitle({ ...EMPTY_NOTE, words: 'The timer kept going after I tapped Done and went on' })).toBe('The timer kept going after I tapped Done…');
+    expect(noteTitle({ ...EMPTY_NOTE, words: 'x'.repeat(60) })).toBe(`${'x'.repeat(42)}…`);
     expect(noteReady(EMPTY_NOTE)).toBe(false);
   });
 });

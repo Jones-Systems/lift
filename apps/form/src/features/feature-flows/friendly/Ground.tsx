@@ -4,7 +4,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, ClipPath, Defs, Path } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
 import Reanimated, {
   Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
@@ -68,27 +68,69 @@ export function stepProgress(step: number, steps: number): number {
 
 /** Points from the ladybug's stop to its flower. */
 const FLOWER_AHEAD = 31;
-const FLOWER_BOX = 34;
+const PLANT_BOX = 34;
+const PLANT_VIEW = '-17 -33 34 34';
 
-const BLADES = [
-  'M-1.8 1 C-3.2 -4 -6.6 -8.4 -10.4 -10.2 C-6 -10 -1.4 -6.4 1 1 Z',
-  'M-1.8 1 C-2 -6 -1.4 -12 0.8 -16.4 C2.4 -11.6 2.4 -5 1.4 1 Z',
-  'M-0.6 1 C0.8 -5 4.2 -9.6 8.6 -11.4 C5.8 -7.8 3.4 -3.4 2.4 1 Z',
+/** Blades of grass, each cut to a point. */
+const BLADES = {
+  behind: 'M-1.4 1 C-2.6 -4.4 -5.6 -8.4 -9.6 -10.4 C-5.6 -9.8 -1.6 -6 -0.2 1 Z',
+  ahead: 'M0.2 1 C1.4 -4.8 4.4 -8.2 8.6 -9.6 C5.2 -7 2.6 -3.4 1.4 1 Z',
+  tall: 'M-1 1 C-1.4 -6 -0.6 -12 2.2 -17 C1.8 -11 1.6 -5 0.6 1 Z',
+};
+/** A ripe grass head: [x, y, turn] of each grain up the stem. */
+const GRAINS = [[0.9, -14.6, -30], [1.2, -16, 42], [1.7, -17.6, -26], [2, -18.8, 44], [2.6, -20.4, -18], [2.9, -21.4, 42], [3.3, -22.8, 13]] as const;
+const GRAIN = 'M0 0 C1 -1 0.9 -2.6 0 -3.3 C-0.9 -2.6 -1 -1 0 0 Z';
+const HERBS = {
+  oat: { stem: 'M0 1 C-0.4 -8 0.4 -16 3.4 -23.4', blades: ['behind', 'ahead'] },
+  plantain: { stem: 'M0 1 C0.2 -6 -0.4 -12 -2.4 -17.6', blades: ['behind', 'ahead'] },
+  grass: { stem: '', blades: ['behind', 'tall', 'ahead'] },
+} as const;
+const PLANTAIN_HEAD = 'M-1.9 -15.4 C-0.5 -16.8 -1.5 -21.4 -3.6 -23 C-4.9 -21.4 -3.9 -16.2 -1.9 -15.4 Z';
+/** What stands between the step flowers: a few stems gone to seed, never evenly spaced. */
+const TUFTS: readonly Readonly<{ at: number; size: number; turn: number; kind: keyof typeof HERBS }>[] = [
+  { at: 0.03, size: 0.72, turn: -7, kind: 'grass' },
+  { at: 0.062, size: 0.98, turn: -5, kind: 'oat' },
+  { at: 0.335, size: 0.84, turn: -2, kind: 'plantain' },
+  { at: 0.372, size: 0.64, turn: 5, kind: 'grass' },
+  { at: 0.648, size: 0.82, turn: 6, kind: 'oat' },
+  { at: 0.925, size: 0.8, turn: -8, kind: 'oat' },
+  { at: 0.962, size: 0.9, turn: 4, kind: 'plantain' },
 ];
-const TUFTS = [
-  { at: 0.055, size: 0.9, turn: -4 },
-  { at: 0.345, size: 0.68, turn: -3 },
-  { at: 0.64, size: 0.8, turn: 7 },
-  { at: 0.945, size: 1.05, turn: 5 },
-] as const;
 
-/** Five petals round the flower's middle, each cut a little differently. */
-const PETALS = [
-  'M0 0 C-4.4 -1.8 -5.6 -8 0.2 -9.4 C5.4 -8.4 4.4 -2 0 0 Z',
-  'M0 0 C1 -4.6 6.6 -7.4 9.4 -2.8 C9.8 2 4.4 3.4 0 0 Z',
-  'M0 0 C4.6 -0.4 8.8 4 5.8 7.8 C1.8 10.4 -0.8 5 0 0 Z',
-  'M0 0 C1 4.6 -2.2 9.8 -6.4 7.6 C-9.8 4.2 -4.8 0 0 0 Z',
-  'M0 0 C-4 2.8 -9.8 1.2 -9 -3.4 C-7 -7.6 -1.6 -4.8 0 0 Z',
+/** The top of a flower's stem, which its bud and its petals open from. */
+const STEM = 'M0 1 C-0.6 -6 0.4 -12 1.4 -18.6';
+const TIP = { x: 1.4, y: -18.6 };
+const HEAD_BOX = 22;
+const HEAD_VIEW = '-11 -11 22 22';
+const LEAF_LEFT = 'M-0.3 -2.6 C-2.8 -5.6 -5.6 -7.4 -8.8 -7.8 C-7 -4.8 -3.8 -2.2 -0.3 -2.6 Z';
+const LEAF_RIGHT = 'M0 -6.4 C1.6 -9 4 -10.8 6.8 -11.4 C5.8 -8.6 3.2 -6 0 -6.4 Z';
+const BUD_TIP = 'M0 -0.6 C-1.8 -2.2 -1.4 -4.6 0 -6 C1.4 -4.6 1.8 -2.2 0 -0.6 Z';
+const BUD_CUP = 'M0 0.5 C-2.1 -0.2 -2.1 -2.6 -1.2 -4 C-0.8 -3 -0.3 -2.6 0 -2.6 C0.3 -2.6 0.8 -3 1.2 -4 C2.1 -2.6 2.1 -0.2 0 0.5 Z';
+/** Each flower seen from the side, back petals first, then the green cup they sit in. */
+const FLOWERS: readonly Readonly<{ petals: readonly (readonly [d: string, tone: 'petal' | 'shaded'])[]; cup: string }>[] = [
+  {
+    petals: [
+      ['M-0.6 0 C-5 0 -7 -2.8 -6.4 -5.8 C-3.6 -6.4 -0.8 -4 0 -0.4 Z', 'shaded'],
+      ['M0.6 0 C5 0 7 -2.8 6.4 -5.8 C3.6 -6.4 0.8 -4 0 -0.4 Z', 'shaded'],
+      ['M0 0.4 C-4.2 -0.6 -4.8 -4.6 -2.4 -6.4 C-0.8 -7 0.8 -7 2.4 -6.4 C4.8 -4.6 4.2 -0.6 0 0.4 Z', 'petal'],
+    ],
+    cup: 'M-1.6 -0.4 C-0.8 0.9 0.8 0.9 1.6 -0.4 C0.6 -1.3 -0.6 -1.3 -1.6 -0.4 Z',
+  },
+  {
+    petals: [
+      ['M0 0 C-3.4 -0.8 -5 -4 -4.6 -7.2 C-1.8 -8.6 1.8 -8.6 4.6 -7.2 C5 -4 3.4 -0.8 0 0 Z', 'shaded'],
+      ['M0.4 0.3 C-3.8 0.6 -7.2 -2.2 -7 -6.2 C-3.6 -6.4 0.2 -4.4 1 -0.8 Z', 'petal'],
+      ['M-0.6 0.4 C-1.6 -2.8 1 -5.6 7 -6.4 C7.4 -2 3.8 0.8 -0.6 0.4 Z', 'petal'],
+    ],
+    cup: 'M-1.2 0 C-0.6 0.9 0.6 0.9 1.2 0 C0.5 -0.8 -0.5 -0.8 -1.2 0 Z',
+  },
+  {
+    petals: [
+      ['M-0.4 -2.6 C-3.4 -3 -6 -4.4 -6.6 -6.6 L-4.6 -6.6 L-4.4 -8.6 L-2.6 -7.4 L-1.8 -9.4 L0 -7.6 L1.8 -9.4 L2.6 -7.4 L4.4 -8.6 L4.6 -6.6 L6.6 -6.6 C6 -4.4 3.4 -3 0.4 -2.6 Z', 'petal'],
+      ['M-1.9 -5.4 L-1 -7 L0 -5.6 L1 -7 L1.9 -5.4 L1 -2.8 L-1 -2.8 Z', 'shaded'],
+    ],
+    cup: 'M0 0.4 C-2.3 -0.2 -2.2 -2.6 -1.1 -3.6 L1.1 -3.6 C2.2 -2.6 2.3 -0.2 0 0.4 Z',
+  },
 ];
 
 /** Turns a view about the middle of its bottom edge, where a plant stands. */
@@ -100,7 +142,7 @@ const fromBase = (box: number, turn: number, grow: number) => {
 /** Only used once reduced motion has been ruled out. */
 const loose = (name: keyof typeof hill.spring) => ({ ...hill.spring[name], reduceMotion: ReduceMotion.Never });
 
-/** Grass bends when something lands or walks by, then springs back. */
+/** Stems lean when something lands or walks by, then come back. */
 function useNod(kick: number, strength: number, reduceMotion: boolean): SharedValue<number> {
   const nod = useSharedValue(0);
   const seen = useRef(kick);
@@ -109,22 +151,28 @@ function useNod(kick: number, strength: number, reduceMotion: boolean): SharedVa
     seen.current = kick;
     if (reduceMotion) return;
     nod.value = withDelay(180, withSequence(
-      withTiming(strength, timingConfig(150, false)),
+      withTiming(strength, timingConfig(220, false, Easing.out(Easing.quad))),
       withSpring(0, loose('nod')),
     ));
   }, [kick, nod, reduceMotion, strength]);
   return nod;
 }
 
-function Tuft({ x, y, size, turn, kick, strength }: { x: number; y: number; size: number; turn: number; kick: number; strength: number }) {
+function Tuft({ x, y, size, turn, kind, kick, strength }: {
+  x: number; y: number; size: number; turn: number; kind: keyof typeof HERBS; kick: number; strength: number;
+}) {
   const reduceMotion = useReduceMotion();
   const nod = useNod(kick, strength, reduceMotion);
-  const box = FLOWER_BOX * size;
+  const box = PLANT_BOX * size;
   const motion = useAnimatedStyle(() => ({ transform: fromBase(box, turn + nod.value, 1) }));
+  const { stem, blades } = HERBS[kind];
   return (
     <Reanimated.View style={[{ position: 'absolute', left: x - box / 2, top: y - box, width: box, height: box }, motion]}>
-      <Svg width={box} height={box} viewBox="-17 -33 34 34">
-        {BLADES.map((d) => <Path key={d} d={d} fill={hill.color.grass} />)}
+      <Svg width={box} height={box} viewBox={PLANT_VIEW}>
+        {stem ? <Path d={stem} fill="none" stroke={hill.color.leaf} strokeWidth={0.8} strokeLinecap="round" /> : null}
+        {blades.map((blade) => <Path key={blade} d={BLADES[blade]} fill={hill.color.grass} />)}
+        {kind === 'oat' ? GRAINS.map(([gx, gy, tilt]) => <G key={gy} x={gx} y={gy} rotation={tilt}><Path d={GRAIN} fill={hill.color.seed} /></G>) : null}
+        {kind === 'plantain' ? <Path d={PLANTAIN_HEAD} fill={hill.color.seedDark} /> : null}
       </Svg>
     </Reanimated.View>
   );
@@ -132,53 +180,57 @@ function Tuft({ x, y, size, turn, kick, strength }: { x: number; y: number; size
 
 type Bloom = 'open' | 'here' | 'bud';
 
-/** A step's flower: a bud while it is ahead, wide open and larger at the current step, open once it is behind. */
+/** A step's wildflower: a bud while the step is ahead; it opens as the ladybug reaches it and stays open. */
 function StepFlower({ x, y, bloom, index, kick }: { x: number; y: number; bloom: Bloom; index: number; kick: number }) {
   const reduceMotion = useReduceMotion();
-  const nod = useNod(kick, bloom === 'here' ? 14 : 5, reduceMotion);
-  const grown = bloom === 'here' ? 1 : bloom === 'open' ? 0.78 : 0.72;
+  const nod = useNod(kick, bloom === 'here' ? 7 : 3, reduceMotion);
+  const grown = bloom === 'here' ? 1 : bloom === 'open' ? 0.9 : 0.84;
   const height = useSharedValue(grown);
   const open = useSharedValue(bloom === 'bud' ? 0 : 1);
   useEffect(() => {
     if (reduceMotion) { height.value = grown; open.value = bloom === 'bud' ? 0 : 1; return; }
-    const wait = bloom === 'here' ? 240 : 0;
+    const wait = bloom === 'here' ? 260 : 0;
     height.value = withDelay(wait, withSpring(grown, loose('grow')));
     open.value = bloom === 'bud'
-      ? withTiming(0, timingConfig(200, false, Easing.inOut(Easing.quad)))
-      : withDelay(wait + 60, withSpring(1, loose('bloom')));
+      ? withTiming(0, timingConfig(240, false, Easing.inOut(Easing.quad)))
+      : withDelay(wait, withTiming(1, timingConfig(hill.bloomMs, false, Easing.out(Easing.cubic))));
   }, [bloom, grown, height, open, reduceMotion]);
-  const plant = useAnimatedStyle(() => ({ transform: fromBase(FLOWER_BOX, 4 + nod.value, height.value) }));
+  const plant = useAnimatedStyle(() => ({ transform: fromBase(PLANT_BOX, 2 + nod.value, height.value) }));
   const petals = useAnimatedStyle(() => ({
-    opacity: Math.min(1, Math.max(0, open.value) * 3),
-    transform: [{ rotate: `${(1 - open.value) * -70}deg` }, { scale: Math.max(0.01, open.value) }],
+    opacity: Math.min(1, open.value * 4),
+    // Narrow first, like a bud letting go, then as wide as it is tall.
+    transform: [{ rotate: '8deg' }, { scaleX: 0.3 + open.value * 0.7 }, { scaleY: 0.62 + open.value * 0.38 }],
   }));
-  const bud = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, Math.max(0, open.value) * 3), transform: [{ scale: 1 - Math.max(0, open.value) * 0.4 }] }));
-  const { petal, heart } = hill.color.flowers[index % hill.color.flowers.length];
-  const head = { position: 'absolute', left: 0, top: -BLOOM_RISE, width: FLOWER_BOX, height: FLOWER_BOX } as const;
+  const bud = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, open.value * 4), transform: [{ rotate: '8deg' }] }));
+  const { petal, shaded } = hill.color.flowers[index % hill.color.flowers.length];
+  const flower = FLOWERS[index % FLOWERS.length];
+  const head = {
+    position: 'absolute', left: (PLANT_BOX - HEAD_BOX) / 2 + TIP.x, top: PLANT_BOX - 1 + TIP.y - HEAD_BOX / 2, width: HEAD_BOX, height: HEAD_BOX,
+  } as const;
   return (
-    <Reanimated.View style={[{ position: 'absolute', left: x - FLOWER_BOX / 2, top: y - FLOWER_BOX, width: FLOWER_BOX, height: FLOWER_BOX }, plant]}>
-      <Svg width={FLOWER_BOX} height={FLOWER_BOX} viewBox="-17 -33 34 34">
-        <Path d="M-1.2 1 C-1 -6 -1 -11 -0.8 -18 L0.8 -18 C0.9 -11 1.1 -6 1.2 1 Z" fill={hill.color.leaf} />
-        <Path d="M0.4 -4 C3 -9.6 7.6 -11 10.8 -9.8 C9.4 -5.4 5 -2.8 0.4 -4 Z" fill={hill.color.leaf} />
-        <Path d="M-0.4 -1.6 C-2.8 -6 -6.4 -7 -9 -6 C-7.8 -2.4 -4.4 -0.4 -0.4 -1.6 Z" fill={hill.color.grass} />
+    <Reanimated.View style={[{ position: 'absolute', left: x - PLANT_BOX / 2, top: y - PLANT_BOX, width: PLANT_BOX, height: PLANT_BOX }, plant]}>
+      <Svg width={PLANT_BOX} height={PLANT_BOX} viewBox={PLANT_VIEW}>
+        <Path d={STEM} fill="none" stroke={hill.color.leaf} strokeWidth={0.9} strokeLinecap="round" />
+        <Path d={LEAF_LEFT} fill={hill.color.grass} />
+        <Path d={LEAF_RIGHT} fill={hill.color.leaf} />
       </Svg>
       <Reanimated.View style={[head, bud]}>
-        <Svg width={FLOWER_BOX} height={FLOWER_BOX} viewBox="-17 -17 34 34">
-          <Path d="M0 6 C-5.4 3.4 -5 -3.4 0.2 -8 C5.2 -3.4 5.2 3.6 0 6 Z" fill={petal} stroke={hill.color.cut} strokeWidth={1.2} />
-          <Path d="M0 6.4 C-4.6 5 -5.4 1.4 -5 -1.4 C-2.4 -0.8 -0.6 1 0 2.8 C0.8 0.8 2.6 -0.8 5 -1.2 C5.4 1.6 4.6 5 0 6.4 Z" fill={hill.color.grass} />
+        <Svg width={HEAD_BOX} height={HEAD_BOX} viewBox={HEAD_VIEW}>
+          <Path d={BUD_TIP} fill={petal} />
+          <Path d={BUD_CUP} fill={hill.color.leaf} />
         </Svg>
       </Reanimated.View>
       <Reanimated.View style={[head, petals]}>
-        <Svg width={FLOWER_BOX} height={FLOWER_BOX} viewBox="-17 -17 34 34">
-          {PETALS.map((d) => <Path key={d} d={d} fill={petal} stroke={hill.color.cut} strokeWidth={1.2} strokeLinejoin="round" />)}
-          <Circle cx={0} cy={0} r={3.4} fill={heart} />
+        <Svg width={HEAD_BOX} height={HEAD_BOX} viewBox={HEAD_VIEW}>
+          {flower.petals.map(([d, tone]) => (
+            <Path key={d} d={d} fill={tone === 'petal' ? petal : shaded} stroke={hill.color.cut} strokeWidth={0.6} strokeLinejoin="round" />
+          ))}
+          <Path d={flower.cup} fill={hill.color.leaf} />
         </Svg>
       </Reanimated.View>
     </Reanimated.View>
   );
 }
-/** How far the flower's middle sits above the middle of its box. */
-const BLOOM_RISE = 2;
 
 /* ---------------- the hill ---------------- */
 
@@ -228,7 +280,8 @@ export function Ground({ children, step, steps, onLayout, testID }: {
         {TUFTS.map((tuft) => {
           const spot = crestPoint(tuft.at, width);
           const near = here === undefined ? 0 : Math.max(0, 1 - Math.abs(tuft.at - here) * 1.8);
-          return <Tuft key={tuft.at} x={spot.x} y={spot.y + 3} size={tuft.size} turn={tuft.turn} kick={kick} strength={(tuft.at < (here ?? 0) ? -1 : 1) * (6 + near * 18)} />;
+          return <Tuft key={tuft.at} x={spot.x} y={spot.y + 3} size={tuft.size} turn={tuft.turn} kind={tuft.kind} kick={kick}
+            strength={(tuft.at < (here ?? 0) ? -1 : 1) * (3 + near * 7)} />;
         })}
         {marked ? Array.from({ length: steps }, (_, index) => {
           const spot = crestPoint(stepProgress(index + 1, steps) + FLOWER_AHEAD / width, width);

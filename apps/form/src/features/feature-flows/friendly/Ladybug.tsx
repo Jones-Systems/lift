@@ -1,14 +1,15 @@
-// The ladybug, cut from paper: a side-on, slightly turned character who carries a note about a problem to the people who build
-// Form. Drawn like the paper figure: flat colours, a thin pale cut edge, and each piece its own small SVG inside a view centred
-// on that piece's hinge, so a frame only updates view transforms. Units are ladybug units (100 wide, feet on the bottom edge).
-import { useEffect, type ComponentProps, type ReactNode } from 'react';
+// The ladybug, cut from paper: a real beetle seen from the side, who carries a note about a problem to the people who build
+// Form. It has no face; it shows what it is doing the way an insect does, with its legs, antennae, shell and wings. Drawn like
+// the paper figure: flat colours, a thin pale cut edge, and each piece its own small SVG inside a view centred on that piece's
+// hinge, so a frame only updates view transforms. Units are ladybug units (100 wide, feet on the bottom edge).
+import { useEffect, useRef, type ComponentProps, type ReactNode } from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, Ellipse, G, Path } from 'react-native-svg';
+import Svg, { G, Path } from 'react-native-svg';
 import Reanimated, {
-  cancelAnimation, Easing, interpolate, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
-  type SharedValue,
+  cancelAnimation, Easing, interpolate, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
+  type DerivedValue, type SharedValue,
 } from 'react-native-reanimated';
-import { springConfig, timingConfig } from '../../shared/motion';
+import { timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { bug } from './bug-tokens';
 
@@ -21,6 +22,10 @@ export type LadybugProps = {
   carrying?: boolean;
   /** Which way it looks. Default right. */
   facing?: 'left' | 'right';
+  /** While it flies: 0 legs tucked, 1 legs reaching down for the ground. */
+  legsDown?: SharedValue<number>;
+  /** The width it is seen at, when something scales it after it is drawn: small ones get slightly heavier lines. */
+  seenAt?: number;
   testID?: string;
 };
 export const LADYBUG_RATIO = 0.82;
@@ -32,152 +37,193 @@ const C = bug.color;
 /* ---------------- drawing, in ladybug units ---------------- */
 
 type Point = readonly [number, number];
-const SHELL_HINGE: Point = [65, 31];
-const WING_HINGE: Point = [61, 35];
-const NECK: Point = [71, 59];
-const EYES: Point = [84, 48.5];
 const BODY: Point = [50, 50];
+const SHELL_HINGE: Point = [71, 46];
+const FAR_HINGE: Point = [70, 45];
+const WING_HINGE: Point = [66, 43];
+const NECK: Point = [82, 60];
+const FEELER_NEAR: Point = [91, 58.8];
+const FEELER_FAR: Point = [89.6, 57];
 
-const SHELL_FAR = 'M67 32 C66 20 56.5 13 43.5 13.4 C22 14.2 6.4 33 8.4 60 C25 56 50 44 67 32 Z';
-const SHELL_NEAR = 'M67.5 29 C61 22 53 19.3 43.5 19.9 C24.5 21.3 9.4 37 7.4 58.5 C7 64 9.6 66.6 14 67.8 C31 72.4 52 72 66.4 66.6 C71.4 55 72.6 38 67.5 29 Z';
-const SPOTS_NEAR = [
-  'M33.2 35.4 C40.2 32.6 46.4 36.8 46.4 43.8 C46.4 51.4 40 56.4 33 55.4 C26.4 54.4 23.8 49 25.4 43 C26.4 39.2 29.4 36.8 33.2 35.4 Z',
-  'M52.4 25.2 C57 25 60.2 27.8 59.6 31.4 C59 34.6 55 35.8 51.2 34.2 C48 32.6 48 25.6 52.4 25.2 Z',
-  'M55 50.4 C59.2 49.8 61.6 53 61 57.2 C60.4 61.4 56.6 63.8 53.2 62.2 C50 60.6 50.6 51.2 55 50.4 Z',
-  'M15.6 51.6 C19.2 50.8 21.4 53.4 20.8 57 C20.2 60.6 16.8 62.6 14.4 61.2 C11.8 59.6 12.4 52.4 15.6 51.6 Z',
+const SHELL_FAR = 'M72 45.5 C65 33.4 53.6 27.4 41 28.2 C23.6 29.4 9.6 43.4 8.4 64 C26 60 54 56 72 45.5 Z';
+const SPOT_FAR = 'M36 30.2 C39 28.9 43 28.8 46.4 29.6 C44.6 31.2 39 32 36 30.2 Z';
+const SHELL = 'M72.5 46.5 C66 36 54 30.8 41.5 31.6 C25 32.8 12 45.5 8.6 64.5 C8.2 67 9.6 68.6 12 69.2 C30 73.4 54 72.8 70.5 67.6 C74.5 61 75.4 53 72.5 46.5 Z';
+const SHELL_LIGHT = 'M66.4 40.4 C58.8 34.8 50 32.8 41.8 33.6 C27.6 34.8 16.8 44.4 12.4 57.6 C19.6 47 30.4 40.6 43.6 39 C52.6 38 60 38.4 66.4 40.4 Z';
+const SHELL_RIM = 'M8.8 64.4 C26 69.4 54 69.2 72.6 62.6 C72.2 64.6 71.4 66.4 70.4 67.6 C54 72.8 30 73.4 12 69.2 C9.6 68.6 8.4 67 8.8 64.4 Z';
+/** Seven spots on a real one: three on this half, one shared across the front of the seam, and the far three out of sight but for a sliver. */
+const SPOTS = [
+  'M36.4 41 C41 39 46.6 39.6 48.4 43 C50 46.4 47 50.4 42 51.2 C37 52 32.8 50 32.6 46.6 C32.4 44.2 34 42 36.4 41 Z',
+  'M56.6 52 C60.6 50.8 64 53 64.2 56.6 C64.4 60.4 61.6 63.4 58 63.4 C54.6 63.4 52.6 60.8 52.8 57.6 C53 55 54.4 52.8 56.6 52 Z',
+  'M22 53.6 C25 52 28.2 53.4 28.6 56.6 C29 60 26.4 63.4 23 63.8 C19.8 64 18 61.8 18.4 58.8 C18.6 56.6 20 54.6 22 53.6 Z',
+  'M72 45.8 C69 41 65.4 37.8 61 35.6 C59.8 39.2 63 44 68 46.2 C70 47 72.2 47 72 45.8 Z',
 ];
-const SPOT_FAR = 'M23.6 27.6 C24.6 22.4 29.6 18.6 35 18.2 C35.6 21.6 30.4 26.8 23.6 27.6 Z';
-const BELLY = 'M14 57 C27 47 56 47 70 53 C71.4 61 68.6 68.4 62.4 70.8 C48 74.8 27 73.8 17 67.4 C13.2 65 12.2 60.6 14 57 Z';
-const COLLAR = 'M62.6 30.4 C64.4 25.4 72 25.8 76.4 32 C81 38.6 81.8 50 79.8 58 C78 64.8 74 68 69.4 68.6 C64.6 63 63.2 54 64.2 44.4 C64.6 39 64.2 34.6 62.6 30.4 Z';
-const COLLAR_PATCH = 'M67 30.8 C70.2 29.6 73.6 32.4 73.8 36 C74 39.2 70.6 40 68.6 37.8 C66.8 35.8 65.4 31.6 67 30.8 Z';
-const HEAD = 'M63.2 51 C62.6 40 70.4 32.6 80.8 32.8 C91.6 33 98.8 40.8 98.2 51.4 C97.6 62.2 90 68.6 79.8 68.2 C69.8 67.8 63.8 61.2 63.2 51 Z';
-const LEG = 'M-2.9 -6 C-3.2 0 -3.2 6 -3 10.4 C-3 12.6 -2.2 13 -1 13 L5.6 13 C7.9 13 7.7 9.3 4.7 8.5 C3.3 8.1 3 7 3 5.6 L3 -6 Z';
-const WING = 'M0 0 C-12 -14 -42 -24 -60 -17 C-72 -12 -68 3 -53 6.4 C-35 10 -12 7.4 0 0 Z';
-const WING_VEINS = 'M-9 -2.4 C-22 -9 -40 -13 -56 -9.6 M-11 0.8 C-24 1 -38 -1.6 -51 -1.4';
-const ANTENNA = 'M0 0 C-1.6 -8.6 0.8 -16 7 -19.6';
-const ANTENNA_TIP: Point = [7.4, -19.8];
-const ANTENNA_BENT = 'M0 0 C-1 -5 -0.4 -9 1.6 -12.4 L10.4 -9.6';
-const ANTENNA_BENT_TIP: Point = [11, -9.2];
-const SMILE = 'M81.6 59.4 C84 63 89.4 62.8 91.4 59';
-const SMILE_OPEN = 'M80.8 58.6 C84 59.8 89 59.6 92 58.2 C91.6 63.4 88.8 65.4 86.2 65.4 C83.4 65.4 81 63 80.8 58.6 Z';
-const SMILE_OH = 'M86.4 58.4 C89 58.4 90 60 89.8 61.9 C89.6 63.7 88.2 64.7 86.2 64.6 C84.2 64.5 83 63.4 83 61.6 C83 59.7 84.2 58.4 86.4 58.4 Z';
-const SMILE_SMALL = 'M83.6 61.2 C85 62.8 88 62.8 89.4 61';
-const EYES_SHUT = 'M71.4 48.4 C73.4 53 81.4 53 83.6 48.2 M88.6 48.2 C89.8 52 94.2 52 95.4 48';
-const EYES_GLAD = 'M71.6 51.4 C73 44.6 81.6 44.6 83.4 51.2 M88.6 51 C89.6 45.4 94.4 45.4 95.4 50.8';
+const BELLY = 'M12 62 C28 54 56 53 73 56 C75 62 73.6 67.4 69 70 C52 74.6 30 74.2 15 69.6 C11.6 68 10.6 64.6 12 62 Z';
+const BELLY_JOINTS = 'M25.6 58 C24.4 62 24.6 67 25.8 71 M37.6 56 C36.4 61 36.8 67.4 38 72 M49.8 55.4 C48.6 60 49 67.4 50.2 72';
+const COLLAR = 'M70.6 44.4 C75.4 43.4 82 47 85.6 53.4 C87.4 57 87.4 61.6 84.8 64.6 C80.6 67.6 75 68.4 71 67 C74.8 60.6 75 51.4 70.6 44.4 Z';
+const COLLAR_MARK = 'M81 50.8 C84.2 53 86.2 57.2 85.8 61.2 C82.8 61.6 79.6 58.6 79.2 55 C79 53 79.8 51.2 81 50.8 Z';
+const COLLAR_MARK_FAR = 'M75 46.5 C77 46.7 78.8 47.7 79.6 49.1 C77.8 49.2 75.8 48.3 75 46.5 Z';
+const HEAD = 'M84.2 56.8 C88 55.2 92.6 57.6 93.2 61.6 C93.6 65 91 67.8 87.4 67.8 C84.2 67.8 82.2 65.6 82.2 62.4 C82.2 60 82.8 57.4 84.2 56.8 Z';
+/** The eye is only a softer patch on the side of the head, as on a real beetle. */
+const HEAD_SHEEN = 'M87.6 59.4 C89.6 58.6 91.4 60 91.4 62 C89.6 63 87.4 61.6 87.6 59.4 Z';
+/** Antennae from their base: a fine stalk and a short clubbed tip. */
+const FEELER = { near: 'M0 0 C2.2 -3.4 4.8 -5.2 8.4 -5', nearTip: 'M6.8 -5.1 L8.8 -4.9', far: 'M0 0 C1 -4.2 3.4 -7 6.8 -8', farTip: 'M5.3 -7.4 L7.2 -8.1' };
+const WING = 'M0 0 C-14 -9 -38 -15 -62 -9 C-72 -6 -72 1 -62 4 C-42 9 -16 7 0 0 Z';
+const WING_VEINS = 'M-4 -1 C-22 -7 -42 -10 -62 -7 M-6 0.4 C-24 -1 -40 -3 -56 -1.6 M-26 -1.2 C-34 1.6 -44 3 -54 2.8';
 
-/** Hip, resting angle, gait phase (0 or 0.5) and which side of the body it is on. */
-const LEGS: readonly Readonly<{ at: Point; rest: number; phase: number; far: boolean }>[] = [
-  { at: [31, 69], rest: 9, phase: 0.5, far: true },
-  { at: [46, 70], rest: 0, phase: 0, far: true },
-  { at: [62, 69], rest: -9, phase: 0.5, far: true },
-  { at: [22, 69], rest: 12, phase: 0, far: false },
-  { at: [38, 71], rest: 2, phase: 0.5, far: false },
-  { at: [54.5, 70], rest: -8, phase: 0, far: false },
+/* ---------------- legs ---------------- */
+
+type LegPlan = Readonly<{
+  hip: Point; knee: Point; ankle: Point; toe: Point;
+  /** Where the ankle goes folded for flight, and drawn in under the shell for a nap. */
+  tucked: Point; under: Point;
+  /** Gait phase: the front and back legs of one side step with the middle leg of the other. */
+  phase: number; far: boolean;
+}>;
+const LEG_PLANS: readonly LegPlan[] = [
+  { hip: [40, 66], knee: [29.4, 69.6], ankle: [27, 79], toe: [23, 80.4], tucked: [21, 74.6], under: [30, 72], phase: 0.5, far: true },
+  { hip: [57, 65.4], knee: [64, 71], ankle: [64.4, 79.2], toe: [68.6, 80.6], tucked: [56, 77], under: [60, 73], phase: 0, far: true },
+  { hip: [70, 64], knee: [81.6, 67.4], ankle: [87, 77], toe: [91.6, 79.8], tucked: [83, 73.6], under: [76, 71], phase: 0.5, far: true },
+  { hip: [33, 66], knee: [21.4, 70], ankle: [16.2, 79.2], toe: [11.2, 81.3], tucked: [14.6, 73.6], under: [22, 72], phase: 0, far: false },
+  { hip: [51, 65.4], knee: [43.6, 71.6], ankle: [42.2, 79.7], toe: [37.6, 81.3], tucked: [41, 77.4], under: [46, 73], phase: 0.5, far: false },
+  { hip: [65, 65], knee: [75.8, 69.4], ankle: [79.8, 79.1], toe: [84.6, 81.3], tucked: [76, 75.4], under: [70, 72], phase: 0, far: false },
 ];
+/** Lengths and resting angles, worked out once from the drawing. */
+const LEGS = LEG_PLANS.map((leg) => {
+  const angle = (a: Point, b: Point) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const thighRest = angle(leg.hip, leg.knee);
+  return {
+    ...leg, thighRest, shinRest: angle(leg.knee, leg.ankle),
+    thigh: Math.hypot(leg.knee[0] - leg.hip[0], leg.knee[1] - leg.hip[1]), shin: Math.hypot(leg.ankle[0] - leg.knee[0], leg.ankle[1] - leg.knee[1]),
+    /** Which way the knee points off the line from hip to ankle. */
+    bend: Math.sin(thighRest - angle(leg.hip, leg.ankle)) < 0 ? -1 : 1,
+  };
+});
+type LegShape = (typeof LEGS)[number];
+const STEP = { reach: 3.8, lift: 3 };
+
+/** A tapering joint of a leg, rounded at both ends. */
+function limb(a: Point, b: Point, from: number, to: number): string {
+  const n = (value: number) => Math.round(value * 100) / 100;
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const nx = -(b[1] - a[1]) / length / 2;
+  const ny = (b[0] - a[0]) / length / 2;
+  return `M${n(a[0] + nx * from)} ${n(a[1] + ny * from)} A${n(from / 2)} ${n(from / 2)} 0 0 1 ${n(a[0] - nx * from)} ${n(a[1] - ny * from)} `
+    + `L${n(b[0] - nx * to)} ${n(b[1] - ny * to)} A${n(to / 2)} ${n(to / 2)} 0 0 1 ${n(b[0] + nx * to)} ${n(b[1] + ny * to)} Z`;
+}
+
+/** Turns of the two joints that put the ankle at a place, so a foot stays where it stands while the body moves. */
+const reachFor = (leg: LegShape, x: number, y: number) => {
+  'worklet';
+  const dx = x - leg.hip[0];
+  const dy = y - leg.hip[1];
+  const d = Math.min(leg.thigh + leg.shin - 0.05, Math.max(Math.abs(leg.thigh - leg.shin) + 0.05, Math.hypot(dx, dy)));
+  const along = Math.atan2(dy, dx);
+  const thigh = along + leg.bend * Math.acos(Math.min(1, Math.max(-1, (leg.thigh * leg.thigh + d * d - leg.shin * leg.shin) / (2 * leg.thigh * d))));
+  const shin = Math.atan2(Math.sin(along) * d - Math.sin(thigh) * leg.thigh, Math.cos(along) * d - Math.cos(thigh) * leg.thigh);
+  return { thigh: ((thigh - leg.thighRest) * 180) / Math.PI, shin: ((shin - leg.shinRest) * 180) / Math.PI };
+};
+
+/** Part of a step spent pushing back along the ground; the rest swings the foot forward, lifted. */
+const PUSH = 0.6;
+const gait = (at: number) => {
+  'worklet';
+  const p = at % 1;
+  if (p < PUSH) return { reach: 1 - (p / PUSH) * 2, lift: 0 };
+  const q = (p - PUSH) / (1 - PUSH);
+  return { reach: -1 + q * 2, lift: Math.sin(q * Math.PI) };
+};
 
 /* ---------------- moods ---------------- */
 
-/** Where each moving value settles in a mood. Loops play on top of it; reduced motion simply stays here. */
+/** Where each moving value settles in a mood. Movements play on top of it; reduced motion simply stays here. */
 type Pose = Readonly<{
-  open: number; tuck: number; lid: number; glad: number; headTilt: number; headDrop: number; lean: number; antenna: number;
-  gazeX: number; gazeY: number;
+  /** Shell and wings, legs folded for flight, legs drawn in under the shell. */
+  open: number; tuck: number; under: number;
+  /** How far the body sits below its standing height, in ladybug units. */
+  low: number;
+  headTilt: number; headDrop: number; headReach: number;
+  feelers: number;
 }>;
-const IDLE: Pose = { open: 0, tuck: 0, lid: 0, glad: 0, headTilt: 0, headDrop: 0, lean: 0, antenna: 0, gazeX: 0, gazeY: 0 };
+const STILL: Pose = { open: 0, tuck: 0, under: 0, low: 0, headTilt: 0, headDrop: 0, headReach: 0, feelers: 0 };
 const POSE: Readonly<Record<BugMood, Pose>> = {
-  idle: IDLE,
-  walk: { ...IDLE, headTilt: -2, gazeX: 0.8 },
-  fly: { ...IDLE, open: 1, tuck: 1, headTilt: -4, antenna: -20, gazeX: 1 },
-  nap: { ...IDLE, lid: 1, headTilt: 11, headDrop: 5.5, antenna: 26 },
-  puzzled: { ...IDLE, headTilt: -13, gazeX: -0.4, gazeY: -1.6 },
-  search: { ...IDLE, headTilt: 15, headDrop: 7, lean: 3, antenna: 14, gazeX: 0.9, gazeY: 1.6 },
-  cheer: { ...IDLE, glad: 1, headTilt: -7, open: 0.32, antenna: -6 },
+  idle: STILL,
+  walk: { ...STILL, headTilt: 3, feelers: 8 },
+  fly: { ...STILL, open: 1, tuck: 1, headTilt: 2, headReach: 0.6, feelers: -6 },
+  // Folded up under its shell, resting on the ground.
+  nap: { ...STILL, under: 1, low: 8.2, headTilt: 16, headDrop: 0.6, headReach: -4.4, feelers: 64 },
+  puzzled: { ...STILL, headTilt: -5, feelers: -10 },
+  search: { ...STILL, headTilt: 7, headDrop: 1.2, headReach: 1, feelers: 14 },
+  cheer: STILL,
 };
 
-const gait = (phase: number, offset: number) => {
-  'worklet';
-  const p = (phase + offset) % 1;
-  // Two thirds of a step pushes back along the ground; the last third swings forward, lifted.
-  return p < 0.6 ? 1 - (p / 0.6) * 2 : -1 + ((p - 0.6) / 0.4) * 2;
-};
-
-type Values = Readonly<Record<
-  'open' | 'beat' | 'step' | 'stride' | 'tuck' | 'lid' | 'glad' | 'headTilt' | 'headDrop' | 'headReach' | 'lean' | 'antenna' | 'twitch' |
-  'gazeX' | 'gazeY' | 'hop' | 'squash' | 'breath' | 'turn', SharedValue<number>>>;
+type Values = Readonly<Record<keyof Pose | 'beat' | 'step' | 'stride' | 'feelNear' | 'feelFar' | 'look' | 'turn', SharedValue<number>>>;
+const POSED = Object.keys(STILL) as (keyof Pose)[];
 
 function useBugValues(mood: BugMood, facing: 'left' | 'right', reduceMotion: boolean): Values {
   const pose = POSE[mood];
   const side = facing === 'left' ? -1 : 1;
   const v: Values = {
-    open: useSharedValue(pose.open), beat: useSharedValue(0), step: useSharedValue(0), stride: useSharedValue(0), tuck: useSharedValue(pose.tuck),
-    lid: useSharedValue(pose.lid), glad: useSharedValue(pose.glad), headTilt: useSharedValue(pose.headTilt), headDrop: useSharedValue(pose.headDrop),
-    headReach: useSharedValue(0), lean: useSharedValue(pose.lean), antenna: useSharedValue(pose.antenna), twitch: useSharedValue(0),
-    gazeX: useSharedValue(pose.gazeX), gazeY: useSharedValue(pose.gazeY), hop: useSharedValue(0), squash: useSharedValue(0),
-    breath: useSharedValue(0), turn: useSharedValue(side),
+    open: useSharedValue(pose.open), tuck: useSharedValue(pose.tuck), under: useSharedValue(pose.under), low: useSharedValue(pose.low),
+    headTilt: useSharedValue(pose.headTilt), headDrop: useSharedValue(pose.headDrop), headReach: useSharedValue(pose.headReach),
+    feelers: useSharedValue(pose.feelers), feelNear: useSharedValue(0), feelFar: useSharedValue(0),
+    beat: useSharedValue(0), step: useSharedValue(0), stride: useSharedValue(0),
+    // `look` is a turn it makes by itself; `turn` is the way it was asked to face.
+    look: useSharedValue(1), turn: useSharedValue(side),
   };
+  const before = useRef(mood);
 
   useEffect(() => {
-    const settle = (value: SharedValue<number>, to: number, preset: 'snappy' | 'lively' | 'smooth' = 'snappy') => {
-      value.value = reduceMotion ? to : withSpring(to, springConfig(preset, false));
-    };
+    const was = before.current;
+    before.current = mood;
     const all = Object.values(v).filter((value) => value !== v.turn);
     all.forEach(cancelAnimation);
-    settle(v.open, pose.open, 'lively');
-    settle(v.tuck, pose.tuck);
-    settle(v.headTilt, pose.headTilt, 'lively');
-    settle(v.headDrop, pose.headDrop, 'smooth');
-    settle(v.lean, pose.lean, 'smooth');
-    settle(v.antenna, pose.antenna, 'lively');
-    settle(v.gazeX, pose.gazeX);
-    settle(v.gazeY, pose.gazeY);
-    for (const value of [v.headReach, v.hop, v.squash, v.twitch, v.stride, v.breath]) settle(value, 0);
-    v.glad.value = pose.glad;
-    v.lid.value = reduceMotion ? pose.lid : withTiming(pose.lid, timingConfig(mood === 'nap' ? 420 : 90, false));
-    v.beat.value = 0;
-    if (reduceMotion) return undefined;
+    if (reduceMotion) {
+      for (const name of POSED) v[name].value = pose[name];
+      for (const value of [v.feelNear, v.feelFar, v.beat, v.step, v.stride]) value.value = 0;
+      v.look.value = 1;
+      return undefined;
+    }
 
     const tween = (to: number, duration: number, easing = Easing.inOut(Easing.quad)) => withTiming(to, timingConfig(duration, false, easing));
-    const linear = Easing.linear;
-    // A blink is two quick moves with a long rest, so an idle ladybug is nearly always still.
-    const blink = (rest: number) => [withDelay(rest, tween(1, 70)), tween(0, 120)] as const;
-    if (mood === 'idle' || mood === 'puzzled' || mood === 'search') {
-      v.lid.value = withSequence(tween(0, 90), withRepeat(withSequence(...blink(2600), ...blink(3400), ...blink(120)), -1));
-    }
-    if (mood === 'idle') {
-      v.twitch.value = withRepeat(withSequence(withDelay(3900, tween(16, 90)), tween(-7, 110), tween(9, 100), tween(0, 180)), -1);
-      v.gazeX.value = withRepeat(withSequence(withDelay(4700, tween(-2.4, 160)), withDelay(900, tween(0, 200)), withDelay(2600, tween(0, 10))), -1);
+    /** Moves one after another: [where to, how long, how long it rests there]. */
+    const play = (moves: readonly (readonly [number, number, number?])[]) => withSequence(
+      ...moves.flatMap(([to, duration, rest]) => (rest ? [tween(to, duration), withDelay(rest, tween(to, 1))] : [tween(to, duration)])),
+    );
+    const out = Easing.out(Easing.quad);
+    v.open.value = tween(pose.open, pose.open ? 120 : 260, pose.open ? out : undefined);
+    v.tuck.value = tween(pose.tuck, 150);
+    v.under.value = tween(pose.under, mood === 'nap' ? 520 : 220);
+    // Coming down out of the air, the legs give a little as they take the weight.
+    v.low.value = was === 'fly' && mood !== 'nap' ? withSequence(tween(2.4, 80, out), tween(pose.low, 240)) : tween(pose.low, mood === 'nap' ? 620 : 260);
+    for (const name of ['headTilt', 'headDrop', 'headReach', 'feelers'] as const) v[name].value = tween(pose[name], mood === 'nap' ? 520 : 200);
+    for (const value of [v.feelNear, v.feelFar, v.stride]) value.value = tween(0, 160);
+    v.look.value = tween(1, 160);
+    v.beat.value = 0;
+
+    if (mood === 'idle' || mood === 'cheer') {
+      // Still, but for one antenna or the other now and then. The two run on their own clocks, so it never looks like a loop.
+      v.feelNear.value = withRepeat(withSequence(withDelay(3100, tween(-16, 170)), withDelay(260, tween(5, 200)), withDelay(90, tween(0, 220))), -1);
+      v.feelFar.value = withRepeat(withSequence(withDelay(5300, tween(13, 190)), withDelay(180, tween(0, 260))), -1);
     }
     if (mood === 'walk') {
-      v.stride.value = withSpring(1, springConfig('snappy', false));
+      v.stride.value = tween(1, 90);
       v.step.value = 0;
-      v.step.value = withRepeat(tween(1, 250, linear), -1);
+      v.step.value = withRepeat(tween(1, 170, Easing.linear), -1);
+      v.feelNear.value = withRepeat(play([[-9, 130], [6, 150]]), -1);
+      v.feelFar.value = withRepeat(play([[8, 140], [-6, 150]]), -1);
     }
-    if (mood === 'fly') {
-      v.beat.value = withRepeat(withSequence(tween(1, 58), tween(0, 66)), -1);
-      v.twitch.value = withRepeat(withSequence(tween(5, 150), tween(-5, 150)), -1);
-    }
-    if (mood === 'nap') v.breath.value = withRepeat(withSequence(withDelay(500, tween(1, 1500)), tween(0, 1700)), -1);
-    if (mood === 'puzzled') {
-      v.headTilt.value = withSequence(
-        withSpring(-15, springConfig('lively', false)),
-        withRepeat(withSequence(withDelay(1500, tween(7, 380)), withDelay(1300, tween(-14, 420))), -1),
-      );
-      v.gazeX.value = withRepeat(withSequence(withDelay(1700, tween(1, 200)), withDelay(1500, tween(-1.6, 200))), -1);
-    }
-    if (mood === 'search') {
-      v.headReach.value = withRepeat(withSequence(tween(4, 420), withDelay(160, tween(-5, 620)), withDelay(140, tween(0, 340))), -1);
-      v.headTilt.value = withRepeat(withSequence(tween(19, 420), withDelay(160, tween(9, 620)), withDelay(140, tween(15, 340))), -1);
-      v.twitch.value = withRepeat(withSequence(tween(9, 120), tween(-6, 130), withDelay(240, tween(0, 80))), -1);
+    if (mood === 'fly') v.beat.value = withRepeat(withSequence(tween(1, 42, Easing.linear), tween(0, 42, Easing.linear)), -1);
+    if (mood === 'search' || mood === 'puzzled') {
+      // It stops, feels ahead with one antenna and then the other, turns round to feel there, and turns back. Then it waits.
+      const far = mood === 'search' ? 15 : 11;
+      v.look.value = withRepeat(withSequence(withDelay(2700, tween(-1, 190)), withDelay(1700, tween(1, 190)), withDelay(1900, tween(1, 1))), -1);
+      v.feelNear.value = withRepeat(play([[far, 210], [-far, 260], [far * 0.7, 230], [-far * 0.6, 240], [0, 200, 1800], [far, 210], [-far, 270], [0, 200, 2861]]), -1);
+      v.feelFar.value = withRepeat(play([[-far, 260], [far * 0.8, 240], [-far * 0.7, 260], [0, 220, 2160], [-far, 250], [far * 0.6, 240], [0, 190, 2861]]), -1);
     }
     if (mood === 'cheer') {
-      // Three hops with the wings flicking open, then it stands there pleased.
-      // One hop: 170 up, 160 down, then 70 bent at the knees before the next.
-      const hop = (wait: number) => [withDelay(wait, tween(1, 170, Easing.out(Easing.quad))), tween(0, 160, Easing.in(Easing.quad))] as const;
-      v.hop.value = withSequence(...hop(80), ...hop(70), ...hop(70));
-      const knees = (wait: number) => [withDelay(wait, tween(0, 90)), withDelay(240, tween(1, 45))] as const;
-      v.squash.value = withSequence(tween(1, 80), ...knees(0), ...knees(25), ...knees(25), tween(0, 180));
-      const flick = (wait: number) => [withDelay(wait, tween(0.75, 130)), tween(0.22, 200)] as const;
-      v.open.value = withSequence(...flick(80), ...flick(70), ...flick(70), withSpring(pose.open, springConfig('lively', false)));
-      v.beat.value = withRepeat(withSequence(tween(1, 60), tween(0, 66)), 9);
+      // It opens its shell, shakes its wings out once and folds them away again.
+      v.open.value = withSequence(tween(0.62, 200, out), withDelay(260, tween(0, 420)));
+      v.beat.value = withDelay(60, withRepeat(withSequence(tween(1, 46, Easing.linear), tween(0, 46, Easing.linear)), 5));
     }
     return () => { all.forEach(cancelAnimation); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the shared values are stable for the ladybug's life
@@ -201,7 +247,7 @@ function Piece({ at, reach, origin = [0, 0], scale, motion, children, inner }: {
   scale: number; motion?: ComponentProps<typeof Reanimated.View>['style'];
   /** SVG shapes in ladybug units. */
   children?: ReactNode;
-  /** Pieces mounted on this one. */
+  /** Pieces mounted on this one, in front of its own shapes. */
   inner?: ReactNode;
 }) {
   const left = at[0] - reach;
@@ -216,205 +262,164 @@ function Piece({ at, reach, origin = [0, 0], scale, motion, children, inner }: {
   );
 }
 
-/** Past this the eye is drawn as a closed lid, so a blink never passes through a scowl. */
-const SHUT = 0.6;
-const HEAD_REACH = 44;
-const HEAD_ORIGIN: Point = [NECK[0] - HEAD_REACH, NECK[1] - HEAD_REACH];
-const EYES_REACH = 17;
-const EYES_ORIGIN: Point = [EYES[0] - EYES_REACH, EYES[1] - EYES_REACH];
+type Drawn = Readonly<{ v: Values; scale: number;
+  /** Pen weight and cut edge for the size it is seen at. */
+  pen: number; edge: number }>;
+const cutEdge = (edge: number) => ({ stroke: C.cut, strokeWidth: edge, strokeLinejoin: 'round' as const });
 
-function Leg({ index, v, scale, edge }: { index: number; v: Values; scale: number; edge: number }) {
-  const leg = LEGS[index];
-  const motion = useAnimatedStyle(() => {
-    const swing = gait(v.step.value, leg.phase) * v.stride.value;
-    const lift = Math.max(0, Math.sin(((v.step.value + leg.phase) % 1 - 0.6) / 0.4 * Math.PI)) * ((v.step.value + leg.phase) % 1 > 0.6 ? 1 : 0);
-    return {
-      transform: [
-        { translateY: (-lift * 2.6 * v.stride.value - v.tuck.value * 4.5) * scale },
-        { rotate: `${leg.rest - swing * 28 + v.tuck.value * (34 + index * 2)}deg` },
-        { scaleY: 1 - v.tuck.value * 0.22 },
-      ],
-    };
+const LEG_REACH = 20;
+function Leg({ leg, v, tuck, scale, pen }: Omit<Drawn, 'edge'> & { leg: LegShape; tuck: DerivedValue<number> }) {
+  const joints = useDerivedValue(() => {
+    const { reach, lift } = gait(v.step.value + leg.phase);
+    const walking = v.stride.value;
+    const folded = tuck.value;
+    const under = v.under.value;
+    const footX = leg.ankle[0] + reach * walking * STEP.reach;
+    // The body sinks and rises on its legs; the feet stay on the ground.
+    const footY = leg.ankle[1] - lift * walking * STEP.lift - v.low.value;
+    const x = footX + (leg.tucked[0] - footX) * folded;
+    const y = footY + (leg.tucked[1] - footY) * folded;
+    return reachFor(leg, x + (leg.under[0] - x) * under, y + (leg.under[1] - y) * under);
   });
+  const thigh = useAnimatedStyle(() => ({ transform: [{ rotate: `${joints.value.thigh}deg` }] }));
+  const shin = useAnimatedStyle(() => ({
+    // Drawn in for a nap, the lower leg folds away against the upper one.
+    transform: [{ rotate: `${joints.value.shin - joints.value.thigh}deg` }, { scale: 1 - v.under.value * 0.72 }],
+  }));
+  const fill = leg.far ? C.inkFar : C.ink;
   return (
-    <Piece at={leg.at} reach={16} scale={scale} motion={motion}>
-      <G x={leg.at[0]} y={leg.at[1]}>
-        <Path d={LEG} fill={leg.far ? C.inkFar : C.ink} stroke={C.cut} strokeWidth={edge} strokeLinejoin="round" />
-      </G>
+    <Piece at={leg.hip} reach={LEG_REACH} scale={scale} motion={thigh} inner={(
+      <Piece at={leg.knee} reach={LEG_REACH} origin={[leg.hip[0] - LEG_REACH, leg.hip[1] - LEG_REACH]} scale={scale} motion={shin}>
+        <Path d={`${limb(leg.knee, leg.ankle, 2.3 * pen, 1.6 * pen)} ${limb(leg.ankle, leg.toe, 1.5 * pen, pen)}`} fill={fill} />
+      </Piece>
+    )}>
+      <Path d={limb(leg.hip, leg.knee, 3.5 * pen, 2.6 * pen)} fill={fill} />
     </Piece>
   );
 }
 
-function Wing({ v, scale, edge, far }: { v: Values; scale: number; edge: number; far?: boolean }) {
+/** One of a pair: the wing itself, or the paler one a moment behind it that makes a beating pair read as a blur. */
+function Wing({ v, scale, pen, far, blur }: Omit<Drawn, 'edge'> & { far?: boolean; blur?: boolean }) {
   const motion = useAnimatedStyle(() => {
     const open = Math.min(1, Math.max(0, v.open.value));
-    const beat = v.beat.value;
+    const beat = blur ? 1 - v.beat.value : v.beat.value;
     return {
-      opacity: interpolate(open, [0, 0.12, 0.3], [0, 0, bug.opacity.wing]),
-      transform: [
-        { rotate: `${(far ? 36 : 4) * open + (beat - 0.5) * (far ? 34 : 34) * open}deg` },
-        { scaleX: 0.45 + 0.55 * open },
-        { scaleY: 1 - beat * 0.35 },
-      ],
+      opacity: interpolate(open, [0, 0.1, 0.35], [0, 0, blur ? bug.opacity.wingBlur : bug.opacity.wing]),
+      transform: [{ rotate: `${((far ? 27 : -5) + (beat - 0.5) * 32) * open}deg` }, { scaleX: 0.5 + 0.5 * open }, { scaleY: 1 - beat * 0.25 }],
     };
   });
   return (
-    <Piece at={WING_HINGE} reach={72} scale={scale} motion={motion}>
+    <Piece at={WING_HINGE} reach={74} scale={scale} motion={motion}>
       <G x={WING_HINGE[0]} y={WING_HINGE[1]}>
-        <Path d={WING} fill={C.wing} stroke={C.cut} strokeWidth={edge} strokeLinejoin="round" />
-        <Path d={WING_VEINS} fill="none" stroke={C.wingVein} strokeWidth={1.2} strokeLinecap="round" />
+        <Path d={WING} fill={C.wing} stroke={C.wingVein} strokeOpacity={0.6} strokeWidth={0.6 * pen} strokeLinejoin="round" />
+        <Path d={WING_VEINS} fill="none" stroke={C.wingVein} strokeOpacity={0.6} strokeWidth={0.6 * pen} strokeLinecap="round" />
       </G>
     </Piece>
   );
 }
 
-function Antenna({ v, scale, edge, at, far, bent }: { v: Values; scale: number; edge: number; at: Point; far?: boolean; bent?: boolean }) {
+const HEAD_REACH = 26;
+const HEAD_ORIGIN: Point = [NECK[0] - HEAD_REACH, NECK[1] - HEAD_REACH];
+function Feeler({ v, scale, pen, far }: Omit<Drawn, 'edge'> & { far?: boolean }) {
   const motion = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${v.antenna.value + v.twitch.value * (far ? -0.6 : 1) + (far ? 9 : 0)}deg` }],
+    transform: [{ rotate: `${v.feelers.value * (far ? 0.86 : 1) + (far ? v.feelFar.value : v.feelNear.value)}deg` }],
   }));
-  const [tipX, tipY] = bent ? ANTENNA_BENT_TIP : ANTENNA_TIP;
-  const path = bent ? ANTENNA_BENT : ANTENNA;
+  const at = far ? FEELER_FAR : FEELER_NEAR;
+  const line = { fill: 'none', stroke: far ? C.inkFar : C.ink, strokeLinecap: 'round' as const };
   return (
-    <Piece at={at} reach={27} origin={HEAD_ORIGIN} scale={scale} motion={motion}>
+    <Piece at={at} reach={14} origin={HEAD_ORIGIN} scale={scale} motion={motion}>
       <G x={at[0]} y={at[1]}>
-        <Path d={path} fill="none" stroke={C.cut} strokeWidth={2.7 + edge * 1.5} strokeLinecap="round" strokeLinejoin="round" />
-        <Circle cx={tipX} cy={tipY} r={3.4 + edge * 0.75} fill={C.cut} />
-        <Path d={path} fill="none" stroke={C.ink} strokeWidth={2.7} strokeLinecap="round" strokeLinejoin="round" />
-        <Circle cx={tipX} cy={tipY} r={3.4} fill={C.ink} />
+        <Path d={far ? FEELER.far : FEELER.near} strokeWidth={1.25 * pen} {...line} />
+        <Path d={far ? FEELER.farTip : FEELER.nearTip} strokeWidth={2 * pen} {...line} />
       </G>
     </Piece>
   );
 }
 
-function Head({ v, mood, scale, edge }: { v: Values; mood: BugMood; scale: number; edge: number }) {
+function Head({ v, scale, pen, edge }: Drawn) {
   const motion = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: v.headReach.value * scale },
-      { translateY: (v.headDrop.value + v.breath.value * 1.2) * scale },
-      { rotate: `${v.headTilt.value}deg` },
-    ],
+    transform: [{ translateX: v.headReach.value * scale }, { translateY: v.headDrop.value * scale }, { rotate: `${v.headTilt.value}deg` }],
   }));
-  const eyes = useAnimatedStyle(() => ({
-    opacity: v.lid.value > SHUT || v.glad.value > 0.5 ? 0 : 1,
-    transform: [{ scaleY: Math.max(0.08, 1 - v.lid.value) }],
-  }));
-  const pupils = useAnimatedStyle(() => ({ transform: [{ translateX: v.gazeX.value * scale }, { translateY: v.gazeY.value * scale }] }));
-  const shut = useAnimatedStyle(() => ({ opacity: v.lid.value > SHUT && v.glad.value < 0.5 ? 1 : 0 }));
-  const glad = useAnimatedStyle(() => ({ opacity: v.glad.value > 0.5 ? 1 : 0 }));
-  const mouth = mood === 'cheer' ? SMILE_OPEN : mood === 'puzzled' ? SMILE_OH : mood === 'nap' || mood === 'search' ? SMILE_SMALL : SMILE;
-  const lids = { fill: 'none', stroke: C.eye, strokeWidth: 2.4, strokeLinecap: 'round' as const };
   return (
     <Piece at={NECK} reach={HEAD_REACH} scale={scale} motion={motion} inner={(
-      <View style={{ position: 'absolute', left: 0, top: 0 }}>
-        <Antenna v={v} scale={scale} edge={edge} at={[87, 37]} far bent={mood === 'puzzled'} />
-        <Antenna v={v} scale={scale} edge={edge} at={[77, 36]} />
+      <>
+        <Feeler v={v} scale={scale} pen={pen} far />
         <Piece at={NECK} reach={HEAD_REACH} origin={HEAD_ORIGIN} scale={scale}>
-          <Path d={HEAD} fill={C.ink} stroke={C.cut} strokeWidth={edge} strokeLinejoin="round" />
-          <Ellipse cx={72.8} cy={58.6} rx={3.8} ry={2.8} fill={C.blush} />
-          <Path d={mouth} fill={mood === 'cheer' || mood === 'puzzled' ? C.tongue : 'none'} stroke={C.eye} strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
+          <Path d={HEAD} fill={C.ink} {...cutEdge(edge)} />
+          <Path d={HEAD_SHEEN} fill={C.inkFar} />
         </Piece>
-        <Piece at={EYES} reach={EYES_REACH} origin={HEAD_ORIGIN} scale={scale} motion={eyes} inner={(
-          <Piece at={EYES} reach={EYES_REACH} origin={EYES_ORIGIN} scale={scale} motion={pupils}>
-            <Circle cx={80} cy={49} r={5.4} fill={C.ink} />
-            <Circle cx={82} cy={46.7} r={2} fill={C.eye} />
-            <Ellipse cx={92.6} cy={48.6} rx={3.4} ry={4.8} fill={C.ink} />
-            <Circle cx={93.7} cy={46.6} r={1.4} fill={C.eye} />
-          </Piece>
-        )}>
-          <Ellipse cx={77.8} cy={48.4} rx={8.2} ry={9} fill={C.eye} />
-          <Ellipse cx={91.8} cy={47.8} rx={5} ry={7.6} fill={C.eye} />
-        </Piece>
-        <Piece at={EYES} reach={EYES_REACH} origin={HEAD_ORIGIN} scale={scale} motion={shut}><Path d={EYES_SHUT} {...lids} /></Piece>
-        <Piece at={EYES} reach={EYES_REACH} origin={HEAD_ORIGIN} scale={scale} motion={glad}><Path d={EYES_GLAD} {...lids} /></Piece>
-      </View>
+        <Feeler v={v} scale={scale} pen={pen} />
+      </>
     )} />
   );
 }
 
 /** The folded note: tucked under the shell at the back on the ground, hanging from its legs in the air. */
 const NOTE: Point = [13, 47];
-function NotePiece({ v, scale, edge }: { v: Values; scale: number; edge: number }) {
+function NotePiece({ tuck, scale, edge }: { tuck: DerivedValue<number>; scale: number; edge: number }) {
   const motion = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: v.tuck.value * 31 * scale },
-      { translateY: v.tuck.value * 37 * scale },
-      { rotate: `${-22 + v.tuck.value * 18 + v.twitch.value * v.tuck.value * 0.8}deg` },
-    ],
+    transform: [{ translateX: tuck.value * 31 * scale }, { translateY: tuck.value * 37 * scale }, { rotate: `${-22 + tuck.value * 18}deg` }],
   }));
   return (
     <Piece at={NOTE} reach={30} scale={scale} motion={motion}>
       <G x={NOTE[0]} y={NOTE[1]}>
-        <Path d="M-20 -9 C-19 -10.6 -17 -11 -15 -11 L14 -10 L14 12 L-17 12.4 C-19.4 12.4 -20.4 11 -20.4 9 Z" fill={C.note} stroke={C.cut} strokeWidth={edge} strokeLinejoin="round" />
+        <Path d="M-20 -9 C-19 -10.6 -17 -11 -15 -11 L14 -10 L14 12 L-17 12.4 C-19.4 12.4 -20.4 11 -20.4 9 Z" fill={C.note} {...cutEdge(edge)} />
         <Path d="M-20 -9 L-3 3 L14 -10 L-15 -11 C-17 -11 -19 -10.6 -20 -9 Z" fill={C.noteFold} />
-        <Path d="M-20.4 3.4 L-11 12.4 L-17 12.4 C-19.4 12.4 -20.4 11 -20.4 9 Z" fill={C.noteCorner} />
+        <Path d="M-4.9 1.6 C-4.9 0.4 -4 -0.4 -3 -0.4 C-2 -0.4 -1.1 0.4 -1.1 1.6 C-1.1 2.8 -2 3.6 -3 3.6 C-4 3.6 -4.9 2.8 -4.9 1.6 Z" fill={C.noteSeal} />
       </G>
     </Piece>
   );
 }
 
-export function Ladybug({ size, mood = 'idle', carrying, facing = 'right', testID }: LadybugProps) {
+export function Ladybug({ size, mood = 'idle', carrying, facing = 'right', legsDown, seenAt = size, testID }: LadybugProps) {
   const reduceMotion = useReduceMotion();
   const v = useBugValues(mood, facing, reduceMotion);
+  const tuck = useDerivedValue(() => v.tuck.value * (1 - (legsDown ? legsDown.value : 0)));
   const scale = size / WIDTH;
   const height = size * LADYBUG_RATIO;
-  const edge = size < bug.edge.smallBelow ? bug.edge.small : bug.edge.regular;
+  const pen = Math.min(bug.line.heaviest, 1 + Math.max(0, bug.line.fineAt - seenAt) * bug.line.perPoint);
+  const edge = bug.line.edge * pen * pen;
 
-  // The whole ladybug: turning round, hopping, and squashing against the ground it stands on.
   const whole = useAnimatedStyle(() => {
-    const squash = v.squash.value * 0.13;
+    const turn = v.turn.value * v.look.value;
     // Never quite edge-on, so it does not blink out while it turns round.
-    const turn = Math.abs(v.turn.value) < 0.16 ? (v.turn.value < 0 ? -0.16 : 0.16) : v.turn.value;
-    const bob = v.stride.value * Math.abs(Math.sin(v.step.value * Math.PI * 2)) * 1.6;
-    return {
-      transform: [
-        { translateY: (-v.hop.value * 15 - bob) * scale + height / 2 },
-        { scaleX: turn * (1 + squash) },
-        { scaleY: 1 - squash },
-        { translateY: -height / 2 },
-      ],
-    };
+    return { transform: [{ translateY: v.low.value * scale }, { scaleX: Math.abs(turn) < 0.16 ? (turn < 0 ? -0.16 : 0.16) : turn }] };
   });
-  const body = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.lean.value}deg` }] }));
-  const shellNear = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${v.open.value * 72 + v.beat.value * v.open.value * 3}deg` }, { scaleY: 1 + v.breath.value * 0.035 - v.open.value * 0.2 }],
-  }));
-  const shellFar = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${v.open.value * 106 + v.beat.value * v.open.value * 3}deg` }, { scaleY: 1 + v.breath.value * 0.035 - v.open.value * 0.1 }],
-  }));
+  const shell = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.open.value * 52}deg` }] }));
+  const shellFar = useAnimatedStyle(() => ({ transform: [{ rotate: `${v.open.value * 70}deg` }] }));
+  const drawn = { v, scale, pen, edge };
 
   return (
     <View testID={testID} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ width: size, height }}>
       <Reanimated.View style={[{ width: size, height }, whole]}>
-        {[0, 1, 2].map((index) => <Leg key={index} index={index} v={v} scale={scale} edge={edge} />)}
-        <Piece at={BODY} reach={62} scale={scale} motion={body} inner={(
-          <View style={{ position: 'absolute', left: (62 - BODY[0]) * scale, top: (62 - BODY[1]) * scale }}>
-            {carrying ? <NotePiece v={v} scale={scale} edge={edge} /> : null}
-            <Piece at={SHELL_HINGE} reach={64} scale={scale} motion={shellFar}>
-              <Path d={SHELL_FAR} fill={C.shellFar} stroke={C.cut} strokeWidth={edge} strokeLinejoin="round" />
-              <Path d={SPOT_FAR} fill={C.ink} />
-            </Piece>
-            <Wing v={v} scale={scale} edge={edge} far />
-            <Piece at={BODY} reach={44} scale={scale}>
-              <Path d={BELLY} fill={C.inkFar} stroke={C.cut} strokeWidth={edge} strokeLinejoin="round" />
-            </Piece>
-            <Wing v={v} scale={scale} edge={edge} />
-          </View>
-        )} />
-        {[3, 4, 5].map((index) => <Leg key={index} index={index} v={v} scale={scale} edge={edge} />)}
-        <Piece at={BODY} reach={62} scale={scale} motion={body} inner={(
-          <View style={{ position: 'absolute', left: (62 - BODY[0]) * scale, top: (62 - BODY[1]) * scale }}>
-            <Piece at={SHELL_HINGE} reach={64} scale={scale} motion={shellNear}>
-              <Path d={SHELL_NEAR} fill={C.shell} stroke={C.cut} strokeWidth={edge} strokeLinejoin="round" />
-              {SPOTS_NEAR.map((d) => <Path key={d} d={d} fill={C.ink} />)}
-            </Piece>
-            <Piece at={BODY} reach={44} scale={scale}>
-              <Path d={COLLAR} fill={C.ink} stroke={C.cut} strokeWidth={edge} strokeLinejoin="round" />
-              <Path d={COLLAR_PATCH} fill={C.eye} />
-            </Piece>
-            <Head v={v} mood={mood} scale={scale} edge={edge} />
-          </View>
-        )} />
+        {LEGS.filter((leg) => leg.far).map((leg) => <Leg key={leg.phase + leg.hip[0]} leg={leg} v={v} tuck={tuck} scale={scale} pen={pen} />)}
+        {carrying ? <NotePiece tuck={tuck} scale={scale} edge={edge} /> : null}
+        <Piece at={FAR_HINGE} reach={68} scale={scale} motion={shellFar}>
+          <Path d={SHELL_FAR} fill={C.shellFar} {...cutEdge(edge)} />
+          <Path d={SPOT_FAR} fill={C.ink} />
+        </Piece>
+        <Wing v={v} scale={scale} pen={pen} far blur />
+        <Wing v={v} scale={scale} pen={pen} far />
+        <Piece at={BODY} reach={44} scale={scale}>
+          <Path d={BELLY} fill={C.ink} />
+          <Path d={BELLY_JOINTS} fill="none" stroke={C.inkFar} strokeWidth={0.9 * pen} strokeLinecap="round" />
+        </Piece>
+        <Wing v={v} scale={scale} pen={pen} blur />
+        <Wing v={v} scale={scale} pen={pen} />
+        {LEGS.filter((leg) => !leg.far).map((leg) => <Leg key={leg.phase + leg.hip[0]} leg={leg} v={v} tuck={tuck} scale={scale} pen={pen} />)}
+        <Piece at={SHELL_HINGE} reach={68} scale={scale} motion={shell}>
+          <Path d={SHELL} fill={C.shell} {...cutEdge(edge)} />
+          <Path d={SHELL_LIGHT} fill={C.shellLight} />
+          <Path d={SHELL_RIM} fill={C.shellRim} />
+          {SPOTS.map((d) => <Path key={d} d={d} fill={C.ink} />)}
+        </Piece>
+        <Piece at={BODY} reach={44} scale={scale}>
+          <Path d={COLLAR} fill={C.ink} {...cutEdge(edge)} />
+          <Path d={COLLAR_MARK_FAR} fill={C.mark} />
+          <Path d={COLLAR_MARK} fill={C.mark} />
+        </Piece>
+        <Head {...drawn} />
       </Reanimated.View>
     </View>
   );

@@ -23,13 +23,13 @@ const roundRect = (x: number, y: number, w: number, h: number, r: number) =>
 
 /* ---------------- the landscape and the open book ---------------- */
 
-const FAR = 'M-6 158 C30 124 84 118 132 146 C168 164 206 124 262 118 C314 113 352 132 396 146 V310 H-6 Z';
-const MID = 'M-6 190 C44 158 98 162 150 182 C208 202 262 166 318 160 C352 157 376 162 396 170 V310 H-6 Z';
-const NEAR = 'M-6 208 C54 190 118 200 182 208 C246 216 318 194 396 204 V310 H-6 Z';
-const FRONT = 'M-6 246 C58 232 128 240 196 246 C266 252 330 234 396 242 V306 H-6 Z';
-const PAGES = 'M44 214 C94 203 152 204 195 213 C238 204 296 203 346 214 L381 277 C322 267 246 269 195 282 C144 269 68 267 9 277 Z';
-const COVER = 'M36 218 L354 218 L390 285 C326 278 248 279 195 292 C142 279 64 278 0 285 Z';
-const MAT = 'M76 263 C74 255 118 249.5 188 249.5 C258 249.5 304 254 304 262 C304 271 256 277 188 277 C120 277 78 272 76 263 Z';
+// Each hill ends behind the one in front of it, so no edge shows through at the foot of the scene.
+const FAR = 'M-120 150 C-80 176 -34 178 -6 158 C30 124 84 118 132 146 C168 164 206 124 262 118 C314 113 352 132 396 146 C430 154 470 138 510 150 V272 H-120 Z';
+const MID = 'M-120 184 C-80 206 -36 208 -6 190 C44 158 98 162 150 182 C208 202 262 166 318 160 C352 157 376 162 396 170 C436 184 474 172 510 176 V272 H-120 Z';
+const NEAR = 'M-120 214 C-80 222 -38 218 -6 208 C54 190 118 200 182 208 C246 216 318 194 396 204 C436 210 474 206 510 204 V290 H-120 Z';
+const FRONT = 'M-120 250 C-80 256 -40 252 -6 246 C58 232 128 240 196 246 C266 252 330 234 396 242 C436 248 474 246 510 244 V306 H-120 Z';
+const PAGES = 'M44 214 C94 203 152 204 195 213 C238 204 296 203 346 214 L381 279 C328 274 250 275 195 285 C140 275 62 274 9 279 Z';
+const COVER = 'M36 218 L354 218 L390 286 C328 281 248 282 195 294 C142 282 62 281 0 286 Z';
 
 function Tree({ x, y, s, tone }: { x: number; y: number; s: number; tone: string }) {
   return (
@@ -49,34 +49,77 @@ function Cloud({ x, y, s }: { x: number; y: number; s: number }) {
   );
 }
 
-/** Sky, hills and the open book. The front paper is the page colour, so the scene runs on into the page below it. */
-export function Landscape({ width, height }: { width: number; height: number }) {
-  return (
-    <Svg width={width} height={height} viewBox={`0 0 ${book.stage.width} ${book.stage.height}`}>
-      <Circle cx={326} cy={62} r={42} fill={c.sunSoft} />
-      <Circle cx={327} cy={65} r={27} fill={c.shade} />
-      <Circle cx={326} cy={62} r={27} fill={c.sun} stroke={c.cut} strokeWidth={1.6} />
-      <Cloud x={236} y={58} s={0.92} />
-      <Cloud x={40} y={98} s={0.72} />
-      <Paper d={FAR} fill={c.hillFar} drop={-3} />
-      <Tree x={288} y={140} s={0.42} tone={c.hillNear} />
-      <Tree x={306} y={138} s={0.55} tone={c.hillNear} />
-      <Paper d={MID} fill={c.hillMid} drop={-3} />
-      <Tree x={26} y={186} s={0.82} tone={c.grass} />
-      <Tree x={52} y={184} s={0.58} tone={c.leaf} />
-      <Tree x={362} y={178} s={0.74} tone={c.grass} />
-      <Paper d={NEAR} fill={c.hillNear} drop={-3} />
-      <Paper d={FRONT} fill={c.day} drop={-3} />
+/** The land runs past both edges of the stage, so a smaller book still stands in a full landscape. */
+const LAND = `${-book.reach} 0 ${book.stage.width + book.reach * 2} ${book.stage.height}`;
 
-      <Path d={COVER} fill={c.shade} transform="translate(0 7)" />
+export function SkyArt({ width, height }: { width: number; height: number }) {
+  const { sun } = book.heaven;
+  return (
+    <Svg width={width} height={height} viewBox={`0 0 ${book.stage.width} ${book.heaven.height}`}>
+      <Circle cx={sun.x} cy={sun.y} r={sun.halo} fill={c.sunSoft} />
+      <Circle cx={sun.x + 1} cy={sun.y + 3} r={sun.r} fill={c.shade} />
+      <Circle cx={sun.x} cy={sun.y} r={sun.r} fill={c.sun} stroke={c.cut} strokeWidth={1.6} />
+      <Cloud x={226} y={18} s={0.78} />
+      <Cloud x={48} y={50} s={0.72} />
+    </Svg>
+  );
+}
+
+/** The furthest hill. It stands higher when there is more sky above the book. */
+export function RidgeArt({ width, height }: { width: number; height: number }) {
+  return (
+    <Svg width={width} height={height} viewBox={LAND}>
+      <Paper d={FAR} fill={c.hillFar} drop={-3} />
+      <Tree x={248} y={141} s={0.42} tone={c.hillNear} />
+      <Tree x={264} y={139} s={0.55} tone={c.hillNear} />
+      <Tree x={64} y={146} s={0.44} tone={c.hillNear} />
+      <Tree x={82} y={143} s={0.58} tone={c.hillNear} />
+      <Tree x={-52} y={176} s={0.5} tone={c.hillNear} />
+      <Tree x={446} y={156} s={0.5} tone={c.hillNear} />
+    </Svg>
+  );
+}
+
+/** The hill in the middle, which rises a little with it. */
+export function HillArt({ width, height }: { width: number; height: number }) {
+  return (
+    <Svg width={width} height={height} viewBox={LAND}>
+      <Paper d={MID} fill={c.hillMid} drop={-3} />
+      <Tree x={22} y={188} s={0.82} tone={c.grass} />
+      <Tree x={48} y={186} s={0.58} tone={c.leaf} />
+      <Tree x={372} y={180} s={0.74} tone={c.grass} />
+      <Tree x={-40} y={206} s={0.7} tone={c.leaf} />
+      <Tree x={428} y={190} s={0.62} tone={c.leaf} />
+    </Svg>
+  );
+}
+
+/** The nearest hill and the open book. The front paper is the page colour, so the scene runs on into the page below it. */
+export function LandArt({ width, height }: { width: number; height: number }) {
+  return (
+    <Svg width={width} height={height} viewBox={LAND}>
+      <Paper d={NEAR} fill={c.hillNear} drop={-3} />
+      {/* Only its top edge casts a shadow: at the foot of the scene it has to be the page's own colour and nothing else. */}
+      <Path d={FRONT.replace('V306', 'V272')} fill={c.shade} transform="translate(0 -3)" />
+      <Path d={FRONT} fill={c.day} stroke={c.cut} strokeWidth={1.2} />
+
+      <Path d={COVER} fill={c.shade} transform="translate(0 5)" />
       <Path d={COVER} fill={c.blue} stroke={c.cut} strokeWidth={1.2} strokeLinejoin="round" />
-      <Path d={PAGES} fill={art.pageEdge} transform="translate(0 6.5)" />
-      <Path d={PAGES} fill={art.pageShade} transform="translate(0 3.6)" />
+      <Path d={PAGES} fill={art.pageEdge} transform="translate(0 5.6)" />
+      <Path d={PAGES} fill={art.pageShade} transform="translate(0 3)" />
       <Path d={PAGES} fill={art.page} />
-      <Path d="M195 213 L195 282 C185 279 176 277 166 275.5 C178 256 187 236 195 213 Z" fill={c.shade} fillOpacity={0.45} />
-      <Path d="M195 213 L195 282" stroke={art.pageEdge} strokeWidth={1.6} />
-      <Slot x={62} y={246} w={62} /><Slot x={320} y={244} w={104} />
-      <Paper d={MAT} fill={c.aqua} drop={2.6} />
+      <Path d="M195 213 L195 285 C185 281 176 279 166 277.5 C178 257 187 236 195 213 Z" fill={c.shade} fillOpacity={0.45} />
+      <Path d="M195 213 L195 285" stroke={art.pageEdge} strokeWidth={1.6} />
+      <Slot x={48} y={240} w={58} /><Slot x={330} y={235} w={92} />
+    </Svg>
+  );
+}
+
+/** The figure's mat, drawn in the figure's own units so the two always move and scale together. */
+export function MatArt({ size }: { size: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 240 240">
+      <Paper d="M4 228 C2 218 48 213.5 122 213.5 C196 213.5 240 218 240 226.500 C240 236 192 240 122 240 C50 240 6 236 4 228 Z" fill={c.aqua} drop={2} />
     </Svg>
   );
 }
@@ -101,7 +144,7 @@ export function CastShadow() {
 /* ---------------- people ---------------- */
 
 type Look = {
-  skin: string; shirt: string; trousers: string; shoe: string; hair: string; style: 'bun' | 'cap' | 'short' | 'curly' | 'bob';
+  skin: string; shirt: string; trousers: string; shoe: string; hair: string; edge?: string; style: 'bun' | 'cap' | 'short' | 'curly' | 'bob';
 };
 type Pose = { spine?: number; neck?: number; nearArm?: number; nearElbow?: number; farArm?: number; farElbow?: number; nearLeg?: number; farLeg?: number };
 
@@ -123,15 +166,15 @@ const HAIR: Record<Look['style'], string> = {
   cap: 'M-13.5 -71.5 C-15 -85 -6 -88 2 -87.5 C11 -87 14.5 -80 13.8 -75.5 L25 -73.4 C27 -71 23 -69.6 14.5 -70.6 L-13.5 -71 Z',
 };
 
-function Cut({ d, fill }: { d: string; fill: string }) {
-  return <Path d={d} fill={fill} stroke={c.cut} strokeWidth={1.7} strokeLinejoin="round" />;
+function Cut({ d, fill, edge = c.cut }: { d: string; fill: string; edge?: string }) {
+  return <Path d={d} fill={fill} stroke={edge} strokeWidth={1.7} strokeLinejoin="round" />;
 }
 
 function Arm({ look, raise, bend }: { look: Look; raise: number; bend: number }) {
   return (
     <G transform={`rotate(${-raise} 0 -52)`}>
-      <G transform={`rotate(${-bend} 0 -18)`}><Cut d={LIMB.forearm} fill={look.skin} /><Cut d={LIMB.hand} fill={look.skin} /></G>
-      <Cut d={LIMB.upperArm} fill={look.shirt} />
+      <G transform={`rotate(${-bend} 0 -18)`}><Cut d={LIMB.forearm} fill={look.skin} edge={look.edge} /><Cut d={LIMB.hand} fill={look.skin} edge={look.edge} /></G>
+      <Cut d={LIMB.upperArm} fill={look.shirt} edge={look.edge} />
     </G>
   );
 }
@@ -144,21 +187,21 @@ function Person({ x, y, s, flip, look, pose = {}, wears }: {
   return (
     <G transform={`translate(${x} ${y}) scale(${flip ? -s : s} ${s}) translate(0 -98)`}>
       <G transform={`rotate(${spine} 0 -6)`}><Arm look={look} raise={farArm} bend={farElbow} /></G>
-      <G transform={`rotate(${-farLeg} 0 2)`}><Cut d={LIMB.leg} fill={look.trousers} /><Cut d={LIMB.shoe} fill={look.shoe} /></G>
+      <G transform={`rotate(${-farLeg} 0 2)`}><Cut d={LIMB.leg} fill={look.trousers} edge={look.edge} /><Cut d={LIMB.shoe} fill={look.shoe} edge={look.edge} /></G>
       <G transform={`rotate(${spine} 0 -6)`}>
-        <Cut d={LIMB.torso} fill={look.shirt} />
-        <G transform={`rotate(${neck} 0 -56)`}><Cut d={LIMB.head} fill={look.skin} /><Cut d={HAIR[look.style]} fill={look.hair} /></G>
+        <Cut d={LIMB.torso} fill={look.shirt} edge={look.edge} />
+        <G transform={`rotate(${neck} 0 -56)`}><Cut d={LIMB.head} fill={look.skin} edge={look.edge} /><Cut d={HAIR[look.style]} fill={look.hair} edge={look.edge} /></G>
         {wears}
       </G>
-      <Cut d={LIMB.hips} fill={look.trousers} />
-      <G transform={`rotate(${-nearLeg} 0 2)`}><Cut d={LIMB.leg} fill={look.trousers} /><Cut d={LIMB.shoe} fill={look.shoe} /></G>
+      <Cut d={LIMB.hips} fill={look.trousers} edge={look.edge} />
+      <G transform={`rotate(${-nearLeg} 0 2)`}><Cut d={LIMB.leg} fill={look.trousers} edge={look.edge} /><Cut d={LIMB.shoe} fill={look.shoe} edge={look.edge} /></G>
       <G transform={`rotate(${spine} 0 -6)`}><Arm look={look} raise={nearArm} bend={nearElbow} /></G>
     </G>
   );
 }
 
 const paperLook = (style: Look['style']): Look =>
-  ({ skin: blank.b, shirt: blank.a, trousers: blank.c, shoe: blank.d, hair: blank.c, style });
+  ({ skin: blank.b, shirt: blank.a, trousers: blank.c, shoe: blank.d, hair: blank.c, edge: blank.edge, style });
 
 /* ---------------- the three extras ---------------- */
 
@@ -171,7 +214,7 @@ export function CoachArt({ width, height, plain }: ArtProps) {
     : { skin: c.skin, shirt: c.leaf, trousers: c.ink, shoe: c.ink, hair: art.gold, style: 'cap' };
   return (
     <Svg width={width} height={height} viewBox={view('coach')}>
-      <Person x={40} y={173} s={0.88} look={look} pose={{ spine: 17, neck: -12, nearArm: 66, nearElbow: 42, farArm: -34, farElbow: 74, nearLeg: -6, farLeg: 9 }}
+      <Person x={36} y={156} s={0.73} look={look} pose={{ spine: 17, neck: -12, nearArm: 66, nearElbow: 42, farArm: -34, farElbow: 74, nearLeg: -6, farLeg: 9 }}
         wears={(
           <>
             <Path d="M-5 -57 C-2 -46 3 -40 7 -36" stroke={plain ? blank.d : c.sun} strokeWidth={2.4} fill="none" strokeLinecap="round" />
@@ -182,19 +225,18 @@ export function CoachArt({ width, height, plain }: ArtProps) {
   );
 }
 
-const WAVE = [10, 20, 30, 18, 26, 12, 22, 9];
+const WAVE = [8, 15, 22, 13, 19, 9, 16];
 
-export function BubbleArt({ width, height, plain }: ArtProps) {
+export function BubbleArt({ width, height }: ArtProps) {
   return (
-    <Svg width={width} height={height} viewBox={view('bubble')}>
-      <Paper d="M22 3 H82 C94 3 101 11 101 22 V34 C101 45 94 51 83 51 H36 C32 58 24 63 12 64 C17 59 19 55 19 50 C9 48 4 42 4 33 V21 C4 10 11 3 22 3 Z"
-        fill={c.white} drop={3} />
+    <Svg width={width} height={height} viewBox="0 0 84 50">
+      <Paper d="M18 2 H66 C76 2 81 8 81 17 V24 C81 33 76 38 67 38 H33 C30 43 25 46 17 47 C20 43 21 41 21 38 H18 C9 38 3 33 3 24 V17 C3 8 9 2 18 2 Z" fill={c.white} drop={2.4} />
       {WAVE.map((tall, index) => (
-        <Rect key={index} x={17 + index * 6.2} y={27 - tall / 2} width={3.6} height={tall} rx={1.8} fill={plain ? blank.d : index < 5 ? c.leaf : c.grass} />
+        <Rect key={index} x={13 + index * 5.4} y={20 - tall / 2} width={3} height={tall} rx={1.5} fill={index < 5 ? c.leaf : c.grass} />
       ))}
-      <Rect x={70} y={18} width={20} height={4.4} rx={2.2} fill={plain ? blank.c : c.blue} />
-      <Rect x={70} y={26.5} width={15} height={4.4} rx={2.2} fill={plain ? blank.c : c.blue} fillOpacity={0.55} />
-      <Rect x={70} y={35} width={18} height={4.4} rx={2.2} fill={plain ? blank.c : c.blue} fillOpacity={0.55} />
+      <Rect x={56} y={13} width={16} height={3.8} rx={1.9} fill={c.blue} />
+      <Rect x={56} y={20} width={12} height={3.8} rx={1.9} fill={c.blue} fillOpacity={0.55} />
+      <Rect x={56} y={27} width={14} height={3.8} rx={1.9} fill={c.blue} fillOpacity={0.55} />
     </Svg>
   );
 }
@@ -219,31 +261,36 @@ export function ReviewArt({ width, height, plain }: ArtProps) {
     <Svg width={width} height={height} viewBox={view('review')}>
       <Paper d={`M26 ${h - 20} L36 ${h - 20} L40 ${h - 3} L20 ${h - 3} Z`} fill={plain ? blank.c : c.blue} />
       <Paper d={`M${w - 36} ${h - 20} L${w - 26} ${h - 20} L${w - 20} ${h - 3} L${w - 40} ${h - 3} Z`} fill={plain ? blank.c : c.blue} />
-      {plain ? <Path d={frame} fill={c.white} fillOpacity={art.blankGlass} /> : (
+      {plain ? <Path d={frame} fill={blank.b} /> : (
         <Path d={`M${w * 0.62} 7 H${w * 0.76} L${w * 0.3} ${h - 21} H${w * 0.16} Z M${w * 0.82} 7 H${w * 0.87} L${w * 0.41} ${h - 21} H${w * 0.36} Z`} fill={c.white} fillOpacity={art.glint} />
       )}
       <Path d={frame} fill="none" stroke={c.shade} strokeWidth={7.5} transform="translate(1 2.4)" />
+      {plain ? <Path d={frame} fill="none" stroke={blank.edge} strokeWidth={8.5} /> : null}
       <Path d={frame} fill="none" stroke={c.white} strokeWidth={6.5} />
       <Path d={`M18 40 V29 Q18 18 29 18 H40 M${w - 40} 18 H${w - 29} Q${w - 18} 18 ${w - 18} 29 V40 M18 ${h - 62} V${h - 51} Q18 ${h - 40} 29 ${h - 40} H40 M${w - 40} ${h - 40} H${w - 29} Q${w - 18} ${h - 40} ${w - 18} ${h - 51} V${h - 62}`}
         stroke={mark} strokeWidth={3.4} fill="none" strokeLinecap="round" />
-      {plain ? null : (
-        <>
-          <Path d={HIP_PATH} stroke={c.white} strokeWidth={7} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <Path d={HIP_PATH} stroke={c.leaf} strokeWidth={3.6} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <Path d={KNEE_PATH} stroke={c.white} strokeWidth={7} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <Path d={KNEE_PATH} stroke={c.coral} strokeWidth={3.6} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      )}
+    </Svg>
+  );
+}
+
+/** The way the hip and the knee travel. On its own layer, because it is only there while the figure is bending. */
+export function PathArt({ width, height }: ArtProps) {
+  return (
+    <Svg width={width} height={height} viewBox={view('review')}>
+      <Path d={HIP_PATH} stroke={c.white} strokeWidth={7} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={HIP_PATH} stroke={c.leaf} strokeWidth={3.6} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={KNEE_PATH} stroke={c.white} strokeWidth={7} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={KNEE_PATH} stroke={c.coral} strokeWidth={3.6} fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
 
 const FRIENDS: readonly { x: number; y: number; s: number; look: Look; pose: Pose }[] = [
-  { x: 64, y: 148, s: 0.62, look: { skin: art.skinDeep, shirt: c.blue, trousers: art.khaki, shoe: c.ink, hair: art.hairDark, style: 'curly' },
+  { x: 52, y: 125, s: 0.61, look: { skin: art.skinDeep, shirt: c.blue, trousers: art.khaki, shoe: c.ink, hair: art.hairDark, style: 'curly' },
     pose: { nearArm: 10, nearElbow: 14, neck: 4 } },
-  { x: 30, y: 152, s: 0.65, look: { skin: art.skinLight, shirt: c.coral, trousers: c.ink, shoe: c.blue, hair: art.hairGrey, style: 'bun' },
-    pose: { nearArm: 14, nearElbow: 30, neck: -6, spine: -3, farArm: 146, farElbow: 26 } },
-  { x: 101, y: 152, s: 0.69, look: { skin: c.skin, shirt: c.grass, trousers: c.blue, shoe: c.ink, hair: art.hairWarm, style: 'bob' },
+  { x: 23, y: 128, s: 0.63, look: { skin: art.skinLight, shirt: c.coral, trousers: c.ink, shoe: c.blue, hair: art.hairGrey, style: 'bun' },
+    pose: { nearArm: 6, nearElbow: 22, neck: -3 } },
+  { x: 86, y: 128, s: 0.66, look: { skin: c.skin, shirt: c.grass, trousers: c.blue, shoe: c.ink, hair: art.hairWarm, style: 'bob' },
     pose: { nearArm: -22, nearElbow: 66, neck: 3, farArm: 8, farElbow: 20 } },
 ];
 
@@ -263,7 +310,7 @@ export function GroupArt({ width, height, plain }: ArtProps) {
 export function PlanArt({ width, height }: ArtProps) {
   const days = [c.grass, c.grass, c.sun, c.hillMid, c.sun, c.hillMid];
   return (
-    <Svg width={width} height={height} viewBox={view('plan')}>
+    <Svg width={width} height={height} viewBox="0 0 66 68">
       <Path d="M10 64 L16 14 L52 14 L62 66 Z" fill={c.blue} />
       <Paper d="M6 11 L58 9 C59.5 28 60.5 46 61.5 62 L3 64 C4 46 5 28 6 11 Z" fill={c.white} />
       <Path d="M6 11 L58 9 L59 22.5 L5.2 24 Z" fill={c.coral} />
@@ -282,7 +329,7 @@ export function PlanArt({ width, height }: ArtProps) {
 export function HistoryArt({ width, height }: ArtProps) {
   const bars: readonly (readonly [number, number, string])[] = [[12, 15, c.aqua], [24, 23, c.sun], [36, 19, c.coral], [48, 32, c.grass]];
   return (
-    <Svg width={width} height={height} viewBox={view('history')}>
+    <Svg width={width} height={height} viewBox="0 0 66 66">
       <Paper d="M8 8 C24 4 44 4 59 8 C61 26 61.5 44 62 60 L3 61 C4 42 5 26 8 8 Z" fill={c.sunSoft} />
       <Path d="M9 54 H56" stroke={c.white} strokeWidth={3} strokeLinecap="round" />
       {bars.map(([x, tall, fill]) => (
@@ -296,7 +343,7 @@ export function HistoryArt({ width, height }: ArtProps) {
 /** A dumbbell resting beside the mat. */
 export function BellArt({ width, height }: ArtProps) {
   return (
-    <Svg width={width} height={height} viewBox={view('bell')}>
+    <Svg width={width} height={height} viewBox="0 0 48 27">
       <Paper d="M13 10.5 H35 V15.5 H13 Z" fill={art.pageEdge} drop={2} />
       <Paper d="M6 5 Q6 2.5 9 2.5 H13 Q16 2.5 16 5 V21 Q16 23.5 13 23.5 H9 Q6 23.5 6 21 Z" fill={c.blue} drop={2} />
       <Paper d="M32 5 Q32 2.5 35 2.5 H39 Q42 2.5 42 5 V21 Q42 23.5 39 23.5 H35 Q32 23.5 32 21 Z" fill={c.blue} drop={2} />
@@ -364,7 +411,7 @@ export function LeafArt({ id, size }: { id: 'monthly' | 'yearly'; size: number }
   );
 }
 
-/** Two paper hills along the bottom of the page or the sheet, for the ladybug to walk on. Its trees grow with its height. */
+/** Two paper hills along the bottom of the page. Their trees grow with their height. */
 export function PaperGround({ width, height }: { width: number; height: number }) {
   const grown = Math.max(1, height / book.ground);
   return (

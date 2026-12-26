@@ -1,6 +1,6 @@
-// The open pop-up book. The figure trains on its mat with what form gives everyone around it; each form plus extra is
-// a piece hinged to the page that stands up when it is part of the picture and folds flat when it isn't. All movement
-// is view transforms: the drawings never change while they move.
+// The open pop-up book. The figure trains on its mat with what form gives everyone around it. Each form plus extra is a piece
+// hinged to the page: it stands up when it is part of the picture and folds flat when it isn't, and the figure steps back to make
+// room for it. All movement is view transforms: the drawings never change while they move.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, {
@@ -11,10 +11,9 @@ import { PaperFigure } from '../../shared/illustration';
 import { fadeTiming, motionEasing, timingConfig } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { friendly } from '../friendly/tokens';
-import { useFlowEnv } from '../kit';
 import { BugWalk } from './BugWalk';
 import { book, type PieceBox } from './tokens';
-import { BellArt, BubbleArt, CastShadow, CoachArt, GroupArt, HistoryArt, Landscape, PlanArt, ReviewArt, type ArtProps } from './paperArt';
+import { BellArt, BubbleArt, CastShadow, CoachArt, GroupArt, HillArt, HistoryArt, LandArt, MatArt, PathArt, PlanArt, ReviewArt, RidgeArt, type ArtProps } from './paperArt';
 
 export type ExtraId = 'coach' | 'review' | 'group';
 export const EXTRA_IDS: readonly ExtraId[] = ['coach', 'review', 'group'];
@@ -23,10 +22,15 @@ const HIDDEN = { accessibilityElementsHidden: true, importantForAccessibility: '
 const { hinge, squat, stage } = book;
 const spring = { ...hinge.spring };
 
-/** The stage is as wide as the column, up to a limit. Everything on it scales together. */
-export function useStageScale() {
-  const { width } = useFlowEnv();
-  return Math.min(width, stage.maxWidth) / stage.width;
+/** Everything that makes room moves to this one beat. */
+export const roomTiming = () => timingConfig(book.roomMs, false, motionEasing.standard);
+
+/** Follows `to` in the scene's own beat, from wherever it is; at once when motion is reduced. */
+function useBeat(to: number): SharedValue<number> {
+  const reduced = useReduceMotion();
+  const value = useSharedValue(to);
+  useEffect(() => { value.value = reduced ? to : withTiming(to, roomTiming()); }, [to, reduced, value]);
+  return value;
 }
 
 /**
@@ -103,6 +107,19 @@ function Hinged({ box, k, up, unsure = false, delay = 0, foldDelay = 0, nod = 0,
   );
 }
 
+/** Drawn at its size up close, and set further back on the page, smaller, as `close` goes to 0. */
+function StepBack({ near, far, k, close, children }: { near: PieceBox; far: PieceBox; k: number; close: SharedValue<number>; children: ReactNode }) {
+  const across = (far.x + far.w / 2 - near.x - near.w / 2) * k;
+  const down = (far.y + far.h - near.y - near.h) * k;
+  const placed = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: (1 - close.value) * across }, { translateY: (1 - close.value) * down },
+      { scale: interpolate(close.value, [0, 1], [far.w / near.w, 1]) },
+    ],
+  }));
+  return <Reanimated.View style={[s.hinged, { left: near.x * k, top: near.y * k, width: near.w * k, height: near.h * k }, placed]}>{children}</Reanimated.View>;
+}
+
 /** The two marks that ride the review pane's paths, in step with the figure. */
 function Marker({ k, progress, xs, ys, fill }: { k: number; progress: SharedValue<number>; xs: readonly number[]; ys: readonly number[]; fill: string }) {
   const size = squat.marker * k;
@@ -115,42 +132,17 @@ function Marker({ k, progress, xs, ys, fill }: { k: number; progress: SharedValu
   return <Reanimated.View style={[s.marker, { width: size, height: size, borderRadius: size, backgroundColor: fill }, ride]} />;
 }
 
-/** The figure: a couple of squats when the scene opens or is tapped, one cheer when `cheer` is set, then it stands easy. */
-function Trainer({ k, progress, cheer }: { k: number; progress: SharedValue<number>; cheer: boolean }) {
-  const reduced = useReduceMotion();
-  const [cheering, setCheering] = useState(cheer && !reduced);
-  const hop = useSharedValue(0);
-  const arms = useSharedValue(1);
-  const size = book.figure.size * k;
-  useEffect(() => {
-    if (!cheer || reduced) { setCheering(false); return undefined; }
-    setCheering(true);
-    arms.value = 1;
-    hop.value = withSequence(withTiming(book.cheer.hop * k, timingConfig(book.cheer.hopMs, false)), withSpring(0, spring));
-    // The raised arms come down as a short dissolve between the two poses, so the figure never snaps.
-    arms.value = withDelay(book.cheer.holdMs, withTiming(0, timingConfig(book.cheer.fadeMs, false), (done) => { if (done) scheduleOnRN(setCheering, false); }));
-    return () => { cancelAnimation(hop); cancelAnimation(arms); hop.value = 0; };
-  }, [cheer, reduced, k, hop, arms]);
-  const hopping = useAnimatedStyle(() => ({ transform: [{ translateY: hop.value }] }));
-  const up = useAnimatedStyle(() => ({ opacity: arms.value }));
-  const easy = useAnimatedStyle(() => ({ opacity: cheering ? 1 - arms.value : 1 }));
-  return (
-    <Reanimated.View style={[s.piece, { left: book.figure.x * k, top: book.figure.y * k }, hopping]}>
-      <Reanimated.View style={easy}><PaperFigure movement="squat" state="demo" progress={progress} size={size} testID="membership-figure" /></Reanimated.View>
-      {cheering ? <Reanimated.View style={[s.over, up]}><PaperFigure movement="squat" state="celebrate" size={size} /></Reanimated.View> : null}
-    </Reanimated.View>
-  );
-}
-
 export type SceneProps = {
+  /** Points per stage unit, how big the book is shown, and how tall the scene is. */
+  k: number; shown: number; width: number; height: number;
   /** Which extras stand up. */
   up: Readonly<Record<ExtraId, boolean>>;
-  /** We can't confirm Plus: the extras wait as blank, half-raised paper with the ladybug looking for them. */
+  /** We can't confirm Plus: the extras lie as blank card, just off the page. */
   unsure?: boolean;
-  /** The status is being checked right now, so the ladybug looks faster. */
-  checking?: boolean;
-  /** One short cheer from the figure. */
-  cheer?: boolean;
+  /** form plus is there: the figure does one unhurried rep. */
+  active?: boolean;
+  /** The ladybug is on the page, and it looks while a check is running. */
+  bug?: boolean; checking?: boolean;
   /** Bumped to make that piece bow. */
   nod?: Readonly<Record<ExtraId, number>>;
   label: string;
@@ -158,15 +150,20 @@ export type SceneProps = {
 
 const NO_NOD = { coach: 0, review: 0, group: 0 } as const;
 const NONE_UP: Readonly<Record<ExtraId, boolean>> = { coach: false, review: false, group: false };
+const { own, piece, figure } = book;
 
-export function PopUpScene({ up, unsure = false, checking = false, cheer = false, nod = NO_NOD, label }: SceneProps) {
-  const k = useStageScale();
+export function PopUpScene({ k, shown, width, height, up, unsure = false, active = false, bug = false, checking = false, nod = NO_NOD, label }: SceneProps) {
   const reduced = useReduceMotion();
-  const width = stage.width * k;
-  const height = stage.height * k;
   const progress = useSharedValue(0);
   // Blank paper is only drawn for a book that opened without knowing; it stays underneath while the colour comes in.
   const [blanks] = useState(unsure);
+  // A blank pane is solid, so it lies behind the figure's legs until its card has turned to clear glass.
+  const [clear, setClear] = useState(!unsure);
+  useEffect(() => {
+    if (unsure || clear) return undefined;
+    const timer = setTimeout(() => setClear(true), hinge.stepMs + hinge.foldMs);
+    return () => clearTimeout(timer);
+  }, [unsure, clear]);
 
   // One set at a time: asking again mid-rep lets the rep finish, so the figure never jumps back to standing.
   const training = useRef(false);
@@ -190,11 +187,20 @@ export function PopUpScene({ up, unsure = false, checking = false, cheer = false
   const reviewed = up.review;
   const opened = useRef(false);
   useEffect(() => {
-    if (unsure || cheer) return;
-    if (!opened.current || reviewed) train(squat.arriveReps, squat.settleMs);
+    if (unsure) return;
+    if (!opened.current || reviewed) train(active ? squat.activeReps : squat.arriveReps, squat.settleMs);
     opened.current = true;
-  }, [reviewed, unsure, cheer, train]);
+  }, [reviewed, unsure, active, train]);
   useEffect(() => () => cancelAnimation(progress), [progress]);
+
+  // The figure is up close while it has the book to itself, and steps back for anything that stands beside it.
+  const close = useBeat(unsure || up.coach || up.review || up.group ? 0 : 1);
+  const scale = useBeat(shown);
+  const spare = useBeat(Math.max(0, height / (k * shown) - stage.step));
+  const sized = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const far = useAnimatedStyle(() => ({ transform: [{ translateY: -spare.value * book.ridge * k }] }));
+  const mid = useAnimatedStyle(() => ({ transform: [{ translateY: -spare.value * book.hill * k }] }));
+  const bent = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, squat.bent.at, squat.bent.shown) }));
 
   // Extras that change together go one after another; a single one goes at once.
   const before = useRef(NONE_UP);
@@ -203,38 +209,58 @@ export function PopUpScene({ up, unsure = false, checking = false, cheer = false
   const rise = (id: ExtraId) => Math.max(0, moving.indexOf(id)) * hinge.stepMs;
   const fold = (id: ExtraId) => Math.max(0, moving.length - 1 - moving.indexOf(id)) * hinge.foldStepMs;
   const extra = (id: ExtraId) => ({ k, up: up[id], unsure, delay: rise(id), foldDelay: fold(id), nod: nod[id] });
-  const size = (id: keyof typeof book.piece): ArtProps => ({ width: book.piece[id].w * k, height: book.piece[id].h * k });
+  const size = ({ w, h }: PieceBox): ArtProps => ({ width: w * k, height: h * k });
+  const standing = (id: keyof typeof own) => ({ near: own[id].near, far: own[id].far, k, close });
+  const inPlace = (box: PieceBox): PieceBox => ({ x: 0, y: 0, w: box.w, h: box.h });
+  const land = { width: (stage.width + book.reach * 2) * k, height: stage.height * k };
+  const beside = { left: -book.reach * k, top: 0, ...land };
 
   return (
     <Pressable testID="membership-scene" accessibilityRole={reduced ? 'image' : 'button'} accessibilityLabel={label}
-      accessibilityHint={reduced ? undefined : 'Shows the squat again.'} disabled={reduced || unsure} onPress={() => train(squat.againReps)}
-      style={[s.scene, { width, height }]}>
-      <View style={s.fill} pointerEvents="none" {...HIDDEN}>
-        <View style={s.fill}><Landscape width={width} height={height} /></View>
-        <Hinged box={book.piece.group} {...extra('group')} plain={blanks ? <GroupArt {...size('group')} plain /> : undefined}><GroupArt {...size('group')} /></Hinged>
-        <Hinged box={book.piece.coach} {...extra('coach')} shadow={book.piece.coach.w * 0.6} plain={blanks ? <CoachArt {...size('coach')} plain /> : undefined}><CoachArt {...size('coach')} /></Hinged>
-        <Trainer k={k} progress={progress} cheer={cheer} />
-        <Hinged box={book.piece.review} {...extra('review')} shadow={book.piece.review.w * 0.8} plain={blanks ? <ReviewArt {...size('review')} plain /> : undefined}>
-          <ReviewArt {...size('review')} />
-          <Marker k={k} progress={progress} xs={squat.hipX} ys={squat.hipY} fill={friendly.color.leaf} />
-          <Marker k={k} progress={progress} xs={squat.kneeX} ys={squat.kneeY} fill={friendly.color.coral} />
-        </Hinged>
-        <Hinged box={book.piece.plan} k={k} up delay={0}><PlanArt {...size('plan')} /></Hinged>
-        <Hinged box={book.piece.bell} k={k} up delay={hinge.stepMs}><BellArt {...size('bell')} /></Hinged>
-        <Hinged box={book.piece.history} k={k} up delay={hinge.stepMs * 2}><HistoryArt {...size('history')} /></Hinged>
-        <Hinged box={book.piece.bubble} {...extra('coach')} delay={rise('coach') + hinge.stepMs} foldDelay={0} shadow={0} showAt={hinge.airShowAt}
-          plain={blanks ? <BubbleArt {...size('bubble')} plain /> : undefined}><BubbleArt {...size('bubble')} /></Hinged>
-        {unsure ? <BugWalk k={k} quick={checking} /> : null}
-      </View>
+      accessibilityHint={reduced ? undefined : 'Shows the squat again.'} disabled={reduced || unsure} onPress={() => train(squat.againReps)} style={{ width, height }}>
+      <Reanimated.View pointerEvents="none" {...HIDDEN}
+        style={[s.hinged, { left: (width - stage.width * k) / 2, top: height - stage.height * k, width: stage.width * k, height: stage.height * k }, sized]}>
+        <Reanimated.View style={[s.piece, beside, far]}><RidgeArt {...land} /></Reanimated.View>
+        <Reanimated.View style={[s.piece, beside, mid]}><HillArt {...land} /></Reanimated.View>
+        <View style={[s.piece, beside]}><LandArt {...land} /></View>
+        <Hinged box={piece.group} {...extra('group')} plain={blanks ? <GroupArt {...size(piece.group)} plain /> : undefined}><GroupArt {...size(piece.group)} /></Hinged>
+        <Hinged box={piece.coach} {...extra('coach')} shadow={piece.coach.w * 0.5} plain={blanks ? <CoachArt {...size(piece.coach)} plain /> : undefined}><CoachArt {...size(piece.coach)} /></Hinged>
+        <View style={[s.whole, clear ? s.front : s.behind]}>
+          <Hinged box={piece.review} {...extra('review')} shadow={piece.review.w * 0.8} plain={blanks ? <ReviewArt {...size(piece.review)} plain /> : undefined}>
+            <ReviewArt {...size(piece.review)} />
+            <Reanimated.View style={[s.fill, bent]}><PathArt {...size(piece.review)} /></Reanimated.View>
+            <Marker k={k} progress={progress} xs={squat.hipX} ys={squat.hipY} fill={friendly.color.leaf} />
+            <Marker k={k} progress={progress} xs={squat.kneeX} ys={squat.kneeY} fill={friendly.color.coral} />
+          </Hinged>
+        </View>
+        <View style={[s.whole, s.middle]}>
+          <StepBack near={figure.near} far={figure.far} k={k} close={close}>
+            <View style={s.fill}><MatArt size={figure.near.w * k} /></View>
+            <PaperFigure movement="squat" state="demo" progress={progress} size={figure.near.w * k} testID="membership-figure" />
+          </StepBack>
+        </View>
+        <View style={[s.whole, s.nearest]}>
+          <StepBack {...standing('plan')}><Hinged box={inPlace(own.plan.near)} k={k} up><PlanArt {...size(own.plan.near)} /></Hinged></StepBack>
+          <StepBack {...standing('bell')}><Hinged box={inPlace(own.bell.near)} k={k} up delay={hinge.stepMs}><BellArt {...size(own.bell.near)} /></Hinged></StepBack>
+          <StepBack {...standing('history')}><Hinged box={inPlace(own.history.near)} k={k} up delay={hinge.stepMs * 2}><HistoryArt {...size(own.history.near)} /></Hinged></StepBack>
+          <Hinged box={piece.bubble} {...extra('coach')} unsure={false} delay={rise('coach') + hinge.stepMs} foldDelay={0} shadow={0} showAt={hinge.airShowAt}><BubbleArt {...size(piece.bubble)} /></Hinged>
+          {bug ? <BugWalk k={k} checking={checking} /> : null}
+        </View>
+      </Reanimated.View>
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  scene: { alignSelf: 'center' },
   fill: { ...StyleSheet.absoluteFill },
   piece: { position: 'absolute' },
+  /** Turned, or scaled, about the bottom edge. */
+  hinged: { position: 'absolute', transformOrigin: 'bottom center' },
   hinge: { ...StyleSheet.absoluteFill, transformOrigin: 'bottom center' },
-  over: { position: 'absolute', left: 0, top: 0 },
+  whole: { ...StyleSheet.absoluteFill },
+  behind: { zIndex: 0 },
+  middle: { zIndex: 1 },
+  front: { zIndex: 2 },
+  nearest: { zIndex: 3 },
   marker: { position: 'absolute', left: 0, top: 0, borderWidth: hinge.markerEdge, borderColor: friendly.color.white },
 });

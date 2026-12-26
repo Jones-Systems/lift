@@ -43,6 +43,8 @@ export const friendly = {
   radius: { bubble: 28, piece: 24, pill: 999 },
   space: { gutter: 20, gutterCompact: 16, gap: 12, wide: 20, tight: 8, hair: 4 },
   target: 48,
+  /** How long a new screen's main action ignores what may be the second half of a double tap. */
+  doubleTapMs: 450,
 } as const;
 
 /** Text and background pairs these flows use. Each must meet WCAG AA (4.5:1); the renderer test measures them. */
