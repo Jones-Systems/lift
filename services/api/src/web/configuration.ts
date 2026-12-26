@@ -47,9 +47,10 @@ export function parseWebRootConfiguration(raw: unknown): WebRootConfiguration | 
     if (!type || !assetPath.test(name) || name.includes('..') || files.has('/' + name) || reserved.test('/' + name)
       || /(?:^|[/.])(?:src|source|backups?|bak|sqlite3?|db|map|ts|tsx)(?:[/.]|$)/i.test(name)) invalid();
     const bytes = read(name);
-    const immutable = ext !== '.html' && /[.-][a-f0-9]{8,64}\.[^.]+$/i.test(name);
+    const cacheable = revalidatable.has(ext);
+    const immutable = cacheable && /[.-][a-f0-9]{8,64}\.[^.]+$/i.test(name);
     const asset: Asset = { body: new Blob([bytes], { type }), immutable };
-    if (immutable || revalidatable.has(ext)) {
+    if (cacheable) {
       asset.etag = '"' + createHash('sha256').update(bytes).digest('base64url') + '"';
     }
     files.set('/' + name, asset);

@@ -146,9 +146,11 @@ test('only a new snapshot changes the validator and the served bytes together', 
   assert.equal(await changed.text(), 'after!');
 });
 
-test('HTML pages, notices and other stable files ignore even wildcard conditions', async t => {
+test('HTML pages, notices and other excluded files ignore even wildcard conditions', async t => {
   const { root, manifest, write } = fixture(t);
-  const files = ['page-abcdef12.html', 'OFL.txt', 'site.xml', 'app.webmanifest', 'icon.png'];
+  const files = [
+    'page-abcdef12.html', 'OFL.txt', 'OFL-abcdef12.txt', 'site.xml', 'app.webmanifest', 'icon.png', 'icon-abcdef12.png',
+  ];
   for (const name of files) write(name, name);
   manifest(files, { '/': files[0]! });
   const app = new Hono();
@@ -172,32 +174,39 @@ test('composed server keeps static response headers and leaves API and health ro
     dbPath: join(root, 'test.sqlite'), baseURL, secret: 'synthetic-web-host-test-over-32-characters',
     webRoot: parseWebRootConfiguration(root)!,
   });
-  t.after(() => server.close());
-  const request = (path: string, headers: Record<string, string> = {}) =>
-    server.handleRequest(new Request(baseURL + path, { headers }), '127.0.0.1');
-  const response = await request('/main.js');
-  assert.equal(response.status, 200);
-  assertSecurityHeaders(response);
-  assert.equal(response.headers.get('Cache-Control'), 'public, no-cache');
-  assert.equal(response.headers.get('ETag'), etagFor('script'));
-  assert.equal(response.headers.get('Content-Type'), 'text/javascript; charset=utf-8');
-  assert.equal(response.headers.get('Content-Length'), '6');
-  assert.equal(await response.text(), 'script');
-  const conditional = await request('/main.js', { 'If-None-Match': etagFor('script') });
-  assertNotModified(conditional, etagFor('script'), 'public, no-cache');
-  assertNotModified(await request('/main-abcdef12.js', { 'If-None-Match': '*' }),
-    etagFor('script'), 'public, max-age=31536000, immutable');
-  const page = await request('/', { 'If-None-Match': '*' });
-  assert.equal(page.headers.get('Cache-Control'), 'no-store');
-  assert.equal(page.headers.get('ETag'), null);
-  assert.equal(await page.text(), 'home');
-  for (const path of ['/health', '/v1/capabilities', '/api/auth/get-session', '/api/missing']) {
-    const normal = await request(path);
-    const result = await request(path, { 'If-None-Match': '*' });
-    assert.equal(result.status, path === '/api/missing' ? 404 : 200, path);
-    assert.equal(result.headers.get('ETag'), null);
-    assert.equal(result.headers.get('Cache-Control'), 'no-store', path);
-    assert.deepEqual(await result.json(), await normal.json());
+  try {
+    const request = (path: string, headers: Record<string, string> = {}, method = 'GET') =>
+      server.handleRequest(new Request(baseURL + path, { method, headers }), '127.0.0.1');
+    for (const method of ['GET', 'HEAD']) {
+      const response = await request('/main.js', { Origin: baseURL }, method);
+      assert.equal(response.status, 200);
+      assertSecurityHeaders(response);
+      assert.equal(response.headers.get('Cache-Control'), 'public, no-cache');
+      assert.equal(response.headers.get('ETag'), etagFor('script'));
+      assert.equal(response.headers.get('Content-Type'), 'text/javascript; charset=utf-8');
+      assert.equal(response.headers.get('Content-Length'), '6');
+      assert.equal(await response.text(), method === 'GET' ? 'script' : '');
+      const conditional = await request('/main.js', { Origin: baseURL, 'If-None-Match': etagFor('script') }, method);
+      assertNotModified(conditional, etagFor('script'), 'public, no-cache');
+    }
+    assertNotModified(await request('/main-abcdef12.js', { 'If-None-Match': '*' }),
+      etagFor('script'), 'public, max-age=31536000, immutable');
+    const page = await request('/', { 'If-None-Match': '*' });
+    assert.equal(page.status, 200);
+    assertSecurityHeaders(page);
+    assert.equal(page.headers.get('Cache-Control'), 'no-store');
+    assert.equal(page.headers.get('ETag'), null);
+    assert.equal(await page.text(), 'home');
+    for (const path of ['/health', '/v1/capabilities', '/api/auth/get-session', '/api/missing']) {
+      const normal = await request(path);
+      const result = await request(path, { 'If-None-Match': '*' });
+      assert.equal(result.status, path === '/api/missing' ? 404 : 200, path);
+      assert.equal(result.headers.get('ETag'), null);
+      assert.equal(result.headers.get('Cache-Control'), 'no-store', path);
+      assert.deepEqual(await result.json(), await normal.json());
+    }
+  } finally {
+    await server.close();
   }
 });
 
