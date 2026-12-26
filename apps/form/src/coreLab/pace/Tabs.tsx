@@ -17,8 +17,9 @@ export function Tabs({ current, select }: { current: Tab; select(tab: Tab): void
   const still = useStill();
   const [width, setWidth] = useState(0);
   const large = useLarge();
-  const size = p.type.small[0] * Math.min(p.tabGrow, previewText);
   const each = Math.max(0, width - p.space.s * 2) / tabs.length;
+  // The longest label still fits its own fifth of a narrow bar.
+  const size = Math.max(p.type.small[0], Math.min(p.type.small[0] * Math.min(p.tabGrow, previewText), each * p.tabFit));
   const at = tabs.findIndex(([key]) => key === current);
   const x = useSharedValue(at);
   useEffect(() => { x.value = still ? at : withSpring(at, settle); }, [at, still, x]);

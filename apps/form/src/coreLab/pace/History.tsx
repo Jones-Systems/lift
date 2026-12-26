@@ -1,16 +1,15 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ScrollView } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon } from '../../features/shared/icons';
 import { usePace } from './app';
-import { timeInk } from './ChartLap';
+import { timeInk } from './ChartMinutes';
 import { h } from './history.tokens';
 import { setsByMove, weeksOf, type Show } from './historyData';
-import { Button, Choice, Head, p, Txt, useTextScale } from './kit';
-import { dayName, longMinutes, minutesOf, plural, shortDate, totalWeight, type PaceSession, weightWord } from './model';
-import { LapScroll, run, stride, Stride, Tap, useStill } from './motion';
-import { exercisesOf, totals } from './progressData';
-import { liftedKg } from '../demoStore';
+import { Button, Choice, Head, p, Txt, useLarge, useTextScale } from './kit';
+import { dayName, longMinutes, minutesOf, plural, shortDate, type PaceSession, weightWord } from './model';
+import { LapScroll, run, settle, Stride, Tap, useStill } from './motion';
+import { exercisesOf, liftedIn, spelled, totals } from './progressData';
 
 type Unit = 'lb' | 'kg';
 
@@ -23,9 +22,9 @@ export function History() {
   const scroll = useRef<ScrollView>(null);
   const asked = useRef<View>(null);
   const placed = useRef(false);
-  const weeks = useMemo(() => weeksOf(history, show, now), [history, now, show]);
+  const weeks = useMemo(() => weeksOf(history, show, now, unit), [history, now, show, unit]);
   const colors = useMemo(() => new Map(exercisesOf(history, plan).map(one => [one.id, one])), [history, plan]);
-  const sum = useMemo(() => totals(history), [history]);
+  const sum = useMemo(() => totals(history, unit), [history, unit]);
   const target = focus ? weeks.findIndex(week => week.items.some(item => item.id === focus)) : -1;
   // An entry that was asked for is always on the page, however old it is.
   const count = Math.max(h.weeksAtFirst, target + 1) + more * h.weeksMore;
@@ -38,7 +37,7 @@ export function History() {
     requestAnimationFrame(() => asked.current?.measureInWindow((_x, y) => { if (y > 300) scroll.current?.scrollTo({ y: y - 150, animated: false }); }));
   };
   const left = weeks.length - count;
-  const lane = h.lane * Math.min(2, Math.max(1, useTextScale()));
+  const lane = useLane();
   return (
     <View style={s.page}>
       <LapScroll scrollRef={scroll} testID="pace-history" style={s.page} contentContainerStyle={s.content}>
@@ -52,10 +51,10 @@ export function History() {
             ))}
           </View>
           {weeks.slice(0, count).map((week, w) => (
-            <Stride key={`${show}-${week.from}`} index={w < 3 ? w : 0} from={w % 2 ? 'right' : 'left'} far={20}>
+            <Stride key={`${show}-${week.from}`} index={w < 3 ? w : 0} from="below" far={14}>
               <View style={s.week}>
                 <Txt role="title">{week.title}</Txt>
-                <Txt role="small" color={p.theme.muted}>{[week.workouts ? plural(week.workouts, 'workout') : '', longMinutes(week.minutes), week.kg ? totalWeight(week.kg, unit) : ''].filter(Boolean).join(' · ')}</Txt>
+                <Txt role="small" color={p.theme.muted}>{[week.workouts ? plural(week.workouts, 'workout') : '', longMinutes(week.minutes), week.lifted ? spelled(week.lifted, false, unit) : ''].filter(Boolean).join(' · ')}</Txt>
               </View>
               <View>
                 <View style={[s.lane, { width: lane, borderRadius: lane / 2 }]} />
@@ -71,62 +70,64 @@ export function History() {
             <Txt role="lead">{show === 'snacks' ? 'No snacks yet' : 'No workouts yet'}</Txt>
             <Txt color={p.theme.muted}>{show === 'snacks' ? 'A few stair raises count. You can add one from Progress.' : 'Your first one will show up here.'}</Txt>
           </View>}
-          {left > 0 ? <Button compact kind="soft" icon="footprints" label="Show earlier" onPress={() => setMore(more + 1)} testID="history-earlier" />
-            : weeks.length > 0 && <Txt role="detail" color={p.theme.muted} center>That’s where you started. Look how far you’ve come.</Txt>}
+          {left > 0 ? <Button compact kind="soft" label="Show earlier" trail="chevron-down" onPress={() => setMore(more + 1)} testID="history-earlier" />
+            : weeks.length > 0 && <Txt role="detail" color={p.theme.muted} center>That’s where you started.</Txt>}
         </>}
         {!history.length && <View style={s.none}>
           <Txt role="display">Your first workout will show up here</Txt>
-          <Txt color={p.theme.muted}>So will the little snacks in between.</Txt>
+          <Txt color={p.theme.muted}>So will the snacks in between.</Txt>
         </View>}
       </LapScroll>
     </View>
   );
 }
 
+/** With larger text the words take the room: the lane narrows to dots, and each row says its own date. */
+const useLane = () => useLarge() ? h.laneLarge : h.lane;
+
 /** One stop on the week's lane. Workouts are large stops and snacks are small ones. */
 const Entry = memo(function Entry({ item, open, welcome, toggle, recap, remove, unit, colors }: {
   item: PaceSession; open: boolean; welcome: boolean; toggle(id: string): void; recap(id: string): void; remove(id: string): void; unit: Unit;
-  colors: ReadonlyMap<string, { fill: string; bed: string }>;
+  colors: ReadonlyMap<string, { fill: string }>;
 }) {
-  const grow = Math.min(2, Math.max(1, useTextScale()));
+  const lane = useLane();
+  const large = useLarge();
+  const grow = Math.max(1, useTextScale());
   const groups = useMemo(() => setsByMove(item), [item]);
-  const kg = liftedKg(item);
+  const lifted = liftedIn(item, unit);
   const minutes = `${minutesOf(item.seconds)} min`;
   const day = dayName(item.savedAt, 'long');
-  const colour = (id: string) => colors.get(id) ?? { fill: p.theme.line, bed: p.theme.soft };
-  const facts = [minutes, item.snack ? '' : kg ? totalWeight(kg, unit) : 'bodyweight'].filter(Boolean).join(' · ');
+  const facts = [minutes, item.snack ? '' : lifted ? spelled(lifted, false, unit) : 'bodyweight', item.snack ? '' : plural(item.entries.length, 'set')].filter(Boolean).join(' · ');
   return (
     <View>
-      <Tap testID={`history-${item.id}`} label={`${day}, ${shortDate(item.savedAt)}. ${item.plan.name}. ${facts}. ${item.snack ? 'Snack' : plural(item.entries.length, 'set')}.`}
+      <Tap testID={`history-${item.id}`} label={`${day}, ${shortDate(item.savedAt)}. ${item.plan.name}. ${facts}${item.snack ? ' snack' : ''}.`}
         state={{ expanded: open }} onPress={() => toggle(item.id)} style={[s.row, item.snack && s.rowSmall]} give={0.98}>
-        <View style={[s.stop, { width: h.lane * grow }]}>
-          <Stop item={item} welcome={welcome} open={open} size={h.disc * grow} />
+        <View style={[s.stop, { width: lane }]}>
+          <Stop item={item} welcome={welcome} open={open} dot={large} size={h.disc * grow} />
         </View>
         {item.snack ? (
           <View style={s.words}><Txt role="detail">{item.plan.name}</Txt><Txt role="small" color={p.theme.muted}>{dayName(item.savedAt)}, {shortDate(item.savedAt)} · {minutes} snack</Txt></View>
         ) : (
           <View style={s.words}>
             <Txt role="strong">{item.plan.name}</Txt>
-            <Txt role="detail" color={p.theme.muted}>{facts}</Txt>
-            <View style={s.steps}>
-              {groups.map(group => <View key={group.id} style={s.group}>
-                {group.sets.map((_, i) => <View key={i} style={[s.step, { backgroundColor: colour(group.id).fill }]} />)}
-              </View>)}
-            </View>
+            <Txt role="detail" color={p.theme.muted}>{large ? `${dayName(item.savedAt)}, ${shortDate(item.savedAt)} · ` : ''}{facts}</Txt>
           </View>
         )}
         <Turn open={open} />
       </Tap>
-      {open && <View style={[s.inside, { marginLeft: h.lane * grow + p.space.m }]}>
+      {open && <View style={[s.inside, { marginLeft: lane + p.space.m }]}>
         {groups.map((group, g) => {
           // One weight for every set is said once, beside the name.
           const same = group.sets.every(set => set.kg === group.sets[0].kg);
           return (
-            <Stride key={group.id} index={g} from="right" far={30}>
-              {item.snack ? null : <Txt role="detail"><Txt role="detail" style={s.move}>{group.name}</Txt>{same ? `, ${weightWord(group.sets[0].kg, unit)}` : ''}</Txt>}
+            <Stride key={group.id} index={g} from="right" far={18}>
+              {item.snack ? null : <View style={s.named}>
+                <View style={[s.bead, { backgroundColor: colors.get(group.id)?.fill ?? p.theme.line }]} />
+                <Txt role="detail"><Txt role="detail" style={s.move}>{group.name}</Txt>{same ? `, ${weightWord(group.sets[0].kg, unit)}` : ''}</Txt>
+              </View>}
               <View style={s.sets}>
                 {group.sets.map((set, i) => (
-                  <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${plural(set.reps, 'rep')}, ${weightWord(set.kg, unit)}`} style={[s.set, { backgroundColor: colour(group.id).bed }]}>
+                  <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${plural(set.reps, 'rep')}, ${weightWord(set.kg, unit)}`} style={s.set}>
                     <Txt role="strong">{plural(set.reps, 'rep')}</Txt>
                     {!same && <Txt role="small">{weightWord(set.kg, unit)}</Txt>}
                   </View>
@@ -146,26 +147,23 @@ const Entry = memo(function Entry({ item, open, welcome, toggle, recap, remove, 
   );
 });
 
-function Stop({ item, welcome, open, size }: { item: PaceSession; welcome: boolean; open: boolean; size: number }) {
+/** The day of a workout, or a small sun-coloured dot for a snack. */
+function Stop({ item, welcome, open, dot, size }: { item: PaceSession; welcome: boolean; open: boolean; dot: boolean; size: number }) {
   const still = useStill();
-  const hop = useSharedValue(0);
   const ring = useSharedValue(0);
   useEffect(() => {
-    if (!welcome || still) return;
-    // A small hello for the entry someone came to see.
-    hop.value = withDelay(260, withSequence(withTiming(1, run(150)), withSpring(0, stride)));
-    ring.value = withDelay(480, withTiming(1, run(700)));
-  }, [hop, ring, still, welcome]);
-  const up = useAnimatedStyle(() => ({ transform: [{ translateY: -16 * hop.value }, { scale: 1 + hop.value * 0.12 }] }));
-  const out = useAnimatedStyle(() => ({ opacity: ring.value > 0 && ring.value < 1 ? 1 - ring.value : 0, transform: [{ scale: 0.6 + ring.value * 0.9 }] }));
-  if (item.snack) return <Animated.View style={[s.disc, s.discSmall, up]}><Icon name="footprints" size={p.size.iconS} color={p.theme.ink} /></Animated.View>;
+    // One quiet ring around the entry someone came to see.
+    if (welcome && !still) ring.value = withDelay(320, withTiming(1, run(900)));
+  }, [ring, still, welcome]);
+  const out = useAnimatedStyle(() => ({ opacity: ring.value > 0 && ring.value < 1 ? 1 - ring.value : 0, transform: [{ scale: 0.7 + ring.value * 0.6 }] }));
+  if (item.snack || dot) return <View style={[s.dot, !item.snack && s.dotWorkout, open && s.discOpen]} />;
   return (
     <>
       <Animated.View pointerEvents="none" style={[s.ring, out]} />
-      <Animated.View style={[s.disc, { minWidth: size, minHeight: size, borderRadius: size }, open && s.discOpen, up]}>
+      <View style={[s.disc, { minWidth: size, minHeight: size, borderRadius: size }, open && s.discOpen]}>
         <Txt role="small" color={open ? p.theme.paper : p.theme.muted} center>{dayName(item.savedAt)}</Txt>
         <Txt role="lead" color={open ? p.theme.paper : p.theme.ink} center>{new Date(item.savedAt).getDate()}</Txt>
-      </Animated.View>
+      </View>
     </>
   );
 }
@@ -173,7 +171,7 @@ function Stop({ item, welcome, open, size }: { item: PaceSession; welcome: boole
 function Turn({ open }: { open: boolean }) {
   const still = useStill();
   const turned = useSharedValue(open ? 1 : 0);
-  useEffect(() => { turned.value = still ? Number(open) : withSpring(Number(open), stride); }, [open, still, turned]);
+  useEffect(() => { turned.value = still ? Number(open) : withSpring(Number(open), settle); }, [open, still, turned]);
   const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${turned.value * 180}deg` }] }));
   return <Animated.View style={spin}><Icon name="chevron-down" size={p.size.iconS + 2} color={p.theme.muted} /></Animated.View>;
 }
@@ -189,16 +187,16 @@ const s = StyleSheet.create({
   stop: { alignItems: 'center', justifyContent: 'center' },
   disc: { backgroundColor: p.theme.card, alignItems: 'center', justifyContent: 'center' },
   discOpen: { backgroundColor: p.theme.ink },
-  discSmall: { width: h.small, height: h.small, borderRadius: h.small / 2, backgroundColor: timeInk.snacks },
+  dot: { width: h.small, height: h.small, borderRadius: h.small / 2, backgroundColor: timeInk.snacks },
+  dotWorkout: { backgroundColor: timeInk.workouts },
   ring: { position: 'absolute', width: h.burst, height: h.burst, borderRadius: h.burst / 2, borderWidth: h.ring, borderColor: p.color.sun },
   words: { flex: 1 },
-  steps: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s, paddingTop: p.space.xs },
-  group: { flexDirection: 'row', gap: p.space.xxs + 1 },
-  step: { width: h.step.wide, height: h.step.high, borderRadius: p.radius.pill },
   inside: { paddingBottom: p.space.ml, gap: p.space.sm },
-  move: { fontFamily: p.theme.bold },
+  named: { flexDirection: 'row', alignItems: 'center', gap: p.space.s },
+  bead: { width: p.size.dot, height: p.size.dot, borderRadius: p.size.dot / 2 },
+  move: { fontFamily: p.theme.bold, color: p.theme.ink },
   sets: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.xs + p.space.xxs, paddingTop: p.space.xs },
-  set: { paddingHorizontal: p.space.m, paddingVertical: p.space.xs, borderRadius: p.radius.m, alignItems: 'center' },
+  set: { paddingHorizontal: p.space.m, paddingVertical: p.space.xs, borderRadius: p.radius.m, alignItems: 'center', backgroundColor: p.theme.soft },
   recap: { alignSelf: 'flex-start' },
   none: { gap: p.space.s, paddingVertical: p.space.xl },
 });

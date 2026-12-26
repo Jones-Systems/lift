@@ -2,8 +2,15 @@ import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { AccessibilityInfo, AppState, Dimensions } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import anatomy from '../../assets/figure/anatomy.json';
 import { CoreLab } from '../../src/coreLab';
+import { createMovement, type MoveId } from '../../src/coreLab/athlete3d/moves';
 import type { Launch } from '../../src/coreLab/launch';
+import { edit, library, planFor, toneOf } from '../../src/coreLab/pace/model';
+import { turnsFor } from '../../src/coreLab/pace/TurnFigure';
+import { starter } from '../../src/coreLab/demoStore';
+import { createBody, type AnatomyHeader } from '../../src/features/shared/figure3d/body';
+import { sampleTrack, STRIDE } from '../../src/features/shared/figure3d/track';
 import * as motion from '../../src/features/shared/motion';
 
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
@@ -215,4 +222,46 @@ test('changing pounds to kilograms keeps an edited workout', async () => {
   await press('Back');
   await press(/^\d+ minutes$/);
   expect(screen.getByRole('button', { name: '8 sets' })).toBeTruthy();
+});
+
+test('during a workout the set number stays put until someone taps it', async () => {
+  AppState.currentState = 'active';
+  await open({ view: 'active' }, false);
+  expect(screen.getByRole('button', { name: '4 of 7 sets' })).toBeTruthy();
+  await advance(30);
+  await press('4 of 7 sets');
+  expect(screen.getByRole('button', { name: /to go$/ })).toBeTruthy();
+});
+
+test('an exercise keeps its colour and the minutes stay steady while a workout is edited', () => {
+  const plan = planFor({ ...starter, minutes: 20 });
+  expect(plan.minutes).toBe(20);
+  const [first, second, third] = plan.moves;
+  const tones = (moves: typeof plan.moves) => Object.fromEntries(moves.map(move => [move.id, toneOf(move)]));
+  const before = tones(plan.moves);
+  expect(new Set(Object.values(before)).size).toBe(3);
+  expect(tones(edit.move(plan, second.id, -1).moves)).toEqual(before);
+  expect(tones(edit.remove(plan, first.id).moves)).toEqual({ [second.id]: before[second.id], [third.id]: before[third.id] });
+  // A new exercise that shares a home colour takes a free one, and nobody else changes.
+  const added = tones(edit.add(plan, 'goblet', 'lb').moves);
+  expect(added).toMatchObject(before);
+  expect(new Set(Object.values(added)).size).toBe(4);
+  // The same sets take about as long, and going back gives the same minutes again.
+  const longer = edit.addSet(plan, first.id);
+  expect(longer.minutes).toBeGreaterThan(20);
+  expect(edit.removeSet(longer, first.id).minutes).toBe(20);
+  expect(Math.abs(edit.swap(plan, first.id, 'goblet', 'lb').minutes - 20)).toBeLessThanOrEqual(1);
+});
+
+test('every exercise the athlete can show from all sides ends where it began', () => {
+  const body = createBody(anatomy as unknown as AnatomyHeader);
+  const shown = [...new Set(Object.entries(library).flatMap(([id, drill]) => turnsFor({ id, movement: drill.movement, kg: drill.kg ?? 0 }) ?? []))] as MoveId[];
+  expect(shown.length).toBeGreaterThan(9);
+  for (const id of shown) {
+    const { track } = createMovement(body, id);
+    const [first, last] = [0, 0.9999].map(at => { const row = new Float32Array(track.row); sampleTrack(track, at, row); return row; });
+    let furthest = 0;
+    for (let bone = 0; bone < track.bones; bone++) for (let axis = 4; axis < STRIDE; axis++) furthest = Math.max(furthest, Math.abs(first[bone * STRIDE + axis] - last[bone * STRIDE + axis]));
+    expect({ id, smooth: furthest < 0.01 }).toEqual({ id, smooth: true });
+  }
 });

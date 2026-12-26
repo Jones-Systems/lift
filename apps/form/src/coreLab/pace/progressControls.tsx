@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon } from '../../features/shared/icons';
 import { Button, Choice, p, Txt, useLarge } from './kit';
 import type { Span } from './model';
-import { Hop, settle, Stride, Tap, useStill } from './motion';
+import { settle, Stride, Tap, useStill } from './motion';
 import type { Exercise } from './progressData';
 import { g } from './progress.tokens';
 
@@ -45,20 +45,20 @@ export function SpanLane({ span, onChange }: { span: Span; onChange(span: Span):
   );
 }
 
-/** One chip for each exercise, in its lane colour. The chips are also the key to the colours in the bars. */
+/** One calm chip for each exercise. The bead on it is the key to the colours in the bars. */
 export function ExerciseChips({ exercises, picked, onPick }: { exercises: readonly Exercise[]; picked?: string; onPick(id?: string): void }) {
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.chips} accessibilityRole="radiogroup" accessibilityLabel="Exercise shown">
-      <Tap role="radio" label="All exercises" state={{ checked: !picked }} feel="selection" onPress={() => onPick()} style={[s.chip, !picked && s.chipAll]} testID="filter-all">
+      <Tap role="radio" label="All exercises" state={{ checked: !picked }} feel="selection" onPress={() => onPick()} style={[s.chip, !picked && s.chipOn]} testID="filter-all">
         <Txt role="strong" color={picked ? p.theme.ink : p.theme.paper}>All exercises</Txt>
       </Tap>
       {exercises.map(one => {
         const on = one.id === picked;
         return (
           <Tap key={one.id} role="radio" label={one.name} state={{ checked: on }} feel="selection" onPress={() => onPick(on ? undefined : one.id)}
-            style={[s.chip, { backgroundColor: on ? one.fill : one.bed }]} testID={`filter-${one.id}`}>
-            <View style={[s.bead, { backgroundColor: on ? p.theme.ink : one.fill }]} />
-            <Txt role="strong">{one.name}</Txt>
+            style={[s.chip, on && s.chipOn]} testID={`filter-${one.id}`}>
+            <View style={[s.bead, { backgroundColor: one.fill }, on && s.beadOn]} />
+            <Txt role="strong" color={on ? p.theme.paper : p.theme.ink}>{one.name}</Txt>
           </Tap>
         );
       })}
@@ -68,44 +68,26 @@ export function ExerciseChips({ exercises, picked, onPick }: { exercises: readon
 
 const ideas: [string, number][] = [['Stair calf raises', 3], ['Counter push-ups', 4], ['Sit-to-stands', 5], ['Bridges by the sofa', 4]];
 
-/** What the two lanes of the lap are, with a way to add a snack that has already happened. */
-export function TimeKey({ workouts, snacks, colors, onAdd, onUndo }: { workouts: string; snacks: string; colors: { workouts: string; snacks: string }; onAdd(name: string, minutes: number): string; onUndo(id: string): void }) {
-  const large = useLarge();
+/** Adds a snack that has already happened to the minutes above, and takes it back if that was a slip. */
+export function AddSnack({ onAdd, onUndo }: { onAdd(name: string, minutes: number): string; onUndo(id: string): void }) {
   const [open, setOpen] = useState(false);
-  const [added, setAdded] = useState<{ id: string; name: string; minutes: number; times: number }>();
-  const times = useRef(0);
-  const part = (label: string, value: string, color: string) => (
-    <View style={s.part} accessible accessibilityLabel={`${label}, ${value}`}>
-      <View style={[s.key, { backgroundColor: color }]} />
-      <Txt role="strong">{value} <Txt role="small" color={p.theme.muted}>{label}</Txt></Txt>
-    </View>
-  );
+  const [added, setAdded] = useState<{ id: string; name: string; minutes: number }>();
   return (
-    <View style={s.time}>
-      <View style={[s.parts, large && s.wrap]}>
-        <View style={s.names}>
-          {part('workouts', workouts, colors.workouts)}
-          <Hop beat={added?.times} height={5}>{part('snacks', snacks, colors.snacks)}</Hop>
-        </View>
-        <Tap label={open ? 'Close the snack ideas' : 'Add a snack'} state={{ expanded: open }} onPress={() => { setOpen(!open); setAdded(undefined); }} style={s.add} testID="add-snack">
-          <Icon name={open ? 'x' : 'plus'} size={p.size.iconS} color={p.theme.ink} />
-          <Txt role="strong">{open ? 'Close' : 'Add snack'}</Txt>
-        </Tap>
-      </View>
+    <View style={s.snacks}>
       {added ? (
         <View style={s.added}>
-          <Txt role="detail" color={p.color.mintDeep} style={s.grow} live>Nice, {added.minutes} more minutes from {added.name.toLowerCase()}.</Txt>
+          <Txt role="detail" style={s.grow} live>Nice, {added.minutes} more minutes from {added.name.toLowerCase()}.</Txt>
           <Button compact kind="plain" label="Undo" onPress={() => { onUndo(added.id); setAdded(undefined); }} testID="snack-undo" />
         </View>
       ) : open ? (
-        <Txt role="detail" color={p.theme.muted}>A snack is a few minutes of movement in your day. Did you do one of these?</Txt>
+        <Txt role="detail">A snack is a few minutes of movement in your day. Did you do one of these?</Txt>
       ) : null}
       {open && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.chips}>
           {ideas.map(([name, minutes], i) => (
-            <Stride key={name} from="right" index={i} far={46}>
-              <Tap label={`Add ${name}, ${minutes} minutes`} onPress={() => { times.current += 1; setAdded({ id: onAdd(name, minutes), name, minutes, times: times.current }); setOpen(false); }}
-                style={[s.chip, s.idea]} testID={`snack-${i}`}>
+            <Stride key={name} from="right" index={i} far={24}>
+              <Tap label={`Add ${name}, ${minutes} minutes`} onPress={() => { setAdded({ id: onAdd(name, minutes), name, minutes }); setOpen(false); }}
+                style={[s.chip, s.onColor]} testID={`snack-${i}`}>
                 <Icon name="plus" size={p.size.iconS} color={p.theme.ink} />
                 <Txt role="strong">{name}, {minutes} min</Txt>
               </Tap>
@@ -113,6 +95,10 @@ export function TimeKey({ workouts, snacks, colors, onAdd, onUndo }: { workouts:
           ))}
         </ScrollView>
       )}
+      <Tap label={open ? 'Close the snack ideas' : 'Add a snack'} state={{ expanded: open }} onPress={() => { setOpen(!open); setAdded(undefined); }} style={[s.chip, s.onColor, s.start]} testID="add-snack">
+        <Icon name={open ? 'x' : 'plus'} size={p.size.iconS} color={p.theme.ink} />
+        <Txt role="strong">{open ? 'Close' : added ? 'Add another snack' : 'Add a snack'}</Txt>
+      </Tap>
     </View>
   );
 }
@@ -128,13 +114,10 @@ const s = StyleSheet.create({
   bleed: { marginHorizontal: -p.space.l, flexGrow: 0 },
   chips: { gap: p.space.s, paddingHorizontal: p.space.l },
   chip: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, minHeight: p.size.touch, paddingHorizontal: p.space.ml, borderRadius: p.radius.pill, backgroundColor: p.theme.soft },
-  chipAll: { backgroundColor: p.theme.ink },
+  chipOn: { backgroundColor: p.theme.ink },
   bead: { width: p.size.dot, height: p.size.dot, borderRadius: p.size.dot / 2 },
-  time: { gap: p.space.m },
-  parts: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },
-  names: { flexGrow: 1, flexShrink: 1, gap: p.space.xs },
-  part: { flexDirection: 'row', alignItems: 'center', gap: p.space.s },
-  key: { width: g.lap.key, height: g.lap.keyHigh, borderRadius: p.radius.pill },
-  add: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs, minHeight: p.size.touch, paddingHorizontal: p.space.m, borderRadius: p.radius.pill, backgroundColor: p.color.sunBed },
-  idea: { backgroundColor: p.color.sunBed },
+  beadOn: { borderWidth: p.size.ring, borderColor: p.theme.paper, width: p.size.dot + p.size.ring * 2, height: p.size.dot + p.size.ring * 2, borderRadius: p.size.dot },
+  snacks: { gap: p.space.m },
+  start: { alignSelf: 'flex-start' },
+  onColor: { backgroundColor: p.theme.card },
 });

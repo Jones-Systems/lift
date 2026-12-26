@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
@@ -29,16 +29,17 @@ function Rise({ x, high, target, color, delay }: { x: number; high: number; targ
 }
 
 /** The number that rides on a bar. The chosen one is larger. */
-function Value({ text, left, wide, target, delay, chosen, hidden }: {
-  text: string; left: number; wide: number; target: number; delay: number; chosen: boolean; hidden: boolean;
+function Value({ text, left, wide, room, target, delay, chosen, hidden }: {
+  text: string; left: number; wide: number; /** The whole chart, which no number may leave. */ room: number; target: number; delay: number; chosen: boolean; hidden: boolean;
 }) {
   const top = useTop(target, delay);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: -top.value }] }));
   if (hidden) return null;
-  const size = (chosen ? c.chosenValue : c.value) * previewText;
+  // A phone scales this text itself, up to the same limit.
+  const size = (chosen ? c.chosenValue : c.value) * Math.min(c.grow, previewText);
   return (
-    <Animated.View pointerEvents="none" style={[s.value, { left: left - wide / 2, width: wide }, motion]}>
-      <Text maxFontSizeMultiplier={1.4} numberOfLines={1} style={[s.number, { fontSize: size, lineHeight: size * 1.3, color: chosen ? p.theme.ink : p.theme.muted }]}>{text}</Text>
+    <Animated.View pointerEvents="none" style={[s.value, { left: Math.max(p.space.xxs, Math.min(room - wide - p.space.xxs, left - wide / 2)), width: wide }, motion]}>
+      <Text maxFontSizeMultiplier={c.grow} numberOfLines={1} style={[s.number, { fontSize: size, lineHeight: size * 1.3, color: chosen ? p.theme.ink : p.theme.muted }]}>{text}</Text>
     </Animated.View>
   );
 }
@@ -68,7 +69,7 @@ export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }
 }) {
   const { width: screen, height: tall } = useWindowDimensions();
   const [measured, setMeasured] = useState(Math.min(screen, 440));
-  const scale = Math.min(1.4, Math.max(1, useTextScale()));
+  const scale = Math.min(c.grow, Math.max(1, useTextScale()));
   const high = tall < c.small ? c.highSmall : c.high;
   // Many months scroll sideways, starting at the newest, before the lanes get too narrow to tap.
   const width = Math.max(measured, columns.length * c.slot * Math.min(1.2, scale) + c.edge * 2);
@@ -113,7 +114,7 @@ export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }
           <View key={i} pointerEvents="none" style={[s.none, { left: x(i) - c.none / 2 }]} />
         ))}
         {columns.map((column, i) => (
-          <Value key={i} text={say(column.amount)} left={x(i)} wide={Math.max(slot, wide(i) + 10)} target={height(column.amount)} delay={delay(i)}
+          <Value key={i} text={say(column.amount)} room={width} left={x(i)} wide={Math.max(slot, wide(i) + 10)} target={height(column.amount)} delay={delay(i)}
             chosen={i === chosen} hidden={!kept.includes(i)} />
         ))}
       </View>
@@ -139,14 +140,15 @@ export function ChartLanes({ columns, exercises, chosen, onChoose, say, spoken }
   return (
     <View style={s.bleed} onLayout={event => setMeasured(event.nativeEvent.layout.width)} accessibilityRole="radiogroup" accessibilityLabel="Chart. Choose a bar to read it.">
       <View style={s.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Text maxFontSizeMultiplier={1.4} onLayout={event => setFigure(event.nativeEvent.layout.width / 10)} style={[s.number, { fontSize: c.value * previewText }]}>0000000000</Text>
+        <Text maxFontSizeMultiplier={c.grow} onLayout={event => setFigure(event.nativeEvent.layout.width / 10)} style={[s.number, { fontSize: c.value * Math.min(c.grow, previewText) }]}>0000000000</Text>
       </View>
       {width > measured + 1 ? <Sideways>{body}</Sideways> : body}
     </View>
   );
 }
 
-function Sideways({ children }: { children: React.ReactNode }) {
+/** A wide chart that scrolls sideways and opens at the newest end. */
+export function Sideways({ children }: { children: ReactNode }) {
   const ref = useRef<ScrollView>(null);
   return <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} onContentSizeChange={() => ref.current?.scrollToEnd({ animated: false })}>{children}</ScrollView>;
 }

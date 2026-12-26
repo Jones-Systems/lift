@@ -1,11 +1,11 @@
-import { liftedKg } from '../demoStore';
 import { DAY, dayStart, shortDate, weekStart, type PaceSession } from './model';
+import { liftedIn, minutesIn } from './progressData';
 
 export type Show = 'all' | 'workouts' | 'snacks';
-export type Week = { from: number; title: string; items: PaceSession[]; minutes: number; kg: number; workouts: number };
+export type Week = { from: number; title: string; items: PaceSession[]; minutes: number; lifted: number; workouts: number };
 
-/** Saved work in weeks, newest first. Weeks with nothing in them are left out. */
-export function weeksOf(history: readonly PaceSession[], show: Show, now: number): Week[] {
+/** Saved work in weeks, newest first. Weeks with nothing in them are left out. Each total is the sum of what its rows show. */
+export function weeksOf(history: readonly PaceSession[], show: Show, now: number, unit: 'lb' | 'kg'): Week[] {
   const weeks = new Map<number, PaceSession[]>();
   for (const item of history) {
     if (show !== 'all' && !!item.snack !== (show === 'snacks')) continue;
@@ -16,7 +16,7 @@ export function weeksOf(history: readonly PaceSession[], show: Show, now: number
     const ago = Math.round((weekStart(now) - from) / (7 * DAY));
     return {
       from, items, title: ago === 0 ? 'This week' : ago === 1 ? 'Last week' : `${shortDate(from)} to ${shortDate(dayStart(from, 6))}`,
-      minutes: Math.round(items.reduce((sum, item) => sum + item.seconds, 0) / 60), kg: items.reduce((sum, item) => sum + liftedKg(item), 0),
+      minutes: minutesIn(items), lifted: items.reduce((sum, item) => sum + liftedIn(item, unit), 0),
       workouts: items.filter(item => !item.snack).length,
     };
   });

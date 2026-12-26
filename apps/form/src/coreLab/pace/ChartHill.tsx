@@ -4,7 +4,6 @@ import Animated, { Easing, interpolate, useAnimatedProps, useAnimatedStyle, useS
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Counter, run, useSeen, useStill } from './motion';
 import { p, Txt, useLarge } from './kit';
-import { totalWeight } from './model';
 import { g } from './progress.tokens';
 
 const h = g.hill;
@@ -31,18 +30,20 @@ function ridge(points: [number, number][]) {
 }
 
 /** Everything lifted so far, as a lane that climbs a hill month by month with a marker that travels to today. */
-export function ChartHill({ months, kg, unit, since }: { months: readonly { label: string; name: string; kg: number }[]; kg: number; unit: 'lb' | 'kg'; since: string }) {
+export function ChartHill({ months, unit, since }: { months: readonly { label: string; name: string; total: number }[]; unit: 'lb' | 'kg'; since: string }) {
   const still = useStill();
   const large = useLarge();
   const { ref, seen } = useSeen();
   const { width: screen } = useWindowDimensions();
   const [width, setWidth] = useState(Math.min(screen, 440));
+  const all = months[months.length - 1]?.total ?? 0;
+  const say = (total: number) => `${total.toLocaleString('en-US')} ${unit}`;
   const track = useMemo(() => {
     const from = 24; const to = width - 58;
-    const floor = h.high - 40;
-    const list = months.length > 1 ? months : [{ kg: 0 }, ...months];
-    return ridge(list.map((month, i) => [i ? from + (to - from) * i / (list.length - 1) : from, floor - (month.kg / (kg || 1)) * (floor - h.top)]));
-  }, [kg, months, width]);
+    const floor = h.high - 16;
+    const list = months.length > 1 ? months : [{ total: 0 }, ...months];
+    return ridge(list.map((month, i) => [i ? from + (to - from) * i / (list.length - 1) : from, floor - (month.total / (all || 1)) * (floor - h.top)]));
+  }, [all, months, width]);
   const gone = useSharedValue(still ? 1 : 0);
   useEffect(() => { if (still) gone.value = 1; else if (seen) gone.value = withDelay(150, withTiming(1, run(1900, Easing.inOut(Easing.cubic)))); }, [gone, seen, still]);
   const { length, xs, ys, steps, d } = track;
@@ -55,14 +56,14 @@ export function ChartHill({ months, kg, unit, since }: { months: readonly { labe
     <View style={s.hill} onLayout={event => setWidth(Math.round(event.nativeEvent.layout.width))}>
       <View style={[s.words, !large && s.over]}>
         <Txt role="title">The climb so far</Txt>
-        <Counter value={totalWeight(kg, unit)} size={h.value} color={p.color.mintDeep} label={`${totalWeight(kg, unit)} lifted since ${since}`} />
-        <Txt role="detail" color={p.theme.muted}>lifted since {since}</Txt>
+        <Counter value={say(all)} size={h.value} color={p.color.mintDeep} label={`${say(all)} lifted ${since}`} />
+        <Txt role="detail" color={p.theme.muted}>lifted {since}</Txt>
       </View>
-      <View accessible accessibilityRole="image" accessibilityLabel={`Running total by month. ${months.map(month => `${month.name}, ${totalWeight(month.kg, unit)}`).join('. ')}`}>
+      <View accessible accessibilityRole="image" accessibilityLabel={`Running total by month. ${months.map(month => `${month.name}, ${say(month.total)}`).join('. ')}`}>
         {/* The lane waits until the middle of the picture is on screen. */}
         <View ref={ref} collapsable={false} pointerEvents="none" style={s.middle} />
         <Svg width={width} height={h.high}>
-          <Path d={`M0 ${h.high - 66}C${width * 0.2} ${h.high - 104} ${width * 0.42} ${h.high - 118} ${width * 0.62} ${h.high - 70}S${width * 0.9} ${h.high - 30} ${width} ${h.high - 60}V${h.high}H0Z`} fill={p.color.skyBed} />
+          <Path d={`M0 ${h.high - 42}C${width * 0.2} ${h.high - 80} ${width * 0.42} ${h.high - 94} ${width * 0.62} ${h.high - 46}S${width * 0.9} ${h.high - 6} ${width} ${h.high - 36}V${h.high}H0Z`} fill={p.color.skyBed} />
           <Path d={`${d}C${xs[end] + 26} ${ys[end]} ${width - 14} ${ys[end] + 16} ${width + 10} ${ys[end] + 46}V${h.high}H0V${ys[0]}Z`} fill={p.color.mintBed} />
           <Path d={d} fill="none" stroke={p.theme.card} strokeWidth={h.lane} strokeLinecap="round" strokeLinejoin="round" />
           <Drawn d={d} fill="none" stroke={p.color.mint} strokeWidth={h.lane} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={[length, length + h.lane * 2]} animatedProps={drawn} />
@@ -84,5 +85,5 @@ const s = StyleSheet.create({
   words: { paddingHorizontal: p.space.l },
   over: { marginBottom: -h.top + p.space.l, zIndex: 1 },
   bead: { position: 'absolute', left: 0, top: 0, width: h.bead, height: h.bead, borderRadius: h.bead / 2, backgroundColor: p.theme.card, borderWidth: h.lane / 2, borderColor: p.color.mintDeep },
-  marks: { position: 'absolute', left: p.space.l, right: p.space.l, bottom: p.space.s, flexDirection: 'row', justifyContent: 'space-between' },
+  marks: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: p.space.l, backgroundColor: p.color.mintBed },
 });

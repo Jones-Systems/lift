@@ -49,5 +49,7 @@ export const p = {
   percent: { sheet: 92 },
   /** Tab labels share one row, so they stop growing here and their icons grow instead. */
   tabGrow: 1.15,
+  /** The largest label, as a share of one tab's width. */
+  tabFit: 0.23,
   layer: { sheet: 20, tabs: 5 },
 } as const;
