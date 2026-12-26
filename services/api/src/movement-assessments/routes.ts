@@ -3,19 +3,11 @@ import { bodyLimit } from 'hono/body-limit';
 import type { AccountContext } from '../lifecycle/types.js';
 import { DomainError } from '../errors.js';
 import type { MovementAssessments } from './assessments.js';
-import { movementAssessmentLimits, type MovementAssessmentRecord } from './schemas.js';
+import { movementAssessmentLimits } from './schemas.js';
 
 export const movementAssessmentsPath = '/v1/movement-assessments';
 /** Root middleware that supplies the verified account for these routes also keys off this path. */
 export const isMovementAssessmentPath = (path: string) => path === movementAssessmentsPath || path.startsWith(`${movementAssessmentsPath}/`);
-
-// The installed decoder rejects extra keys even inside a rep or the capture protocol.
-function installedView(record: MovementAssessmentRecord): MovementAssessmentRecord {
-  const { aspectRatio, ...captureProtocol } = record.captureProtocol;
-  const { totalRepCount, avgBottomElbowAngleDeg, ...summary } = record.summary;
-  const reps = record.reps.map(({ bottomElbowAngleDeg, ...rep }) => rep);
-  return { ...record, captureProtocol, summary, reps };
-}
 
 // Derived Movement Assessments. JSON only and small: a clip-sized or multipart body is refused before parsing.
 export function createMovementAssessmentRoutes(deps: { context(c: Context): AccountContext; service?: MovementAssessments }) {
@@ -49,8 +41,7 @@ export function createMovementAssessmentRoutes(deps: { context(c: Context): Acco
   routes.get('/', c => {
     const { actor, service } = binding(c);
     const { filters, detailed } = reviewQuery(c, true);
-    const page = service.list(actor, filters);
-    return c.json(detailed ? page : { items: page.items.map(installedView) });
+    return c.json(service.list(actor, filters, detailed));
   });
   // Registered before the identifier route so "capabilities" is never read as an assessment id.
   routes.get('/capabilities', c => { const { actor, service } = binding(c); return c.json(service.capabilities(actor, params(c))); });
@@ -59,14 +50,12 @@ export function createMovementAssessmentRoutes(deps: { context(c: Context): Acco
     const { detailed } = reviewQuery(c);
     const input = await json(c);
     const { actor, service } = binding(c);
-    const saved = service.save(actor, input, c.req.header('idempotency-key'));
-    return c.json(detailed ? saved : installedView(saved), 201);
+    return c.json(service.save(actor, input, c.req.header('idempotency-key'), detailed), 201);
   });
   routes.get('/:id', c => {
     const { actor, service } = binding(c);
     const { detailed } = reviewQuery(c);
-    const record = service.get(actor, c.req.param('id'));
-    return c.json(detailed ? record : installedView(record));
+    return c.json(service.get(actor, c.req.param('id'), detailed));
   });
   routes.delete('/:id', c => { const { actor, service } = binding(c); noQuery(c);
     return c.json(service.delete(actor, c.req.param('id'), c.req.header('idempotency-key'))); });

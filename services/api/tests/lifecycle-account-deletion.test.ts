@@ -153,6 +153,8 @@ test('with the setting on, an account deletes itself completely and leaves every
   const f = await fixture(t);
   const one = await f.join(first), two = await f.join(second);
   await f.fill(one, first.email); await f.fill(two, second.email);
+  await f.ok(f.request('/v1/movement-assessments?include=review', one.token, 'POST',
+    { ...formCheck, captureProtocol: { ...formCheck.captureProtocol, aspectRatio: 1.7778 } }, 'filmed-check'));
   for (const { token } of [one, two]) {
     const { items: [plan] } = await f.ok(f.request('/v1/plans', token));
     const { proposal } = await f.ok(f.request('/v1/coach/turn', token, 'POST', { planId: plan.id, message: 'Shorten today to 20 minutes' }));
@@ -171,7 +173,8 @@ test('with the setting on, an account deletes itself completely and leaves every
   assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_export', password })).status, 501);
   assert.equal((await f.request('/v1/me/account-export', one.token, 'POST', { grant: 'g'.repeat(43) })).status, 501);
   assert.equal((await f.request('/v1/me/account-action-grants', one.token, 'POST', { purpose: 'account_delete', password: 'wrong-password-1' })).status, 403);
-  for (const table of ['plans', 'workout_sessions', 'performed_sets', 'coach_turns', 'coach_plan_edits', 'body_scan_results', 'movement_assessments', 'transcription_attempts', 'session', 'user'])
+  for (const table of ['plans', 'workout_sessions', 'performed_sets', 'coach_turns', 'coach_plan_edits', 'body_scan_results',
+    'movement_assessments', 'movement_assessment_reviews', 'transcription_attempts', 'session', 'user'])
     assert.ok(mentions(f.db, one.accountId, one.authUserId)[table], `seeded ${table}`);
 
   const others = () => mentions(f.db, two.accountId, two.authUserId, second.email);

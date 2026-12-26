@@ -175,6 +175,51 @@ test('save, read, list, filter and delete round-trip with idempotent keys', () =
   assert.equal((f.backend.db.prepare('SELECT count(*) AS n FROM movement_assessments').get() as { n: number }).n, 2);
 }));
 
+test('a filmed squat can retry without shape under the same key and reopen the exact receipt', () => fixture(async f => {
+  const token = await f.signup(emails[0]!);
+  const key = 'filmed-squat';
+  const refused = await save(f, token, assessment({ captureProtocol: calibrated({ aspectRatio: 1.7778 }) }), key);
+  assert.equal(refused.status, 422);
+  assert.equal(refused.body.error.code, 'movement_assessment_invalid_input');
+  assert.deepEqual(tables(f), [], 'the first attempt must not reserve the key or keep a result');
+  const retry = await save(f, token, assessment(), key);
+  assert.equal(retry.status, 201);
+  const { id, accountId, createdAt, ...echo } = retry.body;
+  assert.ok(id && accountId && createdAt);
+  assert.deepEqual(echo, assessment());
+  assert.deepEqual(decodeInstalled(retry.body), retry.body);
+  assert.deepEqual((await save(f, token, assessment(), key)).body, retry.body);
+  assert.deepEqual((await f.request(`${path}/${id}`, { token })).body, retry.body);
+  assert.deepEqual((await f.request(path, { token })).body, { items: [retry.body] });
+}));
+
+test('rollback to the pre-review API leaves a 53-rep press and mixed history readable on Dec 23', () => fixture(async f => {
+  const token = await f.signup(emails[0]!);
+  const old = await save(f, token, assessment());
+  const press = assessment({ exerciseKind: 'bench_press', captureProtocol: calibrated({ aspectRatio: 1.7778 }),
+    summary: { ...assessment().summary, repCount: 50, totalRepCount: 53, avgBottomElbowAngleDeg: 90 },
+    reps: Array.from({ length: 50 }, (_, i) => rep(i + 1, { bottomElbowAngleDeg: i % 2 ? 100 : 80 })) });
+  const saved = await f.request(`${path}?include=review`, { method: 'POST', token, body: press, key: 'review' });
+  assert.equal(saved.status, 201);
+  const { id, accountId, createdAt } = saved.body;
+  const expected = { ...press, id, accountId, createdAt, captureProtocol: calibrated(),
+    summary: { ...assessment().summary, repCount: 50 }, reps: Array.from({ length: 50 }, (_, i) => rep(i + 1)) };
+
+  // Frozen read, list and recordOf from movement-assessments/assessments.ts at 9d3aef95.
+  // Those routes return the stored JSON directly, without today's response projection.
+  type Row = { id: string; account_id: string; assessment: string; created_at: string };
+  const recordOf = (row: Row) => ({ id: row.id, accountId: row.account_id, createdAt: row.created_at, ...JSON.parse(row.assessment) });
+  const db = f.backend.db;
+  const one = db.prepare('SELECT id, account_id, assessment, created_at FROM movement_assessments WHERE account_id=? AND id=?')
+    .get(accountId, id) as Row;
+  const rows = db.prepare('SELECT id, account_id, assessment, created_at FROM movement_assessments WHERE account_id=? ORDER BY created_at DESC, rowid DESC LIMIT ?')
+    .all(accountId, 50) as Row[];
+  assert.deepEqual(decodeInstalled(recordOf(one)), expected);
+  assert.deepEqual(rows.map(recordOf).map(decodeInstalled), [expected, old.body]);
+  assert.deepEqual((await f.request(`${path}/${id}?include=review`, { token })).body, { ...press, id, accountId, createdAt });
+  assert.deepEqual((await f.request(`${path}?include=review`, { token })).body, { items: [saved.body, old.body] });
+}));
+
 test('the installed app can read newer checks and its save and delete replies stay exact', () => fixture(async f => {
   const token = await f.signup(emails[0]!);
   const legacy = assessment({ exerciseKind: 'bench_press' });
@@ -200,8 +245,8 @@ test('the installed app can read newer checks and its save and delete replies st
   assert.throws(() => decodeInstalled({ ...expected, summary: detailed.summary }), { code: 'invalid_response' });
   assert.throws(() => decodeInstalled({ ...expected, reps: detailed.reps }), { code: 'invalid_response' });
   const replay = await f.request(path, command);
-  assert.equal(replay.status, 201);
-  assert.deepEqual(replay.body, expected);
+  assert.equal(replay.status, 422);
+  assert.equal(replay.body.error.code, 'movement_assessment_invalid_input');
   const read = await f.request(`${path}/${newId}`, { token });
   assert.deepEqual(read.body, expected);
   assert.deepEqual(decodeInstalled(read.body), expected);
@@ -211,8 +256,13 @@ test('the installed app can read newer checks and its save and delete replies st
   assert.deepEqual((await f.request(`${path}/${newId}?include=review`, { token })).body, saved.body);
   assert.deepEqual((await f.request(`${path}?include=review&limit=1`, { token })).body, { items: [saved.body] });
   assert.deepEqual((await f.request(`${path}?include=review`, command)).body, saved.body);
-  assert.equal((await f.request(path, { ...command, body: { ...detailed, summary: { ...detailed.summary, totalRepCount: 54 } } })).status, 409);
+  assert.equal((await f.request(`${path}?include=review`, { ...command, body: { ...detailed, summary: { ...detailed.summary, totalRepCount: 54 } } })).status, 409);
+  const changedAngle = { ...detailed, reps: [rep(1, { bottomElbowAngleDeg: 1 }), ...detailed.reps.slice(1)] };
+  assert.equal((await f.request(`${path}?include=review`, { ...command, body: changedAngle })).status, 409);
   assert.deepEqual((await f.request(`${path}/${id}`, { method: 'DELETE', token, key: 'remove' })).body, { deleted: true, id });
+  assert.deepEqual((await f.request(`${path}/${newId}`, { method: 'DELETE', token, key: 'remove-press' })).body, { deleted: true, id: newId });
+  assert.deepEqual(f.backend.db.prepare('SELECT assessment_id FROM movement_assessment_reviews').all(), []);
+  assert.equal((await f.request(`${path}?include=review`, command)).status, 404);
 }));
 
 test('elbow angles are optional, nulls are absent in storage and on the wire, and review opt-in is exact', () => fixture(async f => {
