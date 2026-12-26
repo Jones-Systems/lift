@@ -1,0 +1,71 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { PanResponder } from 'react-native';
+import { makeTurn, type Turn } from '../figure/figure';
+import { useCalm } from '../theme';
+
+/** Degrees for each point a finger travels. About two thirds of the phone is a half turn. */
+const perPoint = 0.75;
+
+/** Turn a figure by dragging sideways, with a little glide after letting go. Up and down still scrolls the page. */
+export function useTurn(start = 0, onDrag?: () => void) {
+  const calm = useCalm();
+  const kept = useRef<Turn | null>(null);
+  kept.current ??= makeTurn(start);
+  const turn = kept.current;
+  const run = useRef(0);
+  const dragged = useRef(onDrag);
+  dragged.current = onDrag;
+  const still = useRef(calm);
+  still.current = calm;
+
+  const actions = useMemo(() => {
+    const stop = () => { cancelAnimationFrame(run.current); run.current = 0; };
+    const glide = (way: number) => {
+      stop();
+      const from = turn.value;
+      if (still.current) { turn.set(from + way); return; }
+      let first = 0;
+      const step = (now: number) => {
+        first ||= now;
+        const t = Math.min(1, (now - first) / 420);
+        turn.set(from + way * (1 - (1 - t) ** 3));
+        run.current = t < 1 ? requestAnimationFrame(step) : 0;
+      };
+      run.current = requestAnimationFrame(step);
+    };
+    let last = 0;
+    const sideways = (_: unknown, g: { dx: number; dy: number }) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2;
+    const release = (_: unknown, g: { vx: number }) => {
+      if (still.current) return;
+      let speed = Math.max(-1.6, Math.min(1.6, g.vx)) * perPoint, before = 0;
+      const step = (now: number) => {
+        const passed = before ? Math.min(40, now - before) : 16, was = turn.value;
+        before = now;
+        turn.set(turn.value + speed * passed);
+        speed *= Math.exp(-passed / 190);
+        // A wall may have stopped it already.
+        run.current = Math.abs(speed) > 0.012 && turn.value !== was ? requestAnimationFrame(step) : 0;
+      };
+      if (Math.abs(speed) > 0.03) run.current = requestAnimationFrame(step);
+    };
+    const pan = PanResponder.create({
+      onMoveShouldSetPanResponder: sideways, onMoveShouldSetPanResponderCapture: sideways,
+      onPanResponderGrant: (_, g) => { stop(); last = g.dx; dragged.current?.(); },
+      onPanResponderMove: (_, g) => { turn.set(turn.value + (g.dx - last) * perPoint); last = g.dx; },
+      onPanResponderRelease: release, onPanResponderTerminate: release,
+      onPanResponderTerminationRequest: () => false,
+    });
+    return {
+      stop, handlers: pan.panHandlers,
+      /** Turn to an angle by the shorter way round. */
+      face: (goal: number) => glide(((goal - turn.value) % 360 + 540) % 360 - 180),
+      /** An eighth of the way round, or back to the other side when a wall is in the way. */
+      nudge(way = 1) {
+        const [least, most] = turn.limits ?? [-Infinity, Infinity], next = turn.value + 45 * way;
+        glide((next > most + 20 ? least : next < least - 20 ? most : next) - turn.value);
+      },
+    };
+  }, [turn]);
+  useEffect(() => actions.stop, [actions]);
+  return { turn, ...actions };
+}
