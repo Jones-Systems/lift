@@ -100,6 +100,12 @@ def grip(a,base,tip):
         # Round the outside of the index and the pad of the thumb toward one another.
         x,y,z=placed.T
         placed[:,0]+=1.5*smooth(38,51,x)*smooth(-100,-123,y)
+        # A fixed bar bears on the pad just past the index knuckle. Flatten the pad
+        # a quarter millimetre there, leaving both hinges and the back of the hand alone.
+        root,middle=(marks+moves)[3:5]
+        contact=root+(middle-root)/3
+        pad=smooth(16,7,np.linalg.norm(placed[:,:2]-contact[:2],axis=1))
+        placed[:,2]-=.25*pad*smooth(4,9,z-contact[2])
         b,c=(marks+moves)[1:3]
         along=(placed-b)@(c-b)/np.dot(c-b,c-b)
         away=placed-b-along[:,None]*(c-b)
