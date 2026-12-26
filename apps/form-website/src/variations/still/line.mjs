@@ -1,22 +1,22 @@
 import {kit} from '../../variation-kit.mjs';
 import {BASE, EQUIPMENT, MINUTES} from '../../../public/session-model.mjs';
-import {TODAY, dayScreen, weekDays, weekNote} from '../../../public/still-line.mjs';
+import {TODAY, dayScreen, noteLines, weekDays, weekNote} from '../../../public/still-line.mjs';
 
 /**
  * The four parts of a quiet session. Each has a small mark that acts out its word when the
  * travelling light reaches it. Marks are drawn in their finished state, so they read without motion.
  */
 /** A spine of beads threaded on the line itself. The stylesheet tilts it to follow the line at that point. */
-const beads = [6, 8, 10, 12, 13, 12, 10.5, 8.5, 6.5];
+const beads = [4, 5.5, 7, 8.2, 9, 8.2, 7, 5.5, 4];
 const parts = [
   {id: 'arrive', name: 'Arrive', text: 'Sit or lie down. Let your breath slow first.',
-    mark: '<svg viewBox="0 0 120 84"><path class="st-arrive-bowl" d="M3 34a68 68 0 0 0 114 0c-18 10-36 14-57 14S21 44 3 34z"/><path class="st-arrive-rim" d="M3 34a68 68 0 0 0 114 0"/><g class="st-arrive-bead"><circle cx="60" cy="45" r="19" fill="url(#st-line-gold)"/></g></svg>'},
+    mark: '<svg viewBox="0 0 120 84"><path class="st-arrive-bowl" d="M3 34a68 68 0 0 0 114 0c-18 10-36 14-57 14S21 44 3 34z"/><path class="st-arrive-rim" d="M3 34a68 68 0 0 0 114 0"/><g class="st-arrive-bead"><circle cx="60" cy="50" r="14" fill="url(#st-line-gold)"/></g></svg>'},
   {id: 'soften', name: 'Soften', text: 'Spine, then hips, then shoulders. Small range, no forcing.',
     mark: `<svg viewBox="0 0 176 40">${beads.map((r, i) => `<circle class="st-soften-bead" style="--i:${i};--o:${(i - 4) / 4}" cx="${10 + i * 19.5}" cy="20" r="${r}" fill="url(#st-line-water)"/>`).join('')}</svg>`},
   {id: 'move', name: 'Move', text: 'Circles, reaches, a supported hold. Slow enough to talk.',
-    mark: '<svg viewBox="0 0 180 180"><circle class="st-move-ring" cx="90" cy="90" r="66"/><circle class="st-move-ring st-move-ring-in" cx="90" cy="90" r="34"/><g class="st-move-orbit"><path class="st-move-trail" d="M24 90a66 66 0 0 1 66-66"/><circle cx="90" cy="24" r="17" fill="url(#st-line-sage)"/></g><g class="st-move-orbit st-move-orbit-in"><circle cx="90" cy="124" r="10" fill="url(#st-line-gold)"/></g></svg>'},
+    mark: '<svg viewBox="0 0 180 180"><circle class="st-move-ring" cx="90" cy="90" r="66"/><circle class="st-move-ring st-move-ring-in" cx="90" cy="90" r="34"/><g class="st-move-orbit"><path class="st-move-trail" d="M24 90a66 66 0 0 1 66-66"/><circle cx="90" cy="24" r="11" fill="url(#st-line-sage)"/></g><g class="st-move-orbit st-move-orbit-in"><circle cx="90" cy="124" r="7.5" fill="url(#st-line-gold)"/></g></svg>'},
   {id: 'rest', name: 'Rest', text: 'Finish quiet. Leave a line about how it felt, for next time.',
-    mark: '<svg viewBox="0 0 280 72"><ellipse class="st-rest-pool" style="--i:2" cx="140" cy="42" rx="136" ry="26"/><ellipse class="st-rest-pool" style="--i:1" cx="140" cy="42" rx="98" ry="18"/><ellipse class="st-rest-pool" style="--i:0" cx="140" cy="42" rx="62" ry="11"/><ellipse class="st-rest-drop" cx="140" cy="36" rx="34" ry="13" fill="url(#st-line-rose)"/></svg>'}
+    mark: '<svg viewBox="0 0 280 72"><ellipse class="st-rest-pool" style="--i:2" cx="140" cy="42" rx="136" ry="26"/><ellipse class="st-rest-pool" style="--i:1" cx="140" cy="42" rx="98" ry="18"/><ellipse class="st-rest-pool" style="--i:0" cx="140" cy="42" rx="62" ry="11"/><ellipse class="st-rest-drop" cx="140" cy="40" rx="34" ry="8" fill="url(#st-line-rose)"/></svg>'}
 ];
 
 /* One breath, drawn twice: a wide wave for wide screens and a winding ribbon for phones.
@@ -32,10 +32,10 @@ export const rhythmSection = () => `<section class="st-line" aria-labelledby="st
       <div class="st-line-stage" data-line>
         <svg class="st-line-wide" viewBox="0 0 1440 610" aria-hidden="true" focusable="false">
           <defs>
-            ${light('gold', [[0, '#fff'], [.3, '#fffaf0'], [.75, '#f3cd83'], [1, '#eaa566']])}
-            ${light('water', [[0, '#fff'], [.3, '#f1f8f8'], [.8, '#acd0d6'], [1, '#7fb0b8']])}
-            ${light('sage', [[0, '#fff'], [.3, '#eef6ef'], [.8, '#a8c6b0'], [1, '#7aa388']])}
-            ${light('rose', [[0, '#fff'], [.3, '#fff5f1'], [.8, '#eebdb2'], [1, '#e09a8c']])}
+            ${light('gold', [[0, '#fbebcb'], [.65, '#f0cb8a'], [1, '#e2ae6d']])}
+            ${light('water', [[0, '#d9eaec'], [.65, '#a9ccd2'], [1, '#86b1ba']])}
+            ${light('sage', [[0, '#d3e4d8'], [.65, '#9fbfa8'], [1, '#7ba38a']])}
+            ${light('rose', [[0, '#f7e2db'], [.65, '#e8bfb4'], [1, '#d6a194']])}
             ${light('pearl', [[0, '#fff'], [.55, '#fffdf4'], [1, '#f7d79a']])}
             <radialGradient id="st-line-halo"><stop stop-color="#fff6dc"/><stop offset=".45" stop-color="#fbe3b0" stop-opacity=".75"/><stop offset="1" stop-color="#f9dcc4" stop-opacity="0"/></radialGradient>
             <linearGradient id="st-line-hill" x1="0" y1="196" x2="0" y2="610" gradientUnits="userSpaceOnUse"><stop stop-color="#fffdf4"/><stop offset=".55" stop-color="#fcfbf5"/><stop offset="1" stop-color="#eef3ee"/></linearGradient>
@@ -59,11 +59,10 @@ export const rhythmSection = () => `<section class="st-line" aria-labelledby="st
 
 const base = kit.session(BASE);
 const days = weekDays(base);
-const sentence = session => weekNote(session).map(line => `<span>${line}</span>`).join(' ');
 /* The longest lines any example can produce hold the space, so the page never shifts when the words change. */
 const notes = Object.entries(MINUTES).flatMap(([mode, list]) => list.flatMap(minutes => Object.keys(EQUIPMENT).map(equipment => weekNote(kit.session({mode, minutes, equipment})))));
 const longest = [0, 1].map(line => notes.map(note => note[line]).reduce((a, b) => b.length > a.length ? b : a));
-const holds = `<p class="st-week-hold" aria-hidden="true">${longest.map(line => `<span>${line}</span>`).join(' ')}</p>`;
+const holds = `<p class="st-week-hold" aria-hidden="true">${noteLines(longest)}</p>`;
 const moon = (name, at) => `<span class="st-moon st-moon-${name}" style="--i:${at + 3}"><span class="st-moon-body"><i class="st-moon-disc"><i class="st-moon-tint"></i><i class="st-moon-spots"></i><i class="st-moon-shade"></i></i></span></span>`;
 
 /**
@@ -85,11 +84,11 @@ export const week = () => `<section class="st-week" aria-labelledby="st-week-tit
         <p class="st-week-today" aria-hidden="true"><strong data-view="total">${base.minutes}</strong> min</p>
         <div class="st-week-days" role="tablist" aria-label="Example week">${days.map((day, index) => `<button type="button" class="st-week-day" role="tab" id="st-week-tab-${index}" aria-controls="st-week-screen" aria-selected="${index === TODAY}" tabindex="${index === TODAY ? 0 : -1}" style="--st-at:${index - 3}" data-kind="${day.kind}"><span class="st-week-day-name" aria-hidden="true">${day.name.slice(0, 3)}</span><span class="st-week-day-what" aria-hidden="true">${day.what}</span><span class="st-sr">${day.name}: ${day.say}</span></button>`).join('')}</div>
       </div>
-      <div class="st-week-phone"><div class="st-week-screen" id="st-week-screen" role="tabpanel" aria-labelledby="st-week-tab-${TODAY}" data-kind="${days[TODAY].kind}" data-week-screen>${dayScreen(days[TODAY])}</div></div>
       <div class="st-week-try">
         <div class="st-week-controls">${kit.mode({legend: 'Make Wednesday'})}${kit.minutes({legend: 'For about'})}</div>
-        <div class="st-week-note"><p data-week-note>${sentence(base)}</p>${holds}</div>
+        <div class="st-week-note"><p data-week-note>${noteLines(weekNote(base))}</p>${holds}</div>
         <p class="st-fine">A made-up example week. Nothing you tap is saved.</p>
       </div>
+      <div class="st-week-phone"><div class="st-week-screen" id="st-week-screen" role="tabpanel" aria-labelledby="st-week-tab-${TODAY}" data-kind="${days[TODAY].kind}" data-week-screen>${dayScreen(days[TODAY])}</div></div>
       <div class="st-week-why"><p>A calmer day is not a missed day. In the experience Form is working toward, the session keeps its place in the week, and the reason travels with it.</p><a class="st-link" href="/variations/still/how-it-works/">How Form is intended to work</a></div>
     </section>`;

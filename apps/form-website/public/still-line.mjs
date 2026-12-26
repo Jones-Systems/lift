@@ -43,6 +43,9 @@ export function weekNote(session) {
   return ['Strength on Monday, Wednesday and Friday.', 'The days between stay open.'];
 }
 
+/** The same sentences as markup. The `<b>` only keeps a number and its unit on one line. */
+export const noteLines = lines => lines.map(line => `<span>${line.replace(/\d+ minutes/, '<b>$&</b>')}</span>`).join(' ');
+
 /** How far along the line (0 to 1 of the scroll) each stop is reached. Matches `st-line-travel` in the stylesheet. */
 const STOPS = [.12, .37, .62, .9];
 const TRAVEL_SECONDS = 6;
@@ -93,7 +96,7 @@ function week() {
 
   onSession((session, {first}) => {
     days = weekDays(session);
-    note.replaceChildren(...weekNote(session).flatMap(line => { const part = document.createElement('span'); part.textContent = line; return [part, ' ']; }));
+    note.innerHTML = noteLines(weekNote(session));
     days.forEach((day, index) => { tabs[index].dataset.kind = day.kind; tabs[index].querySelector('.st-week-day-what').textContent = day.what; tabs[index].querySelector('.st-sr').textContent = `${day.name}: ${day.say}`; });
     if (first) return;
     rest(); show(TODAY); // every control changes Wednesday, so Wednesday is what the screen answers with
@@ -115,12 +118,26 @@ function week() {
     const minutes = event.target.closest('[data-set-minutes]')?.dataset.setMinutes;
     if (minutes) setTimeout(() => section.querySelector(`[data-set-minutes="${minutes}"]`)?.focus({preventScroll: true}));
   });
+  // Changing Wednesday can change the height of the section above. Most browsers keep the page still by themselves;
+  // this does it for the rest, so the moons stay where they were tapped.
+  const above = section.previousElementSibling;
+  if (above && 'ResizeObserver' in globalThis && !globalThis.CSS?.supports('overflow-anchor', 'auto')) {
+    let height = above.offsetHeight, until = 0;
+    section.addEventListener('click', event => { if (event.target.closest('[data-set-mode],[data-set-minutes]')) until = performance.now() + 1500; }, true);
+    new ResizeObserver(() => {
+      const change = above.offsetHeight - height;
+      height += change;
+      if (change && performance.now() < until) scrollBy({top: change, behavior: 'instant'});
+    }).observe(above);
+  }
   arrive(arc, undefined, {amount: .55});
-  // Once, as the screen comes into view, the week walks from Monday up to today and stays there.
+  // Once, as the screen comes into view, the week walks from Monday up to today and stays there. On phones the
+  // screen sits below the choices, so the sentence just above it gives the sign: the moons are still in view then.
   if (!reduced() && screen.getBoundingClientRect().top > innerHeight) {
     show(0, {live: false});
     section.addEventListener('pointerdown', rest, {once: true});
-    arrive(screen, () => { if (stroll) stroll = [1, 2].map(step => setTimeout(() => stroll && show(step), step === 1 ? 1500 : 2700)); }, {amount: .4});
+    const phone = matchMedia('(max-width:699px)').matches;
+    arrive(phone ? note : screen, () => { if (stroll) stroll = [1, 2].map(step => setTimeout(() => stroll && show(step), step === 1 ? 1500 : 2700)); }, {amount: phone ? .9 : .4});
   }
 }
 
