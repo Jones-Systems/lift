@@ -1,0 +1,65 @@
+/* Body part by body part: a figure of petals takes the pose, the part it names glows. */
+.st-body{position:relative;padding-block:72px 96px;background:radial-gradient(56% 58% at 50% 56%,var(--st-glow) 0,rgb(255 253 244 / .75) 34%,rgb(255 253 244 / 0) 72%),linear-gradient(var(--st-fog),var(--st-mist))}
+.st-body-grid{--lit:var(--st-water);display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,440px) minmax(0,1fr);gap:0 28px;align-items:center}
+.st-body-grid:is([data-show=legs],[data-show=hips]){--lit:var(--st-apricot)}
+.st-body-grid:is([data-show=back],[data-show=shoulders]){--lit:var(--st-gold)}
+.st-body-grid[data-show=chest]{--lit:var(--st-rose)}
+.st-body-head{grid-column:1/-1;margin-bottom:8px;text-align:center}
+.st-body-head h2{margin:0 0 14px;font-size:clamp(46px,6.2vw,92px);line-height:.98}
+.st-body-head p{margin:0 auto;max-width:32em;font-size:19px;color:var(--st-muted)}
+.st-body>.st-body-grid>.st-fine{grid-column:1/-1;margin:14px auto 0;text-align:center}
+.st-body-side h3{margin:0 0 10px;padding-inline:22px;font-family:var(--v-body);font-size:15px;font-weight:600;letter-spacing:0;color:var(--st-moss)}
+.st-body-side ul{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.st-body-strength{text-align:right}.st-body-strength .st-bodypart{margin-left:auto}
+/* The six parts lean around the figure instead of standing in two columns. */
+.st-body-strength li:nth-child(2){margin-right:44px}.st-body-quiet li:nth-child(2){margin-left:44px}
+.st-bodypart{position:relative;display:block;width:fit-content;max-width:100%;min-height:76px;padding:14px 24px 15px;border:0;border-radius:40px;background:transparent;text-align:inherit;color:var(--st-ink);transition:background-color .3s ease-out}
+.st-bodypart :is(strong,span){display:block}
+.st-bodypart strong{font-family:var(--st-display);font-size:38px;font-weight:400;line-height:1.02}
+.st-bodypart span{font-size:16px;line-height:1.35;color:var(--st-muted)}
+.st-bodypart i{position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--tint);opacity:0;transform:scale(.86);transition:opacity .35s ease-out,transform .6s var(--st-swell)}
+.st-bodypart{z-index:0;--tint:var(--st-water-soft)}
+.st-bodypart:is([data-bodypart=legs],[data-bodypart=hips]){--tint:var(--st-apricot-soft)}.st-bodypart:is([data-bodypart=back],[data-bodypart=shoulders]){--tint:var(--st-gold-soft)}.st-bodypart[data-bodypart=chest]{--tint:var(--st-rose-soft)}
+.st-bodypart[aria-pressed=true] i{opacity:1;transform:none}
+@media(hover:hover){.st-bodypart:hover i{opacity:.7;transform:none}.st-bodypart[aria-pressed=true]:hover i{opacity:1}}
+.st-bodypart:active i{opacity:1;transform:scale(.97);transition-duration:.08s}
+
+.st-figure{display:block;width:100%;height:auto;max-height:640px;margin-inline:auto;overflow:visible}
+.f-skin{fill:url(#st-skin);stroke:#fff;stroke-width:1.4;stroke-opacity:.9;opacity:.93}
+.f-hand{fill:#fdf3dc}
+.f-ground{fill:var(--st-moss);opacity:.13;transform-origin:180px 484px;transition:transform 1s var(--st-settle)}
+.f-lit{fill:var(--lit);opacity:0;transition:opacity .5s ease-out}
+[data-show=legs] .f-lit-legs,[data-show=back] .f-lit-back,[data-show=chest] .f-lit-chest,[data-show=spine] .f-lit-spine,[data-show=hips] .f-lit-hips,[data-show=shoulders] .f-lit-shoulders{opacity:.95}
+
+/* Joints. Negative turns a limb away from the body; the left side is mirrored in the drawing. */
+.st-figure g[class^=f-]{transition:transform 1s var(--st-settle)}
+.f-arm{transform:rotate(-13deg)}.f-fore{transform:rotate(7deg)}
+.f-thigh{transform:rotate(-14deg)}.f-shin{transform:rotate(14deg)}
+.f-upper{transform-origin:180px 272px}.f-head{transform-origin:180px 100px}.f-hips{transform-origin:180px 272px}
+[data-show=legs] .f-body{transform:translateY(50px)}
+[data-show=legs] .f-thigh{transform:rotate(-50deg)}[data-show=legs] .f-shin{transform:rotate(83deg)}
+[data-show=legs] .f-arm{transform:rotate(-22deg)}[data-show=legs] .f-fore{transform:rotate(128deg)}
+[data-show=legs] .f-ground{transform:scaleX(1.16)}
+[data-show=back] .f-upper{transform:rotate(-5deg)}
+[data-show=back] .f-arm-right{transform:rotate(-52deg)}[data-show=back] .f-arm-right .f-fore{transform:rotate(84deg)}
+[data-show=chest] .f-arm{transform:rotate(-58deg)}[data-show=chest] .f-fore{transform:rotate(122deg)}
+[data-show=spine] .f-upper{transform:rotate(9deg)}[data-show=spine] .f-head{transform:rotate(7deg)}
+[data-show=spine] .f-arm-left{transform:rotate(-158deg)}[data-show=spine] .f-arm-left .f-fore{transform:rotate(-30deg)}
+[data-show=hips] .f-arm{transform:rotate(-46deg)}[data-show=hips] .f-fore{transform:rotate(98deg)}
+[data-show=hips] .f-hips{animation:st-hip-circle 2.6s cubic-bezier(.45,0,.4,1) 1}
+[data-show=shoulders] .f-arm{transform:rotate(-160deg)}[data-show=shoulders] .f-fore{transform:rotate(-12deg)}
+@keyframes st-hip-circle{0%,100%{transform:none}22%{transform:translateX(13px) rotate(-3deg)}48%{transform:translateY(7px)}74%{transform:translateX(-13px) rotate(3deg)}}
+
+@media(max-width:860px){
+  .st-body{padding-block:48px 64px}
+  .st-body-grid{grid-template-columns:1fr 1fr;gap:0 8px;align-items:start}
+  .st-body-head h2{font-size:clamp(42px,12.4vw,68px)}.st-body-head p{font-size:18px}
+  .st-body-figure{grid-column:1/-1;grid-row:2;margin-block:6px 10px}
+  .st-figure{width:auto;height:350px;max-width:100%}
+  .st-body-strength,.st-body-quiet{text-align:left}.st-body-strength .st-bodypart{margin-left:0}
+  .st-body-side ul{gap:4px}.st-body-side li:nth-child(2){margin-inline:0}
+  .st-body-side h3{padding-inline:14px;margin-bottom:4px}
+  .st-bodypart{width:100%;min-height:86px;padding:11px 14px 12px;border-radius:26px}
+  .st-bodypart strong{font-size:27px}.st-bodypart span{font-size:15px}
+}
+@media(forced-colors:active){.st-bodypart[aria-pressed=true]{outline:2px solid Highlight}}

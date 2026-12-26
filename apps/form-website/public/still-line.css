@@ -1,0 +1,280 @@
+/* ---- How a quieter session goes. Verb: travel. ----
+   One breath-shaped line crosses the page. A light rolls along it with the scroll and each stop acts out its word. */
+/* No background of its own: the hero's morning light runs on behind the heading and fades into the page. */
+.st-line{position:relative;padding-top:clamp(28px,3vw,48px);overflow-x:clip}
+.st-line-head{position:relative;z-index:1}
+.st-line-head h2{margin:0 0 12px;max-width:7em;font-size:clamp(46px,5.6vw,90px);line-height:.95;text-wrap:balance}
+.st-line-head p{margin:0;font-size:19px;color:var(--st-muted)}
+/* The stage is measured against a line 64% of the way down the screen: the light starts when its top edge
+   gets there and arrives when its bottom edge does. The script watches the same line. */
+.st-line-stage{position:relative;view-timeline:--st-line block;view-timeline-inset:auto 36%}
+.st-line-stage>svg{display:block;width:100%;height:auto;overflow:visible}
+:is(.st-line-track,.st-line-trail,.st-line-ribbon,.st-arrive-rim,.st-move-trail){fill:none}
+.st-line-track{stroke:#c3d6cd;stroke-width:2}
+.st-line-trail{stroke-width:3.5;stroke-linecap:round;stroke-dasharray:1 1}
+.st-line-ribbon{stroke:#fffdf4;stroke-width:92;opacity:.55}
+.st-line-ribbon-in{stroke-width:46;opacity:.8}
+.st-parts{position:absolute;inset:0;margin:0;padding:0;list-style:none}
+/* Each part hangs from one point on the line: --x and --y are where, in the drawing's own units. */
+.st-part{position:absolute;left:calc(var(--x)/var(--w)*100%);top:calc(var(--y)/var(--h)*100%);width:0;height:0}
+.st-part-mark{position:absolute;width:var(--mark);transform:translate(-50%,-50%)}
+.st-part-mark::before{content:"";position:absolute;left:50%;top:50%;width:calc(var(--mark)*2.1);aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,var(--halo),rgb(255 255 255 / 0));transform:translate(-50%,-50%);transition:scale 1.6s var(--st-settle),opacity 1.2s ease-out}
+.st-part-mark svg{position:relative;display:block;width:100%;overflow:visible;transition:scale 1.2s var(--st-swell)}
+.st-part-words{position:absolute;width:var(--words)}
+.st-part h3{margin:0 0 .16em;font-size:var(--size);line-height:.96}
+.st-part p{margin:0;font-size:clamp(16px,1.25vw,18px);line-height:1.45;color:var(--st-muted);text-wrap:pretty}
+.st-part-arrive{--halo:rgb(251 227 176 / .8)}.st-part-soften{--halo:rgb(196 224 229 / .85)}.st-part-move{--halo:rgb(200 224 207 / .9)}.st-part-rest{--halo:rgb(247 216 206 / .75)}
+/* Before the light gets there a mark is smaller and unlit. Words never wait. */
+.st-part[data-waiting] .st-part-mark::before{scale:.3;opacity:0}
+.st-part[data-waiting] .st-part-mark svg{scale:.8}
+
+.st-arrive-bowl{fill:rgb(255 253 244 / .85)}
+.st-arrive-rim{stroke:#e0bd84;stroke-width:3;stroke-linecap:round}
+.st-part-soften svg{rotate:var(--tilt)}
+.st-soften-bead{translate:0 calc(var(--o)*var(--o)*var(--bend))}
+.st-part-rest .st-part-mark::before{width:calc(var(--mark)*1.7);aspect-ratio:2.4}
+.st-move-ring{fill:none;stroke:#cfe1d5;stroke-width:22}
+.st-move-ring-in{stroke:#e6efe4;stroke-width:14}
+.st-move-trail{stroke:#8fb39c;stroke-width:5;stroke-linecap:round}
+.st-arrive-bead{transform-origin:60px -4px}
+.st-move-orbit{transform-origin:90px 90px;rotate:38deg}
+.st-move-orbit-in{rotate:-20deg}
+.st-rest-pool{fill:#f3cfc4;opacity:.42;transform-origin:140px 42px}
+.st-rest-pool:first-child{opacity:.3}
+.st-rest-drop{transform-origin:140px 42px}
+
+@media(min-width:1000px){
+  .st-line-stage>.st-line-tall{display:none}
+  .st-line-head{margin-bottom:-13.4vw}
+  .st-part{--w:1440;--h:610}
+  .st-part-arrive{--x:196;--y:452;--mark:9vw;--size:clamp(40px,3.6vw,56px);--words:clamp(180px,16vw,250px)}
+  .st-part-soften{--x:488;--y:371;--tilt:-34deg;--bend:0px;--mark:12.4vw;--size:clamp(46px,4.4vw,70px);--words:clamp(200px,17.5vw,270px)}
+  .st-part-move{--x:806;--y:196;--mark:13vw;--size:clamp(68px,7.4vw,118px);--words:clamp(210px,18vw,290px)}
+  .st-part-rest{--x:1206;--y:474;--mark:20vw;--size:clamp(54px,5.4vw,86px);--words:clamp(200px,17vw,270px)}
+  .st-part-arrive .st-part-words{left:-5vw;bottom:5vw}
+  .st-part-soften .st-part-words{left:-5vw;top:5.4vw}
+  .st-part-move .st-part-words{left:-6.2vw;top:8vw}
+  .st-part-rest .st-part-words{left:-5vw;bottom:3.6vw}
+}
+@media(max-width:999px){
+  /* Kept in the page, at no size, because both drawings share its colours. */
+  .st-line-stage>.st-line-wide{position:absolute;width:0;height:0;overflow:hidden}
+  .st-line-stage{max-width:560px;margin-inline:auto}
+  .st-line-head{margin-bottom:26px}
+  .st-line-head h2{font-size:clamp(46px,8.6vw,80px)} 
+  /* Everything on the ribbon is sized against the stage, which is the screen up to 560px. */
+  .st-part{--w:390;--h:870;--u:min(1vw,5.6px)}
+  .st-part-arrive{--x:82;--y:102;--mark:calc(var(--u)*24);--size:calc(var(--u)*13);--words:calc(var(--u)*56)}
+  .st-part-soften{--x:306;--y:316;--tilt:90deg;--bend:21px;--mark:calc(var(--u)*40);--size:calc(var(--u)*14.5);--words:calc(var(--u)*58)}
+  .st-part-move{--x:96;--y:532;--mark:calc(var(--u)*38);--size:calc(var(--u)*22);--words:calc(var(--u)*52)}
+  .st-part-rest{--x:180;--y:812;--mark:calc(var(--u)*66);--size:calc(var(--u)*17);--words:calc(var(--u)*66)}
+  .st-part p{font-size:clamp(15px,4.35vw,18px)}
+  .st-part-arrive .st-part-words{left:calc(var(--u)*17);top:calc(var(--u)*-13)}
+  .st-part-soften .st-part-words{right:calc(var(--u)*15.3);top:calc(var(--u)*-13)}
+  .st-part-move .st-part-words{left:calc(var(--u)*20.5);top:calc(var(--u)*-24)}
+  .st-part-move h3{margin-bottom:0}
+  .st-part-rest .st-part-words{left:calc(var(--u)*-41);bottom:calc(var(--u)*9)}
+}
+
+/* The light: with no script or no scroll timeline it rests at the end of the line, and the line is drawn. */
+:is(.st-line-light,.st-line-trail){--d0:.16;--d1:.252;--d2:.375;--d3:.524;--d4:.728}
+.st-line-light{offset-distance:calc(var(--d4)*100%);offset-rotate:0deg}
+.st-line-tall :is(.st-line-light,.st-line-trail){--d0:.176;--d1:.309;--d2:.4248;--d3:.5384;--d4:.7376}
+.st-line-trail{stroke-dashoffset:calc(1 - var(--d4))}
+@media(prefers-reduced-motion:no-preference){
+  @supports(animation-timeline:view()){
+    .st-line-light{animation:st-line-travel linear both;animation-timeline:--st-line;animation-range:entry-crossing 0% entry-crossing 100%}
+    .st-line-trail{animation:st-line-draw linear both;animation-timeline:--st-line;animation-range:entry-crossing 0% entry-crossing 100%}
+  }
+  /* Without scroll timelines the light makes the trip once, at the pace of a breath. */
+  @supports not (animation-timeline:view()){
+    .st-line-stage[data-await] .st-line-light{offset-distance:calc(var(--d0)*100%)}
+    .st-line-stage[data-await] .st-line-trail{stroke-dashoffset:calc(1 - var(--d0))}
+    .st-line-stage[data-here] .st-line-light{animation:st-line-travel 6s linear}
+    .st-line-stage[data-here] .st-line-trail{animation:st-line-draw 6s linear}
+  }
+}
+/* It slows into each stop and lingers there for a moment. */
+@keyframes st-line-travel{
+  0%{offset-distance:calc(var(--d0)*100%);animation-timing-function:ease-out}
+  12%,17%{offset-distance:calc(var(--d1)*100%);animation-timing-function:ease-in-out}
+  37%,42%{offset-distance:calc(var(--d2)*100%);animation-timing-function:ease-in-out}
+  62%,67%{offset-distance:calc(var(--d3)*100%);animation-timing-function:ease-in-out}
+  90%,100%{offset-distance:calc(var(--d4)*100%)}
+}
+@keyframes st-line-draw{
+  0%{stroke-dashoffset:calc(1 - var(--d0));animation-timing-function:ease-out}
+  12%,17%{stroke-dashoffset:calc(1 - var(--d1));animation-timing-function:ease-in-out}
+  37%,42%{stroke-dashoffset:calc(1 - var(--d2));animation-timing-function:ease-in-out}
+  62%,67%{stroke-dashoffset:calc(1 - var(--d3));animation-timing-function:ease-in-out}
+  90%,100%{stroke-dashoffset:calc(1 - var(--d4))}
+}
+/* Four words, four ways of moving. Each plays once when the light arrives, or when a mouse visits. */
+.st-part.is-moving .st-arrive-bead{animation:st-arrive-settle 3.2s ease-in-out}
+.st-part.is-moving .st-soften-bead{animation:st-soften-ripple 1.5s ease-in-out calc(var(--i)*110ms) 2}
+.st-part.is-moving .st-move-orbit{animation:st-move-circle 4.2s cubic-bezier(.4,.05,.25,1)}
+.st-part.is-moving .st-move-orbit-in{animation:st-move-circle 4.2s cubic-bezier(.4,.05,.25,1) reverse}
+.st-part.is-moving .st-rest-drop{animation:st-rest-flatten 1.8s var(--st-settle)}
+.st-part.is-moving .st-rest-pool{animation:st-rest-spread 2.8s var(--st-settle) calc(.25s + var(--i)*.28s) backwards}
+@keyframes st-arrive-settle{0%{transform:rotate(36deg)}22%{transform:rotate(-27deg)}44%{transform:rotate(17deg)}64%{transform:rotate(-9deg)}82%{transform:rotate(4deg)}100%{transform:none}}
+@keyframes st-soften-ripple{0%,100%{transform:none}35%{transform:translateY(-16px)}70%{transform:translateY(9px)}}
+@keyframes st-move-circle{from{transform:rotate(-720deg)}}
+@keyframes st-rest-flatten{from{transform:translateY(-20px) scale(.62,1.7)}45%{transform:scale(1.14,.8)}}
+@keyframes st-rest-spread{from{transform:scale(.2,.5);opacity:.9}}
+
+/* ---- The example week. Verb: wax. ----
+   Seven moons on a curved horizon; a moon's area is its minutes. --st-at is a day's distance from Thursday,
+   the crest. Every light uses the same two lines of arithmetic, so it can roll along the curve from any day to any other. */
+@property --st-at{syntax:'<number>';inherits:true;initial-value:0}
+.st-week{
+  --pitch:14.2vw;--depth:clamp(130px,14vw,250px);--drop:calc(var(--depth)*.0807);--max:clamp(118px,11.8vw,200px);--head:calc(var(--max) + 84px);
+  /* Square root of minutes out of fifty, so area follows time. */
+  --today:.837;
+  position:relative;display:grid;grid-template:'arc arc arc' auto 'title phone try' auto 'why phone try' 1fr/minmax(0,1fr) 326px minmax(0,1fr);column-gap:clamp(26px,4vw,60px);justify-content:center;overflow:clip;
+  padding-inline:max(40px,(100% - 1200px)/2);padding-bottom:64px;
+  background:
+    radial-gradient(58vw 420px at 50% calc(var(--head) + 60px),#fffaf0,rgb(255 250 240 / 0) 78%),
+    linear-gradient(#fbe3c8,#fbe3c8 calc(var(--head) + var(--depth)),#fbecd6 62%,#f3f0e4 84%,var(--st-fog));
+}
+.st-scope[data-minutes="50"] .st-week{--today:1}
+.st-scope[data-minutes="30"] .st-week{--today:.775}
+.st-scope[data-minutes="20"] .st-week{--today:.632}
+.st-scope[data-minutes="10"] .st-week{--today:.447}
+.st-week-arc{grid-area:arc;position:relative;margin-inline:calc(50% - 50vw);height:calc(var(--head) + var(--depth))}
+.st-week-sky{position:absolute;left:0;bottom:0;width:100%;height:var(--depth);overflow:visible}
+.st-week-air{fill:var(--st-paper)}
+.st-week-cool{opacity:0;transition:opacity 1.4s ease-in-out}
+.st-scope[data-mode=calm] .st-week-cool{opacity:1}
+.st-week-horizon{fill:none;stroke:#fffdf4;stroke-width:3;vector-effect:non-scaling-stroke}
+.st-moons,.st-week-days{position:absolute;left:0;top:var(--head);width:100%;height:0}
+.st-week-seat,.st-moon,.st-week-day,.st-week-pick{position:absolute;left:50%;top:0;translate:calc(var(--st-at)*var(--pitch)) calc(var(--st-at)*var(--st-at)*var(--drop))}
+/* A quiet day keeps an open seat on the horizon. */
+.st-week-seat{width:calc(var(--max)*.26);aspect-ratio:1;margin:calc(var(--max)*-.26) 0 0 calc(var(--max)*-.13);border:2px solid #c9b79c;border-radius:50%;background:rgb(255 253 244 / .7);transform-origin:50% 100%}
+.st-moon{--s:.837;width:var(--max);height:var(--max);margin:calc(var(--max)*-1) 0 0 calc(var(--max)*-.5);transition:--st-at 1.35s cubic-bezier(.45,.05,.2,1)}
+.st-moon-body{position:absolute;inset:0;scale:var(--s);transform-origin:50% 100%;transition:scale .9s var(--st-swell),opacity .3s ease-out}
+.st-moon-body::before{content:"";position:absolute;inset:-42%;border-radius:50%;background:radial-gradient(circle,rgb(255 236 190 / .95) 34%,rgb(253 222 170 / .45) 52%,rgb(253 222 170 / 0) 70%)}
+.st-moon-disc,.st-moon-disc i{position:absolute;inset:0;border-radius:50%}
+.st-moon-disc{overflow:hidden;background:radial-gradient(circle at 36% 28%,#fff 0,#fffaf0 24%,#fae1ab 62%,#f0b671 100%)}
+/* Faint seas on the moon: they turn as it rolls, while the light on it stays put. */
+.st-moon-spots{rotate:calc(var(--st-at)*175deg);background:radial-gradient(26% 20% at 66% 36%,rgb(222 158 92 / .3),transparent),radial-gradient(18% 25% at 52% 46%,rgb(222 158 92 / .22),transparent),radial-gradient(24% 17% at 38% 70%,rgb(222 158 92 / .26),transparent),radial-gradient(13% 11% at 74% 66%,rgb(222 158 92 / .24),transparent),radial-gradient(12% 15% at 25% 44%,rgb(222 158 92 / .16),transparent)}
+.st-moon-disc .st-moon-shade{inset:-8%;background:radial-gradient(circle,#f3e8d5 58%,rgb(243 232 213 / 0) 70%);translate:96% 8%}
+.st-moon-tint{opacity:0;transition:opacity .7s ease-out}
+.st-moon-mon{--st-at:-3;--s:.775}.st-moon-fri{--st-at:1;--s:.775}.st-moon-calm,.st-moon-strength,.st-moon-carry{--st-at:-1}
+.st-moon-strength{--s:var(--today)}
+.st-scope[data-mode=calm] .st-moon-strength{--st-at:0;--s:.837}
+.st-moon-carry{--s:.12}
+.st-scope[data-mode=strength][data-minutes="20"] .st-moon-carry{--st-at:1.42;--s:.34}
+.st-scope:not([data-mode=strength][data-minutes="20"]) .st-moon-carry .st-moon-body{opacity:0;transition-delay:.3s,.9s}
+/* The calm light waits behind Wednesday's strength light. As one rolls off, the other is uncovered, like the end of
+   an eclipse; going back, it is covered again before it goes out. */
+.st-moon-calm{--s:.3}
+.st-moon-calm .st-moon-body{opacity:0;transition:scale .7s var(--st-settle) .55s,opacity .3s ease-out .8s}
+.st-moon-calm .st-moon-body::before{background:radial-gradient(circle,#c3e4ea 32%,rgb(200 231 236 / .55) 50%,rgb(206 233 238 / 0) 70%)}
+.st-moon-calm .st-moon-disc{background:radial-gradient(circle at 36% 28%,#fff 0,#f7fcfb 26%,#c3e0e4 68%,#8fbfc6 100%)}
+.st-moon-calm .st-moon-shade{background:radial-gradient(circle,#dfeaea 58%,rgb(223 234 234 / 0) 70%);translate:14% 2%;transition:translate 1.6s cubic-bezier(.4,.05,.3,1)}
+.st-moon-calm .st-moon-spots{background:none}
+.st-scope[data-mode=calm] .st-moon-calm{--s:var(--today)}
+.st-scope[data-mode=calm] .st-moon-calm .st-moon-body{opacity:1;transition:scale .9s var(--st-swell) .1s,opacity 0s}
+.st-scope[data-mode=calm] .st-moon-calm .st-moon-shade{translate:96% 8%;transition-delay:.3s}
+.st-scope[data-equipment=gym] :is(.st-moon-strength,.st-moon-carry) .st-moon-tint{opacity:1;background:radial-gradient(circle at 36% 28%,#fff 0,#fdf3f0 24%,#efbcb2 64%,#d99083 100%)}
+.st-scope[data-equipment=bodyweight] :is(.st-moon-strength,.st-moon-carry) .st-moon-tint{opacity:1;background:radial-gradient(circle at 36% 28%,#fff 0,#f4faf4 24%,#bcd8c3 64%,#86b095 100%)}
+.st-week-today{position:absolute;left:50%;top:var(--head);margin:0;font-size:15px;line-height:1;white-space:nowrap;color:var(--st-muted);translate:calc(-50% - var(--pitch)) calc(var(--drop) - var(--max)*var(--today) - 100% - 12px);transition:translate .9s var(--st-swell)}
+.st-scope[data-mode=calm] .st-week-today{transition-delay:.35s}
+.st-week-today strong{font-family:var(--st-display);font-size:30px;font-weight:400;color:var(--st-ink)}
+/* Each day is a tall button: its moon and its name together. The pale pill behind the name rolls to the chosen one. */
+.st-week-day{--up:calc(var(--max)*.92);display:grid;justify-items:center;align-content:start;gap:2px;width:var(--pitch);max-width:150px;margin:calc(var(--up)*-1) 0 0;padding:calc(var(--up) + 16px) 0 12px;transform:translateX(-50%);border:0;border-radius:999px;background:none;font-size:14px;line-height:1.25;color:#5a5648}
+.st-week-day:focus-visible{outline-offset:-3px}
+.st-week-day-name{font-family:var(--st-display);font-size:27px;line-height:1;color:var(--st-ink)}
+.st-week-day-what{white-space:nowrap}
+.st-week-pick{--st-at:var(--pick);width:var(--pill,112px);height:var(--pill-h,64px);margin:7px 0 0 calc(var(--pill,112px)/-2);border-radius:999px;background:var(--st-glow);box-shadow:0 0 0 1.5px var(--st-evergreen),0 10px 24px rgb(131 72 42 / .12);transition:--st-at .7s cubic-bezier(.4,.05,.2,1)}
+@media(hover:hover){.st-week-day:not([aria-selected=true]):hover .st-week-day-name{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}}
+
+/* The app screen for the chosen day. Its size never changes, whatever the day holds. */
+.st-week-phone{grid-area:phone;place-self:start center;width:100%;max-width:340px;margin-top:calc(94px - var(--depth));padding:9px;border-radius:46px;background:var(--st-evergreen);box-shadow:0 22px 44px rgb(131 72 42 / .17);z-index:1}
+.st-week-screen{display:flex;flex-direction:column;height:556px;overflow:hidden;border-radius:38px;background:#fffdf7;text-align:left}
+.st-day-sky{--moon:#fdedc6,#f5c987;--air:#fdf0dc;position:relative;flex:none;height:150px;padding:22px 20px 0;background:linear-gradient(var(--air),#fffdf7)}
+[data-kind=calm]>.st-day-sky{--moon:#e9f6f7,#a8d2d9;--air:#dcedf0}
+[data-kind=open]>.st-day-sky{--air:#e3eeee}
+.st-day-moon{position:absolute;right:-34px;top:-30px;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff,var(--moon));transform:scale(var(--s));transform-origin:62% 45%}
+.st-day-sky>:not(i){position:relative;margin:0}
+.st-day-name{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--st-ink)}
+.st-day-name span{padding:3px 10px;border-radius:999px;background:var(--st-evergreen);color:var(--st-glow);font-size:13px;line-height:1.3;white-space:nowrap}
+.st-week .st-day-sky h3{max-width:6.2em;margin-top:12px;font-size:32px;line-height:1}
+.st-day-sky .st-day-min{position:absolute;right:20px;top:52px;font-size:14px;color:#50584b}
+.st-day-min strong{font-family:var(--st-display);font-size:44px;font-weight:400;line-height:1;color:var(--st-ink)}
+.st-day-list,.st-day-open{position:relative}
+.st-day-list{flex:1;display:flex;flex-direction:column;margin:0;padding:6px 20px 18px;list-style:none}
+.st-day-list li{flex:1 1 0;max-height:62px;display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:0;font-size:14px;line-height:1.25}
+.st-day-list li>i{justify-self:center;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff,#f9dea6 60%,#eeb26c);transform:scale(var(--p))}
+[data-kind=calm] .st-day-list li>i{background:radial-gradient(circle at 34% 30%,#fff,#c3e0e4 62%,#86b9c1)}
+.st-day-list li[data-gone]>i{border:3px solid #c9b79c;background:none}
+.st-day-list li[data-arrived]>i{background:radial-gradient(circle at 34% 30%,#fff,#efbcb2 62%,#d99083)}
+.st-day-list strong{display:block;font-size:16px;font-weight:600;color:var(--st-ink)}
+.st-day-list span span{color:var(--st-muted)}
+.st-day-list b{font-weight:400;color:var(--st-muted);white-space:nowrap}
+.st-day-sets{display:flex;gap:4px}
+.st-day-sets i{width:12px;height:12px;border:1.5px solid #d8a45c;border-radius:50%}
+/* An open day is the outline of a moon, with room in it. */
+.st-day-open{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:0 20px 24px;text-align:center}
+.st-day-open p{margin:0;font-size:15px;color:var(--st-muted)}
+.st-day-open p:first-child{display:grid;place-items:center;width:252px;aspect-ratio:1;padding:0 26px;border:2px solid #cfdcd3;border-radius:50%;background:radial-gradient(circle at 36% 28%,#fff 0,#fffdf7 40%,#f1f5ec);font-family:var(--st-display);font-size:29px;line-height:1.1;color:var(--st-ink);text-wrap:balance}
+/* A new day: its moon comes up and its pearls swell in turn. The words are there from the first frame. */
+[data-live] .st-day-moon{animation:st-week-rise 1s var(--st-settle)}
+[data-live] .st-day-list li>i{animation:st-week-pearl .6s var(--st-swell) calc(var(--i)*55ms) backwards}
+[data-live] .st-day-open p:first-child{animation:st-week-open 1s var(--st-swell)}
+[data-live] .st-day-sets i{animation:st-week-pearl .5s var(--st-swell) calc(var(--i)*55ms + .15s) backwards}
+@keyframes st-week-rise{from{transform:translate(26px,46px) scale(calc(var(--s)*.55))}}
+@keyframes st-week-open{from{transform:scale(.86)}}
+@keyframes st-week-pearl{from{transform:scale(.1)}}
+
+.st-week h2{grid-area:title;margin:40px 0 18px;max-width:3.3em;font-size:clamp(60px,6.7vw,98px);line-height:.92}
+.st-week-why p{margin:0 0 6px;max-width:25em;font-size:18px;text-wrap:pretty}
+.st-week-why{grid-area:why}
+.st-week-try{grid-area:try;margin-top:52px;display:grid;align-content:start;gap:22px}
+.st-week-controls{display:grid;justify-items:start;gap:16px}
+.st-week .k-field legend{color:#50584b}
+.st-week .k-seg{background:rgb(255 253 244 / .8)}
+.st-week-note{display:grid}
+.st-week-note p{grid-area:1/1;margin:0;font-family:var(--st-display);font-size:clamp(25px,2.2vw,31px);line-height:1.15}
+.st-week-note span{display:block;text-wrap:balance}
+.st-week-note span+span{margin-top:.35em}
+.st-week-hold{visibility:hidden}
+.st-week .st-fine{color:#50584b;text-wrap:balance}
+
+/* Waxing, once, as the week arrives: Monday first, then a slow beat apart. Their glow comes up with them. */
+.st-week-arc[data-await] .st-moon:not(.st-moon-calm) .st-moon-shade{translate:16% 2%}
+.st-week-arc[data-await] .st-moon:not(.st-moon-calm) .st-moon-body::before{transform:scale(.62)}
+.st-week-arc[data-await] .st-week-seat{transform:scale(.4)}
+.st-week-arc[data-here] .st-moon:not(.st-moon-calm) .st-moon-shade{animation:st-week-wax 2.1s cubic-bezier(.4,.05,.3,1) calc(var(--i)*260ms) backwards}
+.st-week-arc[data-here] .st-moon:not(.st-moon-calm) .st-moon-body::before{animation:st-week-glow 2.1s cubic-bezier(.4,.05,.3,1) calc(var(--i)*260ms) backwards}
+.st-week-arc[data-here] .st-week-seat{animation:st-week-seat .9s var(--st-swell) calc(var(--i)*260ms) backwards}
+@keyframes st-week-wax{from{translate:16% 2%}}
+@keyframes st-week-glow{from{transform:scale(.62)}}
+@keyframes st-week-seat{from{transform:scale(.4)}}
+@media(max-width:999px){
+  .st-week{--pitch:13.7vw;--depth:clamp(76px,12vw,110px);--max:clamp(50px,15.6vw,120px);--head:calc(var(--max) + 66px);grid-template:'arc arc' auto 'title title' auto 'phone try' auto 'phone why' 1fr/minmax(0,1fr) minmax(0,1fr);column-gap:32px;padding-inline:max(20px,(100% - 720px)/2);padding-bottom:56px}
+  .st-week h2{justify-self:center;max-width:4.7em;margin:calc(62px - var(--depth)) 0 22px;font-size:clamp(46px,14.6vw,88px);text-align:center}
+  .st-week-phone{margin-top:0}
+  .st-week-try{margin-top:20px}
+  .st-week-why p{font-size:17px}
+}
+@media(max-width:699px){
+  .st-week{grid-template-columns:minmax(0,1fr);grid-template-areas:'arc' 'title' 'phone' 'try' 'why';grid-template-rows:none}
+  .st-week-day{--up:calc(var(--max)*1.1);padding-top:calc(var(--up) + 14px);font-size:13px}
+  .st-week-day-name{font-size:21px}
+  .st-week-day-what{display:none}
+  .st-week-pick{--pill:min(13.2vw,58px);--pill-h:33px}
+  .st-week-today{font-size:14px;margin-top:6px}.st-week-today strong{font-size:22px}
+  .st-week-phone{max-width:400px;padding:7px;border-radius:38px}
+  .st-week-screen{height:432px;border-radius:31px}
+  .st-day-sky{height:122px;padding:16px 18px 0}
+  .st-day-sky .st-day-min{top:44px}
+  .st-day-moon{width:166px;height:166px}
+  .st-day-list:has(li:nth-child(8)) span span{display:none}
+  .st-day-open p:first-child{width:236px}
+  .st-week-try{margin-top:24px;gap:18px;justify-items:center;text-align:center}
+  .st-week-controls{justify-items:center;gap:8px;width:100%}
+  .st-week .k-field{width:100%}.st-week .k-seg{display:flex}.st-week .k-seg button{flex:1 1 auto}
+  .st-week .k-field+.k-field legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+  .st-week-why{margin-top:32px;text-align:center}
+}

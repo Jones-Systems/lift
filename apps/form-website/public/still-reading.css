@@ -1,0 +1,485 @@
+/* Still, the later half of the day.
+   RIPPLE: the working example is water, and every tap sends a ring across it.
+   DRIFT: the reading is paper on that water. It settles sideways, then rests. */
+.variant-still{
+  --st-lit:radial-gradient(circle at 36% 30%,#fffdf4 0,#f3cd83 44%,#f4b48c 100%);
+  --st-unlit:radial-gradient(circle at 36% 30%,#fff 0,#e6f0ec 58%,#bcd3cf 100%);
+  /* A slow, damped sway, the way paper comes to rest on water. */
+  --st-float:cubic-bezier(.22,.8,.25,1);
+  /* How far a sheet floats under its words as the page goes by. */
+  --float:16px;--turn:1.5deg;
+}
+@supports (transition-timing-function:linear(0,1)){
+  .variant-still{--st-float:linear(0,.16 6%,.52 16%,.84 26%,1.01 35%,1.055 43%,1.04 53%,1.005 64%,.99 74%,.996 86%,1)}
+}
+
+/* ---------- The working example ---------- */
+.st-workspace,.st-journal,.variant-still main:not(:has(.st-page)){overflow-x:clip}
+.st-workspace{position:relative;padding-block:clamp(56px,8vw,104px) clamp(104px,10vw,146px);background:radial-gradient(60% 46% at 24% 56%,rgb(255 253 244 / .95),rgb(255 253 244 / 0) 70%),linear-gradient(var(--st-mist),var(--st-water-soft) 46%,#e9f0ea 76%,var(--st-dawn))}
+.st-workspace-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);grid-template-rows:auto auto auto 1fr;gap:0 clamp(28px,4vw,64px);align-items:start}
+.st-try h2{margin:0 0 18px;font-size:clamp(46px,5.4vw,80px);line-height:.98}
+.st-try-lede{margin:0 0 10px;max-width:27em;font-size:19px;color:var(--st-muted)}
+.st-workspace #demo{grid-column:2;grid-row:1/span 4;scroll-margin-top:24px}
+
+/* The pond. Wider than its column, so the water has no edge. */
+.st-pond-place{margin:-10px -8px 0 -56px;text-align:center}
+.st-pond{position:relative}
+.st-pond::before{content:"";position:absolute;inset:-6% 2%;border-radius:50%;background:radial-gradient(closest-side,#fff4d8 20%,rgb(251 226 176 / .6) 55%,rgb(251 226 176 / 0));opacity:0;transform:scale(.55);transition:transform 2.2s var(--st-settle),opacity 1.4s ease-out}
+.st-pond[data-whole]::before{opacity:1;transform:none}
+.st-pond svg{position:relative;display:block;width:100%;height:auto;overflow:visible}
+.st-pond-words{position:absolute;left:50%;top:50%;display:grid;justify-items:center;margin:0;transform:translate(-50%,-54%);font-size:15px;line-height:1.2;color:var(--st-muted);white-space:nowrap}
+.st-pond-words strong{font-family:var(--st-display);font-weight:400;font-size:clamp(62px,6.4vw,92px);line-height:.9;color:var(--st-evergreen);font-variant-numeric:tabular-nums}
+.st-pond-tap{position:absolute;inset:0;width:100%;padding:0;border:0;border-radius:50%;background:none}
+.st-pond-tap:focus-visible{outline-offset:-4px}
+.st-pond-line{fill:none;stroke:var(--st-water);stroke-width:1.5;opacity:.75;transition:stroke .9s ease-out,stroke-width .9s ease-out,opacity .9s ease-out}
+.st-pond-orbit[data-done] .st-pond-line{stroke:var(--st-gold);stroke-width:3;opacity:1}
+.st-pond-orbit{transform-box:view-box;transform-origin:280px 190px;transition:transform 1s var(--st-settle),opacity .7s ease-out}
+.st-pond-orbit[data-away]{opacity:0;transform:scale(1.14)}
+.st-pond[data-await] .st-pond-orbit{transform:scale(.72)}
+.st-pond[data-here] .st-pond-orbit{transition-duration:1.7s,.7s}
+.st-pond[data-here] .st-pond-orbit:nth-of-type(3){transition-delay:.08s,0s}.st-pond[data-here] .st-pond-orbit:nth-of-type(4){transition-delay:.16s,0s}.st-pond[data-here] .st-pond-orbit:nth-of-type(5){transition-delay:.24s,0s}
+.st-pond-rest{fill:url(#st-pond-pale)}
+.st-pond-shine{fill:var(--st-water);opacity:.5;transition:fill .8s ease-out,opacity .8s ease-out}
+.st-pond-light{fill:url(#st-pond-lit);opacity:0;transform:scale(.3);transform-box:fill-box;transform-origin:center;transition:transform .8s var(--st-swell),opacity .18s ease-out}
+.st-pond-lamp[data-lit] .st-pond-light{opacity:1;transform:scale(1.16)}
+.st-pond-lamp[data-lit] .st-pond-shine{fill:var(--st-gold);opacity:.62}
+.st-pond-rest{stroke:var(--st-gold);stroke-width:0}
+.st-pond-lamp[data-next] .st-pond-rest{stroke-width:5}
+.st-pond-hint{position:relative;max-width:32em;margin:2px auto 0;font-size:16px;line-height:1.4;text-wrap:balance;font-weight:600;color:var(--st-evergreen)}
+.st-pond-ring{fill:none;stroke:var(--st-gold);stroke-width:3;vector-effect:non-scaling-stroke;transform-box:fill-box;transform-origin:center}
+@media(hover:hover){.st-pond-tap:hover{background:radial-gradient(closest-side,rgb(243 205 131 / .22),rgb(243 205 131 / 0))}}
+
+/* The plan and the progress stay in view beside the panel, and turn it when they are touched. */
+.st-glimpses{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:26px}
+.st-glimpse{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:stretch;padding:18px 20px 18px;border:0;background:none;color:var(--st-ink);text-align:left}
+.st-glimpse::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--sheet);background:var(--tint);box-shadow:0 24px 44px -30px rgb(33 57 47 / .45);transition:transform .7s var(--st-settle)}
+.st-glimpse-plan{--sheet:44px 64px 40px 56px;--tint:linear-gradient(165deg,var(--st-glow),var(--st-water-soft))}
+.st-glimpse-progress{--sheet:60px 40px 56px 44px;--tint:linear-gradient(195deg,var(--st-glow),var(--st-gold-soft));top:12px}
+@media(hover:hover){.st-glimpse:hover::before{transform:scale(1.025)}}
+.st-glimpse[aria-current=true]::before{box-shadow:0 0 0 2px var(--st-moss),0 24px 44px -30px rgb(33 57 47 / .45)}
+.st-glimpse:focus-visible{outline-offset:8px;border-radius:52px}
+.st-glimpse-name{font-family:var(--st-display);font-size:28px;line-height:1.1}
+.st-glimpse-note{margin-top:10px;font-size:15px;line-height:1.35;color:var(--st-muted)}
+.st-glimpse-note span:not(.st-sr){display:inline-block;color:var(--st-ink);font-weight:600}
+.st-glimpse-art{display:grid;grid-template-columns:repeat(3,1fr);align-items:end;min-height:126px;margin-top:4px}
+.st-glimpse-art>span{display:grid;justify-items:center}
+.st-glimpse-art b{position:relative;z-index:1;font-family:var(--st-display);font-weight:400;font-size:24px;line-height:1.15}
+.st-glimpse-art small{margin-top:5px;font-size:14px;line-height:1.2;color:var(--st-muted)}
+.st-glimpse-art i{width:26px;height:26px;margin-top:-1px;border-radius:50%;background:var(--st-lit);transform-origin:50% 100%;box-shadow:0 6px 9px -6px rgb(131 72 42 / .5)}
+.st-glimpse-plan i{width:calc(min(100%,68px) * var(--size,.816));height:auto;aspect-ratio:1}
+.st-glimpse-plan .st-glimpse-art>span:nth-child(2){padding-bottom:9px}
+.st-glimpse[data-await] i{transform:scale(.3)}
+.st-glimpse[data-here] i{transition:transform .9s var(--st-swell)}
+.st-glimpse[data-here] .st-glimpse-art>span:nth-child(2) i{transition-delay:.12s}.st-glimpse[data-here] .st-glimpse-art>span:nth-child(3) i{transition-delay:.24s}
+.st-workspace .st-try-more{display:flex;flex-wrap:wrap;gap:0 28px;margin:38px 0 0}
+.st-try-more button{padding:0;border:0;background:none;font-weight:400;color:var(--st-muted)}
+
+/* The panel: a bowl of light rather than a dashboard. */
+.variant-still .demo-panel{position:relative;isolation:isolate;padding:22px clamp(18px,2.6vw,36px) 24px;border-radius:64px 44px 72px 48px;background:radial-gradient(90% 60% at 82% 0,var(--st-gold-soft),rgb(251 236 203 / 0) 72%),linear-gradient(170deg,var(--st-glow),var(--st-paper) 60%,#eff5f1);box-shadow:0 34px 70px -28px rgb(33 57 47 / .28),0 2px 0 #fff inset}
+.st-demo-water{position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none}
+.st-demo-ring{position:absolute;border:2px solid var(--st-water);border-radius:50%;pointer-events:none}
+.st-demo-ring-warm{border-width:3px;border-color:#eeb878}
+.variant-still .demo-top{padding-inline:14px 6px}
+.variant-still .demo-caption,.variant-still .demo-reset,.variant-still .demo-status,.variant-still .demo-label{font-size:14px}
+.variant-still .demo-reset{padding-inline:14px;border-radius:999px;text-underline-offset:4px}
+.variant-still .demo-tabs{gap:4px;margin:6px 0 26px;padding:5px;border:0;border-radius:999px;background:rgb(172 208 214 / .3)}
+.variant-still .demo-tabs button{scroll-margin-block:80px 460px;font-size:15px;color:var(--st-ink)}
+@media(hover:hover){.variant-still .demo-tabs button:not([aria-selected=true]):hover{background:rgb(255 253 244 / .8)}}
+.variant-still .demo-view{padding-inline:6px}
+.variant-still .demo-view h3{margin:4px 0 8px;font-size:clamp(34px,3vw,42px)}
+.variant-still .demo-view>.v-muted{margin:0 0 18px;font-size:16px}
+.variant-still .demo-status{min-height:42px;margin:18px 6px 0}
+
+/* Today: three days to choose from, and one warm session. */
+.variant-still .demo-days{gap:12px;margin:6px 0 20px}
+.variant-still .demo-days button{width:72px;height:72px;padding:0;border:0;border-radius:50%;background:var(--st-unlit);font-size:16px;transition:transform .5s var(--st-swell)}
+.variant-still .demo-days button[aria-pressed=true]{background:var(--st-lit);font-weight:600;transform:scale(1.08);outline:2px solid var(--st-evergreen);outline-offset:3px}
+.variant-still .demo-days button:focus-visible{outline:3px solid var(--st-evergreen);outline-offset:6px}
+.variant-still .demo-session{padding:26px 28px 24px;border-radius:40px 56px 40px 60px;background:radial-gradient(80% 120% at 88% 10%,#fff3d6,rgb(255 243 214 / 0)),linear-gradient(150deg,var(--st-dawn),var(--st-gold-soft))}
+.variant-still .demo-session h4{margin:6px 0 4px;font-size:34px}
+.variant-still .demo-session p{margin:0 0 6px;font-size:16px;color:var(--st-ink)}
+.variant-still .demo-session [data-demo-duration]{font-family:var(--st-display);font-size:44px;line-height:1}
+.variant-still .demo-session .v-button{font-size:16px}
+
+/* Workout: three pearls to a movement. The next one is waiting in each button. */
+.variant-still .demo-list{display:grid;gap:6px}
+.variant-still .demo-exercise{position:relative;padding:9px 8px 9px 14px;border:0}
+.variant-still .demo-exercise::before{content:"";position:absolute;z-index:-1;inset:0;border-radius:40px;background:linear-gradient(90deg,var(--st-gold-soft),rgb(252 227 211 / .75));transform-origin:80% 50%;opacity:0}
+.variant-still .demo-exercise[data-done]::before{opacity:1}
+.variant-still .demo-exercise strong{font-size:18px;line-height:1.25}
+.variant-still .demo-exercise span{font-size:15px}
+.variant-still .demo-log{display:flex;align-items:center;gap:14px;min-height:58px;padding:8px 20px 8px 14px;border:0;border-radius:999px;background:#fff;color:var(--st-evergreen);font-size:15px;font-weight:600;box-shadow:0 10px 22px -12px rgb(33 57 47 / .4),inset 0 0 0 1.5px rgb(58 90 75 / .3);transition:box-shadow .2s ease-out,transform .2s ease-out}
+.variant-still .demo-exercise .demo-log span{font-size:15px;color:inherit}
+@media(hover:hover){.variant-still .demo-log:not(:disabled):hover{box-shadow:0 14px 26px -12px rgb(33 57 47 / .5),inset 0 0 0 2px var(--st-moss)}}
+.variant-still .demo-log:not(:disabled):active{transform:scale(.97)}
+.variant-still .demo-log:disabled{background:transparent;color:var(--st-evergreen);box-shadow:none}
+.st-demo-log-words{min-width:7em;text-align:left;font-variant-numeric:tabular-nums}
+.st-demo-pearls{display:inline-flex;gap:5px}
+.st-demo-pearls i{width:28px;height:28px;border-radius:50%;background:var(--st-unlit);box-shadow:inset 0 0 0 1px rgb(58 90 75 / .22)}
+.demo-log .st-demo-pearls i:not([data-lit]):first-child,.demo-log .st-demo-pearls i[data-lit]+i:not([data-lit]){box-shadow:0 0 0 2.5px var(--st-gold)}
+.st-demo-pearls i[data-lit]{background:var(--st-lit);box-shadow:0 3px 12px rgb(244 180 140 / .7)}
+.variant-still .demo-summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .35em;margin:18px 8px 14px;font-size:16px;color:var(--st-muted)}
+.variant-still .demo-summary strong{display:inline-block;transform-origin:50% 70%;font-family:var(--st-display);font-weight:400;font-size:52px;line-height:1;color:var(--st-evergreen);font-variant-numeric:tabular-nums}
+.variant-still .demo-panel[data-whole] [data-demo-open-progress]{background:var(--st-gold)}
+
+/* Plan: three pearls on one line of water, the minutes above each. */
+.variant-still .demo-select-label{margin:0 0 20px;font-size:15px;color:var(--st-muted)}
+.variant-still .demo-select-label select{min-height:54px;padding:12px 18px;border:0;border-radius:999px;background:#fff;color:var(--st-ink);font-size:17px;box-shadow:inset 0 0 0 1.5px rgb(58 90 75 / .35)}
+.variant-still .demo-plan-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0 18px;padding:22px 10px 20px;border-radius:48px 64px 52px 44px;background:linear-gradient(rgb(221 236 238 / 0),var(--st-water-soft) 58%,rgb(221 236 238 / .5))}
+.variant-still .demo-plan-row{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;padding:0;border:0;text-align:center;font-size:15px}
+.variant-still .demo-plan-row:nth-child(2){padding-bottom:16px}
+.st-demo-min{position:relative;z-index:1;font-family:var(--st-display);font-size:30px;line-height:1.1}
+.st-demo-pearl{width:calc(min(112px,24vw) * var(--size,1));aspect-ratio:1;margin-bottom:8px;border-radius:50%;background:var(--st-lit);transform-origin:50% 100%;box-shadow:0 16px 20px -14px rgb(33 57 47 / .45)}
+.variant-still .demo-plan-row strong{font-size:17px}
+.st-demo-note{max-width:7.5em;font-size:14px;line-height:1.3;color:var(--st-muted)}
+
+/* Coach: one question, one written answer. */
+.variant-still .demo-response{position:relative;margin:6px 0 8px 34px;padding:24px 28px 26px;border-radius:14px 48px 44px 48px;background:linear-gradient(150deg,var(--st-water-soft),var(--st-sage-soft));font-size:18px;line-height:1.55}
+.variant-still .demo-response::before{content:"";position:absolute;left:-38px;top:-10px;width:32px;height:32px;border-radius:50%;background:var(--st-lit)}
+
+/* Progress: three weeks grown from their table. */
+.variant-still .demo-progress-stat{flex-wrap:wrap;gap:6px 14px;padding:4px 0 10px}
+.variant-still .demo-progress-stat strong{display:inline-block;font-weight:400;font-size:64px;line-height:1}
+.variant-still .demo-progress-stat>span:not(.st-demo-strand){max-width:8.5em;font-size:16px;line-height:1.3}
+.st-demo-strand{display:flex;flex-wrap:wrap;gap:6px 12px;max-width:none!important}
+.st-demo-strand .st-demo-pearls{gap:3px}.st-demo-strand .st-demo-pearls i{width:15px;height:15px}
+.st-demo-weeks{margin:6px 0 14px;padding:20px 16px 22px;border-radius:44px 60px 48px 56px;background:linear-gradient(rgb(251 236 203 / .25),var(--st-gold-soft))}
+.variant-still .st-demo-weeks-title{margin:0 0 4px 12px;font-size:15px;color:var(--st-ink)}
+.st-demo-chart{display:grid;grid-template-columns:repeat(3,1fr)}
+.st-demo-week{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:190px;font-size:15px}
+.st-demo-week strong{position:relative;z-index:1;font-family:var(--st-display);font-weight:400;font-size:36px;line-height:1.1}
+.st-demo-stack{display:grid;justify-items:center;margin-bottom:8px}
+.st-demo-stack i{width:44px;height:44px;margin-top:-2px;border-radius:50%;background:var(--st-lit);box-shadow:0 8px 12px -8px rgb(131 72 42 / .5);transform-origin:50% 100%}
+.variant-still .demo-table caption{font-size:15px}.variant-still .demo-table :is(th,td){padding:12px 4px;border:0;font-size:16px}
+
+/* ---------- The journal ---------- */
+.st-journal{position:relative;padding-block:clamp(24px,3vw,44px) clamp(80px,9vw,130px);background:linear-gradient(var(--st-peach),var(--st-dawn) 24%,var(--st-fog) 88%)}
+/* The far shore: a slow curve instead of a seam. */
+.st-journal::before{content:"";position:absolute;left:-8%;right:-8%;top:-74px;height:150px;border-radius:50%;background:var(--st-peach);transform:rotate(-1.2deg)}
+.st-journal>*{position:relative}
+.st-journal-head{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:clamp(24px,3vw,44px)}
+.st-journal-head h2{margin:0;font-size:clamp(56px,7vw,104px);line-height:.95}
+.st-papers{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:28px 32px;margin:0;padding:0;list-style:none}
+.st-paper{position:relative}
+.st-paper a{position:relative;z-index:0;display:grid;height:100%;color:var(--st-ink);text-decoration:none}
+/* The sheet itself is separate from its words, so the paper can float while the words stay level. */
+.st-paper a::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--sheet);background:var(--tint);box-shadow:0 34px 60px -34px rgb(33 57 47 / .38);transform:rotate(var(--tilt))}
+.st-paper h3{margin:0 0 10px;font-size:32px;line-height:1.05}
+.st-paper p{margin:0;font-size:16px;line-height:1.5;color:var(--st-muted)}
+.st-paper-art svg{display:block;width:100%;height:auto;overflow:visible}
+.st-paper:nth-child(1){--tilt:-1.1deg;--sheet:56px 150px 70px 120px;--tint:linear-gradient(155deg,#fffdf6 20%,var(--st-gold-soft));grid-column:1/span 7;grid-row:1/span 2}
+.st-paper:nth-child(1) a{align-content:center;padding:36px 52px 48px}
+.st-paper:nth-child(1) h3{max-width:10em;margin-top:8px;font-size:clamp(40px,4.3vw,60px);line-height:1}
+.st-paper:nth-child(1) p{max-width:30em;font-size:18px}
+.st-paper:nth-child(2){--tilt:1.6deg;--sheet:90px 48px 110px 54px;--tint:linear-gradient(200deg,#fffef9,var(--st-water-soft) 90%);grid-column:8/-1}
+.st-paper:nth-child(3){--tilt:-1.8deg;--sheet:48px 100px 50px 120px;--tint:linear-gradient(160deg,#fffef9,var(--st-rose-soft) 90%);grid-column:8/-1;margin:14px 34px 0 -26px}
+.st-paper:nth-child(2) a{grid-template-columns:minmax(0,.8fr) minmax(0,1fr);gap:20px;align-items:center;padding:32px 34px 34px 28px}
+.st-paper:nth-child(3) a{grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:16px;align-items:center;padding:30px 26px 34px 40px}
+.st-paper:nth-child(3) .st-paper-art{order:2}
+
+/* A hand on the paper moves the drawing. The words stay where they are. */
+:is(.st-paper,.v-detail-card) svg :is(.m1,.m2,.m3){transform-box:fill-box;transform-origin:center;transition:transform 1.1s var(--st-settle)}
+:is(.st-paper,.v-detail-card):is(:hover,:focus-within) svg .m1{transform:translate(9px,-5px) rotate(1.5deg)}
+:is(.st-paper,.v-detail-card):is(:hover,:focus-within) svg .m2{transform:translate(-8px,4px) rotate(-1.5deg)}
+:is(.st-paper,.v-detail-card):is(:hover,:focus-within) svg .m3{transform:translate(6px,8px) rotate(3deg)}
+.st-paper a:hover h3{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:.14em}
+.st-paper a:focus-visible{outline-offset:10px;border-radius:48px}
+
+/* Arriving: sideways, turning a little, then still. Each from its own side, one after another. */
+.st-paper:nth-child(2){--wait:.14s}.st-paper:nth-child(3){--wait:.28s}
+:is(.st-paper,.v-detail-card)[data-here]{transition:transform 2.1s var(--st-float) var(--wait,0s)}
+:is(.st-paper,.v-detail-card)[data-await]{transform:translateX(-64px) rotate(-2.6deg)}
+:is(.st-paper,.v-detail-card):nth-child(even)[data-await]{transform:translateX(64px) rotate(3deg)}
+:is(.st-paper,.v-detail-card):nth-child(3n)[data-await]{transform:translateX(46px) rotate(-3.2deg)}
+:is(.st-paper,.v-detail-card)[data-await] svg .m1{transform:translate(-26px,8px)}
+:is(.st-paper,.v-detail-card)[data-await] svg .m2{transform:translate(24px,-6px)}
+:is(.st-paper,.v-detail-card)[data-await] svg .m3{transform:translate(-12px,-22px)}
+:is(.st-paper,.v-detail-card)[data-here] svg :is(.m1,.m2,.m3){transition-duration:1.7s}
+/* While the page moves, the sheets keep floating a little under their words. */
+@supports (animation-timeline:view()){
+  @media(prefers-reduced-motion:no-preference){
+    .st-paper a::before{animation:st-drift linear both;animation-timeline:view()}
+    .st-paper:nth-child(even) a::before{animation-name:st-drift-back}
+  }
+}
+@keyframes st-drift{from{transform:translateX(calc(var(--float) * -1)) rotate(calc(var(--tilt) - var(--turn)))}to{transform:translateX(var(--float)) rotate(calc(var(--tilt) + var(--turn)))}}
+@keyframes st-drift-back{from{transform:translateX(var(--float)) rotate(calc(var(--tilt) + var(--turn)))}to{transform:translateX(calc(var(--float) * -1)) rotate(calc(var(--tilt) - var(--turn)))}}
+
+/* ---------- Every page: the header and the footer ---------- */
+.variant-still .v-header .v-logo{min-height:44px;align-items:center}
+.variant-still .v-header .v-logo-dot{align-self:end;margin-bottom:11px}
+.variant-still .v-logo-dot{width:10px;height:10px;background:var(--st-lit)}
+.variant-still .v-header nav a{position:relative;padding-inline:2px}
+.variant-still .v-header nav a:hover{text-decoration:none}
+/* Where you are is marked by the same small light, not a rule. */
+.variant-still .v-header nav a::after{content:"";position:absolute;left:50%;bottom:-1px;width:9px;height:9px;margin-left:-4.5px;border-radius:50%;background:var(--st-lit);box-shadow:0 0 0 1px rgb(131 72 42 / .35);transform:scale(0);transition:transform .5s var(--st-swell)}
+.variant-still .v-header nav a[aria-current]{font-weight:600;text-decoration:none}
+.variant-still .v-header nav a[aria-current]::after{transform:none}
+@media(hover:hover){.variant-still .v-header nav a:hover::after{transform:scale(.75)}.variant-still .v-header nav a[aria-current]:hover::after{transform:none}}
+
+/* Night: the day ends in the footer, under the last hill. */
+.variant-still .v-footer{position:relative;margin-top:clamp(160px,15vw,210px);padding-top:30px;border:0;color:#e9f0e6}
+.variant-still .v-footer::before,.variant-still .v-footer::after{content:"";position:absolute;z-index:-1;left:calc(50% - 50vw);width:100vw;top:0;bottom:0;background:linear-gradient(var(--st-dusk-2),var(--st-dusk) 170px)}
+.variant-still .v-footer::after{top:-109px;bottom:auto;height:110px;background:var(--st-dusk-2);clip-path:ellipse(74% 100% at 42% 100%)}
+/* At home the closing scene has already gone dark, so the night simply goes on. */
+.variant-still:has(.st-closing) .v-footer{margin-top:0;padding-top:64px}
+.variant-still:has(.st-closing) .v-footer::after{content:none}
+.variant-still .v-footer .v-logo{color:var(--st-glow)}
+.variant-still .v-footer-top{grid-template-columns:.9fr 1.3fr 1.2fr;gap:36px 56px;align-items:start}
+.variant-still .v-footer-top p,.variant-still .v-footer .v-eyebrow,.variant-still .v-footer-bottom,.variant-still .v-footer .v-small{color:#cbdad0}
+.variant-still .v-footer .v-eyebrow{margin-bottom:6px;color:var(--st-gold)}
+.variant-still .v-footer-top>div:first-child p{margin:10px 0 0}
+.variant-still .v-footer-top nav{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+.variant-still .v-footer-top nav a{display:flex;align-items:center;min-height:44px;font-size:16px;line-height:1.25;text-decoration-color:rgb(233 240 230 / .4);text-decoration-thickness:1px}
+.variant-still .v-footer-top nav a:hover{text-decoration-color:var(--st-gold)}
+.variant-still .v-availability p{margin-bottom:12px}
+.variant-still .v-availability button{margin-bottom:12px;padding:8px 18px;border:0;background:rgb(255 253 244 / .1);color:#dfe9df}
+.variant-still .v-footer-bottom{margin-top:26px;padding:0 0 34px;border:0;font-size:14px}
+.variant-still .v-footer :is(a,button):focus-visible{outline-color:var(--st-gold)}
+
+/* ---------- The inner pages ---------- */
+/* Dawn behind the introduction: sky, a pearl rising, and the page itself as the hill in front of it. */
+.variant-still .v-detail-intro{position:relative;max-width:none;padding:clamp(36px,5vw,72px) 0 clamp(150px,15vw,205px)}
+.variant-still .v-detail-intro h1{max-width:11em;margin:10px 0 20px;font-size:clamp(54px,8vw,112px);line-height:.95}
+.variant-still .v-detail-intro .v-eyebrow{margin:0}
+.variant-still .v-detail-intro .v-muted{max-width:30em;margin:0;font-size:clamp(18px,1.5vw,21px);color:var(--st-ink)}
+.variant-still .v-detail-intro::before,.variant-still article.v-article::before{content:"";position:absolute;z-index:-3;left:calc(50% - 50vw);width:100vw;top:-160px;bottom:0;background:radial-gradient(46% 62% at 78% 92%,#fffaf0 0,var(--st-peach) 34%,rgb(249 220 196 / 0) 76%),linear-gradient(#cfe3e6,var(--st-sky) 34%,#f6eadc 88%)}
+.variant-still .v-detail-intro::after,.variant-still article.v-article::after{content:"";position:absolute;z-index:-2;right:7%;bottom:14px;width:clamp(150px,19vw,270px);aspect-ratio:1;border-radius:50%;background:var(--st-lit);box-shadow:0 0 0 26px rgb(255 253 244 / .28),0 0 90px 30px rgb(255 250 236 / .7);animation:st-rise 2.6s var(--st-settle)}
+.variant-still .v-detail-intro+section{position:relative}
+.variant-still .v-detail-intro+section::before{content:"";position:absolute;z-index:-1;left:calc(50% - 62vw);width:124vw;top:-104px;height:220px;border-radius:50%;background:linear-gradient(#fbfaf0,var(--st-fog) 58%);transform:rotate(-1.4deg)}
+@keyframes st-rise{from{transform:translateY(46%)}}
+
+/* Use cases and the journal: the same floating paper. Art keeps its own place, so nothing jumps when it is drawn. */
+.variant-still .v-detail-grid{grid-template-columns:repeat(12,minmax(0,1fr));gap:38px 40px}
+.variant-still .v-detail-card{--sheet:56px 110px 60px 90px;--tint:linear-gradient(160deg,#fffef9,var(--st-gold-soft));--tilt:-1deg;position:relative;z-index:0;padding:36px 40px 34px;border-radius:0;background:none}
+.variant-still .v-detail-card::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:var(--sheet);background:var(--tint);box-shadow:0 34px 60px -36px rgb(33 57 47 / .36);transform:rotate(var(--tilt))}
+.variant-still .v-detail-card h2{margin:0 0 10px;font-size:clamp(30px,2.5vw,36px);line-height:1.05;text-wrap:balance}
+.variant-still .v-detail-card h2 a{display:inline;min-height:0;color:inherit;text-decoration:none}
+/* Every card repeats the page's own name. It stays for listeners only. */
+.variant-still .v-detail-card .v-eyebrow{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.variant-still .v-detail-card p{margin:0 0 8px;font-size:16px;color:var(--st-muted)}
+.variant-still .v-detail-card>a{white-space:nowrap;font-size:16px;font-weight:600;text-decoration-thickness:1px;text-decoration-color:var(--st-sage)}
+/* The whole sheet opens the page. The written links inside it still work on their own. */
+.variant-still .v-detail-card:has(h2 a) h2 a::after,.variant-still .v-detail-card:not(:has(h2 a))>a::after{content:"";position:absolute;inset:0;border-radius:var(--sheet)}
+.variant-still .v-detail-card:has(h2 a)>a{position:relative;z-index:1}
+.variant-still .v-detail-card:hover :is(h2 a,h2:not(:has(a))){text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:.14em}
+/* Before the drawing arrives, or if it never does, the same light holds its place. */
+.v-detail-card:not(:has(.st-card-art))::after{content:"";position:absolute;left:12%;top:44px;width:92px;aspect-ratio:1;border-radius:50%;background:var(--st-lit);box-shadow:0 0 0 18px rgb(255 253 244 / .5)}
+@media(min-width:1101px){.v-detail-grid[aria-label] .v-detail-card:is(:nth-child(2),:nth-child(3),:nth-child(5),:nth-child(6))::after{top:calc(50% - 46px)}.v-detail-grid[aria-label] .v-detail-card:is(:nth-child(3),:nth-child(6))::after{left:auto;right:12%}}
+.st-card-art{position:absolute;display:block;pointer-events:none}
+.st-card-art svg{display:block;width:100%;height:auto;overflow:visible}
+
+/* Three starting points, set like stepping stones. */
+.v-detail-grid:not([aria-label]) .v-detail-card{grid-column:span 4;padding-top:calc(58% + 34px)}
+.v-detail-grid:not([aria-label]) .st-card-art{left:10%;right:10%;top:26px}
+.v-detail-grid:not([aria-label]) .v-detail-card:nth-child(2){--tint:linear-gradient(200deg,#fffef9,var(--st-apricot-soft));--sheet:110px 60px 96px 52px;--tilt:1.1deg;top:52px}
+.v-detail-grid:not([aria-label]) .v-detail-card:nth-child(3){--tint:linear-gradient(170deg,#fffef9,var(--st-water-soft));--sheet:60px 90px 120px 64px;--tilt:-.7deg;top:18px}
+
+/* Seven articles: one leads, the rest settle around it at different sizes. */
+.v-detail-grid[aria-label] .v-detail-card:nth-child(1){display:flex;flex-direction:column;justify-content:center;align-items:flex-start;grid-column:1/span 7;grid-row:span 2;padding:calc(46% + 30px) 56px 40px;--sheet:56px 150px 70px 120px}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(1) h2{max-width:10em;font-size:clamp(40px,4.3vw,60px);line-height:1}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(1) p:not(.v-eyebrow){max-width:30em;font-size:18px}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(1) .st-card-art{left:7%;right:7%;top:48px}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(2){grid-column:8/-1;padding:40px 34px 34px calc(38% + 40px);--tint:linear-gradient(200deg,#fffef9,var(--st-water-soft) 90%);--sheet:90px 48px 110px 54px;--tilt:1.6deg}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(2) .st-card-art{left:26px;width:38%;top:50%;translate:0 -50%}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(3){grid-column:8/-1;padding:40px calc(36% + 32px) 34px 44px;--tint:linear-gradient(160deg,#fffef9,var(--st-rose-soft) 90%);--sheet:48px 100px 50px 120px;--tilt:-1.6deg}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(3) .st-card-art{right:24px;width:36%;top:50%;translate:0 -50%}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(4){grid-column:1/span 5;padding:calc(38% + 30px) 36px 40px 50px;--tint:linear-gradient(170deg,#fffef9,var(--st-sage-soft));--sheet:100px 56px 84px 64px;--tilt:.9deg}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(4) .st-card-art{left:9%;width:56%;top:22px}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(5){grid-column:6/-1;align-self:center;padding:56px 48px 52px calc(40% + 44px);--tint:linear-gradient(150deg,var(--st-gold-soft),#fffef9 80%);--sheet:120px 60px 130px 56px;--tilt:-.9deg}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(5) .st-card-art{left:36px;width:40%;top:50%;translate:0 -50%}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(5) h2{font-size:clamp(34px,3vw,42px)}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(6){grid-column:1/span 7;align-self:center;padding:52px calc(38% + 40px) 48px 56px;--tint:linear-gradient(200deg,#fffef9,var(--st-apricot-soft));--sheet:60px 130px 60px 100px;--tilt:.8deg}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(6) .st-card-art{right:36px;width:38%;top:50%;translate:0 -50%}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(7){grid-column:8/-1;padding-top:calc(42% + 30px);--tint:linear-gradient(190deg,#fffef9,var(--st-water-soft));--sheet:110px 64px 100px 60px;--tilt:-1.4deg}
+.v-detail-grid[aria-label] .v-detail-card:nth-child(7) .st-card-art{right:9%;width:60%;top:24px}
+
+/* How it works: five steps on a string of pearls. With scripts, each pearl opens its own tab beside it. */
+.variant-still .v-how{grid-template-columns:minmax(0,.86fr) minmax(0,1fr);gap:clamp(32px,5vw,76px)}
+.variant-still .v-how-copy{max-width:none}
+.variant-still .v-how-copy h2{margin:0 0 14px;font-size:clamp(36px,3.6vw,50px)}
+.variant-still .v-how-copy p{max-width:33em;margin:0 0 16px;font-size:18px}
+.st-how-art{display:block;width:min(88%,430px);margin:26px auto 0}
+.st-how-art svg{display:block;width:100%;height:auto;overflow:visible}
+.variant-still .v-how-copy ol{position:relative;margin:22px 0 52px;padding:0;list-style:none}
+.variant-still .v-how-copy ol::before{content:"";position:absolute;z-index:-1;left:10px;top:28px;bottom:28px;width:38px;border-right:3px solid var(--st-gold);border-radius:0 100% 100% 0/0 50% 50% 0}
+.variant-still .v-how-copy li{position:relative;min-height:74px;padding:8px 0 12px 92px;font-size:18px;line-height:1.4;color:var(--st-muted)}
+.variant-still .v-how-copy li strong{display:block;font-family:var(--st-display);font-weight:400;font-size:29px;line-height:1.1;color:var(--st-ink)}
+.variant-still .v-how-copy li::before{content:"";position:absolute;left:var(--along);top:10px;width:44px;height:44px;border-radius:50%;background:var(--st-lit);box-shadow:0 10px 18px -10px rgb(131 72 42 / .55);transition:transform .7s var(--st-swell)}
+.variant-still .v-how-copy li{--along:4px}.variant-still .v-how-copy li:is(:nth-child(2),:nth-child(4)){--along:20px}.variant-still .v-how-copy li:nth-child(3){--along:26px}
+.variant-still .v-how-copy li:has(.st-demo-step):not([data-open])::before{background:var(--st-unlit);transform:scale(.82);box-shadow:0 0 0 3px var(--st-gold-soft)}
+.variant-still .v-how-copy li[data-open]::before{transform:scale(1.12)}
+.st-demo-step{position:absolute;left:var(--along);top:10px;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none}
+@media(hover:hover){.variant-still .v-how-copy li:has(.st-demo-step:hover):not([data-open])::before{transform:scale(1)}}
+
+/* Privacy and account: a wide sheet in line with the introduction, headings beside their answers. */
+.variant-still section.v-article{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:0 clamp(28px,5vw,80px);max-width:none;margin-inline:auto;padding:clamp(40px,5vw,72px) clamp(24px,5.4vw,80px) clamp(36px,4vw,60px);border-radius:0;background:none;font-size:19px}
+.variant-still section.v-article::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:60px 140px 76px 120px;background:linear-gradient(160deg,var(--st-glow),var(--st-paper) 55%,var(--st-water-soft));box-shadow:0 40px 70px -44px rgb(33 57 47 / .4);transform:rotate(-.5deg)}
+.variant-still section.v-article>*{grid-column:2;justify-self:start;max-width:34em}
+.variant-still section.v-article>h2{grid-column:1;margin:0 0 18px;font-size:clamp(34px,3.4vw,46px)}
+.variant-still section.v-article>p{margin:4px 0 18px}
+.variant-still section.v-article>*+h2,.variant-still section.v-article>*+h2+p{margin-top:34px}
+.variant-still section.v-article>.v-button{margin:0 0 14px}
+
+/* An article: a title in the morning light, then one quiet column with its contents alongside. */
+.variant-still article.v-article{position:relative;display:grid;grid-template-columns:minmax(200px,3.4fr) minmax(0,8fr);gap:0 clamp(32px,6vw,96px);max-width:none;padding:clamp(30px,4vw,60px) 0 0;border-radius:0;background:none;font-size:19px;line-height:1.62}
+.variant-still article.v-article::before{bottom:auto;height:760px;background:radial-gradient(40% 44% at 88% 40%,#fffaf0 0,rgb(249 220 196 / .85) 40%,rgb(249 220 196 / 0) 78%),linear-gradient(#cfe3e6,var(--st-sky) 26%,#f3ecdf 62%,var(--st-fog))}
+.variant-still article.v-article::after{right:-10px;bottom:auto;top:clamp(120px,15vw,215px);width:clamp(110px,14vw,205px)}
+.variant-still .v-article>*{grid-column:2;min-width:0;max-width:36em}
+.variant-still .v-article>:is(h1,.ed-kicker,.ed-lede){grid-column:1/-1}
+.variant-still .v-article .ed-kicker{margin:0;font-size:15px;font-weight:600;color:var(--st-moss)}
+.variant-still .v-article h1{max-width:10.4em;margin:12px 0 22px;font-size:clamp(46px,6.6vw,92px);line-height:.97}
+.variant-still .v-article .ed-lede{max-width:27em;margin:0 0 44px;font-size:clamp(20px,1.9vw,25px);line-height:1.45}
+.variant-still .v-article .ed-lede~p:not(:last-child){margin:0 0 4px;font-size:15px;color:var(--st-muted)}
+/* The contents list keeps its links and drops the dots between them. */
+.variant-still .v-article>nav{position:sticky;top:28px;grid-column:1;grid-row:4/span 14;max-width:none;align-self:start;display:grid;gap:2px;padding:20px 26px 22px;border-radius:40px 56px 40px 64px;background:linear-gradient(150deg,var(--st-glow),var(--st-gold-soft));font-size:0}
+.variant-still .v-article>nav a{display:flex;align-items:center;min-height:46px;font-size:16px;line-height:1.3;color:var(--st-evergreen);text-decoration-thickness:1px;text-decoration-color:var(--st-sage)}
+.variant-still .v-article>section{padding-top:22px;scroll-margin-top:10px}
+.variant-still .v-article>section h2{margin:26px 0 14px;font-size:clamp(34px,3.1vw,42px)}
+.variant-still .v-article>section p{margin:0 0 18px}
+.variant-still .v-article>section :is(ul,ol){margin:0 0 20px;padding:0;list-style:none}
+.variant-still .v-article>section li{position:relative;margin-bottom:12px;padding-left:34px}
+.variant-still .v-article>section li::before{content:"";position:absolute;left:2px;top:.4em;width:16px;height:16px;border-radius:50%;background:var(--st-lit)}
+.variant-still .v-article>section:not([id]){margin-top:34px;padding:10px 34px 16px;border-radius:44px 80px 48px 60px;background:var(--st-water-soft);font-size:16px}
+.variant-still .v-article>section:not([id]) h2{font-size:30px}
+.variant-still .v-article small{display:block;margin-top:4px;font-size:15px;color:var(--st-muted)}
+.variant-still .v-article>details{margin:20px 0;font-size:16px;color:var(--st-muted)}
+.variant-still .v-article>details summary{min-height:48px;padding:10px 6px;font-weight:600;color:var(--st-evergreen);cursor:pointer}
+.variant-still .v-article>p:last-child a{display:inline-flex;align-items:center;min-height:44px}
+@supports (animation-timeline:scroll()){
+  @media(prefers-reduced-motion:no-preference){
+    /* The pearl sinks behind the hill as you read on. */
+    .variant-still .v-detail-intro::after,.variant-still article.v-article::after{animation:st-rise 2.6s var(--st-settle),st-sink linear both;animation-timeline:auto,scroll();animation-range:normal,0 620px}
+    .variant-still .v-detail-card::before{animation:st-drift linear both;animation-timeline:view()}
+    .variant-still .v-detail-card:nth-child(even)::before{animation-name:st-drift-back}
+  }
+}
+@keyframes st-sink{to{translate:-20px 150px}}
+
+/* ---------- Tablet and phone ---------- */
+@media(max-width:1080px){
+  .st-pond-place{margin-left:-30px}
+  .variant-still .demo-log{flex-direction:column;gap:5px;min-height:66px;padding:9px 18px 7px}
+  .st-demo-log-words{min-width:0}
+  .st-demo-pearls i{width:26px;height:26px}
+}
+@media(max-width:1100px){
+  .st-paper:nth-child(1){grid-column:1/span 6}.st-paper:nth-child(1) a{padding:30px 38px 40px}
+  .st-paper:nth-child(n+2){grid-column:7/-1}
+  .st-paper:nth-child(2) a{grid-template-columns:minmax(0,.62fr) minmax(0,1fr);padding-inline:24px 28px}.st-paper:nth-child(3) a{grid-template-columns:minmax(0,1fr) minmax(0,.62fr);padding-inline:34px 22px}
+  .v-detail-grid:not([aria-label]) .v-detail-card{padding-inline:32px 28px}
+  .v-detail-grid[aria-label] .v-detail-card:nth-child(n){grid-column:span 6;grid-row:auto;align-self:stretch;padding:calc(44% + 34px) 34px 38px 38px}
+  .v-detail-grid[aria-label] .v-detail-card:nth-child(n) .st-card-art{left:50%;right:auto;top:24px;width:62%;translate:-50% 0}
+  .v-detail-grid[aria-label] .v-detail-card:nth-child(1){grid-column:1/-1;padding:calc(42% + 24px) 48px 44px}
+  .v-detail-grid[aria-label] .v-detail-card:nth-child(1) .st-card-art{width:80%}
+  .v-detail-grid[aria-label] .v-detail-card:nth-child(n+2) h2{font-size:32px}
+}
+@media(max-width:900px){
+  .variant-still{--float:9px;--turn:1deg}
+  .st-workspace-grid{grid-template-columns:minmax(0,1fr)}
+  .st-workspace #demo{grid-column:1;grid-row:auto;margin-top:40px}
+  .st-pond-place{width:min(100%,560px);margin:10px auto 0}
+  .st-papers{grid-template-columns:minmax(0,1fr);gap:26px}
+  .st-paper:nth-child(n){grid-column:1;grid-row:auto}
+  .st-paper:nth-child(3){margin:0}
+  .variant-still .v-header{flex-wrap:nowrap;min-height:96px;padding:0}
+  .variant-still .v-header nav{order:0;width:auto;gap:0 26px;padding:0;border:0}
+  .variant-still .v-footer-top{grid-template-columns:1fr 1.6fr}
+  .variant-still .v-how{grid-template-columns:minmax(0,1fr)}
+  .st-how-art{display:none}
+  .variant-still .v-detail-grid{gap:34px 24px}
+  .v-detail-grid:not([aria-label]) .v-detail-card:nth-child(n){grid-column:span 6;top:0}
+  .v-detail-grid:not([aria-label]) .v-detail-card:nth-child(1){grid-column:1/-1;padding:56px 48px 52px 46%}
+  .v-detail-grid:not([aria-label]) .v-detail-card:nth-child(1) .st-card-art{left:36px;right:auto;width:38%;top:50%;translate:0 -50%}
+  .variant-still section.v-article{grid-template-columns:minmax(0,1fr)}
+  .variant-still section.v-article>:is(*,h2){grid-column:1}
+  .variant-still section.v-article>*+h2+p{margin-top:4px}
+  .variant-still article.v-article{grid-template-columns:minmax(0,1fr)}
+  .variant-still .v-article>:is(*,nav){grid-column:1}
+  .variant-still .v-article>nav{position:static;grid-row:auto;max-width:none;margin-top:20px}
+}
+@media(max-width:700px){
+  .variant-still{--float:7px;--turn:.8deg;--corner:clamp(70px,25vw,112px)}
+  /* The wordmark sits over the middle of its links, like a small sun over a level line. */
+  .variant-still .v-header{flex-wrap:wrap;justify-content:center;gap:2px 0;min-height:116px;padding:18px 0 8px}
+  .variant-still .v-header .v-logo{font-size:38px}
+  .variant-still .v-header nav{width:100%;justify-content:space-between;gap:0}
+  .variant-still .v-header nav a{font-size:clamp(14px,4.5vw,16px)}
+
+  .st-try h2{font-size:min(54px,14.2vw)}.st-try-lede{font-size:18px}
+  .st-pond-place{width:auto;margin-inline:-14px}
+  .st-glimpses{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:10px;margin-inline:-6px}
+  .st-glimpse{padding:16px clamp(9px,3.4vw,14px)}
+  .st-glimpse :is(.st-glimpse-name,.st-glimpse-note){padding-left:4px}
+  .st-glimpse-art{min-height:122px}
+  .st-glimpse-art small{font-size:clamp(13px,3.6vw,14px)}
+  .st-pond-words{font-size:14px;transform:translate(-50%,-55%)}.st-pond-words strong{font-size:64px}
+  .variant-still .demo-panel{margin-inline:-6px;padding:14px 14px 18px;border-radius:44px 34px 50px 36px}
+  .variant-still .demo-panel .demo-tabs{gap:0;padding:4px}
+  .variant-still .demo-panel .demo-tabs button{padding:8px 4px;font-size:14px}
+  .variant-still .demo-view{padding-inline:4px}
+  .variant-still .demo-session{padding:20px}
+  .variant-still .demo-exercise{padding:7px 4px 7px 12px}
+  .variant-still .demo-log{padding:8px 14px 6px}
+  .variant-still .demo-plan-list{padding-inline:0}
+  .variant-still .demo-response{margin-left:14px;padding:26px 22px 22px}
+  .variant-still .demo-response::before{left:-16px;top:-16px}
+
+  /* Papers: one tall, then two with the drawing tucked into a corner beside the title. */
+  .st-journal-head{flex-wrap:wrap;gap:4px 20px}
+  .st-paper:nth-child(n) a{padding:26px 26px 30px}
+  .st-paper:nth-child(1){--sheet:44px 90px 50px 76px}
+  .st-paper:nth-child(n+2) a{align-items:center;gap:10px 18px}
+  .st-paper:nth-child(n+2) .st-paper-words{display:contents}
+  .st-paper:nth-child(n+2) p{grid-column:1/-1;order:3}
+  .st-paper:nth-child(n+2) h3{margin:0;font-size:clamp(23px,6.7vw,28px)}
+  .st-paper:nth-child(2) a{grid-template-columns:calc(var(--corner) - 8px) minmax(0,1fr)}
+  .st-paper:nth-child(3) a{grid-template-columns:minmax(0,1fr) calc(var(--corner) - 8px)}
+  .st-paper:nth-child(2){--sheet:64px 40px 70px 44px;margin-left:12px}
+  .st-paper:nth-child(3){--sheet:40px 68px 44px 76px;margin-right:14px}
+
+  .variant-still .v-detail-intro{padding:30px 0 138px}
+  .variant-still .v-detail-intro::after{right:6%;bottom:20px;width:132px;box-shadow:0 0 0 14px rgb(255 253 244 / .3),0 0 60px 20px rgb(255 250 236 / .7)}
+  .variant-still .v-detail-intro+section::before{top:-88px;height:180px}
+  .variant-still .v-detail-grid{grid-template-columns:minmax(0,1fr);gap:26px}
+  .v-detail-grid:is([aria-label],:not([aria-label])) .v-detail-card:nth-child(n){grid-column:1;padding:28px 28px 26px}
+  .variant-still .v-detail-card:nth-child(n+2) h2{display:flex;align-items:center;min-height:calc(var(--corner) * .74);font-size:clamp(23px,6.8vw,28px);text-wrap:wrap}
+  .v-detail-grid:is([aria-label],:not([aria-label])) .v-detail-card:nth-child(n+2) .st-card-art{left:auto;right:22px;top:28px;width:var(--corner);translate:none}
+  .variant-still .v-detail-card:nth-child(n+2) h2{padding-right:calc(var(--corner) + 2px)}
+  .v-detail-grid:is([aria-label],:not([aria-label])) .v-detail-card:nth-child(2n+3) .st-card-art{left:22px;right:auto}
+  .variant-still .v-detail-card:nth-child(2n+3) h2{padding:0 0 0 calc(var(--corner) + 10px)}
+  .v-detail-card:not(:has(.st-card-art)):nth-child(n+2)::after{left:auto;right:38px;top:40px;width:64px}.v-detail-card:not(:has(.st-card-art)):nth-child(2n+3)::after{left:38px;right:auto}
+  .v-detail-grid:is([aria-label],:not([aria-label])) .v-detail-card:nth-child(1){padding:calc(48% + 34px) 28px 28px}
+  .v-detail-grid:is([aria-label],:not([aria-label])) .v-detail-card:nth-child(1) .st-card-art{left:7%;right:7%;top:26px;width:auto;translate:none}
+  .v-detail-grid:not([aria-label]) .v-detail-card:nth-child(1){padding-top:calc(50% + 34px)}
+  .v-detail-grid:not([aria-label]) .v-detail-card:nth-child(1) .st-card-art{left:14%;right:14%}
+  .variant-still .v-detail-card:nth-child(even){--sheet:64px 40px 70px 44px;margin-left:8px}
+  .variant-still .v-detail-card:nth-child(2n+3){--sheet:40px 68px 44px 76px;margin-right:8px}
+  .variant-still .v-how-copy li{padding-left:84px}
+  .variant-still section.v-article::after{border-radius:44px 90px 50px 76px;inset:0 -6px}
+
+  .variant-still article.v-article::after{top:-12px;right:-36px;width:92px;box-shadow:0 0 0 10px rgb(255 253 244 / .3),0 0 60px 20px rgb(255 250 236 / .6)}
+  .variant-still article.v-article::before{height:620px}
+  .variant-still .v-article h1{margin-top:22px}
+  .variant-still .v-article .ed-lede{margin-bottom:24px}
+
+  :is(.st-paper,.v-detail-card)[data-await]{transform:translateX(-30px) rotate(-2.2deg)}
+  :is(.st-paper,.v-detail-card):nth-child(even)[data-await]{transform:translateX(30px) rotate(2.4deg)}
+  :is(.st-paper,.v-detail-card):nth-child(3n)[data-await]{transform:translateX(-26px) rotate(2deg)}
+
+  /* A short night: name, links in two columns, one note. */
+  .variant-still .v-footer{margin-top:130px;padding-top:0}
+  .variant-still:has(.st-closing) .v-footer{padding-top:40px}
+  .variant-still .v-footer-top{grid-template-columns:minmax(0,1fr);gap:16px}
+  .variant-still .v-footer-top>div:first-child{display:flex;align-items:center;gap:20px}
+  .variant-still .v-footer-top>div:first-child p{margin:0;font-size:15px;line-height:1.35}
+  .variant-still .v-footer-top nav{gap:0 18px}
+  .variant-still .v-availability{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-items:center}
+  .variant-still .v-availability p{margin:0;font-size:15px;line-height:1.4}
+  .variant-still .v-availability .v-eyebrow{grid-column:1/-1}
+  .variant-still .v-availability button{max-width:9.5em;margin:0;line-height:1.25}
+  .variant-still .v-availability .v-small{grid-column:1/-1;margin-top:8px;font-size:14px}
+  .variant-still .v-footer-bottom{gap:2px 16px;margin-top:18px;padding-bottom:24px}
+  .variant-still .v-footer-bottom p{line-height:1.45}
+}
+@media(max-width:370px){.st-glimpse-art small span{display:none}}

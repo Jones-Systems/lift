@@ -121,8 +121,11 @@ test('every direction page can step to its neighbours and back to the gallery', 
   for (const [index, variant] of variations.entries()) {
     const html = variationPage(variant, variant.name, '<p>Body</p>');
     const previous = variations[(index + 5) % 6], next = variations[(index + 1) % 6];
-    assert.ok(html.includes(`href="/variations/${previous.id}/" aria-label="Previous direction: ${previous.name}"`), variant.id);
-    assert.ok(html.includes(`href="/variations/${next.id}/" aria-label="Next direction: ${next.name}"`), variant.id);
+    // Still carries no switcher in its header; it keeps the gallery link in its footer.
+    const steps = variant.id !== 'still';
+    assert.equal(html.includes('class="v-switch"'), steps, variant.id);
+    assert.equal(html.includes(`href="/variations/${previous.id}/" aria-label="Previous direction: ${previous.name}"`), steps, variant.id);
+    assert.equal(html.includes(`href="/variations/${next.id}/" aria-label="Next direction: ${next.name}"`), steps, variant.id);
     assert.ok(html.includes('href="/variations/"'));
     assert.ok(html.includes(`/assets/variant-${variant.id}.css`));
     assert.ok(html.includes(`<body class="variant-${variant.id}">`));

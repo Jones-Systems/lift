@@ -1,0 +1,32 @@
+{
+  "code": "S6",
+  "title": "Still",
+  "state": "draft",
+  "summary": "One light travels down the page from dawn to dusk, and it answers when you breathe, change a session or log a set.",
+  "changes": [
+    "The first screen is a sunrise with a large breathing light. Each of five slow breaths opens a petal until the flower is complete.",
+    "Pick the line that sounds like you, and today's session changes in the app screen and in pearls sized by their minutes.",
+    "The week is an arc of moons. Choose a day and the app screen beside it shows that day.",
+    "A figure moves and glows as you go body part by body part, from legs to shoulders.",
+    "Plan, workout and progress all show without a click, and logging a sample set lights a pearl.",
+    "The ruled columns, number lists and the numbered design switcher are gone."
+  ],
+  "build": {
+    "command": "cd apps/form-website && node build.mjs build/still",
+    "output": "apps/form-website/build/still"
+  },
+  "screens": [
+    {
+      "title": "Home: the first breath",
+      "path": "variations/still/"
+    },
+    {
+      "title": "Home: today's session",
+      "path": "variations/still/#today"
+    },
+    {
+      "title": "Home: the working example",
+      "path": "variations/still/#demo"
+    }
+  ]
+}
