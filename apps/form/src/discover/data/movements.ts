@@ -713,8 +713,10 @@ export function searchMovements(items: MovementItem[], options: SearchOptions = 
     }
     return found;
   };
+  let slip = false;
   const likeness = asked.map(word => {
     const exact = weigh(word, sameWord);
+    if (!exact.size) slip = true;
     return exact.size ? exact : weigh(word, nearlySameWord);
   });
 
@@ -740,7 +742,8 @@ export function searchMovements(items: MovementItem[], options: SearchOptions = 
   const close = scored.filter(r => r.found === most);
   const best = Math.max(0, ...close.map(r => r.score));
   return close
-    .filter(r => r.score >= best * 0.2)
+    // A slip like "sqat" is close to many words, so only the strongest guesses are worth showing.
+    .filter(r => r.score >= best * (slip ? 0.6 : 0.2))
     .sort((a, b) => b.score - a.score || a.order - b.order)
     .map(r => r.item);
 }

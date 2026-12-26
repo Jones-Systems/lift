@@ -73,8 +73,26 @@ function Piece({ pick, count, chosen, area, onPress }: { pick: Pick; count: numb
 
 /** Browse by body area: loose pieces of paper to pick from. */
 export function Pieces({ chosen, counts, pick }: { chosen: Pick | null; counts: Record<Pick, number>; pick(next: Pick): void }) {
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={l.strip} accessibilityRole="tablist">
-    {picks.map(name => <Piece key={name} pick={name} count={counts[name]} chosen={name === chosen} area={chosen} onPress={() => pick(name)} />)}
+  const calm = useCalm();
+  const strip = useRef<ScrollView>(null);
+  const places = useRef<Partial<Record<Pick, { x: number; width: number }>>>({});
+  const view = useRef({ at: 0, width: 0 });
+  const shown = useRef(false);
+  // Brings the chosen piece fully into view, however someone got here.
+  const reveal = () => {
+    const place = chosen && places.current[chosen];
+    if (!place || !view.current.width) return;
+    const { at, width } = view.current;
+    if (place.x < at || place.x + place.width > at + width) strip.current?.scrollTo({ x: Math.max(0, place.x - (width - place.width) / 2), animated: shown.current && !calm });
+    shown.current = true;
+  };
+  useEffect(reveal, [chosen]);
+  return <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={l.strip} accessibilityRole="tablist"
+    scrollEventThrottle={32} onScroll={({ nativeEvent }) => { view.current.at = nativeEvent.contentOffset.x; }}
+    onLayout={({ nativeEvent }) => { view.current.width = nativeEvent.layout.width; reveal(); }}>
+    {picks.map(name => <View key={name} onLayout={({ nativeEvent: { layout } }) => { places.current[name] = layout; if (name === chosen && !shown.current) reveal(); }}>
+      <Piece pick={name} count={counts[name]} chosen={name === chosen} area={chosen} onPress={() => pick(name)} />
+    </View>)}
   </ScrollView>;
 }
 

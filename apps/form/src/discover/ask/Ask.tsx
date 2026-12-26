@@ -6,6 +6,7 @@ import { useNav } from '../nav';
 import { TextLink } from '../paper/controls';
 import { Cutout } from '../paper/Cutout';
 import { Icon } from '../paper/Icon';
+import { useSheetFocus } from '../paper/sheetFocus';
 import { fold, Tap, useUnfold } from '../paper/motion';
 import { useSkin, Words } from '../theme';
 import { a, size } from './ask.tokens';
@@ -71,7 +72,9 @@ function Card({ note, spot, box, done }: { note: Note; spot: Spot; box: { w: num
   const below = spot.y + spot.h / 2 < box.h * 0.56;
   const place = below ? { top: spot.y + spot.h / 2 + size.mark / 2 + size.tail } : { bottom: box.h - (spot.y + spot.h / 2) + size.mark / 2 + size.tail };
   const leave = () => setOpen(false);
-  return <View style={a.cover}>
+  const root = useRef<View>(null);
+  useSheetFocus(root, leave);
+  return <View ref={root} style={a.cover}>
     <Pressable accessibilityLabel="Close this note" accessibilityRole="button" onPress={leave} style={a.behind} />
     <Animated.View accessibilityViewIsModal style={[a.card, place, fold(value, below ? 'top' : 'bottom')]}>
       <View style={[a.tail, { left: Math.max(18, Math.min(box.w - 76, middle - size.edge - 13)) }, below ? { top: -size.tail + 1 } : { bottom: -size.tail + 1 }]}>

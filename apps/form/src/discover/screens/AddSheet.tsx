@@ -14,7 +14,7 @@ import { fold, native, useUnfold } from '../paper/motion';
 import { familyShape } from '../paper/shapes';
 import { useCalm, useSkin, Words } from '../theme';
 import { a, size } from './add.tokens';
-import { useSheetFocus } from './addFocus';
+import { useSheetFocus } from '../paper/sheetFocus';
 import { Plan, Sets, Stepper } from './addParts';
 import { nextLoad } from './addWeight';
 

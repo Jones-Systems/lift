@@ -11,6 +11,8 @@ export function useSheetFocus(sheet: RefObject<View | null>, close: () => void) 
     const before = document.activeElement as HTMLElement | null;
     if (!node) return;
     node.tabIndex = -1;
+    // The sheet itself is not a control, so it shows no ring. Its buttons do.
+    node.style.outline = 'none';
     node.focus({ preventScroll: true });
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.stopPropagation(); latest.current(); return; }

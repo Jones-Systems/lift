@@ -10,6 +10,7 @@ import { Round } from '../paper/controls';
 import { Cutout } from '../paper/Cutout';
 import { Icon, type Glyph } from '../paper/Icon';
 import { fold, Tap, useUnfold } from '../paper/motion';
+import { useSheetFocus } from '../paper/sheetFocus';
 import { familyShape, type Shape } from '../paper/shapes';
 import { Torn } from '../paper/Torn';
 import { useCalm, useSkin, useTextScale, Words } from '../theme';
@@ -53,7 +54,9 @@ export function More() {
     { label: 'Settings', icon: 'settings', shape: 'seed', color: p.middle.sheet, press: () => go({ screen: 'settings' }) },
     { label: 'Coach', icon: 'coach', shape: 'tab', color: p.arms.sheet, press: () => nav.open({ kind: 'coach' }) },
   ];
-  return <View style={m.cover} accessibilityViewIsModal testID="more-menu">
+  const root = useRef<View>(null);
+  useSheetFocus(root, nav.close);
+  return <View ref={root} style={m.cover} accessibilityViewIsModal testID="more-menu">
     <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={nav.close} style={m.cover}>
       <Animated.View style={[m.cover, { backgroundColor: skin.veil, opacity: value.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1], extrapolate: 'clamp' }) }]} />
     </Pressable>

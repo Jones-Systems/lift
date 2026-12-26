@@ -38,6 +38,11 @@ describe('movement data', () => {
     expect(searchMovements(movements, { query: 'chair' })[0].id).toBe('sit-to-stand');
     expect(searchMovements(movements, { gear: 'none' }).every(m => m.gear.length === 0)).toBe(true);
   });
+  it('guesses at a slip without offering half the library', () => {
+    const found = searchMovements(movements, { query: 'sqat' });
+    expect(found.length).toBeLessThan(8);
+    expect(found.slice(0, 2).every(m => /squat/i.test(m.name))).toBe(true);
+  });
   it('points every question mark at something that exists', () => {
     for (const note of Object.values(notes)) {
       const route = 'link' in note ? note.link?.route : undefined;

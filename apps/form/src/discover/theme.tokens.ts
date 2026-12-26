@@ -28,9 +28,9 @@ const paper: Skin = {
     legs: { sheet: '#FFCB5C', pale: '#FFF2D0', deep: '#674506', shirt: 0x0f7a65, trim: 0xd9f3e6 },
     hips: { sheet: '#F39A5F', pale: '#FFE9D8', deep: '#7A3513', shirt: 0x235a70, trim: 0xd6eeef },
     chest: { sheet: '#F6B7A2', pale: '#FDEBE4', deep: '#84341F', shirt: 0x0f7a65, trim: 0xd9f3e6 },
-    back: { sheet: '#9AD5DC', pale: '#E0F3F4', deep: '#124D59', shirt: 0xe8663a, trim: 0xffecca },
+    back: { sheet: '#9AD5DC', pale: '#E0F3F4', deep: '#124D59', shirt: 0xeef5f4, trim: 0x0f7a65 },
     arms: { sheet: '#A3BEDA', pale: '#E7EFF7', deep: '#264A6A', shirt: 0xf6b638, trim: 0xfff5da },
-    middle: { sheet: '#A5CF93', pale: '#E8F4E1', deep: '#27582D', shirt: 0xe26a41, trim: 0xffecca },
+    middle: { sheet: '#A5CF93', pale: '#E8F4E1', deep: '#27582D', shirt: 0x2f4f86, trim: 0xffe3a6 },
   },
 };
 
@@ -45,9 +45,9 @@ const harbor: Skin = {
     legs: { sheet: '#F9C66B', pale: '#FDF1DA', deep: '#6A4508', shirt: 0x178473, trim: 0x98eed2 },
     hips: { sheet: '#FFAB69', pale: '#FFEBDA', deep: '#7D3A08', shirt: 0x178473, trim: 0x98eed2 },
     chest: { sheet: '#F4B3A2', pale: '#FCE9E4', deep: '#7E2C1C', shirt: 0x178473, trim: 0x98eed2 },
-    back: { sheet: '#9CCFD6', pale: '#E3F2F3', deep: '#134B53', shirt: 0xd9733a, trim: 0xffe7c9 },
+    back: { sheet: '#9CCFD6', pale: '#E3F2F3', deep: '#134B53', shirt: 0xeef5f4, trim: 0x178473 },
     arms: { sheet: '#B9C8E6', pale: '#EAF0F9', deep: '#2B4270', shirt: 0x178473, trim: 0x98eed2 },
-    middle: { sheet: '#A4D3B0', pale: '#E4F3E8', deep: '#1B5033', shirt: 0xd9733a, trim: 0xffe7c9 },
+    middle: { sheet: '#A4D3B0', pale: '#E4F3E8', deep: '#1B5033', shirt: 0x2b4270, trim: 0xffe7c9 },
   },
 };
 export const skins = { paper, harbor };
