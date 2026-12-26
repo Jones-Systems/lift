@@ -17,7 +17,7 @@ test('first read derives a template from training days and the active plan and w
   const view = f.service.read(f.one.accountId, { ...week, zone: 'Europe/London' });
   assert.equal(view.revision, 0); assert.equal(view.derived, true); assert.equal(view.zone, 'Europe/London');
   assert.deepEqual(view.template, [1, 3, 5].map(weekday => ({ weekday, planId: plan.id })));
-  assert.deepEqual(brief(view.days), ['2027-03-01 planned', '2027-03-03 planned', '2027-03-05 planned',
+  assert.deepEqual(brief(view.days), ['2027-03-03 planned', '2027-03-05 planned',
     '2027-03-08 planned', '2027-03-10 planned', '2027-03-12 planned']);
   assert.deepEqual(f.scheduleRows(), { documents: 0, revisions: 0 });
   rejects(() => f.service.read(f.one.accountId, { from: '2027-03-01', to: '2027-05-02' }), 422, 'schedule_range_too_large');
@@ -45,7 +45,7 @@ test('a shift at revision zero cannot move a replacement suggestion after the or
 });
 
 test('move, skip and shift write one revisioned document; undo by removal restores the previous resolution exactly', t => {
-  const f = scheduleFixture(t);
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z');
   f.createPlan('Upper');
   const base = f.service.read(f.one.accountId, week);
   const move = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 0, kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04' }));
@@ -71,7 +71,7 @@ test('move, skip and shift write one revisioned document; undo by removal restor
 });
 
 test('a move onto an occupied date returns 409 with both choices; swap and shift resolve each', t => {
-  const f = scheduleFixture(t);
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z');
   f.createPlan('Upper');
   const conflict = { expectedRevision: 0, kind: 'move' as const, fromDate: '2027-03-03', toDate: '2027-03-05' };
   rejects(() => f.within(() => f.service.addChange(f.one.accountId, conflict)), 409, 'schedule_date_occupied', details =>
@@ -87,7 +87,7 @@ test('a move onto an occupied date returns 409 with both choices; swap and shift
 });
 
 test('past dates, missing sessions, same-day and distant moves, stale revisions and finished sessions are rejected', t => {
-  const f = scheduleFixture(t);
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z');
   const plan = f.createPlan('Upper');
   const add = (input: Parameters<typeof f.service.addChange>[1]) => f.within(() => f.service.addChange(f.one.accountId, input));
   rejects(() => add({ expectedRevision: 0, kind: 'move', fromDate: '2027-03-01', toDate: '2027-03-04' }), 422, 'schedule_date_in_past');
@@ -166,7 +166,7 @@ test('schedules are per account', t => {
 });
 
 test('a one-day time change writes one revision, reads back on that date only, and undo restores the previous resolution exactly', t => {
-  const f = scheduleFixture(t);
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z');
   f.createPlan('Upper');
   const base = f.service.read(f.one.accountId, week);
   const evening = { kind: 'evening' } as const;
@@ -190,7 +190,7 @@ test('a one-day time change writes one revision, reads back on that date only, a
 });
 
 test('a move can carry a time and undo restores the date and the time together', t => {
-  const f = scheduleFixture(t);
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z');
   f.createPlan('Upper');
   const base = f.service.read(f.one.accountId, week);
   const move = f.within(() => f.service.addChange(f.one.accountId, { expectedRevision: 0, kind: 'move', fromDate: '2027-03-03', toDate: '2027-03-04',
@@ -233,7 +233,7 @@ test('a time change over the stored change limit is refused', t => {
 });
 
 test('a stored document written before the time kind existed decodes and resolves byte-identically', t => {
-  const f = scheduleFixture(t);
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z');
   const plan = f.createPlan('Upper');
   const legacy = JSON.stringify({ zone: 'UTC', template: [{ weekday: 1, planId: plan.id, time: { kind: 'morning' } }, { weekday: 3, planId: plan.id }, { weekday: 5, planId: plan.id }],
     changes: [
@@ -314,7 +314,7 @@ test('a one-off add onto an occupied day keeps both sessions, existing first the
 });
 
 test('a shift with until moves only sessions up to that date; without it every later session moves', t => {
-  const f = scheduleFixture(t);
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z');
   const plan = f.createPlan('Upper');
   mondayWednesdayFriday(f, plan.id);
   const add = (input: Parameters<typeof f.service.addChange>[1]) => f.within(() => f.service.addChange(f.one.accountId, input));

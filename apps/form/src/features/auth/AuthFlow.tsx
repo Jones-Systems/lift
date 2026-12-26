@@ -204,7 +204,8 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; field: boolean } | null>(null);
   const create = mode === 'create';
-  const registrationOpen = capabilities?.authentication.emailPassword.registration === 'allowlist';
+  const registration = capabilities?.authentication.emailPassword.registration;
+  const registrationOpen = registration === 'open' || registration === 'allowlist';
   const minLength = 12; // server signup schema min(12)
   const valid = email.includes('@') && password.length >= (create ? minLength : 1) && (!create || name.trim().length > 0);
 
@@ -225,6 +226,11 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
       else await auth.signIn(email.trim(), password);
       onAuthenticated();
     } catch (e) {
+      if (e instanceof ApiError && (e.code === 'registration_closed' || e.code === 'reserved_email' || e.status === 429)) {
+        setError({ text: e.status === 429 ? 'Too many attempts. Please wait before trying again.' :
+          e.code === 'registration_closed' ? 'New account registration is closed.' : 'Use a different email address.', field: false });
+        return;
+      }
       const invalid = e instanceof ApiError && e.status === 401;
       setError(invalid && create ? { text: ACCOUNT_EXISTS, field: false }
         : { text: invalid ? COPY.invalidCredentials : errorCopy(e), field: invalid });
@@ -235,7 +241,9 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
     <Screen key={mode} testID="screen-email" nav={<Nav back="Sign in" onBack={onBack} />}>
       <Gutter>
         <Title text={create ? 'Create your account' : 'Sign in with email'} testID="a-email-title" />
-        <Subtitle text={create ? 'Form is invite-only for now. Use the email address you were invited with.' : 'Use the email and password for your Form account.'} />
+        <Subtitle text={!create ? 'Use the email and password for your Form account.'
+          : registration === 'allowlist' ? 'Form is invite-only for now. Use the email address you were invited with.'
+          : 'Use your email and choose a password for your Form account.'} />
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32, gap: t.space.s20 }}>
         {!error && notice ? <Notice kind="info" text={notice} captureId="a-email-notice" announce /> : null}

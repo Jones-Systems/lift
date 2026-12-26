@@ -2,6 +2,9 @@ import { BlockList, isIP } from 'node:net';
 import { isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 
+export { registration as registrationConfiguration } from './schemas.js';
+export const accountExportConfiguration = z.boolean().default(false);
+
 export const nonBlankSecret = z.string().regex(/\S/);
 export const authSecretConfiguration = nonBlankSecret.min(32);
 const clientId = z.string().trim().min(1).max(512);

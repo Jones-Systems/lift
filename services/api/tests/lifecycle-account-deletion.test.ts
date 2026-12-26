@@ -161,6 +161,9 @@ test('with the setting on, an account deletes itself completely and leaves every
   for (const { token } of [one, two]) {
     const { items: [plan] } = await f.ok(f.request('/v1/plans', token));
     const { proposal } = await f.ok(f.request('/v1/coach/turn', token, 'POST', { planId: plan.id, message: 'Shorten today to 20 minutes' }));
+    const { session } = await f.ok(f.request('/v1/workout-sessions/active', token));
+    await f.ok(f.request(`/v1/workout-sessions/${session.id}/complete`, token, 'POST',
+      { expectedRevision: session.revision }, 'finish-before-edit'));
     await f.ok(f.request(`/v1/plans/${plan.id}/edits`, token, 'POST', {
       expectedRevision: proposal.expectedPlanRevision, proposalId: proposal.proposalId, operations: proposal.operations,
     }, 'coach-edit'));

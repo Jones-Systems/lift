@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import type { Auth, BetterAuthOptions } from 'better-auth';
 import type { Sqlite } from '../storage.js';
+import { canRegisterEmail } from '../auth.js';
 import type { Registration } from '../schemas.js';
 import { DomainError } from '../errors.js';
 import { assertPrincipalActive } from '../lifecycle/guards.js';
@@ -13,7 +14,7 @@ import { credentialMailFor, eligibleCredential, inTurn, prepareReset, resendEmai
 
 const email = z.email().max(254), password = z.string().min(12).max(128), currentPassword = z.string().min(1).max(128);
 const otp = z.string().regex(/^[0-9]{8}$/), empty = z.object({}).strict();
-const signin = z.object({ email, password, callbackURL: z.string().max(300).optional(), rememberMe: z.boolean().optional() }).strict();
+const signin = z.object({ email, password: currentPassword, callbackURL: z.string().max(300).optional(), rememberMe: z.boolean().optional() }).strict();
 const socialOptions = z.object({
   callbackURL: z.string().max(300).optional(), errorCallbackURL: z.string().max(300).optional(),
   newUserCallbackURL: z.string().max(300).optional(), disableRedirect: z.boolean().optional(),
@@ -54,7 +55,7 @@ const schemas: Record<string, z.ZodType> = {
   [google.path]: challengeRequest,
   [facebook.path]: challengeRequest,
   '/sign-in/social': z.union([google.proof, googleRedirect, appleSignIn, facebook.proof, facebookRedirect]),
-  '/sign-in/email': signin, '/sign-up/email': signin.extend({ name: z.string().trim().min(1).max(100) }),
+  '/sign-in/email': signin, '/sign-up/email': signin.extend({ password, name: z.string().trim().min(1).max(100) }),
   '/sign-out': empty, '/revoke-sessions': empty, '/revoke-other-sessions': empty,
   '/revoke-session': z.object({ token: z.string().min(1).max(4096) }).strict(),
   '/change-password': z.object({ currentPassword, newPassword: password, revokeOtherSessions: z.boolean().optional() }).strict(),
@@ -108,7 +109,11 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
           throw new DomainError(422, 'invalid_request');
       }
     }
-    if (path === '/sign-up/email' && (isPhoneEmail(input!.email as string) || deps.registration.mode === 'closed' || !deps.registration.emails.some(x => x.toLowerCase() === (input!.email as string).toLowerCase()))) throw new DomainError(403, 'registration_unavailable');
+    if (path === '/sign-up/email' && !canRegisterEmail(deps.registration, input!.email as string)) {
+      if (deps.registration.mode === 'closed') throw new DomainError(403, 'registration_closed', 'New account registration is closed.');
+      if (isPhoneEmail(input!.email as string)) throw new DomainError(403, 'reserved_email', 'Use a different email address.');
+      throw new DomainError(403, 'registration_unavailable', 'Registration requires an invited email address.');
+    }
     let signingIn: { id: string; password: unknown } | undefined;
     if (path === '/sign-in/email') {
       const user = deps.db.prepare('SELECT id FROM "user" WHERE email=? COLLATE NOCASE').get(input!.email) as { id: string } | undefined;
@@ -173,6 +178,13 @@ export async function credentialAuthProxy(request: Request, deps: { db: Sqlite; 
       return result = json({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }, 401);
     }
     if (issuedSession && request.signal.aborted) return result = json({ code: issuedSession.error }, 401);
+    if (result.status === 429 && (path === '/sign-up/email' || path === '/sign-in/email')) {
+      const headers = new Headers(result.headers);
+      headers.delete('content-length');
+      const retry = headers.get('x-retry-after');
+      if (retry) headers.set('retry-after', retry);
+      return Response.json({ code: 'TOO_MANY_REQUESTS', message: 'Too many attempts. Please wait before trying again.' }, { status: 429, headers });
+    }
     if (resetRequest && result.status !== 429) result = json({ success: true });
     // Only a real password account can have an expired or exhausted code, so every refused code gets this one response.
     if (resetSubmit && result.status >= 400) {

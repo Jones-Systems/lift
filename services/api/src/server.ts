@@ -39,6 +39,9 @@ import { createMovementAssessmentRoutes, createMovementAssessments, isMovementAs
 import { createManualMeasurements, type ManualMeasurements } from './body/measurements.js';
 import { authSecretConfiguration, browserOriginsConfiguration, clientAddressReader, nonBlankSecret, type TrustedProxyConfiguration } from './configuration.js';
 import { mountActivityRoutes } from './activity/routes.js';
+import { mountLibraryRoutes } from './library/routes.js';
+import { loadLibrary } from './library/loader.js';
+import { setting } from './startup-settings.js';
 import { mountScheduleRoutes } from './schedule/index.js';
 import { mountUiCustomizationRoutes } from './ui-customization/index.js';
 import { mountCustomExerciseRoutes } from './custom-exercises/index.js';
@@ -83,6 +86,9 @@ const deletionRetryMs = 5 * 60 * 1000;
 export type SourceTrainingConfiguration = Pick<SourceTrainingFeedbackBindings, 'registrationWithinWrite' | 'retentionAllowedWithinWrite'>;
 export type ServerConfig = {
   runtimeOwner?: RuntimeOwner;
+  /** Training and account data only. Authentication and session expiry always use live time. */
+  clock?: () => number;
+  libraryRoot?: string;
   publicStagedLifecycleEnabled?: boolean;
   accountDeletion?: AccountDeletionConfiguration & { report?: AccountDeletionReport };
   sourceRequestFactories?: SourceRequestFactoryConfiguration;
@@ -159,6 +165,7 @@ export async function createServer(config: ServerConfig): Promise<FormServer> {
   catch(error) { if(config.runtimeOwner) { try { config.runtimeOwner.close(false); } catch(closeError) { throw new AggregateError([error,closeError],'Server start and owner close failed'); } } throw error; }
 }
 async function createServerCandidate(config: ServerConfig): Promise<FormServer> {
+  const library = setting('FORM_LIBRARY_ROOT', () => loadLibrary(config.libraryRoot));
   const clientAddress = clientAddressReader(config.trustedProxy);
   if (config.adaptiveChanges === true && !config.reviewedAdaptive && !config.sourceAdaptive)
     throw new Error('Adaptive changes require a trusted review source');
@@ -246,9 +253,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   try { storage = closure ?? await openStorage(config.dbPath, selectedMigrations, config.sourceReportedLoad, config.sourceManualRetention,
     undefined, undefined, undefined, undefined, !!config.accountDeletion); }
   catch(error) { runtime?.close(false); throw error; }
+  const clock = config.clock ?? Date.now;
   const db = storage.db, domain = new Domain(db, ['usage-bug-training-feedback-and-source-prescription',
     'usage-bug-training-feedback-source-prescription-and-board-correction'].includes(config.sourceAccountModules?.modules ?? '')
-    ? { sourcePrescription: 'selected-migration-19', ...(config.sourceReportedLoad ? { sourceReportedLoad: config.sourceReportedLoad } : {}) } : {}, previewAccounts);
+    ? { sourcePrescription: 'selected-migration-19', ...(config.sourceReportedLoad ? { sourceReportedLoad: config.sourceReportedLoad } : {}) } : {}, previewAccounts, clock);
   let nutrition: NutritionController | undefined;
   let liveSessions: ReturnType<typeof openLiveSessions> | undefined;
   try {
@@ -401,6 +409,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     });
     app.notFound(c => c.json({ error: { code: 'not_found', message: 'not_found' } }, 404));
     app.get('/health', c => c.json({ status: 'ok', service: 'form-api', release: config.release ?? 'unknown', schemaVersion: (db.prepare('SELECT MAX(version) AS version FROM form_migrations').get() as { version: number }).version }));
+    mountLibraryRoutes(app, library);
     app.get('/v1/capabilities', c => c.json({
       runtimeModules:runtimeReadiness(),
       authentication: {
@@ -587,10 +596,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const preparation = config.sourceFirstPlan ??
       (config.starterFirstPlan === true ? createStarterPreparation(domain) : undefined);
     const firstPlan = createFirstPlanHost(domain, preparation, { writer, afterPlanWriteWithinWrite, starter: !config.sourceFirstPlan });
-    mountScheduleRoutes(app, { domain, writer, context: c => c.get('accountContext'), afterPlanWriteWithinWrite });
+    mountScheduleRoutes(app, { domain, writer, clock, context: c => c.get('accountContext'), afterPlanWriteWithinWrite });
     mountUiCustomizationRoutes(app, { domain, writer, context: c => c.get('accountContext') });
     mountCustomExerciseRoutes(app, { domain, writer, context: c => c.get('accountContext') });
-    if (!closure) mountCoachRoutes(app, { domain, writer, context: c => c.get('accountContext'),
+    if (!closure) mountCoachRoutes(app, { domain, writer, clock, context: c => c.get('accountContext'),
       afterPlanWriteWithinWrite, listExercises: accountId => domain.exercises(accountId) });
     const changed = <T>(c: ApiContext, effect: () => T, sources: (result: T) => readonly FeedbackSourceKey[]): T => {
       const actor = Object.freeze({ ...c.get('accountContext') });
@@ -605,7 +614,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(firstPlan.pending(account(c)) ? { firstPlanPending: true } : {}) }));
     app.get('/v1/me/settings', c => {
       const offer = deletionOffer(account(c), c.get('authUserId')), initiation = publicExport || offer === 'offered';
-      return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
+      return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), registration: { mode: registration.mode }, runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
         status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation, passwordActionReauthentication: initiation,
         phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: offer === 'offered', exportMaxBytes: ACCOUNT_EXPORT_MAX_BYTES, export: publicExport, billingCancellation: 'not_performed' } });
     });
@@ -778,7 +787,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       return c.json(page);
     });
     app.get('/v1/stats', c => c.json(domain.stats(account(c))));
-    app.route('/v1/stats', createTrainingStatsRoutes<Env>({ db, context: c => { const actor = c.get('accountContext'); assertActive(db, actor); return actor; } }));
+    app.route('/v1/stats', createTrainingStatsRoutes<Env>({ db, now: clock, context: c => { const actor = c.get('accountContext'); assertActive(db, actor); return actor; } }));
     app.get('/v1/exercises/:exerciseId/cue-preferences', c => c.json(withActiveWrite(db, c.get('accountContext'), () => domain.cues(account(c), id(c, 'exerciseId')))));
     app.patch('/v1/exercises/:exerciseId/cue-preferences', async c => { const input = await body(c, s.cuePatch);
       return c.json(withActiveWrite(db, c.get('accountContext'), () => domain.patchCues(account(c), id(c, 'exerciseId'), input))); });

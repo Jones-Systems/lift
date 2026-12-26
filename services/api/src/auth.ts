@@ -14,15 +14,19 @@ type Providers = NonNullable<BetterAuthOptions['socialProviders']>;
 export type SocialProviders = Pick<Providers, 'google' | 'apple'> & {
   facebook?: Providers['facebook'] & { limitedLogin?: boolean | undefined };
 };
+export function canRegisterEmail(registration: Registration, email: string): boolean {
+  return !isPhoneEmail(email) && (registration.mode === 'open' ||
+    (registration.mode === 'allowlist' && registration.emails.some(allowed => allowed.toLowerCase() === email.toLowerCase())));
+}
+
 export function createAuth(db: Sqlite, config: {
   baseURL: string; secret: string; trustedOrigins: string[]; registration: Registration; socialProviders?: SocialProviders; phone?: PhoneConfiguration; credentialMail?: CredentialMailPort;
 }): Auth<BetterAuthOptions> {
   const phoneAuth = createPhoneAuth(db, config.phone, config.secret);
   const credentialMail = bindCredentialMail(db, config.credentialMail);
-  const canRegisterEmail = (email: string) => !isPhoneEmail(email) && config.registration.mode === 'allowlist' &&
-    config.registration.emails.some(allowed => allowed.toLowerCase() === email.toLowerCase());
-  const google = config.socialProviders?.google ? createGoogleAuth(canRegisterEmail) : undefined;
-  const facebook = config.socialProviders?.facebook ? createFacebookAuth(canRegisterEmail) : undefined;
+  const eligible = (email: string) => canRegisterEmail(config.registration, email);
+  const google = config.socialProviders?.google ? createGoogleAuth(eligible) : undefined;
+  const facebook = config.socialProviders?.facebook ? createFacebookAuth(eligible) : undefined;
   const options: BetterAuthOptions = {
     appName: 'Form', baseURL: config.baseURL, basePath: '/api/auth', secret: config.secret, database: authDatabase(db),
     trustedOrigins: config.socialProviders?.apple ? [...config.trustedOrigins, 'https://appleid.apple.com'] : config.trustedOrigins,
@@ -32,7 +36,7 @@ export function createAuth(db: Sqlite, config: {
     },
     user: { changeEmail: { enabled: false }, validateUserInfo(data, context) {
       if (data.source.oauth?.providerId === 'apple' && data.source.action === 'create-user' &&
-        (!data.user.email || !canRegisterEmail(data.user.email))) return { error: 'registration_unavailable' };
+        (!data.user.email || !eligible(data.user.email))) return { error: 'registration_unavailable' };
       if (data.source.oauth?.providerId === 'facebook') return facebook?.validateUserInfo(data, context);
       return google?.validateUserInfo(data, context);
     } },
@@ -87,7 +91,7 @@ export function createAuth(db: Sqlite, config: {
         const userId = user.id ?? context?.context.session?.user.id;
         if (typeof userId === 'string') assertPrincipalActive(db, userId);
       } }, create: { before: async (user, context) => phoneAuth.canCreateUser(user, context) ||
-        (canRegisterEmail(user.email) && (user as Record<string, unknown>).phoneNumber == null &&
+        (eligible(user.email) && (user as Record<string, unknown>).phoneNumber == null &&
           (user as Record<string, unknown>).phoneNumberVerified !== true) } },
     },
     telemetry: { enabled: false },

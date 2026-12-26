@@ -22,6 +22,8 @@ export type ResolveInput = ScheduleLog & Readonly<{
   /** Plans whose sessions are visible in the result. */
   plans: Plans;
   workouts: readonly Workout[];
+  /** First civil day on which the generated template could have existed. */
+  templateFrom?: string;
   from: string;
   to: string;
   /** Sessions kept as records, which the log no longer decides. */
@@ -206,7 +208,9 @@ export function resolveSchedule(input: ResolveInput): ScheduleDay[] {
   const first = dayNumber(input.from), last = dayNumber(input.to);
   const slots = timeline(input, input.plans, first, last).sessions(first, last).filter(slot => !input.hidden?.has(idOf(slot)));
   const workouts = assign(slots, input.workouts, input.shared);
-  return slots.map(slot => {
+  // Match workouts first. Neither a workout nor an explicit change is a generated suggestion.
+  const floor = input.templateFrom ? dayNumber(input.templateFrom) : -Infinity;
+  return slots.filter(slot => slot.date >= floor || slot.changeId || workouts.has(slot)).map(slot => {
     const workout = workouts.get(slot);
     return { date: civilFromDay(slot.date), sessionId: idOf(slot), planId: slot.planId, planName: input.plans.get(slot.planId)!.name,
       status: workout && !workout.active ? 'done' : slot.skipped ? 'skipped' : 'planned',
