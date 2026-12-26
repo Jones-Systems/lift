@@ -178,7 +178,7 @@ function Overview({ send, advanced, nav, notice, close, guided, startPhotos, pho
         <AccountRow label={C.overview.manual} detail={C.overview.manualDetail} value={statusValue(advanced, manual)} />
         <AccountRow label={C.overview.checklist} detail={C.overview.checklistDetail} last={!guided} />
         {guided ? <AccountRow testID="body-guided-photos" label="Body Scan" onPress={startPhotos}
-          detail={startPhotos ? 'Take a front and side photo to estimate your proportion ranges on this device. Photos are never saved.' : photoMessage}
+          detail={startPhotos ? 'Prop up your phone and step back while it takes photos to estimate your arm span and leg length. Photos are never saved.' : photoMessage}
           last /> : null}
       </RowGroup>
       <SavedScan controls={savedScan} />

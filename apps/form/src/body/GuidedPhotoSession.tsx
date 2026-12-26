@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ApiError } from '../api/transport';
 import type { BodyScanStore } from '../api/bodyScans';
 import {
-  createPhotoCaptureLifecycle, type CaptureCloseReason, type CaptureFence, type PhotoAnalysisConsent,
+  SCAN_VIEWS, createPhotoCaptureLifecycle, type CaptureCloseReason, type CaptureFence, type PhotoAnalysisConsent,
   type PhotoAnalysisResult, type PhotoCaptureLifecycle,
 } from './capture';
-import { GuidedPhoto } from './GuidedPhoto';
+import { GuidedPhoto, type TypedHeight } from './GuidedPhoto';
 import { qualifiedCapture, type PhotoSession } from './qualifiedCapture';
 import type { SavedBodyScan } from './scan/proportions';
 import { ScanResult } from './ScanResult';
@@ -97,13 +97,15 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
   const [retake, setRetake] = useState(false);
   const owner = useRef<Visit | null>(null);
   const retiring = useRef(false);
+  /** Lets a retake start from the height typed for the scan it replaces. In memory only. */
+  const typedHeight = useRef<TypedHeight | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [cleanup, setCleanup] = useState<'pending' | 'unknown' | null>(null);
   const { saved, remember, remove, reload } = useSavedScan(session, accountId, store);
   const finish = useCallback((reason: CaptureCloseReason, issue?: string) => {
     // Background, account change and unmount also clear a finished result held on screen.
     const original = owner.current;
-    if (reason !== 'cancel' || !original) setFinished(null);
+    if (reason !== 'cancel' || !original) { setFinished(null); typedHeight.current = null; }
     if (!original) return;
     retiring.current = true;
     owner.current = null;
@@ -148,6 +150,7 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
 
   const start = (consented = false) => {
     if (!session || !binding || retiring.current || owner.current || !valid(session, accountId)) return;
+    if (!consented) typedHeight.current = null;
     try {
       const shellSessionGeneration = session.sessionGeneration;
       const active = (): boolean => owner.current === next && valid(session, accountId)
@@ -175,7 +178,7 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
   const complete = (from: Visit, result: PhotoAnalysisResult) => {
     if (owner.current !== from || !from.current()) return;
     setFinished({ session: from.session, accountId, result });
-    // Release the lease and both photos now; only the derived result remains.
+    // Release the lease and the photos now; only the derived result remains.
     finish('cancel');
   };
 
@@ -188,7 +191,9 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
 
   const resultSession = resultCurrent ? finished!.session : null;
   const screen = visit && current && binding ? (
-    <GuidedPhoto lifecycle={visit.lifecycle} Preview={binding.Preview} current={visit.current} consented={visit.consented}
+    <GuidedPhoto lifecycle={visit.lifecycle} Preview={binding.Preview} Live={binding.Live} views={SCAN_VIEWS}
+      savedHeight={async () => await binding.savedHeight?.(visit.session) ?? null} current={visit.current} consented={visit.consented}
+      typedHeight={typedHeight.current} onTypedHeight={height => { typedHeight.current = height; }}
       decide={decision => { if (owner.current === visit) visit.consent = decision; }}
       complete={result => complete(visit, result)} end={visit.end} />
   ) : resultCurrent && resultSession ? (

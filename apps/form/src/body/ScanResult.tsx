@@ -14,7 +14,7 @@ const SHOWN_RATIOS = [
 ] as const satisfies readonly (readonly [ScanRatioId, string])[];
 // Shown instead of the ratios whenever the scan has them.
 const SHOWN_LENGTHS = [['armSpan', 'Arm span'], ['hipToAnkle', 'Hip to ankle']] as const;
-const VIEW_LABEL = { front: 'front photo', side: 'side photo', pair: 'two photos' } as const;
+const VIEW_LABEL = { front: 'front photo', side: 'side photo', pair: 'photos' } as const;
 
 export type ScanSaver = (input: BodyScanSaveInput, key: string) => Promise<SavedBodyScan>;
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed';

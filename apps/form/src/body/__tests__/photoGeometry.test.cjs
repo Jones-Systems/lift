@@ -7,7 +7,8 @@ const { transpileCached } = require('../../integration/tests/fixtures/transpile-
 const { observation, pair, sideTorsoFor, consent, ASPECT } = require('./scanFixture.cjs');
 
 // Pure modules only: the analysis envelope, the scan engine and the saved-proportions shape.
-const allowed = new Set(['capture/analysis.ts', 'scan/bodyScan.ts', 'scan/proportions.ts']);
+const allowed = new Set(['scan/bodyScan.ts', 'scan/proportions.ts',
+  ...['analysis', 'estimate', 'limits', 'observation', 'viewCheck'].map(name => `capture/${name}.ts`)]);
 const modules = new Map();
 function load(relative, from = join(__dirname, '..')) {
   const filename = resolve(from, relative.endsWith('.ts') ? relative : relative + '.ts');
@@ -74,8 +75,8 @@ test('the side view is checked but never changes a number', () => {
   for (const torso of [0.5, 0.569, 0.631, 0.7]) {
     assert.deepEqual(vision(pair(consent, { sideTorso: sideTorsoFor(torso) })), front);
   }
-  assert.deepEqual(estimateBodyScanFromFrames([observation('front', 'f')], [], 'vision'), front);
-  const bent = pair(consent); at(bent.side, 'rightKnee', 0.05);
+  assert.deepEqual(estimateBodyScanFromFrames([{ ...observation('front'), view: 'front' }], [], 'vision'), front);
+  const bent = pair(consent); at(bent.side.frames[0], 'rightKnee', 0.05);
   withheld(vision(bent), 'side', 'knees_bent');
 });
 
@@ -93,8 +94,8 @@ test('landmark scores never narrow a range or raise the confidence', () => {
 
 test('landmark confidence is gated on the required near-side chain only', () => {
   const weak = (name, confidence, view = 'side') => {
-    const value = pair(consent); value[view].joints[name].confidence = confidence;
-    for (const part of ['Shoulder', 'Hip', 'Knee', 'Ankle']) value.side.joints['left' + part].confidence = 0.1;
+    const value = pair(consent); value[view].frames[0].joints[name].confidence = confidence;
+    for (const part of ['Shoulder', 'Hip', 'Knee', 'Ankle']) value.side.frames[0].joints['left' + part].confidence = 0.1;
     return vision(value);
   };
   const limit = SCAN_LIMITS.minScore;
@@ -107,13 +108,13 @@ test('landmark confidence is gated on the required near-side chain only', () => 
   // A left-facing profile uses the left chain.
   const left = pair(consent);
   for (const part of ['Shoulder', 'Hip', 'Knee', 'Ankle']) {
-    left.side.joints['left' + part].confidence = 0.95; left.side.joints['right' + part].confidence = 0.3;
+    left.side.frames[0].joints['left' + part].confidence = 0.95; left.side.frames[0].joints['right' + part].confidence = 0.3;
   }
   assert.equal(vision(left).status, 'estimated');
 });
 
 test('leveling, framing margins, span and hip centering have inclusive endpoints', () => {
-  const edit = (view, change) => { const value = pair(consent); change(value[view]); return vision(value); };
+  const edit = (view, change) => { const value = pair(consent); change(value[view].frames[0]); return vision(value); };
   const cases = [
     ['side', 'not_level', o => { o.capture.pitchDeg = 3.1; }, o => { o.capture.pitchDeg = 3; }],
     ['side', 'not_level', o => { o.capture.rollDeg = -3.1; }, o => { o.capture.rollDeg = -3; }],
@@ -138,7 +139,7 @@ test('leveling, framing margins, span and hip centering have inclusive endpoints
 });
 
 test('straight knees, upright torso, square front and a 90° side profile are required', () => {
-  const edit = (view, change) => { const value = pair(consent); change(value[view]); return vision(value); };
+  const edit = (view, change) => { const value = pair(consent); change(value[view].frames[0]); return vision(value); };
   const knee = deg => 0.1875 * Math.tan((180 - deg) / 2 * Math.PI / 180);
   withheld(edit('side', o => at(o, 'rightKnee', knee(164.9))), 'side', 'knees_bent');
   assert.equal(edit('side', o => at(o, 'rightKnee', knee(165.1))).status, 'estimated');
@@ -158,7 +159,7 @@ test('straight knees, upright torso, square front and a 90° side profile are re
 });
 
 test('capture geometry, people and landmarks abstain before any ratio is computed', () => {
-  const edit = (view, change) => { const value = pair(consent); change(value[view]); return vision(value); };
+  const edit = (view, change) => { const value = pair(consent); change(value[view].frames[0]); return vision(value); };
   for (const change of [
     o => { o.capture.widthPx = 719; o.capture.heightPx = Math.round(719 / ASPECT); o.aspectRatio = 719 / o.capture.heightPx; },
     o => { o.capture.zoomFactor = 2; }, o => { o.capture.zoomFactor = 0.5; }, o => { o.capture.lensType = 'other'; },
@@ -182,15 +183,15 @@ test('capture geometry, people and landmarks abstain before any ratio is compute
 test('malformed envelopes are invalid, never a quiet estimate', () => {
   const edit = change => { const value = pair(consent); change(value); return vision(value); };
   for (const change of [
-    v => { delete v.front.capture; }, v => { v.side.capture.extra = 1; }, v => { v.side.capture.pitchDeg = null; },
-    v => { v.side.capture.motion = 'guessed'; }, v => { v.side.capture.deviceModel = 'iPhone 16'; },
-    v => { v.side.capture.opticalCenter = { x: 0.5, y: 1.2 }; }, v => { v.front.capture.widthPx = 1200.5; },
-    v => { v.side.joints.leftElbow = { x: 0.5, y: 0.3, confidence: 0.9 }; }, v => { v.front.joints.nose.extra = 1; },
-    v => { v.front.uri = 'unexpected'; }, v => { v.side.view = 'front'; }, v => { v.leaseId = 'other'; },
-    v => { v.front.joints.leftHip.x = Infinity; }, v => { v.front.personCount = '1'; },
+    v => { delete v.front.frames[0].capture; }, v => { v.side.frames[0].capture.extra = 1; }, v => { v.side.frames[0].capture.pitchDeg = null; },
+    v => { v.side.frames[0].capture.motion = 'guessed'; }, v => { v.side.frames[0].capture.deviceModel = 'iPhone 16'; },
+    v => { v.side.frames[0].capture.opticalCenter = { x: 0.5, y: 1.2 }; }, v => { v.front.frames[0].capture.widthPx = 1200.5; },
+    v => { v.side.frames[0].joints.leftElbow = { x: 0.5, y: 0.3, confidence: 0.9 }; }, v => { v.front.frames[0].joints.nose.extra = 1; },
+    v => { v.front.uri = 'unexpected'; }, v => { v.front.frames[0].uri = 'unexpected'; }, v => { v.side.view = 'front'; }, v => { v.leaseId = 'other'; },
+    v => { v.front.frames[0].joints.leftHip.x = Infinity; }, v => { v.front.frames[0].personCount = '1'; },
   ]) assert.equal(edit(change), null);
   assert.equal(measurePhotoPair(pair(consent), { ...consent, sideFrameId: consent.frontFrameId }, false), null);
-  assert.equal(observation('front', 'x').capture.motion, 'measured');
+  assert.equal(observation('front').capture.motion, 'measured');
 });
 
 test('ranges come from the measured error and round outward to hundredths', () => {
@@ -226,7 +227,7 @@ function standing({ leg = 0.95, chain = 1.0, away = 2.4, pitch = 0, roll = 0, st
   }
   const g = [-Math.sin(r) * Math.cos(p), -Math.cos(r) * Math.cos(p), Math.sin(p)], deg = 180 / Math.PI;
   return { view: 'front', personCount: 1, poseCount: 1, personAligned: true, aspectRatio: 1, joints, ...(stand ? { stand } : {}),
-    capture: { ...observation('front', 'f').capture, widthPx: size, heightPx: size,
+    capture: { ...observation('front').capture, widthPx: size, heightPx: size,
       pitchDeg: Math.atan2(g[2], -g[1]) * deg, rollDeg: Math.atan2(g[0], -g[1]) * deg,
       ...(lens ? { intrinsics: { fx: FOCAL, fy: FOCAL, cx: size / 2, cy: size / 2 } } : {}) } };
 }
