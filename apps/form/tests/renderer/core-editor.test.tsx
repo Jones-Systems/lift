@@ -122,7 +122,7 @@ describe('Edit workout', () => {
     await wait();
     await press('Start workout');
     await wait();
-    expect(screen.getByText('0 of 8 sets')).toBeTruthy();
+    expect(screen.getByText('0 of 8 sets done')).toBeTruthy();
     expect(screen.getByText('Supported row')).toBeTruthy();
     expect(button('Weight, 17.5 lb')).toBeTruthy();
     await press('Confirm set');
