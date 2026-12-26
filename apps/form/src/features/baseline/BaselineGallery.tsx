@@ -24,7 +24,15 @@ export function BaselineGallery() {
   const state = query?.get('state') ?? 'start';
   const store = useMemo<BaselineStore>(() => {
     let saved = STATES[state] ?? null;
-    return { load: async () => saved, save: async (_, next) => { saved = next; }, clear: async () => { saved = null; } };
+    let status = { pending: false, ended: false };
+    return {
+      load: async () => ({ notes: saved, ...status }), save: async (_, next) => { saved = next; },
+      begin: async () => { status = { pending: true, ended: true }; },
+      finish: async (_, ended) => { status = { pending: false, ended }; },
+      deleteNotes: async (_, next) => { saved = null; status = next; },
+      confirmInjury: async () => { status.pending = false; },
+      clear: async () => { saved = null; status = { pending: false, ended: false }; },
+    };
   }, [state]);
   return <BaselineFlow key={state} accountId="sample" isCurrent={() => true} age={query?.get('age') === 'none' ? null : 30} injury={EMPTY_INJURY} background="regular" store={store}
     place={query?.get('place') === 'settings' ? 'settings' : 'setup'} backLabel="Back" camera={null} onBack={nothing} onDone={nothing} />;

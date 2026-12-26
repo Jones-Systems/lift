@@ -23,7 +23,7 @@ const speech = { availability: async () => ({ available: false, reason: 'unavail
 type Patch = Pick<Onboarding, 'step'> & Partial<Pick<Onboarding, 'answers' | 'preferences'>> & { expectedRevision: number };
 const store = createBaselineStore();
 beforeEach(() => { mockItems.clear(); });
-afterEach(cleanup);
+afterEach(async () => { await cleanup(); jest.restoreAllMocks(); });
 
 const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); await act(async () => undefined); };
 const shows = async (id: string) => { expect(await screen.findByTestId(id)).toBeTruthy(); };
@@ -52,6 +52,52 @@ async function mount(answers: Onboarding['answers'] = {}, step: Onboarding['step
   return { patches, draft: () => draft };
 }
 const hard = (id = 'push-up' as const) => withStep(emptyBaseline(), id, { ...emptyResult('wall'), amount: 4, source: 'typed', effort: 'hard' });
+
+test('a failed or dropped marker write blocks the task, with retry and an optional way out', async () => {
+  await mount(); await press('a-continue');
+  const refused = jest.spyOn(mockItems, 'set').mockImplementationOnce(() => { throw new Error('Unavailable'); })
+    .mockImplementationOnce(() => mockItems);
+  await press('a-continue');
+  await shows('a-baseline-notice');
+  expect(screen.queryByTestId('a-begin')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  await shows('a-baseline-notice');
+  expect(screen.queryByTestId('a-unwell')).toBeNull();
+  expect(refused).toHaveBeenCalledTimes(2);
+  await press('a-skip'); await shows('screen-onboarding-plan');
+  expect(mockItems.size).toBe(0);
+  await press('a-back'); await press('a-continue'); await shows('a-begin');
+  expect(await store.load('synthetic-check')).toMatchObject({ pending: true, notes: null });
+  await press('a-back'); await press('a-skip'); await shows('screen-onboarding-plan');
+  expect(await store.load('synthetic-check')).toBeNull();
+});
+
+test('editing older notes also needs a marker and the old notes cannot clear a failed pain write', async () => {
+  await store.save('synthetic-check', hard());
+  await mount(); await press('a-continue');
+  jest.spyOn(mockItems, 'set').mockImplementationOnce(() => { throw new Error('Unavailable'); });
+  await press('a-note-push-up'); await shows('a-baseline-notice');
+  expect(screen.queryByTestId('a-pain-new')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' })); await shows('a-pain-new');
+  const denied = jest.spyOn(mockItems, 'set').mockImplementation(() => { throw new Error('Unavailable'); });
+  await press('a-pain-new'); await press('a-back'); await shows('a-baseline-unsaved');
+  denied.mockRestore();
+  await cleanup(); await mount({}, 'preferences'); await shows('a-ended');
+  expect(screen.queryByTestId('a-easier')).toBeNull();
+  await press('a-note-push-up'); expect(screen.queryByTestId('a-again')).toBeNull();
+  await press('a-continue'); await press('a-continue'); await shows('screen-onboarding-injury');
+  expect((await store.load('synthetic-check'))?.pending).toBe(true);
+});
+
+test('a failed finish offers Back without losing the pending check', async () => {
+  await mount(); await press('a-continue'); await press('a-continue');
+  await press('a-back');
+  jest.spyOn(mockItems, 'delete').mockImplementation(() => false);
+  await press('a-skip'); await shows('a-baseline-notice');
+  expect(screen.queryByTestId('a-build')).toBeNull();
+  await press('a-back'); await shows('screen-onboarding-coach'); await press('a-continue');
+  await shows('a-ended'); await press('a-skip'); await shows('screen-onboarding-injury');
+});
 
 test('the check comes after the injury and coach questions, can be skipped, and Back reaches it', async () => {
   const { patches } = await mount(); await shows('screen-onboarding-coach'); await press('a-continue');

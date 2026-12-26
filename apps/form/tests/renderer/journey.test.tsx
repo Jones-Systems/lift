@@ -216,6 +216,72 @@ const firstPlan = 'POST /v1/plans/first';
 const build = async () => { await shows('screen-onboarding-plan'); await tap('a-build'); await shows('screen-onboarding-ready'); };
 const restart = async () => { await cleanup(); await openApp(); };
 
+async function reportWarning(failWrite: boolean) {
+  await tap('a-continue'); await tap('a-unwell');
+  const set = mockPhoneStorage.set.bind(mockPhoneStorage);
+  const storage = jest.spyOn(mockPhoneStorage, 'set').mockImplementation((key, value) => {
+    if (failWrite && key.startsWith('form.baseline.')) throw new Error('Storage unavailable');
+    return set(key, value);
+  });
+  try {
+    await tap(failWrite ? 'a-warning-worsening' : 'a-warning-chest_pain_or_pressure');
+    await tap('a-back'); await shows('a-stopped');
+    if (failWrite) await shows('a-baseline-unsaved');
+  } finally { storage.mockRestore(); }
+}
+
+/** Try Build even if it only appears briefly while the device is checking for a stop. */
+async function expectFollowUp(api: FormResources) {
+  const stopped = () => !!screen.queryByTestId('a-ended') || !!screen.queryByTestId('screen-onboarding-injury');
+  const finished = () => !!screen.queryByTestId('screen-onboarding-ready');
+  await until('the check or Build', () => stopped() || ready('a-build') || finished());
+  if (ready('a-build')) await fireEvent.press(screen.getByTestId('a-build'));
+  await until('the result of Build', () => stopped() || finished());
+  expect((await api.plans()).items).toEqual([]);
+  expect(writes.some(write => write.route === firstPlan)).toBe(false);
+  if (screen.queryByTestId('a-ended')) {
+    expect(screen.queryByText('Start the check')).toBeNull();
+    await tap('a-continue');
+  }
+  await shows('screen-onboarding-injury');
+}
+
+test.each(['deleted', 'unsaved'] as const)('a %s warning still blocks Build across restart and opening the injury question', async reason => {
+  const { api } = await setupAccount(email, 30);
+  await reportWarning(reason === 'unsaved');
+  if (reason === 'deleted') { await tap('a-delete-notes'); await shows('a-ended'); }
+  await restart(); await expectFollowUp(api);
+  await restart(); await expectFollowUp(api);
+  expect(writes).toEqual([]);
+  await tap('a-skip'); await shows('screen-onboarding-coach'); await tap('a-continue');
+  await shows('a-ended'); await tap('a-skip'); await build();
+  expect((await api.account()).profile.injuryHistory).toBe('');
+  expect((await api.plans()).items).toEqual([]);
+}, 60_000);
+
+test('Back after deleting a stop cannot build a pending plan from the completed profile', async () => {
+  const { api } = await setupAccount(email, 30);
+  await reportWarning(false); await cleanup();
+  await api.completeOnboarding((await api.account()).onboarding, 'synthetic-other-device');
+  expect((await api.account()).firstPlanPending).toBe(true);
+  writes.length = 0;
+  await openApp(); await shows('a-stopped'); await tap('a-delete-notes'); await shows('a-ended');
+  await tap('a-back'); await expectFollowUp(api);
+  expect(writes).toEqual([]);
+  await tap('a-continue'); await tap('a-check-yes'); await tap('a-continue'); await shows('screen-onboarding-injury-pause');
+  expect(writes.map(write => write.route)).toEqual(['PATCH /v1/me/profile']);
+  await tap('a-continue'); await build();
+  expect((await api.plans()).items).toEqual([]);
+}, 60_000);
+
+test('Back to Coach and skipping the check cannot dismiss an unsaved warning', async () => {
+  const { api } = await setupAccount(email, 30);
+  await reportWarning(true);
+  await tap('a-back'); await shows('screen-onboarding-coach'); await tap('a-continue');
+  await tap('a-skip'); await expectFollowUp(api);
+  expect(writes.some(write => JSON.stringify(write.body).includes('injuryHistory'))).toBe(false);
+}, 60_000);
+
 test('only a confirmed training choice crosses from the check into an account’s starter plan', async () => {
   const first = await setupAccount(email, 30);
   await tap('a-continue'); await tap('a-begin'); await tap('a-add-one'); await tap('a-stop');
@@ -243,7 +309,7 @@ test('only a confirmed training choice crosses from the check into an account’
   const second = await setupAccount(secondEmail, 30);
   const local = createBaselineStore();
   expect(await local.load(second.accountId)).toBeNull();
-  expect((await local.load(first.accountId))?.steps['sit-stand']).toMatchObject({
+  expect((await local.load(first.accountId))?.notes?.steps['sit-stand']).toMatchObject({
     amount: 1, sensation: ['shaky'], effortAt: ['front_thighs'], effort: 'hard', pain: 'none', painAreas: [],
   });
   expect((await second.api.plans()).items).toEqual([]);

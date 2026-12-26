@@ -20,7 +20,7 @@ import {
   type Baseline, type StepResult,
 } from './model';
 import { LINES, STARTING_CHECK, firstWay, placesFor, setupLines, stepOf, type GuideLine, type Protocol, type StepId, type Way } from './protocol';
-import { createBaselineStore, type BaselineStore } from './store';
+import { createBaselineStore, type BaselineStore, type CheckStatus } from './store';
 import { monotonicNow, useHoldTimer } from './timer';
 import { GuideReader, deviceVoice, type GuideVoice, type ReaderState } from './voice';
 
@@ -34,11 +34,8 @@ export type BaselineChoice = { injury: InjuryAnswer | null; background: 'regular
 const GET_CHECKED = 'Pain that is new, worse or hard to place should be checked by a clinician before you train it.';
 const QUIET: ReaderState = { status: 'idle', at: 0, failed: false };
 const deviceStore = createBaselineStore();
-/** What deleting the notes does not undo: a stop, for the rest of that day, and the injury question owed before a plan. In memory only. */
-type AfterDelete = { readonly stopDay: string | null; readonly owed: InjuryAnswer | null };
-const afterDelete = new WeakMap<BaselineStore, Map<string, AfterDelete>>();
-const today = () => new Date().toDateString();
 const ADULTS_ONLY = 'The starting check needs an age of 18 or over, and your answers don’t give one.';
+const ENDED = 'This check has ended for today. Leave it for another day.';
 const flip = <T,>(list: readonly T[] | null, item: T): T[] | null => {
   const next = list?.includes(item) ? list.filter((other) => other !== item) : [...(list ?? []), item];
   return next.length ? next : null;
@@ -101,41 +98,62 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
 
   /* ---------------- saved notes ---------------- */
 
+  // Only the visit that began a check can finish it without an injury answer. After a restart even
+  // apparently harmless notes may predate a failed warning write.
+  const [prior, setPrior] = useState<CheckStatus>({ pending: false, ended: false });
+  const active = useRef(false);
+  const changing = useRef(false);
+  const [failure, setFailure] = useState<{ text: string; retry: () => void } | null>(null);
   const openNotes = () => {
+    if (changing.current) return;
+    setFailure(null);
     setPage({ name: 'loading' });
-    store.load(accountId).then((saved) => {
+    store.load(accountId).then((check) => {
       if (!current()) return;
+      active.current = false;
+      setPrior({ pending: !!check?.pending, ended: !!check?.ended });
       setReadFailed(false);
-      if (saved) setBaseline(saved);
-      setPage({ name: hasResults(saved) ? 'review' : 'start' });
+      setBaseline(check?.notes ?? emptyBaseline(protocol));
+      setPage({ name: hasResults(check?.notes ?? null) ? 'review' : 'start' });
     }, () => { if (current()) { setReadFailed(true); setPage({ name: 'start' }); } });
   };
   useEffect(openNotes, [accountId, store]);
   const keep = (next: Baseline) => {
-    if (!current()) return;
+    if (!current() || changing.current) return;
+    setFailure(null);
     setBaseline(next);
     store.save(accountId, next).then(() => { if (current()) setSaveFailed(false); }, () => { if (current()) setSaveFailed(true); });
   };
-  /** Deleting the notes does not undo a stop from this visit, or the question that has to come before a plan. */
-  const [ended, setEnded] = useState(() => afterDelete.get(store)?.get(accountId)?.stopDay === today());
-  const owed = useRef<InjuryAnswer | null>(afterDelete.get(store)?.get(accountId)?.owed ?? null);
-  const remember = (stop: boolean) => {
-    if (!afterDelete.has(store)) afterDelete.set(store, new Map());
-    afterDelete.get(store)!.set(accountId, { stopDay: stop ? today() : null, owed: owed.current });
+  const transition = (work: () => Promise<void>, next: () => void, text: string) => {
+    if (!current() || changing.current || busy) return;
+    changing.current = true;
+    setFailure(null); setMessage(null);
+    void work().then(() => {
+      changing.current = false;
+      if (current()) next();
+    }, () => {
+      changing.current = false;
+      if (!current()) return;
+      setFailure({ text, retry: () => transition(work, next, text) });
+    });
+  };
+  const enter = (next: () => void) => {
+    // Check again on every entry. A failed cleanup may already have removed the earlier marker.
+    transition(() => store.begin(accountId), () => {
+      active.current = true;
+      next();
+    }, 'We couldn’t save the start of this check. You can try again or leave the check.');
   };
   const erase = () => {
-    if (!current()) return;
-    store.clear(accountId).then(() => {
-      if (!current()) return;
-      const stop = ended || mustStop(baseline);
-      if (stop) setEnded(true);
-      if (input.askInjury) owed.current = injuryWithPain(injury, input);
-      remember(stop);
+    const status = { pending: readFailed || askInjury, ended: readFailed || ended || mustStop(baseline) };
+    transition(() => store.deleteNotes(accountId, status), () => {
+      active.current = false;
+      setPrior(status);
       // Erasing local notes alone is not consent to change a saved training answer.
       setBaseline(emptyBaseline(protocol));
       setReadFailed(false);
       setSaveFailed(false); setMessage(null); setPage({ name: 'start' });
-    }, () => { if (current()) setMessage('These notes could not be deleted. Try again.'); });
+    }, 'These notes could not be deleted. Try again.');
   };
 
   /* ---------------- moving between pages ---------------- */
@@ -205,24 +223,31 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
   };
 
   const input = planInput(baseline, background, injury);
+  const askInjury = prior.pending || input.askInjury;
+  const ended = prior.ended;
   /** The person was told to get an injury checked first, so this never asks them to exercise. */
   const held = needsPause(injury);
   const adult = isAdult(age);
   /** Notes can still be read, changed and deleted. */
   const barred = held || !adult;
-  const offerEasier = !barred && !input.askInjury && input.easierStart;
+  const offerEasier = !barred && !askInjury && input.easierStart;
   useEffect(() => { if (barred && (page.name === 'setup' || page.name === 'do')) { timer.reset(); home(); } }, [barred]);
-  const leave = () => {
-    if (busy || !current()) return;
+  const exit = (next: () => void, abandon = false) => {
+    if (busy || !current() || changing.current) return;
     quiet();
-    if (place !== 'setup') { onDone({ injury: null, background: null }); return; }
-    const ask = input.askInjury ? injuryWithPain(injury, input) : owed.current;
-    if (ask) {
-      if (!input.askInjury) { owed.current = null; remember(ended); }
-      onDone({ injury: ask, background: null }); return;
-    }
-    onDone({ injury: null, background: barred ? null : trainingAnswer(baseline, background, input) });
+    // Back can always abandon a failed save. The plan gate reads the marker independently.
+    if (!active.current || askInjury || (failure && abandon)) { next(); return; }
+    transition(() => store.finish(accountId, ended), () => {
+      active.current = false;
+      next();
+    }, 'We couldn’t save the end of this check. Try again or go back. We may ask about injuries again.');
   };
+  const goBack = () => exit(onBack, true);
+  const leave = () => exit(() => {
+    if (place !== 'setup') { onDone({ injury: null, background: null }); return; }
+    if (askInjury) { onDone({ injury: injuryWithPain(injury, input), background: null }); return; }
+    onDone({ injury: null, background: barred ? null : trainingAnswer(baseline, background, input) });
+  });
 
   /* ---------------- pages ---------------- */
 
@@ -235,6 +260,8 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
     <>
       {notice}
       {message ? <Notice kind="info" text={message} captureId="a-baseline-notice" announce /> : null}
+      {failure ? <Notice kind="error" text={failure.text} captureId="a-baseline-notice" announce
+        action={{ label: 'Try again', onPress: failure.retry }} /> : null}
       {saveFailed ? <Notice kind="error" text="These notes aren’t saved on this phone yet." captureId="a-baseline-unsaved" announce
         action={{ label: 'Try again', onPress: () => keep(baseline) }} /> : null}
     </>
@@ -277,7 +304,7 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
       }
       body = (
         <>
-          {back(backLabel, onBack, place === 'setup' ? skip('Skip', leave) : undefined)}
+          {back(backLabel, goBack, place === 'setup' ? skip('Skip', leave) : undefined)}
           <Gutter>
             <Title text={adult ? 'Want to do a short starting check?' : 'The starting check is for adults'} />
             {adult ? <Subtitle text="At home and at your own pace. You don’t need a camera." /> : null}
@@ -286,7 +313,8 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
             {info}
             {held ? <Notice kind="warning" captureId="a-held" text={pauseText(injury.areas)} />
               : !adult ? <Notice kind="info" captureId="a-adults-only" text={ADULTS_ONLY} />
-              : ended ? <Notice kind="warning" captureId="a-ended" text="You stopped because of how you felt. Leave the check for another day." /> : null}
+              : ended ? <Notice kind="warning" captureId="a-ended" text={ENDED} /> : null}
+            {prior.pending && place === 'setup' ? <Notice kind="info" captureId="a-pain-next" text="Before your plan, we’ll ask what to work around." /> : null}
             {adult ? (
               <>
                 <Txt role="body">Four short parts: sit and stand, push-ups, and a side plank on each side. Each one has easier ways, including sitting down.</Txt>
@@ -301,7 +329,7 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
           </Section>
         </>
       );
-      footer = barred || ended ? <StepFooter label={place === 'setup' ? 'Continue' : 'Done'} onPress={leave} /> : <StepFooter label="Start the check" onPress={() => onward(baseline)} />;
+      footer = barred || ended ? <StepFooter label={place === 'setup' ? 'Continue' : 'Done'} onPress={leave} /> : <StepFooter label="Start the check" onPress={() => enter(() => onward(baseline))} />;
       break;
 
     case 'setup': {
@@ -406,7 +434,7 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
       // What is on the page counts before it is saved, so pain or feeling unsteady can't be stepped around by going back, skipping or starting again.
       const pending = withStep(baseline, step.id, result);
       const clear = mayRepeat(result);
-      const again = clear && !barred && !mustStop(pending) && (!step.extra || extrasOffered(pending, protocol));
+      const again = clear && !barred && !ended && !mustStop(pending) && (!step.extra || extrasOffered(pending, protocol));
       const keepStop = () => { if (!clear) keep(pending); };
       body = (
         <>
@@ -516,28 +544,29 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
 
     default: {
       const stopText = warningMessage(baseline.warnings);
-      const stopped = barred || mustStop(baseline);
+      const stopped = barred || ended || mustStop(baseline);
       const places = areasPhrase(input.painToAdd);
       body = (
         <>
-          {back(backLabel, () => { quiet(); onBack(); })}
+          {back(backLabel, goBack)}
           <Gutter><Title text="Your starting notes" /><Subtitle text="What you did and how it felt. Tap a part to change it." /></Gutter>
-          {notice || message || saveFailed || stopped ? (
+          {notice || message || failure || saveFailed || stopped ? (
             <Section tight>
               {info}
               {stopText ? <Notice kind="warning" captureId="a-stopped" text={stopText} /> : held ? <Notice kind="warning" captureId="a-held" text={pauseText(injury.areas)} />
                 : mustStop(baseline) ? <Notice kind="warning" captureId="a-pain-stop" text={`The check stops here because of the pain you noted. ${GET_CHECKED}`} />
-                : !adult ? <Notice kind="info" captureId="a-adults-only" text={`${ADULTS_ONLY} You can still change or delete these notes.`} /> : null}
+                : !adult ? <Notice kind="info" captureId="a-adults-only" text={`${ADULTS_ONLY} You can still change or delete these notes.`} />
+                : ended ? <Notice kind="warning" captureId="a-ended" text={ENDED} /> : null}
             </Section>
           ) : null}
-          {[core, extras.filter((step) => baseline.steps[step.id] || (!barred && extrasOffered(baseline, protocol)))].map((steps, group) => (steps.length ? (
+          {[core, extras.filter((step) => baseline.steps[step.id] || (!stopped && extrasOffered(baseline, protocol)))].map((steps, group) => (steps.length ? (
             <RowGroup key={group} heading={group ? 'Extras, only if you feel steady and want more' : undefined}>
               {steps.map((step, i) => {
                 const result = resultOf(baseline, step.id);
                 return <AccountRow key={step.id} label={step.title} value={resultLine(step, baseline.steps[step.id])} detail={result ? answerLine(step, result) : null}
                   testID={`a-note-${step.id}`} last={i === steps.length - 1}
-                  onPress={result ? () => show({ name: 'after', step: step.id, result, edit: true })
-                    : stopped || (step.extra && !extrasOffered(baseline, protocol)) ? undefined : () => setup(step.id)} />;
+                  onPress={result ? () => enter(() => show({ name: 'after', step: step.id, result, edit: true }))
+                    : stopped || (step.extra && !extrasOffered(baseline, protocol)) ? undefined : () => enter(() => setup(step.id))} />;
               })}
             </RowGroup>
           ) : null))}
@@ -545,12 +574,12 @@ export function BaselineFlow({ accountId, isCurrent, age, injury, background, pl
             <View style={s.group}>{NOTES.map((text) => <Txt key={text} role="meta" tone="secondary">{text}</Txt>)}</View>
             {place === 'settings' ? <Txt role="body">Changing these notes doesn’t change your plan.</Txt> : (
               <>
-                {input.askInjury ? <Notice kind="info" captureId="a-pain-next" text={places ? `You had pain in your ${places}. Before your plan, we’ll ask what to work around.`
+                {askInjury ? <Notice kind="info" captureId="a-pain-next" text={places ? `You had pain in your ${places}. Before your plan, we’ll ask what to work around.`
                   : 'Before your plan, we’ll ask what to work around.'} /> : null}
                 {offerEasier ? <ToggleRow label="Start with a little less" testID="a-easier" value={baseline.easier} waiting={busy}
                   detail={`${input.because ?? 'You chose an easier start.'} Continue to save “on and off” as your training answer. Switch it off to put your answer back.`}
                   onValueChange={(on) => { if (!busy) keep(withEasierStart(baseline, on)); }} />
-                  : input.askInjury ? null : <Txt role="body">Nothing here changes your first plan.</Txt>}
+                  : askInjury ? null : <Txt role="body">Nothing here changes your first plan.</Txt>}
               </>
             )}
             <PlainAction label="Delete these notes" captureId="a-delete-notes" chevron={null} onPress={erase} />
