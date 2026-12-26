@@ -1,35 +1,35 @@
 /* The weather instruments, set at their own heights along one breeze */
 .sw-shapes{position:relative;overflow-x:clip;background:var(--sw-cream)}
-.sw-shapes-field{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-block:66px 104px;isolation:isolate}
+.sw-shapes-field{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-block:64px 104px;isolation:isolate}
 .sw-shapes-field .sw-section-head{grid-area:1/1/2/3;max-width:none;margin-bottom:0}
 .sw-shapes-field h2{max-width:14.6em;margin-bottom:12px;text-wrap:balance}
 .sw-gauge{position:relative}
 .sw-gauge svg{display:block;width:100%;height:auto;overflow:visible}
 .sw-gauge-art{position:relative;user-select:none;-webkit-tap-highlight-color:transparent}
 .sw-gauge-time{grid-area:2/1}
-.sw-gauge-gear{grid-area:2/2;margin-top:11%}
+.sw-gauge-gear{grid-area:2/2;margin-top:13%}
 .sw-gauge-day{grid-area:1/3/4/4}
-.sw-gauge-time .sw-gauge-art{width:84%;margin:1% 0 1% -9%}
-.sw-gauge-gear .sw-gauge-art{width:93%;margin:0 0 0 -8%}
+.sw-gauge-time .sw-gauge-art{width:80%;margin:1% 0 2% -8%}
+.sw-gauge-gear .sw-gauge-art{width:96%;margin:0 0 3% -9%}
 .sw-gauge-gear .sw-gauge-copy{max-width:340px;margin:0 0 0 2%}
 .sw-gauge-time .sw-gauge-copy{max-width:310px}
-.sw-gauge-day .sw-gauge-art{width:98%;margin:-4% 0 0 -17%}
-.sw-gauge-day .sw-gauge-copy{padding:15% 0 0 39%;margin-right:-8%}
-.sw-gauge-name h3{margin:0 0 2px;font-size:clamp(32px,2.7vw,38px)}
-.sw-gauge-name p{margin:0;font-size:18px;color:var(--sw-muted)}
-.sw-gauge dl{display:grid;gap:12px;margin:14px 0 0}
-.sw-gauge dt{display:flex;align-items:center;gap:8px;margin-bottom:1px;font-size:15px;font-weight:600}
+.sw-gauge-day .sw-gauge-art{width:98%;margin:5% 0 0 -17%}
+.sw-gauge-day .sw-gauge-copy{padding:24% 0 0 39%;margin-right:-8%}
+.sw-gauge h3{margin:0;font-size:clamp(32px,2.7vw,38px)}
+.sw-gauge dl{display:grid;gap:14px;margin:12px 0 0}
+.sw-gauge dt{display:flex;align-items:center;gap:8px;margin-bottom:1px;font-size:16px;font-weight:600}
 .sw-gauge dd{margin:0}
 .sw-gauge dt .sw-tell{flex:none;width:32px}
 .sw-shifts dt{color:var(--sw-honey-deep)}
-.sw-shifts dd{font-size:17px;line-height:1.45}
+.sw-shifts dd{font-size:18px;line-height:1.45}
 .sw-holds dt{color:var(--sw-euc)}
 .sw-holds dd{font-family:var(--sw-display);font-size:22px;line-height:1.2;letter-spacing:-.01em;color:var(--sw-euc);text-wrap:balance}
-.sw-shapes .sw-shapes-note{grid-area:3/1/4/3;margin-top:18px;max-width:52em}
-.sw-peg-name{font:21px var(--sw-display);fill:#3a1731}
-.sw-sign{font:24px var(--sw-display);fill:#fffaf0}
-.sw-signpost{transition:transform .7s cubic-bezier(.3,1.9,.5,1);transform:scale(.92)}
-.sw-signpost.is-now{transform:scale(1.08)}
+.sw-shapes .sw-shapes-note{grid-area:3/1/4/3;margin-top:20px;max-width:52em}
+.sw-peg-name{font:26px var(--sw-display);fill:#3a1731}
+.sw-sign{font:27px var(--sw-display);fill:#fffaf0}
+.sw-gauge-day [data-gauge]{cursor:pointer}
+.sw-signpost{transition:transform .5s ease;transform:scale(.94)}
+.sw-signpost.is-now{transform:scale(1.04)}
 .sw-gauge .sw-patch{position:absolute;z-index:-2;inset:0 auto auto 0}
 .sw-shapes .sw-draught{position:absolute;z-index:-1;left:0;top:66px;width:100%;height:auto;overflow:visible;fill:none;stroke:var(--sw-honey);stroke-linecap:round;pointer-events:none}
 .sw-draught path{stroke-width:3.4;opacity:.72;stroke-dasharray:1 1.1}
@@ -52,8 +52,8 @@
 .sw-opening button{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;cursor:pointer}
 .sw-opening-art{display:block}
 .sw-pane{display:block;width:100%;height:auto;overflow:visible}
-.sw-opening:not(.sw-opening-long) .sw-pane{transform-origin:46% 96%;transition:transform .7s cubic-bezier(.3,1.7,.5,1)}
-.sw-opening-path.is-chosen .sw-pane,.sw-opening-chair.is-chosen .sw-pane{transform:scale(1.09)}
+.sw-opening:not(.sw-opening-long) .sw-pane{transform-origin:46% 96%;transition:transform .6s cubic-bezier(.3,.1,.3,1)}
+.sw-opening-path.is-chosen .sw-pane,.sw-opening-chair.is-chosen .sw-pane{transform:scale(1.06)}
 .sw-opening-name{position:relative;display:inline-block;font-size:clamp(23px,1.95vw,28px);line-height:1.1}
 .sw-chosen-line{position:absolute;left:0;top:calc(100% - 1px);width:100%;height:11px;overflow:visible;fill:none;stroke:var(--sw-honey);stroke-width:5;stroke-linecap:round}
 .sw-chosen-line path{stroke-dasharray:1 1.1;stroke-dashoffset:1.06}
@@ -69,42 +69,73 @@
 .sw-opening-chair{margin:44px 0 0 13%}
 .sw-opening-chair .sw-opening-art{width:88%;margin:0 0 14px -4%}
 .sw-starting-app{grid-area:1/4/3/5;justify-self:end;width:min(300px,25vw)}
-.sw-starting-app .sw-fine{min-height:3em;margin-bottom:14px;padding-inline:8px;text-align:center;text-wrap:balance;color:#54474f}
+.sw-starting-app .sw-starting-says{max-width:none;margin:0 0 14px;font-size:16px;line-height:1.4;text-align:center;text-wrap:balance}
+.sw-starting-says strong{display:block;margin-bottom:2px;font:400 23px/1.2 var(--sw-display);color:var(--sw-plum)}
 .sw-carry{position:absolute;z-index:-1;left:0;top:76px;width:100%;height:auto;overflow:visible;fill:none;stroke:var(--sw-honey);stroke-width:3.4;stroke-linecap:round;pointer-events:none}
 .sw-carry path{opacity:.8;stroke-dasharray:1 1.1;stroke-dashoffset:1.06}
 .sw-carry .is-chosen{stroke-dashoffset:0;transition:stroke-dashoffset .9s cubic-bezier(.4,.1,.3,1)}
 .sw-wallfoot{position:absolute;left:50%;bottom:46px;width:max(1440px,100vw);margin-left:calc(max(1440px,100vw)/-2);height:auto;overflow:visible;pointer-events:none}
 @media(max-width:1180px){
-  .sw-shapes-field .sw-section-head>p:last-child,.sw-wall .sw-section-head>p:last-child{font-size:17px}
+  .sw-shapes-field .sw-section-head>p:last-child,.sw-wall .sw-section-head>p:last-child{font-size:18px}
+  .sw-shapes-field .sw-section-head>p:last-child{max-width:28em}
   .sw-holds dd{font-size:21px}
-  .sw-shifts dd,.sw-gauge-name p{font-size:17px}
+  .sw-shifts dd{font-size:17px}
+  .sw-opening-long .sw-opening-art{width:92%;margin:14px 0 8px 2%}
+  .sw-wall{grid-template-columns:27% 21% 20% minmax(0,1fr)}
+  .sw-starting-app{width:280px}
+  .sw-starting-app .sw-starting-says{margin-inline:-12px}
 }
-@media(max-width:900px){
-  .sw-shapes-field{display:block;padding-block:46px 122px}
+@media(max-width:1000px){
+  .sw-shapes-field .sw-section-head>p:last-child{max-width:24em}
+  .sw-gauge-time .sw-gauge-copy,.sw-gauge-gear .sw-gauge-copy{padding-right:16px}
+  .sw-gauge h3{font-size:30px}
+  .sw-gauge-gear .sw-gauge-art,.sw-gauge-time .sw-gauge-art{margin-left:0}
+  .sw-gauge-gear .sw-gauge-art{width:100%}
+  .sw-gauge-day .sw-gauge-copy{margin-right:0}
+  .sw-peg-name{font-size:30px;letter-spacing:-.02em}
+}
+@media(max-width:900px){.sw-roof{left:calc(50% + (100vw - 40px)*.2733)}}
+/* On a phone each instrument is one compact row, and the vane stands on the roof at the left. */
+@media(max-width:760px){
+  .sw-shapes-field{--vane:min(55vw - 22px,230px);display:flow-root;padding-block:24px 74px}
+  .sw-shapes .sw-shapes-note{margin-top:10px;text-wrap:pretty}
   .sw-shapes .sw-draught-wide{display:none}
-  .sw-shapes .sw-draught-near{display:block;top:0;left:-20px;width:calc(100% + 40px);height:min(77vw,330px)}
-  .sw-gauge{margin-top:24px}
+  .sw-shapes .sw-draught-near{display:block;top:0;left:-20px;width:calc(100% + 40px);height:240px}
+  .sw-gauge h3{font-size:29px;line-height:1.1}
   .sw-gauge .sw-gauge-copy{max-width:none;margin:0;padding:0}
-  .sw-gauge dl{grid-template-columns:1fr 1fr;gap:12px 20px;margin-top:10px}
-  .sw-gauge-time{margin-top:6px}
-  .sw-gauge-time .sw-gauge-art{width:min(57%,250px);margin:0 -5% 0 auto}
-  .sw-gauge-time .sw-gauge-name{position:absolute;left:0;top:52px;max-width:36%}
-  .sw-gauge-gear .sw-gauge-art{width:min(88%,350px);margin:0 auto 2px}
-  .sw-gauge-day{margin-top:30px;padding-top:62px}
-  .sw-gauge-day .sw-gauge-name{position:absolute;left:0;top:0}
-  .sw-gauge-day .sw-gauge-art{width:min(80%,310px);margin:0 auto}
-  .sw-gauge-day dl{gap:16px 44px;margin-top:-4px}
-  .sw-shapes .sw-shapes-note{display:grid;grid-template-columns:1fr 1fr;gap:64px;max-width:none;margin-top:14px}
-  .sw-roof{left:50%}
+  .sw-gauge dl{gap:6px;margin-top:6px}
+  .sw-gauge dl div{font-size:17px;line-height:1.4}
+  .sw-gauge dt,.sw-gauge dd{display:inline;margin:0;font-size:17px;line-height:inherit}
+  .sw-gauge dt{margin-right:5px}
+  .sw-gauge dt .sw-tell{display:none}
+  .sw-gauge .sw-holds{line-height:1.3}
+  .sw-gauge .sw-holds dd{font-size:19px}
+  .sw-gauge-time{display:grid;grid-template-columns:minmax(0,1fr) min(37%,210px);align-items:center;gap:16px;margin-top:20px}
+  .sw-gauge-time .sw-draught-near{top:-18px}
+  .sw-gauge-time .sw-gauge-art{grid-area:1/2;width:116%;margin:0 0 0 -7%}
+  .sw-gauge-time .sw-gauge-copy{grid-area:1/1}
+  .sw-gauge-gear{margin-top:14px}
+  .sw-gauge-gear .sw-gauge-art{width:min(100%,300px);margin:0 auto 4px}
+  .sw-gauge-day{display:grid;grid-template-columns:var(--vane) minmax(0,1fr);column-gap:10px;margin-top:30px}
+  .sw-gauge-day .sw-draught-near{top:-22px}
+  .sw-gauge-day .sw-gauge-art{grid-area:1/1/3/2;align-self:start;width:104%;margin:0 0 0 -4%}
+  .sw-gauge-day .sw-gauge-copy,.sw-gauge-day dl{display:contents}
+  .sw-gauge-day h3{grid-area:1/2}
+  .sw-gauge-day .sw-shifts{grid-area:2/2;margin-top:6px}
+  .sw-gauge-day .sw-holds{grid-area:3/1/4/3;margin:12px 0 0 calc(var(--vane)*.48 + 26px)}
+  .sw-peg-name{font-size:25px;letter-spacing:0}
+  .sw-sign{font-size:31px}
+  .sw-roof-line{top:-88px}
+  .sw-roof{left:calc(20px + min(55vw - 22px,230px)*.48)}
 }
-@media(max-width:900px){
+@media(max-width:960px){
   .sw-carry{display:none}
   .sw-wall{display:block;padding-block:52px 156px}
   .sw-wall .sw-section-head{margin-bottom:18px}
   .sw-opening{margin:0 0 26px}
   .sw-opening .sw-opening-art{width:46%;margin:0 0 12px}
-  .sw-starting-app{width:min(100%,264px);margin:0 auto}
-  .sw-starting-app .sw-fine{margin-inline:-28px}
+  .sw-starting-app{width:min(100%,284px);margin:0 auto}
+  .sw-starting-app .sw-starting-says{margin-inline:-24px}
   /* Ready to choose: the three openings stand in a row, with the chosen text and the phone right under them. */
   .sw-wall.is-live{display:grid;grid-template-columns:1.32fr .92fr .92fr;column-gap:14px}
   .is-live .sw-section-head{grid-area:1/1/2/4}
@@ -119,7 +150,9 @@
   .is-live .sw-starting-app{grid-area:4/1/5/4;margin-top:10px}
 }
 /* A tablet has room for the chosen text and the phone side by side. */
-@media(min-width:620px) and (max-width:900px){
+@media(min-width:620px) and (max-width:960px){
+  .is-live .sw-section-head{margin-bottom:34px}
+  .is-live .sw-opening-long .sw-opening-art{width:88%;margin-inline:7% 0}
   .is-live .sw-opening-copy{grid-area:3/1/4/2;margin-top:64px}
   .is-live .sw-opening-copy p{font-size:20px}
   .is-live .sw-starting-app{grid-area:3/2/4/4;margin-top:22px}

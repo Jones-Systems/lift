@@ -25,19 +25,19 @@ const dial = art('sw-dial', '0 0 500 470', `<path d="M36 262A214 196 0 0 1 464 2
 <path data-shadow d="${light.shadow}" fill="#3a1731" opacity=".3"/><path d="M226 268L282 252V160C262 190 240 226 226 268Z" fill="#5b2a4e"/><path d="M282 252V160L290 166V256Z" fill="#7a4069"/>
 ${sprig(352, 448, .95)}${sprig(150, 450, .72, 1)}`);
 
-const patch = art('sw-patch', '0 0 500 400', '<path d="M42 62C96 6 214 26 306 20S474 40 484 128 458 292 386 342 214 388 128 356 12 262 14 182 14 92 42 62Z" fill="#f5e7cb"/>');
-const pegs = [[96, 'machine'], [250, 'dumbbell'], [404, 'just you']];
-const rail = art('sw-rail', '0 0 500 400', `<g transform="rotate(-2 250 110)"><rect x="24" y="70" width="456" height="86" rx="22" fill="#b57f3f" opacity=".55"/><rect x="22" y="60" width="456" height="86" rx="22" fill="#dcae74"/><path d="M44 78C150 70 260 84 456 74M40 134C160 126 300 140 460 130" stroke="#c08c4c" stroke-width="2.6" stroke-linecap="round" fill="none" opacity=".7"/><path d="M300 104c30-8 60-8 88 0" stroke="#c08c4c" stroke-width="2.6" stroke-linecap="round" fill="none" opacity=".5"/>
+const patch = art('sw-patch', '0 34 500 280', '<path d="M40 90C92 40 214 54 306 48S474 62 484 128 456 240 384 280 214 312 128 290 14 218 14 164 16 114 40 90Z" fill="#f5e7cb"/>');
+const pegs = [[92, 'machine'], [256, 'dumbbell'], [410, 'just you']];
+const rail = art('sw-rail', '0 34 500 280', `<g transform="rotate(-1.2 250 104)"><rect x="18" y="62" width="466" height="88" rx="18" fill="#b57f3f" opacity=".45"/><rect x="16" y="54" width="466" height="88" rx="18" fill="#d9b07c"/><path d="M38 70C150 63 260 76 460 67M36 130C160 122 300 136 464 126" stroke="#c08c4c" stroke-width="2.4" stroke-linecap="round" fill="none" opacity=".6"/>
 ${pegs.map(([x, name]) => `<text x="${x}" y="100" text-anchor="middle" class="sw-peg-name">${name}</text>`).join('')}</g>
-${pegs.map(([x], index) => `<g transform="translate(${x} ${135 - index * 5})"><ellipse cx="5" cy="7" rx="14" ry="12" fill="#7a4e22" opacity=".4"/></g>`).join('')}
-<g transform="translate(96 137)"><g data-swing="machine"><g transform="scale(.88)"><path d="M0 0V44" stroke="#3f1c36" stroke-width="6"/><rect x="-10" y="38" width="20" height="34" rx="10" fill="none" stroke="#3f1c36" stroke-width="6"/><path d="M-3 68L-48 144M3 68L48 144" stroke="#3f6256" stroke-width="11" stroke-linecap="round"/><path d="M-3 68L-48 144" stroke="#5f7f73" stroke-width="11" stroke-linecap="round"/><rect x="-60" y="134" width="120" height="26" rx="13" fill="#e0a33b"/><path d="M-30 136v22M-15 136v22M0 136v22M15 136v22M30 136v22" stroke="#c4862a" stroke-width="3"/><rect x="-66" y="131" width="16" height="32" rx="7" fill="#3f1c36"/><rect x="50" y="131" width="16" height="32" rx="7" fill="#3f1c36"/></g></g></g>
-<g transform="translate(250 131)"><g data-swing="dumbbell"><path d="M0 0L-32 162M0 0L32 162" stroke="#b57f3f" stroke-width="6" stroke-linecap="round"/>${dumbbell(0, 172, .84)}<path d="M-32 160v24M32 160v24" stroke="#8a560c" stroke-width="14" stroke-linecap="round"/><path d="M-32 160v22M32 160v22" stroke="#dcae74" stroke-width="11" stroke-linecap="round"/></g></g>
-${pegs.map(([x], index) => `<g transform="translate(${x} ${135 - index * 5})"><circle r="12" fill="#a5682c"/><circle cx="-2" cy="-3" r="8.5" fill="#f0d3a2"/></g>`).join('')}`);
+${pegs.map(([x], index) => `<g transform="translate(${x} ${129 - index * 3})"><ellipse cx="4" cy="6" rx="13" ry="11" fill="#7a4e22" opacity=".35"/></g>`).join('')}
+<g transform="translate(92 131)"><g data-swing="machine"><g transform="scale(.76)"><path d="M0 0V44" stroke="#3f1c36" stroke-width="5"/><rect x="-9" y="38" width="18" height="34" rx="9" fill="none" stroke="#3f1c36" stroke-width="5"/><path d="M-3 68L-46 146M3 68L46 146" stroke="#3f6256" stroke-width="9" stroke-linecap="round"/><path d="M-46 146H46" stroke="#3f1c36" stroke-width="22" stroke-linecap="round"/><path d="M-30 146H30" stroke="#7a4069" stroke-width="22"/></g></g></g>
+<g transform="translate(256 127)"><g data-swing="dumbbell"><path d="M0 0L-23 134M0 0L23 134" stroke="#b57f3f" stroke-width="5" stroke-linecap="round"/>${dumbbell(0, 140, .66)}<path d="M-23 130v20M23 130v20" stroke="#8a560c" stroke-width="12" stroke-linecap="round"/><path d="M-23 130v18M23 130v18" stroke="#d9b07c" stroke-width="9" stroke-linecap="round"/></g></g>
+${pegs.map(([x], index) => `<g transform="translate(${x} ${129 - index * 3})"><circle r="11" fill="#a5682c"/><circle cx="-2" cy="-3" r="7.5" fill="#e8c794"/></g>`).join('')}`);
 
-const vane = art('sw-vane', '-190 -178 380 352', `<path d="M0-4V900" stroke="#3f1c36" stroke-width="9"/>
+const vane = art('sw-vane', '-190 -146 380 280', `<path d="M0-4V900" stroke="#3f1c36" stroke-width="9"/>
 <path d="M-128 66C-90 58-40 66 0 66S90 58 128 66" stroke="#3f1c36" stroke-width="6" stroke-linecap="round" fill="none"/><circle cy="66" r="11" fill="#e0a33b"/><path d="M-30 66C-30 92-12 104 0 106 12 104 30 92 30 66" stroke="#3f1c36" stroke-width="4" fill="none"/>
-<g transform="translate(-118 64)"><g class="sw-signpost" data-sign="calm"><g data-swing="calm"><path d="M-22 0V18M22 0V18" stroke="#3f1c36" stroke-width="3"/><path d="M-44 16C-20 11 20 13 44 16 50 28 49 44 44 56 18 60-20 59-45 55-50 42-50 28-44 16Z" fill="#2f5547"/><text y="44" text-anchor="middle" class="sw-sign">calm</text></g></g></g>
-<g transform="translate(116 64)"><g class="sw-signpost is-now" data-sign="strength"><g data-swing="strength"><path d="M-30 0V18M30 0V18" stroke="#3f1c36" stroke-width="3"/><path d="M-60 16C-24 12 22 12 60 15 66 28 65 44 60 56 24 60-24 60-60 55-66 42-66 28-60 16Z" fill="#7a4069"/><text y="44" text-anchor="middle" class="sw-sign">strength</text></g></g></g>
+<g transform="translate(-116 64)"><g class="sw-signpost" data-sign="calm"><g data-swing="calm"><path d="M-24 0V18M24 0V18" stroke="#3f1c36" stroke-width="3"/><path d="M-50 16C-20 13 20 14 50 16 54 28 54 46 50 59 20 62-20 61-51 58-55 44-54 28-50 16Z" fill="#2f5547"/><text y="46" text-anchor="middle" class="sw-sign">calm</text></g></g></g>
+<g transform="translate(114 64)"><g class="sw-signpost is-now" data-sign="strength"><g data-swing="strength"><path d="M-34 0V18M34 0V18" stroke="#3f1c36" stroke-width="3"/><path d="M-70 16C-24 13 22 13 70 15 74 28 74 46 70 59 24 62-24 62-70 58-75 44-74 28-70 16Z" fill="#7a4069"/><text y="46" text-anchor="middle" class="sw-sign">strength</text></g></g></g>
 <g data-turn><path d="M-124 0H124" stroke="#3f1c36" stroke-width="8" stroke-linecap="round"/><path d="M112-20C126-12 140-6 156 0 140 6 126 12 112 20 118 8 118-8 112-20Z" fill="#e0a33b"/><path d="M-158-20C-142-22-124-18-114-14L-102 0-114 14C-124 18-142 22-158 20L-144 0Z" fill="#5f7f73"/>
 <path d="M96-8C60-34 26-52-14-60-52-68-92-64-132-44" stroke="#3f1c36" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M0-4V-56" stroke="#3f1c36" stroke-width="7"/>
 <g fill="#5b2a4e"><path d="M-132-44C-150-72-180-80-186-78-184-54-162-38-132-44Z"/><path d="M-92-60C-104-96-134-116-150-116-150-88-126-62-92-60Z"/><path d="M-48-66C-50-104-74-130-92-136-98-106-82-76-48-66Z"/><path d="M-4-60C6-96-8-126-24-138-40-112-34-78-4-60Z"/><path d="M38-46C56-74 52-102 42-116 20-98 18-68 38-46Z"/></g>
@@ -47,21 +47,21 @@ const vane = art('sw-vane', '-190 -178 380 352', `<path d="M0-4V900" stroke="#3f
 const moves = '<svg class="sw-tell" viewBox="0 0 40 24" aria-hidden="true" focusable="false"><path d="M2 15C10 7 17 8 23 13S35 18 34 10 24 4 25 11" fill="none" stroke="#e0a33b" stroke-width="3.4" stroke-linecap="round"/></svg>';
 const holds = '<svg class="sw-tell" viewBox="0 0 40 24" aria-hidden="true" focusable="false"><path d="M20 21V11" stroke="#2f5547" stroke-width="3" stroke-linecap="round"/><path d="M20 13C10 13 6 8 6 2 15 1 20 5 20 13ZM20 11C20 4 25 0 33 1 34 8 29 12 20 11Z" fill="#5f7f73"/><path d="M6 22H34" stroke="#2f5547" stroke-width="3" stroke-linecap="round"/></svg>';
 const shapes = [
-  ['time', 'Time', 'How long you have today.', 'The number of sets, and whether the finisher is today or another day.', 'The movement patterns you train.', dial],
-  ['gear', 'Equipment', 'What is within reach.', 'Which version of each movement you do: machine, dumbbell or bodyweight.', 'The order of the session, and what it is for.', patch + rail],
-  ['day', 'The day itself', 'How you are arriving.', 'Whether today is a strength day or a calmer mobility day.', 'The shape of your week. Strength moves, it does not disappear.', vane]
+  ['time', 'Time', 'How many sets, and which day the finisher falls on.', 'The movement patterns you train.', dial],
+  ['gear', 'Equipment', 'Which version you do: machine, dumbbell or bodyweight.', 'The order of the session, and what it is for.', patch + rail],
+  ['day', 'The day itself', 'You choose: a strength day, or a calmer mobility day.', 'The shape of your week. Strength moves, it does not disappear.', vane]
 ];
 const air = (name, box, paths) => `<svg class="sw-draught ${name}" viewBox="${box}"${name.includes('near') ? ' preserveAspectRatio="none"' : ''} aria-hidden="true" focusable="false" data-air>${paths.map(d => `<path pathLength="1" d="${d}"/>`).join('')}</svg>`;
 // On a narrow page each instrument has its own stretch of the breeze.
 const near = {
-  time: ['M-160 206C-60 170 56 190 130 172S290 96 380 88 480 66 560 56', 'M-160 222C-40 186 70 204 160 184S340 126 560 106'],
-  gear: ['M-160 200C-30 140 70 186 150 212S290 236 330 180 296 122 280 168 380 210 560 112', 'M-160 226C-10 190 100 222 190 240S360 232 560 156'],
-  day: ['M-160 200C-60 170 40 210 120 180S250 60 330 70 350 130 300 118 330 20 560 30', 'M-160 236C-40 214 70 240 160 214S300 130 560 90']
+  time: ['M-20 20C60-4 140-2 214 26S300 82 420 48', 'M-20 24C60 2 146 4 226 44S320 96 420 76'],
+  gear: ['M-20 150C40 112 110 142 190 156S300 178 330 134 304 88 290 122 350 158 420 96', 'M-20 168C60 136 130 158 210 167S350 172 420 126'],
+  day: ['M-20 126C40 106 76 116 118 88S170 14 232 4 330 22 420-6', 'M-20 152C50 134 94 140 134 108S176 26 234 14 330 30 420 14']
 };
-const instrument = ([id, name, hint, changes, stays, picture]) => `<article class="sw-gauge sw-gauge-${id}">
-          ${air(`sw-draught-near sw-draught-${id}`, '0 0 390 300', near[id])}
+const instrument = ([id, name, changes, stays, picture]) => `<article class="sw-gauge sw-gauge-${id}">
+          ${air(`sw-draught-near sw-draught-${id}`, '0 0 390 240', near[id])}
           <div class="sw-gauge-art" data-gauge="${id}">${picture}</div>
-          <div class="sw-gauge-copy"><div class="sw-gauge-name"><h3>${name}</h3><p>${hint}</p></div>
+          <div class="sw-gauge-copy"><h3>${name}</h3>
             <dl><div class="sw-shifts"><dt>${moves}Changes</dt><dd>${changes}</dd></div><div class="sw-holds"><dt>${holds}Stays</dt><dd>${stays}</dd></div></dl></div>
         </article>`;
 
@@ -93,15 +93,15 @@ const newPath = art('sw-pane', '-38 -14 318 524', `<defs><linearGradient id="sw-
 const shade = blind(ajar.blind);
 const calmChair = art('sw-pane', '-34 -24 268 330', `<defs><clipPath id="sw-arch-c"><path d="M0 256V100a100 100 0 0 1 200 0v156z"/></clipPath></defs>
 <g clip-path="url(#sw-arch-c)"><rect width="200" height="256" fill="#f1dfe8"/><path d="M116 40L186 14V120L116 150Z" fill="#fff7ee" opacity=".7"/><path d="M0 216H200V256H0Z" fill="#dcb9a4"/>
-<path d="M84 230V244M182 230V244" stroke="#7a4e22" stroke-width="7" stroke-linecap="round"/><path d="M86 226V146C86 112 104 100 132 100S180 112 180 146V226Z" fill="#c4862a"/><path d="M96 200V148C96 122 110 112 132 112S170 122 170 148V200Z" fill="#e0a33b"/><path d="M92 190H174V222H92Z" fill="#efc27a"/><path d="M76 176C76 164 100 164 100 178V232H76ZM166 178C166 164 190 164 190 176V232H166Z" fill="#c4862a"/><path d="M104 112C118 104 146 104 158 110L150 168C140 164 126 164 112 170Z" fill="#fffdf8"/><path d="M107 126C122 120 142 120 156 124M109 146C124 140 140 140 153 144" stroke="#7a4069" stroke-width="4" fill="none"/>
-<g data-blind><path d="${shade.cloth}" fill="#fff6e4"/><path d="${shade.trim}" stroke="#e0a33b" stroke-width="4"/></g></g>
+<path d="M84 230V244M182 230V244" stroke="#7a4e22" stroke-width="7" stroke-linecap="round"/><path d="M86 226V146C86 112 104 100 132 100S180 112 180 146V226Z" fill="#c4862a"/><path d="M96 200V148C96 122 110 112 132 112S170 122 170 148V200Z" fill="#e0a33b"/><path d="M92 190H174V222H92Z" fill="#efc27a"/><path d="M76 176C76 164 100 164 100 178V232H76ZM166 178C166 164 190 164 190 176V232H166Z" fill="#c4862a"/><path d="M108 146C107 139 111 136 118 136 128 137 138 136 148 134 155 133 158 137 158 144L161 178C161 185 158 188 151 188L119 190C112 190 109 187 109 180Z" fill="#86a394"/><path d="M116 183C128 180 142 180 154 181" stroke="#5f7f73" stroke-width="3" stroke-linecap="round" fill="none" opacity=".7"/>
+<g data-blind><path d="${shade.cloth}" fill="#fff6e4"/><path d="${shade.trim}" stroke="#dcc7a5" stroke-width="8"/></g></g>
 <path d="M0 256V100a100 100 0 0 1 200 0v156z" fill="none" stroke="#fffdf8" stroke-width="14"/><g data-pull transform="${shade.pull}"><path d="M0 0V22" stroke="#8a560c" stroke-width="2.4"/><circle cy="27" r="6" fill="none" stroke="#c4862a" stroke-width="4"/></g>
 <path d="M-18 268H218" stroke="#c9d8cf" stroke-width="13" stroke-linecap="round"/><path d="M-20 260H220" stroke="#fffdf8" stroke-width="17" stroke-linecap="round"/>
 <path data-steam d="${steam()}" stroke="#fffdf8" stroke-width="4" stroke-linecap="round" fill="none"/><ellipse cx="50" cy="254" rx="38" ry="5" fill="#3f1c36" opacity=".18"/><path d="M36 248H60V253H36Z" fill="#5b2a4e"/><path d="M26 210H70C70 234 64 250 48 250S26 234 26 210Z" fill="#7a4069"/><path d="M69 218C84 214 84 238 66 238" stroke="#7a4069" stroke-width="5" fill="none"/><path d="M26 210H70L69 218H27Z" fill="#a8789a"/>
 <ellipse cx="136" cy="254" rx="40" ry="5" fill="#3f1c36" opacity=".18"/><path d="M104 252L112 198 158 192 154 252Z" fill="#fffdf8"/><path d="M154 252L158 192 172 246Z" fill="#dcc7a5"/><path d="M119 212L148 208M118 224L149 221M117 236L138 234" stroke="#7a4069" stroke-width="3.4" stroke-linecap="round"/><path d="M106 252L114 198" stroke="#e6d3b1" stroke-width="2"/>`);
 
 const starts = [
-  ['long', 'everyday-strength', 'After a long break', 'It has been months, or years. See how a plan could stay easy to follow when all you have is a short session.', longBreak],
+  ['long', 'everyday-strength', 'After a long break', 'It has been months, or years. A shorter session, a change of equipment, a week that looks different: see how a plan could stay easy to follow.', longBreak],
   ['path', 'movement-after-weight-loss', 'After weight loss', 'When a lot has changed, an old plan can feel out of date. Explore a new routine and better questions. No weight or clinical results are promised.', newPath],
   ['chair', 'returning-to-movement', 'After illness or injury', 'Your clinician’s guidance comes first. Form does not replace care or judge readiness. It is being built to keep clearance notes and their context clear.', calmChair]
 ];
@@ -114,19 +114,19 @@ const opening = ([kind, id, name, text, picture], index) => `<article class="sw-
 const carry = `<svg class="sw-carry" viewBox="0 0 1200 760" aria-hidden="true" focusable="false">${[['long', 'M-900 330C-600 230-60 290 190 344S420 300 540 330 660 396 740 372 800 286 850 318 838 408 792 382 830 330 1010 372'], ['path', 'M-900 380C-500 480 160 420 420 390S600 330 690 372 780 300 846 316 852 404 800 388 840 330 1010 372'], ['chair', 'M-900 180C-400 260 300 250 520 214S640 310 720 300 800 240 850 272 838 362 792 336 830 284 1010 330']].map(([kind, d]) => `<path data-carry="${kind}" pathLength="1" d="${d}"${kind === 'long' ? ' class="is-chosen"' : ''}/>`).join('')}</svg>`;
 
 // A shallow gable. The two slopes meet under the weather vane.
-const tile = (x, y, fill) => `<path d="M${x} ${y}h48v22c0 13-10 22-24 22s-24-9-24-22z" fill="${fill}"/>`;
-const tones = ['#e6b566', '#dda552', '#ecc27d', '#d99c49', '#e8ba70', '#e2ad5c'];
-const roof = `<div class="sw-roof-line"><svg class="sw-roof" viewBox="-1800 -40 3600 320" aria-hidden="true" focusable="false"><defs><pattern id="sw-tiles" width="288" height="72" patternUnits="userSpaceOnUse">${tones.map((fill, index) => tile(index * 48, 26, fill)).join('')}<path d="M0 0H288V30H0Z" fill="#7a4e22" opacity=".18"/>${[-1, 0, 1, 2, 3, 4, 5].map(index => tile(index * 48 + 24, -4, tones[(index + 10) % 6])).join('')}</pattern></defs>
-<path d="M-1800 172L0 10 1800 172V280H-1800Z" fill="#dde9e2"/><path d="M-1800 226L0 64 1800 226V244L0 88-1800 244Z" fill="#2f5547" opacity=".13"/>
-<g transform="rotate(-5.15)"><rect x="-1800" width="1804" height="71" fill="url(#sw-tiles)"/><path d="M-1800 2H2" stroke="#b57f3f" stroke-width="13" stroke-linecap="round"/></g><g transform="rotate(5.15)"><rect x="-4" width="1804" height="71" fill="url(#sw-tiles)"/><path d="M-2 2H1800" stroke="#b57f3f" stroke-width="13" stroke-linecap="round"/></g>
-<path d="M-24 14C-22-10-12-22 0-22S22-10 24 14Z" fill="#b57f3f"/><circle cy="-22" r="9" fill="#e0a33b"/></svg></div>`;
+const tile = (x, y, fill) => `<path d="M${x} ${y}h36v13q0 5-5 6-13 3-26 0-5-1-5-6z" fill="${fill}"/>`;
+const tones = ['#d8bb8c', '#d2b382'];
+const roof = `<div class="sw-roof-line"><svg class="sw-roof" viewBox="-1800 -40 3600 320" aria-hidden="true" focusable="false"><defs><pattern id="sw-tiles" width="144" height="60" patternUnits="userSpaceOnUse">${[0, 1, 2, 3].map(index => tile(index * 36, 18, tones[index % 2])).join('')}<path d="M0 0H144V21H0Z" fill="#7a4e22" opacity=".13"/>${[-1, 0, 1, 2, 3].map(index => tile(index * 36 + 18, 0, tones[(index + 1) % 2])).join('')}</pattern></defs>
+<path d="M-1800 172L0 10 1800 172V280H-1800Z" fill="#dde9e2"/><path d="M-1800 190L0 28 1800 190V208L0 50-1800 208Z" fill="#2f5547" opacity=".13"/>
+<g transform="rotate(-5.15)"><rect x="-1800" width="1803" height="38" fill="url(#sw-tiles)"/><path d="M-1800 1H1" stroke="#b08a57" stroke-width="8" stroke-linecap="round"/></g><g transform="rotate(5.15)"><rect x="-3" width="1803" height="38" fill="url(#sw-tiles)"/><path d="M-1 1H1800" stroke="#b08a57" stroke-width="8" stroke-linecap="round"/></g>
+<path d="M-17 8C-16-9-9-17 0-17S16-9 17 8Z" fill="#b08a57"/><circle cy="-18" r="7" fill="#e0a33b"/></svg></div>`;
 
 export const rooms = () => `<section class="sw-shapes" aria-labelledby="sw-shapes-title" data-sw-rooms>
       <div class="sw-shapes-field v-container">
         ${air('sw-draught-wide', '0 0 1200 600', ['M-420 300C-220 250-70 280 60 300S250 352 356 344 520 356 620 398 780 440 830 330 846 142 912 104 1020 74 1036 122 962 166 954 116 1070 24 1190 50 1480 104 1700 30', 'M-420 340C-240 312-60 322 90 344S320 384 440 386 640 452 770 420 880 206 1000 166 1300 158 1700 104'])}
         <header class="sw-section-head"><p class="sw-kicker">Nothing hidden</p><h2 id="sw-shapes-title">Three things shape a session. You can see all of them.</h2><p>Tell Form how today looks. Something changes, and something always stays.</p></header>
+        <p class="sw-fine sw-shapes-note">This is the intended experience. Personalized recommendations are not available in this preview.</p>
         ${shapes.map(instrument).join('')}
-        <p class="sw-fine sw-shapes-note"><span>This describes the intended experience.</span> <span>Personalized recommendations are not available in this preview.</span></p>
       </div>
     </section>
 
@@ -136,6 +136,6 @@ export const rooms = () => `<section class="sw-shapes" aria-labelledby="sw-shape
         <header class="sw-section-head"><p class="sw-kicker">Starting points</p><h2 id="sw-returns-title">Pick the one that sounds like you.</h2><p>Open a window, and the example on the phone changes with it.</p></header>
         ${carry}
         ${starts.map(opening).join('')}
-        <div class="sw-starting-app" data-starting-app><p class="sw-fine" role="status" data-starting-says>${examples.long.says}</p>${phone(examples.long.html(), {label: 'The Form app, showing the example for the chosen window'})}</div>
+        <div class="sw-starting-app" data-starting-app><p class="sw-starting-says" role="status" data-starting-says><strong>${examples.long.name}</strong> <span>${examples.long.says}</span></p>${phone(examples.long.html(), {label: 'The Form app, showing the example for the chosen window'})}</div>
       </div>
     </section>`;

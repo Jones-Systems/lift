@@ -1,7 +1,7 @@
 // The weather instruments and the three open windows. Every moving shape is drawn by a function
 // here, and the page is built with the same functions, so the still picture and the moving one
 // always meet. Things have weight: they swing, turn and settle, and nothing runs once they rest.
-import {gust, sail, watch, alongside, scatter, calm, lerp, clamp} from './second-wind-breeze.mjs';
+import {gust, sail, watch, alongside, calm, lerp, clamp} from './second-wind-breeze.mjs';
 import {screens, show} from './second-wind-app.mjs';
 
 const round = value => Math.round(value * 10) / 10;
@@ -66,11 +66,8 @@ export function linen(open, wind = 0, time = 0) {
 
 /** The blind in the small window, down at 0 and rolled up at 1. Its hem and pull lean with the air. */
 export function blind(open, wind = 0, time = 0) {
-  const foot = lerp(214, 26, clamp(open, 0, 1.1)), scallops = 5, wide = 200, step = wide / scallops;
-  const lean = down => wind * down * .05 * (1 + .4 * Math.sin(time * 5));
-  const hem = Array.from({length: scallops}, (_, index) => `q${-round(step / 2)} 17 ${-step} 0`).join('');
-  const sway = lean(foot);
-  return {cloth: `M0-6H200L${round(200 + sway)} ${round(foot)}${hem}Z`, trim: `M${round(200 + sway)} ${round(foot - 9)}H${round(sway)}`, pull: `translate(${round(100 + sway)} ${round(foot + 8)}) rotate(${round(-wind * 26 * (1 + .3 * Math.sin(time * 6)))})`};
+  const foot = lerp(214, 30, clamp(open, 0, 1.1)), sway = wind * foot * .04 * (1 + .4 * Math.sin(time * 5));
+  return {cloth: `M0-6H200L${round(200 + sway)} ${round(foot)}H${round(sway)}Z`, trim: `M${round(200 + sway)} ${round(foot - 4)}H${round(sway)}`, pull: `translate(${round(100 + sway)} ${round(foot)}) rotate(${round(-wind * 14 * (1 + .3 * Math.sin(time * 6)))})`};
 }
 
 /** Steam from the tea: it stands up straight when the air is still and leans when it is not. */
@@ -79,19 +76,19 @@ export const steam = (wind = 0, time = 0) => [0, 1].map(index => {
   return `M${x} 196c${-curl}-9 ${round(curl + lean * .2 + phase)}-15 ${round(lean * .35)}-25s${round(curl + lean * .4)}-14 ${round(lean * .6 + phase)}-26`;
 }).join('');
 
-/** Where everything rests: a chosen window stands wide open, the others are ajar so you can still look in. */
+/** Where everything rests: the chosen window stands wide open, the others are nearly shut with a glimpse inside. */
 export const rest = {part: .62, shutters: .88, linen: 1, blind: .95};
-export const ajar = {shutters: .66, linen: .48, blind: .58};
+export const ajar = {shutters: .2, linen: .16, blind: .24};
 const NAMES = {long: 'shutters', path: 'linen', chair: 'blind'};
 
 /** The example each window brings up on the phone. Fictional, and never a recommendation. */
 export const examples = {
-  long: {html: () => screens.today({minutes: 20, equipment: 'dumbbells', mode: 'strength'}), says: 'A fictional example: today’s session, on a day with only 20 minutes.'},
-  path: {html: () => screens.plan({minutes: 35, equipment: 'bodyweight', mode: 'strength'}, {}), says: 'A fictional example: a week planned with no equipment.'},
-  chair: {html: () => screens.note({title: 'Your clinician’s guidance comes first.', lines: ['Kept at the top of the plan, where you can see it.', 'Form does not replace care or judge readiness.']}), says: 'A fictional example: the clinician’s note comes first. No exercise is suggested here.'}
+  long: {html: () => screens.today({minutes: 20, equipment: 'dumbbells', mode: 'strength'}), name: 'A shorter session', says: 'Fictional example: 20 minutes instead of 35, with the three main lifts kept.'},
+  path: {html: () => screens.plan({minutes: 35, equipment: 'bodyweight', mode: 'strength'}, {}), name: 'A new routine', says: 'Fictional example: familiar movements with a chair, a towel and stairs.'},
+  chair: {html: () => screens.note({title: 'Your clinician’s guidance comes first.', lines: ['Kept at the top of the plan, where you can see it.', 'Form does not replace care or judge readiness.']}), name: 'Your clinician’s note first', says: 'Fictional example: the note stays at the top of the plan. No exercise is suggested.'}
 };
 
-/** Choosing a window: it swings open, the others fall back to ajar, and the phone changes in place. */
+/** Choosing a window: it swings open, the others swing nearly shut, and the phone changes in place. */
 function chooser(wall, open) {
   const homes = [...wall.querySelectorAll('[data-opening]')], device = wall.querySelector('[data-starting-app] .sw-phone'), says = wall.querySelector('[data-starting-says]');
   const trails = [...wall.querySelectorAll('[data-carry]')];
@@ -107,7 +104,8 @@ function chooser(wall, open) {
     }
     for (const trail of trails) trail.classList.toggle('is-chosen', trail.dataset.carry === kind);
     show(device, examples[kind].html());
-    says.textContent = examples[kind].says;
+    says.firstElementChild.textContent = examples[kind].name;
+    says.lastElementChild.textContent = examples[kind].says;
     for (const home of homes) open(home, home.dataset.opening === kind);
   };
   for (const home of homes) home.addEventListener('click', event => { if (!event.target.closest('a')) pick(home.dataset.opening); });
@@ -117,7 +115,7 @@ function chooser(wall, open) {
 export function start() {
   const shapes = document.querySelector('.sw-shapes'), wall = document.querySelector('.sw-returns');
   if (!shapes || !wall) return;
-  if (calm()) return still(wall);
+  if (calm()) return still(shapes, wall);
   const bodies = [], breath = [], screen = document.documentElement.clientWidth || 1;
   const near = new Map([[shapes, false], [wall, false]]);
   let frame = 0, before = 0, wind = 0, blown = -9999;
@@ -165,11 +163,11 @@ export function start() {
 
   // Hanging things swing from their hooks; planted things lean from their feet.
   const swing = (node, stiff, loose, push) => hang(node, {stiff, loose, push, draw: value => node.setAttribute('transform', `rotate(${round(value)})`)});
-  const loose = {machine: [44, 1.7, -640], dumbbell: [31, 1.35, -330], calm: [78, 2.6, -620], strength: [66, 2.5, -520], jacket: [24, 1.9, -75]};
+  const loose = {machine: [44, 2.6, -230], dumbbell: [31, 2.3, -110], calm: [78, 3.6, -230], strength: [66, 3.6, -190], jacket: [24, 2.6, -40]};
   const hung = new Map([...document.querySelectorAll('.sw-shapes [data-swing],.sw-returns [data-swing]')].map(node => [node.dataset.swing, swing(node, ...loose[node.dataset.swing])]));
-  for (const node of document.querySelectorAll('.sw-shapes [data-lean],.sw-returns [data-lean]')) swing(node, 58, 3.2, 700);
+  for (const node of document.querySelectorAll('.sw-shapes [data-lean],.sw-returns [data-lean]')) swing(node, 58, 4, 380);
 
-  // The sun travels its arc as the page is read. A tap sends it hopping on for a moment.
+  // The sun travels its arc as the page is read. A tap sends it on for a moment.
   const dial = shapes.querySelector('[data-gauge=time]'), piece = name => dial.querySelector(`[data-${name}]`);
   const sky = {sun: piece('sun'), shadow: piece('shadow'), ground: piece('ground'), left: piece('left'), right: piece('right')};
   let hour = rest.part;
@@ -183,45 +181,37 @@ export function start() {
   const hop = hang(dial, {stiff: 20, loose: 2.6, fine: .002, draw: value => shine(hour + value)});
   alongside(dial, progress => { hour = clamp((progress - .14) / .7); shine(hour + hop.value); });
 
-  // The vane turns to the other sign when a real gust reaches it, overshoots, and settles.
-  const turning = shapes.querySelector('[data-turn]'), signs = [...shapes.querySelectorAll('[data-sign]')];
-  let turned = 0;
-  const vane = hang(turning, {stiff: 8, loose: 1.9, fine: .012, draw: value => {
-    const facing = Math.cos(value);
-    turning.setAttribute('transform', `scale(${Math.round((Math.abs(facing) < .05 ? .05 : facing) * 1000) / 1000} 1)`);
-    for (const sign of signs) sign.classList.toggle('is-now', sign.dataset.sign === (facing > 0 ? 'strength' : 'calm'));
-  }});
-  const turn = half => { turned = performance.now(); aim(vane, vane.goal + Math.PI * half); };
-  vane.sense = (air, now) => { if (air > .62 && now - turned > 3400) turn(1); };
+  // The vane points to the kind of day. The breeze only stirs it: a tap, on it or on a sign, sets it.
+  const turning = shapes.querySelector('[data-turn]'), vane = hang(turning, {stiff: 9, loose: 5, fine: .012, draw: value => face(shapes, Math.cos(value))});
+  const point = sign => {
+    const now = Math.cos(vane.goal) > 0 ? 'strength' : 'calm';
+    if (sign !== now) aim(vane, vane.goal + Math.PI);
+  };
 
   // Each breeze line is drawn as it is reached, and brings the gust with it.
   const lines = [...shapes.querySelectorAll('[data-air]')];
   for (const stroke of lines) {
     stroke.classList.add('is-waiting');
-    watch(stroke, () => { stroke.classList.replace('is-waiting', 'is-blowing'); gust(1.05); }, {margin: '0px 0px -42% 0px'});
+    watch(stroke, () => { stroke.classList.replace('is-waiting', 'is-blowing'); gust(.85); }, {margin: '0px 0px -36% 0px'});
   }
   if (turning.getBoundingClientRect().top > document.documentElement.clientHeight) {
-    // Out of sight the vane waits on "calm", so the visitor sees it come round.
+    // It is set to "strength" as the visitor arrives: one turn, then still.
     vane.goal = vane.value = Math.PI; vane.draw(Math.PI);
-    vane.sense = (air, now) => { if (air > .4) { turn(3); vane.sense = (later, then) => { if (later > .62 && then - turned > 3400) turn(1); }; } };
+    watch(turning, () => point('strength'), {margin: '0px 0px -34% 0px'});
   }
 
-  for (const [name, item] of hung) item.node.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') kick(item, -Math.sign(event.movementX || 1) * (name === 'dumbbell' ? 70 : 120)); });
+  for (const [name, item] of hung) item.node.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') kick(item, -Math.sign(event.movementX || 1) * (name === 'dumbbell' ? 26 : 44)); });
   for (const art of shapes.querySelectorAll('[data-gauge]')) art.addEventListener('click', event => {
-    gust(.5); scatter(event.pageX, event.pageY, {count: 4, reach: 220});
-    if (art.dataset.gauge === 'time') kick(hop, 1.5);
-    if (art.dataset.gauge === 'gear') { kick(hung.get('machine'), -150); kick(hung.get('dumbbell'), -95); }
-    if (art.dataset.gauge === 'day' && performance.now() - turned > 500) turn(3);
+    if (art.dataset.gauge === 'time') kick(hop, .9);
+    if (art.dataset.gauge === 'gear') { kick(hung.get('machine'), -60); kick(hung.get('dumbbell'), -36); }
+    if (art.dataset.gauge === 'day') point(asked(event) ?? (Math.cos(vane.goal) > 0 ? 'calm' : 'strength'));
   });
 
   // The windows. Each opens in its own way, and leans a little further out to meet a pointer.
   const opened = new Map(), chosen = chooser(wall, (home, wide) => {
     const parts = opened.get(home), name = NAMES[home.dataset.opening];
     for (const part of parts) aim(part, wide ? rest[name] : ajar[name]);
-    if (!wide) return;
-    gust(.8);
-    const art = home.querySelector('.sw-pane').getBoundingClientRect();
-    scatter(art.left + scrollX + art.width * .6, art.top + scrollY + art.height * .55, {count: 5, reach: 340});
+    if (wide) gust(.5);
   });
   for (const home of wall.querySelectorAll('[data-opening]')) {
     const kind = home.dataset.opening, name = NAMES[kind], button = home.querySelector('[data-start]'), pane = home.querySelector('.sw-pane');
@@ -233,9 +223,9 @@ export function start() {
     if (!here) watch(pane, () => {
       here = true;
       parts.forEach((part, index) => setTimeout(() => { if (part.goal === 0) aim(part, target()); }, index * 130));
-      gust(kind === 'chair' ? .35 : .7);
+      gust(.4);
     }, {margin: '0px 0px -30% 0px'});
-    const lean = further => { if (here) for (const part of parts) aim(part, target() + (further && chosen() !== kind ? .16 : 0)); };
+    const lean = further => { if (here) for (const part of parts) aim(part, target() + (further && chosen() !== kind ? .14 : 0)); };
     button.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') lean(true); });
     button.addEventListener('pointerleave', () => lean(false));
     button.addEventListener('focus', () => lean(button.matches(':focus-visible')));
@@ -244,8 +234,14 @@ export function start() {
 }
 
 // How heavily each one moves: wooden shutters rattle, linen floats, and the blind takes its time.
-const temper = {long: {stiff: 15, loose: 2.9, push: -.6}, path: {stiff: 10, loose: 4}, chair: {stiff: 6, loose: 4.2}};
+const temper = {long: {stiff: 15, loose: 4, push: -.25}, path: {stiff: 10, loose: 4}, chair: {stiff: 6, loose: 4.2}};
 const setAll = (nodes, values) => values.forEach((value, index) => nodes[index].setAttribute('d', value));
+/** Turns the vane: 1 faces "strength", -1 faces "calm", and in between it is seen from the end. */
+function face(shapes, facing) {
+  shapes.querySelector('[data-turn]').setAttribute('transform', `scale(${Math.round((Math.abs(facing) < .08 ? .08 : facing) * 1000) / 1000} 1)`);
+  for (const sign of shapes.querySelectorAll('[data-sign]')) sign.classList.toggle('is-now', sign.dataset.sign === (facing > 0 ? 'strength' : 'calm'));
+}
+const asked = event => event.target.closest('[data-sign]')?.dataset.sign;
 /** For each window, the functions that draw it at any point between shut (0) and open (1). */
 const ways = {
   long: home => [...home.querySelectorAll('[data-shutter]')].map(leaf => {
@@ -270,8 +266,10 @@ const ways = {
   }
 };
 
-/** With reduced motion the windows are simply open or ajar, and choosing one still works at once. */
-function still(wall) {
+/** With reduced motion the windows are simply open or shut, and choosing one, or a day, still works at once. */
+function still(shapes, wall) {
+  let day = 'strength';
+  shapes.querySelector('[data-gauge=day]').addEventListener('click', event => { day = asked(event) ?? (day === 'strength' ? 'calm' : 'strength'); face(shapes, day === 'strength' ? 1 : -1); });
   chooser(wall, (home, wide) => {
     const kind = home.dataset.opening;
     for (const draw of ways[kind](home)) draw((wide ? rest : ajar)[NAMES[kind]], 0, 0);
