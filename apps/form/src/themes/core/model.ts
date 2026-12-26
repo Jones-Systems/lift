@@ -43,9 +43,10 @@ export type Session = {
 };
 
 export type ChatOffer = 'shorter' | 'lighter' | 'swap' | 'resume' | 'finish' | 'open-plan';
-export type ChatMessage = { id: number; from: 'coach' | 'you'; text: string; offer?: { kind: ChatOffer; label: string; done?: boolean } };
+export type ChatMessage = { id: number; from: 'coach' | 'you'; text: string; offer?: { kind: ChatOffer; label: string; done?: boolean }; /** Medical advice to stop: nothing on the page should urge the person back to the workout. */ stop?: boolean };
 export type CoachReason = 'general' | 'unwell' | 'stuck';
 
+export type Undo = Partial<Pick<State, 'plan' | 'history'>>;
 export type State = {
   tab: ScreenId;
   /** Screen state asked for by the address, for a theme that opens a row or a view from it. */
@@ -60,8 +61,8 @@ export type State = {
   freshEntryId: string | null;
   chat: ChatMessage[];
   coachReason: CoachReason;
-  /** A short, friendly confirmation. `undo` restores the plan as it was. */
-  notice: { id: number; text: string; undo: PlannedWorkout[] | null } | null;
+  /** A short, friendly confirmation. `undo` holds what to put back. */
+  notice: { id: number; text: string; undo: Undo | null } | null;
 };
 
 export const PERSON = 'Alex';
@@ -184,7 +185,7 @@ export function restNotes(session: Session): { id: string; title: string; text: 
 
 export const OPENERS: Record<CoachReason, readonly string[]> = {
   general: ['I only have 20 minutes', 'Why these movements?', 'My knees feel stiff today', 'How heavy should I go?'],
-  unwell: ['I feel dizzy', 'I’m just very tired', 'Something hurts', 'Make the rest lighter'],
+  unwell: ['I feel dizzy', 'I’m just very tired', 'Something hurts', 'Make what’s left lighter'],
   stuck: ['This is too hard', 'I don’t like this exercise', 'I can’t get the movement right', 'I’m short on time'],
 };
 const GREETING: Record<CoachReason, string> = {
@@ -193,7 +194,7 @@ const GREETING: Record<CoachReason, string> = {
   stuck: 'No problem at all. We can change things so they suit you. What isn’t working?',
 };
 
-type Reply = { text: string; offer?: { kind: ChatOffer; label: string } };
+type Reply = { text: string; offer?: { kind: ChatOffer; label: string }; stop?: boolean };
 /** Canned, local answers. Health answers always say stop and get help; they never suggest pushing on. */
 export function coachReply(text: string, state: State): Reply {
   const said = text.toLowerCase();
@@ -201,6 +202,7 @@ export function coachReply(text: string, state: State): Reply {
   const has = (...words: string[]) => words.some((word) => said.includes(word));
   if (has('dizz', 'faint', 'chest', 'breath', 'numb')) {
     return {
+      stop: true,
       text: 'Please stop and sit down for a moment. If it doesn’t pass soon, or you have chest pain or trouble breathing, call for medical help now. Your workout can wait.',
       ...(live ? { offer: { kind: 'finish', label: 'Save and stop here' } } : null),
     };
@@ -229,6 +231,9 @@ export function coachReply(text: string, state: State): Reply {
   }
   return { text: 'This is a demo coach with a few sample answers, so I may miss the point. I can make today shorter or lighter, swap an exercise, or explain a movement.' };
 }
+
+/** True after the coach has said to stop, until the talk moves on to something else. */
+export const toldToStop = (state: State) => [...state.chat].reverse().find((m) => m.from === 'coach')?.stop === true;
 
 /* ---------------- launch states ---------------- */
 
@@ -299,6 +304,8 @@ export type Action =
   | { type: 'swap-now'; exerciseId: ExerciseId }
   /** Ends early or confirms the end. With nothing logged it simply closes the workout. */
   | { type: 'finish'; now: number }
+  /** Back into a workout that was ended by mistake. If every set was logged, the last one is open again. */
+  | { type: 'reopen'; now: number }
   /** Leaves the celebration: saves the entry and opens History, or Today. */
   | { type: 'save'; to: 'history' | 'today'; feeling?: Feeling }
   | { type: 'plan-swap'; workoutId: string; key: string; exerciseId: ExerciseId }
@@ -321,7 +328,7 @@ export const nudgeSet = <S extends PlanSet>(set: S, field: 'reps' | 'kg', direct
   (field === 'reps' ? { ...set, reps: clamp(set.reps + direction * (unit === 'seconds' ? 5 : 1), 1, 300) } : { ...set, kg: clamp(Math.round((set.kg + direction * 0.5) * 2) / 2, 0, 200) });
 
 let noticeId = 0;
-const note = (text: string, undo: PlannedWorkout[] | null = null) => ({ id: (noticeId += 1), text, undo });
+const note = (text: string, undo: Undo | null = null) => ({ id: (noticeId += 1), text, undo });
 
 const patchWorkout = (state: State, id: string, patch: (items: PlanItem[]) => PlanItem[]): PlannedWorkout[] =>
   state.plan.map((workout) => (workout.id === id ? { ...workout, items: patch(workout.items) } : workout));
@@ -417,6 +424,13 @@ export function reducer(state: State, action: Action): State {
       if (setsDone(session) === 0) return { ...state, session: null, tab: 'today', notice: note('Workout closed. Nothing was saved, and that’s fine.') };
       return { ...state, tab: 'workout', session: { ...session, phase: 'finished', endedAt: session.pausedAt ?? action.now, pausedAt: null } };
     }
+    case 'reopen': {
+      if (session?.phase !== 'finished' || session.endedAt === null) return state;
+      const open = nextOpen(session, session.last ?? session.at);
+      const at = open ?? session.last ?? session.at;
+      const items = open ? session.items : session.items.map((i, n) => (n !== at.item ? i : { ...i, sets: i.sets.map((s, m) => (m === at.set ? { ...s, done: false } : s)) }));
+      return { ...state, tab: 'workout', session: { ...session, items, at, phase: 'work', last: null, endedAt: null, pausedAt: null, pausedMs: session.pausedMs + action.now - session.endedAt } };
+    }
     case 'save': {
       if (session?.phase !== 'finished' || session.endedAt === null) return state;
       const id = `new-${state.history.length}`;
@@ -432,7 +446,7 @@ export function reducer(state: State, action: Action): State {
     case 'plan-swap': {
       const name = EXERCISES[action.exerciseId].name.toLowerCase();
       const plan = patchItem(state, action.workoutId, action.key, (i) => ({ ...i, exerciseId: action.exerciseId, sets: swapped(action.exerciseId, Math.max(1, i.sets.length)) }));
-      return { ...state, plan, notice: note(`Swapped to ${name}.`, state.plan) };
+      return { ...state, plan, notice: note(`Swapped to ${name}.`, { plan: state.plan }) };
     }
     case 'plan-set':
       return { ...state, plan: patchItem(state, action.workoutId, action.key, (i) => ({ ...i, sets: i.sets.map((s, n) => (n === action.index ? nudgeSet(s, action.field, action.direction, EXERCISES[i.exerciseId].unit) : s)) })) };
@@ -453,20 +467,20 @@ export function reducer(state: State, action: Action): State {
       const workout = plannedById(state, action.workoutId);
       const gone = workout?.items.find((i) => i.key === action.key);
       if (!workout || !gone || workout.items.length <= 1) return state;
-      return { ...state, plan: patchWorkout(state, action.workoutId, (items) => items.filter((i) => i.key !== action.key)), notice: note(`${EXERCISES[gone.exerciseId].name} is out for that day.`, state.plan) };
+      return { ...state, plan: patchWorkout(state, action.workoutId, (items) => items.filter((i) => i.key !== action.key)), notice: note(`${EXERCISES[gone.exerciseId].name} removed.`, { plan: state.plan }) };
     }
     case 'plan-add': {
       const { exerciseId } = action;
-      return { ...state, plan: patchWorkout(state, action.workoutId, (items) => [...items, { key: freshKey(items, `${action.workoutId}-${exerciseId}`), exerciseId, sets: swapped(exerciseId, 2) }]), notice: note(`Added ${EXERCISES[exerciseId].name.toLowerCase()}.`, state.plan) };
+      return { ...state, plan: patchWorkout(state, action.workoutId, (items) => [...items, { key: freshKey(items, `${action.workoutId}-${exerciseId}`), exerciseId, sets: swapped(exerciseId, 2) }]), notice: note(`Added ${EXERCISES[exerciseId].name.toLowerCase()}.`, { plan: state.plan }) };
     }
     case 'undo':
-      return state.notice?.undo ? { ...state, plan: state.notice.undo, notice: null } : state;
+      return state.notice?.undo ? { ...state, ...state.notice.undo, notice: null } : state;
     case 'dismiss-notice':
       return state.notice ? { ...state, notice: null } : state;
     case 'snack': {
       const { snack } = action;
       const entry: HistoryEntry = { id: `snack-${state.history.length}`, day: 0, kind: 'snack', title: snack.name, minutes: snack.minutes, items: [{ exerciseId: snack.exerciseId, sets: [{ reps: EXERCISES[snack.exerciseId].reps, kg: 0 }] }] };
-      return { ...state, history: [entry, ...state.history], notice: note(`${snack.minutes} minutes added. Every bit counts.`) };
+      return { ...state, history: [entry, ...state.history], notice: note(`${snack.minutes} minutes added. Every bit counts.`, { history: state.history }) };
     }
     case 'ask': {
       const paused = session && session.phase !== 'finished' ? reducer(state, { type: 'pause', now: action.now }) : state;
@@ -497,14 +511,14 @@ export function reducer(state: State, action: Action): State {
         // A shorter workout can already be complete: then it finishes instead of pointing at nothing.
         if (!at) return reducer({ ...state, chat }, { type: 'finish', now: action.now });
         const back = resumed({ ...draft, at }, action.now);
-        return { ...state, chat, tab: 'workout', session: { ...back, phase: 'work' }, notice: note(kind === 'lighter' ? 'The rest is about a fifth lighter.' : 'Done. Just the essentials now.') };
+        return { ...state, chat, tab: 'workout', session: { ...back, phase: 'work' }, notice: note(kind === 'lighter' ? 'What’s left is about a fifth lighter.' : 'Done. Just the essentials now.') };
       }
       const today = plannedOn(state, 0);
       if (!today) return { ...state, chat };
       const items = kind === 'lighter'
         ? today.items.map((i) => ({ ...i, sets: i.sets.map(lighter) }))
         : today.items.filter((i) => SHORT.includes(i.exerciseId)).map((i) => ({ ...i, sets: i.sets.slice(0, 2) }));
-      return { ...state, chat, plan: state.plan.map((w) => (w.id === today.id && items.length ? { ...w, items } : w)), notice: note(kind === 'lighter' ? 'Today is about a fifth lighter.' : 'Today is about 20 minutes now.', state.plan) };
+      return { ...state, chat, plan: state.plan.map((w) => (w.id === today.id && items.length ? { ...w, items } : w)), notice: note(kind === 'lighter' ? 'Today is about a fifth lighter.' : 'Today is about 20 minutes now.', { plan: state.plan }) };
     }
     default:
       return state;

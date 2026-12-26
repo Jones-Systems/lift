@@ -1,8 +1,8 @@
 import { describe, expect, test } from '@jest/globals';
 import { chartPoints, chartTotal, entryVolume, liftedExercises, SAMPLE_HISTORY } from '../../src/themes/core/history';
-import { EXERCISES, EXERCISE_IDS, loadText, setText } from '../../src/themes/core/library';
+import { EXERCISES, EXERCISE_IDS, loadText, setText, SNACKS } from '../../src/themes/core/library';
 import {
-  canStep, currentItem, elapsedMs, itemSummary, launchState, reducer, restMsLeft, restNotes, screenName, setsDone, workoutMinutes, workoutSets,
+  canStep, currentItem, elapsedMs, itemSummary, launchState, reducer, restMsLeft, restNotes, screenName, setsDone, toldToStop, workoutMinutes, workoutSets,
   type Action, type State,
 } from '../../src/themes/core/model';
 
@@ -71,6 +71,28 @@ describe('themed app model', () => {
     expect(early.history[0].items).toEqual([{ exerciseId: 'goblet-squat', sets: [{ reps: 10, kg: 10 }] }]);
   });
 
+  test('a workout ended by mistake can be opened again with everything still logged', () => {
+    const early = run(begun(), { type: 'log-set', now: T }, { type: 'finish', now: T + 5000 });
+    const back = run(early, { type: 'reopen', now: T + 65_000 });
+    expect(back.session).toMatchObject({ phase: 'work', at: { item: 0, set: 1 }, endedAt: null });
+    expect(setsDone(back.session!)).toBe(1);
+    expect(elapsedMs(back.session!, T + 65_000)).toBe(5000);
+    // After the very last set, that set is open again, so the workout can be finished as usual.
+    const total = workoutSets(begun().session!.items);
+    let all = begun();
+    for (let n = 0; n < total; n += 1) all = run(all, { type: 'log-set', now: T }, { type: 'end-rest' });
+    const reopened = run(all, { type: 'reopen', now: T });
+    expect(setsDone(reopened.session!)).toBe(total - 1);
+    expect(run(reopened, { type: 'log-set', now: T }).session!.phase).toBe('finished');
+  });
+
+  test('an exercise snack added by mistake can be taken back', () => {
+    const start = launchState('today', undefined, T);
+    const added = run(start, { type: 'snack', snack: SNACKS[0] });
+    expect(added.history).toHaveLength(start.history.length + 1);
+    expect(run(added, { type: 'undo' }).history).toEqual(start.history);
+  });
+
   test('swapping mid-workout keeps the sets already logged', () => {
     const swapped = run(begun(), { type: 'log-set', now: T }, { type: 'swap-now', exerciseId: 'glute-bridge' });
     expect(setsDone(swapped.session!)).toBe(1);
@@ -90,6 +112,8 @@ describe('themed app model', () => {
     expect(lighter.session!.items[0].sets.map((set) => set.kg)).toEqual([10, 9.5, 11]);
     const dizzy = run(asked, { type: 'say', text: 'I feel dizzy' });
     expect(dizzy.chat[dizzy.chat.length - 1].text).toMatch(/stop and sit down/);
+    expect(toldToStop(dizzy)).toBe(true);
+    expect(toldToStop(told)).toBe(false);
   });
 
   test('plan edits change the workout and can be undone', () => {

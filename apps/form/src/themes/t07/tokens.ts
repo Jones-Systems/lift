@@ -34,6 +34,10 @@ export const hue = {
   violet: { name: 'violet', base: '#6A4AD0', on: c.white, deep: '#5230B4', wash: '#E8E2FA', tint: '#B3A2EC' },
   red: { name: 'red', base: '#EA6156', on: c.ink, deep: '#9C231B', wash: '#FBE3E0', tint: '#F6B7B1' },
 } as const satisfies Record<string, Hue>;
+/** People are never a movement's colour: four depths of the ink. `on` is the text on each. */
+export const people = {
+  you: { base: c.ink, on: c.white }, kit: { base: '#4C4A73', on: c.white }, robin: { base: '#6E6A9A', on: c.white }, sol: { base: '#A09CC6', on: c.ink },
+} as const;
 export type HueName = keyof typeof hue;
 
 const HUE_OF: Record<ExerciseId, HueName> = {

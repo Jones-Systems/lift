@@ -60,12 +60,12 @@ function DoneSet({ order, reps, load, size, hue }: { order: number; reps: number
 
 /* ---------------- rest ---------------- */
 
-/** A sun of three half circles that comes up behind the words, once. */
+/** Two large quiet circles that rise behind the words, once. */
 export function RestSun() {
   const across = Math.min(useWindowDimensions().width, 402);
   return (
     <View pointerEvents="none" aria-hidden style={s.sky}>
-      {([[1, REST.tint], [0.7, hues.sun.tint], [0.42, hues.sun.base]] as const).map(([part, color], n) => <Disc key={color} size={across * 0.8 * part} color={color} order={n} />)}
+      {([[1.05, REST.tint], [0.62, REST.wash]] as const).map(([part, color], n) => <Disc key={color} size={across * 0.8 * part} color={color} order={n} />)}
     </View>
   );
 }
@@ -90,7 +90,8 @@ export function RestSnack({ app, day }: { app: FormApp; day: number }) {
         <View><MoveBall id={snack.exerciseId} size={sp[96]} playing /><Splash beat={times} color={tone.base} size={sp[96]} /></View>
         <View style={s.grow}>
           <Txt role="lead">{snack.name}</Txt>
-          <Txt role="body" color={tone.deep}>{times ? 'Done, and counted for today.' : `${snack.line} Tap when it’s done.`}</Txt>
+          <Txt role="body" color={tone.deep}>{times ? 'Done, and counted for today.' : snack.line}</Txt>
+          {times ? null : <View style={s.mark}><Glyph name="check" size={18} color={tone.deep} weight={3.6} /><Txt role="smallStrong" color={tone.deep}>{`Mark done, ${snack.minutes} min`}</Txt></View>}
         </View>
         {times ? <View style={[s.tick, { backgroundColor: tone.base }]}><Glyph name="check" size={24} color={tone.on} weight={3.6} /></View> : null}
       </Squash>
@@ -99,6 +100,7 @@ export function RestSnack({ app, day }: { app: FormApp; day: number }) {
 }
 
 const s = StyleSheet.create({
+  mark: { flexDirection: 'row', alignItems: 'center', gap: sp[6], alignSelf: 'flex-start', minHeight: sp[32], paddingHorizontal: sp[12], marginTop: sp[6], borderRadius: radius.pill, backgroundColor: c.white },
   grow: { flex: 1 },
   stack: { overflow: 'hidden' },
   end: { backgroundColor: c.paper, borderTopLeftRadius: SHOULDER, borderTopRightRadius: SHOULDER },

@@ -56,7 +56,7 @@ function Action({ app, workout, editing, onDone }: { app: FormApp; workout: Plan
   const { session } = app.state;
   if (editing) return <Pill wide icon="check" label="Done" hint="Finishes changing the workout" onPress={onDone} />;
   if (session && session.phase !== 'finished') return <Pill wide icon="play" label="Back to my workout" onPress={() => app.act({ type: 'tab', to: 'workout' })} />;
-  return <Pill wide icon="play" label={workout.day === 0 ? 'Start workout' : 'Do this one today'} hint="Shows what is in it first" onPress={() => app.act({ type: 'ready', id: workout.id })} />;
+  return <Pill wide icon="play" label={workout.day === 0 ? 'Get ready' : 'Do this one today'} hint="Shows what is in it first" onPress={() => app.act({ type: 'ready', id: workout.id })} />;
 }
 
 function PlannedWords({ workout, editing, onToday, onEdit, onAdd }: { workout: PlannedWorkout; editing: boolean; onToday: () => void; onEdit: () => void; onAdd: () => void }) {

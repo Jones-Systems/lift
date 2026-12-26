@@ -4,15 +4,18 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
-import { shortDate } from '../core/history';
+import { entrySets, entryVolume, shortDate, type HistoryEntry } from '../core/history';
 import { useInView } from '../core/inview';
-import { EXERCISES, SNACKS, type Snack } from '../core/library';
+import { EXERCISES, numberText, SNACKS, type Snack } from '../core/library';
 import { currentItem, currentSet, doneOn, elapsedMs, elapsedClock, GROUP, PERSON, plannedOn, setsDone, upcoming, workoutMinutes, workoutSets, type PlannedWorkout, type Session } from '../core/model';
 import { useThemeText, type FormApp } from '../core/useFormApp';
 import { Flood, Glyph, MoveBall, Mover, Page, Pill, Roll, Splash, springOf, Squash, Swing, Txt, useCalm, useShell, useShellLook } from './kit';
 import { Track } from './Track';
-import { c, hue as hues, hueOf, radius, share, sp, time, type Hue } from './tokens';
+import { c, hue as hues, hueOf, people, radius, share, sp, time, type Hue } from './tokens';
 import { WeekArc } from './Week';
+import { Still } from './HistoryFigure';
+
+type Person = Readonly<{ base: string; on: string }>;
 
 /** How long each movement plays before the field floods to the next one. */
 const SHOW_MS = 5200;
@@ -23,11 +26,12 @@ export function Today({ app }: { app: FormApp }) {
   const session = state.session && state.session.phase !== 'finished' ? state.session : null;
   const today = plannedOn(state, 0);
   const [field, setField] = useState<number>(sp[440]);
-  const finished = doneOn(state, 0).some((entry) => entry.kind === 'workout');
+  const [ground, setGround] = useState<string | undefined>(undefined);
+  const finished = doneOn(state, 0).find((entry) => entry.kind === 'workout');
   return (
-    <Page name="today" field={field}>
+    <Page name="today" field={field} ground={ground}>
       <View onLayout={(e) => setField(e.nativeEvent.layout.height)}>
-        {session ? <Live app={app} session={session} /> : today && !finished ? <Planned app={app} workout={today} /> : <Rested app={app} />}
+        {session ? <Live app={app} session={session} onGround={setGround} /> : today && !finished ? <Planned app={app} workout={today} onGround={setGround} /> : <Rested app={app} entry={finished} onGround={setGround} />}
       </View>
       <Group app={app} />
       <Snacks app={app} />
@@ -37,10 +41,12 @@ export function Today({ app }: { app: FormApp }) {
 
 /* ---------------- the field ---------------- */
 
-function Field({ app, tone, children }: { app: FormApp; tone: Hue; children: React.ReactNode }) {
+type OnGround = { onGround: (color: string) => void };
+function Field({ app, tone, onGround, children }: { app: FormApp; tone: Hue; children: React.ReactNode } & OnGround) {
   const { top } = useShell();
   const { width } = useWindowDimensions();
   useShellLook({ status: tone.on, blob: tone });
+  useEffect(() => { onGround(tone.base); }, [tone.base, onGround]);
   const across = Math.min(width, 402);
   return (
     <Flood color={tone.base} style={{ paddingTop: top + sp[6] }}>
@@ -56,7 +62,7 @@ function Field({ app, tone, children }: { app: FormApp; tone: Hue; children: Rea
   );
 }
 
-function Planned({ app, workout }: { app: FormApp; workout: PlannedWorkout }) {
+function Planned({ app, workout, onGround }: { app: FormApp; workout: PlannedWorkout } & OnGround) {
   const calm = useCalm();
   const { large } = useThemeText();
   const { width } = useWindowDimensions();
@@ -65,21 +71,23 @@ function Planned({ app, workout }: { app: FormApp; workout: PlannedWorkout }) {
   const { items } = workout;
   const shown = items[show % items.length];
   const tone = hueOf(shown.exerciseId);
+  // Once through the workout, then it rests on the first movement.
+  const over = show >= items.length;
   useEffect(() => {
-    if (calm || touched) return undefined;
-    const timer = setInterval(() => setShow((n) => n + 1), SHOW_MS);
-    return () => clearInterval(timer);
-  }, [calm, touched]);
+    if (calm || touched || over) return undefined;
+    const timer = setTimeout(() => setShow((n) => n + 1), SHOW_MS);
+    return () => clearTimeout(timer);
+  }, [calm, touched, over, show]);
   const size = Math.min(width, 402) * 0.6;
   return (
     <>
-      <Field app={app} tone={tone}>
+      <Field app={app} tone={tone} onGround={onGround}>
         <View style={[s.hero, large && s.heroLarge]}>
           <View style={[s.words, large && s.wordsLarge]}>
             <Txt role="title" color={tone.on} header>{workout.title}</Txt>
             <Txt role="body" color={tone.on}>{`${items.length} movements, about ${workoutMinutes(items)} minutes`}</Txt>
           </View>
-          {large ? null : <Mover id={shown.exerciseId} hue={tone} size={size} playing style={s.mover} />}
+          {large ? null : <Mover id={shown.exerciseId} hue={tone} size={size} playing={!over || touched} style={s.mover} />}
         </View>
         <View style={s.balls}>
           {items.map((item, n) => {
@@ -94,19 +102,19 @@ function Planned({ app, workout }: { app: FormApp; workout: PlannedWorkout }) {
           <Txt role="strong" color={tone.on} style={s.shownName}>{EXERCISES[shown.exerciseId].name}</Txt>
         </View>
       </Field>
-      <View style={[s.start, large && s.startLarge]}><Pill wide icon="play" label="Start workout" hint="Shows what is in it first" onPress={() => app.act({ type: 'ready', id: workout.id })} /></View>
+      <View style={[s.start, large && s.startLarge]}><Pill wide icon="play" label="Get ready" hint="Shows what is in the workout before you start" onPress={() => app.act({ type: 'ready', id: workout.id })} /></View>
     </>
   );
 }
 
-function Live({ app, session }: { app: FormApp; session: Session }) {
+function Live({ app, session, onGround }: { app: FormApp; session: Session } & OnGround) {
   const item = currentItem(session);
   const tone = hueOf(item.exerciseId);
   const { large } = useThemeText();
   const paused = session.phase === 'paused';
   return (
     <>
-      <Field app={app} tone={tone}>
+      <Field app={app} tone={tone} onGround={onGround}>
         <View style={[s.hero, large && s.heroLarge]}>
           <View style={[s.words, s.wordsLive, large && s.wordsLarge]}>
             <Txt role="body" color={tone.on}>{`${session.title}${paused ? ', paused' : session.phase === 'rest' ? ', resting' : ''}`}</Txt>
@@ -126,28 +134,44 @@ function Live({ app, session }: { app: FormApp; session: Session }) {
   );
 }
 
-function Rested({ app }: { app: FormApp }) {
+/** The day's work, finished: what was lifted, and the workout as one ribbon in its own colours. */
+function Rested({ app, entry, onGround }: { app: FormApp; entry?: HistoryEntry } & OnGround) {
   const next = upcoming(app.state)[0];
-  const tone = next ? hueOf(next.items[0].exerciseId) : hues.sun;
+  const tone = entry ? hueOf(entry.items[0].exerciseId) : hues.sky;
+  const lifted = entry ? Math.round(entryVolume(entry)) : 0;
+  const { large } = useThemeText();
   return (
     <>
-      <Field app={app} tone={tone}>
-        <View style={s.hero}>
-          <View style={s.words}>
-            <Txt role="title" color={tone.on} header>Done for today</Txt>
-            <Txt role="body" color={tone.on}>{next ? `Enjoy the rest of it. Next up is ${next.title.toLowerCase()}.` : 'Enjoy the rest of it.'}</Txt>
-          </View>
-          {next ? <Mover id={next.items[0].exerciseId} hue={tone} size={sp[200]} playing style={s.moverLive} /> : null}
+      <Field app={app} tone={tone} onGround={onGround}>
+        <View style={s.done}>
+          <Txt role="title" color={tone.on} header>{entry ? 'Done for today' : 'A day to rest'}</Txt>
+          {entry ? (
+            <>
+              <View style={s.sums}>
+                {[[lifted ? numberText(lifted) : '', 'kg lifted'], [String(entry.minutes), entry.minutes === 1 ? 'minute' : 'minutes'], [String(entrySets(entry)), entrySets(entry) === 1 ? 'set' : 'sets']].filter(([value]) => value).map(([value, unit]) => (
+                  <View key={unit} accessible accessibilityLabel={`${value} ${unit}`}><Roll role="heading" text={value} color={tone.on} start /><Txt role="body" color={tone.on}>{unit}</Txt></View>
+                ))}
+              </View>
+              <Swing from="left" style={s.ribbonBox}>
+                <View style={s.ribbon} accessible accessibilityLabel={entry.items.map((item) => EXERCISES[item.exerciseId].name).join(', ')}>
+                  {entry.items.map((item, i) => { const part = hueOf(item.exerciseId); return (
+                    <View key={`${item.exerciseId}-${i}`} style={[s.part, { flexGrow: item.sets.length, backgroundColor: part.base }]}><Still id={item.exerciseId} size={large ? sp[32] : sp[40]} color={part.on} /></View>
+                  ); })}
+                </View>
+              </Swing>
+            </>
+          ) : null}
+          <Txt role="body" color={tone.on}>{next ? `Enjoy the rest of it. Next up is ${next.title.toLowerCase()}.` : 'Enjoy the rest of it.'}</Txt>
         </View>
       </Field>
-      {next ? <View style={s.start}><Pill wide icon="calendar" label="See what’s next" onPress={() => { app.act({ type: 'select-day', day: next.day }); app.act({ type: 'tab', to: 'plan' }); }} /></View> : null}
+      {next ? <View style={[s.start, large && s.startLarge]}><Pill wide icon="calendar" label="See what’s next" onPress={() => { app.act({ type: 'select-day', day: next.day }); app.act({ type: 'tab', to: 'plan' }); }} /></View> : null}
     </>
   );
 }
 
 /* ---------------- group ---------------- */
 
-const PEOPLE: Record<string, Hue> = { you: hues.cobalt, kit: hues.pink, robin: hues.green, sol: hues.sun };
+const PEOPLE: Record<string, Person> = people;
 
 function Group({ app }: { app: FormApp }) {
   const { ref, onLayout, seen } = useInView();
@@ -184,7 +208,7 @@ function Group({ app }: { app: FormApp }) {
 }
 
 /** One workout sliding along the bar to its place; an empty place waits where nobody has been yet. */
-function Rolling({ order, go, tone }: { order: number; go: boolean; tone: Hue | null }) {
+function Rolling({ order, go, tone }: { order: number; go: boolean; tone: Person | null }) {
   const calm = useCalm();
   const at = useSharedValue(calm || !tone ? 0 : -(order + 2) * sp[22]);
   useEffect(() => { if (go && tone) at.value = calm ? 0 : withDelay((8 - Math.min(order, 8)) * time.stagger, withSpring(0, springOf('swing'))); }, [go, tone, calm, order, at]);
@@ -199,7 +223,7 @@ function Snacks({ app }: { app: FormApp }) {
     <View style={s.section}>
       <View>
         <Txt role="heading" header>Got two minutes?</Txt>
-        <Txt role="body" color={c.soft}>Exercise snacks count too. Tap one when you’ve done it.</Txt>
+        <Txt role="body" color={c.soft}>Exercise snacks count too. Mark one when you’ve done it.</Txt>
       </View>
       <View style={s.bites}>{SNACKS.map((snack, i) => <Bite key={snack.id} app={app} snack={snack} order={i} />)}</View>
     </View>
@@ -217,9 +241,10 @@ function Bite({ app, snack, order }: { app: FormApp; snack: Snack; order: number
         <View style={s.biteWords}>
           <Txt role="lead">{snack.name}</Txt>
           <Txt role="body" color={tone.deep}>{snack.line}</Txt>
-        </View>
-        <View style={[s.minutes, { backgroundColor: times ? tone.base : c.white }]}>
-          {times ? <Glyph name="check" size={24} color={tone.on} weight={3.6} /> : <Txt role="lead" color={tone.deep}>{`${snack.minutes}m`}</Txt>}
+          <View style={[s.mark, { backgroundColor: times ? tone.base : c.white }]}>
+            <Glyph name="check" size={18} color={times ? tone.on : tone.deep} weight={3.6} />
+            <Txt role="smallStrong" color={times ? tone.on : tone.deep}>{times ? 'Done today' : `Mark done, ${snack.minutes} min`}</Txt>
+          </View>
         </View>
       </Squash>
     </Swing>
@@ -256,7 +281,12 @@ const s = StyleSheet.create({
   personIn: { alignItems: 'center', gap: sp[4] },
   face: { width: sp[52], height: sp[52], borderRadius: sp[26], alignItems: 'center', justifyContent: 'center' },
   bites: { gap: sp[10] },
-  bite: { flexDirection: 'row', alignItems: 'center', gap: sp[14], minHeight: sp[96], padding: sp[12], borderRadius: radius.pill },
+  bite: { flexDirection: 'row', alignItems: 'center', gap: sp[14], minHeight: sp[96], padding: sp[14], borderRadius: radius.card },
   biteWords: { flex: 1 },
-  minutes: { width: sp[60], height: sp[60], borderRadius: sp[30], alignItems: 'center', justifyContent: 'center', marginRight: sp[4] },
+  mark: { flexDirection: 'row', alignItems: 'center', gap: sp[6], alignSelf: 'flex-start', minHeight: sp[32], paddingHorizontal: sp[12], marginTop: sp[6], borderRadius: radius.pill },
+  done: { minHeight: sp[260], justifyContent: 'center', paddingHorizontal: sp[24], paddingTop: sp[12], paddingBottom: CURVE + sp[20], gap: sp[14] },
+  sums: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sp[28], rowGap: sp[8] },
+  ribbonBox: { alignSelf: 'stretch' },
+  ribbon: { flexDirection: 'row', height: sp[64], borderRadius: radius.pill, borderWidth: sp[3], borderColor: c.white, overflow: 'hidden' },
+  part: { alignItems: 'center', justifyContent: 'center', flexBasis: sp[28] },
 });

@@ -4,6 +4,7 @@ import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, useWindowDime
 import Svg, { Path } from 'react-native-svg';
 import Reanimated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import { ariaState } from '../core/aria';
+import { useDialogFocus } from '../core/dialog';
 import { useInView } from '../core/inview';
 import { Tap, Txt, useBox, useGrow, useMotion } from './base';
 import { Doodle, type DoodleName } from './doodles';
@@ -292,12 +293,7 @@ function SheetView({ open, title, onClose, children }: SheetProps) {
   }, [open]);
   // On the web, reading and tabbing move into the sheet and go back to where they were.
   const sheet = useRef<View | null>(null);
-  useEffect(() => {
-    if (!open || Platform.OS !== 'web') return undefined;
-    const before = document.activeElement;
-    const frame = requestAnimationFrame(() => sheet.current?.focus());
-    return () => { cancelAnimationFrame(frame); if (before instanceof HTMLElement && before.isConnected) before.focus(); };
-  }, [open]);
+  useDialogFocus(sheet, open && there);
   const slide = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * height * 0.7 }, { rotate: `${(1 - up.value) * -2}deg` }] }));
   const dim = useAnimatedStyle(() => ({ opacity: up.value }));
   if (!there) return null;

@@ -28,10 +28,11 @@ export default function MotionColor(props: VariantProps) {
   const chrome = useChrome(useSafeAreaInsets());
   const [status, setStatus] = useState<string>(c.ink);
   const [covered, setCovered] = useState(false);
+  const [sheet, setSheet] = useState(false);
   const [nav, setNav] = useState(() => !(app.state.tab === 'workout' && app.state.session));
   const [blob, setBlob] = useState<Hue>(() => hueOf(readyWorkout(app.state).items[0].exerciseId));
   const [offsets] = useState<Record<string, number>>({});
-  const shell = useMemo<Shell>(() => ({ top: chrome.top, bottom: chrome.bottom + NAV_HEIGHT + sp[12], setStatus, setCovered, setNav, setBlob, offsets }), [chrome.top, chrome.bottom, offsets]);
+  const shell = useMemo<Shell>(() => ({ top: chrome.top, bottom: chrome.bottom + NAV_HEIGHT + sp[12], setStatus, setCovered, setSheet, setNav, setBlob, offsets }), [chrome.top, chrome.bottom, offsets]);
   const { tab, launch } = app.state;
   const ink = covered ? c.ink : status;
   return (
@@ -44,7 +45,7 @@ export default function MotionColor(props: VariantProps) {
             {tab === 'today' ? <Today app={app} /> : tab === 'plan' ? <Plan app={app} /> : tab === 'workout' ? <Workout app={app} />
               : tab === 'coach' ? <Coach app={app} /> : launch === 'history' ? <History app={app} /> : <Progress app={app} />}
           </KeyboardAvoidingView>
-          <Notice app={app} place={nav ? { bottom: shell.bottom + sp[8] } : { top: chrome.top + sp[112] }} />
+          <Notice app={app} waiting={sheet} place={nav ? { bottom: shell.bottom + sp[8] } : { top: chrome.top + sp[112] }} />
           <Nav app={app} shown={nav} blob={blob} inset={chrome.bottom} />
           {chrome.simulated ? <Simulated chrome={chrome} ink={ink} /> : null}
         </View>
@@ -101,7 +102,7 @@ function Nav({ app, shown, blob, inset }: { app: FormApp; shown: boolean; blob: 
 }
 
 /** Above the tabs, or under the workout's header while the tabs are away, so it never covers the button in use. */
-function Notice({ app, place }: { app: FormApp; place: { top?: number; bottom?: number } }) {
+function Notice({ app, waiting, place }: { app: FormApp; waiting: boolean; place: { top?: number; bottom?: number } }) {
   const { notice } = app.state;
   const { act } = app;
   const calm = useCalm();
@@ -110,15 +111,15 @@ function Notice({ app, place }: { app: FormApp; place: { top?: number; bottom?: 
   const undo = !!notice?.undo;
   const side = place.top === undefined ? 1 : -1;
   useEffect(() => {
-    if (id === undefined) return undefined;
+    if (id === undefined || waiting) return undefined;
     up.value = 0;
     up.value = calm ? 1 : withSpring(1, springOf('bounce'));
     const timer = setTimeout(() => act({ type: 'dismiss-notice' }), undo ? 10000 : 5000);
     return () => clearTimeout(timer);
-  }, [id, undo, calm, up, act]);
+  }, [id, waiting, undo, calm, up, act]);
   const pop = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * side * sp[60] }, { scale: 0.8 + 0.2 * up.value }] }));
   const dismiss = useCallback(() => act({ type: 'dismiss-notice' }), [act]);
-  if (!notice) return null;
+  if (!notice || waiting) return null;
   return (
     <Reanimated.View style={[s.notice, place, pop]}>
       <Txt role="strong" color={c.white} live style={s.noticeText}>{notice.text}</Txt>

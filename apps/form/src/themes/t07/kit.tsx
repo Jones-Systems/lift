@@ -3,6 +3,7 @@ import { useCallback, useContext, useEffect, useRef, useState, createContext, ty
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useThemeText } from '../core/useFormApp';
+import { useDialogFocus } from '../core/dialog';
 import { InViewScroll } from '../core/inview';
 import { EXERCISES, type ExerciseId } from '../core/library';
 import { Glyph, type GlyphName } from './glyphs';
@@ -93,13 +94,15 @@ export type Shell = {
   setStatus: (ink: string) => void;
   /** True while white page has scrolled up under the status bar, whatever colour the screen started with. */
   setCovered: (covered: boolean) => void;
+  /** A sheet is up: messages wait until it has gone. */
+  setSheet: (up: boolean) => void;
   /** Hides the navigation for a full-screen moment. */
   setNav: (shown: boolean) => void;
   /** The colour the navigation blob takes. */
   setBlob: (hue: Hue) => void;
   offsets: Record<string, number>;
 };
-export const ShellContext = createContext<Shell>({ top: 0, bottom: 0, setStatus: () => undefined, setCovered: () => undefined, setNav: () => undefined, setBlob: () => undefined, offsets: {} });
+export const ShellContext = createContext<Shell>({ top: 0, bottom: 0, setStatus: () => undefined, setCovered: () => undefined, setSheet: () => undefined, setNav: () => undefined, setBlob: () => undefined, offsets: {} });
 export const useShell = () => useContext(ShellContext);
 
 /** Sets the status bar ink, the navigation's presence and its colour for as long as the caller is mounted. */
@@ -113,13 +116,15 @@ export function useShellLook({ status = c.ink, nav = true, blob }: { status?: st
 /**
  * A scrolling screen; `name` remembers its place between visits. With `field` the top belongs to a colour that bleeds under
  * the status bar for that many points, so the screen adds `useShell().top` itself; without it the page starts below the bar.
+ * `ground` is that colour: once the page moves, a strip of it keeps the clock clear of the words passing underneath.
  */
-export function Page({ name, children, footer, style, field }: { name: string; children: ReactNode; footer?: ReactNode; style?: StyleProp<ViewStyle>; field?: number }) {
+export function Page({ name, children, footer, style, field, ground }: { name: string; children: ReactNode; footer?: ReactNode; style?: StyleProp<ViewStyle>; field?: number; ground?: string }) {
   const { top, bottom, offsets, setCovered } = useShell();
   const scroll = useRef<ScrollView | null>(null);
   const returned = useRef(false);
   const [covered, cover] = useState(field === undefined);
-  const watch = (y: number) => { const now = field === undefined || y > field - top; if (now !== covered) cover(now); };
+  const watch = (y: number) => { const now = field === undefined || y > field - top; if (now !== covered) cover(now); setMoved(!now && y > sp[2]); };
+  const [moved, setMoved] = useState(false);
   useEffect(() => { setCovered(covered); }, [covered, setCovered]);
   return (
     <View style={s.fill}>
@@ -133,7 +138,7 @@ export function Page({ name, children, footer, style, field }: { name: string; c
         innerRef={scroll} onScroll={(e) => { const { y } = e.nativeEvent.contentOffset; offsets[name] = y; watch(y); }}>
         {children}
       </InViewScroll>
-      {covered ? <View pointerEvents="none" style={[s.cover, { height: top }]} /> : null}
+      {covered || (moved && ground) ? <View pointerEvents="none" style={[s.cover, { height: top }, covered ? null : { backgroundColor: ground }]} /> : null}
       {footer}
     </View>
   );
@@ -144,7 +149,10 @@ export function Page({ name, children, footer, style, field }: { name: string; c
 /** A big round-shouldered shape that springs up over the screen. Closes by its button, the dimmed area, Escape or the back gesture. */
 export function Sheet({ title, onClose, children, color = c.white, ink = c.ink }: { title: string; onClose: () => void; children: ReactNode; color?: string; ink?: string }) {
   const calm = useCalm();
-  const { bottom } = useShell();
+  const { bottom, setSheet } = useShell();
+  const box = useRef<View | null>(null);
+  useDialogFocus(box);
+  useEffect(() => { setSheet(true); return () => setSheet(false); }, [setSheet]);
   const { height } = useWindowDimensions();
   const up = useSharedValue(calm ? 1 : 0);
   const closing = useRef(false);
@@ -167,11 +175,13 @@ export function Sheet({ title, onClose, children, color = c.white, ink = c.ink }
     <View style={s.sheetLayer} accessibilityViewIsModal onAccessibilityEscape={leave}>
       <Reanimated.View style={[s.scrim, dim]}><Pressable style={s.fill} onPress={leave} accessible={false} aria-hidden tabIndex={-1} /></Reanimated.View>
       <Reanimated.View style={[s.sheet, { backgroundColor: color, maxHeight: height * 0.86 }, rise]}>
+        <View ref={box} role="dialog" aria-modal aria-label={title} tabIndex={-1} style={s.sheetIn}>
         <View style={s.sheetHead}>
           <Txt role="heading" color={ink} header style={s.shrink}>{title}</Txt>
           <Round icon="close" label="Close" onPress={leave} size={sp[48]} fill={c.mist} />
         </View>
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.sheetBody, { paddingBottom: Math.max(sp[24], bottom - sp[56]) }]}>{children}</ScrollView>
+        </View>
         {/* Keeps the overshoot from showing a gap under the sheet. */}
         <View style={[s.sheetSkirt, { backgroundColor: color }]} />
       </Reanimated.View>
@@ -179,17 +189,18 @@ export function Sheet({ title, onClose, children, color = c.white, ink = c.ink }
   );
 }
 
-/** Grows a thing from nothing with a bounce, once, `order` steps in. For marks that arrive because something just happened. */
+/** Swells a thing into its size, once, `order` steps in. For marks that arrive because something just happened. */
 export function Bounce({ children, order = 0, style }: { children: ReactNode; order?: number; style?: StyleProp<ViewStyle> }) {
   const calm = useCalm();
-  const at = useSharedValue(calm ? 1 : 0.4);
-  useEffect(() => { at.value = calm ? 1 : withDelay(order * time.stagger, withSpring(1, springOf('bounce'))); }, [at, calm, order]);
+  const at = useSharedValue(calm ? 1 : 0.86);
+  useEffect(() => { at.value = calm ? 1 : withDelay(order * time.stagger, withSpring(1, springOf('swing'))); }, [at, calm, order]);
   const grow = useAnimatedStyle(() => ({ transform: [{ scale: at.value }] }));
   return <Reanimated.View style={[style, grow]}>{children}</Reanimated.View>;
 }
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
+  sheetIn: { flexShrink: 1, outlineWidth: 0 },
   cover: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: c.paper },
   shrink: { flexShrink: 1 },
   wide: { alignSelf: 'stretch' },

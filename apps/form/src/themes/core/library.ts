@@ -43,7 +43,7 @@ export const EXERCISES: Readonly<Record<ExerciseId, Exercise>> = {
     why: 'Makes chairs, stairs and gardening feel easier.', reps: 10, kg: 12, swaps: ['split-squat', 'glute-bridge'],
   }, 'squat'),
   'split-squat': make({
-    id: 'split-squat', name: 'Split squat', short: 'Split', area: 'legs', held: 'none', each: false, unit: 'reps',
+    id: 'split-squat', name: 'Split squat', short: 'Split squat', area: 'legs', held: 'none', each: false, unit: 'reps',
     cue: 'Drop straight down.',
     steps: ['Take one long step and keep both feet still.', 'Lower the back knee toward the floor.', 'Push through the front foot to rise.'],
     why: 'Builds balance for steps and curbs.', reps: 8, kg: 0, swaps: ['goblet-squat', 'glute-bridge'],
@@ -61,13 +61,13 @@ export const EXERCISES: Readonly<Record<ExerciseId, Exercise>> = {
     why: 'Strong arms, chest and middle together.', reps: 8, kg: 0, swaps: ['wall-push-up', 'floor-press'],
   }, 'push-up'),
   'wall-push-up': make({
-    id: 'wall-push-up', name: 'Wall push-up', short: 'Wall', area: 'push', held: 'none', each: false, unit: 'reps',
+    id: 'wall-push-up', name: 'Wall push-up', short: 'Wall push-up', area: 'push', held: 'none', each: false, unit: 'reps',
     cue: 'Step back to make it harder.',
     steps: ['Stand an arm away, hands on the wall.', 'Bend your elbows and lean in.', 'Push back to tall.'],
     why: 'A kind start for shoulders and wrists.', reps: 12, kg: 0, swaps: ['push-up', 'floor-press'],
   }, 'wall-push-up'),
   'overhead-press': make({
-    id: 'overhead-press', name: 'Overhead press', short: 'Overhead', area: 'push', held: 'pair', each: true, unit: 'reps',
+    id: 'overhead-press', name: 'Overhead press', short: 'Overhead press', area: 'push', held: 'pair', each: true, unit: 'reps',
     cue: 'Reach for the ceiling.',
     steps: ['Dumbbells at your shoulders, feet steady.', 'Press up until your arms are long.', 'Bring them back slowly.'],
     why: 'For high shelves and overhead bins.', reps: 8, kg: 6, swaps: ['floor-press', 'wall-push-up'],
@@ -85,7 +85,7 @@ export const EXERCISES: Readonly<Record<ExerciseId, Exercise>> = {
     why: 'For lifting groceries and grandkids.', reps: 10, kg: 6, swaps: ['one-arm-row'],
   }, 'bicep-curl'),
   'romanian-deadlift': make({
-    id: 'romanian-deadlift', name: 'Romanian deadlift', short: 'Hinge', area: 'legs', held: 'pair', each: true, unit: 'reps',
+    id: 'romanian-deadlift', name: 'Romanian deadlift', short: 'Deadlift', area: 'legs', held: 'pair', each: true, unit: 'reps',
     cue: 'Send your hips back.',
     steps: ['Stand tall, dumbbells at your thighs.', 'Send your hips back, back long.', 'Squeeze and stand up.'],
     why: 'Teaches your back and hips to share the lift.', reps: 10, kg: 14, swaps: ['glute-bridge', 'split-squat'],
@@ -97,7 +97,7 @@ export const EXERCISES: Readonly<Record<ExerciseId, Exercise>> = {
     why: 'Wakes up hips after a day of sitting.', reps: 12, kg: 0, swaps: ['romanian-deadlift', 'split-squat'],
   }, 'glute-bridge'),
   'calf-raise': make({
-    id: 'calf-raise', name: 'Standing calf raise', short: 'Calf', area: 'legs', held: 'none', each: false, unit: 'reps',
+    id: 'calf-raise', name: 'Standing calf raise', short: 'Calf raise', area: 'legs', held: 'none', each: false, unit: 'reps',
     cue: 'Rise, pause, lower.',
     steps: ['Stand tall, a wall nearby if you like.', 'Rise onto the balls of your feet.', 'Pause, then lower slowly.'],
     why: 'Springier steps and steadier ankles.', reps: 12, kg: 0, swaps: ['split-squat', 'goblet-squat'],

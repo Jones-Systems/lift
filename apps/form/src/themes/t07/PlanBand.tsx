@@ -157,7 +157,7 @@ function Band({ joins, app, item, index, count, workoutId, editing, open, top, c
   return (
     <Slide top={top} cause={cause} order={index} joins={joins}>
       {twin ? <View style={[s.seam, { backgroundColor: hue.tint }]} /> : null}
-      <Flood color={hue.base} origin={{ x: 0.5, y: 0.5 }} style={[s.ground, { bottom: -SKIRT - (lingers && !open ? body : 0) }]} />
+      <Flood color={hue.base} origin={{ x: 0.5, y: 0.5 }} style={[s.ground, open && s.flush, { bottom: -SKIRT - (lingers && !open ? body : 0) }]} />
       <View style={[s.row, editing && large && s.rowLarge]} onLayout={(e) => onHead(e.nativeEvent.layout.height)}>
         <Squash label={`${name}. ${itemSummary(item)}`} hint={open ? 'Closes it' : 'Opens it here'} state={{ expanded: open }} give={0.03} onPress={onPress} style={[editing && large ? null : s.grow, s.head, editing && s.headSlim]}>
           <Reanimated.View style={[s.words, editing && s.wordsSlim, words]}>
@@ -196,6 +196,8 @@ const s = StyleSheet.create({
   /** The clip starts a little above the first band, so its overshoot keeps its round shoulders. */
   stack: { overflow: 'hidden', marginTop: -sp[14], paddingTop: sp[14] },
   ground: { position: 'absolute', top: 0, left: 0, right: 0, borderTopLeftRadius: SHOULDER, borderTopRightRadius: SHOULDER },
+  /** An open band meets the strip of its own colour under the clock, edge to edge. */
+  flush: { borderTopLeftRadius: 0, borderTopRightRadius: 0 },
   seam: { position: 'absolute', top: -sp[5], left: 0, right: 0, height: SHOULDER * 2, borderTopLeftRadius: SHOULDER, borderTopRightRadius: SHOULDER },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: HEAD },
   rowLarge: { flexDirection: 'column', alignItems: 'stretch', paddingBottom: sp[12] },

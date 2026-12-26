@@ -5,7 +5,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } f
 import { EXERCISES, loadText, numberText, repsText } from '../core/library';
 import type { PlanItem, PlanSet } from '../core/model';
 import { useThemeText, type FormApp } from '../core/useFormApp';
-import { Roll, Round, springOf, Squash, Txt, useCalm } from './kit';
+import { Pill, Roll, Round, springOf, Squash, Txt, useCalm } from './kit';
 import { c, fade, hueOf, radius, sp, time, type Hue } from './tokens';
 
 /** The heaviest set's ball; a narrow phone gets a smaller one so three sets and both buttons still fit. */
@@ -38,17 +38,19 @@ export function PlanSets({ app, item, workoutId }: { app: FormApp; item: PlanIte
   const nudge = (field: 'reps' | 'kg', direction: 1 | -1) => app.act({ type: 'plan-set', workoutId, key, index: chosen, field, direction });
   return (
     <View style={s.sets}>
-      <Txt role="body" color={hue.on} style={s.tip}>{sets.length > 1 ? `${sets.length} sets. Tap one to change it.` : 'One set. Change it or add more.'}</Txt>
+      <View style={[s.tip, large && s.tipLarge]}>
+        <Txt role="lead" color={hue.on} style={large ? undefined : s.grow}>{sets.length > 1 ? `${sets.length} sets` : '1 set'}</Txt>
+        <View style={s.more}>
+          <Pill small tone="white" label="Remove" hint="Takes away the last set" disabled={sets.length <= 1} onPress={() => app.act({ type: 'plan-remove-set', workoutId, key })} />
+          <Pill small tone="white" label="Add a set" disabled={sets.length >= MOST} onPress={() => { pick(sets.length); app.act({ type: 'plan-add-set', workoutId, key }); }} />
+        </View>
+      </View>
       <ScrollView ref={lane} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.lane, large && s.laneLarge]}>
         <View style={[s.ribbon, { top: biggest - sp[6], backgroundColor: hue.on }]} />
         {sets.map((one, n) => (
           <SetBall key={n} set={one} biggest={biggest} hue={hue} order={n} share={ballShare(one.kg, heaviest)} selected={n === chosen} load={one.kg > 0 ? loadText(exerciseId, one.kg) : 'bodyweight'}
             label={`Set ${n + 1} of ${sets.length}, ${repsText(exerciseId, one.reps)}, ${loadText(exerciseId, one.kg)}`} onPress={() => pick(n)} />
         ))}
-        <View style={[s.more, { minHeight: biggest }]}>
-          <Round icon="plus" label="Add a set" size={sp[48]} fill={c.white} disabled={sets.length >= MOST} onPress={() => { pick(sets.length); app.act({ type: 'plan-add-set', workoutId, key }); }} />
-          <Round icon="minus" label="Remove the last set" size={sp[48]} fill={c.white} disabled={sets.length <= 1} onPress={() => app.act({ type: 'plan-remove-set', workoutId, key })} />
-        </View>
       </ScrollView>
       <View style={[s.dials, large && s.dialsLarge]}>
         <Dial hue={hue} value={String(set.reps)} unit={EXERCISES[exerciseId].unit === 'seconds' ? 'seconds' : set.reps === 1 ? 'rep' : 'reps'} label={`Set ${chosen + 1}: ${repsText(exerciseId, set.reps)}`}
@@ -108,12 +110,14 @@ const s = StyleSheet.create({
   sets: { gap: sp[8] },
   lane: { paddingHorizontal: sp[14], gap: sp[2], alignItems: 'flex-start' },
   laneLarge: { gap: sp[12] },
-  tip: { paddingHorizontal: sp[24] },
+  grow: { flex: 1 },
+  tip: { flexDirection: 'row', alignItems: 'center', gap: sp[8], paddingHorizontal: sp[24] },
+  tipLarge: { flexDirection: 'column', alignItems: 'flex-start' },
   ribbon: { position: 'absolute', left: sp[24], right: sp[24], height: sp[6], borderRadius: radius.pill, opacity: fade.faint },
   set: { alignItems: 'center', gap: sp[6], paddingHorizontal: sp[2] },
   ballBox: { alignItems: 'center', justifyContent: 'center' },
   ball: { ...StyleSheet.absoluteFill },
-  more: { flexDirection: 'row', alignItems: 'flex-end', gap: sp[4], paddingLeft: sp[6] },
+  more: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[8] },
   dials: { flexDirection: 'row', paddingHorizontal: sp[24], gap: sp[20] },
   dialsLarge: { flexDirection: 'column' },
   dial: { flex: 1, alignItems: 'center', gap: sp[4] },

@@ -86,7 +86,7 @@ export function Squash({ onPress, label, hint, role = 'button', state, disabled,
   );
 }
 /** On the web only a keyboard shows the ring; a tap does not leave one behind. */
-function keyboardFocus(event: { target?: unknown }): boolean {
+export function keyboardFocus(event: { target?: unknown }): boolean {
   if (Platform.OS !== 'web') return false;
   const target = event.target as { matches?: (selector: string) => boolean } | undefined;
   return target?.matches?.(':focus-visible') ?? false;
@@ -209,10 +209,14 @@ function Wheel({ digit, order, line, width, face }: { digit: number; order: numb
 
 const s = StyleSheet.create({
   grow: { flex: 1 },
-  focus: { outlineWidth: sp[3], outlineColor: c.ink, outlineStyle: 'solid', outlineOffset: sp[3] },
+  // White next to the shape and ink round that: one of the two shows on every field.
+  focus: { outlineWidth: sp[3], outlineColor: c.ink, outlineStyle: 'solid', outlineOffset: sp[3], boxShadow: `0px 0px 0px 3px ${c.white}, 0px 0px 0px 9px ${c.white}` },
   off: { opacity: fade.off },
   flood: { overflow: 'hidden' },
   floodCircle: { position: 'absolute' },
   roll: { flexDirection: 'row' },
   digit: { textAlign: 'center' },
 });
+
+/** The keyboard's ring, for a Pressable that is not a Squash. */
+export const focusRing = s.focus;
