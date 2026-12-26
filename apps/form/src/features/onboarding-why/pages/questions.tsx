@@ -30,7 +30,7 @@ export function GoalPage({ answers, update }: PageProps) {
       <View style={large ? s.stack : s.grid}>
         {GOALS.map((goal, i) => (
           <AnswerCard key={goal.id} index={i} multi title={goal.title} on={answers.goals.includes(goal.id)} testID={`why-goal-${goal.id}`}
-            layout={large ? 'row' : 'tile'} art={<Sticker id={goal.id} size={50} />} onPress={() => update({ goals: toggleGoal(answers.goals, goal.id) })} style={large ? null : s.third} />
+            layout={large ? 'row' : 'tile'} art={<Sticker id={goal.id} size={50} />} onPress={() => update((a) => ({ goals: toggleGoal(a.goals, goal.id) }))} style={large ? null : s.third} />
         ))}
       </View>
     </>
@@ -81,7 +81,7 @@ export function YouPage({ answers, update }: PageProps) {
 export function GearPage({ answers, update }: PageProps) {
   const { large } = useBook();
   const list = GEAR.filter((item) => (answers.place === 'home' ? item.id !== 'machines' && item.id !== 'barbell' : true));
-  const pickGear = (id: Gear) => update({ gear: toggleGear(answers.gear, id) });
+  const pickGear = (id: Gear) => update((a) => ({ gear: toggleGear(a.gear, id) }));
   return (
     <>
       <Question title="Where will you move, and with what?" />

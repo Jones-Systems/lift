@@ -70,7 +70,7 @@ describe('answers', () => {
   test('a page says what is missing, and the sensitive ones can be passed', () => {
     expect(pageReady('goal', START_ANSWERS).ready).toBe(false);
     expect(pageReady('you', START_ANSWERS).ready).toBe(true);
-    expect(weekAdvice(['mon', 'tue'])).toContain('neighbours');
+    expect(weekAdvice(['mon', 'tue'])).toContain('back to back');
     expect(QUESTIONS).toHaveLength(8);
     expect(PAGE_IDS[PAGE_IDS.length - 1]).toBe('first');
   });
@@ -137,6 +137,16 @@ describe('the book', () => {
     for (const id of ['why-continue', 'why-continue', 'why-continue', 'why-later']) await tap(id);
     expect(screen.getByTestId('why-page-first')).toBeTruthy();
     expect(screen.queryByTestId('why-open-workout')).toBeNull();
+  });
+
+  test('a swap on the plan is what the first workout lists', async () => {
+    await render(<OnboardingWhy initialPage="plan" />);
+    await tap('why-move-step');
+    await tap('why-swap-step');
+    await tap('why-swap-step-1');
+    await tap('why-continue'); await tap('why-later'); await tap('why-open-workout');
+    expect(screen.getByTestId('why-confirm')).toHaveTextContent(/Sit to stand/);
+    expect(screen.getByTestId('why-confirm')).not.toHaveTextContent(/Step-up on the bottom stair/);
   });
 
   test('saving what needs care is a separate choice, off until it is chosen', async () => {

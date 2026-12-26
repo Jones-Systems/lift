@@ -12,7 +12,7 @@ export function CarefulPage({ answers, update }: PageProps) {
     <>
       <Question title="Anything to be careful about?" note="Old injuries, sore spots or surgeries. This isn’t a diagnosis." />
       <View style={s.chips}>
-        {AREAS.map((area, i) => <Chip key={area.key} index={i} label={area.label} on={answers.areas.includes(area.key)} testID={`why-area-${area.key}`} onPress={() => update(toggleArea(answers, area.key))} />)}
+        {AREAS.map((area, i) => <Chip key={area.key} index={i} label={area.label} on={answers.areas.includes(area.key)} testID={`why-area-${area.key}`} onPress={() => update((a) => toggleArea(a, area.key))} />)}
         <Chip index={1} label="Nothing right now" on={answers.areasNone} testID="why-area-none" onPress={() => update({ areasNone: !answers.areasNone, areas: [], worsening: null })} />
       </View>
     </>

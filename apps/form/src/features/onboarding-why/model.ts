@@ -54,11 +54,15 @@ export type Answers = Readonly<{
   look: Look;
   /** Consent to keep the "careful" answer in an account. Off until the person turns it on. */
   keepHealth: boolean;
+  /** Movements exchanged on the plan page, by the movement they replace. */
+  swaps: Partial<Record<MoveId, string>>;
 }>;
+/** A change to the answers; the function form reads the newest answers, so two quick taps both count. */
+export type Update = (patch: Partial<Answers> | ((answers: Answers) => Partial<Answers>)) => void;
 
 export const START_ANSWERS: Answers = {
   goals: [], experience: null, lift: null, name: '', age: null, place: null, gear: [], days: [], minutes: null,
-  areas: [], areasNone: false, worsening: null, look: 'standard', keepHealth: false,
+  areas: [], areasNone: false, worsening: null, look: 'standard', keepHealth: false, swaps: {},
 };
 
 /** What a reviewer sees when a later page is opened directly. */
@@ -160,8 +164,8 @@ export function weekAdvice(days: readonly DayKey[]): string {
   if (days.length === 1) return 'One day is a real start. Two or more is the general target when you’re ready.';
   if (days.length > 4) return 'That’s a full week. Three leaves more room for everything else, and you can add days later.';
   const pair = backToBack(days);
-  if (pair) return `${DAY_NAMES[pair[0]]} and ${DAY_NAMES[pair[1]]} are neighbours, so the second will be lighter.`;
-  return days.length === 2 ? 'Two days, with rest between. A lovely start.' : `${days.length === 3 ? 'Three' : 'Four'} days, each with a rest after it.`;
+  if (pair) return `${DAY_NAMES[pair[0]]} and ${DAY_NAMES[pair[1]]} are back to back, so the second will be lighter.`;
+  return days.length === 2 ? 'Two days, with rest between. A good start.' : `${days.length === 3 ? 'Three' : 'Four'} days, each with a rest after it.`;
 }
 export function backToBack(days: readonly DayKey[]): [DayKey, DayKey] | null {
   for (const day of days) {
@@ -205,33 +209,35 @@ export type FirstPlan = Readonly<{
 
 type Base = Readonly<{
   id: MoveId; name: string; bodyName: string; everyday: string; sticker: StickerId; figure: FigureMovement | null; figureNote: string | null;
+  /** What this movement shares with everyday life, in plain mechanics. */
+  link: string;
   goals: readonly GoalId[]; loads: readonly InjuryArea[]; cues: readonly string[]; bodyCues?: readonly string[];
   loaded: boolean; unit: PlanSet['unit']; amount: number; swaps: readonly string[];
 }>;
 
 const BASE: readonly Base[] = [
-  { id: 'sit', name: 'Goblet squat to a chair', bodyName: 'Sit to stand', everyday: 'Getting up from chairs', sticker: 'chair', figure: 'squat', figureNote: 'Shown without the chair, so you can see the shape.',
+  { id: 'sit', link: 'Every time you get up from a chair, your legs do this.', name: 'Goblet squat to a chair', bodyName: 'Sit to stand', everyday: 'Getting up from chairs', sticker: 'chair', figure: 'squat', figureNote: 'Shown without the chair, so you can see the shape.',
     goals: ['chair', 'stairs', 'people'], loads: ['hip', 'knee', 'ankle-foot', 'lower-back'], loaded: true, unit: 'reps', amount: 10,
     cues: ['Touch the seat lightly, don’t drop.', 'Push the floor away to stand.'], swaps: ['Sit to stand from a higher seat', 'Wall sit'] },
-  { id: 'hinge', name: 'Romanian deadlift', bodyName: 'Hip hinge with a broomstick', everyday: 'Picking things up', sticker: 'box', figure: 'hinge', figureNote: null,
+  { id: 'hinge', link: 'It’s how you pick a bag or a box up from the floor.', name: 'Romanian deadlift', bodyName: 'Hip hinge with a broomstick', everyday: 'Picking things up', sticker: 'box', figure: 'hinge', figureNote: null,
     goals: ['bags', 'stronger'], loads: ['lower-back', 'upper-back', 'hip'], loaded: true, unit: 'reps', amount: 10,
     cues: ['Send your hips back, like closing a car door.', 'Keep the weight close to your legs.'], swaps: ['Glute bridge', 'Hip hinge to a wall'] },
-  { id: 'push', name: 'Counter push-up', bodyName: 'Counter push-up', everyday: 'Pushing doors and prams', sticker: 'counter', figure: 'push', figureNote: 'Shown on the floor. Your counter makes it easier.',
+  { id: 'push', link: 'It’s the push you use on heavy doors, trolleys and prams.', name: 'Counter push-up', bodyName: 'Counter push-up', everyday: 'Pushing doors and prams', sticker: 'counter', figure: 'push', figureNote: 'Shown on the floor. Your counter makes it easier.',
     goals: ['people', 'stronger'], loads: ['shoulder', 'elbow-wrist', 'neck'], loaded: false, unit: 'reps', amount: 8,
     cues: ['One long line from head to heels.', 'Lower slowly, press the counter away.'], swaps: ['Wall push-up', 'Floor press'] },
-  { id: 'row', name: 'Supported row', bodyName: 'Towel row on a closed door', everyday: 'Pulling and holding on', sticker: 'towel', figure: null, figureNote: null,
+  { id: 'row', link: 'It’s the pull and the grip you use to lift, hold and carry.', name: 'Supported row', bodyName: 'Towel row on a closed door', everyday: 'Pulling and holding on', sticker: 'towel', figure: null, figureNote: null,
     goals: ['bags', 'stronger', 'people'], loads: ['shoulder', 'elbow-wrist', 'upper-back', 'neck'], loaded: true, unit: 'reps', amount: 10,
     cues: ['Pull your elbow towards your back pocket.', 'Pause, then lower it slowly.'], swaps: ['Band row', 'Seated row'] },
-  { id: 'step', name: 'Step-up on the bottom stair', bodyName: 'Step-up on the bottom stair', everyday: 'Climbing stairs', sticker: 'stairs', figure: null, figureNote: null,
+  { id: 'step', link: 'One leg lifts you while the other moves up, as on every stair.', name: 'Step-up on the bottom stair', bodyName: 'Step-up on the bottom stair', everyday: 'Climbing stairs', sticker: 'stairs', figure: null, figureNote: null,
     goals: ['stairs', 'people'], loads: ['knee', 'hip', 'ankle-foot'], loaded: false, unit: 'reps', amount: 8,
     cues: ['Whole foot on the stair, hand on the rail.', 'Let the top leg do the lifting.'], swaps: ['Sit to stand', 'Marching on the spot'] },
-  { id: 'carry', name: 'Two-hand carry', bodyName: 'Shopping-bag carry', everyday: 'Bringing the shopping in', sticker: 'bags', figure: null, figureNote: null,
+  { id: 'carry', link: 'It’s bringing the shopping in: pick up, stand tall, walk.', name: 'Two-hand carry', bodyName: 'Shopping-bag carry', everyday: 'Bringing the shopping in', sticker: 'bags', figure: null, figureNote: null,
     goals: ['bags', 'steady'], loads: ['shoulder', 'elbow-wrist', 'neck', 'upper-back', 'lower-back', 'ankle-foot'], loaded: true, unit: 'steps', amount: 30,
     cues: ['Same weight in each hand, stand tall.', 'Quiet, even steps.'], swaps: ['Suitcase hold, standing still', 'One-bag carry'] },
-  { id: 'balance', name: 'One-foot stand at the counter', bodyName: 'One-foot stand at the counter', everyday: 'Feeling steady', sticker: 'steady', figure: null, figureNote: null,
+  { id: 'balance', link: 'Each step you take has a moment on one foot. This makes it longer.', name: 'One-foot stand at the counter', bodyName: 'One-foot stand at the counter', everyday: 'Feeling steady', sticker: 'steady', figure: null, figureNote: null,
     goals: ['steady', 'stairs'], loads: ['ankle-foot', 'knee', 'hip'], loaded: false, unit: 'seconds', amount: 20,
     cues: ['Fingertips on the counter.', 'Look at something that isn’t moving.'], swaps: ['Heel-to-toe stand', 'Side steps along the counter'] },
-  { id: 'calf', name: 'Heel raise at the counter', bodyName: 'Heel raise at the counter', everyday: 'Top shelves and hills', sticker: 'step', figure: null, figureNote: null,
+  { id: 'calf', link: 'It’s the push off your toes for hills, stairs and top shelves.', name: 'Heel raise at the counter', bodyName: 'Heel raise at the counter', everyday: 'Top shelves and hills', sticker: 'step', figure: null, figureNote: null,
     goals: ['stairs', 'steady'], loads: ['ankle-foot'], loaded: false, unit: 'reps', amount: 12,
     cues: ['Rise slowly, pause at the top.', 'Lower slower than you rose.'], swaps: ['Seated heel raise', 'Toe raise'] },
 ];
@@ -297,8 +303,8 @@ export function buildPlan(a: Answers): FirstPlan {
     }));
     const goal = a.goals.find((item) => base.goals.includes(item));
     const why = goal
-      ? `You chose ${GOALS.find((item) => item.id === goal)?.echo}. This is that movement, slowed down.`
-      : 'One of the four basics: standing up, picking up, pushing and pulling.';
+      ? `You chose ${GOALS.find((item) => item.id === goal)?.echo}. ${base.link}`
+      : base.link;
     return {
       id: base.id, everyday: base.everyday, sticker: base.sticker, figure: base.figure, figureNote: base.figureNote,
       name: withBand ? 'Band row' : usesLoad || !base.loaded ? base.name : base.bodyName,

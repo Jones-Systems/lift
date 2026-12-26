@@ -3,12 +3,12 @@
 // else answers and goes. Local and fictional: nothing is saved, sent or started here.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { useSharedValue } from 'react-native-reanimated';
+import Reanimated, { interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TOPICS, type TopicId } from './facts';
 import { BookLookProvider, PageSlide, PaperButton, SheetColor, Stage, Stitches, T, useBook, useMechanism } from './kit';
-import { nextPage, PAGE_IDS, PAGE_TITLE, pageReady, QUESTIONS, questionNumber, SAMPLE_ANSWERS, SKIPPABLE, START_ANSWERS, type Answers, type PageId } from './model';
+import { nextPage, PAGE_IDS, PAGE_TITLE, pageReady, QUESTIONS, questionNumber, SAMPLE_ANSWERS, SKIPPABLE, START_ANSWERS, type Answers, type PageId, type Update } from './model';
 import { PageBody, type PageProps } from './pages';
 import { SCENES } from './scenes';
 import { geo, paint, sp, type } from './tokens';
@@ -58,7 +58,7 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
   const footerInScroll = book.large && height < geo.shortWindow;
 
   useEffect(() => { announce(page); }, [page]);
-  const update = useCallback((patch: Partial<Answers>) => setAnswers((current) => ({ ...current, ...patch })), [setAnswers]);
+  const update = useCallback<Update>((patch) => setAnswers((current) => ({ ...current, ...(typeof patch === 'function' ? patch(current) : patch) })), [setAnswers]);
   const top = () => { scroll.current?.scrollTo({ y: 0, animated: false }); offset.value = 0; };
   const go = (to: PageId) => { setDirection(1); setWhy(null); setTrail((t) => [...t, to]); top(); };
   const back = () => { if (trail.length < 2) { const i = PAGE_IDS.indexOf(page); if (i > 0) { setDirection(-1); setTrail([PAGE_IDS[i - 1]]); } } else { setDirection(-1); setTrail((t) => t.slice(0, -1)); } setWhy(null); top(); };
@@ -83,6 +83,8 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
     </View>
   );
   const headerTop = insets.top + sp.s4;
+  // Once words scroll up to the buttons, the sky closes in behind them so nothing is read through them.
+  const band = useAnimatedStyle(() => ({ opacity: interpolate(offset.value, [4, 28], [0, 1], 'clamp') }));
   return (
     <SheetColor.Provider value={sheet}>
     <View style={[s.root, { backgroundColor: sheet }]} testID="onboarding-why">
@@ -97,6 +99,7 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
         </PageSlide>
         {footerInScroll ? footer : null}
       </ScrollView>
+      <Reanimated.View pointerEvents="none" style={[s.band, { height: headerTop + geo.header, backgroundColor: scene.mood.sky }, band]} />
       <View style={[s.header, { top: headerTop }]} pointerEvents="box-none">
         {page === 'welcome' ? <T role="wordmark" style={s.wordmark} testID="why-wordmark">form</T> : (
           <Round label="Back" onPress={back} testID="why-back"><Path d="M14 5l-7 7 7 7M7.5 12H20" stroke={book.ink} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Round>
@@ -133,6 +136,7 @@ const s = StyleSheet.create({
   hero: { paddingHorizontal: geo.gutter },
   body: { paddingHorizontal: geo.gutter, paddingTop: sp.s8, gap: sp.s12 },
   header: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: sp.s12, gap: sp.s8, minHeight: geo.header, width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center' },
+  band: { position: 'absolute', top: 0, left: 0, right: 0 },
   round: { width: geo.tap, height: geo.tap, borderRadius: geo.tap / 2, alignItems: 'center', justifyContent: 'center' },
   roundPaper: { backgroundColor: paint.glass },
   pressed: { backgroundColor: paint.soft },

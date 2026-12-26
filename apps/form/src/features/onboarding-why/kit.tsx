@@ -10,7 +10,7 @@ import Svg, { Path } from 'react-native-svg';
 import { haptic } from '../shared/motion';
 import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
-import type { Answers, Look } from './model';
+import type { Answers, Look, Update } from './model';
 import { cuts, geo, move, paint, sp, textScale, type, type Mood } from './tokens';
 
 /** The colour of the page under the cards, so a turned-down corner shows the page behind it. */
@@ -82,7 +82,7 @@ export type SceneDef = Readonly<{
   /** Where the mechanism rests after its one demonstration. */
   rest?: number;
   /** Real controls that live inside the picture (the week's houses). They sit above the art and stay readable to a screen reader. */
-  Controls?: ComponentType<SceneProps & { update: (patch: Partial<Answers>) => void }>;
+  Controls?: ComponentType<SceneProps & { update: Update }>;
 }>;
 
 const Unit = createContext({ k: 1, headroom: 0 });
@@ -158,7 +158,7 @@ export function Paper({ d, fill, dx = 0, dy = 3, shade = paint.shadow, stroke, s
  */
 export function Stage({ sceneKey, def, p, answers, caption, whyLabel, onWhy, top, hero, scroll, update, children }: {
   sceneKey: string; def: SceneDef; p: SharedValue<number>; answers: Answers; caption?: string; whyLabel?: string; onWhy?: () => void;
-  top: number; hero?: boolean; scroll?: SharedValue<number>; update: (patch: Partial<Answers>) => void; children?: ReactNode;
+  top: number; hero?: boolean; scroll?: SharedValue<number>; update: Update; children?: ReactNode;
 }) {
   const book = useBook();
   const [art, setArt] = useState({ width: Math.min(book.width, geo.maxWidth), height: 0 });

@@ -1,7 +1,7 @@
 // The words and controls on each page of the book. Pictures live in ../scenes.
 import type { SharedValue } from 'react-native-reanimated';
 import type { TopicId } from '../facts';
-import type { Answers, PageId } from '../model';
+import type { Answers, PageId, Update } from '../model';
 import { FirstPage, SavePage } from './finish';
 import { PlanPage } from './plan';
 import { ExperiencePage, GearPage, GoalPage, LookPage, TimePage, WelcomePage, YouPage } from './questions';
@@ -11,7 +11,7 @@ import { WeekPage } from './week';
 export type PageProps = Readonly<{
   page: PageId;
   answers: Answers;
-  update: (patch: Partial<Answers>) => void;
+  update: Update;
   go: (to: PageId) => void;
   openWhy: (topic?: TopicId) => void;
   /** The picture's mechanism, for controls that are part of the picture. */
