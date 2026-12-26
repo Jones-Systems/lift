@@ -14,7 +14,13 @@ export type UnknownResult = { status: 'not_sure', confidence: 'low', reason: Rea
 export type Withheld = { status: 'withheld', confidence: 'low', reason: Reason }
 export type BarSample = { source: 'tracked' | 'interpolated', point: BarTrackPoint }
   | { source: 'occluded', t: number }
+export type PreviewSignals = {
+  footPoints: boolean             // detector capability, never a visibility vote
+  supportPlane: boolean
+  plateTracker: boolean
+}
 export type Film = {
+  previewSignals?: PreviewSignals
   frames: readonly PoseFrame[]              // directly observed joints only
   bar: readonly BarSample[]
   protocol: Omit<CaptureProtocol, 'view'> & { view: CameraView | 'unknown' }
@@ -24,6 +30,7 @@ export type Film = {
 }
 export type PreviewPoseEvent = {
   schema: 'movement.preview-pose/v1'
+  signals: PreviewSignals
   sessionId: string
   sequence: number
   frame: PoseFrame
@@ -43,9 +50,17 @@ export type Fix = {
   joint?: Joint
   message: string
 }
-export type FilmingCheckResult = UnknownResult
-  | { status: 'ready', confidence: Confidence }
-  | { status: 'not_ready', fixes: readonly [Fix, ...Fix[]], confidence: Confidence }
+export type FramingTarget = Metric | 'reps' | 'ascent' | 'heel' | 'speed'
+export type UnavailableFraming =
+  | { target: FramingTarget, status: 'unavailable', reason: Reason, fix?: Fix }
+  | { target: FramingTarget, status: 'not_sure', reason: Reason }
+export type MeasurementFraming = UnavailableFraming
+  | { target: FramingTarget, status: 'framed', confidence: Confidence }
+export type FilmingCheckResult =
+  | (UnknownResult & { measurements: readonly UnavailableFraming[] })
+  | { status: 'ready', confidence: Confidence, measurements: readonly MeasurementFraming[] }
+  | { status: 'not_ready', fixes: readonly [Fix, ...Fix[]], confidence: Confidence,
+      measurements: readonly UnavailableFraming[] }
 export type RecognitionResult = UnknownResult
   | { status: 'pattern_only', pattern: Pattern, confidence: Confidence, reason: Reason }
   | { status: 'identified', exercise: ExerciseKind, pattern: Pattern,
@@ -115,9 +130,33 @@ export type GuidanceContext = {
   ruleVersion: string
 }
 export type MovementAssessmentLogic = {
-  checkFilming(film: Film, chosen: ExerciseKind, required: CameraView): FilmingCheckResult
+  checkFilming(film: Film, chosen: ExerciseKind, required: CameraView,
+    requested: readonly FramingTarget[]): FilmingCheckResult
   recognize(film: Film): RecognitionResult
   observe(film: Film, confirmed: ExerciseKind, analysis: LiftSetAnalysis): readonly Finding[]
   consider(findings: readonly FilmFinding[], context: GuidanceContext): PossibleLimit
   suggest(limit: PossibleLimit, followUp: FilmFinding | Withheld, context: GuidanceContext): ExerciseGuidance
+}
+
+export type UnscoredReviewV2 = {
+  schemaVersion: 2
+  kind: 'unscored'
+  exerciseKind: ExerciseKind
+  captureMode: 'post_clip' | 'live'
+  workoutSessionId?: string
+  exerciseOccurrenceId?: string
+  setId?: string
+  setRevision?: number
+  confirmedRepCount: number | null
+}
+export type SavedFilmNumbersV2 = {
+  schemaVersion: 2
+  measurementRevision: number
+  reps: readonly {
+    repIndex: number
+    trunkThighBendDeg?: Estimate
+    flatFootShinDeg?: Estimate
+    heelOnsetDeg?: Estimate
+    dipTravelFraction?: Estimate
+  }[]
 }
