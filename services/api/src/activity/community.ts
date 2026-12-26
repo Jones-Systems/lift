@@ -11,7 +11,7 @@ export function createActivityCommunityReader(input: Readonly<{
   trustedContext: (request: CommunityReadInput) => TrustedActivityCommunityContext | null;
 }>): ActivityCommunityReader {
   return {
-    readDays(request) {
+    readDays(request, scope) {
       if (!input.lifecycle?.assertActive || !input.trustedContext || !input.viewer ||
         !Array.isArray(request.fields) || request.fields.some(field => !fieldsAllowed.has(field)) || new Set(request.fields).size !== request.fields.length)
         return { status: 'unavailable' };
@@ -69,13 +69,13 @@ export function createActivityCommunityReader(input: Readonly<{
           });
           trusted.assertSubjectActive(); trusted.assertAuthorized(request);
           input.lifecycle.assertActive(input.viewer);
-          return { status: 'available', days, timeZone, throughDate } as const;
+          return { status: 'projected', days, timeZone, projectionThroughDate: throughDate } as const;
         });
-        if (result.status !== 'available') return result;
+        if (result.status !== 'projected' || scope === 'group') return result;
         const today = localDate(input.service.now(), result.timeZone);
-        if (result.throughDate > today) return { status: 'unavailable' };
-        if (result.throughDate < today)
-          return { status: 'behind', projectionThroughDate: result.throughDate, days: result.days };
+        if (result.projectionThroughDate > today) return { status: 'unavailable' };
+        if (result.projectionThroughDate < today)
+          return { status: 'behind', projectionThroughDate: result.projectionThroughDate, days: result.days };
         return { status: 'available', days: result.days };
       } catch {
         return { status: 'unavailable' };

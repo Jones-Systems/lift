@@ -27,7 +27,8 @@ export type ActivityCommunityDay = Readonly<{
   workoutMinutes?: number; exerciseCount?: number; streakDays?: number; streakSince?: string;
 }>;
 export type ActivityCommunityReader = {
-  readDays(input: CommunityActivityReadInput):
+  readDays(input: CommunityActivityReadInput, scope?: 'group'):
+    { status: 'projected'; projectionThroughDate: string; timeZone: string; days: readonly ActivityCommunityDay[] } |
     { status: 'available'; days: readonly ActivityCommunityDay[] } |
     { status: 'behind'; projectionThroughDate: string; days: readonly ActivityCommunityDay[] } |
     { status: 'not_set_up'; days: readonly [] } | { status: 'unavailable' };

@@ -27,7 +27,8 @@ export const rangeSchema = z.strictObject({ from: date, to: date }).refine(v => 
   const span = (Date.parse(v.to) - Date.parse(v.from)) / 86400000; return span >= 0 && span < 31;
 });
 export const timestamp = z.iso.datetime();
-export const activityDaySchema = z.strictObject({ localDate: date, timeZone: z.string().min(1).max(100),
+const timeZone = z.string().min(1).max(100);
+export const activityDaySchema = z.strictObject({ localDate: date, timeZone,
   dayStartAt: timestamp, dayEndAt: timestamp, revision: expectedRevision,
   workout: z.enum(['recorded', 'not_recorded', 'unknown']).optional(),
   exerciseSnack: z.enum(['recorded', 'not_recorded', 'unknown']).optional(),
@@ -38,6 +39,7 @@ export const activityDaySchema = z.strictObject({ localDate: date, timeZone: z.s
 export const activityResultSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('unavailable') }),
   z.strictObject({ status: z.literal('not_set_up'), days: z.tuple([]) }),
+  z.strictObject({ status: z.literal('projected'), projectionThroughDate: date, timeZone, days: z.array(activityDaySchema).max(31) }),
   z.strictObject({ status: z.literal('behind'), projectionThroughDate: date, days: z.array(activityDaySchema).max(31) }),
   z.strictObject({ status: z.literal('available'), days: z.array(activityDaySchema).max(31) }),
 ]);

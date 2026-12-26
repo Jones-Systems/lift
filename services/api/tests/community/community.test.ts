@@ -182,6 +182,9 @@ test('community: absent/unavailable/async/malformed or overbroad activity fails 
       { status: 'behind', projectionThroughDate: '2026-10-02', days: [{ ...day, dayStartAt: 'corrupt' }] },
       { status: 'behind', projectionThroughDate: '2026-10-01', days: [day] },
       { status: 'behind', projectionThroughDate: '2026-02-30', days: [day] },
+      { status: 'projected', timeZone: 'America/New_York', projectionThroughDate: '2026-10-02', days: [day] },
+      { status: 'projected', timeZone: 'UTC', projectionThroughDate: '2026-10-05', days: [day] },
+      { status: 'projected', timeZone: 'UTC', projectionThroughDate: '2026-10-01', days: [day] },
       { status: 'not_set_up', days: [day] },
       { status: 'available', days: [day, { ...day, localDate: '2026-10-03', revision: 2,
         dayStartAt: day.dayEndAt, dayEndAt: '2026-10-04T00:00:00.000Z' }] },
@@ -372,6 +375,28 @@ test('community: recorded DST day boundaries are validated without inferring vie
     assert.deepEqual(reader.readSummary(f.a, f.group.id, { from: '2026-11-01', to: '2026-11-01' }).members.find(m => m.memberId === b.memberId)!.days,
       [{ localDate: '2026-11-01', workout: 'recorded' }]);
   } finally { f.db.close(); }
+});
+
+test('community: one final clock reading evaluates projections in each member’s own zone', t => {
+  const f = sharedFixture(); t.after(() => f.db.close());
+  f.clock.value = '2026-10-01T12:00:00.000Z';
+  f.community.updateSharing(f.a, f.group.id, { expectedRevision: 1, flags: { ...allFalse(), workout: true } }, 'share');
+  const readsAtClock: number[] = [];
+  let reads = 0;
+  const reader = service(f.db, () => {
+    readsAtClock.push(reads);
+    return new Date('2026-10-03T02:00:00.000Z');
+  }, { activity: { readDays: ({ subjectAccountId }) => {
+    reads++;
+    const projected = subjectAccountId === f.a.accountId ? day : { ...day, timeZone: 'America/New_York',
+      dayStartAt: '2026-10-02T04:00:00.000Z', dayEndAt: '2026-10-03T04:00:00.000Z' };
+    return { status: 'projected', timeZone: projected.timeZone, projectionThroughDate: day.localDate, days: [projected] };
+  } } });
+  const summary = reader.readSummary(f.a, f.group.id, range, { presentation: true });
+  assert.deepEqual(readsAtClock, [2]);
+  assert.equal(summary.summaryStatus, 'available');
+  assert.equal(summary.members.find(m => m.memberId === f.group.memberId)?.activityStatus, 'behind');
+  assert.deepEqual(summary.members.filter(m => !m.activityStatus).map(m => m.days), [[{ localDate: day.localDate, workout: 'recorded' }]]);
 });
 
 test('community: a summary prepares each time zone once, however many days it covers', t => {

@@ -15,7 +15,7 @@ function combinedFixture() {
   for (const migration of migrations.filter(value => value.version <= 7)) db.exec(migration.sql);
   db.exec(activityMigrationSql); install(db);
   let instant = '2026-10-01T16:00:00.000Z';
-  let midnight: string | undefined;
+  let crossesMidnight: ((accountId: string) => boolean) | undefined;
   const now = () => new Date(instant);
   const lifecycle = bindings(db);
   const viewer = actor(db), subject = actor(db);
@@ -32,7 +32,7 @@ function combinedFixture() {
       purgeReadiness: () => ({ status: 'unavailable' }) },
     globalExerciseKind: id => id === 'global-press' ? 'resistance' : null,
     legacy: { readPlanRevision: () => null, listCompletedEvidence: accountId => {
-      if (accountId === subject.accountId && midnight) instant = midnight;
+      if (crossesMidnight?.(accountId)) instant = '2026-10-03T04:00:00.000Z';
       return [];
     } },
   });
@@ -56,7 +56,9 @@ function combinedFixture() {
   const request = (query: string) => app.request(`/v1/community/groups/${group.id}/summary?${query}`);
   const extension = createCommunityExtension({ db, now, lifecycle, subjectEligibility: id => eligibility(db, id) });
   return { db, activity, community, extension, viewer, subject, group, memberId: joined.memberId, enable, summary,
-    request, crossMidnight() { instant = '2026-10-03T03:59:59.999Z'; midnight = '2026-10-03T04:00:00.000Z'; },
+    request, crossMidnight(during = (accountId: string) => accountId === subject.accountId) {
+      instant = '2026-10-03T03:59:59.999Z'; crossesMidnight = during;
+    },
     setNow(value: string) { instant = value; } };
 }
 
@@ -101,6 +103,34 @@ test('a New York midnight during projection preserves shared history and the UTC
   const presented = await (await f.request(query + '&presentation=1')).json();
   assert.deepEqual(presented, { summaryStatus: 'available', members: legacy.members.map(row =>
     row.alias === 'Subject' ? { ...row, activityStatus: 'behind', projectionThroughDate: '2026-10-02' } : row) });
+});
+
+test('midnight during the second projection marks both New York members behind for group totals', async t => {
+  const f = combinedFixture(); t.after(() => f.db.close());
+  f.enable('share');
+  f.activity.createCalendar(f.viewer, 'calendar', { timeZone: 'America/New_York', confirmed: true });
+  f.community.updateSharing(f.viewer, f.group.id, { expectedRevision: 1, flags: { ...allFalse(), workout: true } }, 'share');
+  let projections = 0;
+  f.crossMidnight(() => ++projections === 2);
+  const summary = await (await f.request('from=2026-10-02&to=2026-10-02&presentation=1')).json() as CommunitySummary;
+  assert.equal(summary.summaryStatus, 'available');
+  assert.equal(summary.members.length, 2);
+  for (const member of summary.members) {
+    assert.equal(member.days[0]?.workout, 'not_recorded');
+    assert.equal(member.activityStatus, 'behind');
+    assert.equal(member.projectionThroughDate, '2026-10-02');
+  }
+});
+
+test('midnight does not disclose a projection date when the unblock hides every shared day', async t => {
+  const f = combinedFixture(); t.after(() => f.db.close());
+  f.enable('share');
+  f.setNow('2026-10-02T16:00:00.000Z');
+  const block = f.extension.blockMember(f.viewer, f.group.id, f.memberId, {}, 'block');
+  f.extension.unblock(f.viewer, block.id, { expectedRevision: block.revision }, 'unblock');
+  f.crossMidnight();
+  const summary = await (await f.request('from=2026-10-02&to=2026-10-02&presentation=1')).json() as CommunitySummary;
+  assert.deepEqual(summary.members.find(row => row.alias === 'Subject'), { memberId: f.memberId, alias: 'Subject', days: [] });
 });
 
 test('a corrupt calendar timestamp or revision is never treated as missing setup', t => {
