@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../shared/icons';
 import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
-import { entries, entry, rise, type Entry } from './flowtokens';
+import { entries, entry, rise, type Entry, sinkMs, unfoldMs } from './flowtokens';
 import { clearColor, color, font, layout, motion, radius, space, stroke, target, type, type TypeRole } from './tokens';
 
 /* ---------------- look ---------------- */
@@ -101,8 +101,8 @@ export function MainButton({ label, onPress, testID, icon = 'arrow-right', disab
   const look = useLook();
   return (
     <Tap testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled} onPress={onPress} style={[s.main, { backgroundColor: look.easy ? look.ink : color.action }, disabled && s.mainOff]}>
-      <T role="button" tint={color.onInk} style={s.shrink}>{label}</T>
+      disabled={disabled} onPress={onPress} style={[s.main, { backgroundColor: look.easy ? look.ink : color.action }, disabled && { backgroundColor: look.creamDeep }]}>
+      <T role="button" tint={disabled ? look.ink : color.onInk} style={s.shrink}>{label}</T>
       <View style={s.mainIcon}><Icon name={icon} size="notice" color={color.ink} /></View>
     </Tap>
   );
@@ -221,6 +221,40 @@ export function Pop({ when, children, style, amount = rise.landed }: { when: unk
   return <Reanimated.View style={[style, swell]}>{children}</Reanimated.View>;
 }
 
+/** Big words reach down over the hills, so they get some morning mist behind them. */
+export function Mist({ children }: { children: ReactNode }) {
+  const look = useLook();
+  return <View style={look.large && !look.easy ? s.mist : undefined}>{children}</View>;
+}
+
+/** A picture growing from the size it had in the list to the size it has when open. */
+export function Unfold({ from, to, children, style }: { from: number; to: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const { still } = useLook();
+  const at = useSharedValue(still ? 1 : 0);
+  useEffect(() => { at.value = still ? 1 : withTiming(1, { duration: unfoldMs, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.Never }); }, [still, at]);
+  const frame = useAnimatedStyle(() => ({ height: from + (to - from) * Math.max(0, at.value) }));
+  const inside = useAnimatedStyle(() => ({ transform: [{ scale: from / to + (1 - from / to) * Math.max(0, at.value) }] }));
+  return <Reanimated.View style={[style, frame]}><Reanimated.View style={[s.fromTop, inside]}>{children}</Reanimated.View></Reanimated.View>;
+}
+
+/** Holds a tray at the bottom of the screen. When `gone`, it sinks out of the way of whatever is already back beneath it. */
+export function Sink({ gone, onGone, children }: { gone: boolean; onGone: () => void; children: ReactNode }) {
+  const { still } = useLook();
+  const at = useSharedValue(0);
+  const tall = useRef(0);
+  const end = useRef(onGone);
+  useEffect(() => { end.current = onGone; });
+  useEffect(() => {
+    if (!gone) { at.value = 0; return undefined; }
+    if (still) { end.current(); return undefined; }
+    at.value = withTiming(tall.current, { duration: sinkMs, easing: Easing.in(Easing.quad), reduceMotion: ReduceMotion.Never });
+    const timer = setTimeout(() => end.current(), sinkMs);
+    return () => { clearTimeout(timer); cancelAnimation(at); };
+  }, [gone, still, at]);
+  const sink = useAnimatedStyle(() => ({ transform: [{ translateY: at.value }] }));
+  return <Reanimated.View pointerEvents={gone ? 'none' : 'auto'} onLayout={(e) => { tall.current = e.nativeEvent.layout.height; }} style={[gone && s.sinking, sink]}>{children}</Reanimated.View>;
+}
+
 /* ---------------- help and sheets ---------------- */
 
 export type Explain = Readonly<{ title: string; body: readonly string[]; source?: string }>;
@@ -261,8 +295,9 @@ export function Sheet({ title, onClose, children, footer, testID }: { title: str
           <T role="title" accessibilityRole="header" style={s.flex}>{title}</T>
           <RoundButton icon="x" label="Close" onPress={onClose} soft testID="minute-sheet-close" />
         </View>
-        <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody} showsVerticalScrollIndicator={false}>{children}</ScrollView>
-        {footer ? <View style={s.sheetFoot}>{footer}</View> : null}
+        {/* Very big words: the buttons scroll with the rest, so they never crowd out what they are about. */}
+        <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody} showsVerticalScrollIndicator={false}>{children}{footer && look.large ? footer : null}</ScrollView>
+        {footer && !look.large ? <View style={s.sheetFoot}>{footer}</View> : null}
       </Reanimated.View>
     </View>
   );
@@ -277,9 +312,8 @@ const s = StyleSheet.create({
     minHeight: layout.button, borderRadius: radius.pill, paddingLeft: space.s28, paddingRight: space.s10, paddingVertical: space.s8,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s12,
   },
-  mainOff: { opacity: motion.settle.mass / 2 },
   mainIcon: { width: layout.face + space.s2, height: layout.face + space.s2, borderRadius: radius.pill, backgroundColor: color.sky[0][0], alignItems: 'center', justifyContent: 'center' },
-  quiet: { minHeight: target.min, borderRadius: radius.pill, paddingHorizontal: space.s20, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8 },
+  quiet: { maxWidth: '100%', minHeight: target.min, borderRadius: radius.pill, paddingHorizontal: space.s20, paddingVertical: space.s8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s8 },
   // The outline needs air around the words, whatever the caller trimmed for the bare version.
   quietEasy: { paddingHorizontal: space.s16 },
   round: { width: target.min, height: target.min, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
@@ -292,5 +326,8 @@ const s = StyleSheet.create({
   sheetHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s12, paddingHorizontal: space.s24 },
   sheetScroll: { flexShrink: 1 },
   sheetBody: { paddingHorizontal: space.s24, paddingTop: space.s12, paddingBottom: space.s16, gap: space.s14 },
+  mist: { backgroundColor: color.mist, borderRadius: radius.tile, marginHorizontal: -space.s8, paddingHorizontal: space.s8, paddingBottom: space.s4 },
+  fromTop: { transformOrigin: 'top' },
+  sinking: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   sheetFoot: { paddingHorizontal: space.s20, paddingTop: space.s8, gap: space.s6 },
 });

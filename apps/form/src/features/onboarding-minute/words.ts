@@ -26,7 +26,7 @@ export const GUESSES: Explain = {
 export const CARE = {
   title: 'Let’s get that checked first.',
   body: (area: string) => `New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${area || 'sore area'}.`,
-  after: 'We’ve left those moves out of your plan. Change this answer once you’ve been seen.',
+  after: 'We’ve left those moves out of your plan, and any weights too. Change this answer once you’ve been seen.',
 };
 export const URGENT = {
   title: 'Get help now',

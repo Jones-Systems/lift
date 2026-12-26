@@ -7,7 +7,7 @@ import Reanimated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import type { MoveArt } from '../model';
-import { SCENES, type Tool } from './clips';
+import { SCENES, type Place, type Tool } from './clips';
 import { FIELDS, HELD, mixPose, PARTS, samplePose, solve, solveHeld, type Part } from './rig';
 import { art, path, paint, settleMs, steam, tether, type Art, type Cut } from './tokens';
 
@@ -23,7 +23,9 @@ export type MoveFigureProps = {
   ground?: boolean;
   /** What she uses, when the exercise allows a choice: a towel in place of the band, a kettlebell in place of a dumbbell. */
   tool?: Tool;
-  /** Swaps the kitchen for the park: a fence, a bench or a tree in place of the counter, chair or wall. */
+  /** Where she is: the kitchen, a gym or the park. Only the furniture changes. */
+  place?: Place;
+  /** The older way to say `place="out"`. */
   outdoors?: boolean;
   /** Holds one moment of the loop, 0..1. For looking at the drawings. */
   moment?: number;
@@ -33,7 +35,7 @@ export type MoveFigureProps = {
 const RUN = 2000;
 const TURN = Math.PI * 2;
 
-export function MoveFigure({ art: move, size, playing, still, ground = true, tool, outdoors = false, moment }: MoveFigureProps) {
+export function MoveFigure({ art: move, size, playing, still, ground = true, tool, place, outdoors = false, moment }: MoveFigureProps) {
   const scene = SCENES[move === 'seated-pull' && tool === 'towel' ? 'towel-pull' : move];
   const { clip } = scene;
   const [left, span, below] = scene.view;
@@ -77,11 +79,12 @@ export function MoveFigure({ art: move, size, playing, still, ground = true, too
   const weight = !load ? null : load.tool === 'kettlebell' ? art.kettlebell : load.hold === 'front' ? art.dumbbellEnd : art.dumbbell;
   const strap = scene.tether && tether[scene.tether];
   const both = scene.tether === 'band';
-  const props = (outdoors && scene.outdoors) || scene.props;
+  const where = place ?? (outdoors ? 'out' : 'home');
+  const props = (where !== 'home' && scene.places?.[where]) || scene.props;
   const mug = props === scene.props ? scene.mug : undefined;
-  const place = { solved, scale, left, floor: span - below };
-  const part = (id: Part) => <Piece key={id} {...place} art={art[id]} index={PARTS.indexOf(id)} squash={id === 'eye'} />;
-  const held = (slot: number, drawing: Art) => <Piece {...place} art={drawing} index={HELD + slot} />;
+  const frame = { solved, scale, left, floor: span - below };
+  const part = (id: Part) => <Piece key={id} {...frame} art={art[id]} index={PARTS.indexOf(id)} squash={id === 'eye'} />;
+  const held = (slot: number, drawing: Art) => <Piece {...frame} art={drawing} index={HELD + slot} />;
   const loop = scene.tether === 'towel' ? art.loopTowel : art.loopBand;
   const tail = scene.tether === 'towel' ? art.towelTail : art.bandTail;
 
@@ -96,14 +99,14 @@ export function MoveFigure({ art: move, size, playing, still, ground = true, too
       {load?.hold === 'pair' && weight ? held(1, weight) : null}
       {both ? held(5, tail) : null}
       {part('handFar')}
-      {strap && both ? <Strap {...place} index={HELD + 3} width={strap.width} fill={strap.far} /> : null}
+      {strap && both ? <Strap {...frame} index={HELD + 3} width={strap.width} fill={strap.far} /> : null}
       {part('shinFar')}{part('thighFar')}{part('shoeFar')}
       {part('bun')}{part('head')}{part('eye')}
       {part('seat')}
       {part('shin')}{part('thigh')}{part('shoe')}
-      {strap ? <Piece {...place} art={loop} index={PARTS.indexOf('shoe')} /> : null}
+      {strap ? <Piece {...frame} art={loop} index={PARTS.indexOf('shoe')} /> : null}
       {part('torso')}
-      {strap ? <Strap {...place} index={HELD + 2} width={strap.width} fill={strap.near} /> : null}
+      {strap ? <Strap {...frame} index={HELD + 2} width={strap.width} fill={strap.near} /> : null}
       {strap ? held(4, tail) : null}
       {weight ? held(0, weight) : null}
       {part('upperArm')}{part('foreArm')}{part('hand')}
@@ -111,9 +114,9 @@ export function MoveFigure({ art: move, size, playing, still, ground = true, too
   );
 }
 
-type Place = { solved: SharedValue<number[]>; scale: number; left: number; floor: number };
+type Frame = { solved: SharedValue<number[]>; scale: number; left: number; floor: number };
 
-function Piece({ art: drawing, index, solved, scale, left, floor, squash = false }: Place & { art: Art; index: number; squash?: boolean }) {
+function Piece({ art: drawing, index, solved, scale, left, floor, squash = false }: Frame & { art: Art; index: number; squash?: boolean }) {
   const { reach } = drawing;
   const box = reach * 2 * scale;
   const moving = useAnimatedStyle(() => {
@@ -133,7 +136,7 @@ function Piece({ art: drawing, index, solved, scale, left, floor, squash = false
 }
 
 /** The band or towel between shoe and hand. */
-function Strap({ index, solved, scale, left, floor, width, fill }: Place & { index: number; width: number; fill: string }) {
+function Strap({ index, solved, scale, left, floor, width, fill }: Frame & { index: number; width: number; fill: string }) {
   const long = tether.length * scale, thick = width * scale;
   const moving = useAnimatedStyle(() => {
     const f = solved.value, i = index * FIELDS;

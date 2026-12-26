@@ -129,12 +129,16 @@ export function wordFor(field: Field, a: Answers): string {
     case 'minutes': return wordOf(MINUTES, a.minutes);
     case 'days': return wordOf(DAYS, a.days);
     case 'place': return wordOf(PLACES, a.place);
-    case 'kit': return short(KIT.filter((k) => a.kit.includes(k.id)).map((k) => k.word), 'just myself', 'plenty of gear');
-    case 'ease': return a.ease === null ? 'nothing mentioned yet' : short(AREAS.filter((x) => a.ease?.includes(x.id)).map((x) => x.word), 'nothing right now', 'a few sore spots');
+    case 'kit': return short(KIT.filter((k) => a.kit.includes(k.id)).map((k) => k.word), 'no equipment');
+    case 'ease': return a.ease === null ? 'none mentioned yet' : short(AREAS.filter((x) => a.ease?.includes(x.id)).map((x) => x.word), 'nothing’s sore');
   }
 }
-function short(words: readonly string[], none: string, many: string): string {
-  return !words.length ? none : words.length > 2 ? many : join(words);
+function short(words: readonly string[], none: string): string {
+  return !words.length ? none : words.length > 2 ? `${words[0]}, ${words[1].replace(/^my /, '')} and more` : join(words);
+}
+/** The plain words before the last blank, so the sentence reads well whatever goes in it. */
+export function leadToEase(a: Answers): string {
+  return a.ease === null ? '. Sore spots:' : a.ease.length ? '. Please go easy on' : '. Right now,';
 }
 /** "knees and lower back", for a sentence that already says "your". */
 export function areaPhrase(ease: readonly Area[] | null): string {
@@ -167,6 +171,8 @@ export type Move = Readonly<{
   kinder?: string;
   /** Said under a name that explains nothing by itself. */
   plain?: string;
+  /** Holds the whole body in one line, so it waits for a back that needs checking. */
+  braces?: true;
   /** Done on one side, then the other. */
   sides?: true;
   /** Counted in steps or seconds instead of repetitions. */
@@ -179,7 +185,7 @@ export type Move = Readonly<{
 
 /** In order of preference within each slot: the first one that fits the answers is used, the rest are the swaps. */
 export const MOVES: readonly Move[] = [
-  { id: 'goblet-squat', name: 'Goblet squat', slot: 'legs', art: 'goblet-squat', needs: ['dumbbells', 'kettlebell'], weighted: true, loads: ['knees', 'hips', 'wrists'],
+  { id: 'goblet-squat', name: 'Goblet squat', slot: 'legs', art: 'goblet-squat', needs: ['dumbbells', 'kettlebell'], weighted: true, loads: ['knees', 'back', 'hips', 'wrists'],
     gives: 'getting up and down', setup: 'Hold one weight close to your chest.', cues: ['Sit down between your heels', 'Push the floor away to stand'],
     plain: 'A squat, holding one weight' },
   { id: 'sit-stand', name: 'Sit to stand', slot: 'legs', art: 'sit-stand', needs: ['chair', 'bench'], weighted: false, loads: [],
@@ -189,7 +195,7 @@ export const MOVES: readonly Move[] = [
     gives: 'getting up and down', setup: 'Stand near something steady.', cues: ['Sit back a little way', 'Only go as low as feels good'],
     kinder: 'you stay high, and stop where it feels good', outdoors: { setup: 'Stand by a railing or a tree.' }, gym: { setup: 'Stand by a rack or a wall.' } },
   { id: 'counter-push', name: 'Counter push-up', slot: 'push', art: 'counter-push', needs: [], weighted: false, loads: ['wrists', 'shoulders'],
-    gives: 'pushing doors and strollers', setup: 'Hands on a counter that won’t move.', cues: ['Keep one long line, head to heels', 'Bring your chest to the edge, then press'],
+    gives: 'pushing doors and strollers', setup: 'Hands on a counter that won’t move.', cues: ['Keep one long line, head to heels', 'Bring your chest to the edge, then press'], braces: true,
     outdoors: { name: 'Railing push-up', setup: 'Hands on a railing or bench that won’t move.' }, gym: { name: 'Raised push-up', setup: 'Hands on a bar or box that won’t move.' } },
   { id: 'floor-press', name: 'Floor press', slot: 'push', art: 'floor-press', needs: ['dumbbells'], weighted: true, loads: ['floor', 'shoulders', 'wrists'],
     gives: 'pushing and lifting', setup: 'Lie on your back, knees bent, a weight in each hand.', cues: ['Palms face each other', 'Press up, then lower until your arms touch down'] },
@@ -240,6 +246,8 @@ export const inSentence = (move: Move): string => (move.name.startsWith('Romania
 
 const hasKit = (move: Move, kit: readonly Kit[]) => move.needs.length === 0 || move.needs.some((k) => kit.includes(k));
 const suits = (move: Move, a: Answers) => !move.loads.some((area) => a.ease?.includes(area));
+/** While something needs checking first, nothing is loaded with a weight, and a sore back holds no long lines. */
+const settled = (move: Move, a: Answers) => !needsCare(a) || !(move.weighted || (move.braces && a.ease?.includes('back')));
 /** The same move, with words for where the person will be. */
 const placed = (move: Move, a: Answers): Move => ({ ...move, ...(a.place === 'out' ? move.outdoors : a.place === 'gym' ? move.gym : undefined) });
 /**
@@ -284,7 +292,7 @@ const REASON: Record<Goal, string> = {
   joints: 'Slow, supported moves that work the muscles around your joints.',
   family: 'Lifting, bending and carrying, the way real life with family goes.',
   muscle: 'The big moves first, while you’re fresh, with room to add more.',
-  comeback: 'Short on purpose. The win is doing it again next time.',
+  comeback: 'A gentle way back in. The win is doing it again next time.',
 };
 
 /** While something is new, severe or getting worse, movements that load it wait for a clinician's advice. */
@@ -303,12 +311,13 @@ export function buildPlan(a: Answers, edits: Edits = NO_EDITS): Plan {
   const setCount = shape.sets === 3 && a.experience === 'new' ? 2 : shape.sets;
   const moves: PlannedMove[] = [];
   const out: string[] = [];
+  const wait: string[] = [];
   for (const slot of ORDER[a.goal]) {
     if (moves.length >= shape.moves) break;
-    if (waiting.has(slot)) continue;
     const able = ranked(slot, a);
-    const fits = able.filter((m) => suits(m, a));
-    if (able.length && fits[0] !== able[0]) out.push(inSentence(placed(able[0], a)));
+    if (waiting.has(slot)) { if (able.length) wait.push(inSentence(placed(able[0], a))); continue; }
+    const fits = able.filter((m) => suits(m, a) && settled(m, a));
+    if (able.length && fits[0] !== able[0]) (needsCare(a) ? wait : out).push(inSentence(placed(able[0], a)));
     if (!fits.length) continue;
     const picked = fits.find((m) => m.id === edits.swaps[slot]);
     const move = picked ?? fits[0];
@@ -324,9 +333,10 @@ export function buildPlan(a: Answers, edits: Edits = NO_EDITS): Plan {
   const varied = a.days >= 3 && a.experience !== 'new' && other.filter((m, i) => m.id !== moves[i].move.id).length >= 2;
   const areas = areaPhrase(a.ease);
   return {
-    name: PLAN_NAME[a.goal], moves, minutes, reason: REASON[a.goal],
+    name: PLAN_NAME[a.goal], moves, minutes, reason: a.goal === 'comeback' && a.minutes === 10 ? 'Short on purpose. The win is doing it again next time.' : REASON[a.goal],
     held: waiting.size ? AREAS.filter((x) => x.id !== 'floor' && a.ease?.includes(x.id)).map((x) => x.label.toLowerCase()) : [],
-    gentle: !areas || needsCare(a) ? null
+    gentle: needsCare(a) && wait.length ? `Waiting until you’ve been seen: ${wait.length > 3 ? `${wait.slice(0, 3).join(', ')} and more` : join(wait)}.`
+      : !areas || needsCare(a) ? null
       : out.length ? `Easy on ${a.ease?.length === 1 && a.ease[0] === 'floor' ? areas : `your ${areas}`}: we left out ${join(out.slice(0, 2))}.` : `Easy on your ${areas}: nothing here needed changing.`,
     shorter: a.minutes - minutes < 8 ? null
       : waiting.size ? `Shorter than ${a.minutes} minutes while some moves wait.` : a.experience === 'new' ? `You have ${a.minutes} minutes. We start with less while it’s new.` : null,
@@ -350,12 +360,20 @@ function whyFor(move: Move, a: Answers): string {
   return `Good for ${move.gives}.`;
 }
 
+const SEATED = new Set<MoveArt>(['sit-stand', 'seated-pull', 'seated-march']);
+const LEANING = new Set<MoveArt>(['counter-push', 'counter-plank', 'calf-raise', 'march', 'squat']);
 /** What to have to hand: only what these moves use, not everything the person owns. */
 export function fetchList(plan: Plan, a: Answers): string {
   const uses = (id: Kit) => a.kit.includes(id) && plan.moves.some(({ move }) => (id === 'dumbbells' || id === 'kettlebell' ? toolFor(move, a.kit) === (id === 'dumbbells' ? 'dumbbell' : 'kettlebell') : move.needs.includes(id) || (id === 'chair' && move.id === 'towel-pull')));
   const seat = KIT.filter((k) => uses(k.id)).filter((k, _, all) => k.id !== 'bench' || !all.some((x) => x.id === 'chair'));
   const words = seat.map((k) => k.word);
   if (plan.moves.some((m) => m.move.id === 'towel-pull')) words.push('a towel');
+  if (a.place === 'out') {
+    const seated = plan.moves.some(({ move }) => SEATED.has(move.art)), rail = plan.moves.some(({ move }) => LEANING.has(move.art));
+    const find = [seated ? 'a bench' : '', rail ? 'a sturdy railing' : ''].filter(Boolean);
+    const bring = words.filter((w) => w !== 'a bench');
+    return `${find.length ? `Find ${join(find)} that won’t move. ` : ''}${bring.length ? `Bring ${join(bring)}.` : ''}`.trim() || 'You don’t need to bring anything.';
+  }
   return words.length ? `Have ${join(words)} nearby.` : 'You don’t need to fetch anything.';
 }
 
@@ -374,7 +392,8 @@ export function doseLabel(p: PlannedMove, unit: LoadUnit = 'kg'): string {
   const low = Math.min(...counts), high = Math.max(...counts);
   const count = `${low === high ? low : `${low}–${high}`}${p.move.unit ? ` ${p.move.unit}` : ''}`;
   const loads = p.sets.map((s) => s.load).filter((l): l is number => l !== null);
-  const load = !p.move.weighted ? 'bodyweight' : loads.length ? `up to ${loadLabel(Math.max(...loads), unit)}` : p.feel === 'light' ? 'a light weight' : 'challenging';
+  const top = loads.length ? loadLabel(Math.max(...loads), unit) : '';
+  const load = !p.move.weighted ? 'bodyweight' : loads.length && loads.length < p.sets.length ? 'different weights' : top ? `${loadLabel(Math.min(...loads), unit) === top ? '' : 'up to '}${top}` : p.feel === 'light' ? 'a light weight' : 'challenging';
   return `${p.sets.length} ${p.sets.length === 1 ? 'set' : 'sets'} of ${count}${p.move.sides ? ' each side' : ''} · ${load}`;
 }
 export type LoadUnit = 'kg' | 'lb';
@@ -382,10 +401,11 @@ const KG_PER_LB = 0.45359237;
 export function loadLabel(kg: number, unit: LoadUnit): string {
   return unit === 'kg' ? `${Math.round(kg * 2) / 2} kg` : `${Math.round(kg / KG_PER_LB)} lb`;
 }
-/** One step on the weight control: 1 kg or 2 lb. Below the first step it returns to "light". */
-export function stepLoad(load: number | null, by: 1 | -1, unit: LoadUnit): number | null {
-  const step = unit === 'kg' ? 1 : 2 * KG_PER_LB;
-  const next = (load ?? 0) + by * step;
+/** One step on the weight control: 5 lb or 2 kg, starting where that person is likely to. Below one step, "you pick" returns. */
+export function stepLoad(load: number | null, by: 1 | -1, unit: LoadUnit, feel: PlannedMove['feel'] = 'light'): number | null {
+  const step = unit === 'kg' ? 2 : 5 * KG_PER_LB;
+  if (load === null) return by < 0 ? null : step * (feel === 'light' ? 1 : unit === 'kg' ? 4 : 3);
+  const next = load + by * step;
   return next < step * 0.75 ? null : Math.min(next, 200);
 }
 
@@ -424,3 +444,25 @@ export function toolFor(move: Move, kit: readonly Kit[]): 'dumbbell' | 'kettlebe
   return bell && (move.id === 'deadlift' || move.id === 'carry' || !kit.includes('dumbbells')) ? 'kettlebell' : 'dumbbell';
 }
 export const onFloor = (move: Move): boolean => move.loads.includes('floor');
+
+/** What an edit just did, in a line or two: the biggest differences first, and never "nothing changed" when something did. */
+export function describeChange(had: Pick<Plan, 'moves' | 'minutes' | 'second'>, has: Pick<Plan, 'moves' | 'minutes' | 'second'>): Readonly<{ text: string; fresh: readonly string[] }> {
+  const added = has.moves.filter((m) => !had.moves.some((h) => h.move.id === m.move.id)).map((m) => m.move);
+  const gone = had.moves.filter((m) => !has.moves.some((h) => h.move.id === m.move.id)).map((m) => m.move);
+  const pairs = has.moves.flatMap((m) => { const before = had.moves.find((h) => h.move.id === m.move.id); return before ? [[before, m] as const] : []; });
+  const most = (from: number, to: number) => (to > from ? `up from ${from}` : `down from ${from}`);
+  const sets = pairs.find(([x, y]) => x.sets.length !== y.sets.length);
+  const reps = pairs.find(([x, y]) => !y.move.unit && x.sets[0].count !== y.sets[0].count);
+  // One or two are named. A straight trade names both sides; past that, the "New" tags on the rows say the rest.
+  const came = added.length > 2 ? `${added.length} new moves.` : added.length ? `Added ${join(added.map(inSentence))}.` : '';
+  const went = gone.length > 2 ? `${gone.length} moves out.` : gone.length ? `Took out ${join(gone.map(inSentence))}.` : '';
+  const bits = [
+    came && (added.length + gone.length > 2 || !went) ? came : [came, went].filter(Boolean).join(' '),
+    has.minutes !== had.minutes ? `Now about ${has.minutes} minutes.` : '',
+    reps ? `Now ${reps[1].sets[0].count} of each, ${most(reps[0].sets[0].count, reps[1].sets[0].count)}.` : '',
+    sets ? `Now ${sets[1].sets.length} ${sets[1].sets.length === 1 ? 'set' : 'sets'} of each, ${most(sets[0].sets.length, sets[1].sets.length)}.` : '',
+    !had.second && has.second ? 'A second workout takes turns with it.' : had.second && !has.second ? 'The same workout each time.' : '',
+    !added.length && !gone.length && has.moves.some((m, i) => m.move.id !== had.moves[i].move.id) ? 'Same moves, in a new order.' : '',
+  ].filter(Boolean);
+  return { text: bits.length ? bits.slice(0, 2).join(' ') : 'Noted. The moves still suit you, so they stay.', fresh: added.map((m) => m.id) };
+}

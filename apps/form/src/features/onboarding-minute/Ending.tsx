@@ -5,38 +5,48 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Counter } from './Counter';
 import { MoveFigure } from './figure/MoveFigure';
-import { doseLabel, toolFor, upcoming, type Answers, type LoadUnit, type Plan, type Weekday } from './model';
+import { doseLabel, inSentence, toolFor, upcoming, warmUp, type Answers, type LoadUnit, type Plan, type Weekday } from './model';
 import { Mug } from './scene/Mug';
 import { Sky } from './scene/Sky';
 import { color, layout, radius, space, target } from './tokens';
-import { MainButton, QuietButton, Rise, RoundButton, T, Tap, useLook, type Explain } from './ui';
+import { MainButton, Mist, QuietButton, Rise, RoundButton, T, Tap, useLook, type Explain } from './ui';
 
 export function FirstMove({ plan, answers, unit, width, height, onBack, onExplain }: { plan: Plan; answers: Answers; unit: LoadUnit; width: number; height: number; onBack: () => void; onExplain: (topic: Explain) => void }) {
   const look = useLook();
   const insets = useSafeAreaInsets();
   const first = plan.moves[0];
+  const [warm, setWarm] = useState(true);
   if (!first) return null;
+  const easy = warmUp(answers);
   const art = Math.min(width * 0.86, height * 0.42);
   return (
     <View style={s.fill} testID="minute-first-move">
       <Sky stage={3} width={width} height={height} still={look.still} plain={look.easy} />
       <View style={[s.top, { paddingTop: insets.top + space.s8 }]}>
-        <RoundButton icon="arrow-left" label="Back to the plan" onPress={onBack} testID="minute-back" />
-        <T role="smallStrong">{`Move 1 of ${plan.moves.length}`}</T>
+        <RoundButton icon="arrow-left" label={warm ? 'Back to the plan' : 'Back to the warm-up'} onPress={warm ? onBack : () => setWarm(true)} testID="minute-back" />
+        <T role="smallStrong">{warm ? 'Before move 1' : `Move 1 of ${plan.moves.length}`}</T>
       </View>
-      <ScrollView style={s.fill} contentContainerStyle={s.grow} showsVerticalScrollIndicator={false}>
+      <ScrollView key={warm ? 'warm' : 'move'} style={s.fill} contentContainerStyle={s.grow} showsVerticalScrollIndicator={false}>
         <View style={s.words}>
-          <T role="hero" accessibilityRole="header">{first.move.name}</T>
-          <T>Watch one first. There’s no clock running.</T>
+          <Mist>
+            <T role="hero" accessibilityRole="header">{warm ? easy.name : first.move.name}</T>
+            <T>{warm ? `About ${easy.minutes} minutes, as gently as you like.` : look.still ? 'Take a look first. There’s no clock running.' : 'Watch one first. There’s no clock running.'}</T>
+          </Mist>
         </View>
-        <View style={s.stage}><MoveFigure art={first.move.art} size={art} playing={!look.still} still={look.still} tool={toolFor(first.move, answers.kit)} outdoors={answers.place === 'out'} /></View>
+        <View style={s.stage}><MoveFigure art={warm ? easy.art : first.move.art} size={art} playing={!look.still} still={look.still} tool={warm ? undefined : toolFor(first.move, answers.kit)} place={answers.place} /></View>
         <Counter width={width}>
           <Rise style={s.pad}>
-            <T role="bodyStrong">{first.move.setup}</T>
-            <T>{`${first.move.cues[0]}. ${first.move.cues[1]}.`}</T>
-            <T role="body" soft>{doseLabel(first, unit)}</T>
-            <MainButton label="I’m ready, begin set 1" icon="play" testID="minute-begin"
-              onPress={() => onExplain({ title: 'Your workout opens here', body: ['In the app, this is where set 1 begins. This preview covers getting started, so it stops at the door.'] })} />
+            <T role="bodyStrong">{warm ? easy.how : first.move.setup}</T>
+            {warm ? <T role="body" soft>{`Then ${inSentence(first.move)}, the first of ${plan.moves.length} moves. Go on whenever you’re ready.`}</T> : (
+              <>
+                <T>{`${first.move.cues[0]}. ${first.move.cues[1]}.`}</T>
+                <T role="body" soft>{doseLabel(first, unit)}</T>
+              </>
+            )}
+            {warm ? <MainButton label="On to move 1" testID="minute-warm-done" onPress={() => setWarm(false)} /> : (
+              <MainButton label="I’m ready, begin set 1" icon="play" testID="minute-begin"
+                onPress={() => onExplain({ title: 'Your workout opens here', body: ['In the app, this is where set 1 begins. This preview covers getting started, so it stops at the door.'] })} />
+            )}
           </Rise>
         </Counter>
       </ScrollView>
@@ -59,8 +69,10 @@ export function Ending({ plan, day: first, setDay: setFirst, width, height, onBa
       <View style={[s.top, { paddingTop: insets.top + space.s8 }]}><RoundButton icon="arrow-left" label="Back" onPress={onBack} testID="minute-back" /></View>
       <ScrollView style={s.fill} contentContainerStyle={s.grow} showsVerticalScrollIndicator={false}>
         <View style={s.words}>
+          <Mist>
           <T role="hero" accessibilityRole="header">{day === 'Today' ? 'See you later today.' : `See you ${day === 'Tomorrow' ? 'tomorrow' : `on ${day}`}.`}</T>
           <T>{`${plan.name} will be waiting. ${plan.moves.length} moves, about ${plan.minutes} minutes.`}</T>
+          </Mist>
         </View>
         <View style={s.stage}><Mug size={Math.min(width * 0.42, height * 0.22)} full still={look.still} /></View>
         <Counter width={width}>

@@ -17,7 +17,7 @@ export function LookSwitch({ named }: { named?: boolean }) {
   const label = look.easy ? 'On' : named ? (tight ? 'Easier\nto see' : 'Easier to see') : 'Bigger';
   return (
     <Tap testID="minute-look" accessibilityRole="switch" accessibilityState={{ checked: look.easy }} accessibilityLabel="Easier to see"
-      accessibilityHint="Bigger words, stronger contrast and a plain background" onPress={() => look.setEasy(!look.easy)}
+      accessibilityHint="Bigger words, stronger contrast and a calmer background" onPress={() => look.setEasy(!look.easy)}
       style={[s.look, { backgroundColor: look.easy ? look.ink : look.cream }]}>
       <T role="option" most={fit.barCap} tint={look.easy ? color.onInk : look.ink}>Aa</T>
       <T role="smallStrong" most={fit.barCap} tint={look.easy ? color.onInk : look.ink}>{label}</T>

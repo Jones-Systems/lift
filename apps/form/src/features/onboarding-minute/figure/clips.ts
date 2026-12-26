@@ -2,8 +2,9 @@
 import type { MoveArt } from '../model';
 import { bone, foot, type Cut } from './tokens';
 import { clip, type Clip, type Pose } from './rig';
-import { bench, chair, COUNTER, counter, LOW_COUNTER, mat, MUG, railing, SEAT, shadow, tree, wall } from './props';
+import { bar, bench, box, chair, COUNTER, counter, gymBench, LOW_COUNTER, mat, MUG, railing, SEAT, shadow, tree, wall } from './props';
 
+export type Place = 'home' | 'gym' | 'out';
 export type Tool = 'dumbbell' | 'kettlebell' | 'band' | 'towel';
 /** Hips when standing tall: legs all but straight. */
 const UP = foot.ankle + bone.thigh + bone.shin - 0.4;
@@ -14,8 +15,8 @@ export type Scene = Readonly<{
   /** Left edge and width of the square in world units, and how much of it is below the floor. */
   view: readonly [left: number, width: number, below: number];
   props: readonly Cut[];
-  /** What stands there instead outdoors, touched at the same height. */
-  outdoors?: readonly Cut[];
+  /** What stands there instead at a gym or outdoors, touched at the same height. */
+  places?: Readonly<Record<'gym' | 'out', readonly Cut[]>>;
   floor: readonly Cut[];
   load?: Load;
   tether?: 'band' | 'towel';
@@ -194,7 +195,7 @@ const seatedMarch = clip(5200, 0.24, { ...SAT, torso: 0, armNear: [-37, SEAT + 6
 const TABLE: Pick<Pose, 'armNear' | 'armFar' | 'legNear' | 'legFar'> = {
   armNear: [178, 178], armFar: [174, 174], legNear: [178, 92, 0], legFar: [174, 90, 0],
 };
-const deadBug = clip(7600, 0.32, { ...LIE, ...TABLE }, [
+const deadBug = clip(8400, 0.32, { ...LIE, ...TABLE }, [
   [0.06, {}],
   [0.27, { armFar: [246, 250], legNear: [104, 98, 6] }],
   [0.36, {}],
@@ -219,22 +220,22 @@ const carry = clip(3400, 0.02, { ...STAND, hip: [1, 79.4], torso: 1, armNear: [0
 const standing = (left: number, width = 178): Scene['view'] => [left, width, 8];
 
 export const SCENES: Record<MoveArt | 'towel-pull', Scene> = {
-  'sit-stand': { clip: sitStand, view: standing(-89), props: chair(-52, -15), outdoors: bench(-52, -15), floor: shadow(-62, 92) },
-  squat: { clip: squat, view: standing(-70), props: counter(28, 70, 74), outdoors: railing(28, 70, 76), floor: shadow(-32, 128), mug: [74, COUNTER + MUG] },
+  'sit-stand': { clip: sitStand, view: standing(-89), props: chair(-52, -15), places: { gym: gymBench(-80, -15), out: bench(-52, -15) }, floor: shadow(-62, 92) },
+  squat: { clip: squat, view: standing(-70), props: counter(28, 70, 74), places: { gym: bar(28, 98), out: railing(28, 70, 76) }, floor: shadow(-32, 128), mug: [74, COUNTER + MUG] },
   'goblet-squat': { clip: goblet, view: standing(-82), props: [], floor: shadow(-38, 84), load: { hold: 'chest', tool: 'dumbbell' } },
   hinge: { clip: hinge, view: standing(-72), props: [], floor: shadow(-34, 78) },
   deadlift: { clip: deadlift, view: standing(-70), props: [], floor: shadow(-34, 80), load: { hold: 'front', tool: 'kettlebell' } },
   bridge: { clip: bridge, view: [-50, 152, 46], props: [], floor: mat(-47, 146) },
-  'counter-push': { clip: counterPush, view: [-15, 166, 8], props: counter(95, 52, 134, LOW_COUNTER), outdoors: railing(95, 52, 134, LOW_COUNTER), floor: shadow(-14, 158), mug: [134, LOW_COUNTER + MUG] },
-  'wall-push': { clip: wallPush, view: standing(-52), props: wall(75, 162), outdoors: tree(75, 164), floor: shadow(-14, 112) },
+  'counter-push': { clip: counterPush, view: [-15, 166, 8], props: counter(95, 52, 134, LOW_COUNTER), places: { gym: box(95, 52), out: railing(95, 52, 134, LOW_COUNTER) }, floor: shadow(-14, 158), mug: [134, LOW_COUNTER + MUG] },
+  'wall-push': { clip: wallPush, view: standing(-52), props: wall(75, 162), places: { gym: wall(75, 162, false), out: tree(75, 164) }, floor: shadow(-14, 112) },
   'floor-press': { clip: floorPress, view: [-50, 156, 38], props: [], floor: mat(-47, 150), load: { hold: 'pair', tool: 'dumbbell' } },
-  row: { clip: row, view: [-43, 134, 8], props: chair(76, 34), outdoors: bench(76, 34), floor: shadow(-44, 124), load: { hold: 'hang', tool: 'dumbbell' } },
-  'seated-pull': { clip: bandPull, view: [-70, 144, 8], props: chair(-52, -15), outdoors: bench(-52, -15), floor: shadow(-60, 118), tether: 'band' },
-  'towel-pull': { clip: towelPull, view: [-70, 144, 8], props: chair(-52, -15), outdoors: bench(-52, -15), floor: shadow(-60, 118), tether: 'towel' },
-  'calf-raise': { clip: calfRaise, view: standing(-56, 186), props: counter(28, 74, 78), outdoors: railing(28, 74, 80), floor: shadow(-16, 116), mug: [78, COUNTER + MUG] },
-  march: { clip: march, view: standing(-68), props: counter(-14, 104, 72), outdoors: railing(-14, 104, 72), floor: shadow(-18, 112), mug: [72, COUNTER + MUG] },
-  'seated-march': { clip: seatedMarch, view: [-84, 144, 8], props: chair(-64, -20), outdoors: bench(-64, -20), floor: shadow(-72, 100) },
+  row: { clip: row, view: [-43, 134, 8], props: chair(76, 34), places: { gym: gymBench(33, 90), out: bench(76, 34) }, floor: shadow(-44, 124), load: { hold: 'hang', tool: 'dumbbell' } },
+  'seated-pull': { clip: bandPull, view: [-70, 144, 8], props: chair(-52, -15), places: { gym: gymBench(-68, -15), out: bench(-52, -15) }, floor: shadow(-60, 118), tether: 'band' },
+  'towel-pull': { clip: towelPull, view: [-70, 144, 8], props: chair(-52, -15), places: { gym: gymBench(-68, -15), out: bench(-52, -15) }, floor: shadow(-60, 118), tether: 'towel' },
+  'calf-raise': { clip: calfRaise, view: standing(-56, 186), props: counter(28, 74, 78), places: { gym: bar(28, 102), out: railing(28, 74, 80) }, floor: shadow(-16, 116), mug: [78, COUNTER + MUG] },
+  march: { clip: march, view: standing(-68), props: counter(-14, 104, 72), places: { gym: bar(16, 90), out: railing(-14, 104, 72) }, floor: shadow(-18, 112), mug: [72, COUNTER + MUG] },
+  'seated-march': { clip: seatedMarch, view: [-84, 144, 8], props: chair(-64, -20), places: { gym: gymBench(-82, -20), out: bench(-64, -20) }, floor: shadow(-72, 100) },
   'dead-bug': { clip: deadBug, view: [-60, 190, 58], props: [], floor: mat(-57, 184) },
-  'counter-plank': { clip: plank, view: [-15, 164, 8], props: counter(63, 78, 122, LOW_COUNTER), outdoors: railing(63, 78, 122, LOW_COUNTER), floor: shadow(-12, 154), mug: [122, LOW_COUNTER + MUG] },
+  'counter-plank': { clip: plank, view: [-15, 164, 8], props: counter(63, 78, 122, LOW_COUNTER), places: { gym: box(63, 78), out: railing(63, 78, 122, LOW_COUNTER) }, floor: shadow(-12, 154), mug: [122, LOW_COUNTER + MUG] },
   carry: { clip: carry, view: standing(-86), props: [], floor: [], load: { hold: 'hang', tool: 'kettlebell' } },
 };

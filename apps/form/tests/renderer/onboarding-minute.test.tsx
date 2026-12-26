@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import {
-  buildPlan, doseLabel, GOALS, KIT, MINUTES, moveById, MOVES, needsCare, needsCheck, NO_EDITS, START, stepLoad, tell, toggleArea, toggleKit, upcoming, wordFor,
+  buildPlan, describeChange, doseLabel, fetchList, GOALS, KIT, MINUTES, moveById, MOVES, needsCare, needsCheck, NO_EDITS, START, stepLoad, tell, toggleArea, toggleKit, upcoming, wordFor,
   type Answers, type Area,
 } from '../../src/features/onboarding-minute/model';
 import { OnboardingMinute } from '../../src/features/onboarding-minute/OnboardingMinute';
@@ -28,8 +28,8 @@ describe('Ready in a minute: guesses', () => {
 
   test('an unanswered body question stays unanswered, and is not read as “nothing”', () => {
     expect(START.answers.ease).toBeNull();
-    expect(wordFor('ease', START.answers)).toBe('nothing mentioned yet');
-    expect(wordFor('ease', answers({ ease: [] }))).toBe('nothing right now');
+    expect(wordFor('ease', START.answers)).toBe('none mentioned yet');
+    expect(wordFor('ease', answers({ ease: [] }))).toBe('nothing’s sore');
     expect(toggleArea(null, 'knees')).toEqual(['knees']);
     expect(toggleKit(['bands', 'chair'], 'dumbbells')).toEqual(['chair', 'dumbbells', 'bands']);
   });
@@ -69,6 +69,30 @@ describe('Ready in a minute: the plan', () => {
     }
   });
 
+  test('while something needs checking, no weights are used and the plan says what is waiting', () => {
+    const full = KIT.map((k) => k.id);
+    for (const area of ['knees', 'back', 'shoulders', 'wrists', 'hips', 'balance'] as Area[]) for (const goal of GOALS) for (const worsening of ['yes', 'unsure'] as const) {
+      const plan = buildPlan(answers({ goal: goal.id, experience: 'regular', minutes: 45, place: 'gym', kit: full, ease: [area], worsening }));
+      expect(plan.moves.length).toBeGreaterThan(0);
+      expect(plan.moves.filter((m) => m.move.weighted || m.swaps.some((x) => x.weighted))).toEqual([]);
+      expect(plan.gentle).toMatch(/^Waiting until you’ve been seen: /);
+    }
+    const back = buildPlan(answers({ goal: 'muscle', experience: 'regular', minutes: 45, place: 'gym', kit: full, ease: ['back'], worsening: 'unsure' }));
+    expect(back.moves.map((m) => m.move.id)).not.toContain('counter-push');
+    expect(back.gentle).toContain('goblet squat');
+  });
+
+  test('an edit is described truthfully', () => {
+    const base = answers({ minutes: 20, kit: ['chair'] });
+    const plan = buildPlan({ ...base, experience: 'new' });
+    expect(describeChange(plan, buildPlan({ ...base, experience: 'regular' })).text).toContain('Now 12 of each, up from 8.');
+    expect(describeChange(plan, plan).text).toMatch(/^Noted/);
+    const gym = buildPlan({ ...base, place: 'gym', kit: ['dumbbells', 'bench'], experience: 'regular', minutes: 45 });
+    expect(describeChange(plan, gym).text.length).toBeLessThan(80);
+    const out = { ...base, place: 'out', kit: ['bench'] } as const;
+    expect(fetchList(buildPlan(out), out)).toMatch(/^Find a bench and a sturdy railing/);
+  });
+
   test('swaps and set edits stay, sets can differ, and no weight reads “bodyweight”', () => {
     const base = answers({ kit: ['chair'] });
     expect(doseLabel(buildPlan(base).moves[0])).toBe('2 sets of 10 · bodyweight');
@@ -76,8 +100,12 @@ describe('Ready in a minute: the plan', () => {
     expect(edited.moves[0].move.id).toBe('sit-stand');
     expect(doseLabel(edited.moves[0])).toBe('2 sets of 8–12 · bodyweight');
     expect(edited.moves[0].swaps.map((m) => m.id)).toContain('goblet-squat');
-    expect(stepLoad(null, 1, 'kg')).toBe(1);
-    expect(stepLoad(1, -1, 'kg')).toBeNull();
+    expect(stepLoad(null, 1, 'kg')).toBe(2);
+    expect(stepLoad(null, 1, 'kg', 'challenging')).toBe(8);
+    expect(stepLoad(2, -1, 'kg')).toBeNull();
+    const row = buildPlan(answers({ kit: ['dumbbells'] })).moves.find((m) => m.move.weighted)!;
+    expect(doseLabel({ ...row, sets: [{ count: 10, load: 4 }, { count: 10, load: null }] })).toContain('different weights');
+    expect(doseLabel({ ...row, sets: [{ count: 10, load: 4 }, { count: 10, load: 6 }] })).toContain('up to 6 kg');
   });
 
   test('experience, place and sore spots each change the plan in a way that can be seen', () => {
@@ -169,16 +197,46 @@ describe('Ready in a minute: the flow', () => {
     expect(screen.getByText(/Added goblet squat/)).toBeTruthy();
   });
 
+  test('on the plan, a sore area is followed up before anything else can happen', async () => {
+    await render(<OnboardingMinute initialScreen="plan" />);
+    await press('minute-word-ease');
+    await press('minute-ease-back');
+    expect(screen.queryByTestId('minute-see-workout')).toBeNull();
+    await press('minute-word-days');
+    expect(screen.getByTestId('minute-check')).toBeTruthy();
+    expect(screen.queryByTestId('minute-edit-done')).toBeNull();
+    await press('minute-check-unsure');
+    expect(screen.getByTestId('minute-care')).toBeTruthy();
+    await press('minute-edit-done');
+    expect(screen.getByTestId('minute-see-workout')).toBeTruthy();
+  });
+
+  test('a first tap on something guessed keeps it, the next takes it away', async () => {
+    await render(<OnboardingMinute initialScreen="plan" />);
+    await press('minute-word-kit');
+    await press('minute-kit-chair');
+    expect(screen.getByTestId('minute-word-kit').props.accessibilityLabel).toBe('What you have: a sturdy chair. You told us.');
+    await press('minute-kit-chair');
+    expect(screen.getByTestId('minute-word-kit').props.accessibilityLabel).toBe('What you have: no equipment. You told us.');
+  });
+
   test('the workout is named and listed, and waits for the person', async () => {
     await render(<OnboardingMinute initialScreen="plan" />);
     await press('minute-see-workout');
     expect(screen.getByTestId('minute-start-sheet')).toBeTruthy();
     expect(screen.getByText('Workout one: Everyday strength')).toBeTruthy();
-    expect(screen.getByTestId('minute-start').props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByText('Easy warm-up')).toBeTruthy();
+    // Start never does nothing: without the tick it stays here and says what is missing.
+    await press('minute-start');
+    expect(screen.queryByTestId('minute-first-move')).toBeNull();
+    expect(screen.getByText('Please tick this first, then start.')).toBeTruthy();
     await press('minute-adult');
     await press('minute-start');
     expect(screen.getByTestId('minute-first-move')).toBeTruthy();
+    // The warm-up that was promised comes first, and waits too.
+    expect(screen.getByText('Before move 1')).toBeTruthy();
+    await press('minute-warm-done');
+    expect(screen.getByText('Move 1 of 4')).toBeTruthy();
   });
 
   test('putting it off keeps the chosen day on the plan', async () => {

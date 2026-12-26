@@ -9,7 +9,7 @@ import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-na
 import { clearColor, color, motion } from '../tokens';
 import { decorative, Piece, SteamArt, type Frame } from './Piece';
 import { cutDiscs, type SteamShape } from './steam';
-import { paint, SKY_BOX, sun } from './tokens';
+import { calm, paint, SKY_BOX, sun } from './tokens';
 
 export type SkyStage = 0 | 1 | 2 | 3;
 export type SkyProps = { stage: SkyStage; width: number; height: number; still: boolean; plain?: boolean };
@@ -41,8 +41,21 @@ const CLOUDS: { shape: SteamShape; x: number; y: number; size: number; box: Fram
 ];
 
 export function Sky({ stage, width, height, still, plain }: SkyProps) {
-  if (plain) return <View {...decorative} style={[StyleSheet.absoluteFill, { width, height, backgroundColor: clearColor.sky }]} />;
+  if (plain) return <Calm width={width} height={height} />;
   return <Sunrise stage={stage} width={width} height={height} still={still} />;
+}
+
+/** The easier look keeps the morning, only quieter: one pale sun and one hill, both light enough for words to sit on. */
+function Calm({ width, height }: { width: number; height: number }) {
+  const land = height * calm.land;
+  return (
+    <View {...decorative} style={[styles.sky, { width, height, backgroundColor: clearColor.sky }]}>
+      <Svg width={width} height={height}>
+        <Circle cx={width * calm.x} cy={land} r={Math.min(width * calm.sun, height * calm.sun)} fill={clearColor.sun} />
+        <Path d={`M0 ${land + height * 0.04} C${width * 0.3} ${land - height * 0.05} ${width * 0.6} ${land + height * 0.05} ${width} ${land - height * 0.02} L${width} ${height} L0 ${height} Z`} fill={clearColor.hill} />
+      </Svg>
+    </View>
+  );
 }
 
 function Sunrise({ stage, width, height, still }: Omit<SkyProps, 'plain'>) {

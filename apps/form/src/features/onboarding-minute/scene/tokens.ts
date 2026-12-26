@@ -103,6 +103,9 @@ export const steam = {
 export const fire = { flame: [0, 0.5, 0.68, 0.86, 1.05], ring: [0, 0.55, 0.75, 0.9, 1] } as const;
 
 /** The pour, in the plan picture's own units. */
+/** The easier look: where its hill begins and how big its one sun is, as shares of the screen. */
+export const calm = { land: 0.5, x: 0.62, sun: 0.34 } as const;
+
 export const pour = {
   kettle: { x: 8, y: -16, scale: 0.8 },
   mug: { x: 258, y: 78, width: 115 },

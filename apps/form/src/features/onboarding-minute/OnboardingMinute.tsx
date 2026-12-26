@@ -9,7 +9,7 @@ import { Counter, LookSwitch } from './Counter';
 import { Ending, FirstMove } from './Ending';
 import { FigureSheet } from './figure/FigureSheet';
 import { fit, stand } from './flowtokens';
-import { buildPlan, needsCare, needsCheck, NO_EDITS, START, tell, type Answers, type Draft, type Edits, type Field, type Goal, type LoadUnit, type Worsening } from './model';
+import { buildPlan, leadToEase, needsCare, needsCheck, NO_EDITS, START, tell, type Answers, type Draft, type Edits, type Field, type Goal, type LoadUnit, type Worsening } from './model';
 import { CheckPad, Goals, OptionPad } from './Options';
 import { CareNote, PlanScreen, UrgentSheet } from './PlanScreen';
 import { Kettle, KETTLE_RATIO } from './scene/Kettle';
@@ -18,7 +18,7 @@ import { Sky } from './scene/Sky';
 import { FlightLayer, Sentence, type Part } from './Sentence';
 import { StartSheet } from './StartSheet';
 import { color, layout, radius, space, stroke, target } from './tokens';
-import { HelpDot, LookProvider, MainButton, Pop, QuietButton, Rise, RoundButton, Sheet, T, useLook, type Explain } from './ui';
+import { HelpDot, LookProvider, MainButton, Mist, Pop, QuietButton, Rise, RoundButton, Sheet, T, useLook, type Explain } from './ui';
 import { WHY } from './words';
 
 export const SCREENS = ['hello', 'time', 'place', 'check', 'plan', 'start', 'first-move', 'saved'] as const;
@@ -138,15 +138,17 @@ function Flow({ initial }: { initial: string }) {
                     {short ? null : <T role="body">A few taps. No typing, no account.</T>}
                   </Rise>
                 ) : screen === 'check' ? (
-                  <Rise key="check" style={s.hello}>
-                    <T role="title" accessibilityRole="header">Thanks for telling us.</T>
-                    <T role="body">One quick check, so we know what to leave out.</T>
+                  <Rise key="check">
+                    <Mist>
+                      <T role="title" accessibilityRole="header">Thanks for telling us.</T>
+                      <T role="body">One quick check, so we know what to leave out.</T>
+                    </Mist>
                   </Rise>
                 ) : (
                   // The plain words are there at once; only the ones to tap float up into place.
-                  <View key={screen} style={look.large && !look.easy && s.wash}>
-                    <Sentence testID="minute-sentence" draft={draft} active={active} onPick={pick} onPicture small={short} parts={linesFor(screen, short || look.large)} />
-                  </View>
+                  <Mist key={screen}>
+                    <Sentence testID="minute-sentence" draft={draft} active={active} onPick={pick} onPicture small={short} parts={linesFor(screen, short || look.large, draft.answers)} />
+                  </Mist>
                 )}
               </View>
               <Stand heat={HEAT[screen]} nudge={nudge} hero={screen === 'hello'}
@@ -179,7 +181,7 @@ function Flow({ initial }: { initial: string }) {
             {screen === 'hello' ? <View style={{ height: insets.bottom, backgroundColor: look.cream }} /> : (
               <View style={[s.foot, { backgroundColor: look.cream, paddingBottom: insets.bottom + space.s14 }]}>
                 <MainButton testID="minute-next" onPress={next} disabled={screen === 'check' && draft.answers.worsening === null}
-                  label={screen === 'time' || unseen ? 'Looks right' : screen === 'check' ? 'Make my plan' : draft.answers.ease === null ? 'Skip this, make my plan' : 'Make my plan'} />
+                  label={screen === 'time' || unseen ? 'Looks right' : screen === 'check' ? (draft.answers.worsening === null ? 'Pick an answer first' : 'Make my plan') : draft.answers.ease === null ? 'Skip this, make my plan' : 'Make my plan'} />
               </View>
             )}
           </>
@@ -205,9 +207,9 @@ function Flow({ initial }: { initial: string }) {
 }
 
 /** Short windows drop the line already answered, so the tray keeps its room. */
-function linesFor(screen: Screen, tight: boolean): readonly Part[] {
+function linesFor(screen: Screen, tight: boolean, answers: Answers): readonly Part[] {
   if (screen === 'time') return [...(tight ? [] : ['I’d\u00a0like', 'goal' as const, '.']), 'I’ve\u00a0done', 'experience', '. I\u00a0can spare', 'minutes', ',', 'days', 'a week.'];
-  return ['I’ll\u00a0train', 'place', 'with', 'kit', '. Please go easy on', 'ease', '.'];
+  return ['I’ll\u00a0train', 'place', 'with', 'kit', leadToEase(answers), 'ease', '.'];
 }
 
 /* ---------------- top bar ---------------- */
@@ -345,8 +347,6 @@ const s = StyleSheet.create({
   // Always in front of the kettle, its steam and the tag.
   words: { paddingHorizontal: layout.gutter, paddingTop: space.s12, zIndex: 2 },
   hello: { gap: space.s8 },
-  // Big words reach down over the hills, so they get some morning mist behind them.
-  wash: { backgroundColor: color.wash, borderRadius: radius.tile, marginHorizontal: -space.s8, paddingHorizontal: space.s8, paddingBottom: space.s4 },
   start: { alignSelf: 'flex-start', paddingHorizontal: space.s4 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: layout.gutter, minHeight: layout.topBar },
   progress: { flex: 1, gap: space.s2 },

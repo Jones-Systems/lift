@@ -16,6 +16,8 @@ import { Bubble, HelpDot, Lively, Pop, T, Tap, useArrival, useLook, type Explain
 import { WHY } from './words';
 
 export type PadProps = {
+  /** The follow-up about sore areas is shown somewhere else. */
+  apart?: boolean;
   field: Field;
   draft: Draft;
   onTell: <F extends Field>(field: F, value: Answers[F]) => void;
@@ -32,7 +34,7 @@ const QUESTION: Record<Field, string> = {
 
 export function OptionPad(props: PadProps) {
   const { field, draft, onTell, onExplain, short } = props;
-  const check = field === 'ease' && (needsCheck(draft.answers) || draft.answers.worsening !== null);
+  const check = !props.apart && field === 'ease' && (needsCheck(draft.answers) || draft.answers.worsening !== null);
   return (
     <View style={s.pad}>
       <View style={s.head}>
@@ -149,14 +151,14 @@ export function Goals({ draft, onTell, after, short }: Pad & { after?: (goal: Go
     <View style={s.tiles} accessibilityRole="radiogroup">
       {GOALS.map((g, i) => {
         const wide = i < 2 || look.large;
-        const art = short ? space.s32 + space.s4 : wide ? space.s48 : layout.goalArt;
+        const art = short ? (wide && !look.large ? space.s32 : space.s32 + space.s4) : wide ? (look.size > 1.1 && !look.large ? space.s40 : space.s48) : layout.goalArt;
         const on = !!draft.told.goal && draft.answers.goal === g.id;
         return (
           <Bubble key={g.id} order={i} depth={depths.tiles[i]} style={wide ? [s.goalWide, look.large && s.goalFull] : s.goalTall}>
           <View ref={(node) => { refs.current[g.id] = node; }} collapsable={false} style={s.grow}>
             <Tap testID={`minute-goal-${g.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={g.label}
               onPress={() => { onTell('goal', g.id); fly({ current: refs.current[g.id] ?? null }, 'goal'); after?.(g.id); }}
-              style={[s.goal, wide && s.goalRow, short && s.goalSlim, { backgroundColor: look.easy ? look.cream : look.creamDeep, borderColor: on ? color.action : look.easy ? look.edge : color.clear }, on && s.goalOn]}>
+              style={[s.goal, wide && s.goalRow, (short || look.size > 1.1) && wide && !look.large && s.goalNear, short && s.goalSlim, { backgroundColor: look.easy ? look.cream : look.creamDeep, borderColor: on ? color.action : look.easy ? look.edge : color.clear }, on && s.goalOn]}>
               <Lively way={GOAL_WAY[g.id]} order={i} picked={on} style={s.keep}><Svg width={art} height={art} viewBox="0 0 64 64">{GOAL_ART[g.id]}</Svg></Lively>
               <T role="option" center={!wide} style={s.shrink}>{g.label}</T>
             </Tap>
@@ -440,11 +442,12 @@ function KitPad({ draft, onTell }: Pad) {
     <View style={s.stackLoose}>
       <View style={s.wrap}>
         {KIT.map((k, i) => (
-          <Chip key={k.id} order={i} tick testID={`minute-kit-${k.id}`} label={k.label} on={kit.includes(k.id)} guess={guess} onPress={() => onTell('kit', toggleKit(kit, k.id))} />
+          <Chip key={k.id} order={i} tick testID={`minute-kit-${k.id}`} label={k.label} on={kit.includes(k.id)} guess={guess}
+            // A first tap on something we guessed means "yes, I have that", so it is kept. After that, taps switch it.
+            onPress={() => onTell('kit', guess && kit.includes(k.id) ? kit : toggleKit(kit, k.id))} />
         ))}
-        <Chip order={KIT.length} tick testID="minute-kit-none" label="Just me" on={!kit.length} guess={guess} onPress={() => onTell('kit', [])} />
+        <Chip order={KIT.length} tick testID="minute-kit-none" label="No equipment" on={!kit.length} guess={guess} onPress={() => onTell('kit', [])} />
       </View>
-      {kit.includes('kettlebell') ? <T role="body" soft>A kettlebell! Not the kind that whistles, but we’ll take it.</T> : null}
     </View>
   );
 }
@@ -516,7 +519,9 @@ const s = StyleSheet.create({
   goalTall: { flexGrow: 1, flexBasis: '29%' },
   goal: { flexGrow: 1, minHeight: layout.disc + space.s4, borderRadius: radius.tile + space.s4, borderWidth: stroke.bold, alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.s8, paddingVertical: space.s8 },
   goalRow: { flexDirection: 'row', justifyContent: 'flex-start', gap: space.s10, paddingHorizontal: space.s12 },
-  goalSlim: { minHeight: layout.goalShort, paddingVertical: space.s4, paddingHorizontal: space.s8, gap: space.s6 },
+  /** Bigger words in half a row: the picture moves closer so they stay inside. */
+  goalNear: { paddingHorizontal: space.s6, gap: space.s6 },
+  goalSlim: { minHeight: layout.goalShort, paddingVertical: space.s4, paddingHorizontal: space.s6, gap: space.s6 },
   keep: { flexShrink: 0 },
   goalOn: { backgroundColor: color.amberSoft },
   tileWrapShort: { flexBasis: '29%' },

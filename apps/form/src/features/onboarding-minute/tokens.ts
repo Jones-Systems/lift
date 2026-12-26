@@ -45,7 +45,7 @@ export const color = {
   amberInk: '#6B450E',
   /** Pale wash behind a guessed word on the sky. */
   fizz: 'rgba(221,243,245,0.86)', fizzEdge: 'rgba(35,82,96,0.42)',
-  wash: 'rgba(255, 252, 244, 0.5)',
+  wash: 'rgba(255, 252, 244, 0.5)', mist: 'rgba(255, 252, 244, 0.76)',
   shade: 'rgba(25, 61, 56, 0.46)',
 } as const;
 
@@ -57,6 +57,8 @@ export const clearColor = {
   creamDeep: '#FFF3D6',
   creamEdge: '#49665E',
   sky: '#FFF3D6',
+  sun: '#FFE4A8',
+  hill: '#DCEBDF',
 } as const;
 
 export const font = {

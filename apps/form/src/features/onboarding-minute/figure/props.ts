@@ -53,21 +53,64 @@ export function counter(x: number, width: number, mug?: number, top = COUNTER): 
 }
 
 /** A piece of wall she leans into, cut away behind like the page of a pop-up book. */
-export function wall(x: number, height: number): Cut[] {
+export function wall(x: number, height: number, picture = true): Cut[] {
   const back = x + 47;
   const paper = [16, 25, 34].map((at) => `M${x + at} ${-height + 5} V-14`).join(' ');
   return [
     { d: `M${x} 0 V${-height + 6} Q${x} ${-height} ${x + 6} ${-height} C${x + 20} ${-height + 1.5} ${x + 34} ${-height - 1.5} ${back - 2} ${-height + 1} C${back + 2} ${-height * 0.86} ${back - 4} ${-height * 0.72} ${back} ${-height * 0.58} C${back + 3} ${-height * 0.42} ${back - 4} ${-height * 0.28} ${back} -14 V0 Z`, fill: paint.wall },
-    { d: paper, fill: paint.paper, line: 3 },
+    ...(picture ? [{ d: paper, fill: paint.paper, line: 3 }] : []),
     { d: `M${x} 0 V${-height + 6} Q${x} ${-height} ${x + 6} ${-height} H${x + 7} V0 Z`, fill: paint.wallDeep },
-    // A small picture of the sun coming up behind a hill.
-    { d: `M${x + 27} ${-height + 15} L${x + 21} ${-height + 24} M${x + 27} ${-height + 15} L${x + 33} ${-height + 24}`, fill: paint.woodDeep, line: 1.2 },
-    { d: block(x + 13, -height + 23, 28, 34, 3), fill: paint.wood },
-    { d: block(x + 16, -height + 26, 22, 28, 1.6), fill: paint.sole },
-    { d: dot(x + 27, -height + 41, 6), fill: paint.gold },
-    { d: `M${x + 16} ${-height + 45} C${x + 21} ${-height + 40} ${x + 27} ${-height + 44} ${x + 38} ${-height + 42} V${-height + 52.4} Q${x + 38} ${-height + 54} ${x + 36.4} ${-height + 54} H${x + 17.6} Q${x + 16} ${-height + 54} ${x + 16} ${-height + 52.4} Z`, fill: paint.leaf },
+    ...(picture ? [
+      // A small picture of the sun coming up behind a hill.
+      { d: `M${x + 27} ${-height + 15} L${x + 21} ${-height + 24} M${x + 27} ${-height + 15} L${x + 33} ${-height + 24}`, fill: paint.woodDeep, line: 1.2 },
+      { d: block(x + 13, -height + 23, 28, 34, 3), fill: paint.wood },
+      { d: block(x + 16, -height + 26, 22, 28, 1.6), fill: paint.sole },
+      { d: dot(x + 27, -height + 41, 6), fill: paint.gold },
+      { d: `M${x + 16} ${-height + 45} C${x + 21} ${-height + 40} ${x + 27} ${-height + 44} ${x + 38} ${-height + 42} V${-height + 52.4} Q${x + 38} ${-height + 54} ${x + 36.4} ${-height + 54} H${x + 17.6} Q${x + 16} ${-height + 54} ${x + 16} ${-height + 52.4} Z`, fill: paint.leaf },
+    ] : []),
     { d: block(x - 3, -15, 52, 15, 3), fill: paint.wood },
     { d: block(x - 3, -15, 52, 4.4, 2.2), fill: paint.woodLight },
+  ];
+}
+
+/* ---------------- the same places at a gym, at the same heights ---------------- */
+
+/** A tall padded box, for leaning on. */
+export function box(x: number, width: number, top = LOW_COUNTER): Cut[] {
+  return [
+    { d: block(x + 2, -top + 6, width - 4, top - 6, 5), fill: paint.pad },
+    { d: `M${x + width - 13} ${-top + 8} H${x + width - 2} V-5 Q${x + width - 2} 0 ${x + width - 7} 0 H${x + width - 13} Z`, fill: paint.padDeep },
+    // Stacked foam blocks: two soft seams.
+    { d: `M${x + 4} ${-top * 0.56} H${x + width - 14} M${x + 4} ${-top * 0.28} H${x + width - 14}`, fill: paint.padDeep, line: 1.6 },
+    { d: `M${x + 5} ${-top * 0.56 + 2.2} H${x + width - 15} M${x + 5} ${-top * 0.28 + 2.2} H${x + width - 15}`, fill: paint.padLight, line: 1.2 },
+    { d: block(x, -top, width, 12, 5), fill: paint.pad },
+    { d: block(x + 1.6, -top, width - 3.2, 6, 3), fill: paint.padLight },
+  ];
+}
+
+/** A steel bar fixed across two uprights, for a steadying hand. */
+export function bar(x: number, end: number, top = COUNTER): Cut[] {
+  const posts = [end - 42, end - 9];
+  return [
+    { d: `M${posts[0]} -20 H${posts[1]}`, fill: paint.steelDeep, line: 4.4 },
+    { d: posts.map((p) => `M${p} ${-top - 26} V-4`).join(' '), fill: paint.padDeep, line: 7 },
+    { d: posts.map((p) => [-14, 12, 26, 40].map((down) => `M${p} ${-top + down} v0.1`).join(' ')).join(' '), fill: paint.padLight, line: 2.2 },
+    { d: `M${posts[0] - 9} -2.6 H${posts[1] + 9}`, fill: paint.padDeep, line: 5.2 },
+    { d: `M${x + 3.4} ${-top + 3.4} H${end - 3.4}`, fill: paint.steelDeep, line: 6.8 },
+    { d: `M${x + 3.4} ${-top + 2.3} H${end - 3.4}`, fill: paint.steel, line: 4 },
+    { d: posts.map((p) => `M${p - 5} ${-top + 8.6} H${p + 5}`).join(' '), fill: paint.pad, line: 4.4 },
+  ];
+}
+
+/** A flat padded bench. Same seat height as the chair. */
+export function gymBench(left: number, right: number, seat = SEAT): Cut[] {
+  const width = right - left, legs = [left + 11, right - 10];
+  return [
+    { d: `M${legs[0]} -13 H${legs[1]}`, fill: paint.steelDeep, line: 3.6 },
+    { d: legs.map((p) => `M${p} ${-seat + 9} V-3`).join(' '), fill: paint.steelDeep, line: 5.4 },
+    { d: legs.map((p) => `M${p - 6} -2.4 H${p + 6}`).join(' '), fill: paint.padDeep, line: 4.8 },
+    { d: block(left, -seat, width, 11, 4.6), fill: paint.pad },
+    { d: block(left + 1.6, -seat, width - 3.2, 5.4, 2.7), fill: paint.padLight },
   ];
 }
 
@@ -116,17 +159,17 @@ export function bench(back: number, front: number, seat = SEAT, tall = 84): Cut[
   ];
 }
 
-/** A big old tree, with room for two hands on the bark. Its leaves reach over her head. */
+/** A big old tree, with room for two hands on the bark. */
 export function tree(x: number, height: number): Cut[] {
   const y = -height;
   return [
-    { d: `${dot(x - 10, y + 33, 14, 12)} ${dot(x + 12, y + 38, 16, 13)} ${dot(x + 35, y + 36, 14.4, 14)} ${dot(x + 6, y + 19, 21, 18)} ${dot(x + 30, y + 19, 19, 18)}`, fill: paint.leafDeep },
-    { d: `M${x - 6} 0 C${x - 1} -8 ${x + 1} -24 ${x + 0.6} -60 C${x} -92 ${x - 0.4} -112 ${x + 1} -128 L${x - 5} ${y + 34} L${x + 14} ${y + 42} L${x + 34} ${y + 32} L${x + 33} -124 C${x + 32} -100 ${x + 32} -60 ${x + 35} -30 C${x + 37} -14 ${x + 40} -6 ${x + 45} 0 Z`, fill: paint.wood },
+    { d: `${dot(x + 6, y + 31, 12.6, 11)} ${dot(x + 35, y + 36, 14.4, 14)} ${dot(x + 9, y + 19, 17, 16)} ${dot(x + 30, y + 19, 19, 18)}`, fill: paint.leafDeep },
+    { d: `M${x - 6} 0 C${x - 1} -8 ${x + 1} -24 ${x + 0.6} -60 C${x} -92 ${x - 0.4} -112 ${x + 1} -128 L${x + 1} ${y + 30} H${x + 33} V-124 C${x + 32} -100 ${x + 32} -60 ${x + 35} -30 C${x + 37} -14 ${x + 40} -6 ${x + 45} 0 Z`, fill: paint.wood },
     { d: `M${x + 25} -126 C${x + 23} -96 ${x + 24} -56 ${x + 27} -30 C${x + 29} -14 ${x + 32} -5 ${x + 36} 0 H${x + 45} C${x + 40} -6 ${x + 37} -14 ${x + 35} -30 C${x + 32} -60 ${x + 32} -100 ${x + 33} -126 Z`, fill: paint.woodDeep },
     { d: `M${x + 7} -40 C${x + 8} -54 ${x + 6} -62 ${x + 7.4} -76 M${x + 15} -14 C${x + 16} -26 ${x + 15} -32 ${x + 16.6} -44 M${x + 17} -96 C${x + 16} -106 ${x + 18} -112 ${x + 17} -122`, fill: paint.woodLight, line: 2.6 },
     { d: dot(x + 17, -70, 3.8, 5.4), fill: paint.woodDeep },
-    { d: `${dot(x - 11, y + 29, 11.6, 10)} ${dot(x + 10, y + 33, 14, 11)} ${dot(x + 34, y + 31, 13, 11.6)} ${dot(x + 5, y + 17, 18, 15)} ${dot(x + 28, y + 16, 17, 15)}`, fill: paint.leaf },
-    { d: `M${x - 4} ${y + 12} Q${x + 1} ${y + 5} ${x + 9} ${y + 6} M${x + 24} ${y + 8} Q${x + 31} ${y + 5} ${x + 37} ${y + 11} M${x + 6} ${y + 31} Q${x + 11} ${y + 27} ${x + 17} ${y + 28.6}`, fill: paint.leafLight, line: 2.6 },
+    { d: `${dot(x + 6, y + 28, 10.6, 9.4)} ${dot(x + 20, y + 30, 12, 10)} ${dot(x + 34, y + 31, 13, 11.6)} ${dot(x + 9, y + 17, 14.6, 13.4)} ${dot(x + 28, y + 16, 17, 15)}`, fill: paint.leaf },
+    { d: `M${x} ${y + 13} Q${x + 4} ${y + 6.6} ${x + 11} ${y + 7} M${x + 24} ${y + 8} Q${x + 31} ${y + 5} ${x + 37} ${y + 11} M${x + 6} ${y + 31} Q${x + 11} ${y + 27} ${x + 17} ${y + 28.6}`, fill: paint.leafLight, line: 2.6 },
     { d: tuft(x - 11, 9), fill: paint.leafDeep, line: 2.6 },
     { d: tuft(x + 18, 8), fill: paint.leaf, line: 2.6 },
   ];

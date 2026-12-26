@@ -10,7 +10,7 @@
     "Dashed words are our guesses and solid words are yours, and the same sentence returns on the plan, where tapping a word opens its choices right by your thumb.",
     "The plan is a path through the hills; each stop opens to show how to do the move, every set, why it was chosen and what you could swap in.",
     "The plan visibly listens: sore spots, experience, place and equipment each change the moves, and it says what it left out and why.",
-    "Workout one is named and listed, warm-up included, before you start it, and an account, reminders and measurements wait until they matter."
+    "Workout one is named and listed before you start it and opens on a gentle warm-up, while an account, reminders and measurements wait until they matter."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -25,7 +25,7 @@
     { "title": "Changing the plan in place", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=plan-change" },
     { "title": "One move, opened", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=plan-move" },
     { "title": "Before workout one", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=start" },
-    { "title": "The first move", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=first-move" },
+    { "title": "Warm-up, then the first move", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=first-move" },
     { "title": "Saved for later", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=saved" },
     { "title": "Easier to see: welcome", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=hello-easy" },
     { "title": "Easier to see: plan", "path": "?gallery=1&page=onboarding-minute&chrome=0&state=plan-easy" }

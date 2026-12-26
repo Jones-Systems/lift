@@ -8,20 +8,20 @@ import { Icon } from '../shared/icons';
 import { Counter, LookSwitch } from './Counter';
 import { MoveFigure } from './figure/MoveFigure';
 import {
-  areaPhrase, buildPlan, countLabel, doseLabel, inSentence, LATER, loadLabel, needsCare, onFloor, stepLoad, tell, toolFor, upcoming, warmUp,
-  type Answers, type Draft, type Edits, type Field, type Kit, type LoadUnit, type Move, type PlannedMove, type SetPlan, type Weekday, type Worsening,
+  areaPhrase, buildPlan, countLabel, describeChange, doseLabel, inSentence, leadToEase, LATER, loadLabel, needsCare, needsCheck, onFloor, stepLoad, tell, toolFor, upcoming, warmUp,
+  type Answers, type Draft, type Edits, type Field, type Kit, type LoadUnit, type Move, type Place, type Plan, type PlannedMove, type SetPlan, type Weekday, type Worsening,
 } from './model';
-import { OptionPad } from './Options';
+import { CheckPad, OptionPad } from './Options';
 import { BoiledScene } from './scene/Kettle';
 import { Mug } from './scene/Mug';
 import { Sky } from './scene/Sky';
 import { Sentence, type Part } from './Sentence';
 import { color, layout, radius, space, stroke, target } from './tokens';
-import { HelpDot, MainButton, Pop, QuietButton, Rise, RoundButton, Sheet, T, Tap, useLook, type Explain } from './ui';
+import { HelpDot, MainButton, Pop, QuietButton, Rise, RoundButton, Sheet, Sink, T, Tap, Unfold, useLook, type Explain } from './ui';
 import { CARE, GUESSES, REPS, URGENT } from './words';
 
-const WHOLE: readonly Part[] = [
-  'I’d\u00a0like', 'goal', '. I’ve\u00a0done', 'experience', '. I\u00a0can spare', 'minutes', ',', 'days', 'a week. I’ll\u00a0train', 'place', 'with', 'kit', '. Please go easy on', 'ease', '.',
+const whole = (answers: Answers): readonly Part[] => [
+  'I’d\u00a0like', 'goal', '. I’ve\u00a0done', 'experience', '. I\u00a0can spare', 'minutes', ',', 'days', 'a week. I’ll\u00a0train', 'place', 'with', 'kit', leadToEase(answers), 'ease', '.',
 ];
 const FIELDS: readonly Field[] = ['goal', 'experience', 'minutes', 'days', 'place', 'kit', 'ease'];
 const BLOB = [color.sky[0][1], color.blueSoft, color.sky[0][2], color.cream] as const;
@@ -38,19 +38,29 @@ export function PlanScreen({ draft, edits, setEdits, unit, setUnit, firstDay, se
   const [field, setField] = useState<Field | null>(initialField);
   const [hero, setHero] = useState<number>(layout.openArt);
   const scroll = useRef<ScrollView | null>(null);
-  const spot = useRef({ sentence: 0, moves: 0, view: 0 });
+  const spot = useRef({ sentence: 0, moves: 0, view: 0, care: 0, rows: {} as Record<number, number> });
+  /** The tray that is on its way out, still drawn while it sinks. */
+  const [leaving, setLeaving] = useState<Field | null>(null);
+  /** The tray is on the follow-up about sore areas. */
+  const [checking, setChecking] = useState(false);
+  const asking = needsCheck(draft.answers);
   const [day, setDay] = useState(0);
   const [later, setLater] = useState(false);
   const plan = buildPlan(draft.answers, edits);
-  const out = draft.answers.place === 'out';
   const [open, setOpen] = useState<string | null>(initialMove === null ? null : plan.moves[initialMove]?.move.id ?? null);
   const guesses = FIELDS.filter((f) => !draft.told[f]).length;
-  const change = useChange(plan.moves, plan.minutes);
+  const change = useChange(plan);
 
   // A workout edited here stays edited; answers changed here remake everything the person has not touched.
   const change1 = <F extends Field>(f: F, value: Answers[F]) => { change.mark(buildPlan(tell(draft, f, value).answers, edits)); onTell(f, value); };
   const setSets = (move: Move, sets: readonly SetPlan[]) => setEdits({ ...edits, sets: { ...edits.sets, [move.id]: sets } });
-  const swap = (from: PlannedMove, to: Move) => { setEdits({ ...edits, swaps: { ...edits.swaps, [from.slot]: to.id } }); setOpen(to.id); };
+  const worsening = (value: Worsening) => { change.mark(buildPlan({ ...draft.answers, worsening: value }, edits)); onWorsening(value); };
+  const to = (y: number) => scroll.current?.scrollTo({ y: Math.max(0, y), animated: !look.still });
+  const swap = (from: PlannedMove, next: Move, row: number) => {
+    setEdits({ ...edits, swaps: { ...edits.swaps, [from.slot]: next.id } });
+    setOpen(next.id);
+    to(spot.current.moves + layout.hill + (spot.current.rows[row] ?? 0) - space.s24);
+  };
 
   // The picture shares its row with the headline, so the assumptions and the first moves share the first screen.
   const heroWidth = Math.min(width, layout.maxWidth) * (look.large ? 0.9 : 0.56);
@@ -59,16 +69,29 @@ export function PlanScreen({ draft, edits, setEdits, unit, setUnit, firstDay, se
   const warm = warmUp(draft.answers);
 
   // The tray takes the bottom of the screen, so the word being changed is brought into what is left above it.
-  const pick = (f: Field) => setField((now) => (now === f ? null : f));
+  // A sore area has one follow-up, and nothing else happens until it is answered: not another word, not the workout.
+  const ask = () => { setField('ease'); setChecking(true); };
+  const close = () => { setLeaving(field); setField(null); };
+  const pick = (f: Field) => {
+    if (asking) { ask(); return; }
+    if (field === f) { close(); return; }
+    setLeaving(null);
+    setChecking(false);
+    change.quiet();
+    setField(f);
+  };
   const reach = () => {
     if (!field) return;
     const word = hero + (spot.current.sentence * 0.78 * FIELDS.indexOf(field)) / FIELDS.length;
-    scroll.current?.scrollTo({ y: Math.max(0, word - spot.current.view * 0.3), animated: !look.still });
+    to(word - spot.current.view * 0.3);
   };
   const done = () => {
-    setField(null);
-    if (change.fresh.length) scroll.current?.scrollTo({ y: Math.max(0, spot.current.moves - space.s24), animated: !look.still });
+    if (asking) { ask(); return; }
+    close();
+    if (field === 'ease' && needsCare(draft.answers)) to(spot.current.care - space.s24);
+    else if (change.fresh.length) to(spot.current.moves - space.s24);
   };
+  const tray = field ?? leaving;
   return (
     <View style={[s.fill, { backgroundColor: look.cream }]} testID="minute-plan">
       <ScrollView ref={scroll} style={s.fill} contentContainerStyle={{ paddingBottom: space.s32 }} showsVerticalScrollIndicator={false}
@@ -84,28 +107,29 @@ export function PlanScreen({ draft, edits, setEdits, unit, setUnit, firstDay, se
             </View>
             <LookSwitch />
           </View>
-          <View style={[s.hero, look.large && s.heroStack]}>
+          {/* In front of the bar: the kettle passes over the button as it pours, and the button still works. */}
+          <View style={[s.hero, look.large && s.heroStack]} pointerEvents="box-none">
             <View style={look.large ? undefined : s.fill}>
               <T role={width < layout.narrow ? 'question' : 'title'} accessibilityRole="header">Your first plan</T>
               <T role="smallStrong">{seconds !== null && seconds < 180 ? `Ready in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.` : 'Ready when you are.'}</T>
             </View>
-            <View style={s.boiled}><BoiledScene width={heroWidth} still={look.still} /></View>
+            <View style={s.boiled} pointerEvents="none"><BoiledScene width={heroWidth} still={look.still} /></View>
           </View>
         </View>
 
         <View onLayout={(e) => { spot.current.sentence = e.nativeEvent.layout.height; }}>
-        <Rise order={0} style={s.block}>
-          <Sentence testID="minute-assumptions" draft={draft} parts={WHOLE} active={field} small onPick={pick} />
+        <Rise order={0} style={[s.block, s.tuck]}>
+          <Sentence testID="minute-assumptions" draft={draft} parts={whole(draft.answers)} active={field} small onPick={pick} />
           <View style={s.note}>
             <T role="small" soft style={s.shrink}>
-              {guesses ? `${guesses === 1 ? 'One dashed word is a guess' : `The ${guesses} dashed words are guesses`}. Tap any word to change it.` : 'All in your own words. Tap any to change it.'}
+              {guesses ? `${guesses === 1 ? 'The dashed word is a guess' : `The ${guesses} dashed words are guesses`} you kept. Tap any word to change it.` : 'All your answers. Tap any word to change it.'}
             </T>
             <HelpDot topic={GUESSES} onOpen={onExplain} />
           </View>
         </Rise>
         </View>
 
-        {needsCare(draft.answers) ? <View style={s.block}><CareNote answers={draft.answers} onUrgent={onUrgent} /></View> : null}
+        {needsCare(draft.answers) ? <View style={s.block} onLayout={(e) => { spot.current.care = e.nativeEvent.layout.y; }}><CareNote answers={draft.answers} onUrgent={onUrgent} /></View> : null}
 
         <Rise order={1} style={s.block}>
           <View style={s.row}>
@@ -126,11 +150,11 @@ export function PlanScreen({ draft, edits, setEdits, unit, setUnit, firstDay, se
               <T role="body" style={s.fill}><T role="bodyStrong">{`${warm.name}, `}</T>{`${warm.minutes} minutes`}</T>
             </View>
             {plan.moves.map((p, i) => (
-              <Rise key={p.move.id} order={i + 1}>
-                <MoveRow planned={p} kit={draft.answers.kit} out={out} index={i} last={i === plan.moves.length - 1} open={open === p.move.id} fresh={change.fresh.includes(p.move.id)} unit={unit} setUnit={setUnit}
+              <View key={p.move.id} onLayout={(e) => { spot.current.rows[i] = e.nativeEvent.layout.y; }}><Rise order={i + 1}>
+                <MoveRow planned={p} kit={draft.answers.kit} place={draft.answers.place} index={i} last={i === plan.moves.length - 1} open={open === p.move.id} fresh={change.fresh.includes(p.move.id)} unit={unit} setUnit={setUnit}
                   onToggle={() => setOpen((now) => (now === p.move.id ? null : p.move.id))} onSets={(sets) => setSets(p.move, sets)}
-                  onSwap={(to) => swap(p, to)} onExplain={onExplain} />
-              </Rise>
+                  onSwap={(next) => swap(p, next, i)} onExplain={onExplain} />
+              </Rise></View>
             ))}
           </View>
           <Hill width={width} from={look.easy ? look.cream : color.leafSoft} to={look.cream} />
@@ -169,23 +193,29 @@ export function PlanScreen({ draft, edits, setEdits, unit, setUnit, firstDay, se
           <T role="small" soft>General fitness guidance, not medical advice. If something hurts, stop and swap it.</T>
         </View>
       </ScrollView>
-      {field ? (
-        <Rise from={space.s32} style={[s.tray, { backgroundColor: look.easy ? look.cream : color.white, borderColor: look.edge, paddingBottom: insets.bottom + space.s12 }]}>
-          <ScrollView style={{ maxHeight: windowHeight * (windowHeight < layout.shortWindow ? 0.44 : 0.5) }} contentContainerStyle={s.trayBody} showsVerticalScrollIndicator={false}>
-            <OptionPad key={field} field={field} draft={draft} onTell={change1} onWorsening={onWorsening} onExplain={onExplain} short={windowHeight < layout.shortWindow && !look.large} />
-          </ScrollView>
-          <View style={s.trayFoot}>
-            <Pop when={change.text} style={s.fill}>
-              <T role="smallStrong" tint={look.easy ? look.ink : color.leaf} accessibilityLiveRegion="polite">{change.text || `${plan.moves.length} moves, about ${plan.minutes} min`}</T>
-            </Pop>
-            <QuietButton label="Done" icon="check" filled onPress={done} testID="minute-edit-done" />
-          </View>
-        </Rise>
-      ) : (
+      {field ? null : (
         <View style={[s.foot, { backgroundColor: look.cream, paddingBottom: insets.bottom + space.s14 }]}>
-          <MainButton label={look.large ? 'See workout' : 'See workout one'} hint="Shows what’s in it. Nothing starts yet." onPress={onStart} testID="minute-see-workout" />
+          <MainButton label={look.large ? 'See workout' : 'See workout one'} hint="Shows what’s in it. Nothing starts yet." onPress={asking ? ask : onStart} testID="minute-see-workout" />
         </View>
       )}
+      {tray ? (
+        <Sink gone={!field} onGone={() => setLeaving(null)}>
+        <Rise from={space.s32} style={[s.tray, { backgroundColor: look.easy ? look.cream : color.white, borderColor: look.edge, paddingBottom: insets.bottom + space.s12 }]}>
+          <ScrollView key={checking ? 'check' : tray} style={{ maxHeight: windowHeight * (windowHeight < layout.shortWindow ? 0.44 : 0.5) }} contentContainerStyle={s.trayBody} showsVerticalScrollIndicator={false}>
+            {tray === 'ease' && checking ? <CheckPad field="ease" draft={draft} onTell={change1} onWorsening={worsening} onExplain={onExplain} />
+              : <OptionPad apart field={tray} draft={draft} onTell={change1} onWorsening={worsening} onExplain={onExplain} short={windowHeight < layout.shortWindow && !look.large} />}
+          </ScrollView>
+          <View style={s.trayFoot}>
+            <Pop when={asking ? 'asking' : change.text} style={s.fill}>
+              <T role="smallStrong" tint={look.easy ? look.ink : color.leaf} accessibilityLiveRegion="polite">
+                {asking ? (checking ? 'Pick one, and we’ll fix the plan to suit.' : 'One quick question about that next.') : change.text || `${plan.moves.length} moves, about ${plan.minutes} min`}
+              </T>
+            </Pop>
+            {asking && checking ? null : <QuietButton label={asking ? 'Next' : 'Done'} icon={asking ? undefined : 'check'} filled onPress={done} testID="minute-edit-done" />}
+          </View>
+        </Rise>
+        </Sink>
+      ) : null}
     </View>
   );
 }
@@ -209,29 +239,22 @@ function Hill({ width, from, to }: { width: number; from: string; to: string }) 
 }
 
 /** Says in words what an edit just did, and which rows are new. */
-function useChange(moves: readonly PlannedMove[], minutes: number) {
+function useChange(plan: Plan) {
   const [state, setState] = useState<{ text: string; fresh: readonly string[] }>({ text: '', fresh: [] });
-  const now = useRef({ moves, minutes });
-  useEffect(() => { now.current = { moves, minutes }; });
+  const now = useRef(plan);
+  useEffect(() => { now.current = plan; });
   return {
     ...state,
-    mark: (next: { moves: readonly PlannedMove[]; minutes: number }) => {
-      const had = now.current.moves.map((m) => m.move), has = next.moves.map((m) => m.move);
-      const added = has.filter((m) => !had.some((h) => h.id === m.id)), gone = had.filter((m) => !has.some((h) => h.id === m.id));
-      const bits = [
-        added.length ? `Added ${added.map(inSentence).join(', ')}.` : '',
-        gone.length ? `Took out ${gone.map(inSentence).join(', ')}.` : '',
-        next.minutes !== now.current.minutes ? `Now about ${next.minutes} minutes.` : '',
-      ].filter(Boolean);
-      setState({ text: bits.length ? bits.join(' ') : 'Noted. The moves still suit you, so they stay.', fresh: added.map((m) => m.id) });
-    },
+    mark: (next: Plan) => setState(describeChange(now.current, next)),
+    /** A new word starts with a clean line; the rows that were new keep their tags. */
+    quiet: () => setState((was) => ({ ...was, text: '' })),
   };
 }
 
 /* ---------------- one movement ---------------- */
 
-function MoveRow({ planned, kit, out, index: at, last, open, fresh, unit, setUnit, onToggle, onSets, onSwap, onExplain }: {
-  planned: PlannedMove; kit: readonly Kit[]; out: boolean; index: number; last: boolean; open: boolean; fresh: boolean; unit: LoadUnit; setUnit: (unit: LoadUnit) => void;
+function MoveRow({ planned, kit, place, index: at, last, open, fresh, unit, setUnit, onToggle, onSets, onSwap, onExplain }: {
+  planned: PlannedMove; kit: readonly Kit[]; place: Place; index: number; last: boolean; open: boolean; fresh: boolean; unit: LoadUnit; setUnit: (unit: LoadUnit) => void;
   onToggle: () => void; onSets: (sets: readonly SetPlan[]) => void; onSwap: (move: Move) => void; onExplain: (topic: Explain) => void;
 }) {
   const look = useLook();
@@ -254,7 +277,7 @@ function MoveRow({ planned, kit, out, index: at, last, open, fresh, unit, setUni
         {open ? null : (
           <View style={s.stop}>
             <Stone shape={at} fill={look.easy ? look.creamDeep : blob} />
-            <MoveFigure art={move.art} size={layout.stopArt} playing={false} still={look.still} ground={onFloor(move)} tool={tool} outdoors={out} />
+            <MoveFigure art={move.art} size={layout.stopArt} playing={false} still={look.still} ground={onFloor(move)} tool={tool} place={place} />
           </View>
         )}
         <View style={s.fill}>
@@ -269,9 +292,9 @@ function MoveRow({ planned, kit, out, index: at, last, open, fresh, unit, setUni
       </Tap>
       {open ? (
         <Rise from={space.s14} style={s.detail}>
-          <View style={[s.openArt, { backgroundColor: blob }]}>
-            <MoveFigure art={move.art} size={layout.openArt} playing={!look.still} still={look.still} tool={tool} outdoors={out} />
-          </View>
+          <Unfold from={layout.stop} to={layout.openArt + space.s8} style={[s.openArt, { backgroundColor: blob }]}>
+            <MoveFigure art={move.art} size={layout.openArt} playing={!look.still} still={look.still} tool={tool} place={place} />
+          </Unfold>
           {move.plain ? <T role="body">{`${move.plain}.`}</T> : null}
           <T role="bodyStrong">{move.setup}</T>
           {move.cues.map((cue, i) => (
@@ -313,7 +336,7 @@ function MoveRow({ planned, kit, out, index: at, last, open, fresh, unit, setUni
                 onStep={(by) => update({ count: Math.min(60, Math.max(step === 1 ? 1 : step, set.count + by * step)) })} />
               {move.weighted ? (
                 <>
-                  <Stepper label="Weight" value={set.load === null ? (planned.feel === 'light' ? 'Light' : 'You pick') : loadLabel(set.load, unit)} testID="minute-load" onStep={(by) => update({ load: stepLoad(set.load, by, unit) })} />
+                  <Stepper label="Weight" value={set.load === null ? (planned.feel === 'light' ? 'Light' : 'You pick') : loadLabel(set.load, unit)} testID="minute-load" onStep={(by) => update({ load: stepLoad(set.load, by, unit, planned.feel) })} />
                   <View style={s.row}>
                     <T role="small" soft style={s.fill}>{planned.feel === 'light' ? '“Light” means the easiest one you have. You choose on the day.' : 'Pick one that makes the last two take real effort, and still feels steady.'}</T>
                     <Tap testID="minute-unit" accessibilityRole="button" accessibilityLabel={`Weights in ${unit === 'kg' ? 'kilograms' : 'pounds'}. Switch`} onPress={() => setUnit(unit === 'kg' ? 'lb' : 'kg')}
@@ -332,7 +355,7 @@ function MoveRow({ planned, kit, out, index: at, last, open, fresh, unit, setUni
               {planned.swaps.map((m) => (
                 <Tap key={m.id} testID={`minute-swap-${m.id}`} accessibilityRole="button" accessibilityLabel={`Swap to ${m.name}. Good for ${m.gives}`} onPress={() => onSwap(m)}
                   style={[s.swapRow, { backgroundColor: look.creamDeep }]}>
-                  <MoveFigure art={m.art} size={layout.sheetArt} playing={false} still={look.still} ground={onFloor(m)} tool={toolFor(m, kit)} outdoors={out} />
+                  <MoveFigure art={m.art} size={layout.sheetArt} playing={false} still={look.still} ground={onFloor(m)} tool={toolFor(m, kit)} place={place} />
                   <View style={s.fill}><T role="option">{m.name}</T><T role="small" soft>{`Good for ${m.gives}`}</T></View>
                 </Tap>
               ))}
@@ -411,11 +434,12 @@ const s = StyleSheet.create({
   underline: { textDecorationLine: 'underline' },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: layout.gutter, minHeight: layout.topBar, zIndex: 1 },
   crop: { overflow: 'hidden' },
-  hero: { flexDirection: 'row', alignItems: 'center', paddingLeft: layout.gutter, paddingBottom: space.s24 },
+  hero: { zIndex: 2, flexDirection: 'row', alignItems: 'center', paddingLeft: layout.gutter, paddingBottom: space.s24 },
   heroStack: { flexDirection: 'column', alignItems: 'flex-start' },
-  boiled: { alignSelf: 'flex-end', marginTop: -space.s24 },
+  boiled: { alignSelf: 'flex-end', marginTop: -space.s12 },
   curve: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   block: { paddingHorizontal: layout.gutter, paddingTop: space.s12, gap: space.s6 },
+  tuck: { marginTop: -space.s20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s8, flexWrap: 'wrap', justifyContent: 'flex-start' },
   note: { flexDirection: 'row', alignItems: 'center' },
   tray: { borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, borderWidth: stroke.thin, borderBottomWidth: 0, paddingTop: space.s14 },

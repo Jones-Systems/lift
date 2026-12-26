@@ -13,6 +13,9 @@ export const rise = {
   landed: 0.04,
 } as const;
 
+/** A picture opening out of its row, and a tray sinking once its work is done. */
+export const unfoldMs = 280, sinkMs = 200;
+
 /** How deep each choice starts, in order. Lower rows start deeper, so nothing crosses on the way up. */
 export const depths = {
   tiles: [8, 15, 20, 30, 24],

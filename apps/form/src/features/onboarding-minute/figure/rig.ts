@@ -165,8 +165,8 @@ export type Part = (typeof PARTS)[number];
 export const FIELDS = 4;
 export const at = (part: Part): number => PARTS.indexOf(part) * FIELDS;
 
-const EYE = [10, 23] as const;
-const BUN = [-6.6, 31.6] as const;
+const EYE = [9.4, 21.6] as const;
+const BUN = [-6.2, 29.7] as const;
 const BUN_TILT = -44;
 /** Far limbs sit a touch ahead, so there are always two of everything. */
 const FAR_HIP = 1.6;

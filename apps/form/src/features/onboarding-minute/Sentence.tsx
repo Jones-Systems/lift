@@ -5,7 +5,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { depths, fizz } from './flowtokens';
 import { wordFor, type Draft, type Field } from './model';
-import { color, layout, radius, space, stroke } from './tokens';
+import { color, layout, radius, space, stroke, target } from './tokens';
 import { Bubble, Pop, T, Tap, useLook } from './ui';
 
 export type Part = string | Field;
@@ -140,28 +140,31 @@ function Word({ field, order, draft, active, onPick, small, onPicture, tail }: {
     <Bubble order={order} depth={depths.words[order % depths.words.length]} style={s.most}>
       <Pop when={word} style={s.wordWrap}>
         <View ref={(node) => { slot(field, node); }} collapsable={false} style={s.shrink}>
-          <Tap testID={`minute-word-${field}`} accessibilityRole="button" accessibilityState={{ expanded: active }} hitSlop={space.s4}
+          <Tap testID={`minute-word-${field}`} accessibilityRole="button" accessibilityState={{ expanded: active }}
             accessibilityLabel={`${FIELD[field]}: ${word}. ${told ? 'You told us.' : 'Our guess.'}`} accessibilityHint="Changes this answer"
             onPress={() => onPick(field)}
-            style={[s.word, { minHeight: height, borderColor: look.ink },
+            style={s.touch}>
+            <View style={[s.word, { minHeight: height, borderColor: look.ink },
               told ? { backgroundColor: look.easy ? look.creamDeep : onPicture ? color.cream : color.sky[0][0], borderStyle: 'solid', borderColor: look.easy ? look.ink : color.clear }
                 : { backgroundColor: onPicture ? color.wash : color.clear },
               active && { backgroundColor: look.ink, borderColor: look.ink, borderStyle: 'solid' }]}>
-            <T role={small ? 'sentenceSmall' : 'sentence'} tint={active ? color.onInk : look.ink} style={s.wordText}>{word}</T>
+              {/* The stop or comma stays with its word, so it never floats off on its own. */}
+              <T role={small ? 'sentenceSmall' : 'sentence'} tint={active ? color.onInk : look.ink} style={s.wordText}>{`${word}${tail ?? ''}`}</T>
+            </View>
           </Tap>
         </View>
-        {tail ? <T role={small ? 'sentenceSmall' : 'sentence'} style={s.tail}>{tail}</T> : null}
       </Pop>
     </Bubble>
   );
 }
 
 const s = StyleSheet.create({
-  sentence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: layout.wordGap, rowGap: space.s4 },
+  sentence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: layout.wordGap, rowGap: 0 },
   most: { maxWidth: '100%' },
   wordWrap: { maxWidth: '100%', flexDirection: 'row', alignItems: 'flex-end' },
   shrink: { flexShrink: 1 },
-  tail: { marginLeft: space.s2 },
+  /** The whole height of a line is the target, a little taller than the word looks. */
+  touch: { minHeight: target.min, justifyContent: 'center' },
   word: { borderRadius: layout.wordPad, borderWidth: stroke.thin, borderStyle: 'dashed', paddingHorizontal: space.s10, justifyContent: 'center' },
   wordText: { lineHeight: undefined },
   bubble: { position: 'absolute', backgroundColor: color.fizz, borderWidth: stroke.thin, borderColor: color.fizzEdge },
