@@ -10,7 +10,7 @@ import type { StepProps, StepView } from './types';
 
 function Sky({ why, session }: StepProps) {
   return (
-    <Question title={session.bloomed ? 'Your first flower is open. Keep it?' : 'Keep your garden'} lead="Until you save, your answers stay on this phone." whyLabel="What saving does" onWhy={() => why('save')} />
+    <Question title={session.bloomed ? 'A good first set. Save your plan?' : 'Save your plan'} lead="Until you save, your answers stay on this phone." whyLabel="What saving does" onWhy={() => why('save')} />
   );
 }
 
@@ -43,9 +43,9 @@ function Footer({ startOver }: StepProps) {
       <ActButton label="Continue with Apple" icon="lock-keyhole" onPress={() => setSaid('Sign in with Apple would open here.')} testID="garden-apple" />
       <View style={s.row}>
         <QuietButton label="Use email" icon="mail" style={s.fill} onPress={() => setSaid('Email sign-up would open here.')} testID="garden-email" />
-        <QuietButton label="Not now" style={s.fill} onPress={() => setSaid('Your garden would be waiting on Today. You can save it from Settings.')} testID="garden-later" />
+        <QuietButton label="Not now" style={s.fill} onPress={() => setSaid('Your plan would be waiting on Today. You can save it from Settings.')} testID="garden-later" />
       </View>
-      {said ? <QuietButton plain label="Start again from bare ground" onPress={startOver} testID="garden-start-over" /> : null}
+      {said ? <QuietButton plain label="Start again" onPress={startOver} testID="garden-start-over" /> : null}
     </View>
   );
 }

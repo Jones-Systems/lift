@@ -64,7 +64,7 @@ function LookSeed({ look: own, title, detail, chosen, onPress, index }: { look: 
 /* ---------------- 2. what they want ---------------- */
 
 export const goals: StepView = {
-  Sky: ({ why }) => <Question title="What would you like to grow?" lead="Pick up to three. The first one leads." onWhy={() => why('goals')} />,
+  Sky: ({ why }) => <Question title="What matters most to you?" lead="Choose up to three. The first one leads your plan." onWhy={() => why('goals')} />,
   Earth: GoalsEarth,
 };
 
@@ -76,7 +76,7 @@ function GoalsEarth({ answers, update }: StepProps) {
   return (
     <Stack>
       <Grew mark={shown ? <FlowerMark kind={shown.flower} size={34} clear={clear} /> : <PartMark part="seed" size={30} clear={clear} />}>
-        {shown ? `${shown.flowerName}, ${shown.grew}` : 'Tap a seed. A flower grows for each thing you choose.'}
+        {shown ? `${shown.flowerName}, ${shown.grew}` : 'Each goal you choose grows as its own flower.'}
       </Grew>
       <View style={s.columns}>
         {columns.map((column, c) => (
@@ -99,12 +99,12 @@ function GoalsEarth({ answers, update }: StepProps) {
 /* ---------------- 3. experience ---------------- */
 
 export const experience: StepView = {
-  Sky: ({ why }) => <Question title="How much strength work have you done?" lead="The stems grow to match. Every height is a good one." onWhy={() => why('experience')} />,
+  Sky: ({ why }) => <Question title="How much strength work have you done?" lead="This sets your first weights and sets." onWhy={() => why('experience')} />,
   Earth: ({ answers, update }) => {
     const chosen = EXPERIENCES.find((option) => option.id === answers.experience);
     return (
       <Stack>
-        <Marked part="roots">{chosen?.grew ?? 'This sets how tall your stems stand and how deep the roots go.'}</Marked>
+        <Marked part="roots">{chosen?.grew ?? 'Your answer sets how tall the stems stand.'}</Marked>
         <Stack tight radio>
           {EXPERIENCES.map((option, i) => (
             <Seed key={option.id} index={i} title={option.title} detail={option.detail} chosen={answers.experience === option.id} testID={`garden-experience-${option.id}`}
@@ -129,7 +129,7 @@ function Marked({ part, children }: { part: Part; children: string }) {
 /* ---------------- 4. how often, how long ---------------- */
 
 export const week: StepView = {
-  Sky: ({ why }) => <Question title="Which days suit you?" lead="Tap the ground to plant a day, or to give it a rest." whyLabel="How many days is enough?" onWhy={() => why('week')} />,
+  Sky: ({ why }) => <Question title="Which days suit you?" lead="Tap a day to add it or take it away." whyLabel="How many days is enough?" onWhy={() => why('week')} />,
   Over: ({ answers, update, size }) => {
     const cell = plotX(1, size.width) - plotX(0, size.width);
     return (
@@ -188,7 +188,7 @@ function PlaceEarth({ answers, update }: StepProps) {
   const said = last ?? (spot ? { part: PLACE_MARK[spot.id], grew: spot.grew } : null);
   return (
     <Stack>
-      <Marked part={said?.part ?? 'home'}>{said?.grew ?? 'Your garden settles into the place you choose.'}</Marked>
+      <Marked part={said?.part ?? 'home'}>{said?.grew ?? 'The place you choose joins the picture.'}</Marked>
       <View style={large ? s.piled : s.pair} accessibilityRole="radiogroup">
         {PLACES.map((option, i) => (
           <Seed key={option.id} centered={!large} index={i} style={large ? undefined : s.fill} title={option.title} chosen={answers.place === option.id} testID={`garden-place-${option.id}`}
@@ -226,7 +226,7 @@ export const care: StepView = {
       <Stack>
         <Marked part="cane">
           {count ? `${count === 1 ? 'A cane' : `${count} canes`} for support. We’ll change the movements that ask a lot of your ${careList(answers)}.`
-            : answers.careNone ? 'Lovely. No canes needed for now.' : 'Each place you choose gets a cane, to support the stem beside it.'}
+            : answers.careNone ? 'Good to know. Your plan needs no changes.' : 'For each area you choose, a cane supports a stem.'}
         </Marked>
         <View style={s.scatter}>
           {CARE_AREAS.map((area, i) => (
@@ -299,7 +299,7 @@ export const body: StepView = {
   Earth: ({ answers, update }) => (
     <Stack>
       <Marked part="rain">
-        {answers.age ? `Rain for your warm-up: ${warmUpMinutes(answers)} easy minutes before every workout.` : 'Your age range sets how long the warm-up is. It waters the garden.'}
+        {answers.age ? `${warmUpMinutes(answers)} easy minutes of warm-up before every workout, shown as rain.` : 'Your age range sets how long the warm-up is.'}
       </Marked>
       <EarthLabel>Your age range</EarthLabel>
       <View style={s.scatter} accessibilityRole="radiogroup">

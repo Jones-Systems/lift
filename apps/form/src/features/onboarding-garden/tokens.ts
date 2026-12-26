@@ -115,7 +115,7 @@ export const layout = {
   scrim: 'rgba(25, 61, 56, 0.45)',
   /** Pressed seeds sink a little into the earth. */
   press: { sink: 3, scale: 0.975 },
-  settle: { drop: -26, tilt: 5 },
+  settle: { drop: -14, tilt: 0 },
 } as const;
 
 /** Uneven corners, like a handful of seeds: no two neighbours share a shape. [topLeft, topRight, bottomRight, bottomLeft] */
@@ -132,7 +132,7 @@ export const motion = {
   leaf: { damping: 11, stiffness: 150, mass: 0.7 },
   petal: { damping: 13, stiffness: 120, mass: 0.8 },
   /** Seeds settling into the earth when a question arrives. */
-  settle: { damping: 15, stiffness: 190, mass: 0.7 },
+  settle: { damping: 24, stiffness: 200, mass: 0.7 },
   settleStep: 34,
   /** One breeze passing left to right (or back) across the garden. */
   breeze: 1500,

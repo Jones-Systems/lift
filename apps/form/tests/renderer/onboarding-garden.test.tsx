@@ -74,7 +74,7 @@ describe('garden onboarding rules', () => {
   });
 
   test('says what is missing, and health statements carry the repository’s source', () => {
-    expect(stepReady('goals', INITIAL)).toEqual({ ready: false, reason: 'Tap a seed to plant it.' });
+    expect(stepReady('goals', INITIAL)).toEqual({ ready: false, reason: 'Choose at least one' });
     expect(stepReady('place', { ...INITIAL, place: 'gym' }).ready).toBe(true);
     expect(stepReady('place', { ...INITIAL, place: 'home' }).ready).toBe(false);
     for (const why of Object.values(WHY)) if (why.body.join(' ').includes('CDC')) expect(why.source?.url).toMatch(/^https:\/\/www\.cdc\.gov\//);

@@ -90,13 +90,13 @@ export const GOALS: readonly { id: Goal; title: string; flower: FlowerKind; flow
   { id: 'joints', title: 'Move with more ease', flower: 'bellflower', flowerName: 'Bellflower', grew: 'for steady, unhurried work your joints can get used to.' },
   { id: 'people', title: 'Keep up with family', flower: 'poppy', flowerName: 'Poppy', grew: 'for long walks, full days out and the people you love.' },
   { id: 'muscle', title: 'Build muscle', flower: 'dahlia', flowerName: 'Dahlia', grew: 'for strength that adds up, layer by layer.' },
-  { id: 'restart', title: 'Ease back in', flower: 'tulip', flowerName: 'Tulip', grew: 'for a fresh start. Tulips come back too.' },
+  { id: 'restart', title: 'Ease back in', flower: 'tulip', flowerName: 'Tulip', grew: 'for a steady return after time away.' },
 ];
 
 export const EXPERIENCES: readonly { id: Experience; title: string; detail: string; grew: string }[] = [
-  { id: 'new', title: 'New to this', detail: 'We’ll show you every movement', grew: 'Young stems and two sets of each movement. Plenty of room to grow.' },
-  { id: 'some', title: 'Some, on and off', detail: 'You know a few movements', grew: 'Taller stems, deeper roots. We’ll begin a little lighter than you remember.' },
-  { id: 'regular', title: 'Most weeks', detail: 'Ready for a bit more', grew: 'Tall stems on deep roots. Your first plan has three full sets.' },
+  { id: 'new', title: 'New to this', detail: 'We’ll show you every movement', grew: 'Shorter stems for now: two sets of each movement, with room to build.' },
+  { id: 'some', title: 'Some, on and off', detail: 'You know a few movements', grew: 'Taller stems. We’ll begin a little lighter than you remember.' },
+  { id: 'regular', title: 'Most weeks', detail: 'Ready for a bit more', grew: 'Tall stems, wide roots. Your first plan has three full sets.' },
 ];
 
 export const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -108,17 +108,17 @@ export const MINUTES: readonly { minutes: Minutes; moves: number }[] = [
 ];
 
 export const PLACES: readonly { id: Place; title: string; grew: string }[] = [
-  { id: 'home', title: 'At home', grew: 'A cottage. Every movement fits in a living room.' },
-  { id: 'gym', title: 'At a gym', grew: 'A glasshouse. Your plan can use the weights there.' },
-  { id: 'outdoors', title: 'Outdoors', grew: 'A stand of trees. A park bench is all the kit you need.' },
+  { id: 'home', title: 'At home', grew: 'Home it is. Every movement fits in a living room.' },
+  { id: 'gym', title: 'At a gym', grew: 'A glasshouse, for the gym. Your plan can use the weights there.' },
+  { id: 'outdoors', title: 'Outdoors', grew: 'Open air. A park bench is all the kit you need.' },
 ];
 
 export const KITS: readonly { id: Kit; title: string; grew: string }[] = [
-  { id: 'dumbbells', title: 'Dumbbells', grew: 'Two smooth stones, for your dumbbells.' },
-  { id: 'kettlebell', title: 'Kettlebell', grew: 'A watering can, for your kettlebell.' },
-  { id: 'bands', title: 'Bands', grew: 'A climbing vine, for your bands.' },
-  { id: 'bench', title: 'Sturdy chair or bench', grew: 'A garden seat, for your chair or bench.' },
-  { id: 'body', title: 'Just me', grew: 'Butterflies. No kit needed at all.' },
+  { id: 'dumbbells', title: 'Dumbbells', grew: 'Dumbbells added. In the garden, a pair of stones.' },
+  { id: 'kettlebell', title: 'Kettlebell', grew: 'Kettlebell added. In the garden, a watering can.' },
+  { id: 'bands', title: 'Bands', grew: 'Bands added. In the garden, a climbing vine.' },
+  { id: 'bench', title: 'Sturdy chair or bench', grew: 'Chair or bench added. In the garden, a seat.' },
+  { id: 'body', title: 'Just me', grew: 'No kit needed. Every movement uses your bodyweight.' },
 ];
 
 export const CARE_AREAS: readonly { id: CareArea; title: string; noun: string }[] = [
@@ -165,7 +165,7 @@ export function dayCount(answers: Answers): number {
 /** Plain words about the chosen days. */
 export function weekWords(answers: Answers): string {
   const count = dayCount(answers);
-  if (count === 0) return 'Tap a day to plant it. Two or three is a lovely start.';
+  if (count === 0) return 'Choose a day to begin. Two or three is a good start.';
   const total = `${count} ${count === 1 ? 'day' : 'days'} a week, ${count * answers.minutes} minutes in all.`;
   if (count === 1) return `${total} One day is a real start.`;
   if (count > 4) return `${total} That’s a lot to begin with. Three leaves more time to rest, and you can add days later.`;
@@ -178,14 +178,14 @@ export type Ready = Readonly<{ ready: boolean; reason?: string }>;
 /** Whether the main button is available on a step, and what is missing in plain words. */
 export function stepReady(step: Step, answers: Answers): Ready {
   switch (step) {
-    case 'goals': return answers.goals.length ? { ready: true } : { ready: false, reason: 'Tap a seed to plant it.' };
-    case 'experience': return answers.experience ? { ready: true } : { ready: false, reason: 'Tap the one that sounds most like you.' };
-    case 'week': return dayCount(answers) ? { ready: true } : { ready: false, reason: 'Tap at least one day.' };
+    case 'goals': return answers.goals.length ? { ready: true } : { ready: false, reason: 'Choose at least one' };
+    case 'experience': return answers.experience ? { ready: true } : { ready: false, reason: 'Choose the closest one' };
+    case 'week': return dayCount(answers) ? { ready: true } : { ready: false, reason: 'Choose at least one day' };
     case 'place':
-      if (!answers.place) return { ready: false, reason: 'Tap where you’ll train.' };
-      return answers.place === 'gym' || answers.kit.length ? { ready: true } : { ready: false, reason: 'Tap what you have, or “Just me”.' };
-    case 'care': return answers.care.length || answers.careNone ? { ready: true } : { ready: false, reason: 'Tap an area, or “Nothing right now”.' };
-    case 'care-check': return answers.worse ? { ready: true } : { ready: false, reason: 'Tap an answer so we know how careful to be.' };
+      if (!answers.place) return { ready: false, reason: 'Choose a place' };
+      return answers.place === 'gym' || answers.kit.length ? { ready: true } : { ready: false, reason: 'Choose kit, or “Just me”' };
+    case 'care': return answers.care.length || answers.careNone ? { ready: true } : { ready: false, reason: 'Choose an answer' };
+    case 'care-check': return answers.worse ? { ready: true } : { ready: false, reason: 'Choose an answer' };
     default: return { ready: true };
   }
 }
@@ -480,17 +480,17 @@ export const WHY: Readonly<Record<WhyId, Why>> = {
   movement: {
     title: 'Why movement matters',
     body: [
-      'The CDC describes a general target for adults of 150 minutes of moderate activity a week, with muscle-strengthening activity on at least two days.',
-      'That’s guidance for everyone, not a rule for where you begin. Your plan starts smaller and grows at your pace.',
+      'The CDC’s guideline for adults is 150 minutes of moderate activity a week, with muscle-strengthening activity on at least two days.',
+      'That’s guidance for everyone, not a rule for where you begin. Your plan starts from the days and minutes you choose.',
     ],
     source: CDC_ADULTS,
   },
   garden: {
     title: 'Why a garden?',
-    body: ['Each answer plants something, and each part stands for something real in your plan.', 'Later, finished sets open petals and finished workouts open flowers. If you miss a day, nothing wilts.'],
+    body: ['Each answer adds something to the picture, and each part stands for something real in your plan.', 'Later, finished sets open petals and finished workouts open flowers. If you miss a day, nothing wilts.'],
   },
   look: { title: 'About these two looks', body: ['“Easier to see” uses larger words, stronger contrast and a simpler picture. Everything else is the same.', 'You can switch at any time with the Aa button at the top.'] },
-  goals: { title: 'Why we ask this', body: ['Your first choice decides which movements lead each workout and how we explain them.', 'Pick up to three. You can replant any time.'] },
+  goals: { title: 'Why we ask this', body: ['Your first choice decides which movements lead each workout and how we explain them.', 'Pick up to three. You can change them any time.'] },
   experience: { title: 'Why we ask this', body: ['It sets how many sets you start with and how light the first weights are.', 'There’s no wrong answer. If the first week feels too easy or too hard, the plan can change.'] },
   week: {
     title: 'How many days is enough?',

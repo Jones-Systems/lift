@@ -12,7 +12,7 @@ export function WhySheet({ id, why, onClose }: { id: WhyId | null; why: Why | nu
           {why.body.map((line) => <Txt key={line}>{line}</Txt>)}
           {why.source ? (
             <View style={s.source}>
-              <Txt role="small" tone="soft">{`Source: ${why.source.label}. General information, not medical advice.`}</Txt>
+              <Txt role="small" tone="soft">{`Public health guideline, not a single study. Source: ${why.source.label}. General information, not medical advice.`}</Txt>
               <QuietButton on="paper" label="Open the source" icon="external-link" onPress={() => void Linking.openURL(why.source?.url ?? '')} style={s.open} />
             </View>
           ) : null}

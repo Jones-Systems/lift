@@ -24,15 +24,16 @@ function Over(props: StepProps) {
   const [key, setKey] = useState(false);
   const cell = plotX(1, size.width) - plotX(0, size.width);
   const week = buildWeek(answers);
+  const resting = !firstWithMoves(answers);
   const gap = widestGap(answers.days);
   const beside = gap.length >= 2;
   return (
     <View style={s.fill} pointerEvents="box-none">
       {week.map((workout, turn) => {
-        const chosen = turn === session.workout;
+        const chosen = !resting && turn === session.workout;
         return (
-          <Pressable key={workout.day} testID={`garden-plot-${workout.day}`} accessibilityRole="button" accessibilityState={{ selected: chosen }}
-            accessibilityLabel={`${DAY_NAMES[workout.day]}: ${workout.name}`} accessibilityHint="Opens this workout below"
+          <Pressable key={workout.day} disabled={resting} testID={`garden-plot-${workout.day}`} accessibilityRole={resting ? 'text' : 'button'} accessibilityState={resting ? undefined : { selected: chosen }}
+            accessibilityLabel={resting ? `${DAY_NAMES[workout.day]}, resting` : `${DAY_NAMES[workout.day]}: ${workout.name}`} accessibilityHint={resting ? undefined : 'Opens this workout below'}
             onPress={() => { updateSession({ workout: turn }); breeze(); }}
             style={[s.plot, { left: plotX(workout.day, size.width) - cell / 2, width: cell }]}>
             {({ pressed }) => (

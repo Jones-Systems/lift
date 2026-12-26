@@ -7,8 +7,8 @@ import type { StepProps, StepView } from './types';
 function Sky({ why }: StepProps) {
   return (
     <View style={s.sky}>
-      <Txt role="hero" accessibilityRole="header">Let’s grow something strong.</Txt>
-      <Txt>Seven gentle questions. Each answer plants a part of your plan.</Txt>
+      <Txt role="hero" accessibilityRole="header">Grow stronger, at your own pace.</Txt>
+      <Txt>Seven short questions shape your first plan. The garden grows with every answer.</Txt>
       <Pressable testID="garden-why-movement-open" accessibilityRole="button" accessibilityHint="Opens a short explanation" onPress={() => why('movement')} style={s.why}>
         <View pointerEvents="none"><WhyButton label="Why movement matters" onPress={() => why('movement')} /></View>
         <Txt role="label">Why movement matters</Txt>
@@ -20,7 +20,7 @@ function Sky({ why }: StepProps) {
 function Footer({ next, go }: StepProps) {
   return (
     <View style={s.foot}>
-      <ActButton label="Plant the first seed" icon="arrow-right" onPress={next} testID="garden-begin" />
+      <ActButton label="Get started" icon="arrow-right" onPress={next} testID="garden-begin" />
       <QuietButton plain label="I already have an account" onPress={() => go('save')} testID="garden-sign-in" />
     </View>
   );
