@@ -293,20 +293,22 @@ function set(value: unknown, object: Read, includeTiming = false): SavedSet {
   if (metadata.status === 'confirmed' && reps === 0) return invalid();
   return { ...metadata, reps, weightKg: num(row.weightKg, 0, 500, false) };
 }
-function session(value: unknown, object: Read, includeTiming = false): StoredWorkoutSession {
-  const row = object(value, ['id', 'planId', 'planRevision', 'revision', 'status', 'planSnapshot', 'occurrences', 'sets', 'startedAt', 'completedAt']);
+function session(value: unknown, object: Read, read: { timing?: boolean; duration?: boolean } = {}): StoredWorkoutSession {
+  const row = object(value, ['id', 'planId', 'planRevision', 'revision', 'status', 'planSnapshot', 'occurrences', 'sets', 'startedAt', 'completedAt'],
+    read.duration ? ['durationMinutes'] : []);
   const snapshot = plan(row.planSnapshot, object);
   const metadata = { id: id(row.id), planId: id(row.planId), planRevision: num(row.planRevision), revision: num(row.revision),
-    status: literal(row.status, ['active', 'completed']), startedAt: instant(row.startedAt), completedAt: row.completedAt === null ? null : instant(row.completedAt) };
+    status: literal(row.status, ['active', 'completed']), startedAt: instant(row.startedAt), completedAt: row.completedAt === null ? null : instant(row.completedAt),
+    ...(has(row, 'durationMinutes') ? { durationMinutes: row.durationMinutes === null ? null : num(row.durationMinutes, 2) } : {}) };
   if (metadata.planId !== snapshot.id || metadata.planRevision !== snapshot.revision ||
-    (metadata.status === 'active') !== (metadata.completedAt === null)) return invalid();
+    (metadata.status === 'active') !== (metadata.completedAt === null) || metadata.status === 'active' && has(row, 'durationMinutes')) return invalid();
   const rows = array(row.occurrences, value => object(value, ['id', 'itemId', 'exerciseId', 'position', 'target']), snapshot.items.length, snapshot.items.length);
   const occurrence = (entry: Record<string, unknown>, index: number) => {
     const result = { id: id(entry.id), itemId: id(entry.itemId), exerciseId: id(entry.exerciseId), position: num(entry.position) };
     if (result.position !== index || result.itemId !== snapshot.items[index].id) return invalid();
     return result;
   };
-  const sets = unique(array(row.sets, item => set(item, object, includeTiming)), item => item.id);
+  const sets = unique(array(row.sets, item => set(item, object, read.timing)), item => item.id);
   unique(sets, item => item.occurrenceId + ':' + item.setNumber);
   if ('schema' in snapshot) {
     const occurrences = unique(rows.map((entry, index) => {
@@ -493,12 +495,13 @@ export const decodeSetReceipt = (value: unknown): StoredSetReceipt => decode(val
 });
 /** A saved plan or workout that is only read, never the reply that confirms a change to it. */
 export const readPlan = (value: unknown, accountId?: string): StoredPlan => decode(value, value => plan(value, object), { accountId });
-export const readWorkoutSession = (value: unknown): StoredWorkoutSession => decode(value, value => session(value, object));
-export const decodeHistory = (value: unknown): StoredHistory => decode(value, value => {
+export const readWorkoutSession = (value: unknown, read?: { timing?: boolean; duration?: boolean }): StoredWorkoutSession =>
+  decode(value, value => session(value, object, read));
+export const decodeHistory = (value: unknown, duration = false): StoredHistory => decode(value, value => {
   const row = object(value, ['items', 'nextBefore']);
   const nextBefore = row.nextBefore === null ? null : text(row.nextBefore, 1, 512);
   if (nextBefore !== null && !/^[A-Za-z0-9_-]+$/.test(nextBefore)) return invalid();
-  return { items: unique(array(row.items, item => session(item, object, true)), item => item.id), nextBefore };
+  return { items: unique(array(row.items, item => session(item, object, { timing: true, duration })), item => item.id), nextBefore };
 });
 export const decodeStats = (value: unknown): StoredStats => decode(value, stats);
 export const decodeTrends = (value: unknown): Trends => decode(value, value => {

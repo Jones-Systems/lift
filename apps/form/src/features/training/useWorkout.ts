@@ -24,7 +24,8 @@ import type { PerformedSet, WorkoutSession, SavedSet, SetCreateOptions, SourcePe
 import type { FormResources } from '../../api/resources';
 import type { SourceTrainingResources } from '../../api/sourceTrainingResources';
 import {
-  commandStateFrom, toServerError, freezeSetDraft, freezeSetChanges, freezeSavedSet, mergeSession, nextSetNumber, orderedOccurrences,
+  commandStateFrom, toServerError, freezeSetDraft, freezeSetChanges, freezeSavedSet, hasUnresolvedSetTiming, markUnresolvedSetTiming,
+  mergeSession, mergeSetReceipt, nextSetNumber, orderedOccurrences, readSetTiming, requiredSessionRevision,
   setValuesMatch, sourceExecution, type CommandState, type PendingCommand, type ServerError, type LegacySetChanges, type LegacySetDraft,
   type SetChanges, type SetDraft, type SourceSetChanges, type SourceSetDraft,
 } from './model';
@@ -90,7 +91,11 @@ type WorkoutPort<S, T, D, C> = {
 };
 
 export function useWorkout(options: WorkoutOptions<WorkoutSession, FormResources>) {
-  return useWorkoutQueue<PerformedSet, WorkoutSession, LegacySetDraft, LegacySetChanges>(options, options.resources);
+  return useWorkoutQueue<PerformedSet, WorkoutSession, LegacySetDraft, LegacySetChanges>(options, options.resources, async id => {
+    const source = await options.resources.sourceTraining();
+    const match = (await source.history()).items.find(item => item.id === id);
+    return match && !isSourceSession(match) ? match : undefined;
+  });
 }
 
 function requireSourceSession(value: StoredWorkoutSession, write = false): SourceWorkoutSession {
@@ -126,7 +131,10 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
       onCompleted: (session, elsewhere, said) => { rest.current?.dispose(); if (current()) options.onCompleted(session, elsewhere, said); },
       onChanged: session => { if (current()) options.onChanged(session); },
       onUnauthenticated: () => { if (current()) options.onUnauthenticated(); },
-    }, resources);
+    }, resources, async id => {
+      const match = (await resources.history()).items.find(item => item.id === id);
+      return match && isSourceSession(match) ? match : undefined;
+    });
   const latestWorkout = useRef(workout); latestWorkout.current = workout;
   const completionHold = useRef(false);
   completionHold.current = workout.complete?.state.status === 'pending' || workout.complete?.state.status === 'unknown';
@@ -153,6 +161,10 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
     resumeRest: () => canRest() ? timer.resume() : false,
     dismissRest: () => current() ? timer.dismiss() : false,
     finish: async () => { if (current()) { completionHold.current = true; timer.dismiss(); await workout.finish(); } },
+    finishFromReturn: (revision: number) => {
+      if (!current() || !workout.finishFromReturn(revision)) return false;
+      completionHold.current = true; timer.dismiss(); return true;
+    },
     askAgain: async () => { if (current()) await workout.askAgain(); },
     storeAgain: () => { if (current()) workout.storeAgain(); },
     leaveBehind: async () => current() && await workout.leaveBehind(),
@@ -164,6 +176,7 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
 function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extends SetDraft, C extends SetChanges>(
   { resources, initial, known, onUnauthenticated, onCompleted, onChanged, pending, isCurrent: signedIn, isWatched }: WorkoutOptions<S, WorkoutPort<S, T, D, C>>,
   resourceOwner: object,
+  historySession: (id: string) => Promise<S | undefined>,
 ) {
   const [, render] = useReducer((n: number) => n + 1, 0);
   // Latest callbacks; queued work started in an earlier render must report through the current ones.
@@ -291,8 +304,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     mark(entry, idle);
     return true;
   };
-  const absorb = (fresh: S) => {
-    session.current = mergeSession(session.current, fresh);
+  const accept = (merged: S) => {
+    session.current = merged;
     if (session.current.status === 'completed') { finishedHere.current ||= finishing(); complete.current = null; if (journal.current.finish) change({ finish: null }); }
     settle(...journal.current.entries.filter((e) => e.kind === 'add' && setOf(e.key))); // saved: the key is also the set's ID
     // Only automatic additions are ruled out by completion. A format error still needs the older receipt check.
@@ -307,6 +320,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     }
     commit();
   };
+  const absorb = (fresh: S) => accept(mergeSession(session.current, fresh));
   /** Closes a finished workout once nothing is left to say about it, which the phone knows after reading what it kept. */
   const conclude = () => {
     if (!isCurrent() || ended.current || loaded.current === 'loading' || session.current.status !== 'completed') return;
@@ -317,7 +331,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     cb.current.onCompleted(session.current, !finishedHere.current, message.current);
   };
   /** GET the session. Returns null (and records the error) when it cannot be read. */
-  const reload = async (): Promise<S | null> => {
+  const reload = async (forVisit?: () => boolean): Promise<S | null> => {
     const { sessionId } = owner.current, read = ++reads.current;
     reading.current = { state: 'refreshing', error: null }; commit();
     let fresh: S | null = null, error: ServerError | null = null;
@@ -326,10 +340,17 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       if (fresh.id !== sessionId) { fresh = null; throw new Error('The workout readback does not match the requested session.'); }
     } catch (reason) { error = toServerError(reason); }
     if (!isCurrent()) return null;
+    const latest = read === reads.current;
+    const requiredRevision = requiredSessionRevision(session.current);
+    const stale = fresh && (!Number.isSafeInteger(fresh.revision) || fresh.revision < requiredRevision);
+    if (forVisit && (!latest || !forVisit() || stale)) {
+      if (latest) reading.current = { state: 'idle', error: null };
+      commit(); return null;
+    }
+    if (latest) reading.current = { state: 'idle', error };
     if (error?.status === 401) cb.current.onUnauthenticated();
-    if (read === reads.current) reading.current = { state: 'idle', error };
     if (!fresh) { commit(); return null; }
-    absorb(fresh);
+    absorb(readSetTiming(fresh, 'workout'));
     return session.current;
   };
 
@@ -359,12 +380,14 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       && (now.revision > base.revision || (now.revision === base.revision && setValuesMatch(now, base)));
   };
 
-  const addSet = (current: S, entry: Extract<Entry, { kind: 'add' }>, setNumber: number) => {
+  const addSet = async (current: S, entry: Extract<Entry, { kind: 'add' }>, setNumber: number) => {
     const { performedAt, allowCompleted } = entry;
     const options: SetCreateOptions | undefined = performedAt && (!older.current || allowCompleted)
       ? { version: 2, performedAt, clientNow: new Date().toISOString(), ...(allowCompleted ? { allowCompleted } : {}) }
       : allowCompleted ? { version: 2, allowCompleted } : undefined;
-    return resources.addSet(current, numbered(entry, setNumber), entry.key, allowCompleted || older.current !== 'numbered', options);
+    const result = await resources.addSet(current, numbered(entry, setNumber), entry.key, allowCompleted || older.current !== 'numbered', options);
+    if (options?.performedAt) markUnresolvedSetTiming(result.set);
+    return result;
   };
   const send = async (entry: Entry) => {
     const { current } = session;
@@ -382,11 +405,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
           : await resources.voidSet(current.id, entry.base, entry.key);
       if (!isCurrent()) return;
       settle(entry);
-      // The answer is about one set. If the workout moved further than that, something else changed too: until it is read,
-      // the phone keeps the revision it has seen in full, so the server refuses a finish for a workout nobody saw.
-      const { revision } = session.current, more = result.sessionRevision > revision + 1;
-      absorb({ ...session.current, revision: more ? revision : result.sessionRevision, sets: [result.set] });
-      if (more) void reload().then(conclude);
+      accept(mergeSetReceipt(session.current, result));
+      if (requiredSessionRevision(session.current) > session.current.revision) void reload().then(conclude);
       cb.current.onChanged(session.current);
     } catch (reason) {
       if (isCurrent() && has(entry)) await answered(entry, toServerError(reason), { setNumber, revision: current.revision });
@@ -654,6 +674,42 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   };
   /** Anything this queue still has to send, to store, to remove from the phone, or to read from it first. */
   const unfinished = () => loaded.current !== 'ready' || storagePending() || finishing() || journal.current.entries.some((e) => !isRefused(e) || !isStored(e));
+  const returnReady = () => !unfinished() && !journal.current.unreadable.length && !leaveSelection.current.length
+    && !complete.current;
+  const checkReturn = async (sameVisit: () => boolean): Promise<number | null> => {
+    const stillChecking = () => sameVisit() && watched() && session.current.status === 'active' && returnReady();
+    if (!isCurrent() || !stillChecking()) return null;
+    let fresh = await reload(stillChecking);
+    if (!fresh || !isCurrent() || !sameVisit() || !watched()) return null;
+    // Only an ambiguous active read needs the first opted-in history page.
+    // A later visit or a newer read supersedes this check even if history succeeds.
+    if (fresh.status === 'active' && hasUnresolvedSetTiming(fresh) && stillChecking()) {
+      const read = reads.current;
+      let timed: S | undefined;
+      try { timed = await historySession(fresh.id); }
+      catch (error) {
+        if (isCurrent() && toServerError(error).status === 401) cb.current.onUnauthenticated();
+      }
+      if (!isCurrent() || read !== reads.current || !stillChecking()) return null;
+      if (!timed || timed.revision < requiredSessionRevision(session.current)) {
+        cb.current.onChanged(session.current);
+        return null;
+      }
+      absorb(readSetTiming(timed, 'history'));
+      fresh = session.current;
+    }
+    cb.current.onChanged(fresh);
+    void work(); // Another phone may have finished. Close through the normal queue path.
+    return fresh.status === 'active' && !hasUnresolvedSetTiming(fresh) ? fresh.revision : null;
+  };
+  const canFinishFromReturn = (revision: number) => isCurrent() && watched() && session.current.status === 'active'
+    && session.current.revision === revision && revision >= requiredSessionRevision(session.current) && returnReady()
+    && reading.current.state === 'idle' && !hasUnresolvedSetTiming(session.current);
+  const finishFromReturn = (revision: number) => {
+    if (!canFinishFromReturn(revision)) return false;
+    void finish();
+    return true;
+  };
   /** Whether this queue has to stay: nobody else shows what an open workout still has here, or what only the app holds. */
   const needed = () => unfinished() || (session.current.status === 'active' && journal.current.entries.length + journal.current.unreadable.length > 0);
   /** Freeze the choice the sheet offers before a retry can store these sets. No dispatch until the decision is final. */
@@ -778,6 +834,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     notice: notice(),
     refresh: reading.current,
     logSet, editSet, voidSet, retryCommand, addToWorkout, discard, redo, reconcile, finish: () => finish(), resetFinish,
+    finishFromReturn, returnReady, checkReturn, canFinishFromReturn,
     dismissNotice: () => say(null),
     /** What this phone kept for the workout: read, being read, or not readable yet. */
     kept: loaded.current, storing: !!writing.current,

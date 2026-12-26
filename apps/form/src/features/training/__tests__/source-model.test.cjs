@@ -196,19 +196,85 @@ test('mixed active selection preserves loaded order without preferring format or
   assert.equal(m.activeFrom(null), null);
 });
 
-test('elapsed source and legacy duration uses only actual timestamps and never the prescription estimate', () => {
+test('source and legacy duration omit inactive gaps, prefer corrected times and hide untimed history', () => {
   for (const value of [sourceWire(), legacyWire()]) {
-    assert.equal(m.sessionMinutes(codec.decodeWorkoutSession(value)), null);
-    for (const [end, expected] of [['2026-10-11T00:11:00Z', 11], ['2026-10-11T00:00:00Z', 1],
-      ['2026-10-11T00:01:31Z', 2], ['2026-10-10T23:59:59Z', null]]) {
-      const decoded = codec.decodeWorkoutSession(completed(value, value.startedAt, end));
-      assert.equal(m.sessionMinutes(decoded), expected);
-    }
-    assert.equal(m.sessionMinutes({ ...value, completedAt: 'not-an-instant' }), null);
+    const src = Date.parse(value.startedAt), time = ms => new Date(src + ms).toISOString();
+    const minute = 60_000, overnight = time(1445 * minute);
+    const one = { ...value.sets.find(set => set.status === 'confirmed'), createdAt: time(10 * minute) };
+    const two = { ...one, id: 'another', setNumber: 10, createdAt: time(90 * minute), performedAt: time(70 * minute) };
+    const three = { ...one, id: 'after-gap', setNumber: 11, createdAt: time(130 * minute + 1) };
+    const done = { ...completed(value, value.startedAt, overnight), sets: [three, one, two] };
+    assert.equal(m.sessionMinutes(value), null);
+    assert.equal(m.sessionMinutes(done), 72);
+    assert.equal(m.sessionMinutes({ ...done, durationMinutes: 17 }), 17);
+    assert.equal(m.sessionMinutes({ ...done, durationMinutes: null }), null);
+    assert.equal(m.sessionMinutes({ ...done, sets: [{ ...three, status: 'voided' }, { ...one, status: 'draft' }] }), null);
+    assert.equal(m.sessionMinutes({ ...done, sets: [] }), null);
+    assert.equal(m.sessionMinutes({ ...done, sets: [{ ...one, createdAt: undefined }] }), null);
+    assert.equal(m.lastWorkoutActivity({ ...value, sets: [two] }), Date.parse(two.performedAt));
+    assert.equal(m.lastWorkoutActivity({ ...value, sets: [] }), src);
   }
-  const source = codec.decodeWorkoutSession(completed(sourceWire(), '2026-10-11T00:00:00Z', '2026-10-11T00:11:00Z'));
-  source.planSnapshot.duration = { kind: 'estimated-range', minMinutes: 60, maxMinutes: 90 };
-  assert.equal(m.sessionMinutes(source), 11);
+});
+
+test('history or a timing-aware detail confirms receipt time when no correction was stored', () => {
+  for (const value of [sourceWire(), legacyWire()]) {
+    const done = completed(value, value.startedAt, '2026-10-11T00:30:00Z');
+    const ambiguous = m.readSetTiming(structuredClone(done), 'workout');
+    assert.equal(m.sessionMinutes(ambiguous), null);
+    assert.equal(m.sessionMinutes({ ...ambiguous, durationMinutes: 7 }), null);
+    const history = m.readSetTiming(structuredClone(done), 'history');
+    assert.equal(m.sessionMinutes(m.mergeSession(ambiguous, history)), 2);
+    assert.equal(m.sessionMinutes(m.mergeSession(history, m.readSetTiming(structuredClone(done), 'workout'))), 2);
+    const detail = m.readSetTiming({ ...structuredClone(done), durationMinutes: 2 }, 'workout');
+    assert.equal(m.sessionMinutes(detail), 2);
+    assert.equal(m.sessionMinutes({ ...detail, sets: [] }), null);
+  }
+});
+
+test('duration belongs to the exact set revisions even when the workout revision stays ahead', () => {
+  const value = legacyWire(), first = value.sets[0];
+  const snapshot = { ...completed(value, value.startedAt, '2026-10-11T00:30:00Z'), durationMinutes: 2 };
+  for (const sets of [[{ ...first, revision: 2, status: 'voided' }], [{ ...first, id: 'second' }]]) {
+    const receipt = { ...value, status: 'completed', revision: 3, sets };
+    for (const [a, b] of [[receipt, snapshot], [snapshot, receipt]]) {
+      const merged = m.mergeSession(a, b);
+      assert.equal(Object.hasOwn(merged, 'durationMinutes'), false);
+      assert.equal(merged.revision, snapshot.revision);
+      assert.equal(merged.completedAt, snapshot.completedAt);
+    }
+  }
+  assert.equal(m.mergeSession(snapshot, { ...value, revision: 3 }).durationMinutes, 2);
+});
+
+test('a stale read and replayed receipts cannot close a gap in the workout revision', () => {
+  for (const value of [legacyWire(), sourceWire()]) {
+    const base = completed(value, value.startedAt, '2026-10-11T00:30:00Z');
+    const first = base.sets[0], edited = { ...first, revision: 2 };
+    const unseen = { ...first, id: 'offline', setNumber: 3, performedAt: '2026-10-11T00:10:00Z', createdAt: '2026-10-11T03:15:00Z' };
+    const stale = { ...base, revision: 5, sets: [...base.sets, unseen], durationMinutes: 12 };
+    const edit = { sessionRevision: 6, set: edited };
+    const removal = { sessionRevision: 7, set: { ...edited, revision: 3, status: 'voided' } };
+    const partial = m.mergeSetReceipt(base, edit);
+    assert.equal(m.hasUnresolvedSetTiming(partial), false);
+    assert.equal(m.sessionMinutes(partial), null);
+    const latest = m.mergeSetReceipt(partial, removal);
+    const full = { ...stale, revision: 7, sets: [removal.set, ...stale.sets.slice(1)] };
+    for (const merged of [m.mergeSession(stale, latest), m.mergeSession(latest, stale)]) {
+      const replay = m.mergeSetReceipt(merged, edit);
+      assert.equal(replay.revision, 5);
+      assert.equal(m.requiredSessionRevision(replay), 7);
+      assert.equal(m.sessionMinutes(replay), null);
+      const six = { ...stale, revision: 6, sets: [edited, ...stale.sets.slice(1)] };
+      const stillMissing = m.mergeSetReceipt(m.mergeSession(replay, six), removal);
+      assert.equal(stillMissing.revision, 6);
+      assert.equal(m.sessionMinutes(stillMissing), null);
+      for (const recovered of [m.mergeSession(full, stillMissing), m.mergeSession(stillMissing, full)]) {
+        assert.equal(recovered.status, 'completed');
+        assert.equal(recovered.revision, 7);
+        assert.equal(m.sessionMinutes(recovered), 12);
+      }
+    }
+  }
 });
 
 test('closed history decoding rejects mixed targets, missing provenance and invented practice quantities before derivation', () => {

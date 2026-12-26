@@ -57,11 +57,12 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Finish sheet
 
 - Map id: `workout.finish-sheet`
-- How you get there: Active workout > Finish; Finish workout after the last movement
+- How you get there: Active workout > Finish; Finish workout after the last movement; Reopen an active workout at least three hours after the last confirmed set or start
 - Reachable: Shipped
 - Source: [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx)
-- States: ready; waiting for saves; pending; unknown; failed; a set did not save
+- States: ready; waiting for saves; pending; unknown; failed; a set did not save; return prompt with confirmed sets; return prompt without confirmed sets
 - Test ids: `a-finish-sheet` `a-finish-confirm` `a-finish-notice`
+- Note: Return to a synthetic workout with a confirmed set at least three hours old. The question waits for pending saves, a fresh workout read and confirmed set times. On a server that only returns corrected times in history, delay the history response after syncing an offline set. The question waits for that page. Try returning after another phone logged a recent set or finished the workout. The recent set keeps the workout open without the question, and a finish opens the completed session. A failed read leaves the question for a later visit. Finish at last set opens the completed session. With zero confirmed sets, the action is Finish workout. Keep going or Close leaves the workout open and dismisses the question.
 
 ## Leave workout sheet
 
@@ -81,7 +82,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/training/keptSets.tsx](../src/features/training/keptSets.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
 - States: checking; not confirmed yet; storage temporarily unavailable; couldn’t check for stored changes; interrupted leave; refused and kept; add to a finished workout; unreadable; discard confirmation; this phone holds something but the workouts did not load
 - Test ids: `a-kept-open` `a-kept-sheet` `a-kept-said` `a-kept-discard`
-- Note: If another phone finished the workout, a new set refused for that reason offers Add to this workout or Discard. Adding it keeps the workout finished and updates totals and records. The choice survives a restart. Form warns if it can’t check for stored changes. It retries failed reads and unconfirmed changes at increasing intervals and when the app returns to the foreground. An open workout lists refusals, unreadable changes and sets left for review. A conflicting edit stays here if another page covered the workout or the app was inactive or in the background when the answer arrived. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available only when no request can still arrive.
+- Note: If another phone finished the workout, a new set refused for that reason offers Add to this workout or Discard. Adding it keeps the workout finished and updates totals and records. Edit an earlier set on another phone, open the updated detail and add the kept set while reads fail. The set count increases and the old minutes disappear until timing is confirmed. Repeat with an older kept set that has no tap time. Have the other phone sync another set after detail opens. Minutes stay hidden until a refresh includes both additions. The choice survives a restart. Form warns if it can’t check for stored changes. It retries failed reads and unconfirmed changes at increasing intervals and when the app returns to the foreground. An open workout lists refusals, unreadable changes and sets left for review. A conflicting edit stays here if another page covered the workout or the app was inactive or in the background when the answer arrived. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available only when no request can still arrive.
 
 ## Source workout and rest timer seam
 

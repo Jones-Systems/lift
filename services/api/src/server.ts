@@ -744,8 +744,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         return { status: 201, body: input.ifNoneActive ? { started: true, session } : session };
       });
     });
-    app.get('/v1/workout-sessions/active', c => c.json({ session: domain.activeSession(account(c)) }));
-    app.get('/v1/workout-sessions/:sessionId', c => c.json(domain.session(account(c), id(c, 'sessionId'))));
+    app.get('/v1/workout-sessions/active', c => c.json({ session: domain.activeSession(account(c), { timing: c.req.query('setTiming') === '1' }) }));
+    app.get('/v1/workout-sessions/:sessionId', c => c.json(domain.session(account(c), id(c, 'sessionId'),
+      { timing: c.req.query('setTiming') === '1', duration: c.req.query('duration') === '1' })));
     app.post('/v1/workout-sessions/:sessionId/sets', async c => {
       const sessionId = id(c, 'sessionId'), input = await body(c, z.union([s.setCreate, s.sourceSetCreate, s.nextSetCreate, s.nextSourceSetCreate]));
       // Retries refresh the phone clock and may carry explicit permission after a refusal. Neither changes which set was tapped.
@@ -778,8 +779,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.get('/v1/history', c => {
       const limit = z.coerce.number().int().min(1).max(50).parse(c.req.query('limit') ?? '20');
       const before = c.req.query('before'); if (before) z.string().min(1).max(256).parse(before);
-      const page = domain.history(account(c), limit, before, c.req.query('setTiming') === '1');
-      if (c.get('deletionHistoryOnly'))
+      const deletion = c.get('deletionHistoryOnly');
+      const page = domain.history(account(c), limit, before, { timing: !deletion && c.req.query('setTiming') === '1',
+        duration: !deletion && c.req.query('duration') === '1' });
+      if (deletion)
         return c.json({ items: page.items.map(({ id, status }) => ({ id, status })), nextBefore: page.nextBefore });
       return c.json(page);
     });

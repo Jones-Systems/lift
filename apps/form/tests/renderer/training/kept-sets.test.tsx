@@ -266,6 +266,67 @@ test('Add to this workout sends only the chosen set, with the tap time and key t
   expect(stored()).toEqual([]);
 });
 
+test('a kept set spanning a revision jump hides obsolete minutes until a successful read', async () => {
+  const first = savedSet(1, { createdAt: '2026-01-02T12:05:00.000Z' });
+  const performedAt = '2026-01-02T12:10:00.000Z';
+  const backend = server([workout('open', 'Morning session', { ...finished, sets: [first], durationMinutes: 7 })]);
+  await keep('open', { key, kind: 'add', performedAt, set: { occurrenceId: 'occ', reps: 5, weightKg: 10, status: 'confirmed' } });
+  await openApp(backend);
+  expect(backend.open.revision).toBe(3);
+  expect(backend.adds).toHaveLength(1);
+  backend.other({ sets: [{ ...first, reps: 6, revision: 2 }] });
+  await tab('Progress'); await press(/^Morning session/);
+  expect(screen.getByText(/\b7 min\b/)).toBeTruthy();
+  await tap('a-kept-open');
+  backend.setTime = () => ({ createdAt: '2026-01-02T15:20:00.000Z', performedAt });
+  backend.failing = route => route === 'GET /v1/history' || route === 'GET /v1/workout-sessions/open';
+  await inSheet(/^Add to this workout/);
+  expect(backend.open).toMatchObject({ ...finished, revision: 5 });
+  expect(backend.adds.map(call => call.key)).toEqual([key, key]);
+  expect(screen.getByText('2 sets logged')).toBeTruthy();
+  expect(screen.queryByText(/\b\d+ min\b/)).toBeNull();
+  backend.failing = () => false;
+  await tab('Progress');
+  expect(screen.getByText(/\b12 min\b/)).toBeTruthy();
+  expect(stored()).toEqual([]);
+});
+
+test('a legacy kept set cannot supply minutes while a newer set from another phone is missing', async () => {
+  const first = savedSet(1, { createdAt: '2026-01-02T12:05:00.000Z' });
+  const backend = server([workout('open', 'Morning session', { ...finished, sets: [first], durationMinutes: 7 })]);
+  const set = { occurrenceId: 'occ', reps: 5, weightKg: 10, status: 'confirmed' } as const;
+  await keep('open', { key, kind: 'add', set });
+  await openApp(backend, 'advanced');
+  expect(backend.open.revision).toBe(3);
+  expect(backend.adds).toEqual([{ key, body: { ...set, id: key, next: true } }]);
+  const edited = { ...first, reps: 6, revision: 2 };
+  backend.other({ sets: [edited] });
+  await tab('Progress'); await press(/^Morning session/);
+  expect(screen.getByLabelText(/^Set 1\..*Done 6 × 10 kg/)).toBeTruthy();
+  expect(screen.getByText(/\b7 min\b/)).toBeTruthy();
+  await tap('a-kept-open');
+  const offline = savedSet(2, { createdAt: '2026-01-02T15:15:00.000Z', performedAt: '2026-01-02T12:10:00.000Z' });
+  backend.other({ sets: [edited, offline], durationMinutes: 12 });
+  backend.setTime = () => ({ createdAt: '2026-01-02T15:20:00.000Z' });
+  const failed = new Set<string>();
+  backend.failing = route => {
+    if (route !== 'GET /v1/history' && route !== 'GET /v1/workout-sessions/open') return false;
+    failed.add(route); return true;
+  };
+  await inSheet(/^Add to this workout/);
+  expect(backend.open).toMatchObject({ ...finished, revision: 6 });
+  expect(backend.adds).toHaveLength(2);
+  expect(backend.adds[1]).toEqual({ key, body: { ...set, id: key, next: true, version: 2, allowCompleted: true } });
+  expect(failed).toEqual(new Set(['GET /v1/history', 'GET /v1/workout-sessions/open']));
+  expect(screen.getByText(/2 confirmed sets/)).toBeTruthy();
+  expect(screen.queryByText(/\b\d+ min\b/)).toBeNull();
+  backend.failing = () => false;
+  await tab('Progress');
+  expect(screen.getByText(/3 confirmed sets/)).toBeTruthy();
+  expect(screen.getByText(/\b12 min\b/)).toBeTruthy();
+  expect(stored()).toEqual([]);
+});
+
 test('an older kept set can be added without inventing a tap time, and a lost answer never duplicates it', async () => {
   const backend = server();
   await keep('open', { key, kind: 'add', set: { occurrenceId: 'occ', reps: 5, weightKg: 10, status: 'confirmed' } });

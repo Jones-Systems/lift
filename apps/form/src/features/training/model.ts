@@ -190,12 +190,53 @@ export function setsOf(session: TrainingSession, occurrenceId: string): SavedSet
   return session.sets.filter((s) => s.occurrenceId === occurrenceId).sort((a, b) => a.setNumber - b.setNumber);
 }
 
+// Keep timing provenance out of set payloads. For a timed write, only an opted-in read can clear the missing time.
+const setTiming = new WeakMap<SavedSet, 'unresolved' | 'read'>();
+
+export function markUnresolvedSetTiming(set: SavedSet): void {
+  if (!set.performedAt && !setTiming.has(set)) setTiming.set(set, 'unresolved');
+}
+
+export function readSetTiming<S extends { sets: readonly SavedSet[]; durationMinutes?: number | null }>(session: S, from: 'history' | 'workout'): S {
+  // Older servers honor setTiming only on history. A timing-aware response omits
+  // performedAt when the receipt time is already correct.
+  const timed = from === 'history' || session.durationMinutes !== undefined || session.sets.some(set => set.performedAt);
+  for (const set of session.sets) {
+    if (timed) setTiming.set(set, 'read');
+    else markUnresolvedSetTiming(set);
+  }
+  return session;
+}
+
+export function hasUnresolvedSetTiming(session: { sets: readonly SavedSet[] }): boolean {
+  return session.sets.some(set => isConfirmed(set) && setTiming.get(set) === 'unresolved');
+}
+
+type SessionSnapshot = { revision: number; status: string; sets: readonly SavedSet[]; durationMinutes?: number | null };
+
+// A receipt can prove a change beyond the last complete revision. Keep that knowledge with
+// the merged list, independent of individual set times and outside API and journal payloads.
+const missingThrough = new WeakMap<readonly SavedSet[], number>();
+export function requiredSessionRevision(session: SessionSnapshot): number {
+  return missingThrough.get(session.sets) ?? session.revision;
+}
+
+export function mergeSetReceipt<S extends SessionSnapshot>(held: S, receipt: { set: S['sets'][number]; sessionRevision: number }): S {
+  const required = Math.max(requiredSessionRevision(held), receipt.sessionRevision);
+  // Only a contiguous change to a complete list can advance the revision used to finish.
+  const incomplete = missingThrough.has(held.sets) || required > held.revision + 1;
+  const change = { ...held, revision: incomplete ? held.revision : receipt.sessionRevision, sets: [receipt.set] };
+  delete change.durationMinutes;
+  if (incomplete) missingThrough.set(change.sets, required);
+  return mergeSession(held, change);
+}
+
 /**
  * Two versions of one workout, whichever arrived last. Its sets are never deleted, each has its own revision and a finished
  * workout never reopens, so an older read can neither take a set back nor restore what a correction replaced. The revision
  * says that everything up to it is in here.
  */
-export function mergeSession<S extends { revision: number; status: string; sets: readonly SavedSet[] }>(held: S, read: S): S {
+export function mergeSession<S extends SessionSnapshot>(held: S, read: S): S {
   const latest = read.status === held.status ? read.revision >= held.revision : read.status === 'completed';
   const sets = new Map(held.sets.map((s) => [s.id, s]));
   for (const incoming of read.sets) {
@@ -203,9 +244,19 @@ export function mergeSession<S extends { revision: number; status: string; sets:
     const current = prior && prior.revision >= incoming.revision ? prior : incoming;
     // History and a sealed write receipt can arrive in either order. The tap time never changes on edit.
     const performedAt = prior?.performedAt ?? incoming.performedAt;
-    sets.set(incoming.id, performedAt && !current.performedAt ? { ...current, performedAt } : current);
+    const merged = performedAt && !current.performedAt ? { ...current, performedAt } : current;
+    const priorTiming = prior && setTiming.get(prior), incomingTiming = setTiming.get(incoming);
+    const timing = performedAt || priorTiming === 'read' || incomingTiming === 'read' ? 'read' : priorTiming ?? incomingTiming;
+    if (timing) setTiming.set(merged, timing);
+    sets.set(incoming.id, merged);
   }
-  return { ...(latest ? read : held), revision: Math.max(held.revision, read.revision), sets: [...sets.values()] };
+  const snapshot = latest ? read : held;
+  const result = { ...snapshot, revision: Math.max(held.revision, read.revision), sets: [...sets.values()] };
+  const required = Math.max(requiredSessionRevision(held), requiredSessionRevision(read));
+  if (required > result.revision) missingThrough.set(result.sets, required);
+  if (snapshot.durationMinutes !== undefined && (required > result.revision || snapshot.revision !== result.revision || snapshot.sets.length !== sets.size
+    || snapshot.sets.some(set => sets.get(set.id)?.revision !== set.revision))) delete result.durationMinutes;
+  return result;
 }
 
 /** Server uniqueness covers every set number, including voided ones, so the next number skips all of them. */
@@ -313,13 +364,28 @@ export function sessionDate(iso: string): string {
     ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 }
 
-export function sessionMinutes(session: WorkoutSession): number | null;
-export function sessionMinutes(session: StoredWorkoutSession): number | null;
-export function sessionMinutes(session: TrainingSession): number | null;
+const confirmedTimes = (session: TrainingSession) => session.sets.flatMap(set =>
+  isConfirmed(set) && setTiming.get(set) !== 'unresolved' ? [Date.parse(set.performedAt ?? set.createdAt)] : []);
+
+/** Latest known activity. Pending timing can only be used to decide whether to check with the server. */
+export function lastWorkoutActivity(session: TrainingSession): number {
+  return confirmedTimes(session).reduce((latest, at) => at > latest ? at : latest, Date.parse(session.startedAt));
+}
+
 export function sessionMinutes(session: TrainingSession): number | null {
-  if (!session.completedAt) return null;
-  const ms = Date.parse(session.completedAt) - Date.parse(session.startedAt);
-  return Number.isFinite(ms) && ms >= 0 ? Math.max(1, Math.round(ms / 60000)) : null;
+  if (session.status !== 'completed' || missingThrough.has(session.sets) || hasUnresolvedSetTiming(session) || !session.sets.some(isConfirmed)) return null;
+  if (session.durationMinutes !== undefined) return session.durationMinutes;
+  // A finish receipt or an older API has no duration field. Use the same rule as the opted-in read.
+  const start = Date.parse(session.startedAt);
+  const times = confirmedTimes(session).filter(at => at >= start).sort((a, b) => a - b);
+  if (!times.length) return null;
+  let previous = start, active = 2 * 60_000;
+  for (const at of times) {
+    const gap = at - previous;
+    if (gap <= 60 * 60_000) active += gap;
+    previous = at;
+  }
+  return Math.round(active / 60_000);
 }
 
 export function startedTime(iso: string): string {

@@ -292,6 +292,7 @@ test('timed source sets keep a strict receipt and export their corrected instant
   const f = fixture(t), account = f.one.accountId, plan = f.domain.createSourcePlan(account, sourcePlan());
   const session = f.domain.startSession(account, plan.id, 1);
   const finished = f.domain.completeSession(account, session.id, 1);
+  assert.equal(f.domain.session(account, session.id, { duration: true }).durationMinutes, null);
   t.mock.timers.tick(300_000);
   const next = { version: 2, next: true, id: '00000000-0000-4000-8000-000000000001',
     schema: 'form.source-performed-set/v1', occurrenceId: session.occurrences[0]!.id, status: 'confirmed',
@@ -301,8 +302,43 @@ test('timed source sets keep a strict receipt and export their corrected instant
   assert.deepEqual(added, { sessionRevision: 3, set: { id: next.id, occurrenceId: next.occurrenceId, setNumber: 1, revision: 1,
     schema: next.schema, performance: next.performance, status: 'confirmed', createdAt: next.clientNow, updatedAt: next.clientNow } });
   assert.equal(f.domain.session(account, session.id).completedAt, finished.completedAt);
+  assert.equal(f.domain.session(account, session.id, { duration: true }).durationMinutes, 2);
   const exported = buildAccountExport(f.db, f.one, actor => assertActive(f.db, actor));
   const rows = (JSON.parse(exported.json) as { records: { category: string; value: Record<string, unknown> }[] }).records;
   const audit = rows.find(row => row.category === 'setRevisions')!.value;
   assert.equal(audit.performedAt, session.startedAt); assert.deepEqual(audit.data, added.set);
+  assert.deepEqual(rows.find(row => row.category === 'documents' && row.value.kind === `workout-duration:${session.id}`)?.value.data,
+    { sessionRevision: 3, durationMinutes: 2 });
+});
+
+test('workout duration is read from set times for older workouts and after writes by a rolled-back server', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-02T04:00:00.000Z') });
+  const f = fixture(t), account = f.one.accountId, plan = f.domain.createSourcePlan(account, sourcePlan());
+  const session = f.domain.startSession(account, plan.id, 1);
+  t.mock.timers.tick(5 * 60_000);
+  const saved = f.within(() => f.domain.createSet(account, session.id, {
+    schema: 'form.source-performed-set/v1', occurrenceId: session.occurrences[0]!.id, setNumber: 1, expectedRevision: 1,
+    status: 'confirmed', performance: reported(7),
+  }));
+  t.mock.timers.tick(24 * 60 * 60_000);
+  // A previous server completes the workout and updates the revision without a duration document.
+  f.db.prepare("UPDATE workout_sessions SET status='completed',completed_at=?,revision=revision+1 WHERE account_id=? AND id=?")
+    .run(new Date().toISOString(), account, session.id);
+  const read = () => f.domain.session(account, session.id, { duration: true }).durationMinutes;
+  const document = () => f.db.prepare("SELECT data FROM documents WHERE account_id=? AND kind=?").get(account, `workout-duration:${session.id}`);
+  assert.equal(read(), 7);
+  assert.equal(document(), undefined); // Reads do not backfill.
+  const edit = f.domain.patchSet(account, session.id, saved.set.id, {
+    schema: 'form.source-performed-set/v1', expectedRevision: 1, status: 'confirmed', performance: reported(8),
+  });
+  assert.equal(read(), 7);
+  const beforeRollback = document(); assert.ok(beforeRollback);
+  f.db.transaction(() => {
+    f.db.prepare("UPDATE performed_sets SET status='voided',revision=revision+1,updated_at=? WHERE account_id=? AND session_id=? AND id=?")
+      .run(new Date().toISOString(), account, session.id, edit.set.id);
+    f.db.prepare('UPDATE workout_sessions SET revision=revision+1 WHERE account_id=? AND id=?').run(account, session.id);
+  }).immediate();
+  assert.equal(read(), null);
+  assert.deepEqual(document(), beforeRollback);
+  assert.equal(Object.hasOwn(f.domain.session(account, session.id), 'durationMinutes'), false);
 });

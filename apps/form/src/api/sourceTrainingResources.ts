@@ -153,11 +153,11 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     /** The newest workout in progress, or null. Undefined means this server cannot say. */
     activeWorkout: async (): Promise<StoredWorkoutSession | null | undefined> => {
       try {
-        return await read('/v1/workout-sessions/active', value => {
+        return await read('/v1/workout-sessions/active?setTiming=1', value => {
           const row = replyFields(value, ['session']);
           if (!row) return badReceipt();
           if (row.session === null) return null;
-          const result = readWorkoutSession(row.session);
+          const result = readWorkoutSession(row.session, { timing: true });
           return result.status === 'active' ? result : badReceipt();
         });
       } catch (error) { if (error instanceof ApiError && error.status === 404) return undefined; throw error; }
@@ -181,8 +181,8 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     }),
     workout: (sessionId: string) => {
       const requested = id(sessionId);
-      return read(`/v1/workout-sessions/${requested}`, value => {
-        const result = readWorkoutSession(value);
+      return read(`/v1/workout-sessions/${requested}?setTiming=1&duration=1`, value => {
+        const result = readWorkoutSession(value, { timing: true, duration: true });
         if (result.id !== requested) return badReceipt();
         return result;
       });
@@ -228,7 +228,7 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     },
     history: (before?: string) => {
       if (before !== undefined && (typeof before !== 'string' || !/^[A-Za-z0-9_-]{1,512}$/.test(before))) return badInput();
-      return read(`/v1/history?setTiming=1${before === undefined ? '' : `&before=${encodeURIComponent(before)}`}`, decodeHistory);
+      return read(`/v1/history?setTiming=1&duration=1${before === undefined ? '' : `&before=${encodeURIComponent(before)}`}`, value => decodeHistory(value, true));
     },
     stats: () => read('/v1/stats', decodeStats),
   });

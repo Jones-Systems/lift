@@ -405,6 +405,22 @@ const sourceFixture = (overrides = {}, initial = sourceSession()) => fixture({
   completeWorkout: async value => sourceSession({ revision: value.revision + 1, status: 'completed' }), ...overrides,
 }, initial, true);
 
+test('source return checks one history page and requires this workout at the current revision', async () => {
+  const performedAt = '2026-01-02T12:10:00.000Z';
+  const timed = sourceSession({ sets: [{ ...sourcePerformed(), performedAt }] });
+  const pages = [{ ...timed, id: 'another' }, { ...timed, revision: 3 }, timed];
+  let reads = 0;
+  const f = sourceFixture({ history: async () => ({ items: [pages[reads++]], nextBefore: 'older' }) });
+  for (const revision of [null, null, 4, 4]) {
+    assert.equal(await f.read().checkReturn(() => true), revision);
+  }
+  assert.equal(f.read().session.sets[0].performedAt, performedAt);
+  assert.equal(reads, 3);
+  assert.equal(f.calls.reads.length, 4);
+  assert.equal(f.calls.complete.length, 0);
+  f.unmount();
+});
+
 function restFixture(overrides = {}) {
   let time = 1000;
   const subscriptions = new Set();

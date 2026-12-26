@@ -58,7 +58,7 @@ function loader(react, key, appState) {
       if (specifier.endsWith('/variants/a/frame')) return { TabBar: 'TabBar' };
       if (specifier === './screens') return Object.fromEntries(['CoachUnavailable', 'HistoryScreen', 'SessionDetailScreen', 'StatsScreen', 'TodayScreen', 'WorkoutStartScreen'].map(name => [name, name]));
       if (specifier === '../progress/TrendsScreen') return { TrendsScreen: 'TrendsScreen' };
-      if (specifier === './WorkoutScreen') return { WorkoutScreen: 'WorkoutScreen' };
+      if (specifier === './WorkoutScreen') return { FinishSheet: 'FinishSheet', WorkoutScreen: 'WorkoutScreen' };
       if (specifier === './pendingSets') return { pendingSetStore: () => null };
       if (specifier === '../movement/ports') return { movementPortsFor: () => null };
       if (specifier === '../cues/CuesScreen') return { normalizeCues: unexpected };
@@ -122,8 +122,8 @@ function fixture(options = {}) {
     async request(url, method = 'GET', body, commandKey) {
       const call = { url, method, body: body === undefined ? undefined : clone(body), key: commandKey }; calls.push(call);
       if (options.respond) { const response = await options.respond(call, { ApiError, session: storedSession }); if (response !== undefined) return clone(response); }
-      if (url === '/v1/history?setTiming=1') return clone(options.history ?? { items: [], nextBefore: null });
-      if (url.startsWith('/v1/history?setTiming=1&before=')) return clone(options.nextHistory ?? { items: [], nextBefore: null });
+      if (url === '/v1/history?setTiming=1&duration=1') return clone(options.history ?? { items: [], nextBefore: null });
+      if (url.startsWith('/v1/history?setTiming=1&duration=1&before=')) return clone(options.nextHistory ?? { items: [], nextBefore: null });
       if (url === '/v1/stats') return clone(options.stats ?? emptyStats());
       if (url === '/v1/workout-sessions' && method === 'POST') {
         storedSession = sessionFor(plans.find(plan => plan.id === body.planId));
@@ -141,7 +141,7 @@ function fixture(options = {}) {
         storedSession = { ...storedSession, revision: storedSession.revision + 1, status: 'completed', completedAt: date };
         options.history = { items: [storedSession], nextBefore: null }; options.stats = practiceStats(); return clone(storedSession);
       }
-      if (url === '/v1/workout-sessions/active') return clone({ session: options.history?.items.find(session => session.status === 'active') ?? null });
+      if (url === '/v1/workout-sessions/active?setTiming=1') return clone({ session: options.history?.items.find(session => session.status === 'active') ?? null });
       if (url.startsWith('/v1/workout-sessions/')) return clone(storedSession);
       return unexpected(url);
     } };
@@ -251,7 +251,7 @@ test('mixed pagination keeps source and legacy sessions and nullable coverage wi
   assert.equal(view.history.value.nextBefore, null); assert.equal(view.stats.value.repetitions, null);
   assert.equal(view.stats.value.volumeKg, null); assert.equal(view.stats.value.coverage.practiceSets, 1);
   assert.equal(f.calls.filter(call => call.url.includes('&before=')).length, 1);
-  assert.equal(f.calls.find(call => call.url.includes('&before=')).url, '/v1/history?setTiming=1&before=opaque_page_2'); f.unmount();
+  assert.equal(f.calls.find(call => call.url.includes('&before=')).url, '/v1/history?setTiming=1&duration=1&before=opaque_page_2'); f.unmount();
 });
 
 test('without a presenter, an older page with a source workout is dropped at the next refresh, so it cannot block the other tabs', async () => {
@@ -329,13 +329,13 @@ test('source completion retains the full practice session and refreshes mixed hi
   view.workout.logSet(practice()); await drain(); view = f.workout();
   assert.equal(view.workout.session.sets[0].performance.kind, 'controlled-practice');
   assert.equal(Object.hasOwn(view.workout.session.sets[0].performance, 'reps'), false);
-  const historyReads = f.calls.filter(call => call.url === '/v1/history?setTiming=1').length;
+  const historyReads = f.calls.filter(call => call.url === '/v1/history?setTiming=1&duration=1').length;
   await view.workout.finish(); await drain();
   assert.equal(find(f.read(), f.activeType), undefined);
   const result = f.navigation(); assert.equal(result.route.name, 'session'); assert.equal(result.detail.value.status, 'completed');
   assert.deepEqual(result.detail.value.planSnapshot, sourcePlan()); assert.equal(result.detail.value.sets[0].performance.load.basis, 'unknown');
   assert.equal(result.stats.value.repetitions, null); assert.equal(result.stats.value.volumeKg, null);
-  assert.ok(f.calls.filter(call => call.url === '/v1/history?setTiming=1').length > historyReads);
+  assert.ok(f.calls.filter(call => call.url === '/v1/history?setTiming=1&duration=1').length > historyReads);
   const sent = f.calls.find(call => call.url.endsWith('/sets')).body;
   assert.equal(Object.hasOwn(sent, 'weightKg'), false); assert.equal(Object.hasOwn(sent.performance, 'reps'), false); f.unmount();
 });
@@ -516,7 +516,7 @@ test('mounted v2 uncertain create and correction retain exact intent until match
     const f = fixture({ respond(call, { ApiError }) {
       if (call.method === 'PATCH' && answer) return answer;
       if (call.url.endsWith('/sets') || call.method === 'PATCH') throw new ApiError(0, 'lost', 'Lost', true);
-      if (call.method === 'GET' && call.url === '/v1/workout-sessions/source_workout') return readback;
+      if (call.method === 'GET' && call.url === '/v1/workout-sessions/source_workout?setTiming=1&duration=1') return readback;
     } });
     try {
       await f.ready(); const started = await f.start();

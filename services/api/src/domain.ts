@@ -14,6 +14,7 @@ import { assertSourceReportedLoadHistory, type SourceMigrationReceipt } from './
 import { sourcePrescriptionMigration } from './source-prescription-migration.js';
 import { newPromos } from './promos.js';
 import { performedInstant, timingJoin, timingKind, timingPrefix } from './set-timing.js';
+import { activeWorkoutMinutes, workoutDurationPrefix, workoutDurationRecord } from './workout-duration.js';
 import { plusPreviewKind, plusPreviewOperation, previewReceipt, previewRecord } from './plus-preview.js';
 import { canonical, command, hash, type Sqlite } from './storage.js';
 
@@ -21,6 +22,8 @@ type DocumentRow = { revision: number; data: string };
 type PlanRow = DocumentRow & { id: string; archived: number; created_at: string; updated_at: string };
 type SessionRow = { id: string; plan_id: string; plan_revision: number; revision: number; snapshot: string; status: 'active' | 'completed'; started_at: string; completed_at: string | null };
 type SetRow = { id: string; occurrence_id: string; set_number: number; revision: number; reps: number | null; weight_kg: number | null; performance?: string | null; status: 'draft' | 'confirmed' | 'voided'; created_at: string; updated_at: string };
+type SetTime = { created_at: string; performed_at?: string | null };
+type WorkoutRead = { timing?: boolean; duration?: boolean };
 type SetInput = { occurrenceId: string; setNumber: number; reps: number; weightKg: number; status: 'draft' | 'confirmed'; expectedRevision: number };
 type CuePreferences = { kept: string[]; rejected: string[]; order: string[]; replacementRequested: string[]; primary?: string[] };
 type Onboarding = { step: string; answers: Partial<Profile>; preferences: Partial<Preferences>; status: 'draft' | 'completed'; completedAt: string | null };
@@ -339,10 +342,10 @@ export class Domain {
     }).immediate();
   }
   /** The newest workout in progress, however many finished ones are newer. */
-  activeSession(accountId: string) {
+  activeSession(accountId: string, read?: WorkoutRead) {
     assertAccountActive(this.db, accountId);
     const row = this.db.prepare("SELECT id FROM workout_sessions WHERE account_id=? AND status='active' ORDER BY started_at DESC,id DESC LIMIT 1").get(accountId) as { id: string } | undefined;
-    return row ? this.session(accountId, row.id) : null;
+    return row ? this.session(accountId, row.id, read) : null;
   }
   private sessionRow(accountId: string, id: string): SessionRow {
     assertAccountActive(this.db, accountId);
@@ -354,14 +357,16 @@ export class Domain {
     const snapshot = stored(savedPlan, decoded(this.sessionRow(accountId, id).snapshot));
     return frozenDefinitions(this.db, accountId, frozenSessionReferences(this.db, accountId, id, snapshot.items.map(exerciseIdFor)));
   }
-  session(accountId: string, id: string, includeTiming = false) {
+  session(accountId: string, id: string, read: WorkoutRead = {}) {
     assertAccountActive(this.db, accountId);
     const row = this.sessionRow(accountId, id);
+    const duration = read.duration && row.status === 'completed';
+    const timing = read.timing || duration;
     const occurrences = this.db.prepare('SELECT * FROM session_occurrences WHERE account_id=? AND session_id=? ORDER BY position')
       .all(accountId, id) as { id: string; item_id: string; exercise_id: string; position: number; target: string }[];
-    const sets = this.db.prepare(`SELECT s.*${includeTiming ? ',timing.performed_at' : ''} FROM performed_sets s
-      ${includeTiming ? timingJoin('s.id') : ''}
-      WHERE s.account_id=? AND s.session_id=? ORDER BY s.created_at,s.id`).all(accountId, id) as (SetRow & { performed_at?: string | null })[];
+    const sets = this.db.prepare(`SELECT s.*${timing ? ',timing.performed_at' : ''} FROM performed_sets s
+      ${timing ? timingJoin('s.id') : ''}
+      WHERE s.account_id=? AND s.session_id=? ORDER BY s.created_at,s.id`).all(accountId, id) as (SetRow & SetTime)[];
     const snapshot = stored(savedPlan, decoded(row.snapshot));
     if (snapshot.id !== row.plan_id || snapshot.revision !== row.plan_revision) throw new DomainError(503, 'stored_training_data_invalid');
     const targets = occurrences.map(x => {
@@ -371,7 +376,7 @@ export class Domain {
     frozenSessionReferences(this.db, accountId, id, targets.map(x => x.exerciseId));
     const performance = sets.map(x => {
       const set = this.presentSet(x);
-      return !includeTiming || x.performed_at == null ? set : { ...set, performedAt: stored(performedInstant, x.performed_at) };
+      return !read.timing || x.performed_at == null ? set : { ...set, performedAt: stored(performedInstant, x.performed_at) };
     });
     if (targets.length !== snapshot.items.length || targets.some((target, index) => target.position !== index || target.itemId !== snapshot.items[index]!.id))
       throw new DomainError(503, 'stored_training_data_invalid');
@@ -384,9 +389,33 @@ export class Domain {
     return {
       id: row.id, planId: row.plan_id, planRevision: row.plan_revision, revision: row.revision, status: row.status,
       planSnapshot: snapshot, startedAt: row.started_at, completedAt: row.completed_at,
+      ...(duration ? { durationMinutes: this.readWorkoutDuration(accountId, row, sets) } : {}),
       occurrences: targets,
       sets: performance,
     };
+  }
+  private readWorkoutDuration(accountId: string, session: SessionRow, sets: readonly (SetRow & SetTime)[]): number | null {
+    const document = this.db.prepare('SELECT data FROM documents WHERE account_id=? AND kind=?')
+      .get(accountId, workoutDurationPrefix + session.id) as { data: string } | undefined;
+    if (document) {
+      const saved = stored(workoutDurationRecord, decoded(document.data));
+      if (saved.sessionRevision === session.revision) return saved.durationMinutes;
+    }
+    // A workout from before duration was stored, or changed by an older server after rollback.
+    return this.workoutMinutes(session.started_at, sets.filter(set => set.status === 'confirmed'));
+  }
+  private workoutMinutes(start: string, sets: readonly SetTime[]): number | null {
+    return activeWorkoutMinutes(start, sets.map(set => set.performed_at == null ? set.created_at : stored(performedInstant, set.performed_at)));
+  }
+  private saveWorkoutDuration(accountId: string, session: SessionRow): void {
+    if (session.status !== 'completed') return;
+    const sets = this.db.prepare(`SELECT s.created_at,timing.performed_at FROM performed_sets s ${timingJoin('s.id')}
+      WHERE s.account_id=? AND s.session_id=? AND s.status='confirmed'`).all(accountId, session.id) as SetTime[];
+    const kind = workoutDurationPrefix + session.id;
+    const data = { sessionRevision: session.revision, durationMinutes: this.workoutMinutes(session.started_at, sets) };
+    const document = this.db.prepare('SELECT revision FROM documents WHERE account_id=? AND kind=?').get(accountId, kind) as { revision: number } | undefined;
+    if (document) this.writeDocument(accountId, kind, document.revision, data);
+    else this.createDocument(accountId, kind, data);
   }
   private occurrenceTarget(snapshot: SavedPlan, row: { item_id: string; exercise_id: string; target: string }): PlanItem | SourcePrescriptionItem {
     const target = 'schema' in snapshot ? stored(sourcePrescriptionItem, decoded(row.target)) : stored(planItem, decoded(row.target));
@@ -468,6 +497,7 @@ export class Domain {
     const at = 'next' in input ? performedAt(input, session.started_at, date) : date;
     if (at !== date) this.createDocument(accountId, timingKind(sessionId, id), { performed_at: at });
     this.setAudit(accountId, sessionId, id);
+    this.saveWorkoutDuration(accountId, { ...session, revision: session.revision + 1 });
     return { set: this.set(accountId, sessionId, id), sessionRevision: session.revision + 1 };
   }
   patchSet(accountId: string, sessionId: string, setId: string, input: { expectedRevision: number; reps: number; weightKg: number; status: 'draft' | 'confirmed' } | SourceSetPatch) {
@@ -491,29 +521,38 @@ export class Domain {
         .run(input.reps, input.weightKg, input.status, now(), accountId, sessionId, setId);
       this.db.prepare('UPDATE workout_sessions SET revision=revision+1 WHERE account_id=? AND id=?').run(accountId, sessionId);
       this.setAudit(accountId, sessionId, setId);
-      return { set: this.set(accountId, sessionId, setId), sessionRevision: this.sessionRow(accountId, sessionId).revision };
+      const session = this.sessionRow(accountId, sessionId);
+      this.saveWorkoutDuration(accountId, session);
+      return { set: this.set(accountId, sessionId, setId), sessionRevision: session.revision };
     }).immediate();
   }
   voidSet(accountId: string, sessionId: string, setId: string, expected: number) {
     assertAccountActive(this.db, accountId);
-    const set = this.set(accountId, sessionId, setId); revision(set.revision, expected);
-    if ('schema' in set) { this.requireSourcePrescription();
-      if (set.schema === 'form.source-performed-set/v2') this.requireSourceReportedLoad(); }
-    if (set.status === 'voided') throw new DomainError(409, 'set_voided');
-    this.db.prepare('UPDATE performed_sets SET status=\'voided\',revision=revision+1,updated_at=? WHERE account_id=? AND session_id=? AND id=?').run(now(), accountId, sessionId, setId);
-    this.db.prepare('UPDATE workout_sessions SET revision=revision+1 WHERE account_id=? AND id=?').run(accountId, sessionId);
-    this.setAudit(accountId, sessionId, setId);
-    return { set: this.set(accountId, sessionId, setId), sessionRevision: this.sessionRow(accountId, sessionId).revision };
+    return this.db.transaction(() => {
+      const set = this.set(accountId, sessionId, setId); revision(set.revision, expected);
+      if ('schema' in set) { this.requireSourcePrescription();
+        if (set.schema === 'form.source-performed-set/v2') this.requireSourceReportedLoad(); }
+      if (set.status === 'voided') throw new DomainError(409, 'set_voided');
+      this.db.prepare('UPDATE performed_sets SET status=\'voided\',revision=revision+1,updated_at=? WHERE account_id=? AND session_id=? AND id=?').run(now(), accountId, sessionId, setId);
+      this.db.prepare('UPDATE workout_sessions SET revision=revision+1 WHERE account_id=? AND id=?').run(accountId, sessionId);
+      this.setAudit(accountId, sessionId, setId);
+      const session = this.sessionRow(accountId, sessionId);
+      this.saveWorkoutDuration(accountId, session);
+      return { set: this.set(accountId, sessionId, setId), sessionRevision: session.revision };
+    }).immediate();
   }
   completeSession(accountId: string, id: string, expected: number) {
     assertAccountActive(this.db, accountId);
-    const row = this.sessionRow(accountId, id); revision(row.revision, expected);
-    if ('schema' in this.session(accountId, id).planSnapshot) this.requireSourcePrescription();
-    if (row.status !== 'active') throw new DomainError(409, 'session_completed');
-    this.db.prepare('UPDATE workout_sessions SET status=\'completed\',completed_at=?,revision=revision+1 WHERE account_id=? AND id=?').run(now(), accountId, id);
-    return this.session(accountId, id);
+    return this.db.transaction(() => {
+      const row = this.sessionRow(accountId, id); revision(row.revision, expected);
+      if ('schema' in this.session(accountId, id).planSnapshot) this.requireSourcePrescription();
+      if (row.status !== 'active') throw new DomainError(409, 'session_completed');
+      this.db.prepare('UPDATE workout_sessions SET status=\'completed\',completed_at=?,revision=revision+1 WHERE account_id=? AND id=?').run(now(), accountId, id);
+      this.saveWorkoutDuration(accountId, { ...row, status: 'completed', revision: row.revision + 1 });
+      return this.session(accountId, id);
+    }).immediate();
   }
-  history(accountId: string, limit: number, before?: string, includeTiming = false) {
+  history(accountId: string, limit: number, before?: string, read?: WorkoutRead) {
     assertAccountActive(this.db, accountId);
     let cursor: { startedAt: string; id: string } | undefined;
     if (before) {
@@ -525,7 +564,7 @@ export class Domain {
     }
     const rows = this.db.prepare('SELECT id FROM workout_sessions WHERE account_id=? AND (? IS NULL OR started_at < ? OR (started_at = ? AND id < ?)) ORDER BY started_at DESC,id DESC LIMIT ?')
       .all(accountId, cursor?.startedAt ?? null, cursor?.startedAt ?? null, cursor?.startedAt ?? null, cursor?.id ?? null, limit + 1) as { id: string }[];
-    const items = rows.slice(0, limit).map(x => this.session(accountId, x.id, includeTiming));
+    const items = rows.slice(0, limit).map(x => this.session(accountId, x.id, read));
     const last = items.at(-1);
     return { items, nextBefore: rows.length > limit && last ? Buffer.from(JSON.stringify({ startedAt: last.startedAt, id: last.id })).toString('base64url') : null };
   }

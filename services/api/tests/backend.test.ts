@@ -1168,3 +1168,62 @@ test('offline set receipt survives a clock refresh and completion, and only expl
     assert.deepEqual(read.sets.find((set: { id: string }) => set.id === tap.id), first.body.set);
   }, {}, true);
 });
+
+test('opted-in workout duration survives an overnight finish, edits, voids and a late-set replay', async t => {
+  await fixture(async f => {
+    const [token, other] = f.tokens!;
+    const plan = (await f.request('/v1/plans', token, 'POST', planBody, 'plan')).body;
+    const session = (await f.request('/v1/workout-sessions', token, 'POST', { planId: plan.id, expectedPlanRevision: 1 }, 'start')).body;
+    const path = `/v1/workout-sessions/${session.id}`, start = Date.parse(session.startedAt), minute = 60_000;
+    const stamp = (offset: number) => new Date(start + offset).toISOString();
+    t.mock.timers.enable({ apis: ['Date'], now: start });
+    const fields = { occurrenceId: session.occurrences[0].id, reps: 5, weightKg: 20, status: 'confirmed' };
+    const add = async (input: object) => {
+      const id = randomUUID(), body = { ...fields, next: true, id, ...input };
+      const reply = await f.request(`${path}/sets`, token, 'POST', body, id);
+      assert.equal(reply.status, 201);
+      assert.equal(Object.hasOwn(reply.body.set, 'performedAt'), false);
+      return { id, body, reply };
+    };
+    t.mock.timers.setTime(start + 10 * minute);
+    const first = await add({}); // Legacy receipt time.
+    t.mock.timers.setTime(start + 135 * minute);
+    await add({ version: 2, performedAt: stamp(130 * minute + 1), clientNow: stamp(135 * minute) });
+    const second = await add({ version: 2, performedAt: stamp(70 * minute), clientNow: stamp(135 * minute) });
+    assert.equal((await f.request('/v1/workout-sessions/active?setTiming=1', token)).body.session.sets
+      .find((set: { id: string }) => set.id === second.id).performedAt, stamp(70 * minute));
+    assert.equal(Object.hasOwn((await f.request(`${path}?duration=1`, token)).body, 'durationMinutes'), false);
+
+    t.mock.timers.setTime(start + 1445 * minute);
+    const finish = () => f.request(`${path}/complete`, token, 'POST', { expectedRevision: 4 }, 'finish');
+    const done = await finish();
+    assert.equal(done.status, 200);
+    assert.equal(done.body.startedAt, session.startedAt);
+    assert.equal(done.body.completedAt, stamp(1445 * minute));
+    assert.equal(Object.hasOwn(done.body, 'durationMinutes'), false);
+    assert.deepEqual((await f.request(path, token)).body, done.body);
+    assert.deepEqual((await f.request('/v1/history', token)).body.items, [done.body]);
+    assert.equal(Object.hasOwn((await f.request('/v1/history?setTiming=1', token)).body.items[0], 'durationMinutes'), false);
+    assert.deepEqual((await f.request(`${path}?duration=1`, token)).body, { ...done.body, durationMinutes: 72 });
+    assert.equal((await f.request('/v1/history?duration=1', token)).body.items[0].durationMinutes, 72);
+    assert.equal((await f.request(`${path}?duration=1`, other)).status, 404);
+    const savedDuration = () => {
+      const row = f.backend.db.prepare('SELECT data FROM documents WHERE kind=?').get(`workout-duration:${session.id}`) as { data: string };
+      return JSON.parse(row.data) as unknown;
+    };
+    assert.deepEqual(savedDuration(), { sessionRevision: 5, durationMinutes: 72 });
+
+    t.mock.timers.setTime(start + 1446 * minute);
+    const late = await add({ version: 2, performedAt: stamp(150 * minute + 1), clientNow: stamp(1446 * minute), allowCompleted: true });
+    assert.deepEqual((await f.request(`${path}/sets`, token, 'POST', late.body, late.id)).body, late.reply.body);
+    assert.deepEqual((await finish()).body, done.body); // Original strict receipt, even after a late set.
+    assert.deepEqual(savedDuration(), { sessionRevision: 6, durationMinutes: 92 });
+    assert.equal((await f.request(`${path}/sets/${first.id}`, token, 'PATCH', { reps: 7, weightKg: 20, status: 'draft', expectedRevision: 1 }, 'draft')).status, 200);
+    assert.deepEqual(savedDuration(), { sessionRevision: 7, durationMinutes: 22 });
+    assert.equal((await f.request(`${path}/sets/${late.id}/void`, token, 'POST', { expectedRevision: 1 }, 'void')).status, 200);
+    await f.restart();
+    const after = (await f.request(`${path}?duration=1&setTiming=1`, token)).body;
+    assert.deepEqual([after.startedAt, after.completedAt, after.sets.length, after.durationMinutes], [done.body.startedAt, done.body.completedAt, 4, 2]);
+    assert.deepEqual(savedDuration(), { sessionRevision: 8, durationMinutes: 2 });
+  }, {}, true);
+});
