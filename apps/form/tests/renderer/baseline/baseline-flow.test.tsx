@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { BaselineFlow } from '../../../src/features/baseline/BaselineFlow';
 import { emptyBaseline, emptyResult, withStep, withWarning, type Baseline } from '../../../src/features/baseline/model';
 import { DRAFT_LIMITS, STARTING_CHECK, startingCheck } from '../../../src/features/baseline/protocol';
-import type { BaselineStore } from '../../../src/features/baseline/store';
+import type { BaselineStore, CheckStatus } from '../../../src/features/baseline/store';
 import type { GuideVoice, Spoken } from '../../../src/features/baseline/voice';
 import type { MovementPorts } from '../../../src/features/movement/ports';
 import type { MovementReview } from '../../../src/features/movement/review';
@@ -45,7 +45,12 @@ function fakeVoice() {
 async function mount({ saved = null as Baseline | null, voice = null as GuideVoice | null, camera = null as MovementPorts | null,
   protocol = STARTING_CHECK, place = 'setup' as 'setup' | 'settings', age = 30 as number | null, store: given = null as BaselineStore | null, injury = EMPTY_INJURY, background = 'regular' as const, current = (() => true) as () => boolean, save = async () => undefined as void } = {}) {
   const writes: Baseline[] = [], onDone = jest.fn(), onBack = jest.fn(), clear = jest.fn(async () => undefined);
-  const store: BaselineStore = given ?? { load: async () => saved, save: async (id, next) => { expect(id).toBe('account-a'); await save(); writes.push(next); }, clear };
+  const store: BaselineStore = given ?? {
+    load: async () => ({ notes: saved, pending: false, ended: false }),
+    save: async (id, next) => { expect(id).toBe('account-a'); await save(); writes.push(next); },
+    begin: async () => {}, finish: async () => {}, confirmInjury: async () => {},
+    deleteNotes: clear, clear: async () => { throw new Error('Only account deletion clears both items'); },
+  };
   const view = await render(<BaselineFlow accountId="account-a" isCurrent={current} age={age} injury={injury} background={background} place={place} backLabel="Coach"
     onBack={onBack} onDone={onDone} store={store} findVoice={async () => voice} camera={camera} protocol={protocol} now={() => clock} />);
   await act(async () => undefined);
@@ -234,8 +239,9 @@ test('a failed read cannot start a new check over a stop, and retry recovers the
   let broken = true;
   const store: BaselineStore = { load: async () => {
     if (broken) throw new Error('synthetic read failure');
-    return withWarning(notes, 'worsening', DAY);
-  }, save: jest.fn(async () => undefined), clear: jest.fn(async () => undefined) };
+    return { notes: withWarning(notes, 'worsening', DAY), pending: false, ended: false };
+  }, save: jest.fn(async () => undefined), clear: jest.fn(async () => undefined),
+  begin: async () => {}, finish: async () => {}, confirmInjury: async () => {}, deleteNotes: async () => {} };
   const { onDone } = await mount({ store });
   expect(has('a-baseline-unreadable')).toBe(true);
   expect(has('a-skip')).toBe(false); expect(screen.queryByText('Start the check')).toBeNull();
@@ -248,7 +254,7 @@ test('saved notes open for review, keep a warning sign, and can be deleted', asy
   const { clear } = await mount({ saved: withWarning(notes, 'worsening', DAY), place: 'settings' });
   expect(has('screen-baseline-review')).toBe(true); expect(has('a-stopped')).toBe(true); await press('a-note-sit-stand'); expect(has('a-again')).toBe(false);
   await press('a-back'); await press('a-delete-notes'); await act(async () => undefined);
-  expect(clear).toHaveBeenCalledWith('account-a'); expect(has('screen-baseline-start')).toBe(true);
+  expect(clear).toHaveBeenCalledWith('account-a', { pending: true, ended: true }); expect(has('screen-baseline-start')).toBe(true);
 });
 
 test('someone told to get an injury checked first can read their notes but is not asked to exercise', async () => {
@@ -328,13 +334,17 @@ test('feeling unwell keeps what was already done', async () => {
   await press('a-warning-worsening'); expect(answering.writes.at(-1)).toMatchObject({ warnings: ['worsening'], steps: { 'sit-stand': { amount: 1, effort: 'hard' } } });
 });
 
-test('deleting the notes and coming back does not open the check again that day, and the pain is still asked about', async () => {
+test('deleting the notes forgets the area, but reopening the question never clears the stop', async () => {
   let kept: Baseline | null = withStep(notes, 'push-up', { ...emptyResult('wall'), pain: 'new', painAreas: ['shoulder'] }, DAY);
-  const store: BaselineStore = { load: async () => kept, save: async (_, next) => { kept = next; }, clear: async () => { kept = null; } };
+  let status: CheckStatus = { pending: false, ended: false };
+  const store: BaselineStore = { load: async () => ({ notes: kept, ...status }), save: async (_, next) => { kept = next; },
+    begin: async () => {}, finish: async () => {}, confirmInjury: async () => {}, clear: async () => {},
+    deleteNotes: async (_, next) => { kept = null; status = next; } };
   await mount({ store }); await press('a-delete-notes'); await act(async () => undefined); expect(kept).toBeNull(); await press('a-back'); await cleanup();
   const back = await mount({ store }); expect(has('a-ended')).toBe(true); expect(screen.queryByText('Start the check')).toBeNull();
-  await press('a-continue'); expect(back.onDone).toHaveBeenCalledWith({ injury: { areas: ['shoulder'], worsening: null, note: '', skipped: false }, background: null }); await cleanup();
-  const later = await mount({ store }); expect(has('a-ended')).toBe(true); await press('a-continue'); expect(later.onDone).toHaveBeenCalledWith({ injury: null, background: null });
+  const followUp = { injury: { areas: ['other'], worsening: null, note: '', skipped: false }, background: null };
+  await press('a-continue'); expect(back.onDone).toHaveBeenCalledWith(followUp); await cleanup();
+  const later = await mount({ store }); expect(has('a-ended')).toBe(true); await press('a-continue'); expect(later.onDone).toHaveBeenCalledWith(followUp);
 });
 
 test('without a stated age of 18 or over nobody is asked to exercise, in setup or Settings, and notes can still be read and deleted', async () => {

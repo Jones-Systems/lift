@@ -252,24 +252,61 @@ describe('voice', () => {
 describe('notes on this phone', () => {
   const memory = () => { const items = new Map<string, string>(); return { items, port: { getItem: async (key: string) => items.get(key) ?? null,
     setItem: async (key: string, value: string) => { items.set(key, value); }, deleteItem: async (key: string) => { items.delete(key); } } }; };
+  test('deletion keeps only a local day and status until confirmation, scoped to the account', async () => {
+    const { items, port } = memory(), store = createBaselineStore(port);
+    jest.useFakeTimers().setSystemTime(new Date(2026, 0, 5, 23, 59));
+    try {
+      // Older versions saved the notes without a separate marker.
+      await store.save('account-a', withWarning(did({ pain: 'new', painAreas: ['knee'] }), 'worsening'));
+      await store.deleteNotes('account-a', { pending: true, ended: true });
+      expect([...items.values()]).toEqual(['pending:2026-01-05']);
+      expect([...items.keys()].join()).not.toContain('account-a');
+      expect(await createBaselineStore(port).load('account-a')).toEqual({ notes: null, pending: true, ended: true });
+      expect(await store.load('account-b')).toBeNull();
+      await store.begin('account-b');
+      await store.confirmInjury('account-a');
+      expect(await store.load('account-a')).toEqual({ notes: null, pending: false, ended: true });
+      jest.setSystemTime(new Date(2026, 0, 6, 0, 1));
+      expect(await store.load('account-a')).toBeNull();
+      expect(await store.load('account-b')).toEqual({ notes: null, pending: true, ended: false });
+      await store.clear('account-a');
+      expect(items.size).toBe(1);
+      await store.save('account-b', withWarning(emptyBaseline(), 'worsening'));
+      await Promise.all([store.clear('account-b'), store.confirmInjury('account-b')]);
+      expect(items.size).toBe(0);
+    } finally { jest.useRealTimers(); }
+  });
+  test('a missing marker write cannot erase the only copy of a stop or confirm a follow-up', async () => {
+    const { items, port } = memory(), store = createBaselineStore(port);
+    const dropped = createBaselineStore({ ...port, setItem: async () => {} });
+    const stop = withWarning(emptyBaseline(), 'worsening');
+    await store.save('account-a', stop);
+    await expect(dropped.deleteNotes('account-a', { pending: true, ended: true })).rejects.toThrow();
+    expect((await store.load('account-a'))?.notes).toEqual(stop);
+    await store.deleteNotes('account-a', { pending: true, ended: true });
+    await expect(dropped.confirmInjury('account-a')).rejects.toThrow();
+    expect((await store.load('account-a'))?.pending).toBe(true);
+    items.set([...items.keys()][0]!, 'corrupt');
+    expect(await store.load('account-a')).toEqual({ pending: true, ended: true, notes: null });
+  });
   test('each account has its own, and clearing one leaves the other', async () => {
     const { items, port } = memory(), store = createBaselineStore(port), mine = did({ amount: 5, source: 'typed', sensation: ['shaky', 'muscles'], pain: 'familiar', painAreas: ['knee'] });
     await store.save('account-a', mine); await store.save('account-b', emptyBaseline(undefined, DAY));
-    expect(await store.load('account-b')).toEqual(emptyBaseline(undefined, DAY));
+    expect(await store.load('account-b')).toEqual({ notes: emptyBaseline(undefined, DAY), pending: false, ended: false });
     expect(await store.load('account-c')).toBeNull();
-    expect((await store.load('account-a'))?.steps['push-up']).toEqual({ ...emptyResult('counter'), amount: 5, source: 'typed', sensation: ['muscles', 'shaky'], pain: 'familiar', painAreas: ['knee'] });
+    expect((await store.load('account-a'))?.notes?.steps['push-up']).toEqual({ ...emptyResult('counter'), amount: 5, source: 'typed', sensation: ['muscles', 'shaky'], pain: 'familiar', painAreas: ['knee'] });
     expect([...items.keys()].join() + [...items.values()].join()).not.toContain('account-a');
     await store.clear('account-a'); expect(await store.load('account-a')).toBeNull(); expect(items.size).toBe(1);
   });
   test('where the effort was felt is kept apart from pain, and notes from before the question still open', async () => {
     const { items, port } = memory(), store = createBaselineStore(port), key = await baselineKey('account-a');
     await store.save('account-a', did({ effortAt: ['arms', 'chest'], pain: 'familiar', painAreas: ['shoulder'] }));
-    expect((await store.load('account-a'))?.steps['push-up']).toMatchObject({ effortAt: ['chest', 'arms'], pain: 'familiar', painAreas: ['shoulder'] });
+    expect((await store.load('account-a'))?.notes?.steps['push-up']).toMatchObject({ effortAt: ['chest', 'arms'], pain: 'familiar', painAreas: ['shoulder'] });
     const older = JSON.parse(items.get(key)!) as { steps: Record<string, Record<string, unknown>> }; delete older.steps['push-up']!.effortAt; items.set(key, JSON.stringify(older));
-    expect((await store.load('account-a'))?.steps['push-up']).toMatchObject({ effortAt: null, pain: 'familiar', painAreas: ['shoulder'] });
+    expect((await store.load('account-a'))?.notes?.steps['push-up']).toMatchObject({ effortAt: null, pain: 'familiar', painAreas: ['shoulder'] });
     // A place that is not asked about for this part, and an answer that contradicts itself, are not kept.
     await store.save('account-a', did({ effortAt: ['calves', 'chest'], sensation: ['muscles', 'nothing'] }));
-    expect((await store.load('account-a'))?.steps['push-up']).toMatchObject({ effortAt: ['chest'], sensation: null });
+    expect((await store.load('account-a'))?.notes?.steps['push-up']).toMatchObject({ effortAt: ['chest'], sensation: null });
     for (const effortAt of [null, ['chest'], ['nothing']] as StepResult['effortAt'][]) expect(planInput(did({ effortAt }), 'regular', EMPTY_INJURY)).toEqual(planInput(did({}), 'regular', EMPTY_INJURY));
   });
   test('not much and not sure stand alone', () => {
@@ -297,7 +334,7 @@ describe('notes on this phone', () => {
     }
     items.set(key, JSON.stringify({ version: 1, updatedAt: DAY.toISOString(), warnings: ['none', 'made_up', 'worsening'], easier: true, steps: {
       'side-hold-left': { way: 'wall', amount: 0, source: 'timer' }, 'push-up': { way: 'wall', amount: -4, source: 'timer', effort: 'heroic', pain: 'maybe', painAreas: [99, 'knee'], sensation: 'x', stop: 7 }, 'sit-stand': { way: 'floor' }, other: 'skipped' } }));
-    expect(await store.load('account-a')).toEqual({ ...emptyBaseline(undefined, DAY), warnings: ['worsening'], steps: { 'push-up': emptyResult('wall'), 'side-hold-left': emptyResult('wall') } });
+    expect((await store.load('account-a'))?.notes).toEqual({ ...emptyBaseline(undefined, DAY), warnings: ['worsening'], steps: { 'push-up': emptyResult('wall'), 'side-hold-left': emptyResult('wall') } });
     expect(readBaseline(undefined)).toBeNull();
   });
   test('clearing fails out loud while the notes are still there', async () => {

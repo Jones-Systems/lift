@@ -15,7 +15,7 @@ import { COPY, errorCopy, movementWord } from '../shared/copy';
 import { Settled } from '../shared/Settled';
 import { L, t } from '../shared/tokens';
 import { BaselineFlow, type BaselineChoice } from '../baseline/BaselineFlow';
-import { isAdult, planInput, trainingAnswer, withInjuryReviewed } from '../baseline/model';
+import { isAdult, planInput, trainingAnswer } from '../baseline/model';
 import { createBaselineStore, updateSavedBaseline } from '../baseline/store';
 import {
   AccountRow, Art, ChipChoice, ChipSet, ChoiceRow, Choices, Eyebrow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction,
@@ -183,7 +183,7 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   const acknowledgeInjury = () => {
     reviewingInjury.current = false;
     // Queued ahead of the next notes read. A failed local write leaves the question outstanding.
-    void updateSavedBaseline(account.accountId, withInjuryReviewed).catch(() => {
+    void createBaselineStore().confirmInjury(account.accountId).catch(() => {
       if (isCurrent()) setBanner({ kind: 'info', text: 'Your answer was saved. This phone may ask you to check it again.' });
     });
   };
@@ -471,8 +471,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
   // A plan screen can be tapped before its first device read finishes. Gate the command itself too,
   // including automatic retries after setup finished on this or another device.
   const readyForPlan = async (savedAnswers: Answers, opening = false) => {
-    let saved;
-    try { saved = await createBaselineStore().load(account.accountId); }
+    let check;
+    try { check = await createBaselineStore().load(account.accountId); }
     catch {
       if (isCurrent()) {
         if (opening) setBanner({ kind: 'error', text: 'We couldn’t check your starting notes. Try building your plan again.' });
@@ -481,6 +481,8 @@ export function OnboardingFlow({ resources, account, speech, firstPlan, firstPla
       return false;
     }
     if (!isCurrent() || planSettled.current) return false;
+    if (check?.pending) { reopenCheck(); return false; }
+    const saved = check?.notes;
     const previous = intakeInjury(savedAnswers.injuryHistory);
     const input = saved && planInput(saved, savedAnswers.trainingBackground, previous);
     const pendingChoice = saved && input && !latest && isAdult(savedAnswers.age) && !needsPause(previous) &&
