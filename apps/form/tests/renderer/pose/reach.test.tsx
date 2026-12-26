@@ -4,7 +4,7 @@ import { generateClip, MOVEMENTS } from '../../../src/pose/fixtures';
 
 // Two descents to a chosen angle, a pause, then a return. With no heel or toe points the
 // only sign of the foot rolling forward is the ankle lifting past 20 degrees of shin lean.
-function squat({ bend = 30, standing = 0, rises = 0, pan = 0, scale = 1 } = {}): LiftSetInput {
+function squat({ bend = 30, standing = 0, rises = 0, pivot = 0.002, pan = 0, scale = 1 } = {}): LiftSetInput {
   const frames: PoseFrame[] = [];
   for (let i = 0; i <= 300; i++) {
     const t = i / 30; const phase = t % 5;
@@ -12,7 +12,7 @@ function squat({ bend = 30, standing = 0, rises = 0, pan = 0, scale = 1 } = {}):
     const radians = Math.PI / 180;
     const shin = standing + (bend - standing) * d;
     const thigh = 3 * bend * d;
-    const lift = t < 5 * rises ? Math.max(0, shin - 20) * 0.002 : 0;
+    const lift = t < 5 * rises ? Math.max(0, shin - 20) * pivot : 0;
     const point = (x: number, y: number) => ({ x: 0.5 + x * scale / 0.8, y: 0.5 + scale * (y - lift) + pan * t, confidence: 1 });
     const x = 0.2 * Math.sin(shin * radians); const y = 0.3 - 0.2 * Math.cos(shin * radians);
     const hx = x - 0.2 * Math.sin(thigh * radians); const hy = y - 0.2 * Math.cos(thigh * radians);
@@ -23,6 +23,76 @@ function squat({ bend = 30, standing = 0, rises = 0, pan = 0, scale = 1 } = {}):
   }
   return { exercise: 'squat', frames };
 }
+
+test('asked-for raised heels hide ankle evidence but keep hip, depth and tracked speed', () => {
+  const clip = squat();
+  const bar = clip.frames.map(f => ({ t: f.t, ...f.joints.rightShoulder! }));
+  const raised: LiftSetInput = { ...clip, bar, protocol: { heels: 'raised' } };
+  const plain = readReach({ ...clip, bar });
+  const result = readReach(raised);
+  expect(result.have.ankle).toBeUndefined();
+  expect(result.have.hip).toEqual(plain.have.hip);
+  expect(result.have.hip?.atLeast).toBeGreaterThan(110);
+  expect(result.slowestReason).toBeNull();
+  expect(result.slowest).toEqual(plain.slowest);
+  expect(compareWays(squat({ bend: 23 }), raised).deeper).toBe('yes');
+});
+
+test('a little ankle jitter at the bottom does not erase a deep flat squat', () => {
+  const clip = squat();
+  const frames = clip.frames.map(f => {
+    const ankle = f.joints.rightAnkle!;
+    const bias = f.joints.rightKnee!.x > 0.59 ? 0.0035 + 0.0005 * Math.sin(10 * f.t) : 0;
+    return { ...f, joints: { ...f.joints, rightAnkle: { ...ankle, y: ankle.y - bias } } };
+  });
+  const { ankle, hip } = readReach({ ...clip, frames }).have;
+  expect(ankle?.heelsRoseAt).toBeUndefined();
+  expect(Math.abs(ankle!.atLeast! - 30)).toBeLessThan(2);
+  expect(Math.abs(hip!.atLeast! - 120)).toBeLessThan(5);
+});
+
+test('a late repeated roll follows shin lean even with pan and little lift before the bottom', () => {
+  const clip = squat({ bend: 26, rises: 2, pivot: 0.0011, pan: 0.004 });
+  const ankle = readReach(clip).have.ankle!;
+  expect(Math.abs(ankle.heelsRoseAt! - 20)).toBeLessThan(2);
+  expect(ankle.atLeast).toBeLessThanOrEqual(22);
+});
+
+test('a deeper unfinished descent does not change the completed rep', () => {
+  const shallow = squat({ bend: 25 });
+  const first = shallow.frames.filter(f => f.t < 5);
+  const partial = squat().frames.filter(f => f.t >= 5 && f.t < 7.5);
+  const result = readReach({ ...shallow, frames: first.concat(partial) });
+  const completed = readReach({ ...shallow, frames: first });
+  expect(completed.have.ankle?.atLeast).toBeGreaterThan(23);
+  expect(result.have).toEqual(completed.have);
+});
+
+test('visible legs still show a repeated depth gain when the head reaches the frame edge', () => {
+  const clip = squat({ scale: 0.85 });
+  const frames = clip.frames.map(f => ({
+    ...f, joints: { ...f.joints, nose: { x: 0.5, y: 0.005, confidence: 1 } },
+  }));
+  const deeper = { ...clip, frames };
+  expect(compareWays(squat({ bend: 28 }), deeper).deeper).toBe('yes');
+  expect(compareWays(squat(), deeper).deeper).toBe('no');
+  expect(compareWays(squat(), { ...deeper, protocol: { view: 'front' } }).deeper).toBe('cannot tell');
+});
+
+test('a consistent hip drop survives a noisy knee track in both films', () => {
+  function noisy(bend: number): LiftSetInput {
+    const clip = squat({ bend });
+    const frames = clip.frames.map(f => {
+      const knee = f.joints.rightKnee!;
+      const x = knee.x + 0.022 * Math.sin(f.t * 2 * Math.PI);
+      return { ...f, joints: { ...f.joints, rightKnee: { ...knee, x } } };
+    });
+    return { ...clip, frames };
+  }
+  const ways = compareWays(noisy(28), noisy(30));
+  expect(ways.deeper).toBe('yes');
+  expect(Math.abs(ways.by! - 0.061)).toBeLessThan(0.01);
+});
 
 test('a high stop, camera pan or a single raised heel in a set do not establish repeated heel rise', () => {
   for (const clip of [squat({ bend: 17 }), squat({ pan: -0.007 }), squat({ rises: 1 })]) {
