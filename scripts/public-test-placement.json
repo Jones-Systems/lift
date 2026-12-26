@@ -352,6 +352,7 @@
         "apps/form/tests/renderer/coach-progress.test.tsx",
         "apps/form/tests/renderer/core-choices.test.tsx",
         "apps/form/tests/renderer/core-goblet.test.tsx",
+        "apps/form/tests/renderer/core-grove-progress.test.tsx",
         "apps/form/tests/renderer/core-intake.test.tsx",
         "apps/form/tests/renderer/core-live-groups.test.tsx",
         "apps/form/tests/renderer/core-live-journey.test.tsx",

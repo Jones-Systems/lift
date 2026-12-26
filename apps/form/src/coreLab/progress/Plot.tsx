@@ -6,6 +6,7 @@ import { Icon } from '../../features/shared/icons';
 import type { Theme } from '../contract';
 import { Type } from '../kit';
 import { useStudioFontScale } from '../typeScale';
+import { Meadow } from './Meadow';
 import { count, partial, shortDate, time, type Point } from './model';
 
 const baseline = 150;
@@ -58,26 +59,8 @@ function Lanes({ theme, marks, width }: ArtProps) {
   );
 }
 
-function Garden({ theme, marks, width }: ArtProps) {
-  return (
-    <G>
-      <Path d={`M0 144 Q${width * 0.18} 116 ${width * 0.38} 138 T${width} 131 V150H0Z`} fill="#D6E3C4" />
-      {marks.map(({ x, y, selected }) => (
-        <G key={x} transform={`translate(${x} ${y})`}>
-          <Path d={`M0 0V${baseline - y}`} stroke={theme.ink} strokeWidth={selected ? 4 : 2.5} />
-          {baseline - y > 37 && <Path d="M0 36Q-19 36 -21 17Q-3 16 0 36Z" fill={theme.action} />}
-          {baseline - y > 62 && <Path d="M0 61Q2 36 22 40Q20 59 0 61Z" fill="#78A079" />}
-          {selected && Array.from({ length: 7 }, (_, i) => (
-            <Path key={i} d="M-4 0C-18 -17 11 -26 5 -2Z" transform={`rotate(${i * 360 / 7})`} fill="#EA8D55" />
-          ))}
-          <Circle r={selected ? 9 : 6} fill={selected ? '#FFDE73' : theme.card} stroke={theme.ink} strokeWidth={2.5} />
-        </G>
-      ))}
-    </G>
-  );
-}
-
 type PlotProps = {
+  /** The movement and weight on show. */ name: string;
   theme: Theme;
   points: Point[];
   selected: number;
@@ -88,7 +71,7 @@ function pointLabel({ session, reps }: Point) {
   return `${shortDate(session.savedAt, true)}, ${time(session.savedAt)}, ${count(reps, 'rep')}${partial(session) ? ', partial workout' : ''}`;
 }
 
-function Values({ theme, points, selected, choose, start }: PlotProps & { start: number }) {
+function Values({ theme, points, selected, choose, start }: Omit<PlotProps, 'name'> & { start: number }) {
   const large = useStudioFontScale() > 1.3;
   return (
     <View>
@@ -116,7 +99,7 @@ function Values({ theme, points, selected, choose, start }: PlotProps & { start:
 }
 
 export function Plot(props: PlotProps) {
-  const { theme, points, selected, choose } = props;
+  const { theme, name, points, selected, choose } = props;
   const fontScale = useStudioFontScale();
   const [width, setWidth] = useState(280);
   const [table, setTable] = useState(false);
@@ -139,7 +122,7 @@ export function Plot(props: PlotProps) {
     y: baseline - extent * point.reps / max,
     selected: selected === start + i,
   }));
-  const Art = theme.id === 'dawn' ? Sunlight : theme.id === 'pace' ? Lanes : Garden;
+  const Art = theme.id === 'dawn' ? Sunlight : Lanes;
   return (
     <View onLayout={e => setWidth(e.nativeEvent.layout.width || 280)}>
       <View style={[s.tools, large && s.stackedTools]}>
@@ -155,6 +138,13 @@ export function Plot(props: PlotProps) {
       </View>
       {!chartFits || table ? (
         <Values theme={theme} start={start} points={visible} selected={selected - start} choose={i => choose(start + i)} />
+      ) : theme.id === 'grove' ? (
+        <Meadow theme={theme} most={max} first={start} bed={`${name} ${visible[0].session.id} ${visible.length}`}
+          selected={selected - start} choose={i => choose(start + i)}
+          plants={visible.map(point => ({
+            key: point.session.id, reps: point.reps, label: pointLabel(point),
+            caption: shortDate(point.session.savedAt).replace(' ', '\n'),
+          }))} />
       ) : (
         <View style={s.chart}>
           <View style={[StyleSheet.absoluteFill, { top: headroom }]} pointerEvents="none"

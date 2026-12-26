@@ -47,7 +47,7 @@ export function SetStrip({ theme, name, sets, planned = sets.length, weight, ord
                 grown={grown ?? seen} order={order + i} look={looks[i % looks.length]}>
                 <Text style={[s.reps, number]}>{set ? set.reps : ''}</Text>
               </Flower>
-              <View style={[s.ground, { backgroundColor: v3.groveArt.meadow }]} />
+              <View style={[s.ground, !i && s.start, i === slots - 1 && s.end, { backgroundColor: v3.groveArt.meadow }]} />
               {!same && !!set && <Text style={[s.load, { fontFamily: theme.body, color: theme.muted }]}>{weight(set.kg)}</Text>}
             </View>
           );
@@ -64,6 +64,9 @@ const s = StyleSheet.create({
   bed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', rowGap: v3.space.s8 },
   set: { minWidth: v3.size.pt36, alignItems: 'center' },
   reps: { fontSize: v3.typeSize.pt16, lineHeight: v3.leading.pt20, fontVariant: ['tabular-nums'], textAlign: 'center' },
-  ground: { alignSelf: 'stretch', height: v3.size.pt5 },
+  // Neighbours overlap by a point, so the ground reads as one strip with soft ends.
+  ground: { alignSelf: 'stretch', height: v3.size.pt5, marginLeft: -v3.stroke.line },
+  start: { marginLeft: 0, borderTopLeftRadius: v3.radius.r4, borderBottomLeftRadius: v3.radius.r4 },
+  end: { borderTopRightRadius: v3.radius.r4, borderBottomRightRadius: v3.radius.r4 },
   load: { fontSize: v3.typeSize.pt14, lineHeight: v3.leading.pt18, paddingHorizontal: v3.space.s3 },
 });

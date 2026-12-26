@@ -1,17 +1,20 @@
 import { tokens as v3 } from '../../features/shared/editions.tokens';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { PressFeedback } from '../../features/shared/motionPrimitives';
 import { webChoice } from '../../features/shared/webChoice';
 import { RANGE_IDS, rangeSince, type RangeId } from '../../features/training/progressModel';
-import type { ProgressProps, Theme } from '../contract';
+import type { Profile, ProgressProps, Theme } from '../contract';
 import { Action, Back, Tick, Type } from '../kit';
 import { useStudioFontScale } from '../typeScale';
+import { Diary, Logged } from './Diary';
 import { History, Week, WorkoutDetails } from './History';
 import { Ledger } from './Ledger';
+import { Meadow } from './Meadow';
 import { Plot } from './Plot';
-import { comparison, count, inPeriod, movementSeries, partial, savedWorkouts, shortDate, time, weightLabels, type Series } from './model';
+import { Chevron, Unfold } from './Unfold';
+import { comparison, count, inPeriod, movementSeries, partial, savedWorkouts, shortDate, time, weightLabels, type Saved, type Series } from './model';
 
 const periods = { '4w': '4 weeks', '12w': '12 weeks', all: 'All time' };
 
@@ -44,6 +47,7 @@ function Picker({ theme, weight, choices, current, choose }: {
   const [open, setOpen] = useState(false);
   const large = useStudioFontScale() > 1.3;
   const load = weight(current.kg, current.move.weighted);
+  const grove = theme.id === 'grove';
   const title = (
     <View style={[s.wrap, s.flex]}>
       <Type theme={theme} role="title" style={[s.shrink, large && s.moveTitle]}>{current.move.name}</Type>
@@ -51,6 +55,28 @@ function Picker({ theme, weight, choices, current, choose }: {
     </View>
   );
   if (choices.length === 1) return <View style={s.picker}>{title}</View>;
+  const menu = (
+    <View style={s.menu}>
+      <Type theme={theme} color={theme.muted} role="caption">All saved movements and weights</Type>
+      {choices.map(item => {
+        const label = weight(item.kg, item.move.weighted);
+        const selected = item.key === current.key;
+        return (
+          <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected }}
+            {...(Platform.OS === 'web' && { 'aria-pressed': selected })}
+            accessibilityLabel={`${item.move.name}, ${label}, ${count(item.points.length, 'workout')}`}
+            onPress={() => { setOpen(false); choose(item); }}
+            style={({ pressed }) => [s.option, { borderColor: theme.line }, pressed && s.pressed]}>
+            <View style={s.flex}>
+              <Type theme={theme} role="strong">{item.move.name}</Type>
+              <Type theme={theme} color={theme.muted}>{label} · {count(item.points.length, 'workout')}</Type>
+            </View>
+            <Tick theme={theme} checked={selected} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
   return (
     <View>
       <PressFeedback kind="row" testID="progress-movement" accessibilityState={{ expanded: open }}
@@ -58,40 +84,22 @@ function Picker({ theme, weight, choices, current, choose }: {
         onPress={() => setOpen(!open)} style={s.picker}>
         {title}
         <View style={[s.disclosure, { backgroundColor: theme.soft, borderRadius: theme.id === 'pace' ? 10 : 18 }]}>
-          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={theme.action} />
+          {grove ? <Chevron open={open} size={22} color={theme.action} />
+            : <Icon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={theme.action} />}
         </View>
       </PressFeedback>
-      {open && (
-        <View style={s.menu}>
-          <Type theme={theme} color={theme.muted} role="caption">All saved movements and weights</Type>
-          {choices.map(item => {
-            const label = weight(item.kg, item.move.weighted);
-            const selected = item.key === current.key;
-            return (
-              <Pressable key={item.key} accessibilityRole="button" accessibilityState={{ selected }}
-                {...(Platform.OS === 'web' && { 'aria-pressed': selected })}
-                accessibilityLabel={`${item.move.name}, ${label}, ${count(item.points.length, 'workout')}`}
-                onPress={() => { setOpen(false); choose(item); }}
-                style={({ pressed }) => [s.option, { borderColor: theme.line }, pressed && s.pressed]}>
-                <View style={s.flex}>
-                  <Type theme={theme} role="strong">{item.move.name}</Type>
-                  <Type theme={theme} color={theme.muted}>{label} · {count(item.points.length, 'workout')}</Type>
-                </View>
-                <Tick theme={theme} checked={selected} />
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
+      {grove ? <Unfold open={open}>{menu}</Unfold> : open && menu}
     </View>
   );
 }
 
-function Insight({ design: { theme, Scene }, reduced, item, since, focus, select, weight, openRecap, showAll }: {
-  design: ProgressProps['design']; reduced: boolean; item: Series; since: Date | null;
+function Insight({ design: { theme, Scene }, reduced, unit, item, since, focus, select, weight, openRecap, showAll }: {
+  design: ProgressProps['design']; reduced: boolean; unit: Profile['unit']; item: Series; since: Date | null;
   focus?: string; select(id: string): void; weight(kg: number, weighted?: boolean): string; openRecap(id: string): void; showAll(): void;
 }) {
   const [expanded, setExpanded] = useState<string>();
+  // While the workout below the chart closes, it is still the one that was open.
+  const logged = useRef<Saved | undefined>(undefined);
   const large = useStudioFontScale() > 1.3;
   const load = weight(item.kg, item.move.weighted);
   const points = since ? item.points.filter(p => p.session.savedAt >= since.getTime()) : item.points;
@@ -104,7 +112,11 @@ function Insight({ design: { theme, Scene }, reduced, item, since, focus, select
   const found = points.findIndex(point => point.session.id === focus);
   const selected = found < 0 ? points.length - 1 : found;
   const { session, reps } = points[selected];
-  const open = expanded === session.id;
+  const grove = theme.id === 'grove';
+  // Grove keeps this part in place while the movement changes, so an open workout belongs to its movement.
+  const own = `${item.key} ${session.id}`;
+  const open = expanded === own;
+  if (open || !logged.current) logged.current = session;
   const date = shortDate(session.savedAt, new Date(session.savedAt).getFullYear() !== new Date().getFullYear());
   const single = points.length === 1;
   const earlier = single && item.points.length > 1;
@@ -124,7 +136,14 @@ function Insight({ design: { theme, Scene }, reduced, item, since, focus, select
         </View>
         <Type theme={theme} style={s.story}>{story}</Type>
       </View>
-      {single ? (
+      {single && grove ? (
+        <View style={s.singleton}>
+          <Meadow theme={theme} bed={own} most={reps} plants={onlySets.map((entry, i) => ({
+            key: String(i), reps: entry.reps, caption: `Set ${i + 1}`, label: `Set ${i + 1}, ${count(entry.reps, 'rep')}, ${load}`,
+          }))} />
+          {earlier && <Action theme={theme} kind="quiet" label="Show all time" onPress={showAll} />}
+        </View>
+      ) : single ? (
         <View style={s.singleton}>
           <Scene kind="progress" height={140} reduced={reduced} count={session.entries.length} total={session.plan.total} />
           <Type theme={theme} color={theme.muted}>
@@ -134,12 +153,12 @@ function Insight({ design: { theme, Scene }, reduced, item, since, focus, select
           {earlier && <Action theme={theme} kind="quiet" label="Show all time" onPress={showAll} />}
         </View>
       ) : (
-        <Plot theme={theme} points={points} selected={selected}
+        <Plot theme={theme} name={item.key} points={points} selected={selected}
           choose={i => { setExpanded(undefined); select(points[i].session.id); }} />
       )}
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
         accessibilityLabel={`${open ? 'Hide' : 'View'} workout, ${date} at ${time(session.savedAt)}${partial(session) ? ', partial' : ''}`}
-        onPress={() => setExpanded(open ? undefined : session.id)}
+        onPress={() => setExpanded(open ? undefined : own)}
         style={({ pressed }) => [s.workoutLink, pressed && s.pressed]}>
         <Type theme={theme} role="strong" color={theme.action} style={s.shrink}>
           {open ? 'Hide workout' : 'View workout'}
@@ -147,9 +166,12 @@ function Insight({ design: { theme, Scene }, reduced, item, since, focus, select
         <Type theme={theme} role="caption" color={theme.muted} style={s.shrink}>
           {partial(session) ? 'Partial · ' : ''}{time(session.savedAt)}
         </Type>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={theme.action} />
+        {grove ? <Chevron open={open} size={20} color={theme.action} />
+          : <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={theme.action} />}
       </Pressable>
-      {open && <WorkoutDetails theme={theme} workout={session} weight={weight} openRecap={openRecap} />}
+      {grove ? (
+        <Unfold open={open}><Logged theme={theme} workout={logged.current} unit={unit} weight={weight} openRecap={openRecap} named /></Unfold>
+      ) : open && <WorkoutDetails theme={theme} workout={session} weight={weight} openRecap={openRecap} />}
     </View>
   );
 }
@@ -183,16 +205,30 @@ export function Progress({ design, reduced, history, profile, plan, start, openR
   };
   const showAll = () => changeRange('all');
   const close = () => setHistoryOpen(false);
+  // An older workout opened from its recap starts expanded far down the list, so the page starts there too.
+  const page = useRef<ScrollView>(null);
+  const place = useRef<{ list?: number; row?: number; done?: boolean }>({});
+  const reveal = (part: { list?: number; row?: number }) => {
+    const { list, row, done } = Object.assign(place.current, part);
+    if (done || list === undefined || row === undefined) return;
+    place.current.done = true;
+    page.current?.scrollTo({ y: list + row, animated: false });
+  };
   const selector = <Periods theme={theme} range={range} change={changeRange} />;
   return (
-    <ScrollView key={historyOpen ? 'history' : 'overview'} style={s.page} contentContainerStyle={s.content}
+    <ScrollView ref={page} key={historyOpen ? 'history' : 'overview'} style={s.page} contentContainerStyle={s.content}
       keyboardShouldPersistTaps="handled" onAccessibilityEscape={historyOpen ? close : undefined}>
       {historyOpen ? (
         <>
           <Back theme={theme} label="Progress" onPress={close} />
           <Type theme={theme} role="display" style={large && s.largeTitle}>Workout history</Type>
           {selector}
-          {scoped.length ? (
+          {scoped.length && theme.id === 'grove' ? (
+            <View onLayout={e => reveal({ list: e.nativeEvent.layout.y })}>
+              <Diary key={range} theme={theme} workouts={scoped} weight={weight} unit={profile.unit} openRecap={openRecap}
+                focus={target?.id} onFocus={row => reveal({ row })} />
+            </View>
+          ) : scoped.length ? (
             <History key={range} theme={theme} workouts={scoped} weight={weight} unit={profile.unit} openRecap={openRecap}
               focus={target?.id} />
           ) : (
@@ -219,11 +255,12 @@ export function Progress({ design, reduced, history, profile, plan, start, openR
               {selector}
               <Ledger theme={theme} workouts={workouts} scoped={scoped} range={range} unit={profile.unit} now={now}
                 since={since} weighIns={weighIns} />
-              <View style={[s.section, { borderColor: theme.line }]}>
+              <View style={[s.section, { borderColor: theme.line }, theme.id === 'grove' && s.open]}>
                 <Type theme={theme} role="caption" color={theme.muted} style={{ fontFamily: theme.bold }}>Reps by movement</Type>
                 <Picker theme={theme} current={item} weight={weight} choices={choices}
                   choose={choice => { setMovement(choice.key); setFocus(undefined); }} />
-                <Insight key={item.key} design={design} reduced={reduced} weight={weight} item={item} since={since}
+                <Insight key={theme.id === 'grove' ? 'meadow' : item.key} design={design} reduced={reduced} unit={profile.unit}
+                  weight={weight} item={item} since={since}
                   focus={focus} select={setFocus} openRecap={openRecap} showAll={showAll} />
               </View>
             </>
@@ -281,5 +318,6 @@ const s = StyleSheet.create({
   singleton: { gap: v3.space.s8, marginVertical: v3.space.s8 },
   week: { borderTopWidth: v3.stroke.line, paddingTop: v3.space.s20 },
   section: { borderTopWidth: v3.stroke.focus, paddingTop: v3.space.s14, marginTop: v3.space.s8 },
+  open: { borderTopWidth: 0 },
   pressed: { opacity: v3.alpha.a65 },
 });
