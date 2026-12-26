@@ -20,7 +20,10 @@ import { Safety } from './Safety';
 import { ShareWorkout, type ShareChoice } from './ShareWorkout';
 
 /** What the chat should do as it opens. Used by review links and by the way back from a share. */
-export type ChatStart = { open?: string; replyTo?: string; workout?: string; adding?: boolean; arrived?: string };
+export type ChatStart = { open?: string; replyTo?: string; workout?: string; adding?: boolean; arrived?: string;
+  /** Something just saved to the person's own history and shown to nobody, such as "Squat". */
+  kept?: string;
+};
 type Place =
   | { at: 'directory' } | { at: 'create' }
   | { at: 'preview'; group: Listing; creating?: boolean }
@@ -135,7 +138,8 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
       leave={() => { save(rooms.filter(item => item !== room)); directory(); }} />
   );
   else if (place.at === 'safety' && room) page = (
-    <Safety {...common} room={room} messageId={place.messageId} replyId={place.replyId} change={change} back={() => enter(room.group.id)} />
+    <Safety {...common} room={room} messageId={place.messageId} replyId={place.replyId} change={change}
+      back={() => enter(room.group.id, 'chat', visibleMessages(room).some(item => item.id === place.messageId) ? { open: place.messageId } : undefined)} />
   );
   else if (place.at === 'log') page = (
     <LogExercise {...common} rooms={rooms} from={place.id} unit={unit}
@@ -145,7 +149,7 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
         onLogged?.(sessionFrom(workout, now));
         const { posted } = send(workout, choice, 'logged-' + now);
         const target = place.id && posted.has(place.id) ? place.id : choice.rooms[0] ?? place.id;
-        if (target) enter(target, 'chat', { arrived: posted.get(target) }); else directory();
+        if (target) enter(target, 'chat', posted.has(target) ? { arrived: posted.get(target) } : { kept: workout.title }); else directory();
       }} />
   );
   else if (place.at === 'share') page = (
@@ -155,7 +159,7 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
         const { receipt, posted } = send(fromSession(session, unit), choice, session.id);
         go({ ...place, sessionId: session.id, done: { rooms: [...posted.keys()], receipt } });
       }}
-      undo={receipt => { unshare(receipt); setVisit(visit + 1); go({ ...place, done: undefined }); }}
+      undo={receipt => { unshare(receipt); setVisit(visit + 1); go({ ...place, sessionId: shareId, done: undefined }); }}
       see={id => enter(id, 'chat', { arrived: rooms.find(r => r.group.id === id)?.messages.findLast(m => m.author === 'me' && !!m.workout)?.id })}
       discover={directory}
       back={() => { if (shareId) back(); else if (place.id) enter(place.id); else directory(); }} />

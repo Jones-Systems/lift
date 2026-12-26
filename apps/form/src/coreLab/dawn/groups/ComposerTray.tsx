@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, findNodeHandle, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, findNodeHandle, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedProps, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
@@ -48,11 +48,11 @@ function Tile({ theme, label, detail, index, row, art, wordHeight, measure, onPr
 }) {
   return (
     <Rise index={index} distance={56} tilt={index ? 3 : -3} style={!row && s.fill}>
-      <PressFeedback kind="card" accessibilityLabel={`${label}. ${detail}`} onPress={onPress} style={[s.tile, { backgroundColor: theme.card }]}>
-        <View style={[s.art, { height: art }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{children}</View>
-        <View style={[s.words, { minHeight: wordHeight }]} onLayout={event => measure(event.nativeEvent.layout.height)}>
-          <Words theme={theme} role="strong" style={[s.center, s.label]}>{label}</Words>
-          <Words theme={theme} role="note" color={theme.muted} style={s.center}>{detail}</Words>
+      <PressFeedback kind="card" accessibilityLabel={`${label}. ${detail}`} onPress={onPress} style={[s.tile, row && s.rowTile, { backgroundColor: theme.card }]}>
+        <View style={[s.art, row && s.rowArt, { height: art }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{children}</View>
+        <View style={row ? s.rowWords : [s.words, { minHeight: wordHeight }]} onLayout={event => measure(event.nativeEvent.layout.height)}>
+          <Words theme={theme} role="strong" style={[!row && s.center, s.label]}>{label}</Words>
+          <Words theme={theme} role="note" color={theme.muted} style={!row && s.center}>{detail}</Words>
         </View>
       </PressFeedback>
     </Rise>
@@ -62,7 +62,8 @@ function Tile({ theme, label, detail, index, row, art, wordHeight, measure, onPr
 /** What can be added to the chat. Choosing one only opens its page; nothing is posted from here. */
 export function ComposerTray({ theme, log, share }: { theme: Theme; log(): void; share(): void }) {
   const stacked = useStudioFontScale() > 1.3;
-  const art = useWindowDimensions().height < 640 ? chat.composer.tileArtShort : chat.composer.tileArt;
+  // At large text each choice becomes a row, and the tray scrolls before it could push the message field away.
+  const art = useWindowDimensions().height < 640 || stacked ? chat.composer.tileArtShort : chat.composer.tileArt;
   const disc = art - 6;
   const [words, setWords] = useState(0);
   const measure = (height: number) => setWords(old => Math.max(old, height));
@@ -78,14 +79,16 @@ export function ComposerTray({ theme, log, share }: { theme: Theme; log(): void;
   }, []);
   return (
     <View ref={group} role="group" accessibilityLabel="Add to the chat" {...(Platform.OS === 'web' && { tabIndex: -1 as const })} style={s.tray}>
-      <View style={[s.tiles, stacked && s.stacked]}>
-        <Tile theme={theme} index={0} row={stacked} art={art} wordHeight={words} measure={measure} label="Log an exercise" detail="One you just did" onPress={log}>
-          <View style={[s.disc, { width: disc, height: disc }]} />
-          <View style={s.figure}><PaperFigure movement="squat" state="demo" size={disc} decorative /></View>
-        </Tile>
-        <Tile theme={theme} index={1} row={stacked} art={art} wordHeight={words} measure={measure} label="Share a workout" detail="One you’ve finished" onPress={share}><Fan height={art} /></Tile>
-      </View>
-      <Rise index={1} distance={56}><View style={s.note}><Caption theme={theme} icon="lock">Nothing is shared until you choose.</Caption></View></Rise>
+      <ScrollView style={s.scroll} contentContainerStyle={s.inside} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled">
+        <View style={[s.tiles, stacked && s.stacked]}>
+          <Tile theme={theme} index={0} row={stacked} art={art} wordHeight={words} measure={measure} label="Log an exercise" detail="One you just did" onPress={log}>
+            <View style={[s.disc, { width: disc, height: disc }]} />
+            <View style={s.figure}><PaperFigure movement="squat" state="demo" size={disc} decorative /></View>
+          </Tile>
+          <Tile theme={theme} index={1} row={stacked} art={art} wordHeight={words} measure={measure} label="Share a workout" detail="One you’ve finished" onPress={share}><Fan height={art} /></Tile>
+        </View>
+        <Rise index={1} distance={56}><View style={s.note}><Caption theme={theme} icon="lock">Nothing is shared until you choose.</Caption></View></Rise>
+      </ScrollView>
     </View>
   );
 }
@@ -93,12 +96,17 @@ export function ComposerTray({ theme, log, share }: { theme: Theme; log(): void;
 const s = StyleSheet.create({
   // Clipped at its lower edge, so the tiles come up from behind the message field.
   tray: {
-    overflow: 'hidden', gap: v3.space.s12, paddingTop: v3.space.s12, paddingBottom: v3.space.s8, paddingHorizontal: chat.gutter.wide, marginHorizontal: -chat.gutter.wide, ...(Platform.OS === 'web' ? { outlineStyle: 'none' as never } : {}),
+    overflow: 'hidden', flexShrink: 1, minHeight: 0, marginHorizontal: -chat.gutter.wide, ...(Platform.OS === 'web' ? { outlineStyle: 'none' as never } : {}),
   },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  inside: { gap: v3.space.s12, paddingTop: v3.space.s12, paddingBottom: v3.space.s8, paddingHorizontal: chat.gutter.wide },
   tiles: { flexDirection: 'row', gap: v3.space.s12 },
   stacked: { flexDirection: 'column' },
   fill: { flex: 1, minWidth: 0 },
   tile: { borderRadius: crew.radius.card, paddingHorizontal: v3.space.s4, paddingTop: v3.space.s8, paddingBottom: v3.space.s12, minHeight: chat.composer.tile, boxShadow: chat.tray.lift },
+  rowTile: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12, minHeight: 0, paddingHorizontal: v3.space.s12, paddingTop: v3.space.s8, paddingBottom: v3.space.s8 },
+  rowArt: { width: chat.composer.tileArtShort },
+  rowWords: { flex: 1, minWidth: 0 },
   art: { alignItems: 'center', justifyContent: 'flex-end' },
   disc: { position: 'absolute', bottom: 0, borderRadius: chat.composer.tileArt, backgroundColor: crew.color.warm },
   figure: { alignItems: 'center' },

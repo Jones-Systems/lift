@@ -75,6 +75,19 @@ export function DayStart({ theme, room }: { theme: Theme; room: Room }) {
   );
 }
 
+/** For the reader alone: something they logged from here and kept. It is not a message, so it has no bubble and no name. */
+export const keptText = (name: string, gap = ' ') => `${name} is saved to your history.${gap}Only you can see it.`;
+export function KeptLine({ theme, name }: { theme: Theme; name: string }) {
+  return (
+    <Rise distance={34}>
+      <View style={s.kept}>
+        <Icon name="lock" size={17} color={theme.muted} />
+        <Words theme={theme} role="note" color={theme.muted} style={s.keptWords}>{keptText(name, '\n')}</Words>
+      </View>
+    </Rise>
+  );
+}
+
 /** An empty room is a fine place to be: the sun is simply not up yet. */
 export function EmptyChat({ theme, hidden, quiet, short, hello }: {
   theme: Theme; hidden: boolean; quiet: boolean; short: boolean; hello(text: string): void;
@@ -120,6 +133,8 @@ const s = StyleSheet.create({
   day: { alignItems: 'center', gap: v3.space.s4, paddingTop: v3.space.s12, paddingBottom: v3.space.s20, paddingHorizontal: v3.space.s16 },
   dayRow: { flexDirection: 'row', alignItems: 'center', gap: v3.space.s12 },
   dash: { width: v3.size.pt24, height: chat.thread.width, borderRadius: chat.thread.width, backgroundColor: chat.thread.line },
+  kept: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: v3.space.s8, paddingVertical: v3.space.s12, paddingHorizontal: v3.space.s12 },
+  keptWords: { flexShrink: 1, textAlign: 'center' },
   empty: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: v3.space.s10, paddingHorizontal: v3.space.s12, paddingBottom: v3.space.s24 },
   hello: { minHeight: v3.size.pt50, borderRadius: crew.radius.pill, flexDirection: 'row', alignItems: 'center', gap: v3.space.s8, paddingHorizontal: v3.space.s20, marginTop: v3.space.s8 },
 });

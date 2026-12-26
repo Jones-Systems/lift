@@ -77,6 +77,7 @@ function Single({ theme, workout, rays, arriving, seen }: Shared) {
 
 function Several({ theme, workout, rays, selected, select, arriving, seen, opened }: Shared & { opened: boolean }) {
   const [open, setOpen] = useState(opened);
+  const large = useStudioFontScale() > 1.3;
   const panel = useId();
   const trail = useRef<ScrollView>(null);
   const places = useRef<number[]>([]);
@@ -86,8 +87,8 @@ function Several({ theme, workout, rays, selected, select, arriving, seen, opene
     <>
       <WorkoutFan rays={rays} height={art.card.sky} movement={move.movement} arriving={arriving} beat={selected} reps={seen ? 2 : 0} />
       <View style={styles.words}>
-        <View style={styles.heading}>
-          <View style={styles.grow}>
+        <View style={[styles.heading, large && styles.stacked]}>
+          <View style={!large && styles.grow}>
             <Words theme={theme} role="title" style={styles.title}>{workout.title}</Words>
           </View>
           <PressFeedback accessibilityLabel={open ? 'Show less' : 'See every set'} accessibilityState={{ expanded: open }}
@@ -135,6 +136,7 @@ const styles = StyleSheet.create({
   lane: { marginTop: art.card.gap, flexGrow: 0 },
   words: { paddingHorizontal: art.card.pad, paddingTop: art.card.top },
   heading: { flexDirection: 'row', alignItems: 'center', gap: art.card.gap },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   grow: { flex: 1, minWidth: 0 },
   title: { fontSize: art.card.title, lineHeight: art.card.titleLead },
   toggle: { flexDirection: 'row', alignItems: 'center', minHeight: art.card.toggle, marginVertical: art.card.toggleReach, gap: art.mark.gap },

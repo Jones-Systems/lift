@@ -1,4 +1,4 @@
-// The moment after sharing: the card lifts off and settles in front of the group's own landscape.
+// The moment after sharing: the card comes down and lands in front of the group's own landscape.
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
@@ -47,7 +47,8 @@ export function ShareSent({ theme, rooms, sent, workout, note, backLabel, undo, 
     return () => cancelAnimation(flight);
   }, [flight, reduced]);
   const settle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - flight.value) * 110 }, { rotate: `${(1 - flight.value) * -5}deg` }, { scale: 1.05 - 0.05 * flight.value }],
+    // It lands from above, so it never passes over the words below it.
+    transform: [{ translateY: (flight.value - 1) * 96 }, { rotate: `${(1 - flight.value) * -5}deg` }, { scale: 1.05 - 0.05 * flight.value }],
   }));
   if (!homes.length) return null;
   const several = homes.length > 1;

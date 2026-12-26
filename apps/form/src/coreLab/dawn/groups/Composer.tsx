@@ -6,6 +6,7 @@ import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Theme } from '../../contract';
+import { useStudioFontScale } from '../../typeScale';
 import { chat } from './chat.tokens';
 import { ComposerTray } from './ComposerTray';
 import { crew } from './crew.tokens';
@@ -92,13 +93,16 @@ export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo
     redraw();
     send(said);
   }
-  const long = `Message ${title}…`;
-  const placeholder = replyingTo ? 'Write a reply…' : long.length * 9 < width - 180 ? long : 'Say something…';
+  const scale = useStudioFontScale();
+  // The hint always fits on one line: it gets shorter on a narrow screen, in larger text or for a longer group name.
+  const room = width - (replyingTo ? 124 : 180);
+  const hints = replyingTo ? ['Write a reply…'] : [`Message ${title}…`, 'Say something…'];
+  const placeholder = hints.find(hint => hint.length * chat.composer.letter * scale < room) ?? 'Write…';
   const label = replyingTo ? `Your reply to ${replyingTo.name}` : `Message to ${title}`;
   const type = [voice(theme, 'body'), s.type];
   const suggest = !!replyingTo && helpful && (!text || starters.includes(text));
   return (
-    <View>
+    <View style={s.root}>
       {replyingTo && (
         <Rise key={replyingTo.id} distance={30}>
           <View style={s.replying}>
@@ -124,7 +128,7 @@ export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo
       <View style={s.row}>
         {!replyingTo && <AddButton theme={theme} open={adding} onPress={() => setAdding(!adding)} />}
         <Pressable accessible={false} tabIndex={-1} onPress={focus} style={[s.field, { backgroundColor: theme.card, borderColor: focused ? theme.action : theme.line }]}>
-          <View style={s.grow}>
+          <View style={[s.grow, { maxHeight: chat.composer.line * chat.composer.lines * scale + chat.composer.fieldY * 2 }]}>
             {/* An unseen twin of the text sets the height, so the field grows and shrinks by whole lines. */}
             <Text aria-hidden accessibilityElementsHidden importantForAccessibility="no" style={[type, s.twin]}>{text.endsWith('\n') || !text ? text + ' ' : text}</Text>
             <TextInput ref={input} multiline value={text} onChangeText={write} maxLength={limit} accessibilityLabel={label}
@@ -150,13 +154,14 @@ export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo
 // The whole field shows focus with its border, so the browser's inner box is not needed.
 const noOutline = Platform.OS === 'web' ? { outlineStyle: 'none' as never } : {};
 const s = StyleSheet.create({
+  root: { flexShrink: 1, minHeight: 0 },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: v3.space.s8 },
   add: { width: crew.size.field, height: crew.size.field, borderRadius: crew.size.field, alignItems: 'center', justifyContent: 'center' },
   field: {
     flex: 1, minWidth: 0, minHeight: crew.size.field, flexDirection: 'row', alignItems: 'flex-end', borderWidth: v3.stroke.outline,
     borderRadius: v3.radius.r24, paddingLeft: chat.composer.fieldX, paddingRight: chat.composer.sendInset - v3.stroke.outline,
   },
-  grow: { flex: 1, minWidth: 0, maxHeight: chat.composer.line * chat.composer.lines + chat.composer.fieldY * 2, overflow: 'hidden' },
+  grow: { flex: 1, minWidth: 0, overflow: 'hidden' },
   type: { paddingVertical: chat.composer.fieldY - v3.stroke.outline, paddingHorizontal: 0 },
   twin: { opacity: 0, ...(Platform.OS === 'web' ? { whiteSpace: 'pre-wrap' as never } : {}) },
   input: { ...StyleSheet.absoluteFill as object, height: '100%', ...noOutline },

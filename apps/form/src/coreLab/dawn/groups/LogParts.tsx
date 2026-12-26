@@ -46,16 +46,17 @@ export function LogSets({ theme, sets, selected, unit, select, add, remove }: {
   theme: Theme; sets: readonly LogSet[]; selected: number; unit: Unit; select(index: number): void; add(): void; remove(): void;
 }) {
   const lane = useRef<ScrollView>(null);
+  const large = useStepScale() > 1.2;
   useEffect(() => { lane.current?.scrollTo({ x: Math.max(0, (selected - 1) * art.set.slot), animated: true }); }, [selected, sets.length]);
   return (
-    <View style={styles.setRow}>
+    <View style={[styles.setRow, large && styles.setStack]}>
       <ScrollView ref={lane} horizontal showsHorizontalScrollIndicator={false} style={styles.lane} contentContainerStyle={styles.sets}
         accessibilityRole="radiogroup" accessibilityLabel="Sets">
         {sets.map((set, i) => (
           <SetStep key={set.id} theme={theme} set={set} index={i} count={sets.length} selected={i === selected} unit={unit} onPress={() => select(i)} />
         ))}
       </ScrollView>
-      <View style={styles.sets}>
+      <View style={[styles.sets, large && styles.apart]}>
         <PressFeedback accessibilityLabel="Add a set" onPress={add} style={styles.slot}>
           <View style={[styles.ball, styles.add, { borderColor: theme.action }]}><Icon name="plus" size={24} color={theme.action} /></View>
           <Words theme={theme} role="note" color={theme.action}>Add</Words>
@@ -107,6 +108,8 @@ export function LogStepper({ theme, name, value, amount, less, more }: {
 const styles = StyleSheet.create({
   lane: { flexGrow: 0, flexShrink: 1 },
   setRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  setStack: { flexDirection: 'column', gap: art.close },
+  apart: { gap: art.set.room * 2 },
   none: { borderColor: v3.color.transparent, backgroundColor: crew.color.sand },
   sets: { flexDirection: 'row', paddingTop: art.set.room },
   slot: { minWidth: art.set.slot, alignItems: 'center', gap: art.close },

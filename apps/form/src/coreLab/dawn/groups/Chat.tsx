@@ -5,7 +5,7 @@ import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { useStudioFontScale } from '../../typeScale';
 import { chat } from './chat.tokens';
 import { useChatScroll, type Rest } from './ChatScroll';
-import { DayStart, EmptyChat, Melt, TodayLine } from './ChatTop';
+import { DayStart, EmptyChat, KeptLine, keptText, Melt, TodayLine } from './ChatTop';
 import { Composer, type ComposerHandle } from './Composer';
 import type { ChatStart } from './index';
 import { Words } from './lettering';
@@ -44,6 +44,7 @@ export function Chat({ theme, room, change, reduced, start, safety, log, share, 
   // Someone who is just reading can still speak once, without changing the setting.
   const [speaking, setSpeaking] = useState(false);
   const [notice, setNotice] = useState<{ text: string; restore?(room: Room): Room }>();
+  const [kept, setKept] = useState(start?.kept);
   const composer = useRef<ComposerHandle>(null);
   const { scroll, content, rest, register, scrollProps } = useChatScroll(opening(!messages.length, start), reduced, replyTo);
 
@@ -56,7 +57,11 @@ export function Chat({ theme, room, change, reduced, start, safety, log, share, 
     if (notice && Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(notice.text);
   }, [notice]);
 
+  // Spoken a moment after the page is there, because a region that arrives already filled is often not read out.
+  useEffect(() => { if (start?.kept) setNotice({ text: keptText(start.kept) }); }, [start?.kept]);
+
   function post(text: string) {
+    setKept(undefined);
     if (target) {
       const next = answer(room, target.id, text);
       const mine = next.messages.find(message => message.id === target.id)?.replies.at(-1)?.id;
@@ -122,6 +127,7 @@ export function Chat({ theme, room, change, reduced, start, safety, log, share, 
                 answering={message.id === replyTo} canReply={writing} open={opened.includes(message.id)} workoutOpen={start?.workout === message.id}
                 arrived={message.id === arrived.message} arrivedReply={arrived.reply} actions={actions} />
             ))}
+            {kept && <KeptLine theme={theme} name={kept} />}
           </View>
         </ScrollView>
         <View style={[s.dock, { paddingHorizontal: gutter, backgroundColor: theme.paper }]}>
@@ -162,7 +168,7 @@ const s = StyleSheet.create({
   pinned: { zIndex: 1 },
   scroll: { flexGrow: 1 },
   content: { flexGrow: 1, paddingTop: v3.space.s8, paddingBottom: v3.space.s8, justifyContent: 'flex-end' },
-  dock: { paddingVertical: chat.composer.y },
+  dock: { flexShrink: 1, minHeight: 0, maxHeight: '100%', paddingVertical: chat.composer.y },
   notice: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: v3.space.s8 },
   reading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: v3.space.s4 },
   put: { minHeight: v3.size.touchMinimum, justifyContent: 'center', paddingHorizontal: v3.space.s8 },
