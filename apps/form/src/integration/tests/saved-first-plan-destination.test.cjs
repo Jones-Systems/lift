@@ -389,6 +389,22 @@ test('source destinations latch account generation resource replacement and host
   assert.equal(f.legacyAdoptions, 0); assert.equal(creates(f).length, 1);
 });
 
+test('a legacy saved plan opens alongside a newer plan only after checking identity and shape', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const plan = receipt().plan;
+  const future = { ...sourceReceipt().plan, schema: 'form.source-prescription-plan/v2', id: 'future' };
+  const f = await fixture();
+  f.read = () => ({ items: [future, plan] });
+  assert.deepEqual(await f.destination.openSavedPlan(), { status: 'opened' });
+  assert.deepEqual(f.cache, [plan]);
+  for (const items of [[{ ...future, id: plan.id }], [plan, { ...future, id: plan.id }], [plan, future, future],
+    [plan, { ...future, accountId: 'other' }], [plan, { ...future, revision: -1 }]]) {
+    f.read = () => ({ items });
+    assert.deepEqual(await f.destination.openSavedPlan(), { status: 'unavailable', reason: 'invalid_readback' });
+  }
+  assert.deepEqual(f.opened, [plan.id]);
+});
+
 test('another plan newer than the app does not stop the saved plan from opening, and a saved plan that is itself newer is never opened', async t => {
   t.mock.method(console, 'warn', () => {});
   const newer = id => ({ ...sourceReceipt().plan, id, schema: 'form.source-prescription-plan/v2' });

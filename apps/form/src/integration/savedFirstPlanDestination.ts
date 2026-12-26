@@ -1,5 +1,6 @@
 import { decodeFirstPlanReceipt, type FirstPlanReceipt } from '../api/firstPlan';
-import { replyFields } from '../api/replyFields';
+import { replyFields, replyItems } from '../api/replyFields';
+import { readPlan } from '../api/trainingCodec';
 import type { Plan, SourcePlan, StoredPlan } from '../api/domain';
 import { ApiError } from '../api/transport';
 import type { FormResources } from '../api/resources';
@@ -93,16 +94,23 @@ export function createSavedFirstPlanDestination(options: SavedFirstPlanDestinati
       try {
         const page = replyFields(copy(raw), ['items'], { optional: ['newer'], asked: { accountId: binding.accountId } });
         if (!page || !Array.isArray(page.items)) return unavailable('invalid_readback');
-        const entries = page.items.map(plan => {
-          const validated = decodeFirstPlanReceipt({ plan, provenance: receipt.provenance }, { profileRevision: receipt.provenance.profileRevision, preferencesRevision: receipt.provenance.preferencesRevision }).plan;
+        // Source training has already separated newer plans. The legacy resource returns the raw list.
+        const { items: entries, newer } = replyItems('plan', page.items, item => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) throw Error('invalid_readback');
+          const { accountId, ...plan } = item as Record<string, unknown>;
+          if (accountId !== undefined && accountId !== binding.accountId) throw Error('invalid_readback');
+          const validated = readPlan(plan);
           // The reader leaves out fields this app does not know. What it kept must be exactly what the server sent.
           if (!within(validated, plan)) throw Error('invalid_readback');
           return copy(validated) as StoredPlan;
-        });
-        if (new Set(entries.map(plan => plan.id)).size !== entries.length) return unavailable('invalid_readback');
+        }, { asked: { accountId: binding.accountId } });
+        const omitted = newer.map(plan => plan.id);
+        if (Array.isArray(page.newer)) omitted.push(...page.newer);
+        const ids = [...entries.map(plan => plan.id), ...omitted];
+        if (new Set(ids).size !== ids.length) return unavailable('invalid_readback');
         const match = entries.find(plan => plan.id === receipt.plan.id);
         // A saved plan only a newer app can read is there, but nothing here can confirm it.
-        if (!match) return unavailable(Array.isArray(page.newer) && page.newer.includes(receipt.plan.id) ? 'invalid_readback' : 'plan_missing');
+        if (!match) return unavailable(omitted.includes(receipt.plan.id) ? 'invalid_readback' : 'plan_missing');
         if (match.archived) return unavailable('plan_archived');
         if (!equal(match, receipt.plan)) return unavailable('plan_changed');
         verified = match;

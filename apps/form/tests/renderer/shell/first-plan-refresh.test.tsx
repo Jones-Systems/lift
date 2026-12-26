@@ -210,10 +210,10 @@ test('Today and Workout explain a mixed list before starting a readable plan', a
   expect(screen.getByTestId('a-start')).toBeEnabled();
 });
 
-async function reopenDuringRefresh(plans: object[]) {
+async function reopenDuringRefresh(plans: object[], initial: object[] = [starter]) {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   const server = await openSetup({ finished: true });
-  server.plans = [starter];
+  server.plans = initial;
   await server.open();
   await openPlans(server);
   await press('a-plan-edit');
@@ -277,6 +277,48 @@ test('a list requested before a confirmed edit cannot replace it', async () => {
   expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Keep my draft', { exact: false });
   await press('a-plan-edit');
   expect(screen.getByDisplayValue('Keep my draft')).toBeTruthy();
+});
+
+test.each([
+  { state: 'newer', sibling: [{ ...later, id: second.id }] },
+  { state: 'archived', sibling: [{ ...second, archived: true }] },
+  { state: 'missing', sibling: [] },
+])('saving one plan cannot hide a $state sibling in a held list', async ({ state, sibling }) => {
+  const { server, finishRefresh } = await reopenDuringRefresh([starter, ...sibling], [starter, second]);
+  server.next['PATCH /v1/plans/starter'] = [async () => json({ ...starter, revision: 1, name: 'Keep my draft' })];
+  await press('a-plan-done');
+  expect(screen.getByTestId('a-plan-2')).toHaveTextContent(second.name, { exact: false });
+  await finishRefresh();
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Keep my draft', { exact: false });
+  expect(screen.queryByTestId('a-plan-2')).toBeNull();
+  expect(screen.queryByTestId('a-plans-newer') !== null).toBe(state === 'newer');
+});
+
+test('an older revision in a fresh list cannot roll back a plan', async () => {
+  const { finishRefresh } = await reopenDuringRefresh([starter], [{ ...starter, revision: 2, name: 'Updated on another device' }]);
+  await finishRefresh();
+  await press('a-back');
+  await press('a-plan-leave-discard');
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Updated on another device', { exact: false });
+});
+
+test.each(['list', 'receipt'])('a higher plan revision wins even when the %s arrives last', async last => {
+  const { server, finishRefresh } = await reopenDuringRefresh([{ ...starter, revision: 2, name: 'Updated on another device' }]);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  server.next['PATCH /v1/plans/starter'] = [async () => {
+    await held;
+    return json({ ...starter, revision: 1, name: 'Keep my draft' });
+  }];
+  await press('a-plan-done');
+  expect(server.writes).toHaveLength(2);
+  if (last === 'receipt') await finishRefresh();
+  await act(async () => { release(); });
+  await settle();
+  if (last === 'list') await finishRefresh();
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Updated on another device', { exact: false });
+  await press('a-plan-edit');
+  expect(screen.getByDisplayValue('Updated on another device')).toBeTruthy();
 });
 
 test('only an account match admits a newer plan alongside a readable one', async () => {

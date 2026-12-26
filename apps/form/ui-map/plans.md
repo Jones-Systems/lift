@@ -26,7 +26,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Plans > Create a plan, Edit plan or a plan row
 - Reachable: Shipped
 - Source: [features/plans/PlansScreens.tsx](../src/features/plans/PlansScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
-- States: new plan; existing plan; done disabled; banner (stale, unknown, failed); advanced detail; leaving with unsaved changes; merged with another phone’s changes; draft kept with saving disabled when a list or stale edit readback shows a newer, archived, replaced or missing plan, even if exercises fail to load; confirmed edit survives a list requested before the save; Plans reflects the readback after discarding the draft; unconfirmed edit after a reply for another plan
+- States: new plan; existing plan; done disabled; banner (stale, unknown, failed); advanced detail; leaving with unsaved changes; merged with another phone’s changes; draft kept with saving disabled when a list or stale edit readback shows a newer, archived, replaced or missing plan, even if exercises fail to load; highest confirmed revision survives a delayed list or save reply; saving one plan leaves another plan unavailable if a refresh shows it is incompatible, archived or missing; Plans reflects the readback after discarding the draft; unconfirmed edit after a reply for another plan
 - Test ids: `screen-plan-edit` `a-plan-done` `a-plan-title` `a-plan-move-*` `a-plan-add`
 
 ## Movement picker sheet
@@ -72,5 +72,5 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Check your training details > Make my plan
 - Reachable: Switch: `EXPO_PUBLIC_FORM_NEW_PLAN=1`; the server also needs `FORM_STARTER_FIRST_PLAN=true`
 - Source: [features/training/context-review/ContextReviewScreen.tsx](../src/features/training/context-review/ContextReviewScreen.tsx)
-- States: saved; opening; open failed; plan changed since; cannot open in this version
+- States: saved; opening; open failed; plan changed since; verified plan opens even if a different plan needs a newer app; cannot open in this version
 - Test ids: `screen-context-saved` `a-context-title` `a-context-notice` `a-context-open` `a-context-another`

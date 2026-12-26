@@ -3546,7 +3546,8 @@
         "leaving with unsaved changes",
         "merged with another phone’s changes",
         "draft kept with saving disabled when a list or stale edit readback shows a newer, archived, replaced or missing plan, even if exercises fail to load",
-        "confirmed edit survives a list requested before the save",
+        "highest confirmed revision survives a delayed list or save reply",
+        "saving one plan leaves another plan unavailable if a refresh shows it is incompatible, archived or missing",
         "Plans reflects the readback after discarding the draft",
         "unconfirmed edit after a reply for another plan"
       ],
@@ -3832,6 +3833,7 @@
         "opening",
         "open failed",
         "plan changed since",
+        "verified plan opens even if a different plan needs a newer app",
         "cannot open in this version"
       ],
       "variants": {
