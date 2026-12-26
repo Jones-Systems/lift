@@ -3,6 +3,7 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { OnboardingGarden } from '../features/onboarding-garden/OnboardingGarden';
 import { OnboardingV4 } from '../features/onboarding-v4/OnboardingV4';
 import { WorkoutControlsGallery } from '../features/shared/controls/WorkoutControlsGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
@@ -26,6 +27,10 @@ function OnboardingV4Page({ state }: GalleryPageProps) {
   return <OnboardingV4 initialBeat={state} />;
 }
 
+function OnboardingGardenPage({ state }: GalleryPageProps) {
+  return <OnboardingGarden initialState={state} />;
+}
+
 export const galleryPages: readonly GalleryPage[] = [
   {
     id: 'foundation',
@@ -44,6 +49,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding V4',
     description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
     Component: OnboardingV4Page,
+  },
+  {
+    id: 'onboarding-garden',
+    title: 'Onboarding: A garden that grows',
+    description: 'One picture that grows with every answer. Each part of it stands for something in the first plan.',
+    Component: OnboardingGardenPage,
   },
   {
     id: 'workout-controls',

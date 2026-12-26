@@ -58,6 +58,17 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
     ],
     tryThis: ['Equipment: choose “Just my body” and watch the peek.', 'Time: 20 minutes trims two movements.', 'Step 10: tap three reps.'],
   },
+  'onboarding-garden': {
+    title: 'Onboarding: A garden that grows',
+    intent: 'The whole phone is one garden. Answers are seeds in its earth, and what grows is the person’s own picture of their plan.',
+    changed: [
+      'Goals choose the flowers, training days choose where they stand, movements become leaves.',
+      'Areas to go easy on add canes for support; new or worsening pain rests the movements that load them.',
+      'An easier-to-see look is offered first and stays one tap away.',
+      'The first workout is named and listed before anything starts.',
+    ],
+    tryThis: ['Plant three goals, then tap days in the ground.', 'Tap Aa at the top on any screen.', 'Plan: look ahead four weeks.'],
+  },
   'workout-controls': {
     title: 'Workout controls',
     intent: 'The shared precision controls, live, in the skin of the selected direction.',
