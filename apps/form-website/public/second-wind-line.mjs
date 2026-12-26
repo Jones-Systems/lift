@@ -146,7 +146,7 @@ export function start() {
   const pattern = cloth.firstElementChild.cloneNode(true);
   const pieces = new Map(), air = [];
   let mode = 'w', scale = 1, sag = 0, session = read(), plan = place(session), drawn = 1, waiting = false;
-  let shown = session.minutes, power = 0, frame = 0, last = 0, seen = lines(), pressed = false;
+  let changed = false, shown = session.minutes, power = 0, frame = 0, last = 0, seen = lines(), pressed = false;
 
   function read() { return buildSession({mode: 'strength', minutes: scope.dataset.minutes, equipment: scope.dataset.equipment}); }
   function lines() { return new Set([...scope.querySelectorAll('.sw-l-answer li')].map(item => item.textContent)); }
@@ -202,7 +202,8 @@ export function start() {
     piece.pegs.style.opacity = airborne ? String(round(1 - airborne)) : '';
     piece.hang.style.transform = piece.turn < 1 ? `scaleX(${round(Math.max(.04, Math.abs(Math.cos(Math.PI * piece.turn))) * 100) / 100})` : '';
     if (piece.leaving) piece.el.style.opacity = String(round(clamp(2.4 - piece.leaving * 2)));
-    const minutes = String(Math.round(clamp(piece.m, Math.min(piece.from ?? piece.m, piece.block.minutes), Math.max(piece.from ?? piece.m, piece.block.minutes))));
+    // While the cloths first unroll, the minutes already read true. They only count when the plan changes.
+    const minutes = String(waiting || !changed ? piece.block.minutes : Math.round(clamp(piece.m, Math.min(piece.from ?? piece.m, piece.block.minutes), Math.max(piece.from ?? piece.m, piece.block.minutes))));
     if (piece.block.minutes && piece.count.textContent !== minutes) piece.count.textContent = minutes;
   }
 
@@ -291,7 +292,9 @@ export function start() {
     const next = read();
     if (next.minutes === session.minutes && next.equipment === session.equipment) return;
     const before = new Map([...pieces].map(([id, piece]) => [id, {left: piece.left + piece.x, top: piece.top + piece.y, box: piece.box + piece.wide, row: plan.pieces.get(id)?.[mode].row, rope: plan.pieces.get(id)?.[mode].rope}]));
-    session = next; plan = place(session); waiting = false;
+    session = next; plan = place(session); waiting = false; changed = true;
+    // The body section further down shows the same example, so it hears about the change.
+    document.dispatchEvent(new CustomEvent('sw:session', {detail: {mode: 'strength', minutes: session.minutes, equipment: session.equipment}}));
     line.setAttribute('style', styles.line(plan));
     ropes.forEach(({el}, index) => el.setAttribute('style', styles.rope(plan, index)));
     posts.forEach((el, index) => el.setAttribute('style', styles.post(plan, index)));

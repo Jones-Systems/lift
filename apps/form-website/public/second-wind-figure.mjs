@@ -7,7 +7,7 @@ const PARTS = [
   ['pelvis', -1, 'pelvis', 1, 0, 0, 'trousers', 'center', 'M-12 -8 L12 -8 C14 -2 13.5 6 9.5 10.5 L-10 10 C-14 4 -14.5 -2 -12 -8 Z'],
   ['torso', 0, 'spine', 1, 0, -6, 'shirt', 'center', 'M-11 -2 C-13.5 -20 -14 -44 -10 -58 C-4 -63.5 6 -63 10.5 -57 C14.5 -46 13 -24 11.5 -2 Z'],
   ['head', 1, 'neck', 1, 0, -56, 'skin', 'center', 'M-5 -53 L-4.5 -58.5 C-14.5 -61 -13.5 -82.5 0.5 -82 C12 -81.5 14 -71 12.5 -67 L14.5 -63.5 L11.5 -62 C10.5 -58.5 7 -57.5 4.5 -57.5 L5 -53 Z'],
-  ['upperArmNear', 1, 'shoulderNear', -1, 0, -52, 'shirt', 'near', 'M-6 -56 C-7 -44 -6.5 -28 -5 -17 L5.5 -17 C6 -30 7 -44 6.5 -56 C3 -59.5 -3 -59 -6 -56 Z'],
+  ['upperArmNear', 1, 'shoulderNear', -1, 0, -52, 'sleeve', 'near', 'M-6 -56 C-7 -44 -6.5 -28 -5 -17 L5.5 -17 C6 -30 7 -44 6.5 -56 C3 -59.5 -3 -59 -6 -56 Z'],
   ['forearmNear', 3, 'elbowNear', -1, 0, -18, 'skin', 'near', 'M-4.5 -21 C-1.5 -22.5 2.5 -22 4.5 -20.5 C4.5 -8 4.2 4 3.8 12.5 L-4 12.5 C-4.4 4 -4.7 -8 -4.5 -21 Z'],
   ['handNear', 4, 'wristNear', -1, 0, 12, 'skin', 'near', 'M-4 10.5 C-6 16 -5 22 -1 25 C3 25.5 6 21 5 16 L4 10.5 Z'],
   ['upperArmFar', 1, 'shoulderFar', -1, 0, -52, 'shirt', 'far', 'M-6 -56 C-7 -44 -6.5 -28 -5 -17 L5.5 -17 C6 -30 7 -44 6.5 -56 C3 -59.5 -3 -59 -6 -56 Z'],
@@ -31,7 +31,7 @@ const FOOT = {part: 11, offset: [0, 0]};
 export const MOVES = {
   squat: {anchor: FOOT, at: [104, 220], hold: 'goblet', ms: 2300, start: [0, 0, 0, 24, 142, 0, 22, 142, 0, 0, 0, 0, 0, 0, 0], end: [40, 5, -25, 40, 136, 0, 38, 136, 0, 115, 110, 35, 115, 110, 35]},
   row: {box: '10 74 220 164', anchor: FOOT, at: [96, 220], hold: 'near', ms: 1900, start: [64, 3, -22, 67, 4, 0, 74, 6, 0, 82, 30, 12, 82, 30, 12], end: [62, 2, -20, -18, 98, 0, 74, 6, 0, 80, 30, 12, 80, 30, 12]},
-  press: {box: '10 104 220 134', anchor: {part: 0, offset: [-12, 0]}, at: [128, 212], hold: 'both', ms: 2100, start: [-90, 0, 8, 90, 4, 0, 86, 4, 0, 48, 104, -34, 40, 100, -30], end: [-90, 0, 8, 16, 100, 0, 12, 100, 0, 48, 104, -34, 40, 100, -30]},
+  press: {box: '10 104 220 134', anchor: {part: 0, offset: [-12, 0]}, at: [128, 212], hold: 'both', ms: 2100, start: [-90, 0, 8, 90, 4, 0, 86, 4, 0, 48, 104, -34, 40, 100, -30], end: [-90, 0, 8, 14, 78, 0, 10, 80, 0, 48, 104, -34, 40, 100, -30]},
   carry: {anchor: FOOT, at: [104, 220], hold: 'near', ms: 1500, walk: true, start: [2, 0, -2, 2, 2, 0, -16, 12, 0, 20, 6, -13, -18, 14, 16], end: [2, 0, -2, 3, 2, 0, 18, 12, 0, -18, 14, 16, 20, 6, -13]},
   stand: {anchor: FOOT, at: [104, 220], ms: 1200, start: [0, 0, 0, 4, 2, 0, -3, 2, 0, 0, 0, 0, 0, 0, 0], end: [0, 0, 0, 4, 2, 0, -3, 2, 0, 0, 0, 0, 0, 0, 0]}
 };
@@ -41,7 +41,7 @@ const PLACES = {
   squat: [[9, 0, 20, 8.5, 20], [0, -4, 2, 9, 8]],
   row: [[1, -6, -40, 6.5, 19], [3, -1, -38, 5, 12]],
   press: [[1, 5, -46, 7, 11], [3, 1, -36, 5.5, 14]],
-  carry: [[4, 0, -4, 4, 13], [1, 2, -20, 8, 12]],
+  carry: [[4, 0, -4, 4, 13], [1, 7, -22, 4.5, 14]],
   stand: []
 };
 
@@ -71,26 +71,26 @@ function place(name, part) {
 }
 
 // Four people, one for each movement, so the session is not all one body. Tones: near, then far.
-const TIED = 'M-8 -60C-17 -78 -7 -89 3 -87 12 -86 15 -78 12 -73 5 -78 -1 -74 -2 -66-3 -62-5 -60-8 -60ZM-10 -90.5A6.5 6.5 0 1 0 -10 -77.5 6.5 6.5 0 1 0 -10 -90.5Z';
+const TIED = 'M-8 -60C-17 -78 -7 -89 3 -87 12 -86 15 -78 12 -73 5 -78 -1 -74 -2 -66-3 -62-5 -60-8 -60ZM-10 -90.5A6.5 6.5 0 1 1 -10 -77.5 6.5 6.5 0 1 1 -10 -90.5Z';
 const SHORT = 'M-8.5 -63C-16 -78 -7 -88 3 -86.5 11 -86 14.5 -80 12.5 -75.5 6 -79 1 -76 -.5 -70-2.5 -66-5 -63-8.5 -63Z';
 const BOB = 'M-11 -54C-19 -72 -9 -90 3 -88 13 -87 15 -78 12 -73 5 -78 0 -74 -1 -66 0 -58-4 -53-11 -54Z';
 const PEOPLE = {
-  squat: {hair: TIED, tint: '#b9b0b8', skin: ['#cf9a74', '#b37f5b'], shirt: ['#7a4069', '#5b2a4e']},
-  row: {hair: SHORT, tint: '#4a3a40', skin: ['#8a5a3c', '#734830'], shirt: ['#a8789a', '#8a5c7d']},
-  press: {hair: SHORT, tint: '#c9c2c4', skin: ['#d9a883', '#bd8c69'], shirt: ['#5b2a4e', '#47203d']},
-  carry: {hair: BOB, tint: '#7d4a2c', skin: ['#c98d63', '#ad7550'], shirt: ['#7a4069', '#5b2a4e']}
+  squat: {hair: TIED, tint: '#b9b0b8', skin: ['#cf9a74', '#b37f5b'], shirt: ['#7a4069', '#5b2a4e'], sleeve: ['#9a6089']},
+  row: {hair: SHORT, tint: '#4a3a40', skin: ['#8a5a3c', '#734830'], shirt: ['#a8789a', '#8a5c7d'], sleeve: ['#c39db7']},
+  press: {hair: SHORT, tint: '#c9c2c4', skin: ['#d9a883', '#bd8c69'], shirt: ['#5b2a4e', '#47203d'], sleeve: ['#7a4069']},
+  carry: {hair: BOB, tint: '#7d4a2c', skin: ['#c98d63', '#ad7550'], shirt: ['#7a4069', '#5b2a4e'], sleeve: ['#9a6089']}
 };
 PEOPLE.stand = PEOPLE.squat;
-const bell = (x, y, size) => `<g><rect x="${x - size}" y="${y - 3}" width="${size * 2}" height="6" rx="3" fill="#3f1c36"/><rect x="${x - size}" y="${y - 9}" width="9" height="18" rx="4" fill="#e0a33b"/><rect x="${x + size - 9}" y="${y - 9}" width="9" height="18" rx="4" fill="#e0a33b"/></g>`;
+const bell = (x, y, size) => `<g><rect x="${x - size}" y="${y - 3}" width="${size * 2}" height="6" rx="3" fill="#a8949f"/><rect x="${x - size}" y="${y - 9}" width="9" height="18" rx="4" fill="#3a1731"/><rect x="${x + size - 9}" y="${y - 9}" width="9" height="18" rx="4" fill="#3a1731"/></g>`;
 const held = {
-  goblet: {5: `<rect x="-9" y="12" width="18" height="12" rx="5" fill="#e0a33b"/><rect x="-4" y="22" width="8" height="10" rx="3" fill="#3f1c36"/><rect x="-9" y="30" width="18" height="12" rx="5" fill="#e0a33b"/>`},
+  goblet: {5: `<rect x="-9" y="12" width="18" height="12" rx="4" fill="#3a1731"/><rect x="-4" y="22" width="8" height="10" rx="3" fill="#a8949f"/><rect x="-9" y="30" width="18" height="12" rx="4" fill="#3a1731"/>`},
   near: {5: bell(0, 20, 17)},
   both: {5: bell(0, 20, 12), 8: bell(0, 20, 12)}
 };
 
 /** A figure as SVG, standing in the first pose of its movement. Decorative unless a title is given. */
-export function figure(name, {title = '', ground = true, box = MOVES[name].box ?? '10 34 220 204'} = {}) {
-  const who = PEOPLE[name], spots = place(name, 0), props = held[MOVES[name].hold] ?? {};
+export function figure(name, {title = '', ground = true, bare = false, box = MOVES[name].box ?? '10 34 220 204'} = {}) {
+  const who = PEOPLE[name], spots = place(name, 0), props = bare ? {} : held[MOVES[name].hold] ?? {};
   const cards = PAINT.map(index => {
     const [, , , , , , tone, side, outline] = PARTS[index];
     const patches = PLACES[name].filter(([card]) => card === index).map(([, x, y, rx, ry]) => `<ellipse class="sw-felt" cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#f0b84f"/>`).join('');

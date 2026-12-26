@@ -1,6 +1,6 @@
 // The curtain, plant and paper slip in the opening room. The same drawing function makes the
 // still picture in the page and every moving frame, so the two always meet.
-import {gust, sail, scatter, calm} from './second-wind-breeze.mjs';
+import {gust, sail, scatter, calm, watch} from './second-wind-breeze.mjs';
 
 const round = value => Math.round(value * 10) / 10;
 function curtain({top, hem, drop, reach, lift, tones, bands}) {
@@ -33,6 +33,7 @@ export const curtains = {
 };
 
 export function start() {
+  watch(document.querySelector('.sw-hero-app'), () => document.querySelector('.sw-hero').classList.add('is-changed'), {threshold: .45});
   const room = document.querySelector('.sw-hero'), slip = room.querySelector('[data-slip]'), plant = room.querySelector('[data-sway]');
   const drapes = [...room.querySelectorAll('[data-drape]')].map(group => [curtains[group.dataset.drape], [...group.children]]);
   sail(room, (force, time) => {

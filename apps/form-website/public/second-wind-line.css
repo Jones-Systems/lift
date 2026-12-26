@@ -51,7 +51,6 @@
 .sw-l-board-total strong{font-size:44px;font-weight:400;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .sw-l-board-friday{position:absolute;isolation:isolate;left:-16px;top:-46px;padding:12px 28px 13px 20px;font-size:21px;rotate:2deg}
 .sw-l-board-today{isolation:isolate}
-.sw-l-house{position:absolute;left:74%;bottom:max(92px,5.8vw);width:134px;margin-left:-67px}
 .sw-l-basket{position:absolute;z-index:1;left:-14px;bottom:36px;width:140px}
 
 /* One piece of the session */
@@ -96,6 +95,7 @@
 .sw-l-mark :is(.is-more,.is-swap),[data-label=added] .sw-l-mark .is-less,[data-label=swapped] .sw-l-mark .is-less{display:none}
 [data-label=added] .sw-l-mark .is-more,[data-label=swapped] .sw-l-mark .is-swap{display:inline}
 .sw-l-small{position:relative;z-index:1;display:grid;grid-template-columns:minmax(200px,300px) minmax(0,1fr) auto;align-items:center;gap:10px 40px;padding:26px 0 78px}
+.sw-l-ruler{position:relative;height:20px}.sw-l-ruler span{position:absolute;translate:-50%}.sw-l-ruler span:nth-child(1){left:0;translate:0}.sw-l-ruler span:nth-child(2){left:40%}.sw-l-ruler span:nth-child(3){left:70%}.sw-l-ruler span:nth-child(4){right:0;translate:0}
 .sw-l-ribbon p{margin:7px 0 0;font-size:15px;color:#f8e7c4}
 .sw-adapt .k-bar{height:12px;border-radius:12px;background:rgb(255 253 248/.14)}
 .sw-adapt .bar-seg{box-shadow:inset -2px 0 0 var(--sw-grass)}
@@ -123,7 +123,6 @@
   .sw-adapt .k-undo{padding-inline:16px}
   .sw-line{--mode:m;--slot:var(--m-slot);--tall:var(--m-tall);--rows:var(--m-rows);--scale:clamp(26px,3.5svh,34px);--sag:24px;--foot:56px;--cloth:144px}
   .sw-l-rope,.sw-l-post,.sw-l-cloth{--x:var(--m-x);--row:var(--m-row);--up:var(--m-up);--on:var(--m-on);--dip:var(--m-dip);--a:var(--m-a);--b:var(--m-b)}
-  .sw-l-house{left:88%}
 }
 @media(max-width:959px){
   .sw-l-air{grid-template-columns:1fr}
@@ -138,7 +137,6 @@
   .sw-l-board-total{display:inline;margin:0;font-size:16px}
   .sw-l-board-total strong{font-size:30px}
   .sw-l-board-friday{left:2px;top:-25px;padding:8px 18px 9px 13px;font-size:18px}
-  .sw-l-house{display:none}
   .sw-l-basket{left:auto;right:4px;bottom:22px;width:84px;z-index:0}
   .sw-l-noon{right:-70px;bottom:auto;top:60px;width:330px;height:330px;opacity:.75}
   .sw-l-hills{height:min(340px,62%)}

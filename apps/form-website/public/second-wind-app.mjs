@@ -29,7 +29,7 @@ const pieces = session => { const longest = Math.max(...session.blocks.map(block
 export const screens = {
   today(state) {
     const session = buildSession(state);
-    return screen('today', 'form', session.day, `<p class="sw-app-big">Let’s make room to move.</p>${figure(session.mode === 'calm' ? 'stand' : 'squat')}<div class="sw-app-card"><strong>${esc(session.title)}</strong><span>${esc(facts(session))}</span></div><p class="sw-app-go">Start ${session.minutes}-minute workout</p><p class="sw-app-sub"><strong>This week</strong><span>1 of 3 workouts recorded</span></p>${strip(state, 'wed')}`);
+    return screen('today', 'form', session.day, `<p class="sw-app-big">Let’s make room to move.</p>${figure(session.mode === 'calm' ? 'stand' : 'squat', {bare: state.equipment === 'bodyweight'})}<div class="sw-app-card"><strong>${esc(session.title)}</strong><span>${esc(facts(session))}</span></div><p class="sw-app-go">Start ${session.minutes}-minute workout</p><p class="sw-app-sub"><strong>This week</strong><span>1 of 3 workouts recorded</span></p>${strip(state, 'wed')}`);
   },
   plan(state, {day = 'wed'} = {}) {
     const week = weekFor(state), kind = week[day], name = DAYS.find(([id]) => id === day)[2];
@@ -43,12 +43,14 @@ export const screens = {
       : `<p class="sw-app-mid">${esc(session.title)}</p><p class="sw-app-meta">${kind === 'done' ? 'Recorded. ' : ''}${esc(facts(session))}</p>${carried ? '<p class="sw-app-note">Wednesday’s carry lands here too.</p>' : ''}${own && day === 'wed' && session.changed ? `<p class="sw-app-note">${esc(session.why.find(line => state.equipment !== 'dumbbells' && Number(state.minutes) === 35 && /^With /.test(line)) ?? session.why[0])}</p>` : ''}${pieces(session)}`;
     return screen('plan', 'Plan', name, `${strip(state, day)}${body}`);
   },
-  workout(state, {move = 'squat', done = 1} = {}) {
-    const session = buildSession({...state, mode: 'strength'}), block = session.blocks.find(item => item.id === move && item.minutes) ?? session.blocks.find(item => item.id === 'squat');
+  workout(state, {move = 'squat', done = 1, live = false} = {}) {
+    // A movement that was moved to Friday is shown there, in its full version.
+    const today = buildSession({...state, mode: 'strength'}), moved = today.blocks.some(item => item.id === move && !item.minutes);
+    const session = moved ? buildSession({...state, mode: 'strength', minutes: 35}) : today, block = session.blocks.find(item => item.id === move && item.minutes) ?? session.blocks.find(item => item.id === 'squat');
     const sets = Math.min(3, Number(block.detail.match(/^(\d+)/)?.[1] ?? 3)), reps = block.detail.match(/of (\d+)/)?.[1], logged = Math.min(done, sets);
     const chips = Array.from({length: sets}, (_, index) => `<span class="${index < logged ? 'is-done' : index === logged ? 'is-next' : ''}"><em>${index + 1}</em></span>`).join('');
     const loaded = state.equipment !== 'bodyweight';
-    return screen('workout', 'Workout', `${session.minutes} minutes`, `<p class="sw-app-mid">${esc(block.name)}</p><p class="sw-app-meta">${esc(block.role)} · ${esc(block.detail)}</p>${figure(moveOf[block.id])}<div class="sw-app-chips"><small>Sets</small>${chips}</div><div class="sw-app-fields">${reps ? `<p><small>Reps</small><b>${reps}</b></p>` : '<p><small>Lengths</small><b>1</b></p>'}${loaded ? '<p><small>Weight, kg</small><b>12</b></p>' : '<p><small>Weight</small><b class="is-word">Yours</b></p>'}</div><p class="sw-app-go">${logged === sets ? 'Next movement' : 'Confirm set'}</p>`);
+    return screen('workout', 'Workout', moved ? 'Friday' : `${session.minutes} minutes`, `<p class="sw-app-mid">${esc(block.name)}</p><p class="sw-app-meta">${esc(block.role)} · ${esc(block.detail)}</p>${figure(moveOf[block.id], {bare: state.equipment === 'bodyweight'})}<div class="sw-app-chips"><small>Sets</small>${chips}</div><div class="sw-app-fields">${reps ? `<p><small>Reps</small><b>${reps}</b></p>` : '<p><small>Lengths</small><b>1</b></p>'}${loaded ? '<p><small>Weight, kg</small><b>12</b></p>' : '<p><small>Weight</small><b class="is-word">Yours</b></p>'}</div>${live ? '<button type="button" class="sw-app-go" data-app-set>' : '<p class="sw-app-go">'}${logged === sets ? 'Next movement' : `Confirm set ${logged + 1}`}${live ? '</button>' : '</p>'}`);
   },
   progress({weeks = [2, 3, 2]} = {}) {
     const most = Math.max(...weeks);

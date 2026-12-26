@@ -43,9 +43,10 @@
 .variant-second-wind .v-button:active{translate:0 3px}
 
 /* Arrivals: things lean into the wind until they reach the screen, then settle. Text is never faded. */
-.sw-breezy [data-arrive]{transition:translate .95s cubic-bezier(.2,1.5,.38,1) var(--sw-late,0s),rotate 1.15s cubic-bezier(.25,1.9,.4,1) var(--sw-late,0s)}
-.sw-breezy [data-arrive]:not(.is-here){translate:-38px 10px;rotate:-1.6deg}
-.sw-breezy [data-arrive=lift]:not(.is-here){translate:-14px 56px;rotate:2.4deg}
+.sw-breezy [data-arrive]{transition:translate .9s cubic-bezier(.2,1.2,.38,1) var(--sw-late,0s),rotate 1.05s cubic-bezier(.25,1.3,.4,1) var(--sw-late,0s)}
+.sw-breezy [data-arrive]:not(.is-here){translate:-26px 6px;rotate:-.8deg}
+.sw-breezy [data-arrive=lift]:not(.is-here){translate:-10px 44px;rotate:1.6deg}
+@media(max-width:760px){.sw-breezy [data-arrive]:not(.is-here){translate:-8px 8px;rotate:0deg}.sw-breezy [data-arrive=lift]:not(.is-here){translate:0 30px;rotate:1deg}}
 .sw-air{position:absolute;z-index:4;inset:0 0 auto;height:0;overflow-x:clip;overflow-y:visible;pointer-events:none}
 .sw-loose-leaf{position:absolute;z-index:4;pointer-events:none}
 .sw-hero>.sw-loose-leaf{z-index:0}
@@ -65,7 +66,7 @@
 .sw-swash path{stroke-dasharray:1 1.1}
 .sw-swash-under{stroke-width:10}
 .sw-swash-run{stroke-width:3;opacity:.75}
-.sw-swash-low{stroke-width:2;opacity:.4}
+.sw-swash-low{display:none}
 .sw-hero-app{position:absolute;z-index:2;left:15.5%;bottom:5.5%;width:clamp(200px,28%,262px)}
 .sw-hero-before{position:absolute;z-index:2;inset:0;visibility:hidden;transform-origin:0 100%}
 .sw-slip{position:absolute;z-index:2;left:41%;top:56%;display:grid;gap:5px;width:min(218px,28%);padding:28px 18px 16px;border-radius:4px 26px 26px 26px/4px 22px 30px 26px;background:var(--sw-paper);box-shadow:0 20px 40px rgb(74 31 63/.16);transform-origin:50% 8px;rotate:-1.5deg}
@@ -85,10 +86,10 @@
 @keyframes sw-blown{from{visibility:visible;transform:none}to{visibility:hidden;transform:translate(118%,-12%) rotate(14deg)}}
 @keyframes sw-rise{from{transform:translateY(170px)}}
 @keyframes sw-dawn{from{opacity:.15}}
-@media(max-width:1100px) and (min-width:761px){
-  .sw-hero{min-height:720px}.sw-hero-art{right:-96px}.sw-hero-copy>:not(h1){max-width:430px}.sw-slip{display:none}.sw-hero-app{left:16%}
+@media(max-width:1100px) and (min-width:921px){
+  .sw-hero{min-height:720px}.sw-hero-art{right:-96px}.sw-hero-copy>:not(h1){max-width:400px}.sw-hero-app{left:22%;width:216px}.sw-hero-app .sw-app-note{display:none}.sw-slip{left:53%;top:60%;width:172px}
 }
-@media(max-width:760px){
+@media(max-width:920px){
   .sw-hero{display:block;min-height:0;margin-top:0;padding-top:26px;background:linear-gradient(#fbf5ea 40%,#fdeccb)}
   .sw-hero h1{margin-bottom:38px;font-size:clamp(38px,12vw,72px)}
   .sw-hero-copy{padding-block:0 0}
@@ -97,11 +98,16 @@
   .sw-hero-art{position:relative;inset:auto;height:462px;aspect-ratio:auto;margin-top:-10px}
   .sw-window{width:482px;height:460px;margin-left:calc(50% - 158px)}
   .sw-floor{inset:auto 0 0;height:74px}
-  .sw-hero-app{left:16px;bottom:16px;width:200px}
+  .sw-hero-app{left:16px;bottom:20px;width:200px}
   .sw-slip{left:auto;right:10px;top:auto;bottom:18px;width:150px;padding:26px 14px 14px}
   .sw-note-text{font-size:19px}
+  .sw-hero-app .sw-app-note{display:none}
+  /* On a phone the change waits until most of the app is on screen. */
+  .sw-breezy .sw-hero-before{visibility:visible;animation:none}
+  .sw-breezy .is-changed .sw-hero-before{visibility:hidden;animation:sw-blown .9s cubic-bezier(.5,0,.75,.6) .5s both}
 }
 /* Every link in the footer, and the name, is tall enough for a thumb. */
 .variant-second-wind .v-logo{min-height:44px;align-items:center}
 .variant-second-wind .v-logo-dot{margin-top:.42em}
 .variant-second-wind .v-footer nav a{min-height:44px;display:inline-flex;align-items:center}
+@media(min-width:600px) and (max-width:920px){.sw-hero h1{margin-bottom:58px}.sw-hero-art{height:490px}.sw-hero-app,.sw-slip{bottom:44px}.sw-hero-app{left:calc(50% - 250px)}.sw-slip{right:calc(50% - 250px)}.sw-window{margin-left:calc(50% - 130px)}}

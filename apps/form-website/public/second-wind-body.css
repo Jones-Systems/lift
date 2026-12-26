@@ -3,7 +3,7 @@
 .sw-body-field{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:44px;align-items:end;padding-bottom:20px}
 .sw-body-field::before{content:"";position:absolute;z-index:-1;inset:auto -60px 0;height:196px;border-radius:46% 54% 60% 40%/44% 34% 22% 24%;background:linear-gradient(#c4d6c9,#e4ede4)}
 .sw-body{z-index:0;overflow-x:clip}
-.sw-body-sun{position:absolute;z-index:-2;left:0;top:0;width:240px;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#f3c768 0 58%,rgb(243 199 104/.38) 59% 78%,rgb(243 199 104/.16) 79%)}
+.sw-body-sun{position:absolute;z-index:-2;left:0;top:0;width:240px;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#f3e3c3 0 62%,rgb(243 227 195/.5) 63%)}
 .sw-body-parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0;padding:0;list-style:none}
 .sw-body-parts li:nth-child(even){translate:0 -26px}
 .sw-body-part{display:grid;justify-items:start;width:100%;padding:0 6px 16px;border:0;border-radius:30px;background:none;text-align:left}
@@ -22,19 +22,22 @@
   .sw-body-field::before{height:44%}
 }
 @media(max-width:760px){
-  .sw-body{padding-block:44px 52px}
+  .sw-body{padding-block:44px 40px}
+  .sw-body .sw-section-head{margin-bottom:14px}
   .sw-body-field{display:block;padding-bottom:0}
-  .sw-body-field::before{inset:auto -20px 0;height:54%;border-radius:46% 54% 0 0/8% 5% 0 0}
-  .sw-body-parts{gap:6px}
-  .sw-body-part small{display:none}
-  .sw-body-part .sw-figure{width:calc(100% + 20px);margin:0 -10px}
-  .sw-body-parts li:nth-child(even){translate:0 -10px}
-  .sw-body-part{padding:0 0 4px}
-  .sw-body-part strong{font-size:22px}
-  /* The phone stands in the grass, so the changing part stays close to the choice. */
-  .sw-body-app{position:relative;height:400px;margin:20px -20px 0;overflow:hidden;translate:none}
-  .sw-body-app::after{content:"";position:absolute;inset:auto -12% 0;height:54px;border-radius:50% 50% 0 0/100% 100% 0 0;background:#b3c8ba}
+  .sw-body-field::before{inset:auto -20px 0;height:calc(100% - 78px);border-radius:46% 54% 0 0/6% 4% 0 0}
+  /* Four across, so everyone is in view and the app stands right underneath. */
+  .sw-body-parts{grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin-inline:-8px}
+  .sw-body-parts li:nth-child(even){translate:none}
+  .sw-body-part{padding:0 2px 8px;justify-items:center;align-content:start;text-align:center}
+  .sw-body-part .sw-figure{width:calc(100% + 26px);margin:0 -13px}
+  .sw-body-part[aria-pressed=true] .sw-figure{scale:1.06}
+  .sw-body-part strong{font-size:18px;text-decoration-thickness:3px;text-underline-offset:4px}
+  .sw-body-part span,.sw-body-part small{display:none}
+  .sw-body-app{margin-top:14px;padding-bottom:26px;translate:none}
+  .sw-body-app .sw-phone{width:276px}
   .sw-body>.v-container>.sw-fine{margin-top:18px}
-  .sw-body-app .sw-phone{width:270px}
 }
-@media(min-width:1001px){.sw-body-field{margin-top:-112px}.sw-body .sw-section-head{max-width:760px}}
+.sw-app-chips .is-just{animation:sw-filled .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes sw-filled{from{scale:.6}}
+@media(min-width:1001px){.sw-body-field{margin-top:-112px}.sw-body .sw-section-head{max-width:min(760px,100% - 330px)}}

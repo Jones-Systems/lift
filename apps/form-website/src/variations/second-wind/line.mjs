@@ -22,8 +22,6 @@ const swaying = (sway, x, y, art) => `<g data-sway="${sway}" style="transform-or
 
 const cloud = (name, d) => `<svg class="sw-l-cloud ${name}" viewBox="0 0 220 70" ${hidden}><path d="${d}" fill="#fffdf8"/></svg>`;
 const sun = `<svg class="sw-l-noon" viewBox="0 0 400 400" ${hidden}><circle cx="200" cy="200" r="200" fill="#f3c768" opacity=".2"/><circle cx="200" cy="200" r="150" fill="#efb954" opacity=".32"/><circle cx="200" cy="200" r="104" fill="#e8b04a"/></svg>`;
-// The house on the hill is the one the page opens in, seen from outside.
-const house = `<svg class="sw-l-house" viewBox="1130 80 180 136" ${hidden}><path d="M1154 214v-62l66-30 66 30v62z" fill="#fbf1e0"/><path d="M1140 158l80-38 80 38-4 8-76-35-76 35z" fill="#5b2a4e"/><path d="M1250 126v-20h13v26z" fill="#5b2a4e"/><path d="M1212 214v-34a14 14 0 0 1 28 0v34z" fill="#3f6256"/><path d="M1172 178h22v20h-22zM1254 178h18v20h-18z" fill="#e8b04a"/></svg>`;
 const trees = '<g fill="#5f7f73"><path d="M1318 222c-20-8-30-32-26-60 4-26 16-44 28-44s24 18 27 44c3 28-8 52-29 60z"/><path d="M1364 226c-14-6-22-24-19-44 3-18 12-30 20-30s17 12 20 30c2 20-6 38-21 44z" fill="#7f9a8c"/><path d="M150 236c-22-8-34-36-29-68 4-30 18-48 31-48s26 18 30 48c4 32-9 60-32 68z"/><path d="M96 246c-15-6-24-26-21-48 3-20 13-34 23-34s19 14 21 34c3 22-6 42-23 48z" fill="#7f9a8c"/></g><path d="M1319 240v-84M1364 240v-60M151 254v-94M97 262v-64" stroke="#3f6256" stroke-width="4" stroke-linecap="round"/>';
 const hills = `<svg class="sw-l-hills" viewBox="0 0 1600 420" preserveAspectRatio="xMidYMax slice" ${hidden}><path d="M0 214c170-84 330-96 520-40s330 40 500-10 390-60 580 34v222H0z" fill="#c4d5ca"/>${trees}<path d="M0 262c210-62 420-58 640-16s420 40 610-12 260-30 350-10v196H0z" fill="#a3bcae"/><path d="M0 330c250-56 460-34 700-8s560 18 900-34v132H0z" fill="#86a394"/><g fill="#97b1a3"><ellipse cx="420" cy="352" rx="190" ry="7"/><ellipse cx="860" cy="362" rx="240" ry="7"/><ellipse cx="1300" cy="346" rx="150" ry="6"/></g></svg>`;
 // Clouds roll up over the edge of the floor above, so the room gives way to open sky.
@@ -45,7 +43,7 @@ const marks = {
 export const line = () => `<section class="sw-adapt" id="adapt" aria-labelledby="sw-adapt-title" ${kit.scope()}>
       ${cloudbank}
       <div class="sw-l-air v-container">
-        <header class="sw-l-air-head"><h2 id="sw-adapt-title" data-arrive>Short on time? <br>Watch the plan change.</h2><p data-arrive>This example session hangs on a washing line. The longer the cloth, the more minutes it takes.</p></header>
+        <header class="sw-l-air-head"><h2 id="sw-adapt-title" data-arrive>Short on time? <br>Watch the plan change.</h2><p data-arrive>Say you only have 20, and see what is kept, what is trimmed and why. The longer the cloth, the more minutes it gets.</p></header>
         <div class="sw-l-ask">
           <div class="sw-l-ask-first"><div class="sw-l-ask-time">${kit.shortcut()}<p class="sw-l-said" aria-hidden="true">“I only have 20 minutes today”</p></div>${kit.undo({label: 'Undo the last change'})}</div>
           <div class="sw-l-ask-more">${kit.minutes({legend: 'Time today'}).replace(' data-view="minute-options"', '')}${kit.equipment({legend: 'Equipment'})}</div>
@@ -54,7 +52,6 @@ export const line = () => `<section class="sw-adapt" id="adapt" aria-labelledby=
       <div class="sw-l-yard">
         ${sun}${cloud('sw-l-cloud-a', 'M6 44c30-10 62-6 88-12s60-10 82 2 30 6 38 10c-40 8-168 8-208 0zM60 60c30-6 70-4 104 0-30 5-76 5-104 0z')}${cloud('sw-l-cloud-b', 'M10 40c34-8 58-4 84-10s62-6 78 2 26 6 36 8c-46 8-152 8-198 0z')}${hills}${breath}
         <div class="sw-line" style="${styles.line(plan)}">
-          ${house}
           <div class="sw-l-rig" aria-hidden="true">${posts}${ropes}</div>
           <p class="sw-l-board sw-l-board-today"><span data-view="day">${session.day}</span> <span class="sw-l-board-total"><strong data-view="total">${session.minutes}</strong> min</span></p>
           ${basket}
@@ -69,7 +66,7 @@ export const line = () => `<section class="sw-adapt" id="adapt" aria-labelledby=
           <section class="sw-l-trimmed" data-arrive><h3>${marks.trimmed}<span data-view="trimmed-label">${session.label}</span></h3><ul data-view="trimmed">${views.list(session.trimmed)}</ul></section>
         </div>
         <div class="sw-l-small v-container">
-          <div class="sw-l-ribbon"><div class="k-bar" data-view="bar" aria-hidden="true">${views.bar(session)}</div><p data-giveback>The whole 35 minutes</p></div>
+          <div class="sw-l-ribbon"><div class="k-bar" data-view="bar" aria-hidden="true">${views.bar(session)}</div><p class="sw-l-ruler" aria-hidden="true"><span>0</span><span>20</span><span>35</span><span>50 min</span></p><p data-giveback>The whole 35 minutes</p></div>
           <div class="sw-l-small-words">${kit.status('Today’s example is 35 minutes with dumbbells. Nothing you change is saved.')}<p class="sw-fine">A fictional example with made-up targets. Not exercise instruction or a personal plan.</p></div>
           ${kit.reset({label: 'Back to 35 minutes'})}
         </div>

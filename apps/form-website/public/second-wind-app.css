@@ -14,6 +14,8 @@
 .sw-app-card{display:grid;gap:1px;padding:4cqi 5cqi;border-radius:6cqi 6cqi 6cqi 2cqi;background:var(--sw-honey-soft)}
 .sw-app-card strong{font-family:var(--sw-display);font-size:6cqi;font-weight:400}
 .sw-app-card span{color:var(--sw-muted)}
+.sw-phone button.sw-app-go{min-height:46px;border:0;font:inherit;font-weight:600;cursor:pointer}
+.sw-phone button.sw-app-go:active{translate:0 2px}
 .sw-phone .sw-app-go{padding:3.6cqi;border-radius:99px;background:var(--sw-euc);color:var(--sw-paper);font-weight:600;text-align:center}
 .sw-app-sub{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;color:var(--sw-muted)}
 .sw-app-sub strong{color:var(--sw-ink)}
@@ -30,13 +32,13 @@
 .sw-app-pieces li{position:relative;display:grid;grid-template-columns:9cqi minmax(0,1fr);align-items:center;gap:2cqi;min-height:12cqi;padding:0 3cqi}
 .sw-app-pieces i{position:absolute;inset:0 auto 0 0;width:calc(22% + 78%*var(--long));border-radius:2cqi 6cqi 6cqi 2cqi;background:var(--sw-sand);transform-origin:0 50%}
 .sw-app-pieces b,.sw-app-pieces span{position:relative}
-.sw-app-pieces b{font-family:var(--sw-display);font-size:6cqi;font-weight:400}
+.sw-app-pieces b{font-family:var(--sw-display);font-size:max(15px,6cqi);font-weight:400}
 .sw-app-pieces span{line-height:1.15;font-weight:600}
 .sw-app-pieces small{display:block;font-size:max(13px,4.7cqi);font-weight:400;color:var(--sw-muted)}
 .sw-app-pieces :is([data-id=squat],[data-id=spine]) i{background:#e6cbdc}.sw-app-pieces :is([data-id=pull],[data-id=hips]) i{background:#efdce8}.sw-app-pieces :is([data-id=push],[data-id=shoulders]) i{background:var(--sw-plum-soft)}
 .sw-app-pieces [data-id=carry] i{background:var(--sw-honey-soft)}
 .sw-app-pieces :is([data-id=single],[data-id=mobility]) i{background:var(--sw-euc-soft)}
-.sw-app-pieces .is-moved{opacity:.75}
+.sw-app-pieces .is-moved i{opacity:.6}
 .sw-app-pieces.is-long li{min-height:8cqi}.sw-app-pieces.is-long small{display:none}
 .sw-app-rest{display:grid;gap:2cqi;margin:auto 0;text-align:center}
 .sw-app-chips{display:flex;align-items:center;gap:2.4cqi}
