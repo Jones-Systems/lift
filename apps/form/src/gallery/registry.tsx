@@ -4,6 +4,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { BodyGalleryPage } from '../body/BodyGalleryPage';
+import { EasyViewGallery } from '../features/easy-view/EasyViewGallery';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
@@ -81,6 +82,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
+  },
+  {
+    id: 'easy-to-see',
+    title: 'Big view',
+    description: 'Three easier ways to see Today, a workout, rest, the finish, Progress and history, beside Open Mat as it is, from invented training.',
+    Component: EasyViewGallery,
   },
 ];
 

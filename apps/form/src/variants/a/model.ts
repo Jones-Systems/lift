@@ -147,9 +147,9 @@ export function initialState(): State {
 export const FIXTURE_STATES: Record<ScreenId, readonly string[]> = {
   today: ['default'],
   plan: ['default', 'rest-day', 'changed'],
-  workout: ['default', 'field-error', 'resting', 'finish-review'],
+  workout: ['default', 'field-error', 'resting', 'finish-review', 'finish-all'],
   coach: ['default', 'review', 'applied'],
-  progress: ['default', 'empty'],
+  progress: ['default', 'empty', 'history'],
 };
 
 export function launchState(screen: ScreenId, fixture?: string): State {
@@ -175,12 +175,18 @@ export function launchState(screen: ScreenId, fixture?: string): State {
       s.session = { status: 'active', move: 0, set: 3, restEndsAt: null, frozenRest: null };
       s.sheet = 'finish';
     }
+    if (state === 'finish-all') {
+      s.confirmed = MOVES.flatMap((move, index) => Array.from({ length: move.full }, (_, set) => ({ move: index, set: set + 1, reps: move.defReps, kg: move.kg })));
+      s.session = { status: 'complete', move: MOVES.length - 1, set: MOVES[MOVES.length - 1].full, restEndsAt: null, frozenRest: null };
+      s.sheet = 'finish';
+    }
   }
   if (screen === 'coach' && state === 'review') { s.sheet = 'adjust'; s.sheetFrom = 'coach'; }
   if (screen === 'coach' && state === 'applied') {
     s.plan = 'short';
     s.notice = { tab: 'coach', kind: 'success', text: '20-minute option applied to today.', undo: true };
   }
+  if (screen === 'progress' && state === 'history') { s.sheet = 'history'; s.historyOpen = s.history[0].id; }
   if (screen === 'progress' && state === 'empty') { s.history = []; s.emptyHistory = true; }
   return s;
 }
