@@ -2,7 +2,7 @@ import { StyleSheet } from 'react-native';
 
 export const palettes = {
   harbor: { ink: '#103831', accent: '#086751', band: '#D9F6EB', surface: '#EFF8F4' },
-  tempo: { ink: '#192C51', accent: '#304FB4', band: '#E1EAFF', surface: '#F0F4FE' },
+  tempo: { ink: '#153B34', accent: '#0B6957', band: '#FFF0CB', surface: '#EDF4EE' },
 };
 
 export const wheel = {

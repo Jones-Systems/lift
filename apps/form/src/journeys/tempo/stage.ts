@@ -1,0 +1,23 @@
+import { createContext, useContext } from 'react';
+import type { PreviewScreen } from './preview';
+import type { Topic } from './store';
+
+/** Tempo-wide requests. Nothing here starts a workout by itself: `start` opens the confirmation. */
+export type StageApi = {
+  opening?: PreviewScreen; temporary: boolean;
+  start(): void; snack(): void;
+  /** Opens Coach, with help for a paused workout when a topic is given. */
+  coach(topic?: Topic): void; topic: Topic; clearTopic(): void;
+  /** Opens History with one workout already unfolded. */
+  history(sessionId?: string): void; focus?: string;
+  /** Opens Plan with the workout in edit mode. */
+  edit(): void; editing: boolean; doneEditing(): void;
+  /** -1, 0 or 1: which way the last page change travelled. */
+  direction: number;
+};
+export const Stage = createContext<StageApi | null>(null);
+export function useStage() {
+  const stage = useContext(Stage);
+  if (!stage) throw new Error('Tempo stage is missing.');
+  return stage;
+}

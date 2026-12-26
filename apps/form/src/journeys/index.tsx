@@ -11,6 +11,7 @@ import { Action, Appearance, Choice, Copy, Link, Screen, Well } from './shared/u
 import { Icon } from './shared/Icon';
 import { palettes, s, veil } from './shared/tokens';
 import { Bands } from './tempo/Bands';
+import { previewSeed } from './tempo/preview';
 
 function ProfileRecovery({ state, back, variant }: { state: Recovery; back?: () => void; variant: Direction }) {
   const [confirm, setConfirm] = useState(false);
@@ -79,13 +80,14 @@ export function Journeys({ launch, onExit, exitLabel = 'Back to sign in' }: {
 }) {
   const [variant, choose] = useState(launch.variant);
   const [scenario, setScenario] = useState(launch.scenario);
+  const [seed] = useState(() => previewSeed(launch.screen));
   // In the offline comparison the outer toolbar owns switching. Swapping a
   // frame here could mount two independent writers for the same sample.
   const back = launch.embedded ? undefined : () => choose(null);
   if (variant && !launch.local) return <AccountHome variant={variant} />;
-  if (variant) return <SampleHome variant={variant} scenario={scenario}
+  if (variant) return <SampleHome variant={variant} scenario={scenario} seed={variant === 'tempo' ? seed : undefined}
     recover={state => <ProfileRecovery state={state} back={back} variant={variant} />}
-    render={(data, temporary) => <JourneyView data={data} compare={back} temporary={temporary} />} />;
+    render={(data, temporary) => <JourneyView data={data} compare={back} temporary={temporary} opening={variant === 'tempo' ? launch.screen : undefined} />} />;
   return <SafeAreaView style={[s.fill, s.chooser]}>
     <ScrollView contentContainerStyle={s.starter}>
       <View style={s.pair}>

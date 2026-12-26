@@ -7,6 +7,7 @@ import { Reflection, type ReflectionControls } from './account/reflection';
 import { Coach } from './coach';
 import { Harbor } from './harbor';
 import { Tempo } from './tempo';
+import type { PreviewScreen } from './tempo/preview';
 import { useJourney } from './navigation';
 import type { Journey } from './model';
 import type { JourneyPort } from './port';
@@ -20,7 +21,7 @@ import { Finish, Sets } from './shared/Workout';
 import { d, palettes, s } from './shared/tokens';
 import { Appearance, Copy, Notice } from './shared/ui';
 
-type Props = { data: JourneyPort; compare?: () => void; temporary?: boolean; ctx?: HomeSlotContext; feedback?: ReflectionControls };
+type Props = { data: JourneyPort; compare?: () => void; temporary?: boolean; opening?: PreviewScreen; ctx?: HomeSlotContext; feedback?: ReflectionControls };
 function Panel({ j, ctx, feedback, temporary, search, set }: {
   j: Journey; ctx?: HomeSlotContext; feedback?: ReflectionControls; temporary: boolean; search: Search; set(next: Search): void;
 }) {
@@ -42,7 +43,7 @@ function Panel({ j, ctx, feedback, temporary, search, set }: {
   }
 }
 
-export function JourneyView({ data, compare, ctx, feedback, temporary = false }: Props) {
+export function JourneyView({ data, compare, ctx, feedback, temporary = false, opening }: Props) {
   const { j, message, transition, nested, editor } = useJourney(data, compare);
   const [search, setSearch] = useState<Search>({ query: '', filter: 'All' });
   const t = useRef(new Animated.Value(1)).current;
@@ -76,8 +77,9 @@ export function JourneyView({ data, compare, ctx, feedback, temporary = false }:
     <Appearance value={{ variant: j.variant, large: data.prefs.largeText }}>
       <View style={[s.fill, s.clip, { backgroundColor: p.paper }]} testID={'journey-' + page}
         {...(canSwipe && Platform.OS === 'ios' ? swipe.panHandlers : {})}>
-        <Animated.View style={[s.fill, !j.quiet && style]}>
-          <Presentation j={j}>
+        <Animated.View style={[s.fill, // Tempo moves its own pages.
+          !j.quiet && j.variant !== 'tempo' && style]}>
+          <Presentation j={j} opening={opening} temporary={temporary}>
             {/* Opening a movement or cue from the review must preserve unsaved swaps and locks. */}
             {editor && <View style={page === editor.page ? s.fill : s.hidden}
               accessibilityElementsHidden={page !== editor.page} importantForAccessibility={page !== editor.page ? 'no-hide-descendants' : 'auto'}>

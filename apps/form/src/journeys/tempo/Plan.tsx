@@ -1,0 +1,173 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { View, type ScrollView } from 'react-native';
+import { useReduceMotion } from '../../features/shared/motionProvider';
+import { dayText } from '../dates';
+import type { Journey } from '../model';
+import type { Entry, Routine } from '../port';
+import { count } from '../progress/records';
+import { aims, routineFor } from '../sample/routine';
+import { Icon } from './Icon';
+import { Arrive, Squeeze } from './motion';
+import { planMotion, planStyle as p, step } from './plan.tokens';
+import { alternatives, useChanges } from './PlanChanges';
+import { PlanDays, planDays, type PlanDay } from './PlanDays';
+import { EditList, Lengths } from './PlanEdit';
+import { Glide, Rise, Unroll } from './PlanMotion';
+import { closed, PlanRow, type Panel } from './PlanRow';
+import { useScreenName } from './report';
+import { useStage } from './stage';
+import { targetsFor, useExtras } from './store';
+import { color, s } from './tokens';
+import { Action, CircleButton, Page, pending, Slashes, T, useLayout } from './ui';
+
+const sets = (plan: Routine) => plan.moves.reduce((n, move) => n + move.sets, 0);
+
+function Facts({ plan }: { plan: Routine }) {
+  return <View style={p.facts} accessible accessibilityLabel={`${plan.minutes} minutes, ${count(plan.moves.length, 'exercise')}, ${count(sets(plan), 'set')}`}>
+    <View style={p.fact}><Icon name="clock" size={18} /><T kind="label">{plan.minutes} min</T></View>
+    <View style={p.fact}><Icon name="bell" size={18} /><T kind="label">{count(plan.moves.length, 'exercise')}</T></View>
+    <View style={p.fact}><Slashes size={14} /><T kind="label">{count(sets(plan), 'set')}</T></View>
+  </View>;
+}
+
+function when(day: PlanDay, logged: number | null) {
+  const date = dayText(day.date, { weekday: 'long', month: 'short', day: 'numeric' }) + (day.time ? ' · ' + day.time : '');
+  if (!day.today) return date + (day.from ? ' · moved from ' + dayText(day.from, { weekday: 'short' }) : '');
+  if (logged !== null) return `In progress · ${count(logged, 'set')} logged`;
+  return day.done ? 'You trained today. Lovely.' : day.planned ? date : date + ' · open day';
+}
+
+export function Plan({ j }: { j: Journey }) {
+  const plan = j.data.paused?.routine ?? j.data.plan;
+  if (!plan || !j.data.sample) return <Page id="tempo-plan" tab>
+    <T kind="page" accessibilityRole="header">Plan</T>
+    <T style={[s.muted, s.top8]}>Choose how much time you have, and your workouts show up here.</T>
+    <Action label="Set up my week" onPress={() => j.go('setup')} style={s.top16} />
+  </Page>;
+  return <PlanBoard j={j} plan={plan} />;
+}
+
+function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
+  const { data } = j;
+  const sample = data.sample!, { paused, prefs } = data;
+  const stage = useStage();
+  const extras = useExtras();
+  const quiet = useReduceMotion();
+  const { large } = useLayout();
+  const days = planDays(j);
+  const [date, setDate] = useState(days[0].date);
+  const day = days.find(item => item.date === date) ?? days[0];
+  const editing = stage.editing && !paused;
+  const changes = useChanges(j, plan);
+  // Later days follow the weekly plan. Changes made for today stay with today.
+  const shown = day.today ? plan : routineFor(sample.setup, prefs.restSeconds, data.history, day.date);
+  const [open, setOpen] = useState<string | null>(stage.opening === 'exercise' ? plan.moves[0]?.key ?? null : null);
+  const [panel, setPanel] = useState<Panel>(closed);
+  const [why, setWhy] = useState(false);
+  useScreenName(open && !editing ? 'exercise' : null, 1);
+
+  const scroll = useRef<ScrollView>(null);
+  const page = useRef<View>(null);
+  const rows = useRef<Record<string, View | null>>({});
+  const reveal = (key: string) => {
+    const row = rows.current[key];
+    if (row && page.current) row.measureLayout(page.current, (_x, y) => scroll.current?.scrollTo({ y, animated: !quiet }));
+  };
+  useEffect(() => {
+    if (!open || editing) return;
+    const settle = setTimeout(() => reveal(open), planMotion.beat);
+    return () => clearTimeout(settle);
+  }, [open, editing]);
+  useEffect(() => {
+    if (!stage.editing) return;
+    setOpen(null);
+    setDate(days[0].date);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [stage.editing]);
+
+  const toggle = (key: string) => { changes.clear(); setPanel(closed); setOpen(open === key ? null : key); };
+  const logged = (key: string): Entry[] => day.today ? paused?.sets.filter(entry => entry.key === key) ?? [] : [];
+  const options = (key?: string) => alternatives(data.catalog, plan, sample.setup, plan.moves.find(move => move.key === key));
+  const fixed = !day.today ? 'You can fine-tune these on the day' : paused ? 'Resume to log your next set' : undefined;
+  const reason = pending(data);
+  const { last } = changes;
+
+  return <Page id="tempo-plan" tab scrollRef={scroll} footer={editing || last ? <>
+    {last && <Rise mark={last.text}><View style={!editing && p.footSpace}><View style={p.undo}>
+      <View style={p.undoBack} />
+      <T kind="label" accessibilityLiveRegion="polite" style={s.shrink}>{last.text}</T>
+      <Action kind="link" icon="replay" label="Undo" onPress={changes.undo} style={p.undoKey} />
+    </View></View></Rise>}
+    {editing && <Action label="Done" icon="check" onPress={() => { changes.clear(); stage.doneEditing(); }} style={p.foot} />}
+  </> : undefined}>
+    <View ref={page} collapsable={false}>
+      <View style={p.head}>
+        <T kind="page" accessibilityRole="header" testID="heading">{editing ? 'Edit workout' : 'Plan'}</T>
+        <CircleButton icon="sliders" label="Settings" onPress={() => j.go('settings')} />
+      </View>
+
+      {editing ? <Unroll>
+        <T style={s.muted}>For today only. Your week stays the same.</T>
+        <Lengths now={plan.minutes} choose={changes.length} />
+      </Unroll> : <>
+        <PlanDays days={days} chosen={day.date} choose={next => { changes.clear(); setPanel(closed); setOpen(null); setDate(next); }} />
+        <Arrive key={day.date} style={p.hero}>
+          <View style={p.eyebrow}>
+            <T kind="small" style={[s.muted, s.shrink]}>{when(day, day.today && paused ? paused.sets.length : null)}</T>
+            {day.today && sample.undoToday && !paused && !last && <Action kind="link" icon="replay" label="Back to usual"
+              hint="Takes back every change made for today." reason={reason} onPress={sample.undoToday} />}
+          </View>
+          <T kind="display">{shown.name}</T>
+          <Facts plan={shown} />
+          <View style={[p.buttons, large && p.buttonsLarge]}>
+            {day.today ? <>
+              <Action testID="primary" icon="play" label={paused ? 'Resume workout' : 'Start workout'} reason={reason}
+                onPress={paused ? j.begin : stage.start} style={[p.main, large && p.mainLarge]} />
+              {!paused && <Squeeze accessibilityRole="button" accessibilityLabel="Edit workout" onPress={stage.edit} style={[s.button, s.secondary, p.edit]}>
+                <Icon name="edit" size={18} tint={color.action} /><T kind="label" style={s.accent}>Edit</T>
+              </Squeeze>}
+            </> : <>
+              <Action kind="secondary" icon="plan" label="Move" hint="Pick another day for this workout."
+                onPress={() => j.go('reschedule', { date: day.date })} style={[p.main, large && p.mainLarge]} />
+              <Action kind="secondary" icon="heart" label="Rest day" hint="Open this day in your week."
+                onPress={() => j.go('week', { date: day.date })} style={[p.main, large && p.mainLarge]} />
+            </>}
+          </View>
+          {day.today && paused && <T kind="detail" style={[s.muted, s.top8]}>Exercises stay put until you finish this one. After that, change anything you like.</T>}
+        </Arrive>
+      </>}
+
+      {editing ? <EditList moves={plan.moves} order={changes.order} remove={changes.remove} count={changes.sets} add={changes.add}
+        options={options()} full={plan.moves.length >= step.moveMax} />
+        : <View style={p.list} key={day.date}>
+          {shown.moves.map((move, index) => <Glide key={move.key} style={p.slot}>
+            <Arrive index={index}>
+              <View ref={node => { rows.current[move.key] = node; }} collapsable={false}>
+                <PlanRow move={move} index={index} unit={prefs.unit} logged={logged(move.key)} fixed={fixed}
+                  targets={targetsFor(move, day.today ? extras : { targets: {} })}
+                  open={open === move.key} toggle={() => toggle(move.key)} panel={panel} show={patch => setPanel({ ...panel, ...patch })}
+                  options={open === move.key ? options(move.key) : []} change={targets => extras.setTargets(move, targets)}
+                  sets={(n, without) => changes.sets(move, n, without)}
+                  swap={guide => { setPanel(closed); changes.swap(move, guide); }} guide={() => j.go('guide', { guide: move })} />
+              </View>
+            </Arrive>
+          </Glide>)}
+        </View>}
+
+      {!editing && <Glide style={[p.slot, p.week]}>
+        <T kind="sub" accessibilityRole="header">Your week</T>
+        <T style={s.muted}>{aims[sample.setup.aim]} · {j.week.days.filter((_, i) => sample.setup.days.includes(i + 1)).map(item => item.name).join(', ')}</T>
+        <View style={p.links}>
+          <Action kind="chip" icon="edit" label="Edit weekly plan" onPress={() => j.go('setup')} reason={paused ? 'Finish this workout first.' : undefined} />
+          {day.today && !paused && plan.minutes > 5 && <Action kind="chip" icon="short" label="Shorten to 5 min" onPress={() => j.go('shorten')} />}
+          <Action kind="chip" icon="bell" label="Movement library" onPress={() => j.go('library')} />
+          <Action kind="chip" icon={why ? 'up' : 'info'} label="Why this plan?" onPress={() => setWhy(value => !value)} />
+        </View>
+        {why && <Unroll style={p.why}>
+          <T>{shown.note ?? routineFor(sample.setup).note}</T>
+          <Action kind="link" icon="next" label="Read the research" onPress={() => j.go('evidence')} style={s.start} />
+        </Unroll>}
+      </Glide>}
+    </View>
+  </Page>;
+}

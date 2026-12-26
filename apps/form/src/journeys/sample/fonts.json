@@ -1,6 +1,7 @@
 {
   "schema": "form.sample-fonts/v1",
   "faces": [
+    "Bricolage700",
     "AtkinsonNext400",
     "AtkinsonNext600",
     "AtkinsonNext700",

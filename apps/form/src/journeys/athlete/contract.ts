@@ -35,6 +35,10 @@ export type AthleteProps = {
   /** Override automatic playback for key poses and scrubbing. */
   phase?: number;
   angle?: number;
+  /** Drag sideways to look around the figure. */
+  turnable?: boolean;
+  /** Turn into place when the figure first appears. */
+  enter?: boolean;
   variant: 'harbor' | 'tempo';
   /** Screen-reader description of the movement. */
   label: string;

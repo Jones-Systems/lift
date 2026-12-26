@@ -1,0 +1,29 @@
+{
+  "code": "M2",
+  "title": "Tempo",
+  "state": "draft",
+  "summary": "Tempo keeps its week-first, athletic look and now moves like a resistance band: it pulls, stretches and lets go. It now wears evergreen and marigold with casual lettering.",
+  "changes": [
+    "Today puts your week, today's workout and Start on the first screen, with your crew's progress below.",
+    "Starting always asks first and shows everything in the workout.",
+    "While you log a set, the figure you can turn, the cue and a timer stay in view, and rest is a band that breathes with you.",
+    "Plan rows open in place to show the moving figure, cues and every set, with an easy swap.",
+    "Progress keeps what you liked and adds charts by week, month and lifetime, weight by exercise with favourites, and a separate History.",
+    "Finishing celebrates, and Coach always has a text box and is one tap from a paused workout."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Today", "path": "?journey=tempo&sample=week&screen=today" },
+    { "title": "Start, asks first", "path": "?journey=tempo&sample=week&screen=start" },
+    { "title": "Plan", "path": "?journey=tempo&sample=week&screen=plan" },
+    { "title": "Plan, exercise open", "path": "?journey=tempo&sample=week&screen=exercise" },
+    { "title": "Edit workout", "path": "?journey=tempo&sample=week&screen=edit" },
+    { "title": "Workout", "path": "?journey=tempo&sample=week&screen=workout" },
+    { "title": "Rest", "path": "?journey=tempo&sample=week&screen=rest" },
+    { "title": "Pause", "path": "?journey=tempo&sample=week&screen=pause" },
+    { "title": "Finish", "path": "?journey=tempo&sample=week&screen=finish" },
+    { "title": "Progress", "path": "?journey=tempo&sample=week&screen=progress" },
+    { "title": "Movement snack", "path": "?journey=tempo&sample=week&screen=snack" },
+    { "title": "Settings", "path": "?journey=tempo&sample=week&screen=settings" }
+  ]
+}

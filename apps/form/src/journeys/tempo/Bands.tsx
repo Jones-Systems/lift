@@ -1,8 +1,9 @@
 import React, { memo, useId } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Stop, Text as SvgText } from 'react-native-svg';
 import { Reveal } from './Reveal';
-import { band, color, motion, pigments } from './tokens';
+import { band, color, fonts, motion, pigments } from './tokens';
+import { tone } from './today.tokens';
 
 const well = 'M-158 38V0C-158-25-128-44-85-44H85C128-44 158-25 158 0V38C158 14 127-4 85-4H-85C-127-4-158 14-158 38Z';
 const face = 'M-158 0C-158 25-128 44-85 44H85C128 44 158 25 158 0V38C158 63 128 82 85 82H-85C-128 82-158 63-158 38Z';
@@ -11,15 +12,11 @@ const ridge = 'M-157 0C-157 24-128 44-85 44H85C128 44 157 24 157 0';
 const ribs = 'M-151 23v22m3-18v22m3.5-19v22m4-19v22m4.5-19v22m5-19v22m5-19v22m5.5-20v22m6-20v22m6-21v22m6.5-21v22m6.5-21.5v22M-89 52v22m7-22v22m7-22v22m7-22v22';
 const canvas = { width: '100%', height: '100%', viewBox: '0 0 380 290', fill: 'none' } as const;
 
+/** The name is written on the top band in the headline face, followed by Form's slanted marks. */
 function Lettering() {
   return <>
-    <G transform="translate(-54 53) scale(1.16) skewX(-9)" fill={color.surface} fillRule="evenodd">
-      <Path d="M0 17V0H13V3.8H4.4V7H12V10.6H4.4V17Z" />
-      <Path d="M19.5 4C28.6 4 28.6 17.4 19.5 17.4C10.4 17.4 10.4 4 19.5 4ZM19.5 7.2C16 7.2 16 14.1 19.5 14.1C23 14.1 23 7.2 19.5 7.2Z" />
-      <Path d="M27.6 17V4.4H31.5V6.6Q32.7 3.9 36 4.2L35.9 8C33 7.6 31.8 9 31.8 11V17Z" />
-      <Path d="M37 17V4.4H40.9V6Q43.5 2.4 47.6 5.7C50.4 2.5 56.8 3.7 56.8 8.5V17H52.7V9.5C52.7 6.6 49 6.7 49 9.7V17H45V9.5C45 6.6 41.1 6.7 41.1 9.7V17Z" />
-    </G>
-    <Path d="M41 58l-4 10m9-10-4 10m9-10-4 10" stroke={band.detail} strokeWidth={2.8} strokeLinecap="round" />
+    <SvgText x={14} y={73} textAnchor="end" fontFamily={fonts.headline} fontSize={29} fill={color.surface} transform="skewX(-6)">form</SvgText>
+    <Path d="M33 57l-4 12m11-12-4 12m11-12-4 12" stroke={band.detail} strokeWidth={3.2} strokeLinecap="round" />
   </>;
 }
 
@@ -28,13 +25,26 @@ function stops(values: readonly (readonly [number, string, number?])[]) {
     <Stop key={offset} offset={offset} stopColor={pigment} stopOpacity={opacity} />);
 }
 
-function Loop({ index, assembly }: { index: number; assembly: string }) {
+const place = (index: number) => [
+  'translate(188 83) rotate(-17)', 'translate(190 127) rotate(-12)',
+  'translate(191 177) rotate(-8)', 'translate(192 223) rotate(-6)',
+][index] ?? `translate(192 ${223 + (index - 3) * 46}) rotate(-6)`;
+
+/** A band still waiting for its day: the same loop, without colour. */
+function GhostLoop({ index, assembly }: { index: number; assembly: string }) {
+  return <Svg {...canvas}>
+    <G transform={assembly}><G transform={place(index)}>
+      <Path d={well} fill={tone.ghostWell} />
+      <Path d={lip} fill={tone.ghost} fillRule="evenodd" />
+      <Path d={face} fill={tone.ghost} />
+    </G></G>
+  </Svg>;
+}
+
+function Loop({ index, assembly, hue }: { index: number; assembly: string; hue?: number }) {
   const id = 'loop' + useId().replace(/[^a-z0-9]/gi, '');
-  const name = (['blue', 'lime', 'ice'] as const)[index % 3];
-  const transform = [
-    'translate(188 83) rotate(-17)', 'translate(190 127) rotate(-12)',
-    'translate(191 177) rotate(-8)', 'translate(192 223) rotate(-6)',
-  ][index] ?? `translate(192 ${223 + (index - 3) * 46}) rotate(-6)`;
+  const name = (['blue', 'lime', 'ice'] as const)[(hue ?? index) % 3];
+  const transform = place(index);
   return <Svg {...canvas}>
     <Defs>
       <LinearGradient id={id + 'body'}>{stops(pigments[name])}</LinearGradient>
@@ -54,7 +64,7 @@ function Loop({ index, assembly }: { index: number; assembly: string }) {
           <Path d={ribs} stroke={band.grip} opacity={.16} />
           <Path d={ribs} transform="translate(1.4 0)" stroke={color.surface} opacity={.38} />
         </G>
-        {index === 0 && <Lettering />}
+        {index === 0 && hue === undefined && <Lettering />}
       </G>
     </G>
   </Svg>;
@@ -67,7 +77,11 @@ function assemblyFor(count: number) {
   return `translate(${190 * (1 - scale)} 0) scale(${scale})`;
 }
 
-export const Bands = memo(function Bands({ days, quiet }: { days: number; quiet: boolean }) {
+export const Bands = memo(function Bands({ days, quiet, done }: {
+  days: number; quiet: boolean;
+  /** Stacks one coloured band per finished day, from the bottom up. Every band is coloured when left out. */
+  done?: number;
+}) {
   const contact = 'shadow' + useId().replace(/[^a-z0-9]/gi, '');
   const count = Math.min(7, Math.max(0, Math.round(days)));
   const assembly = assemblyFor(count);
@@ -83,8 +97,9 @@ export const Bands = memo(function Bands({ days, quiet }: { days: number; quiet:
         </G>
       </Svg>
       {Array.from({ length: count }, (_, layer) => (
-        <Reveal key={count + '-' + layer} quiet={quiet} delay={layer * motion.stagger} drop style={StyleSheet.absoluteFill}>
-          <Loop index={count - layer - 1} assembly={assembly} />
+        <Reveal key={count + '-' + layer + (done === undefined || layer < done)} quiet={quiet} delay={layer * motion.stagger} drop style={StyleSheet.absoluteFill}>
+          {done === undefined || layer < done ? <Loop index={count - layer - 1} assembly={assembly} hue={done === undefined ? undefined : layer} />
+            : <GhostLoop index={count - layer - 1} assembly={assembly} />}
         </Reveal>
       ))}
     </View>

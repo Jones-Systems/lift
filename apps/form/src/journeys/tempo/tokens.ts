@@ -1,40 +1,43 @@
 import { StyleSheet, type TextProps } from 'react-native';
 
+/** Evergreen, warm paper and sun: the family Form's designs share, with Tempo's own evergreen-and-marigold bands. */
 export const color = {
-  surface: '#FFFFFF', ink: '#10172F', field: '#EFF3FA', blue: '#244AFF', action: '#1F45F4',
-  pressed: '#1131C2', muted: '#515E76', tint: '#EAF0FF', done: '#D6FA58', rule: '#D8DFED',
-  plan: '#AAC2FF', neutral: '#F4F6FA',
+  surface: '#FFFEFA', ink: '#153B34', field: '#EDF4EE', blue: '#0F7D66', action: '#0B6957',
+  pressed: '#084F42', muted: '#4A655D', tint: '#E3F0EA', done: '#FFC75F', rule: '#D6E2DB',
+  plan: '#8FC7B4', neutral: '#F3F5ED', ice: '#D5ECEA', deep: '#0A4035', limeSoft: '#FFF0CB', limeInk: '#6A4600',
+  peach: '#F0936A', peachSoft: '#FFE8DB', peachInk: '#8C3818', veil: '#0F332C70',
 };
 export const motion = { settle: 220, sheet: 260, stagger: 36, rise: 6, drop: -18, ease: [0.18, 0.78, 0.24, 1] } as const;
 
-const fonts = {
-  medium: 'SchibstedGrotesk_500Medium', semi: 'SchibstedGrotesk_600SemiBold',
-  bold: 'SchibstedGrotesk_700Bold', heavy: 'SchibstedGrotesk_800ExtraBold',
+/** Two voices only: a casual display face for headlines and a very readable one for everything else. */
+export const fonts = {
+  headline: 'Bricolage700', regular: 'AtkinsonNext400', semi: 'AtkinsonNext600', bold: 'AtkinsonNext700',
 };
 
-function face(weight: keyof typeof fonts, fontSize: number, lineHeight: number, letterSpacing: number) {
+function face(weight: keyof typeof fonts, fontSize: number, lineHeight: number, letterSpacing = 0) {
   return { color: color.ink, fontFamily: fonts[weight], fontSize, lineHeight, letterSpacing };
 }
 
 export const type = {
-  display: face('heavy', 42, 48, -1.9),
-  page: face('heavy', 36, 44, -1.55),
-  title: face('bold', 31, 38, -1.25),
-  value: face('bold', 29, 36, -0.95),
-  sub: face('bold', 22, 28, -0.65),
-  body: face('medium', 17, 24, -0.25),
-  label: face('semi', 17, 24, -0.35),
-  action: face('bold', 18, 24, -0.35),
-  detail: face('medium', 15, 20, -0.2),
-  small: face('semi', 14, 20, -0.12),
-  caption: face('semi', 13, 18, -0.1),
-  tab: face('semi', 12, 16, -0.12),
-  digit: face('semi', 18, 24, -0.4),
+  giant: face('headline', 72, 80, -1.6),
+  display: face('headline', 40, 46, -0.7),
+  page: face('headline', 35, 42, -0.5),
+  title: face('headline', 30, 36, -0.4),
+  value: face('headline', 28, 34, -0.3),
+  sub: face('headline', 22, 28, -0.2),
+  body: face('regular', 17, 24),
+  label: face('semi', 17, 24),
+  action: face('bold', 18, 24),
+  detail: face('regular', 16, 22),
+  small: face('semi', 15, 20),
+  caption: face('semi', 14, 18),
+  tab: face('semi', 13, 16),
+  digit: face('bold', 18, 24),
 };
 export const ramp: Record<keyof typeof type, TextProps['dynamicTypeRamp']> = {
   display: 'largeTitle', page: 'largeTitle', title: 'title1', value: 'title2', sub: 'title3',
   body: 'body', label: 'headline', action: 'headline', detail: 'subheadline', small: 'footnote',
-  caption: 'caption1', tab: 'caption1', digit: 'body',
+  caption: 'caption1', tab: 'caption1', digit: 'body', giant: 'largeTitle',
 };
 
 const round = { borderRadius: 500, borderCurve: 'continuous' } as const;
@@ -45,6 +48,8 @@ const expand = { flexGrow: 1, flexBasis: 0, minWidth: 0 } as const;
 export const s = StyleSheet.create({
   root: { flex: 1, width: '100%', maxWidth: 440, alignSelf: 'center', backgroundColor: color.surface },
   page: { flexGrow: 1, paddingHorizontal: 22 },
+  flush: { paddingHorizontal: 0 },
+  pinned: { paddingHorizontal: 22, paddingTop: 8, backgroundColor: color.surface },
   scroll: { flex: 1, minHeight: 0 },
   fill: { flex: 1, minWidth: 0 },
   expand,
@@ -86,7 +91,7 @@ export const s = StyleSheet.create({
   disabled: { backgroundColor: color.field, borderColor: color.rule, borderWidth: 1 },
   why: { marginTop: 4, color: color.muted, textAlign: 'center' },
   nav: { flexDirection: 'row', ...round, marginTop: 12, marginHorizontal: 16, padding: 6,
-    backgroundColor: color.surface, boxShadow: '0 3px 14px 0 #132C6D12, 0 0 1px 1px #15245812' },
+    backgroundColor: color.surface, boxShadow: '0 3px 14px 0 #0F3D3318, 0 0 1px 1px #123C3314' },
   navTab: { ...expand, ...center, ...round, minHeight: 56, paddingVertical: 6, gap: 2 },
   navLarge: { flexWrap: 'wrap', borderRadius: 28 },
   navTabLarge: { flexBasis: '50%', borderRadius: 24, paddingHorizontal: 4 },
@@ -102,20 +107,20 @@ export const s = StyleSheet.create({
 
 type StopSpec = readonly [number, string, number?];
 export const pigments = {
-  blue: [[0, '#0B21AA'], [.035, '#2544EC'], [.12, '#5877FF'], [.24, '#345EFF'],
-    [.56, '#1545FF'], [.82, '#1639FA'], [.94, '#041CCA'], [1, '#07169E']],
-  blueWell: [[0, '#4867FF'], [.13, '#071FB6'], [.58, '#112FE3'], [.85, '#3E66FA'], [1, '#94AFFF']],
-  lime: [[0, '#89AF1B'], [.06, '#C4EE27'], [.17, '#EBFF91'], [.42, '#D4FF3A'],
-    [.76, '#C4FA1D'], [.92, '#ACDE18'], [1, '#7DA70C']],
-  limeWell: [[0, '#DAFA7C'], [.1, '#91B617'], [.6, '#84B20C'], [.97, '#CFF55A']],
-  ice: [[0, '#567AE2'], [.075, '#95B4FE'], [.18, '#D3E3FF'], [.43, '#A8C4FF'],
-    [.8, '#83A5FF'], [.96, '#577DEB'], [1, '#4562BE']],
-  iceWell: [[0, '#A6C4FF'], [.24, '#456CE4'], [.7, '#658AFF'], [1, '#BBD2FF']],
-  shine: [[0, color.surface, .68], [.12, color.surface, .04], [.8, color.surface, 0], [.96, '#0B1853', .08], [1, '#172158', .27]],
+  blue: [[0, '#06392E'], [.035, '#0C6652'], [.12, '#35A58B'], [.24, '#168A70'],
+    [.56, '#0E7A63'], [.82, '#0B6957'], [.94, '#064A3C'], [1, '#04382D']],
+  blueWell: [[0, '#2E977F'], [.13, '#06473A'], [.58, '#0A6150'], [.85, '#2F977F'], [1, '#83C9B7']],
+  lime: [[0, '#B06E10'], [.06, '#F3A92F'], [.17, '#FFE3A0'], [.42, '#FFC75F'],
+    [.76, '#FBB544'], [.92, '#E3942A'], [1, '#A9670F']],
+  limeWell: [[0, '#FFD98A'], [.1, '#BE7C1C'], [.6, '#B4720F'], [.97, '#F8BE58']],
+  ice: [[0, '#6FA9A6'], [.075, '#A9D6D2'], [.18, '#E6F7F5'], [.43, '#C3E5E1'],
+    [.8, '#A2D2CC'], [.96, '#74B0AB'], [1, '#568F8A']],
+  iceWell: [[0, '#BCE0DC'], [.24, '#5E9C96'], [.7, '#7DB9B2'], [1, '#CDEBE7']],
+  shine: [[0, color.surface, .6], [.12, color.surface, .04], [.8, color.surface, 0], [.96, '#07382E', .08], [1, '#0A3A31', .27]],
   rim: [[0, color.surface, .25], [.16, color.surface, .88], [.56, color.surface, .38], [.92, color.surface, .1], [1, color.surface, .52]],
-  contact: [[0, '#0A2062', .24], [.5, '#294BAC', .13], [1, '#617ECF', 0]],
+  contact: [[0, '#0B3B32', .22], [.5, '#2F6A5C', .12], [1, '#6E9A8D', 0]],
 } satisfies Record<string, StopSpec[]>;
-export const band = { grip: '#10183B', detail: '#E9FF8F' };
+export const band = { grip: '#0B3028', detail: '#FFE3A0' };
 
 export const setupStyle = StyleSheet.create({
   hero: { minHeight: 164, maxHeight: 280, flexGrow: 1, flexBasis: 164 },
@@ -208,3 +213,43 @@ export const receiptStyle = StyleSheet.create({
 export const measures = { phone: 402, largeScale: 1.28, chartHeight: 124, minPeak: 32, perMinute: 2, barThickness: 8,
   /** Scroll edge: how far content dissolves above the tab bar. */
   fade: 20 };
+
+/** Tempo moves like its bands: everything is pulled, let go, and settles. */
+export const spring = {
+  /** Pages and rows let go after a pull. */
+  settle: { stiffness: 230, damping: 21, mass: 0.9 },
+  /** Small marks: ticks, day dots, chips. */
+  snap: { stiffness: 420, damping: 17, mass: 0.7 },
+  /** Tall things: bars and panels. */
+  stretch: { stiffness: 150, damping: 15, mass: 0.9 },
+  /** Presses answer at once. */
+  press: { stiffness: 700, damping: 26, mass: 0.6 },
+} as const;
+export const pull = { page: 34, row: 46, lean: -5, stagger: 45, grow: 60, count: 750, burst: 720, squeeze: 0.95, spread: 1.015,
+  /** Things below the fold still settle even where visibility cannot be observed. */
+  fallback: 900 } as const;
+
+export const kit = StyleSheet.create({
+  sheetRoot: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
+  veil: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: color.veil },
+  // The panel continues past the bottom edge, so its stretch never shows a gap.
+  sheet: { width: '100%', maxWidth: 440, maxHeight: '92%', backgroundColor: color.surface, borderTopLeftRadius: 38, borderTopRightRadius: 38,
+    borderCurve: 'continuous', paddingTop: 10 },
+  sheetTail: { position: 'absolute', left: 0, right: 0, bottom: -120, height: 121, backgroundColor: color.surface },
+  sheetScroll: { flexGrow: 0, flexShrink: 1 },
+  sheetBody: { paddingHorizontal: 22, paddingBottom: 12 },
+  sheetHead: { ...row, justifyContent: 'space-between', gap: 12, paddingHorizontal: 22, paddingBottom: 8, paddingTop: 4 },
+  sheetFoot: { paddingHorizontal: 22, paddingTop: 10, gap: 4 },
+  grip: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: color.rule, transform: [{ skewX: '-20deg' }], marginBottom: 8 },
+  slashes: { ...row, gap: 4 },
+  slash: { width: 9, height: 20, borderRadius: 3, transform: [{ skewX: '-20deg' }] },
+  burst: { position: 'absolute', width: 0, height: 0, zIndex: 30 },
+  shard: { position: 'absolute', borderRadius: 3 },
+  barBox: { justifyContent: 'flex-end', alignItems: 'center' },
+  bar: { borderRadius: 12, borderCurve: 'continuous', transformOrigin: 'bottom', overflow: 'hidden', justifyContent: 'flex-end' },
+  barLabel: { textAlign: 'center' },
+  figure: { flex: 1, minHeight: 0 },
+  lime: { minHeight: 60, paddingHorizontal: 20, paddingVertical: 12, backgroundColor: color.done, gap: 10 },
+  tabPill: { position: 'absolute', top: 6, bottom: 6, left: 6, backgroundColor: color.tint, ...round },
+  toastSpace: { height: 8 },
+});

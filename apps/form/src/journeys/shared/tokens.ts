@@ -17,11 +17,15 @@ export const palettes = {
     headline: fonts.serif, title: fonts.serif, titleSpacing: -1.15, subtitleSpacing: -0.65, buttonRadius: 19, inset: 24, radius: 22,
   },
   tempo: {
-    ...base, paper: '#FFFFFF', ink: '#10172F', muted: '#515E76', action: '#1F45F4', down: '#1131C2',
-    tint: '#EAF0FF', light: '#F4F6FA', rule: '#D8DFED', pop: '#D6FA58', pale: '#F0FAC6',
-    headline: fonts.heavy, title: fonts.bold, titleSpacing: -1.55, subtitleSpacing: -0.9, buttonRadius: 32, inset: 22, radius: 16,
+    ...base, paper: '#FFFEFA', ink: '#153B34', muted: '#4A655D', action: '#0B6957', down: '#084F42',
+    tint: '#E3F0EA', light: '#F3F5ED', rule: '#D6E2DB', pop: '#FFC75F', pale: '#FFF0CB',
+    headline: 'Bricolage700', title: 'Bricolage700', titleSpacing: -0.5, subtitleSpacing: -0.3, buttonRadius: 32, inset: 22, radius: 26,
   },
 };
+/** Tempo reads in the same text face as its own screens; Harbor keeps the shared one. */
+const readable: Record<string, string> = { [fonts.book]: 'AtkinsonNext400', [fonts.medium]: 'AtkinsonNext400',
+  [fonts.strong]: 'AtkinsonNext600', [fonts.bold]: 'AtkinsonNext700', [fonts.heavy]: 'Bricolage700' };
+export const faceFor = (variant: Direction, face: string) => variant === 'tempo' ? readable[face] ?? face : face;
 export type Palette = (typeof palettes)[Direction];
 
 export const type = {

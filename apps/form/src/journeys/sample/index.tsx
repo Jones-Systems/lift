@@ -13,6 +13,8 @@ export type Recovery = {
 };
 type Props = {
   variant: Direction; scenario: Scenario;
+  /** A ready-made temporary sample. Nothing is read from or written to the device. */
+  seed?: { journal: Journal; show?: boolean; receipt?: Session };
   render(port: JourneyPort, temporary: boolean): ReactNode;
   recover(state: Recovery): ReactNode;
 };
@@ -44,23 +46,24 @@ export function SampleHome(props: Props) {
   return <Profile key={journalKey(props.variant, props.scenario)} {...props} />;
 }
 
-function Profile({ variant, scenario, render, recover }: Props) {
+function Profile({ variant, scenario, seed, render, recover }: Props) {
   const key = journalKey(variant, scenario);
   const today = useToday();
-  const [journal, setJournal] = useState<Journal | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [journal, setJournal] = useState<Journal | null>(seed?.journal ?? null);
+  const [loading, setLoading] = useState(!seed);
   const [read, setRead] = useState(0);
   const [problem, setProblem] = useState<Problem>();
   const [busy, setBusy] = useState(false);
-  const [temporary, setTemporary] = useState(false);
-  const [show, setShow] = useState(false);
-  const [receipt, setReceipt] = useState<Session | null>(null);
+  const [temporary, setTemporary] = useState(!!seed);
+  const [show, setShow] = useState(!!seed?.show);
+  const [receipt, setReceipt] = useState<Session | null>(seed?.receipt ?? null);
   const [epoch, setEpoch] = useState(0);
-  const current = useRef<Journal | null>(null);
+  const current = useRef<Journal | null>(seed?.journal ?? null);
   const writing = useRef(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
+    if (seed) return () => { alive.current = false; };
     let go = true;
     setLoading(true);
     void (async () => {
@@ -77,7 +80,7 @@ function Profile({ variant, scenario, render, recover }: Props) {
       }
     })();
     return () => { go = false; alive.current = false; };
-  }, [key, read, scenario]);
+  }, [key, read, scenario, seed]);
 
   const schedule = useMemo(() => journal && calendar(journal.setup, journal.history, journal.changes, today, journal.times),
     [journal?.setup, journal?.history, journal?.changes, journal?.times, today]);
