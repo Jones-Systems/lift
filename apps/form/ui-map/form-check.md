@@ -21,7 +21,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Tab Progress, below the stats
 - Reachable: Shipped
 - Source: [features/movement/MovementCapabilitiesSection.tsx](../src/features/movement/MovementCapabilitiesSection.tsx)
-- States: default; stale after a failed refresh; a lift or check newer than this app; conflicting checks hidden until a clean refresh, with Try again; newly unreadable checks hidden even when scores fail to refresh
+- States: default; stale after a failed refresh; a lift or check newer than this app; conflicting checks hidden until a clean refresh, with Try again; newly unreadable checks hidden and Delete confirmation closed even when another check is malformed or duplicated, or scores fail to refresh
 - Test ids: `movement-capabilities` `movement-capabilities-start` `movement-capabilities-empty` `movement-capabilities-error` `movement-recent-*` `movement-capabilities-stale` `movement-capabilities-newer`
 - Note: Not shown while Progress itself is loading or has failed.
 
@@ -67,7 +67,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: After analyzing, a live set or the sample set
 - Reachable: Shipped
 - Source: [features/movement/MovementReviewView.tsx](../src/features/movement/MovementReviewView.tsx)
-- States: result; could not judge; saving; a reused ID shows a warning and no Delete action, even if another check with that ID loads; saved; save failed; deleted
+- States: result; could not judge; saving; a reused ID or a different result in the save reply shows a warning and no Delete action, even if another check with that ID loads; saved; save failed; deleted
 - Test ids: `movement-review` `movement-review-title` `movement-badge-mode` `movement-badge-calibration` `movement-badge-bodyscan` `movement-badge-sample` `movement-review-summary` `movement-abstained` `movement-replay` `movement-readout` `movement-readout-drift` `movement-readout-speed` `movement-table` `movement-row-*` `movement-critique` `movement-issue-*` `movement-saved` `movement-save-blocked` `movement-save` `movement-save-unknown` `movement-save-failed` `movement-retake` `movement-deleted`
 
 ## Saved form check

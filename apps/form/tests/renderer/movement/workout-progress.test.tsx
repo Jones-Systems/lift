@@ -336,13 +336,47 @@ test.each(['Progress', 'Workout'])('%s cannot delete a different check using a r
   } else expect(screen.queryByTestId('a-form-check-badge-b')).toBeNull();
 });
 
-test('a capabilities failure cannot leave a newly unreadable cached check deletable', async () => {
+test('Progress cannot delete an earlier check returned verbatim for a new bar path', async () => {
+  const fake = fakeNative(), clip = clipResult(CLIP, 'squat', true);
+  const input = reviewFromInput(toLiftSetInput(clip as never, null), { captureMode: 'post_clip' }).saveInput!;
+  const prior = record('b', { ...input, barPathSummary: input.barPathSummary!.map((point, index) =>
+    index ? point : { ...point, x: point.x === 0.8 ? 0.5 : 0.8 }) });
+  const deleted: string[] = [];
+  let submitted: unknown;
+  const store = createMovementAssessmentStore(async (path, method, body) => {
+    if (path.endsWith('/capabilities')) return capabilities;
+    if (method === 'DELETE') { deleted.push(path); return { id: 'b', deleted: true }; }
+    if (method === 'POST') { submitted = body; return prior; }
+    return { items: [prior] };
+  }, () => true, prior.accountId);
+  await render(<MovementCapabilitiesSection ports={ports({ fake, assessments: store })} />);
+  await act(async () => {});
+  expect(screen.getByTestId('movement-recent-b')).toBeTruthy();
+  await press('movement-capabilities-start');
+  await press('movement-exercise-squat');
+  await press('movement-choose-video');
+  await press('movement-analyze');
+  await act(async () => { fake.analysis.pending!.resolve(clip); });
+  await press('movement-save');
+  expect(submitted).toEqual(input);
+  expect(prior.barPathSummary).not.toEqual(input.barPathSummary);
+  if (screen.queryByTestId('movement-delete')) {
+    await press('movement-delete');
+    await press('movement-delete-confirm-action');
+  }
+  expect(deleted).toEqual([]);
+  expect(screen.queryByTestId('movement-saved')).toBeNull();
+  expect(screen.queryByTestId('movement-delete')).toBeNull();
+  expect(within(screen.getByTestId('movement-review')).getByText(MC.checkConflict)).toBeTruthy();
+});
+
+test.each(['capabilities failure', 'malformed sibling', 'duplicate sibling'])('a %s cannot leave a newly unreadable cached check deletable', async failure => {
   const first = savedFor('a', 'set-1'), next = savedFor('b', 'set-2'), deleted: string[] = [];
   const page = deferred<unknown>();
   const store = createMovementAssessmentStore(async (path, method) => {
     if (method === 'DELETE') { deleted.push(path); return { id: 'a', deleted: true }; }
     if (path.endsWith('/capabilities')) {
-      if (deleted.length) throw new Error('synthetic outage');
+      if (deleted.length && failure === 'capabilities failure') throw new Error('synthetic outage');
       return capabilities;
     }
     return deleted.length ? page.promise : { items: [first, next] };
@@ -352,11 +386,14 @@ test('a capabilities failure cannot leave a newly unreadable cached check deleta
   await press('movement-recent-a');
   await press('movement-delete');
   await press('movement-delete-confirm-action');
-  expect(screen.getByTestId('movement-capabilities-stale')).toBeTruthy();
+  if (failure === 'capabilities failure') expect(screen.getByTestId('movement-capabilities-stale')).toBeTruthy();
   await press('movement-recent-b');
   await press('movement-delete');
   expect(screen.getByTestId('movement-delete-confirm-action')).toBeTruthy();
-  await act(async () => { page.resolve({ items: [{ ...next, schemaVersion: 2 }] }); });
+  const sibling = savedFor('c', 'set-3');
+  const others = failure === 'malformed sibling' ? [{ ...sibling, captureMode: '' }]
+    : failure === 'duplicate sibling' ? [sibling, sibling] : [];
+  await act(async () => { page.resolve({ items: [{ ...next, schemaVersion: 2 }, ...others] }); });
   if (screen.queryByTestId('movement-delete-confirm-action')) await press('movement-delete-confirm-action');
   expect(deleted).toEqual(['/v1/movement-assessments/a']);
   expect(screen.queryByTestId('movement-recent-b', { includeHiddenElements: true })).toBeNull();

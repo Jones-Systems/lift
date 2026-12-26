@@ -195,6 +195,39 @@ test('a reply about another account, workout, set or movement is refused', async
   await refused(capabilities(), s => s.getMovementCapabilities({ exerciseKind: 'deadlift' }));
 });
 
+for (const [field, change] of [
+  ['bar path', value => { value.barPathSummary[0].x = 0.8; }],
+  ['severity', value => { value.critique.issues[0].severity = 'high'; }],
+  ['fault reps', value => { value.critique.issues[0].reps = [1]; }],
+  ['cue', value => { value.critique.issues[0].cue = 'Different cue'; }],
+  ['strengths', value => { value.critique.strengths = []; }],
+  ['proportion adjustment', value => { value.critique.proportionAdjusted = false; }],
+  ['exercise label', value => { value.exerciseLabel = 'Another squat'; }],
+]) {
+  test(`a fresh save must confirm the submitted ${field}, allowing only trimmed text`, async () => {
+    const submitted = input({ exerciseLabel: ' High-bar squat ' });
+    submitted.critique.issues[0].title += ' ';
+    submitted.critique.issues[0].cue += ' ';
+    submitted.critique.strengths[0] += ' ';
+    const f = fixture(async () => saved());
+    assert.deepEqual(await f.store.saveMovementAssessment(submitted, 'first'), saved());
+    const wrong = saved({ id: 'different' });
+    change(wrong);
+    const other = fixture(async () => wrong);
+    await assert.rejects(other.store.saveMovementAssessment(submitted, 'second'), { code: 'invalid_response' });
+    await assert.rejects(other.store.deleteMovementAssessment(wrong.id, 'delete'), { code: 'invalid_response' });
+    assert.equal(other.calls.length, 1);
+  });
+}
+
+test('a fresh save cannot claim an already observed ID even with an identical payload', async () => {
+  const f = fixture(async (_, method) => method === 'GET' ? { items: [saved()] } : saved());
+  const [prior] = (await f.store.listMovementAssessments()).items;
+  await assert.rejects(f.store.saveMovementAssessment(input(), 'new'), { code: 'invalid_response' });
+  await assert.rejects(f.store.deleteMovementAssessment(id, 'delete', prior), { code: 'invalid_response' });
+  assert.equal(f.calls.length, 2);
+});
+
 test('one check newer than the app leaves the others readable, and saving, opening and deleting stay strict', async t => {
   t.mock.method(console, 'warn', () => {});
   const later = change => saved({ id: 'later', ...change });
@@ -227,6 +260,9 @@ test('duplicate check IDs refuse the whole list before a badge or Delete can use
 });
 
 for (const change of [
+  { exerciseKind: 'lunge', setId: undefined, setRevision: 0 },
+  { exerciseKind: 'lunge', critique: { ...input().critique, issues: [...input().critique.issues, ...input().critique.issues] } },
+  { exerciseKind: 'lunge', critique: { ...input().critique, issues: [{ ...input().critique.issues[0], reps: [3] }] } },
   { captureProtocol: { ...calibrated, cameraView: 'front', fps: 0 } },
   { captureProtocol: { ...calibrated, cameraView: 'front' }, captureMode: ' ' },
   { schemaVersion: 2, captureMode: '' }, { exerciseKind: 'lunge', setRevision: -1 },
@@ -239,6 +275,25 @@ for (const change of [
     await assert.rejects(store.listMovementAssessments({ workoutSessionId: 'session-1' }), { code: 'invalid_response' });
   });
 }
+
+test('a failed page restricts all changed, unreadable and duplicate IDs without resolving an older dispute', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const check = (id, changes) => saved({ id, ...changes });
+  let items = [check('changed'), check('broken'), check('future'), check('duplicate'), check('disputed', { schemaVersion: 2 })];
+  const f = fixture(async (_, method) => method === 'DELETE' ? { deleted: true, id: 'changed' } : { items });
+  await f.store.listMovementAssessments();
+  items = [check('broken', { captureMode: '' }), check('changed', { setRevision: 3 }), check('duplicate'),
+    check('future', { schemaVersion: 2 }), check('duplicate'), check('disputed')];
+  await assert.rejects(f.store.listMovementAssessments(), { code: 'invalid_response' });
+  for (const key of ['changed', 'broken', 'future', 'duplicate', 'disputed']) {
+    await assert.rejects(f.store.deleteMovementAssessment(key, 'blocked'), { code: 'invalid_response' }, key);
+  }
+  assert.equal(f.calls.length, 2);
+  items = [check('changed', { setRevision: 3 })];
+  const [verified] = (await f.store.listMovementAssessments()).items;
+  await f.store.deleteMovementAssessment('changed', 'verified', verified);
+  assert.equal(f.calls.at(-1)[1], 'DELETE');
+});
 
 test('a disputed check cannot be deleted until a clean read confirms that ID', async t => {
   t.mock.method(console, 'warn', () => {});

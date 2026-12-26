@@ -146,7 +146,7 @@ export class AssessmentConflict extends ApiError {
 }
 
 type AssessmentIdentity = { state: 'newer' | 'conflict' }
-  | { state: 'readable'; fingerprint: string; disputed: boolean };
+  | { state: 'readable'; fingerprint: string };
 type IdentitySnapshot = ReadonlyMap<string, AssessmentIdentity>;
 
 // The decoder constructs frozen records in a fixed field order, independent of wire order.
@@ -179,12 +179,9 @@ export class AssessmentIdentities {
     const next = new Map(this.known);
     for (const item of items) {
       const prior = next.get(item.id);
-      if (!prior) next.set(item.id, { state: 'readable', fingerprint: fingerprint(item), disputed: false });
-      else if (prior.state === 'readable' && !matchesAssessment(next, item)) next.set(item.id, { state: 'conflict' });
-      else if (prior.state !== 'readable' && before?.get(item.id) === prior) {
-        // A clean read can verify this record for deletion. A later receipt still cannot claim the disputed ID.
-        next.set(item.id, { state: 'readable', fingerprint: fingerprint(item), disputed: true });
-      }
+      if (!prior || (prior.state !== 'readable' && before?.get(item.id) === prior)) {
+        next.set(item.id, { state: 'readable', fingerprint: fingerprint(item) });
+      } else if (prior.state === 'readable' && !matchesAssessment(next, item)) next.set(item.id, { state: 'conflict' });
     }
     for (const { id } of newer) next.set(id, { state: next.get(id)?.state === 'conflict' ? 'conflict' : 'newer' });
     if (newer.length || items.some(({ id }) => next.get(id) !== this.known.get(id))) this.publish(next);
@@ -194,20 +191,25 @@ export class AssessmentIdentities {
     this.observe(list, before);
   }
   receipt(record: MovementAssessmentRecord) {
-    const prior = this.known.get(record.id);
-    if (!prior) this.observe({ items: [record] });
-    else if (prior.state !== 'readable' || prior.disputed || !matchesAssessment(this.known, record)) {
+    // A clean read can verify an existing record for deletion, but a new save cannot claim its ID.
+    if (this.known.has(record.id)) {
       this.quarantine([record.id]);
       throw new AssessmentConflict([record.id]);
     }
+    this.observe({ items: [record] });
   }
+}
+
+function sentAssessmentId(item: unknown) {
+  const id = sentField(item, 'id');
+  return typeof id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(id) ? id : undefined;
 }
 
 export function checkAssessmentIds(items: readonly unknown[]) {
   const seen = new Set<string>(), conflicts = new Set<string>();
   for (const item of items) {
-    const id = sentField(item, 'id');
-    if (typeof id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(id)) continue;
+    const id = sentAssessmentId(item);
+    if (!id) continue;
     if (seen.has(id)) conflicts.add(id);
     seen.add(id);
   }
@@ -234,6 +236,8 @@ const text = (value: unknown, max: number): string => {
   if (typeof value !== 'string' || value.length < 1 || value.length > max) throw invalid();
   return value;
 };
+// Only the label and coaching text are trimmed by the assessment service.
+const assessmentText = (value: unknown, max: number) => text(typeof value === 'string' ? value.trim() : value, max);
 const identifier = (value: unknown): string => {
   if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(value)) throw invalid();
   return value;
@@ -292,12 +296,12 @@ function decodeRep(value: unknown, oneOf: ReadWord): MovementRep {
     horizontalDriftPct: maybe(row.horizontalDriftPct, 0, 100), horizontalDriftCm: maybe(row.horizontalDriftCm, 0, 200),
     meanVelocityMs: maybe(row.meanVelocityMs, 0, 5), status: oneOf(row.status, ['pass', 'warn', 'issue'] as const) });
 }
-function decodeIssue(value: unknown, oneOf: ReadWord): MovementIssue {
+function decodeIssue(value: unknown, oneOf: ReadWord, repCount: number): MovementIssue {
   const row = fields(value, ['code', 'severity', 'title', 'cue'], { optional: ['reps'] });
   if (typeof row.code !== 'string' || !/^[a-z][a-z0-9_]{1,63}$/.test(row.code)) throw invalid();
-  const reps = row.reps === undefined ? undefined : array(row.reps, MOVEMENT_LIMITS.reps).map(rep => integer(rep, 1, MOVEMENT_LIMITS.reps));
-  return Object.freeze({ code: row.code, severity: oneOf(row.severity, ['low', 'medium', 'high'] as const), title: text(row.title, 80),
-    cue: text(row.cue, 240), ...(reps ? { reps } : {}) });
+  const reps = row.reps === undefined ? undefined : array(row.reps, MOVEMENT_LIMITS.reps).map(rep => integer(rep, 1, repCount));
+  return Object.freeze({ code: row.code, severity: oneOf(row.severity, ['low', 'medium', 'high'] as const), title: assessmentText(row.title, 80),
+    cue: assessmentText(row.cue, 240), ...(reps ? { reps: Object.freeze(reps) as number[] } : {}) });
 }
 const score = (value: unknown) => number(value, 0, 100);
 
@@ -311,8 +315,8 @@ export function decodeMovementAssessment(value: unknown, asked?: Readonly<{ acco
 function assessment(value: unknown, asked: Readonly<{ accountId: string }> | undefined, oneOf: ReadWord): MovementAssessmentRecord {
   // A future schema can omit entire sections. Check the sections it still sends.
   const version = integer(sentField(value, 'schemaVersion'), MOVEMENT_ASSESSMENT_SCHEMA_VERSION, Number.MAX_SAFE_INTEGER);
-  const id = sentField(value, 'id');
-  if (typeof id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(id)) throw invalid();
+  const id = sentAssessmentId(value);
+  if (!id) throw invalid();
   const exerciseOccurrenceId = optionalIdentifier(sentField(value, 'exerciseOccurrenceId'));
   const setId = optionalIdentifier(sentField(value, 'setId'));
   const future = version > MOVEMENT_ASSESSMENT_SCHEMA_VERSION;
@@ -320,6 +324,7 @@ function assessment(value: unknown, asked: Readonly<{ accountId: string }> | und
   const row = fields(value, ['id', 'accountId', 'schemaVersion', ...(future ? [] : sections)],
     { asked, optional: ['exerciseLabel', 'barPathSummary', ...subject, ...(future ? sections : [])] });
   if (typeof row.accountId !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.accountId)) throw invalid();
+  if (row.setRevision !== undefined && setId === undefined) throw invalid();
   const present = <T>(name: string, parse: (value: unknown) => T) => future && !Object.hasOwn(row, name) ? undefined : parse(row[name]);
   const createdAt = present('createdAt', instant);
   const exerciseKind = present('exerciseKind', item => oneOf(item, MOVEMENT_EXERCISE_KINDS));
@@ -335,8 +340,10 @@ function assessment(value: unknown, asked: Readonly<{ accountId: string }> | und
   const critique = present('critique', item => {
     const critique = fields(item, ['strengths', 'issues', 'proportionAdjusted']);
     if (typeof critique.proportionAdjusted !== 'boolean') throw invalid();
-    return Object.freeze({ strengths: Object.freeze(array(critique.strengths, MOVEMENT_LIMITS.strengths).map(item => text(item, 160))) as string[],
-      issues: Object.freeze(array(critique.issues, MOVEMENT_LIMITS.issues).map(issue => decodeIssue(issue, oneOf))) as MovementIssue[],
+    const issues = array(critique.issues, MOVEMENT_LIMITS.issues).map(issue => decodeIssue(issue, oneOf, repCount));
+    if (new Set(issues.map(issue => issue.code)).size !== issues.length) throw invalid();
+    return Object.freeze({ strengths: Object.freeze(array(critique.strengths, MOVEMENT_LIMITS.strengths).map(item => assessmentText(item, 160))) as string[],
+      issues: Object.freeze(issues) as MovementIssue[],
       proportionAdjusted: critique.proportionAdjusted });
   });
   const capability = present('capability', item => {
@@ -352,7 +359,7 @@ function assessment(value: unknown, asked: Readonly<{ accountId: string }> | und
     return Object.freeze({ x: number(item.x, 0, 1), y: number(item.y, 0, 1), phase: oneOf(item.phase, ['eccentric', 'concentric'] as const), repIndex });
   });
   const links = {
-    ...(row.exerciseLabel === undefined ? {} : { exerciseLabel: text(row.exerciseLabel, 80) }),
+    ...(row.exerciseLabel === undefined ? {} : { exerciseLabel: assessmentText(row.exerciseLabel, 80) }),
     ...(row.workoutSessionId === undefined ? {} : { workoutSessionId: identifier(row.workoutSessionId) }),
     ...(exerciseOccurrenceId === undefined ? {} : { exerciseOccurrenceId }),
     ...(setId === undefined ? {} : { setId }),
@@ -509,8 +516,9 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
   const readOne = (value: unknown) => {
     try { return decodeMovementAssessment(value, asked); }
     catch (error) {
-      const id = sentField(value, 'id');
-      if (isNewerThanApp(error) && typeof id === 'string') identities.observe({ items: [], newer: [{ id }] });
+      const id = sentAssessmentId(value);
+      if (id && isNewerThanApp(error)) identities.observe({ items: [], newer: [{ id }] });
+      else if (id) identities.quarantine([id]);
       throw error;
     }
   };
@@ -519,13 +527,13 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
     async saveMovementAssessment(input, key) {
       assertDerivedOnly(input);
       const save = async (body: MovementAssessmentInput) => {
+        // Snapshot the submitted payload before dispatch. The decoder orders every field and trims coaching text.
+        const submitted = JSON.stringify(body);
         const saved = readOne(await call('/v1/movement-assessments', 'POST', body, key));
-        const sent = decodeMovementAssessment({ ...body, id: saved.id, accountId, createdAt: saved.createdAt });
-        // The assessment that was sent, apart from its text, which the server may trim.
-        if (([...subject, 'captureProtocol', 'summary', 'reps', 'capability'] as const)
-          .some(name => JSON.stringify(saved[name]) !== JSON.stringify(sent[name]))) {
+        const sent = decodeMovementAssessment({ ...JSON.parse(submitted), id: saved.id, accountId, createdAt: saved.createdAt });
+        if (fingerprint(saved) !== fingerprint(sent)) {
           identities.quarantine([saved.id]);
-          throw invalid();
+          throw new AssessmentConflict([saved.id]);
         }
         identities.receipt(saved);
         return saved;
@@ -543,19 +551,32 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
       const path = `/v1/movement-assessments${listQuery(filters)}`;
       const row = fields(await call(path), ['items'], { asked });
       const about = (['workoutSessionId', 'exerciseKind'] as const).filter(name => filters?.[name] !== undefined);
-      // A broken sibling must not hide duplicate IDs and leave their cached copies actionable.
       const sent = array(row.items, MOVEMENT_LIMITS.listMax);
-      try { checkAssessmentIds(sent); }
-      catch (error) {
-        if (error instanceof AssessmentConflict) identities.quarantine(error.ids);
+      let page: MovementAssessmentList;
+      try {
+        checkAssessmentIds(sent);
+        page = replyItems('form check', sent, item => decodeMovementAssessment(item, asked), {
+          asked: { ...asked, ...Object.fromEntries(about.map(name => [name, filters?.[name]])) }, needed: ['accountId', ...about], keep: ['setId', 'exerciseOccurrenceId'] });
+        if (about.some(name => page.items.some(item => item[name] !== filters?.[name]))) throw invalid();
+      } catch (error) {
+        // A failed page can revoke permission but never grant it. Inspect even siblings after the first bad row.
+        const restricted = new Set(error instanceof AssessmentConflict ? error.ids : []);
+        const known = identities.snapshot();
+        for (const item of sent) {
+          const id = sentAssessmentId(item);
+          if (!id || restricted.has(id)) continue;
+          try {
+            if (matchesAssessment(known, decodeMovementAssessment(item, asked))) continue;
+          } catch { /* An unreadable replacement also invalidates an open confirmation. */ }
+          restricted.add(id);
+        }
+        if (restricted.size) identities.quarantine([...restricted]);
         throw error;
       }
-      const { items, newer } = replyItems('form check', sent, item => decodeMovementAssessment(item, asked), {
-        asked: { ...asked, ...Object.fromEntries(about.map(name => [name, filters?.[name]])) }, needed: ['accountId', ...about], keep: ['setId', 'exerciseOccurrenceId'] });
-      if (about.some(name => items.some(item => item[name] !== filters?.[name]))) throw invalid();
       // Progress combines overlapping pages. No single page can resolve a dispute in that combined list.
-      if (resolution === 'afterMerge') identities.observe({ items, newer });
-      else identities.accept(before, { items, newer });
+      if (resolution === 'afterMerge') identities.observe(page);
+      else identities.accept(before, page);
+      const { items, newer = [] } = page;
       return Object.freeze({ items: Object.freeze(items), ...(newer.length ? { newer: Object.freeze(newer) } : {}) });
     },
     async getMovementAssessment(id) {
