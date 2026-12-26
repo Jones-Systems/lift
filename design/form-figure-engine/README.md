@@ -15,7 +15,7 @@ Athletic and Strong. It is a WebGL2 page for choosing a direction, not app code.
   every angle is lit and the shadow always agrees with the light.
 - Main muscles use one colour and helping muscles another. Lines point to them
   by name, and tapping any muscle names it (`view/names.ts`).
-- A trial for six lifts shows when each muscle works hardest:
+- A trial for all 12 lifts shows when each muscle works hardest:
   see [Muscle timing](#muscle-timing-a-trial).
 - The rhomboids lie under the middle trapezius, so the trapezius takes their
   colour. No colour is shown near the groin.
@@ -56,19 +56,22 @@ The plan, the evidence for all 12 lifts and the open choices are in
 [`MUSCLE-TIMING.md`](MUSCLE-TIMING.md).
 
 `view/timing.ts` says how active each main and helping muscle is as the load
-rises and falls, for six lifts, and whether that was measured, worked out or
+rises and falls, for all 12 lifts, and whether that was measured, worked out or
 estimated. The exercise files are unchanged. A number compares a muscle with
 **its own** hardest moment in the rep, and does not rank one muscle above
 another. The numbers come from the studies listed in that file, laid over our
 figure's own movement.
 
-- Four buttons compare ways to show it: a deeper colour, a colour that fades in,
-  a heat scale, and the plain colours as before. The scales are in `view/looks.ts`.
+- Main muscles are red and helping muscles blue: pale while they work lightly,
+  solid while they work, and deep when they push hard. Buttons compare ways to
+  make a pushing muscle stand out: a glow, name tags, swelling, or colour alone.
+  They are listed in `view/looks.ts`.
 - While it plays, one sentence covers each half of the rep. While it stands
-  still, the page also names the muscles at their peak at that moment.
+  still, the page also names the muscles that push hard at that moment, and calls
+  the estimated ones likely.
 - One strip per muscle sits in step with the slider, in the same colours as the
-  figure. It is dotted where nobody has measured the muscle.
-- The figure opens at half speed. The other lifts keep plain colours.
+  figure. Its top edge is dashed where the curve is our estimate.
+- The figure opens at half speed.
 - With reduced motion on, the figure stands still and buttons step through the
   moments worth seeing.
 

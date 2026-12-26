@@ -1,6 +1,7 @@
 // Names on the figure: lines that point to the working muscles, and the name of any muscle that is tapped.
 // Both read the same pose and camera the renderer drew, so a line cannot point to where a muscle used to be.
 import type { Figure } from './asset';
+import { PUSHES } from './looks';
 import type { FormRenderer, View } from './renderer';
 
 type Spot = { label: number; vertex: number; /** Something else, such as an arm, is in front of it. */ covered?: boolean };
@@ -17,9 +18,10 @@ export function centres(figure: Figure): number[] {
 }
 
 export class Names {
-  private readonly svg: SVGSVGElement; private readonly at: number[]; private lines: Line[] = []; private tapped: Line | null = null; private turn = 0; private nodes = new Map<string, { path: SVGPathElement; dot: SVGCircleElement; text: SVGTextElement; y: number }>();
+  private readonly svg: SVGSVGElement; private readonly at: number[]; private lines: Line[] = []; private tapped: Line | null = null; private turn = 0; private nodes = new Map<string, { path: SVGPathElement; dot: SVGCircleElement; text: SVGTextElement; pill: SVGRectElement; track: SVGRectElement; fill: SVGRectElement; y: number }>();
   /** The muscle groups to stress. Every other name steps back while there are any. */
   lead: readonly string[] = []; /** Muscles that are busy all the way through. They have no moment of their own, but their names must not look idle. */ busy: readonly string[] = [];
+  /** Per muscle group: how hard it works now, for a meter under each name. Null draws plain names. */ meters: Record<string, number> | null = null;
   constructor(host: HTMLElement, private readonly renderer: FormRenderer, private readonly figure: Figure) {
     this.svg = document.createElementNS(NS, 'svg'); this.svg.id = 'names'; this.svg.setAttribute('aria-hidden', 'true'); host.append(this.svg); this.at = centres(figure);
   }
@@ -53,22 +55,27 @@ export class Names {
         if (!at || at.s.covered || at.facing < (at.s === line.now ? 0.08 : 0.2)) { if (one) line.now = null; return []; }
         if (one) line.now = at.s; return [{ line, x: at.x, y: at.y }];
       });
-      const mid = v.x + v.w / 2, size = one ? 15 : 14, gap = size + 9;
+      const mid = v.x + v.w / 2, size = one ? 15 : 14, gap = size + (this.meters ? 17 : 9);
       for (const right of [false, true]) {
         const col = placed.filter((p) => (p.x >= mid) === right).sort((a, b) => a.y - b.y); let low = v.y + 74;
         const ys = col.map((p) => { const y = Math.max(low, p.y - 14); low = y + gap; return y; }), over = Math.max(0, low - gap - (v.y + v.h - 34));
         col.forEach((p, i) => {
           const id = vi + p.line.key, y = ys[i] - over, tx = right ? v.x + v.w - 12 : v.x + 12; seen.add(id); let n = this.nodes.get(id);
-          if (!n) { n = { path: document.createElementNS(NS, 'path'), dot: document.createElementNS(NS, 'circle'), text: document.createElementNS(NS, 'text'), y }; this.svg.append(n.path, n.dot, n.text); n.dot.setAttribute('r', '3.5'); this.nodes.set(id, n); }
+          if (!n) { const box = () => document.createElementNS(NS, 'rect'); n = { path: document.createElementNS(NS, 'path'), dot: document.createElementNS(NS, 'circle'), text: document.createElementNS(NS, 'text'), pill: box(), track: box(), fill: box(), y }; this.svg.append(n.path, n.dot, n.track, n.fill, n.pill, n.text); n.dot.setAttribute('r', '3.5'); this.nodes.set(id, n); }
           if (n.text.textContent !== p.line.text) n.text.textContent = p.line.text;
           n.y += (y - n.y) * 0.25; if (Math.abs(y - n.y) > 0.3) sliding = true; n.text.setAttribute('font-size', String(size)); n.text.setAttribute('x', String(tx)); n.text.setAttribute('y', String(n.y)); n.text.setAttribute('text-anchor', right ? 'end' : 'start');
           const long = p.line.text.length * size * 0.54 + 7, from = right ? tx - long : tx + long, bend = right ? Math.max(p.x + 6, from - 14) : Math.min(p.x - 6, from + 14);
           n.path.setAttribute('d', `M${from} ${n.y - size * 0.32}H${bend}L${p.x} ${p.y}`); n.dot.setAttribute('cx', String(p.x)); n.dot.setAttribute('cy', String(p.y));
-          for (const e of [n.path, n.dot, n.text]) e.setAttribute('class', p.line.tone + (!this.lead.length || p.line.tone === 'tap' ? '' : this.lead.some((g) => p.line.key === p.line.tone + g) ? ' lead' : this.busy.some((g) => p.line.key === p.line.tone + g) ? '' : ' rest'));
+          const level = p.line.tone === 'tap' ? undefined : this.meters?.[p.line.key.slice(4)], push = level !== undefined && level >= PUSHES, wide = n.text.getComputedTextLength(), x0 = right ? tx - wide : tx;
+          for (const e of [n.pill, n.track, n.fill]) e.style.display = level === undefined ? 'none' : '';
+          if (level !== undefined) {
+            for (const [e, x, y, w, h, r] of [[n.pill, x0 - 8, n.y - size - 1, wide + 16, size + 9, 8], [n.track, x0, n.y + 5, wide, 4, 2], [n.fill, right ? tx - wide * level : x0, n.y + 5, wide * level, 4, 2]] as const) { for (const [k, q] of [['x', x], ['y', y], ['width', w], ['height', h], ['rx', r]] as const) e.setAttribute(k, String(q)); }
+            for (const [e, k] of [[n.path, ''], [n.dot, ''], [n.text, ''], [n.pill, ' pill'], [n.track, ' track'], [n.fill, ' fill']] as const) e.setAttribute('class', p.line.tone + k + (push ? ' push' : ''));
+          } else for (const e of [n.path, n.dot, n.text]) e.setAttribute('class', p.line.tone + (!this.lead.length || p.line.tone === 'tap' ? '' : this.lead.some((g) => p.line.key === p.line.tone + g) ? ' lead' : this.busy.some((g) => p.line.key === p.line.tone + g) ? '' : ' rest'));
         });
       }
     });
-    for (const [id, n] of this.nodes) if (!seen.has(id)) { n.path.remove(); n.dot.remove(); n.text.remove(); this.nodes.delete(id); }
+    for (const [id, n] of this.nodes) if (!seen.has(id)) { for (const e of [n.path, n.dot, n.text, n.pill, n.track, n.fill]) e.remove(); this.nodes.delete(id); }
     return sliding;
   }
 }
