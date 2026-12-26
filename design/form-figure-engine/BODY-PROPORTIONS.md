@@ -25,7 +25,7 @@ Every person sees the same 170 cm body, and every exercise file was tuned to tha
 person's height and proportions, lets each movement adjust so that it still reaches the floor, holds the bar and keeps its
 balance, and says what the person can do about what stops them.
 
-**Status: approved by the owner on 25 December 2026. The male body works in all 12 lifts; nothing here is in the app yet.** The code is
+**The owner chose the approach on 25 December 2026. The figures still await visual review. Nothing here is in the app yet.** The code is
 [`figure3d/fit/`](../../apps/form/src/features/shared/figure3d/fit/). See it on four people in the study viewer: [`bodies/`](bodies/).
 
 What we would promise: *your size, your reach and a suggested setup.* We would not promise an ideal movement. The
@@ -40,7 +40,7 @@ How sure we are is marked like this. **A**: measured in a controlled study. **B*
 <!-- codex-section:begin id="spec.form-figure-body-proportions#req.requirements.001" -->
 ## Requirements
 
-1. With nothing known, the figure is the 169.8 cm reference body. Every input is optional.
+1. The original model is a 169.8 cm man. For a person with height alone, use the equal mix at that height.
 2. Size, limb lengths and ankles are solved **together**, on the person's own body. No table looks them up one by one.
 3. A fitted body keeps its skin, hands, muscle map and speed.
 4. Things a body touches come first: feet flat, plates on the floor, bar in the hands, bar over the middle of the foot. Technique
@@ -63,6 +63,35 @@ weights come from [de Leva](https://doi.org/10.1016/0021-9290(95)00178-6), which
 
 **No sex given.** Use men and women in equal parts at the person's height. Do not guess sex from height: at 160 cm that would
 quietly call nine in ten people women.
+
+**Spread at one height.** [The calculation](bodies/averages.py) reproduces all 24 lines. The old spread was the mean of the
+two covariance tables. Keep it for the equal mix and for compatibility with existing men's fits. Use the women's table when
+specified. The following are estimates from the survey, in cm. The assumed 1.2 cm thigh spread removes some of the error
+in locating the hip by touch.
+
+| Standard deviation | Men in survey | Women in survey | Old mix |
+|---|---:|---:|---:|
+| Hip to ankle | 2.10 | 2.04 | 2.07 |
+| Trunk | 2.18 | 1.98 | 2.09 |
+| Hip width | 2.23 | 2.46 | 2.35 |
+
+The links between parts matter more. A hip-to-ankle scan 3 cm over the mean with 1.1 cm error takes 0.33 cm off a woman's
+estimated hip width, previously 0.58 cm. The uncertainty after that reading is 2.45 cm, previously 2.31 cm.
+
+**Civilian check.** Refit both surveys at ages 20–49. For NHANES use each measured pair and its positive examination weight
+(`WTMEC2YR`). Each entry below gives the estimate at 170 cm, then the gain per 10 cm of height, both in cm.
+
+| Group and measurement | ANSUR II | NHANES | NHANES pairs |
+|---|---:|---:|---:|
+| Women, upper arm | 32.63 / 2.12 | 37.67 / 2.10 | 1,285 |
+| Women, upper leg | 42.66 / 2.69 | 39.60 / 2.58 | 1,245 |
+| Men, upper arm | 32.38 / 2.02 | 38.13 / 2.11 | 1,007 |
+| Men, upper leg | 41.68 / 2.75 | 40.20 / 2.57 | 982 |
+
+The slopes are close. The group differences at 170 cm even change sign. [NHANES sections 3.4.5–6](https://wwwn.cdc.gov/nchs/data/nhanes/public/2021/manuals/2021-Anthropometry-Procedures-Manual-508.pdf)
+measure from the groin crease to the kneecap and down the back of the arm to the elbow tip. ANSUR uses standing hip
+and knee landmarks and the distance from shoulder to radial head. Keep the original lines. This check cannot validate
+absolute joint lengths or separate the landmark difference from a population difference.
 
 **Our figure is close to an average 170 cm man, except for its feet.** Measured on the skin, the way the survey measures people:
 
@@ -112,6 +141,11 @@ No sliders and no tape measure (owner's decision). The body scan gives the lengt
 - **An ordinary reading changes nothing.** [Lifters read 42°, give or take 5.7](https://doi.org/10.1519/JSC.0000000000001872), and are fitted like anyone who was never measured. Each degree short of that lowers the
   limit by 0.78°, the share of a phone reading that can be believed. In a loaded squat the same lifters used 11.4° less than they read. We do not take that off as a flat amount, as the first version did: from the study's own
   spreads, a lifter who reads 10° less uses only 5.6° less, so stiffer lifters hold less back. The limit stays above what they used and meets it at a reading of 25°.
+- **Women who train.** In the weight-bearing lunge, [44 collegiate women averaged 43.2° ± 6.0°, 104 men 41.1° ± 6.9°](https://nata.kglmeridian.com/downloadpdf/view/journals/attr/54/6s/article-pS-1.pdf#page=343)
+  (phone inclinometer, conference abstract, p = 0.078). [28 national squad gymnasts averaged 45.0° ± 6.8°, 27 men 45.6° ± 5.4°](https://pubmed.ncbi.nlm.nih.gov/31884244/)
+  (digital inclinometer, p > 0.05). [124 professional women volleyball players averaged 43.1° ± 6.0°](https://doi.org/10.3389/fspor.2026.1879769)
+  (digital goniometer, both legs averaged after warm-up). The differences go both ways. None establishes a different
+  42° reference or a rule for how much bend women use under a loaded bar.
 - **One reading leaves about 5° of doubt.** Help is certain only if ankles 5° freer would need it too. If ankles 5° stiffer would need it, it is offered as "if your heels
   lift or you tip back, try this". The deepest bend seen in a filmed squat with the heels down can only raise the limit.
 - **Storage.** Height stays in the profile. Lengths live with the saved scan. The ankle reading stays on the phone, with one tap to clear.
@@ -130,7 +164,35 @@ multiplies it into the bone's own matrix, which adds nothing per frame, so the m
 - **Skin, mass and outlines move too:** `Body.grown` holds how much larger each part is, and every length in the engine that belongs to the body uses it.
 - **Clothes, face and shoulder swell go along.** The shader finds them on the figure before it is stretched. Light and shade allow for the stretch as well: a man scaled
   evenly and seen from as much nearer now gives the same picture to within 0.01% of his skin, where 1 to 2.5% was visibly off before.
-- **Mass is a man's for everyone,** until the female body is made. A woman's thighs and shins hold about half a per cent more of her than a man's do of him.
+- **One ruler.** Calibrate the survey on the original man once. The old rule treated him as average in either group, so at
+  169.8 cm the shoulders, hips and legs came out identical. Now each model supplies its own dimensions. The same person
+  sets the target on either one. The feet still grow from the model's 24.1 cm to the survey length. Ankle height scales
+  with stature. At 170 cm the women's ankle landmark is 5.5 mm lower in the survey. Use the group difference in knee
+  height (12 mm) to move the knee on this fixed-height ankle. Using the full shin difference (18 mm) would count the
+  lower ankle as extra knee height. This transfer from surface landmarks to joints is an estimate.
+- **Balance.** Use Table 4 above for each group's mass shares and centres along the trunk, upper arm, forearm, hand,
+  thigh and shin. The collarbones stand in for the top of the breastbone. Use wrist to middle knuckle and knee to
+  ankle joint. Keep the rig's skull offset and heel-to-toe-joint fraction. The paper starts at the crown and ends the foot
+  at the toe tip. The underlying sample was 15 women and 100 men. A woman's thigh accounts for 14.78% and shin for
+  4.81%, against 14.16% and 4.33% for a man, per leg. When the group is unknown, average both tables first.
+  Allow for the length of each part and scale the shares back to one body. The bar's share stays fixed.
+
+**Worked out on the original model at 170 cm, with no scan or ankle restriction.** Widths below are the solver's
+measurements. The shoulder measure adds 2 cm at reference size to the distance between the joints.
+
+| Measurement | Man | Woman before | Woman now |
+|---|---:|---:|---:|
+| Thigh / shin, cm | 41.03 / 38.49 | 41.03 / 38.49 | 41.95 / 39.71 |
+| Shoulder width / hip joint spacing, cm | 37.23 / 17.21 | 37.23 / 17.22 | 34.60 / 18.59 |
+| Upper arm / forearm, cm | 27.11 / 23.60 | 27.11 / 23.61 | 27.33 / 23.06 |
+| Squat lean / ankle bend at the bottom, degrees | 31.3 / 30.6 | 31.2 / 30.4 | 31.8 / 31.5 |
+| Deadlift starting lean from upright, degrees | 69.5 | 69.8 | 72.7 |
+| Bench grip, cm | 68.9 | 68.9 | 66.2 |
+| Reverse lunge step, cm | 89.5 | 89.5 | 91.9 |
+
+On the very same woman's pose, changing only mass shares and centres moves the combined balance point 0.3 mm
+back and 1.1 mm down at the bottom of the squat, 1.0 mm back and 0.9 mm up at the deadlift start. Both bars weigh
+80% of body mass. These are model results. No angle is prescribed by group.
 <!-- codex-section:end id="spec.form-figure-body-proportions#ctx.shape.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-body-proportions#dec.squat-rule.001" -->
@@ -197,10 +259,57 @@ about one in twenty has 23° or less. **18° is rare.**
 - **Height hardly changes the angles, but it changes the help.** The same 2 cm under a longer foot is a gentler slope, so a tall person gets less from it.
 - **It agrees with the studies we have, a little on the careful side.** Lean rises 0.44° for each degree the shin test falls short, over readings of 26 to 40° ([studied](https://doi.org/10.1519/JSC.0000000000001872): 0.64°, standard error 0.24). A
   [wider stance](https://pmc.ncbi.nlm.nih.gov/articles/PMC6033510/) and a [2.5 cm heel wedge](https://pubmed.ncbi.nlm.nih.gov/28538320/) both helped in trials.
-- **It holds for real builds.** Of 5,400 lifts on 450 men drawn from the survey's own spread, with ankles of 10 to 35°, all but one lunge could be fitted. On another 144 men the full audit passed 1,714 of 1,728 whole reps.
+- **Earlier men's comparison.** Of 5,400 lifts on 450 men drawn from the survey's own spread, with ankles of 10 to 35°, all but one lunge could be fitted. On another 144 men the full audit passed 1,714 of 1,728 whole reps.
   The other 14 missed by a degree or a few millimetres.
-- **When it does not hold, it says so.** Every fit is looked at in 13 places before it is given away. One that breaks a limit is dropped, and that lift is shown on the scanned figure with a plain note, while
-  the other lifts go on. This happened only on bodies far stranger than any in the survey, mostly lunges of men under 160 cm with legs 10% short.
+- **The quick check misses contact.** It checks 13 depths for a finite pose, standing ankle bend and squat limits.
+  It also checks starting plate height when stands are specified. It can return a lift that fails the whole-rep audit.
+
+### Women on the original model
+
+These are synthetic builds. Draw 24 at a time with seeds 11, 1011, …, 5011, then 6011 through 11011 for a fresh group.
+Use a normal draw for height (162.85 ± 6.42 cm) clipped to 143–185 cm, with the first two heights in each group
+set to the two ends. The upper end goes beyond the survey maximum of 182.9 cm. Draw the parts together from the
+women's covariance at that height. Draw ankle limits as for the men (33° ± 5°, clipped to 10–35°). Count any
+finding, including a warning, as a miss. Keep the heights, part differences and ankles identical before and after in each group.
+
+**The change exposes a fitting problem.** Of 1,728 lifts on 144 women, 1,685 passed before and 1,502 now.
+Fifteen misses cleared, 28 remained and 198 appeared. On 144 fresh women, 1,692 passed before and 1,507 now. The quick check returned
+every lift. Only 30 and 29 women respectively passed all 12. These counts describe this solver on the original skin.
+They tell us nothing about a woman's ability to lift.
+
+Missed lifts in each group of 144 women, with the cause on the current build unless marked otherwise.
+
+| Lift | First group, before → now | Fresh group, before → now | What gave way |
+|---|---:|---:|---|
+| Biceps curl | 11 → 101 | 9 → 107 | The hand clears the thigh at the start but the turning dumbbell can catch it soon after. |
+| Reverse lunge | 1 → 68 | 0 → 68 | 67 and 68 thigh contacts. The shift onto the front foot also leaves 5 and 4 outside the sideways balance limit. |
+| Calf raise | 0 → 11 | 0 → 7 | As in the lunge, the hands hang a fixed distance outside the shoulders, regardless of hip width. |
+| Bent-over row | 8 → 27 | 1 → 19 | The hinge clears the plates but the bent forearm tips over 10° forward or back under the bar. |
+| Back squat | 5 → 11 | 3 → 6 | The fixed grip ratio asks for too much arm rotation (11 and 5). One fresh case bends the wrist and splays the forearm. |
+| Overhead press | 6 → 7 | 1 → 5 | Grip is fitted at the start. At lockout the wrist bends sideways, the forearm splays or the shoulder falls short of 155°. |
+| Bench press | 7 → 0 | 11 → 6 | Choosing the narrower of two grip estimates still leaves 4 wrists bent sideways and 2 elbows tucked under 42°. |
+| Deadlift | 3 → 1 | 7 → 2 | The bar path along the front of the legs can still cut into a thigh near standing. |
+| Romanian deadlift | 1 → 0 | 4 → 1 | Same bar clearance problem. |
+| Pull-up | 1 → 0 | 0 → 0 | One playback jump over 3 mm before the change. |
+| Push-up, lateral raise | 0 → 0 | 0 → 0 | Both clear throughout. |
+
+Findings can overlap within one lift. Of 447 misses, 361 involve a dumbbell going into a thigh. On the 152 cm test
+body, the curl starts 2 mm clear and reaches 19 mm inside at 12% depth. Adding 1° at the start still fails.
+Adding 2° clears this example. The lunge starts 9 mm clear and ends 9 mm inside. Check the whole path and
+fit hand spacing to the body before showing these lifts. Keep the weights and the audit limits fixed.
+
+**Fixed equipment.** Try the average build at each whole centimetre, 140 through 185, at 35° and 14° limits.
+The first failing height is specific to the build and the audit. It is not a minimum height for the exercise.
+
+- **Deadlift, 45 cm plates.** No audit miss down to 140 cm. Starting lean stays between 70.9° and 73.3° with
+  free ankles. At 14° the lean first exceeds the guide's 80° threshold going *up* at 156 cm, reaching 88.0° at
+  185 cm. With individual proportions there were three thigh contacts at 154.4, 162.2 and 166.5 cm.
+- **Bench press, 42 cm pad.** No audit miss down to 140 cm. At chest contact the head sinks 3.5–5.2 mm
+  into the pad. The six misses on individual builds span 154.4–170.1 cm. All involve the arms. The fitter only
+  checks ankle limits on standing lifts.
+- **Reverse lunge.** Moving down from 185 cm, the dumbbell first exceeds the 6 mm thigh allowance at 165 cm
+  with free ankles and 163 cm at 14°. At 143 cm it goes about 11 mm in either way. With individual proportions
+  even a 185 cm build can fail. Below 155 cm, 17 of 32 lunges missed, against one deadlift and one bench press.
 
 What is still weak:
 
@@ -289,7 +398,10 @@ type Person = { heightCm: number; group?: 'men' | 'women' | 'everyone'; readings
 declare function buildOf(person: Person): Build;
 /** What Body Scan saves as `lengths`, as a person. */
 declare function personFrom(scan: { heightCm: number; hipToAnkle?: { cm: number; errorCm: number } }, group?: Group): Person;
-/** fit/shape.ts. The body the engine solves on, and one stretch per bone for the renderer. */
+/** body.ts. Optional AnatomyHeader.figure. Height and parts in cm, rest crown above the floor in metres. */
+type Figure = { group: 'men' | 'women'; height: number; crown: number; parts: Record<Part, number> };
+/** fit/shape.ts. The build carries the person's group. Changing models cannot choose it for them. */
+declare function factorsOf(build: Build, group?: Group): Factors;
 declare function shapeBody(header: AnatomyHeader, factors: Factors): { body: Body; stretch: number[][] };
 /** fit/fit.ts. `gave` lists what had to give, in order. Never throws. With `failed` set, `exercise` is the file untouched and belongs on the scanned figure. */
 declare function fitExercise(file: Exercise, was: Body, body: Body, limits?: { ankle?: number; hinge?: number }, setup?: { wedge?: number; stance?: number; toeOut?: number; blocks?: number }): { exercise: Exercise; gave: Gave[]; failed?: string };
@@ -301,7 +413,11 @@ declare function planFor(files: Exercise[], header: AnatomyHeader, lifter: Lifte
 
 Exercise files gained two optional numbers: `feet.wedge`, metres under the heels, and `hands.stands`, metres the plates stand on.
 
-The renderer swaps body, skin and track together, so no frame can mix two bodies.
+Measure thigh, shin, upper arm and forearm joint to joint. Use vertical hip to shoulder for trunk, base of neck to crown
+for head, wrist to fingertip for hand and heel to toe tip for foot. Shoulder and hip widths are surface measures.
+The original file omits `figure` and uses the measurements in [shape.ts](../../apps/form/src/features/shared/figure3d/fit/shape.ts).
+The rest crown in that file's pose is below the height with both legs together. A model's group applies to its unfitted
+body only. The renderer swaps body, skin and track together, so no frame can mix two bodies.
 <!-- codex-section:end id="spec.form-figure-body-proportions#iface.body.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-body-proportions#ctx.test-plan.001" -->
@@ -309,7 +425,7 @@ The renderer swaps body, skin and track together, so no frame can mix two bodies
 
 - `tests/fit-bodies.test.cjs`: whole reps of every lift on nine bodies, and of squat, lunge and deadlift with stiff ankles.
 - `tests/fit-uneven.test.cjs`: 12 bodies stranger than real ones, and that one centimetre moves no joint more than 3°.
-- `tests/fit.test.cjs`: how readings are weighed, what gives in what order, that size, thighs and ankles are weighed together, that suggested help works
+- `tests/fit.test.cjs`: the same woman on two model headers within 1 mm, group averages, spread, balance, how readings are weighed, what gives in what order, that size, thighs and ankles are weighed together, that suggested help works
   on the body it is suggested to, that an ordinary ankle reading changes nothing, that a lift which cannot be fitted leaves the others alone, and that no sentence judges a body. All run in hosted checks.
 - Skin: rest error under 0.5 mm, no visible folds, and close-up pictures of hands, shoulders, hips and knees.
 - Phone: time to fit a person, and frame time before and after, on a slow phone.
@@ -323,7 +439,7 @@ The renderer swaps body, skin and track together, so no frame can mix two bodies
 3. **The ankle check in the app.** Needs the owner's choice below.
 4. **One squat rule.** Run the new lean beside the two old ones first, then remove both.
 5. **Compare with real lifters,** at least 30% of them kept out of all tuning.
-6. **Female body.** After the male body is right (owner's decision). The lengths for women are already in `person.ts`; the skin is not.
+6. **Female body.** After the male body is right (owner's decision). The numbers and model header are here. A real second skin still needs separate checks and visual review.
 <!-- codex-section:end id="spec.form-figure-body-proportions#ctx.task-plan.001" -->
 
 <!-- codex-section:begin id="spec.form-figure-body-proportions#dec.owner-choices.001" -->
