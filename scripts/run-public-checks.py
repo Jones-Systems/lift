@@ -19,6 +19,7 @@ import time
 
 API = "services/api"
 APP = "apps/form"
+WEBSITE = "apps/form-website"
 HELPER = "scripts/run-public-checks.py"
 HARNESS_TEST = "scripts/run-public-checks.test.py"
 RATCHET = "scripts/static-ratchet.py"
@@ -26,7 +27,16 @@ RATCHET_TEST = "scripts/static-ratchet.test.py"
 RATCHET_BASELINE = "scripts/static-ratchet-baseline.json"
 SOURCE_HOOK = "scripts/integration/source-hook.mjs"
 SOURCE_RESOLVER = "scripts/integration/source-resolution.mjs"
-GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "app-journey", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report")
+GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "app-journey", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report", "web-api", "web-live")
+WEB_LIVE_TESTS = (
+    "tests/live-auth.test.mjs",
+    "tests/live-build.test.mjs",
+    "tests/live-coach.test.mjs",
+    "tests/live-studio.test.mjs",
+    "tests/live-workouts.test.mjs",
+    "tests/voice/pcm-capture.test.mjs",
+    "tests/integration/live-journey.test.mjs",
+)
 BASELINE_HEALTH = (
     "tests/wearables/app.test.mjs", "tests/wearables/ingestion.test.mjs",
     "tests/wearables/providers.test.mjs", "tests/wearables/suggestions.test.mjs",
@@ -50,6 +60,15 @@ APP_TESTS = {
     "form208": ("src/voice-coaching/standard/tests/wire-codec.test.cjs",),
 }
 API_TESTS = {
+    "web-api": (
+        "tests/ui-customization.test.ts",
+        "tests/custom-exercises.test.ts",
+        "tests/coach-local.test.ts",
+        "tests/credentials/social-web.test.ts",
+        "tests/integration/persistent-test-commerce.test.ts",
+        "tests/integration/web-host.test.ts",
+        "tests/integration/form-web-backend-e2e.test.ts",
+    ),
     "cohort-report": ("tests/cohort-report.test.ts",),
     "grounding-synthetic": ("tests/grounding/ranked-matching.test.ts",),
     "plan-revision": ("tests/planning/plan-revision-port.test.ts", "tests/backend.test.ts"),
@@ -208,8 +227,8 @@ def selection(root, requested):
     chosen = set(requested or GROUP_IDS)
     if chosen - set(GROUP_IDS):
         raise ValueError("Unknown public check group")
-    # Interop, native E2E smoke tests and board workers load fresh emitted API JavaScript.
-    if chosen & {"form196", "form208", "native-e2e-backend", "native-e2e-app", "app-journey", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report"}:
+    # Compiled API suites and app interop load fresh emitted API JavaScript.
+    if chosen.intersection(API_TESTS) or chosen.intersection(API_DIST_APP_GROUPS):
         chosen.add("api-compile")
     groups = [group for group in GROUP_IDS if group in chosen]
     health = sorted(str(path.relative_to(root / API)) for directory in
@@ -217,12 +236,14 @@ def selection(root, requested):
                     for path in (root / API / directory).rglob("*.test.mjs"))
     commands = []
 
-    def add(group, cwd, argv, sources=(), **extra):
-        for source in sources:
-            if not (root / cwd / source).is_file():
-                raise FileNotFoundError(f"Required {group} input is missing: {cwd}/{source}")
+    def add(group, cwd, argv, sources=(), *, root_sources=(), **extra):
+        inputs = [f"{cwd}/{source}" if cwd != "." else source for source in sources]
+        inputs.extend(root_sources)
+        for source in inputs:
+            if not (root / source).is_file():
+                raise FileNotFoundError(f"Required {group} input is missing: {source}")
         commands.append({"group": group, "cwd": cwd, "argv": list(argv), "runner": runner_for(argv),
-                         "test_sources": [f"{cwd}/{source}" if cwd != "." else source for source in sources], **extra})
+                         "test_sources": inputs, **extra})
 
     for group in groups:
         if group == "runner-contract":
@@ -233,6 +254,10 @@ def selection(root, requested):
             add(group, ".", [sys.executable, "-B", RATCHET], [RATCHET, RATCHET_BASELINE])
         elif group == "api-compile":
             add(group, API, ["node", "node_modules/typescript/bin/tsc", "-p", "tsconfig.json"], ["tsconfig.json"])
+        elif group == "web-live":
+            add(group, WEBSITE, ["node", "--experimental-transform-types", "--import", f"../../{API}/{SOURCE_HOOK}",
+                                 "--test", "--test-concurrency=1", *WEB_LIVE_TESTS], WEB_LIVE_TESTS,
+                root_sources=(f"{API}/{SOURCE_HOOK}", f"{API}/{SOURCE_RESOLVER}"))
         elif group == "app-static":
             test = "scripts/ship-config.test.cjs"
             add(group, APP, ["node", "--test", "--test-concurrency=1", test],
@@ -334,7 +359,7 @@ def command_dependencies(commands):
             if last_static_ratchet is not None:
                 required.add(last_static_ratchet)
             last_static_ratchet = index
-        elif group in ("api-compile", "form104-139"):
+        elif group in ("api-compile", "form104-139", "web-live"):
             if api_install is not None:
                 required.add(api_install)
         elif group == "app-static":

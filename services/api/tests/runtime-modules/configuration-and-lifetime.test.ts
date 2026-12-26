@@ -62,6 +62,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     assert.deepEqual(JSON.parse(result.stdout), expected);
   }
   assertSuccess(check(), defaults);
+  assertSuccess(check({ BETTER_AUTH_SECRET: ' ' + secret.slice(0, 30) + ' ' }), defaults);
 
   assertSuccess(check({ FORM_STARTER_FIRST_PLAN: 'true' }), { ...defaults, starterPlanEnabled: true });
 
@@ -121,6 +122,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   rejects('FORM_DATABASE_PATH', 'relative.sqlite', /absolute path/);
   rejects('FORM_DATABASE_PATH', fileURLToPath(new URL('./preflight.sqlite', cli)), /outside the server/);
   rejects('BETTER_AUTH_SECRET', 'too-short-secret', /at least 32 characters/);
+  rejects('BETTER_AUTH_SECRET', ' \t'.repeat(16), /at least 32 characters/);
   for (const url of ['', 'not a url', 'https://user:hidden-word@form.invalid', 'https://form.invalid/path'])
     rejects('FORM_BASE_URL', url, /http:\/\/ or https:\/\//, {}, ['hidden-word']);
   rejects('FORM_HOST', '192.0.2.7', /address of this computer/);

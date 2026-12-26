@@ -14,10 +14,10 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Settings
 
 - Map id: `settings.main`
-- How you get there: Today > the account button, top of screen
+- How you get there: Today > the account button, top of screen; Configured profile tab
 - Reachable: Shipped
 - Source: [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx)
-- States: loading settings; settings error; mode known; mode unknown; mode pending; preference write notice; session actions; other devices signed out; reminders on, off or not available; notifications turned off for Form; account deletion offered or explained
+- States: loading settings; settings error; mode known; mode unknown; mode pending; preference write notice; session actions; other devices signed out; reminders on, off or not available; notifications turned off for Form; account deletion offered or explained; Facebook listed as a connected sign-in method
 - Test ids: `screen-settings` `a-settings-title` `a-settings-identity` `a-row-name` `a-row-age` `a-row-body` `a-row-experience` `a-row-goals` `a-row-injury` `a-row-plans` `a-row-schedule` `a-row-equipment` `a-row-coach` `a-row-cues` `a-unit-load` `a-unit-load-*` `a-unit-height` `a-unit-height-*` `a-reminders` `a-reminders-footnote` `a-reminders-times` `a-reminders-denied` `a-reminders-open-settings` `a-reminders-unknown` `a-reminders-retry` `a-row-privacy` `a-row-body-assessment` `a-row-access` `a-revoke-others` `a-revoke-all` `a-sign-out` `a-deletion-status` `a-back` `a-row-deletion` `a-mode-*` `a-row-sign-in-emailPassword` `a-row-health`
 
 ## App experience (Basic or Advanced) switch

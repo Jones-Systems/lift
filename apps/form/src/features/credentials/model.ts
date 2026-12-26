@@ -209,7 +209,7 @@ export function securityActions(settings: SecuritySettings | null, accountId: st
   return Object.freeze({
     email: own?.identity.email ?? null, emailVerified: own?.identity.email !== null && own?.identity.emailVerified === true,
     phoneSuffix: own?.identity.phoneNumber?.slice(-4) ?? null,
-    providers: Object.freeze(own?.identity.signInMethods.filter(method => method === 'apple' || method === 'google' || method === 'phone') ?? []),
+    providers: Object.freeze(own?.identity.signInMethods.filter(method => method === 'apple' || method === 'google' || method === 'facebook' || method === 'phone') ?? []),
     changePassword: credential && capability('changePassword')?.supported === true && capability('changePassword')?.status === 'available',
     changeEmail: credential && own?.identity.email !== null && configured('changeEmail'),
     passwordRecovery: credential && configured('passwordRecovery'),

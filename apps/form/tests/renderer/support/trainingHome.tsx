@@ -10,14 +10,14 @@ import { FoundationProvider } from '../../../src/features/shared/foundation';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
 
 const at = '2026-01-02T12:00:00.000Z';
-const account = (accountId: string): Account => ({
-  accountId, appAccountToken: 'synthetic-token',
+export const account: Account = {
+  accountId: 'account-1', appAccountToken: 'synthetic-token',
   onboarding: { revision: 1, status: 'completed', completedAt: at, step: 'review', answers: {}, preferences: {} },
   profile: { revision: 2, name: 'Sam', age: null, heightCm: null, weightKg: null, trainingBackground: null, goals: ['stronger'], injuryHistory: '' },
   preferences: { revision: 3, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
     coachVoice: 'calm', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 30, equipment: ['dumbbells'], remindersEnabled: false },
-});
-const plan: Plan = {
+};
+export const plan: Plan = {
   id: 'plan', revision: 4, name: 'Morning session', minutes: 30, archived: false, createdAt: at, updatedAt: at,
   items: [{ id: 'item', exerciseId: 'row', setTarget: 3, repMin: 6, repMax: 8, targetKg: 10 }],
 };
@@ -112,7 +112,7 @@ export async function openApp(backend: ReturnType<typeof server>, appMode: 'basi
     if (!auth.isCurrent()) throw new Error('Expired synthetic session');
   });
   let signedIn = true;
-  await render(<TrainingSlot account={account(accountId)} resources={resources} appMode={appMode} adaptiveCoach={adaptiveCoach} sessionGeneration="first"
+  await render(<TrainingSlot account={{ ...account, accountId }} resources={resources} appMode={appMode} adaptiveCoach={adaptiveCoach} sessionGeneration="first"
     isCurrentSession={() => signedIn && auth.isCurrent()} plans={[plan]} storedPlans={[plan]} activePlan={plan}
     exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
     entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}

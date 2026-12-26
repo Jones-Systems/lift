@@ -169,6 +169,45 @@ test('the log says once that the ledger became unusable, and once that it works 
   assert.equal(server.stderr().slice(before.length), `${[lost, back, lost, back].join('\n')}\n`);
 });
 
+test('web settings are opt-in, preflight is redacted and the manifest host leaves API routes intact', async t => {
+  const f = await place(t), root = join(f.root, 'web');
+  mkdirSync(root);
+  writeFileSync(join(root, 'index.html'), 'Web home');
+  writeFileSync(join(root, 'live-manifest.json'), JSON.stringify({ version: 1, files: ['index.html'], routes: { '/': 'index.html' } }));
+  const extra = {
+    FORM_ACCOUNT_DELETION: undefined, FORM_WEB_ROOT: root,
+    FORM_SOCIAL_PROVIDERS: JSON.stringify({ facebook: { clientId: 'synthetic-facebook', clientSecret: secret } }),
+    FORM_WEB_TEST_COMMERCE: JSON.stringify({
+      mode: 'persistent-test', livemode: false, stripeAccount: 'acct_synthetic', secretKey: 'sk_test_' + 'a'.repeat(24),
+      webhookSecret: 'whsec_' + 'b'.repeat(24), prices: { week: 'price_w', month: 'price_m', year: 'price_y' },
+      successUrl: 'https://synthetic.invalid/success', cancelUrl: 'https://synthetic.invalid/cancel',
+      authorityDirectory: join(f.root, 'authority'), backupDirectory: join(f.root, 'backup'),
+    }),
+  };
+  const check = await f.run(extra, '--check-config');
+  assert.equal(check.code, 0, check.stderr);
+  assert.equal(check.stderr, '');
+  const status = JSON.parse(check.stdout);
+  assert.equal(status.facebookConfigured, true);
+  assert.equal(status.webRootConfigured, true);
+  assert.deepEqual(status.webTestCommerce, { configured: true, chargesEnabled: false, missing: [] });
+  assert.doesNotMatch(check.stdout, /synthetic|sk_test_|whsec_|price_/);
+  assert.ok(!check.stdout.includes(root));
+  const server = await f.serve(extra);
+  try {
+    assert.equal(await (await fetch(f.base)).text(), 'Web home');
+    assert.equal((await fetch(f.base + '/live-manifest.json')).status, 404);
+    assert.equal((await fetch(f.base + '/health')).status, 200);
+    const capabilities = await (await fetch(f.base + '/v1/capabilities')).json();
+    assert.deepEqual(capabilities.authentication.facebook, { status: 'configured_unverified' });
+    assert.equal(capabilities.purchases.chargesEnabled, false);
+    assert.equal((await fetch(f.base + '/v1/me')).status, 401);
+  } finally { await server.stop(); }
+  const refuse = refusals(f);
+  await refuse('bad web root', /FORM_WEB_ROOT/, () => {}, { ...extra, FORM_WEB_ROOT: 'PLANTED' });
+  await refuse('bad commerce', /FORM_WEB_TEST_COMMERCE/, () => {}, { ...extra, FORM_WEB_TEST_COMMERCE: '{"PLANTED":true}' });
+});
+
 test('a misspelled setting is pointed out and never stops the server', async t => {
   const f = await place(t), extra = { FORM_ACCOUNT_DELETION: undefined, FORM_ACOUNT_DELETION: 'planted-value', FORM_HOST: '127.0.0.1' };
   const warning = 'Warning: FORM_ACOUNT_DELETION is not a setting of this server and does nothing. Check its spelling.\n';

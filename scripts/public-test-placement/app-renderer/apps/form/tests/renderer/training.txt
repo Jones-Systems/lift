@@ -1,5 +1,6 @@
 apps/form/tests/renderer/training/another-phone-or-day.test.tsx
 apps/form/tests/renderer/training/back-to-list.test.tsx
+apps/form/tests/renderer/training/customization.test.tsx
 apps/form/tests/renderer/training/double-press.test.tsx
 apps/form/tests/renderer/training/kept-sets.test.tsx
 apps/form/tests/renderer/training/late-reads.test.tsx
