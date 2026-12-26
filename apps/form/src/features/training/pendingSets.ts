@@ -10,13 +10,21 @@ import type { SetChanges, SetDraft } from './model';
 export type PendingSetScope = { baseURL: string; accountId: string; sessionId: string };
 type WithoutNumber<T> = T extends unknown ? Omit<T, 'setNumber'> : never;
 /** Never altered once made. A new set keeps one key for life; a change names the whole version the person saw. */
-export type PendingEntry<T extends SavedSet = SavedSet, D extends SetDraft = SetDraft, C extends SetChanges = SetChanges> =
+export type PendingEntry<T extends SavedSet = SavedSet, D extends SetDraft = SetDraft, C extends SetChanges = SetChanges> = (
   | { readonly key: string; readonly kind: 'add'; readonly set: Readonly<WithoutNumber<D>> }
   | { readonly key: string; readonly kind: 'edit'; readonly base: T; readonly changes: C }
-  | { readonly key: string; readonly kind: 'void'; readonly base: T };
+  | { readonly key: string; readonly kind: 'void'; readonly base: T }
+) & {
+  /** False means unsent. An absent marker is a legacy request that may already have left the phone. */
+  readonly dispatched?: boolean;
+};
 export type PendingFinish = { readonly key: string; readonly expectedRevision: number };
+/** Why an entry needs a decision before sending, including a server refusal or an interrupted leave. */
+export type Refusal = { readonly status: number; readonly code: string; readonly message: string };
 export type PendingRecord<E = PendingEntry> = {
   readonly entries: readonly E[]; readonly finish: PendingFinish | null;
+  /** By the key of the entry. Absent when there are none, and in what earlier versions stored. */
+  readonly refused?: Readonly<Record<string, Refusal>>;
   /** What could not be read, exactly as it was found. It is never sent. */
   readonly unreadable: readonly unknown[];
 };
@@ -50,9 +58,11 @@ export function pendingSetStore({ baseURL, accountId, sessionId }: PendingSetSco
   return {
     load: () => serialize(binding, async () => parse(await items.getItem(await itemKey(binding)))),
     // The only place that writes the item, whatever it holds.
-    save({ entries, finish, unreadable }) {
-      const text = entries.length || finish || unreadable.length ? JSON.stringify({ version: 2, commands: entries,
-        ...(finish ? { finish } : {}), ...(unreadable.length ? { unreadable } : {}) }) : null;
+    save({ entries, finish, unreadable, refused }) {
+      // Older readers replay every v2 command and ignore refusals. They set aside the entire v3 record.
+      const hasRefusals = refused && Object.keys(refused).length > 0;
+      const text = entries.length || finish || unreadable.length ? JSON.stringify({ version: hasRefusals ? 3 : 2, commands: entries,
+        ...(finish ? { finish } : {}), ...(unreadable.length ? { unreadable } : {}), ...(hasRefusals ? { refused } : {}) }) : null;
       if (last?.text === text) return last.done;
       const done = serialize(binding, async () => {
         const key = await itemKey(binding);
@@ -77,7 +87,7 @@ function parse(text: string | null): PendingRecord {
   if (text === null) return { entries: [], finish: null, unreadable: [] };
   let row: unknown;
   try { row = JSON.parse(text); } catch { /* set aside below */ }
-  if (!plain(row) || (row.version !== 1 && row.version !== 2) || !Array.isArray(row.commands)) return { entries: [], finish: null, unreadable: [text] };
+  if (!plain(row) || (row.version !== 1 && row.version !== 2 && row.version !== 3) || !Array.isArray(row.commands)) return { entries: [], finish: null, unreadable: [text] };
   const entries: PendingEntry[] = [], unreadable: unknown[] = Array.isArray(row.unreadable) ? [...row.unreadable] : [];
   for (const item of row.commands) {
     const entry: unknown = row.version === 1 ? fromVersion1(item) : item;
@@ -85,8 +95,12 @@ function parse(text: string | null): PendingRecord {
   }
   const finish = isFinish(row.finish) ? row.finish : null;
   if (row.finish && !finish) unreadable.push(row.finish);
-  return { entries, finish, unreadable };
+  const reasons = plain(row.refused) ? row.refused : {};
+  const refused = Object.fromEntries(entries.flatMap(({ key }) => (isRefusal(reasons[key]) ? [[key, reasons[key]]] : [])));
+  return { entries, finish, unreadable, ...(Object.keys(refused).length ? { refused } : {}) };
 }
+/** Without a reason that can be read, the server is asked once more under the same key. */
+const isRefusal = (value: unknown): value is Refusal => plain(value) && whole(value.status, 400, 499) && typeof value.code === 'string' && typeof value.message === 'string';
 
 /** Earlier versions stored a set's number and session revision. The key alone already stands for the set. */
 function fromVersion1(item: unknown): unknown {
@@ -98,6 +112,7 @@ function fromVersion1(item: unknown): unknown {
 
 function isEntry(value: unknown): value is PendingEntry {
   if (!plain(value) || !madeKey(value.key)) return false;
+  if ('dispatched' in value && typeof value.dispatched !== 'boolean') return false;
   if (value.kind === 'add') return plain(value.set) && name(value.set.occurrenceId) && hasValues(value.set);
   const { base } = value;
   return (value.kind === 'void' || (value.kind === 'edit' && plain(value.changes) && hasValues(value.changes)))
