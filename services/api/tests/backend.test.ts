@@ -1100,3 +1100,43 @@ test('browser cookie/CORS contract: exact approved origin, credential headers, h
     assert.equal((await f.request('/v1/me', undefined, 'GET', undefined, undefined, { origin: website, cookie })).status, 401);
   }, { trustedOrigins: [website] });
 });
+
+test('offline set receipt survives a clock refresh and completion, and only explicit consent adds a missing set', async () => {
+  await fixture(async f => {
+    const token = f.tokens![0];
+    const plan = (await f.request('/v1/plans', token, 'POST', planBody, 'plan')).body;
+    const session = (await f.request('/v1/workout-sessions', token, 'POST', { planId: plan.id, expectedPlanRevision: 1 }, 'start')).body;
+    const path = `/v1/workout-sessions/${session.id}`, occurrenceId = session.occurrences[0].id;
+    const add = (body: unknown, key: string) => f.request(`${path}/sets`, token, 'POST', body, key);
+    const fields = { occurrenceId, reps: 5, weightKg: 20, status: 'confirmed' };
+    const old = await add({ ...fields, expectedRevision: 1, setNumber: 1 }, 'legacy');
+    const receipt = (id: string, n: number, at: string) => ({ set: { ...fields, id, setNumber: n, revision: 1, createdAt: at, updatedAt: at }, sessionRevision: n + 1 });
+    assert.deepEqual(old.body, receipt(old.body.set.id, 1, old.body.set.createdAt));
+    const normal = { ...fields, next: true, id: randomUUID() };
+    const saved = await add(normal, normal.id);
+    assert.deepEqual(saved.body, receipt(normal.id, 2, saved.body.set.createdAt));
+    const tap = { ...normal, id: randomUUID(), version: 2, performedAt: session.startedAt, clientNow: session.startedAt };
+    const first = await add(tap, tap.id);
+    assert.equal(first.status, 201); assert.deepEqual(first.body, receipt(tap.id, 3, first.body.set.createdAt));
+    const done = await f.request(`${path}/complete`, token, 'POST', { expectedRevision: 4 }, 'done');
+    assert.equal(done.status, 200);
+    const later = { ...tap, clientNow: new Date(Date.now() + 60_000).toISOString() };
+    assert.deepEqual((await add(later, tap.id)).body, first.body);
+    assert.deepEqual((await add({ ...later, allowCompleted: true }, tap.id)).body, first.body);
+    assert.equal((await add({ ...later, performedAt: later.clientNow }, tap.id)).body.error.code, 'idempotency_mismatch');
+    assert.equal((await add({ ...later, reps: 6 }, tap.id)).body.error.code, 'idempotency_mismatch');
+    const missing = { ...later, id: randomUUID() };
+    const refused = await add(missing, missing.id);
+    assert.deepEqual([refused.status, refused.body.error.code], [409, 'session_completed']);
+    assert.equal((await add({ ...normal, id: missing.id, allowCompleted: true }, missing.id)).status, 422);
+    assert.equal((await add({ ...missing, clientNow: undefined, allowCompleted: true }, missing.id)).status, 422);
+    const chosen = { ...missing, allowCompleted: true };
+    const added = await add(chosen, missing.id);
+    assert.equal(added.status, 201); assert.equal(added.body.set.id, missing.id);
+    assert.deepEqual((await add({ ...chosen, clientNow: new Date().toISOString() }, missing.id)).body, added.body);
+    assert.equal((await add(chosen, 'another-key')).body.error.code, 'set_id_exists');
+    const read = (await f.request(path, token)).body;
+    assert.deepEqual([read.status, read.completedAt, read.sets.length, read.revision], ['completed', done.body.completedAt, 4, 6]);
+    assert.deepEqual(read.sets.find((set: { id: string }) => set.id === tap.id), first.body.set);
+  }, {}, true);
+});

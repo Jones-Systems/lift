@@ -10,7 +10,7 @@ import { civilDates, countSetsByExercise, instantOf, weekStart } from './service
 import type { GroupStatus, GroupsResponse } from './schemas.js';
 
 /**
- * Confirmed sets per movement group for one Monday-to-Sunday week, dated by when each set was logged.
+ * Confirmed sets per movement group for one Monday-to-Sunday week, dated by when each set was performed.
  * A set counts once for each group its movement pattern maps to; a movement with no mapped pattern is
  * reported under `unmapped` with its set count, never dropped.
  */

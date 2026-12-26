@@ -264,3 +264,23 @@ test('mixed legacy and source repetition metrics retain known counts while incom
   assert.deepEqual(stats.byExercise, [{ exerciseId: 'domain-0', confirmedSets: 2, repetitions: 12, volumeKg: null, maxWeightKg: null,
     coverage: { repetitionSets: 2, loadSets: 1, practiceSets: 0 } }]);
 });
+
+test('timed source sets keep a strict receipt and export their corrected instant separately', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-02T04:00:00.000Z') });
+  const f = fixture(t), account = f.one.accountId, plan = f.domain.createSourcePlan(account, sourcePlan());
+  const session = f.domain.startSession(account, plan.id, 1);
+  const finished = f.domain.completeSession(account, session.id, 1);
+  t.mock.timers.tick(300_000);
+  const next = { version: 2, next: true, id: '00000000-0000-4000-8000-000000000001',
+    schema: 'form.source-performed-set/v1', occurrenceId: session.occurrences[0]!.id, status: 'confirmed',
+    performance: reported(7), performedAt: session.startedAt, clientNow: new Date().toISOString() } as const;
+  assert.throws(() => f.within(() => f.domain.createSet(account, session.id, next)), code('session_completed'));
+  const added = f.within(() => f.domain.createSet(account, session.id, { ...next, allowCompleted: true }));
+  assert.deepEqual(added, { sessionRevision: 3, set: { id: next.id, occurrenceId: next.occurrenceId, setNumber: 1, revision: 1,
+    schema: next.schema, performance: next.performance, status: 'confirmed', createdAt: next.clientNow, updatedAt: next.clientNow } });
+  assert.equal(f.domain.session(account, session.id).completedAt, finished.completedAt);
+  const exported = buildAccountExport(f.db, f.one, actor => assertActive(f.db, actor));
+  const rows = (JSON.parse(exported.json) as { records: { category: string; value: Record<string, unknown> }[] }).records;
+  const audit = rows.find(row => row.category === 'setRevisions')!.value;
+  assert.equal(audit.performedAt, session.startedAt); assert.deepEqual(audit.data, added.set);
+});

@@ -246,6 +246,14 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           let parsed: unknown;
           try { parsed = JSON.parse(serialized) as unknown; }
           catch { throw new DomainError(503, 'account_export_invalid_data'); }
+          // The original revision can carry timing metadata alongside the strictly shaped saved set.
+          if (source.category === 'setRevisions' && row.revision === 1 && parsed && typeof parsed === 'object' && 'performedAt' in parsed) {
+            const { performedAt, ...set } = parsed;
+            const instant = z.iso.datetime().safeParse(performedAt);
+            if (!instant.success) throw new DomainError(503, 'account_export_invalid_data');
+            row.performedAt = instant.data;
+            parsed = set;
+          }
           if (projectDocument) parsed = projectDocument(parsed);
           if ((source.category === 'documents' || source.category === 'documentRevisions') && row.kind === confirmedCaptureKind) {
             try {

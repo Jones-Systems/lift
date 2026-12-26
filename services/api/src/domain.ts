@@ -25,6 +25,14 @@ type Onboarding = { step: string; answers: Partial<Profile>; preferences: Partia
 type Patch<T> = { [K in keyof T]?: T[K] | undefined };
 export const defaultPreferences: Preferences = { mascot: 'scholarly', animationStyle: 'short', appMode: 'basic', loadUnit: 'kg', heightUnit: 'cm', coachVoice: 'calm', communication: 'concise', trainingDaysPerWeek: 3, sessionMinutes: 35, equipment: [], remindersEnabled: false };
 const now = () => new Date().toISOString();
+const offlineWindowMs = 14 * 24 * 60 * 60 * 1000;
+function performedAt(input: NextSetCreate | NextSourceSetCreate, startedAt: string, receivedAt: string): string {
+  if (!input.performedAt || !input.clientNow) return receivedAt;
+  // A constant phone clock error cancels out. Never let a clock change predate the workout or move a set into the future.
+  const elapsed = Date.parse(input.clientNow) - Date.parse(input.performedAt);
+  const at = Date.parse(receivedAt) - elapsed;
+  return elapsed >= 0 && elapsed <= offlineWindowMs && at >= Date.parse(startedAt) ? new Date(at).toISOString() : receivedAt;
+}
 const parsed = <T>(data: string): T => JSON.parse(data) as T;
 
 function stored<T>(schema: z.ZodType<T>, data: unknown): T {
@@ -410,10 +418,12 @@ export class Domain {
         input.performance.kind !== (target.native.rep_range === undefined ? 'controlled-practice' : 'repetitions'))
       throw new DomainError(409, 'set_performance_kind_mismatch');
   }
-  private setAudit(accountId: string, sessionId: string, setId: string): void {
+  private setAudit(accountId: string, sessionId: string, setId: string, performedAt?: string): void {
     assertAccountActive(this.db, accountId);
     const set = this.set(accountId, sessionId, setId);
-    this.db.prepare('INSERT INTO set_revisions VALUES (?,?,?,?,?,?)').run(accountId, sessionId, setId, set.revision, JSON.stringify(set), now());
+    // Only revision one carries the corrected instant. It survives edits without changing the sealed set reply or database schema.
+    const data = performedAt && performedAt !== set.createdAt ? { ...set, performedAt } : set;
+    this.db.prepare('INSERT INTO set_revisions VALUES (?,?,?,?,?,?)').run(accountId, sessionId, setId, set.revision, JSON.stringify(data), now());
   }
   /** Runs inside the caller's write transaction, so the number it picks and the limit it checks cannot change before the insert. */
   createSet(accountId: string, sessionId: string, input: SetInput | SourceSetCreate | NextSetCreate | NextSourceSetCreate) {
@@ -425,7 +435,7 @@ export class Domain {
       if (input.schema === 'form.source-performed-set/v2') this.requireSourceReportedLoad();
     }
     const session = this.sessionRow(accountId, sessionId); if (!('next' in input)) revision(session.revision, input.expectedRevision);
-    if (session.status !== 'active') throw new DomainError(409, 'session_completed');
+    if (session.status !== 'active' && !('next' in input && input.allowCompleted)) throw new DomainError(409, 'session_completed');
     this.authorizeOccurrence(accountId, sessionId, input.occurrenceId);
     this.matchPerformance(accountId, sessionId, input.occurrenceId, input);
     let id: string = randomUUID(), setNumber: number;
@@ -447,7 +457,7 @@ export class Domain {
     else this.db.prepare('INSERT INTO performed_sets (account_id,session_id,id,occurrence_id,set_number,revision,reps,weight_kg,status,created_at,updated_at) VALUES (?,?,?,?,?,1,?,?,?,?,?)')
       .run(accountId, sessionId, id, input.occurrenceId, setNumber, input.reps, input.weightKg, input.status, date, date);
     this.db.prepare('UPDATE workout_sessions SET revision=revision+1 WHERE account_id=? AND id=?').run(accountId, sessionId);
-    this.setAudit(accountId, sessionId, id);
+    this.setAudit(accountId, sessionId, id, 'next' in input ? performedAt(input, session.started_at, date) : undefined);
     return { set: this.set(accountId, sessionId, id), sessionRevision: session.revision + 1 };
   }
   patchSet(accountId: string, sessionId: string, setId: string, input: { expectedRevision: number; reps: number; weightKg: number; status: 'draft' | 'confirmed' } | SourceSetPatch) {

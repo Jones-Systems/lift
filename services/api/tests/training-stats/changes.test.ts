@@ -74,3 +74,66 @@ test('one instant lands in the right week from UTC-10 to UTC+14, and a week can 
   assert.deepEqual(stats.series(one, { bucket: 'week', zone: 'UTC', count: 1 }).streak, { weeks: 1, activeThisWeek: false });
   assert.deepEqual(stats.series(one, { bucket: 'year', zone: 'Asia/Kolkata', count: 2 }).items.map(x => [x.start, x.confirmedSets]), [['2025-01-01', 1], ['2026-01-01', 0]]);
 }));
+
+const monday = Date.parse('2026-11-02T05:15:00.000Z'), hour = 3_600_000, fortnight = 14 * 24 * hour;
+const newYork = 'America/New_York';
+for (const [reason, skew, elapsed, age, expected] of [
+  ['Sunday', 0, hour, 2 * hour, hour],
+  ['Sunday with phone three hours fast', 3 * hour, hour, 2 * hour, hour],
+  ['Sunday with phone two days slow', -48 * hour, hour, 2 * hour, hour],
+  ['exactly fourteen days and session start', 0, fortnight, fortnight, fortnight],
+  ['negative elapsed', 0, -hour, 2 * hour, 0],
+  ['over fourteen days', 0, fortnight + 1, fortnight + hour, 0],
+  ['before the workout', 0, hour, hour - 1, 0],
+] as const) test(`offline set synced Monday in New York: ${reason}`, t => withFixture(f => {
+  t.mock.timers.enable({ apis: ['Date'], now: monday - age });
+  const account = f.account('offline'), domain = new Domain(f.db), exerciseId = 'goblet-squat';
+  const plan = domain.createPlan(account, { name: 'Sunday', minutes: 20,
+    items: [{ id: 'one', exerciseId, setTarget: 3, repMin: 5, repMax: 10, targetKg: 20 }] });
+  const session = domain.startSession(account, plan.id, 1), occurrenceId = session.occurrences[0]!.id;
+  t.mock.timers.setTime(monday);
+  const iso = (at: number) => new Date(at).toISOString();
+  const input = { version: 2, next: true, id: '00000000-0000-4000-8000-000000000001', occurrenceId, status: 'confirmed',
+    reps: 5, weightKg: 20, clientNow: iso(monday + skew), performedAt: iso(monday + skew - elapsed) } as const;
+  const { set } = domain.createSet(account, session.id, input);
+  assert.equal(set.createdAt, iso(monday));
+  const stats = createTrainingStatsService(f.db), zone = newYork;
+  const date = expected === hour ? '2026-11-01' : expected === fortnight ? '2026-10-19' : '2026-11-02';
+  const week = expected === hour ? '2026-10-26' : date;
+  assert.deepEqual(stats.series(account, { zone, bucket: 'week', count: 3 }).items.filter(x => x.confirmedSets).map(x => x.start), [week]);
+  assert.equal(createMovementGroupStats(f.db).week(account, { zone, week }).items[0]!.confirmedSets, 1);
+  assert.deepEqual(stats.records(account, { zone, limit: 5 }).items.map(event => event.date), [date, date]);
+  assert.equal(stats.exerciseSeries(account, exerciseId, { zone, limit: 1 }).items[0]!.heaviest?.date, date);
+  assert.equal(stats.records(account, { zone: 'UTC', limit: 1 }).items[0]!.date, iso(monday - expected).slice(0, 10));
+}));
+
+test('a late addition changes records in performed order, and its completed workout still accepts edits and voids', t => withFixture(f => {
+  t.mock.timers.enable({ apis: ['Date'], now: monday - 2 * hour });
+  const account = f.account('late'), domain = new Domain(f.db), exerciseId = 'goblet-squat', zone = newYork;
+  const plan = domain.createPlan(account, { name: 'Sunday', minutes: 20,
+    items: [{ id: 'one', exerciseId, setTarget: 3, repMin: 5, repMax: 10, targetKg: 20 }] });
+  const session = domain.startSession(account, plan.id, 1), occurrenceId = session.occurrences[0]!.id;
+  t.mock.timers.setTime(monday - hour);
+  domain.createSet(account, session.id, { occurrenceId, setNumber: 1, reps: 5, weightKg: 20, status: 'confirmed', expectedRevision: 1 });
+  const finished = domain.completeSession(account, session.id, 2);
+  t.mock.timers.setTime(monday);
+  const late = { next: true, id: '00000000-0000-4000-8000-000000000002', version: 2, allowCompleted: true, occurrenceId,
+    reps: 5, weightKg: 30, status: 'confirmed', clientNow: new Date().toISOString(), performedAt: new Date(monday - 1.5 * hour).toISOString() } as const;
+  const stats = createTrainingStatsService(f.db);
+  const records = () => stats.records(account, { zone, limit: 10 }).items.filter(x => x.kind === 'weight').map(x => [x.date, x.weightKg]);
+  const volumes = () => stats.series(account, { zone, bucket: 'week', count: 2 }).items.map(x => x.volumeKg);
+  const added = domain.createSet(account, session.id, late);
+  assert.deepEqual([added.set.id, added.set.setNumber, added.set.createdAt], [late.id, 2, late.clientNow]);
+  assert.deepEqual(records(), [['2026-11-01', 30]]); assert.deepEqual(volumes(), [250, 0]);
+  domain.patchSet(account, session.id, late.id, { expectedRevision: 1, reps: 5, weightKg: 15, status: 'confirmed' });
+  assert.deepEqual(records(), [['2026-11-01', 20], ['2026-11-01', 15]]); assert.deepEqual(volumes(), [175, 0]);
+  domain.voidSet(account, session.id, late.id, 2);
+  assert.deepEqual(records(), [['2026-11-01', 20]]); assert.deepEqual(volumes(), [100, 0]);
+  // An older queued set lacks a tap time. Even though the workout ended Sunday, it counts on Monday.
+  const { performedAt, clientNow, ...older } = late;
+  domain.createSet(account, session.id, { ...older, id: '00000000-0000-4000-8000-000000000003' });
+  assert.equal(stats.series(account, { zone, bucket: 'week', count: 1 }).items[0]!.confirmedSets, 1);
+  assert.equal(createMovementGroupStats(f.db).week(account, { zone }).items[0]!.confirmedSets, 1);
+  const read = domain.session(account, session.id);
+  assert.deepEqual([read.status, read.completedAt, read.revision], ['completed', finished.completedAt, 7]);
+}));
