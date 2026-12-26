@@ -51,15 +51,15 @@ function answersBefore(screen: ScreenName): Answers {
   };
 }
 
-/** `plan`, `plan-clear`, `goal-listen`, `care-check`, `care-pause`, `place-gear`. */
-function parseStart(value: string | undefined): { place: Place; look: Look; listening: boolean; answers: Answers } {
+/** `plan`, `plan-clear`, `goal-listen`, `care-check`, `care-pause`, `place-gear`, `start-move`. */
+function parseStart(value: string | undefined): { place: Place; look: Look; listening: boolean; moving: boolean; answers: Answers } {
   const [name, ...rest] = (value ?? '').split('-');
   const screen = (SCREENS as readonly string[]).includes(name) ? (name as ScreenName) : 'welcome';
   const step: Step = rest.includes('gear') ? 'gear' : rest.includes('check') ? 'check' : rest.includes('pause') ? 'pause' : 'main';
   let answers = answersBefore(screen);
   if (step === 'gear') answers = { ...answers, place: 'home' };
   if (step === 'check' || step === 'pause') answers = { ...answers, care: { state: 'some', areas: ['knees'], worsening: step === 'pause' ? 'yes' : null } };
-  return { place: { screen, step }, look: rest.includes('clear') ? 'clear' : 'standard', listening: rest.includes('listen'), answers };
+  return { place: { screen, step }, look: rest.includes('clear') ? 'clear' : 'standard', listening: rest.includes('listen'), moving: screen === 'start' && rest.includes('move'), answers };
 }
 
 export function OnboardingTalk({ initialScreen }: { initialScreen?: string }) {
@@ -93,7 +93,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
   const [micAgreed, setMicAgreed] = useState(start.listening);
   const [panel, setPanel] = useState<'why' | 'mic' | 'who' | 'urgent' | 'look' | 'full' | null>(null);
   const [startNote, setStartNote] = useState('');
-  const [moving, setMoving] = useState(false);
+  const [moving, setMoving] = useState(start.moving);
   const [draft, setDraft] = useState('');
   const [nod, setNod] = useState(0);
   const [glance, setGlance] = useState<{ x: number; y: number } | null>(null);
@@ -115,7 +115,7 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
 
   const { screen, step } = at;
   const turn = isTurn(screen) ? screen : null;
-  useEffect(() => { tellFrame(step === 'main' ? screen : `${screen}-${step}`); }, [screen, step]);
+  useEffect(() => { tellFrame(moving && screen === 'start' ? 'start-move' : step === 'main' ? screen : `${screen}-${step}`); }, [screen, step, moving]);
   useEffect(() => { middle.current?.scrollTo({ y: 0, animated: false }); }, [screen, step, listening]);
 
   /* ---------------- words in flight ---------------- */
@@ -323,6 +323,17 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
     const own = short ? all.filter((x) => (activeSlot ? x.slot === activeSlot || (x.turn === turn && x.slot !== 'age') : false)) : all;
     return short && activeSlot === 'minutes' ? all.filter((x) => x.slot === 'days' || x.slot === 'minutes') : own;
   }, [answers, activeSlot, short, turn]);
+  // The window onto the sentence always shows the part being talked about, even when it comes before things already said.
+  const storyRoom = line * (large ? 4 : short ? 2 : 3);
+  const spots = useRef(new Map<SlotId, { end: number; node: unknown }>());
+  const showSpot = () => {
+    const spot = activeSlot ? spots.current.get(activeSlot) : undefined;
+    // The web reports a word's size, not that it moved to another line, so its place is read afresh there.
+    const el = Platform.OS === 'web' ? (spot?.node as HTMLElement | undefined) : undefined;
+    const end = el?.isConnected ? el.offsetTop + el.offsetHeight : spot?.end;
+    if (end === undefined) story.current?.scrollToEnd?.({ animated: false }); else story.current?.scrollTo?.({ y: Math.max(0, end - storyRoom), animated: false });
+  };
+  useEffect(showSpot, [activeSlot, askKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const typed = useMemo(() => (turn && draft.trim() ? understand(draft, turn, answers) : null), [draft, turn, answers]);
   const setWord = useCallback((slot: SlotId, view: View | null) => { if (view) wordViews.current.set(slot, view); else wordViews.current.delete(slot); }, []);
   const onLayout = (e: LayoutChangeEvent) => { const { width, height } = e.nativeEvent.layout; if (width && height) setSize({ width, height }); };
@@ -364,9 +375,9 @@ function Talk({ start, setLook }: { start: ReturnType<typeof parseStart>; setLoo
                     ? <Listening turn={turn} answers={answers} onUse={(text) => hear(text, input.current as unknown as View)} onType={(text) => { setListening(false); setDraft(text); later(60, () => input.current?.focus()); }} />
                     : null}
                   {!listening && segments.length && step !== 'pause' ? (
-                    <ScrollView ref={story} style={[s.story, { maxHeight: line * (large ? 4 : short ? 2 : 3) }]} nestedScrollEnabled showsVerticalScrollIndicator={false}
-                      onContentSizeChange={() => story.current?.scrollToEnd({ animated: false })}>
-                      <View style={s.storyPad}><Sentence segments={segments} active={activeSlot} onWord={fix} wordRef={setWord} landing={landing} /></View>
+                    <ScrollView ref={story} style={[s.story, { maxHeight: storyRoom }]} nestedScrollEnabled showsVerticalScrollIndicator={false} onContentSizeChange={showSpot}>
+                      <View style={s.storyPad}><Sentence segments={segments} active={activeSlot} onWord={fix} wordRef={setWord} landing={landing}
+                        onSpot={(slot, box, node) => { spots.current.set(slot, { end: box.y + box.height, node }); if (slot === activeSlot) showSpot(); }} /></View>
                     </ScrollView>
                   ) : null}
                   {options}

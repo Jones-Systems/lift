@@ -41,7 +41,9 @@ function useWordGap(role: TalkTypeRole): number { return talkType[role].fontSize
 
 type Piece = { key: string; text: string; slot?: SlotId; first?: boolean; last?: boolean; order?: number; blank?: boolean; tail?: string };
 
-export function Sentence({ segments, active, onWord, wordRef, landing, role = 'said' }: {
+export function Sentence({ segments, active, onWord, wordRef, landing, onSpot, role = 'said' }: {
+  /** Where each topic ends, so a small window can show the part being talked about. */
+  onSpot?: (slot: SlotId, box: { y: number; height: number }, node: unknown) => void;
   segments: readonly Segment[]; active: SlotId | null; onWord: (slot: SlotId) => void;
   /** Hands out the view of each topic's first word, so a flying word knows where to land. */
   wordRef?: (slot: SlotId, view: View | null) => void;
@@ -70,7 +72,7 @@ export function Sentence({ segments, active, onWord, wordRef, landing, role = 's
           : <Heard piece={p} phrase={segments.find((x) => x.slot === slot)?.word ?? ''} role={role} active={active === slot}
               delayed={landing.includes(slot)} onPress={() => onWord(slot)} viewRef={p.first ? (v) => wordRef?.(slot, v) : undefined} />;
         // The full stop travels with its word, so it never starts a line on its own.
-        return p.blank || p.last ? <View key={p.key} style={s.ending}>{word}<PlainWord text={p.tail ?? ''} role={role} /></View> : <Fragment key={p.key}>{word}</Fragment>;
+        return p.blank || p.last ? <View key={p.key} style={s.ending} onLayout={(e) => onSpot?.(slot, e.nativeEvent.layout, (e.nativeEvent as { target?: unknown }).target)}>{word}<PlainWord text={p.tail ?? ''} role={role} /></View> : <Fragment key={p.key}>{word}</Fragment>;
       })}
     </View>
   );
