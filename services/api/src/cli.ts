@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { registration, promoDefinition } from './schemas.js';
-import { accountDeletionConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration, witnessPath } from './configuration.js';
+import { accountDeletionConfiguration, authSecretConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration, witnessPath } from './configuration.js';
 import { createCredentialMail, credentialMailConfiguration } from './credentials/https-mail.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
@@ -41,7 +41,7 @@ function readStartupConfiguration() {
       url.pathname !== '/' || url.search || url.hash) throw new Error('Exact base origin required');
     return value;
   });
-  const secret = setting('BETTER_AUTH_SECRET', () => z.string().min(32).parse(process.env.BETTER_AUTH_SECRET));
+  const secret = setting('BETTER_AUTH_SECRET', () => authSecretConfiguration.parse(process.env.BETTER_AUTH_SECRET));
   const release = setting('FORM_RELEASE_ID', () => z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/).optional().parse(process.env.FORM_RELEASE_ID || undefined));
   // Node takes an empty address for every address of this computer.
   const hostname = setting('FORM_HOST', () => z.string().min(1).parse(process.env.FORM_HOST ?? '127.0.0.1'));

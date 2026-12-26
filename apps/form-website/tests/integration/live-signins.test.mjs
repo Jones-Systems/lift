@@ -221,12 +221,7 @@ async function fixture(t) {
     const client = open();
     const location = await socialCallback(client, oauth, provider, email, true);
     assert.equal(location.origin + location.pathname, origin + '/login/', provider);
-    const reason = location.searchParams.get('error');
-    // Apple's database creation guard currently gives a generic refusal. Keep
-    // this visible until it reports registration_unavailable at profile validation.
-    if (provider === 'apple' && error === 'registration_unavailable' && reason === 'unable_to_create_user')
-      t.diagnostic('Apple registration refused with unable_to_create_user at the database guard');
-    else assert.equal(reason, error, provider);
+    assert.equal(location.searchParams.get('error'), error, provider);
     await denied(client);
   }
   return { start, open, credentials, socialProviders: oauth.config, signIn, refusedSocial };
