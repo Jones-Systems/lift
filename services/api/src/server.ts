@@ -120,7 +120,7 @@ export type ServerConfig = {
   appleSandboxCheckout?: boolean;
   testCommerce?: TestCommerceConfiguration;
 };
-type Env = { Variables: { accountId: string; authUserId: string; accountContext: AccountContext; activityContext: AccountContext } };
+type Env = { Variables: { accountId: string; authUserId: string; accountContext: AccountContext; activityContext: AccountContext; deletionHistoryOnly?: boolean } };
 type ApiContext = Context<Env>;
 export function createSubjectEligibilityProvider(db: Sqlite, actor: AccountContext): (accountId: string) => AdultEligibility {
   return accountId => subjectEligibility(db, actor, accountId);
@@ -448,8 +448,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       }).immediate());
       c.set('accountContext', Object.freeze({ accountId: c.get('accountId'), authUserId: session.user.id, sessionId: session.session.id, epoch: assertAccountActive(db, c.get('accountId')) }));
       assertActive(db, c.get('accountContext'));
-      if (requireFormPlus && workspacePath.test(c.req.path) && !activeEntitlements(c.get('accountContext')).includes('form_plus'))
-        return c.json({ error: 'subscription_required', entitlement: 'form_plus' }, 402);
+      if (requireFormPlus && workspacePath.test(c.req.path) && !activeEntitlements(c.get('accountContext')).includes('form_plus')) {
+        // Before confirming deletion, the native app pages through workout IDs and statuses to clear pending sets on the device.
+        const deletionListing = deletionOpen && c.req.method === 'GET' && c.req.path === '/v1/history' && c.req.query('limit') === '50' &&
+          db.prepare("SELECT 1 FROM account_deletion_requests WHERE account_id=? AND phase='awaiting_reauthentication'").get(c.get('accountId'));
+        if (!deletionListing) return c.json({ error: 'subscription_required', entitlement: 'form_plus' }, 402);
+        c.set('deletionHistoryOnly', true);
+      }
       await next();
     });
     app.route('/v1/coaching/standard', createStandardCoachingRoutes<Env>({
@@ -733,7 +738,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.get('/v1/history', c => {
       const limit = z.coerce.number().int().min(1).max(50).parse(c.req.query('limit') ?? '20');
       const before = c.req.query('before'); if (before) z.string().min(1).max(256).parse(before);
-      return c.json(domain.history(account(c), limit, before));
+      const page = domain.history(account(c), limit, before);
+      if (c.get('deletionHistoryOnly'))
+        return c.json({ items: page.items.map(({ id, status }) => ({ id, status })), nextBefore: page.nextBefore });
+      return c.json(page);
     });
     app.get('/v1/stats', c => c.json(domain.stats(account(c))));
     app.route('/v1/stats', createTrainingStatsRoutes<Env>({ db, context: c => { const actor = c.get('accountContext'); assertActive(db, actor); return actor; } }));
