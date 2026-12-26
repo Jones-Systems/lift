@@ -104,7 +104,7 @@ export function Pager({ title, back, forward, onBack, onForward, style }: {
   );
   const steps = back || forward;
   return (
-    <View style={[s.pager, style]}>
+    <View style={[s.pager, !steps && s.pagerAlone, style]}>
       {steps ? arrow('pc-back', 'chevron-left', 'Earlier', back, onBack) : null}
       <Txt role="bodyStrong" testID="pc-period" style={s.pagerTitle} accessibilityLiveRegion="polite">{title}</Txt>
       {steps ? arrow('pc-forward', 'chevron-right', 'Later', forward, onForward) : null}
@@ -304,6 +304,8 @@ const s = StyleSheet.create({
   shrink: { flexShrink: 1 },
   link: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: t.space.s4, minHeight: chartSize.target },
   pager: { flexDirection: 'row', alignItems: 'center' },
+  /** Without arrows the title keeps the page margin the arrows would have filled. */
+  pagerAlone: { paddingHorizontal: t.space.s12 },
   pagerTitle: { flexShrink: 1, textAlign: 'center' },
   arrow: { width: chartSize.target, height: chartSize.target, alignItems: 'center', justifyContent: 'center' },
   chip: { minHeight: chartSize.target, flexDirection: 'row', alignItems: 'center', gap: t.space.s8, paddingHorizontal: t.space.s16, borderRadius: t.radius.capsule, backgroundColor: t.color.surface },

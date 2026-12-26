@@ -22,12 +22,12 @@ import { WorkoutPage } from './WorkoutPage';
 
 export type Design = 'stacks' | 'climb' | 'ask';
 export const DESIGN_LABEL: Record<Design, string> = { stacks: 'Stacks', climb: 'The Climb', ask: 'Ask' };
-type Params = PreviewBaseParams & { design: Design; sample: SampleId; range: Range; unit: Unit; view: 'progress' | 'history' | 'workout' };
-const DEFAULTS: Params = { design: 'stacks', sample: 'regular', range: 'month', unit: 'lb', view: 'progress', text: 'standard', motion: 'system', device: '17', chrome: '1' };
+type Params = PreviewBaseParams & { design: Design; sample: SampleId; range: Range; unit: Unit; view: 'progress' | 'history' | 'workout'; /** 0 where the page framing this one draws the phone's status bar itself. */ bar: '1' | '0' };
+const DEFAULTS: Params = { design: 'stacks', sample: 'regular', range: 'month', unit: 'lb', view: 'progress', text: 'standard', motion: 'system', device: '17', chrome: '1', bar: '1' };
 const ALLOWED: { [K in keyof Params]: readonly string[] } = {
   design: Object.keys(DESIGN_LABEL), sample: SAMPLES, range: RANGES, unit: ['lb', 'kg'], view: ['progress', 'history', 'workout'],
   text: PREVIEW_TEXT_OPTIONS.map(({ value }) => value), motion: PREVIEW_MOTION_OPTIONS.map(({ value }) => value),
-  device: Object.keys(PREVIEW_DEVICES) as PreviewDevice[], chrome: ['1', '0'],
+  device: Object.keys(PREVIEW_DEVICES) as PreviewDevice[], chrome: ['1', '0'], bar: ['1', '0'],
 };
 const PREFIX = 'progress-charts-gallery';
 
@@ -144,7 +144,7 @@ function Phone({ params, setParams }: { params: Params; setParams: (patch: Parti
             </View>
           ) }} />
       ) : null}
-      <SimulatedChrome />
+      {params.bar === '1' ? <SimulatedChrome /> : null}
     </View>
   );
 }
