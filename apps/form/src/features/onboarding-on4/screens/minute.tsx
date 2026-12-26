@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import Reanimated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Icon } from '../../shared/icons';
 import { UrgentHelp } from '../help';
 import { beatAt, MINUTE_REPS, MINUTE_SECONDS, minuteMoves, minuteScript, repsAt, type MinuteMove } from '../model';
@@ -111,11 +111,15 @@ export function MinuteScreen({ answers, set, next, go, drive, setReps, setStage,
   // The last three seconds of settling count in.
   const left = script[0].length - seconds;
   const countIn = settling && running && left <= 3 ? Math.max(1, Math.ceil(left)) : 0;
+  // How far through this repetition: from the start of the way up to the end of the way down.
+  const from = script.find((b) => b.up && b.rep === beat.rep)?.at ?? 0;
+  const through = beat.rest ? 0 : Math.min(1, (seconds - from) / 7.5);
   const following = running && !settling && !beat.rest;
-  const made5 = beat.rep > MINUTE_REPS;
+  const finished = beat.rep > MINUTE_REPS;
   const shape = useMemo(() => openingShape('minute', answers, reps, ui), [answers, reps, ui]);
+  const half = ui.large ? undefined : s.half;
   const [cue, detail] = stopped ? ['Let’s leave it there', 'Stay sitting for as long as you like. Nothing else needs doing today.']
-    : turning ? TURN[turning] : paused ? ['Taking a break', 'There’s no clock running. Carry on when you like.'] : [beat.cue, beat.detail];
+    : turning ? TURN[turning] : paused ? ['Taking a break', 'The clock has stopped. Carry on when you like.'] : [beat.cue, beat.detail];
   return (
     <Scene setStage={setStage} scrollY={scrollY} fit={0.88} shift={-0.035}
       top={(
@@ -134,7 +138,7 @@ export function MinuteScreen({ answers, set, next, go, drive, setReps, setStage,
         </>
       )}
       under={(w, h) => (shape && reps > 0 && running && !ui.reduce ? <Glint key={reps} shape={shape} band={reps} width={w} height={h} wait={320} /> : null)}
-      figure={(px) => <Person move={move} size={px} t={drive} reduce={ui.reduce} bands={reps} spots={settling} happy={made5} />}
+      figure={(px) => <Person move={move} size={px} t={drive} reduce={ui.reduce} bands={reps} spots={settling} happy={finished} />}
       over={(w, h) => (
         <>
           {following ? <Pace drive={drive} up={beat.up} width={w} height={h} /> : null}
@@ -144,7 +148,8 @@ export function MinuteScreen({ answers, set, next, go, drive, setReps, setStage,
       )}>
       {stopped ? null : (
         <View style={s.reps} accessible accessibilityLabel={`${reps} of ${MINUTE_REPS} done`}>
-          {Array.from({ length: MINUTE_REPS }, (_, i) => <Mark key={i} n={i} done={i < reps} now={i === beat.rep - 1} />)}
+          {Array.from({ length: MINUTE_REPS }, (_, i) => <Step key={i} n={i} done={i < reps} part={i === beat.rep - 1 ? through : 0} />)}
+          <Txt role="meta" style={s.tally}>{`${reps} of ${MINUTE_REPS}`}</Txt>
         </View>
       )}
       {stopped ? (
@@ -157,10 +162,10 @@ export function MinuteScreen({ answers, set, next, go, drive, setReps, setStage,
         <>
           <Button label="Carry on" icon="play" onPress={() => setPaused(false)} testID="on4-resume" />
           <View style={[s.pair, ui.large && s.stack]}>
-            <View style={s.half}><Button kind="soft" label="I don’t feel well" style={s.tight} onPress={unwell} testID="on4-unwell" /></View>
-            <View style={s.half}><Button kind="soft" label="This isn’t working for me" style={s.tight} onPress={stuck} testID="on4-not-working" /></View>
+            <View style={half}><Button kind="soft" label="I don’t feel well" style={s.tight} onPress={unwell} testID="on4-unwell" /></View>
+            <View style={half}><Button kind="soft" label={!ui.large && (ui.width < 350 || ui.easier) ? 'Not working for me' : 'This isn’t working for me'} style={s.tight} onPress={stuck} testID="on4-not-working" /></View>
           </View>
-          <View style={s.outs}>
+          <View style={ui.large ? s.outsTall : s.outs}>
             {allowed.includes(other) && !turning ? <Out label={seated ? 'Make it easier' : 'Try standing'} onPress={() => turn(other)} testID="on4-make-easier" /> : <View />}
             <Out label="That’s enough for me" onPress={finish} testID="on4-enough" />
           </View>
@@ -171,7 +176,7 @@ export function MinuteScreen({ answers, set, next, go, drive, setReps, setStage,
             {allowed.includes(other) && !turning ? <View style={s.grow}><Button kind="soft" label={seated ? 'Make it easier' : 'Try standing'} style={s.tight} onPress={() => turn(other)} testID="on4-make-easier" /></View> : null}
             <View style={s.grow}><Button label="Pause" icon="pause" style={s.tight} onPress={() => setPaused(true)} testID="on4-pause" /></View>
           </View>
-          <View style={s.outs}>
+          <View style={ui.large ? s.outsTall : s.outs}>
             <Out label="Show me how" onPress={how} testID="on4-how" />
             <Out label="That’s enough for me" onPress={finish} testID="on4-enough" />
           </View>
@@ -181,21 +186,13 @@ export function MinuteScreen({ answers, set, next, go, drive, setReps, setStage,
   );
 }
 
-/** One repetition on the crest: it fills and wears the colour of the band it added. */
-function Mark({ n, done, now }: { n: number; done: boolean; now: boolean }) {
+/** One repetition: a fine line that fills as it is done, then keeps the colour of the band it added. */
+function Step({ n, done, part }: { n: number; done: boolean; part: number }) {
   const ui = useUi();
-  const v = useSharedValue(1);
-  useEffect(() => {
-    if (!done || ui.reduce) return;
-    v.value = 0.72;
-    v.value = withSpring(1, { mass: 1, stiffness: 200, damping: 27, reduceMotion: ReduceMotion.Never });
-  }, [done, ui.reduce, v]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ scale: v.value }] }));
-  return (
-    <Reanimated.View style={[s.mark, { marginTop: Math.abs(n - 2.3) * Math.abs(n - 2.3) * 3, backgroundColor: done ? ui.ink : now ? stripe.gold : white, borderColor: done ? stripe[EARNED[n]] : now ? ui.ink : state.line, borderWidth: done ? card.ring : now ? edge.bold : edge.thin }, motion]}>
-      {done ? <Icon name="check" size={20} color={white} /> : <Txt role="strong">{String(n + 1)}</Txt>}
-    </Reanimated.View>
-  );
+  const v = useSharedValue(done ? 1 : part);
+  useEffect(() => { const to = done ? 1 : part; v.value = ui.reduce || to < v.value ? to : withTiming(to, { duration: 240, easing: Easing.linear, reduceMotion: ReduceMotion.Never }); }, [done, part, ui.reduce, v]);
+  const motion = useAnimatedStyle(() => ({ transform: [{ scaleX: v.value }] }));
+  return <View style={[s.step, { backgroundColor: ui.easier ? white : state.line, borderColor: ui.ink, borderWidth: ui.easier ? edge.thin : 0 }]}><Reanimated.View style={[StyleSheet.absoluteFill, s.fillStep, { backgroundColor: done ? stripe[EARNED[n]] : ui.ink }, motion]} /></View>;
 }
 
 const RIDE = 0.84;
@@ -216,12 +213,12 @@ function Pace({ drive, up, width, height }: { drive: SharedValue<number>; up: bo
 function Clock({ seconds }: { seconds: number }) {
   const ui = useUi();
   const left = Math.max(0, Math.ceil(MINUTE_SECONDS - seconds));
-  const r = 32, around = 2 * Math.PI * r;
+  const r = 31, around = 2 * Math.PI * r;
   return (
     <View style={s.clock} accessible accessibilityLabel={`${left} seconds left`}>
       <Svg width={size.s76} height={size.s76} style={StyleSheet.absoluteFill}>
-        <Circle cx={38} cy={38} r={r} stroke={ui.easier ? state.line : white} strokeWidth={9} fill={state.veil} />
-        <Circle cx={38} cy={38} r={r} stroke={stripe.ember} strokeWidth={9} fill="none" strokeLinecap="round" strokeDasharray={[around, around]} strokeDashoffset={around * (1 - Math.max(0.004, seconds / MINUTE_SECONDS))} transform="rotate(-90 38 38)" />
+        <Circle cx={38} cy={38} r={r} stroke={state.line} strokeWidth={5} fill={state.veil} />
+        <Circle cx={38} cy={38} r={r} stroke={ui.ink} strokeWidth={5} fill="none" strokeLinecap="round" strokeDasharray={[around, around]} strokeDashoffset={around * (1 - Math.max(0.004, seconds / MINUTE_SECONDS))} transform="rotate(-90 38 38)" />
       </Svg>
       <Txt role="heading" testID="on4-clock">{String(left)}</Txt>
     </View>
@@ -233,14 +230,17 @@ const s = StyleSheet.create({
   side: { alignItems: 'center', gap: sp.s8 },
   quick: { width: sp.s56, height: sp.s56, borderRadius: sp.s56 / 2, alignItems: 'center', justifyContent: 'center' },
   clock: { minWidth: size.s76, minHeight: size.s76, alignItems: 'center', justifyContent: 'center' },
-  reps: { flexDirection: 'row', justifyContent: 'center', gap: sp.s12, marginBottom: sp.s4 },
-  mark: { width: card.mark, height: card.mark, borderRadius: round.pill, alignItems: 'center', justifyContent: 'center' },
+  reps: { flexDirection: 'row', alignItems: 'center', gap: sp.s6, marginTop: sp.s8, marginBottom: sp.s4 },
+  step: { flex: 1, height: card.step, borderRadius: round.pill, overflow: 'hidden' },
+  fillStep: { transformOrigin: 'left' },
+  tally: { marginLeft: sp.s6 },
   pair: { flexDirection: 'row', gap: sp.s8, flexWrap: 'wrap' },
   grow: { flexGrow: 1 },
   half: { flexGrow: 1, flexBasis: '44%' },
   stack: { flexDirection: 'column' },
   tight: { paddingHorizontal: sp.s12 },
   outs: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' },
+  outsTall: { alignItems: 'flex-start' },
   count: { position: 'absolute', top: sp.s8, minWidth: sp.s56 },
   feet: { position: 'absolute', right: sp.s16, bottom: sp.s4, maxWidth: card.feet },
   tag: { textAlign: 'center' },

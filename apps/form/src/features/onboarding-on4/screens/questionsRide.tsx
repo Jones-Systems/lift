@@ -58,30 +58,39 @@ export function Ground({ land, width, height, depth, offset, color }: { land: Sh
   return <Svg pointerEvents="none" width={width} height={depth} style={s.over}><APath animatedProps={props} fill={color} /></Svg>;
 }
 
-/** The colour of an answer runs both ways along the stripe from where it was picked, then thins into its own band. */
-export function Splash({ points, at, times, color, wide, width, height }: { points: readonly number[]; at: number; times: number; color: string; wide: number; width: number; height: number }) {
+/** A picked goal's own band runs wide both ways along the stripe from its answer, and settles into its new width. */
+export function Spread({ land, at, times, color, offset, wide, width, height }: { land: SharedValue<number[]>; at: number; times: number; color: string; offset: number; wide: number; width: number; height: number }) {
   const p = useSharedValue(1);
   useEffect(() => {
     if (!times) return;
     p.value = 0;
-    p.value = withTiming(1, { duration: 900, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.Never });
+    p.value = withTiming(1, { duration: 1000, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.Never });
   }, [times, p]);
-  const key = points.join();
   const props = useAnimatedProps(() => {
     if (p.value >= 1) return { d: 'M0 0', strokeWidth: 0 };
-    const reach = 0.012 + p.value * 1.05;
-    return { d: stretch(points, width, height, Math.max(0, at - reach), Math.min(1, at + reach)), strokeWidth: wide * 1.1 * (1 - p.value ** 3) };
-  }, [key, at, wide, width, height]);
+    const reach = 0.01 + p.value * 1.02;
+    return { d: stretch(beside(land.value, width, height, offset), Math.max(0, at - reach), Math.min(1, at + reach)), strokeWidth: wide };
+  }, [at, offset, wide, width, height]);
   return <Svg pointerEvents="none" width={width} height={height} style={s.over}><APath animatedProps={props} stroke={color} fill="none" strokeLinecap="round" strokeLinejoin="round" /></Svg>;
 }
-/** The part of the line between two shares of its length, as one smooth path. */
-function stretch(line: readonly number[], w: number, h: number, from: number, to: number): string {
+/** The stripe's line in points, moved sideways by `offset`, as each of its bands is. */
+function beside(line: readonly number[], w: number, h: number, offset: number): number[] {
+  'worklet';
+  const n = line.length / 2, q: number[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const a = Math.max(0, i - 1) * 2, b = Math.min(n - 1, i + 1) * 2;
+    const tx = (line[b] - line[a]) * w, ty = (line[b + 1] - line[a + 1]) * h, len = Math.sqrt(tx * tx + ty * ty) || 1;
+    q.push(line[i * 2] * w - (ty / len) * offset, line[i * 2 + 1] * h + (tx / len) * offset);
+  }
+  return q;
+}
+/** The part of a line between two shares of its length, as one smooth path. */
+function stretch(line: readonly number[], from: number, to: number): string {
   'worklet';
   const n = line.length / 2 - 1;
-  const [ax, ay] = pointAt(line, from), [zx, zy] = pointAt(line, to);
-  const q: number[] = [ax * w, ay * h];
-  for (let i = Math.ceil(from * n + 0.2); i <= to * n - 0.2; i += 1) q.push(line[i * 2] * w, line[i * 2 + 1] * h);
-  q.push(zx * w, zy * h);
+  const q: number[] = [...pointAt(line, from)];
+  for (let i = Math.ceil(from * n + 0.2); i <= to * n - 0.2; i += 1) q.push(line[i * 2], line[i * 2 + 1]);
+  q.push(...pointAt(line, to));
   const last = q.length / 2 - 1;
   let d = `M${q[0].toFixed(1)} ${q[1].toFixed(1)}`;
   for (let i = 0; i < last; i += 1) {

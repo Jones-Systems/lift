@@ -186,8 +186,7 @@ export function Person({ move, size, t, reduce, playing = true, weight = false, 
       accessibilityElementsHidden={!label} importantForAccessibility={label ? 'yes' : 'no-hide-descendants'}>
       <Svg {...svg}>
         {shade ? <Ellipse cx={150} cy={BOX.ground + 2} rx={112} ry={9} fill={ink} opacity={0.13} /> : null}
-        {spots ? <Ellipse cx={186} cy={BOX.ground + 2} rx={42} ry={9} fill={stripe.cream} /> : null}
-        {spots ? <Ellipse cx={186} cy={BOX.ground + 2} rx={49} ry={12} stroke={stripe.ember} strokeWidth={2.4} strokeDasharray={[7, 7]} strokeLinecap="round" fill="none" /> : null}
+        {spots ? <Ellipse cx={186} cy={BOX.ground + 1} rx={42} ry={8} stroke={ink} strokeWidth={1.4} fill="none" /> : null}
         {prop === 'wall' ? <Rect x={222} y={14} width={16} height={292} rx={8} fill={c.chair} /> : null}
         {prop === 'rail' ? (
           <>

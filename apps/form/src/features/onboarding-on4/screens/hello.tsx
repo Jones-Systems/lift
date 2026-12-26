@@ -28,6 +28,8 @@ export function HelloScreen({ answers, set, next, drive, setStage, scrollY }: Sc
   const move = allowed.includes(answers.move) ? answers.move : allowed[0] ?? 'reach';
   const none = !allowed.length;
   const hail = useSharedValue(0);
+  // The small pictures hold the moment that tells the two movements apart.
+  const half = useSharedValue(0.72), full = useSharedValue(1);
   useEffect(() => {
     if (ui.reduce) return undefined;
     hail.value = withDelay(450, withTiming(5, { duration: WAVE, easing: Easing.linear, reduceMotion: ReduceMotion.Never }), ReduceMotion.Never);
@@ -66,7 +68,7 @@ export function HelloScreen({ answers, set, next, drive, setStage, scrollY }: Sc
             <View key={m.id} style={ui.large ? undefined : s.fill}>
               <Tap role="radio" on={on} label={m.tag ? `${m.tag}: ${m.label}` : m.label} onPress={() => set({ move: m.id })} testID={`on4-move-${m.id}`}
                 style={[s.choice, ui.short && s.slim, { backgroundColor: on ? field.marigold : white, borderColor: on ? ui.ink : state.line }]}>
-                {pictures ? <View style={s.pic}><Person move={m.id} size={card.pic} reduce playing={false} bands={5} /></View> : null}
+                {pictures ? <View style={s.pic}><Person move={m.id} size={card.pic} reduce playing={false} bands={5} shade={false} t={m.id === 'stand' ? half : full} style={m.id === 'stand' ? s.standing : s.seated} /></View> : null}
                 <View style={s.fill}>
                   <Txt role="strong" align={pictures ? 'left' : 'center'}>{m.label}</Txt>
                   {m.tag ? <Txt role="meta" tone="soft" align={pictures ? 'left' : 'center'}>{m.tag}</Txt> : null}
@@ -84,7 +86,7 @@ export function HelloScreen({ answers, set, next, drive, setStage, scrollY }: Sc
           <Button label="I’m ready, let’s go" icon="play" onPress={() => next({ minute: null, move })} testID="on4-ready" />
         </>
       )}
-      <View style={s.outs}>
+      <View style={ui.large ? s.outsTall : s.outs}>
         {none ? <View /> : <Out label="Skip the minute" onPress={skip} testID="on4-skip-minute" />}
         <Out label="Not feeling well?" onPress={() => sheet({ title: 'Get help now', body: <UrgentHelp /> })} testID="on4-unwell" />
       </View>
@@ -98,7 +100,10 @@ const s = StyleSheet.create({
   stack: { flexDirection: 'column' },
   choice: { flexGrow: 1, minHeight: card.min, borderRadius: round.l, borderWidth: edge.bold, flexDirection: 'row', alignItems: 'center', paddingHorizontal: sp.s10, paddingVertical: sp.s8, gap: sp.s4 },
   slim: { minHeight: card.minShort, paddingVertical: sp.s4 },
-  pic: { marginLeft: -sp.s6 },
+  pic: { width: card.picWide, height: card.picTall, overflow: 'hidden' },
+  standing: { marginLeft: -card.pic * 0.165, marginTop: -card.pic * 0.17 },
+  seated: { marginLeft: -card.pic * 0.155, marginTop: -card.pic * 0.21 },
   badge: { position: 'absolute', top: -sp.s10, right: -sp.s4, width: card.badge, height: card.badge, borderRadius: card.badge / 2, alignItems: 'center', justifyContent: 'center' },
   outs: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' },
+  outsTall: { alignItems: 'flex-start' },
 });

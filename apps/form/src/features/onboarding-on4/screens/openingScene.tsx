@@ -49,7 +49,8 @@ export function Scene({ top, figure, fit = 0.84, over, under, children, setStage
   const size = box.height ? Math.min(w * 0.92, (box.height * fit * BOX.w) / BOX.ground) : 0;
   const k = size / BOX.w;
   const sink = (BOX.h - BOX.ground) * k + hill.dip;
-  const swell = Math.min(hill.crest * 2, box.height * 0.27);
+  // On the win the far hill stays low, so the whole loop can be seen.
+  const swell = Math.min(hill.crest * 2, box.height * 0.27) * (late ? 0.3 : 1);
   const crest = `M0 ${hill.crest - 6}C${w * 0.18} 14 ${w * 0.36} 2 ${w * 0.55} 2S${w * 0.88} 12 ${w} 30`;
   return (
     <Reanimated.ScrollView onScroll={onScroll} scrollEventThrottle={16} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" bounces={false}>
@@ -94,6 +95,7 @@ function lay(shape: BandShape, points: readonly number[], width: number, height:
   const bands = shape.colors.map((color, i) => { const at = (before + widths[i] / 2 - total / 2) * thick * 0.97; before += widths[i]; return { color, wide: widths[i] * thick * 1.02, d: bandPath(line, width, height, at, 1) }; });
   return { line, length: length * 1.12, bands, half: (total * thick * 0.97) / 2 };
 }
+/** These pieces may rise above the picture, but go no lower than the hill's own edge, or the page would scroll. */
 const sky = (height: number) => ({ position: 'absolute', left: 0, top: -height * 1.5 }) as const;
 
 /** How long the one sweep on the win takes. */
@@ -107,7 +109,7 @@ export function Sweep({ shape, width, height, wait }: { shape: BandShape; width:
     return () => cancelAnimation(p);
   }, [p, wait]);
   return (
-    <Svg width={width} height={height * 3} viewBox={`0 ${-height * 1.5} ${width} ${height * 3}`} style={sky(height)}>
+    <Svg width={width} height={height * 2.5 + hill.crest} viewBox={`0 ${-height * 1.5} ${width} ${height * 2.5 + hill.crest}`} style={sky(height)}>
       {bands.map((b, i) => <Drawing key={b.color} d={b.d} length={length} wide={b.wide} color={stripe[b.color]} p={p} late={i * 0.035} />)}
     </Svg>
   );
@@ -124,11 +126,11 @@ export function Glint({ shape, lifted = false, band, width, height, wait = 0 }: 
   useEffect(() => { p.value = withDelay(wait, withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.Never }), ReduceMotion.Never); return () => cancelAnimation(p); }, [p, wait]);
   const widest = bands.reduce((a, b, i) => (b.wide > bands[a].wide ? i : a), 0);
   const lit = bands[Math.min(bands.length - 1, band ?? widest)];
-  const run = length * 0.2;
+  const run = length * 0.3;
   const props = useAnimatedProps(() => ({ strokeDashoffset: run - p.value * (length + run), strokeOpacity: glow.light * Math.min(1, p.value * 8, (1 - p.value) * 5) }));
   return (
-    <Svg width={width} height={height * 3} viewBox={`0 ${-height * 1.5} ${width} ${height * 3}`} style={sky(height)}>
-      <APath animatedProps={props} d={lit.d} stroke={white} strokeWidth={Math.max(3, lit.wide * 0.3)} strokeDasharray={[run, length * 2]} strokeLinecap="round" fill="none" />
+    <Svg width={width} height={height * 2.5 + hill.crest} viewBox={`0 ${-height * 1.5} ${width} ${height * 2.5 + hill.crest}`} style={sky(height)}>
+      <APath animatedProps={props} d={lit.d} stroke={white} strokeWidth={Math.max(2.5, lit.wide * 0.14)} strokeDasharray={[run, length * 2]} strokeLinecap="round" fill="none" />
     </Svg>
   );
 }
@@ -145,7 +147,7 @@ export function NextBand({ shape, width, height, drive, color, reduce }: { shape
   const edges = useAnimatedProps(() => { const now = lie(); return { d: at(now, 0) + at(now, wide), strokeOpacity: show.value }; });
   const inside = useAnimatedProps(() => ({ d: at(lie(), wide / 2), strokeOpacity: show.value * glow.faint }));
   return (
-    <Svg width={width} height={height * 3} viewBox={`0 ${-height * 1.5} ${width} ${height * 3}`} style={sky(height)}>
+    <Svg width={width} height={height * 2.5 + hill.crest} viewBox={`0 ${-height * 1.5} ${width} ${height * 2.5 + hill.crest}`} style={sky(height)}>
       <APath animatedProps={inside} stroke={white} strokeWidth={wide} fill="none" />
       <APath animatedProps={edges} stroke={color} strokeWidth={2} fill="none" />
     </Svg>
@@ -173,7 +175,7 @@ const s = StyleSheet.create({
   ground: { paddingTop: hill.crest - sp.s16 },
   soil: { position: 'absolute', left: 0, right: 0, top: hill.crest, bottom: 0, backgroundColor: hill.front },
   content: { paddingHorizontal: sizes.gutter, gap: sp.s8, width: '100%', maxWidth: sizes.maxWidth, alignSelf: 'center' },
-  out: { minHeight: sizes.dot, justifyContent: 'center', paddingHorizontal: sp.s8 },
+  out: { minHeight: sizes.dot, maxWidth: '100%', justifyContent: 'center', paddingHorizontal: sp.s8 },
   pill: { backgroundColor: white, borderRadius: round.pill, borderWidth: edge.thin, paddingHorizontal: sp.s16 },
   under: { position: 'absolute', left: 0, right: 0 },
   line: { textDecorationLine: 'underline' },

@@ -65,23 +65,26 @@ const MARCH: readonly Area[] = ['knees', 'hips', 'balance'];
 const PRESS: readonly Area[] = ['shoulders', 'wrists'];
 const REACH: readonly Area[] = ['shoulders', 'back'];
 const HEEL: readonly Area[] = ['balance', 'knees'];
-/** Holding a weight also asks something of the wrists. */
-const holding = (areas: readonly Area[]): readonly Area[] => [...areas, 'wrists'];
+/** Holding a weight also uses the wrists and shoulders. */
+const holding = (areas: readonly Area[]): readonly Area[] => [...new Set<Area>([...areas, 'wrists', 'shoulders'])];
+const WITH_WEIGHT: readonly Area[] = [...STAND, 'wrists'];
 
 export const SLOTS: readonly Slot[] = [
   { id: 'stand', many: 'stands', why: 'Getting up, stairs and low sofas all use this one.', reps: 8, pace: 6, options: [
     { name: 'Sit-to-stand', figure: 'stand', cues: ['Nose over toes, then push the floor away', 'Reach back for the seat as you sit'], note: 'From a steady chair', touches: STAND, strain: STAND, needs: 'chair' },
-    { name: 'Dumbbell sit-to-stand', figure: 'stand', cues: ['Hold the weight close, nose over toes', 'Push the floor away, then sit down slowly'], note: 'A little weight in your hands', touches: holding(STAND), strain: holding(STAND), needs: 'dumbbells', share: 0.08 },
-    { name: 'Kettlebell sit-to-stand', figure: 'stand', cues: ['Hold the weight close, nose over toes', 'Push the floor away, then sit down slowly'], note: 'A little weight in your hands', touches: holding(STAND), strain: holding(STAND), needs: 'kettlebell', share: 0.08 },
+    { name: 'Dumbbell sit-to-stand', figure: 'stand', cues: ['Hold the weight close, nose over toes', 'Push the floor away, then sit down slowly'], note: 'A little weight in your hands', touches: holding(STAND), strain: WITH_WEIGHT, needs: 'dumbbells', share: 0.08 },
+    { name: 'Kettlebell sit-to-stand', figure: 'stand', cues: ['Hold the weight close, nose over toes', 'Push the floor away, then sit down slowly'], note: 'A little weight in your hands', touches: holding(STAND), strain: WITH_WEIGHT, needs: 'kettlebell', share: 0.08 },
     { name: 'High-seat stand', figure: 'stand', prop: 'cushion', range: [0.3, 1], cues: ['Put a firm cushion on the seat', 'Nose over toes, then push the floor away'], note: 'A shorter way up', touches: STAND, strain: [], kinder: 'A higher seat is a shorter way up', needs: 'chair' },
     { name: 'Slow sit-down', figure: 'stand', cues: ['Stand up your usual way', 'Take five slow counts to sit'], note: 'The way down does the work', touches: STAND, strain: STAND, needs: 'chair', pace: 9 },
     { name: 'Counter squat', figure: 'squat', prop: 'counter', cues: ['Both hands on a counter, feet flat', 'Sit back a little, then stand tall'], note: 'No chair, something to hold', touches: STAND, strain: ['knees', 'hips', 'back'], pace: 5 },
     { name: 'Small counter squat', figure: 'squat', prop: 'counter', range: [0, 0.5], cues: ['Both hands on a counter, feet flat', 'Bend a hand’s width, then stand tall'], note: 'A small bend, holding on', touches: STAND, strain: [], kinder: 'A small bend with both hands on a counter asks for less', pace: 4 },
+    { name: 'Small squat and hold', figure: 'squat', prop: 'counter', range: [0, 0.5], cues: ['Both hands on a counter, feet flat', 'Bend a hand’s width, wait for two counts'], note: 'A small bend, with a short wait', touches: STAND, strain: [], kinder: 'A small bend with both hands on a counter asks for less', pace: 6 },
   ] },
   { id: 'push', many: 'push-ups', why: 'Heavy doors, strollers, and pushing yourself up.', reps: 8, pace: 5, options: [
     { name: 'Wall push-up', figure: 'push', cues: ['Body in one long line', 'Bend your elbows, then press away'], note: 'Hands on a wall', touches: PRESS, strain: PRESS },
     { name: 'Band press', figure: 'pull', prop: 'band', range: [1, 0], cues: ['The band behind your back, an end in each hand', 'Press forward, then come back slowly'], note: 'Standing tall, against the band', touches: TALL, strain: ['shoulders', 'wrists', 'balance'], needs: 'bands', load: 'light band' },
     { name: 'Close-in wall push-up', figure: 'push', range: [0, 0.5], cues: ['Stand closer, so it stays light', 'Bend your elbows a little, then press away'], note: 'Less to push', touches: PRESS, strain: [], kinder: 'Standing closer leaves less to push' },
+    { name: 'Gentle wall press', figure: 'push', range: [0, 0.12], cues: ['Stand close, both palms on the wall', 'Press gently for a slow breath, then ease off'], note: 'No bending, a quiet press', touches: PRESS, strain: [], kinder: 'A press without the bend asks for less', pace: 6 },
     { name: 'Slow wall push-up', figure: 'push', cues: ['Three slow counts towards the wall', 'One smooth press away'], note: 'Slower on the way in', touches: PRESS, strain: PRESS, pace: 7 },
   ] },
   { id: 'row', many: 'rows', why: 'Shopping bags, suitcases and stubborn drawers.', reps: 10, pace: 4, options: [
@@ -98,6 +101,7 @@ export const SLOTS: readonly Slot[] = [
     { name: 'Dumbbell hip hinge', figure: 'hinge', cues: ['Keep the weights close to your legs', 'Squeeze as you come up tall'], note: 'Light weights, close to you', touches: holding(HINGE), strain: ['back', 'hips', 'balance', 'wrists'], needs: 'dumbbells', share: 0.1 },
     { name: 'Kettlebell hip hinge', figure: 'hinge', cues: ['Keep the weight close to your legs', 'Squeeze as you come up tall'], note: 'A light weight, close to you', touches: holding(HINGE), strain: ['back', 'hips', 'balance', 'wrists'], needs: 'kettlebell', share: 0.1 },
     { name: 'Small hip hinge', figure: 'hinge', range: [0, 0.45], cues: ['Send your hips back a hand’s width', 'Come up tall again'], note: 'Half as far', touches: HINGE, strain: [], kinder: 'Going half as far asks for less' },
+    { name: 'Small hinge and hold', figure: 'hinge', range: [0, 0.45], cues: ['Send your hips back a hand’s width', 'Wait for two counts, come up tall'], note: 'Half as far, with a short wait', touches: HINGE, strain: [], kinder: 'Going half as far asks for less', pace: 6 },
     { name: 'Wall-tap hinge', figure: 'hinge', prop: 'wall', range: [0, 0.6], cues: ['Stand a short step in front of a wall', 'Tap it with your hips, come up tall'], note: 'A wall behind you to aim for', touches: HINGE, strain: ['back', 'hips'], kinder: 'The wall behind you is there to lean on' },
     { name: 'Slow hip hinge', figure: 'hinge', cues: ['Three slow counts on the way back', 'Squeeze as you come up tall'], note: 'Slower on the way back', touches: HINGE, strain: ['back', 'hips', 'balance'], pace: 7 },
   ] },
@@ -111,6 +115,7 @@ export const SLOTS: readonly Slot[] = [
     { name: 'Standing march', figure: 'march', cues: ['Lift one knee, then the other', 'Stand tall, no rush'], note: 'On the spot', touches: MARCH, strain: MARCH },
     { name: 'Counter march', figure: 'march', prop: 'counter', cues: ['Keep one hand on a counter', 'Lift one knee, then the other'], note: 'One hand on a counter', touches: MARCH, strain: ['knees', 'hips'], kinder: 'One hand on a counter keeps you steady' },
     { name: 'Small march', figure: 'march', prop: 'counter', range: [0, 0.42], cues: ['Keep one hand on a counter', 'Low steps, one foot and then the other'], note: 'Low steps, holding on', touches: MARCH, strain: [], kinder: 'Low steps, with something to hold' },
+    { name: 'Slow small march', figure: 'march', prop: 'counter', range: [0, 0.42], cues: ['Keep one hand on a counter', 'Low steps, two counts for each one'], note: 'Low steps, with more time', touches: MARCH, strain: [], kinder: 'Low steps, with something to hold', pace: 3 },
     { name: 'Slow march', figure: 'march', cues: ['Hold each knee up for two counts', 'Stand tall, no rush'], note: 'A pause in every step', touches: MARCH, strain: MARCH, pace: 3 },
   ] },
   { id: 'reach', many: 'reaches', why: 'High shelves, and a good long stretch.', reps: 6, pace: 6, options: [
@@ -210,9 +215,9 @@ function rankedSlots(a: Answers): Open[] {
   const pool = open.filter((x) => x.slot.id !== 'breathe' || open.length < 4);
   const order = orderFor(a);
   const list = [...pool].sort((x, y) => rank(order, x.slot.id) - rank(order, y.slot.id));
-  // Bands and a cable are for pulling, so with either of them a pull is one of the first three.
-  const at = list.findIndex((x) => x.slot.id === 'row');
-  if (at > 2 && list[at].fits.some((i) => ['bands', 'machines'].includes(list[at].slot.options[i].needs ?? ''))) list.splice(2, 0, ...list.splice(at, 1));
+  // Bands and a cable are for pulling, and without a chair so are weights: then a pull is one of the first three.
+  const at = list.findIndex((x) => x.slot.id === 'row'), useful = (needs?: Kit) => needs === 'bands' || needs === 'machines' || (!!needs && !a.kit.includes('chair'));
+  if (at > 2 && list[at].fits.some((i) => useful(list[at].slot.options[i].needs))) list.splice(2, 0, ...list.splice(at, 1));
   return list;
 }
 /** Gives each thing on the shelf a movement of its own where it can, then the plainest version to the rest. */
@@ -242,7 +247,7 @@ function assign(open: readonly Open[], a: Answers): Pick[] {
 function repsIn(slot: Slot, count: number, a: Answers): number[] {
   const breaths = slot.unit === 'slow breaths';
   const more = breaths ? 0 : (a.feel === 'hard' ? -2 : a.feel === 'easy' ? 2 : 0) * (slot.unit === 'steps' ? 2 : 1);
-  return Array.from({ length: count }, (_, i) => slot.reps + more - (count > 2 && i === count - 1 && !breaths ? 2 : 0));
+  return Array.from({ length: count }, (_, i) => Math.max(4, slot.reps + more - (count > 2 && i === count - 1 && !breaths ? 2 : 0)));
 }
 /** Seconds for one movement: getting into place, every repetition, and the rests between its sets. */
 function lasts(p: Pick, count: number, a: Answers): number {
@@ -352,7 +357,9 @@ export function careReply(a: Answers, short: boolean): string | null {
   const area = a.care[a.care.length - 1];
   if (!area) return null;
   const now = makePlan({ ...a, care: [area], worsening: 'no', swaps: {} }).moves, before = makePlan({ ...a, care: [], swaps: {} }).moves;
-  const swapped = now.find((m) => before.some((b) => b.id === m.id && b.name !== m.name));
+  // Only a version that asked something of this area counts as swapped for it; others may just have moved along.
+  const asked = (b: PlanMove) => SLOTS.find((x) => x.id === b.id)?.options.find((o) => o.name === b.name)?.strain.includes(area);
+  const swapped = now.find((m) => before.some((b) => b.id === m.id && b.name !== m.name && asked(b)));
   const was = swapped && before.find((b) => b.id === swapped.id);
   if (swapped && was && short) return `${swapped.name} instead, for your ${careWords([area])}.`;
   if (swapped && was) return `For your ${careWords([area])}, ${was.name.toLowerCase()} becomes ${swapped.name.toLowerCase()}.`;

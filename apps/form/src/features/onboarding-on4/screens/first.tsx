@@ -9,7 +9,7 @@ import type { ScreenProps } from '../page';
 import { Person } from '../person';
 import { makePlan, moveWords } from '../plan';
 import { openingShape } from '../shapes/opening';
-import { edge, field, round, sp, state, white } from '../tokens';
+import { edge, field, round, size as sizes, sp, state, white } from '../tokens';
 import { Button, Pop, Tap, Txt, useUi } from '../ui';
 import { MoveFigure } from './laterMove';
 import { NextBand, Out, Scene, SETTLE } from './openingScene';
@@ -80,11 +80,11 @@ export function FirstScreen({ answers, go, restart, drive, setStage, scrollY }: 
         <>
           <View style={s.list} testID="on4-confirm" accessibilityRole="radiogroup">
             {plan.moves.map((m, i) => (
-              <Pop key={m.id} index={i} style={ui.large ? s.whole : s.half}>
+              <Pop key={m.id} index={i} from={10}>
                 <Tap role="radio" on={i === shown} label={`${m.name}, ${moveWords(m)}`} hint="Shows the movement above" onPress={() => setShown(i)} testID={`on4-peek-${m.id}`}
                   style={[s.move, { backgroundColor: i === shown ? field.marigold : white, borderColor: i === shown || ui.easier ? ui.ink : state.line }]}>
-                  {ui.width < 350 && !ui.large ? null : <MoveFigure move={m} size={card.move} reduce still />}
-                  <View style={s.fill}><Txt role="meta">{m.name}</Txt><Txt role="meta" tone="soft">{moveWords(m)}</Txt></View>
+                  {ui.large ? null : <MoveFigure move={m} size={card.move} reduce still />}
+                  <View style={s.words}><Txt role="strong" style={s.name}>{m.name}</Txt><Txt role="meta" tone="soft">{moveWords(m)}</Txt></View>
                 </Tap>
               </Pop>
             ))}
@@ -97,7 +97,7 @@ export function FirstScreen({ answers, go, restart, drive, setStage, scrollY }: 
         <>
           {lead ? <><Txt role="meta" tone="soft" align="center">First up</Txt><Txt role="title" align="center">{lead.name}</Txt><Txt align="center">{lead.cues[0]}</Txt></> : null}
           <Txt role="meta" tone="soft" align="center">Your workout would open here, waiting for your tap. This preview stops here.</Txt>
-          <View style={s.outs}><Out label="Back to the list" onPress={() => turn('confirm')} testID="on4-back-to-list" /><Out label="Start over" onPress={restart} testID="on4-restart" /></View>
+          <View style={ui.large ? s.outsTall : s.outs}><Out label="Back to the list" onPress={() => turn('confirm')} testID="on4-back-to-list" /><Out label="Start over" onPress={restart} testID="on4-restart" /></View>
         </>
       ) : null}
       {phase === 'later' ? (
@@ -115,9 +115,10 @@ const s = StyleSheet.create({
   center: { alignItems: 'center' },
   days: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: sp.s8, marginBottom: sp.s4 },
   day: { minWidth: card.day, minHeight: card.day, borderRadius: round.pill, borderWidth: edge.bold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s8 },
-  list: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8, marginBottom: sp.s8 },
-  half: { flexBasis: '46%', flexGrow: 1 },
-  whole: { width: '100%' },
-  move: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: sp.s6, borderRadius: round.m, borderWidth: edge.thin, paddingVertical: sp.s6, paddingHorizontal: sp.s8 },
+  list: { gap: sp.s6, marginBottom: sp.s8 },
+  words: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: sp.s8 },
+  name: { flexGrow: 1 },
+  move: { minHeight: sizes.dot, flexDirection: 'row', alignItems: 'center', gap: sp.s8, borderRadius: round.m, borderWidth: edge.thin, paddingVertical: sp.s2, paddingLeft: sp.s8, paddingRight: sp.s12 },
   outs: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap' },
+  outsTall: { alignItems: 'flex-start' },
 });

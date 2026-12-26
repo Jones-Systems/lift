@@ -1,6 +1,6 @@
 // The small win. The stripe comes round once behind the person in the bands she made, a light runs along it, she has a
-// tall stretch and a breath out (seated, if that is how it was done), and then it is calm. The first and easiest question lies on the hill. One tap
-// answers it, the stripe answers back, and it leads on.
+// tall stretch and a breath out (seated, if that is how it was done), and then it is calm. The first and easiest
+// question lies on the hill. One tap answers it, the stripe answers back, and it leads on.
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -80,14 +80,15 @@ export function DoneScreen({ answers, set, next, go, drive, setStage, scrollY }:
         </>
       ))}
       figure={(size) => <Person move={moved && answers.move === 'stand' ? 'cheer' : 'reach'} size={size} t={arms} reduce={ui.reduce} bands={answers.reps} happy={moved} label={moved ? 'The person has a tall stretch with both arms up' : 'The person sits comfortably'} />}
-      over={() => (moved ? <Settle delay={BEGIN + 700} style={s.time}><CountUp to={answers.seconds} /></Settle> : null)}>
+      over={() => (moved && !ui.large ? <Settle delay={BEGIN + 700} style={s.time}><CountUp to={answers.seconds} /></Settle> : null)}>
       {moved ? (
         <>
+          {ui.large ? <CountUp to={answers.seconds} /> : null}
           <Txt role="title" align="center">How did it feel?</Txt>
           <View style={[s.row, ui.large && s.stack]}>
             {FEELS.map((f, i) => (
               <Pop key={f.id} index={i + 3} style={ui.large ? undefined : s.fill}>
-                <Tap label={`${f.title}. ${f.reply}`} onPress={() => answer(f.id)} testID={`on4-feel-${f.id}`} style={[s.feel, ui.short && s.slim, { borderColor: ui.easier || feel === f.id ? ui.ink : state.line, backgroundColor: feel === f.id ? field.marigold : white }]}>
+                <Tap label={`${f.title}. ${f.reply}`} onPress={() => answer(f.id)} testID={`on4-feel-${f.id}`} style={[s.feel, ui.short && s.slim, ui.easier && !ui.large && s.taller, { borderColor: ui.easier || feel === f.id ? ui.ink : state.line, backgroundColor: feel === f.id ? field.marigold : white }]}>
                   <Svg width={72} height={card.swell} viewBox="0 0 72 34"><Path d={`M4 30C18 30 22 ${30 - f.swell} 36 ${30 - f.swell}S54 30 68 30`} stroke={stripe[f.band]} strokeWidth={7} strokeLinecap="round" fill="none" /></Svg>
                   <Txt role="strong" align="center">{f.title}</Txt>
                   <Txt role="meta" tone="soft" align="center">{f.reply}</Txt>
@@ -135,6 +136,7 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: sp.s8, alignItems: 'stretch' },
   stack: { flexDirection: 'column' },
   feel: { flexGrow: 1, borderRadius: round.l, borderWidth: edge.thin, minHeight: sp.s88, alignItems: 'center', justifyContent: 'center', padding: sp.s8, gap: sp.s2 },
+  taller: { minHeight: card.feel },
   slim: { paddingVertical: sp.s4, paddingHorizontal: sp.s2, gap: 0 },
   time: { position: 'absolute', right: sp.s20, top: 0 },
   center: { alignItems: 'center' },

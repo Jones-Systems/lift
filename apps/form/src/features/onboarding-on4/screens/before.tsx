@@ -9,8 +9,8 @@ import { heroHeight, NextBar, Page, type ScreenProps } from '../page';
 import { Person } from '../person';
 import { setsFor, type FigureMove } from '../plan';
 import { BOX, WALK } from '../poses';
-import { BEFORE_WHOLE, beforeLayout, bundle, groundAt, questionsShape } from '../shapes/questions';
-import { round, size, sp, state, type, white } from '../tokens';
+import { BEFORE_WHOLE, beforeLayout, bundle, groundAt, questionsShape, stacks } from '../shapes/questions';
+import { edge, round, size, sp, state, type, white } from '../tokens';
 import { softEase, Tap, Txt, useUi, Why } from '../ui';
 import { art, q } from './questions.tokens';
 import { Choice, Ground, Hop, useLand, useRide } from './questionsRide';
@@ -24,34 +24,34 @@ export function BeforeScreen({ answers, set, next, scrollY }: ScreenProps) {
   const { y, person } = beforeLayout(ui, answers.start);
   const half = bundle(answers, ui, BEFORE_WHOLE) / 2;
   const chosen = STARTS.findIndex((x) => x.id === answers.start);
-  const land = useLand(questionsShape('before', answers, ui)!.points, ui.reduce, ui.large ? 0 : 0.5);
+  const land = useLand(questionsShape('before', answers, ui)!.points, ui.reduce, stacks(ui) ? 0 : 0.5);
   // The ground below the picture comes up as one piece with the hill.
   const floor = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(0, groundAt(land.value, 0) * heroH + half - heroH) }] }));
   const reply = chosen < 0 ? 'Any of these is a good place to start.' : answers.start === 'regular' && setsFor(answers) < 3 ? 'Two sets to begin with, then we build.' : STARTS[chosen].reply;
   const head = (
-    <View style={[s.head, !ui.large && s.headIn]}>
+    <View style={[s.head, !stacks(ui) && s.headIn]}>
       <Txt role="title" accessibilityRole="header" style={s.fill}>Done strength work before?</Txt>
       <Why label="Why we ask" title="Why we ask"><Txt>It sets how many sets you begin with, how light the first weights are and how much we explain. You can change it whenever you like.</Txt></Why>
     </View>
   );
   return (
-    <Page heroH={heroH} scrollY={scrollY} footer={<>{ui.large ? null : <Reanimated.View style={[s.floor, { width: ui.width, left: (Math.min(ui.width, size.maxWidth) - ui.width) / 2 }, floor]} />}<NextBar onNext={() => next()} note={ready('before', answers)} /></>}
+    <Page heroH={heroH} scrollY={scrollY} footer={<>{stacks(ui) ? null : <Reanimated.View style={[s.floor, { width: ui.width, left: (Math.min(ui.width, size.maxWidth) - ui.width) / 2 }, floor]} />}<NextBar onNext={() => next()} note={ready('before', answers)} /></>}
       hero={(
-        <View style={s.fill} accessibilityRole={ui.large ? undefined : 'radiogroup'}>
-          {ui.large ? null : <Ground land={land} width={ui.width} height={heroH} depth={heroH} offset={half - 1} color={art.paper} />}
-          {ui.large ? null : <View pointerEvents="box-none">{head}</View>}
+        <View style={s.fill} accessibilityRole={stacks(ui) ? undefined : 'radiogroup'}>
+          {stacks(ui) ? null : <Ground land={land} width={ui.width} height={heroH} depth={heroH} offset={half - 1} color={art.paper} />}
+          {stacks(ui) ? null : <View pointerEvents="box-none">{head}</View>}
           <Walker i={Math.max(0, chosen)} land={land} heroH={heroH} half={half} size={person} start={answers.start} />
-          {ui.large ? null : STARTS.map((x, i) => <Terrace key={x.id} i={i} on={i === chosen} top={y[i] + half} heroH={heroH} onPress={() => set({ start: x.id })} />)}
+          {stacks(ui) ? null : STARTS.map((x, i) => <Terrace key={x.id} i={i} on={i === chosen} top={y[i] + half} heroH={heroH} onPress={() => set({ start: x.id })} />)}
         </View>
       )}>
-      {ui.large ? (
+      {stacks(ui) ? (
         <>
           {head}
           <View style={s.stack} accessibilityRole="radiogroup">{STARTS.map((x) => <Choice key={x.id} label={x.title} detail={x.detail} name={`${x.title}. ${x.detail}`} on={x.id === answers.start} onPress={() => set({ start: x.id })} testID={`on4-start-${x.id}`} />)}</View>
         </>
       ) : null}
-      {ui.large ? null : <Reanimated.View style={[s.floor, s.under, floor]} />}
-      <View style={ui.large ? undefined : { minHeight: (ui.short ? type.body[1] : type.lead[1]) * 2 * Math.min(1.35, ui.scale) }}><Txt role={ui.short ? 'body' : 'lead'} accessibilityLiveRegion="polite" testID="on4-reply">{reply}</Txt></View>
+      {stacks(ui) ? null : <Reanimated.View style={[s.floor, s.under, floor]} />}
+      <View style={stacks(ui) ? undefined : { minHeight: (ui.short ? type.body[1] : type.lead[1]) * 2 * Math.min(1.35, ui.scale) }}><Txt role={ui.short ? 'body' : 'lead'} accessibilityLiveRegion="polite" testID="on4-reply">{reply}</Txt></View>
     </Page>
   );
 }
@@ -63,14 +63,13 @@ function Terrace({ i, on, top, heroH, onPress }: { i: number; on: boolean; top: 
   const y = useRide(top, ui.reduce, top + heroH * 0.5);
   const ride = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   const wide = ui.width / 3;
-  const radio = ui.short ? sp.s28 : q.radio;
   return (
     <Reanimated.View style={[s.terrace, { width: wide, left: wide * i }, ride]}>
-      <Tap role="radio" on={on} label={`${x.title}. ${x.detail}`} onPress={onPress} testID={`on4-start-${x.id}`} style={[s.answer, { minHeight: Math.max(sp.s88, heroH - top - sp.s8) }]}>
-        <View style={[s.plate, ui.short && s.plateShort, on && { backgroundColor: ui.action }]}>
-          <Hop on={on} by={0.12} style={[s.radio, { width: radio, height: radio, borderColor: on ? white : ui.ink, backgroundColor: on ? white : state.clear }]}>{on ? <Icon name="check" size={radio * 0.6} color={ui.action} /> : null}</Hop>
-          <Txt role="strong" align="center" tone={on ? 'white' : 'ink'}>{x.title}</Txt>
-          <Txt role="meta" align="center" tone={on ? 'white' : 'soft'}>{x.detail}</Txt>
+      <Tap role="radio" on={on} label={`${x.title}. ${x.detail}`} onPress={onPress} testID={`on4-start-${x.id}`} style={[s.answer, !ui.short && s.lower, { minHeight: Math.max(sp.s88, heroH - top - sp.s8) }]}>
+        <View style={[s.plate, ui.short && s.plateShort, { borderColor: on ? ui.ink : state.clear, backgroundColor: on ? white : state.clear }]}>
+          <Hop on={on} by={0.08} style={[s.radio, { borderColor: on ? ui.action : ui.ink, backgroundColor: on ? ui.action : state.clear }]}>{on ? <Icon name="check" size={q.radio * 0.68} color={white} /> : null}</Hop>
+          <Txt role="strong" align="center">{x.title}</Txt>
+          <Txt role="meta" align="center" tone="soft">{x.detail}</Txt>
         </View>
       </Tap>
     </Reanimated.View>
@@ -146,8 +145,8 @@ const s = StyleSheet.create({
   floor: { position: 'absolute', top: 0, bottom: 0, backgroundColor: art.paper },
   under: { left: 0, right: 0 },
   terrace: { position: 'absolute', top: 0 },
-  answer: { paddingHorizontal: sp.s4, paddingTop: sp.s8 },
-  plate: { borderRadius: round.l, paddingHorizontal: sp.s8, paddingTop: sp.s10, paddingBottom: sp.s12, alignItems: 'center', gap: sp.s4 },
+  answer: { paddingHorizontal: sp.s4, paddingTop: sp.s8 }, lower: { paddingTop: sp.s16 },
+  plate: { borderRadius: round.m, borderWidth: edge.thin, paddingHorizontal: sp.s8, paddingTop: sp.s10, paddingBottom: sp.s12, alignItems: 'center', gap: sp.s4 },
   plateShort: { paddingTop: sp.s6, paddingBottom: sp.s8, paddingHorizontal: sp.s4, gap: sp.s2 },
-  radio: { borderRadius: round.pill, borderWidth: q.slim, alignItems: 'center', justifyContent: 'center' },
+  radio: { width: q.radio, height: q.radio, borderRadius: q.radio / 2, borderWidth: edge.thin, alignItems: 'center', justifyContent: 'center' },
 });

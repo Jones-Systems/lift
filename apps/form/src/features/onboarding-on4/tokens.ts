@@ -21,9 +21,9 @@ export const stripe = {
 } as const;
 
 export const person = {
-  skin: '#C27A54', skinFar: '#A56443', cheek: '#B86F4A', hair: '#E6E3DB', hairShade: '#95978F', top: '#FFFDF6', topFar: '#E4DCC9',
-  legs: '#2F566F', legsFar: '#234357', shoe: '#C95A33', shoeFar: '#9E4124', sole: '#FFF8E4', iron: '#193D38',
-  chair: '#0F7A65', chairDark: '#0A5B4C', seat: '#FFF3D9',
+  skin: '#BD7853', skinFar: '#A06242', cheek: '#B86F4A', hair: '#E6E3DB', hairShade: '#95978F', top: '#FEFCF5', topFar: '#E0D8C6',
+  legs: '#2F5269', legsFar: '#243F52', shoe: '#A9523A', shoeFar: '#843D2A', sole: '#FBF4E5', iron: '#193D38',
+  chair: '#2C6B5B', chairDark: '#1F5044', seat: '#F6ECD6',
 } as const;
 
 export const state = { good: '#0B6957', goodSoft: '#E6F1EC', care: '#8A3A1C', careSoft: '#FFE7D9', scrim: 'rgba(25, 61, 56, 0.46)', veil: 'rgba(255, 254, 250, 0.74)', line: 'rgba(25, 61, 56, 0.16)', clear: 'transparent' } as const;
