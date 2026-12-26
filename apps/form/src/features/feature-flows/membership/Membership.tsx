@@ -1,5 +1,5 @@
 // Membership as a pop-up book. The open book shows what this account has: the paper figure training, with the plan, workouts
-// and history that Form gives everyone. Turning to Form Plus stands three more pieces up out of the page, and turning back
+// and history that form gives everyone. Turning to form plus stands three more pieces up out of the page, and turning back
 // folds them flat. Paying is described plainly and nothing is chosen for the person; this build has no store prices and says
 // so once. When the status can't be confirmed the plans stay away, so nobody starts a second purchase.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -52,7 +52,7 @@ const EXTRAS: Record<ExtraId, { phrase: string; name: string; rest: string; abou
 };
 
 const STATUS_WORDS: Record<Status, { plan: string; line: string; tag: string }> = {
-  free: { plan: APP_NAME, line: 'Plan, workouts and history are included either way.', tag: 'Free' },
+  free: { plan: APP_NAME, line: 'Plan, workouts and history are yours either way.', tag: 'Free' },
   active: { plan: PLUS_NAME, line: 'form plus is active on this account.', tag: 'Active' },
   unknown: { plan: APP_NAME, line: 'We couldn’t confirm your membership just now.', tag: 'Not confirmed' },
   checking: { plan: APP_NAME, line: 'Checking your membership…', tag: 'Checking' },

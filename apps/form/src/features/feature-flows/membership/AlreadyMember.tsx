@@ -49,16 +49,17 @@ function useWebDialog(step: SheetStep, onClose: () => void) {
   close.current = onClose;
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
-    const from = document.activeElement as { focus?: () => void } | null;
+    const from = document.activeElement as { focus?: (options: { preventScroll: boolean }) => void } | null;
     const onKey = (event: { key: string }) => { if (event.key === 'Escape') close.current(); };
     document.addEventListener('keydown', onKey);
     // The page behind is only reachable again once the sheet is gone, so the focus goes back a moment later.
-    return () => { document.removeEventListener('keydown', onKey); setTimeout(() => from?.focus?.(), 0); };
+    return () => { document.removeEventListener('keydown', onKey); setTimeout(() => from?.focus?.({ preventScroll: true }), 0); };
   }, []);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const host = dialog.current as unknown as { focus?: () => void; contains?: (node: unknown) => boolean } | null;
-    if (!host?.contains?.(document.activeElement)) host?.focus?.();
+    const host = dialog.current as unknown as { focus?: (options: { preventScroll: boolean }) => void; contains?: (node: unknown) => boolean } | null;
+    // The sheet is still below the screen when it opens; the page must not scroll down to meet it.
+    if (!host?.contains?.(document.activeElement)) host?.focus?.({ preventScroll: true });
   }, [step]);
   return dialog;
 }
@@ -66,7 +67,7 @@ function useWebDialog(step: SheetStep, onClose: () => void) {
 export function AlreadyMember({ step, onRestore, onRedeem, onClose }: {
   step: SheetStep; onRestore: () => void; onRedeem: () => void; onClose: () => void;
 }) {
-  const { gutter, width, compact, height } = useFlowEnv();
+  const { gutter, width, compact, large, height } = useFlowEnv();
   const insets = useSafeAreaInsets();
   const reduced = useReduceMotion();
   const keyboard = useWebKeyboard();
@@ -79,7 +80,10 @@ export function AlreadyMember({ step, onRestore, onRedeem, onClose }: {
   }, [dim, rise, reduced]);
   const rising = useAnimatedStyle(() => ({ opacity: reduced ? dim.value : 1, transform: [{ translateY: rise.value * page.sheet.travel }] }));
   const dimmed = useAnimatedStyle(() => ({ opacity: dim.value }));
-  const ground = compact || height < page.sheet.shortScreen ? page.sheet.groundCompact : page.sheet.ground;
+  const short = height < page.sheet.shortScreen;
+  const ground = compact || short ? page.sheet.groundCompact : page.sheet.ground;
+  // The words come first when there is little room: behind the keyboard, or at large text on a short phone.
+  const bare = keyboard > 0 || (large && short);
   const close = () => { Keyboard.dismiss(); onClose(); };
 
   return (
@@ -98,7 +102,7 @@ export function AlreadyMember({ step, onRestore, onRedeem, onClose }: {
             <Restore step={step} onRestore={onRestore} onRedeem={onRedeem} />
           )}
         </ScrollView>
-        {keyboard > 0 ? null : (
+        {bare ? <View style={{ height: insets.bottom }} /> : (
           <View style={{ height: ground + insets.bottom }} pointerEvents="none" {...HIDDEN}>
             <View style={s.fill}><PaperGround width={width} height={ground + insets.bottom} /></View>
             <BugWalk k={1} size={page.sheet.bug} baseY={ground - page.sheet.bugBase} stops={sheetBug(width)} home={1} quick searching={step === 'running'}

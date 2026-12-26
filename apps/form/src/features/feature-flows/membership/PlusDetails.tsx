@@ -1,4 +1,4 @@
-// How Form Plus would be paid for: two paper leaves with neither chosen for the person, one plain line about price, what is
+// How form plus would be paid for: two paper leaves with neither chosen for the person, one plain line about price, what is
 // good to know before paying, and two actions of the same size. Nothing here can be bought in this build, and it says so.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -79,7 +79,8 @@ function Leaf({ plan, on, onChoose }: { plan: (typeof PLANS)[number]; on: boolea
 export function PlusDetails({ plan, onPlan, onStay }: { plan: PlanId | null; onPlan: (plan: PlanId) => void; onStay: () => void }) {
   const { large, stacked } = useFlowEnv();
   const [open, setOpen] = useState(false);
-  const info = useGlyph('inline');
+  const chevron = useGlyph('inline');
+  const info = useLineGlyph('inline', 'meta');
   return (
     <View style={s.root} testID="membership-plans">
       <View>
@@ -88,7 +89,7 @@ export function PlusDetails({ plan, onPlan, onStay }: { plan: PlanId | null; onP
           <Pressable testID="membership-good-to-know" accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open}
             onPress={() => { haptic('selection'); setOpen(!open); }} style={({ pressed }) => [s.more, pressed && s.morePressed]}>
             <T role="bodyStrong" tone="action">Good to know</T>
-            <View><Icon name={open ? 'chevron-up' : 'chevron-down'} size={info} color={friendly.color.action} /></View>
+            <View><Icon name={open ? 'chevron-up' : 'chevron-down'} size={chevron} color={friendly.color.action} /></View>
           </Pressable>
         </View>
         {open ? <Unfold><View style={s.good}>{GOOD_TO_KNOW.map((item) => <GoodLine key={item.text} {...item} />)}</View></Unfold> : null}
@@ -105,7 +106,7 @@ export function PlusDetails({ plan, onPlan, onStay }: { plan: PlanId | null; onP
           stickerTestID="membership-preview-tag" style={stacked ? null : s.share} />
       </View>
       <View style={s.reason}>
-        <View style={s.reasonIcon}><Icon name="info" size={info} color={friendly.color.secondary} /></View>
+        <View style={{ marginTop: info.top }}><Icon name="info" size={info.size} color={friendly.color.secondary} /></View>
         <T role="meta" tone="secondary" style={s.flex} testID="membership-subscribe-reason">This is a preview, so nothing can be bought here.</T>
       </View>
     </View>
@@ -163,5 +164,4 @@ const s = StyleSheet.create({
   },
   stickerCorner: { position: 'absolute', top: page.button.stickerTop, right: page.button.stickerRight },
   reason: { flexDirection: 'row', alignItems: 'flex-start', gap: page.button.reasonGap },
-  reasonIcon: { marginTop: page.good.iconTop },
 });

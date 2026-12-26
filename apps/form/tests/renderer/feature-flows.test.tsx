@@ -77,17 +77,16 @@ describe('feature-flows gallery page', () => {
     expect(screen.getByTestId('feature-flows-list')).toBeTruthy();
   });
 
-  test('every screen of every flow renders without a bar, at the system and the largest emulated text size', async () => {
-    for (const item of FLOWS) {
-      for (const screenSpec of item.screens) {
-        for (const scale of [undefined, flow.textScale.large]) {
-          const view = await render(inColumn(item.render(screenSpec.id), scale));
-          expect(view.toJSON()).not.toBeNull();
-          await view.unmount();
-        }
+  // One test per screen, so a failure names its screen and a detailed scene never eats another screen's time.
+  test.each(FLOWS.flatMap((item) => item.screens.map((spec) => [item.id, spec.id] as const)))(
+    '%s %s renders without a bar, at the system and the largest emulated text size', async (flowId, screenId) => {
+      const item = FLOWS.find((entry) => entry.id === flowId)!;
+      for (const scale of [undefined, flow.textScale.large]) {
+        const view = await render(inColumn(item.render(screenId), scale));
+        expect(view.toJSON()).not.toBeNull();
+        await view.unmount();
       }
-    }
-  });
+    });
 
   test('selection round-trips through the query string and keeps unrelated keys', () => {
     const selection = parseSelection('?gallery=1&page=feature-flows&flow=Voice-Coach-V3&state=Listening&size=AX2&chrome=0');
@@ -243,13 +242,11 @@ describe('Membership', () => {
 });
 
 describe('The product name', () => {
-  test('is written casually, with a lowercase f, on every screen of both flows', async () => {
-    const spec = FLOWS.find((item) => item.id === 'margin-note-membership')!;
-    for (const item of spec.screens) {
-      const view = await render(inColumn(spec.render(item.id)));
-      expect(JSON.stringify(view.toJSON())).not.toMatch(/Form Plus|(?:build|with|to) Form\b/);
-      await view.unmount();
-    }
+  const screens = FLOWS.find((item) => item.id === 'margin-note-membership')!;
+  test.each(screens.screens.map((item) => item.id))('is written casually, with a lowercase f, on %s', async (id) => {
+    const view = await render(inColumn(screens.render(id)));
+    expect(JSON.stringify(view.toJSON())).not.toMatch(/Form Plus|(?:build|with|to) Form\b/);
+    await view.unmount();
   });
 });
 

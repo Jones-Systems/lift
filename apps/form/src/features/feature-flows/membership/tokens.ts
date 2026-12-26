@@ -64,10 +64,9 @@ export const book = {
     foldStepMs: 55,
     /** An extra we can't confirm yet: a blank piece, half raised. */
     half: 0.5,
-    halfOpacity: 0.92,
     nodDip: 0.8,
     nodMs: 120,
-    showAt: 0.06,
+    showAt: 0.16,
     airShowAt: 0.4,
     shadowHeight: 9,
     shadowOpacity: 0.8,
@@ -135,10 +134,10 @@ export const page = {
     onLift: -4,
   },
   button: { minHeight: flow.button.minHeight, radius: flow.button.radius, paddingX: 14, gap: 12, stickerTop: -11, stickerRight: 12, stickerGap: 4, reasonGap: 8 },
-  good: { below: 10, gap: 10, padding: 16, radius: 24, iconTop: 2 },
+  good: { below: 10, gap: 10, padding: 16, radius: 24 },
   unfold: { from: -30, perspective: 700, spring: { stiffness: 210, damping: 19, mass: 1 } },
   sheet: {
-    radius: 34, paddingTop: 10, paddingBottom: 20, gap: 14, maxHeight: '94%', closeSize: friendly.target, travel: 460, scrimMs: 200,
+    radius: 34, paddingTop: 10, paddingBottom: 20, gap: 14, maxHeight: '94%', travel: 460, scrimMs: 200,
     ground: 86, groundCompact: 70, bugBase: 14, bug: 58, shortScreen: 700, headGap: 12, textGap: 6,
   },
   ticket: {

@@ -1,4 +1,4 @@
-// The open pop-up book. The figure trains on its mat with what Form gives everyone around it; each Form Plus extra is
+// The open pop-up book. The figure trains on its mat with what form gives everyone around it; each form plus extra is
 // a piece hinged to the page that stands up when it is part of the picture and folds flat when it isn't. All movement
 // is view transforms: the drawings never change while they move.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -126,9 +126,7 @@ function Trainer({ k, progress, cheer }: { k: number; progress: SharedValue<numb
     if (!cheer || reduced) { setCheering(false); return undefined; }
     setCheering(true);
     arms.value = 1;
-    hop.value = withRepeat(withSequence(
-      withTiming(book.cheer.hop * k, timingConfig(book.cheer.hopMs, false)), withSpring(0, spring),
-    ), 2, false);
+    hop.value = withSequence(withTiming(book.cheer.hop * k, timingConfig(book.cheer.hopMs, false)), withSpring(0, spring));
     // The raised arms come down as a short dissolve between the two poses, so the figure never snaps.
     arms.value = withDelay(book.cheer.holdMs, withTiming(0, timingConfig(book.cheer.fadeMs, false), (done) => { if (done) scheduleOnRN(setCheering, false); }));
     return () => { cancelAnimation(hop); cancelAnimation(arms); hop.value = 0; };
@@ -167,6 +165,8 @@ export function PopUpScene({ up, unsure = false, checking = false, cheer = false
   const width = stage.width * k;
   const height = stage.height * k;
   const progress = useSharedValue(0);
+  // Blank paper is only drawn for a book that opened without knowing; it stays underneath while the colour comes in.
+  const [blanks] = useState(unsure);
 
   // One set at a time: asking again mid-rep lets the rep finish, so the figure never jumps back to standing.
   const training = useRef(false);
@@ -211,10 +211,10 @@ export function PopUpScene({ up, unsure = false, checking = false, cheer = false
       style={[s.scene, { width, height }]}>
       <View style={s.fill} pointerEvents="none" {...HIDDEN}>
         <View style={s.fill}><Landscape width={width} height={height} /></View>
-        <Hinged box={book.piece.group} {...extra('group')} plain={<GroupArt {...size('group')} plain />}><GroupArt {...size('group')} /></Hinged>
-        <Hinged box={book.piece.coach} {...extra('coach')} shadow={book.piece.coach.w * 0.6} plain={<CoachArt {...size('coach')} plain />}><CoachArt {...size('coach')} /></Hinged>
+        <Hinged box={book.piece.group} {...extra('group')} plain={blanks ? <GroupArt {...size('group')} plain /> : undefined}><GroupArt {...size('group')} /></Hinged>
+        <Hinged box={book.piece.coach} {...extra('coach')} shadow={book.piece.coach.w * 0.6} plain={blanks ? <CoachArt {...size('coach')} plain /> : undefined}><CoachArt {...size('coach')} /></Hinged>
         <Trainer k={k} progress={progress} cheer={cheer} />
-        <Hinged box={book.piece.review} {...extra('review')} shadow={book.piece.review.w * 0.8} plain={<ReviewArt {...size('review')} plain />}>
+        <Hinged box={book.piece.review} {...extra('review')} shadow={book.piece.review.w * 0.8} plain={blanks ? <ReviewArt {...size('review')} plain /> : undefined}>
           <ReviewArt {...size('review')} />
           <Marker k={k} progress={progress} xs={squat.hipX} ys={squat.hipY} fill={friendly.color.leaf} />
           <Marker k={k} progress={progress} xs={squat.kneeX} ys={squat.kneeY} fill={friendly.color.coral} />
@@ -223,7 +223,7 @@ export function PopUpScene({ up, unsure = false, checking = false, cheer = false
         <Hinged box={book.piece.bell} k={k} up delay={hinge.stepMs}><BellArt {...size('bell')} /></Hinged>
         <Hinged box={book.piece.history} k={k} up delay={hinge.stepMs * 2}><HistoryArt {...size('history')} /></Hinged>
         <Hinged box={book.piece.bubble} {...extra('coach')} delay={rise('coach') + hinge.stepMs} foldDelay={0} shadow={0} showAt={hinge.airShowAt}
-          plain={<BubbleArt {...size('bubble')} plain />}><BubbleArt {...size('bubble')} /></Hinged>
+          plain={blanks ? <BubbleArt {...size('bubble')} plain /> : undefined}><BubbleArt {...size('bubble')} /></Hinged>
         {unsure ? <BugWalk k={k} quick={checking} /> : null}
       </View>
     </Pressable>

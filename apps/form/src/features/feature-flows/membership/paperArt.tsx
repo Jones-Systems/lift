@@ -242,7 +242,7 @@ const FRIENDS: readonly { x: number; y: number; s: number; look: Look; pose: Pos
   { x: 64, y: 148, s: 0.62, look: { skin: art.skinDeep, shirt: c.blue, trousers: art.khaki, shoe: c.ink, hair: art.hairDark, style: 'curly' },
     pose: { nearArm: 10, nearElbow: 14, neck: 4 } },
   { x: 30, y: 152, s: 0.65, look: { skin: art.skinLight, shirt: c.coral, trousers: c.ink, shoe: c.blue, hair: art.hairGrey, style: 'bun' },
-    pose: { nearArm: 150, nearElbow: 24, neck: -6, spine: -3, farArm: -8 } },
+    pose: { nearArm: 14, nearElbow: 30, neck: -6, spine: -3, farArm: 146, farElbow: 26 } },
   { x: 101, y: 152, s: 0.69, look: { skin: c.skin, shirt: c.grass, trousers: c.blue, shoe: c.ink, hair: art.hairWarm, style: 'bob' },
     pose: { nearArm: -22, nearElbow: 66, neck: 3, farArm: 8, farElbow: 20 } },
 ];
@@ -257,7 +257,7 @@ export function GroupArt({ width, height, plain }: ArtProps) {
   );
 }
 
-/* ---------------- what Form gives everyone ---------------- */
+/* ---------------- what form gives everyone ---------------- */
 
 /** Your plan: a desk calendar with this week's sessions on it. */
 export function PlanArt({ width, height }: ArtProps) {
