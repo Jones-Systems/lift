@@ -6,8 +6,8 @@ import type { DerivationSpec, FeedbackRecord } from './index.js';
 import { feedbackCanonical } from './ledger-store.js';
 import { createFeedbackComparisonInputs, feedbackComparisonDependencies } from './comparison-inputs.js';
 import type { FeedbackBinding, FeedbackCommand, FeedbackContextWitness, FeedbackCurrentView, FeedbackLedgerEntry, FeedbackLedgerService,
-  FeedbackLedgerReplacement, FeedbackLedgerState, FeedbackMinimalReceipt, FeedbackMutationResult, FeedbackServiceDependencies, FeedbackStoredProjection,
-  FeedbackWitnessRequest } from './ledger-types.js';
+  FeedbackLedgerReplacement, FeedbackLedgerState, FeedbackMinimalReceipt, FeedbackMutationResult, FeedbackProjection,
+  FeedbackServiceDependencies, FeedbackStoredProjection, FeedbackWitnessRequest } from './ledger-types.js';
 
 const equal = (a: unknown, b: unknown) => feedbackCanonical(a) === feedbackCanonical(b);
 const revision = (value: unknown, minimum = 0): value is number => Number.isSafeInteger(value) && (value as number) >= minimum;
@@ -34,6 +34,10 @@ function witnessValid(context: AccountContext, request: FeedbackWitnessRequest, 
 export function createFeedbackLedgerService(deps: FeedbackServiceDependencies): FeedbackLedgerService {
   const { store, lifecycle } = deps;
   const recipes = deps.derivations.map(({ compute, ...metadata }) => ({ ...structuredClone(metadata), compute }));
+  // Flattened lineage loses direct parent edges and input order, both of which affect derivation.
+  const directInputs = recipes.map(({ id, scope, sourceIds, dependsOn, comparisonIds = [] }) =>
+    ({ id, scope, sourceIds, dependsOn, comparisonIds }));
+  const dependencyDigest = createHash('sha256').update(feedbackCanonical(directInputs)).digest('hex');
   const prepareComparisons = createFeedbackComparisonInputs(deps, recipes);
   function readWitness(context: AccountContext, request: FeedbackWitnessRequest): FeedbackContextWitness {
     lifecycle.assertActive(context);
@@ -122,10 +126,12 @@ export function createFeedbackLedgerService(deps: FeedbackServiceDependencies): 
       }
       return { ...derived, comparisonLineage, comparisonDependencies: feedbackComparisonDependencies(comparisonLineage) };
     });
-    const projection: FeedbackStoredProjection = { records, derivations, sources: structuredClone(sources) };
+    const projection: FeedbackProjection = { records, derivations, sources: structuredClone(sources) };
     return { projection, verify };
   }
-  function stillCurrent(context: AccountContext, prior: FeedbackStoredProjection): boolean {
+  function stillCurrent(context: AccountContext, state: FeedbackLedgerState, prior: FeedbackStoredProjection): boolean {
+    if (prior.basis?.ledgerRevision !== state.ledgerRevision || state.entries.length !== state.ledgerRevision
+        || prior.basis.dependencyDigest !== dependencyDigest) return false;
     const records = new Map(prior.records.map(record => [record.recordId, record]));
     const bound = new Map(prior.sources.map(source => [source.recordId, source.binding]));
     const { sources, authority, comparisons, graph, verify } = observe(context, records, bound);
@@ -144,7 +150,8 @@ export function createFeedbackLedgerService(deps: FeedbackServiceDependencies): 
   function saveCurrent(context: AccountContext, state: FeedbackLedgerState, folded = foldLedger(context, state.entries),
     changes: Omit<FeedbackLedgerReplacement, 'projection'> = {}): FeedbackCurrentView {
     const prepared = project(context, folded);
-    const versions = store.replaceWithinWrite(context, state, { ...changes, projection: prepared.projection });
+    const basis = { ledgerRevision: changes.entry?.sequence ?? state.ledgerRevision, dependencyDigest };
+    const versions = store.replaceWithinWrite(context, state, { ...changes, projection: { ...prepared.projection, basis } });
     prepared.verify();
     return { ...versions, ...prepared.projection };
   }
@@ -221,9 +228,10 @@ export function createFeedbackLedgerService(deps: FeedbackServiceDependencies): 
       const state = store.loadWithinWrite(context);
       // The account read port passes [] for a forced refresh. Even an unrelated write can coincide with lost authority.
       const projection = sources.length ? state.projection : null;
-      if (projection && !store.dependsOnWithinWrite(context, sources, projection) && stillCurrent(context, projection)) {
+      if (projection && !store.dependsOnWithinWrite(context, sources, projection) && stillCurrent(context, state, projection)) {
         store.assertVersionsWithinWrite(context, state);
-        return { ledgerRevision: state.ledgerRevision, projectionRevision: state.projectionRevision, ...projection };
+        const { records, derivations, sources: observedSources } = projection;
+        return { ledgerRevision: state.ledgerRevision, projectionRevision: state.projectionRevision, records, derivations, sources: observedSources };
       }
       return saveCurrent(context, state);
     },

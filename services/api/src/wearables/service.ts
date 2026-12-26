@@ -127,12 +127,13 @@ export function createWearablesService(root: RootPorts) {
     summary(ctx:AccountContext,from:string,to:string) {
       active(ctx); day(from);day(to);if(from>to) fail('health_invalid_window');
       const rows=root.store.measures(ctx,from,to,1001);
+      // The query limits visible rows. A later disconnect cannot reveal what lay beyond that page.
+      if(rows.length>1000) fail('health_summary_limit',413);
       const connections=new Map(root.store.connections(ctx).map(c=>[c.id,c]));
       const candidates=rows.filter(v=>{
         const current=connections.get(v.connectionId);
         return !v.deleted && current?.connected && current.generation===v.generation;
       });
-      if(candidates.length>1000) fail('health_summary_limit',413);
       const groups=new Map<string,StoredMeasure[]>();
       for(const v of candidates) {
         const group=stable([v.day,v.metric,v.aggregation,v.source.algorithm]);

@@ -200,6 +200,60 @@ test('unrelated invalidation reuses a current projection but never bypasses auth
   blocked(invalidate());
 });
 
+test('an unrelated invalidation rejects a restored projection from before withdrawal', t => {
+  const f = fixture(t), actor = f.contexts.A;
+  assert.equal(observed(confirmed(f).current).status, 'ready');
+  const prior = f.db.prepare('SELECT data FROM feedback_projections WHERE account_id=?').get(actor.accountId);
+  const withdrawn = f.issue('withdraw').current;
+  f.db.prepare('UPDATE feedback_projections SET data=? WHERE account_id=?').run(prior.data, actor.accountId);
+
+  const view = f.lifecycle.withActiveWrite(actor, () =>
+    f.service.invalidateWithinWrite(actor, [{ kind: 'plan', id: 'unrelated' }]));
+  assert.equal(view.ledgerRevision, 3);
+  assert.equal(view.records[0].revision, 3);
+  assert.equal(view.records[0].status, 'withdrawn');
+  blocked(view);
+  assert.equal(view.projectionRevision, withdrawn.projectionRevision + 1);
+  assert.deepEqual(view, f.service.read(actor));
+});
+
+test('an older projection is refreshed once without exposing the cache basis', t => {
+  const f = fixture(t), actor = f.contexts.A;
+  const { ledgerRevision, projectionRevision, records, derivations, sources } = confirmed(f).current;
+  f.db.prepare('UPDATE feedback_projections SET data=? WHERE account_id=?')
+    .run(JSON.stringify({ records, derivations, sources }), actor.accountId);
+  const invalidate = () => f.lifecycle.withActiveWrite(actor, () =>
+    f.service.invalidateWithinWrite(actor, [{ kind: 'plan', id: 'unrelated' }]));
+  f.calls.length = 0;
+  const refreshed = invalidate();
+  assert.deepEqual(refreshed, { ledgerRevision, projectionRevision: projectionRevision + 1, records, derivations, sources });
+  assert.deepEqual(invalidate(), refreshed);
+  assert.deepEqual(f.calls, ['observed', 'summary']);
+});
+
+test('a new direct parent can block a recommendation even with identical transitive lineage', t => {
+  const f = fixture(t), actor = f.contexts.A;
+  f.authority.set('later', true);
+  confirmed(f, f.content('context report', f.contextScope));
+  const plan = { kind: 'plan', contextId: f.contextScope.contextId, planId: f.plans.A.id };
+  const history = { ...f.recipes[0], scope: plan };
+  const service = dependsOn => createFeedbackLedgerService({ ...f.deps, derivations: [
+    history, f.recipes[1], { ...f.recipes[2], dependsOn, compute: () => 'synthetic recommendation' },
+  ] });
+  const before = service(['summary']).read(actor).derivations[2];
+  assert.equal(before.status, 'ready');
+  const changed = service(['summary', 'observed']);
+  const view = f.lifecycle.withActiveWrite(actor, () =>
+    changed.invalidateWithinWrite(actor, [{ kind: 'plan', id: 'unrelated' }]));
+  const after = view.derivations[2];
+  assert.deepEqual(after.lineage, before.lineage);
+  assert.deepEqual(after.recipeLineage, before.recipeLineage);
+  assert.equal(after.status, 'blocked');
+  assert.equal(after.value, null);
+  assert.deepEqual(after.blockedBy, ['derivation:observed:scope-mismatch']);
+  assert.deepEqual(view, changed.read(actor));
+});
+
 test('an unrelated invalidation still rejects a concurrent revision change inside a guard', t => {
   const f = fixture(t), actor = f.contexts.A;
   confirmed(f);
