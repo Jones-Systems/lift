@@ -4,7 +4,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Path } from 'react-native-svg';
-import Reanimated, { interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useDemo, useNow, useRoom } from '../t3t4-core/app';
 import { clock, elapsedSeconds, exerciseOf, restLeft, sessionWorkout, type Screen } from '../t3t4-core/model';
 import { RevealArea, useRevealHub } from '../t3t4-core/reveal';
@@ -28,7 +28,7 @@ export function StatusBand({ color }: { color: string }) {
 
 /**
  * One scrolling screen. `sky` is full-bleed scenery at the top that scrolls at half speed, and
- * `skyTop` its top colour, carried up behind the status bar until the ground scrolls over it; `footer` stays above the tabs.
+ * `skyTop` its top colour, which stays behind the clock while the land scrolls under it, so the time is always readable; `footer` stays above the tabs.
  */
 export function Page({ id, children, sky, skyTop = c.dawn, color = c.day, footer, flush, scroller }: { id: string; children: ReactNode; sky?: ReactNode; skyTop?: string; color?: string; footer?: ReactNode; flush?: boolean; /** Lets a screen bring an opened item into view. */ scroller?: RefObject<ScrollView | null> }) {
   const hub = useRevealHub();
@@ -36,11 +36,9 @@ export function Page({ id, children, sky, skyTop = c.dawn, color = c.day, footer
   const y = useSharedValue(0);
   const slow = useAnimatedStyle(() => ({ transform: [{ translateY: reduceMotion ? 0 : y.value * 0.4 }] }), [reduceMotion]);
   const top = useTopInset();
-  const above = sky ? skyTop : color;
-  const band = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(y.value, [90, 220], [above, color]) }), [above, color]);
   return (
     <View testID={`t4-${id}`} style={[s.fill, { backgroundColor: color }]}>
-      <Reanimated.View pointerEvents="none" style={[s.band, { top: -top, height: top + 1 }, band]} />
+      <StatusBand color={sky ? skyTop : color} />
       <RevealArea hub={hub}>
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={[s.page, !flush && s.gutter]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
           onScroll={(event) => { y.value = Math.max(0, event.nativeEvent.contentOffset.y); hub.notify(); }}>
@@ -163,6 +161,7 @@ export function TabRidge({ bottom }: { bottom: number }) {
 /** While a workout is running and you are elsewhere, a signpost above the tabs leads back to the trail. */
 export function LiveSign() {
   const { state, go } = useDemo();
+  const { fontScale } = useRoom();
   const { session } = state;
   const live = !!session && session.phase !== 'finished' && state.screen !== 'workout' && state.screen !== 'today';
   const now = useNow(live && session?.pausedAt === null, 1000);
@@ -174,7 +173,7 @@ export function LiveSign() {
     <Press onPress={() => go('workout')} label={`Back to your workout. ${exerciseOf(row.exerciseId).name}. ${what}`} style={s.live}>
       <View style={s.liveRow}>
         <Landmark index={session.item} size={40} />
-        <View style={s.fill}><Txt role="noteStrong" numberOfLines={1}>{exerciseOf(row.exerciseId).name}</Txt><Txt role="note" color={c.soft} numberOfLines={1}>{what}</Txt></View>
+        <View style={s.fill}><Txt role="noteStrong" numberOfLines={1}>{fontScale > 1.4 ? exerciseOf(row.exerciseId).short : exerciseOf(row.exerciseId).name}</Txt><Txt role="note" color={c.soft} numberOfLines={1}>{what}</Txt></View>
         <Txt role="strong">{clock(elapsedSeconds(session, now))}</Txt><Icon name="chevron-right" size={22} color={c.ink} />
       </View>
     </Press>

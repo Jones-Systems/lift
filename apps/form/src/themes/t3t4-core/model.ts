@@ -134,7 +134,7 @@ const SNACKS: readonly [string, number, string[]][] = [
   ['Counter push-ups', 5, ['wall-push-up']], ['Stair calf raises', 4, ['calf-raise']], ['Chair squats before lunch', 6, ['chair-squat']],
   ['Plank and bridge', 7, ['plank', 'glute-bridge']], ['Curls between calls', 6, ['bicep-curl']],
 ];
-/** Fourteen months, newest first: two or three workouts most weeks, exercise snacks in between, quietly getting stronger. */
+/** Fifteen months, newest first: two or three workouts most weeks, exercise snacks in between, quietly getting stronger. */
 export const PAST: readonly Entry[] = (() => {
   const random = seeded(47);
   const out: Entry[] = [];
@@ -182,9 +182,9 @@ export function pointsFor(entries: readonly Entry[], range: Range, area: AreaFil
   };
   if (range === 'week') return Array.from({ length: 7 }, (_, i) => { const ms = MONDAY + i * DAY_MS; return bucket(ms, ms + DAY_MS, weekdayOf(ms).slice(0, 3), `${weekdayOf(ms)}, ${monthOf(ms)} ${dateOf(ms)}`); });
   if (range === 'month') return Array.from({ length: 5 }, (_, i) => { const ms = MONDAY - (4 - i) * 7 * DAY_MS; return bucket(ms, ms + 7 * DAY_MS, `${monthOf(ms).slice(0, 3)} ${dateOf(ms)}`, `Week of ${monthOf(ms)} ${dateOf(ms)}`); });
-  return Array.from({ length: 14 }, (_, i) => {
-    const from = Date.UTC(2026, 9 - (13 - i), 1);
-    return bucket(from, Date.UTC(2026, 10 - (13 - i), 1), monthOf(from).slice(0, 3), `${monthOf(from)} ${new Date(from).getUTCFullYear()}`);
+  return Array.from({ length: 15 }, (_, i) => {
+    const from = Date.UTC(2026, 9 - (14 - i), 1);
+    return bucket(from, Date.UTC(2026, 10 - (14 - i), 1), monthOf(from).slice(0, 3), `${monthOf(from)} ${new Date(from).getUTCFullYear()}`);
   });
 }
 export type Totals = { kg: number; minutes: number; snackMinutes: number; workouts: number; snacks: number };

@@ -13,7 +13,7 @@ import { c, size, sp } from './tokens';
 const PAINT: Record<AreaFilter, Paint> = {
   all: { strong: c.terracotta, soft: c.coral }, legs: { strong: c.leaf, soft: c.olive }, push: { strong: c.blue, soft: c.blueSoft }, pull: { strong: c.plum, soft: c.plumSoft }, core: { strong: c.ochre, soft: c.butter },
 };
-const SINCE: Record<Range, string> = { week: 'this week', month: 'in the last five weeks', life: 'since September 2025' };
+const SINCE: Record<Range, string> = { week: 'this week', month: 'in the last five weeks', life: 'since August 2025' };
 const AREA_WORD: Record<AreaFilter, string> = { all: '', legs: ' with your legs', push: ' pushing', pull: ' pulling', core: ' with your core' };
 
 /** What this week's remaining workouts would add, for the dotted strips. */

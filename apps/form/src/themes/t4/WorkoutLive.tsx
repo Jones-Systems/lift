@@ -281,7 +281,7 @@ function RestWords({ session, workout }: At) {
     <>
       <SkyRow session={session} />
       <View pointerEvents="none">
-        <Txt role="title" accessibilityLiveRegion="polite" style={s.column}>{warmLine(session, workout)}</Txt>
+        <Txt role="title" accessibilityLiveRegion="polite" style={s.line}>{warmLine(session, workout)}</Txt>
         <Txt role="figure" numberOfLines={1} style={big} accessibilityLabel={`${left} seconds of rest left`}>{clock(left)}</Txt>
         <Txt style={s.column}>{kind}</Txt>
       </View>
@@ -375,7 +375,7 @@ const s = StyleSheet.create({
   landLarge: { overflow: 'hidden', marginBottom: -sp[56] }, landIn: { position: 'absolute', left: 0, bottom: 0 }, groundLarge: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingBottom: sp[24], flexGrow: 1, marginTop: -size.hair, gap: sp[14] },
   footLarge: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingTop: sp[8], paddingBottom: sp[14] },
   sky: { flexDirection: 'row', alignItems: 'center', gap: sp[12], minHeight: size.button },
-  column: { width: size.words }, step: { flexDirection: 'row', gap: sp[8], marginTop: sp[6] }, how: { flexDirection: 'row', alignItems: 'center', gap: sp[4], minHeight: sp[32] }, link: { textDecorationLine: 'underline' },
+  column: { width: size.words }, line: { maxWidth: size.said }, step: { flexDirection: 'row', gap: sp[8], marginTop: sp[6] }, how: { flexDirection: 'row', alignItems: 'center', gap: sp[4], minHeight: sp[32] }, link: { textDecorationLine: 'underline' },
   set: { gap: sp[8], paddingBottom: sp[4] }, setHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp[6] }, setName: { minWidth: sp[72] + sp[24] },
   swap: { flexDirection: 'row', alignItems: 'center', gap: sp[8], minHeight: size.touch, paddingHorizontal: sp[12] },
   numbers: { flexDirection: 'row', gap: sp[10], alignItems: 'center' }, numbersWide: { flexDirection: 'column', alignItems: 'stretch', gap: sp[20] }, body: { flex: 1, minHeight: size.button, justifyContent: 'center' },

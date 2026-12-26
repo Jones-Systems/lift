@@ -49,7 +49,7 @@ export function ProgressChart({ strips, color, extraColor, selected, onSelect, s
         </View>
         <View style={s.under}>
           {i === selected ? <Svg width={Math.min(col, 64)} height={30} viewBox="0 0 64 30" preserveAspectRatio="none" style={s.dab}><Path d="M4 15 C6 4 20 3 34 4 C50 4 61 7 60 16 C59 26 46 27 30 27 C14 27 3 25 4 15 Z" fill={c.butter} /></Svg> : null}
-          <Txt role="tab" color={one.future ? c.soft : c.ink} center numberOfLines={1}>{wide || i % 2 === 1 ? one.label : ' '}</Txt>
+          <Txt role="tab" color={one.future ? c.soft : c.ink} center numberOfLines={1} style={wide ? undefined : { width: col * 2, marginHorizontal: -col / 2 }}>{wide || i % 2 === 0 ? one.label : ' '}</Txt>
         </View>
       </>
     );

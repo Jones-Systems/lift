@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useDemo, useNow, useRoom } from '../t3t4-core/app';
 import { clock, elapsedSeconds, exerciseOf, restLeft, sessionWorkout, type Screen } from '../t3t4-core/model';
@@ -64,7 +65,10 @@ export function SheetHost({ children, bottom }: { children: ReactNode; bottom: n
 }
 function SheetView({ title, leaving, onLeave, onGone, bottom, children }: { title: string; leaving: boolean; onLeave: () => void; onGone: () => void; bottom: number; children: ReactNode }) {
   const { reduceMotion } = useDemo();
-  const { height } = useRoom();
+  const { height, tall } = useRoom();
+  const insets = useSafeAreaInsets();
+  // The dimming reaches up behind the clock, past the shell's own top space.
+  const above = Platform.OS === 'web' ? (tall ? size.topTall : size.topShort) : insets.top;
   const up = useSharedValue(reduceMotion ? 1 : 0);
   const drag = useSharedValue(0);
   useEffect(() => { up.value = reduceMotion ? 1 : withSpring(1, motion.lay); }, [reduceMotion, up]);
@@ -86,7 +90,7 @@ function SheetView({ title, leaving, onLeave, onGone, bottom, children }: { titl
   const scrim = useAnimatedStyle(() => ({ opacity: Math.min(1, up.value) }));
   return (
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal aria-modal role="dialog" aria-label={title}>
-      <Reanimated.View style={[StyleSheet.absoluteFill, s.scrim, scrim]}><Pressable accessibilityLabel="Close" style={s.fill} onPress={onLeave} /></Reanimated.View>
+      <Reanimated.View style={[StyleSheet.absoluteFill, s.scrim, { top: -above }, scrim]}><Pressable accessibilityLabel="Close" style={s.fill} onPress={onLeave} /></Reanimated.View>
       <Reanimated.View style={[s.sheet, sheet]}>
         <Paper color={c.table} seed={9} r={34} wander={4} style={s.sheetPaper}>
           <GestureDetector gesture={pan}>
@@ -135,6 +139,7 @@ export function TabStrip({ bottom }: { bottom: number }) {
 /** While a workout is running and you are elsewhere, a scrap of paper above the tabs carries you back. */
 export function LiveStrip() {
   const { state, go } = useDemo();
+  const { fontScale } = useRoom();
   const { session } = state;
   const live = !!session && session.phase !== 'finished' && state.screen !== 'workout' && state.screen !== 'today';
   const now = useNow(live && session?.pausedAt === null, 1000);
@@ -146,7 +151,7 @@ export function LiveStrip() {
     <Press onPress={() => go('workout')} label={`Back to your workout. ${exerciseOf(row.exerciseId).name}. ${what}`} style={s.live}>
       <Paper color={c.leaf} seed={12} r={24} style={s.livePaper}>
         <Icon name="circle-play" size={24} color={c.onDark} />
-        <View style={s.fill}><Txt role="noteStrong" color={c.onDark} numberOfLines={1}>{exerciseOf(row.exerciseId).name}</Txt><Txt role="note" color={c.onDark} numberOfLines={1}>{what}</Txt></View>
+        <View style={s.fill}><Txt role="noteStrong" color={c.onDark} numberOfLines={1}>{fontScale > 1.4 ? exerciseOf(row.exerciseId).short : exerciseOf(row.exerciseId).name}</Txt><Txt role="note" color={c.onDark} numberOfLines={1}>{what}</Txt></View>
         <Txt role="strong" color={c.onDark}>{clock(elapsedSeconds(session, now))}</Txt>
       </Paper>
     </Press>
@@ -159,11 +164,11 @@ const s = StyleSheet.create({
   backdrop: { position: 'absolute', left: 0, right: 0, top: 0 },
   footer: { paddingHorizontal: size.gutter, paddingBottom: sp[10] },
   scrim: { backgroundColor: c.scrim },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: -sp[24], maxHeight: size.sheetMax },
+  sheet: { position: 'absolute', left: -sp[6], right: -sp[6], bottom: -sp[24], maxHeight: size.sheetMax },
   sheetPaper: { flexShrink: 1 },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: sp[12], paddingHorizontal: size.gutter, paddingTop: sp[20], paddingBottom: sp[10] },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: sp[12], paddingHorizontal: size.gutter + sp[6], paddingTop: sp[20], paddingBottom: sp[10] },
   sheetTitle: { flex: 1 },
-  sheetBody: { paddingHorizontal: size.gutter },
+  sheetBody: { paddingHorizontal: size.gutter + sp[6] },
   tabs: { flexDirection: 'row', backgroundColor: c.table },
   tab: { height: size.tabBar - sp[8], alignItems: 'center', justifyContent: 'center', gap: sp[4] },
   marker: { position: 'absolute', top: sp[6] },

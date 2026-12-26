@@ -184,7 +184,7 @@ export function Clearing({ width, height, here }: { width: number; height: numbe
   const left = useAnimatedStyle(() => ({ transform: [{ translateX: (inward.value - 1) * TREE }, { translateY: height / 2 }, { rotate: `${wind.value * 1.6}deg` }, { translateY: -height / 2 }] }), [height]);
   const right = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - inward.value) * TREE }, { translateY: height / 2 }, { rotate: `${wind.value * 1.2 - 0.4}deg` }, { translateY: -height / 2 }] }), [height]);
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', left: 0, bottom: 0, width, height }}>
+    <View pointerEvents="none" style={{ position: 'absolute', left: 0, bottom: -height * 0.12, width, height }}>
       <Reanimated.View style={[s.treeLeft, { height }, left]}><Svg width={TREE} height={height}><Path d={pinePath(14, height, height * 0.56)} fill={c.forest} /><Path d={pinePath(62, height, height * 0.36)} fill={c.fern} /></Svg></Reanimated.View>
       <Reanimated.View style={[s.treeRight, { height }, right]}><Svg width={TREE} height={height}><Path d={pinePath(TREE - 6, height, height)} fill={c.pine} /></Svg></Reanimated.View>
     </View>

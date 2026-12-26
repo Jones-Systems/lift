@@ -11,7 +11,7 @@ import { ProgressTime } from './ProgressTime';
 import { Page } from './stage';
 import { c, size, sp } from './tokens';
 
-const SPAN: Record<Range, string> = { week: 'this week', month: 'in five weeks', life: 'in fourteen months' };
+const SPAN: Record<Range, string> = { week: 'this week', month: 'in five weeks', life: 'in fifteen months' };
 const DAY_MS = 86_400_000;
 /** The days a point covers, so its story can open the right part of the history. */
 function spanOf(range: Range, i: number): [number, number] {
