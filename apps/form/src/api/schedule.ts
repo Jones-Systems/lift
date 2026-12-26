@@ -143,13 +143,29 @@ export type ScheduleStore = Readonly<{
 /** Asks for the full answer; without it the server leaves out what apps installed earlier could not read. */
 const FULL = 'include=sessions';
 
+function confirmsTime(wanted?: ScheduleTime, got?: ScheduleTime): boolean {
+  return wanted?.kind === got?.kind && (wanted?.kind !== 'exact' || (got?.kind === 'exact' && wanted.at === got.at));
+}
+
+/** The server sorts by weekday. Each submitted day must be present exactly once. */
+function confirmsTemplate(sent: ScheduleTemplateEntry[], saved: ScheduleTemplateEntry[]): boolean {
+  if (sent.length !== saved.length) return false;
+  const byDay = new Map(saved.map(entry => [entry.weekday, entry]));
+  for (const entry of sent) {
+    const match = byDay.get(entry.weekday);
+    if (!match || match.planId !== entry.planId || !confirmsTime(entry.time, match.time)) return false;
+    byDay.delete(entry.weekday);
+  }
+  return true;
+}
+
 /** The installed-app receipt can look valid after losing a move's time, session id or a shift's end date. */
 function confirmsChange(sent: ScheduleChangeInput, saved: ScheduleChange): boolean {
   if (sent.kind !== saved.kind) return false;
   if ('fromDate' in sent && (!('fromDate' in saved) || sent.fromDate !== saved.fromDate)) return false;
   if ('sessionId' in sent && sent.sessionId && (!('sessionId' in saved) || sent.sessionId !== saved.sessionId)) return false;
   const wanted = 'time' in sent ? sent.time : undefined, got = 'time' in saved ? saved.time : undefined;
-  if (wanted?.kind !== got?.kind || (wanted?.kind === 'exact' && (got?.kind !== 'exact' || wanted.at !== got.at))) return false;
+  if (!confirmsTime(wanted, got)) return false;
   switch (sent.kind) {
     // A date-only request can gain a session id. A move to an empty day loses its conflict choice.
     case 'move': return saved.kind === 'move' && sent.toDate === saved.toDate && (!saved.onConflict || sent.onConflict === saved.onConflict);
@@ -196,6 +212,7 @@ export function createScheduleStore(request: (path: string, method?: string, bod
     }, await call(`/v1/schedule/changes/${encodeURIComponent(changeId)}?expectedRevision=${current.revision}&${FULL}`, 'DELETE', undefined, key)),
     saveWeekly: async (current, template, effectiveFrom, key) => confirm(value => {
       const result = decodeScheduleTemplateReceipt(value);
+      if (result.zone !== current.zone || !confirmsTemplate(template, result.template)) return invalid();
       // A started workout can push the actual start later than requested.
       return result.effectiveFrom && result.effectiveFrom >= effectiveFrom ? result : invalid();
     }, await call(`/v1/schedule/template?${FULL}`, 'PUT', { expectedRevision: current.revision, zone: current.zone, template, effectiveFrom }, key)),

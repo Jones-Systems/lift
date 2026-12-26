@@ -108,6 +108,29 @@ test('a legacy or mismatched reply cannot confirm a session edit, dated save or 
   await assert.rejects(store({ revision: 8, zone: view.zone, template: [] }).saveWeekly(current, [], '2027-03-08', 'save-key'), unsure);
 });
 
+test('a weekly receipt must match every submitted day and the zone, even when the start moves later', async t => {
+  const current = { revision: 7, zone: 'America/New_York' };
+  const monday = { weekday: 1, planId: 'upper', time: { kind: 'exact', at: '07:30' } };
+  const friday = { weekday: 5, planId: 'lower' };
+  const sent = [friday, monday];
+  const saved = { revision: 8, zone: current.zone, template: [monday, friday], effectiveFrom: '2027-03-04' };
+  const save = reply => codec.createScheduleStore(async () => reply, () => true).saveWeekly(current, sent, '2027-03-03', 'save-key');
+  assert.deepEqual(await save(saved), saved);
+  assert.deepEqual(sent, [friday, monday]);
+  for (const [reason, mismatch] of [
+    ['empty template', { template: [] }],
+    ['different zone', { zone: 'UTC' }],
+    ['changed plan', { template: [monday, { ...friday, planId: 'upper' }] }],
+    ['changed day', { template: [monday, { ...friday, weekday: 6 }] }],
+    ['duplicate day', { template: [monday, monday] }],
+    ['lost time', { template: [{ weekday: 1, planId: 'upper' }, friday] }],
+    ['changed time', { template: [{ ...monday, time: { kind: 'exact', at: '07:31' } }, friday] }],
+    ['earlier start', { effectiveFrom: '2027-03-02' }],
+  ]) await t.test(reason, async () => {
+    await assert.rejects(save({ ...saved, ...mismatch }), { code: 'invalid_response', effectUnknown: true });
+  });
+});
+
 test('every request asks for sessions, carries the revision and key, and is refused for a replacement account', async () => {
   const calls = [], change = stored('add-1', { kind: 'add', toDate: '2027-03-06', planId: 'lower' });
   const replies = [schedule(), { revision: 8, change }, { revision: 9, removed: change },
