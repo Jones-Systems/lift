@@ -1,3 +1,4 @@
+import { throwIfAborted } from '../../api/abort';
 import type { VoiceFence } from '../contracts';
 
 /** Bind to a native WebRTC implementation only after device qualification. */
@@ -57,7 +58,7 @@ export function openLivePeer(media: LiveMedia, fence: VoiceFence, signal: AbortS
   }
   const abort = () => { try { mute(true); } catch { /* Close retries silence and reports failure. */ } };
   try {
-    signal.throwIfAborted();
+    throwIfAborted(signal);
     signal.addEventListener('abort', abort, { once: true });
     mute(true);
     connection.ontrack = ({ track }) => {
@@ -87,9 +88,9 @@ export function openLivePeer(media: LiveMedia, fence: VoiceFence, signal: AbortS
     return {
       async offer() {
         const local = await connection.createOffer();
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         await connection.setLocalDescription(local);
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         return local.sdp;
       },
       async apply(sdp: string) {

@@ -27,6 +27,7 @@ async function until(check: () => boolean, label: string) {
 async function round(native: Native, generation: number, text: string) {
   const fence = { accountId: 'fixture', authSessionId: 'fixture-session', generation, accountEpoch: 1 };
   const abort = new AbortController();
+  record('acquiring-' + generation);
   const lease = await native.acquire({ mode: 'realtime', fence, signal: abort.signal });
   let broken = false, started = false, pong = false;
   const subscription = native.subscribe(() => { broken = true; });
@@ -41,6 +42,7 @@ async function round(native: Native, generation: number, text: string) {
     if (channel.label === 'oai-events') events = channel;
     else channel.addEventListener('message', ({ data }) => { if (data === 'ping') channel.send('pong'); });
   });
+  record('opening-' + generation);
   const opened = native.open(fence);
   const { peer: a, microphone } = opened;
   const reply = a.createDataChannel('local-echo');

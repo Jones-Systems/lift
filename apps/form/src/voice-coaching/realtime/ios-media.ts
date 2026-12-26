@@ -1,3 +1,4 @@
+import { throwIfAborted } from '../../api/abort';
 import { randomUUID } from 'expo-crypto';
 import { AppState } from 'react-native';
 import { mediaDevices, RTCPeerConnection, type MediaStream, type MediaStreamTrack } from 'react-native-webrtc';
@@ -114,15 +115,15 @@ function binding(audio: Audio) {
       return { remove() { listeners.delete(listener); app.remove(); invalidated.remove(); } };
     },
     async acquire({ mode, fence, signal }) {
-      signal.throwIfAborted();
+      throwIfAborted(signal);
       if (active || mode !== 'realtime') throw new Error('live_lease_busy');
       const id = randomUUID();
       await audio.openLiveLease(id, fence);
       let stream: MediaStream | undefined;
       try {
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         stream = await mediaDevices.getUserMedia({ audio: true, video: false });
-        signal.throwIfAborted();
+        throwIfAborted(signal);
         const [microphone] = stream.getAudioTracks();
         if (!microphone) throw new Error('live_no_audio');
         microphone.enabled = false;
