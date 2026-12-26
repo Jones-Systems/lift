@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import type { Account } from '../../src/api/domain';
 import { FormResources } from '../../src/api/resources';
@@ -17,7 +18,7 @@ const json = (value: unknown) => new Response(JSON.stringify(value), { status: 2
 beforeEach(() => { jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false); });
 afterEach(async () => { await cleanup(); });
 
-async function openSettings({ membership = false, purchases = 'configured_unverified' as 'unconfigured' | 'configured_unverified' } = {}) {
+async function openSettings({ top = 0, membership = false, purchases = 'configured_unverified' as 'unconfigured' | 'configured_unverified' } = {}) {
   const account: Account = {
     accountId: 'synthetic', appAccountToken: 'synthetic-token',
     onboarding: { revision: 1, step: 'review', answers: {}, preferences: {}, status: 'completed', completedAt: null },
@@ -48,14 +49,31 @@ async function openSettings({ membership = false, purchases = 'configured_unveri
       default: throw new Error(`Unexpected synthetic request: ${String(url)}`);
     }
   });
-  await render(<FormRuntime resources={new FormResources(api)} renderSettings={ctx => <SettingsSlot {...ctx} />}
-    renderMembership={membership ? renderMembership : undefined} renderHome={testHome} />);
+  await render(<SafeAreaInsetsContext.Provider value={{ top, left: 0, right: 0, bottom: 0 }}>
+    <FormRuntime resources={new FormResources(api)} renderSettings={ctx => <SettingsSlot {...ctx} />}
+      renderMembership={membership ? renderMembership : undefined} renderHome={testHome} />
+  </SafeAreaInsetsContext.Provider>);
   await fireEvent.press(await screen.findByTestId('a-account-entry'));
   await screen.findByTestId('screen-settings');
 }
 
 const press = async (id: string) => { await fireEvent.press(await screen.findByTestId(id)); };
 const back = async (to: string) => { await fireEvent.press(screen.getByLabelText(`Back to ${to}`)); };
+
+test('Back stays below the status bar while scrolling and one press returns to the previous page', async () => {
+  await openSettings({ top: 62 });
+  await press('a-row-access');
+  await screen.findByTestId('screen-access');
+  for (const to of ['Settings', 'Today']) {
+    // Padding on the content scrolls away. The viewport itself must start below the clock.
+    let list = screen.getByLabelText(`Back to ${to}`).parent;
+    while (list && list.type !== 'RCTScrollView') list = list.parent;
+    expect(StyleSheet.flatten(list!.props.style as object)).toMatchObject({ marginTop: 62 });
+    await back(to);
+  }
+  expect(screen.queryByTestId('screen-settings')).toBeNull();
+  expect(screen.getByTestId('screen-today')).toBeTruthy();
+});
 
 test('Form access names Settings when it was opened from Settings', async () => {
   await openSettings();

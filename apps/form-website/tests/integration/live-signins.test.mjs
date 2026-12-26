@@ -7,7 +7,7 @@ import { socialProviderConfiguration } from '../../../../services/api/src/config
 import { createServer } from '../../../../services/api/src/server.ts';
 import { parseWebRootConfiguration } from '../../../../services/api/src/web/index.ts';
 import { buildLiveSite } from '../../live/build.mjs';
-import { nextPath, social } from '../../live/browser/auth-billing.mjs';
+import { nextPath, redeem, social } from '../../live/browser/auth-billing.mjs';
 import { createSession } from '../../live/browser/session.mjs';
 import { createTransport } from '../../live/browser/transport.mjs';
 
@@ -298,13 +298,17 @@ test('email, Apple, Google and Facebook resume separate drafts and create their 
   }
   assert.equal(new Set([...saved.values()].map(record => record.accountId)).size, methods.length);
 
-  await start({ socialProviders, starterFirstPlan: true });
+  const promo = { code: 'FORM30', entitlement: 'form_plus', days: 30, maxRedemptions: methods.length,
+    expiresAt: new Date(Date.now() + 86400000).toISOString() };
+  await start({ socialProviders, starterFirstPlan: true, promos: [promo] });
   const returning = new Map();
   for (const method of methods) {
     const client = await signIn(method);
     const me = await landing(client, method);
     assert.equal(me.accountId, saved.get(method).accountId);
     assert.deepEqual(me.onboarding, saved.get(method).draft);
+    await assert.rejects(client.api.get(plans), { status: 402, code: 'subscription_required' });
+    assert.deepEqual((await redeem(client.api, promo.code)).active, ['form_plus']);
     const plan = await createFirstPlan(client, me);
     returning.set(method, { client, plan });
   }

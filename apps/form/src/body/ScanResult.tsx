@@ -32,13 +32,14 @@ type Props = {
   onSaved(scan: SavedBodyScan): void;
   onRetake(): void;
   onDone(): void;
+  backToToday?: boolean;
 };
 
-export function ScanResult({ result, unit, save, createKey, current, onSaved, onRetake, onDone }: Props) {
+export function ScanResult({ result, unit, save, createKey, current, onSaved, onRetake, onDone, backToToday }: Props) {
   const [state, setState] = useState<SaveState>('idle');
   // One explicit Save is one command: a retry after an unknown result repeats the same key and payload.
   const attempt = useRef<{ input: BodyScanSaveInput; key: string } | null>(null);
-  const nav = <Nav back="Body" onBack={onDone} />;
+  const nav = <Nav back={backToToday ? 'Today' : 'Body'} onBack={onDone} />;
 
   if (result.status === 'unable_to_assess') {
     return (
