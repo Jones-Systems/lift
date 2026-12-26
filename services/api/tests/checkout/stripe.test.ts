@@ -796,7 +796,7 @@ test('a disputed charge withdraws existing access and a renewal needs verified w
   f.charge.disputed = true;
   f.responses[path] = wins;
   f.state.fail = path;
-  assert.equal((await f.send(f.event(updated, f.subscription, 2))).status, 'processed');
+  assert.equal((await f.send(f.event(updated, f.subscription, 2))).code, 'stripe_dispute_unknown');
   assert.equal(f.observe().entitlement, null);
   f.state.fail = '';
   let id = 3;
@@ -929,7 +929,8 @@ const lostDispute = { id: 'dp_one', object: 'dispute', livemode: false, charge: 
 test('a full refund cancels the bound subscription once and commits unknown before dispatch', async t => {
   const f = fixture(t);
   await f.bind();
-  const refund = f.event('charge.refunded', { ...f.charge, amount_refunded: 2000, refunded: true }, 2);
+  Object.assign(f.charge, { amount_refunded: 2000, refunded: true });
+  const refund = f.event('charge.refunded', f.charge, 2);
   assert.equal((await f.send(refund)).code, 'stripe_revoked');
   const before = f.calls.length;
   const state = f.db.prepare('SELECT state FROM stripe_web_cancellations').pluck();
@@ -945,7 +946,8 @@ test('a full refund cancels the bound subscription once and commits unknown befo
     { status: 'canceled', revoked: 1, cancel_at_period_end: 0 });
   assert.equal((await f.send(refund)).code, 'stripe_event_replay');
   await f.service().sendCancellations();
-  assert.deepEqual(f.calls.slice(before), cancelCalls);
+  assert.deepEqual(f.calls.slice(before), ['account', 'subscriptions/sub_one', 'invoices/in_one', 'charges/ch_one',
+    'DELETE subscriptions/sub_one']);
 });
 
 test('a lost dispute retries a failed send only after a new subscription read', async t => {
@@ -1047,4 +1049,162 @@ test('a late paid webhook records suppression without publishing or canceling ex
   assert.equal(f.service().lifecycle().purge('disable', actor.accountId).reason, 'pending_external');
   assert.deepEqual(f.db.prepare('SELECT reason,state FROM stripe_web_cancellations').all(),
     [{ reason: 'suppressed', state: 'pending_external' }]);
+});
+
+const cancellation = (f: ReturnType<typeof fixture>) => f.db.prepare(`SELECT s.status,s.revoked,c.state
+  FROM stripe_web_subscriptions s LEFT JOIN stripe_web_cancellations c USING(namespace,subscription_id)`).get();
+const deletes = (f: ReturnType<typeof fixture>) => f.calls.filter(call => call.startsWith('DELETE')).length;
+
+test('a stale subscription read cannot roll back a paid renewal or turn an old refund into a cancellation', async t => {
+  const f = fixture(t);
+  await f.bind();
+  const stale = { ...f.subscription };
+  const { nextInvoice } = f.renew();
+  assert.equal((await f.send(f.event('invoice.paid', nextInvoice, 2))).code, 'stripe_event_applied');
+  const renewed = f.observe().entitlement;
+  assert.equal(renewed?.active, true);
+  const update = f.event(updated, f.subscription, 3);
+  f.responses['subscriptions/sub_one'] = stale;
+  assert.equal((await f.send(update)).code, 'stripe_subscription_unverified');
+  assert.equal(f.db.prepare('SELECT period_start FROM stripe_web_subscriptions').pluck().get(), f.subscription.current_period_start);
+  assert.deepEqual(f.observe().entitlement, renewed);
+  Object.assign(f.charge, { refunded: true, amount_refunded: 2000 });
+  const refund = f.event('charge.refunded', f.charge, 4);
+  assert.equal((await f.send(refund)).code, 'stripe_refund_period_unknown');
+  f.responses['subscriptions/sub_one'] = f.subscription;
+  assert.equal((await f.send(refund)).code, 'stripe_historical_refund');
+  assert.equal((await f.send(update)).code, 'stripe_event_applied');
+  await f.service().sendCancellations();
+  assert.deepEqual(f.observe().entitlement, renewed);
+  assert.equal(deletes(f), 0);
+});
+
+test('an old refund waits for a current read when the renewal has not been seen locally', async t => {
+  const f = fixture(t);
+  await f.bind();
+  const stale = { ...f.subscription };
+  f.renew();
+  Object.assign(f.charge, { refunded: true, amount_refunded: 2000 });
+  const refund = f.event('charge.refunded', f.charge, 2, { created: f.state.now });
+  f.responses['subscriptions/sub_one'] = stale;
+  assert.equal((await f.send(refund)).code, 'stripe_refund_period_unknown');
+  assert.deepEqual(cancellation(f), { status: 'active', revoked: 0, state: null });
+  f.responses['subscriptions/sub_one'] = f.subscription;
+  assert.equal((await f.send(refund)).code, 'stripe_historical_refund');
+  assert.equal(f.observe().entitlement?.active, true);
+});
+
+test('a refund revocation is requalified before DELETE and still cancels when it predates the renewal', async t => {
+  for (const predates of [false, true]) {
+    const f = fixture(t);
+    await f.bind();
+    Object.assign(f.charge, { refunded: true, amount_refunded: 2000 });
+    const created = predates ? at : f.subscription.current_period_end;
+    assert.equal((await f.send(f.event('charge.refunded', f.charge, 2, { created }))).code, 'stripe_revoked');
+    const { nextCharge } = f.renew();
+    Object.assign(nextCharge, { refunded: false, amount_refunded: 0 });
+    await f.service().sendCancellations();
+    assert.equal(deletes(f), Number(predates));
+    assert.deepEqual(cancellation(f), predates ? { status: 'canceled', revoked: 1, state: 'canceled' }
+      : { status: 'active', revoked: 1, state: 'unknown' });
+  }
+});
+
+test('a webhook cannot confirm a cancellation from a subscription with a different creation time', async t => {
+  const f = fixture(t);
+  await f.bind();
+  await f.send(f.event('charge.dispute.closed', lostDispute, 2));
+  const before = cancellation(f);
+  const mismatched = { ...f.subscription, status: 'canceled', created: f.subscription.created + 60 };
+  f.responses['subscriptions/sub_one'] = mismatched;
+  const deleted = f.event('customer.subscription.deleted', mismatched, 3);
+  assert.equal((await f.send(deleted)).code, 'stripe_subscription_unverified');
+  assert.deepEqual(cancellation(f), before);
+  f.responses['subscriptions/sub_one'] = { ...f.subscription, status: 'canceled' };
+  assert.equal((await f.send(deleted)).code, 'stripe_event_applied');
+  assert.deepEqual(cancellation(f), { status: 'canceled', revoked: 1, state: 'canceled' });
+});
+
+test('a failed dispute lookup withholds access but the same winning event restores it on redelivery', async t => {
+  const f = fixture(t);
+  await f.bind();
+  const won = { ...lostDispute, status: 'won' };
+  f.charge.disputed = true;
+  await f.send(f.event('charge.dispute.created', { ...won, status: 'needs_response' }, 2));
+  const path = 'disputes?charge=ch_one';
+  f.responses[path] = { object: 'list', has_more: false, data: [won] };
+  f.state.fail = path;
+  const raw = f.event('charge.dispute.closed', won, 3, { created: at + 1 });
+  assert.equal((await f.send(raw)).code, 'stripe_dispute_unknown');
+  assert.equal(f.observe().entitlement, null);
+  assert.equal(f.observe().evidence.eventHighWater, at);
+  f.state.fail = '';
+  assert.equal((await f.send(raw)).code, 'stripe_restored');
+  assert.equal(f.observe().entitlement?.active, true);
+  assert.equal((await f.send(raw)).code, 'stripe_event_replay');
+});
+
+test('a completion with a failed dispute lookup binds without access and stays retryable', async t => {
+  const f = fixture(t);
+  await f.checkout();
+  f.finish();
+  f.charge.disputed = true;
+  const path = 'disputes?charge=ch_one';
+  f.responses[path] = { object: 'list', has_more: false, data: [{ ...lostDispute, status: 'won' }] };
+  f.state.fail = path;
+  const raw = f.event(completed, f.session);
+  assert.equal((await f.send(raw)).code, 'stripe_dispute_unknown');
+  assert.equal(f.observe().entitlement, null);
+  assert.equal(f.observe().evidence.eventHighWater, null);
+  f.state.fail = '';
+  assert.equal((await f.send(raw)).code, 'stripe_event_applied');
+  assert.equal(f.observe().entitlement?.active, true);
+});
+
+test('resume closes a checkout whose first payment expired, without access or a completion webhook', async t => {
+  const f = fixture(t);
+  await f.checkout();
+  f.finish();
+  f.session.payment_status = 'unpaid';
+  f.subscription.status = 'incomplete';
+  await assert.rejects(f.resume(), { code: 'stripe_checkout_pending' });
+  f.subscription.status = 'incomplete_expired';
+  f.state.now += 86_400;
+  f.session.payment_status = 'paid';
+  await assert.rejects(f.resume(), { code: 'stripe_checkout_pending' });
+  assert.deepEqual(f.reservations(), [{ state: 'pending', session_id: 'cs_test_one' }]);
+  f.session.payment_status = 'unpaid';
+  await assert.rejects(f.resume(), { code: 'stripe_checkout_closed' });
+  assert.deepEqual(f.reservations(), [{ state: 'completed', session_id: 'cs_test_one' }]);
+  assert.equal(f.observe().entitlement?.active, false);
+  const late = f.event(completed, f.session);
+  Object.assign(f.session, { id: 'cs_test_two', status: 'open', subscription: null, customer: null, invoice: null,
+    url: 'https://checkout.stripe.com/c/pay/cs_test_two' });
+  await f.service().checkout(actor, monthly, 'request2');
+  assert.equal(f.posts.length, 2);
+  f.responses['checkout/sessions/cs_test_one'] = JSON.parse(late.toString()).data.object;
+  assert.equal((await f.send(late)).code, 'stripe_event_applied');
+  assert.equal(f.observe().entitlement?.active, false);
+});
+
+test('an expired first payment ends cancellation polling without a DELETE and keeps its own status', async t => {
+  for (const webhook of [true, false]) {
+    const f = fixture(t);
+    await f.checkout();
+    f.finish();
+    f.session.payment_status = 'unpaid';
+    f.subscription.status = 'incomplete';
+    assert.equal((await f.send(f.event(completed, f.session))).code, 'stripe_event_applied');
+    f.disabled.set(actor.accountId, { accountId: actor.accountId, authUserId: actor.authUserId, epoch: 1, requestId: 'disable',
+      disabledAtMs: at * 1000, sequence: 1 });
+    f.service().lifecycle().suppress(actor.accountId, 1);
+    f.subscription.status = 'incomplete_expired';
+    if (webhook) await f.send(f.event(updated, f.subscription, 2));
+    await f.service().sendCancellations();
+    const before = f.calls.length;
+    assert.deepEqual(cancellation(f), { status: 'incomplete_expired', revoked: 0, state: 'canceled' });
+    await f.service().sendCancellations();
+    assert.equal(f.calls.length, before);
+    assert.equal(deletes(f), 0);
+  }
 });
