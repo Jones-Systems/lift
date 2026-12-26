@@ -259,10 +259,11 @@ test('breathing negations with Unicode or spaced apostrophes stop before context
   assert.equal(normal.proposal?.kind, 'update_minutes');
 });
 
-test('every preview applies exactly once, preserves the active snapshot and undoes into a new revision', async t => {
+test('every preview applies exactly once after training, preserves the workout snapshot and undoes into a new revision', async t => {
   const f = setup(t), id = f.one.accountId;
-  const session = f.writer.lifecycle.withActiveWrite(f.one, () => f.domain.startSession(id, f.plan.id, 1));
+  const started = f.writer.lifecycle.withActiveWrite(f.one, () => f.domain.startSession(id, f.plan.id, 1));
   assert.match((await f.turn('What is my active workout?')).reply, /In progress.*Strength A.*40 minutes/);
+  const session = f.writer.lifecycle.withActiveWrite(f.one, () => f.domain.completeSession(id, started.id, 1));
   const cases: [string, CoachProposal['kind'], (plan: typeof f.plan) => void][] = [
     ['shorten today to 20 minutes', 'update_minutes', plan => { assert.equal(plan.minutes, 20); assert.equal(plan.items[0]!.setTarget, 2); }],
     ['I only have 25 minutes', 'update_minutes', plan => assert.equal(plan.minutes, 25)],
@@ -496,4 +497,90 @@ test('provider failure falls back locally and suppression during completion prev
   suppress = true;
   await f.refused('/v1/coach/turn', { message: 'Help me focus again' }, undefined, 403, 'account_disabled');
   assert.deepEqual(f.db.prepare('SELECT count(*) n FROM coach_turns').get(), { n: 1 });
+});
+
+test('medical and joint symptoms override edits, ordinary soreness gets calm guidance, neither calls a provider', async t => {
+  let calls = 0;
+  const f = setup(t, { complete: async () => { calls++; return 'Unexpected completion'; } });
+  for (const message of [
+    'How do I squat with sore knees', 'sore kneees', 'my knee is sore when I squat', 'sore shoulder after lifting',
+    'joint pain', 'I have sharp shooting pain', 'my foot is numb', 'tingling in my fingers', 'dizzyness', 'dizyness',
+    'I feel faint', 'I fainted', 'chest pressure', 'I am pregnant', 'pregnent', 'during pregnancy', 'recent surgery',
+    'surjery', 'post-op', 'I feel sick', 'recovering from illness', 'I have a fever', 'prescription medicines',
+    'on medication', 'need medical clearance', 'swap squat because my knee hurts', 'swap squat for calf raise because my knee hurts',
+    'no pain but dizzy', 'normal soreness and a swollen knee', 'no sharp pain but chest pain', 'severe muscle soreness',
+  ]) {
+    const turn = await f.turn(message);
+    assert.equal(turn.safetyHold, true, message);
+    assert.equal(turn.proposal, null, message);
+    assert.equal(turn.choices, undefined);
+    assert.match(turn.reply, /medical|healthcare|emergency/);
+  }
+  for (const message of ['my quads are a little sore after leg day, normal muscle soreness, no sharp pain',
+    'no pain, just normal soreness', 'DOMS after lifting', 'ordinary post-workout muscle soreness',
+    'my muscles are sore after training, shorten today', 'sore hamstrings after leg day']) {
+    const turn = await f.turn(message);
+    assert.equal(turn.safetyHold, false, message);
+    assert.equal(turn.proposal, null);
+    assert.match(turn.reply, /rest/);
+    assert.doesNotMatch(turn.reply, /emergency|diagnos|train through/i);
+  }
+  assert.equal(calls, 0);
+  assert.equal(f.options.listCalls, 0);
+  assert.equal(f.db.prepare('SELECT count(*) FROM coach_turns WHERE proposal_id IS NOT NULL').pluck().get(), 0);
+});
+
+test('Coach choices lead to real swap and rest-day previews, logging instructions and an honest fallback', async t => {
+  const f = setup(t);
+  const choose = ({ message, planId, itemId }: { message: string; planId?: string | undefined; itemId?: string | undefined }) =>
+    f.turn(message, { planId, itemId });
+  const swap = await f.turn('Swap an exercise');
+  assert.match(swap.reply, /Goblet squat/);
+  assert.equal(swap.choices?.length, 3);
+  const replacements = await choose(swap.choices![0]!);
+  const preview = await choose(replacements.choices![0]!);
+  assert.equal(preview.proposal?.kind, 'swap_exercise');
+  assert.equal(preview.proposal?.previewItems[0]?.exerciseId, replacements.choices![0]!.message.split(' ').at(-1));
+  assert.deepEqual((await f.history()).items.at(-1)?.choices, swap.choices);
+  const today = isoWeekday(new Date().toISOString().slice(0, 10));
+  const save = (weekday: number, expectedRevision: number) => f.writer.lifecycle.withActiveWrite(f.one, () =>
+    createScheduleService(f.domain).putTemplate(f.one.accountId, { expectedRevision, zone: 'UTC', template: [{ weekday, planId: f.plan.id }] }));
+  save(today % 7 + 1, 0);
+  const rest = await f.turn('Shorten today');
+  assert.match(rest.reply, /rest day.*Strength A/);
+  assert.equal(rest.proposal, null);
+  assert.equal((await choose(rest.choices![0]!)).proposal?.planId, f.plan.id);
+  save(today, 1);
+  assert.equal((await f.turn('Shorten today')).proposal?.kind, 'update_minutes');
+  assert.match((await f.turn('Help me log')).reply, /start the workout.*confirm/);
+  for (const message of ['What is the capital of France?', 'When does the train arrive?', 'What is the weather this week?', 'What is the weather today?', 'How much is a ticket?']) {
+    const unknown = await f.turn(message);
+    assert.match(unknown.reply, /can’t answer/);
+    assert.doesNotMatch(unknown.reply, /next planned workout/);
+    assert.match((await choose(unknown.choices![0]!)).reply, /Week of/);
+  }
+  assert.equal(f.current().revision, 1);
+});
+
+test('apply rechecks a workout started after preview, with load comparisons in the preferred unit', async t => {
+  const f = setup(t), account = f.one.accountId;
+  const write = <T>(fn: () => T) => f.writer.lifecycle.withActiveWrite(f.one, fn);
+  write(() => f.domain.patchDocument(account, 'preferences', { expectedRevision: 0, loadUnit: 'lb' }));
+  const { proposal } = await f.turn('increase squat weight by 5 lb');
+  assert.ok(proposal);
+  assert.match(proposal.changed[0]!, /44.09 → 49.09 lb/);
+  assert.equal(proposal.previewItems[0]!.targetKg, 22.268);
+  const input = { proposalId: proposal.proposalId, expectedRevision: 1, operations: proposal.operations };
+  const workout = write(() => f.domain.startSession(account, f.plan.id, 1));
+  assert.match((await f.turn('Help me log')).reply, /Goblet squat.*lb/);
+  await f.refused(f.path, input, 'apply-after-start', 409, 'workout_in_progress');
+  assert.deepEqual(f.current(), f.plan);
+  assert.deepEqual(f.invalidated, []);
+  assert.deepEqual(f.domain.session(account, workout.id), workout);
+  write(() => f.domain.completeSession(account, workout.id, 1));
+  const edit = await f.request<CoachEditResult>(f.path, input, 'apply-after-start');
+  assert.equal(edit.toRevision, 2);
+  write(() => f.domain.startSession(account, f.plan.id, 2));
+  assert.deepEqual(await f.request(f.path, input, 'apply-after-start'), edit);
+  await f.refused(f.path + '/' + edit.changeId + '/undo', { expectedRevision: 2 }, 'undo-during-workout', 409, 'workout_in_progress');
 });

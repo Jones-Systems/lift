@@ -69,6 +69,7 @@ API_TESTS = {
         "tests/integration/persistent-test-commerce.test.ts",
         "tests/integration/web-host.test.ts",
         "tests/integration/form-web-backend-e2e.test.ts",
+        "tests/library/routes.test.ts",
     ),
     "cohort-report": ("tests/cohort-report.test.ts",),
     "grounding-synthetic": ("tests/grounding/ranked-matching.test.ts",),

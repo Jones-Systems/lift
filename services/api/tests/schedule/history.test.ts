@@ -210,7 +210,7 @@ test('undoing moves out of order cannot send a session into the past', t => {
 });
 
 test('a schedule stored by the previous server reads as it did there, before and after its first new change', t => {
-  const f = scheduleFixture(t), { upper, lower } = plansOf(f), s = driver(f);
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z'), { upper, lower } = plansOf(f), s = driver(f);
   // Wednesday Upper and Thursday Lower were swapped, then Upper was archived: that server then showed Lower on Thursday.
   f.db.prepare('INSERT INTO documents VALUES (?,?,1,?)').run(s.account, 'schedule', JSON.stringify({ zone: 'UTC',
     template: [{ weekday: 3, planId: upper }, { weekday: 4, planId: lower }, { weekday: 5, planId: lower }],
@@ -334,7 +334,7 @@ test('a write that would put more sessions in one read than an installed app acc
 });
 
 test('the session limit counts the previous weekly plan up to the day before the first save', t => {
-  const f = scheduleFixture(t), planId = f.createPlan('Daily').id, s = driver(f);
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z'), planId = f.createPlan('Daily').id, s = driver(f);
   f.within(() => f.domain.patchDocument(s.account, 'preferences', { expectedRevision: 0, trainingDaysPerWeek: 7 }));
   s.save([]);
   const today = '2027-03-03', tomorrow = '2027-03-04';
@@ -350,7 +350,7 @@ test('the session limit counts the previous weekly plan up to the day before the
 });
 
 test('archiving the source of a swap keeps both displaced sessions out of a full 62-day read', t => {
-  const f = scheduleFixture(t), s = driver(f), b = f.createPlan('B');
+  const f = scheduleFixture(t, undefined, '2027-01-01T00:00:00.000Z'), s = driver(f), b = f.createPlan('B');
   const today = '2027-03-03', friday = '2027-03-05', window = () => s.read('2027-01-01', today);
   f.within(() => f.domain.patchDocument(s.account, 'preferences', { expectedRevision: 0, trainingDaysPerWeek: 7 }));
   assert.equal(window().days.length, 62);

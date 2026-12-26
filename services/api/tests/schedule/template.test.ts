@@ -17,11 +17,11 @@ test('putting a template creates the document from the derived state, keeps chan
   put(2, [{ weekday: 4, planId: lower.id }]);
   const view = f.service.read(f.one.accountId, week);
   assert.equal(view.revision, 3); assert.equal(view.derived, false); assert.equal(view.changes.length, 1);
-  // A weekly plan governs from the day it is saved; Monday 1 March keeps the suggestion it was shown with.
-  assert.deepEqual(view.days.map(day => `${day.date} ${day.status}`), ['2027-03-01 planned', '2027-03-04 skipped']);
+  // The account and suggested plan did not exist on Monday.
+  assert.deepEqual(view.days.map(day => `${day.date} ${day.status}`), ['2027-03-04 skipped']);
   assert.equal(view.effectiveFrom, '2027-03-03');
   put(3, []);
-  assert.deepEqual(f.service.read(f.one.accountId, week).days.map(day => day.date), ['2027-03-01']);
+  assert.deepEqual(f.service.read(f.one.accountId, week).days.map(day => day.date), []);
   assert.deepEqual(f.scheduleRows(), { documents: 1, revisions: 4 });
 });
 
@@ -85,5 +85,32 @@ test('the first saved template leaves earlier days as the derived schedule showe
     template: [{ weekday: 7, planId: upper.id }], effectiveFrom: '2027-03-08' }));
   assert.equal(put.effectiveFrom, '2027-03-08');
   const days = f.service.read(f.one.accountId, { from: '2027-03-01', to: '2027-03-14' }).days.map(day => day.date);
-  assert.deepEqual(days, ['2027-03-01', '2027-03-03', '2027-03-05', '2027-03-14'], 'this week keeps the derived Monday, Wednesday, Friday');
+  assert.deepEqual(days, ['2027-03-03', '2027-03-05', '2027-03-14'], 'only Wednesday and Friday existed before the new week');
+});
+
+test('the first suggestion follows creation in the requested zone, then the first saved zone', t => {
+  const f = scheduleFixture(t, '2027-03-01T12:00:00.000Z'), account = f.one.accountId;
+  f.createPlan('Older');
+  f.setNow('2027-03-04T01:00:00.000Z');
+  const plan = f.createPlan('Current');
+  const dates = (zone: string) => f.service.read(account, { ...week, zone }).days.map(day => day.date);
+  assert.deepEqual(dates('UTC'), ['2027-03-05']);
+  assert.deepEqual(dates('America/New_York'), ['2027-03-03', '2027-03-05']);
+  f.setNow('2027-03-06T12:00:00.000Z');
+  f.within(() => f.service.putTemplate(account, { expectedRevision: 0, zone: 'America/New_York',
+    template: [{ weekday: 7, planId: plan.id }] }));
+  assert.deepEqual(dates('UTC'), ['2027-03-03', '2027-03-05', '2027-03-07']);
+});
+
+test('a later account date floors suggestions but never erases an earlier recorded workout', t => {
+  const f = scheduleFixture(t), account = f.one.accountId;
+  const plan = f.createPlan('Training');
+  f.db.prepare('UPDATE form_accounts SET created_at=? WHERE id=?').run('2027-03-05T12:00:00.000Z', account);
+  f.setNow('2027-03-05T12:00:00.000Z');
+  const days = () => f.service.read(account, week).days.map(day => [day.date, day.status]);
+  assert.deepEqual(days(), [['2027-03-05', 'planned']]);
+  f.finish(plan.id, '2027-03-01T12:00:00.000Z');
+  assert.deepEqual(days(), [['2027-03-01', 'done'], ['2027-03-05', 'planned']]);
+  f.within(() => f.service.addChange(account, { expectedRevision: 0, kind: 'skip', fromDate: '2027-03-05' }));
+  assert.deepEqual(days(), [['2027-03-01', 'done'], ['2027-03-05', 'skipped']]);
 });

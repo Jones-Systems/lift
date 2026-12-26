@@ -31,10 +31,11 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_HOST` | Explicit listener address, which must be an address of this computer; parent’s private route is `127.0.0.1`; default `127.0.0.1` |
 | `FORM_PORT` | Integer TCP port; default `8766` |
 | `FORM_RELEASE_ID` | Optional name of the running release, such as a commit ID: up to 64 letters, digits, dots, underscores, plus signs or hyphens. `/health` returns it as `release`, or `unknown` when unset |
-| `FORM_REGISTRATION` | Strict JSON `{"mode":"closed"}` (default), or `{"mode":"allowlist","emails":["approved@example.invalid"]}` |
+| `FORM_REGISTRATION` | Strict JSON `{"mode":"closed"}` (default), `{"mode":"open"}` for public email and configured social signup, or `{"mode":"allowlist","emails":["approved@example.invalid"]}` |
 | `FORM_PROMOS` | Strict JSON array of `{code,entitlement:"form_plus",days,maxRedemptions,expiresAt}`; default empty |
 | `FORM_PLUS_PREVIEW_ACCOUNT_IDS` | Optional server-only JSON array of up to five distinct lowercase Form account UUIDs from `GET /v1/me`. Omit it or use `[]` to disable the preview. Keep the list private. |
 | `FORM_SOCIAL_PROVIDERS` | Strict JSON with optional `google`, `facebook` and `apple` entries. Each requires `clientId` and `clientSecret` and accepts `disableSignUp`. Apple also accepts `appBundleIdentifier`. Defaults to `{}`. |
+| `FORM_LIBRARY_ROOT` | Optional absolute directory of published article JSON files. See [Public Library](#public-library). |
 | `FORM_WEB_ROOT` | Optional absolute directory path. At startup the server reads `live-manifest.json` and serves only the listed files and routes. The API and health routes take priority. |
 | `FORM_REQUIRE_SUBSCRIPTION` | Set to `true` to require active `form_plus` access on workspace endpoints of an API-only server. Serving a live site with `FORM_WEB_ROOT` always enables this check. An active purchase or promo grant qualifies. Account settings, export, deletion, billing and redemption keep their own availability rules. |
 | `FORM_WEB_TEST_COMMERCE` | Optional [persistent test configuration](src/integration/commerce/persistent-test-admission.ts). Startup validates the JSON and `--check-config` reports readiness without values. This setting enables neither checkout nor charges. |
@@ -45,6 +46,7 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_APPLE_PURCHASES` | Optional strict `{bundleId,products,environment?:"Sandbox"}` configuration; see [purchase contract](purchases.md). Absent means no purchase grants |
 | `FORM_USAGE_LIMITS` | Optional strict `{policy,grants}` for coaching usage limits; see [usage limits](usage-limits.md). Needs `FORM_ACCOUNT_DELETION` or `FORM_RUNTIME_MODULES`. Absent means nothing is counted or limited and `GET /v1/usage` does not exist |
 | `FORM_GROK_STT_ENABLED` | Default disabled; only literal `true` enables the supplied Grok adapter. Enabling is a separately authorized provider-usage effect |
+| `FORM_ACCOUNT_EXPORT` | Boolean, default `false`. Set to `true` for password-authorized `POST /v1/me/account-export`. Requires the separate ledger configured and set up under `FORM_ACCOUNT_DELETION`. Use `"acceptRequests":false` there to keep new deletion requests off. |
 | `FORM_ACCOUNT_DELETION` | Absent by default, which leaves account deletion off. Strict JSON `{"ledgerPath":"/absolute/path/ledger.sqlite","acceptRequests":true}` lets people with a password delete their account in the app; see [Account deletion](#account-deletion) |
 | `FORM_STARTER_FIRST_PLAN` | `true` or `false` (default). `true` lets the app ask for a starter plan made from a person's details. While it is off, every attempt ends with a message that starter plans are unavailable |
 | `FORM_RUNTIME_MODULES` | Optional strict `{"version":1,"mode":"private-modules","authorityDirectory":"/absolute/path/authority","authorityId":"<UUID>","ownerUid":1000,"publicLifecycle":"disabled","communityLimiter":"bounded-single-process-v1"}`, with an optional `"activity":"on"` or `"off"`. Absent means the runtime modules are off. `authorityDirectory` is outside the server's folder and apart from the database and its backups. `ownerUid` has to be 1000, and that user has to run the server and own the database and that folder. After a kill or a restore, see [Unlocking a server with runtime modules](#unlocking-a-server-with-runtime-modules) |
@@ -148,7 +150,7 @@ Catalog names come only from Open Mat `apps/form/src/variants/a/generatedfixture
 
 ## External seams and remaining qualification
 
-Google, Apple and Facebook are wired to Better Auth through bounded configuration, including its provider-token lifecycle. Configuration reports `configured_unverified`; actual native OAuth/client audience, Apple bundle/nonce checks, callback provisioning and on-device flows require separate activation tests. Automatic email account linking is disabled. Private allowlist provisioning remains applicable. The managed [phone login module](phone.md) is composed into the actual auth handler, including durable bound challenges and the strict approved-subject creation guard. Its default is `unconfigured`; strict explicit provider configuration reports only `configured_unverified`. There is no fake OTP endpoint, real SMS qualification or automatic identity linking. Email recovery is also unconfigured by default; `FORM_CREDENTIAL_MAIL` reports only `configured_unverified`, and real delivery needs its own qualification. A reset answers every wrong, expired, exhausted or ineligible attempt with the same `INVALID_OTP`, so it never shows which emails have a password. Asking again while a code is live resends that same code for another 10 minutes, up to 30 minutes after it was first issued, and keeps its used attempts, so limited, refused or late mail cannot cancel a code already received. Requests for one person run in turn, so simultaneous ones send the same code. One that waits more than 10 seconds is refused with 503 `credential_request_busy` and never runs. Changing `BETTER_AUTH_SECRET` ends live codes; asking again issues a new one.
+Google, Apple and Facebook are wired to Better Auth through bounded configuration, including its provider-token lifecycle. Configuration reports `configured_unverified`; actual native OAuth/client audience, Apple bundle/nonce checks, callback provisioning and on-device flows require separate activation tests. Automatic email account linking is disabled. Open registration needs no address list. Reserved phone addresses remain unavailable to email and social signup. Email signup allows ten attempts per minute per client address. The managed [phone login module](phone.md) is composed into the actual auth handler, including durable bound challenges and the strict approved-subject creation guard. Its default is `unconfigured`; strict explicit provider configuration reports only `configured_unverified`. There is no fake OTP endpoint, real SMS qualification or automatic identity linking. Email recovery is also unconfigured by default; `FORM_CREDENTIAL_MAIL` reports only `configured_unverified`, and real delivery needs its own qualification. A reset answers every wrong, expired, exhausted or ineligible attempt with the same `INVALID_OTP`, so it never shows which emails have a password. Asking again while a code is live resends that same code for another 10 minutes, up to 30 minutes after it was first issued, and keeps its used attempts, so limited, refused or late mail cannot cancel a code already received. Requests for one person run in turn, so simultaneous ones send the same code. One that waits more than 10 seconds is refused with 503 `credential_request_busy` and never runs. Changing `BETTER_AUTH_SECRET` ends live codes; asking again issues a new one.
 
 `POST /v1/transcriptions` accepts an authenticated `audio/wav` body and an idempotency key. The dormant adapter validates RIFF/WAVE, mono signed 16-bit PCM at a permitted sample rate, 2 MiB maximum and 60 seconds maximum, then claims a durable attempt before upload. It sends one multipart request to `https://api.x.ai/v1/stt` with `model=grok-voice-transcribe-2.0`, `language=en`, `file`, bounded response and a 30-second deadline. It stores text/outcome, never audio or provider keys. Success returns `{id,status:"succeeded",text,errorCode:null}`. `GET /v1/transcriptions/:attemptId` is private. Ambiguous send/response produces `409 transcription_outcome_unknown` with `attemptId`; restart or replay cannot upload the same attempt again. Tests use an injected synthetic fetch only. Key, usage authorization, budget and a real bounded transcription are absent; activation is unproved.
 
@@ -278,6 +280,25 @@ Accounts the server has disabled for deletion are left out of every column and c
 
 A week is printed only if it has at least 5 accounts. Smaller weeks are still in `Total`. If their accounts add up to fewer than 5, the smallest printed week is also folded into `Total`, so they cannot be worked out by subtraction. With fewer than 5 accounts in all, only `Total` is printed. The report does not filter out your own or test accounts.
 
+## Public Library
+
+`GET /v1/library/articles` returns `{"schemaVersion":1,"articles":[]}` when no directory is configured.
+Each entry has `schemaVersion`, `slug`, `area`, `title`, `summary`, `contentHash` and the distinct source `kinds`.
+Combine `area`, source `kind` and case-insensitive text `q` to filter the list.
+`GET /v1/library/articles/:slug` returns the full article or 404. Both routes are public and support ETag revalidation.
+
+Set `FORM_LIBRARY_ROOT` (or `libraryRoot` in `createServer`) to a dedicated directory containing only published
+`<slug>.json` files. The server validates and snapshots these at startup. Restart to publish a new snapshot.
+Use lowercase letters, digits and single hyphens for slugs and areas. Links, nested paths, reserved slugs,
+additional fields and hash mismatches fail startup. Each file is limited to 512 KiB, the directory to 1,000 files and 32 MiB.
+
+Use version 1 with `slug`, `area`, `title`, `summary`, nonempty `sections` and `sources` arrays, and `contentHash`.
+Each section has a heading, paragraphs and an optional checklist. Each source has a title, HTTPS URL (`url`) and
+`kind` of `guideline`, `review_of_trials`, `trial`, `observational_study` or `other`. Optional source fields are
+`publisher`, `accessed` (ISO date) and `supports`. Compute the lowercase SHA-256 hex digest over the UTF-8
+[canonical JSON](src/canonical.ts) of all article fields except `contentHash`, including `schemaVersion: 1`.
+Only publish reviewed material intended for anonymous readers. A matching hash verifies content consistency only.
+
 ## Account deletion
 
 `FORM_ACCOUNT_DELETION` turns on in-app account deletion for the ordinary CLI, with runtime modules off. Read this before setting it:
@@ -343,7 +364,7 @@ Upgrading an old backup makes no extra copies: the copy is upgraded inside the n
 - **A lost ledger:** restore its newest copy. The server refuses a copy that is missing closures the note or the database knows about. If that is all you have, the only way back is a database backup no newer than that ledger copy: put the ledger copy in place and restore that backup with `--previous-gone`. Accounts closed after that moment come back open, so delete them again by hand from your own records.
 - **Database, ledger and note all put back to the same earlier moment:** nothing on the computer can show that anything is missing. Do not restore the three together unless you mean to lose later deletions.
 
-The staged account export stays closed while this setting is on.
+Setting up deletion storage alone leaves export off. Only `FORM_ACCOUNT_EXPORT=true` enables export. The ledger must remain outside both the database directory and the server checkout. Runtime modules use separate storage and cannot be combined with this setting.
 
 ## Account-scoped module source integration
 
