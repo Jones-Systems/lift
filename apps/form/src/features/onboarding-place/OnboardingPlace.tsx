@@ -11,7 +11,6 @@ import { Icon } from '../shared/icons';
 import { useReduceMotion } from '../shared/motionProvider';
 import { PlaceFigure } from './figure/PlaceFigure';
 import { FIGURE_CANVAS as CANVAS } from './figure/figureTokens';
-import { Lab } from './Lab';
 import { PERSON_FEET, PERSON_HEIGHT, PERSON_OUTDOORS, s, size } from './layout.tokens';
 import {
   areaWords, buildFirstWorkout, DAY_NAMES, FIRST_ANSWERS, nextDay, onHold, ready, SAMPLE_ANSWERS, STEPS, STEP_IDS, type Answers, type GearId, type MoveId, type Place, type Prop, type FirstWorkout, type Slot, type StepId, usesWeight, withPlace,
@@ -48,10 +47,6 @@ function announce(screen: string) {
 }
 
 export function OnboardingPlace({ initialStep }: { initialStep?: string }) {
-  return initialStep === 'lab' ? <Lab /> : <Flow initialStep={initialStep} />;
-}
-
-function Flow({ initialStep }: { initialStep?: string }) {
   const link: { step: StepId; sub: Sub; place?: Place } = LINKS[initialStep ?? ''] ?? { step: STEP_IDS.includes(initialStep as StepId) ? (initialStep as StepId) : 'welcome', sub: null };
   const [index, setIndex] = useState(() => STEP_IDS.indexOf(link.step));
   const [sub, setSub] = useState<Sub>(link.sub);
