@@ -6,7 +6,7 @@ import Reanimated, { ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, wi
 import { Icon, type IconName } from '../shared/icons';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
 import { haptic } from '../shared/motion';
-import { pebbles, s } from './layoutTokens';
+import { pebbles, s } from './layout.tokens';
 import { groundOf, type Palette } from './paletteTokens';
 import type { Place } from './model';
 import { motion as M, textScale as T, type as TYPE, type TypeRole } from './tokens';
@@ -32,12 +32,12 @@ export function useBigText(): boolean {
 }
 
 export function Words({ role = 'lead', ink = 'ground', color, style, ...rest }: Omit<TextProps, 'role'> & { role?: TypeRole; ink?: Ink; color?: string }) {
-  const { p } = useMood();
+  const { p, short } = useMood();
   const forced = usePreviewTextScale();
   const spec = TYPE[role];
   const shown = role === 'hero' || role === 'title' || role === 'number';
   const cap = shown ? T.displayCap : T.bodyCap;
-  const scale = Math.min(forced ?? 1, cap) * (p.look === 'clear' ? (shown ? T.clearDisplay : T.clearBody) : 1);
+  const scale = Math.min(forced ?? 1, cap) * (p.look === 'clear' ? (shown ? T.clearDisplay : T.clearBody) : 1) * (short && shown ? T.shortDisplay : 1);
   return (
     <Text allowFontScaling={forced === null} maxFontSizeMultiplier={cap} {...rest}
       style={[spec, { fontSize: spec.fontSize * scale, lineHeight: spec.lineHeight * scale, color: color ?? inkOf(p, ink) }, style]} />
@@ -50,8 +50,8 @@ export function PrimaryButton({ label, icon = 'arrow-right', disabled, onPress, 
   const { p } = useMood();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [s.button, { backgroundColor: disabled ? p.pebble : p.action }, pressed && s.pressed]}>
-      <Words role="button" ink={disabled ? 'groundSoft' : 'action'}>{label}</Words>
+      style={({ pressed }) => [s.button, disabled ? [s.waiting, { borderColor: p.onGroundSoft }] : { backgroundColor: p.action }, pressed && s.pressed]}>
+      <Words role="button" ink={disabled ? 'groundSoft' : 'action'} style={s.textCenter}>{label}</Words>
       {icon && !disabled ? <Icon name={icon} size="inline" color={p.onAction} /> : null}
     </Pressable>
   );

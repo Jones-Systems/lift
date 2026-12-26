@@ -2,12 +2,13 @@
 // things arrive, leave and idle.
 import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, type ViewStyle } from 'react-native';
-import Reanimated, { cancelAnimation, Easing, ReduceMotion, runOnJS, useSharedValue, withRepeat, withTiming, type AnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type AnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import Svg, { LinearGradient, Path, Stop } from 'react-native-svg';
 import type { Palette } from '../paletteTokens';
 import { time } from './landscapeTokens';
 import { Layer, Timed, useStage, type Box } from './stage';
 
+export type SpriteStyle = AnimatedStyle<ViewStyle> | readonly AnimatedStyle<ViewStyle>[];
 const ORIGIN: Box = { x: 195, y: 0, w: 1, h: 1 };
 const nothing = () => null;
 /** Holds sprites at one depth without a sheet of its own. */
@@ -17,7 +18,7 @@ export function Group({ depth = 1, children }: { depth?: number; children: React
 
 /** A small drawing placed in world units inside a Group. `pivot` is the point it turns and grows around, 0..1. */
 export const Sprite = memo(function Sprite({ box, pivot = [0.5, 0.5], style, children }: {
-  box: Box; pivot?: readonly [number, number]; style?: AnimatedStyle<ViewStyle>; children: (p: Palette) => ReactNode;
+  box: Box; pivot?: readonly [number, number]; style?: SpriteStyle; children: (p: Palette) => ReactNode;
 }) {
   const { unit } = useStage();
   const place = {
@@ -30,7 +31,28 @@ export const Sprite = memo(function Sprite({ box, pivot = [0.5, 0.5], style, chi
     </Reanimated.View>
   );
 });
-const s = StyleSheet.create({ sprite: { position: 'absolute' } });
+/** Moves several sprites together around one world point; they keep their own places in the Group. */
+export function Holder({ style, around = [195, 0], children }: { style: SpriteStyle; around?: readonly [number, number]; children: ReactNode }) {
+  const { unit } = useStage();
+  const place = { transformOrigin: `${(around[0] - ORIGIN.x) * unit}px ${around[1] * unit}px` };
+  return <Reanimated.View pointerEvents="none" style={[s.sprite, s.corner, place, style]}>{children}</Reanimated.View>;
+}
+/** Uncovers a drawing from the bottom upward as `u` goes 0 to 1, without redrawing it. */
+export function Unroll({ box, u, children }: { box: Box; u: SharedValue<number>; children: (p: Palette) => ReactNode }) {
+  const { unit } = useStage();
+  const high = box.h * unit;
+  const place = { left: (box.x - ORIGIN.x) * unit, top: box.y * unit, width: box.w * unit, height: high };
+  const outer = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - u.value) * high }] }));
+  const inner = useAnimatedStyle(() => ({ transform: [{ translateY: (u.value - 1) * high }] }));
+  return (
+    <Reanimated.View pointerEvents="none" style={[s.sprite, s.clip, place, outer]}>
+      <Reanimated.View style={[StyleSheet.absoluteFill, inner]}>
+        <Timed>{(p) => <Svg width={place.width} height={high} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}>{children(p)}</Svg>}</Timed>
+      </Reanimated.View>
+    </Reanimated.View>
+  );
+}
+const s = StyleSheet.create({ corner: { left: 0, top: 0 }, clip: { overflow: 'hidden' }, sprite: { position: 'absolute' } });
 
 /** A shape filled from top colour to bottom colour, each instance with its own gradient. */
 export function Wash({ d, top, bottom, mid, fadeTop = 1, fadeBottom = 1, opacity = 1 }: {
@@ -41,7 +63,7 @@ export function Wash({ d, top, bottom, mid, fadeTop = 1, fadeBottom = 1, opacity
     <>
       <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
         <Stop offset="0" stopColor={top} stopOpacity={fadeTop} />
-        {mid ? <Stop offset={mid[0]} stopColor={mid[1]} /> : null}
+        <Stop offset={mid ? mid[0] : 0} stopColor={mid ? mid[1] : top} stopOpacity={mid ? 1 : fadeTop} />
         <Stop offset="1" stopColor={bottom} stopOpacity={fadeBottom} />
       </LinearGradient>
       <Path d={d} fill={`url(#${id})`} opacity={opacity} />

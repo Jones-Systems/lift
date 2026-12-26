@@ -1,1 +1,146 @@
-export function GymRoom() { return null; }
+// At a gym: a bright hall with tall arched windows. The windows rise, the beam lowers with its lamps, the floor rolls
+// out, and the wall bars and mirror slide into place.
+import { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { mix, type Palette } from '../paletteTokens';
+import { edge, Flat, onFloor, Piece, soft } from './roomsKit';
+
+type Arch = { x: number; r: number; spring: number };
+const ARCHES: readonly Arch[] = [{ x: 105, r: 39, spring: -250 }, { x: 195, r: 43, spring: -264 }, { x: 285, r: 39, spring: -250 }];
+const SILL = -62;
+const arch = (a: Arch, grow = 0) => `M${a.x - a.r - grow} ${SILL} V${a.spring} A${a.r + grow} ${a.r + grow} 0 0 1 ${a.x + a.r + grow} ${a.spring} V${SILL} Z`;
+const steel = (p: Palette) => mix(p.metalShade, p.teal, 0.62);
+const dado = (p: Palette) => mix(p.gymWall, p.teal, 0.36);
+
+function wall(p: Palette, id: string) {
+  return (
+    <>
+      <Defs>
+        <RadialGradient id={`${id}w`} gradientUnits="userSpaceOnUse" cx={0} cy={0} r={170} gradientTransform="translate(195 -176) scale(1.6 1)">
+          <Stop offset={0.55} stopColor={mix(p.gymWall, p.wallLight, 0.75)} /><Stop offset={1} stopColor={p.gymWall} />
+        </RadialGradient>
+      </Defs>
+      <Path fillRule="evenodd" d={`M-200 -346 H590 V2 H-200 Z ${ARCHES.map((a) => arch(a)).join(' ')}`} fill={soft(p) ? `url(#${id}w)` : p.gymWall} />
+      <Rect x={-200} y={-58} width={790} height={60} fill={dado(p)} />
+      <Rect x={-200} y={-62} width={790} height={6} fill={p.coral} />
+      <Rect x={-200} y={-9} width={790} height={11} fill={mix(dado(p), p.shadow, 0.3)} />
+      {ARCHES.map((a) => (
+        <G key={a.x}>
+          <Path d={arch(a, -3)} fill="none" stroke={mix(p.gymLine, p.shadow, 0.18)} strokeWidth={7} />
+          <Path d={arch(a, 0.5)} fill="none" stroke={steel(p)} strokeWidth={5} strokeLinejoin="round" />
+          <Path d={`M${a.x} ${a.spring - a.r} V${SILL} M${a.x - a.r} ${a.spring} H${a.x + a.r} M${a.x - a.r} -150 H${a.x + a.r} M${a.x} ${a.spring} L${a.x - a.r * 0.7} ${a.spring - a.r * 0.7} M${a.x} ${a.spring} L${a.x + a.r * 0.7} ${a.spring - a.r * 0.7}`} stroke={steel(p)} strokeWidth={p.look === 'clear' ? 3 : 2.2} fill="none" />
+          <Path d={`M${a.x - a.r - 6} ${SILL - 3} H${a.x + a.r + 6} v6 H${a.x - a.r - 6} Z`} fill={mix(p.gymWall, p.wallLight, 0.8)} {...edge(p, 1.4)} />
+        </G>
+      ))}
+    </>
+  );
+}
+
+function beam(p: Palette, id: string) {
+  const bar = mix(p.gymWall, p.metalShade, 0.3);
+  const web = Array.from({ length: 20 }, (_, i) => `M${-200 + i * 40} -326 l20 -16 l20 16`).join('');
+  const on = p.lamp;
+  return (
+    <>
+      <Defs><RadialGradient id={`${id}g`}><Stop offset={0} stopColor={p.marigold} stopOpacity={0.7 * on} /><Stop offset={0.4} stopColor={p.marigold} stopOpacity={0.26 * on} /><Stop offset={1} stopColor={p.marigold} stopOpacity={0} /></RadialGradient></Defs>
+      <Path d={web} stroke={bar} strokeWidth={2.4} fill="none" strokeLinejoin="round" opacity={0.75} />
+      <Path d="M-200 -344 H590 M-200 -325 H590" stroke={bar} strokeWidth={4} />
+      {[-40, 60, 150, 240, 330, 430].map((x) => (
+        <G key={x}>
+          {on > 0.02 ? <Circle cx={x} cy={-300} r={62} fill={`url(#${id}g)`} /> : null}
+          <Path d={`M${x} -325 v9`} stroke={p.metalShade} strokeWidth={2} />
+          <Path d={`M${x - 13} -303 C${x - 12} -313 ${x - 6} -318 ${x} -318 C${x + 6} -318 ${x + 12} -313 ${x + 13} -303 Z`} fill={x % 60 ? p.teal : p.coral} {...edge(p, 1.4)} />
+          <Ellipse cx={x} cy={-303} rx={8} ry={3} fill={mix(p.wallLight, p.sun, on)} />
+        </G>
+      ))}
+    </>
+  );
+}
+
+const SEAMS = Array.from({ length: 13 }, (_, i) => 195 + (i - 6) * 74);
+function floor(p: Palette, id: string) {
+  const at = (x: number, y: number) => `${onFloor(x, y).toFixed(1)} ${y}`;
+  const day = Math.max(0, 1 - p.lamp * 2.4);
+  return (
+    <>
+      <Defs>
+        <LinearGradient id={`${id}f`} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={0} y2={115}><Stop offset={0} stopColor={mix(p.gymFloor, p.gymLine, 0.6)} /><Stop offset={0.35} stopColor={mix(p.gymFloor, p.gymLine, 0.18)} /><Stop offset={1} stopColor={p.gymFloor} /></LinearGradient>
+        <LinearGradient id={`${id}l`} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={0} y2={150}><Stop offset={0} stopColor={p.gymLine} stopOpacity={0.8} /><Stop offset={1} stopColor={p.gymLine} stopOpacity={0.3} /></LinearGradient>
+        <LinearGradient id={`${id}s`} gradientUnits="userSpaceOnUse" x1={0} y1={2} x2={0} y2={120}><Stop offset={0} stopColor={p.sun} stopOpacity={0.75 * day} /><Stop offset={1} stopColor={p.sun} stopOpacity={0} /></LinearGradient>
+      </Defs>
+      <Rect x={-200} y={0} width={790} height={500} fill={`url(#${id}f)`} />
+      <Path d={`${SEAMS.map((x) => `M${at(x, 0)} L${at(x, 500)}`).join('')}M-200 34 H590 M-200 92 H590 M-200 190 H590 M-200 340 H590`} stroke={`url(#${id}l)`} strokeWidth={1.4} fill="none" />
+      {/* daylight lying on the floor under each window */}
+      {soft(p) && day > 0.02 ? <Path d={ARCHES.map((a) => `M${at(a.x - a.r, 3)} L${at(a.x + a.r, 3)} L${at(a.x + a.r * 0.9, 118)} L${at(a.x - a.r * 0.9, 118)} Z`).join('')} fill={`url(#${id}s)`} /> : null}
+      <Ellipse cx={195} cy={57} rx={164} ry={41} fill={mix(p.gymFloor, p.teal, 0.24)} opacity={0.8} />
+      <Ellipse cx={195} cy={57} rx={164} ry={41} fill="none" stroke={mix(p.gymFloor, p.wallLight, 0.9)} strokeWidth={5} />
+      <Path d="M31 57 C31 34 104 16 195 16" stroke={p.coral} strokeWidth={5} fill="none" strokeLinecap="round" />
+      <Path d="M359 57 C359 80 286 98 195 98" stroke={p.marigold} strokeWidth={5} fill="none" strokeLinecap="round" />
+    </>
+  );
+}
+
+function bars(p: Palette) {
+  const e = edge(p, 1.4);
+  return (
+    <>
+      <Path d="M6 -288 h7 V-2 h-7 Z M47 -288 h7 V-2 h-7 Z" fill={p.woodShade} {...e} />
+      {Array.from({ length: 12 }, (_, i) => <Rect key={i} x={4} y={-280 + i * 23} width={52} height={5.4} rx={2.7} fill={i % 2 ? p.wood : mix(p.wood, p.wallLight, 0.25)} {...e} />)}
+    </>
+  );
+}
+
+function mirror(p: Palette, id: string) {
+  return (
+    <>
+      <Defs><LinearGradient id={`${id}m`} x1={0} y1={0} x2={1} y2={1}><Stop offset={0} stopColor={mix(p.lake, p.wallLight, 0.55)} /><Stop offset={0.55} stopColor={mix(p.lake, p.gymWall, 0.6)} /><Stop offset={1} stopColor={mix(p.gymFloor, p.lake, 0.4)} /></LinearGradient></Defs>
+      <Rect x={336} y={-270} width={120} height={256} rx={9} fill={mix(p.wood, p.wallLight, 0.2)} {...edge(p)} />
+      <Rect x={341} y={-265} width={110} height={246} rx={5} fill={`url(#${id}m)`} />
+      {soft(p) ? <Path d="M341 -170 L415 -265 H436 L341 -142 Z M341 -124 L451 -264 V-252 L341 -112 Z" fill={p.lakeShine} opacity={0.3} /> : null}
+    </>
+  );
+}
+
+function ballRack(p: Palette) {
+  const tones = [p.coral, p.teal, p.marigold, p.leaf, p.clay];
+  return (
+    <>
+      <Path d="M-118 -150 V6 M-22 -150 V6" stroke={p.metalShade} strokeWidth={6} strokeLinecap="round" />
+      {[-106, -56, -6].map((y, r) => (
+        <G key={y}>
+          <Rect x={-122} y={y} width={104} height={6} rx={3} fill={p.metal} {...edge(p, 1.4)} />
+          {[0, 1, 2].map((i) => {
+            const size = 14 + ((i + r) % 2) * 2;
+            const x = -102 + i * 32;
+            return <G key={i}><Circle cx={x} cy={y - size} r={size} fill={tones[(i + r * 2) % 5]} {...edge(p, 1.4)} /><Path d={`M${x - size * 0.6} ${y - size * 1.4} a${size} ${size} 0 0 1 ${size * 0.7} ${-size * 0.4}`} stroke={p.wallLight} strokeWidth={2.4} strokeLinecap="round" fill="none" opacity={0.55} /></G>;
+          })}
+        </G>
+      ))}
+    </>
+  );
+}
+
+function bigBall(p: Palette, id: string) {
+  return (
+    <>
+      <Defs><RadialGradient id={`${id}b`} cx={0.35} cy={0.3} r={0.8}><Stop offset={0} stopColor={mix(p.coral, p.wallLight, 0.5)} /><Stop offset={0.6} stopColor={p.coral} /><Stop offset={1} stopColor={mix(p.coral, p.shadow, 0.3)} /></RadialGradient></Defs>
+      <Circle cx={440} cy={-20} r={38} fill={`url(#${id}b)`} {...edge(p)} />
+      <Path d="M404 -30 C420 -22 460 -22 476 -30 M403 -14 C420 -4 460 -4 477 -14" stroke={mix(p.coral, p.shadow, 0.22)} strokeWidth={2} fill="none" />
+    </>
+  );
+}
+
+export function GymRoom() {
+  return (
+    <>
+      <Flat box={{ x: -200, y: 498, w: 790, h: 320 }} way={{ at: [0.1, 0.5], y: 340 }} color={(p) => p.gymFloor} />
+      <Piece box={{ x: -200, y: -346, w: 790, h: 350 }} way={{ at: [0.04, 0.56], y: 420 }}>{wall}</Piece>
+      <Piece box={{ x: -200, y: 0, w: 790, h: 500 }} way={{ at: [0.02, 0.5], sy: 0, origin: [0.5, 0] }}>{floor}</Piece>
+      <Flat box={{ x: -200, y: -900, w: 790, h: 556 }} way={{ at: [0.12, 0.6], y: -560 }} color={(p) => p.gymWall} />
+      <Piece box={{ x: 332, y: -274, w: 128, h: 264 }} way={{ at: [0.42, 0.8], x: 170 }}>{mirror}</Piece>
+      <Piece box={{ x: 0, y: -292, w: 60, h: 296 }} way={{ at: [0.46, 0.86], x: -90, ease: 'back' }}>{bars}</Piece>
+      <Piece box={{ x: -126, y: -156, w: 112, h: 168 }} way={{ at: [0.5, 0.9], x: -140 }}>{ballRack}</Piece>
+      <Piece box={{ x: 401, y: -59, w: 78, h: 78 }} way={{ at: [0.5, 1], x: 150, turn: 200 }}>{bigBall}</Piece>
+      <Piece box={{ x: -200, y: -366, w: 790, h: 130 }} way={{ at: [0.4, 0.92], y: -420, ease: 'drop' }}>{beam}</Piece>
+    </>
+  );
+}

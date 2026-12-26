@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Linking, Pressable, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../shared/icons';
 import { PlaceFigure } from './figure/PlaceFigure';
-import { pebbles, s, size } from './layoutTokens';
+import { pebbles, s, size } from './layout.tokens';
 import { doseText, loadText, repsText, type Answers, type FirstWorkout, type MoveId, type PlannedMove, type Slot } from './model';
 import { mix } from './paletteTokens';
 import { layout as L } from './tokens';
@@ -35,7 +35,7 @@ export function ReasonsSheet({ plan, onClose }: { plan: FirstWorkout; onClose: (
   return (
     <RisingFloor title="Why this plan" onClose={onClose} testID="place-reasons-sheet">
       <Bullets items={plan.reasons} />
-      {plan.heldBack ? <Words role="strong">{`Movements that load your ${plan.heldBack} wait until you’ve had it checked.`}</Words> : null}
+      {plan.heldBack ? <Words role="strong">{`Movements that load ${plan.heldBack} wait until you’ve had it checked.`}</Words> : null}
       <Words role="small" ink="groundSoft">{`Rests are ${plan.restSeconds} seconds. You can change any of this later, down to reps and weight.`}</Words>
     </RisingFloor>
   );

@@ -7,7 +7,7 @@ import {
 import { spreadWeekdays, type TrainingDays, type SessionMinutes, type Weekday } from '../onboarding/flow';
 import type { Look } from './paletteTokens';
 
-export { AREAS, EXPERIENCE, GOALS, MAX_GOALS, KG_PER_LB, areasPhrase };
+export { AREAS, EXPERIENCE, GOALS, MAX_GOALS, KG_PER_LB };
 export type { InjuryArea, TrainingDays, SessionMinutes, Weekday };
 
 /* ---------------- the day ---------------- */
@@ -116,14 +116,14 @@ export function daysFor(count: TrainingDays): Weekday[] {
 export function ready(step: StepId, a: Answers, check: boolean): { ok: true } | { ok: false; hint: string } {
   const no = (hint: string) => ({ ok: false as const, hint });
   switch (step) {
-    case 'hopes': return a.goals.length ? { ok: true } : no('Pick at least one to go on');
-    case 'trail': return a.experience ? { ok: true } : no('Pick the spot that sounds like you');
+    case 'hopes': return a.goals.length ? { ok: true } : no('Pick at least one');
+    case 'trail': return a.experience ? { ok: true } : no('Pick your spot');
     case 'week': return a.days.length >= 2 ? { ok: true } : no('Light at least two days');
-    case 'place': return a.place ? { ok: true } : no('Pick a place to go on');
-    case 'gear': return a.gear.length || a.gearNone ? { ok: true } : no('Pick what you have, or “Just me”');
+    case 'place': return a.place ? { ok: true } : no('Pick a place');
+    case 'gear': return a.gear.length || a.gearNone ? { ok: true } : no('Tap what you have');
     case 'gentle':
       if (check) return a.worsening ? { ok: true } : no('Pick the closest answer');
-      return a.areas.length || a.areasNone ? { ok: true } : no('Pick any that apply, or “All good”');
+      return a.areas.length || a.areasNone ? { ok: true } : no('Tap any that fit');
     default: return { ok: true };
   }
 }
@@ -230,11 +230,16 @@ export function onHold(a: Answers): boolean {
   return a.areas.length > 0 && (a.worsening === 'yes' || a.worsening === 'unsure');
 }
 
+/** "your knee and hip"; an area we can't name stays "what you told us about". */
+export function areaWords(areas: readonly InjuryArea[]): string {
+  const named = areas.filter((area) => area !== 'other');
+  return named.length ? `your ${areasPhrase(named)}` : 'what you told us about';
+}
+
+/** Never offers a movement that loads an area the person named. An unnamed worry on hold keeps to the gentlest. */
 function choicesFor(slot: Slot, a: Answers): Move[] {
-  const options = MOVES.filter((m) => m.slot === slot && possible(m, a));
-  const kind = options.filter((m) => !m.loads.some((area) => a.areas.includes(area)));
-  if (kind.length) return kind;
-  return onHold(a) ? [] : options.filter((m) => m.level === 1);
+  const gentlest = onHold(a) && a.areas.includes('other');
+  return MOVES.filter((m) => m.slot === slot && possible(m, a) && !m.loads.some((area) => a.areas.includes(area)) && (!gentlest || m.level === 1));
 }
 
 function pick(slot: Slot, a: Answers): { move: Move; others: Move[] } | null {
@@ -294,7 +299,7 @@ function whyFor(m: Move, a: Answers): string {
   const loaded = MOVES.filter((o) => o.slot === m.slot && possible(o, a) && o.id !== m.id && o.loads.some((area) => a.areas.includes(area)));
   if (loaded.length) {
     const areas = a.areas.filter((area) => loaded.some((o) => o.loads.includes(area)));
-    return `Chosen to go easy on your ${areasPhrase(areas)}.`;
+    return `Chosen to go easy on ${areaWords(areas)}.`;
   }
   for (const goal of a.goals) {
     const line = GOAL_LINE[goal][m.slot];
@@ -337,13 +342,13 @@ export function buildFirstWorkout(a: Answers): FirstWorkout {
   }
   const reasons: string[] = [];
   if (a.goals.length) reasons.push(`You want to ${GOALS.find((g) => g.key === a.goals[0])?.echo ?? 'get stronger'}, so ${moves[0]?.name.toLowerCase() ?? 'an easy start'} comes first.`);
-  if (a.areas.length) reasons.push(onHold(a) ? `Nothing here loads your ${areasPhrase(a.areas)}.` : `Every move goes easy on your ${areasPhrase(a.areas)}.`);
+  if (a.areas.length) reasons.push(`Every move goes easy on ${areaWords(a.areas)}.`);
   reasons.push(a.experience === 'regular' ? 'You train most weeks, so there are three sets of most things.' : a.experience === 'returning' ? 'You’re coming back to it, so it starts lighter than you remember.' : 'You’re new to it, so there are two sets and plenty of rest.');
   reasons.push(a.gear.length ? `It only uses what you have ${a.place === 'gym' ? 'at the gym' : a.place === 'outside' ? 'outside' : 'at home'}.` : 'It needs nothing but you.');
   reasons.push(`It fits ${a.minutes} minutes, with a ${warmupMinutesFor(a)}-minute warm-up.`);
   return {
     name: a.minutes === 20 ? 'Short and steady' : 'Whole body, easy start', moves, minutes: a.minutes, warmupMinutes: warmupMinutesFor(a),
-    restSeconds: restSecondsFor(a), reasons, heldBack: onHold(a) ? areasPhrase(a.areas) : null,
+    restSeconds: restSecondsFor(a), reasons, heldBack: onHold(a) ? areaWords(a.areas) : null,
   };
 }
 

@@ -7,7 +7,7 @@ import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect,
 import { MINUTES } from '../onboarding/model';
 import { Icon } from '../shared/icons';
 import { haptic } from '../shared/motion';
-import { s, size } from './layoutTokens';
+import { s, size } from './layout.tokens';
 import {
   AREAS, DAY_NAMES, EXPERIENCE, GEAR, GEAR_FOR, GOALS, KG_PER_LB, MAX_GOALS, PLACES, buildFirstWorkout, doseText, restSecondsFor, toggle, usesWeight,
   warmupMinutesFor, withPlace, type Answers, type Experience, type FirstWorkout, type GoalKey, type Place, type Weekday,
@@ -350,7 +350,7 @@ function Units({ a, update }: Part) {
 function Dial({ label, unit, value, start, min, max, effect, onChange, trailing, testID }: {
   label: string; unit: string; value: number | null; start: number; min: number; max: number; effect: string; onChange: (v: number | null) => void; trailing?: ReactNode; testID: string;
 }) {
-  const { p, calm } = useMood();
+  const { p, calm, short } = useMood();
   const [w, setW] = useState(0);
   const ruler = useRef<ScrollView | null>(null);
   const own = useRef(false);
@@ -370,10 +370,10 @@ function Dial({ label, unit, value, start, min, max, effect, onChange, trailing,
   return (
     <View style={s.dial} testID={testID} accessible={false}>
       <View style={s.dialHead}>
-        <View style={s.fill}><Words role="strong">{label}</Words>{value === null ? <Words role="small" ink="groundSoft">Blank for now</Words>
-          : <Pressable testID={`${testID}-clear`} accessibilityRole="button" accessibilityLabel={`Leave ${label.toLowerCase()} blank`} hitSlop={12} onPress={() => onChange(null)}><Words role="small" ink="groundSoft" style={s.underline}>Leave blank</Words></Pressable>}</View>
+        <View style={s.fill}><Words role="strong">{label}</Words>{value === null ? <Words role="small" ink="groundSoft">{short ? 'Blank' : 'Blank for now'}</Words>
+          : <Pressable testID={`${testID}-clear`} accessibilityRole="button" accessibilityLabel={`Leave ${label.toLowerCase()} blank`} hitSlop={12} onPress={() => onChange(null)}><Words role="small" ink="groundSoft" style={s.underline}>{short ? 'Clear' : 'Leave blank'}</Words></Pressable>}</View>
         <Pressable testID={`${testID}-less`} accessibilityRole="button" accessibilityLabel={`${label}, less`} onPress={() => step(-1)} style={[s.round, { backgroundColor: p.pebble }]}><Icon name="minus" size="inline" color={p.onGround} /></Pressable>
-        <View style={s.dialNumber} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min, max, now: value ?? undefined, text: value === null ? 'Blank' : `${value} ${unit}` }}
+        <View style={[s.dialNumber, short && s.dialNumberShort]} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min, max, now: value ?? undefined, text: value === null ? 'Blank' : `${value} ${unit}` }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}>
           <Words role="number">{value === null ? '–' : String(value)}</Words>{value === null ? null : <Words role="small">{unit}</Words>}
         </View>

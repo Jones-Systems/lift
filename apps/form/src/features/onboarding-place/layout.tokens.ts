@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native';
 import { layout as L } from './tokens';
 
 export const size = {
-  header: 60, tap: 48, back: 46, sun: 16, dot: 5, button: 58, footerPad: 10, minGap: 150, minGapShort: 118, shortBelow: 700,
+  header: 60, tap: 48, back: 46, sun: 16, dot: 5, button: 58, footerPad: 10, minGap: 150, minGapShort: 118, minGapDense: 92, shortBelow: 700, narrowBelow: 350, veil: 34,
   info: 26, infoTap: 44, glyph: 38, glyphSmall: 32, gear: 62, gearSmall: 46, lantern: 40, lanternRow: 106, dialTick: 11, dial: 62,
   sheetGrip: 44, figureRow: 150, arc: 9, beam: 54, fade: 16, placeArt: 46,
 } as const;
@@ -31,13 +31,15 @@ export const s = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },
   controls: { paddingHorizontal: L.gutter - 6, paddingTop: 4, paddingBottom: 18, gap: 8 },
   footer: { paddingHorizontal: L.gutter, paddingTop: 6, gap: 2 },
+  veil: { position: 'absolute', left: 0, right: 0, top: 0 },
   fade: { position: 'absolute', left: 0, right: 0, top: -size.fade, height: size.fade },
-  hint: { textAlign: 'center', paddingBottom: 6 },
   button: { minHeight: size.button, borderRadius: 32, borderTopLeftRadius: 28, borderBottomRightRadius: 26, paddingHorizontal: 26, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  waiting: { borderWidth: 1.5, borderStyle: 'dashed' },
   quiet: { minHeight: size.tap, paddingHorizontal: 14, paddingVertical: 10, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, borderRadius: 24 },
   pressed: { transform: [{ scale: 0.975 }] },
   info: { width: size.info, height: size.info, borderRadius: size.info / 2, alignItems: 'center', justifyContent: 'center' },
   infoTap: { minWidth: size.infoTap, minHeight: size.infoTap, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
+  infoBeside: { marginTop: -5, marginBottom: -5 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 12, paddingVertical: 7, borderWidth: 1.5 },
   rowWords: { flex: 1, gap: 1 },
   tick: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
@@ -63,6 +65,7 @@ export const s = StyleSheet.create({
   beamHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 8 },
   dialHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   dialNumber: { flexDirection: 'row', alignItems: 'baseline', gap: 6, justifyContent: 'center', minWidth: 118 },
+  dialNumberShort: { minWidth: 92, gap: 4 },
   dial: { gap: 2, paddingHorizontal: 6 },
   dialEffect: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   segment: { flexDirection: 'row', borderRadius: 22, borderWidth: 1.5, overflow: 'hidden' },

@@ -1,0 +1,453 @@
+// The movements, authored for this place from plain coaching descriptions (no motion capture, no third-party
+// data). Each one is a function of "how far through the cycle", written with heights above the floor, then baked
+// into the shared clip format so the UI thread only has to sample it.
+import type { CompiledClip } from '../../shared/figure/clip';
+import type { ClipId, Prop, Support } from '../model';
+import { anglesOf, BALL, BOARD, CH, CHANNELS, shoulderAt, SOLE, type Hold } from './solve';
+
+type Point = readonly [x: number, up: number];
+type Foot = readonly [x: number, up: number, turn: number];
+type Hand = readonly [x: number, up: number, turn: number | 'along'];
+type Pose = {
+  hip: Point; pelvis: number; spine?: number; neck?: number;
+  feet: readonly [Foot, Foot]; hands: readonly [Hand, Hand];
+  prop?: number; shadow: readonly [x: number, width: number];
+};
+export type Station = Readonly<{ kind: 'chair' | 'bench' | 'step' | 'wall' | 'post' | 'column'; x: number; up: number; flip?: boolean }>;
+export type Movement = Readonly<{
+  id: string;
+  clip: CompiledClip;
+  hold: Hold;
+  /** Closed hands hold something; open hands reach, press or rest. */
+  grip: boolean;
+  /** Where the band or cable is fixed. */
+  anchor: Point | null;
+  station: Station | null;
+}>;
+
+const FLOOR = BOARD.floor;
+const RAD = Math.PI / 180;
+const SAMPLES = 72;
+
+/* ---------------- small helpers ---------------- */
+
+const soft = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+/** Eased value through [when, value] marks; `when` runs 0..1 through the cycle. */
+function along(u: number, marks: readonly (readonly [number, number])[]): number {
+  if (u <= marks[0][0]) return marks[0][1];
+  for (let i = 1; i < marks.length; i += 1) {
+    const [a, from] = marks[i - 1];
+    const [b, to] = marks[i];
+    if (u <= b) return from + (to - from) * soft((u - a) / (b - a));
+  }
+  return marks[marks.length - 1][1];
+}
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+const between = (a: Point, b: Point, k: number): Point => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+/** A point that leaves the straight line by `rise` in the middle of its journey. */
+const over = (a: Point, b: Point, k: number, rise: number): Point => [lerp(a[0], b[0], k), lerp(a[1], b[1], k) + Math.sin(Math.PI * k) * rise];
+
+function shoulder(hip: Point, pelvis: number, spine = 0): Point {
+  const [x, y] = shoulderAt(hip[0], FLOOR - hip[1], pelvis, spine);
+  return [x, FLOOR - y];
+}
+/** A wrist `length` from the shoulder: 0 hangs down, 90 is straight ahead, 180 is overhead. */
+const reach = (from: Point, angle: number, length = 63.4): Hand => [from[0] + length * Math.sin(angle * RAD), from[1] - length * Math.cos(angle * RAD), 'along'];
+/** A wrist held at a spot on the chest: `ahead` of the shoulder and `down` the ribs, turning with the torso. */
+function onChest(from: Point, torso: number, ahead: number, down: number): Point {
+  const c = Math.cos(torso * RAD);
+  const s = Math.sin(torso * RAD);
+  return [from[0] + ahead * c - down * s, from[1] - (ahead * s + down * c)];
+}
+/** The far side of the body sits a touch further away. */
+const farFoot = (p: Foot, dx = 5, up = 2): Foot => [p[0] + dx, p[1] + up, p[2]];
+const farHand = (p: Hand, dx = 5, up = 2): Hand => [p[0] + dx, p[1] + up, p[2]];
+const stood = (x: number): readonly [Foot, Foot] => [[x, SOLE, 0], [x + 5, SOLE + 2, 0]];
+/** Ankle position when the foot pivots on its ball, which stays on the spot. */
+function onBall(ball: number, turn: number): Foot {
+  const c = Math.cos(turn * RAD);
+  const s = Math.sin(turn * RAD);
+  return [ball - (BALL[0] * c - BALL[1] * s), SOLE - BALL[1] + (BALL[0] * s + BALL[1] * c), turn];
+}
+
+/* ---------------- the movements ---------------- */
+
+type Script = {
+  ms: number;
+  /** The most instructive moment, shown when nothing moves. */
+  still: number;
+  hold?: Hold; grip?: boolean; anchor?: Point; station?: Station;
+  pose: (u: number) => Pose;
+};
+type Kit = { prop: Prop; support: Support };
+
+/** Down, a short stay, up, a breath: 0 is the start position and 1 the far end of the movement. */
+const rep = (u: number, down = 0.42, up = 0.52, back = 0.9) => along(u, [[0.04, 0], [down, 1], [up, 1], [back, 0]]);
+
+/** Push-ups on the floor or a raised edge: one straight line from heels to shoulders, turning on the toes. */
+function plank({ hands, up, ms, top, bottom, station }: { hands: number; up: number; ms: number; top: number; bottom: number; station?: Station }): Script {
+  const wrist = up + 4.5;
+  const body = 142.4;
+  const place = (height: number, ball: number, turn: number) => {
+    const foot = onBall(ball, turn);
+    const lift = height - foot[1];
+    return { foot, lift, x: foot[0] + Math.sqrt(body * body - lift * lift) };
+  };
+  /** The shoe turn that brings the shoulders to (x, height) while the toes stay where they are. */
+  const solve = (height: number, x: number, ball: number) => {
+    let low = 20;
+    let high = 88;
+    for (let i = 0; i < 40; i += 1) {
+      const mid = (low + high) / 2;
+      if (place(height, ball, mid).x < x) low = mid; else high = mid;
+    }
+    return place(height, ball, (low + high) / 2);
+  };
+  // At the top the shoe stands at 62 degrees; that fixes where the toes go.
+  const ball = hands - 1 - place(wrist + top, 0, 62).x;
+  return {
+    ms, still: 0.46, station,
+    pose: (u) => {
+      const k = rep(u, 0.42, 0.5, 0.86);
+      const { foot, lift } = solve(wrist + lerp(top, bottom, k), hands - 1 + 5 * k, ball);
+      const angle = Math.asin(lift / body);
+      const hip: Point = [foot[0] + Math.cos(angle) * 92, foot[1] + Math.sin(angle) * 92];
+      const palm: Hand = [hands, wrist, -90];
+      return {
+        hip, pelvis: 90 - angle / RAD, neck: -8, feet: [foot, farFoot(foot, 4)], hands: [palm, farHand(palm, 4)],
+        shadow: up ? [ball + 40, 120] : [(ball + hands) / 2, 176],
+      };
+    },
+  };
+}
+
+const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
+  squat: ({ prop }) => {
+    const x = 134;
+    const bar = prop === 'barbell';
+    const goblet = prop === 'dumbbells' || prop === 'kettlebell';
+    return {
+      ms: 4300, still: 0.47, grip: goblet || bar, hold: bar ? 'back' : 'chest',
+      pose: (u) => {
+        const k = rep(u);
+        const hip = between([x + 1, 97.7], [x - 25, 57], k);
+        const pelvis = (bar ? 40 : 35) * k;
+        const spine = 3 * k + (bar ? 4 : 0);
+        const from = shoulder(hip, pelvis, spine);
+        const torso = pelvis + spine;
+        let hands: readonly [Hand, Hand];
+        if (bar) {
+          const h: Hand = [...onChest(from, torso, -3, -17), 'along'];
+          hands = [h, farHand(h)];
+        } else if (goblet) {
+          const h: Hand = [...onChest(from, torso, 23, 10), -128 + torso * 0.4];
+          hands = [h, farHand(h, 3, 1)];
+        } else {
+          const a = lerp(5, 88, k);
+          const bow = Math.sin(Math.PI * k);
+          hands = [reach(from, a, 63.4 - 3 * bow), reach(from, a - 6, 63 - 4 * bow)];
+        }
+        return { hip, pelvis, spine, neck: -0.62 * torso, feet: stood(x), hands, prop: prop === 'dumbbells' ? 90 + torso * 0.5 : 0, shadow: [x + 2 - 6 * k, 76 + 14 * k] };
+      },
+    };
+  },
+
+  'chair-squat': ({ support }) => {
+    const x = 164;
+    const bench = support === 'bench';
+    const seat = bench ? 45 : 47;
+    return {
+      ms: 6200, still: 0.21, station: { kind: bench ? 'bench' : 'chair', x: x - 40, up: seat },
+      pose: (u) => {
+        // k: 0 sitting, 1 standing. lean: nose over toes, just before the seat leaves the chair.
+        const k = along(u, [[0.19, 0], [0.42, 1], [0.54, 1], [0.82, 0]]);
+        const lean = along(u, [[0.06, 0], [0.2, 1], [0.42, 0], [0.54, 0], [0.72, 1], [0.84, 0.92], [0.96, 0]]);
+        const hip: Point = [lerp(x - 37, x + 1, k), lerp(seat + 12, 97.7, k)];
+        const pelvis = 4 * (1 - k) + 36 * lean;
+        const from = shoulder(hip, pelvis, 2);
+        const a = lerp(lerp(33, 5, k), 74, lean);
+        const r = lerp(lerp(48, 63.4, k), 62.6, lean);
+        return { hip, pelvis, spine: 2, neck: -0.5 * pelvis, feet: stood(x), hands: [reach(from, a, r), reach(from, a - 4, r)], shadow: [x - 16 + 12 * k, 96 - 16 * k] };
+      },
+    };
+  },
+
+  hinge: ({ prop }) => {
+    const x = 136;
+    const loaded = prop === 'dumbbells' || prop === 'kettlebell' || prop === 'barbell';
+    return {
+      ms: 4600, still: 0.47, grip: loaded, hold: prop === 'dumbbells' ? 'each' : 'both',
+      pose: (u) => {
+        const k = rep(u, 0.44, 0.52, 0.88);
+        const hip = between([x + 1, 97.7], [x - 24, 91.5], k);
+        const pelvis = 66 * k;
+        const spine = 2 * k;
+        const from = shoulder(hip, pelvis, spine);
+        // Hands stay close: they travel down the front of the legs in one straight line.
+        const start: Point = loaded ? [x + (prop === 'dumbbells' ? 5 : 15), prop === 'dumbbells' ? 87 : 88.5] : [x + 11, 93];
+        const end: Point = loaded ? [x + 15, 49.5] : [x + 13, 62];
+        const h = between(start, end, k);
+        const kept = Math.min(1, 63.4 / Math.hypot(h[0] - from[0], h[1] - from[1]));
+        const turned = loaded ? 0 : lerp(-4, 14, k);
+        const hand: Hand = [from[0] + (h[0] - from[0]) * kept, from[1] + (h[1] - from[1]) * kept, turned];
+        return { hip, pelvis, spine, neck: -20 * k, feet: stood(x), hands: [hand, farHand(hand, 4)], shadow: [x + 2, 78 + 16 * k] };
+      },
+    };
+  },
+
+  'push-up': () => plank({ hands: 196, up: 0, ms: 3900, top: 63, bottom: 24 }),
+  'raised-push-up': ({ support }) => {
+    const bench = support === 'bench';
+    const up = bench ? 45 : 47;
+    return plank({ hands: 178, up, ms: 3900, top: 62, bottom: 25, station: { kind: bench ? 'bench' : 'chair', x: bench ? 204 : 196, up, flip: true } });
+  },
+
+  'wall-push-up': () => {
+    const x = 86;
+    const wall = 178;
+    return {
+      ms: 4000, still: 0.46, station: { kind: 'wall', x: wall, up: 0 },
+      pose: (u) => {
+        const k = rep(u, 0.42, 0.5, 0.88);
+        const lean = lerp(11, 24, k);
+        const line = (d: number): Point => [x + Math.sin(lean * RAD) * d, SOLE + Math.cos(lean * RAD) * d];
+        const palm: Hand = [wall - 5, 133, -178];
+        return { hip: line(91.4), pelvis: lean, neck: -6, feet: stood(x), hands: [palm, farHand(palm, 0, 3)], shadow: [x + 14, 84] };
+      },
+    };
+  },
+
+  press: ({ prop }) => ({
+    ms: 4200, still: 0.46, grip: prop !== 'none', hold: prop === 'barbell' ? 'both' : 'each',
+    pose: (u) => {
+      const x = 138;
+      const k = rep(u, 0.4, 0.5, 0.9);
+      const hip: Point = [x + 1, 97.4];
+      const spine = -2 - 2 * Math.sin(Math.PI * k);
+      const from = shoulder(hip, 0, spine);
+      // Up past the face, not through it, then in over the shoulders.
+      const h: Hand = [from[0] + 25 + 3 * Math.sin(Math.PI * Math.min(1, k * 1.4)) - 21 * along(k, [[0.5, 0], [1, 1]]), from[1] + lerp(-3, 61, k), -176];
+      return { hip, pelvis: 0, spine, neck: 2 - 6 * k, feet: stood(x), hands: [h, farHand(h)], shadow: [x + 6, 78] };
+    },
+  }),
+
+  row: ({ prop }) => ({
+    ms: 3900, still: 0.46, grip: true, hold: prop === 'dumbbells' || prop === 'none' ? 'each' : 'both',
+    pose: (u) => {
+      const x = 134;
+      const k = rep(u, 0.36, 0.48, 0.88);
+      const hip: Point = [x - 23, 90];
+      const pelvis = 60 - 3 * k;
+      const from = shoulder(hip, pelvis, 2);
+      const h: Hand = [...between([from[0] - 3, from[1] - 61.5], [from[0] - 20, from[1] - 25], k), lerp(0, -14, k)];
+      return { hip, pelvis, spine: 2, neck: -18, feet: stood(x), hands: [h, farHand(h)], shadow: [x + 2, 92] };
+    },
+  }),
+
+  'band-row': ({ prop }) => {
+    const x = 98;
+    return {
+      ms: 3900, still: 0.46, grip: true, anchor: [234, 128], station: { kind: prop === 'cable' ? 'column' : 'post', x: 234, up: 128 },
+      pose: (u) => {
+        const k = rep(u, 0.38, 0.5, 0.9);
+        const hip: Point = [x + 1 - 1.5 * k, 97.3];
+        const spine = lerp(2, -3, k);
+        const from = shoulder(hip, 0, spine);
+        const h: Hand = [...between([from[0] + 58, from[1] - 18], [from[0] + 1, from[1] - 30], k), -88];
+        return { hip, pelvis: 0, spine, neck: -1, feet: stood(x), hands: [h, farHand(h, 4, 3)], shadow: [x + 6, 78] };
+      },
+    };
+  },
+
+  'back-squeeze': () => ({
+    ms: 4200, still: 0.46,
+    pose: (u) => {
+      const x = 134;
+      const k = rep(u, 0.38, 0.54, 0.92);
+      const hip: Point = [x + 1, 97.5];
+      const spine = lerp(3, -5, k);
+      const from = shoulder(hip, 0, spine);
+      const h: Hand = [...between([from[0] + 60, from[1] - 6], [from[0] - 1, from[1] - 27], k), -90];
+      return { hip, pelvis: 0, spine, neck: lerp(-2, 3, k), feet: stood(x), hands: [h, farHand(h, 4, 3)], shadow: [x + 6, 78] };
+    },
+  }),
+
+  'calf-raise': () => {
+    const x = 128;
+    const wall = 190;
+    return {
+      ms: 3800, still: 0.46, station: { kind: 'wall', x: wall, up: 0 },
+      pose: (u) => {
+        const k = rep(u, 0.38, 0.52, 0.92);
+        const foot = onBall(x + BALL[0], 36 * k);
+        const tips: Hand = [wall - 15, 134, -128];
+        return { hip: [lerp(x + 1, x + 6, k), foot[1] + 91.2], pelvis: 1, neck: -1, feet: [foot, farFoot(foot)], hands: [tips, farHand(tips, 0, 4)], shadow: [x + 8, 78 - 14 * k] };
+      },
+    };
+  },
+
+  march: () => ({
+    ms: 4400, still: 0.24,
+    pose: (u) => {
+      const x = 136;
+      const a = along(u, [[0.03, 0], [0.2, 1], [0.3, 1], [0.47, 0]]);
+      const b = along(u, [[0.53, 0], [0.7, 1], [0.8, 1], [0.97, 0]]);
+      const hip: Point = [x + 1, 97.7];
+      const from = shoulder(hip, 0, 0);
+      const lifted = (k: number, [fx, up]: Foot): Foot => [...over([fx, up], [x + 34, 49], k, 5), 12 * k];
+      const swing = (f: number): Hand => reach(from, lerp(6, f > 0 ? 34 : -22, Math.abs(f)), lerp(63.2, 44, Math.abs(f)));
+      const [near, away] = stood(x);
+      return { hip, pelvis: 0, neck: 0, feet: [lifted(a, near), lifted(b, away)], hands: [swing(b - a), swing(a - b)], shadow: [x + 6, 78 - 10 * Math.max(a, b)] };
+    },
+  }),
+
+  carry: () => ({
+    ms: 2300, still: 0.25, grip: true,
+    pose: (u) => {
+      const x = 136;
+      const a = Math.max(0, Math.sin(2 * Math.PI * u)) ** 1.5;
+      const b = Math.max(0, -Math.sin(2 * Math.PI * u)) ** 1.5;
+      const hip: Point = [x + 1, 97 + 0.6 * Math.max(a, b)];
+      const from = shoulder(hip, 1, 0);
+      const step = (k: number, base: Foot): Foot => [base[0] + 7 * k, base[1] + 14 * k, 16 * k];
+      const hang: Hand = [from[0] + 3, from[1] - 62.5, 0];
+      const [near, away] = stood(x);
+      return { hip, pelvis: 1, neck: 0, feet: [step(a, near), step(b, away)], hands: [hang, farHand(hang, 5, 1)], shadow: [x + 6, 80] };
+    },
+  }),
+
+  bridge: () => ({
+    ms: 4400, still: 0.46,
+    pose: (u) => {
+      const k = rep(u, 0.36, 0.52, 0.9);
+      const sx = 100;
+      // The shoulders stay on the floor and the hips swing up to one long line from knees to shoulders.
+      const rise = 23 * k;
+      const pelvis = -90 - rise;
+      const level = shoulderAt(0, 0, pelvis, 0);
+      const hip: Point = [sx - level[0], 12.5 + level[1]];
+      const ankle: Foot = [sx + 93, SOLE, 0];
+      const palm: Hand = [sx + 61, 5, -90];
+      return { hip, pelvis, spine: 0, neck: 4 + rise, feet: [ankle, farFoot(ankle, 4)], hands: [palm, farHand(palm, 4)], shadow: [sx + 38, 172] };
+    },
+  }),
+
+  'bird-dog': () => ({
+    ms: 7600, still: 0.2,
+    pose: (u) => {
+      const kx = 128;
+      const a = along(u, [[0.03, 0], [0.15, 1], [0.32, 1], [0.46, 0]]);
+      const b = along(u, [[0.53, 0], [0.65, 1], [0.82, 1], [0.96, 0]]);
+      const hip: Point = [kx + 1, 54.5];
+      const pelvis = 80;
+      const from = shoulder(hip, pelvis, 0);
+      const palm: Point = [from[0] + 13, 4.5];
+      const arm = (k: number, base: Point): Hand => [...between(base, [from[0] + 61, from[1] + 2], k), lerp(-90, -92, k)];
+      const leg = (k: number, base: Point): Foot => [...between(base, [kx - 87, 57], k), lerp(154, 112, k)];
+      return {
+        hip, pelvis, spine: 0, neck: -12,
+        feet: [leg(b, [kx - 43, 8.5]), leg(a, [kx - 39, 10.5])], hands: [arm(a, palm), arm(b, [palm[0] + 4, palm[1] + 2])],
+        shadow: [kx + 12, 170],
+      };
+    },
+  }),
+
+  'step-up': () => {
+    const x = 104;
+    const top = 27;
+    return {
+      ms: 6000, still: 0.24, station: { kind: 'step', x: x + 57, up: top },
+      pose: (u) => {
+        const near = along(u, [[0.03, 0], [0.19, 1], [0.79, 1], [0.95, 0]]);
+        const second = along(u, [[0.28, 0], [0.45, 1], [0.55, 1], [0.72, 0]]);
+        // Weight moves over the step first, then the leg stands up.
+        const shift = along(u, [[0.05, 0], [0.4, 1], [0.58, 1], [0.86, 0]]);
+        const rise = along(u, [[0.18, 0], [0.45, 1], [0.55, 1], [0.8, 0]]);
+        const hip: Point = [lerp(x + 1, x + 48, shift), lerp(97.6, 97.6 + top, rise) - 3 * Math.sin(Math.PI * near) * (1 - rise)];
+        const pelvis = 17 * Math.sin(Math.PI * shift) ** 2 + 2;
+        const from = shoulder(hip, pelvis, 1);
+        const travel = (k: number, dx: number, up: number): Foot => [...over([x + dx, SOLE + up], [x + 47 + dx, top + SOLE + up], k, 15), 10 * Math.sin(Math.PI * k)];
+        const s = 16 * Math.sin(Math.PI * (near + second));
+        return {
+          hip, pelvis, spine: 1, neck: -0.5 * pelvis, feet: [travel(near, 0, 0), travel(second, 5, 2)],
+          hands: [reach(from, 9 - s, 62), reach(from, 9 + s, 62)], shadow: [lerp(x + 6, x + 34, shift), 82],
+        };
+      },
+    };
+  },
+
+  stretch: () => ({
+    ms: 6200, still: 0.44,
+    pose: (u) => {
+      const x = 138;
+      const k = along(u, [[0.05, 0], [0.38, 1], [0.56, 1], [0.94, 0]]);
+      const breath = Math.sin(Math.PI * Math.min(1, Math.max(0, (u - 0.3) / 0.36)));
+      const hip: Point = [x + 1 + k, 97.6 + 0.2 * k];
+      const spine = -5 * k - 1.5 * breath;
+      const from = shoulder(hip, 0, spine);
+      const bow = 7 * Math.sin(Math.PI * k);
+      return { hip, pelvis: 0, spine, neck: -7 * k, feet: stood(x), hands: [reach(from, lerp(4, 182, k), 63.5 - bow), reach(from, lerp(1, 168, k), 63.3 - bow)], shadow: [x + 6, 78] };
+    },
+  }),
+};
+
+/* ---------------- baking ---------------- */
+
+function bakePose(pose: Pose): number[] {
+  const out = new Array<number>(CHANNELS).fill(0);
+  const put = (at: number, [px, up, turned]: Hand) => {
+    out[at] = px; out[at + 1] = FLOOR - up; out[at + 2] = turned === 'along' ? 0 : turned;
+  };
+  out[CH.hipX] = pose.hip[0]; out[CH.hipY] = FLOOR - pose.hip[1];
+  out[CH.pelvis] = pose.pelvis; out[CH.spine] = pose.spine ?? 0; out[CH.neck] = pose.neck ?? 0;
+  put(CH.footNX, pose.feet[0]); put(CH.footFX, pose.feet[1]);
+  put(CH.handNX, pose.hands[0]); put(CH.handFX, pose.hands[1]);
+  // A hand "along" its forearm: ask the solver where the forearm points and turn the hand the same way.
+  const angles = anglesOf(out);
+  const torso = out[CH.pelvis] + out[CH.spine];
+  if (pose.hands[0][2] === 'along') out[CH.handNR] = torso - angles[3] - angles[4];
+  if (pose.hands[1][2] === 'along') out[CH.handFR] = torso - angles[6] - angles[7];
+  out[CH.prop] = pose.prop ?? 0;
+  out[CH.shadowX] = pose.shadow[0]; out[CH.shadowW] = pose.shadow[1]; out[CH.shadowO] = 1;
+  return out;
+}
+
+function bake(id: ClipId, script: Script): CompiledClip {
+  const keys: number[][] = [];
+  for (let i = 0; i < SAMPLES; i += 1) {
+    const pose = bakePose(script.pose(i / SAMPLES));
+    const before = keys[i - 1];
+    // Keep turning hands continuous, so a sample never spins the long way round.
+    if (before) for (const at of [CH.handNR, CH.handFR]) pose[at] -= Math.round((pose[at] - before[at]) / 360) * 360;
+    keys.push(pose);
+  }
+  const step = script.ms / SAMPLES;
+  return {
+    id, movement: 'stand', label: id, anchor: 'nearAnkle', at: [0, 0], keys,
+    holds: keys.map(() => 0), travels: keys.map(() => step), eases: keys.map(() => 0), lag: keys[0].map(() => 0),
+    cycleMs: script.ms, stillIndex: Math.round(script.still * SAMPLES),
+  };
+}
+
+const baked = new Map<string, Movement>();
+
+/** The movement for a clip with what is held and leaned on. Baked once, on first use. */
+export function movementOf(clip: ClipId, prop: Prop = 'none', support: Support = 'none'): Movement {
+  const id = `${clip}:${prop}:${support}`;
+  const known = baked.get(id);
+  if (known) return known;
+  const script = SCRIPTS[clip]({ prop, support });
+  const made: Movement = {
+    id, clip: bake(clip, script), hold: script.hold ?? 'each', grip: script.grip ?? false, anchor: script.anchor ?? null, station: script.station ?? null,
+  };
+  baked.set(id, made);
+  return made;
+}
+
+/** The clearest single moment of a movement, as pose channels. */
+export function stillPoseOf(clip: ClipId, prop: Prop = 'none', support: Support = 'none'): readonly number[] {
+  const { clip: c } = movementOf(clip, prop, support);
+  return c.keys[c.stillIndex];
+}
+
+export const CLIP_IDS = Object.keys(SCRIPTS) as ClipId[];

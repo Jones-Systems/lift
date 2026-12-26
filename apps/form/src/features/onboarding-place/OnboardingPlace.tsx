@@ -12,9 +12,9 @@ import { useReduceMotion } from '../shared/motionProvider';
 import { PlaceFigure } from './figure/PlaceFigure';
 import { BOARD } from './figure/solve';
 import { Lab } from './Lab';
-import { PERSON_FEET, PERSON_HEIGHT, s, size } from './layoutTokens';
+import { PERSON_FEET, PERSON_HEIGHT, s, size } from './layout.tokens';
 import {
-  areasPhrase, buildFirstWorkout, DAY_NAMES, FIRST_ANSWERS, nextDay, onHold, ready, SAMPLE_ANSWERS, STEPS, STEP_IDS, type Answers, type MoveId, type FirstWorkout, type Slot, type StepId, usesWeight,
+  areaWords, buildFirstWorkout, DAY_NAMES, FIRST_ANSWERS, nextDay, onHold, ready, SAMPLE_ANSWERS, STEPS, STEP_IDS, type Answers, type MoveId, type FirstWorkout, type Slot, type StepId, usesWeight,
 } from './model';
 import { AboutYou, Evening, GearShelf, Gentle, GentleCheck, Hopes, Keep, LanternRow, LightChoice, PlaceChoice, PlanStage, Trail, Week, daysLine } from './moments';
 import { groundOf, paletteAt, wallOf, type Palette } from './paletteTokens';
@@ -64,7 +64,7 @@ function Flow({ initialStep }: { initialStep?: string }) {
   const insets = useSafeAreaInsets();
   const calm = useReduceMotion();
   const big = useBigText();
-  const short = frame.height < size.shortBelow;
+  const short = frame.height < size.shortBelow || frame.width < size.narrowBelow;
   const scroll = useRef<ScrollView | null>(null);
 
   const step = STEPS[index];
@@ -112,8 +112,7 @@ function Flow({ initialStep }: { initialStep?: string }) {
   function moment(): { title: string; lead: string; info?: InfoId; infoLabel?: string; controls: ReactNode; footer: ReactNode } {
     const go = (label = 'Carry on', extra?: ReactNode) => (
       <>
-        {open.ok ? null : <Words role="smallStrong" style={s.hint} accessibilityLiveRegion="polite">{open.hint}</Words>}
-        <PrimaryButton testID="place-continue" label={label} disabled={!open.ok} onPress={onward} />
+        <PrimaryButton testID="place-continue" label={open.ok ? label : open.hint} disabled={!open.ok} onPress={onward} />
         {extra}
       </>
     );
@@ -125,24 +124,24 @@ function Flow({ initialStep }: { initialStep?: string }) {
         footer: go('Step inside', <QuietButton testID="place-sign-in" label="I already have an account" onPress={() => show(STEP_IDS.indexOf('keep'))} />),
       };
       case 'light': return { title: 'How’s the light?', lead: 'Pick what’s easy on your eyes. The sun up top changes it any time.', info: 'light', infoLabel: 'About the two looks', controls: <LightChoice {...part} />, footer: go() };
-      case 'hopes': return { title: 'What do you want strength for?', lead: 'Pick up to three, and watch the view.', info: 'hopes', controls: <Hopes {...part} replies={HOPE_REPLY} />, footer: go() };
-      case 'trail': return { title: 'How much strength training have you done?', lead: 'There’s no wrong place on the trail.', info: 'trail', controls: <Trail {...part} replies={TRAIL_REPLY} />, footer: go() };
+      case 'hopes': return { title: 'What matters to you?', lead: 'Pick up to three, and watch the view.', info: 'hopes', controls: <Hopes {...part} replies={HOPE_REPLY} />, footer: go() };
+      case 'trail': return { title: 'How far along are you?', lead: 'With strength training. There’s no wrong place on the trail.', info: 'trail', controls: <Trail {...part} replies={TRAIL_REPLY} />, footer: go() };
       case 'week': return { title: 'Light the days that suit you.', lead: a.days.length >= 2 ? daysLine(a.days) : 'Light at least two.', info: 'week', infoLabel: 'How many days?', controls: <Week {...part} />, footer: go() };
       case 'place': return { title: 'Where will you move?', lead: a.place ? PLACE_REPLY[a.place] : 'Pick one and we’ll build it around you.', controls: <PlaceChoice {...part} replies={PLACE_REPLY} />, footer: go() };
       case 'gear': return { title: a.place === 'gym' ? 'What do you like to use?' : 'What’s already there?', lead: 'Tap what you have. It’ll find its spot.', info: 'gear', infoLabel: 'What this changes', controls: <GearShelf {...part} replies={GEAR_REPLY} />, footer: go() };
       case 'gentle':
-        if (sub === 'check') return { title: 'Is any of it new, severe or getting worse?', lead: `${areaWords()} If it is, we’ll suggest getting it checked first.`, info: 'gentle', controls: <GentleCheck {...part} />, footer: go() };
+        if (sub === 'check') return { title: 'Is any of it new, severe or getting worse?', lead: `For ${areaWords(a.areas)}. If it is, we’ll suggest getting it checked first.`, info: 'gentle', controls: <GentleCheck {...part} />, footer: go() };
         if (sub === 'rest') return {
           title: 'Let’s get that checked first.', lead: 'New, severe or worsening pain should be checked by a clinician before you train it.',
           controls: (
             <View style={s.stack}>
-              <Words role="strong" style={s.textCenter}>{`Until then, your plan skips movements that load your ${areasPhrase(a.areas)}. Everything else is still yours.`}</Words>
+              <Words role="strong" style={s.textCenter}>{`Until then, your plan ${a.areas.includes('other') ? 'keeps to the gentlest movements' : `skips movements that load ${areaWords(a.areas)}`}. Everything else is still yours.`}</Words>
               <QuietButton testID="place-urgent" icon="info" label="When to get urgent care" onPress={() => setSheet({ kind: 'info', id: 'urgent' })} />
             </View>
           ), footer: go('Carry on gently'),
         };
         return {
-          title: 'Anything we should work around?', lead: 'Old injuries, sore spots or surgeries. This isn’t a diagnosis.', info: 'gentle', controls: <Gentle {...part} />,
+          title: 'Anything to go easy on?', lead: 'Old injuries, sore spots or surgeries. This isn’t a diagnosis.', info: 'gentle', controls: <Gentle {...part} />,
           footer: go('Carry on', <QuietButton testID="place-skip" label="Skip this" onPress={() => { setA((c) => ({ ...c, areas: [], areasNone: false, areasSkipped: true, worsening: null, swaps: {} })); show(index + 1); }} />),
         };
       case 'you': return {
@@ -180,7 +179,6 @@ function Flow({ initialStep }: { initialStep?: string }) {
       }
     }
   }
-  function areaWords() { const words = areasPhrase(a.areas); return words && words !== 'other area' ? `About your ${words}.` : 'About what you told us.'; }
 
   /* ---------------- camera ---------------- */
 
@@ -204,6 +202,7 @@ function Flow({ initialStep }: { initialStep?: string }) {
           <Rooms place={place} />
           <Gear place={place} gear={index >= 6 ? a.gear : NONE} areas={index >= 7 ? a.areas : NONE} mat={step.id === 'evening'} />
           <Person step={step.id} sub={sub} a={a} plan={plan} at={at} zoom={shot.roomZoom} />
+          {place && !big ? <Veil height={headerHeight + (band?.top ?? 0) + size.veil} color={wallOf(p, place)} solid={headerHeight + (band?.top ?? 0)} /> : null}
           <View style={{ height: insets.top }} />
           <Header index={index} onBack={index > 0 || sub ? back : null} look={look} onLook={() => setA((c) => ({ ...c, look: look === 'clear' ? 'soft' : 'clear' }))} />
           <ScrollView ref={scroll} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" testID="place-scroll">
@@ -213,13 +212,13 @@ function Flow({ initialStep }: { initialStep?: string }) {
                   {step.id === 'welcome' ? <Words role="heading" ink="sky" testID="place-wordmark">form</Words> : null}
                 <View style={s.titleRow}>
                   <Words role={step.id === 'welcome' ? 'hero' : 'title'} ink="sky" accessibilityRole="header" style={s.fill}>{view.title}</Words>
-                  {view.info ? <InfoButton testID="place-info" about={view.infoLabel ?? 'Why we ask'} onPress={() => setSheet({ kind: 'info', id: view.info as InfoId })} /> : null}
+                  {view.info ? <View style={s.infoBeside}><InfoButton testID="place-info" about={view.infoLabel ?? 'Why we ask'} onPress={() => setSheet({ kind: 'info', id: view.info as InfoId })} /></View> : null}
                 </View>
                 <Words ink="sky" accessibilityLiveRegion="polite" testID="place-reply">{reply ?? view.lead}</Words>
                 </View>
               </Arrive>
             </View>
-            <View style={{ flexGrow: 1, minHeight: short ? size.minGapShort : size.minGap }} pointerEvents="none" />
+            <View style={{ flexGrow: 1, minHeight: short ? (DENSE.has(step.id) ? size.minGapDense : size.minGapShort) : size.minGap }} pointerEvents="none" />
             <View onLayout={measure('controls')} style={big ? { backgroundColor: groundOf(p, place) } : undefined}>
               <Arrive key={`c-${screen}`} part="controls" index={index}>
                 <View style={[s.controls, s.column]}>{view.controls}</View>
@@ -245,6 +244,9 @@ const CANVAS = { width: BOARD.width / BOARD.stand, height: BOARD.height / BOARD.
 
 const NONE: readonly never[] = [];
 
+/** Moments with the most to choose from give the picture a little less room on small phones. */
+const DENSE: ReadonlySet<StepId> = new Set<StepId>(['gear', 'gentle', 'you', 'hopes', 'evening']);
+
 /** Answers a reviewer sees when a link opens a later moment; the first moments start blank. */
 function sampleFor(step: StepId, sub: Sub): Answers {
   const at = STEP_IDS.indexOf(step);
@@ -265,17 +267,17 @@ function sampleFor(step: StepId, sub: Sub): Answers {
  */
 function shotFor(step: StepId, built: boolean, frame: { width: number; height: number }, top: number, bottom: number): Shot {
   const unit = Math.min(frame.width / L.world, L.maxUnit);
-  const gap = Math.max(size.minGapShort, Math.min(bottom, frame.height) - top);
+  const gap = Math.max(size.minGapDense, Math.min(bottom, frame.height) - top);
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
   if (built) {
     const near = step === 'gentle' || step === 'plan' ? 1.08 : step === 'evening' || step === 'keep' ? 0.96 : 1;
-    const z = clamp(gap / (415 * unit), 0.58, near);
+    const z = clamp(gap / (415 * unit), 0.5, near);
     const floor = top + gap - 92 * z * unit;
     return { x: step === 'you' ? 214 : step === 'keep' ? 178 : 195, zoom: z, roomZoom: z, floor, horizon: floor - 168 * z * unit };
   }
   const close = step === 'trail' ? 1.35 : step === 'week' ? 1.12 : step === 'hopes' ? 1.06 : 1;
   const zoom = clamp(gap / (225 * unit), 0.66, close);
-  const horizon = top + gap * (step === 'welcome' ? 0.6 : 0.72);
+  const horizon = top + gap * (step === 'welcome' ? 0.66 : 0.72);
   return { x: step === 'trail' ? 235 : step === 'light' ? 178 : 195, zoom, roomZoom: 0.9, horizon, floor: horizon + 168 * unit };
 }
 
@@ -326,6 +328,16 @@ function Arrive({ part, index, children }: { part: 'title' | 'controls'; index: 
   return <Reanimated.View style={style}>{children}</Reanimated.View>;
 }
 const direction = { last: 0, seen: false };
+
+/** The wall catches the light behind the words, so nothing on it runs through them. */
+function Veil({ height, solid, color }: { height: number; solid: number; color: string }) {
+  const id = `veil${color.slice(1)}`;
+  return (
+    <View style={[s.veil, { height }]} pointerEvents="none">
+      <Svg width="100%" height="100%"><Defs><LinearGradient id={id} x1={0} y1={0} x2={0} y2={1}><Stop offset={0} stopColor={color} stopOpacity={0.94} /><Stop offset={Math.max(0, solid - 14) / height} stopColor={color} stopOpacity={0.9} /><Stop offset={1} stopColor={color} stopOpacity={0} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>
+    </View>
+  );
+}
 
 /** Softens the edge where answers scroll out of view above the way on. */
 function Fade({ color }: { color: string }) {

@@ -1,9 +1,11 @@
-// The view: sky, sun and moon, hills, lake, meadow, and what the hopes and the trail add to it.
-import { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Path } from 'react-native-svg';
+// The view: sky, sun and moon, hills, lake, meadow, and what the hopes and the trail add to it. Back to front.
+import { memo, useEffect } from 'react';
+import { cancelAnimation, Easing, ReduceMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { Experience, GoalKey } from '../model';
-import { Layer, Timed } from './stage';
+import { Close, FarLand, Hill, Knoll, Lake, Meadow, Mist, Mountains, Ripples } from './landscapeLand';
+import { Clouds, Moon, RainFall, Rainbow, RainSky, Sky, Stars, Sun, useWeather } from './landscapeSky';
+import { time as T } from './landscapeTokens';
+import { useStage } from './stage';
 
 export type LandscapeProps = {
   /** Things the hopes add to the view. Each arrives in its own way when added and leaves quietly when removed. */
@@ -16,12 +18,36 @@ export type LandscapeProps = {
   rain: boolean;
 };
 
-export const Landscape = memo(function Landscape(_props: LandscapeProps) {
+export const Landscape = memo(function Landscape({ goals, moment, rain }: LandscapeProps) {
+  const { calm, light } = useStage();
+  const few = light.to.look === 'clear';
+  const day = useSharedValue(moment);
+  useEffect(() => {
+    if (day.value === moment) return;
+    cancelAnimation(day);
+    day.value = calm ? moment : withTiming(moment, { duration: T.sun, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.Never });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moment, calm]);
+  const { wet, shown } = useWeather(rain);
   return (
     <>
-      <Timed>{(p) => <View style={[StyleSheet.absoluteFill, { backgroundColor: p.skyLow }]} />}</Timed>
-      <Layer box={{ x: -200, y: -140, w: 790, h: 200 }} depth={0.4}>{(p) => <Path d="M-200 0 C0 -160 200 -60 390 -120 S560 -40 590 0 V60 H-200 Z" fill={p.hillFar} />}</Layer>
-      <Layer box={{ x: -200, y: 0, w: 790, h: 900 }}>{(p) => <Path d="M-200 60 H590 V900 H-200 Z" fill={p.meadow} />}</Layer>
+      <Sky />
+      <Stars on={moment >= 9} />
+      <Sun day={day} />
+      <Moon day={day} />
+      <Clouds few={few} />
+      <RainSky wet={wet} on={shown} />
+      <Mountains day={day} taller={goals.includes('build-muscle')} />
+      <Rainbow rain={rain} />
+      <FarLand />
+      <Lake day={day} wet={wet} few={few} />
+      <Ripples wet={wet} on={shown} />
+      <Mist day={day} />
+      <Knoll />
+      <Hill />
+      <Meadow />
+      <RainFall wet={wet} on={shown} />
+      <Close />
     </>
   );
 });

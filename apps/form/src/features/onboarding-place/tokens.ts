@@ -35,4 +35,4 @@ export const motion = {
   arrive: 420,
 } as const;
 
-export const textScale = { bigFrom: 1.4, displayCap: 1.5, bodyCap: 2, clearDisplay: 1.06, clearBody: 1.12 } as const;
+export const textScale = { bigFrom: 1.4, displayCap: 1.5, bodyCap: 2, clearDisplay: 1.06, clearBody: 1.12, shortDisplay: 0.88 } as const;
