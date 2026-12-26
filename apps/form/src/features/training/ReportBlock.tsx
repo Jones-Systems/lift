@@ -38,7 +38,7 @@ function rollingSeries(trends: Trends, history: History): StatsSeries['items'] {
     if (finished) finished.completedSessions++;
     for (const set of session.sets) {
       if (set.status !== 'confirmed') continue;
-      const group = bucket(set.createdAt);
+      const group = bucket(set.performedAt ?? set.createdAt);
       if (group) {
         group.confirmedSets++;
         group.repetitions += set.reps;

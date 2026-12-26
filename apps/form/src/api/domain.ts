@@ -38,6 +38,8 @@ export type Plan = Revision & {
 export type PerformedSet = Revision & {
   id: string; occurrenceId: string; setNumber: number; reps: number; weightKg: number;
   status: 'draft' | 'confirmed' | 'voided'; createdAt: string; updatedAt: string;
+  /** Only opted-in history supplies a corrected time. Write replies always omit it. */
+  performedAt?: string;
 };
 export type WorkoutSession = Revision & {
   id: string; planId: string; planRevision: number; status: 'active' | 'completed';

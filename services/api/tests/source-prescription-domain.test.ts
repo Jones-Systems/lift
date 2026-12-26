@@ -8,7 +8,7 @@ import { sourceProgressComparisonMigration, sourceFeedbackMigration } from '../s
 import { createCanonicalAccountWriter } from '../src/integration/account-modules/canonical-writer.js';
 import { createFirstPlanHost, type PreparedSourceFirstPlan } from '../src/integration/first-plan/index.js';
 import { normalizeSourceFirstPlanInput, sourcePrescriptionKey, type SourcePlanCandidate } from '../src/planning/first-plan/index.js';
-import { sourceSetCreate, sourceSetPatch, sourcePerformance, type SourcePrescriptionPlanFields, type SourcePerformance, type SourceSetCreate, type Profile } from '../src/schemas.js';
+import { savedSourceSet, sourceSetCreate, sourceSetPatch, sourcePerformance, type SourcePrescriptionPlanFields, type SourcePerformance, type SourceSetCreate, type Profile } from '../src/schemas.js';
 import { assertActive } from '../src/lifecycle/guards.js';
 import { buildAccountExport } from '../src/lifecycle/export.js';
 import { captureCurrentAnalysisWithinWrite } from '../src/integration/training-feedback/context-association.js';
@@ -263,6 +263,28 @@ test('mixed legacy and source repetition metrics retain known counts while incom
   assert.deepEqual(stats.coverage, { repetitionSets: 2, loadSets: 1, practiceSets: 0 });
   assert.deepEqual(stats.byExercise, [{ exerciseId: 'domain-0', confirmedSets: 2, repetitions: 12, volumeKg: null, maxWeightKg: null,
     coverage: { repetitionSets: 2, loadSets: 1, practiceSets: 0 } }]);
+});
+
+test('rollback export reads a timed source set with the original strict revision shape', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-02T04:59:00.000Z') });
+  const f = fixture(t), account = f.one.accountId, plan = f.domain.createSourcePlan(account, sourcePlan());
+  const session = f.domain.startSession(account, plan.id, 1);
+  t.mock.timers.tick(120_000);
+  const added = f.within(() => f.domain.createSet(account, session.id, {
+    version: 2, next: true, id: '00000000-0000-4000-8000-000000000001', status: 'confirmed',
+    schema: 'form.source-performed-set/v1', occurrenceId: session.occurrences[0]!.id,
+    performance: reported(7), performedAt: session.startedAt, clientNow: new Date().toISOString(),
+  }));
+  const exported = buildAccountExport(f.db, f.one, actor => assertActive(f.db, actor));
+  const rows = (JSON.parse(exported.json) as { records: { category: string; value: Record<string, unknown> }[] }).records;
+  assert.deepEqual(rows.find(row => row.category === 'setRevisions')!.value.data, added.set);
+  assert.deepEqual(rows.find(row => row.category === 'performedSets')!.value, { sessionId: session.id, ...added.set });
+  assert.ok(rows.some(row => row.category === 'identity' && row.value.accountId === account));
+  // The previous exporter passes the stored JSON straight to savedSourceSet, without projecting it first.
+  const raw = f.db.prepare('SELECT data FROM set_revisions WHERE account_id=? AND session_id=? AND set_id=? AND revision=1')
+    .pluck().get(account, session.id, added.set.id) as string;
+  assert.deepEqual(savedSourceSet.parse(JSON.parse(raw)), added.set);
+  assert.deepEqual(JSON.parse(raw), added.set);
 });
 
 test('timed source sets keep a strict receipt and export their corrected instant separately', t => {

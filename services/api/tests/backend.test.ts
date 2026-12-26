@@ -1101,6 +1101,33 @@ test('browser cookie/CORS contract: exact approved origin, credential headers, h
   }, { trustedOrigins: [website] });
 });
 
+test('only opted-in history adds corrected set times, including after an edit and restart', async t => {
+  await fixture(async f => {
+    const [token, other] = f.tokens!;
+    const plan = (await f.request('/v1/plans', token, 'POST', planBody, 'plan')).body;
+    const session = (await f.request('/v1/workout-sessions', token, 'POST', { planId: plan.id, expectedPlanRevision: 1 }, 'start')).body;
+    const path = `/v1/workout-sessions/${session.id}`, id = randomUUID();
+    const received = Date.parse(session.startedAt) + 60_000;
+    t.mock.timers.enable({ apis: ['Date'], now: received });
+    const fields = { reps: 5, weightKg: 20, status: 'confirmed' };
+    const added = await f.request(`${path}/sets`, token, 'POST', { ...fields, next: true, id, version: 2,
+      occurrenceId: session.occurrences[0].id, performedAt: '2026-11-02T04:15:00Z', clientNow: '2026-11-02T04:16:00Z' }, id);
+    const at = new Date(received).toISOString();
+    const set = { ...fields, id, occurrenceId: session.occurrences[0].id, setNumber: 1, revision: 1, createdAt: at, updatedAt: at };
+    assert.deepEqual(added.body, { set, sessionRevision: 2 });
+    const edited = await f.request(`${path}/sets/${id}`, token, 'PATCH', { ...fields, reps: 7, expectedRevision: 1 }, 'edit');
+    const current = { ...set, revision: 2, reps: 7 };
+    assert.deepEqual(edited.body, { set: current, sessionRevision: 3 });
+    await f.restart();
+    const legacy = (await f.request('/v1/history', token)).body;
+    assert.deepEqual(legacy.items[0].sets, [current]);
+    assert.deepEqual((await f.request(path, token)).body, legacy.items[0]);
+    assert.deepEqual((await f.request('/v1/history?setTiming=1', other)).body.items, []);
+    assert.deepEqual((await f.request('/v1/history?setTiming=1', token)).body.items[0].sets,
+      [{ ...current, performedAt: session.startedAt }]);
+  }, {}, true);
+});
+
 test('offline set receipt survives a clock refresh and completion, and only explicit consent adds a missing set', async () => {
   await fixture(async f => {
     const token = f.tokens![0];

@@ -735,7 +735,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.get('/v1/history', c => {
       const limit = z.coerce.number().int().min(1).max(50).parse(c.req.query('limit') ?? '20');
       const before = c.req.query('before'); if (before) z.string().min(1).max(256).parse(before);
-      return c.json(domain.history(account(c), limit, before));
+      return c.json(domain.history(account(c), limit, before, c.req.query('setTiming') === '1'));
     });
     app.get('/v1/stats', c => c.json(domain.stats(account(c))));
     app.route('/v1/stats', createTrainingStatsRoutes<Env>({ db, context: c => { const actor = c.get('accountContext'); assertActive(db, actor); return actor; } }));

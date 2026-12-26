@@ -273,11 +273,13 @@ function performance(value: unknown, object: Read): SourcePerformance {
   return repetitions ? Object.freeze({ schema, kind: 'repetitions', load: captured, reps: num(probe.reps, 0, 100) })
     : Object.freeze({ schema, kind: literal(probe.kind, ['controlled-practice']), load: captured });
 }
-function set(value: unknown, object: Read): SavedSet {
+function set(value: unknown, object: Read, includeTiming = false): SavedSet {
   const base = ['id', 'occurrenceId', 'setNumber', 'revision', 'status', 'createdAt', 'updatedAt'];
-  const probe = object(value, base, ['schema', 'performance', 'reps', 'weightKg']), source = has(probe, 'schema');
-  const row = exact(probe, [...base, ...(source ? ['schema', 'performance'] : ['reps', 'weightKg'])]);
+  const timing = includeTiming ? ['performedAt'] : [];
+  const probe = object(value, base, ['schema', 'performance', 'reps', 'weightKg', ...timing]), source = has(probe, 'schema');
+  const row = exact(probe, [...base, ...(source ? ['schema', 'performance'] : ['reps', 'weightKg'])], timing);
   const metadata = { id: id(row.id), occurrenceId: id(row.occurrenceId), setNumber: num(row.setNumber, 1, 100), revision: num(row.revision),
+    ...(has(row, 'performedAt') ? { performedAt: instant(row.performedAt) } : {}),
     status: literal(row.status, ['draft', 'confirmed', 'voided']), createdAt: instant(row.createdAt), updatedAt: instant(row.updatedAt) };
   if (source) {
     const schema = literal(row.schema, ['form.source-performed-set/v1', 'form.source-performed-set/v2']), parsed = performance(row.performance, object);
@@ -291,7 +293,7 @@ function set(value: unknown, object: Read): SavedSet {
   if (metadata.status === 'confirmed' && reps === 0) return invalid();
   return { ...metadata, reps, weightKg: num(row.weightKg, 0, 500, false) };
 }
-function session(value: unknown, object: Read): StoredWorkoutSession {
+function session(value: unknown, object: Read, includeTiming = false): StoredWorkoutSession {
   const row = object(value, ['id', 'planId', 'planRevision', 'revision', 'status', 'planSnapshot', 'occurrences', 'sets', 'startedAt', 'completedAt']);
   const snapshot = plan(row.planSnapshot, object);
   const metadata = { id: id(row.id), planId: id(row.planId), planRevision: num(row.planRevision), revision: num(row.revision),
@@ -304,7 +306,7 @@ function session(value: unknown, object: Read): StoredWorkoutSession {
     if (result.position !== index || result.itemId !== snapshot.items[index].id) return invalid();
     return result;
   };
-  const sets = unique(array(row.sets, item => set(item, object)), item => item.id);
+  const sets = unique(array(row.sets, item => set(item, object, includeTiming)), item => item.id);
   unique(sets, item => item.occurrenceId + ':' + item.setNumber);
   if ('schema' in snapshot) {
     const occurrences = unique(rows.map((entry, index) => {
@@ -484,7 +486,7 @@ function decode<T>(value: unknown, parse: (value: unknown) => T, scope?: PlanRea
 export const decodeSourcePerformance = (value: unknown): SourcePerformance => decode(value, value => performance(value, exact));
 export const decodePlan = (value: unknown): StoredPlan => decode(value, value => plan(value, exact));
 export const decodeWorkoutSession = (value: unknown): StoredWorkoutSession => decode(value, value => session(value, exact));
-export const decodePerformedSet = (value: unknown): SavedSet => decode(value, value => set(value, exact));
+export const decodePerformedSet = (value: unknown, from?: 'history'): SavedSet => decode(value, value => set(value, exact, from === 'history'));
 export const decodeSetReceipt = (value: unknown): StoredSetReceipt => decode(value, value => {
   const row = exact(value, ['set', 'sessionRevision']);
   return { set: set(row.set, exact), sessionRevision: num(row.sessionRevision) };
@@ -496,7 +498,7 @@ export const decodeHistory = (value: unknown): StoredHistory => decode(value, va
   const row = object(value, ['items', 'nextBefore']);
   const nextBefore = row.nextBefore === null ? null : text(row.nextBefore, 1, 512);
   if (nextBefore !== null && !/^[A-Za-z0-9_-]+$/.test(nextBefore)) return invalid();
-  return { items: unique(array(row.items, item => session(item, object)), item => item.id), nextBefore };
+  return { items: unique(array(row.items, item => session(item, object, true)), item => item.id), nextBefore };
 });
 export const decodeStats = (value: unknown): StoredStats => decode(value, stats);
 export const decodeTrends = (value: unknown): Trends => decode(value, value => {

@@ -72,7 +72,7 @@ function setOptions(value?: SetCreateOptions) {
 }
 function sourceSet(value: unknown, input = false): SourcePerformedSet {
   let set: ReturnType<typeof decodePerformedSet>;
-  try { set = decodePerformedSet(value); }
+  try { set = decodePerformedSet(value, input ? 'history' : undefined); }
   catch (error) { if (input) return badInput(); throw error; }
   if (!('schema' in set)) return input ? badInput() : badReceipt();
   return set;
@@ -228,7 +228,7 @@ export function createSourceTrainingResources(request: GuardedRequest, assertCur
     },
     history: (before?: string) => {
       if (before !== undefined && (typeof before !== 'string' || !/^[A-Za-z0-9_-]{1,512}$/.test(before))) return badInput();
-      return read(`/v1/history${before === undefined ? '' : `?before=${encodeURIComponent(before)}`}`, decodeHistory);
+      return read(`/v1/history?setTiming=1${before === undefined ? '' : `&before=${encodeURIComponent(before)}`}`, decodeHistory);
     },
     stats: () => read('/v1/stats', decodeStats),
   });

@@ -1,4 +1,5 @@
 import { logicalExerciseSql } from '../custom-exercises/resolution.js';
+import { timingJoin } from '../set-timing.js';
 import type { Sqlite } from '../storage.js';
 import { DomainError } from '../errors.js';
 import { addCalendarDays, assertCivilDate, firstInstantOnOrAfter, isoWeekday } from '../activity/calendar.js';
@@ -8,11 +9,11 @@ import type {
   StatsBucket, StatsCoverage, Streak,
 } from './schemas.js';
 
-// Read-only aggregation over sets, their initial revisions, occurrences and workouts. Only
+// Read-only aggregation over sets, their timing, occurrences and workouts. Only
 // `confirmed` sets count; draft and voided sets never do. Confirmed sets in an active session count,
 // as in `GET /v1/stats`. SQLite does the totalling, so a long history is never copied into JavaScript.
 //
-// Dates: use the corrected tap time from the first immutable revision, or receipt time for older sets.
+// Dates: use the corrected tap time when present, or receipt time for older sets.
 // A late set can be dated after its workout finished, so completion cannot bound the set query.
 // A finished workout is dated by `completed_at`, an exercise-series point by its session's
 // `started_at`, and each best set in it by that set. Periods begin at the first instant of a
@@ -96,13 +97,11 @@ function allMetrics(db: Sqlite, accountId: string): Metrics {
   return db.prepare(`SELECT ${setColumns(db).metrics} FROM performed_sets s WHERE s.account_id=? AND s.status='confirmed'`).get(accountId) as Metrics;
 }
 
-// Revision one is keyed by account, workout and set. Old revisions and rows without history use created_at.
-const firstRevision = `LEFT JOIN (SELECT account_id,session_id,set_id,json_extract(data,'$.performedAt') AS performed_at
-  FROM set_revisions WHERE revision=1) r ON r.account_id=s.account_id AND r.session_id=s.session_id AND r.set_id=s.id`;
-const setTime = 'COALESCE(r.performed_at,s.created_at)';
-/** Filter out earlier receipts before reading revisions. A corrected time can only move a set earlier. */
+const timing = timingJoin('s.id');
+const setTime = 'COALESCE(timing.performed_at,s.created_at)';
+/** Filter out earlier receipts before reading timing. A corrected time can only move a set earlier. */
 const setsBetween = `workout_sessions w INDEXED BY workout_history CROSS JOIN performed_sets s ON s.account_id=w.account_id AND s.status='confirmed' AND s.session_id=w.id
-  ${firstRevision} WHERE w.account_id=@accountId AND w.started_at<@to AND s.created_at>=@from AND ${setTime}>=@from AND ${setTime}<@to`;
+  ${timing} WHERE w.account_id=@accountId AND w.started_at<@to AND s.created_at>=@from AND ${setTime}>=@from AND ${setTime}<@to`;
 
 /** The first instant of a civil date in the zone, in the stored timestamp format. */
 export const instantOf = (date: string, zone: string): string => new Date(firstInstantOnOrAfter(date, zone)).toISOString();
@@ -119,7 +118,7 @@ function readSessionSets(db: Sqlite, accountId: string, exerciseId: string, sess
   const { reps, isSource, practice } = setColumns(db);
   const rows = db.prepare(`SELECT s.id AS setId,s.session_id AS sessionId,${setTime} AS performedAt,${logicalExerciseSql} AS exerciseId,
       ${reps} AS reps,s.weight_kg AS weightKg,${isSource} AS source,${practice} AS practice
-    FROM performed_sets s ${firstRevision} JOIN session_occurrences o ON o.account_id=s.account_id AND o.session_id=s.session_id AND o.id=s.occurrence_id
+    FROM performed_sets s ${timing} JOIN session_occurrences o ON o.account_id=s.account_id AND o.session_id=s.session_id AND o.id=s.occurrence_id
     WHERE s.account_id=? AND s.status='confirmed' AND s.session_id=? AND ${logicalExerciseSql}=? ORDER BY performedAt,s.id`)
     .all(accountId, sessionId, exerciseId) as (Omit<ConfirmedSet, 'source' | 'practice'> & { source: number; practice: number })[];
   return rows.map(row => ({ ...row, source: !!row.source, practice: !!row.practice }));
@@ -146,7 +145,7 @@ export function readRecords(db: Sqlite, accountId: string, exerciseId: string | 
   const rounded = (value: string) => `CAST((${value})*100+0.5 AS INTEGER)/100.0`;
   const rows = db.prepare(`WITH loaded AS (SELECT s.id AS setId,s.session_id AS sessionId,${setTime} AS performedAt,${logicalExerciseSql} AS exerciseId,s.reps,s.weight_kg AS weightKg,
       CASE WHEN s.reps=1 THEN ${rounded('s.weight_kg')} WHEN s.reps BETWEEN 2 AND ${E1RM_MAX_REPS} THEN ${rounded('s.weight_kg*(1+s.reps/30.0)')} END AS e1rmKg
-      FROM performed_sets s ${firstRevision} CROSS JOIN session_occurrences o ON o.account_id=s.account_id AND o.session_id=s.session_id AND o.id=s.occurrence_id
+      FROM performed_sets s ${timing} CROSS JOIN session_occurrences o ON o.account_id=s.account_id AND o.session_id=s.session_id AND o.id=s.occurrence_id
       WHERE s.account_id=@accountId AND s.status='confirmed' AND s.weight_kg>0 AND s.reps IS NOT NULL AND (@exerciseId IS NULL OR ${logicalExerciseSql}=@exerciseId)),
     compared AS (SELECT *,max(weightKg) OVER earlier AS weightBefore,max(e1rmKg) OVER earlier AS e1rmBefore FROM loaded
       WINDOW earlier AS (PARTITION BY exerciseId ORDER BY performedAt,setId ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING))

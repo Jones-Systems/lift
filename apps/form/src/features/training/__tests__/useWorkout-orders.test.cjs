@@ -509,6 +509,17 @@ test('a stored set of another kind of workout is set aside once the server refus
   }
 });
 
+test('timed history enriches a receipt at the same revision and survives a newer untimed edit', () => {
+  const set = { id: 'set-1', revision: 1, reps: 5 }, performedAt = '2026-11-02T04:15:00.000Z';
+  const receipt = { revision: 2, status: 'active', sets: [set] };
+  const history = { ...receipt, sets: [{ ...set, performedAt }] };
+  const edit = { ...receipt, revision: 3, sets: [{ ...set, revision: 2, reps: 7 }] };
+  assert.deepEqual(model.mergeSession(receipt, history), history);
+  for (const [first, second] of [[history, edit], [edit, history]]) {
+    assert.deepEqual(model.mergeSession(first, second).sets, [{ ...edit.sets[0], performedAt }]);
+  }
+});
+
 test('a late read takes nothing back, also once the workout is finished', async () => {
   const w = await play(['log', 'otherFinish', 'lag', 'check', 'change', 'arrive']);
   assert.equal(w.view.session.status, 'completed'); assert.deepEqual(w.view.session.sets, w.server.sets);

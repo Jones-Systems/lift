@@ -79,6 +79,18 @@ test('additive facade preserves full source plans, start, session, history and n
   assert.equal(f.calls[1].headers['Idempotency-Key'], 'original-key');
 });
 
+test('history requests corrected times on every page without admitting them in write replies', async () => {
+  const timed = saved(draft(8), { performedAt: date, createdAt: '2026-10-11T12:01:00.000Z' });
+  const answer = { items: [session({ sets: [timed] })], nextBefore: 'older' };
+  const f = await fixture(call => call.method === 'POST' ? { set: timed, sessionRevision: 5 } : answer);
+  assert.deepEqual(await f.source.history(), answer);
+  assert.deepEqual(await f.source.history('older'), answer);
+  assert.deepEqual(f.calls.map(call => new URL(call.url).search), ['?setTiming=1', '?setTiming=1&before=older']);
+  await assert.rejects(f.source.addSet(session(), draft(8), 'key-1'), invalidWrite);
+  timed.performedAt = 'Sunday';
+  await assert.rejects(f.source.history(), error => error.code === 'training_response_invalid' && !error.effectUnknown);
+});
+
 test('actual source add sends practice without numeric fillers and draft zero as an explicit repetition', async () => {
   for (const value of [draft(), draft(0, 'draft'), draft(8)]) {
     const f = await fixture(() => ({ set: saved(value), sessionRevision: 5 }));
@@ -121,7 +133,7 @@ test('malformed or mismatched write receipts stay unknown instead of acknowledgi
 });
 
 test('source edit and void preserve exact set identity, performance and original expected revision', async () => {
-  const before = saved(draft(8));
+  const before = saved(draft(8), { performedAt: date });
   const f = await fixture(call => ({ set: saved(call.url.endsWith('/void') ? draft(8) : draft(9),
     { revision: 2, status: call.url.endsWith('/void') ? 'voided' : 'confirmed' }), sessionRevision: 6 }));
   const { occurrenceId, setNumber, ...changes } = draft(9);
