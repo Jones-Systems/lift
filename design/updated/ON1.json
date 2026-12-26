@@ -6,10 +6,10 @@
   "summary": "One continuous scene runs from first light to evening, and every answer changes the place itself.",
   "changes": [
     "The picture fills the whole screen, and the questions sit right on the ground of it.",
-    "Each hope adds something to the view, and choosing home, outside or a gym builds that place around you.",
-    "Equipment and gentle touches for sore spots arrive in the room as you pick them.",
+    "Every answer changes the place: hopes shape the view, longer sessions row a boat further, and home, outside or a gym is built around you.",
+    "One person walks in, sits with you through the questions, shows each movement and is still there in the evening.",
     "Small question marks explain why each thing is asked, and every sensitive question can be skipped.",
-    "Your first plan gives a reason for every movement, and you can swap any of them.",
+    "What you hope for decides where your first plan starts, a sore spot that needs checking is rested, and you can swap movements.",
     "The first workout waits for you. It only opens after you say yes to a list of what’s in it."
   ],
   "build": {
@@ -20,6 +20,10 @@
     {
       "title": "First light: welcome",
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=welcome"
+    },
+    {
+      "title": "Welcome back: signing in",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=welcome-signin"
     },
     {
       "title": "How’s the light? Standard or easier to see",
@@ -58,7 +62,7 @@
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=gear"
     },
     {
-      "title": "Anything to be careful about",
+      "title": "Any sore spots",
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=gentle"
     },
     {
