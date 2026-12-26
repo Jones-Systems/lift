@@ -122,6 +122,6 @@ export const STUDIO_NOTES: Record<StudioThemeId, string> = {
   '06': 'A ruled grid with tabular figures: red is the one primary colour, and the destructive action is black.',
   '07': 'Saved is blue with a check, a change is tangerine with arrows, a problem is crimson with a bar, and the focus ring is ink.',
   '08': 'A ruled logbook with darker ink, a distinct rust problem state and the editorial Progress.',
-  '09': 'Crisper control edges, larger hit targets and a thicker focus ring, checked at 200% text.',
-  '10': 'Twilight depth with a soft glow instead of neon, and warning and problem states with their own hues.',
+  '09': 'Daylight: big sunny shapes and letters drawn for low vision. What matters comes closer; an Aa button enlarges everything.',
+  '10': 'Twilight: threads and orbs of light on an evening sky, and a figure of light you can drag round.',
 };

@@ -1,0 +1,68 @@
+{
+  "code": "T10",
+  "title": "Luminous Pulse: Twilight",
+  "state": "draft",
+  "summary": "A calm evening Form made of light, where a glowing pulse travels to whatever comes next.",
+  "changes": [
+    "The exercise figure is now made of light and has real depth, so you can drag it round and see the move from any side.",
+    "Boxes and lines are gone: your week is an arc of lights and your plan is a winding thread you can open.",
+    "Opening Workout now shows you what is in it first, and nothing starts until you say so.",
+    "Logging a set sends a pulse of light to that set, and rest is a breathing light you can follow and touch.",
+    "Progress draws weight lifted as a ribbon of light and minutes as rays, with exercise snacks as warm sparks, and History has its own screen.",
+    "Pausing offers help, and the coach always has a text box and ideas to start with."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&direction=a&theme=10&screen=today"
+    },
+    {
+      "title": "Today, workout under way",
+      "path": "?gallery=1&direction=a&theme=10&screen=today&state=during"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&direction=a&theme=10&screen=plan"
+    },
+    {
+      "title": "Workout, ready to start",
+      "path": "?gallery=1&direction=a&theme=10&screen=workout"
+    },
+    {
+      "title": "Workout, logging a set",
+      "path": "?gallery=1&direction=a&theme=10&screen=workout&state=active"
+    },
+    {
+      "title": "Workout, resting",
+      "path": "?gallery=1&direction=a&theme=10&screen=workout&state=rest"
+    },
+    {
+      "title": "Workout, paused for help",
+      "path": "?gallery=1&direction=a&theme=10&screen=workout&state=pause"
+    },
+    {
+      "title": "Workout, finished",
+      "path": "?gallery=1&direction=a&theme=10&screen=workout&state=finish"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&direction=a&theme=10&screen=coach"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&direction=a&theme=10&screen=progress"
+    },
+    {
+      "title": "History",
+      "path": "?gallery=1&direction=a&theme=10&screen=progress&state=history"
+    },
+    {
+      "title": "One past workout",
+      "path": "?gallery=1&direction=a&theme=10&screen=progress&state=record"
+    }
+  ]
+}

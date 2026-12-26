@@ -6,6 +6,8 @@ import { galleryPages, GalleryPageView, galleryReachable } from './gallery/regis
 import type { DirectionId, ScreenId, VariantProps } from './types';
 import VariantA from './variants/a';
 import { TextScaleOverride } from './variants/a/theme';
+import { variantTheme } from './features/shared/tokens';
+import { ownThemeApp } from './themes/t09t10core';
 import VariantB from './variants/b';
 import VariantC from './variants/c';
 
@@ -155,7 +157,9 @@ function GalleryShellContent() {
   if (!route) return <View style={styles.fill} />;
   if (route.page !== undefined) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
   if (!route.direction) return <Hub onOpen={open} />;
-  const Variant = VARIANTS[route.direction];
+  // Themes 09 and 10 have an app of their own; every other theme keeps the shared one.
+  const own = route.direction === 'a' && !route.showcase ? ownThemeApp(variantTheme?.id) : null;
+  const Variant = own ?? VARIANTS[route.direction];
   const scale = webTextScale();
   const screen = (
     <Variant

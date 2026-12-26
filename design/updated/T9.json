@@ -1,0 +1,68 @@
+{
+  "code": "T9",
+  "title": "Clear Access: Daylight",
+  "state": "draft",
+  "summary": "A bright, sunny Form made for easier seeing, where whatever matters most comes closer to you.",
+  "changes": [
+    "Everything is bigger and clearer: friendly letters made for low vision, strong contrast, and an Aa button on the main screens that enlarges all text at once.",
+    "Today puts your week at the top, then a sunny poster of today's workout with a big Start button, all without scrolling.",
+    "Opening Workout now shows you what is in it first, and nothing starts until you say so.",
+    "Rest has a sun crossing the sky, and finishing a workout is a real celebration you can open in your history.",
+    "Progress has real charts of weight lifted and minutes, with exercise snacks counted, and History has its own easy-to-scan screen.",
+    "Pausing offers help, and the coach always has a text box and ideas to start with."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&direction=a&theme=09&screen=today"
+    },
+    {
+      "title": "Today, workout under way",
+      "path": "?gallery=1&direction=a&theme=09&screen=today&state=during"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&direction=a&theme=09&screen=plan"
+    },
+    {
+      "title": "Workout, ready to start",
+      "path": "?gallery=1&direction=a&theme=09&screen=workout"
+    },
+    {
+      "title": "Workout, logging a set",
+      "path": "?gallery=1&direction=a&theme=09&screen=workout&state=active"
+    },
+    {
+      "title": "Workout, resting",
+      "path": "?gallery=1&direction=a&theme=09&screen=workout&state=rest"
+    },
+    {
+      "title": "Workout, paused for help",
+      "path": "?gallery=1&direction=a&theme=09&screen=workout&state=pause"
+    },
+    {
+      "title": "Workout, finished",
+      "path": "?gallery=1&direction=a&theme=09&screen=workout&state=finish"
+    },
+    {
+      "title": "Coach",
+      "path": "?gallery=1&direction=a&theme=09&screen=coach"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&direction=a&theme=09&screen=progress"
+    },
+    {
+      "title": "History",
+      "path": "?gallery=1&direction=a&theme=09&screen=progress&state=history"
+    },
+    {
+      "title": "One past workout",
+      "path": "?gallery=1&direction=a&theme=09&screen=progress&state=record"
+    }
+  ]
+}
