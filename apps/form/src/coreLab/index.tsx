@@ -6,6 +6,8 @@ import { MotionProvider, useReduceMotion } from '../features/shared/motionProvid
 import { IllustrationProvider } from '../features/shared/illustration';
 import { haptic } from '../features/shared/motion';
 import { AthleteEdition, studioAthlete } from './athlete';
+import { moveFor } from './athlete3d/moves';
+import { warmAthlete } from './athlete3d/Turntable';
 import { dawn } from './dawn';
 import { pace } from './pace';
 import { grove } from './grove';
@@ -115,6 +117,10 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
   const back = () => navigate(old => old.length > 1 ? old.slice(0, -1) : ['today']);
   const go = (to: Tab | 'ready') => navigate(to === 'today' ? ['today'] : ['today', to]);
   const plan = useMemo(() => makePlan(profile), [profile]);
+  // The figure is ready before the first set opens.
+  useEffect(() => {
+    if (route === 'ready') warmAthlete(plan.moves.flatMap(move => moveFor(move.movement, false) ?? []));
+  }, [plan, route]);
   const now = Date.now();
   const week = weeklyTotal(history, now);
   const latest = history.find(r => sameDay(r.savedAt!, now)) ?? null;

@@ -12,6 +12,7 @@ import type { Session, Theme, WorkoutProps } from '../contract';
 import { Action, Back, DockEdge, Type, useScrollEdge } from '../kit';
 import { Meadow } from '../pieces/Meadow';
 import { SetTrail } from '../pieces/SetTrail';
+import { reportWorkout } from '../previewScreen';
 import { useStudioFontScale } from '../typeScale';
 import { Break, BreakAction, LinkButton, Review } from './Breaks';
 import { GroveFinish } from './GroveFinish';
@@ -285,6 +286,8 @@ function WorkoutSession(props: WorkoutProps) {
   useEffect(() => {
     warmAthlete([...session.plan.moves.flatMap(move => moveFor(move.movement, false) ?? []), 'breathe', 'cheer']);
   }, [session.plan]);
+  const part = showReview ? 'Review' : screen === 'paused' ? 'Paused' : !next ? 'Finished' : working ? 'Workout' : 'Rest';
+  useEffect(() => reportWorkout(part), [part]);
   const metadata = !showReview && (
     <View style={[s.metadata, short && s.metadataShort]}>
       <Type theme={theme} role="caption" color={theme.muted} style={{ fontFamily: theme.bold }}>
