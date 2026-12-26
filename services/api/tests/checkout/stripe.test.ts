@@ -1099,15 +1099,53 @@ test('a refund revocation is requalified before DELETE and still cancels when it
     const f = fixture(t);
     await f.bind();
     Object.assign(f.charge, { refunded: true, amount_refunded: 2000 });
-    const created = predates ? at : f.subscription.current_period_end;
+    // The second case resets billing early, so the stale read still looks like a current period.
+    const created = predates ? at : at + 1800;
     assert.equal((await f.send(f.event('charge.refunded', f.charge, 2, { created }))).code, 'stripe_revoked');
     const { nextCharge } = f.renew();
+    if (!predates) f.subscription.current_period_start = created;
     Object.assign(nextCharge, { refunded: false, amount_refunded: 0 });
     await f.service().sendCancellations();
     assert.equal(deletes(f), Number(predates));
     assert.deepEqual(cancellation(f), predates ? { status: 'canceled', revoked: 1, state: 'canceled' }
       : { status: 'active', revoked: 1, state: 'unknown' });
   }
+});
+
+test('a refund found by recovery still cancels after a failed DELETE and a renewal, without any event', async t => {
+  const f = fixture(t);
+  await f.checkout();
+  f.finish();
+  Object.assign(f.charge, { refunded: true, amount_refunded: 2000 });
+  await assert.rejects(f.resume(), { code: 'stripe_checkout_closed' });
+  const succeed = f.state.cancel;
+  f.state.cancel = () => new Response(null, { status: 503 });
+  await f.service().sendCancellations();
+  assert.deepEqual(cancellation(f), { status: 'active', revoked: 1, state: 'unknown' });
+  const { nextCharge } = f.renew();
+  Object.assign(nextCharge, { refunded: false, amount_refunded: 0 });
+  f.state.cancel = succeed;
+  await f.service().sendCancellations();
+  assert.deepEqual(cancellation(f), { status: 'canceled', revoked: 1, state: 'canceled' });
+  assert.deepEqual(f.db.prepare('SELECT * FROM stripe_web_events').all(), []);
+});
+
+test('an old refund after a renewal waits for a current read even when the local clock runs behind', async t => {
+  const f = fixture(t);
+  await f.bind();
+  const stale = { ...f.subscription };
+  f.renew();
+  const renewedAt = f.state.now;
+  f.state.now -= 5;
+  Object.assign(f.charge, { refunded: true, amount_refunded: 2000 });
+  const refund = f.event('charge.refunded', f.charge, 2, { created: renewedAt });
+  f.responses['subscriptions/sub_one'] = stale;
+  assert.equal((await f.send(refund)).code, 'stripe_refund_period_unknown');
+  assert.deepEqual(cancellation(f), { status: 'active', revoked: 0, state: null });
+  f.state.now = renewedAt;
+  f.responses['subscriptions/sub_one'] = f.subscription;
+  assert.equal((await f.send(refund)).code, 'stripe_historical_refund');
+  assert.equal(f.observe().entitlement?.active, true);
 });
 
 test('a webhook cannot confirm a cancellation from a subscription with a different creation time', async t => {

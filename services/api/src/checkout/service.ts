@@ -311,11 +311,13 @@ export class StripeWebPurchases {
 
   // Before an irreversible DELETE, a refund must cover the period now being billed, or have been
   // recorded before that period began. Otherwise a stale read may have blamed a paid renewal for it.
+  // Checkout recovery revokes without an event, but only inside the refunded period, so that one stands.
   async #revocationApplies(client: StripeClient, row: Cancellation, remote: SubscriptionState): Promise<boolean> {
     if (row.suppressed || this.db.prepare("SELECT 1 FROM stripe_web_disputes WHERE namespace=? AND subscription_id=? AND status='lost'")
       .get(this.#ns, row.subscription_id)) return true;
-    if (this.db.prepare("SELECT 1 FROM stripe_web_events WHERE namespace=? AND subscription_id=? AND code='stripe_revoked' AND created<?")
-      .get(this.#ns, row.subscription_id, remote.periodStart)) return true;
+    const recorded = this.db.prepare("SELECT min(created) FROM stripe_web_events WHERE namespace=? AND subscription_id=? AND code='stripe_revoked'")
+      .pluck().get(this.#ns, row.subscription_id) as number | null;
+    if (recorded === null || recorded < remote.periodStart) return true;
     if (!remote.latestInvoice) return false;
     const invoice = invoiceFacts(await client.get('invoices', remote.latestInvoice), this.#config);
     if (!invoice.chargeId || invoice.customerId !== row.customer_id || invoice.subscriptionId !== row.subscription_id) return false;
@@ -377,8 +379,9 @@ export class StripeWebPurchases {
       || (reservation.subscription_id !== null && reservation.subscription_id !== sub)))
       return outcome('rejected', 'stripe_checkout_unbound');
     // An active subscription whose period has ended is a stale read. The refunded charge may precede a paid renewal.
+    // The event's own time also counts, since this server's clock can run behind Stripe's.
     if (facts.refund?.fullyRefunded && facts.state?.status === 'active'
-      && (!Number.isSafeInteger(now) || facts.state.periodEnd * 1000 <= now))
+      && (!Number.isSafeInteger(now) || facts.state.periodEnd * 1000 <= now || (receipt && receipt.created >= facts.state.periodEnd)))
       return outcome('pending', 'stripe_refund_period_unknown');
     let accountId: string;
     if (current) {
