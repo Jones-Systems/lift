@@ -1,0 +1,92 @@
+{
+ "id": "romanian-deadlift",
+ "version": 1,
+ "movement": "hinge",
+ "label": "Romanian deadlift",
+ "source": "Hand-authored for this design from a coaching description of the movement; joint angles solved from the rig's limb lengths, then checked for floor contact and balance. No motion capture, video or third-party animation data.",
+ "anchor": {
+  "contact": "nearAnkle",
+  "at": [106, 220]
+ },
+ "planted": [
+  "nearToe",
+  "nearHeel",
+  "farToe",
+  "farHeel"
+ ],
+ "stillKey": "bottom",
+ "lag": {
+  "neck": 0.06
+ },
+ "keys": [
+  {
+   "id": "stand",
+   "holdMs": 500,
+   "toNextMs": 1700,
+   "ease": "inOut",
+   "angles": {
+    "pelvis": 0,
+    "spine": 0,
+    "neck": 0,
+    "shoulderNear": -2.61,
+    "elbowNear": 17.18,
+    "wristNear": 0,
+    "shoulderFar": 0.55,
+    "elbowFar": 14.28,
+    "wristFar": 0,
+    "hipNear": 3.74,
+    "kneeNear": 7.64,
+    "ankleNear": 3.91,
+    "hipFar": 3.74,
+    "kneeFar": 7.64,
+    "ankleFar": 3.91
+   }
+  },
+  {
+   "id": "bottom",
+   "holdMs": 300,
+   "toNextMs": 700,
+   "ease": "in",
+   "angles": {
+    "pelvis": 68,
+    "spine": 4,
+    "neck": -20,
+    "shoulderNear": 60.08,
+    "elbowNear": 0.64,
+    "wristNear": 0,
+    "shoulderFar": 62.5,
+    "elbowFar": 1.1,
+    "wristFar": 0,
+    "hipNear": 105.91,
+    "kneeNear": 44.55,
+    "ankleNear": 6.64,
+    "hipFar": 105.91,
+    "kneeFar": 44.55,
+    "ankleFar": 6.64
+   }
+  },
+  {
+   "id": "rising",
+   "holdMs": 0,
+   "toNextMs": 700,
+   "ease": "out",
+   "angles": {
+    "pelvis": 34,
+    "spine": 2,
+    "neck": -10,
+    "shoulderNear": 28.74,
+    "elbowNear": 8.91,
+    "wristNear": 0,
+    "shoulderFar": 31.53,
+    "elbowFar": 7.69,
+    "wristFar": 0,
+    "hipNear": 54.83,
+    "kneeNear": 26.1,
+    "ankleNear": 5.28,
+    "hipFar": 54.83,
+    "kneeFar": 26.1,
+    "ankleFar": 5.28
+   }
+  }
+ ]
+}

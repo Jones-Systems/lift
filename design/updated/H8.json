@@ -1,0 +1,106 @@
+{
+  "code": "H8",
+  "new": true,
+  "title": "The good notebook",
+  "state": "draft",
+  "summary": "Form’s muted version, called Composed: a personal training notebook in warm browns with graceful lettering, shown beside the friendly version with the same person’s data.",
+  "changes": [
+    "Text is larger by default and has more space around it, and headings use a graceful serif.",
+    "Every workout grows its own printed ornament, one leaf for each set you finish, and it stays with that workout in your history.",
+    "Pages turn like a book, so you can turn back to earlier workouts; there is less movement than in the friendly version and nothing bounces.",
+    "Charts open with a plain sentence that says what they show, and the numbers sit on the chart itself.",
+    "It asks once before anything that matters, such as finishing early or removing a movement.",
+    "Version, detail, exercise figure and your own arrangement are four separate choices, and none of them touches a workout in progress."
+  ],
+  "build": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 npx expo export --platform web --output-dir dist/h8 (output folder: apps/form/dist/h8)",
+  "screens": [
+    {
+      "title": "Muted: Choosing a version",
+      "path": "?journey=h8&look=composed&screen=choose"
+    },
+    {
+      "title": "Muted: Today",
+      "path": "?journey=h8&look=composed&screen=today"
+    },
+    {
+      "title": "Friendly: Today",
+      "path": "?journey=h8&look=friendly&screen=today"
+    },
+    {
+      "title": "Muted: Today, during a workout",
+      "path": "?journey=h8&look=composed&screen=today-active"
+    },
+    {
+      "title": "Friendly: Today, during a workout",
+      "path": "?journey=h8&look=friendly&screen=today-active"
+    },
+    {
+      "title": "Muted: Confirm the workout",
+      "path": "?journey=h8&look=composed&screen=confirm"
+    },
+    {
+      "title": "Muted: Working set",
+      "path": "?journey=h8&look=composed&screen=set"
+    },
+    {
+      "title": "Friendly: Working set",
+      "path": "?journey=h8&look=friendly&screen=set"
+    },
+    {
+      "title": "Muted: Rest",
+      "path": "?journey=h8&look=composed&screen=rest"
+    },
+    {
+      "title": "Muted: Paused",
+      "path": "?journey=h8&look=composed&screen=pause"
+    },
+    {
+      "title": "Muted: Finish",
+      "path": "?journey=h8&look=composed&screen=finish"
+    },
+    {
+      "title": "Muted: One movement",
+      "path": "?journey=h8&look=composed&screen=movement"
+    },
+    {
+      "title": "Muted: Progress",
+      "path": "?journey=h8&look=composed&screen=progress"
+    },
+    {
+      "title": "Friendly: Progress",
+      "path": "?journey=h8&look=friendly&screen=progress"
+    },
+    {
+      "title": "Muted: History",
+      "path": "?journey=h8&look=composed&screen=history"
+    },
+    {
+      "title": "Muted: An earlier page",
+      "path": "?journey=h8&look=composed&screen=entry"
+    },
+    {
+      "title": "Muted: Plan",
+      "path": "?journey=h8&look=composed&screen=plan"
+    },
+    {
+      "title": "Muted: Edit workout",
+      "path": "?journey=h8&look=composed&screen=edit-workout"
+    },
+    {
+      "title": "Muted: Arranging Today",
+      "path": "?journey=h8&look=composed&screen=arrange"
+    },
+    {
+      "title": "Friendly: Arranging Today",
+      "path": "?journey=h8&look=friendly&screen=arrange"
+    },
+    {
+      "title": "Muted: Settings",
+      "path": "?journey=h8&look=composed&screen=settings"
+    },
+    {
+      "title": "Muted: Coach",
+      "path": "?journey=h8&look=composed&screen=coach"
+    }
+  ]
+}

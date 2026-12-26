@@ -1,0 +1,89 @@
+{
+ "id": "bent-over-row",
+ "version": 1,
+ "movement": "row",
+ "label": "Bent-over row",
+ "source": "Hand-authored for this design from a coaching description of the movement; joint angles solved from the rig's limb lengths, then checked for floor contact and balance. No motion capture, video or third-party animation data.",
+ "anchor": {
+  "contact": "nearAnkle",
+  "at": [104, 220]
+ },
+ "planted": [
+  "nearToe",
+  "nearHeel",
+  "farToe",
+  "farHeel"
+ ],
+ "stillKey": "top",
+ "keys": [
+  {
+   "id": "hang",
+   "holdMs": 400,
+   "toNextMs": 450,
+   "ease": "in",
+   "angles": {
+    "pelvis": 56,
+    "spine": 2,
+    "neck": -22,
+    "shoulderNear": 51.27,
+    "elbowNear": 14.36,
+    "wristNear": 0,
+    "shoulderFar": 51.27,
+    "elbowFar": 14.36,
+    "wristFar": 0,
+    "hipNear": 95.31,
+    "kneeNear": 48.73,
+    "ankleNear": 9.43,
+    "hipFar": 95.31,
+    "kneeFar": 48.73,
+    "ankleFar": 9.43
+   }
+  },
+  {
+   "id": "pulling",
+   "holdMs": 0,
+   "toNextMs": 450,
+   "ease": "out",
+   "angles": {
+    "pelvis": 56,
+    "spine": 2,
+    "neck": -22,
+    "shoulderNear": 18,
+    "elbowNear": 42,
+    "wristNear": 0,
+    "shoulderFar": 18,
+    "elbowFar": 42,
+    "wristFar": 0,
+    "hipNear": 95.31,
+    "kneeNear": 48.73,
+    "ankleNear": 9.43,
+    "hipFar": 95.31,
+    "kneeFar": 48.73,
+    "ankleFar": 9.43
+   }
+  },
+  {
+   "id": "top",
+   "holdMs": 450,
+   "toNextMs": 1500,
+   "ease": "inOut",
+   "angles": {
+    "pelvis": 56,
+    "spine": 2,
+    "neck": -22,
+    "shoulderNear": -20,
+    "elbowNear": 78,
+    "wristNear": 0,
+    "shoulderFar": -20,
+    "elbowFar": 78,
+    "wristFar": 0,
+    "hipNear": 95.31,
+    "kneeNear": 48.73,
+    "ankleNear": 9.43,
+    "hipFar": 95.31,
+    "kneeFar": 48.73,
+    "ankleFar": 9.43
+   }
+  }
+ ]
+}

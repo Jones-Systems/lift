@@ -1,0 +1,87 @@
+{
+ "id": "calf-raise",
+ "version": 1,
+ "movement": "calf",
+ "label": "Calf raise",
+ "source": "Hand-authored for this design from a coaching description of the movement; joint angles solved from the rig's limb lengths, then checked for floor contact and balance. No motion capture, video or third-party animation data.",
+ "anchor": {
+  "contact": "nearToe",
+  "at": [136, 226]
+ },
+ "planted": [
+  "nearToe",
+  "farToe"
+ ],
+ "stillKey": "high",
+ "keys": [
+  {
+   "id": "floor",
+   "holdMs": 500,
+   "toNextMs": 900,
+   "ease": "inOut",
+   "angles": {
+    "pelvis": 0,
+    "spine": 0,
+    "neck": 0,
+    "shoulderNear": 5,
+    "elbowNear": 8,
+    "wristNear": 0,
+    "shoulderFar": -2,
+    "elbowFar": 8,
+    "wristFar": 0,
+    "hipNear": 3.74,
+    "kneeNear": 7.64,
+    "ankleNear": 3.91,
+    "hipFar": 3.74,
+    "kneeFar": 7.64,
+    "ankleFar": 3.91
+   }
+  },
+  {
+   "id": "high",
+   "holdMs": 700,
+   "toNextMs": 900,
+   "ease": "in",
+   "angles": {
+    "pelvis": 1.5,
+    "spine": 0,
+    "neck": 0,
+    "shoulderNear": 5,
+    "elbowNear": 8,
+    "wristNear": 0,
+    "shoulderFar": -2,
+    "elbowFar": 8,
+    "wristFar": 0,
+    "hipNear": 0,
+    "kneeNear": 7.64,
+    "ankleNear": -32.5,
+    "hipFar": 0,
+    "kneeFar": 7.64,
+    "ankleFar": -32.5
+   }
+  },
+  {
+   "id": "lowering",
+   "holdMs": 0,
+   "toNextMs": 900,
+   "ease": "out",
+   "angles": {
+    "pelvis": 0.75,
+    "spine": 0,
+    "neck": 0,
+    "shoulderNear": 5,
+    "elbowNear": 8,
+    "wristNear": 0,
+    "shoulderFar": -2,
+    "elbowFar": 8,
+    "wristFar": 0,
+    "hipNear": 1.87,
+    "kneeNear": 7.64,
+    "ankleNear": -14.3,
+    "hipFar": 1.87,
+    "kneeFar": 7.64,
+    "ankleFar": -14.3
+   }
+  }
+ ]
+}

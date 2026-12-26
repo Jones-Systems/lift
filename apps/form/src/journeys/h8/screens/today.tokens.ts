@@ -1,0 +1,41 @@
+export const today = {
+  headComposed: { paddingTop: 2, paddingBottom: 14, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 12 },
+  headFriendly: { paddingTop: 2, paddingBottom: 12 },
+  stack: { gap: 30 }, stackFriendly: { gap: 18 },
+  // Calendar
+  week: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginHorizontal: -8 },
+  weekRound: { flexDirection: 'row', alignItems: 'flex-start', marginHorizontal: -4 },
+  day: { flex: 1, minHeight: 78, alignItems: 'center', justifyContent: 'flex-start', paddingTop: 9, paddingBottom: 7, gap: 1 },
+  dayNow: { minHeight: 88, paddingTop: 11 },
+  mark: { height: 20, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  bead: { width: 8, height: 8, borderRadius: 4, borderWidth: 1.6 },
+  beadSoft: { width: 5, height: 5, borderRadius: 3 },
+  dayRound: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  dayFriendly: { flex: 1, minHeight: 72, alignItems: 'center', gap: 5 },
+  // Workout
+  cloth: { paddingTop: 22, paddingLeft: 24, paddingRight: 22, paddingBottom: 22, overflow: 'hidden', minHeight: 300, justifyContent: 'space-between' },
+  emblem: { position: 'absolute', right: -86, top: -78 },
+  title: { maxWidth: '64%' }, listing: { marginTop: 12, maxWidth: '94%' }, facts: { marginTop: 4 }, begin: { marginTop: 18 },
+  cream: { backgroundColor: '#FAF1E0' },
+  water: { paddingTop: 20, paddingHorizontal: 20, paddingBottom: 18, overflow: 'hidden', minHeight: 336, justifyContent: 'flex-end' },
+  sun: { position: 'absolute', width: 210, height: 210, borderRadius: 105, right: -18, top: -6 },
+  friendFigure: { position: 'absolute', right: -30, top: -8 },
+  steps: { flexDirection: 'row', gap: 7, marginTop: 12, alignItems: 'center', flexWrap: 'wrap' },
+  dots: { flexDirection: 'row', gap: 4, paddingVertical: 8, paddingHorizontal: 9, borderRadius: 14 },
+  dot: { width: 9, height: 9, borderRadius: 5 },
+  // Progress
+  glance: { flexDirection: 'row', alignItems: 'flex-end', gap: 18 },
+  bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, height: 74 }, barSlot: { width: 13, height: 74, justifyContent: 'flex-end' },
+  bar: { width: 13, borderTopLeftRadius: 2, borderTopRightRadius: 7, transformOrigin: 'bottom' }, barRound: { width: 13, borderRadius: 7, transformOrigin: 'bottom' },
+  // Group
+  members: { flexDirection: 'row', marginVertical: 10, marginLeft: -4 }, member: { width: 42, height: 46 },
+  tray: { padding: 18, gap: 4 },
+  cordTrack: { height: 10, borderRadius: 5, marginTop: 8, marginBottom: 10, overflow: 'hidden' }, cord: { height: 10, borderRadius: 5, transformOrigin: 'left' },
+  // Snack and coach
+  snack: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 18, paddingRight: 12, paddingVertical: 14, overflow: 'hidden' }, snackFigure: { marginVertical: -8, marginRight: -6 },
+  snackDone: { alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center', marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  coach: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60 },
+  coachMark: { width: 50, height: 50, alignItems: 'center', justifyContent: 'center' },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, alignSelf: 'flex-start' },
+  arrange: { alignSelf: 'center', marginTop: 4 },
+} as const;

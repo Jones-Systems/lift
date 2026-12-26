@@ -1,0 +1,83 @@
+[
+  {
+    "alias": "EBGaramond500",
+    "file": "EBGaramond500.ttf",
+    "source": "https://github.com/google/fonts/tree/main/ofl/ebgaramond",
+    "axes": {
+      "wght": 500
+    },
+    "subset": "Latin",
+    "source_sha256": "ef9512f92f6d579e5dc75af59a5a4b1b8b47d2eda89e00b954d44520e5369027",
+    "sha256": "09f75f502870afc0bebbdec523ec31259dc4be9d8690411302b8b6bd58fe5b10",
+    "license": "ebgaramond-OFL.txt"
+  },
+  {
+    "alias": "EBGaramond600",
+    "file": "EBGaramond600.ttf",
+    "source": "https://github.com/google/fonts/tree/main/ofl/ebgaramond",
+    "axes": {
+      "wght": 600
+    },
+    "subset": "Latin",
+    "source_sha256": "ef9512f92f6d579e5dc75af59a5a4b1b8b47d2eda89e00b954d44520e5369027",
+    "sha256": "9c3577a845de87604a6368d11e0be653a55f2f9680dc0953a82a4b380248a925",
+    "license": "ebgaramond-OFL.txt"
+  },
+  {
+    "alias": "EBGaramond500Italic",
+    "file": "EBGaramond500Italic.ttf",
+    "source": "https://github.com/google/fonts/tree/main/ofl/ebgaramond",
+    "axes": {
+      "wght": 500
+    },
+    "subset": "Latin",
+    "source_sha256": "bba2c4499c93c9612b90b9825d32b07da52fce2fe57562a1eb6b833553f93c4e",
+    "sha256": "adb8357dcfea3630c97473a97a3fc216519b8ef5a6265646b688fb06d054d37d",
+    "license": "ebgaramond-OFL.txt"
+  },
+  {
+    "alias": "Commissioner400",
+    "file": "Commissioner400.ttf",
+    "source": "https://github.com/google/fonts/tree/main/ofl/commissioner",
+    "axes": {
+      "wght": 400,
+      "slnt": 0,
+      "FLAR": 0,
+      "VOLM": 0
+    },
+    "subset": "Latin",
+    "source_sha256": "866b403dd8ab4168858e1e8fca6485eea5c3ea7b99f7342039d083f28d561912",
+    "sha256": "4337a840046ca1de1877df58952c1d5acf02539a23711ca300b9d9836cac7be0",
+    "license": "commissioner-OFL.txt"
+  },
+  {
+    "alias": "Commissioner500",
+    "file": "Commissioner500.ttf",
+    "source": "https://github.com/google/fonts/tree/main/ofl/commissioner",
+    "axes": {
+      "wght": 500,
+      "slnt": 0,
+      "FLAR": 0,
+      "VOLM": 0
+    },
+    "subset": "Latin",
+    "source_sha256": "866b403dd8ab4168858e1e8fca6485eea5c3ea7b99f7342039d083f28d561912",
+    "sha256": "3f3a74a8f216a5fb506776998d06063acfeb33f5a4388fc43a79c6ac561db687",
+    "license": "commissioner-OFL.txt"
+  },
+  {
+    "alias": "Commissioner600",
+    "file": "Commissioner600.ttf",
+    "source": "https://github.com/google/fonts/tree/main/ofl/commissioner",
+    "axes": {
+      "wght": 600,
+      "slnt": 0,
+      "FLAR": 0,
+      "VOLM": 0
+    },
+    "subset": "Latin",
+    "source_sha256": "866b403dd8ab4168858e1e8fca6485eea5c3ea7b99f7342039d083f28d561912",
+    "sha256": "05298500ea3da2dc9a969e0c7c82ad20e1f4674e3f8d2b57e7518667789eec49",
+    "license": "commissioner-OFL.txt"
+  }
+]

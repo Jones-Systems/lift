@@ -23,10 +23,17 @@ function JourneyRoot({ launch }: { launch: Launch }) {
   return <Journeys launch={launch} />;
 }
 
+// Kept out of ordinary startup, like the other journeys.
+function GoodNotebookRoot() {
+  const { GoodNotebook } = require('./src/journeys/h8') as typeof import('./src/journeys/h8');
+  return <GoodNotebook />;
+}
+
 export default function App() {
   const query = Platform.OS === 'web' && typeof window !== 'undefined'
     ? new URLSearchParams(window.location.search)
     : null;
+  if (query?.get('journey') === 'h8') return <GoodNotebookRoot />;
   const gallery = query?.get('gallery') === '1';
   const launch = journeyLaunch(query);
   const fontsReady = useFormFonts(!gallery && !!launch?.local);
