@@ -1,5 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const ts = require('typescript');
@@ -15,12 +16,34 @@ class FormNativeError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 const env = { os: 'ios', expoGo: false, module: null, probeThrows: false, viewRequests: 0 };
+const appStateListeners = new Set();
+const previewTimers = new Map();
+let previewNow = 0;
+let timerId = 0;
+function advancePreviewClock(ms) {
+  previewNow += ms;
+  for (const [id, { fn, at }] of previewTimers) {
+    if (at > previewNow) continue;
+    previewTimers.delete(id);
+    fn();
+  }
+}
 const moduleUnderTest = { exports: {} };
-new Function('require', 'module', 'exports', compiled)(name => {
+new Function('require', 'module', 'exports', 'performance', 'setTimeout', 'clearTimeout', compiled)(name => {
   if (name === './runtime') return { FormNativeError };
   // The pose core owns the plate range; load the real constants so the bridge cannot drift from them.
   if (name === '../pose/thresholds') return require('../../pose/thresholds.ts');
-  if (name === 'react-native') return { Platform: { get OS() { return env.os; } } };
+  if (name === '../pose/types') return require('../../pose/types.ts');
+  if (name === 'react-native') {
+    return {
+      Platform: { get OS() { return env.os; } },
+      AppState: { addEventListener: (kind, listener) => {
+        assert.equal(kind, 'change');
+        appStateListeners.add(listener);
+        return { remove: () => appStateListeners.delete(listener) };
+      } },
+    };
+  }
   if (name === 'expo') {
     return {
       isRunningInExpoGo: () => env.expoGo,
@@ -33,7 +56,10 @@ new Function('require', 'module', 'exports', compiled)(name => {
     };
   }
   throw new Error(`unexpected import ${name}`);
-}, moduleUnderTest, moduleUnderTest.exports);
+}, moduleUnderTest, moduleUnderTest.exports, { now: () => previewNow }, (fn, ms) => {
+  previewTimers.set(++timerId, { fn, at: previewNow + ms });
+  return timerId;
+}, id => previewTimers.delete(id));
 const bridge = moduleUnderTest.exports;
 
 const CLIP = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -102,11 +128,13 @@ test('fallback binding reports a distinct reason off iOS, in Expo Go, without th
     const binding = bridge.bindMovementVision();
     assert.equal(binding.module, null);
     assert.equal(binding.reason, reason);
-    const capabilities = new bridge.MovementVisionBridge(binding).getCapabilities();
+    const api = new bridge.MovementVisionBridge(binding);
+    const capabilities = api.getCapabilities();
     assert.equal(capabilities.available, false);
     assert.equal(capabilities.reason, reason);
     assert.equal(capabilities.liveTracking, false);
     assert.equal(capabilities.clipAnalysis, false);
+    assert.equal(api.getPosePreviewPort(new AbortController().signal), null);
   }
   Object.assign(env, { os: 'ios', expoGo: false, module: null, probeThrows: false });
 });
@@ -281,6 +309,286 @@ test('a native-initiated finish (backgrounding) ends the session without a stop 
   assert.equal(finished[0].reason, 'backgrounded');
   assert.equal(session.active, false);
   assert.equal(s.removed.length, 4);
+});
+
+const previewOptions = { exerciseKind: 'deadlift', requiredView: 'side' };
+const signals = { footPoints: false, supportPlane: false, plateTracker: false };
+const previewFrame = { aspectRatio: 9 / 16, joints: { leftHip: { x: 0.4, y: 0.6, confidence: 0.8 } } };
+
+function fakePreview(overrides = {}) {
+  const base = fakeNative().native.getCapabilities();
+  const lifetime = new AbortController();
+  const received = [];
+  let receipt;
+  let id;
+  const s = fakeNative({
+    getCapabilities: () => ({ ...base, simulator: false, posePreview: true }),
+    newPosePreviewId: randomUUID,
+    startPosePreview: async (sessionId, options) => {
+      id = sessionId;
+      s.calls.push(['previewStart', id, options]);
+      return overrides.start ? overrides.start(id) : { sessionId: id };
+    },
+    stopPosePreview: sessionId => {
+      s.calls.push(['previewStop', sessionId]);
+      receipt = undefined;
+      return overrides.stop ? overrides.stop(sessionId) : Promise.resolve();
+    },
+    takePosePreview: sessionId => {
+      s.calls.push(['previewTake', sessionId]);
+      const current = receipt;
+      receipt = undefined;
+      return current;
+    },
+  });
+  const port = s.api.getPosePreviewPort(lifetime.signal);
+  assert.ok(port);
+  function offer(sequence, t, changes = {}, ageSec = 0) {
+    receipt = { ageSec, event: { sequence, schema: 'movement.preview-pose/v1', sessionId: id,
+      actualFps: 4.7, singleSubject: true, signals, view: 'unknown', frame: { t, ...previewFrame }, bar: null, ...changes } };
+  }
+  const wake = () => s.handlers.get('onPreviewPose')?.({ sessionId: id });
+  return {
+    ...s, port, lifetime, received, offer, wake,
+    push(sequence, t, changes, ageSec) { offer(sequence, t, changes, ageSec); wake(); },
+    start: () => port.startPosePreview(previewOptions, event => received.push(event)),
+    recent: () => port.recentPreviewPoses(id).map(event => event.sequence),
+  };
+}
+
+test('pose preview is optional on simulator and older binaries, without changing live Start', async () => {
+  for (const simulatesDevice of [false, true]) {
+    const f = fakePreview();
+    const capabilities = f.native.getCapabilities();
+    f.native.getCapabilities = () => ({ ...capabilities, simulator: !simulatesDevice });
+    if (simulatesDevice) delete f.native.takePosePreview;
+    assert.equal(f.api.getCapabilities().posePreview, false);
+    assert.equal(f.api.getPosePreviewPort(f.lifetime.signal), null);
+    const session = await f.api.startLiveSession({ exerciseKind: 'squat' });
+    assert.equal(session.sessionId, 'live-1');
+    assert.deepEqual(f.calls.map(([name]) => name), ['start']);
+    await session.stop();
+  }
+  const older = fakeNative();
+  assert.equal(older.api.getCapabilities().posePreview, false);
+});
+
+test('pose preview validates its start options and forwards only observed data and explicit capability flags', async () => {
+  const f = fakePreview();
+  await assert.rejects(f.port.startPosePreview({ ...previewOptions, requiredView: 'unknown' }, () => {}), { code: 'invalid_argument' });
+  await assert.rejects(f.port.startPosePreview({ ...previewOptions, exerciseKind: 'row' }, () => {}), { code: 'invalid_argument' });
+  assert.deepEqual(f.calls, []);
+  const { sessionId } = await f.start();
+  assert.deepEqual(f.calls[0], ['previewStart', sessionId, previewOptions]);
+  f.push(1, 0.2, { frame: { ...previewFrame, t: 0.2, bytes: [1], joints: {
+    ...previewFrame.joints, nose: { x: 0, y: 1, confidence: 1, uri: 'file:///unexpected' }, leftEye: { x: 0.5, y: 0.5, confidence: 1 },
+  } }, uri: 'file:///unexpected' });
+  assert.deepEqual(f.received[0], { schema: 'movement.preview-pose/v1', sessionId, sequence: 1, actualFps: 4.7, bar: null,
+    singleSubject: true, view: 'unknown', signals, frame: { t: 0.2, aspectRatio: previewFrame.aspectRatio,
+      joints: { ...previewFrame.joints, nose: { x: 0, y: 1, confidence: 1 } } } });
+  f.push(2, 0.4, { singleSubject: null, frame: { t: 0.4, aspectRatio: 9 / 16, joints: {} } });
+  assert.deepEqual(f.received[1].frame.joints, {});
+  assert.equal(f.received[1].singleSubject, null);
+  assert.equal(f.received[1].bar, null);
+  assert.deepEqual(f.recent(), [2]);
+  await f.port.stopPosePreview(sessionId);
+});
+
+test('pose preview preserves plate provenance without scale and rejects unsynchronized or malformed signals', async () => {
+  const f = fakePreview();
+  const { sessionId } = await f.start();
+  const plateSignals = { ...signals, plateTracker: true };
+  const tracked = { source: 'tracked', point: { t: 0.2, x: 0.6, y: 0.8, confidence: 0.9 } };
+  const interpolated = { source: 'interpolated', point: { ...tracked.point, t: 0.4, confidence: 0.4 } };
+  const occluded = { source: 'occluded', t: 0.6 };
+  [tracked, interpolated, occluded].forEach((bar, i) => f.push(i + 1, [0.2, 0.4, 0.6][i], { bar, signals: plateSignals }));
+  assert.deepEqual(f.received.map(event => event.bar), [tracked, interpolated, occluded]);
+  const invalid = [
+    { signals: undefined }, { signals: { ...signals, supportPlane: 1 } }, { bar: undefined },
+    { bar: { ...tracked, point: { ...tracked.point, t: 0.8 } } },
+    { bar: tracked, signals: plateSignals }, { bar: { ...occluded, t: 1 }, signals: plateSignals },
+    { schema: 'other' }, { view: 'requested' }, { actualFps: 0 }, { sequence: 3.1 }, { singleSubject: 'yes' },
+    { frame: { ...previewFrame, t: Number.NaN } }, { frame: { ...previewFrame, t: 0.8, aspectRatio: 0 } },
+    { frame: { ...previewFrame, t: 0.8, joints: { leftHip: { x: 0.4, y: 1.1, confidence: 0.8 } } } },
+    { frame: { ...previewFrame, t: 0.8, joints: { leftHip: { x: 0.4, y: 0.6, confidence: 1.1 } } } },
+    { frame: { ...previewFrame, t: 0.8, joints: { leftHip: { x: 0.4, y: 0.6, confidence: 1, source: 'inferred' } } } },
+    { frame: { ...previewFrame, t: 0.8, joints: { leftHeel: { x: 0.4, y: 0.6, confidence: 1 } } } },
+    { sessionId: 'other-session' },
+  ];
+  for (const change of invalid) f.push(4, 0.8, change);
+  assert.equal(f.received.length, 3);
+  assert.deepEqual(f.recent(), []);
+  f.push(5, 1);
+  assert.deepEqual(f.recent(), [5]);
+  await f.port.stopPosePreview(sessionId);
+});
+
+test('pose preview clears history on sequence or clock faults, a changed view, subject, format or signal', async () => {
+  const f = fakePreview();
+  const { sessionId } = await f.start();
+  f.push(1, 0.2);
+  f.push(2, 0.4);
+  assert.deepEqual(f.recent(), [1, 2]);
+  f.push(4, 0.6);
+  assert.deepEqual(f.recent(), [4]);
+  f.push(3, 0.7);
+  assert.deepEqual(f.recent(), []);
+  f.push(5, 0.5);
+  f.push(4, 0.9);
+  assert.deepEqual(f.received.map(event => event.sequence), [1, 2, 4]);
+  f.push(6, 0.8);
+  f.push(7, 1, { view: 'front' });
+  assert.deepEqual(f.recent(), [7]);
+  f.push(8, 1.2, { view: 'front', singleSubject: false });
+  assert.deepEqual(f.recent(), [8]);
+  f.push(9, 1.4, { view: 'front' });
+  assert.deepEqual(f.recent(), [9]);
+  f.push(10, 1.6, { view: 'front', frame: { ...previewFrame, t: 1.6, aspectRatio: 16 / 9 } });
+  assert.deepEqual(f.recent(), [10]);
+  f.push(11, 1.8, { view: 'front', frame: { ...previewFrame, t: 1.8, aspectRatio: 16 / 9 },
+    signals: { ...signals, plateTracker: true } });
+  assert.deepEqual(f.recent(), [11]);
+  f.push(12, 2.5, { view: 'front', frame: { ...previewFrame, t: 2.5, aspectRatio: 16 / 9 },
+    signals: { ...signals, plateTracker: true } });
+  assert.deepEqual(f.recent(), [12]);
+  await f.port.stopPosePreview(sessionId);
+});
+
+test('pose preview retains less than two seconds and expires by capture age even without another event', async () => {
+  const f = fakePreview();
+  const { sessionId } = await f.start();
+  for (let i = 1; i <= 12; i++) {
+    advancePreviewClock(200);
+    f.push(i, i / 5);
+  }
+  assert.deepEqual(f.recent(), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  advancePreviewClock(499);
+  assert.deepEqual(f.recent(), [5, 6, 7, 8, 9, 10, 11, 12]);
+  advancePreviewClock(1);
+  assert.equal(previewTimers.size, 0);
+  assert.deepEqual(f.recent(), []);
+  f.push(13, 2.6, {}, 0.5);
+  assert.equal(f.received.length, 12);
+  f.push(14, 2.8, {}, 0.45);
+  assert.deepEqual(f.recent(), [14]);
+  advancePreviewClock(50);
+  assert.deepEqual(f.recent(), []);
+  await f.port.stopPosePreview(sessionId);
+});
+
+test('one preview wake pulls the newest sample, and another scope cannot read or stop it', async () => {
+  const f = fakePreview();
+  const { sessionId } = await f.start();
+  const another = f.api.getPosePreviewPort(new AbortController().signal);
+  await assert.rejects(another.startPosePreview(previewOptions, () => {}), { code: 'busy' });
+  await another.stopPosePreview(sessionId);
+  assert.deepEqual(another.recentPreviewPoses(sessionId), []);
+  for (let i = 1; i <= 12; i++) f.offer(i, i / 5);
+  f.handlers.get('onPreviewPose')({ sessionId: 'another-session' });
+  assert.equal(f.calls.length, 1);
+  f.wake();
+  assert.deepEqual(f.calls.slice(1), [['previewTake', sessionId]]);
+  assert.deepEqual(f.received.map(event => event.sequence), [12]);
+  await f.port.stopPosePreview(sessionId);
+});
+
+for (const reason of ['cancel', 'background', 'interrupted', 'runtime_error', 'destroyed', 'account_changed', 'unmount']) {
+  test(`pose preview clears data and ignores a queued wake after ${reason}`, async () => {
+    const f = fakePreview();
+    const { sessionId } = await f.start();
+    const lateWake = f.handlers.get('onPreviewPose');
+    f.push(1, 0.2);
+    assert.deepEqual(f.recent(), [1]);
+    if (reason === 'cancel') await f.port.stopPosePreview(sessionId);
+    else if (reason === 'background') for (const listener of appStateListeners) listener('background');
+    else if (reason === 'account_changed' || reason === 'unmount') f.lifetime.abort();
+    else f.handlers.get('onPosePreviewEnded')({ sessionId, reason });
+    assert.deepEqual(f.recent(), []);
+    assert.equal(previewTimers.size, 0);
+    assert.equal(appStateListeners.size, 0);
+    assert.deepEqual(f.removed, ['onPreviewPose', 'onPosePreviewEnded']);
+    f.offer(2, 0.4);
+    lateWake({ sessionId });
+    assert.deepEqual(f.received.map(event => event.sequence), [1]);
+    const clientStop = ['cancel', 'background', 'account_changed', 'unmount'].includes(reason);
+    assert.equal(f.calls.filter(([name]) => name === 'previewStop').length, clientStop ? 1 : 0);
+    if (f.lifetime.signal.aborted) await assert.rejects(f.start(), { code: 'session_ended' });
+  });
+}
+
+test('aborting preview while Start is pending stops the exact session before a late handle or sample can escape', async () => {
+  let resolve;
+  const f = fakePreview({ start: id => new Promise(done => { resolve = () => done({ sessionId: id }); }) });
+  const pending = f.start();
+  const id = f.calls[0][1];
+  f.offer(1, 0.2);
+  const wake = f.handlers.get('onPreviewPose');
+  wake({ sessionId: id });
+  assert.deepEqual(f.received, []);
+  f.lifetime.abort();
+  assert.deepEqual(f.calls[1], ['previewStop', id]);
+  resolve();
+  await assert.rejects(pending, { code: 'session_ended' });
+  wake({ sessionId: id });
+  assert.deepEqual(f.received, []);
+});
+
+test('a wake during startup pulls the newest sample after confirmation and cannot feed a replacement session', async () => {
+  let resolve;
+  const f = fakePreview({ start: id => new Promise(done => { resolve = () => done({ sessionId: id }); }) });
+  const pending = f.start();
+  const firstId = f.calls[0][1];
+  const oldWake = f.handlers.get('onPreviewPose');
+  f.push(1, 0.2);
+  f.push(2, 0.4);
+  assert.equal(f.calls.length, 1);
+  resolve();
+  await pending;
+  assert.deepEqual(f.recent(), [2]);
+  await f.port.stopPosePreview(firstId);
+  const next = f.start();
+  resolve();
+  const { sessionId } = await next;
+  assert.notEqual(sessionId, firstId);
+  f.offer(1, 0.2);
+  oldWake({ sessionId: firstId });
+  f.handlers.get('onPreviewPose')({ sessionId: firstId });
+  assert.deepEqual(f.recent(), []);
+  f.wake();
+  assert.deepEqual(f.recent(), [1]);
+  await f.port.stopPosePreview(sessionId);
+});
+
+test('real Start fences preview before live events, including when the optional native stop throws', async () => {
+  for (const stop of [undefined, () => { throw new Error('synthetic stop failure'); }]) {
+    const f = fakePreview({ stop });
+    const { sessionId } = await f.start();
+    f.push(1, 0.2);
+    const lateWake = f.handlers.get('onPreviewPose');
+    const live = await f.api.startLiveSession({ exerciseKind: 'deadlift' });
+    assert.equal(live.sessionId, 'live-1');
+    assert.deepEqual(f.calls.map(([name]) => name), ['previewStart', 'previewTake', 'previewStop', 'start']);
+    assert.deepEqual(f.recent(), []);
+    lateWake({ sessionId });
+    assert.equal(f.received.length, 1);
+    await live.stop();
+  }
+});
+
+test('failed or malformed native preview start releases listeners and leaves real Start available', async () => {
+  for (const start of [
+    () => Promise.reject(new FormNativeError('camera_permission_required', 'synthetic refusal')),
+    () => ({ sessionId: 'wrong' }),
+  ]) {
+    const f = fakePreview({ start });
+    await assert.rejects(f.start(), error => ['camera_permission_required', 'protocol_violation'].includes(error.code));
+    assert.equal(f.calls[0][1], f.calls[1][1]);
+    assert.deepEqual(f.removed, ['onPreviewPose', 'onPosePreviewEnded']);
+    assert.equal(appStateListeners.size, 0);
+    const live = await f.api.startLiveSession({ exerciseKind: 'deadlift' });
+    assert.equal(live.active, true);
+    await live.stop();
+  }
 });
 
 test('clip results map to the pose core input with calibration as a share of frame height', async () => {
