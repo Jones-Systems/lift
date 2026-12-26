@@ -1,0 +1,164 @@
+{
+  "id": "overhead-press",
+  "version": 2,
+  "name": "Overhead press",
+  "group": "Press",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "bar",
+    "grip": 1.7,
+    "bow": 0.02,
+    "late": 0.3,
+    "from": {
+      "chest": [
+        0.34,
+        0.045
+      ]
+    },
+    "to": "lockout"
+  },
+  "load": {
+    "kind": "barbell",
+    "share": 0.45
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.4,
+    "out": 1.8,
+    "end": 0.5,
+    "back": 2,
+    "stick": [
+      0.48,
+      0.45
+    ]
+  },
+  "feet": {
+    "width": 1.15,
+    "toeOut": 12
+  },
+  "pose": {
+    "knee": 3,
+    "pelvis": [
+      0,
+      2
+    ],
+    "lumbar": [
+      -10,
+      -2
+    ],
+    "neck": [
+      -5,
+      0
+    ],
+    "chin": [
+      [
+        0,
+        20
+      ],
+      [
+        0.5,
+        25
+      ],
+      [
+        1,
+        10
+      ]
+    ],
+    "retract": -1,
+    "elevate": [
+      2,
+      18
+    ]
+  },
+  "elbows": [
+    [
+      1.5,
+      -1,
+      1.2
+    ],
+    [
+      1,
+      -0.2,
+      0.15
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "deltFront",
+      "deltSide",
+      "triceps"
+    ],
+    "secondary": [
+      "trapUpper",
+      "trapLower",
+      "serratus"
+    ],
+    "stabilizer": [
+      "abs",
+      "obliques",
+      "erectors",
+      "gluteMax",
+      "quads",
+      "pecs"
+    ]
+  },
+  "cues": [
+    "Draw the head back to let the bar pass, then move it under",
+    "Finish with the bar over the shoulders and the middle of the foot",
+    "Ribs stay down, legs stay still"
+  ],
+  "targets": {
+    "shoulder": {
+      "range": [
+        155,
+        178
+      ],
+      "basis": "estimate",
+      "source": 0
+    },
+    "elbow": {
+      "range": [
+        0,
+        8
+      ],
+      "basis": "estimate",
+      "source": 0
+    },
+    "scapula": {
+      "range": [
+        38,
+        60
+      ],
+      "basis": "measured",
+      "source": 1
+    },
+    "trunk": {
+      "range": [
+        -6,
+        4
+      ],
+      "basis": "coaching",
+      "source": 0
+    }
+  },
+  "sources": [
+    {
+      "title": "Kroell and Mike 2017, standing barbell overhead press",
+      "url": "https://doi.org/10.1519/SSC.0000000000000324",
+      "kind": "coaching"
+    },
+    {
+      "title": "Ichihashi et al. 2014, scapula in shoulder exercises",
+      "url": "https://doi.org/10.1016/j.jse.2013.11.014",
+      "kind": "measured"
+    },
+    {
+      "title": "Saeterbakken and Fimland 2013, overhead press EMG",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/23096062/",
+      "kind": "measured"
+    }
+  ]
+}
