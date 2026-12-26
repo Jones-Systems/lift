@@ -139,6 +139,15 @@ test('small export parts return every custom document and revision once, advanci
       records = page(next);
       assert.ok(records.every(record => record.category === category));
       assert.ok(records.length > 1);
+      if (next.after > 0 && records.at(-1)?.value.next) {
+        const resume = (partBytes?: number) =>
+          buildAccountExport(db, contexts.A, lifecycle.assertActive, [], undefined, next, partBytes);
+        const rest = JSON.parse(resume().json) as { records: typeof records };
+        assert.deepEqual(rest.records[0], records[0]);
+        assert.equal(rest.records.at(-1)?.value.next, undefined);
+        assert.equal(rest.records.length - 1 + actual.length, expected.length);
+        assert.throws(() => resume(1), { code: 'account_export_packaging_required' });
+      }
     }
     assert.equal(consumed, expected.length + 1);
     assert.equal(actual.length, expected.length);

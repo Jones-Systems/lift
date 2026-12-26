@@ -108,6 +108,28 @@ test('rules use real schedule, preferences, catalog, completed sessions and conf
   assert.equal(second.items[0]?.message, 'Show my schedule');
 });
 
+test('each history page carries its own applied and undone proposals across intervening messages', async t => {
+  const f = setup(t);
+  async function apply(minutes: number) {
+    const { proposal } = await f.turn('shorten today to ' + minutes + ' minutes');
+    assert.ok(proposal);
+    return f.request<CoachEditResult>(f.path, { expectedRevision: proposal.expectedPlanRevision,
+      proposalId: proposal.proposalId, operations: proposal.operations }, 'apply-' + minutes);
+  }
+  const first = await apply(30);
+  await f.request(f.path + '/' + first.changeId + '/undo', { expectedRevision: first.toRevision }, 'undo');
+  const second = await apply(25);
+  await f.turn('Show my schedule');
+  await apply(20);
+  const recent = await f.history('?limit=2');
+  assert.ok(recent.nextBefore);
+  const earlier = await f.history('?limit=2&before=' + recent.nextBefore);
+  assert.deepEqual(earlier.changes.map(change => change.changeId), [second.changeId, first.changeId]);
+  assert.equal(earlier.changes[0]!.undoneAt, null);
+  assert.ok(earlier.changes[1]!.undoneAt);
+  assert.deepEqual(recent.changes.map(change => change.proposalId), [recent.items[0]!.proposal!.proposalId]);
+});
+
 test('Coach keeps session names separate from current and retired plan movements', async t => {
   const { one, db, domain, turn } = setup(t), account = one.accountId;
   createCustomExercise(db, account, 'create', customExerciseCreate.parse({ name: 'Original press' }));
@@ -123,6 +145,11 @@ test('Coach keeps session names separate from current and retired plan movements
   assert.match((await planned()).reply, /Renamed press/);
   assert.match((await active()).reply, /Original press/);
   changeCustomExercise(db, account, exercise.id, 'retire', { operation: 'retire', input: { expectedRevision: 2 } });
+  for (const message of ['Add Renamed press', 'Swap Renamed press for Renamed press']) {
+    const result = await turn(message, { planId: plan.id });
+    assert.equal(result.proposal, null);
+    assert.match(result.reply, /retired/i);
+  }
   assert.doesNotMatch((await planned()).reply, /cx_|Original press/);
   assert.match((await active()).reply, /Original press/);
   domain.completeSession(account, session.id, 1);

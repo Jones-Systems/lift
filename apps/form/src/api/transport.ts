@@ -120,6 +120,16 @@ function isIdentityNonce(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(value);
 }
 
+function isDevelopmentOrigin(baseURL: string, hostname: string): boolean {
+  // URL parsing can rewrite shorthand or zero-padded addresses before validation.
+  const host = /^http:\/\/([^/:]+)(?::\d+)?\/?$/i.exec(baseURL)?.[1].toLowerCase();
+  if (!host || host !== hostname) return false;
+  if (host === 'localhost' || host === '127.0.0.1' || /\.ts\.net$/.test(host)) return true;
+  const octets = host.split('.');
+  return octets.length === 4 && octets[0] === '100' && Number(octets[1]) >= 64 && Number(octets[1]) <= 127 &&
+    octets.every(part => /^(?:0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
+}
+
 export type SessionLifetimeEvidence = Readonly<{ kind: 'session_unavailable' }>;
 export type RawExchangeLimits = Readonly<{ maxEnvelopeBytes: number; deadlineMs: number }>;
 
@@ -185,9 +195,7 @@ export class FormTransport {
     if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
       throw new Error('Form API configuration must be an exact origin.');
     }
-    const privateHost = url.hostname === 'localhost' || url.hostname === '127.0.0.1' ||
-      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(url.hostname) || /\.ts\.net$/.test(url.hostname);
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && privateHost)) {
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isDevelopmentOrigin(baseURL, url.hostname))) {
       throw new Error('Form requires HTTPS or its private Tailscale development endpoint.');
     }
   }
