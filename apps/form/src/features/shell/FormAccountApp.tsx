@@ -45,6 +45,7 @@ type Route =
   | { name: 'plan-edit'; planId: string; openedPlan: Plan }
   | { name: 'source-plan-detail'; context: SourcePlanDetailSlotContext; render: NonNullable<FormAccountAppProps['renderSourcePlanDetail']> }
   | { name: 'cues-index'; back: string }
+  | { name: 'week' }
   | { name: 'cues'; exerciseId: string; back: string }
   | { name: 'baseline' }
   | { name: 'access'; back: string }
@@ -931,6 +932,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     close: pop,
     reload: scopedReload,
     openCuesIndex: () => push({ name: 'cues-index', back: 'Settings' }),
+    openWeek: () => push({ name: 'week' }),
     openBaseline: () => push({ name: 'baseline' }),
     ...(openSystemSettings ? { openSystemSettings: () => { if (currentView()) openSystemSettings(); } } : {}),
     ...(props.renderBody ? { openBody: () => push({ name: 'body' }) } : {}),
@@ -1006,6 +1008,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       openAccess: guardedNavigation(settingsCtx.openAccess), openPlans: guardedNavigation(settingsCtx.openPlans),
       openAccount: guardedNavigation(settingsCtx.openAccount),
       ...(settingsCtx.openCuesIndex ? { openCuesIndex: guardedNavigation(settingsCtx.openCuesIndex) } : {}),
+      ...(settingsCtx.openWeek ? { openWeek: guardedNavigation(settingsCtx.openWeek) } : {}),
       ...(settingsCtx.openBaseline ? { openBaseline: guardedNavigation(settingsCtx.openBaseline) } : {}),
       ...(settingsCtx.openSystemSettings ? { openSystemSettings: () => { if (current() && currentView()) settingsCtx.openSystemSettings?.(); } } : {}),
       ...(settingsCtx.openBody ? { openBody: guardedNavigation(settingsCtx.openBody) } : {}),
@@ -1101,6 +1104,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
       screen = <CuesIndex plans={legacyPlans} exercises={data.exercises} backLabel={route.back} onBack={pop}
         onOpen={(exerciseId) => push({ name: 'cues', exerciseId, back: 'Cues' })} />;
       break;
+    case 'week': {
+      const { YourWeekSlot } = require('../schedule/YourWeekScreen') as typeof import('../schedule/YourWeekScreen');
+      screen = <YourWeekSlot resources={scopedResources} accountId={account.accountId} backLabel="Settings"
+        onBack={pop} onUnauthenticated={unauthenticated} />;
+      break;
+    }
     case 'cues':
       screen = (
         <CuesScreen key={route.exerciseId} resources={scopedResources} exerciseId={route.exerciseId} backLabel={route.back} appMode={appMode}

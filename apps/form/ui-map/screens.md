@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 127 in all. 76 are in the shipped setup, 37 need a switch, 12 are in the web design gallery and 2 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in the shipped setup, 37 need a switch, 13 are in the web design gallery and 2 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -157,6 +157,11 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 127 in all. 76 are in 
 | Age sheet | Settings > Age | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Experience sheet | Settings > Experience | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Goals sheet | Settings > Goals | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
+| Your week | Settings > Training > Your week | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
+| Reschedule a session | Your week > a session today or later | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
+| Add a session | Your week > Add a session | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
+| Move sessions in a date range | Your week > Move sessions in a date range | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
+| Weekly schedule | Your week > Weekly schedule | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
 | Schedule sheet | Settings > How often and how long | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Equipment sheet | Settings > Equipment | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Coach style sheet | Settings > Coach style | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
@@ -207,6 +212,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 127 in all. 76 are in 
 | Paper figure gallery page | Web `?gallery=1&page=figure` | [features/shared/figure/FigureGallery.tsx](../src/features/shared/figure/FigureGallery.tsx) | Web design gallery only |
 | Starred cues gallery page | Web `?gallery=1&page=cues` | [features/cues/CuesGallery.tsx](../src/features/cues/CuesGallery.tsx) | Web design gallery only |
 | Trends gallery page | Web `?gallery=1&page=trends` | [features/progress/TrendsGallery.tsx](../src/features/progress/TrendsGallery.tsx) | Web design gallery only |
+| Your week gallery page | Web `?gallery=1&page=your-week` | [features/schedule/YourWeekGallery.tsx](../src/features/schedule/YourWeekGallery.tsx) | Web design gallery only |
 | Variant A screens and states | Web `?gallery=1&direction=a&screen=<id>&state=<id>` | [variants/a/index.tsx](../src/variants/a/index.tsx) | Web design gallery only |
 | Variant A workout resting state (rest timer UI) | Web `?gallery=1&direction=a&screen=workout&state=resting` | [variants/a/screens.tsx](../src/variants/a/screens.tsx) | Web design gallery only |
 | Variant A showcase (design system) | Web `?gallery=1&direction=a&showcase=1` | [variants/a/showcase.tsx](../src/variants/a/showcase.tsx) | Web design gallery only |
