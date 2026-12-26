@@ -482,7 +482,7 @@ export class ActivityService {
       .map(row => parseRow<PlanDaySnapshot>(row));
     const dayMap = new Map(storedDays.map(x => [x.localDate, x]));
     const starts = [...schedules.map(x => x.effectiveFrom), ...storedDays.map(x => x.localDate)].filter(x => x <= today).sort();
-    let coverageStart = starts[0] ?? null;
+    let coverageStart: string | null = starts[0] ?? null;
     if (coverageStart && replaySince) {
       // Restart both the streak and its protected-miss allowance on the first complete local day.
       const date = localDate(replaySince, calendar.timeZone);
