@@ -5,8 +5,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { MC } from '../../../src/features/movement/copy';
 import { FormCheckEntry } from '../../../src/features/movement/FormCheckEntry';
 import { FormCheck } from '../../../src/features/movement/MovementCaptureFlow';
+import { driftText, MovementReviewView } from '../../../src/features/movement/MovementReviewView';
 import type { FormCheckTarget } from '../../../src/features/movement/ports';
 import { reviewFromInput, sampleInput } from '../../../src/features/movement/review';
+import { useSessionAssessments } from '../../../src/features/movement/useSessionAssessments';
 import { CLIP, calibrationFor, clipResult, emptySummary, fakeCamera, fakeNative, fakeStore, liveRep, ports } from './harness';
 
 jest.mock('expo-crypto', () => ({
@@ -77,6 +79,16 @@ test('the live page scrolls, so Start, Stop and Cancel below the camera can be r
   expect(scroll.props.scrollEnabled).not.toBe(false);
 });
 
+test('a rep is read with every number shown for it', async () => {
+  const review = reviewFromInput(sampleInput('squat', 450, null), { captureMode: 'post_clip', exerciseLabel: 'Back squat' });
+  await render(<MovementReviewView review={review} store={null} />);
+  const shown = (id: string) => String(screen.getByTestId(id).props.children);
+  const readout = String(screen.getByTestId('movement-readout').props.accessibilityLabel);
+  expect(readout).toContain(shown('movement-readout-drift')); expect(readout).toContain(shown('movement-readout-speed'));
+  const row = String(screen.getByTestId('movement-row-1').props.accessibilityLabel);
+  for (const part of [driftText(review.reps[0]!, true), 'down', 'up', shown('movement-row-1-speed')]) expect(row).toContain(part);
+});
+
 test('with several movements on one screen, each form check button names its movement', async () => {
   const saved = fakeStore();
   const review = reviewFromInput(sampleInput('squat', 450, null), { captureMode: 'post_clip', exerciseLabel: 'Back squat' });
@@ -85,4 +97,60 @@ test('with several movements on one screen, each form check button names its mov
   await render(<FormCheckEntry ports={ports()} target={target} assessments={assessments as never} sets={[{ id: 'set-1', setNumber: 1 }]} />);
   expect(screen.getByTestId('form-check-start').props.accessibilityLabel).toBe(`${MC.entry}, Back squat`);
   expect(screen.getByTestId(`form-check-badge-${record.id}`).props.accessibilityLabel).toMatch(/^Form check, Back squat: Set 1 · /);
+});
+
+test('deleting a saved form check asks aloud first, then says it is working and what happened', async () => {
+  const saved = fakeStore();
+  let answer = () => {};
+  const slowly = <T,>(work: () => Promise<T>) => new Promise<T>(resolve => { answer = () => resolve(work()); });
+  const store = { ...saved.store, saveMovementAssessment: (...args: Parameters<typeof saved.store.saveMovementAssessment>) => slowly(() => saved.store.saveMovementAssessment(...args)),
+    deleteMovementAssessment: (...args: Parameters<typeof saved.store.deleteMovementAssessment>) => slowly(() => saved.store.deleteMovementAssessment(...args)) };
+  const review = reviewFromInput(sampleInput('squat', 450, null), { captureMode: 'post_clip', exerciseLabel: 'Back squat' });
+  await render(<MovementReviewView review={review} store={store} />);
+  await press('movement-save');
+  expect(said).toEqual([MC.saving]);
+  await act(async () => { answer(); });
+  await press('movement-delete');
+  expect(said.slice(1)).toEqual([MC.saved, MC.deleteConfirm]);
+  await press('movement-delete-confirm-action');
+  expect(said.slice(3)).toEqual([MC.deleting]);
+  await act(async () => { answer(); });
+  expect(said.slice(4)).toEqual([MC.deleted]);
+});
+
+test('saved form checks that fail to load are said once, however many movements the workout has', async () => {
+  const store = { ...fakeStore().store, listMovementAssessments: async () => { throw new Error('Synthetic failure'); } };
+  function Workout() {
+    const assessments = useSessionAssessments(store, '11111111-1111-4111-8111-111111111111');
+    return <>{['Back squat', 'Deadlift'].map(exerciseLabel => <FormCheckEntry key={exerciseLabel} testID={exerciseLabel} ports={ports()}
+      target={{ ...target, exerciseLabel }} assessments={assessments} sets={[]} />)}</>;
+  }
+  await render(<Workout />);
+  await act(async () => {});
+  expect(screen.getAllByText(MC.sessionAssessmentsFailed)).toHaveLength(2);
+  expect(said).toEqual([MC.sessionAssessmentsFailed]);
+});
+
+test('each step of a check replaces the page, so VoiceOver goes to its heading', async () => {
+  jest.useFakeTimers();
+  try {
+    const moves: string[] = [];
+    jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation((node, type) => {
+      moves.push(`${type} ${(node as unknown as { props: { children: string } }).props.children}`);
+    });
+    const wait = () => act(async () => { jest.advanceTimersByTime(2000); });
+    const fake = fakeNative({ live: true });
+    await render(<FormCheck target={target} ports={ports({ fake, cameraView: fakeCamera().Camera, assessments: fakeStore().store })} onClose={() => {}} />);
+    await wait();
+    // The sheet has just opened, and iPhone moves VoiceOver into it by itself.
+    expect(moves).toEqual([]);
+    await press('movement-choose-video'); await wait();
+    expect(moves).toEqual([`focus ${MC.anchorTitle}`]);
+    await press('movement-plate-small'); await wait();
+    expect(moves).toHaveLength(1);
+    await fireEvent.press(screen.getByRole('button', { name: MC.cancel })); await wait();
+    expect(moves.slice(1)).toEqual([`focus ${MC.title} · Back squat`]);
+    await press('movement-mode-live'); await press('movement-open-live'); await wait();
+    expect(moves.slice(2)).toEqual([`focus ${MC.liveAnchor}`]);
+  } finally { jest.useRealTimers(); }
 });

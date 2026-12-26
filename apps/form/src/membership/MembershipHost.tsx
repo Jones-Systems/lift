@@ -99,10 +99,10 @@ export function MembershipScreen({ ctx }: { ctx: FeatureSlotContext }) {
   }, [binding]);
   if (!ctx.isCurrentSession()) return null;
   const current = () => !!binding && binding.isCurrent() && ctx.isCurrentSession();
-  if (!owner || !binding || !state || !current()) return <MembershipView onBack={ctx.close} />;
+  if (!owner || !binding || !state || !current()) return <MembershipView backLabel={ctx.backLabel} onBack={ctx.close} />;
   const { configuration, controller } = binding;
   const activity = owner.activityGeneration();
-  return <MembershipView onBack={ctx.close} membership={{
+  return <MembershipView backLabel={ctx.backLabel} onBack={ctx.close} membership={{
     configuration, state, selected,
     select(id) { if (current() && controller.getState().canPurchase) setChoice(id); },
     purchase(product) {

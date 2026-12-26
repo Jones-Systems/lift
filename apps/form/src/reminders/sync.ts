@@ -1,7 +1,7 @@
 // Keeps scheduled reminders equal to the signed-in account's saved reminder preference, training days and picked times.
 // The runtime feeds it every shell snapshot; it is the only writer of the device schedule.
 import type { Account } from '../api/domain';
-import { canDeliver, type ReminderPermission, type RemindersPort } from './port';
+import { canDeliver, RemindersMissing, type ReminderPermission, type RemindersPort } from './port';
 import type { ReminderChoiceStore } from './choices';
 import { planKey, reminderPlan, type ReminderPlan } from './schedule';
 
@@ -37,7 +37,11 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
 
-  async function apply(force: boolean) {
+  /** Day to day, a build without the component has nothing it could cancel. An explicit request is told so. */
+  async function cancel(explicit: boolean) {
+    try { await port.cancelAll(); } catch (error) { if (explicit || !(error instanceof RemindersMissing)) throw error; }
+  }
+  async function apply(force: boolean, explicit: boolean) {
     const target = desired;
     if (disposed || !target) return;
     try {
@@ -48,7 +52,7 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
       const key = planKey(plan);
       if (!force && state.applied === key && state.accountId === target.accountId && state.error === null) return;
       if (!plan) {
-        await port.cancelAll();
+        await cancel(explicit);
         state = { applied: 'none', accountId: target.accountId, permission: state.permission, error: null };
         return;
       }
@@ -58,15 +62,15 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
         state = { applied: key, accountId: target.accountId, permission, error: null };
       } else {
         // Nothing can be delivered; leave no stale schedule. Settings shows the recovery path.
-        await port.cancelAll();
+        await cancel(explicit);
         state = { applied: 'none', accountId: target.accountId, permission, error: null };
       }
     } catch (caught) {
       state = { ...state, error: caught instanceof Error ? caught.message : 'Reminders could not be updated.' };
     }
   }
-  function enqueue(force: boolean) {
-    queue = queue.then(() => apply(force));
+  function enqueue(force: boolean, explicit = false) {
+    queue = queue.then(() => apply(force, explicit));
     return queue;
   }
 
@@ -82,7 +86,7 @@ export function createReminderSync(port: RemindersPort, choices?: Pick<ReminderC
     /** Re-check permission and re-apply, after a permission prompt, new times or returning to the app. */
     refresh() { return enqueue(true); },
     /** Explicit cancellation for account deletion or sign-out paths that bypass a snapshot. */
-    cancelAll() { desired = { accountId: null, preferences: null }; return enqueue(true); },
+    cancelAll() { desired = { accountId: null, preferences: null }; return enqueue(true, true); },
     state(): ReminderSyncState { return state; },
     idle() { return queue; },
     dispose() { disposed = true; },

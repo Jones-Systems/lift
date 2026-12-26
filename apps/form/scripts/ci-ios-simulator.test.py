@@ -76,6 +76,7 @@ class LifecycleTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='form-ci-test-', dir=Path(__file__).parent)
         self.addCleanup(self.temp.cleanup)
         self.parent = Path(self.temp.name)
+        without_build_gate(self)
 
     def test_success_preserves_evidence_and_separate_invocation(self):
         first, second = {}, {}
@@ -842,8 +843,10 @@ class CacheTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='form-ci-cache-', dir=Path(__file__).parent)
         self.addCleanup(self.temp.cleanup)
         self.parent = Path(self.temp.name)
+        without_build_gate(self)
 
-    def launch(self, case, *, cache=None, jobs=None, read_only=False, metro_transform=None):
+    def launch(self, case, *, cache=None, jobs=None, read_only=False, metro_transform=None,
+               gate=None, refused=None):
         from types import SimpleNamespace
         import tarfile
         source = self.parent / (case + '-source')
@@ -859,8 +862,19 @@ class CacheTests(unittest.TestCase):
             args.cache_root = str(cache)
         if jobs is not None:
             args.jobs = jobs
-        seen = {'downloads': 0}
+        seen = {'downloads': 0, 'gated': []}
+        def unwrap(command):
+            if gate is None or command[0] != gate:
+                return command
+            seen['gated'].append(command)
+            label = command[command.index('--label') + 1]
+            if label == refused:
+                raise ci.BuildGateWaiting(command)
+            if command[1] == 'sim-boot':
+                return ['xcrun', 'simctl', 'bootstatus', command[-1], '-b']
+            return command[command.index('--') + 1:]
         def capture(command, **kwargs):
+            command = unwrap(command)
             if command[:2] == ['git', 'rev-parse']: return args.sha
             if command[:2] == ['git', 'status']: return ''
             if command == ['uname', '-m']: return 'arm64'
@@ -880,6 +894,7 @@ class CacheTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, json.dumps({'devices': {}}), '')
             return subprocess.CompletedProcess(command, 0, '', '')
         def run(command, *, cwd, env, log, **kwargs):
+            command = unwrap(command)
             if command[:2] == ['npm', 'ci']:
                 seen['npm_ci'] = command
                 seen['npm_cache'] = env['npm_config_cache']
@@ -888,6 +903,7 @@ class CacheTests(unittest.TestCase):
                 seen['has_cp_repos_dir'] = 'CP_REPOS_DIR' in env
             if command[:2] == ['pod', 'install']:
                 seen['expo_precompiled_flavor'] = env.get('EXPO_PRECOMPILED_FLAVOR')
+                log.touch()
                 (cwd.parent / 'package.json').write_text('{"scripts":{"ios":"expo run:ios"}}')
             if command[:3] == ['xcrun', 'simctl', 'boot']:
                 seen['simctl_boot'] = command
@@ -935,6 +951,7 @@ class CacheTests(unittest.TestCase):
              patch.object(ci.urllib.request, 'urlretrieve', side_effect=retrieve), \
              patch.object(ci, 'sha256', side_effect=digest), patch.object(ci, 'owned_scratch', side_effect=scratch), \
              patch.object(ci, 'write_simulator_disabled_jobs'), \
+             patch.object(ci, 'find_build_gate', return_value=gate), \
              patch.object(ci, 'verify_simulator_disabled_jobs', return_value=84), \
              patch.object(ci, 'react_native_cache_dir', return_value=rn_home), \
              patch.object(ci.time, 'sleep'), patch.object(ci, 'check_launch'), \
@@ -1080,6 +1097,34 @@ class CacheTests(unittest.TestCase):
         self.assertNotIn('simulator_boot_overlap_seconds', manifest)
         self.assertEqual(seen['simctl_boot'], ci.simulator_boot_command('owned-device'))
         self.assertNotIn('_stage_started', manifest)
+        # Without build-gate (CI, Linux) nothing is queued and no setting is added.
+        self.assertEqual(seen['gated'], [])
+        self.assertNotIn('build_gate', manifest)
+        self.assertNotIn('SWIFT_USE_PARALLEL_WHOLE_MODULE_OPTIMIZATION=NO', command)
+
+    def test_heavy_steps_queue_through_build_gate(self):
+        gate = '/installed/build-gate'
+        manifest, seen = self.launch('gated', jobs=2, gate=gate)
+        self.assertEqual(manifest['status'], 'passed')
+        self.assertTrue(manifest['build_gate'])
+        pods, build, create, boot = seen['gated']
+        self.assertEqual(pods, [gate, 'run', '--label', 'Lift iOS pod install', '--', 'pod', 'install'])
+        self.assertEqual(build[:8], [gate, 'run', '--label', 'Lift iOS xcodebuild', '--max-jobs', '2',
+                                     '--', 'xcodebuild'])
+        self.assertEqual(build[build.index('-jobs') + 1], '{jobs}')
+        self.assertEqual(build[-2:], ['SWIFT_USE_PARALLEL_WHOLE_MODULE_OPTIMIZATION=NO', 'build'])
+        self.assertEqual(create[:7], [gate, 'run', '--label', 'Lift simulator create', '--', 'xcrun', 'simctl'])
+        self.assertEqual(boot, [gate, 'sim-boot', '--label', 'Lift simulator boot',
+                                '--run-timeout', '600', 'owned-device'])
+        self.assertNotIn('simctl_boot', seen)
+
+    def test_no_room_is_reported_as_waiting_not_as_a_failed_build(self):
+        with self.assertRaisesRegex(ci.BuildGateWaiting, 'waiting for room, build did not start'):
+            self.launch('refused', gate='/installed/build-gate', refused='Lift iOS xcodebuild')
+        manifest = json.loads((self.parent / 'refused-evidence/manifest.json').read_text())
+        self.assertEqual(manifest['status'], 'waiting-for-room')
+        self.assertIn('waiting for room, build did not start', manifest['error'])
+        self.assertTrue(manifest['scratch_removed'])
 
     def test_cache_root_shares_only_verified_inputs_and_compiler_results(self):
         cache = self.parent / 'cache'
@@ -1215,6 +1260,8 @@ class CacheTests(unittest.TestCase):
                     return subprocess.CompletedProcess(command, 0, '', '')
 
                 def run(command, *, cwd, env, log, **kwargs):
+                    if command[:2] == ['pod', 'install']:
+                        log.touch()
                     if command[0] == 'xcodebuild':
                         order.append('xcodebuild')
                         self.assertNotIn('simctl-create', order, 'simulator must never overlap xcodebuild')
@@ -1299,6 +1346,49 @@ class CacheTests(unittest.TestCase):
         cmd = ci.simulator_boot_command('dev-123')
         self.assertEqual(cmd[:4], ['xcrun', 'simctl', 'boot', 'dev-123'])
         self.assertEqual(cmd[4:], ['--disabledJob=' + label for label in jobs])
+
+    def install_pods_with(self, *installs):
+        """Run install_pods over a stub pod that prints one line of `installs` per attempt."""
+        ios = self.parent / 'ios'
+        tools = self.parent / 'pod-tools'
+        ios.mkdir()
+        tools.mkdir()
+        (tools / 'lines').write_text(''.join(line + '\n' for line in installs))
+        pod = tools / 'pod'
+        # Like CocoaPods, it leaves Pods and Podfile.lock behind, and reports what it found there.
+        pod.write_text('#!/bin/sh\n'
+                       f'echo "$(ls | tr "\\n" " ")" >> "{tools}/found"\n'
+                       f'sed -n "$(wc -l < "{tools}/found" | tr -d " ")p" "{tools}/lines"\n'
+                       'mkdir -p Pods && touch Pods/generated Podfile.lock\n')
+        pod.chmod(0o755)
+        try:
+            with patch.dict(os.environ, {'PATH': f'{tools}:{os.environ["PATH"]}'}), \
+                 patch.object(ci.time, 'sleep') as sleep, redirect_stdout(io.StringIO()):
+                ci.install_pods(ios, gate=None, env=dict(os.environ), log=self.parent / 'pods.log')
+        finally:
+            self.pod_found = [line.split() for line in (tools / 'found').read_text().splitlines()]
+            self.pod_waits = [call.args[0] for call in sleep.call_args_list]
+        return ios
+
+    PODS_READY = '[ReactNativeDependencies] Building from source: false'
+    PODS_MISSED = '[ReactNativeDependencies] No prebuilt artifacts found, reverting to building from source.'
+
+    def test_pod_install_runs_once_when_the_ready_made_libraries_are_found(self):
+        self.install_pods_with(self.PODS_READY)
+        self.assertEqual(self.pod_found, [[]])
+        self.assertEqual(self.pod_waits, [])
+
+    def test_pod_install_starts_clean_again_after_a_missed_library(self):
+        ios = self.install_pods_with(self.PODS_MISSED, self.PODS_READY)
+        self.assertEqual(self.pod_found, [[], []])
+        self.assertEqual(self.pod_waits, [10])
+        self.assertTrue((ios / 'Podfile.lock').is_file())
+
+    def test_pod_install_stops_before_building_when_a_library_stays_missed(self):
+        with self.assertRaisesRegex(RuntimeError, 'could not reach its ready-made libraries on Maven after 3 tries'):
+            self.install_pods_with(*[self.PODS_MISSED] * 3)
+        self.assertEqual(self.pod_found, [[], [], []])
+        self.assertEqual(self.pod_waits, [10, 30])
 
     def test_react_native_tarball_cache_sync_copies_regular_tarballs_and_skips_symlinks(self):
         cache_rn = self.parent / 'cache-rn'
@@ -2283,6 +2373,92 @@ exports.project = path => {
         self.assertEqual(du.call_args.args[0], ['du', '-sk', str(self.parent)])
         with patch.object(ci.subprocess, 'check_output', side_effect=OSError):
             self.assertEqual(ci.directory_mb(self.parent), 1.0)
+
+
+def without_build_gate(case):
+    patcher = patch.object(ci, 'find_build_gate', return_value=None)
+    patcher.start()
+    case.addCleanup(patcher.stop)
+
+
+class BuildGateTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='form-ci-gate-', dir=Path(__file__).parent)
+        self.addCleanup(self.temp.cleanup)
+        self.parent = Path(self.temp.name)
+
+    def fake_gate(self, status):
+        gate = self.parent / '.local/bin/build-gate'
+        gate.parent.mkdir(parents=True, exist_ok=True)
+        gate.write_text(f'#!/bin/sh\nexit {status}\n')
+        gate.chmod(0o755)
+        return str(gate)
+
+    def test_command_is_wrapped_only_when_build_gate_is_present(self):
+        command = ['xcodebuild', '-jobs', '{jobs}', 'build']
+        self.assertIs(ci.gate_command(None, 'label', command, max_jobs=2), command)
+        self.assertEqual(ci.gate_command('/bin/build-gate', 'label', command, max_jobs=2),
+                         ['/bin/build-gate', 'run', '--label', 'label', '--max-jobs', '2', '--', *command])
+
+    def test_build_gate_is_found_only_on_a_mac_that_has_it(self):
+        with patch.object(ci.shutil, 'which', return_value=None), \
+             patch.object(ci.Path, 'home', return_value=self.parent):
+            with patch.object(ci.sys, 'platform', 'darwin'):
+                self.assertIsNone(ci.find_build_gate())
+                gate = self.fake_gate(0)
+                self.assertEqual(ci.find_build_gate(), gate)
+            with patch.object(ci.sys, 'platform', 'linux'):
+                self.assertIsNone(ci.find_build_gate())
+
+    def test_exit_75_is_waiting_and_other_statuses_stay_failures(self):
+        options = {'cwd': self.parent, 'env': os.environ.copy()}
+        command = ci.gate_command(self.fake_gate(75), 'Lift iOS xcodebuild', ['xcodebuild', 'build'])
+        printed = io.StringIO()
+        with redirect_stdout(printed):
+            with self.assertRaisesRegex(ci.BuildGateWaiting, 'waiting for room, build did not start'):
+                ci.run(command, log=self.parent / 'build.log', **options)
+        self.assertNotIn('Failure diagnostics', printed.getvalue())
+        with self.assertRaises(ci.BuildGateWaiting):
+            ci.capture(command, **options)
+        self.fake_gate(1)
+        with redirect_stdout(io.StringIO()), self.assertRaises(subprocess.CalledProcessError):
+            ci.run(command, log=self.parent / 'build.log', **options)
+        # Exit 75 from a command that was not queued is that command's own failure.
+        with self.assertRaises(subprocess.CalledProcessError):
+            ci.capture(['/bin/sh', '-c', 'exit 75'], **options)
+
+    def test_the_driver_exits_75_when_there_was_no_room(self):
+        waiting = ci.BuildGateWaiting(['build-gate', 'sim-boot', '--label', 'Lift simulator boot', 'udid'])
+        printed = io.StringIO()
+        with patch.object(ci, 'build', side_effect=waiting) as build, patch.object(ci.sys, 'stderr', printed):
+            self.assertEqual(ci.build_or_wait(None), 75)
+        build.assert_called_once_with(None)
+        self.assertIn('waiting for room, simulator did not start', printed.getvalue())
+
+    def test_gated_simulator_boot_keeps_its_one_devicepair_retry(self):
+        calls, log = [], self.parent / 'simulator.log'
+        def run(command, *, cwd, env, log, timeout=None):
+            calls.append(command)
+            self.assertIsNone(timeout)
+            if len(calls) == 1:
+                log.write_text('Invalid parameter not satisfying: devicePair\n')
+                raise subprocess.CalledProcessError(128 + signal.SIGABRT, command)
+        with patch.object(ci, 'run', side_effect=run), patch.object(ci.time, 'sleep'), \
+             redirect_stdout(io.StringIO()):
+            ci.run_simctl_bootstatus('dev-1', cwd=self.parent, env={}, log=log, gate='/bin/build-gate')
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0][:2], ['/bin/build-gate', 'sim-boot'])
+
+    def test_gated_nested_build_also_compiles_whole_modules_on_one_thread(self):
+        script = self.parent / 'node_modules/expo-modules-jsi/apple/scripts/build-xcframework.sh'
+        script.parent.mkdir(parents=True)
+        original = '  xcodebuild \\\n    DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \\\n    SKIP_INSTALL=NO\n'
+        for gated in (False, True):
+            script.write_text(original)
+            self.assertTrue(ci.patch_expo_modules_jsi_script(self.parent, jobs=4, gated=gated))
+            patched = script.read_text()
+            self.assertIn('    -jobs 2 \\\n', patched)
+            self.assertEqual('    SWIFT_USE_PARALLEL_WHOLE_MODULE_OPTIMIZATION=NO \\\n' in patched, gated)
 
 
 if __name__ == '__main__':

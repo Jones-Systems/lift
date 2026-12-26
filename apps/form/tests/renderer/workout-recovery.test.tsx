@@ -17,6 +17,8 @@ jest.mock('expo-crypto', () => ({
   digestStringAsync: async (algorithm: string, value: string) => require('node:crypto').createHash(algorithm).update(value).digest('hex'),
 }));
 const mockDevice = new Map<string, string>();
+/** Workouts with stored sets, without each account's list of them. */
+const storedSets = () => [...mockDevice.keys()].filter(key => key.startsWith('form.workout.pending-sets.v1.')).length;
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
   isAvailableAsync: async () => true,
@@ -58,14 +60,15 @@ function server(unset = false, earlier: WorkoutSession[] = []) {
   const apply = ({ route, body }: Call) => {
     session = { ...session, revision: session.revision + 1 };
     if (route.endsWith('/complete')) return session = { ...session, status: 'completed', completedAt: at };
-    const { expectedRevision: _, ...fields } = body;
-    const set = { ...savedSet(Number(body.setNumber)), ...fields } as PerformedSet;
+    const { next: _, ...fields } = body;
+    const set = { ...savedSet(session.sets.length + 1), ...fields } as PerformedSet;
     session = { ...session, sets: [...session.sets, set] };
     return { set, sessionRevision: session.revision };
   };
   const fetcher = async (url: unknown, init?: RequestInit) => {
     const route = `${init?.method} ${new URL(String(url)).pathname}`;
     if (route === 'GET /v1/history') return json({ items: [session, ...earlier], nextBefore: null });
+    if (route === 'GET /v1/workout-sessions/active') return json({ session: session.status === 'active' ? session : null });
     if (route === 'GET /v1/stats') return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [],
       units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     if (route === 'GET /v1/workout-sessions/session') return json(session);
@@ -74,7 +77,7 @@ function server(unset = false, earlier: WorkoutSession[] = []) {
     writes.push(call);
     if (state.lose === 'request') throw new Error('Synthetic lost request');
     if (!receipts.has(call.key!)) {
-      if (call.body.expectedRevision !== session.revision) return json({ error: { code: 'stale_revision', message: 'Changed' } }, 409);
+      if (call.route.endsWith('/complete') && call.body.expectedRevision !== session.revision) return json({ error: { code: 'stale_revision', message: 'Changed' } }, 409);
       receipts.set(call.key!, apply(call));
     }
     if (state.lose === 'reply') throw new Error('Synthetic lost reply');
@@ -84,7 +87,7 @@ function server(unset = false, earlier: WorkoutSession[] = []) {
 }
 
 /** A fresh app process over the same device storage, signed in as `accountId`, resuming the open workout. */
-async function openWorkout(backend: ReturnType<typeof server>, accountId = 'account-1') {
+async function openWorkout(backend: ReturnType<typeof server>, accountId = 'account-1', loadLabel = 'kg') {
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
   const auth = api.captureAuthContext(), resources = new FormResources(api);
   // Load the source port statically to keep FormResources' dynamic import out of Jest.
@@ -93,7 +96,7 @@ async function openWorkout(backend: ReturnType<typeof server>, accountId = 'acco
   });
   const view = await render(<TrainingSlot account={account(accountId)} resources={resources} appMode="basic" sessionGeneration="first"
     isCurrentSession={auth.isCurrent} plans={[plan]} storedPlans={[plan]} activePlan={plan}
-    exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
+    exercises={[{ id: 'row', name: loadLabel === 'Whole bar' ? 'Barbell row' : 'Dumbbell row', loadLabel, retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
     entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}
     savedFirstPlanDestination={() => null} reload={async () => {}} />, {
     wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider>,
@@ -166,8 +169,9 @@ for (const lose of ['request', 'reply'] as const) {
     await press('a-workout-primary');
     expect(screen.getByText(TC.setUnknown(2))).toBeTruthy();
     const original = sets(backend)[0]!;
+    expect(original.body).toEqual({ occurrenceId: 'occ', reps: 8, weightKg: 10, status: 'confirmed', next: true, id: original.key });
     await cleanup();
-    expect(mockDevice.size).toBe(1);
+    expect(storedSets()).toBe(1);
 
     // Someone else signing in on this device neither sees nor sends it.
     backend.lose = null;
@@ -176,7 +180,7 @@ for (const lose of ['request', 'reply'] as const) {
     expect(screen.queryByText(TC.setUnknown(2))).toBeNull();
     expect(sets(backend)).toHaveLength(1);
     await cleanup();
-    expect(mockDevice.size).toBe(1);
+    expect(storedSets()).toBe(1);
 
     await openWorkout(backend);
     for (const call of sets(backend)) expect(call).toEqual(original);
@@ -184,7 +188,7 @@ for (const lose of ['request', 'reply'] as const) {
     expect(backend.session.sets.map(set => set.setNumber)).toEqual([1, 2]);
     expect(screen.getByTestId('a-setlog-2')).toBeTruthy();
     expect(screen.queryByText(TC.setUnknown(2))).toBeNull();
-    expect(mockDevice.size).toBe(0);
+    expect(storedSets()).toBe(0);
   });
 }
 
@@ -203,13 +207,17 @@ test('an unset weight asks the person to find one and says how, until the first 
   expect(screen.queryByTestId('a-workout-start-guide')).toBeNull();
 });
 
-test('the next workout fills in last time and says so, and the first set can be saved as it stands', async () => {
-  const finished = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+function returningWorkout(days: number, weightKg: number) {
+  const finished = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
   const target = { ...plan.items[0]!, targetKg: 0 };
   const before: WorkoutSession = { id: 'before', revision: 5, planId: plan.id, planRevision: plan.revision, status: 'completed',
     planSnapshot: { ...plan, items: [target] }, occurrences: [{ id: 'old', itemId: 'item', exerciseId: 'row', position: 0, target }],
-    sets: [1, 2, 3].map(n => ({ ...savedSet(n, 7), id: `old-${n}`, occurrenceId: 'old', weightKg: 20 })), startedAt: finished, completedAt: finished };
-  const backend = server(true, [before]);
+    sets: [1, 2, 3].map(n => ({ ...savedSet(n, 7), id: `old-${n}`, occurrenceId: 'old', weightKg })), startedAt: finished, completedAt: finished };
+  return server(true, [before]);
+}
+
+test('the next workout fills in last time and says so, and the first set can be saved as it stands', async () => {
+  const backend = returningWorkout(3, 20);
   await openWorkout(backend);
   expect(screen.getByTestId('a-workout-next')).toHaveTextContent('Last time: 20 kg for 7, 7, 7 reps. Use 20 kg again and add a rep to any set below 8.');
   expect(screen.queryByTestId('a-workout-start-guide')).toBeNull();
@@ -217,16 +225,26 @@ test('the next workout fills in last time and says so, and the first set can be 
   expect(sets(backend)[0]!.body).toMatchObject({ reps: 8, weightKg: 20 });
 });
 
-test('Start tapped before history loads still opens the workout that is due', async () => {
+test('after a break the workout and saved set both respect the empty bar', async () => {
+  const backend = returningWorkout(43, 22.5);
+  await openWorkout(backend, 'account-1', 'Whole bar');
+  expect(screen.getByTestId('a-workout-next')).toHaveTextContent('Last time: 22.5 kg for 7, 7, 7 reps. After the break, start at 20 kg and see how you feel.');
+  await press('a-workout-primary');
+  expect(sets(backend)[0]!.body).toMatchObject({ reps: 6, weightKg: 20 });
+});
+
+test.each([false, true])('Start tapped before history loads still opens the workout that is due (all movements replaced: %s)', async edited => {
   const week = [1, 2].map(place => ({ ...plan, id: `w${place}`, name: `Full body ${place === 1 ? 'A' : 'B'}`,
     items: [{ ...plan.items[0]!, id: `starter-w${place}of2-row` }] }));
   const [first, second] = week as [Plan, Plan];
   const finished: WorkoutSession = { id: 'done', revision: 5, planId: first.id, planRevision: first.revision, status: 'completed', planSnapshot: first,
     occurrences: [{ id: 'occ', itemId: first.items[0]!.id, exerciseId: 'row', position: 0, target: first.items[0]! }], sets: [savedSet(1)], startedAt: at, completedAt: at };
+  const currentWeek = edited ? week.map(p => ({ ...p, items: p.items.map(item => ({ ...item, id: 'replacement' })) })) : week;
   let arrive = () => {};
   const loaded = new Promise<void>(resolve => { arrive = resolve; });
   const reply = (value: unknown) => { const response = new Response(JSON.stringify(value)); response.json = async () => value; return response; };
   const fetcher = async (url: unknown) => {
+    if (new URL(String(url)).pathname === '/v1/workout-sessions/active') return reply({ session: null });
     if (new URL(String(url)).pathname !== '/v1/history') return reply({ completedSessions: 1, confirmedSets: 1, repetitions: 8, volumeKg: 80, byExercise: [],
       units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     await loaded;
@@ -236,7 +254,7 @@ test('Start tapped before history loads still opens the workout that is due', as
   const auth = api.captureAuthContext(), resources = new FormResources(api);
   resources.sourceTraining = async () => createSourceTrainingResources(api.request.bind(api), () => {});
   await render(<TrainingSlot account={account('account-1')} resources={resources} appMode="basic" sessionGeneration="first"
-    isCurrentSession={auth.isCurrent} plans={week} storedPlans={week} activePlan={first}
+    isCurrentSession={auth.isCurrent} plans={currentWeek} storedPlans={currentWeek} activePlan={currentWeek[0]!}
     exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
     entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}
     savedFirstPlanDestination={() => null} reload={async () => {}} />, {
@@ -244,7 +262,9 @@ test('Start tapped before history loads still opens the workout that is due', as
   });
   await settle();
   await press('a-today-primary');
+  expect(screen.getByTestId('a-start')).toBeDisabled();
   arrive(); await settle();
+  expect(screen.getByTestId('a-start')).toBeEnabled();
   const chosen = (id: string) => { const state = screen.getByTestId(`a-start-plan-${id}`).props.accessibilityState; return state?.selected ?? state?.checked; };
   expect([chosen(first.id), chosen(second.id)]).toEqual([false, true]);
 });

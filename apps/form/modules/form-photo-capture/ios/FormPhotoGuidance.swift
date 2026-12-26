@@ -47,8 +47,30 @@ struct PhotoFrameReference: Equatable {
     self.leaseID = leaseID; self.frameID = frameID; self.view = view
   }
 }
-// In-memory only. `capture` holds geometry and leveling provenance, never pixels, EXIF, location or paths.
-struct PhotoLeasedFrame { let view: String; let image: CGImage; let capture: [String: Any] }
+struct PhotoAnalysisPair {
+  let lease: PhotoLease
+  let scope: PhotoScope
+  let front: String
+  /// Nil when the scan takes only a front view.
+  let side: String?
+
+  init?(_ value: [String: Any], consent: [String: Any], scope scopeValue: [String: Any]) {
+    guard let lease = try? PhotoLease(value), let operation = lease.operationID,
+      let scope = try? PhotoScope(scopeValue), scope.matches(lease),
+      scope.photos == .sessionOnly, scope.derived == .sessionOnly,
+      Set(consent.keys) == Set(["purpose", "decision", "leaseId", "operationId", "frontFrameId", "sideFrameId"]),
+      consent["decision"] as? String == "allow",
+      consent["purpose"] as? String == "on_device_ratios_v1",
+      consent["leaseId"] as? String == lease.id, consent["operationId"] as? String == operation,
+      let front = consent["frontFrameId"] as? String, UUID(uuidString: front) != nil else { return nil }
+    let side = consent["sideFrameId"] as? String
+    guard side != front, side.map({ UUID(uuidString: $0) != nil }) ?? (consent["sideFrameId"] is NSNull) else { return nil }
+    self.lease = lease
+    self.scope = scope
+    self.front = front
+    self.side = side
+  }
+}
 
 // Token validity is independent of the serial camera queue. Main-queue image clearing may still be pending.
 final class PhotoPreviewTicket {
@@ -93,6 +115,11 @@ final class PhotoPreviewRegistry {
     lock.lock(); defer { lock.unlock() }
     return lease == pair.lease && scope == pair.scope && DispatchTime.now() < expires
       && frames["front"]?.frameID == pair.front && frames["side"]?.frameID == pair.side
+  }
+  /// Once a photo is held, its own shorter time limit replaces the camera's. It is set once and never moves.
+  func limit(_ lease: PhotoLease, expires: DispatchTime) {
+    lock.lock(); defer { lock.unlock() }
+    if self.lease == lease { self.expires = expires }
   }
   func register(_ frame: PhotoFrameReference, lease: PhotoLease, scope: PhotoScope) {
     lock.lock(); defer { lock.unlock() }

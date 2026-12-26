@@ -13,7 +13,8 @@ import { canonicalPath, fileDigest } from '../../src/runtime-modules/files.js';
 import { runtimeMigrations } from '../../src/runtime-modules/migrations.js';
 import { migrations } from '../../src/storage.js';
 import { createServer } from '../../src/server.js';
-import { deployment, login, provision, request, start, readAdmission, origin, secret, emails } from './fixture.js';
+import { deployment, login, provision, request, start, users, readAdmission, origin, secret, emails } from './fixture.js';
+import { usefulActivity } from './http-fixture.js';
 import { usageSettings } from '../usage-limits/policy-fixture.js';
 
 test('startup config preflight reports sanitized config and rejects invalid inputs without runtime effects', t => {
@@ -24,7 +25,9 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     import net from 'node:net';
     import { registerHooks } from 'node:module';
     const unexpected = () => process.exit(97);
-    net.Server.prototype.listen = unexpected;
+    // A free port shows whether the address exists. The server's own port is never taken.
+    const { listen } = net.Server.prototype;
+    net.Server.prototype.listen = function (options) { return options?.port === 0 ? listen.call(this, options) : unexpected(); };
     net.Socket.prototype.connect = unexpected;
     globalThis.fetch = unexpected;
     registerHooks({ resolve(specifier, context, nextResolve) {
@@ -59,6 +62,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     assert.deepEqual(JSON.parse(result.stdout), expected);
   }
   assertSuccess(check(), defaults);
+  assertSuccess(check({ BETTER_AUTH_SECRET: ' ' + secret.slice(0, 30) + ' ' }), defaults);
 
   assertSuccess(check({ FORM_STARTER_FIRST_PLAN: 'true' }), { ...defaults, starterPlanEnabled: true });
 
@@ -67,7 +71,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     ownerUid: 1000, publicLifecycle: 'disabled', communityLimiter: 'bounded-single-process-v1',
   };
   assertSuccess(check({
-    FORM_HOST: 'preflight-host.invalid',
+    FORM_HOST: 'localhost',
     FORM_REGISTRATION: JSON.stringify({ mode: 'allowlist', emails: ['preflight@synthetic.invalid'] }),
     FORM_PROMOS: JSON.stringify([{ code: 'TEST_PROMO', entitlement: 'form_plus', days: 7, maxRedemptions: 1, expiresAt: '2099-01-01T00:00:00Z' }]),
     FORM_BROWSER_ORIGINS: JSON.stringify(['https://preflight.synthetic.invalid']),
@@ -107,8 +111,8 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     }
   }
   // Startup loads the server before it reads settings, so this run has no import guard.
-  function boot(overrides: Record<string, string>) {
-    const child = spawnSync(process.execPath, [fileURLToPath(cli)], {
+  function boot(overrides: Record<string, string>, ...args: string[]) {
+    const child = spawnSync(process.execPath, [fileURLToPath(cli), ...args], {
       env: { FORM_DATABASE_PATH: dbPath, BETTER_AUTH_SECRET: secret, FORM_BASE_URL: origin, ...overrides }, encoding: 'utf8', timeout: 20000 });
     assert.ifError(child.error);
     assert.deepEqual(readdirSync(root), [], 'a refused start created files');
@@ -118,8 +122,10 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   rejects('FORM_DATABASE_PATH', 'relative.sqlite', /absolute path/);
   rejects('FORM_DATABASE_PATH', fileURLToPath(new URL('./preflight.sqlite', cli)), /outside the server/);
   rejects('BETTER_AUTH_SECRET', 'too-short-secret', /at least 32 characters/);
+  rejects('BETTER_AUTH_SECRET', ' \t'.repeat(16), /at least 32 characters/);
   for (const url of ['', 'not a url', 'https://user:hidden-word@form.invalid', 'https://form.invalid/path'])
     rejects('FORM_BASE_URL', url, /http:\/\/ or https:\/\//, {}, ['hidden-word']);
+  rejects('FORM_HOST', '192.0.2.7', /address of this computer/);
   rejects('FORM_PORT', '70001', /1 to 65535/);
   rejects('FORM_RELEASE_ID', 'has spaces', /up to 64 letters/);
   rejects('FORM_REGISTRATION', '{"mode":"allowlist","emails":["ok@synthetic.invalid","hidden-word"]}', /check emails\[1\]/, {}, ['hidden-word', 'ok@synthetic']);
@@ -139,10 +145,12 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     rejects('FORM_TRUSTED_PROXY', JSON.stringify(proxy), /exact IP addresses/);
   for (const authorityDirectory of [fileURLToPath(new URL('./authority', cli)), root])
     rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, authorityDirectory }), /outside the server’s folder and apart from the database/, {}, [authorityDirectory]);
+  rejects('FORM_RUNTIME_MODULES', JSON.stringify({ ...modules, ownerUid: 1001 }), /ownerUid has to be 1000, and that user has to run the server/);
   const limits = usageSettings(), withModules = { FORM_RUNTIME_MODULES: JSON.stringify(modules) };
   rejects('FORM_USAGE_LIMITS', JSON.stringify(limits), /also needs FORM_ACCOUNT_DELETION or FORM_RUNTIME_MODULES/);
-  assertSuccess(check({ FORM_USAGE_LIMITS: JSON.stringify(limits), FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'ledger', 'closed.sqlite') }) }),
-    { ...defaults, usageLimitsConfigured: true, accountDeletionConfigured: true });
+  // Both settings read well together. What is left to do is setting up the ledger, which the server refuses to start without.
+  const unready = boot({ FORM_USAGE_LIMITS: JSON.stringify(limits), FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: join(root, 'ledger', 'closed.sqlite') }) }, '--check-config');
+  assert.equal(unready.status, 1); assert.match(unready.stderr, /^Form startup config preflight failed: Account deletion is not set up for this database\./);
   const grants = (change: object) => ({ ...limits, grants: { ...limits.grants, ...change } });
   for (const [invalid, hint] of [
     [{}, /check policy/], [{ policy: limits.policy }, /check grants/], [{ ...limits, enabled: true }, /field that isn’t accepted/],
@@ -154,7 +162,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   ] as const) rejects('FORM_USAGE_LIMITS', JSON.stringify(invalid), hint, withModules);
   rejects('FORM_ACCOUNT_DELETION', JSON.stringify({ ledgerPath: 'hidden-word.sqlite' }), /check ledgerPath/, {}, ['hidden-word']);
   assert.equal(alsoAtStartup.size, 0);
-  assert.deepEqual(check({}, ['--check-config', 'unexpected']), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config | --set-up-account-deletion]\n' });
+  assert.deepEqual(check({}, ['--check-config', 'unexpected']), { status: 1, stdout: '', stderr: 'Usage: cli.js [--check-config | --set-up-account-deletion [--first-time | --ledger ID --closed-accounts NUMBER] | --finish-account-deletion REQUEST_ID]\n' });
 });
 
 test('omission keeps ordinary7; strict explicit selects actual contiguous16',()=>{
@@ -186,6 +194,22 @@ test('usage limits are off by default and turn on for the runtime only through t
  assert.equal((await request(on.server,'/v1/usage')).status,401);
  const after=await (await request(on.server,'/v1/usage',user)).json() as {configured:boolean;metrics:{coach_messages:object}};assert.equal(after.configured,true);assert.deepEqual(after.metrics.coach_messages,{limit:2,settled:0,reserved:0,unknown:0,remaining:2});
  await on.server.close();
+});
+test('starter plans and Activity work together, and each keeps what it saved after a restart',async t=>{
+ const d=await deployment(t);await provision(d);const first=await start(d,{starterFirstPlan:true});const [a]=await users(first.server);
+ const {entry}=await usefulActivity(first.server,a);
+ const send=async<T>(path:string,method:string,value:unknown,key?:string)=>{const response=await request(first.server,path,a,method,value,key);assert.ok(response.ok,await response.clone().text());return await response.json() as T;};
+ const injuryHistory=JSON.stringify({format:'form.injury.v1',areas:[],worsening:null,note:''});
+ const draft=await send<{revision:number}>('/v1/me/onboarding','PATCH',{expectedRevision:0,step:'review',answers:{age:30,trainingBackground:'regular',goals:['stronger'],injuryHistory},
+  preferences:{equipment:['dumbbells','bands'],trainingDaysPerWeek:3,sessionMinutes:35}});
+ await send('/v1/me/onboarding/complete','POST',{expectedRevision:draft.revision},'complete');
+ const me=await (await request(first.server,'/v1/me',a)).json() as {profile:{revision:number};preferences:{revision:number}};
+ const {plan}=await send<{plan:{id:string}}>('/v1/plans/first','POST',{profileRevision:me.profile.revision,preferencesRevision:me.preferences.revision},'starter');
+ await first.server.close();
+ const again=await start(d,{starterFirstPlan:true}),back=await login(again.server,emails[0]);
+ const plans=await (await request(again.server,'/v1/plans',back)).json() as {items:{id:string}[]};assert.deepEqual(plans.items.map(item=>item.id),[plan.id]);
+ assert.equal((await request(again.server,'/v1/activity/entries/'+entry.id,back)).status,200);
+ await again.server.close();
 });
 test('runtime and raw source injection cannot be mixed; acquired owner is closed as failed',async t=>{
  const d=await deployment(t);await provision(d);const owner=new RuntimeOwner(d.configuration,d.path);

@@ -119,8 +119,8 @@ test('first-plan endpoint authenticates, rejects ownership injection and is unav
   assert.equal((await f.request('/v1/plans/first', undefined, input)).status, 401);
   const token = await f.signup('one');
   assert.equal((await f.request('/v1/plans/first', token, { ...input, accountId: 'other' })).status, 422);
-  const result = await f.request<{ error: { code: string } }>('/v1/plans/first', token, input);
-  assert.equal(result.status, 501); assert.equal(result.body.error.code, 'first_plan_unavailable');
+  const result = await f.request<{ error: { code: string; final?: boolean } }>('/v1/plans/first', token, input);
+  assert.equal(result.status, 501); assert.equal(result.body.error.code, 'first_plan_unavailable'); assert.equal(result.body.error.final, undefined);
   assert.equal(f.calls(), 0);
 }, false));
 
@@ -156,6 +156,68 @@ test('confirmed onboarding generates durable plan, replays after reopen, and com
   assert.equal(history.body.items[0]?.id, session.id);
   assert.equal((await f.request<{ items: Session[] }>('/v1/history', other)).body.items.length, 0);
 }));
+
+// The app stops waiting for a lost reply only on refusals marked final (apps/form firstPlanRecovery.ts).
+test('a repeated key finds what it saved before any onboarding or plan refusal, while sign-in and request checks answer first', () => fixture(async f => {
+  type Failure = { error: { code: string; final?: boolean } };
+  const token = await f.signup('one'), complete = '/v1/me/onboarding/complete', first = '/v1/plans/first';
+  const draft = await f.request<{ revision: number }>('/v1/me/onboarding', token, { expectedRevision: 0, step: 'review',
+    answers: { injuryHistory: '', trainingBackground: 'regular', goals: ['Synthetic goal'] } }, 'draft', 'PATCH');
+  const finish = { expectedRevision: draft.body.revision }, confirmation = { profileRevision: 1, preferencesRevision: 1 };
+  const finished = await f.request(complete, token, finish, 'finish'), saved = await f.request<FirstPlanReceipt>(first, token, confirmation, 'plan');
+  assert.equal(finished.status, 200); assert.equal(saved.status, 201);
+  assert.equal((await f.request('/v1/me/profile', token, { expectedRevision: 1, name: 'Changed' }, 'profile', 'PATCH')).status, 200);
+  for (const [path, body, key, result, refusal] of [[complete, finish, 'finish', finished, 'stale_revision'],
+    [first, confirmation, 'plan', saved, 'first_plan_confirmation_stale']] as const) {
+    // The same request would now be refused, yet its own key still returns what it saved.
+    const refused = await f.request<Failure>(path, token, body, `new-${key}`), replay = await f.request(path, token, body, key);
+    assert.equal(refused.status, 409); assert.equal(refused.body.error.code, refusal); assert.equal(refused.body.error.final, true);
+    assert.equal(replay.status, result.status); assert.deepEqual(replay.body, result.body);
+    // These answers come with the receipt already saved, so they can't show that nothing was.
+    const early = [await f.request<Failure>(path, undefined, body, key), await f.request<Failure>(path, token, { ...body, extra: true }, key),
+      await f.request<Failure>(path, token, body, 'not a key'), await f.request<Failure>(path, token, { ...body, ...(path === first ? { profileRevision: 9 } : { expectedRevision: 9 }) }, key)];
+    assert.deepEqual(early.map(answer => [answer.status, answer.body.error.code, answer.body.error.final]),
+      [[401, 'unauthenticated', undefined], [422, 'invalid_request', undefined], [400, 'idempotency_key_required', undefined], [409, 'idempotency_mismatch', undefined]]);
+  }
+}));
+
+test('finishing setup ahead of the server stays refused under its key once the server catches up, also after a restart', () => fixture(async f => {
+  type Failure = { error: { code: string; final?: boolean } };
+  const token = await f.signup('one'), complete = '/v1/me/onboarding/complete';
+  const refused = await f.request<Failure>(complete, token, { expectedRevision: 1 }, 'ahead');
+  assert.equal(refused.status, 409); assert.equal(refused.body.error.code, 'stale_revision'); assert.equal(refused.body.error.final, true);
+  const draft = await f.request<{ revision: number }>('/v1/me/onboarding', token, { expectedRevision: 0, step: 'review' }, 'draft', 'PATCH');
+  assert.equal(draft.body.revision, 1);
+  for (const restart of [false, true]) {
+    if (restart) await f.reopen();
+    assert.deepEqual(await f.request<Failure>(complete, token, { expectedRevision: 1 }, 'ahead').then(({ status, body }) => ({ status, body })), { status: 409, body: refused.body });
+    assert.equal((await f.request<{ status: string }>('/v1/me/onboarding', token)).body.status, 'draft');
+  }
+  assert.equal((await f.request(complete, token, { expectedRevision: 1 }, 'again')).status, 200);
+}));
+
+test('an account that finished setup has an open first plan until it has a plan, and never while the starter plan is off', async () => {
+  const pending = async (f: Parameters<Parameters<typeof fixture>[0]>[0], token: string) =>
+    (await f.request<{ firstPlanPending?: boolean }>('/v1/me', token)).body.firstPlanPending;
+  const finishSetup = async (f: Parameters<Parameters<typeof fixture>[0]>[0], token: string) => {
+    const draft = await f.request<{ revision: number }>('/v1/me/onboarding', token, { expectedRevision: 0, step: 'review',
+      answers: { injuryHistory: '', trainingBackground: 'regular', goals: ['Synthetic goal'] } }, 'draft', 'PATCH');
+    assert.equal(await pending(f, token), undefined);
+    assert.equal((await f.request('/v1/me/onboarding/complete', token, { expectedRevision: draft.body.revision }, 'finish')).status, 200);
+  };
+  await fixture(async f => {
+    const one = await f.signup('one'), two = await f.signup('two'), confirmation = { profileRevision: 1, preferencesRevision: 1 };
+    await finishSetup(f, one); await finishSetup(f, two);
+    assert.equal(await pending(f, one), true); assert.equal(await pending(f, two), true);
+    assert.equal((await f.request('/v1/plans/first', one, confirmation, 'setup')).status, 201);
+    assert.equal(await pending(f, one), undefined); assert.equal(await pending(f, two), true);
+    const byHand = await f.request<{ id: string; revision: number }>('/v1/plans', two, { name: 'Synthetic own plan', minutes: 20, items: candidate.plan.items }, 'by-hand');
+    assert.equal(byHand.status, 201); assert.equal(await pending(f, two), undefined);
+    assert.equal((await f.request(`/v1/plans/${byHand.body.id}/archive`, two, { expectedRevision: byHand.body.revision }, 'archive')).status, 200);
+    assert.equal(await pending(f, two), undefined);
+  });
+  await fixture(async f => { const one = await f.signup('one'); await finishSetup(f, one); assert.equal(await pending(f, one), undefined); }, false);
+});
 
 test('first-plan source injection requires lifecycle authority and cannot mix with RuntimeOwner', async () => {
   const base = { dbPath: 'unused-first-plan.sqlite', baseURL: origin, secret, sourceFirstPlan: async () => prepared() };

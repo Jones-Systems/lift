@@ -12,6 +12,7 @@ function problemText({ fieldPath, code }: { fieldPath: string; code: string }): 
   if (index === undefined) return fieldPath === 'items' ? 'Add at least one exercise.' : 'Something still needs your attention. Go back and check your answers.';
   const place = `Exercise ${Number(index) + 1}${field === 'sets' && setIndex !== undefined ? `, set ${Number(setIndex) + 1}` : ''}`;
   if (code === 'run_duration_or_load_required') return `${place}: enter how long the run took.`;
+  if (code === 'set_count_conflict') return `${place}: the number of sets doesn’t match the sets you listed.`;
   if (field === 'exercise') return `${place}: choose an exercise.`;
   if (field === 'load' || fieldPath.endsWith('.load')) return `${place}: choose a weight, no added weight, or I don’t remember.`;
   return `${place}: check the numbers you entered.`;

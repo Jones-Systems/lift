@@ -303,7 +303,10 @@ export function createStandardVoiceConsumer(options: StandardVoiceConsumerOption
     }
     // With no audio left, the notice beside a kept reply stays until the person moves on.
     const kept = currentReview?.answered && reason !== 'user_stop' ? state.phase : 'idle';
-    publish({ ...state, phase: disposed ? 'disposed' : manualRequested ? 'manual' : kept, cleanup: 'released' });
+    const phase = disposed ? 'disposed' : manualRequested ? 'manual' : kept;
+    // A review observer can call stop again as soon as it sees the release.
+    if (state.phase !== phase || state.cleanup !== 'released' || reviewPublished !== !!currentReview)
+      publish({ ...state, phase, cleanup: 'released' });
     return lastCleanup ?? Promise.resolve(released());
   }
   function useManual(): Promise<LocalTeardownResult> {

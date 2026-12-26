@@ -104,16 +104,39 @@ export type FutureBodyDeletionState = 'accepted' | 'pending' | 'complete' | 'fai
 const scanRatio = z.number().finite().gt(0).lt(5);
 const scanRange = z.object({ value: scanRatio, low: scanRatio, high: scanRatio }).strict()
   .refine(range => range.low <= range.value && range.value <= range.high, { message: 'Range must contain its midpoint.' });
+// Lengths in centimetres, scaled by the typed height and corrected for the pose model. Not blended with the average
+// for that height; `errorCm` is one standard deviation. Each length is left out when the scan could not estimate it.
+const scanLength = (min: number, max: number) => z.object({
+  cm: z.number().min(min).max(max), errorCm: z.number().gt(0).max(10),
+}).strict();
+const scanLengths = z.object({
+  method: z.literal('height_scaled_pose_v1'),
+  heightCm: z.number().min(50).max(260),
+  armSpan: scanLength(100, 260).optional(),
+  insideLeg: scanLength(40, 130).optional(),
+  hipToAnkle: scanLength(40, 130).optional(),
+  rounds: z.number().int().min(1).max(3),
+  shotsPerView: z.number().int().min(1).max(60),
+  depth: z.enum(['none', 'lidar']),
+  correction: z.object({
+    version: z.string().regex(/^[A-Za-z0-9._-]{1,32}$/),
+    testedOn: z.enum(['public_data', 'people_with_iphones']),
+  }).strict(),
+}).strict().refine(value => value.armSpan || value.insideLeg || value.hipToAnkle, { message: 'Send at least one length.' });
+
+// `minimumConfidence` and `disagreement` are plausibility limits, not the quality bar: the app decides whether a scan
+// is good enough. Apple's weakest joint score on real people is about 0.43-0.78 and hardly predicts length error.
 export const bodyScanSaveRequestSchema = z.object({
   schema: z.literal('form.body-scan/v1'),
   method: z.literal('projected_2d_v1'),
   confidence: z.enum(['medium', 'high']),
-  minimumConfidence: z.number().min(0.8).max(1),
-  disagreement: z.number().min(0).max(0.03),
+  minimumConfidence: z.number().min(0.3).max(1),
+  disagreement: z.number().min(0).max(0.1),
   ranges: z.object({
     torsoToLeg: scanRange, shoulderToHip: scanRange, upperArmToForearm: scanRange, armSpanToHeight: scanRange,
   }).strict(),
   femurToTibiaRatio: scanRatio,
+  lengths: scanLengths.optional(),
   capture: z.object({
     motion: z.enum(['measured', 'unavailable']),
     maxTiltDeg: z.number().min(0).max(3).nullable(),

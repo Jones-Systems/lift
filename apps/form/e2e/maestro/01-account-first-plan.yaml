@@ -49,6 +49,20 @@ name: 01-account-first-plan
 - assertVisible: "That email and password don’t match an account.*"
 - tapOn:
     id: a-email-mode
+# Switching modes replaces the password field, but both screens use screen-email.
+# In run 51795835852 the iOS prompt blocked name entry over five seconds later.
+- extendedWaitUntil:
+    visible: "Save Password.*"
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible: "Save Password.*"
+    commands:
+      - tapOn: "Not Now"
+      - extendedWaitUntil:
+          notVisible: "Save Password.*"
+          timeout: 10000
 - tapOn:
     id: a-name-field-input
 - inputText: "${E2E_NAME}"
@@ -135,6 +149,12 @@ name: 01-account-first-plan
     id: a-style-direct
 - tapOn:
     id: a-continue
+- extendedWaitUntil:
+    visible:
+      id: screen-baseline-start
+    timeout: 30000
+- tapOn:
+    id: a-skip
 - extendedWaitUntil:
     visible:
       id: screen-onboarding-plan

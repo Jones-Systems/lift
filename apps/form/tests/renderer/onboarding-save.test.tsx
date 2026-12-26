@@ -20,10 +20,11 @@ type Patch = Pick<Onboarding, 'step'> & Partial<Pick<Onboarding, 'answers' | 'pr
 
 async function mountInjury() { return mountOnboarding('injuries', 'injury'); }
 
-async function mountOnboarding(step: Onboarding['step'], expected: string, answers: Onboarding['answers'] = {}) {
+async function mountOnboarding(step: Onboarding['step'], expected: string, answers: Onboarding['answers'] = {},
+  preferences: Onboarding['preferences'] = {}) {
   const account: Account = {
     accountId: 'synthetic-onboarding', appAccountToken: 'synthetic-token',
-    onboarding: { revision: 4, step, answers, preferences: {}, status: 'draft', completedAt: null },
+    onboarding: { revision: 4, step, answers, preferences, status: 'draft', completedAt: null },
     profile: { revision: 1, name: 'Synthetic', age: null, heightCm: null, weightKg: null,
       trainingBackground: 'returning', injuryHistory: '', goals: ['stronger'] },
     preferences: { revision: 1, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
@@ -55,6 +56,12 @@ async function mountOnboarding(step: Onboarding['step'], expected: string, answe
       await act(async () => { requests.at(-1)!.resolve(json({ error: { code, message: 'Synthetic rejection' } }, status)); });
     },
     advanceServerRevision() { account.onboarding = { ...account.onboarding, revision: 9 }; },
+    /** The server saves the last answer and only its reply is lost. `later` is what another device changed since. */
+    async loseReply(later: Partial<Onboarding> = {}) {
+      const { step, answers, preferences } = requests.at(-1)!.body, saved = account.onboarding;
+      account.onboarding = { ...saved, revision: 5, step, answers: { ...saved.answers, ...answers }, preferences: { ...saved.preferences, ...preferences }, ...later };
+      await act(async () => { requests.at(-1)!.resolve(json({ error: { code: 'unavailable', message: 'Synthetic loss' } }, 503)); });
+    },
     expire() { current = false; },
     async acknowledge(index = 0) {
       const { body, resolve } = requests[index];
@@ -140,7 +147,8 @@ test('an expired session cannot advance after an injury acknowledgement or dispa
 
 test.each([undefined, 44])(
   '"I’d rather not say" saves a blank age and moves on when the age was %s', async (age) => {
-    const f = await mountOnboarding('measurements', 'age', { age });
+    const f = await mountOnboarding('measurements', age === undefined ? 'age' : 'body', { age });
+    if (age !== undefined) await fireEvent.press(screen.getByTestId('a-back'));
     await fireEvent.press(screen.getByTestId('a-footer-secondary'));
     // An impatient second tap neither sends a second save nor strands the person on this question.
     await fireEvent.press(screen.getByTestId('a-footer-secondary'));
@@ -148,6 +156,43 @@ test.each([undefined, 44])(
     await f.acknowledge();
     expect(screen.getByTestId('screen-onboarding-body')).toBeTruthy();
   });
+
+const history = (areas: string[], worsening: string | null) => JSON.stringify({ format: 'form.injury.v1', areas, worsening, note: '' });
+test.each<[string, Onboarding['step'], Onboarding['answers'], Onboarding['preferences']]>([
+  ['name', 'welcome', {}, {}],
+  ['age', 'name', { name: 'Sam' }, {}],
+  ['body', 'measurements', { name: 'Sam', age: 44 }, {}],
+  ['body', 'measurements', { name: 'Sam', age: null }, {}],
+  ['goals', 'measurements', { age: 44 }, { heightUnit: 'cm' }],
+  ['experience', 'goals', { goals: ['stronger'] }, {}],
+  ['injury', 'background', { trainingBackground: 'new' }, {}],
+  ['coach', 'injuries', { injuryHistory: '' }, {}],
+  ['coach', 'injuries', { injuryHistory: history([], null) }, {}],
+  ['injury-check', 'injuries', { injuryHistory: history(['knee'], null) }, {}],
+  ['injury-pause', 'injuries', { injuryHistory: history(['knee'], 'yes') }, {}],
+  ['coach', 'injuries', { injuryHistory: history(['knee'], 'no') }, {}],
+  ['plan', 'preferences', { injuryHistory: '' }, { coachVoice: 'calm' }],
+])('reopening setup shows the first question without an answer: %s', async (expected, step, answers, preferences) => {
+  await mountOnboarding(step, expected, answers, preferences);
+});
+
+test('Back still reaches earlier answers after setup is reopened', async () => {
+  await mountOnboarding('goals', 'experience', { name: 'Sam', age: 44, goals: ['stronger'] }, { heightUnit: 'cm' });
+  for (const earlier of ['outcome-plans', 'goals', 'outcome-pain', 'body', 'age', 'name']) {
+    await fireEvent.press(screen.getByTestId('a-back'));
+    expect(screen.getByTestId(`screen-onboarding-${earlier}`)).toBeTruthy();
+  }
+  expect(screen.getByLabelText('Your name').props.value).toBe('Sam');
+});
+
+test('Skip on height and weight is remembered', async () => {
+  const f = await mountOnboarding('measurements', 'body', { name: 'Sam', age: 44 });
+  await fireEvent.press(screen.getByTestId('a-skip'));
+  expect(f.requests.map(request => request.body)).toEqual([
+    { step: 'measurements', expectedRevision: 4, preferences: { heightUnit: 'cm', loadUnit: 'kg' } }]);
+  await f.acknowledge();
+  expect(screen.getByTestId('screen-onboarding-outcome-pain')).toBeTruthy();
+});
 
 test('Skip on the injury question saves an empty answer and moves on to coach', async () => {
   const f = await mountInjury();
@@ -170,6 +215,34 @@ test('repeated Continue while the injury save is pending sends one request and n
   await f.acknowledge();
   expect(screen.getByTestId('screen-onboarding-injury-check')).toBeTruthy();
   expect(f.onDone).not.toHaveBeenCalled();
+});
+
+test('an answer that was saved although its reply was lost moves on, without blaming another device', async () => {
+  const f = await mountInjury();
+  await submitKnee();
+  await f.loseReply();
+  await fireEvent.press(screen.getByText('Try again'));
+  await f.reject(409, 'stale_revision');
+  expect(screen.getByTestId('screen-onboarding-injury-check')).toBeTruthy();
+  expect(screen.queryByText(/another device/)).toBeNull();
+  // The next answer builds on the version that was saved.
+  await fireEvent.press(screen.getByTestId('a-check-no'));
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  expect(f.requests[2].body.expectedRevision).toBe(5);
+});
+
+test.each<[string, Partial<Onboarding>]>([
+  ['holds another answer', { answers: { injuryHistory: '' } }],
+  ['has changed again', { revision: 6 }],
+  ['is at another step', { step: 'review' }],
+])('after a lost reply the person checks their answer when the server %s', async (_, later) => {
+  const f = await mountInjury();
+  await submitKnee();
+  await f.loseReply(later);
+  await fireEvent.press(screen.getByText('Try again'));
+  await f.reject(409, 'stale_revision');
+  expect(screen.getByTestId('screen-onboarding-injury')).toBeTruthy();
+  expect(screen.getByText(/another device/)).toBeTruthy();
 });
 
 test('an answer whose reply was lost can be confirmed after it turns out to have been saved', async () => {
@@ -221,4 +294,42 @@ test('stale injury save reloads the server revision and retains local edits for 
   expect(f.requests[1].body).toEqual({ ...f.requests[0].body, expectedRevision: 9 });
   await f.acknowledge(1);
   expect(screen.getByTestId('screen-onboarding-injury-check')).toBeTruthy();
+});
+
+const usable = (name: string) => screen.queryByRole('button', { name, disabled: false }) !== null;
+
+/** Setup reopens after an answered question, so Back leads to it. */
+async function backTo(page: string) {
+  for (let left = 3; left && !screen.queryByTestId(`screen-onboarding-${page}`); left--) await fireEvent.press(screen.getByTestId('a-back'));
+  expect(screen.getByTestId(`screen-onboarding-${page}`)).toBeTruthy();
+}
+
+test.each<[Onboarding['step'], string, string, Onboarding['answers']]>([
+  ['name', 'name', 'name', {}], ['measurements', 'age', 'body', { age: 44 }], ['goals', 'goals', 'experience', { goals: ['stronger'] }],
+  ['background', 'experience', 'injury', { trainingBackground: 'new' }], ['injuries', 'injury', 'injury', {}], ['preferences', 'coach', 'plan', { injuryHistory: '' }],
+])('while the save of %s has no answer, only Try again looks usable', async (step, page, reopened, answers) => {
+  const f = await mountOnboarding(step, reopened, answers);
+  await backTo(page);
+  expect(usable('Continue')).toBe(true);
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  await f.loseReply({ revision: 6 });
+  expect(['Continue', 'Skip', 'I’d rather not say'].filter(usable)).toEqual([]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  await f.acknowledge(1);
+  expect(screen.queryByTestId(`screen-onboarding-${page}`)).toBeNull();
+});
+
+test('Back and Skip go while a save has no answer, and Back returns on the next page', async () => {
+  const f = await mountOnboarding('measurements', 'body', { age: 44 });
+  await backTo('age');
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  await f.acknowledge();
+  for (const id of ['a-back', 'a-skip']) expect(screen.getByTestId(id)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('a-continue'));
+  await f.loseReply({ revision: 6 });
+  for (const id of ['a-back', 'a-skip']) expect(screen.queryByTestId(id)).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+  await f.acknowledge(2);
+  expect(screen.getByTestId('screen-onboarding-outcome-pain')).toBeTruthy();
+  expect(screen.getByTestId('a-back')).toBeTruthy();
 });

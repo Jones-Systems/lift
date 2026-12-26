@@ -44,13 +44,14 @@ export type ActivityCommunityDay = Readonly<{
   localDate: string; timeZone: string; dayStartAt: string; dayEndAt: string; revision: number;
   workout?: 'recorded' | 'not_recorded' | 'unknown'; exerciseSnack?: 'recorded' | 'not_recorded' | 'unknown';
   planAdherence?: 'met' | 'not_met' | 'pending' | 'unknown' | 'not_applicable';
-  workoutMinutes?: number; exerciseCount?: number; streakDays?: number;
+  workoutMinutes?: number; exerciseCount?: number; streakDays?: number; streakSince?: string;
 }>;
 export type CommunityReadInput = { subjectAccountId: string; from: string; to: string; fields: readonly ActivityCommunityField[] };
 export type ActivityCommunityReader = Readonly<{ readDays: (input: CommunityReadInput) =>
   { status: 'available'; days: readonly ActivityCommunityDay[] } | { status: 'unavailable' } }>;
 export type TrustedActivityCommunityContext = Readonly<{
   subjectAccountId: string;
+  streakSince?: string;
   assertSubjectActive: () => void;
   // Rechecks canonical session, membership and current grants inside Community's synchronous read boundary.
   assertAuthorized: (input: CommunityReadInput) => void;

@@ -144,9 +144,58 @@ def terminate_thread_process(thread_id):
             pass
 
 
+# Heavy work on a Mac goes through the machine's shared build queue, so that builds from
+# different projects cannot flood it together.
+# Where build-gate is absent (CI, Linux) every command stays as it is; --jobs is at most 4,
+# inside the contract's limit of 6.
+BUILD_GATE_NOT_STARTED = 75
+# The wrapper takes up to 20 seconds to stop its build; killing it sooner leaves the build running.
+BUILD_GATE_STOP_SECONDS = 25
+# React Native prints this for either library when its one request to Maven fails.
+PREBUILT_LIBRARY_MISSED = b'No prebuilt artifacts found, reverting to building from source.'
+POD_RETRY_SECONDS = (10, 30)
+
+
+class BuildGateWaiting(RuntimeError):
+    """build-gate exit 75: the step never started. It is not a failed build, and is not retried."""
+
+    def __init__(self, command):
+        label = command[command.index('--label') + 1]
+        step = 'simulator' if 'simulator' in label else 'build'
+        super().__init__(f'waiting for room, {step} did not start ({label} was still queued; '
+                         'see `build-gate status`)')
+
+
+def find_build_gate():
+    if sys.platform != 'darwin':
+        return None
+    path = shutil.which('build-gate') or str(Path.home() / '.local/bin/build-gate')
+    return path if os.access(path, os.X_OK) else None
+
+
+def gate_command(gate, label, command, *, max_jobs=None):
+    """Queue one heavy command. build-gate replaces a `{jobs}` argument with the granted count."""
+    if gate is None:
+        return command
+    limit = [] if max_jobs is None else ['--max-jobs', str(max_jobs)]
+    return [gate, 'run', '--label', label, *limit, '--', *command]
+
+
+def is_gated(command):
+    return Path(str(command[0])).name == 'build-gate'
+
+
+def check_gate_admission(command, status):
+    if status == BUILD_GATE_NOT_STARTED and is_gated(command):
+        raise BuildGateWaiting(command)
+
+
 def run(command, *, cwd, env, log, timeout=None, check=True):
     """Retain output and terminate the exact child process group on interruption."""
     print('Running ' + str(command[0]) + ' (' + log.name + ')', flush=True)
+    gated = is_gated(command)
+    if gated:
+        print('Queued through build-gate; `build-gate status` shows the line.', flush=True)
     tid = threading.get_ident()
     with log.open('a') as stream:
         stream.write('$ ' + ' '.join(map(str, command)) + '\n')
@@ -168,7 +217,7 @@ def run(command, *, cwd, env, log, timeout=None, check=True):
                     except ProcessLookupError:
                         pass
                 try:
-                    process.wait(timeout=1 if CANCELLED else 10)
+                    process.wait(timeout=BUILD_GATE_STOP_SECONDS if gated else 1 if CANCELLED else 10)
                 except subprocess.TimeoutExpired:
                     try:
                         os.killpg(process.pid, signal.SIGKILL)
@@ -182,6 +231,7 @@ def run(command, *, cwd, env, log, timeout=None, check=True):
             with _ACTIVE_PROCESSES_LOCK:
                 if _ACTIVE_PROCESSES.get(tid) is process:
                     _ACTIVE_PROCESSES.pop(tid, None)
+        check_gate_admission(command, status)
         if status and check:
             stream.flush()
             print_failure_log(log)
@@ -205,7 +255,11 @@ def print_failure_log(log):
 
 
 def capture(command, *, cwd, env):
-    return subprocess.check_output(command, cwd=cwd, env=env, text=True).strip()
+    try:
+        return subprocess.check_output(command, cwd=cwd, env=env, text=True).strip()
+    except subprocess.CalledProcessError as exc:
+        check_gate_admission(command, exc.returncode)
+        raise
 
 
 def diagnostic(command, *, cwd, env, output, manifest, name, echo=True, timeout=30):
@@ -1370,16 +1424,25 @@ def _cleanup_simulator_state_dirs(device, *,
             pass
 
 
-def run_simctl_bootstatus(device, *, cwd, env, log, timeout=None):
-    """Run simctl bootstatus -b with 1 bounded retry for the SimDeviceSet devicePair SIGABRT race."""
+def run_simctl_bootstatus(device, *, cwd, env, log, timeout=None, gate=None):
+    """Run simctl bootstatus -b with 1 bounded retry for the SimDeviceSet devicePair SIGABRT race.
+
+    With a gate, `build-gate sim-boot` runs that same command once there is room.
+    """
     command = ['xcrun', 'simctl', 'bootstatus', device, '-b']
+    aborted = (-signal.SIGABRT,)
+    if gate is not None:
+        # The gate times the boot itself; a timeout here would also count the wait for room.
+        limit = SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS + SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS
+        command = [gate, 'sim-boot', '--label', 'Lift simulator boot', '--run-timeout', str(limit), device]
+        aborted += (128 + signal.SIGABRT,)
     for attempt in range(2):
         start_offset = log.stat().st_size if log.exists() else 0
         try:
             run(command, cwd=cwd, env=env, log=log, timeout=timeout)
             return 0
         except subprocess.CalledProcessError as exc:
-            if attempt == 0 and exc.returncode == -signal.SIGABRT:
+            if attempt == 0 and exc.returncode in aborted:
                 attempt_output = ''
                 if log.exists():
                     with log.open('rb') as stream:
@@ -2121,6 +2184,31 @@ def _copy_file_atomic(src, dst):
         raise
 
 
+def install_pods(ios, *, gate, env, log):
+    """Run pod install, and again if React Native could not reach its ready-made libraries.
+
+    React Native asks Maven about each library with one request that is never retried. If only one
+    of the two requests fails, that library is built from source while the other still expects the
+    ready-made copy, and the app builds but cannot open ("Library not loaded").
+    """
+    for wait in (*POD_RETRY_SECONDS, None):
+        start = log.stat().st_size if log.exists() else 0
+        run(gate_command(gate, 'Lift iOS pod install', ['pod', 'install']), cwd=ios, env=env, log=log)
+        with log.open('rb') as stream:
+            stream.seek(start)
+            if PREBUILT_LIBRARY_MISSED not in stream.read():
+                return
+        if wait is None:
+            raise RuntimeError('React Native could not reach its ready-made libraries on Maven after '
+                               f'{len(POD_RETRY_SECONDS) + 1} tries; stopped before building an app '
+                               'that could not open (see pods.log)')
+        print(f'React Native could not reach a ready-made library; pod install again in {wait}s', flush=True)
+        time.sleep(wait)
+        # Both are generated by the install being repeated; keeping them would pin its choices.
+        shutil.rmtree(ios / 'Pods', ignore_errors=True)
+        (ios / 'Podfile.lock').unlink(missing_ok=True)
+
+
 def sync_react_native_tarballs(source_dir, dest_dir):
     """Copy regular non-symlink .tar.gz/.sha1 Maven tarballs without replacing symlinks."""
     if source_dir.is_symlink() or not source_dir.is_dir():
@@ -2215,7 +2303,7 @@ def replace_regular_tree(source_dir, dest_dir):
         raise
 
 
-def patch_expo_modules_jsi_script(app, *, jobs):
+def patch_expo_modules_jsi_script(app, *, jobs, gated=False):
     """Keep ExpoModulesJSI's nested xcodebuild arm64-only, dwarf, job-bounded, and RN_ROOT-canonical."""
     script = app / 'node_modules/expo-modules-jsi/apple/scripts/build-xcframework.sh'
     if script.is_symlink() or not script.is_file():
@@ -2231,6 +2319,9 @@ def patch_expo_modules_jsi_script(app, *, jobs):
         '    ONLY_ACTIVE_ARCH=YES \\\n'
         '    DEBUG_INFORMATION_FORMAT=dwarf \\\n'
     )
+    if gated:
+        # Whole-module Swift compiles take one thread per CPU whatever -jobs says.
+        replacement += '    SWIFT_USE_PARALLEL_WHOLE_MODULE_OPTIMIZATION=NO \\\n'
     updated = text.replace(target, replacement, 1)
     # Canonicalize RN_ROOT fallback so .build-hash matches whether or not `node` is on Xcode's PATH.
     rn_fallback = '|| echo "${PODS_ROOT}/../../node_modules/react-native")"'
@@ -2825,6 +2916,9 @@ def build(args):
     env = os.environ.copy()
     device = None
     device_cleaned = False
+    gate = find_build_gate()
+    if gate:
+        manifest['build_gate'] = True
     enter_stage(manifest, 'identity')
     try:
         if not 1 <= jobs <= 4:
@@ -2931,11 +3025,11 @@ def build(args):
                 rn_cache = react_native_cache_dir()
                 manifest['cache']['react_native_tarballs_restored'] = sync_react_native_tarballs(
                     cache / 'react-native', rn_cache)
-            run(['pod', 'install'], cwd=app / 'ios', env=env, log=output / 'pods.log')
+            install_pods(app / 'ios', gate=gate, env=env, log=output / 'pods.log')
             if cache and cache_mode == 'write':
                 manifest['cache']['react_native_tarballs_saved'] = sync_react_native_tarballs(
                     rn_cache, cache / 'react-native')
-            manifest['expo_modules_jsi_patched'] = patch_expo_modules_jsi_script(app, jobs=jobs)
+            manifest['expo_modules_jsi_patched'] = patch_expo_modules_jsi_script(app, jobs=jobs, gated=bool(gate))
             prebuilt_pod_hashes, prebuilt_hit_pods = {}, set()
             if cache:
                 restore_expo_modules_jsi_cache(app=app, cache=cache, env=env, output=output, manifest=manifest)
@@ -2969,15 +3063,17 @@ def build(args):
             build_log = output / 'xcodebuild.log'
             try:
                 with telemetry:
-                    run(['xcodebuild', '-workspace', str(app / 'ios/Form.xcworkspace'),
-                         '-scheme', 'Form', '-configuration', 'Release', '-sdk', 'iphonesimulator',
-                         '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(derived),
-                         '-jobs', str(jobs), '-showBuildTimingSummary',
-                         'ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
-                         'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=',
-                         'DEBUG_INFORMATION_FORMAT=dwarf', 'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO',
-                         'COMPILER_INDEX_STORE_ENABLE=NO',
-                         *caching, 'build'],
+                    run(gate_command(gate, 'Lift iOS xcodebuild', [
+                            'xcodebuild', '-workspace', str(app / 'ios/Form.xcworkspace'),
+                            '-scheme', 'Form', '-configuration', 'Release', '-sdk', 'iphonesimulator',
+                            '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', str(derived),
+                            '-jobs', '{jobs}' if gate else str(jobs), '-showBuildTimingSummary',
+                            'ARCHS=arm64', 'ONLY_ACTIVE_ARCH=YES',
+                            'CODE_SIGNING_ALLOWED=NO', 'CODE_SIGNING_REQUIRED=NO', 'CODE_SIGN_IDENTITY=',
+                            'DEBUG_INFORMATION_FORMAT=dwarf', 'DWARF_DSYM_FILE_SHOULD_ACCOMPANY_PRODUCT=NO',
+                            'COMPILER_INDEX_STORE_ENABLE=NO',
+                            *(['SWIFT_USE_PARALLEL_WHOLE_MODULE_OPTIMIZATION=NO'] if gate else []),
+                            *caching, 'build'], max_jobs=jobs),
                         cwd=app, env=env, log=build_log)
                 telemetry_result = {'returncode': 0}
             except subprocess.CalledProcessError as exc:
@@ -3036,16 +3132,21 @@ def build(args):
             # Boot the simulator strictly sequentially after compilation releases RAM/CPUs.
             enter_stage(manifest, 'simulator')
             boot_started = time.monotonic()
-            device = capture(['xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12],
-                              SIMULATOR_DEVICE_TYPE, SIMULATOR_RUNTIME], cwd=app, env=env)
+            device = capture(gate_command(gate, 'Lift simulator create', [
+                'xcrun', 'simctl', 'create', 'Form-CI-' + args.sha[:12],
+                SIMULATOR_DEVICE_TYPE, SIMULATOR_RUNTIME]), cwd=app, env=env)
             manifest.update(simulator_udid=device, simulator_runtime=SIMULATOR_RUNTIME,
                             simulator_device_type=SIMULATOR_DEVICE_TYPE,
                             simulator_disabled_jobs_count=len(SLIM_SIMULATOR_DISABLED_JOBS))
             write_simulator_disabled_jobs(device)
-            run(simulator_boot_command(device), cwd=app, env=env,
-                log=output / 'simulator.log', timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS)
-            run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
-                                  timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
+            if gate:
+                # sim-boot boots and waits in one step; the disabled jobs come from the plist above.
+                run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log', gate=gate)
+            else:
+                run(simulator_boot_command(device), cwd=app, env=env,
+                    log=output / 'simulator.log', timeout=SIMULATOR_COLD_BOOT_TIMEOUT_SECONDS)
+                run_simctl_bootstatus(device, cwd=app, env=env, log=output / 'simulator.log',
+                                      timeout=SIMULATOR_COLD_BOOTSTATUS_TIMEOUT_SECONDS)
             verify_simulator_disabled_jobs(device, cwd=app, env=env, output=output, manifest=manifest)
             manifest['simulator_boot_seconds'] = round(time.monotonic() - boot_started, 1)
             run(['xcrun', 'simctl', 'install', device, str(built)], cwd=app, env=env,
@@ -3072,6 +3173,9 @@ def build(args):
                              built=built, cwd=app, env=env, output=output, manifest=manifest)
                 enter_stage(manifest, 'complete')
                 manifest.update(status='passed', process_alive_after_seconds=15)
+    except BuildGateWaiting as exc:
+        manifest.update(status='waiting-for-room', error=str(exc))
+        raise
     except BaseException as exc:
         manifest['error'] = str(exc)
         raise
@@ -3111,6 +3215,16 @@ def build(args):
                 stream.write(f'metro_export={metro_cache_dir.name}\n')
 
 
+def build_or_wait(args):
+    """Run the build and return the exit status; 75 means the shared queue never made room."""
+    try:
+        build(args)
+    except BuildGateWaiting as exc:
+        print(exc, file=sys.stderr, flush=True)
+        return BUILD_GATE_NOT_STARTED
+    return 0
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['--cache-summary']:
         print(cache_summary(Path('evidence'), os.environ))
@@ -3133,4 +3247,4 @@ if __name__ == '__main__':
     parser.add_argument('--cache-read-only', action='store_true', help='Do not prepare archives for publication')
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, interrupted)
-    build(parser.parse_args())
+    sys.exit(build_or_wait(parser.parse_args()))

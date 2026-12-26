@@ -92,8 +92,9 @@ async function fixture() {
   const transport = loader()('api/transport.ts');
   const client = { ...transport, formApi: null, commandKey: () => `synthetic-key-${++f.keys}` };
   const actual = loader({ 'native/runtime.ts': nativeRuntime, 'api/client.ts': client,
-    'features/training/pendingSets.ts': { clearPendingSets: async (...scope) => { f.events.push({ name: 'unsent-sets-clear', scope }); } },
+    'features/training/pendingSets.ts': { clearPendingSets: async (...scope) => { f.events.push({ name: 'unsent-sets-clear', scope }); return true; } },
     'health/cleanup.ts': { clearHealthReading: async accountId => { f.events.push({ name: 'health-clear', accountId }); } },
+    'features/baseline/store.ts': { createBaselineStore: () => ({ clear: async accountId => { f.events.push({ name: 'baseline-clear', accountId }); } }) },
     'reminders/choices.ts': { createReminderChoices: () => ({ clear: async accountId => { f.events.push({ name: 'reminder-times-clear', accountId }); } }) } });
   const { FormResources } = actual('api/resources.ts');
   const { createLifecycleSession } = actual('integration/lifecycleSession.ts');
@@ -134,7 +135,7 @@ async function fixture() {
     'expo-crypto': {}, 'api/client.ts': client, 'native/runtime.ts': nativeRuntime,
     'api/phoneSignIn.ts': {}, 'api/appleSignIn.ts': {}, 'api/googleSignIn.ts': {}, 'native/googleSignIn.ts': { googleSignInAvailable: () => false }, 'body/index.ts': { BodyFlow: 'UnusedBody', bodyPrivacySummary: () => ({}) },
     'account-lifecycle/AccountLifecycleScreen.tsx': names, 'features/account/AccountScreens.tsx': names, 'features/auth/AuthFlow.tsx': names,
-    'features/cues/CuesScreen.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
+    'features/cues/CuesScreen.tsx': names, 'features/baseline/BaselineFlow.tsx': names, 'features/onboarding/OnboardingFlow.tsx': names,
     'features/plans/PlansScreens.tsx': names, 'features/shared/ui.tsx': names,
     'features/shared/tokens.ts': { t: tokens, L: tokens },
     'features/shared/copy.ts': { COPY: {}, errorCopy: error => error.message },
@@ -280,6 +281,7 @@ test('AUTH06 actual Runtime + shell claim stops the original consumer before hos
     assert.deepEqual(f.events.filter(event => event.name === 'unsent-sets-clear').map(event => event.scope), [['original', origin]]);
     assert.deepEqual(f.events.filter(event => event.name === 'reminder-times-clear').map(event => event.accountId), ['original']);
     assert.deepEqual(f.events.filter(event => event.name === 'health-clear').map(event => event.accountId), ['original']);
+    assert.deepEqual(f.events.filter(event => event.name === 'baseline-clear').map(event => event.accountId), ['original']);
     assert.ok(f.events.some(event => event.name === 'reminders-cancel'), 'scheduled reminders are gone before cleanup counts as complete');
     f.render(); await settle();
     assert.equal(original.isCurrent(), false); assert.equal(f.storage.value, null); assert.deepEqual(f.calls, []);
@@ -301,7 +303,7 @@ test('reminders the phone would not cancel leave the cleanup incomplete, and the
     assert.deepEqual(f.host.cleanupSnapshot(), { status: 'incomplete', failedSteps: ['device_data'] });
     f.receipt = receipt; selected = recovery(f); controller = f.controller(selected.context);
     await controller.initialize(); await controller.checkStatus();
-    assert.match(controller.snapshot().message, /Some data may still be on this device/);
+    assert.match(controller.snapshot().message, /Some data may still be on this phone/);
   } finally { controller?.dispose(); selected?.dispose(); await f.dispose(); }
 });
 
@@ -326,7 +328,7 @@ test('AUTH06 synthetic failures still attempt all actual captured resources, spe
     f.receipt = receipt; selected = recovery(f); assert.ok(selected);
     controller = f.controller(selected.context); await controller.initialize(); await controller.checkStatus();
     assert.equal(controller.snapshot().phase, 'disabled');
-    assert.match(controller.snapshot().message, /Some data may still be on this device/);
+    assert.match(controller.snapshot().message, /Some data may still be on this phone/);
     assert.equal(selected.cleanupSnapshot(), retained);
     const effects = f.events.length; await controller.checkStatus(); assert.equal(f.events.length, effects);
     assert.equal(f.statusCalls.length, 2);
@@ -403,12 +405,11 @@ test('AUTH06 composed lifecycle initiation/export remain unavailable; speech is 
   try {
     assert.equal(f.host.context.actionsQualified, false);
     await assert.rejects(f.host.context.createReceipt(), error => error?.code === 'lifecycle_action_unavailable');
-    assert.equal(f.host.context.deliverExport, undefined);
+    assert.equal(f.host.accountExport, null);
     assert.deepEqual(f.custodyCalls, []);
     controller = f.controller(f.host.context); await controller.initialize();
     assert.equal(controller.snapshot().available, false); assert.equal(controller.snapshot().deletionAvailable, false);
-    assert.equal(controller.snapshot().exportAvailable, false);
-    await controller.requestDeletion(); await controller.confirmDeletion('synthetic-password', 'DELETE'); await controller.exportAccount('synthetic-password');
+    await controller.requestDeletion(); await controller.confirmDeletion('synthetic-password', 'DELETE');
     assert.deepEqual(f.calls.map(call => call.path), ['/v1/me/settings']);
     assert.equal(f.calls[0].authorization, 'Bearer synthetic-original');
     assert.deepEqual(f.custodyCalls, [['original', origin]]); assert.deepEqual(f.captures, []);

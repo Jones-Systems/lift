@@ -63,9 +63,13 @@ async function mount({ adaptiveChanges = false } = {}) {
   }, async (url, init) => {
     const route = `${init?.method} ${new URL(String(url)).pathname}`;
     if (route === 'GET /v1/history') return json({ items: [], nextBefore: null });
+    if (route === 'GET /v1/workout-sessions/active') return json({ session: null });
     if (route === 'GET /v1/stats') return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0,
       volumeKg: 0, byExercise: [], units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
     const key = new Headers(init?.headers).get('Idempotency-Key'), body = String(init?.body);
+    // The check made before any answer exists carries none, so it is not one of the person's requests.
+    if (route === 'POST /v1/adaptive/propose' && !JSON.parse(body).turns.length) return json({ status: 'clarify', applied: false,
+      field: 'symptoms', evidenceIds: [], message: 'Synthetic opening.', question: 'Any symptoms?' });
     calls.push({ route, key, body });
     if (route === 'POST /v1/adaptive/propose') return json(proposal(JSON.parse(body)));
     if (route === 'POST /v1/adaptive/decide') {

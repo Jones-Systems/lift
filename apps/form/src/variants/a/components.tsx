@@ -173,9 +173,9 @@ export function FieldError({ text, captureId, style }: { text: string; captureId
 
 /* ---------------- CMP-A10 SetChips ---------------- */
 
-export type ChipState = 'done' | 'current' | 'not-started';
+export type ChipState = 'done' | 'waiting' | 'current' | 'not-started';
 
-/** "Set N of M" + equal chips: done shows check AND number; current has the ink outline. */
+/** "Set N of M" + equal chips: done shows check AND number; current has the ink outline; waiting is logged but not saved yet. */
 export function SetChips({ label, chips, drawSet, reduceMotion, register = true }: {
   label: string; chips: readonly ChipState[]; drawSet?: number | null; reduceMotion: boolean; register?: boolean;
 }) {
@@ -196,7 +196,7 @@ function Chip({ n, state, draw, reduceMotion, register }: { n: number; state: Ch
   const id = register ? `a-set-${n}` : undefined;
   const ref = useCapture(id);
   const color = state === 'done' ? t.color.success : state === 'current' ? t.color.ink : t.color.secondary;
-  const word = state === 'done' ? 'recorded' : state === 'current' ? 'current' : 'not started';
+  const word = state === 'done' ? 'recorded' : state === 'waiting' ? 'waiting to save' : state === 'current' ? 'current' : 'not started';
   return (
     <View ref={ref} testID={id} accessible accessibilityLabel={`Set ${n}, ${word}`}
       style={[s.chip, state === 'current' && s.chipCurrent, state === 'done' && s.chipDone]}>

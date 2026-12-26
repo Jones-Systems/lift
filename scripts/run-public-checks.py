@@ -19,6 +19,7 @@ import time
 
 API = "services/api"
 APP = "apps/form"
+WEBSITE = "apps/form-website"
 HELPER = "scripts/run-public-checks.py"
 HARNESS_TEST = "scripts/run-public-checks.test.py"
 RATCHET = "scripts/static-ratchet.py"
@@ -26,7 +27,16 @@ RATCHET_TEST = "scripts/static-ratchet.test.py"
 RATCHET_BASELINE = "scripts/static-ratchet-baseline.json"
 SOURCE_HOOK = "scripts/integration/source-hook.mjs"
 SOURCE_RESOLVER = "scripts/integration/source-resolution.mjs"
-GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report")
+GROUP_IDS = ("runner-contract", "static-ratchet", "api-compile", "app-static", "form104-139", "form196", "form203", "form208", "simulator-portable", "native-e2e-backend", "native-e2e-app", "app-journey", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report", "web-api", "web-live")
+WEB_LIVE_TESTS = (
+    "tests/live-auth.test.mjs",
+    "tests/live-build.test.mjs",
+    "tests/live-coach.test.mjs",
+    "tests/live-studio.test.mjs",
+    "tests/live-workouts.test.mjs",
+    "tests/voice/pcm-capture.test.mjs",
+    "tests/integration/live-journey.test.mjs",
+)
 BASELINE_HEALTH = (
     "tests/wearables/app.test.mjs", "tests/wearables/ingestion.test.mjs",
     "tests/wearables/providers.test.mjs", "tests/wearables/suggestions.test.mjs",
@@ -50,6 +60,15 @@ APP_TESTS = {
     "form208": ("src/voice-coaching/standard/tests/wire-codec.test.cjs",),
 }
 API_TESTS = {
+    "web-api": (
+        "tests/ui-customization.test.ts",
+        "tests/custom-exercises.test.ts",
+        "tests/coach-local.test.ts",
+        "tests/credentials/social-web.test.ts",
+        "tests/integration/persistent-test-commerce.test.ts",
+        "tests/integration/web-host.test.ts",
+        "tests/integration/form-web-backend-e2e.test.ts",
+    ),
     "cohort-report": ("tests/cohort-report.test.ts",),
     "grounding-synthetic": ("tests/grounding/ranked-matching.test.ts",),
     "plan-revision": ("tests/planning/plan-revision-port.test.ts", "tests/backend.test.ts"),
@@ -84,6 +103,7 @@ API_TESTS = {
         "tests/purchases/status.test.ts",
         "tests/runtime-modules/authority-currentness.test.ts",
         "tests/runtime-modules/capability-and-denial.test.ts",
+        "tests/runtime-modules/closed-account-summary.test.ts",
         "tests/runtime-modules/closed-read-admission.test.ts",
         "tests/runtime-modules/closed-read-storage.test.ts",
         "tests/runtime-modules/composition-http.test.ts",
@@ -94,6 +114,7 @@ API_TESTS = {
         "tests/runtime-modules/relocated-admission.test.ts",
         "tests/runtime-modules/restore-admission.test.ts",
         "tests/runtime-modules/restore-drill.test.ts",
+        "tests/startup-check.test.ts",
         "tests/usage-limits/lifecycle.test.ts",
     ),
     "native-e2e-backend": ("tests/e2e/native-backend.test.ts",),
@@ -101,7 +122,7 @@ API_TESTS = {
     "form208": ("tests/voice-coaching/standard-wire.test.ts", "tests/voice-coaching/turn-controller.test.ts",
                 "tests/usage-limits/standard-observation.test.ts", "tests/usage-limits/standard-composition.test.ts",
                 "tests/usage-limits/live-composition.test.ts", "tests/usage-limits/ledger.test.ts",
-                "tests/usage-limits/policy.test.ts", "tests/integration/standard-coaching-usage.test.ts"),
+                "tests/usage-limits/policy.test.ts", "tests/usage-limits/settings.test.ts", "tests/integration/standard-coaching-usage.test.ts"),
 }
 # Observed VPS Node 24 seconds per lifecycle-runtime file under --test-isolation=none (other files weigh 1).
 # They only balance the whole-file shards below; every file still runs exactly once, serially inside its shard.
@@ -111,6 +132,7 @@ LIFECYCLE_RUNTIME_SHARDS = 7
 LIFECYCLE_RUNTIME_SECONDS = {
     "tests/lifecycle-account-deletion.test.ts": 18,
     "tests/limits-with-account-deletion.test.ts": 8,
+    "tests/startup-check.test.ts": 26,
     "tests/purchases/status-source.test.ts": 19, "tests/purchases/status-projection.test.ts": 12,
     "tests/lifecycle-evidence.test.ts": 11, "tests/runtime-modules/closed-read-admission.test.ts": 9,
     "tests/integration/account-modules/server.test.ts": 7, "tests/runtime-modules/late-boundary-regression.test.ts": 7,
@@ -119,6 +141,7 @@ LIFECYCLE_RUNTIME_SECONDS = {
     "tests/runtime-modules/restore-admission.test.ts": 5, "tests/runtime-modules/restore-drill.test.ts": 5,
     "tests/integration/request-factories.test.ts": 4, "tests/lifecycle-reauthentication.test.ts": 4,
     "tests/runtime-modules/export-http.test.ts": 4, "tests/runtime-modules/relocated-admission.test.ts": 4,
+    "tests/runtime-modules/closed-account-summary.test.ts": 4,
     "tests/lifecycle-reauthentication-source.test.ts": 3, "tests/runtime-modules/closed-read-storage.test.ts": 3,
     "tests/purchases/status-codec.test.ts": 2, "tests/runtime-modules/authority-currentness.test.ts": 2,
     "tests/runtime-modules/migrations-and-restart.test.ts": 2,
@@ -204,8 +227,8 @@ def selection(root, requested):
     chosen = set(requested or GROUP_IDS)
     if chosen - set(GROUP_IDS):
         raise ValueError("Unknown public check group")
-    # Interop, native E2E smoke tests and board workers load fresh emitted API JavaScript.
-    if chosen & {"form196", "form208", "native-e2e-backend", "native-e2e-app", "lifecycle-runtime", "lifecycle-wire-v2", "plan-revision", "grounding-synthetic", "cohort-report"}:
+    # Compiled API suites and app interop load fresh emitted API JavaScript.
+    if chosen.intersection(API_TESTS) or chosen.intersection(API_DIST_APP_GROUPS):
         chosen.add("api-compile")
     groups = [group for group in GROUP_IDS if group in chosen]
     health = sorted(str(path.relative_to(root / API)) for directory in
@@ -213,12 +236,14 @@ def selection(root, requested):
                     for path in (root / API / directory).rglob("*.test.mjs"))
     commands = []
 
-    def add(group, cwd, argv, sources=(), **extra):
-        for source in sources:
-            if not (root / cwd / source).is_file():
-                raise FileNotFoundError(f"Required {group} input is missing: {cwd}/{source}")
+    def add(group, cwd, argv, sources=(), *, root_sources=(), **extra):
+        inputs = [f"{cwd}/{source}" if cwd != "." else source for source in sources]
+        inputs.extend(root_sources)
+        for source in inputs:
+            if not (root / source).is_file():
+                raise FileNotFoundError(f"Required {group} input is missing: {source}")
         commands.append({"group": group, "cwd": cwd, "argv": list(argv), "runner": runner_for(argv),
-                         "test_sources": [f"{cwd}/{source}" if cwd != "." else source for source in sources], **extra})
+                         "test_sources": inputs, **extra})
 
     for group in groups:
         if group == "runner-contract":
@@ -229,6 +254,10 @@ def selection(root, requested):
             add(group, ".", [sys.executable, "-B", RATCHET], [RATCHET, RATCHET_BASELINE])
         elif group == "api-compile":
             add(group, API, ["node", "node_modules/typescript/bin/tsc", "-p", "tsconfig.json"], ["tsconfig.json"])
+        elif group == "web-live":
+            add(group, WEBSITE, ["node", "--experimental-transform-types", "--import", f"../../{API}/{SOURCE_HOOK}",
+                                 "--test", "--test-concurrency=1", *WEB_LIVE_TESTS], WEB_LIVE_TESTS,
+                root_sources=(f"{API}/{SOURCE_HOOK}", f"{API}/{SOURCE_RESOLVER}"))
         elif group == "app-static":
             test = "scripts/ship-config.test.cjs"
             add(group, APP, ["node", "--test", "--test-concurrency=1", test],
@@ -254,6 +283,12 @@ def selection(root, requested):
             add(group, APP, [sys.executable, "-B", test], [test, "scripts/ci-ios-simulator.py"])
             test = "scripts/ios_e2e.test.py"
             add(group, APP, [sys.executable, "-B", test], [test, "scripts/ios_e2e.py"])
+            test = "scripts/try-form.test.py"
+            add(group, APP, [sys.executable, "-B", test], [test, "scripts/try-form.py"])
+        elif group == "app-journey":
+            journey = "tests/renderer/journey.test.tsx"
+            add(group, APP, ["npm", "run", "test:renderer", "--", "--runTestsByPath", journey],
+                [journey, "jest.config.cjs", "tests/renderer/setup.ts", "tests/renderer/resolver.cjs"])
         else:
             if group == "lifecycle-runtime":
                 # Whole-file shards run beside the serial groups once api-compile has emitted dist/.
@@ -303,7 +338,7 @@ def copy_inputs(root, destination, install):
                 (destination / directory / "node_modules").symlink_to(dependencies, target_is_directory=True)
 
 
-API_DIST_APP_GROUPS = frozenset({"form208", "native-e2e-app", "lifecycle-wire-v2"})
+API_DIST_APP_GROUPS = frozenset({"form208", "native-e2e-app", "app-journey", "lifecycle-wire-v2"})
 
 
 def command_dependencies(commands):
@@ -324,7 +359,7 @@ def command_dependencies(commands):
             if last_static_ratchet is not None:
                 required.add(last_static_ratchet)
             last_static_ratchet = index
-        elif group in ("api-compile", "form104-139"):
+        elif group in ("api-compile", "form104-139", "web-live"):
             if api_install is not None:
                 required.add(api_install)
         elif group == "app-static":
@@ -342,8 +377,9 @@ def command_dependencies(commands):
             elif cwd == APP:
                 if app_install is not None:
                     required.add(app_install)
-                # App CJS interop suites load fresh emitted services/api/dist/ modules; Jest renderer does not.
-                if group in API_DIST_APP_GROUPS and command.get("runner") != "jest" and api_compile is not None:
+                # App CJS interop suites load fresh emitted services/api/dist/ modules, and the journey starts that server.
+                # The onboarding renderer test needs neither.
+                if group in API_DIST_APP_GROUPS and (group == "app-journey" or command.get("runner") != "jest") and api_compile is not None:
                     required.add(api_compile)
         else:
             # Synthetic fixture groups keep serial foreground order while allowing background overlap.
@@ -366,7 +402,7 @@ def command_priority(index, command):
         return (3, index)
     if group == "lifecycle-runtime":
         return (4, index)
-    if group == "native-e2e-app" and command.get("runner") == "jest":
+    if group == "app-journey" or group == "native-e2e-app" and command.get("runner") == "jest":
         return (5, index)
     if group in ("plan-revision", "grounding-synthetic", "native-e2e-app", "native-e2e-backend"):
         return (6, index)
@@ -409,10 +445,18 @@ def owned_workspace(root, install, stable_name=None):
         yield workspace
 
 
+class Cancelled(Exception):
+    """A stop signal arrived. Not an OSError: Popen drops any OSError raised while it checks a child, and the run would go on."""
+
+    def __init__(self, signum):
+        super().__init__("Public checks cancelled")
+        self.signum = signum
+
+
 @contextmanager
 def cancellation_handlers():
     def interrupted(signum, _frame):
-        raise InterruptedError(signum, "Public checks cancelled")
+        raise Cancelled(signum)
 
     previous = {sig: signal.signal(sig, interrupted) for sig in (signal.SIGINT, signal.SIGTERM)}
     try:
@@ -564,16 +608,16 @@ def execute(root, output, contract, install=False, npm_cache=None, jest_cache=No
                         time.sleep(0.02)
                 receipt["status"] = "passed"
                 return 0
-            except InterruptedError:
+            except Cancelled:
                 pool.stop("interrupted")
                 raise
             finally:
                 # Stop any remaining workers before the owned workspace is removed.
                 pool.stop("terminated")
-    except InterruptedError as error:
+    except Cancelled as error:
         receipt["status"] = "cancelled"
         receipt["error"] = str(error)
-        return 128 + error.errno
+        return 128 + error.signum
     except Exception as error:
         receipt["status"] = "failed"
         receipt["error"] = str(error)

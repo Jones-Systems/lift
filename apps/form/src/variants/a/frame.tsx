@@ -6,8 +6,11 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { Icon, StatusGlyph } from './art';
-import type { IconName } from './assets/generatedicons';
+import { StatusGlyph } from './art';
+import { Icon, type IconName } from '../../features/shared/icons';
+import type { NavigationItem } from '../../api/uiCustomization';
+import { defaultDestinations, destinations, type DestinationId } from '../../features/shared/customization/defaults';
+import { useUiCustomization } from '../../features/shared/customization/provider';
 import { focusElement, useCapture } from './capture';
 import { Txt } from './primitives';
 import { easeOut, L, t } from './theme';
@@ -15,37 +18,50 @@ import type { ScreenId } from '../../types';
 
 /* ---------------- tab bar ---------------- */
 
-const TABS: readonly { id: ScreenId; label: string; icon: IconName }[] = [
-  { id: 'today', label: 'Today', icon: 'house' },
-  { id: 'plan', label: 'Plan', icon: 'calendar-days' },
-  { id: 'workout', label: 'Workout', icon: 'dumbbell' },
-  { id: 'coach', label: 'Coach', icon: 'message-circle' },
-  { id: 'progress', label: 'Progress', icon: 'chart-no-axes-combined' },
-];
+export type TabId = ScreenId | 'calendar' | 'exercises' | 'profile';
+export const tabIds = {
+  home: 'today', workouts: 'workout', reports: 'progress', coach: 'coach', plans: 'plan',
+  exercises: 'exercises', calendar: 'calendar', profile: 'profile',
+} as const satisfies Record<DestinationId, TabId>;
+type TabSpec = { id: TabId; label: string; icon: IconName };
+const TABS = defaultDestinations.map(destination => ({ id: tabIds[destination], ...destinations[destination] }));
+type TabProps = { current: ScreenId; bottomInset: number; register?: boolean };
 
-export function TabBar({ current, bottomInset, onSelect, register = true }: {
-  current: ScreenId; bottomInset: number; onSelect: (id: ScreenId) => void; register?: boolean;
+export function TabBar(props: TabProps & { items?: undefined; onSelect(id: ScreenId): void }): ReactNode;
+export function TabBar(props: TabProps & { items?: readonly NavigationItem[]; onSelect(id: TabId): void }): ReactNode;
+export function TabBar({ current, bottomInset, onSelect, register = true, items }: TabProps & {
+  items?: readonly NavigationItem[]; onSelect(id: TabId): void;
 }) {
   const ref = useCapture(register ? 'a-tabbar' : undefined);
+  const { theme } = useUiCustomization();
+  const tabs = items?.map(({ destination, label, icon }) => ({
+    id: tabIds[destination], label: label ?? destinations[destination].label, icon: icon ?? destinations[destination].icon,
+  })) ?? TABS;
   return (
     <View ref={ref} testID={register ? 'a-tabbar' : undefined} accessibilityRole="tablist"
-      style={[s.tabbar, { height: L.frame.tabHeight + bottomInset, paddingBottom: bottomInset }]}>
-      {TABS.map((tab) => <TabItem key={tab.id} tab={tab} selected={tab.id === current} register={register} onPress={() => onSelect(tab.id)} />)}
+      style={[s.tabbar, { paddingBottom: bottomInset }, items ? s.flexibleBar : { height: L.frame.tabHeight + bottomInset },
+        theme && { backgroundColor: theme.surface, borderTopColor: theme.line }]}>
+      {tabs.map(tab => <TabItem key={tab.id} tab={tab} selected={tab.id === current} register={register}
+        flexible={!!items} onPress={() => onSelect(tab.id)} />)}
     </View>
   );
 }
 
-function TabItem({ tab, selected, onPress, register }: { tab: (typeof TABS)[number]; selected: boolean; onPress: () => void; register: boolean }) {
+function TabItem({ tab, selected, onPress, register, flexible }: {
+  tab: TabSpec; selected: boolean; onPress: () => void; register: boolean; flexible: boolean;
+}) {
   const id = register ? `a-tab-${tab.id}` : undefined;
   const ref = useCapture(id);
-  const color = selected ? t.color.chrome.tabSelected : t.color.ink;
+  const { theme } = useUiCustomization();
+  const color = selected ? theme?.actionText ?? t.color.chrome.tabSelected : theme?.ink ?? t.color.ink;
   return (
     <Pressable ref={ref} testID={id} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }}
-      onPress={onPress} style={s.tab}>
-      <View style={[s.tabPill, selected && s.tabPillSelected]}>
+      onPress={onPress} style={[s.tab, flexible && s.flexibleTab]}>
+      <View style={[s.tabPill, flexible && s.compactPill, selected && s.tabPillSelected,
+        theme && { borderRadius: theme.radius.pill }, selected && theme && { backgroundColor: theme.selection }]}>
         <Icon name={tab.icon} size={L.icon.nav} color={color} />
       </View>
-      <Txt role="tab" style={{ color }}>{tab.label}</Txt>
+      <Txt role="tab" style={[{ color }, flexible && s.tabLabel]}>{tab.label}</Txt>
     </Pressable>
   );
 }
@@ -236,6 +252,10 @@ const s = StyleSheet.create({
     flex: 1, height: L.frame.tabHeight, paddingTop: L.tab.paddingTop, alignItems: 'center',
     justifyContent: 'flex-start', gap: L.tab.iconLabelGap,
   },
+  flexibleBar: { flexWrap: 'wrap', alignItems: 'stretch' },
+  flexibleTab: { height: 'auto', minHeight: L.frame.tabHeight, minWidth: L.frame.minimumTarget, paddingBottom: t.space.s4 },
+  compactPill: { width: L.frame.minimumTarget, maxWidth: '100%' },
+  tabLabel: { textAlign: 'center', width: '100%' },
   tabPill: {
     width: L.tab.pillWidth, height: L.tab.pillHeight, borderRadius: t.radius.tabPill, borderCurve: 'continuous',
     alignItems: 'center', justifyContent: 'center',

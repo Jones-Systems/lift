@@ -15,7 +15,7 @@ function load(file) {
   });
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', compiled)((name) => {
-    if (!/^(\.\/(native|types|adapter|choices|analysis)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error(`unexpected import: ${name}`);
+    if (!/^(\.\/(native|types|adapter|choices|analysis|estimate|limits|observation|viewCheck)|\.\.\/scan\/bodyScan)$/.test(name)) throw new Error(`unexpected import: ${name}`);
     return load(name.startsWith('./') ? name.slice(2) : name);
   }, mod, mod.exports);
   modules.set(file, mod.exports);
@@ -41,7 +41,7 @@ function fixture(overrides = {}) {
     cancel: async lease => { calls.push(['cancel', lease]); return { leaseId: lease.leaseId, status: 'released' }; },
     ...overrides,
   };
-  const context = { accountId: 'synthetic-account', generation: 7, signal: controller.signal,
+  const context = { accountId: 'synthetic-account', generation: 7, signal: controller.signal, views: ['front', 'side'],
     isCurrentSession: () => current };
   const adapter = new FormPhotoCaptureAdapter(context, port);
   return { adapter, calls, controller, context, port, stale: () => { current = false; } };

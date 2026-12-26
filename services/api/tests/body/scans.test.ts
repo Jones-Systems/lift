@@ -33,6 +33,11 @@ const scan = (changes: Record<string, unknown> = {}) => ({
   ...changes,
 });
 
+const lengths = (changes: Record<string, unknown> = {}) => ({
+  method: 'height_scaled_pose_v1', heightCm: 178, armSpan: { cm: 181.4, errorCm: 3.1 }, hipToAnkle: { cm: 84.2, errorCm: 1.9 },
+  rounds: 2, shotsPerView: 10, depth: 'none', correction: { version: 'pose-2026-12', testedOn: 'public_data' }, ...changes,
+});
+
 type Request = { method?: string; token?: string; body?: unknown; key?: string; contentType?: string; raw?: string };
 function client(backend: FormServer) {
   const request = async (path: string, { method = 'GET', token, body, key, contentType = 'application/json', raw }: Request = {}) => {
@@ -152,9 +157,12 @@ test('raw photo payloads and malformed results are refused without storing anyth
     [scan({ joints: { nose: { x: 0.5, y: 0.1 } } }), 'body_scan_photo_forbidden'],
     [scan({ consentedAt: photo }), 'body_scan_photo_forbidden'],
     [scan({ extra: true }), 'body_scan_invalid_input'],
-    [scan({ disagreement: 0.031 }), 'body_scan_invalid_input'],
-    [scan({ minimumConfidence: 0.79 }), 'body_scan_invalid_input'],
+    [scan({ disagreement: 0.101 }), 'body_scan_invalid_input'],
+    [scan({ minimumConfidence: 0.29 }), 'body_scan_invalid_input'],
     [scan({ confidence: 'high' }), 'body_scan_invalid_input'],
+    [scan({ lengths: lengths({ photo }) }), 'body_scan_photo_forbidden'],
+    [scan({ lengths: lengths({ framesPerView: 10 }) }), 'body_scan_photo_forbidden'],
+    [scan({ lengths: lengths({ percentile: 60 }) }), 'body_scan_invalid_input'],
     [scan({ ranges: { ...scan().ranges, torsoToLeg: range(0.7, 0.55, 0.68) } }), 'body_scan_invalid_input'],
     [scan({ capture: { ...scan().capture, zoomFactor: 2 } }), 'body_scan_invalid_input'],
     [scan({ capture: { ...scan().capture, motion: 'unavailable' } }), 'body_scan_invalid_input'],
@@ -182,6 +190,40 @@ test('lifecycle compositions hold scan persistence until erasure is qualified', 
   assert.equal(response.body.error.code, 'body_scan_persistence_unavailable');
   assert.deepEqual(scanTables(f), []);
 }, { lifecycle: { ledger } }));
+
+test('lengths are kept exactly as sent, and a scan without them still saves', () => fixture(async f => {
+  const token = await f.signup(emails[0]!);
+  const sent = scan({ minimumConfidence: 0.43, disagreement: 0.053, lengths: lengths() });
+  const saved = await f.request(scans, { method: 'POST', token, body: sent, key: 'scan-lengths' });
+  assert.equal(saved.status, 201);
+  assert.deepEqual({ ...saved.body, id: undefined, createdAt: undefined }, { ...sent, id: undefined, createdAt: undefined });
+  assert.deepEqual((await f.request(`${scans}/latest`, { token })).body.scan, saved.body);
+  const plain = await f.request(scans, { method: 'POST', token, body: scan(), key: 'scan-plain' });
+  assert.equal(plain.status, 201);
+  assert.equal('lengths' in plain.body, false);
+}));
+
+test('the largest scan with every length fits the stored size', () => {
+  const long = 1 / 3, length = (cm: number) => ({ cm: cm + long, errorCm: long });
+  const parsed = bodyScanSaveRequestSchema.parse(scan({ lengths: lengths({ heightCm: 178 + long, armSpan: length(181),
+    insideLeg: length(80), hipToAnkle: length(84), correction: { version: 'v'.repeat(32), testedOn: 'people_with_iphones' } }) }));
+  assert.ok(JSON.stringify(parsed).length < 2048);
+});
+
+test('lengths outside a believable body, or without any length, are refused', () => {
+  const accepts = (changes: Record<string, unknown>) => bodyScanSaveRequestSchema.safeParse(scan({ lengths: lengths(changes) })).success;
+  const at = (cm: number, errorCm = 2) => ({ cm, errorCm });
+  for (const [id, low, high] of [['armSpan', 100, 260], ['insideLeg', 40, 130], ['hipToAnkle', 40, 130]] as const) {
+    assert.deepEqual([low - 0.1, low, high, high + 0.1].map(cm => accepts({ [id]: at(cm) })), [false, true, true, false], id);
+  }
+  assert.equal(accepts({ armSpan: undefined }), true);
+  for (const changes of [
+    { armSpan: undefined, hipToAnkle: undefined }, { armSpan: at(180, 0) }, { armSpan: at(180, 10.1) }, { armSpan: { cm: 180 } },
+    { heightCm: 49 }, { heightCm: 261 }, { rounds: 0 }, { rounds: 4 }, { rounds: 1.5 }, { shotsPerView: 0 }, { shotsPerView: 61 },
+    { depth: 'guess' }, { method: 'other' }, { correction: { version: 'has space', testedOn: 'public_data' } },
+    { correction: { version: 'v1', testedOn: 'nobody' } },
+  ]) assert.equal(accepts(changes), false, JSON.stringify(changes));
+});
 
 test('the save schema accepts measured and unmeasured leveling consistently', () => {
   assert.equal(bodyScanSaveRequestSchema.safeParse(scan()).success, true);

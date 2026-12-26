@@ -2,11 +2,12 @@ export type CommunityNamespace = 'board' | 'extension' | 'parent';
 const extensions = [
   ['GET',/^\/me\/(?:matching|blocks|reports|safety-notices|appeals)$/],
   ['POST',/^\/me\/matching\/(?:enroll|cancel)$/], ['PATCH',/^\/me\/matching$/],
-  ['GET',/^\/groups\/[^/]+\/(?:policy|profiles|posts|motions|rankings)$/],
+  ['GET',/^\/groups\/[^/]+\/(?:policy|profiles|posts|motions|removal-targets|rankings)$/],
   ['GET',/^\/groups\/[^/]+\/me\/profile-sharing$/], ['PATCH',/^\/groups\/[^/]+\/me\/profile-sharing$/],
-  ['POST',/^\/groups\/[^/]+\/(?:posts|motions)$/],
+  ['GET',/^\/groups\/[^/]+\/me\/friend-reservations(?:\/[^/]+\/invitation)?$/],
+  ['POST',/^\/groups\/[^/]+\/(?:posts|motions|safety-references)$/],
   ['POST',/^\/groups\/[^/]+\/posts\/[^/]+\/(?:hide|react)$/],
-  ['POST',/^\/groups\/[^/]+\/motions\/[^/]+\/ballot$/], ['POST',/^\/groups\/[^/]+\/members\/[^/]+\/block$/],
+  ['POST',/^\/groups\/[^/]+\/motions\/[^/]+\/(?:ballot|finalize)$/], ['POST',/^\/groups\/[^/]+\/members\/[^/]+\/block$/],
   ['POST',/^\/me\/blocks\/[^/]+\/unblock$/], ['POST',/^\/reports$/], ['POST',/^\/me\/safety-notices\/[^/]+\/appeal$/],
 ] as const;
 const parents = [
@@ -14,6 +15,7 @@ const parents = [
  ['GET',/^\/groups(?:\/[^/]+)?$/], ['POST',/^\/groups$/], ['PATCH',/^\/groups\/[^/]+$/],
  ['GET',/^\/groups\/[^/]+\/(?:invitations|summary)$/], ['POST',/^\/groups\/[^/]+\/invitations$/],
  ['POST',/^\/invitations\/(?:preview|join)$/], ['POST',/^\/groups\/[^/]+\/invitations\/[^/]+\/(?:revoke|replace)$/],
+ ['POST',/^\/groups\/[^/]+\/reservations\/[^/]+\/invitations$/],
  ['GET',/^\/groups\/[^/]+\/me\/sharing$/], ['PATCH',/^\/groups\/[^/]+\/me\/sharing$/],
  ['POST',/^\/groups\/[^/]+\/me\/withdraw$/], ['PATCH',/^\/groups\/[^/]+\/me$/],
  ['POST',/^\/groups\/[^/]+\/(?:leave|close)$/], ['POST',/^\/groups\/[^/]+\/members\/[^/]+\/(?:remove|allow-reinvite)$/],

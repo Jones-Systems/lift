@@ -6,14 +6,15 @@ import { ApiError, commandKey } from '../../api/client';
 import type { AppMode, Exercise, Plan, PlanItem } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { SaveResult } from '../contract';
-import { guardedSave, useCommandKey } from '../shared/commands';
+import { useAnnounce } from '../shared/announce';
+import { guardedSave, suppliedMatches, useCommandKey } from '../shared/commands';
 import { COPY, errorCopy, loadText, movementWord, repsText, setWord, targetLoad } from '../shared/copy';
 import { KG_PER_LB } from '../onboarding/model';
 import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
 import {
   AccountRow, Fields, Gutter, MetaLine, Nav, Notice, Panel, PlainAction, PrimaryAction, Screen, Section, Sheet,
-  StepperField, Subtitle, Title, Txt,
+  StepperField, Subtitle, TextAnswer, Title, Txt,
 } from '../shared/ui';
 
 type Banner = { kind: 'error' | 'info'; text: string; retry?: () => void } | null;
@@ -32,7 +33,7 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
         <Subtitle text="Switch plans anytime. Your history stays with each workout." />
       </Gutter>
       <Section>
-        {error ? <Notice kind="error" text={error} action={{ label: 'Try again', onPress: onRetry }} /> : null}
+        {error ? <Notice kind="error" text={error} announce action={{ label: 'Try again', onPress: onRetry }} /> : null}
         {active ? (
           <Panel testID="a-plan-active">
             <Txt role="meta" tone="secondary">Last changed</Txt>
@@ -60,6 +61,22 @@ export function PlansScreen({ plans, activePlanId, backLabel, onBack, onOpen, on
 /** DGR-004 defaults for a newly added movement; confirmed in the movement sheet before it joins the plan. */
 const NEW_ITEM = { setTarget: 3, repMin: 8, repMax: 10, targetKg: 0 } as const;
 
+/** Another phone saved first: what this person changed, added or removed stays, and everything else is as last saved. */
+function mergeItems(before: PlanItem[], mine: PlanItem[], latest: PlanItem[]): PlanItem[] {
+  const old = new Map(before.map((i) => [i.id, i])), edited = new Map(mine.map((i) => [i.id, i])), saved = new Set(latest.map((i) => i.id));
+  return [
+    ...latest.filter((i) => edited.has(i.id) || !old.has(i.id)).map((theirs) => {
+      const was = old.get(theirs.id), own = edited.get(theirs.id);
+      if (!was || !own) return own ?? theirs;
+      const reps = own.repMin === was.repMin && own.repMax === was.repMax ? theirs : own;
+      return { ...theirs, repMin: reps.repMin, repMax: reps.repMax,
+        setTarget: own.setTarget === was.setTarget ? theirs.setTarget : own.setTarget,
+        targetKg: own.targetKg === was.targetKg ? theirs.targetKg : own.targetKg };
+    }),
+    ...mine.filter((i) => !saved.has(i.id) && JSON.stringify(i) !== JSON.stringify(old.get(i.id))),
+  ];
+}
+
 export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, defaultMinutes, onBack, onSaved, onUnauthenticated }: {
   resources: FormResources;
   /** null creates a new plan (DGR-004). */
@@ -68,12 +85,15 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   appMode: AppMode;
   loadUnit: 'kg' | 'lb';
   defaultMinutes: number;
-  onBack: () => void;
+  /** `outdated`: the saved plan is, or may be, newer than the one this screen was given. */
+  onBack: (outdated: boolean) => void;
   onSaved: (plan: Plan) => void;
   onUnauthenticated: () => void;
 }) {
   const [current, setCurrent] = useState<Plan | null>(plan);
   const [items, setItems] = useState<PlanItem[]>(plan?.items ?? []);
+  /** null until it is typed in, so a name changed on another device is kept. */
+  const [typedName, setTypedName] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ item: PlanItem; isNew: boolean } | null>(null);
   const [picking, setPicking] = useState(plan === null);
   const [leaving, setLeaving] = useState(false);
@@ -83,6 +103,8 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   const alive = useRef(true);
   const [banner, setBanner] = useState<Banner>(null);
   const create = useCommandKey();
+  // Done and every row stop working until the save has an answer.
+  useAnnounce(busy ? 'Saving your plan…' : null);
   const currentResources = useRef(resources);
   currentResources.current = resources;
   const originalAuth = useMemo(() => resources.api.captureAuthContext(), [resources]);
@@ -92,14 +114,17 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
   }, []);
   const names = useMemo(() => new Map(exercises.map((e) => [e.id, e.name])), [exercises]);
   const original = useMemo(() => new Map((current?.items ?? []).map((i) => [i.id, i])), [current]);
-  const dirty = !current || JSON.stringify(current.items) !== JSON.stringify(items);
-  const title = current?.name ?? 'New plan';
+  const savedName = current?.name ?? 'New plan';
+  const title = typedName?.trim() || savedName;
+  const itemsChanged = !current || JSON.stringify(current.items) !== JSON.stringify(items);
+  const dirty = itemsChanged || title !== savedName;
   const blocked = busy || pending.current !== null;
   const canEdit = () => alive.current && !sending.current && pending.current === null;
-  const leave = () => { if (canEdit()) onBack(); };
+  const leave = () => { if (alive.current) onBack(current !== plan || pending.current !== null); };
   // A new plan with no movements has nothing to lose.
   const unsaved = current ? dirty : items.length > 0;
-  const back = () => { if (unsaved && canEdit()) setLeaving(true); else leave(); };
+  // A save that is running or unconfirmed may still go through, so leaving asks first and never waits for the network.
+  const back = () => { if (unsaved || !canEdit()) setLeaving(true); else leave(); };
 
   const reload = async (): Promise<Plan> => {
     const originalResources = resources, planId = current?.id;
@@ -135,7 +160,8 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
       case 'stale':
         if (command.kind === 'create' && command.wasUnknown) { showUnknown(command); return; }
         release(command);
-        setCurrent(result.latest); // local items stay as edited; the next Done saves against the latest revision
+        setCurrent(result.latest); // the next Done saves what is now shown against the latest revision
+        setItems(mergeItems(current?.items ?? [], items, result.latest.items));
         setBanner({ kind: 'info', text: COPY.stale });
         return;
       case 'unknown':
@@ -174,8 +200,10 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
     let command: PlanCommand;
     if (current) {
       const base = { ...current, items: current.items.map((item) => ({ ...item })) };
-      const body = { items: capturedItems };
-      command = { kind: 'edit', wasUnknown: false, retry: () => guardedSave(() => resources.editPlan(base, body), reload) };
+      const body = { ...(itemsChanged ? { items: capturedItems } : {}), ...(title !== savedName ? { name: title } : {}) };
+      // When only the reply was lost, the next try is refused as stale although the plan already holds this change.
+      command = { kind: 'edit', wasUnknown: false, retry: () => guardedSave(() => resources.editPlan(base, body), reload,
+        latest => suppliedMatches(body, latest)) };
     } else {
       const fields = { name: title, minutes: defaultMinutes, items: capturedItems };
       const key = create.keyFor({ op: 'create-plan', fields });
@@ -203,6 +231,8 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
         </Gutter>
         <Section>
           {banner ? <Notice kind={banner.kind} text={banner.text} announce action={banner.retry ? { label: 'Try again', onPress: banner.retry } : null} /> : null}
+          <TextAnswer label="Plan name" value={typedName ?? current?.name ?? ''} placeholder={savedName} testID="a-plan-name" maxLength={100}
+            onChangeText={(name) => { if (canEdit()) setTypedName(name); }} />
           <View accessibilityRole="list">
             {items.map((item, i) => (
               <Pressable key={item.id} testID={`a-plan-move-${i + 1}`} accessibilityRole="button" disabled={blocked}
@@ -244,13 +274,13 @@ export function PlanEditScreen({ resources, plan, exercises, appMode, loadUnit, 
         testID="a-plan-leave" closeTestID="a-plan-leave-close"
         actions={<>
           <PrimaryAction label="Save" captureId="a-plan-leave-save" disabled={items.length === 0}
-            onPress={() => { setLeaving(false); done(); }} />
+            onPress={() => { setLeaving(false); if (pending.current) void perform(pending.current); else done(); }} />
           <PlainAction label="Discard" captureId="a-plan-leave-discard" tone="ink" chevron={null} placement="centered" onPress={leave} />
           <PlainAction label="Keep editing" captureId="a-plan-leave-keep" chevron={null} placement="centered" onPress={() => setLeaving(false)} />
         </>}>
-        <Txt role="body" tone="secondary">{current
-          ? `You changed ${title} and haven’t saved it.`
-          : 'You haven’t saved this plan yet.'}</Txt>
+        <Txt role="body" tone="secondary">{blocked
+          ? 'We couldn’t confirm your last save yet. If you discard now, it may still have gone through.'
+          : current ? `You changed ${savedName} and haven’t saved it.` : 'You haven’t saved this plan yet.'}</Txt>
       </Sheet>
     </>
   );

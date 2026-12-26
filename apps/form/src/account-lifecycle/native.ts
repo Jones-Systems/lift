@@ -1,8 +1,12 @@
 import { Platform } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
-import { LifecycleError, recoveryReceipt, UUID, type RecoveryReceipt } from './contracts';
+import { LifecycleError, recoveryReceipt, UUID, type ExportReceipt, type RecoveryReceipt } from './contracts';
 import type { ReceiptStore } from './controller';
+
+/** Sharing a file is only built for iPhone. Elsewhere there is no export to offer. */
+export const nativeExportDelivery = Platform.OS === 'ios'
+  ? async (receipt: ExportReceipt) => (await import('./exportFile')).shareExport(receipt) : undefined;
 
 // This queue protects same-key writes within this JavaScript runtime, not across native processes.
 const receiptWrites = new Map<string, Promise<void>>();

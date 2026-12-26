@@ -66,6 +66,11 @@ test('a suggested barbell weight is never below the empty bar, unless the person
   assert.match(nextLine(bar(slip), 'weight', target, slip[1], kg => `${kg} kg`), /2 kg is less than most empty bars\. Check it/);
   assert.deepEqual(['Whole bar', 'Each dumbbell', 'Machine setting', undefined].map(label => lightestKg(label, 'kg')), [20, 0, 0, 0]);
   assert.equal(lightestKg('Whole bar', 'lb'), 45 * 0.45359237);
+  // A single half-step below the lighter of the two ordinary bars is still below both.
+  for (const predict of [bar, pounds]) {
+    assert.deepEqual(pick(predict([ago(3, 19.5, 10, 10)])), ['find_weight', null, undefined]);
+    assert.deepEqual(pick(predict(top(19.5, 43))), ['same', 19.5, undefined]);
+  }
 });
 
 test('records that cannot be trusted are not built on', () => {

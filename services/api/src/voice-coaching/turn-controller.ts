@@ -331,21 +331,29 @@ export function createStandardTurnController(options: Readonly<{
         // Exactly what was reserved. `resolve` only decides whether this answer is charged, never how much.
         const settlement: UsageSettlement = { charges: intent.charges };
         try {
+          if (stop && stages.some(stage => stage.permit === 'uncertain')) return uncharged();
           if (resolve(evidence).kind !== 'settle') return uncharged();
-          // Recorded before the answer can leave. If this fails, or another server closed the turn, there is no answer.
+          // A chargeable answer must be recorded before it can leave.
           trusted.markUnknown(handle);
-        } catch { return uncharged(); }
+        } catch (error) {
+          if (error instanceof DomainError && error.status === 403) return withhold('usage_not_entitled');
+          return uncharged();
+        }
+        let chargeable = true;
         const assertCurrent = () => {
           current(scope);
           try { trusted.assertDeliverable!(handle); } catch (error) {
             // A ledger fault must not stop a safety reply. Losing the right to coaching still does.
             if (!stop || (error instanceof DomainError && error.status === 403)) throw error;
+            // A later check may succeed, but the safety reply is already free.
+            chargeable = false;
           }
           current(scope);
         };
         try { assertCurrent(); } catch (error) {
           return withhold(error instanceof DomainError && error.code === 'usage_capability_denied' ? 'usage_not_entitled' : 'scope_not_current');
         }
+        if (!chargeable) return uncharged();
         let open = true;
         const finish = (effect: () => unknown): void => {
           if (!open) return;
@@ -353,7 +361,9 @@ export function createStandardTurnController(options: Readonly<{
           try { effect(); } catch { /* The ledger's recovery closes it without a charge. */ }
         };
         return { outcome, accounting: 'delivered', ...(review ? { review } : {}), delivery: Object.freeze({ assertCurrent,
-          delivered: () => finish(() => trusted.reconcile(handle, { outcome: 'settled', evidenceId: deliveredEvidenceId, settlement })),
+          delivered: () => finish(() => chargeable
+            ? trusted.reconcile(handle, { outcome: 'settled', evidenceId: deliveredEvidenceId, settlement })
+            : closeUndelivered(undeliveredEvidenceId)),
           abandoned: () => finish(() => closeUndelivered(undeliveredEvidenceId)) }) };
       }
       function markUnknown(original: UsageReservationHandle): StandardTurnAccounting {

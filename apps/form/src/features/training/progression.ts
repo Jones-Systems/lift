@@ -11,7 +11,7 @@ export type NextTarget = Readonly<{ action: NextAction; weightKg: number | null;
 export type NextReason = 'first' | 'building' | 'ready' | 'stopped_early' | 'one_hard' | 'two_hard' | 'step_too_big' | 'short_break' | 'break' | 'long_break' | 'unclear' | 'below_bar';
 
 const DAY = 86_400_000;
-const barSpread = 0.5; // An ordinary bar is 20 kg or 45 lb, and the unit shown does not say which one a person has.
+const ordinaryBarKg = 20; // A 20 kg bar can also be logged with the display set to pounds.
 const tidy = (kg: number) => Math.round(kg * 1000) / 1000;
 const downTo = (kg: number, step: number) => tidy(Math.max(0, Math.floor(kg / step + 1e-6) * step));
 
@@ -45,7 +45,7 @@ export function nextTarget(target: LiftTarget, kind: LiftKind, records: readonly
   // A jump this large is more likely a slip in the log than a real lift, so nothing is built on it, even after a break.
   if (kind === 'weight' && heaviest > (before ? 1.5 * Math.max(...before.sets.map(set => set.weightKg)) : 3 * Math.min(...last.sets.map(set => set.weightKg))))
     return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'unclear' };
-  if (kind === 'weight' && weight < Math.min(lightest - barSpread, ...lighterBars)) return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'below_bar' };
+  if (kind === 'weight' && weight < Math.min(lightest, ordinaryBarKg, ...lighterBars)) return { action: 'find_weight', weightKg: null, aim: repMin, reason: 'below_bar' };
   if (days >= 42) return easier(0.2, 'break');
   if (days >= 21) return easier(0.1, 'break');
 
@@ -88,7 +88,7 @@ export function stepKg(loadLabel: string | undefined, unit: 'kg' | 'lb'): number
 
 /** An ordinary empty bar. Lighter ones exist, so a lighter weight in the person's own log takes over. */
 export function lightestKg(loadLabel: string | undefined, unit: 'kg' | 'lb'): number {
-  return !/\bbar\b/i.test(loadLabel ?? '') ? 0 : unit === 'kg' ? 20 : 45 * 0.45359237;
+  return !/\bbar\b/i.test(loadLabel ?? '') ? 0 : unit === 'kg' ? ordinaryBarKg : 45 * 0.45359237;
 }
 
 type LoggedWorkout = Readonly<{
@@ -120,7 +120,13 @@ function starterPlace(items: Items): { place: number; of: number } | null {
 }
 
 // The server saves a starter week in one step, so its workouts are created moments apart. A person saving two plans takes longer.
-const savedTogetherMs = 2000;
+const savedTogether = (a: RotationPlan, b: RotationPlan) => Math.abs(Date.parse(a.createdAt) - Date.parse(b.createdAt)) <= 2000;
+
+/** Even if every movement was replaced, history may identify a starter week saved together. */
+export function mayRotate(plans: readonly RotationPlan[]): boolean {
+  const first = plans[0];
+  return !!first && plans.some(plan => plan !== first && savedTogether(first, plan));
+}
 
 /**
  * The workout to offer: the one of the starter week finished longest ago, where finished means at least one confirmed set. A missed day never skips one,
@@ -129,7 +135,7 @@ const savedTogetherMs = 2000;
 export function nextWorkout<P extends RotationPlan>(plans: readonly P[], history: readonly FinishedWorkout[]): P | null {
   const first = plans[0];
   if (!first) return null;
-  const together = plans.filter(plan => plan === first || Math.abs(Date.parse(plan.createdAt) - Date.parse(first.createdAt)) <= savedTogetherMs)
+  const together = plans.filter(plan => plan === first || savedTogether(first, plan))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     // Replacing every movement removes the place from the plan, but not from a workout already finished with it.
     .map(plan => ({ plan, known: starterPlace(plan.items)

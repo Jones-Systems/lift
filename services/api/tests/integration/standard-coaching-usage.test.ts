@@ -337,7 +337,10 @@ test('a fixed safety reply is handed over even when the model or the ledger fail
       f.script.complete = () => ({ kind: 'succeeded', value: 'WARNING: chest_pain_or_pressure' });
       f.hooks.step = point => { if (point === 'before hand-over') throw new Error('synthetic ledger failure'); };
     }],
-    ['check fails', 'delivered', f => {
+    ['model named the warning', 'delivered', f => {
+      f.script.complete = () => ({ kind: 'succeeded', value: 'WARNING: chest_pain_or_pressure' });
+    }],
+    ['check fails', 'not_consumed', f => {
       f.script.complete = () => ({ kind: 'succeeded', value: 'WARNING: chest_pain_or_pressure' });
       f.hooks.step = point => { if (point.startsWith('before check')) throw new Error('synthetic ledger failure'); };
     }],
@@ -360,6 +363,16 @@ test('a fixed safety reply is handed over even when the model or the ledger fail
     const read = createStandardWireCodec(wide).decodeResult(await (await earlier.send(undefined, defaultRequest, undefined, 'application/json')).text());
     assert.deepEqual([read.outcome.kind, read.accounting, read.review?.reply], ['succeeded', 'settled', stop], label);
     assert.equal(earlier.metrics().coach_messages.settled, accounting === 'delivered' ? 1 : 0, label);
+  }
+  // A streaming check can fail after the wire accounting was chosen. Keep sending but never charge.
+  for (const check of [2, 3]) {
+    const late = fixture(t, { cap: 5, limits: wide });
+    late.script.transcribe = () => ({ kind: 'succeeded', value: spoken });
+    late.script.complete = () => ({ kind: 'succeeded', value: 'WARNING: chest_pain_or_pressure' });
+    late.hooks.step = point => { if (point === `before check ${check}`) throw new Error('synthetic ledger failure'); };
+    const result = createStandardWireCodec(wide).decodeResult(await (await late.send('key-safety-late')).text());
+    assert.deepEqual([result.outcome.kind, result.review?.reply], ['succeeded', stop]);
+    assert.deepEqual(late.metrics().coach_messages, { limit: 5, settled: 0, reserved: 0, unknown: 0, remaining: 5 });
   }
   // Losing the right to coaching still withholds everything, as for any other answer.
   const denied = fixture(t, { cap: 5, limits: wide });

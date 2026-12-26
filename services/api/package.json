@@ -10,6 +10,7 @@
     "build": "node node_modules/typescript/bin/tsc -p tsconfig.json && python3 -B scripts/grounding/build-projection.py && python3 -B scripts/grounding/build-form-coverage.py",
     "build:server": "node node_modules/typescript/bin/tsc -p tsconfig.server.json",
     "start": "node dist/src/cli.js",
+    "typecheck": "node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit --incremental --tsBuildInfoFile .scratch/typecheck.tsbuildinfo",
     "test": "node scripts/integration/test-discovery.mjs --run",
     "test:list": "node scripts/integration/test-discovery.mjs --list",
     "test:discovery": "node --test --test-isolation=none tests/integration/test-discovery.test.mjs"
