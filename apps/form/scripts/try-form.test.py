@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
@@ -137,7 +138,69 @@ class LegacyArchiveTest(unittest.TestCase):
         self.assertFalse((self.root / 'outside').exists())
 
 
+class RunTest(unittest.TestCase):
+    def test_cancelling_a_build_kills_the_child_even_when_the_shell_exits_first(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            log = Path(temporary) / 'build.log'
+            # The child inherits SIGTERM ignore while the shell resets its own handler.
+            command = ['/bin/sh', '-c', 'trap "" TERM; /bin/sleep 30 & child=$!; '
+                       'trap - TERM; echo "$child"; wait "$child"']
+            wait = subprocess.Popen.wait
+            child_pid = None
+
+            def cancel_when_ready(process, *args, **kwargs):
+                nonlocal child_pid
+                if process.args != command or child_pid is not None:
+                    return wait(process, *args, **kwargs)
+                deadline = time.monotonic() + 5
+                record = log.read_text()
+                while not record.endswith('\n'):
+                    self.assertLess(time.monotonic(), deadline, 'The shell did not publish its child PID')
+                    time.sleep(0.01)
+                    record = log.read_text()
+                child_pid = int(record)
+                raise KeyboardInterrupt
+
+            try:
+                with mock.patch.object(subprocess.Popen, 'wait', cancel_when_ready), \
+                        self.assertRaises(KeyboardInterrupt):
+                    form.run(command, log=log)
+            finally:
+                state = ''
+                if child_pid is not None:
+                    state = subprocess.run(['ps', '-o', 'stat=', '-p', str(child_pid)],
+                                           capture_output=True, text=True).stdout.strip()
+                    if state and not state.startswith('Z'):
+                        with contextlib.suppress(ProcessLookupError):
+                            os.kill(child_pid, form.signal.SIGKILL)
+            self.assertFalse(state and not state.startswith('Z'), f'Child still running after cancellation: {state}')
+
+
 class ListenerTest(unittest.TestCase):
+    def test_lsof_falls_back_to_usr_sbin_when_it_is_missing_from_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            runtime = home / 'sim/api-releases/current'
+            runtime.mkdir(parents=True)
+            pid = str(os.getpid())
+            (runtime / 'server.pid').write_text(pid)
+            ps = subprocess.CompletedProcess(['ps'], 0, stdout=f'node {runtime}/dist/src/cli.js')
+            lsof = subprocess.CompletedProcess(['/usr/sbin/lsof'], 0, stdout=f'{pid}\n')
+            with mock.patch.dict(os.environ, PATH=temporary), mock.patch.object(form, 'HOME', home), \
+                    mock.patch.object(Path, 'is_file', autospec=True, return_value=True) as is_file, \
+                    mock.patch.object(form.subprocess, 'run', side_effect=[ps, lsof]) as run:
+                self.assertTrue(form.launch_owns_listener(runtime, 'sim'))
+
+            is_file.assert_called_once_with(Path('/usr/sbin/lsof'))
+            self.assertEqual(run.call_args.args[0], ['/usr/sbin/lsof', '-nP', '-a', '-p', pid,
+                                                    f'-iTCP:{form.PORTS["sim"]}', '-sTCP:LISTEN', '-t'])
+
+    def test_missing_lsof_reports_a_prerequisite_error(self):
+        with tempfile.TemporaryDirectory() as temporary, mock.patch.dict(os.environ, PATH=temporary), \
+                mock.patch.object(Path, 'is_file', return_value=False), \
+                self.assertRaisesRegex(SystemExit, 'lsof is required'):
+            form.launch_owns_listener(Path(temporary), 'sim')
+
     def test_pid_must_listen_on_the_port_from_this_runtime(self):
         with tempfile.TemporaryDirectory(prefix='try form listener ') as temporary, \
                 socket.socket() as listener, socket.socket() as unserved:
@@ -323,6 +386,63 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(list(self.home.glob('api-build-*')), [])
         self.assertEqual(previous.read_text(), 'previous install\n')
         self.assertIs(form.signal.getsignal(form.signal.SIGTERM), prior_handler)
+
+    def test_sigterm_during_failure_unwind_preserves_the_error_and_cleans_staging(self):
+        previous = self.previous_install()
+        active_pid = self.home / 'server.pid'
+        active_pid.write_text('previous PID state\n')
+        set_handler = form.signal.signal
+        prior_handler = mock.Mock(side_effect=AssertionError('SIGTERM handler restored before cleanup'))
+        original = set_handler(form.signal.SIGTERM, prior_handler)
+        self.addCleanup(set_handler, form.signal.SIGTERM, original)
+
+        for failing_command, failure in ((['npm', 'run', 'build:server'], SystemExit('test build failure')),
+                                         (['open', '-g', '-n'], OSError('test launch failure'))):
+            with self.subTest(command=failing_command):
+                runtime = None
+                interrupted = False
+
+                def fail_command(command, **kwargs):
+                    nonlocal runtime
+                    self.fake_command(command, **kwargs)
+                    if command[:len(failing_command)] == failing_command:
+                        if command[0] == 'open':
+                            runtime = command[-1].parent.resolve()
+                            (runtime / 'server.pid').write_text('123\n')
+                        raise failure
+
+                def interrupt_before_ignoring(signum, handler):
+                    nonlocal interrupted
+                    if handler == form.signal.SIG_IGN and sys.exc_info()[1] is failure and not interrupted:
+                        self.assertIs(form.signal.getsignal(signum), form.interrupt_on_sigterm)
+                        interrupted = True
+                        form.signal.raise_signal(signum)
+                    return set_handler(signum, handler)
+
+                def stop_replacement(pid, home):
+                    self.assertTrue(runtime.is_dir())
+                    self.assertFalse((runtime / form.LAUNCH_MARKER).exists())
+
+                self.run.reset_mock()
+                self.run.side_effect = fail_command
+                with mock.patch.object(form, 'health', return_value=None), mock.patch.object(form, '_stop_server'), \
+                        mock.patch.object(form, '_stop_server_process', side_effect=stop_replacement) as stop, \
+                        mock.patch.object(form.signal, 'signal', interrupt_before_ignoring), \
+                        self.assertRaises(type(failure)) as raised:
+                    form.start_server('sim')
+
+                self.assertTrue(interrupted)
+                self.assertIs(raised.exception, failure)
+                self.assertIs(form.signal.getsignal(form.signal.SIGTERM), prior_handler)
+                self.assert_build_cleaned()
+                self.assertEqual(list(self.home.glob('api-build-*')), [])
+                self.assertEqual(previous.read_text(), 'previous install\n')
+                self.assertEqual(active_pid.read_text(), 'previous PID state\n')
+                if runtime is None:
+                    stop.assert_not_called()
+                else:
+                    stop.assert_called_once_with(123, self.home)
+                    self.assertFalse(runtime.exists())
 
     def test_sigterm_during_staging_allocation_cleans_the_new_directory(self):
         prior_handler = mock.Mock(side_effect=AssertionError('allocation did not handle SIGTERM'))
@@ -925,7 +1045,8 @@ class ServerTest(unittest.TestCase):
                         mock.patch.object(form.time, 'sleep') as sleep:
                     form.stop_server('sim')
 
-                ps.assert_called_once_with(['ps', '-o', 'command=', '-p', '123'], capture_output=True, text=True)
+                ps.assert_called_once_with(['ps', '-o', 'command=', '-p', '123'], capture_output=True,
+                                           encoding='utf-8', env={**os.environ, 'LC_ALL': 'C.UTF-8'})
                 self.assertEqual(kill.call_args_list, [mock.call(123, form.signal.SIGTERM), mock.call(123, 0),
                                                        mock.call(123, 0)])
                 sleep.assert_called_once_with(0.1)
@@ -955,6 +1076,29 @@ class ServerTest(unittest.TestCase):
 
                     self.assertEqual(kill.call_args_list, [mock.call(123, form.signal.SIGTERM), mock.call(123, 0)])
                     self.assertFalse(pid.exists())
+
+    def test_stop_matches_a_non_ascii_home_under_the_c_locale(self):
+        with tempfile.TemporaryDirectory(prefix='try form café ') as temporary:
+            home = Path(temporary).resolve()
+            script = home / 'sim/api/dist/src/cli.js'
+            script.parent.mkdir(parents=True)
+            script.write_text('read done\n')
+            with subprocess.Popen(['node', str(script)], executable='/bin/sh', stdin=subprocess.PIPE) as child:
+                pid_file = home / 'sim/server.pid'
+                pid_file.write_text(str(child.pid))
+                kill = os.kill
+
+                def kill_and_reap(pid, signum):
+                    kill(pid, signum)
+                    if signum == form.signal.SIGTERM:
+                        child.wait(timeout=5)
+
+                with mock.patch.dict(os.environ, LC_ALL='C', FORM_TRY_HOME=str(home)), \
+                        mock.patch.object(form, 'HOME', home), mock.patch.object(os, 'kill', kill_and_reap):
+                    form.stop_server('sim')
+
+                self.assertEqual(child.poll(), -form.signal.SIGTERM)
+                self.assertFalse(pid_file.exists())
 
     def test_start_preserves_the_home_alias_and_stop_accepts_either_path(self):
         alias = form.HOME

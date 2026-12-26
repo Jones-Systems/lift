@@ -43,17 +43,40 @@ LAUNCHER_ENTRY = Path('Form test server.app/Contents/MacOS/server')
 
 
 def run(command, *, cwd=None, env=None, log=None):
-    print('+ ' + ' '.join(map(str, command[:6])), flush=True)
-    if log is None:
-        subprocess.run(list(map(str, command)), cwd=cwd, env=env, check=True)
+    command = list(map(str, command))
+    print('+ ' + ' '.join(command[:6]), flush=True)
+    with (log.open('w') if log is not None else contextlib.nullcontext()) as stream:
+        process = None
+        try:
+            process = subprocess.Popen(command, cwd=cwd, env=env, stdout=stream,
+                                       stderr=subprocess.STDOUT if stream is not None else None,
+                                       start_new_session=True)
+            status = process.wait()
+        except BaseException:
+            if process is not None:
+                _cancel_process_group(process)
+            raise
+    if status == 0:
         return
-    with log.open('w') as stream:
-        status = subprocess.run(list(map(str, command)), cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT)
-    if status.returncode:
-        print('\n'.join(log.read_text(errors='replace').splitlines()[-40:]))
-        if status.returncode == 75:
-            raise SystemExit('No room to build yet, so nothing started; see `build-gate status`.')
-        raise SystemExit(f'Failed; the whole log is {log}')
+    if log is None:
+        raise subprocess.CalledProcessError(status, command)
+    print('\n'.join(log.read_text(errors='replace').splitlines()[-40:]))
+    if status == 75:
+        raise SystemExit('No room to build yet, so nothing started; see `build-gate status`.')
+    raise SystemExit(f'Failed; the whole log is {log}')
+
+
+def _cancel_process_group(process):
+    with contextlib.suppress(ProcessLookupError):
+        for signum, timeout in ((signal.SIGTERM, 2), (signal.SIGKILL, 1)):
+            os.killpg(process.pid, signum)
+            deadline = time.monotonic() + timeout
+            # Descendants can keep writing after the group leader exits.
+            while time.monotonic() < deadline:
+                process.poll()
+                os.killpg(process.pid, 0)
+                time.sleep(0.05)
+    process.wait()
 
 
 def capture(command, **options):
@@ -234,8 +257,14 @@ def _stop_pid_file(pid_file, home, *, keep_pid=False):
         pid_file.unlink(missing_ok=True)
 
 
+def _inspect_process_command(pid):
+    # macOS ps escapes non-ASCII paths when the caller uses the C locale.
+    return subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True,
+                          encoding='utf-8', env={**os.environ, 'LC_ALL': 'C.UTF-8'})
+
+
 def _stop_server_process(pid, home):
-    process = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True)
+    process = _inspect_process_command(pid)
     command = process.stdout.strip()
     if process.returncode != 0 or not command:
         try:
@@ -267,7 +296,8 @@ def _stop_server_process(pid, home):
 
 def interrupt_on_sigterm(_signum, _frame):
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    raise SystemExit('Interrupted by SIGTERM')
+    if sys.exc_info()[0] is None:
+        raise SystemExit('Interrupted by SIGTERM')
 
 
 def launcher(target, command, env, runtime):
@@ -388,15 +418,18 @@ def start_server(target):
 
 
 def launch_owns_listener(runtime, target):
+    lsof = shutil.which('lsof') or ('/usr/sbin/lsof' if Path('/usr/sbin/lsof').is_file() else None)
+    if lsof is None:
+        raise SystemExit('lsof is required to verify the test server listener')
     try:
         pid = int((runtime / 'server.pid').read_text())
         if pid <= 0:
             return False
         os.kill(pid, 0)
-        process = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True)
+        process = _inspect_process_command(pid)
         if process.returncode or not command_matches_server(process.stdout, HOME / target, runtime=runtime):
             return False
-        command = ['lsof', '-nP', '-a', '-p', str(pid), f'-iTCP:{PORTS[target]}', '-sTCP:LISTEN', '-t']
+        command = [lsof, '-nP', '-a', '-p', str(pid), f'-iTCP:{PORTS[target]}', '-sTCP:LISTEN', '-t']
         listener = subprocess.run(command, capture_output=True, text=True)
     except (OSError, OverflowError, ValueError):
         return False
