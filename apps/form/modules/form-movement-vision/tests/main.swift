@@ -1,4 +1,4 @@
-// Compile with MovementTypes.swift and PlateTracker.swift. All inputs are generated 420f camera buffers.
+// Compile with MovementTypes, PlateTracker and LiveKinematicsEngine. Camera buffers and poses are synthetic.
 import CoreVideo
 import Foundation
 import Vision
@@ -128,6 +128,37 @@ func checkSet(blocked: Range<Int>) {
 for (phase, length) in [(4, 21), (42, 45), (60, 90)] {
   let start = 2 * 132 + phase
   checkSet(blocked: start..<(start + length))
+}
+
+// Simulate three deadlifts. Keep the wrist visible even when the plate disappears.
+func liveReps(hidden: Range<Int>, jointOnly: Bool = false, dropFrames: Bool = false) -> [MovementRepSummary] {
+  let engine = LiveKinematicsEngine(kind: .deadlift, proportions: nil)
+  for i in 0..<396 {
+    if dropFrames && hidden.contains(i) { continue }
+    let t = Double(i) / 30
+    let phase = i % 132
+    let progress = min(max(min(phase - 24, 114 - phase), 0), 36)
+    let y = 0.6 + 0.2 * cos(Double.pi * Double(progress) / 36)
+    func joint(_ y: Double) -> MovementJoint { MovementJoint(x: 0.5, y: y, confidence: 1) }
+    let pose = MovementPoseFrame(timestampSec: t, joints: [
+      "leftShoulder": joint(0.2), "leftHip": joint(0.4), "leftKnee": joint(0.6), "leftWrist": joint(y)
+    ], confidence: 1)
+    let point = BarTrackPoint(timestampSec: t, x: 0.5, y: y, confidence: 1, source: .tracked)
+    let bar = hidden.contains(i) ? BarTrackPoint.occluded(t) : point
+    engine.evaluate(pose, bar: jointOnly ? nil : bar, uprightSize: CGSize(width: 320, height: 480))
+  }
+  return engine.reps
+}
+let uninterrupted = liveReps(hidden: 0..<0)
+check(uninterrupted.count == 3, "uninterrupted live set")
+check(liveReps(hidden: 194..<203).count == 3, "short loss should not split the rep")
+check(liveReps(hidden: 185..<211, jointOnly: true, dropFrames: true).count == 3, "joint-only set changed")
+for dropped in [false, true] {
+  for hidden in [160..<179, 185..<211, 201..<238] {
+    let reps = liveReps(hidden: hidden, dropFrames: dropped)
+    check(reps.count == 2 && reps.first?.endSec == uninterrupted.first?.endSec &&
+      (reps.last?.startSec ?? 0) >= 264.0 / 30, "counted part of an interrupted rep")
+  }
 }
 
 if !failures.isEmpty {

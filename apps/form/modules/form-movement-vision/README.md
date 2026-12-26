@@ -19,7 +19,7 @@ After losing sight of the plate, the tracker checks the original appearance. Aft
 
 ## Kinematics
 
-`LiveKinematicsEngine` is a deterministic streaming evaluator for `squat`, `hack_squat`, `rdl`, `deadlift`, `bench_press` and `overhead_press`. It follows the load: the plate when tracked, otherwise the relevant joint. A rep state machine produces eccentric and concentric timing. The engine also reports knee, hip, thigh, torso and elbow angles, horizontal bar drift and an `inTargetZone` flag (depth or lockout). Saved Body Scan ratios (`torsoToLeg`, `femurToTibia`) use the same cut points as the app's structural notes. They only raise or lower the expected torso lean and never relax a depth or lockout criterion.
+`LiveKinematicsEngine` is a deterministic streaming evaluator for `squat`, `hack_squat`, `rdl`, `deadlift`, `bench_press` and `overhead_press`. It follows the plate when a bar path is in use and the relevant joint for joint-only lifts. In live analysis and recorded review, more than 0.5 seconds without a plate measurement discards any open bar-based rep. Counting resumes after the plate returns to rest. The count covers observed reps and may miss lifts during a gap. A rep state machine produces eccentric and concentric timing. The engine also reports knee, hip, thigh, torso and elbow angles, horizontal bar drift and an `inTargetZone` flag (depth or lockout). Saved Body Scan ratios (`torsoToLeg`, `femurToTibia`) use the same cut points as the app's structural notes. They only raise or lower the expected torso lean and never relax a depth or lockout criterion.
 
 ## Bridge and evidence
 

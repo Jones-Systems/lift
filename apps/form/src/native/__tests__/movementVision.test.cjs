@@ -320,7 +320,7 @@ if (process.platform === 'darwin') test('plate tracking follows motion and refus
     const binary = join(scratch, 'tracker');
     const built = spawnSync('xcrun', ['swiftc', '-O', '-j1', '-num-threads', '1', '-o', binary,
       join(moduleRoot, 'ios/MovementTypes.swift'), join(moduleRoot, 'ios/PlateTracker.swift'),
-      join(moduleRoot, 'tests/main.swift')], { encoding: 'utf8', timeout: 120_000 });
+      join(moduleRoot, 'ios/LiveKinematicsEngine.swift'), join(moduleRoot, 'tests/main.swift')], { encoding: 'utf8', timeout: 120_000 });
     assert.equal(built.status, 0, built.stderr);
     const result = spawnSync(binary, [], { encoding: 'utf8', timeout: 30_000 });
     assert.equal(result.status, 0, result.stdout + result.stderr);
