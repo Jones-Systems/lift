@@ -1,4 +1,5 @@
-// The coach: a conversation in notes of paper. The box to write in never leaves the screen.
+// The demo coach: ready-made answers in notes of paper, always labelled as a demo. The box to write in never leaves the
+// screen.
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View, type TextInput as Input, type TextStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -37,6 +38,7 @@ export function Coach() {
   const { chat, session } = state;
   const fresh = chat.length === 0;
   const live = !!session && session.phase !== 'finished';
+  const hello = large ? COACH_HELLO.replace(/:.*/, '.') : COACH_HELLO;
   const asked = chat.filter((entry) => entry.who === 'you').at(-1)?.text;
   const say = (text: string) => {
     act({ type: 'ask', text });
@@ -58,7 +60,12 @@ export function Coach() {
           onContentSizeChange={() => { if (!fresh && !large) scroller.current?.scrollToEnd({ animated: !reduceMotion }); }}>
           <View style={s.hello}>
             {large ? null : <Portrait dim={compact ? 84 : 104} />}
-            <Lay turn={1} from={sp[14]} style={s.fill}><Paper color={c.paper} seed={6} r={28} wander={3} style={s.first}><Txt role={compact || large || !fresh ? 'aside' : 'heading'} accessibilityRole="header">{large ? COACH_HELLO.replace(/:.*/, '.') : COACH_HELLO}</Txt></Paper></Lay>
+            <Lay turn={1} from={sp[14]} style={s.fill}>
+              <Paper color={c.paper} seed={6} r={28} wander={3} style={s.first}>
+                <Txt role="noteStrong" color={c.leaf} aria-hidden>Demo coach, sample replies</Txt>
+                <Txt role={compact || large || !fresh ? 'aside' : 'heading'} accessibilityRole="header" accessibilityLabel={`Demo coach: ${hello}`}>{hello}</Txt>
+              </Paper>
+            </Lay>
           </View>
           {fresh ? (
             <>
@@ -67,7 +74,7 @@ export function Coach() {
                 {COACH_OPENERS.map((text, i) => (
                   <Lay key={text} order={i + 1} from={sp[14]} style={{ marginLeft: STEPS[i] * sp[14], marginRight: (2 - STEPS[i]) * sp[14] }}>
                     <Press label={text} onPress={() => say(text)}>
-                      <Paper color={SLIPS[i % 2]} seed={i + 81} r={22} wander={3} style={s.slip}><Txt role="strong" style={s.fill}>{text}</Txt><Icon name="chevron-right" size={20} color={c.soft} /></Paper>
+                      <Paper color={SLIPS[i % 2]} seed={i + 81} r={22} wander={3} style={[s.slip, compact && s.slipCompact]}><Txt role="strong" style={s.fill}>{text}</Txt><Icon name="chevron-right" size={20} color={c.soft} /></Paper>
                     </Press>
                   </Lay>
                 ))}
@@ -97,7 +104,7 @@ function TodayCard() {
   const large = useBigText();
   const workout = todayWorkout(state);
   const saved = isSaved(state);
-  const art = compact ? 76 : 104;
+  const art = compact ? 64 : 104;
   return (
     <Lay order={1} from={sp[14]}>
       <Press label={`Today’s workout, ${workout.title}. ${saved ? 'Done' : `About ${workout.minutes} minutes`}. Opens it; nothing starts yet`} onPress={() => go('workout')}>
@@ -121,7 +128,12 @@ function Note({ entry, last, onPlaced }: { entry: ChatEntry; last: boolean; onPl
   return (
     <View style={mine ? s.mine : s.theirs} onLayout={last ? (event) => onPlaced(entry.id, event.nativeEvent.layout.y) : undefined}>
       <Lay order={mine ? 0 : 3} turn={0} from={sp[24]}>
-        <Paper color={mine ? c.terracotta : c.paper} seed={entry.id + 15} r={26} wander={3} style={s.note}><Txt color={mine ? c.onDark : c.ink}>{entry.text}</Txt></Paper>
+        <Paper color={mine ? c.terracotta : c.paper} seed={entry.id + 15} r={26} wander={3} style={s.note}>
+          <View accessible accessibilityLabel={`${mine ? 'You' : 'Demo coach'}: ${entry.text}`} role="group">
+            {mine ? null : <Txt role="noteStrong" color={c.leaf}>Demo coach</Txt>}
+            <Txt color={mine ? c.onDark : c.ink}>{entry.text}</Txt>
+          </View>
+        </Paper>
       </Lay>
       {!mine && last ? <After topic={topicOf(entry.text)} /> : null}
     </View>
@@ -195,7 +207,7 @@ function Ask({ onSay }: { onSay: (text: string) => void }) {
             <TextInput ref={input} value={text} onChangeText={setText} multiline submitBehavior="submit" blurOnSubmit={false} onKeyPress={(event) => {
               const key = event.nativeEvent as unknown as { key: string; shiftKey?: boolean; isComposing?: boolean };
               if (key.key === 'Enter' && !key.shiftKey && !key.isComposing) { event.preventDefault(); send(); }
-            }} onFocus={() => setOn(true)} onBlur={() => setOn(false)} returnKeyType="send" placeholder="Ask me anything" placeholderTextColor={c.soft} accessibilityLabel="Message to your coach"
+            }} onFocus={() => setOn(true)} onBlur={() => setOn(false)} returnKeyType="send" placeholder="Ask the demo coach" placeholderTextColor={c.soft} accessibilityLabel="Message the demo coach"
               allowFontScaling={false} style={[words, s.input]} testID="t3-coach-input" />
           </View>
           <RoundButton icon="send" label="Send" color={c.terracotta} ink={c.onDark} onPress={send} testID="t3-coach-send" />
@@ -237,6 +249,7 @@ const s = StyleSheet.create({
   today: { flexDirection: 'row', alignItems: 'center', gap: sp[12], paddingHorizontal: sp[16], paddingVertical: sp[8], minHeight: sp[72] },
   stack: { gap: sp[2] },
   slip: { flexDirection: 'row', alignItems: 'center', gap: sp[10], paddingHorizontal: sp[18], paddingVertical: sp[12], minHeight: size.touch + sp[4] },
+  slipCompact: { paddingVertical: sp[10], minHeight: size.touch },
   mine: { alignItems: 'flex-end', paddingLeft: sp[48] },
   theirs: { alignItems: 'flex-start', paddingRight: sp[20] },
   note: { paddingHorizontal: sp[20], paddingVertical: sp[14] },

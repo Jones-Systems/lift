@@ -1,5 +1,5 @@
 // Talking on a walk: the coach walks beside you at the top, what you both say follows the path below, and there is always
-// somewhere to type.
+// somewhere to type. The answers are ready-made, so the coach is called a demo coach wherever it speaks or is spoken to.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -15,6 +15,7 @@ import { c, motion, size, sp, type } from './tokens';
 import { useOutdoors } from './WorkoutLive';
 import { EndSheet, SwapFor } from './WorkoutSheets';
 
+const NAME = 'Demo coach';
 const UNWELL = /not feeling|unwell|sick|\bill\b|dizz|pain|hurt|faint/i;
 export function Coach() {
   const { state, act, reduceMotion } = useDemo();
@@ -32,7 +33,7 @@ export function Coach() {
   // During a workout the answer and what you can do about it come first, so the view above them gives way.
   const bare = out.large || (out.compact && live && talking);
   const inline = out.compact || out.large || live;
-  const scene = bare ? 0 : talking ? (out.compact ? 84 : live ? 96 : 136) : out.compact ? (live ? 138 : 190) : live ? 230 : 284;
+  const scene = bare ? 0 : talking ? (out.compact ? 84 : live ? 96 : 136) : out.compact ? (live ? 164 : 190) : live ? 230 : 284;
   // Your last message goes to the top. When that would leave the answer's buttons out of sight, it scrolls just far enough to
   // show them, but not past the start of an answer that big text has made longer than the screen.
   const toLatest = () => {
@@ -55,12 +56,14 @@ export function Coach() {
   return (
     <View testID="t4-coach" style={s.fill}>
       {bare ? null : <WalkTogether width={out.width} height={scene} top={out.top} steps={state.chat.length} />}
+      {bare ? null : <View style={s.nameSpot}><Name /></View>}
       <ScrollView ref={view} style={[s.fill, { marginTop: talking ? scene : 0 }]} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
         onContentSizeChange={toLatest} onLayout={(event) => { spot.current.room = event.nativeEvent.layout.height; toLatest(); }}>
         {talking ? <><Bubble who="coach" seed={1}>{COACH_HELLO}</Bubble>{state.chat.map((entry, i) => <View key={entry.id} onLayout={(event) => { const fromLast = state.chat.length - i; if (fromLast <= 2) place(fromLast, event.nativeEvent.layout.y, event.nativeEvent.layout.height); }}><Said entry={entry} last={i === state.chat.length - 1} live={live} plain={bare} /></View>)}{inline ? chips : null}</> : (
           <>
-            <View style={[s.hello, out.large ? null : [s.helloBeside, { height: scene }]]}><Txt role={out.compact && live ? 'strong' : 'heading'} accessibilityRole="header">{COACH_HELLO}</Txt></View>
+            <View style={[s.hello, out.large ? null : [s.helloBeside, { height: scene }]]}>{out.large ? <Name /> : null}<Txt role={out.compact ? 'strong' : 'heading'} accessibilityRole="header" accessibilityLabel={`${NAME}: ${COACH_HELLO}`}>{COACH_HELLO}</Txt></View>
             <View style={[s.openers, out.compact && s.openersTight]}>{COACH_OPENERS.map((opener, i) => <Rise key={opener} order={i} style={[s.opener, { marginRight: (i % 2) * sp[28] }]}><Press label={opener} onPress={() => say(opener)}><Bubble who="you" seed={i + 3} quiet><Txt role="strong">{opener}</Txt></Bubble></Press></Rise>)}</View>
+            <Txt role="note" color={c.soft} style={s.sample}>Sample replies, on this device.</Txt>
           </>
         )}
       </ScrollView>
@@ -79,7 +82,7 @@ function Box({ onSay }: { onSay: (text: string) => void }) {
   const send = () => { if (!text.trim()) return; onSay(text); setText(''); };
   return (
     <View style={[s.box, focused && s.boxOn]}>
-      <TextInput value={text} onChangeText={setText} onSubmitEditing={send} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Tell me anything" placeholderTextColor={c.soft} accessibilityLabel="Message the coach"
+      <TextInput value={text} onChangeText={setText} onSubmitEditing={send} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="Ask the demo coach" placeholderTextColor={c.soft} accessibilityLabel="Message the demo coach"
         returnKeyType="send" submitBehavior="submit" allowFontScaling={false} style={[s.input, { fontSize: type.body.fontSize * Math.min(fontScale, 1.5) }]} />
       <RoundButton icon="send" label="Send" color={text.trim() ? c.ochre : c.dayDeep} onPress={send} disabled={!text.trim()} />
     </View>
@@ -132,6 +135,10 @@ function Ways({ said, live }: { said: string; live: boolean }) {
   );
 }
 
+/** Who is talking, on a small board beside the path. */
+function Name() {
+  return <View style={s.name}><Txt role="strong" color={c.onForest}>{NAME}</Txt></View>;
+}
 /** A river stone with words on it. The coach's are pale and lean left; yours are dark and lean right. */
 function Bubble({ who, seed, quiet, children }: { who: 'coach' | 'you'; seed: number; quiet?: boolean; children: ReactNode }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -139,7 +146,7 @@ function Bubble({ who, seed, quiet, children }: { who: 'coach' | 'you'; seed: nu
   return (
     <View onLayout={(event) => setBox({ w: event.nativeEvent.layout.width, h: event.nativeEvent.layout.height })} style={[s.bubble, who === 'coach' ? s.theirs : s.yours, !box.w && { backgroundColor: fill, borderRadius: size.crest }]}>
       {box.w ? <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width={box.w} height={box.h}><Path d={stonePath(box.w, box.h, seed, who)} fill={fill} /></Svg></View> : null}
-      <View>{typeof children === 'string' ? <Txt>{children}</Txt> : children}</View>
+      {typeof children === 'string' ? <View accessible accessibilityLabel={`${NAME}: ${children}`}><Txt role="noteStrong" color={c.forest}>{NAME}</Txt><Txt>{children}</Txt></View> : <View>{children}</View>}
     </View>
   );
 }
@@ -153,7 +160,8 @@ function stonePath(w: number, h: number, seed: number, who: 'coach' | 'you'): st
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, page: { flexGrow: 1, paddingHorizontal: size.gutter, paddingBottom: sp[24] }, hello: { paddingTop: sp[12] }, helloBeside: { width: size.words },
+  fill: { flex: 1 }, page: { flexGrow: 1, paddingHorizontal: size.gutter, paddingBottom: sp[24] }, hello: { paddingTop: sp[12], gap: sp[8] }, helloBeside: { width: size.words, paddingTop: sp[56] },
+  nameSpot: { position: 'absolute', left: size.gutter, top: sp[12], pointerEvents: 'none' }, name: { alignSelf: 'flex-start', backgroundColor: c.bark, borderRadius: size.crest, paddingHorizontal: sp[12], paddingVertical: sp[4] }, sample: { paddingTop: sp[14] },
   openers: { gap: sp[10], paddingTop: sp[8] }, openersTight: { gap: sp[4], paddingTop: 0 }, opener: { alignSelf: 'flex-end' },
   bubble: { maxWidth: size.said, paddingHorizontal: sp[18], paddingVertical: sp[14], minHeight: size.touch, justifyContent: 'center' }, theirs: { alignSelf: 'flex-start', marginTop: sp[10] }, yours: { alignSelf: 'flex-end', maxWidth: '100%' },
   mine: { marginTop: sp[18], alignSelf: 'flex-end', maxWidth: size.said }, steps: { flexDirection: 'row-reverse', alignSelf: 'center', gap: sp[14], marginTop: sp[8] },

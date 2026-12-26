@@ -2,11 +2,14 @@
   "code": "T4",
   "title": "Grounded Outdoors",
   "state": "draft",
-  "summary": "A day on the trail where exercises are landmarks, sets are footsteps and progress is a mountain ridge.",
+  "summary": "A day on the trail where each workout is a walk to a viewpoint and your progress is the mountain range behind you.",
   "changes": [
-    "A workout is a walk: exercises are landmarks and sets are the footsteps between them.",
-    "Opening Workout shows what is in it and asks before anything starts.",
-    "The calendar and today's plan now sit at the top of Today."
+    "Each exercise is a landmark on a trail and each set is a footprint; finishing brings you to the viewpoint.",
+    "The mountains on Today are your own last eight weeks, as high as the weight you lifted.",
+    "Opening Workout shows a trailhead board with everything in it; nothing starts until you say so.",
+    "During rest the sun crosses the sky with the clock, and you can step back and forth without losing your rest.",
+    "Progress draws week, month and lifetime as a mountain range, with filters, minutes and exercise snacks, and History has its own page.",
+    "Pausing offers a seat and real help, and the demo coach can shorten today's workout or finish it early."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist   (output folder: apps/form/dist)",
   "screens": [

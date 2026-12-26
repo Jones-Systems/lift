@@ -2,11 +2,14 @@
   "code": "T3",
   "title": "Humanist Studio",
   "state": "draft",
-  "summary": "A warm paper-cutting studio where every set you log adds petals and a finished workout is a bouquet.",
+  "summary": "A calm paper-cutting studio where each exercise is a flower and a finished workout becomes a picture you keep.",
   "changes": [
-    "Every exercise is a flower and every set you log gives it petals.",
-    "Opening Workout shows what is in it and asks before anything starts.",
-    "The calendar and today's plan now sit at the top of Today."
+    "Each exercise is a flower, each set you log fills in petals, and the finished picture hangs on Today, Progress and History.",
+    "Opening Workout shows what is in it and asks first; nothing starts until you say so.",
+    "While you log a set, the moving figure, the cue and last time's numbers stay in view, and rest opens a flower petal by petal.",
+    "Plan rows open to show the movement, the steps and every set, with swap, edit and undo.",
+    "Progress shows real totals by week, month and lifetime, with minutes and exercise snacks, and History has its own page.",
+    "Pausing offers help, and the demo coach can shorten today's workout or finish it early."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist   (output folder: apps/form/dist)",
   "screens": [

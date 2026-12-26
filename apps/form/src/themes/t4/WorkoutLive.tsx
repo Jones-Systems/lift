@@ -414,7 +414,7 @@ function Help({ session, workout }: At) {
         <View pointerEvents="none" style={s.pole} />
         <Arm label="I’m not feeling well" icon="heart" onPress={() => ask('I’m not feeling well')} />
         <Arm left label="This isn’t working for me" icon="repeat" onPress={() => ask('This isn’t working for me')} />
-        <Arm label="Ask the coach" icon="message-circle" onPress={() => ask(`I have a question about the ${name}`)} />
+        <Arm label="Ask the demo coach" icon="message-circle" onPress={() => ask(`I have a question about the ${name}`)} />
       </View>
       <Press label={sets ? 'Finish here. What you’ve done is saved' : 'Leave this workout'} onPress={() => open(sets ? 'Finish here?' : 'Leave this workout?', <EndSheet />)}>
         <View style={s.end}><Txt role="strong" color={c.onForest} style={s.link}>{sets ? 'Finish here' : 'Leave this workout'}</Txt><Txt role="note" color={c.onForestSoft} center>{sets ? 'What you’ve done is saved' : 'Nothing is logged yet'}</Txt></View>

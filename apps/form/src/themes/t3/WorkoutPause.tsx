@@ -25,7 +25,7 @@ export function PauseView({ session, onFinish }: { session: Session; onFinish: (
   const slips: { label: string; icon: IconName; color: string; onPress: () => void }[] = [
     { label: 'I’m not feeling well', icon: 'heart', color: c.blush, onPress: () => ask('I’m not feeling well') },
     { label: 'This isn’t working for me', icon: 'repeat', color: c.cream, onPress: () => ask('This isn’t working for me') },
-    { label: 'Ask the coach', icon: 'message-circle', color: c.cream, onPress: () => ask(`I have a question about the ${innerName(workout.items[session.item].exerciseId)}`) },
+    { label: 'Ask the demo coach', icon: 'message-circle', color: c.cream, onPress: () => ask(`I have a question about the ${innerName(workout.items[session.item].exerciseId)}`) },
   ];
   return (
     <Page id="workout-paused" footer={<Button label="Keep going" icon={big ? undefined : 'play'} testID="t3-resume" onPress={() => act({ type: 'resume', now: Date.now() })} />}>
