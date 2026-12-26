@@ -69,8 +69,9 @@ export const arms = {
   rest: { up: 7, bend: -12 },
   tuck: { up: 14, bend: -30 },
   wave: { up: 58, bend: 116 },
-  cheer: { up: 138, bend: 30 },
-  hug: { up: 84, bend: -8 },
+  cheer: { up: 154, bend: 14 },
+  high: { up: 170, bend: 6 },
+  hug: { up: 76, bend: -62 },
 } as const;
 export const waveSwing = 20;
 
@@ -132,20 +133,29 @@ export type Spot = {
   tilt?: number;
   /** Side on which a neighbour's hand rests, and whose. */
   held?: readonly [who: 'coral' | 'friend' | 'sky' | 'fern' | 'marigold' | 'plum', side: 'left' | 'right'];
-  joy?: boolean;
+  mood?: 'joy' | 'kind';
+  /** Arm straight up, for a place without room at the side. */
+  high?: boolean;
 };
 
 export const stageFit = {
-  /** Header row kept clear, and the smaller margin used when the picture is very low. */
-  header: 56, low: 34, lowBelow: 120,
-  /** Largest size of a person, in points per unit, for a 390-point-wide screen. */
-  widest: 1.18, designWidth: 390,
-  /** On tall pictures (welcome, cheering) people take this share of the height above the edge. */
-  tallFrom: 300, tallShare: 0.55,
-  /** Units from hair to forearms of someone leaning right in; the unit y of raised hands. */
-  near: 168, handsTop: -8,
-  press: 5, lineRest: 262, slope: 0.55, counter: 1.1,
-  enter: 0.42, gone: 900, stagger: 55, rise: 0.5, raise: 1500,
+  /** Header row kept clear of faces. */
+  header: 56,
+  designWidth: 390,
+  /** Points per unit for a spot of size 1 on a 390-point-wide screen, and the scale people are drawn at. */
+  full: 1.04, widest: 1.42,
+  /** How much one, two or more people may grow when there is room, and the smallest anyone gets. */
+  grow: [1.3, 1.1, 1.04], smallest: 0.3,
+  /** On the welcome picture people spread out more than they shrink, so the group still fills the width. */
+  wide: 1.3,
+  /** Units that always show: a whole head and a little shoulder. Then the deepest lean and how far folded arms may sink. */
+  least: 148, dipMost: 102, foldCrop: 24,
+  /** Unit y of raised hands and of the edge for someone standing. */
+  handsTop: 14, lineRest: 262,
+  press: 5, slope: 0.55, counter: 1.1,
+  /** Below this much room the welcome group is three people. */
+  fewBelow: 150,
+  enter: 0.42, gone: 700, stagger: 28, start: 26, raise: 1500,
   drift: { stiffness: 16, damping: 9, mass: 1 },
 } as const;
 
@@ -158,12 +168,12 @@ export const pale = {
   apricot: '#FFF1DE', dawn: '#FFF3D6', rose: '#FFEFE6', sky: '#EAF6F7', mint: '#EDF5E8', sand: '#F9F2E1', honey: '#FFF4D3',
 } as const;
 
-export const ribbon = { wide: 50, pitch: 17, dip: 17, samples: 90, opacity: 0.5, over: 0.35 } as const;
-/** Ribbon weaves: thread tints lighter than anyone's clothes. */
+export const ribbon = { strands: 7, gap: 9.5, thread: 6.4, samples: 26, opacity: 0.62, designWidth: 390 } as const;
+/** Skein colours: thread tints lighter than anyone's clothes. */
 export const weaves = [
-  ['#F4A270', '#FFF6E2', '#FFCE5B', '#FFF6E2'],
-  ['#8FBFC6', '#FFF9EC', '#BCD7AD', '#FFF9EC'],
-  ['#FFCE5B', '#FFF6E2', '#EC8758', '#FFF6E2'],
+  ['#FFD98A', '#FFF3D2', '#F9BE94', '#FFE9BF', '#FFD98A', '#FFF3D2', '#F9BE94'],
+  ['#CFE3C0', '#FFF6E0', '#A9D3D8', '#FFF6E0', '#CFE3C0', '#FFE3A2', '#A9D3D8'],
+  ['#FFF3D2', '#F9BE94', '#FFE3A2', '#FFF3D2', '#CFE3C0', '#FFE3A2', '#F9BE94'],
 ] as const;
 /** Where the three ribbons drift for each scene: [x, y] as shares of the window and a turn in degrees. */
 export const drift = [
@@ -174,6 +184,8 @@ export const drift = [
 ] as const;
 
 export const glow = { size: 1.5, opacity: 0.85, solo: 1.25, lift: 0.12, colour: '#FFF9EA' } as const;
+/** Where a friend's hand lies on the shoulder of someone leaning on folded arms. */
+export const foldShoulder = { x: 58, y: 236 } as const;
 export const bits = { mug: 44, bird: 40, mugX: 0.13, birdX: 0.86, mugRise: 1.32, birdRise: 0.94, sink: 120, flyX: 160, flyY: 90 } as const;
 
 /** Unit y of the top of each person's hair. */

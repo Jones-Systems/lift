@@ -7,7 +7,7 @@ import Reanimated, {
   cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useDerivedValue, useSharedValue, withRepeat, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { useLook } from '../look';
-import { moverClips, PARTS, samplePose, solvePose, type Clip, type MoveFigure, type PartName } from './moverClips';
+import { headroom, moverClips, PARTS, samplePose, solvePose, type Clip, type MoveFigure, type PartName } from './moverClips';
 import { arrowFrom, box, ghostFade, moverRatio, scene, stackLift, walk, wardrobe, type MoverPerson, type Wardrobe } from './mover.tokens';
 
 export { moverRatio } from './mover.tokens';
@@ -20,7 +20,7 @@ const hidden = { accessibilityElementsHidden: true, importantForAccessibility: '
 
 export type MoverProps = {
   figure: MoveFigure;
-  /** Width; the height is `size * moverRatio`. */
+  /** Width; the height is `size * moverRatio`, less for the movements that stay low. */
   size: number;
   playing?: boolean; person?: MoverPerson; still?: boolean; label?: string; testID?: string;
   /** Hold one moment of the loop, 0 to 1. */
@@ -48,15 +48,18 @@ export function Mover({ figure, size, playing = true, person = 'coral', still, l
   const solved = useDerivedValue(() => solvePose(clip, samplePose(clip, phase.value)));
   const k = size / box.w;
   const w = wardrobe[person];
+  const cut = (headroom[figure] ?? 0) * k;
   const held = !moving && at === undefined;
   const named = label ? { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel: label } : hidden;
   return (
-    <View testID={testID} pointerEvents="none" {...named} style={{ width: size, height: size * moverRatio }}>
-      <Backdrop figure={figure} size={size} />
-      {clip.walks && Array.from({ length: walk.marks }, (_, i) => <Mark key={i} index={i} phase={phase} k={k} />)}
-      {held && !clip.walks && <Ghost clip={clip} k={k} w={w} person={person} />}
-      <Figure clip={clip} solved={solved} k={k} w={w} person={person} />
-      {held && size >= arrowFrom && arrows[figure] && <Arrow at={arrows[figure]} size={size} wide={look.easy ? 4.6 : 3.4} />}
+    <View testID={testID} pointerEvents="none" {...named} style={{ width: size, height: size * moverRatio - cut }}>
+      <View style={{ position: 'absolute', left: 0, top: -cut, width: size, height: size * moverRatio }}>
+        <Backdrop figure={figure} size={size} />
+        {clip.walks && Array.from({ length: walk.marks }, (_, i) => <Mark key={i} index={i} phase={phase} k={k} />)}
+        {held && !clip.walks && <Ghost clip={clip} k={k} w={w} person={person} />}
+        <Figure clip={clip} solved={solved} k={k} w={w} person={person} />
+        {held && size >= arrowFrom && arrows[figure] && <Arrow at={arrows[figure]} size={size} wide={look.easy ? 4.6 : 3.4} />}
+      </View>
     </View>
   );
 }
@@ -491,7 +494,8 @@ function RowMachine() {
 
 // ---- A small arrow for the still picture ----
 
-type ArrowMark = Readonly<{ d: string; tip: readonly [x: number, y: number, turn: number] }>;
+type Tip = readonly [x: number, y: number, turn: number];
+type ArrowMark = Readonly<{ d: string; tip: Tip; also?: Tip }>;
 const arrows: Partial<Record<MoveFigure, ArrowMark>> = {
   'sit-to-stand': { d: 'M70 46 C70 30 78 18 92 12', tip: [92, 12, -22] },
   'goblet-squat': { d: 'M78 44 C70 62 66 82 68 102', tip: [68, 102, 88] },
@@ -507,6 +511,8 @@ const arrows: Partial<Record<MoveFigure, ArrowMark>> = {
   hinge: { d: 'M96 84 C84 84 72 88 64 96', tip: [64, 96, 136] },
   deadlift: { d: 'M96 88 C84 88 72 92 64 100', tip: [64, 100, 136] },
   bridge: { d: 'M128 142 C130 132 130 124 128 114', tip: [128, 114, -100] },
+  'knee-lift': { d: 'M176 146 C181 136 181 124 177 113', tip: [177, 113, -108] },
+  'bird-dog': { d: 'M60 118 C48 112 36 111 24 114 M196 116 C206 114 216 115 225 119', tip: [24, 114, 168], also: [225, 119, 24] },
   'calf-raise': { d: 'M82 194 C77 186 76 176 79 166', tip: [79, 166, -74] },
 };
 
@@ -514,7 +520,9 @@ function Arrow({ at, size, wide }: { at: ArrowMark; size: number; wide: number }
   return (
     <Svg width={size} height={size * moverRatio} viewBox={`0 0 ${box.w} ${box.h}`} style={{ position: 'absolute' }}>
       <Path d={at.d} stroke={scene.arrow} strokeWidth={wide} strokeLinecap="round" fill="none" />
-      <Path d="M-6 -6 L0 0 L-6 6" transform={`translate(${at.tip[0]} ${at.tip[1]}) rotate(${at.tip[2]})`} stroke={scene.arrow} strokeWidth={wide} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      {[at.tip, at.also].map((tip) => tip && (
+        <Path key={tip[0]} d="M-6 -6 L0 0 L-6 6" transform={`translate(${tip[0]} ${tip[1]}) rotate(${tip[2]})`} stroke={scene.arrow} strokeWidth={wide} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      ))}
     </Svg>
   );
 }

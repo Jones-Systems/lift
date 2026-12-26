@@ -1,5 +1,5 @@
-// Large ribbons of woven thread that cross the whole picture behind the people. Each is one still SVG (a chevron weave,
-// like a friendship band); the stage drifts them to a new place on every scene.
+// Large skeins of thread that sweep across the whole picture behind the people. Each skein is one still SVG: strands
+// that run side by side, then turn over each other like a loose ribbon. The stage drifts them on every scene.
 import { memo, useMemo } from 'react';
 import Svg, { Path } from 'react-native-svg';
 import { ribbon, weaves } from './cast.tokens';
@@ -7,50 +7,50 @@ import { ribbon, weaves } from './cast.tokens';
 type Pt = readonly [number, number];
 type Curve = readonly [Pt, Pt, Pt, Pt];
 
-const point = (c: Curve, t: number): Pt => {
-  const u = 1 - t;
-  const f = (k: 0 | 1) => u ** 3 * c[0][k] + 3 * u * u * t * c[1][k] + 3 * u * t * t * c[2][k] + t ** 3 * c[3][k];
-  return [f(0), f(1)];
-};
-
-/** Chevron stripes along a curve, one path per thread colour. */
-function weave(curve: Curve, wide: number, colours: number): string[] {
-  const n = 160;
-  const pts = Array.from({ length: n + 1 }, (_, i) => point(curve, i / n));
-  const run = [0];
-  for (let i = 1; i <= n; i += 1) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  const total = run[n];
-  const at = (s: number, side: number): string => {
-    const d = Math.max(0, Math.min(total, s));
-    let i = 1;
-    while (i < n && run[i] < d) i += 1;
-    const t = (d - run[i - 1]) / Math.max(1e-6, run[i] - run[i - 1]);
-    const dx = pts[i][0] - pts[i - 1][0];
-    const dy = pts[i][1] - pts[i - 1][1];
-    const len = Math.hypot(dx, dy) || 1;
-    const x = pts[i - 1][0] + dx * t - (dy / len) * side * wide / 2;
-    const y = pts[i - 1][1] + dy * t + (dx / len) * side * wide / 2;
-    return `${x.toFixed(1)} ${y.toFixed(1)}`;
-  };
-  const paths = Array.from({ length: colours }, () => '');
-  for (let i = 0, s = 0; s < total - ribbon.pitch; i += 1, s += ribbon.pitch) {
-    const e = s + ribbon.pitch - 1.4;
-    paths[i % colours] += `M${at(s, -1)}L${at(s + ribbon.dip, 0)}L${at(s, 1)}L${at(e, 1)}L${at(e + ribbon.dip, 0)}L${at(e, -1)}Z`;
+/** Smooth strands along a curve; their spread swells and crosses `turns` times. */
+function strands(c: Curve, count: number, gap: number, turns: number, phase: number): string[] {
+  const n = ribbon.samples;
+  const lines = Array.from({ length: count }, () => [] as Pt[]);
+  for (let i = 0; i <= n; i += 1) {
+    const t = i / n;
+    const u = 1 - t;
+    const at = (k: 0 | 1) => u ** 3 * c[0][k] + 3 * u * u * t * c[1][k] + 3 * u * t * t * c[2][k] + t ** 3 * c[3][k];
+    const slope = (k: 0 | 1) => 3 * u * u * (c[1][k] - c[0][k]) + 6 * u * t * (c[2][k] - c[1][k]) + 3 * t * t * (c[3][k] - c[2][k]);
+    const len = Math.hypot(slope(0), slope(1)) || 1;
+    const spread = Math.cos((t * turns + phase) * Math.PI);
+    for (let s = 0; s < count; s += 1) {
+      const off = (s - (count - 1) / 2) * gap * spread + Math.sin(t * 9 + s) * gap * 0.16;
+      lines[s].push([at(0) - (slope(1) / len) * off, at(1) + (slope(0) / len) * off]);
+    }
   }
-  return paths;
+  // Midpoint quadratics keep the strands smooth with few points.
+  return lines.map((pts) => {
+    let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length - 1; i += 1) {
+      const [x, y] = pts[i];
+      d += `Q${x.toFixed(1)} ${y.toFixed(1)} ${((x + pts[i + 1][0]) / 2).toFixed(1)} ${((y + pts[i + 1][1]) / 2).toFixed(1)}`;
+    }
+    return d;
+  });
 }
 
-const curves = (w: number, h: number): readonly Curve[] => [
-  [[-0.1 * w, 0.34 * h], [0.5 * w, 0.06 * h], [0.62 * w, 0.62 * h], [1.7 * w, 0.2 * h]],
-  [[-0.1 * w, 0.72 * h], [0.55 * w, 0.95 * h], [0.75 * w, 0.24 * h], [1.7 * w, 0.62 * h]],
-  [[0.75 * w, -0.05 * h], [0.95 * w, 0.4 * h], [1.45 * w, 0.3 * h], [1.5 * w, 1.05 * h]],
+const curves = (w: number, h: number): readonly { c: Curve; turns: number; phase: number }[] => [
+  { c: [[-0.1 * w, 0.52 * h], [0.45 * w, 0.16 * h], [0.75 * w, 0.74 * h], [1.7 * w, 0.24 * h]], turns: 1.9, phase: 0.1 },
+  { c: [[-0.1 * w, 0.78 * h], [0.6 * w, 0.98 * h], [0.7 * w, 0.3 * h], [1.7 * w, 0.66 * h]], turns: 2.3, phase: 0.75 },
+  { c: [[1.05 * w, -0.06 * h], [0.95 * w, 0.32 * h], [1.6 * w, 0.4 * h], [1.35 * w, 1.05 * h]], turns: 1.6, phase: 0.2 },
 ];
 
 export const Ribbon = memo(function Ribbon({ index, width, height }: { index: 0 | 1 | 2; width: number; height: number }) {
-  const paths = useMemo(() => weave(curves(width, height)[index], ribbon.wide * (width / 390), 4), [index, width, height]);
+  const k = width / ribbon.designWidth;
+  const paths = useMemo(() => {
+    const one = curves(width, height)[index];
+    return strands(one.c, ribbon.strands, ribbon.gap * k, one.turns, one.phase);
+  }, [index, width, height, k]);
   return (
     <Svg width={width * 1.6} height={height} style={{ position: 'absolute', left: -width * 0.3, top: 0 }}>
-      {paths.map((d, i) => <Path key={i} d={d} fill={weaves[index][i]} stroke={weaves[index][i]} strokeWidth={1.5} strokeLinejoin="round" />)}
+      {paths.map((d, i) => (
+        <Path key={i} d={d} fill="none" stroke={weaves[index][i % weaves[index].length]} strokeWidth={ribbon.thread * k} strokeLinecap="round" />
+      ))}
     </Svg>
   );
 });

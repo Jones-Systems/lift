@@ -229,7 +229,7 @@ export function KeepStep({ a, onNext }: { a: Answers; onNext: () => void }) {
       <Hand index={1}>
         <View style={[s.keepCard, { backgroundColor: c.raised, borderColor: c.line }]}>
           <Txt t="title" center>{planName(a)}</Txt>
-          <Txt center tone="soft">{`${daysShort(a.days)} · ${a.minutes} minutes · ${w.moves.length} movements`}</Txt>
+          <Txt center tone="soft">{`${daysShort(a.days)} · ${a.minutes} minutes`}</Txt>
           {a.company === 'solo' && note ? <Txt t="strong" center tone="pickInk">{`“${note}”`}</Txt> : null}
         </View>
       </Hand>

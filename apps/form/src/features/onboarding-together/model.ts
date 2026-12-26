@@ -394,13 +394,18 @@ export function weekLine(days: readonly DayKey[]): string {
 }
 
 /** The next workouts from today (Monday = 0), today included. */
-export function upcoming(days: readonly DayKey[], today: number, count: number): { day: DayKey; when: string }[] {
+export function upcoming(days: readonly DayKey[], today: number, count: number, from = 0): { day: DayKey; when: string }[] {
   const out: { day: DayKey; when: string }[] = [];
-  for (let i = 0; i < 21 && out.length < count && days.length; i += 1) {
+  for (let i = from; i < 21 && out.length < count && days.length; i += 1) {
     const day = DAY_KEYS[(today + i) % 7];
     if (days.includes(day)) out.push({ day, when: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : i < 7 ? DAY_NAMES[day] : `Next ${DAY_NAMES[day]}` });
   }
   return out;
+}
+/** The next chosen day after today, in the words a sentence needs. */
+export function nextDay(days: readonly DayKey[], today: number): string {
+  const when = upcoming(days, today, 1, 1)[0]?.when ?? 'your next day';
+  return when === 'Tomorrow' ? 'tomorrow' : when;
 }
 export const todayIndex = (date: Date): number => (date.getDay() + 6) % 7;
 

@@ -2,13 +2,15 @@
 // lean over the page. It stays mounted; each scene only gives everyone a new place, so the cast moves as one group.
 import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Ellipse, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useLook } from '../look';
 import { fields, geo, motion, type FieldName } from '../tokens';
 import { Person, type PersonId } from './cast';
-import { bits, box, crown, drift, fieldFor, foldLine, glow, order, pale, ribbon, stageFit, type Spot } from './cast.tokens';
+import { bits, box, drift, fieldFor, foldLine, glow, order, pale, ribbon, stageFit, type Spot } from './cast.tokens';
 import { Bird, Mug } from './stageBits';
+import { layout, personHeight, type Mark } from './stageLayout';
 import { places } from './stagePlaces';
 import { Ribbon } from './stageRibbons';
 
@@ -24,83 +26,67 @@ export type StageProps = {
 
 const cast: readonly PersonId[] = ['coral', 'sky', 'fern', 'marigold', 'plum'];
 const scenes = Object.keys(fieldFor) as SceneName[];
+const nowhere: Mark = { x: 0, rise: 0, k: 1, turn: 0, dip: 0 };
 const absolute = { position: 'absolute', left: 0, top: 0 } as const;
 
-type Mark = { x: number; y: number; k: number; turn: number };
-type Frame = { ground: number; width: number };
-
-/** Turns a spot into points: anchor, scale and lean, fitted between the header and the page's edge. */
-function fit(spot: Spot, id: PersonId, { ground, width }: Frame): Mark {
-  const across = 2 * spot.x - 1;
-  const edge = ground + geo.bow * across * across + stageFit.press;
-  const tall = ground >= stageFit.tallFrom;
-  const top = ground < stageFit.lowBelow ? stageFit.low : stageFit.header;
-  const room = tall ? ground * stageFit.tallShare : edge - top;
-  const largest = stageFit.widest * (width / stageFit.designWidth);
-  const lean = spot.pose === 'lean';
-  const line = spot.line ?? (lean ? foldLine : stageFit.lineRest);
-  const crownAt = spot.pose === 'cheer' ? stageFit.handsTop : crown[id] + (lean ? spot.dip ?? 0 : 0);
-  const k = Math.min(largest, room / (line - crownAt), spot.size * Math.min(largest, room / stageFit.near));
-  const slope = Math.atan((4 * geo.bow * across) / width) * (180 / Math.PI);
-  return { x: spot.x * width, y: edge + (foldLine - line) * k, k, turn: slope * stageFit.slope };
-}
-
 type ActorProps = {
-  id: PersonId; spot: Spot | null; frame: Frame; still: boolean; nod: number; raised: boolean; first: boolean; friend: PersonId;
+  id: PersonId; spot: Spot | null; mark: Mark | null; line: SharedValue<number>; width: number; still: boolean; nod: number; raised: boolean;
+  first: boolean; friend: PersonId;
 };
-const Actor = memo(function Actor({ id, spot, frame, still, nod, raised, first, friend }: ActorProps) {
-  const base = stageFit.widest * (frame.width / stageFit.designWidth);
-  const [last, setLast] = useState<Spot | null>(spot);
+/** One member of the cast: joins and leaves by the nearest side, and leans over to each new place. */
+const Actor = memo(function Actor({ id, spot, mark, line, width, still, nod, raised, first, friend }: ActorProps) {
+  const [last, setLast] = useState<{ spot: Spot; mark: Mark } | null>(spot && mark ? { spot, mark } : null);
   const [here, setHere] = useState(spot !== null);
-  if (spot && !here) setHere(true);
-  if (spot && spot !== last) setLast(spot);
-  const present = spot !== null;
+  const present = spot !== null && mark !== null;
+  if (present && !here) setHere(true);
+  if (present && (spot !== last?.spot || mark !== last?.mark)) setLast({ spot, mark });
   useEffect(() => {
     if (present) return undefined;
     const timer = setTimeout(() => setHere(false), still ? 0 : stageFit.gone);
     return () => clearTimeout(timer);
   }, [present, still]);
 
-  const shown = spot ?? last;
-  const mark = useMemo<Mark>(() => (shown ? fit(shown, id, frame) : { x: 0, y: 0, k: base, turn: 0 }), [shown, id, frame, base]);
-  const goal = useMemo<Mark>(() => (present ? mark : {
-    // Off stage is out to the nearest side, a little lower.
-    ...mark, x: mark.x < frame.width / 2 ? -frame.width * stageFit.enter : frame.width * (1 + stageFit.enter), y: mark.y + geo.bow, turn: 0,
-  }), [present, mark, frame.width]);
-  const x = useSharedValue(goal.x);
-  const y = useSharedValue(first && !still ? goal.y + box.h * goal.k * stageFit.rise : goal.y);
-  const k = useSharedValue(goal.k);
-  const turn = useSharedValue(goal.turn);
+  const now = present ? { spot, mark } : last;
+  const to = now?.mark ?? nowhere;
+  const outside = to.x < width / 2 ? -width * stageFit.enter : width * (1 + stageFit.enter);
+  const goalX = present ? to.x : outside;
+  const goalRise = present ? to.rise : to.rise + geo.bow;
+  const base = personHeight(width) / box.h;
+  const x = useSharedValue(goalX);
+  const rise = useSharedValue(first && !still ? goalRise + stageFit.start * to.k : goalRise);
+  const k = useSharedValue(to.k);
+  const turn = useSharedValue(to.turn);
   const entering = useRef(!present);
   useEffect(() => {
     if (!here) { entering.current = true; return; }
-    if (still) { x.value = goal.x; y.value = goal.y; k.value = goal.k; turn.value = goal.turn; return; }
+    if (still) { x.value = goalX; rise.value = goalRise; k.value = to.k; turn.value = to.turn; return; }
     if (entering.current && present) {
-      // Someone joining leans in from the side they belong to.
       entering.current = false;
-      x.value = goal.x < frame.width / 2 ? -frame.width * stageFit.enter : frame.width * (1 + stageFit.enter);
-      y.value = goal.y + geo.bow; k.value = goal.k; turn.value = goal.turn;
+      x.value = outside; rise.value = goalRise; k.value = to.k; turn.value = to.turn;
     }
     const wait = order[id] * stageFit.stagger;
-    x.value = withDelay(wait, withSpring(goal.x, motion.lean));
-    y.value = withDelay(wait / 2, withSpring(goal.y, motion.lean));
-    k.value = withDelay(wait / 2, withSpring(goal.k, motion.lean));
-    turn.value = withDelay(wait, withSpring(goal.turn, motion.lean));
-  }, [goal, present, here, still, id, frame.width, x, y, k, turn]);
+    x.value = withDelay(wait, withSpring(goalX, motion.lean));
+    turn.value = withDelay(wait, withSpring(to.turn, motion.lean));
+    rise.value = withSpring(goalRise, motion.sheet);
+    k.value = withSpring(to.k, motion.lean);
+  }, [goalX, goalRise, to.k, to.turn, outside, present, here, still, id, x, rise, k, turn]);
 
   const middle = (box.w / 2) * base;
   const pivot = { transformOrigin: [middle, foldLine * base, 0] };
   const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value - middle }, { translateY: y.value - foldLine * base }, { rotate: `${turn.value}deg` }, { scale: k.value / base }],
+    transform: [
+      { translateX: x.value - middle }, { translateY: line.value + rise.value - foldLine * base }, { rotate: `${turn.value}deg` }, { scale: k.value / base },
+    ],
   }));
-  if (!here || !shown) return null;
-  const by = shown.held?.[0];
+  if (!here || !now) return null;
+  const one = now.spot;
+  const by = one.held?.[0];
   return (
-    <Animated.View style={[absolute, { zIndex: shown.z }, pivot, style]}>
+    <Animated.View style={[absolute, { zIndex: one.z }, pivot, style]}>
       <Person
-        id={id} height={box.h * base} bleed still={still} nod={nod} pose={raised ? 'wave' : shown.pose} gaze={shown.gaze} side={shown.side} dip={shown.dip}
-        tilt={(shown.tilt ?? 0) - mark.turn * stageFit.counter} mood={shown.joy ? 'joy' : undefined}
-        heldBy={by === 'friend' ? friend : by} heldSide={shown.held?.[1]}
+        id={id} height={box.h * base} bleed still={still} nod={nod} pose={raised ? 'wave' : one.pose} gaze={one.gaze} side={one.side} dip={to.dip} high={raised || one.high}
+        tilt={(one.tilt ?? 0) - to.turn * stageFit.counter} mood={one.mood}
+        heldBy={by === 'friend' ? friend : by} heldSide={one.held?.[1]}
       />
     </Animated.View>
   );
@@ -139,15 +125,9 @@ function Fields({ name, ...rest }: Fill & { name: FieldName }) {
   return <>{stack.map((one) => <Field key={one.key} name={one.name} under={one.key === 0} {...rest} />)}</>;
 }
 
-function Glow({ x, y, size, still }: { x: number; y: number; size: number; still: boolean }) {
+function Glow({ x, line, lift, size }: { x: number; line: SharedValue<number>; lift: number; size: number }) {
   const uid = `g${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const left = useSharedValue(x - size / 2);
-  const top = useSharedValue(y - size / 2);
-  useEffect(() => {
-    left.value = still ? x - size / 2 : withSpring(x - size / 2, stageFit.drift);
-    top.value = still ? y - size / 2 : withSpring(y - size / 2, stageFit.drift);
-  }, [left, top, x, y, size, still]);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: left.value }, { translateY: top.value }] }));
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x - size / 2 }, { translateY: line.value - lift - size / 2 }] }));
   return (
     <Animated.View style={[absolute, style]}>
       <Svg width={size} height={size}>
@@ -178,9 +158,9 @@ function Drifting({ index, step, still, width, height }: { index: 0 | 1 | 2; ste
 }
 
 /** The mug and the bird keep someone company when they start alone. */
-function Companions({ here, frame, still }: { here: boolean; frame: Frame; still: boolean }) {
-  const size = frame.width / stageFit.designWidth;
-  const edge = (share: number) => frame.ground + geo.bow * (2 * share - 1) ** 2;
+function Companions({ here, width, line, still }: { here: boolean; width: number; line: SharedValue<number>; still: boolean }) {
+  const size = width / stageFit.designWidth;
+  const edge = (share: number) => geo.bow * (2 * share - 1) ** 2;
   const away = useSharedValue(1);
   const [shown, setShown] = useState(here);
   if (here && !shown) setShown(true);
@@ -190,28 +170,33 @@ function Companions({ here, frame, still }: { here: boolean; frame: Frame; still
     const timer = setTimeout(() => { if (!here) setShown(false); }, still ? 0 : stageFit.gone);
     return () => clearTimeout(timer);
   }, [here, still, away]);
-  const mug = useAnimatedStyle(() => ({ transform: [{ translateY: away.value * bits.sink }] }));
-  const bird = useAnimatedStyle(() => ({ transform: [{ translateX: away.value * bits.flyX }, { translateY: -away.value * bits.flyY }] }));
+  const mug = useAnimatedStyle(() => ({ transform: [{ translateY: line.value + away.value * bits.sink }] }));
+  const bird = useAnimatedStyle(() => ({ transform: [{ translateX: away.value * bits.flyX }, { translateY: line.value - away.value * bits.flyY }] }));
   if (!shown) return null;
   const mugSize = bits.mug * size;
   const birdSize = bits.bird * size;
   return (
     <View style={[StyleSheet.absoluteFill, { zIndex: 9 }]}>
-      <Animated.View style={[absolute, { left: bits.mugX * frame.width - mugSize / 2, top: edge(bits.mugX) - mugSize * bits.mugRise }, mug]}>
+      <Animated.View style={[absolute, { left: bits.mugX * width - mugSize / 2, top: edge(bits.mugX) - mugSize * bits.mugRise }, mug]}>
         <Mug size={mugSize} />
       </Animated.View>
-      <Animated.View style={[absolute, { left: bits.birdX * frame.width - birdSize / 2, top: edge(bits.birdX) - birdSize * bits.birdRise }, bird]}>
+      <Animated.View style={[absolute, { left: bits.birdX * width - birdSize / 2, top: edge(bits.birdX) - birdSize * bits.birdRise }, bird]}>
         <Bird size={birdSize} />
       </Animated.View>
     </View>
   );
 }
 
-export function Stage({ scene, company, friend = 'sky', ground, width, height, nod, calm = false }: StageProps) {
+export function Stage({ scene, company, friend = 'sky', ground, width, height, nod, calm = false, clear }: StageProps) {
   const { still } = useLook();
-  const frame = useMemo(() => ({ ground, width }), [ground, width]);
+  const { top } = useSafeAreaInsets();
+  const few = clear !== undefined && ground - clear < stageFit.fewBelow;
+  // Everyone rides on the page's edge: this line moves exactly as the page does.
+  const line = useSharedValue(ground);
+  useEffect(() => { line.value = still ? withTiming(ground, { duration: motion.calm }) : withSpring(ground, motion.sheet); }, [ground, still, line]);
   const mate = friend === 'coral' ? 'sky' : friend;
-  const spots = useMemo(() => places(scene, company, mate, calm), [scene, company, mate, calm]);
+  const spots = useMemo(() => places(scene, company, mate, calm || few), [scene, company, mate, calm, few]);
+  const marks = useMemo(() => layout(spots, { ground, width, top, clear }), [spots, ground, width, top, clear]);
   const step = scenes.indexOf(scene);
   const [first, setFirst] = useState(true);
   useEffect(() => setFirst(false), []);
@@ -228,11 +213,11 @@ export function Stage({ scene, company, friend = 'sky', ground, width, height, n
     const lead = here[nod % here.length];
     const second = here.length > 2 ? here[(nod + 2) % here.length] : null;
     setCounts((now) => ({ ...now, [lead]: (now[lead] ?? 0) + 1, ...(second ? { [second]: (now[second] ?? 0) + 1 } : {}) }));
-    if (still || nod % 3) return undefined;
+    if (still || nod % 3 || scene === 'care') return undefined;
     setRaised(here[(nod + 1) % here.length]);
     const timer = setTimeout(() => setRaised(null), stageFit.raise);
     return () => { clearTimeout(timer); setRaised(null); };
-  }, [nod, spots, still]);
+  }, [nod, spots, still, scene]);
 
   const solo = company === 'solo' && scene !== 'welcome';
   return (
@@ -242,11 +227,14 @@ export function Stage({ scene, company, friend = 'sky', ground, width, height, n
     >
       <Fields name={fieldFor[scene]} calm={calm} still={still} width={width} height={height} />
       {!calm && ([0, 1, 2] as const).map((index) => <Drifting key={index} index={index} step={step} still={still} width={width} height={height} />)}
-      <Glow x={width / 2} y={ground - width * glow.lift} size={width * glow.size * (solo ? glow.solo : 1)} still={still} />
+      <Glow x={width / 2} line={line} lift={width * glow.lift} size={width * glow.size * (solo ? glow.solo : 1)} />
       {cast.map((id) => (
-        <Actor key={id} id={id} spot={spots[id] ?? null} frame={frame} still={still} nod={counts[id] ?? 0} raised={raised === id} first={first} friend={mate} />
+        <Actor
+          key={id} id={id} spot={spots[id] ?? null} mark={marks[id] ?? null} line={line} width={width} still={still} nod={counts[id] ?? 0}
+          raised={raised === id} first={first} friend={mate}
+        />
       ))}
-      <Companions here={solo && ground < stageFit.tallFrom} frame={frame} still={still} />
+      <Companions here={solo} width={width} line={line} still={still} />
     </View>
   );
 }

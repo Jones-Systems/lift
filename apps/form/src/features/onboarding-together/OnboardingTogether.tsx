@@ -10,7 +10,7 @@ import { Band } from './art/Band';
 import { Stage, type SceneName } from './art/Stage';
 import { LookProvider, Txt, useLook } from './look';
 import {
-  answer, changeLine, EMPTY, pathFor, questionNumber, QUESTION_COUNT, RED_FLAGS, relationOf, sampleAnswers, SKIPPABLE, STEP_NAME, stepReady, todayIndex,
+  answer, changeLine, EMPTY, nextDay, pathFor, questionNumber, QUESTION_COUNT, RED_FLAGS, relationOf, sampleAnswers, SKIPPABLE, STEP_NAME, stepReady, todayIndex,
   type Answers, type Company, type InfoId, type StepId,
 } from './model';
 import { CompanyStep, InviteStep, KeepStep, NoteStep, SharingStep } from './screens/company';
@@ -54,7 +54,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
   const [signIn, setSignIn] = useState(false);
   const [starting, setStarting] = useState(false);
   const [missing, setMissing] = useState(false);
-  const [arrival, setArrival] = useState<Arrival>({ kind: 'saved', when: 'your next day', nudge: false });
+  const [arrival, setArrival] = useState<Arrival>(() => ({ kind: 'saved', when: nextDay(answers.days, todayIndex(new Date())), nudge: false }));
   const [box, setBox] = useState({ width: look.width, height: look.height });
   const [foot, setFoot] = useState<number>(G.welcomeFoot);
   const [words, setWords] = useState<number | undefined>(undefined);
@@ -139,7 +139,7 @@ function Flow({ first, answers, setAnswers }: { first: StepId; answers: Answers;
       case 'invite': return <InviteStep {...p} onNext={() => go(at + 1)} />;
       case 'keep': return <KeepStep a={answers} onNext={() => go(at + 1)} />;
       case 'door': return <DoorStep a={answers} today={today} onStart={() => setStarting(true)} onArrive={(x) => { setArrival(x); go(at + 1); }} />;
-      case 'arrive': return <ArriveStep a={answers} arrival={arrival} onAgain={() => { setAnswers((a) => ({ ...EMPTY, look: a.look })); setDirection(-1); setStep('welcome'); }} />;
+      case 'arrive': return <ArriveStep a={answers} arrival={arrival} today={today} onAgain={() => { setAnswers((a) => ({ ...EMPTY, look: a.look })); setDirection(-1); setStep('welcome'); }} />;
       default: return null;
     }
   };

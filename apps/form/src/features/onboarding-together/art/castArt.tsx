@@ -4,7 +4,8 @@ import { Circle, ClipPath, Defs, Ellipse, G, LinearGradient, Path, RadialGradien
 import { mouth, palettes, type Palette } from './cast.tokens';
 
 export type PersonId = 'coral' | 'sky' | 'fern' | 'marigold' | 'plum';
-export type Mood = 'smile' | 'joy';
+/** An easy smile, a laugh, or a soft closed smile for a moment that needs care. */
+export type Mood = 'smile' | 'joy' | 'kind';
 type Part = { id: PersonId; uid: string };
 
 const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
@@ -154,7 +155,7 @@ function Neckline({ id, p }: { id: PersonId; p: Palette }) {
   if (id === 'marigold') {
     return (
       <G>
-        <Path d="M94 160C102 172 138 172 146 160L162 180C156 222 138 264 121 296C104 262 86 220 78 180Z" fill={p.under} />
+        <Path d="M94 160C104 164 136 164 146 160L162 180C156 222 138 264 121 296C104 262 86 220 78 180Z" fill={p.under} />
         <Path d="M121 200C122 226 120 256 121 288" {...line} stroke={p.underShade} strokeWidth={2.2} />
         <Path d="M95 160C86 164 82 172 82 181C89 192 97 200 105 205C109 196 114 190 120 184C108 180 99 172 95 160Z" fill="#FFFFFF" />
         <Path d="M145 160C154 164 158 172 158 181C151 192 143 200 135 205C131 196 126 190 120 184C132 180 141 172 145 160Z" fill="#FFFFFF" />
@@ -281,13 +282,13 @@ export function Head({ id, uid }: Part) {
   }
   return (
     <G>
-      <Path d="M120 24C82 24 62 50 62 90C62 114 70 130 80 144C84 154 80 166 70 174C90 192 150 192 170 174C160 166 156 154 160 144C170 130 178 114 178 90C178 50 158 24 120 24Z" fill={p.hair} />
-      <Path d="M80 144C92 160 108 166 124 165C142 164 154 154 160 144C156 154 160 166 170 174C150 192 90 192 70 174C80 166 84 154 80 144Z" fill={p.hairShade} />
+      <Path d="M120 24C82 24 62 50 62 90C62 114 70 130 80 144C83 152 82 162 79 170C92 188 148 188 161 170C158 162 157 152 160 144C170 130 178 114 178 90C178 50 158 24 120 24Z" fill={p.hair} />
+      <Path d="M80 144C92 160 108 166 124 165C142 164 154 154 160 144C157 152 158 162 161 170C148 188 92 188 79 170C82 162 83 152 80 144Z" fill={p.hairShade} />
       <Path d="M120 24C94 24 76 38 68 60C88 44 112 42 130 46C150 52 164 66 172 88C174 96 173 104 171 112C180 96 180 72 170 52C160 32 142 24 120 24Z" fill={p.hairLight} />
       {skin}
       <Path d="M80 100C78 62 97 48 120 48C143 48 162 62 160 100C157 78 145 63 120 63C95 63 83 78 80 100Z" fill={p.hairShade} />
       <Path d={marks([[74, 74, 92, 50, 130, 48, 2.2], [68, 92, 72, 72, 88, 58, 1.8], [172, 110, 172, 128, 158, 146, 2.4], [67, 106, 72, 128, 84, 144, 2.4]])} fill={p.hairShade} opacity={0.75} />
-      <Path d={marks([[80, 156, 108, 178, 160, 154, 3], [76, 168, 112, 188, 164, 166, 3]])} fill={p.hairLight} opacity={0.8} />
+      <Path d={marks([[80, 156, 108, 178, 160, 154, 3], [81, 168, 112, 186, 159, 166, 3]])} fill={p.hairLight} opacity={0.8} />
     </G>
   );
 }
@@ -320,6 +321,8 @@ export function Face({ id, uid, mood }: Part & { mood: Mood }) {
   const laugh = `M102 ${y - 5}Q120 ${y + 2} 138 ${y - 5}Q137 ${y + 15} 120 ${y + 15}Q103 ${y + 15} 102 ${y - 5}Z`;
   const brow = (side: 1 | -1) => {
     const x = 120 + side * f.dx;
+    // Inner ends lift for a kind, listening look.
+    if (mood === 'kind') return mark(x - side * 9.5, f.brow - 2.5, x + side * 1, f.brow - 4, x + side * 10.5, f.brow + 3.5, f.browW);
     return mark(x - side * 9.5, f.brow + 1.5 + lift, x, f.brow - 6 + lift, x + side * 10.5, f.brow + 2.5 + lift, f.browW);
   };
   return (
@@ -359,6 +362,8 @@ export function Face({ id, uid, mood }: Part & { mood: Mood }) {
             <Ellipse cx={120} cy={y + 16} rx={11} ry={6.5} fill={mouth.tongue} />
           </G>
         </G>
+      ) : mood === 'kind' && id !== 'marigold' ? (
+        <Path d={`M109 ${y - 1}Q120 ${y + 6} 131 ${y - 1}`} {...line} stroke={p.lip} strokeWidth={3} />
       ) : id === 'marigold' ? (
         <Path d={`M108 ${y}Q120 ${y + 9} 132 ${y}Q120 ${y + 5} 108 ${y}Z`} {...line} fill={p.lip} stroke={p.lip} strokeWidth={2.4} />
       ) : id === 'fern' ? (
@@ -425,7 +430,7 @@ export function ForeArm({ id, uid, band }: Part & { band: boolean }) {
   const p: Palette = palettes[id];
   return (
     <G>
-      <Defs><Cloth uid={uid} p={p} y0={-90} y1={90} /></Defs>
+      <Defs><Cloth uid={uid} p={p} y0={-118} y1={78} /></Defs>
       <Path d="M-9 56C-9 68 -10 76 -10 84L10 84C10 76 9 68 9 56Z" fill={p.skinShade} />
       <Hand p={p} />
       <Path d="M-18 0C-18 -12 -10 -18 0 -18C10 -18 18 -12 18 0C18 20 16 42 14 58C6 62 -6 62 -14 58C-16 42 -18 20 -18 0Z" fill={`url(#${uid}b)`} />

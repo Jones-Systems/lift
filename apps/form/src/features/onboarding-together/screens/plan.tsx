@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Mover } from '../art/Mover';
 import { useLook, Txt } from '../look';
-import { buildWorkout, needsCheck, noteText, reasons, upcoming, type Answers, type PlannedMove } from '../model';
+import { buildWorkout, needsCheck, nextDay, noteText, reasons, upcoming, type Answers, type PlannedMove } from '../model';
 import { geo, planGeo as G, round, sp, stroke } from '../tokens';
 import { Btn, Choice, Hand, Heading, InfoDot, Pop, RevealContext, Sheet, SubHeading } from '../ui';
 import type { StepProps } from './company';
@@ -13,12 +13,13 @@ import type { StepProps } from './company';
 /* ---------------- the plan ---------------- */
 
 export function PlanStep({ a, set, today }: StepProps & { today: number }) {
-  const { c, large } = useLook();
+  const { c, short, large } = useLook();
   const w = buildWorkout(a);
   const why = reasons(a);
+  // Small phones and large text open with one reason, so the first movement is in view too.
+  const lead = short || large ? 1 : 2;
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const next = upcoming(a.days, today, 4);
   return (
     <>
       <Hand index={0} style={s.head}>
@@ -26,13 +27,13 @@ export function PlanStep({ a, set, today }: StepProps & { today: number }) {
         <View style={s.nameRow}><Txt t="hero" center accessibilityRole="header" style={s.shrink}>{w.name}</Txt><InfoDot id="plan" /></View>
       </Hand>
       <Hand index={1} style={s.whys}>
-        {(more ? why : why.slice(0, 2)).map((r) => (
+        {(more ? why : why.slice(0, lead)).map((r) => (
           <View key={r.id} style={s.why}>
             <View style={[s.bead, { backgroundColor: c.action }]} />
             <Txt style={s.fill}><Txt t="strong">{`${r.from}, `}</Txt>{r.so}</Txt>
           </View>
         ))}
-        {why.length > 2 ? <Btn kind="plain" label={more ? 'Fewer reasons' : `${why.length - 2} more reasons`} onPress={() => setMore((x) => !x)} testID="together-why-more" /> : null}
+        {why.length > lead ? <Btn kind="plain" label={more ? 'Fewer reasons' : `${why.length - lead} more reasons`} onPress={() => setMore((x) => !x)} testID="together-why-more" /> : null}
       </Hand>
       <Hand index={2} style={s.tight}>
         <SubHeading title={w.moves.length ? `First workout: ${w.moves.length} movements, ${w.minutes} minutes` : 'Your first workout'} />
@@ -43,16 +44,26 @@ export function PlanStep({ a, set, today }: StepProps & { today: number }) {
       </Hand>
       <Hand index={3} style={s.tight}>
         <SubHeading title="Coming up" />
-        <View style={[s.next, large && s.column]}>
-          {next.map((n, i) => (
-            <View key={`${n.day}-${i}`} style={[s.nextItem, { backgroundColor: i === 0 ? c.pick : c.sunken }]}>
-              <Txt t="strong" center tone={i === 0 ? 'pickInk' : 'ink'}>{n.when}</Txt>
-              <Txt t="small" center tone="soft">{a.together.includes(n.day) ? 'With company' : i === 0 ? 'First one' : `${w.minutes} min`}</Txt>
-            </View>
-          ))}
-        </View>
+        <ComingUp a={a} today={today} />
       </Hand>
     </>
+  );
+}
+
+/** The next workouts by name, with the shared days marked. */
+function ComingUp({ a, today, from = 0 }: { a: Answers; today: number; from?: number }) {
+  const { c, large } = useLook();
+  return (
+    <View style={[s.next, large && s.column]}>
+      {upcoming(a.days, today, 3, from).map((n, i) => (
+        <Pop key={`${n.day}-${i}`} delay={i * G.cueDelay} style={large ? undefined : s.fill}>
+          <View style={[s.nextItem, { backgroundColor: i === 0 ? c.pick : c.sunken }]}>
+            <Txt t="strong" center tone={i === 0 ? 'pickInk' : 'ink'}>{n.when}</Txt>
+            <Txt t="small" center tone="soft">{a.together.includes(n.day) ? 'Together' : i === 0 ? 'First one' : `${a.minutes} min`}</Txt>
+          </View>
+        </Pop>
+      ))}
+    </View>
   );
 }
 
@@ -108,11 +119,10 @@ export function DoorStep({ a, today, onArrive, onStart }: { a: Answers; today: n
   const { c, large } = useLook();
   const w = buildWorkout(a);
   const [nudge, setNudge] = useState(false);
-  const day = upcoming(a.days, today, 2).find((n) => n.when !== 'Today')?.when ?? 'your next day';
-  const when = day === 'Tomorrow' ? 'tomorrow' : day;
+  const when = nextDay(a.days, today);
   return (
     <>
-      <Heading title="Whenever you’re ready" lead={w.moves.length ? `“${w.name}” will wait for you. Nothing starts by itself.` : 'Your plan will wait until you’ve been seen.'} />
+      <Heading title="Whenever you’re ready" lead={w.moves.length ? `“${w.name}” will wait. Nothing starts by itself.` : 'Your plan will wait until you’ve been seen.'} />
       {w.moves.length ? (
         <Hand index={1}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.railOut} contentContainerStyle={s.rail}>
@@ -158,7 +168,7 @@ export function StartSheet({ a, visible, onClose, onConfirm }: { a: Answers; vis
   );
 }
 
-export function ArriveStep({ a, arrival, onAgain }: { a: Answers; arrival: Arrival; onAgain: () => void }) {
+export function ArriveStep({ a, arrival, today, onAgain }: { a: Answers; arrival: Arrival; today: number; onAgain: () => void }) {
   const { c } = useLook();
   const w = buildWorkout(a);
   const note = a.company === 'solo' ? noteText(a) : null;
@@ -177,11 +187,12 @@ export function ArriveStep({ a, arrival, onAgain }: { a: Answers; arrival: Arriv
   }
   return (
     <>
-      <Heading title={arrival.kind === 'saved' ? `See you ${arrival.when === 'tomorrow' ? 'tomorrow' : 'then'}` : 'See you soon'} />
+      <Heading title={arrival.kind === 'saved' ? `See you ${arrival.when}` : 'See you soon'} />
       <Hand index={0}><Txt center tone="soft">
         {arrival.kind === 'saved' ? `“${w.name}” is saved for ${arrival.when}.${arrival.nudge ? ' We’ll ask your phone about a reminder.' : ''}` : 'Your plan is on the Today screen, whenever you want it.'}
       </Txt></Hand>
       {note ? <Hand index={1}><View style={[s.noteCard, { backgroundColor: c.pick }]}><Txt t="heading" center tone="pickInk">{note}</Txt></View></Hand> : null}
+      {w.moves.length ? <Hand index={1}><ComingUp a={a} today={today} from={arrival.kind === 'saved' ? 1 : 0} /></Hand> : null}
       <Hand index={2} style={s.actions}>
         <Btn label="Go to Today" onPress={() => setTold(true)} testID="together-today" />
         {told ? <Told text="The Today screen would open here. This is a preview." /> : null}
@@ -216,7 +227,7 @@ const s = StyleSheet.create({
   column: { flexDirection: 'column' },
   set: { borderRadius: round.chip, paddingVertical: sp.s10, paddingHorizontal: sp.s6 },
   next: { flexDirection: 'row', gap: sp.s8 },
-  nextItem: { flex: 1, borderRadius: round.chip, paddingVertical: sp.s12, paddingHorizontal: sp.s4, justifyContent: 'center' },
+  nextItem: { borderRadius: round.chip, paddingVertical: sp.s12, paddingHorizontal: sp.s4, justifyContent: 'center' },
   notice: { borderRadius: round.soft, padding: sp.s14 },
   rail: { gap: sp.s10, paddingHorizontal: geo.gutter },
   railOut: { marginHorizontal: -geo.gutter },

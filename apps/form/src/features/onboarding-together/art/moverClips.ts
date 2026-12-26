@@ -200,6 +200,8 @@ export const moverClips: Readonly<Record<MoveFigure, Clip>> = {
   'bird-dog': clip({ figure: 'bird-dog', still: 1, other: 0, keys: [[1.2, dogRest], [0.8, dogOne], [1.2, dogOne], [0.2, dogRest], [1.2, dogRest], [0.8, dogTwo], [1.2, dogTwo], [0.2, dogRest]] }),
   'knee-lift': clip({ figure: 'knee-lift', still: 1, other: 0, keys: [[1.2, liftLow], [0.8, liftHigh], [1.2, liftHigh], [0.5, liftLow]] }),
 };
+/** Empty space above the low movements, in figure units, left out so the picture is no taller than it needs to be. */
+export const headroom: Readonly<Partial<Record<MoveFigure, number>>> = { 'floor-press': 92, bridge: 98, 'bird-dog': 92, row: 60 };
 export const moveFigures = Object.keys(moverClips) as MoveFigure[];
 
 // ---- Three quiet poses for the small pictures about getting down to the floor. ----

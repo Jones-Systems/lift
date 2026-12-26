@@ -8,7 +8,7 @@ import Animated, {
 import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
 import { motion } from '../tokens';
 import { Body, Eyes, eyeLine, Face, FoldedArms, ForeArm, HairBack, Head, RestingHand, UpperArm, type Mood, type PersonId } from './castArt';
-import { arms, box, foldHidden, frames, gazeShift, headPivot, joints, life, limb, order, portrait, reach, waveSwing } from './cast.tokens';
+import { arms, box, foldHidden, foldShoulder, frames, gazeShift, headPivot, joints, life, limb, order, portrait, reach, waveSwing } from './cast.tokens';
 
 export type { PersonId } from './castArt';
 export type Pose = 'rest' | 'lean' | 'wave' | 'cheer' | 'hug';
@@ -38,12 +38,13 @@ export type PersonProps = {
   nod?: number;
   /** Let the drawing run on below the waist, for a page edge that crops it. */
   bleed?: boolean;
+  /** Raise arms straight up instead of out. */
+  high?: boolean;
   mood?: Mood;
 };
 
 type Frame = readonly [number, number, number, number];
 const fill = StyleSheet.absoluteFill;
-const still0 = { stiffness: motion.lean.stiffness, damping: motion.lean.damping, mass: motion.lean.mass };
 
 /** One still SVG placed in person units. */
 function Layer({ k, at, children }: { k: number; at: Frame; children: ReactNode }) {
@@ -85,7 +86,7 @@ function Arm({ id, k, side, up, bend }: ArmProps) {
 }
 
 export const Person = memo(function Person({
-  id, height, pose = 'rest', gaze = 'front', still = false, testID, dip = 0, side = 'right', heldBy, heldSide = 'left', tilt = 0, nod = 0, bleed = false, mood,
+  id, height, pose = 'rest', gaze = 'front', still = false, testID, dip = 0, side = 'right', heldBy, heldSide = 'left', tilt = 0, nod = 0, bleed = false, high = false, mood,
 }: PersonProps) {
   const uid = useUid();
   const k = height / box.h;
@@ -93,8 +94,13 @@ export const Person = memo(function Person({
   const beat = order[id];
   const shownMood: Mood = mood ?? (pose === 'cheer' ? 'joy' : 'smile');
   const lean = pose === 'lean';
-  const left = pose === 'cheer' ? arms.cheer : side === 'left' && (pose === 'wave' || pose === 'hug') ? arms[pose] : lean ? arms.tuck : arms.rest;
-  const right = pose === 'cheer' ? arms.cheer : side === 'right' && (pose === 'wave' || pose === 'hug') ? arms[pose] : lean ? arms.tuck : arms.rest;
+  const armFor = (which: Side) => {
+    if (lean) return arms.tuck;
+    if (pose === 'rest' || (pose !== 'cheer' && side !== which)) return arms.rest;
+    return high && pose !== 'hug' ? arms.high : arms[pose];
+  };
+  const left = armFor('left');
+  const right = armFor('right');
   const look = gazeShift[gaze];
   const sink = lean ? dip : 0;
 
@@ -124,13 +130,13 @@ export const Person = memo(function Person({
 
   useEffect(() => {
     const go = (value: SharedValue<number>, to: number) => {
-      value.value = still ? to : withSpring(to, still0);
+      value.value = still ? to : withSpring(to, motion.lean);
     };
     go(leftUp, left.up); go(rightUp, right.up); go(fold, lean ? 0 : foldHidden); go(drop, sink);
     const wave = (value: SharedValue<number>, to: number) => {
       value.value = still ? to : withSequence(
         withSpring(to, motion.hand), withTiming(to + waveSwing, { duration: life.wave }), withTiming(to - waveSwing, { duration: life.wave }),
-        withTiming(to + waveSwing, { duration: life.wave }), withTiming(to - waveSwing, { duration: life.wave }), withSpring(to, still0),
+        withTiming(to + waveSwing, { duration: life.wave }), withTiming(to - waveSwing, { duration: life.wave }), withSpring(to, motion.lean),
       );
     };
     if (pose === 'wave' && side === 'left') wave(leftBend, left.bend); else go(leftBend, left.bend);
@@ -138,9 +144,9 @@ export const Person = memo(function Person({
   }, [pose, side, sink, lean, still, left.up, left.bend, right.up, right.bend, leftUp, leftBend, rightUp, rightBend, fold, drop]);
 
   useEffect(() => {
-    turn.value = still ? look.turn + tilt : withSpring(look.turn + tilt, still0);
-    faceX.value = still ? look.x : withSpring(look.x, still0);
-    faceY.value = still ? look.y : withSpring(look.y, still0);
+    turn.value = still ? look.turn + tilt : withSpring(look.turn + tilt, motion.lean);
+    faceX.value = still ? look.x : withSpring(look.x, motion.lean);
+    faceY.value = still ? look.y : withSpring(look.y, motion.lean);
   }, [look, tilt, still, turn, faceX, faceY]);
 
   useEffect(() => {
@@ -182,6 +188,13 @@ export const Person = memo(function Person({
     top: -height * reach.top, bottom: bleed ? -height * reach.bleed : 0,
   } as const;
   const inner = { position: 'absolute', left: width * reach.side, top: height * reach.top, width, height } as const;
+  // The folded arms may be mirrored, so the hand's side is mirrored back with them.
+  const handSide: Side = lean && side === 'left' ? (heldSide === 'left' ? 'right' : 'left') : heldSide;
+  const hand = (here: boolean, at: { x: number; y: number }) => here && heldBy && (
+    <View style={[fill, handSide === 'right' && { transform: [{ scaleX: -1 }] }]}>
+      <View style={{ position: 'absolute', left: at.x * k, top: at.y * k }}><Layer k={k} at={frames.hand}><RestingHand id={heldBy} /></Layer></View>
+    </View>
+  );
   return (
     <View testID={testID} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width, height }}>
       <View style={crop}>
@@ -194,13 +207,7 @@ export const Person = memo(function Person({
               <Layer k={k} at={frames.body}><Body id={id} uid={`${uid}b`} /></Layer>
               {free && <Arm id={id} k={k} side="left" up={leftUp} bend={leftBend} />}
               {free && <Arm id={id} k={k} side="right" up={rightUp} bend={rightBend} />}
-              {heldBy && (
-                <View style={[fill, heldSide === 'right' && { transform: [{ scaleX: -1 }] }]}>
-                  <View style={{ position: 'absolute', left: joints[id].x * k, top: joints[id].y * k }}>
-                    <Layer k={k} at={frames.hand}><RestingHand id={heldBy} /></Layer>
-                  </View>
-                </View>
-              )}
+              {hand(!lean, joints[id])}
             </Animated.View>
             <Animated.View style={[fill, pivot, headStyle]}>
               <Layer k={k} at={frames.head}><Head id={id} uid={`${uid}h`} /></Layer>
@@ -215,6 +222,7 @@ export const Person = memo(function Person({
               <Animated.View style={[fill, side === 'left' && { transform: [{ scaleX: -1 }] }]}>
                 <Animated.View style={[fill, foldStyle]}>
                   <Layer k={k} at={frames.fold}><FoldedArms id={id} uid={`${uid}a`} /></Layer>
+                  {hand(lean, foldShoulder)}
                 </Animated.View>
               </Animated.View>
             )}
