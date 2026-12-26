@@ -5,7 +5,7 @@ import {
   SCAN_VIEWS, createPhotoCaptureLifecycle, type CaptureCloseReason, type CaptureFence, type PhotoAnalysisConsent,
   type PhotoAnalysisResult, type PhotoCaptureLifecycle,
 } from './capture';
-import type { SavedHeight } from './capture/savedHeight';
+import type { HeightUnit, SavedHeight } from './capture/savedHeight';
 import { GuidedPhoto, type TypedHeight } from './GuidedPhoto';
 import { qualifiedCapture, type PhotoSession } from './qualifiedCapture';
 import type { SavedBodyScan } from './scan/proportions';
@@ -20,7 +20,7 @@ type Visit = {
   end(reason: CaptureCloseReason, issue?: string): void;
 };
 /** A finished scan holds derived numbers only; its photos were released when it was created. */
-type Finished = { session: PhotoSession; accountId: string; result: PhotoAnalysisResult };
+type Finished = { session: PhotoSession; accountId: string; result: PhotoAnalysisResult; unit: HeightUnit };
 export type SavedScanState = Readonly<
   | { status: 'loading' | 'unavailable' | 'error'; scan: null }
   | { status: 'ready'; scan: SavedBodyScan | null }>;
@@ -187,9 +187,9 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
     } catch { setMessage('Body Scan is unavailable. You can still enter measurements.'); }
   };
 
-  const complete = (from: Visit, result: PhotoAnalysisResult) => {
+  const complete = (from: Visit, result: PhotoAnalysisResult, unit: HeightUnit) => {
     if (owner.current !== from || !from.current()) return;
-    setFinished({ session: from.session, accountId, result });
+    setFinished({ session: from.session, accountId, result, unit });
     // Release the lease and the photos now; only the derived result remains.
     finish('cancel');
   };
@@ -207,9 +207,9 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
       savedHeight={async () => await binding.savedHeight?.(visit.session) ?? null} current={visit.current} consented={visit.consented}
       typedHeight={typedHeight.current} onTypedHeight={height => { typedHeight.current = height; }}
       decide={decision => { if (owner.current === visit) visit.consent = decision; }}
-      complete={result => complete(visit, result)} end={visit.end} />
+      complete={(result, unit) => complete(visit, result, unit)} end={visit.end} />
   ) : resultCurrent && resultSession ? (
-    <ScanResult result={finished!.result}
+    <ScanResult result={finished!.result} unit={finished!.unit}
       save={store && saved.status !== 'unavailable' ? async (input, key) => {
         const scan = await store.save(input, key);
         remember(scan);
