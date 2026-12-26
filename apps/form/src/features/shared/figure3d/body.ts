@@ -13,6 +13,8 @@ export type AnatomyHeader = {
   landmarks: Record<string, number[]>;
   /** Skin outline of the trunk at rest: [height, front depth, back depth]. */
   outline: readonly number[][];
+  /** Rest measurements for the audit, before fitting. The original figure uses the built-in tables. */
+  collision?: { headOutline: readonly number[][]; trunkWidth: readonly number[][] };
   /** Only on a body that was reshaped for a person; see fit/shape.ts. */
   grown?: Grown;
 };
@@ -31,7 +33,7 @@ export const FINGERS = ['i', 'm', 'r', 'l'] as const;
 
 export type Arm = { gh: Vec; elbow: Vec; radHead: Vec; wrist: Vec; elbowAxis: Vec; pronAxis: Vec; hand: Quat; /** Where a bar rests in each hold: hanging from the fingers, or pressed on the heel of the hand. */ grip: Vec; press: Vec; palm: Vec; /** How each finger lies at rest: for its first bone and then the rest, how far it strays sideways and how far it is already bent, in degrees. */ fingers: Record<string, [number, number][]>; upper: number; humerus: Quat };
 export type Leg = { hip: Vec; knee: Vec; ankle: Vec; toe: Vec; kneeAxis: Vec; thigh: number; shank: number; femur: Quat; tibia: Quat; yaw: number; heel: Vec; mid: Vec };
-export type Body = { names: string[]; parent: number[]; rest: Record<string, Vec>; arm: Record<Side, Arm>; leg: Record<Side, Leg>; mark: Record<string, Vec>; biacromial: number; hipWidth: number; grown: Grown; /** Depth of the trunk surface at a rest height. */ front: (y: number) => number; back: (y: number) => number };
+export type Body = { collision?: AnatomyHeader['collision']; names: string[]; parent: number[]; rest: Record<string, Vec>; arm: Record<Side, Arm>; leg: Record<Side, Leg>; mark: Record<string, Vec>; biacromial: number; hipWidth: number; grown: Grown; /** Depth of the trunk surface at a rest height. */ front: (y: number) => number; back: (y: number) => number };
 
 export const BAR_RADIUS = 0.014;
 /**
@@ -112,7 +114,7 @@ export function createBody(header: AnatomyHeader): Body {
     return o[i][column] + (o[i + 1][column] - o[i][column]) * (y - o[i][0]) / (o[i + 1][0] - o[i][0]);
   };
   return {
-    grown, front: surface(1), back: surface(2),
+    collision: header.collision, grown, front: surface(1), back: surface(2),
     names: header.joints.map((j) => j.n), parent: header.joints.map((j) => j.p), rest, arm, leg, mark,
     biacromial: Math.abs(rest.humL[0] - rest.humR[0]) + 0.02 * size, hipWidth: Math.abs(rest.femL[0] - rest.femR[0]),
   };
