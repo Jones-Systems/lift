@@ -48,7 +48,7 @@ export function GroveFinish({ theme, session, state, viewport }: {
   const reps = entries.reduce((sum, entry) => sum + entry.reps, 0);
   const lifted = liftedKg(session);
   const minutes = Math.max(1, Math.round(state.elapsed() / 60));
-  const person = large ? 0 : Math.round(Math.min(viewport.height * 0.27, 240));
+  const person = large ? 0 : Math.round(Math.min(viewport.height * 0.25, 230));
   return (
     <>
       <View>
@@ -56,7 +56,8 @@ export function GroveFinish({ theme, session, state, viewport }: {
         <Type theme={theme} color={theme.muted} style={s.center}>{`All ${plan.total} sets of ${plan.name}`}</Type>
       </View>
       {person > 0 && (
-        <View style={s.person}>
+        // The space above is for the raised arms.
+        <View style={[s.person, { paddingTop: Math.round(person * 0.14) }]}>
           <Athlete theme={theme} move="cheer" size={person} width={person * 1.25} playing={active && cheering} rounds={4} testID="finish-athlete" />
           <BodyCredit theme={theme} />
         </View>
