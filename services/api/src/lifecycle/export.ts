@@ -7,6 +7,7 @@ import { CUSTOM_EXERCISE_RECEIPT_FIELDS, CUSTOM_EXERCISE_REF_ID, isCustomDocumen
 import { isCustomId, retainedExerciseId } from '../custom-exercises/resolution.js';
 import { coachEditReceipt } from '../coach/contracts.js';
 import { DomainError } from '../errors.js';
+import { plusPreviewKind, plusPreviewOperation, previewReceipt, previewRecord } from '../plus-preview.js';
 import { firstPlanOperation, firstPlanReceiptSchema } from '../integration/first-plan/contracts.js';
 import type { Sqlite } from '../storage.js';
 import type { AccountContext, ExportNext, ExportSnapshot, LifecycleAdapter, SafeExportSection } from './types.js';
@@ -238,6 +239,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
               ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? scheduleDocument
               : typeof kind === 'string' && kind.startsWith('cues:') ? cues : undefined;
             if (kind === UI_CUSTOMIZATION_DOCUMENT_KIND) projectDocument = projectUiCustomizationDocument;
+            else if (kind === plusPreviewKind) projectDocument = previewRecord;
             else if (typeof kind === 'string' && isCustomDocument(kind)) projectDocument = raw => projectCustomExerciseDocument(kind, raw);
             if (!shape && !projectDocument && kind !== confirmedCaptureKind) {
               entry.status = 'pending'; entry.reason = 'document_kind_requires_safe_projection';
@@ -279,7 +281,10 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           }
           const operation = source.category === 'operationHistory' ? row.operation : undefined;
           if (source.category === 'operationHistory' && (row.status as number) >= 400) shape = ['error', 'code', 'message', 'final', 'details', 'status', 'gapCodes', 'revision'];
-          else if (operation === 'ui-customization.put' || operation === 'ui-customization.patch' || operation === 'ui-customization.reset') {
+          else if (operation === plusPreviewOperation) {
+            parsed = previewReceipt(parsed, context.accountId);
+            shape = undefined;
+          } else if (operation === 'ui-customization.put' || operation === 'ui-customization.patch' || operation === 'ui-customization.reset') {
             parsed = projectUiCustomizationReceipt(parsed);
             shape = undefined;
           } else if (operation === 'custom-exercise.create' || (typeof operation === 'string' &&

@@ -14,6 +14,8 @@ import { nativeGoogleAvailable } from './credentials/google.js';
 import { credentialAuthProxy } from './credentials/proxy.js';
 import { credentialMailFor, type CredentialMailPort } from './credentials/mail.js';
 import { Domain } from './domain.js';
+import { plusPreviewAccounts, plusPreviewSkip } from './plus-preview.js';
+import { strictJson } from './runtime-modules/configuration.js';
 import { createGroundedAnswerHost } from './integration/grounded-answer.js';
 import { createStandardCoachingRoutes } from './integration/standard-coaching/routes.js';
 import type { StandardCoachingConfiguration } from './integration/standard-coaching/composition.js';
@@ -114,6 +116,7 @@ export type ServerConfig = {
   requireFormPlus?: boolean;
   credentialMail?: CredentialMailPort;
   promos?: s.PromoDefinition[];
+  plusPreviewAccountIds?: readonly string[];
   grok?: GrokConfig;
   phone?: PhoneConfiguration;
   applePurchases?: AppleSandboxConfiguration;
@@ -126,10 +129,12 @@ type ApiContext = Context<Env>;
 export function createSubjectEligibilityProvider(db: Sqlite, actor: AccountContext): (accountId: string) => AdultEligibility {
   return accountId => subjectEligibility(db, actor, accountId);
 }
-async function body<T>(c: ApiContext, schema: z.ZodType<T>): Promise<T> {
+async function body<T>(c: ApiContext, schema: z.ZodType<T>, syntax: 'json' | 'strict' = 'json'): Promise<T> {
   if (c.req.header('content-type')?.split(';')[0]?.trim() !== 'application/json') throw new DomainError(415, 'json_required');
   let value: unknown;
-  try { value = await c.req.json(); } catch { throw new DomainError(400, 'invalid_json'); }
+  try {
+    value = syntax === 'strict' ? strictJson(new TextDecoder('utf-8', { fatal: true }).decode(await c.req.arrayBuffer())) : await c.req.json();
+  } catch { throw new DomainError(400, 'invalid_json'); }
   const result = schema.safeParse(value);
   if (!result.success) throw new DomainError(422, 'invalid_request', 'Check the submitted fields.', result.error.issues.map(x => ({ path: x.path, message: x.message })));
   return result.data;
@@ -189,6 +194,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   const trustedOrigins = [...new Set([url.origin, 'formprivacy://', ...browserOrigins])];
   const registration = s.registration.parse(config.registration ?? { mode: 'closed' });
   const promos = z.array(s.promoDefinition).max(100).parse(config.promos ?? []);
+  const previewAccounts = new Set(plusPreviewAccounts.parse(config.plusPreviewAccountIds));
   if (config.grok && (config.grok.allowCloudRequests !== true || !config.grok.apiKey || config.grok.apiKey.length > 8192))
     throw new Error('Grok requires explicit cloud-request enablement and a supplied bounded key');
   const usageSettings = config.usageLimits ? parseUsageLimitsSettings(config.usageLimits) : undefined;
@@ -238,7 +244,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   catch(error) { runtime?.close(false); throw error; }
   const db = storage.db, domain = new Domain(db, ['usage-bug-training-feedback-and-source-prescription',
     'usage-bug-training-feedback-source-prescription-and-board-correction'].includes(config.sourceAccountModules?.modules ?? '')
-    ? { sourcePrescription: 'selected-migration-19', ...(config.sourceReportedLoad ? { sourceReportedLoad: config.sourceReportedLoad } : {}) } : {});
+    ? { sourcePrescription: 'selected-migration-19', ...(config.sourceReportedLoad ? { sourceReportedLoad: config.sourceReportedLoad } : {}) } : {}, previewAccounts);
   let nutrition: NutritionController | undefined;
   try {
     runtime?.attachMain(db);
@@ -636,6 +642,17 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       c.header('Content-Disposition', 'attachment; filename="form-account-export.json"');
       assertActive(db, actor);
       return c.body(result.json);
+    });
+    app.get('/v1/me/plus-preview', c => {
+      const preview = domain.plusPreview(account(c));
+      // A first plan needs workspace access. Let invited clients offer Skip before setup on gated servers.
+      return c.json(requireFormPlus && preview.eligible && !preview.skipped
+        ? { ...preview, requiresPlus: true } : preview);
+    });
+    app.post('/v1/me/plus-preview', async c => {
+      const input = await body(c, plusPreviewSkip, 'strict');
+      const actor = c.get('accountContext');
+      return c.json(bindings.withActiveWrite(actor, () => domain.skipPlusPreview(actor.accountId, input, c.req.header('idempotency-key'))));
     });
     app.get('/v1/me/profile', c => c.json(domain.document(account(c), 'profile')));
     app.patch('/v1/me/profile', async c => { const input = await body(c, s.profilePatch);

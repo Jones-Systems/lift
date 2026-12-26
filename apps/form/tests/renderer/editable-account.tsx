@@ -58,6 +58,8 @@ export async function openSettings(name = 'Rowan') {
         emailVerified: true }, capabilities: {}, policies: {} });
       case '/v1/entitlements': return json({ accountId: account.accountId, grants: [], active: [], purchases: { status: 'unconfigured' } });
       case '/v1/plans': case '/v1/exercises': return json({ items: [] });
+      case '/v1/schedule': return json({ revision: 0, derived: true, zone: 'UTC', today: '2027-03-03', template: [], changes: [],
+        days: [{ date: '2027-03-03', sessionId: 't:2027-03-03:upper', planId: 'upper', planName: 'Upper', status: 'planned' }] });
       default: throw new Error(`Unexpected synthetic request: ${path}`);
     }
   });

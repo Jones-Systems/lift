@@ -1,4 +1,5 @@
 import { parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
+import { plusPreviewAccounts } from './plus-preview.js';
 import { assertSeparate } from './runtime-modules/files.js';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -24,6 +25,11 @@ function jsonConfiguration(name: SettingName, fallback: unknown): unknown {
   if (value === undefined) return fallback;
   if (value.length > 64 * 1024) throw new SettingError(name, 'at most 64 KiB of JSON');
   try { return strictJson(value); } catch { throw new SettingError(name, 'valid JSON without repeated keys'); }
+}
+
+function readPlusPreviewAccountIds() {
+  return setting('FORM_PLUS_PREVIEW_ACCOUNT_IDS', () =>
+    plusPreviewAccounts.parse(jsonConfiguration('FORM_PLUS_PREVIEW_ACCOUNT_IDS', [])));
 }
 
 function readStartupConfiguration() {
@@ -105,6 +111,7 @@ async function openDeletion(configuration: NonNullable<ReturnType<typeof readSta
 }
 
 async function compose(configuration = readStartupConfiguration()) {
+  const plusPreviewAccountIds = readPlusPreviewAccountIds();
   const { RuntimeOwner } = await import('./runtime-modules/admission.js');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, webRoot,
@@ -122,7 +129,7 @@ async function compose(configuration = readStartupConfiguration()) {
         ...(socialProviders.facebook ? { facebook: socialProviders.facebook } : {}),
       }, ...(webRoot ? { webRoot } : {}), ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}),
       ...(credentialMail ? { credentialMail: createCredentialMail(credentialMail) } : {}), ...(applePurchases ? { applePurchases } : {}),
-      ...(usageLimits ? { usageLimits } : {}) });
+      plusPreviewAccountIds, ...(usageLimits ? { usageLimits } : {}) });
   } catch (error) {
     owner?.close(false); deletion?.close();
     throw error;
@@ -187,6 +194,7 @@ if (args.length === 0) {
 } else if (args.length === 1 && args[0] === '--check-config') {
   try {
     const config = readStartupConfiguration();
+    const plusPreviewAccountIds = readPlusPreviewAccountIds();
     await checkStartup(config);
     process.stdout.write(JSON.stringify({
       check: 'startup-config-preflight',
@@ -194,6 +202,7 @@ if (args.length === 0) {
       registration: config.registrationConfig.mode,
       runtimeModulesConfigured: config.modules !== undefined,
       promosConfigured: config.promos.length > 0,
+      ...(plusPreviewAccountIds.length ? { plusPreviewConfigured: true } : {}),
       browserOriginsConfigured: config.trustedOrigins.length > 0,
       trustedProxyConfigured: config.trustedProxy !== undefined,
       starterPlanEnabled: config.starterFirstPlan,

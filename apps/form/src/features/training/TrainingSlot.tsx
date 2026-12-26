@@ -272,7 +272,9 @@ function TrainingHome(ctx: TrainingProps) {
   const setsChanged = useCallback((session: StoredWorkoutSession | WorkoutSession) => {
     learn(session); if (inWorkout.current) void loadStats(); else refreshAll(); refreshTrends.current();
   }, [learn, loadStats, refreshAll]);
-  useEffect(() => { refreshAll(); }, [refreshAll]);
+  // Membership may unlock these reads while Today stays mounted behind Payment.
+  const hasPlus = ctx.entitlements?.active.includes('form_plus') ?? false;
+  useEffect(() => { refreshAll(); }, [refreshAll, hasPlus]);
 
   /** Shown from what is already known, so a read that fails or arrives late cannot hide or replace it. */
   const showFinished = (session: StoredWorkoutSession | WorkoutSession) => {

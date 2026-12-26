@@ -100,6 +100,8 @@ const formCheck = { schemaVersion: 1, exerciseKind: 'squat', exerciseLabel: own,
 const everyday: Row[] = [
   { route: 'GET /v1/me', owner: 200 },
   { route: 'GET /v1/me/settings', owner: 200 },
+  { route: 'GET /v1/me/plus-preview', owner: 200, save: (w, v) => { w.previewAccountId = v.accountId; } },
+  { route: 'POST /v1/me/plus-preview', body: w => ({ accountId: w.previewAccountId }), owner: 403 },
   { route: 'GET /v1/me/profile', owner: 200, save: (w, v) => { w.profileRevision = v.revision; } },
   { route: 'PATCH /v1/me/profile', body: w => ({ expectedRevision: w.profileRevision, name: own }), owner: 200 },
   { route: 'GET /v1/me/preferences', owner: 200, save: (w, v) => { w.preferencesRevision = v.revision; } },

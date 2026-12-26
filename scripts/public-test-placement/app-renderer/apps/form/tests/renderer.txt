@@ -40,3 +40,4 @@ apps/form/tests/renderer/trends.test.tsx
 apps/form/tests/renderer/unavailable-button.test.tsx
 apps/form/tests/renderer/voice-permission-recovery.test.tsx
 apps/form/tests/renderer/workout-recovery.test.tsx
+apps/form/tests/renderer/your-week.test.tsx

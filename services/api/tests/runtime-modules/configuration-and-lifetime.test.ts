@@ -56,7 +56,7 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
     grokTranscriptionConfigured: false, phoneConfigured: false, credentialMailConfigured: false, applePurchasesConfigured: false, usageLimitsConfigured: false,
     accountDeletionConfigured: false,
   };
-  function assertSuccess(result: ReturnType<typeof check>, expected: typeof defaults) {
+  function assertSuccess(result: ReturnType<typeof check>, expected: typeof defaults & { plusPreviewConfigured?: true }) {
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, '');
     assert.deepEqual(JSON.parse(result.stdout), expected);
@@ -130,6 +130,10 @@ test('startup config preflight reports sanitized config and rejects invalid inpu
   rejects('FORM_RELEASE_ID', 'has spaces', /up to 64 letters/);
   rejects('FORM_REGISTRATION', '{"mode":"allowlist","emails":["ok@synthetic.invalid","hidden-word"]}', /check emails\[1\]/, {}, ['hidden-word', 'ok@synthetic']);
   rejects('FORM_PROMOS', '[{"code":"HIDDEN"}]', /list of up to 100 promos/, {}, ['HIDDEN']);
+  const testers = Array.from({ length: 5 }, () => randomUUID());
+  assertSuccess(check({ FORM_PLUS_PREVIEW_ACCOUNT_IDS: JSON.stringify(testers) }), { ...defaults, plusPreviewConfigured: true });
+  for (const invalid of [null, testers[0], ['Private Name'], ['private@synthetic.invalid'], [testers[0], testers[0]], [...testers, randomUUID()]])
+    rejects('FORM_PLUS_PREVIEW_ACCOUNT_IDS', JSON.stringify(invalid), /up to five distinct Form account IDs/, {}, [...testers, 'Private Name', 'private@synthetic.invalid']);
   rejects('FORM_SOCIAL_PROVIDERS', `{"google":{"clientSecret":"${secret}"`, /valid JSON/);
   rejects('FORM_SOCIAL_PROVIDERS', JSON.stringify({ [secret]: secret }), /field that isn’t accepted/);
   rejects('FORM_SOCIAL_PROVIDERS', JSON.stringify({ google: { clientSecret: secret } }), /check google\.clientId/);

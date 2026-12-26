@@ -3,7 +3,7 @@ import type { AccountSettings } from './settings';
 import { captureFirstPlanConfirmation, decodeFirstPlanReceipt, type FirstPlanConfirmation, type FirstPlanReceipt } from './firstPlan';
 import type {
   Account, AppMode, Capabilities, CuePreferences, Entitlements, Exercise, History, List,
-  Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, Preferences, Profile, Schedule,
+  Onboarding, PerformedSet, Plan, PlanItemMoveInput, PlanItemMoveReceipt, PlusPreview, Preferences, Profile, Schedule,
   ScheduleChangeInput, ScheduleTemplateEntry, Stats, WorkoutSession,
   StatsBucket, Trends,
 } from './domain';
@@ -13,6 +13,13 @@ type Fields<T> = Omit<T, 'revision'>;
 type PlanFields = Pick<Plan, 'name' | 'minutes' | 'items'>;
 type CueFields = Pick<CuePreferences, 'kept' | 'rejected' | 'order' | 'replacementRequested' | 'primary'>;
 const resource = (id: string) => encodeURIComponent(id);
+
+function approvedPreview(value: unknown, accountId: string): PlusPreview | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const reply = value as Record<string, unknown>;
+  return accountId && reply.accountId === accountId && reply.eligible === true && typeof reply.skipped === 'boolean'
+    ? { accountId, skipped: reply.skipped, ...(reply.requiresPlus === true ? { requiresPlus: true as const } : {}) } : null;
+}
 
 /** Commands take caller-owned keys: keep the same key and payload after an unknown result. */
 export class FormResources {
@@ -117,26 +124,27 @@ export class FormResources {
     const codec = await this.scheduleCodec();
     return codec.decodeSchedule(await this.request<unknown>(`/v1/schedule?${codec.scheduleQuery(from, to, zone)}`));
   };
-  private async scheduleMutation<T>(path: string, method: 'PUT' | 'POST' | 'DELETE',
-    decode: (codec: typeof import('./schedule'), value: unknown) => T, body?: unknown, key?: string): Promise<T> {
+  /** An undated save keeps a pending start date under the installed-app contract. */
+  saveScheduleTemplate = async (current: Pick<Schedule, 'revision' | 'zone'>, template: ScheduleTemplateEntry[], zone = current.zone) => {
     const auth = this.api.captureAuthContext();
     const codec = await this.scheduleCodec();
-    return this.request(path, method, body, key, {
+    return this.request('/v1/schedule/template', 'PUT', { expectedRevision: current.revision, zone, template }, undefined, {
       isCurrent: () => auth.isCurrent(),
-      decode: value => decode(codec, value),
+      decode: codec.decodeScheduleTemplateReceipt,
     });
+  };
+  /** Capture the session before loading the codec. Timed moves, time changes and their undos need full receipts. */
+  private async scheduleStore() {
+    const session = this.sessionRequest();
+    const codec = await this.scheduleCodec();
+    return codec.createScheduleStore(session.request, session.isCurrent);
   }
-  saveScheduleTemplate = async (current: Pick<Schedule, 'revision' | 'zone'>, template: ScheduleTemplateEntry[], zone = current.zone) =>
-    this.scheduleMutation('/v1/schedule/template', 'PUT', (codec, value) => codec.decodeScheduleTemplateReceipt(value),
-      { expectedRevision: current.revision, zone, template });
-  /** Move, skip, shift or change the time. A move onto an occupied day fails with `schedule_date_occupied` until `onConflict` is chosen. */
+  /** A move onto an occupied day fails with `schedule_date_occupied` until `onConflict` is chosen. */
   changeSchedule = async (current: Pick<Schedule, 'revision' | 'zone'>, change: ScheduleChangeInput, key: string) =>
-    this.scheduleMutation('/v1/schedule/changes', 'POST', (codec, value) => codec.decodeScheduleChangeReceipt(value),
-      { ...change, expectedRevision: current.revision, zone: current.zone }, key);
+    (await this.scheduleStore()).change(current, change, key);
   /** Undo: removing the latest change restores the previous week exactly. */
   undoScheduleChange = async (current: Pick<Schedule, 'revision'>, changeId: string, key: string) =>
-    this.scheduleMutation(`/v1/schedule/changes/${resource(changeId)}?expectedRevision=${current.revision}`, 'DELETE',
-      (codec, value) => codec.decodeScheduleUndoReceipt(value), undefined, key);
+    (await this.scheduleStore()).undo(current, changeId, key);
   /** Every-week exercise reorder, move or swap; pass each touched plan's current revision. The key is the move id. */
   movePlanItem = (move: PlanItemMoveInput, plans: Pick<Plan, 'id' | 'revision'>[], key: string) =>
     this.request<PlanItemMoveReceipt>('/v1/plans/item-moves', 'POST',
@@ -153,6 +161,13 @@ export class FormResources {
     };
   }
   entitlements = () => this.request<Entitlements>('/v1/entitlements');
+  plusPreview = async (accountId: string): Promise<PlusPreview | null> =>
+    approvedPreview(await this.request<unknown>('/v1/me/plus-preview'), accountId);
+  skipPlusPayment = async (accountId: string, key: string): Promise<void> => {
+    if (!key) throw new Error('missing_command_key');
+    const result = await this.request<unknown>('/v1/me/plus-preview', 'POST', { accountId }, key);
+    if (!approvedPreview(result, accountId)?.skipped) throw new Error('preview_unconfirmed');
+  };
   redeem = (code: string, key: string) => this.request<{ grant: Omit<Entitlements['grants'][number], 'active'>; charged: false }>(
     '/v1/promo-redemptions', 'POST', { code }, key);
 }
