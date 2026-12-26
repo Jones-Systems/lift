@@ -79,7 +79,7 @@ function account(id) {
   preferences: { revision: 7, appMode: 'basic', mascot: 'none', animationStyle: 'short', loadUnit: 'kg', heightUnit: 'cm',
     coachVoice: 'direct', communication: 'detailed', trainingDaysPerWeek: 3, sessionMinutes: 30, equipment: ['dumbbell'], remindersEnabled: false } };
 }
-async function fixture({ voiceExit, activitySlot = false, lifecycle = false } = {}) {
+async function fixture({ voiceExit, activitySlot = false, lifecycle = false, preview = false } = {}) {
   const h = harness(), shell = h.mount(), calls = [], saves = [], clears = [];
   let home, settings, activity;
   const native = { StyleSheet: { create: value => value }, View: 'View', Pressable: 'Pressable',
@@ -108,6 +108,9 @@ async function fixture({ voiceExit, activitySlot = false, lifecycle = false } = 
     if (call.path === '/v1/capabilities') return json({ authentication: { emailPassword: { registration: 'closed' },
       apple: { status: 'unconfigured' }, google: { status: 'unconfigured' }, phone: { status: 'unconfigured' } } });
     if (call.path === '/v1/me') return f.readResponse ? f.readResponse() : json(account(f.id));
+    if (call.path === '/v1/me/plus-preview' && call.method === 'GET') {
+      return json({ accountId: f.id, eligible: f.id === 'A', skipped: f.id === 'A' });
+    }
     if (call.path === '/v1/me/profile' && call.method === 'PATCH') return f.profileResponse ? f.profileResponse() : json(account(f.id).profile);
     if (call.path === '/v1/me/settings') return json({ accountId: f.id, identity: { displayName: f.id, email: `${f.id}@example.invalid`, phoneNumber: null, signInMethods: ['email'] } });
     if (call.path === '/v1/entitlements') return json({ accountId: f.id, grants: [] });
@@ -125,6 +128,7 @@ async function fixture({ voiceExit, activitySlot = false, lifecycle = false } = 
         accountBeforeExit: shell.data()?.account?.accountId }); voiceExit(input);
     } } : {}),
     ...(activitySlot ? { renderActivity: ctx => { activity = ctx; return 'activity'; } } : {}),
+    ...(preview ? { renderPlusPreview: () => 'membership' } : {}),
     ...(lifecycle ? { lifecycleSession(binding) { f.lifecycleBindings.push(binding); return { dispose: noop }; } } : {}),
     renderSettings: ctx => { settings = ctx; return 'settings'; } };
   const render = () => shell.render(FormAccountApp, props);
@@ -176,7 +180,7 @@ test('actual Settings cancel preserves A; confirmed sign-out clears caches and r
     byId(tree, 'a-sign-out').props.onPress(); tree = view.render();
     byId(tree, 'a-signout-confirm').props.onPress(); await settle(); f.render();
     assert.equal(f.calls.filter(c => c.path === '/api/auth/sign-out').length, 1); assert.equal(f.clears.length, 1);
-    assert.deepEqual(f.data(), { account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null, plansRead: false });
+    assert.deepEqual(f.data(), { account: null, plusPreview: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null, plansRead: false });
     assert.deepEqual(f.routes(), [{ name: 'home' }]); assert.equal(oldHome.isCurrentSession(), false);
     view.dispose(); view = null;
     await f.signIn('B'); assert.equal(f.data().account.accountId, 'B'); assert.equal(f.home().account.accountId, 'B');
@@ -190,6 +194,27 @@ test('actual Settings cancel preserves A; confirmed sign-out clears caches and r
     await assert.rejects(oldSettings.resources.account(), { code: 'session_changed' });
     assert.equal(f.calls.length, before); assert.equal(f.data().account.accountId, 'B'); assert.deepEqual(f.routes(), [{ name: 'home' }]);
   } finally { view?.dispose(); f.dispose(); }
+});
+
+test('an approved account’s membership entry and skip command cannot follow a switch to another account', async () => {
+  const f = await fixture({ preview: true });
+  try {
+    const original = f.settings();
+    assert.equal(typeof original.openMembership, 'function');
+    assert.deepEqual(f.data().plusPreview, { accountId: 'A', skipped: true });
+    assert.equal((await original.signOut()).status, 'saved');
+    f.render();
+    assert.equal(f.data().plusPreview, null);
+    await f.signIn('B');
+    const calls = f.calls.length;
+    original.openMembership();
+    await assert.rejects(original.resources.skipPlusPayment('A', 'synthetic-key'), { code: 'session_changed' });
+    assert.equal(f.calls.length, calls);
+    assert.deepEqual(f.routes(), [{ name: 'home' }]);
+    f.home().openSettings(); f.render();
+    assert.equal(f.settings().openMembership, undefined);
+    assert.equal(f.data().plusPreview, null);
+  } finally { f.dispose(); }
 });
 
 test('unknown sign-out retains original token and account; only explicit retry sends the same original revocation', async () => {

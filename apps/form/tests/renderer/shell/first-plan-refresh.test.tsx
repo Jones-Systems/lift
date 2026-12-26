@@ -9,6 +9,7 @@ import { FormResources } from '../../../src/api/resources';
 import { createSourceTrainingResources } from '../../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../../src/api/transport';
 import { FormRuntime } from '../../../src/FormRuntime';
+import { membershipSlots } from '../../../src/membership/MembershipHost';
 import { TrainingSlot } from '../../../src/features/training/TrainingSlot';
 import { workout } from '../support/trainingHome';
 
@@ -53,8 +54,9 @@ const press = async (id: string) => { await fireEvent.press(screen.getByTestId(i
 const tryAgain = async () => { await fireEvent.press(screen.getByRole('button', { name: 'Try again' })); await settle(); };
 
 /** Ada opens the app on the last step of setup, or with setup finished. The next answers to a route come from `next`, in order. */
-async function openSetup({ finished = false } = {}) {
+async function openSetup({ finished = false, preview = false } = {}) {
   let account = newAccount('ada'), stored: string | null = JSON.stringify({ version: 1, baseURL: origin, token: 'ada' });
+  if (preview) account.appAccountToken = '11111111-1111-4111-8111-111111111111';
   if (finished) account.onboarding = { ...account.onboarding, status: 'completed', completedAt: at };
   const next: Record<string, (() => Promise<Response>)[]> = {};
   const server = { plans: [] as Plan[], next, settings: null as SettingsSlotContext | null,
@@ -102,6 +104,7 @@ async function openSetup({ finished = false } = {}) {
     });
   return Object.assign(server, { async open() {
     await render(<FormRuntime resources={new FormResources(api)} reminders={null} renderHome={ctx => <TrainingSlot {...ctx} />}
+      {...(preview ? membershipSlots(null) : {})}
       renderSettings={ctx => { server.settings = ctx; return null; }} />);
     await settle();
   } });
@@ -117,6 +120,34 @@ const openPlans = async (server: Setup) => {
   await press('a-account-entry');
   await act(async () => { server.settings!.openPlans(); }); await settle();
 };
+
+test('an approved account finishes setup before Plus and keeps its grant when the setup refresh finishes late', async () => {
+  const server = await openSetup({ preview: true });
+  const preview = { accountId: 'ada', eligible: true, skipped: false };
+  server.next['GET /v1/me/plus-preview'] = [async () => json(preview)];
+  await server.open();
+  await buildPlan();
+  expect(screen.queryByTestId('screen-membership')).toBeNull();
+  const before = { accountId: 'ada', appAccountToken: '11111111-1111-4111-8111-111111111111',
+    grants: [], active: [], purchases: { status: 'unconfigured' } };
+  let finish!: (response: Response) => void;
+  const slow = new Promise<Response>(resolve => { finish = resolve; });
+  server.next['GET /v1/entitlements'] = [() => slow, async () => json({ ...before, active: ['form_plus'],
+    grants: [{ id: 'synthetic', source: 'preview', entitlement: 'form_plus', environment: 'zero_charge',
+      active: true, grantedAt: at, expiresAt: null }] })];
+  server.next['POST /v1/me/plus-preview'] = [async () => json({ ...preview, skipped: true })];
+  try {
+    await press('a-go-today');
+    await press('membership-continue');
+    await press('membership-skip');
+    expect(screen.getByTestId('screen-today')).toHaveTextContent('Starter session', { exact: false });
+  } finally {
+    await act(async () => { finish(json(before)); });
+  }
+  await settle();
+  await press('a-account-entry');
+  expect(server.settings!.entitlements?.active).toEqual(['form_plus']);
+});
 
 test.each(['GET /v1/me', 'GET /v1/entitlements', 'GET /v1/plans', 'GET /v1/exercises'])(
   'the new plan is on Today and in Plans although %s failed right after setup', async route => {

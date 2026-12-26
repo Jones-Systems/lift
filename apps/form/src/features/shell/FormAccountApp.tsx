@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { ApiError, commandKey } from '../../api/client';
-import type { Account, Capabilities, Entitlements, Exercise, Plan, Preferences, Profile, SourcePlan, StoredPlan } from '../../api/domain';
+import type { Account, Capabilities, Entitlements, Exercise, Plan, PlusPreview, Preferences, Profile, SourcePlan, StoredPlan } from '../../api/domain';
 import { decodePlan } from '../../api/trainingCodec';
 import type { AccountSettings } from '../../api/settings';
 import type { AuthAttemptGuard } from '../../api/transport';
@@ -59,6 +59,7 @@ type Route =
 
 type Data = {
   account: Account | null;
+  plusPreview: PlusPreview | null;
   entitlements: Entitlements | null;
   settings: AccountSettings | null;
   plans: StoredPlan[];
@@ -68,7 +69,7 @@ type Data = {
   plansRead: boolean;
 };
 const EMPTY: Data = {
-  account: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null, plansRead: false,
+  account: null, plusPreview: null, entitlements: null, settings: null, plans: [], exercises: [], plansError: null, plansRead: false,
 };
 
 /** The session an async operation started in. accountId is null before the account is known. */
@@ -99,6 +100,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const [fatal, setFatal] = useState<string | null>(null);
   const latest = useRef(data);
   latest.current = data;
+  const previewConfirmations = useRef(0);
 
   /* ---------------- session epoch and actor guard ---------------- */
 
@@ -141,15 +143,16 @@ export function FormAccountApp(props: FormAccountAppProps) {
   if (editPort.current.callback !== props.openEdit) {
     editPort.current = { callback: props.openEdit, generation: editPort.current.generation + 1 };
   }
-  const accountRenderers = useRef({ security: props.renderAccountSecurity, membership: props.renderMembership, health: props.renderHealth,
+  const renderMembership = data.plusPreview ? props.renderPlusPreview : props.renderMembership;
+  const accountRenderers = useRef({ security: props.renderAccountSecurity, membership: renderMembership, health: props.renderHealth,
     generations: { security: 0, membership: 0, health: 0 } });
   if (accountRenderers.current.security !== props.renderAccountSecurity ||
-    accountRenderers.current.membership !== props.renderMembership || accountRenderers.current.health !== props.renderHealth) {
+    accountRenderers.current.membership !== renderMembership || accountRenderers.current.health !== props.renderHealth) {
     const previous = accountRenderers.current;
-    accountRenderers.current = { security: props.renderAccountSecurity, membership: props.renderMembership, health: props.renderHealth,
+    accountRenderers.current = { security: props.renderAccountSecurity, membership: renderMembership, health: props.renderHealth,
       generations: {
         security: previous.generations.security + Number(previous.security !== props.renderAccountSecurity),
-        membership: previous.generations.membership + Number(previous.membership !== props.renderMembership),
+        membership: previous.generations.membership + Number(previous.membership !== renderMembership),
         health: previous.generations.health + Number(previous.health !== props.renderHealth),
       } };
   }
@@ -427,6 +430,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
   }, [resources, commitFor, isCurrent, signedOut]);
 
   const makesFirstPlan = !!props.firstPlan;
+  const probePreview = !!props.renderPlusPreview;
+  const readPreview = useCallback(async (accountId: string) => {
+    if (!probePreview) return null;
+    // This optional endpoint may be absent on older servers.
+    return resources.plusPreview(accountId).catch(() => null);
+  }, [probePreview, resources]);
   /** Starts a new session epoch: anything still in flight from before belongs to an earlier session. */
   const loadAccount = useCallback(async () => {
     if (!mounted.current) return;
@@ -444,12 +453,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
     try {
       const [account, entitlements] = await Promise.all([resources.account(), resources.entitlements()]);
       if (!auth.isCurrent() || !isCurrent({ epoch, accountId: account.accountId })) return;
-      const settings = await resources.settings().catch(error => {
+      const settingsRead = resources.settings().catch(error => {
         // A 401 invalidates the transport guard before the account has been installed.
         // Let the current load attempt use its signed-out path instead of abandoning the spinner.
         if (error instanceof ApiError && error.status === 401) throw error;
         return null;
       });
+      const [settings, plusPreview] = await Promise.all([settingsRead, readPreview(account.accountId)]);
       const who: Actor = { epoch, accountId: account.accountId };
       if (!auth.isCurrent() || !isCurrent(who)) return;
       if (entitlements.accountId !== account.accountId || (settings && settings.accountId !== account.accountId)) {
@@ -458,10 +468,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
         return;
       }
       accountAuth.current = { resources, guard: auth };
-      setData({ ...EMPTY, account, entitlements, settings });
-      latest.current = { ...EMPTY, account, entitlements, settings };
+      latest.current = { ...EMPTY, account, entitlements, settings, plusPreview };
+      setData(latest.current);
       setNotice(null);
-      // Existing accounts with completed onboarding go straight home; no onboarding or purchase step repeats.
+      // Completed onboarding doesn't repeat. The first eligible Plus visit opens only after setup.
       // Only a first plan that is still missing is asked for again, and only by an app that gets it from the server.
       setPhase(account.onboarding.status === 'completed' && (makesFirstPlan || !account.firstPlanPending) ? 'ready' : 'onboarding');
       void loadPlans(who);
@@ -474,7 +484,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     } finally {
       if (loadingAccount.current === loading) loadingAccount.current = null;
     }
-  }, [resources, loadPlans, isCurrent, signedOut, transitionRoutes, expireVoiceScope, makesFirstPlan]);
+  }, [resources, loadPlans, isCurrent, signedOut, transitionRoutes, expireVoiceScope, makesFirstPlan, readPreview]);
 
   const restore = useCallback(async () => {
     if (!mounted.current) return;
@@ -502,13 +512,16 @@ export function FormAccountApp(props: FormAccountAppProps) {
     const who = actor();
     if (!who.accountId || !accountSession?.isCurrentSession()) return;
     const scoped = accountSession.resources, read = ++planReads.current.started;
+    const before = previewConfirmations.current;
     try {
       const [account, entitlements] = await Promise.all([scoped.account(), scoped.entitlements()]);
       if (!accountSession.isCurrentSession()) return;
       const settings = await scoped.settings().catch(() => null);
       if (!accountSession.isCurrentSession() || account.accountId !== who.accountId || entitlements.accountId !== who.accountId) return;
       commitFor(who, (d) => ({
-        ...d, account, entitlements, settings: settings && settings.accountId === who.accountId ? settings : d.settings,
+        ...d, account, settings: settings && settings.accountId === who.accountId ? settings : d.settings,
+        // A setup refresh can finish after a newer membership confirmation.
+        entitlements: before === previewConfirmations.current ? entitlements : d.entitlements,
       }));
       await loadPlans(who);
     } catch (error) {
@@ -609,6 +622,16 @@ export function FormAccountApp(props: FormAccountAppProps) {
       }, () => authTransitionCurrent(who, transition));
     };
   }, [props.onSessionAction, actor, settle, signedOut, isCurrent, notifyVoiceExit, runAuthTransition, authTransitionCurrent]);
+
+  const offeredPreview = useRef<string | null>(null);
+  useEffect(() => {
+    if (phase !== 'ready' || !accountSession?.isCurrentSession() || !data.plusPreview || data.plusPreview.skipped ||
+      offeredPreview.current === accountSession.sessionGeneration || !renderMembership) return;
+    offeredPreview.current = accountSession.sessionGeneration;
+    if (activeRoutes.current.length === 1 && activeRoutes.current[0].name === 'home') {
+      openAccountFeature('membership', renderMembership, 'Today');
+    }
+  }, [phase, accountSession, data.plusPreview, renderMembership]);
 
   /* ---------------- render by phase ---------------- */
 
@@ -860,7 +883,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     destination = { name, context, render };
     push(destination);
   };
-  if (props.renderMembership) settingsCtx.openMembership = () => openAccountFeature('membership', props.renderMembership);
+  if (renderMembership) settingsCtx.openMembership = () => openAccountFeature('membership', renderMembership);
   if (props.renderHealth) settingsCtx.openHealth = () => openAccountFeature('health', props.renderHealth);
   const securityRenderer = props.renderAccountSecurity;
   if (securityRenderer) settingsCtx.openAccountSecurity = () => {
@@ -883,13 +906,15 @@ export function FormAccountApp(props: FormAccountAppProps) {
       if (!refresh && currentView()) { pop(); return true; }
       const acquired = await admission.reacquire();
       if (handedOff || !acquired || !acquired.isCurrent() || !physicalCurrent()) return false;
+      const plusPreview = await readPreview(acquired.account.accountId);
+      if (handedOff || !acquired.isCurrent() || !physicalCurrent()) return false;
       handedOff = true;
       expireVoiceScope('account_changed');
       admission.dispose(); securityAdmission.current = null;
       epochRef.current += 1;
       const epoch = epochRef.current;
       accountAuth.current = { resources, guard: acquired.auth };
-      latest.current = { ...EMPTY, account: acquired.account, entitlements: acquired.entitlements, settings: acquired.settings };
+      latest.current = { ...EMPTY, account: acquired.account, entitlements: acquired.entitlements, settings: acquired.settings, plusPreview };
       setData(latest.current); transitionRoutes([{ name: 'home' }, { name: 'settings' }]); setPhase('ready');
       void loadPlans({ epoch, accountId: account.accountId });
       return true;
@@ -926,9 +951,10 @@ export function FormAccountApp(props: FormAccountAppProps) {
     push(destination);
   };
 
-  // A host port keeps priority; otherwise Form access offers memberships whenever the membership screen is switched on.
-  const openMemberships = props.onMemberships ? () => { if (currentView()) props.onMemberships?.(); }
-    : props.renderMembership ? () => openAccountFeature('membership', props.renderMembership, 'Form access') : undefined;
+  // The host's ordinary purchase entry is independent of preview approval.
+  const openMemberships = props.onMemberships && !data.plusPreview ? () => { if (currentView()) props.onMemberships?.(); }
+    : renderMembership ? () => openAccountFeature('membership', renderMembership, 'Form access') : undefined;
+  const beforePreview = previewConfirmations.current;
 
   // The home slot stays mounted under pushed screens so a workout's queued or unresolved commands survive navigation.
   // Its key is the session, so a new sign-in (even of the same account) starts with empty account-scoped state.
@@ -1016,8 +1042,11 @@ export function FormAccountApp(props: FormAccountAppProps) {
     case 'access':
       screen = (
         <AccessScreen resources={scopedResources} entitlements={data.entitlements} backLabel={route.back} onBack={pop}
-          onUnauthenticated={unauthenticated} onMemberships={openMemberships}
-          onChanged={(entitlements) => { if (currentView() && entitlements.accountId === who.accountId) commitFor(who, (d) => ({ ...d, entitlements })); }} />
+          onUnauthenticated={unauthenticated} onMemberships={openMemberships} plusPreview={!!data.plusPreview}
+          onChanged={entitlements => {
+            if (!currentView() || entitlements.accountId !== who.accountId || beforePreview !== previewConfirmations.current) return;
+            commitFor(who, d => ({ ...d, entitlements }));
+          }} />
       );
       break;
     case 'settings':
@@ -1069,11 +1098,12 @@ export function FormAccountApp(props: FormAccountAppProps) {
       </View>
     </UiCustomizationProvider>
   );
-  if (!props.wrapMembership || !props.renderMembership) return content;
+  if (!props.wrapMembership || !renderMembership) return content;
   return props.wrapMembership(featureCtx, entitlements => {
     if (!currentView() || entitlements.accountId !== who.accountId) return;
+    if (data.plusPreview) previewConfirmations.current++;
     commitFor(who, d => ({ ...d, entitlements }));
-  }, content);
+  }, content, data.plusPreview);
 }
 
 function isLegacyPlan(plan: StoredPlan): plan is Plan {

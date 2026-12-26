@@ -36,12 +36,14 @@ What a person can see in the Form app (`apps/form`): every screen, sheet and in-
 | `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` | The adaptive coach on the Coach tab |
 | `EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES=1` (with the one above) | Reviewing and applying plan changes |
 | `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone) | Body Scan |
-| `EXPO_PUBLIC_FORM_MEMBERSHIP=<sandbox configuration>` (iPhone) | The membership screen |
+| `EXPO_PUBLIC_FORM_MEMBERSHIP=<sandbox configuration>` (iPhone) | Sandbox purchases on the membership screen |
 | `EXPO_PUBLIC_FORM_APPLE_HEALTH=1` (with a build and server that include Apple Health) | The Apple Health screen and its sync |
 | `EXPO_PUBLIC_FORM_ACTIVITY=1` (with a server that has activity on) | Logging activity done outside a Form session |
 | `EXPO_PUBLIC_FORM_NEW_PLAN=1` (with a server that has starter plans on) | New plan from your details, on Today |
 
 Phone, Apple and Google sign-in, password reset, changing email, account deletion and account export depend on what the server says it offers, not on a build switch.
+
+On iPhone, [Membership](membership.md) also opens for accounts the server approves for a no-charge Form Plus preview, even without the sandbox switch.
 
 The policy links and the agreement sentence need `FORM_SITE_URL`, which BUILD.md asks of a release; a build without it shows neither.
 

@@ -1,19 +1,33 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Linking } from 'react-native';
-import type { Entitlements } from '../api/domain';
-import type { FeatureSlotContext } from '../features/contract';
+import { commandKey } from '../api/client';
+import type { Entitlements, PlusPreview } from '../api/domain';
+import type { FeatureSlotContext, FormAccountAppProps } from '../features/contract';
+import { createMembershipSession } from '../integration/membershipSession';
 import { bindFormNativeModule } from '../native/runtime';
 import type { FormStoreKitNative } from '../native/storeKit.types';
 import { createNativeMembership, type MembershipConfiguration } from './nativeMembership';
 import { MembershipView } from './MembershipView';
+import { MembershipController } from './controller';
 
 export { membershipConfiguration, type MembershipConfiguration } from './nativeMembership';
 
-type Binding = NonNullable<ReturnType<typeof createNativeMembership>>;
+export function membershipSlots(configuration: MembershipConfiguration | null) {
+  const wrapMembership: FormAccountAppProps['wrapMembership'] = (ctx, changed, children, preview) => (
+    <MembershipHost key={ctx.sessionGeneration} ctx={ctx} configuration={configuration} preview={preview} onEntitlements={changed}>
+      {children}
+    </MembershipHost>
+  );
+  return { renderPlusPreview: renderMembership, wrapMembership, ...(configuration ? { renderMembership } : {}) };
+}
+
+type Binding = { controller: MembershipController; isCurrent(): boolean; configuration: MembershipConfiguration | null };
 type Owner = {
   ctx: FeatureSlotContext;
-  configuration: MembershipConfiguration;
+  configuration: MembershipConfiguration | null;
+  preview: PlusPreview | null;
   binding: Binding | null;
+  changed(value: Entitlements): void;
   activityGeneration(): number;
 };
 const MembershipContext = createContext<Owner | null>(null);
@@ -25,9 +39,10 @@ function sameAccount(left: FeatureSlotContext, right: FeatureSlotContext) {
 
 /** Mount around the account shell, outside the route stack. The screen's own
  * guard expires on Back, while delivery belongs to the entire sign-in. */
-export function MembershipHost({ ctx, configuration, onEntitlements, children }: {
+export function MembershipHost({ ctx, configuration, preview = null, onEntitlements, children }: {
   ctx: FeatureSlotContext;
   configuration: MembershipConfiguration | null;
+  preview?: PlusPreview | null;
   onEntitlements(value: Entitlements): void;
   children: ReactNode;
 }) {
@@ -35,7 +50,18 @@ export function MembershipHost({ ctx, configuration, onEntitlements, children }:
   const notify = useRef(onEntitlements);
   useLayoutEffect(() => { notify.current = onEntitlements; }, [onEntitlements]);
   useLayoutEffect(() => {
-    if (!configuration || !ctx.isCurrentSession()) { setOwner(null); return; }
+    if (!ctx.isCurrentSession()) { setOwner(null); return; }
+    const changed = (value: Entitlements) => notify.current(value);
+    if (preview) {
+      const session = createMembershipSession(ctx, { preview, newIdempotencyKey: commandKey });
+      const captured = session.ports.captureSession();
+      if (!captured || !session.ports.preview) { setOwner(null); return () => session.dispose(); }
+      const controller = new MembershipController(session.ports);
+      const binding = { controller, isCurrent: captured.isCurrent, configuration: null };
+      setOwner({ ctx, configuration, preview, binding, changed, activityGeneration: () => 0 });
+      return () => { controller.dispose(); session.dispose(); };
+    }
+    if (!configuration) { setOwner(null); return; }
     const native = bindFormNativeModule<FormStoreKitNative>('FormStoreKit').module;
     let expiry: ReturnType<typeof setTimeout> | undefined;
     const binding = native && createNativeMembership(ctx, {
@@ -56,7 +82,7 @@ export function MembershipHost({ ctx, configuration, onEntitlements, children }:
       },
     });
     let activity = 0;
-    setOwner({ ctx, configuration, binding, activityGeneration: () => activity });
+    setOwner({ ctx, configuration, preview, binding, changed, activityGeneration: () => activity });
     if (!binding) return;
     const { controller } = binding;
     const refresh = () => { if (binding.isCurrent()) void controller.load(); };
@@ -67,9 +93,9 @@ export function MembershipHost({ ctx, configuration, onEntitlements, children }:
     });
     refresh();
     return () => { clearTimeout(expiry); subscription.remove(); controller.dispose(); };
-  }, [configuration, ctx.sessionGeneration, ctx.account.accountId, ctx.account.appAccountToken, ctx.resources, ctx.isCurrentSession]);
+  }, [configuration, preview, ctx.sessionGeneration, ctx.account.accountId, ctx.account.appAccountToken, ctx.resources, ctx.isCurrentSession]);
 
-  const current = owner && configuration === owner.configuration && sameAccount(ctx, owner.ctx) &&
+  const current = owner && configuration === owner.configuration && preview === owner.preview && sameAccount(ctx, owner.ctx) &&
     ctx.resources === owner.ctx.resources && owner.ctx.isCurrentSession();
   return <MembershipContext.Provider value={current ? owner : null}>{children}</MembershipContext.Provider>;
 }
@@ -101,6 +127,16 @@ export function MembershipScreen({ ctx }: { ctx: FeatureSlotContext }) {
   const current = () => !!binding && binding.isCurrent() && ctx.isCurrentSession();
   if (!owner || !binding || !state || !current()) return <MembershipView backLabel={ctx.backLabel} onBack={ctx.close} />;
   const { configuration, controller } = binding;
+  if (!configuration) return <MembershipView backLabel={ctx.backLabel} onBack={ctx.close} preview={{
+    state,
+    async skip(isPaymentStep) {
+      const presented = () => current() && isPaymentStep();
+      const access = await controller.skipPayment(presented);
+      if (!access || !presented()) return;
+      owner.changed(access);
+      ctx.close();
+    },
+  }} />;
   const activity = owner.activityGeneration();
   return <MembershipView backLabel={ctx.backLabel} onBack={ctx.close} membership={{
     configuration, state, selected,

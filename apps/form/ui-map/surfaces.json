@@ -189,9 +189,10 @@
       "title": "Membership",
       "doc": "apps/form/ui-map/membership.md",
       "mounted": "switch",
-      "intro": "The membership screen exists only in an iPhone build with a complete sandbox membership configuration.",
+      "intro": "iPhone shows Membership for server-approved Form Plus previews or a complete sandbox membership configuration.",
       "gotchas": [
-        "\"See membership options\" appears on Form access only with the switch on and purchases set up on the server."
+        "The preview never opens the App Store. Only a confirmed preview grant activates Plus after Skip.",
+        "Use a fresh synthetic account approved by the test server to repeat the first visit. The renderer exercises this journey in tests/renderer/screen-routes.test.tsx."
       ]
     },
     {
@@ -679,6 +680,7 @@
           "today.coach-tab"
         ],
         "apps/form/src/membership/MembershipView.tsx": [
+          "membership.screen",
           "membership.screen",
           "membership.screen"
         ],
@@ -6042,7 +6044,7 @@
       ],
       "entryPoints": [
         "Settings > Form access",
-        "With the membership switch on: Settings > Redeem a code"
+        "Settings > Redeem a code when Membership is available"
       ],
       "states": [
         "active",
@@ -6060,7 +6062,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
       "screen": true,
-      "notes": "With the membership switch on, Settings > Form access opens the membership screen instead. The back button names the screen it was opened from."
+      "notes": "When Membership is available, Settings > Form access opens Membership instead. The back button names the screen it was opened from."
     },
     {
       "id": "account-lifecycle.screen",
@@ -7723,8 +7725,8 @@
       "mounted": "switch",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/membership.md",
-      "switch": "build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only)",
-      "notes": "Also needs the server to report purchases as set up, and no access already active."
+      "switch": "iPhone with server preview approval or a complete sandbox configuration in `EXPO_PUBLIC_FORM_MEMBERSHIP`",
+      "notes": "Preview accounts can revisit payment with active access. Other accounts need purchases set up on the server and no active access."
     },
     {
       "id": "membership.screen",
@@ -7752,6 +7754,18 @@
         },
         {
           "testID": "membership-title",
+          "file": "apps/form/src/membership/MembershipView.tsx"
+        },
+        {
+          "testID": "membership-continue",
+          "file": "apps/form/src/membership/MembershipView.tsx"
+        },
+        {
+          "testID": "membership-payment",
+          "file": "apps/form/src/membership/MembershipView.tsx"
+        },
+        {
+          "testID": "membership-skip",
           "file": "apps/form/src/membership/MembershipView.tsx"
         },
         {
@@ -7792,12 +7806,17 @@
         }
       ],
       "entryPoints": [
+        "After setup or sign-in for an approved account that has not skipped payment",
         "Settings > Form access",
         "Form access > See membership options"
       ],
       "states": [
         "unavailable",
         "plans",
+        "Form Plus",
+        "Payment",
+        "checking access",
+        "retry Skip",
         "active"
       ],
       "variants": {
@@ -7808,7 +7827,8 @@
       "mounted": "switch",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/membership.md",
-      "switch": "build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only)",
+      "switch": "iPhone with server preview approval or a complete sandbox configuration in `EXPO_PUBLIC_FORM_MEMBERSHIP`",
+      "notes": "Choose Continue on Form Plus, then Skip on Payment. Confirmed access returns to the previous screen. A failed check stays on Payment and offers a retry.",
       "screen": true
     },
     {
