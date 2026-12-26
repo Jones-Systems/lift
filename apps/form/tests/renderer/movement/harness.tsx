@@ -6,7 +6,8 @@ import type { ComponentType } from 'react';
 import { View } from 'react-native';
 import {
   AssessmentIdentities, decodeMovementAssessment, type MovementAssessmentInput, type MovementAssessmentRecord, type MovementAssessmentStore,
-  type MovementAssessmentList, type MovementCapabilities,
+  type MovementAssessmentList, type MovementCapabilities, type MovementHistory, type ScoredMovementAssessmentRecord,
+  type UnscoredReviewV2, type UnscoredReviewRecord,
 } from '../../../src/api/movementAssessments';
 import type { SavedBodyProportions } from '../../../src/body/scan/proportions';
 import type { MovementPorts } from '../../../src/features/movement/ports';
@@ -63,7 +64,7 @@ export function clipResult(clipId: string, exercise: ExerciseKind, calibrated: b
 }
 
 export const liveRep = (index: number, overrides: Record<string, unknown> = {}) => ({
-  index, startSec: index * 4, turnaroundSec: index * 4 + 2, endSec: index * 4 + 3.4, eccentricSec: 2.1, concentricSec: 1.3,
+  index: index + 1, startSec: index * 4, turnaroundSec: index * 4 + 2, endSec: index * 4 + 3.4, eccentricSec: 2.1, concentricSec: 1.3,
   reachedTargetZone: true, minKneeDeg: 72, minHipDeg: 60, maxHipDeg: 172, minThighDeg: -6, maxTorsoLeanDeg: 38,
   expectedMaxTorsoLeanDeg: 45, minElbowDeg: null, maxElbowDeg: null, rangeOfMotionScaled: 0.5, rangeOfMotionM: null,
   barDriftMaxNorm: 0.02, barDriftMaxM: null, meanConcentricVelocityMps: null, meanPoseConfidence: 0.9, ...overrides,
@@ -123,9 +124,30 @@ export function bridgeFor(fake: FakeNative | null): MovementVisionBridge {
   return fake ? new MovementVisionBridge({ module: fake.native }) : new MovementVisionBridge({ module: null, reason: 'native_module_missing' });
 }
 
-export function record(id: string, input: MovementAssessmentInput, createdAt = '2026-12-15T10:00:00.000Z'): MovementAssessmentRecord {
+export function record(id: string, input: MovementAssessmentInput, createdAt?: string): ScoredMovementAssessmentRecord;
+export function record(id: string, input: UnscoredReviewV2, createdAt?: string): UnscoredReviewRecord;
+export function record(id: string, input: MovementAssessmentInput | UnscoredReviewV2, createdAt?: string): MovementAssessmentRecord;
+export function record(id: string, input: MovementAssessmentInput | UnscoredReviewV2, createdAt = '2026-12-15T10:00:00.000Z'): MovementAssessmentRecord {
   // Round-trip through the real decoder so the suites only ever show what the API contract accepts.
   return decodeMovementAssessment(JSON.parse(JSON.stringify({ ...input, id, accountId: 'synthetic-account', createdAt })));
+}
+
+export function legacyInput(exerciseKind: ExerciseKind = 'squat', links: Partial<MovementAssessmentInput> = {}): MovementAssessmentInput {
+  const press = exerciseKind === 'bench_press' || exerciseKind === 'overhead_press';
+  return { schemaVersion: 1, exerciseKind, captureMode: 'post_clip', exerciseLabel: 'Selected lift',
+    captureProtocol: { cameraView: 'side', fps: 30, trackerMode: 'pose_and_plate', plateCalibrated: true,
+      plateDiameterMm: 450, protocolFingerprint: 'legacy-protocol' },
+    summary: { repCount: 5, validFrameRatio: 0.98, avgBottomKneeAngleDeg: 74, avgBottomElbowAngleDeg: press ? 69 : null,
+      avgBottomThighAngleDeg: -2, avgTorsoLeanDeg: 42, avgEccentricSec: 2.4, avgConcentricSec: 1.7,
+      maxHorizontalDriftPct: 7, maxHorizontalDriftCm: 8.5, meanConcentricVelocityMs: 0.62, velocityLossPct: 13 },
+    reps: [{ repIndex: 1, bottomKneeAngleDeg: 74, bottomElbowAngleDeg: press ? 69 : null, bottomThighAngleDeg: -2,
+      torsoLeanDeg: 42, eccentricSec: 2.4, concentricSec: 1.7, pauseSec: 0.3, horizontalDriftPct: 7, horizontalDriftCm: 8.5,
+      meanVelocityMs: 0.62, status: 'pass' }],
+    barPathSummary: [{ x: 0.5, y: 0.4, phase: 'concentric', repIndex: 1 }],
+    critique: { strengths: ['Old coaching praise'], issues: [{ code: 'old_issue', severity: 'high', title: 'Old coaching fault', cue: 'Old coaching cue' }],
+      proportionAdjusted: true },
+    capability: { overallScore: 79, depthConsistency: 70, tempoControl: 71, barPathEfficiency: 72, romScore: 73 }, ...links,
+  };
 }
 
 export function fakeStore(initial: MovementAssessmentRecord[] = [], capabilities: MovementCapabilities | null = null) {
@@ -134,7 +156,7 @@ export function fakeStore(initial: MovementAssessmentRecord[] = [], capabilities
   let next = 1;
   const store = {
     identities,
-    saveMovementAssessment: jest.fn(async (input: MovementAssessmentInput, key: string) => {
+    saveMovementAssessment: jest.fn(async (input: MovementAssessmentInput | UnscoredReviewV2, key: string) => {
       void key;
       const saved = record(`saved-${next++}`, input, `2026-12-15T11:0${next}:00.000Z`);
       items.push(saved);
@@ -151,6 +173,16 @@ export function fakeStore(initial: MovementAssessmentRecord[] = [], capabilities
       if (at >= 0) items.splice(at, 1);
     }),
     getMovementCapabilities: jest.fn(async () => capabilities ?? emptyCapabilities()),
+    getMovementHistory: jest.fn(async (): Promise<MovementHistory> => {
+      if (capabilities) return { window: capabilities.window, newer: capabilities.newer, unscoredSave: true,
+        exercises: capabilities.exercises.map(({ exerciseKind, latestAt, assessmentCount, comparability }) => ({
+          exerciseKind, latestAt, assessmentCount, protocolChanged: comparability.status === 'protocol_changed',
+        })) };
+      return { window: { ...emptyCapabilities().window, assessmentCount: items.length }, unscoredSave: true,
+        exercises: [...new Set(items.map(i => i.exerciseKind))].map(exerciseKind => ({ exerciseKind,
+          latestAt: items.find(i => i.exerciseKind === exerciseKind)!.createdAt,
+          assessmentCount: items.filter(i => i.exerciseKind === exerciseKind).length, protocolChanged: false })) };
+    }),
   };
   return { store: store as MovementAssessmentStore & typeof store, items };
 }

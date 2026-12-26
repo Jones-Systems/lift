@@ -540,14 +540,16 @@ function statureOf(frames: readonly PoseFrame[], exercise: ExerciseKind, c: Chai
   return reach.length ? Math.max(...reach) : null;
 }
 
-/** Mid-foot x in frame heights: between heel and toe when seen, else ahead of the ankle; null if unseen. */
-function midfootOf(frames: readonly PoseFrame[], exercise: ExerciseKind, c: Chain, facing: 1 | -1, stature: number | null): number | null {
+/** Mid-foot x in frame heights. Only the offline reference analysis may use the old ankle estimate. */
+function midfootOf(frames: readonly PoseFrame[], exercise: ExerciseKind, c: Chain, facing: 1 | -1, stature: number | null,
+  allowAnkleEstimate: boolean): number | null {
   if (exercise === 'bench_press') return null;
   const feet = frames.map(f => {
     const heel = seen(f, c.heel); const toe = seen(f, c.toe);
     return heel && toe ? midpoint(heel, toe).x : Number.NaN;
   });
   if (coverage(frames, [c.heel, c.toe]) >= MIN_TRACKED_FRAME_SHARE) return median(feet);
+  if (!allowAnkleEstimate) return null;
   const ankle = median(frames.map(f => seen(f, c.ankle)?.x ?? Number.NaN));
   if (!Number.isFinite(ankle) || stature === null) return null;
   return ankle + facing * MIDFOOT_AHEAD_OF_ANKLE_SHARE_OF_HEIGHT * stature;
@@ -575,7 +577,8 @@ function emptyAnalysis(base: Omit<LiftSetAnalysis, 'reps' | 'checks' | 'abstaine
 }
 
 /** Analyse one set. Frames (and bar points) must be in time order. */
-export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
+export function analyzeLiftSet(input: LiftSetInput, approvedChecks?: readonly CheckId[]): LiftSetAnalysis {
+  const mayGrade = (id: CheckId) => approvedChecks === undefined || approvedChecks.includes(id);
   const { exercise, frames } = input;
   const spec = SPECS[exercise];
   const protocol: CaptureProtocol = {
@@ -614,13 +617,13 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
 
   const ctx: Ctx = { exercise, frames, chain, props, tempo };
   const stature = statureOf(frames, exercise, chain);
-  const midfoot = midfootOf(frames, exercise, chain, facing, stature);
+  const midfoot = midfootOf(frames, exercise, chain, facing, stature, approvedChecks === undefined);
   const barCtx: RepBarContext = {
     aspectRatio, source: barSource ?? 'pose_proxy', stature, midfootX: midfoot === null ? null : () => midfoot,
     forward: facing, metresPerFrameHeight: metres,
   };
   const reference: ResolvedProportions = resolveProportions(null);
-  const perRepChecks = spec.checks.filter(id => id !== 'eccentricTempo' || tempo !== null);
+  const perRepChecks = spec.checks.filter(id => mayGrade(id) && (id !== 'eccentricTempo' || tempo !== null));
   let adaptedLean = false;
   const shins: number[] = [];
 
@@ -665,22 +668,26 @@ export function analyzeLiftSet(input: LiftSetInput): LiftSetAnalysis {
   }
 
   const checks: SetCheck[] = perRepChecks.map(id => aggregate(id, ctx, analysed, id === 'torsoLean' && adaptedLean));
-  // Lowering-time consistency across the set.
-  if (analysed.length < TEMPO_CONSISTENCY_MIN_REPS) checks.push(withheldCheck('tempoConsistency', 'too_few_reps'));
-  else {
-    const cv = coefficientOfVariation(analysed.map(r => r.eccentricS));
-    const graded = grade(cv, TEMPO_CONSISTENCY_MAX_CV, 2 * TEMPO_CONSISTENCY_MAX_CV);
-    checks.push({ id: 'tempoConsistency', status: graded.status, confidence: checkConfidence('tempoConsistency', ctx, analysed),
-      reps: analysed.map(r => r.index), min: cv, max: cv, reason: null, adaptedByProportions: false });
+  if (mayGrade('tempoConsistency')) {
+    // Lowering-time consistency across the set.
+    if (analysed.length < TEMPO_CONSISTENCY_MIN_REPS) checks.push(withheldCheck('tempoConsistency', 'too_few_reps'));
+    else {
+      const cv = coefficientOfVariation(analysed.map(r => r.eccentricS));
+      const graded = grade(cv, TEMPO_CONSISTENCY_MAX_CV, 2 * TEMPO_CONSISTENCY_MAX_CV);
+      checks.push({ id: 'tempoConsistency', status: graded.status, confidence: checkConfidence('tempoConsistency', ctx, analysed),
+        reps: analysed.map(r => r.index), min: cv, max: cv, reason: null, adaptedByProportions: false });
+    }
   }
-  if (velocity.status === 'withheld' || analysed.length < 2) {
-    checks.push(withheldCheck('velocityLoss', velocity.status === 'withheld' ? velocity.reason : 'too_few_reps'));
-  } else {
-    const graded = grade(velocity.lossPct, VELOCITY_LOSS_WARN_PCT, VELOCITY_LOSS_ISSUE_PCT);
-    const slow = analysed.filter(r => (r.velocity.lossVsBestPct ?? 0) > VELOCITY_LOSS_WARN_PCT).map(r => r.index);
-    checks.push({ id: 'velocityLoss', status: graded.status, confidence: checkConfidence('velocityLoss', ctx, analysed),
-      reps: graded.status === 'pass' ? analysed.map(r => r.index) : slow, min: velocity.lossPct, max: velocity.lossPct, reason: null,
-      adaptedByProportions: false });
+  if (mayGrade('velocityLoss')) {
+    if (velocity.status === 'withheld' || analysed.length < 2) {
+      checks.push(withheldCheck('velocityLoss', velocity.status === 'withheld' ? velocity.reason : 'too_few_reps'));
+    } else {
+      const graded = grade(velocity.lossPct, VELOCITY_LOSS_WARN_PCT, VELOCITY_LOSS_ISSUE_PCT);
+      const slow = analysed.filter(r => (r.velocity.lossVsBestPct ?? 0) > VELOCITY_LOSS_WARN_PCT).map(r => r.index);
+      checks.push({ id: 'velocityLoss', status: graded.status, confidence: checkConfidence('velocityLoss', ctx, analysed),
+        reps: graded.status === 'pass' ? analysed.map(r => r.index) : slow, min: velocity.lossPct, max: velocity.lossPct, reason: null,
+        adaptedByProportions: false });
+    }
   }
 
   let leanEnvelope: LiftSetAnalysis['leanEnvelope'] = null;

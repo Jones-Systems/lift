@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { MC } from '../../../src/features/movement/copy';
 import { FormCheckEntry } from '../../../src/features/movement/FormCheckEntry';
 import { FormCheck } from '../../../src/features/movement/MovementCaptureFlow';
-import { driftText, MovementReviewView } from '../../../src/features/movement/MovementReviewView';
+import { MovementReviewView } from '../../../src/features/movement/MovementReviewView';
 import type { FormCheckTarget } from '../../../src/features/movement/ports';
 import { reviewFromInput, sampleInput } from '../../../src/features/movement/review';
 import { useSessionAssessments } from '../../../src/features/movement/useSessionAssessments';
@@ -48,29 +48,28 @@ test('a video check says when the plate is marked, when analysis starts and when
   await act(async () => { fake.emit('onAnalysisProgress', { clipId: CLIP, progress: 0.5, framesAnalyzed: 150 }); });
   expect(said).toHaveLength(3);
   await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', true)); });
-  expect(said.slice(3)).toEqual([MC.reviewReady]);
+  expect(said.slice(3)).toEqual([MC.reviewReps]);
 });
 
-test('a live check says the marked plate and each counted rep, once', async () => {
+test('a live check announces the plate tap and suppresses the native rep count', async () => {
   const { fake, camera } = await openLive();
   await act(async () => { camera.last().onPlateAnchored!({ nativeEvent: { x: 0.31, y: 0.62, diameterConfirmed: true } }); });
   expect(said).toEqual([MC.anchorSet]);
   await press('movement-live-start');
   await act(async () => { fake.emit('onLiveRepCompleted', { ...liveRep(0), sessionId: 'live-1' }); });
   await act(async () => { fake.emit('onLiveRepCompleted', { ...liveRep(1), sessionId: 'live-1' }); });
-  expect(said).toEqual([MC.anchorSet, MC.rep(1), MC.rep(2)]);
+  expect(said).toEqual([MC.anchorSet]);
 });
 
-test('a set Form could not review says why instead of saying the review is ready', async () => {
+test('an unreadable live set uses the same visibility fallback in speech and text', async () => {
   const { fake } = await openLive();
   await press('movement-live-start');
   await press('movement-live-stop');
   await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', recordedClip: null,
-    summary: emptySummary('squat', calibrationFor(null, false)) }); });
-  expect(screen.getByTestId('movement-abstained')).toBeTruthy();
-  expect(said).toHaveLength(1);
-  expect(said[0]).not.toBe(MC.reviewReady);
-  expect(screen.getAllByText(said[0]!).length).toBeGreaterThan(0);
+    summary: { ...emptySummary('squat', calibrationFor(null, false)), framesWithPose: 0 } }); });
+  expect(said).toEqual([MC.viewUnknown]);
+  expect(screen.getAllByText(MC.viewUnknown)).toHaveLength(1);
+  expect(screen.getByLabelText(MC.countPrompt).props.value).toBe('');
 });
 
 test('the live page scrolls, so Start, Stop and Cancel below the camera can be reached', async () => {
@@ -79,14 +78,15 @@ test('the live page scrolls, so Start, Stop and Cancel below the camera can be r
   expect(scroll.props.scrollEnabled).not.toBe(false);
 });
 
-test('a rep is read with every number shown for it', async () => {
+test('the rep editor and unscored fallback expose the same names to VoiceOver', async () => {
   const review = reviewFromInput(sampleInput('squat', 450, null), { captureMode: 'post_clip', exerciseLabel: 'Back squat' });
   await render(<MovementReviewView review={review} store={null} />);
-  const shown = (id: string) => String(screen.getByTestId(id).props.children);
-  const readout = String(screen.getByTestId('movement-readout').props.accessibilityLabel);
-  expect(readout).toContain(shown('movement-readout-drift')); expect(readout).toContain(shown('movement-readout-speed'));
-  const row = String(screen.getByTestId('movement-row-1').props.accessibilityLabel);
-  for (const part of [driftText(review.reps[0]!, true), 'down', 'up', shown('movement-row-1-speed')]) expect(row).toContain(part);
+  expect(screen.getByText(MC.estimatedReps(5))).toBeTruthy();
+  expect(screen.getByRole('button', { name: MC.confirmReps })).toBeTruthy();
+  expect(screen.getByLabelText('Reps').props.value).toBe('');
+  await fireEvent.press(screen.getByRole('button', { name: MC.confirmReps }));
+  expect(screen.getByText(MC.confirmedReps(5))).toBeTruthy();
+  expect(screen.queryByLabelText(/drift|speed|pass|depth|m\/s/i)).toBeNull();
 });
 
 test('with several movements on one screen, each form check button names its movement', async () => {
@@ -96,7 +96,7 @@ test('with several movements on one screen, each form check button names its mov
   const assessments = { status: 'ready', newer: [], bySet: new Map([['set-1', record]]), byOccurrence: new Map(), reload() {}, added() {}, removed() {} };
   await render(<FormCheckEntry ports={ports()} target={target} assessments={assessments as never} sets={[{ id: 'set-1', setNumber: 1 }]} />);
   expect(screen.getByTestId('form-check-start').props.accessibilityLabel).toBe(`${MC.entry}, Back squat`);
-  expect(screen.getByTestId(`form-check-badge-${record.id}`).props.accessibilityLabel).toMatch(/^Form check, Back squat: Set 1 · /);
+  expect(screen.getByTestId(`form-check-badge-${record.id}`).props.accessibilityLabel).toBe('Form check, Back squat: Set 1 · Saved check');
 });
 
 test('deleting a saved form check asks aloud first, then says it is working and what happened', async () => {

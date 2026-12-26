@@ -12,7 +12,7 @@ import { SessionDetailScreen, StatsScreen } from '../../../src/features/training
 import type { useWorkout } from '../../../src/features/training/useWorkout';
 import { WorkoutScreen } from '../../../src/features/training/WorkoutScreen';
 import { toLiftSetInput } from '../../../src/native/movementVision';
-import { CLIP, clipResult, deferred, emptyCapabilities, fakeNative, fakeStore, ports, record } from './harness';
+import { CLIP, clipResult, deferred, emptyCapabilities, fakeNative, fakeStore, legacyInput, ports, record } from './harness';
 
 jest.mock('expo-crypto', () => ({
   ...jest.requireActual<typeof import('expo-crypto')>('expo-crypto'),
@@ -42,12 +42,9 @@ function workout(value: WorkoutSession): ReturnType<typeof useWorkout> {
 }
 const resources = { cues: async () => { throw new Error('no cues in this suite'); }, voidSet: async () => undefined } as unknown as FormResources;
 
-/** A real derived assessment for set 1, built by the pose core and round-tripped through the API decoder. */
-function savedFor(id: string, setId: string, createdAt = '2026-12-15T09:30:00.000Z'): MovementAssessmentRecord {
-  const review = reviewFromInput(toLiftSetInput(clipResult(CLIP, 'squat', false) as never, null), {
-    captureMode: 'post_clip', exerciseLabel: 'Back Squat', link: { workoutSessionId: 'session-1', exerciseOccurrenceId: 'occ-1', setId },
-  });
-  return record(id, review.saveInput!, createdAt);
+/** A v1 check stored before feedback was withheld. */
+function savedFor(id: string, setId: string, createdAt = '2026-12-15T09:30:00.000Z') {
+  return record(id, legacyInput('squat', { workoutSessionId: 'session-1', exerciseOccurrenceId: 'occ-1', setId }), createdAt);
 }
 
 test('Workout: Check form binds the session, movement and last set; saved checks show a badge that opens and deletes', async () => {
@@ -59,7 +56,7 @@ test('Workout: Check form binds the session, movement and last set; saved checks
   await act(async () => {});
   expect(store.listMovementAssessments).toHaveBeenCalledWith({ workoutSessionId: 'session-1', limit: 200 }, 'afterMerge');
   const badge = screen.getByTestId('a-form-check-badge-a-1');
-  expect(within(badge).getByText(`Set 1 · Form ${Math.round(existing.capability.overallScore)} · 5 reps`)).toBeTruthy();
+  expect(within(badge).getByText('Set 1 · Saved check')).toBeTruthy();
 
   // A new check: the mapped lift is preselected and the save is bound to the last confirmed set.
   await press('a-form-check-start');
@@ -69,7 +66,7 @@ test('Workout: Check form binds the session, movement and last set; saved checks
   await act(async () => { fake.analysis.pending!.resolve(clipResult(CLIP, 'squat', true)); });
   await press('movement-save');
   expect(store.saveMovementAssessment.mock.calls[0]![0]).toMatchObject({
-    exerciseKind: 'squat', exerciseLabel: 'Back Squat', workoutSessionId: 'session-1', exerciseOccurrenceId: 'occ-1', setId: 'set-2', setRevision: 3,
+    schemaVersion: 2, kind: 'unscored', exerciseKind: 'squat', confirmedRepCount: null, workoutSessionId: 'session-1', exerciseOccurrenceId: 'occ-1', setId: 'set-2', setRevision: 3,
   });
   await press('movement-close');
   expect(screen.getByTestId('a-form-check-badge-saved-1')).toBeTruthy();
@@ -247,7 +244,7 @@ test('Session Detail: completed sessions offer Check form per movement with save
     onBack={() => {}} onResume={() => {}} onRetry={() => {}} movement={ports({ fake: null, assessments: store })} />);
   await act(async () => {});
   expect(screen.getByTestId('a-session-form-check-occ-1-start')).toBeTruthy();
-  expect(within(screen.getByTestId('a-session-form-check-occ-1-badge-a-1')).getByText(/^Set 2 · Form \d+ · 5 reps$/)).toBeTruthy();
+  expect(within(screen.getByTestId('a-session-form-check-occ-1-badge-a-1')).getByText('Set 2 · Saved check')).toBeTruthy();
   await press('a-session-form-check-occ-1-start');
   expect(screen.getByTestId('movement-flow')).toBeTruthy();
 });
@@ -280,20 +277,27 @@ const capabilities = decodeMovementCapabilities({
     cohorts: [cohort('v1.2.squat.side.tracker.reference.2-3.p0', true, 'a-1'), cohort('v1.1.squat.side.tracker.reference.2-3.p0', false, 'a-0')] }],
 });
 
+const historyResponse = {
+  schema: 'form.movement-history/v2', unscoredSave: true, window: capabilities.window,
+  exercises: capabilities.exercises.map(({ exerciseKind, latestAt, assessmentCount }) => ({
+    exerciseKind, latestAt, assessmentCount, protocolChanged: true,
+  })),
+};
+
 test.each(['Progress', 'Workout'])('%s cannot delete a different check using a reused save ID', async surface => {
   const fake = fakeNative(), progress = surface === 'Progress';
   const prior = { ...savedFor('b', 'set-1'), workoutSessionId: progress ? 'session-1' : 'session-2' };
   const refresh = deferred<unknown>(), deleted: string[] = [];
   let reads = 0, saves = 0;
   const store = createMovementAssessmentStore(async (path, method, body) => {
-    if (path.endsWith('/capabilities')) return capabilities;
+    if (path.includes('/capabilities')) return historyResponse;
     if (method === 'DELETE') { deleted.push(path); return { id: 'b', deleted: true }; }
     if (method === 'POST') {
       saves++;
       return { ...body as object, id: 'b', accountId: prior.accountId, createdAt: at };
     }
     if (path.includes('workoutSessionId=session-1')) return { items: [] };
-    if (++reads === 1) return { items: [progress ? { ...prior, schemaVersion: 2 } : prior] };
+    if (++reads === 1) return { items: [progress ? { ...prior, schemaVersion: 3 } : prior] };
     return refresh.promise;
   }, () => true, prior.accountId);
   const movement = ports({ fake, assessments: store });
@@ -336,15 +340,14 @@ test.each(['Progress', 'Workout'])('%s cannot delete a different check using a r
   } else expect(screen.queryByTestId('a-form-check-badge-b')).toBeNull();
 });
 
-test('Progress cannot delete an earlier check returned verbatim for a new bar path', async () => {
+test('Progress cannot delete an earlier check returned verbatim for a new unscored review', async () => {
   const fake = fakeNative(), clip = clipResult(CLIP, 'squat', true);
   const input = reviewFromInput(toLiftSetInput(clip as never, null), { captureMode: 'post_clip' }).saveInput!;
-  const prior = record('b', { ...input, barPathSummary: input.barPathSummary!.map((point, index) =>
-    index ? point : { ...point, x: point.x === 0.8 ? 0.5 : 0.8 }) });
+  const prior = record('b', legacyInput());
   const deleted: string[] = [];
   let submitted: unknown;
   const store = createMovementAssessmentStore(async (path, method, body) => {
-    if (path.endsWith('/capabilities')) return capabilities;
+    if (path.includes('/capabilities')) return historyResponse;
     if (method === 'DELETE') { deleted.push(path); return { id: 'b', deleted: true }; }
     if (method === 'POST') { submitted = body; return prior; }
     return { items: [prior] };
@@ -359,7 +362,7 @@ test('Progress cannot delete an earlier check returned verbatim for a new bar pa
   await act(async () => { fake.analysis.pending!.resolve(clip); });
   await press('movement-save');
   expect(submitted).toEqual(input);
-  expect(prior.barPathSummary).not.toEqual(input.barPathSummary);
+  expect(prior.schemaVersion).toBe(1);
   if (screen.queryByTestId('movement-delete')) {
     await press('movement-delete');
     await press('movement-delete-confirm-action');
@@ -375,9 +378,9 @@ test.each(['capabilities failure', 'malformed sibling', 'duplicate sibling'])('a
   const page = deferred<unknown>();
   const store = createMovementAssessmentStore(async (path, method) => {
     if (method === 'DELETE') { deleted.push(path); return { id: 'a', deleted: true }; }
-    if (path.endsWith('/capabilities')) {
+    if (path.includes('/capabilities')) {
       if (deleted.length && failure === 'capabilities failure') throw new Error('synthetic outage');
-      return capabilities;
+      return historyResponse;
     }
     return deleted.length ? page.promise : { items: [first, next] };
   }, () => true, first.accountId);
@@ -393,44 +396,35 @@ test.each(['capabilities failure', 'malformed sibling', 'duplicate sibling'])('a
   const sibling = savedFor('c', 'set-3');
   const others = failure === 'malformed sibling' ? [{ ...sibling, captureMode: '' }]
     : failure === 'duplicate sibling' ? [sibling, sibling] : [];
-  await act(async () => { page.resolve({ items: [{ ...next, schemaVersion: 2 }, ...others] }); });
+  await act(async () => { page.resolve({ items: [{ ...next, schemaVersion: 3 }, ...others] }); });
   if (screen.queryByTestId('movement-delete-confirm-action')) await press('movement-delete-confirm-action');
   expect(deleted).toEqual(['/v1/movement-assessments/a']);
   expect(screen.queryByTestId('movement-recent-b', { includeHiddenElements: true })).toBeNull();
   expect(screen.queryByTestId('movement-delete-confirm-action')).toBeNull();
 });
 
-test('Progress: Movement capabilities show scores, the comparable trend, the protocol notice, faults, and recent checks to open or delete', async () => {
+test('Progress: Movement capabilities withholds old scores and coaching, keeps the protocol notice, and opens or deletes dated checks', async () => {
   const { store } = fakeStore([savedFor('a-1', 'set-1')], capabilities);
   await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
     onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
   await act(async () => {});
   expect(screen.getByText(MC.capabilitiesTitle)).toBeTruthy();
-  expect(screen.getByTestId('movement-capability-squat-overall').props.children).toBe('82');
-  expect(screen.getByTestId('movement-capability-squat-delta').props.children).toBe('+4 vs baseline');
-  expect(within(screen.getByTestId('movement-capability-squat-scores-tempo')).getByText('70')).toBeTruthy();
-  expect(screen.getByText(MC.protocolChanged(1))).toBeTruthy();
-  expect(within(screen.getByTestId('movement-capability-squat-recurring')).getByText('Lowering · 3×')).toBeTruthy();
-  expect(within(screen.getByTestId('movement-capability-squat-resolved')).getByText('Depth')).toBeTruthy();
+  for (const suffix of ['overall', 'delta', 'scores-tempo', 'recurring', 'resolved']) {
+    expect(screen.queryByTestId(`movement-capability-squat-${suffix}`)).toBeNull();
+  }
+  expect(screen.getByText(MC.protocolChanged)).toBeTruthy();
+  expect(screen.getByText('4 form checks')).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Dec 15.*Saved check/ })).toBeTruthy();
 
   await press('movement-recent-a-1');
   expect(screen.getByTestId('movement-saved-review')).toBeTruthy();
   await press('movement-delete');
   await press('movement-delete-confirm-action');
   expect(store.deleteMovementAssessment).toHaveBeenCalledWith('a-1', expect.any(String), savedFor('a-1', 'set-1'));
-  expect(store.getMovementCapabilities).toHaveBeenCalledTimes(2);
+  expect(store.getMovementHistory).toHaveBeenCalledTimes(2);
 });
 
-test('Progress: a baseline still building and an empty history both explain themselves', async () => {
-  const building = decodeMovementCapabilities(JSON.parse(JSON.stringify(capabilities), (key, value) =>
-    key === 'overallScore' && value && typeof value === 'object' && 'status' in value ? trend(80, null, null, 'insufficient_history', null) : value));
-  const first = fakeStore([], building);
-  await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
-    onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: first.store })} />);
-  await act(async () => {});
-  expect(screen.getByTestId('movement-capability-squat-delta').props.children).toBe(MC.baselineBuilding);
-  await cleanup();
-
+test('Progress: an empty history offers the existing Form Check entry', async () => {
   const empty = fakeStore([], emptyCapabilities());
   await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
     onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: empty.store })} />);
@@ -466,7 +460,7 @@ test('Progress refuses a readable check when the initial page already marked its
 
 test('Progress: a failed load offers a retry', async () => {
   const { store } = fakeStore();
-  store.getMovementCapabilities.mockRejectedValueOnce(new Error('synthetic outage'));
+  store.getMovementHistory.mockRejectedValueOnce(new Error('synthetic outage'));
   await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
     onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
   await act(async () => {});
@@ -478,7 +472,7 @@ test('Progress: a failed load offers a retry', async () => {
 
 test('Progress: a server that doesn’t keep form checks shows no section and no error', async () => {
   const { store } = fakeStore();
-  store.getMovementCapabilities.mockRejectedValue(new ApiError(501, 'movement_assessment_persistence_unavailable', 'Not set up'));
+  store.getMovementHistory.mockRejectedValue(new ApiError(501, 'movement_assessment_persistence_unavailable', 'Not set up'));
   await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
     onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
   await act(async () => {});
@@ -502,7 +496,7 @@ test.each([false, true])('Progress quarantines duplicate IDs on refresh, includi
     await press('movement-delete');
     expect(screen.getByTestId('movement-delete-confirm-action')).toBeTruthy();
   }
-  await act(async () => { page.resolve({ items: [second, { ...second, schemaVersion: 2 }] }); });
+  await act(async () => { page.resolve({ items: [second, { ...second, schemaVersion: 3 }] }); });
   expect(screen.queryByTestId('movement-delete-confirm-action')).toBeNull();
   expect(screen.queryByTestId('movement-recent-a-2', { includeHiddenElements: true })).toBeNull();
   expect(screen.getByText(/conflicting form checks/i)).toBeTruthy();
@@ -515,30 +509,30 @@ test.each([false, true])('Progress quarantines duplicate IDs on refresh, includi
   expect(screen.queryByText(/conflicting form checks/i)).toBeNull();
 });
 
-test('Progress: a failed refresh keeps the last loaded scores, says so and offers a retry', async () => {
+test('Progress: a failed refresh keeps the last loaded dates, says so and offers a retry', async () => {
   const { store } = fakeStore([savedFor('a-1', 'set-1'), savedFor('a-2', 'set-2')], capabilities);
   await render(<StatsScreen appMode="basic" stats={ready(stats)} history={history} active={null} exercises={exercises} loadUnit="kg"
     onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
   await act(async () => {});
   expect(screen.queryByTestId('movement-capabilities-stale')).toBeNull();
 
-  store.getMovementCapabilities.mockRejectedValueOnce(new Error('synthetic outage'));
+  store.getMovementHistory.mockRejectedValueOnce(new Error('synthetic outage'));
   await press('movement-recent-a-1');
   await press('movement-delete');
   await press('movement-delete-confirm-action');
   await act(async () => {});
   const notice = within(screen.getByTestId('movement-capabilities-stale'));
   expect(notice.getByText(MC.capabilitiesStale)).toBeTruthy();
-  expect(screen.getByTestId('movement-capability-squat-overall').props.children).toBe('82');
+  expect(screen.getByText('4 form checks')).toBeTruthy();
   // The confirmed delete is not undone by the failed refresh.
   expect(screen.queryByTestId('movement-recent-a-1')).toBeNull();
   expect(screen.getByTestId('movement-recent-a-2')).toBeTruthy();
 
   await fireEvent.press(notice.getByText(MC.tryAgain));
   await act(async () => {});
-  expect(store.getMovementCapabilities).toHaveBeenCalledTimes(3);
+  expect(store.getMovementHistory).toHaveBeenCalledTimes(3);
   expect(screen.queryByTestId('movement-capabilities-stale')).toBeNull();
-  expect(screen.getByTestId('movement-capability-squat-overall').props.children).toBe('82');
+  expect(screen.getByText('4 form checks')).toBeTruthy();
 });
 
 test('Progress: a failed refresh never repeats an earlier empty answer', async () => {
@@ -547,7 +541,7 @@ test('Progress: a failed refresh never repeats an earlier empty answer', async (
     onRefresh={() => {}} onOpenHistory={() => {}} onOpenSession={() => {}} onStartWorkout={() => {}} movement={ports({ fake: null, assessments: store })} />);
   await act(async () => {});
   await press('movement-capabilities-start');
-  store.getMovementCapabilities.mockRejectedValueOnce(new Error('synthetic outage'));
+  store.getMovementHistory.mockRejectedValueOnce(new Error('synthetic outage'));
   await press('movement-close');
   await act(async () => {});
   expect(screen.queryByText(MC.emptyTitle)).toBeNull();

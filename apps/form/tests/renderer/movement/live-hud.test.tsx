@@ -35,7 +35,7 @@ async function openLive(record: boolean, permission = 'granted') {
   return { fake, camera, store };
 }
 
-test('the starting check can only count the requested live squat and never records a clip or opens a score', async () => {
+test('the starting check uses only the requested live squat and receives no automatic count', async () => {
   const fake = fakeNative({ live: true, permission: 'granted' });
   const onCount = jest.fn();
   await render(<FormCheck target={{ exerciseKind: 'squat' }} onLiveCountReview={onCount}
@@ -47,58 +47,41 @@ test('the starting check can only count the requested live squat and never recor
   await press('movement-live-stop');
   const summary = emptySummary('squat', calibrationFor(null, false), [liveRep(0)]);
   await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', summary, recordedClip: null }); });
-  expect(onCount).toHaveBeenCalledWith(expect.objectContaining({ exercise: 'squat', captureMode: 'live', source: 'live_summary', status: 'reviewed' }));
+  expect(onCount).toHaveBeenCalledWith(expect.objectContaining({ exercise: 'squat', captureMode: 'live', source: 'live_summary', estimatedRepCount: null }));
   expect(screen.queryByTestId('movement-review')).toBeNull();
   expect(fake.named('analyzeClip')).toHaveLength(0);
 });
 
-test('live HUD: the camera view anchors on tap, telemetry updates the banner, and Stop without a replay saves the live count directly', async () => {
+test('the live HUD retains only camera state and telemetry and the native count stays internal', async () => {
   const { fake, camera, store } = await openLive(false);
-  expect(camera.last()).toMatchObject({ anchorOnTap: true, plateDiameterMm: 450, plateDiameterConfirmed: true });
-  await press('movement-live-start');
-  expect(fake.named('startLiveSession')[0]!.args[0]).toMatchObject({
-    exerciseKind: 'squat', record: false, summaryHz: 5, proportions: { torsoToLeg: 0.55, femurToTibia: 1.15 },
-  });
-  expect(screen.getByTestId('movement-live-stop')).toBeTruthy();
-
+  expect(camera.last()).toMatchObject({ anchorOnTap: true, showSkeleton: false, showGuides: false,
+    showTargetZone: false, showBarPath: false });
   await act(async () => { camera.last().onPlateAnchored!({ nativeEvent: { x: 0.31, y: 0.62, diameterConfirmed: true } }); });
-  expect(text('movement-live-anchor')).toBe(MC.anchorSet);
-
-  await act(async () => { fake.emit('onLiveFrameSummary', frame()); });
-  expect(text('movement-hud-phase')).toBe(MC.hud.phases.eccentric);
-  expect(text('movement-hud-depth')).toBe(`${MC.hud.notInZone} · 120°`);
+  expect(screen.getByText(MC.anchorSet)).toBeTruthy();
+  await press('movement-live-start');
+  for (const inTargetZone of [true, false]) {
+    await act(async () => { fake.emit('onLiveFrameSummary', frame({ phase: 'eccentric', inTargetZone, kneeDeg: 74, repCount: 2,
+      processingFps: 59 })); });
+    await act(async () => { fake.emit('onLiveRepCompleted', { ...liveRep(0), sessionId: 'live-1' }); });
+    expect(text('movement-hud-phase')).toBe(MC.hud.recording);
+    expect(text('movement-hud-fps')).toBe('59');
+    expect(text('movement-hud-thermal')).toBe('nominal');
+    for (const id of ['movement-hud-depth', 'movement-hud-reps', 'movement-hud-tempo']) expect(screen.queryByTestId(id)).toBeNull();
+  }
+  await act(async () => { fake.emit('onLiveFrameSummary', frame({ sessionId: 'other', processingFps: 12 })); });
   expect(text('movement-hud-fps')).toBe('59');
-  expect(text('movement-hud-thermal')).toBe('nominal');
-  // Another session's frame never reaches this HUD.
-  await act(async () => { fake.emit('onLiveFrameSummary', frame({ sessionId: 'other', phase: 'concentric' })); });
-  expect(text('movement-hud-phase')).toBe(MC.hud.phases.eccentric);
-
-  await act(async () => { fake.emit('onLiveFrameSummary', frame({ phase: 'concentric', inTargetZone: true, kneeDeg: 74, repCount: 1, timestampSec: 2 })); });
-  await act(async () => { fake.emit('onLiveRepCompleted', { ...liveRep(0), sessionId: 'live-1' }); });
-  expect(text('movement-hud-depth')).toBe(`${MC.hud.inZone} · 74°`);
-  expect(text('movement-hud-reps')).toBe('1');
-  expect(text('movement-hud-tempo')).toBe('2.1 / 1.3 s');
-
   await press('movement-live-stop');
   expect(fake.named('stopLiveSession')[0]!.args).toEqual(['live-1']);
-  const summary = emptySummary('squat', calibrationFor(null, false), [liveRep(0), liveRep(1, { reachedTargetZone: false })]);
-  await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', summary, recordedClip: null }); });
-
-  expect(screen.getByTestId('movement-review')).toBeTruthy();
-  expect(screen.getByText(MC.liveBadge)).toBeTruthy();
-  expect(screen.getByText(MC.liveSummaryOnly)).toBeTruthy();
-  expect(text('movement-row-1-speed')).toBe(MC.uncalibrated);
-  // No replay was recorded, so there is nothing to analyse or delete, and the live count itself can be saved.
+  await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason: 'stopped', recordedClip: null,
+    summary: emptySummary('squat', calibrationFor(null, false), [liveRep(0), liveRep(1, { reachedTargetZone: false })]) }); });
   expect(fake.named('analyzeClip')).toHaveLength(0);
   expect(fake.named('disposeClip')).toHaveLength(0);
-  expect(screen.queryByTestId('movement-save-blocked')).toBeNull();
+  expect(screen.getByLabelText(MC.countPrompt).props.value).toBe('');
+  expect(screen.queryByTestId('movement-estimated-reps')).toBeNull();
+  await fireEvent.changeText(screen.getByLabelText(MC.countPrompt), '3');
   await press('movement-save');
-  expect(store.saveMovementAssessment).toHaveBeenCalledTimes(1);
-  const saved = store.saveMovementAssessment.mock.calls[0]![0];
-  expect(saved).toMatchObject({ captureMode: 'live', exerciseKind: 'squat', workoutSessionId: 'session-1', bodyScanId: 'scan-1',
-    summary: { repCount: 2, maxHorizontalDriftCm: null, meanConcentricVelocityMs: null }, barPathSummary: [] });
-  expect(saved.captureProtocol.plateCalibrated).toBe(false);
-  expect(JSON.stringify(saved)).not.toMatch(/video|clip|uri|file:|landmark|joint|poseFrames/i);
+  expect(store.saveMovementAssessment.mock.calls[0]![0]).toEqual({ schemaVersion: 2, kind: 'unscored',
+    exerciseKind: 'squat', captureMode: 'live', workoutSessionId: 'session-1', confirmedRepCount: 3 });
   expect(screen.getByText(MC.saved)).toBeTruthy();
 });
 
@@ -128,26 +111,45 @@ async function stopWith(summary: unknown, record = false) {
   return opened;
 }
 
-test('live HUD: an uncalibrated live set saves with centimetres and speed withheld, even if the tracker sent numbers', async () => {
-  const summary = emptySummary('squat', calibrationFor(null, false), [liveRep(0, { barDriftMaxM: 0.05, meanConcentricVelocityMps: 0.5 })]);
+test.each([true, false])('the live set saves without count or measurements when calibration is %s', async calibrated => {
+  const summary = emptySummary('squat', {
+    ...calibrationFor(null, false), ...(calibrated ? { calibrated: true, confirmedDiameterMm: 450, pixelsPerMeter: 350, detection: 'contour' } : {}),
+  }, [liveRep(0, { barDriftMaxM: 0.05, meanConcentricVelocityMps: 0.5 })]);
   const { store } = await stopWith(summary);
-  expect(text('movement-row-1-speed')).toBe(MC.uncalibrated);
+  expect(screen.getByLabelText(MC.countPrompt).props.value).toBe('');
+  expect(screen.queryByTestId('movement-estimated-reps')).toBeNull();
   await press('movement-save');
-  const saved = store.saveMovementAssessment.mock.calls[0]![0];
-  expect(saved.captureProtocol).toMatchObject({ plateCalibrated: false, plateDiameterMm: null });
-  expect(saved.summary).toMatchObject({ maxHorizontalDriftCm: null, meanConcentricVelocityMs: null, velocityLossPct: null });
-  expect(saved.reps.every(r => r.horizontalDriftCm === null && r.meanVelocityMs === null)).toBe(true);
+  expect(store.saveMovementAssessment.mock.calls[0]![0]).toEqual({ schemaVersion: 2, kind: 'unscored',
+    exerciseKind: 'squat', captureMode: 'live', workoutSessionId: 'session-1', confirmedRepCount: null });
 });
 
-test('live HUD: a live set with no completed reps abstains honestly and offers nothing to save', async () => {
+test('a stopped live set with no readable counts can be kept as an unscored check', async () => {
   const { store } = await stopWith(emptySummary('squat', calibrationFor(null, false), []));
-  expect(screen.getByTestId('movement-abstained')).toBeTruthy();
-  expect(text('movement-save-blocked')).toBe(MC.saveAbstained);
-  expect(screen.queryByTestId('movement-save')).toBeNull();
-  expect(store.saveMovementAssessment).not.toHaveBeenCalled();
+  expect(screen.getByLabelText(MC.countPrompt).props.value).toBe('');
+  await press('movement-save');
+  expect(store.saveMovementAssessment.mock.calls[0]![0]).toMatchObject({ confirmedRepCount: null });
 });
 
-test('live HUD: Stop with a local replay analyses the recording, reviews it as Live HUD, saves it and deletes the replay', async () => {
+test.each(['stopped', 'interrupted'] as const)('a truncated recording when capture is %s never reaches the clip counter', async reason => {
+  const { fake, store } = await openLive(true);
+  await press('movement-live-start');
+  await press('movement-live-stop');
+  await act(async () => { fake.stop.pending!.resolve({ sessionId: 'live-1', reason,
+    summary: emptySummary('squat', calibrationFor(null, false), [liveRep(0)]),
+    recordedClip: { clipId: REPLAY_CLIP, uri: 'file:///synthetic.mov', truncated: true } }); });
+  expect(fake.named('disposeClip').map(call => call.args[0])).toEqual([REPLAY_CLIP]);
+  expect(fake.named('analyzeClip')).toHaveLength(0);
+  expect(screen.queryByTestId('movement-estimated-reps')).toBeNull();
+  expect(store.saveMovementAssessment).not.toHaveBeenCalled();
+  if (reason === 'stopped') expect(screen.getByLabelText(MC.countPrompt).props.value).toBe('');
+  else {
+    expect(screen.getByText(MC.liveFailed)).toBeTruthy();
+    expect(screen.queryByText(MC.viewUnknown)).toBeNull();
+    expect(screen.queryByTestId('movement-save')).toBeNull();
+  }
+});
+
+test('live HUD: Stop with a local replay analyses the recording, uses the clip counter, saves it and deletes the replay', async () => {
   const { fake, camera, store } = await openLive(true);
   await press('movement-live-start');
   expect(fake.named('startLiveSession')[0]!.args[0]).toMatchObject({ record: true });
@@ -165,10 +167,10 @@ test('live HUD: Stop with a local replay analyses the recording, reviews it as L
 
   await act(async () => { fake.analysis.pending!.resolve(clipResult(REPLAY_CLIP, 'squat', true)); });
   expect(fake.named('disposeClip').map(c => c.args[0])).toEqual([REPLAY_CLIP]);
-  expect(screen.getByText(MC.liveBadge)).toBeTruthy();
-  expect(screen.getByTestId('movement-overlay-path-r1-eccentric')).toBeTruthy();
+  expect(screen.getByText(MC.estimatedReps(5))).toBeTruthy();
+  expect(screen.queryByTestId('movement-overlay-path-r1-eccentric')).toBeNull();
   await press('movement-save');
-  expect(store.saveMovementAssessment.mock.calls[0]![0]).toMatchObject({ captureMode: 'live', workoutSessionId: 'session-1' });
+  expect(store.saveMovementAssessment.mock.calls[0]![0]).toMatchObject({ captureMode: 'live', workoutSessionId: 'session-1', confirmedRepCount: null });
 });
 
 test('live HUD: denied camera access explains itself and never opens the camera', async () => {

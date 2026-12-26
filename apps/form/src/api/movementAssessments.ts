@@ -3,9 +3,11 @@
 // the request is refused on the device before dispatch, and every response is checked against the same contract.
 import { isNewerThanApp, isReplyWord, newerThanApp, replyFields, replyItems, sentField } from './replyFields';
 import { ApiError } from './transport';
+import { movementClaimApproved } from '../pose/approvedClaims';
 
 export const MOVEMENT_ASSESSMENT_SCHEMA_VERSION = 1 as const;
 export const MOVEMENT_CAPABILITIES_SCHEMA = 'form.movement-capabilities/v1' as const;
+export const MOVEMENT_HISTORY_SCHEMA = 'form.movement-history/v2' as const;
 export const MOVEMENT_EXERCISE_KINDS = ['squat', 'hack_squat', 'rdl', 'deadlift', 'bench_press', 'overhead_press'] as const;
 export const MOVEMENT_LIMITS = Object.freeze({ reps: 50, barPathPoints: 120, strengths: 8, issues: 12, listMax: 200,
   aspectRatio: Object.freeze([0.2, 5] as const) });
@@ -82,7 +84,21 @@ export interface MovementAssessmentInput {
   critique: MovementCritique;
   capability: MovementCapabilityScores;
 }
-export type MovementAssessmentRecord = Readonly<MovementAssessmentInput & { id: string; accountId: string; createdAt: string }>;
+type RecordIdentity = { id: string; accountId: string; createdAt: string };
+export type ScoredMovementAssessmentRecord = Readonly<MovementAssessmentInput & RecordIdentity>;
+export type UnscoredReviewV2 = {
+  schemaVersion: 2;
+  kind: 'unscored';
+  exerciseKind: MovementExerciseKind;
+  captureMode: MovementCaptureMode;
+  workoutSessionId?: string;
+  exerciseOccurrenceId?: string;
+  setId?: string;
+  setRevision?: number;
+  confirmedRepCount: number | null;
+};
+export type UnscoredReviewRecord = Readonly<UnscoredReviewV2 & RecordIdentity>;
+export type MovementAssessmentRecord = ScoredMovementAssessmentRecord | UnscoredReviewRecord;
 
 export type MovementTrendStatus = 'no_data' | 'insufficient_history' | 'trend';
 export interface MovementMetricTrend {
@@ -128,6 +144,10 @@ export interface MovementCapabilities {
   /** Lifts only a newer app can show. */
   newer?: readonly string[];
 }
+export type MovementHistory = Pick<MovementCapabilities, 'window' | 'newer'> & {
+  unscoredSave: boolean;
+  exercises: readonly (Pick<MovementExerciseCapability, 'exerciseKind' | 'assessmentCount' | 'latestAt'> & { protocolChanged: boolean })[];
+};
 
 export interface MovementListFilters { exerciseKind?: MovementExerciseKind; workoutSessionId?: string; limit?: number }
 export type MovementAssessmentRequest = (path: string, method?: string, body?: unknown, key?: string) => Promise<unknown>;
@@ -136,11 +156,12 @@ export type MovementAssessmentList = Readonly<{ items: readonly MovementAssessme
   newer?: readonly Readonly<{ id: string; setId?: unknown; exerciseOccurrenceId?: unknown }>[] }>;
 export interface MovementAssessmentStore {
   readonly identities: AssessmentIdentities;
-  saveMovementAssessment(input: MovementAssessmentInput, key: string): Promise<MovementAssessmentRecord>;
+  saveMovementAssessment(input: MovementAssessmentInput | UnscoredReviewV2, key: string): Promise<MovementAssessmentRecord>;
   listMovementAssessments(filters?: MovementListFilters, resolution?: 'afterMerge'): Promise<MovementAssessmentList>;
   getMovementAssessment(id: string): Promise<MovementAssessmentRecord>;
   deleteMovementAssessment(id: string, key: string, expected?: MovementAssessmentRecord): Promise<void>;
   getMovementCapabilities(filters?: { exerciseKind?: MovementExerciseKind }): Promise<MovementCapabilities>;
+  getMovementHistory(): Promise<MovementHistory>;
 }
 
 export class AssessmentConflict extends ApiError {
@@ -194,7 +215,8 @@ export class AssessmentIdentities {
   accept(before: IdentitySnapshot, list: MovementAssessmentList) {
     this.observe(list, before);
   }
-  receipt(record: MovementAssessmentRecord) {
+  receipt(record: MovementAssessmentRecord, reconciling = false) {
+    if (reconciling && matchesAssessment(this.known, record)) return;
     // A clean read can verify an existing record for deletion, but a new save cannot claim its ID.
     if (this.known.has(record.id)) {
       this.quarantine([record.id]);
@@ -319,10 +341,35 @@ const score = (value: unknown) => number(value, 0, 100);
 const subject = ['exerciseKind', 'captureMode', 'workoutSessionId', 'exerciseOccurrenceId', 'setId', 'setRevision', 'bodyScanId'] as const;
 
 export function decodeMovementAssessment(value: unknown, asked?: Readonly<{ accountId: string }>): MovementAssessmentRecord {
-  return checkWords(oneOf => assessment(value, asked, oneOf));
+  return checkWords(oneOf => sentField(value, 'schemaVersion') === 2 ? unscoredAssessment(value, asked, oneOf) : assessment(value, asked, oneOf));
 }
 
-function assessment(value: unknown, asked: Readonly<{ accountId: string }> | undefined, oneOf: ReadWord): MovementAssessmentRecord {
+const unscoredFields = ['schemaVersion', 'kind', 'exerciseKind', 'captureMode', 'confirmedRepCount'] as const;
+const unscoredLinks = ['workoutSessionId', 'exerciseOccurrenceId', 'setId', 'setRevision'] as const;
+function readUnscoredFields(value: unknown, required: readonly string[], asked?: Readonly<{ accountId: string }>) {
+  const row = fields(value, required, { asked, optional: unscoredLinks });
+  if (Object.keys(value as object).length !== Object.keys(row).length) throw invalid();
+  return row;
+}
+
+function unscoredAssessment(value: unknown, asked: Readonly<{ accountId: string }> | undefined, oneOf: ReadWord): UnscoredReviewRecord {
+  const row = readUnscoredFields(value, ['id', 'accountId', 'createdAt', ...unscoredFields], asked);
+  const id = sentAssessmentId(value);
+  if (!id || typeof row.accountId !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(row.accountId) || row.schemaVersion !== 2) throw invalid();
+  if (row.setRevision !== undefined && row.setId === undefined) throw invalid();
+  if ((row.exerciseOccurrenceId !== undefined || row.setId !== undefined) && row.workoutSessionId === undefined) throw invalid();
+  return Object.freeze({ id, accountId: row.accountId, createdAt: instant(row.createdAt), schemaVersion: 2,
+    kind: oneOf(row.kind, ['unscored']), exerciseKind: oneOf(row.exerciseKind, MOVEMENT_EXERCISE_KINDS),
+    captureMode: oneOf(row.captureMode, ['post_clip', 'live']),
+    confirmedRepCount: row.confirmedRepCount === null ? null : integer(row.confirmedRepCount, 1, Number.MAX_SAFE_INTEGER),
+    ...(row.workoutSessionId === undefined ? {} : { workoutSessionId: identifier(row.workoutSessionId) }),
+    ...(row.exerciseOccurrenceId === undefined ? {} : { exerciseOccurrenceId: identifier(row.exerciseOccurrenceId) }),
+    ...(row.setId === undefined ? {} : { setId: identifier(row.setId) }),
+    ...(row.setRevision === undefined ? {} : { setRevision: integer(row.setRevision, 0, Number.MAX_SAFE_INTEGER) }),
+  });
+}
+
+function assessment(value: unknown, asked: Readonly<{ accountId: string }> | undefined, oneOf: ReadWord): ScoredMovementAssessmentRecord {
   // A future schema can omit entire sections. Check the sections it still sends.
   const version = integer(sentField(value, 'schemaVersion'), MOVEMENT_ASSESSMENT_SCHEMA_VERSION, Number.MAX_SAFE_INTEGER);
   const id = sentAssessmentId(value);
@@ -477,6 +524,31 @@ export function decodeMovementCapabilities(value: unknown, asked?: Readonly<{ ac
     exercises: Object.freeze(exercises) as MovementExerciseCapability[], ...(newer.length ? { newer: newer.map(lift => lift.id) } : {}) });
 }
 
+function decodeHistory(value: unknown, accountId: string): MovementHistory {
+  if (sentField(value, 'schema') === MOVEMENT_CAPABILITIES_SCHEMA) {
+    const { exercises, window, newer } = decodeMovementCapabilities(value, { accountId });
+    return { exercises: exercises.map(({ exerciseKind, assessmentCount, latestAt, comparability }) => ({ exerciseKind, assessmentCount,
+      latestAt, protocolChanged: comparability.status === 'protocol_changed' })),
+      window, newer, unscoredSave: false };
+  }
+  const asked = { accountId };
+  const row = fields(value, ['schema', 'unscoredSave', 'window', 'exercises'], { asked });
+  if (row.schema !== MOVEMENT_HISTORY_SCHEMA || typeof row.unscoredSave !== 'boolean') throw invalid();
+  const window = fields(row.window, ['assessmentCount', 'limit', 'truncated']);
+  if (typeof window.truncated !== 'boolean') throw invalid();
+  const limit = integer(window.limit, 1, 1000);
+  const { items: exercises, newer } = replyItems('lift', array(row.exercises, 100), item => checkWords(oneOf => {
+    const exercise = fields(item, ['exerciseKind', 'assessmentCount', 'latestAt', 'protocolChanged'], { asked });
+    if (typeof exercise.protocolChanged !== 'boolean') throw invalid();
+    return { exerciseKind: oneOf(exercise.exerciseKind, MOVEMENT_EXERCISE_KINDS),
+      assessmentCount: integer(exercise.assessmentCount, 1, limit), latestAt: instant(exercise.latestAt), protocolChanged: exercise.protocolChanged };
+  }), { id: 'exerciseKind', asked });
+  const kinds = [...exercises.map(lift => lift.exerciseKind), ...newer.map(lift => lift.id)];
+  if (new Set(kinds).size !== kinds.length) throw invalid();
+  return { exercises, unscoredSave: row.unscoredSave, newer: newer.map(lift => lift.id),
+    window: { limit, assessmentCount: integer(window.assessmentCount, 0, limit), truncated: window.truncated } };
+}
+
 const mediaKey = /video|frame|image|photo|picture|pixel|jpe?g|png|heic|base64|bytes|blob|data.?url|uri|url|landmark|joint|keypoint|skeleton|exif|location|gps|media|thumbnail|snapshot|audio|recording/i;
 /** Raw media never leaves the device, not even to be refused: a payload with a media-like field is stopped here. */
 function assertDerivedOnly(value: unknown, depth = 0): void {
@@ -509,7 +581,10 @@ function listQuery(filters: MovementListFilters = {}): string {
   return query({ exerciseKind: filters.exerciseKind, workoutSessionId: filters.workoutSessionId, limit: filters.limit });
 }
 
-const withReview = (path: string) => `${path}${path.includes('?') ? '&' : '?'}include=review`;
+const movementPath = '/v1/movement-assessments';
+const withReview = (path: string, include: 'review' | 'unscored' = 'review') => `${path}${path.includes('?') ? '&' : '?'}include=${include}`;
+const unsupportedQuery = (error: unknown) => error instanceof ApiError && error.status === 422 && error.code === 'movement_assessment_invalid_input';
+const noUnscoredSave = () => new ApiError(501, 'unscored_review_unavailable', 'This check couldn’t be saved without a score.');
 
 function omitNullAngles(input: MovementAssessmentInput): MovementAssessmentInput {
   const { avgBottomElbowAngleDeg, ...summary } = input.summary;
@@ -529,6 +604,7 @@ function omitNullAngles(input: MovementAssessmentInput): MovementAssessmentInput
  */
 export function createMovementAssessmentStore(request: MovementAssessmentRequest, isCurrent: () => boolean, accountId: string): MovementAssessmentStore {
   const identities = new AssessmentIdentities();
+  const attempted = new Map<string, string>();
   // No reply about a saved assessment says it was deleted.
   const asked = Object.freeze({ accountId, deleted: false });
   const changed = (write: boolean) => new ApiError(409, 'session_changed',
@@ -540,10 +616,20 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
     return result;
   };
   const readReview = async (path: string) => {
+    try { return await call(withReview(path, 'unscored')); } catch (error) {
+      if (!unsupportedQuery(error)) throw error;
+    }
     try { return await call(withReview(path)); } catch (error) {
       // Older servers reject unknown query parameters. Keep the same filters and session on the legacy read.
-      if (!(error instanceof ApiError) || error.status !== 422 || error.code !== 'movement_assessment_invalid_input') throw error;
+      if (!unsupportedQuery(error)) throw error;
       return call(path);
+    }
+  };
+  const history = async () => {
+    const path = `${movementPath}/capabilities`;
+    try { return decodeHistory(await call(withReview(path, 'unscored')), accountId); } catch (error) {
+      if (!unsupportedQuery(error)) throw error;
+      return decodeHistory(await call(path), accountId);
     }
   };
   const readOne = (value: unknown) => {
@@ -577,10 +663,41 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
     identities,
     async saveMovementAssessment(input, key) {
       assertDerivedOnly(input);
+      if (input.schemaVersion === 2) {
+        const body = readUnscoredFields(input, unscoredFields);
+        const submitted = JSON.stringify(body);
+        if (!movementClaimApproved('unscoredSave')) throw noUnscoredSave();
+        const prior = attempted.get(key);
+        if (prior !== undefined && prior !== submitted) throw new ApiError(409, 'idempotency_conflict', 'The form check changed.');
+        try {
+          if (!(await history()).unscoredSave) throw noUnscoredSave();
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 501) throw noUnscoredSave();
+          throw error;
+        }
+        attempted.set(key, submitted);
+        let saved: MovementAssessmentRecord;
+        try {
+          saved = readOne(await call(withReview(movementPath, 'unscored'), 'POST', JSON.parse(submitted), key));
+        } catch (error) {
+          if (error instanceof ApiError && error.code === 'invalid_response') {
+            throw new ApiError(502, 'invalid_response', error.message, true);
+          }
+          throw error;
+        }
+        const sent = decodeMovementAssessment({ ...JSON.parse(submitted), id: saved.id, accountId, createdAt: saved.createdAt });
+        if (fingerprint(saved) !== fingerprint(sent)) {
+          identities.quarantine([saved.id]);
+          throw new AssessmentConflict([saved.id]);
+        }
+        identities.receipt(saved, prior !== undefined);
+        attempted.delete(key);
+        return saved;
+      }
       const save = async (body: MovementAssessmentInput) => {
         // Snapshot the submitted payload before dispatch. The decoder orders every field and trims coaching text.
         const submitted = JSON.stringify(body);
-        const saved = readOne(await call(withReview('/v1/movement-assessments'), 'POST', body, key));
+        const saved = readOne(await call(withReview(movementPath), 'POST', body, key));
         const sent = decodeMovementAssessment({ ...JSON.parse(submitted), id: saved.id, accountId, createdAt: saved.createdAt });
         if (fingerprint(saved) !== fingerprint(sent)) {
           identities.quarantine([saved.id]);
@@ -600,7 +717,7 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
     },
     async listMovementAssessments(filters, resolution) {
       const before = identities.snapshot();
-      const path = `/v1/movement-assessments${listQuery(filters)}`;
+      const path = `${movementPath}${listQuery(filters)}`;
       const raw = await readReview(path);
       let page: MovementAssessmentList;
       try {
@@ -622,7 +739,7 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
       return Object.freeze({ items: Object.freeze(items), ...(newer.length ? { newer: Object.freeze(newer) } : {}) });
     },
     async getMovementAssessment(id) {
-      const value = await readReview(`/v1/movement-assessments/${assessmentId(id)}`);
+      const value = await readReview(`${movementPath}/${assessmentId(id)}`);
       if (sentField(value, 'id') !== id) throw invalid();
       const result = readOne(value);
       identities.observe({ items: [result] });
@@ -634,7 +751,8 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
       if ((prior && prior.state !== 'readable') || (expected && (expected.id !== id || !matchesAssessment(snapshot, expected)))) {
         throw new AssessmentConflict([id]);
       }
-      fields(await call(`/v1/movement-assessments/${assessmentId(id)}`, 'DELETE', undefined, key), ['deleted', 'id'],
+      const path = `${movementPath}/${assessmentId(id)}`;
+      fields(await call(expected?.schemaVersion === 2 ? withReview(path, 'unscored') : path, 'DELETE', undefined, key), ['deleted', 'id'],
         { asked: { accountId, id, assessmentId: id, deleted: true } });
     },
     async getMovementCapabilities(filters) {
@@ -646,5 +764,6 @@ export function createMovementAssessmentStore(request: MovementAssessmentRequest
         .some(kind => kind !== filters.exerciseKind)) throw invalid();
       return result;
     },
+    getMovementHistory: history,
   } satisfies MovementAssessmentStore);
 }

@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { WorkoutSession } from '../../api/domain';
 import { matchesAssessment, type MovementAssessmentRecord } from '../../api/movementAssessments';
-import { Icon } from '../shared/icons';
 import { newerItemsCopy } from '../shared/copy';
 import { L, t } from '../shared/tokens';
 import { Notice, PlainAction, Txt } from '../shared/ui';
@@ -42,10 +41,10 @@ export function FormCheckEntry({ ports, target, assessments, sets, testID = 'for
   const shown = new Set<string>();
   for (const set of sets) {
     const record = assessments.bySet.get(set.id);
-    if (record) { badges.push({ label: `Set ${set.setNumber} · ${badgeText(record)}`, record }); shown.add(record.id); }
+    if (record) { badges.push({ label: `Set ${set.setNumber} · ${badgeText()}`, record }); shown.add(record.id); }
   }
   const occurrence = target.exerciseOccurrenceId ? assessments.byOccurrence.get(target.exerciseOccurrenceId) : undefined;
-  if (occurrence && !shown.has(occurrence.id)) badges.push({ label: badgeText(occurrence), record: occurrence });
+  if (occurrence && !shown.has(occurrence.id)) badges.push({ label: badgeText(), record: occurrence });
 
   const newer = assessments.newer.filter(check => check.exerciseOccurrenceId !== undefined
     ? check.exerciseOccurrenceId === target.exerciseOccurrenceId : sets.some(set => set.id === check.setId)).length;
@@ -62,7 +61,6 @@ export function FormCheckEntry({ ports, target, assessments, sets, testID = 'for
         <Pressable key={badge.record.id} testID={`${testID}-badge-${badge.record.id}`} accessibilityRole="button"
           accessibilityLabel={`${spoken(MC.title)}: ${badge.label}`} onPress={() => setOpen(badge.record)}
           style={({ pressed }) => [s.badge, pressed && s.pressed]}>
-          <Icon name="circle-check" size={L.icon.inline} color={t.color.success} />
           <Txt role="caption" tone="ink">{badge.label}</Txt>
         </Pressable>
       ))}
@@ -82,7 +80,7 @@ const s = StyleSheet.create({
   root: { gap: t.space.s8 },
   badge: {
     flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: t.space.s8, minHeight: L.frame.minimumTarget,
-    paddingHorizontal: t.space.s12, borderRadius: t.radius.chip, backgroundColor: t.color.successSurface,
+    paddingHorizontal: t.space.s12, borderRadius: t.radius.chip, backgroundColor: t.color.selection,
   },
   pressed: { backgroundColor: t.color.selection },
 });
