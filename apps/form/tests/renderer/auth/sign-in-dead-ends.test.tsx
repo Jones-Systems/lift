@@ -1,12 +1,17 @@
 import React from 'react';
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { Capabilities } from '../../../src/api/domain';
 import { FormResources } from '../../../src/api/resources';
 import { FormTransport } from '../../../src/api/transport';
 import { AuthFlow } from '../../../src/features/auth/AuthFlow';
 import type { PhoneChallenge } from '../../../src/features/contract';
 import { ApiError } from '../../../src/api/client';
+
+jest.mock('expo-apple-authentication', () => ({
+  isAvailableAsync: async () => true, AppleAuthenticationButton: 'AppleAuthenticationButton',
+  AppleAuthenticationButtonType: { SIGN_IN: 0 }, AppleAuthenticationButtonStyle: { WHITE_OUTLINE: 1 },
+}));
 
 afterEach(async () => { await cleanup(); });
 
@@ -142,4 +147,36 @@ test('asking for another code too often says when to try again', async () => {
   await openPhone({ resend: refused('phone_resend_limit', 429) });
   await press('Send a new code');
   expect(within(screen.getByTestId('a-phone-error')).getByText(/10 minutes/)).toBeTruthy();
+});
+
+test('closing the Facebook sheet returns to a usable sign-in page without an error', async () => {
+  const attempts: { resolve(): void; reject(error: Error): void }[] = [];
+  const facebook = jest.fn(() => new Promise<void>((resolve, reject) => { attempts.push({ resolve, reject }); }));
+  const onAuthenticated = jest.fn();
+  const configured = { status: 'configured_unverified', nativeChallenge: 'nonce-v1' };
+  await render(<AuthFlow resources={new FormResources(server().api)} notice={null}
+    capabilities={{ authentication: { ...capabilities.authentication, apple: configured, facebook: configured } } as unknown as Capabilities}
+    identity={{ apple: async () => {}, facebook }} onAuthenticated={onAuthenticated} onRetryCapabilities={jest.fn()} />);
+  const button = () => screen.getByTestId('a-signin-facebook');
+  const settle = (finish: () => void) => act(async () => { finish(); });
+  await screen.findByTestId('a-signin-facebook');
+
+  await fireEvent.press(button());
+  expect(screen.getByText('Waiting for Facebook…')).toBeTruthy();
+  await fireEvent.press(button());
+  expect(facebook).toHaveBeenCalledTimes(1);
+  await settle(() => attempts[0].reject(new ApiError(0, 'ERR_REQUEST_CANCELED', 'Facebook sign-in was canceled.')));
+  expect(screen.queryByText('Waiting for Facebook…')).toBeNull();
+  expect(screen.queryByTestId('a-signin-error')).toBeNull();
+  expect(button().props.accessibilityState).toEqual({ disabled: false, busy: false });
+  expect(onAuthenticated).not.toHaveBeenCalled();
+
+  // A real failure on the next attempt still explains itself, and does not block a third.
+  await fireEvent.press(button());
+  await settle(() => attempts[1].reject(new ApiError(401, 'invalid_facebook_response', 'Facebook sign-in could not be verified.')));
+  expect(screen.getByText('We couldn’t confirm your Facebook sign-in. Try again, or use your email.')).toBeTruthy();
+  await fireEvent.press(button());
+  await settle(() => attempts[2].resolve());
+  expect(screen.queryByTestId('a-signin-error')).toBeNull();
+  expect(onAuthenticated).toHaveBeenCalledTimes(1);
 });
