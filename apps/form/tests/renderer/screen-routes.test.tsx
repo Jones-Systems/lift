@@ -224,3 +224,11 @@ test('memberships are not offered while the server has no purchases set up', asy
   await screen.findByTestId('screen-access');
   expect(screen.queryByTestId('a-see-memberships')).toBeNull();
 });
+
+test('a temporary eligibility failure can recover without another sign-in or opening the store', async () => {
+  let reads = 0;
+  const server = await openApp({ preview: () => ++reads === 1 ? new Response('{}', { status: 503 }) : json(approved) });
+  expect(await screen.findByTestId('membership-continue')).toBeTruthy();
+  expect(server.calls.map(call => call.method)).toEqual(['GET', 'GET']);
+  expect(server.apple).toEqual([]);
+});

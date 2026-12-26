@@ -31,7 +31,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Membership screen
 
 - Map id: `membership.screen`
-- How you get there: After setup or sign-in for an approved account that has not skipped payment; Settings > Form access; Form access > See membership options
+- How you get there: Before setup if plans require Plus, otherwise after setup or sign-in for an approved account that has not skipped payment; Settings > Form access; Form access > See membership options
 - Reachable: Switch: iPhone with server preview approval or a complete sandbox configuration in `EXPO_PUBLIC_FORM_MEMBERSHIP`
 - Source: [membership/MembershipView.tsx](../src/membership/MembershipView.tsx), [membership/MembershipHost.tsx](../src/membership/MembershipHost.tsx), [membership/index.ts](../src/membership/index.ts)
 - States: unavailable; plans; Form Plus; Payment; checking access; retry Skip; active

@@ -187,7 +187,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 127 in all. 76 are in 
 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
-| Membership screen | After setup or sign-in for an approved account that has not skipped payment; Settings > Form access; Form access > See membership options | [membership/MembershipView.tsx](../src/membership/MembershipView.tsx) | Switch: iPhone with server preview approval or a complete sandbox configuration in `EXPO_PUBLIC_FORM_MEMBERSHIP` |
+| Membership screen | Before setup if plans require Plus, otherwise after setup or sign-in for an approved account that has not skipped payment; Settings > Form access; Form access > See membership options | [membership/MembershipView.tsx](../src/membership/MembershipView.tsx) | Switch: iPhone with server preview approval or a complete sandbox configuration in `EXPO_PUBLIC_FORM_MEMBERSHIP` |
 
 ## [Apple Health](wearables-health.md)
 

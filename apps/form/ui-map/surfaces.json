@@ -7829,7 +7829,7 @@
         }
       ],
       "entryPoints": [
-        "After setup or sign-in for an approved account that has not skipped payment",
+        "Before setup if plans require Plus, otherwise after setup or sign-in for an approved account that has not skipped payment",
         "Settings > Form access",
         "Form access > See membership options"
       ],

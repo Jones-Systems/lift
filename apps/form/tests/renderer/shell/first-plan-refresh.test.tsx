@@ -581,6 +581,12 @@ test.each([true, false])('Skip unlocks plan reads on a gated server, setup finis
   let allowed = false;
   const early = async () => allowed ? json({ items: [starter] }) : json({ error: 'subscription_required' }, 402);
   server.next['GET /v1/plans'] = [early, early];
+  const workoutReads: boolean[] = [];
+  const readWorkout = async () => {
+    workoutReads.push(allowed);
+    return allowed ? json({ session: null }) : json({ error: 'subscription_required' }, 402);
+  };
+  server.next['GET /v1/workout-sessions/active'] = [readWorkout, readWorkout];
   server.next['GET /v1/me/plus-preview'] = [async () => json(preview)];
   server.next['POST /v1/me/plus-preview'] = [async () => {
     allowed = true;
@@ -597,6 +603,7 @@ test.each([true, false])('Skip unlocks plan reads on a gated server, setup finis
   await press('membership-continue');
   await press('membership-skip');
   expect(allowed).toBe(true);
+  if (finished) expect(workoutReads).toContain(true);
   if (!finished) {
     await buildPlan();
     await press('a-go-today');

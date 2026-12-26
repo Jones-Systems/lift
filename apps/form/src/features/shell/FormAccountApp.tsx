@@ -467,7 +467,14 @@ export function FormAccountApp(props: FormAccountAppProps) {
   const readPreview = useCallback(async (accountId: string) => {
     if (!probePreview) return null;
     // This optional endpoint may be absent on older servers.
-    return resources.plusPreview(accountId).catch(() => null);
+    const guard = resources.api.captureAuthContext();
+    try { return await resources.plusPreview(accountId); }
+    catch (error) {
+      if (error instanceof ApiError && error.status >= 500 && guard.isCurrent()) {
+        return resources.plusPreview(accountId).catch(() => null);
+      }
+      return null;
+    }
   }, [probePreview, resources]);
   /** Starts a new session epoch: anything still in flight from before belongs to an earlier session. */
   const loadAccount = useCallback(async () => {
@@ -549,10 +556,13 @@ export function FormAccountApp(props: FormAccountAppProps) {
     try {
       const [account, entitlements] = await Promise.all([scoped.account(), scoped.entitlements()]);
       if (!accountSession.isCurrentSession()) return;
-      const settings = await scoped.settings().catch(() => null);
+      const [settings, recoveredPreview] = await Promise.all([
+        scoped.settings().catch(() => null),
+        probePreview && !latest.current.plusPreview ? scoped.plusPreview(who.accountId).catch(() => null) : null,
+      ]);
       if (!accountSession.isCurrentSession() || account.accountId !== who.accountId || entitlements.accountId !== who.accountId) return;
       commitFor(who, (d) => ({
-        ...d, account, settings: settings && settings.accountId === who.accountId ? settings : d.settings,
+        ...d, account, plusPreview: d.plusPreview ?? recoveredPreview, settings: settings && settings.accountId === who.accountId ? settings : d.settings,
         // A setup refresh can finish after a newer membership confirmation.
         entitlements: before === previewConfirmations.current ? entitlements : d.entitlements,
       }));
@@ -563,7 +573,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       // The plans were not read again either, so Plans offers Try again.
       if (read > planReads.current.shown) commitFor(who, (d) => ({ ...d, plansError: errorCopy(error) }));
     }
-  }, [accountSession, actor, commitFor, loadPlans, unauthenticatedFor]);
+  }, [accountSession, actor, commitFor, loadPlans, probePreview, unauthenticatedFor]);
 
   /* ---------------- account writes (revision-guarded) ---------------- */
 
@@ -660,11 +670,11 @@ export function FormAccountApp(props: FormAccountAppProps) {
   useEffect(() => {
     if (phase !== 'ready' || !accountSession?.isCurrentSession() || !data.plusPreview || data.plusPreview.skipped ||
       offeredPreview.current === accountSession.sessionGeneration || !renderMembership) return;
-    offeredPreview.current = accountSession.sessionGeneration;
-    if (activeRoutes.current.length === 1 && activeRoutes.current[0].name === 'home') {
+    if (routes.length === 1 && routes[0].name === 'home' && activeRoutes.current === routes) {
       openAccountFeature('membership', renderMembership, 'Today');
+      if (activeRoutes.current.at(-1)?.name === 'membership') offeredPreview.current = accountSession.sessionGeneration;
     }
-  }, [phase, accountSession, data.plusPreview, renderMembership]);
+  }, [phase, accountSession, data.plusPreview, renderMembership, routes]);
 
   /* ---------------- render by phase ---------------- */
 
