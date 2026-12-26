@@ -286,11 +286,14 @@ export class Domain {
       return result;
     }).immediate();
   }
+  /** Runs inside the write, before a plan is archived. The schedule uses it to keep the days that used the plan. */
+  beforePlanArchive: ((accountId: string, planId: string) => void) | undefined;
   archivePlan(accountId: string, id: string, expected: number) {
     assertAccountActive(this.db, accountId);
     const current = this.plan(accountId, id); revision(current.revision, expected);
     if ('schema' in current) this.requireSourcePrescription();
     if (current.archived) throw new DomainError(409, 'plan_archived');
+    this.beforePlanArchive?.(accountId, id);
     this.db.prepare('UPDATE plans SET archived=1,revision=revision+1,updated_at=? WHERE account_id=? AND id=?').run(now(), accountId, id);
     this.db.prepare('INSERT INTO plan_revisions VALUES (?,?,?,?,?)')
       .run(accountId, id, current.revision + 1, JSON.stringify({ ...stored(storedPlanFields, 'schema' in current

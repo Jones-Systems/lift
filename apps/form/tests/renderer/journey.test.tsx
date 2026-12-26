@@ -209,6 +209,23 @@ test('a first day from sign-up to Progress survives lost replies, a crashing ser
     ...Array(8).fill(['confirmed', 12, 0.5]), ...Array(2).fill(['confirmed', 12, 0]),
   ]);
   expect(stats).toMatchObject({ completedSessions: 1, confirmedSets: 10 });
+
+  // Reopen from the actual saved plans and history, including after another device archives the next workout.
+  const next = async (plan: Plan) => {
+    await cleanup(); await openApp(); await tap('a-today-primary'); await shows('screen-workout-start');
+    await until('the next workout from history', () => {
+      const state = screen.queryByTestId('a-start-plan-' + plan.id)?.props.accessibilityState;
+      return ready('a-start') && (state?.selected ?? state?.checked) === true;
+    });
+  };
+  const second = plans.items.find(plan => plan.name === 'Full body B')!;
+  await next(second);
+  const transport = transportFor({ closed: false });
+  expect(await transport.restore()).toBe(true);
+  expect((await new FormResources(transport).archivePlan(second, 'archive-next')).archived).toBe(true);
+  await next(plans.items.find(plan => plan.name === 'Full body C')!);
+  expect(screen.queryByTestId('a-start-plan-' + second.id)).toBeNull();
+  expect(await saved('/v1/history')).toEqual(history);
 }, 120_000);
 
 // Use the authenticated adapter to reach the last question before the check. From there use the actual screens.

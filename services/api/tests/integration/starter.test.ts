@@ -6,6 +6,9 @@ import { createCanonicalAccountWriter } from '../../src/integration/account-modu
 import { createFirstPlanHost } from '../../src/integration/first-plan/index.js';
 import { createStarterPreparation } from '../../src/integration/first-plan/starter.js';
 import { selectFirstPlan } from '../../src/planning/first-plan/index.js';
+import { installedAppView } from '../../src/schedule/installed-app.js';
+import { createScheduleService } from '../../src/schedule/service.js';
+import { decodeSchedule } from '../schedule/installed-app-decoder.js';
 import type { Preferences, Profile } from '../../src/schemas.js';
 import { fixture as accountFixture } from './account-modules/fixture.js';
 
@@ -87,6 +90,36 @@ test('an app that can take turns gets the whole week in one save, and a replay a
   await assert.rejects(host.create(actor, confirmation, 'week'), { code: 'idempotency_mismatch' });
   await assert.rejects(host.create(actor, { ...confirmation, workouts: 'other' as 'rotation-v1' }, 'bad'), { code: 'invalid_request' });
   assert.deepEqual(domain.plans(actor.accountId), saved);
+});
+
+test('a saved starter week keeps a finished session through archive, including on an older app', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-03-03T15:00:00.000Z') });
+  const { db, actor, domain, host } = fixture(t), account = actor.accountId;
+  const schedule = createScheduleService(domain), writer = createCanonicalAccountWriter(db);
+  const write = <T>(effect: () => T) => writer.lifecycle.withActiveWrite(actor, effect);
+  const { plan } = await host.create(actor, { ...confirmation, workouts: 'rotation-v1' }, 'week');
+  const week = domain.plans(account).sort((a, b) => a.name.localeCompare(b.name));
+  assert.deepEqual(week.map(row => row.name), ['Full body A', 'Full body B', 'Full body C']);
+  const from = '2027-03-03', read = () => schedule.read(account, { from, to: '2027-05-03' });
+  assert.equal(read().derived, true);
+  write(() => schedule.putTemplate(account, { zone: 'UTC', expectedRevision: 0,
+    template: week.map((row, i) => ({ planId: row.id, weekday: i + 3 })) }));
+  const workout = write(() => {
+    const started = domain.startSession(account, plan.id, plan.revision);
+    domain.createSet(account, started.id, { occurrenceId: started.occurrences[0]!.id, expectedRevision: started.revision,
+      setNumber: 1, reps: 8, weightKg: 5, status: 'confirmed' });
+    return domain.completeSession(account, started.id, started.revision + 1);
+  });
+  const before = read();
+  assert.deepEqual(before.days.slice(0, 3).map(day => [day.planId, day.status]),
+    [[plan.id, 'done'], [week[1]!.id, 'planned'], [week[2]!.id, 'planned']]);
+  write(() => domain.archivePlan(account, plan.id, plan.revision));
+  const after = read();
+  assert.deepEqual(after.days, before.days.filter(day => day.planId !== plan.id || day.status === 'done'));
+  assert.deepEqual(domain.history(account, 1).items, [workout]);
+  assert.deepEqual(decodeSchedule(installedAppView(after)).days.map(day => [day.planId, day.date, day.status]),
+    after.days.map(day => [day.planId, day.date, day.status]));
+  assert.throws(() => schedule.read(account, { from, to: '2027-05-04' }), { code: 'schedule_range_too_large' });
 });
 
 test('a later workout must verify its sources synchronously before any part of the week is saved', async t => {
