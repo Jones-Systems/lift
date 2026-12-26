@@ -3,7 +3,7 @@ import { StyleSheet, View, useWindowDimensions, type ScrollView } from 'react-na
 import { haptic } from '../../../features/shared/motion';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { Caption, Link, s } from '../../groups/ui';
-import { Type } from '../../kit';
+import { Words } from './lettering';
 import { useStudioFontScale } from '../../typeScale';
 import { HorizonScroll } from './HorizonScroll';
 import { together } from './horizon.tokens';
@@ -34,7 +34,7 @@ export function People({ theme, room, change, manage }: PeopleProps) {
   return (
     <HorizonScroll scroll={scroll} style={[styles.page, { paddingHorizontal: padding }]} testID="crew-people">
       <View style={styles.intro}>
-        <Type theme={theme} role="title">{shown.length ? 'Who’s here' : 'Room for company'}</Type>
+        <Words theme={theme} role="title">{shown.length ? 'Who’s here' : 'Room for company'}</Words>
         <Caption theme={theme}>{shown.length ? '' : 'Nobody is listed yet, and that’s fine. '}Everyone here is a fictional adult.</Caption>
       </View>
       <PeopleCluster theme={theme} shown={shown} alias={room.alias} open={open === 'invite' ? undefined : open} select={setOpen}

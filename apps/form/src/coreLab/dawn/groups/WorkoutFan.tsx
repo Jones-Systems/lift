@@ -16,10 +16,10 @@ export type FanRay = { key: string; reps: number; group?: number; lit?: boolean 
 const reachOf = (reps: number) => 0.24 + 0.76 * (1 - Math.exp(-reps / 11));
 
 /** Degrees from straight up for every ray, with a little air between exercises. */
-export function fanAngles(rays: readonly FanRay[]) {
+export function fanAngles(rays: readonly FanRay[], spread = 170) {
   const breaks = rays.map((ray, i) => i > 0 && ray.group !== rays[i - 1].group ? 0.55 : 0);
   const units = rays.length + breaks.reduce((sum: number, gap) => sum + gap, 0);
-  const step = Math.min(33, 170 / Math.max(1, units));
+  const step = Math.min(33, spread / Math.max(1, units));
   let at = -units / 2;
   return { step, angles: rays.map((_, i) => { at += breaks[i]; const angle = (at + 0.5) * step; at += 1; return angle; }) };
 }
@@ -36,40 +36,55 @@ function Petal({ breadth, reach, lit }: { breadth: number; reach: number; lit: n
   );
 }
 
-function Ray({ index, angle, breadth, radius, sun, stretch, ray, wait, grow, number }: {
-  index: number; stretch: number; angle: number; breadth: number; radius: number; sun: number; ray: FanRay; wait: number; grow: boolean; number?: TextStyle;
-}) {
+type RayProps = {
+  index: number; angle: number; breadth: number; radius: number; sun: number; stretch: number; ray: FanRay; wait: number; grow: boolean;
+};
+/** Opens from behind the sun, then follows its reps and makes room for its neighbors. */
+function useRay({ angle, radius, sun, stretch, ray, wait, grow }: RayProps) {
   const reduced = useReduceMotion();
   const lit = ray.lit ?? true;
   const target = Math.min(1, (sun + (radius - sun) * reachOf(ray.reps) * stretch * (lit ? 1.06 : 0.92)) / radius);
   const start = grow && !reduced;
   const open = useSharedValue(start ? sun * 0.8 / radius : target);
   const turn = useSharedValue(angle);
-  const light = useSharedValue(lit ? 1 : 0);
   const first = useRef(start);
   useEffect(() => {
     const opening = first.current;
     first.current = false;
-    if (reduced) { open.value = target; turn.value = angle; light.value = lit ? 1 : 0; return; }
+    if (reduced) { open.value = target; turn.value = angle; return; }
     open.value = opening ? withDelay(wait, withSpring(target, lift)) : withSpring(target, lift);
     turn.value = withSpring(angle, lift);
-    light.value = withTiming(lit ? 1 : 0, { duration: 220 });
-  }, [angle, lit, light, open, reduced, target, turn, wait]);
-  useEffect(() => () => { cancelAnimation(open); cancelAnimation(turn); cancelAnimation(light); }, [open, turn, light]);
+  }, [angle, open, reduced, target, turn, wait]);
+  useEffect(() => () => { cancelAnimation(open); cancelAnimation(turn); }, [open, turn]);
+  return { open, turn, lit, reduced };
+}
+
+function Ray(props: RayProps) {
+  const { index, breadth, radius } = props;
+  const { open, turn, lit, reduced } = useRay(props);
+  const light = useSharedValue(lit ? 1 : 0);
+  useEffect(() => {
+    light.value = reduced ? Number(lit) : withTiming(Number(lit), { duration: 220 });
+    return () => cancelAnimation(light);
+  }, [light, lit, reduced]);
   const wedge = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }, { scaleY: Math.max(0.01, open.value) }] }));
   const glow = useAnimatedStyle(() => ({ opacity: light.value }));
-  const tip = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${turn.value}deg` }, { translateY: -open.value * radius - 11 }, { rotate: `${-turn.value}deg` }],
-  }));
   return (
-    <>
-      <Animated.View style={[{ position: 'absolute', left: -breadth, top: -radius, width: breadth * 2, height: radius * 2 }, wedge]}>
-        <Petal breadth={breadth} reach={radius} lit={null} />
-        <Animated.View style={[StyleSheet.absoluteFill, glow]}><Petal breadth={breadth} reach={radius} lit={index} /></Animated.View>
-      </Animated.View>
-      {number && <Animated.View style={[styles.tip, tip]}><Text style={number}>{ray.reps}</Text></Animated.View>}
-    </>
+    <Animated.View style={[{ position: 'absolute', left: -breadth, top: -radius, width: breadth * 2, height: radius * 2 }, wedge]}>
+      <Petal breadth={breadth} reach={radius} lit={null} />
+      <Animated.View style={[StyleSheet.absoluteFill, glow]}><Petal breadth={breadth} reach={radius} lit={index} /></Animated.View>
+    </Animated.View>
   );
+}
+
+/** The reps ride on the end of their ray, in front of everything else. */
+function Tip({ number, ...props }: RayProps & { number: TextStyle }) {
+  const { radius } = props;
+  const { open, turn } = useRay(props);
+  const ride = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${turn.value}deg` }, { translateY: -open.value * radius - 12 }, { rotate: `${-turn.value}deg` }],
+  }));
+  return <Animated.View style={[styles.tip, ride]}><Text style={number}>{props.ray.reps}</Text></Animated.View>;
 }
 
 /** Two easy reps when `beat` or the movement changes, then the figure rests. */
@@ -116,12 +131,14 @@ export function WorkoutFan({ rays, height, movement, arriving = false, beat = 0,
   const reduced = useReduceMotion();
   const id = useId().replace(/[^A-Za-z0-9_-]/g, '');
   const ground = Math.round(height * 0.13);
-  const reach = height - ground - (numbers ? 26 : 5);
+  // Beside words, the whole fan is smaller and leans away from them.
+  const reach = (height - ground - (numbers ? 26 : 5)) * (behind ? 0.84 : 1);
   const sun = reach * (numbers ? 0.46 : 0.5);
-  const figure = Math.round(height * (numbers ? 0.84 : 0.92));
+  const figure = Math.round(height * (numbers ? 0.72 : behind ? 0.8 : 0.92));
   // A finished workout fills its sky. While sets are still changing, every rep keeps the same length.
   const stretch = numbers ? 1 : 0.95 / reachOf(Math.max(1, ...rays.map(ray => ray.reps)));
-  const { step, angles } = fanAngles(rays);
+  const { step, angles } = fanAngles(rays, behind ? 100 : 170);
+  const lean = behind ? -10 : 0;
   const breadth = Math.max(2, Math.tan(step * 0.45 * Math.PI / 180) * reach);
   const settled = useRef(false);
   useEffect(() => { settled.current = true; }, []);
@@ -131,8 +148,12 @@ export function WorkoutFan({ rays, height, movement, arriving = false, beat = 0,
     return () => cancelAnimation(wake);
   }, [arriving, reduced, wake]);
   const rising = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - wake.value) * sun * 1.3 }] }));
-  const left = behind ?? '50%';
   const gap = Math.min(85, 700 / Math.max(1, rays.length));
+  const left = behind ?? '50%';
+  const of = (ray: FanRay, i: number): RayProps => ({
+    ray, index: i, angle: angles[i] + lean, breadth, radius: reach, sun, stretch,
+    grow: arriving || settled.current, wait: arriving && !settled.current ? 220 + i * gap : 0,
+  });
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden
       style={[styles.sky, behind ? StyleSheet.absoluteFill : { height }]}>
@@ -154,10 +175,7 @@ export function WorkoutFan({ rays, height, movement, arriving = false, beat = 0,
             </Defs>
             <Circle r={1.5} fill={`url(#fan-bloom${id})`} />
           </Svg>
-          {rays.map((ray, i) => (
-            <Ray key={ray.key} index={i} ray={ray} angle={angles[i]} breadth={breadth} radius={reach} sun={sun} stretch={stretch}
-              grow={arriving || settled.current} wait={arriving && !settled.current ? 220 + i * gap : 0} number={numbers} />
-          ))}
+          {rays.map((ray, i) => <Ray key={ray.key} {...of(ray, i)} />)}
           <Svg width={sun * 2} height={sun * 2} viewBox="-50 -50 100 100" style={{ position: 'absolute', left: -sun, top: -sun }}>
             <Defs>
               <RadialGradient id={`fan-sun${id}`} cx="40%" cy="26%" r="75%">
@@ -175,6 +193,7 @@ export function WorkoutFan({ rays, height, movement, arriving = false, beat = 0,
       <View style={[styles.center, { left, bottom: ground * 0.7 - figure * 14 / 240, marginLeft: -figure / 2 }]}>
         <Mover movement={movement} size={figure} beat={beat} reps={reps} wait={arriving ? 260 : 0} />
       </View>
+      {numbers && <View style={[styles.center, { left, bottom: ground }]}>{rays.map((ray, i) => <Tip key={ray.key} {...of(ray, i)} number={numbers} />)}</View>}
     </View>
   );
 }

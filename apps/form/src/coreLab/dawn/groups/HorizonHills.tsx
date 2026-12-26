@@ -48,8 +48,8 @@ function Land({ colors, art }: { colors: Scenery; art: Landscape }) {
 
 export function Hills({ colors, art, paper, height }: { colors: Scenery; art: Landscape; paper: string; height: number }) {
   return (
-    <View style={[styles.hills, { height }]}>
-      <Svg width="100%" height="100%" viewBox="0 0 390 66" preserveAspectRatio="none" style={styles.open}>
+    <View style={[styles.hills, { height: height * horizon.peak }]}>
+      <Svg width="100%" height="100%" viewBox="0 -16 390 82" preserveAspectRatio="none">
         <Land colors={colors} art={art} />
         <Path d={curve} fill={paper} />
       </Svg>
@@ -59,11 +59,13 @@ export function Hills({ colors, art, paper, height }: { colors: Scenery; art: La
 
 export function Clouds({ colors, art }: { colors: Scenery; art: Landscape }) {
   if (art === 'moon') return (
-    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-      {[['46%', 20], ['58%', 74], ['66%', 40], ['93%', 62], ['86%', 86]].map(([x, y]) => (
-        <Svg key={x} x={x} y={y} width={14} height={16}><Path fill={colors.cloud} d="M6 0Q7 7 12 8Q7 9 6 16Q5 9 0 8Q5 7 6 0" /></Svg>
+    <>
+      {horizon.stars.map(([left, top]) => (
+        <View key={left} style={[styles.star, { left, top }]}>
+          <Svg width={14} height={16}><Path fill={colors.cloud} d="M6 0Q7 7 12 8Q7 9 6 16Q5 9 0 8Q5 7 6 0" /></Svg>
+        </View>
       ))}
-    </Svg>
+    </>
   );
   return (
     <View style={styles.cloud}>
@@ -119,7 +121,7 @@ export function Birds({ beat, color, still, short }: { beat: number; color: stri
 
 const styles = StyleSheet.create({
   hills: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  open: { overflow: 'visible' },
   cloud: { position: 'absolute', right: horizon.cloud.right, top: horizon.cloud.top },
+  star: { position: 'absolute' },
   birds: { position: 'absolute', left: horizon.birds.left },
 });

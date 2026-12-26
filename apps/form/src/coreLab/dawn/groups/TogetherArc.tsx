@@ -140,9 +140,9 @@ export function TogetherArc({ theme, room, arrivals, preparing = false }: {
       style={[styles.scene, { height: base + size.hills }]}>
       <View style={[styles.center, { top: base }]} pointerEvents="none">
         <View style={{ position: 'absolute', left: -base, top: -base }}>
-          <Svg width={base * 2} height={base * 2}><Circle cx={base} cy={base} r={base} fill={crew.color.warmSoft} /></Svg>
+          <Svg width={base * 2} height={base * 2}><Circle cx={base} cy={base} r={base} fill={colors.dome} /></Svg>
         </View>
-        {places.map((place, i) => <Beam key={i} index={i} angle={place.angle} open={i < count} length={size.radius} half={size.face * 0.4} color={crew.color.warm} />)}
+        {places.map((place, i) => <Beam key={i} index={i} angle={place.angle} open={i < count} length={size.radius} half={size.face * 0.4} color={colors.beam} />)}
         {places.slice(1).map((place, i) => (
           <Beam key={'full' + i} index={reached ? 2 + i * 0.6 : 0} angle={(place.angle + places[i].angle) / 2} open={reached}
             length={base - v3.space.s8} half={v3.space.s4} color={crew.color.sun} />
@@ -159,7 +159,7 @@ export function TogetherArc({ theme, room, arrivals, preparing = false }: {
         {places.slice(count).map((place, i) => (
           <View key={i} style={[styles.open, {
             left: place.x - face / 2 + 3, top: place.y - face / 2 + 3, width: face - 6, height: face - 6,
-            backgroundColor: preparing && i === 0 ? crew.color.warm : theme.paper, borderColor: preparing && i === 0 ? crew.color.sunDeep : together.dash,
+            backgroundColor: preparing && i === 0 ? crew.color.warm : colors.seat, borderColor: preparing && i === 0 ? crew.color.sunDeep : together.dash,
           }]} />
         ))}
         {arrivals.map((item, i) => (

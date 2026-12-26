@@ -8,7 +8,7 @@ import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { Theme } from '../../contract';
 import { Face } from '../../groups/art';
-import { Type } from '../../kit';
+import { Words } from './lettering';
 import { useStudioFontScale } from '../../typeScale';
 import { crew } from './crew.tokens';
 import { people } from './horizon.tokens';
@@ -30,7 +30,7 @@ function Friend({ theme, who, you, size, open, press }: {
     <PressFeedback accessibilityLabel={you ? `${who}, you` : who} accessibilityHint="Shows how they are today"
       accessibilityState={{ expanded: open }} onPress={press} style={styles.friend}>
       <Animated.View style={[styles.rim, { borderColor: rim }, raised]}><Face who={who} size={size} /></Animated.View>
-      <Type theme={theme} role="strong" style={styles.name}>{who}{you ? ' (you)' : ''}</Type>
+      <Words theme={theme} role="strong" style={styles.name}>{who}{you ? ' (you)' : ''}</Words>
     </PressFeedback>
   );
 }
@@ -72,7 +72,7 @@ export function PeopleCluster({ theme, shown, alias, open, select, invite, panel
             <View style={[styles.empty, { width: size + people.ring * 2, height: size + people.ring * 2, borderColor: theme.action, backgroundColor: theme.paper }]}>
               <Icon name="plus" size={30} color={theme.action} />
             </View>
-            <Type theme={theme} role="strong" color={theme.action} style={styles.name}>Invite a sample member</Type>
+            <Words theme={theme} role="strong" color={theme.action} style={styles.name}>Invite a sample member</Words>
           </PressFeedback>
         </Rise>
       )}

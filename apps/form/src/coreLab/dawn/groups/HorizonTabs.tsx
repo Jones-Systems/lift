@@ -1,13 +1,13 @@
-import { useEffect, useId, useState } from 'react';
-import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { Theme } from '../../contract';
 import { choiceProps } from '../../groups/choices';
-import { Type } from '../../kit';
+import { Words } from './lettering';
 import { useStudioFontScale } from '../../typeScale';
 import { crew } from './crew.tokens';
 import { horizon } from './horizon.tokens';
@@ -15,36 +15,49 @@ import { lift } from './motion';
 
 export type TabItem<T extends string> = { id: T; label: string };
 
-/** A floating pill that rests on the horizon. One soft marker slides to the chosen page. */
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * A floating pill that rests on the horizon, with one soft marker that slides to the chosen page. Each tab is as wide as
+ * its own word needs, and tabs that no longer fit side by side take a second row.
+ */
 export function HorizonTabs<T extends string>({ theme, items, selected, select, panel }: {
   theme: Theme; items: readonly TabItem<T>[]; selected: T; select(id: T): void; panel: string;
 }) {
   const reduced = useReduceMotion();
-  const { width: screen } = useWindowDimensions();
-  // Labels that no longer fit side by side wrap at their own width, and the choice is painted on the tab itself.
-  const wrapped = useStudioFontScale() * 320 > screen * 1.25;
-  const [width, setWidth] = useState(0);
-  const at = items.findIndex(item => item.id === selected);
-  const step = width / items.length;
-  const place = useSharedValue(at);
+  const scale = useStudioFontScale();
+  const [boxes, setBoxes] = useState<Partial<Record<T, Box>>>({});
+  const box = boxes[selected];
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const width = useSharedValue(0);
+  const height = useSharedValue(0);
+  const placed = useRef(selected);
   useEffect(() => {
-    place.value = reduced ? at : withSpring(at, lift);
-    return () => cancelAnimation(place);
-  }, [at, reduced, place]);
-  const sliding = useAnimatedStyle(() => ({ transform: [{ translateX: place.value * step }] }));
-  const painted = wrapped || !width;
+    if (!box) return;
+    // Only a new choice slides. The first layout and any resize put the marker straight where it belongs.
+    const slide = !reduced && placed.current !== selected;
+    placed.current = selected;
+    const to = (value: number) => slide ? withSpring(value, lift) : value;
+    x.value = to(box.x);
+    y.value = to(box.y);
+    width.value = to(box.width);
+    height.value = to(box.height);
+  }, [box, selected, reduced, x, y, width, height]);
+  const marker = useAnimatedStyle(() => ({ width: width.value, height: height.value, transform: [{ translateX: x.value }, { translateY: y.value }] }));
   return (
     <View style={[styles.pill, { backgroundColor: theme.card, shadowColor: crew.color.shadow }]}>
-      <View accessibilityRole="tablist" accessibilityLabel="Group pages" style={[styles.row, wrapped && styles.wrapped]}
-        onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-        {!painted && <Animated.View style={[styles.marker, { width: step, backgroundColor: theme.soft }, sliding]} />}
+      <View accessibilityRole="tablist" accessibilityLabel="Group pages" style={styles.row}>
+        <Animated.View style={[styles.marker, { backgroundColor: theme.soft }, marker]} />
         {items.map(item => {
           const active = item.id === selected;
           return (
             <PressFeedback key={item.id} accessibilityLabel={item.label} nativeID={`${panel}-${item.id}`}
               {...choiceProps('tab', active, () => select(item.id))} {...(Platform.OS === 'web' && { 'aria-controls': panel })}
-              style={[styles.tab, !wrapped && styles.even, painted && active && { backgroundColor: theme.soft }]}>
-              <Type theme={theme} role="strong" color={active ? theme.action : theme.muted} style={styles.label}>{item.label}</Type>
+              onLayout={event => { const { layout } = event.nativeEvent; setBoxes(old => ({ ...old, [item.id]: layout })); }}
+              // Room for the whole word, so it moves to a second row before it would ever break in the middle.
+              style={[styles.tab, { minWidth: item.label.length * horizon.tab.letter * scale + v3.space.s16 }]}>
+              <Words theme={theme} role="strong" color={active ? theme.action : theme.muted} style={styles.label}>{item.label}</Words>
             </PressFeedback>
           );
         })}
@@ -74,10 +87,8 @@ const styles = StyleSheet.create({
     shadowOpacity: horizon.shadow.opacity, shadowRadius: horizon.shadow.radius, shadowOffset: { width: 0, height: horizon.shadow.y }, elevation: horizon.shadow.lift,
   },
   veil: { position: 'absolute', left: 0, right: 0, top: 0, height: horizon.veil, zIndex: 1 },
-  row: { flexDirection: 'row' },
-  wrapped: { flexWrap: 'wrap', justifyContent: 'center' },
-  marker: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: crew.radius.card },
-  tab: { minHeight: v3.size.touchMinimum, borderRadius: crew.radius.card, alignItems: 'center', justifyContent: 'center', paddingHorizontal: v3.space.s12 },
-  even: { flex: 1, paddingHorizontal: v3.space.s4 },
+  row: { flexDirection: 'row', flexWrap: 'wrap' },
+  marker: { position: 'absolute', left: 0, top: 0, borderRadius: crew.radius.card },
+  tab: { minHeight: v3.size.touchMinimum, borderRadius: crew.radius.card, alignItems: 'center', justifyContent: 'center', paddingHorizontal: v3.space.s8, flexGrow: 1 },
   label: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt22, textAlign: 'center' },
 });

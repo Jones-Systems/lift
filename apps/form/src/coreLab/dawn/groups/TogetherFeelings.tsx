@@ -6,7 +6,7 @@ import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { Theme } from '../../contract';
 import { choiceProps } from '../../groups/choices';
-import { Type } from '../../kit';
+import { Words } from './lettering';
 import { useStudioFontScale } from '../../typeScale';
 import { crew } from './crew.tokens';
 import { together } from './horizon.tokens';
@@ -51,7 +51,7 @@ export function TogetherFeelings({ theme, label, feeling, choose }: {
             tabIndex={!feeling && i === 0 ? 0 : choice.tabIndex}
             style={large ? styles.beside : styles.pick}>
             <Sun theme={theme} feeling={option} selected={selected} />
-            <Type theme={theme} role="strong" color={selected ? theme.action : theme.ink} style={[styles.words, large && styles.start]}>{option}</Type>
+            <Words theme={theme} role="noteStrong" color={selected ? theme.action : theme.ink} style={[styles.words, large && styles.start]}>{option}</Words>
           </PressFeedback>
         );
       })}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, findNodeHandle, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedProps, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
@@ -11,6 +11,7 @@ import { Caption } from '../../groups/ui';
 import { useStudioFontScale } from '../../typeScale';
 import { chat } from './chat.tokens';
 import { crew } from './crew.tokens';
+import { Words } from './lettering';
 import { lift, Rise } from './motion';
 
 const Ray = Animated.createAnimatedComponent(Path);
@@ -40,15 +41,17 @@ function Fan({ height }: { height: number }) {
   );
 }
 
-function Tile({ theme, label, detail, index, row, art, onPress, children }: {
-  theme: Theme; label: string; detail: string; index: number; row: boolean; art: number; onPress(): void; children: ReactNode;
+function Tile({ theme, label, detail, index, row, art, wordHeight, measure, onPress, children }: {
+  theme: Theme; label: string; detail: string; index: number; row: boolean; art: number;
+  /** Both tiles take the height of the longer words, whatever the lettering. */
+  wordHeight: number; measure(height: number): void; onPress(): void; children: ReactNode;
 }) {
   return (
     <Rise index={index} distance={56} tilt={index ? 3 : -3} style={!row && s.fill}>
       <PressFeedback kind="card" accessibilityLabel={`${label}. ${detail}`} onPress={onPress} style={[s.tile, { backgroundColor: theme.card }]}>
         <View style={[s.art, { height: art }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{children}</View>
-        <View style={s.words}>
-          <Words theme={theme} style={s.center}>{label}</Words>
+        <View style={[s.words, { minHeight: wordHeight }]} onLayout={event => measure(event.nativeEvent.layout.height)}>
+          <Words theme={theme} role="strong" style={[s.center, s.label]}>{label}</Words>
           <Words theme={theme} role="note" color={theme.muted} style={s.center}>{detail}</Words>
         </View>
       </PressFeedback>
@@ -61,6 +64,8 @@ export function ComposerTray({ theme, log, share }: { theme: Theme; log(): void;
   const stacked = useStudioFontScale() > 1.3;
   const art = useWindowDimensions().height < 640 ? chat.composer.tileArtShort : chat.composer.tileArt;
   const disc = art - 6;
+  const [words, setWords] = useState(0);
+  const measure = (height: number) => setWords(old => Math.max(old, height));
   const group = useRef<View>(null);
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -74,11 +79,11 @@ export function ComposerTray({ theme, log, share }: { theme: Theme; log(): void;
   return (
     <View ref={group} role="group" accessibilityLabel="Add to the chat" {...(Platform.OS === 'web' && { tabIndex: -1 as const })} style={s.tray}>
       <View style={[s.tiles, stacked && s.stacked]}>
-        <Tile theme={theme} index={0} row={stacked} art={art} label="Log an exercise" detail="One you just did" onPress={log}>
+        <Tile theme={theme} index={0} row={stacked} art={art} wordHeight={words} measure={measure} label="Log an exercise" detail="One you just did" onPress={log}>
           <View style={[s.disc, { width: disc, height: disc }]} />
           <View style={s.figure}><PaperFigure movement="squat" state="demo" size={disc} decorative /></View>
         </Tile>
-        <Tile theme={theme} index={1} row={stacked} art={art} label="Share a workout" detail="One you’ve finished" onPress={share}><Fan height={art} /></Tile>
+        <Tile theme={theme} index={1} row={stacked} art={art} wordHeight={words} measure={measure} label="Share a workout" detail="One you’ve finished" onPress={share}><Fan height={art} /></Tile>
       </View>
       <Rise index={1} distance={56}><View style={s.note}><Caption theme={theme} icon="lock">Nothing is shared until you choose.</Caption></View></Rise>
     </View>
@@ -99,5 +104,6 @@ const s = StyleSheet.create({
   figure: { alignItems: 'center' },
   words: { paddingTop: v3.space.s8, gap: v3.space.s2 },
   center: { textAlign: 'center' },
+  label: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt23 },
   note: { alignSelf: 'center' },
 });

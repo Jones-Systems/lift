@@ -2,9 +2,9 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
-import { Type } from '../../kit';
 import { useStudioFontScale } from '../../typeScale';
 import type { Theme } from '../../contract';
+import { Words } from './lettering';
 import { crew } from './crew.tokens';
 import { setCount, type SharedWorkout } from './model';
 import { Rise, useSeen } from './motion';
@@ -58,15 +58,15 @@ type Shared = { theme: Theme; workout: SharedWorkout; rays: FanRay[]; selected: 
 function Single({ theme, workout, rays, arriving, seen }: Shared) {
   const move = workout.moves[0];
   const large = useStudioFontScale() > 1.3;
-  const fan = (behind?: '20%') => (
+  const fan = (behind?: '21%') => (
     <WorkoutFan rays={rays} height={art.card.singleSky} movement={move.movement} arriving={arriving} reps={seen ? 2 : 0} behind={behind} />
   );
   return (
     <View style={{ minHeight: art.card.singleSky }}>
-      {fan(large ? undefined : '20%')}
+      {fan(large ? undefined : '21%')}
       <View style={[styles.words, !large && styles.beside]}>
-        <Type theme={theme} role="title" style={styles.title}>{workout.title}</Type>
-        {!!workout.minutes && <Type theme={theme} role="caption" color={theme.muted}>{workoutLine(workout)}</Type>}
+        <Words theme={theme} role="title" style={styles.title}>{workout.title}</Words>
+        {!!workout.minutes && <Words theme={theme} role="note" color={theme.muted}>{workoutLine(workout)}</Words>}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.lane}>
           <WorkoutSteps theme={theme} workout={workout} move={move} open />
         </ScrollView>
@@ -88,15 +88,15 @@ function Several({ theme, workout, rays, selected, select, arriving, seen, opene
       <View style={styles.words}>
         <View style={styles.heading}>
           <View style={styles.grow}>
-            <Type theme={theme} role="title" style={styles.title}>{workout.title}</Type>
+            <Words theme={theme} role="title" style={styles.title}>{workout.title}</Words>
           </View>
           <PressFeedback accessibilityLabel={open ? 'Show less' : 'See every set'} accessibilityState={{ expanded: open }}
             {...(Platform.OS === 'web' && { 'aria-controls': panel })} onPress={() => setOpen(value => !value)} style={styles.toggle}>
-            <Type theme={theme} role="strong" color={theme.action} style={styles.toggleText}>{open ? 'Show less' : 'Every set'}</Type>
+            <Words theme={theme} role="strong" color={theme.action} style={styles.toggleText}>{open ? 'Show less' : 'Every set'}</Words>
             <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={theme.action} />
           </PressFeedback>
         </View>
-        <Type theme={theme} role="caption" color={theme.muted}>{workoutLine(workout)}</Type>
+        <Words theme={theme} role="note" color={theme.muted}>{workoutLine(workout)}</Words>
       </View>
       <View nativeID={panel}>
         {open ? (
@@ -106,7 +106,7 @@ function Several({ theme, workout, rays, selected, select, arriving, seen, opene
                 <View style={styles.move}>
                   <WorkoutDisc theme={theme} movement={item.movement} size={art.mark.disc} />
                   <View style={styles.grow}>
-                    <Type theme={theme} role="strong">{item.name}</Type>
+                    <Words theme={theme} role="strong">{item.name}</Words>
                     <WorkoutSteps theme={theme} workout={workout} move={item} open wrap />
                   </View>
                 </View>

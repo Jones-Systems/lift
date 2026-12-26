@@ -7,7 +7,8 @@ import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { MotionProvider, useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Theme } from '../../contract';
 import { choiceProps } from '../../groups/choices';
-import { Type } from '../../kit';
+import { useStudioFontScale } from '../../typeScale';
+import { Words } from './lettering';
 import { loadText, type SharedMove, type SharedSet, type SharedWorkout } from './model';
 import { lift } from './motion';
 import { workoutArt as art } from './workout.tokens';
@@ -45,10 +46,12 @@ export function WorkoutMark({ theme, name, movement, selected, onPress, size = a
   return (
     <PressFeedback accessibilityLabel={label} {...choiceProps('radio', selected, onPress)} style={[styles.mark, { gap: art.mark.gap, minWidth: art.mark.min }]}>
       <WorkoutDisc theme={theme} movement={movement} size={size} selected={selected} />
-      <Type theme={theme} role="caption" color={selected ? theme.ink : theme.muted} style={[styles.name, selected && { fontFamily: theme.bold }]}>{name}</Type>
+      <Words theme={theme} role={selected ? 'noteStrong' : 'note'} color={selected ? theme.ink : theme.muted} style={styles.name}>{name}</Words>
     </PressFeedback>
   );
 }
+
+export const useStepScale = () => Math.max(1, Math.min(2, useStudioFontScale()));
 
 function Step({ theme, reps, open, index }: { theme: Theme; reps: number; open: boolean; index: number }) {
   const reduced = useReduceMotion();
@@ -57,14 +60,18 @@ function Step({ theme, reps, open, index }: { theme: Theme; reps: number; open: 
     grow.value = reduced ? Number(open) : open ? withDelay(index * 45, withSpring(1, lift)) : withSpring(0, { ...lift, damping: 26 });
     return () => cancelAnimation(grow);
   }, [grow, index, open, reduced]);
-  const { size, slot, dot, dotSlot } = art.step;
+  // Larger text makes a larger step, never a clipped number.
+  const scale = useStepScale();
+  const { dot, dotSlot } = art.step;
+  const size = art.step.size * scale;
+  const slot = art.step.slot * scale;
   const room = useAnimatedStyle(() => ({ width: Math.max(dotSlot, dotSlot + (slot - dotSlot) * grow.value) }));
   const ball = useAnimatedStyle(() => ({ transform: [{ scale: Math.max(dot, dot + (size - dot) * grow.value) / size }] }));
   const words = useAnimatedStyle(() => ({ opacity: grow.value }));
   return (
     <Animated.View style={[styles.slot, { height: size }, room]}>
       <Animated.View style={[styles.ball, { width: size, height: size, borderRadius: size / 2, backgroundColor: open ? art.color.step : art.color.dot }, ball]}>
-        <Animated.View style={words}><Type theme={theme} role="caption" color={art.color.stepInk} style={{ fontFamily: theme.bold }}>{reps}</Type></Animated.View>
+        <Animated.View style={words}><Words theme={theme} role="noteStrong">{reps}</Words></Animated.View>
       </Animated.View>
     </Animated.View>
   );
@@ -84,7 +91,7 @@ function Load({ theme, value }: { theme: Theme; value: string }) {
     return () => cancelAnimation(up);
   }, [reduced, up, value]);
   const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 14 }, { scale: 1.25 - 0.25 * up.value }] }));
-  return <Animated.View style={rise}><Type theme={theme} role="caption" color={theme.muted} style={styles.load}>{value}</Type></Animated.View>;
+  return <Animated.View style={rise}><Words theme={theme} role="note" color={theme.muted} style={styles.load}>{value}</Words></Animated.View>;
 }
 
 export const spokenSets = (workout: SharedWorkout, move: SharedMove) =>
@@ -98,7 +105,7 @@ export function WorkoutSteps({ theme, workout, move, open, wrap = false, beside 
   beside?: boolean;
 }) {
   const loads = move.sets.map((set: SharedSet) => loadText(workout, move, set));
-  const inset = (art.mark.disc - art.step.size) / 2;
+  const inset = Math.max(0, (art.mark.disc - art.step.size * useStepScale()) / 2);
   const same = new Set(loads).size === 1;
   return (
     <View accessible={open} accessibilityLabel={open ? spokenSets(workout, move) : undefined}

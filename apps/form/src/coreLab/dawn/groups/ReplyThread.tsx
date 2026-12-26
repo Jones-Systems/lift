@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
@@ -7,10 +7,12 @@ import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Theme } from '../../contract';
 import { Face } from '../../groups/art';
+import { useStudioFontScale } from '../../typeScale';
 import { chat } from './chat.tokens';
 import { crew } from './crew.tokens';
-import { Faces, QuickCheer } from './MessageCheer';
+import { Words } from './lettering';
 import { Halo } from './MessageBubble';
+import { Faces, QuickCheer } from './MessageCheer';
 import { nameOf, type Reply, type Room } from './model';
 import { Rise } from './motion';
 
@@ -36,9 +38,9 @@ function Branch({ index, grow, through, reach }: { index: number; grow: boolean;
   );
 }
 
-function ReplyRow({ theme, room, reply, narrow, minHeight, index, late, last, arrived, register, cheer, safety, takeBack }: {
+function ReplyRow({ theme, room, reply, narrow, minHeight, index, late, last, arrived, register, measure, cheer, safety, takeBack }: {
   theme: Theme; room: Room; reply: Reply; narrow: boolean; minHeight: number; index: number; late: boolean; last: boolean; arrived: boolean;
-  register(node: View | null): void; cheer(): void; safety(): void; takeBack(): void;
+  register(node: View | null): void; measure(height: number): void; cheer(): void; safety(): void; takeBack(): void;
 }) {
   const own = reply.author === 'me';
   const who = nameOf(room, reply.author);
@@ -54,7 +56,7 @@ function ReplyRow({ theme, room, reply, narrow, minHeight, index, late, last, ar
             <Halo active={arrived} />
             <View style={[s.bubble, { minHeight, backgroundColor: own ? crew.color.own : crew.color.sand }]}>
               <View style={s.name}><Words theme={theme} role="noteStrong" color={ink}>{own ? 'You' : who}</Words></View>
-              <Words theme={theme} color={ink}>{reply.text}</Words>
+              <Words theme={theme} color={ink} onLayout={event => measure(event.nativeEvent.layout.height)}>{reply.text}</Words>
               <View style={s.controls}>
                 {own ? (
                   <PressFeedback accessibilityLabel="Take back your reply" onPress={takeBack} style={s.control}>
@@ -83,6 +85,8 @@ export function ReplyThread({ theme, room, replies, author, narrow, columnWidth,
   arrived?: string;
   register(id: string, node: View | null): void; cheer(replyId: string): void; safety(replyId: string): void; takeBack(replyId: string): void;
 }) {
+  const scale = useStudioFontScale();
+  const [measured, setMeasured] = useState<Record<string, number>>({});
   if (!replies.length) return null;
   const rest = replies.slice(firstFew);
   const shown = open ? replies : replies.slice(0, firstFew);
@@ -91,12 +95,16 @@ export function ReplyThread({ theme, room, replies, author, narrow, columnWidth,
   const indent = narrow ? chat.thread.indentNarrow : chat.thread.indentWide;
   // Every reply in a thread is the same size. One that needs a second line gives all of them the room for it.
   const line = columnWidth - indent - crew.size.replyFace - v3.space.s8 - chat.reply.x * 2;
-  const minHeight = replies.some(({ text }) => text.length * chat.reply.letter > line) ? chat.reply.twoLines : chat.reply.oneLine;
+  // The first picture uses a guess at the wrapping, then the real height in whatever lettering is showing.
+  const lineHeight = chat.reply.line * scale;
+  const words = Math.max(...replies.map(({ id, text }) => measured[id] ?? (text.length * chat.reply.letter * scale > line ? 2 : 1) * lineHeight));
+  const minHeight = chat.reply.y * 2 + chat.reply.name * scale + Math.min(words, 2 * lineHeight);
   return (
     <View role="group" accessibilityLabel={`Replies to ${author}`}>
       {shown.map((reply, i) => (
         <ReplyRow key={reply.id} theme={theme} room={room} reply={reply} narrow={narrow} minHeight={minHeight} index={Math.max(0, i - firstFew)}
           late={i >= firstFew} arrived={reply.id === arrived} last={i === shown.length - 1 && !rest.length}
+          measure={height => setMeasured(old => old[reply.id] === height ? old : { ...old, [reply.id]: height })}
           register={node => register(reply.id, node)} cheer={() => cheer(reply.id)} safety={() => safety(reply.id)} takeBack={() => takeBack(reply.id)} />
       ))}
       {rest.length > 0 && (

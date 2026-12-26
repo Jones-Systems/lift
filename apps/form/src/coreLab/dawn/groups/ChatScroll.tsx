@@ -9,13 +9,14 @@ const margin = 10;
 /**
  * Keeps the chat where it belongs. It opens at the newest message before the first picture is drawn, stays there while
  * the composer grows, and brings a message into view on request. The moment someone scrolls, their hand wins.
+ * An empty room (no `first`) simply starts at the top.
  * `answering` is the message being replied to. It stays in sight above the field as the reply gets longer.
  */
-export function useChatScroll(first: Rest, reduced: boolean, answering?: string) {
+export function useChatScroll(first: Rest | null, reduced: boolean, answering?: string) {
   const scroll = useRef<ScrollView>(null);
   const content = useRef<View>(null);
   const nodes = useRef(new Map<string, View>());
-  const goal = useRef<{ rest: Rest; until: number; smooth: boolean } | null>({ rest: first, until: Date.now() + settling, smooth: false });
+  const goal = useRef<{ rest: Rest; until: number; smooth: boolean } | null>(first && { rest: first, until: Date.now() + settling, smooth: false });
   const size = useRef({ height: 0, content: 0, offset: 0 });
 
   const settle = useCallback(() => {

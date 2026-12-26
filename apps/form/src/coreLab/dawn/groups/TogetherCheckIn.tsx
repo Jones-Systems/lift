@@ -4,7 +4,8 @@ import { haptic } from '../../../features/shared/motion';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { Theme } from '../../contract';
 import { Caption } from '../../groups/ui';
-import { Action, Type } from '../../kit';
+import { Action } from '../../kit';
+import { voice, Words } from './lettering';
 import { crew } from './crew.tokens';
 import { together } from './horizon.tokens';
 import { Opened } from './HorizonScroll';
@@ -26,7 +27,7 @@ export function TogetherCheckIn({ theme, room, change, feeling, choose }: {
   const question = 'How are you today?';
   return (
     <View style={styles.ask}>
-      <Type theme={theme} role="strong" style={styles.question}>{question}</Type>
+      <Words theme={theme} role="strong" style={styles.question}>{question}</Words>
       <TogetherFeelings theme={theme} label={question} feeling={feeling} choose={choose} />
       {feeling && (
         <Opened><Rise distance={34}>
@@ -34,7 +35,7 @@ export function TogetherCheckIn({ theme, room, change, feeling, choose }: {
             <TextInput value={note} onChangeText={write} maxLength={120} onSubmitEditing={send} returnKeyType="done"
               accessibilityLabel="Add a few words, if you like" placeholder="Add a few words, if you like" placeholderTextColor={theme.muted}
               onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-              style={[styles.field, { backgroundColor: theme.card, borderColor: focused ? theme.action : crew.color.sandDeep, color: theme.ink, fontFamily: theme.body }]} />
+              style={[voice(theme, 'body'), styles.field, { backgroundColor: theme.card, borderColor: focused ? theme.action : crew.color.sandDeep }]} />
             <Action theme={theme} label="Check in" onPress={send} testID="crew-check-in" />
             <Caption theme={theme} icon="eye">{room.group.title} will see this from {room.alias}.</Caption>
           </View>

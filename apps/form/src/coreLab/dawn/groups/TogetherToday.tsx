@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import { haptic } from '../../../features/shared/motion';
@@ -7,7 +7,7 @@ import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { Theme } from '../../contract';
 import { Face } from '../../groups/art';
 import { s } from '../../groups/ui';
-import { Type } from '../../kit';
+import { Words } from './lettering';
 import { useStudioFontScale } from '../../typeScale';
 import { crew } from './crew.tokens';
 import { together } from './horizon.tokens';
@@ -33,9 +33,9 @@ export function HelloCheer({ theme, room, item, cheer }: { theme: Theme; room: R
         <Burst beat={beat} reach={26} spokes={9} />
         <Icon name={item.cheered ? 'sun' : 'heart'} size={20} color={item.cheered ? theme.accent : theme.action} />
       </View>
-      <Type theme={theme} role="strong" color={item.cheered ? theme.ink : theme.action} style={styles.cheerText}>
+      <Words theme={theme} role="strong" color={item.cheered ? theme.ink : theme.action} style={styles.cheerText}>
         {word}{total ? ` · ${total}` : ''}
-      </Type>
+      </Words>
     </PressFeedback>
   );
 }
@@ -51,8 +51,8 @@ function Hello({ theme, room, item, index, wide, fresh, change }: {
       <View style={styles.person}>
         <Face who={nameOf(room, item.author)} size={together.card.face} />
         <View style={s.shrink}>
-          <Type theme={theme} role="strong">{mine ? 'You' : nameOf(room, item.author)}</Type>
-          <Type theme={theme} role="caption" color={theme.muted}>{item.when}</Type>
+          <Words theme={theme} role="strong">{mine ? 'You' : nameOf(room, item.author)}</Words>
+          <Words theme={theme} role="note" color={theme.muted}>{item.when}</Words>
         </View>
       </View>
       <View>
@@ -60,9 +60,9 @@ function Hello({ theme, room, item, index, wide, fresh, change }: {
         <View style={[styles.bubble, { backgroundColor: mine ? crew.color.own : crew.color.sand }]}>
           <View style={styles.feeling}>
             <FeelingMark feeling={item.feeling} size={mine ? 32 : 26} plate={mine} />
-            <Type theme={theme} role="strong" color={ink} style={s.shrink}>{item.feeling}</Type>
+            <Words theme={theme} role="strong" color={ink} style={s.shrink}>{item.feeling}</Words>
           </View>
-          {!!item.note && <Type theme={theme} color={ink}>{item.note}</Type>}
+          {!!item.note && <Words theme={theme} color={ink}>{item.note}</Words>}
           {!mine && <HelloCheer theme={theme} room={room} item={item} cheer={() => change(cheerHello(room, item.id))} />}
         </View>
       </View>
@@ -77,13 +77,16 @@ export function TogetherToday({ theme, room, change, padding, fresh }: {
   fresh?: string;
 }) {
   const wide = useStudioFontScale() > 1.3;
+  const strip = useRef<ScrollView>(null);
+  // Yours lands first in the row, so the row goes back to its start to show it.
+  useEffect(() => { if (fresh) strip.current?.scrollTo({ x: 0, animated: false }); }, [fresh]);
   const items = [...visibleCheckIns(room)].reverse();
   const cards = items.map((item, i) => (
     <Hello key={item.id} theme={theme} room={room} item={item} index={i} wide={wide} fresh={item.id === fresh} change={change} />
   ));
   if (wide) return <View style={[styles.stack, { paddingHorizontal: padding }]}>{cards}</View>;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Today’s hellos, side by side"
+    <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Today’s hellos, side by side"
       contentContainerStyle={[styles.strip, { paddingHorizontal: padding }]}>
       {cards}
     </ScrollView>

@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 import type { FigureMovement } from '../../../features/shared/illustration';
 import { displayLoad, kgFromDisplay, loadLabel } from '../../../features/training/model';
-import { Type } from '../../kit';
 import { usePressGuard } from '../../usePressGuard';
+import { voice, Words } from './lettering';
 import { logArt as art } from './log.tokens';
 import { LogSets, LogStepper, type LogSet } from './LogParts';
 import type { Room, SharedWorkout, Unit } from './model';
@@ -39,7 +39,11 @@ const stepOf: Record<Unit, number> = { lb: 5, kg: 2.5 };
 export function LogExercise({ theme, rooms, from, unit, back, save }: LogExerciseProps) {
   const { inset, height, large } = useSharePage();
   const guard = usePressGuard();
+  // The tap that opened this page never presses a button on it.
+  useState(() => guard.take());
   const serial = useRef(0);
+  const lane = useRef<ScrollView>(null);
+  const places = useRef<Record<string, number>>({});
   const fresh = (exercise: Exercise, count = 3): LogSet[] => Array.from({ length: count }, () => ({
     id: `set-${++serial.current}`, reps: exercise.reps, kg: exercise.start ? kgFromDisplay(exercise.start[unit], unit) : 0,
   }));
@@ -49,6 +53,8 @@ export function LogExercise({ theme, rooms, from, unit, back, save }: LogExercis
   const [chosen, choose] = useState<string[]>([]);
   const [weights, setWeights] = useState(false);
   const [note, setNote] = useState('');
+  // Brings a mark that was only peeking in from the side all the way into view.
+  useEffect(() => { lane.current?.scrollTo({ x: Math.max(0, (places.current[exercise.id] ?? 0) - art.peek), animated: true }); }, [exercise.id]);
   const at = Math.min(picked, sets.length - 1);
   const current = sets[at];
   const weighted = sets.some(set => set.kg > 0);
@@ -72,17 +78,19 @@ export function LogExercise({ theme, rooms, from, unit, back, save }: LogExercis
     }, { rooms: chosen, weights: weights && weighted, minutes: false, note: sharing && note.trim() ? note.trim() : undefined });
   };
   const rays = useMemo(() => sets.map((set, i) => ({ key: set.id, reps: set.reps, lit: i === at })), [sets, at]);
-  const numbers: TextStyle = { color: theme.ink, fontFamily: theme.bold, fontSize: art.number.size, lineHeight: art.number.lead };
+  const numbers: TextStyle = voice(theme, 'strong');
   const fan = height < 620 ? art.fan.short : height < 780 ? art.fan.middle : art.fan.tall;
 
   return (
     <ShareFrame theme={theme} testID="log" back={back} backLabel={rooms.find(room => room.group.id === from)?.group.title ?? 'Back'} title="Log an exercise"
       button={sharing ? `Save and share with ${audienceName(rooms, chosen)}` : 'Save just for me'} icon={sharing ? undefined : 'lock'} onPress={confirm}
-      note={sharing ? 'Saved to your own history too. People who join later can see it.' : 'Saved to your own history. Only you see it.'}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel="Exercise"
+      note={sharing ? 'Saved to your own history too. People who join later can see it.' : 'Saved to your own history only.'}>
+      <ScrollView ref={lane} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" accessibilityLabel="Exercise"
         style={{ marginHorizontal: -inset }} contentContainerStyle={[styles.marks, { paddingHorizontal: inset }]}>
         {exercises.map(item => (
-          <WorkoutMark key={item.id} theme={theme} name={item.name} movement={item.movement} size={art.mark} selected={item.id === exercise.id} onPress={() => pick(item)} />
+          <View key={item.id} onLayout={event => { places.current[item.id] = event.nativeEvent.layout.x; }}>
+            <WorkoutMark theme={theme} name={item.name} movement={item.movement} size={art.mark} selected={item.id === exercise.id} onPress={() => pick(item)} />
+          </View>
         ))}
       </ScrollView>
       <View style={styles.fan}>
@@ -97,7 +105,7 @@ export function LogExercise({ theme, rooms, from, unit, back, save }: LogExercis
       </View>
       <View style={styles.who}>
         <View style={styles.ask}>
-          <Type theme={theme} role="strong">Who sees it?</Type>
+          <Words theme={theme} role="strong">Who sees it?</Words>
           {sharing && weighted && <Rise distance={14}><ShareToggle theme={theme} small label="Weights" spoken="Show the weights" on={weights} change={setWeights} /></Rise>}
         </View>
         <ShareAudience theme={theme} rooms={rooms} from={from} chosen={chosen} choose={choose} inset={inset} />

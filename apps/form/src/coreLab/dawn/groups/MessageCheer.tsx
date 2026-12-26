@@ -12,6 +12,7 @@ import type { Theme } from '../../contract';
 import { Face } from '../../groups/art';
 import { chat } from './chat.tokens';
 import { crew } from './crew.tokens';
+import { voice, Words } from './lettering';
 import { cheerNames, nameOf, type Identity, type Room } from './model';
 import { Burst, lift, RisingNumber } from './motion';
 
@@ -116,10 +117,10 @@ export function Cheer({ theme, room, item, author, wordy, toggle }: {
       <LiveHeart size={21} on={on} resting={theme.action} />
       {(wordy || !names.length) && <Words theme={theme} role="noteStrong" color={theme.action}>Cheer</Words>}
       {(others.length > 0 || on) && <View style={s.faces}>
-        <Faces who={others.slice(0, 3)} ring={ring} />
+        <Faces who={others.slice(0, 2)} ring={ring} />
         <HoppingFace who={nameOf(room, 'me')} on={on} first={!others.length} ring={ring} />
       </View>}
-      {names.length > 0 && <RisingNumber value={names.length} style={[s.count, { color: theme.ink, fontFamily: theme.bold }]} />}
+      {names.length > 0 && <RisingNumber value={names.length} style={voice(theme, 'noteStrong')} />}
     </PressFeedback>
   );
 }
@@ -144,7 +145,7 @@ export function QuickCheer({ theme, room, item, author, toggle }: { theme: Theme
     <PressFeedback accessibilityLabel={`Cheer for ${author}’s reply. ${cheerText(names)}`} accessibilityState={{ selected: on }}
       haptic="light" onPress={toggle} style={s.quick}>
       <LiveHeart size={18} on={on} resting={theme.muted} />
-      {names.length > 0 && <RisingNumber value={names.length} style={[s.count, { color: theme.muted, fontFamily: theme.bold }]} />}
+      {names.length > 0 && <RisingNumber value={names.length} style={[voice(theme, 'noteStrong'), { color: theme.muted }]} />}
     </PressFeedback>
   );
 }
@@ -162,5 +163,4 @@ const s = StyleSheet.create({
   faceRing: { borderWidth: chat.stack.ring },
   slot: { height: chat.stack.face + chat.stack.ring * 2 },
   hopper: { position: 'absolute', right: 0, top: 0 },
-  count: { fontSize: v3.typeSize.pt15, lineHeight: v3.leading.pt20 },
 });

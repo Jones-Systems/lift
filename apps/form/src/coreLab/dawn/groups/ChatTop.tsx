@@ -7,6 +7,7 @@ import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import type { Theme } from '../../contract';
 import { chat } from './chat.tokens';
 import { crew } from './crew.tokens';
+import { Words } from './lettering';
 import { goal, visibleCheckIns, type Room } from './model';
 import { Rise } from './motion';
 
@@ -75,12 +76,14 @@ export function DayStart({ theme, room }: { theme: Theme; room: Room }) {
 }
 
 /** An empty room is a fine place to be: the sun is simply not up yet. */
-export function EmptyChat({ theme, hidden, quiet, hello }: { theme: Theme; hidden: boolean; quiet: boolean; hello(text: string): void }) {
+export function EmptyChat({ theme, hidden, quiet, short, hello }: {
+  theme: Theme; hidden: boolean; quiet: boolean; short: boolean; hello(text: string): void;
+}) {
   const clip = useSafeId('dawn');
   return (
     <View style={s.empty}>
       <Rise distance={34}>
-        <Svg width={chat.scene.width} height={chat.scene.height} viewBox="0 0 220 104" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Svg width={chat.scene.width} height={short ? chat.scene.short : chat.scene.height} viewBox="0 0 220 104" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Defs><ClipPath id={clip}><Path d="M0 0H220V70Q160 46 108 66T0 74Z" /></ClipPath></Defs>
           <G clipPath={`url(#${clip})`}>
             {[-72, -48, -24, 0, 24, 48, 72].map(angle => (
@@ -92,7 +95,7 @@ export function EmptyChat({ theme, hidden, quiet, hello }: { theme: Theme; hidde
           <Path d="M26 90Q80 74 130 84T206 86Q204 98 190 98H30Q24 97 26 90Z" fill={crew.color.hillDeep} />
         </Svg>
       </Rise>
-      <Words theme={theme} role="title" style={s.center}>{hidden ? 'Nothing to show just now' : 'It’s quiet here. That’s fine.'}</Words>
+      <Words theme={theme} role="title" style={s.center}>{hidden ? 'Nothing to show just now' : 'It’s quiet here. That’s\u00a0fine.'}</Words>
       <Words theme={theme} color={theme.muted} style={s.center}>
         {hidden ? 'What you flagged or blocked stays out of sight. Manage has the list.' : quiet ? 'Messages will land here when there are some.' : 'Leave a hello for the next person, or come back another day.'}
       </Words>

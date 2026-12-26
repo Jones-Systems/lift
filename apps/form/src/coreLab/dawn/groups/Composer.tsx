@@ -9,6 +9,7 @@ import type { Theme } from '../../contract';
 import { chat } from './chat.tokens';
 import { ComposerTray } from './ComposerTray';
 import { crew } from './crew.tokens';
+import { voice, Words } from './lettering';
 import { lift, Rise } from './motion';
 
 export type ComposerHandle = { fill(text: string): void };
@@ -94,7 +95,7 @@ export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo
   const long = `Message ${title}…`;
   const placeholder = replyingTo ? 'Write a reply…' : long.length * 9 < width - 180 ? long : 'Say something…';
   const label = replyingTo ? `Your reply to ${replyingTo.name}` : `Message to ${title}`;
-  const type = [s.type, { fontFamily: theme.body, color: theme.ink }];
+  const type = [voice(theme, 'body'), s.type];
   const suggest = !!replyingTo && helpful && (!text || starters.includes(text));
   return (
     <View>
@@ -102,7 +103,7 @@ export function Composer({ ref, theme, title, draftKey, startFocused, replyingTo
         <Rise key={replyingTo.id} distance={30}>
           <View style={s.replying}>
             <Icon name="message-circle" size={19} color={theme.muted} />
-            <Words theme={theme} role="note" style={s.shrinkFill}>Replying to <Text style={{ fontFamily: theme.bold }}>{replyingTo.name}</Text></Words>
+            <Words theme={theme} role="note" style={s.shrinkFill}>Replying to <Text style={voice(theme, 'noteStrong')}>{replyingTo.name}</Text></Words>
             <PressFeedback accessibilityLabel="Cancel reply" onPress={cancelReply} style={s.cancel}><Icon name="x" size={20} color={theme.muted} /></PressFeedback>
           </View>
         </Rise>
@@ -156,7 +157,7 @@ const s = StyleSheet.create({
     borderRadius: v3.radius.r24, paddingLeft: chat.composer.fieldX, paddingRight: chat.composer.sendInset - v3.stroke.outline,
   },
   grow: { flex: 1, minWidth: 0, maxHeight: chat.composer.line * chat.composer.lines + chat.composer.fieldY * 2, overflow: 'hidden' },
-  type: { fontSize: v3.typeSize.pt17, lineHeight: v3.leading.pt23, paddingVertical: chat.composer.fieldY - v3.stroke.outline, paddingHorizontal: 0 },
+  type: { paddingVertical: chat.composer.fieldY - v3.stroke.outline, paddingHorizontal: 0 },
   twin: { opacity: 0, ...(Platform.OS === 'web' ? { whiteSpace: 'pre-wrap' as never } : {}) },
   input: { ...StyleSheet.absoluteFill as object, height: '100%', ...noOutline },
   send: { width: v3.size.touchMinimum, height: v3.size.touchMinimum, marginBottom: v3.stroke.line / 2, alignItems: 'center', justifyContent: 'center' },

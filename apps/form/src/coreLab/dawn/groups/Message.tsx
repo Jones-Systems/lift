@@ -6,6 +6,7 @@ import type { Theme } from '../../contract';
 import { Face } from '../../groups/art';
 import { chat } from './chat.tokens';
 import { crew } from './crew.tokens';
+import { Words } from './lettering';
 import { Bubble, Halo, Lifted } from './MessageBubble';
 import { Cheer, Received } from './MessageCheer';
 import { nameOf, visibleReplies, type Message, type Room } from './model';
@@ -77,7 +78,7 @@ export function MessageItem({ theme, room, message, narrow, columnWidth, settle,
               ) : (
                 <>
                   <Cheer theme={theme} room={room} item={message} author={who} wordy={!narrow} toggle={() => actions.cheer(id)} />
-                  {canReply && <Quiet theme={theme} label={`Reply to ${who}`} text="Reply" icon="message-circle" onPress={() => actions.reply(id)} />}
+                  {canReply && <Quiet theme={theme} label={`Reply to ${who}`} text="Reply" icon={narrow ? undefined : 'message-circle'} onPress={() => actions.reply(id)} />}
                   <Quiet theme={theme} label={`Safety options for ${who}. Flag or block.`} icon="ellipsis" onPress={() => actions.safety(id)} />
                 </>
               )}

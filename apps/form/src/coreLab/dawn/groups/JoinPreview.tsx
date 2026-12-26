@@ -100,8 +100,8 @@ export function Preview({ theme, group, creating = false, back, admit }: Common 
         <AliasPicker theme={theme} alias={alias} choose={choose} label="Your alias in this group" />
       </View>
       {!creating && <View style={s.section}>
-        <Type theme={theme} role="title">How would you like to be here?</Type>
-        <JoinChoice theme={theme} quiet={quiet} choose={setQuiet} label="How would you like to be here?" />
+        <Type theme={theme} role="title">Join in, or just read?</Type>
+        <JoinChoice theme={theme} quiet={quiet} choose={setQuiet} label="Join in, or just read?" />
       </View>}
       <Switch theme={theme} label="List my alias in People" on={listed} change={setListed}
         detail="Optional. Anything you post shows your alias either way, even to people who join later." />

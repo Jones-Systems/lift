@@ -8,12 +8,13 @@ import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { loadLabel } from '../../../features/training/model';
 import type { Theme } from '../../contract';
 import { choiceProps } from '../../groups/choices';
-import { Type } from '../../kit';
+import { Words } from './lettering';
 import { crew } from './crew.tokens';
 import { logArt as art } from './log.tokens';
 import type { Unit } from './model';
 import { lift } from './motion';
 import { workoutArt } from './workout.tokens';
+import { useStepScale } from './WorkoutMarks';
 
 export type LogSet = { id: string; reps: number; kg: number };
 
@@ -28,13 +29,14 @@ function SetStep({ theme, set, index, count, selected, unit, onPress }: {
     return () => cancelAnimation(pop);
   }, [pop, reduced, selected, set.reps]);
   const swell = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  const size = art.set.size * useStepScale();
   const load = set.kg > 0 ? loadLabel(set.kg, unit) : 'bodyweight';
   return (
     <PressFeedback accessibilityLabel={`Set ${index + 1} of ${count}. ${set.reps} reps, ${load}`} {...choiceProps('radio', selected, onPress)} style={styles.slot}>
-      <Animated.View style={[styles.ball, { backgroundColor: selected ? workoutArt.color.step : crew.color.sand, borderColor: selected ? theme.action : crew.color.sandDeep }, swell]}>
-        <Type theme={theme} role="strong" style={styles.reps}>{set.reps}</Type>
+      <Animated.View style={[styles.ball, { width: size, height: size, borderRadius: size / 2, backgroundColor: selected ? workoutArt.color.step : crew.color.sand, borderColor: selected ? theme.action : crew.color.sandDeep }, swell]}>
+        <Words theme={theme} role="strong" style={styles.reps}>{set.reps}</Words>
       </Animated.View>
-      <Type theme={theme} role="caption" color={selected ? theme.ink : theme.muted}>{set.kg > 0 ? load : `Set ${index + 1}`}</Type>
+      <Words theme={theme} role="note" color={selected ? theme.ink : theme.muted}>{set.kg > 0 ? load : `Set ${index + 1}`}</Words>
     </PressFeedback>
   );
 }
@@ -56,12 +58,12 @@ export function LogSets({ theme, sets, selected, unit, select, add, remove }: {
       <View style={styles.sets}>
         <PressFeedback accessibilityLabel="Add a set" onPress={add} style={styles.slot}>
           <View style={[styles.ball, styles.add, { borderColor: theme.action }]}><Icon name="plus" size={24} color={theme.action} /></View>
-          <Type theme={theme} role="caption" color={theme.action}>Add</Type>
+          <Words theme={theme} role="note" color={theme.action}>Add</Words>
         </PressFeedback>
         {sets.length > 1 && (
           <PressFeedback accessibilityLabel={`Remove set ${selected + 1}`} onPress={remove} style={styles.slot}>
             <View style={[styles.ball, styles.none]}><Icon name="trash-2" size={21} color={theme.muted} /></View>
-            <Type theme={theme} role="caption" color={theme.muted}>Remove</Type>
+            <Words theme={theme} role="note" color={theme.muted}>Remove</Words>
           </PressFeedback>
         )}
       </View>
@@ -95,7 +97,7 @@ export function LogStepper({ theme, name, value, amount, less, more }: {
   return (
     <View style={styles.stepper}>
       <View accessible accessibilityLiveRegion="polite" aria-live="polite" accessibilityLabel={value} style={styles.value}>
-        <Animated.View style={roll}><Type theme={theme} role="strong" style={styles.big}>{value}</Type></Animated.View>
+        <Animated.View style={roll}><Words theme={theme} role="strong" style={styles.big}>{value}</Words></Animated.View>
       </View>
       <View style={styles.halves}>{half(name === 'reps' ? 'Fewer reps' : 'Less weight', 'minus', less)}{half(`More ${name}`, 'plus', more)}</View>
     </View>

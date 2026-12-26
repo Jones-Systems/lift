@@ -4,7 +4,7 @@ import { Icon } from '../../../features/shared/icons';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { Theme } from '../../contract';
 import { s } from '../../groups/ui';
-import { Type } from '../../kit';
+import { Words } from './lettering';
 import { crew } from './crew.tokens';
 import { together } from './horizon.tokens';
 import type { News } from './model';
@@ -26,8 +26,8 @@ export function TogetherNews({ theme, news }: { theme: Theme; news: News[] }) {
             )}
             <View style={[styles.mark, { backgroundColor: crew.color.warm }]}><Icon name={item.icon} size={21} color={theme.ink} /></View>
             <View style={s.shrink}>
-              <Type theme={theme}>{item.text}</Type>
-              <Type theme={theme} role="caption" color={theme.muted}>{item.when}</Type>
+              <Words theme={theme}>{item.text}</Words>
+              <Words theme={theme} role="note" color={theme.muted}>{item.when}</Words>
             </View>
           </View>
         </Rise>

@@ -4,8 +4,9 @@ import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import type { IconName } from '../../../features/shared/icons';
 import type { Theme } from '../../contract';
 import { s } from '../../groups/ui';
-import { Action, Back, DockEdge, Type, useScrollEdge } from '../../kit';
+import { Action, Back, DockEdge, useScrollEdge } from '../../kit';
 import { useStudioFontScale } from '../../typeScale';
+import { Words } from './lettering';
 import { shareArt as art } from './workout.tokens';
 
 export function useSharePage() {
@@ -25,7 +26,7 @@ export function ShareFrame({ theme, back, backLabel, title, children, button, ic
       <View style={{ paddingHorizontal: inset }}><Back theme={theme} label={backLabel} onPress={back} /></View>
       <ScrollView key={testID} style={s.fill} keyboardShouldPersistTaps="handled" {...edge.scrollProps}>
         <View style={[styles.page, { paddingHorizontal: inset }, short && styles.short]}>
-          {!!title && <Type theme={theme} role="title" style={styles.headline}>{title}</Type>}
+          {!!title && <Words theme={theme} role="title" style={styles.headline}>{title}</Words>}
           {children}
         </View>
       </ScrollView>
@@ -34,7 +35,7 @@ export function ShareFrame({ theme, back, backLabel, title, children, button, ic
         <View style={[styles.dock, { paddingHorizontal: inset }]}>
           <Action theme={theme} label={button} icon={icon} onPress={onPress} testID={`${testID}-confirm`} />
           {extra}
-          {!!note && <Type theme={theme} role="caption" color={theme.muted} style={styles.note}>{note}</Type>}
+          {!!note && <Words theme={theme} role="note" color={theme.muted} style={styles.note}>{note}</Words>}
         </View>
       </View>
     </View>

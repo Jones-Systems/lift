@@ -81,6 +81,8 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
   const [rooms, setRooms] = useState(initial.rooms);
   const [place, go] = useState<Place>(initial.place);
   const [handled, setHandled] = useState<string>();
+  // A new number for every visit to the share page, so no earlier choice is ever carried into the next one.
+  const [visit, setVisit] = useState(0);
   const unit = profile?.unit ?? 'lb';
   const [sample] = useState(() => sampleHistory(Date.now()));
   const sessions = history ?? sample;
@@ -88,9 +90,9 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
   // A recap opens straight on its own workout. Leaving that page always returns to the recap.
   if (shareId !== handled) {
     setHandled(shareId);
-    if (shareId) go({ at: 'share', sessionId: shareId });
+    setVisit(visit + 1);
+    go(shareId ? { at: 'share', sessionId: shareId } : { at: 'directory' });
   }
-  const leaveShare = () => shareId ? back() : undefined;
 
   function save(next: Room[]) {
     const shown = next.find(room => !room.muted);
@@ -126,7 +128,7 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
       select={tab => go({ ...place, tab, start: undefined })}
       backLabel={shareId ? 'Recap' : 'Groups'} back={shareId ? back : directory} manage={() => go({ at: 'manage', id: room.group.id })}
       safety={(messageId, replyId) => go({ at: 'safety', id: room.group.id, messageId, replyId })}
-      log={() => go({ at: 'log', id: room.group.id })} share={() => go({ at: 'share', id: room.group.id })} />
+      log={() => go({ at: 'log', id: room.group.id })} share={() => { setVisit(visit + 1); go({ at: 'share', id: room.group.id }); }} />
   );
   else if (place.at === 'manage' && room) page = (
     <Manage {...common} room={room} change={change} back={() => enter(room.group.id)}
@@ -147,16 +149,16 @@ function CrewPages({ design, reduced, fresh, shareId, back, onSummary, visible =
       }} />
   );
   else if (place.at === 'share') page = (
-    <ShareWorkout key={place.sessionId ?? 'pick'} {...common} rooms={rooms} from={place.id} unit={unit} sessions={sessions}
+    <ShareWorkout key={visit} {...common} rooms={rooms} from={place.id} unit={unit} sessions={sessions}
       sessionId={place.sessionId} recap={!!shareId} done={place.done}
       send={(session, choice) => {
         const { receipt, posted } = send(fromSession(session, unit), choice, session.id);
         go({ ...place, sessionId: session.id, done: { rooms: [...posted.keys()], receipt } });
       }}
-      undo={receipt => { unshare(receipt); go({ ...place, done: undefined }); }}
+      undo={receipt => { unshare(receipt); setVisit(visit + 1); go({ ...place, done: undefined }); }}
       see={id => enter(id, 'chat', { arrived: rooms.find(r => r.group.id === id)?.messages.findLast(m => m.author === 'me' && !!m.workout)?.id })}
       discover={directory}
-      back={() => { if (shareId) leaveShare(); else if (place.id) enter(place.id); else directory(); }} />
+      back={() => { if (shareId) back(); else if (place.id) enter(place.id); else directory(); }} />
   );
   else if (place.at === 'create') page = <Create {...common} rooms={rooms} back={directory} choose={group => go({ at: 'preview', group, creating: true })} />;
   else if (place.at === 'preview') page = (

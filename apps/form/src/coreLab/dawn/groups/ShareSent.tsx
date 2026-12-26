@@ -1,5 +1,5 @@
 // The moment after sharing: the card lifts off and settles in front of the group's own landscape.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
@@ -7,8 +7,8 @@ import { useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Theme } from '../../contract';
 import { Print } from '../../groups/art';
 import { Link } from '../../groups/ui';
-import { Type } from '../../kit';
 import { usePressGuard } from '../../usePressGuard';
+import { Words } from './lettering';
 import type { Room, SharedWorkout } from './model';
 import { lift, Rise } from './motion';
 import { audienceName } from './ShareAudience';
@@ -37,6 +37,8 @@ export function ShareSent({ theme, rooms, sent, workout, note, backLabel, undo, 
   const { inset, height, short } = useSharePage();
   const spill = height > 740 ? art.stage.spill : art.stage.spillShort;
   const guard = usePressGuard();
+  // The tap that opened this page never presses a button on it.
+  useState(() => guard.take());
   const once = (run: () => void) => () => { if (guard.take()) run(); };
   const homes = rooms.filter(room => sent.includes(room.group.id));
   const flight = useSharedValue(reduced ? 1 : 0);
@@ -45,14 +47,14 @@ export function ShareSent({ theme, rooms, sent, workout, note, backLabel, undo, 
     return () => cancelAnimation(flight);
   }, [flight, reduced]);
   const settle = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - flight.value) * 150 }, { rotate: `${(1 - flight.value) * -5}deg` }, { scale: 1.05 - 0.05 * flight.value }],
+    transform: [{ translateY: (1 - flight.value) * 110 }, { rotate: `${(1 - flight.value) * -5}deg` }, { scale: 1.05 - 0.05 * flight.value }],
   }));
   if (!homes.length) return null;
   const several = homes.length > 1;
   const words = (
     <View accessible accessibilityLiveRegion="polite" aria-live="polite" style={styles.words}>
-      <Type theme={theme} role="title" style={styles.headline}>{`Shared with ${audienceName(rooms, sent)}`}</Type>
-      <Type theme={theme} color={theme.muted} style={styles.name}>You can take it back whenever you like.</Type>
+      <Words theme={theme} role="title" style={styles.headline}>{`Shared with ${audienceName(rooms, sent)}`}</Words>
+      {!short && <Words theme={theme} color={theme.muted} style={styles.name}>You can take it back whenever you like.</Words>}
     </View>
   );
   return (
@@ -65,13 +67,13 @@ export function ShareSent({ theme, rooms, sent, workout, note, backLabel, undo, 
         </View>
       )}>
       {short && words}
-      <View>
+      <View style={styles.stage}>
         <Rise distance={60} style={{ marginHorizontal: -inset - spill }}>
           <Print theme={theme} art={homes[0].group.art} />
         </Rise>
         <Animated.View style={[styles.card, settle]}>
           <WorkoutCard theme={theme} workout={workout} own arriving />
-          {!!note && <View style={styles.note}><Type theme={theme} color={crew.color.ownInk}>{note}</Type></View>}
+          {!!note && <View style={styles.note}><Words theme={theme} color={crew.color.ownInk}>{note}</Words></View>}
         </Animated.View>
       </View>
       {!short && words}
@@ -81,7 +83,7 @@ export function ShareSent({ theme, rooms, sent, workout, note, backLabel, undo, 
             <Hop key={group.id} index={i}>
               <PressFeedback accessibilityLabel={`See it in ${group.title}`} onPress={once(() => see(group.id))} style={styles.home}>
                 <View style={styles.orb}><Print theme={theme} art={group.art} size={art.orb} /></View>
-                <Type theme={theme} role="caption" style={styles.name}>{group.title}</Type>
+                <Words theme={theme} role="note" style={styles.name}>{group.title}</Words>
               </PressFeedback>
             </Hop>
           ))}
@@ -93,6 +95,8 @@ export function ShareSent({ theme, rooms, sent, workout, note, backLabel, undo, 
 
 const styles = StyleSheet.create({
   headline: { fontSize: art.headline, lineHeight: art.headlineLead, letterSpacing: art.headlineTrack, textAlign: 'center' },
+  // The card passes in front of the words on its way up.
+  stage: { zIndex: 1 },
   words: { gap: art.close, alignItems: 'center' },
   note: { alignSelf: 'flex-end', maxWidth: art.noteWidth, marginTop: art.gap, paddingHorizontal: art.field.pad, paddingVertical: art.gap,
     borderRadius: crew.radius.bubble, borderBottomRightRadius: crew.radius.tail, backgroundColor: crew.color.own },

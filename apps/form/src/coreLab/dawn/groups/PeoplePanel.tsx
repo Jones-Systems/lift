@@ -4,7 +4,8 @@ import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import type { Theme } from '../../contract';
 import { Face } from '../../groups/art';
 import { Caption, Link, s } from '../../groups/ui';
-import { Action, Type } from '../../kit';
+import { Action } from '../../kit';
+import { Words } from './lettering';
 import { crew } from './crew.tokens';
 import { Opened } from './HorizonScroll';
 import { visibleCheckIns, type Identity, type Room } from './model';
@@ -25,19 +26,19 @@ export function PersonPanel({ theme, room, who, cheer, close }: {
   return (
     <Soft>
       <View style={styles.top}>
-        <View style={s.fill}><Type theme={theme} role="title">{who}{you ? ' (you)' : ''}</Type></View>
+        <View style={s.fill}><Words theme={theme} role="title">{who}{you ? ' (you)' : ''}</Words></View>
         <Link theme={theme} label="Close" onPress={close} />
       </View>
       {hello ? (
         <>
           <View style={styles.feeling}>
             <FeelingMark feeling={hello.feeling} />
-            <Type theme={theme} role="strong" style={s.shrink}>{hello.feeling}</Type>
+            <Words theme={theme} role="strong" style={s.shrink}>{hello.feeling}</Words>
           </View>
-          {!!hello.note && <Type theme={theme}>{hello.note}</Type>}
+          {!!hello.note && <Words theme={theme}>{hello.note}</Words>}
           {!you && <HelloCheer theme={theme} room={room} item={hello} cheer={() => cheer(hello.id)} />}
         </>
-      ) : <Type theme={theme}>{you ? 'This is how the crew sees you.' : `Part of ${room.group.title}.`}</Type>}
+      ) : <Words theme={theme}>{you ? 'This is how the crew sees you.' : `Part of ${room.group.title}.`}</Words>}
     </Soft>
   );
 }
@@ -49,8 +50,8 @@ export function InvitePanel({ theme, who, add, close }: { theme: Theme; who: Ide
       <View style={s.row}>
         <Face who={who} size={64} />
         <View style={s.fill}>
-          <Type theme={theme} role="title">Add {who}?</Type>
-          <Type theme={theme}>A sample adult who joins the crew and says hello in Chat.</Type>
+          <Words theme={theme} role="title">Add {who}?</Words>
+          <Words theme={theme}>A sample adult who joins the crew and says hello in Chat.</Words>
         </View>
       </View>
       <Caption theme={theme} icon="lock">No invitation is sent. Only this demo changes.</Caption>

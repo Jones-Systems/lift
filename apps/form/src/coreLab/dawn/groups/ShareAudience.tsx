@@ -8,7 +8,8 @@ import { useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Theme } from '../../contract';
 import { Print } from '../../groups/art';
 import { choiceProps } from '../../groups/choices';
-import { Tick, Type } from '../../kit';
+import { Tick } from '../../kit';
+import { Words } from './lettering';
 import { crew } from './crew.tokens';
 import type { Room } from './model';
 import { Burst, lift } from './motion';
@@ -44,8 +45,8 @@ function Tile({ theme, title, label, selected, there, onPress, children }: {
           </View>
         </Animated.View>
       </View>
-      <Type theme={theme} role="caption" color={selected ? theme.ink : theme.muted} style={[styles.name, selected && { fontFamily: theme.bold }]}>{title}</Type>
-      {there && <Type theme={theme} role="caption" color={theme.muted} style={styles.name}>Already there</Type>}
+      <Words theme={theme} role={selected ? 'noteStrong' : 'note'} color={selected ? theme.ink : theme.muted} style={styles.name}>{title}</Words>
+      {there && <Words theme={theme} role="note" color={theme.muted} style={styles.name}>Already there</Words>}
     </PressFeedback>
   );
 }
@@ -61,7 +62,7 @@ export function ShareAudience({ theme, rooms, from, chosen, choose, posted = [],
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -inset }}
       contentContainerStyle={[styles.lane, { paddingHorizontal: inset }]}>
-      <Tile theme={theme} title="Just me" label="Just me. Nobody else sees it" selected={!chosen.length} onPress={() => choose([])}>
+      <Tile theme={theme} title={posted.length ? 'Nobody else' : 'Just me'} label={posted.length ? 'Nobody else' : 'Just me. Nobody else sees it'} selected={!chosen.length} onPress={() => choose([])}>
         <View style={styles.home}><Icon name="lock" size={24} color={crew.color.own} /></View>
       </Tile>
       {ordered.map(({ group }) => {

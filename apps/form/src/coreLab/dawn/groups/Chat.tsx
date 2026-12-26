@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { useStudioFontScale } from '../../typeScale';
@@ -8,6 +8,7 @@ import { useChatScroll, type Rest } from './ChatScroll';
 import { DayStart, EmptyChat, Melt, TodayLine } from './ChatTop';
 import { Composer, type ComposerHandle } from './Composer';
 import type { ChatStart } from './index';
+import { Words } from './lettering';
 import { MessageItem, type MessageActions } from './Message';
 import { answer, nameOf, patchMessage, patchReply, say, visibleMessages, type Room } from './model';
 import { Rise } from './motion';
@@ -21,7 +22,8 @@ export type ChatProps = RoomProps & {
 // On the web every scroll counts as a drag, even the chat's own, and would close the keyboard mid-word.
 const dismiss = Platform.select({ ios: 'interactive', android: 'on-drag', default: 'none' } as const);
 
-function opening(start?: ChatStart): Rest {
+function opening(empty: boolean, start?: ChatStart): Rest | null {
+  if (empty) return null;
   const top = start?.open ?? start?.workout ?? start?.arrived;
   return start?.replyTo ? { id: start.replyTo, edge: 'bottom' } : top ? { id: top, edge: start?.arrived ? 'bottom' : 'top' } : { end: true };
 }
@@ -43,7 +45,7 @@ export function Chat({ theme, room, change, reduced, start, safety, log, share, 
   const [speaking, setSpeaking] = useState(false);
   const [notice, setNotice] = useState<{ text: string; restore?(room: Room): Room }>();
   const composer = useRef<ComposerHandle>(null);
-  const { scroll, content, rest, register, scrollProps } = useChatScroll(opening(start), reduced, replyTo);
+  const { scroll, content, rest, register, scrollProps } = useChatScroll(opening(!messages.length, start), reduced, replyTo);
 
   const root = useRef<View>(null);
   const [offset, setOffset] = useState(0);
@@ -114,7 +116,7 @@ export function Chat({ theme, room, change, reduced, start, safety, log, share, 
           <View ref={content} collapsable={false} style={[s.content, { paddingHorizontal: gutter }]}>
             {!pinned && today}
             {messages.length > 0 ? <DayStart theme={theme} room={room} />
-              : <EmptyChat theme={theme} hidden={room.messages.length > 0} quiet={!writing} hello={text => composer.current?.fill(text)} />}
+              : <EmptyChat theme={theme} hidden={room.messages.length > 0} quiet={!writing} short={!pinned} hello={text => composer.current?.fill(text)} />}
             {messages.map((message, i) => (
               <MessageItem key={message.id} theme={theme} room={room} message={message} narrow={narrow} columnWidth={width - gutter * 2} settle={arrived.message ? 0 : Math.max(0, i - from)}
                 answering={message.id === replyTo} canReply={writing} open={opened.includes(message.id)} workoutOpen={start?.workout === message.id}
@@ -134,7 +136,7 @@ export function Chat({ theme, room, change, reduced, start, safety, log, share, 
                   </PressFeedback>
                 </View>
               </Rise>
-            ) : notice && <Text style={s.spoken}>{notice.text}</Text>}
+            ) : notice && <Words theme={theme} role="note" style={s.spoken}>{notice.text}</Words>}
           </View>
           {writing ? (
             <Composer ref={composer} theme={theme} title={room.group.title} draftKey={`${room.group.id}/${target?.id ?? ''}`}

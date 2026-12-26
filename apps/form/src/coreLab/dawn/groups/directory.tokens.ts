@@ -15,11 +15,11 @@ export const door = {
   face: { big: 54, bigShort: 44, header: 58, headerShort: 48, tiny: 26, side: 32, chat: 36, pick: 58, pickShort: 54, ring: 3, badge: 24 },
   card: { width: 214, widthShort: 196, wide: 276, letter: 104, letterHeight: 80 },
   crest: 34, crestDrop: 1, half: '50%', aside: '71%',
-  go: 40, icon: 44,
+  go: 40,
   toggle: { width: 58, height: 34, knob: 26, inset: 4, travel: 24 },
   reason: 20, sideWidth: 116, spreadSide: 0.24,
 } as const;
 
 export const letter = {
-  back: '#e9bf72', paper: '#ffe7ad', pocket: '#fbd88d', fold: '#f0c676', flap: '#ffdd97', seal: '#ec8758', line: '#fff8e4',
+  back: '#e9bf72', pocket: '#fbd88d', fold: '#f0c676', flap: '#ffdd97', seal: '#ec8758', line: '#fff8e4',
 } as const;

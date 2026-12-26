@@ -7,6 +7,7 @@ import { useReduceMotion } from '../../../features/shared/motionProvider';
 import type { Theme } from '../../contract';
 import { chat } from './chat.tokens';
 import { crew } from './crew.tokens';
+import { Words } from './lettering';
 import { Glow, lift } from './motion';
 
 /** A warm ring under whatever is being answered. It comes up a little, like something picked up off a table. */
