@@ -241,6 +241,13 @@ test('a newer server’s extra fields are left out of what is read, while disclo
   await assert.rejects(f.bridge.updateSharing(G, { expectedRevision: 1, flags: flags() }, 'share'), unknown);
   await assert.rejects(f.bridge.leave(G, 'leave'), unknown);
 });
+test('group rows refuse fields of inline shapes even before any related command runs', async () => {
+  const f = await fixture();
+  for (const name of ['removed', 'closed', 'allowed', 'left', 'withdrawn', 'choice', 'reaction', 'cursor', 'category']) {
+    f.state.response = () => [{ ...group(), [name]: true }];
+    await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' }, name);
+  }
+});
 test('response list caps and malformed envelope types are rejected rather than truncated', async () => {
   const f = await fixture(() => Array.from({ length: 21 }, group)); await assert.rejects(f.bridge.listGroups(), { code: 'community_invalid_response' });
   for (const result of [null, 'groups', { items: [group()] }]) { f.state.response = () => result; await assert.rejects(f.bridge.listGroups()); }
