@@ -195,12 +195,31 @@ test('a filmed squat can retry without shape under the same key and reopen the e
 
 test('rollback to the pre-review API leaves a 53-rep press and mixed history readable on Dec 23', () => fixture(async f => {
   const token = await f.signup(emails[0]!);
-  const old = await save(f, token, assessment());
+  const db = f.backend.db;
+  // The previous API (9d3aef95) writes seven positional values, even on an upgraded database.
+  db.exec(`CREATE TABLE movement_assessments (
+    id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES form_accounts(id),
+    exercise_kind TEXT NOT NULL, workout_session_id TEXT, protocol_fingerprint TEXT NOT NULL,
+    assessment TEXT NOT NULL CHECK(json_valid(assessment) AND length(assessment) <= 49152), created_at TEXT NOT NULL);
+    CREATE TABLE movement_assessment_receipts (
+    account_id TEXT NOT NULL REFERENCES form_accounts(id), key TEXT NOT NULL, intent_hash TEXT NOT NULL,
+    operation TEXT NOT NULL CHECK(operation IN('save','delete')), assessment_id TEXT NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY(account_id, key));`);
+  const owner = (await f.request('/v1/me', { token })).body.accountId;
+  const oldSave = (id: string) => {
+    const input = assessment(), createdAt = '2026-12-23T10:00:00.000Z';
+    db.prepare('INSERT INTO movement_assessments VALUES(?,?,?,?,?,?,?)')
+      .run(id, owner, input.exerciseKind, input.workoutSessionId, input.captureProtocol.protocolFingerprint, JSON.stringify(input), createdAt);
+    return { id, accountId: owner, createdAt, ...input };
+  };
+  const old = oldSave('0b6f8a2e-1c1d-4c55-9f00-000000000001');
+  assert.deepEqual((await f.request(`${path}?include=review`, { token })).body.items, [old]);
   const press = assessment({ exerciseKind: 'bench_press', captureProtocol: calibrated({ aspectRatio: 1.7778 }),
     summary: { ...assessment().summary, repCount: 50, totalRepCount: 53, avgBottomElbowAngleDeg: 90 },
     reps: Array.from({ length: 50 }, (_, i) => rep(i + 1, { bottomElbowAngleDeg: i % 2 ? 100 : 80 })) });
   const saved = await f.request(`${path}?include=review`, { method: 'POST', token, body: press, key: 'review' });
   assert.equal(saved.status, 201);
+  assert.deepEqual(tables(f), ['movement_assessment_receipts', 'movement_assessments']);
   const { id, accountId, createdAt } = saved.body;
   const expected = { ...press, id, accountId, createdAt, captureProtocol: calibrated(),
     summary: { ...assessment().summary, repCount: 50 }, reps: Array.from({ length: 50 }, (_, i) => rep(i + 1)) };
@@ -209,15 +228,19 @@ test('rollback to the pre-review API leaves a 53-rep press and mixed history rea
   // Those routes return the stored JSON directly, without today's response projection.
   type Row = { id: string; account_id: string; assessment: string; created_at: string };
   const recordOf = (row: Row) => ({ id: row.id, accountId: row.account_id, createdAt: row.created_at, ...JSON.parse(row.assessment) });
-  const db = f.backend.db;
   const one = db.prepare('SELECT id, account_id, assessment, created_at FROM movement_assessments WHERE account_id=? AND id=?')
     .get(accountId, id) as Row;
   const rows = db.prepare('SELECT id, account_id, assessment, created_at FROM movement_assessments WHERE account_id=? ORDER BY created_at DESC, rowid DESC LIMIT ?')
     .all(accountId, 50) as Row[];
   assert.deepEqual(decodeInstalled(recordOf(one)), expected);
-  assert.deepEqual(rows.map(recordOf).map(decodeInstalled), [expected, old.body]);
+  assert.deepEqual(rows.map(recordOf).map(decodeInstalled), [expected, old]);
   assert.deepEqual((await f.request(`${path}/${id}?include=review`, { token })).body, { ...press, id, accountId, createdAt });
-  assert.deepEqual((await f.request(`${path}?include=review`, { token })).body, { items: [saved.body, old.body] });
+  const rolledBack = oldSave('0b6f8a2e-1c1d-4c55-9f00-000000000002');
+  for (const item of [old, rolledBack]) {
+    assert.deepEqual(db.prepare('SELECT protocol_fingerprint, review_json FROM movement_assessments WHERE id=?').get(item.id),
+      { protocol_fingerprint: item.captureProtocol.protocolFingerprint, review_json: null });
+  }
+  assert.deepEqual((await f.request(`${path}?include=review`, { token })).body, { items: [saved.body, rolledBack, old] });
 }));
 
 test('the installed app can read newer checks and its save and delete replies stay exact', () => fixture(async f => {
@@ -261,7 +284,7 @@ test('the installed app can read newer checks and its save and delete replies st
   assert.equal((await f.request(`${path}?include=review`, { ...command, body: changedAngle })).status, 409);
   assert.deepEqual((await f.request(`${path}/${id}`, { method: 'DELETE', token, key: 'remove' })).body, { deleted: true, id });
   assert.deepEqual((await f.request(`${path}/${newId}`, { method: 'DELETE', token, key: 'remove-press' })).body, { deleted: true, id: newId });
-  assert.deepEqual(f.backend.db.prepare('SELECT assessment_id FROM movement_assessment_reviews').all(), []);
+  assert.deepEqual(f.backend.db.prepare('SELECT id, review_json FROM movement_assessments').all(), []);
   assert.equal((await f.request(`${path}?include=review`, command)).status, 404);
 }));
 
