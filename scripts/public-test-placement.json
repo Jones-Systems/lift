@@ -396,6 +396,7 @@
         "apps/form/tests/renderer/text-scale-override.test.tsx",
         "apps/form/tests/renderer/theme-semantics.test.tsx",
         "apps/form/tests/renderer/theme-studio.test.tsx",
+        "apps/form/tests/renderer/themed-model.test.tsx",
         "apps/form/tests/renderer/toast.test.tsx",
         "apps/form/tests/renderer/today-first-plan.test.tsx",
         "apps/form/tests/renderer/today-schedule.test.tsx",
