@@ -3240,6 +3240,8 @@
       "states": [
         "set not stored on this phone",
         "trying again",
+        "removing unsaved sets",
+        "removal failed",
         "finish not confirmed",
         "refused by a finished workout",
         "refused in a workout in progress"
@@ -3253,7 +3255,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "When every waiting set is stored on this phone, Back leaves without asking and Today shows how many wait."
+      "notes": "When every waiting set is stored on this phone, Back leaves without asking and Today shows how many wait. If Try again is still writing, Leave without it waits for removal. If removal fails, stay to keep the set or try leaving without it again."
     },
     {
       "id": "workout.kept-sets",
@@ -3309,6 +3311,7 @@
       "states": [
         "checking",
         "not confirmed yet",
+        "storage temporarily unavailable",
         "refused and kept",
         "unreadable",
         "discard confirmation",
@@ -3323,7 +3326,7 @@
       "evidence": "unverified",
       "doc": "apps/form/ui-map/workout.md",
       "screen": true,
-      "notes": "It stays after a restart, for example when another phone finished the workout first. On the page of a workout in progress it lists only what was refused or cannot be read. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available for a refused command only when no request can still arrive."
+      "notes": "It stays after a restart, for example when another phone finished the workout first. Form retries a failed read or an unconfirmed change at increasing intervals and when the app returns to the foreground. On the page of a workout in progress it lists only what was refused or cannot be read. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available for a refused command only when no request can still arrive."
     },
     {
       "id": "workout.source-workout-seam",

@@ -69,9 +69,9 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Active workout > Back, when a set is not stored on this phone, a finish is not confirmed, or refused sets are kept
 - Reachable: Shipped
 - Source: [features/training/leaving.tsx](../src/features/training/leaving.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
-- States: set not stored on this phone; trying again; finish not confirmed; refused by a finished workout; refused in a workout in progress
+- States: set not stored on this phone; trying again; removing unsaved sets; removal failed; finish not confirmed; refused by a finished workout; refused in a workout in progress
 - Test ids: `a-leave-sheet` `a-leave-retry` `a-leave-stay` `a-leave-anyway`
-- Note: When every waiting set is stored on this phone, Back leaves without asking and Today shows how many wait.
+- Note: When every waiting set is stored on this phone, Back leaves without asking and Today shows how many wait. If Try again is still writing, Leave without it waits for removal. If removal fails, stay to keep the set or try leaving without it again.
 
 ## Sets still on this phone: notice and “Check what saved” sheet
 
@@ -79,9 +79,9 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved; Active workout, when the server refused a set or a change > Check what saved
 - Reachable: Shipped
 - Source: [features/training/keptSets.tsx](../src/features/training/keptSets.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx)
-- States: checking; not confirmed yet; refused and kept; unreadable; discard confirmation; this phone holds something but the workouts did not load
+- States: checking; not confirmed yet; storage temporarily unavailable; refused and kept; unreadable; discard confirmation; this phone holds something but the workouts did not load
 - Test ids: `a-kept-open` `a-kept-sheet` `a-kept-said` `a-kept-discard`
-- Note: It stays after a restart, for example when another phone finished the workout first. On the page of a workout in progress it lists only what was refused or cannot be read. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available for a refused command only when no request can still arrive.
+- Note: It stays after a restart, for example when another phone finished the workout first. Form retries a failed read or an unconfirmed change at increasing intervals and when the app returns to the foreground. On the page of a workout in progress it lists only what was refused or cannot be read. A removal has its own Retry removal action. After rows move, a second tap within half a second cannot activate the next row. Discard is available for a refused command only when no request can still arrive.
 
 ## Source workout and rest timer seam
 

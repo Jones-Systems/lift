@@ -10,10 +10,14 @@ import type { SetChanges, SetDraft } from './model';
 export type PendingSetScope = { baseURL: string; accountId: string; sessionId: string };
 type WithoutNumber<T> = T extends unknown ? Omit<T, 'setNumber'> : never;
 /** Never altered once made. A new set keeps one key for life; a change names the whole version the person saw. */
-export type PendingEntry<T extends SavedSet = SavedSet, D extends SetDraft = SetDraft, C extends SetChanges = SetChanges> =
+export type PendingEntry<T extends SavedSet = SavedSet, D extends SetDraft = SetDraft, C extends SetChanges = SetChanges> = (
   | { readonly key: string; readonly kind: 'add'; readonly set: Readonly<WithoutNumber<D>> }
   | { readonly key: string; readonly kind: 'edit'; readonly base: T; readonly changes: C }
-  | { readonly key: string; readonly kind: 'void'; readonly base: T };
+  | { readonly key: string; readonly kind: 'void'; readonly base: T }
+) & {
+  /** Only an explicit false proves no request could have left. Older records have no marker. */
+  readonly dispatched?: boolean;
+};
 export type PendingFinish = { readonly key: string; readonly expectedRevision: number };
 /** Why the server did not take an entry. It is not sent again by itself, also after a restart. */
 export type Refusal = { readonly status: number; readonly code: string; readonly message: string };
@@ -106,6 +110,7 @@ function fromVersion1(item: unknown): unknown {
 
 function isEntry(value: unknown): value is PendingEntry {
   if (!plain(value) || !madeKey(value.key)) return false;
+  if ('dispatched' in value && typeof value.dispatched !== 'boolean') return false;
   if (value.kind === 'add') return plain(value.set) && name(value.set.occurrenceId) && hasValues(value.set);
   const { base } = value;
   return (value.kind === 'void' || (value.kind === 'edit' && plain(value.changes) && hasValues(value.changes)))

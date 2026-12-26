@@ -4,8 +4,8 @@
 // - One key for each set, for life. The server gives a key's receipt before it checks anything else and refuses the key
 //   with other contents, so a set is saved once, whatever number, form or server version a retry uses. That includes a
 //   request that arrives late. The server picks the number; until then the phone shows the one it will most likely get.
-// - Stored first, then sent, one at a time. A finish and a change to a set are not sent unless the phone has stored them.
-//   Only a new set may go from memory, and then the person is told to keep the app open.
+// - Stored first, then sent, one at a time. A new set can wait in memory when storage fails. The person is told
+//   to keep the app open, and no request leaves until the phone has stored that it may be sent.
 // - No answer settles nothing: the same request goes again until the server answers it. A read can show that a new set was
 //   saved, by its ID. Equal values never do.
 // - A change belongs to the exact version the person saw. If the set has changed since, they see what is saved now and are
@@ -153,7 +153,9 @@ export function useSourceWorkout(options: WorkoutOptions<SourceWorkoutSession, S
     finish: async () => { if (current()) { completionHold.current = true; timer.dismiss(); await workout.finish(); } },
     askAgain: async () => { if (current()) await workout.askAgain(); },
     storeAgain: () => { if (current()) workout.storeAgain(); },
-    leaveBehind: () => { if (current()) workout.leaveBehind(); },
+    leaveBehind: async () => current() && await workout.leaveBehind(),
+    beginLeave: () => current() ? workout.beginLeave() : null,
+    endLeave: () => { if (current()) workout.endLeave(); },
   };
 }
 
@@ -192,6 +194,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   /** Keep the entire last successful snapshot: the same entry can be stored with or without a refusal. */
   const device = useRef<PendingRecord<Entry>>(journal.current);
   const writing = useRef<Promise<void> | null>(null), full = useRef(false);
+  const leaveSelection = useRef<readonly Entry[]>([]);
 
   const commit = () => { if (isCurrent()) render(); };
   const watched = () => cb.current.isWatched?.() ?? true;
@@ -215,8 +218,10 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
 
   /* ---------------- the device copy ---------------- */
 
+  // A failed dispatch marker write can leave a perfectly good, unsent copy on the phone.
   const isStored = (item: Entry | PendingFinish) => !store.current ||
-    ('kind' in item ? device.current.entries.includes(item) : device.current.finish === item);
+    ('kind' in item ? device.current.entries.some(e => e.key === item.key) : device.current.finish === item);
+  const storedExactly = (entry: Entry) => !store.current || device.current.entries.includes(entry);
   /** Every change is written at once, in order. What the last write could not store is taken back, except new sets. */
   const change = (next: Partial<PendingRecord<Entry>>) => {
     const record = journal.current = { ...journal.current, ...next };
@@ -247,7 +252,11 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   /** Waits for the last write, including one that starts meanwhile. */
   const written = async () => { while (writing.current) await writing.current; };
   const storagePending = () => !!writing.current || full.current;
-  const retryStorage = () => { if (isCurrent() && full.current && !writing.current) change({}); };
+  const retryStorage = () => {
+    if (!isCurrent() || !full.current || writing.current || loaded.current !== 'ready' || leaveSelection.current.length) return;
+    change({});
+    void work();
+  };
   const settle = (...done: Entry[]) => {
     if (done.some(has)) change({ entries: journal.current.entries.filter((e) => !done.includes(e)) });
   };
@@ -258,6 +267,12 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     session.current = mergeSession(session.current, fresh);
     if (session.current.status === 'completed') { finishedHere.current ||= finishing(); complete.current = null; if (journal.current.finish) change({ finish: null }); }
     settle(...journal.current.entries.filter((e) => e.kind === 'add' && setOf(e.key))); // saved: the key is also the set's ID
+    // A completed workout rules out an addition that never left this phone, even when storage is still full.
+    if (session.current.status === 'completed') for (const entry of journal.current.entries) {
+      if (entry.kind === 'add' && entry.dispatched === false && !isStored(entry) && !isRefused(entry)) {
+        keepRefused(entry, { status: 409, code: 'session_completed', message: '', effectUnknown: false });
+      }
+    }
     commit();
   };
   /** Closes a finished workout once nothing is left to say about it, which the phone knows after reading what it kept. */
@@ -391,12 +406,19 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const work = async (): Promise<void> => {
     if (working.current) return;
     working.current = true;
-    const next = () => (isCurrent() && !loading.current && !finishing()
+    const next = () => (isCurrent() && loaded.current === 'ready' && !leaveSelection.current.length && !finishing()
       ? journal.current.entries.find((e) => !isRefused(e)) : undefined);
     for (let entry = next(); entry && stateOf(entry).status === 'idle'; entry = next()) {
-      if (!isStored(entry)) {
-        change({}); await written();
+      if (!storedExactly(entry)) {
+        await written();
         if (next() !== entry) continue; // taken back, or no longer first
+        if (!storedExactly(entry)) break; // storage recovery resumes the queue
+      }
+      if (store.current && entry.dispatched === false) {
+        // Write ahead of the first request. A restart in the gap must assume the request could have arrived.
+        const dispatched = Object.freeze({ ...entry, dispatched: true });
+        change({ entries: journal.current.entries.map(e => e === entry ? dispatched : e) });
+        continue;
       }
       await send(entry);
     }
@@ -409,7 +431,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const canWrite = () => isCurrent() && session.current.status === 'active' && loaded.current !== 'loading' && !finishing();
   const enqueue = (entry: Entry): boolean => {
     seen();
-    change({ entries: [...journal.current.entries, Object.freeze(entry)] });
+    change({ entries: [...journal.current.entries, Object.freeze({ ...entry, dispatched: false })] });
     void work();
     return true;
   };
@@ -441,16 +463,20 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const retryCommand = async (key: string) => {
     if (!isCurrent()) return;
     void restore();
+    if (key === 'stored') { retryStorage(); return; }
     const entry = entryOf(key);
     if (!entry) return;
     const state = stateOf(entry);
     if (state.status !== 'unknown' && state.status !== 'conflict') return;
     seen();
-    if (state.status === 'conflict' && store.current) {
+    if (state.status === 'conflict') {
+      // A retry is a new turn in line. It must not jump ahead of a later request still awaiting an answer.
+      const retry = Object.freeze({ ...entry, dispatched: false });
       mark(entry, { status: 'pending' });
-      change({}); await written();
-      if (!isCurrent() || !has(entry)) return;
-      if (!isStored(entry) || device.current.refused?.[key]) {
+      change({ entries: [...journal.current.entries.filter(e => e !== entry), retry] });
+      if (store.current) await written();
+      if (!isCurrent() || !has(retry)) return;
+      if (!storedExactly(retry) || device.current.refused?.[key]) {
         mark(entry, state);
         say({ kind: 'error', text: NOT_STORED });
         void work();
@@ -470,7 +496,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const replace = async (entry: Entry | undefined, next: Entry[]) => {
     if (!isCurrent() || !entry || stateOf(entry).status !== 'conflict') return;
     message.current = null;
-    change({ entries: journal.current.entries.flatMap((e) => (e === entry ? next : [e])) });
+    change({ entries: [...journal.current.entries.filter(e => e !== entry), ...next] });
     await written();
     if (!isCurrent()) return;
     // Several decisions can overlap. A later failure cannot undo a removal already confirmed by the phone.
@@ -489,7 +515,7 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const redo = async (key: string, set: T) => {
     const entry = entryOf(key);
     if (!entry || entry.kind === 'add' || entry.base.id !== set.id || set.status === 'voided') return;
-    await replace(entry, [Object.freeze({ ...entry, key: commandKey(), base: freezeSavedSet(set) })]);
+    await replace(entry, [Object.freeze({ ...entry, key: commandKey(), base: freezeSavedSet(set), dispatched: false })]);
   };
 
   /** Reads the workout and asks again about every set without an answer. Returns whether the workout could be read. */
@@ -512,9 +538,11 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const reconcile = async () => { await recheck(true); };
   /** The same by itself while the person is on another page, also about a finish. They have not read what was said, so that stays. */
   const askAgain = async () => {
+    if (!isCurrent()) return;
+    if (loaded.current !== 'ready') { await restore(); return; }
     const unanswered = () => complete.current?.state.status === 'unknown';
     retryStorage(); // there may be room by now, whatever the connection is like
-    if (loaded.current !== 'failed' && !unanswered() && !journal.current.entries.some((e) => stateOf(e).status === 'unknown')) return;
+    if (!unanswered() && !onlyInMemory() && !journal.current.entries.some((e) => stateOf(e).status === 'unknown')) return;
     if (await recheck(false) && unanswered()) await finish(false);
   };
 
@@ -580,20 +608,39 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
   const unfinished = () => loaded.current !== 'ready' || storagePending() || finishing() || journal.current.entries.some((e) => !isRefused(e) || !isStored(e));
   /** Whether this queue has to stay: nobody else shows what an open workout still has here, or what only the app holds. */
   const needed = () => unfinished() || (session.current.status === 'active' && journal.current.entries.length + journal.current.unreadable.length > 0);
-  /** Tries once more to store what this phone could not store, and to send everything: either is enough. */
-  const storeAgain = () => {
-    if (!isCurrent()) return;
-    void restore();
-    for (const entry of journal.current.entries) {
-      if (stateOf(entry).status === 'unknown') mark(entry, idle);
-      else if (isRefused(entry) && !isStored(entry)) void retryCommand(entry.key);
-    }
-    change({});
+  /** Freeze the choice the sheet offers before a retry can store these sets. No dispatch until the decision is final. */
+  const beginLeave = () => {
+    const hold = holds();
+    if (hold?.why === 'unstored') leaveSelection.current = journal.current.entries.filter(e => !isStored(e) && !mayHaveArrived(e));
+    return hold;
+  };
+  const endLeave = () => {
+    if (!leaveSelection.current.length) return;
+    leaveSelection.current = [];
     void work();
   };
-  /** Lets go of the sets that this phone could not store, except those that may have arrived. */
-  const leaveBehind = () => {
-    if (isCurrent()) change({ entries: journal.current.entries.filter((e) => isStored(e) || mayHaveArrived(e)) });
+  const storeAgain = () => {
+    if (!isCurrent() || writing.current) return;
+    if (loaded.current === 'failed') void restore(); else change({});
+  };
+  /** A racing retry can have saved the selected entries. Leave only when the last durable snapshot excludes them. */
+  const leaveBehind = async () => {
+    if (!isCurrent()) return false;
+    await written();
+    if (!isCurrent()) return false;
+    const drop = leaveSelection.current.filter(has);
+    if (drop.length) {
+      change({ entries: journal.current.entries.filter(e => !drop.includes(e)) });
+      await written();
+      if (!isCurrent()) return false;
+      const retained = drop.filter(isStored);
+      if (retained.length) {
+        journal.current = { ...journal.current, entries: [...journal.current.entries, ...retained] };
+        commit();
+        return false;
+      }
+    }
+    return true;
   };
 
   /* ---------------- reopen ---------------- */
@@ -613,8 +660,8 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
       if (sent) complete.current = { key: sent.key, payload: { expectedRevision: sent.expectedRevision },
         state: { status: 'unknown', error: LOST } };
       for (const [key, reason] of Object.entries(found.refused ?? {})) states.current.set(key, { status: 'conflict', error: { ...reason, effectUnknown: false } });
-      // The process may have stopped mid-request. Without a stored refusal a replay is never a known first attempt.
-      for (const entry of entries) if (!isRefused(entry)) unanswered.current.add(entry.key);
+      // A queued successor can still be on its first attempt. Legacy records cannot prove that.
+      for (const entry of entries) if (!isRefused(entry) && entry.dispatched !== false) unanswered.current.add(entry.key);
       if (unreadable.length) message.current = unreadableNotice();
       full.current = false;
       if (logged.length) change({});
@@ -630,13 +677,15 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
 
   /** The phone failed to store something that the server may still take, so closing the app would lose it. */
   const onlyInMemory = () => full.current && journal.current.entries.some((e) => !isRefused(e) && !isStored(e));
+  const dispatchBlocked = full.current && journal.current.entries.some(e => !isRefused(e) && !storedExactly(e));
+  const storageWarning = onlyInMemory() ? KEEP_OPEN : dispatchBlocked ? 'This phone can’t store the next request yet. Form will try again.' : null;
   /** Worked out from the queue as it is, so it cannot claim anything else. */
   const notice = (): WorkoutNotice => {
     const { entries } = journal.current, open = entries.find((e) => stateOf(e).status === 'unknown');
     const kept = session.current.status === 'completed' ? entries.filter(isRefused) : []; // while it is open, `RefusedSets` says so
     const text = [message.current?.text, loaded.current === 'failed' ? LOCKED : null];
     if (open) text.push((open.kind === 'void' ? TC.removeUnknown : TC.setUnknown)(...nameOf(open)));
-    if (onlyInMemory()) text.push(KEEP_OPEN);
+    if (storageWarning) text.push(storageWarning);
     const lost = kept.filter((e) => !isStored(e));
     if (kept.length) {
       const names = (list: readonly Entry[]) => list.map((e) => `${e.kind === 'add' ? '' : 'the change to '}movement ${movementOf(e)}, set ${numberOf(e)}`).join('; ');
@@ -646,12 +695,12 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     }
     const all = text.filter(Boolean).join(' ');
     if (!all) return null;
-    const retryKey = open?.key ?? lost[0]?.key ?? (loaded.current === 'failed' ? 'stored' : undefined);
-    return { kind: open ? 'warning' : message.current?.kind ?? 'info', text: all, ...(retryKey ? { retryKey } : {}) };
+    const retryKey = open?.key ?? lost[0]?.key ?? (loaded.current === 'failed' || dispatchBlocked ? 'stored' : undefined);
+    return { kind: open || (onlyInMemory() && !message.current) ? 'warning' : message.current?.kind ?? 'info', text: all, ...(retryKey ? { retryKey } : {}) };
   };
   const open = journal.current.entries.filter((e) => stateOf(e).status !== 'conflict');
   /** The first in line is being saved, even while the phone still stores it. The others wait, which is `idle`. */
-  const standing = (entry: Entry): CommandState => (entry === open[0] && stateOf(entry).status === 'idle' ? { status: 'pending' } : stateOf(entry));
+  const standing = (entry: Entry): CommandState => (entry === open[0] && stateOf(entry).status === 'idle' && !dispatchBlocked ? { status: 'pending' } : stateOf(entry));
   const show = (entry: Entry): SetCommand<D, C> => ({ key: entry.key, state: standing(entry),
     payload: Object.freeze(entry.kind === 'add' ? { kind: entry.kind, set: Object.freeze({ ...entry.set, setNumber: numberOf(entry) }) as unknown as D }
       : entry.kind === 'edit' ? { kind: entry.kind, setId: entry.base.id, changes: entry.changes } : { kind: entry.kind, setId: entry.base.id }) });
@@ -677,10 +726,10 @@ function useWorkoutQueue<T extends SavedSet, S extends QueueSession<T>, D extend
     logSet, editSet, voidSet, retryCommand, discard, redo, reconcile, finish: () => finish(), resetFinish,
     dismissNotice: () => say(null),
     /** What this phone kept for the workout: read, being read, or not readable yet. */
-    kept: loaded.current,
+    kept: loaded.current, storing: !!writing.current,
     /** What the other pages have to add while the workout is not on the screen. */
-    caution: [loaded.current === 'failed' ? LOCKED : null, onlyInMemory() ? KEEP_OPEN : null].filter(Boolean).join(' ') || null,
+    caution: [loaded.current === 'failed' ? LOCKED : null, storageWarning].filter(Boolean).join(' ') || null,
     /** What is asked before the person leaves. Read it after `written`, when the phone has stored what it can. */
-    holds, written, storagePending, retryStorage, unfinished, needed, askAgain, storeAgain, leaveBehind,
+    holds, written, storagePending, retryStorage, unfinished, needed, askAgain, beginLeave, storeAgain, leaveBehind, endLeave,
   };
 }

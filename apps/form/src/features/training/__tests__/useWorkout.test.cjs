@@ -625,7 +625,7 @@ test('the set and its key are on the device before the request leaves, so a kill
   const items = device(); let atSend;
   const first = await launch(items, 'first', { addSet: () => { atSend = stored(items); return new Promise(() => {}); } });
   first.read().logSet(draft(2)); await drain(); first.unmount();
-  const { setNumber: _, ...values } = draft(2); assert.deepEqual(atSend, [{ key: uuid('first-1'), kind: 'add', set: values }]);
+  const { setNumber: _, ...values } = draft(2); assert.deepEqual(atSend, [{ key: uuid('first-1'), kind: 'add', set: values, dispatched: true }]);
 
   // Another device moved the session on meanwhile. The key and values are what make it the same set.
   const again = await launch(items, 'second', offline, { initial: session({ revision: 9 }) });
@@ -679,6 +679,77 @@ test('a definite rejection is reported, kept through restarts and does not block
 });
 
 const rejected = async () => { throw new ApiError(422, 'invalid_set', 'Rejected'); };
+
+test('after restart a first 422 for the unsent second set releases the third, Discard and Finish', async () => {
+  const items = device(), first = await launch(items, 'first', offline);
+  first.read().logSet(draft(2)); await drain(); first.read().logSet(tail); await drain();
+  const [a, b] = stored(items).map(entry => entry.key);
+  assert.deepEqual(first.calls.add.map(args => args[2]), [a]); first.unmount();
+  const again = await launch(items, 'second', { addSet: async (value, set, key) => key === b ? rejected()
+    : { set: { ...set, id: key, revision: 1 }, sessionRevision: value.revision + 1 } });
+  assert.deepEqual(again.calls.add.map(args => args[2]), [a, b]);
+  assert.equal(again.read().entries[0].state.status, 'conflict');
+  again.read().logSet(draft(3)); await drain();
+  const c = uuid('second-1');
+  assert.deepEqual(again.calls.add.map(args => args[2]), [a, b, c]);
+  await again.read().retryCommand(b); await drain();
+  assert.deepEqual(again.calls.add.map(args => args[2]), [a, b, c, b]);
+  assert.deepEqual(again.read().session.sets.map(set => set.id), ['set-1', a, c]);
+  const initial = again.read().session; again.unmount();
+  const last = await launch(items, 'third', {}, { initial });
+  assertNoSets(last.calls);
+  assert.equal(last.read().entries[0].state.error.message, 'Rejected');
+  await last.read().discard(b); assert.deepEqual(stored(items), []);
+  await last.read().finish(); assert.equal(last.calls.completed.length, 1);
+});
+
+test('a dispatch marker must reach storage before a request, and a failed marker retries without losing the entry', async () => {
+  const items = device(), writes = [], gate = deferred();
+  let full = true;
+  const app = await launch({ ...items, setItem: async (name, value) => {
+    if (name.includes('pending-sets.v1.')) {
+      const [entry] = JSON.parse(value).commands;
+      writes.push(entry.dispatched);
+      if (entry.dispatched && full) await gate.promise;
+    }
+    await items.setItem(name, value);
+  } }, 'first', offline);
+  app.read().logSet(draft(2)); await drain();
+  assertNoSets(app.calls); assert.deepEqual(writes, [false, true]);
+  gate.reject(new Error('full')); await drain();
+  assertNoSets(app.calls); assert.equal(stored(items)[0].dispatched, false);
+  assert.match(app.read().notice.text, /can’t store/);
+  full = false; await app.read().askAgain(); await drain();
+  assert.deepEqual(writes, [false, true, true]);
+  assert.deepEqual(app.calls.add.map(args => args[2]), [uuid('first-1')]);
+  assert.equal(stored(items)[0].dispatched, true);
+  app.unmount();
+  // Both a new record and an older version without the marker may have a request still in flight.
+  for (const legacy of [false, true]) {
+    if (legacy) {
+      const [name] = setItems(items), record = JSON.parse(items.values.get(name));
+      delete record.commands[0].dispatched; items.values.set(name, JSON.stringify(record));
+    }
+    const replay = await launch(items, 'second', { addSet: rejected });
+    assert.equal(replay.read().entries[0].state.status, 'unknown');
+    await replay.read().discard(uuid('first-1')); await replay.read().finish();
+    assert.equal(replay.calls.complete.length, 0); assert.equal(stored(items).length, 1);
+    replay.unmount();
+  }
+});
+
+test('retrying a refusal queues it behind an unanswered later set, including across restart', async () => {
+  const items = device(), a = uuid('first-1'), b = uuid('first-2');
+  const first = await launch(items, 'first', { addSet: async (value, set, key) => key === a ? rejected() : offline.addSet() });
+  first.read().logSet(draft(2)); await drain(); first.read().logSet(tail); await drain();
+  await first.read().retryCommand(a); await drain();
+  assert.deepEqual(first.calls.add.map(args => args[2]), [a, b]);
+  assert.deepEqual(first.read().commands.map(c => [c.key, c.state.status]), [[b, 'unknown'], [a, 'idle']]);
+  first.unmount();
+  const again = await launch(items, 'second');
+  assert.deepEqual(again.calls.add.map(([, set, key]) => [key, set.setNumber]), [[b, 2], [a, 3]]);
+  assert.deepEqual(stored(items), []);
+});
 
 test('retrying a refusal waits for the phone to clear it, and sends nothing if storage fails', async () => {
   const items = device(), writing = deferred(), held = deferred();
@@ -751,14 +822,21 @@ test('a replayed receipt cannot roll back a newer version of the set', async () 
   assert.equal(again.read().session.sets[1].reps, 11); assert.equal(again.read().session.revision, 6);
 });
 
-test('an unreadable device copy is left alone and an unwritable one does not stop logging', async () => {
+test('locked and full storage allow logging but block requests until the queue can be stored', async () => {
   const items = device(), first = await launch(items, 'first', offline);
   first.read().logSet(draft(2)); await drain(); first.unmount(); const before = [...items.values];
-  const locked = await launch({ ...items, getItem: async () => { throw new Error('locked'); } }, 'second');
+  let available = false;
+  const locked = await launch({ ...items, getItem: async key => { if (!available) throw new Error('locked'); return items.getItem(key); } }, 'second');
   assert.equal(locked.read().logSet(draft(3)), true); await drain();
-  assert.equal(locked.calls.add.length, 1); assert.deepEqual([...items.values], before);
-  const full = await launch({ ...device(), setItem: async () => { throw new Error('full'); } }, 'third');
-  full.read().logSet(draft(2)); await drain(); assert.equal(full.calls.add.length, 1); assert.equal(full.read().commands.length, 0);
+  assertNoSets(locked.calls); assert.deepEqual([...items.values], before); assert.match(locked.read().notice.text, /Keep the app open/);
+  available = true; await locked.read().askAgain(); await drain();
+  assert.deepEqual(locked.calls.add.map(args => args[2]), [uuid('first-1'), uuid('second-1')]); locked.unmount();
+  available = false;
+  const full = await launch({ ...items, setItem: async (...args) => { if (!available) throw new Error('full'); await items.setItem(...args); } }, 'third');
+  assert.equal(full.read().logSet(draft(2)), true); await drain();
+  assertNoSets(full.calls); assert.equal(full.read().commands.length, 1); assert.match(full.read().notice.text, /Keep the app open/);
+  available = true; await full.read().retryCommand(full.read().notice.retryKey); await drain();
+  assert.equal(full.calls.add.length, 1); assert.equal(full.read().commands.length, 0);
 });
 
 test('nothing is accepted or finished until the stored commands have been read', async () => {

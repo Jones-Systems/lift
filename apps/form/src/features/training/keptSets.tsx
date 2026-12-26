@@ -118,7 +118,7 @@ function KeptFromSource({ initial, resources, accountId, baseURL, ...shared }: O
 type Item = { entry: PendingEntry; number: number; state: CommandState; stored: boolean };
 type KeptWorkout = {
   session: WorkoutSession | SourceWorkoutSession; entries: readonly Item[]; unreadable: number; said: WorkoutNotice;
-  storagePending(): boolean; retryStorage(): void;
+  kept: 'loading' | 'ready' | 'failed'; caution: string | null; unfinished(): boolean; askAgain(): Promise<void>;
   retryCommand(key: string): void; discard(key: string | null): Promise<void>; redo(key: string, set: SavedSet): Promise<void>; dismissNotice(): void;
 };
 const what = (items: readonly Item[]) => {
@@ -137,8 +137,15 @@ function valuesOf(set: Extract<PendingEntry, { kind: 'add' }>['set'] | SetChange
 function Kept({ workout, onSession, ...shared }: Shared & { workout: KeptWorkout }) {
   const { session } = workout;
   useEffect(() => { onSession(session); }, [session]);
-  useAskingAgain(workout.retryStorage, workout.storagePending() ? 'storage' : null, shared.isCurrent);
+  // Restoration already starts the first request. Keep one backoff across pending, unknown and cleanup.
+  useAskingAgain(workout.askAgain, workout.unfinished() ? 'finished' : null, shared.isCurrent, false);
   useWorkoutSpeech(session as WorkoutSession, [], shared.exercises, undefined);
+  if (workout.kept === 'failed' && shared.visible) return (
+    <Gutter style={s.notice}>
+      <Notice kind="warning" text={`This phone can’t read what it kept for ${session.planSnapshot.name} yet. Form will try again.`}
+        announce action={{ label: TC.tryAgain, onPress: workout.askAgain }} />
+    </Gutter>
+  );
   return <Review workout={workout} {...shared} />;
 }
 /** On the page of a workout in progress: what the server refused, or what the phone cannot read, until the person decides. The page itself says the rest. */
@@ -160,6 +167,7 @@ function Review({ workout, visible, exercises, loadUnit, onPage = false }: Pick<
   const kept = entries.filter(({ state }) => state.status === 'conflict'), asked = entries.filter((item) => !kept.includes(item));
   const unknown = asked.some(({ state }) => state.status === 'unknown');
   const text = [onPage ? null : said?.text, asked.length ? (unknown ? TC.notConfirmedYet : TC.checkingKept)(what(asked), name) : null, ...refusedLines(kept, name)];
+  if (!onPage && workout.caution) text.push(workout.caution);
   if (unreadable && !text.some(Boolean)) text.push(UNREADABLE);
   const occurrences = orderedOccurrences(session as WorkoutSession);
   const close = () => { setOpen(false); setDiscarding(undefined); workout.dismissNotice(); };

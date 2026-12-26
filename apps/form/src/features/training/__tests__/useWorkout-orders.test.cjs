@@ -337,10 +337,16 @@ test('sets logged on two phones at once are both saved, and nobody is asked abou
   }
 });
 
-test('two waiting sets are each saved once, however slow the storage is and wherever the app is closed', async () => {
+test('waiting sets are each saved once unless the app closes before a set can be stored or sent', async () => {
   // Their numbers are taken by the other phone, and the second is logged while the first is still being stored.
   for (const start of ['newerServer', 'olderServer']) for (const middle of [[], ['restart'], ['full', 'restart', 'free'], ['mute', 'free', 'again', 'good', 'restart']]) {
     const w = await play([start, 'none', 'log', 'good', 'otherLog', 'busy', 'again', 'log', ...middle, 'free', 'good', 'again', 'restart', 'again']);
+    if (middle.includes('full')) {
+      // A kill while full can lose the last set. It was never dispatched, and the phone warned about it.
+      assert.deepEqual(numbers(w), [1, 2]); assert.equal(w.sets[1].gone, true);
+      assert.ok(w.told.some(line => line.includes('Keep the app open')));
+      assert.ok(!isSaved(w, w.sets[1])); await w.act('log');
+    }
     assert.deepEqual(numbers(w), [1, 2, 3], [start, ...middle].join()); assert.deepEqual(w.view.commands, []);
   }
 });
@@ -398,7 +404,8 @@ test('a change or a finish the phone cannot store is not sent, and the person is
   }
   // The first store fails while the next one, for a new set, is still under way: only the last one decides.
   const w = await play(['log', 'busy', 'slow', 'change', 'log', 'full', 'arrive']);
-  assert.match(text(w), /nothing changed/); assert.deepEqual(w.server.changes, []); assert.equal(w.server.sets.length, 2); await assertFinishes(w);
+  assert.match(text(w), /nothing changed.*Keep the app open/); assert.deepEqual(w.server.changes, []); assert.equal(w.server.sets.length, 1);
+  assert.equal(w.net.wire.length, 0); await assertFinishes(w); assert.equal(w.server.sets.length, 2);
   // And the other way round, the change is on the phone after all, so it stays.
   const held = await play(['log', 'busy', 'none', 'change', 'log']); await held.act('full', 2); await held.act('busy'); await held.act('free');
   assert.equal(held.stored().length, 2); assert.equal(held.view.commands.length, 2); assert.doesNotMatch(text(held), /nothing changed/); await assertFinishes(held);
@@ -505,7 +512,8 @@ test('sets a finished workout no longer takes stay on the phone, and the person 
     assert.deepEqual(w.view.notice, { kind: 'info', text: 'This workout is already finished. Not saved, but kept on this phone: movement 1, set 2; movement 1, set 3.' });
     assert.equal(w.ended, 0, 'the screen stays so that can be read'); assert.deepEqual(w.view.commands, [], 'and can be left'); assert.equal(w.stored().length, 2);
   }
-  const full = await play(['log', 'full', 'none', 'log']); assert.match(text(full), /may not have saved.*Keep the app open/);
+  const full = await play(['log', 'full', 'none', 'log']); assert.match(text(full), /can’t store.*Keep the app open/);
+  assert.equal(full.view.commands[0].state.status, 'idle');
   for (const name of ['good', 'otherFinish', 'check']) await full.act(name);
   assert.match(text(full), /Not saved, and this phone couldn’t store: movement 1, set 2\.$/);
   await full.act('free'); await full.act('again'); assert.match(text(full), /Not saved, but kept on this phone: movement 1, set 2\.$/); assertPhone(full);

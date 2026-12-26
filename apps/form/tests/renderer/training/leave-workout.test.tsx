@@ -17,12 +17,13 @@ const mockDevice = new Map<string, string>(); let mockFull = false;
 /** While set, what the phone keeps is read or written only once this is over. */
 let mockSlowRead: Promise<void> | null = null, mockSlowWrite: Promise<void> | null = null, mockReads = 0;
 let mockDelete: (() => Promise<void>) | null = null;
+let mockRead: ((key: string) => void) | null = null, mockWrite: ((value: string) => void) | null = null;
 const mockItem = /pending-sets\.v1/;
 jest.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
   isAvailableAsync: async () => true,
-  getItemAsync: async (key: string) => { if (mockItem.test(key)) { mockReads++; await mockSlowRead; } return mockDevice.get(key) ?? null; },
-  setItemAsync: async (key: string, value: string) => { if (mockItem.test(key)) await mockSlowWrite; if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.set(key, value); },
+  getItemAsync: async (key: string) => { if (mockItem.test(key)) { mockReads++; mockRead?.(key); await mockSlowRead; } return mockDevice.get(key) ?? null; },
+  setItemAsync: async (key: string, value: string) => { if (mockItem.test(key)) { await mockSlowWrite; mockWrite?.(value); } if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.set(key, value); },
   deleteItemAsync: async (key: string) => { if (mockItem.test(key)) await mockDelete?.(); if (mockFull) throw new Error('Synthetic storage failure'); mockDevice.delete(key); },
 }));
 const listeners = new Set<(state: AppStateStatus) => void>();
@@ -33,7 +34,7 @@ beforeEach(() => {
     return { remove: () => { listeners.delete(change); } } as ReturnType<typeof AppState.addEventListener>;
   });
 });
-afterEach(async () => { await cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); listeners.clear(); mockDevice.clear(); mockFull = false; mockSlowRead = mockSlowWrite = mockDelete = null; });
+afterEach(async () => { await cleanup(); jest.useRealTimers(); jest.restoreAllMocks(); listeners.clear(); mockDevice.clear(); mockFull = false; mockSlowRead = mockSlowWrite = mockDelete = mockRead = mockWrite = null; });
 
 const ONE = '1 set waiting to save', TWO = '2 sets waiting to save', NOT_SAVED = 'This set isn’t saved yet.', FINISH = 'Finish not confirmed yet';
 const BACK = 'Back to Workout', offline = () => true, online = () => false;
@@ -168,15 +169,18 @@ test('a set the phone could not store holds the person back and says why; Try ag
 
 test('closing that question keeps the person in the workout with the set', async () => {
   const backend = recorded(); mockFull = true; await logOffline(backend); await press(BACK); await inSheet('Close');
-  expect(sheet()).toBeNull(); expect(inWorkout()).toBe(true); expect(screen.getByText(/^Set 2 may not have saved\./)).toBeTruthy();
+  expect(sheet()).toBeNull(); expect(inWorkout()).toBe(true); expect(screen.getByText(/can’t store.*Keep the app open/)).toBeTruthy();
+  expect(backend.sent).toEqual([]); mockFull = false; backend.failing = online; await later(5);
+  expect(backend.open.sets.map(set => set.setNumber)).toEqual([1, 2]); expect(backend.sent).toHaveLength(1);
 });
 
 test('Leave without it drops a set that was never sent, and keeps asking about one that may have arrived', async () => {
   const backend = recorded(); await openApp(backend); await press('Resume workout');
-  mockFull = true; backend.losing = true; await press(TC.confirm); backend.failing = offline; await press(TC.confirm); // set 2 arrived, set 3 never left
-  await press(BACK); expect(within(sheet()!).getByText('These sets aren’t saved yet.')).toBeTruthy();
+  backend.losing = true; await press(TC.confirm); mockFull = true; backend.failing = offline;
+  await press(TC.confirm); await tap('a-log-another'); // set 2 arrived, sets 3 and 4 never left
+  await press(BACK); expect(within(sheet()!).getByText('These sets aren’t saved yet.')).toBeTruthy(); expect(backend.sent).toHaveLength(1);
   await inSheet('Leave without them'); expect(inWorkout()).toBe(false); await tab('Today'); expect(shown(ONE)).toBe(1);
-  backend.losing = false; backend.failing = online; await later(60);
+  mockFull = false; backend.losing = false; backend.failing = online; await later(60);
   expect(backend.open.sets.map(set => set.setNumber)).toEqual([1, 2]); expect(new Set(backend.sent.map(call => call.key)).size).toBe(1);
   expect(shown(/waiting to save/)).toBe(0);
 });
@@ -250,6 +254,63 @@ const retryTop = async () => {
   await settle();
 };
 const pending = () => pendingSetStore({ baseURL: 'https://form.renderer.invalid', accountId: 'account-1', sessionId: 'open' });
+
+for (const fails of [false, true]) test(`Leave without it waits for the retry write and durable removal (removal fails: ${fails})`, async () => {
+  const backend = recorded(); await logOffline(backend);
+  const first = stored()[0]!.commands[0]!.key;
+  mockFull = true; await press(TC.confirm); await press(BACK);
+  const writing = slow(); mockFull = false; mockSlowWrite = writing.wait;
+  const lengths: number[] = [];
+  mockWrite = value => {
+    const count = JSON.parse(value).commands.length;
+    lengths.push(count);
+    if (fails && count === 1) throw new Error('Synthetic removal failure');
+  };
+  await inSheet('Try again'); await inSheet('Leave without it');
+  const waited = inWorkout(); mockSlowWrite = null; await writing.end();
+  expect(lengths).toEqual([2, 1]);
+  expect(waited).toBe(true);
+  if (fails) {
+    expect(inWorkout()).toBe(true); expect(shown(/couldn’t remove/)).toBeGreaterThan(0);
+    expect(stored()[0]!.commands).toHaveLength(2);
+    mockWrite = null; await inSheet('Leave without it');
+  }
+  expect(inWorkout()).toBe(false); expect(shown(ONE)).toBe(1);
+  expect(stored()[0]!.commands.map(command => command.key)).toEqual([first]);
+  backend.failing = online; await openApp(backend);
+  expect(backend.open.sets.map(set => set.id)).toEqual(['set-1', first]);
+  expect(new Set(backend.sent.map(call => call.key))).toEqual(new Set([first]));
+});
+
+test('a finished queue retries an unanswered edit with backoff until the connection returns', async () => {
+  const backend = recorded(); await openApp(backend); await press('Resume workout'); backend.failing = offline;
+  await tap('a-setlog-1'); await fireEvent.press(screen.getAllByRole('button', { name: 'Decrease Reps' })[1]!); await tap('a-set-save');
+  const key = backend.sent[0]!.key; backend.sent.length = 0;
+  backend.other(finished); backend.failing = route => route.startsWith('PATCH'); await openApp(backend);
+  expect(shown(/Not confirmed yet: 1 change/)).toBe(1); expect(backend.sent).toHaveLength(1);
+  await later(5); expect(backend.sent).toHaveLength(2);
+  await later(5); expect(backend.sent).toHaveLength(2);
+  await later(600); expect(backend.sent.length).toBeGreaterThan(10); expect(backend.sent.length).toBeLessThan(17);
+  backend.failing = online; await toFront();
+  expect(backend.open.sets[0]).toMatchObject({ reps: 7, revision: 2 }); expect(stored()).toEqual([]);
+  expect(new Set(backend.sent.map(call => call.key))).toEqual(new Set([key]));
+  const count = backend.sent.length; await later(120); expect(backend.sent).toHaveLength(count);
+});
+
+test('a finished queue reports and retries a failed second storage read after discovery', async () => {
+  const backend = recorded(); await logOffline(backend); backend.other(finished); backend.failing = online;
+  const [name] = [...mockDevice.keys()].filter(key => mockItem.test(key));
+  let reads = 0;
+  mockRead = key => { if (key === name && ++reads > 1) throw new Error('Synthetic locked storage'); };
+  await openApp(backend);
+  expect(reads).toBe(2); expect(shown(/can’t read.*Morning session/)).toBe(1);
+  await later(5); expect(reads).toBe(3); await later(5); expect(reads).toBe(3);
+  expect(stored()[0]!.commands).toHaveLength(1);
+  mockRead = null; await toFront();
+  expect(shown(/can’t read/)).toBe(0); expect(screen.getByText(KEPT)).toBeTruthy();
+  await tap('a-kept-open'); await inReview(/^Discard/); await tap('a-kept-discard');
+  expect(stored()).toEqual([]);
+});
 
 for (const status of ['active', 'completed'] as const) test(`a quick second tap cannot remove the set below a retried edit (${status})`, async () => {
   const backend = recorded(), clock = jest.spyOn(performance, 'now').mockReturnValue(0);
@@ -390,8 +451,9 @@ for (const restart of [false, true]) test(`a finished workout retries only the f
 
 test('a set that only the app holds stays until the person has read that the finished workout refused it', async () => {
   for (const recovers of [true, false]) {
-    const backend = recorded(); mockFull = true; await logOffline(backend); await press(BACK); await inSheet('Leave without it'); await tab('Today');
+    const backend = recorded(); mockFull = true; await logOffline(backend); await tab('Today');
     backend.other(finished); backend.failing = online; await later(120);
+    expect(backend.sent).toEqual([]);
     expect(shown(/^Morning session: 1 set not saved\. .*this phone couldn’t store: 1 set\. Keep the app open/)).toBe(1);
     if (recovers) {
       mockFull = false; await later(120); expect(screen.getByText(KEPT)).toBeTruthy(); expect(stored()[0]!.commands).toHaveLength(1); expect(shown(/Keep the app open/)).toBe(0);
