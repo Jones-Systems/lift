@@ -84,9 +84,9 @@ export const EXPERIENCES: readonly { id: Experience; title: string; detail: stri
 ];
 
 export const LIFTS: readonly { id: Lift; title: string; detail: string; dumbbellKg: number; kettlebellKg: number }[] = [
-  { id: 'kettle', title: 'A full kettle', detail: 'Start with 2 kg', dumbbellKg: 2, kettlebellKg: 4 },
-  { id: 'bag', title: 'A bag of shopping', detail: 'Start with 4 kg', dumbbellKg: 4, kettlebellKg: 6 },
-  { id: 'suitcase', title: 'A packed suitcase', detail: 'Start with 8 kg', dumbbellKg: 8, kettlebellKg: 12 },
+  { id: 'kettle', title: 'A full kettle', detail: 'from 2\u00a0kg', dumbbellKg: 2, kettlebellKg: 4 },
+  { id: 'bag', title: 'A bag of shopping', detail: 'from 4\u00a0kg', dumbbellKg: 4, kettlebellKg: 6 },
+  { id: 'suitcase', title: 'A packed suitcase', detail: 'from 8\u00a0kg', dumbbellKg: 8, kettlebellKg: 12 },
 ];
 
 /** Age sets one thing: how long the first rests are. A product default people can change, not a health rule. */
@@ -132,14 +132,14 @@ export function toggleDay(list: readonly DayKey[], day: DayKey): DayKey[] {
 }
 
 /** Every question can be passed: `needed` says what a plan cannot do without; the rest use a stated default. */
-export function pageReady(page: PageId, a: Answers): { ready: boolean; reason?: string } {
-  if (page === 'goal' && !a.goals.length) return { ready: false, reason: 'Tap at least one to carry on.' };
-  if (page === 'experience' && !a.experience) return { ready: false, reason: 'Tap the closest one.' };
-  if (page === 'gear' && !a.gear.length) return { ready: false, reason: 'Tap what you have, or “Just my body”.' };
-  if (page === 'week' && !a.days.length) return { ready: false, reason: 'Tap at least one day.' };
-  if (page === 'time' && !a.minutes) return { ready: false, reason: 'Tap a length. You can change it any day.' };
-  if (page === 'careful' && !a.areas.length && !a.areasNone) return { ready: false, reason: 'Tap an area, or “Nothing right now”.' };
-  if (page === 'check' && !a.worsening) return { ready: false, reason: 'Choose one, or skip this question.' };
+export function pageReady(page: PageId, a: Answers): { ready: true } | { ready: false; reason: string } {
+  if (page === 'goal' && !a.goals.length) return { ready: false, reason: 'Tap at least one' };
+  if (page === 'experience' && !a.experience) return { ready: false, reason: 'Tap the closest one' };
+  if (page === 'gear' && !a.gear.length) return { ready: false, reason: 'Tap what you have' };
+  if (page === 'week' && !a.days.length) return { ready: false, reason: 'Tap at least one day' };
+  if (page === 'time' && !a.minutes) return { ready: false, reason: 'Tap a length' };
+  if (page === 'careful' && !a.areas.length && !a.areasNone) return { ready: false, reason: 'Tap any that fit' };
+  if (page === 'check' && !a.worsening) return { ready: false, reason: 'Tap one to carry on' };
   return { ready: true };
 }
 export const SKIPPABLE: ReadonlySet<PageId> = new Set<PageId>(['you', 'careful', 'check', 'save']);

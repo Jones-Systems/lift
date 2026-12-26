@@ -94,11 +94,12 @@ export const geo = {
   tap: 48,
   header: 56,
   /** The design canvas scenes are drawn on; the stage scales it to fit. */
-  canvas: { width: 390, height: 210 },
-  stage: { fraction: 0.4, min: 262, max: 372, heroFraction: 0.5, heroMax: 460 },
+  canvas: { width: 390, height: 210, safe: 318, maxScale: 1.7 },
+  /** A picture takes at least `fraction` of the screen, and grows into height the page doesn't need, up to `grow`. */
+  stage: { fraction: 0.4, max: 380, heroFraction: 0.56, heroMax: 520, grow: 500 },
   edge: 30,
   button: { height: 58, radius: 29, lift: 5 },
-  card: { minHeight: 64, sticker: 52, ear: 38 },
+  card: { minHeight: 64, sticker: 52, ear: 34 },
   gridCard: { minHeight: 92 },
   why: 36,
   tab: { width: 76, height: 46, travel: 84 },
@@ -108,8 +109,10 @@ export const geo = {
   strokeOn: 3,
   /** Below this window height the footer scrolls with the page once text is large. */
   shortWindow: 700,
+  /** Below this the footer puts Skip beside Carry on. */
+  shortFooter: 640,
   smallWidth: 350,
-  artMin: 128,
+  artMin: 96,
   dim: 0.7,
   sheetMax: '88%',
   bleed: -1,

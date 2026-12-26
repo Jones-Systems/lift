@@ -4,8 +4,9 @@ import type { TopicId } from '../facts';
 import type { Answers, PageId } from '../model';
 import { FirstPage, SavePage } from './finish';
 import { PlanPage } from './plan';
-import { ExperiencePage, GearPage, GoalPage, LookPage, TimePage, WeekPage, WelcomePage, YouPage } from './questions';
+import { ExperiencePage, GearPage, GoalPage, LookPage, TimePage, WelcomePage, YouPage } from './questions';
 import { CarefulPage, CheckPage, PausePage } from './safety';
+import { WeekPage } from './week';
 
 export type PageProps = Readonly<{
   page: PageId;

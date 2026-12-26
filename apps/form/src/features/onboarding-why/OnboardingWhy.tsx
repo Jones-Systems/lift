@@ -54,6 +54,7 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
   const offset = useSharedValue(0);
   const ready = pageReady(page, answers);
   const number = questionNumber(page);
+  const shortFooter = height < geo.shortFooter && !book.large;
   const footerInScroll = book.large && height < geo.shortWindow;
 
   useEffect(() => { announce(page); }, [page]);
@@ -74,9 +75,10 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
   const main = MAIN_LABEL[page] ?? 'Carry on';
   const footer = page === 'save' || page === 'first' ? null : (
     <View style={[s.footer, { paddingBottom: insets.bottom + sp.s12, backgroundColor: sheet }]}>
-      {!ready.ready ? <T role="small" align="center" tone="soft" accessibilityLiveRegion="polite" testID="why-reason">{ready.reason}</T> : null}
-      <PaperButton label={main} disabled={!ready.ready} onPress={() => go(nextPage(page, answers))} testID="why-continue" />
-      {SKIPPABLE.has(page) ? <PaperButton kind="quiet" label="Skip this one" onPress={skip} testID="why-skip" /> : null}
+      <View style={shortFooter ? s.footerRow : null}>
+        <View style={shortFooter ? s.flex : null}><PaperButton label={ready.ready ? main : ready.reason} disabled={!ready.ready} onPress={() => go(nextPage(page, answers))} testID="why-continue" /></View>
+        {SKIPPABLE.has(page) ? <PaperButton kind="quiet" label={shortFooter ? 'Skip' : 'Skip this one'} onPress={skip} testID="why-skip" /> : null}
+      </View>
       {page === 'welcome' ? <PaperButton kind="quiet" label="I already have an account" onPress={() => go('save')} testID="why-sign-in" /> : null}
     </View>
   );
@@ -87,7 +89,7 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
       <ScrollView ref={scroll} testID="why-scroll" style={s.flex} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
         scrollEventThrottle={16} onScroll={(event) => { offset.value = event.nativeEvent.contentOffset.y; }}>
         <Stage sceneKey={topicId} def={scene} p={p} answers={answers} caption={page === 'welcome' ? undefined : topic.caption} whyLabel={topic.ask}
-          onWhy={() => openWhy()} top={headerTop + geo.header} hero={page === 'welcome'} scroll={offset}>
+          onWhy={() => openWhy()} top={headerTop + geo.header} hero={page === 'welcome'} scroll={offset} update={update}>
           {page === 'welcome' ? <View style={s.hero}><T role="hero" accessibilityRole="header">Strong is for everyday things.</T></View> : null}
         </Stage>
         <PageSlide pageKey={page} direction={direction}>
@@ -135,5 +137,6 @@ const s = StyleSheet.create({
   roundPaper: { backgroundColor: paint.glass },
   pressed: { backgroundColor: paint.soft },
   wordmark: { paddingHorizontal: sp.s8 },
+  footerRow: { flexDirection: 'row-reverse', alignItems: 'center' },
   footer: { paddingHorizontal: geo.gutter, paddingTop: sp.s8, gap: sp.s4, width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center' },
 });

@@ -2,7 +2,7 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 import { AnswerCard, Chip, T, useBook } from '../kit';
 import {
-  AGES, DAY_KEYS, DAY_NAMES, EXPERIENCES, GEAR, GOALS, LIFTS, PLACES, TIMES, toggleDay, toggleGear, toggleGoal, weekAdvice,
+  AGES, EXPERIENCES, GEAR, GOALS, LIFTS, MAX_GOALS, PLACES, TIMES, toggleGear, toggleGoal,
   type Gear,
 } from '../model';
 import { Sticker } from '../stickers';
@@ -26,11 +26,11 @@ export function GoalPage({ answers, update }: PageProps) {
   const { large } = useBook();
   return (
     <>
-      <Question title="What should feel easier?" note="Choose up to three." />
+      <Question title="What should feel easier?" note={answers.goals.length >= MAX_GOALS ? 'Three is plenty for a first plan. Untap one to swap it.' : 'Choose up to three.'} />
       <View style={large ? s.stack : s.grid}>
         {GOALS.map((goal, i) => (
           <AnswerCard key={goal.id} index={i} multi title={goal.title} on={answers.goals.includes(goal.id)} testID={`why-goal-${goal.id}`}
-            art={<Sticker id={goal.id} size={44} />} onPress={() => update({ goals: toggleGoal(answers.goals, goal.id) })} style={large ? null : s.half} />
+            layout={large ? 'row' : 'tile'} art={<Sticker id={goal.id} size={50} />} onPress={() => update({ goals: toggleGoal(answers.goals, goal.id) })} style={large ? null : s.third} />
         ))}
       </View>
     </>
@@ -79,6 +79,7 @@ export function YouPage({ answers, update }: PageProps) {
 }
 
 export function GearPage({ answers, update }: PageProps) {
+  const { large } = useBook();
   const list = GEAR.filter((item) => (answers.place === 'home' ? item.id !== 'machines' && item.id !== 'barbell' : true));
   const pickGear = (id: Gear) => update({ gear: toggleGear(answers.gear, id) });
   return (
@@ -90,22 +91,8 @@ export function GearPage({ answers, update }: PageProps) {
       </View>
       <View style={s.grid}>
         {list.map((item, i) => <AnswerCard key={item.id} index={i} multi title={item.label} on={answers.gear.includes(item.id)} testID={`why-gear-${item.id}`}
-          art={<Sticker id={item.id} size={40} />} onPress={() => pickGear(item.id)} style={s.half} />)}
+          layout={large ? 'row' : 'tile'} art={<Sticker id={item.id} size={50} />} onPress={() => pickGear(item.id)} style={large ? s.whole : list.length > 4 ? s.third : s.half} />)}
       </View>
-    </>
-  );
-}
-
-export function WeekPage({ answers, update }: PageProps) {
-  const { large } = useBook();
-  return (
-    <>
-      <Question title="Which days suit you?" />
-      <View style={s.chips}>
-        {DAY_KEYS.map((day, i) => <Chip key={day} index={i} label={large ? DAY_NAMES[day] : DAY_NAMES[day].slice(0, 3)} on={answers.days.includes(day)} testID={`why-day-${day}`}
-          onPress={() => update({ days: toggleDay(answers.days, day) })} />)}
-      </View>
-      <T accessibilityLiveRegion="polite" testID="why-week-advice">{weekAdvice(answers.days)}</T>
     </>
   );
 }
@@ -116,7 +103,7 @@ export function TimePage({ answers, update }: PageProps) {
     <>
       <Question title="How long feels right?" note="Minutes for one workout, rests included." />
       <View style={large ? s.stack : s.row} accessibilityRole="radiogroup">
-        {TIMES.map((item, i) => <AnswerCard key={item.id} index={i} layout={large ? 'row' : 'tile'} title={`${item.title} minutes`} detail={item.detail} on={answers.minutes === item.id}
+        {TIMES.map((item, i) => <AnswerCard key={item.id} index={i} layout={large ? 'row' : 'tile'} title="minutes" label={`${item.title} minutes`} art={<T role="display">{item.title}</T>} detail={item.detail} on={answers.minutes === item.id}
           testID={`why-time-${item.id}`} onPress={() => update({ minutes: item.id })} />)}
       </View>
     </>
@@ -139,8 +126,10 @@ const s = StyleSheet.create({
   question: { gap: sp.s4 },
   stack: { gap: sp.s10 },
   row: { flexDirection: 'row', gap: sp.s8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s10 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8 },
+  whole: { flexBasis: '100%' },
   half: { flexGrow: 1, flexBasis: '46%' },
+  third: { flexGrow: 1, flexBasis: '30%' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8 },
   group: { gap: sp.s6, paddingTop: sp.s4 },
   input: { minHeight: geo.tap + sp.s4, backgroundColor: paint.white, borderWidth: geo.hair, paddingHorizontal: sp.s16, paddingVertical: sp.s8, ...type.body },

@@ -81,11 +81,15 @@ export type SceneDef = Readonly<{
   tab: { label: string; from: string; to: string } | null;
   /** Where the mechanism rests after its one demonstration. */
   rest?: number;
+  /** Real controls that live inside the picture (the week's houses). They sit above the art and stay readable to a screen reader. */
+  Controls?: ComponentType<SceneProps & { update: (patch: Partial<Answers>) => void }>;
 }>;
 
-const Unit = createContext(1);
+const Unit = createContext({ k: 1, headroom: 0 });
 /** Points per design unit inside a scene. */
-export function useUnit(): number { return useContext(Unit); }
+export function useUnit(): number { return useContext(Unit).k; }
+/** Design units of free sky above y = 0 on this screen: 0 on a small phone, 100 or more on a tall one. */
+export function useHeadroom(): number { return useContext(Unit).headroom; }
 
 export type Pose = { x?: number; y?: number; r?: number; s?: number; sx?: number; sy?: number; o?: number };
 
@@ -152,19 +156,22 @@ export function Paper({ d, fill, dx = 0, dy = 3, shade = paint.shadow, stroke, s
  * The picture: a full-width sky with the caption printed on it, the scene standing on the page fold, and the
  * paper edge the question sits on. The sky is the page's own background; there is no frame.
  */
-export function Stage({ sceneKey, def, p, answers, caption, whyLabel, onWhy, top, hero, scroll, children }: {
+export function Stage({ sceneKey, def, p, answers, caption, whyLabel, onWhy, top, hero, scroll, update, children }: {
   sceneKey: string; def: SceneDef; p: SharedValue<number>; answers: Answers; caption?: string; whyLabel?: string; onWhy?: () => void;
-  top: number; hero?: boolean; scroll?: SharedValue<number>; children?: ReactNode;
+  top: number; hero?: boolean; scroll?: SharedValue<number>; update: (patch: Partial<Answers>) => void; children?: ReactNode;
 }) {
   const book = useBook();
   const [art, setArt] = useState({ width: Math.min(book.width, geo.maxWidth), height: 0 });
-  const min = Math.min(hero ? geo.stage.heroMax : geo.stage.max, Math.max(geo.stage.min, book.height * (hero ? geo.stage.heroFraction : geo.stage.fraction)));
-  const k = art.height ? Math.min(art.width / geo.canvas.width, art.height / geo.canvas.height, 1.45) : Math.min(1, book.width / geo.canvas.width);
+  const min = Math.min(hero ? geo.stage.heroMax : geo.stage.max, book.height * (hero ? geo.stage.heroFraction : geo.stage.fraction));
+  // The middle of the canvas always shows; its outer edges may be cropped so the picture can be large.
+  const widest = art.width / geo.canvas.safe;
+  const k = art.height ? Math.min(widest, art.height / geo.canvas.height, geo.canvas.maxScale) : Math.min(1, widest);
+  const unit = useMemo(() => ({ k, headroom: Math.max(0, art.height / k - geo.canvas.height) }), [k, art.height]);
   const sky = useSky(def, p);
   const drift = useAnimatedStyle(() => ({ transform: [{ translateY: scroll ? Math.max(0, scroll.value) * 0.35 : 0 }] }));
   const Art = def.Art;
   return (
-    <Reanimated.View style={[s.stage, { minHeight: min }, sky]} testID={`why-stage-${sceneKey}`}>
+    <Reanimated.View style={[s.stage, { minHeight: min, maxHeight: hero ? undefined : Math.max(min, geo.stage.grow) }, sky]} testID={`why-stage-${sceneKey}`}>
       <Reanimated.View style={[s.stageInner, drift]}>
         <View style={{ height: top }} />
         {caption ? (
@@ -177,8 +184,13 @@ export function Stage({ sceneKey, def, p, answers, caption, whyLabel, onWhy, top
         <View style={s.artBox} onLayout={(event) => { const { width, height } = event.nativeEvent.layout; setArt({ width, height }); }}>
           <View key={sceneKey} pointerEvents="box-none" style={[s.canvas, { width: geo.canvas.width * k, height: geo.canvas.height * k }]}
             accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Unit.Provider value={k}><Art p={p} answers={answers} reduce={book.reduce} /></Unit.Provider>
+            <Unit.Provider value={unit}><Art p={p} answers={answers} reduce={book.reduce} /></Unit.Provider>
           </View>
+          {def.Controls ? (
+            <View pointerEvents="box-none" style={[s.canvas, s.controls, { width: geo.canvas.width * k, height: geo.canvas.height * k }]}>
+              <Unit.Provider value={unit}><def.Controls p={p} answers={answers} reduce={book.reduce} update={update} /></Unit.Provider>
+            </View>
+          ) : null}
         </View>
       </Reanimated.View>
       <PaperEdge color={book.easy ? paint.white : def.mood.sheet} />
@@ -323,15 +335,15 @@ export function PaperButton({ label, onPress, testID, kind = 'main', disabled, h
  * An answer: a hand-cut card. Choosing it turns down the corner, like marking a page.
  * `tilt` gives neighbouring cards slightly different corners.
  */
-export function AnswerCard({ title, detail, art, on, multi, onPress, testID, index = 0, layout = 'row', style }: {
-  title: string; detail?: string; art?: ReactNode; on: boolean; multi?: boolean; onPress: () => void; testID?: string; index?: number;
+export function AnswerCard({ title, label = title, detail, art, on, multi, onPress, testID, index = 0, layout = 'row', style }: {
+  title: string; /** Spoken name, when the art carries part of the words. */ label?: string; detail?: string; art?: ReactNode; on: boolean; multi?: boolean; onPress: () => void; testID?: string; index?: number;
   layout?: 'row' | 'tile'; style?: StyleProp<ViewStyle>;
 }) {
   const book = useBook();
   const tile = layout === 'tile';
   return (
     <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }}
-      accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={() => { haptic('selection'); onPress(); }}
+      accessibilityLabel={detail ? `${label}. ${detail}` : label} onPress={() => { haptic('selection'); onPress(); }}
       style={({ pressed }) => [s.card, cuts[index % cuts.length], tile ? s.cardTile : s.cardRow, {
         borderColor: on ? book.ink : book.easy ? book.ink : paint.clear, borderWidth: on ? geo.strokeOn : geo.stroke,
         backgroundColor: paint.white, transform: [{ scale: pressed ? 0.98 : 1 }],
@@ -355,7 +367,7 @@ export function Ear({ on }: { on: boolean }) {
   const style = useAnimatedStyle(() => ({ transform: [{ scale: Math.max(0.001, v.value) }] }));
   return (
     <Reanimated.View pointerEvents="none" style={[s.ear, style]}>
-      <Svg width={geo.card.ear} height={geo.card.ear} viewBox="0 0 38 38">
+      <Svg width={geo.card.ear} height={geo.card.ear} viewBox="0 0 38 38" style={s.visible}>
         <Path d="M0 -2H40V38Z" fill={sheet} />
         <Path d="M0 0L38 38H12Q0 38 0 26Z" fill={paint.shadow} transform="translate(-2 2)" />
         <Path d="M0 0L38 38H12Q0 38 0 26Z" fill={paint.action} />
@@ -434,11 +446,12 @@ const s = StyleSheet.create({
   underline: { textDecorationLine: 'underline' },
   dim: { opacity: geo.dim },
   cut: { position: 'absolute' },
-  stage: { width: '100%', overflow: 'hidden' },
+  stage: { width: '100%', overflow: 'hidden', flexGrow: 1 },
   stageInner: { flex: 1, width: '100%', maxWidth: geo.maxWidth, alignSelf: 'center' },
   captionRow: { flexDirection: 'row', alignItems: 'flex-start', gap: sp.s8, paddingHorizontal: geo.gutter },
-  artBox: { flex: 1, minHeight: geo.artMin, alignItems: 'center', justifyContent: 'flex-end', marginBottom: sp.s10 },
-  canvas: { overflow: 'visible' },
+  artBox: { flex: 1, minHeight: geo.artMin, alignItems: 'center', justifyContent: 'flex-end', marginBottom: sp.s8 },
+  canvas: { position: 'absolute', bottom: 0, overflow: 'visible' },
+  controls: { zIndex: 1 },
   edge: { position: 'absolute', left: 0, right: 0, bottom: geo.bleed, height: geo.edge },
   tabTrack: { position: 'absolute', right: sp.s16, bottom: 0, width: geo.tab.width + geo.tab.travel, height: geo.tab.height + sp.s4, justifyContent: 'center' },
   tabSlot: { position: 'absolute', left: sp.s8, right: sp.s8, height: sp.s6, borderRadius: sp.s4, backgroundColor: paint.inkSlot },
@@ -462,7 +475,7 @@ const s = StyleSheet.create({
   quiet: { minHeight: geo.tap, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s16 },
   card: { boxShadow: '0 3px 0 #193d381f' },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, minHeight: geo.card.minHeight, paddingLeft: sp.s10, paddingRight: sp.s10, paddingVertical: sp.s8 },
-  cardTile: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: sp.s2, minHeight: geo.gridCard.minHeight, paddingHorizontal: sp.s8, paddingVertical: sp.s8 },
+  cardTile: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignItems: 'center', justifyContent: 'center', gap: sp.s4, minHeight: geo.gridCard.minHeight, paddingHorizontal: sp.s4, paddingVertical: sp.s8 },
   tileText: { alignSelf: 'stretch' },
   ear: { position: 'absolute', top: -geo.strokeOn, right: -geo.strokeOn, transformOrigin: 'top right' },
   chip: { minHeight: geo.tap, flexDirection: 'row', alignItems: 'center', gap: sp.s6, paddingHorizontal: sp.s16, paddingVertical: sp.s8, borderWidth: geo.stroke, boxShadow: '0 2px 0 #193d381f' },
