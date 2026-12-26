@@ -1,0 +1,24 @@
+{
+  "code": "F1",
+  "title": "Body scan and form review",
+  "state": "draft",
+  "summary": "Film a set, see your own movement come back as a paper figure, and leave with one clear thing to try.",
+  "changes": [
+    "The two Body views now share one slim row, so the movement starts higher on the screen.",
+    "Filming a set is becoming its own short, guided path that never turns the camera on by itself.",
+    "The review is being rebuilt around one large figure and one tip per rep.",
+    "Measuring is being rebuilt so the tape is always in view, even on a small phone."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "Form review", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=review&chrome=0" },
+    { "title": "No set yet", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=review-empty&chrome=0" },
+    { "title": "Measure", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=measure&chrome=0" },
+    { "title": "First entry", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=first-entry&chrome=0" },
+    { "title": "Trend", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=trend&chrome=0" },
+    { "title": "Delete entry", "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=delete&chrome=0" }
+  ]
+}

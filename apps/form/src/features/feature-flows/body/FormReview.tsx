@@ -5,7 +5,7 @@
 // repeated underneath as text: a live strip for this moment and a summary list for the whole rep.
 // Copy rules: describe what happened in plain words, offer at most one cue per rep, and never score,
 // diagnose or change the plan.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { Icon, semanticIcon } from '../../shared/icons';
 import { PaperFigure } from '../../shared/illustration';
@@ -13,6 +13,7 @@ import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { Card, Divider, Note, QuietButton, SectionTitle, Stack, T, Tag, useFlowEnv, useLineGlyph } from '../kit';
 import { flow, t } from '../tokens';
+import { BodyPage, Gutter } from './BodyPage';
 import { FormStage, STAGE_LEGEND, StageKey } from './FormStage';
 import {
   CM_PER_UNIT, DEPTH_WORDS, hipAgainstKnee, openingProgress, partStart, REP_PART_LABEL, REP_PARTS, repMoment, repReadout, repSeconds,
@@ -31,9 +32,8 @@ function driftWords(cm: number, side: 'ahead' | 'behind'): string {
 
 const PART_WORDS: Record<RepPart, string> = { down: 'lowering', pause: 'at the bottom', up: 'standing up' };
 
-export function FormReview({ empty }: { empty?: boolean }) {
-  if (empty) return <EmptyReview />;
-  return <Review />;
+export function FormReview({ empty, tabs }: { tabs: ReactNode; empty?: boolean; fresh?: boolean; onFilm: () => void }) {
+  return <BodyPage testID="body-review" top={tabs}><Gutter>{empty ? <EmptyReview /> : <Review />}</Gutter></BodyPage>;
 }
 
 function EmptyReview() {

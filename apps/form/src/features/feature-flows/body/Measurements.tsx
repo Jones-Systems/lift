@@ -26,7 +26,7 @@ const CONSENT_POINTS: readonly { icon: 'ruler' | 'lock-keyhole' | 'trash-2' | 'u
   { icon: 'trash-2', text: 'You can delete one entry or all of them whenever you like.' },
 ];
 
-export function MeasurementsScreen({ tabs, start, testID }: { tabs: ReactNode; start: MeasureStart; testID: string }) {
+export function MeasurementsScreen({ tabs, start, testID }: { tabs: ReactNode; start: MeasureStart; testID: string; onView?: (view: 'measure' | 'first-entry' | 'trend') => void }) {
   const { stacked } = useFlowEnv();
   const firstTime = start === 'first-entry';
   const [entries, setEntries] = useState<readonly SavedEntry[]>(firstTime ? [] : SAMPLE_HISTORY);
