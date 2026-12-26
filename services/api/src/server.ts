@@ -14,6 +14,7 @@ import { credentialAuthProxy } from './credentials/proxy.js';
 import { credentialMailFor, type CredentialMailPort } from './credentials/mail.js';
 import { Domain } from './domain.js';
 import { createGroundedAnswerHost } from './integration/grounded-answer.js';
+import { liveRoutes, openLiveSessions, type LiveConfiguration } from './voice-coaching/realtime/routes.js';
 import { createStandardCoachingRoutes } from './integration/standard-coaching/routes.js';
 import type { StandardCoachingConfiguration } from './integration/standard-coaching/composition.js';
 import { readPackagedFormFollowupProjection, type PackagedFormFollowupProjection } from './grounding/packaged-form-artifact.js';
@@ -96,6 +97,7 @@ export type ServerConfig = {
   sourceAccountClosure?: SourceClosureConfiguration;
   sourceGroundedAnswers?: { projectionBytes: Uint8Array };
   sourceStandardCoaching?: StandardCoachingConfiguration;
+  liveCoaching?: LiveConfiguration;
   /** Coaching usage limits. Absent means no limits are configured and nothing is counted. */
   usageLimits?: UsageLimitsSettings;
   moduleMigrations?: { activity: Migration; community: Migration; additions?: CommunityAdditiveMigrations };
@@ -189,6 +191,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   if (config.grok && (config.grok.allowCloudRequests !== true || !config.grok.apiKey || config.grok.apiKey.length > 8192))
     throw new Error('Grok requires explicit cloud-request enablement and a supplied bounded key');
   const usageSettings = config.usageLimits ? parseUsageLimitsSettings(config.usageLimits) : undefined;
+  if (config.liveCoaching && (!config.lifecycle || (usageSettings && config.liveCoaching.mode === 'accept')))
+    throw new Error('Live coaching requires lifecycle storage and cannot accept sessions with usage limits enabled');
   if (usageSettings && !config.lifecycle) throw new Error('Usage limits require account lifecycle storage');
   const phone = config.phone ? phoneConfiguration.parse(config.phone) : undefined;
   if (config.appleLifecycle && (!config.applePurchases || !config.lifecycle || config.testCommerce))
@@ -237,6 +241,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     'usage-bug-training-feedback-source-prescription-and-board-correction'].includes(config.sourceAccountModules?.modules ?? '')
     ? { sourcePrescription: 'selected-migration-19', ...(config.sourceReportedLoad ? { sourceReportedLoad: config.sourceReportedLoad } : {}) } : {});
   let nutrition: NutritionController | undefined;
+  let liveSessions: ReturnType<typeof openLiveSessions> | undefined;
   try {
     runtime?.attachMain(db);
     const lifecycleLedger = config.lifecycle && (config.accountDeletion ? ledgerForDatabase(db, config.lifecycle.ledger) : config.lifecycle.ledger);
@@ -429,7 +434,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       assertPrincipalActive(db, session.user.id);
       c.set('authUserId', session.user.id);
       if (['/v1/body/', '/v1/community/', '/v1/activity/', '/v1/nutrition/conversations/', '/v1/coaching/standard/'].some(prefix => c.req.path.startsWith(prefix)) ||
-          isMovementAssessmentPath(c.req.path) || isTrainingFeedbackPath(c.req.path) || (accountModules && isBugReportPath(c.req.path))) {
+          (liveSessions && c.req.path === '/v1/coaching/live/session') || isMovementAssessmentPath(c.req.path) || isTrainingFeedbackPath(c.req.path) || (accountModules && isBugReportPath(c.req.path))) {
         const mapping = db.prepare('SELECT id FROM form_accounts WHERE auth_user_id=?').get(session.user.id) as { id: string } | undefined;
         if (!mapping) throw new DomainError(403, 'account_not_initialized');
         c.set('accountId', mapping.id);
@@ -448,6 +453,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(config.sourceStandardCoaching ? { configuration: config.sourceStandardCoaching } : {}),
       ...(usageLimits && lifecycleAccountModules ? { ledger: { usage: lifecycleAccountModules.usage, trusted: lifecycleAccountModules.trusted } } : {}),
     }));
+    if (config.liveCoaching) {
+      liveSessions = openLiveSessions(config.liveCoaching, config.dbPath, config.secret, bindings);
+      app.route('/v1/coaching/live', liveRoutes<Env>(liveSessions, c => c.get('accountContext')));
+    }
     if (usageLimits && lifecycleAccountModules) app.route('/v1/usage', createUsageStatusRoutes<Env>({
       context: c => c.get('accountContext'), usage: lifecycleAccountModules.usage }));
     app.route('/v1/training-feedback', createTrainingFeedbackRoutes<Env>({
@@ -851,15 +860,15 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         };
         return app.fetch(new Request(request.url, init));
       }, stop: async waitMs => {
-        stopping=true; stopCancellations();
-        for(const end=performance.now()+waitMs; activeRequests && performance.now()<end;) await delay(20);
+        stopping=true; stopCancellations(); liveSessions?.drain();
+        for(const end=performance.now()+waitMs; (activeRequests || liveSessions?.pending) && performance.now()<end;) await delay(20);
         // A request that never ends must not keep the server from starting again. Once the database is closed it can save nothing.
-        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close(); finishOwnTurns();
+        if(closing) return; closing=true; clearInterval(deletionTimer); liveSessions?.close(); nutrition?.close(); finishOwnTurns();
         if(runtime) runtime.close(true); else if(db.open) db.close();
       }, close: (clean=true) => {
-        if(closing) return; closing=true; stopCancellations(); clearInterval(deletionTimer); nutrition?.close(); if(clean) finishOwnTurns();
+        if(closing) return; closing=true; stopCancellations(); clearInterval(deletionTimer); liveSessions?.close(); nutrition?.close(); if(clean) finishOwnTurns();
         if(activeRequests) { runtime?.close(false); if(db.open) db.close(); throw new Error('Requests must drain before clean close'); }
         if(runtime) runtime.close(clean); else if(db.open) db.close();
       } };
-  } catch (error) { nutrition?.close(); if(runtime) runtime.close(false); else if(db.open) db.close(); throw error; }
+  } catch (error) { liveSessions?.close(); nutrition?.close(); if(runtime) runtime.close(false); else if(db.open) db.close(); throw error; }
 }
