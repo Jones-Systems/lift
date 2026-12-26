@@ -60,13 +60,17 @@ async function openSettings({ top = 0, membership = false, purchases = 'configur
 const press = async (id: string) => { await fireEvent.press(await screen.findByTestId(id)); };
 const back = async (to: string) => { await fireEvent.press(screen.getByLabelText(`Back to ${to}`)); };
 
-test('Settings keeps Back below the status bar even when scrolled, and one press returns to Today', async () => {
+test('Back stays below the status bar while scrolling and one press returns to the previous page', async () => {
   await openSettings({ top: 62 });
-  // Padding on the content scrolls away. The viewport itself must start below the clock.
-  let list = screen.getByLabelText('Back to Today').parent;
-  while (list && list.type !== 'RCTScrollView') list = list.parent;
-  expect(StyleSheet.flatten(list!.props.style as object)).toMatchObject({ marginTop: 62 });
-  await back('Today');
+  await press('a-row-access');
+  await screen.findByTestId('screen-access');
+  for (const to of ['Settings', 'Today']) {
+    // Padding on the content scrolls away. The viewport itself must start below the clock.
+    let list = screen.getByLabelText(`Back to ${to}`).parent;
+    while (list && list.type !== 'RCTScrollView') list = list.parent;
+    expect(StyleSheet.flatten(list!.props.style as object)).toMatchObject({ marginTop: 62 });
+    await back(to);
+  }
   expect(screen.queryByTestId('screen-settings')).toBeNull();
   expect(screen.getByTestId('screen-today')).toBeTruthy();
 });
