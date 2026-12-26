@@ -1,229 +1,193 @@
-// Set filmed: the finish belongs to the lifter. One thread runs through every rep they have just done, in the reps' own
-// shapes; the count climbs as it passes. The bar goes back on its hooks, the paper figure steps clear, dips and rises
-// onto its toes, and the whole set goes up with its hands like bunting while the sun comes up behind. Then it is still.
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+// Set filmed. The bar goes back, the lifter steps clear, breathes out and stands tall, and the set they have just done
+// is printed across the wall as one line: every rep in its own shape, drawn once from left to right. Warm light opens
+// out behind it as the line is completed, and a low sun comes up. Then everything is still. The words are there from
+// the first frame, and the film is already where the review will find it, whichever way the person leaves.
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Circle, G, Path, Text as SvgText } from 'react-native-svg';
+import Reanimated, { interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { ConfirmSheet, T, useFlowEnv } from '../kit';
-import { threadLength, threadPath, type Pt } from './motion';
-import {
-  cheer, CHEER_X, clamp01, easeInOut, easeOut, FILM, FILM_LINE, foldRig, HELD_AT, HOLDING, RACKED_BAR, REPS, repShape, standAt, stepClear,
-  through, type LiftFrame,
-} from './scanModel';
+import { T, useFlowEnv } from '../kit';
+import { Thread, threadPath, usePen, type Pt } from './motion';
+import type { LastPose } from './ScanLive';
+import { FILM, FILM_LINE, finishPose, FINISH_POSE_MS, HOLDING, putBack, putBackMs, REPS, repShape, repsText } from './scanModel';
 import type { RoomLayout } from './scanLayout';
-import { Bump, LifterLayer, Plate, Room, Sun } from './ScanStage';
-import { Pill, SampleNote, TopRow, useClock, useStepName, Words } from './ScanParts';
+import { BarEnd, LifterLayer, Plate, Room } from './ScanStage';
+import { Caption, Pill, SampleNote, Sheet, TopRow, useClock, useStepName, Words } from './ScanParts';
 import { scan } from './scan.tokens';
-import { body } from './tokens';
 
 const M = scan.motion;
-const G_ = scan.garland;
-const RACK_MS = 420;
-const THREAD_FROM = 160;
-const AWAY_FROM = RACK_MS + 160;
-const CHEER_FROM = Math.max(AWAY_FROM + M.stepAwayMs, THREAD_FROM + M.threadMs - 60);
-/** The thread leaves the floor with the hands: from the bottom of the dip to the top of the rise. */
-const LIFT_FROM = CHEER_FROM + M.riseMs * 0.3;
-const LIFT_MS = M.riseMs * 0.36;
-const END = LIFT_FROM + LIFT_MS + M.swayMs;
+const P = scan.print;
+const AMOUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
 
-export function ScanDone({ layout, reps, lastPose, onReview, onAgain, onClose }: {
-  layout: RoomLayout; reps: number; lastPose: RefObject<LiftFrame | null>; onReview: () => void; onAgain: () => void; onClose: () => void;
+export function ScanDone({ layout, reps, lastPose, onReview, onAnother, onClose, onDeleted }: {
+  layout: RoomLayout; reps: number; lastPose: RefObject<LastPose | null>; onReview: () => void; onAnother: () => void; onClose: () => void; onDeleted: () => void;
 }) {
+  const { compact } = useFlowEnv();
   const reduce = useReduceMotion();
-  const { gutter, compact, large } = useFlowEnv();
-  const [shown, setShown] = useState(reduce ? reps : 0);
-  const [risen, setRisen] = useState(reduce);
   const [asking, setAsking] = useState(false);
-  const [deleted, setDeleted] = useState(false);
-  useStepName(deleted ? 'Film deleted' : `Set filmed. ${reps} reps.`);
-  const { tall } = layout;
-  const head = tall ? scan.words.finish : scan.words.finishShort;
-  const sub = tall ? scan.words.sub : scan.words.subShort;
-  const onRise = useCallback(() => { setRisen(true); haptic('success'); }, []);
-  const noun = reps === 1 ? 'rep' : 'reps';
-  const climbing = shown === 1 ? 'rep' : 'reps';
+  const [gone, setGone] = useState(false);
+  // The sun starts low, where filming left it, and rises from there.
+  const [risen, setRisen] = useState(reduce);
+  useEffect(() => { setRisen(true); }, []);
+  const { size, tall, gutter, wordsTop } = layout;
+  const [wordsHeight, setWordsHeight] = useState<number>(scan.caption.box[size]);
+  const count = reps >= REPS.length ? `All ${AMOUNT[reps] ?? reps}.` : `${repsText(reps)}.`;
+  const title = gone ? ['Film deleted.'] : tall ? ['Well done.', count] : [`Well done. ${count}`];
+  useStepName(gone ? 'Film deleted' : `Well done. ${count} Your replay is ready.`);
+  const cap = compact ? scan.words.pairCap : undefined;
+  const sub = scan.words.sub[size];
+
+  // One light touch when the line has been drawn to its end.
+  useEffect(() => {
+    if (reduce) return undefined;
+    const timer = setTimeout(() => haptic('light'), M.printMs);
+    return () => clearTimeout(timer);
+  }, [reduce]);
 
   return (
     <View testID="scan-done" style={styles.fill}>
-      <Room layout={layout} sun={<Sun layout={layout} notch={reps} done={risen} />} />
-      <DoneScene layout={layout} gutter={gutter} reps={reps} deleted={deleted} from={lastPose} onCount={setShown} onRise={onRise} />
+      <Room layout={layout} risen={risen && !gone} />
+      <Print layout={layout} top={wordsTop + wordsHeight} reps={reps} gone={gone} />
+      <DoneFigure layout={layout} from={lastPose} />
 
-      <View style={[styles.top, { top: layout.wordsTop - scan.room.topRow - scan.room.wordsGap }]}>
+      <View style={[styles.top, { top: wordsTop - scan.room.topRow - scan.room.wordsGap }]}>
         <TopRow onClose={onClose} closeLabel="Close"><View style={styles.fill} /><SampleNote /></TopRow>
       </View>
-      <View style={[styles.words, { top: layout.wordsTop, paddingHorizontal: gutter }]}>
-        {deleted ? (
-          <>
-            <Words size={head.size} line={head.line} role="sectionTitle" accessibilityRole="header" accessibilityLiveRegion="polite">Film deleted</Words>
-            <Words size={sub.size} line={sub.line} role="body">Your set still counts.</Words>
-          </>
-        ) : (
-          <>
-            <View style={styles.countRow} accessible accessibilityRole="header" accessibilityLabel={`${reps} ${noun} filmed`} testID="scan-done-title">
-              <Bump playKey={shown} soft><Words size={head.size} line={head.line} role="sectionTitle" style={styles.tabular}>{shown}</Words></Bump>
-              <Words size={head.size} line={head.line} role="sectionTitle">{`${climbing} filmed`}</Words>
-            </View>
-            <Words size={sub.size} line={sub.line} role="body">{large && !tall ? 'Your replay is ready.' : `Set ${FILM.set} done. Your replay is ready.`}</Words>
-          </>
-        )}
+      <View style={[styles.words, { top: wordsTop, left: gutter, right: gutter }]} onLayout={(event) => setWordsHeight(event.nativeEvent.layout.height)}>
+        <Caption lines={title} width={layout.width - gutter * 2} height={scan.caption.finish[size]} testID="scan-done-title" />
+        <Words size={sub.size} line={sub.line} role="body" testID="scan-done-sub">{gone ? 'You still did the set.' : 'Your replay is ready.'}</Words>
       </View>
 
-      <View style={[styles.controls, { bottom: layout.controlsBottom - scan.gap.tight, paddingHorizontal: gutter }]}>
-        {deleted ? (
+      <View style={[styles.controls, { bottom: layout.controlsBottom - scan.gap.tight, left: gutter, right: gutter }]}>
+        {gone ? (
           <>
-            <Pill label="Film it again" onPress={onAgain} testID="scan-again" />
+            <Pill label="Film another set" onPress={onAnother} testID="scan-again" />
             <Pill kind="bare" label="Back to form review" onPress={onClose} testID="scan-back" />
           </>
         ) : (
           <>
             <Pill label="See your replay" onPress={onReview} testID="scan-review" />
             <View style={styles.row}>
-              <Pill kind="bare" label="Film it again" onPress={onAgain} cap={compact ? scan.words.pairCap : undefined} testID="scan-again" style={styles.half} />
-              <Pill kind="bare" label="Delete film" calm onPress={() => setAsking(true)} cap={compact ? scan.words.pairCap : undefined} testID="scan-delete" style={styles.half} />
+              <Pill kind="bare" label="Film another set" onPress={onAnother} cap={cap} testID="scan-again" style={styles.share} />
+              <Pill kind="bare" label={compact ? 'Delete' : 'Delete film'} accessibilityLabel="Delete this film" calm onPress={() => setAsking(true)} cap={cap} testID="scan-delete" style={styles.share} />
             </View>
           </>
         )}
       </View>
 
       {asking ? (
-        <ConfirmSheet testID="scan-delete-sheet" title="Delete this film?" confirmLabel="Delete the film" cancelLabel="Keep it"
-          summary={<><T role="bodyStrong">{FILM.exercise}</T><T role="meta" tone="secondary">{`${FILM_LINE} · ${reps} ${noun}`}</T></>}
-          text="The film and its replay go for good. The set itself still counts." onCancel={() => setAsking(false)}
-          onConfirm={() => { setAsking(false); setDeleted(true); }} />
+        <Sheet testID="scan-delete-sheet" title="Delete this film?" closeLabel="Keep the film" onClose={() => setAsking(false)}
+          footer={(
+            <View style={styles.sheetActions}>
+              <Pill kind="danger" label="Delete the film" onPress={() => { setAsking(false); setGone(true); onDeleted(); }} testID="scan-delete-sheet-confirm" />
+              <Pill kind="quiet" label="Keep it" onPress={() => setAsking(false)} testID="scan-delete-sheet-cancel" />
+            </View>
+          )}>
+          <T role="bodyStrong">{`${FILM.exercise} · ${FILM_LINE} · ${repsText(reps)}`}</T>
+          <T>The film and its replay are removed from your phone. This can’t be undone.</T>
+        </Sheet>
       ) : null}
     </View>
   );
 }
 
-const lerp = (from: number, to: number, u: number) => from + (to - from) * u;
-const SHAPES: number[][] = [];
-const shapeOf = (rep: number) => { SHAPES[rep] ??= repShape(rep, 28); return SHAPES[rep]; };
+/* ---------------- the printed line ---------------- */
 
-type Garland = Readonly<{ line: Pt[]; bowls: readonly { d: string; x: number; y: number }[]; ends: readonly number[]; length: number }>;
+type Printed = Readonly<{ line: string; length: number; washes: readonly string[]; centres: readonly number[]; along: readonly number[]; across: readonly number[] }>;
 
-/**
- * The set on one thread. At `lift` 0 it lies on the floor (`up` takes it from the row that filming filled to clear of
- * the buttons); at 1 it hangs across the
- * whole room from the lifter's raised hand. Each bowl keeps its rep's shape all the way.
- */
-function garland(layout: RoomLayout, gutter: number, reps: number, up: number, lift: number, hop: (rep: number) => number, sway: (rep: number) => number): Garland {
-  const { width: W, tall, ox, oy, k } = layout;
-  const S = scan.strip;
-  const slot = (W - gutter * 2) / REPS.length;
-  // A short set keeps its bowls bowl-shaped and hangs them in the middle, instead of stretching one across the room.
-  const wide = (W * 0.98) / Math.max(reps, G_.fewest);
-  const start = (W - wide * reps) / 2;
-  const heldX = ox + HELD_AT[0] * k;
-  const heldY = oy + HELD_AT[1] * k;
-  const high = (x: number) => heldY + G_.sag * ((x - heldX) / (W / 2)) ** 2;
-  const rest = layout.feetY + scan.garland.restDrop;
-  const floor = lerp(layout.stripTop + S.inset, rest, up);
-  const restDeep = layout.height - layout.controlsBottom - scan.room.controls.height - scan.room.controls.quietHeight - rest - scan.garland.restDrop;
-  const lying = lerp(layout.stripHeight - S.inset * 2, restDeep, up);
-  const line: Pt[] = [[-G_.off, lerp(floor, high(-G_.off), lift)]];
-  const ends: number[] = [];
-  let length = 0;
-  const bowls = Array.from({ length: reps }, (_, rep) => {
-    const from = lerp(gutter + slot * rep + S.padX, start + wide * (rep + 0.07), lift);
-    const across = lerp(slot - S.padX * 2, wide * 0.86, lift);
-    const deep = lerp(lying, G_.deep[tall ? 'tall' : 'short'], lift);
-    const shape = shapeOf(rep);
-    const points = shape.map((depth, i): Pt => {
-      const x = from + (across * i) / (shape.length - 1);
-      return [x + sway(rep) * depth, lerp(floor, high(x), lift) - hop(rep) + depth * deep];
-    });
-    length += threadLength([line[line.length - 1], ...points]);
-    ends.push(length);
-    line.push(...points);
-    return { d: `${threadPath(points)}Z`, x: from + across / 2 + sway(rep) * 0.4, y: points[0][1] + deep * 0.5 };
-  });
-  const out: Pt = [W + G_.off, lerp(floor, high(W + G_.off), lift)];
-  length += threadLength([line[line.length - 1], out]);
-  line.push(out);
-  return { line, bowls, ends, length };
+/** The whole set as one thread from edge to edge: flat between the reps, and each rep's own depth and pace within it. */
+function printed(width: number, deep: number, reps: number): Printed {
+  // A short set keeps its curves the shape they had, in the middle of the page, instead of stretching across it.
+  const slot = width / Math.max(reps, P.widest);
+  const start = (width - slot * reps) / 2;
+  const points: Pt[] = [[-P.off, P.line]];
+  const washes: string[] = [];
+  const centres: number[] = [];
+  for (let rep = 0; rep < reps; rep += 1) {
+    const shape = repShape(rep);
+    const from = start + slot * (rep + P.padShare);
+    const wide = slot * (1 - P.padShare * 2);
+    const curve = shape.map((depth, i): Pt => [from + (wide * i) / (shape.length - 1), P.line + depth * deep]);
+    points.push(...curve);
+    washes.push(`${threadPath(curve)}Z`);
+    centres.push(from + wide / 2);
+  }
+  points.push([width + P.off, P.line]);
+  // Where the pen is across the page for how far along the line it has come, so that the tint keeps pace with it.
+  const lengths = [0];
+  for (let i = 1; i < points.length; i += 1) lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+  const length = lengths[lengths.length - 1];
+  return { line: threadPath(points), length, washes, centres, along: lengths.map((value) => value / length), across: points.map(([x]) => Math.max(0, x)) };
 }
 
-function DoneScene({ layout, gutter, reps, deleted, from, onCount, onRise }: {
-  layout: RoomLayout; gutter: number; reps: number; deleted: boolean; from: RefObject<LiftFrame | null>; onCount: (shown: number) => void; onRise: () => void;
-}) {
+function Print({ layout, top, reps, gone }: { layout: RoomLayout; top: number; reps: number; gone: boolean }) {
   const reduce = useReduceMotion();
-  const [running, setRunning] = useState(!reduce);
-  const clockMs = useClock(running);
-  const ms = running ? clockMs : END;
-  const start = useRef(from.current ?? HOLDING);
-  /** Straight from filming the bowls are already full; opened on its own, the thread fills them as it goes. */
-  const filled = useRef(from.current !== null);
-
-  // The bar goes back onto its hooks first; the hands leave it only when it is there.
-  const settle = easeInOut(through(ms, 0, RACK_MS));
-  const cheering = through(ms, CHEER_FROM, M.riseMs);
-  const away = through(ms, AWAY_FROM, M.stepAwayMs);
-  const solved = cheering > 0 ? cheer(cheering) : away > 0 ? stepClear(away) : foldRig(start.current.solved, HOLDING.solved, settle);
-  const rack = easeInOut(clamp01((ms - RACK_MS * 0.6) / RACK_MS));
-  const bar: [number, number] = [
-    lerp(start.current.bar[0], HOLDING.bar[0], settle),
-    lerp(start.current.bar[1], HOLDING.bar[1], settle) + (RACKED_BAR[1] - HOLDING.bar[1]) * rack,
-  ];
-
-  const calm = useDrop(deleted, reduce);
-  const pen = through(ms, THREAD_FROM, M.threadMs);
-  const rise = through(ms, LIFT_FROM, LIFT_MS);
-  const lift = (rise < 1 ? easeOut(rise) : 1) * (1 - calm);
-  const settling = through(ms, LIFT_FROM + LIFT_MS * 0.7, M.swayMs);
-  const swing = settling > 0 && settling < 1 ? (1 - settling) ** 2 : 0;
-  // While the thread passes, each bowl gives a small hop; once it hangs, the bowls swing out and come to rest.
-  const passing = (rep: number) => (pen > 0 && pen < 1 ? Math.sin(Math.PI * clamp01((pen * (reps + 0.6) - rep) / 1.1)) : 0);
-  const set = garland(layout, gutter, reps, filled.current ? easeInOut(through(ms, 0, THREAD_FROM)) : 1, lift, (rep) => G_.hop * passing(rep), (rep) => G_.sway * swing * Math.sin(settling * 15 + rep * 0.7));
-  const drawn = set.length * pen;
-
-  const count = pen >= 1 ? reps : set.ends.filter((end) => drawn >= end - 2).length;
-  useEffect(() => { onCount(count); }, [count, onCount]);
-  const up = ms >= LIFT_FROM;
-  useEffect(() => { if (up) onRise(); }, [onRise, up]);
-  useEffect(() => { if (clockMs >= END) setRunning(false); }, [clockMs]);
-
-  const { k, ox, oy } = layout;
-  const d = useMemo(() => threadPath(set.line), [set.line]);
-  const dash = `${set.length + 20} ${set.length + 20}`;
-  const offset = pen >= 1 ? 0 : (set.length + 20) * (1 - pen);
+  const { width, size, feetY, k } = layout;
+  // As deep as the space between the words and the lifter's head allows.
+  const from = top + scan.room.clearance;
+  const deep = Math.max(0, Math.min(P.deep[size], feetY - scan.room.headU * k - scan.room.clearance - from - P.line * 2));
+  const height = deep + P.line * 3;
+  const print = useMemo(() => printed(width, deep, reps), [deep, reps, width]);
+  const drawn = usePen({ durationMs: M.printMs, delayMs: M.fadeMs / 2 });
+  const { along, across } = print;
+  const reveal = useAnimatedStyle(() => ({ width: interpolate(drawn.value, along as number[], across as number[]) }));
+  const there = useSharedValue(1);
+  useEffect(() => { const to = gone ? 0 : 1; there.value = reduce ? to : withTiming(to, { duration: M.fadeMs }); }, [gone, reduce, there]);
+  const present = useAnimatedStyle(() => ({ opacity: there.value }));
+  const number = { fontSize: P.number[size], lineHeight: P.numberLine[size] };
   return (
-    <LifterLayer layout={layout} solved={calm > 0 ? foldRig(solved, standAt(CHEER_X), calm) : solved}
-      label={deleted ? 'The paper figure stands by the bar.' : `The paper figure stands tall with both arms up, holding a thread with ${reps} ${reps === 1 ? 'bowl' : 'bowls'} on it, one for each rep you did.`}
-      behind={(
-        <>
-          <Plate at={bar} />
-          {calm < 1 ? (
-            <G transform={`scale(${1 / k}) translate(${-ox} ${-oy})`} opacity={1 - calm}>
-              {set.bowls.map((bowl, rep) => (filled.current || drawn >= set.ends[rep] - 2 || pen >= 1 ? <Path key={REPS[rep].id} d={bowl.d} fill={scan.color.sun} /> : null))}
-              <Path d={d} fill="none" stroke={scan.color.cut} strokeWidth={G_.cased} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dash} strokeDashoffset={offset} />
-              <Path d={d} fill="none" stroke={scan.color.thread} strokeWidth={G_.line} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dash} strokeDashoffset={offset} />
-              {set.bowls.map((bowl, rep) => (
-                <SvgText key={REPS[rep].id} x={bowl.x} y={bowl.y} fontSize={G_.number} fontFamily={body.font.numeral} textAnchor="middle" fill={scan.color.ink}>{rep + 1}</SvgText>
-              ))}
-            </G>
-          ) : null}
-        </>
-      )}
-      front={ms < RACK_MS ? <Circle cx={bar[0]} cy={bar[1]} r={3.8} fill={scan.color.thread} stroke={scan.color.cut} strokeWidth={scan.line.cut} /> : null} />
+    <Reanimated.View style={[styles.print, { top: from, height }, present]} testID="scan-print" accessible={!gone} accessibilityRole="image"
+      accessibilityElementsHidden={gone} accessibilityLabel={`Your set as one line, with ${reps === 1 ? 'one curve for the rep' : `${reps} curves, one for each rep`} you did.`}>
+      <Reanimated.View style={[styles.printReveal, { height }, reveal]}>
+        <View style={{ width, height }}>
+          <Svg width={width} height={height}>{print.washes.map((d) => <Path key={d} d={d} fill={scan.color.wash} />)}</Svg>
+          {print.centres.map((x, index) => (
+            <View key={x} style={[styles.printNumber, { left: x - width / 2, width, top: P.line + deep * P.numberAt - P.numberLine[size] / 2 }]}>
+              <T fixed role="bodyStrong" style={number}>{index + 1}</T>
+            </View>
+          ))}
+        </View>
+      </Reanimated.View>
+      <View style={styles.layer}>
+        <Svg width={width} height={height}><Thread drawn={drawn} length={print.length} d={print.line} stroke={scan.color.thread} strokeWidth={P.line} /></Svg>
+      </View>
+    </Reanimated.View>
   );
 }
 
-/** Runs 0 to 1 once `on` turns true: the arms come down and the thread goes back to the floor. */
-function useDrop(on: boolean, reduce: boolean): number {
-  const ms = useClock(on && !reduce);
-  return on ? (reduce ? 1 : easeInOut(through(ms, 0, M.stepMs))) : 0;
+/* ---------------- the lifter ---------------- */
+
+function DoneFigure({ layout, from }: { layout: RoomLayout; from: RefObject<LastPose | null> }) {
+  const reduce = useReduceMotion();
+  // Straight from filming, the bar is already on its way back; opened on its own, it starts on its way to the hooks.
+  const [start] = useState<LastPose>(() => from.current ?? { from: HOLDING, ms: putBackMs(HOLDING) - M.rackMs });
+  const rackedAt = Math.max(0, putBackMs(start.from) - start.ms);
+  const end = rackedAt + FINISH_POSE_MS;
+  const finished = useRef(false);
+  const [running, setRunning] = useState(!reduce);
+  const clockMs = useClock(running);
+  const ms = running ? Math.min(end, clockMs) : end;
+  useEffect(() => { if (clockMs >= end && !finished.current) { finished.current = true; setRunning(false); } }, [clockMs, end]);
+  const back = putBack(start.from, start.ms + Math.min(ms, rackedAt));
+  const solved = ms < rackedAt ? back.solved : finishPose(ms - rackedAt);
+  return (
+    <LifterLayer layout={layout} solved={solved} label="The bar is back on the stand. The paper figure steps clear and stands tall."
+      behind={<Plate at={back.bar} />} front={<BarEnd at={back.bar} />} />
+  );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
+  layer: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
   top: { position: 'absolute', left: 0, right: 0 },
-  words: { position: 'absolute', left: 0, right: 0, gap: scan.gap.hair, pointerEvents: 'none' },
-  countRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: scan.gap.tight },
-  tabular: { fontVariant: ['tabular-nums'] },
-  controls: { position: 'absolute', left: 0, right: 0, gap: scan.gap.hair },
+  words: { position: 'absolute', gap: scan.gap.hair, pointerEvents: 'none' },
+  print: { position: 'absolute', left: 0, right: 0, pointerEvents: 'none' },
+  printReveal: { position: 'absolute', left: 0, top: 0, overflow: 'hidden' },
+  printNumber: { position: 'absolute', alignItems: 'center' },
+  controls: { position: 'absolute', gap: scan.gap.hair },
   row: { flexDirection: 'row', gap: scan.gap.tight },
-  half: { flex: 1, minWidth: 0, paddingHorizontal: scan.gap.hair },
+  share: { flexGrow: 1, flexShrink: 1, minWidth: 0, paddingHorizontal: scan.gap.hair },
+  sheetActions: { gap: scan.sheet.tight },
 });

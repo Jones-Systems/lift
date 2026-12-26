@@ -2,9 +2,10 @@
 // top: Form review (a side-view replay of a filmed set) and Measurements (the tape and its trend). Filming is its own
 // short path and always starts with a guide; the camera never turns on by itself.
 // The first six ids are the original gallery screens; the filming screens follow them.
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { BodyTabs, type BodyTab } from './BodyPage';
 import { FormReview } from './FormReview';
+import type { MeasureMemory } from './measureModel';
 import { MeasurementsScreen, type MeasureStart } from './Measurements';
 import { usePreviewScreen } from './preview';
 import type { KeptCue } from './reviewModel';
@@ -37,6 +38,8 @@ export function BodyFlow({ state }: { state: BodyState }) {
   const [fresh, setFresh] = useState(false);
   // The one cue the person chose to carry into the next set. It lives here so every screen of the flow remembers it.
   const [kept, setKept] = useState<KeptCue | null>(null);
+  // Saved numbers, the unit and the saving choice outlive a visit to the other view, so what was saved is still there.
+  const memory = useRef<MeasureMemory | null>(null);
   usePreviewScreen(LABELS[screen]);
 
   const go = useCallback((next: BodyState) => { setFresh(false); setScreen(next); }, []);
@@ -57,6 +60,6 @@ export function BodyFlow({ state }: { state: BodyState }) {
   }
   const tabs = <BodyTabs value="measure" onChange={onTab} />;
   // Measurements moves between its own entry and trend views and reports them, so the screen name stays true.
-  return <MeasurementsScreen testID="body-measure" tabs={tabs} start={(state === 'review' || state === 'review-empty' || SCAN_STEPS[state] ? 'measure' : state) as MeasureStart}
+  return <MeasurementsScreen testID="body-measure" memory={memory} tabs={tabs} start={(state === 'review' || state === 'review-empty' || SCAN_STEPS[state] ? 'measure' : state) as MeasureStart}
     onView={setScreen} />;
 }

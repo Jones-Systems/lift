@@ -1,55 +1,70 @@
-// Filming a set: the words, the sample set's clock, and the poses the paper figure walks, grips and celebrates with.
-// Nothing here is a camera: the "picture" is the paper figure moving through the review's own sample reps at their
-// true speed. Every pose is a list of hinge angles or a solved rig, so the figure only ever folds.
+// Filming a set: the words, the sample set's clock, and every pose the paper figure moves through on the way: walking
+// into view, taking the bar and stepping back with it, the reps themselves, and putting it back. Nothing here is a
+// camera: the "picture" is the paper figure moving through the next set's own sample reps at their true speed. Every
+// pose is a list of hinge angles or a solved rig, so the figure only ever folds.
 import { poseFrom } from '../../shared/figure/clip';
-import { contactAt, RIG_PARTS, solveRig, type Joint } from '../../shared/figure/rig';
+import { RIG_PARTS, solveRig, type Joint } from '../../shared/figure/rig';
 import { scan } from './scan.tokens';
-import { REVIEW_ANCHOR, reviewFrame, repSeconds, SAMPLE_SET, type Point, type RepReview } from './reviewModel';
+import { NEXT_SET, REVIEW_ANCHOR, reviewFrame, repSeconds, type Point } from './reviewModel';
 
 /* ---------------- what is being filmed ---------------- */
 
-/** The set this flow films. The review's own sample keeps its own set number. */
-export const FILM = { exercise: SAMPLE_SET.exercise, set: 3, sets: 3, load: '60 kg', cue: 'Chest tall as you stand' } as const;
-export const FILM_LINE = `Set ${FILM.set} of ${FILM.sets} · ${FILM.load}`;
-export const REPS = SAMPLE_SET.reps as readonly RepReview[];
+export const REPS = NEXT_SET.reps;
+export const FILM = { exercise: NEXT_SET.exercise, set: NEXT_SET.set } as const;
+export const FILM_LINE = `Set ${NEXT_SET.set} of ${NEXT_SET.sets} · ${NEXT_SET.load}`;
+export const STOPS = `Stops by itself after ${REPS.length} reps.`;
+export const repsText = (count: number) => `${count} ${count === 1 ? 'rep' : 'reps'}`;
 
-export const CHECKS = ['Head and feet in view', 'Side-on to the phone', 'Bar in view'] as const;
+export const filmedText = (count: number) => (count > 0 ? `${repsText(count)} filmed so far.` : 'No reps filmed yet.');
+
+/** What the camera looks for: a short name for its mark, and the words shown and spoken when it is true. */
+export const CHECKS = [
+  { short: 'Head to feet', said: ['Head and feet', 'in view.'] },
+  { short: 'Side-on', said: ['Side-on', 'to the phone.'] },
+  { short: 'Bar', said: ['Bar in view.'] },
+] as const;
+
+/** Every message is a few short lines, so that it can be set very large. */
+export type Lines = readonly string[];
+export const spoken = (lines: Lines) => lines.join(' ');
+
+export const SAY = {
+  walk: ['Walk to', 'your spot.'],
+  closer: ['One more', 'step back.'],
+  clear: ['Clear view.', 'You’re set.'],
+  count: ['Filming in'],
+  take: ['Take the bar', 'when you’re ready.'],
+  cue: ['Chest tall', 'as you stand.'],
+  paused: ['Paused.'],
+} as const satisfies Record<string, Lines>;
+export const COUNTED = ['Filming in three.', 'Two.', 'One.'] as const;
+/** Said once per finished rep: a plain count, never a judgement in the middle of a set. */
+export const REP_LINES: readonly Lines[] = [['One.'], ['Two.'], ['Three.'], ['Four.', 'One more.'], ['Five.', 'Rack the bar.']];
 
 export const TIPS = [
-  { id: 'prop', short: 'Hip high', title: 'Prop your phone hip high', text: 'A chair and a few books work well. Lean the phone so it stands by itself.' },
-  { id: 'back', short: 'Step back', title: 'Take three big steps back', text: 'Stop when your head and your feet both fit in the picture.' },
-  { id: 'side', short: 'Side-on', title: 'Stand side-on to it', text: 'Point one shoulder at the phone. It sees your bar and how low you go.' },
+  { id: 'side', short: 'To the side', title: 'Put the phone to the side of your rack', text: 'From there it sees you side-on, and the bar.' },
+  { id: 'prop', short: 'Hip high', title: 'Hip high', text: 'A stool and a few books work well.' },
+  { id: 'back', short: 'Three steps', title: 'Three big steps away', text: 'Far enough to see your head and your feet.' },
 ] as const;
 
 export const CAN_TELL = ['Where the bar travels', 'How low you go', 'How long each part takes'] as const;
 export const CANT_TELL = ['Your knees or feet from the front', 'How heavy it feels', 'How you feel'] as const;
 
-/** Said once per finished rep: a count and a kind word, never a judgement in the middle of a set. */
-export const REP_WORDS = ['That’s 1.', 'And 2.', 'Nice, that’s 3.', 'Four. Keep breathing.', 'That’s all 5!'] as const;
-
 /* ---------------- folding between solved rigs ---------------- */
 
-const lerp = (from: number, to: number, u: number) => from + (to - from) * u;
+export const lerp = (from: number, to: number, u: number) => from + (to - from) * u;
 export const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 export const easeInOut = (u: number) => (u < 0.5 ? 2 * u * u : 1 - ((-2 * u + 2) ** 2) / 2);
 export const easeOut = (u: number) => 1 - (1 - u) ** 3;
 /** How far through [from, from + span] a clock is, 0–1. */
 export const through = (now: number, from: number, span: number) => clamp01((now - from) / span);
-/** Rises past 1 once and settles, for a pose that arrives with a little life. */
-export const overshoot = (u: number) => (u >= 1 ? 1 : 1 + 2.2 * (u - 1) ** 3 + 1.2 * (u - 1) ** 2);
-
-/** Moves every card's angle and rebuilds the joints from the hips out, so no card leaves its hinge on the way. */
-export function foldRig(from: readonly number[], to: readonly number[], u: number): number[] {
-  if (u <= 0) return from as number[];
-  const out: number[] = new Array(from.length);
+/** Builds a solved rig from every card's own angle and the place of the hips, so no card leaves its hinge. */
+function build(turn: (card: number) => number, hips: Point): number[] {
+  const out: number[] = new Array(RIG_PARTS.length * 3);
   for (let i = 0; i < RIG_PARTS.length; i += 1) {
     const { parent, pivot } = RIG_PARTS[i];
-    out[i * 3 + 2] = lerp(from[i * 3 + 2], to[i * 3 + 2], u);
-    if (parent < 0) {
-      out[i * 3] = lerp(from[i * 3], to[i * 3], u);
-      out[i * 3 + 1] = lerp(from[i * 3 + 1], to[i * 3 + 1], u);
-      continue;
-    }
+    out[i * 3 + 2] = turn(i);
+    if (parent < 0) { [out[i * 3], out[i * 3 + 1]] = hips; continue; }
     const radians = (out[parent * 3 + 2] * Math.PI) / 180;
     const dx = pivot[0] - RIG_PARTS[parent].pivot[0];
     const dy = pivot[1] - RIG_PARTS[parent].pivot[1];
@@ -57,6 +72,13 @@ export function foldRig(from: readonly number[], to: readonly number[], u: numbe
     out[i * 3 + 1] = out[parent * 3 + 1] + dx * Math.sin(radians) + dy * Math.cos(radians);
   }
   return out;
+}
+
+/** Part-way between two solved rigs: every card turns and the figure folds. */
+export function foldRig(from: readonly number[], to: readonly number[], u: number): readonly number[] {
+  if (u <= 0) return from;
+  if (u >= 1) return to;
+  return build((i) => lerp(from[i * 3 + 2], to[i * 3 + 2], u), [lerp(from[0], to[0], u), lerp(from[1], to[1], u)]);
 }
 
 export function shiftRig(solved: readonly number[], dx: number, dy = 0): number[] {
@@ -76,6 +98,21 @@ function plant(angles: readonly number[], foot: 'near' | 'far', x: number): numb
 
 export const IDLE_ANGLES = poseFrom({ pelvis: 2, neck: -2, shoulderNear: 7, elbowNear: 10, shoulderFar: 0, elbowFar: 12, hipNear: 2, hipFar: 2 });
 export const standAt = (x: number) => plant(IDLE_ANGLES, 'near', x);
+
+/**
+ * One sideways step, away from the phone: first one foot is lifted and set down, then the other. Seen from the side
+ * the figure stays where it is and only gets a little smaller; the scene does that part.
+ */
+export function sideStep(u: number): readonly number[] {
+  const first = u < 0.5;
+  const lift = Math.sin(Math.PI * ((u * 2) % 1));
+  const bent = { hip: 2 + 16 * lift, knee: 30 * lift, ankle: 14 * lift };
+  const still = { hip: 2, knee: 0, ankle: 0 };
+  const near = first ? bent : still;
+  const far = first ? still : bent;
+  return plant(poseFrom({ pelvis: 2, neck: -2, shoulderNear: 7 + 5 * lift, elbowNear: 12, shoulderFar: -5 * lift, elbowFar: 14,
+    hipNear: near.hip, kneeNear: near.knee, ankleNear: near.ankle, hipFar: far.hip, kneeFar: far.knee, ankleFar: far.ankle }), first ? 'far' : 'near', ANKLE[0]);
+}
 
 const LEG = 90;
 const STRIDE = 24;
@@ -117,32 +154,106 @@ export function walkPose(progress: number, strides: number, startX: number, dire
   return { solved: plant(poseFrom(angles), nearStance ? 'near' : 'far', spot), footfalls: Math.min(strides, index + (u >= 0.98 ? 1 : 0)) };
 }
 
-/** Turns the near arm so its hand reaches for `target`; out of reach, the arm simply points at it. */
-export function reachFor(angles: readonly number[], solvedAt: (angles: readonly number[]) => number[], target: Point, amount: number): number[] {
-  const base = solvedAt(angles);
-  const SHOULDER = 3;
-  const upper = 34;
-  const fore = 39;
-  const dx = target[0] - base[SHOULDER * 3];
-  const dy = target[1] - base[SHOULDER * 3 + 1];
-  const reach = Math.min(upper + fore - 0.5, Math.hypot(dx, dy));
-  const bend = Math.acos(Math.min(1, Math.max(-1, (reach * reach - upper * upper - fore * fore) / (2 * upper * fore))));
-  const towards = Math.atan2(dx, dy) - Math.atan2(fore * Math.sin(bend), upper + fore * Math.cos(bend));
-  const torso = base[1 * 3 + 2];
-  const next = [...angles];
-  next[3] = lerp(angles[3], (towards * 180) / Math.PI + torso, amount);
-  next[4] = lerp(angles[4], (bend * 180) / Math.PI, amount);
-  return solvedAt(next);
+/* ---------------- holding the bar ---------------- */
+
+/** One step back from the stand before the first rep, so that the squat is clear of the hooks. */
+export const LIFT_STEP = 36;
+const CARRY_STRIDE = (Math.asin(LIFT_STEP / (2 * LEG)) * 180) / Math.PI;
+
+const SHOULDER = 3;
+const FIRST_LEG_CARD = 9;
+const atStand = reviewFrame(REPS[0], 0);
+/** Standing with the bar on the back, at the stand and one step back from it. */
+const HELD = atStand.solved;
+export const HOLDING: LiftFrame = { solved: shiftRig(HELD, -LIFT_STEP), bar: [atStand.bar[0] - LIFT_STEP, atStand.bar[1]], trace: '' };
+/** The hooks hold the bar a touch lower than the lifter does, so taking it is a small, visible lift. */
+export const RACKED_BAR: Point = [atStand.bar[0], atStand.bar[1] + 4];
+const UNDER_BAR = reviewFrame(REPS[0], 0.13).solved;
+const BAR_FROM_SHOULDER: Point = [atStand.bar[0] - HELD[SHOULDER * 3], atStand.bar[1] - HELD[SHOULDER * 3 + 1]];
+
+export type Holding = Readonly<{ solved: readonly number[]; bar: Point }>;
+export type LiftFrame = Holding & Readonly<{ trace: string }>;
+
+/** Hands to the bar and a small dip to get under it (0–0.55), then standing up with it (0.55–1). At the stand. */
+function takeBar(u: number): Holding {
+  if (u < 0.55) return { solved: foldRig(standAt(ANKLE[0]), UNDER_BAR, easeInOut(u / 0.55)), bar: RACKED_BAR };
+  const rise = easeInOut(Math.min(1, (u - 0.55) / 0.45));
+  return { solved: foldRig(UNDER_BAR, HELD, rise), bar: [RACKED_BAR[0], lerp(RACKED_BAR[1], atStand.bar[1], rise)] };
+}
+
+/** One step with the bar on the back. The legs walk; the back, the arms and the bar stay exactly as they are. */
+function carry(u: number, direction: 1 | -1): Holding {
+  const startX = direction < 0 ? ANKLE[0] : ANKLE[0] - LIFT_STEP;
+  const from = direction < 0 ? HELD : HOLDING.solved;
+  const to = direction < 0 ? HOLDING.solved : HELD;
+  const pace = walkPose(u, 1, startX, direction, CARRY_STRIDE).solved;
+  const walking = build((i) => (i >= FIRST_LEG_CARD ? pace[i * 3 + 2] : HELD[i * 3 + 2]), [pace[0], pace[1]]);
+  const solved = u < 0.18 ? foldRig(from, walking, u / 0.18) : u > 0.82 ? foldRig(walking, to, (u - 0.82) / 0.18) : walking;
+  return { solved, bar: [solved[SHOULDER * 3] + BAR_FROM_SHOULDER[0], solved[SHOULDER * 3 + 1] + BAR_FROM_SHOULDER[1]] };
+}
+
+const M = scan.motion;
+const TAKEN = M.readyMs + M.takeMs;
+/** From standing at the stand to standing ready for the first rep. */
+export const INTRO_MS = TAKEN + 200 + M.carryMs + M.settleMs;
+export function takingBar(ms: number): Holding {
+  if (ms < TAKEN + 200) return takeBar(through(ms, M.readyMs, M.takeMs));
+  return carry(through(ms, TAKEN + 200, M.carryMs), -1);
+}
+
+/** How far into the lift a held frame is, 0 standing and 1 at the bottom, from the bar alone. */
+const sunk = (from: Holding) => clamp01((from.bar[1] - HOLDING.bar[1]) / (DEEPEST - HOLDING.bar[1]));
+/** True while the bar is still on its hooks or on its way back to them. */
+const atHooks = (from: Holding) => from.bar[0] > HOLDING.bar[0] + 1;
+
+/** How long it takes to put the bar back from wherever the lifter is. */
+export const putBackMs = (from: Holding) => (atHooks(from) ? M.rackMs : M.standUpMs * sunk(from) + M.carryMs + M.rackMs);
+
+/** Stand up if need be, one step in, and the bar goes back onto its hooks. Ends standing at the stand, hands free. */
+export function putBack(from: Holding, ms: number): Holding {
+  const stand = standAt(ANKLE[0]);
+  if (atHooks(from)) {
+    const u = easeInOut(through(ms, 0, M.rackMs));
+    return { solved: foldRig(from.solved, stand, u), bar: [lerp(from.bar[0], RACKED_BAR[0], u), lerp(from.bar[1], RACKED_BAR[1], u)] };
+  }
+  const up = M.standUpMs * sunk(from);
+  if (ms < up) {
+    const u = easeInOut(ms / up);
+    return { solved: foldRig(from.solved, HOLDING.solved, u), bar: [lerp(from.bar[0], HOLDING.bar[0], u), lerp(from.bar[1], HOLDING.bar[1], u)] };
+  }
+  if (ms < up + M.carryMs) return carry((ms - up) / M.carryMs, 1);
+  return takeBar(1 - through(ms, up + M.carryMs, M.rackMs));
+}
+
+/* ---------------- the finish ---------------- */
+
+/** One small step clear of the bar, back to where the set was lifted. */
+const CLEAR_X = ANKLE[0] - LIFT_STEP;
+/** A breath in, then the shoulders drop and the lifter stands tall, looking up along their own line. */
+const BREATH = plant(poseFrom({ pelvis: 1, spine: 3, neck: 3, shoulderNear: 13, elbowNear: 18, shoulderFar: 7, elbowFar: 20, hipNear: 1, hipFar: 1 }), 'near', CLEAR_X);
+export const TALL = plant(poseFrom({ pelvis: 0, spine: -3, neck: -10, shoulderNear: 0, elbowNear: 6, shoulderFar: -6, elbowFar: 9 }), 'near', CLEAR_X);
+
+export const FINISH_POSE_MS = M.clearMs + M.breathMs;
+export function finishPose(ms: number): readonly number[] {
+  const clear = through(ms, 0, M.clearMs);
+  if (clear < 1) {
+    const pace = walkPose(clear, 1, ANKLE[0], -1, CARRY_STRIDE).solved;
+    if (clear < 0.2) return foldRig(standAt(ANKLE[0]), pace, clear / 0.2);
+    return clear > 0.8 ? foldRig(pace, standAt(CLEAR_X), (clear - 0.8) / 0.2) : pace;
+  }
+  const breath = through(ms, M.clearMs, M.breathMs);
+  if (breath < 0.42) return foldRig(standAt(CLEAR_X), BREATH, easeInOut(breath / 0.42));
+  return foldRig(BREATH, TALL, easeInOut((breath - 0.42) / 0.58));
 }
 
 /* ---------------- the reps, solved once ---------------- */
 
 const FRAMES = 72;
-export type CachedRep = Readonly<{ solved: readonly (readonly number[])[]; bar: readonly Point[]; trace: readonly string[] }>;
+type CachedRep = Readonly<{ solved: readonly (readonly number[])[]; bar: readonly Point[]; trace: readonly string[] }>;
 const cache: (CachedRep | undefined)[] = [];
 const two = (value: number) => Math.round(value * 100) / 100;
 
-/** A rep's frames, solved the first time they are needed and kept, so playing it back only looks them up. */
+/** A rep's frames, one step back from the stand, solved the first time they are needed and kept. */
 export function cachedRep(index: number): CachedRep {
   const kept = cache[index];
   if (kept) return kept;
@@ -152,17 +263,15 @@ export function cachedRep(index: number): CachedRep {
   let line = '';
   for (let i = 0; i <= FRAMES; i += 1) {
     const frame = reviewFrame(REPS[index], i / FRAMES);
-    solved.push(frame.solved as number[]);
-    bar.push(frame.bar);
-    line += `${i ? 'L' : 'M'}${two(frame.bar[0])} ${two(frame.bar[1])}`;
+    solved.push(shiftRig(frame.solved, -LIFT_STEP));
+    bar.push([frame.bar[0] - LIFT_STEP, frame.bar[1]]);
+    line += `${i ? 'L' : 'M'}${two(frame.bar[0] - LIFT_STEP)} ${two(frame.bar[1])}`;
     trace.push(line);
   }
   const next = { solved, bar, trace };
   cache[index] = next;
   return next;
 }
-
-export type LiftFrame = Readonly<{ solved: readonly number[]; bar: Point; trace: string }>;
 
 export function liftFrame(index: number, progress: number): LiftFrame {
   const rep = cachedRep(index);
@@ -176,88 +285,55 @@ export function liftFrame(index: number, progress: number): LiftFrame {
   return { solved, bar, trace: `${rep.trace[i]}L${two(bar[0])} ${two(bar[1])}` };
 }
 
-/** Standing with the bar on the back: where every rep starts and ends. */
-export const HOLDING = liftFrame(0, 0);
-/** The hooks hold the bar a touch lower than the lifter does, so taking it is a small, visible lift. */
-export const RACKED_BAR: Point = [HOLDING.bar[0], HOLDING.bar[1] + 4];
-const UNDER_BAR = liftFrame(0, 0.13);
-
-/** How deep the bar is through a rep, 0 at the top and 1 at the set's deepest point: the shape of a rep's mark. */
-const DEEPEST = Math.max(...REPS.map((_, index) => Math.max(...cachedRep(index).bar.map(([, y]) => y))));
+/** How deep the bar is through a rep, 0 at the top and 1 at the set's deepest point: the shape of a rep's line. */
+const DEEPEST = Math.max(...REPS.map((rep) => reviewFrame(rep, (rep.seconds.down + 0.01) / repSeconds(rep)).bar[1]));
 export function repDepth(index: number, progress: number): number {
   return clamp01((liftFrame(index, progress).bar[1] - HOLDING.bar[1]) / (DEEPEST - HOLDING.bar[1]));
 }
 
-/** `count + 1` heights across one rep's mark. */
-export function repShape(index: number, count = 26): number[] {
-  return Array.from({ length: count + 1 }, (_, i) => repDepth(index, i / count));
+const shapes: number[][] = [];
+const SHAPE_STEPS = 32;
+/** One rep's line as heights, evenly spaced through its time. */
+export function repShape(index: number): readonly number[] {
+  shapes[index] ??= Array.from({ length: SHAPE_STEPS + 1 }, (_, i) => repDepth(index, i / SHAPE_STEPS));
+  return shapes[index];
 }
 
 /* ---------------- the set's clock ---------------- */
 
-const M = scan.motion;
 export type SetMoment = Readonly<{ rep: number; progress: number; done: number; over: boolean }>;
-const STARTS = REPS.reduce<number[]>((starts, rep, index) => {
-  starts.push(index === 0 ? M.leadInMs : starts[index - 1] + repSeconds(REPS[index - 1]) * 1000 + M.betweenRepsMs);
-  return starts;
-}, []);
-export const SET_MS = STARTS[REPS.length - 1] + repSeconds(REPS[REPS.length - 1]) * 1000;
 
-/** Which rep is on, how far through it is and how many are finished, `ms` into the set. */
-export function setMoment(ms: number): SetMoment {
-  let rep = 0;
-  for (let i = 0; i < REPS.length; i += 1) if (ms >= STARTS[i]) rep = i;
-  const progress = clamp01((ms - STARTS[rep]) / (repSeconds(REPS[rep]) * 1000));
-  const done = progress >= 1 ? rep + 1 : rep;
-  return { rep, progress, done, over: done >= REPS.length };
+/** Which rep is on, how far through it is and how many are finished, `ms` after the first rep of this take starts. */
+export function setMoment(ms: number, first: number): SetMoment {
+  let rep = first;
+  let start = 0;
+  for (;;) {
+    const length = repSeconds(REPS[rep]) * 1000;
+    if (rep === REPS.length - 1 || ms < start + length + M.betweenRepsMs) {
+      const progress = clamp01((ms - start) / length);
+      const done = progress >= 1 ? rep + 1 : rep;
+      return { rep, progress, done, over: done >= REPS.length };
+    }
+    start += length + M.betweenRepsMs;
+    rep += 1;
+  }
 }
 
 export const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 
-/* ---------------- taking the bar, and the finish ---------------- */
-
-/** Hands to the bar and a small dip to get under it (0–0.55), then standing up with it (0.55–1). */
-export function takeBar(u: number): { solved: readonly number[]; bar: Point } {
-  if (u >= 1) return { solved: HOLDING.solved, bar: HOLDING.bar };
-  if (u < 0.55) return { solved: foldRig(standAt(ANKLE[0]), UNDER_BAR.solved, easeInOut(u / 0.55)), bar: RACKED_BAR };
-  const rise = easeInOut((u - 0.55) / 0.45);
-  const solved = foldRig(UNDER_BAR.solved, HOLDING.solved, rise);
-  return { solved, bar: [RACKED_BAR[0], lerp(RACKED_BAR[1], HOLDING.bar[1], rise)] };
-}
-
-/** After the last rep the lifter leaves the bar on its hooks and takes one small step clear of it. */
-const CLEAR_STRIDE = 13;
-export const CHEER_X = ANKLE[0] - 2 * LEG * sin(CLEAR_STRIDE);
-export function stepClear(u: number): readonly number[] {
-  if (u >= 1) return standAt(CHEER_X);
-  const pace = walkPose(u, 1, ANKLE[0], -1, CLEAR_STRIDE).solved;
-  if (u < 0.45) return foldRig(HOLDING.solved, pace, easeInOut(u / 0.45));
-  return u > 0.85 ? foldRig(pace, standAt(CHEER_X), (u - 0.85) / 0.15) : pace;
-}
-
-const DIP = plant(poseFrom({ pelvis: 16, spine: 6, neck: -12, hipNear: 50, kneeNear: 58, ankleNear: 24, hipFar: 50, kneeFar: 58, ankleFar: 24,
-  shoulderNear: -34, elbowNear: 24, shoulderFar: -28, elbowFar: 28 }), 'near', CHEER_X);
-/** Arms opened out: seen from the side, one goes straight up behind the head and the other reaches ahead. */
-const openArms = (near: number, far: number) => ({ shoulderNear: near, elbowNear: 4, shoulderFar: far, elbowFar: 8 });
-const ON_TOES = solveRig(poseFrom({ pelvis: -3, spine: -8, neck: -14, hipNear: -3, kneeNear: 0, ankleNear: -26, hipFar: -3, kneeFar: 0, ankleFar: -26,
-  ...openArms(140, 194) }), 'nearToe', [CHEER_X + 24, ANKLE[1] + 6]);
-export const CHEERING = plant(poseFrom({ spine: -5, neck: -12, ...openArms(134, 188) }), 'near', CHEER_X);
-/** Where the raised hand is, in rig units: the finish hangs its thread from here. */
-export const HELD_AT: Point = contactAt(CHEERING, 'farPalm');
-
-/** One rise of joy: dip, up onto the toes with both arms high, settle. */
-export function cheer(u: number): readonly number[] {
-  if (u >= 1) return CHEERING;
-  if (u < 0.3) return foldRig(standAt(CHEER_X), DIP, easeInOut(u / 0.3));
-  if (u < 0.62) return foldRig(DIP, ON_TOES, easeOut((u - 0.3) / 0.32));
-  return foldRig(ON_TOES, CHEERING, easeInOut((u - 0.62) / 0.38));
-}
-
 /* ---------------- the coach in the pause sheet ---------------- */
 
+const STOP_FIRST = 'If something doesn’t feel right, stop and put the bar back.';
 export const COACH_OPENERS = [
   { ask: 'How low should I go?', answer: 'As low as you can with your heels down and the bar steady. Aim for about the same spot each rep.' },
-  { ask: 'Where should I look?', answer: 'Pick a spot on the wall ahead, a little below eye level, and stay with it all the way up.' },
-  { ask: 'Can I use less weight?', answer: 'Of course. A lighter set still counts. Change the weight before you carry on.' },
+  { ask: 'Can I use less weight?', answer: 'Yes. Take some off before you carry on. A lighter set still counts.' },
+  { ask: 'Something doesn’t feel right', answer: `${STOP_FIRST} Sit down for a while, and ask someone near you if you need help.` },
 ] as const;
-export const COACH_OTHER = 'Thanks for asking. This is a sample, so I can’t answer that one here. In the app, your coach replies in this spot.';
+const DISCOMFORT = /pain|hurt|ache|aching|sore|odd|dizzy|faint|sick|unwell|tight|pinch|twinge|strain|numb|feel right|not right/i;
+/** A typed question gets an honest sample answer; one about discomfort always hears the same thing first. */
+export function coachAnswer(question: string): string {
+  const ready = COACH_OPENERS.find((item) => item.ask === question);
+  if (ready) return ready.answer;
+  const rest = 'This is a sample, so I can’t answer more here. In the app, your coach replies in this spot.';
+  return DISCOMFORT.test(question) ? `${STOP_FIRST} ${rest}` : `Thanks for asking. ${rest}`;
+}

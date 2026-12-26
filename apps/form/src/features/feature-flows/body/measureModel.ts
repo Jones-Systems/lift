@@ -133,3 +133,6 @@ export function describeScale(scale: ChartScale, unit: LengthUnit): string {
   return `The tape here runs from ${plainNumber(scale.low)} to ${plainNumber(scale.high)} ${unit}, so small changes look bigger than they are.`;
 }
 export const scaleLabel = plainNumber;
+
+/** What Measurements remembers while the person is in the other view: their entries, unit and saving choice. */
+export type MeasureMemory = Record<string, unknown>;

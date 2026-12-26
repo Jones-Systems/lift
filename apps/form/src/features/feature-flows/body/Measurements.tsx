@@ -3,7 +3,7 @@
 // travels in along a thread and becomes the newest point, with Undo beside the confirmation. Trend: the saved values as
 // one thread on a plainly labelled scale, and every entry on demand, each with its own delete that always asks first.
 // Copy describes numbers only: no targets, no judgement, no colour for direction.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Pressable, StyleSheet, View, type ScrollView } from 'react-native';
 import { useSharedValue } from 'react-native-reanimated';
 import { Icon } from '../../shared/icons';
@@ -19,7 +19,7 @@ import { MeasureFigure } from './MeasureFigure';
 import { PartRow, SavedChip, UnitChoice } from './MeasureParts';
 import {
   chartScale, compareWithPrior, describeScale, describeTrend, formatDay, formatValue, fromCm, kindLabel, ofKind, PART_GUIDE, SAMPLE_HISTORY,
-  SAMPLE_START_CM, SAMPLE_TODAY, toCm, unitName, type LengthUnit, type MeasureKind, type SavedEntry,
+  SAMPLE_START_CM, SAMPLE_TODAY, toCm, unitName, type LengthUnit, type MeasureKind, type MeasureMemory, type SavedEntry,
 } from './measureModel';
 import { measure } from './measure.tokens';
 import { TapeScrubber, tapeShape, type TapeHandle } from './TapeScrubber';
@@ -30,6 +30,8 @@ type Notice = { kind: 'saved'; id: string; text: string } | { kind: 'deleted' } 
 
 export function MeasurementsScreen({ tabs, start, testID, onView }: {
   tabs: ReactNode; start: MeasureStart; testID: string; onView?: (view: 'measure' | 'first-entry' | 'trend') => void;
+  /** Where to keep the entries while the person is in the other view. Accepted but not used yet. */
+  memory?: RefObject<MeasureMemory | null>;
 }) {
   const reduce = useReduceMotion();
   const firstTime = start === 'first-entry';

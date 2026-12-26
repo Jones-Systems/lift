@@ -26,13 +26,20 @@ export function trackSpans(rep: RepReview, width: number, least: number = R.part
   const free = width - R.barGap * (REP_PARTS.length - 1);
   const floor = Math.min(least, free / REP_PARTS.length);
   const total = repSeconds(rep);
-  // The parts that would be too narrow take the least width; the others share what is left by their seconds.
-  const narrow = REP_PARTS.filter((part) => (free * rep.seconds[part]) / total < floor);
-  const rest = REP_PARTS.filter((part) => !narrow.includes(part)).reduce((sum, part) => sum + rep.seconds[part], 0);
-  const spare = free - floor * narrow.length;
+  // The parts that would be too narrow take the least width; the others share what is left by their seconds. Giving one
+  // part its least can leave another too narrow, so look again until none is: the track never outgrows its row.
+  const narrow = new Set<RepPart>();
+  let perShare = free / total;
+  for (let turn = 1; turn < REP_PARTS.length; turn += 1) {
+    const found = REP_PARTS.find((part) => !narrow.has(part) && rep.seconds[part] * perShare < floor);
+    if (!found) break;
+    narrow.add(found);
+    const rest = REP_PARTS.filter((part) => !narrow.has(part)).reduce((sum, part) => sum + rep.seconds[part], 0);
+    perShare = (free - floor * narrow.size) / rest;
+  }
   let left = 0;
   return REP_PARTS.map((part) => {
-    const wide = narrow.includes(part) ? floor : Math.max(floor, (spare * rep.seconds[part]) / rest);
+    const wide = narrow.has(part) ? floor : rep.seconds[part] * perShare;
     const span = { part, left, width: wide, from: partStart(rep, part), to: partStart(rep, part) + rep.seconds[part] / total };
     left += span.width + R.barGap;
     return span;
@@ -98,7 +105,7 @@ function Track({ player, width, onTouch }: { player: Player; width: number; onTo
     let down: number | null = null;
     let from: number | null = null;
     return PanResponder.create({
-      // The names are buttons and answer their own taps; everything above them is the bar.
+      // The parts are buttons and answer their own taps; this is for the drag, and for a tap between two parts.
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: sideways,
       onMoveShouldSetPanResponderCapture: sideways,
@@ -122,6 +129,15 @@ function Track({ player, width, onTouch }: { player: Player; width: number; onTo
       onPanResponderTerminationRequest: () => from === null,
     });
   }, [player]);
+  // Each part is one tall target: on the bar it goes to the spot that was touched, on the name to where the part begins.
+  const touch = useRef<number | null>(null);
+  const press = (span: Span) => {
+    const x = touch.current;
+    touch.current = null;
+    haptic('selection');
+    onTouch();
+    player.jump(x === null ? partStart(rep, span.part) + 0.0001 : progressAt(spans, span.left + x));
+  };
   return (
     <View style={[s.track, { width }, SIDEWAYS]} {...responder.panHandlers}>
       <Bar player={player} rep={rep} spans={spans} part={part} />
@@ -129,9 +145,10 @@ function Track({ player, width, onTouch }: { player: Player; width: number; onTo
         {spans.map((span) => (
           <Pressable key={span.part} testID={`review-part-${span.part}`} accessibilityRole="button" accessibilityState={{ selected: part === span.part }}
             accessibilityLabel={`${REP_PART_LABEL[span.part]}, ${oneDecimal(rep.seconds[span.part])} seconds. Jump to this part.`} hitSlop={PART_REACH}
-            onPress={() => { haptic('selection'); onTouch(); player.jump(partStart(rep, span.part) + 0.0001); }}
+            onPressIn={(event) => { const { locationX, locationY } = event.nativeEvent; touch.current = locationY < R.half ? locationX : null; }}
+            onPress={() => press(span)}
             style={[s.part, { width: span.width }]}>
-            <T role="caption" tone={part === span.part ? 'action' : 'secondary'}>{REP_PART_LABEL[span.part]}</T>
+            <View style={s.name}><T role="caption" tone={part === span.part ? 'action' : 'secondary'}>{REP_PART_LABEL[span.part]}</T></View>
           </Pressable>
         ))}
       </View>
@@ -170,7 +187,7 @@ const s = StyleSheet.create({
   },
   playPressed: { backgroundColor: review.color.ink, boxShadow: review.shadow.discPressed },
   now: { flex: 1, minWidth: 0 },
-  track: { minHeight: R.height, paddingTop: R.half },
+  track: { minHeight: R.height },
   bar: { position: 'absolute', top: R.barTop, left: 0, right: 0, height: R.bar, pointerEvents: 'none' },
   segment: { position: 'absolute', top: 0, height: R.bar, borderRadius: R.radius, backgroundColor: R.empty, overflow: 'hidden' },
   fill: { height: '100%', backgroundColor: R.fill },
@@ -179,5 +196,7 @@ const s = StyleSheet.create({
     borderWidth: R.headBorder, borderColor: R.fill, boxShadow: review.shadow.chip,
   },
   parts: { flexDirection: 'row', gap: R.barGap },
-  part: { minHeight: R.height - R.half, alignItems: 'flex-start', paddingLeft: R.labelInset, cursor: 'pointer' },
+  part: { minHeight: R.height, paddingTop: R.half, alignItems: 'flex-start', paddingLeft: R.labelInset, cursor: 'pointer' },
+  // Not a touch target of its own, so a touch is always measured from the top of the part.
+  name: { pointerEvents: 'none' },
 });

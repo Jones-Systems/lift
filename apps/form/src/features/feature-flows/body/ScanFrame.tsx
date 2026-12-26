@@ -1,186 +1,186 @@
-// Step into view: the lifter walks into the picture and the camera says, in words big enough to read from three steps
-// away, what it can now see. Each check lands when it becomes true. Nothing is filmed until the person asks, and then a
-// hands-free count gives them time to walk back; the figure takes the bar while it counts.
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+// Step into view. One press, made while the person is still at the phone, starts everything: they walk to their spot,
+// the phone says one thing at a time in words that fill the top of the screen, each check is ticked when it becomes
+// true, and only a clear view that has been held starts the count. Nothing is filmed without that press, and calling
+// it off goes back to checks that are not ticked.
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { G, Path } from 'react-native-svg';
-import { Icon } from '../../shared/icons';
+import { G, Path } from 'react-native-svg';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { T, useFlowEnv } from '../kit';
-import { Land, Thread, usePen } from './motion';
+import { useFlowEnv } from '../kit';
+import { PaperLifter } from './PaperLifter';
 import {
-  ANKLE, CHECKS, clamp01, easeInOut, easeOut, foldRig, HOLDING, RACKED_BAR, standAt, STEP_LENGTH, takeBar, through, walkPose,
+  ANKLE, clamp01, COUNTED, CHECKS, easeInOut, easeOut, filmedText, foldRig, RACKED_BAR, SAY, sideStep, spoken, standAt, STEP_LENGTH, STOPS, through, walkPose, type Lines,
 } from './scanModel';
 import type { RoomLayout } from './scanLayout';
-import { BarEnd, Bump, framePath, LifterLayer, Plate, Room, Sun } from './ScanStage';
-import { Pill, SampleNote, TopRow, useClock, useStepName, Words } from './ScanParts';
+import { BarEnd, framePath, LifterLayer, Plate, Room } from './ScanStage';
+import { Caption, CheckMarks, Counter, Pill, SampleNote, TopRow, useClock, useStepName, VoiceRow, Words } from './ScanParts';
+import type { ScanVoice } from './scanVoice';
 import { scan } from './scan.tokens';
 
 const M = scan.motion;
-const STRIDES = 2;
-const WALK_MS = (STRIDES + 1) * M.stepMs;
-/** When each check becomes true: both feet in place, the body settled side-on, then the bar. */
-const CHECK_AT = [WALK_MS + 80, WALK_MS + 80 + M.checkGapMs, WALK_MS + 80 + M.checkGapMs * 2] as const;
-const CLEAR_AT = CHECK_AT[2] + M.checkGapMs * 0.8;
-const OUTLINE_X = 107;
-const OUTLINE_Y = 135;
-const OUTLINE = framePath(0, 0, 60, 104);
+const STRIDES = 3;
+/** How much larger someone is who has stopped one step too close to the phone: their feet are out of the picture. */
+const TOO_CLOSE = 1.15;
+const COUNT = 3;
+const OUTLINE = framePath(107, 135, 60, 104);
 
-type Phase = 'checking' | 'clear' | 'back' | 'counting';
+type Phase = 'walk' | 'closer' | 'feet' | 'side' | 'bar' | 'clear' | 'count';
+/** `first` shows a correction before the first check passes; `again` is after a pause; `unchecked` only walks and counts. */
+type Run = 'first' | 'again' | 'unchecked';
+type Mark = readonly [Phase, number];
 
-export function ScanFrame({ layout, onStart, onClose }: { layout: RoomLayout; onStart: () => void; onClose: () => void }) {
-  const reduce = useReduceMotion();
-  const { gutter, large } = useFlowEnv();
-  const [passed, setPassed] = useState(reduce ? CHECKS.length : 0);
-  const [phase, setPhase] = useState<Phase>(reduce ? 'clear' : 'checking');
-  const [left, setLeft] = useState(3);
+/** When each message comes, from the press. Every one stays long enough to be read from across the room. */
+function plan(run: Run): { marks: readonly Mark[]; end: number } {
+  if (run === 'unchecked') { const from = M.walkMs * 1.6; return { marks: [['walk', 0], ['count', from]], end: from + COUNT * M.countMs }; }
+  const gap = run === 'first' ? M.checkMs : M.checkQuickMs;
+  const feet = run === 'first' ? M.walkMs + M.closerMs : M.walkMs;
+  const clear = feet + gap * 3;
+  const count = clear + M.holdMs;
+  const early: readonly Mark[] = run === 'first' ? [['walk', 0], ['closer', M.walkMs]] : [['walk', 0]];
+  return { marks: [...early, ['feet', feet], ['side', feet + gap], ['bar', feet + gap * 2], ['clear', clear], ['count', count]], end: count + COUNT * M.countMs };
+}
+const PLANS: Record<Run, ReturnType<typeof plan>> = { first: plan('first'), again: plan('again'), unchecked: plan('unchecked') };
+
+const PASSED: Record<Phase, number> = { walk: 0, closer: 0, feet: 1, side: 2, bar: 3, clear: 3, count: 3 };
+const LINES: Record<Phase, Lines> = { walk: SAY.walk, closer: SAY.closer, feet: CHECKS[0].said, side: CHECKS[1].said, bar: CHECKS[2].said, clear: SAY.clear, count: SAY.count };
+
+export function ScanFrame({ layout, voice, banked, goesOn, onStart, onClose }: {
+  layout: RoomLayout; voice: ScanVoice;
+  /** Reps already filmed of this set, before a pause. */
+  banked: number;
+  /** Arrived from "Carry on": that press was the start, so the walk back begins at once. */
+  goesOn: boolean;
+  onStart: () => void; onClose: () => void;
+}) {
+  const { compact } = useFlowEnv();
+  const [run, setRun] = useState<Run | null>(goesOn ? 'again' : null);
+  const [phase, setPhase] = useState<Phase>('walk');
+  const [left, setLeft] = useState(COUNT);
   useStepName('Step into view');
 
-  // The count: walk back, then three, two, one. Cancelling clears every timer at once.
-  useEffect(() => {
-    if (phase !== 'back' && phase !== 'counting') return undefined;
-    const timer = setTimeout(() => {
-      if (phase === 'back') { setLeft(3); setPhase('counting'); haptic('medium'); return; }
-      if (left > 1) { setLeft(left - 1); haptic('medium'); return; }
-      onStart();
-    }, phase === 'back' ? M.walkBackMs : M.countMs);
-    return () => clearTimeout(timer);
-  }, [left, onStart, phase]);
+  const { say, allow, hush } = voice;
+  const { size, wordsTop, gutter } = layout;
+  const start = (next: Run) => { allow(); setPhase('walk'); setLeft(COUNT); setRun(next); };
+  const cancel = () => { hush(); setRun(null); };
 
-  const counting = phase === 'back' || phase === 'counting';
-  const { tall } = layout;
-  const head = tall ? scan.words.frame : scan.words.frameShort;
-  const check = tall ? scan.words.check : scan.words.checkShort;
-  // A small screen with large text shows the check that landed last, so the lifter always keeps their place in view.
-  const oneAtATime = large && !tall;
-  const shown = CHECKS.map((label, index) => ({ label, index })).filter(({ index }) => !oneAtATime || index === Math.min(passed, CHECKS.length - 1));
-  const title = phase === 'checking' ? 'Step into view' : phase === 'clear' ? 'Lovely, that’s a clear view.' : phase === 'back' ? 'Walk back to your spot' : 'Take the bar';
+  // What is spoken is exactly what is written large; the digits are spoken as the ring counts them.
+  const counting = run !== null && phase === 'count';
+  useEffect(() => { if (run && phase !== 'count') say(spoken(LINES[phase])); }, [phase, run, say]);
+  useEffect(() => { if (counting) say(COUNTED[COUNT - left]); }, [counting, left, say]);
+
+  const onPhase = useCallback((next: Phase) => { setPhase(next); haptic(next === 'count' ? 'medium' : 'light'); }, []);
+  const width = layout.width - gutter * 2;
+  const box = layout.wordsEnd - wordsTop;
+  const title = scan.words.title[size];
+  const lead = scan.words.lead[size];
+  const cap = compact ? scan.words.pairCap : undefined;
+  const passed = run === null || run === 'unchecked' ? 0 : PASSED[phase];
 
   return (
     <View testID="scan-frame" style={styles.fill}>
-      <Room layout={layout} sun={<Sun layout={layout} notch={0} />} />
-      <FrameScene layout={layout} phase={phase} left={left} onCheck={setPassed} onClear={() => setPhase((now) => (now === 'checking' ? 'clear' : now))} />
+      <Room layout={layout} />
+      <FrameScene key={run ?? 'setup'} layout={layout} run={run} onPhase={onPhase} onLeft={setLeft} onEnd={onStart} />
 
-      <View style={[styles.words, { top: layout.wordsTop, paddingHorizontal: gutter }]}>
-        <Words size={head.size} line={head.line} role="sectionTitle" accessibilityRole="header" accessibilityLiveRegion="polite" testID="scan-frame-title">{title}</Words>
-        {phase === 'counting' && large ? null : counting ? (
-          <Words size={check.size} line={check.line} role="body" tone="secondary" testID="scan-frame-note">
-            {phase === 'back' ? 'The count starts when you’re back in view.' : 'First rep whenever you’re ready.'}
-          </Words>
-        ) : (
-          <View style={styles.checks} accessibilityLabel={`${passed} of ${CHECKS.length} checks done`}>
-            {shown.map(({ label, index }) => <Check key={label} label={label} done={index < passed} size={check} tall={tall} />)}
-          </View>
-        )}
-      </View>
-      {phase === 'counting' ? <Countdown layout={layout} left={left} /> : null}
-
-      <View style={[styles.top, { top: layout.wordsTop - scan.room.topRow - scan.room.wordsGap }]}>
+      <View style={[styles.top, { top: wordsTop - scan.room.topRow - scan.room.wordsGap }]}>
         <TopRow onClose={onClose}><View style={styles.fill} /><SampleNote /></TopRow>
       </View>
-      <View style={[styles.controls, { bottom: layout.controlsBottom, paddingHorizontal: gutter }]}>
-        {counting || oneAtATime ? null : (
-          <Words size={scan.words.note.size} line={scan.words.note.line} role="meta" tone="secondary" style={styles.sideNote}>A side view, so the figure doesn’t turn.</Words>
+      <View style={[styles.words, { top: wordsTop, left: gutter, right: gutter }]}>
+        {run === null ? (
+          <>
+            <Words size={title.size} line={title.line} role="sectionTitle" accessibilityRole="header" testID="scan-frame-title">Step into view</Words>
+            <CheckMarks passed={0} layout={layout} names />
+            <Words size={lead.size} line={lead.line} role="body" testID="scan-frame-lead">
+              {`${banked > 0 ? `${filmedText(banked)} ` : ''}Tap start, then walk to your spot. ${STOPS}`}
+            </Words>
+          </>
+        ) : (
+          <>
+            <Caption lines={LINES[phase]} width={width} height={box} testID="scan-words" />
+            {counting || run === 'unchecked' ? null : <CheckMarks passed={passed} layout={layout} names={false} />}
+          </>
         )}
-        {counting
-          ? <Pill kind="quiet" label="Cancel the count" icon="x" onPress={() => { setLeft(3); setPhase('clear'); }} testID="scan-cancel-count" />
-          : phase === 'clear'
-            ? <Pill label="Start filming" onPress={() => setPhase('back')} testID="scan-start" />
-            : <Pill kind="quiet" label="Start without the checks" onPress={() => { setPassed(CHECKS.length); setPhase('back'); }} testID="scan-start" />}
+      </View>
+      {counting ? <Counter layout={layout} value={left} share={1} spanMs={COUNT * M.countMs} steady label={`Filming in ${left}`} testID="scan-count" /> : null}
+
+      <View style={[styles.controls, { bottom: layout.controlsBottom, left: gutter, right: gutter }]}>
+        {run === null ? (
+          <>
+            <VoiceRow voice={voice} />
+            <Pill label="Start when I’m in view" onPress={() => start(banked > 0 ? 'again' : 'first')} testID="scan-start" />
+          </>
+        ) : (
+          <>
+            <View style={styles.row}>
+              <Pill kind="quiet" label="Cancel" onPress={cancel} cap={cap} testID="scan-cancel-count" />
+              {run === 'unchecked' || phase === 'clear' || phase === 'count' ? null
+                : <Pill kind="bare" label="Start without the checks" onPress={() => start('unchecked')} cap={cap} testID="scan-start-unchecked" style={styles.share} />}
+            </View>
+            {/* Nothing to press where Start was: a second tap in the same spot must not change anything. */}
+            <View style={styles.stops}>
+              <Words size={scan.words.setLine.size} line={scan.words.setLine.line} role="bodyStrong" style={styles.centred} testID="scan-stops">{STOPS}</Words>
+            </View>
+          </>
+        )}
       </View>
     </View>
   );
 }
 
-/** One thing the camera can see. Its words are always there; the tick lands when it is true. */
-const Check = memo(function Check({ label, done, size, tall }: { label: string; done: boolean; size: { size: number; line: number }; tall: boolean }) {
-  const mark = tall ? scan.words.tick : scan.words.tickShort;
-  return (
-    <View accessible accessibilityLabel={`${label}: ${done ? 'yes' : 'not yet'}`} accessibilityLiveRegion="polite"
-      style={[styles.check, { minHeight: tall ? scan.words.checkRow : scan.words.checkRowShort }]}>
-      <Land playKey={done ? 1 : 0}>
-        <View style={[styles.tick, { width: mark, height: mark }, done ? styles.tickDone : styles.tickWaiting]}>
-          {done ? <Icon name="check" size={mark * scan.words.tickGlyph} color={scan.color.onAction} /> : null}
-        </View>
-      </Land>
-      <Words size={size.size} line={size.line} role="sectionTitle" tone={done ? 'ink' : 'secondary'} style={styles.fill}>{label}</Words>
-    </View>
-  );
-});
+/** Where to stand, before anyone does: the shape of a person in the outline. */
+const Ghost = memo(function Ghost() { return <PaperLifter solved={standAt(ANKLE[0])} ghost={scan.color.ghost} opacity={scan.opacity.ghost} />; });
 
-/** A giant number with a ring drawn round it like a pen, once a second. It stands where the rep count will be. */
-function Countdown({ layout, left }: { layout: RoomLayout; left: number }) {
-  const reduce = useReduceMotion();
-  const size = scan.words.countdown[layout.tall ? 'tall' : 'short'];
-  const drawn = usePen({ playKey: left, durationMs: scan.motion.countMs });
-  const r = (size - scan.words.ring) / 2;
-  const ring = { d: `M0 ${-r} A${r} ${r} 0 1 1 -0.01 ${-r}`, length: 2 * Math.PI * r };
-  return (
-    <View style={[styles.countdown, { left: layout.sun.x - size / 2, top: layout.sun.topY - size / 2 }]}>
-      <Bump playKey={reduce ? 0 : left}>
-        <View style={{ width: size, height: size }}>
-          <View style={styles.countDisc} />
-          <View style={styles.countRing}>
-            <Svg width={size} height={size} viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`}>
-              <Thread drawn={drawn} length={ring.length} d={ring.d} stroke={scan.color.thread} strokeWidth={scan.words.ring} />
-            </Svg>
-          </View>
-          <View style={styles.countNumber}>
-            <T fixed role="stat" accessibilityLiveRegion="assertive" style={{ fontSize: size * 0.72, lineHeight: size * 0.8 }} testID="scan-count">{left}</T>
-          </View>
-        </View>
-      </Bump>
-    </View>
-  );
-}
-
-/** Walks in, stands under the bar, and (while the count runs) takes it. Redraws alone. */
-function FrameScene({ layout, phase, left, onCheck, onClear }: {
-  layout: RoomLayout; phase: Phase; left: number; onCheck: (passed: number) => void; onClear: () => void;
+/** The walk to the spot, the step back and the outline being drawn round them. It keeps the time for the whole step. */
+function FrameScene({ layout, run, onPhase, onLeft, onEnd }: {
+  layout: RoomLayout; run: Run | null; onPhase: (phase: Phase) => void; onLeft: (left: number) => void; onEnd: () => void;
 }) {
   const reduce = useReduceMotion();
-  const counting = phase === 'counting';
-  const arriving = phase === 'checking';
-  const ms = useClock(!reduce && (arriving || phase === 'clear'));
-  const takeMs = useClock(!reduce && counting);
-  const at = reduce || counting || phase === 'back' ? CLEAR_AT + M.drawMs : ms;
+  const ms = useClock(run !== null);
+  const { marks, end } = PLANS[run ?? 'first'];
+  const phase = marks.reduce<Phase>((now, [name, at]) => (ms >= at ? name : now), 'walk');
+  const from = (name: Phase) => marks.find(([mark]) => mark === name)?.[1] ?? Infinity;
 
-  const landed = useRef(reduce ? CHECKS.length : 0);
-  useEffect(() => {
-    if (!arriving) return;
-    const passed = CHECK_AT.filter((when) => at >= when).length;
-    if (passed !== landed.current) { landed.current = passed; onCheck(passed); haptic('light'); }
-    if (at >= CLEAR_AT) onClear();
-  }, [arriving, at, onCheck, onClear]);
+  const told = useRef<Phase>('walk');
+  useEffect(() => { if (run && told.current !== phase) { told.current = phase; onPhase(phase); } }, [onPhase, phase, run]);
+  const left = Math.min(COUNT, Math.max(1, COUNT - Math.floor((ms - from('count')) / M.countMs)));
+  useEffect(() => { if (run && phase === 'count') onLeft(left); }, [left, onLeft, phase, run]);
+  const ended = run !== null && ms >= end;
+  useEffect(() => { if (ended) onEnd(); }, [ended, onEnd]);
 
-  // From just outside the left edge to the spot under the bar, feet planted all the way.
+  // From outside the left edge to the spot under the bar, feet planted all the way; then, the first time, one step back.
+  const walk = reduce ? (phase === 'walk' ? 0 : 1) : through(ms, 0, M.walkMs - 180);
+  const back = run !== 'first' ? 1 : reduce ? (phase === 'walk' || phase === 'closer' ? 0 : 1) : through(ms, M.walkMs + M.closerMs * 0.48, M.closerMs * 0.46);
   const startX = ANKLE[0] - STRIDES * STEP_LENGTH;
-  const figure = useMemo(() => {
-    if (counting) return reduce ? { solved: left > 1 ? standAt(ANKLE[0]) : HOLDING.solved, bar: left > 1 ? RACKED_BAR : HOLDING.bar } : takeBar(clamp01(takeMs / (M.countMs * 1.9)));
-    const walk = through(at, 0, WALK_MS);
-    if (walk >= 1) return { solved: foldRig(walkPose(1, STRIDES, startX, 1).solved, standAt(ANKLE[0]), easeOut(through(at, WALK_MS, 240))), bar: RACKED_BAR };
-    return { solved: walkPose(walk, STRIDES, startX, 1).solved, bar: RACKED_BAR };
-  }, [at, counting, left, reduce, startX, takeMs]);
+  const solved = useMemo(() => {
+    if (walk < 1) return walkPose(walk, STRIDES, startX, 1).solved;
+    if (back > 0 && back < 1) return sideStep(back);
+    return foldRig(walkPose(1, STRIDES, startX, 1).solved, standAt(ANKLE[0]), reduce ? 1 : easeOut(through(ms, M.walkMs - 180, 240)));
+  }, [back, ms, reduce, startX, walk]);
+  const near = 1 + (TOO_CLOSE - 1) * (1 - easeInOut(back));
 
-  const drawn = easeOut(through(at, WALK_MS - 260, M.drawMs));
-  const glow = through(at, CHECK_AT[2], 420);
-  const spark = glow > 0 && glow < 1 ? Math.sin(Math.PI * glow) : 0;
-  const label = counting ? 'The paper figure takes the bar from the stand.' : 'The paper figure stands side-on under the bar, with head and feet inside the outline.';
+  const drawn = run === null || run === 'unchecked' ? 0 : reduce ? (ms >= from('feet') ? 1 : 0) : easeInOut(through(ms, from('feet') - 200, M.drawMs));
+  const clear = run === null ? 0 : reduce ? (ms >= from('clear') ? 1 : 0) : clamp01((ms - from('clear')) / M.fadeMs);
+  const here = run !== null && !(reduce && phase === 'walk');
   return (
-    <LifterLayer layout={layout} solved={figure.solved} label={label}
-      behind={<>{counting ? null : <Outline closing={easeInOut(through(at, WALK_MS * 0.4, WALK_MS * 0.6))} drawn={drawn} clear={clamp01((at - CLEAR_AT) / 380)} />}<Plate at={figure.bar} glow={spark} /></>}
-      front={at >= WALK_MS ? <BarEnd at={figure.bar} /> : null} />
+    <LifterLayer layout={layout} solved={here ? solved : null} near={near}
+      label={run === null ? 'The stand with the bar on it, and the outline of where to stand.' : 'The paper figure walks to the bar and stands side-on inside the outline.'}
+      behind={(
+        <>
+          <Plate at={RACKED_BAR} />
+          {here && walk > 0.62 ? null : <Ghost />}
+          <Outline drawn={drawn} clear={clear} />
+        </>
+      )}
+      front={walk >= 1 && here ? <BarEnd at={RACKED_BAR} /> : null} />
   );
 }
 
-/** The framing outline: a quiet dashed mount closes in as the lifter arrives, then one thread is drawn round them. */
-function Outline({ closing, drawn, clear }: { closing: number; drawn: number; clear: number }) {
-  const wide = 1.14 - 0.14 * closing;
+/** Where the phone needs to see you: a quiet dashed line, then one thread drawn round the lifter when they fit it. */
+function Outline({ drawn, clear }: { drawn: number; clear: number }) {
   return (
-    <G transform={`translate(${OUTLINE_X} ${OUTLINE_Y}) scale(${wide} 1)`}>
-      {clear > 0 ? <Path d={OUTLINE.d} fill="none" stroke={scan.color.sun} strokeOpacity={scan.opacity.sunUnder} strokeWidth={scan.line.outline + scan.line.underline * clear} /> : null}
-      <Path d={OUTLINE.d} fill="none" stroke={scan.color.rackDeep} strokeWidth={scan.line.guide} strokeDasharray="1 5" strokeLinecap="round" />
+    <G>
+      {clear > 0 ? <Path d={OUTLINE.d} fill="none" stroke={scan.color.sun} strokeOpacity={scan.opacity.sunUnder * clear} strokeWidth={scan.line.outline + scan.line.underline} /> : null}
+      {drawn < 1 ? <Path d={OUTLINE.d} fill="none" stroke={scan.color.quiet} strokeWidth={scan.line.guide} strokeDasharray="1 5" strokeLinecap="round" /> : null}
       {drawn > 0 ? (
         <Path d={OUTLINE.d} fill="none" stroke={scan.color.thread} strokeWidth={scan.line.outline} strokeLinecap="round"
           strokeDasharray={`${OUTLINE.length} ${OUTLINE.length}`} strokeDashoffset={OUTLINE.length * (1 - drawn)} />
@@ -191,17 +191,11 @@ function Outline({ closing, drawn, clear }: { closing: number; drawn: number; cl
 
 const styles = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
-  words: { position: 'absolute', left: 0, right: 0, gap: scan.gap.hair },
-  checks: { gap: 0, marginTop: scan.gap.hair },
-  check: { flexDirection: 'row', alignItems: 'center', gap: scan.words.tickGap },
-  tick: { borderRadius: scan.control.radius, alignItems: 'center', justifyContent: 'center' },
-  tickDone: { backgroundColor: scan.color.action },
-  tickWaiting: { borderWidth: scan.words.tickRing, borderColor: scan.color.control, borderStyle: 'dashed' },
   top: { position: 'absolute', left: 0, right: 0 },
-  controls: { position: 'absolute', left: 0, right: 0, gap: scan.gap.block },
-  sideNote: { textAlign: 'center' },
-  countdown: { position: 'absolute', alignItems: 'center', pointerEvents: 'none' },
-  countDisc: { ...StyleSheet.absoluteFill, borderRadius: scan.control.radius, backgroundColor: scan.color.glass, borderWidth: scan.words.ring, borderColor: scan.color.sun },
-  countRing: { ...StyleSheet.absoluteFill },
-  countNumber: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  words: { position: 'absolute', gap: scan.gap.tight, pointerEvents: 'none' },
+  controls: { position: 'absolute', gap: scan.gap.tight },
+  row: { flexDirection: 'row', alignItems: 'center', gap: scan.gap.tight },
+  share: { flex: 1, minWidth: 0, minHeight: scan.room.controls.height, paddingHorizontal: scan.gap.tight },
+  stops: { minHeight: scan.room.controls.quietHeight, justifyContent: 'center' },
+  centred: { textAlign: 'center' },
 });
