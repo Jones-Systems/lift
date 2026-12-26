@@ -43,7 +43,7 @@ export function arrive(kind: Arrival, a: number, side: number): Pose {
       pose.x = side * 170 * (1 - out(t));
       const f = part(a, 0.3, 0.66);
       const u = part(a, 0.66, 1);
-      pose.turn = -side * (a < 0.66 ? 78 * (1 - f * f * f) : 4 * Math.abs(Math.sin(u * Math.PI * 2)) * (1 - u));
+      pose.turn = side * (a < 0.66 ? 78 * (1 - f * f * f) : 4 * Math.abs(Math.sin(u * Math.PI * 2)) * (1 - u));
       return pose;
     }
     case 'swing': { // dropped over the hook, swings until it is still

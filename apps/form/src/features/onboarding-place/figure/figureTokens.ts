@@ -1,14 +1,16 @@
 // The figure's canvas and timing. Multiply a canvas number by `size` (a standing adult's height) to get points.
-import { BOARD } from './solve';
+
+/** The drawing board, in rig units. `stand` is the height of a standing adult without the top bun. */
+export const BOARD = { w: 288, h: 252, floor: 240, stand: 187 } as const;
 
 export const FIGURE_CANVAS = {
   /** Canvas size, as multiples of `size`. */
-  width: BOARD.width / BOARD.stand,
-  height: BOARD.height / BOARD.stand,
+  width: BOARD.w / BOARD.stand,
+  height: BOARD.h / BOARD.stand,
   /** The floor line, measured down from the canvas top, as a multiple of `size`. */
   floor: BOARD.floor / BOARD.stand,
   /** The middle of the canvas, where most movements are centred, as a multiple of `size`. */
-  centre: BOARD.width / BOARD.stand / 2,
+  centre: BOARD.w / BOARD.stand / 2,
 } as const;
 
 /** Where to put the figure so it stands on a floor line. Returns canvas left/top and size in points. */

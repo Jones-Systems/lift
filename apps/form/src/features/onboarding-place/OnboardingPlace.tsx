@@ -10,7 +10,7 @@ import { weekdayOf } from '../onboarding/flow';
 import { Icon } from '../shared/icons';
 import { useReduceMotion } from '../shared/motionProvider';
 import { PlaceFigure } from './figure/PlaceFigure';
-import { BOARD } from './figure/solve';
+import { FIGURE_CANVAS as CANVAS } from './figure/figureTokens';
 import { Lab } from './Lab';
 import { PERSON_FEET, PERSON_HEIGHT, PERSON_OUTDOORS, s, size } from './layout.tokens';
 import {
@@ -173,7 +173,7 @@ function Flow({ initialStep }: { initialStep?: string }) {
           footer: <><PrimaryButton testID="place-finish" label="Go to Today" onPress={() => setReply('Today would open here, with this plan on it.')} /><QuietButton testID="place-again" label="Walk through it again" onPress={() => { setA({ ...FIRST_ANSWERS, unit: a.unit }); show(0); }} /></>,
         };
         return {
-          title: 'When would you like to begin?', lead: 'Your first workout waits for you. It never starts by itself.', controls: <Evening {...part} day={first} onPeek={() => setSheet({ kind: 'door' })} />,
+          title: 'When’s good for you?', lead: 'Your first workout waits for you. It never starts by itself.', controls: <Evening {...part} day={first} onPeek={() => setSheet({ kind: 'door' })} />,
           footer: <PrimaryButton testID="place-continue" label={a.start ? 'That suits me' : 'Decide later'} onPress={() => { if (!a.start) setA((c) => ({ ...c, start: 'later' })); onward(); }} />,
         };
       }
@@ -245,16 +245,13 @@ function Flow({ initialStep }: { initialStep?: string }) {
   );
 }
 
-/** The figure's drawing area as multiples of its standing height. */
-const CANVAS = { width: BOARD.width / BOARD.stand, height: BOARD.height / BOARD.stand, floor: BOARD.floor / BOARD.stand };
-
 const NONE: readonly never[] = [];
 
 /** On the web `hidden` can still be scrolled when a button takes focus; `clip` cannot. */
 const CLIP = Platform.OS === 'web' ? ({ overflow: 'clip' } as unknown as ViewStyle) : null;
 
 /** Moments with the most to choose from give the picture a little less room on small phones. */
-const DENSE: ReadonlySet<StepId> = new Set<StepId>(['gear', 'gentle', 'you', 'hopes', 'evening']);
+const DENSE: ReadonlySet<StepId> = new Set<StepId>(['gear', 'you', 'hopes']);
 
 /** What the person has picked up or is using, so the room does not show it twice. */
 function inUse(move: FirstWorkout['moves'][number] | undefined): GearId[] {
@@ -381,7 +378,7 @@ function Person({ step, sub, a, plan, at, zoom }: { step: StepId; sub: Sub; a: A
   if (!there) return null;
   return (
     <Reanimated.View pointerEvents="none" style={[s.onFloor, box, style]}>
-      <PlaceFigure clip={move?.clip ?? 'stretch'} prop={move?.prop ?? 'none'} support={move?.support ?? 'none'} size={tall} playing={step === 'plan' || sub === 'done'} glow={step === 'gentle' ? a.areas : undefined}
+      <PlaceFigure clip={move?.clip ?? (sub === 'done' ? 'stretch' : 'stand')} prop={move?.prop ?? 'none'} support={move?.support ?? 'none'} size={tall} playing glow={step === 'gentle' ? a.areas : undefined}
         label={move ? `${move.name}, shown from the side` : undefined} />
     </Reanimated.View>
   );

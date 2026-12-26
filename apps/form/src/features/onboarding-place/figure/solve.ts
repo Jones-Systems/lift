@@ -2,9 +2,9 @@
 // two-bone inverse kinematics and handed to the shared rig (joint names, limits and forward kinematics). Planted
 // feet and hands are therefore fixed points of the floor, wall or bench, and cannot slide between key moments.
 import { contactPoint, solveRig, RIG_PARTS } from '../../shared/figure/rig';
+import { BOARD } from './figureTokens';
 
-/** The drawing board, in rig units. `stand` is the height of a standing adult without the top bun. */
-export const BOARD = { width: 288, height: 252, floor: 240, stand: 187 } as const;
+export { BOARD };
 
 /** Pose channels. Positions are board units (y down); rotations are on-screen degrees, clockwise. */
 export const CH = {
@@ -19,8 +19,8 @@ export const CHANNELS = 22;
 /** Channels that are absolute rotations: they blend the short way round. */
 const TURNS = [2, 7, 10, 13, 16, 17];
 
-/** Extra rows after the rig's 15 cards: toes, held things, bands and the shadow. Each row is [x, y, degrees]. */
-export const ROW = { toeN: 15, toeF: 16, propN: 17, propF: 18, lineN: 19, lineF: 20, shadow: 21, lengths: 22 } as const;
+/** Extra rows after the rig's 15 cards: toes, held things, bands and the shadow. Each row is [x, y, degrees]; the last holds the two line lengths. */
+export const ROW = { toeN: 15, toeF: 16, propN: 17, propF: 18, lineN: 19, lineF: 20, shadow: 21, stack: 22, lengths: 23 } as const;
 
 const THIGH = 46;
 const SHIN = 44;
@@ -134,10 +134,12 @@ export function frameOf(p: readonly number[], hold: Hold, anchorX: number, ancho
   const lineF = Math.atan2(far[1] - anchorY, far[0] - anchorX) / RAD;
   out.push(anchorX, anchorY, lineN, anchorX, anchorY, lineF);
   out.push(p[18], p[19], p[20]);
+  // The weight stack rises as the cable comes out.
+  out.push(anchorX, BOARD.floor - Math.max(0, Math.hypot(near[0] - anchorX, near[1] - anchorY) - 72) * 0.32, 0);
   out.push(Math.hypot(near[0] - anchorX, near[1] - anchorY), Math.hypot(far[0] - anchorX, far[1] - anchorY), 0);
   return out;
 }
 
 export const PIVOTS: readonly (readonly [number, number])[] = [
-  ...RIG_PARTS.map((part) => part.pivot), [BALL[0], 92 + BALL[1]], [BALL[0], 92 + BALL[1]], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0],
+  ...RIG_PARTS.map((part) => part.pivot), [BALL[0], 92 + BALL[1]], [BALL[0], 92 + BALL[1]], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0],
 ];

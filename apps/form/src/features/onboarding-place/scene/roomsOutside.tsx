@@ -30,7 +30,7 @@ function ground(p: Palette, id: string) {
       <Path d="M178 -8 C176 4 160 14 120 20 C62 28 24 42 26 60 C28 84 104 102 196 101 C290 100 364 84 365 59 C366 40 326 27 270 20 C232 15 214 4 212 -8 Z" fill={`url(#${id}p)`} opacity={0.92} />
       {soft(p) ? (
         <>
-          <Path d="M150 22 C100 30 60 44 62 58 C64 76 130 88 196 87" stroke={p.glow} strokeWidth={2} opacity={0.35} fill="none" strokeLinecap="round" />
+          <Path d="M150 22 C100 30 60 44 62 58 C64 76 130 88 196 87" stroke={p.glow} strokeWidth={2} opacity={0.28 * (1 - p.lamp)} fill="none" strokeLinecap="round" />
           <Path d={TUFTS.map(([x, y, k]) => tuft(x, y, k)).join('')} stroke={mix(p.meadowDeep, p.leafDeep, 0.45)} strokeWidth={2} strokeLinecap="round" fill="none" />
           {FLOWERS.map(([x, y, c]) => (
             <G key={`${x}-${y}`}><Path d={`M${x} ${y + 9} V${y}`} stroke={p.leafDeep} strokeWidth={1.6} /><Circle cx={x} cy={y} r={3.6} fill={c ? p.flower : p.wallLight} /><Circle cx={x} cy={y} r={1.4} fill={p.marigold} /></G>
@@ -89,7 +89,7 @@ function lantern(p: Palette, id: string) {
       {on > 0.02 ? <Circle cx={296} cy={-58} r={78} fill={`url(#${id}g)`} /> : null}
       <Path d="M290 -74 a6 7 0 0 1 12 0" stroke={p.trim} strokeWidth={2} fill="none" />
       <Path d="M287 -73 h18 l2 5 h-22 Z M286 -43 h20 v4 h-20 Z" fill={p.trim} />
-      <Path d="M288 -68 h16 l1.500 25 h-19 Z" fill={mix(p.lakeShine, p.sun, on)} opacity={0.85} {...edge(p, 1.4)} />
+      <Path d="M288 -68 h16 l1.5 25 h-19 Z" fill={mix(p.lakeShine, p.sun, on)} opacity={0.85} {...edge(p, 1.4)} />
       <Path d="M296 -47 c-5 -1 -5 -7 0 -13 c5 6 5 12 0 13 Z" fill={mix(p.coral, p.marigold, 0.5)} opacity={0.35 + 0.65 * on} />
     </>
   );
@@ -133,7 +133,7 @@ function lights(p: Palette, id: string) {
       {on > 0.02 ? BULBS.map((b) => <Circle key={b.x} cx={b.x} cy={b.y + 9} r={25} fill={`url(#${id}g)`} />) : null}
       {BULBS.map((b, i) => (
         <G key={b.x}>
-          <Path d={`M${b.x - 2.6} ${b.y} h5.200 v4 h-5.200 Z`} fill={mix(p.woodShade, p.shadow, 0.4)} />
+          <Path d={`M${b.x - 2.6} ${b.y} h5.2 v4 h-5.2 Z`} fill={mix(p.woodShade, p.shadow, 0.4)} />
           <Path d={`M${b.x - 2.4} ${b.y + 3.6} C${b.x - 7} ${b.y + 9} ${b.x - 4.6} ${b.y + 15} ${b.x} ${b.y + 15} C${b.x + 4.6} ${b.y + 15} ${b.x + 7} ${b.y + 9} ${b.x + 2.4} ${b.y + 3.6} Z`} fill={mix(tones[i % 3], p.sun, 0.18 + 0.66 * on)} {...edge(p, 1.2)} />
         </G>
       ))}
@@ -148,7 +148,7 @@ const rightCrown = flip(crown);
 export function OutsideRoom() {
   return (
     <>
-      <Flat box={{ x: WORLD.x, y: 498, w: WORLD.w, h: WORLD.bottom - 498 }} way={{ at: [0, 0.45], y: 500 }} color={(p) => p.meadow} />
+      <Flat box={{ x: WORLD.x, y: 498, w: WORLD.w, h: WORLD.down - 498 }} way={{ at: [0, 0.45], y: 500 }} color={(p) => p.meadow} />
       <Piece box={{ x: WORLD.x, y: -44, w: 374, h: 50 }} way={{ at: [0.2, 0.62], x: -300, y: 16, turn: -3, ease: 'back' }}>{(p) => stones(p, LEFT, WORLD.x)}</Piece>
       <Piece box={{ x: 276, y: -44, w: 374, h: 50 }} way={{ at: [0.28, 0.7], x: 300, y: 16, turn: 3, ease: 'back' }}>{(p) => stones(p, RIGHT, 276)}</Piece>
       <Piece box={{ x: WORLD.x, y: -24, w: WORLD.w, h: 524 }} way={{ at: [0, 0.45], y: 500 }}>{ground}</Piece>
@@ -158,7 +158,7 @@ export function OutsideRoom() {
       <Piece box={{ x: 8, y: -262, w: 374, h: 90 }} way={{ at: [0.62, 1], sx: 0, sy: 2.4, origin: [0, 0], ease: 'back' }} sway={{ turn: 0.35, sy: 0.05, phase: 0.3 }}>{lights}</Piece>
       <Piece box={{ x: -160, y: -346, w: 236, h: 142 }} way={{ at: [0.34, 0.8], sx: 0, sy: 0, turn: -20, origin: [0.6, 0.9], ease: 'back' }} sway={{ turn: 1.1, sx: 0.012, phase: 0.15 }}>{crown}</Piece>
       <Piece box={{ x: 312, y: -346, w: 236, h: 142 }} way={{ at: [0.42, 0.88], sx: 0, sy: 0, turn: 20, origin: [0.4, 0.9], ease: 'back' }} sway={{ turn: 1.1, sx: 0.012, phase: 0.55 }}>{rightCrown}</Piece>
-      <Piece box={{ x: 216, y: -138, w: 160, h: 102 }} way={{ at: [0.7, 0.96], y: -120, ease: 'drop' }}>{lantern}</Piece>
+      <Piece box={{ x: 216, y: -138, w: 160, h: 102 }} way={{ at: [0.72, 0.98], y: -26, turn: 14, origin: [0.5, 1], ease: 'back', fade: true }}>{lantern}</Piece>
     </>
   );
 }

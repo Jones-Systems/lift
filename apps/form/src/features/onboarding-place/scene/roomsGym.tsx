@@ -16,7 +16,7 @@ function wall(p: Palette, id: string) {
     <>
       <Defs>
         <RadialGradient id={`${id}w`} gradientUnits="userSpaceOnUse" cx={0} cy={0} r={170} gradientTransform="translate(195 -176) scale(1.6 1)">
-          <Stop offset={0.55} stopColor={mix(p.gymWall, p.wallLight, 0.75)} /><Stop offset={1} stopColor={p.gymWall} />
+          <Stop offset={0.55} stopColor={mix(p.gymWall, p.wallLight, 0.75 - 0.55 * p.lamp)} /><Stop offset={1} stopColor={p.gymWall} />
         </RadialGradient>
       </Defs>
       <Path fillRule="evenodd" d={`M-260 -346 H650 V2 H-260 Z ${ARCHES.map((a) => arch(a)).join(' ')}`} fill={soft(p) ? `url(#${id}w)` : p.gymWall} />
@@ -132,10 +132,10 @@ function bigBall(p: Palette, id: string) {
 export function GymRoom() {
   return (
     <>
-      <Flat box={{ x: WORLD.x, y: 498, w: WORLD.w, h: WORLD.bottom - 498 }} way={{ at: [0.1, 0.5], y: 340 }} color={(p) => p.gymFloor} />
+      <Flat box={{ x: WORLD.x, y: 498, w: WORLD.w, h: WORLD.down - 498 }} way={{ at: [0.1, 0.5], y: 340 }} color={(p) => p.gymFloor} />
       <Piece box={{ x: WORLD.x, y: -346, w: WORLD.w, h: 350 }} way={{ at: [0.04, 0.56], y: 420 }}>{wall}</Piece>
       <Piece box={{ x: WORLD.x, y: 0, w: WORLD.w, h: 500 }} way={{ at: [0.02, 0.5], sy: 0, origin: [0.5, 0] }}>{floor}</Piece>
-      <Flat box={{ x: WORLD.x, y: WORLD.top, w: WORLD.w, h: -344 - WORLD.top }} way={{ at: [0.12, 0.6], y: -560 }} color={(p) => p.gymWall} />
+      <Flat box={{ x: WORLD.x, y: WORLD.up, w: WORLD.w, h: -344 - WORLD.up }} way={{ at: [0.12, 0.6], y: -560 }} color={(p) => p.gymWall} />
       <Piece box={{ x: 332, y: -274, w: 128, h: 264 }} way={{ at: [0.42, 0.8], x: 170 }}>{mirror}</Piece>
       <Piece box={{ x: 0, y: -292, w: 60, h: 296 }} way={{ at: [0.46, 0.86], x: -90, ease: 'back' }}>{bars}</Piece>
       <Piece box={{ x: -126, y: -156, w: 112, h: 168 }} way={{ at: [0.5, 0.9], x: -140 }}>{ballRack}</Piece>

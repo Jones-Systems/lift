@@ -44,16 +44,25 @@ function Across({ id, tone, r, y = 0 }: { id: string; tone: Cloth; r: number; y?
 }
 
 export type Box = readonly [x: number, y: number, w: number, h: number];
-export type Art = { box: Box; draw: (t: Tones, id: string) => ReactNode };
+export type Art = {
+  box: Box; draw: (t: Tones, id: string) => ReactNode;
+  /** The silhouette. The clear look draws it, a little larger and dark, behind each arm, leg and the trunk. */
+  shape: string;
+};
+/** How far the clear look's edge stands out round a shape. */
+export const EDGE = 1.5;
+export const outlined = (box: Box): Box => [box[0] - EDGE, box[1] - EDGE, box[2] + EDGE * 2, box[3] + EDGE * 2];
 
 export const THIGH: Art = {
   box: [-15, -11, 30, 69],
+  shape: 'M-12.4 2 A12.4 12.4 0 0 1 12.4 2 C13.6 18 10.6 34 8.3 48 A8.3 8.3 0 0 1 -8.3 48 C-9.2 34 -13 18 -12.4 2 Z',
   draw: (t, id) => <><Across id={id} tone={t.legs} r={12.5} />
     <Path fill={`url(#${id})`} d="M-12.4 2 A12.4 12.4 0 0 1 12.4 2 C13.6 18 10.6 34 8.3 48 A8.3 8.3 0 0 1 -8.3 48 C-9.2 34 -13 18 -12.4 2 Z" />
   </>,
 };
 export const SHIN: Art = {
   box: [-13, 38, 26, 59],
+  shape: 'M-4 82 L4 82 L4.4 94 L-4.6 94 Z M-8.3 48 A8.3 8.3 0 0 1 8.3 48 C8.8 61 7.2 74 6.7 85 Q0.4 88.6 -6.7 85.4 C-8.4 75 -11.2 62 -8.3 48 Z',
   draw: (t, id) => <><Across id={id} tone={t.legs} r={8.4} />
     <Path fill={t.skin.shade} d="M-4 82 L4 82 L4.4 94 L-4.6 94 Z" />
     <Path fill={`url(#${id})`} d="M-8.3 48 A8.3 8.3 0 0 1 8.3 48 C8.8 61 7.2 74 6.7 85 Q0.4 88.6 -6.7 85.4 C-8.4 75 -11.2 62 -8.3 48 Z" />
@@ -62,6 +71,7 @@ export const SHIN: Art = {
 };
 export const SHOE: Art = {
   box: [-11, 83, 30, 17],
+  shape: 'M-6 86.4 C-3 84.8 3.4 84.8 5.8 86.6 C7.4 89.6 11 91 14.4 91.4 A3.6 3.6 0 0 1 14.4 98 L-7 98 C-9.4 96.6 -9.2 91 -6 86.4 Z',
   draw: (t) => <>
     <Path fill={t.shoe.base} d="M-6 86.4 C-3 84.8 3.4 84.8 5.8 86.6 C7.4 89.6 11 91 14.4 91.4 A3.6 3.6 0 0 1 14.4 98 L-7 98 C-9.4 96.6 -9.2 91 -6 86.4 Z" />
     <Path fill={t.shoe.shade} opacity={0.75} d="M-6 86.4 C-9.2 91 -9.4 96.6 -7 98 L-3 98 C-4.8 94 -4.6 90 -2.8 85.5 Z" />
@@ -71,6 +81,7 @@ export const SHOE: Art = {
 };
 export const TOE: Art = {
   box: [9, 88, 18, 12],
+  shape: 'M14 91.2 C19.6 91.2 25 93.2 24.8 96.4 Q24.6 98 22.6 98 L14 98 A3.4 3.4 0 0 1 14 91.2 Z',
   draw: (t) => <>
     <Path fill={t.shoe.base} d="M14 91.2 C19.6 91.2 25 93.2 24.8 96.4 Q24.6 98 22.6 98 L14 98 A3.4 3.4 0 0 1 14 91.2 Z" />
     <Path fill={t.sole} d="M14 95 L24.4 95 Q25.2 98 22.6 98 L14 98 A1.5 1.5 0 0 1 14 95 Z" />
@@ -79,11 +90,13 @@ export const TOE: Art = {
 
 export const PELVIS: Art = {
   box: [-17, -13, 33, 30],
+  shape: 'M-11.4 -10 C-15.6 -4 -15.4 6 -10.6 11.4 C-5 15.4 5.6 15 9.8 10 C13.4 5 13 -4 11.8 -10 Z',
   draw: (t, id) => <><Across id={id} tone={t.legs} r={13.5} />
     <Path fill={`url(#${id})`} d="M-11.4 -10 C-15.6 -4 -15.4 6 -10.6 11.4 C-5 15.4 5.6 15 9.8 10 C13.4 5 13 -4 11.8 -10 Z" /></>,
 };
 export const TORSO: Art = {
   box: [-17, -65, 34, 75],
+  shape: 'M-4.6 -60.6 C-10.4 -58.8 -13 -50 -13 -42 C-13 -31 -10.8 -24 -11.4 -14 C-11.9 -7 -13.8 -2 -13.4 3.4 Q-0.4 9.6 12.8 3.6 C13.6 -4 14.2 -12 13.8 -20 C13.4 -29 14 -37 12 -45.6 C10.4 -53.4 7.2 -58.8 3.8 -60.6 Q-0.4 -58.4 -4.6 -60.6 Z',
   draw: (t, id) => <><Across id={id} tone={t.top} r={14} />
     <Path fill={`url(#${id})`} d="M-4.6 -60.6 C-10.4 -58.8 -13 -50 -13 -42 C-13 -31 -10.8 -24 -11.4 -14 C-11.9 -7 -13.8 -2 -13.4 3.4 Q-0.4 9.6 12.8 3.6 C13.6 -4 14.2 -12 13.8 -20 C13.4 -29 14 -37 12 -45.6 C10.4 -53.4 7.2 -58.8 3.8 -60.6 Q-0.4 -58.4 -4.6 -60.6 Z" />
     <Path stroke={t.edge} strokeWidth={1.1} strokeLinecap="round" fill="none" opacity={0.4} d="M-12 0.4 Q-0.4 5.8 12 0.6" />
@@ -92,6 +105,7 @@ export const TORSO: Art = {
 };
 export const NECK: Art = {
   box: [-8, -70, 17, 22],
+  shape: 'M-5.6 -66 L6 -66 C5.4 -60 5.6 -56 6.8 -51 L-7 -51 C-5.4 -56 -5.4 -61 -5.6 -66 Z',
   draw: (t) => <>
     <Path fill={t.skin.base} d="M-5.6 -66 L6 -66 C5.4 -60 5.6 -56 6.8 -51 L-7 -51 C-5.4 -56 -5.4 -61 -5.6 -66 Z" />
     <Path fill={t.skin.shade} opacity={0.8} d="M-5.4 -62 Q1 -56.4 5.8 -58.6 L6 -66 L-5.6 -66 Z" />
@@ -99,6 +113,7 @@ export const NECK: Art = {
 };
 export const HEAD: Art = {
   box: [-19, -99, 40, 43],
+  shape: 'M-14.9 -89.6 A6.3 6.3 0 1 0 -2.3 -89.6 A6.3 6.3 0 1 0 -14.9 -89.6 Z M1 -87.2 C8.6 -87.6 13.6 -83 14 -77.6 C14.1 -75.6 17.2 -73.2 17.3 -71.6 C17.4 -70.2 15.8 -69.6 14.6 -69.4 C15 -65.6 13.8 -60.9 9.2 -59.7 C3.6 -58.4 -3 -59.8 -6.4 -63.8 C-12.2 -68 -13.4 -75 -12.2 -79.2 C-10.4 -85.2 -5 -87 1 -87.2 Z M12.6 -83 C10.4 -90.4 -2.4 -92.4 -9.4 -86.6 C-15.8 -81 -15 -69.6 -10.8 -64.2 C-8.6 -61.6 -5.2 -62.4 -4.8 -65 C-4.5 -67.4 -5.4 -70 -3.4 -73 C-1.4 -75.8 0.6 -76.4 2.6 -80.2 C5.8 -79.4 10.4 -79.8 12.6 -83 Z',
   draw: (t, id) => <>
     <Defs><LinearGradient id={id} x1={-12} y1={-90} x2={8} y2={-62} gradientUnits="userSpaceOnUse">
       <Stop offset="0" stopColor={t.hair.light} /><Stop offset="0.5" stopColor={t.hair.base} /><Stop offset="1" stopColor={t.hair.shade} />
@@ -121,6 +136,7 @@ export const HEAD: Art = {
 
 export const UPPER_ARM: Art = {
   box: [-11, -64, 22, 54],
+  shape: 'M-6 -46 L6 -46 C6.2 -34 6 -26 5.2 -18 A5.2 5.2 0 0 1 -5.2 -18 C-6 -26 -6.4 -34 -6 -46 Z M-7.8 -52 A7.8 7.8 0 0 1 7.8 -52 C8.8 -46 8.4 -40 7.8 -34.6 Q0 -31.6 -7.8 -34.8 C-8.4 -40 -8.8 -46 -7.8 -52 Z',
   draw: (t, id) => <><Across id={id} tone={t.top} r={8.2} />
     <Path fill={t.skin.base} d="M-6 -46 L6 -46 C6.2 -34 6 -26 5.2 -18 A5.2 5.2 0 0 1 -5.2 -18 C-6 -26 -6.4 -34 -6 -46 Z" />
     <Path fill={t.skin.shade} opacity={0.7} d="M-6 -36 L6.1 -36 L6 -31.6 Q0 -29.8 -6 -32 Z" />
@@ -129,12 +145,14 @@ export const UPPER_ARM: Art = {
 };
 export const FOREARM: Art = {
   box: [-8, -25, 16, 44],
+  shape: 'M-5.2 -18 A5.2 5.2 0 0 1 5.2 -18 C6.2 -10 4.6 2 3.9 12 A3.9 3.9 0 0 1 -3.9 12 C-4.4 2 -5.8 -8 -5.2 -18 Z',
   draw: (t, id) => <><Across id={id} tone={t.skin} r={5.6} />
     <Path fill={`url(#${id})`} d="M-5.2 -18 A5.2 5.2 0 0 1 5.2 -18 C6.2 -10 4.6 2 3.9 12 A3.9 3.9 0 0 1 -3.9 12 C-4.4 2 -5.8 -8 -5.2 -18 Z" /></>,
 };
 /** An open hand: fingers together, thumb to the front. */
 export const HAND_OPEN: Art = {
   box: [-8, 6, 17, 22],
+  shape: 'M-3.8 11 C-5.4 15.4 -5 20.6 -3 24.4 C-1.6 26.6 2.2 26.2 3 23.6 C4.2 20.6 4.6 15.4 3.8 11 A3.8 3.8 0 0 0 -3.8 11 Z M3.6 12.9 Q7.6 15.6 7.5 19.2 A1.5 1.5 0 0 1 4.5 19.2 Q4.4 17 2.4 15.8 Z',
   draw: (t) => <>
     <Path fill={t.skin.base} d="M-3.8 11 C-5.4 15.4 -5 20.6 -3 24.4 C-1.6 26.6 2.2 26.2 3 23.6 C4.2 20.6 4.6 15.4 3.8 11 A3.8 3.8 0 0 0 -3.8 11 Z" />
     <Path stroke={t.skin.base} strokeWidth={3.1} strokeLinecap="round" fill="none" d="M3 14.4 Q6 16 6 19.2" />
@@ -144,6 +162,7 @@ export const HAND_OPEN: Art = {
 /** A closed hand, round whatever it holds. */
 export const HAND_GRIP: Art = {
   box: [-9, 6, 18, 21],
+  shape: 'M-3.9 11 C-6.6 14 -7 19.4 -4.6 22.6 C-2 25.4 3 25.4 5 22.4 C7 19.2 6.4 14.4 3.9 11 A3.9 3.9 0 0 0 -3.9 11 Z',
   draw: (t) => <>
     <Path fill={t.skin.base} d="M-3.9 11 C-6.6 14 -7 19.4 -4.6 22.6 C-2 25.4 3 25.4 5 22.4 C7 19.2 6.4 14.4 3.9 11 A3.9 3.9 0 0 0 -3.9 11 Z" />
     <Path stroke={t.skin.shade} strokeWidth={1} strokeLinecap="round" fill="none" d="M-2.6 18 Q0.8 16.4 4.8 18.2 M-3 21 Q0.8 19.8 4.6 21.2" />

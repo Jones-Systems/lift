@@ -9,7 +9,7 @@ import { Timed, useStage, type Box } from './stage';
 /* ---------------- one world ---------------- */
 
 /** How far walls and floors reach, so the smallest phone at its widest view never sees an edge. */
-export const WORLD = { x: -260, w: 910, right: 650, top: -1000, bottom: 1000 } as const;
+export const WORLD = { x: -260, w: 910, up: -1000, down: 1000 } as const;
 
 /** Everything standing on the floor moves with one camera transform. Children place themselves in world units. */
 export function FloorWorld({ children }: { children: ReactNode }) {

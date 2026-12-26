@@ -44,24 +44,32 @@ function boards(p: Palette, id: string, y0: number, y1: number) {
 /* ---------------- walls ---------------- */
 
 function wall(p: Palette, id: string, right: boolean) {
+  // Each half is drawn a little past its sheet, so no hairline shows where they meet.
   const d = right
-    ? 'M194 -362 V-304 H195 C274 -304 338 -276 338 -214 V-62 H194 V2 H650 V-362 Z'
-    : 'M196 -362 V-304 H195 C116 -304 52 -276 52 -214 V-62 H196 V2 H-260 V-362 Z';
-  const x = right ? 194 : WORLD.x;
-  const panels = right ? [212, 282, 352, 422, 492, 562] : [142, 72, 2, -68, -138, -208];
+    ? 'M184 -362 V-304 H195 C274 -304 338 -276 338 -214 V-62 H184 V-48 H650 V-362 Z'
+    : 'M206 -362 V-304 H195 C116 -304 52 -276 52 -214 V-62 H206 V-48 H-260 V-362 Z';
   return (
     <>
       <Defs>
         <RadialGradient id={`${id}w`} gradientUnits="userSpaceOnUse" cx={0} cy={0} r={176} gradientTransform="translate(195 -182) scale(1.45 1)">
-          <Stop offset={0.6} stopColor={p.wallLight} /><Stop offset={1} stopColor={p.wall} />
+          <Stop offset={0.6} stopColor={mix(p.wallLight, p.wall, 0.75 * p.lamp)} /><Stop offset={1} stopColor={p.wall} />
         </RadialGradient>
       </Defs>
       <Path d={d} fill={soft(p) ? `url(#${id}w)` : p.wall} />
-      <Rect x={x} y={-50} width={456} height={52} fill={paint(p)} />
-      <Rect x={x} y={-52} width={456} height={3} fill={mix(paint(p), p.wallLight, 0.6)} />
-      {panels.map((at) => <Path key={at} d={`M${at + 5} -42 H${at + 37} a5 5 0 0 1 5 5 V-20 H${at} V-37 a5 5 0 0 1 5 -5 Z`} fill="none" stroke={mix(paint(p), p.inkSoft, 0.14)} strokeWidth={1.4} />)}
-      <Rect x={x} y={-12} width={456} height={14} fill={mix(p.wallLight, p.wall, 0.3)} />
-      <Path d={`M${x} -12 h456`} stroke={p.wallShade} strokeWidth={1.2} {...edge(p, 1.6)} />
+    </>
+  );
+}
+
+const PANELS = Array.from({ length: 13 }, (_, i) => 2 + (i - 4) * 70);
+/** Painted panelling along the foot of the wall, in one piece from side to side. */
+function panelling(p: Palette) {
+  return (
+    <>
+      <Rect x={WORLD.x} y={-52} width={WORLD.w} height={54} fill={paint(p)} />
+      <Rect x={WORLD.x} y={-52} width={WORLD.w} height={3} fill={mix(paint(p), p.wallLight, 0.6)} />
+      <Path d={PANELS.map((at) => `M${at + 5} -42 H${at + 37} a5 5 0 0 1 5 5 V-20 H${at} V-37 a5 5 0 0 1 5 -5 Z`).join('')} fill="none" stroke={mix(paint(p), p.inkSoft, 0.14)} strokeWidth={1.4} />
+      <Rect x={WORLD.x} y={-12} width={WORLD.w} height={14} fill={mix(p.wallLight, p.wall, 0.3)} />
+      <Path d={`M${WORLD.x} -12 h${WORLD.w}`} stroke={p.wallShade} strokeWidth={1.2} {...edge(p, 1.6)} />
     </>
   );
 }
@@ -71,11 +79,12 @@ function wall(p: Palette, id: string, right: boolean) {
 function windowFrame(p: Palette, id: string) {
   const frame = mix(p.wallLight, p.wall, 0.1);
   const shade = mix(p.wallShade, p.wall, 0.15);
+  const line = soft(p) ? shade : mix(p.wallShade, p.ink, 0.6);
   const e = edge(p, 1.6);
   const sash = (d: string, glass: string, key: string) => (
     <G key={key}>
       <Path d={glass} fill={p.lakeShine} opacity={0.24} />
-      <Path d={d} fill="none" stroke={shade} strokeWidth={7} strokeLinejoin="round" />
+      <Path d={d} fill="none" stroke={line} strokeWidth={7} strokeLinejoin="round" />
       <Path d={d} fill="none" stroke={frame} strokeWidth={4.6} strokeLinejoin="round" />
     </G>
   );
@@ -89,7 +98,7 @@ function windowFrame(p: Palette, id: string) {
       <Path d={`M50 -62 V-214 C50 -278 115 -307 195 -307 C275 -307 340 -278 340 -214 V-62`} fill="none" stroke={frame} strokeWidth={8} />
       {p.look === 'clear' ? <Path d={`M59 -62 V-214 C59 -272 121 -297 195 -297 C269 -297 331 -272 331 -214 V-62`} fill="none" {...e} /> : null}
       {/* the fixed arch above, and two sashes thrown open into the room */}
-      <Path d="M56 -214 H334 M147 -214 C147 -250 151 -280 158 -300 M243 -214 C243 -250 239 -280 232 -300" stroke={shade} strokeWidth={6} fill="none" />
+      <Path d="M56 -214 H334 M147 -214 C147 -250 151 -280 158 -300 M243 -214 C243 -250 239 -280 232 -300" stroke={line} strokeWidth={6} fill="none" />
       <Path d="M56 -215 H334 M147 -214 C147 -250 151 -280 158 -300 M243 -214 C243 -250 239 -280 232 -300" stroke={frame} strokeWidth={4} fill="none" />
       {sash('M60 -209 L88 -219 V-52 L60 -64 Z M60 -138 L88 -138', 'M60 -209 L88 -219 V-52 L60 -64 Z', 'l')}
       {sash('M330 -209 L302 -219 V-52 L330 -64 Z M330 -138 L302 -138', 'M330 -209 L302 -219 V-52 L330 -64 Z', 'r')}
@@ -138,7 +147,7 @@ function sillThings(p: Palette) {
       <Path d="M99 -73 h13 l-2 -11 h-9 Z" transform="translate(-31 11)" fill="none" />
       <Path d="M78 -82 C70 -94 60 -96 56 -90 C60 -84 70 -80 78 -80 M79 -84 C74 -102 66 -110 60 -106 C60 -96 70 -86 79 -82 M81 -84 C80 -104 84 -116 91 -114 C94 -104 88 -90 82 -82 M82 -82 C90 -96 100 -98 103 -92 C100 -84 90 -80 82 -80" fill={p.leaf} {...e} />
       <Path d="M80 -82 C78 -96 76 -106 73 -112 C68 -104 72 -90 79 -81 M82 -82 C86 -92 94 -104 99 -106 C102 -98 92 -86 83 -81" fill={p.leafDeep} />
-      <Path d="M69 -82 h23 l-3.4 19 a3 3 0 0 1 -3 2.4 h-10.200 a3 3 0 0 1 -3 -2.400 Z" fill={p.clay} {...e} /><Path d="M67.500 -84 h26 a1.500 1.500 0 0 1 1.500 1.500 v3 h-29 v-3 a1.500 1.500 0 0 1 1.500 -1.500 Z" fill={mix(p.clay, p.wallLight, 0.25)} />
+      <Path d="M69 -82 h23 l-3.4 19 a3 3 0 0 1 -3 2.4 h-10.2 a3 3 0 0 1 -3 -2.4 Z" fill={p.clay} {...e} /><Path d="M67.5 -84 h26 a1.5 1.5 0 0 1 1.5 1.5 v3 h-29 v-3 a1.5 1.5 0 0 1 1.5 -1.5 Z" fill={mix(p.clay, p.wallLight, 0.25)} />
     </>
   );
 }
@@ -185,7 +194,7 @@ function bookcase(p: Palette) {
     <>
       <Path d="M-122 -250 a8 8 0 0 1 8 -8 h92 a8 8 0 0 1 8 8 V4 H-122 Z" fill={p.wood} {...edge(p)} />
       {[-248, -192, -136, -80].map((y) => <Rect key={y} x={-115} y={y} width={94} height={48} rx={3} fill={mix(p.woodShade, p.shadow, 0.2)} opacity={0.75} />)}
-      {soft(p) ? <>{row(-200, -112, 6, 1)}{row(-144, -84, 6, 2)}{row(-88, -112, 5, 3)}{row(-32, -100, 7, 4)}</> : null}
+      {soft(p) ? <>{row(-200, -112, 6, 1)}{row(-144, -84, 6, 2)}{row(-88, -112, 5, 3)}{row(-32, -100, 7, 4)}</> : <>{row(-200, -112, 4, 1)}{row(-144, -74, 4, 2)}{row(-88, -112, 3, 3)}{row(-32, -100, 5, 4)}</>}
       <Path d="M-46 -200 c-2 -12 2 -20 8 -20 s10 8 8 20 Z" fill={p.wallLight} />
       <Path d="M-107 -144 v-16 h16 v16 Z" fill={p.marigold} opacity={0.9} /><Path d="M-56 -88 a12 12 0 1 1 22 0 Z" fill={p.leaf} />
       <Rect x={-115} y={-24} width={94} height={20} rx={3} fill={mix(p.wood, p.wallLight, 0.2)} /><Circle cx={-68} cy={-14} r={2.4} fill={p.woodShade} />
@@ -265,16 +274,17 @@ function sunOnFloor(p: Palette, id: string) {
 export function HomeRoom() {
   return (
     <>
-      <Flat box={{ x: WORLD.x, y: 498, w: WORLD.w, h: WORLD.bottom - 498 }} way={{ at: [0, 0.3], y: 300 }} color={(p) => p.floor} />
+      <Flat box={{ x: WORLD.x, y: 498, w: WORLD.w, h: WORLD.down - 498 }} way={{ at: [0, 0.3], y: 300 }} color={(p) => p.floor} />
       {[...STRIPS].reverse().map(([y0, y1], i) => (
         <Piece key={y0} box={{ x: WORLD.x, y: y0, w: WORLD.w, h: y1 - y0 + 1 }} way={{ at: [0.04 + i * 0.07, 0.4 + i * 0.07], x: i % 2 ? 700 : -700 }}>
           {(p, id) => boards(p, id, y0, y1)}
         </Piece>
       ))}
-      <Flat box={{ x: WORLD.x, y: WORLD.top, w: 456, h: -360 - WORLD.top }} way={{ at: [0.08, 0.5], x: -400 }} color={(p) => p.wall} />
-      <Flat box={{ x: 194, y: WORLD.top, w: 456, h: -360 - WORLD.top }} way={{ at: [0.08, 0.5], x: 400 }} color={(p) => p.wall} />
-      <Piece box={{ x: WORLD.x, y: -362, w: 456, h: 364 }} way={{ at: [0.08, 0.5], x: -400 }}>{(p, id) => wall(p, id, false)}</Piece>
-      <Piece box={{ x: 194, y: -362, w: 456, h: 364 }} way={{ at: [0.08, 0.5], x: 400 }}>{(p, id) => wall(p, id, true)}</Piece>
+      <Flat box={{ x: WORLD.x, y: WORLD.up, w: 456, h: -360 - WORLD.up }} way={{ at: [0.08, 0.5], x: -400 }} color={(p) => p.wall} />
+      <Flat box={{ x: 194, y: WORLD.up, w: 456, h: -360 - WORLD.up }} way={{ at: [0.08, 0.5], x: 400 }} color={(p) => p.wall} />
+      <Piece box={{ x: WORLD.x, y: -362, w: 456, h: 314 }} way={{ at: [0.08, 0.5], x: -400 }}>{(p, id) => wall(p, id, false)}</Piece>
+      <Piece box={{ x: 194, y: -362, w: 456, h: 314 }} way={{ at: [0.08, 0.5], x: 400 }}>{(p, id) => wall(p, id, true)}</Piece>
+      <Piece box={{ x: WORLD.x, y: -52, w: WORLD.w, h: 54 }} way={{ at: [0.16, 0.56], sy: 0, origin: [0.5, 1] }}>{panelling}</Piece>
       <Piece box={{ x: -130, y: -262, w: 124, h: 268 }} way={{ at: [0.4, 0.8], x: -160 }}>{bookcase}</Piece>
       <Piece box={{ x: 28, y: -316, w: 334, h: 276 }} way={{ at: [0.36, 0.78], y: -420, ease: 'drop' }}>{windowFrame}</Piece>
       <Piece box={{ x: 24, y: -322, w: 342, h: 16 }} way={{ at: [0.56, 0.78], sx: 0.02, ease: 'back' }}>{rod}</Piece>

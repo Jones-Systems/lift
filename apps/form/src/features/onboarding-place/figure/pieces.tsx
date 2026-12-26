@@ -3,10 +3,10 @@
 import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
-import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, Path, RadialGradient, Stop } from 'react-native-svg';
 import type { InjuryArea } from '../model';
 import { mix, type Palette } from '../paletteTokens';
-import type { Art, Box, Tones } from './bodyArt';
+import { EDGE, outlined, type Art, type Box, type Tones } from './bodyArt';
 import { glowSize, shadowBox, timing } from './figureTokens';
 import { LINE, type GearArt } from './gearArt';
 import { BOARD, PIVOTS, ROW } from './solve';
@@ -38,6 +38,12 @@ const Picture = memo(function Picture({ box, unit, children }: { box: Box; unit:
 export const Limb = memo(function Limb({ frame, row, art, tones, unit }: { frame: SharedValue<number[]>; row: number; art: Art; tones: Tones; unit: number }) {
   const id = `b${cleanId(useId())}${tones.top.base.slice(1)}`;
   return <Riding frame={frame} row={row} box={art.box} unit={unit}><Picture box={art.box} unit={unit}>{art.draw(tones, id)}</Picture></Riding>;
+});
+
+/** The clear look's firm edge: a body piece's silhouette, drawn behind its whole arm, leg or trunk so joints stay clean. */
+export const Edge = memo(function Edge({ frame, row, art, color, unit }: { frame: SharedValue<number[]>; row: number; art: Art; color: string; unit: number }) {
+  const box = outlined(art.box);
+  return <Riding frame={frame} row={row} box={box} unit={unit}><Picture box={box} unit={unit}><Path d={art.shape} fill={color} stroke={color} strokeWidth={EDGE * 2} strokeLinejoin="round" /></Picture></Riding>;
 });
 
 export const Held = memo(function Held({ frame, row, art, palette, unit }: { frame: SharedValue<number[]>; row: number; art: GearArt; palette: Palette; unit: number }) {

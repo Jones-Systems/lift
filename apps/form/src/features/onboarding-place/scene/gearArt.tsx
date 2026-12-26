@@ -301,7 +301,7 @@ export const AREA_ART: Readonly<Record<InjuryArea, Art>> = {
 
 /* ---------------- the mat ---------------- */
 
-export const MAT = { left: 122, right: 270 } as const;
+export const MAT = { from: 122, to: 270 } as const;
 const SHEET = 'M134 31 H256 a5 5 0 0 1 4.5 3 L269 84 a5 5 0 0 1 -5 6 H126 a5 5 0 0 1 -5 -6 L129.5 34 a5 5 0 0 1 4.5 -3 Z';
 export const MAT_ART: Art = {
   box: b(116, 24, 158, 74),
@@ -355,7 +355,7 @@ export const ICONS: Readonly<Record<GearId, Art & { line: string }>> = {
   chair: { box: b(-52, -100, 104, 104), draw: chair, line: 'M-14 -90 C-4 -96 16 -96 27 -90 L24 -56 L26 -50 L24 -2 M14 -38 V-1 M-22 -38 V-1 M-14 -90 L-10 -56 L-25 -44 C-26 -38 -24 -36 -20 -36 H16 L26 -50 M-10 -56 H24' },
   bench: { box: b(-43, -70, 86, 86), draw: benchIcon, line: 'M-33 -54 H33 a10 10 0 0 1 0 22 H-33 a10 10 0 0 1 0 -22 Z M-22 -31 L-30 -2 M-22 -31 L-13 -2 M22 -31 L13 -2 M22 -31 L30 -2 M-25 -14 H25' },
   bands: { box: b(-40, -64, 80, 80), draw: bandIcon, line: LOOP },
-  dumbbells: { box: b(-38, -64, 78, 78), draw: dumbbells, line: 'M-21 -27 H-30 a4 4 0 0 0 -4 4 V-4 a4 4 0 0 0 4 4 h9 a4 4 0 0 0 4 -4 V-10 H5 V-4 a4 4 0 0 0 4 4 h9 a4 4 0 0 0 4 -4 V-23 a4 4 0 0 0 -4 -4 h-9 a4 4 0 0 0 -4 4 V-17 H-17 V-23 a4 4 0 0 0 -4 -4 Z M-11 -31 l-1.5 -6 a4 4 0 0 1 3 -5 l8 -2 a4 4 0 0 1 5 3 l1.4 5.5 l14 -3.500 l-1.4 -5.500 a4 4 0 0 1 3 -5 l8 -2 a4 4 0 0 1 5 3 l4.5 18 a4 4 0 0 1 -3 5 l-6 1.5' },
+  dumbbells: { box: b(-38, -64, 78, 78), draw: dumbbells, line: 'M-21 -27 H-30 a4 4 0 0 0 -4 4 V-4 a4 4 0 0 0 4 4 h9 a4 4 0 0 0 4 -4 V-10 H5 V-4 a4 4 0 0 0 4 4 h9 a4 4 0 0 0 4 -4 V-23 a4 4 0 0 0 -4 -4 h-9 a4 4 0 0 0 -4 4 V-17 H-17 V-23 a4 4 0 0 0 -4 -4 Z M-11 -31 l-1.5 -6 a4 4 0 0 1 3 -5 l8 -2 a4 4 0 0 1 5 3 l1.4 5.5 l14 -3.5 l-1.4 -5.5 a4 4 0 0 1 3 -5 l8 -2 a4 4 0 0 1 5 3 l4.5 18 a4 4 0 0 1 -3 5 l-6 1.5' },
   kettlebell: { box: b(-29, -54, 58, 58), draw: kettlebell, line: 'M0 -34 C13 -34 20 -25 19 -15 C18 -7 14 -2 11 0 H-11 C-14 -2 -18 -7 -19 -15 C-20 -25 -13 -34 0 -34 Z M-11 -31 C-16 -40 -13 -48 -5 -49 H5 C13 -48 16 -40 11 -31' },
   barbell: { box: b(-46, -74, 92, 92), draw: (p) => barbell(p, 44), line: 'M-44 -29 H-29 M-17 -29 H17 M29 -29 H44 M-29 -50 a5 5 0 0 1 10 0 V-8 a5 5 0 0 1 -10 0 Z M19 -50 a5 5 0 0 1 10 0 V-8 a5 5 0 0 1 -10 0 Z M-9 -26 L-15 0 M9 -26 L15 0 M-12 -10 H12' },
   machines: {

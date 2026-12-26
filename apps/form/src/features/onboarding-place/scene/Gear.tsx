@@ -28,9 +28,9 @@ const GEAR_AT: Readonly<Record<Place, Partial<Record<GearId, Spot>>>> = {
   gym: { bench: [66, 32], barbell: [60, 92], machines: [343, 6], kettlebell: [298, 38], dumbbells: [343, 90], bands: [17, -212] },
 };
 const AREA_AT: Readonly<Record<Place, Record<InjuryArea, Spot>>> = {
-  home: { neck: [146, -61], shoulder: [370, -224], 'upper-back': [250, 8], 'lower-back': [114, -61], 'elbow-wrist': [240, -61], hip: [122, 12], knee: [270, 95], 'ankle-foot': [276, 52], other: [272, -61] },
-  outside: { neck: [48, -39], shoulder: [352, -196], 'upper-back': [252, 12], 'lower-back': [90, -39], 'elbow-wrist': [350, -39], hip: [124, 14], knee: [280, 96], 'ankle-foot': [276, 54], other: [324, -39] },
-  gym: { neck: [105, -64], shoulder: [44, -212], 'upper-back': [142, 10], 'lower-back': [138, -64], 'elbow-wrist': [252, -64], hip: [258, 12], knee: [270, 96], 'ankle-foot': [140, 60], other: [285, -64] },
+  home: { neck: [146, -61], shoulder: [370, -224], 'upper-back': [250, 8], 'lower-back': [114, -61], 'elbow-wrist': [240, -61], hip: [122, 12], knee: [276, 97], 'ankle-foot': [288, 53], other: [272, -61] },
+  outside: { neck: [48, -39], shoulder: [352, -196], 'upper-back': [252, 12], 'lower-back': [90, -39], 'elbow-wrist': [350, -39], hip: [124, 14], knee: [288, 97], 'ankle-foot': [298, 56], other: [324, -39] },
+  gym: { neck: [105, -64], shoulder: [44, -212], 'upper-back': [142, 10], 'lower-back': [138, -64], 'elbow-wrist': [252, -64], hip: [258, 12], knee: [276, 98], 'ankle-foot': [282, 66], other: [285, -64] },
 };
 const GEAR_WAY: Readonly<Record<GearId, Arrival>> = {
   chair: 'slide', bench: 'tip', bands: 'swing', dumbbells: 'roll-drop', kettlebell: 'squash', barbell: 'rack', machines: 'rise',
@@ -232,7 +232,7 @@ function Mat({ here, still, wait, onGone }: { here: boolean; still: boolean; wai
     const t = across(a.value);
     return {
       opacity: a.value <= 0 ? 0 : (1 - Math.max(0, (a.value - 0.86) / 0.14)) * (1 - up.value),
-      transform: [{ translateX: (MAT.left + (MAT.right - MAT.left) * t) * unit }, { scaleX: 1 - 0.62 * t }, { scaleY: 1 - 0.04 * t }],
+      transform: [{ translateX: (MAT.from + (MAT.to - MAT.from) * t) * unit }, { scaleX: 1 - 0.62 * t }, { scaleY: 1 - 0.04 * t }],
     };
   });
   return (

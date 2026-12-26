@@ -98,7 +98,7 @@ type Kit = { prop: Prop; support: Support };
 const rep = (u: number, down = 0.42, up = 0.52, back = 0.9) => along(u, [[0.04, 0], [down, 1], [up, 1], [back, 0]]);
 
 /** Push-ups on the floor or a raised edge: one straight line from heels to shoulders, turning on the toes. */
-function plank({ hands, up, ms, top, bottom, station }: { hands: number; up: number; ms: number; top: number; bottom: number; station?: Station }): Script {
+function plank({ hands, up, ms, high, low, station }: { hands: number; up: number; ms: number; high: number; low: number; station?: Station }): Script {
   const wrist = up + 4.5;
   const body = 142.4;
   const place = (height: number, ball: number, turn: number) => {
@@ -108,21 +108,21 @@ function plank({ hands, up, ms, top, bottom, station }: { hands: number; up: num
   };
   /** The shoe turn that brings the shoulders to (x, height) while the toes stay where they are. */
   const solve = (height: number, x: number, ball: number) => {
-    let low = 20;
-    let high = 88;
+    let least = 20;
+    let most = 88;
     for (let i = 0; i < 40; i += 1) {
-      const mid = (low + high) / 2;
-      if (place(height, ball, mid).x < x) low = mid; else high = mid;
+      const mid = (least + most) / 2;
+      if (place(height, ball, mid).x < x) least = mid; else most = mid;
     }
-    return place(height, ball, (low + high) / 2);
+    return place(height, ball, (least + most) / 2);
   };
   // At the top the shoe stands at 62 degrees; that fixes where the toes go.
-  const ball = hands - 1 - place(wrist + top, 0, 62).x;
+  const ball = hands - 1 - place(wrist + high, 0, 62).x;
   return {
     ms, still: 0.46, station,
     pose: (u) => {
       const k = rep(u, 0.42, 0.5, 0.86);
-      const { foot, lift } = solve(wrist + lerp(top, bottom, k), hands - 1 + 5 * k, ball);
+      const { foot, lift } = solve(wrist + lerp(high, low, k), hands - 1 + 5 * k, ball);
       const angle = Math.asin(lift / body);
       const hip: Point = [foot[0] + Math.cos(angle) * 92, foot[1] + Math.sin(angle) * 92];
       const palm: Hand = [hands, wrist, -90];
@@ -135,6 +135,23 @@ function plank({ hands, up, ms, top, bottom, station }: { hands: number; up: num
 }
 
 const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
+  stand: () => ({
+    ms: 5200, still: 0,
+    pose: (u) => {
+      const x = 138;
+      // One slow breath: in over the first part, out a little longer, while the weight drifts towards the toes and back.
+      const breath = along(u, [[0.02, 0], [0.42, 1], [0.5, 1], [0.98, 0]]);
+      const sway = Math.sin(2 * Math.PI * u);
+      const hip: Point = [x + 1.4 + 1.1 * sway, 97.3 + 0.5 * breath];
+      const spine = 0.6 - 2.6 * breath;
+      const from = shoulder(hip, -0.5 * sway, spine);
+      return {
+        hip, pelvis: -0.5 * sway, spine, neck: 0.4 + 1.8 * breath, feet: stood(x),
+        hands: [reach(from, 4 + 2.4 * breath + 0.6 * sway, 62.8), reach(from, 7 + 3 * breath + 0.6 * sway, 62.6)], shadow: [x + 6, 78],
+      };
+    },
+  }),
+
   squat: ({ prop }) => {
     const x = 134;
     const bar = prop === 'barbell';
@@ -208,11 +225,11 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
     };
   },
 
-  'push-up': () => plank({ hands: 196, up: 0, ms: 3900, top: 63, bottom: 31 }),
+  'push-up': () => plank({ hands: 196, up: 0, ms: 3900, high: 63, low: 31 }),
   'raised-push-up': ({ support }) => {
     const bench = support === 'bench';
     const up = bench ? 45 : 47;
-    return plank({ hands: 172, up, ms: 3900, top: 62.6, bottom: 31, station: { kind: bench ? 'bench' : 'chair', x: bench ? 206 : 199, up, flip: true } });
+    return plank({ hands: 172, up, ms: 3900, high: 62.6, low: 31, station: { kind: bench ? 'bench' : 'chair', x: bench ? 206 : 199, up, flip: true } });
   },
 
   'wall-push-up': () => {

@@ -132,7 +132,7 @@ export function ready(step: StepId, a: Answers, check: boolean): { ok: true } | 
 
 export type ClipId =
   | 'squat' | 'chair-squat' | 'hinge' | 'push-up' | 'raised-push-up' | 'wall-push-up' | 'press' | 'row' | 'band-row' | 'back-squeeze'
-  | 'calf-raise' | 'march' | 'carry' | 'bridge' | 'bird-dog' | 'step-up' | 'stretch';
+  | 'calf-raise' | 'march' | 'carry' | 'bridge' | 'bird-dog' | 'step-up' | 'stretch' | 'stand';
 /** What the figure holds or uses while it moves. */
 export type Prop = 'none' | 'dumbbells' | 'kettlebell' | 'barbell' | 'band' | 'cable';
 export type Support = 'none' | 'chair' | 'bench' | 'wall';
