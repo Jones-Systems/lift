@@ -133,20 +133,51 @@ def stop_server(target):
 
 
 def _stop_server(target):
-    home = (HOME / target).resolve()
+    home = HOME / target
+    releases = home / 'api-releases'
     pid_file = home / 'server.pid'
-    if pid_file.is_symlink():
-        release_pid = pid_file.resolve()
-        if release_pid.name == pid_file.name and release_pid.parent.parent == (home / 'api-releases').resolve():
-            (release_pid.parent / LAUNCH_MARKER).unlink(missing_ok=True)
+    active_release_pid = pid_file.resolve() if pid_file.is_symlink() else None
+    if (active_release_pid is not None and active_release_pid.name == pid_file.name
+            and active_release_pid.parent.parent == releases.resolve()):
+        (active_release_pid.parent / LAUNCH_MARKER).unlink(missing_ok=True)
+        _stop_pid_file(active_release_pid, home)
+        pid_file.unlink(missing_ok=True)
+    else:
+        _stop_pid_file(pid_file, home)
+
+    if not releases.is_dir():
+        return
+    installed = home / 'api'
+    installed_release = installed.resolve() if installed.is_symlink() else None
+    for release in releases.iterdir():
+        if release.is_symlink() or not release.is_dir():
+            continue
+        (release / LAUNCH_MARKER).unlink(missing_ok=True)
+        release_pid = release / 'server.pid'
+        if os.path.lexists(release_pid):
             _stop_pid_file(release_pid, home)
-            pid_file.unlink(missing_ok=True)
-            return
-    _stop_pid_file(pid_file, home)
+        if release.resolve() != installed_release and not os.path.lexists(release_pid):
+            shutil.rmtree(release)
+
+
+def _server_command_matches(command, home):
+    resolved_home = home.resolve()
+    resolved_prefixes = (f'{resolved_home}/api/', f'{resolved_home}/api-releases/')
+    prefixes = (f'{home}/api/', f'{home}/api-releases/', *resolved_prefixes)
+    # ps can print paths with spaces without quoting them.
+    raw_command = f' {command}'
+    if any(f' {prefix}' in raw_command for prefix in prefixes):
+        return True
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        tokens = command.split()
+    return any(token.startswith(prefixes)
+               or (os.path.isabs(token) and os.path.realpath(token).startswith(resolved_prefixes))
+               for token in tokens)
 
 
 def _stop_pid_file(pid_file, home):
-    home = home.resolve()
     try:
         pid = int(pid_file.read_text())
     except FileNotFoundError:
@@ -156,8 +187,8 @@ def _stop_pid_file(pid_file, home):
         raise SystemExit(f'Invalid test server PID in {pid_file}')
 
     process = subprocess.run(['ps', '-o', 'command=', '-p', str(pid)], capture_output=True, text=True)
-    expected_paths = (f'{home}/api/', f'{home}/api-releases/')
-    if process.returncode or not any(path in process.stdout for path in expected_paths):
+    command = process.stdout.strip()
+    if process.returncode != 0 or not command:
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
@@ -166,6 +197,9 @@ def _stop_pid_file(pid_file, home):
         except PermissionError:
             pass
         raise SystemExit(f'Could not inspect test server {pid}')
+    if not _server_command_matches(command, home):
+        pid_file.unlink(missing_ok=True)
+        return
 
     try:
         with contextlib.suppress(ProcessLookupError):
@@ -185,17 +219,9 @@ def _stop_pid_file(pid_file, home):
     raise SystemExit(f'Test server {pid} did not stop')
 
 
-@contextlib.contextmanager
-def interrupt_launch_on_sigterm():
-    def interrupt(_signum, _frame):
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
-        raise SystemExit('Interrupted by SIGTERM')
-
-    previous = signal.signal(signal.SIGTERM, interrupt)
-    try:
-        yield
-    finally:
-        signal.signal(signal.SIGTERM, previous)
+def interrupt_on_sigterm(_signum, _frame):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    raise SystemExit('Interrupted by SIGTERM')
 
 
 def launcher(target, command, env, runtime):
@@ -278,23 +304,29 @@ def start_server(target):
             releases = private(home / 'api-releases').resolve()
             runtime = releases / logs.name
             armed = runtime / LAUNCH_MARKER
-            with interrupt_launch_on_sigterm():
+            previous_sigterm = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            try:
                 try:
+                    signal.signal(signal.SIGTERM, interrupt_on_sigterm)
                     ready.rename(runtime)
                     armed.touch(mode=0o600)
                     launch_server(target, listen, origin, sha, runtime)
                     promote_runtime(runtime, installed, backup)
                     confirmed = True
-                except BaseException:
-                    api_swapped = installed.is_symlink() and installed.readlink() == runtime
-                    pid_swapped = active_pid.is_symlink() and active_pid.readlink() == runtime / 'server.pid'
-                    confirmed = api_swapped and pid_swapped
-                    if not confirmed:
-                        armed.unlink(missing_ok=True)
-                        _stop_pid_file(runtime / 'server.pid', home)
-                        if not api_swapped and runtime.is_dir():
-                            shutil.rmtree(runtime)
-                    raise
+                finally:
+                    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            except BaseException:
+                api_swapped = installed.is_symlink() and installed.readlink() == runtime
+                pid_swapped = active_pid.is_symlink() and active_pid.readlink() == runtime / 'server.pid'
+                confirmed = api_swapped and pid_swapped
+                if not confirmed:
+                    armed.unlink(missing_ok=True)
+                    _stop_pid_file(runtime / 'server.pid', home)
+                    if not api_swapped and runtime.is_dir():
+                        shutil.rmtree(runtime)
+                raise
+            finally:
+                signal.signal(signal.SIGTERM, previous_sigterm)
             for older in releases.iterdir():
                 # A failed launch can leave an unconfirmed PID without an active link.
                 if (older != runtime and older.is_dir() and not older.is_symlink()
