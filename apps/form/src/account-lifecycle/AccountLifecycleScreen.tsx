@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { createAccountLifecycleController, type AccountLifecycleController, type LifecycleContext } from './controller';
 import type { DeletionReceipt } from './contracts';
+import { AccountExportScreen } from './AccountExportScreen';
 import { Gutter, Nav, Notice, PlainAction, PrimaryAction, Screen, Section, StatusLine, Subtitle, TextAnswer, Title, Txt } from '../features/shared/ui';
 
 export type AccountLifecycleScreenProps = { context: LifecycleContext; onBack(): void; backLabel?: string };
@@ -15,6 +16,7 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
   const [, render] = useState(0);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [showExport, setShowExport] = useState(false);
   const clearInputs = () => { setPassword(''); setConfirmation(''); };
   useLayoutEffect(() => {
     const next = createAccountLifecycleController(context);
@@ -23,12 +25,17 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
       if (state === 'background') clearInputs();
     });
     clearInputs();
+    setShowExport(false);
     setController(next);
     void next.initialize();
     return () => { app.remove(); unsubscribe(); next.dispose(); };
   }, [context]);
   const state = controller?.snapshot();
   if (state?.phase === 'disposed') return null;
+  const exporter = controller?.exportBeforeDeletion();
+  if (showExport && exporter) {
+    return <AccountExportScreen source={exporter} backLabel="Delete account" onBack={() => setShowExport(false)} />;
+  }
   const pending = !state || state.phase === 'pending' || state.phase === 'loading';
   const deleted = state?.receipt?.complete === true;
   const blocked = pending || state?.phase === 'unknown' || state?.phase === 'disabled';
@@ -56,6 +63,8 @@ function LifecycleSession({ context, onBack, backLabel = 'Account' }: AccountLif
         onPress={() => { clearInputs(); void controller?.requestDeletion(); }} />
     </Section> : null}
     {state?.canConfirmDeletion ? <Section>
+      {exporter ? <PlainAction label="Export your data first" captureId="lifecycle-export"
+        onPress={() => { clearInputs(); setShowExport(true); }} /> : null}
       <Txt role="sectionTitle">Confirm deletion</Txt>
       <Txt role="body">Enter your password and type DELETE. We start deleting as soon as you confirm.</Txt>
       {passwordField}

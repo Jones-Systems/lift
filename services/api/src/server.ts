@@ -170,7 +170,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     config = {...config, moduleMigrations, lifecycle:{ledger:runtime.ledger}, publicStagedLifecycleEnabled:false};
   }
   const groundedAnswers = createGroundedAnswerHost(groundedConfiguration);
-  if (config.accountDeletion && (!config.lifecycle || config.sourceAccountClosure || config.publicStagedLifecycleEnabled))
+  if (config.accountDeletion && (!config.lifecycle || config.sourceAccountClosure))
     throw new Error('Account deletion requires its own lifecycle ledger');
   const publicExport = config.publicStagedLifecycleEnabled === true, publicLifecycle = publicExport || !!config.accountDeletion;
   if (publicLifecycle && !config.lifecycle) throw new Error('Public lifecycle requires internal lifecycle');
@@ -576,7 +576,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       if (!publicLifecycle || !lifecycle || !staged) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
       const input = await body(c, actionGrantRequest);
       if (input.purpose === 'account_export' && !publicExport) throw new DomainError(501, 'staged_account_lifecycle_unavailable');
-      assertDeletable(c.get('accountContext'));
+      if (input.purpose === 'account_delete') assertDeletable(c.get('accountContext'));
       const activeLifecycle = staged;
       return c.json(await activeLifecycle.issueGrant(c.get('accountContext'), input, async () => {
         const result = await errorLog.quietly(c, () => auth.api.verifyPassword({ headers: c.req.raw.headers, body: { password: input.password } }));

@@ -2,6 +2,7 @@ import { createLifecycleApi } from '../account-lifecycle/api';
 import { availableSettings, DeviceCleanupError, LifecycleError, type DevicePart, recoveryReceipt, UUID, type DeletionReceipt, type ExportReceipt, type RecoveryReceipt } from '../account-lifecycle/contracts';
 import type { LifecycleContext, ReceiptStore } from '../account-lifecycle/controller';
 import { createAccountExport } from '../account-lifecycle/wholeExport';
+import type { AccountSettings } from '../api/settings';
 import type { FormTransport } from '../api/transport';
 import type { LocalTeardownResult } from '../voice-coaching/contracts';
 import type { SharedVoiceScope } from './sharedVoice';
@@ -298,14 +299,17 @@ export function createLifecycleSession(options: {
     if (!current()) throw changed();
     return result;
   } }, fetcher);
-  let qualified = false;
+  const accountExport = options.deliverExport ? createAccountExport({ api: apiClient, accountId, isCurrent: current, deliver: options.deliverExport }) : null;
+  let qualified = false, exportOffered = false;
   const settings = async () => {
-    qualified = false;
+    qualified = false; exportOffered = false;
     const value = await apiClient.settings();
     if (!current()) throw changed();
     if (accountClosureEnabled && custody?.canWrite() && availableSettings(value, accountId)) {
-      const methods = (value as { identity?: { signInMethods?: unknown } }).identity?.signInMethods;
+      const { identity, stagedAccountLifecycle } = value as Partial<AccountSettings>;
+      const methods = identity?.signInMethods;
       qualified = Array.isArray(methods) && methods.includes('emailPassword');
+      exportOffered = stagedAccountLifecycle?.export === true;
     }
     return value;
   };
@@ -335,6 +339,7 @@ export function createLifecycleSession(options: {
   };
   const context: LifecycleContext = Object.freeze({ accountId, sessionKey, isCurrent: current,
     api: Object.freeze(guardedApi), get actionsQualified() { return qualified && current(); }, onAccessDisabled,
+    get accountExport() { return qualified && exportOffered && current() ? accountExport : null; },
     receipts: custody?.receipts,
     ...(accountClosureEnabled && custody ? {
       createReceipt: async () => qualified ? custody.createReceipt() : denied(),
@@ -353,7 +358,7 @@ export function createLifecycleSession(options: {
     } : {}) });
   return {
     context, accountClosureEnabled,
-    accountExport: options.deliverExport ? createAccountExport({ api: apiClient, accountId, isCurrent: current, deliver: options.deliverExport }) : null,
+    accountExport,
     cleanupSnapshot: (): LifecycleCleanup => cleanup,
     recovery(selection: LifecycleRecoverySelection | null) {
       if (!selection || selection.accountId !== accountId || endpoint(selection.baseURL) !== baseURL || selection.sessionKey === sessionKey) return null;

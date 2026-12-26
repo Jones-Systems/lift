@@ -6002,6 +6002,10 @@
           "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
         },
         {
+          "testID": "lifecycle-export",
+          "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
+        },
+        {
           "testID": "lifecycle-confirmation",
           "file": "apps/form/src/account-lifecycle/AccountLifecycleScreen.tsx"
         },
@@ -6035,6 +6039,7 @@
       "states": [
         "checking options",
         "what is deleted and kept",
+        "optional export before confirmation",
         "confirmation",
         "deletion status",
         "clear this phone"
@@ -6131,7 +6136,9 @@
       ],
       "accessibleNames": [],
       "entryPoints": [
-        "Settings > Privacy & data > Export your data"
+        "Settings > Privacy & data > Export your data",
+        "Delete account > Continue > Export your data first",
+        "Delete account > Check deletion status > Export your data first (unconfirmed request)"
       ],
       "states": [
         "password",
@@ -6148,7 +6155,8 @@
       "mounted": "switch",
       "evidence": "unverified",
       "doc": "apps/form/ui-map/settings-account.md",
-      "switch": "a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on, and it cannot be on together with account deletion",
+      "switch": "a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on",
+      "notes": "A Community hold keeps deletion unavailable. Export stays available under Privacy & data. From the deletion confirmation screen, export asks you to enter your password again. Return to Delete account to find the same request with both fields cleared. Once deletion is confirmed, only status checks remain.",
       "screen": true
     },
     {
