@@ -395,6 +395,7 @@
         "apps/form/tests/renderer/signed-out-recovery.test.tsx",
         "apps/form/tests/renderer/starter-recovery.test.tsx",
         "apps/form/tests/renderer/text-scale-override.test.tsx",
+        "apps/form/tests/renderer/theme-apps.test.tsx",
         "apps/form/tests/renderer/theme-semantics.test.tsx",
         "apps/form/tests/renderer/theme-studio.test.tsx",
         "apps/form/tests/renderer/toast.test.tsx",

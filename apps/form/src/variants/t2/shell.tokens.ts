@@ -5,6 +5,7 @@ export const shell = StyleSheet.create({
   root: { flex: 1, backgroundColor: c.night, overflow: 'hidden' },
   fill: { flex: 1 },
   dockRow: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', zIndex: 20 },
+  dockFade: { position: 'absolute', left: 0, right: 0, bottom: 0, top: -4 },
   dock: { flexDirection: 'row', height: 66, borderRadius: 33, backgroundColor: c.lift, padding: 6, boxShadow: '0 12px 36px rgba(0,0,0,0.5)' },
   tab: { width: 68, height: 54, alignItems: 'center', justifyContent: 'center', gap: 1 },
   blob: { position: 'absolute', left: 6, top: 6, width: 68, height: 54, borderRadius: 27, backgroundColor: c.lime },

@@ -130,7 +130,7 @@ function Stop({ item, index, before, after, count: total, open, editing, readOnl
       <View style={s.row}>
         {large ? null : <PathLine x={x} index={index} before={before} after={after} open={open} lit={allDone || (session !== null && done === item.sets.length)} />}
         <Swing from={index % 2 ? 'below' : 'left'} order={Math.min(index, 5)}>
-          <Pressable testID={`t2-stop-${index}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${m.name}. ${said}${done ? `. ${done} done` : ''}${here ? '. You are here' : ''}`} accessibilityHint={open ? 'Closes it' : editing ? 'Opens it to change' : 'Opens how to do it and every set'}
+          <Pressable testID={`t2-stop-${index}`} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${m.name}. ${said}${done ? `. ${done} done` : ''}${here ? '. You are here' : ''}`} accessibilityHint={open ? 'Closes it' : editing ? 'Opens it to change' : 'Opens how to do it and every set'}
             onPress={onToggle} style={[s.rowPress, { minHeight: path.row }]}>
             <Reanimated.View style={[s.node, { height: path.node }, node]}>
               <View style={[s.node, { width: path.node, height: path.node }]}>
@@ -409,7 +409,7 @@ export function Ahead({ entry, index }: { entry: { id: string; when: string; wor
   return (
     <View>
       <Swing from={index % 2 ? 'below' : 'left'} order={index}>
-        <Pressable testID={`t2-ahead-${entry.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${entry.when}. ${workout.title}, ${facts}`} accessibilityHint={open ? 'Closes it' : 'Shows what is in it'} onPress={() => setOpen(!open)} style={large ? s.aheadFlow : [s.aheadRow, { marginLeft: path.aheadShift[index % 3] * (short ? 0.4 : 1) }]}>
+        <Pressable testID={`t2-ahead-${entry.id}`} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${entry.when}. ${workout.title}, ${facts}`} accessibilityHint={open ? 'Closes it' : 'Shows what is in it'} onPress={() => setOpen(!open)} style={large ? s.aheadFlow : [s.aheadRow, { marginLeft: path.aheadShift[index % 3] * (short ? 0.4 : 1) }]}>
           <View style={[large ? s.dateFlow : s.date, dateTint[index % dateTint.length]]}>
             <Txt kind="smallStrong" tone={c.soft}>{large ? weekday : weekday.slice(0, 3)}</Txt>
             <Txt kind="number">{date}</Txt>

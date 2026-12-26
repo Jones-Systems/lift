@@ -126,6 +126,7 @@ describe('words', () => {
     expect(weightText('calf', 0)).toBe('Bodyweight');
     expect(weightText('press', 8)).toBe('8 kg each');
     expect(itemSummary(FULL_BODY.items[4]).weight).toBe('Bodyweight');
+    expect(itemSummary({ key: 'k', move: 'split', sets: [{ reps: 8, kg: 0 }, { reps: 8, kg: 4 }] }).weight).toBe('Bodyweight to 4 kg');
     expect(itemSummary(FULL_BODY.items[0])).toEqual({ sets: '3 sets', reps: '8–10 reps', weight: '12–14 kg' });
   });
 

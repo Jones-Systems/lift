@@ -137,7 +137,7 @@ export function itemSummary(it: PlanItem): { sets: string; reps: string; weight:
   return {
     sets: it.sets.length === 1 ? '1 set' : `${it.sets.length} sets`,
     reps: `${range(it.sets.map((set) => set.reps))} ${m.timed ? 'seconds' : 'reps'}`,
-    weight: Math.max(...kg) === 0 ? 'Bodyweight' : `${range(kg.filter((k) => k > 0))} kg${m.each ? ' each' : ''}`,
+    weight: Math.max(...kg) === 0 ? 'Bodyweight' : `${kg.includes(0) ? `Bodyweight to ${Math.max(...kg)}` : range(kg)} kg${m.each ? ' each' : ''}`,
   };
 }
 /** What was recorded, in plan order, ready for a history entry. */

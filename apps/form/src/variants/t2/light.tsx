@@ -294,7 +294,7 @@ function DayMark({ day, at, order, p, chosen, doneToday, onPick }: { day: Day; a
   const arrive = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - p.value) * fan }, { translateY: (1 - p.value) * Math.abs(fan) * 0.5 }] }));
   return (
     <Reanimated.View style={[light.day, { left: at.x - 24, top: at.y - 24 }, arrive]}>
-      <Pressable testID={`t2-day-${day.id}`} accessibilityRole="tab" accessibilityLabel={dayWords(day, doneToday)} accessibilityState={{ selected: chosen }} onPress={() => onPick(day.id)}
+      <Pressable testID={`t2-day-${day.id}`} accessibilityRole="tab" accessibilityLabel={dayWords(day, doneToday)} aria-selected={chosen} onPress={() => onPick(day.id)}
         style={[light.day, { backgroundColor: fill }, day.kind === 'today' && light.dayGlow]}>
         <Txt kind="smallStrong" tone={tone} style={light.dayName}>{day.short}</Txt>
         {lit ? <Icon name="check" size={16} color={tone} /> : <Txt kind="smallStrong" tone={tone} style={light.dayName}>{day.date}</Txt>}
@@ -310,7 +310,7 @@ function WeekLane({ width, day, doneToday, onPick }: { width: number; day: DayId
       {WEEK.map((d) => {
         const { fill, tone } = markFill(d);
         return (
-          <Pressable key={d.id} testID={`t2-day-${d.id}`} accessibilityRole="tab" accessibilityLabel={dayWords(d, doneToday)} accessibilityState={{ selected: d.id === day }} onPress={() => onPick(d.id)} style={[light.dayTall, { backgroundColor: fill }, d.id === day && light.dayChosen]}>
+          <Pressable key={d.id} testID={`t2-day-${d.id}`} accessibilityRole="tab" accessibilityLabel={dayWords(d, doneToday)} aria-selected={d.id === day} onPress={() => onPick(d.id)} style={[light.dayTall, { backgroundColor: fill }, d.id === day && light.dayChosen]}>
             <Txt kind="smallStrong" tone={tone}>{d.short} {d.date}</Txt>
           </Pressable>
         );

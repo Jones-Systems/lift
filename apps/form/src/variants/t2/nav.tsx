@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from '../../features/shared/icons';
 import { useApp } from '../lab/app';
 import { useDevice } from '../lab/device';
@@ -34,6 +35,9 @@ export function TabBar() {
   });
   return (
     <View pointerEvents="box-none" style={[shell.dockRow, { paddingBottom: Math.max(bottom, dock.lift) }]}>
+      <View pointerEvents="none" aria-hidden style={shell.dockFade}>
+        <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 1 1"><Defs><LinearGradient id="t2dock" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={c.night} stopOpacity={0} /><Stop offset="0.55" stopColor={c.night} stopOpacity={0.94} /><Stop offset="1" stopColor={c.night} /></LinearGradient></Defs><Rect width="1" height="1" fill="url(#t2dock)" /></Svg>
+      </View>
       <View accessibilityRole="tablist" style={shell.dock}>
         <Reanimated.View pointerEvents="none" style={[shell.blob, blob]} />
         {TABS.map((tab) => {
