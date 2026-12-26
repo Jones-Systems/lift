@@ -132,6 +132,40 @@ function assign(target, values) {
   }
 }
 
+function withManualArchiveSigning(config, profile, team, identity) {
+  const { withXcodeProject } = require('expo/config-plugins');
+  return withXcodeProject(config, mod => {
+    const project = mod.modResults;
+    const { firstProject } = project.getFirstProject();
+    const nativeTargets = project.pbxNativeTargetSection();
+    const appTargets = firstProject.targets.filter(({ value }) => {
+      const productType = nativeTargets[value]?.productType;
+      return productType === 'com.apple.product-type.application' ||
+        productType === '"com.apple.product-type.application"';
+    });
+    if (appTargets.length !== 1) fail('iOS signing', 'requires exactly one application target');
+    const [{ value: targetUuid }] = appTargets;
+    const { buildConfigurationList } = nativeTargets[targetUuid];
+    const { buildConfigurations } = project.pbxXCConfigurationList()[buildConfigurationList];
+    const configurations = project.pbxXCBuildConfigurationSection();
+    const signingSettings = {
+      CODE_SIGN_STYLE: 'Manual',
+      PROVISIONING_PROFILE_SPECIFIER: `"${profile}"`,
+      CODE_SIGN_IDENTITY: `"${identity}"`,
+      '"CODE_SIGN_IDENTITY[sdk=iphoneos*]"': `"${identity}"`,
+    };
+    assign(signingSettings, { DEVELOPMENT_TEAM: team });
+    for (const { value } of buildConfigurations) {
+      Object.assign(configurations[value].buildSettings, signingSettings);
+    }
+
+    const attributes = firstProject.attributes ??= {};
+    const targetAttributes = attributes.TargetAttributes ??= {};
+    assign(targetAttributes[targetUuid] ??= {}, { ProvisioningStyle: 'Manual', DevelopmentTeam: team });
+    return mod;
+  });
+}
+
 function formShipConfig(base, env = process.env) {
   const file = env.FORM_PRIVATE_OVERLAY_FILE;
   const overlay = file ? readOverlay(file) : {};
@@ -155,7 +189,25 @@ function formShipConfig(base, env = process.env) {
     buildSha: setting(env, 'FORM_BUILD_SHA', schema.extra.buildSha),
   });
   if (Object.keys(stamp).length > 0) config.extra = { ...config.extra, ...stamp };
-  return config;
+
+  const profile = setting(env, 'FORM_IOS_PROVISIONING_PROFILE',
+    pattern(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/));
+  const team = env.FORM_IOS_DEVELOPMENT_TEAM;
+  if (team !== undefined) validate(team, pattern(/^[A-Z0-9]{10}$/), 'FORM_IOS_DEVELOPMENT_TEAM');
+  const identity = env.FORM_IOS_CODE_SIGN_IDENTITY;
+  if (identity !== undefined && identity !== 'Apple Development') {
+    validate(identity, pattern(/^[0-9A-Fa-f]{40}$/), 'FORM_IOS_CODE_SIGN_IDENTITY');
+  }
+  if (profile === undefined) return config;
+
+  // Internal archives include the Health module even when the connection is off.
+  // Public releases remove that module and its permission descriptions.
+  if (file && config.ios.infoPlist?.NSHealthShareUsageDescription) {
+    config.ios.infoPlist.NSHealthUpdateUsageDescription ??=
+      'Form only reads the Apple Health data you choose to share. It does not write health records.';
+  }
+  if (stamp.slotId === 'main') config.icon ??= './assets/icons/form-main.png';
+  return withManualArchiveSigning(config, profile, team, identity ?? 'Apple Development');
 }
 
 module.exports = { formShipConfig };
