@@ -10,13 +10,19 @@ export const privateProfileInput = (expectedRevision: number): CommunityProfileI
   sexDescription: null, region: null, avatar: null, audiencePreviewAccepted: true });
 
 type Roster = Awaited<ReturnType<CommunityResources['rosterProfiles']>>;
-type SharedDay = CommunitySummary['members'][number]['days'][number];
+type SummaryMember = CommunitySummary['members'][number];
+type SharedDay = SummaryMember['days'][number];
+type ActivityReadiness = Pick<SummaryMember, 'activityStatus' | 'projectionThroughDate'>;
+function readiness(member?: SummaryMember): ActivityReadiness {
+  if (member?.activityStatus === 'behind') return { activityStatus: 'behind', projectionThroughDate: member.projectionThroughDate };
+  return member?.activityStatus === 'not_set_up' ? { activityStatus: 'not_set_up' } : {};
+}
 export type SharingMembershipBoundary = Readonly<{ groupId: string; memberId: string;
   role: 'owner' | 'admin' | 'member'; memberRevision: number }>;
 export type SharingSelection = Readonly<{ groupId: string; memberId: string; localDate: string }>;
 export type FollowedPlanDisclosure = Readonly<{ status: 'shared'; value: NonNullable<SharedDay['planAdherence']> } |
   { status: 'not_shared' | 'unavailable' | 'not_loaded'; value: null }>;
-export type SelectedSharingProjection = Readonly<{
+export type SelectedSharingProjection = Readonly<ActivityReadiness & {
   selection: SharingSelection; audience: 'entire_group'; alias: string | null;
   followedPlan: FollowedPlanDisclosure; activity: Readonly<Omit<SharedDay, 'localDate'>>;
   profile: Readonly<Roster[number]['profile']> | null;
@@ -127,7 +133,7 @@ export class SharingConsumer {
   loadSummary = (groupId: string, range: { from: string; to: string }) => {
     this.assertCurrent(); const selectedRange = Object.freeze({ from: range.from, to: range.to });
     this.summaryRanges.set(groupId, selectedRange);
-    return this.load(groupId, 'summary', () => this.resources.readSummary(groupId, selectedRange));
+    return this.load(groupId, 'summary', () => this.resources.readSummary(groupId, selectedRange, { presentation: true }));
   };
   invalidateGroup(groupId: string): void {
     this.assertCurrent();
@@ -238,7 +244,7 @@ export class SharingConsumer {
       : activity.planAdherence === undefined ? { status: 'not_shared', value: null }
       : { status: 'shared', value: activity.planAdherence };
     return freeze({ selection: { groupId, memberId, localDate }, audience: 'entire_group' as const,
-      alias: person?.alias ?? member?.alias ?? null, followedPlan, activity, profile: person ? profile : null,
+      alias: person?.alias ?? member?.alias ?? null, followedPlan, activity, ...readiness(member), profile: person ? profile : null,
       summaryReadStatus: current?.summary.status ?? 'idle', profileReadStatus: current?.roster.status ?? 'idle',
       membershipReadStatus: current?.membership.status ?? 'idle', membership,
       rankings: 'unavailable' as const });
@@ -258,7 +264,7 @@ export class SharingConsumer {
       if (roster && Object.hasOwn(roster.profile, field)) profile[field] = roster.profile[field];
     return freeze({ groupId, memberId, alias: roster?.alias ?? summary?.alias ?? null,
       summaryStatus: current?.summary.status === 'ready' ? current.summary.data.summaryStatus : 'unknown',
-      days: days ?? null, profile: roster ? profile : null, rankings: 'unavailable' as const });
+      ...readiness(summary), days: days ?? null, profile: roster ? profile : null, rankings: 'unavailable' as const });
   }
 }
 export const createSharingConsumer = (resources: CommunityResources) => new SharingConsumer(resources);
