@@ -18,7 +18,7 @@ function approvedPreview(value: unknown, accountId: string): PlusPreview | null 
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const reply = value as Record<string, unknown>;
   return accountId && reply.accountId === accountId && reply.eligible === true && typeof reply.skipped === 'boolean'
-    ? { accountId, skipped: reply.skipped } : null;
+    ? { accountId, skipped: reply.skipped, ...(reply.requiresPlus === true ? { requiresPlus: true as const } : {}) } : null;
 }
 
 /** Commands take caller-owned keys: keep the same key and payload after an unknown result. */

@@ -574,3 +574,33 @@ test('plans still being read are not shown as none, and an account without any i
   await act(async () => { release(); }); await settle();
   expect(screen.getByTestId('a-today-primary')).toHaveTextContent('Create a plan');
 });
+
+test.each([true, false])('Skip unlocks plan reads on a gated server, setup finished = %s', async finished => {
+  const server = await openSetup({ preview: true, finished });
+  const preview = { accountId: 'ada', eligible: true, skipped: false, requiresPlus: true };
+  let allowed = false;
+  const early = async () => allowed ? json({ items: [starter] }) : json({ error: 'subscription_required' }, 402);
+  server.next['GET /v1/plans'] = [early, early];
+  server.next['GET /v1/me/plus-preview'] = [async () => json(preview)];
+  server.next['POST /v1/me/plus-preview'] = [async () => {
+    allowed = true;
+    return json({ ...preview, skipped: true });
+  }];
+  await server.open();
+  expect(screen.getByTestId('membership-continue')).toBeVisible();
+  server.next['GET /v1/entitlements'] = [async () => json({
+    accountId: 'ada', appAccountToken: '11111111-1111-4111-8111-111111111111',
+    active: ['form_plus'], purchases: { status: 'unconfigured' },
+    grants: [{ id: '9c3cc82b-c418-4543-9a85-4289db6ef65e', source: 'preview', entitlement: 'form_plus',
+      environment: 'zero_charge', active: true, grantedAt: at, expiresAt: null }],
+  })];
+  await press('membership-continue');
+  await press('membership-skip');
+  expect(allowed).toBe(true);
+  if (!finished) {
+    await buildPlan();
+    await press('a-go-today');
+  }
+  expect(screen.queryByTestId('screen-membership')).toBeNull();
+  expect(today()).toHaveTextContent('Starter session', { exact: false });
+});

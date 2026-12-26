@@ -104,7 +104,7 @@ export type Trends = {
   exercise: ExerciseSeries | null;
 };
 /** A server-approved payment step. Access still comes from /v1/entitlements. */
-export type PlusPreview = Readonly<{ accountId: string; skipped: boolean }>;
+export type PlusPreview = Readonly<{ accountId: string; skipped: boolean; requiresPlus?: true }>;
 export type EntitlementGrant = {
   id: string; entitlement: string; source: string; grantedAt: string; expiresAt: string | null;
   environment: string; active: boolean;

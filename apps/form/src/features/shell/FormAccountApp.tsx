@@ -504,7 +504,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
       latest.current = { ...EMPTY, account, entitlements, settings, plusPreview };
       setData(latest.current);
       setNotice(null);
-      // Completed onboarding doesn't repeat. The first eligible Plus visit opens only after setup.
+      // Completed onboarding doesn't repeat. A server that gates plans can offer Skip before setup.
       // Only a first plan that is still missing is asked for again, and only by an app that gets it from the server.
       setPhase(account.onboarding.status === 'completed' && (makesFirstPlan || !account.firstPlanPending) ? 'ready' : 'onboarding');
       void loadPlans(who);
@@ -727,7 +727,28 @@ export function FormAccountApp(props: FormAccountAppProps) {
   /** Late child results for another account (or an earlier session) are dropped. */
   const commitAccount = (next: Account) => { if (currentView() && next.accountId === who.accountId) commitFor(who, (d) => ({ ...d, account: next })); };
 
+  const acceptAccess = (entitlements: Entitlements) => {
+    if (!currentView() || entitlements.accountId !== who.accountId) return;
+    if (data.plusPreview) previewConfirmations.current++;
+    commitFor(who, d => ({ ...d, entitlements, plusPreview: d.plusPreview && !d.plusPreview.skipped
+      ? { ...d.plusPreview, skipped: true } : d.plusPreview }));
+    // A plan list requested before Skip may have received a subscription-required response.
+    if (data.plusPreview && !data.plansRead) void loadPlans(who);
+  };
   if (phase === 'onboarding') {
+    const preview = data.plusPreview;
+    if (preview?.requiresPlus && !preview.skipped && !data.entitlements?.active.includes('form_plus') &&
+      props.wrapMembership && props.renderPlusPreview) {
+      const ctx: FeatureSlotContext = {
+        account, appMode, resources: scopedResources, sessionGeneration: accountSession.sessionGeneration,
+        isCurrentSession: currentView, backLabel: 'Setup',
+        close() {
+          if (currentView()) commitFor(who, d => d.plusPreview === preview
+            ? { ...d, plusPreview: { accountId: preview.accountId, skipped: false } } : d);
+        },
+      };
+      return props.wrapMembership(ctx, acceptAccess, props.renderPlusPreview(ctx), preview);
+    }
     return (
       <OnboardingFlow resources={scopedResources} account={account} speech={speech} firstPlan={props.firstPlan}
         firstPlanCommand={makesFirstPlan ? undefined : scopedResources.createFirstPlan} isCurrentSession={currentView}
@@ -1140,11 +1161,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
     </UiCustomizationProvider>
   );
   if (!props.wrapMembership || !renderMembership) return content;
-  return props.wrapMembership(featureCtx, entitlements => {
-    if (!currentView() || entitlements.accountId !== who.accountId) return;
-    if (data.plusPreview) previewConfirmations.current++;
-    commitFor(who, d => ({ ...d, entitlements }));
-  }, content, data.plusPreview);
+  return props.wrapMembership(featureCtx, acceptAccess, content, data.plusPreview);
 }
 
 function isLegacyPlan(plan: StoredPlan): plan is Plan {
