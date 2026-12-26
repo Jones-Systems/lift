@@ -9,7 +9,7 @@ import { MoveFigure } from './art/MoveFigure';
 import type { Note } from './copy';
 import { RED_FLAGS } from './copy';
 import {
-  DAYS, NUDGES, reasonsFor, repsWord, restFor, tasteFor, warmUpFor, type Answers, type PlannedMove, type PlannedSession, type StepId,
+  areasPhrase, DAYS, NUDGES, reasonsFor, repsWord, restFor, tasteFor, warmUpFor, type Answers, type Move, type PlannedMove, type PlannedSession, type StepId,
 } from './model';
 import { Button, Land, QuietButton, SilkSheet, T, useBounce, useLook } from './parts';
 import { S, silks, space } from './weektokens';
@@ -75,6 +75,9 @@ function SetSteps({ count }: { count: number }) {
   return <View style={S.setSteps} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{Array.from({ length: count }, (_, i) => <View key={i} style={[S.setDot, { backgroundColor: p.action, marginTop: i % 2 ? space.s : 0 }]} />)}</View>;
 }
 
+/** The areas someone wants to go easy on that this movement still works. */
+const asksOf = (move: Move, answers: Answers) => areasPhrase(answers.areas.filter((area) => move.asks.includes(area) && !move.kind.includes(area)));
+
 export function MoveSheet({ planned, answers, onClose, onSwap, colours }: { planned: PlannedMove; answers: Answers; onClose: () => void; onSwap: (id: string) => void; colours: readonly string[] }) {
   const { p, easier, still, width, large } = useLook();
   const [swapping, setSwapping] = useState(false);
@@ -108,7 +111,7 @@ export function MoveSheet({ planned, answers, onClose, onSwap, colours }: { plan
             <Pressable key={o.id} testID={`week-swap-${o.id}`} accessibilityRole="button" accessibilityLabel={`Swap for ${o.name}`} onPress={() => { onSwap(o.id); setSwapping(false); }}
               style={({ pressed }) => [S.swap, { backgroundColor: pressed ? p.quietPressed : p.quiet }]}>
               <MoveFigure move={o.figure} tool={o.tool} width={54} height={54} tint={tintFor(answers)} clear={easier} />
-              <T role="strong" style={S.fill}>{o.name}</T><Icon name="arrow-right" size={20} color={p.action} />
+              <View style={S.fill}><T role="strong">{o.name}</T>{asksOf(o, answers) ? <T role="note" tone="soft">{`Asks more of your ${asksOf(o, answers)}`}</T> : null}</View><Icon name="arrow-right" size={20} color={p.action} />
             </Pressable>
           ))}
         </View>

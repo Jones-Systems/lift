@@ -90,8 +90,8 @@ export const GOALS: readonly { id: GoalId; title: string; detail: string; becaus
   { id: 'everyday', title: 'Everyday strength', detail: 'Stairs, shopping, up off the floor', because: 'sitting, standing and stepping come first' },
   { id: 'people', title: 'Keep up with my people', detail: 'Grandkids, hikes, long days out', because: 'carrying is in there early' },
   { id: 'joints', title: 'Look after joints and back', detail: 'Steady work, nothing rushed', because: 'slow hip and back work comes early' },
-  { id: 'muscle', title: 'Build muscle and shape', detail: 'A little more as you grow', because: 'your first two movements get an extra set' },
-  { id: 'comeback', title: 'Come back after a break', detail: 'The habit first, then the rest', because: 'the first two weeks repeat, so they feel familiar' },
+  { id: 'muscle', title: 'Build muscle and shape', detail: 'A little more as you grow', because: 'the first two movements get an extra set' },
+  { id: 'comeback', title: 'Come back after a break', detail: 'The habit first, then the rest', because: 'every session repeats the same movements, and they soon feel familiar' },
 ];
 export const MAX_GOALS = 3;
 
@@ -179,7 +179,7 @@ export function weekWord(sessions: readonly (Minutes | 0)[]): string {
   if (days.length === 7) return 'Every day? Leave yourself one to put your feet up.';
   if (days.length > 4) return 'That’s a full week. Three leaves room to recover, and you can add more later.';
   const pair = days.find((d) => days.includes((d + 1) % 7));
-  if (pair !== undefined) return `${DAYS[pair]} and ${DAYS[(pair + 1) % 7]} are neighbours. That’s fine, we’ll make the second one different.`;
+  if (pair !== undefined) return `${DAYS[pair]} and ${DAYS[(pair + 1) % 7]} are neighbours. That’s fine if it suits you.`;
   if (days.length === 1) return 'One day is a real start. A second one is there whenever you want it.';
   return 'Nicely spaced. There’s room to recover in between.';
 }
@@ -228,7 +228,7 @@ export const MOVES: readonly Move[] = [
   m({ id: 'calf-raise', name: 'Heel raise', pattern: 'calf', figure: 'calf', tool: 'none', load: 'bodyweight', needs: [], asks: ['balance'], kind: ['knees', 'back', 'balance', 'hips'], reps: 12, cues: ['Fingertips on a wall or chair.', 'Rise tall, pause, lower slowly.'] }),
   m({ id: 'carry', name: 'Easy carry', pattern: 'carry', figure: 'carry', tool: 'dumbbell', load: 'dumbbells', needs: ['dumbbells', 'gym'], asks: ['back', 'wrists'], kind: ['knees'], reps: 30, unit: 'steps', cues: ['Stand tall, a weight in each hand.', 'Short, quiet steps.'] }),
   m({ id: 'kettlebell-carry', name: 'Suitcase carry', pattern: 'carry', figure: 'carry', tool: 'kettlebell', load: 'kettlebell', needs: ['kettlebell'], asks: ['back', 'wrists'], kind: ['knees'], reps: 30, unit: 'steps', cues: ['Stand tall, bell at your side.', 'Short, quiet steps, then change hands.'] }),
-  m({ id: 'march', name: 'Tall march', pattern: 'carry', figure: 'carry', tool: 'none', load: 'bodyweight', needs: [], asks: ['balance'], kind: ['back', 'wrists', 'shoulders'], reps: 30, unit: 'steps', cues: ['Stand tall by a wall.', 'Lift each knee as high as feels easy.'] }),
+  m({ id: 'march', name: 'Tall march', pattern: 'carry', figure: 'march', tool: 'none', load: 'bodyweight', needs: [], asks: ['balance'], kind: ['back', 'wrists', 'shoulders'], reps: 30, unit: 'steps', cues: ['Stand tall by a wall.', 'Lift each knee as high as feels easy.'] }),
   m({ id: 'dead-bug', name: 'Dead bug', pattern: 'core', figure: 'dead-bug', tool: 'none', load: 'bodyweight', needs: [], asks: ['back'], kind: ['wrists', 'knees', 'balance'], reps: 8, unit: 'each side', cues: ['On your back, ribs heavy on the floor.', 'Reach one arm and the other leg away, slowly.'] }),
   m({ id: 'bridge', name: 'Bridge', pattern: 'bridge', figure: 'bridge', tool: 'none', load: 'bodyweight', needs: [], asks: ['hips'], kind: ['knees', 'wrists', 'balance', 'back'], reps: 10, cues: ['On your back, feet flat.', 'Squeeze and lift, then roll down slowly.'] }),
 ];
@@ -240,6 +240,8 @@ const B_ORDER: readonly Pattern[] = ['hinge', 'reach', 'step', 'pull', 'bridge',
 const LEANS: Record<GoalId, readonly Pattern[]> = {
   everyday: ['sit', 'step'], people: ['carry'], joints: ['bridge', 'hinge'], muscle: [], comeback: [],
 };
+/** The plain words a session is named with, taken from what is really in it. */
+const WORD: Record<Pattern, string> = { sit: 'legs', step: 'legs', calf: 'legs', hinge: 'hips', bridge: 'hips', push: 'push', pull: 'pull', reach: 'reach', core: 'middle', carry: 'carry' };
 /** What each pattern can trade with when its own versions run out. */
 const NEAR: Record<Pattern, readonly Pattern[]> = {
   sit: ['step', 'bridge'], hinge: ['bridge', 'sit'], push: ['reach'], pull: ['bridge', 'hinge'], reach: ['push', 'calf'],
@@ -288,7 +290,8 @@ export function sessionFor(answers: Answers, day: number): PlannedSession | null
   const minutes = answers.sessions[day];
   if (!minutes) return null;
   const at = trainingDays(answers.sessions).indexOf(day);
-  const kind = at % 2 === 0 ? 'A' : 'B';
+  // Coming back leads with the habit: the same friendly session each time.
+  const kind = answers.goals[0] === 'comeback' || at % 2 === 0 ? 'A' : 'B';
   const count = setCount(answers, minutes);
   const moves: PlannedMove[] = [];
   const used = new Set<string>();
@@ -299,9 +302,10 @@ export function sessionFor(answers: Answers, day: number): PlannedSession | null
     // Something close by is offered too, so every movement can be swapped.
     const options = [...own, ...NEAR[pattern].flatMap((near) => versionsOf(near, answers)).filter((o) => !used.has(o.id))];
     const slot = `${kind}-${pattern}`;
-    const move = options.find((o) => o.id === answers.swaps[slot]) ?? options[0];
+    const picked = moveById(answers.swaps[slot] ?? '');
+    const move = picked && !used.has(picked.id) && usable(picked, answers.kit) && allowed(picked, answers) ? picked : options[0];
     const plain = versionsOf(pattern, { ...answers, areas: [], check: null })[0];
-    const extra = answers.goals.includes('muscle') && answers.start !== 'new' && moves.length < 2 ? 1 : 0;
+    const extra = (answers.goals.includes('muscle') && answers.start !== 'new' && moves.length < 2) || (answers.start === 'regular' && moves.length === 0) ? 1 : 0;
     const cared = AREAS.filter((area) => answers.areas.includes(area.id) && move.kind.includes(area.id) && !plain.kind.includes(area.id));
     const lead = answers.goals.find((goal) => LEANS[goal].includes(pattern));
     const why = answers.swaps[slot] === move.id ? 'You picked this one.'
@@ -311,8 +315,15 @@ export function sessionFor(answers: Answers, day: number): PlannedSession | null
     used.add(move.id);
     moves.push({ slot, move, sets: setsFor(move, count + extra), why, changed: plain.id !== move.id, options });
   }
-  const settled = moves.map((planned) => ({ ...planned, options: planned.options.filter((o) => o.id === planned.move.id || !used.has(o.id)).slice(0, 4) }));
-  return { day, minutes, kind, name: kind === 'A' ? 'Legs, push and pull' : 'Hips, reach and steps', moves: settled };
+  // With little equipment a long session can use up everything nearby; then anything else that fits is offered.
+  const spare = MOVES.filter((move) => !used.has(move.id) && usable(move, answers.kit) && allowed(move, answers));
+  const settled = moves.map((planned) => {
+    const near = planned.options.filter((o) => o.id === planned.move.id || !used.has(o.id));
+    return { ...planned, options: (near.length > 1 ? near : [planned.move, ...spare]).slice(0, 4) };
+  });
+  const present = (kind === 'A' ? A_ORDER : B_ORDER).filter((pattern) => moves.some((planned) => planned.move.pattern === pattern));
+  const name = list([...new Set(present.map((pattern) => WORD[pattern]))].slice(0, 3));
+  return { day, minutes, kind, name: name.charAt(0).toUpperCase() + name.slice(1), moves: settled };
 }
 
 export function planFor(answers: Answers): (PlannedSession | null)[] {
@@ -340,6 +351,8 @@ export function gentleChanges(answers: Answers): { from: string; to: string }[] 
   return [...seen].map(([from, to]) => ({ from, to }));
 }
 
+/** Labels joined into one plain phrase: only the first keeps its capital. */
+const phrase = (labels: readonly string[]) => list(labels.map((label, i) => (i ? label.charAt(0).toLowerCase() + label.slice(1) : label)));
 const list = (words: readonly string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 export const areasPhrase = (areas: readonly AreaId[]): string => list(AREAS.filter((a) => areas.includes(a.id)).map((a) => a.noun));
 export const daysPhrase = (days: readonly number[]): string => list(days.map((d) => DAYS[d]));
@@ -350,16 +363,16 @@ export function reasonsFor(answers: Answers): Reason[] {
   const days = trainingDays(answers.sessions);
   const out: Reason[] = [];
   const lead = GOALS.find((g) => g.id === answers.goals[0]);
-  if (lead) out.push({ step: 'goals', said: list(answers.goals.map((id) => GOALS.find((g) => g.id === id)!.title)), so: `So ${lead.because}.` });
+  if (lead) out.push({ step: 'goals', said: phrase(answers.goals.map((id) => GOALS.find((g) => g.id === id)!.title)), so: `So ${lead.because}.` });
   if (days.length) out.push({ step: 'week', said: `${daysPhrase(days)}`, so: days.length < 7 ? `So ${7 - days.length} days are left to recover.` : 'So every day has a session. Ease off whenever you like.' });
   if (answers.start) {
     out.push({ step: 'start', said: STARTS.find((s) => s.id === answers.start)!.title,
-      so: answers.start === 'new' ? 'So it’s two easy sets of each movement.' : answers.start === 'returning' ? 'So the first set is always a light one.' : 'So longer days have three sets, ready to grow.' });
+      so: answers.start === 'new' ? 'So it’s two easy sets of each movement.' : answers.start === 'returning' ? 'So the first set is always a light one.' : 'So the first movement of each session gets an extra set.' });
   }
-  if (answers.kit.length) out.push({ step: 'place', said: list(KIT.filter((k) => answers.kit.includes(k.id)).map((k) => k.label)), so: 'So you already have all you need.' });
+  if (answers.kit.length) out.push({ step: 'place', said: phrase(KIT.filter((k) => answers.kit.includes(k.id)).map((k) => k.label)), so: 'So you already have all you need.' });
   if (answers.areas.length) {
-    const phrase = areasPhrase(answers.areas);
-    out.push({ step: 'gentle', said: `Easy on your ${phrase}`, so: waiting(answers) ? `So nothing here loads your ${phrase} until you’ve been seen.` : 'So we chose kinder versions where they help.' });
+    const spots = areasPhrase(answers.areas);
+    out.push({ step: 'gentle', said: `Easy on your ${spots}`, so: waiting(answers) ? `So nothing here loads your ${spots} until you’ve been seen.` : 'So we chose kinder versions where they help.' });
   }
   out.push({ step: 'you', said: answers.age ? AGES.find((a) => a.id === answers.age)!.label : 'Your own pace',
     so: `So you warm up for ${warmUpFor(answers)} minutes and rest ${restFor(answers)} seconds between sets.` });

@@ -298,12 +298,16 @@ function block(x: number, y: number, ax: number, ay: number, near: number, far: 
     + `Q${at(near, half)} ${at(near, half - round)}L${at(near, -half + round)}Q${at(near, -half)} ${at(near + round, -half)}Z`;
 }
 
-/** Two soft weights either side of the hand, lying along (ax, ay): [weights, bar]. */
-function dumbbell(x: number, y: number, ax: number, ay: number): string[] {
+/** Two soft weights either side of the hand, lying along (ax, ay): [weights, bar]. `long` 1 is seen square on, less is turned away. */
+function dumbbell(x: number, y: number, ax: number, ay: number, long: number): string[] {
   'worklet';
+  const near = 8 * long;
+  const far = 18.5 * long;
+  const end = 21 * long;
+  const round = Math.min(4.4, (far - near) / 2.2);
   return [
-    block(x, y, ax, ay, 8, 18.5, 9.4, 4.4) + block(x, y, -ax, -ay, 8, 18.5, 9.4, 4.4),
-    limb(x - ax * 21, y - ay * 21, 2.3, x + ax * 21, y + ay * 21, 2.3),
+    block(x, y, ax, ay, near, far, 9.4, round) + block(x, y, -ax, -ay, near, far, 9.4, round),
+    limb(x - ax * end, y - ay * end, 2.3, x + ax * end, y + ay * end, 2.3),
   ];
 }
 
@@ -404,8 +408,11 @@ export function drawBody(pose: readonly number[], rules: Rules, phase: number): 
   let near: string[] = [];
   let far: string[] = [];
   if (grip === 1 || grip === 7) {
-    near = dumbbell(nX, nY, (nY - j[15]) / BODY.foreArm, -(nX - j[14]) / BODY.foreArm);
-    if (grip === 1) far = dumbbell(wX, wY, (wY - j[19]) / BODY.foreArm, -(wX - j[18]) / BODY.foreArm);
+    // Pressing up from a stand, the wrists turn a little as the weights pass the head.
+    const raised = rules.root === 1 ? 0 : Math.max(0, Math.min(1, (j[5] - nY) / 59));
+    const long = 1 - 0.4 * Math.sin(Math.PI * raised);
+    near = dumbbell(nX, nY, (nY - j[15]) / BODY.foreArm, -(nX - j[14]) / BODY.foreArm, long);
+    if (grip === 1) far = dumbbell(wX, wY, (wY - j[19]) / BODY.foreArm, -(wX - j[18]) / BODY.foreArm, long);
   } else if (grip === 2 || grip === 8) {
     // Hangs down below a low hand, and rests back along the arm above a raised one.
     const up = Math.max(0, Math.min(1, (j[5] - nY + 12) / 30));
@@ -416,9 +423,9 @@ export function drawBody(pose: readonly number[], rules: Rules, phase: number): 
     const a = down + (rest - down) * up;
     near = kettlebell(nX, nY, Math.cos(a), Math.sin(a));
     if (grip === 2) far = kettlebell(wX, wY, Math.cos(a), Math.sin(a));
-  } else if (grip === 3) near = dumbbell(nX + fX * 4 - upX * 5, nY + fY * 4 - upY * 5, upX, upY);
+  } else if (grip === 3) near = dumbbell(nX + fX * 4 - upX * 5, nY + fY * 4 - upY * 5, upX, upY, 1);
   else if (grip === 4) near = kettlebell(nX + fX * 4, nY + fY * 4, -upX, -upY);
-  else if (grip === 6) near = dumbbell(hipX + upX * 6 + fX * 20, hipY + upY * 6 + fY * 20, upX, upY);
+  else if (grip === 6) near = dumbbell(hipX + upX * 6 + fX * 20, hipY + upY * 6 + fY * 20, upX, upY, 1);
   if (grip === 5) {
     const fromX = rules.bandX;
     const fromY = rules.bandY;

@@ -3,12 +3,12 @@
 import { BODY, GRIP, P, POSE_SIZE, SPACE, type Rules } from './body';
 
 export type MoveId = 'chair-stand' | 'squat' | 'hinge' | 'floor-press' | 'counter-push' | 'row' | 'band-row'
-  | 'overhead-press' | 'bridge' | 'step-up' | 'calf' | 'carry' | 'dead-bug' | 'warm-up';
+  | 'overhead-press' | 'bridge' | 'step-up' | 'calf' | 'carry' | 'dead-bug' | 'warm-up' | 'march';
 export type MoveTool = 'none' | 'dumbbell' | 'kettlebell' | 'band';
 export type SceneId = 'none' | 'chair' | 'chair-back' | 'counter' | 'bench' | 'step' | 'post' | 'mat';
 
 export const MOVE_IDS: readonly MoveId[] = ['chair-stand', 'squat', 'hinge', 'floor-press', 'counter-push', 'row',
-  'band-row', 'overhead-press', 'bridge', 'step-up', 'calf', 'carry', 'dead-bug', 'warm-up'];
+  'band-row', 'overhead-press', 'bridge', 'step-up', 'calf', 'carry', 'dead-bug', 'warm-up', 'march'];
 
 type XY = readonly [number, number];
 /** Ball of the foot x, y, then heel lift in degrees. `free` feet keep their toes in line with the sole. */
@@ -209,14 +209,19 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
     ],
     holds: { none: { grip: GRIP.band }, dumbbell: { grip: GRIP.band }, kettlebell: { grip: GRIP.band }, band: { grip: GRIP.band } },
   },
+  // The weights travel just ahead of the face, and only come back over the shoulders once they are above it.
   'overhead-press': {
-    ms: 3200, still: 0.46, frame: [76, 8, 84, 228], space: 'shoulder', usual: 'dumbbell', bandFrom: [128, 226],
+    ms: 3400, still: 0.48, frame: [70, 6, 104, 230], space: 'shoulder', usual: 'dumbbell', bandFrom: [128, 226],
     keys: [
-      { at: 0, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [21, 3], farHand: [27, 1] },
-      { at: 0.07, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [21, 3], farHand: [27, 1] },
-      { at: 0.42, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [-3, -59.5], farHand: [6, -59] },
-      { at: 0.53, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [-3, -59.5], farHand: [6, -59] },
-      { at: 0.92, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [21, 3], farHand: [27, 1] },
+      { at: 0, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [33, 8], farHand: [37, 6] },
+      { at: 0.06, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [33, 8], farHand: [37, 6] },
+      { at: 0.22, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [43, -19], farHand: [46, -21] },
+      { at: 0.31, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [35, -46], farHand: [38, -44] },
+      { at: 0.44, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [-3, -59.5], farHand: [6, -59] },
+      { at: 0.54, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [-3, -59.5], farHand: [6, -59] },
+      { at: 0.68, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [35, -46], farHand: [38, -44] },
+      { at: 0.78, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [43, -19], farHand: [46, -21] },
+      { at: 0.94, root: STAND, lean: 0, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [33, 8], farHand: [37, 6] },
     ],
     holds: {
       dumbbell: { grip: GRIP.dumbbells },
@@ -294,6 +299,22 @@ const MOVES: Readonly<Record<MoveId, Move>> = {
       { at: 0.63, root: [117.5, 130.6], lean: -3, curl: -2, head: -13, near: STAND_NEAR, far: STAND_FAR, hand: [-9, -58.4], farHand: [16, -57] },
       { at: 0.79, root: [115.5, 131], lean: 0, head: -3, near: STAND_NEAR, far: STAND_FAR, hand: [54, 6], farHand: [57, 0] },
       { at: 0.96, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [6, 58], farHand: [11, 57] },
+    ],
+  },
+  // Slow marching on the spot. The heel peels up first, and the opposite arm swings with the knee.
+  march: {
+    ms: 4000, still: 0.24, frame: [66, 30, 122, 206], space: 'shoulder', usual: 'none',
+    keys: [
+      { at: 0, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [7, 57.5], farHand: [10, 57] },
+      { at: 0.07, root: STAND, lean: 1, head: 0, near: [133, FLOOR, 30], far: STAND_FAR, hand: [1, 57.5], farHand: [18, 53] },
+      { at: 0.22, root: [116, 130.4], lean: -1, head: 0, near: inAir(153, 184, 14), far: STAND_FAR, hand: [-17, 53], farHand: [37, 26] },
+      { at: 0.28, root: [116, 130.4], lean: -1, head: 0, near: inAir(153, 184, 14), far: STAND_FAR, hand: [-17, 53], farHand: [37, 26] },
+      { at: 0.43, root: STAND, lean: 1, head: 0, near: [133, FLOOR, 16], far: STAND_FAR, hand: [1, 57.5], farHand: [18, 53] },
+      { at: 0.5, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: STAND_FAR, hand: [7, 57.5], farHand: [10, 57] },
+      { at: 0.57, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: [139, FAR_FLOOR, 30], hand: [15, 54.5], farHand: [3, 57.5] },
+      { at: 0.72, root: [116, 130.4], lean: -1, head: 0, near: STAND_NEAR, far: inAir(156, 180, 14), hand: [34, 28], farHand: [-14, 53] },
+      { at: 0.78, root: [116, 130.4], lean: -1, head: 0, near: STAND_NEAR, far: inAir(156, 180, 14), hand: [34, 28], farHand: [-14, 53] },
+      { at: 0.93, root: STAND, lean: 1, head: 0, near: STAND_NEAR, far: [139, FAR_FLOOR, 16], hand: [15, 54.5], farHand: [3, 57.5] },
     ],
   },
 };
