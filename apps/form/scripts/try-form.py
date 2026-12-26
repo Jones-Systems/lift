@@ -164,13 +164,18 @@ def command_matches_server(command, home, *, runtime=None, allow_launcher=False)
     command = command.strip()
     resolved_home = home.resolve()
     boundaries = re.compile(r'\s+(?=\S)')
+    env_prefix = '/usr/bin/env -i '
+    env_handoff = command.startswith(env_prefix)
 
     def matches_script(script, entry, *, allow_legacy=False):
         if not os.path.isabs(script):
             return False
         resolved_script = Path(os.path.realpath(script))
         if runtime is not None:
-            return resolved_script == runtime.resolve() / entry
+            if resolved_script != runtime.resolve() / entry:
+                return False
+            if not env_handoff:
+                return True
         depth = len(entry.parts)
         if resolved_script.parts[-depth:] != entry.parts:
             return False
@@ -191,6 +196,19 @@ def command_matches_server(command, home, *, runtime=None, allow_launcher=False)
     entry = Path('dist/src/cli.js')
     if not command.endswith(f'/{entry}'):
         return False
+    if env_handoff:
+        if not allow_launcher:
+            return False
+        arguments = command[len(env_prefix):]
+        # ps flattens spaces in the launcher's path settings and registration JSON.
+        settings = re.match(
+            r'(?:PATH=.*? HOME=.*? BETTER_AUTH_SECRET=\S+ FORM_DATABASE_PATH=.*? (?=FORM_BASE_URL=))?'
+            r'(?:[A-Za-z_]\w*=\S*\s+)*FORM_RELEASE_ID=\S+\s+'
+            r'(?:FORM_REGISTRATION=\{[^}]*\}\s+)?(?:[A-Za-z_]\w*=\S*\s+)*', arguments)
+        if settings is None:
+            return False
+        command = arguments[settings.end():]
+
     # ps leaves spaces in paths unquoted, so try each boundary between the two paths.
     for separator in boundaries.finditer(command):
         executable = command[:separator.start()]
@@ -198,7 +216,7 @@ def command_matches_server(command, home, *, runtime=None, allow_launcher=False)
         if executable != 'node' and (not os.path.isabs(executable) or os.path.basename(executable) != 'node'
                                      or has_program_prefix(executable)):
             continue
-        if matches_script(script, entry, allow_legacy=True):
+        if matches_script(script, entry, allow_legacy=not env_handoff):
             return True
     return False
 
@@ -302,10 +320,21 @@ def prune_previous_runtimes(home, runtime, previous_release_pid):
 def start_server(target):
     listen, origin = address(target)
     sha = capture(['git', 'rev-parse', '--verify', 'HEAD'], cwd=ROOT)
-    home = private(private(HOME) / target).resolve()
+    home_alias = private(private(HOME) / target)
+    home = home_alias.resolve()
     active_pid = home / 'server.pid'
-    staging = Path(tempfile.mkdtemp(prefix='api-build-', dir=home))
+    staging = None
+    previous_sigterm = signal.getsignal(signal.SIGTERM)
     try:
+        signal.signal(signal.SIGTERM, interrupt_on_sigterm)
+        # Defer SIGTERM until cleanup has the path returned by mkdtemp.
+        previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, set())
+        try:
+            signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+            staging = Path(tempfile.mkdtemp(prefix='api-build-', dir=home))
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+
         logs = Path(tempfile.mkdtemp(prefix=f'{sha[:12]}-', dir=private(home / 'logs')))
         source = staging / 'source'
         extract_commit(sha, staging / 'source.tar', source, 'services/api')
@@ -325,35 +354,35 @@ def start_server(target):
                 raise SystemExit(f'Another program already answers on {origin}')
             releases = private(home / 'api-releases').resolve()
             runtime = releases / logs.name
+            # build/lift looks for the caller's literal API path in ps.
+            runtime_alias = home_alias / 'api-releases' / logs.name
             runtime_pid = runtime / 'server.pid'
             next_pid = staging / 'next-server.pid'
             armed = runtime / LAUNCH_MARKER
-            previous_sigterm = signal.signal(signal.SIGTERM, signal.SIG_IGN)
             try:
-                try:
-                    signal.signal(signal.SIGTERM, interrupt_on_sigterm)
-                    ready.rename(runtime)
-                    armed.touch(mode=0o600)
-                    launch_server(target, listen, origin, sha, runtime)
-                    signal.signal(signal.SIGTERM, signal.SIG_IGN)
-                    next_pid.symlink_to(runtime_pid)
-                    os.replace(next_pid, active_pid)
-                finally:
-                    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                ready.rename(runtime)
+                armed.touch(mode=0o600)
+                launch_server(target, listen, origin, sha, runtime_alias)
+                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                next_pid.symlink_to(runtime_pid)
+                os.replace(next_pid, active_pid)
             finally:
-                try:
-                    # The PID swap commits the promotion even if interrupted just after the syscall.
-                    if active_pid.is_symlink() and active_pid.readlink() == runtime_pid:
-                        prune_previous_runtimes(home, runtime, previous_release_pid)
-                    else:
-                        armed.unlink(missing_ok=True)
-                        _stop_pid_file(runtime_pid, home)
-                        if runtime.is_dir():
-                            shutil.rmtree(runtime)
-                finally:
-                    signal.signal(signal.SIGTERM, previous_sigterm)
+                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                # The PID swap commits the promotion even if interrupted just after the syscall.
+                if active_pid.is_symlink() and active_pid.readlink() == runtime_pid:
+                    prune_previous_runtimes(home, runtime, previous_release_pid)
+                else:
+                    armed.unlink(missing_ok=True)
+                    _stop_pid_file(runtime_pid, home)
+                    if runtime.is_dir():
+                        shutil.rmtree(runtime)
     finally:
-        shutil.rmtree(staging)
+        try:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            if staging is not None:
+                shutil.rmtree(staging)
+        finally:
+            signal.signal(signal.SIGTERM, previous_sigterm)
     print(f'Test server is ready on {origin}\nCreate an account with test1@synthetic.invalid to '
           f'test10@synthetic.invalid and a password of 12 characters or more, such as {PASSWORD}')
 
@@ -376,7 +405,6 @@ def launch_owns_listener(runtime, target):
 
 def launch_server(target, listen, origin, sha, runtime):
     home = (HOME / target).resolve()
-    runtime = runtime.resolve()
     secret = home / 'secret'
     if not secret.exists():
         secret.touch(mode=0o600)

@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import shlex
 import shutil
 import socket
 import subprocess
@@ -140,7 +141,10 @@ class ListenerTest(unittest.TestCase):
     def test_pid_must_listen_on_the_port_from_this_runtime(self):
         with tempfile.TemporaryDirectory(prefix='try form listener ') as temporary, \
                 socket.socket() as listener, socket.socket() as unserved:
-            other_runtime = Path(temporary).resolve() / 'release'
+            home = Path(temporary).resolve() / 'sim'
+            releases = home / 'api-releases'
+            releases.mkdir(parents=True)
+            other_runtime = releases / 'release'
             runtime = other_runtime.with_name('release-other')
             listener.bind(('127.0.0.1', 0))
             listener.listen()
@@ -165,13 +169,16 @@ class ListenerTest(unittest.TestCase):
                         return subprocess.CompletedProcess(command, 0, stdout=process_command)
                     return subprocess_run(command, **kwargs)
 
-                with mock.patch.dict(form.PORTS, sim=port), mock.patch.object(form.subprocess, 'run', inspect):
+                with mock.patch.dict(form.PORTS, sim=port), mock.patch.object(form, 'HOME', home.parent), \
+                        mock.patch.object(form.subprocess, 'run', inspect):
                     self.assertTrue(form.launch_owns_listener(runtime, 'sim'))
                     self.assertFalse(form.launch_owns_listener(other_runtime, 'sim'))
                     form.PORTS['sim'] = unserved.getsockname()[1]
                     self.assertFalse(form.launch_owns_listener(runtime, 'sim'))
                     form.PORTS['sim'] = port
                     process_command = f'/bin/sh {alias}/Form test server.app/Contents/MacOS/server'
+                    self.assertFalse(form.launch_owns_listener(runtime, 'sim'))
+                    process_command = f'/usr/bin/env -i FORM_RELEASE_ID=fixture node {alias}/dist/src/cli.js'
                     self.assertFalse(form.launch_owns_listener(runtime, 'sim'))
                     process_command = f'/usr/bin/tail -f {runtime}/dist/src/cli.js'
                     self.assertFalse(form.launch_owns_listener(runtime, 'sim'))
@@ -263,9 +270,10 @@ class ServerTest(unittest.TestCase):
         self.assert_build_cleaned()
         self.assertEqual(launcher.call_args.args[2]['FORM_RELEASE_ID'], self.sha)
         runtime = (self.home / 'server.pid').resolve().parent
-        self.assertEqual(runtime, launcher.call_args.args[3])
+        launched_runtime = launcher.call_args.args[3]
+        self.assertEqual(runtime, launched_runtime.resolve())
         self.assertEqual(runtime.parent, self.home / 'api-releases')
-        self.owns_listener.assert_called_once_with(runtime, 'sim')
+        self.owns_listener.assert_called_once_with(launched_runtime, 'sim')
         self.assertFalse(os.path.lexists(self.home / 'api'))
         self.assertEqual((self.home / 'server.pid').readlink(), runtime / 'server.pid')
         self.assertTrue((runtime / '.launch-ready').is_file())
@@ -293,6 +301,49 @@ class ServerTest(unittest.TestCase):
         health.assert_not_called()
         self.assert_build_cleaned()
         self.assertEqual(previous.read_text(), 'previous install\n')
+
+    def test_sigterm_during_build_cleans_staging_and_restores_the_handler(self):
+        previous = self.previous_install()
+        prior_handler = mock.Mock(side_effect=AssertionError('build did not handle SIGTERM'))
+        handler = form.signal.signal(form.signal.SIGTERM, prior_handler)
+        self.addCleanup(form.signal.signal, form.signal.SIGTERM, handler)
+
+        def interrupt_build(command, **kwargs):
+            self.fake_command(command, **kwargs)
+            if command == ['npm', 'run', 'build:server']:
+                form.signal.raise_signal(form.signal.SIGTERM)
+
+        self.run.side_effect = interrupt_build
+        with mock.patch.object(form, '_stop_server') as stop, \
+                self.assertRaisesRegex(SystemExit, 'Interrupted by SIGTERM'):
+            form.start_server('sim')
+
+        stop.assert_not_called()
+        self.assert_build_cleaned()
+        self.assertEqual(list(self.home.glob('api-build-*')), [])
+        self.assertEqual(previous.read_text(), 'previous install\n')
+        self.assertIs(form.signal.getsignal(form.signal.SIGTERM), prior_handler)
+
+    def test_sigterm_during_staging_allocation_cleans_the_new_directory(self):
+        prior_handler = mock.Mock(side_effect=AssertionError('allocation did not handle SIGTERM'))
+        handler = form.signal.signal(form.signal.SIGTERM, prior_handler)
+        self.addCleanup(form.signal.signal, form.signal.SIGTERM, handler)
+        mask = form.signal.pthread_sigmask(form.signal.SIG_BLOCK, set())
+        mkdtemp = tempfile.mkdtemp
+
+        def interrupt_allocation(**kwargs):
+            staging = mkdtemp(**kwargs)
+            form.signal.raise_signal(form.signal.SIGTERM)
+            return staging
+
+        with mock.patch.object(tempfile, 'mkdtemp', side_effect=interrupt_allocation), \
+                self.assertRaisesRegex(SystemExit, 'Interrupted by SIGTERM'):
+            form.start_server('sim')
+
+        self.run.assert_not_called()
+        self.assertEqual(list(self.home.glob('api-build-*')), [])
+        self.assertIs(form.signal.getsignal(form.signal.SIGTERM), prior_handler)
+        self.assertEqual(form.signal.pthread_sigmask(form.signal.SIG_BLOCK, set()), mask)
 
     def test_failed_pid_swap_leaves_the_legacy_install_in_place(self):
         previous = self.previous_install()
@@ -346,7 +397,7 @@ class ServerTest(unittest.TestCase):
         def launch(command, **kwargs):
             nonlocal replacement
             if command[0] == 'open':
-                replacement = command[-1].parent
+                replacement = command[-1].parent.resolve()
                 (replacement / 'server.pid').write_text('456\n')
             self.fake_command(command, **kwargs)
 
@@ -416,7 +467,7 @@ class ServerTest(unittest.TestCase):
                 def run(command, **kwargs):
                     nonlocal runtime
                     if command[0] == 'open':
-                        runtime = command[-1].parent
+                        runtime = command[-1].parent.resolve()
                         self.assertTrue((runtime / '.launch-ready').is_file())
                         self.assertFalse(active_pid.is_symlink())
                         self.assertEqual(active_pid.read_text(), 'previous PID state\n')
@@ -513,7 +564,7 @@ class ServerTest(unittest.TestCase):
         def run(command, **kwargs):
             nonlocal runtime
             if command[0] == 'open':
-                runtime = command[-1].parent
+                runtime = command[-1].parent.resolve()
                 self.assertTrue((runtime / form.LAUNCH_MARKER).is_file())
                 form.signal.raise_signal(form.signal.SIGTERM)
             self.fake_command(command, **kwargs)
@@ -630,7 +681,7 @@ class ServerTest(unittest.TestCase):
 
         def fail_launch(_target, _listen, _origin, _sha, release):
             nonlocal runtime
-            runtime = release
+            runtime = release.resolve()
             (runtime / 'server.pid').write_text('123\n')
             raise OSError('test launch failure')
 
@@ -722,6 +773,65 @@ class ServerTest(unittest.TestCase):
         self.assertEqual((runtime / 'server.pid').read_text(), '123\n')
         self.assertEqual(cli.read_text(), 'committed source\n')
         self.assert_build_cleaned()
+
+    def test_rollback_waits_for_the_env_handoff_to_exit(self):
+        previous = self.previous_install()
+        subprocess_run = subprocess.run
+
+        for exited in (True, False):
+            with self.subTest(exited=exited):
+                runtime = None
+                handoff = None
+                node = self.root / 'node tools/bin/node' if exited else 'node'
+
+                def fail_launch(command, **kwargs):
+                    nonlocal runtime, handoff
+                    if command[0] == 'open':
+                        app = command[-1]
+                        runtime = app.parent.resolve()
+                        program = (app / 'Contents/MacOS/server').read_text()
+                        exec_line = next(line for line in program.splitlines() if line.startswith('exec '))
+                        argv = shlex.split(exec_line.partition(' </dev/null ')[0])[1:]
+                        handoff = ' '.join(argv)
+                        (runtime / 'server.pid').write_text('123\n')
+                        raise OSError('test launch failure')
+                    self.fake_command(command, **kwargs)
+
+                def inspect(command, **kwargs):
+                    if command[0] != 'ps':
+                        return subprocess_run(command, **kwargs)
+                    self.assertEqual(command[-1], '123')
+                    self.assertFalse((runtime / form.LAUNCH_MARKER).exists())
+                    return subprocess.CompletedProcess(command, 0, stdout=handoff)
+
+                def check_wait(seconds):
+                    self.assertEqual(seconds, 0.1)
+                    self.assertEqual((runtime / 'server.pid').read_text(), '123\n')
+                    self.assertTrue((runtime / 'dist/src/cli.js').is_file())
+
+                self.run.reset_mock()
+                self.run.side_effect = fail_launch
+                error, message = (OSError, 'test launch failure') if exited else (SystemExit, 'did not stop')
+                probes = [None, None, ProcessLookupError if exited else None]
+                with mock.patch.object(form.subprocess, 'run', side_effect=inspect), \
+                        mock.patch.object(form.shutil, 'which', return_value=str(node)), \
+                        mock.patch.object(form, 'health', return_value=None), \
+                        mock.patch.object(form.os, 'kill', side_effect=probes) as kill, \
+                        mock.patch.object(form.time, 'monotonic', side_effect=[0, 1, 10]), \
+                        mock.patch.object(form.time, 'sleep', side_effect=check_wait) as wait, \
+                        self.assertRaisesRegex(error, message):
+                    form.start_server('sim')
+
+                self.assertEqual(kill.call_args_list, [mock.call(123, form.signal.SIGTERM), mock.call(123, 0),
+                                                       mock.call(123, 0)])
+                wait.assert_called_once_with(0.1)
+                self.assertFalse(os.path.lexists(self.home / 'server.pid'))
+                self.assertEqual(runtime.exists(), not exited)
+                if not exited:
+                    self.assertEqual((runtime / 'server.pid').read_text(), '123\n')
+                    self.assertEqual((runtime / 'dist/src/cli.js').read_text(), 'committed source\n')
+                self.assertEqual(previous.read_text(), 'previous install\n')
+                self.assert_build_cleaned()
 
     def test_overlapping_api_builds_keep_separate_logs(self):
         logs = []
@@ -845,6 +955,38 @@ class ServerTest(unittest.TestCase):
 
                     self.assertEqual(kill.call_args_list, [mock.call(123, form.signal.SIGTERM), mock.call(123, 0)])
                     self.assertFalse(pid.exists())
+
+    def test_start_preserves_the_home_alias_and_stop_accepts_either_path(self):
+        alias = form.HOME
+        node = self.root / 'node tools/bin/node'
+        with mock.patch.object(form, 'launcher', wraps=form.launcher) as launcher, \
+                mock.patch.object(form.shutil, 'which', return_value=str(node)), \
+                mock.patch.object(form, 'health', side_effect=[None, {'release': self.sha}]):
+            form.start_server('sim')
+
+        pid = self.home / 'server.pid'
+        runtime = pid.readlink().parent
+        runtime_alias = alias / 'sim/api-releases' / runtime.name
+        launched = launcher.call_args.args[1]
+        self.assertEqual(launched, [str(node), runtime_alias / 'dist/src/cli.js'])
+        self.assertEqual(launcher.call_args.args[3], runtime_alias)
+        command = ' '.join(map(str, launched))
+        self.assertIn(str(alias / 'sim/api'), command)
+        running = subprocess.CompletedProcess(['ps'], 0, stdout=command)
+
+        for configured in (alias, alias.resolve()):
+            with self.subTest(configured=configured):
+                (runtime / 'server.pid').write_text('123\n')
+                if not pid.is_symlink():
+                    pid.symlink_to(runtime / 'server.pid')
+                with mock.patch.object(form, 'HOME', configured), \
+                        mock.patch.object(form.subprocess, 'run', return_value=running), \
+                        mock.patch.object(form.os, 'kill', side_effect=[None, ProcessLookupError]) as kill:
+                    form.stop_server('sim')
+
+                self.assertEqual(kill.call_args_list, [mock.call(123, form.signal.SIGTERM), mock.call(123, 0)])
+                self.assertFalse(os.path.lexists(pid))
+                self.assertFalse((runtime / 'server.pid').exists())
 
     def test_launcher_command_matches_its_exact_release_for_stop_only(self):
         runtime = self.home / 'api-releases/current'
@@ -995,7 +1137,14 @@ class ServerTest(unittest.TestCase):
                     f'/opt/homebrew/bin/node {script} extra',
                     f'/opt/homebrew/bin/node {release}/nested/dist/src/cli.js',
                     f'/usr/bin/tail -f {launcher}', f'cat {launcher}', f'/bin/cat {launcher}',
-                    f'/bin/sh -c {launcher}', f'/bin/sh {launcher} extra')
+                    f'/bin/sh -c {launcher}', f'/bin/sh {launcher} extra',
+                    f'/usr/bin/env -i HOME={self.root} node {script}',
+                    f'/usr/bin/env -i OTHER_FORM_RELEASE_ID={self.sha} node {script}',
+                    f'/usr/bin/env -ix FORM_RELEASE_ID={self.sha} node {script}',
+                    f'/usr/bin/env -i FORM_RELEASE_ID={self.sha} /usr/bin/tail -f {script}',
+                    f'/usr/bin/env -i FORM_RELEASE_ID={self.sha} tail -f /opt/homebrew/bin/node {script}',
+                    f'/usr/bin/env -i PATH=/usr/bin tail -f FORM_RELEASE_ID={self.sha} node {script}',
+                    f'/usr/bin/env -i FORM_RELEASE_ID={self.sha} node {self.home}/api/dist/src/cli.js')
         for command in commands:
             with self.subTest(command=command):
                 pid.write_text('123\n')
