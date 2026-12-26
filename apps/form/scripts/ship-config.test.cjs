@@ -114,6 +114,18 @@ test('external overlay works for internal Release builds and environment overrid
   assert.equal(base.ios.infoPlist.ITSAppUsesNonExemptEncryption, false);
 });
 
+test('HTTP overlays require an explicit development host or canonical shared address', t => {
+  const config = host => formShipConfig(base, overlayFile(t, { extra: { apiBaseUrl: `http://${host}:8080` } }));
+  for (const host of ['localhost', '127.0.0.1', ['example', 'ts', 'net'].join('.'),
+    [100, 64, 0, 0].join('.'), [100, 127, 255, 255].join('.')]) {
+    assert.doesNotThrow(() => config(host));
+  }
+  for (const host of ['100.64.example.com', '100.63.255.255', '100.128.0.0', '100.64.999.1',
+    '100.64.1.256', '100.64.01.2', '100.64.1', [100, 64, 1, 2, 'example.com'].join('.')]) {
+    assert.throws(() => config(host), /apiBaseUrl/);
+  }
+});
+
 test('overlay schema and path fail closed without displaying values', t => {
   for (const invalid of [null, { plugins: [] }, { ios: { entitlements: {} } },
     { ios: { infoPlist: { ITSAppUsesNonExemptEncryption: 'false' } } },

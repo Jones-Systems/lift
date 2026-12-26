@@ -1,4 +1,5 @@
 const { existsSync, readFileSync, realpathSync, statSync } = require('node:fs');
+const { isIPv4 } = require('node:net');
 const path = require('node:path');
 
 const app = path.resolve(__dirname, '..');
@@ -33,7 +34,8 @@ function apiOrigin(value) {
   if (typeof value !== 'string') return false;
   try {
     const url = new URL(value);
-    const local = /^(?:localhost|127\.0\.0\.1)$|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|\.ts\.net$/.test(url.hostname);
+    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1' || /\.ts\.net$/.test(url.hostname) ||
+      (isIPv4(url.hostname) && /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(url.hostname));
     return (url.protocol === 'https:' || (url.protocol === 'http:' && local)) &&
       value.replace(/\/$/, '') === url.origin;
   } catch {

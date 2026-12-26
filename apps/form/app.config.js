@@ -42,7 +42,7 @@ function requirePublicOrigin(value) {
     fail('EXPO_PUBLIC_FORM_API_URL must be an exact origin without credentials, path, query or fragment');
   }
   // A dotted name ending in a letter label excludes localhost, bare host names and every IP literal.
-  if (!/\.[a-z][a-z0-9-]*$/.test(url.hostname) || /\.(?:local|localhost|internal)$/.test(url.hostname)) {
+  if (!/\.[a-z][a-z0-9-]*$/.test(url.hostname) || /\.(?:local|localhost|internal|ts\.net)$/.test(url.hostname)) {
     fail('a release build requires a public host name in EXPO_PUBLIC_FORM_API_URL');
   }
 }
