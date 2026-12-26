@@ -2,20 +2,56 @@
   "code": "S5",
   "title": "Second Wind",
   "state": "draft",
-  "summary": "A warm website for people coming back to strength, where one breeze moves through the page and the real app changes beside you.",
+  "summary": "A warm website for people coming back to strength, where one breeze moves through the page and the app's own screens change beside you.",
   "changes": [
     "The page opens in a sunlit room with the app itself: a breeze blows the 35-minute plan away and shows the 20-minute one.",
     "The example session hangs on a washing line, where longer cloth means more minutes. Say you only have 20 and the carry sails over to Friday.",
-    "Four people show what the app works, body part by body part. Pick one and the app screen follows.",
-    "Pick the starting point that sounds like you: a window opens and the app changes in place.",
-    "The switcher to other designs is gone from the header.",
-    "The evening part of the page and the inner pages are still being rebuilt. This is a draft."
+    "Four people show what the app works, body part by body part, and three windows let you pick the starting point that sounds like you.",
+    "The week is a string of lanterns. Pick a day, or ask for less time, and the app screen changes in place.",
+    "Log a set and a leaf grows, a figure does a repetition and today's progress rises.",
+    "Every other page is redrawn to match, and the switcher to other designs is gone from the header."
   ],
   "build": "cd apps/form-website && node build.mjs build/s5 (output folder: apps/form-website/build/s5)",
   "screens": [
     {
       "title": "Home",
       "path": "variations/second-wind/"
+    },
+    {
+      "title": "How it works",
+      "path": "variations/second-wind/how-it-works/"
+    },
+    {
+      "title": "Use cases",
+      "path": "variations/second-wind/use-cases/"
+    },
+    {
+      "title": "Use case: strength around real life",
+      "path": "variations/second-wind/use-cases/everyday-strength/"
+    },
+    {
+      "title": "Use case: movement after weight loss",
+      "path": "variations/second-wind/use-cases/movement-after-weight-loss/"
+    },
+    {
+      "title": "Use case: returning to movement",
+      "path": "variations/second-wind/use-cases/returning-to-movement/"
+    },
+    {
+      "title": "Journal",
+      "path": "variations/second-wind/journal/"
+    },
+    {
+      "title": "Article: Before your first strength plan: questions worth asking",
+      "path": "variations/second-wind/journal/before-your-first-strength-plan/"
+    },
+    {
+      "title": "Privacy and choices",
+      "path": "variations/second-wind/privacy/"
+    },
+    {
+      "title": "Account availability",
+      "path": "variations/second-wind/account/"
     }
   ]
 }

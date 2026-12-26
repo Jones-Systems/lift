@@ -40,7 +40,7 @@ export const screens = {
     const carried = day === 'fri' && state.mode !== 'calm' && Number(state.minutes) === 20;
     const body = !kind
       ? `<div class="sw-app-rest">${figure('stand')}<p class="sw-app-mid">${name} is a rest day.</p><p>${next ? `Your next session is ${next[2]}.` : 'A new week starts on Monday.'}</p></div>`
-      : `<p class="sw-app-mid">${esc(session.title)}</p><p class="sw-app-meta">${kind === 'done' ? 'Recorded. ' : ''}${esc(facts(session))}</p>${carried ? '<p class="sw-app-note">Wednesday’s carry lands here too.</p>' : ''}${own && day === 'wed' && session.changed ? `<p class="sw-app-note">${esc(session.why[0])}</p>` : ''}${pieces(session)}`;
+      : `<p class="sw-app-mid">${esc(session.title)}</p><p class="sw-app-meta">${kind === 'done' ? 'Recorded. ' : ''}${esc(facts(session))}</p>${carried ? '<p class="sw-app-note">Wednesday’s carry lands here too.</p>' : ''}${own && day === 'wed' && session.changed ? `<p class="sw-app-note">${esc(session.why.find(line => state.equipment !== 'dumbbells' && Number(state.minutes) === 35 && /^With /.test(line)) ?? session.why[0])}</p>` : ''}${pieces(session)}`;
     return screen('plan', 'Plan', name, `${strip(state, day)}${body}`);
   },
   workout(state, {move = 'squat', done = 1} = {}) {
