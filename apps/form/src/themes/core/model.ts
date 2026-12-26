@@ -102,7 +102,7 @@ export function samplePlan(): PlannedWorkout[] {
       item('mon-3', 'wall-push-up', [[12, 0], [12, 0]]),
       item('mon-4', 'bicep-curl', [[10, 6], [10, 6]]),
     ] },
-    { id: 'wed2', day: 7, title: 'Full-body strength', note: 'The same five, a touch stronger.', items: [
+    { id: 'wed2', day: 7, title: 'Full-body strength', note: 'Old friends, a touch heavier.', items: [
       item('wed2-1', 'goblet-squat', [[10, 12], [10, 12], [8, 14]]),
       item('wed2-2', 'floor-press', [[10, 8], [10, 9], [8, 9]]),
       item('wed2-3', 'one-arm-row', [[12, 10], [12, 12], [10, 12]]),

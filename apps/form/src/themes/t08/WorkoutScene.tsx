@@ -3,8 +3,9 @@
 import { memo, useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
-import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import { blot, brushStroke, c, DECIDED, InkDraw, jitter, noise, paint, smooth, useFlip, useMotion, wobbleCircle, type Point } from './kit';
+import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { blot, brushStroke, c, InkDraw, jitter, noise, paint, smooth, useFlip, useMotion, wobbleCircle, type Point } from './kit';
+import { landing, stroke } from './ease';
 import { useShowing } from './WorkoutParts';
 
 /* ---------------- the land ---------------- */
@@ -208,10 +209,11 @@ export function FinishScene({ w, h }: { w: number; h: number }) {
   const risen = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => {
     if (reduceMotion) { laid.value = 1; risen.value = 1; return; }
-    laid.value = withTiming(1, { duration: LAID_MS, easing: Easing.inOut(Easing.quad) });
-    risen.value = withDelay(260, withTiming(1, { duration: 1500, easing: DECIDED }));
+    laid.value = withTiming(1, { duration: LAID_MS, easing: stroke });
+    risen.value = withDelay(260, withTiming(1, { duration: 1500, easing: landing }));
   }, [reduceMotion, laid, risen]);
-  const page = useFlip(!reduceMotion);
+  const { ref, showing } = useShowing(!reduceMotion);
+  const page = useFlip(!reduceMotion && showing);
   const wind = reduceMotion ? 0.6 : Math.round((Math.sin(page / 9) + Math.sin(page / 23) * 0.8) * 3) / 2;
   const front = useAnimatedStyle(() => ({ opacity: laid.value >= 1 ? 0 : 1, transform: [{ translateX: laid.value * w }] }));
   const sun = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - risen.value) * h * 0.34 }, { scale: 0.86 + risen.value * 0.14 }] }));
@@ -222,7 +224,7 @@ export function FinishScene({ w, h }: { w: number; h: number }) {
   const r = h * 0.25;
   const [x, y] = [w * 0.47, h * 0.34];
   return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, styles.pane]}>
+    <View ref={ref} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, styles.pane]}>
       <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
         <Defs><ClipPath id="t08-finish-sky"><Path d={sheet} /></ClipPath></Defs>
         <Path d={sheet} fill={paint.honey.wash} fillOpacity={0.9} />

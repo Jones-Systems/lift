@@ -14,7 +14,6 @@ import { PlanTrail, type EditActions } from './PlanTrail';
 import { PlanWeek } from './PlanWeek';
 import { countWord } from './words';
 
-export { Choices };
 
 export default function Plan({ app }: ScreenProps) {
   const { state, act } = app;

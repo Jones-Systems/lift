@@ -15,16 +15,19 @@ export default function WorkoutReady({ app }: ScreenProps) {
   const workout = readyWorkout(state);
   const days = [...state.plan].sort((a, b) => a.day - b.day);
   const { height } = useWindowDimensions();
+  const { large } = useThemeText();
   const { top, bottom } = useShell();
   const [head, onHead] = useBox();
   const was = useRef({ id: workout.id, day: workout.day, way: 1 as 1 | -1 });
   if (was.current.id !== workout.id) was.current = { id: workout.id, day: workout.day, way: workout.day >= was.current.day ? 1 : -1 };
   const again = workout.day === 0 && doneOn(state, 0).some((entry) => entry.kind === 'workout' && entry.title === workout.title);
+  // At larger text only Start stays pinned, so the words above it keep their room.
+  const notNow = <BrushButton variant="quiet" label="Not now" onPress={() => act({ type: 'tab', to: 'today' })} />;
   return (
     <Page name="workout" style={styles.page} footer={(
       <View style={styles.footer}>
-        <BrushButton label="Start workout" icon="play" accessibilityHint={`Starts ${workout.title.toLowerCase()}`} onPress={() => act({ type: 'start', now: Date.now() })} style={styles.start} />
-        <BrushButton variant="quiet" label="Not now" onPress={() => act({ type: 'tab', to: 'today' })} />
+        <BrushButton label="Start workout" icon={large ? undefined : 'play'} accessibilityHint={`Starts ${workout.title.toLowerCase()}`} onPress={() => act({ type: 'start', now: Date.now() })} style={styles.start} />
+        {large ? null : notNow}
       </View>
     )}>
       <View accessibilityRole="radiogroup" accessibilityLabel="Pick a planned workout" style={styles.days}>
@@ -51,6 +54,7 @@ export default function WorkoutReady({ app }: ScreenProps) {
         </View>
       </PageTurn>
       <BrushButton variant="quiet" icon="pencil" iconSize={20} label="Change this page" accessibilityHint="Opens this day in your plan" onPress={() => { act({ type: 'select-day', day: workout.day }); act({ type: 'tab', to: 'plan' }); }} style={styles.change} />
+      {large ? notNow : null}
     </Page>
   );
 }
@@ -77,7 +81,7 @@ function Movements({ workout, room }: { workout: PlannedWorkout; /** Height left
   // Everything in the workout is in view above the buttons, however short the phone; a long list scrolls.
   const row = Math.max(sp[60], Math.min(sp[112], (room - LEAN) / items.length));
   // Neighbours stand on opposite sides, so a figure can be taller than its own row.
-  const art = Math.round(Math.min(row * (large ? 1.1 : 1.38), sp[140]));
+  const art = large ? sp[96] : Math.round(Math.min(row * 1.38, sp[140]));
   const trail = useMemo(() => {
     if (!box.h || large) return '';
     const step = box.h / items.length;
@@ -97,7 +101,7 @@ function Movements({ workout, room }: { workout: PlannedWorkout; /** Height left
         return (
           <Reveal key={item.key} index={i} tilt={left ? -3 : 3}>
             <View accessible accessibilityLabel={`${EXERCISES[exerciseId].name}, ${itemSummary(item)}`} style={[styles.stop, left ? null : styles.flip, { minHeight: row }]}>
-              <View style={{ width: art, marginVertical: (row - art) / 2 }}>
+              <View style={{ width: art, marginVertical: large ? 0 : (row - art) / 2 }}>
                 <Blot w={art * 1.04} h={wash} tone={areaPaint(exerciseId)} seed={i * 3 + 4} rough={0.14} splash={false} delay={i * 70} style={[styles.wash, { bottom: art * 0.06 }]} />
                 <Sketch exerciseId={exerciseId} size={art} square playing={item === showing} />
               </View>
@@ -126,5 +130,5 @@ const styles = StyleSheet.create({
   flip: { flexDirection: 'row-reverse' },
   wash: { position: 'absolute' },
   words: { flexShrink: 1, backgroundColor: c.paper, borderRadius: sp[12], paddingVertical: sp[4] },
-  change: { alignSelf: 'flex-start', marginLeft: -sp[8], marginTop: sp[4] },
+  change: { alignSelf: 'flex-start', marginLeft: -sp[8], marginTop: sp[24] },
 });

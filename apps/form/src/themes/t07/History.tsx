@@ -1,5 +1,5 @@
 // History: everything done, newest first, easy to run an eye down. Each workout is a ribbon of its movements' colours, each
-// snack a ball. The heading floods with a movement's hue when the list is narrowed to it.
+// snack one round mark. The heading floods with a movement's hue when the list is narrowed to it.
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { dateOf, entryVolume, liftedExercises, metricText, type HistoryEntry } from '../core/history';

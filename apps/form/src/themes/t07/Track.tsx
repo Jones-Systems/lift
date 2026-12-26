@@ -78,7 +78,7 @@ function Ball({ item, current, finished, tight }: { item: SessionItem; current: 
   );
 }
 
-/** A set: faint until done, then a full dot. A set logged in the workout flies here from its ball, drops, squashes and rings. */
+/** A set: an open ring until done, then a full dot. A set logged in the workout flies here from its ball, drops, squashes and rings. */
 function Dot({ done, here, ink, from }: { done: boolean; here: boolean; ink: string; from?: RefObject<Launch | null> }) {
   const calm = useCalm();
   const place = useRef<View | null>(null);
@@ -113,7 +113,7 @@ function Dot({ done, here, ink, from }: { done: boolean; here: boolean; ink: str
   }));
   return (
     <View ref={place} collapsable={false} style={s.place}>
-      <Reanimated.View style={[s.dot, { backgroundColor: ink, opacity: done || here ? fade.full : fade.ghost }, here && !done && [s.here, { borderColor: ink }], move]} />
+      <Reanimated.View style={[s.dot, { borderColor: ink }, done ? { backgroundColor: ink } : here && s.here, move]} />
       <Splash beat={landed} color={ink} size={sp[40]} />
     </View>
   );
@@ -129,6 +129,6 @@ const s = StyleSheet.create({
   ball: { width: BIG, height: BIG, borderRadius: BIG / 2, alignItems: 'center', justifyContent: 'center', borderWidth: sp[3], borderColor: c.white, overflow: 'hidden' },
   dots: { flex: 1, minWidth: DOT, flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center' },
   place: { width: DOT, height: DOT, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
+  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: sp[2] },
   here: { width: sp[16], height: sp[16], borderRadius: sp[8], borderWidth: sp[4], backgroundColor: c.white },
 });

@@ -1,27 +1,37 @@
 // The running workout: one header that never leaves (time, pause, the track) and, under it, the set, the rest or the pause.
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { EXERCISES } from '../core/library';
 import { currentItem, elapsedClock, elapsedMs, type Session } from '../core/model';
 import { useThemeText, type FormApp } from '../core/useFormApp';
 import { Round, Txt, useShell, useShellLook } from './kit';
-import { c, hueOf, sp } from './tokens';
+import { c, hueOf, sp, type Hue } from './tokens';
 import { Track, type Launch } from './Track';
 import { WorkoutActive } from './WorkoutActive';
-import { Liquid } from './WorkoutLiquid';
+import { useCurtain, type Cover } from './WorkoutCurtain';
+import { levels, Liquid } from './WorkoutLiquid';
 import { WorkoutPaused } from './WorkoutPaused';
 import { WorkoutRest } from './WorkoutRest';
 import { WorkoutSwap } from './WorkoutSwap';
 
-export function WorkoutLive({ app, session }: { app: FormApp; session: Session }) {
+type Scene = { key: string; phase: Session['phase']; ground: string; tone: Hue; rested: Hue };
+
+/** `white` is where the page before was white, when this one opened out of it. */
+export function WorkoutLive({ app, session, white }: { app: FormApp; session: Session; white: number | null }) {
   const { top } = useShell();
+  const { height } = useWindowDimensions();
   const { act, state, now } = app;
   const { large } = useThemeText();
   const { phase } = session;
   const item = currentItem(session);
   const tone = hueOf(item.exerciseId);
-  const ink = phase === 'rest' ? c.ink : tone.on;
-  const [head, setHead] = useState<number>(top + sp[104]);
+  const last = session.last ? session.items[session.last.item] : item;
+  const rested = hueOf(last.exerciseId);
+  // Working is the movement's own colour, resting its pale side, and paused the same colour with the lights down.
+  const ground = phase === 'rest' ? rested.wash : phase === 'paused' ? tone.deep : tone.base;
+  const ink = phase === 'rest' ? c.ink : phase === 'paused' ? c.white : tone.on;
+  // The buttons' row, and the track under it except while paused. Known, not measured, so a change of colour starts in the right place.
+  const head = top + (phase === 'paused' ? sp[48] : sp[96]);
   const [swapping, setSwapping] = useState(false);
   const launch = useRef<Launch | null>(null);
   /** Tapped twice in a row, a liquid splash each time. */
@@ -37,11 +47,19 @@ export function WorkoutLive({ app, session }: { app: FormApp; session: Session }
     act({ type: 'go-to', at: { item: n, set: open < 0 ? session.items[n].sets.length - 1 : open } });
   };
   const time = elapsedClock(elapsedMs(session, now));
-  const last = session.last ? session.items[session.last.item] : item;
+  const room = height - head;
+  const coverOf = (was: Scene): Cover | null => {
+    if (was.phase !== 'rest') return phase === 'rest' && was.ground === rested.base ? null : { bands: [{ color: was.ground, to: room }], up: was.phase === 'paused' };
+    const { old, next } = levels(session, was.rested === was.tone, room);
+    const bands = [{ color: was.ground, to: old }, { color: was.rested.base, to: next }];
+    return phase === 'paused' ? { bands: [...bands, { color: was.tone.base, to: room }] } : { bands, up: true };
+  };
+  const scene: Scene = { key: `${phase} ${ground}`, phase, ground, tone, rested };
+  const curtain = useCurtain(scene, head, coverOf, white === null ? null : { from: Math.max(0, white - head), bands: [{ color: c.paper, to: height - Math.max(head, white) }] });
   return (
-    <View style={s.fill}>
-      <Liquid session={session} from={hueOf(last.exerciseId)} to={tone} head={head} stir={stir} />
-      <View style={[s.head, { paddingTop: top }]} onLayout={(e) => setHead(e.nativeEvent.layout.height)}>
+    <View style={[s.fill, { backgroundColor: ground }]}>
+      {phase === 'rest' ? <Liquid session={session} from={rested} to={tone} head={head} stir={stir} /> : null}
+      <View style={[s.head, { paddingTop: top }]}>
         <View style={s.bar}>
           <Round icon="down" label="Back to Today, workout keeps going" size={sp[48]} fill={c.white} onPress={() => act({ type: 'tab', to: 'today' })} />
           <Txt role="heading" color={ink} align="center" label={`${time} so far`} style={s.time}>{time}</Txt>
@@ -52,6 +70,7 @@ export function WorkoutLive({ app, session }: { app: FormApp; session: Session }
       {phase === 'work' ? <WorkoutActive app={app} session={session} launch={launch} onSwap={() => setSwapping(true)} large={large} />
         : phase === 'rest' ? <WorkoutRest app={app} session={session} onStir={() => setStir((n) => n + 1)} />
           : <WorkoutPaused app={app} session={session} onSwap={() => setSwapping(true)} />}
+      {curtain}
       {swapping ? (
         <WorkoutSwap item={item} onClose={() => setSwapping(false)} onPick={(exerciseId) => {
           act({ type: 'swap-now', exerciseId });

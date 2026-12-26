@@ -7,6 +7,8 @@ type Check = () => void;
 const Watch = createContext<{ add: (check: Check) => () => void } | null>(null);
 /** An item counts as seen once this share of the window height is above its top edge plus a little of itself. */
 const LINE = 0.9;
+/** What sits below the line but on the screen gets its turn after this, since a page that fits may never scroll. */
+const PATIENCE_MS = 900;
 
 export function InViewScroll({ children, onScroll, innerRef, ...rest }: ScrollViewProps & { children: ReactNode; innerRef?: React.Ref<ScrollView> }) {
   const checks = useRef(new Set<Check>());
@@ -27,14 +29,16 @@ export function useInView(): { ref: React.RefObject<View | null>; onLayout: () =
   const { height } = useWindowDimensions();
   const ref = useRef<View | null>(null);
   const [seen, setSeen] = useState(watch === null);
-  const check = useCallback(() => {
-    ref.current?.measureInWindow((_x, y, _w, h) => { if (Number.isFinite(y) && y + Math.min(h, 60) * 0.5 < height * LINE) setSeen(true); });
+  const look = useCallback((line: number) => {
+    ref.current?.measureInWindow((_x, y, _w, h) => { if (Number.isFinite(y) && y + Math.min(h, 60) * 0.5 < height * line) setSeen(true); });
   }, [height]);
+  const check = useCallback(() => look(LINE), [look]);
   useEffect(() => {
     if (seen || !watch) return undefined;
     const remove = watch.add(check);
     const frame = requestAnimationFrame(check);
-    return () => { remove(); cancelAnimationFrame(frame); };
-  }, [seen, watch, check]);
+    const late = setTimeout(() => look(1), PATIENCE_MS);
+    return () => { remove(); cancelAnimationFrame(frame); clearTimeout(late); };
+  }, [seen, watch, check, look]);
   return { ref, onLayout: check, seen };
 }

@@ -1,5 +1,5 @@
 // One thing the person did. A workout is a thick ribbon made of its movements' colours, by their share of the sets; an
-// exercise snack is a single ball. A tap fans the movements out from under the ribbon.
+// exercise snack is one small round mark. A tap fans the movements out from under the ribbon.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
@@ -81,7 +81,7 @@ function Movement({ item, order, shift, snack }: { item: HistoryItem; order: num
   const calm = useCalm();
   const tone = hueOf(item.exerciseId);
   const out = useSharedValue(calm ? 1 : 0);
-  useEffect(() => { out.value = calm ? 1 : withDelay(order * 35, withSpring(1, springOf('swing'))); }, [calm, order, out]);
+  useEffect(() => { out.value = calm ? 1 : withDelay(order * 35, withSpring(1, springOf('heavy'))); }, [calm, order, out]);
   // Comes from where its colour sits in the ribbon above.
   const fan = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - out.value) * -(order + 1) * sp[52] }, { translateX: (1 - out.value) * shift * sp[200] }, { scaleX: 0.55 + 0.45 * out.value }] }));
   const volume = itemVolume(item);

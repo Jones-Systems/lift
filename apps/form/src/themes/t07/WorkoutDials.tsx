@@ -1,11 +1,11 @@
 // The numbers of the set being done, huge, each with a rocker: up for more, down for less, held to keep going.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { EXERCISES, loadText, numberText, repsText } from '../core/library';
 import type { SessionItem, SessionSet } from '../core/model';
-import { Glyph, Roll, springOf, Txt, useCalm } from './kit';
-import { c, fade, radius, sp, type Hue } from './tokens';
+import { focusRing, Glyph, keyboardFocus, Roll, springOf, Txt, useCalm } from './kit';
+import { c, fade, sp, type Hue } from './tokens';
 
 type Change = (field: 'reps' | 'kg', direction: 1 | -1) => void;
 
@@ -49,6 +49,7 @@ const REPEAT_MS = 110;
 function Rocker({ what, now, least, onChange }: { what: string; now: string; least: boolean; onChange: (direction: 1 | -1) => void }) {
   const calm = useCalm();
   const lean = useSharedValue(0);
+  const [focused, setFocused] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   // A held key keeps calling the newest handler, whose value has moved on since the press began.
   const change = useRef(onChange);
@@ -57,13 +58,14 @@ function Rocker({ what, now, least, onChange }: { what: string; now: string; lea
   useEffect(() => stop, []);
   const rock = useAnimatedStyle(() => ({ transform: [{ translateY: -lean.value * 5 }, { rotate: `${lean.value * 5}deg` }, { scaleX: 1 + Math.abs(lean.value) * 0.05 }] }));
   const key = (direction: 1 | -1) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${direction > 0 ? 'More' : 'Less'} ${what}, now ${now}`} disabled={direction < 0 && least}
+    <Pressable accessibilityRole="button" accessibilityLabel={`${direction > 0 ? 'More' : what === 'weight' ? 'Less' : 'Fewer'} ${what}, now ${now}`} disabled={direction < 0 && least}
       accessibilityState={{ disabled: direction < 0 && least }} delayLongPress={HOLD_MS} onPress={() => onChange(direction)}
       onLongPress={() => { stop(); change.current(direction); timer.current = setInterval(() => change.current(direction), REPEAT_MS); }}
       onPressIn={() => { lean.value = calm ? 0 : withTiming(direction, { duration: 60, reduceMotion: ReduceMotion.Never }); }}
       onPressOut={() => { stop(); lean.value = calm ? 0 : withSpring(0, springOf('bounce')); }}
-      style={({ pressed }) => [s.key, pressed && s.keyDown, direction < 0 && least && s.keyOff]}>
-      <Glyph name={direction > 0 ? 'plus' : 'minus'} size={28} color={c.ink} weight={3.4} />
+      onFocus={(e) => setFocused(keyboardFocus(e) ? direction : 0)} onBlur={() => setFocused(0)}
+      style={({ pressed }) => [s.key, direction > 0 ? s.keyUp : s.keyLow, pressed && s.keyDown, focused === direction && [focusRing, s.keyFront]]}>
+      <View style={direction < 0 && least ? s.keyOff : null}><Glyph name={direction > 0 ? 'plus' : 'minus'} size={28} color={c.ink} weight={3.4} /></View>
     </Pressable>
   );
   return <Reanimated.View style={[s.rocker, rock]}>{key(1)}{key(-1)}</Reanimated.View>;
@@ -76,8 +78,11 @@ const s = StyleSheet.create({
   dialWide: { flexGrow: 1 },
   figure: { flexGrow: 1, minWidth: sp[88], alignItems: 'center' },
   slim: { minWidth: sp[60] },
-  rocker: { width: sp[60], borderRadius: radius.pill, backgroundColor: c.white, overflow: 'hidden' },
-  key: { height: sp[56], alignItems: 'center', justifyContent: 'center' },
+  rocker: { width: sp[60] },
+  key: { height: sp[56], alignItems: 'center', justifyContent: 'center', backgroundColor: c.white },
+  keyUp: { borderTopLeftRadius: sp[30], borderTopRightRadius: sp[30] },
+  keyLow: { borderBottomLeftRadius: sp[30], borderBottomRightRadius: sp[30] },
+  keyFront: { zIndex: 1 },
   keyDown: { backgroundColor: c.mistDeep },
   keyOff: { opacity: fade.ghost },
 });

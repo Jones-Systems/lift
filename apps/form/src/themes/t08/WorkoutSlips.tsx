@@ -2,10 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { loadText, repsText, setText } from '../core/library';
 import type { SessionItem, SessionSet } from '../core/model';
 import { areaColor, areaPaint, blot, c, Doodle, jitter, PaperCard, PencilCircle, Reveal, sp, Stamp, Tap, Txt, useBox, useMotion } from './kit';
+import { stroke } from './ease';
 import { WRITE_MS } from './WorkoutParts';
 
 const SLIP = sp[96];
@@ -42,7 +43,7 @@ function Slip({ item, set, n, here, compact, onPress }: { item: SessionItem; set
     was.current = done;
     if (!fresh || reduceMotion) { pen.value = 1; setStamped(done); return undefined; }
     pen.value = 0;
-    pen.value = withTiming(1, { duration: WRITE_MS, easing: Easing.inOut(Easing.quad) });
+    pen.value = withTiming(1, { duration: WRITE_MS, easing: stroke });
     knock.value = withDelay(WRITE_MS + 120, withSequence(withTiming(1, { duration: 40 }), withTiming(-0.6, { duration: 60 }), withTiming(0, { duration: 90 })));
     const stamp = setTimeout(() => setStamped(true), WRITE_MS);
     return () => clearTimeout(stamp);

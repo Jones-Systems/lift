@@ -5,12 +5,14 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 import Reanimated, { Easing, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useInView } from '../core/inview';
 import { useBox, useMotion } from './base';
+import { landing as DECIDED } from './ease';
 import { blot, jitter, noise, pathLength, smooth, wobbleCircle, wobbleLine } from './paths';
 import { c, paint, sp, time, type PaintName } from './tokens';
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 const OUT = Easing.out(Easing.cubic);
-export const DECIDED = Easing.bezier(0.2, 0.8, 0.2, 1);
+/** How a hand moves when it knows where it is going: quick away, soft to rest. */
+export { DECIDED };
 
 export type InkDrawProps = {
   /** Absolute M, L, C, Q and Z commands only. */

@@ -12,7 +12,7 @@ import { c, hue, radius, sp } from './tokens';
 
 export type FilterItem = { key: Pick; name: string; value?: string; label: string };
 const SIZE = sp[52];
-const CELL = sp[76];
+const CELL = sp[80];
 
 export function Filters({ items, picked, onPick }: { items: readonly FilterItem[]; picked: Pick; onPick: (key: Pick) => void }) {
   const { large } = useThemeText();
@@ -20,8 +20,14 @@ export function Filters({ items, picked, onPick }: { items: readonly FilterItem[
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.scroll}>
       <View accessibilityRole="tablist" style={[s.row, { width: cell * items.length }]}>
-        {/* Holds the row's height for whatever text size, since the balls themselves are placed. */}
-        <View style={[s.item, { width: cell }]} aria-hidden pointerEvents="none"><View style={s.ballBox} /><Txt role="smallStrong" color={c.clear}>A</Txt>{items[0].value ? <Txt role="small" color={c.clear}>A</Txt> : null}</View>
+        {/* Holds the row's height for any names and text size, since the balls themselves are placed. */}
+        {items.map((item) => (
+          <View key={item.key} style={[s.item, { width: cell }]} aria-hidden pointerEvents="none">
+            <View style={s.ballBox} />
+            <Txt role="smallStrong" color={c.clear} align="center">{item.name}</Txt>
+            {item.value ? <Txt role="small" color={c.clear} align="center">{item.value}</Txt> : null}
+          </View>
+        ))}
         {items.map((item, i) => <Ball key={item.key} item={item} at={i} cell={cell} on={item.key === picked} onPress={() => onPick(item.key)} />)}
       </View>
     </ScrollView>
@@ -32,7 +38,7 @@ function Ball({ item, at, cell, on, onPress }: { item: FilterItem; at: number; c
   const calm = useCalm();
   const x = useSharedValue(at * cell);
   const lift = useSharedValue(on ? 1 : 0);
-  useEffect(() => { x.value = calm ? at * cell : withSpring(at * cell, springOf('swing')); }, [at, cell, calm, x]);
+  useEffect(() => { x.value = calm ? at * cell : withSpring(at * cell, springOf('heavy')); }, [at, cell, calm, x]);
   useEffect(() => { lift.value = calm ? Number(on) : withSpring(on ? 1 : 0, springOf('bounce')); }, [on, calm, lift]);
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   // A ball turns once around for each time its edge passes the floor, and lands upright.
@@ -53,10 +59,10 @@ function Ball({ item, at, cell, on, onPress }: { item: FilterItem; at: number; c
 }
 
 const PIE = [hue.green, hue.cobalt, hue.pink, hue.tangerine] as const;
-const LITTLE = 'M15 34a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M29 34a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M22 21a7 7 0 1 0 14 0a7 7 0 1 0 -14 0';
 function Mark({ kind }: { kind: Pick }) {
   if (kind === 'workouts') return <View style={[s.mark, { backgroundColor: c.ink }]}><Glyph name="move" size={28} color={c.white} weight={3.2} /></View>;
-  if (kind === 'snacks') return <View style={[s.mark, s.snack]}><Svg width={SIZE} height={SIZE} viewBox="3 2 52 52"><Path d={LITTLE} fill={c.white} stroke={c.ink} strokeWidth={3.4} /></Svg></View>;
+  // Open, like the snacks' share of a bar.
+  if (kind === 'snacks') return <View style={[s.mark, s.snack]}><Glyph name="history" size={28} color={c.ink} weight={3.2} /></View>;
   if (kind !== 'all') return <MoveBall id={kind as ExerciseId} size={SIZE} />;
   return (
     <Svg width={SIZE} height={SIZE} viewBox="0 0 52 52">
@@ -73,5 +79,5 @@ const s = StyleSheet.create({
   ballBox: { width: SIZE + sp[14], height: SIZE + sp[14], alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: radius.pill, borderWidth: sp[4] },
   mark: { width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: 'center', justifyContent: 'center' },
-  snack: { backgroundColor: hue.sun.base },
+  snack: { backgroundColor: c.white, borderWidth: sp[3], borderColor: c.ink },
 });

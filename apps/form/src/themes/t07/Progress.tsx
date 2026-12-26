@@ -1,18 +1,20 @@
 // Progress: one big chart on a field of colour. Choosing a movement floods the field with that movement's hue; minutes
 // have their own. The balls under it are filter, legend and make-up in one. History is one tap from the top.
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { chartTotal, dateOf, liftedExercises, metricText, RANGE_LABEL, RANGES, relativeDate, weightLike, type ChartPoint, type HistoryEntry, type Metric, type Range } from '../core/history';
 import { EXERCISES, numberText, type ExerciseId } from '../core/library';
 import { plannedOn } from '../core/model';
 import { useThemeText, type FormApp } from '../core/useFormApp';
-import { Flood, Mover, Page, Pill, Roll, Swing, Txt, useCalm, useShell, useShellLook } from './kit';
+import { Flood, Glyph, Mover, Page, Pill, Roll, Squash, Swing, Txt, useCalm, useShell, useShellLook } from './kit';
 import { Chart } from './ProgressChart';
 import { Filters, type FilterItem } from './ProgressFilters';
 import { earlier, partsOf, pointsFor, type Pick } from './ProgressMath';
-import { Growth, Minutes, Streak } from './ProgressMore';
+import { Days } from './ProgressDays';
+import { Growth } from './ProgressGrowth';
+import { Minutes } from './ProgressMinutes';
 import { Switch } from './ProgressSwitch';
-import { c, hue, hueOf, sp } from './tokens';
+import { c, fade, hue, hueOf, radius, sp } from './tokens';
 
 /** When the flood has reached each part, so words and bars take the new field's ink as it passes under them. */
 const REACH_MS = { near: 150, middle: 200, far: 290 } as const;
@@ -80,10 +82,11 @@ export function Progress({ app }: { app: FormApp }) {
             <View style={s.lines}>
               <Txt role="body" color={tone.on} live>{words.lines.filter(Boolean).join(' ')}</Txt>
             </View>
-            {move && !large ? <Mover id={move} hue={hueOf(move)} size={sp[104]} playing style={s.mover} /> : null}
+            {point ? <Clear ink={tone.on} onPress={() => setChosen(null)} style={large ? s.clearLarge : s.clear} /> : null}
+            {move && !large && !point ? <Mover id={move} hue={hueOf(move)} size={sp[104]} playing style={s.mover} /> : null}
           </View>
           <View style={s.chart}>
-            <Chart points={points} order={order} metric={metric} range={range} pick={pick} width={width - sp[24]} tall={height < 740 ? sp[104] : sp[180]} ink={chart.on} ground={chart.base}
+            <Chart points={points} order={order} metric={metric} range={range} width={width - sp[24]} tall={height < 740 ? sp[104] : sp[180]} ink={chart.on} ground={chart.base}
               colours={chart.base === c.ink} chosen={chosen} say={say} onChoose={(p) => setChosen(p.id === chosen ? null : p.id)}
               empty={(p) => (range === 'week' && planFor(app, p) ? 'planned' : 'rest')} />
           </View>
@@ -93,13 +96,25 @@ export function Progress({ app }: { app: FormApp }) {
       <View style={s.filters}>
         <Filters items={filterItems(metric, order, make, inBar ? 'None' : 'Not yet')} picked={pick} onPick={(next) => show({ pick: next === pick ? 'all' : next, from: 'below' })} />
       </View>
-      <Streak history={history} />
+      <Days history={history} />
       <Minutes history={history} />
       <Growth history={history} order={order} />
       <Swing from="below" style={s.end}>
         <Pill wide icon="history" label="Open my history" onPress={() => app.act({ type: 'view', launch: 'history' })} />
       </Swing>
     </Page>
+  );
+}
+
+/** Lets go of the chosen bar. Quieter than the white buttons above it. */
+function Clear({ ink, onPress, style }: { ink: string; onPress: () => void; style: ViewStyle }) {
+  return (
+    <View style={style}>
+      <Squash label="Show all" hint="Back to the whole chart" onPress={onPress} style={s.clearIn}>
+        <View style={[s.clearFill, { backgroundColor: ink }]} />
+        <Glyph name="close" size={20} color={ink} /><Txt role="strong" color={ink}>Show all</Txt>
+      </Squash>
+    </View>
   );
 }
 
@@ -193,13 +208,17 @@ const s = StyleSheet.create({
   field: { borderBottomLeftRadius: sp[56], borderBottomRightRadius: sp[56] },
   bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: sp[8], paddingHorizontal: sp[16] },
   metric: { flexGrow: 1, flexBasis: sp[180], maxWidth: sp[200] },
-  words: { paddingHorizontal: sp[24], paddingTop: sp[10] },
+  words: { paddingHorizontal: sp[24], paddingTop: sp[12] },
   total: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline' },
   none: { paddingVertical: sp[12] },
   lines: { minHeight: sp[48] },
   middle: { alignSelf: 'center' },
   mover: { position: 'absolute', right: sp[8], top: -sp[6] },
-  chart: { paddingHorizontal: sp[12], marginTop: -sp[16] },
+  clear: { position: 'absolute', right: sp[16], top: sp[4] },
+  clearLarge: { marginTop: sp[4], alignSelf: 'flex-start' },
+  clearIn: { flexDirection: 'row', alignItems: 'center', gap: sp[8], minHeight: sp[48], paddingLeft: sp[14], paddingRight: sp[18] },
+  clearFill: { ...StyleSheet.absoluteFill, borderRadius: radius.pill, opacity: fade.faint },
+  chart: { paddingHorizontal: sp[12] },
   range: { marginHorizontal: sp[24], marginTop: sp[8], marginBottom: sp[20] },
   filters: { paddingTop: sp[8] },
   end: { paddingHorizontal: sp[24], paddingTop: sp[32] },

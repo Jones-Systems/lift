@@ -1,28 +1,36 @@
-// The one big chart: round bars made of the movements' colours, standing on the field. Bars start as balls and stretch as
-// they shoot up; a change of range, filter or measure sends the same bars to their new places.
+// The one big chart: bars made of the movements' colours, standing on the field, every part as tall as its share. They shoot
+// up and settle; a change of range, filter or measure sends the same bars to their new places.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Reanimated, {
-  Easing, ReduceMotion, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming, type SharedValue,
+  Easing, interpolateColor, ReduceMotion, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { barText, type ChartPoint, type Metric, type Range } from '../core/history';
-import type { ExerciseId } from '../core/library';
+import { numberText, type ExerciseId } from '../core/library';
 import { useThemeText } from '../core/useFormApp';
 import { springOf, Squash, Txt, useCalm } from './kit';
-import { barsAt, draw, pair, SETTLE_MS, STAGGER_MS, type Bar, type Drawing, type Morph, type Pick } from './ProgressMath';
-import { c, fade, hueOf, radius, sp } from './tokens';
+import { barsAt, draw, pair, SETTLE_MS, STAGGER_MS, type Bar, type Drawing, type Morph } from './ProgressMath';
+import { c, fade, hue, hueOf, radius, sp, type } from './tokens';
 
 const APath = Reanimated.createAnimatedComponent(Path);
-const BALL = sp[14];
-const MOST_BALLS = 3;
-/** Room above the tallest bar for its number and the overshoot. */
-const HEAD = sp[52];
+/** Width inside a card under the chart. */
+export const useRoom = () => Math.min(useWindowDimensions().width, 402) - sp[64];
 const FOOT = sp[6];
 const LABEL = sp[32];
 const STEP: Record<Range, number> = { week: sp[48], month: sp[56], lifetime: sp[56] };
-/** The least a full-height bar stands for, so two minutes of moving is a ball and not a tower. */
+/** The least a full-height bar stands for, so two minutes of moving is a step and not a tower. */
 const LEAST: Record<Metric, number> = { weight: 200, minutes: 12 };
+/** Two hues are too deep to stand out from the ink field, so there they go halfway to their light versions: over 4 to 1. */
+const DEEP: readonly string[] = [hue.cobalt.base, hue.violet.base];
+export const onInk = (id: ExerciseId) => { const tone = hueOf(id); return DEEP.includes(tone.base) ? interpolateColor(0.5, [0, 1], [tone.base, tone.tint]) : tone.base; };
+/** Share of the type size that one digit of a bar's number takes. */
+const DIGIT = 0.64;
+/** The number over a bar: to the nearest hundred once it is in the thousands, shortened only where that would not fit. */
+function above(value: number, room: number, scale: number): string {
+  const full = numberText(value < 1000 ? Math.round(value) : Math.round(value / 100) * 100);
+  return full.length * DIGIT * type.smallStrong.fontSize * scale < room ? full : barText(value);
+}
 
 export type ChartProps = {
   points: readonly ChartPoint[];
@@ -30,7 +38,6 @@ export type ChartProps = {
   order: readonly ExerciseId[];
   metric: Metric;
   range: Range;
-  pick: Pick;
   /** Height the tallest bar may take, and the width there is. */
   tall: number;
   width: number;
@@ -46,27 +53,22 @@ export type ChartProps = {
   empty: (point: ChartPoint) => 'planned' | 'rest';
 };
 
-function layOut({ points, order, metric, range, tall, pick }: ChartProps, step: number): Bar[] {
+function layOut({ points, order, metric, tall }: ChartProps, step: number): Bar[] {
   const top = Math.max(LEAST[metric], ...points.map((point) => point.value));
-  const px = (value: number) => (value > 0 ? Math.max(sp[8], (value / top) * tall) : 0);
   return points.map((point, i) => {
-    const of = (key: string) => point.parts.find((part) => part.key === key)?.value ?? 0;
-    const balls = metric === 'minutes' && pick === 'all' && range !== 'lifetime' && point.snacks > 0 && point.snacks <= MOST_BALLS ? point.snacks : 0;
-    const snacks = metric === 'minutes' ? px(of('snacks')) : 0;
-    return {
-      x: step * (i + 0.5), w: Math.min(step * 0.74, sp[52]), parts: [...order.map((id) => (metric === 'weight' ? px(of(id)) : 0)), metric === 'minutes' ? px(of('workouts')) : 0],
-      snack: balls ? BALL : snacks, balls,
-    };
+    const of = (key: string) => ((point.parts.find((part) => part.key === key)?.value ?? 0) / top) * tall;
+    return { x: step * (i + 0.5), w: Math.min(step * 0.74, sp[52]), parts: [...order.map(of), of('workouts'), of('snacks')] };
   });
 }
 
 export function Chart(props: ChartProps) {
   const { points, order, range, tall, width, ink, ground, colours, chosen, onChoose, say, empty } = props;
   const calm = useCalm();
-  const { large } = useThemeText();
+  const { large, scale } = useThemeText();
   const step = Math.max(width / points.length, large ? sp[96] : STEP[range]);
   const wide = step * points.length;
-  const base = HEAD + tall;
+  // Room above the tallest bar for its number.
+  const base = (large ? sp[52] : sp[40]) + tall;
   const bars = layOut(props, step);
   const signature = JSON.stringify(bars);
 
@@ -87,7 +89,7 @@ export function Chart(props: ChartProps) {
     // Bars keep their place on the screen while the page under them changes width.
     const slid = moved ? end - offset.current : 0;
     if (moved) { offset.current = end; scroll.current?.scrollTo({ x: end, animated: false }); }
-    const live = barsAt(morph.value, now).slice(0, was.count).map(({ x, w, parts, snack, balls }) => ({ x: x + slid, w, parts, snack, balls }));
+    const live = barsAt(morph.value, now).slice(0, was.count).map(({ x, w, parts }) => ({ x: x + slid, w, parts }));
     const next = pair(live, bars, range === 'lifetime' || was.range === 'lifetime');
     shown.current = { signature, range, wide, count: bars.length };
     morph.value = { from: calm ? next.to : next.from, to: next.to, at: now, lead: firstShown(bars, offset.current) };
@@ -113,10 +115,9 @@ export function Chart(props: ChartProps) {
         <Spot at={at} step={step} color={ground === c.ink ? c.white : c.ink} />
         <View style={[s.floor, { backgroundColor: ink, top: base + FOOT }]} />
         <Svg width={wide} height={base + FOOT} style={s.marks} aria-hidden>
-          {still.d.map((_, k) => k).reverse().map((k) => (
-            <Series key={k} index={k} drawing={drawing} still={still.d[k]} fill={colours && k < order.length ? hueOf(order[k]).base : ink} ground={ground} />
+          {still.d.map((d, k) => (
+            <Series key={k} index={k} drawing={drawing} still={d} fill={k > order.length ? c.white : colours && k < order.length ? onInk(order[k]) : ink} />
           ))}
-          <SnackMarks drawing={drawing} still={still.snack} ink={ink} />
         </Svg>
         <View style={s.columns} accessibilityRole="tablist">
           {points.map((point, i) => (
@@ -129,7 +130,7 @@ export function Chart(props: ChartProps) {
           ))}
         </View>
         {points.map((point, i) => (point.value > 0 ? (
-          <Rider key={i} index={i} drawing={drawing} still={still.tops[i]} step={step}><Txt role="smallStrong" color={ink} align="center" hidden>{barText(point.value)}</Txt></Rider>
+          <Rider key={i} index={i} drawing={drawing} still={still.tops[i]} step={step}><Txt role="smallStrong" color={ink} align="center" hidden>{above(point.value, step, scale)}</Txt></Rider>
         ) : (
           <View key={i} pointerEvents="none" style={[s.empty, { left: step * i, width: step, bottom: LABEL + FOOT }]}>
             <View style={empty(point) === 'planned' ? [s.planned, { borderColor: ink }] : [s.rest, { backgroundColor: ink }]} />
@@ -139,17 +140,13 @@ export function Chart(props: ChartProps) {
     </ScrollView>
   );
 }
-/** Where a bar starts the first time: already a ball on the floor, so nothing waits for the motion to exist. */
-const seed = (bar: Bar): Bar => ({ ...bar, parts: bar.parts.map((part) => part * 0.12), snack: bar.snack * 0.4 });
+/** Where a bar starts the first time: already standing a little off the floor, so nothing waits for the motion to exist. */
+const seed = (bar: Bar): Bar => ({ ...bar, parts: bar.parts.map((part) => part * 0.12) });
 const firstShown = (bars: readonly Bar[], offset: number) => Math.max(0, bars.findIndex((bar) => bar.x > offset));
 
-function Series({ index, drawing, still, fill, ground }: { index: number; drawing: SharedValue<Drawing>; still: string; fill: string; ground: string }) {
+function Series({ index, drawing, still, fill }: { index: number; drawing: SharedValue<Drawing>; still: string; fill: string }) {
   const props = useAnimatedProps(() => ({ d: drawing.value.d[index] ?? '' }));
-  return <APath animatedProps={props} d={still} fill={fill} stroke={ground} strokeWidth={2.5} />;
-}
-function SnackMarks({ drawing, still, ink }: { drawing: SharedValue<Drawing>; still: string; ink: string }) {
-  const props = useAnimatedProps(() => ({ d: drawing.value.snack }));
-  return <APath animatedProps={props} d={still} fill={c.white} stroke={ink} strokeWidth={3} />;
+  return <APath animatedProps={props} d={still} fill={fill} />;
 }
 
 /** A number that rides on top of its bar. */
@@ -168,8 +165,8 @@ function Spot({ at, step, color }: { at: number; step: number; color: string }) 
   const on = useSharedValue(at >= 0 ? 1 : 0);
   useEffect(() => {
     if (at < 0) { on.value = calm ? 0 : withTiming(0, { duration: 140, reduceMotion: ReduceMotion.Never }); return; }
-    x.value = calm || on.value < 0.1 ? at * step : withSpring(at * step, springOf('swing'));
-    on.value = calm ? 1 : withSpring(1, springOf('bounce'));
+    x.value = calm || on.value < 0.1 ? at * step : withSpring(at * step, springOf('heavy'));
+    on.value = calm ? 1 : withSpring(1, springOf('swing'));
   }, [at, step, calm, x, on]);
   const slide = useAnimatedStyle(() => ({ opacity: Math.min(1, on.value) * fade.faint, transform: [{ translateX: x.value }, { scaleX: 0.6 + 0.4 * on.value }] }));
   return <Reanimated.View pointerEvents="none" style={[s.spot, { width: step - sp[2], backgroundColor: color }, slide]} />;

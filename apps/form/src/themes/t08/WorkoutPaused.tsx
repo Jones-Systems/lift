@@ -6,8 +6,9 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-
 import { EXERCISES } from '../core/library';
 import { useThemeText } from '../core/useFormApp';
 import { currentItem, elapsedClock, elapsedMs, setsDone, workoutSets } from '../core/model';
-import { areaColor, areaPaint, Blot, BrushButton, c, DECIDED, Doodle, jitter, Page, paint, PaperCard, Reveal, Sketch, smooth, sp, Tap, time, Txt, useMotion, type DoodleName, type PaintName } from './kit';
+import { areaColor, areaPaint, Blot, BrushButton, c, Doodle, jitter, Page, paint, PaperCard, Reveal, Sketch, smooth, sp, Tap, time, Txt, useMotion, type DoodleName, type PaintName } from './kit';
 import { Trail } from './Trail';
+import { landing } from './ease';
 import { useRoom, useWide, type Live } from './WorkoutParts';
 import { countWord } from './words';
 
@@ -77,7 +78,7 @@ function Help({ index, icon, tone, title, text, onPress }: { index: number; icon
 function Bookmark({ h }: { h: number }) {
   const { reduceMotion } = useMotion();
   const down = useSharedValue(reduceMotion ? 1 : 0);
-  useEffect(() => { down.value = reduceMotion ? 1 : withTiming(1, { duration: time.draw, easing: DECIDED }); }, [down, reduceMotion]);
+  useEffect(() => { down.value = reduceMotion ? 1 : withTiming(1, { duration: time.draw, easing: landing }); }, [down, reduceMotion]);
   const fall = useAnimatedStyle(() => ({ transform: [{ translateY: (down.value - 1) * 90 }, { rotate: `${(1 - down.value) * -7}deg` }] }));
   const w = sp[44];
   const ribbon = `M2 0C4 ${h * 0.3} 0.6 ${h * 0.62} 3 ${h - 2}C9 ${h - 9} 15 ${h - 15} ${w / 2} ${h - 22}C28 ${h - 15} 36 ${h - 8} ${w - 3} ${h - 3}C${w - 0.6} ${h * 0.64} ${w - 4} ${h * 0.3} ${w - 2} 0Z`;

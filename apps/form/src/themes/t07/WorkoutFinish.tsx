@@ -7,12 +7,14 @@ import { InViewScroll } from '../core/inview';
 import { EXERCISES, numberText } from '../core/library';
 import { elapsedMs, PERSON, sessionVolume, setsDone, workoutSets, type Session } from '../core/model';
 import { useThemeText, type FormApp } from '../core/useFormApp';
-import { Bounce, Glyph, MoveBall, Pill, Roll, springOf, Squash, Txt, useCalm, useShell, useShellLook } from './kit';
-import { c, hue as hues, hueOf, radius, sp, type Hue } from './tokens';
+import { Glyph, Pill, Roll, springOf, Squash, Txt, useCalm, useShell, useShellLook } from './kit';
+import { c, hueOf, radius, sp } from './tokens';
 import { Burst } from './WorkoutBurst';
+import { Ribbon, type Move } from './WorkoutRibbon';
 
-const FEELINGS: readonly { id: Feeling; name: string; tone: Hue; level: number }[] = [
-  { id: 'light', name: 'Easy', tone: hues.sky, level: 0.3 }, { id: 'good', name: 'Good', tone: hues.green, level: 0.58 }, { id: 'tough', name: 'Tough', tone: hues.tangerine, level: 0.86 },
+/** How much of the person it took, as shares of a full measure. */
+const FEELINGS: readonly { id: Feeling; name: string; level: number }[] = [
+  { id: 'light', name: 'Easy', level: 0.28 }, { id: 'good', name: 'Good', level: 0.58 }, { id: 'tough', name: 'Tough', level: 0.88 },
 ];
 
 export function WorkoutFinish({ app, session }: { app: FormApp; session: Session }) {
@@ -34,48 +36,54 @@ export function WorkoutFinish({ app, session }: { app: FormApp; session: Session
   const all = workoutSets(session.items);
   const early = done < all;
   const minutes = Math.max(1, Math.round(elapsedMs(session, now) / 60000));
-  const back = <Pill wide small tone="clear" label="Back to today" onPress={() => act({ type: 'save', to: 'today', feeling })} />;
+  const moves: Move[] = items.map((item) => ({ key: item.key, id: item.exerciseId, sets: item.sets.filter((set) => set.done).length }));
+  const cell = moves.length > 4 && width < 380 ? sp[52] : sp[60];
+  const ways = (
+    <View style={[s.ways, large && s.waysLarge]}>
+      <Way small={width < 380} label="Back to today" onPress={() => act({ type: 'save', to: 'today', feeling })} />
+      <Way small={width < 380} label="Go back to my workout" hint={early ? 'Carries on where you were' : 'Opens your last set again'} onPress={() => act({ type: 'reopen', now: Date.now() })} />
+    </View>
+  );
   return (
     <View style={s.root}>
       <InViewScroll style={s.fill} contentContainerStyle={s.page}>
-        <Burst hues={rings} width={across} height={Math.round(height * (large ? 0.26 : height > 740 ? 0.35 : 0.3))} />
+        <Burst hues={rings} moves={moves} width={across} height={Math.round(height * (large ? 0.26 : height > 740 ? 0.34 : 0.27))} />
         <View style={s.body}>
           <View>
             <Txt role="title" header live>{early ? `Lovely work, ${PERSON}` : `Well done, ${PERSON}`}</Txt>
             <Txt role="body" color={c.soft}>{early ? `${done} of ${all} sets, and every one counts.` : `${session.title}, all ${all} sets.`}</Txt>
           </View>
           <Totals session={session} minutes={minutes} sets={done} stacked={large || width < 350} />
-          <View style={[s.feel, large && s.feelLarge]} accessibilityRole="radiogroup" accessibilityLabel="How did it feel?">
-            <Txt role="lead" style={s.shrink}>How did it feel?</Txt>
-            <View style={s.faces}>
+          <View style={s.feel} accessibilityRole="radiogroup" accessibilityLabel="How did it feel?">
+            <Txt role="lead">How did it feel?</Txt>
+            <View style={[s.levels, large && s.levelsLarge]}>
               {FEELINGS.map((one) => <Effort key={one.id} {...one} on={one.id === feeling} onPress={() => setFeeling(one.id)} />)}
             </View>
           </View>
           <View style={s.moves}>
-            {items.map((item, n) => {
-              const count = item.sets.filter((set) => set.done).length;
-              const { name, short } = EXERCISES[item.exerciseId];
+            {moves.map(({ key, id, sets }, n) => {
+              const count = `${sets} ${sets === 1 ? 'set' : 'sets'}`;
               return (
-                <View key={item.key} style={s.move} accessible accessibilityLabel={`${name}, ${count} ${count === 1 ? 'set' : 'sets'}`}>
-                  <Bounce order={n + 6}><MoveBall id={item.exerciseId} size={sp[56]} /></Bounce>
-                  <Txt role="smallStrong" align="center">{short}</Txt>
-                  <Txt role="small" color={c.soft} align="center">{`${count} ${count === 1 ? 'set' : 'sets'}`}</Txt>
+                <View key={key} style={s.move} accessible accessibilityLabel={`${EXERCISES[id].name}, ${count}`}>
+                  <Ribbon moves={[moves[n]]} width={(cell * (sets + 1)) / (Math.max(...moves.map((one) => one.sets)) + 1)} height={sp[24]} stroke={6} />
+                  <Txt role="smallStrong">{EXERCISES[id].short}</Txt>
+                  <Txt role="small" color={c.soft}>{count}</Txt>
                 </View>
               );
             })}
           </View>
         </View>
-        {large ? back : null}
+        {large ? ways : null}
       </InViewScroll>
       <View style={[s.foot, { paddingBottom: Math.max(sp[8], bottom - sp[80]) }]}>
         <Pill wide icon={large ? undefined : 'history'} label="See it in my history" onPress={() => act({ type: 'save', to: 'history', feeling })} testID="t07-save" />
-        {large ? null : back}
+        {large ? null : ways}
       </View>
     </View>
   );
 }
 
-/** The weight lifted, with minutes and sets as two balls. A workout of only bodyweight counts what the body did instead. */
+/** The weight lifted, with minutes and sets beside it. A workout of only bodyweight counts what the body did instead. */
 function Totals({ session, minutes, sets, stacked }: { session: Session; minutes: number; sets: number; stacked: boolean }) {
   const kg = Math.round(sessionVolume(session));
   const logged = session.items.flatMap((item) => item.sets.filter((set) => set.done).map((set) => ({ seconds: EXERCISES[item.exerciseId].unit === 'seconds', reps: set.reps })));
@@ -92,66 +100,68 @@ function Totals({ session, minutes, sets, stacked }: { session: Session; minutes
         </View>
         <Txt role="body">{main.line}</Txt>
       </View>
-      <View style={s.pair}>
-        <Total value={minutes} unit="min" order={3} spoken={`${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`} />
-        <Total value={sets} unit={sets === 1 ? 'set' : 'sets'} order={4} spoken={`${sets} ${sets === 1 ? 'set' : 'sets'}`} />
+      <View style={[s.pair, stacked && s.pairStacked]}>
+        <Total value={minutes} unit={minutes === 1 ? 'minute' : 'minutes'} /><Total value={sets} unit={sets === 1 ? 'set' : 'sets'} />
       </View>
     </View>
   );
 }
-function Total({ value, unit, order, spoken }: { value: number; unit: string; order: number; spoken: string }) {
-  const { large } = useThemeText();
+function Total({ value, unit }: { value: number; unit: string }) {
   return (
-    <Bounce order={order}>
-      <View style={[s.total, large && s.totalLarge]} accessible accessibilityLabel={spoken}>
-        <Roll role="heading" text={String(value)} color={c.white} start /><Txt role="small" color={c.white}>{unit}</Txt>
-      </View>
-    </Bounce>
+    <View style={s.main} accessible accessibilityLabel={`${value} ${unit}`}>
+      <Roll role="heading" text={String(value)} start /><Txt role="body">{` ${unit}`}</Txt>
+    </View>
   );
 }
 
-/** How much the workout took, as colour filling a glass: the same liquid that drains while resting. */
-function Effort({ name, tone, level, on, onPress }: { name: string; tone: Hue; level: number; on: boolean; onPress: () => void }) {
+/** How much the workout took, as a level in one calm ink: the same rising edge as the colour while resting. */
+function Effort({ name, level, on, onPress }: { name: string; level: number; on: boolean; onPress: () => void }) {
   const calm = useCalm();
   const fill = useSharedValue(level);
   useEffect(() => {
     if (!on || calm) { fill.value = level; return; }
-    fill.value = 0;
+    fill.value = level * 0.3;
     fill.value = withSpring(level, springOf('swing'));
   }, [on, calm, level, fill]);
-  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: GLASS * (1 - fill.value) }] }));
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: TALL * (1 - fill.value) }] }));
   return (
-    <Squash role="radio" label={name} state={{ checked: on }} give={0.12} onPress={onPress} style={s.face}>
-      <View style={[s.glass, { backgroundColor: tone.wash, borderColor: on ? c.ink : tone.wash }]} aria-hidden>
-        <Reanimated.View style={[s.liquid, { backgroundColor: tone.base }, rise]} />
-        {on ? <Glyph name="check" size={24} color={c.ink} weight={3.6} /> : null}
-      </View>
-      <Txt role={on ? 'smallStrong' : 'small'} align="center">{name}</Txt>
-    </Squash>
+    <View style={s.fill}>
+      <Squash role="radio" label={name} state={{ checked: on }} give={0.08} onPress={onPress} style={[s.level, on && s.levelOn]}>
+        <Reanimated.View aria-hidden style={[s.liquid, { backgroundColor: on ? c.soft : c.mistDeep }, rise]} />
+        {on ? <Glyph name="check" size={20} color={c.white} weight={3.4} /> : null}
+        <Txt role="strong" color={on ? c.white : c.ink}>{name}</Txt>
+      </Squash>
+    </View>
   );
 }
 
-const GLASS = sp[56];
+/** One of the two quiet ways on: words only, side by side. */
+function Way({ label, hint, small, onPress }: { label: string; hint?: string; small: boolean; onPress: () => void }) {
+  return <Squash label={label} hint={hint} onPress={onPress} style={s.way}><Txt role={small ? 'smallStrong' : 'strong'} align="center">{label}</Txt></Squash>;
+}
+
+const TALL = sp[60];
 const s = StyleSheet.create({
   /** Its own white from the first frame, so the words never wait for a colour to clear. */
   root: { flex: 1, backgroundColor: c.paper },
   fill: { flex: 1 },
-  shrink: { flexShrink: 1 },
   page: { paddingBottom: sp[12] },
   body: { paddingHorizontal: sp[24], paddingTop: sp[14], gap: sp[14] },
   totals: { flexDirection: 'row', alignItems: 'center', gap: sp[12] },
   totalsStacked: { flexDirection: 'column', alignItems: 'stretch' },
   main: { flexDirection: 'row', alignItems: 'baseline' },
-  pair: { flexDirection: 'row', gap: sp[6] },
-  total: { minWidth: sp[64], minHeight: sp[64], padding: sp[6], borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: c.ink },
-  totalLarge: { minWidth: sp[104], minHeight: sp[104] },
-  feel: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp[8] },
-  feelLarge: { flexDirection: 'column', alignItems: 'flex-start' },
-  faces: { flexDirection: 'row', gap: sp[8] },
-  face: { minWidth: sp[64], alignItems: 'center', gap: sp[2] },
-  glass: { width: sp[60], height: sp[60], borderRadius: sp[30], borderWidth: sp[3], overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  pair: { gap: sp[2] },
+  pairStacked: { flexDirection: 'row', gap: sp[24] },
+  feel: { gap: sp[8] },
+  levels: { flexDirection: 'row', gap: sp[8] },
+  levelsLarge: { flexDirection: 'column' },
+  level: { minHeight: TALL, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp[6], borderRadius: radius.chip, overflow: 'hidden', backgroundColor: c.mist },
+  levelOn: { backgroundColor: c.ink },
   liquid: { ...StyleSheet.absoluteFill },
-  moves: { flexDirection: 'row', flexWrap: 'wrap', rowGap: sp[10] },
-  move: { flexGrow: 1, minWidth: sp[64], alignItems: 'center' },
+  moves: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[8], rowGap: sp[12] },
+  move: { flex: 1, minWidth: sp[56], gap: sp[2] },
   foot: { paddingHorizontal: sp[24], paddingTop: sp[6], gap: sp[2] },
+  ways: { flexDirection: 'row', justifyContent: 'space-between' },
+  waysLarge: { flexDirection: 'column' },
+  way: { minHeight: sp[48], justifyContent: 'center', paddingHorizontal: sp[8] },
 });

@@ -6,7 +6,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { clock, currentItem, restMsLeft, restNotes, type Session } from '../core/model';
 import { useThemeText, type FormApp } from '../core/useFormApp';
-import { MoveBall, Pill, Roll, Round, springOf, Txt, useCalm, useShell } from './kit';
+import { focusRing, keyboardFocus, MoveBall, Pill, Roll, Round, springOf, Txt, useCalm, useShell } from './kit';
 import { c, fade, radius, sp } from './tokens';
 
 /** In for four seconds, out for four. */
@@ -54,6 +54,7 @@ function Breath({ size, over, time, onStir }: { size: number; over: boolean; tim
   const arrive = useSharedValue(calm ? 1 : 0.84);
   const [inward, setInward] = useState(true);
   const [beat, setBeat] = useState(0);
+  const [focused, setFocused] = useState(false);
   useEffect(() => {
     if (calm) {
       const timer = setInterval(() => setInward((was) => !was), BREATH_MS / 2);
@@ -72,11 +73,12 @@ function Breath({ size, over, time, onStir }: { size: number; over: boolean; tim
   const disc = useAnimatedStyle(() => ({ transform: [{ scale: arrive.value * (0.88 + 0.12 * lung(cycle.value)) }, { scaleX: 1 + poke.value * 0.09 }, { scaleY: 1 - poke.value * 0.09 }] }));
   const round = { width: wide, height: wide, borderRadius: wide / 2 };
   return (
-    <Pressable onPress={touch} accessibilityRole="button" accessibilityLabel={over ? 'Ready when you are' : `${time} of rest left. Breathing circle`} accessibilityHint="Makes ripples" style={[s.breath, { minHeight: wide * 1.04 }]}>
+    <Pressable onPress={touch} accessibilityRole="button" accessibilityLabel={over ? 'Ready when you are' : `${time} of rest left. Breathing circle`} accessibilityHint="Makes ripples"
+      onFocus={(e) => setFocused(keyboardFocus(e))} onBlur={() => setFocused(false)} style={[s.breath, { minHeight: wide * 1.04 }]}>
       <Halo cycle={cycle} arrive={arrive} round={round} reach={0.28} lag={0.05} />
       <Halo cycle={cycle} arrive={arrive} round={round} reach={0.15} lag={0.025} />
       {[0, 1, 2].map((n) => <Ripple key={n} order={n} beat={beat} round={round} />)}
-      <Reanimated.View style={[s.disc, round, disc]} />
+      <Reanimated.View style={[s.disc, round, focused && focusRing, disc]} />
       <View style={[s.face, { maxWidth: wide * (over ? 0.64 : 0.92) }]}>
         {over ? null : <Roll role="giant" text={time} />}
         <Txt role={over ? 'heading' : 'lead'} align="center" live={over}>{over ? 'Ready when you are.' : inward ? 'Breathe in' : 'Breathe out'}</Txt>
@@ -159,7 +161,7 @@ const s = StyleSheet.create({
   dots: { flexDirection: 'row', alignItems: 'center', gap: sp[6], minHeight: sp[32], paddingHorizontal: sp[14], borderRadius: radius.pill, backgroundColor: c.white },
   dot: { width: sp[8], height: sp[8], borderRadius: sp[4], backgroundColor: c.mistDeep },
   dotOn: { width: sp[24], backgroundColor: c.ink },
-  foot: { paddingHorizontal: sp[20], paddingTop: sp[8], gap: sp[8] },
+  foot: { zIndex: 2, paddingHorizontal: sp[20], paddingTop: sp[8], gap: sp[8] },
   pair: { flexDirection: 'row', justifyContent: 'space-between', gap: sp[8] },
   pairLarge: { flexWrap: 'wrap', paddingHorizontal: sp[20], paddingVertical: sp[12] },
 });

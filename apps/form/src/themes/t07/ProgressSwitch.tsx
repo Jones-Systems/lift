@@ -19,10 +19,14 @@ export function Switch<Key extends string>({ options, value, onChange, ink, grou
   useEffect(() => {
     if (calm) { left.value = index; right.value = index + 1; return; }
     const forward = index > left.value;
-    left.value = withSpring(index, springOf(forward ? 'swing' : 'snap'));
-    right.value = withSpring(index + 1, springOf(forward ? 'snap' : 'swing'));
+    left.value = withSpring(index, springOf(forward ? 'heavy' : 'swing'));
+    right.value = withSpring(index + 1, springOf(forward ? 'swing' : 'heavy'));
   }, [index, calm, left, right]);
-  const slide = useAnimatedStyle(() => ({ left: sp[4] + left.value * cell, width: Math.max(sp[40], (right.value - left.value) * cell) }));
+  // Whatever the spring does, the blob stays inside its rail.
+  const slide = useAnimatedStyle(() => {
+    const from = Math.max(0, left.value);
+    return { left: sp[4] + from * cell, width: Math.max(sp[40], (Math.min(options.length, right.value) - from) * cell) };
+  });
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={[s.track, large && s.wrap, style]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {/* Shades toward the ink side, so words keep their contrast on every field. */}

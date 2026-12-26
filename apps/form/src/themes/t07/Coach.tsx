@@ -1,10 +1,10 @@
-// Coach: a warm, plain talk. The face and the paused workout stay on top, the text box stays at the bottom, and the words
-// follow the newest message between them.
+// Coach: a warm, plain talk. The coach's mark and the paused workout stay on top, the text box stays at the bottom, and the
+// words follow the newest message between them. After advice to stop, nothing here invites the person back but one quiet line.
 import { useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { InViewScroll } from '../core/inview';
 import { EXERCISES } from '../core/library';
-import { currentItem, OPENERS, type Session } from '../core/model';
+import { currentItem, OPENERS, toldToStop, type Session } from '../core/model';
 import { useThemeText, type FormApp } from '../core/useFormApp';
 import { Pill, Swing, Txt, useCalm, useShell, useShellLook } from './kit';
 import { Box } from './CoachBox';
@@ -37,8 +37,11 @@ export function Coach({ app }: { app: FormApp }) {
   }, [newest.id]);
 
   const say = (text: string) => app.act({ type: 'say', text });
-  const openers = OPENERS[coachReason].filter((text) => !chat.some((message) => message.from === 'you' && message.text === text));
+  const stop = toldToStop(app.state);
+  const openers = stop ? [] : OPENERS[coachReason].filter((text) => !chat.some((message) => message.from === 'you' && message.text === text));
   const live = session && session.phase !== 'finished' ? session : null;
+  const back = () => app.act(live?.phase === 'paused' ? { type: 'resume', now: Date.now() } : { type: 'tab', to: 'workout' });
+  const waiting = live ? <Waiting session={live} stop={stop} unwell={coachReason === 'unwell'} onBack={back} /> : null;
   const demo = 'A demo with sample answers';
   // Beside the text box when there is height for it, else at the end of the talk.
   const below = asked && roomy;
@@ -51,14 +54,15 @@ export function Coach({ app }: { app: FormApp }) {
           {large ? null : <Txt role="body">{demo}</Txt>}
         </View>
       </View>
-      {live && !large ? <Waiting app={app} session={live} /> : null}
+      {large ? null : waiting}
       <InViewScroll innerRef={scroll} style={s.fill} contentContainerStyle={s.talk}>
         {large ? <Txt role="body" color={c.soft}>{`${demo}.`}</Txt> : null}
-        {live && large ? <Waiting app={app} session={live} /> : null}
+        {large ? waiting : null}
         {chat.map((message) => (
           <Bubble key={message.id} message={message} rolls={message.id > arrived.current} onOffer={() => app.act({ type: 'take-offer', id: message.id, now: Date.now() })}
             onLayout={message.id === lastMine ? (event) => { place.current = event.nativeEvent.layout.y; if (message.id > arrived.current) follow(); } : undefined} />
         ))}
+        {stop && live ? <Pill small tone="clear" label="I feel fine now" hint="Goes back to your workout" onPress={back} /> : null}
         {below || !openers.length ? null : <View style={s.openers}><Openers openers={openers} onSay={say} /></View>}
       </InViewScroll>
       {below && openers.length ? (
@@ -69,21 +73,25 @@ export function Coach({ app }: { app: FormApp }) {
   );
 }
 
-/** The workout that is waiting while they talk, in the colour of the movement it stopped at. */
-function Waiting({ app, session }: { app: FormApp; session: Session }) {
+/** The workout that is waiting while they talk, in the colour of the movement it stopped at. Quiet when the person is unwell. */
+function Waiting({ session, stop, unwell, onBack }: { session: Session; stop: boolean; unwell: boolean; onBack: () => void }) {
   const { large } = useThemeText();
   const item = currentItem(session);
-  const tone = hueOf(item.exerciseId);
+  const tone = stop || unwell ? { base: c.mist, on: c.ink } : hueOf(item.exerciseId);
   const paused = session.phase === 'paused';
   const where = `Set ${session.at.set + 1} of ${item.sets.length}, ${EXERCISES[item.exerciseId].name.toLowerCase()}`;
   return (
     <Swing from="right" distance={sp[10]} style={large ? null : s.waitingOut}>
       <View style={[s.waiting, { backgroundColor: tone.base }, large && s.waitingLarge]}>
-        <View style={large ? null : s.fill}>
-          <Txt role="strong" color={tone.on}>{paused ? 'Workout paused' : 'Workout going'}</Txt>
-          <Txt role="small" color={tone.on}>{where}</Txt>
-        </View>
-        <Pill small tone="white" icon="play" label={paused ? 'Resume' : 'Go back'} onPress={() => app.act(paused ? { type: 'resume', now: Date.now() } : { type: 'tab', to: 'workout' })} style={large ? null : s.middle} />
+        {stop ? <Txt role="strong" style={s.saved}>{paused ? 'Workout paused, your place is saved' : 'Your place in the workout is saved'}</Txt> : (
+          <>
+            <View style={large ? null : s.fill}>
+              <Txt role="strong" color={tone.on}>{paused ? 'Workout paused' : 'Workout going'}</Txt>
+              <Txt role="small" color={tone.on}>{where}</Txt>
+            </View>
+            <Pill small tone={unwell ? 'clear' : 'white'} icon="play" label={paused ? 'Resume' : 'Go back'} onPress={onBack} style={large ? null : s.middle} />
+          </>
+        )}
       </View>
     </Swing>
   );
@@ -99,6 +107,7 @@ const s = StyleSheet.create({
   waiting: { flexDirection: 'row', alignItems: 'center', gap: sp[10], paddingLeft: sp[22], paddingRight: sp[6], paddingVertical: sp[6], borderRadius: sp[32] },
   waitingLarge: { flexDirection: 'column', alignItems: 'flex-start', paddingVertical: sp[14], paddingRight: sp[22] },
   middle: { alignSelf: 'center' },
+  saved: { flexShrink: 1, paddingVertical: sp[10] },
   talk: { paddingHorizontal: sp[16], paddingTop: sp[18], paddingBottom: sp[8], gap: sp[14] },
   openers: { alignItems: 'flex-end', gap: sp[8] },
   row: { paddingHorizontal: sp[16], paddingVertical: sp[4], gap: sp[8] },

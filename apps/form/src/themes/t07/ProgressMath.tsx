@@ -1,5 +1,5 @@
 // The moving geometry of the Progress marks, with no drawing in it. One clock drives every bar: each bar reads its own
-// place on a damped spring from it, so a whole chart that shoots up, wobbles and morphs costs a handful of moving nodes.
+// place on a damped spring from it, so a whole chart that shoots up and morphs costs a handful of moving nodes.
 import { chartPoints, dateOf, type ChartFilter, type ChartPart, type ChartPoint, type HistoryEntry, type Metric, type Range } from '../core/history';
 import type { ExerciseId } from '../core/library';
 
@@ -10,23 +10,19 @@ export type Bar = {
   /** Centre and full width. */
   x: number;
   w: number;
-  /** Heights of the stacked parts, bottom first. */
+  /** Heights of the stacked parts, bottom first, true to their values. The last two are always workouts and exercise snacks. */
   parts: number[];
-  /** Height of the snacks on top, and how many balls they are drawn as; 0 balls draws one cap. */
-  snack: number;
-  balls: number;
 };
 export type Morph = { from: Bar[]; to: Bar[]; /** Clock time the change began. */ at: number; /** The first bar on screen moves first. */ lead: number };
 
 export const STAGGER_MS = 45;
-export const SETTLE_MS = 1300;
-/** Thinner than any real part, so what is left of one that is wobbling away does not show. */
-const SLIVER = 3;
-const SPEED = 13.4;
-const DAMPING = 0.5;
+export const SETTLE_MS = 1100;
+const SPEED = 12.5;
+/** Passes its mark by about 4% once, and rests. */
+const DAMPING = 0.71;
 const SWING = SPEED * Math.sqrt(1 - DAMPING * DAMPING);
 
-/** 0 to 1 on a spring that overshoots and wobbles, `ms` after it was let go. */
+/** 0 to 1 on a spring, `ms` after it was let go. */
 export function springAt(ms: number): number {
   'worklet';
   if (ms <= 0) return 0;
@@ -49,66 +45,91 @@ export function barsAt(morph: Morph, clock: number): (Bar & { rush: number })[] 
     let travel = 0;
     for (let k = 0; k < to.parts.length; k += 1) travel += Math.abs(to.parts[k] - from.parts[k]);
     return {
-      x: between(from.x, to.x, p), w: Math.max(0, between(from.w, to.w, p)),
-      parts: to.parts.map((part, k) => Math.max(0, between(from.parts[k], part, p))),
-      snack: Math.max(0, between(from.snack, to.snack, p)), balls: to.balls || (to.snack ? 0 : from.balls),
-      // How fast it is going, so a rushing bar stretches thin and a landing one is its full width.
-      rush: Math.min(0.22, Math.abs(springAt(ms + 16) - p) * travel * 0.014),
+      x: between(from.x, to.x, p), w: Math.max(0, between(from.w, to.w, p)), parts: to.parts.map((part, k) => Math.max(0, between(from.parts[k], part, p))),
+      // How fast it is going, so a rushing bar draws itself thinner and a landing one is its full width.
+      rush: Math.min(0.16, Math.abs(springAt(ms + 16) - p) * travel * 0.012),
     };
   });
 }
 
-/** A round-ended bar `h` tall; one shorter than it is wide becomes a ball, and a low part keeps the bar's own round foot. */
-function pill(x: number, base: number, h: number, r: number): string {
+/** Round shoulders, and feet just soft enough to stand on. Only the whole bar has them; its parts meet in flat joins. */
+const SHOULDER = 14;
+const HEEL = 5;
+const GAP = 2;
+/** Exercise snacks are an open space in the bar, this far in from its edge. */
+export const EDGE = 2;
+
+/** The slice of a whole bar between two heights above its base, `trim` in from the edge all round. */
+export function slice(x: number, base: number, wide: number, tall: number, from: number, to: number, trim = 0): string {
   'worklet';
-  const f = (n: number) => n.toFixed(1);
-  if (h >= r * 2) return `M${f(x - r)} ${f(base - r)}V${f(base - h + r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + r)} ${f(base - h + r)}V${f(base - r)}A${f(r)} ${f(r)} 0 0 1 ${f(x - r)} ${f(base - r)}Z`;
-  const a = Math.sqrt(Math.max(0, r * r - (r - h / 2) ** 2));
-  const y = f(base - h / 2);
-  return `M${f(x - a)} ${y}A${f(r)} ${f(r)} 0 0 1 ${f(x + a)} ${y}A${f(r)} ${f(r)} 0 0 1 ${f(x - a)} ${y}Z`;
+  const [half, total, low, high] = [wide / 2 - trim, tall - trim, from + trim, to - trim];
+  if (high - low < 0.5 || half <= 0) return '';
+  const heel = Math.min(HEEL - trim, half, total * 0.3);
+  const shoulder = Math.min(SHOULDER - trim, half, total * 0.7);
+  const straight = total - shoulder;
+  const inset = (at: number) => {
+    if (at < heel) return heel - Math.sqrt(Math.max(0, heel * heel - (heel - at) ** 2));
+    if (at > straight) return shoulder - Math.sqrt(Math.max(0, shoulder * shoulder - (at - straight) ** 2));
+    return 0;
+  };
+  const point = (side: number, at: number) => `${(x + side * (half - inset(at))).toFixed(2)} ${(base - at).toFixed(2)}`;
+  const arc = (r: number, side: number, at: number) => `A${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${point(side, at)}`;
+  const knee = Math.min(high, Math.max(low, heel));
+  const neck = Math.max(low, Math.min(high, straight));
+  let d = `M${point(-1, low)}`;
+  if (low < heel) d += arc(heel, -1, knee);
+  d += `L${point(-1, neck)}`;
+  if (high > straight) d += arc(shoulder, -1, high);
+  d += `L${point(1, high)}`;
+  if (high > straight) d += arc(shoulder, 1, neck);
+  d += `L${point(1, knee)}`;
+  if (low < heel) d += arc(heel, 1, low);
+  return `${d}Z`;
 }
 
-export type Drawing = { d: string[]; snack: string; tops: { x: number; y: number }[] };
+export type Drawing = { d: string[]; tops: { x: number; y: number }[] };
 
-/** One path per part for the whole chart (each reaches down to the base, so lower parts are painted over higher ones), plus the snacks. */
+/** One path per part for the whole chart, bottom part first. */
 export function draw(morph: Morph, clock: number, base: number): Drawing {
   'worklet';
   const bars = barsAt(morph, clock);
   const series = bars.length ? bars[0].parts.length : 0;
   const d: string[] = [];
   for (let k = 0; k < series; k += 1) d.push('');
-  let snack = '';
   const tops: { x: number; y: number }[] = [];
   for (const bar of bars) {
     let total = 0;
     for (const part of bar.parts) total += part;
-    const r = (Math.min(bar.w, total) / 2) * (1 - bar.rush);
-    let reach = 0;
-    for (let k = 0; k < series; k += 1) {
-      reach += bar.parts[k];
-      if (bar.parts[k] > SLIVER) d[k] += pill(bar.x, base, reach, r);
-    }
-    if (bar.snack > 0.4) {
-      const foot = base - total - (total > 0.4 ? 2 : 0);
-      if (bar.balls) {
-        const size = bar.snack;
-        const step = size + 1;
-        for (let n = 0; n < bar.balls; n += 1) snack += pill(bar.x + (n - (bar.balls - 1) / 2) * step, foot, size, size / 2);
-      } else snack += pill(bar.x, foot, bar.snack, Math.min(bar.w, bar.snack) / 2);
-      total += bar.snack + 2;
-    }
     tops.push({ x: bar.x, y: base - total });
+    const wide = bar.w * (1 - bar.rush);
+    const snacks = bar.parts[series - 1];
+    let low = 0;
+    for (let k = 0; k < series - 1; k += 1) {
+      const high = low + bar.parts[k];
+      // The gap comes off the top of every part that has another on it, so all of them stay true to each other.
+      if (bar.parts[k] > 0.5) d[k] += slice(bar.x, base, wide, total, low, high < total - 0.5 && bar.parts[k] > GAP * 2 ? high - GAP : high);
+      low = high;
+    }
+    if (snacks > 0.5) {
+      const workouts = bar.parts[series - 2];
+      d[series - 2] = `${d[series - 2]}${slice(bar.x, base, wide, total, low - workouts, total)}`;
+      d[series - 1] += slice(bar.x, base, wide, total, low, total, EDGE);
+    }
   }
-  return { d, snack, tops };
+  return { d, tops };
 }
 
-/** Gives two charts the same number of bars, so each one has somewhere to come from. Bars that have gone sink into the base. */
+/**
+ * Gives two charts the same number of bars, so each one has somewhere to come from. A new bar starts where the old spacing
+ * would have put it and an old one leaves to where the new spacing would, so none of them ever cross.
+ */
 export function pair(from: readonly Bar[], to: readonly Bar[], end: boolean): { from: Bar[]; to: Bar[] } {
-  const flat = (bar: Bar): Bar => ({ ...bar, parts: bar.parts.map(() => 0), snack: 0, balls: 0 });
   const shift = end ? from.length - to.length : 0;
-  const starts = to.map((bar, i) => from[i + shift] ?? flat(bar));
-  const gone = from.filter((_, i) => i - shift < 0 || i - shift >= to.length);
-  return { from: [...starts, ...gone], to: [...to, ...gone.map(flat)] };
+  const place = (bars: readonly Bar[], i: number) => bars[0].x + i * (bars[1].x - bars[0].x);
+  const flat = (bar: Bar, x: number): Bar => ({ ...bar, x, parts: bar.parts.map(() => 0) });
+  const starts = to.map((bar, i) => from[i + shift] ?? flat(bar, place(from, i + shift)));
+  const gone = from.map((bar, i) => ({ bar, at: i - shift })).filter(({ at }) => at < 0 || at >= to.length);
+  return { from: [...starts, ...gone.map(({ bar }) => bar)], to: [...to, ...gone.map(({ bar, at }) => flat(bar, place(to, at)))] };
 }
 
 /* ---------------- what the numbers say ---------------- */

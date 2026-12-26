@@ -74,8 +74,8 @@ function Ball({ set, here, tone, size, reps, label, onPress, launch }: { set: Se
         <Squash label={label} give={0.16} state={{ selected: here }} onPress={onPress} style={[s.ball, { width: size, height: size, borderRadius: size / 2 }]}>
           <View style={[s.under, { backgroundColor: tone.base }]} />
           <View style={[s.under, here ? { backgroundColor: tone.on } : set.done ? s.done : [s.waiting, { borderColor: tone.on }]]} />
-          <Txt role="strong" color={ink} style={s.tight}>{reps}</Txt>
-          <Txt role="small" color={ink} style={s.tight}>{set.kg > 0 ? `${numberText(set.kg)} kg` : 'body'}</Txt>
+          <Txt role={set.kg > 0 ? 'strong' : 'lead'} color={ink} style={s.tight}>{reps}</Txt>
+          {set.kg > 0 ? <Txt role="small" color={ink} style={s.tight}>{`${numberText(set.kg)} kg`}</Txt> : null}
           {set.done ? <View style={[s.tick, { backgroundColor: tone.on }]}><Glyph name="check" size={14} color={lightOn(tone)} weight={4.6} /></View> : null}
         </Squash>
       </Reanimated.View>
@@ -97,7 +97,7 @@ const s = StyleSheet.create({
   ball: { alignItems: 'center', justifyContent: 'center' },
   under: { ...StyleSheet.absoluteFill, borderRadius: radius.pill },
   done: { backgroundColor: c.white },
-  waiting: { borderWidth: sp[3], opacity: fade.off },
+  waiting: { borderWidth: sp[2] },
   tight: { marginVertical: -sp[1] },
   tick: { position: 'absolute', right: -sp[4], top: -sp[2], width: sp[22], height: sp[22], borderRadius: sp[12], alignItems: 'center', justifyContent: 'center' },
   long: { minHeight: sp[56], flexDirection: 'row', alignItems: 'center', gap: sp[8], paddingHorizontal: sp[20], paddingVertical: sp[10], borderRadius: radius.card },

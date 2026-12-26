@@ -6,7 +6,8 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-
 import { useThemeText } from '../core/useFormApp';
 import { EXERCISES, loadText, numberText, repsText } from '../core/library';
 import { canStep, currentItem, currentSet, nextOpen, type SessionItem } from '../core/model';
-import { areaColor, areaPaint, Arrow, Blot, blot, BrushButton, c, DECIDED, Doodle, paint, Reveal, Sketch, sketchHeight, sp, Tap, Txt, useBox, useGrow, useMotion, wobbleCircle, type PaintName } from './kit';
+import { areaColor, areaPaint, Arrow, Blot, blot, BrushButton, c, Doodle, paint, Reveal, Sketch, sketchHeight, sp, Tap, Txt, useBox, useGrow, useMotion, wobbleCircle, type PaintName } from './kit';
+import { landing } from './ease';
 import { NUMBERS_TALL, useWide, type Live } from './WorkoutParts';
 
 /** A movement lower than this share of the page's width is lying down, and gets the full width under the words. */
@@ -28,7 +29,7 @@ export function SetPicture({ item, set, room, compact }: { item: SessionItem; se
       <Txt role={compact || how ? 'heading' : 'title'} heading>{exercise.name}</Txt>
     </View>
   );
-  const toggle = <BrushButton variant="quiet" icon={how ? 'close' : 'book'} iconSize={20} label={how ? 'Close the steps' : 'How to'} accessibilityLabel={how ? undefined : `How to do the ${exercise.name.toLowerCase()}`} expanded={how} onPress={() => setHow(!how)} style={styles.toggle} />;
+  const toggle = <BrushButton variant={how && compact ? 'icon' : 'quiet'} icon={how ? 'close' : 'book'} iconSize={20} label={how ? 'Close' : 'How to'} accessibilityLabel={how ? 'Close the steps' : `How to do the ${exercise.name.toLowerCase()}`} expanded={how} onPress={() => setHow(!how)} style={styles.toggle} />;
   const figure = (w: number, h: number, wash = 1) => (
     <View pointerEvents="none" style={[styles.figure, { width: w }]}>
       <Blot key={how ? 'small' : 'big'} w={w * (low ? 0.94 : 1.12)} h={Math.min(h, (low ? sketchHeight(exerciseId, w) * 1.3 : w * 1.26)) * wash} tone={tone} seed={exerciseId.length} rough={0.13} style={styles.wash} />
@@ -47,18 +48,18 @@ export function SetPicture({ item, set, room, compact }: { item: SessionItem; se
     const beside = Math.round(wide * 0.34);
     return (
       <View style={[styles.stage, { minHeight: room }]}>
-        <View style={styles.head}><View style={styles.fill}>{title}</View>{compact ? <BrushButton variant="icon" icon="close" label="Close the steps" expanded onPress={() => setHow(false)} /> : null}</View>
+        <View style={styles.head}><View style={styles.fill}>{title}</View>{large ? null : toggle}</View>
         {low || large
           ? <>{figure(Math.round(wide * 0.62), room * 0.3)}{steps}</>
           : <View style={styles.beside}>{figure(beside, room * 0.62)}<View style={styles.fill}>{steps}</View></View>}
-        {compact ? null : toggle}
+        {large ? toggle : null}
       </View>
     );
   }
   const cue = (
     <View style={styles.cue}>
       <Txt role={compact || large ? 'handSmall' : 'hand'} style={styles.shrink}>{exercise.cue}</Txt>
-      {large ? null : <Arrow key={exerciseId} w={compact ? 34 : 46} h={compact ? 26 : 34} drop={low} seed={4} bend={low ? 1 : -1} />}
+      {large ? null : <Arrow key={exerciseId} w={(compact ? 34 : 46) + (low ? 0 : 12)} h={compact ? 26 : 34} drop={low} seed={4} bend={low ? 1 : -1} style={low ? undefined : styles.near} />}
     </View>
   );
   if (low || large) {
@@ -77,7 +78,7 @@ export function SetPicture({ item, set, room, compact }: { item: SessionItem; se
   return (
     <View style={[styles.stage, { minHeight: room }]}>
       <View style={[styles.right, { width: across }]}>{figure(across, room - sp[4])}</View>
-      <View style={[styles.left, { width: wide - across * 0.92, minHeight: room }]}>{title}{cue}{toggle}</View>
+      <View style={[styles.left, { width: wide - across * 0.92, minHeight: room }]}>{title}<View style={styles.reach}>{cue}</View>{toggle}</View>
     </View>
   );
 }
@@ -135,7 +136,7 @@ function Line({ label, value, unit, spoken, onChange, canLower, compact, tone, s
     last.current = value;
     if (reduceMotion) return;
     written.value = 0;
-    written.value = withTiming(1, { duration: 200, easing: DECIDED });
+    written.value = withTiming(1, { duration: 200, easing: landing });
   }, [value, reduceMotion, written]);
   const pen = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - written.value) * -7 }, { rotate: `${(1 - written.value) * -6}deg` }] }));
   return (
@@ -185,6 +186,9 @@ const styles = StyleSheet.create({
   floor: { flexGrow: 1, justifyContent: 'flex-end' },
   split: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: sp[8] },
   cue: { flexDirection: 'row', alignItems: 'flex-end', gap: sp[4], flexShrink: 1 },
+  /** Wrapped words leave air on their last line: the arrow starts in it, and its tip lands on the paint. */
+  near: { marginLeft: -sp[20] },
+  reach: { marginRight: -sp[16] },
   beside: { flexDirection: 'row', alignItems: 'center', gap: sp[12], flexGrow: 1 },
   steps: { gap: sp[8] },
   step: { flexDirection: 'row', alignItems: 'flex-start', gap: sp[10] },

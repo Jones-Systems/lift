@@ -28,28 +28,29 @@ export default function WorkoutDone({ app, session }: Live) {
   const { large } = useThemeText();
   const wide = useWide();
   const [feeling, setFeeling] = useState<Feeling | undefined>();
-  const { room, compact, onTail } = useRoom(sp[120] + sp[20], 480);
+  const { room, compact, onTail } = useRoom(sp[120] + sp[20], 320);
   const sets = setsDone(session);
   const minutes = Math.max(1, Math.round(elapsedMs(session, now) / 60000));
   const kg = sessionVolume(session);
   const complete = sets === workoutSets(session.items);
   const did = session.items.filter((item) => item.sets.some((set) => set.done));
   const picked = FEELINGS.find((one) => one.id === feeling);
+  const ways = (
+    <View style={large ? null : styles.footer}>
+      <BrushButton label="Open it in my history" icon={large ? undefined : 'book'} onPress={() => act({ type: 'save', to: 'history', feeling })} />
+      <BrushButton variant="quiet" label="Back to today" accessibilityHint="Saves this workout first" onPress={() => act({ type: 'save', to: 'today', feeling })} style={styles.center} />
+    </View>
+  );
   return (
-    <Page name="finish" style={styles.page} footer={(
-      <View style={styles.footer}>
-        <BrushButton label="Open it in my history" icon="book" onPress={() => act({ type: 'save', to: 'history', feeling })} />
-        <BrushButton variant="quiet" label="Back to today" accessibilityHint="Saves this workout first" onPress={() => act({ type: 'save', to: 'today', feeling })} style={styles.center} />
-      </View>
-    )}>
+    <Page name="finish" style={styles.page} footer={large ? undefined : ways}>
       <View style={styles.hero}><Hero session={session} w={wide + sp[20]} h={Math.max(compact ? sp[180] : sp[240], Math.min(room, sp[320]))} /></View>
-      <View onLayout={onTail} style={styles.words}>
+      <View onLayout={onTail} style={compact ? styles.wordsShort : styles.words}>
         <Underline double color={paint.honey.mid} width={4} delay={700} style={styles.title}><Txt role={compact ? 'heading' : 'title'} heading>{complete ? 'Written down, every set.' : 'Written down.'}</Txt></Underline>
         <Txt role={compact ? 'body' : 'lead'}>
           {session.title}: {countWord(sets)} {sets === 1 ? 'set' : 'sets'} in {minutes} {minutes === 1 ? 'minute' : 'minutes'}.{' '}
           {kg ? <>You lifted <Txt role={compact ? 'bodyStrong' : 'lead'} color={paint.coral.deep}>{numberText(kg)} kg</Txt>, about {weightLike(kg)}.</> : 'All with your own bodyweight.'}
         </Txt>
-        <View style={styles.did}>
+        <View style={did.length > 3 ? styles.did : [styles.did, styles.few]}>
           {did.map((item, i) => (
             <Reveal key={item.key} index={i + 3} tilt={i % 2 ? 6 : -6} rise={sp[20]}>
               <View accessible accessibilityLabel={`${EXERCISES[item.exerciseId].name}, ${item.sets.filter((set) => set.done).length} of ${item.sets.length} sets`} style={styles.one}>
@@ -73,6 +74,7 @@ export default function WorkoutDone({ app, session }: Live) {
           })}
         </View>
       </View>
+      {large ? ways : null}
     </Page>
   );
 }
@@ -113,10 +115,12 @@ const styles = StyleSheet.create({
   page: { gap: sp[8] },
   free: { position: 'absolute' },
   words: { gap: sp[8] },
+  wordsShort: { gap: sp[6] },
   title: { marginBottom: sp[8] },
   footer: { paddingHorizontal: size.page, paddingTop: sp[6], backgroundColor: c.paper },
   center: { alignSelf: 'center' },
   did: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: sp[4] },
+  few: { justifyContent: 'flex-start', gap: sp[28] },
   one: { alignItems: 'center' },
   feelings: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', marginTop: -sp[4] },
   feeling: { alignItems: 'center', justifyContent: 'center' },
