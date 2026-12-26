@@ -14,10 +14,11 @@ import VariantA from './variants/a';
 import { TextScaleOverride } from './variants/a/theme';
 import VariantB from './variants/b';
 import VariantC from './variants/c';
+import VariantD from './variants/d';
 
-const VARIANTS: Record<DirectionId, ComponentType<VariantProps>> = { a: VariantA, b: VariantB, c: VariantC };
-const DIRECTIONS: readonly DirectionId[] = ['a', 'b', 'c'];
-const DIRECTION_NAMES: Record<DirectionId, string> = { a: 'Open Mat', b: 'Club Circuit', c: 'Margin' };
+const VARIANTS: Record<DirectionId, ComponentType<VariantProps>> = { a: VariantA, b: VariantB, c: VariantC, d: VariantD };
+const DIRECTIONS: readonly DirectionId[] = ['a', 'b', 'c', 'd'];
+const DIRECTION_NAMES: Record<DirectionId, string> = { a: 'Open Mat', b: 'Club Circuit', c: 'Margin', d: 'Open Mat 3D' };
 const SCREENS: readonly ScreenId[] = ['today', 'plan', 'workout', 'coach', 'progress'];
 const SCREEN_LABELS: Record<ScreenId, string> = {
   today: 'Today',
@@ -142,6 +143,19 @@ function replaceShellParams(params: ShellParams) {
   }
 }
 
+/** The name people read for what is on screen now. */
+function screenName(route: Route, visible: ScreenId, overlay: string | null): string {
+  if (route.page !== undefined) return galleryPages.find((page) => page.id === route.page)?.title ?? 'Gallery pages';
+  if (!route.direction) return 'All directions';
+  return overlay ?? (route.showcase ? 'Design system' : SCREEN_LABELS[visible]);
+}
+
+/** Tells a page that frames the gallery which screen shows: its name and nothing else, so it is safe for any parent. */
+export function announceScreen(screen: string) {
+  if (!IS_WEB || window.parent === window) return;
+  window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
+}
+
 /** Design gallery. Renders nothing in a release native build (see galleryReachable). */
 export function GalleryShell() {
   return galleryReachable() ? <GalleryShellContent /> : null;
@@ -157,7 +171,11 @@ function GalleryShellContent() {
   // The screen a direction is on now. `route.screen` is only where it opened.
   const [visibleScreen, setVisibleScreen] = useState<ScreenId>(route?.screen ?? 'today');
 
+  // Something a direction shows over its screen, by name.
+  const [overlay, setOverlay] = useState<string | null>(null);
+
   const show = useCallback((next: Route) => {
+    setOverlay(null);
     setVisibleScreen(next.screen);
     setRoute(next);
     setMount((value) => value + 1);
@@ -221,6 +239,9 @@ function GalleryShellContent() {
     [route, shell],
   );
 
+  const shownName = route ? screenName(route, visibleScreen, overlay) : null;
+  useEffect(() => { if (shownName) announceScreen(shownName); }, [shownName]);
+
   const navigate = useCallback(
     (destination: GalleryDestination) => {
       if (destination.kind === 'page') open({ ...HUB, page: destination.page });
@@ -230,7 +251,7 @@ function GalleryShellContent() {
   );
 
   if (!route) return <View style={styles.fill} />;
-  const content = renderRoute(route, visibleScreen, mount, shell, open, onScreenChange);
+  const content = renderRoute(route, visibleScreen, mount, shell, open, onScreenChange, setOverlay);
   if (capture || !IS_WEB) return content;
   const current = route.page !== undefined ? (galleryPages.some((page) => page.id === route.page) ? route.page : null) : route.direction;
   return (
@@ -245,7 +266,7 @@ function GalleryShellContent() {
   );
 }
 
-function renderRoute(route: Route, visibleScreen: ScreenId, mount: number, shell: ShellParams, open: (route: Route) => void, onScreenChange: (screen: string) => void) {
+function renderRoute(route: Route, visibleScreen: ScreenId, mount: number, shell: ShellParams, open: (route: Route) => void, onScreenChange: (screen: string) => void, onOverlayChange: (name: string | null) => void) {
   if (route.page !== undefined) {
     return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={(page) => open({ ...HUB, page })} />;
   }
@@ -271,6 +292,7 @@ function renderRoute(route: Route, visibleScreen: ScreenId, mount: number, shell
             initialState={route.state}
             showcase={route.showcase}
             onScreenChange={onScreenChange}
+            onOverlayChange={onOverlayChange}
           />
         </TextScaleOverride>
       </View>

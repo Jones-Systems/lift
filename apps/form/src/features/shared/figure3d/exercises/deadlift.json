@@ -1,0 +1,198 @@
+{
+  "id": "deadlift",
+  "version": 2,
+  "name": "Deadlift",
+  "group": "Hinge",
+  "root": {
+    "mode": "stand",
+    "over": "load"
+  },
+  "hands": {
+    "mode": "bar",
+    "grip": 1.5,
+    "from": "hang",
+    "to": "hang"
+  },
+  "load": {
+    "kind": "barbell",
+    "share": 0.8
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.7,
+    "out": 2.1,
+    "end": 0.6,
+    "back": 1.9,
+    "stick": [
+      0.5,
+      0.3
+    ]
+  },
+  "feet": {
+    "width": 1.6,
+    "toeOut": 10
+  },
+  "pose": {
+    "knee": [
+      [
+        0,
+        78
+      ],
+      [
+        0.25,
+        37
+      ],
+      [
+        0.5,
+        30
+      ],
+      [
+        0.75,
+        16
+      ],
+      [
+        1,
+        4
+      ]
+    ],
+    "pelvis": [
+      [
+        0,
+        68
+      ],
+      [
+        0.25,
+        50
+      ],
+      [
+        0.5,
+        29
+      ],
+      [
+        0.75,
+        11
+      ],
+      [
+        1,
+        2.5
+      ]
+    ],
+    "lumbar": [
+      [
+        0,
+        6
+      ],
+      [
+        0.7,
+        8
+      ],
+      [
+        1,
+        1
+      ]
+    ],
+    "neck": [
+      [
+        0,
+        -32
+      ],
+      [
+        0.6,
+        -20
+      ],
+      [
+        1,
+        -8
+      ]
+    ],
+    "retract": [
+      [
+        0,
+        -8
+      ],
+      [
+        0.7,
+        -7
+      ],
+      [
+        1,
+        -2
+      ]
+    ],
+    "wrist": 15,
+    "elevate": [
+      [
+        0,
+        -10
+      ],
+      [
+        0.7,
+        -8
+      ],
+      [
+        1,
+        0
+      ]
+    ]
+  },
+  "muscles": {
+    "primary": [
+      "gluteMax",
+      "hams",
+      "erectors"
+    ],
+    "secondary": [
+      "quads",
+      "adductors"
+    ],
+    "stabilizer": [
+      "lats",
+      "trapMid",
+      "trapUpper",
+      "forearm",
+      "abs"
+    ]
+  },
+  "cues": [
+    "Bar stays against the legs",
+    "Push the floor away before the hips rise",
+    "Finish tall without leaning back"
+  ],
+  "targets": {
+    "elbow": {
+      "range": [
+        0,
+        12
+      ],
+      "basis": "estimate"
+    },
+    "knee": {
+      "range": [
+        0,
+        9
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "hip": {
+      "range": [
+        0,
+        8
+      ],
+      "basis": "measured",
+      "source": 0
+    }
+  },
+  "sources": [
+    {
+      "title": "Hanen et al. 2025, deadlift joint angles at 85% of maximum",
+      "url": "https://doi.org/10.3389/fbioe.2025.1597209",
+      "kind": "measured"
+    },
+    {
+      "title": "Escamilla et al. 2001, conventional and sumo deadlift",
+      "url": "https://ojs.ub.uni-konstanz.de/cpa/article/view/3819",
+      "kind": "measured"
+    }
+  ]
+}

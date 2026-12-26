@@ -1,4 +1,4 @@
-// The gallery's own chrome on web: one bar that switches instantly between the three directions and the review pages,
+// The gallery's own chrome on web: one bar that switches instantly between the four directions and the review pages,
 // the Basic/Advanced and Standard/Large (AX2) toggles, and a dismissible "Preview only" notice. The bar sits above the
 // preview in the page flow and never overlays it. Pages read `useGalleryChrome()` to decide how much of their own chrome
 // to show: Basic shows the device alone, fitted to the window, with its notes collapsed; Advanced adds the page's
@@ -10,6 +10,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View 
 import { Icon, semanticIcon } from '../features/shared/icons';
 import { L, t } from '../features/shared/tokens';
 import { selectionHaptic, Txt } from '../features/shared/ui';
+import type { DirectionId } from '../types';
 
 /* ---------------- shell-level choices ---------------- */
 
@@ -63,15 +64,16 @@ export function announceParamsChanged(): void {
 /* ---------------- destinations ---------------- */
 
 export type GalleryDestination = Readonly<
-  | { key: string; label: string; kind: 'direction'; direction: 'a' | 'b' | 'c' }
+  | { key: string; label: string; kind: 'direction'; direction: DirectionId }
   | { key: string; label: string; kind: 'page'; page: string }
 >;
 
-/** The switcher's order: the three directions, the V3 review pages, then the shared foundations. */
+/** The switcher's order: the four directions, the V3 review pages, then the shared foundations. */
 export const GALLERY_DESTINATIONS: readonly GalleryDestination[] = [
   { key: 'a', label: 'A · Open Mat', kind: 'direction', direction: 'a' },
   { key: 'b', label: 'B · Club Circuit', kind: 'direction', direction: 'b' },
   { key: 'c', label: 'C · Margin', kind: 'direction', direction: 'c' },
+  { key: 'd', label: 'D · Open Mat 3D', kind: 'direction', direction: 'd' },
   { key: 'onboarding-v3', label: 'Onboarding v3', kind: 'page', page: 'onboarding-v3' },
   { key: 'workout-delight', label: 'Workout delight', kind: 'page', page: 'workout-delight' },
   { key: 'shell-schedule', label: 'Shell & schedule', kind: 'page', page: 'shell-schedule' },
