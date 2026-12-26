@@ -2,8 +2,9 @@
 // data). Each one is a function of "how far through the cycle", written with heights above the floor, then baked
 // into the shared clip format so the UI thread only has to sample it.
 import type { CompiledClip } from '../../shared/figure/clip';
-import type { ClipId, Prop, Support } from '../model';
+import type { ClipId, Place, Prop, Support } from '../model';
 import { anglesOf, BALL, BOARD, CH, CHANNELS, shoulderAt, SOLE, type Hold } from './solve';
+import type { StationKind } from './stationArt';
 
 type Point = readonly [x: number, up: number];
 type Foot = readonly [x: number, up: number, turn: number];
@@ -13,13 +14,15 @@ type Pose = {
   feet: readonly [Foot, Foot]; hands: readonly [Hand, Hand];
   prop?: number; elbows?: 1 | -1; shadow: readonly [x: number, width: number];
 };
-export type Station = Readonly<{ kind: 'chair' | 'bench' | 'step' | 'wall' | 'post' | 'column'; x: number; up: number; flip?: boolean }>;
+export type Station = Readonly<{ kind: StationKind; x: number; up: number; flip?: boolean; /** A band goes round it. */ tied?: boolean }>;
 export type Movement = Readonly<{
   id: string;
   clip: CompiledClip;
   hold: Hold;
   /** Closed hands hold something; open hands reach, press or rest. */
   grip: boolean;
+  /** A warm drink in the near hand. */
+  cup: boolean;
   /** Where the band or cable is fixed. */
   anchor: Point | null;
   station: Station | null;
@@ -89,10 +92,15 @@ type Script = {
   ms: number;
   /** The most instructive moment, shown when nothing moves. */
   still: number;
-  hold?: Hold; grip?: boolean; anchor?: Point; station?: Station;
+  hold?: Hold; grip?: boolean; cup?: boolean; anchor?: Point; station?: Station;
   pose: (u: number) => Pose;
 };
-type Kit = { prop: Prop; support: Support };
+type Kit = { prop: Prop; support: Support; place: Place };
+
+/** What stands in for a wall, and what a band is fixed to, in each place. */
+const UPRIGHT: Readonly<Record<Place, StationKind>> = { home: 'wall', outside: 'tree', gym: 'rack' };
+const FIXING: Readonly<Record<Place, readonly [kind: StationKind, up: number]>> = { home: ['door', 118], outside: ['tree', 128], gym: ['rack', 128] };
+const SEAT: Readonly<Record<Place, StationKind>> = { home: 'pouffe', outside: 'stump', gym: 'box' };
 
 /** Down, a short stay, up, a breath: 0 is the start position and 1 the far end of the movement. */
 const rep = (u: number, down = 0.42, up = 0.52, back = 0.9) => along(u, [[0.04, 0], [down, 1], [up, 1], [back, 0]]);
@@ -152,6 +160,33 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
     },
   }),
 
+  sit: ({ place }) => {
+    const x = 118;
+    const seat = 38;
+    const cup = place === 'home';
+    return {
+      ms: cup ? 13000 : 10400, still: 0, cup, station: { kind: SEAT[place], x: x - 1, up: seat },
+      pose: (u) => {
+        // Two easy breaths, one longer look up at the view and, at home, one sip.
+        const breath = 0.5 - 0.5 * Math.cos(4 * Math.PI * u);
+        const look = along(u, [[0.06, 0], [0.16, 1], [0.36, 1], [0.46, 0]]);
+        const sip = cup ? along(u, [[0.58, 0], [0.68, 1], [0.75, 1], [0.87, 0]]) : 0;
+        const hip: Point = [x, seat + 12.4];
+        const pelvis = -2;
+        const spine = 5 - 2.4 * breath - 1.4 * look;
+        const from = shoulder(hip, pelvis, spine);
+        const knee: Hand = [x + 36, 64.6 + 0.4 * breath, -74];
+        const lap: Hand = [x + 27, 71 + 0.4 * breath, -70];
+        const lips: Hand = [from[0] + 17, from[1] + 4.6, -112];
+        const near: Hand = cup ? [lerp(lap[0], lips[0], sip) + 7 * Math.sin(Math.PI * sip), lerp(lap[1], lips[1], sip), lerp(lap[2] as number, lips[2] as number, sip)] : knee;
+        return {
+          hip, pelvis, spine, neck: 1 - 11 * look + 3 * sip, feet: [[x + 51, SOLE, 0], [x + 40, SOLE, 0]],
+          hands: [near, [x + 33, 63.4 + 0.4 * breath, -74]], prop: -7 * sip, shadow: [x + 24, 104],
+        };
+      },
+    };
+  },
+
   squat: ({ prop }) => {
     const x = 134;
     const bar = prop === 'barbell';
@@ -185,9 +220,9 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
   'chair-squat': ({ support }) => {
     const x = 164;
     const bench = support === 'bench';
-    const seat = bench ? 45 : 47;
+    const seat = 47;
     return {
-      ms: 6200, still: 0.21, station: { kind: bench ? 'bench' : 'chair', x: x - 40, up: seat },
+      ms: 6200, still: 0.21, station: { kind: bench ? 'bench' : 'chair', x: x - (bench ? 74 : 38), up: seat },
       pose: (u) => {
         // k: 0 sitting, 1 standing. lean: nose over toes, just before the seat leaves the chair.
         const k = along(u, [[0.19, 0], [0.42, 1], [0.54, 1], [0.82, 0]]);
@@ -228,15 +263,15 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
   'push-up': () => plank({ hands: 196, up: 0, ms: 3900, high: 63, low: 31 }),
   'raised-push-up': ({ support }) => {
     const bench = support === 'bench';
-    const up = bench ? 45 : 47;
-    return plank({ hands: 172, up, ms: 3900, high: 62.6, low: 31, station: { kind: bench ? 'bench' : 'chair', x: bench ? 206 : 199, up, flip: true } });
+    const up = 47;
+    return plank({ hands: 172, up, ms: 3900, high: 62.6, low: bench ? 31 : 33, station: { kind: bench ? 'bench' : 'chair', x: bench ? 219 : 201, up, flip: !bench } });
   },
 
-  'wall-push-up': () => {
+  'wall-push-up': ({ place }) => {
     const x = 86;
     const wall = 178;
     return {
-      ms: 4000, still: 0.46, station: { kind: 'wall', x: wall, up: 0 },
+      ms: 4000, still: 0.46, station: { kind: UPRIGHT[place], x: wall, up: 0 },
       pose: (u) => {
         const k = rep(u, 0.42, 0.5, 0.88);
         const lean = lerp(11, 24, k);
@@ -274,10 +309,12 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
     },
   }),
 
-  'band-row': ({ prop }) => {
-    const x = 98;
+  'band-row': ({ prop, place }) => {
+    const x = 82;
+    const [kind, up] = prop === 'cable' ? (['column', 128] as const) : FIXING[place];
+    const at = kind === 'column' ? 218 : kind === 'door' ? 214 : 206;
     return {
-      ms: 3900, still: 0.46, grip: true, anchor: [234, 128], station: { kind: prop === 'cable' ? 'column' : 'post', x: 234, up: 128 },
+      ms: 3900, still: 0.46, grip: true, anchor: [at, up], station: { kind, x: at, up, tied: true },
       pose: (u) => {
         const k = rep(u, 0.38, 0.5, 0.9);
         const hip: Point = [x + 1 - 1.5 * k, 97.3];
@@ -302,11 +339,11 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
     },
   }),
 
-  'calf-raise': () => {
+  'calf-raise': ({ place }) => {
     const x = 128;
     const wall = 190;
     return {
-      ms: 3800, still: 0.46, station: { kind: 'wall', x: wall, up: 0 },
+      ms: 3800, still: 0.46, station: { kind: UPRIGHT[place], x: wall, up: 0 },
       pose: (u) => {
         const k = rep(u, 0.38, 0.52, 0.92);
         const foot = onBall(x + BALL[0], 36 * k);
@@ -418,10 +455,10 @@ const SCRIPTS: Record<ClipId, (kit: Kit) => Script> = {
       const k = along(u, [[0.05, 0], [0.38, 1], [0.56, 1], [0.94, 0]]);
       const breath = Math.sin(Math.PI * Math.min(1, Math.max(0, (u - 0.3) / 0.36)));
       const hip: Point = [x + 1 + k, 97.88];
-      const spine = -6 * k - 1.2 * breath;
+      const spine = -7 * k - 1.2 * breath;
       const from = shoulder(hip, 0, spine);
       const bow = 7 * Math.sin(Math.PI * k);
-      return { hip, pelvis: 0, spine, neck: 1 + 5 * k, feet: stood(x), hands: [reach(from, lerp(4, 187, k), 63.5 - bow), reach(from, lerp(1, 184, k), 63.3 - bow)], shadow: [x + 6, 78] };
+      return { hip, pelvis: 0, spine, neck: 1 + 7 * k - 5 * breath, feet: stood(x), hands: [reach(from, lerp(4, 195, k), 63.5 - bow), reach(from, lerp(1, 190, k), 63.3 - bow)], shadow: [x + 6, 78] };
     },
   }),
 };
@@ -468,21 +505,21 @@ function bake(id: ClipId, script: Script): CompiledClip {
 const baked = new Map<string, Movement>();
 
 /** The movement for a clip with what is held and leaned on. Baked once, on first use. */
-export function movementOf(clip: ClipId, prop: Prop = 'none', support: Support = 'none'): Movement {
-  const id = `${clip}:${prop}:${support}`;
+export function movementOf(clip: ClipId, prop: Prop = 'none', support: Support = 'none', place: Place | null = null): Movement {
+  const id = `${clip}:${prop}:${support}:${place ?? 'home'}`;
   const known = baked.get(id);
   if (known) return known;
-  const script = SCRIPTS[clip]({ prop, support });
+  const script = SCRIPTS[clip]({ prop, support, place: place ?? 'home' });
   const made: Movement = {
-    id, clip: bake(clip, script), hold: script.hold ?? 'each', grip: script.grip ?? false, anchor: script.anchor ?? null, station: script.station ?? null,
+    id, clip: bake(clip, script), hold: script.hold ?? 'each', grip: script.grip ?? false, cup: script.cup ?? false, anchor: script.anchor ?? null, station: script.station ?? null,
   };
   baked.set(id, made);
   return made;
 }
 
 /** The clearest single moment of a movement, as pose channels. */
-export function stillPoseOf(clip: ClipId, prop: Prop = 'none', support: Support = 'none'): readonly number[] {
-  const { clip: c } = movementOf(clip, prop, support);
+export function stillPoseOf(clip: ClipId, prop: Prop = 'none', support: Support = 'none', place: Place | null = null): readonly number[] {
+  const { clip: c } = movementOf(clip, prop, support, place);
   return c.keys[c.stillIndex];
 }
 

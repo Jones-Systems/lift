@@ -4,24 +4,26 @@ import { StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { G, Path } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
-import { Group, Holder, Pools, Sprite, Wash, easeOut, spring, span, useIdle, usePresence } from './landscapeParts';
+import { Group, Holder, Lamp, Pools, Sprite, Wash, easeOut, rest, span, useIdle, usePresence } from './landscapeParts';
 import { curve, dot, glint, hand, heightAt, joinCrowns, land, oak, pine, range, tuft, walk, type Pt } from './landscapeShapes';
 import { along, level } from './landscapeSky';
-import { amount, BY_MOMENT, FAR_LEFT, FAR_RIGHT, MIN_REACH, SUN, time as T } from './landscapeTokens';
+import { amount, BY_MOMENT, EVENING, FAR_LEFT, FAR_RIGHT, SUN, WIDEST, time as T } from './landscapeTokens';
+import { jetty } from './landscapeBoat';
 import { TRAIL_EDGE, TRAIL_SHAPE } from './landscapeTrail';
 import { Layer, Timed, useStage, type Box } from './stage';
 
-/** How far the drawn sheets must reach on this screen: phones keep tight sheets, wide windows get wider ones. */
-export function useReach(): (y: number, h: number) => Box {
+/** How far a sheet at this depth must reach: past the widest camera, and no further, because sheets cost memory. */
+export function useReach(depth: number): (y: number, h: number) => Box {
   const { width, unit } = useStage();
   return useMemo(() => {
-    const half = Math.min((FAR_RIGHT - FAR_LEFT) / 2, Math.max(MIN_REACH, width / unit / 2 + 150));
+    const seen = width / unit / 2 / (1 + (WIDEST.zoom - 1) * depth);
+    const half = Math.min((FAR_RIGHT - FAR_LEFT) / 2, seen + WIDEST.pan * depth + WIDEST.spare);
     return (y: number, h: number) => ({ x: 195 - half, y, w: half * 2, h });
-  }, [width, unit]);
+  }, [width, unit, depth]);
 }
 /** One full-width sheet of land. */
 function Sheet({ y, h, depth, children }: { y: number; h: number; depth: number; children: (p: Palette) => ReactNode }) {
-  const reach = useReach();
+  const reach = useReach(depth);
   const box = useMemo(() => reach(y, h), [reach, y, h]);
   return <Layer box={box} depth={depth}>{children}</Layer>;
 }
@@ -60,10 +62,10 @@ const eveningFaces = litFrom(eastLight, westDark);
 
 /** The mountains. The light walks round their faces with the day, and they stand taller for "build muscle". */
 export const Mountains = memo(function Mountains({ day, taller }: { day: SharedValue<number>; taller: boolean }) {
-  const reach = useReach();
+  const reach = useReach(0.24);
   const { t } = usePresence(taller, T.goal['build-muscle'], 900);
   const box = useMemo(() => reach(-176, 176), [reach]);
-  const rise = useAnimatedStyle(() => ({ transform: [{ scaleY: amount.peakRest + (1 - amount.peakRest) * spring(easeOut(span(t.value, 0, 1)) * 0.96 + span(t.value, 0.9, 1) * 0.04) }] }));
+  const rise = useAnimatedStyle(() => ({ transform: [{ scaleY: amount.peakRest + (1 - amount.peakRest) * rest(easeOut(t.value)) }] }));
   const west = useAnimatedStyle(() => ({ opacity: level(BY_MOMENT.west, day.value) }));
   const east = useAnimatedStyle(() => ({ opacity: level(BY_MOMENT.east, day.value) }));
   const low = useMemo(() => [0.5, 1] as const, []);
@@ -77,6 +79,14 @@ export const Mountains = memo(function Mountains({ day, taller }: { day: SharedV
       </Group>
     </>
   );
+});
+
+const hutBox: Box = { x: 156, y: -92, w: 44, h: 44 };
+const hut = (p: Palette) => <><Path d="M174.6 -67.6L178 -70.4L181.4 -67.6V-64.4H174.6Z" fill={mix(p.woodShade, p.shadow, 0.3)} /><Lamp x={178} y={-66} r={17} p={p} /></>;
+/** For "build muscle", in the evening: someone is up at the hut on the high peak. */
+export const PeakLight = memo(function PeakLight({ dusk }: { dusk: SharedValue<number> }) {
+  const style = useAnimatedStyle(() => ({ opacity: easeOut(span(dusk.value, EVENING.peak[0], EVENING.peak[1])) }));
+  return <Group depth={0.24}><Sprite box={hutBox} style={style}>{hut}</Sprite></Group>;
 });
 
 /* ---------------- middle hills ---------------- */
@@ -179,6 +189,7 @@ const water = (p: Palette) => (
     <G opacity={0.34} transform="scale(1 -0.92)">{bankArt(p, true)}</G>
     <Wash d="M-350 6H740V26H-350Z" top={p.lake} bottom={p.lake} fadeTop={0} fadeBottom={0.75} />
     {p.look === 'clear' ? null : <Path d={lakeLines} fill={p.lakeShine} opacity={0.3} />}
+    {jetty(p)}
   </>
 );
 const pathHand = hand(29);
@@ -215,27 +226,9 @@ export const Lake = memo(function Lake({ day, wet, few }: { day: SharedValue<num
         <Sprite box={PATH_BOX} style={a}>{pathA}</Sprite>
         <Sprite box={PATH_BOX} style={b}>{pathB}</Sprite>
         {(few ? [1, 4] : GLINTS.map((_, i) => i)).map((i) => <Glint key={i} index={i} />)}
-        <Boat />
       </Group>
     </>
   );
-});
-
-/** A rowing boat, moored and idling. */
-const boatBox: Box = { x: 141, y: 18, w: 30, h: 16 };
-const boat = (p: Palette) => (
-  <>
-    <Path d="M144.6 28.4Q156 31.6 168 28.4L166 31.6Q156 33.4 147 31.6Z" fill={mix(p.lake, p.shadow, 0.35)} opacity={0.4} />
-    <Path d="M143.4 23.6Q156 26.6 169.4 23Q168 29 163.6 29.6H149.4Q145 29 143.4 23.6Z" fill={p.coral} />
-    <Path d="M143.4 23.6Q156 26.6 169.4 23L168.8 25Q156 28.2 144.2 25.4Z" fill={mix(p.wood, p.cloud, 0.45)} />
-    <Path d="M150 25.2L162.6 20.4" stroke={p.woodShade} strokeWidth={0.9} strokeLinecap="round" />
-  </>
-);
-const Boat = memo(function Boat() {
-  const { unit } = useStage();
-  const idle = useIdle(T.boat);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: (idle.value - 0.5) * 1.1 * unit }, { rotate: `${(idle.value - 0.5) * 3}deg` }] }));
-  return <Sprite box={boatBox} pivot={[0.5, 0.8]} style={style}>{boat}</Sprite>;
 });
 
 const RINGS = [[140, 14, 9], [176, 26, 13], [214, 13, 9], [150, 35, 15], [205, 34, 14], [228, 22, 10], [168, 11, 8]] as const;
@@ -250,6 +243,35 @@ export const Ripples = memo(function Ripples({ wet, on }: { wet: SharedValue<num
   const style = useAnimatedStyle(() => ({ opacity: wet.value }));
   if (!on) return null;
   return <Group depth={0.6}><Holder style={style}>{RINGS.map((_, i) => <Ring key={i} index={i} />)}</Holder></Group>;
+});
+
+/** The first few drops: one here, one there, each leaving its ring. */
+const FIRST = [[150, 20, 11, 0], [203, 25, 13, 0.36], [177, 33, 14, 0.7], [222, 12, 8, 0.15], [188, 14, 9, 0.52]] as const;
+const FirstDrop = memo(function FirstDrop({ index, fall }: { index: number; fall: SharedValue<number> }) {
+  const { unit, calm } = useStage();
+  const [x, y, w, late] = FIRST[index];
+  const ring = useAnimatedStyle(() => {
+    const k = calm ? 0.45 : span((fall.value + late) % 1, 0.2, 0.75);
+    return { opacity: k <= 0 ? 0 : 1 - k, transform: [{ scale: 0.12 + easeOut(k) * 0.88 }] };
+  });
+  const bead = useAnimatedStyle(() => {
+    const k = span((fall.value + late) % 1, 0, 0.2);
+    return { opacity: calm || k <= 0 || k >= 1 ? 0 : 0.9, transform: [{ translateX: (1 - k) * 12 * unit }, { translateY: (k - 1) * 54 * unit }] };
+  });
+  const d = `M${x - w + 1} ${y}a${w - 1} ${w * 0.26} 0 1 0 ${w * 2 - 2} 0a${w - 1} ${w * 0.26} 0 1 0 ${-(w * 2 - 2)} 0`;
+  return (
+    <>
+      <Sprite box={{ x: x - w, y: y - w * 0.34, w: w * 2, h: w * 0.68 }} style={ring}>{(p) => <Path d={d} stroke={p.lakeShine} strokeWidth={1.1} fill="none" />}</Sprite>
+      <Sprite box={{ x: x - 2, y: y - 12, w: 6, h: 13 }} style={bead}>{(p) => <Path d={`M${x + 2.4} ${y - 11}L${x} ${y}`} stroke={p.lakeShine} strokeWidth={1.2} strokeLinecap="round" />}</Sprite>
+    </>
+  );
+});
+export const FirstDrops = memo(function FirstDrops({ on }: { on: boolean }) {
+  const { t, shown } = usePresence(on, T.hush, T.leave);
+  const fall = useIdle(T.drip, { there: false, on: shown });
+  const style = useAnimatedStyle(() => ({ opacity: span(t.value, 0.35, 0.8) }));
+  if (!shown) return null;
+  return <Group depth={0.6}><Holder style={style}>{FIRST.map((_, i) => <FirstDrop key={i} index={i} fall={fall} />)}</Holder></Group>;
 });
 
 /* ---------------- near land ---------------- */

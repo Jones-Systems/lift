@@ -1,11 +1,11 @@
 // What each hope adds to the view. Every one arrives, idles and leaves in its own way.
 import { memo } from 'react';
-import { useAnimatedStyle, useDerivedValue, type SharedValue } from 'react-native-reanimated';
-import { Circle, G, Path } from 'react-native-svg';
+import { interpolate, useAnimatedStyle, useDerivedValue, type SharedValue } from 'react-native-reanimated';
+import { Circle, Ellipse, G, Path } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
-import { drop, easeInOut, easeOut, Group, Holder, Pools, span, spring, Sprite, Unroll, useIdle, usePresence, Wash } from './landscapeParts';
-import { boulder, curve, glint, ribbon, type Pt } from './landscapeShapes';
-import { amount, time as T } from './landscapeTokens';
+import { easeInOut, easeOut, Group, Holder, Lamp, land, Pools, rest, span, Sprite, Unroll, useIdle, usePresence, Wash } from './landscapeParts';
+import { boulder, curve, glint, ribbon, walk, type Pt } from './landscapeShapes';
+import { amount, EVENING, time as T } from './landscapeTokens';
 import { useStage, type Box } from './stage';
 
 const FOOT = [0.5, 1] as const;
@@ -13,38 +13,59 @@ const skin = (p: Palette) => mix(p.wood, p.wallLight, 0.42);
 const night = (p: Palette) => mix(p.leafDeep, p.shadow, 0.55);
 const lampOf = (p: Palette) => mix(p.marigold, p.sun, 0.3);
 
-/* ---------------- less pain: a smooth path and a place to sit ---------------- */
+/** The evening's one clock, and whether it has begun. */
+type Evening = { dusk: SharedValue<number>; evening: boolean };
 
-const WAY: Pt[] = [[196, 116], [172, 96], [132, 82], [116, 71], [142, 62], [158, 55], [147, 49], [138, 45]];
-const WAY_SHAPE = ribbon(WAY, 24, 5, 0.34);
-const WAY_EDGE = ribbon(WAY.map(([x, y]) => [x, y + 0.9] as const), 26, 6.4, 0.38);
-const wayBox: Box = { x: 88, y: 41, w: 130, h: 78 };
-const way = (p: Palette) => (
-  <>
-    <Wash d={WAY_EDGE} top={mix(p.meadowDeep, p.path, 0.15)} mid={[0.45, mix(p.meadowDeep, p.path, 0.3)]} bottom={p.meadow} fadeBottom={0} opacity={0.75} />
-    <Wash d={WAY_SHAPE} top={mix(p.path, p.sun, 0.35)} mid={[0.4, p.path]} bottom={mix(p.path, p.meadow, 0.5)} fadeBottom={0} />
-  </>
-);
-const benchBox: Box = { x: 164, y: 41, w: 32, h: 20 };
+/* ---------------- less pain: a smooth path down to the boat, and a place to sit ---------------- */
+
+const WAY: Pt[] = [[-34, -45], [-14, -33], [14, -23], [40, -14], [46, -3], [27, 7], [18, 18], [46, 28.4], [88, 32], [116, 31], [134, 28.6]];
+const WAY_SHAPE = ribbon(WAY, 3.8, 10.5, 0.6);
+const WAY_EDGE = ribbon(WAY.map(([x, y]) => [x + 0.4, y + 1] as const), 5, 12, 0.64);
+const way = (p: Palette) => <><Path d={WAY_EDGE} fill={mix(p.hillNear, p.tree, 0.4)} opacity={0.55} /><Path d={WAY_SHAPE} fill={mix(p.path, p.sun, 0.25)} /></>;
+/** Uncovered in two sweeps: down the hill, then along the shore to the jetty. */
+const downBox: Box = { x: -44, y: -52, w: 106, h: 76.4 };
+const alongBox: Box = { x: 10, y: 24, w: 134, h: 15 };
+const benchBox: Box = { x: 151, y: 31, w: 28, h: 17.5 };
 const bench = (p: Palette) => (
   <>
-    <Path d="M166 58.6A14 2 0 0 1 194 58.6A14 2 0 0 1 166 58.6Z" fill={p.shadow} opacity={0.2} />
-    <Path d="M169.4 46V58.4M190.6 46V58.4" stroke={mix(p.woodShade, p.shadow, 0.25)} strokeWidth={1.9} strokeLinecap="round" />
-    <Path d="M167.4 44.4H192.6" stroke={mix(p.wood, p.sun, 0.18)} strokeWidth={2.7} strokeLinecap="round" />
-    <Path d="M167.4 48.2H192.6" stroke={p.wood} strokeWidth={2.5} strokeLinecap="round" />
-    <Path d="M166.4 53.2H193.6" stroke={mix(p.wood, p.sun, 0.3)} strokeWidth={3} strokeLinecap="round" />
+    <Path d="M153 47A12 1.5 0 0 1 177 47A12 1.5 0 0 1 153 47Z" fill={p.shadow} opacity={0.2} />
+    <Path d="M156 34.6V46.8M174 34.6V46.8" stroke={mix(p.woodShade, p.shadow, 0.25)} strokeWidth={1.5} strokeLinecap="round" />
+    <Path d="M154 34.4H176" stroke={mix(p.wood, p.sun, 0.18)} strokeWidth={2.1} strokeLinecap="round" />
+    <Path d="M154 37.5H176" stroke={p.wood} strokeWidth={2} strokeLinecap="round" />
+    <Path d="M153.4 41.8H176.6" stroke={mix(p.wood, p.sun, 0.3)} strokeWidth={2.4} strokeLinecap="round" />
   </>
 );
-export const LessPain = memo(function LessPain({ on }: { on: boolean }) {
+/** Low lamps beside the path, from the hill down to the water. */
+const BOLLARDS = [[-3, -31], [27, -21.6], [52.6, -8.4], [14, 3.4], [9, 21.6], [66, 27.4], [111, 25.6]] as const;
+const Bollard = memo(function Bollard({ index, dusk }: { index: number; dusk: SharedValue<number> }) {
+  const [x, y] = BOLLARDS[index];
+  const from = EVENING.path[0] + ((EVENING.path[1] - EVENING.path[0]) * index) / BOLLARDS.length;
+  const style = useAnimatedStyle(() => ({ opacity: easeOut(span(dusk.value, from, from + 0.07)) }));
+  const size = 0.6 + ((y + 31) / 58) * 0.4;
+  return (
+    <Sprite box={{ x: x - 15, y: y - 18, w: 30, h: 30 }} style={style}>
+      {(p) => <><Path d={`M${x} ${y}V${y - 4.6 * size}`} stroke={mix(p.woodShade, p.shadow, 0.3)} strokeWidth={1.5 * size} strokeLinecap="round" /><Lamp x={x} y={y - 5.4 * size} r={14 * size} p={p} /></>}
+    </Sprite>
+  );
+});
+export const LessPain = memo(function LessPain({ on, dusk, evening }: { on: boolean } & Evening) {
   const { unit } = useStage();
-  const { t, shown } = usePresence(on, T.goal['less-pain']);
-  const u = useDerivedValue(() => easeInOut(span(t.value, 0, 0.82)));
+  const { t, shown } = usePresence(on, T.goal['less-pain'], 620);
+  const down = useDerivedValue(() => easeInOut(span(t.value, 0, 0.55)));
+  const across = useDerivedValue(() => easeInOut(span(t.value, 0.46, 0.86)));
   const sit = useAnimatedStyle(() => {
-    const k = span(t.value, 0.68, 1);
-    return { opacity: Math.min(1, k * 5), transform: [{ translateY: -Math.sin(Math.min(1, k * 1.25) * Math.PI) * 7 * unit }, { scaleY: spring(k) }, { scaleX: 0.7 + 0.3 * spring(k) }] };
+    const k = easeOut(span(t.value, 0.74, 1));
+    return { opacity: k, transform: [{ translateY: (1 - k) * 2.4 * unit }] };
   });
   if (!shown) return null;
-  return <Group><Unroll box={wayBox} u={u}>{way}</Unroll><Sprite box={benchBox} pivot={FOOT} style={sit}>{bench}</Sprite></Group>;
+  return (
+    <Group depth={0.85}>
+      <Unroll box={downBox} u={down} from="top">{way}</Unroll>
+      <Unroll box={alongBox} u={across} from="left">{way}</Unroll>
+      <Sprite box={benchBox} pivot={FOOT} style={sit}>{bench}</Sprite>
+      {evening ? BOLLARDS.map((_, i) => <Bollard key={i} index={i} dusk={dusk} />) : null}
+    </Group>
+  );
 });
 
 /* ---------------- stronger: big stones, balanced ---------------- */
@@ -64,9 +85,10 @@ const Stone = memo(function Stone({ index, t }: { index: number; t: SharedValue<
   const q = STONES[index];
   const style = useAnimatedStyle(() => {
     const k = span(t.value, index * 0.15, index * 0.15 + 0.4);
-    const fall = drop(k);
-    const wobble = Math.sin(span(k, 0.5, 1) * Math.PI * 3) * (1 - k) * 9;
-    return { opacity: Math.min(1, k * 7), transform: [{ translateY: (fall - 1) * (96 - index * 6) * unit }, { rotate: `${q.lean + wobble + (1 - fall) * (index % 2 ? 16 : -16)}deg` }] };
+    const fall = land(k);
+    // It lands on one edge and lies down flat, once.
+    const tilt = (index % 2 ? 1 : -1) * (1 - easeInOut(span(k, 0.55, 1))) * 5;
+    return { opacity: Math.min(1, k * 6), transform: [{ translateY: (fall - 1) * (58 - index * 4) * unit }, { rotate: `${q.lean + tilt}deg` }] };
   });
   return (
     <Sprite box={q.box} pivot={[0.5, 0.8]} style={style}>
@@ -74,104 +96,142 @@ const Stone = memo(function Stone({ index, t }: { index: number; t: SharedValue<
     </Sprite>
   );
 });
-export const Stronger = memo(function Stronger({ on }: { on: boolean }) {
+const topLight: Box = { x: CX - 22, y: -18, w: 44, h: 44 };
+const topLantern = (p: Palette) => (
+  <>
+    <Path d={`M${CX - 3} 9.6H${CX + 3}L${CX + 2.5} 1.6H${CX - 2.5}Z`} fill={mix(p.woodShade, p.shadow, 0.4)} />
+    <Path d={`M${CX - 3} 1.6L${CX} -1L${CX + 3} 1.6ZM${CX - 1.6} -0.8A1.8 1.8 0 0 1 ${CX + 1.6} -0.8`} fill={mix(p.woodShade, p.shadow, 0.4)} stroke={mix(p.woodShade, p.shadow, 0.4)} strokeWidth={0.5} />
+    <Path d={`M${CX - 1.7} 8.2H${CX + 1.7}V2.8H${CX - 1.7}Z`} fill={lampOf(p)} /><Lamp x={CX} y={5.4} r={20} p={p} />
+  </>
+);
+export const Stronger = memo(function Stronger({ on, dusk, evening }: { on: boolean } & Evening) {
+  const { unit } = useStage();
   const { t, shown } = usePresence(on, T.goal.stronger, 620);
   const ground = useAnimatedStyle(() => ({ opacity: span(t.value, 0.1, 0.24), transform: [{ scaleX: 0.5 + 0.5 * easeOut(span(t.value, 0.1, 0.3)) }] }));
+  const set = useAnimatedStyle(() => {
+    const k = easeOut(span(dusk.value, EVENING.cairn[0], EVENING.cairn[1]));
+    return { opacity: k, transform: [{ translateY: (k - 1) * 5 * unit }] };
+  });
   if (!shown) return null;
-  return <Group><Sprite box={cairnShade} style={ground}>{shade}</Sprite>{STONES.map((_, i) => <Stone key={i} index={i} t={t} />)}</Group>;
+  return <Group><Sprite box={cairnShade} style={ground}>{shade}</Sprite>{STONES.map((_, i) => <Stone key={i} index={i} t={t} />)}{evening ? <Sprite box={topLight} style={set}>{topLantern}</Sprite> : null}</Group>;
 });
 
 /* ---------------- keep up with family: a kite over the lake ---------------- */
 
-const HAND = [201.4, 27.4] as const;
-const KITE = [124, -124] as const;
-const stringBox: Box = { x: KITE[0], y: KITE[1], w: HAND[0] - KITE[0], h: HAND[1] - KITE[1] };
-const string = (p: Palette) => <Path d={`M${HAND[0]} ${HAND[1]}Q184 -58 ${KITE[0]} ${KITE[1]}`} stroke={mix(p.cloud, p.wood, p.lamp > 0.5 ? 0.2 : 0.35)} strokeWidth={0.9} fill="none" opacity={0.85} />;
-const kiteBox: Box = { x: KITE[0] - 18, y: KITE[1] - 20, w: 36, h: 40 };
+const HAND = [199.6, 27.6] as const;
+const KITE = [124, -122] as const;
 const [kx, ky] = KITE;
+const stringBox: Box = { x: kx, y: ky, w: HAND[0] - kx, h: HAND[1] - ky };
+const string = (p: Palette) => <Path d={`M${HAND[0]} ${HAND[1]}Q182 -58 ${kx} ${ky}`} stroke={mix(p.cloud, p.wood, p.lamp > 0.5 ? 0.2 : 0.35)} strokeWidth={0.8} fill="none" opacity={0.85} />;
+const kiteBox: Box = { x: kx - 18, y: ky - 24, w: 36, h: 48 };
 const kite = (p: Palette) => (
-  <G transform={`rotate(-24 ${kx} ${ky})`}>
-    <Path d={`M${kx} ${ky - 17}L${kx + 12.5} ${ky - 3}L${kx} ${ky + 16}L${kx - 12.5} ${ky - 3}Z`} fill={p.coral} stroke={p.coral} strokeWidth={1.4} strokeLinejoin="round" />
-    <Path d={`M${kx} ${ky - 17}L${kx + 12.5} ${ky - 3}H${kx}Z`} fill={p.marigold} /><Path d={`M${kx} ${ky + 16}L${kx - 12.5} ${ky - 3}H${kx}Z`} fill={mix(p.marigold, p.cloud, 0.55)} />
-    <Path d={`M${kx} ${ky - 17}V${ky + 16}M${kx - 12.5} ${ky - 3}H${kx + 12.5}`} stroke={mix(p.clay, p.woodShade, 0.4)} strokeWidth={0.7} opacity={0.6} />
+  <G transform={`rotate(-26 ${kx} ${ky})`}>
+    <Path d={`M${kx} ${ky - 18}L${kx - 9} ${ky - 5}L${kx} ${ky + 21}Z`} fill={p.coral} /><Path d={`M${kx} ${ky - 18}L${kx + 9} ${ky - 5}L${kx} ${ky + 21}Z`} fill={mix(p.coral, p.clay, 0.6)} />
+    <Path d={`M${kx} ${ky - 18}L${kx - 4.2} ${ky - 11.9}H${kx + 4.2}Z`} fill={mix(p.marigold, p.cloud, 0.25)} />
   </G>
 );
-const tailBox: Box = { x: kx - 6, y: ky + 12, w: 34, h: 46 };
-const bow = (x: number, y: number, r: number) => `M${x} ${y}l${-4.2 * Math.cos(r)} ${-4.2 * Math.sin(r) - 1.6}v3.6ZM${x} ${y}l${4.2 * Math.cos(r)} ${4.2 * Math.sin(r) - 1.6}v3.6Z`;
-const tail = (p: Palette) => (
-  <>
-    <Path d={`M${kx + 6.5} ${ky + 14.6}C${kx + 16} ${ky + 22} ${kx} ${ky + 32} ${kx + 10} ${ky + 40}C${kx + 15} ${ky + 44} ${kx + 13} ${ky + 50} ${kx + 18} ${ky + 53}`} stroke={p.coral} strokeWidth={1.1} fill="none" strokeLinecap="round" />
-    <Path d={bow(kx + 10, ky + 22.6, 0.3) + bow(kx + 14.4, ky + 48, 0.2)} fill={p.marigold} /><Path d={bow(kx + 7.4, ky + 35.4, -0.3)} fill={p.teal} />
-  </>
-);
+/** One long, thin ribbon. */
+const tailBox: Box = { x: kx + 2, y: ky + 14, w: 30, h: 56 };
+const tail = (p: Palette) => <Path d={`M${kx + 9.2} ${ky + 18.8}C${kx + 17} ${ky + 30} ${kx + 6.4} ${ky + 38} ${kx + 13.4} ${ky + 50}C${kx + 17} ${ky + 56} ${kx + 16} ${ky + 61} ${kx + 20} ${ky + 66}`} stroke={mix(p.marigold, p.coral, 0.25)} strokeWidth={1.2} fill="none" strokeLinecap="round" />;
 
-const adultBox: Box = { x: 196, y: 24, w: 24, h: 36 };
-const adult = (p: Palette) => (
-  <>
-    <Path d="M199 58.4A9.5 1.7 0 0 1 218 58.4A9.5 1.7 0 0 1 199 58.4Z" fill={p.shadow} opacity={0.2} />
-    <Path d="M206.4 47.4L205.4 58M210 47.4L211.4 58" stroke={night(p)} strokeWidth={3} strokeLinecap="round" />
-    <Path d="M205.6 38.6L201.6 28.6" stroke={mix(p.teal, p.leafDeep, 0.35)} strokeWidth={2.7} strokeLinecap="round" />
-    <Path d="M204.2 39.4C204.6 36.8 211.6 36.8 212 39.4C212.7 43 212.4 46.4 212 48.8C209.6 49.8 206.4 49.8 204.4 48.8C203.8 46 203.7 42.4 204.2 39.4Z" fill={p.teal} />
-    <Path d="M211.4 40C213.2 43 214.4 45 216 46.6" stroke={mix(p.teal, p.leafDeep, 0.35)} strokeWidth={2.5} strokeLinecap="round" />
-    <Circle cx={201.4} cy={28} r={1.5} fill={skin(p)} /><Circle cx={216.4} cy={47} r={1.4} fill={skin(p)} />
-    <Circle cx={207.6} cy={32.6} r={3.7} fill={skin(p)} />
-    <Path d="M204.6 30.4C205.4 27.4 211.6 27.2 211.9 31.6C212 34.6 210.8 36.4 209.4 36.6C210 34.4 209.8 32.6 208.6 31.2C207.4 31.8 205.8 31.6 204.6 30.4Z" fill={p.woodShade} />
-  </>
-);
-const childBox: Box = { x: 216, y: 34, w: 22, h: 27 };
-const child = (p: Palette) => (
-  <>
-    <Path d="M219.6 59.4A7 1.4 0 0 1 233.6 59.4A7 1.4 0 0 1 219.6 59.4Z" fill={p.shadow} opacity={0.2} />
-    <Path d="M225.2 53.4L224.2 59M228.2 53.4L229.4 59" stroke={night(p)} strokeWidth={2.5} strokeLinecap="round" />
-    <Path d="M224.4 47.4L219.6 40.6M229 47.4L233 42" stroke={mix(p.marigold, p.coral, 0.45)} strokeWidth={2.2} strokeLinecap="round" />
-    <Path d="M223.4 47.8C223.8 45.8 229.4 45.8 229.8 47.8C230.4 50.4 230.6 52.6 230.8 54.6C228 55.6 225 55.6 222.4 54.6C222.6 52.4 223 50.2 223.4 47.8Z" fill={p.marigold} />
-    <Circle cx={226.3} cy={42.4} r={3.4} fill={skin(p)} />
-    <Path d="M223.2 41.2C223.6 37.8 229.8 37.8 229.9 42C230 44.4 229 45.4 228.4 45.6C228.6 43.8 228.2 42.4 227.2 41.4C226 41.9 224.4 41.8 223.2 41.2Z" fill={mix(p.woodShade, p.clay, 0.4)} />
-  </>
-);
-export const Family = memo(function Family({ on }: { on: boolean }) {
-  const { unit } = useStage();
+/* Two people hand in hand, drawn at the size of the view: a grown-up and a child of eight or so. */
+const PAIR = [210, 58] as const;
+const pairBox: Box = { x: 198, y: 26, w: 26, h: 34 };
+const pair = (p: Palette) => {
+  const hair = mix(p.woodShade, p.shadow, 0.25);
+  return (
+    <>
+      <Path d="M200.6 58.3A10 1.3 0 0 1 221.4 58.3A10 1.3 0 0 1 200.6 58.3Z" fill={p.shadow} opacity={0.2} />
+      <Path d="M203.4 44.4L203 57.8H205.2L206.5 48.4L208 57.8H210.2L209.5 44.4Z" fill={night(p)} />
+      <Path d="M209 36.4C210.2 39 210.9 42 211 45.4" stroke={mix(p.teal, p.leafDeep, 0.5)} strokeWidth={1.9} strokeLinecap="round" fill="none" />
+      <Path d="M203.2 36.6C203.5 34.8 204.8 34.3 206.4 34.3C208 34.3 209.3 34.8 209.7 36.6L210 45.6C207.7 46.3 205.3 46.3 203 45.6Z" fill={mix(p.teal, p.leafDeep, 0.15)} />
+      <Path d="M205.6 32H207.3V35H205.6Z" fill={skin(p)} /><Ellipse cx={206.3} cy={30.7} rx={2} ry={2.4} fill={skin(p)} />
+      <Path d="M204.2 30.6C203.8 27.4 208.7 27.2 208.8 30.8C208.8 32.2 208.3 33 207.7 33.2C207.9 31.6 207.4 30.4 206.5 29.8C205.8 30.2 204.9 30.4 204.2 30.6Z" fill={hair} />
+      <Path d="M214.7 50.6L214.4 58.2H216L216.9 52.8L217.9 58.2H219.5L219.1 50.6Z" fill={mix(night(p), p.teal, 0.3)} />
+      <Path d="M215.2 46.4L211.4 45.8" stroke={mix(p.marigold, p.clay, 0.5)} strokeWidth={1.6} strokeLinecap="round" /><Circle cx={211.2} cy={45.9} r={0.95} fill={skin(p)} />
+      <Path d="M214.6 46.2C214.9 45 215.8 44.6 216.9 44.6C218 44.6 218.9 45 219.2 46.2L219.6 51.4C217.8 52 216 52 214.2 51.4Z" fill={mix(p.marigold, p.clay, 0.2)} />
+      <Path d="M219 46.6L220.4 50.6" stroke={mix(p.marigold, p.clay, 0.5)} strokeWidth={1.5} strokeLinecap="round" />
+      <Path d="M216.3 43H217.6V45.2H216.3Z" fill={skin(p)} /><Ellipse cx={216.8} cy={41.8} rx={1.75} ry={2} fill={skin(p)} />
+      <Path d="M215 41.6C214.7 38.9 218.9 38.8 218.9 41.8C218.9 43.2 218.5 44 218 44.2C218.1 42.8 217.7 41.7 217 41.1C216.4 41.5 215.6 41.6 215 41.6Z" fill={mix(p.woodShade, p.clay, 0.35)} />
+    </>
+  );
+};
+const armBox: Box = { x: 197, y: 26, w: 10, h: 13 };
+const SHOULDER = [(204.4 - armBox.x) / armBox.w, (36.6 - armBox.y) / armBox.h] as const;
+const arm = (p: Palette) => <><Path d="M204.4 36.6L201.4 33L200 29" stroke={mix(p.teal, p.leafDeep, 0.35)} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" fill="none" /><Circle cx={199.7} cy={28} r={1} fill={skin(p)} /></>;
+
+/* The way home: along the shore, up the steps to the door. Each place has its own depth, so the walk lands right. */
+const HOMEWARD: Pt[] = [[210, 58], [172, 52.4], [132, 40], [104, 34], [97, 25.4], [87.5, 11.6], [76.5, -0.8], [66, -11.6], [60.4, -19], [62.4, -23]];
+const homeLine = walk(HOMEWARD, 6);
+let homeLong = 0;
+const homeReach = homeLine.map(([x, y], i) => { if (i) homeLong += Math.hypot(x - homeLine[i - 1][0], y - homeLine[i - 1][1]); return homeLong; });
+const HOME = {
+  at: homeReach.map((d) => d / homeLong), x: homeLine.map((q) => q[0]), y: homeLine.map((q) => q[1]),
+  depth: homeLine.map((_, i) => 1 - 0.15 * Math.min(1, i / 18)), size: homeLine.map((_, i) => (i <= 18 ? 1 - (i / 18) * 0.2 : 0.8 - ((i - 18) / (homeLine.length - 19)) * 0.38)),
+};
+/** With no steps on the hill they walk round the lake, and are seen again beside the lit cottage. */
+const roundBox: Box = { x: 182, y: -10, w: 12, h: 11 };
+const round = (p: Palette) => <G transform="translate(187 0) scale(0.27) translate(-210 -58)">{pair(p)}</G>;
+
+export const Family = memo(function Family({ on, steps: up, dusk, evening }: { on: boolean; /** The steps are there to climb. */ steps: boolean } & Evening) {
+  const { cam, unit } = useStage();
   const { t, shown } = usePresence(on, T.goal['keep-up-family'], 700);
-  const air = useIdle(T.kite, { on: shown });
-  const up = useDerivedValue(() => easeOut(span(t.value, 0.24, 1)));
-  const swing = useAnimatedStyle(() => ({ transform: [{ rotate: `${(air.value - 0.5) * 2 * amount.kiteSway + Math.sin(t.value * 12) * (1 - t.value) * 9}deg` }] }));
-  const line = useAnimatedStyle(() => ({ opacity: Math.min(1, up.value * 6), transform: [{ scale: Math.max(0.001, up.value) }] }));
-  const fly = useAnimatedStyle(() => ({
-    opacity: Math.min(1, up.value * 8),
-    transform: [
-      { translateX: (1 - up.value) * (HAND[0] - KITE[0]) * unit }, { translateY: (1 - up.value) * (HAND[1] - KITE[1]) * unit },
-      { scale: 0.45 + up.value * 0.55 }, { rotate: `${(0.5 - air.value) * 2 * amount.kiteTilt + (1 - up.value) * 40}deg` },
-    ],
-  }));
-  const trailing = useAnimatedStyle(() => ({
-    opacity: Math.min(1, up.value * 8),
-    transform: [
-      { translateX: (1 - up.value) * (HAND[0] - KITE[0]) * unit }, { translateY: (1 - up.value) * (HAND[1] - KITE[1]) * unit },
-      { scale: 0.45 + up.value * 0.55 }, { rotate: `${(air.value - 0.5) * 26 + (1 - up.value) * 60}deg` },
-    ],
-  }));
-  const walkOn = useAnimatedStyle(() => {
-    const k = span(t.value, 0, 0.26);
-    return { opacity: Math.min(1, k * 4), transform: [{ translateX: (1 - easeOut(k)) * 34 * unit }, { translateY: -Math.abs(Math.sin(k * Math.PI * 3)) * 2.4 * (1 - k * 0.5) * unit }] };
+  const air = useIdle(T.kite, { on: shown && !evening });
+  const high = useDerivedValue(() => easeInOut(span(t.value, 0.26, 1)) * (1 - easeInOut(span(dusk.value, EVENING.kite[0], EVENING.kite[1]))));
+  const swing = useAnimatedStyle(() => ({ transform: [{ rotate: `${(air.value - 0.5) * 2 * amount.kiteSway + (1 - high.value) * 7}deg` }] }));
+  const line = useAnimatedStyle(() => ({ opacity: Math.min(1, high.value * 5), transform: [{ scale: Math.max(0.001, high.value) }] }));
+  const climb = (turn: (v: number, k: number) => number) => () => {
+    'worklet';
+    return {
+      opacity: Math.min(1, high.value * 5),
+      transform: [
+        { translateX: (1 - high.value) * (HAND[0] - kx) * unit }, { translateY: (1 - high.value) * (HAND[1] - ky) * unit },
+        { scale: 0.35 + high.value * 0.65 }, { rotate: `${turn(air.value, high.value)}deg` },
+      ],
+    };
+  };
+  const fly = useAnimatedStyle(climb((v, k) => { 'worklet'; return (0.5 - v) * 2 * amount.kiteTilt + (1 - k) * 18; }));
+  const trailing = useAnimatedStyle(climb((v, k) => { 'worklet'; return (v - 0.5) * 11 + (1 - k) * 26; }));
+  const reel = useAnimatedStyle(() => ({ transform: [{ rotate: `${-138 * easeInOut(span(dusk.value, EVENING.kite[1] - 0.04, EVENING.kite[1] + 0.04))}deg` }] }));
+  const go = useAnimatedStyle(() => {
+    const k = easeOut(span(t.value, 0, 0.3));
+    const u = up ? span(dusk.value, EVENING.home[0], EVENING.home[1]) : span(dusk.value, EVENING.home[0], EVENING.home[1]) * 0.4;
+    const d = interpolate(u, HOME.at, HOME.depth);
+    const near = cam.zoom.value;
+    const there = (1 + (near - 1) * d) / near;
+    const pan = cam.x.value - 195;
+    const x = 195 + pan + (interpolate(u, HOME.at, HOME.x) - 195 - pan * d) * there;
+    const y = interpolate(u, HOME.at, HOME.y) * there;
+    const tread = Math.abs(Math.sin(u * 60)) * 0.7 * (u > 0 && u < 1 ? 1 : 0) + Math.abs(Math.sin(k * 9)) * 0.7 * (1 - k);
+    return {
+      opacity: k * (up ? 1 : 1 - span(u, 0.24, 0.38)),
+      transform: [
+        { translateX: (x - PAIR[0] + (1 - k) * 26) * unit }, { translateY: (y - PAIR[1] - tread) * unit },
+        { scale: interpolate(u, HOME.at, HOME.size) * there },
+      ],
+    };
   });
-  const skip = useAnimatedStyle(() => {
-    const k = span(t.value, 0.1, 0.42);
-    const cheer = Math.abs(Math.sin(span(t.value, 0.62, 0.98) * Math.PI * 2)) * 5;
-    return { opacity: Math.min(1, k * 4), transform: [{ translateX: (1 - easeOut(k)) * 44 * unit }, { translateY: -(Math.abs(Math.sin(k * Math.PI * 4)) * 5 * (1 - k) + cheer) * unit }] };
-  });
+  const arrived = useAnimatedStyle(() => ({ opacity: easeOut(span(dusk.value, 0.66, 0.8)) }));
   if (!shown) return null;
   return (
-    <Group>
-      <Holder style={swing} around={HAND}>
-        <Sprite box={stringBox} pivot={[1, 1]} style={line}>{string}</Sprite>
-        <Sprite box={tailBox} pivot={[0.36, -0.25]} style={trailing}>{tail}</Sprite>
-        <Sprite box={kiteBox} style={fly}>{kite}</Sprite>
-      </Holder>
-      <Sprite box={adultBox} pivot={FOOT} style={walkOn}>{adult}</Sprite>
-      <Sprite box={childBox} pivot={FOOT} style={skip}>{child}</Sprite>
-    </Group>
+    <>
+      {evening && !up ? <Group depth={0.5}><Sprite box={roundBox} style={arrived}>{round}</Sprite></Group> : null}
+      <Group>
+        <Holder style={swing} around={HAND}>
+          <Sprite box={stringBox} pivot={CORNER} style={line}>{string}</Sprite>
+          <Sprite box={tailBox} pivot={TAIL_ROOT} style={trailing}>{tail}</Sprite>
+          <Sprite box={kiteBox} style={fly}>{kite}</Sprite>
+        </Holder>
+        <Holder style={go} around={PAIR}>
+          <Sprite box={armBox} pivot={SHOULDER} style={reel}>{arm}</Sprite>
+          <Sprite box={pairBox}>{pair}</Sprite>
+        </Holder>
+      </Group>
+    </>
   );
 });
+const CORNER = [1, 1] as const;
+const TAIL_ROOT = [(kx - tailBox.x) / tailBox.w, (ky - tailBox.y) / tailBox.h] as const;
 
 /* ---------------- independent: steps up to your own front door ---------------- */
 
@@ -183,10 +243,11 @@ const steps = CLIMB.map(([x, y], i) => {
   return { x, y, w, h, box: { x: x - w / 2 - 2, y: y - h - 2, w: w + 4, h: h * 2 + 5 } as Box };
 });
 const Step = memo(function Step({ index, t }: { index: number; t: SharedValue<number> }) {
+  const { unit } = useStage();
   const q = steps[index];
   const style = useAnimatedStyle(() => {
     const k = span(t.value, index * 0.042, index * 0.042 + 0.13);
-    return { opacity: Math.min(1, k * 4), transform: [{ scaleX: spring(k) }, { scaleY: 0.4 + 0.6 * spring(k) }] };
+    return { opacity: easeOut(k), transform: [{ translateY: (1 - rest(k)) * 4 * unit }] };
   });
   const top = `M${q.x - q.w / 2 + 1.4} ${q.y - q.h}H${q.x + q.w / 2 - 0.4}L${q.x + q.w / 2 + 0.4} ${q.y}H${q.x - q.w / 2}Z`;
   const front = `M${q.x - q.w / 2} ${q.y - 0.2}H${q.x + q.w / 2 + 0.4}V${q.y + q.h * 0.86}Q${q.x} ${q.y + q.h * 1.1} ${q.x - q.w / 2} ${q.y + q.h * 0.86}Z`;
@@ -227,26 +288,34 @@ const doorGlow = (p: Palette) => (
     <Path d="M49.4 -25.4H57.2L66 -13.6Q58 -10.6 49 -13.6Z" fill={lampOf(p)} opacity={0.3 + p.lamp * 0.14} />
   </>
 );
-export const Independent = memo(function Independent({ on }: { on: boolean }) {
-  const { t, shown } = usePresence(on, T.goal.independent, 620);
+const eveningBox: Box = { x: 4, y: -78, w: 96, h: 80 };
+const eveningGlow = (p: Palette) => (
+  <>
+    <Pools at={[[53.2, -30, 40, 34], [37, -34, 26, 22]]} tone={lampOf(p)} strong={0.5} />
+    <Path d="M32.2 -37.6H36.4V-30.8H32.2ZM37.6 -37.6H41.8V-30.8H37.6Z" fill={mix(p.sun, p.marigold, 0.45)} />
+    <Path d="M50.6 -25.6H57L74 -4Q62 -0.6 53 -5Z" fill={lampOf(p)} opacity={0.26} />
+  </>
+);
+export const Independent = memo(function Independent({ on, dusk, evening }: { on: boolean } & Evening) {
+  const { t, shown } = usePresence(on, T.goal.independent, 700);
   const railUp = useDerivedValue(() => easeInOut(span(t.value, 0.3, 0.6)));
-  const build = useAnimatedStyle(() => {
-    const k = span(t.value, 0.48, 0.74);
-    return { opacity: Math.min(1, k * 6), transform: [{ scaleY: spring(k) }, { scaleX: 1.16 - 0.16 * easeOut(k) }] };
-  });
+  const raise = useDerivedValue(() => easeInOut(span(t.value, 0.42, 0.78)));
   const open = useAnimatedStyle(() => {
-    const k = span(t.value, 0.48, 0.74);
-    return { opacity: k < 0.9 ? 0 : 1, transform: [{ perspective: 300 }, { scaleX: 1 - 0.7 * easeInOut(span(t.value, 0.78, 0.96)) }, { skewY: `${-10 * easeInOut(span(t.value, 0.78, 0.96))}deg` }] };
+    const k = easeInOut(span(t.value, 0.8, 1));
+    return { opacity: span(t.value, 0.56, 0.62), transform: [{ scaleX: 1 - 0.7 * k }, { skewY: `${-10 * k}deg` }] };
   });
-  const light = useAnimatedStyle(() => ({ opacity: easeOut(span(t.value, 0.82, 1)) }));
+  const light = useAnimatedStyle(() => ({ opacity: easeOut(span(t.value, 0.84, 1)) }));
+  const home = useAnimatedStyle(() => ({ opacity: easeInOut(span(dusk.value, EVENING.house[0], EVENING.house[1])) }));
   if (!shown) return null;
   return (
     <Group depth={0.85}>
-      <Sprite box={houseBox} pivot={[0.5, 0.97]} style={build}>{house}</Sprite>
-      <Sprite box={doorBox} pivot={[0, 1]} style={open}>{door}</Sprite>
+      <Unroll box={houseBox} u={raise}>{house}</Unroll>
+      <Sprite box={doorBox} pivot={HINGE} style={open}>{door}</Sprite>
       <Sprite box={glowBox} style={light}>{doorGlow}</Sprite>
+      {evening ? <Sprite box={eveningBox} style={home}>{eveningGlow}</Sprite> : null}
       {steps.map((_, i) => <Step key={i} index={i} t={t} />)}
       <Unroll box={railBox} u={railUp}>{rail}</Unroll>
     </Group>
   );
 });
+const HINGE = [0, 1] as const;

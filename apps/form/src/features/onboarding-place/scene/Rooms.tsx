@@ -1,7 +1,7 @@
 // The place itself: a room at home, a clearing outside, or a gym, each built around the same view.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import Reanimated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import type { Place } from '../model';
+import type { Place, Weekday } from '../model';
 import { motion as M } from '../tokens';
 import { GymRoom } from './roomsGym';
 import { HomeRoom } from './roomsHome';
@@ -12,6 +12,16 @@ import { useStage } from './stage';
 export type RoomsProps = {
   /** null: open country, nothing built yet. Changing it takes one place down and puts the next one up. */
   place: Place | null;
+  /** The chosen days: one paper lantern hangs for each. */
+  days?: readonly Weekday[];
+  /** The lanterns are burning. */
+  lit?: boolean;
+  /** Each time this counter goes up, one gust passes through. */
+  breeze?: number;
+  /** Minutes of warming up and seconds of rest, shown on the clock in the place. */
+  clock?: { warmup: number; rest: number } | null;
+  /** A few raindrops linger on the panes and leaves. */
+  drops?: boolean;
 };
 /** World-unit rectangle of open view in each place, relative to the floor line (y 0). */
 export const OPENING: Readonly<Record<Place, { x: number; y: number; w: number; h: number }>> = {

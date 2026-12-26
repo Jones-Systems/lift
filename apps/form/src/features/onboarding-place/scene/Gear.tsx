@@ -16,8 +16,12 @@ export type GearProps = {
   gear: readonly GearId[];
   /** Each area adds one kind object (a cushion for knees, a warm cup for "something else"), or [] for none. */
   areas: readonly InjuryArea[];
-  /** The mat is rolled out for the first workout. */
-  mat: boolean;
+  /** Where the mat is: rolled up by the wall, out on the floor (`true` means the same), or put away on its shelf. */
+  mat: boolean | 'rolled' | 'out' | 'shelf';
+  /** Words on the paper tag tied to the weights, such as "12 lb". */
+  tag?: string | null;
+  /** A small bell stands ready for a nudge. */
+  bell?: boolean;
 };
 
 type Spot = readonly [number, number];
@@ -78,7 +82,7 @@ export const Gear = memo(function Gear(props: GearProps) {
   }, [stage.wait, stage.place]);
   const fresh = now.filter((i) => !shown.some((o) => o.key === i.key));
   if (fresh.length) setShown([...shown, ...fresh]);
-  const matAt = props.mat ? props.place : null;
+  const matAt = props.mat === true || props.mat === 'out' ? props.place : null;
   const [mats, setMats] = useState<readonly Place[]>(matAt ? [matAt] : []);
   if (matAt && !mats.includes(matAt)) setMats([...mats, matAt]);
   const air = useAir(!calm && shown.length > 0);

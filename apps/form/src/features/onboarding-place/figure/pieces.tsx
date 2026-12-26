@@ -188,12 +188,12 @@ export const Blink = memo(function Blink({ frame, tones, unit, calm }: { frame: 
     return () => cancelAnimation(shut);
   }, [calm, shut]);
   const style = useAnimatedStyle(() => ({ opacity: shut.value }));
-  const box: Box = [7.6, -77.4, 5, 5.2];
+  const box: Box = [6.6, -77, 4.4, 4.6];
   return (
     <Riding frame={frame} row={2} box={box} unit={unit}>
       <Reanimated.View style={style}><Svg width={box[2] * unit} height={box[3] * unit} viewBox={box.join(' ')}>
-        <Ellipse cx={10} cy={-74.8} rx={2.4} ry={2.4} fill={tones.skin.base} />
-        <Ellipse cx={10} cy={-74.2} rx={1.9} ry={0.5} fill={tones.face} />
+        <Ellipse cx={8.8} cy={-74.9} rx={2.1} ry={2} fill={tones.skin.base} />
+        <Ellipse cx={8.8} cy={-74.3} rx={1.7} ry={0.45} fill={tones.face} />
       </Svg></Reanimated.View>
     </Riding>
   );

@@ -1,5 +1,4 @@
-// What the person holds or leans on, in the same light as the room. Held things are drawn round (0, 0), the middle
-// of the hand; standing things are drawn from the floor (y = 0) up.
+// What the person holds, in the same light as the room, drawn round (0, 0): the middle of the hand.
 import type { ReactNode } from 'react';
 import { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
@@ -88,103 +87,16 @@ export const lineArt = (cable: boolean, away: boolean): GearArt => ({
   },
 });
 
-/* ---------------- things that stand on the floor ---------------- */
-
-/** A soft patch of shade where something stands. */
-function Ground({ p, x = 0, r }: { p: Palette; x?: number; r: number }) {
-  return <><Ellipse cx={x} cy={0.5} rx={r} ry={3.6} fill={p.shadow} opacity={0.13} /><Ellipse cx={x} cy={0.2} rx={r * 0.8} ry={2} fill={p.shadow} opacity={0.14} /></>;
-}
-
-/** A sturdy wooden chair facing right, its seat top at `up`. */
-const chair = (up: number, flip: boolean): GearArt => ({
-  box: [-34, -112, 68, 118],
+/** A warm drink. Its handle faces the person. */
+export const CUP: GearArt = {
+  box: [-10, -12, 20, 22],
   draw: (p) => {
-    const wood = p.wood;
-    const back = mix(p.wood, p.woodShade, 0.55);
-    const pad = p.coral;
-    return <G transform={flip ? 'scale(-1 1)' : undefined}>
-      <Ground p={p} r={31} />
-      <Path stroke={back} strokeWidth={5} strokeLinecap="round" fill="none" d={`M-17 -2.5 L-16 ${6 - up} M19 -2.5 L17 ${6 - up}`} />
-      <Path stroke={back} strokeWidth={3} strokeLinecap="round" d="M-19 -18 L20 -18" />
-      <Path stroke={wood} strokeWidth={5.6} strokeLinecap="round" fill="none" d={`M-24 -2.8 C-22.6 -20 -21.6 -34 -21.8 ${2 - up} C-22 -72 -25 -90 -28 -104`} />
-      <Path stroke={wood} strokeWidth={5.6} strokeLinecap="round" fill="none" d={`M25 -2.8 L22 ${4 - up}`} />
-      <Path stroke={wood} strokeWidth={9} strokeLinecap="round" fill="none" d="M-27.6 -101 Q-25.4 -90 -24.4 -84" />
-      <Rect x={-26} y={5 - up} width={54} height={5} rx={2.5} fill={wood} {...edge(p, 1.3)} />
-      <Rect x={-24} y={-up} width={51} height={6.4} rx={3.2} fill={pad} {...edge(p, 1.3)} />
-      <Path stroke={p.sun} strokeWidth={1.3} strokeLinecap="round" opacity={0.45} d={`M-18 ${1.8 - up} L20 ${1.8 - up}`} />
-    </G>;
-  },
-});
-const bench = (up: number): GearArt => ({
-  box: [-46, -up - 4, 92, up + 9],
-  draw: (p) => {
-    const leg = p.metalShade;
+    const glaze = mix(p.teal, p.wallLight, 0.2);
     return <>
-      <Ground p={p} r={44} />
-      <Path stroke={mix(leg, p.shadow, 0.25)} strokeWidth={4.4} strokeLinecap="round" fill="none" d={`M-26 -3 L-24 ${9 - up} M28 -3 L26 ${9 - up}`} />
-      <Path stroke={leg} strokeWidth={5} strokeLinecap="round" fill="none" d={`M-36 -2.5 L-20 -2.5 M20 -2.5 L38 -2.5 M-30 -3 L-28 ${9 - up} M32 -3 L30 ${9 - up}`} />
-      <Rect x={-44} y={-up} width={88} height={10} rx={5} fill={p.teal} {...edge(p, 1.3)} />
-      <Path stroke={mix(p.teal, p.wallLight, 0.45)} strokeWidth={1.6} strokeLinecap="round" opacity={0.7} d={`M-38 ${2.6 - up} L36 ${2.6 - up}`} />
+      <Path d="M-5.6 -4 C-10 -4.6 -10 4 -5 3.6" stroke={mix(glaze, p.shadow, 0.2)} strokeWidth={2.2} strokeLinecap="round" fill="none" />
+      <Path d="M-6.6 -7.6 H7 V2.6 C7 6.6 4 8.4 0.2 8.4 C-3.6 8.4 -6.6 6.6 -6.6 2.6 Z" fill={glaze} {...edge(p, 1.2)} />
+      <Ellipse cx={0.2} cy={-7.6} rx={6.8} ry={1.7} fill={mix(p.woodShade, p.shadow, 0.3)} stroke={mix(glaze, p.wallLight, 0.5)} strokeWidth={1.1} />
+      <Path d="M-6.6 1 H7" stroke={p.marigold} strokeWidth={1.8} />
     </>;
   },
-});
-const step = (up: number): GearArt => ({
-  box: [-36, -up - 3, 74, up + 8],
-  draw: (p) => <>
-    <Ground p={p} r={35} />
-    <Path fill={mix(p.wood, p.woodShade, 0.45)} d={`M-26 ${4 - up} L27 ${4 - up} L30 0 L20 0 Q18 -10 0 -10 Q-18 -10 -20 0 L-30 0 Z`} {...edge(p, 1.3)} />
-    <Rect x={-32} y={-up} width={65} height={7} rx={3.5} fill={p.wood} {...edge(p, 1.3)} />
-    <Path stroke={p.sun} strokeWidth={1.4} strokeLinecap="round" opacity={0.4} d={`M-26 ${2 - up} L26 ${2 - up}`} />
-  </>,
-});
-/** The end of a wall, seen edge-on: plain plaster, a lit edge, a cap and a skirting board. */
-const wall: GearArt = {
-  box: [-6, -205, 42, 210],
-  draw: (p) => <>
-    <Ground p={p} x={13} r={19} />
-    <Path fill={mix(p.wallShade, p.wood, 0.2 + 0.2 * p.lamp)} d="M0 0 L0 -196 L22 -196 L22 0 Z" {...edge(p, 1.3)} />
-    <Rect x={0} y={-196} width={4} height={196} fill={mix(p.wallLight, p.wallShade, 0.25)} />
-    <Path fill={mix(p.wood, p.wallLight, 0.32)} d="M-2.5 -196 L-2.5 -200 Q-2.5 -203 0.5 -203 L22 -203 Q24.5 -203 24.5 -200 L24.5 -196 Z" {...edge(p, 1.3)} />
-    <Path fill={mix(p.wood, p.wallLight, 0.32)} d="M-2 0 L-2 -11 Q-2 -13.5 0.5 -13.5 L22 -13.5 Q24 -13.5 24 -11 L24 0 Z" {...edge(p, 1.3)} />
-    <Rect x={0} y={-196} width={22} height={2.6} fill={p.woodShade} opacity={0.22} />
-  </>,
 };
-const post: GearArt = {
-  box: [-17, -168, 34, 173],
-  draw: (p) => <>
-    <Ground p={p} r={16} />
-    <Path fill={mix(p.wood, p.woodShade, 0.5)} d="M-13 0 Q-11 -8 -4 -9 L4 -9 Q11 -8 13 0 Z" />
-    <Rect x={-4.4} y={-163} width={8.8} height={158} rx={4.4} fill={p.wood} {...edge(p, 1.3)} />
-    <Rect x={-2.6} y={-158} width={2} height={146} rx={1} fill={p.sun} opacity={0.35} />
-    <Rect x={-6.4} y={-134} width={12.8} height={12} rx={5} fill={mix(p.marigold, p.clay, 0.12)} />
-  </>,
-};
-const iron = (p: Palette) => mix(mix(p.metalShade, p.shadow, 0.45), p.metal, 0.75 * p.lamp);
-/** One plate of the cable machine's stack; the top two are the ones being lifted. */
-const plateY = (i: number) => -14 - i * 7.4;
-const column: GearArt = {
-  box: [-13, -200, 42, 205],
-  draw: (p) => <>
-    <Ground p={p} x={8} r={20} />
-    <Rect x={-9} y={-6} width={34} height={6} rx={3} fill={iron(p)} {...edge(p, 1.3)} />
-    <Rect x={-1} y={-190} width={4.6} height={186} fill={iron(p)} /><Rect x={16} y={-190} width={4.6} height={186} fill={iron(p)} />
-    <Rect x={9.2} y={-188} width={2} height={184} fill={p.metal} />
-    {[0, 1, 2, 3, 4].map((i) => <Rect key={i} x={3.4} y={plateY(i)} width={13} height={6.4} rx={1.6} fill={mix(p.metalShade, p.metal, i % 2 ? 0.35 : 0.1)} />)}
-    <Path fill={p.coral} {...edge(p, 1.3)} d="M-7 -187 L-7 -191 Q-7 -197 -1 -197 L21 -197 Q26 -197 26 -191 L26 -187 Z" />
-    <Circle cx={0} cy={-128} r={6} fill={p.metal} {...edge(p, 1.2)} /><Circle cx={0} cy={-128} r={2.2} fill={p.metalShade} />
-  </>,
-};
-/** The part of the stack that rises with the pull. */
-export const STACK: GearArt = {
-  box: [1, -64, 18, 22],
-  draw: (p) => <>
-    {[5, 6].map((i) => <Rect key={i} x={3.4} y={plateY(i)} width={13} height={6.4} rx={1.6} fill={p.marigold} {...edge(p, 1)} />)}
-  </>,
-};
-
-export function stationArt(kind: 'chair' | 'bench' | 'step' | 'wall' | 'post' | 'column', up: number, flip = false): GearArt {
-  if (kind === 'chair') return chair(up, flip);
-  if (kind === 'bench') return bench(up);
-  if (kind === 'step') return step(up);
-  return kind === 'wall' ? wall : kind === 'post' ? post : column;
-}

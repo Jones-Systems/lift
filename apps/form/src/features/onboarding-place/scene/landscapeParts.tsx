@@ -4,7 +4,7 @@ import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, type ViewStyle } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type AnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import Svg, { Ellipse, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
-import type { Palette } from '../paletteTokens';
+import { mix, type Palette } from '../paletteTokens';
 import { time } from './landscapeTokens';
 import { Layer, Timed, useStage, type Box } from './stage';
 
@@ -38,20 +38,26 @@ export function Holder({ style, around = [195, 0], children }: { style: SpriteSt
   const place = { transformOrigin: `${(around[0] - ORIGIN.x) * unit}px ${around[1] * unit}px` };
   return <Reanimated.View pointerEvents="none" style={[s.sprite, s.corner, place, style]}>{children}</Reanimated.View>;
 }
-/** Uncovers a drawing from the bottom upward as `u` goes 0 to 1, without redrawing it. */
-export function Unroll({ box, u, children }: { box: Box; u: SharedValue<number>; children: (p: Palette) => ReactNode }) {
+/** Uncovers a drawing from one side as `u` goes 0 to 1, without redrawing it. */
+export function Unroll({ box, u, from = 'bottom', children }: { box: Box; u: SharedValue<number>; from?: 'bottom' | 'top' | 'left'; children: (p: Palette) => ReactNode }) {
   const { unit } = useStage();
-  const high = box.h * unit;
-  const place = { left: (box.x - ORIGIN.x) * unit, top: box.y * unit, width: box.w * unit, height: high };
-  const outer = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - u.value) * high }] }));
-  const inner = useAnimatedStyle(() => ({ transform: [{ translateY: (u.value - 1) * high }] }));
+  const place = { left: (box.x - ORIGIN.x) * unit, top: box.y * unit, width: box.w * unit, height: box.h * unit };
+  const across = from === 'left';
+  const far = across ? -place.width : from === 'top' ? -place.height : place.height;
+  const outer = useAnimatedStyle(() => ({ transform: [{ translateX: across ? (1 - u.value) * far : 0 }, { translateY: across ? 0 : (1 - u.value) * far }] }));
+  const inner = useAnimatedStyle(() => ({ transform: [{ translateX: across ? (u.value - 1) * far : 0 }, { translateY: across ? 0 : (u.value - 1) * far }] }));
   return (
     <Reanimated.View pointerEvents="none" style={[s.sprite, s.clip, place, outer]}>
       <Reanimated.View style={[StyleSheet.absoluteFill, inner]}>
-        <Timed>{(p) => <Svg width={place.width} height={high} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}>{children(p)}</Svg>}</Timed>
+        <Timed>{(p) => <Svg width={place.width} height={place.height} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}>{children(p)}</Svg>}</Timed>
       </Reanimated.View>
     </Reanimated.View>
   );
+}
+/** A small light: a soft pool around a bright centre. */
+export function Lamp({ x, y, r, p }: { x: number; y: number; r: number; p: Palette }) {
+  const tone = mix(p.marigold, p.sun, 0.35);
+  return <><Pools at={[[x, y, r, r * 0.92]]} tone={tone} strong={0.62} /><Ellipse cx={x} cy={y} rx={r * 0.1} ry={r * 0.12} fill={mix(tone, p.sun, 0.7)} /></>;
 }
 const s = StyleSheet.create({ corner: { left: 0, top: 0 }, clip: { overflow: 'hidden' }, sprite: { position: 'absolute' } });
 
@@ -139,19 +145,14 @@ export function easeInOut(u: number): number {
   'worklet';
   return u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
 }
-/** Overshoots a little, then settles. */
-export function spring(u: number): number {
+/** Arrives firmly, goes a hair past and rests: weight, not bounce. */
+export function rest(u: number): number {
   'worklet';
-  const c = 1.9;
+  const c = 0.7;
   return u <= 0 ? 0 : u >= 1 ? 1 : 1 + (c + 1) * (u - 1) ** 3 + c * (u - 1) ** 2;
 }
-/** Falls and bounces twice, like something heavy. */
-export function drop(u: number): number {
+/** Falls and lands: gathers speed, stops where it stops. */
+export function land(u: number): number {
   'worklet';
-  if (u <= 0) return 0;
-  if (u >= 1) return 1;
-  if (u < 0.55) return (u / 0.55) ** 2;
-  if (u < 0.82) { const k = (u - 0.685) / 0.135; return 1 - 0.09 * (1 - k * k); }
-  const k = (u - 0.91) / 0.09;
-  return 1 - 0.025 * (1 - k * k);
+  return u <= 0 ? 0 : u >= 0.6 ? 1 : (u / 0.6) ** 2;
 }

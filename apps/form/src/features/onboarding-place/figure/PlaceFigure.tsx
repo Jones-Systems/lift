@@ -1,25 +1,28 @@
-// The person in the place, moving: a friendly, capable older adult seen from the side, facing right. The canvas is
+// The person in the place, moving: a fit, capable adult seen from the side, facing right. The canvas is
 // FIGURE_CANVAS times `size`; its floor line is at FIGURE_CANVAS.floor, and `placeFigure` stands it on any floor.
 import { memo, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import { useReduceMotion } from '../../shared/motionProvider';
-import type { ClipId, InjuryArea, Prop, Support } from '../model';
+import type { ClipId, InjuryArea, Place, Prop, Support } from '../model';
 import { mix, paletteAt, type Palette } from '../paletteTokens';
 import { Timed, useStage } from '../scene/stage';
 import { FAR_LEG, farArm, NEAR_LEG, nearArm, nearHand, tonesOf, TRUNK, type BodyPiece } from './bodyArt';
 import { movementOf, type Movement } from './clips';
 import { FIGURE_CANVAS, timing } from './figureTokens';
-import { HELD, lineArt, STACK, stationArt } from './gearArt';
+import { CUP, HELD, lineArt } from './gearArt';
 import { useBody } from './motion';
 import { Blink, Coming, Edge, Glow, Held, Limb, Line, Shadow, Station, useLinger } from './pieces';
 import { BOARD, ROW } from './solve';
+import { STACK, stationArt } from './stationArt';
 
 export { FIGURE_CANVAS, placeFigure } from './figureTokens';
 export { stillPoseOf } from './clips';
 
 export type PlaceFigureProps = {
   clip: ClipId; prop?: Prop; support?: Support;
+  /** Where the person is; what they sit on, press against or fix a band to belongs there. */
+  place?: Place | null;
   /** Height in points of a standing adult; the canvas is larger. */
   size: number;
   /** false holds the clearest still pose. Reduce Motion always does. */
@@ -36,11 +39,11 @@ function useStageMaybe(): ReturnType<typeof useStage> | null {
   try { return useStage(); } catch { return null; }
 }
 
-export const PlaceFigure = memo(function PlaceFigure({ clip, prop = 'none', support = 'none', size, playing = true, glow = NONE, label }: PlaceFigureProps) {
+export const PlaceFigure = memo(function PlaceFigure({ clip, prop = 'none', support = 'none', place = null, size, playing = true, glow = NONE, label }: PlaceFigureProps) {
   const stage = useStageMaybe();
   const reduce = useReduceMotion();
   const calm = reduce || (stage?.calm ?? false);
-  const movement = useMemo(() => movementOf(clip, prop, support), [clip, prop, support]);
+  const movement = useMemo(() => movementOf(clip, prop, support, place), [clip, prop, support, place]);
   const frame = useBody(movement, playing && !calm, calm);
   const unit = size / BOARD.stand;
   const draw = (p: Palette) => <Person frame={frame} movement={movement} prop={prop} palette={p} unit={unit} calm={calm} />;
@@ -64,8 +67,9 @@ const Person = memo(function Person({ frame, movement, prop, palette, unit, calm
   frame: SharedValue<number[]>; movement: Movement; prop: Prop; palette: Palette; unit: number; calm: boolean;
 }) {
   const tones = useMemo(() => tonesOf(palette), [palette]);
-  const { station, grip } = movement;
-  const kit = useMemo<Kit | null>(() => (grip && prop !== 'none' ? { key: `${prop}:${movement.hold}:${movement.anchor ? 'line' : ''}`, prop, movement } : null), [prop, movement, grip]);
+  const { station, cup } = movement;
+  const grip = movement.grip;
+  const kit = useMemo<Kit | null>(() => (cup ? { key: 'cup', prop: 'none', movement } : grip && prop !== 'none' ? { key: `${prop}:${movement.hold}:${movement.anchor ? 'line' : ''}`, prop, movement } : null), [prop, movement, grip, cup]);
   const stand = useMemo(() => (station ? { key: `${station.kind}:${station.x}:${station.up}`, station } : null), [station]);
   const kits = useLinger(kit, timing.leave);
   const stands = useLinger(stand, timing.leave);
@@ -81,7 +85,7 @@ const Person = memo(function Person({ frame, movement, prop, palette, unit, calm
       <Shadow frame={frame} palette={palette} unit={unit} />
       {stands.map(({ item, leaving }) => (
         <Coming key={item.key} leaving={leaving} calm={calm} first={false} lift={-6 * unit}>
-          <Station art={stationArt(item.station.kind, item.station.up, item.station.flip)} x={item.station.x} palette={palette} unit={unit} />
+          <Station art={stationArt(item.station.kind, item.station.up, item.station.flip, item.station.tied)} x={item.station.x} palette={palette} unit={unit} />
         </Coming>
       ))}
       {edges(away)}
@@ -99,8 +103,8 @@ const Person = memo(function Person({ frame, movement, prop, palette, unit, calm
       {edges(nearArm)}
       {nearArm.map(limb)}
       {held('near')}
-      {edges([nearHand(grip)])}
-      {limb(nearHand(grip))}
+      {edges([nearHand(grip || cup)])}
+      {limb(nearHand(grip || cup))}
       {held('top')}
     </View>
   );
@@ -110,6 +114,7 @@ const Person = memo(function Person({ frame, movement, prop, palette, unit, calm
 function HeldThings({ kit, where, frame, palette, unit }: { kit: Kit; where: 'far' | 'middle' | 'near' | 'top'; frame: SharedValue<number[]>; palette: Palette; unit: number }) {
   const { prop, movement } = kit;
   const { hold } = movement;
+  if (movement.cup) return where === 'near' ? <Held frame={frame} row={ROW.propN} art={CUP} palette={palette} unit={unit} /> : null;
   if (prop === 'none') return null;
   if (movement.anchor) {
     if (where !== 'far' && where !== 'near') return null;

@@ -2,19 +2,20 @@
 // drawn behind them.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
-import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { MINUTES } from '../onboarding/model';
 import { Icon } from '../shared/icons';
 import { haptic } from '../shared/motion';
 import { s, size } from './layout.tokens';
 import {
-  AREAS, DAY_NAMES, EXPERIENCE, GEAR, GEAR_FOR, GOALS, KG_PER_LB, MAX_GOALS, PLACES, buildFirstWorkout, doseText, restSecondsFor, toggle, usesWeight,
-  warmupMinutesFor, withPlace, type Answers, type Experience, type FirstWorkout, type GoalKey, type Place, type Weekday,
+  AREAS, DAY_NAMES, EXPERIENCE, GEAR, GEAR_FOR, GOALS, KG_PER_LB, MAX_GOALS, PLACES, buildFirstWorkout, doseText, loadText, restSecondsFor, toggle, usesWeight,
+  warmupMinutesFor, withJustMe, withPlace, type Answers, type Experience, type FirstWorkout, type GoalKey, type Place, type Weekday,
 } from './model';
 import { mix, type Look } from './paletteTokens';
 import { GearIcon } from './scene/Gear';
 import { layout as L, motion as M } from './tokens';
+import { TRAIL_DETAIL } from './words';
 import { InfoButton, Pebble, Tick, useMood, Words, QuietButton } from './ui';
 
 export type Update = (patch: Partial<Answers>, reply?: string) => void;
@@ -72,7 +73,7 @@ export function Hopes({ a, update, replies }: Part & { replies: Readonly<Record<
               <>
                 <HopeGlyph id={g.key} />
                 <View style={s.rowWords}><Words role="strong" ink={ink}>{g.title}</Words>{short ? null : <Words role="small" ink={ink === 'lit' ? 'lit' : 'groundSoft'}>{g.detail}</Words>}</View>
-                <Tick on={on} />
+                <Tick on={on} ghost />
               </>
             )}
           </Pebble>
@@ -105,11 +106,11 @@ export function Trail({ a, update, replies }: Part & { replies: Readonly<Record<
     <View accessibilityRole="radiogroup" style={s.climb}>
       {[...EXPERIENCE].reverse().map((e, i) => (
         <View key={e.value} style={big ? undefined : { marginLeft: climb * (2 - i), marginRight: climb * i }}>
-          <Pebble testID={`place-trail-${e.value}`} on={a.experience === e.value} shape={i} style={s.row} label={`${e.title}. ${e.detail}`} onPress={() => update({ experience: e.value }, replies[e.value])}>
+          <Pebble testID={`place-trail-${e.value}`} on={a.experience === e.value} shape={i} style={s.row} label={`${e.title}. ${TRAIL_DETAIL[e.value]}`} onPress={() => update({ experience: e.value }, replies[e.value])}>
             {(ink) => (
               <>
-                <View style={s.rowWords}><Words role="strong" ink={ink}>{e.title}</Words><Words role="small" ink={ink === 'lit' ? 'lit' : 'groundSoft'}>{e.detail}</Words></View>
-                <Tick on={a.experience === e.value} />
+                <View style={s.rowWords}><Words role="strong" ink={ink}>{e.title}</Words><Words role="small" ink={ink === 'lit' ? 'lit' : 'groundSoft'}>{TRAIL_DETAIL[e.value]}</Words></View>
+                <Tick on={a.experience === e.value} ghost />
               </>
             )}
           </Pebble>
@@ -250,7 +251,7 @@ function PlaceGlyph({ id }: { id: Place }) {
 }
 
 export function GearShelf({ a, update, replies }: Part & { replies: Readonly<Record<string, string>> }) {
-  const { p, short } = useMood();
+  const { p, short, big } = useMood();
   const list = GEAR_FOR[a.place ?? 'home'];
   return (
     <View style={s.stack}>
@@ -260,7 +261,7 @@ export function GearShelf({ a, update, replies }: Part & { replies: Readonly<Rec
           return (
             <Pressable key={id} testID={`place-gear-${id}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={GEAR[id].label} accessibilityHint={GEAR[id].note}
               onPress={() => { haptic('light'); update({ gear: toggle(a.gear, id), gearNone: false, swaps: {} }, on ? undefined : replies[id]); }}
-              style={({ pressed }) => [s.gearCell, short && s.gearCellShort, list.length === 4 && s.gearCellHalf, pressed && s.pressed]}>
+              style={({ pressed }) => [s.gearCell, short && s.gearCellShort, (big || list.length === 4) && s.gearCellHalf, pressed && s.pressed]}>
               <View><GearIcon id={id} size={short ? size.gearSmall : size.gear} ghost={!on} />{on ? <View style={[s.badge, { backgroundColor: p.action }]}><Icon name="check" size="status" color={p.onAction} /></View> : null}</View>
               <Words role={on ? 'smallStrong' : 'small'} style={s.textCenter}>{GEAR[id].label}</Words>
             </Pressable>
@@ -268,8 +269,8 @@ export function GearShelf({ a, update, replies }: Part & { replies: Readonly<Rec
         })}
       </View>
       <View style={s.wrap}>
-        <Pebble testID="place-gear-none" multi on={a.gearNone} style={s.chip} label="Just me, no equipment" onPress={() => update({ gearNone: !a.gearNone, gear: [], swaps: {} }, a.gearNone ? undefined : 'Just you. That’s all it takes.')}>
-          {(ink) => <><Tick on={a.gearNone} /><Words role="strong" ink={ink}>Just me</Words></>}
+        <Pebble testID="place-gear-none" multi on={a.gearNone} style={s.chip} label="Just me, no equipment" onPress={() => update(withJustMe(a, !a.gearNone), a.gearNone ? undefined : 'Just you, and that’s plenty.')}>
+          {(ink) => <Words role="strong" ink={ink}>Just me</Words>}
         </Pebble>
       </View>
     </View>
@@ -296,7 +297,7 @@ export function Gentle({ a, update }: Part) {
       })}
       <Pebble testID="place-area-none" multi on={a.areasNone} shape={2} style={s.chip} label="All good, nothing to work around"
         onPress={() => update({ areasNone: !a.areasNone, areas: [], areasSkipped: false, worsening: null, swaps: {} }, a.areasNone ? undefined : 'Good to hear. Tell us any time if that changes.')}>
-        {(ink) => <><Tick on={a.areasNone} /><Words role="strong" ink={ink}>All good</Words></>}
+        {(ink) => <Words role="strong" ink={ink}>All good</Words>}
       </Pebble>
     </View>
   );
@@ -320,7 +321,7 @@ export function GentleCheck({ a, update }: Part) {
 export function AboutYou({ a, update }: Part) {
   const lb = a.unit === 'lb';
   const shown = a.weightKg === null ? null : lb ? Math.round(a.weightKg / KG_PER_LB) : Math.round(a.weightKg);
-  const first = useMemo(() => buildFirstWorkout(a).moves.find((m) => m.sets[0].kg !== null), [a]);
+  const first = useMemo(() => buildFirstWorkout(a).moves.find((m) => m.sets[0].kg !== null && m.prop !== 'barbell'), [a]);
   return (
     <View style={s.stack}>
       <Dial testID="place-age" label="Age" unit="years" value={a.age} start={50} min={16} max={100} onChange={(age) => update({ age })}
@@ -328,7 +329,7 @@ export function AboutYou({ a, update }: Part) {
       {usesWeight(a) ? (
         <Dial testID="place-weight" label="Weight" unit={lb ? 'lb' : 'kg'} value={shown} start={lb ? 160 : 72} min={lb ? 70 : 32} max={lb ? 440 : 200}
           onChange={(v) => update({ weightKg: v === null ? null : lb ? v * KG_PER_LB : v })}
-          effect={first ? `Start light: ${doseText(first, a.unit).split(' · ').pop()} for ${first.name.toLowerCase()}` : 'Sets your first weights'}
+          effect={first ? `First ${first.name.toLowerCase()}: ${loadText(first.sets[0].kg, a.unit, first.prop, first.each)}` : 'Sets your first weights'}
           trailing={<Units a={a} update={update} />} />
       ) : null}
     </View>
@@ -401,7 +402,7 @@ function Dial({ label, unit, value, start, min, max, effect, onChange, trailing,
 /* ---------------- plan ---------------- */
 
 export function PlanStage({ plan, a, at, onAt, onOpen, onReasons }: { plan: FirstWorkout; a: Answers; at: number; onAt: (i: number) => void; onOpen: () => void; onReasons: () => void }) {
-  const { p, calm } = useMood();
+  const { p, calm, big } = useMood();
   const move = plan.moves[at];
   const slide = useSharedValue(0);
   const last = useRef(at);
@@ -414,7 +415,7 @@ export function PlanStage({ plan, a, at, onAt, onOpen, onReasons }: { plan: Firs
     slide.value = withSpring(0, { stiffness: 240, damping: 20, reduceMotion: ReduceMotion.Never });
   }, [at, calm, slide]);
   const words = useAnimatedStyle(() => ({ transform: [{ translateX: slide.value }] }));
-  if (!move) return null;
+  if (!move) return <Words role="strong" style={s.textCenter}>Once you’ve had it checked, tell us and we’ll build your first workout together.</Words>;
   const go = (d: number) => { haptic('selection'); onAt((at + d + plan.moves.length) % plan.moves.length); };
   return (
     <View style={s.stack}>
@@ -426,7 +427,7 @@ export function PlanStage({ plan, a, at, onAt, onOpen, onReasons }: { plan: Firs
         </Reanimated.View>
         <Pressable testID="place-move-next" accessibilityRole="button" accessibilityLabel="Next movement" onPress={() => go(1)} style={[s.round, { backgroundColor: p.pebble }]}><Icon name="chevron-right" size="inline" color={p.onGround} /></Pressable>
       </View>
-      <Words role="strong" style={s.textCenter} testID="place-move-why">{move.why}</Words>
+      <View style={big ? undefined : s.twoLines}><Words role="strong" style={s.textCenter} testID="place-move-why">{move.why}</Words></View>
       <View style={s.dots}>{plan.moves.map((m, i) => <View key={m.slot} style={[s.moveDot, i === at && s.moveDotOn, { backgroundColor: i === at ? p.onGround : p.pebbleEdge }]} />)}</View>
       <View style={s.wrap}>
         <Pebble testID="place-open-plan" on={false} role="checkbox" shape={0} style={s.chip} label={`See all ${plan.moves.length} movements`} onPress={onOpen}>{(ink) => <><Icon name="list" size="inline" color={p.onGround} /><Words role="strong" ink={ink}>{`See all ${plan.moves.length}`}</Words></>}</Pebble>
@@ -438,48 +439,35 @@ export function PlanStage({ plan, a, at, onAt, onOpen, onReasons }: { plan: Firs
 
 /* ---------------- keep and evening ---------------- */
 
-export function Keep({ onChoose, said }: { onChoose: (what: 'apple' | 'email') => void; said: string | null }) {
+export function Keep({ onChoose, said, verb = 'Continue' }: { onChoose: (what: 'apple' | 'email') => void; said: string | null; verb?: string }) {
   const { p } = useMood();
   return (
     <View style={s.stack}>
       {said ? <Words role="strong" style={s.textCenter} accessibilityLiveRegion="polite">{said}</Words> : null}
-      <Pebble testID="place-keep-apple" on={false} role="radio" shape={1} style={s.row} label="Continue with Apple" onPress={() => onChoose('apple')}>{() => <><Icon name="lock-keyhole" size="inline" color={p.onGround} /><View style={s.rowWords}><Words role="strong">Continue with Apple</Words></View><Icon name="arrow-right" size="inline" color={p.onGround} /></>}</Pebble>
-      <Pebble testID="place-keep-email" on={false} role="radio" shape={2} style={s.row} label="Continue with email" onPress={() => onChoose('email')}>{() => <><Icon name="mail" size="inline" color={p.onGround} /><View style={s.rowWords}><Words role="strong">Continue with email</Words></View><Icon name="arrow-right" size="inline" color={p.onGround} /></>}</Pebble>
+      <Pebble testID="place-keep-apple" on={false} role="radio" shape={1} style={s.row} label={`${verb} with Apple`} onPress={() => onChoose('apple')}>{() => <><Icon name="lock-keyhole" size="inline" color={p.onGround} /><View style={s.rowWords}><Words role="strong">{`${verb} with Apple`}</Words></View><Icon name="arrow-right" size="inline" color={p.onGround} /></>}</Pebble>
+      <Pebble testID="place-keep-email" on={false} role="radio" shape={2} style={s.row} label={`${verb} with email`} onPress={() => onChoose('email')}>{() => <><Icon name="mail" size="inline" color={p.onGround} /><View style={s.rowWords}><Words role="strong">{`${verb} with email`}</Words></View><Icon name="arrow-right" size="inline" color={p.onGround} /></>}</Pebble>
     </View>
   );
 }
 
-export function Evening({ a, update, day, onPeek }: Part & { day: string; onPeek: () => void }) {
+export function Evening({ a, update, day, onPeek }: Part & { day: string; onPeek: (() => void) | null }) {
   const { p } = useMood();
-  const options = [['tomorrow', day, 'The mat will be out'], ['today', 'A little later today', 'It stays right here'], ['later', 'I’ll choose another time', 'No rush at all']] as const;
+  const options = [['tomorrow', day, 'Your next lit day'], ['today', 'A little later today', 'We’ll leave the mat out']] as const;
+  const said: Readonly<Record<string, string>> = { tomorrow: 'The mat waits by the wall until then.', today: 'The mat’s out. No clock is running.' };
   return (
     <View style={s.stack}>
       <View accessibilityRole="radiogroup" style={s.stack}>
         {options.map(([id, title, detail], i) => (
-          <Pebble key={id} testID={`place-start-${id}`} on={a.start === id} shape={i} style={s.row} label={`${title}. ${detail}`} onPress={() => update({ start: id })}>
-            {(ink) => <><View style={s.rowWords}><Words role="strong" ink={ink}>{title}</Words><Words role="small" ink={ink === 'lit' ? 'lit' : 'groundSoft'}>{detail}</Words></View><Tick on={a.start === id} /></>}
+          <Pebble key={id} testID={`place-start-${id}`} on={a.start === id} shape={i} style={s.row} label={`${title}. ${detail}`} onPress={() => update({ start: id }, said[id])}>
+            {(ink) => <><View style={s.rowWords}><Words role="strong" ink={ink}>{title}</Words><Words role="small" ink={ink === 'lit' ? 'lit' : 'groundSoft'}>{detail}</Words></View><Tick on={a.start === id} ghost /></>}
           </Pebble>
         ))}
       </View>
-      <Pressable testID="place-nudge" accessibilityRole="switch" accessibilityState={{ checked: a.nudge }} accessibilityLabel="A gentle nudge on your days. Your phone will ask first." onPress={() => { haptic('selection'); update({ nudge: !a.nudge }); }} style={[s.between, s.row, s.clear]}>
-        <View style={s.rowWords}><Words role="strong">A gentle nudge on your days</Words><Words role="small" ink="groundSoft">Your phone will ask first</Words></View>
+      <Pressable testID="place-nudge" accessibilityRole="switch" accessibilityState={{ checked: a.nudge }} accessibilityLabel="A gentle reminder on your days. Your phone will ask first." onPress={() => { haptic('selection'); update({ nudge: !a.nudge }, a.nudge ? undefined : 'A small bell, just for your days.'); }} style={[s.between, s.row, s.clear]}>
+        <View style={s.rowWords}><Words role="strong">A reminder on your days</Words><Words role="small" ink="groundSoft">Your phone will ask first</Words></View>
         <View style={[s.switch, { borderColor: a.nudge ? p.action : p.pebbleEdge, backgroundColor: a.nudge ? p.action : p.pebble }]}><View style={[s.knob, a.nudge && s.knobOn, { backgroundColor: a.nudge ? p.onAction : p.pebbleEdge }]} /></View>
       </Pressable>
-      <QuietButton testID="place-peek" label="Or have a look at it now" onPress={onPeek} />
+      {onPeek ? <QuietButton testID="place-peek" label="Or take a look at it now" onPress={onPeek} /> : null}
     </View>
-  );
-}
-
-/** Lanterns light one after another once everything is ready. */
-export function LanternRow({ count }: { count: number }) {
-  return <View style={s.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{Array.from({ length: count }, (_, i) => <LitOne key={i} i={i} />)}</View>;
-}
-function LitOne({ i }: { i: number }) {
-  const { p, calm } = useMood();
-  const up = useSharedValue(calm ? 1 : 0);
-  useEffect(() => { if (!calm) up.value = withDelay(260 + i * 170, withSpring(1, { stiffness: 160, damping: 9, reduceMotion: ReduceMotion.Never })); }, [calm, i, up]);
-  const style = useAnimatedStyle(() => ({ opacity: Math.min(1, up.value), transform: [{ translateY: (1 - up.value) * 34 }, { scale: 0.4 + up.value * 0.6 }] }));
-  return (
-    <Reanimated.View style={style}><Svg width={size.lantern} height={size.lantern * 1.32} viewBox="0 0 40 53"><Circle cx={20} cy={28} r={20} fill={p.glow} opacity={0.22} /><Path d="M9 13 C2 20 2 36 9 43 H31 C38 36 38 20 31 13 Z" fill={p.marigold} stroke={p.clay} strokeWidth={1.6} /><Ellipse cx={20} cy={29} rx={7} ry={9} fill={p.sun} /></Svg></Reanimated.View>
   );
 }

@@ -4,8 +4,8 @@ import { Linking, Pressable, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../shared/icons';
 import { PlaceFigure } from './figure/PlaceFigure';
 import { pebbles, s, size } from './layout.tokens';
-import { doseText, loadText, repsText, type Answers, type FirstWorkout, type MoveId, type PlannedMove, type Slot } from './model';
-import { mix } from './paletteTokens';
+import { areaWords, doseText, loadText, repsText, type Answers, type FirstWorkout, type MoveId, type Place, type PlannedMove, type Slot } from './model';
+import { groundOf, mix, wallOf, type Palette } from './paletteTokens';
 import { layout as L } from './tokens';
 import { Bullets, Pebble, PrimaryButton, QuietButton, RisingFloor, useMood, Words } from './ui';
 import { INFO, SOURCES, type InfoId } from './words';
@@ -51,27 +51,37 @@ export function PlanSheet({ plan, a, first, onSwap, onClose }: { plan: FirstWork
   );
 }
 
+/** Movements that reach overhead need the full height of the picture. */
+const UPRIGHT: ReadonlySet<string> = new Set(['press', 'stretch']);
+/** A strip of the person's own place to stand on. */
+function stageOf(p: Palette, place: Place | null) {
+  return { wall: wallOf(p, place), floor: mix(groundOf(p, place), p.floorLine, place === 'outside' ? 0 : 0.35), rug: place === 'outside' ? mix(p.meadow, p.path, 0.7) : place === 'gym' ? p.teal : p.coral };
+}
+
 function PlanRow({ move, n, a, open, onOpen, onSwap }: { move: PlannedMove; n: number; a: Answers; open: boolean; onOpen: () => void; onSwap: (id: MoveId) => void }) {
   const { p } = useMood();
   const { width } = useWindowDimensions();
   const [swap, setSwap] = useState(false);
+  const tall = Math.min(width / L.world, 1) * size.figureRow;
   return (
     <View style={s.planRow}>
       <Pressable testID={`place-plan-${move.slot}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}. ${doseText(move, a.unit)}`} onPress={onOpen} style={s.planTop}>
-        <View style={[s.planNumber, { backgroundColor: open ? p.action : p.pebble }]}><Words role="smallStrong" ink={open ? 'action' : 'ground'}>{n}</Words></View>
+        <View style={[s.planStill, pebbles[n % pebbles.length], { backgroundColor: stageOf(p, a.place).wall }]}><View style={[s.planStillFloor, { backgroundColor: stageOf(p, a.place).floor }]} /><PlaceFigure clip={move.clip} prop={move.prop} support={move.support} place={a.place} size={size.still} playing={false} /></View>
         <View style={s.rowWords}><Words role="strong">{move.name}</Words><Words role="small" ink="groundSoft">{doseText(move, a.unit)}</Words></View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={p.onGround} />
       </Pressable>
       {open ? (
         <View style={s.planOpen}>
-          <View style={[s.planFigure, { backgroundColor: mix(p.pebble, p.haze, 0.5), height: size.figureRow * 1.26 }]}>
-            <PlaceFigure clip={move.clip} prop={move.prop} support={move.support} size={Math.min(width / L.world, 1) * size.figureRow} playing label={`${move.name}, shown from the side`} />
+          <View style={[s.planFigure, { backgroundColor: stageOf(p, a.place).wall, height: tall * (UPRIGHT.has(move.clip) ? 1.34 : 1.08) }]}>
+            <View style={[s.planFloor, { backgroundColor: stageOf(p, a.place).floor }]} />
+            <View style={[s.planRug, { backgroundColor: stageOf(p, a.place).rug }]} />
+            <PlaceFigure clip={move.clip} prop={move.prop} support={move.support} place={a.place} size={tall} playing label={`${move.name}, shown from the side`} />
           </View>
           <Bullets items={move.cues} />
           <View style={s.sets}>
             {move.sets.map((set, i) => (
               <View key={i} style={[s.set, pebbles[i % pebbles.length], { backgroundColor: p.pebble }]}>
-                <Words role="small" ink="groundSoft">{`Set ${i + 1}`}</Words><Words role="strong">{repsText(set, move.unit)}</Words><Words role="small">{loadText(set.kg, a.unit, move.prop)}</Words>
+                <Words role="small" ink="groundSoft">{`Set ${i + 1}`}</Words><Words role="strong">{repsText(set, move.unit)}</Words><Words role="small">{loadText(set.kg, a.unit, move.prop, move.each)}</Words>
               </View>
             ))}
           </View>
@@ -83,7 +93,8 @@ function PlanRow({ move, n, a, open, onOpen, onSwap }: { move: PlannedMove; n: n
                 <Pebble key={o.id} testID={`place-swap-${o.id}`} on={false} shape={i} style={s.chip} label={`Swap for ${o.name}`} onPress={() => { setSwap(false); onSwap(o.id); }}>{(ink) => <Words role="strong" ink={ink}>{o.name}</Words>}</Pebble>
               ))}</View>
             </View>
-          ) : <View style={s.wrapLeft}><Pebble testID={`place-swap-open-${move.slot}`} on={false} style={s.chip} role="checkbox" label={`Swap ${move.name}`} onPress={() => setSwap(true)}>{(ink) => <><Icon name="repeat" size="inline" color={p.onGround} /><Words role="strong" ink={ink}>Swap this one</Words></>}</Pebble></View>) : null}
+          ) : <View style={s.wrapLeft}><Pebble testID={`place-swap-open-${move.slot}`} on={false} style={s.chip} role="checkbox" label={`Swap ${move.name}`} onPress={() => setSwap(true)}>{(ink) => <><Icon name="repeat" size="inline" color={p.onGround} /><Words role="strong" ink={ink}>Swap this one</Words></>}</Pebble></View>)
+            : <Words role="small" ink="groundSoft">{a.areas.length ? `This is the kindest one here for ${areaWords(a.areas)}.` : 'This is the one that fits what you have.'}</Words>}
         </View>
       ) : null}
     </View>

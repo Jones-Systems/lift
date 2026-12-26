@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { OnboardingPlace } from '../../src/features/onboarding-place/OnboardingPlace';
 import {
-  buildFirstWorkout, FIRST_ANSWERS, GEAR_FOR, MOVES, nextDay, onHold, ready, SAMPLE_ANSWERS, STEP_IDS, STEPS, usesWeight, withPlace, type Answers,
+  buildFirstWorkout, FIRST_ANSWERS, GEAR_FOR, MOVES, loadText, nextDay, onHold, ready, SAMPLE_ANSWERS, STEP_IDS, STEPS, usesWeight, withJustMe, withPlace, type Answers,
 } from '../../src/features/onboarding-place/model';
 import { groundOf, paletteAt, wallOf } from '../../src/features/onboarding-place/paletteTokens';
 
-const having = (patch: Partial<Answers>): Answers => ({ ...FIRST_ANSWERS, goals: ['stronger'], experience: 'returning', place: 'home', gearNone: true, ...patch });
+const having = (patch: Partial<Answers>): Answers => ({ ...FIRST_ANSWERS, goals: ['stronger'], experience: 'returning', place: 'home', ...patch });
 
 describe('a place that changes: what the answers do', () => {
   test('runs twelve moments from first light to evening', () => {
@@ -20,7 +20,7 @@ describe('a place that changes: what the answers do', () => {
     for (const area of areas) for (const worsening of ['no', 'yes'] as const) for (const gear of [[], GEAR_FOR.home, GEAR_FOR.gym]) {
       const a = having({ areas: [area], worsening, gear, minutes: 60, experience: 'regular' });
       const plan = buildFirstWorkout(a);
-      expect(plan.moves.length).toBeGreaterThanOrEqual(3);
+      expect(plan.moves.length).toBeGreaterThanOrEqual(2);
       for (const id of plan.moves.flatMap((m) => [m.id, ...m.others.map((o) => o.id)])) {
         const move = MOVES.find((m) => m.id === id)!;
         expect(move.loads).not.toContain(area);
@@ -32,6 +32,13 @@ describe('a place that changes: what the answers do', () => {
   test('a worry that is new, worse or unsure is held back, and an unnamed one keeps to the gentlest movements', () => {
     expect(onHold(having({ areas: ['knee'], worsening: 'unsure' }))).toBe(true);
     expect(onHold(having({ areas: ['knee'], worsening: 'no' }))).toBe(false);
+    // An area on hold is neither loaded nor worked, and the plan says it is shorter.
+    for (const area of ['neck', 'shoulder', 'lower-back', 'hip', 'knee', 'ankle-foot'] as const) {
+      const held = buildFirstWorkout(having({ areas: [area], worsening: 'yes', gear: GEAR_FOR.home }));
+      expect(held.moves.length).toBeGreaterThanOrEqual(2);
+      expect(held.minutes).toBeLessThanOrEqual(35);
+      for (const m of held.moves) expect(MOVES.find((move) => move.id === m.id)!.works).not.toContain(area);
+    }
     const plan = buildFirstWorkout(having({ areas: ['other'], worsening: 'yes', gear: GEAR_FOR.gym, experience: 'regular' }));
     expect(plan.heldBack).toBe('what you told us about');
     expect(plan.moves.every((m) => MOVES.find((move) => move.id === m.id)!.level === 1)).toBe(true);
@@ -43,10 +50,29 @@ describe('a place that changes: what the answers do', () => {
     expect(buildFirstWorkout(having({ experience: 'new' })).moves[0].sets).toHaveLength(2);
     expect(buildFirstWorkout(having({ age: 64 }))).toMatchObject({ restSeconds: 90, warmupMinutes: 6 });
     expect(buildFirstWorkout(having({ age: 30 }))).toMatchObject({ restSeconds: 60, warmupMinutes: 4 });
-    expect(usesWeight({ gear: ['chair', 'bands'] })).toBe(false);
-    expect(usesWeight({ gear: ['dumbbells'] })).toBe(true);
+    // Weight is asked only when the plan has a first weight that it changes.
+    expect(usesWeight(having({ gear: ['chair', 'bands'] }))).toBe(false);
+    expect(usesWeight(having({ gear: ['barbell'] }))).toBe(false);
+    for (const experience of ['new', 'returning', 'regular'] as const) {
+      const a = having({ gear: ['chair', 'dumbbells'], experience, minutes: 35 });
+      expect(usesWeight(a)).toBe(true);
+      const first = (weightKg: number) => {
+        const move = buildFirstWorkout({ ...a, weightKg }).moves.find((m) => m.sets[0].kg !== null)!;
+        return loadText(move.sets[0].kg, 'lb', move.prop, move.each);
+      };
+      expect(first(55)).not.toBe(first(100));
+      expect(first(75)).toMatch(/^\d+ lb/);
+    }
     expect(withPlace(having({ gear: ['chair', 'dumbbells'] }), 'outside').gear).toEqual(['dumbbells']);
     expect(nextDay([1, 3, 5], 5)).toBe(1);
+  });
+
+  test('looking at another place, or “Just me”, never loses the equipment', () => {
+    const home = having({ gear: ['chair', 'barbell'] });
+    expect(withPlace(withPlace(home, 'outside'), 'home').gear).toEqual(['chair', 'barbell']);
+    const justMe = withJustMe(home, true);
+    expect(justMe).toMatchObject({ gear: [], gearNone: true });
+    expect(withJustMe(justMe, false)).toMatchObject({ gear: ['chair', 'barbell'], gearNone: false });
   });
 
   test('says what is missing before going on', () => {
@@ -115,12 +141,21 @@ describe('a place that changes: the flow', () => {
     await press('place-back');
     await press('place-area-knee');
     await press('place-continue');
-    expect(screen.getByText('Is any of it new, severe or getting worse?')).toBeTruthy();
+    expect(screen.getByText('Is it new, severe or getting worse?')).toBeTruthy();
     await press('place-check-unsure');
     await press('place-continue');
     expect(screen.getByText('New, severe or worsening pain should be checked by a clinician before you train it.')).toBeTruthy();
     await press('place-urgent');
     expect(screen.getByText('Get help now')).toBeTruthy();
+  });
+
+  test('signing in is its own moment and never enters the later ones', async () => {
+    await render(<OnboardingPlace />);
+    await press('place-sign-in');
+    expect(screen.getByText('Welcome back.')).toBeTruthy();
+    expect(screen.getByText('1 of 12')).toBeTruthy();
+    await press('place-start-new');
+    expect(screen.getByText('A place to get strong, at your pace.')).toBeTruthy();
   });
 
   test('says why it asks', async () => {

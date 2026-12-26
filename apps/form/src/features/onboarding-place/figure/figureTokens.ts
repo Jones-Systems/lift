@@ -3,6 +3,9 @@
 /** The drawing board, in rig units. `stand` is the height of a standing adult without the top bun. */
 export const BOARD = { w: 288, h: 252, floor: 240, stand: 187 } as const;
 
+/** Room gear is drawn in world units, where a person is 205 tall; this brings it to the board's units. */
+export const ROOM_SCALE = 187 / 205;
+
 export const FIGURE_CANVAS = {
   /** Canvas size, as multiples of `size`. */
   width: BOARD.w / BOARD.stand,

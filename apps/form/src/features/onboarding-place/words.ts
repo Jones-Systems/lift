@@ -27,7 +27,7 @@ export const INFO: Readonly<Record<InfoId, { title: string; body: readonly strin
   },
   you: {
     title: 'What these change',
-    body: ['Age sets how long you rest between sets and how long the warm-up is. Weight only nudges your first weights, so we ask it only when there are weights around.', 'We don’t ask your height, because nothing in your plan uses it.', 'Leave either one blank and we’ll use a middle setting.'],
+    body: ['Age sets how long you rest between sets and how long the warm-up is. Weight sets how light your first weights are, so we ask it only when your plan uses some.', 'We don’t ask your height, because nothing in your plan uses it.', 'Leave either one blank and we’ll use a middle setting.'],
   },
   keep: { title: 'What saving does', body: ['Saving makes an account. Your answers and your plan go with it, so they’re there on your next phone too.', 'Until then your answers stay on this phone. You can save later in Settings.'] },
   urgent: {
@@ -50,13 +50,18 @@ export const SOURCES = [
   { text: 'Hayden et al., Cochrane 2021: Exercise therapy for chronic low back pain', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC8477273' },
 ] as const;
 
+/** Experience, in plain words. */
+export const TRAIL_DETAIL: Readonly<Record<Experience, string>> = {
+  new: 'We’ll start with the basics', returning: 'Comfortable with a few movements', regular: 'Ready for a bit more',
+};
+
 /** What the view says back when a hope is added. */
 export const HOPE_REPLY: Readonly<Record<GoalKey, string>> = {
-  'less-pain': 'A smooth path rolls out to the water.',
-  stronger: 'Big stones, stacked one by one.',
-  'keep-up-family': 'Up goes a kite. Someone’s glad you’re coming.',
-  independent: 'Steps to your own front door.',
-  'build-muscle': 'Even the mountains stood up taller.',
+  'less-pain': 'A smooth path, down to the water.',
+  stronger: 'Solid stones, one on another.',
+  'keep-up-family': 'Out on the grass together, kite and all.',
+  independent: 'Steps up to your own front door.',
+  'build-muscle': 'The mountains stand a little taller.',
 };
 export const TRAIL_REPLY: Readonly<Record<Experience, string>> = {
   new: 'The foot of the trail. Everyone starts here.',
@@ -64,9 +69,9 @@ export const TRAIL_REPLY: Readonly<Record<Experience, string>> = {
   regular: 'Nearly at the top. Let’s keep it interesting.',
 };
 export const PLACE_REPLY: Readonly<Record<Place, string>> = {
-  home: 'Four walls and a good window.', outside: 'Fresh air it is. Trees for company.', gym: 'High ceilings, big windows, room to move.',
+  home: 'A good window and room to move.', outside: 'Fresh air, and trees for company.', gym: 'High ceilings and plenty of space.',
 };
 export const GEAR_REPLY: Readonly<Record<GearId, string>> = {
   chair: 'The most useful thing in the room.', bench: 'A bench. Good for more than sitting.', bands: 'Bands, hung up and ready.', dumbbells: 'Dumbbells. We’ll start light.',
-  kettlebell: 'A kettlebell lands softly.', barbell: 'The bar’s on its stand.', machines: 'A cable tower, for smooth pulls.',
+  kettlebell: 'A kettlebell, for lifting from the hips.', barbell: 'The bar’s on its stand.', machines: 'A cable machine, for smooth pulls.',
 };

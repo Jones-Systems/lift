@@ -1,4 +1,4 @@
-// The person: a friendly, capable older adult seen from the side. Every shape is original and drawn in the shared
+// The person: a fit, capable adult with silver hair, seen from the side. Every shape is original and drawn in the shared
 // rig's rest pose (hip at 0,0, y down, facing right). Limbs end in full circles centred on their joints, so a knee
 // or an elbow stays closed and round however far it bends.
 import type { ReactNode } from 'react';
@@ -105,32 +105,35 @@ export const TORSO: Art = {
 };
 export const NECK: Art = {
   box: [-8, -70, 17, 22],
-  shape: 'M-5.6 -66 L6 -66 C5.4 -60 5.6 -56 6.8 -51 L-7 -51 C-5.4 -56 -5.4 -61 -5.6 -66 Z',
+  shape: 'M-5 -67 L5.4 -65 C5 -60 5.4 -56 6.8 -51 L-7 -51 C-5.2 -56 -4.8 -61 -5 -67 Z',
   draw: (t) => <>
-    <Path fill={t.skin.base} d="M-5.6 -66 L6 -66 C5.4 -60 5.6 -56 6.8 -51 L-7 -51 C-5.4 -56 -5.4 -61 -5.6 -66 Z" />
-    <Path fill={t.skin.shade} opacity={0.8} d="M-5.4 -62 Q1 -56.4 5.8 -58.6 L6 -66 L-5.6 -66 Z" />
+    <Path fill={t.skin.base} d="M-5 -67 L5.4 -65 C5 -60 5.4 -56 6.8 -51 L-7 -51 C-5.2 -56 -4.8 -61 -5 -67 Z" />
+    <Path fill={t.skin.shade} opacity={0.75} d="M-4.9 -62 Q1.4 -56.6 5.3 -59.4 L5.4 -66 L-5 -67 Z" />
   </>,
 };
 export const HEAD: Art = {
-  box: [-19, -99, 40, 43],
-  shape: 'M-14.9 -89.6 A6.3 6.3 0 1 0 -2.3 -89.6 A6.3 6.3 0 1 0 -14.9 -89.6 Z M1 -87.2 C8.6 -87.6 13.6 -83 14 -77.6 C14.1 -75.6 17.2 -73.2 17.3 -71.6 C17.4 -70.2 15.8 -69.6 14.6 -69.4 C15 -65.6 13.8 -60.9 9.2 -59.7 C3.6 -58.4 -3 -59.8 -6.4 -63.8 C-12.2 -68 -13.4 -75 -12.2 -79.2 C-10.4 -85.2 -5 -87 1 -87.2 Z M12.6 -83 C10.4 -90.4 -2.4 -92.4 -9.4 -86.6 C-15.8 -81 -15 -69.6 -10.8 -64.2 C-8.6 -61.6 -5.2 -62.4 -4.8 -65 C-4.5 -67.4 -5.4 -70 -3.4 -73 C-1.4 -75.8 0.6 -76.4 2.6 -80.2 C5.8 -79.4 10.4 -79.8 12.6 -83 Z',
+  box: [-20, -93, 37, 36],
+  shape: 'M-9.6 -75 C-15 -76.4 -18 -72.4 -17.4 -68.4 C-16.8 -64.6 -12.6 -62.8 -9 -65 Z M0.4 -86 C6.8 -86.8 11 -83.2 11.6 -78.6 C11.8 -77.2 11.6 -76.4 12.2 -75.2 C12.9 -73.8 14.7 -72 14.7 -71.2 C14.7 -70.4 13.8 -70 12.8 -69.9 C13.3 -69 13.2 -68.2 12.5 -67.7 C12.9 -66.7 12.7 -65.9 12.2 -65.4 C12.6 -62.6 11 -60.6 7.8 -60.2 C4 -59.8 -0.4 -61 -3.4 -64 L-8 -70 C-9 -78 -5.6 -85.4 0.4 -86 Z M10.9 -81.6 C9.2 -88.2 2.6 -90.6 -3.2 -89.2 C-10 -87.6 -13.6 -82 -12.8 -75.4 C-12.3 -71.4 -10.6 -67.4 -7.8 -65.2 C-5.6 -64.2 -4 -66 -4.2 -68.6 C-4.4 -71.6 -4 -74 -2.2 -75.6 C0.4 -77.6 2.6 -78.2 4 -80.6 C6.4 -80 9.2 -80.2 10.9 -81.6 Z',
   draw: (t, id) => <>
-    <Defs><LinearGradient id={id} x1={-12} y1={-90} x2={8} y2={-62} gradientUnits="userSpaceOnUse">
+    <Defs><LinearGradient id={id} x1={-12} y1={-90} x2={4} y2={-62} gradientUnits="userSpaceOnUse">
       <Stop offset="0" stopColor={t.hair.light} /><Stop offset="0.5" stopColor={t.hair.base} /><Stop offset="1" stopColor={t.hair.shade} />
     </LinearGradient></Defs>
-    {/* A small knot of hair, high on the head so lying down stays comfortable. */}
-    <Circle cx={-8.6} cy={-89.6} r={6.3} fill={t.hair.base} />
-    <Path stroke={t.hair.shade} strokeWidth={1} strokeLinecap="round" fill="none" d="M-12.8 -90.6 Q-9.4 -95 -4.8 -92.2 M-11.6 -87.4 Q-8 -91.4 -4.4 -89" />
-    <Path fill={t.skin.base} d="M1 -87.2 C8.6 -87.6 13.6 -83 14 -77.6 C14.1 -75.6 17.2 -73.2 17.3 -71.6 C17.4 -70.2 15.8 -69.6 14.6 -69.4 C15 -65.6 13.8 -60.9 9.2 -59.7 C3.6 -58.4 -3 -59.8 -6.4 -63.8 C-12.2 -68 -13.4 -75 -12.2 -79.2 C-10.4 -85.2 -5 -87 1 -87.2 Z" />
-    <Ellipse cx={6.6} cy={-68} rx={3.6} ry={2.9} fill={t.cheek} opacity={0.34} />
-    <Path fill={`url(#${id})`} d="M12.6 -83 C10.4 -90.4 -2.4 -92.4 -9.4 -86.6 C-15.8 -81 -15 -69.6 -10.8 -64.2 C-8.6 -61.6 -5.2 -62.4 -4.8 -65 C-4.5 -67.4 -5.4 -70 -3.4 -73 C-1.4 -75.8 0.6 -76.4 2.6 -80.2 C5.8 -79.4 10.4 -79.8 12.6 -83 Z" />
-    <Path stroke={t.hair.light} strokeWidth={1.1} strokeLinecap="round" fill="none" opacity={0.9} d="M7.4 -85.6 C2 -88.4 -4.6 -87.6 -8.4 -83.4 M-0.6 -82.6 C-5 -81 -8.6 -77 -9.4 -71.6" />
-    <Ellipse cx={-1.4} cy={-70.6} rx={2.9} ry={3.7} fill={t.skin.base} />
-    <Path stroke={t.skin.shade} strokeWidth={1.1} strokeLinecap="round" fill="none" d="M-0.6 -72.6 Q-3 -72.4 -2.4 -70 Q-1.8 -68.8 -0.8 -69.2" />
-    <Path stroke={t.hair.shade} strokeWidth={1.5} strokeLinecap="round" fill="none" d="M7.4 -79 Q9.8 -80.6 12.2 -79.4" />
-    <Ellipse cx={10} cy={-74.6} rx={1.25} ry={1.75} fill={t.face} />
-    <Path stroke={t.skin.shade} strokeWidth={0.8} strokeLinecap="round" fill="none" d="M7 -75.4 L5.4 -76.2 M7 -73.6 L5.4 -73.2" />
-    <Path stroke={t.smile} strokeWidth={1.35} strokeLinecap="round" fill="none" d="M7.4 -65.9 Q10 -63.3 13.2 -65.5" />
+    {/* Silver hair swept back into a low, neat knot. */}
+    <Path fill={t.hair.base} d="M-9.6 -75 C-15 -76.4 -18 -72.4 -17.4 -68.4 C-16.8 -64.6 -12.6 -62.8 -9 -65 Z" />
+    <Path stroke={t.hair.shade} strokeWidth={0.9} strokeLinecap="round" fill="none" d="M-15.8 -71.6 Q-12.6 -73.8 -9.8 -71.6 M-16 -68 Q-12.8 -70.4 -9.4 -68.2" />
+    <Path fill={t.skin.base} d="M0.4 -86 C6.8 -86.8 11 -83.2 11.6 -78.6 C11.8 -77.2 11.6 -76.4 12.2 -75.2 C12.9 -73.8 14.7 -72 14.7 -71.2 C14.7 -70.4 13.8 -70 12.8 -69.9 C13.3 -69 13.2 -68.2 12.5 -67.7 C12.9 -66.7 12.7 -65.9 12.2 -65.4 C12.6 -62.6 11 -60.6 7.8 -60.2 C4 -59.8 -0.4 -61 -3.4 -64 L-8 -70 C-9 -78 -5.6 -85.4 0.4 -86 Z" />
+    <Ellipse cx={5.4} cy={-69.4} rx={3.2} ry={2.5} fill={t.cheek} opacity={0.2} />
+    <Path fill={`url(#${id})`} d="M10.9 -81.6 C9.2 -88.2 2.6 -90.6 -3.2 -89.2 C-10 -87.6 -13.6 -82 -12.8 -75.4 C-12.3 -71.4 -10.6 -67.4 -7.8 -65.2 C-5.6 -64.2 -4 -66 -4.2 -68.6 C-4.4 -71.6 -4 -74 -2.2 -75.6 C0.4 -77.6 2.6 -78.2 4 -80.6 C6.4 -80 9.2 -80.2 10.9 -81.6 Z" />
+    <Path stroke={t.hair.light} strokeWidth={1} strokeLinecap="round" fill="none" opacity={0.85} d="M6.4 -85 C1.4 -87.6 -5 -86.6 -8.8 -82 M4 -82.6 C-2 -83 -7.6 -79.4 -9.6 -72.6" />
+    <Path stroke={t.hair.shade} strokeWidth={0.8} strokeLinecap="round" fill="none" opacity={0.8} d="M1.6 -80.4 C-3.4 -79.4 -7 -75.6 -8 -70" />
+    <Ellipse cx={-1.4} cy={-71.4} rx={2.2} ry={3.1} fill={t.skin.base} />
+    <Path stroke={t.skin.shade} strokeWidth={0.95} strokeLinecap="round" fill="none" d="M-0.6 -73.4 Q-2.8 -73.2 -2.3 -70.8 Q-1.8 -69.6 -0.9 -69.8" />
+    <Circle cx={-1.1} cy={-67.7} r={0.85} fill={t.sole} />
+    <Path stroke={t.hair.shade} strokeWidth={1.2} strokeLinecap="round" fill="none" d="M6.2 -78.6 Q8.6 -80 10.9 -78.8" />
+    <Ellipse cx={8.8} cy={-74.7} rx={0.95} ry={1.35} fill={t.face} />
+    <Path stroke={t.face} strokeWidth={0.8} strokeLinecap="round" fill="none" d="M6.9 -75.4 Q8.6 -76.9 10.6 -75.6" />
+    <Path stroke={t.skin.shade} strokeWidth={0.7} strokeLinecap="round" fill="none" opacity={0.9} d="M5.6 -74.4 L4.2 -74.8 M5.6 -73.2 L4.4 -72.8" />
+    <Path stroke={t.smile} strokeWidth={1.15} strokeLinecap="round" fill="none" d="M7.4 -66.9 Q9.8 -65.2 12.4 -67.3" />
   </>,
 };
 

@@ -34,6 +34,7 @@ export const motion = {
   sink: 240,
   arrive: 420,
   stroll: 3400,
+  walkIn: 1700,
 } as const;
 
-export const textScale = { bigFrom: 1.4, displayCap: 1.5, bodyCap: 2, clearDisplay: 1.06, clearBody: 1.12, shortDisplay: 0.88 } as const;
+export const textScale = { bigFrom: 1.4, displayCap: 1.5, bodyCap: 2, clearDisplay: 1.1, clearBody: 1.2, shortDisplay: 0.88 } as const;

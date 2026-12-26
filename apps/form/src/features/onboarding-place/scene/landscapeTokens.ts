@@ -1,8 +1,8 @@
 // Where things stand in the view and how long they take. World units: x 0..390, y 0 at the far lake shore.
 export const FAR_LEFT = -350;
 export const FAR_RIGHT = 740;
-/** Every sheet covers at least this far either side of x 195: small phones pull the camera back to fit the words. */
-export const MIN_REACH = 350;
+/** The smallest phones pull the camera back this far, and this far sideways, so every sheet reaches past both. */
+export const WIDEST = { zoom: 0.48, pan: 48, spare: 18 } as const;
 
 /**
  * The sun's place at each moment of the day (then below the hills), as [x, y]. It rises on the left, passes behind
@@ -46,21 +46,39 @@ export const time = {
   rainbowStay: 2400,
   rainbowOut: 1800,
   twinkle: 3600,
+  hush: 1300,
+  drip: 3100,
+  row: 3000,
+  aboard: 500,
+  settle: 6200,
+  settleBack: 800,
   smoke: 5200,
   walk: 2400,
   greet: 700,
   leave: 460,
-  goal: { 'less-pain': 1700, stronger: 1900, 'keep-up-family': 2300, independent: 2300, 'build-muscle': 1500 },
+  goal: { 'less-pain': 1900, stronger: 2000, 'keep-up-family': 2600, independent: 2400, 'build-muscle': 1700 },
 } as const;
 
 export const amount = {
   sway: 1.3,
-  kiteSway: 1.7,
-  kiteTilt: 5,
+  kiteSway: 1.4,
+  kiteTilt: 3,
   flag: 7,
   peakRest: 0.7,
   rainFar: 0.3,
   rainNear: 0.72,
   rainbow: 0.5,
   star: 0.95,
+} as const;
+
+/** How far along its course the boat rows for each length of session, 0 at the jetty and 1 right across. */
+export const COURSE = { 20: 0.12, 35: 0.42, 45: 0.68, 60: 1 } as const;
+
+/**
+ * Evening, one quiet thing after another. Each pair is a stretch of `time.settle`: first the kite is wound in, the
+ * path lights up behind it, the walker's lantern and the one on the stones follow, the family climbs home and the
+ * house lights up to meet them.
+ */
+export const EVENING = {
+  kite: [0.02, 0.26], path: [0.12, 0.4], walker: [0.3, 0.4], cairn: [0.4, 0.52], home: [0.24, 0.8], house: [0.5, 0.66], boat: [0.62, 0.72], peak: [0.8, 0.94],
 } as const;

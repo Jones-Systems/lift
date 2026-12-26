@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, useWindowDimensions, View, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
 import Reanimated, { ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
 import { haptic } from '../shared/motion';
@@ -62,7 +63,7 @@ export function QuietButton({ label, icon, onPress, testID, ink = 'ground' }: { 
   return (
     <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.quiet, pressed && s.pressed]}>
       {icon ? <Icon name={icon} size="inline" color={inkOf(p, ink)} /> : null}
-      <Words role="strong" ink={ink}>{label}</Words>
+      <Words role="strong" ink={ink} style={s.textCenter}>{label}</Words>
     </Pressable>
   );
 }
@@ -115,7 +116,9 @@ function flexOf(style: StyleProp<ViewStyle>): ViewStyle | null {
 export function Tick({ on, ghost }: { on: boolean; ghost?: boolean }) {
   const { p } = useMood();
   if (!on) return ghost ? <View style={s.tick} /> : null;
-  return <View style={[s.tick, { backgroundColor: p.action }]}><Icon name="check" size="status" color={p.onAction} /></View>;
+  // In the clear look the chosen stone is dark, so its tick is light.
+  const solid = p.look === 'clear';
+  return <View style={[s.tick, { backgroundColor: solid ? p.onLit : p.action }]}><Icon name="check" size="status" color={solid ? p.lit : p.onAction} /></View>;
 }
 
 /** Detail on demand: the floor itself rises, in the floor's own colour. */
@@ -143,7 +146,7 @@ export function RisingFloor({ title, onClose, children, footer, testID }: { titl
             style={[s.round, { backgroundColor: p.pebble }]}><Icon name="x" size="inline" color={p.onGround} /></Pressable>
         </View>
         <ScrollView contentContainerStyle={s.sheetBody} showsVerticalScrollIndicator={false}>{children}</ScrollView>
-        {footer ? <View style={s.sheetBody}>{footer}</View> : null}
+        {footer ? <View style={s.sheetFoot}><Fade color={groundOf(p, place)} />{footer}</View> : null}
       </Reanimated.View>
     </View>
   );
@@ -156,6 +159,16 @@ export function Bullets({ items, ink = 'ground' }: { items: readonly string[]; i
       {items.map((item) => (
         <View key={item} style={s.bullet}><View style={[s.bulletDot, { backgroundColor: p.coral }]} /><Words ink={ink} style={s.fill}>{item}</Words></View>
       ))}
+    </View>
+  );
+}
+
+/** Softens the edge where words scroll out of view above the way on. */
+export function Fade({ color, below }: { color: string; below?: boolean }) {
+  const id = `fade${below ? 'b' : 'a'}${color.slice(1)}`;
+  return (
+    <View style={[s.fade, below && s.fadeBelow]} pointerEvents="none">
+      <Svg width="100%" height="100%"><Defs><LinearGradient id={id} x1={0} y1={below ? 1 : 0} x2={0} y2={below ? 0 : 1}><Stop offset={0} stopColor={color} stopOpacity={0} /><Stop offset={1} stopColor={color} stopOpacity={1} /></LinearGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>
     </View>
   );
 }

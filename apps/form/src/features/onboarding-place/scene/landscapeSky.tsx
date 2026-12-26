@@ -4,10 +4,10 @@ import { StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { mix, type Palette } from '../paletteTokens';
-import { Group, Holder, span, Sprite, Wash, useIdle, usePresence } from './landscapeParts';
+import { easeOut, Group, Holder, Pools, span, Sprite, Wash, useIdle, usePresence } from './landscapeParts';
 import { cumulus, dot, glint, hand } from './landscapeShapes';
 import { amount, BY_MOMENT, sky as S, SUN, time as T } from './landscapeTokens';
-import { Timed, useStage } from './stage';
+import { Timed, useStage, type Box } from './stage';
 
 const useId36 = () => useId().replace(/[^a-zA-Z0-9]/g, '');
 
@@ -310,6 +310,45 @@ export const RainFall = memo(function RainFall({ wet, on }: { wet: SharedValue<n
   );
 });
 const r = StyleSheet.create({ window: { overflow: 'hidden' } });
+
+/* ---------------- while a careful question is open ---------------- */
+
+const hushCloud = `${cumulus(226, -98, 210, 46, 6)}`;
+const hushBox: Box = { x: 100, y: -170, w: 250, h: 84 };
+const hushArt = (p: Palette) => <Wash d={hushCloud} top={mix(p.cloudShade, p.hillFar, 0.12)} mid={[0.55, mix(p.cloudShade, p.hillFar, 0.42)]} bottom={mix(p.cloudShade, p.hillFar, 0.4)} fadeBottom={0} />;
+/** A single cloud slides in front of the light and the land goes a shade quieter. */
+export const Passing = memo(function Passing({ on }: { on: boolean }) {
+  const { unit } = useStage();
+  const { t, shown } = usePresence(on, T.hush, T.leave);
+  const slide = useAnimatedStyle(() => ({ opacity: easeOut(span(t.value, 0, 0.5)), transform: [{ translateX: (1 - easeOut(t.value)) * 190 * unit }] }));
+  if (!shown) return null;
+  return <Group depth={0.12}><Sprite box={hushBox} style={slide}>{hushArt}</Sprite></Group>;
+});
+export const Hushed = memo(function Hushed({ on }: { on: boolean }) {
+  const { cam, unit } = useStage();
+  const { t, shown } = usePresence(on, T.hush, T.leave);
+  const style = useAnimatedStyle(() => ({ opacity: span(t.value, 0.25, 1) * 0.8, transform: [{ translateY: cam.horizon.value - 172 * unit }] }));
+  if (!shown) return null;
+  return <Reanimated.View pointerEvents="none" style={[s.dome, { height: (RAIN_H - 24) * unit }, style]}><Timed>{(p) => <Damp p={p} />}</Timed></Reanimated.View>;
+});
+
+const RAY_BOX: Box = { x: 140, y: -210, w: 200, h: 250 };
+const RAY = ['M300 -210H336L238 24H150Z', 'M306 -210H331L224 24H164Z', 'M312 -210H326L211 24H178Z'];
+const ray = (p: Palette) => {
+  const tone = mix(p.sun, p.glow, 0.45);
+  return <>{RAY.map((d, i) => <Wash key={d} d={d} top={tone} mid={[0.5, tone]} bottom={p.sun} fadeTop={0.4} fadeBottom={0.85} opacity={0.16 + i * 0.07} />)}<Pools at={LIT} tone={p.sun} strong={0.95} /></>;
+};
+const LIT = [[194, 22, 46, 10], [194, 22, 26, 5]] as const;
+const dayBox: Box = { x: 180, y: -300, w: 260, h: 260 };
+const opening = (p: Palette) => <Pools at={[[312, -170, 128, 128]]} tone={p.glow} strong={0.75} />;
+/** The light opens and one soft ray comes down on the lake. */
+export const Ray = memo(function Ray({ on }: { on: boolean }) {
+  const { t, shown } = usePresence(on, T.hush, T.leave);
+  const open = useAnimatedStyle(() => ({ opacity: easeOut(span(t.value, 0, 0.6)) }));
+  const fall = useAnimatedStyle(() => ({ opacity: easeOut(span(t.value, 0.2, 1)), transform: [{ rotate: `${(1 - easeOut(span(t.value, 0.2, 1))) * -7}deg` }] }));
+  if (!shown) return null;
+  return <><Group depth={0.12}><Sprite box={dayBox} style={open}>{opening}</Sprite></Group><Group depth={0.6}><Sprite box={RAY_BOX} pivot={[0.9, 0]} style={fall}>{ray}</Sprite></Group></>;
+});
 
 /* ---------------- the light after rain ---------------- */
 

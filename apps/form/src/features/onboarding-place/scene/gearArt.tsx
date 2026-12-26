@@ -33,6 +33,24 @@ function chair(p: Palette) {
   );
 }
 
+function chairSide(p: Palette) {
+  const e = edge(p, 1.6);
+  const back = mix(p.wood, p.woodShade, 0.55);
+  return (
+    <>
+      <Path d="M-15 -44 L-18 -1" stroke={p.wood} strokeWidth={5.4} strokeLinecap="round" />
+      <Path d="M-16 -46 L-22 -92" stroke={p.wood} strokeWidth={5.4} strokeLinecap="round" />
+      <Path d="M16 -44 L17 -1" stroke={p.wood} strokeWidth={5.4} strokeLinecap="round" />
+      <Path d="M-17 -20 H16" stroke={back} strokeWidth={3} />
+      <Path d="M-25 -95 C-22 -97 -18 -96 -18 -93 L-16 -77 C-17 -75 -21 -75 -22 -77 Z" fill={p.wood} {...e} />
+      <Rect x={-20} y={-46} width={42} height={7} rx={3} fill={p.wood} {...e} />
+      <Path d="M-18 -46 C-20 -50 -17 -53 -13 -53 H16 C21 -53 23 -49 21 -46 Z" fill={p.coral} {...e} />
+      <Path d="M-11 -50.5 H10" stroke={light(p, p.coral)} strokeWidth={2} strokeLinecap="round" />
+    </>
+  );
+}
+export const CHAIR_SIDE: Art = { box: b(-28, -99, 54, 102), draw: chairSide };
+
 function bench(p: Palette) {
   const e = edge(p, 1.6);
   const leg = iron(p);
@@ -92,8 +110,7 @@ function kettlebell(p: Palette, id: string) {
       <Path d={grip} fill="none" stroke={dark(p, c, 0.5)} strokeWidth={7.6} strokeLinecap="round" />
       <Path d={grip} fill="none" stroke={mix(p.metalShade, p.shadow, 0.2)} strokeWidth={4.4} strokeLinecap="round" />
       <Path d="M0 -34 C13 -34 20 -25 19 -15 C18 -7 14 -2 11 0 H-11 C-14 -2 -18 -7 -19 -15 C-20 -25 -13 -34 0 -34 Z" fill={`url(#${id}k)`} {...e} />
-      <Circle cx={2} cy={-15} r={7.4} fill={light(p, c, 0.75)} opacity={0.9} />
-      <Path d="M-1 -15 l2.4 2.6 l4.4 -5" stroke={c} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <Path d="M-18.5 -11 C-10 -7.5 10 -7.5 18.5 -11" stroke={light(p, c, 0.55)} strokeWidth={2.6} fill="none" opacity={0.8} />
     </>
   );
 }
@@ -148,6 +165,14 @@ export const HANDLE: Art = {
   ),
 };
 
+/**
+ * GEAR_ART.chair and GEAR_ART.bench are shared with the moving figure, so the seat in use is the same seat. Both are
+ * in world units (an adult stands about 187 tall) and drawn around their foot:
+ *   chair: (0, 0) is on the floor under the front legs (x -22 and 14); the cushion's top is 52 above it, the back 95.
+ *   bench: (0, 0) is on the floor under the middle; the pad runs x -61..61 and its top is 52 above the floor.
+ * CHAIR_SIDE is the same chair seen from the side, facing right: feet at x -17 and 17, back at the left.
+ */
+export const SEAT = { chair: 52, bench: 52 } as const;
 export const GEAR_ART: Readonly<Record<GearId, Art>> = {
   chair: { box: b(-30, -98, 60, 101), draw: chair },
   bench: { box: b(-64, -55, 128, 58), draw: bench },
@@ -166,21 +191,19 @@ function cushion(p: Palette, id: string) {
     <>
       <Defs><LinearGradient id={`${id}c`} x1={0} y1={0} x2={0} y2={1}><Stop offset={0} stopColor={light(p, c, 0.35)} /><Stop offset={0.5} stopColor={c} /><Stop offset={1} stopColor={mix(c, p.clay, 0.5)} /></LinearGradient></Defs>
       <Path d="M-27 -3 C-23 -9 -24 -17 -27 -22 C-14 -28 14 -28 27 -22 C24 -17 23 -9 27 -3 C14 2 -14 2 -27 -3 Z" fill={`url(#${id}c)`} {...edge(p, 1.6)} />
-      <Path d="M-24 -20 C-12 -25 12 -25 24 -20" stroke={p.wallLight} strokeWidth={1.6} strokeDasharray="3 3" fill="none" opacity={0.8} />
-      <Path d="M0 -13 C-5 -15 -10 -15 -14 -14 M0 -13 C5 -15 10 -15 14 -14 M0 -12 C-3 -9 -6 -7 -9 -6 M0 -12 C3 -9 6 -7 9 -6" stroke={mix(c, p.clay, 0.65)} strokeWidth={1.4} strokeLinecap="round" fill="none" />
-      <Circle cx={0} cy={-13} r={3} fill={p.coral} />
+      <Path d="M-15 -24.5 C-13.5 -16 -13.5 -8 -15 -0.8 M-10 -25 C-8.8 -16 -8.8 -8 -10 -0.5 M15 -24.5 C13.5 -16 13.5 -8 15 -0.8 M10 -25 C8.8 -16 8.8 -8 10 -0.5" stroke={mix(c, p.wallLight, 0.6)} strokeWidth={1.7} fill="none" />
+      <Path d="M-24.5 -13 C-10 -10.5 10 -10.5 24.5 -13" stroke={mix(c, p.clay, 0.5)} strokeWidth={1.2} fill="none" opacity={0.6} />
     </>
   );
 }
 
 function slipper(p: Palette) {
-  const c = mix(p.coral, p.clay, 0.2);
+  const c = mix(p.leafDeep, p.teal, 0.3);
   return (
     <>
       <Path d="M-13 -1 C-15 -6 -13 -11 -8 -11 C-3 -11 -1 -9 3 -9 C10 -9 14 -5 13 -1 C12 1 -12 1 -13 -1 Z" fill={c} {...edge(p, 1.3)} />
       <Path d="M-12 -7 C-12 -12 -5 -14 0 -10 C1 -8 -1 -6 -3 -6 C-6 -6 -10 -5 -12 -7 Z" fill={light(p, p.path, 0.7)} {...edge(p, 1)} />
       <Path d="M-13 -0.5 C-6 1.5 8 1.5 13 -0.5" stroke={dark(p, c, 0.35)} strokeWidth={2.2} strokeLinecap="round" fill="none" />
-      <Circle cx={7} cy={-7.5} r={1.7} fill={p.marigold} />
     </>
   );
 }
