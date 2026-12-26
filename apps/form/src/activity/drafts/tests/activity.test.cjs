@@ -299,6 +299,50 @@ test('unknown write retains identical sanitized payload/key/revision and explici
   controller.beginManual(context({ draftId: 'draft-2' }), chest); controller.edit(manual(context({ draftId: 'draft-2' })));
   await controller.save(); assert.equal(keys, 2); assert.notEqual(calls[1][1], calls[2][1]);
 });
+test('a refused retry keeps the original unconfirmed command until the server settles it', async () => {
+  const outcomes = [], calls = []; let keys = 0;
+  const attempt = async (payload, key) => { calls.push([payload, key]); const next = outcomes.shift(); if (next) throw next; return entry(payload); };
+  const begin = async edit => {
+    const controller = new d.DraftController('account-generation-1', { createEntry: attempt,
+      editEntry: async (id, expectedRevision, payload, key) => ({ ...await attempt(payload, key), id, revision: expectedRevision + 1 }) }, () => `command-key-${++keys}-0000`);
+    controller.beginManual(context(), chest); controller.edit(manual());
+    outcomes.push({ status: 0, effectUnknown: true });
+    assert.equal((await controller.save(edit ? { id: 'entry-1', expectedRevision: 4 } : null)).phase, 'unknown');
+    return controller;
+  };
+  // None of these answers looked for the original command, so it may still have been saved.
+  const inconclusive = [{ status: 429, code: 'rate_limited' }, { status: 408, code: 'request_failed' }, { status: 403, code: 'request_failed' },
+    { status: 404, code: 'not_found' }, { status: 409, code: 'activity_calendar_required' }, { status: 409, code: 'idempotency_mismatch' },
+    { status: 413, code: 'body_too_large' }, { status: 422, code: 'invalid_request' }];
+  for (const edit of [false, true]) {
+    const controller = await begin(edit), { pending } = controller.getState(), issued = keys;
+    for (const failure of inconclusive) {
+      outcomes.push(failure); const state = await controller.retryUnknown();
+      assert.equal(state.phase, 'unknown', failure.code); assert.deepEqual(state.pending, pending);
+      assert.deepEqual(state.error, { ...failure, originalEffectUnknown: true });
+      assert.throws(() => controller.edit(manual()), /draft_edit_unavailable/);
+      assert.throws(() => controller.beginManual(context({ draftId: 'draft-2' }), chest), /capture_unavailable/);
+    }
+    assert.equal((await controller.retryUnknown()).phase, 'saved');
+    assert.equal(keys, issued); assert.deepEqual([...new Set(calls.splice(0).map(([, key]) => key))], [pending.key]);
+  }
+  // The server refuses with these only after finding no saved command under this key.
+  for (const [failure, phase] of [[{ status: 409, code: 'stale_revision' }, 'stale'], [{ status: 409, code: 'draft_identity_conflict' }, 'stale'],
+    [{ status: 422, code: 'future_activity_date' }, 'rejected'], [{ status: 422, code: 'refused', final: true }, 'rejected']]) {
+    const controller = await begin(true); outcomes.push(failure);
+    const state = await controller.retryUnknown();
+    assert.equal(state.phase, phase, failure.code); assert.equal(state.pending, null);
+    assert.deepEqual(state.error, { status: failure.status, code: failure.code });
+  }
+  // A lost session drops the private command but still says the original save is uncertain.
+  const controller = await begin(false); outcomes.push({ status: 401, code: 'unauthenticated' });
+  const state = await controller.retryUnknown();
+  assert.equal(state.phase, 'rejected'); assert.equal(state.pending, null); assert.equal(state.error.originalEffectUnknown, true);
+  // Without an earlier attempt, the same refusals are a known rejection.
+  const first = new d.DraftController('account-generation-1', { createEntry: attempt, editEntry: attempt }, () => 'command-key-0001');
+  first.beginManual(context(), chest); first.edit(manual()); outcomes.push(inconclusive[0]);
+  assert.equal((await first.save()).phase, 'rejected');
+});
 test('account switch while saving clears text/pending and late completion cannot repopulate', async () => {
   let resolve;
   const controller = new d.DraftController('account-generation-1', { createEntry: payload => new Promise(done => { resolve = () => done(entry(payload)); }), editEntry: async () => { throw new Error('unused'); } }, () => 'command-key-0001');

@@ -359,3 +359,65 @@ test('deleting an account removes its reminder times from this phone, and nobody
   // An entry nobody can read could belong to the deleted account, and is of no use to anyone.
   storage.items.set(choices.REMINDER_CHOICE_KEY, '{'); await store.clear('a'); assert.equal(storage.items.size, 0);
 });
+
+test('a save that began before an account was cleared cannot bring its reminder times back', async () => {
+  const mine = { weekdays: [1, 3], hour: 7, minute: 30 }, theirs = { weekdays: [2], hour: 6, minute: 0 };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  for (const saving of ['a', 'b']) {
+    const storage = phoneStorage(); let release;
+    await choices.createReminderChoices(storage).save('a', mine);
+    const gate = new Promise(resolve => { release = resolve; });
+    // The app and account cleanup each open their own store over the phone's one entry.
+    const app = choices.createReminderChoices({ ...storage, setItem: async (key, value) => { await gate; await storage.setItem(key, value); } });
+    const cleanup = choices.createReminderChoices(storage);
+    const saved = app.save(saving, saving === 'a' ? mine : theirs); await settle();
+    const cleared = cleanup.clear('a'); await settle();
+    release(); await Promise.all([saved, cleared]);
+    assert.equal(await cleanup.load('a'), null, `delayed save for ${saving}`);
+    assert.deepEqual(await cleanup.load('b'), saving === 'b' ? theirs : null);
+    await app.save('a', theirs); assert.deepEqual(await cleanup.load('a'), theirs); // an ordinary save afterwards still works
+  }
+});
+
+test('two stores saving at once keep both accounts, and a failed operation holds up nothing after it', async () => {
+  const storage = phoneStorage(), picked = { weekdays: [2, 6], hour: 7, minute: 15 };
+  const store = choices.createReminderChoices(storage), other = choices.createReminderChoices(storage);
+  await Promise.all([store.save('a', picked), other.save('b', picked)]);
+  assert.deepEqual([await store.load('a'), await store.load('b')], [picked, picked]);
+  const locked = async () => { throw new Error('locked'); };
+  const failing = choices.createReminderChoices({ getItem: locked, setItem: locked, deleteItem: locked });
+  const failed = [failing.load('a'), failing.save('a', picked), failing.clear('a')].map(result => assert.rejects(result, /locked/));
+  const cleared = store.clear('a');
+  await Promise.all([...failed, cleared]);
+  assert.deepEqual([await store.load('a'), await store.load('b')], [null, picked]);
+});
+
+test('switching accounts cancels the previous account\'s reminders even when the next one\'s times cannot be read', async () => {
+  for (const partly of [false, true]) for (const signOut of [true, false]) {
+    const device = memory.createMemoryReminders({ permission: 'granted' });
+    let locked = true, left = 0;
+    // A write can fail after some reminders were already scheduled.
+    const phone = { ...device, replaceSchedule: async plan => { left = plan.weekdays.length; if (partly && locked) throw new Error('partly scheduled'); },
+      cancelAll: async () => { left = 0; } };
+    const s = sync.createReminderSync(phone, { load: async id => { if (id === 'b' && locked) throw new Error('storage locked'); return null; } });
+    await s.observe({ phase: 'ready', account: account('a') }); assert.equal(left, 3);
+    if (signOut) s.observe({ phase: 'signed-out', account: null });
+    await s.observe({ phase: 'ready', account: account('b') });
+    assert.equal(left, 0);
+    assert.deepEqual(s.state(), { applied: 'none', accountId: 'b', permission: partly ? null : 'granted', error: 'storage locked' });
+    locked = false; await s.observe({ phase: 'ready', account: account('b') });
+    assert.equal(left, 3); assert.equal(s.state().error, null); assert.equal(s.state().accountId, 'b');
+  }
+});
+
+test('a cancellation that fails while switching accounts is tried again before anything is scheduled', async () => {
+  const calls = []; let broken = true;
+  const phone = { permission: async () => 'granted', replaceSchedule: async () => { calls.push('schedule'); },
+    cancelAll: async () => { calls.push('cancel'); if (broken) throw new Error('bridge error'); } };
+  const s = sync.createReminderSync(phone, { load: async () => null });
+  await s.observe({ phase: 'ready', account: account('a') });
+  await s.observe({ phase: 'ready', account: account('b') });
+  assert.equal(s.state().error, 'bridge error'); assert.equal(s.state().accountId, 'a'); assert.deepEqual(calls, ['schedule', 'cancel']);
+  broken = false; await s.refresh();
+  assert.deepEqual(calls, ['schedule', 'cancel', 'cancel', 'schedule']); assert.equal(s.state().accountId, 'b');
+});
