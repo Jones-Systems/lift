@@ -16,7 +16,11 @@ export function createCoachSpeech({
     ['configured_unverified', 'configured'].includes(capabilities?.transcription?.grok?.status));
   const synthesis = page?.speechSynthesis;
   let active, reading, failed = false;
-  const available = Boolean(server || Recognition);
+  const insecure = page?.isSecureContext === false;
+  const available = !insecure && Boolean(server || Recognition);
+  const unavailableReason = insecure
+    ? 'Microphone access requires a secure https:// connection. You can still type here.'
+    : 'Voice isn’t available in this browser. You can type instead.';
   function silence() {
     if (reading) {
       reading = null;
@@ -134,6 +138,6 @@ export function createCoachSpeech({
     if (server) active.capture.stop();
     else finish(active, active.heard ? 'Review your words before sending.' : empty);
   }
-  return { start, stop, interrupt, silence, speak, available, server,
+  return { start, stop, interrupt, silence, speak, available, server, unavailableReason,
     playback: Boolean(synthesis && page.SpeechSynthesisUtterance) };
 }
