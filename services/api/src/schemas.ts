@@ -43,7 +43,8 @@ export const onboardingPatch = z.object({
   preferences: preferenceFields.partial().optional(),
 }).strict();
 export const revisionCommand = z.object({ expectedRevision }).strict();
-export const firstPlanConfirmation = z.object({ profileRevision: expectedRevision, preferencesRevision: expectedRevision }).strict();
+export const firstPlanConfirmation = z.object({ profileRevision: expectedRevision, preferencesRevision: expectedRevision,
+  workouts: z.literal('rotation-v1').optional() }).strict();
 export const planItem = z.object({
   id: resourceId,
   exerciseId: resourceId,
@@ -95,6 +96,7 @@ export const promoDefinition = z.object({
 }).strict();
 export const registration = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('closed') }).strict(),
+  z.object({ mode: z.literal('open') }).strict(),
   z.object({ mode: z.literal('allowlist'), emails: z.array(z.email().max(254)).min(1).max(100) }).strict(),
 ]);
 export type Profile = z.infer<typeof profileFields>;

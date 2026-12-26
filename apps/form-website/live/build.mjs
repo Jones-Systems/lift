@@ -2,10 +2,12 @@ import { mkdir, readdir, readFile, writeFile, lstat } from 'node:fs/promises';
 import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLocalJson, validateArticle, validateSites, publicationStatus } from '../src/editorial.mjs';
-import { landing } from './src/public-pages.mjs';
+import { landing, page as publicPage } from './src/public-pages.mjs';
 import { blog, reader, composer } from './src/blog-pages.mjs';
 import { authPage, billingPage } from './src/auth-billing-pages.mjs';
 import { appPage } from './src/app-page.mjs';
+import { policyPages } from '../src/policy-pages.mjs';
+import { readOwnerFacts } from '../src/owner-facts.mjs';
 
 const website = fileURLToPath(new URL('../', import.meta.url));
 async function approved(root) {
@@ -24,7 +26,7 @@ async function approved(root) {
   return result;
 }
 
-export async function buildLiveSite({ output, sourceRoot = website } = {}) {
+export async function buildLiveSite({ output, sourceRoot = website, env = {} } = {}) {
   if (!output) throw new Error('Choose an empty output directory');
   const target = resolve(output);
   await mkdir(target, { recursive: true });
@@ -91,6 +93,9 @@ export async function buildLiveSite({ output, sourceRoot = website } = {}) {
   await page('signup', authPage(true));
   await page('pricing', billingPage());
   await page('account', billingPage(true));
+  const render = (title, body) => publicPage(title, `<div class="wrap policy stack">${body}</div>`);
+  for (const policy of policyPages(readOwnerFacts(env), { render, preview: false }))
+    await page(policy.path.split('/')[0], policy.html);
   await page('app', appPage(files.sort()), 'studio');
   routes['/app/*'] = routes['/studio/*'] = 'app/index.html';
   // The host reads this descriptor separately. Only served assets belong in files.
@@ -104,5 +109,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const [flag, output, ...rest] = process.argv.slice(2);
   if (flag !== '--output' || !output || rest.length)
     throw new Error('Usage: node live/build.mjs --output <empty directory>');
-  await buildLiveSite({ output });
+  await buildLiveSite({ output, env: process.env });
 }

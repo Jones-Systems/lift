@@ -54,7 +54,8 @@ APP_TESTS = {
     "native-e2e-app": ("src/integration/tests/account-switch-session.test.cjs",
                        "src/integration/tests/settings-mode-http.test.cjs",
                        "src/integration/tests/manual-progress-session.test.cjs",
-                       "src/integration/tests/runtime-lifecycle-composition.test.cjs"),
+                       "src/integration/tests/runtime-lifecycle-composition.test.cjs",
+                       "tests/live-loopback/ui-customization.test.cjs"),
     "form196": ("src/features/feature-board/tests/controller.test.cjs",),
     "form203": ("src/api/tests/community-group-role-controller.test.cjs", "src/community/matching/__tests__/controller.test.cjs"),
     "form208": ("src/voice-coaching/standard/tests/wire-codec.test.cjs",),
@@ -68,6 +69,7 @@ API_TESTS = {
         "tests/integration/persistent-test-commerce.test.ts",
         "tests/integration/web-host.test.ts",
         "tests/integration/form-web-backend-e2e.test.ts",
+        "tests/library/routes.test.ts",
     ),
     "cohort-report": ("tests/cohort-report.test.ts",),
     "grounding-synthetic": ("tests/grounding/ranked-matching.test.ts",),
@@ -75,6 +77,7 @@ API_TESTS = {
     "lifecycle-wire-v2": ("tests/lifecycle-wire-v2.test.ts",),
     "lifecycle-runtime": (
         "tests/bug-intake/lifecycle-chain.test.ts",
+        "tests/first-server-guide.test.ts",
         "tests/integration/account-modules/canonical-writer.test.ts",
         "tests/integration/account-modules/composition.test.ts",
         "tests/integration/account-modules/server.test.ts",
@@ -133,6 +136,7 @@ LIFECYCLE_RUNTIME_SECONDS = {
     "tests/lifecycle-account-deletion.test.ts": 18,
     "tests/limits-with-account-deletion.test.ts": 8,
     "tests/startup-check.test.ts": 26,
+    "tests/first-server-guide.test.ts": 4,
     "tests/purchases/status-source.test.ts": 19, "tests/purchases/status-projection.test.ts": 12,
     "tests/lifecycle-evidence.test.ts": 11, "tests/runtime-modules/closed-read-admission.test.ts": 9,
     "tests/integration/account-modules/server.test.ts": 7, "tests/runtime-modules/late-boundary-regression.test.ts": 7,
@@ -262,7 +266,9 @@ def selection(root, requested):
             test = "scripts/ship-config.test.cjs"
             add(group, APP, ["node", "--test", "--test-concurrency=1", test],
                 [test, "app.json", "app.config.ts", "scripts/ship-config.cjs", "scripts/native-fingerprint.mjs",
-                 "scripts/public-leak-guard.mjs", "modules/form-google-sign-in/app.plugin.js", "package-lock.json"])
+                 "scripts/public-leak-guard.mjs", "modules/form-google-sign-in/app.plugin.js",
+                 "modules/form-facebook-sign-in/app.plugin.js", "modules/form-facebook-sign-in/package.json",
+                 "package-lock.json"])
             test = "scripts/app-config.test.cjs"
             add(group, APP, ["node", "--test", "--test-concurrency=1", test],
                 [test, "app.config.js", "plugins/without-form-health.js"])

@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
-import { catalogSeed } from '../../catalog.js';
+import { exerciseSeed } from '../../catalog.js';
 import type { Domain } from '../../domain.js';
 import { DomainError } from '../../errors.js';
 import { adultEligibility, assertActive } from '../../lifecycle/guards.js';
+import type { AccountContext } from '../../lifecycle/types.js';
 import { normalizeFirstPlanInput, normalizePlanningEquipment, type CatalogDecision, type ConstraintDecision,
   type ConstraintRuleTrace, type EvaluationInput, type PlanCandidate, type PlanningContext,
   type SourceReference } from '../../planning/first-plan/index.js';
@@ -10,6 +11,7 @@ import { freeze, key } from '../../planning/first-plan/normalization.js';
 import { strictJson } from '../../runtime-modules/configuration.js';
 import { confirmedCaptureKind } from './confirmed-capture.js';
 import type { FirstPlanPreparationPort, PreparedFirstPlan } from './contracts.js';
+import { starterWeek } from './weekly.js';
 
 const template: SourceReference = freeze({
   id: 'form-generic-starter', revision: '1', locator: 'services/api/src/integration/first-plan/starter.ts',
@@ -17,15 +19,13 @@ const template: SourceReference = freeze({
 });
 const limits: SourceReference = freeze({ ...template, id: 'form-starter-limits', revision: '2',
   qualification: 'Self-reported adult eligibility, starter answer scope, equipment and time budget only.' });
-const seed = freeze(structuredClone(catalogSeed));
+const seed = freeze(structuredClone(exerciseSeed));
 const catalogSource: SourceReference = freeze({
-  id: 'form-catalog-seed', revision: key('seed', seed), locator: 'services/api/src/catalog.ts#catalogSeed',
+  id: 'form-catalog-seed', revision: key('seed', seed), locator: 'services/api/src/catalog.ts#exerciseSeed',
   currentness: 'current', qualification: 'Built-in exercise identities only.',
 });
-const movements = {
-  dumbbells: ['goblet-squat', 'floor-press', 'supported-row', 'dumbbell-hinge'],
-  bodyweight: ['calf-raise'],
-} as const;
+type StarterEquipment = 'dumbbells' | 'machines' | 'barbell' | 'bands' | 'bodyweight';
+const starterKits: readonly StarterEquipment[] = ['dumbbells', 'machines', 'barbell', 'bands', 'bodyweight'];
 const generalGoals = new Set(['stronger', 'build-muscle', 'keep-up-family', 'independent']);
 const equipmentKeys = new Set(['dumbbells', 'bodyweight', 'barbell', 'bands', 'machines']);
 
@@ -36,31 +36,29 @@ function noWorkAround(history: string): boolean {
   } catch { return false; }
 }
 
-function starterCandidate({ profile, preferences }: PlanningContext, equipment: keyof typeof movements): PlanCandidate {
-  const available = movements[equipment];
-  // Reserve five minutes for setup and five per set, including transitions. These are template budgets.
-  const slots = Math.floor((preferences.sessionMinutes - 5) / 5);
-  const minimum = Math.min(3, available.length);
-  const setTarget = profile.trainingBackground === 'regular' && slots >= minimum * 2 ? 2 : 1;
-  const selected = available.slice(0, Math.max(minimum, Math.floor(slots / setTarget)));
-  return {
-    id: `starter-${equipment}-${selected.length}x${setTarget}`, qualification: 'qualified', source: template,
+/** One candidate per workout. Item ids carry the workout's place, so the app can take turns even after an edit. */
+function starterCandidates({ profile, preferences }: PlanningContext, equipment: StarterEquipment, rotation: boolean): PlanCandidate[] {
+  // An app that shows one plan must get a full-body one, never half of an upper and lower week.
+  const week = starterWeek({ goals: profile.goals, background: profile.trainingBackground, equipment: preferences.equipment,
+    minutes: preferences.sessionMinutes, days: rotation ? preferences.trainingDaysPerWeek : Math.min(preferences.trainingDaysPerWeek, 3) });
+  const kept = rotation ? week : week.slice(0, 1);
+  return kept.map((workout, place) => ({
+    id: `starter-${equipment}-${place + 1}of${kept.length}-${workout.items.map(item => item.setTarget).join('-')}`,
+    qualification: 'qualified', source: template,
     plan: {
-      name: equipment === 'bodyweight' ? 'Standing calf raise practice' : 'Dumbbell starter',
-      minutes: 5 + 5 * selected.length * setTarget,
-      // Repetition range only: Physical Activity Guidelines for Americans, 2nd edition, p. 61.
-      // Legacy zero denotes body weight. The 1 kg dumbbell target is an editable template default.
-      items: selected.map(exerciseId => ({ id: `starter-${exerciseId}`, exerciseId, setTarget,
-        repMin: 8, repMax: 12, targetKg: equipment === 'bodyweight' ? 0 : 1 })),
+      name: rotation ? workout.name : 'Full body', minutes: workout.minutes,
+      // Zero means no weight was chosen: the app shows body weight, or asks the person to find a weight.
+      items: workout.items.map(item => ({ id: rotation ? `starter-w${place + 1}of${kept.length}-${item.exerciseId}` : `starter-${item.exerciseId}`,
+        ...item, targetKg: 0 })),
     },
-  };
+  }));
 }
 
 function catalogGap(domain: Domain | undefined, exerciseId: string): string | null {
   const expected = seed.find(row => row.id === exerciseId);
   if (!expected || expected.retired || !expected.provenance.sourceItemId ||
       !/^[a-f0-9]{40}$/.test(expected.provenance.revision) ||
-      !isDeepStrictEqual(catalogSeed.filter(row => row.id === exerciseId), [expected])) return 'starter_catalog_unavailable';
+      !isDeepStrictEqual(exerciseSeed.filter(row => row.id === exerciseId), [expected])) return 'starter_catalog_unavailable';
   if (domain) {
     const row = domain.db.prepare('SELECT data,retired FROM exercises WHERE id=?').get(exerciseId) as
       { data: string; retired: number } | undefined;
@@ -90,12 +88,19 @@ function qualifyCatalog(input: EvaluationInput, gaps: (string | null)[]): Catalo
 
 /** A detached seed can establish exercise identities. Eligibility requires the current account on the server. */
 export function createStarterPreparation(domain?: Domain): FirstPlanPreparationPort {
-  return async (actor, context): Promise<PreparedFirstPlan> => {
+  return async (actor, context, options): Promise<PreparedFirstPlan> => {
     if (domain) assertActive(domain.db, actor);
-    const equipment = context.preferences.equipment.includes('bodyweight') ? 'bodyweight' : 'dumbbells';
+    // Equipment ticked beside "body weight only" is still equipment the person has.
+    const equipment = starterKits.find(id => context.preferences.equipment.includes(id)) ?? 'bodyweight';
+    const [first, ...rest] = starterCandidates(context, equipment, options?.rotation === true)
+      .map(candidate => prepareOne(actor, context, equipment, candidate));
+    return rest.length ? { ...first!, siblings: rest } : first!;
+  };
+
+  function prepareOne(actor: AccountContext, context: PlanningContext, equipment: StarterEquipment, wanted: PlanCandidate): PreparedFirstPlan {
     const normalized = normalizeFirstPlanInput({ context, confirmation: { accountId: actor.accountId,
       profileRevision: context.profile.revision, preferencesRevision: context.preferences.revision },
-      candidate: starterCandidate(context, equipment) });
+      candidate: wanted });
     if (normalized.status !== 'valid') throw new DomainError(422, 'invalid_starter_context');
     const expected = normalized.input;
     const { profile, preferences } = expected.context;
@@ -142,7 +147,7 @@ export function createStarterPreparation(domain?: Domain): FirstPlanPreparationP
           check('context', 'starter_context_requires_review', !profile.trainingContext && noWorkAround(profile.injuryHistory));
           const keys = preferences.equipment;
           const known = keys.length > 0 && keys.every(id => equipmentKeys.has(id)) &&
-            new Set(keys).size === keys.length && (equipment !== 'bodyweight' || keys.length === 1);
+            new Set(keys).size === keys.length;
           check('inventory', 'equipment_unknown', known);
           if (known) check('equipment', 'equipment_missing', normalizePlanningEquipment(keys).includes(equipment), 'violated');
           check('duration', 'time_exceeded', candidate.plan.minutes <= preferences.sessionMinutes, 'violated');
@@ -152,5 +157,5 @@ export function createStarterPreparation(domain?: Domain): FirstPlanPreparationP
         },
       },
     };
-  };
+  }
 }

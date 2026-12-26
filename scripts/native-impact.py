@@ -400,8 +400,11 @@ def closure_scan(repo, head):
     def grep(pattern, roots):
         try:
             raw = git(repo, "grep", "-I", "-z", "-o", "-E", "-e", pattern, head, "--", *roots)
-        except Unknown:
-            return []  # git grep exits 1 when nothing matches.
+        except Unknown as exc:
+            # Only exit 1 means nothing matched; any other failure leaves the closure unknown.
+            if getattr(exc.__cause__, "returncode", None) != 1:
+                raise
+            return []
         rows = []
         for line in raw.split(b"\n"):
             fields = line.split(b"\0")

@@ -298,11 +298,14 @@ test('retained Home context entry fences Security, Membership and Health callbac
 test('FormRuntime forwards optional account slot identities without activating a renderer', () => {
   const h = hooks(), voice = { stop: async () => {}, dispose: async () => {}, speech: () => speech };
   const api = { subscribeAuthChanges: () => ({ remove: noop }) };
+  const formResources = { api }, signInWithFacebook = async () => assert.fail('Unexpected native sign-in');
+  let facebookAvailable = true;
   const openAppSettings = () => {};
   const supplied = { renderAccountSecurity() {}, renderMembership() {}, renderHealth() {} };
   const mocks = { react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'expo-crypto': {},
     './api/phoneSignIn': {}, './api/featureBoard': {}, './api/community': {}, './api/client': { ...transport, commandKey: () => 'key' },
-    './api/resources': { formResources: null }, './api/appleSignIn': {}, './api/googleSignIn': {}, './native/googleSignIn': { googleSignInAvailable: () => false }, './body': {},
+    './api/resources': { formResources }, './api/appleSignIn': {}, './api/googleSignIn': {}, './native/googleSignIn': { googleSignInAvailable: () => false }, './body': {},
+    './api/facebookSignIn': { signInWithFacebook }, './native/facebookSignIn': { facebookSignInAvailable: () => facebookAvailable },
     './native/runtime': { bindFormNativeModule: () => ({}) }, './native/openSettings': { openAppSettings }, './integration/sharedVoice': { createSharedVoice: () => voice },
     './account-lifecycle/native': {}, './integration/lifecycleSession': {},
     './integration/commandOwnerSession': { createCommandOwnerRegistry: () => ({ forSession: () => null }) },
@@ -319,5 +322,12 @@ test('FormRuntime forwards optional account slot identities without activating a
     assert.equal(absent.props.onOpenSystemSettings, openAppSettings);
     const own = () => {};
     assert.equal(h.render(FormRuntime, { ...props, onOpenSystemSettings: own }).props.onOpenSystemSettings, own);
+    assert.equal(result.props.identity.facebook, undefined);
+    const defaults = h.render(FormRuntime, { ...props, resources: formResources }).props.identity;
+    assert.equal(defaults.facebook, signInWithFacebook);
+    assert.equal(defaults.google, undefined);
+    facebookAvailable = false;
+    h.render(FormRuntime, props);
+    assert.equal(h.render(FormRuntime, { ...props, resources: formResources }).props.identity.facebook, undefined);
   } finally { h.dispose(); }
 });

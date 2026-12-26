@@ -2,7 +2,7 @@
 
 # Every screen
 
-Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in the shipped setup, 37 need a switch, 12 are in the web design gallery and 2 cannot be reached.
+Screens, sheets and in-screen pages drawn by `apps/form`: 133 in all. 81 are in the shipped setup, 37 need a switch, 13 are in the web design gallery and 2 cannot be reached.
 
 "Shipped" means the release build settings in [BUILD.md](../../../BUILD.md), with none of the optional switches set.
 
@@ -78,7 +78,8 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in 
 | Edit set sheet | Active workout > a logged set | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | Remove set confirmation | Edit set sheet > remove | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
 | Finish sheet | Active workout > Finish; Finish workout after the last movement | [features/training/WorkoutScreen.tsx](../src/features/training/WorkoutScreen.tsx) | Shipped |
-| Sets still on this phone: notice and “Check what saved” sheet | A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved | [features/training/keptSets.tsx](../src/features/training/keptSets.tsx) | Shipped |
+| Leave workout sheet | Active workout > Back, when a set is not stored on this phone, a finish is not confirmed, or refused sets are kept | [features/training/leaving.tsx](../src/features/training/leaving.tsx) | Shipped |
+| Sets still on this phone: notice and “Check what saved” sheet | A Training tab, when this phone still holds sets or changes for a finished workout > Check what saved; Active workout, when the server refused a set or a change > Check what saved | [features/training/keptSets.tsx](../src/features/training/keptSets.tsx) | Shipped |
 
 ## [Plans and plan edit](plans.md)
 
@@ -105,8 +106,8 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in 
 | --- | --- | --- | --- |
 | Progress (stats) | Tab Progress | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
 | Trends and records | Progress > Trends and records | [features/progress/TrendsScreen.tsx](../src/features/progress/TrendsScreen.tsx) | Shipped |
-| History | Progress > See all workouts | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
-| Session detail (read-only) | History > a workout; Progress > a recent workout; After finishing a workout; Trends > a record | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| History | Progress > See all workouts; Today > Recent workouts > See all workouts in a saved layout | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
+| Session detail (read-only) | History > a workout; Progress > a recent workout; Today > a recent workout in a saved layout; After finishing a workout; Trends > a record | [features/training/screens.tsx](../src/features/training/screens.tsx) | Shipped |
 
 ## [Form Check (movement review)](form-check.md)
 
@@ -131,7 +132,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in 
 | Body assessment: results | Enter a measurement > see results | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
 | Body assessment: what it can’t do | Overview > limits link | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
 | Body data choices (read-only) | Settings > Privacy & data > About these choices | [body/BodyFlow.tsx](../src/body/BodyFlow.tsx) | Shipped |
-| Body Scan: consent | Body assessment overview > Body Scan | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
+| Body Scan: consent | Body assessment overview > Body Scan; Today > Before your first workout > Start Body Scan | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: camera permission | Consent > Continue, when camera access is not yet granted | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: working and releasing photos | Shown between steps | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
 | Body Scan: live camera and spoken steps | After consent and permission; Check your photo > Retake photo | [body/GuidedPhoto.tsx](../src/body/GuidedPhoto.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only) |
@@ -148,7 +149,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in 
 | Workout reminders sheet | Settings > Workout reminders (turning them on); Settings > Days and time | [settings/ReminderSheet.tsx](../src/settings/ReminderSheet.tsx) | Shipped |
 | Privacy & data page | Settings > Privacy & data | [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx) | Shipped |
 | Account | Nothing: the Settings rows that used to open it now open their own sheets | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Nobody can reach it |
-| Form access | Settings > Form access; With the membership switch on: Settings > Redeem a code | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
+| Form access | Settings > Form access; Settings > Redeem a code when Membership is available | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
 | Delete account and deletion status | Settings > Delete account; Settings > Privacy & data > Delete account; Signed-out deletion status, once a request is opened | [account-lifecycle/AccountLifecycleScreen.tsx](../src/account-lifecycle/AccountLifecycleScreen.tsx) | Switch: the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch |
 | Signed-out deletion status | Sign-in screen > Check an account deletion request | [account-lifecycle/SignedOutRecovery.tsx](../src/account-lifecycle/SignedOutRecovery.tsx) | Switch: the server offers account deletion (`FORM_ACCOUNT_DELETION`); not a build switch |
 | Export your data | Settings > Privacy & data > Export your data; Delete account > Continue > Export your data first; Delete account > Check deletion status > Export your data first (unconfirmed request) | [account-lifecycle/AccountExportScreen.tsx](../src/account-lifecycle/AccountExportScreen.tsx) | Switch: a server created with `publicStagedLifecycleEnabled`, on iPhone, for a password account. No setting of the packaged `services/api` command turns it on |
@@ -156,6 +157,11 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in 
 | Age sheet | Settings > Age | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Experience sheet | Settings > Experience | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Goals sheet | Settings > Goals | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
+| Your week | Settings > Training > Your week | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
+| Reschedule a session | Your week > a session today or later | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
+| Add a session | Your week > Add a session | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
+| Move sessions in a date range | Your week > Move sessions in a date range | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
+| Weekly schedule | Your week > Weekly schedule | [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx) | Shipped |
 | Schedule sheet | Settings > How often and how long | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Equipment sheet | Settings > Equipment | [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx) | Shipped |
 | Coach style sheet | Settings > Coach style | [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx) | Shipped |
@@ -186,7 +192,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in 
 
 | Screen | How you get there | Drawn by | Reachable |
 | --- | --- | --- | --- |
-| Membership screen | Settings > Form access; Form access > See membership options | [membership/MembershipView.tsx](../src/membership/MembershipView.tsx) | Switch: build switch `EXPO_PUBLIC_FORM_MEMBERSHIP` set to a complete sandbox configuration (iPhone only) |
+| Membership screen | Before setup if plans require Plus, otherwise after setup or sign-in for an approved account that has not skipped payment; Settings > Form access; Form access > See membership options | [membership/MembershipView.tsx](../src/membership/MembershipView.tsx) | Switch: iPhone with server preview approval or a complete sandbox configuration in `EXPO_PUBLIC_FORM_MEMBERSHIP` |
 
 ## [Apple Health](wearables-health.md)
 
@@ -206,6 +212,7 @@ Screens, sheets and in-screen pages drawn by `apps/form`: 126 in all. 75 are in 
 | Paper figure gallery page | Web `?gallery=1&page=figure` | [features/shared/figure/FigureGallery.tsx](../src/features/shared/figure/FigureGallery.tsx) | Web design gallery only |
 | Starred cues gallery page | Web `?gallery=1&page=cues` | [features/cues/CuesGallery.tsx](../src/features/cues/CuesGallery.tsx) | Web design gallery only |
 | Trends gallery page | Web `?gallery=1&page=trends` | [features/progress/TrendsGallery.tsx](../src/features/progress/TrendsGallery.tsx) | Web design gallery only |
+| Your week gallery page | Web `?gallery=1&page=your-week` | [features/schedule/YourWeekGallery.tsx](../src/features/schedule/YourWeekGallery.tsx) | Web design gallery only |
 | Variant A screens and states | Web `?gallery=1&direction=a&screen=<id>&state=<id>` | [variants/a/index.tsx](../src/variants/a/index.tsx) | Web design gallery only |
 | Variant A workout resting state (rest timer UI) | Web `?gallery=1&direction=a&screen=workout&state=resting` | [variants/a/screens.tsx](../src/variants/a/screens.tsx) | Web design gallery only |
 | Variant A showcase (design system) | Web `?gallery=1&direction=a&showcase=1` | [variants/a/showcase.tsx](../src/variants/a/showcase.tsx) | Web design gallery only |

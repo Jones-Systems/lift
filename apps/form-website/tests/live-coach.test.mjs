@@ -101,6 +101,18 @@ test('explicit Apply and Undo use separate keys, pinned revisions and authoritat
   assert.notEqual(apply.headers['Idempotency-Key'], undo.headers['Idempotency-Key']);
   f.destroy();
 });
+test('earlier messages use their page of changes for Applied and Undone labels', async () => {
+  const earlier = proposalId => ({ ...turn, proposal: { ...proposal, proposalId } });
+  const f = await mount({ transport: path => path.endsWith('&before=cursor') ? {
+    items: [earlier('older'), earlier('oldest')],
+    changes: [{ proposalId: 'older', toRevision: 3 }, { proposalId: 'oldest', toRevision: 2, undoneAt: 'earlier' }],
+  } : { items: [turn], changes: [], nextBefore: 'cursor' } });
+  await f.click('Earlier messages');
+  assert.ok(f.find('Applied'));
+  assert.ok(f.find('Undone'));
+  assert.ok(!f.find('Replaced'));
+  f.destroy();
+});
 test('history restores Undo and a 409 blocks overwriting newer edits', async () => {
   const f = await mount({ changes: [{ proposalId: 'proposal', toRevision: 4, changeId: 'c' }],
     respond() { throw Object.assign(new Error(), { status: 409, code: 'plan_changed_since_coach_edit' }); } });
@@ -110,6 +122,39 @@ test('history restores Undo and a 409 blocks overwriting newer edits', async () 
   assert.equal(f.updates.length, 0);
   f.destroy();
 });
+test('Undo cannot be retried when the original exercise is retired', async () => {
+  const f = await mount({ initialPlan: { ...plan, revision: 5 },
+    changes: [{ proposalId: 'proposal', toRevision: 5, changeId: 'c' }],
+    respond() { throw Object.assign(new Error(), { status: 422, code: 'exercise_retired' }); } });
+  await f.click('Undo');
+  assert.ok(f.root.all().some(n => n.textContent?.includes('retired')));
+  assert.ok(!f.find('Undo'));
+  assert.deepEqual(f.updates, []);
+  f.destroy();
+});
+
+test('a lost Undo replay publishes only the authoritative newer plan', async () => {
+  const keys = [], current = { ...plan, revision: 7, minutes: 55 };
+  const f = await mount({ initialPlan: { ...plan, revision: 5 },
+    changes: [{ proposalId: 'proposal', toRevision: 5, changeId: 'c' }],
+    respond(path, options) {
+      if (path === '/v1/plans/p') return current;
+      assert.equal(path, '/v1/plans/p/edits/c/undo');
+      keys.push(options.headers['Idempotency-Key']);
+      if (keys.length === 1) throw new Error('lost');
+      return { plan: { ...plan, revision: 6 }, changeId: 'c', toRevision: 6 };
+    } });
+  await f.click('Undo');
+  assert.deepEqual(f.updates, []);
+  await f.click('Undo');
+  assert.equal(keys.length, 2);
+  assert.equal(keys[0], keys[1]);
+  assert.deepEqual(f.updates, [current]);
+  assert.ok(f.find('Undone · Revision 6'));
+  assert.ok(f.root.all().some(n => n.textContent?.includes('55 min · Revision 7')));
+  f.destroy();
+});
+
 test('browser voice requires consent, supports manual review and teardown, never auto-sends or edits', async () => {
   const page = new EventTarget();
   let recognition, aborts = 0, cancelled = 0;

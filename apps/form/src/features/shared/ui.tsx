@@ -14,9 +14,10 @@ import { Icon, type IconName } from './icons';
 import { FieldError } from './inline';
 import { ScreenTitleFocus, useScreenTitle } from './screenFocus';
 import { L, t } from './tokens';
+import { formalFonts } from './customization/tokens';
 import { useUiCustomization } from './customization/provider';
 
-export { UiCustomizationProvider, WorkoutLayoutGuard, useUiCustomization } from './customization/provider';
+export { UiCustomizationProvider, WorkoutLayoutGuard, useShowWorkoutCues, useUiCustomization } from './customization/provider';
 
 export { MetaLine, Notice, PlainAction, PrimaryAction, Txt };
 export { FoundationProvider, ShellStack } from './foundation';
@@ -32,7 +33,7 @@ export function selectionHaptic() {
 
 /* ---------------- screen scaffold: nav, scrolling page, bottom accessory ---------------- */
 
-type ScreenProps = { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string };
+type ScreenProps = { nav?: ReactNode; children: ReactNode; footer?: ReactNode; testID?: string; onTouchStart?: () => void };
 
 /**
  * One page. VoiceOver goes to its title once for each new `testID`; pass `page` where one testID covers several
@@ -43,15 +44,16 @@ export function Screen({ page, focusTitle, ...props }: ScreenProps & { page?: st
 }
 
 /** `nav` undefined reserves the nav row; null means the screen draws its own nav inside its content. */
-function ScreenFrame({ nav, children, footer, testID }: ScreenProps) {
+function ScreenFrame({ nav, children, footer, testID, onTouchStart }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const { theme } = useUiCustomization();
   const paper = theme && { backgroundColor: theme.paper };
   // The footer floats over the page, and grows with text size and extra buttons, so the page's end has to clear its real height.
   const [footerHeight, setFooterHeight] = useState(0);
   return (
-    <KeyboardAvoidingView testID={testID} style={[s.fill, paper]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={[s.fill, paper]} contentContainerStyle={[s.page, { paddingTop: insets.top + L.frame.navGap }]}
+    <KeyboardAvoidingView testID={testID} onTouchStart={onTouchStart} style={[s.fill, paper]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* The status bar handles taps above the safe area, even when Back scrolls underneath it. */}
+      <ScrollView style={[s.fill, paper, { marginTop: insets.top }]} contentContainerStyle={[s.page, { paddingTop: L.frame.navGap }]}
         keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never">
         {nav === undefined ? <View style={s.navSpacer} /> : nav}
         {children}
@@ -141,8 +143,8 @@ export function StepFooter({ label, onPress, disabled, loading, testID = 'a-cont
 
 /* ---------------- OB-01 OutlineAction ---------------- */
 
-export function OutlineAction({ label, onPress, disabled, loading, testID, icon }: {
-  label: string; onPress?: () => void; disabled?: boolean; loading?: boolean; testID?: string; icon?: IconName;
+export function OutlineAction({ label, onPress, disabled, loading, testID, icon, wrapLabel }: {
+  label: string; onPress?: () => void; disabled?: boolean; loading?: boolean; testID?: string; icon?: IconName; wrapLabel?: boolean;
 }) {
   const outline = useEssentialOutline();
   const { theme } = useUiCustomization();
@@ -153,7 +155,7 @@ export function OutlineAction({ label, onPress, disabled, loading, testID, icon 
       disabled={inactive} onPress={onPress}
       style={({ pressed }) => [s.outline, outline, theme && { backgroundColor: theme.surface, borderColor: theme.controlBorder, borderRadius: theme.radius.button }, disabled && s.outlineDisabled, pressed && s.pressed]}>
       {glyph ? <Icon name={glyph} size={L.icon.standard} color={disabled ? t.color.secondary : t.color.ink} /> : null}
-      <Txt role="button" tone={disabled ? 'secondary' : 'ink'}>{label}</Txt>
+      <Txt role="button" tone={disabled ? 'secondary' : 'ink'} style={wrapLabel ? s.wrappedLabel : undefined}>{label}</Txt>
     </Pressable>
   );
 }
@@ -185,6 +187,7 @@ export type TextAnswerProps = {
 };
 
 export function TextAnswer(props: TextAnswerProps) {
+  const { appearance } = useUiCustomization();
   const [focused, setFocused] = useState(false);
   const outline = useEssentialOutline();
   const { label, value, onChangeText, placeholder, onMic, error, errorMessage, testID, micTestID = 'a-mic' } = props;
@@ -213,7 +216,7 @@ export function TextAnswer(props: TextAnswerProps) {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           selectionColor={t.color.action}
-          style={[typeStyles.body, s.answerInput]}
+          style={[typeStyles.body, s.answerInput, appearance.lettering === 'formal' && { fontFamily: formalFonts.regular }]}
         />
         {props.trailing ?? null}
         {onMic ? (
@@ -270,12 +273,14 @@ export function Choices({ children, multi, label }: { children: ReactNode; multi
 const ChipGroup = createContext<string | undefined>(undefined);
 const inGroup = (label: string, group: string | undefined) => (group ? `${label}, ${group}` : undefined);
 
-export function ChipChoice({ label, selected, onPress, testID }: { label: string; selected: boolean; onPress: () => void; testID?: string }) {
+export function ChipChoice({ label, selected, onPress, testID, disabled }: {
+  label: string; selected: boolean; onPress: () => void; testID?: string; disabled?: boolean;
+}) {
   const outline = useEssentialOutline();
   const group = useContext(ChipGroup);
   return (
     <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={inGroup(label, group)} aria-checked={selected}
-      onPress={() => { selectionHaptic(); onPress(); }}
+      disabled={!!disabled} onPress={() => { selectionHaptic(); onPress(); }}
       style={({ pressed }) => [s.chip, outline, selected && s.chipSelected, pressed && s.pressed]}>
       {selected ? <Icon name="check" size={L.icon.inline} color={t.color.ink} /> : null}
       <Txt role="bodyStrong">{label}</Txt>
@@ -330,8 +335,8 @@ function useStackedFields() {
   return large || width < PAIR_MIN_SCREEN;
 }
 
-export function StepperField({ label, value, onStep, testID, focused, error, errorMessage, full }: {
-  label: string; value: string; onStep: (delta: -1 | 1) => void; testID?: string; focused?: boolean; error?: boolean;
+export function StepperField({ label, value, onStep, testID, focused, error, errorMessage, full, disabled }: {
+  label: string; value: string; onStep: (delta: -1 | 1) => void; testID?: string; focused?: boolean; error?: boolean; disabled?: boolean;
   /** Inline message under the field. Also applies the error styling. */
   errorMessage?: string | null; full?: boolean;
 }) {
@@ -339,6 +344,7 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
   const stacked = useStackedFields();
   const fit = useFitText();
   const withMessage = !!errorMessage;
+  const step = (delta: -1 | 1) => { if (!disabled) onStep(delta); };
   // With a message the field sits in a wrapper that takes over the row sizing, so the message stays outside the box.
   const sizing = [!stacked && !full && s.fieldFill, full && s.fieldFull];
   const field = (
@@ -346,18 +352,18 @@ export function StepperField({ label, value, onStep, testID, focused, error, err
       style={[s.field, outline, ...(withMessage ? [] : sizing), focused && s.fieldFocused, (error || withMessage) && s.fieldError]}>
       <Txt role="meta" tone="secondary">{label}</Txt>
       <View style={s.fieldRow}>
-        <StepButton icon="minus" label={`Decrease ${label}`} onPress={() => onStep(-1)} />
+        <StepButton icon="minus" label={`Decrease ${label}`} disabled={disabled} onPress={() => step(-1)} />
         {/* Only the value is adjustable, so both buttons stay reachable for VoiceOver and Voice Control. */}
         <View ref={fit} testID={testID ? `${testID}-value` : undefined} style={s.fieldValue} accessible accessibilityRole="adjustable"
-          accessibilityLabel={label} accessibilityValue={{ text: value }}
+          accessibilityLabel={label} accessibilityValue={{ text: value }} accessibilityState={{ disabled: !!disabled }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(e) => {
-            if (e.nativeEvent.actionName === 'increment') onStep(1);
-            else if (e.nativeEvent.actionName === 'decrement') onStep(-1);
+            if (e.nativeEvent.actionName === 'increment') step(1);
+            else if (e.nativeEvent.actionName === 'decrement') step(-1);
           }}>
           <Txt role="value" style={s.fieldValueText} numberOfLines={1} adjustsFontSizeToFit>{value}</Txt>
         </View>
-        <StepButton icon="plus" label={`Increase ${label}`} onPress={() => onStep(1)} />
+        <StepButton icon="plus" label={`Increase ${label}`} disabled={disabled} onPress={() => step(1)} />
       </View>
     </View>
   );
@@ -393,11 +399,13 @@ function useHoldRepeat(step: () => void) {
   return { start, stop };
 }
 
-function StepButton({ icon, label, onPress }: { icon: 'minus' | 'plus'; label: string; onPress: () => void }) {
+function StepButton({ icon, label, onPress, disabled }: { icon: 'minus' | 'plus'; label: string; onPress: () => void; disabled?: boolean }) {
   const hold = useHoldRepeat(onPress);
+  // A button that becomes unavailable while held gets no release, so the repeat ends here.
+  useEffect(() => { if (disabled) hold.stop(); }, [disabled]);
   return (
     // A long press suppresses onPress on release, so a hold never adds an extra step.
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} delayLongPress={HOLD.delayMs}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={!!disabled} onPress={onPress} delayLongPress={HOLD.delayMs}
       onLongPress={hold.start} onPressOut={hold.stop} style={({ pressed }) => [s.step, pressed && s.stepPressed]}>
       <Icon name={icon} size={L.icon.standard} color={t.color.ink} />
     </Pressable>
@@ -578,6 +586,7 @@ const s = StyleSheet.create({
     borderWidth: t.stroke.control, borderColor: t.color.controlBorder, alignSelf: 'stretch',
   },
   outlineDisabled: { backgroundColor: t.color.disabledSurface, borderColor: t.color.line },
+  wrappedLabel: { textAlign: 'center', flexShrink: 1 },
   answer: {
     minHeight: L.textAnswer.minHeight, borderRadius: t.radius.button, borderCurve: 'continuous',
     borderWidth: t.stroke.control, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,

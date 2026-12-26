@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { prepareDev } from '../../live/dev.mjs';
+import { seedSampleData } from '../../live/sample-data.mjs';
+import { openAccountDeletion } from '../../../../services/api/src/lifecycle/deletion-composition.ts';
+import { createExport, deleteAccount } from '../../live/browser/account-actions.mjs';
 import { createServer } from '../../../../services/api/src/server.ts';
 import { parseWebRootConfiguration } from '../../../../services/api/src/web/index.ts';
 import { buildLiveSite } from '../../live/build.mjs';
 import { navigation } from '../../live/browser/app-shell.mjs';
-import { redeem } from '../../live/browser/auth-billing.mjs';
+import { hasFormPlus, redeem } from '../../live/browser/auth-billing.mjs';
 import { computePlanDiff } from '../../live/browser/coach/index.mjs';
 import { createSession } from '../../live/browser/session.mjs';
 import { StudioModel } from '../../live/browser/studio/model.mjs';
@@ -21,7 +25,7 @@ import { trendsPath } from '../../live/browser/training/reports.mjs';
 import { acceptSet, setCommand } from '../../live/browser/training/workouts.mjs';
 import { createTransport } from '../../live/browser/transport.mjs';
 
-const baseURL = 'https://live.synthetic.invalid';
+const syntheticOrigin = 'https://live.synthetic.invalid';
 const email = 'member@synthetic.invalid';
 const promo = {
   code: 'TEST_PLUS', entitlement: 'form_plus', days: 7, maxRedemptions: 1,
@@ -30,7 +34,7 @@ const promo = {
 
 // Only emulate the browser cookie jar. The real web host, auth middleware and SQLite
 // application all receive the requests built by the same-origin website transport.
-function browser(server) {
+function browser(server, baseURL = syntheticOrigin) {
   const cookies = new Map();
   async function fetchImpl(path, init) {
     assert.equal(init.credentials, 'include');
@@ -52,7 +56,7 @@ function browser(server) {
   return { api, command, session: createSession(api) };
 }
 
-async function checkHost(server) {
+async function checkHost(server, baseURL = syntheticOrigin) {
   const visit = path => server.handleRequest(new Request(baseURL + path), '127.0.0.1');
   for (const [path, mic] of [['/', ''], ['/app/', 'self'], ['/studio/', 'self']]) {
     const page = await visit(path);
@@ -66,6 +70,9 @@ async function checkHost(server) {
     assert.ok(page.headers.get('permissions-policy').split(', ').includes('microphone=(' + mic + ')'));
   }
   assert.equal((await visit('/live-manifest.json')).status, 404);
+  for (const path of ['/app/s_week/', '/app/history/', '/app/settings/', '/app/welcome/', '/app/library/', '/blog/', '/blog/compose/', '/blog/before-your-first-strength-plan/', '/login/',
+    '/signup/', '/pricing/', '/account/', '/privacy/', '/terms/', '/health']) assert.equal((await visit(path)).status, 200, path);
+  assert.equal((await visit('/v1/plans')).status, 401);
 }
 
 async function train({ api, command }) {
@@ -149,7 +156,7 @@ test('live site serves public pages and persists a cookie-authenticated training
     const webRoot = parseWebRootConfiguration(output);
     for (const file of manifest.files) assert.ok(webRoot.lookup('/' + file), file);
     const config = {
-      dbPath: join(root, 'live.sqlite'), baseURL, webRoot, secret: randomBytes(48).toString('hex'),
+      dbPath: join(root, 'live.sqlite'), baseURL: syntheticOrigin, webRoot, secret: randomBytes(48).toString('hex'),
       registration: { mode: 'allowlist', emails: [email] }, promos: [promo],
     };
     server = await createServer(config);
@@ -164,6 +171,23 @@ test('live site serves public pages and persists a cookie-authenticated training
     assert.equal(await session.refresh(), null);
     await session.email(credentials);
     assert.equal((await session.refresh()).accountId, member.accountId);
+    assert.equal((await api.get('/v1/me/settings')).accountId, member.accountId);
+    const locked = await api.get('/v1/entitlements');
+    assert.deepEqual(locked.active, []);
+    assert.equal(hasFormPlus(locked, member.accountId), false);
+    for (const path of ['/v1/plans', '/v1/plans/example', '/v1/workout-sessions/active', '/v1/history',
+      '/v1/exercises', '/v1/me/custom-exercises', '/v1/stats', trendsPath('UTC', 'weekly'), '/v1/schedule',
+      '/v1/coach/history', '/v1/me/ui-customization']) {
+      await assert.rejects(api.get(path), { status: 402, code: 'subscription_required' }, path);
+    }
+    for (const path of ['/v1/coach/turn', '/v1/plans', '/v1/workout-sessions', '/v1/me/custom-exercises',
+      '/v1/me/ui-customization/reset', '/v1/transcriptions'])
+      await assert.rejects(api.post(path, {}), { status: 402, code: 'subscription_required' }, path);
+    const membership = await redeem(api, promo.code);
+    assert.equal(membership.accountId, member.accountId);
+    assert.deepEqual(membership.active, ['form_plus']);
+    assert.equal(membership.grants[0].source, 'promo');
+    assert.equal(hasFormPlus(membership, member.accountId), true);
     const { plan, exercise } = await train(client);
     const restored = await coach(api, plan);
 
@@ -180,11 +204,6 @@ test('live site serves public pages and persists a cookie-authenticated training
     assert.equal(saved.config.theme.preset, 'citrus');
     assert.equal(visibleBlocks(saved.config)[0].type, 'workout');
     assert.deepEqual(await api.get(path), saved);
-    assert.deepEqual((await api.get('/v1/entitlements')).active, []);
-    const membership = await redeem(api, promo.code);
-    assert.equal(membership.accountId, member.accountId);
-    assert.deepEqual(membership.active, ['form_plus']);
-    assert.equal(membership.grants[0].source, 'promo');
     await session.signOut();
     await server.close();
     server = await createServer(config);
@@ -200,5 +219,69 @@ test('live site serves public pages and persists a cookie-authenticated training
     process.off('SIGINT', interrupt);
     process.off('SIGTERM', terminate);
     await cleanup();
+  }
+});
+
+test('sample data refuses remote, forged and already populated destinations', async t => {
+  const fixture = await prepareDev({ source: true });
+  t.after(fixture.cleanup);
+  for (const overrides of [{ FORM_BASE_URL: 'https://remote.invalid' }, { FORM_DATABASE_PATH: 'existing.sqlite' }])
+    await assert.rejects(seedSampleData({ ...fixture, env: { ...fixture.env, ...overrides } }), /fresh local/);
+  writeFileSync(fixture.env.FORM_DATABASE_PATH, 'occupied', { flag: 'wx' });
+  await assert.rejects(seedSampleData(fixture), { code: 'EEXIST' });
+  assert.equal(readFileSync(fixture.env.FORM_DATABASE_PATH, 'utf8'), 'occupied');
+});
+
+test('dev ledger, sample progression, multipart export and whole-account closure survive restart', async t => {
+  const fixture = await prepareDev({ source: true });
+  t.after(fixture.cleanup);
+  const { plan, custom } = await seedSampleData(fixture);
+  await assert.rejects(seedSampleData(fixture), /fresh local/);
+  const { env, email, password } = fixture;
+  const dbPath = env.FORM_DATABASE_PATH;
+  const deletion = openAccountDeletion(JSON.parse(env.FORM_ACCOUNT_DELETION), dbPath);
+  const origin = env.FORM_BASE_URL;
+  let server;
+  try {
+    server = await createServer({
+      ...deletion.server, dbPath, baseURL: origin, secret: env.BETTER_AUTH_SECRET,
+      registration: JSON.parse(env.FORM_REGISTRATION), webRoot: parseWebRootConfiguration(env.FORM_WEB_ROOT),
+      publicStagedLifecycleEnabled: JSON.parse(env.FORM_ACCOUNT_EXPORT), promos: JSON.parse(env.FORM_PROMOS),
+    });
+    const { api, session } = browser(server, origin);
+    const second = browser(server, origin);
+    await session.email({ email, password });
+    await second.session.email({ email, password });
+    const { accountId } = await session.refresh();
+    const { items } = await api.get('/v1/history?limit=50');
+    assert.equal(items.length, 30);
+    const days = items.map(item => Date.parse(item.startedAt) / 86400000);
+    assert.equal(Math.round(days[0] - days.at(-1)), 108);
+    assert.equal(days.filter((d, i) => d - days[i + 1] > 7).length, 1);
+    assert.equal(items.filter(item => item.sets.length === 6).length, 2);
+    assert.ok(items[0].sets.some(set => set.weightKg === 0));
+    assert.ok(items[0].sets[0].weightKg > items.at(-1).sets[0].weightKg);
+    assert.ok((await api.get(trendsPath('UTC', 'weekly'))).records.items.length);
+    const take = createExport(api, accountId);
+    const records = [];
+    let part;
+    do {
+      part = await take(password);
+      records.push(...part.data.records);
+      assert.ok(part.part < 100);
+    } while (part.more);
+    const values = category => records.filter(r => r.category === category).map(r => r.value);
+    assert.ok(values('plans').some(row => row.id === plan.id));
+    assert.equal(values('performedSets').filter(row => row.status === 'confirmed').length, 292);
+    const documents = values('documents');
+    assert.ok(documents.some(row => row.data?.id === custom.id && row.data.name === custom.name));
+    assert.ok(documents.some(row => row.data?.schema === 'form.ui-customization/v2' &&
+      row.data.appearance.lettering === 'formal'));
+    const result = await deleteAccount(api, password);
+    assert.ok(result.disabled && result.complete);
+    for (const client of [api, second.api]) await assert.rejects(client.get('/v1/me'), { status: 401 });
+    await assert.rejects(session.email({ email, password }), error => [401, 403].includes(error.status));
+  } finally {
+    try { await server?.close(); } finally { deletion.close(); }
   }
 });

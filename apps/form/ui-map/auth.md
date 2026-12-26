@@ -17,16 +17,16 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Shipped
 - Source: [features/auth/AuthFlow.tsx](../src/features/auth/AuthFlow.tsx)
 - States: offline (capabilities not loaded); providers pending; providers available; entry notice; provider pending; provider error
-- Test ids: `screen-sign-in` `a-signin-title` `a-signin-notice` `a-signin-error` `a-signin-pending` `a-signin-email` `a-signin-apple` `a-signin-google` `a-signin-phone` `a-signin-email-link` `a-closure-status`
+- Test ids: `screen-sign-in` `a-signin-title` `a-signin-notice` `a-signin-error` `a-signin-pending` `a-signin-email` `a-signin-apple` `a-signin-google` `a-signin-facebook` `a-signin-phone` `a-signin-email-link` `a-closure-status`
 - Note: “Check an account deletion request” (`a-closure-status`) shows only when the server offers account deletion.
 
-## Continue with Apple and Google
+## Continue with Apple, Google and Facebook
 
 - Map id: `auth.social-buttons`
 - How you get there: Sign-in screen
-- Reachable: Switch: server offers Apple or Google sign-in (and the iPhone module is present)
+- Reachable: Switch: server offers Apple, Google or Facebook sign-in (Google and Facebook also need their iPhone module set up in the build)
 - Source: [features/auth/NativeSignInButtons.tsx](../src/features/auth/NativeSignInButtons.tsx)
-- Test ids: `a-signin-apple` `a-signin-google`
+- Test ids: `a-signin-apple` `a-signin-google` `a-signin-facebook`
 
 ## Email sign-in and account creation
 
@@ -62,7 +62,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Server capabilities plus runtime identity ports
 - Reachable: Shipped
 - Source: [features/auth/AuthFlow.tsx](../src/features/auth/AuthFlow.tsx), [FormRuntime.tsx](../src/FormRuntime.tsx)
-- States: apple; google; phone
+- States: apple; google; facebook; phone
 
 ## Password reset: enter email
 

@@ -8,6 +8,7 @@ import { Icon } from '../shared/icons';
 import { L, t } from '../shared/tokens';
 import { MetaLine, PlainAction, Txt } from '../shared/ui';
 import { TC } from './copy';
+import { targetLoad } from '../shared/copy';
 import { formatNumber, loadLabel, plural, repsRange, weekLabel, type CommandState } from './model';
 
 type LoadUnit = Preferences['loadUnit'];
@@ -88,12 +89,12 @@ function State({ icon, tone, text }: { icon: 'loader-circle' | 'triangle-alert' 
 
 export type TargetRow = { n: number; set: PerformedSet | null; status: RowStatus; current: boolean; reps?: number; weightKg?: number };
 
-export function TargetTable({ target, rows, unit, onPress, onRetry }: {
-  target: PlanItem; rows: readonly TargetRow[]; unit: LoadUnit;
+export function TargetTable({ target, rows, unit, loadLabel: label, onPress, onRetry }: {
+  target: PlanItem; rows: readonly TargetRow[]; unit: LoadUnit; loadLabel: string | undefined;
   onPress?: (row: TargetRow) => void; onRetry?: (row: TargetRow) => void;
 }) {
   const { large } = useTextScale();
-  const targetText = `${repsRange(target.repMin, target.repMax).replace(' reps', '')} × ${loadLabel(target.targetKg, unit)}`;
+  const targetText = `${repsRange(target.repMin, target.repMax).replace(' reps', '')} × ${targetLoad(target.targetKg, unit, label)}`;
   return (
     <View accessibilityRole="list" testID="a-target-table">
       {large ? null : (

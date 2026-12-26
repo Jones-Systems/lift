@@ -20,10 +20,19 @@ EXCLUDED_FILES = {
     "apps/form/scripts/capture-native-matrix.cjs",
     "apps/form/scripts/native-matrix.md",
 }
-CREDENTIAL_NAMES = {".env", ".env.local", ".env.production", ".env.development"}
-CREDENTIAL_SUFFIXES = (".p12", ".mobileprovision", ".keystore", ".jks")
+ENV_TEMPLATES = {".env.example", ".env.sample", ".env.template"}
+CREDENTIAL_EXTENSIONS = {"p12", "mobileprovision", "keystore", "jks", "p8", "pem", "key", "pfx"}
 EXCEPTION_KEY = "NSExceptionDomains"
-JSON_STRING = re.compile(r'("(?:[^"\\]|\\.)*")(\s*:)?')
+ARBITRARY_LOAD_KEYS = {
+    "NSAllowsArbitraryLoads", "NSAllowsArbitraryLoadsForMedia", "NSAllowsArbitraryLoadsInWebContent",
+}
+JSON_STRING = re.compile(r'("(?:[^"\\]|\\.)*")(\s*:\s*)?')
+OCTET = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+PRIVATE_NETWORK = re.compile(
+    r"\.ts\.net\b"
+    rf"|(?<![\d.])100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.{OCTET}\.{OCTET}(?!\d|\.\d)",
+    re.IGNORECASE,
+)
 SECRET = re.compile(
     r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----"
     r"|gh[po]_[A-Za-z0-9]{36}"
@@ -65,22 +74,34 @@ def decode_text(data):
     return data.decode("utf-8-sig", errors="replace")
 
 
-def plist_key_lines(data):
-    if data.startswith(b"bplist00"):
-        def contains_key(value):
-            if isinstance(value, dict):
-                return EXCEPTION_KEY in value or any(contains_key(item) for item in value.values())
-            return isinstance(value, list) and any(contains_key(item) for item in value)
+def binary_plist_findings(value):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key == EXCEPTION_KEY:
+                yield "app-exception-domains", 1
+            if key in ARBITRARY_LOAD_KEYS and item is True:
+                yield "app-arbitrary-loads", 1
+            yield from binary_plist_findings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from binary_plist_findings(item)
 
-        return [1] if contains_key(plistlib.loads(data)) else []
+
+def plist_findings(data):
+    if data.startswith(b"bplist00"):
+        return binary_plist_findings(plistlib.loads(data))
 
     parser = expat.ParserCreate()
-    lines = []
+    issues = []
     key = []
     key_line = None
+    arbitrary_load_line = None
 
     def start(name, _attributes):
-        nonlocal key_line
+        nonlocal key_line, arbitrary_load_line
+        if arbitrary_load_line is not None and name == "true":
+            issues.append(("app-arbitrary-loads", arbitrary_load_line))
+        arbitrary_load_line = None
         if name == "key":
             key_line = parser.CurrentLineNumber
 
@@ -89,10 +110,13 @@ def plist_key_lines(data):
             key.append(value)
 
     def end(name):
-        nonlocal key_line
+        nonlocal key_line, arbitrary_load_line
         if name == "key":
-            if "".join(key) == EXCEPTION_KEY:
-                lines.append(key_line)
+            field = "".join(key)
+            if field == EXCEPTION_KEY:
+                issues.append(("app-exception-domains", key_line))
+            elif field in ARBITRARY_LOAD_KEYS:
+                arbitrary_load_line = key_line
             key.clear()
             key_line = None
 
@@ -100,22 +124,26 @@ def plist_key_lines(data):
     parser.CharacterDataHandler = characters
     parser.EndElementHandler = end
     parser.Parse(data, True)
-    return lines
+    return issues
 
 
-def app_exception_lines(path, data, content):
-    if path.name == "app.json":
+def app_config_findings(path, data, content):
+    if path.suffix.casefold() == ".json":
         if content is None:
-            raise ValueError("app.json must use text encoding")
-        json.loads(content)
-        return [
-            content.count("\n", 0, token.start()) + 1
-            for token in JSON_STRING.finditer(content)
-            if token[2] is not None and json.loads(token[1]) == EXCEPTION_KEY
-        ]
-    if path.suffix in {".plist", ".entitlements"}:
-        return plist_key_lines(data)
-    return []
+            raise ValueError("JSON must use text encoding")
+        if path.name.casefold() == "app.json":
+            json.loads(content)
+        # Inspect every occurrence, including duplicate and escaped keys.
+        for token in JSON_STRING.finditer(content):
+            if token[2] is None:
+                continue
+            key = json.loads(token[1])
+            if key == EXCEPTION_KEY:
+                yield "app-exception-domains", content.count("\n", 0, token.start()) + 1
+            elif key in ARBITRARY_LOAD_KEYS and content.startswith("true", token.end()):
+                yield "app-arbitrary-loads", content.count("\n", 0, token.start()) + 1
+    elif path.suffix.casefold() in {".plist", ".entitlements"}:
+        yield from plist_findings(data)
 
 
 def findings(root, name, terms):
@@ -137,17 +165,23 @@ def findings(root, name, terms):
     if name in EXCLUDED_FILES:
         yield "excluded-form-file", 1
     filename = path.name.casefold()
-    if filename in CREDENTIAL_NAMES or filename.endswith(CREDENTIAL_SUFFIXES):
+    env_file = filename == ".env" or (filename.startswith(".env.") and filename not in ENV_TEMPLATES)
+    if env_file or ("." in filename and filename.rsplit(".", 1)[1] in CREDENTIAL_EXTENSIONS):
         yield "credential-file", 1
+    if PRIVATE_NETWORK.search(name):
+        yield "private-network", 1
 
     try:
         if stat.S_ISLNK(mode):
-            data = os.fsencode(os.readlink(path))
+            target = os.readlink(path)
+            if os.path.isabs(target) or not path.resolve().is_relative_to(root):
+                yield "unsafe-symlink", 1
+            data = os.fsencode(target)
         elif stat.S_ISREG(mode):
             data = path.read_bytes()
         else:
             return
-    except OSError:
+    except (OSError, RuntimeError):
         yield "scan-error", 1
         return
 
@@ -156,13 +190,14 @@ def findings(root, name, terms):
         content = content.replace("\r\n", "\n").replace("\r", "\n")
     if stat.S_ISREG(mode):
         try:
-            for line in app_exception_lines(path, data, content):
-                yield "app-exception-domains", line
+            yield from app_config_findings(path, data, content)
         except (ValueError, expat.ExpatError, OverflowError, RecursionError) as error:
             yield "invalid-app-config", getattr(error, "lineno", 1)
     if content is None:
-        # Binary bytes can match a short private term by chance, so look only for secrets, which are long.
+        # Binary bytes can match a short private term by chance. Keep structured pattern checks.
         content, terms = data.decode("latin-1"), ()
+    for match in PRIVATE_NETWORK.finditer(content):
+        yield "private-network", content.count("\n", 0, match.start()) + 1
     for match in SECRET.finditer(content):
         yield "secret-pattern", content.count("\n", 0, match.start()) + 1
     if terms:
@@ -173,7 +208,7 @@ def findings(root, name, terms):
 
 
 def report(rule, name, line, terms):
-    if SECRET.search(name) or any(term in name.casefold() for term in terms):
+    if SECRET.search(name) or PRIVATE_NETWORK.search(name) or any(term in name.casefold() for term in terms):
         name = "[redacted]"
     safe_path = json.dumps(name, ensure_ascii=True)[1:-1]
     print(f"{rule} {safe_path}:{line}", file=sys.stderr)

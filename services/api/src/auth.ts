@@ -1,4 +1,4 @@
-import { tokenPolicy, validateFacebookUser } from './credentials/facebook.js';
+import { createFacebookAuth, tokenPolicy } from './credentials/facebook.js';
 import { assertPrincipalActive } from './lifecycle/guards.js';
 import { authDatabase } from './auth-database.js';
 import { betterAuth, type BetterAuthOptions, type Auth } from 'better-auth';
@@ -10,15 +10,23 @@ import type { Registration } from './schemas.js';
 import type { Sqlite } from './storage.js';
 import { createPhoneAuth, isPhoneEmail, type PhoneConfiguration } from './phone/index.js';
 
-export type SocialProviders = Pick<NonNullable<BetterAuthOptions['socialProviders']>, 'google' | 'apple' | 'facebook'>;
+type Providers = NonNullable<BetterAuthOptions['socialProviders']>;
+export type SocialProviders = Pick<Providers, 'google' | 'apple'> & {
+  facebook?: Providers['facebook'] & { limitedLogin?: boolean | undefined };
+};
+export function canRegisterEmail(registration: Registration, email: string): boolean {
+  return !isPhoneEmail(email) && (registration.mode === 'open' ||
+    (registration.mode === 'allowlist' && registration.emails.some(allowed => allowed.toLowerCase() === email.toLowerCase())));
+}
+
 export function createAuth(db: Sqlite, config: {
   baseURL: string; secret: string; trustedOrigins: string[]; registration: Registration; socialProviders?: SocialProviders; phone?: PhoneConfiguration; credentialMail?: CredentialMailPort;
 }): Auth<BetterAuthOptions> {
   const phoneAuth = createPhoneAuth(db, config.phone, config.secret);
   const credentialMail = bindCredentialMail(db, config.credentialMail);
-  const canRegisterEmail = (email: string) => !isPhoneEmail(email) && config.registration.mode === 'allowlist' &&
-    config.registration.emails.some(allowed => allowed.toLowerCase() === email.toLowerCase());
-  const google = config.socialProviders?.google ? createGoogleAuth(canRegisterEmail) : undefined;
+  const eligible = (email: string) => canRegisterEmail(config.registration, email);
+  const google = config.socialProviders?.google ? createGoogleAuth(eligible) : undefined;
+  const facebook = config.socialProviders?.facebook ? createFacebookAuth(eligible) : undefined;
   const options: BetterAuthOptions = {
     appName: 'Form', baseURL: config.baseURL, basePath: '/api/auth', secret: config.secret, database: authDatabase(db),
     trustedOrigins: config.socialProviders?.apple ? [...config.trustedOrigins, 'https://appleid.apple.com'] : config.trustedOrigins,
@@ -28,15 +36,15 @@ export function createAuth(db: Sqlite, config: {
     },
     user: { changeEmail: { enabled: false }, validateUserInfo(data, context) {
       if (data.source.oauth?.providerId === 'apple' && data.source.action === 'create-user' &&
-        (!data.user.email || !canRegisterEmail(data.user.email))) return { error: 'registration_unavailable' };
-      if (data.source.oauth?.providerId === 'facebook')
-        return validateFacebookUser(data.user.email, data.source.action, canRegisterEmail);
+        (!data.user.email || !eligible(data.user.email))) return { error: 'registration_unavailable' };
+      if (data.source.oauth?.providerId === 'facebook') return facebook?.validateUserInfo(data, context);
       return google?.validateUserInfo(data, context);
     } },
     account: { accountLinking: { enabled: false, disableImplicitLinking: true } },
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24, cookieCache: { enabled: false } },
     socialProviders: config.socialProviders ?? {},
     plugins: [bearer({ requireSignature: true }), phoneAuth.plugin, ...(google ? [google.plugin] : []),
+      ...(facebook ? [facebook.plugin] : []),
       // A resend repeats the live code and keeps its used attempts, so mail that is limited, refused or late cannot
       // cancel a code already received. That needs a recoverable code: encrypted, not hashed.
       emailOTP({ otpLength: 8, expiresIn: codeLifetimeSeconds, allowedAttempts: codeAttempts, storeOTP: codeStorage(config.secret), resendStrategy: 'reuse', disableSignUp: true,
@@ -52,12 +60,14 @@ export function createAuth(db: Sqlite, config: {
         create: {
           before: async (session, context) => {
             google?.assertSession(context);
+            facebook?.assertSession(context);
             assertPrincipalActive(db, session.userId);
           },
           after: async (session, context) => {
             try {
               assertPrincipalActive(db, session.userId);
               google?.assertSession(context, session.id);
+              facebook?.assertSession(context, session.id);
             } catch (error) { db.prepare('DELETE FROM session WHERE id=?').run(session.id); throw error; }
           },
         },
@@ -81,7 +91,7 @@ export function createAuth(db: Sqlite, config: {
         const userId = user.id ?? context?.context.session?.user.id;
         if (typeof userId === 'string') assertPrincipalActive(db, userId);
       } }, create: { before: async (user, context) => phoneAuth.canCreateUser(user, context) ||
-        (canRegisterEmail(user.email) && (user as Record<string, unknown>).phoneNumber == null &&
+        (eligible(user.email) && (user as Record<string, unknown>).phoneNumber == null &&
           (user as Record<string, unknown>).phoneNumberVerified !== true) } },
     },
     telemetry: { enabled: false },

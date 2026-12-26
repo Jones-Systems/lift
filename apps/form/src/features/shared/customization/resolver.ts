@@ -1,4 +1,4 @@
-import type { UiCustomizationConfig } from '../../../api/uiCustomization';
+import type { Appearance, UiCustomizationConfig } from '../../../api/uiCustomization';
 import { black, cornerRadius, densityScale, fontScale, semantic, themePresets, white, type Hex } from './tokens';
 
 // Same per-channel rounding and contrast thresholds as the v1 editor.
@@ -22,10 +22,11 @@ type ThemeInput = Pick<UiCustomizationConfig['theme'], 'preset' | 'colors'>;
 function palette({ preset, colors }: ThemeInput) {
   const p = themePresets[preset];
   const primary = colors.primary ?? p.primary, accent = colors.accent ?? p.accent, paper = colors.paper ?? p.paper, surface = colors.surface ?? p.surface;
-  const { ink, secondary } = p;
+  const { ink } = p;
   const useWhite = contrast(white, primary) >= 4.5;
   const onAction = useWhite ? white : ink, actionPressed = useWhite ? mix(black, primary, 0.22) : mix(white, primary, 0.25);
   const selection = mix(primary, surface, 0.12), atmosphere = mix(accent, surface, 0.35);
+  const secondary = darkenTo(p.secondary, [selection], 4.5);
   const actionText = darkenTo(primary, [paper, surface, selection], 4.5);
   const onAccent = contrast(ink, accent) >= 4.5 ? ink : white;
   return { ink, secondary, primary, accent, paper, surface, action: primary, actionPressed, onAction, actionText, onAccent, selection, atmosphere,
@@ -39,13 +40,13 @@ function readable(t: ReturnType<typeof palette>) {
     [t.ink, t.secondary, t.actionText, ...Object.values(semantic)].every(fg => text(fg, bg))
     && contrast(t.controlBorder, bg) >= 3)
     && text(t.onAction, t.action) && text(t.onAction, t.actionPressed)
-    && text(t.ink, t.selection) && text(t.actionText, t.selection)
+    && text(t.ink, t.selection) && text(t.secondary, t.selection) && text(t.actionText, t.selection)
     && text(t.onAccent, t.accent) && text(t.ink, t.atmosphere)
     && contrast(t.chart, t.surface) >= 3 && contrast(t.chartSecond, t.surface) >= 3;
 }
 
 /** Keep valid overrides. For unsafe combinations step back toward the verified preset. */
-export function resolveTheme(theme: UiCustomizationConfig['theme']) {
+export function resolveTheme(theme: UiCustomizationConfig['theme'], experience: Appearance['experience'] = 'friendly') {
   const { preset, colors, corners, density } = theme;
   const base = themePresets[preset];
   let resolved = palette(theme);
@@ -62,6 +63,13 @@ export function resolveTheme(theme: UiCustomizationConfig['theme']) {
       }
     }
     resolved = palette({ preset, colors: safe });
+  }
+  // Keep foreground and chart contrast intact. Only decorative fills change with experience.
+  if (experience !== 'friendly') {
+    const amount = experience === 'clinical' ? 0 : 0.5;
+    resolved.atmosphere = mix(resolved.atmosphere, resolved.surface, amount);
+    // A selected control still needs a visible fill when the decorative tint is reduced.
+    resolved.selection = mix(resolved.selection, resolved.surface, experience === 'clinical' ? 0.5 : 0.75);
   }
   return { ...resolved, radius: cornerRadius[corners], spacing: densityScale[density], fontScale: fontScale[theme.fontScale] };
 }

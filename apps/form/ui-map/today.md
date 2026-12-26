@@ -19,9 +19,19 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Automatic when signed in; Tab Today; Onboarding > Go to Today
 - Reachable: Shipped
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx), [features/training/Schedule.tsx](../src/features/training/Schedule.tsx), [features/training/ReportBlock.tsx](../src/features/training/ReportBlock.tsx)
-- States: no plan; plan ready; workout in progress; advanced week summary; shortened session; resume failed; week figures unavailable or stale; ordered or hidden sections; pinned Resume when the workout card is hidden; week, month or upcoming schedule
+- States: no plan; plan ready; readable plan alongside newer plans; workout in progress; advanced week summary; shortened session; resume failed; week figures unavailable or stale; sets or a finish waiting to save; a set was refused; ordered or hidden sections; recent workouts and strength reports in a saved layout; pinned Resume when the workout card is hidden; week, month or upcoming schedule; personal records report asks for an update when newer records could affect the total
 - Test ids: `screen-today` `a-account-entry` `a-today-title` `a-today-primary` `a-today-resume` `a-today-secondary`
-- Note: The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action opens the reported workout. With Workout hidden from the tab bar, Return to open workout goes directly to the local session even if Resume shows a newer one.
+- Note: The advanced week summary comes from the same server figures as Trends. With a saved layout, hide the workout card and open Today with a workout in progress. The pinned Resume action opens the reported workout. Notices about waiting or refused sets stay visible when the card is hidden. With Workout hidden from the tab bar, Return to open workout goes directly to the local session even if Resume shows a newer one.
+
+## Before your first workout
+
+- Map id: `today.first-workout-scan`
+- How you get there: Today, above Create a plan or Start
+- Reachable: Switch: build switch `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone only)
+- Source: [features/training/screens.tsx](../src/features/training/screens.tsx), [features/training/TrainingSlot.tsx](../src/features/training/TrainingSlot.tsx), [features/training/firstWorkoutScan.ts](../src/features/training/firstWorkoutScan.ts)
+- States: offered after confirmed empty history, no active workout and no saved scan; hidden during loading or after a failed check; dismissed on this phone for this account
+- Test ids: `a-first-workout-scan` `a-start-body-scan` `a-skip-body-scan`
+- Note: Use a fresh account after onboarding. Start Body Scan opens consent. Back and Cancel return to Today. Creating a plan or starting a workout needs no scan. Not now survives a restart and leaves Body assessment available. Use another fresh account to repeat the journey.
 
 ## Entry rows under Today
 

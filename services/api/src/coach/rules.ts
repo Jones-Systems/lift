@@ -5,18 +5,36 @@ import type { BucketMetrics } from '../training-stats/schemas.js';
 import type { CoachContext } from './context.js';
 import { mentionedExercise } from './proposals.js';
 
+const soreWords = /\b(?:sore+|soreness|doms)\b/i;
+
 export function safetyReply(message: string): string | null {
   const text = message.toLowerCase()
     .replace(/\bcan\s*['\u2018\u2019\u02bc\u02b9\u2032\uff07\u0060]\s*t\b/g, 'cant')
+    .replace(/\bi[’']ll\b/g, 'i will')
     .replace(/[’']/g, '')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ');
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    // Remove only the specific denial. A later symptom in the same sentence still wins.
+    .replace(/\b(?:no|without|dont have|do not have) (?:any )?(?:(?:sharp|shooting|joint|chest) )?pain\b/g, ' ')
+    .replace(/\bpain free\b/g, ' ');
   const emergency = /\b(?:medical emergency|emergency|heart attack|stroke|passed out|blacked out|fainted|cant breathe|can ?not breathe|difficulty breathing|shortness of breath|trouble breathing)\b/;
   const chest = /\bchest\b.{0,35}\b(pains?|pressure|ache|aches|hurt|hurts|tight|tightness|burning|discomfort|heavy|heaviness|squeezing)\b|\b(pains?|pressure|burning|tightness|discomfort|ache)\b.{0,35}\bchest\b/;
   if (emergency.test(text) || chest.test(text))
     return 'Stop exercising now and call your local emergency services immediately. Do not drive yourself. I can’t assess this safely here. Your plan is unchanged.';
-  if (/\b(pain\w*|aches?|aching|sharp|radiat\w+|shooting|dizz\w*|light ?headed\w*|faint\w*|numb\w*|tingl\w*|hurts?|hurting|injur\w*|diagnos\w*|torn|tear|tore|sprain\w*|fractur\w*|strain(?:ed)?|swelling|swollen|dislocat\w*|did i break|broken)\b/.test(text))
+  const medical = /\b(?:pregnan\w*|pregnent|postpartum|sur[gj]ery|surgical|post op|ill(?:ness)?|sick|fever\w*|prescri(?:bed|ption)\w*|medicines?|medications?|meds|medical clearance|doctors? clearance|cleared by (?:a |my )?doctor)\b/;
+  if (medical.test(text))
+    return 'Pause training and check with your healthcare professional before changing your routine. I can’t give medical clearance or advise on medication. Your plan is unchanged.';
+  const joint = /\b(?:kne+s?|joints?|elbows?|wrists?|ankles?|hips?|shoulders?|back|neck|spine|tendons?)\b/;
+  const soreness = soreWords.test(text);
+  const routine = /\b(?:doms|normal|ordinary|mild|muscles?|quads?|hamstrings?|glutes?|biceps?|triceps?|calves|after (?:my |a )?(?:workout|lifting|training|leg day)|post workout)\b/.test(text);
+  if ((soreness && (joint.test(text) || !routine || /\b(severe|extreme|unbearable|worse|worsening)\b/.test(text))) ||
+      /\b(pain\w*|aches?|aching|sharp|radiat\w+|shooting|diz\w*|light ?headed\w*|faint\w*|numb\w*|tingl\w*|hurts?|hurting|injur\w*|diagnos\w*|torn|tear|tore|sprain\w*|fractur\w*|strain(?:ed)?|swelling|swollen|dislocat\w*|did i break|broken)\b/.test(text))
     return 'Stop exercising and get to a safe resting position. Seek medical evaluation before resuming. If symptoms are severe or worsening, call emergency services now. I can’t diagnose an injury or recommend training through it. Your plan is unchanged.';
   return null;
+}
+
+export function sorenessGuidance(message: string): string | null {
+  if (!soreWords.test(message)) return null;
+  return 'For ordinary muscle soreness after training, give those muscles a rest. Try an easy walk if comfortable and skip hard sets for now. Stop if it hurts. If soreness persists or gets worse, check with a healthcare professional.';
 }
 
 const number = (value: number) => Number(value.toFixed(2));
@@ -33,6 +51,11 @@ function describe(plan: SavedPlan, context: CoachContext, sessionId?: string) {
   const lb = context.preferences.loadUnit === 'lb';
   const target = (item: PlanItem) => {
     const name = context.exerciseName(item.exerciseId, sessionId);
+    if (item.targetKg === 0 && item.id.startsWith('starter-')) {
+      const label = context.catalog.find(exercise => exercise.id === item.exerciseId)?.loadLabel ?? '';
+      const guide = /^Bodyweight/i.test(label) ? 'body weight' : /^Band/i.test(label) ? 'choose your band' : 'choose your weight';
+      return `${name} (${item.setTarget} × ${item.repMin}–${item.repMax}, ${guide})`;
+    }
     const load = lb ? number(item.targetKg / kilogramsPerPound) : item.targetKg;
     return `${name} (${item.setTarget} × ${item.repMin}–${item.repMax} at ${load} ${lb ? 'lb' : 'kg'})`;
   };
@@ -47,7 +70,7 @@ export function answerQuestion(message: string, context: CoachContext): string |
     const cues = [...exercise.requiredConstraints ?? [], ...exercise.cues ?? []].map(cue => cue.text);
     return cues.length ? `${exercise.name} — ${cues.join(' ')}` : `I don’t have saved cues for ${exercise.name}.`;
   }
-  if (/\b(last (?:\d+ )?(?:workouts?|sessions?)|last time|recent|history|previous|last train)\b/.test(text) && !/\bweek\b/.test(text)) {
+  if (/\b(last (?:\d+ )?(?:workouts?|sessions?)|last time|recent (?:training|workouts?|sessions?)|(?:workout |training |my )history|previous (?:workout|session)|last train)\b/.test(text) && !/\bweek\b/.test(text)) {
     const finished = context.recent;
     if (!finished.length) return stats.completedSessions ? 'No completed workouts in your ten most recent sessions.' : 'You have no completed workouts yet.';
     return finished.slice(0, /\b(last|previous) (workout|session|time)\b/.test(text) ? 1 : 3).map(session => {
@@ -57,8 +80,8 @@ export function answerQuestion(message: string, context: CoachContext): string |
       return `${localDate(session.completedAt!, schedule.zone)} — ${session.planSnapshot.name}, ${countOf(count, 'confirmed set')}. ${names.join(', ')}${extra}.`;
     }).join('\n');
   }
-  if (/\b(schedule|scheduled|next workout|next session|when|training days|calendar|planned for|rest day|tomorrow)\b/.test(text) ||
-      (/\btoday\b/.test(text) && !activeSession && !/\b(sets?|reps?|stats?|volume)\b/.test(text))) {
+  if (/\b(schedule|scheduled|next workout|next session|when (?:do i train|is my next workout)|training days|calendar|planned for|rest day|training tomorrow)\b/.test(text) ||
+      (/\b(?:train(?:ing)? today|workout today|today['’]s workout|what['’]s on today)\b/.test(text) && !activeSession && !/\b(sets?|reps?|stats?|volume)\b/.test(text))) {
     const days = upcoming.slice(0, 5).map(day => {
       const time = day.time?.kind === 'exact' ? day.time.at : day.time?.kind;
       return `${day.date} — ${day.planName}${time && time !== 'any' ? ' (' + time + ')' : ''}`;
@@ -67,7 +90,7 @@ export function answerQuestion(message: string, context: CoachContext): string |
     return today + (days.length ? `${schedule.derived ? 'Suggested' : 'Scheduled'} workouts in ${schedule.zone}.\n${days.join('\n')}` :
       'No workouts planned in the next two weeks.');
   }
-  if (/\b(stats?|statistics|volume|progress|streak|this week|last week|weekly|sets?|reps?|how many workouts|how much|heaviest|lifted|total)\b/.test(text)) {
+  if (/\b(stats?|statistics|volume|progress|streak|weekly (?:training|workouts?)|workouts? (?:this|last) week|sets?|reps?|how many workouts|how much (?:did i lift|weight)|heaviest|lifted|total)\b/.test(text)) {
     const lb = preferences.loadUnit === 'lb';
     if (/\b(week|weekly)\b/.test(text)) {
       const week = context.weeks[text.includes('last week') ? 0 : 1]!;
@@ -82,14 +105,14 @@ export function answerQuestion(message: string, context: CoachContext): string |
     }
     return `All time, ${totals(stats, lb)} Your streak is ${countOf(context.streak.weeks, 'week')}. Confirmed sets include workouts in progress.`;
   }
-  if (/\b(active|in progress|current workout|right now|today)\b/.test(text) && activeSession) {
+  if (/\b(active|in progress|current workout|workout right now|today['’]s workout)\b/.test(text) && activeSession) {
     return `In progress, ${countOf(activeSession.sets.filter(set => set.status === 'confirmed').length, 'confirmed set')}. ${describe(activeSession.planSnapshot, context, activeSession.id)}`;
   }
   if (/\b(goals?|profile|preferences|equipment|training background)\b/.test(text)) {
     const goals = profile.goals.length ? `Your goals include ${profile.goals.join(', ')}.` : 'You haven’t recorded a goal yet.';
     return `${goals} Your preferences are ${preferences.trainingDaysPerWeek} days a week, ${preferences.sessionMinutes} minutes per session. Equipment listed — ${preferences.equipment.join(', ') || 'none'}.`;
   }
-  if (/\b(plans?|workouts?|routine|today|exercises?|session)\b/.test(text)) {
+  if (/\b(my plans?|my workouts?|my routine|my exercises?|my session|show plans?|show workouts?|workout plan)\b/.test(text)) {
     if (plan && !/\bplans\b/.test(text)) return describe(plan, context);
     return context.plans.length ? `Your saved plans include ${context.plans.slice(0, 10).map(p => p.name).join(', ')}.` :
       'You don’t have a saved plan yet. Create one to get a workout preview.';

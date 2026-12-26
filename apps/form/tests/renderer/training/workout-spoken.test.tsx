@@ -74,7 +74,7 @@ test('Confirm in a set from another device can be reached, and the set itself st
 
 test('Try again in the Advanced table can be reached and says which set it is for', async () => {
   const retry = jest.fn();
-  await render(<TargetTable target={target('a', 'row')} unit="kg" onRetry={retry}
+  await render(<TargetTable target={target('a', 'row')} loadLabel="kg" unit="kg" onRetry={retry}
     rows={[{ n: 2, set: null, status: 'unknown', current: false, reps: 8, weightKg: 10 }]} />);
   const button = screen.getByRole('button', { name: `${TC.tryAgain}, set 2` });
   expect(hidden(button)).toBe(false);

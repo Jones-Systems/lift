@@ -17,17 +17,19 @@ function fixture() {
       return { isCurrent: () => original === epoch };
     },
     async request(path, method, body) {
-      assert.deepEqual([path, method, body], ['/v1/me/ui-customization', 'GET', undefined]);
+      assert.deepEqual([method, body], ['GET', undefined]);
+      assert.ok(['/v1/me/ui-customization?version=2', '/v1/me/ui-customization'].includes(path));
       const request = deferred();
-      calls.push(request);
+      calls.push({ ...request, path });
       return request.promise;
     },
   });
   function login(accountId) {
     const session = captureAccountSession(resources, { accountId, sessionGeneration: String(++epoch), isCurrentSession: () => true });
-    const shown = [];
-    const controller = customizationSession(session.resources, session.isCurrentSession, config => shown.push(config?.theme.preset ?? null));
-    return { ...controller, shown, session };
+    const shown = [], cues = [];
+    const controller = customizationSession(session.resources, session.isCurrentSession,
+      config => shown.push(config?.theme.preset ?? null), visible => cues.push(visible));
+    return { ...controller, shown, cues, session };
   }
   return { calls, login, logout() { epoch++; } };
 }
@@ -61,6 +63,8 @@ test('sign-out and account switch discard both deferred layouts and responses in
   f.calls[1].resolve(reply(2, 'berry')); await late;
   assert.deepEqual(first.shown, []);
   assert.deepEqual(second.shown, []);
+  assert.deepEqual(first.cues, [true]);
+  assert.deepEqual(second.cues, []);
   const read = second.refresh('basic'); await settle();
   f.calls[2].resolve(reply(0, 'grape')); await read;
   assert.deepEqual(second.shown, [null]);
@@ -72,10 +76,38 @@ test('a failed first read does not block later reads, 404 and offline refreshes 
     new ApiError(404, 'missing', 'Unavailable'), new TypeError('Offline')]) {
     const read = owner.refresh('basic'); await settle();
     f.calls.at(-1).resolve(result instanceof Error ? Promise.reject(result) : result);
+    if (result.status === 404) {
+      await settle();
+      assert.equal(f.calls.at(-1).path, '/v1/me/ui-customization');
+      f.calls.at(-1).resolve(Promise.reject(result));
+    }
     await read;
   }
   assert.deepEqual(owner.shown, ['lagoon']);
-  assert.equal(f.calls.length, 4);
+  assert.equal(f.calls.length, 6);
+  assert.equal(f.calls.filter(c => c.path.endsWith('?version=2')).length, 4);
+});
+
+test('malformed reads keep both the displayed and deferred layout until an actual derived default arrives', async () => {
+  const f = fixture(), owner = f.login('A');
+  async function refresh(value) {
+    const read = owner.refresh('basic'); await settle();
+    f.calls.at(-1).resolve(value); await read;
+  }
+  await refresh(reply(1, 'lagoon'));
+  await refresh({ ...reply(0, 'open_mat'), derived: false });
+  assert.deepEqual(owner.shown, ['lagoon']);
+  owner.setWorkoutOpen(true);
+  const next = reply(2, 'berry');
+  next.config.workouts.session.showCues = false;
+  await refresh(next);
+  await refresh({ ...reply(0, 'open_mat'), config: null });
+  assert.deepEqual(owner.cues, [true, false]);
+  owner.setWorkoutOpen(false);
+  assert.deepEqual(owner.shown, ['lagoon', 'berry']);
+  await refresh(reply(0, 'open_mat'));
+  assert.deepEqual(owner.shown, ['lagoon', 'berry', null]);
+  assert.deepEqual(owner.cues, [true, false, true]);
 });
 
 test('only the latest refresh applies when an open workout becomes idle, with no refetch or repair write', async () => {
@@ -94,4 +126,5 @@ test('only the latest refresh applies when an open workout becomes idle, with no
   owner.cancel(); f.calls[3].resolve(reply(4, 'grape')); await cancelled;
   assert.deepEqual(owner.shown, ['meadow']);
   assert.equal(f.calls.length, 4);
+  assert.deepEqual(owner.cues, [true]);
 });

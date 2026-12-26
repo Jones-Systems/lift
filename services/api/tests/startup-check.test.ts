@@ -190,6 +190,10 @@ test('web settings are opt-in, preflight is redacted and the manifest host leave
   const status = JSON.parse(check.stdout);
   assert.equal(status.facebookConfigured, true);
   assert.equal(status.webRootConfigured, true);
+  assert.equal(status.formPlusRequired, true);
+  const standalone = await f.run({ FORM_ACCOUNT_DELETION: undefined, FORM_REQUIRE_SUBSCRIPTION: 'true' }, '--check-config');
+  assert.equal(standalone.code, 0, standalone.stderr);
+  assert.equal(JSON.parse(standalone.stdout).formPlusRequired, true);
   assert.deepEqual(status.webTestCommerce, { configured: true, chargesEnabled: false, missing: [] });
   assert.doesNotMatch(check.stdout, /synthetic|sk_test_|whsec_|price_/);
   assert.ok(!check.stdout.includes(root));
@@ -205,6 +209,7 @@ test('web settings are opt-in, preflight is redacted and the manifest host leave
   } finally { await server.stop(); }
   const refuse = refusals(f);
   await refuse('bad web root', /FORM_WEB_ROOT/, () => {}, { ...extra, FORM_WEB_ROOT: 'PLANTED' });
+  await refuse('bad subscription switch', /FORM_REQUIRE_SUBSCRIPTION/, () => {}, { ...extra, FORM_REQUIRE_SUBSCRIPTION: '"yes"' });
   await refuse('bad commerce', /FORM_WEB_TEST_COMMERCE/, () => {}, { ...extra, FORM_WEB_TEST_COMMERCE: '{"PLANTED":true}' });
 });
 
@@ -222,4 +227,43 @@ test('a misspelled setting is pointed out and never stops the server', async t =
   const rows = [...readme.matchAll(/^\| `(FORM_[A-Z_]+)` \|/gm)].map(match => match[1]!);
   assert.deepEqual(rows.sort(), read.sort());
   assert.deepEqual(unknownSettings({ 'form_port': '1', 'FORM_{"apiKey":"planted"}': '', PATH: '' }), ['form_port', 'A name that starts with FORM_']);
+});
+
+test('CLI export is opt-in and independent of accepting new deletions', async t => {
+  const f = await place(t);
+  const enabled = { FORM_ACCOUNT_EXPORT: 'true', FORM_REGISTRATION: '{"mode":"open"}',
+    FORM_ACCOUNT_DELETION: JSON.stringify({ ledgerPath: f.ledgerPath, acceptRequests: false }) };
+  await refusals(f)('unavailable library', /FORM_LIBRARY_ROOT/, () => {}, {
+    FORM_ACCOUNT_DELETION: undefined, FORM_LIBRARY_ROOT: join(f.root, 'missing'),
+  });
+  await refusals(f)('export without storage', /FORM_ACCOUNT_EXPORT/, () => {}, { ...enabled, FORM_ACCOUNT_DELETION: undefined });
+  await refusals(f)('invalid export switch', /FORM_ACCOUNT_EXPORT/, () => {}, { ...enabled, FORM_ACCOUNT_EXPORT: '1' });
+  assert.equal((await f.run(enabled, '--set-up-account-deletion', '--first-time')).code, 0);
+  const check = await f.run(enabled, '--check-config');
+  assert.equal(check.code, 0, check.stderr);
+  assert.equal(JSON.parse(check.stdout).accountExportEnabled, true);
+  assert.equal(JSON.parse(check.stdout).registration, 'open');
+  const headers = { origin: f.base, 'content-type': 'application/json', authorization: '' };
+  const post = (path: string, data: object) => fetch(f.base + path, { method: 'POST', headers, body: JSON.stringify(data) });
+  for (const on of [false, true]) {
+    const server = await f.serve({ ...enabled, FORM_ACCOUNT_EXPORT: on ? 'true' : undefined });
+    try {
+      if (!on) {
+        const signup = await post('/api/auth/sign-up/email', { email, name: 'Member', password });
+        assert.equal(signup.status, 200);
+        headers.authorization = 'Bearer ' + signup.headers.get('set-auth-token');
+        assert.equal((await fetch(f.base + '/v1/me', { headers })).status, 200);
+      }
+      const settings = await (await fetch(f.base + '/v1/me/settings', { headers })).json();
+      assert.equal(settings.stagedAccountLifecycle.export, on);
+      assert.equal(settings.capabilities.accountDeletion.supported, false);
+      const grant = await post('/v1/me/account-action-grants', { purpose: 'account_export', password });
+      assert.equal(grant.status, on ? 201 : 501);
+      if (on) {
+        const response = await post('/v1/me/account-export', { grant: (await grant.json()).grant });
+        assert.equal(response.status, 200, await response.text());
+        assert.match(response.headers.get('content-disposition') ?? '', /attachment/);
+      }
+    } finally { await server.stop(); }
+  }
 });

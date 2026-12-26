@@ -7,6 +7,7 @@ import { CUSTOM_EXERCISE_RECEIPT_FIELDS, CUSTOM_EXERCISE_REF_ID, isCustomDocumen
 import { isCustomId, retainedExerciseId } from '../custom-exercises/resolution.js';
 import { coachEditReceipt } from '../coach/contracts.js';
 import { DomainError } from '../errors.js';
+import { plusPreviewKind, plusPreviewOperation, previewReceipt, previewRecord } from '../plus-preview.js';
 import { firstPlanOperation, firstPlanReceiptSchema } from '../integration/first-plan/contracts.js';
 import type { Sqlite } from '../storage.js';
 import type { AccountContext, ExportNext, ExportSnapshot, LifecycleAdapter, SafeExportSection } from './types.js';
@@ -28,7 +29,9 @@ const item = ['id', 'exerciseId', 'setTarget', 'repMin', 'repMax', 'targetKg'];
 const plan = ['id', 'name', 'minutes', 'items', 'revision', 'archived', 'createdAt', 'updatedAt'];
 const set = ['id', 'occurrenceId', 'setNumber', 'revision', 'reps', 'weightKg', 'status', 'createdAt', 'updatedAt'];
 // Schedule document (kind `schedule`): weekly template, time-of-day hints and dated changes.
-const schedule = ['zone', 'template', 'changes', 'weekday', 'planId', 'time', 'kind', 'at', 'id', 'fromDate', 'toDate', 'days', 'onConflict', 'createdAt'];
+const schedule = ['zone', 'template', 'changes', 'weekday', 'planId', 'time', 'kind', 'at', 'id', 'fromDate', 'toDate', 'days', 'until', 'onConflict', 'createdAt', 'saves', 'effectiveFrom', 'after', 'changeId', 'sessionId'];
+// Its fixed past days are stored but never part of a receipt.
+const scheduleDocument = [...schedule, 'fixed', 'from', 'through', 'before', 'sessions', 'workoutsFrom', 'skipped', 'movedFrom', 'added', 'workoutId'];
 // Schedule change and every-week exercise move receipts.
 const scheduleReceipt = [...schedule, 'revision', 'change', 'removed', 'moveId', 'undoOf', 'revisions', 'fromRevision', 'toRevision', 'plans'];
 const claims = ['transactionId', 'originalTransactionId', 'bundleId', 'environment', 'productId', 'type', 'appAccountToken', 'inAppOwnershipType', 'purchaseDate', 'signedDate', 'quantity', 'expiresDate', 'revocationDate', 'revocationReason', 'isUpgraded'];
@@ -151,7 +154,8 @@ class JsonBudget {
 export function buildAccountExport(db: Sqlite, context: AccountContext, assertActive: (context: AccountContext) => void,
   adapters: readonly LifecycleAdapter[] = [], maxBytes = ACCOUNT_EXPORT_MAX_BYTES, next?: ExportNext,
   partBytes?: number): AccountExport {
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > ACCOUNT_EXPORT_MAX_BYTES)
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > ACCOUNT_EXPORT_MAX_BYTES ||
+      (partBytes !== undefined && (!Number.isSafeInteger(partBytes) || partBytes < 1)))
     throw new DomainError(422, 'invalid_account_export_limit');
   if (db.inTransaction) throw new DomainError(503, 'account_export_requires_outermost_snapshot');
   assertActive(context);
@@ -192,7 +196,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       const statement = db.prepare(`SELECT (${size})>@limit AS oversized,${boundedFields} FROM (${query})`);
       const owner = predicate.includes('@authUserId') ? { authUserId: context.authUserId } : { accountId: context.accountId };
       // Nothing here fixes the order, so a later part also has to see the same records in the same order as the first one.
-      const seen = source.long && partBytes !== undefined ? createHash('sha256') : null, start = next?.after ?? 0;
+      const seen = source.long && (next || partBytes !== undefined) ? createHash('sha256') : null, start = next?.after ?? 0;
       let total = 0;
       for (const raw of statement.iterate({ limit: maxBytes, ...owner })) {
         const row = raw as Row;
@@ -200,7 +204,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
         if (row.oversized) packagingRequired();
         if (seen) {
           seen.update(JSON.stringify(Object.values(row)));
-          if (total++ < start || output.bytes >= partBytes!) continue;
+          if (total++ < start || (partBytes !== undefined && output.bytes >= partBytes)) continue;
         }
         delete row.oversized;
         if (source.category === 'planItemIdentities' && row.exerciseId === CUSTOM_EXERCISE_REF_ID) {
@@ -232,9 +236,10 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           if (source.category === 'documents' || source.category === 'documentRevisions') {
             const kind = row.kind;
             shape = kind === 'profile' ? profile : kind === 'preferences' ? preferences : kind === 'onboarding'
-              ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? schedule
+              ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? scheduleDocument
               : typeof kind === 'string' && kind.startsWith('cues:') ? cues : undefined;
             if (kind === UI_CUSTOMIZATION_DOCUMENT_KIND) projectDocument = projectUiCustomizationDocument;
+            else if (kind === plusPreviewKind) projectDocument = previewRecord;
             else if (typeof kind === 'string' && isCustomDocument(kind)) projectDocument = raw => projectCustomExerciseDocument(kind, raw);
             if (!shape && !projectDocument && kind !== confirmedCaptureKind) {
               entry.status = 'pending'; entry.reason = 'document_kind_requires_safe_projection';
@@ -276,8 +281,11 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
           }
           const operation = source.category === 'operationHistory' ? row.operation : undefined;
           if (source.category === 'operationHistory' && (row.status as number) >= 400) shape = ['error', 'code', 'message', 'final', 'details', 'status', 'gapCodes', 'revision'];
-          else if (operation === 'ui-customization.put' || operation === 'ui-customization.patch' || operation === 'ui-customization.reset') {
-            parsed = projectUiCustomizationReceipt(parsed);
+          else if (operation === plusPreviewOperation) {
+            parsed = previewReceipt(parsed, context.accountId);
+            shape = undefined;
+          } else if (typeof operation === 'string' && /^ui-customization\.(v2\.)?(put|patch|reset)$/.test(operation)) {
+            parsed = projectUiCustomizationReceipt(parsed, operation);
             shape = undefined;
           } else if (operation === 'custom-exercise.create' || (typeof operation === 'string' &&
             (operation.startsWith('custom-exercise.patch:') || operation.startsWith('custom-exercise.retire:')))) {
@@ -307,7 +315,10 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
       // The cursor counts source rows, including document kinds omitted from the safe projection.
       const version = seen.digest('hex'), exported = entry.count, unqualified = entry.omittedCount ?? 0;
       const after = start + exported + unqualified, remaining = total - after;
-      if (next && (next.version !== version || start >= total)) throw new DomainError(409, 'account_export_changed');
+      if (next && (next.version !== version || !Number.isSafeInteger(start) || start < 0 || start >= total))
+        throw new DomainError(409, 'account_export_changed');
+      // The initial part may defer a section, but a continuation must advance its cursor.
+      if (next && after === start) packagingRequired();
       if (!next && !remaining) continue;
       append(source.category, { kind: 'manifest', exported, unqualified,
         ...(remaining ? { remaining, next: { category: source.category, after, version } } : {}) });

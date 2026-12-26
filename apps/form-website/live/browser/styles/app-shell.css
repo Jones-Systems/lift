@@ -18,16 +18,6 @@
 #app[data-density='spacious'] {
   --app-gap: var(--form-space-32);
 }
-#app[data-corners='sharp'] {
-  --form-radius-card: var(--form-space-4);
-  --form-radius-button: var(--form-space-4);
-  --form-radius-field: var(--form-space-4);
-}
-#app[data-corners='balanced'] {
-  --form-radius-card: var(--form-space-16);
-  --form-radius-button: var(--form-space-12);
-  --form-radius-field: var(--form-space-12);
-}
 #app a {
   color: var(--form-action-text, var(--form-action));
 }
@@ -122,4 +112,19 @@
 }
 .skip:focus {
   top: var(--form-space-12);
+}
+#tabs[hidden] + #workspace {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+#workspace.subscription {
+  padding: 0;
+  background: linear-gradient(var(--form-atmosphere), var(--form-paper) 60%);
+}
+.subscription .price-head,
+.subscription .price-how {
+  max-width: var(--form-size-form-measure);
+}
+.subscription #promo {
+  gap: var(--form-space-12);
 }

@@ -63,7 +63,8 @@ async function fixture(run: (f: Fixture) => Promise<void>, config: Partial<Serve
     } else {
       await copySeededStorageTemplate(dbPath, 'credential-server-empty-v1', async templatePath => {
         const seed = await createServer({ dbPath: templatePath, baseURL, secret, registration: { mode: 'allowlist', emails: [email] } });
-        await seed.close();
+        try { await (await seed.auth.$context).checkSchema?.(); }
+        finally { await seed.close(); }
       });
     }
     backend = await createServer({ dbPath, baseURL, secret,
@@ -108,10 +109,84 @@ const syntheticRsaKeyPair = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const syntheticRsaHeader = { alg: 'RS256', kid: 'synthetic-key', typ: 'JWT' } as const;
 const syntheticRsaJwk = Object.freeze({ ...syntheticRsaKeyPair.publicKey.export({ format: 'jwk' }), kid: syntheticRsaHeader.kid, alg: syntheticRsaHeader.alg, use: 'sig' });
 
-function syntheticGoogle(t: TestContext, onKeys?: () => void) {
-  const { privateKey } = syntheticRsaKeyPair;
-  const header = syntheticRsaHeader;
+function signedIdentity(payload: Record<string, unknown>) {
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const input = encode(syntheticRsaHeader) + '.' + encode(payload);
+  return input + '.' + sign('sha256', Buffer.from(input), syntheticRsaKeyPair.privateKey).toString('base64url');
+}
+
+const apple = { clientId: 'synthetic-web', clientSecret: 'synthetic-only', appBundleIdentifier: 'com.synthetic.form' };
+function syntheticApple(t: TestContext, f: Fixture) {
+  t.mock.method(globalThis, 'fetch', async (url: Parameters<typeof fetch>[0]) => {
+    assert.equal(String(url), 'https://appleid.apple.com/auth/keys');
+    return Response.json({ keys: [syntheticRsaJwk] });
+  });
+  return (nonce: string, overrides: Record<string, unknown> = {}, user: Record<string, unknown> = {}) => {
+    const iat = Math.floor(Date.now() / 1000);
+    const token = signedIdentity({ iss: 'https://appleid.apple.com', aud: apple.appBundleIdentifier,
+      sub: 'apple-member', email, email_verified: true, nonce, iat, exp: iat + 3600, ...overrides });
+    return f.request(socialPath, { provider: 'apple', idToken: { token, nonce, user } });
+  };
+}
+
+test('native Apple checks the bundle, nonce and allowlisted email from the signed identity', t => fixture(async f => {
+  const signIn = syntheticApple(t, f);
+  for (const claims of [{ aud: apple.clientId }, { nonce: 'different' }]) {
+    const refused = await signIn('first', claims);
+    assert.equal(refused.status, 401);
+    assert.equal(refused.headers.has('set-auth-token'), false);
+  }
+  const unlisted = await signIn('unlisted', { email: 'other@synthetic.invalid' }, { email });
+  assert.equal(unlisted.status, 403);
+  assert.equal(unlisted.body.code, 'registration_unavailable');
+  assert.equal(f.backend.db.prepare('SELECT 1 FROM "user"').get(), undefined);
+}, { socialProviders: { apple } }));
+
+test('open social registration accepts a new verified address and refuses phone identities', t => fixture(async f => {
+  const signIn = syntheticApple(t, f);
+  const reserved = await signIn('reserved', { email: 'reserved@phone.form.invalid' });
+  assert.equal(reserved.status, 403);
+  assert.equal(f.backend.db.prepare('SELECT 1 FROM "user"').get(), undefined);
+  const member = await signIn('member', { email: 'new@synthetic.invalid' });
+  assert.equal(member.status, 200, member.text);
+  assert.ok(member.headers.has('set-auth-token'));
+}, { socialProviders: { apple }, registration: { mode: 'open' } }));
+
+test('native Apple resumes onboarding by subject and refuses other identities with the same email', t => fixture(async f => {
+  const signIn = syntheticApple(t, f);
+  const first = await signIn('signup', {}, { email, name: { firstName: 'Synthetic', lastName: 'Member' } });
+  assert.equal(first.status, 200, first.text);
+  const signed = first.headers.get('set-auth-token'); assert.ok(signed);
+  const me = await f.request('/v1/me', undefined, signed);
+  assert.equal(me.status, 200); assert.ok(me.body.accountId);
+  assert.equal(me.body.onboarding.status, 'draft'); assert.equal(me.body.onboarding.step, 'welcome');
+  const patch = slowRequest(f, signed, 'PATCH', '/v1/me/onboarding',
+    { expectedRevision: me.body.onboarding.revision, step: 'name', answers: { name: 'Saved name' } });
+  patch.send();
+  const saved = await patch.answered;
+  assert.equal(saved.status, 200);
+  const draft = await saved.json();
+  assert.equal(draft.answers.name, 'Saved name');
+
+  const collision = await signIn('collision', { sub: 'another-apple-member' });
+  assert.equal(collision.status, 401); assert.equal(collision.headers.has('set-auth-token'), false);
+  const duplicate = await f.request('/api/auth/sign-up/email', { name: 'Member', email, password });
+  assert.equal(duplicate.status, 422); assert.equal(duplicate.body.code, 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL');
+  assert.equal((await f.request('/api/auth/sign-in/email', { email, password })).status, 401);
+  assert.equal(f.backend.db.prepare('SELECT count(*) FROM session').pluck().get(), 1);
+
+  const returning = await signIn('returning');
+  assert.equal(returning.status, 200, returning.text);
+  const next = returning.headers.get('set-auth-token'); assert.ok(next); assert.notEqual(next, signed);
+  const resumed = await f.request('/v1/me', undefined, next);
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.body.accountId, me.body.accountId);
+  assert.deepEqual(resumed.body.onboarding, draft);
+  assert.deepEqual(f.backend.db.prepare('SELECT providerId, accountId FROM account').all(),
+    [{ providerId: 'apple', accountId: 'apple-member' }]);
+}, { socialProviders: { apple } }));
+
+function syntheticGoogle(t: TestContext, onKeys?: () => void) {
   let exchangeToken: string | undefined;
   const keys = t.mock.method(globalThis, 'fetch', async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
     if (String(url) === 'https://oauth2.googleapis.com/token') {
@@ -131,8 +206,7 @@ function syntheticGoogle(t: TestContext, onKeys?: () => void) {
     const payload = { iss: 'https://accounts.google.com', aud: googleConfig.socialProviders.google.clientId,
       azp: 'synthetic-ios', sub: 'synthetic-subject', name: 'Synthetic member', email, email_verified: true,
       iat, exp: iat + 3600, ...overrides };
-    const input = encode(header) + '.' + encode(payload);
-    return input + '.' + sign('sha256', Buffer.from(input), privateKey).toString('base64url');
+    return signedIdentity(payload);
   }
   function proof(nonce: string, overrides: Record<string, unknown> = {}) {
     return { provider: 'google', idToken: { token: signToken({ nonce, ...overrides }), nonce } };
@@ -710,3 +784,55 @@ test('settings open for a person whose sign-in provider sent no name, who can th
   assert.equal((await answered).status, 200);
   assert.equal((await f.request('/v1/me/settings', undefined, token)).body.identity.displayName, 'Added name');
 }));
+
+test('open signup excludes phone identities and keeps the database-backed ten-per-minute limit', () => fixture(async f => {
+  const signup = (email: string) => f.request('/api/auth/sign-up/email', { name: 'Member', email, password });
+  assert.equal((await f.request('/v1/capabilities')).body.authentication.emailPassword.registration, 'open');
+  assert.equal((await signup('reserved@PHONE.form.invalid')).body.error.code, 'reserved_email');
+  const first = await f.signup();
+  await f.request('/v1/me', undefined, first.token);
+  const settings = await f.request('/v1/me/settings', undefined, first.token);
+  assert.deepEqual(settings.body.registration, { mode: 'open' });
+  assert.equal(settings.body.stagedAccountLifecycle.export, false);
+  assert.equal((await signup(email)).body.code, 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL');
+  assert.equal((await f.request('/api/auth/sign-in/email', { email, password: 'wrong' })).body.code, 'INVALID_EMAIL_OR_PASSWORD');
+  for (let attempt = 3; attempt <= 10; attempt++) {
+    assert.equal((await signup(`member${attempt}@synthetic.invalid`)).status, 200);
+  }
+  const limited = await signup('another@synthetic.invalid');
+  assert.equal(limited.status, 429);
+  assert.equal(limited.body.code, 'TOO_MANY_REQUESTS');
+  assert.ok(limited.headers.has('retry-after'));
+  assert.ok(f.backend.db.prepare('SELECT 1 FROM rateLimit WHERE count=10').get());
+}, { registration: { mode: 'open' } }));
+
+test('closed signup explains the restriction without requiring a list', () => fixture(async f => {
+  const denied = await f.request('/api/auth/sign-up/email', { email, name: 'Member', password });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.body.error.code, 'registration_closed');
+}, { registration: { mode: 'closed' } }));
+
+test('the training clock can advance sixteen weeks over HTTP while the signed session stays live', async () => {
+  let time = Date.parse('2024-01-01T10:00:00Z');
+  await fixture(async f => {
+    const { token } = await f.signup();
+    const get = async (path: string) => (await f.request(path, undefined, token)).body;
+    const post = async (path: string, body: unknown, key: string) =>
+      (await f.request(path, body, token, { 'idempotency-key': key })).body;
+    await get('/v1/me');
+    const exerciseId = (await get('/v1/exercises')).items[0].id;
+    const plan = await post('/v1/plans', { name: 'Training', minutes: 30,
+      items: [{ exerciseId, id: 'item', setTarget: 3, repMin: 8, repMax: 10, targetKg: 10 }] }, 'create-plan');
+    assert.equal(plan.createdAt, new Date(time).toISOString());
+    time += 16 * 7 * 86400000;
+    const workout = await post('/v1/workout-sessions', { planId: plan.id, expectedPlanRevision: 1 }, 'start-session');
+    assert.equal(workout.startedAt, new Date(time).toISOString());
+    time += 1800000;
+    const done = await post(`/v1/workout-sessions/${workout.id}/complete`, { expectedRevision: 1 }, 'complete-session');
+    assert.equal(done.completedAt, new Date(time).toISOString());
+    const schedule = await get('/v1/schedule?from=2024-04-22&to=2024-04-22&zone=UTC');
+    assert.equal(schedule.today, '2024-04-22');
+    assert.equal((await get('/v1/stats/trends?zone=UTC')).today, schedule.today);
+    assert.equal(schedule.days[0].status, 'done');
+  }, { clock: () => time });
+});

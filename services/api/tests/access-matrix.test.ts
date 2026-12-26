@@ -100,6 +100,8 @@ const formCheck = { schemaVersion: 1, exerciseKind: 'squat', exerciseLabel: own,
 const everyday: Row[] = [
   { route: 'GET /v1/me', owner: 200 },
   { route: 'GET /v1/me/settings', owner: 200 },
+  { route: 'GET /v1/me/plus-preview', owner: 200, save: (w, v) => { w.previewAccountId = v.accountId; } },
+  { route: 'POST /v1/me/plus-preview', body: w => ({ accountId: w.previewAccountId }), owner: 403 },
   { route: 'GET /v1/me/profile', owner: 200, save: (w, v) => { w.profileRevision = v.revision; } },
   { route: 'PATCH /v1/me/profile', body: w => ({ expectedRevision: w.profileRevision, name: own }), owner: 200 },
   { route: 'GET /v1/me/preferences', owner: 200, save: (w, v) => { w.preferencesRevision = v.revision; } },
@@ -157,13 +159,14 @@ const everyday: Row[] = [
   { route: 'POST /v1/workout-sessions/:sessionId/complete', path: w => `/v1/workout-sessions/${w.sessionId}/complete`, body: w => ({ expectedRevision: w.sessionRevision + 1 }), owner: 200, last: true },
   { route: 'POST /v1/workout-sessions/:sessionId/sets/:setId/void', path: w => `/v1/workout-sessions/${w.sessionId}/sets/${w.setId}/void`,
     body: () => ({ expectedRevision: 2 }), owner: 200, last: true },
-  { route: 'POST /v1/plans/:planId/archive', path: w => `/v1/plans/${w.planId}/archive`, body: () => ({ expectedRevision: 4 }), owner: 200, last: true },
   { route: 'PUT /v1/schedule/template', body: w => ({ expectedRevision: 0, zone, template: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, planId: w.secondPlanId })) }), owner: 200,
     save: (w, v) => { w.scheduleRevision = v.revision; } },
   { route: 'POST /v1/schedule/changes', body: w => ({ expectedRevision: w.scheduleRevision, kind: 'skip', fromDate: addCalendarDays(today, 2) }), owner: 201,
     save: (w, v) => { w.changeId = v.change.id; w.scheduleRevision = v.revision; } },
   { route: 'GET /v1/schedule', path: () => `/v1/schedule?from=${today}&to=${addCalendarDays(today, 6)}`, owner: 200 },
   { route: 'DELETE /v1/schedule/changes/:changeId', path: w => `/v1/schedule/changes/${w.changeId}?expectedRevision=${w.scheduleRevision}`, owner: 200, last: true },
+  // Archiving may also revise the schedule when this plan supplied the original suggestion.
+  { route: 'POST /v1/plans/:planId/archive', path: w => `/v1/plans/${w.planId}/archive`, body: () => ({ expectedRevision: 4 }), owner: 200, last: true },
   { route: 'GET /v1/history', owner: 200 },
   { route: 'GET /v1/stats', owner: 200 },
   { route: 'GET /v1/stats/trends', path: () => `/v1/stats/trends?zone=${zone}`, owner: 200 },
@@ -418,8 +421,8 @@ function answered({ server }: Setting): string[] {
   // `ALL` marks a check that runs before the route itself, except for the two body refusals.
   return [...new Set(all.map(({ method, path }) => `${method} ${path}`))].filter(route => !route.startsWith('ALL ') || route.startsWith('ALL /v1/body/operations') || route === 'ALL /v1/body/*').sort();
 }
-/** Answered without an account: what this server is, signing in, and a receipt that is its own secret. */
-const open_ = ['GET /health', 'GET /v1/capabilities', 'GET /api/auth/*', 'POST /api/auth/*', 'POST /v1/account-deletion/status'];
+/** Answered without an account: public articles, what this server is, signing in, and a receipt that is its own secret. */
+const open_ = ['GET /health', 'GET /v1/library/articles', 'GET /v1/library/articles/:slug', 'GET /v1/capabilities', 'GET /api/auth/*', 'POST /api/auth/*', 'POST /v1/account-deletion/status'];
 function complete(f: Setting, rows: readonly Row[]) {
   const table = new Set(rows.map(row => row.route));
   assert.deepEqual(answered(f).filter(route => !table.has(route) && !open_.includes(route)), [], 'add every new route to the table');
@@ -539,6 +542,8 @@ test('nobody else reaches one account through any route, not even in the same gr
   Object.assign(w, { decisionId: grant.decisionId, retentionGrant: grant, reservationId: randomUUID(), noticeId: randomUUID(), blockId: randomUUID(), requestId: randomUUID(), statusToken: randomBytes(32).toString('base64url') });
   const rows = [...community, ...everyday, ...communityUse, ...activity, ...modules, ...lifecycle, ...exporting];
   complete(f, [...rows, ...results]);
+  assert.deepEqual(await ok('GET', '/v1/library/articles'), { schemaVersion: 1, articles: [] });
+  assert.equal((await f.send('GET', '/v1/library/articles/missing')).status, 404);
   const empty = await shown(f, rows, crowd.stranger);
   await owner(community);
   const enter = (name: Name, token: string) => ok('POST', '/v1/community/invitations/join', crowd[name], { token, alias: `${name} alias`, membershipDisclosureAccepted: true }, { 'idempotency-key': token.slice(0, 20) });

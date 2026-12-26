@@ -215,12 +215,21 @@ the resulting `launch.png` before claiming that the initial screen rendered.
 
 ## Server build
 
-Build and start the API from this repository alone, with Node 24 or later:
+Follow [Your first server](services/api/first-server.md) for settings, account deletion, startup and backups on Linux.
+To build and start the API from this repository alone, use Node 24 or later and export the
+[required settings](services/api/README.md#runtime-configuration).
 
 ```sh
 cd services/api
 npm ci
 npm run build:server
+```
+
+If you set `FORM_ACCOUNT_DELETION`, set up the ledger before `--check-config` or startup.
+Use `node dist/src/cli.js --set-up-account-deletion --first-time` only if these accounts have never had deletion
+enabled. For existing ledgers and recovery, follow [Account deletion](services/api/README.md#account-deletion).
+
+```sh
 node dist/src/cli.js --check-config
 FORM_RELEASE_ID="$(git rev-parse --short=12 HEAD)" npm start
 ```
@@ -228,9 +237,29 @@ FORM_RELEASE_ID="$(git rev-parse --short=12 HEAD)" npm start
 `build:server` compiles only the server into `dist/`. `npm run build` also builds two research
 files from private inputs, so outside the private Form repository it stops after compiling.
 A server without those files runs, but reports its research answers as unavailable.
-Set the required settings first; `services/api/README.md` lists them. `--check-config` names
-a wrong setting, or a database or ledger the server would refuse, without starting anything. `/health` returns `FORM_RELEASE_ID` as `release`,
-or `unknown` when it isn't set.
+`--check-config` reports a wrong setting or a database or ledger the server would refuse, without starting
+the service. `/health` returns `FORM_RELEASE_ID` as `release`, or `unknown` when it isn't set.
+
+## Schedule rollout and rollback
+
+The first schedule change, undo, weekly save or plan archive after this release rewrites that
+account's `documents` row of kind `schedule` with new fields. There is no SQL migration.
+
+1. **Deploy the API first.** Installed apps keep working. An app that loaded a suggested schedule
+   before the deploy may be asked to load it once more.
+2. **Then release the app** with the Your week screen. On an older API that screen says it isn't available yet.
+
+**Rolling the API back:** the previous server refuses a rewritten schedule with
+`503 stored_schedule_invalid`, for both reads and changes. It leaves the row untouched. Other
+accounts, plans and workouts are unaffected. List the affected accounts with:
+
+```sql
+SELECT account_id FROM documents WHERE kind='schedule' AND json_type(data,'$.fixed') IS NOT NULL;
+```
+
+**Recovery:** deploy this release again; the schedules open as they were. Prefer that to editing
+rows. `document_revisions` still holds each schedule as it was before the rewrite, but restoring
+one drops every later change, so it needs its own approval and a verified backup.
 
 ## Local shipping hooks
 
@@ -283,7 +312,7 @@ Open Form, choose **Continue with email**, then create an account with `test1@sy
 to `test10@synthetic.invalid` and a password of 12 characters or more. Other addresses are refused.
 On the injury question, choose **Continue** with nothing ticked to get a starter plan: **Skip** means
 not answered, and Form then makes none. The app has its JavaScript inside, so Metro is
-not needed. Starter plans are on; sign-in with Apple, Google or a phone number is not set up.
+not needed. Starter plans are on; sign-in with Apple, Google, Facebook or a phone number is not set up.
 
 **On an iPhone, without TestFlight.**
 

@@ -36,12 +36,14 @@ What a person can see in the Form app (`apps/form`): every screen, sheet and in-
 | `EXPO_PUBLIC_FORM_ADAPTIVE_COACH=1` | The adaptive coach on the Coach tab |
 | `EXPO_PUBLIC_FORM_ADAPTIVE_CHANGES=1` (with the one above) | Reviewing and applying plan changes |
 | `EXPO_PUBLIC_FORM_GUIDED_PHOTOS=1` (iPhone) | Body Scan |
-| `EXPO_PUBLIC_FORM_MEMBERSHIP=<sandbox configuration>` (iPhone) | The membership screen |
+| `EXPO_PUBLIC_FORM_MEMBERSHIP=<sandbox configuration>` (iPhone) | Sandbox purchases on the membership screen |
 | `EXPO_PUBLIC_FORM_APPLE_HEALTH=1` (with a build and server that include Apple Health) | The Apple Health screen and its sync |
 | `EXPO_PUBLIC_FORM_ACTIVITY=1` (with a server that has activity on) | Logging activity done outside a Form session |
 | `EXPO_PUBLIC_FORM_NEW_PLAN=1` (with a server that has starter plans on) | New plan from your details, on Today |
 
-Phone, Apple and Google sign-in, password reset, changing email, account deletion and account export depend on what the server says it offers, not on a build switch.
+Phone, Apple, Google and Facebook sign-in, password reset, changing email, account deletion and account export depend on what the server says it offers, not on a build switch. Google and Facebook also need their iPhone module set up in the build.
+
+On iPhone, [Membership](membership.md) also opens for accounts the server approves for a no-charge Form Plus preview, even without the sandbox switch.
 
 The policy links and the agreement sentence need `FORM_SITE_URL`, which BUILD.md asks of a release; a build without it shows neither.
 
@@ -91,3 +93,26 @@ Entries were written from source at the revision in `surfaces.json`. No screen w
 ## Entry format
 
 Each entry in `surfaces.json` has `id`, `kind`, `title`, `area`, `sourceAnchors` (the first is the file that draws it), `selectors` (test ids; a trailing `*` is a built suffix), `entryPoints`, `states`, `variants`, `mounted` (`yes`, `partial`, `switch`, `gallery-only` or `no`), `evidence` and `doc`, and may have `screen`, `switch`, `notes` and `accessibleNames`.
+
+## Saved layouts on iPhone
+
+[Today and the Training tabs](today.md) and [Progress and History](progress.md)
+also support a saved v2 layout. With a synthetic signed-in account, save a
+custom screen and include its destination and History in navigation. Bring the
+app back to the foreground. The custom tab uses the saved label or screen title
+and opens `screen-custom`. Its heading (`a-custom-title`) uses the full title.
+Visible Today and Progress blocks appear in saved order. History opens
+`screen-history` directly. Progress returns to totals when both tabs are present.
+
+[TrainingSlot](../src/features/training/TrainingSlot.tsx) keeps the current
+layout while a workout is open or changes are waiting to save. The
+[provider](../src/features/shared/customization/provider.tsx) applies colors,
+lettering and figure selection within the signed-in session. An unavailable
+figure renderer falls back to the paper figure. A failed refresh retains the
+previous layout. A new account starts from its own defaults.
+
+The [Studio sync journey](../e2e/maestro/08-studio-sync.yaml) runs last in the
+[synthetic simulator suite](../../../BUILD.md#synthetic-installed-app-journeys).
+It saves from a second session while the app is backgrounded, then checks
+Numbers, Studio summary, Ask Coach and History. The driver owns the disposable
+database and simulator cleanup. Installed-app execution remains unverified.

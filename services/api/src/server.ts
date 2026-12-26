@@ -9,11 +9,15 @@ import { cors } from 'hono/cors';
 import { z } from 'zod';
 import { getMigrations } from 'better-auth/db/migration';
 import { createAuth, type SocialProviders } from './auth.js';
+import { nativeFacebookAvailable } from './credentials/facebook.js';
 import { nativeGoogleAvailable } from './credentials/google.js';
 import { credentialAuthProxy } from './credentials/proxy.js';
 import { credentialMailFor, type CredentialMailPort } from './credentials/mail.js';
 import { Domain } from './domain.js';
+import { plusPreviewAccounts, plusPreviewSkip } from './plus-preview.js';
+import { strictJson } from './runtime-modules/configuration.js';
 import { createGroundedAnswerHost } from './integration/grounded-answer.js';
+import { liveRoutes, openLiveSessions, type LiveConfiguration } from './voice-coaching/realtime/routes.js';
 import { createStandardCoachingRoutes } from './integration/standard-coaching/routes.js';
 import type { StandardCoachingConfiguration } from './integration/standard-coaching/composition.js';
 import { readPackagedFormFollowupProjection, type PackagedFormFollowupProjection } from './grounding/packaged-form-artifact.js';
@@ -35,6 +39,9 @@ import { createMovementAssessmentRoutes, createMovementAssessments, isMovementAs
 import { createManualMeasurements, type ManualMeasurements } from './body/measurements.js';
 import { authSecretConfiguration, browserOriginsConfiguration, clientAddressReader, nonBlankSecret, type TrustedProxyConfiguration } from './configuration.js';
 import { mountActivityRoutes } from './activity/routes.js';
+import { mountLibraryRoutes } from './library/routes.js';
+import { loadLibrary } from './library/loader.js';
+import { setting } from './startup-settings.js';
 import { mountScheduleRoutes } from './schedule/index.js';
 import { mountUiCustomizationRoutes } from './ui-customization/index.js';
 import { mountCustomExerciseRoutes } from './custom-exercises/index.js';
@@ -79,6 +86,9 @@ const deletionRetryMs = 5 * 60 * 1000;
 export type SourceTrainingConfiguration = Pick<SourceTrainingFeedbackBindings, 'registrationWithinWrite' | 'retentionAllowedWithinWrite'>;
 export type ServerConfig = {
   runtimeOwner?: RuntimeOwner;
+  /** Training and account data only. Authentication and session expiry always use live time. */
+  clock?: () => number;
+  libraryRoot?: string;
   publicStagedLifecycleEnabled?: boolean;
   accountDeletion?: AccountDeletionConfiguration & { report?: AccountDeletionReport };
   sourceRequestFactories?: SourceRequestFactoryConfiguration;
@@ -96,6 +106,7 @@ export type ServerConfig = {
   sourceAccountClosure?: SourceClosureConfiguration;
   sourceGroundedAnswers?: { projectionBytes: Uint8Array };
   sourceStandardCoaching?: StandardCoachingConfiguration;
+  liveCoaching?: LiveConfiguration;
   /** Coaching usage limits. Absent means no limits are configured and nothing is counted. */
   usageLimits?: UsageLimitsSettings;
   moduleMigrations?: { activity: Migration; community: Migration; additions?: CommunityAdditiveMigrations };
@@ -110,8 +121,10 @@ export type ServerConfig = {
   trustedProxy?: TrustedProxyConfiguration;
   socialProviders?: SocialProviders;
   webRoot?: WebRootConfiguration;
+  requireFormPlus?: boolean;
   credentialMail?: CredentialMailPort;
   promos?: s.PromoDefinition[];
+  plusPreviewAccountIds?: readonly string[];
   grok?: GrokConfig;
   phone?: PhoneConfiguration;
   applePurchases?: AppleSandboxConfiguration;
@@ -119,15 +132,17 @@ export type ServerConfig = {
   appleSandboxCheckout?: boolean;
   testCommerce?: TestCommerceConfiguration;
 };
-type Env = { Variables: { accountId: string; authUserId: string; accountContext: AccountContext; activityContext: AccountContext } };
+type Env = { Variables: { accountId: string; authUserId: string; accountContext: AccountContext; activityContext: AccountContext; deletionHistoryOnly?: boolean } };
 type ApiContext = Context<Env>;
 export function createSubjectEligibilityProvider(db: Sqlite, actor: AccountContext): (accountId: string) => AdultEligibility {
   return accountId => subjectEligibility(db, actor, accountId);
 }
-async function body<T>(c: ApiContext, schema: z.ZodType<T>): Promise<T> {
+async function body<T>(c: ApiContext, schema: z.ZodType<T>, syntax: 'json' | 'strict' = 'json'): Promise<T> {
   if (c.req.header('content-type')?.split(';')[0]?.trim() !== 'application/json') throw new DomainError(415, 'json_required');
   let value: unknown;
-  try { value = await c.req.json(); } catch { throw new DomainError(400, 'invalid_json'); }
+  try {
+    value = syntax === 'strict' ? strictJson(new TextDecoder('utf-8', { fatal: true }).decode(await c.req.arrayBuffer())) : await c.req.json();
+  } catch { throw new DomainError(400, 'invalid_json'); }
   const result = schema.safeParse(value);
   if (!result.success) throw new DomainError(422, 'invalid_request', 'Check the submitted fields.', result.error.issues.map(x => ({ path: x.path, message: x.message })));
   return result.data;
@@ -138,6 +153,7 @@ function isPublicLifecyclePath(path:string):boolean {
 function isTrainingFeedbackPath(path: string): boolean {
   return path === '/v1/training-feedback' || path.startsWith('/v1/training-feedback/');
 }
+const workspacePath = /^\/v1\/(?:plans|workouts|workout-sessions|history|stats|training-stats|trends|schedule|exercises|coach|coaching|transcriptions|adaptive|me\/(?:custom-exercises|ui-customization))(?:\/|$)/;
 function isBugReportPath(path: string): boolean {
   return path === '/v1/bug-reports' || path.startsWith('/v1/bug-reports/');
 }
@@ -149,6 +165,7 @@ export async function createServer(config: ServerConfig): Promise<FormServer> {
   catch(error) { if(config.runtimeOwner) { try { config.runtimeOwner.close(false); } catch(closeError) { throw new AggregateError([error,closeError],'Server start and owner close failed'); } } throw error; }
 }
 async function createServerCandidate(config: ServerConfig): Promise<FormServer> {
+  const library = setting('FORM_LIBRARY_ROOT', () => loadLibrary(config.libraryRoot));
   const clientAddress = clientAddressReader(config.trustedProxy);
   if (config.adaptiveChanges === true && !config.reviewedAdaptive && !config.sourceAdaptive)
     throw new Error('Adaptive changes require a trusted review source');
@@ -186,9 +203,12 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   const trustedOrigins = [...new Set([url.origin, 'formprivacy://', ...browserOrigins])];
   const registration = s.registration.parse(config.registration ?? { mode: 'closed' });
   const promos = z.array(s.promoDefinition).max(100).parse(config.promos ?? []);
+  const previewAccounts = new Set(plusPreviewAccounts.parse(config.plusPreviewAccountIds));
   if (config.grok && (config.grok.allowCloudRequests !== true || !config.grok.apiKey || config.grok.apiKey.length > 8192))
     throw new Error('Grok requires explicit cloud-request enablement and a supplied bounded key');
   const usageSettings = config.usageLimits ? parseUsageLimitsSettings(config.usageLimits) : undefined;
+  if (config.liveCoaching && (!config.lifecycle || (usageSettings && config.liveCoaching.mode === 'accept')))
+    throw new Error('Live coaching requires lifecycle storage and cannot accept sessions with usage limits enabled');
   if (usageSettings && !config.lifecycle) throw new Error('Usage limits require account lifecycle storage');
   const phone = config.phone ? phoneConfiguration.parse(config.phone) : undefined;
   if (config.appleLifecycle && (!config.applePurchases || !config.lifecycle || config.testCommerce))
@@ -233,10 +253,12 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
   try { storage = closure ?? await openStorage(config.dbPath, selectedMigrations, config.sourceReportedLoad, config.sourceManualRetention,
     undefined, undefined, undefined, undefined, !!config.accountDeletion); }
   catch(error) { runtime?.close(false); throw error; }
+  const clock = config.clock ?? Date.now;
   const db = storage.db, domain = new Domain(db, ['usage-bug-training-feedback-and-source-prescription',
     'usage-bug-training-feedback-source-prescription-and-board-correction'].includes(config.sourceAccountModules?.modules ?? '')
-    ? { sourcePrescription: 'selected-migration-19', ...(config.sourceReportedLoad ? { sourceReportedLoad: config.sourceReportedLoad } : {}) } : {});
+    ? { sourcePrescription: 'selected-migration-19', ...(config.sourceReportedLoad ? { sourceReportedLoad: config.sourceReportedLoad } : {}) } : {}, previewAccounts, clock);
   let nutrition: NutritionController | undefined;
+  let liveSessions: ReturnType<typeof openLiveSessions> | undefined;
   try {
     runtime?.attachMain(db);
     const lifecycleLedger = config.lifecycle && (config.accountDeletion ? ledgerForDatabase(db, config.lifecycle.ledger) : config.lifecycle.ledger);
@@ -249,7 +271,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       : createRetainedNutritionController({ lifecycle: bindings,
       ...(config.sourceNutritionConversations ? { projectionBytes: config.sourceNutritionConversations.projectionBytes } : {}) });
     runtime?.stage('server:factories');
-    const factoryInput = {db, lifecycle:bindings, purgeReadiness:writer.purgeReadiness, subjectEligibilityFor:(actor:AccountContext)=>createSubjectEligibilityProvider(db,actor)};
+    const communityDeletion = config.accountDeletion?.community === true;
+    const factoryInput = {db, lifecycle:bindings, purgeReadiness:writer.purgeReadiness, subjectEligibilityFor:(actor:AccountContext)=>createSubjectEligibilityProvider(db,actor),
+      ...(communityDeletion ? { communityDeletion: writer } : {})};
     const runtimeFactories=runtime?createRuntimeRequestFactories({...factoryInput,owner:runtime}):undefined;
     const requestFactories = runtimeFactories ?? (config.sourceRequestFactories ? createSourceRequestFactories({ ...factoryInput,
       configuration: config.sourceRequestFactories, subjectEligibilityFor: actor => createSubjectEligibilityProvider(db, actor) }) : undefined);
@@ -285,8 +309,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(requestFactories?.activity ? { activity: requestFactories.activity } : {}),
       registrationWithinWrite: config.sourceTraining.registrationWithinWrite,
       retentionAllowedWithinWrite: config.sourceTraining.retentionAllowedWithinWrite } : undefined;
-    const activeEntitlements = (actor: AccountContext): string[] => [...new Set([...domain.entitlements(actor.accountId).active,
-      ...(commerce ? commerce.entitlements(actor) : purchases.entitlements(actor.accountId)).active])];
+    const requireFormPlus = !!config.webRoot || config.requireFormPlus === true;
+    const entitlements = (actor: AccountContext) => {
+      const promo = domain.entitlements(actor.accountId);
+      const paid = commerce ? commerce.entitlements(actor) : purchases.entitlements(actor.accountId);
+      return { grants: [...promo.grants, ...paid.grants], active: [...new Set([...promo.active, ...paid.active])] };
+    };
+    const activeEntitlements = (actor: AccountContext) => entitlements(actor).active;
     const usageLimits = usageSettings ? bindUsageLimits(db, usageSettings, activeEntitlements) : undefined;
     const lifecycleAccountModules = config.lifecycle && (config.sourceAccountModules ||
       [...usageOwnedTables, ...bugIntakeOwnedTables].some(tableInstalled)) ? createSourceAccountModules(db, bindings, training, usageLimits) : undefined;
@@ -294,7 +323,9 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const accountModules = config.sourceAccountModules ? lifecycleAccountModules : undefined;
     const trainingAdapters = config.lifecycle && [...progressComparisonOwnedTables, ...feedbackOwnedTables].some(tableInstalled)
       ? createSourceTrainingLifecycleAdapters(db, domain, writer) : [];
-    const factoryAdapters = (lifecycleFactories?.adapters ?? []).map(adapter => config.accountDeletion && adapter.category === 'community' ? createCommunityHoldAdapter(db) : adapter);
+    if (communityDeletion && !lifecycleFactories) throw new DomainError(503, 'community_restore_schema_unavailable');
+    const factoryAdapters = (lifecycleFactories?.adapters ?? []).map(adapter =>
+      config.accountDeletion && !communityDeletion && adapter.category === 'community' ? createCommunityHoldAdapter(db) : adapter);
     const adapters = [...suppliedAdapters, ...factoryAdapters, ...(bodyMeasurements ? [writer.guardLifecycleAdapter(bodyMeasurements.lifecycleAdapter)] : []),
       ...(lifecycleAccountModules?.adapters ?? []), ...trainingAdapters, ...derivedAdapters, ...moduleAdapters,
       ...(coachAdapter ? [coachAdapter] : []), ...(commerce ? [commerce.lifecycleAdapter] : [])];
@@ -314,6 +345,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(config.socialProviders ? { socialProviders: config.socialProviders } : {}), ...(phone ? { phone } : {}),
       ...(config.credentialMail ? { credentialMail: config.credentialMail } : {}) });
     const providers = Object.entries(config.socialProviders ?? {}).filter(([, provider]) => !!provider).map(([name]) => name);
+    const nativeFacebook = config.socialProviders?.facebook && nativeFacebookAvailable(await auth.$context);
     runtime?.stage('server:auth-schema');
     const schema = await getMigrations(auth.options);
     if (schema.toBeCreated.length || schema.toBeAdded.length || schema.unsafeChanges.length || schema.schemaProblems.length)
@@ -377,6 +409,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     });
     app.notFound(c => c.json({ error: { code: 'not_found', message: 'not_found' } }, 404));
     app.get('/health', c => c.json({ status: 'ok', service: 'form-api', release: config.release ?? 'unknown', schemaVersion: (db.prepare('SELECT MAX(version) AS version FROM form_migrations').get() as { version: number }).version }));
+    mountLibraryRoutes(app, library);
     app.get('/v1/capabilities', c => c.json({
       runtimeModules:runtimeReadiness(),
       authentication: {
@@ -386,7 +419,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
           ? { status: 'configured_unverified', ...(nativeGoogleAvailable(config.socialProviders.google) ? { nativeChallenge: 'nonce-v1' } : {}) }
           : { status: 'unconfigured' },
         apple: { status: config.socialProviders?.apple ? 'configured_unverified' : 'unconfigured' },
-        facebook: { status: config.socialProviders?.facebook ? 'configured_unverified' : 'unconfigured' },
+        facebook: { status: config.socialProviders?.facebook ? 'configured_unverified' : 'unconfigured',
+          ...(nativeFacebook ? { nativeChallenge: 'nonce-v1' } : {}) },
         phone: { status: phone ? 'configured_unverified' : 'unconfigured' },
         session: { transport: 'signed_bearer_or_cookie', expiresInSeconds: 604800 },
       },
@@ -429,7 +463,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       assertPrincipalActive(db, session.user.id);
       c.set('authUserId', session.user.id);
       if (['/v1/body/', '/v1/community/', '/v1/activity/', '/v1/nutrition/conversations/', '/v1/coaching/standard/'].some(prefix => c.req.path.startsWith(prefix)) ||
-          isMovementAssessmentPath(c.req.path) || isTrainingFeedbackPath(c.req.path) || (accountModules && isBugReportPath(c.req.path))) {
+          (liveSessions && c.req.path === '/v1/coaching/live/session') || isMovementAssessmentPath(c.req.path) || isTrainingFeedbackPath(c.req.path) || (accountModules && isBugReportPath(c.req.path))) {
         const mapping = db.prepare('SELECT id FROM form_accounts WHERE auth_user_id=?').get(session.user.id) as { id: string } | undefined;
         if (!mapping) throw new DomainError(403, 'account_not_initialized');
         c.set('accountId', mapping.id);
@@ -441,6 +475,13 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       }).immediate());
       c.set('accountContext', Object.freeze({ accountId: c.get('accountId'), authUserId: session.user.id, sessionId: session.session.id, epoch: assertAccountActive(db, c.get('accountId')) }));
       assertActive(db, c.get('accountContext'));
+      if (requireFormPlus && workspacePath.test(c.req.path) && !activeEntitlements(c.get('accountContext')).includes('form_plus')) {
+        // Before confirming deletion, the native app pages through workout IDs and statuses to clear pending sets on the device.
+        const deletionListing = deletionOpen && c.req.method === 'GET' && c.req.path === '/v1/history' && c.req.query('limit') === '50' &&
+          db.prepare("SELECT 1 FROM account_deletion_requests WHERE account_id=? AND phase='awaiting_reauthentication'").get(c.get('accountId'));
+        if (!deletionListing) return c.json({ error: 'subscription_required', entitlement: 'form_plus' }, 402);
+        c.set('deletionHistoryOnly', true);
+      }
       await next();
     });
     app.route('/v1/coaching/standard', createStandardCoachingRoutes<Env>({
@@ -448,6 +489,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(config.sourceStandardCoaching ? { configuration: config.sourceStandardCoaching } : {}),
       ...(usageLimits && lifecycleAccountModules ? { ledger: { usage: lifecycleAccountModules.usage, trusted: lifecycleAccountModules.trusted } } : {}),
     }));
+    if (config.liveCoaching) {
+      liveSessions = openLiveSessions(config.liveCoaching, config.dbPath, config.secret, bindings);
+      app.route('/v1/coaching/live', liveRoutes<Env>(liveSessions, c => c.get('accountContext')));
+    }
     if (usageLimits && lifecycleAccountModules) app.route('/v1/usage', createUsageStatusRoutes<Env>({
       context: c => c.get('accountContext'), usage: lifecycleAccountModules.usage }));
     app.route('/v1/training-feedback', createTrainingFeedbackRoutes<Env>({
@@ -490,7 +535,8 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     }});
     boardRoutes.all('*',c=>c.json({error:{code:'not_found'}},404)); boardApp.route('/v1/community/board',boardRoutes);
     const parentApp=new Hono<ChildEnv>(); parentApp.use('*', errorLog.observe);
-    parentApp.route('/v1/community',createCommunityRoutes({context:childContext,serviceFor:actor=>{
+    const ownershipTransfers = communityDeletion && deletionOpen;
+    parentApp.route('/v1/community',createCommunityRoutes({context:childContext,ownershipTransfers,serviceFor:actor=>{
       if(!requestFactories) throw new DomainError(503,'community_unavailable'); return requestFactories.serviceFor(actor);
     }}));
     const extensionApp=new Hono<ChildEnv>(); extensionApp.use('*', errorLog.observe);
@@ -498,7 +544,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       if(!requestFactories) throw new DomainError(503,'community_extension_unavailable'); return requestFactories.extensionFor(actor);
     }}));
     app.all('/v1/community/*',c=>{
-      const path=c.req.path.slice('/v1/community'.length), namespace=communityNamespace(path,c.req.method);
+      const path=c.req.path.slice('/v1/community'.length), namespace=communityNamespace(path,c.req.method,ownershipTransfers);
       if(!namespace) return c.json({error:{code:'not_found'}},404);
       if((runtime || config.sourceRequestFactories?.communityModules==='b2-b4-b5') &&
         !config.sourceRequestFactories?.communityExtension?.textModeration && requiresTextPort(path,c.req.method)) throw new DomainError(503,'community_text_moderation_unavailable');
@@ -550,10 +596,10 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     const preparation = config.sourceFirstPlan ??
       (config.starterFirstPlan === true ? createStarterPreparation(domain) : undefined);
     const firstPlan = createFirstPlanHost(domain, preparation, { writer, afterPlanWriteWithinWrite, starter: !config.sourceFirstPlan });
-    mountScheduleRoutes(app, { domain, writer, context: c => c.get('accountContext'), afterPlanWriteWithinWrite });
+    mountScheduleRoutes(app, { domain, writer, clock, context: c => c.get('accountContext'), afterPlanWriteWithinWrite });
     mountUiCustomizationRoutes(app, { domain, writer, context: c => c.get('accountContext') });
     mountCustomExerciseRoutes(app, { domain, writer, context: c => c.get('accountContext') });
-    if (!closure) mountCoachRoutes(app, { domain, writer, context: c => c.get('accountContext'),
+    if (!closure) mountCoachRoutes(app, { domain, writer, clock, context: c => c.get('accountContext'),
       afterPlanWriteWithinWrite, listExercises: accountId => domain.exercises(accountId) });
     const changed = <T>(c: ApiContext, effect: () => T, sources: (result: T) => readonly FeedbackSourceKey[]): T => {
       const actor = Object.freeze({ ...c.get('accountContext') });
@@ -568,7 +614,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       ...(firstPlan.pending(account(c)) ? { firstPlanPending: true } : {}) }));
     app.get('/v1/me/settings', c => {
       const offer = deletionOffer(account(c), c.get('authUserId')), initiation = publicExport || offer === 'offered';
-      return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
+      return c.json({ ...readAccountSettings(db, account(c), c.get('authUserId'), offer), registration: { mode: registration.mode }, runtimeModules:runtimeReadiness(), stagedAccountLifecycle: {
         status: publicLifecycle ? 'configured_unverified' : 'unavailable', initiation, passwordActionReauthentication: initiation,
         phoneActionReauthentication: false, oauthActionReauthentication: false, wholeAccountDeletionComplete: offer === 'offered', exportMaxBytes: ACCOUNT_EXPORT_MAX_BYTES, export: publicExport, billingCancellation: 'not_performed' } });
     });
@@ -614,6 +660,17 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
       c.header('Content-Disposition', 'attachment; filename="form-account-export.json"');
       assertActive(db, actor);
       return c.body(result.json);
+    });
+    app.get('/v1/me/plus-preview', c => {
+      const preview = domain.plusPreview(account(c));
+      // A first plan needs workspace access. Let invited clients offer Skip before setup on gated servers.
+      return c.json(requireFormPlus && preview.eligible && !preview.skipped
+        ? { ...preview, requiresPlus: true } : preview);
+    });
+    app.post('/v1/me/plus-preview', async c => {
+      const input = await body(c, plusPreviewSkip, 'strict');
+      const actor = c.get('accountContext');
+      return c.json(bindings.withActiveWrite(actor, () => domain.skipPlusPreview(actor.accountId, input, c.req.header('idempotency-key'))));
     });
     app.get('/v1/me/profile', c => c.json(domain.document(account(c), 'profile')));
     app.patch('/v1/me/profile', async c => { const input = await body(c, s.profilePatch);
@@ -724,18 +781,18 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     app.get('/v1/history', c => {
       const limit = z.coerce.number().int().min(1).max(50).parse(c.req.query('limit') ?? '20');
       const before = c.req.query('before'); if (before) z.string().min(1).max(256).parse(before);
-      return c.json(domain.history(account(c), limit, before));
+      const page = domain.history(account(c), limit, before);
+      if (c.get('deletionHistoryOnly'))
+        return c.json({ items: page.items.map(({ id, status }) => ({ id, status })), nextBefore: page.nextBefore });
+      return c.json(page);
     });
     app.get('/v1/stats', c => c.json(domain.stats(account(c))));
-    app.route('/v1/stats', createTrainingStatsRoutes<Env>({ db, context: c => { const actor = c.get('accountContext'); assertActive(db, actor); return actor; } }));
+    app.route('/v1/stats', createTrainingStatsRoutes<Env>({ db, now: clock, context: c => { const actor = c.get('accountContext'); assertActive(db, actor); return actor; } }));
     app.get('/v1/exercises/:exerciseId/cue-preferences', c => c.json(withActiveWrite(db, c.get('accountContext'), () => domain.cues(account(c), id(c, 'exerciseId')))));
     app.patch('/v1/exercises/:exerciseId/cue-preferences', async c => { const input = await body(c, s.cuePatch);
       return c.json(withActiveWrite(db, c.get('accountContext'), () => domain.patchCues(account(c), id(c, 'exerciseId'), input))); });
     app.get('/v1/entitlements', c => {
-      const promo = domain.entitlements(account(c));
-      const paid = commerce ? commerce.entitlements(c.get('accountContext')) : purchases.entitlements(account(c));
-      return c.json({ accountId: account(c), appAccountToken: account(c), grants: [...promo.grants, ...paid.grants],
-        active: [...new Set([...promo.active, ...paid.active])], purchases: capabilities() });
+      return c.json({ accountId: account(c), appAccountToken: account(c), ...entitlements(c.get('accountContext')), purchases: capabilities() });
     });
     app.post('/v1/promo-redemptions', async c => {
       const input = await body(c, s.promoRedemption);
@@ -851,15 +908,15 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
         };
         return app.fetch(new Request(request.url, init));
       }, stop: async waitMs => {
-        stopping=true; stopCancellations();
-        for(const end=performance.now()+waitMs; activeRequests && performance.now()<end;) await delay(20);
+        stopping=true; stopCancellations(); liveSessions?.drain();
+        for(const end=performance.now()+waitMs; (activeRequests || liveSessions?.pending) && performance.now()<end;) await delay(20);
         // A request that never ends must not keep the server from starting again. Once the database is closed it can save nothing.
-        if(closing) return; closing=true; clearInterval(deletionTimer); nutrition?.close(); finishOwnTurns();
+        if(closing) return; closing=true; clearInterval(deletionTimer); liveSessions?.close(); nutrition?.close(); finishOwnTurns();
         if(runtime) runtime.close(true); else if(db.open) db.close();
       }, close: (clean=true) => {
-        if(closing) return; closing=true; stopCancellations(); clearInterval(deletionTimer); nutrition?.close(); if(clean) finishOwnTurns();
+        if(closing) return; closing=true; stopCancellations(); clearInterval(deletionTimer); liveSessions?.close(); nutrition?.close(); if(clean) finishOwnTurns();
         if(activeRequests) { runtime?.close(false); if(db.open) db.close(); throw new Error('Requests must drain before clean close'); }
         if(runtime) runtime.close(clean); else if(db.open) db.close();
       } };
-  } catch (error) { nutrition?.close(); if(runtime) runtime.close(false); else if(db.open) db.close(); throw error; }
+  } catch (error) { liveSessions?.close(); nutrition?.close(); if(runtime) runtime.close(false); else if(db.open) db.close(); throw error; }
 }

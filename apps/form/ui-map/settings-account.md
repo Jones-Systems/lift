@@ -18,7 +18,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Shipped
 - Source: [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx)
 - States: loading settings; settings error; mode known; mode unknown; mode pending; preference write notice; session actions; other devices signed out; reminders on, off or not available; notifications turned off for Form; account deletion offered or explained; Facebook listed as a connected sign-in method
-- Test ids: `screen-settings` `a-settings-title` `a-settings-identity` `a-row-name` `a-row-age` `a-row-body` `a-row-experience` `a-row-goals` `a-row-injury` `a-row-plans` `a-row-schedule` `a-row-equipment` `a-row-coach` `a-row-baseline` `a-row-cues` `a-unit-load` `a-unit-load-*` `a-unit-height` `a-unit-height-*` `a-reminders` `a-reminders-footnote` `a-reminders-times` `a-reminders-denied` `a-reminders-open-settings` `a-reminders-unknown` `a-reminders-retry` `a-row-privacy` `a-row-body-assessment` `a-row-access` `a-revoke-others` `a-revoke-all` `a-sign-out` `a-deletion-status` `a-back` `a-row-deletion` `a-mode-*` `a-row-sign-in-emailPassword` `a-row-health`
+- Test ids: `screen-settings` `a-settings-title` `a-settings-identity` `a-row-name` `a-row-age` `a-row-body` `a-row-experience` `a-row-goals` `a-row-injury` `a-row-plans` `a-row-week` `a-row-schedule` `a-row-equipment` `a-row-coach` `a-row-baseline` `a-row-cues` `a-unit-load` `a-unit-load-*` `a-unit-height` `a-unit-height-*` `a-reminders` `a-reminders-footnote` `a-reminders-times` `a-reminders-denied` `a-reminders-open-settings` `a-reminders-unknown` `a-reminders-retry` `a-row-privacy` `a-row-body-assessment` `a-row-access` `a-revoke-others` `a-revoke-all` `a-sign-out` `a-deletion-status` `a-back` `a-row-deletion` `a-mode-*` `a-row-sign-in-emailPassword` `a-row-health`
 
 ## App experience (Basic or Advanced) switch
 
@@ -75,17 +75,17 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: rows; banner; signing out
 - Test ids: `screen-account` `a-account-title` `a-row-plans` `a-row-coach` `a-row-cues` `a-row-body` `a-row-injury` `a-row-body-assessment` `a-row-access` `a-delete-status` `a-sign-out` `a-back`
-- Note: Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets.
+- Note: Reached only when a host passes `openEdit`, which the app does not. Settings reuses its three sheets. The plan count includes non-archived plans in newer formats.
 
 ## Form access
 
 - Map id: `account.access`
-- How you get there: Settings > Form access; With the membership switch on: Settings > Redeem a code
+- How you get there: Settings > Form access; Settings > Redeem a code when Membership is available
 - Reachable: Shipped
 - Source: [features/account/AccountScreens.tsx](../src/features/account/AccountScreens.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
 - States: active; redeem; redeeming; error; code used but access not loaded (Try again)
 - Test ids: `screen-access` `a-access-title` `a-access-active` `a-access-error` `a-code-field` `a-redeem` `a-see-memberships` `a-row-promo`
-- Note: With the membership switch on, Settings > Form access opens the membership screen instead. The back button names the screen it was opened from.
+- Note: When Membership is available, Settings > Form access opens Membership instead. The back button names the screen it was opened from.
 
 ## Delete account and deletion status
 
@@ -152,6 +152,52 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Reachable: Shipped
 - Source: [settings/DetailSheets.tsx](../src/settings/DetailSheets.tsx)
 - Test ids: `a-goals-sheet` `a-goals-close`
+
+## Your week
+
+- Map id: `week.main`
+- How you get there: Settings > Training > Your week
+- Reachable: Shipped
+- Source: [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
+- States: loading; this week and next; six weeks; unavailable; update needed; last loaded week; retry; undo latest change
+- Test ids: `screen-your-week` `a-week-title` `a-week-row-*` `a-week-later` `a-week-add` `a-week-range` `a-week-weekly` `a-week-unavailable` `a-week-newer` `a-week-newer-plans` `a-week-result` `a-week-undo` `a-week-unknown` `a-week-retry` `a-week-error` `a-week-reload` `a-week-failed`
+- Note: The week and its plans load together. Only a session that is still open can be edited. A retry repeats the unconfirmed request with the same key.
+
+## Reschedule a session
+
+- Map id: `week.session`
+- How you get there: Your week > a session today or later
+- Reachable: Shipped
+- Source: [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx)
+- States: move; change time; swap days or push back; skip; put back; remove an extra session
+- Test ids: `a-week-session-sheet` `a-week-session-close` `a-week-move-day` `a-week-time` `a-week-hour` `a-week-minute` `a-week-period` `a-week-move` `a-week-skip` `a-week-put-back` `a-week-remove` `a-week-conflict-swap` `a-week-conflict-shift` `a-week-conflict-save` `a-week-conflict-back`
+
+## Add a session
+
+- Map id: `week.add`
+- How you get there: Your week > Add a session
+- Reachable: Shipped
+- Source: [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx)
+- States: choose a day and plan; occupied day; no available plans
+- Test ids: `a-week-add-sheet` `a-week-add-close` `a-week-add-day` `a-week-add-plan-*` `a-week-add-occupied` `a-week-add-save`
+
+## Move sessions in a date range
+
+- Map id: `week.range`
+- How you get there: Your week > Move sessions in a date range
+- Reachable: Shipped
+- Source: [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx)
+- States: choose dates and number of days; no sessions; sessions would overflow; move every later session
+- Test ids: `a-week-range-sheet` `a-week-range-close` `a-week-range-from` `a-week-range-until` `a-week-range-days` `a-week-range-save` `a-week-range-overflow` `a-week-range-all`
+
+## Weekly schedule
+
+- Map id: `week.weekly`
+- How you get there: Your week > Weekly schedule
+- Reachable: Shipped
+- Source: [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx)
+- States: choose days and plans; start today, next week or on a date; archived plans; review a newer week
+- Test ids: `a-week-weekly-sheet` `a-week-weekly-close` `a-week-weekly-day-*` `a-week-weekly-plan-*` `a-week-weekly-start-*` `a-week-weekly-date` `a-week-weekly-changed` `a-week-weekly-review` `a-week-weekly-save`
 
 ## Schedule sheet
 

@@ -5,7 +5,7 @@ import { AppState, View } from 'react-native';
 import { createAuthSession, type AuthSession } from '../../integration/authSession';
 import { ApiError } from '../../api/client';
 import { phoneChallengeEnd } from '../../api/phoneSignIn';
-import { googleSignInConfigured } from '../../api/transport';
+import { nativeSignInConfigured, type IdentityProvider } from '../../api/transport';
 import type { Capabilities } from '../../api/domain';
 import type { FormResources } from '../../api/resources';
 import type { IdentityPorts, PhoneAuthPort, PhoneChallenge } from '../contract';
@@ -20,7 +20,7 @@ import { PolicyConsent } from '../shared/policyLinks';
 import type { SignInButtons } from './NativeSignInButtons';
 import { ForgotPasswordScreen, passwordRecoveryAvailable } from './ForgotPasswordScreen';
 
-type Provider = 'apple' | 'google' | 'phone';
+type Provider = IdentityProvider | 'phone';
 type Route = { name: 'sign-in' } | { name: 'email'; mode: 'sign-in' | 'create'; email?: string; notice?: string }
   | { name: 'forgot-password'; email: string } | { name: 'phone' };
 
@@ -49,16 +49,17 @@ export function AuthFlow({ resources, capabilities, identity, notice, onAuthenti
     return () => { listener.remove(); auth.deactivate(); };
   }, [auth]);
   const navigate = (next: Route) => { auth.invalidate(); setRoute(next); };
-  const ports = { apple: identity?.apple, google: identity?.google, phone: auth.phone };
+  const ports = { apple: identity?.apple, google: identity?.google, facebook: identity?.facebook, phone: auth.phone };
   const available = useMemo(() => {
     const auth = capabilities?.authentication;
     const on = (status: string | undefined) => !!status && status !== 'unconfigured';
     return {
       apple: on(auth?.apple?.status) && !!ports.apple,
-      google: !!ports.google && !!ports.apple && resources.api.usesHttps && googleSignInConfigured(auth),
+      google: !!ports.google && !!ports.apple && resources.api.usesHttps && nativeSignInConfigured('google', auth),
+      facebook: !!ports.facebook && !!ports.apple && resources.api.usesHttps && nativeSignInConfigured('facebook', auth),
       phone: on(auth?.phone?.status) && !!ports.phone,
     } satisfies Record<Provider, boolean>;
-  }, [capabilities, identity?.apple, identity?.google, auth, resources.api]);
+  }, [capabilities, identity, auth, resources.api]);
 
   const showPhone = route.name === 'phone' && available.phone;
   const entry = route.name === 'forgot-password' ? (
@@ -93,21 +94,24 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
   available: Record<Provider, boolean>; capabilitiesLoaded: boolean; notice: string | null; apiBaseUrl: string;
   invalidate: () => void; backgroundEpoch: RefObject<number>;
   onOpenClosureStatus?: () => void;
-  onEmail: () => void; onPhone: () => void; onIdentity: (p: 'apple' | 'google') => Promise<void>; onRetryCapabilities: () => void;
+  onEmail: () => void; onPhone: () => void; onIdentity: (p: IdentityProvider) => Promise<void>; onRetryCapabilities: () => void;
 }) {
-  const [active, setActive] = useState<'apple' | 'google' | null>(null);
+  const [active, setActive] = useState<IdentityProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const pending = !available.apple && !available.google && !available.phone;
-  const inFlight = useRef<{ provider: 'apple' | 'google'; epoch: number } | null>(null);
-  const [NativeButtons, setNativeButtons] = useState<SignInButtons | null>(null);
+  const { google, facebook } = available;
+  const pending = !available.apple && !google && !facebook && !available.phone;
+  const inFlight = useRef<{ provider: IdentityProvider; epoch: number } | null>(null);
+  const [native, setNative] = useState<{ google: boolean; facebook: boolean; Buttons: SignInButtons } | null>(null);
+  const NativeButtons = native && native.google === google && native.facebook === facebook ? native.Buttons : null;
   useEffect(() => {
-    if (!available.google) { setNativeButtons(null); return; }
+    if (!google && !facebook) { setNative(null); return; }
     let current = true;
-    void import('./NativeSignInButtons').then(module => module.loadNativeSignInButtons())
-      .then(buttons => { if (current) setNativeButtons(() => buttons); })
-      .catch(() => { if (current) setNativeButtons(null); });
+    void Promise.resolve().then(() => (require('./NativeSignInButtons') as typeof import('./NativeSignInButtons'))
+      .loadNativeSignInButtons({ google, facebook }))
+      .then(Buttons => { if (current) setNative(Buttons ? { google, facebook, Buttons } : null); })
+      .catch(() => { if (current) setNative(null); });
     return () => { current = false; };
-  }, [available.google]);
+  }, [google, facebook]);
   useLayoutEffect(() => {
     setActive(null);
     return () => { inFlight.current = null; };
@@ -116,7 +120,7 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
     if (inFlight.current && !available[inFlight.current.provider]) invalidate();
   }, [available, invalidate]);
 
-  const run = async (p: 'apple' | 'google') => {
+  const run = async (p: IdentityProvider) => {
     if (inFlight.current || !available[p]) return;
     const attempt = { provider: p, epoch: backgroundEpoch.current };
     inFlight.current = attempt;
@@ -124,15 +128,16 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
     try { await onIdentity(p); }
     catch (e) {
       if (inFlight.current !== attempt || isUserCancel(e)) return;
+      const provider = p === 'facebook' ? 'Facebook' : 'Google';
       if (p === 'apple') setError(errorCopy(e));
       else if (e instanceof ApiError && (e.originalEffectUnknown || e.effectUnknown))
         setError('We couldn’t confirm your sign-in. Check your account before trying again.');
-      else if (e instanceof ApiError && (e.code === 'google_interrupted' ||
+      else if (e instanceof ApiError && (e.code === `${p}_interrupted` ||
         (e.code === 'session_changed' && attempt.epoch !== backgroundEpoch.current)))
-        setError('Google sign-in was interrupted. Use email, or fully close and reopen Form if Google won’t start again.');
+        setError(`${provider} sign-in was interrupted. Use email, or fully close and reopen Form if ${provider} won’t start again.`);
       else if (e instanceof ApiError && e.code === 'registration_unavailable') setError(COPY.registrationUnavailable);
       else if (!(e instanceof ApiError && e.code === 'session_changed'))
-        setError('We couldn’t confirm your Google sign-in. Try again, or use your email.');
+        setError(`We couldn’t confirm your ${provider} sign-in. Try again, or use your email.`);
     } finally {
       if (inFlight.current === attempt) { inFlight.current = null; setActive(null); }
     }
@@ -158,7 +163,7 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
             <PrimaryAction label="Continue with email" captureId="a-signin-email" onPress={onEmail} />
           ) : (
             <Stack gap="s12">
-              {available.google && NativeButtons ? (
+              {NativeButtons ? (
                 <NativeButtons active={active} onPress={run} />
               ) : available.apple ? (
                 <OutlineAction label={active === 'apple' ? 'Waiting for Apple…' : 'Continue with Apple'} testID="a-signin-apple"
@@ -199,7 +204,8 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; field: boolean } | null>(null);
   const create = mode === 'create';
-  const registrationOpen = capabilities?.authentication.emailPassword.registration === 'allowlist';
+  const registration = capabilities?.authentication.emailPassword.registration;
+  const registrationOpen = registration === 'open' || registration === 'allowlist';
   const minLength = 12; // server signup schema min(12)
   const valid = email.includes('@') && password.length >= (create ? minLength : 1) && (!create || name.trim().length > 0);
 
@@ -220,6 +226,11 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
       else await auth.signIn(email.trim(), password);
       onAuthenticated();
     } catch (e) {
+      if (e instanceof ApiError && (e.code === 'registration_closed' || e.code === 'reserved_email' || e.status === 429)) {
+        setError({ text: e.status === 429 ? 'Too many attempts. Please wait before trying again.' :
+          e.code === 'registration_closed' ? 'New account registration is closed.' : 'Use a different email address.', field: false });
+        return;
+      }
       const invalid = e instanceof ApiError && e.status === 401;
       setError(invalid && create ? { text: ACCOUNT_EXISTS, field: false }
         : { text: invalid ? COPY.invalidCredentials : errorCopy(e), field: invalid });
@@ -230,7 +241,9 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
     <Screen key={mode} testID="screen-email" nav={<Nav back="Sign in" onBack={onBack} />}>
       <Gutter>
         <Title text={create ? 'Create your account' : 'Sign in with email'} testID="a-email-title" />
-        <Subtitle text={create ? 'Form is invite-only for now. Use the email address you were invited with.' : 'Use the email and password for your Form account.'} />
+        <Subtitle text={!create ? 'Use the email and password for your Form account.'
+          : registration === 'allowlist' ? 'Form is invite-only for now. Use the email address you were invited with.'
+          : 'Use your email and choose a password for your Form account.'} />
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32, gap: t.space.s20 }}>
         {!error && notice ? <Notice kind="info" text={notice} captureId="a-email-notice" announce /> : null}

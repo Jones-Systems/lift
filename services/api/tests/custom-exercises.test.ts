@@ -16,6 +16,17 @@ import { createTrainingStatsRoutes } from '../src/training-stats/routes.js';
 import type { TrendsResponse } from '../src/training-stats/schemas.js';
 import { fixture } from './activity/integration/fixture.js';
 
+const builtInIds = [
+  'calf-raise', 'dumbbell-hinge', 'floor-press', 'goblet-squat', 'supported-row',
+  'starter-band-hinge', 'starter-band-press', 'starter-band-row', 'starter-band-squat', 'starter-barbell-hinge',
+  'starter-barbell-row', 'starter-bird-dog', 'starter-chest-press', 'starter-glute-bridge', 'starter-leg-curl',
+  'starter-leg-press', 'starter-machine-row', 'starter-march', 'starter-push-up', 'starter-squat',
+  'starter-db-shoulder-press', 'starter-db-split-squat', 'starter-db-wide-row', 'starter-pulldown', 'starter-shoulder-press',
+  'starter-leg-extension', 'starter-band-overhead', 'starter-band-pulldown', 'starter-split-squat', 'starter-prone-pull',
+  'starter-dead-bug', 'starter-barbell-deadlift', 'starter-single-leg-bridge', 'starter-pike-push-up', 'starter-db-side-raise',
+  'starter-db-curl', 'starter-db-triceps', 'starter-band-curl',
+].sort();
+
 const base = '/v1/me/custom-exercises';
 const fields = { name: 'Synthetic press', loadLabel: 'Per side', description: 'Demo', movementPattern: 'press',
   muscleGroups: ['chest'], equipment: ['bands'], defaultSets: 2, defaultRepMin: 5, defaultRepMax: 10,
@@ -139,6 +150,15 @@ test('small export parts return every custom document and revision once, advanci
       records = page(next);
       assert.ok(records.every(record => record.category === category));
       assert.ok(records.length > 1);
+      if (next.after > 0 && records.at(-1)?.value.next) {
+        const resume = (partBytes?: number) =>
+          buildAccountExport(db, contexts.A, lifecycle.assertActive, [], undefined, next, partBytes);
+        const rest = JSON.parse(resume().json) as { records: typeof records };
+        assert.deepEqual(rest.records[0], records[0]);
+        assert.equal(rest.records.at(-1)?.value.next, undefined);
+        assert.equal(rest.records.length - 1 + actual.length, expected.length);
+        assert.throws(() => resume(1), { code: 'account_export_packaging_required' });
+      }
     }
     assert.equal(consumed, expected.length + 1);
     assert.equal(actual.length, expected.length);
@@ -162,9 +182,9 @@ test('an unexpected active row at the reserved ID cannot appear in either catalo
   const { a, domain, db } = setup(t);
   const exercise = await a.create('one');
   db.prepare("INSERT INTO exercises(id, data, retired) VALUES (?, '{}', 0)").run(CUSTOM_EXERCISE_REF_ID);
-  assert.equal(domain.exercises().length, 5);
-  const activity = await a.request<{ items: unknown[] }>('/v1/activity/catalog');
-  assert.equal(activity.items.length, 5);
+  assert.deepEqual(domain.exercises().map(x => x.id), builtInIds);
+  const activity = await a.request<{ items: { ref: { id: string } }[] }>('/v1/activity/catalog');
+  assert.deepEqual(activity.items.map(x => x.ref.id), builtInIds);
   assert.throws(() => domain.exercise(a.account, CUSTOM_EXERCISE_REF_ID), { status: 404 });
   assert.throws(() => domain.createPlan(a.account, plan(item(exercise.id))), { code: 'stored_training_data_invalid' });
   assert.deepEqual(domain.plans(a.account), []);
@@ -283,7 +303,7 @@ test('one retired anchor keeps two accounts and their custom workouts, frozen la
   await b.request('/v1/exercises/' + first.id, 404);
   const catalog = await b.request<{ items: { id: string }[] }>('/v1/exercises');
   assert.deepEqual(catalog.items.filter(x => x.id.startsWith('cx_')).map(x => x.id), [other.id]);
-  assert.deepEqual(domain.exercises().map(x => x.id), ['calf-raise', 'dumbbell-hinge', 'floor-press', 'goblet-squat', 'supported-row']);
+  assert.deepEqual(domain.exercises().map(x => x.id), builtInIds);
   for (const path of [base + '/', '/v1/exercises/', '/v1/stats/trends?zone=UTC&exercise=']) await a.request(path + CUSTOM_EXERCISE_REF_ID, 404);
   assert.throws(() => domain.createPlan(a.account, plan(item(CUSTOM_EXERCISE_REF_ID))), { status: 404 });
   const activity = await a.request<{ items: { ref: { id: string } }[] }>('/v1/activity/catalog');

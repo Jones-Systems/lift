@@ -31,10 +31,13 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_HOST` | Explicit listener address, which must be an address of this computer; parent’s private route is `127.0.0.1`; default `127.0.0.1` |
 | `FORM_PORT` | Integer TCP port; default `8766` |
 | `FORM_RELEASE_ID` | Optional name of the running release, such as a commit ID: up to 64 letters, digits, dots, underscores, plus signs or hyphens. `/health` returns it as `release`, or `unknown` when unset |
-| `FORM_REGISTRATION` | Strict JSON `{"mode":"closed"}` (default), or `{"mode":"allowlist","emails":["approved@example.invalid"]}` |
+| `FORM_REGISTRATION` | Strict JSON `{"mode":"closed"}` (default), `{"mode":"open"}` for public email and configured social signup, or `{"mode":"allowlist","emails":["approved@example.invalid"]}` |
 | `FORM_PROMOS` | Strict JSON array of `{code,entitlement:"form_plus",days,maxRedemptions,expiresAt}`; default empty |
+| `FORM_PLUS_PREVIEW_ACCOUNT_IDS` | Optional server-only JSON array of up to five distinct lowercase Form account UUIDs from `GET /v1/me`. Omit it or use `[]` to disable the preview. Keep the list private. |
 | `FORM_SOCIAL_PROVIDERS` | Strict JSON with optional `google`, `facebook` and `apple` entries. Each requires `clientId` and `clientSecret` and accepts `disableSignUp`. Apple also accepts `appBundleIdentifier`. Defaults to `{}`. |
+| `FORM_LIBRARY_ROOT` | Optional absolute directory of published article JSON files. See [Public Library](#public-library). |
 | `FORM_WEB_ROOT` | Optional absolute directory path. At startup the server reads `live-manifest.json` and serves only the listed files and routes. The API and health routes take priority. |
+| `FORM_REQUIRE_SUBSCRIPTION` | Set to `true` to require active `form_plus` access on workspace endpoints of an API-only server. Serving a live site with `FORM_WEB_ROOT` always enables this check. An active purchase or promo grant qualifies. Account settings, export, deletion, billing and redemption keep their own availability rules. |
 | `FORM_WEB_TEST_COMMERCE` | Optional [persistent test configuration](src/integration/commerce/persistent-test-admission.ts). Startup validates the JSON and `--check-config` reports readiness without values. This setting enables neither checkout nor charges. |
 | `FORM_BROWSER_ORIGINS` | Strict JSON array of up to20 unique exact canonical HTTPS browser origins; default `[]`; no credentials/path/query/fragment/wildcard. HTTPS browser/API transport and actual cookie behavior must be qualified before web credentials are enabled |
 | `FORM_TRUSTED_PROXY` | Optional strict `{addresses,header?}` for a reverse proxy in front of the server, e.g. `{"addresses":["127.0.0.1"]}`. `addresses` is 1 to 8 exact IPs the proxy connects from; `header` is `x-forwarded-for` (default) or `x-real-ip`. Absent means limits use the direct peer address, so everyone behind one proxy shares them. When set, a request from a listed address is counted by the last address in that header, and that visitor address is also stored on the session row (`session.ipAddress`) when they sign in; anything else, or a missing or malformed value, uses the direct peer. The proxy must append to or overwrite the header itself; if it passes a visitor’s own header through unchanged, visitors can choose their address. Behind several proxies only the last hop is read. Any process that can connect from a listed address is trusted |
@@ -43,6 +46,7 @@ The CLI requires these environment values; it neither searches for credentials n
 | `FORM_APPLE_PURCHASES` | Optional strict `{bundleId,products,environment?:"Sandbox"}` configuration; see [purchase contract](purchases.md). Absent means no purchase grants |
 | `FORM_USAGE_LIMITS` | Optional strict `{policy,grants}` for coaching usage limits; see [usage limits](usage-limits.md). Needs `FORM_ACCOUNT_DELETION` or `FORM_RUNTIME_MODULES`. Absent means nothing is counted or limited and `GET /v1/usage` does not exist |
 | `FORM_GROK_STT_ENABLED` | Default disabled; only literal `true` enables the supplied Grok adapter. Enabling is a separately authorized provider-usage effect |
+| `FORM_ACCOUNT_EXPORT` | Boolean, default `false`. Set to `true` for password-authorized `POST /v1/me/account-export`. Requires the separate ledger configured and set up under `FORM_ACCOUNT_DELETION`. Use `"acceptRequests":false` there to keep new deletion requests off. |
 | `FORM_ACCOUNT_DELETION` | Absent by default, which leaves account deletion off. Strict JSON `{"ledgerPath":"/absolute/path/ledger.sqlite","acceptRequests":true}` lets people with a password delete their account in the app; see [Account deletion](#account-deletion) |
 | `FORM_STARTER_FIRST_PLAN` | `true` or `false` (default). `true` lets the app ask for a starter plan made from a person's details. While it is off, every attempt ends with a message that starter plans are unavailable |
 | `FORM_RUNTIME_MODULES` | Optional strict `{"version":1,"mode":"private-modules","authorityDirectory":"/absolute/path/authority","authorityId":"<UUID>","ownerUid":1000,"publicLifecycle":"disabled","communityLimiter":"bounded-single-process-v1"}`, with an optional `"activity":"on"` or `"off"`. Absent means the runtime modules are off. `authorityDirectory` is outside the server's folder and apart from the database and its backups. `ownerUid` has to be 1000, and that user has to run the server and own the database and that folder. After a kill or a restore, see [Unlocking a server with runtime modules](#unlocking-a-server-with-runtime-modules) |
@@ -93,6 +97,19 @@ The parent owns `/path/to/Form`, the state directory, restricted environment-fil
 
 ## Native API contract
 
+**Facebook Limited Login.** A Facebook entry in `FORM_SOCIAL_PROVIDERS` enables browser redirects by default.
+To also accept Limited Login, set `facebook.limitedLogin` to `true` with the numeric Meta app ID as the
+`clientId` string and keep `clientSecret` on the server. Check for `authentication.facebook.nativeChallenge`
+equal to `"nonce-v1"` in `GET /v1/capabilities` before starting. The status remains `configured_unverified`.
+
+Send `{}` to `POST /api/auth/facebook/challenge`. Pass the returned `nonce` unchanged to Limited Login and
+request email permission. Send `{"provider":"facebook","idToken":{"token":"<authentication JWT>","nonce":"<same nonce>"}}`
+to `POST /api/auth/sign-in/social` on the same server instance. A nonce expires after five minutes and is
+spent on the first verification attempt. Start again with a new nonce after failure or a server restart.
+Use the signed `set-auth-token` header for the Form session. The server rejects Graph access tokens on
+this route and stores no Facebook tokens. New accounts require an invitation and sign-up must be enabled.
+Returning members sign in by Facebook subject. Matching email alone never links accounts.
+
 `POST /api/auth/sign-up/email` accepts `{name,email,password,callbackURL?,rememberMe?}` and `sign-in/email` accepts `{email,password,callbackURL?,rememberMe?}`. Passwords are 12–128 characters. Registration is independently gated in the route and auth user-creation hook. Read the signed `set-auth-token` response header and keep it in native SecureStore. Supply `Authorization: Bearer <signed-token>` on domain requests. The JSON body’s raw `token` is deliberately rejected by `bearer({requireSignature:true})`. `POST /api/auth/sign-out` revokes that session. Neither an email claim nor a client account ID creates a Form identity; the verified auth user maps to one immutable Form account.
 
 Domain JSON resources are returned directly. Lists use `{items}`. Failures use `{error:{code,message,details?}}`. Missing/cross-account private resources return the same `404 not_found`. Strict schemas reject ownership, privilege, verification, payment and unknown fields. JSON requests are at most 64 KiB. Numeric canonical units are centimetres and kilograms; display-unit preferences never reinterpret stored kilograms.
@@ -121,6 +138,9 @@ Never add a field to a reply that confirms a purchase, an account deletion, a co
 | `GET /v1/stats` | Confirmed-set totals and per-exercise volume; only `confirmed` counts, including active sessions. Volume is kg-repetitions; completed-session count is separate |
 | `GET/PATCH /v1/exercises/:exerciseId/cue-preferences` | Personal `{revision,kept,rejected,order,replacementRequested}` plus immutable `requiredConstraints` and `availableCues`; request cannot rewrite/reject required constraints |
 | `GET /v1/entitlements`, `POST /v1/promo-redemptions` | Redemption `{code}` returns `{grant,charged:false}`; entitlement response `{accountId,appAccountToken,grants,active,purchases}`; active grants are server-authoritative and Apple non-consumable expiry is nullable |
+| `GET /v1/me/plus-preview`, `POST /v1/me/plus-preview` | Both return `{accountId,eligible,skipped}` for the signed-in account. GET also returns `requiresPlus: true` for eligible accounts that have not chosen Skip when plans require Plus. Only send POST on Skip, with `Idempotency-Key` and exactly `{accountId}`. An account mismatch or missing eligibility returns 403. |
+
+Listing an account makes Skip available. The first Skip adds a persistent `form_plus` grant with source `preview`, environment `zero_charge` and `expiresAt: null`. No payment, subscription or promo code is involved. Removing the ID and restarting the server withdraws that grant even on a retry. The Skip record stays in the account history, so re-listing the same account restores its preview.
 
 `Idempotency-Key` is required for every domain POST command and every set PATCH; Better Auth owns its separate `/api/auth` contract. Keep the caller’s key and payload unchanged after an uncertain response. Receipts retain `(account,operation,key,intent hash,result)` indefinitely in this first version. Authentication and parent/child authorization happen before receipt replay. Changed intent returns `409 idempotency_mismatch`. A refusal with `final: true` in its error is itself saved as the key’s receipt: every repeat gets the same answer, and nothing is ever saved under that key. After a lost reply, any other refusal leaves the first attempt unresolved. Stale mutation returns `409 stale_revision`; refresh before composing a new edit. Plan item IDs must be unique within a plan and cannot later identify a different exercise. Session occurrence IDs distinguish repeated exercises. A voided set remains retained and cannot be restored by ordinary PATCH; corrections preserve audit revisions.
 
@@ -130,13 +150,13 @@ Catalog names come only from Open Mat `apps/form/src/variants/a/generatedfixture
 
 ## External seams and remaining qualification
 
-Google, Apple and Facebook are wired to Better Auth through bounded configuration, including its provider-token lifecycle. Configuration reports `configured_unverified`; actual native OAuth/client audience, Apple bundle/nonce checks, callback provisioning and on-device flows require separate activation tests. Automatic email account linking is disabled. Private allowlist provisioning remains applicable. The managed [phone login module](phone.md) is composed into the actual auth handler, including durable bound challenges and the strict approved-subject creation guard. Its default is `unconfigured`; strict explicit provider configuration reports only `configured_unverified`. There is no fake OTP endpoint, real SMS qualification or automatic identity linking. Email recovery is also unconfigured by default; `FORM_CREDENTIAL_MAIL` reports only `configured_unverified`, and real delivery needs its own qualification. A reset answers every wrong, expired, exhausted or ineligible attempt with the same `INVALID_OTP`, so it never shows which emails have a password. Asking again while a code is live resends that same code for another 10 minutes, up to 30 minutes after it was first issued, and keeps its used attempts, so limited, refused or late mail cannot cancel a code already received. Requests for one person run in turn, so simultaneous ones send the same code. One that waits more than 10 seconds is refused with 503 `credential_request_busy` and never runs. Changing `BETTER_AUTH_SECRET` ends live codes; asking again issues a new one.
+Google, Apple and Facebook are wired to Better Auth through bounded configuration, including its provider-token lifecycle. Configuration reports `configured_unverified`; actual native OAuth/client audience, Apple bundle/nonce checks, callback provisioning and on-device flows require separate activation tests. Automatic email account linking is disabled. Open registration needs no address list. Reserved phone addresses remain unavailable to email and social signup. Email signup allows ten attempts per minute per client address. The managed [phone login module](phone.md) is composed into the actual auth handler, including durable bound challenges and the strict approved-subject creation guard. Its default is `unconfigured`; strict explicit provider configuration reports only `configured_unverified`. There is no fake OTP endpoint, real SMS qualification or automatic identity linking. Email recovery is also unconfigured by default; `FORM_CREDENTIAL_MAIL` reports only `configured_unverified`, and real delivery needs its own qualification. A reset answers every wrong, expired, exhausted or ineligible attempt with the same `INVALID_OTP`, so it never shows which emails have a password. Asking again while a code is live resends that same code for another 10 minutes, up to 30 minutes after it was first issued, and keeps its used attempts, so limited, refused or late mail cannot cancel a code already received. Requests for one person run in turn, so simultaneous ones send the same code. One that waits more than 10 seconds is refused with 503 `credential_request_busy` and never runs. Changing `BETTER_AUTH_SECRET` ends live codes; asking again issues a new one.
 
 `POST /v1/transcriptions` accepts an authenticated `audio/wav` body and an idempotency key. The dormant adapter validates RIFF/WAVE, mono signed 16-bit PCM at a permitted sample rate, 2 MiB maximum and 60 seconds maximum, then claims a durable attempt before upload. It sends one multipart request to `https://api.x.ai/v1/stt` with `model=grok-voice-transcribe-2.0`, `language=en`, `file`, bounded response and a 30-second deadline. It stores text/outcome, never audio or provider keys. Success returns `{id,status:"succeeded",text,errorCode:null}`. `GET /v1/transcriptions/:attemptId` is private. Ambiguous send/response produces `409 transcription_outcome_unknown` with `attemptId`; restart or replay cannot upload the same attempt again. Tests use an injected synthetic fetch only. Key, usage authorization, budget and a real bounded transcription are absent; activation is unproved.
 
 `POST /v1/purchases/apple/verify` accepts exactly `{transactionId,productId,jwsRepresentation,idempotencyKey}`. A supplied `Idempotency-Key` header must match. Malformed requests fail with `422`; valid requests fail closed with `501 purchase_verification_unconfigured` when configuration is absent. Explicit Sandbox composition uses Apple's pinned library 3.1.0 to verify the certificate chain/signature, bundle/environment, product allowlist and immutable account token before the module's atomic private ledger/receipt grant. Decisions are `delivered`, `rejected` or `unknown`; native finish follows only a matching committed receipt. No runtime synthetic verifier is accepted. Offline verification does not discover unreceived refunds or current certificate revocation. Production purchases, server notifications/history, grace periods and a real signed positive Sandbox proof remain unqualified. See the exact [purchase contract and limits](purchases.md).
 
-`appAccountToken = accountId` is the server-created immutable UUID shared across native and website consumers. Automatic email-equality linking stays disabled. `/v1/entitlements` unions currently active zero-charge promo and cryptographically verified Sandbox grants with source provenance; a historical receipt never overrides expiry/revocation. Website billing ingestion is not implemented here. Basic/Advanced is one account-wide presentation preference, defaults to Basic, uses optimistic revisions and does not change entitlement authority or discard stored workout data. `remindersEnabled` is a saved preference; device permission, scheduling and delivery are separate. Account deletion and sensitive body retention require their own supported lifecycle contracts; ordinary document history is not a no-save store.
+`appAccountToken = accountId` is the server-created immutable UUID shared across native and website consumers. Automatic email-equality linking stays disabled. `/v1/entitlements` combines active preview, promo and cryptographically verified Sandbox grants with their sources. A historical receipt never overrides expiry or revocation. Website billing ingestion is not implemented here. Basic/Advanced is one account-wide presentation preference, defaults to Basic, uses optimistic revisions and does not change entitlement authority or discard stored workout data. `remindersEnabled` is a saved preference; device permission, scheduling and delivery are separate. Account deletion and sensitive body retention require their own supported lifecycle contracts; ordinary document history is not a no-save store.
 
 ## Migrations, backup and recovery
 
@@ -230,6 +250,10 @@ It prints `{"action":"prepare-admission","prepared":true,"listener":false}`. The
 
 If the command refuses, the server stays locked. Look at the reason, then run the whole block again, because it reads everything anew. `Unknown lock content retained` names a file in the lock that the server did not make. Nothing in the lock is removed until you have looked at that file and moved it away.
 
+### Schedule documents
+
+A schedule is one revisioned `documents` row. Passed days, and sessions whose workout has started, are written into it as records before each change; the dated changes and weekly saves decide only later days. Schedules written by the previous server open unchanged. **The previous server cannot open a schedule this one has written** (`503 stored_schedule_invalid`). Deploy the API before the app, and read [Schedule rollout and rollback](../../BUILD.md#schedule-rollout-and-rollback) before rolling back.
+
 ## First-user cohort report
 
 After compiling, one command shows how far each sign-up week got. Give it the absolute path of the server's database:
@@ -255,6 +279,25 @@ All times are the server's UTC timestamps. A time limit is elapsed time (7 days 
 Accounts the server has disabled for deletion are left out of every column and counted on their own line. A deletion that was requested but not confirmed is not disabled. An account whose rows have been removed altogether cannot be counted. The report does not read the separate suppression ledger, so after restoring an older database, start the server first so it re-applies deletions.
 
 A week is printed only if it has at least 5 accounts. Smaller weeks are still in `Total`. If their accounts add up to fewer than 5, the smallest printed week is also folded into `Total`, so they cannot be worked out by subtraction. With fewer than 5 accounts in all, only `Total` is printed. The report does not filter out your own or test accounts.
+
+## Public Library
+
+`GET /v1/library/articles` returns `{"schemaVersion":1,"articles":[]}` when no directory is configured.
+Each entry has `schemaVersion`, `slug`, `area`, `title`, `summary`, `contentHash` and the distinct source `kinds`.
+Combine `area`, source `kind` and case-insensitive text `q` to filter the list.
+`GET /v1/library/articles/:slug` returns the full article or 404. Both routes are public and support ETag revalidation.
+
+Set `FORM_LIBRARY_ROOT` (or `libraryRoot` in `createServer`) to a dedicated directory containing only published
+`<slug>.json` files. The server validates and snapshots these at startup. Restart to publish a new snapshot.
+Use lowercase letters, digits and single hyphens for slugs and areas. Links, nested paths, reserved slugs,
+additional fields and hash mismatches fail startup. Each file is limited to 512 KiB, the directory to 1,000 files and 32 MiB.
+
+Use version 1 with `slug`, `area`, `title`, `summary`, nonempty `sections` and `sources` arrays, and `contentHash`.
+Each section has a heading, paragraphs and an optional checklist. Each source has a title, HTTPS URL (`url`) and
+`kind` of `guideline`, `review_of_trials`, `trial`, `observational_study` or `other`. Optional source fields are
+`publisher`, `accessed` (ISO date) and `supports`. Compute the lowercase SHA-256 hex digest over the UTF-8
+[canonical JSON](src/canonical.ts) of all article fields except `contentHash`, including `schemaVersion: 1`.
+Only publish reviewed material intended for anonymous readers. A matching hash verifies content consistency only.
 
 ## Account deletion
 
@@ -321,7 +364,7 @@ Upgrading an old backup makes no extra copies: the copy is upgraded inside the n
 - **A lost ledger:** restore its newest copy. The server refuses a copy that is missing closures the note or the database knows about. If that is all you have, the only way back is a database backup no newer than that ledger copy: put the ledger copy in place and restore that backup with `--previous-gone`. Accounts closed after that moment come back open, so delete them again by hand from your own records.
 - **Database, ledger and note all put back to the same earlier moment:** nothing on the computer can show that anything is missing. Do not restore the three together unless you mean to lose later deletions.
 
-The staged account export stays closed while this setting is on.
+Setting up deletion storage alone leaves export off. Only `FORM_ACCOUNT_EXPORT=true` enables export. The ledger must remain outside both the database directory and the server checkout. Runtime modules use separate storage and cannot be combined with this setting.
 
 ## Account-scoped module source integration
 

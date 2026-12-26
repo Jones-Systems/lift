@@ -7,6 +7,7 @@ import { FormResources } from '../../src/api/resources';
 import { createSourceTrainingResources } from '../../src/api/sourceTrainingResources';
 import { FormTransport } from '../../src/api/transport';
 import { FoundationProvider } from '../../src/features/shared/foundation';
+import { startGuide, targetLoad } from '../../src/features/shared/copy';
 import { TC } from '../../src/features/training/copy';
 import { TrainingSlot } from '../../src/features/training/TrainingSlot';
 
@@ -44,10 +45,11 @@ const savedSet = (setNumber: number, reps = 8): PerformedSet =>
 
 type Call = { route: string; key: string | null; body: Record<string, unknown> };
 /** One synthetic server that keeps receipts by key, like the API. `lose` drops the reply before or after the write applies. */
-function server() {
+function server(unset = false, earlier: WorkoutSession[] = []) {
+  const target = { ...plan.items[0]!, ...(unset && { targetKg: 0 }) };
   let session: WorkoutSession = { id: 'session', revision: 3, planId: plan.id, planRevision: plan.revision, status: 'active',
-    planSnapshot: { ...plan }, occurrences: [{ id: 'occ', itemId: 'item', exerciseId: 'row', position: 0, target: plan.items[0]! }],
-    sets: [savedSet(1)], startedAt: at, completedAt: null };
+    planSnapshot: { ...plan, items: [target] }, occurrences: [{ id: 'occ', itemId: 'item', exerciseId: 'row', position: 0, target }],
+    sets: unset ? [] : [savedSet(1)], startedAt: at, completedAt: null };
   const receipts = new Map<string, unknown>(), writes: Call[] = [];
   const state = { lose: null as null | 'request' | 'reply', writes, get session() { return session; } };
   const json = (value: unknown, status = 200) => {
@@ -65,7 +67,7 @@ function server() {
   };
   const fetcher = async (url: unknown, init?: RequestInit) => {
     const route = `${init?.method} ${new URL(String(url)).pathname}`;
-    if (route === 'GET /v1/history') return json({ items: [session], nextBefore: null });
+    if (route === 'GET /v1/history') return json({ items: [session, ...earlier], nextBefore: null });
     if (route === 'GET /v1/workout-sessions/active') return json({ session: session.status === 'active' ? session : null });
     if (route === 'GET /v1/stats') return json({ completedSessions: 0, confirmedSets: 0, repetitions: 0, volumeKg: 0, byExercise: [],
       units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
@@ -85,7 +87,7 @@ function server() {
 }
 
 /** A fresh app process over the same device storage, signed in as `accountId`, resuming the open workout. */
-async function openWorkout(backend: ReturnType<typeof server>, accountId = 'account-1') {
+async function openWorkout(backend: ReturnType<typeof server>, accountId = 'account-1', loadLabel = 'kg') {
   const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, backend.fetcher);
   const auth = api.captureAuthContext(), resources = new FormResources(api);
   // Load the source port statically to keep FormResources' dynamic import out of Jest.
@@ -94,7 +96,7 @@ async function openWorkout(backend: ReturnType<typeof server>, accountId = 'acco
   });
   const view = await render(<TrainingSlot account={account(accountId)} resources={resources} appMode="basic" sessionGeneration="first"
     isCurrentSession={auth.isCurrent} plans={[plan]} storedPlans={[plan]} activePlan={plan}
-    exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
+    exercises={[{ id: 'row', name: loadLabel === 'Whole bar' ? 'Barbell row' : 'Dumbbell row', loadLabel, retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
     entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}
     savedFirstPlanDestination={() => null} reload={async () => {}} />, {
     wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider>,
@@ -189,3 +191,80 @@ for (const lose of ['request', 'reply'] as const) {
     expect(storedSets()).toBe(0);
   });
 }
+
+test('an unset weight asks the person to find one and says how, until the first set is saved', async () => {
+  expect(targetLoad(0, 'kg', 'Each dumbbell')).toBe('choose your weight');
+  expect(targetLoad(0, 'lb', 'Band')).toBe('choose your band');
+  expect(targetLoad(0, 'kg', 'Bodyweight; added weight')).toBe('body weight');
+  expect(targetLoad(10, 'kg', 'Each dumbbell')).toBe('10 kg');
+  await openWorkout(server(true));
+  expect(screen.getByTestId('a-workout-target')).toHaveTextContent(/choose your weight/);
+  expect(screen.getByTestId('a-workout-start-guide')).toHaveTextContent(startGuide('weight', 6, 8));
+  await press('a-workout-primary');
+  expect(screen.getByTestId('a-workout-start-guide')).toBeTruthy(); // 0 kg is not a chosen weight, so nothing was saved
+  await fireEvent.press(screen.getByRole('button', { name: 'Increase Weight, kg' }));
+  await press('a-workout-primary');
+  expect(screen.queryByTestId('a-workout-start-guide')).toBeNull();
+});
+
+function returningWorkout(days: number, weightKg: number) {
+  const finished = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const target = { ...plan.items[0]!, targetKg: 0 };
+  const before: WorkoutSession = { id: 'before', revision: 5, planId: plan.id, planRevision: plan.revision, status: 'completed',
+    planSnapshot: { ...plan, items: [target] }, occurrences: [{ id: 'old', itemId: 'item', exerciseId: 'row', position: 0, target }],
+    sets: [1, 2, 3].map(n => ({ ...savedSet(n, 7), id: `old-${n}`, occurrenceId: 'old', weightKg })), startedAt: finished, completedAt: finished };
+  return server(true, [before]);
+}
+
+test('the next workout fills in last time and says so, and the first set can be saved as it stands', async () => {
+  const backend = returningWorkout(3, 20);
+  await openWorkout(backend);
+  expect(screen.getByTestId('a-workout-next')).toHaveTextContent('Last time: 20 kg for 7, 7, 7 reps. Use 20 kg again and add a rep to any set below 8.');
+  expect(screen.queryByTestId('a-workout-start-guide')).toBeNull();
+  await press('a-workout-primary');
+  expect(sets(backend)[0]!.body).toMatchObject({ reps: 8, weightKg: 20 });
+});
+
+test('after a break the workout and saved set both respect the empty bar', async () => {
+  const backend = returningWorkout(43, 22.5);
+  await openWorkout(backend, 'account-1', 'Whole bar');
+  expect(screen.getByTestId('a-workout-next')).toHaveTextContent('Last time: 22.5 kg for 7, 7, 7 reps. After the break, start at 20 kg and see how you feel.');
+  await press('a-workout-primary');
+  expect(sets(backend)[0]!.body).toMatchObject({ reps: 6, weightKg: 20 });
+});
+
+test.each([false, true])('Start tapped before history loads still opens the workout that is due (all movements replaced: %s)', async edited => {
+  const week = [1, 2].map(place => ({ ...plan, id: `w${place}`, name: `Full body ${place === 1 ? 'A' : 'B'}`,
+    items: [{ ...plan.items[0]!, id: `starter-w${place}of2-row` }] }));
+  const [first, second] = week as [Plan, Plan];
+  const finished: WorkoutSession = { id: 'done', revision: 5, planId: first.id, planRevision: first.revision, status: 'completed', planSnapshot: first,
+    occurrences: [{ id: 'occ', itemId: first.items[0]!.id, exerciseId: 'row', position: 0, target: first.items[0]! }], sets: [savedSet(1)], startedAt: at, completedAt: at };
+  const currentWeek = edited ? week.map(p => ({ ...p, items: p.items.map(item => ({ ...item, id: 'replacement' })) })) : week;
+  let arrive = () => {};
+  const loaded = new Promise<void>(resolve => { arrive = resolve; });
+  const reply = (value: unknown) => { const response = new Response(JSON.stringify(value)); response.json = async () => value; return response; };
+  const fetcher = async (url: unknown) => {
+    if (new URL(String(url)).pathname === '/v1/workout-sessions/active') return reply({ session: null });
+    if (new URL(String(url)).pathname !== '/v1/history') return reply({ completedSessions: 1, confirmedSets: 1, repetitions: 8, volumeKg: 80, byExercise: [],
+      units: { load: 'kg', volume: 'kg-repetitions' }, includesActiveConfirmedSets: true });
+    await loaded;
+    return reply({ items: [finished], nextBefore: null });
+  };
+  const api = new FormTransport('https://form.renderer.invalid', { async load() { return null; }, async save() {}, async clear() {} }, fetcher as typeof fetch);
+  const auth = api.captureAuthContext(), resources = new FormResources(api);
+  resources.sourceTraining = async () => createSourceTrainingResources(api.request.bind(api), () => {});
+  await render(<TrainingSlot account={account('account-1')} resources={resources} appMode="basic" sessionGeneration="first"
+    isCurrentSession={auth.isCurrent} plans={currentWeek} storedPlans={currentWeek} activePlan={currentWeek[0]!}
+    exercises={[{ id: 'row', name: 'Dumbbell row', loadLabel: 'kg', retired: false, provenance: {}, requiredConstraints: [], cues: [] }]}
+    entitlements={null} openAccount={() => {}} openPlans={() => {}} openPlan={() => {}} openCues={() => {}} openSettings={() => {}}
+    savedFirstPlanDestination={() => null} reload={async () => {}} />, {
+    wrapper: ({ children }: React.PropsWithChildren) => <FoundationProvider reduceMotion>{children}</FoundationProvider>,
+  });
+  await settle();
+  await press('a-today-primary');
+  expect(screen.getByTestId('a-start')).toBeDisabled();
+  arrive(); await settle();
+  expect(screen.getByTestId('a-start')).toBeEnabled();
+  const chosen = (id: string) => { const state = screen.getByTestId(`a-start-plan-${id}`).props.accessibilityState; return state?.selected ?? state?.checked; };
+  expect([chosen(first.id), chosen(second.id)]).toEqual([false, true]);
+});

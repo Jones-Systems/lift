@@ -6,6 +6,23 @@ import { createCommunityExtension } from '../../src/community/extension-service.
 import { createCommunityExtensionRoutes } from '../../src/community/extension-routes.js';
 import { actor } from './fixture.js';
 import { b4Fixture } from './b4-fixture.js';
+test('deleting a matched sponsor does not cascade to other members’ votes', t => {
+ const f = b4Fixture(); t.after(() => f.db.close());
+ f.clock.value = '2026-10-10T12:00:00.000Z';
+ const motion = f.extension.createMotion(f.a, f.group.id, { kind: 'growth', places: 1, expectedRevision: 1 }, 'motion');
+ for (const voter of [f.a, f.c]) f.extension.setBallot(voter, f.group.id, motion.id, { choice: 'yes', expectedRevision: 0 }, randomUUID());
+ f.db.transaction(() => {
+  f.community.suppressAccountCommunity(f.a.accountId, 1);
+  f.extension.suppressAccount(f.a.accountId, 1);
+  f.extension.purgeAccount(f.a.accountId);
+  f.community.purgeAccountCommunity(randomUUID(), f.a.accountId);
+ }).immediate();
+ const [surviving] = f.extension.listMotions(f.c, f.group.id);
+ assert.equal(surviving?.state, 'cancelled');
+ assert.equal(surviving?.ownBallot, 'yes');
+ assert.deepEqual(f.db.prepare('SELECT account_id FROM community_ballots').all(), [{ account_id: f.c.accountId }]);
+ assert.equal(f.db.prepare('SELECT sponsor_account_id FROM community_motions').pluck().get(), '');
+});
 test('fixed electorate, expiry-only finalization and minimum three yes', () => { const f = b4Fixture(); try {
  f.clock.value = '2026-10-10T12:00:00.000Z'; const motion = f.extension.createMotion(f.a, f.group.id, { kind: 'growth', places: 4, expectedRevision: 1 }, 'motion'); assert.equal(motion.electorateSize, 6); assert.equal(motion.requiredYes, 4);
  for (const person of f.people.slice(0, 4)) f.extension.setBallot(person, f.group.id, motion.id, { choice: 'yes', expectedRevision: 0 }, randomUUID());

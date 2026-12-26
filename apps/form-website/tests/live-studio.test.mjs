@@ -17,6 +17,7 @@ const html = m => renderPreview({ config: m.draft, flow: m.flow });
 async function keyboardStudio(t) {
   const roots = [];
   class Element {
+    isConnected = true;
     style = {};
     listeners = {};
     children = new Map();
@@ -67,6 +68,23 @@ async function keyboardStudio(t) {
   }
   return { ...view, grip, click, root, preview };
 }
+
+test('Escape away from the grip cancels a keyboard move before Studio navigation', async t => {
+  const { model, grip, click, root } = await keyboardStudio(t);
+  for (const scope of [undefined, root]) {
+    if (scope) click('screen', 'navigation');
+    const handle = grip(scope);
+    handle.key(' ');
+    handle.key('ArrowDown');
+    let canceled = false;
+    document.listeners.keydown({ key: 'Escape', target: document, preventDefault() { canceled = true; } });
+    assert.equal(canceled, true);
+    assert.equal(handle['aria-pressed'], undefined);
+    handle.key(' ');
+    assert.equal(handle['aria-pressed'], 'true');
+    assert.deepEqual(model.draft, config());
+  }
+});
 
 test('switching from Home to Reports cancels a picked-up block without moving a tab', async t => {
   const { model, grip, click } = await keyboardStudio(t);

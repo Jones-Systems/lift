@@ -75,7 +75,8 @@ export type StatsRecord = {
   exerciseId: string; date: string; sessionId: string; setId: string; kind: 'weight' | 'e1rm';
   weightKg: number; reps: number; e1rmKg: number | null; previousKg: number | null;
 };
-export type StatsRecords = { items: StatsRecord[]; hasMore: boolean; e1rm: E1rmBasis; coverage?: SourceStatsCoverage };
+/** `newer`: how many more records in this answer only a newer app can show. */
+export type StatsRecords = { items: StatsRecord[]; newer?: number; hasMore: boolean; e1rm: E1rmBasis; coverage?: SourceStatsCoverage };
 /** The set a figure comes from, with that set's own date and record status. */
 export type StatsBestSet = { setId: string; date: string; reps: number };
 export type StatsBestLoad = StatsBestSet & { weightKg: number; isRecord: boolean };
@@ -102,6 +103,8 @@ export type Trends = {
   /** The movement asked for, or the most logged one when that has no confirmed set. */
   exercise: ExerciseSeries | null;
 };
+/** A server-approved payment step. Access still comes from /v1/entitlements. */
+export type PlusPreview = Readonly<{ accountId: string; skipped: boolean; requiresPlus?: true }>;
 export type EntitlementGrant = {
   id: string; entitlement: string; source: string; grantedAt: string; expiresAt: string | null;
   environment: string; active: boolean;
@@ -115,8 +118,9 @@ export type Entitlements = {
 };
 export type Capabilities = {
   authentication: {
-    emailPassword: { status: string; registration: 'closed' | 'allowlist'; passwordRecovery: string };
-    google: { status: string; nativeChallenge?: string }; apple: { status: string }; facebook?: { status: string }; phone: { status: string };
+    emailPassword: { status: string; registration: 'closed' | 'allowlist' | 'open'; passwordRecovery: string };
+    google: { status: string; nativeChallenge?: string }; apple: { status: string };
+    facebook?: { status: string; nativeChallenge?: string }; phone: { status: string };
     session: { transport: string; expiresInSeconds: number };
   };
   transcription: { grok: { status: string }; appleOnDevice: { status: string } };
@@ -198,20 +202,35 @@ export type ScheduleTime = { kind: 'any' | 'morning' | 'afternoon' | 'evening' }
 export type ScheduleTemplateEntry = { weekday: ScheduleWeekday; planId: string; time?: ScheduleTime };
 export type ScheduleConflictChoice = 'swap' | 'shift';
 export type ScheduleChangeInput =
-  | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice; time?: ScheduleTime }
-  | { kind: 'skip'; fromDate: string }
-  | { kind: 'shift'; fromDate: string; days: number }
-  | { kind: 'time'; fromDate: string; time: ScheduleTime };
-export type ScheduleChange = ScheduleChangeInput & { id: string; createdAt: string };
+  /** `sessionId` picks one session on `fromDate`. Without it the server refuses an ambiguous date. */
+  | { kind: 'move'; fromDate: string; toDate: string; onConflict?: ScheduleConflictChoice; time?: ScheduleTime; sessionId?: string }
+  | { kind: 'skip'; fromDate: string; sessionId?: string }
+  /** `until` (inclusive) bounds the shift; without it every later session moves. */
+  | { kind: 'shift'; fromDate: string; days: number; until?: string }
+  | { kind: 'time'; fromDate: string; time: ScheduleTime; sessionId?: string }
+  /** One session on one date; the weekly schedule is unchanged and a day may hold several. */
+  | { kind: 'add'; toDate: string; planId: string }
+  /** Reverses an earlier skip (restores it) or one-off add (removes it). */
+  | { kind: 'putBack'; changeId: string };
+/** A stored Put back also names its session's date. */
+export type ScheduleChange = { id: string; createdAt: string } & (
+  | Exclude<ScheduleChangeInput, { kind: 'putBack' }>
+  | (Extract<ScheduleChangeInput, { kind: 'putBack' }> & { fromDate: string }));
 export type ScheduleDay = {
   date: string; planId: string; planName: string; status: 'planned' | 'done' | 'skipped';
   movedFrom?: string; time?: ScheduleTime; changeId?: string;
+  /** Present when the read asks for sessions; it stays the same when the session moves. */
+  sessionId?: string;
+  /** A one-off session that is not part of the weekly schedule. */
+  added?: true;
 };
 export type Schedule = Revision & {
   derived: boolean; zone: string; today: string;
-  template: ScheduleTemplateEntry[]; changes: ScheduleChange[]; days: ScheduleDay[];
+  /** The current weekly schedule, and the first day it applies to when it has a start date. */
+  template: ScheduleTemplateEntry[]; effectiveFrom?: string;
+  changes: ScheduleChange[]; days: ScheduleDay[];
 };
-export type ScheduleTemplateReceipt = Revision & { zone: string; template: ScheduleTemplateEntry[] };
+export type ScheduleTemplateReceipt = Revision & { zone: string; template: ScheduleTemplateEntry[]; effectiveFrom?: string };
 export type ScheduleChangeReceipt = Revision & { change: ScheduleChange };
 export type ScheduleUndoReceipt = Revision & { removed: ScheduleChange };
 /** Every-week exercise moves; "just today" changes travel on session create instead. */

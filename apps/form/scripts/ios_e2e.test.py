@@ -629,6 +629,7 @@ finally:
         tree = self.root / 'source'
         (tree / 'apps/form/e2e').mkdir(parents=True)
         (tree / 'apps/form/e2e/journeys.json').write_text(json.dumps(contract))
+        (tree / 'apps/form/app.json').write_bytes((REPO / 'apps/form/app.json').read_bytes())
         (tree / 'services/api').mkdir(parents=True)
         for outcome in ('passed', 'failed', 'timeout'):
             with self.subTest(outcome=outcome):
@@ -649,6 +650,8 @@ finally:
                         if name == 'java-version': return 'openjdk version "17.0.1"'
                         if name == 'maestro-version': return '2.11.0\n'
                         owner.assertIn('E2E_SEQUENTIAL=true', command)
+                        owner.assertIn('E2E_API_ORIGIN=' + contract['api_origin'], command)
+                        owner.assertIn('E2E_APP_ID=' + json.loads((tree / 'apps/form/app.json').read_text())['expo']['ios']['bundleIdentifier'], command)
                         owner.assertIn('E2E_FRESH_SIMULATOR=false', command)
                         if outcome == 'failed': raise RuntimeError('journey failed')
                         if outcome == 'timeout': raise TimeoutError('journey timed out')
@@ -724,6 +727,7 @@ finally:
         tree = self.root / 'overlap-source'
         (tree / 'apps/form/e2e').mkdir(parents=True)
         (tree / 'apps/form/e2e/journeys.json').write_text(json.dumps(contract))
+        (tree / 'apps/form/app.json').write_bytes((REPO / 'apps/form/app.json').read_bytes())
         (tree / 'services/api').mkdir(parents=True)
         scratch = self.root / 'overlap-scratch'
         output = self.root / 'overlap-output'
@@ -764,6 +768,7 @@ finally:
         tree = self.root / 'fresh-source'
         (tree / 'apps/form/e2e').mkdir(parents=True)
         (tree / 'apps/form/e2e/journeys.json').write_text(json.dumps(contract))
+        (tree / 'apps/form/app.json').write_bytes((REPO / 'apps/form/app.json').read_bytes())
         (tree / 'services/api').mkdir(parents=True)
         ci_manifest = {
             'schema': 'form-ios-simulator/v1',
@@ -869,6 +874,33 @@ class JourneyContractTests(unittest.TestCase):
             '      - extendedWaitUntil:\n          notVisible: "Save Password.*"\n          timeout: 10000\n',
             before_name)
 
+    def test_create_account_verifies_the_name_even_if_ios_interrupts_input(self):
+        root = REPO / 'apps/form/e2e/maestro'
+        flow = (root / '01-account-first-plan.yaml').read_text()
+        signup = flow.split('    id: a-email-mode\n', 1)[1].split('- takeScreenshot: 01-auth-create', 1)[0]
+        repair = '- runFlow: helpers/restore-signup-name.yaml\n'
+        check = '- assertVisible:\n    id: a-name-field-input\n    text: "${E2E_NAME}"\n'
+        self.assertIn('      - runFlow: helpers/dismiss-password.yaml\n'
+                      '      - tapOn:\n          id: a-name-field-input\n'
+                      '- inputText: "${E2E_NAME}"\n' + repair +
+                      '- tapOn:\n    id: a-email-title\n' + repair + check + repair +
+                      '- tapOn:\n    id: a-email-submit\n    retryTapIfNoChange: false\n'
+                      '- runFlow: helpers/password-prompt.yaml\n', signup)
+        self.assertEqual(signup.count('id: a-email-submit'), 1)
+        self.assertTrue(signup.endswith(check))
+        dismiss = (root / 'helpers/dismiss-password.yaml').read_text()
+        self.assertIn('- tapOn: "Not Now"\n- extendedWaitUntil:\n    notVisible: "Save Password.*"\n'
+                      '    timeout: 10000\n', dismiss)
+        restore = (root / 'helpers/restore-signup-name.yaml').read_text()
+        self.assertIn('- runFlow:\n    when:\n      visible: "Save Password.*"\n    commands:\n'
+                      '      - runFlow: dismiss-password.yaml\n      - runFlow:\n          when:\n'
+                      '            notVisible:\n              id: a-name-field-input\n'
+                      '              text: "${E2E_NAME}"\n          commands:\n'
+                      '            - tapOn:\n                id: a-name-field-input\n'
+                      '            - eraseText: 15\n            - inputText: "${E2E_NAME}"\n', restore)
+        self.assertIn('      - assertVisible:\n          id: a-name-field-input\n          text: "${E2E_NAME}"\n', restore)
+        self.assertNotIn('optional:', restore + dismiss)
+
     def test_workout_set_scrolls_and_taps_stay_above_the_tab_bar(self):
         flow = (REPO / 'apps/form/e2e/maestro/03-workout-log.yaml').read_text()
         commands = re.split(r'(?m)^- ', flow)[1:]
@@ -883,6 +915,46 @@ class JourneyContractTests(unittest.TestCase):
                         if action == 'tapOn' and target == 'a-workout-primary':
                             self.assertIn('    text: "Confirm set"\n', cmd)
                             self.assertNotIn('retryTapIfNoChange: true', cmd)
+
+    def test_settings_centers_privacy_clear_of_the_status_bar_before_tapping(self):
+        flow = (REPO / 'apps/form/e2e/maestro/06-settings.yaml').read_text()
+        commands = re.split(r'(?m)^- ', flow)[1:]
+        tap = 'tapOn:\n    id: a-row-privacy\n'
+        self.assertEqual(commands.count(tap), 1)
+        index = commands.index(tap)
+        find, center = commands[index - 2:index]
+        for scroll, direction in ((center, 'UP'), (find, 'DOWN')):
+            self.assertTrue(scroll.startswith('scrollUntilVisible:\n    element:\n      id: a-row-privacy\n'))
+            self.assertIn(f'    direction: {direction}\n', scroll)
+        self.assertIn('    centerElement: true\n', center)
+        self.assertEqual(commands[index + 1:index + 3], [
+            'extendedWaitUntil:\n    visible:\n      id: screen-settings-privacy\n    timeout: 30000\n',
+            'assertVisible:\n    id: a-privacy-title\n',
+        ])
+
+    def test_settings_clears_the_system_bar_and_returns_with_one_back_tap(self):
+        flow = (REPO / 'apps/form/e2e/maestro/06-settings.yaml').read_text()
+        after = flow.split('- takeScreenshot: 06-settings\n', 1)[1]
+        self.assertEqual(after.count('- tapOn:'), 1)
+        self.assertIn('      id: a-back\n    direction: UP\n    speed: 85\n', after)
+        self.assertTrue(after.endswith(
+            '- swipe:\n    direction: DOWN\n    duration: 600\n'
+            '- waitForAnimationToEnd:\n    timeout: 5000\n'
+            '- tapOn:\n    id: a-back\n    text: "Back to Today"\n    retryTapIfNoChange: false\n'
+            '- extendedWaitUntil:\n    visible:\n      id: screen-today\n    timeout: 30000\n'))
+
+    def test_studio_save_precedes_foreground_and_custom_tab_assertions(self):
+        root = REPO / 'apps/form/e2e/maestro'
+        flow = (root / '08-studio-sync.yaml').read_text()
+        script = (root / 'helpers/studio-save.js').read_text()
+        self.assertIn('http.put(', script)
+        self.assertIn('/v1/me/ui-customization?version=2', script)
+        self.assertIn('expectedRevision: view.revision', script)
+        self.assertIn('form.ui-customization/v2', script)
+        markers = ['- pressKey: Home', '- runScript: helpers/studio-save.js', '- launchApp:', 'stopApp: false',
+                   '- tapOn: "Numbers"', 'visible: "Studio summary"', '- takeScreenshot: 08-studio-sync',
+                   '- tapOn: "History"', 'id: screen-history']
+        self.assertEqual([flow.index(m) for m in markers], sorted(flow.index(m) for m in markers))
 
     def test_single_contract_names_order_and_screenshots(self):
         contract = e2e.load_contract(REPO / 'apps/form/e2e/journeys.json')
@@ -1252,7 +1324,8 @@ class StartupOptimizationTests(unittest.TestCase):
             commands = re.split(r'(?m)^- ', (root / path).read_text())
             for command in commands:
                 if command.startswith('scrollUntilVisible:'):
-                    self.assertIn('    speed: 85\n', command, path)
+                    privacy = path == '06-settings.yaml' and '      id: a-row-privacy\n' in command
+                    self.assertIn(f'    speed: {10 if privacy else 85}\n', command, path)
                     if 'id: body-value-input' in command:
                         self.assertIn('    centerElement: true\n', command)
 

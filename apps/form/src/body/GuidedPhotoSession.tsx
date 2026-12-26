@@ -93,7 +93,7 @@ function useSavedScan(session: PhotoSession | undefined, accountId: string, stor
 }
 
 export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, generation }: CaptureFence,
-  store: BodyScanStore | null = null) {
+  store: BodyScanStore | null = null, returnToToday?: () => void) {
   const binding = useMemo(() => session ? qualifiedCapture() : null, [session]);
   const [visit, setVisit] = useState<Visit | null>(null);
   const [finished, setFinished] = useState<Finished | null>(null);
@@ -179,7 +179,11 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
         },
       }, binding.port);
       const next: Visit = { session, lifecycle, consent: null, consented, current: active,
-        end(reason, issue) { if (owner.current === next) finish(reason, issue); } };
+        end(reason, issue) {
+          if (owner.current !== next) return;
+          finish(reason, issue);
+          if (reason === 'cancel' && valid(session, accountId)) returnToToday?.();
+        } };
       owner.current = next;
       setFinished(null);
       setMessage(null);
@@ -194,6 +198,11 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
     finish('cancel');
   };
 
+  // Only the original navigation can open consent. A rerender, retry or foreground event cannot reopen it.
+  useLayoutEffect(() => {
+    if (returnToToday) start(false);
+  }, []);
+
   // A retake waits for the previous lease to be released, then reopens with this sign-in's choices.
   useEffect(() => {
     if (!retake || cleanup === 'pending') return;
@@ -207,7 +216,7 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
       savedHeight={async () => await binding.savedHeight?.(visit.session) ?? null} current={visit.current} consented={visit.consented}
       typedHeight={typedHeight.current} onTypedHeight={height => { typedHeight.current = height; }}
       decide={decision => { if (owner.current === visit) visit.consent = decision; }}
-      complete={(result, unit) => complete(visit, result, unit)} end={visit.end} />
+      complete={(result, unit) => complete(visit, result, unit)} end={visit.end} backToToday={!!returnToToday} />
   ) : resultCurrent && resultSession ? (
     <ScanResult result={finished!.result} unit={finished!.unit}
       save={store && saved.status !== 'unavailable' ? async (input, key) => {
@@ -219,7 +228,10 @@ export function useGuidedPhoto(session: PhotoSession | undefined, { accountId, g
       current={() => valid(resultSession, accountId) && resultSession === session}
       onSaved={() => {}}
       onRetake={() => { setFinished(null); setRetake(true); }}
-      onDone={() => setFinished(null)} />
+      backToToday={!!returnToToday} onDone={() => {
+        setFinished(null);
+        if (valid(resultSession, accountId)) returnToToday?.();
+      }} />
   ) : null;
   const controls: SavedScanControls = { saved, profileHeight, remove, reload };
   return {

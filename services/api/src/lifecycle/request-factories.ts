@@ -1,6 +1,7 @@
 import type { CanonicalAccountWriter } from '../integration/account-modules/canonical-writer.js';
 import { assertRuntimeOwner, type RuntimeOwner } from '../runtime-modules/admission.js';
 import { CommunityLimiter } from '../runtime-modules/limiter.js';
+import { builtInExerciseKind } from '../catalog.js';
 import { DomainError } from '../errors.js';
 import type { ActivityLifecycleControl } from '../activity/types.js';
 import { createActivityIntegration } from '../activity/integration/index.js';
@@ -10,6 +11,7 @@ import { boundSuppressionAuthority, suppressionAuthority, hasLifecycleSchema, pr
 import { CurrentSuppressionAuthority } from '../runtime-modules/currentness.js';
 import type { Sqlite } from '../storage.js';
 import type { AccountContext, AdultEligibility, LifecycleBindings } from './types.js';
+import { createCommunityDeletionAdapter } from '../community/account-deletion.js';
 
 export type SourceRequestFactoryConfiguration = Readonly<{
   mode: 'source-only';
@@ -25,6 +27,7 @@ type FactoryInput = Readonly<{
   db: Sqlite;
   lifecycle: LifecycleBindings;
   purgeReadiness?: CanonicalAccountWriter['purgeReadiness'];
+  communityDeletion?: Pick<CanonicalAccountWriter, 'guardLifecycleAdapter'>;
   configuration: SourceRequestFactoryConfiguration;
   subjectEligibilityFor: (actor: AccountContext) => (accountId: string) => AdultEligibility;
 }>;
@@ -51,8 +54,6 @@ function composeFactories(input: FactoryInput) {
     throw new DomainError(503, 'request_factory_bindings_required');
   suppressionAuthority(db);
   const now = () => new Date();
-  // Retained catalog/framing names only these five global resistance identities.
-  const resistanceIds = new Set(['goblet-squat', 'floor-press', 'supported-row', 'dumbbell-hinge', 'calf-raise']);
   const lifecycleControl: ActivityLifecycleControl = {
       assertSuppression(accountId, epoch) {
         if (!db.inTransaction || !Number.isSafeInteger(epoch) || epoch < 1)
@@ -70,7 +71,7 @@ function composeFactories(input: FactoryInput) {
     ? createActivityIntegration({ db, lifecycle, lifecycleControl, now }) : undefined;
   const activityService = activityIntegration?.service ?? createActivityService({
     db, lifecycle, now, lifecycleControl,
-    globalExerciseKind: id => resistanceIds.has(id) ? 'resistance' : null,
+    globalExerciseKind: builtInExerciseKind,
     assertPersistable: () => { throw new DomainError(503, 'activity_persistability_unavailable'); },
   });
   const activity = configuration.activityProjection === 'read-only' ? activityService : undefined;
@@ -124,7 +125,10 @@ function composeFactories(input: FactoryInput) {
     (!extensionInstalled || !boardInstalled || !installed('community_removal_snapshots')))
     throw new DomainError(503, 'community_restore_schema_unavailable');
   const compositor = extensionInstalled && boardInstalled ? createCommunityIntegration({db, now, lifecycle}) : undefined;
-  const communityLifecycle = compositor?.lifecycleAdapter ?? createCommunityLifecycleAdapter(createCommunity({db, now, lifecycle}));
+  if (input.communityDeletion && !compositor) throw new DomainError(503, 'community_restore_schema_unavailable');
+  const communityLifecycle = input.communityDeletion && compositor
+    ? createCommunityDeletionAdapter(db, compositor, input.communityDeletion)
+    : compositor?.lifecycleAdapter ?? createCommunityLifecycleAdapter(createCommunity({db, now, lifecycle}));
   const reconcileRestore = (authority: AuthoritativeRestoreState) => {
     if (!compositor) throw new DomainError(503, 'community_restore_composition_required');
     return compositor.reconcileRestore(authority);

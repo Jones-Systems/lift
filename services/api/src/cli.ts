@@ -1,16 +1,18 @@
 import { parseRuntimeModules, strictJson } from './runtime-modules/configuration.js';
+import { plusPreviewAccounts } from './plus-preview.js';
 import { assertSeparate } from './runtime-modules/files.js';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { registration, promoDefinition } from './schemas.js';
-import { accountDeletionConfiguration, authSecretConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration, witnessPath } from './configuration.js';
+import { promoDefinition } from './schemas.js';
+import { accountExportConfiguration, registrationConfiguration, accountDeletionConfiguration, authSecretConfiguration, browserOriginsConfiguration, socialProviderConfiguration, trustedProxyConfiguration, witnessPath } from './configuration.js';
 import { createCredentialMail, credentialMailConfiguration } from './credentials/https-mail.js';
 import { phoneConfiguration } from './phone/provider.js';
 import { validateAppleConfiguration } from './purchases/configuration.js';
 import { parseUsageLimitsSettings } from './usage-limits/settings.js';
+import { loadLibrary } from './library/loader.js';
 import { parseWebRootConfiguration } from './web/configuration.js';
 import { describeWebCommerceReadiness, parsePersistentWebTestCommerceConfig } from './integration/commerce/persistent-test-admission.js';
 import { assertDatabasePath, assertExternalRuntimeDatabase } from './runtime-path.js';
@@ -24,6 +26,11 @@ function jsonConfiguration(name: SettingName, fallback: unknown): unknown {
   if (value === undefined) return fallback;
   if (value.length > 64 * 1024) throw new SettingError(name, 'at most 64 KiB of JSON');
   try { return strictJson(value); } catch { throw new SettingError(name, 'valid JSON without repeated keys'); }
+}
+
+function readPlusPreviewAccountIds() {
+  return setting('FORM_PLUS_PREVIEW_ACCOUNT_IDS', () =>
+    plusPreviewAccounts.parse(jsonConfiguration('FORM_PLUS_PREVIEW_ACCOUNT_IDS', [])));
 }
 
 function readStartupConfiguration() {
@@ -46,10 +53,12 @@ function readStartupConfiguration() {
   // Node takes an empty address for every address of this computer.
   const hostname = setting('FORM_HOST', () => z.string().min(1).parse(process.env.FORM_HOST ?? '127.0.0.1'));
   const port = setting('FORM_PORT', () => z.coerce.number().int().min(1).max(65535).parse(process.env.FORM_PORT ?? '8766'));
-  const registrationConfig = setting('FORM_REGISTRATION', () => registration.parse(jsonConfiguration('FORM_REGISTRATION', { mode: 'closed' })));
+  const registrationConfig = setting('FORM_REGISTRATION', () => registrationConfiguration.parse(jsonConfiguration('FORM_REGISTRATION', { mode: 'closed' })));
   const promos = setting('FORM_PROMOS', () => z.array(promoDefinition).max(100).parse(jsonConfiguration('FORM_PROMOS', [])));
   const socialProviders = setting('FORM_SOCIAL_PROVIDERS', () => socialProviderConfiguration.parse(jsonConfiguration('FORM_SOCIAL_PROVIDERS', {})));
+  const libraryRoot = process.env.FORM_LIBRARY_ROOT;
   const webRoot = setting('FORM_WEB_ROOT', () => parseWebRootConfiguration(process.env.FORM_WEB_ROOT));
+  const requireFormPlus = setting('FORM_REQUIRE_SUBSCRIPTION', () => z.boolean().parse(jsonConfiguration('FORM_REQUIRE_SUBSCRIPTION', false)));
   const webCommerce = setting('FORM_WEB_TEST_COMMERCE', () => {
     const testConfig = parsePersistentWebTestCommerceConfig(process.env.FORM_WEB_TEST_COMMERCE);
     return testConfig && describeWebCommerceReadiness(testConfig);
@@ -91,10 +100,13 @@ function readStartupConfiguration() {
     assertSeparate(dirname(value.ledgerPath), dbPath);
     return value;
   });
+  const accountExport = setting('FORM_ACCOUNT_EXPORT', () =>
+    accountExportConfiguration.parse(jsonConfiguration('FORM_ACCOUNT_EXPORT', undefined)));
+  if (accountExport && !accountDeletion) throw new SettingError('FORM_ACCOUNT_EXPORT');
   // Either one adds the usage tables and the list of closed accounts that limits need.
   if (usageLimits && !modules && !accountDeletion) setting('FORM_USAGE_LIMITS', () => { throw new Error('Usage limits require account storage'); });
-  return { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, webRoot, webCommerce,
-    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion };
+  return { dbPath, secret, baseURL, release, hostname, port, libraryRoot, registrationConfig, promos, socialProviders, webRoot, webCommerce, requireFormPlus,
+    grok, trustedOrigins, trustedProxy, phone, credentialMail, starterFirstPlan, applePurchases, appleSandboxCheckout, usageLimits, modules, accountDeletion, accountExport };
 }
 
 async function openDeletion(configuration: NonNullable<ReturnType<typeof readStartupConfiguration>['accountDeletion']>, dbPath: string) {
@@ -104,6 +116,7 @@ async function openDeletion(configuration: NonNullable<ReturnType<typeof readSta
 }
 
 async function compose(configuration = readStartupConfiguration()) {
+  const plusPreviewAccountIds = readPlusPreviewAccountIds();
   const { RuntimeOwner } = await import('./runtime-modules/admission.js');
   const { createServer } = await import('./server.js');
   const { dbPath, secret, baseURL, release, hostname, port, registrationConfig, promos, socialProviders, webRoot,
@@ -115,13 +128,15 @@ async function compose(configuration = readStartupConfiguration()) {
   let server: Awaited<ReturnType<typeof createServer>>;
   try {
     server = await createServer({ dbPath, secret, baseURL, ...(release ? { release } : {}), ...(owner ? { runtimeOwner: owner } : {}), ...deletion?.server,
-      starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
+      ...(configuration.libraryRoot !== undefined ? { libraryRoot: configuration.libraryRoot } : {}),
+      publicStagedLifecycleEnabled: configuration.accountExport,
+      requireFormPlus: configuration.requireFormPlus, starterFirstPlan, appleSandboxCheckout, registration: registrationConfig, promos, trustedOrigins, socialProviders: {
         ...(socialProviders.google ? { google: socialProviders.google } : {}),
         ...(socialProviders.apple ? { apple: socialProviders.apple } : {}),
         ...(socialProviders.facebook ? { facebook: socialProviders.facebook } : {}),
       }, ...(webRoot ? { webRoot } : {}), ...(grok ? { grok } : {}), ...(phone ? { phone } : {}), ...(trustedProxy ? { trustedProxy } : {}),
       ...(credentialMail ? { credentialMail: createCredentialMail(credentialMail) } : {}), ...(applePurchases ? { applePurchases } : {}),
-      ...(usageLimits ? { usageLimits } : {}) });
+      plusPreviewAccountIds, ...(usageLimits ? { usageLimits } : {}) });
   } catch (error) {
     owner?.close(false); deletion?.close();
     throw error;
@@ -186,13 +201,17 @@ if (args.length === 0) {
 } else if (args.length === 1 && args[0] === '--check-config') {
   try {
     const config = readStartupConfiguration();
+    const plusPreviewAccountIds = readPlusPreviewAccountIds();
+    setting('FORM_LIBRARY_ROOT', () => loadLibrary(config.libraryRoot));
     await checkStartup(config);
     process.stdout.write(JSON.stringify({
       check: 'startup-config-preflight',
       valid: true,
       registration: config.registrationConfig.mode,
+      ...(config.accountExport ? { accountExportEnabled: true } : {}),
       runtimeModulesConfigured: config.modules !== undefined,
       promosConfigured: config.promos.length > 0,
+      ...(plusPreviewAccountIds.length ? { plusPreviewConfigured: true } : {}),
       browserOriginsConfigured: config.trustedOrigins.length > 0,
       trustedProxyConfigured: config.trustedProxy !== undefined,
       starterPlanEnabled: config.starterFirstPlan,
@@ -200,6 +219,7 @@ if (args.length === 0) {
       appleSignInConfigured: config.socialProviders.apple !== undefined,
       ...(config.socialProviders.facebook ? { facebookConfigured: true } : {}),
       ...(config.webRoot ? { webRootConfigured: true } : {}),
+      ...(config.webRoot || config.requireFormPlus ? { formPlusRequired: true } : {}),
       ...(config.webCommerce ? { webTestCommerce: config.webCommerce } : {}),
       grokTranscriptionConfigured: config.grok !== undefined,
       phoneConfigured: config.phone !== undefined,

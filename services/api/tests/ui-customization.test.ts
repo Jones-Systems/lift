@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ import {
   contrast, contrastFailures, contrastPairs, createUiCustomizationService, defaultUiCustomizationConfig,
   mountUiCustomizationRoutes, projectUiCustomizationDocument, projectUiCustomizationReceipt, resolveUiTheme, suggestReadableColor,
   themePresets, UI_CUSTOMIZATION_DOCUMENT_KIND as kind, UI_CUSTOMIZATION_RECEIPT_FIELDS,
-  uiConfigMaxBytes, uiCustomizationConfig, type UiCustomizationConfig,
+  v2Config, v2MaxBytes, upgrade, projectV2ToV1, type UiConfigV2, uiConfigMaxBytes, uiCustomizationConfig, type UiCustomizationConfig,
 } from '../src/ui-customization/index.js';
 import { fixture } from './integration/account-modules/fixture.js';
 
@@ -215,4 +215,143 @@ test('storage-cli verifies a stock database after writing a customization', asyn
   const cli = fileURLToPath(new URL('../src/storage-cli.js', import.meta.url));
   const output = execFileSync(process.execPath, [cli, 'check', path], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(output), { action: 'check', verified: true });
+});
+
+function golden(): { v1: UiCustomizationConfig; v2: UiConfigV2 } {
+  return JSON.parse(readFileSync('tests/fixtures/ui-customization-v2.json', 'utf8'));
+}
+
+test('v2 negotiation is explicit, read-only, and shares the v1 revision while keeping receipts distinct', async t => {
+  const { domain, writer, clock, one, db } = setup(t);
+  const app = new Hono();
+  app.onError((e, c) => {
+    if (e instanceof DomainError) return c.json(errorBody(e), e.status);
+    throw e;
+  });
+  mountUiCustomizationRoutes(app, { domain, writer, clock, context: () => one });
+  const path = '/v1/me/ui-customization';
+  const send = (version: string, method = 'GET', body?: unknown) =>
+    app.request(path + (method === 'POST' ? '/reset' : '') + version, { method,
+      headers: { 'content-type': 'application/json', 'idempotency-key': 'shared' },
+      ...(method !== 'GET' ? { body: JSON.stringify(body) } : {}) });
+  const query = '?version=2', input = { expectedRevision: 0, config: basic() };
+  for (const version of ['?version=', '?version=3', '?version=02', '?version=1&version=2']) {
+    for (const method of ['GET', 'PUT', 'PATCH', 'POST']) {
+      const result = await send(version, method, input);
+      assert.equal(result.status, 422);
+      assert.deepEqual((await result.json() as { error: { code: string } }).error.code, 'unsupported_version');
+    }
+  }
+  assert.equal(await (await send('')).text(), await (await send('?version=1')).text());
+  assert.deepEqual(await (await send(query)).json(), { revision: 0, derived: true, updatedAt: null, config: upgrade(basic()) });
+  const legacy = await (await send('', 'PUT', input)).text();
+  const read = await send(query);
+  assert.deepEqual(await read.json(), { revision: 1, derived: false, updatedAt: instant, config: upgrade(basic()) });
+  assert.equal(db.prepare('SELECT data FROM documents WHERE kind=?').pluck().get(kind), JSON.stringify(uiCustomizationConfig.parse(input.config)));
+  const { v2, v1 } = golden();
+  const save = { expectedRevision: 1, config: v2 };
+  const response = await send(query, 'PUT', save);
+  assert.equal(response.status, 200);
+  const saved = await response.text();
+  assert.deepEqual(JSON.parse(saved).config, v2);
+  assert.equal(await (await send('?version=1', 'PUT', input)).text(), legacy);
+  assert.deepEqual(await (await send('')).json(), { revision: 2, derived: false, updatedAt: instant, config: v1 });
+  const stale = await send(query, 'PATCH', { expectedRevision: 1, screens: [] });
+  assert.equal(stale.status, 409);
+  assert.match(await stale.text(), /stale_revision/);
+  const mismatch = await send(query, 'PUT', { ...save, config: upgrade(basic()) });
+  assert.equal(mismatch.status, 409);
+  assert.match(await mismatch.text(), /idempotency_mismatch/);
+  assert.equal((await send(query, 'PATCH', { expectedRevision: 2, screens: [] })).status, 422);
+  assert.equal((await send(query, 'PATCH', { expectedRevision: 2, appearance: { ...v2.appearance, figure: 'illustrated' } })).status, 200);
+  assert.deepEqual(await (await send(query, 'POST', { expectedRevision: 3 })).json(),
+    { revision: 4, derived: false, updatedAt: instant, config: upgrade(basic()) });
+  assert.equal(await (await send(query, 'PUT', save)).text(), saved);
+});
+
+test('v1 edits retain unprojected tabs, report pieces, grouped limits and screens or fail atomically', t => {
+  const { service, one } = setup(t), id = one.accountId;
+  const { v1, v2 } = golden();
+  service.v2.put(id, one, 'init', { expectedRevision: 0, config: v2 });
+  const edit = structuredClone(v1);
+  edit.home.blocks.reverse();
+  edit.navigation.items[0]!.label = 'Now';
+  edit.reports.blocks[0]!.hidden = true;
+  service.put(id, one, 'edit', { expectedRevision: 1, config: edit });
+  const after = service.v2.get(id).config;
+  assert.deepEqual(after.navigation.items.slice(1), v2.navigation.items.slice(1));
+  assert.deepEqual(after.home.blocks.slice(edit.home.blocks.length), v2.home.blocks.slice(edit.home.blocks.length));
+  assert.deepEqual(after.reports.blocks.slice(1), v2.reports.blocks.slice(1));
+  assert.deepEqual(after.appearance, v2.appearance);
+  assert.deepEqual(after.screens, v2.screens);
+  const theme = basic().theme;
+  service.patch(id, one, 'theme', { expectedRevision: 2, theme });
+  assert.deepEqual(service.v2.get(id).config, { ...after, theme });
+  const conflict = structuredClone(edit.navigation);
+  conflict.items[0]!.label = 'History';
+  assert.throws(() => service.patch(id, one, 'nav', { expectedRevision: 3, navigation: conflict }), { status: 422 });
+  assert.equal(service.v2.get(id).revision, 3);
+  service.reset(id, one, 'default', { expectedRevision: 3 });
+  assert.deepEqual(service.v2.get(id).config, { ...upgrade(basic()), appearance: v2.appearance, screens: v2.screens });
+});
+
+test('v2 validates screen identity, labels, visibility, limits and locked blocks', () => {
+  const { v2 } = golden();
+  assert.deepEqual(v2Config.parse(v2), v2);
+  for (const edit of [
+    (c: UiConfigV2) => { c.screens[0]!.id = 's_Upper'; },
+    c => c.screens.push(c.screens[0]!),
+    c => { c.screens[0]!.title = 'history'; },
+    c => { c.screens[0]!.title = 'x'.repeat(21); },
+    c => { c.screens[0]!.title = ' x'; },
+    c => { c.screens[0]!.blocks = []; },
+    c => { c.screens[0]!.blocks.forEach(b => { b.hidden = true; }); },
+    c => { c.screens[0]!.blocks[1]!.id = c.screens[0]!.blocks[0]!.id; },
+    c => { c.screens[0]!.blocks[0] = c.home.blocks[0]!; },
+    c => { c.screens[0]!.blocks.push({ ...c.home.blocks[1]!, id: 'extra' }); },
+    c => { c.screens[0]!.blocks[8] = { ...c.screens[0]!.blocks[0]!, id: 'extra' }; },
+    c => c.home.blocks.push({ ...c.home.blocks[2]!, id: 'extra' }),
+    c => { c.workouts.blocks[0]!.hidden = true; },
+    c => { c.plans.blocks.shift(); },
+    c => { c.navigation.items[1]!.destination = 'screen:s_missing'; },
+    c => Object.assign(c.appearance, { appMode: 'basic' }),
+    c => Object.assign(c.screens[0]!.blocks[6]!.settings, { range: 'monthly' }),
+  ] satisfies Array<(c: UiConfigV2) => unknown>) {
+    const config = structuredClone(v2);
+    edit(config);
+    assert.equal(v2Config.safeParse(config).success, false, String(edit));
+  }
+});
+
+test('projection pads destinations without label collisions and retains a visible block past the legacy limit', () => {
+  const { v2 } = golden();
+  v2.navigation.items = v2.navigation.items.slice(0, 2);
+  v2.navigation.items[0]!.label = 'Workout';
+  v2.home.blocks.forEach(b => { b.hidden = true; });
+  v2.home.blocks.at(-1)!.hidden = false;
+  const expected = projectV2ToV1(v2Config.parse(v2));
+  assert.deepEqual(expected.navigation.items.map(i => i.destination), ['home', 'workouts']);
+  assert.ok(expected.home.blocks.some(b => !b.hidden));
+  assert.deepEqual(uiCustomizationConfig.parse(expected), expected);
+  v2.navigation.items[1]!.destination = 'screen:s_stats';
+  assert.deepEqual(projectV2ToV1(v2Config.parse(v2)), expected);
+});
+
+test('v2 checks submitted and merged UTF-8 bytes and bounds the legacy view', t => {
+  const { service, one } = setup(t), id = one.accountId;
+  const config = upgrade(basic());
+  const size = () => Buffer.byteLength(JSON.stringify(config));
+  const item = config.navigation.items[0]!;
+  item.label = 'x';
+  item.label += '\u0301'.repeat(Math.floor((v2MaxBytes - size()) / 2));
+  if (size() < v2MaxBytes) item.label += 'x';
+  assert.equal(size(), v2MaxBytes);
+  service.v2.put(id, one, 'big', { expectedRevision: 0, config });
+  assert.ok(Buffer.byteLength(JSON.stringify(service.get(id).config)) <= uiConfigMaxBytes);
+  const patch = { expectedRevision: 1, screens: golden().v2.screens };
+  assert.throws(() => service.v2.patch(id, one, 'patch', patch), { status: 422 });
+  item.label += 'y';
+  assert.throws(() => service.v2.put(id, one, 'large', { expectedRevision: 1, config }), { status: 422 });
+  assert.throws(() => service.v2.patch(id, one, 'patch', { ...patch, navigation: config.navigation }), { status: 422 });
+  assert.equal(service.v2.get(id).revision, 1);
 });

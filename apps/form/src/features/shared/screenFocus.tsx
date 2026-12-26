@@ -17,9 +17,14 @@ export function useScreenTitle(): TitleRef | undefined {
   return useContext(TitleContext) ?? undefined;
 }
 
+/** Includes enclosing routes and tabs, even when this screen itself is still mounted. */
+export function useScreenHidden(): boolean {
+  return useContext(HiddenContext);
+}
+
 /** Wraps a page kept mounted behind another one: it takes no focus until it is shown again. */
 export function HiddenScreens({ hidden, children }: { hidden: boolean; children: ReactNode }) {
-  const outer = useContext(HiddenContext);
+  const outer = useScreenHidden();
   return <HiddenContext.Provider value={outer || hidden}>{children}</HiddenContext.Provider>;
 }
 
@@ -28,7 +33,7 @@ export function HiddenScreens({ hidden, children }: { hidden: boolean; children:
  * A title that appears late, after loading, still gets its one move; later renders and title changes never do.
  */
 export function ScreenTitleFocus({ page = '', enabled = true, children }: { page?: string; enabled?: boolean; children: ReactNode }) {
-  const hidden = useContext(HiddenContext);
+  const hidden = useScreenHidden();
   const latest = useRef({ page, enabled, hidden });
   latest.current = { page, enabled, hidden };
   const title = useRef<Host>(null);
