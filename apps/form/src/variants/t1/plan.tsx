@@ -9,14 +9,15 @@ import { FULL_BODY, MOVE_IDS, movement, UPCOMING, WEEK, type Day, type MoveId, t
 import { useDevice } from '../lab/device';
 import { isLogged, itemSummary, kgStep, minutesFor, repStep, setCount, setText, weightText, type Action, type Session } from '../lab/model';
 import { RevealScroll } from '../lab/reveal';
-import { ArchWindow, BandEdge, Paper, plural, Posed, TeaCup, Unfold, Unfurl, Week, type Cut } from './art';
+import { ArchWindow, BandEdge, Paper, plural, Posed, Unfold, Unfurl, Week } from './art';
+import { paper } from './art.tokens';
 import { ease, glide, Lay, LinkBtn, Primary, Quiet, RoundBtn, SetLine, Txt } from './kit';
 import { plan as s, planSize } from './plan.tokens';
-import { Steps } from './today';
+import { Plant, Steps } from './today';
 import { c } from './tokens';
 
 const ORDINALS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'] as const;
-const sentence = (items: readonly PlanItem[]) => `${minutesFor(items)} minutes, ${plural(items.length, 'movement')}, ${plural(setCount(items), 'set')}.`;
+const sentence = (items: readonly PlanItem[]) => `${minutesFor(items)}\u00A0minutes, ${plural(items.length, 'movement')}, ${plural(setCount(items), 'set')}.`;
 const sameAs = (a: readonly PlanItem[], b: readonly PlanItem[]) => JSON.stringify(a.map((x) => [x.move, x.sets])) === JSON.stringify(b.map((x) => [x.move, x.sets]));
 
 /** A swap renames an item's key by putting the new movement in front. This finds the original, so the row stays the same row. */
@@ -31,15 +32,18 @@ export function Plan() {
   const live = state.session;
   const items = live ? live.items : state.workout.items;
   const [editing, setEditing] = useState(state.launch === 'edit');
-  const [open, setOpen] = useState<string | null>(state.launch === 'open' || state.launch === 'edit' ? rootKey(items[0].key) : null);
+  // Several movements can stay open, so nothing above the one you tap ever folds away and moves it.
+  const [open, setOpen] = useState<readonly string[]>(state.launch === 'open' || state.launch === 'edit' ? [rootKey(items[0].key)] : []);
+  const flip = (key: string) => setOpen((now) => (now.includes(key) ? now.filter((k) => k !== key) : [...now, key]));
   const doneToday = state.history.some((entry) => entry.kind === 'workout' && entry.ago === 0);
   const day = WEEK.find((d) => d.id === state.day) ?? WEEK[2];
   const isToday = day.kind === 'today';
   // The bar under the page always says what the workout has become, so the passing note would only cover it.
   const edit = (action: Action) => { act(action); act({ type: 'dismiss-notice' }); };
   const toggleEdit = () => {
-    if (!editing && !items.some((it) => rootKey(it.key) === open)) setOpen(rootKey(items[live ? live.at.item : 0].key));
-    if (editing) setOpen(null);
+    // One at a time to begin with: the one you had open last, or the one you are on.
+    const last = open.at(-1);
+    setOpen(editing ? [] : [last !== undefined && items.some((it) => rootKey(it.key) === last) ? last : rootKey(items[live ? live.at.item : 0].key)]);
     setEditing(!editing);
   };
   // A movement that was just added opens, ready to be set.
@@ -48,7 +52,8 @@ export function Plan() {
   useEffect(() => {
     if (!adding.current) return;
     adding.current = false;
-    setOpen(keys.split(' ').pop() ?? null);
+    const added = keys.split(' ').pop();
+    if (added) setOpen((now) => [...now, added]);
   }, [keys]);
   return (
     <View style={s.screen}>
@@ -62,7 +67,7 @@ export function Plan() {
               <View style={s.title}>
                 <Txt kind="title" accessibilityRole="header">{live ? live.title : state.workout.title}</Txt>
                 <View style={[s.titleRow, large && s.titleRowLarge]}>
-                  <Txt kind="body" tone={c.soft} style={large ? undefined : s.titleText}>{`${minutesFor(items)} minutes,${large ? ' ' : '\n'}${plural(setCount(items), 'set')}`}</Txt>
+                  <Txt kind="body" tone={c.soft} style={large ? undefined : s.titleText}>{`${minutesFor(items)} minutes,${large ? ' ' : '\n'}${plural(setCount(items), 'set').replace(' ', '\u00A0')}`}</Txt>
                   <Quiet testID="t1-edit" label="Edit workout" icon="pencil" hint="Change the movements, sets, reps and weights" onPress={toggleEdit} />
                 </View>
               </View>
@@ -75,7 +80,7 @@ export function Plan() {
             ) : null}
             {editing ? <Shortcuts items={items} live={live !== null} edit={edit} /> : null}
             {items.map((it, i) => (
-              <Row key={rootKey(it.key)} item={it} index={i} count={items.length} live={live} open={open === rootKey(it.key)} editing={editing} edit={edit} onToggle={() => setOpen(open === rootKey(it.key) ? null : rootKey(it.key))} />
+              <Row key={rootKey(it.key)} item={it} index={i} count={items.length} live={live} open={open.includes(rootKey(it.key))} moving={open.slice(-2).includes(rootKey(it.key))} editing={editing} edit={edit} onToggle={() => flip(rootKey(it.key))} />
             ))}
             <View style={s.after}>
               {editing && !live ? <Quiet testID="t1-add-movement" label="Add a movement" icon="plus" onPress={() => openSheet({ title: 'Add a movement', testID: 't1-add-sheet', body: <Gallery onAdd={() => { adding.current = true; }} /> })} /> : null}
@@ -121,10 +126,10 @@ function EditBar({ items, canUndo, live, onUndo, onDone }: { items: readonly Pla
   const { large } = useDevice();
   return (
     <View style={s.barWrap}>
-      <BandEdge tone={c.butter} height={12} />
+      <BandEdge tone={c.sage} height={12} />
       <View style={s.bar}>
-        {live ? null : <RoundBtn testID="t1-undo" icon="undo-2" label="Undo the last change" disabled={!canUndo} onPress={onUndo} fill={c.page} />}
-        <View style={s.barText} accessibilityLiveRegion="polite"><Txt kind="smallStrong">{large ? `${minutesFor(items)} minutes` : sentence(items)}</Txt></View>
+        {live ? null : <RoundBtn testID="t1-undo" icon="undo-2" label="Undo the last change" disabled={!canUndo} onPress={onUndo} fill={c.page} style={s.edged} />}
+        <View style={s.barText} accessibilityLiveRegion="polite"><Txt kind="strong">{`${minutesFor(items)}\u00A0${large ? 'min' : 'minutes'}`}</Txt>{large ? null : <Txt kind="small">{`${items.length}\u00A0movements, ${setCount(items)}\u00A0sets`}</Txt>}</View>
         <Primary testID="t1-edit-done" label="Done" onPress={onDone} style={s.barDone} />
       </View>
     </View>
@@ -135,15 +140,13 @@ function Gallery({ onAdd }: { onAdd: () => void }) {
   const { large } = useDevice();
   const here = new Set(state.workout.items.map((it) => it.move));
   const add = (move: MoveId) => { onAdd(); act({ type: 'add-item', move }); act({ type: 'dismiss-notice' }); closeSheet(); };
-  return <View style={s.gallery}>{MOVE_IDS.filter((id) => !here.has(id)).map((id, i) => <MovePlate key={id} move={id} i={i} label={`Add ${movement(id).name}`} testID={`t1-add-${id}`} onPress={() => add(id)} style={[s.galleryItem, large && s.galleryItemLarge]} />)}</View>;
+  return <View style={s.gallery}>{MOVE_IDS.filter((id) => !here.has(id)).map((id) => <MovePlate key={id} move={id} label={`Add ${movement(id).name}`} testID={`t1-add-${id}`} onPress={() => add(id)} style={[s.galleryItem, large && s.galleryItemLarge]} />)}</View>;
 }
-const PLATES: readonly { tone: string; cut: Cut }[] = [{ tone: c.butter, cut: 'slab' }, { tone: c.sky, cut: 'leafy' }, { tone: c.blush, cut: 'slab' }, { tone: c.sage, cut: 'leafy' }];
-function MovePlate({ move, i, label, testID, onPress, style }: { move: MoveId; i: number; label: string; testID: string; onPress: () => void; style: StyleProp<ViewStyle> }) {
+function MovePlate({ move, label, testID, onPress, style }: { move: MoveId; label: string; testID: string; onPress: () => void; style: StyleProp<ViewStyle> }) {
   const m = movement(move);
-  const { tone, cut } = PLATES[i % PLATES.length];
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${label}. ${m.why}`} onPress={onPress} style={({ pressed }) => [style, pressed && s.rowPressed]}>
-      <Paper tone={tone} cut={cut} flip={i % 3 === 1} />
+      <Paper />
       <View aria-hidden style={s.altFigure}><Posed move={move} {...planSize.alt} weight={m.start.kg > 0} /></View>
       <Txt kind="strong">{m.name}</Txt>
     </Pressable>
@@ -152,8 +155,7 @@ function MovePlate({ move, i, label, testID, onPress, style }: { move: MoveId; i
 
 /* ---------------- one movement ---------------- */
 
-type RowProps = { item: PlanItem; index: number; count: number; live: Session | null; open: boolean; editing: boolean; edit: (action: Action) => void; onToggle: () => void };
-const THUMBS: readonly { tone: string; cut: Cut }[] = [{ tone: c.butter, cut: 'egg' }, { tone: c.sky, cut: 'leafy' }, { tone: c.blush, cut: 'egg' }, { tone: c.sage, cut: 'leafy' }, { tone: c.butter, cut: 'round' }];
+type RowProps = { item: PlanItem; index: number; count: number; live: Session | null; open: boolean; /** Only the two opened last keep moving. */ moving: boolean; editing: boolean; edit: (action: Action) => void; onToggle: () => void };
 
 function Row(props: RowProps) {
   const { item, index, live, open, editing, onToggle } = props;
@@ -166,8 +168,7 @@ function Row(props: RowProps) {
   useEffect(() => { turn.value = reduceMotion ? (open ? 1 : 0) : withTiming(open ? 1 : 0, glide(420, ease)); }, [open, reduceMotion, turn]);
   const point = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }));
   // The first movement leads the page, or the one you are on while a workout runs; the rest step in and out around it.
-  const lead = index === (live ? live.at.item : 0) && !open && !editing;
-  const { tone, cut } = THUMBS[MOVE_IDS.indexOf(item.move) % THUMBS.length];
+  const lead = index === (live ? live.at.item : 0) && !editing;
   // A movement that changes places slides in from the side, so two lines of words never cross.
   const was = useRef(index);
   const shift = useSharedValue(0);
@@ -183,12 +184,12 @@ function Row(props: RowProps) {
     <Reanimated.View testID={`t1-row-${index}`} style={placed}>
       <Lay order={index} tilt={index % 2 ? 1 : -1}>
         <Pressable testID={`t1-open-${index}`} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${m.name}. ${sets}, ${reps}, ${weight}${done ? '. Done' : ''}`} accessibilityHint={open ? 'Closes it' : editing ? 'Opens it to change' : 'Shows how to do it'}
-          onPress={onToggle} style={({ pressed }) => [s.row, lead ? s.rowLead : index % 2 ? s.rowIn : null, pressed && s.rowPressed]}>
-          <View aria-hidden style={[s.thumb, lead ? s.thumbLead : index % 2 ? s.thumbWide : null]}><Paper tone={tone} cut={cut} /><Posed move={item.move} {...(lead ? planSize.thumbLead : planSize.thumb)} weight={item.sets[0].kg > 0} /></View>
+          onPress={onToggle} style={({ pressed }) => [s.row, large ? s.rowLarge : lead ? s.rowLead : index % 2 ? s.rowIn : null, pressed && s.rowPressed]}>
+          {large ? null : <View aria-hidden style={[s.thumb, lead ? s.thumbLead : index % 2 ? s.thumbWide : null]}><Paper /><Posed move={item.move} {...(lead ? planSize.thumbLead : planSize.thumb)} weight={item.sets[0].kg > 0} /></View>}
           <View style={s.rowText}>
             {lead && !large ? <Txt kind="aside" tone={c.clayInk}>{live ? 'You’re here' : 'First up'}</Txt> : null}
             <Txt kind={lead ? 'heading' : 'lead'}>{m.name}</Txt>
-            <Txt kind="small" tone={c.soft}>{done ? 'Done for today' : `${sets} · ${reps} · ${weight.toLowerCase() === 'bodyweight' ? 'bodyweight' : weight}`}</Txt>
+            <Txt kind="small" tone={c.soft}>{done ? 'Done for today' : facts([sets, reps, weight])}</Txt>
           </View>
           <Reanimated.View style={[s.chevron, point]}><Icon name="chevron-down" size={22} color={c.green} /></Reanimated.View>
         </Pressable>
@@ -198,7 +199,10 @@ function Row(props: RowProps) {
   );
 }
 
-function ReadItem({ item, index, live, edit }: RowProps) {
+/** Numbers stay on the line with their unit, so "kg" or "each" never stands alone. */
+const facts = (parts: readonly string[]) => parts.map((part) => part.replace(/^Bodyweight/, 'bodyweight').replace(/(\d) /g, '$1\u00A0').replace(' each', '\u00A0each').replace(/–/g, '\u2060–\u2060')).join('\u00A0· ');
+
+function ReadItem({ item, index, live, moving, edit }: RowProps) {
   const { short, large } = useDevice();
   const [swapping, setSwapping] = useState(false);
   const m = movement(item.move);
@@ -207,8 +211,8 @@ function ReadItem({ item, index, live, edit }: RowProps) {
   return (
     <View style={s.detail}>
       <View style={[s.spread, large && s.spreadLarge]}>
-        <ArchWindow {...scene} sun={0.3} style={large ? s.sceneLarge : s.scene}>
-          <View style={s.inScene}><Posed move={item.move} width={scene.width * planSize.sceneFigure} height={scene.height * planSize.sceneFigure} mode="loop" weight={item.sets[0].kg > 0} /></View>
+        <ArchWindow {...scene} sun={null} cloud style={large ? s.sceneLarge : s.scene}>
+          <View style={s.inScene}><Posed move={item.move} width={scene.width * planSize.sceneFigure} height={scene.height * planSize.sceneFigure} mode={moving ? 'loop' : 'still'} weight={item.sets[0].kg > 0} /></View>
         </ArchWindow>
         <View key={item.move} style={large ? s.whyLarge : s.why}><Txt kind="heading">{m.cue}</Txt><Txt kind="aside" tone={c.clayInk}>{m.why}</Txt></View>
       </View>
@@ -218,15 +222,15 @@ function ReadItem({ item, index, live, edit }: RowProps) {
         {begun ? <Txt kind="body" tone={c.soft}>You’ve already begun this one, so it stays.</Txt>
           : <LinkBtn testID={`t1-swap-${index}`} label={swapping ? 'Keep this movement' : 'Swap this movement'} icon={swapping ? 'chevron-up' : 'repeat'} onPress={() => setSwapping(!swapping)} />}
       </View>
-      {swapping ? <Swaps item={item} index={index} onSwap={(move) => { setSwapping(false); edit({ type: 'swap', item: index, move }); }} /> : null}
+      {swapping ? <Swaps item={item} onSwap={(move) => { setSwapping(false); edit({ type: 'swap', item: index, move }); }} /> : null}
     </View>
   );
 }
-function Swaps({ item, index, onSwap }: { item: PlanItem; index: number; onSwap: (move: MoveId) => void }) {
+function Swaps({ item, onSwap }: { item: PlanItem; onSwap: (move: MoveId) => void }) {
   const { large } = useDevice();
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.alts}>
-      {movement(item.move).swaps.map((id, i) => <Lay key={id} order={i} tilt={i % 2 ? -3 : 3}><MovePlate move={id} i={i + index} label={`Swap to ${movement(id).name}`} testID={`t1-swap-to-${id}`} onPress={() => onSwap(id)} style={[s.alt, large && s.altLarge]} /></Lay>)}
+      {movement(item.move).swaps.map((id, i) => <Lay key={id} order={i} tilt={i % 2 ? -3 : 3}><MovePlate move={id} label={`Swap to ${movement(id).name}`} testID={`t1-swap-to-${id}`} onPress={() => onSwap(id)} style={[s.alt, large && s.altLarge]} /></Lay>)}
     </ScrollView>
   );
 }
@@ -243,7 +247,7 @@ function Sets({ item, index, live, picked, onPick, onAdd }: SetsProps) {
         const words = `${ORDINALS[set]} set${did ? ', done' : ''}: ${setText(item.move, spec)}`;
         const body = (
           <>
-            <Paper tone={on ? c.butter : did ? c.sage : c.wash} cut={set % 2 ? 'slab' : 'leafy'} flip={set === 2} />
+            <Paper tone={on || did ? c.sage : c.wash} cut="deckle" flip={set % 2 === 1} edge={on ? paper.edgeStrong : undefined} />
             <Txt kind="small" tone={c.soft}>{ORDINALS[set]}</Txt>
             <Txt kind="heading">{movement(item.move).timed ? `${spec.reps} sec` : `${spec.reps} reps`}</Txt>
             <Txt kind="small">{spec.kg === 0 ? 'bodyweight' : weightText(item.move, spec.kg)}</Txt>
@@ -254,7 +258,7 @@ function Sets({ item, index, live, picked, onPick, onAdd }: SetsProps) {
           ? <Pressable key={set} testID={`t1-set-${set}`} disabled={Boolean(did)} accessibilityRole="button" aria-selected={on} aria-disabled={Boolean(did)} accessibilityLabel={words} onPress={() => onPick(set)} style={[s.set, on && s.setPicked]}>{body}</Pressable>
           : <View key={set} accessible accessibilityLabel={words} style={s.set}>{body}</View>;
       })}
-      {onAdd && item.sets.length < 6 ? <Pressable testID="t1-add-set" accessibilityRole="button" accessibilityLabel="Add a set" onPress={onAdd} style={({ pressed }) => [s.addSet, pressed && s.rowPressed]}><Paper tone={c.sage} cut="round" /><Icon name="plus" size={24} color={c.greenDeep} /></Pressable> : null}
+      {onAdd && item.sets.length < 6 ? <Pressable testID="t1-add-set" accessibilityRole="button" accessibilityLabel="Add a set" onPress={onAdd} style={({ pressed }) => [s.addSet, pressed && s.rowPressed]}><Paper tone={c.page} cut="deckle" /><View style={s.addWords}><Icon name="plus" size={24} color={c.greenDeep} /><Txt kind="strong" tone={c.greenDeep}>Add</Txt></View></Pressable> : null}
     </ScrollView>
   );
 }
@@ -287,7 +291,7 @@ function EditItem({ item, index, count, live, edit }: RowProps) {
         {!live && index < count - 1 ? <Quiet testID="t1-move-down" label="Later" icon="chevron-down" hint={`Moves ${m.name} down`} onPress={() => edit({ type: 'move-item', item: index, by: 1 })} /> : null}
         {!live && count > 1 ? <Quiet testID="t1-remove" label="Take it out" icon="x" hint={`Removes ${m.name}`} onPress={() => edit({ type: 'remove-item', item: index })} /> : null}
       </View>
-      {swapping ? <Swaps item={item} index={index} onSwap={(move) => { setSwapping(false); edit({ type: 'swap', item: index, move }); }} /> : null}
+      {swapping ? <Swaps item={item} onSwap={(move) => { setSwapping(false); edit({ type: 'swap', item: index, move }); }} /> : null}
     </View>
   );
 }
@@ -307,8 +311,8 @@ function Amount({ what, lead, value, unit, small, down, onStep, testID }: { what
         <Reanimated.View style={moved}><Txt kind={small ? 'title' : 'figure'}>{value}</Txt></Reanimated.View>
         {unit ? <Txt kind="heading">{unit}</Txt> : null}
       </View>
-      <RoundBtn testID={`${testID}-less`} icon="minus" label={what === 'weight' ? 'Less weight' : `Fewer ${what}`} disabled={!down} onPress={() => step(-1)} />
-      <RoundBtn testID={`${testID}-more`} icon="plus" label={what === 'weight' ? 'More weight' : `More ${what}`} onPress={() => step(1)} />
+      <RoundBtn testID={`${testID}-less`} icon="minus" label={what === 'weight' ? 'Less weight' : `Fewer ${what}`} disabled={!down} onPress={() => step(-1)} style={s.edged} />
+      <RoundBtn testID={`${testID}-more`} icon="plus" label={what === 'weight' ? 'More weight' : `More ${what}`} onPress={() => step(1)} style={s.edged} />
     </View>
   );
 }
@@ -321,8 +325,8 @@ function OtherDay({ day }: { day: Day }) {
   if (!day.workout) {
     return (
       <View style={[s.body, s.restDay]}>
-        <ArchWindow {...planSize.sceneShort} sun={0.6} cloud><View style={s.inScene}><TeaCup width={planSize.sceneShort.width * 0.5} /></View></ArchWindow>
-        <Txt kind="title" center accessibilityRole="header">{`${day.long} is for resting`}</Txt>
+        <ArchWindow {...planSize.sceneShort} sun={0.7} cloud><View style={s.inScene}><Plant width={planSize.sceneShort.width * 0.62} height={planSize.sceneShort.height * 0.72} /></View></ArchWindow>
+        <Txt kind="title" center accessibilityRole="header">{`${day.long} is a rest day`}</Txt>
         {back}
       </View>
     );
@@ -351,7 +355,7 @@ function Contents({ items }: { items: readonly PlanItem[] }) {
         return (
           <View key={it.key} accessible accessibilityLabel={`${movement(it.move).name}. ${sets}, ${reps}, ${weight}`} style={s.comeItem}>
             <View aria-hidden style={s.comeFigure}><Posed move={it.move} {...planSize.peek} weight={it.sets[0].kg > 0} /></View>
-            <View style={s.rowText}><Txt kind="strong">{movement(it.move).name}</Txt><Txt kind="small" tone={c.soft}>{`${sets} · ${reps} · ${weight.toLowerCase() === 'bodyweight' ? 'bodyweight' : weight}`}</Txt></View>
+            <View style={s.rowText}><Txt kind="strong">{movement(it.move).name}</Txt><Txt kind="small" tone={c.soft}>{facts([sets, reps, weight])}</Txt></View>
           </View>
         );
       })}
@@ -376,7 +380,7 @@ function Upcoming() {
                   <View style={s.comeText}>
                     <Txt kind="aside" tone={c.clayInk}>{weekday}</Txt>
                     <Txt kind="heading">{workout.title}</Txt>
-                    <Txt kind="small" tone={c.soft}>{`${workout.note} ${minutesFor(workout.items)} minutes.`}</Txt>
+                    <Txt kind="small" tone={c.soft}>{`${workout.note} ${minutesFor(workout.items)}\u00A0minutes.`}</Txt>
                   </View>
                   <Icon name={open === id ? 'chevron-up' : 'chevron-down'} size={22} color={c.green} />
                 </Pressable>

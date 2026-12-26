@@ -1,8 +1,8 @@
-// Today: a masthead, the week, and one lead story set in a paper landscape. The movements stand along the hill like a
-// path. While a workout runs, the same hill shows how far along you are.
-import { useEffect, useState, type ReactNode } from 'react';
+// Today: a masthead, the week, and one lead story set in an engraved landscape. The movements stand along the hill like
+// a path. While a workout runs, the same hill shows how far along you are.
+import { useEffect, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useApp } from '../lab/app';
 import { GROUP, movement, SNACKS, UPCOMING, WEEK, type Day, type Member, type PlanItem } from '../lab/data';
 import { useDevice } from '../lab/device';
@@ -10,9 +10,9 @@ import { clock, elapsedSeconds, isLogged, loggedCount, minutesFor, setCount, typ
 import type { Entry } from '../lab/progress';
 import { RevealScroll, useReveal } from '../lab/reveal';
 import { useNow } from '../lab/useLab';
-import { ArchWindow, BandEdge, Bud, faceTone, Hill, InkLine, inWords, Leaf, plural, Portrait, Posed, Sun, TeaCup, Toss, Unfurl, WavingHand, Week, Paper, type Crest } from './art';
+import { ArchWindow, BandEdge, Bud, Hill, InkLeaf, InkLine, InkRing, inWords, Leaf, Paper, plural, Portrait, Posed, Sway, Twig, Unfurl, Week, type Crest } from './art';
 import { paper } from './art.tokens';
-import { drawEase, glide, Lay, LinkBtn, Primary, SetLine, Txt } from './kit';
+import { glide, Lay, LinkBtn, Primary, SetLine, Txt } from './kit';
 import { stage, today as s } from './today.tokens';
 import { c, move as motion } from './tokens';
 
@@ -35,8 +35,8 @@ export function Today() {
 
 function Masthead({ session, doneToday }: { session: Session | null; doneToday: boolean }) {
   const { short, large } = useDevice();
-  const [hello, aside] = session ? ['Lovely work, Alex.', 'right in the middle of it']
-    : doneToday ? ['Well done, Alex.', 'the rest of Wednesday is yours'] : ['Good morning, Alex.', 'Wednesday, a little of everything'];
+  const [hello, aside] = session ? ['Lovely work, Alex.', `${inWords(loggedCount(session))} of ${inWords(setCount(session.items))} sets done`]
+    : doneToday ? ['Well done, Alex.', 'two done this week, one to go'] : ['Good morning, Alex.', 'your second workout this week'];
   return (
     <View style={short ? s.mastheadShort : s.masthead}>
       <SetLine><Txt kind={short ? 'title' : 'cover'} accessibilityRole="header">{hello}</Txt></SetLine>
@@ -69,7 +69,7 @@ function Lead({ day, doneToday }: { day: Day; doneToday: Entry | null }) {
     );
   }
   const workout = day.kind === 'today' ? state.workout : day.workout;
-  if (!workout) return <Story day={day} items={[]} title="A day to rest" line={REST_LINES[day.id] ?? day.line} figure={<View style={s.fill}><View style={s.inFront}><TeaCup width={figure.width * 0.86} /></View></View>}>{back}</Story>;
+  if (!workout) return <Story day={day} items={[]} title="A day to rest" line={REST_LINES[day.id] ?? day.line} figure={<Plant {...figure} />}>{back}</Story>;
   const { items, title } = workout;
   return (
     <Story day={day} items={items} title={title} line={sentence(items)} onTrail={toPlan}
@@ -79,7 +79,7 @@ function Lead({ day, doneToday }: { day: Day; doneToday: Entry | null }) {
     </Story>
   );
 }
-const sentence = (items: readonly PlanItem[]) => `${minutesFor(items)} minutes, ${plural(items.length, 'movement')}, ${plural(setCount(items), 'set')}.`;
+const sentence = (items: readonly PlanItem[]) => `${minutesFor(items)}\u00A0minutes, ${plural(items.length, 'movement')}, ${plural(setCount(items), 'set')}.`;
 
 function Running({ session, day }: { session: Session; day: Day }) {
   const { act } = useApp();
@@ -100,15 +100,12 @@ function Elapsed({ session }: { session: Session }) {
   const paused = session.pausedAt !== null;
   const now = useNow(!paused, 500);
   return (
-    <View>
-      <Txt kind="aside" tone={c.clayInk}>{`${clock(elapsedSeconds(session, now))} ${paused ? 'and paused' : 'so far'}`}</Txt>
-      <Txt kind="aside" tone={c.clayInk}>{`${inWords(loggedCount(session))} of ${inWords(setCount(session.items))} sets`}</Txt>
-    </View>
+    <Txt kind="aside" tone={c.clayInk}>{`${clock(elapsedSeconds(session, now))} ${paused ? 'and paused' : 'so far'}`}</Txt>
   );
 }
 const REST_LINES: Partial<Record<Day['id'], string>> = {
-  tue: 'You rested, and that is when muscles grow.', thu: 'Nothing planned. A walk counts, if you fancy one.',
-  sat: 'Potter, garden, wander. It all counts.', sun: 'Feet up. Monday can wait its turn.',
+  tue: 'Muscles rebuild on days like this one.', thu: 'Nothing planned. A walk counts too.',
+  sat: 'Nothing planned. Walking and gardening count too.', sun: 'Nothing planned. Your next workout is on Monday.',
 };
 
 const useStage = () => { const { short, large } = useDevice(); return large ? stage.large : short ? stage.short : stage.tall; };
@@ -117,7 +114,7 @@ type StoryProps = {
   day: Day; items: readonly PlanItem[]; title: string; line: string; extra?: ReactNode; titleKind?: 'cover' | 'title'; lineKind?: 'lead' | 'heading';
   figure: ReactNode; session?: Session; allDone?: boolean; onTrail?: () => void; children: ReactNode;
 };
-/** Paper theatre: a window at the back, a far hill, the figure, then a near hill that the small figures pop up behind. */
+/** A window at the back, a far hill, the figure, then a near hill with the movements standing along its crest. */
 function Story({ day, items, title, line, extra, titleKind = 'cover', lineKind = 'lead', figure, session, allDone = false, onTrail, children }: StoryProps) {
   const { width, short, large } = useDevice();
   const { reduceMotion } = useApp();
@@ -150,7 +147,7 @@ function Story({ day, items, title, line, extra, titleKind = 'cover', lineKind =
       <View style={{ height: large ? at.foot + 16 : at.button + 58 }}>
         <ArchWindow width={at.arch.width} height={at.arch.height} sun={SUN_AT[day.id]} cloud style={[s.free, large ? { left: (width - at.arch.width) / 2 } : { right: -stage.bleed }]} />
         {large ? null : <View style={s.free}>{text}</View>}
-        <Reanimated.View style={[s.free, far]}><Hill width={width} over={stage.over} height={at.foot} crest={back} tone={paper.hillBack} foot={() => at.foot - 20} /></Reanimated.View>
+        <Reanimated.View style={[s.free, far]}><Hill width={width} over={stage.over} height={at.foot} crest={back} tone={paper.hillBack} foot={() => at.foot - 20} lines={4} /></Reanimated.View>
         <View style={[s.free, { left: (large ? width / 2 : width + stage.bleed - at.arch.width / 2) - at.figure.width / 2, top: at.arch.height - stage.backDrop - at.figure.height + 2, width: at.figure.width, height: at.figure.height }]}><Lay key={cast} tilt={4} style={s.fill}>{figure}</Lay></View>
         {spots.map(({ it, i, x, y }) => {
           const now = session && session.phase !== 'done' && session.at.item === i;
@@ -159,7 +156,7 @@ function Story({ day, items, title, line, extra, titleKind = 'cover', lineKind =
         <Reanimated.View style={[s.free, near]}><Hill width={width} over={stage.over} height={at.foot + 12} crest={crest} tone={c.sage} foot={foot} /></Reanimated.View>
         {session ? <Trail width={width} height={at.foot} spots={spots} session={session} /> : null}
         {large ? null : spots.map(({ it, i, x, y }) => (
-          <View key={it.key} style={[s.label, { left: x - cell / 2, top: y + (session || allDone ? 6 : 10), width: cell }]}>
+          <View key={it.key} style={[s.label, { left: x - (cell + stage.labelOver) / 2, top: y + (session || allDone ? 6 : 10), width: cell + stage.labelOver }]}>
             {session || allDone ? <Ticks sets={it.sets.length} done={(set) => allDone || (session !== undefined && isLogged(session, { item: i, set }))} order={i} /> : null}
             <Txt kind="small" tone={session && session.at.item === i ? c.clayInk : c.ink} center>{names[i]}</Txt>
           </View>
@@ -168,7 +165,7 @@ function Story({ day, items, title, line, extra, titleKind = 'cover', lineKind =
           <Pressable testID="t1-trail" accessibilityRole="button" accessibilityLabel={`In it: ${names.join(', ')}`} accessibilityHint="Opens the plan" onPress={onTrail}
             style={[s.free, { top: at.crest - at.small - 10, height: at.button - at.crest + at.small, width }]} />
         ) : null}
-        {items.length ? null : <Orchard width={width} crest={crest} />}
+        {items.length ? null : <Meadow width={width} crest={crest} />}
         {items.length || large ? null : <View style={[s.restLink, { top: at.crest + 6 }]}><RestSnack /></View>}
         {large ? null : <View style={[s.storyButton, { top: at.button }]}>{children}</View>}
       </View>
@@ -178,12 +175,24 @@ function Story({ day, items, title, line, extra, titleKind = 'cover', lineKind =
   );
 }
 
-/** Rest days grow a little orchard on the hill instead. */
-function Orchard({ width, crest }: { width: number; crest: Crest }) {
+/** Rest days have young plants along the hill, and one tall one in the window. */
+function Meadow({ width, crest }: { width: number; crest: Crest }) {
   return (
     <>
-      {stage.orchard.map(({ at, size, turn, tone }, i) => <Unfurl key={at} shown order={i} delay={260} size={size} turn={turn} tone={tone} vein={c.sage} style={[s.free, { left: at * width - size, top: crest(at) - size + 6 }]} />)}
+      {stage.meadow.map(({ at, tall, count, lean }, i) => (
+        <Twig key={at} shown count={count} inked={count} size={tall * 0.36} width={tall} height={tall} vein={paper.hillBack} delay={300 + i * motion.stagger}
+          stem={(t) => [tall / 2 + lean * t * t, tall - t * tall * 0.7]} style={[s.free, { left: at * width - tall / 2, top: crest(at) - tall + 6 }]} />
+      ))}
     </>
+  );
+}
+/** The specimen in the window on a day off. */
+export function Plant({ width, height }: { width: number; height: number }) {
+  return (
+    <Sway style={s.plant}>
+      <Twig shown count={9} inked={9} size={width * 0.27} spread={54} taper={0.034} berries width={width} height={height} vein={c.sky} delay={motion.rise}
+        stem={(t) => [width * (0.44 + 0.1 * Math.sin(t * 3)), height * (1 - 0.8 * t)]} />
+    </Sway>
   );
 }
 function RestSnack() {
@@ -192,13 +201,13 @@ function RestSnack() {
   return <LinkBtn testID="t1-rest-snack" label="Or a two-minute snack" onPress={() => openSheet({ title: movement(snack.move).name, testID: 't1-snack-sheet', body: <SnackSheet id={snack.id} /> })} />;
 }
 
-/** Stands up from behind the near hill, one after another, like the pages of a pop-up book. */
+/** Rises into place from behind the near hill, one movement after another. The current one stands on its own small plate. */
 function PopUp({ order, left, bottom, width, height, lit, children }: { order: number; left: number; bottom: number; width: number; height: number; lit: boolean; children: ReactNode }) {
   const { reduceMotion } = useApp();
   const p = useSharedValue(reduceMotion ? 1 : 0);
   useEffect(() => { p.value = reduceMotion ? 1 : withDelay(260 + order * motion.stagger, withTiming(1, glide(motion.rise))); return () => cancelAnimation(p); }, [reduceMotion, order, p]);
-  const up = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * height }, { rotate: `${(1 - p.value) * -9}deg` }] }));
-  return <View pointerEvents="none" aria-hidden style={[s.popMask, { left, top: bottom - height, width, height }]}><Reanimated.View style={[s.popped, up]}>{lit ? <View style={s.lit}><Sun size={width} glow={false} /></View> : null}{children}</Reanimated.View></View>;
+  const up = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - p.value) * height }] }));
+  return <View pointerEvents="none" aria-hidden style={[s.popMask, { left, top: bottom - height, width, height }]}><Reanimated.View style={[s.popped, up]}>{lit ? <View style={[s.lit, { width, height: height + stage.litBelow }]}><Paper /></View> : null}{children}</Reanimated.View></View>;
 }
 /** Sets as small steps under each movement: a bud until it is logged, then a leaf. */
 function Ticks({ sets, done, order }: { sets: number; done: (set: number) => boolean; order: number }) {
@@ -241,89 +250,61 @@ function Movers({ doneToday }: { doneToday: boolean }) {
   const name = <><Txt kind="heading" accessibilityRole="header">{GROUP.name}</Txt><Txt kind="aside" tone={c.clayInk}>{count}</Txt></>;
   return (
     <View style={short ? s.moversWrapShort : s.moversWrap}>
-      <Hedge members={members} done={done}>{large ? null : name}</Hedge>
+      <Branch members={members} done={done}>{large ? null : name}</Branch>
       <View style={s.movers}>
         {large ? <View style={s.moversHead}>{name}</View> : null}
         {members.filter((m) => !m.you).map((m, i) => <Person key={m.id} member={m} order={i} />)}
       </View>
-      <BandEdge tone={c.blush} height={22} under />
+      <BandEdge tone={c.wash} height={22} under />
     </View>
   );
 }
-/**
- * The group's goal as a vine along the garden wall: everyone looks over it, a leaf hangs for each workout in its owner's
- * colour, and a bud for each still to come.
- */
-function Hedge({ members, done, children }: { members: readonly Member[]; done: number; children: ReactNode }) {
+/** The group's goal as a pressed branch: a leaf for each workout, inked in as they are done, under the four of you. */
+function Branch({ members, done, children }: { members: readonly Member[]; done: number; children: ReactNode }) {
   const { width } = useDevice();
   const { ref, shown } = useReveal();
-  const { height, wall, leaf, face } = stage.hedge;
-  const narrow = width < stage.hedge.narrowBelow;
-  const step = narrow ? stage.hedge.stepNarrow : stage.hedge.step;
-  const owners = members.flatMap((m) => Array.from({ length: m.done }, () => m.id));
-  const crest: Crest = (t) => wall + 3 * Math.sin(t * 6.4 + 0.4) + 1.4 * Math.sin(t * 15);
-  const slot = (i: number) => (i + 0.75) / (GROUP.goal + 0.3);
-  const points = Array.from({ length: 41 }, (_, i) => { const t = (i / 40) * 1.04 - 0.02; return [t * width, crest(t)] as const; });
+  const narrow = width < stage.narrowBelow;
+  const { height, stem, leaf, face, left, step } = narrow ? stage.branchNarrow : stage.branch;
+  const line = (t: number) => [t * (width - leaf * 0.7) - 4, stem - 4 * Math.sin(t * 4.4) + 2.4 * Math.sin(t * 9)] as const;
   return (
     <View ref={ref} style={{ height }}>
-      {members.map((m, i) => {
-        const left = stage.hedge.left + i * step;
-        return <PopUp key={m.id} order={i + 4} left={left} bottom={crest((left + face / 2) / width) + 4} width={face} height={face + 6} lit={false}><Portrait id={m.id} size={face} bare /></PopUp>;
-      })}
-      <View style={[s.hedgeText, narrow && s.hedgeTextNarrow]}>{children}</View>
-      <Hill width={width} height={height + 1} crest={crest} tone={c.blush} />
+      <View style={[s.free, { left: 0, top: stem - leaf - 6, width, height: height - stem + leaf + 7 }]}><BandEdge tone={c.wash} height={16} /><View style={s.branchPaper} /></View>
+      {members.map((m, i) => <Lay key={m.id} order={i} tilt={0} style={[s.branchFace, { left: left + i * step }]}><Portrait id={m.id} size={face} /></Lay>)}
+      <View style={[s.branchText, narrow && s.branchTextNarrow]}>{children}</View>
       <View accessible accessibilityRole="progressbar" accessibilityLabel={`${done} of ${GROUP.goal} workouts done together. You have done ${members[0].done}.`} aria-valuemin={0} aria-valuemax={GROUP.goal} aria-valuenow={done} pointerEvents="none" style={[s.free, { width, height }]}>
-        <InkLine points={points} shown={shown} width={width} height={height} weight={3.4} />
-        {Array.from({ length: GROUP.goal }, (_, i) => {
-          const x = slot(i) * width;
-          const y = crest(slot(i));
-          return owners[i]
-            ? <Unfurl key={i} shown={shown} order={i} delay={420} size={leaf} turn={i % 2 ? 158 : 196} tone={faceTone(owners[i])} vein={c.blush} style={[s.free, { left: x - leaf, top: y - leaf }]} />
-            : <View key={i} style={[s.free, { left: x - 8, top: y + 1, transform: [{ rotate: i % 2 ? '168deg' : '192deg' }] }]}><Bud size={16} tone={c.leaf} /></View>;
-        })}
+        <Twig stem={line} width={width} height={height} count={GROUP.goal} inked={done} shown={shown} size={leaf} />
       </View>
     </View>
   );
 }
 
 function Person({ member, order }: { member: Member; order: number }) {
-  const { state, act, reduceMotion } = useApp();
-  const { large } = useDevice();
+  const { state, act } = useApp();
+  const { width, large } = useDevice();
+  const { ref, shown } = useReveal();
+  const narrow = width < stage.narrowBelow;
+  const face = narrow ? stage.portraitNarrow : stage.portrait;
   const cheered = state.cheered.includes(member.id);
-  const [beat, setBeat] = useState(0);
-  const hello = useSharedValue(0);
-  const raised = useSharedValue(cheered ? 1 : 0);
-  const nod = useAnimatedStyle(() => ({ transform: [{ rotate: `${hello.value * -5}deg` }] }));
-  const wave = useAnimatedStyle(() => ({ opacity: raised.value > 0 ? 1 : 0, transform: [{ translateY: (1 - raised.value) * stage.portrait * 0.8 }, { rotate: `${8 + hello.value * 20}deg` }] }));
-  const cheer = () => {
-    act({ type: 'cheer', id: member.id });
-    setBeat((n) => n + 1);
-    raised.value = reduceMotion ? 1 : withTiming(1, glide(motion.rise * 0.6));
-    if (!reduceMotion) hello.value = withSequence(...[1, -1, 1, -0.7, 0].map((to) => withTiming(to, glide(stage.hello, drawEase))));
-  };
+  const { root, tip, height, leaf } = stage.twig;
+  const reach = root + member.goal * leaf;
   return (
-    <Lay order={order} tilt={order % 2 ? 1.4 : -1.4}>
-      <View style={[s.person, order % 2 ? s.personOut : s.personIn, large && s.personLarge]}>
-        <View style={s.portrait}>
-          <View style={s.waveMask}><Reanimated.View style={[s.hand, wave]}><WavingHand id={member.id} size={stage.hand} /></Reanimated.View></View>
-          <Reanimated.View style={nod}><Portrait id={member.id} size={stage.portrait} /></Reanimated.View>
-        </View>
+    <Lay order={order} tilt={0}>
+      <View ref={ref} style={[s.person, narrow && s.personNarrow, large && s.personLarge]}>
+        <View><Portrait id={member.id} size={face} /><InkRing size={face} shown={cheered} /></View>
         <View style={s.personText}>
           <View style={s.personName}>
             <Txt kind="heading">{member.name}</Txt>
-            <View accessible accessibilityLabel={`${member.done} of ${member.goal} workouts`} style={s.leaves}>
-              {Array.from({ length: member.goal }, (_, i) => <View key={i} style={s.leafSlot}>{i < member.done ? <Leaf size={14} turn={14} tone={faceTone(member.id)} vein={c.blush} style={s.free} /> : <Bud size={12} tone={faceTone(member.id)} />}</View>)}
+            <View accessible accessibilityLabel={`${member.done} of ${member.goal} workouts`}>
+              <Twig stem={(t) => [t * reach, height * 0.56 - 2 * Math.sin(t * 3)]} width={reach + tip} height={height} count={member.goal} inked={member.done} shown={shown} size={leaf} />
             </View>
           </View>
-          <Txt kind="small" tone={cheered ? c.clayInk : c.soft} accessibilityLiveRegion="polite">{cheered ? `${member.name} is waving back` : member.line}</Txt>
+          <Txt kind="small" tone={cheered ? c.clayInk : c.soft} accessibilityLiveRegion="polite">{cheered ? 'Cheer sent' : member.line}</Txt>
         </View>
-        <View>
-          <View style={s.tossFrom}><Toss beat={beat} /></View>
-          <Pressable testID={`t1-cheer-${member.id}`} accessibilityRole="button" aria-selected={cheered} accessibilityLabel={cheered ? `You cheered ${member.name}. Cheer again` : `Cheer ${member.name}`} onPress={cheer}
-            style={({ pressed }) => [s.cheer, cheered && s.cheered, pressed && s.cheerPressed]}>
-            <Txt kind="strong" tone={c.greenDeep}>{cheered ? 'Cheered' : 'Cheer'}</Txt>
-          </Pressable>
-        </View>
+        <Pressable testID={`t1-cheer-${member.id}`} accessibilityRole="button" disabled={cheered} aria-disabled={cheered} accessibilityLabel={cheered ? `Cheer sent to ${member.name}` : `Cheer ${member.name}`} onPress={() => act({ type: 'cheer', id: member.id })}
+          style={({ pressed }) => [s.cheer, narrow && s.cheerNarrow, pressed && s.cheerPressed]}>
+          <View style={s.cheerLeaf}><InkLeaf inked={cheered} size={stage.sent} turn={18} vein={c.page} style={s.cheerLeafAt} /></View>
+          <Txt kind="strong" tone={c.greenDeep}>{cheered ? 'Sent' : 'Cheer'}</Txt>
+        </Pressable>
       </View>
     </Lay>
   );
@@ -331,7 +312,6 @@ function Person({ member, order }: { member: Member; order: number }) {
 
 /* ---------------- snacks and what is next ---------------- */
 
-const SNACK_PAPER = [{ tone: c.butter, cut: 'leafy' }, { tone: c.sky, cut: 'slab' }, { tone: c.sage, cut: 'leafy' }] as const;
 /** Snacks saved today read back from the history, so the leaf on a card is always true. */
 const eatenToday = (history: readonly Entry[], name: string) => history.some((entry) => entry.kind === 'snack' && entry.ago === 0 && entry.title === `${name}s`);
 
@@ -342,7 +322,7 @@ function Snacks() {
     <View style={s.snacks}>
       <View style={s.snacksHead}>
         <SetLine><Txt kind="title" accessibilityRole="header">Exercise snacks</Txt></SetLine>
-        <Txt kind="aside" tone={c.clayInk}>for the gaps between other things</Txt>
+        <Txt kind="aside" tone={c.clayInk}>two or three minutes, anywhere at home</Txt>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.snackRow}>
         {SNACKS.map((snack, i) => {
@@ -352,13 +332,13 @@ function Snacks() {
             <Lay key={snack.id} order={i} tilt={i % 2 ? -2.4 : 2.4}>
               <Pressable testID={`t1-snack-${snack.id}`} accessibilityRole="button" accessibilityLabel={`${name}, ${snack.minutes} minutes. ${snack.line}${done ? '. Done today' : ''}`}
                 onPress={() => openSheet({ title: name, testID: 't1-snack-sheet', body: <SnackSheet id={snack.id} /> })} style={({ pressed }) => [s.snack, i % 2 === 1 && s.snackTall, large && s.snackLarge, pressed && s.pressed]}>
-                <Paper tone={SNACK_PAPER[i % 3].tone} cut={SNACK_PAPER[i % 3].cut} flip={i === 2} />
+                <Paper />
                 <View aria-hidden style={s.snackFigure}><Posed move={snack.move} {...stage.snack.figure} /></View>
                 <View>
                   <Txt kind="heading">{snack.line}</Txt>
-                  <Txt kind="small" tone={c.soft}>{done ? 'Done today' : `${name}, ${snack.minutes} min`}</Txt>
+                  <Txt kind="small" tone={c.soft}>{done ? 'Done today' : `${name}, ${snack.minutes}\u00A0min`}</Txt>
                 </View>
-                {done ? <View style={s.snackDone}><Unfurl shown size={24} turn={28} vein={c.butter} /></View> : null}
+                {done ? <View style={s.snackDone}><Unfurl shown size={26} turn={28} tone={c.green} /></View> : null}
               </Pressable>
             </Lay>
           );
@@ -375,7 +355,7 @@ function SnackSheet({ id }: { id: string }) {
   const { arch, figure } = stage.sheet;
   return (
     <View style={s.sheet}>
-      <ArchWindow {...arch} page={c.sheet} sun={0.24} style={s.sheetArch}><View style={s.inFront}><Posed move={snack.move} {...figure} mode="loop" /></View></ArchWindow>
+      <ArchWindow {...arch} page={c.sheet} sun={null} cloud style={s.sheetArch}><View style={s.inFront}><Posed move={snack.move} {...figure} mode="loop" /></View></ArchWindow>
       <Steps steps={m.steps} />
       <Txt kind="aside" tone={c.clayInk}>{m.why}</Txt>
       <Primary testID="t1-snack-done" label={`Done, add ${snack.minutes} minutes`} onPress={() => { act({ type: 'snack', id: snack.id }); closeSheet(); }} />
@@ -399,11 +379,11 @@ function NextUp() {
   const { items, title, note } = next.workout;
   return (
     <View style={[s.next, large && s.nextLarge]}>
-      <ArchWindow {...arch} sky={c.blush} sun={0.7} style={large ? undefined : s.nextArch}><View style={s.inFront}><Posed move={items[0].move} {...figure} /></View></ArchWindow>
+      <ArchWindow {...arch} sun={null} cloud style={large ? undefined : s.nextArch}><View style={s.inFront}><Posed move={items[0].move} {...figure} /></View></ArchWindow>
       <View style={large ? s.nextTextLarge : s.nextText}>
         <Txt kind="aside" tone={c.clayInk}>{next.when}</Txt>
         <Txt kind="heading" accessibilityRole="header">{title}</Txt>
-        <Txt kind="body" tone={c.soft}>{`${note} About ${minutesFor(items)} minutes.`}</Txt>
+        <Txt kind="body" tone={c.soft}>{`${note} About ${minutesFor(items)}\u00A0minutes.`}</Txt>
         <LinkBtn testID="t1-see-plan" label="See what’s coming" onPress={() => act({ type: 'go', to: 'plan' })} />
       </View>
     </View>

@@ -42,7 +42,7 @@ export function Paused({ session }: { session: Session }) {
         <View style={s.head}>
           <View style={s.headWords}>
             <SetLine><Txt kind={short ? 'title' : 'cover'} accessibilityRole="header">Take your time.</Txt></SetLine>
-            <SetLine key={it.key} order={1}><Txt kind="aside" tone={c.soft} accessibilityLiveRegion="polite">{swapped ? `${m.name} it is. Carry on when you like.` : `The clock is resting too, at ${clock(elapsedSeconds(session, session.pausedAt ?? 0))}.`}</Txt></SetLine>
+            <SetLine key={it.key} order={1}><Txt kind="aside" tone={c.soft} accessibilityLiveRegion="polite">{swapped ? `${m.name} it is. Carry on when you like.` : `Paused at ${clock(elapsedSeconds(session, session.pausedAt ?? 0))}.`}</Txt></SetLine>
           </View>
           {large ? null : (
             <Lay order={1} tilt={5}><Plate key={it.key} tone={wk.plates[(at.item + 1) % wk.plates.length]} cut="egg" style={[s.plate, { width: plate, height: plate }]}><Posed move={it.move} width={plate * 0.82} height={plate * 0.76} weight={session.draft.kg > 0} /></Plate></Lay>
@@ -74,11 +74,10 @@ export function Paused({ session }: { session: Session }) {
           </View>
         </View>
 
-        <View style={s.fill} />
         <View style={s.others}>
           <Other icon="repeat" label="Swap this movement" testID="t1-pause-swap" onPress={() => openSheet({ title: 'Swap a movement', body: <SwapSheet /> })} />
           {logged ? <Other icon="check" label="Finish early and save" testID="t1-pause-finish" onPress={() => act({ type: 'finish', now: Date.now() })} /> : null}
-          <Other icon="log-out" label="Leave without saving" testID="t1-pause-leave" onPress={() => (logged ? openSheet({ title: 'Leave this one behind?', body: <LeaveSheet /> }) : act({ type: 'leave' }))} />
+          <Other icon="log-out" label="Leave without saving" testID="t1-pause-leave" onPress={() => (logged ? openSheet({ title: 'Leave without saving?', body: <LeaveSheet /> }) : act({ type: 'leave' }))} />
         </View>
       </ScrollView>
       <View style={[s.foot, { paddingBottom: bottom + (short ? 6 : 8) }]}><Primary label="Carry on" icon="play" hint={`Back to ${m.name}, set ${at.set + 1} of ${it.sets.length}`} testID="t1-carry-on" onPress={() => act({ type: 'resume', now: Date.now() })} /></View>
@@ -90,7 +89,7 @@ function Other({ icon, label, onPress, testID }: { icon: IconName; label: string
   return <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress} style={({ pressed }) => [s.other, pressed && s.pressed]}><Icon name={icon} size={20} color={c.green} /><Txt kind="strong" tone={c.green} style={s.otherWords}>{label}</Txt></Pressable>;
 }
 
-/** The coach thinks in leaves: three open, one after another. */
+/** Three leaves open, one after another, while an answer is on its way. */
 function Thinking() {
   return (
     <View style={s.wait} accessibilityLiveRegion="polite">
@@ -107,7 +106,12 @@ function Reply({ entry }: { entry: ChatEntry }) {
     <Lay tilt={-1.5}>
       <Plate tone={c.page} cut="slab" style={s.reply}>
         <Txt kind="lead" accessibilityLiveRegion="polite" testID="t1-pause-reply">{entry.text}</Txt>
-        {offer ? <Quiet label={entry.outcome ?? offer.label} icon={entry.outcome ? 'check' : undefined} disabled={!!entry.outcome} testID="t1-pause-offer" onPress={() => act({ type: 'offer', id: offer.id, chat: entry.id, now: Date.now() })} /> : null}
+        {entry.outcome ? (
+          <View style={s.outcome} accessibilityLiveRegion="polite" testID="t1-pause-outcome">
+            <View aria-hidden style={s.outcomeLeaf}><SetLeaf x={11} y={25} turn={18} size={23} bud={0} tone={c.leaf} open from={0} /></View>
+            <SetLine style={s.outcomeWords}><Txt kind="strong" tone={c.greenDeep}>{entry.outcome}</Txt></SetLine>
+          </View>
+        ) : offer ? <Quiet label={offer.label} testID="t1-pause-offer" onPress={() => act({ type: 'offer', id: offer.id, chat: entry.id, now: Date.now() })} /> : null}
       </Plate>
     </Lay>
   );
@@ -138,7 +142,7 @@ function SwapSheet() {
   const from = movement(session.items[item].move);
   return (
     <View style={s.sheet}>
-      <Txt kind="lead" tone={c.soft}>{`Instead of the ${from.name.toLowerCase()}, for the same part of you:`}</Txt>
+      <Txt kind="lead" tone={c.soft}>{`Instead of the ${from.name.toLowerCase()}, for the same muscles:`}</Txt>
       {from.swaps.map((id, i) => <Choice key={id} index={i} move={id} line={`${setText(id, movement(id).start)}. ${movement(id).why}`} loop={i < 2} onPress={() => { act({ type: 'swap', item, move: id }); act({ type: 'dismiss-notice' }); closeSheet(); }} testID={`t1-swap-${id}`} />)}
     </View>
   );

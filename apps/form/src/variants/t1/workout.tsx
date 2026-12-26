@@ -8,17 +8,17 @@ import { Icon } from '../../features/shared/icons';
 import { useApp } from '../lab/app';
 import { movement, type MoveId } from '../lab/data';
 import { useDevice, type Device } from '../lab/device';
-import { clock, elapsedSeconds, isLogged, itemSummary, loggedCount, minutesFor, neighbour, nextOpen, positions, setCount, setText, type Session } from '../lab/model';
+import { clock, elapsedSeconds, isLogged, itemSummary, loggedCount, minutesFor, neighbour, setCount, type Session } from '../lab/model';
 import { RevealScroll } from '../lab/reveal';
 import { useNow } from '../lab/useLab';
 import { ArchWindow, capital, inWords, Plate, Posed } from './art';
 import { Nod } from './figure';
 import { drawEase, glide, Lay, LinkBtn, Primary, RoundBtn, SetLine, Txt } from './kit';
 import { Paused } from './pause';
-import { RestScene, type Rect4 } from './rest';
+import { RestControls, RestScene, type Rect4 } from './rest';
 import { SprigBar } from './sprig';
 import { sprigSize } from './sprig.tokens';
-import { c, move as motion } from './tokens';
+import { c } from './tokens';
 import { stepper, wk, work as s } from './workout.tokens';
 
 const AnimatedPath = Reanimated.createAnimatedComponent(Path);
@@ -48,7 +48,7 @@ function Contents() {
       <RevealScroll reduceMotion={reduceMotion} style={s.fill} testID="t1-workout-contents">
         <View style={[s.previewHead, short && s.previewShort]}>
           <SetLine><Txt kind={short ? 'title' : 'cover'} accessibilityRole="header">{workout.title}</Txt></SetLine>
-          <SetLine order={1}><Txt kind="aside" tone={c.soft}>{again ? `Already done today, and well done. It takes about ${minutes} minutes if you’d like it again.` : `About ${minutes} minutes. ${workout.note}`}</Txt></SetLine>
+          <SetLine order={1}><Txt kind="aside" tone={c.soft}>{again ? `Already done today. It takes about ${minutes} minutes if you’d like it again.` : `About ${minutes} minutes. ${workout.note}`}</Txt></SetLine>
         </View>
         <View style={s.list}>
           {workout.items.length > 1 && !large ? <Trail count={workout.items.length} row={row} /> : null}
@@ -64,7 +64,7 @@ function Contents() {
                   </View>
                   <View style={s.moveWords}>
                     <Txt kind="heading">{movement(it.move).name}</Txt>
-                    <Txt kind="small" tone={c.soft}>{`${say.sets} of ${say.reps}, ${say.weight === 'Bodyweight' ? 'bodyweight' : say.weight}`}</Txt>
+                    <Txt kind="small" tone={c.soft}>{`${say.sets} of ${say.reps}, ${say.weight === 'Bodyweight' ? 'bodyweight' : say.weight.replace(/ (kg|each)/g, '\u00a0$1')}`}</Txt>
                   </View>
                 </View>
               </Lay>
@@ -92,9 +92,11 @@ function Trail({ count, row }: { count: number; row: number }) {
 /* ---------------- during ---------------- */
 
 const stageHeight = (d: Device) => d.height - d.top - wk.topLine - (d.short ? sprigSize.short : sprigSize.tall).height;
+/** The buttons at the foot stand in one place all through the workout, whatever the page above them does. */
+const footHeight = (d: Device) => wk.footTop + wk.button + d.bottom + (d.short ? wk.footShort : wk.footTall);
 /** The arch takes whatever height the words and controls below it do not need. */
 function archRect(d: Device): Rect4 {
-  const below = wk.nav + (d.short ? wk.rowShort : wk.row) * 2 + wk.button + d.bottom + 8 + (d.short ? 24 : 22);
+  const below = wk.nav + (d.short ? wk.rowShort : wk.row) * 2 + footHeight(d) + (d.short ? 16 : 14);
   const width = d.short ? wk.arch.short : wk.arch.width;
   return { left: -wk.arch.bleed, top: wk.arch.top, width, height: Math.round(Math.min(wk.arch.max, Math.max(wk.arch.min, stageHeight(d) - below))) };
 }
@@ -104,7 +106,7 @@ function Training({ session }: { session: Session }) {
   const device = useDevice();
   const resting = session.phase === 'rest';
   const done = session.phase === 'done';
-  // The page you were on stays as you left it, freshly inked, while the view opens over it.
+  // The page you were on stays as you left it, freshly inked, until the view has opened over it.
   const page = useRef(session);
   if (!resting) page.current = session;
   const [arrived] = useState(resting);
@@ -119,13 +121,8 @@ function Training({ session }: { session: Session }) {
   const from = archRect(device);
   const pick = (item: number) => {
     const first = session.items[item].sets.findIndex((_, set) => !isLogged(session, { item, set }));
-    const to = { item, set: Math.max(0, first) };
-    if (!resting) { act({ type: 'goto', at: to }); return; }
-    // Looking around during a rest does not end it.
-    const all = positions(session.items);
-    const index = (at: { item: number; set: number }) => all.findIndex((q) => q.item === at.item && q.set === at.set);
-    const steps = index(to) - index(session.at);
-    for (let i = 0; i < Math.abs(steps); i += 1) act({ type: 'browse', by: steps < 0 ? -1 : 1 });
+    // During a rest this only looks: the rest goes on.
+    act({ type: 'goto', at: { item, set: Math.max(0, first) } });
   };
   return (
     <View style={s.fill}>
@@ -136,10 +133,28 @@ function Training({ session }: { session: Session }) {
           {done ? <EverySet session={session} /> : <Page session={page.current} inked={resting && !arrived ? session.beat : 0} asleep={covered && resting} arch={from} />}
         </View>
         {scene ? (
-          <RestScene session={session} open={resting} arrive={!arrived} from={from} width={device.width} height={stageHeight(device)}
+          <RestScene session={session} open={resting} arrive={!arrived} from={from} width={device.width} height={stageHeight(device)} foot={footHeight(device)}
             onOpened={() => setCovered(true)} onGone={() => { setScene(false); setCovered(false); }} />
         ) : null}
+        {done ? null : <Foot session={session} />}
       </View>
+    </View>
+  );
+}
+
+/** One place for the thumb. Log and I'm ready change over the moment you tap; nothing has to finish moving first. */
+function Foot({ session }: { session: Session }) {
+  const { act } = useApp();
+  const device = useDevice();
+  const resting = session.phase === 'rest';
+  // Because they trade places, a double tap on one must not also press the other.
+  const since = useRef(0);
+  useEffect(() => { since.current = Date.now(); }, [resting]);
+  const once = (run: () => void) => () => { if (Date.now() - since.current > wk.doubleTap) run(); };
+  return (
+    <View pointerEvents="box-none" style={[s.foot, s.footStays, { height: footHeight(device) }]}>
+      {resting ? <RestControls onReady={once(() => act({ type: 'rest-end' }))} />
+        : <Primary label={isLogged(session, session.at) ? 'Save the change' : 'Log this set'} testID="t1-log" onPress={once(() => act({ type: 'log', now: Date.now() }))} />}
     </View>
   );
 }
@@ -171,11 +186,11 @@ const sunFor = (session: Session) => 0.12 + 0.76 * (loggedCount(session) / Math.
 
 function Page({ session, inked, asleep, arch }: { session: Session; inked: number; asleep: boolean; arch: Rect4 }) {
   const { act } = useApp();
-  const { bottom, short, large } = useDevice();
+  const device = useDevice();
+  const { short, large } = device;
   const { at, items, draft } = session;
   const it = items[at.item];
-  const m = movement(it.move);
-  const fixing = isLogged(session, at);
+  const written = inked > 0 || isLogged(session, at);
   return (
     <View style={s.fill}>
       {large ? null : <Band from={arch.top + arch.height} tone={wk.bands[at.item % wk.bands.length]} />}
@@ -191,15 +206,13 @@ function Page({ session, inked, asleep, arch }: { session: Session; inked: numbe
         <View style={s.band}>
         <View style={s.nav}>
           <RoundBtn icon="chevron-left" label="The set before" testID="t1-set-back" disabled={!neighbour(session, -1)} style={s.navBtn} onPress={() => act({ type: 'browse', by: -1 })} />
-          <Txt kind="heading" center accessibilityLiveRegion="polite" testID="t1-set-line">{`Set ${at.set + 1} of ${it.sets.length}${fixing ? ', logged' : ''}`}</Txt>
+          <Txt kind="heading" center accessibilityLiveRegion="polite" testID="t1-set-line">{`Set ${at.set + 1} of ${it.sets.length}${written ? ', logged' : ''}`}</Txt>
           <RoundBtn icon="chevron-right" label="The set after" testID="t1-set-forward" disabled={!neighbour(session, 1)} style={s.navBtn} onPress={() => act({ type: 'browse', by: 1 })} />
         </View>
-        <Sentence key={`${it.key}-${at.set}`} move={it.move} draft={draft} inked={inked > 0} />
+        <Sentence id={`${it.key}-${at.set}`} move={it.move} draft={draft} inked={inked > 0} />
         </View>
       </ScrollView>
-      <View style={[s.foot, { paddingBottom: bottom + (short ? 6 : 8) }]}>
-        <Primary label={inked ? 'Written down' : fixing ? 'Save the change' : 'Log this set'} icon={inked ? 'check' : undefined} testID="t1-log" onPress={() => act({ type: 'log', now: Date.now() })} />
-      </View>
+      <View style={{ height: footHeight(device) }} />
     </View>
   );
 }
@@ -263,22 +276,25 @@ function HowTo({ move }: { move: MoveId }) {
 /* ---------------- the set, as a sentence ---------------- */
 
 type Field = 'reps' | 'kg';
-/** "10 reps / with 12 kg each". Each number can be nudged, held, or tapped to choose another outright. */
-function Sentence({ move, draft, inked }: { move: MoveId; draft: { reps: number; kg: number }; inked: boolean }) {
-  const [picking, setPicking] = useState<Field | null>(null);
+/**
+ * "10 reps / with 12 kg each". Each number can be nudged, held, or tapped to choose another outright. When `id` changes only
+ * the words are set again; the buttons never move or blink, so a thumb can stay where it is.
+ */
+function Sentence({ id, move, draft, inked }: { id: string; move: MoveId; draft: { reps: number; kg: number }; inked: boolean }) {
+  const [open, setOpen] = useState<{ id: string; field: Field } | null>(null);
+  const picking = open?.id === id ? open.field : null;
+  const pick = (field: Field) => () => setOpen({ id, field });
   const m = movement(move);
   return (
     <View style={s.sentence}>
-      {picking === 'reps' ? <Dial field="reps" move={move} value={draft.reps} onDone={() => setPicking(null)} /> : (
-        <SetLine><Phrase field="reps" value={draft.reps} after={m.timed ? 'seconds' : draft.reps === 1 ? 'rep' : 'reps'} onPick={() => setPicking('reps')} inked={inked} order={0} /></SetLine>
-      )}
-      {picking === 'kg' ? <Dial field="kg" move={move} value={draft.kg} onDone={() => setPicking(null)} /> : (
-        <SetLine order={1}><Phrase field="kg" value={draft.kg} before={draft.kg ? 'with' : undefined} after={draft.kg ? (m.each ? 'kg each' : 'kg') : undefined} onPick={() => setPicking('kg')} inked={inked} order={1} /></SetLine>
-      )}
+      {picking === 'reps' ? <Dial field="reps" move={move} value={draft.reps} onDone={() => setOpen(null)} />
+        : <Phrase id={id} field="reps" value={draft.reps} after={m.timed ? 'seconds' : draft.reps === 1 ? 'rep' : 'reps'} onPick={pick('reps')} inked={inked} order={0} />}
+      {picking === 'kg' ? <Dial field="kg" move={move} value={draft.kg} onDone={() => setOpen(null)} />
+        : <Phrase id={id} field="kg" value={draft.kg} before={draft.kg ? 'with' : undefined} after={draft.kg ? (m.each ? 'kg each' : 'kg') : undefined} onPick={pick('kg')} inked={inked} order={1} />}
     </View>
   );
 }
-function Phrase({ field, value, before, after, onPick, inked, order }: { field: Field; value: number; before?: string; after?: string; onPick: () => void; inked: boolean; order: number }) {
+function Phrase({ id, field, value, before, after, onPick, inked, order }: { id: string; field: Field; value: number; before?: string; after?: string; onPick: () => void; inked: boolean; order: number }) {
   const { act } = useApp();
   const { short, large, textScale } = useDevice();
   const size = (short ? wk.numberShort : wk.number) * Math.min(1.25, textScale);
@@ -289,10 +305,14 @@ function Phrase({ field, value, before, after, onPick, inked, order }: { field: 
   return (
     <View style={[s.row, { minHeight: short ? wk.rowShort : wk.row }, large && s.rowLarge]}>
       <Pressable testID={`t1-pick-${field}`} accessibilityRole="button" accessibilityLabel={said} accessibilityHint="Opens a row of values to choose from" onPress={onPick} style={({ pressed }) => [s.phraseTouch, pressed && s.pressed]}>
-        <View style={s.phrase}>
-          {before ? <Txt kind="lead" tone={c.soft}>{`${before} `}</Txt> : null}
-          {bare ? <Txt kind="title">bodyweight</Txt> : <Txt kind="figure" style={big}>{value}</Txt>}
-          {after ? <Txt kind="lead" tone={c.soft}>{` ${after}`}</Txt> : null}
+        <View>
+          <SetLine key={id} order={order}>
+            <View style={s.phrase}>
+              {before ? <Txt kind="lead" tone={c.soft}>{`${before} `}</Txt> : null}
+              {bare ? <Txt kind="title">bodyweight</Txt> : <Txt kind="figure" style={big}>{value}</Txt>}
+              {after ? <Txt kind="lead" tone={c.soft}>{` ${after}`}</Txt> : null}
+            </View>
+          </SetLine>
           <InkStroke on={inked} order={order} />
         </View>
       </Pressable>
@@ -375,8 +395,8 @@ function EverySet({ session }: { session: Session }) {
             <Lay tilt={-2}><ArchWindow width={wide} height={wide * 1.08} sky={c.blush} sun={0.9}><View style={s.doneStand}><Posed move="calf" width={wide - 40} height={wide * 0.84} mode="still" /></View></ArchWindow></Lay>
           )}
           <SetLine order={2}><Txt kind="cover" center accessibilityRole="header">That’s every set.</Txt></SetLine>
-          <SetLine order={3}><Txt kind="lead" center tone={c.soft}>{`${capital(inWords(sets))} sets, ${inWords(sets)} leaves. Your sprig is ready to press.`}</Txt></SetLine>
-          <Txt kind="small" center tone={c.soft}>Something to put right? Tap its flower above.</Txt>
+          <SetLine order={3}><Txt kind="lead" center tone={c.soft}>{sets === 1 ? 'It is logged. Check it, then finish.' : `All ${inWords(sets)} sets are logged. Check anything, then finish.`}</Txt></SetLine>
+          <Txt kind="small" center tone={c.soft}>To change a set, tap its flower above.</Txt>
         </View>
       </ScrollView>
       <View style={[s.foot, { paddingBottom: bottom + (short ? 6 : 8) }]}><Primary label="Finish the workout" testID="t1-finish" onPress={() => { const now = Date.now(); if (now - since > wk.doubleTap) act({ type: 'finish', now }); }} /></View>

@@ -18,17 +18,18 @@ const AnimatedPath = Reanimated.createAnimatedComponent(Path);
 const hidden = { pointerEvents: 'none', 'aria-hidden': true, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 const FOOT = { transformOrigin: '50% 100%' } as const;
 
-/** What a stem carries, oldest first: a flag per set for each exercise. */
-export type SprigItem = { key: string; sets: readonly boolean[] };
+/** What a stem carries, oldest first: a flag per set for each exercise. `kind` is its flower, when that is not its place on the stem. */
+export type SprigItem = { key: string; sets: readonly boolean[]; kind?: number };
 export const sprigOf = (session: Session): SprigItem[] => session.items.map((it, item) => ({ key: it.key, sets: it.sets.map((_, set) => isLogged(session, { item, set })) }));
 export const speciesOf = (index: number): Species => bloom.species[index % bloom.species.length];
 
 /* ---------------- a flower ---------------- */
 
 const PETAL = {
-  round: { w: 0.44, d: 'M12 32 C2 25 -1 10 6 3 C10 -0.500 15 0 18.500 3.500 C25 11 22 25 12 32 Z' },
-  long: { w: 0.26, d: 'M12 32 C4 24 1 10 9 1.500 C11 0 13.500 0 15.500 2 C23 11 20 25 12 32 Z' },
-  notch: { w: 0.5, d: 'M12 32 C1 26 -2 9 5 2 C8 0 10 2 12 5 C14 2 17 -0.500 20 2.500 C26 9 23 26 12 32 Z' },
+  round: { w: 0.46, d: 'M12 32 C4 26 -1 13 4.500 4.500 C7 0.500 10 1.800 12.500 1 C15.500 0 18.500 1.500 20.500 5 C25 13 20 26 12 32 Z', veins: 'M12 30 C12 21 12.200 13 12.500 5 M11.700 28 C9 21 7.600 14 7.800 8 M12.300 28 C15.500 21 17 14 17 8' },
+  long: { w: 0.2, d: 'M12 32 C5 24 2 11 8 2.500 C10 0 14 -0.300 16 2.500 C22 11 19 24 12 32 Z', veins: 'M10.500 27 C8.500 19 8.500 11 10 5 M13.500 27 C15.500 19 15.500 11 14 5' },
+  notch: { w: 0.54, d: 'M12 32 C2 26 -2 11 4 3.500 C7 0.300 10.500 1.500 12 5 C14 1 17.500 0 20.500 3.500 C26 11 22 26 12 32 Z', veins: 'M12 30 C12 23 12 16 12 9 M11.600 28 C8 22 6 15 6 8 M12.400 28 C16 22 18.300 15 18.300 8' },
+  strap: { w: 0.26, d: 'M12 32 C6 25 3 13 4.500 3 L7.500 0.800 L10 3 L12.500 0.300 L15 3 L17.500 1 L19.700 3.400 C21 13 18 25 12 32 Z', veins: 'M11.300 28 C9.300 20 8.500 12 8.700 6 M12.700 28 C14.700 20 15.500 12 15.500 6' },
 } as const;
 
 /**
@@ -49,7 +50,7 @@ export function Bloom({ index, size, open, delay = 0, from }: { index: number; s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, delay, reduceMotion, t]);
   const heart = useAnimatedStyle(() => ({ transform: [{ scale: Math.max(0, p.value * 1.15 - 0.15) }] }));
-  const sepal = useAnimatedStyle(() => ({ transform: [{ translateY: size * 0.16 * (1 - p.value) }, { scale: 1 - p.value * 0.75 }] }));
+  const sepal = useAnimatedStyle(() => ({ transform: [{ translateY: size * 0.16 * (1 - p.value) }, { scale: Math.max(0, 1 - p.value) }] }));
   const heartSize = size * 0.3;
   return (
     <Reanimated.View {...hidden} style={[{ width: size, height: size }, budding]}>
@@ -58,14 +59,16 @@ export function Bloom({ index, size, open, delay = 0, from }: { index: number; s
         <Svg width={size * 0.28} height={size * 0.28} viewBox="0 0 20 20"><Path d="M10 20 C1 18 -1 8 1 0 C5 3 7 5 8 8 C8.500 4 9 2 10 0 C11 2 11.500 4 12 8 C13 5 15 3 19 0 C21 8 19 18 10 20 Z" fill={bloom.sepal} /></Svg>
       </Reanimated.View>
       <Reanimated.View style={[s.free, { left: (size - heartSize) / 2, top: (size - heartSize) / 2 }, heart]}>
-        <Svg width={heartSize} height={heartSize} viewBox="0 0 20 20"><Path d="M10 1 C15 0.500 19.500 5 19 10.500 C18.500 16 15 19.500 9.500 19 C4 18.500 0.500 15 1 9.500 C1.500 4 5 1.500 10 1 Z" fill={kind.heart} /><Circle cx={7} cy={8} r={1.4} fill={kind.deep} /><Circle cx={12.500} cy={7} r={1.2} fill={kind.deep} /><Circle cx={11} cy={12.500} r={1.5} fill={kind.deep} /></Svg>
+        <Svg width={heartSize} height={heartSize} viewBox="0 0 20 20"><Path d="M10 4.500 C13.500 4.200 15.800 7 15.500 10.300 C15.200 13.800 13 15.700 9.700 15.500 C6.300 15.300 4.300 13 4.500 9.700 C4.700 6.500 7 4.700 10 4.500 Z" fill={kind.heart} />{STAMENS.map(([x, y], i) => <Circle key={i} cx={x} cy={y} r={i % 3 ? 1 : 1.25} fill={kind.dust} />)}</Svg>
       </Reanimated.View>
     </Reanimated.View>
   );
 }
 const BUDDING = 0.3;
+/** Anthers: an outer ring and a few at the middle. */
+const STAMENS = [[10, 2], [14.600, 3.600], [17.900, 8], [17.600, 12.700], [14, 17], [9, 18], [4.200, 15.700], [2, 11], [2.800, 6], [6, 3], [8.500, 8.700], [11.800, 8.300], [10.300, 11.600]] as const;
 function Petal({ p, i, kind, size }: { p: Readonly<SharedValue<number>>; i: number; kind: Species; size: number }) {
-  const { w, d } = PETAL[kind.shape];
+  const { w, d, veins } = PETAL[kind.shape];
   const width = size * w;
   const height = size * 0.5;
   // Middle petals sit upright in the bud; the outer ones fan furthest, so the flower opens from its heart.
@@ -73,7 +76,7 @@ function Petal({ p, i, kind, size }: { p: Readonly<SharedValue<number>>; i: numb
   const at = useAnimatedStyle(() => ({ transform: [{ translateY: size * 0.16 * (1 - p.value) }, { rotate: `${full * (0.09 + 0.91 * p.value)}deg` }, { scaleX: 0.55 + 0.45 * p.value }, { scaleY: 0.86 + 0.14 * p.value }] }));
   return (
     <Reanimated.View style={[s.free, FOOT, { left: (size - width) / 2, top: 0, width, height }, at]}>
-      <Svg width={width} height={height} viewBox="0 0 24 32" preserveAspectRatio="none"><Path d={d} fill={i % 2 ? kind.deep : kind.tone} stroke={bloom.edge} strokeWidth={1.2} /></Svg>
+      <Svg width={width} height={height} viewBox="0 0 24 32" preserveAspectRatio="none"><Path d={d} fill={i % 2 ? kind.deep : kind.tone} stroke={kind.vein} strokeWidth={bloom.edgeWidth} strokeLinejoin="round" /><Path d={veins} fill="none" stroke={kind.vein} strokeWidth={bloom.petalVein} strokeLinecap="round" /></Svg>
     </Reanimated.View>
   );
 }
@@ -81,8 +84,17 @@ function Petal({ p, i, kind, size }: { p: Readonly<SharedValue<number>>; i: numb
 /* ---------------- a set ---------------- */
 
 const LEAF = 'M12 32 C1 26 -2 13 12 0 C26 12 23 26 12 32 Z';
-const VEIN = 'M12 31 C12.500 22 12.300 13 12 6 M12.200 22 C9.500 20 7.500 18 6.500 16 M12.200 17 C15 15.500 16.500 14 17.500 12';
+const HALF = 'M12 32 C23 26 26 12 12 0 C12.600 11 12.500 22 12 32 Z';
+const VEIN = 'M12 31 C12.500 22 12.300 13 12 5 M12.200 25 C9.500 23.500 7 21 5.500 18.500 M12.300 18.500 C10 17 7.700 14.500 6.700 12 M12.300 24 C15 22.500 17.500 20 19 17.500 M12.200 17.500 C14.500 16 16.700 13.500 17.700 11';
 const BUD = 'M12 32 C4 27 3 14 12 4 C21 14 20 27 12 32 Z';
+/** One pressed leaf: the half in shade, then its veins. */
+export function PressedLeaf({ width, height, tone }: { width: number; height: number; tone: string }) {
+  return (
+    <Svg width={width} height={height} viewBox="0 0 24 32" preserveAspectRatio="none">
+      <Path d={LEAF} fill={tone} /><Path d={HALF} fill={bloom.leafShade} fillOpacity={bloom.leafShadeFaint} /><Path d={VEIN} fill="none" stroke={bloom.leafLine} strokeWidth={bloom.veinWidth} strokeLinecap="round" />
+    </Svg>
+  );
+}
 /** A bud that becomes a leaf. It is anchored at the middle of its foot, so it always turns about the stem. */
 export function SetLeaf({ x, y, turn, size, bud, tone, open, now = false, delay = 0, from }: {
   x: number; y: number; turn: number; size: number; bud: number; tone: string; open: boolean; now?: boolean; delay?: number; from?: number;
@@ -123,12 +135,12 @@ export function SetLeaf({ x, y, turn, size, bud, tone, open, now = false, delay 
         <Svg width={bw} height={bud} viewBox="0 0 24 32" preserveAspectRatio="none"><Path d={BUD} fill={now ? bloom.budNow : bloom.bud} /></Svg>
       </Reanimated.View>
       <Reanimated.View style={[s.free, FOOT, { left: x - lw / 2, top: y - size, width: lw, height: size }, leaf]}>
-        <Svg width={lw} height={size} viewBox="0 0 24 32" preserveAspectRatio="none"><Path d={LEAF} fill={tone} /><Path d={VEIN} fill="none" stroke={bloom.vein} strokeWidth={bloom.veinWidth} strokeLinecap="round" /></Svg>
+        <PressedLeaf width={lw} height={size} tone={tone} />
       </Reanimated.View>
     </>
   );
 }
-const leafTone = (n: number) => bloom.leafTones[n % bloom.leafTones.length];
+export const leafTone = (n: number) => bloom.leafTones[n % bloom.leafTones.length];
 
 /* ---------------- stems ---------------- */
 
@@ -195,7 +207,7 @@ export function SprigBar({ session, onPick }: { session: Session; onPick: (item:
           const here_ = i === at.item && !done;
           return (
             <View key={it.key} {...hidden} style={s.free}>
-              <Svg width={30} height={size.height} style={[s.free, { left: cx - 15 }]}><Path d={`M4 ${stemY(cx - 11)} C10 ${size.stem - 6} 15 ${cy + 20} 15 ${cy + 6}`} stroke={got ? bloom.stem : bloom.stemQuiet} strokeWidth={2.4} strokeLinecap="round" fill="none" /></Svg>
+              <Svg width={30} height={size.height} style={[s.free, { left: cx - 15 }]}><Path d={`M4 ${stemY(cx - 11)} C10 ${size.stem - 6} 15 ${cy + 20} 15 ${cy + 6}`} stroke={got ? bloom.stem : bloom.stemQuiet} strokeWidth={bloom.stemWidth * 0.85} strokeLinecap="round" fill="none" /></Svg>
               <Halo on={here_} x={cx} y={cy} size={size.bloom} />
               <View style={[s.free, { left: cx - size.bloom / 2, top: cy - size.bloom / 2 }]}><Bloom index={i} size={size.bloom} open={got === it.sets.length ? 1 : (got / it.sets.length) * 0.28} delay={got === it.sets.length ? 260 : 0} /></View>
               {it.sets.map((logged, j) => {
@@ -260,7 +272,7 @@ export function SprigArch({ items, width, height, big, delay = 0 }: { items: rea
   const spare = Math.max(0, 12 - sets - items.length);
   return (
     <View {...hidden} style={{ width, height }}>
-      <Stem points={points} width={width} height={height} upTo={1} from={0} duration={motion.grow * 1.35} quiet={false} weight={3.4} />
+      <Stem points={points} width={width} height={height} upTo={1} from={0} duration={motion.grow * 1.35} quiet={false} weight={bloom.stemWidth * 1.15} />
       {Array.from({ length: spare }, (_, i) => {
         const t = 0.06 + (i / Math.max(1, spare - 1)) * 0.9;
         const q = along(t);
@@ -282,7 +294,7 @@ export function SprigArch({ items, width, height, big, delay = 0 }: { items: rea
               return <SetLeaf key={j} x={q.x} y={q.y} turn={q.angle + 90 + (n % 2 ? 52 : -52)} size={leafSize} bud={0} tone={leafTone(n)} open from={0} delay={delay + t * motion.grow * 1.1 + 120} />;
             })}
             <View style={[s.free, { left: flower.x - big / 2, top: flower.y - big / 2, transform: [{ rotate: `${flower.angle}deg` }] }]}>
-              <Bloom index={i} size={big} open={1} from={-BUDDING} delay={delay + share * motion.grow * 1.1 + 200} />
+              <Bloom index={it.kind ?? i} size={big} open={1} from={-BUDDING} delay={delay + share * motion.grow * 1.1 + 200} />
             </View>
           </View>
         );

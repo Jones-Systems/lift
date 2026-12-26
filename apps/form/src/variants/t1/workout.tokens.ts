@@ -2,13 +2,13 @@ import { StyleSheet } from 'react-native';
 import { c, sp } from './tokens';
 
 export const wk = {
-  topLine: 50, nav: 50, row: 62, rowShort: 56, button: 58,
+  topLine: 50, nav: 50, row: 62, rowShort: 56, button: 58, footTop: 8, footTall: 8, footShort: 6,
   arch: { width: 202, short: 168, bleed: 12, min: 176, max: 336, top: 4 },
   skies: [c.butter, c.sky, c.blush, c.sageDeep, c.sky],
-  bands: ['#EAF0E1', '#FBF0D5', '#E6EEEA', '#FAEADD', '#F0EEDC'], doubleTap: 450, holdFirst: 380, holdEvery: 110,
+  bands: ['#EAF0E1', '#FBF0D5', '#E6EEEA', '#FAEADD', '#F0EEDC'], doubleTap: 350, holdFirst: 380, holdEvery: 110,
   number: 50, numberShort: 44, inkMs: 460,
   plates: [c.sage, c.butter, c.blush, c.sky, c.sageDeep], tilts: [-3, 2.5, -1.5, 3, -2.5],
-  row1: 66, row1Short: 62, plateShort: 60, archLarge: { left: 0, top: 0, width: 150, height: 156 }, row1Tall: 82, plate: 68, plateTall: 84, stemX: 58, sway: 9, band: 34, wall: 14,
+  row1: 66, row1Short: 62, plateShort: 60, archLarge: { left: 0, top: 0, width: 116, height: 108 }, row1Tall: 82, plate: 68, plateTall: 84, stemX: 58, sway: 9, band: 34, wall: 14,
   repsMost: 30, secondsMost: 120, kgs: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40, 45, 50, 60],
 } as const;
 
@@ -48,6 +48,7 @@ export const work = StyleSheet.create({
   dialCell: { minWidth: 58, height: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 28, paddingHorizontal: 12 },
   dialOn: { backgroundColor: c.butter },
   foot: { paddingHorizontal: sp.gutter, paddingTop: sp.s },
+  footStays: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   bandEdge: { position: 'absolute', left: 0, right: 0, top: 0 },
   list: { paddingTop: sp.s },
   previewHead: { paddingHorizontal: sp.gutter, paddingTop: 14, gap: 6 },
@@ -69,7 +70,7 @@ export const work = StyleSheet.create({
 });
 
 export const stepper = StyleSheet.create({
-  btn: { width: 52, height: 52, borderRadius: 26, backgroundColor: c.page, alignItems: 'center', justifyContent: 'center' },
+  btn: { width: 52, height: 52, borderRadius: 26, backgroundColor: c.page, borderWidth: 1.25, borderColor: '#76897D', alignItems: 'center', justifyContent: 'center' },
   down: { backgroundColor: c.butter, transform: [{ scale: 0.94 }] },
   off: { opacity: 0.4 },
 });

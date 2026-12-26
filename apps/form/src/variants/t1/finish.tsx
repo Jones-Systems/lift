@@ -1,67 +1,90 @@
-// The finishing page. Today's whole sprig grows into an arch over you, bursts into flower and is pressed onto the page with
-// two strips of tape. It plays once; the words and the way out are there from the start.
+// The finishing page, laid out like a herbarium sheet. Today's whole sprig grows into an arch over you, comes into flower and is
+// fixed to the page with two strips of linen tape and a label. It plays once; the words and the way out are there from the start.
 import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useApp } from '../lab/app';
+import { WEEK } from '../lab/data';
 import { useDevice } from '../lab/device';
 import { weekdayOf, whole, type Entry } from '../lab/progress';
 import { capital, inWords, Sun } from './art';
 import { Figure } from './figure';
 import { fin, finish as s } from './finish.tokens';
-import { glide, Primary, Quiet, SetLine, Txt } from './kit';
-import { SprigArch, type SprigItem } from './sprig';
+import { glide, Lay, Primary, Quiet, SetLine, Txt } from './kit';
+import { leafTone, PressedLeaf, SprigArch, type SprigItem } from './sprig';
 import { c } from './tokens';
 
 const hidden = { pointerEvents: 'none', 'aria-hidden': true, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 const DAYS: Record<string, string> = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
 const ORDINAL = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'] as const;
 
-/** One true, warm thing about today, read from the history it has just joined. */
+const today = WEEK.find((day) => day.kind === 'today');
+const DATE = today ? `${today.long}, October ${today.date}` : 'Today';
+
+/** One true thing about today, read from the history it has just joined. */
 export function goodWord(entry: Entry, history: readonly Entry[]): string {
   const before = history.filter((e) => e.id !== entry.id && e.kind === 'workout');
   const last = before.find((e) => e.title === entry.title);
-  const when = last ? (last.ago < 7 ? `on ${DAYS[weekdayOf(last.ago)]}` : 'last time') : '';
+  const when = last && last.ago < 7 ? DAYS[weekdayOf(last.ago)] : 'last time';
   if (last && entry.kg > 0) {
     const more = Math.round(entry.kg - last.kg);
-    if (more > 0) return `That’s ${whole(more)} kg more than ${when}.`;
-    if (more === 0) return `Exactly what you lifted ${when}. Steady is how strong gets made.`;
+    if (more > 0) return `${whole(more)} kg more than ${when}.`;
+    if (more === 0) return `The same as ${when}.\nConsistency builds strength.`;
   }
   // The demo's week began two days ago, on Monday.
   const week = before.filter((e) => e.ago <= 2).length;
-  return `Your ${ORDINAL[Math.min(week, ORDINAL.length - 1)]} workout this week. It all adds up.`;
+  return `Your ${ORDINAL[Math.min(week, ORDINAL.length - 1)]} workout this week.`;
 }
 
 export function Finish({ entry }: { entry: Entry }) {
-  const { state, act, reduceMotion } = useApp();
+  const { state, act } = useApp();
   const { width, height, top, bottom, short, large } = useDevice();
   const art = large ? 250 : height - top - (short ? fin.belowShort : fin.below) - bottom;
-  const ask = entry.sets === 1 ? 'and it counts.' : 'beautifully done.';
   const big = short ? fin.numberShort : fin.number;
-  const items: SprigItem[] = entry.moves.map((m, i) => ({ key: `${m.move}-${i}`, sets: m.sets.map(() => true) }));
+  // Each movement keeps the flower it had during the workout, even when an earlier one was left out.
+  const items: SprigItem[] = entry.moves.map((m, i) => { const planned = state.workout.items.findIndex((it) => it.move === m.move); return { key: `${m.move}-${i}`, sets: m.sets.map(() => true), kind: planned < 0 ? i : planned }; });
+  const count = `${inWords(entry.sets)} ${entry.sets === 1 ? 'set' : 'sets'}`;
   return (
     <View style={[s.page, { marginTop: -top, paddingTop: top }]} testID="t1-finish-page">
       <ScrollView style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
-        <Pressed items={items} width={width} height={art} />
+        <View>
+          <Pressed items={items} width={width} height={art} />
+          {large ? null : <Label title={entry.title} count={count} />}
+        </View>
         <View style={s.words}>
           <View>
-            <SetLine order={1}><Txt kind={short ? 'title' : 'cover'} accessibilityRole="header">{`${capital(inWords(entry.sets))} ${entry.sets === 1 ? 'set' : 'sets'},`}</Txt></SetLine>
-            <SetLine order={3}><Txt kind={short ? 'title' : 'cover'}>{ask}</Txt></SetLine>
+            <SetLine order={1}><Txt kind={short ? 'title' : 'cover'} accessibilityRole="header">{`${capital(count)},`}</Txt></SetLine>
+            <SetLine order={3}><Txt kind={short ? 'title' : 'cover'}>well done.</Txt></SetLine>
           </View>
           <View style={s.sums} accessible accessibilityLabel={`${entry.kg ? `${whole(entry.kg)} kilograms lifted, ` : ''}${entry.minutes} minutes, ${entry.sets} ${entry.sets === 1 ? 'set' : 'sets'}`}>
             {entry.kg ? <Sum to={entry.kg} unit="kg lifted" size={big} /> : null}
             <Sum to={entry.minutes} unit={entry.minutes === 1 ? 'minute' : 'minutes'} size={entry.kg ? big * 0.72 : big} />
           </View>
+          {large ? <Txt kind="body" tone={c.soft}>{`${entry.title}, ${DATE}`}</Txt> : null}
           <SetLine order={5}><Txt kind="aside" tone={c.soft}>{goodWord(entry, state.history)}</Txt></SetLine>
         </View>
       </ScrollView>
-      {reduceMotion ? null : <Petals width={width} height={art} top={top} />}
       <View style={[s.foot, large && s.footLarge, { paddingBottom: bottom + (short ? 6 : 8) }]}>
         <Primary label="See it in your history" testID="t1-finish-history" onPress={() => act({ type: 'close-finish', to: 'history' })} style={s.main} />
         <Quiet label="Done" testID="t1-finish-done" onPress={() => act({ type: 'close-finish', to: 'today' })} />
       </View>
     </View>
+  );
+}
+
+/** The collector's label every pressed plant has: what it is, when it was gathered, how much of it there is. */
+function Label({ title, count }: { title: string; count: string }) {
+  const { textScale } = useDevice();
+  const sized = (size: number) => ({ fontSize: size * textScale, lineHeight: size * fin.labelLine * textScale });
+  return (
+    <Lay order={6} tilt={-2} style={s.labelAt}>
+      <View style={s.label} testID="t1-finish-label">
+        <Txt kind="strong" style={[s.labelTitle, sized(fin.labelTitle)]}>{title}</Txt>
+        <Txt kind="small" tone={c.soft} style={sized(fin.labelText)}>{DATE}</Txt>
+        <Txt kind="small" tone={c.soft} style={sized(fin.labelText)}>{count}</Txt>
+      </View>
+    </Lay>
   );
 }
 
@@ -103,12 +126,13 @@ function Pressed({ items, width, height }: { items: readonly SprigItem[]; width:
   const base = height * 0.14;
   return (
     <View {...hidden} style={[s.art, { width, height }]}>
-      <View style={[s.free, { left: (width - sun) / 2, top: height * 0.2 }]}><Rise from={height * 0.4}><Sun size={sun} tone={c.butter} glow={false} /></Rise></View>
+      <View style={[s.free, { left: (width - sun) / 2, top: height * 0.2 }]}><Rise from={height * 0.4}><Sun size={sun} tone={fin.sunTone} /></Rise></View>
       <Svg width={width} height={height} viewBox="0 0 100 100" preserveAspectRatio="none" style={s.free}>
         <Path d="M0 84 C18 72 36 78 52 82 C70 86 84 76 100 72 V100 H0 Z" fill={fin.hillBack} />
         <Path d="M0 90 C24 82 46 86 64 87 C80 88 90 84 100 82 V94 C82 101 62 95 44 97 C26 99 12 95 0 98 Z" fill={fin.hill} />
       </Svg>
       <Reanimated.View style={[s.sprig, flat]}><SprigArch items={items} width={sprigWidth} height={tall - base * 0.5} big={Math.min(72, sprigWidth / 5)} delay={150} /></Reanimated.View>
+      {reduceMotion ? null : <Fall width={width} height={height} ground={height - base} />}
       <View style={[s.free, { left: width / 2 - size * 0.47, bottom: base - size * 0.058 }]}><Figure move="squat" size={size} mode="celebrate" /></View>
       <Tape p={p} left={(width - sprigWidth) / 2 - 10} top={height * 0.62} turn={-24} at={0.1} />
       <Tape p={p} left={(width + sprigWidth) / 2 - 50} top={height * 0.55} turn={20} at={0.4} />
@@ -127,32 +151,30 @@ function Rise({ from, children }: { from: number; children: ReactNode }) {
   return <Reanimated.View style={style}>{children}</Reanimated.View>;
 }
 
-/* ---------------- petals, once ---------------- */
+/* ---------------- a few leaves, once ---------------- */
 
-const COUNT = 18;
-/** They shake loose from the flowers and settle on the hill, so they never cross the words or the clock. */
-function Petals({ width, height, top }: { width: number; height: number; top: number }) {
+/** Where each leaf lets go and comes to rest, as shares of the width; then how late it falls and its size. */
+const LEAVES = [[0.2, 0.31, 0, 30], [0.47, 0.13, 0.13, 25], [0.7, 0.49, 0.24, 29], [0.86, 0.39, 0.36, 24]] as const;
+/** Four leaves come down slowly behind you and stay where they land. */
+function Fall({ width, height, ground }: { width: number; height: number; ground: number }) {
   const p = useSharedValue(0);
-  const [gone, setGone] = useState(false);
-  useEffect(() => {
-    p.value = withDelay(1100, withTiming(1, { duration: fin.drift, easing: Easing.linear, reduceMotion: ReduceMotion.Never }));
-    const timer = setTimeout(() => setGone(true), fin.drift + 900);
-    return () => { clearTimeout(timer); cancelAnimation(p); };
-  }, [p]);
-  if (gone) return null;
-  return <View {...hidden} style={[s.sky, { top, height }]}>{Array.from({ length: COUNT }, (_, i) => <Petal key={i} p={p} i={i} width={width} height={height} />)}</View>;
+  useEffect(() => { p.value = withDelay(fin.fallAt, withTiming(1, { duration: fin.fall, easing: Easing.linear, reduceMotion: ReduceMotion.Never })); return () => cancelAnimation(p); }, [p]);
+  return <>{LEAVES.map((_, i) => <Fallen key={i} p={p} i={i} width={width} height={height} ground={ground} />)}</>;
 }
-function Petal({ p, i, width, height }: { p: SharedValue<number>; i: number; width: number; height: number }) {
-  const start = ((i * 7) % COUNT) / COUNT * 0.36;
-  // Along the arch: high in the middle, lower at the sides.
-  const share = ((i * 61) % 100) / 100;
-  const x = width * (0.07 + 0.82 * share);
-  const y = height * (0.09 + 1.5 * (share - 0.5) ** 2);
-  const wander = 18 + ((i * 13) % 5) * 9;
-  const size = 12 + (i % 4) * 3;
-  const fall = useAnimatedStyle(() => {
-    const t = Math.min(1, Math.max(0, (p.value - start) / 0.64));
-    return { opacity: t === 0 ? 0 : t > 0.86 ? (1 - t) / 0.14 : 1, transform: [{ translateY: y + t * (height * 0.86 - y) }, { translateX: Math.sin(t * 6 + i) * wander }, { rotate: `${t * 300 * (i % 2 ? 1 : -1) + i * 40}deg` }, { scale: Math.min(1, t * 9) }, { scaleX: 0.55 + 0.45 * Math.cos(t * 11 + i) }] };
+function Fallen({ p, i, width, height, ground }: { p: SharedValue<number>; i: number; width: number; height: number; ground: number }) {
+  const [from, to, late, size] = LEAVES[i];
+  const start = height * (0.1 + 1.3 * (from - 0.5) ** 2);
+  const end = ground + 4 + (i % 2) * 14;
+  const side = i % 2 ? 1 : -1;
+  const style = useAnimatedStyle(() => {
+    const t = Math.min(1, Math.max(0, (p.value - late) / 0.62));
+    // It rocks from side to side, less and less, and lies flat at the end.
+    const rock = Math.sin(t * Math.PI * 4.5) * (1 - t);
+    const down = t * t * (3 - 2 * t) * 0.35 + t * 0.65;
+    return {
+      opacity: Math.min(1, t * 12),
+      transform: [{ translateX: width * (from + (to - from) * t) + side * rock * 26 - size / 2 }, { translateY: start + (end - start) * down - Math.abs(rock) * 7 }, { rotate: `${side * (18 + 78 * t + Math.cos(t * Math.PI * 4.5) * 30 * (1 - t))}deg` }],
+    };
   });
-  return <Reanimated.View style={[s.free, { left: x, top: 0 }, fall]}><Svg width={size} height={size * 1.3} viewBox="0 0 24 32"><Path d="M12 32 C2 25 -1 10 6 3 C10 -0.500 15 0 18.500 3.500 C25 11 22 25 12 32 Z" fill={fin.petals[i % fin.petals.length]} /></Svg></Reanimated.View>;
+  return <Reanimated.View style={[s.free, { left: 0, top: 0 }, style]}><PressedLeaf width={size * 0.66} height={size} tone={leafTone(i)} /></Reanimated.View>;
 }

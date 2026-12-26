@@ -21,6 +21,7 @@ export const plan = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingLeft: 12, paddingRight: 14, paddingVertical: 3 },
   rowIn: { paddingLeft: 26 },
   rowLead: { minHeight: 92, paddingLeft: 0, gap: 16 },
+  rowLarge: { paddingLeft: sp.gutter, paddingVertical: 10 },
   rowPressed: { opacity: 0.7 },
   thumb: { width: 70, height: 60, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 7 },
   thumbWide: { width: 74, height: 56 },
@@ -42,7 +43,9 @@ export const plan = StyleSheet.create({
   sets: { paddingHorizontal: 18, paddingTop: 12, gap: 8, alignItems: 'flex-end' },
   set: { minWidth: 104, minHeight: 88, paddingHorizontal: 18, paddingVertical: 14, justifyContent: 'center' },
   setPicked: { minHeight: 96 },
-  addSet: { width: 78, minHeight: 88, alignItems: 'center', justifyContent: 'center' },
+  addSet: { minWidth: 78, paddingHorizontal: 16, minHeight: 88, alignItems: 'center', justifyContent: 'center' },
+  addWords: { alignItems: 'center', gap: 2 },
+  edged: { borderWidth: 1, borderColor: c.leafLight },
   setLeaf: { position: 'absolute', right: 2, top: -12 },
 
   sentence: { paddingHorizontal: sp.gutter, gap: 4 },
@@ -51,12 +54,12 @@ export const plan = StyleSheet.create({
   moves: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: sp.gutter },
 
   alts: { paddingHorizontal: 18, gap: 12, alignItems: 'flex-end' },
-  alt: { width: 156, minHeight: 172, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 18, justifyContent: 'space-between', gap: 8 },
+  alt: { width: 156, minHeight: 184, paddingHorizontal: 16, paddingTop: 30, paddingBottom: 18, justifyContent: 'space-between', gap: 8 },
   altLarge: { width: 236 },
   altFigure: { alignItems: 'center' },
 
   after: { paddingHorizontal: sp.gutter, paddingTop: 8, gap: 10 },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, backgroundColor: c.butter },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, backgroundColor: c.sage },
   barWrap: { marginTop: -12 },
   barText: { flex: 1 },
   barDone: { minHeight: 52, paddingHorizontal: 26 },
@@ -72,7 +75,7 @@ export const plan = StyleSheet.create({
   comeFigure: { width: 60, alignItems: 'center' },
 
   gallery: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14, paddingHorizontal: sp.gutter, paddingTop: 6 },
-  galleryItem: { width: '48%', minHeight: 158, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 18, justifyContent: 'space-between', gap: 8 },
+  galleryItem: { width: '48%', minHeight: 176, paddingHorizontal: 16, paddingTop: 30, paddingBottom: 18, justifyContent: 'space-between', gap: 8 },
   galleryItemLarge: { width: '100%' },
   restDay: { alignItems: 'center', gap: 8, paddingHorizontal: sp.gutter, paddingTop: 8 },
   foot: { height: 24 },

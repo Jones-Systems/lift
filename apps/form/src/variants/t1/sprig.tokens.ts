@@ -1,18 +1,18 @@
 import { StyleSheet } from 'react-native';
 import { c } from './tokens';
 
-/** Petals, leaves and stems. Each exercise keeps its own flower from the first bud to the pressed page. */
+/** Pressed flowers: earth pigments that have lost their shine, with every petal veined. Each exercise keeps its own. */
 export const bloom = {
   species: [
-    { petals: 6, shape: 'round', tone: c.clay, deep: '#A9533A', heart: c.sun },
-    { petals: 9, shape: 'long', tone: c.sun, deep: '#D9A23F', heart: '#8A4A2E' },
-    { petals: 5, shape: 'notch', tone: '#E3A088', deep: '#C97C62', heart: c.sun },
-    { petals: 7, shape: 'long', tone: '#7F9FB4', deep: '#5D7F95', heart: c.sun },
-    { petals: 5, shape: 'round', tone: '#B08BA6', deep: '#8D6A88', heart: c.sun },
-    { petals: 8, shape: 'round', tone: '#F3D9A4', deep: '#DDBB78', heart: c.clay },
+    { petals: 6, shape: 'round', tone: '#A84C3D', deep: '#974235', vein: '#783127', heart: '#5E3A2C', dust: '#D3A85C' },
+    { petals: 11, shape: 'long', tone: '#CDA04A', deep: '#BC8E3C', vein: '#94692A', heart: '#5A3C28', dust: '#8A5A34' },
+    { petals: 5, shape: 'notch', tone: '#CF9C8E', deep: '#C18B7D', vein: '#99604F', heart: '#C9A057', dust: '#8F5A48' },
+    { petals: 9, shape: 'strap', tone: '#8BA2B0', deep: '#7A93A3', vein: '#54707F', heart: '#4F6876', dust: '#D8C48E' },
+    { petals: 5, shape: 'round', tone: '#A3859A', deep: '#937489', vein: '#6D5067', heart: '#6D5067', dust: '#DCC58E' },
+    { petals: 8, shape: 'notch', tone: '#E3D0A6', deep: '#D7C192', vein: '#AB915C', heart: '#A8783A', dust: '#7A5A30' },
   ],
-  stem: c.leaf, stemQuiet: '#BFD0B4', sepal: '#6E9A76', leafTones: ['#5F8C6C', '#94B58F', '#7BA57F'], vein: '#DCE6D3',
-  bud: '#A9C19E', budNow: c.clay, halo: c.butter, edge: c.page, veinWidth: 1.4, stemWidth: 3, glowMs: 1000,
+  stem: '#5E8265', stemQuiet: '#C3D0B8', sepal: '#6D8C6C', leafTones: ['#66886A', '#93AB87', '#7C9A76'], leafLine: '#E3EADB', leafShade: '#22302A', leafShadeFaint: 0.13,
+  bud: '#A9BD9E', budNow: '#A84C3D', halo: '#EFE2BF', edgeWidth: 0.7, petalVein: 0.95, veinWidth: 1.1, stemWidth: 2.4, glowMs: 1000,
 } as const;
 export type Species = (typeof bloom.species)[number];
 
