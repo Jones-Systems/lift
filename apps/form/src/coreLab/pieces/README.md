@@ -19,3 +19,13 @@ and a `Theme`. All of them stay still for reduced motion, take no touches of the
 The athlete you can turn lives in `../athlete3d`. `<Athlete theme move="cheer" size={220} playing />` stands it in a scene, in
 the edition's own outfit, and shows the flat paper figure where 3D is not available. Its licence asks for `<BodyCredit>` on
 the same screen.
+
+Whole pages and their parts, one folder up:
+
+| Part | What it does | To use it |
+| --- | --- | --- |
+| `Ready` | Names the workout and lists it before anything starts. | Add the edition to `asksFirst` in `index.tsx`. That also gives it the workout editor and the separate settings and schedule. |
+| `editor/` | Changes the workout itself: exercises, order, sets, reps and weights. | Comes with `asksFirst`. `editor/model.ts` holds the rules. |
+| `PlanRow` | A short exercise row that opens to the moving figure and one cue at a time. | `<PlanRow move order unit theme arrive open toggle />` |
+| `MoveIcon` | A small figure doing one repeat of its exercise, then standing still. | `<MoveIcon move={move} size={64} order={i} />` |
+| `progress/Unfold` | Opens and closes a part by gliding its lower edge, so nothing below jumps. | `<Unfold open>…</Unfold>` |

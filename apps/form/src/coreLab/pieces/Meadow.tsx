@@ -48,7 +48,7 @@ const Hills = memo(function Hills({ paper }: { paper: string }) {
  * Open air behind a screen: a light sky, two clouds that hardly move and a meadow at the foot of the page. It fills its
  * parent and takes no touches. `ground` is how tall the meadow is; 0 leaves only sky.
  */
-export function Meadow({ width, ground, paper, alive, sun = false, clouds = sun ? [104, 134] : [66, 92] }: { width: number; ground: number; paper: string; alive: boolean; sun?: boolean; /** How far down the two clouds hang. */ clouds?: readonly [number, number] }) {
+export function Meadow({ width, ground, paper, alive, sun = false, clouds = sun ? [104, 134] : [66, 92] }: { width: number; ground: number; paper: string; alive: boolean; sun?: boolean; /** How far down the two clouds hang, or null for a clear sky. */ clouds?: readonly [number, number] | null }) {
   const id = 'meadow' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const slow = useBreeze(alive, 26000), breeze = useBreeze(alive);
   return (
@@ -64,8 +64,8 @@ export function Meadow({ width, ground, paper, alive, sun = false, clouds = sun 
         <Rect width="100%" height="100%" fill={`url(#${id})`} />
         {sun && <Circle cx="86%" cy={128} r={30} fill={art.sun} />}
       </Svg>
-      <Cloud clock={slow} at={0.03} y={clouds[0]} size={84} width={width} />
-      <Cloud clock={slow} at={0.76} y={clouds[1]} size={66} width={width} />
+      {clouds && <Cloud clock={slow} at={0.03} y={clouds[0]} size={84} width={width} />}
+      {clouds && <Cloud clock={slow} at={0.76} y={clouds[1]} size={66} width={width} />}
       {ground > 0 && (
         <View style={[s.ground, { height: ground }]}>
           <Hills paper={paper} />

@@ -48,7 +48,8 @@ export function GroveFinish({ theme, session, state, viewport }: {
   const reps = entries.reduce((sum, entry) => sum + entry.reps, 0);
   const lifted = liftedKg(session);
   const minutes = Math.max(1, Math.round(state.elapsed() / 60));
-  const person = large ? 0 : Math.round(Math.min(viewport.height * 0.25, 230));
+  // Large type keeps a smaller athlete on a tall phone. On a short one the totals need the room.
+  const person = large && viewport.height < 700 ? 0 : Math.round(Math.min(viewport.height * (large ? 0.17 : 0.25), 230));
   return (
     <>
       <View>

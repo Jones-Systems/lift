@@ -247,7 +247,8 @@ describe('Core first run', () => {
     expect(screen.queryByText('Squat')).toBeNull();
     expect(button('Wall push-up, 3 sets of 8 reps, No added weight')).toBeTruthy();
 
-    await startFromReady();
+    // The end of the setup lists the workout itself, so it starts from there.
+    await press('Start workout');
     expect(screen.getByText('Wall push-up')).toBeTruthy();
     expect(screen.getByText('Set 1 of 3')).toBeTruthy();
     expect(button('8 reps')).toBeTruthy();

@@ -192,6 +192,8 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
     change(active ?? resume ?? newWorkout(plan, Date.now()));
     go('workout');
   };
+  // From a page that has just named and listed the workout: Ready, or the end of the setup.
+  const startNow = () => { settle(true); begin(); };
   const tab = (to: Tab) => {
     setWorkoutFocus(undefined);
     if (to !== 'workout') go(to);
@@ -238,7 +240,7 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
         onStart={() => setup('practice')} onQuick={() => setup('review')} />}
       {path.includes('intake') && <Layer visible={route === 'intake'}>
         <Intake {...shared} profile={profile} update={update} plan={plan} initialStep={intake}
-          openBody={openBody} openAccount={openAccount} finish={train => train ? start() : go('today')} />
+          openBody={openBody} openAccount={openAccount} finish={train => !train ? go('today') : active || !plan.total ? start() : startNow()} />
       </Layer>}
       {route === 'today' && <Today profile={profile} reduced={reduced} plan={plan} active={active} latest={latest}
         week={week} groupTitle={group[0]} groupUpdate={group[1]} onStart={() => start()} onChange={edit} onEdit={editWorkout}
@@ -255,7 +257,7 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
           change: (old, next) => keep(plan.moves.map(move => move.id === old.id ? inPlaceOf(old, next) : move), 'plan', `${old.name} is now ${next.name}`),
         } : undefined} />}
       {route === 'ready' && <Ready {...shared} profile={profile} plan={plan} edited={!sameMoves(plan.moves, original.moves)}
-        edit={editWorkout} start={() => { settle(true); begin(); }} />}
+        edit={editWorkout} start={startNow} />}
       {route === 'edit' && <WorkoutEditor {...shared} profile={profile} plan={plan} original={original}
         save={moves => { keep(moves, path.at(-2) ?? 'today', 'Workout updated'); back(); }} />}
       {active && path.includes('workout') && <Layer visible={route === 'workout'} quiet={settling}>
