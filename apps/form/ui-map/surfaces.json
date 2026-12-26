@@ -3432,7 +3432,8 @@
         "advanced detail",
         "leaving with unsaved changes",
         "merged with another phone’s changes",
-        "draft kept with saving disabled when a list or stale edit readback shows a newer, archived, replaced or missing plan",
+        "draft kept with saving disabled when a list or stale edit readback shows a newer, archived, replaced or missing plan, even if exercises fail to load",
+        "confirmed edit survives a list requested before the save",
         "Plans reflects the readback after discarding the draft",
         "unconfirmed edit after a reply for another plan"
       ],

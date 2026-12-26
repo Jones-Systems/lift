@@ -236,6 +236,29 @@ for (const change of [
   });
 }
 
+for (const change of [{ items: [{ id: 'x', setTarget: 0 }] }, { items: [{ id: 'x', repMin: 20, repMax: 10 }] },
+  { items: [{ id: 'x', targetKg: -1 }] }, { items: [{ id: 'x', load: null }] }, { items: [{ id: 'x', registeredDomain: false }] },
+  { duration: { kind: 'later', minMinutes: -1 } }, { origin: { kind: 'coach', id: '' } },
+  { items: [{ ...item, load: { kind: 'later', basis: ' ' } }] }]) {
+  test(`partial newer plan fields are still checked: ${JSON.stringify(change).slice(0, 100)}`, async t => {
+    t.mock.method(console, 'warn', () => {});
+    const f = await fixture(() => ({ items: [legacyPlan(), { id: 'later', schema: 'form.source-prescription-plan/v2', ...change }] }));
+    await assert.rejects(f.source.plans(), { code: 'training_response_invalid' });
+  });
+}
+
+test('matching row accounts are projected before reading plans of either version', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const coach = { ...plan(), origin: { kind: 'coach' }, accountId: 'ada' };
+  const future = { id: 'later', schema: 'form.source-prescription-plan/v2', accountId: 'ada', items: [{ id: 'x', setTarget: 2 }] };
+  const read = async (...items) => (await fixture(() => ({ accountId: 'ada', items }))).source.plans('ada');
+  assert.deepEqual(await read(legacyPlan(), coach), { items: [legacyPlan()], newer: [coach.id] });
+  assert.deepEqual(await read({ ...legacyPlan(), accountId: 'ada' }, coach, future), { items: [legacyPlan()], newer: [coach.id, future.id] });
+  for (const value of [legacyPlan(), coach, future]) {
+    await assert.rejects(read({ ...value, accountId: 'ben' }), { code: 'training_response_invalid' });
+  }
+});
+
 test('one plan newer than the app leaves the other plans readable, and a reply that confirms a write stays strict', async t => {
   t.mock.method(console, 'warn', () => {});
   const changed = change => { const value = { ...plan(), id: 'plan_new' }; change(value); return value; };

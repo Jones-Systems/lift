@@ -392,6 +392,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
 
   /** Refreshes in the order they started, and the last one whose plans are shown: a late answer never replaces newer plans. */
   const planReads = useRef({ started: 0, shown: 0 });
+  const supersedePlanReads = () => { planReads.current.shown = ++planReads.current.started; };
   const loadPlans = useCallback(async (who: Actor) => {
     if (!isCurrent(who) || !who.accountId) return;
     const read = ++planReads.current.started;
@@ -403,15 +404,16 @@ export function FormAccountApp(props: FormAccountAppProps) {
       const training = await scoped.sourceTraining();
       if (!current()) return;
       const plans = await training.plans(who.accountId);
-      if (!current()) return;
-      const exercises = await scoped.exercises();
       if (!current() || read <= planReads.current.shown) return;
+      // The list alone decides which plans can still be edited, even if the exercise catalog is unavailable.
       planReads.current.shown = read;
-      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), newerPlans: plans.newer ?? [], exercises: exercises.items, plansError: null, plansRead: true } : d);
+      commitFor(who, (d) => current() ? { ...d, plans: sortPlans(plans.items), newerPlans: plans.newer ?? [], plansError: null, plansRead: true } : d);
+      const exercises = await scoped.exercises();
+      if (current() && read === planReads.current.shown) commitFor(who, (d) => current() ? { ...d, exercises: exercises.items } : d);
     } catch (error) {
       if (!current()) return;
       if (error instanceof ApiError && error.status === 401) { signedOut(COPY.signedOut); return; }
-      if (read > planReads.current.shown) commitFor(who, (d) => current() ? { ...d, plansError: errorCopy(error) } : d);
+      if (read >= planReads.current.shown) commitFor(who, (d) => current() ? { ...d, plansError: errorCopy(error) } : d);
     }
   }, [resources, commitFor, isCurrent, signedOut]);
 
@@ -675,7 +677,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
           if (!currentView()) return;
           if (plan) {
             // Shown until a newer list replaces it: the refresh below can fail, and an earlier one can still answer without it.
-            planReads.current.shown = planReads.current.started;
+            supersedePlanReads();
             commitFor(who, d => withSavedPlan(d, plan));
           }
           setPhase('ready');
@@ -767,6 +769,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
           binding.sessionGeneration === sessionKey && currentView() },
       adoptAndOpen(plan) {
         if (!currentView() || contextNavigationBlocked()) return false;
+        supersedePlanReads();
         latest.current = withSavedPlan(latest.current, plan);
         commitFor(who, d => currentView() ? withSavedPlan(d, plan) : d);
         // Carry the verified plan on this route so React scheduling cannot expose create mode before the cache commit.
@@ -795,6 +798,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
           } } : {}),
           close() { if (originalCurrent()) pop(); },
         });
+        supersedePlanReads();
         latest.current = withSavedPlan(latest.current, plan);
         commitFor(who, d => originalCurrent() ? withSavedPlan(d, plan) : d);
         // Carry the verified frozen snapshot before React commits the same plan to the full cache.
@@ -976,6 +980,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
             const existing = latest.current.plans.find(item => item.id === decoded.id);
             if (latest.current.newerPlans.includes(decoded.id) || (existing && (!isLegacyPlan(existing) || existing.archived))
               || (route.planId !== null && !existing)) return;
+            supersedePlanReads();
             commitFor(who, (d) => currentView()
               ? { ...d, plans: sortPlans([decoded, ...d.plans.filter(p => p.id !== decoded.id)]) } : d);
             pop();

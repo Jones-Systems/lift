@@ -209,12 +209,7 @@ test('Today and Workout explain a mixed list before starting a readable plan', a
   expect(screen.getByTestId('a-start')).toBeEnabled();
 });
 
-test.each([
-  { state: 'newer', plans: [later] },
-  { state: 'newer and archived', plans: [{ ...later, archived: true }] },
-  { state: 'archived', plans: [{ ...starter, archived: true }] },
-  { state: 'missing', plans: [] },
-])('a late list keeps the reopened draft until its owner discards it when the plan is $state', async ({ state, plans }) => {
+async function reopenDuringRefresh(plans: object[]) {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   const server = await openSetup({ finished: true });
   server.plans = [starter];
@@ -231,7 +226,17 @@ test.each([
   await press('a-plan-leave-discard');
   await press('a-plan-edit');
   await fireEvent.changeText(screen.getByLabelText('Plan name'), 'Keep my draft');
-  await act(async () => { release(); }); await settle();
+  return { server, finishRefresh: async () => { await act(async () => { release(); }); await settle(); } };
+}
+
+test.each([
+  { state: 'newer', plans: [later] },
+  { state: 'newer and archived', plans: [{ ...later, archived: true }] },
+  { state: 'archived', plans: [{ ...starter, archived: true }] },
+  { state: 'missing', plans: [] },
+])('a late list keeps the reopened draft until its owner discards it when the plan is $state', async ({ state, plans }) => {
+  const { server, finishRefresh } = await reopenDuringRefresh(plans);
+  await finishRefresh();
   expect(screen.getByDisplayValue('Keep my draft')).toBeTruthy();
   expect(screen.getByTestId('a-plan-done')).toBeDisabled();
   await press('a-back');
@@ -244,6 +249,33 @@ test.each([
   expect(screen.queryByTestId('a-plans-newer') !== null).toBe(state === 'newer');
   expect(screen.queryByTestId('a-plan-edit')).toBeNull();
   expect(server.writes).toEqual(['PATCH /v1/plans/starter']);
+});
+
+test.each([
+  { state: 'newer', plans: [later] },
+  { state: 'archived', plans: [{ ...starter, archived: true }] },
+  { state: 'missing', plans: [] },
+])('a catalog failure cannot leave a $state plan writable', async ({ plans }) => {
+  const { server, finishRefresh } = await reopenDuringRefresh(plans);
+  server.lose('GET /v1/exercises');
+  await finishRefresh();
+  expect(screen.getByDisplayValue('Keep my draft')).toBeTruthy();
+  expect(screen.getByTestId('a-plan-done')).toBeDisabled();
+  await press('a-plan-done');
+  await press('a-back');
+  expect(screen.getByTestId('a-plan-leave-save')).toBeDisabled();
+  expect(server.writes).toEqual(['PATCH /v1/plans/starter']);
+});
+
+test('a list requested before a confirmed edit cannot replace it', async () => {
+  const { server, finishRefresh } = await reopenDuringRefresh([starter]);
+  server.next['PATCH /v1/plans/starter'] = [async () => json({ ...starter, revision: 1, name: 'Keep my draft' })];
+  await press('a-plan-done');
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Keep my draft', { exact: false });
+  await finishRefresh();
+  expect(screen.getByTestId('a-plan-active')).toHaveTextContent('Keep my draft', { exact: false });
+  await press('a-plan-edit');
+  expect(screen.getByDisplayValue('Keep my draft')).toBeTruthy();
 });
 
 test('only an account match admits a newer plan alongside a readable one', async () => {
