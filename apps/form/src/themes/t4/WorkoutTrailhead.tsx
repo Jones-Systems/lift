@@ -31,8 +31,8 @@ export function WorkoutTrailhead() {
       <ScrollView style={s.fill} contentContainerStyle={[s.page, out.compact && s.pageTight]} showsVerticalScrollIndicator={false}>
         {walk ? (
           <Press onPress={() => go('history', walk.id)} label={`Today’s workout is done. ${walk.sets} sets, ${walk.minutes} minutes. See it in your history`} style={s.saved}>
-            <Txt role="title">You’ve walked today.</Txt>
-            <Txt>{plural(walk.sets, 'set')}{walk.kg ? `, ${grouped(walk.kg)} kg` : ''}, {walk.minutes} min. Lovely work. <Txt role="strong" style={s.link}>See it</Txt></Txt>
+            <Txt role="title">Done for today.</Txt>
+            <Txt>{plural(walk.sets, 'set')}{walk.kg ? `, ${grouped(walk.kg)} kg` : ''}, {walk.minutes} min. <Txt role="strong" style={s.link}>See it</Txt></Txt>
           </Press>
         ) : null}
         <Board workout={workout} above={next ? `Next, on ${weekdayOf(next.day.ms)}` : null} compact={out.compact} onEdit={() => go('plan')} />
@@ -51,10 +51,11 @@ export function WorkoutTrailhead() {
 function Board({ workout, above, compact, onEdit }: { workout: Workout; above: string | null; compact: boolean; onEdit: () => void }) {
   const [box, setBox] = useState({ w: 0, h: 0, plank: 0 });
   const [rows, setRows] = useState<Record<string, number>>({});
+  const { large } = useOutdoors();
   const pitch = compact ? 60 : 70;
   const inMap = (i: number, uid: string): number => rows[uid] ?? pitch * (i + 0.5);
-  const bend = (i: number) => (compact ? (i % 2 ? 56 : 36) : i % 2 ? 70 : 40);
-  const points: P[] = [[22, -6], ...workout.items.map((row, i): P => [bend(i), inMap(i, row.uid)]), [bend(workout.items.length) + 6, inMap(workout.items.length - 1, workout.items[workout.items.length - 1].uid) + pitch * 0.66]];
+  const bend = (i: number) => (compact ? (i % 2 ? 56 : 36) : i % 2 ? 62 : 38);
+  const points: P[] = [[22, -6], ...workout.items.map((row, i): P => [bend(i), inMap(i, row.uid)]), [large ? 24 : bend(workout.items.length) + 6, inMap(workout.items.length - 1, workout.items[workout.items.length - 1].uid) + pitch * (large ? 1.05 : 0.66)]];
   const end = points[points.length - 1];
   const art = useMemo(() => (box.w ? boardArt(box.w, box.h, box.plank) : null), [box]);
   const mapH = Math.max(0, box.h - box.plank);
@@ -101,6 +102,7 @@ function boardArt(w: number, h: number, plank: number) {
 }
 function Stop({ workout, row, index, indent, compact, pitch, onMiddle }: { workout: Workout; row: PlanItem; index: number; indent: number; compact: boolean; pitch: number; onMiddle: (y: number) => void }) {
   const { open } = useSheet();
+  const { large } = useOutdoors();
   const exercise = exerciseOf(row.exerciseId);
   const { sets, reps, load } = itemSummary(row);
   const mark = compact ? 44 : 50;
@@ -109,8 +111,8 @@ function Stop({ workout, row, index, indent, compact, pitch, onMiddle }: { worko
       onLayout={(event) => onMiddle(event.nativeEvent.layout.y + event.nativeEvent.layout.height / 2)} onPress={() => open(exercise.name, <StopSheet workoutId={workout.id} uid={row.uid} />)}
       style={({ pressed }) => [s.stop, { minHeight: pitch, paddingLeft: indent - mark / 2 }, pressed && s.pressed]}>
       <Landmark index={index} size={mark} />
-      <View style={s.fill}><Txt role="strong">{exercise.name}</Txt><Txt role="note" color={c.soft}>{reps}, {load.replace('B', 'b')}</Txt></View>
-      <View style={s.count}><View style={s.prints}>{row.sets.map((_, i) => <Footprint key={i} size={18} color={c.clay} angle={i % 2 ? 14 : -10} />)}</View><Txt role="note" color={c.soft}>{sets}</Txt></View>
+      <View style={s.fill}><Txt role="strong">{exercise.name}</Txt><Txt role={compact && !large ? 'note' : 'body'} color={c.soft}>{large ? `${sets}, ` : ''}{reps}, {load.replace('B', 'b')}</Txt></View>
+      {large ? null : <View style={s.count}><View style={s.prints}>{row.sets.map((_, i) => <Footprint key={i} size={18} color={c.clay} angle={i % 2 ? 14 : -10} />)}</View><Txt role="note" color={c.soft}>{sets}</Txt></View>}
     </Pressable>
   );
 }

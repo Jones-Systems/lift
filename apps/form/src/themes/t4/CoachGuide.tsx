@@ -56,7 +56,7 @@ export function WalkTogether({ width, height, top, steps }: { width: number; hei
         <Rect width={width} height={h} fill="url(#coachsky)" />
       </Svg>
       <Reanimated.View style={[s.layer, far]}>{[0, 1].map((i) => <View key={i} style={{ position: 'absolute', left: i * width, top: 0 }}><Svg width={width + 1} height={h}><Path d={seamless(width, h - height * 0.62, height * 0.2, h)} fill={c.sage} /></Svg></View>)}</Reanimated.View>
-      <Reanimated.View style={[s.layer, near]}>{[0, 1].map((i) => <View key={i} style={{ position: 'absolute', left: i * width, top: 0 }}><Svg width={width + 1} height={h}>{[0.05, 0.14, 0.5, 0.57, 0.9].map((x, n) => <Path key={x} d={pinePath(width * x, h - height * 0.22, height * (0.13 + (n % 3) * 0.05))} fill={n % 2 ? c.fern : c.moss} />)}<Path d={seamless(width, h - height * 0.25, 7, h)} fill={c.moss} /></Svg></View>)}</Reanimated.View>
+      <Reanimated.View style={[s.layer, near]}>{[0, 1].map((i) => <View key={i} style={{ position: 'absolute', left: i * width, top: 0 }}><Svg width={width + 1} height={h}>{[0.02, 0.1, 0.16, 0.84, 0.92].map((x, n) => <Path key={x} d={pinePath(width * x, h - height * 0.22, height * (0.13 + (n % 3) * 0.05))} fill={n % 2 ? c.fern : c.moss} />)}<Path d={seamless(width, h - height * 0.25, 7, h)} fill={c.moss} /></Svg></View>)}</Reanimated.View>
       <View style={[s.pair, { right: dim * 0.34, bottom: CREST - dim * 0.02 }]}><TrailFigure key={key} clip={clip} size={dim * 0.94} /></View>
       <View style={[s.pair, { right: -dim * (walking ? 0.1 : 0.22), bottom: CREST - dim * 0.04 }, !walking && s.facing]}>
         <Svg width={dim} height={dim} viewBox="0 0 240 240" style={StyleSheet.absoluteFill}><Ellipse cx={104} cy={226} rx={70} ry={6} fill={c.shade} /></Svg>

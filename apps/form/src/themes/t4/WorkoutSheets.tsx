@@ -79,14 +79,14 @@ export function EndSheet() {
     return (
       <View style={s.end}>
         <Txt>Nothing is logged yet, so there’s nothing to save. {sessionWorkout(state).title} will be here whenever you’re ready.</Txt>
-        <SignButton label="Stay on the trail" onPress={keepGoing} />
+        <SignButton label="Keep going" onPress={keepGoing} />
         <SignButton label="Leave for now" tone="quiet" onPress={() => { close(); act({ type: 'leave' }); go('today'); }} />
       </View>
     );
   }
   return (
     <View style={s.end}>
-      <Txt>You’ve walked {sets} of {ofSets} sets, and that’s a real workout. Everything you’ve done is kept.</Txt>
+      <Txt>You’ve done {sets} of {ofSets} sets, and every one counts. It will all be saved.</Txt>
       <SignButton label="Finish and save" onPress={() => { close(); act({ type: 'finish', now: Date.now() }); }} />
       <SignButton label="Keep going" tone="quiet" onPress={keepGoing} />
     </View>

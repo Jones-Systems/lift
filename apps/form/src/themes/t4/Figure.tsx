@@ -1,4 +1,4 @@
-// The walker: jacket, wool hat and boots, moving smoothly in real light with a long shadow on the ground.
+// The walker: jacket, plain cap and boots, moving smoothly in real light with a long shadow on the ground.
 import { View } from 'react-native';
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 import { useDemo } from '../t3t4-core/app';
@@ -11,7 +11,7 @@ const draw: DrawPart = (part, holding) => {
   switch (part) {
     case 'pelvis': return <Path d="M-12 -8 Q0 -12 12 -8 Q15 4 9 12 Q0 15 -10 12 Q-15 4 -12 -8 Z" fill={c.trousers} />;
     case 'torso': return <><Path d="M-13 2 C-14 -16 -16 -42 -11 -56 Q0 -65 11 -56 C15 -42 14 -16 13 2 Q0 7 -13 2 Z" fill={c.jacket} /><Path d="M5 -60 L7 1" stroke={c.jacketDeep} strokeWidth={2.4} strokeLinecap="round" /><Path d="M-13 -4 Q0 1 13 -4 L13 2 Q0 7 -13 2 Z" fill={c.jacketDeep} /></>;
-    case 'head': return <><Path d="M-5 -51 L-4.5 -62 L6 -62 L6 -51 Z" fill={c.skin} /><Circle cx={1.5} cy={-70} r={12.5} fill={c.skin} /><Path d="M12.5 -71 L16.5 -67 L12.5 -65 Z" fill={c.skin} /><Path d="M-12.5 -70 C-14 -87 14 -88 14.5 -73 L13.5 -70.5 Q1 -75 -12 -68 Z" fill={c.wool} /><Path d="M-12.6 -71.5 Q1 -78 14.6 -73.5 L14 -69.5 Q1 -74 -12 -67 Z" fill={c.jacket} /><Circle cx={0} cy={-86} r={4.6} fill={c.jacket} /></>;
+    case 'head': return <><Path d="M-5 -51 L-4.5 -62 L6 -62 L6 -51 Z" fill={c.skin} /><Circle cx={1.5} cy={-70} r={12.5} fill={c.skin} /><Path d="M12.5 -71 L16.5 -67 L12.5 -65 Z" fill={c.skin} /><Path d="M-11.8 -74 C-13 -66 -11 -60 -6.5 -58.5 C-5 -63 -5.5 -68 -4 -73 Z" fill={c.stone} /><Path d="M-12.6 -72 C-14 -86.5 12 -88 14 -74.5 Q1 -77 -12.6 -72 Z" fill={c.wool} /><Path d="M12.4 -77.4 Q19.5 -76.8 20.5 -73.4 Q15 -74.8 11.6 -74 Z" fill={c.wool} /></>;
     case 'upperArmNear': return <Path d={limb(-51, 7.8, -18, 6.2)} fill={c.jacketDeep} />;
     case 'upperArmFar': return <Path d={limb(-51, 7.4, -18, 6)} fill={c.jacketDeep} />;
     case 'forearmNear': return <><Path d={limb(-18, 6.1, 9, 5.2)} fill={c.jacketDeep} /><Path d="M-5.2 6 L5.2 6 L5 11 L-5 11 Z" fill={c.jacket} /></>;

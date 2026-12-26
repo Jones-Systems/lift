@@ -76,11 +76,23 @@ describe('T3 and T4 demo logic', () => {
     expect(WORKOUTS[1].items[0].sets[1].kg).toBe(12);
   });
 
+  test('a shorter day keeps the first three exercises with two sets, and nothing already logged is lost', () => {
+    const fresh = todayWorkout(run(openingState('coach', undefined, NOW), { type: 'shorten', workoutId: 'w-today' }));
+    expect(fresh.items.map((row) => row.sets.length)).toEqual([2, 2, 2]);
+    expect(fresh.minutes).toBe(20);
+    const begun = run(begin(), { type: 'goto', item: 4, set: 0 }, { type: 'log', now: NOW }, { type: 'shorten', workoutId: 'w-today' });
+    expect(todayWorkout(begun).items.map((row) => row.uid)).toEqual(['t1', 't2', 't3', 't5']);
+    expect(begun.session!.done).toHaveProperty('t5:0');
+    expect(sessionTotals(begun).sets).toBe(1);
+    const at = begun.session!;
+    expect(sessionWorkout(begun).items[at.item]?.sets[at.set]).toBeDefined();
+  });
+
   test('charts add up to the history they come from, by area and by kind', () => {
     const life = pointsFor(PAST, 'life');
-    const inside = PAST.filter((entry) => entry.ms >= Date.UTC(2025, 8, 1));
-    expect(totalsOf(life).kg).toBe(inside.reduce((sum, entry) => sum + entry.kg, 0));
+    expect(totalsOf(life).kg).toBe(PAST.reduce((sum, entry) => sum + entry.kg, 0));
     expect(AREAS.reduce((sum, area) => sum + totalsOf(pointsFor(PAST, 'life', area)).kg, 0)).toBe(totalsOf(life).kg);
+    expect(totalsOf(life).workouts + totalsOf(life).snacks).toBe(PAST.length);
     for (const point of life) expect(point.minutes).toBe(point.workoutMinutes + point.snackMinutes);
     expect(pointsFor(PAST, 'week').filter((point) => point.current)).toHaveLength(1);
     expect(historyMonths(PAST).reduce((sum, month) => sum + month.entries.length, 0)).toBe(PAST.length);

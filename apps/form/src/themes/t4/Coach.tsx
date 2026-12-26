@@ -34,7 +34,7 @@ export function Coach() {
   ) : null;
   return (
     <View testID="t4-coach" style={s.fill}>
-      <StatusBand color={c.lakePale} />
+      {out.large ? null : <StatusBand color={c.lakePale} />}
       {out.large ? null : <WalkTogether width={out.width} height={scene} top={out.top} steps={state.chat.length} />}
       <ScrollView ref={view} style={[s.fill, out.large ? null : { marginTop: talking ? scene : 0 }]} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
         onContentSizeChange={toLatest}>
@@ -98,9 +98,9 @@ function Ways({ said, live }: { said: string; live: boolean }) {
   const name = exerciseOf(row.exerciseId).name.toLowerCase();
   return (
     <Rise order={2} style={s.ways}>
-      {live && swap ? <SignButton small tone="forest" label={`Swap the ${name}`} onPress={() => open('Something else?', <StopSheet workoutId={workout.id} uid={row.uid} swapFirst />)} /> : null}
+      {live && swap ? <SignButton small tone="forest" label={`Swap the ${name}`} onPress={() => open('A different exercise', <StopSheet workoutId={workout.id} uid={row.uid} swapFirst />)} /> : null}
       {live && rest ? <SignButton small tone="forest" label="Finish here" onPress={() => open('Finish here?', <EndSheet />)} /> : null}
-      {live ? <SignButton small label="Back to my workout" onPress={() => go('workout')} /> : <SignButton small tone={swap ? 'forest' : 'main'} label={swap || rest ? 'Open my plan' : 'See today’s workout'} onPress={() => go(swap || rest ? 'plan' : 'workout')} />}
+      {live ? (swap || rest ? null : <SignButton small label="Back to my workout" onPress={() => go('workout')} />) : <SignButton small tone={swap ? 'forest' : 'main'} label={swap || rest ? 'Open my plan' : 'See today’s workout'} onPress={() => go(swap || rest ? 'plan' : 'workout')} />}
     </Rise>
   );
 }

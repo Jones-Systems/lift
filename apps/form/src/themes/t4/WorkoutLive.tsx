@@ -25,16 +25,16 @@ export function useOutdoors() {
   return { ...room, large: room.fontScale > 1.25, top, body: room.height - top - size.tabBar - bottom };
 }
 
-const LINES = ['Strong and steady.', 'Good footing.', 'That’s the way.', 'Lovely work.', 'You made that look easy.', 'One more step up the hill.', 'Smooth as you like.', 'Well walked.'];
-const KIND = ['Let your shoulders drop.', 'Shake out your hands.', 'A sip of water would be good.', 'Slow breath in, longer breath out.', 'Look how far you’ve come.'];
+const LINES = ['Strong and steady.', 'That set counts.', 'Nicely controlled.', 'Lovely work.', 'Good, steady progress.', 'One step nearer the top.', 'Well done.', 'Good work.'];
+const KIND = ['Let your shoulders drop.', 'Shake out your hands.', 'A sip of water would be good.', 'Slow breath in, longer breath out.', 'Well on your way.'];
 /** What to say about the set just logged. The end of an exercise and the halfway point get their own words. */
 function warmLine(session: Session, workout: Workout): string {
   const item = workout.items.findIndex((row) => row.sets.some((_, i) => setKey(row, i) === session.lastLogged));
   const done = doneCount(session);
   if (item >= 0 && workout.items[item].sets.every((_, i) => session.done[setKey(workout.items[item], i)])) {
-    return session.item === item ? 'That one’s done.' : `${exerciseOf(workout.items[item].exerciseId).short} done. On to the ${placeOf(session.item)}.`;
+    return session.item === item ? 'That exercise is done.' : `${exerciseOf(workout.items[item].exerciseId).short} done. On to the ${placeOf(session.item)}.`;
   }
-  if (done === Math.ceil(totalSets(workout) / 2)) return 'You’re halfway up.';
+  if (done === Math.ceil(totalSets(workout) / 2)) return 'You’re halfway there.';
   return LINES[(session.beat - 1 + LINES.length) % LINES.length];
 }
 
@@ -60,18 +60,22 @@ export function WorkoutLive() {
   const [opened] = useState(session.beat);
   const fresh = session.beat > opened;
   const printX = lastPrint(session, workout, map);
-  const figure = Math.min(out.compact ? (out.large ? 170 : 218) : out.large ? 220 : 268, out.width * 0.68);
+  const doing = exerciseOf(row.exerciseId);
+  // On a short phone, arms overhead need room under the Finish sign, and lying down needs room beside the words.
+  const reaching = out.compact && weather === 'walk' && doing.movement === 'overhead';
+  const figure = Math.min(out.compact ? (out.large ? 170 : 218) : out.large ? 220 : 268, out.width * 0.68) * (reaching ? 0.86 : 1);
   const at = { session, workout };
+  const nudge = out.compact && weather === 'walk' && /^(press|deadbug)$/.test(doing.movement) ? -figure * 0.12 : 0;
   const land = (
     <Land width={out.width} day={day} stops={workout.items.length} reach={out.compact ? 0.5 : 0.8} weather={weather}>
       <Clearing width={out.width} height={out.compact ? 190 : 270} here={weather === 'rest'} />
       {fresh ? <Birds key={session.beat} x={out.width * 0.5} y={LAND - 110} to={[out.width * 0.5, -230]} /> : null}
-      <View style={[s.walker, weather === 'mist' && s.sitting, { width: figure, height: figure }]}><Walker weather={weather} exercise={exerciseOf(row.exerciseId)} size={figure} item={session.item} /></View>
+      <View style={[s.walker, weather === 'mist' && s.sitting, { width: figure, height: figure, marginRight: nudge }]}><Walker weather={weather} exercise={doing} size={figure} item={session.item} /></View>
       {weather === 'mist' ? <Mist width={out.width} height={LAND - 60} /> : null}
     </Land>
   );
   const trail = weather === 'mist' ? <Crest width={out.width} /> : <TrailStrip session={session} workout={workout} map={map} room={out.width} scroll={scroll} />;
-  const main = weather === 'mist' ? <KeepGoing /> : weather === 'rest' ? <RestWays /> : <LogSign {...at} />;
+  const main = weather === 'mist' ? <KeepGoing /> : weather === 'rest' ? <Ready /> : <LogSign {...at} />;
 
   // Big text: the page scrolls under one pinned sign, with the walker straight below the name and the words on the ground.
   if (out.large) {
@@ -82,7 +86,7 @@ export function WorkoutLive() {
           <View style={s.wordsLarge}>{weather === 'mist' ? <PausedWords session={session} /> : weather === 'rest' ? <RestWords {...at} /> : <SetName {...at} />}</View>
           <View style={[s.landLarge, { height: figure + sp[56] }]}><View style={s.landIn}>{land}</View></View>
           {trail}
-          <View style={s.groundLarge}>{weather === 'mist' ? <Help {...at} /> : weather === 'rest' ? <RestNext {...at} /> : <><SetCue {...at} ink={c.onForest} /><SetPanel {...at} stacked wide /></>}</View>
+          <View style={s.groundLarge}>{weather === 'mist' ? <Help {...at} /> : weather === 'rest' ? <><RestKind session={session} color={c.onForest} /><RestNext {...at} /><MoreRest /></> : <><SetCue {...at} ink={c.onForest} /><SetPanel {...at} stacked wide /></>}</View>
         </ScrollView>
         <View style={s.footLarge}>{main}</View>
       </View>
@@ -96,12 +100,12 @@ export function WorkoutLive() {
         <View pointerEvents="none" style={s.land}>{land}</View>
         {trail}
         <View style={[s.panel, weather === 'mist' && s.panelMist, { minHeight: panel }]}>
-          {weather === 'mist' ? <>{main}<Help {...at} /></> : weather === 'rest' ? <><RestNext {...at} />{main}</> : <><SetPanel {...at} stacked={!out.compact} />{main}</>}
+          {weather === 'mist' ? <>{main}<Help {...at} /></> : weather === 'rest' ? <><RestNext {...at} /><View style={s.pair}><MoreRest />{main}</View></> : <><SetPanel {...at} stacked={!out.compact} />{main}</>}
         </View>
         {fresh && printX !== null && weather !== 'mist' ? <Ripples key={session.beat} x={printX} y={map.top} scroll={scroll} /> : null}
       </Reanimated.View>
       <View pointerEvents="box-none" style={s.words}>
-        {weather === 'mist' ? <PausedWords session={session} /> : weather === 'rest' ? <RestWords {...at} /> : <><SetName {...at} /><SetCue {...at} roomy={!out.compact} /></>}
+        {weather === 'mist' ? <PausedWords session={session} /> : weather === 'rest' ? <><RestWords {...at} /><RestKind session={session} /></> : <><SetName {...at} /><SetCue {...at} roomy={!out.compact} /></>}
       </View>
     </View>
   );
@@ -129,9 +133,20 @@ function Walker({ weather, exercise, size: dim, item }: { weather: Weather; exer
     from.current = item;
     return () => clearTimeout(timer);
   }, [weather, item, reduceMotion]);
-  if (weather === 'walk') return <TrailFigure exercise={exercise} size={dim} />;
+  if (weather === 'walk') return <><View style={StyleSheet.absoluteFill}><Support exercise={exercise} size={dim} /></View><TrailFigure exercise={exercise} size={dim} /></>;
   if (weather === 'mist') return <><View style={StyleSheet.absoluteFill}><Bench size={dim} /></View><TrailFigure clip={sitClip} size={dim} /></>;
   return <TrailFigure key={walking ? 'walk' : 'stretch'} clip={walking ? walkClip : stretchClip} size={dim} />;
+}
+/** Some movements lean on something or sit down to it. Out here that is a standing stone and a tree stump. */
+function Support({ exercise, size: dim }: { exercise: Exercise; size: number }) {
+  const wall = exercise.movement === 'wallpush';
+  if (!wall && exercise.id !== 'chair-squat') return null;
+  return (
+    <Svg width={dim} height={dim} viewBox="0 0 240 240">
+      {wall ? <><Path d="M181 228 L183 66 C184 48 198 40 214 44 C232 48 240 64 241 84 L246 228 Z" fill={c.stone} /><Path d="M206 58 C198 60 194 66 194 78 L193 118" stroke={c.dayDeep} strokeWidth={4} strokeLinecap="round" fill="none" opacity={0.6} /></>
+        : <><Path d="M36 176 L84 176 L87 218 C90 224 94 226 98 228 L22 228 C28 226 32 222 33 216 Z" fill={c.bark} /><Path d="M36 176 C36 169 84 169 84 176 C84 183 36 183 36 176 Z" fill={c.ochreDeep} /></>}
+    </Svg>
+  );
 }
 function Bench({ size: dim }: { size: number }) {
   return (
@@ -167,7 +182,7 @@ function SkyRow({ session }: { session: Session }) {
 function SetName({ session, workout }: At) {
   const over = !nextOpen(workout, session.done, session);
   const { large } = useOutdoors();
-  return <><SkyRow session={session} /><Txt role="title" accessibilityRole="header" style={large ? null : s.column}>{over ? 'You’re at the top.' : exerciseOf(workout.items[session.item].exerciseId).name}</Txt></>;
+  return <><SkyRow session={session} /><Txt role="title" accessibilityRole="header" style={large ? null : s.column}>{over ? 'Every set done.' : exerciseOf(workout.items[session.item].exerciseId).name}</Txt></>;
 }
 /** The one-line cue. With room, the three steps unfold here beside the walker; otherwise they open over the page. */
 function SetCue({ session, workout, roomy, ink = c.ink }: At & { roomy?: boolean; ink?: string }) {
@@ -176,12 +191,12 @@ function SetCue({ session, workout, roomy, ink = c.ink }: At & { roomy?: boolean
   const exercise = exerciseOf(row.exerciseId);
   const [steps, setSteps] = useState<string | null>(null);
   const shown = roomy && steps === row.uid;
-  if (!nextOpen(workout, session.done, session)) return <Txt color={ink} style={s.column}>Every set walked. Take in the view.</Txt>;
+  if (!nextOpen(workout, session.done, session)) return <Txt color={ink} style={s.column}>You’ve reached the top. Take in the view.</Txt>;
   const how = () => { if (roomy) setSteps(shown ? null : row.uid); else open(exercise.name, <StopSheet workoutId={workout.id} uid={row.uid} />); };
   return (
     <Press onPress={how} expanded={roomy ? !!shown : undefined} label={`${exercise.cue} ${shown ? 'Hide the steps' : 'Show how to do it'}`} style={ink === c.ink ? s.column : null}>
-      {shown ? exercise.steps.map((step, i) => <View key={step} style={s.step}><Txt role="heading" color={c.clay}>{i + 1}</Txt><Txt role="note" style={s.fill}>{step}</Txt></View>) : <Txt color={ink}>{exercise.cue}</Txt>}
-      <View style={s.how}><Txt role="strong" color={ink} style={s.link}>{shown ? 'Fewer words' : 'How to'}</Txt><Icon name={shown ? 'chevron-up' : 'chevron-down'} size={20} color={ink} /></View>
+      {shown ? exercise.steps.map((step, i) => <View key={step} style={s.step}><Txt role="heading" color={c.clay}>{i + 1}</Txt><Txt style={s.fill}>{step}</Txt></View>) : <Txt color={ink}>{exercise.cue}</Txt>}
+      <View style={s.how}><Txt role="strong" color={ink} style={s.link}>{shown ? 'Hide steps' : 'How to do it'}</Txt><Icon name={shown ? 'chevron-up' : 'chevron-down'} size={20} color={ink} /></View>
     </Press>
   );
 }
@@ -205,12 +220,20 @@ function SetPanel({ session, workout, stacked, wide }: At & { stacked?: boolean;
         <Txt role="heading" color={c.onForest} center accessibilityRole="header" style={s.setName}>Set {session.set + 1} of {row.sets.length}</Txt>
         <RoundButton icon="chevron-right" label="On one set" color={c.forest} ink={c.onForest} disabled={!on} onPress={() => on && act({ type: 'goto', ...on })} />
         <View style={s.fill} />
-        <Press label={`Swap ${exercise.name} for something else`} onPress={() => open('Something else?', <StopSheet workoutId={workout.id} uid={row.uid} swapFirst />)}><View style={s.swap}><Icon name="repeat" size={20} color={c.onForest} /><Txt role="strong" color={c.onForest}>Swap</Txt></View></Press>
+        <Press label={`Swap ${exercise.name} for something else`} onPress={() => open('A different exercise', <StopSheet workoutId={workout.id} uid={row.uid} swapFirst />)}><View style={s.swap}><Icon name="repeat" size={20} color={c.onForest} /><Txt role="strong" color={c.onForest}>Swap</Txt></View></Press>
       </View>
       {logged ? (
-        <View style={[s.logged, stacked && s.loggedTall]}>
-          <View style={s.fill}><Txt role={stacked ? 'title' : 'heading'} color={c.onForest}>{repsText(exercise, logged.reps)}{exercise.timed ? '' : `, ${loadText(exercise, logged.kg)}`}</Txt><Txt color={c.onForestSoft}>Logged. This one is behind you.</Txt></View>
-          <Press label={`Undo set ${session.set + 1}`} onPress={() => act({ type: 'unlog', key })}><View style={s.swap}><Icon name="undo-2" size={20} color={c.onForest} /><Txt role="strong" color={c.onForest}>Undo</Txt></View></Press>
+        <View style={stacked ? s.loggedTall : s.logged}>
+          {stacked ? (
+            <View accessible accessibilityLabel={`${repsText(exercise, logged.reps)}, ${loadText(exercise, logged.kg)}`} style={s.done}>
+              <View style={s.value}><Txt role="figure" color={c.sun}>{logged.reps}</Txt><Txt role="strong" color={c.onForestSoft}>{exercise.timed ? 'seconds' : logged.reps === 1 ? 'rep' : 'reps'}</Txt></View>
+              {logged.kg > 0 ? <View style={s.value}><Txt role="figure" color={c.sun}>{logged.kg}</Txt><Txt role="strong" color={c.onForestSoft}>{exercise.each ? 'kg each' : 'kg'}</Txt></View> : <Txt role="heading" color={c.onForest}>Bodyweight</Txt>}
+            </View>
+          ) : null}
+          <View style={s.loggedRow}>
+            <View style={s.fill}>{stacked ? null : <Txt role="heading" color={c.onForest}>{repsText(exercise, logged.reps)}, {loadText(exercise, logged.kg).replace('B', 'b')}</Txt>}<Txt color={c.onForestSoft}>This set is logged.</Txt></View>
+            <Press label={`Undo set ${session.set + 1}`} onPress={() => act({ type: 'unlog', key })}><View style={s.swap}><Icon name="undo-2" size={20} color={c.onForest} /><Txt role="strong" color={c.onForest}>Undo</Txt></View></Press>
+          </View>
         </View>
       ) : (
         <View style={[s.numbers, wide && s.numbersWide]}>
@@ -272,21 +295,23 @@ function LogSign({ session, workout }: At) {
 
 function RestWords({ session, workout }: At) {
   const { tall, fontScale } = useRoom();
-  const now = useNow(true, 250);
-  const left = restLeft(session, now);
+  const left = restLeft(session, useNow(true, 250));
   const grow = Math.min(fontScale, 1.2);
   const big = tall ? { fontSize: size.restClock * grow, lineHeight: size.restClock * grow } : null;
-  const kind = left <= 10 ? 'Nearly time. Stand tall.' : KIND[(session.beat + (left < session.restTotal / 2 ? 1 : 0)) % KIND.length];
   return (
     <>
       <SkyRow session={session} />
       <View pointerEvents="none">
         <Txt role="title" accessibilityLiveRegion="polite" style={s.line}>{warmLine(session, workout)}</Txt>
         <Txt role="figure" numberOfLines={1} style={big} accessibilityLabel={`${left} seconds of rest left`}>{clock(left)}</Txt>
-        <Txt style={s.column}>{kind}</Txt>
       </View>
     </>
   );
+}
+/** One kind thing to do while you wait. It changes halfway through, and again when it is nearly time. */
+function RestKind({ session, color = c.ink }: { session: Session; color?: string }) {
+  const left = restLeft(session, useNow(true, 1000));
+  return <Txt color={color} style={color === c.ink ? s.column : null}>{left <= 10 ? 'Nearly time to start again.' : KIND[(session.beat + (left < session.restTotal / 2 ? 1 : 0)) % KIND.length]}</Txt>;
 }
 /** What is coming, with a step back to the set just done and a step on to the next. */
 function RestNext({ session, workout }: At) {
@@ -299,19 +324,18 @@ function RestNext({ session, workout }: At) {
   return (
     <View style={s.next}>
       <RoundButton icon="chevron-left" label="Back to the set you just did" color={c.forest} ink={c.onForest} disabled={!lastAt} onPress={() => lastAt && act({ type: 'goto', item: lastAt.item, set: lastAt.set })} />
-      <View style={s.fill}><Txt role={compact ? 'noteStrong' : 'strong'} color={c.onForest} center>Next: {exercise.name}</Txt><Txt role="note" color={c.onForestSoft} center>Set {session.set + 1} of {row.sets.length}. {repsText(exercise, set.reps)}, {loadText(exercise, set.kg).replace('B', 'b')}</Txt></View>
+      <View style={s.fill}><Txt role={compact ? 'noteStrong' : 'strong'} color={c.onForest} center>Next: {exercise.name}</Txt><Txt role={compact ? 'note' : 'body'} color={c.onForestSoft} center>Set {session.set + 1}: {repsText(exercise, set.reps)}, {loadText(exercise, set.kg).replace('B', 'b')}</Txt></View>
       <RoundButton icon="chevron-right" label="On to the next set" color={c.forest} ink={c.onForest} onPress={() => act({ type: 'rest-end' })} />
     </View>
   );
 }
-function RestWays() {
+function MoreRest() {
   const { act } = useDemo();
-  return (
-    <View style={s.pair}>
-      <Press label="15 more seconds" onPress={() => act({ type: 'rest-more', seconds: 15 })}><View style={s.more}><Txt role="button" color={c.onForest}>+15 sec</Txt></View></Press>
-      <SignButton label="I’m ready" style={s.ready} onPress={() => act({ type: 'rest-end' })} />
-    </View>
-  );
+  return <Press label="15 more seconds" onPress={() => act({ type: 'rest-more', seconds: 15 })}><View style={s.more}><Txt role="button" color={c.onForest}>+15 sec</Txt></View></Press>;
+}
+function Ready() {
+  const { act } = useDemo();
+  return <SignButton label="I’m ready" style={s.ready} onPress={() => act({ type: 'rest-end' })} />;
 }
 
 /* ---------------- pausing ---------------- */
@@ -326,7 +350,7 @@ function PausedWords({ session }: { session: Session }) {
     <View pointerEvents="none" style={s.pausedColumn}>
       <Txt role="heading" accessibilityRole="header">Take your time</Txt>
       <Txt role="figure" numberOfLines={1} style={tall ? { fontSize: size.restClock * grow, lineHeight: size.restClock * grow } : null} accessibilityLabel={`Paused at ${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds`}>{clock(seconds)}</Txt>
-      <Txt>Held right here.{'\n'}{sets} of {plural(ofSets, 'set')} walked.</Txt>
+      <Txt>Your time is on hold.{'\n'}{sets} of {plural(ofSets, 'set')} done.</Txt>
     </View>
   );
 }
@@ -382,7 +406,7 @@ const s = StyleSheet.create({
   stepTall: { flex: 1, alignItems: 'center', gap: sp[4] }, stepFlat: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: size.button },
   value: { flexDirection: 'row', alignItems: 'baseline', gap: sp[6], minHeight: size.button }, valueFlat: { alignItems: 'center', flexShrink: 1 }, none: { lineHeight: type.figure.lineHeight },
   stones: { flexDirection: 'row', gap: sp[8] }, stone: { alignItems: 'center', justifyContent: 'center' },
-  logged: { flexDirection: 'row', alignItems: 'center', gap: sp[8], minHeight: size.button }, loggedTall: { minHeight: size.button + sp[56] },
+  logged: { minHeight: size.button, justifyContent: 'center' }, loggedTall: { minHeight: size.button + sp[56], justifyContent: 'space-between' }, loggedRow: { flexDirection: 'row', alignItems: 'center', gap: sp[8] }, done: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: sp[32] },
   next: { flexDirection: 'row', alignItems: 'center', gap: sp[4], minHeight: size.button }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp[12] }, ready: { flexGrow: 1, flexShrink: 1 },
   more: { minHeight: size.button, justifyContent: 'center', paddingHorizontal: sp[12] }, 
   pausedColumn: { paddingTop: sp[16] },

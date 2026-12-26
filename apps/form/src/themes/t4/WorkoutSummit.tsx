@@ -10,11 +10,12 @@ import { grouped, plural, sessionTotals, sessionWorkout, weekdayOf, type Entry }
 import { TrailFigure } from './Figure';
 import { breeze, pinePath, Press, ridgePath, SignButton, Txt } from './kit';
 import { DrawnPath, Landmark } from './land';
+import { StatusBand } from './stage';
 import { c, size, sp } from './tokens';
 import { useOutdoors } from './WorkoutLive';
 import { Birds } from './WorkoutWorld';
 
-const TITLES = ['You made it!', 'What a view!', 'Top of the hill!'];
+const TITLES = ['You made it', 'Well done today', 'What a view'];
 export function WorkoutSummit() {
   const { state, act, go } = useDemo();
   const out = useOutdoors();
@@ -23,38 +24,43 @@ export function WorkoutSummit() {
   const entry = state.history.find((row) => row.id === session.savedId);
   const minutes = entry?.minutes ?? 1;
   const panel = out.compact ? 224 : 240;
-  const scene = out.large ? 420 : out.body - panel;
+  const scene = out.large ? Math.min(400, out.body * 0.62) : out.body - panel;
   const early = totals.sets < totals.ofSets;
   const leave = (to: () => void) => { to(); act({ type: 'leave' }); };
+  const line = warmth(state.history, entry, early);
   const words = (
     <View style={s.words}>
-      <Txt role="hero" accessibilityRole="header" accessibilityLiveRegion="polite">{early ? 'Good walk!' : TITLES[totals.sets % TITLES.length]}</Txt>
-      <Txt style={out.large ? null : s.line}>{warmth(state.history, entry, early)}</Txt>
+      <Txt role="hero" accessibilityRole="header" accessibilityLiveRegion="polite">{early ? 'Good work today' : TITLES[totals.sets % TITLES.length]}</Txt>
+      {out.large ? null : <Txt style={s.line}>{line}</Txt>}
     </View>
   );
   const numbers = (
     <View style={s.numbers}>
-      <Counted to={totals.kg || totals.sets} label={totals.kg ? 'kg lifted' : 'sets walked'} big />
+      <Counted to={totals.kg || totals.sets} label={totals.kg ? 'kg lifted' : 'sets done'} big />
       <View style={s.pair}>{totals.kg ? <Counted to={totals.sets} label={totals.sets === 1 ? 'set' : 'sets'} /> : null}<Counted to={minutes} label={minutes === 1 ? 'minute' : 'minutes'} /></View>
     </View>
   );
-  const ways = (
-    <View style={s.ways}>
-      <SignButton label="See it in your history" onPress={() => leave(() => go('history', session.savedId ?? undefined))} />
-      <Press label="Back to Today" onPress={() => leave(() => go('today'))}><View style={s.today}><Txt role="button" color={c.onForest}>Back to Today</Txt></View></Press>
-    </View>
-  );
+  const history = <SignButton label={out.large ? 'See it in history' : 'See it in your history'} onPress={() => leave(() => go('history', session.savedId ?? undefined))} />;
+  const today = <Press label="Back to Today" onPress={() => leave(() => go('today'))}><View style={s.today}><Txt role="button" color={c.onForest}>Back to Today</Txt></View></Press>;
   const view = <View pointerEvents="none" style={{ marginTop: -out.top }}><Viewpoint width={out.width} height={scene + out.top} exercises={sessionWorkout(state).items.length} /></View>;
-  if (out.large) return <View testID="t4-workout" style={s.fill}><ScrollView contentContainerStyle={s.grow}><View style={s.sky}>{words}</View>{view}<View style={s.ground}>{numbers}</View></ScrollView><View style={s.foot}>{ways}</View></View>;
-  return <View testID="t4-workout" style={s.fill}>{view}<View pointerEvents="none" style={s.over}>{words}</View><View style={[s.ground, s.fill]}>{numbers}{ways}</View></View>;
+  if (out.large) {
+    return (
+      <View testID="t4-workout" style={s.fill}>
+        <StatusBand color={c.lakePale} />
+        <ScrollView contentContainerStyle={s.grow}>{view}<View pointerEvents="none" style={s.over}>{words}</View><View style={s.ground}><Txt color={c.onForest}>{line}</Txt>{numbers}{today}</View></ScrollView>
+        <View style={s.foot}>{history}</View>
+      </View>
+    );
+  }
+  return <View testID="t4-workout" style={s.fill}>{view}<View pointerEvents="none" style={s.over}>{words}</View><View style={[s.ground, s.fill]}>{numbers}<View style={s.ways}>{history}{today}</View></View></View>;
 }
 
 function warmth(history: readonly Entry[], entry: Entry | undefined, early: boolean): string {
   const before = history.find((row) => row.kind === 'workout' && row.id !== entry?.id && row.kg > 0);
   const more = entry && before ? entry.kg - before.kg : 0;
-  if (early) return 'Every step you took today is kept.';
-  if (before && more > 0) return `${grouped(more)} kg more than ${weekdayOf(before.ms)}. Look at you go.`;
-  return 'Every set, every step. Stay a moment and enjoy it.';
+  if (early) return 'Everything you did is saved.';
+  if (before && more > 0) return `${grouped(more)} kg more than ${weekdayOf(before.ms)}. That’s real progress.`;
+  return 'Every set done. Take a moment to enjoy it.';
 }
 
 /** Counts up once, then stays. The full number is always what a screen reader hears. */
@@ -93,7 +99,7 @@ function Viewpoint({ width: w, height: h, exercises }: { width: number; height: 
     flag.value = withDelay(900, withTiming(1, { duration: 1300, easing: breeze }));
   }, [reduceMotion, rise, flag]);
   const sun = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - rise.value) * h * 0.36 }, { scale: 0.8 + rise.value * 0.2 }] }), [h]);
-  const rays = useAnimatedStyle(() => ({ opacity: rise.value, transform: [{ rotate: `${-24 + rise.value * 24}deg` }, { scale: 0.5 + rise.value * 0.5 }] }));
+  const halo = useAnimatedStyle(() => ({ opacity: rise.value, transform: [{ scale: 0.45 + rise.value * 0.55 }] }));
   const light = useAnimatedStyle(() => ({ opacity: 1 - rise.value }));
   const hoist = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - flag.value) * 74 }] }));
   const pole: P = [Math.min(w - 40, peak[0] + walker * 0.3), peak[1]];
@@ -102,7 +108,7 @@ function Viewpoint({ width: w, height: h, exercises }: { width: number; height: 
       <Sky id="after" w={w} h={h} high={c.lakePale} low={c.dawn} />
       <Reanimated.View style={[StyleSheet.absoluteFill, light]}><Sky id="before" w={w} h={h} high={c.sage} low={c.clayPale} /></Reanimated.View>
       <Reanimated.View style={[{ position: 'absolute', left: peak[0] - RAY / 2 - w * 0.06, top: h * 0.44 - RAY / 2 }, sun]}>
-        <Reanimated.View style={rays}><Svg width={RAY} height={RAY} viewBox="-100 -100 200 200">{Array.from({ length: 12 }, (_, i) => <Path key={i} d="M-3 -52 L-9 -98 L9 -98 L3 -52 Z" fill={c.sun} opacity={0.3} transform={`rotate(${i * 30})`} />)}</Svg></Reanimated.View>
+        <Reanimated.View style={halo}><Svg width={RAY} height={RAY} viewBox="-100 -100 200 200">{[98, 76, 56].map((r) => <Circle key={r} r={r} fill={c.sun} opacity={0.13} />)}</Svg></Reanimated.View>
         <View style={StyleSheet.absoluteFill}><Svg width={RAY} height={RAY} viewBox="-100 -100 200 200"><Defs><RadialGradient id="wksummit" cx="50%" cy="50%" r="50%"><Stop offset="0.4" stopColor={c.glow} stopOpacity={0.9} /><Stop offset="1" stopColor={c.glow} stopOpacity={0} /></RadialGradient></Defs><Circle r={74} fill="url(#wksummit)" /><Circle r={36} fill={c.sun} /></Svg></View>
       </Reanimated.View>
       <Opening order={0} from={h * 0.3}><Svg width={w} height={h}><Path d={ridgePath(31, w, h * 0.16, h, 5, 0.5)} fill={c.mist} transform={`translate(0 ${h * 0.5})`} /></Svg></Opening>
@@ -154,9 +160,9 @@ function Sky({ id, w, h, high, low }: { id: string; w: number; h: number; high: 
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, grow: { flexGrow: 1 }, over: { position: 'absolute', left: 0, right: 0, top: 0 }, sky: { backgroundColor: c.lakePale, zIndex: 1 },
+  fill: { flex: 1 }, grow: { flexGrow: 1 }, over: { position: 'absolute', left: 0, right: 0, top: 0 },
   words: { paddingHorizontal: size.gutter, paddingTop: sp[10], gap: sp[4] }, line: { width: size.words, minWidth: sp[72] * 3 },
-  ground: { backgroundColor: c.pine, paddingHorizontal: size.gutter, gap: sp[14], marginTop: -size.hair, marginBottom: -sp[14] }, foot: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingBottom: sp[14], marginBottom: -sp[14] },
+  ground: { backgroundColor: c.pine, paddingHorizontal: size.gutter, gap: sp[14], marginTop: -size.hair }, foot: { backgroundColor: c.pine, paddingHorizontal: size.gutter, paddingTop: sp[8], paddingBottom: sp[14] },
   numbers: { flexDirection: 'row', alignItems: 'flex-end', flexWrap: 'wrap', columnGap: sp[24], rowGap: sp[8] }, big: { flexGrow: 1 }, small: { flexDirection: 'row', alignItems: 'baseline', gap: sp[6] }, pair: { gap: sp[2] },
   ways: { gap: sp[6] }, today: { minHeight: size.touch, alignItems: 'center', justifyContent: 'center' }, crest: { position: 'absolute', left: 0, bottom: 0 },
 });

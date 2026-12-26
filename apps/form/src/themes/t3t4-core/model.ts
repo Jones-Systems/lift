@@ -301,6 +301,8 @@ export type Action =
   | { type: 'move-item'; workoutId: string; uid: string; direction: 1 | -1 }
   | { type: 'remove-item'; workoutId: string; uid: string }
   | { type: 'add-item'; workoutId: string; exerciseId: string }
+  /** A shorter day: the first three exercises, two sets each. Exercises already started keep everything. */
+  | { type: 'shorten'; workoutId: string }
   | { type: 'rest-more'; seconds: number }
   | { type: 'rest-end' }
   | { type: 'pause'; now: number }
@@ -380,6 +382,15 @@ export function reducer(state: State, action: Action): State {
     });
     case 'remove-item': return settle(editWorkout(state, action.workoutId, (workout) => (workout.items.length <= 1 ? workout : { ...workout, items: workout.items.filter((row) => row.uid !== action.uid) })));
     case 'add-item': { const added = exerciseOf(action.exerciseId); return editWorkout(state, action.workoutId, (workout) => ({ ...workout, items: [...workout.items, { uid: `x${serial += 1}`, exerciseId: added.id, sets: [0, 1].map(() => ({ reps: added.reps, kg: added.kg })) }] })); }
+    case 'shorten': {
+      const live = session && session.phase !== 'finished' && session.workoutId === action.workoutId ? session : null;
+      const begun = (row: PlanItem) => !!live && row.sets.some((_, i) => live.done[setKey(row, i)]);
+      const short = editWorkout(state, action.workoutId, (workout) => {
+        const items = workout.items.filter((row, i) => i < 3 || begun(row)).map((row) => (begun(row) ? row : { ...row, sets: row.sets.slice(0, 2) }));
+        return { ...workout, items, minutes: Math.min(workout.minutes, 20) };
+      });
+      return settle(short);
+    }
     case 'rest-more': return session?.restEndsAt ? { ...state, session: { ...session, restEndsAt: session.restEndsAt + action.seconds * 1000, restTotal: session.restTotal + action.seconds } } : state;
     case 'rest-end': return session?.phase === 'resting' ? { ...state, session: { ...session, phase: 'lifting', restEndsAt: null } } : state;
     case 'pause': return session && session.pausedAt === null && session.phase !== 'finished' ? { ...state, session: { ...session, pausedAt: action.now } } : state;
