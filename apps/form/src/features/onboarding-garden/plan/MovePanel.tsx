@@ -1,7 +1,6 @@
 // What opens when you tap a movement: the figure moving with its cues beside it, every set, why it is here, and a way
 // to swap it.
 import { StyleSheet, View } from 'react-native';
-import { PartMark } from '../garden/FlowerMark';
 import type { Answers, Move } from '../model';
 import { space } from '../tokens';
 import { Seed, Txt, useGardenUi } from '../ui';
@@ -25,24 +24,22 @@ export function MovePanel({ move, answers, playing, width, onSwap }: { move: Mov
         <View style={[s.cues, beside ? s.fill : s.full]}>
           {move.cues.map((cue, i) => (
             <View key={cue} style={s.cue}>
-              <View style={[s.dot, { backgroundColor: i % 2 ? color.leafLight : color.leaf }]} />
+              <View style={[s.dot, { backgroundColor: color.act }]} />
               <Txt role={beside ? 'small' : 'body'} style={s.fill}>{cue}</Txt>
             </View>
           ))}
         </View>
       </View>
       <SetSteps key={move.name} sets={move.sets} />
-      {isLoaded(move) ? <Txt role="small" tone="soft">{`Weights are a light starting guess${figure.held === 'both' ? ', one in each hand' : figure.held === 'shared' ? ', one weight held in both hands' : ''}. You can change them before every set.`}</Txt> : null}
+      {isLoaded(move) ? <Txt role="small" tone="soft">{`These weights are a light starting point${figure.held === 'both' ? ', one in each hand' : figure.held === 'shared' ? ', one weight held in both hands' : ''}. You can change them before every set.`}</Txt> : null}
       <View style={s.why}>
-        <PartMark part={move.eased ? 'cane' : 'sprout'} size={P.mark.mid} clear={clear} />
-        <View style={s.fill}>
-          {move.eased ? <Txt role="strong">{`${move.eased}.`}</Txt> : null}
-          <Txt role={move.eased ? 'small' : 'body'} tone="soft">{move.why}</Txt>
-        </View>
+        <Txt role="label" tone="soft">{move.eased ? 'Changed for you' : 'Why it’s here'}</Txt>
+        {move.eased ? <Txt role="strong">{`${move.eased}.`}</Txt> : null}
+        <Txt>{move.why}</Txt>
       </View>
       {onSwap && move.options.length > 1 ? (
         <View style={s.swap}>
-          <Txt role="label" accessibilityRole="header">Swap it for something that suits you</Txt>
+          <Txt role="label" accessibilityRole="header">Choose another version</Txt>
           <View style={s.options} accessibilityRole="radiogroup">
             {move.options.map((name, i) => <Seed key={name} compact style={s.fits} index={i + 1} title={name} chosen={i === chosen} onPress={() => onSwap(i)} testID={`garden-swap-${move.id}-${i}`} />)}
           </View>
@@ -62,8 +59,8 @@ const s = StyleSheet.create({
   above: { alignItems: 'center', gap: space.s12 },
   cues: { gap: space.s10 },
   cue: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s8 },
-  dot: { width: P.cue.dot, height: P.cue.dot, borderRadius: P.cue.dot, borderTopLeftRadius: space.s2, marginTop: P.cue.drop },
-  why: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s10 },
+  dot: { width: P.cue.dot, height: P.cue.dot, borderRadius: P.cue.dot, marginTop: P.cue.drop },
+  why: { gap: space.s2 },
   swap: { gap: space.s8 },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
 });

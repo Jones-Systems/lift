@@ -114,14 +114,14 @@ const Tuft = memo(function Tuft({ spec, late, width, bed, life }: Shared & { spe
 });
 
 const Stand = memo(function Stand({ spec, i, late, near = false, width, bed, k, clear, life }: Shared & { spec: Bloom; i: number; late: number; near?: boolean }) {
-  const [x, share, head, kind, turn, open] = spec, palette = palettes[clear ? 'clear' : 'standard'], { stage, tuck, wind } = life, size = head * k;
+  const [x, share, head, kind, turn, open] = spec, palette = palettes[clear ? 'clear' : 'standard'], { stage, tuck, wind } = life, size = head * k * 0.92;
   const above = { sunflower: 0.42, bellflower: 0.98, poppy: 0.6, dahlia: 0.48, tulip: 0.72 }[kind] * (open < 0.5 ? 0.6 : 1), tall = Math.max(34, bed * share - size * above), curve = useMemo(() => curveFor(i), [i]);
   const rise = useGrown(life, x, late, near ? 0.6 : 0.8);
   const nod = useAnimatedStyle(() => { const g = ease((stage.value - late - 0.16) / 0.5) * (1 - ease(tuck.value / 0.7)); return { transform: [{ rotate: `${tipTurn(curve, tall) * 0.6 + turn + gust(wind, x, 0.16) * scene.lean * 1.3}deg` }, { scale: Math.max(0.001, 0.4 + 0.6 * g) }] }; }, [stage, tuck, wind, x, late, curve, tall, turn]);
   const stem = useMemo(() => {
     const n = near ? 3 : Math.max(2, Math.round(tall / 46)), leafSize = ({ sunflower: 0.66, bellflower: 0.66, poppy: 0.74, dahlia: 0.68, tulip: 1.22 }[kind]) * (open < 0.5 ? head * 1.5 : head) * k * (near ? 0.86 : 1);
     return <>
-      <Path d={str(taper(curve, tall, (near ? 6 : 4.4) * k, (near ? 4 : 2.5) * k))} fill={clear ? palette.stem : tones.stem} />
+      <Path d={str(taper(curve, tall, (near ? 4.6 : 3.4) * k, (near ? 3 : 1.9) * k))} fill={clear ? palette.stem : tones.stem} />
       {clear ? null : <Path d={`M${-0.8 * k} 0C${curve.a - 0.8 * k} ${-tall * 0.33} ${curve.b - 0.5 * k} ${-tall * 0.67} ${curve.tip - 0.3 * k} ${-tall}`} stroke={tones.stemLit} strokeWidth={0.9 * k} fill="none" opacity={0.7} />}
       {[...Array(n)].map((_, l) => { const t = kind === 'tulip' ? 0.02 + (l / n) * 0.34 : 0.16 + (l / n) * 0.76, side = (l + i) % 2 ? 1 : -1, u = (leafSize * (1.08 - (l / n) * 0.4) * (1 + noise(l * 7 + i) * 0.1)) / 100; return <G key={l} transform={`translate(${curveX(curve, t)} ${-tall * curveY(t)}) scale(${side * u} ${u}) rotate(${kind === 'tulip' ? -84 + l * 13 + noise(l * 5 + i) * 9 : -26 + noise(l * 3 + i) * 16})`}><LeafArt kind={kind} palette={palette} fine={!clear} /></G>; })}
     </>;

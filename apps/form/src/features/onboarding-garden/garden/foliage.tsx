@@ -110,7 +110,7 @@ export function drawWild(kind: Wild, tall: number, seed: number, spread = 1): Dr
   const path = ({ foot, tip, bend }: ReturnType<typeof stalk>) => `M${foot[0].toFixed(1)} ${foot[1]}Q${bend[0].toFixed(1)} ${bend[1].toFixed(1)} ${tip[0].toFixed(1)} ${tip[1].toFixed(1)}`;
   if (kind === 'blades' || kind === 'plume') {
     const n = kind === 'blades' ? 11 : 9, h = kind === 'blades' ? tall : tall * 0.56;
-    const leaf = (i: number) => { const lean = (((i + 0.5) / n - 0.5) * 1.5 + r(i) * 0.12) * spread, l = h * (0.72 + 0.28 * Math.abs(r(i * 3))), w = Math.max(1.6, tall * 0.016), x = lean * l * 0.74, y = -l * (1 - Math.abs(lean) * 0.34); return `M${(lean * 6 - w / 2).toFixed(1)} 2Q${(x * 0.2).toFixed(1)} ${(y * 0.96).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}Q${(x * 0.2 + w * 1.3).toFixed(1)} ${(y * 0.8).toFixed(1)} ${(lean * 6 + w / 2).toFixed(1)} 2Z`; };
+    const leaf = (i: number) => { const lean = (((i + 0.5) / n - 0.5) * 1.5 + r(i) * 0.12) * spread, l = h * (0.72 + 0.28 * Math.abs(r(i * 3))), w = Math.max(1.3, tall * 0.0125), x = lean * l * 0.74, y = -l * (1 - Math.abs(lean) * 0.34); return `M${(lean * 6 - w / 2).toFixed(1)} 2Q${(x * 0.2).toFixed(1)} ${(y * 0.96).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}Q${(x * 0.2 + w * 1.3).toFixed(1)} ${(y * 0.8).toFixed(1)} ${(lean * 6 + w / 2).toFixed(1)} 2Z`; };
     const all = [...Array(n)].map((_, i) => leaf(i)), odd = all.filter((_, i) => i % 2).join(''), even = all.filter((_, i) => i % 2 === 0).join('');
     if (kind === 'blades') return { stems: '', body: even, lit: odd, stroke: 0 };
     const plumes = [...Array(5)].map((_, i) => stalk(i, 5, tall * (0.84 + 0.16 * Math.abs(r(i * 5 + 2)))));
@@ -133,7 +133,7 @@ export function drawWild(kind: Wild, tall: number, seed: number, spread = 1): Dr
   return { stems: pods.map(path).join(''), body: put(urn) + put(lid), lit: put(shine), stroke: 0 };
 }
 export function WildArt({ kind, tall, seed, ink = wildInk[kind], spread }: { kind: Wild; tall: number; seed: number; ink?: WildInk; spread?: number }) {
-  const { stems, body, lit, stroke } = useMemo(() => drawWild(kind, tall, seed, spread), [kind, tall, seed, spread]), line = Math.max(0.9, tall * 0.0085);
+  const { stems, body, lit, stroke } = useMemo(() => drawWild(kind, tall, seed, spread), [kind, tall, seed, spread]), line = Math.max(0.8, tall * 0.007);
   return <>{stems ? <Path d={stems} stroke={ink.stem} strokeWidth={kind === 'umbel' ? line * 0.86 : line} strokeLinecap="round" fill="none" /> : null}
     {stroke ? <><Path d={body} stroke={ink.body} strokeWidth={stroke} strokeLinecap="round" fill="none" /><Path d={lit} stroke={ink.lit} strokeWidth={stroke} strokeLinecap="round" fill="none" /></> : <><Path d={body} fill={ink.body} /><Path d={lit} fill={ink.lit} /></>}</>;
 }

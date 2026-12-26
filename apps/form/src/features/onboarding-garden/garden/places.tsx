@@ -36,10 +36,9 @@ export const GlasshouseArt = ({ fine }: Look) => <>
   <Path d="M-7 2V-22Q0 -27 7 -22V2Z" fill={tones.glassWarm} /><Path d="M-7 2V-22Q0 -27 7 -22V2M0 -24V2M-7 -10H7" stroke={tones.glassBar} strokeWidth={1.4} fill="none" /><Path d="M-28 -49V-53M28 -49V-53M-30 -50.4H30" stroke={tones.glassBar} strokeWidth={1.6} strokeLinecap="round" />
 </>;
 
-/** Outdoors: one broad old tree with two slimmer ones beside it. */
+/** Outdoors: a quiet line of old trees along the hill. */
+const belt = [[-50, 11, 15, 3], [-34, 15, 24, 8], [-17, 12, 18, 12], [-1, 17, 29, 17], [18, 13, 20, 23], [34, 15, 25, 29], [51, 11, 14, 31]] as const;
 export const TreesArt = ({ fine }: Look) => <>
-  <Path d="M-37 2C-36 -8 -37 -18 -37 -26M38 2C38 -8 37 -18 38 -28" stroke={tones.trunk} strokeWidth={2.6} strokeLinecap="round" fill="none" />
-  <Crown x={-37} y={-37} rx={13} ry={25} seed={5} fine={fine} /><Crown x={38} y={-36} rx={12} ry={22} seed={17} fine={fine} />
-  <Path d="M-2.6 2C-1.6 -8 -2 -16 -3 -26L-14 -38M2.6 2C1.8 -8 2.2 -16 4 -26L16 -40M0 -20L1 -44" stroke={tones.trunk} strokeWidth={3.4} strokeLinecap="round" fill="none" />
-  <Crown x={1} y={-50} rx={29} ry={25} seed={2} fine={fine} />
+  <Path d={belt.map(([x, , ry]) => `M${x} 2V${-ry}`).join('')} stroke={tones.trunk} strokeWidth={2} strokeLinecap="round" />
+  {belt.map(([x, rx, ry, seed]) => <Crown key={x} x={x} y={-ry - 7} rx={rx} ry={ry} seed={seed} fine={fine} />)}
 </>;

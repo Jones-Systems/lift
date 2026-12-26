@@ -51,7 +51,7 @@ function bud(len: number, w: number, tilt = 0): readonly [Layer, Layer] {
     { id: 'tuft', pivot: [0, 0], poses: [[0, 0.74, 0.86], [0, 1.16, 1.18], [0, 0, 0]], draw: ink => <><Path d={str(tuft[0]!, tuft[1]!)} fill={ink.low} /><Path d={str(tuft[2]!, tuft[3]!)} fill={ink.mid} /><Path d={str(tuft[4]!)} fill={ink.fine ? ink.lit : ink.mid} /></> },
     { id: 'bud', pivot: [0, 0], poses: [[0, 0.88, 0.92], [0, 1.12, 1.02], [0, 0, 0]], draw: ink => <>
       <Path d={str(cup)} fill={ink.fine ? tones.sepalDeep : ink.sepal} /><Path d={sides} fill={ink.fine ? tones.sepalMid : ink.sepal} /><Path d={front} fill={ink.fine ? ink.sepal : ink.sepalLit} />
-      {ink.fine ? <><Path d={lit} stroke={ink.sepalLit} strokeWidth={w * 0.1} strokeLinecap="round" fill="none" /><Path d={rib} stroke={tones.sepalDeep} strokeWidth={1} strokeLinecap="round" fill="none" opacity={0.6} /></> : null}
+      {ink.fine ? <><Path d={lit} stroke={ink.sepalLit} strokeWidth={w * 0.07} strokeLinecap="round" fill="none" opacity={0.8} /><Path d={rib} stroke={tones.sepalDeep} strokeWidth={1} strokeLinecap="round" fill="none" opacity={0.6} /></> : null}
     </> },
   ];
 }
@@ -79,7 +79,7 @@ export const SeedDisc = ({ id, ink, r = 15.5 }: { id: string; ink: Ink; r?: numb
 const sunflower: HeadSpec = {
   box: [-60, -68, 120, 120], above: 57, nod: 7, face: sunC,
   layers: [
-    ...bud(42, 34),
+    ...bud(37, 24),
     { id: 'sepals', pivot: sunC, poses: [[-24, 0, 0], [-8, 0.1, 0.1], [0, 0.96, 0.96]], draw: ink => <Path d={sunSepal} fill={ink.fine ? tones.sepalDeep : ink.sepal} /> },
     { id: 'back', pivot: sunC, depth: 1, poses: [[-30, 0, 0], [-16, 0.08, 0.08], [0, 1, 1]], draw: ink => <>{ink.fine ? <Defs><Ray id={`${ink.id}b`} c={sunC} r={51} stops={[[0.3, ink.deep], [0.5, ink.low], [0.72, ink.mid], [1, ink.lit]]} /></Defs> : null}<Path d={sunBack} fill={ink.fine ? `url(#${ink.id}b)` : ink.low} />{ink.fine ? <Path d={sunBackVein} stroke={ink.deep} strokeWidth={0.8} strokeLinecap="round" fill="none" opacity={0.4} /> : null}</> },
     { id: 'front', pivot: sunC, depth: 3, poses: [[-38, 0, 0], [-22, 0.06, 0.06], [0, 1, 1]], draw: ink => <>{ink.fine ? <Defs><Ray id={`${ink.id}f`} c={sunC} r={46} stops={[[0.34, ink.deep], [0.44, ink.low], [0.64, ink.mid], [0.95, ink.lit]]} /></Defs> : null}<Path d={sunFront} fill={ink.fine ? `url(#${ink.id}f)` : ink.mid} />{ink.fine ? <Path d={sunFrontVein} stroke={ink.vein} strokeWidth={0.8} strokeLinecap="round" fill="none" opacity={0.5} /> : null}</> },
@@ -102,7 +102,7 @@ const popAnther = dots([...Array(15)].map((_, i) => { const a = ((i / 14) - 0.5)
 const poppy: HeadSpec = {
   box: [-62, -76, 124, 88], above: 64, nod: 8,
   layers: [
-    { id: 'back', pivot: [0, 0], poses: [[0, 0.2, 0.52], [0, 0.32, 0.74], [0, 1, 1]], draw: ink => <>
+    { id: 'back', pivot: [0, 0], poses: [[0, 0.18, 0.5], [0, 0.26, 0.72], [0, 1, 1]], draw: ink => <>
       {ink.fine ? <Defs><Fall id={`${ink.id}b`} y0={-66} y1={-22} stops={[[0, ink.mid], [0.42, ink.low], [1, ink.deep]]} /></Defs> : null}
       <Path d={str(place(crepe(64, 63, 4), popBackL), place(crepe(62, 61, 9), popBackR))} fill={ink.fine ? `url(#${ink.id}b)` : ink.low} />
       {ink.fine ? <Path d={str(place(pleats(64, 63, 4), popBackL), place(pleats(62, 61, 9), popBackR))} stroke={ink.deep} strokeWidth={0.9} strokeLinecap="round" fill="none" opacity={0.45} /> : null}
@@ -110,19 +110,19 @@ const poppy: HeadSpec = {
     { id: 'heart', pivot: [0, -28], poses: [[0, 0, 0], [0, 0.1, 0.1], [0, 1, 1]], draw: ink => <>
       <Path d={popTuft} stroke={ink.heart} strokeWidth={1.1} strokeLinecap="round" fill="none" /><Path d={popAnther} stroke={ink.fine ? tones.stamen : ink.heart} strokeWidth={ink.fine ? 2.7 : 3.4} strokeLinecap="round" />
     </> },
-    { id: 'left', pivot: [0, 0], poses: [[38, 0.18, 0.5], [32, 0.32, 0.8], [0, 1, 1]], draw: ink => <>
+    { id: 'left', pivot: [0, 0], poses: [[38, 0.16, 0.5], [33, 0.26, 0.78], [0, 1, 1]], draw: ink => <>
       {ink.fine ? <Defs><Fall id={`${ink.id}l`} x0={-46} y0={-34} x1={4} y1={-6} stops={[[0, ink.lit], [0.45, ink.mid], [1, ink.low]]} /></Defs> : null}
       <Path d={str(place(crepe(56, 56, 15), popL))} fill={ink.fine ? `url(#${ink.id}l)` : ink.mid} />{ink.fine ? <Path d={str(place(pleats(56, 56, 15, 5), popL))} stroke={ink.vein} strokeWidth={0.9} strokeLinecap="round" fill="none" opacity={0.4} /> : null}
     </> },
-    { id: 'right', pivot: [0, 0], poses: [[-38, 0.18, 0.5], [-32, 0.32, 0.78], [0, 1, 1]], draw: ink => <>
+    { id: 'right', pivot: [0, 0], poses: [[-38, 0.16, 0.5], [-33, 0.26, 0.76], [0, 1, 1]], draw: ink => <>
       {ink.fine ? <Defs><Fall id={`${ink.id}r`} x0={48} y0={-36} x1={-2} y1={-6} stops={[[0, ink.mid], [0.5, ink.mid], [1, ink.low]]} /></Defs> : null}
       <Path d={str(place(crepe(54, 55, 27), popR))} fill={ink.fine ? `url(#${ink.id}r)` : ink.mid} />{ink.fine ? <Path d={str(place(pleats(54, 55, 27, 5), popR))} stroke={ink.vein} strokeWidth={0.9} strokeLinecap="round" fill="none" opacity={0.4} /> : null}
     </> },
-    { id: 'front', pivot: [0, 0], poses: [[0, 0.2, 0.62], [0, 0.3, 1.02], [0, 1, 1]], draw: ink => <>
+    { id: 'front', pivot: [0, 0], poses: [[0, 0.17, 0.62], [0, 0.25, 1.0], [0, 1, 1]], draw: ink => <>
       {ink.fine ? <Defs><Fall id={`${ink.id}p`} x0={-10} y0={-42} x1={6} y1={0} stops={[[0, ink.lit], [0.5, ink.mid], [1, ink.low]]} /></Defs> : null}
       <Path d={str(place(crepe(66, 42, 33, 1.4), { rot: -5 }))} fill={ink.fine ? `url(#${ink.id}p)` : ink.lit} />{ink.fine ? <Path d={str(place(pleats(66, 42, 33, 8), { rot: -5 }))} stroke={ink.vein} strokeWidth={0.9} strokeLinecap="round" fill="none" opacity={0.42} /> : null}
     </> },
-    cupOf(42, 29, 4),
+    cupOf(40, 22, 4),
   ],
 };
 
@@ -141,7 +141,7 @@ const dahSepal = at(dahC, seated(seats(9, 8, 10), 11, petal(22, 12, 0.42, 0.04, 
 const dahlia: HeadSpec = {
   box: [-60, -72, 120, 120], above: 62, nod: 5, face: dahC,
   layers: [
-    ...bud(36, 33),
+    ...bud(31, 25),
     { id: 'a', pivot: dahC, poses: [[-24, 0, 0], [-14, 0.08, 0.08], [0, 1, 1]], draw: ink => <><Path d={dahSepal} fill={ink.fine ? tones.sepalDeep : ink.sepal} /><DahRing ink={ink} i={0} /></> },
     { id: 'b', pivot: dahC, depth: 3, poses: [[-34, 0, 0], [-20, 0.08, 0.08], [0, 1, 1]], draw: ink => <DahRing ink={ink} i={1} /> },
     { id: 'c', pivot: dahC, depth: 7, poses: [[-44, 0, 0], [-26, 0.08, 0.08], [0, 1, 1]], draw: ink => <><DahRing ink={ink} i={2} /><DahRing ink={ink} i={3} /></> },
@@ -160,14 +160,14 @@ const tulGreen = str([['M', 0, 1], ['C', -15, 0, -22, -12, -20, -27], ['C', -19,
 const tulip: HeadSpec = {
   box: [-48, -82, 96, 90], above: 73, nod: -5,
   layers: [
-    { id: 'back', pivot: [0, 0], poses: [[0, 0.42, 0.58], [0, 0.56, 0.74], [0, 1.14, 1]], draw: ink => <Path d={tulBack} fill={ink.fine ? ink.deep : ink.low} /> },
-    { id: 'left', pivot: [0, 0], poses: [[11, 0.42, 0.55], [10, 0.56, 0.72], [-3, 1.02, 1]], draw: ink => <>{ink.fine ? <Defs><Fall id={`${ink.id}l`} x0={-28} y0={-54} x1={-4} y1={-6} stops={[[0, ink.lit], [0.5, ink.mid], [1, ink.low]]} /></Defs> : null}<Path d={str(tulSide(1))} fill={ink.fine ? `url(#${ink.id}l)` : ink.mid} />{ink.fine ? <Path d={tulSideVein(1)} stroke={ink.vein} strokeWidth={0.8} strokeLinecap="round" fill="none" opacity={0.45} /> : null}</> },
-    { id: 'right', pivot: [0, 0], poses: [[-11, 0.42, 0.55], [-10, 0.56, 0.72], [3, 1.02, 1]], draw: ink => <>{ink.fine ? <Defs><Fall id={`${ink.id}r`} x0={28} y0={-58} x1={4} y1={-6} stops={[[0, ink.mid], [0.4, ink.low], [1, ink.deep]]} /></Defs> : null}<Path d={str(tulSide(-1))} fill={ink.fine ? `url(#${ink.id}r)` : ink.mid} />{ink.fine ? <Path d={tulSideVein(-1)} stroke={ink.deep} strokeWidth={0.8} strokeLinecap="round" fill="none" opacity={0.45} /> : null}</> },
-    { id: 'mid', pivot: [0, 0], poses: [[0, 0.5, 0.62], [0, 0.62, 0.8], [0, 1, 0.95]], draw: ink => <>
+    { id: 'back', pivot: [0, 0], poses: [[0, 0.34, 0.58], [0, 0.44, 0.74], [0, 1.14, 1]], draw: ink => <Path d={tulBack} fill={ink.fine ? ink.deep : ink.low} /> },
+    { id: 'left', pivot: [0, 0], poses: [[11, 0.34, 0.55], [10, 0.44, 0.72], [-3, 1.02, 1]], draw: ink => <>{ink.fine ? <Defs><Fall id={`${ink.id}l`} x0={-28} y0={-54} x1={-4} y1={-6} stops={[[0, ink.lit], [0.5, ink.mid], [1, ink.low]]} /></Defs> : null}<Path d={str(tulSide(1))} fill={ink.fine ? `url(#${ink.id}l)` : ink.mid} />{ink.fine ? <Path d={tulSideVein(1)} stroke={ink.vein} strokeWidth={0.8} strokeLinecap="round" fill="none" opacity={0.45} /> : null}</> },
+    { id: 'right', pivot: [0, 0], poses: [[-11, 0.34, 0.55], [-10, 0.44, 0.72], [3, 1.02, 1]], draw: ink => <>{ink.fine ? <Defs><Fall id={`${ink.id}r`} x0={28} y0={-58} x1={4} y1={-6} stops={[[0, ink.mid], [0.4, ink.low], [1, ink.deep]]} /></Defs> : null}<Path d={str(tulSide(-1))} fill={ink.fine ? `url(#${ink.id}r)` : ink.mid} />{ink.fine ? <Path d={tulSideVein(-1)} stroke={ink.deep} strokeWidth={0.8} strokeLinecap="round" fill="none" opacity={0.45} /> : null}</> },
+    { id: 'mid', pivot: [0, 0], poses: [[0, 0.4, 0.62], [0, 0.5, 0.8], [0, 1, 0.95]], draw: ink => <>
       {ink.fine ? <Defs><Fall id={`${ink.id}m`} x0={-12} y0={-64} x1={8} y1={0} stops={[[0, ink.lit], [0.48, ink.mid], [1, ink.low]]} /><Fall id={`${ink.id}h`} y0={-62} y1={-4} stops={[[0, ink.lit], [1, ink.heart]]} /></Defs> : null}
       <Path d={str(tulMid)} fill={ink.fine ? `url(#${ink.id}m)` : ink.lit} /><Path d={str(tulFlame)} fill={ink.fine ? `url(#${ink.id}h)` : ink.heart} opacity={ink.fine ? 0.26 : 1} />{ink.fine ? <Path d={tulVein} stroke={ink.vein} strokeWidth={0.8} strokeLinecap="round" fill="none" opacity={0.42} /> : null}
     </> },
-    { id: 'green', pivot: [0, 0], poses: [[0, 0.62, 0.92], [0, 0.78, 0.92], [0, 0.4, -0.3]], draw: ink => <><Path d={tulGreen} fill={ink.sepal} />{ink.fine ? <Path d={tulGreenLit} stroke={ink.sepalLit} strokeWidth={3} strokeLinecap="round" fill="none" /> : null}</> },
+    { id: 'green', pivot: [0, 0], poses: [[0, 0.5, 0.92], [0, 0.6, 0.92], [0, 0.4, -0.3]], draw: ink => <><Path d={tulGreen} fill={ink.sepal} />{ink.fine ? <Path d={tulGreenLit} stroke={ink.sepalLit} strokeWidth={2} strokeLinecap="round" fill="none" opacity={0.8} /> : null}</> },
   ],
 };
 
@@ -216,8 +216,6 @@ const bellflower: HeadSpec = {
   ],
 };
 
-/** The two layers of a closed bud: the petals inside, and the green sepals. */
-export const budLayers = (kind: FlowerKind) => (kind === 'dahlia' ? bud(36, 33) : kind === 'poppy' ? bud(44, 28, 3) : kind === 'tulip' ? bud(50, 28) : bud(42, 34));
 export const heads: Readonly<Record<FlowerKind, HeadSpec>> = { sunflower, bellflower, poppy, dahlia, tulip };
 
 export function inkOf(kind: FlowerKind, palette: GardenPalette, fine: boolean): Ink {

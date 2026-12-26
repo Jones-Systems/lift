@@ -1,4 +1,4 @@
-// The moving figure on its own small patch of garden. The shared movement rig works out the body; this stage adds the ground,
+// The moving figure on a plain card. The shared movement rig works out the body; this stage adds the ground,
 // the chair, counter, bench, wall or band the movement needs, and any weight, which follows the hand frame by frame.
 import { useEffect, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -87,14 +87,13 @@ function Shade({ size, fill }: { size: number; fill: string }) {
   return <Layer size={size}><Path d="M34 227 C50 221 194 221 212 227 C200 233 48 233 34 227 Z" fill={fill} /></Layer>;
 }
 
-/** A patch of garden outdoors; a wall, a skirting board and a floor everywhere else. */
+/** A calm card: open air and grass outdoors; a wall, a skirting board and a floor everywhere else. */
 function Backdrop({ size, tones, outside }: { size: number; tones: Tones; outside: boolean }) {
   return (
     <Layer size={size}>
-      <Path d="M120 12 C176 10 226 48 230 112 C233 160 224 196 200 214 L36 214 C14 194 6 154 12 108 C20 50 64 14 120 12 Z" fill={tones.sky} />
-      {outside ? null : <Path d="M20 184 L221 184 C217 196 210 206 200 214 L36 214 C28 204 23 194 20 184 Z" fill={tones.skirting} />}
-      <Path d="M2 214 C24 196 70 200 112 198 C160 196 214 194 236 212 C244 226 206 238 128 239 C58 240 -6 234 2 214 Z" fill={outside ? tones.ground : tones.floor} />
-      {outside ? <Path d="M20 216 q3 -10 6 0 q2 -14 7 -1 q4 -8 6 2 Z M206 214 q3 -11 6 0 q3 -13 7 0 q4 -7 5 2 Z" fill={tones.groundDeep} /> : null}
+      <Path d="M14 4 H224 C232 4 238 10 238 18 V210 H0 V18 C0 10 6 4 14 4 Z" fill={tones.sky} />
+      {outside ? null : <Path d="M0 203 H238 V211 H0 Z" fill={tones.skirting} />}
+      <Path d="M0 210 H238 V224 C238 232 232 238 224 238 H14 C6 238 0 232 0 224 Z" fill={outside ? tones.ground : tones.floor} />
     </Layer>
   );
 }

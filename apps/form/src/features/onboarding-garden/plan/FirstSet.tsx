@@ -1,9 +1,9 @@
-// The guided first set. One big flower, one petal per rep. The figure and the current cue stay in view the whole time,
-// nobody is hurried, and the last petal opens the whole flower. Always bodyweight: no one has warmed up yet.
+// The guided first set. The figure and the current cue stay in view the whole time, and one large flower opens a little
+// with each repetition. Nobody is hurried. Always bodyweight, because no one has warmed up yet.
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Reanimated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, Easing, type SharedValue } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import Reanimated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import { Icon } from '../../shared/icons';
 import { BloomFlower } from '../garden/BloomFlower';
 import type { Move } from '../model';
@@ -13,9 +13,9 @@ import { ActButton, QuietButton, RoundButton, Txt, useGardenUi } from '../ui';
 import { Arch } from './Arch';
 import { figureFor } from './figures';
 import { MoveFigure } from './MoveFigure';
-import { corners } from './parts';
+import { Steady } from './parts';
 import { plan as P, planMotion as M } from './plantokens';
-import { dayOf, easySet, flowerOf, trialFor, type EasySet } from './words';
+import { dayOf, doneLine, easySet, flowerOf, trialFor, type EasySet } from './words';
 
 /** Kept outside the screen so leaving and coming back never loses the time, just as the flow keeps the reps. */
 const clock: { from: number | null; to: number | null; shown: boolean } = { from: null, to: null, shown: true };
@@ -37,18 +37,17 @@ function Sky(props: StepProps) {
     return (
       <View style={s.sky}>
         <Txt role="title" accessibilityRole="header" testID="garden-set-done">First set done</Txt>
-        <Txt accessibilityLiveRegion="polite">{`Well done. That was one easy set of ${now.move.name.toLowerCase()}${took()}.`}</Txt>
+        <Txt accessibilityLiveRegion="polite">{`${doneLine(now.move)}${took()}`}</Txt>
       </View>
     );
   }
-  const cue = now.move.cues[reps % now.move.cues.length];
   return (
     <View style={s.sky}>
       <View style={s.titleRow}>
         <Txt role="title" accessibilityRole="header" style={s.fill}>{now.move.name}</Txt>
         <Timer running={reps > 0} />
       </View>
-      <Txt role="strong" accessibilityLiveRegion="polite" testID="garden-cue">{cue}</Txt>
+      <Steady role="strong" lines={now.move.cues} shown={reps % now.move.cues.length} testID="garden-cue" />
     </View>
   );
 }
@@ -89,7 +88,7 @@ function Over(props: StepProps) {
   const show = (across: number, hold?: 'start' | 'finish') => (
     <View key={hold ?? 'moving'} style={s.under}>
       <View style={[s.arch, { bottom: -across * 0.012 }]}><Arch width={across * 1.12} outside={figure.outside} clear={clear} /></View>
-      {hold ? <View style={[s.pose, corners([12, 8, 14, 9]), { top: -across * P.set1.poseLabel, backgroundColor: color.paper, borderColor: clear ? color.ink : color.seedEdge }]}><Txt role="label" align="center">{hold === 'start' ? 'Start' : 'Finish'}</Txt></View> : null}
+      {hold ? <View style={[s.pose, { top: -across * P.set1.poseLabel, backgroundColor: color.paper, borderColor: clear ? color.ink : color.seedEdge }]}><Txt role="label" align="center">{hold === 'start' ? 'Start' : 'Finish'}</Txt></View> : null}
       <View style={{ marginBottom: -across * 0.055 }}>
         <MoveFigure bare playing={!hold} hold={hold} figure={figure} size={across} label={`${now.move.name}, ${hold ?? 'shown moving'}`} />
       </View>
@@ -106,36 +105,27 @@ function Over(props: StepProps) {
 /* ---------------- in the earth: the flower ---------------- */
 
 function Earth(props: StepProps) {
-  const { clear, reduceMotion, large } = useGardenUi();
+  const { clear, color, reduceMotion, large } = useGardenUi();
   const now = current(props);
   const { session, size, updateSession } = props;
   const done = !!now && session.reps >= now.set.total;
-  const nod = useSharedValue(0);
-  const party = useSharedValue(0);
-  const proud = useSharedValue(0);
-  const breath = useSharedValue(0);
+  const press = useSharedValue(0);
+  const warm = useSharedValue(done ? 1 : 0);
   const seen = useRef(session.reps);
   useEffect(() => {
     const before = seen.current;
     seen.current = session.reps;
+    const never = { reduceMotion: ReduceMotion.Never };
+    warm.value = reduceMotion ? (done ? 1 : 0) : withTiming(done ? 1 : 0, { duration: M.warm, easing: Easing.inOut(Easing.quad), ...never });
     if (reduceMotion || session.reps <= before) return;
-    nod.value = withSequence(withTiming(1, { duration: 70, reduceMotion: ReduceMotion.Never }), withSpring(0, { ...M.nod, reduceMotion: ReduceMotion.Never }));
-    if (done) {
-      const slow = { duration: M.proud.breathe, easing: Easing.inOut(Easing.sin), reduceMotion: ReduceMotion.Never };
-      proud.value = 1;
-      proud.value = withSpring(0, { damping: 15, stiffness: 40, mass: 1.2, reduceMotion: ReduceMotion.Never });
-      breath.value = withDelay(M.proud.breathe / 2, withRepeat(withTiming(1, slow), -1, true));
-      party.value = 0; party.value = withDelay(120, withTiming(1, { duration: P.set1.away, easing: Easing.out(Easing.quad), reduceMotion: ReduceMotion.Never }));
-    }
-  }, [breath, done, nod, party, proud, reduceMotion, session.reps]);
-  useEffect(() => { if (!done) { cancelAnimation(breath); breath.value = 0; } }, [breath, done]);
-  const bow = useAnimatedStyle(() => ({ transform: [
-    { scale: 1 - nod.value * (1 - P.set1.bow) + breath.value * M.proud.swell },
-    { rotate: `${nod.value * -2.5 - proud.value * M.proud.turn + breath.value * M.proud.sway}deg` },
-  ] }));
+    press.value = withSequence(withTiming(1, { duration: M.press.down, ...never }), withTiming(0, { duration: M.press.up, easing: Easing.out(Easing.cubic), ...never }));
+  }, [done, press, reduceMotion, session.reps, warm]);
+  const dip = useAnimatedStyle(() => ({ transform: [{ scale: 1 - press.value * (1 - P.set1.press) }] }));
+  const light = useAnimatedStyle(() => ({ opacity: warm.value }));
   if (!now) return <Txt tone="earth">There’s nothing to start today. Save your plan and it will be here when you’re ready.</Txt>;
   const { set, flower } = now;
   const across = Math.round(Math.min(size.width * (large ? P.set1.flowerShareLarge : P.set1.flowerShare), size.height >= L.window.tallFrom ? P.set1.flowerTall : size.height >= L.window.mediumFrom ? P.set1.flowerMedium : P.set1.flowerShort));
+  const glow = across * P.set1.glow;
   const bloom = <BloomFlower kind={flower} size={across} petals={session.reps} total={set.total} clear={clear} reduceMotion={reduceMotion} />;
   return (
     <View style={s.earth}>
@@ -146,9 +136,9 @@ function Earth(props: StepProps) {
             <Txt role="small" tone="earth" align="center">{`of ${set.total}`}</Txt>
           </View>
         )}
-        <Pressable disabled={done} accessibilityRole="button" accessibilityLabel={`${set.act}. Opens the next petal`} testID="garden-flower" onPress={() => rep(props, now)}>
-          <Reanimated.View style={bow}>{bloom}</Reanimated.View>
-          {reduceMotion ? null : <Petals at={party} size={across} kind={flower} clear={clear} />}
+        <Pressable disabled={done} accessibilityRole="button" accessibilityLabel={`${set.act}. Counts one`} testID="garden-flower" onPress={() => rep(props, now)}>
+          <Reanimated.View pointerEvents="none" style={[s.light, { left: (across - glow) / 2, top: (across - glow) / 2 }, light]}><Light size={glow} color={color.sunHalo} /></Reanimated.View>
+          <Reanimated.View style={[s.bloom, dip]}>{bloom}</Reanimated.View>
         </Pressable>
         {done ? null : (
           <View style={s.beside}>
@@ -158,8 +148,8 @@ function Earth(props: StepProps) {
         )}
       </View>
       {done ? (
-        <Txt tone="earth" align="center">{`${now.day}’s flower has begun to open. Finish the workout and it opens fully, and every set is kept in your history.`}</Txt>
-      ) : <Txt role="small" tone="earth" align="center">{session.reps ? 'Go at your own pace.' : `Bodyweight only, as you haven’t warmed up yet. ${set.lead}`}</Txt>}
+        <Txt tone="earth" align="center">{`The full workout is planned for ${now.day}. Finish it and ${now.day}’s flower opens fully. Every set is kept in your history.`}</Txt>
+      ) : <Steady role="small" tone="earth" align="center" lines={[`Bodyweight only, because you haven’t warmed up. ${set.lead}`, 'Go at your own pace.']} shown={session.reps ? 1 : 0} />}
     </View>
   );
 }
@@ -167,7 +157,7 @@ function Earth(props: StepProps) {
 /** The time is only worth saying once it is a real set, not a few quick taps to see what happens. */
 function took(): string {
   const ms = clock.from && clock.to ? clock.to - clock.from : 0;
-  return ms >= P.set1.timed ? `, in ${spoken(ms)}` : '';
+  return ms >= P.set1.timed ? ` It took ${spoken(ms)}.` : '';
 }
 
 function spoken(ms: number): string {
@@ -177,36 +167,26 @@ function spoken(ms: number): string {
   return `${minutes} min ${seconds % 60} s`;
 }
 
-function rep({ session, updateSession, breeze }: StepProps, now: Current) {
+function rep({ session, updateSession }: StepProps, now: Current) {
   const reps = Math.min(now.set.total, session.reps + 1);
   if (reps === session.reps) return;
   const done = reps >= now.set.total;
   if (done) clock.to = Date.now();
   updateSession(done ? { reps, bloomed: true } : { reps });
-  if (done || reps % 3 === 0) breeze();
 }
 
-const LOOSE = Array.from({ length: 5 }, (_, i) => ({ angle: Math.PI * (0.96 + (i / 4) * 1.08), far: 0.62 + ((i * 37) % 10) / 26, spin: ((i * 53) % 7) * 22 - 66 }));
-
-/** Five loose petals let go by the finished flower. They leave from its top and sides, clear of the words, and nothing waits for them. */
-function Petals({ at, size, kind, clear }: { at: SharedValue<number>; size: number; kind: FlowerKind; clear: boolean }) {
-  return <View pointerEvents="none" style={[s.petals, { left: size / 2, top: size / 2 }]}>{LOOSE.map((one, i) => <Loose key={i} at={at} size={size} color={palettes[clear ? 'clear' : 'standard'].flower[kind][i % 2]} {...one} />)}</View>;
-}
-
-function Loose({ at, size, color, angle, far, spin }: { at: SharedValue<number>; size: number; color: string; angle: number; far: number; spin: number }) {
-  const petal = size * 0.14;
-  const moved = useAnimatedStyle(() => {
-    const p = at.value;
-    const out = size * (0.34 + far * p * 0.3);
-    return {
-      opacity: p <= 0.01 || p >= 0.99 ? 0 : Math.min(1, (1 - p) * 3),
-      transform: [{ translateX: Math.cos(angle) * out - petal / 2 }, { translateY: Math.sin(angle) * out + p * size * 0.26 - petal / 2 }, { rotate: `${spin * p + (angle * 180) / Math.PI}deg` }],
-    };
-  });
+/** Soft light behind the finished flower. */
+function Light({ size, color }: { size: number; color: string }) {
   return (
-    <Reanimated.View style={[s.loose, moved]}>
-      <Svg width={petal} height={petal} viewBox="0 0 20 20"><Path d="M1 10 C5 3 11 3.4 19 9.4 C12 16.6 5 16.8 1 10 Z" fill={color} /></Svg>
-    </Reanimated.View>
+    <Svg width={size} height={size} viewBox="0 0 100 100">
+      <Defs>
+        <RadialGradient id="garden-set-light" cx="50" cy="50" r="50" gradientUnits="userSpaceOnUse">
+          <Stop offset="0.3" stopColor={color} stopOpacity={1} />
+          <Stop offset="1" stopColor={color} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Ellipse cx={50} cy={50} rx={50} ry={50} fill="url(#garden-set-light)" />
+    </Svg>
   );
 }
 
@@ -221,7 +201,7 @@ function Footer(props: StepProps) {
     return (
       <View style={large ? s.footStack : s.foot}>
         <ActButton label="Save my plan" onPress={() => go('save')} testID="garden-keep" />
-        <QuietButton label="Do it again" onPress={() => { clock.from = null; clock.to = null; updateSession({ reps: 0 }); }} testID="garden-again" />
+        <QuietButton label="Repeat it" onPress={() => { clock.from = null; clock.to = null; updateSession({ reps: 0 }); }} testID="garden-again" />
       </View>
     );
   }
@@ -238,18 +218,20 @@ export const firstSet: StepView = { Sky, Over, Earth, Footer };
 const s = StyleSheet.create({
   fill: { flex: 1 },
   sky: { gap: space.s4 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  /** Always as tall as the timer, so the picture keeps still when it appears. */
+  titleRow: { minHeight: L.target, marginTop: -space.s6, marginBottom: -space.s6, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   timer: { minHeight: L.target, minWidth: L.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space.s6 },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   under: { alignItems: 'center' },
   poses: { flexDirection: 'row', gap: space.s20 },
-  pose: { position: 'absolute', zIndex: 1, borderWidth: P.hair, paddingHorizontal: P.stake.padX, paddingVertical: P.stake.padY },
+  pose: { position: 'absolute', zIndex: 1, borderWidth: P.hair, borderRadius: P.stake.radius, paddingHorizontal: P.stake.padX, paddingVertical: P.stake.padY },
   arch: { position: 'absolute', alignSelf: 'center' },
   earth: { alignItems: 'center', gap: space.s8 },
   flowerRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', justifyContent: 'center' },
   beside: { flex: 1, minWidth: L.target, alignItems: 'center', justifyContent: 'center' },
-  petals: { position: 'absolute' },
-  loose: { position: 'absolute', left: 0, top: 0 },
+  light: { position: 'absolute' },
+  /** The stem goes down into the earth here, before it reaches the words. */
+  bloom: { overflow: 'hidden' },
   foot: { flexDirection: 'row', alignItems: 'center', gap: space.s10 },
   footStack: { gap: space.s8 },
   big: { minHeight: P.set1.act },

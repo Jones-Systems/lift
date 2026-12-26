@@ -31,7 +31,7 @@ function careWords(moves: readonly Move[], answers: Answers): string {
 export function gardenKey(answers: Answers): Entry[] {
   const goals = answers.goals.flatMap((id, i) => {
     const goal = GOALS.find((option) => option.id === id);
-    return goal ? [{ id: `goal-${id}`, mark: goal.flower, flower: true, title: `${goal.flowerName}: ${goal.title.toLowerCase()}`, detail: i === 0 ? 'Your main goal. It leads the plan.' : 'It grows alongside your main goal.', step: 'goals' as const }] : [];
+    return goal ? [{ id: `goal-${id}`, mark: goal.flower, flower: true, title: `${goal.flowerName}: ${goal.title.toLowerCase()}`, detail: i === 0 ? 'Your main goal. It leads the plan.' : 'It sits alongside your main goal.', step: 'goals' as const }] : [];
   });
   const week = buildWeek(answers);
   const count = week.length;
@@ -41,12 +41,12 @@ export function gardenKey(answers: Answers): Entry[] {
   const used = answers.experience ? EXPERIENCES.find((option) => option.id === answers.experience) : undefined;
   return [
     ...goals,
-    { id: 'days', mark: 'clover', title: `${count} ${count === 1 ? 'flower' : 'flowers'}: ${count === 1 ? 'one workout' : `${count} workouts`} a week`, detail: `${daysSentence(answers)}. Clover grows on your rest days.`, step: 'week' },
+    { id: 'days', mark: 'clover', title: `${count} ${count === 1 ? 'flower' : 'flowers'}: ${count === 1 ? 'one workout' : `${count} workouts`} a week`, detail: `${daysSentence(answers)}. The other days are for rest.`, step: 'week' },
     { id: 'leaves', mark: 'leaf', title: leaves ? `${leaves} ${leaves === 1 ? 'leaf' : 'leaves'} on a stem` : 'No leaves yet', detail: leaves ? `${builtMoves(week)} in a workout, in about ${week[0].minutes} minutes.` : 'Every movement is on hold until checked.', step: 'week' },
     { id: 'roots', mark: 'roots', title: 'Stems and roots', detail: used ? `${used.title}. ${used.grew}` : 'How much strength work you’ve done before.', step: 'experience' },
     ...(place ? [{ id: 'place', mark: PLACE_MARK[place.id], title: place.title, detail: kitWords(moves, answers), step: 'place' as const }] : []),
     { id: 'cane', mark: 'cane', title: answers.care.length ? `${answers.care.length === 1 ? 'A cane' : 'Canes'} for your ${careList(answers)}` : 'No canes', detail: careWords(moves, answers), step: 'care' },
-    { id: 'rain', mark: 'rain', title: 'Rain', detail: `A ${week[0]?.warmUp ?? 5} minute warm-up before every workout.`, step: 'body' },
+    { id: 'rain', mark: 'rain', title: 'Rain: your warm-up', detail: `${week[0]?.warmUp ?? 5} minutes of warm-up before every workout.`, step: 'body' },
   ];
 }
 
@@ -54,7 +54,7 @@ export function GardenKey({ visible, onClose, answers, go }: { visible: boolean;
   const { clear, color, large } = useGardenUi();
   return (
     <Sheet visible={visible} title="What each part means" onClose={onClose} testID="garden-key">
-      <Txt tone="soft">Everything here comes from your answers. Change one and the others stay.</Txt>
+      <Txt tone="soft">Each part of the picture stands for part of your plan. Change one answer and the others stay.</Txt>
       {gardenKey(answers).map((entry) => (
         <View key={entry.id} style={[s.row, large && s.stacked]}>
           <View style={s.main}>

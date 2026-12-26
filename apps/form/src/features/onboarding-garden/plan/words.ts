@@ -56,12 +56,7 @@ export function firstWithMoves(answers: Answers): FirstOne | null {
 /** What the look-ahead says at each stop. Only counts workouts; it never promises how a body will change. */
 export function aheadWords(answers: Answers, week: number): string {
   const done = buildWeek(answers).filter((workout) => workout.moves.length > 0).length * week;
-  const after = `After ${done} ${done === 1 ? 'workout' : 'workouts'}:`;
-  if (week === 0) return 'See the next four weeks';
-  if (week === 1) return `${after} the first flowers open.`;
-  if (week === 2) return `${after} wider blooms and new buds.`;
-  if (week === 3) return `${after} growth between the stems.`;
-  return `${after} the full bed in bloom.`;
+  return week === 0 ? 'See the next four weeks' : `After ${done} ${done === 1 ? 'workout' : 'workouts'}`;
 }
 
 export const dayOf = (workout: Workout): string => DAY_NAMES[workout.day];
@@ -81,12 +76,24 @@ export function trialFor(answers: Answers): (FirstOne & Readonly<{ move: Move }>
   return first ? { ...first, move: trialMove(first.workout.moves[0].id, answers) } : null;
 }
 
+/** The plan in one line: how often and how long. */
+export function planLine(answers: Answers): string {
+  const week = buildWeek(answers).filter((workout) => workout.moves.length > 0);
+  if (!week.length) return 'There is nothing to start until this has been checked.';
+  return week.length === 1 ? `One workout a week, about ${week[0].minutes} minutes.` : `${week.length} workouts a week, about ${week[0].minutes} minutes each.`;
+}
+
+/** What was done in the practice set, as a plain fact: "8 reps of sit to stand, bodyweight only." */
+export function doneLine(move: Move): string {
+  return `${together(move.sets[0]?.reps ?? '')} of ${move.name.toLowerCase()}, bodyweight only.`;
+}
+
 export type EasySet = Readonly<{ total: number; act: string; unit: string; lead: string }>;
 /** The guided first set: one easy set of the first movement, never more than eight taps. */
 export function easySet(move: Move): EasySet {
   const reps = move.sets[0]?.reps ?? '8 reps';
   const number = Number(/\d+/.exec(reps)?.[0] ?? 8);
-  if (reps.includes('step')) return { total: 6, act: '5 more steps', unit: 'lots of 5 steps', lead: 'Tap after every five steps.' };
+  if (reps.includes('step')) return { total: 6, act: '5 steps done', unit: 'lots of 5 steps', lead: 'Tap after every five steps.' };
   if (reps.includes('side')) return { total: Math.min(8, number), act: 'Both sides done', unit: 'on each side', lead: 'Tap once you’ve done both sides.' };
-  return { total: Math.min(8, number), act: 'I did one', unit: 'reps', lead: 'Tap after each one.' };
+  return { total: Math.min(8, number), act: 'Rep done', unit: 'reps', lead: 'Tap after each one.' };
 }

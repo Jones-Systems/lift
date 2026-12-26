@@ -1,4 +1,4 @@
-// The plan: the person's whole garden in full light, what it means, and the first week growing from it.
+// The plan: what the week holds and why, under the person's own garden. The first workout is open and ready to read.
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { plotX } from '../garden/types';
@@ -9,64 +9,71 @@ import { layout as L, space } from '../tokens';
 import { ActButton, QuietButton, Txt, useGardenUi } from '../ui';
 import { GardenKey } from './GardenKey';
 import { LookAhead } from './LookAhead';
-import { corners, Planted, Pushed } from './parts';
+import { Planted, Pushed } from './parts';
 import { plan as P } from './plantokens';
 import { WorkoutSlip } from './WorkoutSlip';
-import { firstWithMoves, shortReason } from './words';
+import { firstWithMoves, planLine, shortReason } from './words';
 
 /** Counts taps on the flowers, so the same flower can open its workout again after it was folded away below. */
 let asked = 0;
 
 /* ---------------- on the picture ---------------- */
 
-/** Every flower can be tapped to open its workout below. The sign explains the rest of the garden. */
+/** Every flower can be tapped to open its workout below. The label explains the rest of the picture. */
 function Over(props: StepProps) {
-  const { answers, session, updateSession, breeze, size, go } = props;
+  const { answers, session, updateSession, size, go } = props;
   const { color, clear, large } = useGardenUi();
-  const [key, setKey] = useState(false);
   const cell = plotX(1, size.width) - plotX(0, size.width);
   const week = buildWeek(answers);
   const resting = !firstWithMoves(answers);
   const gap = widestGap(answers.days);
-  const beside = gap.length >= 2 && !large;
+  const beside = gap.length >= 2;
   const atEnd = gap.start + gap.length === 7;
   return (
     <Planted style={s.fill}>
       {week.map((workout, turn) => {
         const chosen = !resting && turn === session.workout;
         return (
-          <Pressable key={workout.day} disabled={resting} testID={`garden-plot-${workout.day}`} accessibilityRole={resting ? 'text' : 'button'} accessibilityState={resting ? undefined : { selected: chosen }}
+          <Pressable key={workout.day} disabled={resting} testID={`garden-plot-${workout.day}`} accessibilityRole={resting ? 'text' : 'button'} aria-selected={resting ? undefined : chosen}
             accessibilityLabel={resting ? `${DAY_NAMES[workout.day]}, on hold until checked` : `${DAY_NAMES[workout.day]}: ${workout.name}`} accessibilityHint={resting ? undefined : 'Opens this workout below'}
-            onPress={() => { asked += 1; updateSession({ workout: turn }); breeze(); }}
+            onPress={() => { asked += 1; updateSession({ workout: turn }); }}
             style={[s.plot, { left: plotX(workout.day, size.width) - cell / 2, width: cell }]}>
             {({ pressed }) => (
-              <View style={[s.stake, { transform: [{ translateY: pressed ? L.press.sink : 0 }] }]}>
-                <View style={[s.stakeTag, { backgroundColor: chosen ? color.chosen : color.paper, borderColor: chosen ? color.chosenEdge : clear ? color.ink : color.seedEdge, borderWidth: chosen ? P.strong : P.hair }]}>
-                  <Txt role="label" align="center" maxFontSizeMultiplier={1.15}>{DAY_SHORT[workout.day]}</Txt>
-                </View>
+              <View style={[s.stake, { transform: [{ translateY: pressed ? L.press.sink : 0 }], backgroundColor: chosen ? color.chosen : color.paper, borderColor: chosen ? color.chosenEdge : clear ? color.ink : color.seedEdge, borderWidth: chosen ? P.strong : P.hair }]}>
+                <Txt role="label" align="center" maxFontSizeMultiplier={1.15}>{DAY_SHORT[workout.day]}</Txt>
               </View>
             )}
           </Pressable>
         );
       })}
-      <Pressable testID="garden-key-open" accessibilityRole="button" accessibilityLabel="What each part means" accessibilityHint="Opens a key to every part of the picture"
-        onPress={() => setKey(true)}
-        style={beside ? [s.sign, { maxWidth: (gap.length + P.sign.spare) * cell }, atEnd ? { right: P.sign.side } : { left: Math.max(P.sign.side, plotX(gap.start, size.width) - cell / 2) }] : s.signUp}>
-        {({ pressed }) => (
-          <View style={[s.signBoard, { transform: [{ translateY: pressed ? L.press.sink : 0 }] }]}>
-            <View style={[s.signFace, corners([16, 10, 18, 12]), { backgroundColor: color.paper, borderColor: clear ? color.ink : color.seedEdge }]}>
-              <Txt role="label" align="center">What each part means</Txt>
-            </View>
-            {beside ? <View style={[s.signPost, atEnd && s.signOuter, clear && s.signTall, { backgroundColor: color.ink }]} /> : null}
-          </View>
-        )}
-      </Pressable>
-      <GardenKey visible={key} onClose={() => setKey(false)} answers={answers} go={go} />
+      {large ? null : (
+        <View pointerEvents="box-none" style={beside ? [s.sign, { maxWidth: gap.length > 2 ? size.width : (gap.length + (clear ? P.sign.spareClear : P.sign.spare)) * cell }, atEnd ? { right: P.sign.side } : { left: Math.max(P.sign.side, plotX(gap.start, size.width) - cell / 2) }] : s.signUp}>
+          <KeyButton answers={answers} go={go} />
+        </View>
+      )}
     </Planted>
   );
 }
 
-/** The longest run of rest days: the sign stands there, clear of every flower. */
+/** Opens the key to the picture. It lies on the picture, or among the words when the text is large and would cover it. */
+function KeyButton({ answers, go }: Pick<StepProps, 'answers' | 'go'>) {
+  const { color, clear } = useGardenUi();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable testID="garden-key-open" accessibilityRole="button" accessibilityLabel="What each part means" accessibilityHint="Opens a key to every part of the picture" onPress={() => setOpen(true)} style={s.keyHit}>
+        {({ pressed }) => (
+          <View style={[s.signFace, { transform: [{ translateY: pressed ? L.press.sink : 0 }], backgroundColor: color.paper, borderColor: clear ? color.ink : color.seedEdge }]}>
+            <Txt role="label" align="center">What each part means</Txt>
+          </View>
+        )}
+      </Pressable>
+      <GardenKey visible={open} onClose={() => setOpen(false)} answers={answers} go={go} />
+    </>
+  );
+}
+
+/** The longest run of rest days: the label sits there, clear of every flower. */
 function widestGap(days: readonly boolean[]): { start: number; length: number } {
   let best = { start: 0, length: 0 };
   let start = 0;
@@ -80,7 +87,7 @@ function widestGap(days: readonly boolean[]): { start: number; length: number } 
 /* ---------------- in the earth ---------------- */
 
 function Earth(props: StepProps) {
-  const { answers, session, update, updateSession, breeze, size } = props;
+  const { answers, session, update, updateSession, size } = props;
   const { large } = useGardenUi();
   const week = buildWeek(answers);
   const first = firstWithMoves(answers);
@@ -102,7 +109,7 @@ function Earth(props: StepProps) {
     const on = open.includes(index);
     setMoved((last) => ({ place: order.indexOf(index), count: last.count + 1, folding: on }));
     setOpen(on ? open.filter((item) => item !== index) : [...open, index]);
-    if (!on && index !== chosen) { updateSession({ workout: index }); breeze(); }
+    if (!on && index !== chosen) updateSession({ workout: index });
   };
   // On a short phone the goal alone says why; the rest is one tap away behind the question mark.
   const short = size.height < L.window.mediumFrom;
@@ -113,6 +120,7 @@ function Earth(props: StepProps) {
         <>
           <Planted><LookAhead {...props} /></Planted>
           <Txt role="small" tone="earth" testID="garden-reason">{shortReason(answers, short || large ? 1 : 2)}</Txt>
+          {large ? <KeyButton answers={answers} go={props.go} /> : null}
         </>
       ) : null}
       {first ? (
@@ -133,10 +141,10 @@ function Earth(props: StepProps) {
 function AllResting({ workout, answers, go }: StepProps & { workout: Workout }) {
   const { color } = useGardenUi();
   return (
-    <View style={[s.allResting, corners(P.slip.corners), { backgroundColor: color.paper }]} testID="garden-all-resting">
+    <View style={[s.allResting, { backgroundColor: color.paper }]} testID="garden-all-resting">
       <Txt role="heading" accessibilityRole="header">On hold until checked</Txt>
-      <Txt>{'Every movement we would suggest loads an area you asked us to be careful with, so there is no workout to start yet. Your answers and your garden are kept.'}</Txt>
-      <Txt role="small" tone="soft">{`${workout.resting.length} movements are waiting. Once a clinician has checked it, update this answer and they return.`}</Txt>
+      <Txt>{'Every movement we would suggest loads an area you asked us to be careful with, so there is no workout to start yet. Your answers are kept.'}</Txt>
+      <Txt role="small" tone="soft">{`${workout.resting.length} movements are waiting. Once a clinician has checked it, update this answer and they come back.`}</Txt>
       {needsCheck(answers) ? <QuietButton on="paper" label="Change this answer" onPress={() => go('care-check')} testID="garden-change-care" /> : null}
     </View>
   );
@@ -155,7 +163,8 @@ function Footer({ answers, go }: StepProps) {
 
 export const plan: StepView = {
   window: 0.34,
-  Sky: ({ why }) => <Question title="Your plan" whyLabel="How this plan was made" onWhy={() => why('plan')} />,
+  // A short phone keeps the room for the first workout, whose own sheet says how long it takes.
+  Sky: ({ why, answers, size }) => <Question title="Your plan" lead={size.height < L.window.mediumFrom && firstWithMoves(answers) ? undefined : planLine(answers)} whyLabel="How this plan was made" onWhy={() => why('plan')} />,
   Over, Earth, Footer,
 };
 
@@ -163,17 +172,12 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   stack: { gap: space.s12, marginTop: -space.s6 },
   plot: { position: 'absolute', top: 0, bottom: -P.stake.tuck, alignItems: 'center', justifyContent: 'flex-end' },
-  stake: { alignItems: 'center' },
-  stakeTag: { minWidth: P.stake.minW, paddingHorizontal: P.stake.padX, paddingVertical: P.stake.padY, borderRadius: P.stake.radius },
-  sign: { position: 'absolute', bottom: -space.s2, minHeight: L.target, alignItems: 'center', justifyContent: 'flex-end' },
-  signUp: { position: 'absolute', top: 0, right: L.gutter, minHeight: L.target, justifyContent: 'center' },
-  signBoard: { alignItems: 'center' },
-  signFace: { paddingHorizontal: P.sign.padX, paddingVertical: P.sign.padY, borderWidth: P.sign.edge },
-  signPost: { width: P.sign.postW, height: P.sign.postH },
-  /** At the end of the row the post stands on the outer side, clear of the last flower's label. */
-  signOuter: { alignSelf: 'flex-end', marginRight: space.s20 },
-  signTall: { height: P.sign.postTall },
-  allResting: { padding: P.slip.pad, gap: space.s12 },
+  stake: { minWidth: P.stake.minW, paddingHorizontal: P.stake.padX, paddingVertical: P.stake.padY, borderRadius: P.stake.radius },
+  sign: { position: 'absolute', bottom: P.sign.lift },
+  signUp: { position: 'absolute', top: 0, right: L.gutter },
+  keyHit: { minHeight: L.target, justifyContent: 'center' },
+  signFace: { paddingHorizontal: P.sign.padX, paddingVertical: P.sign.padY, borderWidth: P.hair, borderRadius: P.sign.radius },
+  allResting: { padding: P.slip.pad, borderRadius: P.slip.radius, gap: space.s12, marginTop: space.s14 },
   week: { gap: space.s10 },
   foot: { flexDirection: 'row', gap: space.s10, alignItems: 'center' },
   footStack: { gap: space.s10 },

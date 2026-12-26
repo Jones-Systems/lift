@@ -16,7 +16,7 @@ export type GardenState = Readonly<{
   /** Movements in a session, drawn as leaves on each stem (0 to 7). */
   leaves: number;
   place: Place | null;
-  /** Dumbbells: a pair of round stones. Kettlebell: a watering can. Bands: a climbing vine. Bench: a garden bench. Body: butterflies. */
+  /** Dumbbells: a pair of round stones. Kettlebell: a watering can. Bands: a climbing vine. Bench: a garden bench. Body: feather grass. */
   kit: readonly Kit[];
   /** Areas to go easy on, drawn as canes with soft ties beside the stems (0 to 8). */
   canes: number;

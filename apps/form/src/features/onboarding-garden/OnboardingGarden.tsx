@@ -127,8 +127,10 @@ function Flow({ start, answers, setAnswers }: {
   const foot = sizes[`${step}:foot`] ?? 84;
   const least = height < L.window.mediumFrom ? L.window.short : height < L.window.tallFrom ? L.window.medium * 0.85 : L.window.medium;
   const left = height - top - sky - earth - foot;
+  /** Before anything has been answered the picture is the whole garden in flower: the welcome, and signing back in. */
+  const inviting = step === 'welcome' || (step === 'save' && !answers.goals.length);
   const windowHeight = Math.round(typeof view.window === 'number' ? Math.max(least, height * view.window)
-    : view.window === 'fill' ? Math.max(height * (large ? L.window.bedLarge : L.window.bed), left) : Math.min(L.window.tall + 60, Math.max(least, left)));
+    : inviting || view.window === 'fill' ? Math.max(height * (large ? L.window.bedLarge : L.window.bed), left) : Math.min(L.window.tall + 60, Math.max(least, left)));
   const groundY = top + sky + windowHeight;
   const pageHeight = Math.max(height, groundY + earth + foot);
 
@@ -186,7 +188,7 @@ function Flow({ start, answers, setAnswers }: {
         showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
         onScroll={(event) => { const on = event.nativeEvent.contentOffset.y > space.s12; if (on !== scrolled) setScrolled(on); }}>
         <View style={[s.picture, { height: pageHeight }]} pointerEvents="none">
-          <Garden width={width} height={pageHeight} groundY={groundY} windowHeight={windowHeight} state={garden} scene={step === 'welcome' ? 'welcome' : 'plot'}
+          <Garden width={width} height={pageHeight} groundY={groundY} windowHeight={windowHeight} state={garden} scene={inviting ? 'welcome' : 'plot'}
             breeze={breeze} burst={burst} shower={step === 'body' ? garden.water : 0} clear={clear} reduceMotion={reduceMotion} />
         </View>
         <View key={step} testID={`garden-step-${step}`} style={{ paddingTop: top }}>

@@ -3,20 +3,18 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { PartMark } from '../garden/FlowerMark';
 import { leavesFor, MINUTES, URGENT_SIGNS } from '../model';
 import type { StepProps } from '../steps/types';
-import { font, layout as L, space, type as T } from '../tokens';
+import { font, space, type as T } from '../tokens';
 import { ActButton, QuietButton, Seed, Sheet, Txt, useGardenUi } from '../ui';
 import { plan as P } from './plantokens';
 import { movements } from './words';
 
 type View_ = 'choose' | 'unwell' | 'change';
-const TITLE: Record<View_, string> = { choose: 'That’s all right', unwell: 'Then rest today', change: 'Let’s make it fit you' };
+const TITLE: Record<View_, string> = { choose: 'What would help?', unwell: 'Rest today', change: 'Change this workout' };
 const OPENERS = ['Is this too much for a first week?', 'Can we leave out one movement?', 'What if I only have ten minutes?', 'I’m nervous about starting'] as const;
 
 export function HelpSheet({ visible, onClose, answers, update, go }: { visible: boolean; onClose: () => void } & Pick<StepProps, 'answers' | 'update' | 'go'>) {
-  const { clear } = useGardenUi();
   const [view, setView] = useState<View_>('choose');
   const [shorter, setShorter] = useState(false);
   const close = () => { onClose(); setView('choose'); };
@@ -27,9 +25,9 @@ export function HelpSheet({ visible, onClose, answers, update, go }: { visible: 
     <Sheet visible={visible} title={TITLE[view]} onClose={close} testID="garden-help">
       {view === 'choose' ? (
         <>
-          <Txt>What would help most right now? Nothing is lost while you decide.</Txt>
-          <Seed index={0} title="I’m not feeling well" detail="Or something hurts" chosen={false} mark={<PartMark part="rain" size={L.seed.glyph} clear={clear} />} onPress={() => setView('unwell')} testID="garden-help-unwell" />
-          <Seed index={1} title="This isn’t right for me" detail="Make it shorter, swap something, or ask" chosen={false} mark={<PartMark part="sprout" size={L.seed.glyph} clear={clear} />} onPress={() => setView('change')} testID="garden-help-change" />
+          <Txt>Your plan stays as it is while you decide.</Txt>
+          <Seed index={0} title="I’m not feeling well" detail="Or something hurts" chosen={false} onPress={() => setView('unwell')} testID="garden-help-unwell" />
+          <Seed index={1} title="This isn’t right for me" detail="Make it shorter, swap something, or ask" chosen={false} onPress={() => setView('change')} testID="garden-help-change" />
         </>
       ) : null}
       {view === 'unwell' ? <Unwell onRest={() => { close(); go('save'); }} onBack={() => setView('choose')} /> : null}
@@ -53,7 +51,7 @@ function Unwell({ onRest, onBack }: { onRest: () => void; onBack: () => void }) 
   const { color } = useGardenUi();
   return (
     <>
-      <Txt>Stop here and take it easy. Your plan will be just as you left it, and there is nothing to catch up on.</Txt>
+      <Txt>Stop here for today. Your plan stays as you left it, and there is nothing to catch up on.</Txt>
       <Txt role="strong">Stop exercising and call 911 or go to an emergency department if you have any one of these:</Txt>
       {URGENT_SIGNS.map((sign) => (
         <View key={sign} style={s.sign}>
@@ -97,5 +95,5 @@ const s = StyleSheet.create({
   sign: { flexDirection: 'row', gap: space.s10 },
   signMark: { paddingTop: space.s2 },
   coach: { gap: space.s10, marginTop: space.s4 },
-  input: { minHeight: P.help.input, borderRadius: P.help.inputRadius, borderTopLeftRadius: space.s8, padding: P.help.inputPad, borderWidth: P.hair, textAlignVertical: 'top' },
+  input: { minHeight: P.help.input, borderRadius: P.help.inputRadius, padding: P.help.inputPad, borderWidth: P.hair, textAlignVertical: 'top' },
 });

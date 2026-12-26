@@ -57,31 +57,20 @@ export const CaneArt = ({ tall }: { tall: number }) => <>
 export const TieArt = ({ half }: { half: number }) => { const a = half, d = `M${-a - 2.4} -1.8Q${-a} -0.6 ${-a + 2.4} -1.8L${a - 2.4} 1.8Q${a} 3 ${a + 2.4} 1.8M${-a - 2.4} 1.4Q${-a} 2.6 ${-a + 2.4} 1.4L${a - 2.4} -1.8Q${a} -0.8 ${a + 2.4} -2M0.2 0C0.8 2 -0.4 3.4 0.6 5.6`; return <>
   <Path d={d} stroke={tones.twineDeep} strokeWidth={1.9} strokeLinecap="round" fill="none" /><Path d={d} stroke={tones.twine} strokeWidth={1.1} strokeLinecap="round" fill="none" /></>; };
 
-/** A small butterfly at rest, seen from the side with its wings closed. About 16 wide, feet on y = 0. */
-export const ButterflyWing = ({ sort }: { sort: number }) => { const [main, lit] = sort ? [tones.wingB, tones.wingBLit] : [tones.wing, tones.wingLit]; return <>
-  <Path d="M-0.6 -2C-3.6 -7 -5.6 -13 -4.4 -17.4C0.4 -18.6 7 -15.4 9.6 -10.6C8 -7 4 -3.6 -0.6 -2Z" fill={main} /><Path d="M-0.4 -2C4 -4.6 9 -8 11.4 -6.6C13.4 -4 11 0.8 7 1.6C4 1.6 1 -0.2 -0.4 -2Z" fill={lit} />
-  <Path d="M-4.4 -17.4C0.4 -18.6 7 -15.4 9.6 -10.6C5.6 -13 0.6 -15.6 -4.4 -17.4Z" fill={tones.wingEdge} opacity={0.75} /><Path d="M-0.6 -2.4L1.4 -14.6M-0.4 -2.4L5.4 -12M0.4 -2L9.6 -5.6M0.4 -1.8L8.4 0" stroke={tones.wingEdge} strokeWidth={0.5} strokeLinecap="round" opacity={0.6} /><Path d={dots([[2.4, -11.6], [8, -4.6]])} stroke={tones.wingEdge} strokeWidth={1.7} strokeLinecap="round" opacity={0.7} />
-</>; };
-export const ButterflyBody = () => <Path d="M-5 -3.4L3.6 -1.4M-5 -3.4C-6.6 -5.4 -8 -7 -10 -7.6M-5 -3.4C-7 -4.6 -8.8 -5 -10.6 -4.6M-2 -2.4L-2.6 0M0 -2L0.4 0" stroke={tones.body} strokeWidth={0.9} strokeLinecap="round" fill="none" />;
-export const ButterflyArt = ({ sort }: { sort: number }) => <><ButterflyWing sort={sort} /><ButterflyBody /></>;
-
-/** A robin facing left at rest, about 36 long, feet on y = 0. */
-export const RobinArt = () => <>
-  <Shade id="robin-back" x0={-6} y0={-28} x1={8} y1={-6} stops={[[0, tones.robinBack], [1, tones.robinWing]]} /><Shade id="robin-breast" x0={-12} y0={-22} x1={-3} y1={-6} stops={[[0, tones.robinBreastLit], [1, tones.robinBreast]]} />
+/** A small bird facing left at rest, about 36 long, feet on y = 0. */
+export const BirdArt = () => <>
+  <Shade id="bird-back" x0={-6} y0={-28} x1={8} y1={-6} stops={[[0, tones.birdBack], [1, tones.birdWing]]} /><Shade id="bird-breast" x0={-12} y0={-22} x1={-3} y1={-6} stops={[[0, tones.birdBreastLit], [1, tones.birdBreast]]} />
   <Path d="M-1.8 -4L-2.6 -0.4M2 -4L1.8 -0.4M-5 0L-0.8 -0.2M-0.4 0L4 -0.2" stroke={tones.beak} strokeWidth={0.8} strokeLinecap="round" />
-  <Path d="M8 -12.6L22.6 -13.4L22.4 -10.8L9.4 -8Z" fill={tones.robinWing} />
-  <Path d="M-11.6 -21C-11.6 -25.6 -8 -28.4 -4 -28C0.6 -27.6 2.6 -23.6 5.4 -20C9 -16 12 -12.6 11 -9.4C9.6 -5.4 4.6 -3.2 -0.4 -3.2C-6 -3.4 -10.4 -8 -11.8 -14C-12.4 -17 -12 -19 -11.6 -21Z" fill="url(#robin-back)" />
-  <Path d="M-8.6 -7.4C-5 -5.8 0.6 -5.8 4.4 -7.4C3.8 -4.4 1.6 -3.2 -0.8 -3.2C-4 -3.2 -6.8 -4.8 -8.6 -7.4Z" fill={tones.robinBelly} />
-  <Path d="M-11.4 -23C-8.6 -25.4 -4.4 -24.6 -3 -21.6C-1.6 -18 -1.8 -12 -4 -8C-7.4 -6.4 -10.4 -9.6 -11.7 -14C-12.6 -17.6 -12.2 -21 -11.4 -23Z" fill={tones.robinGrey} /><Path d="M-11.5 -22.6C-9 -24.4 -5.6 -23.8 -4.3 -21.2C-3 -18 -3.2 -12.4 -5.2 -8.8C-8 -7.8 -10.6 -10.4 -11.7 -14C-12.6 -17.6 -12.2 -21 -11.5 -22.6Z" fill="url(#robin-breast)" />
-  <Path d="M0.6 -19C5.4 -18.6 10 -14 13.4 -9.6C8 -8.4 1.4 -10 0 -14.6C-0.4 -16.4 -0.2 -18 0.6 -19Z" fill={tones.robinWing} /><Path d="M2.4 -15C5.4 -13 8.6 -11 12 -9.8M3 -12.4C5 -11.2 7.4 -10 9.6 -9.4" stroke={tones.robinBack} strokeWidth={0.7} strokeLinecap="round" fill="none" />
+  <Path d="M8 -12.6L22.6 -13.4L22.4 -10.8L9.4 -8Z" fill={tones.birdWing} />
+  <Path d="M-11.6 -21C-11.6 -25.6 -8 -28.4 -4 -28C0.6 -27.6 2.6 -23.6 5.4 -20C9 -16 12 -12.6 11 -9.4C9.6 -5.4 4.6 -3.2 -0.4 -3.2C-6 -3.4 -10.4 -8 -11.8 -14C-12.4 -17 -12 -19 -11.6 -21Z" fill="url(#bird-back)" />
+  <Path d="M-8.6 -7.4C-5 -5.8 0.6 -5.8 4.4 -7.4C3.8 -4.4 1.6 -3.2 -0.8 -3.2C-4 -3.2 -6.8 -4.8 -8.6 -7.4Z" fill={tones.birdBelly} />
+  <Path d="M-11.4 -23C-8.6 -25.4 -4.4 -24.6 -3 -21.6C-1.6 -18 -1.8 -12 -4 -8C-7.4 -6.4 -10.4 -9.6 -11.7 -14C-12.6 -17.6 -12.2 -21 -11.4 -23Z" fill={tones.birdGrey} /><Path d="M-11.5 -22.6C-9 -24.4 -5.6 -23.8 -4.3 -21.2C-3 -18 -3.2 -12.4 -5.2 -8.8C-8 -7.8 -10.6 -10.4 -11.7 -14C-12.6 -17.6 -12.2 -21 -11.5 -22.6Z" fill="url(#bird-breast)" />
+  <Path d="M0.6 -19C5.4 -18.6 10 -14 13.4 -9.6C8 -8.4 1.4 -10 0 -14.6C-0.4 -16.4 -0.2 -18 0.6 -19Z" fill={tones.birdWing} /><Path d="M2.4 -15C5.4 -13 8.6 -11 12 -9.8M3 -12.4C5 -11.2 7.4 -10 9.6 -9.4" stroke={tones.birdBack} strokeWidth={0.7} strokeLinecap="round" fill="none" />
   <Path d="M-11.3 -23L-15.6 -21.4L-11.6 -20.6Z" fill={tones.beak} /><Path d="M-7.6 -23.6h0.01" stroke={tones.beak} strokeWidth={2} strokeLinecap="round" />
 </>;
 
-/** A spade left standing in the soil; the robin's perch. 62 tall. */
-export const SpadeArt = () => <>
-  <Path d="M0 -8L0 -55" stroke={tones.wood} strokeWidth={3.2} strokeLinecap="round" /><Path d="M-0.9 -10L-0.9 -54" stroke={tones.woodLit} strokeWidth={0.9} strokeLinecap="round" /><Path d="M-7 -62H7M-6 -61C-6 -56 -3 -54.6 0 -54C3 -54.6 6 -56 6 -61" stroke={tones.woodDeep} strokeWidth={2.6} strokeLinecap="round" fill="none" />
-  <Path d="M-1.8 -20L1.8 -20L2.4 -14L9.4 -14L8.8 6C5 11 -5 11 -8.8 6L-9.4 -14L-2.4 -14Z" fill={tones.iron} /><Path d="M0 -14L9.4 -14L8.8 6C6 9.6 3 10 0 10Z" fill={tones.ironDeep} opacity={0.7} />
-</>;
+/** A slim weathered post, 46 tall: the bird's perch when there is neither a bench nor a stone. */
+export const PostArt = () => <><Path d="M-2.2 4L-1.9 -45L0 -46.4L1.9 -45L2.2 4Z" fill={tones.wood} /><Path d="M0.4 4L0.5 -46L1.9 -45L2.2 4Z" fill={tones.woodDeep} opacity={0.7} /><Path d="M-0.8 -40V-8" stroke={tones.woodLit} strokeWidth={0.6} strokeLinecap="round" opacity={0.8} /></>;
 
 export const PuddleArt = ({ big }: { big: boolean }) => { const w = big ? 34 : 24; return <><Path d={str(smooth([[-w, 0.6], [-w * 0.7, -2.6], [-w * 0.1, -3.4], [w * 0.6, -2.8], [w, 0], [w * 0.62, 2.8], [-w * 0.3, 3.4]], true))} fill={tones.puddle} /><Path d={str(smooth([[-w * 0.66, -0.8], [-w * 0.1, -1.9], [w * 0.36, -1.4], [-w * 0.1, -0.4]], true))} fill={tones.puddleLit} /></>; };
 /** Dew: a glint of water on a leaf, no more than a highlight. */
