@@ -88,7 +88,7 @@
   .sw-hero h1{margin-bottom:38px;font-size:clamp(38px,12vw,72px)}
   .sw-hero-copy{padding-block:0 0}
   .sw-hero-copy .sw-actions{margin-bottom:12px;gap:8px 18px}
-  .variant-second-wind .v-header{gap:10px 4px}
+  .variant-second-wind .v-header{gap:0;padding-top:12px}.variant-second-wind .v-header nav{padding-top:0;border-top:0}
   .sw-hero-art{position:relative;inset:auto;z-index:0;order:2;height:440px;aspect-ratio:auto;margin-top:-30px}
   .sw-window{width:482px;height:460px;margin-left:calc(50% - 262px)}
   .sw-floor{inset:auto 0 0;height:74px}
