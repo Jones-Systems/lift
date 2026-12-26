@@ -150,7 +150,7 @@ export const TOPICS: Readonly<Record<TopicId, Topic>> = {
     ],
   },
   look: {
-    caption: 'Twice as far away looks half as big.', ask: 'Why this matters',
+    caption: 'Twice as far looks half as big.', ask: 'Why this matters',
     cards: [
       { id: 'far', kind: 'works', title: 'Your phone won’t be in your hand', body: 'Mid-workout it’s on the floor or across the room. Letters that look fine up close shrink with every step back. Pull the tab to try.', pose: 1 },
       { id: 'anytime', kind: 'plans', title: 'Change it whenever you like', body: 'The Aa button at the top switches the look on any page. Your phone’s own text size works as well.', pose: 0 },

@@ -74,7 +74,7 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
   const sheet = book.easy ? paint.white : scene.mood.sheet;
   const main = MAIN_LABEL[page] ?? 'Carry on';
   const footer = page === 'save' || page === 'first' ? null : (
-    <View style={[s.footer, { paddingBottom: insets.bottom + sp.s12, backgroundColor: sheet }]}>
+    <View style={[s.footer, book.small && s.bodySmall, { paddingBottom: insets.bottom + sp.s12, backgroundColor: sheet }]}>
       <View style={shortFooter ? s.footerRow : null}>
         <View style={shortFooter ? s.flex : null}><PaperButton label={ready.ready ? main : ready.reason} disabled={!ready.ready} onPress={() => go(nextPage(page, answers))} testID="why-continue" /></View>
         {SKIPPABLE.has(page) ? <PaperButton kind="quiet" label={shortFooter ? 'Skip' : 'Skip this one'} onPress={skip} testID="why-skip" /> : null}
@@ -93,7 +93,7 @@ function Book({ start, answers, setAnswers }: { start: PageId; answers: Answers;
           {page === 'welcome' ? <View style={s.hero}><T role="hero" accessibilityRole="header">Strong is for everyday things.</T></View> : null}
         </Stage>
         <PageSlide pageKey={page} direction={direction}>
-          <View style={s.body} testID={`why-page-${page}`}><PageBody {...props} /></View>
+          <View style={[s.body, book.small && s.bodySmall]} testID={`why-page-${page}`}><PageBody {...props} /></View>
         </PageSlide>
         {footerInScroll ? footer : null}
       </ScrollView>
@@ -136,6 +136,7 @@ const s = StyleSheet.create({
   round: { width: geo.tap, height: geo.tap, borderRadius: geo.tap / 2, alignItems: 'center', justifyContent: 'center' },
   roundPaper: { backgroundColor: paint.glass },
   pressed: { backgroundColor: paint.soft },
+  bodySmall: { paddingHorizontal: geo.gutterSmall },
   aa: { fontSize: type.title.fontSize, lineHeight: type.title.lineHeight },
   wordmark: { paddingHorizontal: sp.s8 },
   footerRow: { flexDirection: 'row-reverse', alignItems: 'center' },

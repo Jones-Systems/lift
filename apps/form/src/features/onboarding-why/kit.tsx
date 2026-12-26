@@ -235,8 +235,9 @@ function PaperEdge({ color }: { color: string }) {
 
 /** Drag it, tap it, or use arrow keys: the tab is wired straight to the picture's mechanism. */
 export function PullTab({ def, p }: { def: { label: string; from: string; to: string }; p: SharedValue<number> }) {
-  const { reduce } = useBook();
-  const travel = geo.tab.travel;
+  const { reduce, small } = useBook();
+  const travel = small ? geo.tab.smallTravel : geo.tab.travel;
+  const width = small ? geo.tab.smallWidth : geo.tab.width;
   const start = useRef(0);
   const moved = useRef(false);
   const [end, setEnd] = useState(1);
@@ -260,15 +261,15 @@ export function PullTab({ def, p }: { def: { label: string; from: string; to: st
     if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') { event.preventDefault(); nudge(-0.25); }
   } } : null;
   return (
-    <View style={s.tabTrack} pointerEvents="box-none">
+    <View style={[s.tabTrack, { width: width + travel }]} pointerEvents="box-none">
       <View pointerEvents="none" style={s.tabSlot} />
       <Reanimated.View style={slide} {...pan.panHandlers}>
         <Pressable testID="why-pull" accessibilityRole="adjustable" accessibilityLabel={def.label} accessibilityHint="Moves the picture"
           accessibilityValue={{ min: 0, max: 100, now: Math.round(end * 100), text: end > 0.5 ? def.to : def.from }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]}
           onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'activate') flip(); else nudge(event.nativeEvent.actionName === 'increment' ? 0.25 : -0.25); }}
-          onPress={() => { if (!moved.current) flip(); }} {...web} style={({ pressed }) => [s.tab, pressed && s.tabPressed]}>
-          <Svg width={16} height={22} viewBox="0 0 16 22"><Path d="M3 3v16M8 3v16M13 3v16" stroke={paint.rustPale} strokeWidth={2.4} strokeLinecap="round" /></Svg>
+          onPress={() => { if (!moved.current) flip(); }} {...web} style={({ pressed }) => [s.tab, { width }, pressed && s.tabPressed]}>
+          {small ? null : <Svg width={16} height={22} viewBox="0 0 16 22"><Path d="M3 3v16M8 3v16M13 3v16" stroke={paint.rustPale} strokeWidth={2.4} strokeLinecap="round" /></Svg>}
           <Text style={s.tabText} maxFontSizeMultiplier={1.2}>Pull</Text>
         </Pressable>
       </Reanimated.View>
@@ -353,13 +354,13 @@ export function AnswerCard({ title, label = title, detail, art, on, multi, onPre
         <T role={tile && book.small ? 'label' : 'strong'} align={tile ? 'center' : undefined}>{title}</T>
         {detail ? <T role="small" tone="soft" align={tile ? 'center' : undefined}>{detail}</T> : null}
       </View>
-      <Ear on={on} />
+      <Ear on={on} size={tile && book.small ? geo.card.earSmall : geo.card.ear} />
     </Pressable>
   );
 }
 
 /** The turned-down corner with its tick. */
-export function Ear({ on }: { on: boolean }) {
+export function Ear({ on, size = geo.card.ear }: { on: boolean; size?: number }) {
   const { reduce } = useBook();
   const sheet = useContext(SheetColor);
   const v = useSharedValue(on ? 1 : 0);
@@ -367,7 +368,7 @@ export function Ear({ on }: { on: boolean }) {
   const style = useAnimatedStyle(() => ({ transform: [{ scale: Math.max(0.001, v.value) }] }));
   return (
     <Reanimated.View pointerEvents="none" style={[s.ear, style]}>
-      <Svg width={geo.card.ear} height={geo.card.ear} viewBox="0 0 38 38" style={s.visible}>
+      <Svg width={size} height={size} viewBox="0 0 38 38" style={s.visible}>
         <Path d="M0 -2H40V38Z" fill={sheet} />
         <Path d="M0 0L38 38H12Q0 38 0 26Z" fill={paint.shadow} transform="translate(-2 2)" />
         <Path d="M0 0L38 38H12Q0 38 0 26Z" fill={paint.action} />
@@ -453,10 +454,10 @@ const s = StyleSheet.create({
   canvas: { position: 'absolute', bottom: 0, overflow: 'visible' },
   controls: { zIndex: 1 },
   edge: { position: 'absolute', left: 0, right: 0, bottom: geo.bleed, height: geo.edge },
-  tabTrack: { position: 'absolute', right: sp.s16, bottom: 0, width: geo.tab.width + geo.tab.travel, height: geo.tab.height + sp.s4, justifyContent: 'center' },
+  tabTrack: { position: 'absolute', right: sp.s16, bottom: 0, height: geo.tab.height + sp.s4, justifyContent: 'center' },
   tabSlot: { position: 'absolute', left: sp.s8, right: sp.s8, bottom: sp.s6, height: sp.s4, borderRadius: sp.s4, backgroundColor: paint.inkSlot },
   tab: {
-    width: geo.tab.width, height: geo.tab.height, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s6, backgroundColor: paint.rust,
+    height: geo.tab.height, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp.s6, backgroundColor: paint.rust,
     borderTopLeftRadius: sp.s8, borderBottomLeftRadius: sp.s8, borderTopRightRadius: sp.s24, borderBottomRightRadius: sp.s24, boxShadow: '0 3px 0 #7e3317, 0 6px 12px #193d3833',
   },
   tabPressed: { backgroundColor: paint.rustDeep },
@@ -475,7 +476,7 @@ const s = StyleSheet.create({
   quiet: { minHeight: geo.tap, alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp.s16 },
   card: { boxShadow: '0 3px 0 #193d381f' },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, minHeight: geo.card.minHeight, paddingLeft: sp.s10, paddingRight: sp.s10, paddingVertical: sp.s8 },
-  cardTile: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignItems: 'center', justifyContent: 'center', gap: sp.s4, minHeight: geo.gridCard.minHeight, paddingHorizontal: sp.s4, paddingVertical: sp.s8 },
+  cardTile: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignItems: 'center', justifyContent: 'center', gap: sp.s4, minHeight: geo.gridCard.minHeight, paddingHorizontal: sp.s2, paddingVertical: sp.s8 },
   tileText: { alignSelf: 'stretch' },
   ear: { position: 'absolute', top: -geo.strokeOn, right: -geo.strokeOn, transformOrigin: 'top right' },
   chip: { minHeight: geo.tap, flexDirection: 'row', alignItems: 'center', gap: sp.s6, paddingHorizontal: sp.s16, paddingVertical: sp.s8, borderWidth: geo.stroke, boxShadow: '0 2px 0 #193d381f' },
