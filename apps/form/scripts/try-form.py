@@ -173,7 +173,11 @@ def native_build(target, *, sdk, destination, env, settings):
         package.extractall(source, filter='data')
     archive.unlink()
     app = source / 'apps/form'
-    env = {**os.environ, **env, 'CI': '1', 'EXPO_NO_TELEMETRY': '1', 'EXPO_NO_DOTENV': '1',
+    # Metro's cache lives in TMPDIR and ignores changed EXPO_PUBLIC_ values, so a shared one can put another
+    # build's server address and switches in this app.
+    temporary = work / 'tmp'
+    shutil.rmtree(temporary, ignore_errors=True)
+    env = {**os.environ, **env, 'TMPDIR': str(private(temporary)), 'CI': '1', 'EXPO_NO_TELEMETRY': '1', 'EXPO_NO_DOTENV': '1',
            'COCOAPODS_DISABLE_STATS': 'true', 'EXPO_PRECOMPILED_FLAVOR': 'release',
            'FORM_BUILD_SHA': capture(['git', 'rev-parse', 'HEAD'], cwd=ROOT)}
     gate = shutil.which('build-gate')
@@ -197,7 +201,7 @@ def native_build(target, *, sdk, destination, env, settings):
 
 def discard_build(target):
     """Free about 3 GB; every build starts from a fresh copy, so nothing here is reused."""
-    for name in ('source', 'DerivedData'):
+    for name in ('source', 'DerivedData', 'tmp'):
         shutil.rmtree(HOME / target / name)
 
 
