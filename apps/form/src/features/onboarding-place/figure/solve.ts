@@ -80,7 +80,18 @@ export function anglesOf(p: readonly number[]): number[] {
   ];
 }
 
-/** Mixes two poses; rotations take the short way. */
+/** A hand seen from its own shoulder: how far the arm is raised (0 by the side, 90 ahead, 180 overhead) and how long it reaches. */
+function raised(p: readonly number[], hand: number): [number, number] {
+  'worklet';
+  const [sx, sy] = shoulderAt(p[0], p[1], p[2], p[3]);
+  const dx = p[hand] - sx;
+  const dy = p[hand + 1] - sy;
+  let up = p[2] + p[3] - Math.atan2(-dx, dy) / RAD;
+  up -= Math.floor((up + 90) / 360) * 360;
+  return [up, Math.hypot(dx, dy)];
+}
+
+/** Mixes two poses. Rotations take the short way; arms swing round the shoulder through the front, never through the face. */
 export function mixPose(from: readonly number[], to: readonly number[], amount: number): number[] {
   'worklet';
   const out: number[] = [];
@@ -88,6 +99,22 @@ export function mixPose(from: readonly number[], to: readonly number[], amount: 
     let step = to[i] - from[i];
     if (TURNS.includes(i)) step -= Math.round(step / 360) * 360;
     out.push(from[i] + step * amount);
+  }
+  const [sx, sy] = shoulderAt(out[0], out[1], out[2], out[3]);
+  for (const hand of [11, 14]) {
+    // A hand that keeps its place (on the floor, a bench or a wall) simply stays there.
+    if (Math.hypot(to[hand] - from[hand], to[hand + 1] - from[hand + 1]) < 2) continue;
+    const a = raised(from, hand);
+    const b = raised(to, hand);
+    const way = turn(0, a[1] + (b[1] - a[1]) * amount, out[2] + out[3] - (a[0] + (b[0] - a[0]) * amount));
+    out[hand] = sx + way[0];
+    out[hand + 1] = sy + way[1];
+    // The hand turns with the arm rather than the short way round.
+    const start = from[2] + from[3] - a[0];
+    const swing = to[2] + to[3] - b[0] - start;
+    let extra = to[hand + 2] - from[hand + 2] - swing;
+    extra -= Math.round(extra / 360) * 360;
+    out[hand + 2] = from[hand + 2] + (swing + extra) * amount;
   }
   return out;
 }

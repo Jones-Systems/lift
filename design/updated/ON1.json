@@ -26,7 +26,7 @@
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=light"
     },
     {
-      "title": "What you want strength for",
+      "title": "What matters to you",
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=hopes"
     },
     {
@@ -40,6 +40,18 @@
     {
       "title": "Where you’ll move",
       "path": "?gallery=1&page=onboarding-place&chrome=0&state=place"
+    },
+    {
+      "title": "At home",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=place-home"
+    },
+    {
+      "title": "Outside",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=place-outside"
+    },
+    {
+      "title": "At a gym",
+      "path": "?gallery=1&page=onboarding-place&chrome=0&state=place-gym"
     },
     {
       "title": "What equipment is there",

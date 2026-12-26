@@ -14,7 +14,7 @@ import { FIGURE_CANVAS as CANVAS } from './figure/figureTokens';
 import { Lab } from './Lab';
 import { PERSON_FEET, PERSON_HEIGHT, PERSON_OUTDOORS, s, size } from './layout.tokens';
 import {
-  areaWords, buildFirstWorkout, DAY_NAMES, FIRST_ANSWERS, nextDay, onHold, ready, SAMPLE_ANSWERS, STEPS, STEP_IDS, type Answers, type GearId, type MoveId, type Prop, type FirstWorkout, type Slot, type StepId, usesWeight,
+  areaWords, buildFirstWorkout, DAY_NAMES, FIRST_ANSWERS, nextDay, onHold, ready, SAMPLE_ANSWERS, STEPS, STEP_IDS, type Answers, type GearId, type MoveId, type Place, type Prop, type FirstWorkout, type Slot, type StepId, usesWeight, withPlace,
 } from './model';
 import { AboutYou, Evening, GearShelf, Gentle, GentleCheck, Hopes, Keep, LanternRow, LightChoice, PlaceChoice, PlanStage, Trail, Week, daysLine } from './moments';
 import { groundOf, paletteAt, wallOf, type Palette } from './paletteTokens';
@@ -31,7 +31,8 @@ import { GEAR_REPLY, HOPE_REPLY, PLACE_REPLY, TRAIL_REPLY, type InfoId } from '.
 type Sub = 'check' | 'rest' | 'done' | 'begin' | null;
 type Sheet = { kind: 'info'; id: InfoId } | { kind: 'plan'; slot: Slot | null } | { kind: 'reasons' } | { kind: 'door' } | null;
 
-const LINKS: Readonly<Record<string, { step: StepId; sub: Sub }>> = {
+const LINKS: Readonly<Record<string, { step: StepId; sub: Sub; place?: Place }>> = {
+  'place-home': { step: 'place', sub: null, place: 'home' }, 'place-outside': { step: 'place', sub: null, place: 'outside' }, 'place-gym': { step: 'place', sub: null, place: 'gym' },
   'gentle-check': { step: 'gentle', sub: 'check' }, 'gentle-rest': { step: 'gentle', sub: 'rest' },
   'evening-done': { step: 'evening', sub: 'done' }, 'evening-begin': { step: 'evening', sub: 'begin' },
 };
@@ -51,10 +52,10 @@ export function OnboardingPlace({ initialStep }: { initialStep?: string }) {
 }
 
 function Flow({ initialStep }: { initialStep?: string }) {
-  const link = LINKS[initialStep ?? ''] ?? { step: STEP_IDS.includes(initialStep as StepId) ? (initialStep as StepId) : 'welcome', sub: null };
+  const link: { step: StepId; sub: Sub; place?: Place } = LINKS[initialStep ?? ''] ?? { step: STEP_IDS.includes(initialStep as StepId) ? (initialStep as StepId) : 'welcome', sub: null };
   const [index, setIndex] = useState(() => STEP_IDS.indexOf(link.step));
   const [sub, setSub] = useState<Sub>(link.sub);
-  const [a, setA] = useState<Answers>(() => sampleFor(link.step, link.sub));
+  const [a, setA] = useState<Answers>(() => (link.place ? withPlace(sampleFor(link.step, link.sub), link.place) : sampleFor(link.step, link.sub)));
   const [reply, setReply] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [at, setAt] = useState(0);
@@ -75,8 +76,9 @@ function Flow({ initialStep }: { initialStep?: string }) {
   const mood = useMemo(() => ({ p, place, calm, big, short }), [p, place, calm, big, short]);
   const plan = useMemo(() => buildFirstWorkout(a), [a]);
   const screen = sub ? `${step.id}-${sub}` : step.id;
+  const shown = step.id === 'place' && a.place ? `place-${a.place}` : screen;
 
-  useEffect(() => { announce(screen); }, [screen]);
+  useEffect(() => { announce(shown); }, [shown]);
 
   const update = useCallback((patch: Partial<Answers>, words?: string) => {
     setA((current) => ({ ...current, ...patch }));

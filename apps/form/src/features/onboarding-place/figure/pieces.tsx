@@ -126,12 +126,12 @@ export function Coming({ leaving, calm, first, lift = 0, children }: { leaving: 
 type Spot = { row: number; at: readonly [number, number]; r: number };
 /** Where each area sits on the body, in the rest-pose coordinates of the piece it rides on. */
 const SPOTS: Readonly<Record<Exclude<InjuryArea, 'other'>, Spot>> = {
-  neck: { row: 2, at: [-1, -60], r: 17 },
-  shoulder: { row: 3, at: [0, -52], r: 19 },
+  neck: { row: 2, at: [-1.5, -63], r: 14 },
+  shoulder: { row: 3, at: [0.5, -46], r: 18 },
   'upper-back': { row: 1, at: [-8, -44], r: 22 },
   'lower-back': { row: 1, at: [-8, -12], r: 21 },
-  'elbow-wrist': { row: 4, at: [0, -4], r: 23 },
-  hip: { row: 0, at: [0, 2], r: 22 },
+  'elbow-wrist': { row: 4, at: [0, -10], r: 19 },
+  hip: { row: 0, at: [-1, 8], r: 20 },
   knee: { row: 10, at: [2, 48], r: 20 },
   'ankle-foot': { row: 11, at: [4, 92], r: 20 },
 };
