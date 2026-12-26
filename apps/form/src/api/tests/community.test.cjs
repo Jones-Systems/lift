@@ -262,6 +262,8 @@ for (const extra of [{ metadata: { accountId: M } }, { metadata: [{ healthNotes:
   { total_workout_minutes: 45 }, { lastExercise: 'squat' }, { durationSec: 20 }, { minutes: 5 },
   { painLevel: 3 }, { medicalNotes: 'private' }, { sleepHours: 8 }, { restingHeartRate: 65 },
   { calories: 100 }, { bodyFat: 20 },
+  ...['bodyweightKg', 'latitude', 'longitude', 'lat', 'lng', 'lon', 'geo', 'coord', 'coordinates', 'gps', 'geolocation']
+    .map(name => ({ metadata: [{ details: { [name]: 42 } }] })),
   { metadata: { details: [{ user_id: M }] } }]) {
   test(`group extensions cannot conceal disclosures: ${JSON.stringify(extra)}`, async () => {
     const f = await fixture(() => [{ ...group(), ...extra }]);

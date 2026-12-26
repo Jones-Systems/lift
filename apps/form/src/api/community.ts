@@ -183,12 +183,13 @@ const reactionInput = exact({ active: boolean, reaction: enumeration(['cheer', '
 const knownNames: ReadonlySet<string> = new Set(names);
 /** Fields that would link a person to something outside their group, or disclose it, whatever they are called next. */
 const personal = /^(?:id|key|generation|account|alias|birth|birthdate|birthday|dob|age|sex|gender|name|address|location|region|contact|email|phone|recipient|reporter|sponsor|token|user|username|voter)s?$/i;
-const health = /^(?:biometric|body|bodies|weight|height|bmi|injury|injuries|pain|medical|medication|diagnosis|health|sleep|heart|pulse|blood|calorie|nutrition|measurement|scan)s?$/i;
+const location = /^(?:latitude|longitude|lat|lng|lon|geo|geolocation|geohash|coord|coordinate|gps|altitude|postcode|zipcode)s?$/i;
+const health = /^(?:biometric|body|bodies|bodyweight|weight|height|bmi|injury|injuries|pain|medical|medication|diagnosis|health|sleep|heart|pulse|blood|calorie|nutrition|measurement|scan)s?$/i;
 const training = /^(?:training|workout|exercise|minute|duration|session|plan|adherence|streak|participation|movement|assessment|lift|set|rep|repetition|load|distance|step)s?$/i;
 function namesDisclosure(name: string) {
   const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z]{2,})/g, '$1 $2');
   return knownNames.has(name) || namesIdentity(name) || words.split(/[^A-Za-z]+/).some(word =>
-    personal.test(word) || health.test(word) || training.test(word));
+    personal.test(word) || location.test(word) || health.test(word) || training.test(word));
 }
 /** Walk even the subtrees we drop. The response size cap bounds breadth, and this bound also stops cycles. */
 function checkExtension(name: string, value: unknown, depth = 0): void {
