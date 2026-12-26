@@ -22,15 +22,29 @@ final class MovementPoseDetector {
 
   /// The most prominent person (largest skeleton extent weighted by confidence) for one upright frame.
   func detect(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, timestampSec: Double) -> MovementPoseFrame {
+    observe(pixelBuffer, orientation: orientation, timestampSec: timestampSec).pose
+  }
+
+  /// Report ambiguity without passing landmarks from a different person into the preview window.
+  func detectForPreview(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, timestampSec: Double)
+    -> (pose: MovementPoseFrame, singleSubject: Bool?) {
+    let observation = observe(pixelBuffer, orientation: orientation, timestampSec: timestampSec)
+    if observation.count > 1 { return (.empty(timestampSec), false) }
+    return (observation.pose, observation.pose.joints.isEmpty ? nil : true)
+  }
+
+  private func observe(_ pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation, timestampSec: Double)
+    -> (pose: MovementPoseFrame, count: Int) {
     let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation, options: [:])
     do {
       try handler.perform([request])
     } catch {
-      return .empty(timestampSec)
+      return (.empty(timestampSec), 0)
     }
     var best = MovementPoseFrame.empty(timestampSec)
     var bestScore = 0.0
-    for observation in request.results ?? [] {
+    let observations = request.results ?? []
+    for observation in observations {
       guard let points = try? observation.recognizedPoints(.all) else { continue }
       var joints: [String: MovementJoint] = [:]
       var minX = 1.0, minY = 1.0, maxX = 0.0, maxY = 0.0, total = 0.0
@@ -52,6 +66,6 @@ final class MovementPoseDetector {
         best = MovementPoseFrame(timestampSec: timestampSec, joints: joints, confidence: meanConfidence)
       }
     }
-    return best
+    return (best, observations.count)
   }
 }
